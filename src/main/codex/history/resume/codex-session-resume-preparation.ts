@@ -1,3 +1,5 @@
+import { join } from 'node:path'
+import { codexHomeRolloutRelativePath } from './codex-rollout-layout'
 import {
   resolveCodexSessionResumeProvenance,
   type CodexSessionResumePreparation
@@ -30,11 +32,14 @@ export async function prepareCodexSessionResume(args: {
   if (provenance.outcome === 'fresh') {
     return provenance
   }
+  const codexHomePath = await args.resolveVerifiedResumeHome({
+    homePath: provenance.homePath,
+    transcriptPath: provenance.transcriptPath
+  })
+  const rollout = codexHomeRolloutRelativePath(provenance.homePath, provenance.transcriptPath)
   return {
     outcome: 'resume',
-    codexHomePath: await args.resolveVerifiedResumeHome({
-      homePath: provenance.homePath,
-      transcriptPath: provenance.transcriptPath
-    })
+    codexHomePath,
+    ...(rollout && { transcriptPath: join(codexHomePath, rollout) })
   }
 }

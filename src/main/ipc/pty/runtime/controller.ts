@@ -96,7 +96,13 @@ export function installPtyRuntimeController(deps: PtyRuntimeControllerDeps): voi
               prepared: prepared.prepared
             })
           : () => {}
-      return { release, ...(keptOldAccount ? { keptOldAccount: true } : {}) }
+      const transcriptPath =
+        !keptOldAccount || prepared?.keptOldAccount ? prepared?.transcriptPath : undefined
+      return {
+        release,
+        ...(transcriptPath ? { transcriptPath } : {}),
+        ...(keptOldAccount ? { keptOldAccount: true } : {})
+      }
     },
     adoptStablePane: async (args) => {
       if (args.signal?.aborted) {
