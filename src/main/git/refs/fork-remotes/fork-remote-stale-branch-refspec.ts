@@ -2,7 +2,6 @@
 import { remoteHasOrcaProvenance } from '../../remotes/worktree-push-target-cleanup'
 import { extractExecError } from '../../command-runner/process-capture/exec-error'
 import {
-  buildNarrowForkFetchRefspec,
   getRemoteFetchRefspecs,
   refspecSource,
   removeStaleForkFetchRefspec,
@@ -43,12 +42,29 @@ export async function fetchForkRemoteWithStaleRefspecRepair(
         continue
       }
       const current = refspecs ?? (await getRemoteFetchRefspecs(execGit, repoPath, remoteName))
-      const isStale = (refspec: string) => refspecSource(refspec) === staleRef
-      if (!current.some(isStale)) {
+      const stale = current.filter((refspec) => refspecSource(refspec) === staleRef)
+      if (stale.length === 0) {
         throw error
       }
-      const tolerant = buildNarrowForkFetchRefspec(remoteName, staleBranch)
-      refspecs = current.map((refspec) => (isStale(refspec) ? tolerant : refspec))
+      // Without its rule, --prune would keep the deleted branch's tracking ref.
+      for (const refspec of stale) {
+        const trackingRef = refspec.split(':')[1]
+        if (trackingRef?.startsWith(`refs/remotes/${remoteName}/`)) {
+          const { stdout } = await execGit(
+            ['for-each-ref', '--format=%(refname)', trackingRef],
+            repoPath
+          )
+          // Deleting a missing ref fails once a newer branch uses its name as a folder.
+          if (stdout.split('\n').includes(trackingRef)) {
+            await execGit(['update-ref', '--no-deref', '-d', trackingRef], repoPath)
+          }
+        }
+      }
+      refspecs = current.filter((refspec) => !stale.includes(refspec))
+      // Passing Git no refspecs would fetch the configured stale ones again.
+      if (refspecs.every((refspec) => refspec.startsWith('^'))) {
+        return
+      }
     }
   }
   throw new Error(`Exceeded stale fork-remote refspec repair attempts for "${remoteName}"`)
