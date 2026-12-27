@@ -29,6 +29,7 @@ describe('safeMailtoUrl', () => {
     "mailto:ada@example.com'x",
     'mailto:ada@example.com#frag',
     'mailto:ada@example.com,eve@example.com',
+    'mailto:ada,eve@example.com',
     `mailto:ada@example.com?body=${'a'.repeat(2100)}`,
     'https://example.com'
   ])('refuses %s', (url) => {
