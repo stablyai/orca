@@ -79,7 +79,11 @@ it('reads a dormant agent pane from its saved history without starting it; a sen
   })
   expect(spawn).not.toHaveBeenCalled()
 
-  await runtime.sendTerminal(handle, { text: 'hi', enter: true }, { inputKind: 'driving' })
+  await runtime.parts.input.sendTerminal(
+    handle,
+    { text: 'hi', enter: true },
+    { inputKind: 'driving' }
+  )
   expect(spawn).toHaveBeenCalledOnce()
 
   // The cursor read before the send returns only what the started terminal prints.

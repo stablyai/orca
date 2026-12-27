@@ -27,7 +27,7 @@ async function probeUnreportedPaneIdle(
   signal: AbortSignal
 ): Promise<'idle' | 'busy' | 'fallback'> {
   try {
-    const wait = await runtime.waitForTerminal(session.handle, {
+    const wait = await runtime.parts.input.waitForTerminal(session.handle, {
       condition: 'tui-idle',
       timeoutMs: UNREPORTED_IDLE_PROBE_TIMEOUT_MS,
       signal

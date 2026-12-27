@@ -242,6 +242,7 @@ export async function resolveHostWorkspaceFile(
       {
         worktree,
         pathText: absolutePath,
+        forSave: false,
         ...(source.cwd ? { cwd: source.cwd } : {}),
         ...(crossWorkspace ? { crossWorkspace: true } : {}),
         ...(source.existenceOnly ? { existenceOnly: true } : {}),

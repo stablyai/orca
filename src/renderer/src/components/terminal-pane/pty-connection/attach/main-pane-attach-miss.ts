@@ -20,7 +20,7 @@ import {
   waitsForMainPaneStart
 } from '../spawn/main-pane-start-wait'
 import { takeRequestedPaneWake } from '../spawn/deferred-spawn-release'
-import { startPaneThroughMain } from '../spawn/main-pane-start-request'
+import { armHeldPaneStartRetry, startPaneThroughMain } from '../spawn/main-pane-start-request'
 import {
   holdForNewerDaemon,
   type NewerDaemonHoldPaneSession
@@ -61,12 +61,14 @@ export function onPaneAttachMiss(
         break
       }
       showPaneStartFailure(session, miss.reason)
+      armHeldPaneStartRetry(session, miss.reason, reattach)
       break
     }
     case 'failed':
       // Main starts the pane again once the bridge is back online; its status may lag this answer.
       if (!wslBridgeOfflineRefusal(miss.reason)) {
         showPaneStartFailure(session, miss.reason)
+        armHeldPaneStartRetry(session, miss.reason, reattach)
       } else if (!waitsForMainPaneStart(session, () => void reattach())) {
         showPaneStartFailure(session, miss.reason)
         reattachOnBinding(
@@ -99,6 +101,7 @@ export function onPaneAttachMiss(
       const failure = paneStartFailure(session.cacheKey)
       if (failure) {
         showPaneStartFailure(session, failure)
+        armHeldPaneStartRetry(session, failure, reattach)
         break
       }
       reattachOnBinding(session, reattach)

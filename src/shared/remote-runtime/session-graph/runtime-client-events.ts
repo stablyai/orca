@@ -78,7 +78,7 @@ export type RuntimeClientEvent =
       reason?: 'definition' | 'run' | 'usage'
     }
   // Why: browser profiles live on the host; old clients drop the unknown type and refetch on their old triggers.
-  | { type: 'browserProfilesChanged' }
+  | { type: 'browserProfilesChanged'; defaultProfileSet?: true }
   /** A bot, its automations or its Activity's work changed; readers re-read. Old clients drop it, and
    *  ignore the scope: which bots (all when absent) and which kinds of change (any when absent); an
    *  `items` notice also carries every bot's Needs you count. */

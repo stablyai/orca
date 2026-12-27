@@ -13,6 +13,10 @@ import {
   extractLogicalLineFileLinkReadings
 } from '../../../../../../shared/terminal/links/terminal-link-buffer-hit-testing'
 import { openFilePathLinkAtBufferPosition } from './terminal-file-link-hit-testing'
+import {
+  buildTableCellLogicalLines,
+  findTableCellFileLinksOnRow
+} from './terminal-table-cell-file-links'
 import { getTerminalFileSystemOpenOwnerHostId } from '../../host-files/terminal-file-path-mapping'
 import {
   isHtmlFilePath,
@@ -192,6 +196,9 @@ export function createFilePathLinkProvider(
             : []
         })
       })
+      for (const link of findTableCellFileLinksOnRow(buffer, bufferLineNumber, windowsHost)) {
+        rowLinks.push({ ...link, fromRepoRoot: false })
+      }
       if (rowLinks.length === 0) {
         callback(undefined)
         return
@@ -239,9 +246,10 @@ export function createFilePathLinkProvider(
       )
         .then((settledLinks) => {
           const latestFingerprints = new Set(
-            buildCandidateLogicalLinesForBufferPosition(buffer, bufferLineNumber).map(
-              (logicalLine) => logicalLine.fingerprint
-            )
+            [
+              ...buildCandidateLogicalLinesForBufferPosition(buffer, bufferLineNumber),
+              ...buildTableCellLogicalLines(buffer, bufferLineNumber)
+            ].map((logicalLine) => logicalLine.fingerprint)
           )
           const providedLinks = settledLinks.flatMap((result) =>
             result.status === 'fulfilled' && result.value !== null ? [result.value] : []
