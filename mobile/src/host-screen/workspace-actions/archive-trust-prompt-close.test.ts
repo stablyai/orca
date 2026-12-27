@@ -20,14 +20,15 @@ type Pan = {
   update: (event: { translationY: number }) => void
   end: (event: { velocityY: number }) => void
 }
-type Motion = { ends: ((finished: boolean) => void)[]; scrolledTo: number[] }
+type Phone = { ends: ((finished: boolean) => void)[]; scrolledTo: number[]; spoken: string[] }
 
-const motion = vi.hoisted<Motion>(() => ({ ends: [], scrolledTo: [] }))
+const phone = vi.hoisted<Phone>(() => ({ ends: [], scrolledTo: [], spoken: [] }))
 
 vi.mock('react-native', () => ({
+  AccessibilityInfo: { announceForAccessibility: (message: string) => phone.spoken.push(message) },
   Keyboard: { dismiss: () => {} },
   Modal: 'Modal',
-  Platform: { OS: 'ios' },
+  Platform: { OS: 'ios', select: (choices: { ios?: unknown }) => choices.ios },
   Pressable: 'Pressable',
   ScrollView: 'ScrollView',
   StyleSheet: { create: (styles: unknown) => styles, absoluteFill: {}, hairlineWidth: 1 },
@@ -40,7 +41,7 @@ vi.mock('react-native-reanimated', async () => {
   const { useRef } = await import('react')
   const animate = (to: number, _config: unknown, onEnd?: (finished: boolean) => void) => {
     if (onEnd) {
-      motion.ends.push(onEnd)
+      phone.ends.push(onEnd)
     }
     return to
   }
@@ -74,6 +75,7 @@ vi.mock('react-native-gesture-handler', () => {
     GestureHandlerRootView: 'GestureHandlerRootView'
   }
 })
+vi.mock('expo-localization', () => ({ getLocales: () => [] }))
 vi.mock('lucide-react-native', () => ({ Check: 'Check' }))
 vi.mock('../../components/motion/AutoHeight', () => ({ AutoHeight: 'AutoHeight' }))
 vi.mock('../../layout/responsive-layout', () => ({
@@ -113,7 +115,7 @@ const settle = (step: () => void) =>
 const reply = (index: number, result: unknown) =>
   settle(() => fake.requests[index].resolve(rpcSuccess(String(index), result)))
 const sent = () => fake.requests.map((request) => request.method)
-const finishAnimations = () => settle(() => motion.ends.splice(0).forEach((onEnd) => onEnd(true)))
+const finishAnimations = () => settle(() => phone.ends.splice(0).forEach((onEnd) => onEnd(true)))
 
 function press(label: string): Promise<void> {
   let node: ReactTestInstance | null = screen.root.find(
@@ -136,8 +138,9 @@ const drag = (distance: number) =>
   })
 
 beforeEach(async () => {
-  motion.ends = []
-  motion.scrolledTo = []
+  phone.ends = []
+  phone.scrolledTo = []
+  phone.spoken = []
   rowTaken = []
   fake = createFakeRpcClient()
   const client: RpcClient = {
@@ -178,7 +181,7 @@ beforeEach(async () => {
     screen = create(createElement(Prompt), {
       createNodeMock: ({ type }) =>
         type === 'ScrollView'
-          ? { scrollTo: ({ y }: { y: number }) => motion.scrolledTo.push(y) }
+          ? { scrollTo: ({ y }: { y: number }) => phone.scrolledTo.push(y) }
           : null
     })
   })
@@ -186,7 +189,7 @@ beforeEach(async () => {
   await reply(0, script('A'))
   await reply(1, { ui: { trustedOrcaHooks: {} } })
   await finishAnimations()
-  motion.scrolledTo = []
+  phone.scrolledTo = []
 })
 
 afterEach(() => {
@@ -213,18 +216,25 @@ it('keeps checking when a drag springs back', async () => {
   await drag(50)
   await reply(2, script('A'))
   expect(sent()).toEqual(['repo.hooks', 'ui.get', 'repo.hooks', 'ui.mutateOrcaHookTrust'])
+  expect(phone.spoken).toEqual([])
 })
 
-it('shows every changed script from its top', async () => {
+it('shows and announces every changed script from its top', async () => {
   await press('Run hooks')
   await reply(2, script('B'))
   await reply(3, { ui: { trustedOrcaHooks: {} } })
   expect(deletes.archiveTrustRequest?.prompt.scriptContent).toBe('script B')
-  expect(motion.scrolledTo).toEqual([0])
+  expect(phone.scrolledTo).toEqual([0])
+  expect(phone.spoken).toEqual(["marlin's archive script changed"])
   await press('Run hooks')
   await reply(4, script('C'))
   await reply(5, { ui: { trustedOrcaHooks: {} } })
   expect(deletes.archiveTrustRequest?.prompt.scriptContent).toBe('script C')
-  expect(motion.scrolledTo).toEqual([0, 0])
+  expect(phone.scrolledTo).toEqual([0, 0])
+  // The same words again, or the second change would go unheard.
+  expect(phone.spoken).toEqual([
+    "marlin's archive script changed",
+    "marlin's archive script changed"
+  ])
   expect(sent()).not.toContain('worktree.rm')
 })

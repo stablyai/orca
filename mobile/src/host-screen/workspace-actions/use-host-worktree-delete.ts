@@ -344,7 +344,7 @@ export function useHostWorktreeDelete(args: {
       // Only the approved script goes ahead: one that is gone must not mean deleting without it.
       if (decision.kind !== 'run' || !decision.approvedScript || !sameConnection()) {
         restoreRow(request.item, request)
-        const answered = decision.kind === 'run' && sameConnection()
+        const answered = decision.kind !== 'unreachable' && sameConnection()
         const error = answered ? new Error(trustSaveMessage(null)) : undefined
         reportUnreachable(request.item, request, error)
         return
@@ -389,7 +389,8 @@ export function useHostWorktreeDelete(args: {
   )
 
   const skipArchiveHook = useCallback(() => {
-    const request = takeArchiveTrustRequest()
+    // Run once was pressed first; only closing the prompt takes that back.
+    const request = archiveTrustRequestRef.current?.checking ? null : takeArchiveTrustRequest()
     if (request) {
       const sameConnection = sameConnectionCheck(request.desktopClient)
       void removeWorktree(request.item, request, { runHooks: false }, sameConnection)

@@ -1,3 +1,4 @@
+import { useEffect } from 'react'
 import { Pressable, StyleSheet, Text, View } from 'react-native'
 import { Check } from 'lucide-react-native'
 import { feedback, radii, spacing, typography } from '../../theme/mobile-theme'
@@ -5,6 +6,8 @@ import { themedStyleSheet, useThemedStyles } from '../../theme/themed-styles'
 import { useMobileColors } from '../../theme/use-mobile-color-scheme'
 import { useMobileTranslation } from '../../i18n/use-mobile-translation'
 import type { Translate } from '../../i18n/mobile-i18n'
+import { MobileDictationStatusAnnouncement } from '../../dictation/MobileDictationStatusAnnouncement'
+import { useMobileDictationSpeech } from '../../dictation/use-mobile-dictation-announcements'
 import { BottomDrawer } from '../bottom-drawer/BottomDrawer'
 
 export type OrcaHookTrustPrompt = {
@@ -58,6 +61,14 @@ export function OrcaHookTrustDrawer({
   const styles = useThemedStyles(stylesSheet)
   const t = useMobileTranslation()
   const copy = prompt ? hookTrustCopy(t, prompt) : null
+  // A script that changed under the buttons must be heard, each time, though the title reads the same.
+  const { say, liveText } = useMobileDictationSpeech()
+  const changedTitle = visible && prompt?.changed ? copy?.title : undefined
+  useEffect(() => {
+    if (changedTitle) {
+      say(changedTitle)
+    }
+  }, [changedTitle, prompt?.contentHash, say])
   // Repo-wide trust is ignored for a repo id on several hosts, so only per-version approval is offered.
   const repoWideTrust = allowAlwaysTrust && prompt?.versionOnly !== true
   return (
@@ -71,6 +82,7 @@ export function OrcaHookTrustDrawer({
     >
       {prompt && copy ? (
         <View>
+          <MobileDictationStatusAnnouncement liveText={liveText} />
           <View style={styles.trustHeader}>
             <Text style={styles.title}>{copy.title}</Text>
             <Text style={styles.subtitle}>{copy.description}</Text>

@@ -277,7 +277,8 @@ it.each([
     await answer()
     expect(sent()).toEqual(['repo.hooks', 'ui.get', 'repo.hooks'])
     expect(rows).toEqual([row])
-    expect(deletes.deleteFailure).not.toBeNull()
+    // The computer answered, so it was not out of reach.
+    expect(deletes.deleteFailure?.message).toBe('Failed to trust archive script.')
   }
 )
 
@@ -291,4 +292,17 @@ it('deletes once when an approval is pressed twice', async () => {
   })
   await reply(2, SCRIPT)
   expect(sent()).toEqual(['repo.hooks', 'ui.get', 'repo.hooks', 'worktree.rm'])
+})
+
+it("still runs the approved script when Don't run is pressed right after", async () => {
+  await pressDelete()
+  await reply(0, SCRIPT)
+  await reply(1, { ui: { trustedOrcaHooks: {} } })
+  await settle(() => {
+    void deletes.approveArchiveTrust(false)
+    deletes.skipArchiveHook()
+  })
+  await reply(2, SCRIPT)
+  expect(sent()).toEqual(['repo.hooks', 'ui.get', 'repo.hooks', 'worktree.rm'])
+  expect(fake.requests[3].args[1]).toMatchObject({ runHooks: true })
 })
