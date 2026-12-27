@@ -1,4 +1,3 @@
-import { isRemoteRuntimePtyId } from '../../../../../../shared/remote-runtime/remote-runtime-pty-id'
 import { safeFit } from '@/lib/pane-manager/terminal-fit/pane-fit'
 import {
   bindPanePtyId,
@@ -13,24 +12,12 @@ export type PanePtyFitBinding = {
   clearPanePtyFitBinding: () => void
 }
 
-export function bindPanePtyFit(
-  session: PanePtyFitReleaseSession &
-    Pick<ConnectPanePtySession, 'claimPendingVisibleRemoteViewport'>
-): void {
-  session.visibleRemoteViewportClaimPtyId = null
-  session.pendingVisibleRemoteViewportClaim = false
+export function bindPanePtyFit(session: PanePtyFitReleaseSession): void {
   session.setPanePtyFitBinding = (ptyId: string): void => {
     bindPanePtyId(session.pane.id, ptyId, session.deps.tabId)
     session.pane.container.dataset.ptyId = ptyId
-    if (
-      session.deps.isVisibleRef.current &&
-      isRemoteRuntimePtyId(ptyId) &&
-      session.visibleRemoteViewportClaimPtyId !== ptyId
-    ) {
-      // Why: the initial fit event consumes this activation arm before later peer ownership changes.
-      session.visibleRemoteViewportClaimPtyId = ptyId
-      session.pendingVisibleRemoteViewportClaim = true
-    }
+    // Why: the initial fit event consumes this activation arm before later peer ownership changes.
+    session.viewportClaim.armOncePerPty(ptyId)
     // Why: override hydration can arrive before this pane knows its PTY. Once
     // data-pty-id is bound, safeFit can park xterm at the authoritative grid.
     const hasFitOverride = getFitOverrideForPty(ptyId) !== null
@@ -42,7 +29,7 @@ export function bindPanePtyFit(
     if (hasFitOverride || isPtyLocked(ptyId)) {
       session.deps.refreshMobileOverlays?.()
     }
-    session.claimPendingVisibleRemoteViewport()
+    session.viewportClaim.claimPending()
   }
   session.activePanePtyBinding = null
   // Why: bind time lets async liveness reconcile ignore a request started
@@ -54,18 +41,14 @@ type PanePtyFitReleaseSession = PaneSessionBase &
   PanePtyFitBinding &
   Pick<
     ConnectPanePtySession,
-    | 'visibleRemoteViewportClaimPtyId'
-    | 'pendingVisibleRemoteViewportClaim'
-    | 'activePanePtyBinding'
-    | 'activePanePtyBindingBoundAt'
+    'viewportClaim' | 'activePanePtyBinding' | 'activePanePtyBindingBoundAt'
   >
 
 export function bindPanePtyFitRelease(session: PanePtyFitReleaseSession): void {
   session.clearPanePtyFitBinding = (): void => {
     // Clear module-level fit bindings explicitly; DOM removal cannot release them.
     bindPanePtyId(session.pane.id, null, session.deps.tabId)
-    session.visibleRemoteViewportClaimPtyId = null
-    session.pendingVisibleRemoteViewportClaim = false
+    session.viewportClaim.clear()
     session.activePanePtyBinding = null
     session.activePanePtyBindingBoundAt = null
     delete session.pane.container.dataset.ptyId

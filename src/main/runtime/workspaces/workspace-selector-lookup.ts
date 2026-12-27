@@ -59,9 +59,7 @@ export class WorkspaceSelectorLookup {
     try {
       return await this.lookUpGitWorktree(selector, requiredHostId, reads)
     } catch (error) {
-      if (!(
-        error instanceof Error && error.message === workspaceCandidates.WORKSPACE_SELECTOR_NOT_FOUND
-      )) {
+      if (!workspaceCandidates.isWorkspaceSelectorNotFound(error)) {
         throw error
       }
       const worktreeId = await outdateRowsMissingCheckout({

@@ -141,7 +141,7 @@ export function bindSharedRuntimeAgentHooks(
   observedStatusCapture?: AgentStatusObservedPaneIdentityCapture
 ): () => void {
   agentHookServer.setCliWriterExecutionMatcher(observedPaneIdentities, runtime)
-  agentHookServer.setClaudePermissionHolds(runtime.terminalWorkerApprovals)
+  agentHookServer.setClaudePermissionHolds(runtime.parts.workers.terminalWorkerApprovals)
   // Both desktop main and headless orcad record live resume state for their own panes so crashes preserve agent resume.
   const recordResume = (enriched: Parameters<typeof toAgentStatusIpcPayload>[0]): void =>
     runtime.parts.resume.recordHookStatusResume(toAgentStatusIpcPayload(enriched))
@@ -159,7 +159,7 @@ export function bindSharedRuntimeAgentHooks(
   const stopWorktreeChangeCheck = installWindowlessWorktreeChangeCheck({
     getRepos: () => runtime.listRepos(),
     repoScans: runtime.repoScans,
-    announce: (repoId) => runtime.workspaceChanges.notifyWorktreesChanged(repoId)
+    announce: (repoId) => runtime.parts.events.workspaceChanges.notifyWorktreesChanged(repoId)
   })
   return () => {
     stopAgentTurnActivity()
