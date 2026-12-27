@@ -8,6 +8,7 @@ import type { ExecutionHostId } from '../../../../../../shared/execution-host/ex
 import { watchRefusedWslRead } from '@/runtime/hosts/wsl/wsl-refused-read-watch'
 import { translate } from '@/i18n/i18n'
 import { readIpcErrorDetail } from '@/runtime/errors/ipc-error'
+import { holdWindowCloseFor } from '@/app-shell/shutdown/window-close-request-coordinator'
 
 export function useRepositoryIssueCommand({
   repoId,
@@ -107,7 +108,11 @@ export function useRepositoryIssueCommand({
       return
     }
     try {
-      await writeRuntimeIssueCommand(selectedHostId, repoId, trimmed, { wakeWslDistro: true })
+      const save = writeRuntimeIssueCommand(selectedHostId, repoId, trimmed, {
+        wakeWslDistro: true
+      })
+      holdWindowCloseFor(save.then(() => true))
+      await save
       lastCommittedIssueCommandRef.current = trimmed
       setIssueCommandSaveError(null)
     } catch (error) {

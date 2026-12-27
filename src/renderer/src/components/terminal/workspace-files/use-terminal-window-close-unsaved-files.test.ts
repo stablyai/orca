@@ -1,7 +1,10 @@
 // @vitest-environment happy-dom
 import { act, cleanup, renderHook } from '@testing-library/react'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
-import { dispatchWindowCloseRequest } from '@/app-shell/shutdown/window-close-request-coordinator'
+import {
+  dispatchWindowCloseRequest,
+  holdWindowCloseFor
+} from '@/app-shell/shutdown/window-close-request-coordinator'
 import { ConfirmationDialogProvider } from '@/components/dismiss/confirmation/confirmation-dialog'
 import { unmarkDroppedEdits } from '@/store/slices/editor/closing/edits-dropped-on-close'
 import { buildWorkspaceSessionPayload } from '@/lib/workspace/persistence/workspace-session'
@@ -211,3 +214,27 @@ it.each(['finishes', 'hangs'])(
     expect(nativeAnswers).toEqual(['close'])
   }
 )
+
+it('saves the field still being typed in before a quit closes the window', async () => {
+  const field = document.createElement('textarea')
+  const saved: string[] = []
+  field.addEventListener('blur', () => {
+    const { value } = field
+    const save = new Promise<boolean>((resolve) =>
+      setTimeout(() => {
+        saved.push(`${value}, before ${nativeAnswers.length} answers`)
+        resolve(true)
+      }, 500)
+    )
+    holdWindowCloseFor(save)
+  })
+  document.body.append(field)
+  field.focus()
+  field.value = 'typed'
+
+  await settled(() => void dispatchWindowCloseRequest({ isQuitting: true }))
+  expect(saved).toEqual(['typed, before 0 answers'])
+  expect(nativeAnswers).toEqual(['close'])
+  expect(document.activeElement).toBe(field)
+  field.remove()
+})

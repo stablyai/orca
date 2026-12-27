@@ -8,6 +8,7 @@ import { useAppStore } from '@/store'
 import { selectFolderWorkspaceOnHost } from '@/store/folder-workspaces/folder-workspace-record-index'
 import type { Bot } from '../../../../../shared/bot-types'
 import { errorMessage } from '../../../../../shared/errors/error-message'
+import { holdWindowCloseFor } from '@/app-shell/shutdown/window-close-request-coordinator'
 import { type BotHome, readBotHomeFile, writeBotHomeFile } from './bot-home-files'
 
 export type BotHomeFileWrite = 'saved' | 'changed-on-disk' | 'failed'
@@ -117,6 +118,8 @@ export function useBotHomeFile(listedHome: BotHome, relativePath: string): BotHo
       }
       const result = writes.current.then(run)
       writes.current = result
+      // The editor then asks which text to keep.
+      holdWindowCloseFor(result.then((outcome) => outcome !== 'changed-on-disk'))
       return result
     },
     [home, relativePath, refresh]

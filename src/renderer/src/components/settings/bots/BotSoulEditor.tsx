@@ -1,9 +1,10 @@
-import { useRef, useState } from 'react'
+import { useEffect, useEffectEvent, useRef, useState } from 'react'
 import { Check, ExternalLink, Loader2 } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Textarea } from '@/components/ui/textarea'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { useConfirmationDialog } from '@/lib/confirmation/confirmation-dialog-context'
+import { registerWindowCloseGuard } from '@/app-shell/shutdown/window-close-request-coordinator'
 import { useBotSettingsLeaveGuard } from '@/components/bots/settings-view/bot-settings-leave-guard'
 import { useTranslate } from '@/i18n/use-translate'
 import { cn } from '@/lib/class-names'
@@ -74,34 +75,35 @@ export function BotSoulEditor({
 
   // Leaving would drop the draft "Keep mine" could keep, so Back and Escape ask first; dismissing stays.
   const confirm = useConfirmationDialog()
-  useBotSettingsLeaveGuard(
-    changedOnDisk
-      ? async () => {
-          let theirs = false
-          const mine = await confirm({
-            title: t('settings.bots.fileChangedOnDisk', '{{file}} changed on disk.', {
-              file: SOUL_FILE
-            }),
-            description: t(
-              'bots.settingsView.soulLeaveDescription',
-              'Keep your edit or use the file as it is now before you leave.'
-            ),
-            confirmLabel: t('settings.bots.keepMine', 'Keep mine'),
-            cancelLabel: t('settings.bots.useTheirs', 'Use theirs'),
-            onCancelClicked: () => {
-              theirs = true
-            }
-          })
-          if (mine) {
-            return (await file.write(draft, file.disk)) === 'saved'
+  const leaveGuard = changedOnDisk
+    ? async () => {
+        let theirs = false
+        const mine = await confirm({
+          title: t('settings.bots.fileChangedOnDisk', '{{file}} changed on disk.', {
+            file: SOUL_FILE
+          }),
+          description: t(
+            'bots.settingsView.soulLeaveDescription',
+            'Keep your edit or use the file as it is now before you leave.'
+          ),
+          confirmLabel: t('settings.bots.keepMine', 'Keep mine'),
+          cancelLabel: t('settings.bots.useTheirs', 'Use theirs'),
+          onCancelClicked: () => {
+            theirs = true
           }
-          if (theirs) {
-            takeTheirs()
-          }
-          return theirs
+        })
+        if (mine) {
+          return (await file.write(draft, file.disk)) === 'saved'
         }
-      : null
-  )
+        if (theirs) {
+          takeTheirs()
+        }
+        return theirs
+      }
+    : null
+  useBotSettingsLeaveGuard(leaveGuard)
+  const confirmClose = useEffectEvent(() => leaveGuard?.() ?? true)
+  useEffect(() => registerWindowCloseGuard(() => confirmClose()), [])
 
   const lines = draft ? draft.split('\n').length : 0
   const words = draft.trim() ? draft.trim().split(/\s+/).length : 0
