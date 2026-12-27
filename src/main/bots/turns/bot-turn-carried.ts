@@ -12,6 +12,7 @@ export type BotTurnCarried = {
   /** The memory/ files it told of, by name. */
   topics?: readonly string[]
   skills?: boolean
+  project?: boolean
   firstRunRules?: boolean
   orcaRules?: boolean
   idleItems?: boolean
@@ -60,14 +61,16 @@ export function unrunBotTurn(
     return null
   }
   // Whole replacements: a later one stands on its own. A memory change builds on those before it.
-  const newest = (part: 'soul' | 'skills' | 'orcaRules'): boolean =>
+  const newest = (part: 'soul' | 'skills' | 'project' | 'orcaRules'): boolean =>
     entry.carried.findLast((turn) => turn[part])?.id === id
   const soul = newest('soul')
+  const project = newest('project')
   const orcaRules = newest('orcaRules')
   const carried = entry.carried.filter((turn) => turn.id !== id)
   const keys: AgentSessionBotContextKeys = {
     ...(lists ? { recentChats: botListKey(lists) } : {}),
     ...(soul ? { soul: UNKNOWN_KEY } : {}),
+    ...(project ? { project: UNKNOWN_KEY } : {}),
     ...(sent?.memory ? { memory: UNKNOWN_KEY } : {}),
     ...(sent?.idleItems ? { idleItems: '[]' } : {})
   }
@@ -90,6 +93,7 @@ export function unrunBotTurn(
           }
         : {}),
       ...(newest('skills') ? { skills: null } : {}),
+      ...(project ? { project: null } : {}),
       ...(sent?.firstRunRules
         ? { firstRunRulesGiven: carried.some((turn) => turn.firstRunRules) }
         : {}),

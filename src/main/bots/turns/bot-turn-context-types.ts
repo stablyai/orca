@@ -26,6 +26,8 @@ export type BotTurnContext = StructuredAgentSessionTurnContext & {
     section: string | null,
     delivered: boolean
   ) => void
+  /** The launch's Bound Project section (null: none); `delivered` when its instructions carried it. */
+  boundProjectLaunched: (sessionId: string, section: string | null, delivered: boolean) => void
   /** The launch's linked-skills section; `delivered` when its instructions carried it. */
   linkedSkillsLaunched: (sessionId: string, section: string | null, delivered: boolean) => void
 }

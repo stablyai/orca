@@ -15,6 +15,7 @@ import {
   botTurnFingerprint as fingerprint
 } from '../soul-memory/bot-turn-memory-update'
 import { type BotTurnSkills, skillsAfterCompaction } from '../skills/bot-turn-linked-skills'
+import { boundProjectKey } from './bot-turn-bound-project'
 import type { BotTurnCarried } from './bot-turn-carried'
 import type { BotTurnMemorySnapshot } from '../soul-memory/bot-turn-memory-receipt'
 import type { BotHomeFilesystem } from '../workspaces/bot-home'
@@ -37,8 +38,11 @@ export type BotTurnGiven = BotTurnSkills & {
   /** The files as the chat last had them, so a post-compaction or post-rewind resend names only a
    *  file that actually changed. */
   lastHad: { soul: string | null; memory: string | null }
-  /** Home file keys rendered into this launch's prompt, persisted when a fresh or rebuilt open confirms. */
-  launchedHomeKeys: { soul: string; memory: string }
+  /** The Bound Project section the agent holds (its key); null: unknown, or it never had one. */
+  project: string | null
+  /** Home file and Bound Project keys rendered into this launch's prompt, persisted when a fresh or
+   *  rebuilt open confirms. */
+  launchedHomeKeys: { soul: string; memory: string; project?: string }
   /** memory/ as the agent has seen it; null: unknown, so the next turn takes it as seen. */
   topics: BotMemoryTopics | null
   /** memory/ when the running turn started (its key); null: unchecked. */
@@ -132,6 +136,7 @@ export function launchedBotTurnGiven(launch: {
       soul: prior?.soul ?? prior?.lastHad.soul ?? lastKeys?.soul ?? null,
       memory: prior?.memory ?? prior?.lastHad.memory ?? lastKeys?.memory ?? null
     },
+    project: resumedKey('project'),
     launchedHomeKeys,
     topics: resumed ? (prior?.topics ?? null) : null,
     topicsAtStart: null,
@@ -167,6 +172,7 @@ export function clearedBotTurnFiles(entry: BotTurnGiven): Partial<BotTurnGiven> 
     soul: null,
     memory: null,
     memoryText: null,
+    project: null,
     // An in-flight send can populate even a previously empty list after compaction.
     lists: unknownBotLists(),
     // Orca's rules are held apart from the files.
@@ -305,6 +311,20 @@ export function createBotTurnEndWait<T>(given: ReadonlyMap<string, T>, waitMs = 
       }
       return given.get(sessionId)
     }
+  }
+}
+
+/** What a launch's prompt gave of the Bound Project section, set once the section is built. */
+export function launchedBoundProject(
+  entry: BotTurnGiven,
+  section: string | null,
+  delivered: boolean
+): Pick<BotTurnGiven, 'launchedHomeKeys'> & Partial<Pick<BotTurnGiven, 'project'>> {
+  const project = boundProjectKey(section)
+  const { project: _prior, ...homeKeys } = entry.launchedHomeKeys
+  return {
+    launchedHomeKeys: { ...homeKeys, ...(project ? { project } : {}) },
+    ...(delivered ? { project: project ?? null } : {})
   }
 }
 

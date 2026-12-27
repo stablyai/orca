@@ -1,6 +1,8 @@
+import type { Stats } from 'node:fs'
 import fs from 'node:fs/promises'
 import path from 'node:path'
 import type { Bot } from '../../../shared/bot-types'
+import { BoundedMap } from '#shared/collections/bounded-map'
 import {
   getRepoExecutionHostId,
   LOCAL_EXECUTION_HOST_ID
@@ -12,6 +14,17 @@ import { isCanonicalPathContained } from '../../runtime/workspaces/task-folder/t
 import type { BotProjectRuntimeEnvStore } from './bot-project-runtime-env'
 
 const MAX_PROJECT_INSTRUCTIONS_BYTES = 32_768
+/** A file changed this recently may change again within its timestamp's resolution. */
+const RACY_MTIME_MS = 2_000
+
+type ProjectInstructionsRead = { signature: string; content: string }
+
+/** The last read of each instructions file, by path: every turn of every chat bound to its Project
+ *  asks, and an unchanged file answers from here after one lstat. */
+const projectInstructionsReads = new BoundedMap<string, ProjectInstructionsRead>({ maxEntries: 64 })
+
+const fileSignature = (stat: Stats): string =>
+  [stat.dev, stat.ino, stat.size, stat.mtimeMs, stat.ctimeMs].join(':')
 
 function findBoundProject(
   bot: Pick<Bot, 'projectId'>,
@@ -184,6 +197,16 @@ async function readBoundedProjectInstructions(
   if (!trimmed || path.isAbsolute(trimmed)) {
     return null
   }
+  const cacheKey = path.resolve(primaryRootPath, trimmed)
+  const cached = projectInstructionsReads.get(cacheKey)
+  if (cached) {
+    const now = await fs.lstat(cacheKey).catch(() => null)
+    // The same file as the one that passed the checks below, unchanged since.
+    if (now?.isFile() && fileSignature(now) === cached.signature) {
+      return cached.content
+    }
+    projectInstructionsReads.delete(cacheKey)
+  }
   const canonicalRoot = await fs.realpath(primaryRootPath).catch(() => null)
   if (!canonicalRoot) {
     return null
@@ -205,7 +228,17 @@ async function readBoundedProjectInstructions(
     const buffer = Buffer.allocUnsafe(MAX_PROJECT_INSTRUCTIONS_BYTES)
     const { bytesRead } = await fh.read(buffer, 0, MAX_PROJECT_INSTRUCTIONS_BYTES, 0)
     const text = buffer.subarray(0, bytesRead).toString('utf8').trim()
-    return text.length > 0 ? text : null
+    if (text.length === 0) {
+      return null
+    }
+    const after = await fh.stat()
+    if (
+      fileSignature(after) === fileSignature(stat) &&
+      Date.now() - after.mtimeMs > RACY_MTIME_MS
+    ) {
+      projectInstructionsReads.set(cacheKey, { signature: fileSignature(stat), content: text })
+    }
+    return text
   } catch {
     return null
   } finally {

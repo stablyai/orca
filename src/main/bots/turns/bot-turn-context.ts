@@ -9,6 +9,11 @@ import {
   withBotTurnCarried
 } from './bot-turn-carried'
 import type { BotTurnNotes } from './bot-turn-notes'
+import {
+  type BotTurnBoundProject,
+  boundProjectUpdate,
+  NO_BOT_TURN_BOUND_PROJECT
+} from './bot-turn-bound-project'
 import { type BotTurnNoteRead, withNoteGiven } from '../items/bot-idle-items-note'
 import {
   type BotTurnLinkedSkills,
@@ -33,6 +38,7 @@ import {
   clearedBotTurnFiles,
   createBotTurnEndWait,
   launchedBotTurnGiven,
+  launchedBoundProject,
   mergeBotTurnContextKeys,
   rewoundBotTurnFiles,
   runningBotTurn
@@ -76,7 +82,9 @@ export function createBotTurnContext(
   currentBot: (botId: string) => BotRulesOwner | null = () => null,
   turnEndWaitMs?: number,
   /** Current connected chat apps, so connection changes refresh an already-running chat on its next turn. */
-  currentBotChatApps?: (botId: string, agent: BotAgent) => readonly ChatAppSource[] | null
+  currentBotChatApps?: (botId: string, agent: BotAgent) => readonly ChatAppSource[] | null,
+  /** The bot's Bound Project section now, so a changed instructions file reaches a running chat. */
+  boundProject: BotTurnBoundProject = NO_BOT_TURN_BOUND_PROJECT
 ): BotTurnContext {
   const readTopics = (folder: string): Promise<BotMemoryTopics> => readBotMemoryTopics(fs, folder)
   // Per session, in memory: after a host restart, `launched` says what the relaunched agent read.
@@ -163,22 +171,30 @@ export function createBotTurnContext(
     const recorded = given.get(sessionId) ?? stored
     const receiptVersion = record.version(stored.botId)
     const noteId = personTurn ? id : undefined
-    const [entry, files, topics, work, recent, unanswered] = await Promise.all([
+    const [entry, files, topics, work, recent, unanswered, section] = await Promise.all([
       relinked(sessionId, stored),
       readBotTurnHomeFiles(fs, stored.folder),
       readTopics(stored.folder),
       personTurn ? workNote(sessionId, message).catch(() => null) : null,
       personTurn ? recentChats(stored.botId, sessionId).catch(() => null) : null,
-      turnNote(sessionId, stored.botId, message, noteId, recorded).catch(() => null)
+      turnNote(sessionId, stored.botId, message, noteId, recorded).catch(() => null),
+      boundProject(stored.botId).catch(() => undefined)
     ])
     const home = botTurnHomeUpdate(entry, files, topics, receiptVersion, personTurn)
     update(sessionId, home.atStart)
     const skillsNow = skillsUpdate(entry)
+    const projectNow = boundProjectUpdate(entry.project, section)
     const rules = carriesBotFirstRunRules(message)
       ? await botTurnFirstRunRules(fs, firstRun, sessionId, entry, files.soul ?? null)
       : null
     const lists = recent && botTurnListsUpdate(entry.lists, recent, id)
-    const listKeys = lists ? { recentChats: botListKey(lists.next) } : undefined
+    const listKeys =
+      lists || projectNow
+        ? {
+            ...(lists ? { recentChats: botListKey(lists.next) } : {}),
+            ...(projectNow ? { project: projectNow.key } : {})
+          }
+        : undefined
     const keys = mergeBotTurnContextKeys(home.contextKeys, unanswered, listKeys)
     const isCurrent = () => {
       const current = given.get(sessionId)
@@ -188,7 +204,15 @@ export function createBotTurnContext(
         current.lists === entry.lists
       )
     }
-    const text = [rules, ...home.updates, skillsNow?.text, lists?.text, work, unanswered?.text]
+    const text = [
+      rules,
+      ...home.updates,
+      skillsNow?.text,
+      projectNow?.text,
+      lists?.text,
+      work,
+      unanswered?.text
+    ]
     const said = text.filter(Boolean)
     if (said.length === 0 && !unanswered) {
       return withOrcaRules(sessionId, entry, held, null, id)
@@ -206,7 +230,10 @@ export function createBotTurnContext(
       },
       given: withNoteGiven(unanswered, () => {
         // Even when stale: the receipt is written either way, and must be taken back with the send.
-        carry(sessionId, id, carriedBotTurn(home, skillsNow, rules, unanswered))
+        carry(sessionId, id, {
+          ...carriedBotTurn(home, skillsNow, rules, unanswered),
+          project: projectNow !== null
+        })
         if (!isCurrent()) {
           return
         }
@@ -215,6 +242,7 @@ export function createBotTurnContext(
           ...(rules ? { firstRunRulesGiven: true } : {}),
           ...(lists ? { lists: lists.next } : {}),
           ...(skillsNow ? { skills: skillsNow.skills } : {}),
+          ...(projectNow ? { project: projectNow.key } : {}),
           ...keys.noteKeys
         })
       })
@@ -258,6 +286,12 @@ export function createBotTurnContext(
             update(sessionId, { topics })
           }
         })
+      }
+    },
+    boundProjectLaunched: (sessionId, section, delivered) => {
+      const entry = given.get(sessionId)
+      if (entry) {
+        update(sessionId, launchedBoundProject(entry, section, delivered))
       }
     },
     linkedSkillsLaunched: (sessionId, section, delivered) =>
