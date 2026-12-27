@@ -12,12 +12,13 @@ const BOOT_TIME_MARGIN_MS = 5 * 60_000
  * macOS only: a paused Linux VM or WSL distro resumes with a clock jump that makes live locks look older than boot.
  */
 export async function reclaimOrphanedMaintenanceLock(commonDir: string): Promise<boolean> {
+  // Clock first: a pause before the uptime read then makes boot look earlier, which keeps the lock.
+  const now = Date.now()
   const uptimeMs = uptime() * 1000
   if (process.platform !== 'darwin' || uptimeMs <= 0) {
     return false
   }
-  // Read both clocks together: a pause between them would move the boot time forward.
-  const bootedAt = Date.now() - uptimeMs
+  const bootedAt = now - uptimeMs
   const lockPath = join(commonDir, 'objects', 'maintenance.lock')
   try {
     const found = await stat(lockPath)
