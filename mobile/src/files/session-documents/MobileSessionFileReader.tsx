@@ -31,6 +31,8 @@ import type {
 } from '../../source-control/review/review-notes/mobile-review-comment-state'
 import type { FileDocState } from './session-document-state'
 import { DiffLineRow } from '../../source-control/review/review-notes/MobileSessionDiffLineRow'
+import type { MobileDiffLine } from '../../source-control/review/diff-state/mobile-diff-lines'
+import { placeMobileDiffRange } from '../../source-control/review/diff-state/mobile-diff-line-placement'
 import { sendableMobileDiffComments } from '../../source-control/review/review-notes/mobile-diff-comments'
 import { MobileLoadErrorState, MobileStateView } from '../../components/feedback/MobileStateView'
 import { useDurableDraftField } from '../../drafts/durable-draft-fields'
@@ -86,7 +88,23 @@ function FileReaderDocument({
     [doc, language, relativePath, title]
   )
   const [diffSyntax, setDiffSyntax] = useState<DiffSyntaxState | null>(null)
-  const [activeCommentLine, setActiveCommentLine] = useState<number | null>(null)
+  const [openNote, setOpenNote] = useState<{
+    line: number
+    diffLines: readonly MobileDiffLine[]
+  } | null>(null)
+  const diffLines = doc?.status === 'ready' && doc.kind === 'diff' ? doc.lines : null
+  // A re-read can move the line the note was opened on, or drop it.
+  const activeCommentLine = useMemo(() => {
+    if (!openNote || !diffLines) {
+      return null
+    }
+    const { line, diffLines: pickedIn } = openNote
+    return placeMobileDiffRange({ startLine: line, line }, pickedIn, diffLines)?.line ?? null
+  }, [diffLines, openNote])
+  const startComment = useCallback(
+    (line: number) => setOpenNote(diffLines && { line, diffLines }),
+    [diffLines]
+  )
   const [previewMode, setPreviewMode] = useState<MobilePreviewMode>('preview')
   const [keptNote, setKeptNote] = useDurableDraftField(noteDraftKey ?? null, 'note')
   const [localNote, setLocalNote] = useState('')
@@ -121,7 +139,7 @@ function FileReaderDocument({
   }, [diffCommentsForFile])
 
   // The draft follows the reader to another line and survives Cancel; only a saved note clears it.
-  const cancelComment = useCallback(() => setActiveCommentLine(null), [])
+  const cancelComment = useCallback(() => setOpenNote(null), [])
 
   const submitComment = useCallback(
     (lineNumber: number) => {
@@ -131,7 +149,7 @@ function FileReaderDocument({
       const note = commentDraft
       void diffCommentActions.onAdd(relativePath, lineNumber, note).then((added) => {
         if (added) {
-          setActiveCommentLine(null)
+          setOpenNote(null)
           // Only the saved text; a note typed since in a reopened reader stays.
           setCommentDraft((current) => (current === note ? '' : current))
         }
@@ -152,7 +170,7 @@ function FileReaderDocument({
         activeCommentLine={activeCommentLine}
         commentDraft={commentDraft}
         commentsBusy={diffCommentActions?.busy === true}
-        onStartComment={setActiveCommentLine}
+        onStartComment={startComment}
         onCancelComment={cancelComment}
         onDraftChange={setCommentDraft}
         onSubmitComment={submitComment}
@@ -169,6 +187,7 @@ function FileReaderDocument({
       commentDraft,
       diffCommentActions,
       diffCommentsByLine,
+      startComment,
       submitComment,
       title
     ]

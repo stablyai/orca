@@ -224,6 +224,8 @@ export function MobileDiffReviewLines({
   useEffect(() => {
     onSelectLinesRef.current = onSelectLines
   }, [onSelectLines])
+  // A pick is about the diff it started on; one that a reload overtook selects nothing.
+  const pickSelectRef = useRef(onSelectLines)
   const pickEnabled = onSelectLines !== undefined
   const pick = useMemo(() => {
     const updateDragRange = (next: { anchor: number; line: number } | null) => {
@@ -251,6 +253,7 @@ export function MobileDiffReviewLines({
         .onStart((event) => {
           const line = lineAt(event.absoluteX, event.absoluteY)
           if (line !== null) {
+            pickSelectRef.current = onSelectLinesRef.current
             triggerSelection()
             updateDragRange({ anchor: line, line })
           }
@@ -270,7 +273,7 @@ export function MobileDiffReviewLines({
           }
           // A cancelled drag (the browser took the touch, say) picks nothing.
           if (picked && success) {
-            onSelectLinesRef.current?.({
+            pickSelectRef.current?.({
               startLine: Math.min(picked.anchor, picked.line),
               line: Math.max(picked.anchor, picked.line)
             })

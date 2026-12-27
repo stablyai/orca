@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useMemo, useState } from 'react'
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context'
 import { Text, View, type LayoutChangeEvent } from 'react-native'
 import type { useMobileDiffReviewController } from '../use-mobile-diff-review-controller'
@@ -29,6 +29,7 @@ import {
   resolvePresentationMode,
   shouldShowTrigger
 } from '../pull-request/mobile-pr-sidebar-presentation'
+import { placeReviewRange } from '../diff-actions/mobile-diff-review-sheets'
 import { mobileDiffReviewPositionLabel } from '../diff-state/mobile-diff-review-screen-model'
 import { getRuntimePathBasename } from '../../../../../src/shared/file-access/cross-platform-path'
 import { mobileDiffReviewStylesSheet } from './mobile-diff-review-screen-styles'
@@ -89,10 +90,11 @@ export function MobileDiffReviewScreenView({ controller, hostConnection, onBack 
         t
       )
     : null
-  const selectedRange =
-    sheet?.kind === 'range'
-      ? { startLine: sheet.startLine, line: sheet.line }
-      : controller.lineSelection
+  const { diffState, lineSelection } = controller
+  const selectedRange = useMemo(
+    () => (sheet?.kind === 'range' ? placeReviewRange(sheet, diffState) : lineSelection),
+    [diffState, lineSelection, sheet]
+  )
   // A thread's Reply or row opens it over the diff, as the Comments page does.
   const [openThread, setOpenThread] = useState<{ id: string; focusReply: boolean } | null>(null)
   const now = useNow(60_000, openThread !== null)
@@ -186,7 +188,7 @@ export function MobileDiffReviewScreenView({ controller, hostConnection, onBack 
               client={controller.client}
               commentsByLine={controller.commentsByLine}
               currentItem={item}
-              diffState={controller.diffState}
+              diffState={diffState}
               filteredCount={controller.filteredQueue.length}
               screenState={controller.screenState}
               staleCommentIds={controller.staleCommentIds}
@@ -207,10 +209,17 @@ export function MobileDiffReviewScreenView({ controller, hostConnection, onBack 
               <MobileDiffReviewFooter
                 busyAction={controller.busyAction}
                 item={item}
-                selection={controller.lineSelection}
-                onComment={(range) =>
-                  controller.openNewNoteSheet({ kind: 'range', itemKey: item.key, ...range })
-                }
+                selection={lineSelection}
+                onComment={(range) => {
+                  if (diffState.kind === 'ready') {
+                    controller.openNewNoteSheet({
+                      kind: 'range',
+                      itemKey: item.key,
+                      diffLines: diffState.lines,
+                      ...range
+                    })
+                  }
+                }}
                 onClearSelection={() => controller.selectLines(null)}
                 onMarkViewed={() => void controller.markReviewed()}
                 onStageAndOpenNext={() => void controller.stageAndOpenNext()}

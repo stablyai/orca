@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { KeyboardAvoidingView, Text, View } from 'react-native'
 import { GitPullRequest, Sparkles } from 'lucide-react-native'
 import { getRuntimePathBasename } from '../../../../../src/shared/file-access/cross-platform-path'
@@ -16,7 +16,8 @@ import { mobileDiffReviewStylesSheet } from './mobile-diff-review-screen-styles'
 import { prSheetStylesSheet } from '../pull-request/pr-tab-styles'
 import { PrThreadCode } from '../pull-request/comments/PrThreadCode'
 import { SheetHeader } from '../../../components/nav-bar/SheetHeader'
-import type { ReviewSheet } from '../diff-actions/mobile-diff-review-sheets'
+import { placeReviewRange, type ReviewRangeSheet } from '../diff-actions/mobile-diff-review-sheets'
+import type { LineRange } from './MobileDiffReviewLines'
 import type { MobileReviewTerminalTab } from '../terminal-delivery/review-terminal-reply-schema'
 import { useThemedStyles } from '../../../theme/themed-styles'
 
@@ -31,7 +32,7 @@ const MAX_QUOTED_LINES = 6
 export function MobileDiffReviewRangeSheet({
   controller,
   range
-}: Props & { range: Extract<ReviewSheet, { kind: 'range' }> }) {
+}: Props & { range: ReviewRangeSheet }) {
   const colors = useMobileColors()
   const styles = useThemedStyles(mobileDiffReviewStylesSheet)
   const prSheetStyles = useThemedStyles(prSheetStylesSheet)
@@ -44,21 +45,27 @@ export function MobileDiffReviewRangeSheet({
       closeSheet('range', range)
     }
   }, [closeSheet, item, range])
+  const { diffState } = controller
+  const placed = useMemo(() => placeReviewRange(range, diffState), [diffState, range])
+  const lines = placed ?? range
+  // The file moved and its diff is still loading, so these numbers may already be wrong.
+  const behind =
+    diffState.kind === 'loading' || (diffState.kind === 'ready' && diffState.outdated === true)
   const { agent, agentName, terminals } = useAgentTerminals(controller)
   const [destination, setDestination] = useState<'agent' | 'github'>('agent')
   const [busy, setBusy] = useState(false)
   const [postError, setPostError] = useState<string | null>(null)
   const body = controller.composerBody.trim()
-  const onGitHub = canCommentOnGitHub(controller.github, item, range) && item !== null
+  const onGitHub = canCommentOnGitHub(controller.github, item, lines) && item !== null
   const toGitHub = onGitHub && destination === 'github'
   // GitHub stopped taking these lines (the branch moved, say): Send waits for the agent row, never posts elsewhere.
   const gitHubGone = destination === 'github' && !onGitHub
   const title =
-    range.startLine === range.line
-      ? t('components.diffReviewDrawers.rangeLine', 'Line {{line}}', { line: range.line })
+    lines.startLine === lines.line
+      ? t('components.diffReviewDrawers.rangeLine', 'Line {{line}}', { line: lines.line })
       : t('components.diffReviewDrawers.rangeLines', 'Lines {{startLine}}–{{line}}', {
-          startLine: range.startLine,
-          line: range.line
+          startLine: lines.startLine,
+          line: lines.line
         })
   const send = () => {
     setBusy(true)
@@ -66,7 +73,7 @@ export function MobileDiffReviewRangeSheet({
     const sent =
       toGitHub && item
         ? controller
-            .commentOnGitHub({ item, startLine: range.startLine, line: range.line, body })
+            .commentOnGitHub({ item, startLine: lines.startLine, line: lines.line, body })
             .then((posted) => {
               if (posted.ok) {
                 controller.clearSavedNote(body)
@@ -75,7 +82,7 @@ export function MobileDiffReviewRangeSheet({
               }
               return posted
             })
-        : controller.sendRange(range, terminals ?? undefined)
+        : controller.sendRange(range, lines, terminals ?? undefined)
     void sent
       .then((result) => {
         if (result.ok) {
@@ -98,12 +105,12 @@ export function MobileDiffReviewRangeSheet({
         trailing={{
           label: t('components.diffReviewDrawers.send', 'Send'),
           onPress: send,
-          busy,
-          disabled: !body || gitHubGone || !item
+          busy: busy || behind,
+          disabled: !body || gitHubGone || !item || !placed || diffState.kind === 'error'
         }}
       />
       <View style={prSheetStyles.body}>
-        <PrThreadCode lines={quotedLines(controller, range)} />
+        <PrThreadCode lines={quotedLines(range, lines)} />
         <TextField
           value={controller.composerBody}
           onChangeText={controller.setComposerBody}
@@ -117,7 +124,7 @@ export function MobileDiffReviewRangeSheet({
           style={styles.rangeField}
         />
         {postError ? <Text style={prSheetStyles.error}>{postError}</Text> : null}
-        {onGitHub || gitHubGone ? (
+        {placed && (onGitHub || gitHubGone) ? (
           <View>
             <SectionHeader title={t('components.diffReviewDrawers.sendTo', 'Send to')} first />
             <ListGroup>
@@ -166,15 +173,10 @@ export function MobileDiffReviewRangeSheet({
   )
 }
 
-function quotedLines(
-  controller: Props['controller'],
-  range: { startLine: number; line: number }
-): DiffHunkLine[] {
-  const { diffState } = controller
-  if (diffState.kind !== 'ready') {
-    return []
-  }
-  return diffState.lines
+// The picked text under its numbers in the diff shown now.
+function quotedLines(range: ReviewRangeSheet, placed: LineRange): DiffHunkLine[] {
+  const shift = placed.line - range.line
+  return range.diffLines
     .filter(
       (line) =>
         line.kind !== 'delete' &&
@@ -185,7 +187,7 @@ function quotedLines(
     .slice(0, MAX_QUOTED_LINES)
     .map((line, index) => ({
       index,
-      number: line.newLineNumber ?? null,
+      number: line.newLineNumber === undefined ? null : line.newLineNumber + shift,
       sign: line.kind === 'add' ? '+' : ' ',
       text: line.text
     }))
