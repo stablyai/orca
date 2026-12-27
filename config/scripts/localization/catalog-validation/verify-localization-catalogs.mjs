@@ -4,6 +4,7 @@ import path from 'node:path'
 import process from 'node:process'
 import { pathToFileURL } from 'node:url'
 import { analysisSignature } from '../../static-analysis/clone-result-cache/analysis-signature.mjs'
+import { changeStamp } from '../../static-analysis/clone-result-cache/change-stamp.mjs'
 import { openCloneResultCache } from '../../static-analysis/clone-result-cache/clone-result-cache.mjs'
 import { LOCALIZATION_SURFACES } from './localization-surfaces.mjs'
 import {
@@ -16,19 +17,28 @@ import { main as verifyProtectedCopyKeys } from './protected-copy-keys.mjs'
 
 const KOREAN_OVERRIDES = 'config/scripts/locale-catalog/locale-ko-key-overrides.json'
 
+async function catalogFiles(root) {
+  const { localesDir, runtimeRequiredPath } = LOCALIZATION_SURFACES.desktop
+  const catalogs = (await fs.readdir(path.join(root, localesDir)))
+    .filter((name) => name.endsWith('.json'))
+    .sort()
+    .map((name) => path.join(localesDir, name))
+  return [...catalogs, runtimeRequiredPath, KOREAN_OVERRIDES]
+}
+
+async function catalogStamps(root) {
+  const files = await catalogFiles(root)
+  return JSON.stringify(files.map((file) => [file, changeStamp(path.join(root, file))]))
+}
+
 /** Everything the two catalog checks read: each call's key and fallback, and the catalogs' bytes. */
 async function catalogInputsKey(root, references) {
-  const { localesDir, runtimeRequiredPath } = LOCALIZATION_SURFACES.desktop
   const inputs = createHash('sha256').update(
     JSON.stringify(
       [...new Set(references.map(({ key, fallback }) => JSON.stringify([key, fallback])))].sort()
     )
   )
-  const catalogs = (await fs.readdir(path.join(root, localesDir)))
-    .filter((name) => name.endsWith('.json'))
-    .sort()
-    .map((name) => path.join(localesDir, name))
-  for (const file of [...catalogs, runtimeRequiredPath, KOREAN_OVERRIDES]) {
+  for (const file of await catalogFiles(root)) {
     inputs.update(`\0${file}\0`).update(await fs.readFile(path.join(root, file)))
   }
   return inputs.digest('hex')
@@ -42,6 +52,7 @@ async function verifyCatalogsOnce(root, references) {
     signature: () => analysisSignature(import.meta.filename, ['typescript-api']),
     maxEntries: 500
   })
+  const stamps = await catalogStamps(root)
   const key = await catalogInputsKey(root, references)
   if (passes.get(key)) {
     console.log('Localization catalogs already passed with these inputs.')
@@ -51,7 +62,8 @@ async function verifyCatalogsOnce(root, references) {
     verifyCatalog(root, {}, references),
     verifyRuntimeCatalog(root, [], references)
   ])
-  if (codes.every((code) => code === 0)) {
+  // The checks read the catalogs again, so an edit meanwhile may have passed under another content's key.
+  if (codes.every((code) => code === 0) && (await catalogStamps(root)) === stamps) {
     passes.set(key, true)
     passes.save()
   }

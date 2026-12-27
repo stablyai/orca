@@ -341,7 +341,7 @@ export const VERIFY_CHECKS = [
   }
 ]
 
-const TRANSLATION_USE = /\b(?:t|translate\w*)\(|useTranslation|i18n|searchKeywords/
+const TRANSLATION_USE = /\b(?:t|translate\w*)\s*\(|useTranslation|i18n|searchKeywords/
 // Mirrors KEY_LITERAL_RE in verify-localization-extraction.mjs: quoted dotted literals keep keys referenced.
 const KEY_LITERAL = /['"`]([A-Za-z][\w-]*(?:\.[\w-]+)+)['"`]/g
 // A plain string constant may be a namespace that an unchanged consumer passes to useTranslation.
@@ -455,7 +455,12 @@ const MAIN_BLOCKING_RATCHET_SCRIPTS = [
   'check-main-sync-fs-ratchet.mjs'
 ]
 
+const FILE_COUNT_RATCHETS = [
+  'check-layout-writer-ratchets.mjs',
+  'check-render-path-translate-ratchet.mjs'
+]
 const CLONE_CACHED_RATCHETS = [
+  ...FILE_COUNT_RATCHETS,
   'check-react-compiler-compat-ratchet.mjs',
   'check-unused-export-ratchet.mjs',
   'check-whole-hot-map-selector-ratchet.mjs',
@@ -508,6 +513,11 @@ const RATCHET_SHARED_MODULES = {
   ],
   'config/scripts/static-analysis/clone-result-cache/clone-result-cache.mjs': CLONE_CACHED_RATCHETS,
   'config/scripts/static-analysis/clone-result-cache/analysis-signature.mjs': CLONE_CACHED_RATCHETS,
+  'config/scripts/static-analysis/clone-result-cache/cached-file-counts.mjs': FILE_COUNT_RATCHETS,
+  'config/scripts/static-analysis/clone-result-cache/change-stamp.mjs': [
+    'check-whole-hot-map-selector-ratchet.mjs',
+    'check-zod-prefer-lazy-ratchet.mjs'
+  ],
   'config/scripts/static-analysis/structural-scan/cached-oxlint-counts.mjs': [
     'check-whole-hot-map-selector-ratchet.mjs',
     'check-zod-prefer-lazy-ratchet.mjs'

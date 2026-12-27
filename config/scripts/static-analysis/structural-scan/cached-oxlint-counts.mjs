@@ -1,8 +1,9 @@
 import { execFileSync } from 'node:child_process'
 import { hash } from 'node:crypto'
-import { readFileSync, statSync } from 'node:fs'
+import { readFileSync } from 'node:fs'
 import path from 'node:path'
 import { analysisSignature } from '../clone-result-cache/analysis-signature.mjs'
+import { changeStamp } from '../clone-result-cache/change-stamp.mjs'
 import { openCloneResultCache } from '../clone-result-cache/clone-result-cache.mjs'
 import { threadArguments } from '../../tool-invocation/few-files-threads.mjs'
 import { resolveOxlintInvocation } from '../../tool-invocation/oxlint-cli-invocation.mjs'
@@ -13,12 +14,6 @@ const MAX_BATCHED_FILES = 1_000
 // Keeps each command line under the 32K characters Windows allows.
 const FILES_PER_BATCH = 150
 
-/** Moves on every write, even one that is undone. */
-function changeStamp(file) {
-  const info = statSync(file, { throwIfNoEntry: false })
-  return info ? `${info.ino}:${info.size}:${info.ctimeMs}` : null
-}
-
 /** Untracked files count too: Oxlint reads them, and a new file is where a new finding is likeliest. */
 function readSources(root, scanRoots) {
   const listed = execFileSync(
@@ -28,8 +23,13 @@ function readSources(root, scanRoots) {
     ),
     { cwd: root, encoding: 'utf8', maxBuffer: 64 * 1024 * 1024 }
   )
+  const names = listed.split('\0')
+  // A whole-tree scan skips ignored files, tracked ones too.
+  const ignoreRules = ['.gitignore', ...names.filter((name) => name.endsWith('/.gitignore'))]
+    .map((file) => readFileSync(path.join(root, file), 'utf8'))
+    .join('\0')
   const sources = new Map()
-  for (const file of listed.split('\0').filter((name) => SOURCE.test(name))) {
+  for (const file of names.filter((name) => SOURCE.test(name))) {
     try {
       const stamp = changeStamp(path.join(root, file))
       sources.set(file, { stamp, text: readFileSync(path.join(root, file), 'utf8') })
@@ -37,7 +37,7 @@ function readSources(root, scanRoots) {
       // Deleted in the working tree but still tracked.
     }
   }
-  return sources
+  return { sources, ignoreRules: hash('sha256', ignoreRules) }
 }
 
 function runOxlint(root, configPath, paths) {
@@ -83,9 +83,12 @@ export function collectCachedOxlintCounts(
       ),
     maxEntries: 100_000
   })
-  const sources = readSources(root, scanRoots)
+  const { sources, ignoreRules } = readSources(root, scanRoots)
   const keys = new Map(
-    [...sources].map(([file, { text }]) => [file, hash('sha256', `${file}\0${text}`, 'base64url')])
+    [...sources].map(([file, { text }]) => [
+      file,
+      hash('sha256', `${file}\0${ignoreRules}\0${text}`, 'base64url')
+    ])
   )
   const missing = [...keys.keys()].filter((file) => !cache.get(keys.get(file)))
   const batches =
