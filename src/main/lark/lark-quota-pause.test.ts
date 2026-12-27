@@ -246,6 +246,110 @@ describe('Feishu/Lark monthly API quota pause (99991403)', () => {
     }
   })
 
+  it('never posts an answer the quota held back for more than 24 hours, also after a restart', async () => {
+    vi.useFakeTimers()
+    const startMs = Date.UTC(2026, 11, 18)
+    vi.setSystemTime(startMs)
+    vi.spyOn(console, 'warn').mockImplementation(() => undefined)
+    const [app, secondApp] = ['cli_held_app_0001', 'cli_held_app_0002']
+    let overQuota = true
+    const posted: string[] = []
+    const clientOf = (appId: string) =>
+      new LarkRestClient({
+        appId,
+        appSecret: 'sec_held',
+        region: 'feishu',
+        fetchImpl: async (input, init) => {
+          if (String(input).includes('/tenant_access_token/')) {
+            return jsonResp({ code: 0, tenant_access_token: 'tok_held', expire: 7200 })
+          }
+          if (overQuota && appId === app) {
+            return jsonResp({ code: 99991403, msg: 'monthly api quota exceeded' }, 429)
+          }
+          posted.push(String(init?.body))
+          return jsonResp({ code: 0, data: { message_id: `om_held_${posted.length}` } })
+        }
+      })
+    let rows: JournalConnectorReplyRow[] = []
+    const owe = (id: string, prose: string, ageHours: number, appId = app) =>
+      rows.push({
+        account: larkReplyAccount(appId),
+        deliveryId: id,
+        conversation: { source: 'lark', externalId: `${appId}:oc_${id}` },
+        sessionId: `s_${id}`,
+        epoch: 'e1',
+        messageId: id,
+        queued: false,
+        fill: {
+          outcome: 'answered',
+          prose,
+          answerDeliveryId: id,
+          filledAt: Date.now() - ageHours * HOUR_MS
+        }
+      })
+    const journal: ConnectorReplyJournal = {
+      read: async () => rows,
+      readOwed: async (account, after, limit) =>
+        rows
+          .filter((r) => r.account === account && (after === null || r.deliveryId > after))
+          .slice(0, limit),
+      fillOutcomes: async () => true,
+      sent: async (keys) => {
+        const ids = new Set(keys.map((k) => k.deliveryId))
+        rows = rows.filter((r) => !ids.has(r.deliveryId))
+      }
+    }
+    const store = new LarkStateStore(':memory:')
+    // A new one stands for Orca started again: it knows of no pause until Lark refuses.
+    const startDrainer = () => {
+      const clients = new Map([app, secondApp].map((id) => [id, clientOf(id)]))
+      return new LarkReplyDrainer({
+        stateStore: store,
+        getClient: (id) => clients.get(id) ?? null,
+        listConnectedAppIds: () => [app, secondApp],
+        getBotNameForApp: () => 'Scout',
+        replyJournal: () => journal,
+        replyInThreadDisabled: new Set(),
+        recallStatusCard: async () => {}
+      })
+    }
+    let drainer = startDrainer()
+    try {
+      // More than one page of old answers, the refused first one among them.
+      for (let i = 0; i < 60; i += 1) {
+        owe(`a${String(i).padStart(2, '0')}`, `Old ${i}`, 25)
+      }
+      owe('b1', 'Finished today', 2)
+      owe('b2', 'Late only because Orca was closed', 72, secondApp)
+      await drainer.drain()
+      expect(rows.map((r) => r.deliveryId)).toEqual(['b1'])
+      expect(posted).toHaveLength(1)
+      expect(posted[0]).toContain('Late only because Orca was closed')
+
+      // The computer sleeps for a day, and the limit is lifted before it wakes.
+      vi.setSystemTime(startMs + 23 * HOUR_MS)
+      owe('b3', 'Finished yesterday', 1)
+      overQuota = false
+      await drainer.drain()
+      expect(rows).toEqual([])
+      expect(posted).toHaveLength(2)
+      expect(posted[1]).toContain('Finished yesterday')
+
+      overQuota = true
+      drainer.stop()
+      drainer = startDrainer()
+      owe('c1', 'Saved by an earlier run', 30)
+      await drainer.drain()
+      expect(rows).toEqual([])
+      expect(posted).toHaveLength(2)
+    } finally {
+      drainer.stop()
+      store.close()
+      vi.restoreAllMocks()
+      vi.useRealTimers()
+    }
+  })
+
   it('starts on a group message that arrives over quota and answers it in the same topic after the pause', async () => {
     const slot = Symbol.for('orca.host.secretStore')
     const previousStore = Object.getOwnPropertyDescriptor(globalThis, slot)

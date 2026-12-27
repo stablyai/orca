@@ -24,6 +24,8 @@ import { deliverDirectLarkTurnEnd, deliverLarkTurnReply } from './lark-status-ca
 import { keptCardOf } from './lark-unsent-cards'
 
 const OUTBOX_PAGE_SIZE = 50
+// An answer the monthly quota held back longer than this is no longer posted; it stays in the chat in Orca.
+const HELD_REPLY_MAX_AGE_MS = 24 * 60 * 60_000
 
 type FilledRow = JournalConnectorReplyRow & { fill: NonNullable<JournalConnectorReplyRow['fill']> }
 
@@ -33,6 +35,8 @@ export class LarkReplyDrainer {
   private readonly running = new Map<string, Promise<void>>()
   private readonly again = new Set<string>()
   private readonly drainTokens = new Map<string, object>()
+  /** Apps whose replies the monthly quota holds back, until the first drain after the pause. */
+  private readonly held = new Set<string>()
 
   constructor(deps: LarkReplyDrainerDeps) {
     this.deps = deps
@@ -43,12 +47,14 @@ export class LarkReplyDrainer {
     this.retry.stop()
     this.drainTokens.clear()
     this.again.clear()
+    this.held.clear()
   }
 
   clearApp(appId: string): void {
     this.retry.clearApp(appId)
     this.drainTokens.delete(appId)
     this.again.delete(appId)
+    this.held.delete(appId)
   }
 
   async drain(onlyAppId?: string): Promise<void> {
@@ -80,9 +86,12 @@ export class LarkReplyDrainer {
 
   private async drainApp(journal: ConnectorReplyJournal, appId: string): Promise<void> {
     const client = this.deps.getClient(appId)
-    if (!client || this.pauseIfQuota(appId, client)) {
+    if (!client) {
       return
     }
+    // While paused this pass only drops what waited too long; nothing is sent.
+    const paused = this.pauseIfQuota(appId, client)
+    const isHeld = paused || this.held.has(appId)
     const account = larkReplyAccount(appId)
     const installationId = this.deps.getInstallationId?.(appId)
     const token = this.drainTokens.get(appId) ?? {}
@@ -123,24 +132,33 @@ export class LarkReplyDrainer {
         account,
         'lark',
         page,
-        async (first, ids) =>
-          !(client.quotaPause?.() || this.deps.isBusy?.(first.conversation.externalId)) &&
-          this.drainTokens.get(appId) === token &&
-          (leaveLineOutdated(
-            { source: 'lark', externalId: first.conversation.externalId },
-            first
-          ) ||
-            runLarkOutboxSend({
-              appId,
-              send: () => this.sendGroup(client, appId, first, ids),
-              onSendOutcome: this.deps.onSendOutcome,
-              cleanup: () =>
-                this.deps
-                  .recallStatusCard(client, first.conversation.externalId, ids)
-                  .catch(() => {})
-            })),
+        async (first, ids) => {
+          const { externalId } = first.conversation
+          if (this.deps.isBusy?.(externalId) || this.drainTokens.get(appId) !== token) {
+            return false
+          }
+          const recall = () => this.deps.recallStatusCard(client, externalId, ids).catch(() => {})
+          if (isHeld && Date.now() - first.fill.filledAt > HELD_REPLY_MAX_AGE_MS) {
+            await recall()
+            return true
+          }
+          return (
+            !client.quotaPause?.() &&
+            (leaveLineOutdated({ source: 'lark', externalId }, first) ||
+              runLarkOutboxSend({
+                appId,
+                send: () => this.sendGroup(client, appId, first, ids),
+                onSendOutcome: this.deps.onSendOutcome,
+                cleanup: recall
+              }))
+          )
+        },
         (error, first) => {
           if (isLarkQuotaExceededError(error)) {
+            // Once more, now paused, to drop what waited too long.
+            if (this.drainTokens.get(appId) === token) {
+              this.again.add(appId)
+            }
             return
           }
           hadFailure = true
@@ -156,12 +174,15 @@ export class LarkReplyDrainer {
           notifyLocalLeaveLineTaken('lark', first.conversation.externalId, first.fill.turnStartedAt)
         }
       )
-      if (this.drainTokens.get(appId) !== token || this.pauseIfQuota(appId, client)) {
+      if (this.drainTokens.get(appId) !== token || (!paused && this.pauseIfQuota(appId, client))) {
         return
       }
       if (pageLength < OUTBOX_PAGE_SIZE) {
         break
       }
+    }
+    if (paused) {
+      return
     }
     if (this.drainTokens.get(appId) === token && this.deps.sweepOrphanStatusCards) {
       try {
@@ -175,6 +196,7 @@ export class LarkReplyDrainer {
     if (this.drainTokens.get(appId) !== token || this.pauseIfQuota(appId, client)) {
       return
     }
+    this.held.delete(appId)
     if (hadFailure) {
       this.retry.schedule(appId, onlyRefused)
       return
@@ -187,6 +209,7 @@ export class LarkReplyDrainer {
     if (!delayMs) {
       return false
     }
+    this.held.add(appId)
     this.retry.arm(appId, Math.max(1, delayMs), this.deps.onQuotaResume)
     return true
   }
