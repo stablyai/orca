@@ -1,20 +1,11 @@
-import * as path from 'node:path'
 import type { GitDiffResult } from '../../../../shared/git/diff/git-diff-compare-types'
-import { resolveWorktreeHostPath } from '../../../../shared/git/metadata/git-metadata-path'
 import { stableInFlightKey } from '../../../../shared/concurrency/in-flight-promise-dedupe'
 import { gitReportedPath } from '../git-pathspec'
 import { gitDiffReadOptionsKey } from '../git-runtime-options-cache-key'
 import { gitDiffReadDedupe, settledDiffCache } from '../git-read-cache-invalidation'
 import { readTrackedLetterCase } from '../tracked-letter-case'
-import { addGitattributesStampPaths } from '../input-stamps/gitattributes-stamp-paths'
-import { readStampedGitConfig } from '../input-stamps/stamped-git-config'
-import {
-  readHostFilesStamp,
-  readWorktreePathsDiffStamp,
-  type WorktreeDiffStamp
-} from '../input-stamps/worktree-diff-stamp'
 import { buildBlobDiffResult, buildReadableBlobDiffResult } from './diff-result'
-import { isImageOrPdfPreviewPath } from './textconv-driver'
+import { readFileDiffStamp } from './file-diff-input-stamps'
 import {
   blobConversion,
   type BlobConversion,
@@ -82,7 +73,14 @@ async function loadDiffThroughSettledCache(
   // Start the mutation fence before awaited stats so writes during stamp collection also invalidate the read.
   const readGeneration = settledDiffCache.beginRead()
   const hasCachedDiff = settledDiffCache.peek(readKey) !== undefined
-  const stamp = await readFileDiffStamp(worktreePath, filePath, staged, options, hasCachedDiff)
+  const stamp = await readFileDiffStamp(
+    worktreePath,
+    filePath,
+    staged,
+    compareAgainstHead,
+    options,
+    hasCachedDiff
+  )
   const cached = settledDiffCache.get(readKey, stamp)
   if (cached) {
     return cached
@@ -92,76 +90,6 @@ async function loadDiffThroughSettledCache(
     settledDiffCache.set(readKey, stamp, loaded.result, readGeneration)
   }
   return loaded.result
-}
-
-/** Besides HEAD, index and file, a raw result depends on whether config and attributes give a side a textconv driver. */
-async function readFileDiffStamp(
-  worktreePath: string,
-  filePath: string,
-  staged: boolean,
-  options: FileDiffOptions,
-  revalidateAgedConfigByStat: boolean
-): Promise<WorktreeDiffStamp | null> {
-  const [baseStamp, textconvStamp] = await Promise.all([
-    // A staged diff compares HEAD to the index, so the working tree is not one of its inputs.
-    readWorktreePathsDiffStamp(worktreePath, staged ? [] : [filePath], options),
-    readTextconvInputsStamp(worktreePath, filePath, staged, options, revalidateAgedConfigByStat)
-  ])
-  if (!baseStamp || !textconvStamp) {
-    return null
-  }
-  return {
-    value: JSON.stringify([baseStamp.value, textconvStamp.value]),
-    newestTimestampMs: Math.max(baseStamp.newestTimestampMs, textconvStamp.newestTimestampMs),
-    capturedAtMs: Math.min(baseStamp.capturedAtMs, textconvStamp.capturedAtMs)
-  }
-}
-
-/** Stamp the configured textconv drivers and, when any exist, the attribute files that can assign one. */
-async function readTextconvInputsStamp(
-  worktreePath: string,
-  filePath: string,
-  staged: boolean,
-  options: FileDiffOptions,
-  revalidateAgedConfigByStat: boolean
-): Promise<WorktreeDiffStamp | null> {
-  if (
-    isImageOrPdfPreviewPath(filePath) &&
-    (!staged || options.oldPath === undefined || isImageOrPdfPreviewPath(options.oldPath))
-  ) {
-    return { value: '[]', newestTimestampMs: Number.NEGATIVE_INFINITY, capturedAtMs: Date.now() }
-  }
-  // Revalidates the config files it was read from; null where the host cannot stamp them (WSL Git).
-  const config = await readStampedGitConfig(worktreePath, options, {
-    revalidateAgedByStat: revalidateAgedConfigByStat
-  })
-  if (!config || config.diffTextconvDrivers.size === 0) {
-    // Without a stampable driver the base stamp alone decides reuse, as for any raw diff.
-    return { value: '[]', newestTimestampMs: Number.NEGATIVE_INFINITY, capturedAtMs: Date.now() }
-  }
-  const hostWorktreePath = resolveWorktreeHostPath(worktreePath, options)
-  if (!hostWorktreePath) {
-    return null
-  }
-  const gitattributesPaths = new Set<string>()
-  // Windows callers pass backslash-separated paths; the ancestor walk splits on '/'.
-  addGitattributesStampPaths(gitattributesPaths, gitReportedPath(filePath, worktreePath, options))
-  if (staged && options.oldPath !== undefined) {
-    addGitattributesStampPaths(
-      gitattributesPaths,
-      gitReportedPath(options.oldPath, worktreePath, options)
-    )
-  }
-  const attributesStamp = await readHostFilesStamp([
-    ...[...gitattributesPaths].map((repoPath) => path.join(hostWorktreePath, repoPath)),
-    ...config.attributeFiles
-  ])
-  return (
-    attributesStamp && {
-      ...attributesStamp,
-      value: JSON.stringify([[...config.diffTextconvDrivers].sort(), attributesStamp.value])
-    }
-  )
 }
 
 /** Submodule routes and failed blob reads cannot prove this repo's stamped state reusable. */
@@ -292,12 +220,14 @@ async function loadDiff(
     worktreePath,
     filePath,
     options,
-    // The working-tree side is editable, so show the Git side as checkout would write it.
     staged ? 'textconv' : 'checkout'
   )
+  // A staged rename's original lives at `oldPath`; the same is true of a working-tree read whose
+  // original comes from HEAD.
+  const renameSource = staged || compareAgainstHead ? options.oldPath : undefined
   const leftConversion =
-    staged && options.oldPath !== undefined
-      ? blobConversion(worktreePath, options.oldPath, options)
+    renameSource !== undefined
+      ? blobConversion(worktreePath, renameSource, options, conversion.mode)
       : conversion
 
   const readHeadBlob = (headPath: string): Promise<GitBlobReadResult> =>
@@ -324,8 +254,8 @@ async function loadDiff(
     } else {
       // A path missing from the index (untracked, even if HEAD has it) has an empty left side.
       const readHeadSide = async (): Promise<GitBlobReadResult> => {
-        const blob = await readHeadBlob(filePath)
-        if (blob.exists || blob.failed) {
+        const blob = await readHeadBlob(renameSource ?? filePath)
+        if (renameSource !== undefined || blob.exists || blob.failed) {
           return blob
         }
         const trackedPath = await readTrackedLetterCase(worktreePath, filePath, options)

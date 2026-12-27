@@ -4,6 +4,8 @@ import { isTuiAgent } from '../../agent-launch/catalog/tui-agent-config'
 import { PLUGIN_COMMAND_ALIAS_ACTION_IDS } from '../contributions/plugin-command-actions'
 import { parseWorkspaceKey } from '../../workspace/identity/workspace-scope'
 import { spec, WORKER_ONLY } from './plugin-host-method-spec'
+import { PLUGIN_GIT_API } from './plugin-host-api-git'
+import { PLUGIN_GIT_WRITE_API } from './plugin-host-api-git-write'
 
 /**
  * Orca state and actions a full-access worker cannot reach from Node: its workspaces, terminals
@@ -353,5 +355,10 @@ export const PLUGIN_WORKSPACE_ACTIONS_API = {
     surfaces: WORKER_ONLY,
     params: commandsRunParams,
     result: commandsRunResult
-  })
+  }),
+  // Read-only Git data sits beside the workspace methods it is addressed by: every `git.*` call
+  // names a `workspaceId` and runs on the host that owns it (plan DP-20261129-09 REQ-001).
+  ...PLUGIN_GIT_API,
+  // The Git writes an agent may ask for keep the same address and route (plan DP-20261201-11).
+  ...PLUGIN_GIT_WRITE_API
 }

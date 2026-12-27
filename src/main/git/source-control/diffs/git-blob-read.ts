@@ -1,4 +1,5 @@
 import { lstat, readFile } from 'node:fs/promises'
+import { assertCanonicalParentWithin } from './working-tree-path-containment'
 import { isRasterImagePath } from '../../../../shared/file-preview/file-preview-kind'
 import { hasPdfHeader, isBinaryBuffer } from '../../../../shared/file-preview/binary-buffer'
 import { isMissingGitBlobPath } from '../../../../shared/git/diff/git-blob-absence'
@@ -285,8 +286,12 @@ async function listPathEntry(
 
 export async function readWorkingTreeFile(
   filePath: string,
-  options: GitDiffEncodingOptions = {}
+  options: GitDiffEncodingOptions = {},
+  containWithin?: string
 ): Promise<GitBlobReadResult> {
+  if (containWithin) {
+    await assertCanonicalParentWithin(filePath, containWithin)
+  }
   let fileStat
   try {
     fileStat = await lstat(filePath)
