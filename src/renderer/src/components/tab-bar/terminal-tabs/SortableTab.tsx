@@ -187,6 +187,7 @@ export default function SortableTab({
   // Why: defer activation to pointer-up so a drag doesn't switch tabs or steal focus mid-gesture (tab-strip-activation).
   const { onPointerDown, retirePendingActivation, onKeyDown } = useTabStripActivation({
     onActivate: handleActivate,
+    onShiftClick: middleClickCloses ? () => onClose(tab.id) : undefined,
     disabled: isEditing
   })
   const handleMenuOpenChange = useTabContextMenuOpening(setMenuOpen, retirePendingActivation)

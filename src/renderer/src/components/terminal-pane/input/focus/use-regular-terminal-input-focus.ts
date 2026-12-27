@@ -158,7 +158,7 @@ export function useRegularTerminalInputFocus({
       }
       if (
         (event.target instanceof Node && container.contains(event.target)) ||
-        isFocusKeepingPress(event.target, event.button)
+        isFocusKeepingPress(event.target, event)
       ) {
         return
       }

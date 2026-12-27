@@ -4,15 +4,21 @@ import {
   beginTabStripPointerGesture,
   createEmbedderWindowFocusGuard
 } from './tab-strip-pointer-gesture'
+import { isTabCloseClick } from '@/lib/overlay-interaction/focus-keeping-press'
 import { isRowActivationKey } from '@/lib/list-interaction/list-row-interaction'
 
 /** Activate from release displacement, not asynchronously cleared drag state, so drags stay inactive and post-drag clicks still work. */
 
+const preventFocusMove = (event: Event): void => event.preventDefault()
+
 export function useTabStripActivation({
   onActivate,
+  onShiftClick,
   disabled = false
 }: {
   onActivate: () => void
+  /** Replaces activation for Shift+click; leave out when the tab can't be closed that way. */
+  onShiftClick?: () => void
   disabled?: boolean
 }): {
   retirePendingActivation: () => void
@@ -23,8 +29,10 @@ export function useTabStripActivation({
   onKeyDown: (event: React.KeyboardEvent) => void
 } {
   const onActivateRef = useRef(onActivate)
+  const onShiftClickRef = useRef(onShiftClick)
   useLayoutEffect(() => {
     onActivateRef.current = onActivate
+    onShiftClickRef.current = onShiftClick
   })
   const cleanupRef = useRef<(() => void) | null>(null)
 
@@ -46,8 +54,14 @@ export function useTabStripActivation({
       const startY = event.clientY
       const releaseTabStripPointerGesture = beginTabStripPointerGesture()
       const focusGuard = createEmbedderWindowFocusGuard()
+      const startsClose = onShiftClickRef.current !== undefined && isTabCloseClick(event)
+      if (startsClose) {
+        // Closing another tab must not take focus from the pane in use.
+        window.addEventListener('mousedown', preventFocusMove, { capture: true, once: true })
+      }
 
       const cleanup = (): void => {
+        window.removeEventListener('mousedown', preventFocusMove, { capture: true })
         window.removeEventListener('pointerup', onPointerUp)
         window.removeEventListener('pointercancel', onPointerCancel)
         window.removeEventListener('contextmenu', onPointerCancel)
@@ -62,7 +76,12 @@ export function useTabStripActivation({
           TAB_DRAG_ACTIVATION_DISTANCE_PX
         cleanup()
         // Use final release coordinates because packaged Chromium can deliver a stale first move after focus.
-        if (!wasDrag) {
+        if (wasDrag) {
+          return
+        }
+        if (startsClose && isTabCloseClick(upEvent) && onShiftClickRef.current) {
+          onShiftClickRef.current()
+        } else {
           onActivateRef.current()
         }
       }

@@ -44,7 +44,7 @@ export function useFloatingTerminalFocusLifecycle({
         !panel ||
         !(event.target instanceof Node) ||
         panel.contains(event.target) ||
-        isFocusKeepingPress(event.target, event.button)
+        isFocusKeepingPress(event.target, event)
       ) {
         return
       }

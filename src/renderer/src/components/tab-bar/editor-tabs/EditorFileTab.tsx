@@ -202,6 +202,7 @@ export default function EditorFileTab({
   const dragListeners = isRenaming ? undefined : listeners
   const { onPointerDown, retirePendingActivation, onKeyDown } = useTabStripActivation({
     onActivate,
+    onShiftClick: middleClickCloses ? onClose : undefined,
     disabled: isRenaming
   })
   const handleMenuOpenChange = useTabContextMenuOpening(setMenuOpen, retirePendingActivation)

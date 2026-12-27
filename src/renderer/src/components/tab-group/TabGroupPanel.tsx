@@ -231,7 +231,7 @@ export default function TabGroupPanel({
       className="group/tab-group relative flex flex-col flex-1 min-w-0 min-h-0 overflow-hidden"
       onPointerDown={(event) => {
         // Closing a tab or pane must not activate it on press.
-        if (!isFocusKeepingPress(event.target, event.button)) {
+        if (!isFocusKeepingPress(event.target, event)) {
           focusGroup()
         }
       }}
