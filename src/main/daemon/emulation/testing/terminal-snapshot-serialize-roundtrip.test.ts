@@ -213,6 +213,30 @@ describe('pending-wrap cursor after replay (STA-16354)', () => {
     expect(cellAt(restored, 0, 0).getUnderlineColor()).toBe(-1)
   })
 
+  it.each(['full', 'frame-only'])(
+    'keeps the shell and alternate screen pens separate across %s replay',
+    async (kind) => {
+      const emulator = new HeadlessEmulator({ cols: 10, rows: 5 })
+      try {
+        emulator.writeSync('\x1b[1;32;44m>\x1b[?1049h\x1b[0m\x1b[2J\x1b[Hlog\x1b[31m')
+        const { scrollbackAnsi, rehydrateSequences, snapshotAnsi, frameRestoreAnsi } =
+          emulator.getSnapshot()
+        const frame = kind === 'full' ? snapshotAnsi : frameRestoreAnsi
+        const restored = await replay(scrollbackAnsi + rehydrateSequences + (frame ?? ''))
+        await write(restored, '!')
+        expect(cellAt(restored, 0, 3).getFgColor()).toBe(1)
+        expect(cellAt(restored, 1, 0).isBgDefault()).toBe(true)
+        await write(restored, '\x1b[?1049lX')
+        const shell = cellAt(restored, 0, 1)
+        expect(shell.getFgColor()).toBe(2)
+        expect(shell.getBgColor()).toBe(4)
+        expect(shell.isBold()).toBeTruthy()
+      } finally {
+        emulator.dispose()
+      }
+    }
+  )
+
   it('keeps selective erase protection on the saved pen alone', async () => {
     const restored = await replayWithSavedCursor('\x1b[1"q\x1b7\x1b[0"q\x1b[3;1H')
     await write(restored, 'L\x1b8S\x1b[?2J')

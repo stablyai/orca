@@ -36,7 +36,8 @@ function buildTerminalFrameRestoreSequences(
 ): string {
   const terminalModes = terminal.modes
   const livePen = serializeCurrentPenState(serializer, terminal)
-  const seqs: string[] = [CLOSE_OSC_LINK, '\x1b[0m\x1b[?1049h', livePen]
+  // The skipped frame would have cleared the background inherited from the shell.
+  const seqs: string[] = [CLOSE_OSC_LINK, '\x1b[0m\x1b[?1049h\x1b[2J', livePen]
   if (terminalModes.applicationCursorKeysMode) {
     seqs.push('\x1b[?1h')
   }

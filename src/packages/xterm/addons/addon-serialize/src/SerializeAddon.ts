@@ -17,6 +17,7 @@ type OscLinkedCell = { extended?: { urlId?: number } };
 type TerminalWithCursorState = Terminal & {
   _core?: {
     buffer?: { savedCurAttrData?: IAttributeData };
+    buffers?: { normal?: { savedCurAttrData?: IAttributeData } };
     _inputHandler?: { _curAttrData?: IAttributeData & OscLinkedCell };
     _oscLinkService?: { getLinkData: (linkId: number) => OscLinkData | undefined };
   };
@@ -810,10 +811,21 @@ export class SerializeAddon implements ITerminalAddon, ISerializeApi {
     if (!options?.excludeAltBuffer) {
       if (this._terminal.buffer.active.type === 'alternate') {
         const alternativeScreenContent = this._serializeBufferByScrollback(this._terminal, this._terminal.buffer.alternate, undefined);
-        // PATCH(orca): the normal buffer ends in the cursor's style. Entering would save it for the shell and fill the alternate buffer with it.
-        const curAttrData: IAttributeData = (this._terminal as any)._core._inputHandler._curAttrData;
-        const reset = isDefaultPen(curAttrData) ? '' : '\u001b[0m';
-        content += `${reset}\u001b[?1049h\u001b[H${alternativeScreenContent}`;
+        // PATCH(orca): ?1049h saves the shell pen and fills alt with its background.
+        const core = (this._terminal as TerminalWithCursorState)._core;
+        const saved = core?.buffers?.normal?.savedCurAttrData;
+        const live = core?._inputHandler?._curAttrData;
+        const shellStyle = saved && !isDefaultPen(saved)
+          ? new StringSerializeHandler(this._terminal.buffer.normal, this._terminal).serializeStyle(saved)
+          : '';
+        if (shellStyle || (live && !isDefaultPen(live))) {
+          content += '\u001b[0m';
+        }
+        // DECSC lets split replays retain the shell pen across their own mode resets.
+        if (shellStyle) content += shellStyle + '\u001b7';
+        content += '\u001b[?1049h';
+        if (shellStyle) content += '\u001b[0m\u001b[2J';
+        content += '\u001b[H' + alternativeScreenContent;
       }
     }
 
