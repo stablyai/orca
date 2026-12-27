@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { ChevronRight } from 'lucide-react'
 import { AgentIcon } from '@/components/agent/icons/AgentIcon'
+import { editAgentHooks, setAllAgentHooks } from '@/components/agent-hooks/AgentHookNotices'
 import { Switch } from '@/components/ui/switch'
 import { isPairedWebClientWindow } from '@/app-shell/chrome/desktop-window-chrome'
 import { useTranslate } from '@/i18n/use-translate'
@@ -30,8 +31,8 @@ export function AgentStatusHooksSetting({
   const t = useTranslate()
   const enabled = settings.agentStatusHooksEnabled !== false
   // Only a profile born on this desktop edits hooks per agent; every other profile keeps main's one switch.
-  const listed =
-    enabled && readAgentHookAdmission(settings) !== undefined && !isPairedWebClientWindow()
+  const perAgent = readAgentHookAdmission(settings) !== undefined && !isPairedWebClientWindow()
+  const listed = enabled && perAgent
   const [open, setOpen] = useState(false)
   const title = getAgentStatusHooksTitle(t)
   return (
@@ -64,7 +65,9 @@ export function AgentStatusHooksSetting({
         onChange={() => {
           // Turning the switch back on starts with the list closed.
           setOpen(false)
-          void updateSettings({ agentStatusHooksEnabled: !enabled })
+          void (perAgent
+            ? setAllAgentHooks(!enabled)
+            : updateSettings({ agentStatusHooksEnabled: !enabled }))
         }}
         ariaLabel={title}
       />
@@ -195,13 +198,7 @@ function AgentHookRow({
   const save = async (enabled: boolean): Promise<void> => {
     const click = { enabled }
     setTarget(click)
-    await settle(async () => {
-      try {
-        await window.api.settings.setAgentHookEnabled?.({ agent, enabled })
-      } catch (error) {
-        console.error('Failed to save agent hooks:', error)
-      }
-    })
+    await settle(() => editAgentHooks({ agents: [agent], enabled }))
     // A newer click keeps its own target.
     setTarget((current) => (current === click ? null : current))
   }

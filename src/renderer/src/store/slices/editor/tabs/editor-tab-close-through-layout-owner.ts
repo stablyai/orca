@@ -1,4 +1,4 @@
-// Main closes orphaned editor tabs in layout-owner builds; single-tab close uses closeContentTabThroughLayoutOwner.
+// Main closes orphaned editor tabs; single-tab close uses closeContentTabThroughLayoutOwner.
 
 import { sendLayoutApply } from '@/runtime/workspace-layout/commands/layout-apply-send'
 import {

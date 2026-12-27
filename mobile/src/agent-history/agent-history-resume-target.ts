@@ -16,10 +16,10 @@ import { parseWorkspaceKey } from '../../../src/shared/workspace/identity/worksp
 import type { Worktree } from '../worktree/workspace-list/workspace-list-types'
 import { translate } from '../i18n/mobile-i18n'
 import {
-  canJumpToAiVaultSessionWorktree,
-  resolveAiVaultSessionWorktreeInfo,
-  type AiVaultSessionOwnerWorkspace
+  aiVaultSessionResumeWorktreeIds,
+  resolveAiVaultSessionWorktreeInfo
 } from '../../../src/shared/ai-vault/session-display/ai-vault-session-worktree'
+import type { AiVaultSessionOwnerWorkspace } from '../../../src/shared/ai-vault/session-display/ai-vault-session-worktree-candidates'
 
 /** The host catalog a resume target is resolved against: the same lists desktop reads from its store. */
 export type MobileAiVaultResumeCatalog = FolderHostCatalog<FolderHostRepo & { id: string }>
@@ -82,15 +82,10 @@ export function resolveMobileAiVaultSessionResumeTarget(args: {
     ),
     activeWorktreeId: args.activeWorktreeId
   })
-  const sessionWorktreeId = canJumpToAiVaultSessionWorktree(sessionWorktree)
-    ? sessionWorktree?.worktreeId
-    : null
-  const candidateWorktreeIds = [
-    sessionWorktreeId,
-    args.activeWorktreeId && args.activeWorktreeId !== sessionWorktreeId
-      ? args.activeWorktreeId
-      : null
-  ].filter((candidate): candidate is string => Boolean(candidate))
+  const candidateWorktreeIds = new Set(aiVaultSessionResumeWorktreeIds(sessionWorktree))
+  if (args.activeWorktreeId) {
+    candidateWorktreeIds.add(args.activeWorktreeId)
+  }
   const catalog = {
     ...args.catalog,
     findWorktree: (worktreeId: string) =>

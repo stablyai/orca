@@ -1,5 +1,5 @@
-import { isPerfPrereleaseAppVersion } from '../../../shared/app-lifecycle/identity/app-version'
-import { MAIN_RELEASE_REPO, normalizeTagToVersion } from '../../../shared/updater/release-channel'
+import { isPerfPrereleaseAppVersion } from '#shared/app-lifecycle/identity/app-version'
+import { MAIN_RELEASE_REPO, normalizeTagToVersion } from '#shared/updater/release-channel'
 import {
   compareVersions,
   isPrereleaseVersion,

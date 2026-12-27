@@ -3,6 +3,9 @@ import type StateInline from 'markdown-it/lib/rules_inline/state_inline.mjs'
 import { parseCodexFileCitation } from '../../../../../src/shared/native-chat/file-access/codex-file-citation'
 
 function citationRule(state: StateInline, silent: boolean): boolean {
+  if (!state.env.chatMath || state.src[state.pos] !== ':') {
+    return false
+  }
   const citation = parseCodexFileCitation(state.src, state.pos)
   if (!citation || citation.end > state.posMax) {
     return false

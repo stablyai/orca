@@ -28,24 +28,94 @@ export function expectPaneToClose(tabId: string, leafId: string, kind: PaneClose
   }
 }
 
-const focused = new Map<string, string>()
+const focused = new Map<string, { tabId: string }>()
 
 /** The user's own split in this window, whose new pane takes keyboard focus when drawn. */
 export function expectPaneToMountFocused(tabId: string, leafId: string): () => void {
-  remember(focused, leafId, tabId)
+  const intent = { tabId }
+  remember(focused, leafId, intent)
   return () => {
-    if (focused.get(leafId) === tabId) {
+    if (focused.get(leafId) === intent) {
       focused.delete(leafId)
     }
   }
 }
 
 export function takePaneMountFocused(tabId: string, leafId: string): boolean {
-  if (focused.get(leafId) !== tabId) {
+  if (focused.get(leafId)?.tabId !== tabId) {
     return false
   }
   focused.delete(leafId)
   return true
+}
+
+/** A cold tab can mount with the new pane already in the tree, bypassing insertion. */
+export function takeRestoredPaneFocus(
+  tabId: string,
+  panes: ReadonlyMap<string, number>
+): number | undefined {
+  let requested: number | undefined
+  for (const [leafId, intent] of focused) {
+    if (intent.tabId === tabId && panes.has(leafId)) {
+      focused.delete(leafId)
+      requested = panes.get(leafId)
+    }
+  }
+  return requested
+}
+
+type OwnSplit = {
+  tabId: string
+  sourceLeafId: string
+  newLeafId?: string
+  /** Leaves whose being active means the user has not moved away since this split. */
+  expectedActiveLeafIds: string[]
+}
+
+/** Oldest first: each split of a tab waits for its own frame. */
+const ownSplits = new Set<OwnSplit>()
+
+/**
+ * The user's own split on a paired server; its frame may land before the reply naming the new leaf.
+ * Settle with that leaf to match only its frame, or with none to drop a failed split.
+ */
+export function expectOwnSplitPane(
+  tabId: string,
+  sourceLeafId: string
+): (newLeafId?: string) => void {
+  const split: OwnSplit = { tabId, sourceLeafId, expectedActiveLeafIds: [sourceLeafId] }
+  ownSplits.add(split)
+  if (ownSplits.size > MAX_INTENTS) {
+    ownSplits.delete(ownSplits.values().next().value!)
+  }
+  return (newLeafId) => {
+    split.newLeafId = newLeafId
+    if (!newLeafId) {
+      ownSplits.delete(split)
+    }
+  }
+}
+
+/** The active leaves this pane may take over from, or null when no split of the user's added it. */
+export function takeOwnSplitPane(
+  tabId: string,
+  added: { newLeafId: string; sourceLeafIds: readonly string[] }
+): readonly string[] | null {
+  const pending = [...ownSplits].filter((split) => split.tabId === tabId)
+  const taken =
+    pending.find((split) => split.newLeafId === added.newLeafId) ??
+    pending.find((split) => !split.newLeafId && added.sourceLeafIds.includes(split.sourceLeafId))
+  if (!taken) {
+    return null
+  }
+  ownSplits.delete(taken)
+  // The next split of the same pane finds this one's new pane active, not their shared source.
+  for (const later of pending.slice(pending.indexOf(taken) + 1)) {
+    if (later.sourceLeafId === taken.sourceLeafId) {
+      later.expectedActiveLeafIds.push(added.newLeafId)
+    }
+  }
+  return taken.expectedActiveLeafIds
 }
 
 /** Of these panes, how many no close of this window's is about to take. */
@@ -83,7 +153,7 @@ export function takeTabRowFields(tabId: string): TabRowFields | null {
 }
 
 /**
- * A tab the user moved out of `fromGroupId`, selected in the frame flush that shows it moved (L120).
+ * A tab the user moved out of `fromGroupId`, selected in the frame flush that shows it moved.
  * `selection` is the workspace's selection the move left (null until known); any other selection
  * by then means the user chose since, and the intent is dropped.
  */

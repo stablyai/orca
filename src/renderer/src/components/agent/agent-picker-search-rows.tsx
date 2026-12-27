@@ -7,7 +7,7 @@ import { useTranslate, type Translate } from '@/i18n/use-translate'
 import { translateClaudeBuiltinModelDescription } from '../../../../shared/agent-session/options/catalog-providers/agent-session-option-catalog-claude-codex'
 import { translateGrokBuiltinModelDescription } from '../../../../shared/agent-session/options/catalog-providers/agent-session-option-catalog-grok'
 import { AgentDefaultContextMenu } from './agent-combobox-items'
-import { entrySetupLabel } from './launch-menu/agent-menu-row-presentation'
+import { chatUnavailableLabel, entrySetupLabel } from './launch-menu/agent-menu-row-presentation'
 import { HighlightedText } from '@/components/worktree-jump/rows/worktree-jump-palette-row-content'
 import {
   agentPickerSearchPattern,
@@ -17,6 +17,7 @@ import {
 } from '../../../../shared/agent-launch/picker/agent-launch-picker-search'
 import type { MatchRange } from '../../../../shared/palette-match/normalized-text'
 import type { AgentPickerEntry } from '../../../../shared/agent-launch/picker/agent-launch-picker'
+import { agentMenuRowTooOld } from '../../../../shared/agent-launch/picker/agent-launch-picker-rows'
 
 /** A choice that is not an agent, such as "Blank Terminal" or "Use default agent". */
 export type AgentPickerChoice = {
@@ -62,7 +63,7 @@ export function useAgentPickerSearch(search: AgentLaunchSetupSearch | undefined,
   const agentResults =
     searching && search && !search.modelsOnly
       ? filterAgentPickerEntries(search.entries, query).filter(
-          (candidate) => candidate.surfaces.length > 0
+          (candidate) => candidate.surfaces.length > 0 || candidate.rows.some(agentMenuRowTooOld)
         )
       : []
   useReportAgentSearchMatches(results, agentResults, search?.onMatches)
@@ -141,14 +142,18 @@ export function AgentPickerSearchResults({
           key={`agent\u0000${candidate.agent}`}
           value={`agent\u0000${candidate.agent}`}
           selection="palette"
-          disabled={disabled}
+          disabled={disabled || !candidate.surfaces.length}
           // Why: a click keeps focus in the search field when the pick leaves the picker open.
           onMouseDown={(event) => event.preventDefault()}
           onSelect={() => onPickAgent(candidate)}
         >
           <AgentVariantIcon agent={candidate.agent} size={14} className="size-3.5 shrink-0" />
           <span className="min-w-0 flex-1 truncate">{candidate.label}</span>
-          {candidate.defaultSurface === 'chat' && entrySetupLabel(candidate) ? (
+          {candidate.rows.some(agentMenuRowTooOld) ? (
+            <span className="text-xs text-muted-foreground">
+              {chatUnavailableLabel('too-old', t)}
+            </span>
+          ) : candidate.defaultSurface === 'chat' && entrySetupLabel(candidate) ? (
             <span className="text-xs text-muted-foreground">{entrySetupLabel(candidate)}</span>
           ) : null}
         </CommandItem>
@@ -161,6 +166,8 @@ export function AgentPickerSearchResults({
         const effort = setup.model.efforts.find(
           (choice) => choice.value === setup.choices.options?.effort
         )
+        const label = [setup.model.label, effort?.label].filter(Boolean).join(' · ')
+        const detail = details.get(setup)
         return (
           <CommandItem
             key={setupRowKey(setup)}
@@ -173,11 +180,9 @@ export function AgentPickerSearchResults({
             onSelect={() => onPick(setup)}
           >
             <AgentVariantIcon agent={setup.entry.agent} size={14} className="size-3.5 shrink-0" />
-            <span className="min-w-0 flex-1 truncate">
-              {highlight([setup.model.label, effort?.label].filter(Boolean).join(' · '))}
-              {details.has(setup) ? (
-                <span className="ml-2 text-xs text-muted-foreground">{details.get(setup)}</span>
-              ) : null}
+            <span className="min-w-0 flex-1 truncate" title={detail ? `${label} ${detail}` : label}>
+              {highlight(label)}
+              {detail ? <span className="ml-2 text-xs text-muted-foreground">{detail}</span> : null}
             </span>
             {showLegacyTag && setup.model.isLegacy ? (
               <span

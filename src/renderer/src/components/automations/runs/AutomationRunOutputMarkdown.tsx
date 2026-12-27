@@ -48,8 +48,7 @@ export function AutomationRunOutputMarkdown({
     })
     return {
       '--text-sm': `${fontSize}px`,
-      '--text-chat-code': `${codeFontSize}px`,
-      '--chat-inline-code-ratio': `${codeFontSize / fontSize}em`
+      '--text-chat-code': `${codeFontSize}px`
     }
   }, [nativeChatAppearance, windowNativeChatFontSize, terminalFontSize])
   const fileLinkContext = useMemo(
@@ -100,7 +99,7 @@ export function AutomationRunOutputMarkdown({
         expandImages
         singleTildeStrikethrough={false}
         style={style}
-        className="text-sm leading-relaxed text-foreground [&_h1]:text-[1.2857em] [&_h2]:text-[1.1429em] [&_h3]:text-[1.0714em] [&_table]:text-[0.9286em] [&_:not(pre)>code]:text-[length:var(--chat-inline-code-ratio)] [&_pre]:text-[length:var(--text-chat-code)] [&_pre_code]:text-[length:inherit]"
+        className="text-sm leading-relaxed text-foreground [&_h1]:text-[1.2857em] [&_h2]:text-[1.1429em] [&_h3]:text-[1.0714em] [&_table]:text-[0.9286em] [&_:not(pre)>code]:text-[0.9em] [&_pre]:text-[length:var(--text-chat-code)] [&_pre_code]:text-[length:inherit]"
       />
       <LinkActionPopover request={linkActionRequest} onClose={closeLinkActions} />
     </div>

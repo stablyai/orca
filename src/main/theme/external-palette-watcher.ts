@@ -13,6 +13,7 @@ import {
   TERMINAL_COLOR_KEYS,
   type TerminalCustomTheme
 } from '../../shared/terminal-themes/terminal-custom-themes'
+import { isDefinitiveAbsence } from '../../shared/errors/definitive-filesystem-absence'
 
 const DEFAULT_DEBOUNCE_MS = 150
 
@@ -112,11 +113,6 @@ export function mergeExternalLivePalette(
   return existingIndex !== -1
     ? currentThemes.map((theme, index) => (index === existingIndex ? nextEntry : theme))
     : [...currentThemes, nextEntry]
-}
-
-function isMissingFileError(error: unknown): boolean {
-  const code = typeof error === 'object' && error !== null && 'code' in error ? error.code : null
-  return code === 'ENOENT' || code === 'ENOTDIR'
 }
 
 export function startLinuxExternalPaletteWatcher(
@@ -236,7 +232,7 @@ export function startLinuxExternalPaletteWatcher(
       try {
         content = await readFile(candidate.filePath, 'utf8')
       } catch (error) {
-        if (isMissingFileError(error)) {
+        if (isDefinitiveAbsence(error)) {
           continue
         }
         return null

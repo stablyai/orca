@@ -7,7 +7,6 @@ import {
   generatedTitleReplacesExisting,
   generatedTitleSourceText
 } from './agent-generated-tab-title-rules'
-import { parsePiCompatibleTitleLabel } from '../title/providers/pi-compatible-synthetic-title'
 import { conversationNameFromLiveTitle } from './agent-row-conversation-name'
 import {
   getAgentPromptLabel,
@@ -16,6 +15,7 @@ import {
 } from './agent-row-primary-text'
 import {
   deriveGeneratedTabTitle,
+  firstNumberedItemText,
   GENERATED_TAB_TITLE_MAX_LENGTH,
   GENERATED_TAB_TITLE_SOURCE_SCAN_LIMIT,
   LEADING_CLAUSE_PUNCT_RE
@@ -91,7 +91,7 @@ function promptFirstClauseTitle(prompt: string): string | null {
   if (!label) {
     return null
   }
-  const firstClause = label
+  const firstClause = firstNumberedItemText(label)
     .replace(LEADING_CLAUSE_PUNCT_RE, '')
     .split(PROMPT_CLAUSE_SPLIT_RE)[0]
     ?.trim()
@@ -180,14 +180,7 @@ export function resolvePaneHeaderTitle(sources: PaneHeaderTitleSources): PaneHea
     }
 
     const agentLabel = formatAgentTypeLabel(effectiveAgentType)
-    const piTitle =
-      effectiveAgentType === 'pi' || effectiveAgentType === 'omp'
-        ? parsePiCompatibleTitleLabel(paneOscTitle, folderName)
-        : null
-    if (piTitle && !piTitle.folderOnly) {
-      return makeResult(piTitle.label, 'conversation')
-    }
-    if (!piTitle && paneOscTitle.trim()) {
+    if (paneOscTitle.trim()) {
       // OpenCode flips its leading glyph between braille spinner and U+25A3 (▣) on working→idle.
       const normalizedOscTitle =
         effectiveAgentType === 'opencode' || effectiveAgentType === 'opencode2'
@@ -215,13 +208,9 @@ export function resolvePaneHeaderTitle(sources: PaneHeaderTitleSources): PaneHea
     // 4. Title made from this pane's own prompt
     if (status) {
       const promptTitle = resolvePromptTitle(status, sources.autoGenerateTitle === true)
-      if (promptTitle && !(piTitle?.folderOnly && promptTitle === agentLabel)) {
+      if (promptTitle) {
         return makeResult(promptTitle, 'prompt')
       }
-    }
-
-    if (piTitle?.folderOnly) {
-      return makeResult(piTitle.label, 'folder')
     }
 
     // 5. Agent name

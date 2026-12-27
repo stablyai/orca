@@ -1,7 +1,6 @@
 /// <reference types="chrome" />
 import { redactKagiSessionToken } from '../../../../shared/browser/navigation/browser-url'
 import { webContents } from 'electron'
-// oxlint-disable-next-line import/no-cycle -- browser subsystem singleton hub (browserManager); breaking it needs DI and test-mock updates, left for a human
 import { browserManager } from '../../guest-lifecycle/manager/browser-manager'
 import { closeBrowserTabInRenderer } from '../../../runtime/browser/tabs/browser-tab-renderer-close'
 import { activateBrowserTabInRenderer } from '../../../runtime/browser/tabs/browser-tab-renderer-activate'
@@ -13,7 +12,6 @@ import {
 } from '../api-runtime/browser-extension-namespace-registry'
 import { closeBrowserExtensionPopup } from '../actions/browser-extension-popup-host'
 import { isBrowserExtensionSupportEnabled } from '../browser-extension-support'
-// oxlint-disable-next-line import/no-cycle -- browser subsystem singleton hub (browserManager); breaking it needs DI and test-mock updates, left for a human
 import { findDiscardedBrowserTabForPage } from './browser-extension-discarded-tabs'
 import { isBrowserExtensionSidePanelGuest } from '../side-panel/browser-extension-side-panel-guests'
 import { canExtensionSeeTabUrl } from '../permissions/browser-extension-tab-url-access'
@@ -92,24 +90,21 @@ export function replaceActivatedBrowserTabId(removedTabId: number, addedTabId: n
  * Reads only the live guest map (never discarded saved-session scans).
  */
 export function getActiveBrowserExtensionTabIds(sess: Electron.Session): number[] {
-  const ids: number[] = []
+  const ids = new Set<number>()
   if (getBrowserExtensionMainWindow() && activeBrowserPageId) {
     const mainTabId = browserManager.getGuestWebContentsId(activeBrowserPageId)
     const mainContents = liveContents(mainTabId)
     if (mainContents && mainContents.session === sess) {
-      ids.push(mainContents.id)
+      ids.add(mainContents.id)
     }
   }
   for (const popout of listPopoutWindowsInSession(sess)) {
     if (popout.webContents.isDestroyed()) {
       continue
     }
-    const id = popout.webContents.id
-    if (!ids.includes(id)) {
-      ids.push(id)
-    }
+    ids.add(popout.webContents.id)
   }
-  return ids
+  return [...ids]
 }
 
 /** The active page's tab: its guest, else (shown but not yet loaded) its discarded tab. */

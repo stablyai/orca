@@ -1,11 +1,15 @@
-import type { BotGroupRoomRow } from '../../../src/shared/bots/bot-group-room-order'
+import {
+  phoneRowHasPeerLine,
+  type BotGroupRoomRow
+} from '../../../src/shared/bots/groups/bot-group-room-order'
 // One post in a group room: the owner's message or a member's request line, the turns it started, and
 // its questions to bots on paired computers.
-import { useMemo } from 'react'
+import { useCallback, useMemo, useSyncExternalStore, type ComponentProps } from 'react'
 import { View } from 'react-native'
-import { botGroupOwnerMessageBlocks } from '../../../src/shared/bots/bot-group'
+import { botGroupOwnerMessageBlocks } from '../../../src/shared/bots/groups/bot-group'
 import type { NativeChatMessage } from '../../../src/shared/native-chat/native-chat-types'
 import { stripSentImagePromptMarkers } from '../../../src/shared/native-chat/transcript/images/native-chat-sent-image-prompt-markers'
+import { MobileNativeChatOpenFileContext } from '../session/native-chat/links/mobile-native-chat-open-file-context'
 import { MobileNativeChatMessage } from '../session/native-chat/transcript/messages/MobileNativeChatMessage'
 import { MobileNativeChatMessageTime } from '../session/native-chat/transcript/messages/MobileNativeChatMessageTime'
 import { stylesSheet as messageStylesSheet } from '../session/native-chat/transcript/messages/mobile-native-chat-message-styles'
@@ -13,8 +17,42 @@ import { spacing } from '../theme/mobile-theme'
 import { themedStyleSheet, useThemedStyles } from '../theme/themed-styles'
 import type { RpcClient } from '../transport/rpc/rpc-client-contract'
 import { MobileBotGroupPeerRequestLine } from './MobileBotGroupPeerRequestLine'
+import {
+  MobileBotGroupQuotedQuestion,
+  type MobileBotGroupFaces
+} from './MobileBotGroupQuotedQuestion'
+import type { MobileBotGroupQuestionJump } from './use-mobile-bot-group-question-jump'
 import { MobileBotGroupRemoteAsk } from './MobileBotGroupRemoteAsk'
-import { MobileBotGroupTurn, type MobileBotGroupSession } from './MobileBotGroupTurns'
+import { MobileBotGroupTurn } from './MobileBotGroupTurns'
+import type { RoomSessionUpdates } from './MobileBotGroupReader'
+
+function MobileBotGroupLiveTurn({
+  updates,
+  onOpenFile,
+  ...props
+}: Omit<ComponentProps<typeof MobileBotGroupTurn>, 'session'> & {
+  updates: RoomSessionUpdates
+  onOpenFile: (botId: string, path: string) => void
+}) {
+  const id = props.turn.sessionId
+  const subscribe = useCallback(
+    (notify: () => void) => updates.subscribeKey(id, notify),
+    [updates, id]
+  )
+  const read = () => updates.read(id)
+  const session = useSyncExternalStore(subscribe, read, read)
+  const { botId } = props.turn
+  const listed = props.folderId !== undefined
+  const openFile = useMemo(
+    () => (listed ? (path: string) => onOpenFile(botId, path) : undefined),
+    [listed, onOpenFile, botId]
+  )
+  return (
+    <MobileNativeChatOpenFileContext value={openFile}>
+      <MobileBotGroupTurn {...props} session={session} />
+    </MobileNativeChatOpenFileContext>
+  )
+}
 
 export function MobileBotGroupPost({
   message,
@@ -22,20 +60,26 @@ export function MobileBotGroupPost({
   hostKey,
   visible = true,
   botFolderById,
-  sessions,
+  updates,
   fontScale,
+  faces,
+  jump,
   onStop,
-  onReply
+  onReply,
+  onOpenFile
 }: {
   message: BotGroupRoomRow
   client: RpcClient
   hostKey?: string
   visible?: boolean
   botFolderById: ReadonlyMap<string, string | undefined>
-  sessions: ReadonlyMap<string, MobileBotGroupSession>
+  updates: RoomSessionUpdates
   fontScale: number
+  faces: MobileBotGroupFaces
+  jump: MobileBotGroupQuestionJump
   onStop: (botId: string) => void
   onReply: (botId: string) => void
+  onOpenFile: (botId: string, path: string) => void
 }) {
   const messageStyles = useThemedStyles(messageStylesSheet)
   const styles = useThemedStyles(stylesSheet)
@@ -58,7 +102,7 @@ export function MobileBotGroupPost({
     }
   }, [message])
   return (
-    <View>
+    <View ref={(view) => (view ? jump.drawn(message.id, view) : undefined)}>
       {message.detached ? null : ownerMessage ? (
         <View style={styles.owner}>
           <MobileNativeChatMessage message={ownerMessage} fontScale={fontScale} withoutMeta />
@@ -67,29 +111,42 @@ export function MobileBotGroupPost({
             <MobileNativeChatMessageTime timestamp={message.createdAt} fontScale={fontScale} />
           </View>
         </View>
-      ) : message.fromItems && message.turns.length === 1 ? null : (
+      ) : phoneRowHasPeerLine(message) ? (
         <MobileBotGroupPeerRequestLine message={message} fontScale={fontScale} />
-      )}
+      ) : null}
       {message.turns.map((turn) => (
-        <MobileBotGroupTurn
+        <MobileBotGroupLiveTurn
           key={turn.operationId}
           groupId={message.groupId}
           threadId={message.threadId}
           turn={turn}
           line={message.fromItems && message.turns.length === 1 ? message : undefined}
           detached={message.detached}
+          question={message.question}
+          faces={faces}
+          jump={jump}
           client={client}
           hostKey={hostKey}
           visible={visible}
           folderId={botFolderById.get(turn.botId)}
-          session={sessions.get(turn.sessionId)}
+          updates={updates}
           fontScale={fontScale}
-          onStop={() => onStop(turn.botId)}
-          onReply={() => onReply(turn.botId)}
+          onStop={onStop}
+          onReply={onReply}
+          onOpenFile={onOpenFile}
         />
       ))}
       {message.remoteAsks?.map((ask) => (
-        <MobileBotGroupRemoteAsk key={ask.requestId} ask={ask} fontScale={fontScale} />
+        <MobileBotGroupRemoteAsk key={ask.requestId} ask={ask} fontScale={fontScale}>
+          {message.question ? (
+            <MobileBotGroupQuotedQuestion
+              question={message.question}
+              faces={faces}
+              fontScale={fontScale}
+              onOpen={jump.open}
+            />
+          ) : null}
+        </MobileBotGroupRemoteAsk>
       ))}
     </View>
   )

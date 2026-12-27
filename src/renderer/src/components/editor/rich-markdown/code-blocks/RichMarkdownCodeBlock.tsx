@@ -30,6 +30,7 @@ import {
 import {
   getCodeBlockLanguageLabel,
   getCodeBlockLanguages,
+  getCodeBlockLanguageValue,
   isKnownCodeBlockLanguage
 } from './rich-markdown-code-block-languages'
 
@@ -85,6 +86,7 @@ export function RichMarkdownCodeBlock({
 }: NodeViewProps): React.JSX.Element {
   const t = useTranslate()
   const language = (node.attrs.language as string) || ''
+  const languageValue = getCodeBlockLanguageValue(language)
   const [copied, setCopied] = useState(false)
   // ProseMirror mounts every node view; defer full language options so large documents avoid per-block DOM cost on each keystroke.
   const [languageListMounted, setLanguageListMounted] = useState(false)
@@ -93,7 +95,7 @@ export function RichMarkdownCodeBlock({
   const isMountedRef = useRef(false)
   const expandMermaidDiagram = useMermaidDiagramExpand()
 
-  const isMermaid = language === 'mermaid'
+  const isMermaid = languageValue === 'mermaid'
   const isCarousel = isMarkdownCarouselLanguage(language)
 
   const clearCopiedResetTimer = useCallback((): void => {
@@ -157,7 +159,7 @@ export function RichMarkdownCodeBlock({
         className="rich-markdown-code-block-lang"
         contentEditable={false}
         aria-label={t('components.native-chat.composer.codeLanguagePick', 'Code block language')}
-        value={language}
+        value={languageValue}
         onChange={onChange}
         onMouseDown={mountLanguageList}
         onFocus={mountLanguageList}
@@ -170,7 +172,7 @@ export function RichMarkdownCodeBlock({
           ))
         ) : (
           // Closed selects need only their selected option until the user requests the list.
-          <option value={language}>{getCodeBlockLanguageLabel(language)}</option>
+          <option value={languageValue}>{getCodeBlockLanguageLabel(language)}</option>
         )}
         {/* Preserve document languages absent from the built-in list. */}
         {languageListMounted && language && !isKnownCodeBlockLanguage(language) ? (

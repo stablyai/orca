@@ -1,4 +1,4 @@
-import { Bell, ChevronDown, ChevronRight, Eye, EyeOff, X } from 'lucide-react-native'
+import { Bell, ChevronDown, ChevronRight } from 'lucide-react-native'
 import { MobileForkMarkedName } from '../session/fork/MobileForkMarkedName'
 import { mobileForkAccessibleName } from '../session/fork/mobile-fork-marked-name'
 import { Fragment, memo, useCallback, useState } from 'react'
@@ -6,18 +6,18 @@ import { Alert, Pressable, Text, View } from 'react-native'
 import { formatAgentTypeLabel } from '../../../src/shared/agent-status/presentation/agent-type-label'
 import { AgentAgedPressable, AgentRelativeTime } from './presentation/AgentRelativeTime'
 import { AgentSpinner } from './presentation/AgentSpinner'
+import { agentRowSwipeActions, type AgentListRowHandlers } from './agent-row-swipe-actions'
 import { agentRowGlyph } from './agent-row-glyph'
 import { MobileAgentIcon } from '../components/icons/MobileAgentIcon'
-import { MobileBotAvatar } from '../bots/MobileBotAvatar'
+import { MobileBotAvatar } from '../bots/avatars/MobileBotAvatar'
 import { mobileBotAvatarSource } from '../bots/host-bot-row-facts'
-import { hostBotsKey } from '../bots/host-bots-read'
+import { hostBotsKey } from '../bots/core/host-bots-read'
 import { PressWash } from '../components/list/PressWash'
-import { SwipeRowActions, type SwipeRowAction } from '../components/list/SwipeRowActions'
+import { SwipeRowActions } from '../components/list/SwipeRowActions'
 import { HOME_ROW_TEXT_INSET, homeListStylesSheet } from '../home/home-list-styles'
-import type { Translate } from '../i18n/mobile-i18n'
 import { useMobileTranslation } from '../i18n/use-mobile-translation'
 import { triggerMediumImpact } from '../platform/haptics/haptics'
-import { spacing, type, type MobilePalette } from '../theme/mobile-theme'
+import { spacing, type } from '../theme/mobile-theme'
 import { themedStyleSheet, useThemedStyles } from '../theme/themed-styles'
 import { useMobileColors } from '../theme/use-mobile-color-scheme'
 import type { HostProfile } from '../host-catalog/host-profile'
@@ -31,7 +31,11 @@ import { agentWorkersDisclosureKey } from './agent-list-window'
 import { areStructurallyEqual } from '../worktree/catalog/structural-equality'
 import type { AgentListSection } from './agent-list-model'
 import { agentStatusGroup, type AgentListRow } from './agent-list-rows'
-import { MobileAgentSimpleRowContent, simpleSessionLines } from './MobileAgentSimpleRowContent'
+import {
+  MobileAgentSimpleRowContent,
+  simpleSessionLines,
+  type FeedRowLead
+} from './MobileAgentSimpleRowContent'
 import { agentListPreview } from './agent-list-row-text'
 
 export const WORKER_INDENT = 22
@@ -40,56 +44,7 @@ const TOGGLE_HIT_SLOP = { top: 10, bottom: 10, left: 12, right: 12 } as const
 const workersKey = (row: AgentListRow) => agentWorkersDisclosureKey(row.key)
 type ShownRow = { row: AgentListRow; key: string; workersOpen?: boolean; top?: boolean }
 
-export type AgentListRowHandlers = Readonly<{
-  onOpen: (row: AgentListRow) => void
-  onLongPress: (row: AgentListRow) => void
-  onSetRead: (rows: readonly AgentListRow[], read: boolean) => void
-  onClear: (rows: readonly AgentListRow[]) => void
-}>
-
-export function clearSwipeAction(
-  onPress: () => void,
-  colors: MobilePalette,
-  t: Translate
-): SwipeRowAction {
-  return {
-    label: t('agents.swipe.clear', 'Clear'),
-    accessibilityLabel: t('agents.actions.clear', 'Clear from list'),
-    icon: X,
-    background: colors.textMuted,
-    foreground: colors.onAccent,
-    onPress
-  }
-}
-
-/** Right swipe flips read, left swipe clears; only what the desktop gave a verdict for. */
-export function agentRowSwipeActions(
-  row: AgentListRow,
-  handlers: AgentListRowHandlers,
-  colors: MobilePalette,
-  t: Translate
-): { leading?: SwipeRowAction; trailing?: SwipeRowAction } {
-  const unread = row.unread === true
-  return {
-    leading:
-      row.unread === undefined || row.offline
-        ? undefined
-        : {
-            label: unread ? t('agents.swipe.read', 'Read') : t('agents.swipe.unread', 'Unread'),
-            accessibilityLabel: unread
-              ? t('agents.actions.markRead', 'Mark as read')
-              : t('agents.actions.markUnread', 'Mark as unread'),
-            icon: unread ? Eye : EyeOff,
-            background: colors.accentBlue,
-            foreground: colors.onAccent,
-            onPress: () => handlers.onSetRead([row], unread)
-          },
-    trailing:
-      row.clearable && !row.offline
-        ? clearSwipeAction(() => handlers.onClear([row]), colors, t)
-        : undefined
-  }
-}
+export type { AgentListRowHandlers } from './agent-row-swipe-actions'
 
 /** One inset group of agent rows, with each coordinator's workers: Feed's Active strip. */
 export function MobileAgentListRows(props: {
@@ -170,6 +125,8 @@ export const MobileAgentListRow = memo(function MobileAgentListRow(props: {
   visibilityKey?: string
   /** The one-line rows Sessions shares with Workspaces. */
   simple?: boolean
+  /** On Feed a Simple row says which project it works in, led by this name. */
+  feedLead?: FeedRowLead
 }) {
   const t = useMobileTranslation()
   const colors = useMobileColors()
@@ -232,7 +189,9 @@ export const MobileAgentListRow = memo(function MobileAgentListRow(props: {
   const unread = row.unread === true
   const computer = props.nameDesktop ? desktop : null
   // A Simple row with nothing under its name centres it; the state dot follows.
-  const lines = props.simple ? simpleSessionLines(row, props.footer, computer) : null
+  const lines = props.simple
+    ? simpleSessionLines(row, props.footer, computer, props.feedLead)
+    : null
   const lone = !!lines && props.workersOpen === undefined && !lines.detail && !lines.place
   return (
     <SwipeRowActions {...agentRowSwipeActions(row, props.handlers, colors, t)}>
@@ -255,6 +214,8 @@ export const MobileAgentListRow = memo(function MobileAgentListRow(props: {
                   row.stale && props.staleStateEmpty ? null : agentRowGlyph(row, props.simple)
                 }
                 visibilityKey={props.visibilityKey}
+                inStep={props.feedLead !== undefined}
+                largeQuestion
               />
             </View>
             {props.simple ? (
@@ -264,6 +225,7 @@ export const MobileAgentListRow = memo(function MobileAgentListRow(props: {
                 workersOpen={props.workersOpen}
                 onToggleWorkers={guardPress(() => props.onToggleWorkers(workersKey(row)))}
                 computer={computer}
+                feedLead={props.feedLead}
               />
             ) : (
               <View style={[styles.text, row.stale && homeListStyles.rowDisabled]}>

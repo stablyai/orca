@@ -1,5 +1,5 @@
 import { getWorkspaceClientCreationActionPolicy } from '@/lib/workspace/creation/surface-policy/client-creation-action-policy'
-import { absolutePathToFileUri } from '@/components/editor/markdown/link-routing/markdown-internal-links'
+import { absolutePathToFileUri } from '@/lib/editor/markdown/markdown-internal-links'
 import { useAppStore } from '@/store/index'
 import { openPlannedFileBrowserLink } from '@/lib/browser/documents/file-preview-link-open'
 import type { FileBrowserLinkTarget } from '@/lib/browser/documents/file-preview-link-open'
@@ -13,7 +13,7 @@ import type {
   BrowserOpenOutcome
 } from '@/lib/browser/navigation/browser-link-destination'
 
-export async function openResolvedHtmlFileInBrowser(
+async function openResolvedHtmlFileInBrowser(
   params: FileBrowserLinkTarget & {
     clientLocal: boolean
     linkContext?: BrowserLinkOpenContext
@@ -112,8 +112,4 @@ export function openTerminalHtmlFileInBrowser(params: TerminalHtmlFileBrowserTar
       : {})
   })
   return true
-}
-
-export function isHtmlFilePath(filePath: string): boolean {
-  return /\.html?$/i.test(filePath)
 }

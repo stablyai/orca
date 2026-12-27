@@ -213,6 +213,7 @@ function buildWorkspaceCleanupLocalStateToken(state: AppState): readonly unknown
     selectWorktreesByRepo(state),
     selectDetectedWorktreesByRepo(state),
     state.runtimeAgentOrchestrationByPaneKey,
+    state.remoteAgentOrchestrationByHost,
     state.paneForegroundAgentByPaneKey,
     state.lastVisitedAtByWorktreeId,
     state.workspaceCleanupViewedCandidates,

@@ -7,7 +7,7 @@ export const CODEX_FILE_CITATION_MAX_LENGTH = 8192
 export function parseCodexFileCitation(
   source: string,
   start = 0
-): { path: string; href: string; label: string; end: number } | null {
+): { href: string; label: string; end: number } | null {
   if (!source.startsWith(CODEX_FILE_CITATION_START, start)) {
     return null
   }
@@ -32,17 +32,17 @@ export function parseCodexFileCitation(
   if (!close || !path || attributes.has('mode') || (purpose !== 'source' && purpose !== 'output')) {
     return null
   }
-  if (/\p{Cc}/u.test(path)) {
+  if (/^[\\/]{2}|\p{Cc}/u.test(path)) {
     return null
   }
   const end = startOfAttributes + offset + close[0].length
-  if (/^https?:\/\//i.test(path)) {
+  if (/^https?:\/\/[^/\\\s]/i.test(path)) {
     try {
       const url = new URL(path)
       if (url.username || url.password) {
         return null
       }
-      return { path, href: url.href, label: url.host, end }
+      return { href: url.href, label: url.host, end }
     } catch {
       return null
     }
@@ -52,22 +52,24 @@ export function parseCodexFileCitation(
     return null
   }
   const label = (windows ? path.split(/[\\/]/) : path.split('/')).at(-1)
-  return label ? { path, href: createNativeChatFileHref(path, 'literal'), label, end } : null
+  return label ? { href: createNativeChatFileHref(path, 'literal'), label, end } : null
 }
 
-export function protectCodexFileCitations(
-  source: string,
-  repair: (markdown: string) => string
-): string {
-  const startMarker = '\uE000'
-  const endMarker = '\uE001'
+/** Hide complete directives while remend closes surrounding markup, including an unmatched [ in a filename. */
+export function maskCodexFileCitations(
+  source: string
+): { text: string; restore: (closed: string) => string } | null {
+  let start = source.indexOf(CODEX_FILE_CITATION_START)
+  if (start === -1) {
+    return null
+  }
   const citations: string[] = []
-  let masked = ''
+  let text = ''
   let end = 0
-  for (let start = source.indexOf(CODEX_FILE_CITATION_START); start !== -1;) {
+  while (start !== -1) {
     const citation = parseCodexFileCitation(source, start)
     if (citation) {
-      masked += source.slice(end, start) + startMarker + String(citations.length) + endMarker
+      text += `${source.slice(end, start)}\uE002${citations.length}\uE003`
       citations.push(source.slice(start, citation.end))
       end = citation.end
     }
@@ -76,15 +78,19 @@ export function protectCodexFileCitations(
       citation?.end ?? start + CODEX_FILE_CITATION_START.length
     )
   }
-  if (citations.length === 0) {
-    return repair(source)
+  if (!citations.length) {
+    return null
   }
-  // Leave the block alone if it uses the same marker as the replacement text.
-  if (source.includes(startMarker)) {
-    return source
+  // Keep the block as written rather than overwrite an authored placeholder.
+  if (source.includes('\uE002')) {
+    return { text: source, restore: () => source }
   }
-  return repair(masked + source.slice(end)).replace(
-    /\uE000(\d+)\uE001/g,
-    (match, index: string) => citations[Number(index)] ?? match
-  )
+  return {
+    text: text + source.slice(end),
+    restore: (closed) =>
+      closed.replace(
+        /\uE002(\d+)\uE003/g,
+        (match, index: string) => citations[Number(index)] ?? match
+      )
+  }
 }

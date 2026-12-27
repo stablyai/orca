@@ -1,5 +1,5 @@
-import { TERMINAL_FIT_RESTORE_DEADLINE_MS } from '../../shared/terminal/viewport/terminal-fit-restore-deadline'
-import type { RuntimeTerminalDriverState } from '../../shared/remote-runtime/session-graph/runtime-session-contracts'
+import { TERMINAL_FIT_RESTORE_DEADLINE_MS } from '#shared/terminal/viewport/terminal-fit-restore-deadline'
+import type { RuntimeTerminalDriverState } from '#shared/remote-runtime/session-graph/runtime-session-contracts'
 import type { OrcaRuntimeService } from '../runtime/orca-runtime'
 
 function boundTerminalFitRestore(pending: Promise<boolean>): Promise<boolean> {
@@ -46,7 +46,7 @@ export function createRuntimeTerminalFitHandlers(
     },
 
     async restoreTerminalFit(args: { ptyId: string }) {
-      // Take back input and sizing for desktop (docs/mobile-presence-lock.md).
+      // Take back input and sizing for desktop.
       // Keep one reclaim per PTY through caller timeouts; retries cannot bypass layout serialization.
       let pending = pendingTerminalFitRestores.get(args.ptyId)
       if (!pending) {

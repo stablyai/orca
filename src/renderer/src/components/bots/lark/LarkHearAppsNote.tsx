@@ -7,7 +7,7 @@ import { useTranslate } from '@/i18n/use-translate'
 import { openAppHttpLink } from '@/lib/browser/navigation/app-http-link-open'
 import { botLarkCalls } from '@/lib/bot-lark-calls'
 import { larkMembersOf, type Bot, type BotLarkApp } from '../../../../../shared/bot-types'
-import { HOW_TO_ASK_ESCAPED } from '../BotHowToAsk'
+import { HOW_TO_ASK_ESCAPED } from '../connectors/BotHowToAsk'
 import { larkAppPermissionsUrl } from './lark-setup-step'
 
 /** Under Who can ask: names the permission this app lacks to hear the other apps listed there. */
@@ -35,8 +35,10 @@ export function LarkHearAppsNote({
     if (!listsApps) {
       return
     }
-    let current = true
+    let latest: symbol | null = null
     const ask = (): void => {
+      const asked = Symbol('check')
+      latest = asked
       void botLarkCalls(hostId)
         .hearsApps({ appId })
         .then(
@@ -44,7 +46,7 @@ export function LarkHearAppsNote({
           () => false
         )
         .then((next) => {
-          if (current) {
+          if (asked === latest) {
             setMissing(next)
           }
         })
@@ -53,7 +55,7 @@ export function LarkHearAppsNote({
     // The permission is turned on in a browser, so look again on the way back.
     window.addEventListener('focus', ask)
     return () => {
-      current = false
+      latest = null
       window.removeEventListener('focus', ask)
     }
   }, [hostId, appId, listsApps])

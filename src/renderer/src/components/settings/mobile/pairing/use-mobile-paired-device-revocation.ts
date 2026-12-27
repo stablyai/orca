@@ -1,8 +1,10 @@
 import { useCallback } from 'react'
-import { toast } from 'sonner'
 import { useMountedRef } from '@/hooks/useMountedRef'
-import { translate } from '@/i18n/i18n'
-import { toastPhoneRemoved, useConfirmPhoneRemoval } from '../../../mobile/phone-removal'
+import {
+  toastPhoneNotRemoved,
+  toastPhoneRemoved,
+  useConfirmPhoneRemoval
+} from '../../../mobile/phone-removal'
 import {
   getPairedMobileDevicesSnapshot,
   replacePairedMobileDevices
@@ -15,11 +17,11 @@ export function useMobilePairedDeviceRevocation(
   const confirmRemoval = useConfirmPhoneRemoval()
   return useCallback(
     async (deviceId: string) => {
-      if (!(await confirmRemoval(deviceId))) {
+      if (!(await confirmRemoval(getPairedMobileDevicesSnapshot(), deviceId))) {
         return
       }
       try {
-        const { revoked, stillSignedIn } = await window.api.mobile.revokeDevice({ deviceId })
+        const { revoked, ...signOut } = await window.api.mobile.revokeDevice({ deviceId })
         // Resolved false means nothing was removed; do not announce successful revocation.
         if (!revoked) {
           throw new Error('mobile.revokeDevice returned revoked=false')
@@ -35,16 +37,11 @@ export function useMobilePairedDeviceRevocation(
           replacePairedMobileDevices(nextDevices)
         }
         if (mountedRef.current) {
-          toastPhoneRemoved(
-            translate('auto.components.settings.MobilePane.2e3dd0bc29', 'Device revoked'),
-            stillSignedIn
-          )
+          toastPhoneRemoved(signOut)
         }
       } catch {
         if (mountedRef.current) {
-          toast.error(
-            translate('auto.components.settings.MobilePane.870e1b5ca5', 'Failed to revoke device')
-          )
+          toastPhoneNotRemoved()
         }
       }
     },

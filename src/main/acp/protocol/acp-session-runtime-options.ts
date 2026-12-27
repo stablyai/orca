@@ -11,10 +11,15 @@ import type { AcpAgentError } from '../transport/acp-errors'
 export type AcpSessionRuntimeOptions = {
   /** A typed busy refusal confirms this prompt never ran. */
   promptBusy?: (error: AcpAgentError) => boolean
+  /** A `-32000` error the agent sends for non-auth failures, kept as `AcpAgentError`. */
+  nonAuthServerError?: (error: AcpAgentError) => boolean
   /** Allow overlapping `session/prompt` RPCs for agents that steer in place without `session/cancel`. */
   concurrentPrompts?: boolean
   clientInfo?: InitializeRequest['clientInfo']
-  clientCapabilities?: Pick<ClientCapabilities, 'elicitation' | '_meta'>
+  /** Opt-in because advertising forms changes agent behaviour; requests use the generic handlers. */
+  clientCapabilities?: Pick<ClientCapabilities, 'elicitation' | 'plan' | '_meta'>
+  /** A namespaced steering RPC, for agents that advertise it without the ACP extension prefix. */
+  steerMethod?: `${string}/session/steer`
   peer?: AcpPeerOptions
   onPermission?: AcpPermissionHandler
   /** After abort, handlers still reply or throw (-32800); close ends unanswered requests. */
@@ -28,6 +33,11 @@ export type AcpSessionRuntimeOptions = {
   /** Authentication answers, published synchronously as responses are accepted. */
   onAuthAnswered?: (signedIn: boolean) => void
 }
+
+export type AcpProtocolDialect = Pick<
+  AcpSessionRuntimeOptions,
+  'clientCapabilities' | 'promptBusy' | 'nonAuthServerError' | 'steerMethod'
+>
 
 export function acpInitializeRequest(
   options: Pick<AcpSessionRuntimeOptions, 'clientInfo' | 'clientCapabilities'>

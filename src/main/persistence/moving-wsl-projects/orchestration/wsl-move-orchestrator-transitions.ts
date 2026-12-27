@@ -1,12 +1,12 @@
 /**
  * The orchestrator's pure state machine: which trigger may start a distro's move, and what each
- * preview, move result, distro check (R38) or user action leaves the distro in.
+ * preview, move result, distro check or user action leaves the distro in.
  */
 import type { WslMoveOutcome } from './wsl-move-orchestrator-outcome'
 import type {
   WslMoveOrchestratorRecord,
   WslMoveOrchestratorTrigger
-} from '../../../../shared/wsl-move/wsl-move-orchestrator-types'
+} from '#shared/wsl-move/wsl-move-orchestrator-types'
 import { parkedMayStart, withNewBuildRetrySpent } from './wsl-move-orchestrator-park'
 import {
   failedAttempt,
@@ -15,9 +15,10 @@ import {
   WSL_MOVE_ORCHESTRATOR_MAX_ATTEMPTS,
   WSL_MOVE_ORCHESTRATOR_NOT_NOW_MS
 } from './wsl-move-orchestrator-failures'
+import { withoutWslMoveFailedTries, withWslMoveFailedTry } from './wsl-move-orchestrator-failing'
 import { withWslMoveOwnMoveNotice } from './wsl-move-orchestrator-notice'
 import { withWslMoveOrchestratorState } from './wsl-move-orchestrator-record-state'
-import { wslMoveOrchestratorAnswerOf } from '../../../../shared/wsl-move/wsl-move-orchestrator-answer'
+import { wslMoveOrchestratorAnswerOf } from '#shared/wsl-move/wsl-move-orchestrator-answer'
 
 export { withWslMoveOrchestratorState } from './wsl-move-orchestrator-record-state'
 export {
@@ -86,6 +87,11 @@ export function mayStartWslMove(
   }
 }
 
+/** A move of this distro is due again: its timer checks go on, and may ready an idle host. */
+export function wslMoveIsWaiting({ state }: WslMoveOrchestratorRecord): boolean {
+  return state.kind === 'deferred' || state.kind === 'backoff'
+}
+
 /** Ms until the timer re-checks this state; null when only a trigger may. */
 export function wslMoveOrchestratorTimerDelay(
   record: WslMoveOrchestratorRecord,
@@ -99,7 +105,9 @@ export function wslMoveOrchestratorTimerDelay(
     return Math.max(0, state.nextCheckAt - now)
   }
   return state.kind === 'deferred'
-    ? (WSL_MOVE_ORCHESTRATOR_DEFERRED_RECHECK_MS[state.rechecks] ?? null)
+    ? WSL_MOVE_ORCHESTRATOR_DEFERRED_RECHECK_MS[
+        Math.min(state.rechecks, WSL_MOVE_ORCHESTRATOR_DEFERRED_RECHECK_MS.length - 1)
+      ]
     : null
 }
 
@@ -119,19 +127,46 @@ function settledDone(record: WslMoveOrchestratorRecord, now: number): WslMoveOrc
 export const applyWslMoveOutcome: typeof outcomeRecord = (record, outcome, context) =>
   withWslMoveOwnMoveNotice(
     record,
-    withNewBuildRetrySpent(record, outcomeRecord(record, outcome, context), context.appVersion),
+    withNewBuildRetrySpent(
+      record,
+      withTriesCounted(outcomeRecord(record, outcome, context), outcome, context),
+      context.appVersion
+    ),
     outcome,
     context
   )
 
+/** Not on `start`: a start that fails before it pauses anything never parks. */
+export function wslMoveHostAnswered(outcome: WslMoveOutcome): boolean {
+  const answered = outcome.next === 'done' || outcome.next === 'deferred'
+  return answered || (outcome.next === 'idle' && Boolean(outcome.settled))
+}
+
+function withTriesCounted(
+  next: WslMoveOrchestratorRecord,
+  outcome: Parameters<typeof outcomeRecord>[1],
+  { now, paused }: Parameters<typeof outcomeRecord>[2]
+): WslMoveOrchestratorRecord {
+  if (wslMoveHostAnswered(outcome)) {
+    return withoutWslMoveFailedTries(next, now)
+  }
+  // Failures after a pause and uncounted waits have their own limits, which park.
+  const counts =
+    outcome.next === 'transient' &&
+    !paused &&
+    next.state.kind === 'backoff' &&
+    next.state.waits === undefined
+  return counts ? withWslMoveFailedTry(next, outcome.excused === true, now) : next
+}
+
 function outcomeRecord(
   record: WslMoveOrchestratorRecord,
-  outcome: WslMoveOutcome,
+  outcome: Exclude<WslMoveOutcome, { next: 'distro-replaced' }>,
   context: {
     now: number
     appVersion: string
     trigger: WslMoveOrchestratorTrigger
-    /** The move's own result, and it paused the user's terminals: only that spends an attempt. */
+    /** The move's own result, and it paused the user's terminals. */
     paused?: boolean
   }
 ): WslMoveOrchestratorRecord {
@@ -150,9 +185,11 @@ function outcomeRecord(
         ? settledDone(record, now)
         : withWslMoveOrchestratorState(record, { kind: 'idle' }, now)
     case 'deferred': {
-      // Only timer re-checks spend the series; a wake or the user starts it again.
-      const rechecks =
-        context.trigger === 'timer' && record.state.kind === 'deferred'
+      // Only timer re-checks lengthen the wait; a wake or the user starts it short again. A move
+      // that paused terminals before it was refused waits longest: each try pauses them again.
+      const rechecks = context.paused
+        ? WSL_MOVE_ORCHESTRATOR_DEFERRED_RECHECK_MS.length - 1
+        : context.trigger === 'timer' && record.state.kind === 'deferred'
           ? record.state.rechecks + 1
           : 0
       return withWslMoveOrchestratorState(
@@ -162,7 +199,7 @@ function outcomeRecord(
       )
     }
     case 'transient':
-      return failedAttempt(record, outcome.reason, now, appVersion, context.paused === true)
+      return failedAttempt(record, outcome, now, appVersion, context.paused === true)
     case 'parked':
       return outcome.reason === 'not-now'
         ? withWslMoveOrchestratorState(

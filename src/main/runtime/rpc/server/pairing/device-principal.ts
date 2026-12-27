@@ -80,7 +80,7 @@ export function botShareCallerScopeOf(
     kind: 'bot-share',
     botId: device.botId,
     accountId: device.accountId,
-    ...(device.chatOnly
+    ...(device.accountPhone
       ? { chatOnly: true as const }
       : clientCapabilities?.includes(BOTS_SHARE_WORKSPACES_CAPABILITY)
         ? { workspaceTier: true as const }
