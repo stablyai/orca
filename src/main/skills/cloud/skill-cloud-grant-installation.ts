@@ -3,20 +3,20 @@ import {
   SKILL_BUNDLE_INSTALL_CAPABILITY,
   SKILL_INSTALL_CAPABILITY,
   SKILL_INSTALL_UPDATE_REQUIRED_MESSAGE
-} from '../../../shared/skills/capabilities/skill-install-capability'
+} from '#shared/skills/capabilities/skill-install-capability'
 import type {
   SkillBundleInstallProgress,
   SkillBundleInstallRequest,
   SkillBundleInstallResult
-} from '../../../shared/skills/installation/skill-bundle-install-contract'
+} from '#shared/skills/installation/skill-bundle-install-contract'
 import type {
   SkillInstallDestination,
   SkillInstallRequest
-} from '../../../shared/skills/installation/skill-install-contract'
-import type { SkillCloudDownloadGrant } from '../../../shared/skills/sharing/skill-cloud-contract'
-import { getRuntimeEnvironmentStatus } from '../../runtime/environments/status/runtime-environment-status-probe'
+} from '#shared/skills/installation/skill-install-contract'
+import type { SkillCloudDownloadGrant } from '#shared/skills/sharing/skill-cloud-contract'
 import type { OrcaRuntimeService } from '../../runtime/orca-runtime'
 import { skillInstallFailureFromError } from '../install/skill-install-operation-error'
+import { getSkillRuntimeCapabilities } from '../runtime-transfer/skill-runtime-capability'
 import { recordSkillCapabilityAbsence } from '../observability/skill-operation-observability'
 import {
   installSkillBundleOnRemoteRuntime,
@@ -104,17 +104,12 @@ export async function installSkillBundleCloudGrant(
       }
     }
     const userDataPath = app.getPath('userData')
-    const status = await getRuntimeEnvironmentStatus(userDataPath, input.environmentId, 15_000)
-    if (
-      status.ok !== true ||
-      status.result.capabilities?.includes(SKILL_BUNDLE_INSTALL_CAPABILITY) !== true
-    ) {
-      if (status.ok === true) {
-        recordSkillCapabilityAbsence({
-          capability: SKILL_BUNDLE_INSTALL_CAPABILITY,
-          destination: 'remote-runtime'
-        })
-      }
+    const capabilities = await getSkillRuntimeCapabilities(userDataPath, input.environmentId)
+    if (!capabilities.includes(SKILL_BUNDLE_INSTALL_CAPABILITY)) {
+      recordSkillCapabilityAbsence({
+        capability: SKILL_BUNDLE_INSTALL_CAPABILITY,
+        destination: 'remote-runtime'
+      })
       return { status: 'unsupported' as const, message: SKILL_INSTALL_UPDATE_REQUIRED_MESSAGE }
     }
     return {
@@ -123,7 +118,7 @@ export async function installSkillBundleCloudGrant(
         userDataPath,
         environmentId: input.environmentId,
         request,
-        capabilities: status.result.capabilities ?? [],
+        capabilities,
         requireHttps: app.isPackaged,
         signal,
         onProgress
@@ -170,17 +165,12 @@ export async function installSkillCloudGrant(
       return { status: 'ok' as const, value: await runtime.installSharedSkillRequest(request) }
     }
     const userDataPath = app.getPath('userData')
-    const status = await getRuntimeEnvironmentStatus(userDataPath, input.environmentId, 15_000)
-    if (
-      status.ok !== true ||
-      status.result.capabilities?.includes(SKILL_INSTALL_CAPABILITY) !== true
-    ) {
-      if (status.ok === true) {
-        recordSkillCapabilityAbsence({
-          capability: SKILL_INSTALL_CAPABILITY,
-          destination: 'remote-runtime'
-        })
-      }
+    const capabilities = await getSkillRuntimeCapabilities(userDataPath, input.environmentId)
+    if (!capabilities.includes(SKILL_INSTALL_CAPABILITY)) {
+      recordSkillCapabilityAbsence({
+        capability: SKILL_INSTALL_CAPABILITY,
+        destination: 'remote-runtime'
+      })
       return { status: 'unsupported' as const, message: SKILL_INSTALL_UPDATE_REQUIRED_MESSAGE }
     }
     return {
@@ -189,7 +179,7 @@ export async function installSkillCloudGrant(
         userDataPath,
         environmentId: input.environmentId,
         request,
-        capabilities: status.result.capabilities ?? [],
+        capabilities,
         requireHttps: app.isPackaged,
         signal
       })

@@ -443,7 +443,7 @@ describe.skipIf(process.platform === 'win32')('a Claude whose command line hides
         { ...running, ppid: OTHER_PID, tpgid: CLAUDE_PID, tty: 'ttys002' }
       ]
     ],
-    ['a one-shot Claude', CLAUDE_PID, [claude("company-ai don't stop -p")]],
+    ['a one-shot Claude', CLAUDE_PID, [claude("company-ai --system-prompt don't stop -- -p")]],
     [
       'a pager beside a Claude',
       CLAUDE_PID,
@@ -478,14 +478,15 @@ describe.skipIf(process.platform === 'win32')('a Claude whose command line hides
   it.each([
     ['/Users/me/.local/share/claude/versions/2.1.358 --verbose', true],
     ['/Users/me/.local/share/claude/versions/2.1.358 mcp serve', false],
+    ['/Users/me/.local/share/claude/versions/2.1.358 stopped', false, 'T'],
     ['/tmp/claude/versions/2.1.358-debug.sh', false],
     ['/opt/tool/versions/2.1.358', false]
   ])(
     'takes a task without a hook record only from a Claude version file: %s',
-    async (command, ok) => {
+    async (command, ok, stat = 'S') => {
       const pane = await hookedClaudePane(false)
       processTable.rows = paneProcesses(CLAUDE_PID, [
-        claude(command),
+        { ...claude(command), stat },
         { pid: OTHER_PID, ppid: CLAUDE_PID, pgid: CLAUDE_PID, command: 'node helper.js' }
       ])
       vi.spyOn(pane.runtime.parts.ptyHost.ptyController!, 'getForegroundProcess').mockResolvedValue(

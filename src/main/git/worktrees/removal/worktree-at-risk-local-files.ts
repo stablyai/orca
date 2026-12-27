@@ -72,17 +72,22 @@ export async function readWorktreeAtRiskLocalFiles(args: {
         listIgnoredPaths(args.worktreePath, args.gitOptions, deadlineMs),
         // Submodule removal passes null and refuses on any result; hidden edits only warn.
         args.mainCheckoutPath === null
-          ? []
+          ? { paths: [], complete: true }
           : listHiddenTrackedEdits(args.worktreePath, args.gitOptions, deadlineMs),
         listAutostashedEdits(args.worktreePath, args.gitOptions, deadlineMs, MAX_LISTED_PATHS)
       ])
   )
+  const unsavedEdits = new Set(hiddenEdits.paths)
   // Autostashed edits are absent from disk, even when both checkouts have identical files.
-  const summarize = (paths: string[], complete: boolean) =>
-    summarizeAtRiskPaths(
+  const summarize = (paths: string[], complete: boolean) => ({
+    ...summarizeAtRiskPaths(
       autostash.paths.size ? [...new Set([...autostash.paths, ...paths])] : paths,
-      complete && autostash.complete
-    )
+      complete && hiddenEdits.complete && autostash.complete
+    ),
+    ...(unsavedEdits.size || autostash.paths.size || !hiddenEdits.complete || !autostash.complete
+      ? { trackedEdits: true as const }
+      : {})
+  })
   const signal = abortSignalWithTimeout(parentSignal, deadlineMs)
   // File reads cannot all take a signal; racing the deadline keeps a stalled mount from hanging the scan.
   const deadline = new Promise<'unknown'>((resolve) => {
@@ -117,7 +122,7 @@ export async function readWorktreeAtRiskLocalFiles(args: {
   }
   const atRiskPaths: string[] = []
   let unverified = false
-  for (const relativePath of [...listedPaths, ...hiddenEdits]) {
+  for (const relativePath of [...hiddenEdits.paths, ...listedPaths]) {
     if (!hasBudgetLeft(budget)) {
       unverified = true
       break
@@ -134,6 +139,8 @@ export async function readWorktreeAtRiskLocalFiles(args: {
       atRiskPaths.push(relativePath)
     } else if (verdict === 'unknown') {
       unverified = true
+    } else {
+      unsavedEdits.delete(relativePath)
     }
   }
   if (parentSignal?.aborted) {

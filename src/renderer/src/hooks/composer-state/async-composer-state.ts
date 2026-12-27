@@ -1,13 +1,9 @@
 import type { ComposerGroups } from './composer-groups'
 import { useState, useRef, useEffect, useCallback } from 'react'
-import type {
-  OrcaHooks,
-  SetupAgentStartupPolicy
-} from '../../../../shared/workspace-setup/orca-yaml-hook-types'
+import type { OrcaHooks } from '../../../../shared/workspace-setup/orca-yaml-hook-types'
 import type { WorkspaceCreateErrorDisplay } from '@/lib/workspace/creation/workspace-create-error-format'
 import { CONTEXTUAL_TOUR_ENABLE_AUTO_WORKSPACE_NAME_EVENT } from '@/lib/contextual-tours/contextual-tour-composer-events'
 import type { GitHubRepositoryIdentity } from '../../../../shared/github/repositories/repository-identity'
-import { getRepoSetupAgentStartupPolicy } from '../../../../shared/workspace-setup/repo-hook-settings-defaults'
 import { getJiraIssueKeyCasingSeedOptions } from '@/lib/work-items/jira/jira-issue-key-casing'
 import type {
   SmartGitHubPrStartPointSelection,
@@ -35,27 +31,6 @@ export function useComposerAsyncState(
   const [checkedHooksContextKey, setCheckedHooksContextKey] = useState<string | null>(null)
 
   const [setupDecision, setSetupDecision] = useState<'run' | 'skip' | null>(null)
-
-  const [setupAgentStartupPolicy, setSetupAgentStartupPolicy] = useState<SetupAgentStartupPolicy>(
-    () => getRepoSetupAgentStartupPolicy(selectedRepo)
-  )
-
-  const setupAgentStartupPolicyRef = useRef(setupAgentStartupPolicy)
-
-  useEffect(() => {
-    setupAgentStartupPolicyRef.current = setupAgentStartupPolicy
-  }, [setupAgentStartupPolicy])
-
-  const setupAgentStartupPolicySaveRef = useRef<{
-    repoId: string
-    policy: SetupAgentStartupPolicy
-    promise: Promise<boolean>
-  } | null>(null)
-
-  const setupAgentStartupPolicyDraftRef = useRef<{
-    repoId: string
-    policy: SetupAgentStartupPolicy
-  } | null>(null)
 
   const [creating, setCreating] = useState(false)
 
@@ -159,11 +134,6 @@ export function useComposerAsyncState(
     setCheckedHooksContextKey,
     setupDecision,
     setSetupDecision,
-    setupAgentStartupPolicy,
-    setSetupAgentStartupPolicy,
-    setupAgentStartupPolicyRef,
-    setupAgentStartupPolicySaveRef,
-    setupAgentStartupPolicyDraftRef,
     creating,
     setCreating,
     createError,

@@ -1,7 +1,7 @@
 // Workspace-scoped structural sharing and full-recompute oracle for patchSyncedTabs.
 
-import type { RuntimeSyncedTab } from '../../../../shared/remote-runtime/session-graph/runtime-session-contracts'
-import { diffJsonValues } from '../../../../shared/workspace-layout/layout-cache-oracle-diff'
+import type { RuntimeSyncedTab } from '#shared/remote-runtime/session-graph/runtime-session-contracts'
+import { diffJsonValues } from '#shared/workspace-layout/layout-cache-oracle-diff'
 import {
   failMainLayoutCacheOracle,
   isMainLayoutCacheOracleEnabled

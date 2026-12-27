@@ -1,11 +1,11 @@
-import { recognizeAgentProcessFromCommandLine } from '../../../../shared/agent-status/process/agent-process-recognition'
+import { recognizeAgentProcessFromCommandLine } from '#shared/agent-status/process/agent-process-recognition'
 import {
   unreadableArgvName,
   type ProcessTableRow
-} from '../../../../shared/process-observation/tables/process-table-snapshot'
+} from '#shared/process-observation/tables/process-table-snapshot'
 import { classifyClaudeArgv } from '#shared/agent-status/title/claude-cli-argv-classification'
-import { isShellProcess } from '../../../../shared/agent-status/process/shell-process-detection'
-import type { TuiAgent } from '../../../../shared/agent-launch/catalog/tui-agent'
+import { isShellProcess } from '#shared/agent-status/process/shell-process-detection'
+import type { TuiAgent } from '#shared/agent-launch/catalog/tui-agent'
 
 const CLAUDE_VERSION_FILE_RE = /^(?:\S*\/)?claude\/versions\/\d+\.\d+\.\d+(?:\s|$)/
 
@@ -56,10 +56,12 @@ export function claudeHoldsTerminal(
   const claude = front.find((row) =>
     hookedPid ? row.pid === hookedPid : CLAUDE_VERSION_FILE_RE.test(row.command)
   )
+  // ps drops quotes, so read plain words: neither an apostrophe nor a `--` in a prompt may hide a later `-p`.
+  const args = (claude?.command ?? '').split(/\s+/).filter((word) => word !== '--')
   return (
     !!claude &&
-    // ps drops quotes, so split plain words: a stray apostrophe must not hide a later `-p`.
-    classifyClaudeArgv(claude.command.trim().split(/\s+/).slice(1)) === 'interactive-session' &&
+    !/[TZ]/.test(claude.stat) &&
+    classifyClaudeArgv(args.slice(1)) === 'interactive-session' &&
     front.every((row) => row === claude || front.some(({ pid }) => pid === row.ppid))
   )
 }
