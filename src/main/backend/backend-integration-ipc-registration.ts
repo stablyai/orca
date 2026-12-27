@@ -36,7 +36,7 @@ export type RegisterBackendIntegrationIpcOptions = {
   ) => void
 }
 
-/** Registers Row 11a + 11b integration IPC groups (GitHub, hosted review, link preview, GitLab, Jira, Linear, Bitbucket) in the desktop backend. */
+/** Registers Row 11a + 11b integration IPC groups (GitHub, hosted review, GitLab, Jira, Linear, Bitbucket) in the desktop backend. */
 export function registerBackendIntegrationIpcHandlers(
   opts: RegisterBackendIntegrationIpcOptions
 ): void {
@@ -105,10 +105,6 @@ export function registerBackendIntegrationIpcHandlers(
   registerLazyBackendIpcGroup(registrar, hostedReviewChannels, async (ipc) => {
     const { registerHostedReviewHandlers } = await import('../ipc/source-control/hosted-review')
     registerHostedReviewHandlers(store, services.stats, ipc)
-  })
-  registerLazyBackendIpcGroup(registrar, channelsByPrefix('linkPreview:'), async (ipc) => {
-    const { registerLinkPreviewHandlers } = await import('../ipc/link-preview')
-    registerLinkPreviewHandlers(ipc)
   })
   registerLazyBackendIpcGroup(registrar, channelsByPrefix('gitlab:'), async (ipc) => {
     const { registerGitLabHandlers } = await import('../ipc/source-control/gitlab')

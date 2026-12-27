@@ -67,6 +67,11 @@ export const MAIN_LAZY_DOMAIN_RULES: readonly { chunk: string; pattern: RegExp }
       /\/src\/main\/(?:agent-cli-update\/|runtime\/rpc\/methods\/host-management\/agent-cli-)/
   },
   {
+    // A chat link's first hover card reaches only these; inside misc it would load every lazy domain.
+    chunk: `${PACKED_LAZY_CHUNK_PREFIX}link-preview`,
+    pattern: /\/src\/main\/(?:runtime\/rpc\/methods\/)?link-preview\//
+  },
+  {
     chunk: `${PACKED_LAZY_CHUNK_PREFIX}vault-usage`,
     pattern: /\/src\/(?:main|shared)\/(?:ai-vault|ai-vault-search|usage|speech|rate-limits)\//
   },
