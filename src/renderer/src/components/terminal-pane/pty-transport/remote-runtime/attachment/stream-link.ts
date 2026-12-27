@@ -1,8 +1,6 @@
 import type { RemoteRuntimeMultiplexedTerminal } from '@/runtime/hosted-terminals/streams/remote-terminal-stream-contracts'
 import type { BoundTerminal } from './bound-terminal'
 
-const READY_TIMEOUT_MS = 15_000
-
 /** The pane's stream to the host: which subscription is the latest, and what it is ready for. */
 export class StreamLink {
   private stream: RemoteRuntimeMultiplexedTerminal | null = null
@@ -14,7 +12,8 @@ export class StreamLink {
   private readonly readyWaiters = new Set<(ready: boolean) => void>()
 
   constructor(
-    private readonly bound: Pick<BoundTerminal, 'handle' | 'connected' | 'ended' | 'destroyed'>
+    private readonly bound: Pick<BoundTerminal, 'handle' | 'connected' | 'ended' | 'destroyed'>,
+    private readonly readyTimeoutMs: number
   ) {}
 
   /** The terminal this stream was opened for. */
@@ -120,7 +119,7 @@ export class StreamLink {
       const timer = setTimeout(() => {
         this.readyWaiters.delete(settle)
         resolve(false)
-      }, READY_TIMEOUT_MS)
+      }, this.readyTimeoutMs)
       const settle = (ready: boolean): void => {
         clearTimeout(timer)
         resolve(ready)

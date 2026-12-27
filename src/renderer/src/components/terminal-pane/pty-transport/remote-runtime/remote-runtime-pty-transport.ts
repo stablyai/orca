@@ -253,7 +253,7 @@ export function createRemoteRuntimePtyTransport(
   // Why the annotation: without it TypeScript rejects `bind`, which asserts that handle and pty id are set.
   const bound: BoundTerminal = new BoundTerminal(runtimeEnvironmentId)
   const openings = new PaneOpenings()
-  const streamLink = new StreamLink(bound)
+  const streamLink = new StreamLink(bound, HOST_SESSION_ATTACH_TIMEOUT_MS)
   const executionHost = new ExecutionHost(executionHostId ?? null)
   // Why: never adopts a persisted existingPtyId's environment; the worktree owner chose this transport.
   const currentRuntimeEnvironmentId = runtimeEnvironmentId
