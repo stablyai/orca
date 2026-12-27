@@ -5,7 +5,7 @@ import { isDescendantOrEqualExact } from '../../../filesystem/local-file-io/file
 import { parseAgentSessionAttachmentStorePath } from '../../../native-chat/agent-session-attachments/agent-session-attachment-references'
 import { getAgentSessionAttachmentStore } from '../../../native-chat/agent-session-attachments/agent-session-attachment-store-registry'
 import { nativeChatScratchFolderFor } from '../../../native-chat/conversation-files/native-chat-scratch-folder'
-import { sanitizeAgentSessionAttachmentName } from '../../../../shared/agent-session/agent-session-attachments'
+import { sanitizeAgentSessionAttachmentName } from '#shared/agent-session/agent-session-attachments'
 
 export function viewedImageFile(path: string): string | null {
   try {
