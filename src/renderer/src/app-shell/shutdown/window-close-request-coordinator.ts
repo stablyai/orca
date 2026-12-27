@@ -83,38 +83,6 @@ export function registerWindowCloseGuard(guard: WindowCloseGuard): () => void {
   }
 }
 
-const CLOSE_SAVE_WAIT_MS = 2_000
-const savesInFlight = new Set<Promise<boolean>>()
-
-/** The window waits a moment for this save before it closes; one that resolves false keeps it open. */
-export function holdWindowCloseFor(save: Promise<boolean>): void {
-  savesInFlight.add(save)
-  const settled = (): void => void savesInFlight.delete(save)
-  save.then(settled, settled)
-}
-
-async function savesLetWindowClose(): Promise<boolean> {
-  let timer: ReturnType<typeof setTimeout> | undefined
-  const results = await Promise.race([
-    Promise.allSettled(savesInFlight),
-    new Promise<[]>((resolve) => {
-      timer = setTimeout(resolve, CLOSE_SAVE_WAIT_MS, [])
-    })
-  ])
-  clearTimeout(timer)
-  return !results.some((result) => result.status === 'fulfilled' && !result.value)
-}
-
-/** A keyboard quit never leaves the focused field, so one that saves on blur would lose its text. */
-function commitFocusedField(): void {
-  const field = document.activeElement
-  if (field instanceof HTMLElement && field !== document.body) {
-    field.blur()
-    // The quit may be cancelled.
-    field.focus({ preventScroll: true })
-  }
-}
-
 async function runWindowCloseGuards(): Promise<boolean> {
   for (const guard of closeGuards) {
     if (!(await guard())) {
@@ -131,8 +99,7 @@ export async function dispatchWindowCloseRequest(data: { isQuitting: boolean }):
   }
   closeInFlight = true
   try {
-    commitFocusedField()
-    if (!(await runWindowCloseGuards()) || !(await savesLetWindowClose())) {
+    if (!(await runWindowCloseGuards())) {
       window.api.ui.cancelWindowClose()
       return
     }

@@ -1,10 +1,8 @@
 // @vitest-environment happy-dom
 import { act, cleanup, renderHook } from '@testing-library/react'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
-import {
-  dispatchWindowCloseRequest,
-  holdWindowCloseFor
-} from '@/app-shell/shutdown/window-close-request-coordinator'
+import { dispatchWindowCloseRequest } from '@/app-shell/shutdown/window-close-request-coordinator'
+import { useRepositoryIssueCommand } from '@/components/settings/repository/hooks/use-repository-issue-command'
 import { ConfirmationDialogProvider } from '@/components/dismiss/confirmation/confirmation-dialog'
 import { unmarkDroppedEdits } from '@/store/slices/editor/closing/edits-dropped-on-close'
 import { buildWorkspaceSessionPayload } from '@/lib/workspace/persistence/workspace-session'
@@ -215,26 +213,36 @@ it.each(['finishes', 'hangs'])(
   }
 )
 
-it('saves the field still being typed in before a quit closes the window', async () => {
-  const field = document.createElement('textarea')
-  const saved: string[] = []
-  field.addEventListener('blur', () => {
-    const { value } = field
-    const save = new Promise<boolean>((resolve) =>
-      setTimeout(() => {
-        saved.push(`${value}, before ${nativeAnswers.length} answers`)
-        resolve(true)
-      }, 500)
+it.each(['finishes', 'hangs'])(
+  'saves a settings field still being typed in before a quit closes the window (save %s)',
+  async (save) => {
+    const written = Promise.withResolvers<void>()
+    const writeIssueCommand = vi.fn(() => written.promise)
+    vi.stubGlobal('api', {
+      ...window.api,
+      hooks: {
+        readIssueCommand: () => Promise.resolve({ status: 'ok', localContent: 'old' }),
+        writeIssueCommand
+      }
+    })
+    const { result } = renderHook(() =>
+      useRepositoryIssueCommand({
+        repoId: 'repo-1',
+        repoHostIdentity: 'local repo-1',
+        selectedHostId: 'local'
+      })
     )
-    holdWindowCloseFor(save)
-  })
-  document.body.append(field)
-  field.focus()
-  field.value = 'typed'
+    await settled(() => {})
+    await settled(() => result.current.setIssueCommandDraft('typed'))
 
-  await settled(() => void dispatchWindowCloseRequest({ isQuitting: true }))
-  expect(saved).toEqual(['typed, before 0 answers'])
-  expect(nativeAnswers).toEqual(['close'])
-  expect(document.activeElement).toBe(field)
-  field.remove()
-})
+    await settled(() => void dispatchWindowCloseRequest({ isQuitting: true }))
+    expect(writeIssueCommand).toHaveBeenCalledWith(
+      expect.objectContaining({ repoId: 'repo-1', content: 'typed' })
+    )
+    expect(nativeAnswers).toEqual([])
+
+    await settled(() => save === 'finishes' && written.resolve())
+    expect(nativeAnswers).toEqual(['close'])
+    written.resolve()
+  }
+)

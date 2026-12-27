@@ -8,7 +8,7 @@ import type { ExecutionHostId } from '../../../../../../shared/execution-host/ex
 import { watchRefusedWslRead } from '@/runtime/hosts/wsl/wsl-refused-read-watch'
 import { translate } from '@/i18n/i18n'
 import { readIpcErrorDetail } from '@/runtime/errors/ipc-error'
-import { holdWindowCloseFor } from '@/app-shell/shutdown/window-close-request-coordinator'
+import { useSaveBeforeWindowClose } from '@/app-shell/shutdown/use-save-before-window-close'
 
 export function useRepositoryIssueCommand({
   repoId,
@@ -108,11 +108,7 @@ export function useRepositoryIssueCommand({
       return
     }
     try {
-      const save = writeRuntimeIssueCommand(selectedHostId, repoId, trimmed, {
-        wakeWslDistro: true
-      })
-      holdWindowCloseFor(save.then(() => true))
-      await save
+      await writeRuntimeIssueCommand(selectedHostId, repoId, trimmed, { wakeWslDistro: true })
       lastCommittedIssueCommandRef.current = trimmed
       setIssueCommandSaveError(null)
     } catch (error) {
@@ -127,6 +123,7 @@ export function useRepositoryIssueCommand({
       toast.error(message)
     }
   }, [issueCommandDraft, repoId, selectedHostId, updateIssueCommandDraft])
+  useSaveBeforeWindowClose(commitIssueCommand)
 
   return {
     issueCommandDraft,

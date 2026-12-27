@@ -1,16 +1,16 @@
-import { useEffect, useEffectEvent, useRef, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { Check, ExternalLink, Loader2 } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Textarea } from '@/components/ui/textarea'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { useConfirmationDialog } from '@/lib/confirmation/confirmation-dialog-context'
-import { registerWindowCloseGuard } from '@/app-shell/shutdown/window-close-request-coordinator'
+import { useSaveBeforeWindowClose } from '@/app-shell/shutdown/use-save-before-window-close'
 import { useBotSettingsLeaveGuard } from '@/components/bots/settings-view/bot-settings-leave-guard'
 import { useTranslate } from '@/i18n/use-translate'
 import { cn } from '@/lib/class-names'
 import { BotFileChangedNotice } from './BotFileChangedNotice'
 import { BotSoulPreview } from './BotSoulPreview'
-import type { BotHomeFile } from './use-bot-home-file'
+import type { BotHomeFile, BotHomeFileWrite } from './use-bot-home-file'
 import { useSaveOnClose } from './use-save-on-close'
 
 const SOUL_FILE = 'SOUL.md'
@@ -49,14 +49,39 @@ export function BotSoulEditor({
   // A save made while another is in flight builds on that one's text, and is needed only if the draft differs from it.
   const over = saving ?? base
   const unsaved = draft !== over
+  const lastWrite = useRef<Promise<BotHomeFileWrite> | null>(null)
   const save = async (next: string, expected: string): Promise<void> => {
     setSaving(next)
-    if ((await file.write(next, expected)) === 'saved') {
+    lastWrite.current = file.write(next, expected)
+    if ((await lastWrite.current) === 'saved') {
       setBase(next)
     }
     setSaving((current) => (current === next ? null : current))
   }
   useSaveOnClose(unsaved && !changedOnDisk ? () => void file.write(draft, over) : null)
+  // A conflict stops the first close, so its notice can be answered; the next close goes through.
+  const conflictStoppedClose = useRef(false)
+  useEffect(() => {
+    if (!changedOnDisk) {
+      conflictStoppedClose.current = false
+    }
+  }, [changedOnDisk])
+  useSaveBeforeWindowClose(async () => {
+    if (!dirty && !unsaved) {
+      return true
+    }
+    if (!changedOnDisk || saving !== null) {
+      if (unsaved) {
+        void save(draft, over)
+      }
+      if ((await lastWrite.current) !== 'changed-on-disk') {
+        return true
+      }
+    }
+    const stoppedBefore = conflictStoppedClose.current
+    conflictStoppedClose.current = true
+    return stoppedBefore
+  })
   const takeTheirs = (): void => {
     setBase(file.disk)
     setDraft(file.disk)
@@ -75,35 +100,34 @@ export function BotSoulEditor({
 
   // Leaving would drop the draft "Keep mine" could keep, so Back and Escape ask first; dismissing stays.
   const confirm = useConfirmationDialog()
-  const leaveGuard = changedOnDisk
-    ? async () => {
-        let theirs = false
-        const mine = await confirm({
-          title: t('settings.bots.fileChangedOnDisk', '{{file}} changed on disk.', {
-            file: SOUL_FILE
-          }),
-          description: t(
-            'bots.settingsView.soulLeaveDescription',
-            'Keep your edit or use the file as it is now before you leave.'
-          ),
-          confirmLabel: t('settings.bots.keepMine', 'Keep mine'),
-          cancelLabel: t('settings.bots.useTheirs', 'Use theirs'),
-          onCancelClicked: () => {
-            theirs = true
+  useBotSettingsLeaveGuard(
+    changedOnDisk
+      ? async () => {
+          let theirs = false
+          const mine = await confirm({
+            title: t('settings.bots.fileChangedOnDisk', '{{file}} changed on disk.', {
+              file: SOUL_FILE
+            }),
+            description: t(
+              'bots.settingsView.soulLeaveDescription',
+              'Keep your edit or use the file as it is now before you leave.'
+            ),
+            confirmLabel: t('settings.bots.keepMine', 'Keep mine'),
+            cancelLabel: t('settings.bots.useTheirs', 'Use theirs'),
+            onCancelClicked: () => {
+              theirs = true
+            }
+          })
+          if (mine) {
+            return (await file.write(draft, file.disk)) === 'saved'
           }
-        })
-        if (mine) {
-          return (await file.write(draft, file.disk)) === 'saved'
+          if (theirs) {
+            takeTheirs()
+          }
+          return theirs
         }
-        if (theirs) {
-          takeTheirs()
-        }
-        return theirs
-      }
-    : null
-  useBotSettingsLeaveGuard(leaveGuard)
-  const confirmClose = useEffectEvent(() => leaveGuard?.() ?? true)
-  useEffect(() => registerWindowCloseGuard(() => confirmClose()), [])
+      : null
+  )
 
   const lines = draft ? draft.split('\n').length : 0
   const words = draft.trim() ? draft.trim().split(/\s+/).length : 0
