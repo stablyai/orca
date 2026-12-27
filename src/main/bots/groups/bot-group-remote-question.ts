@@ -73,7 +73,7 @@ function remoteQuestionBody(
     typeof value === 'string' ? maskLocalReferences(value) : value
   )
   const images = post.images?.length ?? 0
-  const words = maskLocalReferences(post.text)
+  const words = maskLocalReferences(post.text, post.images)
   const instruction = words
     ? `Original human instruction (room message ${post.id}):\n${words}`
     : `Original human instruction (room message ${post.id}):\n(Attached images only.)`
@@ -107,14 +107,15 @@ export function remoteVisibleHistory(
 }
 
 /** This computer's image and attachment-store paths mean nothing elsewhere and reveal its files. */
-function maskLocalReferences(words: string): string {
+function maskLocalReferences(words: string, images?: BotGroupMessage['images']): string {
   return maskStorePaths(
     replaceImageReferences(words, () => '[image]'),
-    '[image]'
+    '[image]',
+    images?.map(({ path }) => path)
   )
 }
 
-export function remoteQuestionSummary(message: Pick<BotGroupMessage, 'text'>): string {
-  const line = maskLocalReferences(message.text).replace(/\s+/g, ' ').trim()
+export function remoteQuestionSummary(message: Pick<BotGroupMessage, 'text' | 'images'>): string {
+  const line = maskLocalReferences(message.text, message.images).replace(/\s+/g, ' ').trim()
   return sliceAtCodeUnitLimit(line || 'Images', 60)
 }

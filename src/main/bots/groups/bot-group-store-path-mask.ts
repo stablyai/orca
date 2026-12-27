@@ -13,9 +13,14 @@ const SLASH = /[\\/]/
 /** Each attachment-store path in `words` replaced by `mask`: the whole path from its root, even
  *  when a folder name has spaces ("/Users/Alice Smith/…"), or, written without a root, from its
  *  first character. */
-export function maskStorePaths(words: string, mask: string): string {
+export function maskStorePaths(
+  words: string,
+  mask: string,
+  attachedPaths?: readonly string[]
+): string {
   let masked = ''
   let last = 0
+  let quoteEnd = 0
   for (const entry of words.matchAll(STORE_ENTRY)) {
     if (entry.index < last) {
       continue
@@ -25,20 +30,43 @@ export function maskStorePaths(words: string, mask: string): string {
     while (end < words.length && !PATH_END.test(words[end])) {
       end++
     }
-    // A quoted filename may contain spaces. An unmatched quote must not swallow the rest of the line.
+    // One quoted question can name several paths. Find its closing quote only once.
     if (words[start - 1] === '"') {
       let close = end
       while (close < words.length && !QUOTED_PATH_END.test(words[close])) {
         close++
       }
-      if (words[close] === '"') {
-        end = close
-      }
+      quoteEnd = words[close] === '"' ? close : 0
+    }
+    const quoted = start < quoteEnd
+    // The composer uses @"..." for a single file reference.
+    const fileReference = quoted && words[start - 1] === '"' && words[start - 2] === '@'
+    const known = attachedPaths && !fileReference ? attachedPathEnd(words, start, attachedPaths) : 0
+    if (known >= end && (!quoted || known <= quoteEnd)) {
+      end = known
+    } else if (quoted) {
+      end = quoteEnd
     }
     masked += words.slice(last, start) + mask
     last = end
   }
   return masked + words.slice(last)
+}
+
+/** Only an exact attachment on this post distinguishes a spaced filename from the next words. */
+function attachedPathEnd(words: string, start: number, attachedPaths: readonly string[]): number {
+  let matched = 0
+  for (const path of attachedPaths) {
+    const after = start + path.length
+    if (
+      after > matched &&
+      words.startsWith(path, start) &&
+      (after === words.length || PATH_END.test(words[after]))
+    ) {
+      matched = after
+    }
+  }
+  return matched
 }
 
 /** Where the path holding the store folder at `at` begins, no earlier than `floor`: its leftmost

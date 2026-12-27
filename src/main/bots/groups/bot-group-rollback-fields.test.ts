@@ -7,7 +7,7 @@ import {
 import { botGroupRoomMailAddress } from '../../../shared/bots/groups/bot-group-room-mail'
 import { OrchestrationDb } from '../../runtime/orchestration/db/orchestration-db'
 import { remoteRoomMailArrived } from './bot-group-remote-answers'
-import { remoteAsksFor } from './bot-group-remote-question'
+import { remoteAsksFor, remoteQuestionSummary } from './bot-group-remote-question'
 import type { BotGroupRuntime } from './bot-group-runtime'
 import { BotGroupStore } from './bot-group-store'
 
@@ -171,6 +171,42 @@ it('masks quoted paths before excerpting the newest remote history entry', () =>
       text: expect.stringContaining('See @"[image]" for results')
     }
   ])
+})
+
+it('keeps instructions after an attached path without exposing a longer filename', () => {
+  const { group } = room()
+  const name = 'budget confidential Q4.png'
+  const path = `/Users/A B/.orca/agent-session-attachments/0b5c6f0e-8e8e-4f0e-9a9a-0123456789ab/${name}`
+  const post = {
+    id: 'post-2',
+    text: `"${path} compare the labels" with "${path}.private copy.png"`,
+    images: [{ path, name, bytes: 12 }]
+  }
+  const request = remoteAsksFor(group, [botGroupRemoteKey(ATLAS)], [], new Map(), post, group.name)!
+  const body = request.bodies.get(request.asks[0].requestId)!
+  const expected = '"[image] compare the labels" with "[image]"'
+  expect(body).toContain(expected)
+  expect(remoteQuestionSummary(post)).toBe(expected)
+  expect(remoteQuestionSummary({ text: post.text })).toBe('"[image]" with "[image]"')
+})
+
+it('masks a second filename with spaces inside the same quoted question', () => {
+  const { group } = room()
+  const store = '/Users/A B/.orca/agent-session-attachments'
+  const first = {
+    path: `${store}/0b5c6f0e-8e8e-4f0e-9a9a-0123456789ab/first.png`,
+    name: 'first.png',
+    bytes: 2
+  }
+  const name = 'budget confidential Q4.png'
+  const second = { path: `${store}/533950b0-318b-410c-91ba-90afdefc6973/${name}`, name, bytes: 4 }
+  const text = `"${first.path} compare with ${second.path}"`
+  const post = { id: 'post-2', text, images: [first, second] }
+  const request = remoteAsksFor(group, [botGroupRemoteKey(ATLAS)], [], new Map(), post, group.name)!
+  const expected = '"[image] compare with [image]"'
+  expect(request.bodies.get(request.asks[0].requestId)).toContain(expected)
+  expect(remoteQuestionSummary(post)).toBe(expected)
+  expect(remoteQuestionSummary({ text, images: [first] })).toBe(expected)
 })
 
 describe('a remote answer arriving', () => {
