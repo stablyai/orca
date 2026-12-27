@@ -159,3 +159,16 @@ export function buildGroupedThreadRows({
   }
   return rows
 }
+
+export function activeGroupedRowKey(
+  rows: readonly ThreadListRow[],
+  selectedKey?: string
+): string | undefined {
+  if (!selectedKey) {
+    return undefined
+  }
+  const collapsedHeader = rows.find(
+    (row) => row.kind === 'group-header' && row.collapsed && row.containsSelected
+  )
+  return collapsedHeader ? collapsedHeader.key : selectedKey
+}

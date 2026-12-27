@@ -1,10 +1,20 @@
 import { useThreadOrder } from './use-thread-order'
-import { useLayoutEffect, useMemo, useRef, useState, type ReactNode, type Ref } from 'react'
+import {
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+  type ReactNode,
+  type Ref,
+  type RefObject
+} from 'react'
 import { useComposedRefs } from 'radix-ui/internal'
 import { VirtualizedList } from '@/components/ui/virtualized-list'
 import { useTranslate } from '@/i18n/use-translate'
 import { DoneHeader, ThreadGroupHeader } from './ThreadCard'
-import { buildGroupedThreadRows, type ThreadListRow } from './thread-groups'
+import { activeGroupedRowKey, buildGroupedThreadRows, type ThreadListRow } from './thread-groups'
 import type { SidebarThread } from './thread-history'
 import type { ThreadGroupBy } from '#shared/settings/thread-row-display'
 import { cn } from '@/lib/class-names'
@@ -14,6 +24,90 @@ const EMPTY_COLLAPSED: ReadonlySet<string> = new Set()
 const threadKey = (thread: SidebarThread | string) =>
   typeof thread === 'string' ? thread : thread.paneKey
 const groupedRowKey = (row: ThreadListRow) => row.key
+
+function useThreadGroupHeaderFocus(
+  activeRef: RefObject<HTMLDivElement | null>,
+  groupedRows: readonly ThreadListRow[] | null
+) {
+  const pendingHeaderFocus = useRef<string | null>(null)
+  const cancelPendingRef = useRef<(() => void) | null>(null)
+
+  const clearPending = useCallback(() => {
+    pendingHeaderFocus.current = null
+    cancelPendingRef.current?.()
+    cancelPendingRef.current = null
+  }, [])
+
+  const schedulePending = useCallback(
+    (collapseKey: string) => {
+      clearPending()
+      pendingHeaderFocus.current = collapseKey
+      const cancel = () => clearPending()
+      const onFocusIn = (event: FocusEvent) => {
+        const target = event.target
+        if (
+          target instanceof HTMLButtonElement &&
+          target.dataset.threadGroupHeader === collapseKey
+        ) {
+          return
+        }
+        clearPending()
+      }
+      document.addEventListener('focusin', onFocusIn, true)
+      document.addEventListener('pointerdown', cancel, true)
+      document.addEventListener('wheel', cancel, true)
+      cancelPendingRef.current = () => {
+        document.removeEventListener('focusin', onFocusIn, true)
+        document.removeEventListener('pointerdown', cancel, true)
+        document.removeEventListener('wheel', cancel, true)
+      }
+    },
+    [clearPending]
+  )
+
+  const handleHeaderMount = useCallback(
+    (collapseKey: string, button: HTMLButtonElement) => {
+      if (pendingHeaderFocus.current !== collapseKey) {
+        return
+      }
+      const shouldFocus =
+        document.activeElement === document.body || document.activeElement === null
+      clearPending()
+      if (shouldFocus) {
+        button.focus({ preventScroll: true })
+      }
+    },
+    [clearPending]
+  )
+
+  useEffect(() => clearPending, [clearPending])
+
+  useLayoutEffect(() => {
+    const key = pendingHeaderFocus.current
+    if (!key) {
+      return
+    }
+    if (!groupedRows) {
+      clearPending()
+      return
+    }
+    if (document.activeElement !== document.body && document.activeElement !== null) {
+      clearPending()
+      return
+    }
+    for (const button of activeRef.current?.querySelectorAll<HTMLButtonElement>(
+      '[data-thread-group-header]'
+    ) ?? []) {
+      if (button.dataset.threadGroupHeader === key) {
+        clearPending()
+        button.focus({ preventScroll: true })
+        break
+      }
+    }
+  }, [activeRef, groupedRows, clearPending])
+
+  return { schedulePending, handleHeaderMount }
+}
 
 export function ThreadList({
   threads,
@@ -40,7 +134,6 @@ export function ThreadList({
   const [scroller, setScroller] = useState<HTMLDivElement | null>(null)
   const ref = useComposedRefs(setScroller, listRef)
   const active = useRef<HTMLDivElement>(null)
-  const pendingHeaderFocus = useRef<string | null>(null)
   const [expanded, setExpanded] = useState(false)
   const savedTop = useRef<number | null>(null)
   const count = doneThreads.length + (closed?.doneThreads.length ?? 0)
@@ -66,24 +159,12 @@ export function ThreadList({
           }),
     [openRows, openCurrent, groupBy, collapsedGroups, selectedKey, homeLabel, fallbackLabel]
   )
-  useLayoutEffect(() => {
-    const key = pendingHeaderFocus.current
-    if (!key) {
-      return
-    }
-    pendingHeaderFocus.current = null
-    if (document.activeElement !== document.body) {
-      return
-    }
-    for (const button of active.current?.querySelectorAll<HTMLButtonElement>(
-      '[data-thread-group-header]'
-    ) ?? []) {
-      if (button.dataset.threadGroupHeader === key) {
-        button.focus()
-        break
-      }
-    }
-  }, [groupedRows])
+  const groupedActiveRowKey = useMemo(
+    () => (groupedRows ? activeGroupedRowKey(groupedRows, selectedKey) : selectedKey),
+    [groupedRows, selectedKey]
+  )
+  const { schedulePending: schedulePendingHeaderFocus, handleHeaderMount } =
+    useThreadGroupHeaderFocus(active, groupedRows)
   if (!hasDone && expanded) {
     setExpanded(false)
   }
@@ -120,7 +201,7 @@ export function ThreadList({
     <VirtualizedList
       rows={groupedRows}
       getRowKey={groupedRowKey}
-      activeRowKey={selectedKey}
+      activeRowKey={groupedActiveRowKey}
       revealActiveRowOnKeyChangeOnly
       scrollElement={scroller}
       scrollPaddingStart={0}
@@ -137,9 +218,10 @@ export function ThreadList({
               collapsed={row.collapsed}
               containsSelected={row.containsSelected}
               first={row.first}
+              onMount={handleHeaderMount}
               onToggle={(button) => {
-                if (document.activeElement === button) {
-                  pendingHeaderFocus.current = row.collapseKey
+                if (onToggleGroup && document.activeElement === button) {
+                  schedulePendingHeaderFocus(row.collapseKey)
                 }
                 onToggleGroup?.(row.collapseKey)
               }}

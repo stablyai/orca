@@ -1,4 +1,4 @@
-import { memo, type ReactNode } from 'react'
+import { memo, useLayoutEffect, useRef, type ReactNode } from 'react'
 import { Check, ChevronRight, Folder, House, RotateCcw } from 'lucide-react'
 import { AgentTypeIcon } from '@/components/agent/icons/agent-type-icon'
 import { AgentStateDot } from '@/components/agent/status/AgentStateDot'
@@ -232,7 +232,8 @@ export function ThreadGroupHeader({
   collapsed,
   containsSelected = false,
   first = false,
-  onToggle
+  onToggle,
+  onMount
 }: {
   group: ThreadGroupDescriptor
   collapseKey: string
@@ -241,18 +242,27 @@ export function ThreadGroupHeader({
   containsSelected?: boolean
   first?: boolean
   onToggle: (button: HTMLButtonElement) => void
+  onMount?: (collapseKey: string, button: HTMLButtonElement) => void
 }) {
+  const buttonRef = useRef<HTMLButtonElement>(null)
+  const activeCollapsed = collapsed && containsSelected
+  useLayoutEffect(() => {
+    if (buttonRef.current) {
+      onMount?.(collapseKey, buttonRef.current)
+    }
+  }, [collapseKey, onMount])
   return (
     <div className={cn(!first && 'pt-1.5')}>
       <button
+        ref={buttonRef}
         type="button"
         data-thread-group-header={collapseKey}
-        data-current={containsSelected || undefined}
+        data-current={activeCollapsed || undefined}
         aria-expanded={!collapsed}
         onClick={(event) => onToggle(event.currentTarget)}
         className={cn(
           'hover:bg-worktree-sidebar-accent flex h-7 w-full cursor-pointer items-center gap-1.5 rounded-md px-3 text-xs font-medium text-muted-foreground hover:text-foreground focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-worktree-sidebar-ring',
-          containsSelected && 'bg-worktree-sidebar-accent text-foreground'
+          activeCollapsed && 'bg-worktree-sidebar-accent text-foreground'
         )}
       >
         {group.kind === 'home' ? (
