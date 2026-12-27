@@ -1,12 +1,12 @@
 import { existsSync, readFileSync } from 'node:fs'
 import { dirname } from 'node:path'
 import type { DatabaseSync } from 'node:sqlite'
-import { browserCookieImportFailure } from '../../../../../shared/browser/cookies/browser-cookie-import-failure-copy'
+import { browserCookieImportFailure } from '#shared/browser/cookies/browser-cookie-import-failure-copy'
 import type {
   BrowserCookieSourceSite,
   BrowserCookieSourceSitesResult
-} from '../../../../../shared/browser/cookies/browser-cookie-source-sites'
-import { cookieImportSite } from '../../../../../shared/browser/cookies/cookie-import-sites'
+} from '#shared/browser/cookies/browser-cookie-source-sites'
+import { cookieImportSite } from '#shared/browser/cookies/cookie-import-sites'
 import { createChromiumCookieSnapshot } from '../../chromium/chromium-cookie-snapshot'
 import { chromiumTimestampToUnix } from '../chromium-cookie-time'
 import { decodeSafariBinaryCookies } from '../browser-cookie-safari-parser'

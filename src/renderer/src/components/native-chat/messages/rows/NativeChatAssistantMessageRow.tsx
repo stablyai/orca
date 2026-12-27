@@ -1,3 +1,4 @@
+import { NATIVE_CHAT_IMAGE_OPERATION_PRESENTATION } from '#shared/native-chat/transcript/images/native-chat-generated-image'
 import { useContext, useMemo } from 'react'
 import { modThemeLook } from '../../mod-panes/theme/mod-theme-rules'
 import { NativeChatModSite, modSiteText } from '../../mod-panes/NativeChatModSite'
@@ -77,7 +78,12 @@ export function NativeChatAssistantMessageRow({
     inAutomationTurn: props.inAutomationTurn === true,
     inActingTurn: props.inActingTurn === true
   })
-  const shownWords = withLegacyNativeChatIdeasAsList(quiet.words)
+  const viewed =
+    hasImages &&
+    prose[0]?.type === 'text' &&
+    prose[0].presentation === NATIVE_CHAT_IMAGE_OPERATION_PRESENTATION &&
+    prose.slice(1).every((block) => block.type === 'image-ref')
+  const shownWords = viewed ? '' : withLegacyNativeChatIdeasAsList(quiet.words)
   // Words still arriving are Orca's to draw: asking mods per chunk would redraw the row each time.
   const modProps = useMemo(
     () =>
@@ -115,6 +121,7 @@ export function NativeChatAssistantMessageRow({
     >
       <NativeChatImageAttachments
         blocks={prose}
+        viewed={viewed}
         runtimeContext={runtimeContext}
         enablePreview={runtimeContext !== undefined}
       />
