@@ -23,7 +23,7 @@ export function parseGitConfigInt(value: string | null): number | null {
   return sign * parsed * multiplier
 }
 
-function parseGitConfigBool(value: string | null, fallbackOnInvalid: boolean): boolean {
+export function parseGitConfigBool(value: string | null, fallbackOnInvalid: boolean): boolean {
   if (value === null) {
     return true
   }

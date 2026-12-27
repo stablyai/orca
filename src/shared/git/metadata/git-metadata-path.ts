@@ -23,7 +23,12 @@ export function resolveGitMetadataPath(
   rawPath: string,
   options: GitMetadataPathOptions = {}
 ): string | null {
-  return resolveGitPathValue(basePath, rawPath.trim(), options)
+  // 指针只剥离行尾和左侧填充，路径末尾的空格属于目录名。
+  let end = rawPath.length
+  while (end > 0 && (rawPath[end - 1] === '\n' || rawPath[end - 1] === '\r')) {
+    end -= 1
+  }
+  return resolveGitPathValue(basePath, rawPath.slice(0, end).replace(/^[ \t]+/, ''), options)
 }
 
 /** Git config returns decoded path values where whitespace can be part of a directory name. */
@@ -72,6 +77,8 @@ export function resolveWorktreeHostPath(
   worktreePath: string,
   options: GitMetadataPathOptions = {}
 ): string | null {
-  const resolved = resolveGitMetadataPath('', worktreePath, options)
-  return resolved === worktreePath.trim() ? worktreePath : resolved
+  if (!worktreePath || !GUEST_ROOTED_PATH.test(worktreePath)) {
+    return worktreePath || null
+  }
+  return resolveGitPathValue('', worktreePath, options)
 }
