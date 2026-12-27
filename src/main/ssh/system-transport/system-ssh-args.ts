@@ -113,7 +113,8 @@ export function appendSshTargetDestinationArgs(
 
   if (!useConfigHost && target.identityAgent) {
     const agent = target.identityAgent
-    const value = /^#|[\s"'\\]/.test(agent) ? `"${agent.replace(/["\\]/g, '\\$&')}"` : agent
+    // OpenSSH before 8.7 does not unescape backslashes, so a Windows pipe path stays unquoted.
+    const value = /^#|[\s"']/.test(agent) ? `"${agent.replace(/["\\]/g, '\\$&')}"` : agent
     args.push('-o', `IdentityAgent=${value}`)
   }
 

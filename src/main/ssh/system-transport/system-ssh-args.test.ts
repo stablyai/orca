@@ -56,6 +56,6 @@ it('preserves agent socket paths through OpenSSH option parsing', () => {
     buildSshArgs({ ...target, identityAgent: '~/Library/Group Containers/1Password/agent.sock' })
   ).toContain('IdentityAgent="~/Library/Group Containers/1Password/agent.sock"')
   expect(buildSshArgs({ ...target, identityAgent: String.raw`\\.\pipe\agent` })).toContain(
-    String.raw`IdentityAgent="\\\\.\\pipe\\agent"`
+    String.raw`IdentityAgent=\\.\pipe\agent`
   )
 })
