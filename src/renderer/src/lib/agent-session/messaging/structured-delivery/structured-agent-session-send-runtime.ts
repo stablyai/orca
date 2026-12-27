@@ -87,46 +87,46 @@ export function stopStructuredAgentSessionPendingSend(
   return false
 }
 
-let uploadTeardownInstalled = false
+let sendTeardownInstalled = false
 
-/** Return unissued upload-backed sends to the composer draft before renderer teardown. */
-export function returnUnissuedStructuredAgentSessionUploads(): void {
+/** Messages waiting on an upload, a host check or a previous send only exist in this window. */
+function returnUnissuedStructuredAgentSessionSends(): void {
   for (const sessionId of structuredAgentSessionsWithPendingSends()) {
     for (const entry of getStructuredAgentSessionPendingSends(sessionId)) {
-      if (entry.uploadState !== undefined && !entry.issued) {
+      if (entry.returnOnPageHide && !entry.issued) {
         try {
           stopStructuredAgentSessionPendingSend(sessionId, entry.clientMessageId)
         } catch (error) {
-          console.error('[native-chat-send] an unissued upload could not be returned', error)
+          console.error('[native-chat-send] an unissued message could not be returned', error)
         }
       }
     }
   }
 }
 
-/** Register once on the first upload-backed send so graceful close/reload keeps unsent drafts. */
-export function installStructuredAgentSessionUploadTeardown(): void {
+/** Register once on the first chat send so graceful close/reload keeps unsent drafts. */
+export function installStructuredAgentSessionSendTeardown(): void {
   if (
-    uploadTeardownInstalled ||
+    sendTeardownInstalled ||
     typeof window === 'undefined' ||
     typeof window.addEventListener !== 'function'
   ) {
     return
   }
-  uploadTeardownInstalled = true
-  // pagehide means navigation went ahead; a canceled beforeunload must not stop live uploads.
-  window.addEventListener('pagehide', returnUnissuedStructuredAgentSessionUploads)
+  sendTeardownInstalled = true
+  // pagehide means navigation went ahead; a canceled beforeunload must not stop live sends.
+  window.addEventListener('pagehide', returnUnissuedStructuredAgentSessionSends)
 }
 
-export function resetStructuredAgentSessionUploadTeardownForTests(): void {
+export function resetStructuredAgentSessionSendTeardownForTests(): void {
   if (
-    uploadTeardownInstalled &&
+    sendTeardownInstalled &&
     typeof window !== 'undefined' &&
     typeof window.removeEventListener === 'function'
   ) {
-    window.removeEventListener('pagehide', returnUnissuedStructuredAgentSessionUploads)
+    window.removeEventListener('pagehide', returnUnissuedStructuredAgentSessionSends)
   }
-  uploadTeardownInstalled = false
+  sendTeardownInstalled = false
 }
 
 export function finish(
