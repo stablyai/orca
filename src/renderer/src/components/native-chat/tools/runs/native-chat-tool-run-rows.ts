@@ -5,7 +5,7 @@ import type {
 } from '../../../../../../shared/native-chat/native-chat-types'
 import { pairNativeChatToolResults } from '../../../../../../shared/native-chat/tools/native-chat-tool-pairing'
 import { nativeChatToolLineIdentity } from '../../../../../../shared/native-chat/tools/native-chat-tool-line-identity'
-import { callsWithDiffRow } from '../../../../../../shared/native-chat/tools/native-chat-companion-diff'
+import { callsWithDiffRow } from '#shared/native-chat/tools/native-chat-companion-diff'
 import { buildEditCards } from '../../../../../../shared/native-chat/tools/native-chat-edit-cards'
 import type { NativeChatEditFile } from '../../../../../../shared/native-chat/tools/native-chat-edit-model'
 import {
