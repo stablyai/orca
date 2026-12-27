@@ -297,6 +297,19 @@ function addNotSetUpPlaceholders(
 // Why: an older host publishes no usage at all; its account services always cover these.
 const ACCOUNT_OWNED_PROVIDERS: ReadonlySet<UsageProviderKey> = new Set(['claude', 'codex'])
 
+const isLoadingWithoutReading = (provider: ProviderRateLimits): boolean =>
+  provider.status === 'fetching' && !isProviderConfigured(provider)
+
+function isSetUpOnOwner(owner: RateLimitState, key: UsageProviderKey): boolean {
+  return (
+    ACCOUNT_OWNED_PROVIDERS.has(key) ||
+    hasUsageProviderSettingsForProvider(USAGE_PROVIDER_IDS[key], {
+      ...owner,
+      antigravityConfigured: (owner.antigravityAccounts?.length ?? 0) > 0
+    })
+  )
+}
+
 export function resolveOwnerUsageRateLimits(
   local: RateLimitState,
   owner: OwnerUsageState,
@@ -320,7 +333,15 @@ export function resolveOwnerUsageRateLimits(
     )
   }
   const message = describeUnverifiableOwner(owner.ownerLabel, owner.reason, t)
-  const base = owner.lastKnown ? adoptRemoteRateLimits(owner.lastKnown) : null
+  // What the host last said it lacks stays lacking; offline must not offer to sign in to it.
+  const base = owner.lastKnown
+    ? addNotSetUpPlaceholders(
+        local,
+        owner.lastKnown,
+        adoptRemoteRateLimits(owner.lastKnown),
+        owner.ownerLabel
+      )
+    : null
   const stamp = (key: UsageProviderKey): ProviderRateLimits =>
     ownerPlaceholderSnapshot(key, message, { unverifiableOwner: true })
   if (!base) {
@@ -332,12 +353,18 @@ export function resolveOwnerUsageRateLimits(
     ...base,
     ...mapProviders((key) => {
       const provider = base[key]
+      // Contact ends every load, but an agent never set up there gets no slot from it.
+      if (!provider || (isLoadingWithoutReading(provider) && !isSetUpOnOwner(base, key))) {
+        return null
+      }
+      if (provider.usageMetadata?.ownerNotSetUp?.kind === 'not-configured') {
+        return provider
+      }
       // Preserve absent slots, but end loading for real fetching slots when contact is lost.
       if (
-        !provider ||
-        (provider.status !== 'fetching' &&
-          !isProviderConfigured(provider) &&
-          !hasUsageData(provider))
+        provider.status !== 'fetching' &&
+        !isProviderConfigured(provider) &&
+        !hasUsageData(provider)
       ) {
         return provider
       }
