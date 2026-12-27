@@ -255,7 +255,7 @@ async function resolveWorkerStartAgent(args: {
   const agent = args.agent
     ? isTuiAgent(args.agent)
       ? args.agent
-      : args.runtime.resolveOrchestrationAgentLauncher?.(args.agent)
+      : args.runtime.parts.workers.resolveOrchestrationAgentLauncher(args.agent)
     : undefined
   if (!args.terminal && !agent) {
     const { disabledTuiAgents } = args.runtime.getClientSettings()
@@ -281,7 +281,7 @@ async function resolveWorkerStartAgent(args: {
     )
   }
   if (agent) {
-    args.runtime.validateOrchestrationAgentLauncher(agent)
+    args.runtime.parts.workers.validateOrchestrationAgentLauncher(agent)
     const launch = resolveWorkerLaunchPreferences({
       agent,
       openCodeModelLaunchSupported: args.openCodeModelLaunchSupported,

@@ -6,6 +6,7 @@ import type { OrchestrationDb } from '../../../../../orchestration/db/orchestrat
 import { getRemoteDispatch } from '../../../../../orchestration/db/remote-owned/remote-dispatch-records'
 import { getRemoteRunLink } from '../../../../../orchestration/db/remote-owned/remote-run-links'
 import { remoteServerName } from '../../../../../orchestration/federation/remote-owned/remote-owned-reads'
+import type { AgentWorkersPart } from '../../../../../orchestration/workers/agent-workers-part'
 import { OrchestrationError } from '../../../../../orchestration/orchestration-error'
 import {
   parseRetriedWorkerLaunchOptions,
@@ -26,14 +27,10 @@ import {
 import { retriedWorkerAccount } from './launch/worker-claude-account'
 import { isRemoteLaunchRefusal } from './worker-remote-launch-refusal'
 
-type RetryLaunchRuntime = Partial<
-  Pick<
-    OrcaRuntimeService,
-    | 'resolveOrchestrationAgentLauncher'
-    | 'resolveOrchestrationWorkerServer'
-    | 'getClaudeAccountsSnapshot'
-  >
+type RetryServerRuntime = Partial<
+  Pick<OrcaRuntimeService, 'resolveOrchestrationWorkerServer' | 'getClaudeAccountsSnapshot'>
 >
+type AgentLaunchers = Pick<AgentWorkersPart, 'resolveOrchestrationAgentLauncher'>
 
 /** Rehydrates `--worktree`, `--agent`, `--model`, `--effort`, and `--account` from a retried Dispatch when `--terminal` is absent. */
 export async function withRetryWorkerLaunchDefaults<
@@ -50,7 +47,7 @@ export async function withRetryWorkerLaunchDefaults<
     inheritedWorktree?: boolean
   }
 >(
-  runtime: RetryLaunchRuntime,
+  runtime: RetryServerRuntime & { parts: { workers: AgentLaunchers } },
   db: OrchestrationDb,
   taskId: string | undefined,
   params: T
@@ -108,7 +105,7 @@ export async function withRetryWorkerLaunchDefaults<
     }
   }
   const agent = params.agent ?? prior.agent
-  const sameAgent = matchesRetriedAgent(runtime, Boolean(params.on), agent, prior)
+  const sameAgent = matchesRetriedAgent(runtime.parts.workers, Boolean(params.on), agent, prior)
   const callerSpecifiedPreferences = params.model !== undefined || params.effort !== undefined
   const { model, effort } = prior
   const inheritPreferences = !callerSpecifiedPreferences && sameAgent && Boolean(model || effort)
@@ -116,7 +113,13 @@ export async function withRetryWorkerLaunchDefaults<
   const account =
     params.account || params.on || !agent
       ? undefined
-      : retriedWorkerAccount(runtime, db, params.retryOf, agent, resolveLauncher(runtime, agent))
+      : retriedWorkerAccount(
+          runtime,
+          db,
+          params.retryOf,
+          agent,
+          resolveLauncher(runtime.parts.workers, agent)
+        )
   if (
     agent === params.agent &&
     !inheritPreferences &&
@@ -241,7 +244,7 @@ export function withRemoteStartWarning<T>(answer: T, warning: string | undefined
 }
 
 function matchesRetriedAgent(
-  runtime: RetryLaunchRuntime,
+  launchers: AgentLaunchers,
   remoteServer: boolean,
   effectiveAgent: string | undefined,
   prior: RecordedWorkerLaunchOptions
@@ -258,15 +261,15 @@ function matchesRetriedAgent(
   if (remoteServer) {
     return false
   }
-  const resolvedEffective = resolveLauncher(runtime, effectiveAgent)
+  const resolvedEffective = resolveLauncher(launchers, effectiveAgent)
   const resolvedPrior =
-    resolveLauncher(runtime, prior.agent) ??
-    (prior.requestedAgent ? resolveLauncher(runtime, prior.requestedAgent) : undefined)
+    resolveLauncher(launchers, prior.agent) ??
+    (prior.requestedAgent ? resolveLauncher(launchers, prior.requestedAgent) : undefined)
   return resolvedEffective !== undefined && resolvedEffective === resolvedPrior
 }
 
 async function inheritRemoteRetryWorktree(
-  runtime: RetryLaunchRuntime,
+  runtime: RetryServerRuntime,
   retryOf: string,
   on: string | undefined,
   prior: {
@@ -296,17 +299,17 @@ async function inheritRemoteRetryWorktree(
 }
 
 function hasServerResolver(
-  runtime: RetryLaunchRuntime
+  runtime: RetryServerRuntime
 ): runtime is Pick<OrcaRuntimeService, 'resolveOrchestrationWorkerServer'> {
   return typeof runtime.resolveOrchestrationWorkerServer === 'function'
 }
 
-function resolveLauncher(runtime: RetryLaunchRuntime, selector: string): string | undefined {
+function resolveLauncher(launchers: AgentLaunchers, selector: string): string | undefined {
   if (isTuiAgent(selector)) {
     return selector
   }
   try {
-    return runtime.resolveOrchestrationAgentLauncher?.(selector)
+    return launchers.resolveOrchestrationAgentLauncher(selector)
   } catch {
     return undefined
   }

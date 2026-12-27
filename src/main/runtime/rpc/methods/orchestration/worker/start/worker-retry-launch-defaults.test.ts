@@ -61,8 +61,10 @@ function startFollowUp(requested: LaunchPreferences, effective = OPUS_MAX) {
   return startChatWorker(requested, effective, startChatWorker(NOTHING_REQUESTED, effective).id)
 }
 
+const NO_LAUNCHER = { workers: { resolveOrchestrationAgentLauncher: () => undefined } }
+
 function retryDefaults(prior: { id: string; task_id: string }, flags: RetryFlags = {}) {
-  return withRetryWorkerLaunchDefaults({}, db, prior.task_id, {
+  return withRetryWorkerLaunchDefaults({ parts: NO_LAUNCHER }, db, prior.task_id, {
     retryOf: prior.id,
     worktree: 'current',
     ...flags
@@ -120,7 +122,7 @@ describe('withRetryWorkerLaunchDefaults', () => {
       const prior = startChatWorker(pinned, NOTHING_REQUESTED)
       const snapshot = { accounts: accounts.map(claudeAccount), activeAccountId: null }
       return withRetryWorkerLaunchDefaults(
-        { getClaudeAccountsSnapshot: () => snapshot },
+        { getClaudeAccountsSnapshot: () => snapshot, parts: NO_LAUNCHER },
         db,
         prior.task_id,
         { retryOf: prior.id, worktree: 'current', ...flags }
@@ -156,7 +158,7 @@ describe('withRetryWorkerLaunchDefaults', () => {
       const prior = startChatWorker(pinned, NOTHING_REQUESTED)
       await expect(
         withRetryWorkerLaunchDefaults(
-          { resolveOrchestrationAgentLauncher: () => 'claude' },
+          { parts: { workers: { resolveOrchestrationAgentLauncher: () => 'claude' } } },
           db,
           prior.task_id,
           { retryOf: prior.id, worktree: 'current', agent: 'my-claude' }

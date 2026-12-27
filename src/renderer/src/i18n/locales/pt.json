@@ -3098,6 +3098,12 @@
       }
     },
     "general": {
+      "ambiguousCharactersTitle": "Destacar caracteres ambíguos",
+      "ambiguousCharactersDescription": "Exibe uma caixa em volta de letras parecidas com caracteres ASCII comuns, como o i sem ponto do turco. O Markdown nunca é marcado.",
+      "ambiguousCharactersKeywordUnicode": "unicode",
+      "ambiguousCharactersKeywordAmbiguous": "ambíguo",
+      "ambiguousCharactersKeywordConfusable": "confundível",
+      "ambiguousCharactersKeywordHighlight": "destacar",
       "settingsFile": {
         "footer": "As preferências portáteis são salvas em <path />.",
         "edit": "Editar arquivo",
@@ -3640,7 +3646,7 @@
       "fileChangedOnDisk": "{{file}} alterado no disco.",
       "pictureCurrent": "Imagem atual",
       "agent": "Agente",
-      "agentModelDescription": "Aplica-se a chats de bots e automações. Chats existentes da Página Inicial são atualizados na próxima mensagem.",
+      "agentModelDescription": "Aplica-se a chats de bots e automações. Chats da Página Inicial e grupos existentes são atualizados na próxima mensagem.",
       "permissions": "Permissões",
       "permissionsDescription": "Aplica-se a novos chats e aos Home Chats existentes.",
       "active": "Ativo",
@@ -8987,7 +8993,7 @@
             "1d2fae1fa2": "nome de usuário do git",
             "f83c8937c4": "nomenclatura de branch",
             "5ecd91c5ef": "Prefixo adicionado aos nomes de branch ao criar worktrees.",
-            "sourceControlGroupOrderDescription": "Escolha se Alterações, Alterações no Stage ou Arquivos Não Rastreados aparecem primeiro no Controle de Versão.",
+            "sourceControlGroupOrderDescription": "Escolha se Alterações no Stage ou Alterações aparecem primeiro no Controle de Versão.",
             "groupOrder": "ordem dos grupos",
             "changesFirst": "alterações primeiro",
             "stagedFirst": "stage primeiro",
@@ -9456,7 +9462,7 @@
           "aefa1ecb59": "Nenhum nome de usuário do git configurado",
           "3d172725cc": "Nenhum",
           "1f32ba27a6": "Personalizado",
-          "sourceControlGroupOrderDescription": "Escolha se Alterações, Alterações no Stage ou Arquivos Não Rastreados aparecem primeiro no Controle de Versão.",
+          "sourceControlGroupOrderDescription": "Escolha se Alterações no Stage ou Alterações aparecem primeiro no Controle de Versão.",
           "changesFirst": "Alterações primeiro",
           "stagedFirst": "Stage primeiro",
           "compareAgainstUpstreamDescription": "Compare commits com a branch padrão do repositório ou com o upstream da branch. Sem upstream, use o padrão do repositório. Personalize por worktree em Git. Os destinos de PR e rebase são mantidos.",
@@ -24500,7 +24506,7 @@
         "alternateQueueHint": "{{shortcut}} para colocar na fila",
         "noPty": "Nenhum terminal ativo — alterne de volta para reconectar.",
         "locked": "A entrada está retida por outro dispositivo.",
-        "placeholder": "Enviar uma mensagem…",
+        "placeholder": "Pergunte qualquer coisa, @ para mencionar arquivos, / para comandos",
         "attach": "Anexar arquivo",
         "startDictation": "Iniciar ditado",
         "stopDictation": "Parar ditado",
@@ -28983,7 +28989,7 @@
     "claude": {
       "added": "Conta adicionada. Selecione-a para usar no próximo Claude que iniciar.",
       "systemDefaultSignInHelp": "Execute claude auth login em um novo terminal em {{value0}} e atualize o uso.",
-      "nextLaunch": "{{value0}} → {{value1}}. O próximo Claude que você iniciar usará essa conta. Sessões em execução mantêm suas contas.",
+      "nextLaunch": "{{value0}} → {{value1}}. O próximo terminal do Claude que você iniciar usará essa conta. Os terminais do Claude em execução mantêm suas contas.",
       "systemDefault": "Padrão do sistema",
       "unnamedAccount": "Conta do Claude",
       "systemDefaultNamed": "Padrão do sistema: {{value0}}",
@@ -35914,7 +35920,7 @@
       "title": "Trocar {{name}} para {{agent}}?",
       "titleWithModel": "Trocar {{name}} para {{agent}} · {{model}}?",
       "action": "Trocar para {{agent}}",
-      "body": "O Home Chat, os novos chats e as automações usarão {{agent}}. Os outros chats e threads do Slack não mudarão."
+      "body": "O Home Chat, os novos chats e as automações usarão {{agent}}. Os grupos também mudam. Os outros chats e threads do Slack não mudarão."
     },
     "followUpsChangeNotice": {
       "title": "Novo: bots leem mais cedo",
