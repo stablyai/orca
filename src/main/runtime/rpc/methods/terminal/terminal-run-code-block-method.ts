@@ -66,7 +66,7 @@ export const TERMINAL_RUN_CODE_BLOCK_METHODS = [
       const runs = runtime.parts.output.codeBlockRuns
       runs.expect(mark)
       // The workspace and directory checked above: a floating one gone meanwhile fails, not falls back.
-      const terminal = await runtime
+      const terminal = await runtime.parts.launches
         .createTerminal(`id:${workspace.id}`, {
           wslUserAct: true,
           cwd: workspace.path,
@@ -88,7 +88,7 @@ export const TERMINAL_RUN_CODE_BLOCK_METHODS = [
       // The host's own cap: a client that reloaded or lost its link mid-run never closes the terminal.
       setTimeout(() => {
         runs.forget(mark)
-        void runtime.closeTerminal(terminal.handle).catch(() => {})
+        void runtime.parts.tabClose.closeTerminal(terminal.handle).catch(() => {})
       }, CODE_BLOCK_RUN_HOST_CAP_MS).unref()
       // A local desktop views the run's PTY by its id for Interact; others go through the handle.
       return { terminal: { handle: terminal.handle, ptyId: terminal.ptyId ?? null }, mark }
