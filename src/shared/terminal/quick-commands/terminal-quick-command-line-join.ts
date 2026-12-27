@@ -47,6 +47,33 @@ const WINDOWS_QUOTED_TEXT_RE = /<#[\s\S]*?(?:#>|$)|`[\s\S]|'[^']*'|"(?:`[\s\S]|[
 
 const QUOTES = new Set<string | undefined>(['"', "'", "$'", '<#'])
 
+/** Whether a `((`/`$((` pair closes with the adjacent `))` that makes it arithmetic. */
+function closesArithmeticPair(lines: readonly string[], lineIndex: number, index: number): boolean {
+  let depth = 2
+  let quote = ''
+  for (; lineIndex < lines.length; lineIndex += 1, index = 0) {
+    const line = lines[lineIndex]!
+    for (; index < line.length; index += 1) {
+      const char = line[index]
+      if (quote !== '') {
+        if (char === quote) quote = ''
+        else if (char === '\\' && quote !== "'") index += 1
+        continue
+      }
+      if (char === '\\') index += 1
+      else if (char === "'" || char === '"' || char === '`') quote = char
+      else if (char === '#' && startsHashComment(line, index)) index = line.length
+      else if (char === '(') depth += 1
+      else if (char === ')') {
+        depth -= 1
+        if (depth === 1) return line[index + 1] === ')'
+        if (depth < 1) return false
+      }
+    }
+  }
+  return false
+}
+
 /**
  * The innermost quote, array, `case` or bracket still open at the end of each line.
  * With `commentStarts`, also records where each line's `#` comment starts and skips the comment.
@@ -55,14 +82,7 @@ function findOpenSyntax(lines: string[], commentStarts?: number[]): (string | un
   // Innermost last, so commands in an array element's `$(...)` still get their `;`.
   const open: string[] = []
   let recordedStarts = commentStarts
-  let nextPair = 0
-  const arithmeticPairs = new Set<number>()
-  const pairToken = (id: number, inner: boolean): string => `\u0000${inner ? 'i' : 'o'}${id}`
-  const pairOf = (token: string | undefined): [number, boolean] | null =>
-    token?.charCodeAt(0) === 0 ? [Number(token.slice(2)), token[1] === 'i'] : null
-  const stackEnds: string[][] = []
-  for (let lineIndex = 0; lineIndex < lines.length; lineIndex += 1) {
-    const line = lines[lineIndex]!
+  return lines.map((line, lineIndex) => {
     const arrayStarts = new Set(
       Array.from(line.matchAll(BEFORE_ARRAY_RE), (match) => match.index + match[0].length)
     )
@@ -81,6 +101,7 @@ function findOpenSyntax(lines: string[], commentStarts?: number[]): (string | un
     for (let index = 0; index < line.length; index += 1) {
       const char = line[index]
       const inside = open.at(-1)
+      const arithmetic = inside === 'arith' || inside === 'arith('
       if (inside === "'" || inside === "$'") {
         if (char === "'") {
           open.pop()
@@ -99,14 +120,17 @@ function findOpenSyntax(lines: string[], commentStarts?: number[]): (string | un
         } else {
           open.push(char)
         }
-      } else if (char === '$' && line[index + 1] === '(' && line[index + 2] === '(') {
-        // A pair only becomes arithmetic once its matching close is the adjacent `))`.
-        open.push(pairToken(nextPair, false), pairToken(nextPair, true))
-        nextPair += 1
+      } else if (
+        char === '$' &&
+        line[index + 1] === '(' &&
+        line[index + 2] === '(' &&
+        closesArithmeticPair(lines, lineIndex, index + 3)
+      ) {
+        open.push('arith')
         index += 2
       } else if (char === '$' && (line[index + 1] === '(' || line[index + 1] === '{')) {
         index += 1
-        open.push(line[index] === '(' ? 'cmdsub' : '{')
+        open.push(line[index])
       } else if (inside === '"') {
         continue
       } else if (char === "'") {
@@ -115,15 +139,19 @@ function findOpenSyntax(lines: string[], commentStarts?: number[]): (string | un
         if (char === '}') {
           open.pop()
         }
-      } else if (char === '(' && line[index + 1] === '(' && inside !== '[[') {
-        open.push(pairToken(nextPair, false), pairToken(nextPair, true))
-        nextPair += 1
+      } else if (
+        char === '(' &&
+        line[index + 1] === '(' &&
+        inside !== '[[' &&
+        closesArithmeticPair(lines, lineIndex, index + 2)
+      ) {
+        open.push('arith')
         index += 1
       } else if (recordedStarts && startsHashComment(line, index) && !open.includes('`')) {
         // A comment inside backticks ends at the closing one, so it is left in place.
         recordedStarts[lineIndex] = index
         break
-      } else if (caseWords.get(index) === 'case' && inside !== 'array') {
+      } else if (caseWords.get(index) === 'case' && inside !== 'array' && !arithmetic) {
         open.push('case')
       } else if (caseWords.get(index) === 'esac' && inside === 'case') {
         open.pop()
@@ -132,49 +160,23 @@ function findOpenSyntax(lines: string[], commentStarts?: number[]): (string | un
         index += 1
       } else if (
         doubleBracketStarts.has(index) &&
-        (inside === undefined ||
-          inside === '(' ||
-          inside === 'cmdsub' ||
-          pairOf(inside) !== null ||
-          inside === '`' ||
-          inside === 'case')
+        (inside === undefined || inside === '(' || inside === '`' || inside === 'case')
       ) {
         open.push('[[')
         index += 1
       } else if (char === '(') {
-        // Grouping `(` inside `[[ ... ]]` keeps conditional whitespace rules; `$(` pushed its frame above.
-        open.push(inside === '[[' ? '[[' : arrayStarts.has(index) ? 'array' : '(')
+        // Grouping `(` inside `[[ ... ]]` keeps conditional whitespace rules; `$(` pushed `(` above.
+        open.push(
+          inside === '[[' ? '[[' : arrayStarts.has(index) ? 'array' : arithmetic ? 'arith(' : '('
+        )
+      } else if (char === ')' && inside === 'arith' && line[index + 1] === ')') {
+        open.pop()
+        index += 1
       } else if (char === ')' && inside !== 'case') {
-        const pair = pairOf(inside)
-        const outer = pairOf(open.at(-2))
-        if (pair?.[1] && line[index + 1] === ')' && outer?.[0] === pair[0] && !outer[1]) {
-          arithmeticPairs.add(pair[0])
-          open.pop()
-          open.pop()
-          index += 1
-        } else {
-          open.pop()
-        }
+        open.pop()
       }
     }
-    stackEnds.push([...open])
-  }
-  return stackEnds.map((stack) => {
-    for (let index = stack.length - 1; index >= 0; index -= 1) {
-      const frame = stack[index]!
-      const pair = pairOf(frame)
-      if (pair) {
-        return arithmeticPairs.has(pair[0]) ? 'arith' : '('
-      }
-      if (frame === 'cmdsub') {
-        return '('
-      }
-      if (frame === '(') {
-        continue
-      }
-      return frame
-    }
-    return undefined
+    return open.at(-1) === 'arith' || open.at(-1) === 'arith(' ? 'arith' : open.at(-1)
   })
 }
 

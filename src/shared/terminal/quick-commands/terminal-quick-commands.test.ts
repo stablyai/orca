@@ -393,4 +393,10 @@ it('keeps multi-line arithmetic as one expression when joining lines', () => {
   expect(run('((\na\n)\nb\n)\necho $((a\nb\n)\nc\n)')).toBe(
     '(( a; ); b; ); echo $((a; b; ); c; )'
   )
+  expect(run('((\n  case = 1 +\n  2\n))\necho "$case"')).toBe(
+    '(( case = 1 + 2 )); echo "$case"'
+  )
+  expect(run('((\ncase 1 in\n1) echo one ;;\nesac\n)\necho b\n)')).toBe(
+    '(( case 1 in 1) echo one ;; esac; ); echo b; )'
+  )
 })
