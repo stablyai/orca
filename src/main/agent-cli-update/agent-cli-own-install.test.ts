@@ -2,12 +2,19 @@ import { mkdir, mkdtemp, realpath, rm, symlink, writeFile } from 'node:fs/promis
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { REAL_VOLTA_CMD } from '../../packages/process-host/src/__fixtures__/windows-cmd-shim-bodies'
+import {
+  npmProgNodeShim,
+  REAL_VOLTA_CMD
+} from '../../packages/process-host/src/__fixtures__/windows-cmd-shim-bodies'
 
 const { fetchMock, resolveCliCommandAsync, launchEnv } = vi.hoisted(() => {
   const launchEnv: Record<string, string> = { PATH: '' }
   return { fetchMock: vi.fn(), resolveCliCommandAsync: vi.fn(), launchEnv }
 })
+
+vi.mock('../agent-launch/preflight/agent-cli-version-probe', () => ({
+  readAgentCliVersion: vi.fn()
+}))
 
 vi.mock('../network/http-client', () => ({ getMainHttpClient: () => ({ fetch: fetchMock }) }))
 
@@ -28,7 +35,9 @@ vi.mock('./agent-cli-system-package', () => ({
 }))
 
 import { invalidateAgentCliReleaseCache } from './agent-cli-latest-release'
-import { findOwnAgentCli } from './agent-cli-own-install'
+import { installedVersion } from './agent-cli-installed-version'
+import { readAgentCliVersion } from '../agent-launch/preflight/agent-cli-version-probe'
+import { findOwnAgentCli, resolveWindowsDshShim } from './agent-cli-own-install'
 import { latestReleaseFor, updatePlan } from './agent-cli-update-plan'
 
 // Volta's shims as volta-core writes them: a .cmd script on Windows, a link to volta-shim elsewhere.
@@ -133,3 +142,77 @@ it.skipIf(process.platform === 'win32')(
     }
   }
 )
+
+describe('Windows DeepSeek Harness Desktop', () => {
+  const path = 'C:\\Users\\test\\npm\\dsh.cmd'
+  const root = 'D:\\R&D\\Custom Install'
+  const archive = root + '\\resources\\app.asar'
+  const script = archive + '\\dsh\\node_modules\\@deepseek-ai\\dsh\\lib\\bin.js'
+  const shim = [
+    '@echo off',
+    'set "ELECTRON_RUN_AS_NODE=1"',
+    `"${root}\\DeepSeek Harness.exe" "${script}" %*`
+  ].join('\r\n')
+
+  it('keeps both the external launcher and the bundled command on the Desktop channel', async () => {
+    const launcher = resolveWindowsDshShim(path, shim)
+    expect(launcher.dshDesktop?.archive).toBe('D:\\R&D\\Custom Install\\resources\\app.asar')
+    const bundled = root + '\\resources\\runtime\\cli\\bin\\dsh.cmd'
+    for (const resolved of [launcher, resolveWindowsDshShim(bundled, '@echo off')]) {
+      const cli = {
+        ...resolved,
+        program: resolved.realPath,
+        command: 'dsh',
+        env: {},
+        version: { prefixArgs: [], env: {} }
+      }
+      expect(updatePlan('dsh', cli, '0.3.0-rc.5')).toEqual({
+        runnable: false,
+        command: 'https://deepseek-harness.github.io/deepseek-harness/'
+      })
+      expect(await latestReleaseFor('dsh', cli, '0.3.0-rc.5')).toBe('0.3.0-rc.5')
+    }
+  })
+
+  it('preserves npm targets and rejects unrelated or nonlocal Electron wrappers', () => {
+    const npm = npmProgNodeShim('node_modules\\@deepseek-ai\\dsh\\lib\\bin.js')
+    expect(resolveWindowsDshShim(path, npm)).toEqual({
+      realPath: 'C:\\Users\\test\\npm\\node_modules\\@deepseek-ai\\dsh\\lib\\bin.js'
+    })
+    for (const body of [
+      shim.replace(archive, 'C:\\Other\\resources\\app.asar'),
+      shim.replaceAll(root, '\\\\server\\share'),
+      shim.replaceAll(root, 'D:\\%FOLDER%'),
+      shim.replace('@deepseek-ai', '@other'),
+      shim.replace('set ', 'rem set ')
+    ]) {
+      expect(resolveWindowsDshShim(path, body)).toEqual({ realPath: path })
+    }
+  })
+
+  it('invalidates a successful version when only the physical archive changes', async () => {
+    const home = await mkdtemp(join(tmpdir(), 'dsh-version-'))
+    try {
+      const program = join(home, 'dsh.cmd')
+      const payload = join(home, 'app.asar')
+      await writeFile(program, shim)
+      await writeFile(payload, 'old')
+      const cli = {
+        program,
+        realPath: program,
+        dshDesktop: { archive: payload },
+        command: 'dsh',
+        env: {},
+        version: { prefixArgs: [], env: {} }
+      }
+      vi.mocked(readAgentCliVersion).mockResolvedValueOnce({ version: '0.3.0-rc.3' })
+      expect(await installedVersion('dsh', cli)).toBe('0.3.0-rc.3')
+      vi.mocked(readAgentCliVersion).mockResolvedValue({ version: '0.3.0-rc.5' })
+      expect(await installedVersion('dsh', cli)).toBe('0.3.0-rc.3')
+      await writeFile(payload, 'replacement')
+      expect(await installedVersion('dsh', cli)).toBe('0.3.0-rc.5')
+    } finally {
+      await rm(home, { recursive: true, force: true })
+    }
+  })
+})

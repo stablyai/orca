@@ -12,7 +12,11 @@ export async function packagedCommandFile(
   if (!realPath || !/\.cmd$/i.test(realPath)) {
     return realPath
   }
-  const shim = parseWindowsCmdShim(await readFile(realPath, 'utf8').catch(() => ''))
+  return resolvePackagedCmdFile(realPath, await readFile(realPath, 'utf8').catch(() => ''))
+}
+
+export function resolvePackagedCmdFile(realPath: string, contents: string): string {
+  const shim = parseWindowsCmdShim(contents)
   if (!shim) {
     return realPath
   }

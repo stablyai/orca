@@ -1,6 +1,6 @@
 // The user's own agent CLI on this host, as a new chat finds it; never Orca's copy.
 
-import { access, realpath } from 'node:fs/promises'
+import { access, readFile, realpath } from 'node:fs/promises'
 import { constants } from 'node:fs'
 import { homedir } from 'node:os'
 import { dirname, delimiter, isAbsolute, join, win32 } from 'node:path'
@@ -8,7 +8,10 @@ import type { GlobalSettings } from '../../shared/settings/global-settings-types
 import type { AgentCliUpdateAgent } from '../../shared/agent-launch/installation/agent-cli-update'
 import { hasExplicitTuiLaunchCommand } from '../../shared/agent-launch/startup/tui-agent-launch-command-override'
 import { resolveCliCommandAsync } from '../../shared/shell/command-resolution/node-cli-command-async-resolution'
-import { packagedCommandFile } from '../../shared/shell/command-resolution/packaged-command-file'
+import {
+  packagedCommandFile,
+  resolvePackagedCmdFile
+} from '../../shared/shell/command-resolution/packaged-command-file'
 import { isCodexAppFallback } from '../../shared/shell/command-resolution/codex-app-launcher'
 import { isPathInsideOrEqual } from '../../shared/file-access/cross-platform-path'
 import { installedManagedAgentCommand } from '../managed-agent-cli/managed-agent-cli-registry'
@@ -51,6 +54,7 @@ export type OwnAgentCli = {
   program: string
   /** The installed file behind any PATH link, which says how it was installed. */
   realPath: string
+  dshDesktop?: { archive?: string }
   /** The npm or bun that owns it, when its own link leads to it. */
   packageManager?: AgentCliPackageManager
   /** On Windows, the npm prefix that holds both its shim and its package; PATH's npm may use another. */
@@ -77,17 +81,37 @@ function windowsNpmPrefixOf(shim: string | null, realPath: string): string | und
   return /^node_modules\\/i.test(win32.relative(folder, realPath)) ? folder : undefined
 }
 
-async function installedFile(
-  program: string,
-  programRealPath: string | null,
-  findMise: () => Promise<string>,
-  env: Record<string, string>
-): Promise<string | null> {
-  if (programRealPath && isMiseShim(program, programRealPath, env)) {
-    const target = await miseShimTarget(program, await findMise(), env)
-    return target ? packagedCommandFile(target) : programRealPath
+export function resolveWindowsDshShim(
+  path: string,
+  contents: string
+): Pick<OwnAgentCli, 'realPath' | 'dshDesktop'> {
+  const realPath = resolvePackagedCmdFile(path, contents)
+  if (/\\resources\\runtime\\cli\\bin\\dsh\.cmd$/i.test(path)) {
+    return { realPath, dshDesktop: {} }
   }
-  return packagedCommandFile(program, programRealPath)
+  if (realPath !== path || contents.length > 8192) {
+    return { realPath }
+  }
+  const lines = contents.trim().split(/\r?\n/)
+  if (
+    lines.length !== 3 ||
+    !/^@echo off$/i.test(lines[0]!.trim()) ||
+    !/^set "ELECTRON_RUN_AS_NODE=1"$/i.test(lines[1]!.trim())
+  ) {
+    return { realPath }
+  }
+  const launch = /^"([a-z]:\\[^"<>|:*?%!\r\n]*)\\DeepSeek Harness\.exe"\s+"([^"]+)"\s+%\*$/i.exec(
+    lines[2]!.trim()
+  )
+  const root = launch?.[1]
+  if (!root || root.includes('/') || win32.normalize(root) !== root) {
+    return { realPath }
+  }
+  const archive = win32.join(root, 'resources', 'app.asar')
+  const entry = win32.join(archive, 'dsh', 'node_modules', '@deepseek-ai', 'dsh', 'lib', 'bin.js')
+  return launch?.[2]?.toLowerCase() === entry.toLowerCase()
+    ? { realPath, dshDesktop: { archive } }
+    : { realPath }
 }
 
 export async function findOwnAgentCli(
@@ -135,9 +159,25 @@ export async function findOwnAgentCli(
             ...(homePath ? { homePath } : {})
           }))
   const volta = await voltaShim(agent, program, programRealPath ?? '', env)
-  const realPath =
-    (volta && (await packagedCommandFile(volta.target))) ??
-    (await installedFile(program, programRealPath, findMise, env))
+  let realPath = volta && (await packagedCommandFile(volta.target))
+  let dshDesktop: OwnAgentCli['dshDesktop']
+  if (!realPath && programRealPath && isMiseShim(program, programRealPath, env)) {
+    const target = await miseShimTarget(program, await findMise(), env)
+    realPath = target ? await packagedCommandFile(target) : programRealPath
+  } else if (
+    !realPath &&
+    agent === 'dsh' &&
+    process.platform === 'win32' &&
+    programRealPath &&
+    /\.cmd$/i.test(programRealPath)
+  ) {
+    const contents = await readFile(programRealPath, 'utf8').catch(() => '')
+    const resolved = resolveWindowsDshShim(programRealPath, contents)
+    realPath = resolved.realPath
+    dshDesktop = resolved.dshDesktop
+  } else if (!realPath) {
+    realPath = await packagedCommandFile(program, programRealPath)
+  }
   // Orca's own copies live in its data folder and update without asking.
   if (
     !realPath ||
@@ -166,6 +206,7 @@ export async function findOwnAgentCli(
   return {
     program,
     realPath,
+    ...(dshDesktop ? { dshDesktop } : {}),
     ...(packageManager ? { packageManager } : {}),
     ...(windowsNpmPrefix ? { windowsNpmPrefix } : {}),
     env,
