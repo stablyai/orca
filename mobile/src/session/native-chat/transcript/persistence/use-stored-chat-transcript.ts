@@ -1,4 +1,4 @@
-import { useEffect, useReducer, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import {
   peekStoredChatTranscript,
   readStoredChatTranscript
@@ -7,11 +7,12 @@ import { flushChatTranscript } from './mobile-native-chat-transcript-writer'
 
 // The same cap the boot read has: past it, the chat reads live without its stored copy.
 const STORE_READ_WAIT_MS = 150
+// A lost bridge reply can leave the same read pending across many visits.
+const timedOutReads = new WeakSet<ReturnType<typeof readStoredChatTranscript>>()
 
 /**
- * A chat's link to the phone's stored copy. Returns true while the copy is still being read (a few ms, then
- * one re-render), so the chat subscribes only once it can paint and resume from it. The copy the chat noted
- * is written when its turn settles and when the chat closes; the store writes on hidden itself.
+ * Wait for the phone's stored copy until the read finishes or times out. Flush the chat's
+ * last snapshot when its turn settles and when the chat closes. The store flushes on hidden.
  */
 export function useStoredChatTranscript(args: {
   identity: string | null
@@ -20,26 +21,41 @@ export function useStoredChatTranscript(args: {
   turnSettled: boolean
 }): boolean {
   const { identity, turnSettled } = args
-  // A store that doesn't answer in time never holds the live read back; its late answer still fills the copy.
-  const [gaveUpOn, setGaveUpOn] = useState<string | null>(null)
+  // A refusal releases this wait, but a later visit can still read the copy.
+  const request = useMemo(
+    () => (args.read && identity !== null ? { identity } : null),
+    [args.read, identity]
+  )
+  const [finished, setFinished] = useState<typeof request>(null)
   const reading =
-    args.read &&
-    identity !== null &&
-    gaveUpOn !== identity &&
-    peekStoredChatTranscript(identity) === undefined
-  const [, answered] = useReducer((answers: number) => answers + 1, 0)
+    request !== null &&
+    finished !== request &&
+    peekStoredChatTranscript(request.identity) === undefined
   useEffect(() => {
-    if (!reading || identity === null) {
+    if (!reading || !request) {
+      return
+    }
+    const read = readStoredChatTranscript(request.identity)
+    if (timedOutReads.has(read)) {
+      setFinished(request)
       return
     }
     let current = true
-    const wait = setTimeout(() => current && setGaveUpOn(identity), STORE_READ_WAIT_MS)
-    void readStoredChatTranscript(identity).then(() => current && answered())
+    const finish = () => {
+      if (current) {
+        setFinished(request)
+      }
+    }
+    const wait = setTimeout(() => {
+      timedOutReads.add(read)
+      finish()
+    }, STORE_READ_WAIT_MS)
+    void read.then(finish)
     return () => {
       current = false
       clearTimeout(wait)
     }
-  }, [identity, reading])
+  }, [request, reading])
   useEffect(() => {
     if (turnSettled && identity !== null) {
       flushChatTranscript(identity)

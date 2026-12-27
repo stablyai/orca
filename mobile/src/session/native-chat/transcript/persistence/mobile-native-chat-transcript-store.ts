@@ -131,18 +131,21 @@ export function primeStoredChatTranscripts(identities: readonly string[]): Promi
   if (!store?.available() || unread.length === 0) {
     return Promise.resolve()
   }
-  const read = store.read('cache', unread.map(chatTranscriptStoreKey)).then(
-    (result) => (result.status === 'ok' ? result.values : null),
-    () => null
-  )
+  const keys = unread.map(chatTranscriptStoreKey)
+  const load = () =>
+    store.read('cache', keys).then(
+      (result) => (result.status === 'ok' ? result.values : null),
+      () => null
+    )
+  // Retry a failed read once. Only a successful read can establish a missing copy.
+  const read = load().then((values) => values ?? load())
   unread.forEach((identity, at) => {
     const value = read.then((values) => {
       if (values === null) {
-        // Unavailable is unread, not a miss. Forget this read so the next attempt tries again.
         if (known.get(identity) === value) {
           known.delete(identity)
         }
-        return null
+        return settled.get(identity) ?? null
       }
       const raw = values[at]
       const stored = raw ? readStoredValue(raw) : null
@@ -157,19 +160,17 @@ export function primeStoredChatTranscripts(identities: readonly string[]): Promi
   return read.then(() => undefined)
 }
 
-/** The stored copy when this document already holds the answer; undefined while unread.
- *  A store that is not available yet is unread, not a miss: a miss is only a finished read. */
+/** The stored copy when this document already holds the answer; undefined while unread. */
 export function peekStoredChatTranscript(
   identity: string
 ): StoredChatTranscript | null | undefined {
   if (!storeAvailable()) {
-    return undefined
+    return null
   }
   return settled.has(identity) ? (settled.get(identity) ?? null) : undefined
 }
 
-/** The stored copy, reading the store once per identity.
- *  Unavailable resolves null without remembering it, so the next call still reads. */
+/** The stored copy, reading the store once per identity. */
 export function readStoredChatTranscript(identity: string): Promise<StoredChatTranscript | null> {
   if (!storeAvailable()) {
     return Promise.resolve(null)
