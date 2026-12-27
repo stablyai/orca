@@ -297,7 +297,7 @@ describe('orca telegram actions via connector.act', () => {
     // Telegram still names a group that removed the bot, or knows none.
     expect(await act('post', ref, { text: 'hi' })).toMatchObject(left)
     fake.setGroup(SCOUT_TOKEN, GROUP, 'Launch', [OWNER])
-    expect(await act('post', 'Launch', { text: 'hi' })).toMatchObject(left)
+    expect(await act('post', ref, { text: 'hi' })).toMatchObject(left)
     expect(await act('find', 'launch')).toMatchObject({ result: { result: { matches: [] } } })
     expect(sendCalls()).toEqual([])
 
@@ -306,7 +306,11 @@ describe('orca telegram actions via connector.act', () => {
       ok: true,
       result: { result: { matches: [{ ref, label: 'Launch (Telegram group)' }] } }
     })
+    // By its ref only: anyone can call a group like another one, or like a person.
     expect(await act('post', 'Launch', { text: 'Build is green' })).toMatchObject({
+      result: { refusal: 'refused', message: expect.stringContaining('pass its ref') }
+    })
+    expect(await act('post', ref, { text: 'Build is green' })).toMatchObject({
       ok: true,
       result: { ok: true }
     })
@@ -336,12 +340,11 @@ describe('orca telegram actions via connector.act', () => {
     // Anyone can add the bot to a group of their own.
     fake.setGroup(SCOUT_TOKEN, GROUP, 'Launch', [9009, Number(SCOUT)])
     expect(await act('find', 'launch')).toMatchObject({ result: { result: { matches: [] } } })
-    expect(await say('Launch')).toContain('groups its owner is in')
     expect(await say(ref)).toContain('groups its owner is in')
     // Unless the owner put it on Who can ask; the bot must still be in it.
     const others = bot.members
     bot.members = [...others, member(String(GROUP), 'Launch', { kind: 'group' })]
-    expect(await say('Launch')).toContain('"target"')
+    expect(await say(ref)).toContain('"target"')
     fake.setGroup(SCOUT_TOKEN, GROUP, 'Launch', [9009])
     expect(await say(ref)).toContain('no longer in')
     bot.members = others
@@ -355,15 +358,15 @@ describe('orca telegram actions via connector.act', () => {
     }
     expect(sendCalls()).toHaveLength(1)
 
-    // A group with no title, or no answer, doesn't get in the way of a person or a ref.
+    // One group without an answer is left out of the list, and holds up nobody else.
     await host.stateStore.recordGroupChat(SCOUT, UNSEEN_GROUP)
-    fake.setGroup(SCOUT_TOKEN, UNSEEN_GROUP, '', both)
-    expect(await say('Launch')).toContain('"target"')
+    fake.setGroup(SCOUT_TOKEN, UNSEEN_GROUP, 'Sam', both)
     fault('getChat', 500)
+    const found = JSON.stringify(await act('find', undefined))
+    expect(found).toContain('Some groups are left out')
+    expect(found.match(/Telegram group\)/g)).toHaveLength(1)
     expect(await say('Sam')).toContain('"target"')
-    // Still pending: the unanswered group may be called the same.
-    expect(await say('Launch')).toContain("Telegram didn't say")
-    expect(sendCalls()).toMatchObject([{ chat_id: GROUP }, { chat_id: GROUP }, { chat_id: SAM }])
+    expect(sendCalls()).toMatchObject([{ chat_id: GROUP }, { chat_id: SAM }])
   })
 
   it('enforces waking-conversation guard, look-around reads, and non-bot session checks', async () => {

@@ -24,7 +24,12 @@ import {
   telegramGroupBinding,
   type TelegramBotRef
 } from './telegram-addressing'
-import { TelegramApiError, type TelegramChat, type TelegramMessage } from './telegram-api-types'
+import {
+  TelegramApiError,
+  type TelegramChat,
+  type TelegramChatMember,
+  type TelegramMessage
+} from './telegram-api-types'
 import type { TelegramBotApiClient } from './telegram-bot-api'
 import { listTelegramAttachments, telegramFileLines } from './telegram-media'
 import type { TelegramStateStore } from './telegram-state-store'
@@ -43,28 +48,26 @@ export type TelegramUnaskedMessage = {
 const topicRef = (botId: string, chatId: number, topicId: number): string =>
   formatTelegramMessageRef(botId, chatId, topicId, topicId)
 
-export async function isGroupMember(
+export const isInGroup = ({ status, is_member }: TelegramChatMember): boolean =>
+  ['creator', 'administrator', 'member'].includes(status) ||
+  (status === 'restricted' && is_member === true)
+
+async function isGroupMember(
   client: TelegramBotApiClient,
   chatId: number,
-  userId: string,
-  signal = AbortSignal.timeout(5_000)
+  userId: string
 ): Promise<boolean> {
   try {
-    const member = await client.getChatMember(chatId, Number(userId), signal)
-    return member.status === 'restricted'
-      ? member.is_member === true
-      : member.status !== 'left' && member.status !== 'kicked'
+    return isInGroup(await client.getChatMember(chatId, Number(userId), AbortSignal.timeout(5_000)))
   } catch (error) {
-    const api = error instanceof TelegramApiError ? error : null
-    const status = api?.httpStatus ?? 0
+    const status = error instanceof TelegramApiError ? error.httpStatus : 0
     // Without an answer the message is tried again, holding up the ones after it; a refusal stays.
-    // A rejected token or a timeout says nothing about the group.
-    if (!api || status < 400 || status >= 500 || [401, 408, 429].includes(status)) {
+    if (!(error instanceof TelegramApiError) || status < 400 || status === 429 || status >= 500) {
       throw error
     }
     // Someone who was never in a small group, then a supergroup.
-    if (!/member not found|PARTICIPANT_ID_INVALID|bot was kicked/.test(api.message)) {
-      console.warn('[telegram] taken as not in the group, the check was refused:', api.message)
+    if (!/member not found|PARTICIPANT_ID_INVALID/.test(error.message)) {
+      console.warn('[telegram] no automation run, the owner check was refused:', error.message)
     }
     return false
   }

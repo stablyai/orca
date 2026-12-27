@@ -8,7 +8,7 @@ import {
 const AS_BOT =
   "Run it from a bot's chat or one of its automation runs; it acts as that bot's own Telegram bot locally on this host."
 const PLACE =
-  'A place or message is `owner`, an exact @username/name/id, or a ref from `orca telegram find` or `post` (telegram:<botId>:<chatId>[:<threadId>][:<messageId>]).'
+  'A place or message is `owner`, a person by exact @username/name/id, or a ref from `orca telegram find` or `post` (telegram:<botId>:<chatId>[:<threadId>][:<messageId>]). A group takes its ref or id, not its name.'
 
 export const TELEGRAM_COMMAND_SPECS: CommandSpec[] = buildChatAppCommandSpecs({
   source: 'telegram',

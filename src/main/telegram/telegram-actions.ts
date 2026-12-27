@@ -1,6 +1,6 @@
 // LocalChatActions adapter for Telegram: places, capabilities, find, and post.
 import { botMembersFrom, botTelegramBots, type Bot } from '../../shared/bot-types'
-import { mapWithConcurrency } from '#shared/concurrency/map-with-concurrency'
+import { mapSettledWithConcurrency } from '#shared/concurrency/map-with-concurrency'
 import type { ConnectorActionResponse } from '../../shared/connector-action-contract'
 import { normalizeTelegramUsername } from '../../shared/connector-bot-telegram-contract'
 import { inlineUntrusted } from '../../shared/quoted-text-fence'
@@ -12,7 +12,7 @@ import { TelegramApiError } from './telegram-api-types'
 import type { TelegramBotApiClient } from './telegram-bot-api'
 import type { TelegramBotCredential } from './telegram-credential-store'
 import { handleTelegramRead } from './telegram-action-read-download'
-import { isGroupMember, telegramHearingNote, telegramTriggerRef } from './telegram-message-triggers'
+import { isInGroup, telegramHearingNote, telegramTriggerRef } from './telegram-message-triggers'
 import { telegramConnectorOn } from './telegram-switch'
 import {
   formatTelegramChatRef,
@@ -30,6 +30,7 @@ import {
 type Dest = {
   botId: string
   client: TelegramBotApiClient
+  ownerUserId: string
   chatId: number
   kind: 'owner' | 'member' | 'group'
   name: string
@@ -42,7 +43,6 @@ type Failure = Extract<ConnectorActionResponse, { ok: false }>
 
 const FIND_NOTE =
   'Telegram lists the owner, seen people on Who can ask, and groups it is in with its owner or that are on Who can ask, once it has seen a message there. Telegram does not let bots message anyone who has not messaged the bot first.'
-const CHAT_ID = /^-?[1-9]\d{0,15}$/
 const fail = (refusal: string, message: string): Failure => ({ ok: false, refusal, message })
 
 const MAX_GROUPS = 50
@@ -56,15 +56,6 @@ type Link = {
   ownerUserId: string
   tag: string
 }
-type GroupPlace = {
-  link: Link
-  chatId: number
-  /** Null when Telegram didn't say. */
-  name: string | null
-  /** Why nothing may be posted there; only a clear yes leaves it out. */
-  refusal?: Failure
-}
-
 function activeLinks(host: TelegramActionHost, bot: Bot, workspaceRef?: string): Link[] | string {
   const links = botTelegramBots(bot)
   if (!links.length) {
@@ -121,6 +112,7 @@ function listPeople(host: TelegramActionHost, bot: Bot, links: readonly Link[]):
       out.push({
         botId,
         client,
+        ownerUserId,
         chatId: Number(id),
         kind,
         name,
@@ -146,69 +138,67 @@ function listPeople(host: TelegramActionHost, bot: Bot, links: readonly Link[]):
   return out
 }
 
-/** Null for a channel. */
-async function lookUpGroup(
-  link: Link,
-  listed: boolean,
-  chatId: number,
-  signal: AbortSignal
-): Promise<GroupPlace | null> {
-  const { client, botId, ownerUserId } = link
-  let name: string | null = null
-  const refused = (message: string, refusal = 'no_permission'): GroupPlace => {
-    return { link, chatId, name, refusal: { ok: false, refusal, message } }
+/** Groups the bot has seen a message in, by id: those on Who can ask first, then the newest. */
+const knownGroups = (host: TelegramActionHost, bot: Bot, links: readonly Link[]): Dest[] =>
+  links
+    .flatMap(({ botId, client, ownerUserId, tag }) =>
+      [...new Set(host.stateStore.listGroupChats(botId))].map((chatId): Dest => {
+        const label = `${chatId} (Telegram group${tag ? ` · ${tag}` : ''})`
+        const at = { botId, client, ownerUserId, chatId, label }
+        return { ...at, kind: 'group', name: String(chatId), seen: true, lastSeenAt: 0 }
+      })
+    )
+    .toSorted((a, b) => Number(isListed(bot, b)) - Number(isListed(bot, a)))
+
+const isListed = (bot: Bot, { botId, name }: Dest): boolean =>
+  localGroupAllowed(bot, 'telegram', botId, name)
+
+/** The group under its title, or why nothing may be posted there. Throws when Telegram didn't say. */
+async function checkGroup(bot: Bot, group: Dest, signal: AbortSignal): Promise<Dest | Failure> {
+  const { client, chatId } = group
+  const has = async (userId: string): Promise<boolean> => {
+    try {
+      return isInGroup(await client.getChatMember(chatId, Number(userId), signal))
+    } catch (error) {
+      if (/(member|user) not found|PARTICIPANT_ID_INVALID/.test(String(error))) {
+        return false
+      }
+      throw error
+    }
   }
   try {
-    const chat = await client.getChat(chatId, signal)
-    if (chat.type !== 'group' && chat.type !== 'supergroup') {
-      return null
+    const { type, title } = await client.getChat(chatId, signal)
+    if (type !== 'group' && type !== 'supergroup') {
+      return fail('refused', 'That Telegram chat is not a group. Nothing sent.')
     }
-    name = inlineUntrusted(chat.title ?? '', 64) || String(chatId)
+    const name = inlineUntrusted(title ?? '', 64) || group.name
     // Telegram still names a group that removed the bot.
-    if (!(await isGroupMember(client, chatId, botId, signal))) {
-      return refused(telegramGroupLeft(name))
+    if (!(await has(group.botId))) {
+      return fail('no_permission', telegramGroupLeft(name))
     }
     // The owner chose a group on Who can ask themselves.
-    return listed || (await isGroupMember(client, chatId, ownerUserId, signal))
-      ? { link, chatId, name }
-      : refused(
+    return isListed(bot, group) || (await has(group.ownerUserId))
+      ? { ...group, name, label: group.label.replace(group.name, () => name) }
+      : fail(
+          'no_permission',
           `This bot only posts to groups its owner is in, as anyone can add it to a group, and Telegram doesn't show the owner in ${name}. Nothing sent.`
         )
   } catch (error) {
-    if (error instanceof TelegramApiError && [400, 403].includes(error.httpStatus)) {
-      name = String(chatId)
-      // An upgraded group is listed under its new id.
-      if (error.migrateToChatId === undefined) {
-        return refused(telegramGroupLeft('that Telegram group'))
-      }
+    if (error instanceof TelegramApiError && error.migrateToChatId !== undefined) {
+      return mapTelegramActionError(error, 'that group')
     }
-    const { refusal, message } = mapTelegramActionError(error)
-    return refusal === 'post_uncertain'
-      ? refused("Telegram didn't answer. Nothing sent. Try again.", 'failed')
-      : refused(message, refusal)
+    if (/chat not found|bot was kicked|not a member|chat was deleted/.test(String(error))) {
+      return fail('no_permission', telegramGroupLeft('that Telegram group'))
+    }
+    throw error
   }
 }
 
-/** Only groups a message was seen in: the newest, and any on Who can ask. */
-async function lookUpTelegramGroups(
-  bot: Bot,
-  links: readonly Link[],
-  listGroupChats: (botId: string) => readonly number[],
-  only?: number
-): Promise<GroupPlace[]> {
-  const limited = AbortSignal.timeout(LOOKUP_TIMEOUT_MS)
-  const wanted = links.flatMap((link) =>
-    [...new Set(listGroupChats(link.botId))]
-      .map((chatId) => {
-        const listed = localGroupAllowed(bot, 'telegram', link.botId, String(chatId))
-        return { link, chatId, listed }
-      })
-      .filter((each, i) => i < MAX_GROUPS || each.listed)
-      .filter(({ chatId }) => only === undefined || chatId === only)
-  )
-  const lookUp = ({ link, chatId, listed }: (typeof wanted)[number]) =>
-    lookUpGroup(link, listed, chatId, limited)
-  return (await mapWithConcurrency(wanted, LOOKUPS_AT_ONCE, lookUp)).filter((g) => g !== null)
+function uncheckedGroup(error: unknown): Failure {
+  const mapped = mapTelegramActionError(error, 'that Telegram group')
+  return mapped.refusal === 'post_uncertain'
+    ? fail('failed', "Telegram didn't answer. Nothing sent. Try again.")
+    : mapped
 }
 
 function matchDestinations(entries: readonly Dest[], rawQuery?: string, seenOnly = false) {
@@ -267,7 +257,7 @@ function resolveTarget(
     entry = entries.find((e) => e.botId === parsed.telegramBotId && e.chatId === parsed.chatId)
     dest = parsed
   } else {
-    const numeric = CHAT_ID.test(trimmed)
+    const numeric = /^-?[1-9]\d{0,15}$/.test(trimmed)
     const exact = matchDestinations(entries, trimmed).filter(
       (m) => m.exact && (!numeric || String(m.entry.chatId) === trimmed)
     )
@@ -286,7 +276,7 @@ function resolveTarget(
   if (!entry) {
     return fail(
       'refused',
-      `This bot may not post to ${shown} in Telegram: it isn't the owner, someone on its Who can ask list, or a group it has seen a message in. Nothing sent. Run \`orca telegram find\` to list reachable people and groups.`
+      `This bot may not post to ${shown} in Telegram: it isn't the owner, someone on its Who can ask list, or a group it has seen a message in. Nothing sent. For a group, run \`orca telegram find\` and pass its ref.`
     )
   }
   if (!entry.seen) {
@@ -360,65 +350,49 @@ export const telegramChatActions: LocalChatActions = {
       return fail('not_connected', verb === 'post' ? `${links} Nothing sent.` : links)
     }
     const people = listPeople(host, context.bot, links)
-    const wanted = ref?.trim() ?? ''
-    const parsed = parseTelegramRef(wanted)
-    const chatId =
-      parsed && 'chatId' in parsed
-        ? parsed.chatId
-        : verb === 'post' && CHAT_ID.test(wanted)
-          ? Number(wanted)
-          : undefined
-    const aPerson =
-      chatId === undefined
-        ? /^(@|owner$|telegram:)/i.test(wanted) ||
-          (verb === 'post' && matchDestinations(people, wanted, true).some((m) => m.exact))
-        : chatId > 0
-    const groups = await lookUpTelegramGroups(
-      context.bot,
-      aPerson ? [] : links.filter(({ botId }) => !parsed || botId === parsed.telegramBotId),
-      host.stateStore.listGroupChats,
-      chatId
-    )
-    const entries = groups.reduce<Dest[]>((all, { link, name, refusal, ...at }) => {
-      const label = `${name} (Telegram group${link.tag ? ` · ${link.tag}` : ''})`
-      return refusal || name === null
-        ? all
-        : [...all, { ...link, ...at, kind: 'group', name, label, seen: true, lastSeenAt: 0 }]
-    }, people)
+    const known = knownGroups(host, context.bot, links)
+    const signal = AbortSignal.timeout(LOOKUP_TIMEOUT_MS)
     if (verb === 'find') {
-      const failed = groups.find((g) => g.refusal?.refusal === 'failed' || g.name === null)?.refusal
-      const missing = failed ? ` Some groups are left out: ${failed.message}` : ''
-      const matches = matchDestinations(entries, ref, true).map((m) => ({
+      const wanted = ref?.trim().startsWith('@') ? [] : known.slice(0, MAX_GROUPS)
+      const checked = await mapSettledWithConcurrency(wanted, LOOKUPS_AT_ONCE, (group) =>
+        checkGroup(context.bot, group, signal)
+      )
+      const groups = checked.flatMap((each) =>
+        each.status === 'fulfilled' && !('ok' in each.value) ? [each.value] : []
+      )
+      const missed = checked.find((each) => each.status === 'rejected')
+      const missing = missed
+        ? ` Some groups are left out: ${uncheckedGroup(missed.reason).message}`
+        : ''
+      const matches = matchDestinations([...people, ...groups], ref, true).map((m) => ({
         ref: m.ref,
         label: m.entry.label
       }))
       return { ok: true, result: { matches, note: FIND_NOTE + missing } }
     }
-    const refusals = groups.flatMap(({ name, refusal }) =>
-      refusal && (chatId !== undefined || (name ?? wanted).toLowerCase() === wanted.toLowerCase())
-        ? [refusal]
-        : []
-    )
-    // A group whose name Telegram didn't give may be the one meant, or share the name.
-    if (chatId === undefined && refusals.some((r) => r.refusal !== 'no_permission')) {
-      return fail(
-        'failed',
-        "Telegram didn't say what all of this bot's groups are called. Nothing sent. Try again, or pass a ref from `orca telegram find`."
-      )
-    }
-    const resolved = resolveTarget(entries, ref)
+    const resolved = resolveTarget([...people, ...known], ref)
     if ('ok' in resolved) {
-      return (resolved.refusal === 'refused' && refusals[0]) || resolved
+      return resolved
+    }
+    const { entry, dest } = resolved
+    const target =
+      entry.kind === 'group'
+        ? await checkGroup(context.bot, entry, signal).catch(uncheckedGroup)
+        : entry
+    if ('ok' in target) {
+      return target
     }
     // The bot may have been disconnected or claimed anew while Telegram was asked.
-    const { botId, client } = resolved.entry
-    const owner = links.find((link) => link.client === client)?.ownerUserId
-    if (host.getClient(botId) !== client || host.getCredential(botId)?.ownerUserId !== owner) {
+    const { botId, client, ownerUserId } = target
+    if (
+      host.getClient(botId) !== client ||
+      host.getCredential(botId)?.ownerUserId !== ownerUserId
+    ) {
       return fail(
         'not_connected',
         "This bot's Telegram connection changed. Nothing sent. Try again."
       )
     }
-    return sendTelegramActionPost(host.stateStore, resolved.entry, resolved.dest, args, context)
+    return sendTelegramActionPost(host.stateStore, target, dest, args, context)
   }
 }
