@@ -33,7 +33,7 @@ import {
 } from '../runtime/workspace-layout/remote-server-overlay-drafts'
 import { projectWindowSessionForRead } from '../runtime/window-ownership/window-view-session-read-projection'
 import { reopenedTextsSchema } from '../../shared/workspace-session/recovered-text'
-import { canForgetWaitingText } from '../persistence/restoring-sessions/missing-workspace-unsaved-texts'
+import { forgettableWaitingTexts } from '../persistence/restoring-sessions/missing-workspace-unsaved-texts'
 import type { IpcHandleRegistrar } from './lazy-ipc-handle-group'
 
 export type SessionSenderResolver = (event: IpcMainInvokeEvent) => WindowWriteAttribution | null
@@ -106,7 +106,7 @@ export function registerSessionCloseTerminalSurfaceHandler(
         outcome: 'applied',
         sender
       })
-      return runtime.closeTerminalSurfaceFromRenderer({
+      return runtime.parts.tabClose.closeTerminalSurfaceFromRenderer({
         worktreeId: args.worktreeId,
         target,
         reason
@@ -261,7 +261,7 @@ export function registerSessionReadAndFlushHandlers(
       session: store.getWorkspaceSession(hostId),
       isFenced: isSessionPartitionFenced(store, runtime, hostId)
     }))
-    const forgettable = texts.map((text) => canForgetWaitingText(partitions, text))
+    const forgettable = forgettableWaitingTexts(partitions, texts)
     const forgotten = texts.filter((_, index) => forgettable[index])
     for (const { hostId, isFenced } of partitions) {
       if (!isFenced) {

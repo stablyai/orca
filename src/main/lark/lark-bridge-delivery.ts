@@ -213,7 +213,13 @@ export async function openLarkGroupThread(
     replyInThreadDisabled,
     routed.app.appId,
     routed.event.chatId
-  )
+  ).catch((error: unknown) => {
+    // The message still starts; its saved answer goes out once the quota pause ends.
+    if (!isLarkQuotaExceededError(error)) {
+      throw error
+    }
+    return { messageId: '', threadId: undefined }
+  })
   const threadId = routed.event.threadId ?? res.threadId ?? routed.event.messageId
   const statusMessageId = res.messageId || undefined
   // Patch the initial card immediately when the platform minted a distinct threadId so Stop matches at t=0.
