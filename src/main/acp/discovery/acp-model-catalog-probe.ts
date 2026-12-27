@@ -90,6 +90,10 @@ export function createAcpModelCatalogProbe(
     })
     const { command, prefixArgs, env, envToDelete, spec } = resolved
     assertStructuredAgentResolutionCurrent(operation)
+    const prepareFolder = discovery.kind === 'session' && discovery.prepareChatFolderListing
+    const processCwd = prepareFolder && workspace ? workspace : cwd
+    const project =
+      prepareFolder && lookup !== 'saved' ? await prepareFolder(processCwd) : undefined
     const { inputStamp, configInput } = await acpModelCatalogStampWithConfig(spec, {
       command,
       prefixArgs,
@@ -133,7 +137,7 @@ export function createAcpModelCatalogProbe(
           const launch = {
             command,
             args: [...prefixArgs, ...spec.args({ fullAccess: false, pluginDirs: [] })],
-            cwd: await acpProcessCwd({ spec, cwd, env }),
+            cwd: await acpProcessCwd({ spec, cwd: processCwd, env }),
             // A shared tool process started by this listing keeps its environment for later chats.
             ...(spec.sharedToolProcess
               ? sealSharedToolProcessChild(env, envToDelete)
@@ -188,6 +192,9 @@ export function createAcpModelCatalogProbe(
                       acpRunFolder(join(deps.dataDirectory, 'acp-listing-sessions', spec.agent)))
                   : null
               const sessionCwd = inPrivateFolder && folder ? folder.path : workspace
+              const sessionLaunch = project?.launchInSessionFolder
+                ? { ...launch, cwd: sessionCwd }
+                : launch
               const started: string[] = []
               let listingProcess: ProviderAcquisitionConnection | undefined
               try {
@@ -203,7 +210,7 @@ export function createAcpModelCatalogProbe(
                   () =>
                     (listingProcess = gate.retain(
                       (deps.connectSession ?? spec.connect ?? connectAcp)(
-                        { ...launch, args, env: { ...launch.env, ...folderEnv } },
+                        { ...sessionLaunch, args, env: { ...launch.env, ...folderEnv } },
                         connectionOptions
                       )
                     )),
@@ -225,8 +232,9 @@ export function createAcpModelCatalogProbe(
                       hooks.onProgress,
                       hooks.deferred,
                       gate.onSession(started),
-                      { ...resolved, launchArgs: args, launchCwd: launch.cwd, launchedAtMs },
-                      configEfforts
+                      { ...resolved, launchArgs: args, launchCwd: sessionLaunch.cwd, launchedAtMs },
+                      configEfforts,
+                      project?.confirm
                     )
                   },
                   run
@@ -237,7 +245,7 @@ export function createAcpModelCatalogProbe(
                   listing,
                   accountHome,
                   sessionCwd,
-                  launch: { ...launch, prefixArgs },
+                  launch: { ...sessionLaunch, prefixArgs },
                   runListing: deps.runListing,
                   sessionIds: started,
                   listingProcess,
@@ -262,6 +270,9 @@ export function createAcpModelCatalogProbe(
             models = result.models
             attemptedModels = result.attemptedModels
             configured = result.configured
+            if (result.offlineFallback) {
+              coverage.offlineFallback = true
+            }
           } else {
             const connect = deps.connect ?? spec.connect ?? connectAcp
             models = await runAgentModelCatalogSession(

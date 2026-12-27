@@ -64,7 +64,7 @@ describe('continued attach snapshotSeq during live output', () => {
         worktreeId: WORKTREE_ID
       })
 
-      expect(runtime.getPtyOutputSequence(ptyId)).toBe(offset + 30)
+      expect(runtime.parts.output.getPtyOutputSequence(ptyId)).toBe(offset + 30)
       expect(adopted?.result.snapshotSeq).toBe(offset + daemonSnapshotSeq)
       expect(adopted?.result.snapshotKittyKeyboardFlags).toBe(1)
     } finally {

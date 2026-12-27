@@ -90,7 +90,7 @@ vi.mock('../../../claude-accounts/runtime-auth/keychain', async (importOriginal)
 import { installClaudeProfileRouter } from '../../../claude-accounts/profiles/routing/claude-profile-installed-router'
 import { ClaudeProfileRouter } from '../../../claude-accounts/profiles/routing/claude-profile-router'
 import { setMainHttpClient } from '../../../network/http-client'
-import { PROXY_ENVIRONMENT_KEYS } from '../../../../shared/network/network-proxy'
+import { PROXY_ENVIRONMENT_KEYS } from '#shared/network/network-proxy'
 import { fetchActiveClaudeRateLimits } from './claude-active-usage-fetch'
 
 function resetSpies(): void {

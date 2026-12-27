@@ -2,9 +2,9 @@
 // scope eagerly on every publish even when only a few worktrees were observed/framed. Guards lazy
 // scope materialization and stable revisions for unchanged observed scopes via the public API.
 import { afterEach, describe, expect, it } from 'vitest'
-import { LOCAL_EXECUTION_HOST_ID } from '../../../shared/execution-host/execution-host'
-import type { AgentSenderAssociation } from '../../../shared/orchestration/mailbox/agent-sender-associations'
-import type { AgentSessionConversationView } from '../../../shared/agent-session/lifecycle/leases/agent-session-conversation-view'
+import { LOCAL_EXECUTION_HOST_ID } from '#shared/execution-host/execution-host'
+import type { AgentSenderAssociation } from '#shared/orchestration/mailbox/agent-sender-associations'
+import type { AgentSessionConversationView } from '#shared/agent-session/lifecycle/leases/agent-session-conversation-view'
 import type { AgentSessionRecordReader } from '../orchestration/addressing/session-lineage/structured-session-lineage'
 import { OrchestrationDb } from '../orchestration/db/orchestration-db'
 import { TerminalIdentitySource } from '../terminal/identity/terminal-identity-source'
