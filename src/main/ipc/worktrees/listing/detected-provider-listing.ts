@@ -54,6 +54,7 @@ import { listUnavailableLocalWorktrees } from './unavailable-local-worktree-list
 import {
   captureWslRescanLifetime,
   overtakenWorktreeRelist,
+  rescanWorktreesWhenBridgeOnline,
   rescanWorktreesWhenWslDistroRuns,
   wslDistroNotRunningForScanFailure
 } from './wsl-stopped-worktree-listing'
@@ -278,11 +279,15 @@ export async function listDetectedWorktreesForCapturedRepo(
     const unavailableReason = describeWorktreeScanFailure(err)
     const failureKind = classifyWorktreeScanFailure(unavailableReason)
     // A distro the gate would not start, or an offline bridge, is expected: keep stored rows
-    // (so each can still be removed from Orca), and re-list once a stopped distro runs.
+    // (so each can still be removed from Orca), and re-list once the distro runs or the bridge is back.
     const wslDistroStopped = wslDistroNotRunningForScanFailure(err)
     if (wslDistroStopped || wslBridgeOfflineRefusalDistro(err) !== null) {
-      if (wslDistroStopped && rescanLive()) {
-        rescanWorktreesWhenWslDistroRuns(repo.id, wslDistroStopped.distro)
+      if (rescanLive()) {
+        if (wslDistroStopped) {
+          rescanWorktreesWhenWslDistroRuns(repo.id, wslDistroStopped.distro)
+        } else {
+          rescanWorktreesWhenBridgeOnline(repo.id)
+        }
       }
       return metaFallback(listUnavailableLocalWorktrees(store, repo, readRepoAllMeta()), {
         unavailableReason,

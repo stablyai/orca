@@ -13,6 +13,7 @@ import {
   releaseAllWslStoppedWorktreeRescans,
   releaseWslStoppedWorktreeRescan
 } from '../../../wsl/discovery/wsl-stopped-worktree-rescan-registry'
+import { onWslBridgeBackOnline } from '../../../wsl/host-lifecycle/wsl-bridge-offline'
 
 export type WslDistroNotRunning = NonNullable<DetectedWorktreeListResult['wslDistroStopped']>
 
@@ -72,5 +73,14 @@ export function rescanWorktreesWhenWslDistroRuns(repoId: string, distro: string)
     cancelDeferred()
     unsubscribeNotes()
   }
+  holdWslStoppedWorktreeRescan(repoId, cancel)
+}
+
+/** Re-list once the bridge is back online; until then nothing can list the repo. */
+export function rescanWorktreesWhenBridgeOnline(repoId: string): void {
+  const cancel = onWslBridgeBackOnline(() => {
+    releaseWslStoppedWorktreeRescan(repoId, cancel)
+    notifyRepoWorktreesChanged?.(repoId)
+  })
   holdWslStoppedWorktreeRescan(repoId, cancel)
 }

@@ -26,8 +26,10 @@ import {
   getRepoExecutionHostId,
   LOCAL_EXECUTION_HOST_ID
 } from '../../../shared/execution-host/execution-host'
+import { createListenerSet } from '../../../shared/collections/listener-set'
 
 let offline = false
+const backOnline = createListenerSet()
 // While on from a rollout: whether Stage 2 still moves for this install. Stage 2 can widen once
 // mid-run (a download confirms a policy-decided Stage 2), so the latch is sticky: the first no turns
 // offline off for the rest of the run, and a later yes never turns it back on (fails safe).
@@ -42,15 +44,28 @@ export function noteWslBridgeOffline(
   on: boolean,
   whileAllowed: (() => boolean) | null = null
 ): void {
+  const lifted = offline && !on
   offline = on
   stillAllowed = on ? whileAllowed : null
+  if (lifted) {
+    tellBackOnline()
+  }
+}
+
+/** Offline ended mid-run: what it refused is asked for again, never starting a distro. */
+export const onWslBridgeBackOnline = backOnline.subscribe
+
+// Later, as a read deep inside other work can be what ends it.
+function tellBackOnline(): void {
+  void Promise.resolve()
+    .then(backOnline.notify)
+    .catch((error: unknown) => console.warn('[wsl] bridge back online:', error))
 }
 
 /** This run's answer; always off away from Windows, where no bridge exists. */
 export function wslBridgeOffline(): boolean {
   if (offline && stillAllowed && !stillAllowed()) {
-    offline = false
-    stillAllowed = null
+    noteWslBridgeOffline(false)
   }
   return offline && process.platform === 'win32'
 }
