@@ -6,6 +6,7 @@ import type {
 import type { ConnectorReplyJournal } from '../connector-cloud/connector-reply-outbox'
 import { TOOLS_RAN_NOTE } from '../connector-cloud/connector-reply-outcome-sentence'
 import { isLocalDirectDeliveryId } from '../external-conversations/local-connector-replies'
+import type { TelegramAnswerProgress } from './telegram-answer-progress'
 import type { TelegramStateStore } from './telegram-state-store'
 
 const SILENT_ANSWER_NOTICE = "I've replied above."
@@ -31,6 +32,7 @@ type Outbox = {
   journal: ConnectorReplyJournal
   telegramBotId: string
   stateStore: TelegramStateStore
+  progress: TelegramAnswerProgress
   now: () => number
 }
 
@@ -49,24 +51,31 @@ export async function silentAnswerNotice(
     return null
   }
   const handedOnKey = answerKeyOf(first, HANDED_ON)
-  const messageId = [answerKeyOf(first, answerDeliveryId), handedOnKey]
-    .map((key) => p.stateStore.getAnswerProgress(p.telegramBotId, key)?.silentMessageId)
-    .find((id) => id !== undefined)
-  if (messageId === undefined) {
+  const silentPost = (key: string) =>
+    p.stateStore.getAnswerProgress(p.telegramBotId, key)?.silentMessageId ?? 0
+  const own = silentPost(answerKeyOf(first, answerDeliveryId))
+  const messageId = Math.max(own, silentPost(handedOnKey))
+  // Without a post of its own, an unanswered request says so: that line rings too.
+  if (messageId === 0 || (outcome === 'no_answer' && own === 0)) {
     return null
   }
-  if (LEFT_TO_ANOTHER_TURN.has(outcome) && (await hasAnotherOpenRequest(p.journal, group))) {
-    await p.stateStore
+  if (LEFT_TO_ANOTHER_TURN.has(outcome) && (await hasAnotherOpenRequest(p, group))) {
+    // On disk before this request's row goes: nothing else names the post to the next one.
+    const handedOn = await p.stateStore
       .saveAnswerProgress(
         p.telegramBotId,
         handedOnKey,
         { chunksSent: 0, posted: false, silentMessageId: messageId },
         p.now()
       )
-      // On disk before this request's row goes: nothing else names the post to the next one.
       .then(() => p.stateStore.flush())
-      .catch(() => undefined)
-    return null
+      .then(
+        () => true,
+        () => false
+      )
+    if (handedOn) {
+      return null
+    }
   }
   return {
     text: toolsRan ? `${SILENT_ANSWER_NOTICE} ${TOOLS_RAN_NOTE}` : SILENT_ANSWER_NOTICE,
@@ -76,18 +85,20 @@ export async function silentAnswerNotice(
 
 /** A cut request may wait hours for its usage limit, so it doesn't count. When unsure, none: ring. */
 async function hasAnotherOpenRequest(
-  journal: ConnectorReplyJournal,
+  p: Outbox,
   group: readonly JournalConnectorReplyRow[]
 ): Promise<boolean> {
   const { account, conversation, sessionId } = group[0]!
   const ending = new Set(group.map((row) => row.deliveryId))
-  const rows = await journal.read(sessionId).catch(() => [])
+  const rows = await p.journal.read(sessionId).catch(() => [])
   return rows.some(
     (row) =>
       row.account === account &&
       row.conversation.externalId === conversation.externalId &&
       !ending.has(row.deliveryId) &&
       !isLocalDirectDeliveryId(row.deliveryId) &&
+      // Its end was handled already; only its row is still to go.
+      !(row.fill && p.progress.get(answerKeyOf(row, row.fill.answerDeliveryId)).posted) &&
       (!row.cut || row.claimMessageId !== undefined)
   )
 }

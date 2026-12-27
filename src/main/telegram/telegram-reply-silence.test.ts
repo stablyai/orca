@@ -394,3 +394,81 @@ it('still rings for a silent answer posted below a card whose send settles later
   })
   expect(posts().slice(1)).toEqual([[NOTICE, 'rings', quoting(expect.any(Number))]])
 })
+
+it('says the next question got no reply rather than pointing at the answer before it', async () => {
+  const { run, posts } = await telegramChat()
+  await run(async ({ asks, interim, turnEnds, drain }) => {
+    asks(9)
+    await interim('Here is the answer', { provenRequest: requestOf(9) })
+    await drain()
+    asks(10)
+    await turnEnds(9)
+    await drain()
+    await turnEnds(10)
+    await drain()
+    asks(11)
+    await turnEnds(11, 'NO_REPLY')
+  })
+  expect(posts()).toEqual([
+    ['Here is the answer', 'silent'],
+    [expect.stringContaining('No reply was written'), 'rings']
+  ])
+})
+
+it('quotes the newest silent post when several taken-over turns settle together', async () => {
+  const { run, posts } = await telegramChat()
+  let newest: number | undefined
+  await run(async ({ asks, interim, turnEnds, drain, stateStore }) => {
+    for (const message of [9, 10]) {
+      asks(message)
+      await interim(`Answer ${message}`, { provenRequest: requestOf(message) })
+      await drain()
+    }
+    newest = stateStore.getAnswerProgress(
+      BOT_ID,
+      `${KEY.externalId}\0${requestOf(10)}`
+    )?.silentMessageId
+    asks(11)
+    await turnEnds(9)
+    await turnEnds(10)
+    await drain()
+    await turnEnds(11, 'NO_REPLY')
+  })
+  expect(newest).toEqual(expect.any(Number))
+  expect(posts().slice(2)).toEqual([[NOTICE, 'rings', quoting(newest)]])
+})
+
+it('rings at once when the other request is already settled, or the hand-on cannot be saved', async () => {
+  const settled = await telegramChat()
+  await settled.run(async ({ asks, interim, turnEnds, drain, journal }) => {
+    asks(9)
+    await interim('Here is the answer', { provenRequest: requestOf(9) })
+    await drain()
+    asks(10)
+    const sent = journal.sent
+    journal.sent = async () => {
+      throw new Error('locked')
+    }
+    await turnEnds(10, 'NO_REPLY')
+    await drain()
+    journal.sent = sent
+    await turnEnds(9)
+  })
+  expect(settled.posts().slice(1)).toEqual([[NOTICE, 'rings', quoting(expect.any(Number))]])
+
+  const unsaved = await telegramChat()
+  await unsaved.run(async ({ asks, interim, turnEnds, drain, stateStore }) => {
+    asks(9)
+    await interim('Here is the answer', { provenRequest: requestOf(9) })
+    await drain()
+    asks(10)
+    const flush = stateStore.flush.bind(stateStore)
+    stateStore.flush = async () => {
+      throw new Error('disk full')
+    }
+    await turnEnds(9)
+    await drain()
+    stateStore.flush = flush
+  })
+  expect(unsaved.posts().slice(1)).toEqual([[NOTICE, 'rings', quoting(expect.any(Number))]])
+})
