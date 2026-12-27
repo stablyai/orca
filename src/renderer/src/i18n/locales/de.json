@@ -4392,7 +4392,7 @@
         "wslDefault": "WSL-Standard"
       },
       "sidebarWorktreeActivation": {
-        "wakeEphemeralVmFailed": "Arbeitsbereich mit temporärer VM konnte nicht aufgeweckt werden"
+        "wakeEphemeralVmFailed": "VM konnte nicht aufgeweckt werden"
       },
       "ephemeralVmWorkspaceTarget": {
         "projectRootRegistrationFailed": "Das vom Rezept erstellte Projektstammverzeichnis konnte nicht in der Laufzeitumgebung registriert werden.",
@@ -17330,7 +17330,6 @@
             "476b77745b": "Basisreferenz ändern",
             "ed34038d0d": "Branch-Vergleich aktualisieren",
             "a9bf7c171a": "Commit fehlgeschlagen",
-            "011f9713fc": "Commit blockiert",
             "cc199ccc5f": "Weitere Commit- und Remote-Aktionen",
             "4d6e1fd7f3": "Weitere Aktionen",
             "37a81f29ad": "Commit-Nachricht wird generiert. Zum Stoppen klicken.",
@@ -17480,7 +17479,6 @@
               "9e5ccd00aa": "Kontext des Push-Fehlers nicht verfügbar",
               "054ead86b1": "Push-Fehler mit KI beheben",
               "15b7f210d7": "Vor dem Start den Agenten auswählen und die vollständige Befehlseingabe bearbeiten.",
-              "011f9713fc": "Push blockiert",
               "60bd988f0b": "Mit KI beheben",
               "03d238218c": "Details",
               "a9bf7c171a": "Push fehlgeschlagen",
@@ -23701,6 +23699,7 @@
         "permissionAsk": "Genehmigung anfordern",
         "permissionAskDescription": "Fragt vor Änderungen und Befehlen, die in den Einstellungen nicht erlaubt sind",
         "permissionAskSharedDescription": "Fragt vor Änderungen oder Befehlen, die nicht bereits erlaubt sind",
+        "permissionAskMiniMaxDescription": "Ändert Projektdateien ohne Rückfrage; fragt vor anderen Änderungen und riskanteren Befehlen",
         "permissionAcceptEdits": "Änderungen akzeptieren",
         "permissionAcceptEditsDescription": "Genehmigt Dateiänderungen und Dateibefehle; fragt bei allem anderen nach",
         "permissionAcceptEditsAntigravityDescription": "Genehmigt Dateiänderungen; fragt bei allem anderen nach",
