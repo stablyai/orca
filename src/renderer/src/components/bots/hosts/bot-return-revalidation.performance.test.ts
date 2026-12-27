@@ -18,6 +18,7 @@ import {
   toRuntimeExecutionHostId,
   type ExecutionHostId
 } from '../../../../../shared/execution-host/execution-host'
+import { makeBot as fixtureBot } from '@/components/automations/automations-page-fixtures'
 import type { Bot } from '../../../../../shared/bot-types'
 import type { BotChangeKind } from '../../../../../shared/bots/core/bot-change-scope'
 import type * as BotHosts from '@/lib/bot-hosts'
@@ -41,24 +42,7 @@ vi.mock('@/lib/bot-hosts', async (importOriginal) => ({
 }))
 
 function makeBot(id: string, hostId: ExecutionHostId): Bot {
-  return stampBotHost(hostId, {
-    id,
-    hostId: LOCAL_EXECUTION_HOST_ID,
-    name: id,
-    folder: id,
-    folderWorkspaceId: `ws-${id}`,
-    agent: 'claude',
-    avatar: null,
-    paused: false,
-    notifications: { needsPermission: true, taskComplete: true, couldNotFinish: true },
-    members: [],
-    slack: null,
-    linear: null,
-    github: null,
-    chatSessionId: null,
-    createdAt: 1,
-    updatedAt: 1
-  })
+  return stampBotHost(hostId, fixtureBot({ id, name: id }))
 }
 
 function setVisibility(state: 'visible' | 'hidden'): void {
@@ -230,17 +214,14 @@ describe('bot return revalidation perf contract', () => {
   it('recovers immediately on missed notice after effect re-run while hidden and on refreshFailed', async () => {
     let shouldFail = false
     let calls = 0
-    let resolveInFlight: (() => void) | null = null
+    const retry = Promise.withResolvers<void>()
     rpcHandler = async () => {
       calls += 1
       if (shouldFail) {
         throw new Error('transient remote error')
       }
-      if (resolveInFlight) {
-        const wait = new Promise<void>((resolve) => {
-          resolveInFlight = resolve
-        })
-        await wait
+      if (calls === 4) {
+        await retry.promise
       }
       return { items: [], counts: {} }
     }
@@ -254,44 +235,42 @@ describe('bot return revalidation perf contract', () => {
     await settle()
     expect(calls).toBe(1)
 
-    // Hide window, deliver botsChanged, and force an effect re-run while still hidden.
     setVisibility('hidden')
     act(() => emitBotsChangedWindowEvent(remoteHostId, { botIds: [bot.id], kinds: ['items'] }))
     rerender({ kinds: ['items'] })
     await settle()
     expect(calls).toBe(1)
 
-    // Becoming visible immediately recovers the missed notice even within 1s (<30s).
     await advance(1_000)
     setVisibility('visible')
     await returnToPanel('visibility')
     expect(calls).toBe(2)
 
-    // Fail the next refresh so refreshFailed becomes true.
     shouldFail = true
     await advance(1_000)
     act(() => emitBotsChangedWindowEvent(remoteHostId, { botIds: [bot.id], kinds: ['items'] }))
     await settle()
     expect(calls).toBe(3)
 
-    // Returning via focus within 2s (<30s) immediately retries the failed refresh once.
     shouldFail = false
-    resolveInFlight = () => {}
     await advance(2_000)
     await returnToPanel('focus')
     expect(calls).toBe(4)
 
-    // Back-to-back focus while that recovery read is still in flight adds 0 extra RPCs.
     await returnToPanel('focus')
-    const finish = resolveInFlight
-    resolveInFlight = null
-    finish()
+    retry.resolve()
     await settle()
     expect(calls).toBe(4)
 
     unmount()
     expect(activeResumeCallbacks.size).toBe(0)
   })
+
+  function notice(bot: Bot, uid: string) {
+    act(() =>
+      emitBotsChangedWindowEvent(bot.hostId, { kinds: ['items'], itemUids: { [bot.id]: [uid] } })
+    )
+  }
 
   it('keeps a hidden notice for b through a queued partial read of a', async () => {
     const bot = makeBot('partial', LOCAL_EXECUTION_HOST_ID)
@@ -300,19 +279,11 @@ describe('bot return revalidation perf contract', () => {
       reads.push(uids?.join() ?? 'whole')
       return { items: [], counts: {} }
     }
-    const notice = (uid: string) =>
-      act(() =>
-        emitBotsChangedWindowEvent(bot.hostId, {
-          botIds: [bot.id],
-          kinds: ['items'],
-          itemUids: { [bot.id]: [uid] }
-        })
-      )
     renderHook(() => useBotItems(bot))
     await settle()
-    notice('a')
+    notice(bot, 'a')
     setVisibility('hidden')
-    notice('b')
+    notice(bot, 'b')
     await advance(500)
     expect(reads).toEqual(['whole', 'a'])
     setVisibility('visible')
@@ -404,7 +375,7 @@ describe('bot return revalidation perf contract', () => {
     const view = renderHook(() => {
       const all = useBotItems(bot, undefined, true, whole)
       const scoped = useBotChatItems(bot, whole ? null : ['chat'])
-      return whole ? { read: all.read, readMore: () => readMoreBotItems(bot) } : scoped
+      return whole ? { ...all, readMore: () => readMoreBotItems(bot) } : scoped
     })
     await settle()
     await act(async () => {
@@ -494,30 +465,45 @@ describe('bot return revalidation perf contract', () => {
     }
   )
 
-  for (const mode of ['scoped', 'linked', 'unlinked']) {
+  for (const mode of ['scoped', 'linked', 'unlinked', 'queued', 'queued-unlinked']) {
     it.each([10, 100])(`recovers hidden workers (${mode}) at %i pages`, async (pages) => {
       const whole = mode !== 'scoped'
-      const linked = mode !== 'unlinked'
-      const { data, read, calls } = await loadedList(pages, remoteHostId, whole, linked)
+      const linked = !mode.endsWith('unlinked')
+      const queued = mode.startsWith('queued')
+      const { bot, data, read, calls, view } = await loadedList(pages, remoteHostId, whole, linked)
+      const recover = async () => {
+        if (queued) {
+          notice(bot, '4')
+        }
+        setVisibility('hidden')
+        act(() =>
+          emitBotsChangedWindowEvent(remoteHostId, { kinds: ['workers'], namesItems: true })
+        )
+        await advance(queued ? 100 : 30_000)
+        expect(calls).toEqual([])
+        setVisibility('visible')
+        await returnToPanel('visibility')
+        await advance(queued ? 400 : 500)
+        expect(calls.splice(0)).toEqual(queued ? [linked ? '4,2' : '4'] : linked ? ['2'] : [])
+        if ('pending' in view.result.current) {
+          expect(view.result.current.pending).toBe(false)
+        }
+      }
       const before = read()
-      setVisibility('hidden')
       data.state = 'completed'
-      act(() => emitBotsChangedWindowEvent(remoteHostId, { kinds: ['workers'], namesItems: true }))
-      await advance(500)
-      expect(calls).toEqual([])
-      setVisibility('visible')
-      await returnToPanel('visibility')
-      expect(calls).toEqual(linked ? ['2'] : [])
+      await recover()
       if (linked) {
         expect(read()?.items.at(-2)?.links[0]).toMatchObject({ state: 'completed' })
       } else {
         expect(read()).toBe(before)
       }
-      calls.length = 0
       const fresh = read()
-      await advance(30_000)
-      await returnToPanel('resume')
-      expect(calls).toEqual([whole ? 'whole' : 'chat'])
+      if (queued) {
+        await recover()
+      } else {
+        await returnToPanel('resume')
+        expect(calls).toEqual([whole ? 'whole' : 'chat'])
+      }
       expect(read()).toBe(fresh)
     })
   }

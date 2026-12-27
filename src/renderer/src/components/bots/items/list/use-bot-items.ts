@@ -251,12 +251,7 @@ export function useBotChatItems(
         }
       }
       const call = listCall({ hostId, id }, chats, whose, background)
-      let requested = false
-      const request: BotItemsListCall = (params) => {
-        requested = true
-        return call(params)
-      }
-      loadBotItemsList(request, last, ask, {
+      loadBotItemsList(call, last, ask, {
         show: land,
         live: () => live,
         pageUnmoved: !staleCheck,
@@ -266,7 +261,7 @@ export function useBotChatItems(
           if (live) {
             landed = value
             land(value)
-            if (requested) {
+            if (ask.whole) {
               lastLandedAt = Date.now()
             }
             setLandedKey(key)
@@ -282,7 +277,9 @@ export function useBotChatItems(
           // A failed Show more still leaves the successful refresh in place.
           if (error instanceof BotReadMoreFailed) {
             land(error.landed)
-            lastLandedAt = Date.now()
+            if (ask.whole) {
+              lastLandedAt = Date.now()
+            }
             setLandedKey(key)
             missed = false
             setFailedKey((failed) => (failed === key ? null : failed))

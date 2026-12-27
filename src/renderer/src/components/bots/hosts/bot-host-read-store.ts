@@ -51,7 +51,7 @@ export type BotHostRead<T> = {
   refreshFailed: (key: string) => boolean
   /** A read of the bot landed since its surfaces opened it (a kept value alone doesn't count). */
   landed: (key: string) => boolean
-  /** Wall-clock ms when a read last landed for this bot (0 until one lands). */
+  /** Wall-clock ms when a whole read last landed for this bot (0 until one lands). */
   lastLandedAt: (key: string) => number
   /** A read of the bot is scheduled or in flight. */
   reading: (key: string) => boolean
@@ -151,7 +151,9 @@ export function createBotHostRead<T>(
     const land = (value: T | null): boolean => {
       const first = !entry.landed
       entry.landed = true
-      entry.lastLandedAt = Date.now()
+      if (ask.whole) {
+        entry.lastLandedAt = Date.now()
+      }
       if (value !== entry.value || entry.failure || first) {
         entry.value = value
         entry.failure = null
@@ -228,11 +230,15 @@ export function createBotHostRead<T>(
   // Asks from one commit's consumers, and those while a read runs, share one read.
   const request = (bot: BotRef, named?: readonly string[] | null | 'background'): void => {
     const entry = entryFor(bot)
-    entry.parts = addBotReadAsk(
-      entry.parts,
-      options?.partsOf ? named : null,
-      options?.maxParts ?? 0
-    )
+    const max = options?.maxParts ?? 0
+    if (named === 'background' && entry.parts instanceof Set) {
+      entry.missed = addBotReadAsk(entry.missed, [...entry.parts], max)
+      entry.parts = 'background'
+    } else if (entry.parts === 'background' && entry.missed && Array.isArray(named)) {
+      entry.missed = addBotReadAsk(entry.missed, named, max)
+    } else {
+      entry.parts = addBotReadAsk(entry.parts, options?.partsOf ? named : null, max)
+    }
     if (entry.parts) {
       schedule(botRefKey(bot), entry)
     }
