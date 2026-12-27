@@ -35,12 +35,12 @@ jobs:
           node config/scripts/native-build/build-journal-file-lock.mjs
           node config/scripts/native-build/posix/build-provider-exec.mjs --target "$T" --host-compiler
           node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON config/scripts/orcad-distribution/prebuilds/build-orcad-prebuilds.mjs --slot=$T
-      - name: Build two Node servers and one Bun server
+      - name: Build three Node servers and one Bun server
         run: |
           set -euo pipefail
           export LAB=$HOME/lab; mkdir -p "$LAB/rel1"; A=orca-server-bun-$(echo $T | sed 's/-glibc//').tar
-          V1=$(node -p 'require("./package.json").version'); V2=${V1%.*}.$((${V1##*.}+1)); echo "$V1 $V2" > "$LAB/versions"
-          for i in 1 2; do
+          V1=$(node -p 'require("./package.json").version'); V2=${V1%.*}.$((${V1##*.}+1)); V3=${V1%.*}.$((${V1##*.}+2)); echo "$V1 $V2 $V3" > "$LAB/versions"
+          for i in 1 2 3; do
             v=V$i; npm pkg set version="${!v}"; git checkout -q -- src/main/orcad/main.ts; sed "s/@V@/${!v}/g" lab/death/hang.ts.txt >> src/main/orcad/main.ts
             pnpm build:orcad-template --targets "$T"; cp -a out/orcad-template "$LAB/tpl$i"
           done
@@ -52,7 +52,7 @@ jobs:
           cd ../..; git checkout -q -- package.json src
       - name: Check
         run: |
-          export LAB=$HOME/lab; read -r V1 V2 < "$LAB/versions"; export V1 V2
+          export LAB=$HOME/lab; read -r V1 V2 V3 < "$LAB/versions"; export V1 V2 V3
           if [ "$(uname)" = Darwin ]; then sw_vers; sudo launchctl enable system/com.openssh.sshd; sudo launchctl bootstrap system /System/Library/LaunchDaemons/ssh.plist 2>&1 || true
           else cat /etc/os-release | head -2; echo 'MaxStartups 100' | sudo tee /etc/ssh/sshd_config.d/00-lab.conf; sudo systemctl restart ssh; fi
           red=0; for part in bun-hang node-hang second-desktop bun-quit node-quit bun-slow node-slow node-slower; do bash lab/death/checks.sh $part || { red=1; echo "RED $part"; }; done; exit $red

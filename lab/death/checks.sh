@@ -57,10 +57,10 @@ death() { # death <old server's number> <new build>: starts the app, waits for t
 watcher() { local last='' now; while sleep 3; do now=$(servers | awk '{print $1, ($0 ~ /\/orcad --json/ ? "bun" : "node")}' | tr '\n' ' '); [ "$now" = "$last" ] || echo "  +$(($(date +%s)-KILLED)) s servers: ${now:-none}"; last=$now; done; }
 recover() { # recover <expected server> <terminal: yes|no>
   watcher > "$LAB/watch.txt" & local w=$!; exact "$w"
-  local s=; if [ $SECOND ]; then (sleep 15; NAME="second desktop" PROFILE=p-second LOG=log-second.txt VT=vitest-second.txt CONNECTS=99 PAUSE=15000 UNTILSERVED=1500 launch) & s=$!; fi
+  rm -f "$LAB/second-stop"; local s=; if [ $SECOND ]; then (sleep 15; NAME="second desktop" PROFILE=p-second LOG=log-second.txt VT=vitest-second.txt CONNECTS=99 PAUSE=15000 UNTILSERVED=1500 UNTILFILE=$LAB/second-stop launch) & s=$!; fi
   say "-- next launch: connects every $((EVERY/1000)) s, for up to 25 minutes"; NAME="recovery" CONNECTS=999 PAUSE=$EVERY UNTILSERVED=1500 run
   say "RECOVERY ENDED $(($(date +%s)-KILLED)) s after the kill"; expect "$1"; [ "$2" = yes ] && say "$(term check)"; state
-  if [ $s ]; then wait "$s" || say "VITEST FAILED (second desktop)"; say "-- the second desktop saw"; grep -vE "^(HTTP|FETCH)" "$LAB/log-second.txt" | cut -c1-330 | tee -a "$R"; expect "$1"; fi
+  if [ $s ]; then sleep 40; touch "$LAB/second-stop"; wait "$s" || say "VITEST FAILED (second desktop)"; say "-- the second desktop saw"; grep -vE "^(HTTP|FETCH)" "$LAB/log-second.txt" | cut -c1-330 | tee -a "$R"; expect "$1"; fi
   say "-- another launch, two connects: is the failed build tried again?"; NAME="after recovery" CONNECTS=2 run; expect "$1"; [ "$2" = yes ] && say "$(term check)"; state
   kill "$w"; wait "$w" 2>/dev/null; say "-- servers on the host after the kill"; tee -a "$R" < "$LAB/watch.txt"
 }
@@ -72,6 +72,18 @@ prep_node() { up "$1"; export POLICY=''
   v "$V2" tpl2; NAME="update with a terminal open" CONNECTS=1 run; expect "node $V1"; say "$(term check)"; }
 start_is() { echo "$1" | as tee "$HOMES/$LABUSER/lab-hang-start" > /dev/null; OLD=$(one) || die "$OLD"; }
 kept() { local n; n=$(one) || die "$n"; if [ "$n" = "$NEWPID" ]; then say "SAME SERVER $n that the lost app started"; else say "WRONG SERVER: $n, the lost app started $NEWPID"; fi; }
+journal() { local f="$HOMES/$LABUSER/.orca-remote"; say "journal: $(sudo cat "$f/.orcad-activation-transaction/transaction.json" 2>/dev/null | grep -o '"phase": *"[a-z-]*"' || echo none) lock: $(sudo test -d "$f/.orcad-activation-transaction/.install-lock" && echo held || echo free) record: $(sudo grep -oE '"(active|rolledBackFrom)": *"[^"]*"' "$f/orcad-active.json" | tr '\n' ' ')"; }
+# True on the host once the record names this version and no update is unfinished.
+on() { local f="$HOMES/$LABUSER/.orca-remote"; echo "sudo grep -q '\"active\": *\"$1+' $f/orcad-active.json && ! sudo test -e $f/.orcad-activation-transaction/transaction.json"; }
+fails() { say "failed starts: $(sudo cat "$HOMES/$LABUSER/.orca-remote/orcad-failed-starts.json" 2>/dev/null | tr -d '\n' | cut -c1-600 || true)"; journal; }
+flow() { # flow <connect|restore> <seconds> <done when> <name>: the app's own path, with its own scheduled rechecks
+  FLOW=$1 WATCH=$2 DONE=$3 NAME=$4 run; }
+# A later version, with no terminal open: must update by itself. Nobody presses Recover or Update.
+later() { say "-- a later version through $1, no terminal open"; journal; say "$(term close)"; mkdir -p "$LAB/none"; v "$V3" tpl3; export REL=none NOURL=1
+  flow "$1" 400 "$(on "$V3")" "later version"; expect "node $V3"; journal; unset NOURL; }
+failing() { # failing <flow> <count>: one update to the build that hangs, until the host is settled again
+  local was; was=$(one) || die "$was"; say "-- failed start $2 through $1"
+  flow "$1" 1300 "$(on "$V1") && sudo grep -q '\"count\": *$2,' $HOMES/$LABUSER/.orca-remote/orcad-failed-starts.json" "failed start $2"; expect "node $V1"; [ "$(one)" = "$was" ] && say "WRONG: the update was not tried"; fails; }
 for part in "$@"; do say "######## $(uname) $part"
   export PROFILE="p-$part"; v "$V1" tpl1; SECOND=; MODE=hang; EVERY=45000
   case $part in
@@ -83,17 +95,25 @@ for part in "$@"; do say "######## $(uname) $part"
   second-desktop) prep_node lab3; start_is "node $V2"; SECOND=1
     NAME="update to the Node build that hangs" CONNECTS=1 FORCE=1 death "$OLD" bin/node; recover "node $V1" yes ;;
   bun-quit) prep_bun lab4; start_is "bun $V1 5"; MODE=soon
-    NAME="healthy switch to Bun" CONNECTS=1 death "$OLD" /orcad\ --json; recover "bun $V1" yes; kept ;;
+    NAME="healthy switch to Bun" CONNECTS=1 death "$OLD" /orcad\ --json; recover "bun $V1" yes; kept; later connect ;;
   node-quit) prep_node lab5; start_is "node $V2 5"; MODE=soon
-    NAME="healthy Node update" CONNECTS=1 FORCE=1 death "$OLD" bin/node; recover "node $V2" yes; kept ;;
+    NAME="healthy Node update" CONNECTS=1 FORCE=1 death "$OLD" bin/node; recover "node $V2" yes; kept; later "${LATERFLOW:-restore}" ;;
   bun-slow) prep_bun lab6; start_is "bun $V1 120"; MODE=soon
     NAME="Bun ready after 120 s" CONNECTS=1 death "$OLD" /orcad\ --json; recover "bun $V1" yes; kept ;;
   node-slow) prep_node lab7; start_is "node $V2 120"; MODE=soon
     NAME="Node ready after 120 s" CONNECTS=1 FORCE=1 death "$OLD" bin/node; recover "node $V2" yes; kept ;;
   node-slower) prep_node lab8; start_is "node $V2 215"; MODE=soon; EVERY=8000
     NAME="Node ready after 215 s, during recovery's own wait" CONNECTS=1 FORCE=1 death "$OLD" bin/node; recover "node $V2" yes; kept ;;
+  two-fails) up lab9; export POLICY=''; flow connect 300 "$(on "$V1")" "first connect"; expect "node $V1"
+    start_is "node $V2"; v "$V2" tpl2; failing connect 1; failing restore 2
+    say "-- third launch: must leave the server alone"; WAS=$(one); flow restore 60 true "third launch"; flow connect 60 true "third launch, by hand"
+    [ "$(one)" = "$WAS" ] && say "LEFT ALONE: server $WAS is the same process" || say "WRONG: the server was replaced"; expect "node $V1"; fails
+    say "-- Update pressed"; NAME="Update pressed" CONNECTS=1 PRESS=1 run; fails; flow connect 1300 "$(on "$V1") && sudo grep -q '\"count\": *3,' $HOMES/$LABUSER/.orca-remote/orcad-failed-starts.json" "after Update pressed"; expect "node $V1"; fails
+    say "-- a newer build"; v "$V3" tpl3; flow restore 400 "$(on "$V3")" "newer build"; expect "node $V3"; fails ;;
+  plain) up lab10; export POLICY=''; flow connect 300 "$(on "$V1")" "first connect"; expect "node $V1"
+    v "$V2" tpl2; flow restore 400 "$(on "$V2")" "plain update"; expect "node $V2"; fails ;;
   *) die "no part $part" ;;
   esac
   for p in $(pids); do exact "$p"; sudo kill -9 "$p"; done; unset PROFILE POLICY
 done
-say CHECKS_DONE; ! grep -qE 'ABORTED|WRONG|VITEST FAILED|TERMINAL LOST|GAVE UP' "$R"
+say CHECKS_DONE; ! grep -qE 'ABORTED|WRONG|VITEST FAILED|TERMINAL LOST|GAVE UP|NOT DONE' "$R"

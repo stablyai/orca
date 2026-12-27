@@ -59,12 +59,41 @@ it('launch', async () => {
   const target = sshStore.listTargets().find((t) => t.username === process.env.LABUSER) ?? sshStore.addTarget({ label: 'lab', host: '127.0.0.1', port, username: process.env.LABUSER!, identityFile: join(L, 'key'), identitiesOnly: true } as any)
   const { decideHostServer } = await import('../ipc/ssh/ssh-host-server-connect')
   const began = Date.now()
+  if (process.env.FLOW) {
+    // The app's own entry points, its published status, and its own scheduled rechecks.
+    const { execSync } = await import('node:child_process')
+    const { getSshHostServerStatus } = await import('../ssh/host-server/ssh-host-server-status')
+    const { getManagedOrcadFenceEnvironmentId } = await import('../../shared/remote-runtime/ssh/managed-orcad-ssh-owner')
+    let shown = ''
+    const show = () => { const now = JSON.stringify(getSshHostServerStatus(target.id) ?? null); if (now !== shown) { shown = now; log(`shown +${Math.round((Date.now() - began) / 1000)} s:`, now.slice(0, 420)) } }
+    const done = () => { try { execSync(process.env.DONE ?? 'true', { stdio: 'ignore', shell: '/bin/bash' }); return true } catch { return false } }
+    const opened = process.env.FLOW === 'connect'
+      ? (await import('../ipc/ssh/ssh-connect-flow')).connectTarget(target.id)
+      : (await import('../runtime/environments/managed-orcad/runtime-environment-managed-tunnel')).resolveManagedRuntimeEnvironment(profile, getManagedOrcadFenceEnvironmentId(sshStore.getTarget(target.id)!)!)
+    void opened.then(() => log(`opened (${process.env.FLOW}) after ${Date.now() - began} ms`), (e: any) => log('OPEN FAILED', e?.message ?? String(e)))
+    let settled = 0
+    while (Date.now() - began < Number(process.env.WATCH ?? 300) * 1000) {
+      show()
+      if (done()) { if (!settled) { settled = Date.now(); log(`done +${Math.round((settled - began) / 1000)} s`) } else if (Date.now() - settled > 25_000) break } else settled = 0
+      await new Promise((r) => setTimeout(r, 1000))
+    }
+    await opened.catch(() => {})
+    show(); if (!settled) log('NOT DONE in', process.env.WATCH ?? 300, 's')
+    process.env.CONNECTS = process.env.PRESS ? '1' : '0'
+  }
   for (let i = 0; i < Number(process.env.CONNECTS ?? 1); i++) {
+    if (process.env.UNTILFILE && existsSync(process.env.UNTILFILE)) { log('stopped connecting after', i, 'connects'); break }
     if (process.env.UNTILSERVED && Date.now() - began > Number(process.env.UNTILSERVED) * 1000) { log('GAVE UP after', Math.round((Date.now() - began) / 1000), 's'); break }
     if (process.env.BETWEEN && i > 0) { const { execSync } = await import('node:child_process'); try { log('  host$ ' + execSync(process.env.BETWEEN, { encoding: 'utf8', env: { ...process.env, STEP: String(i) } }).trim()) } catch (e: any) { log('between', e.message) } }
     if (i > 0 && process.env.PAUSE) await new Promise((r) => setTimeout(r, Number(process.env.PAUSE)))
     const t0 = Date.now()
-    try { const r = await decideHostServer(sshStore.getTarget(target.id)!); log(`connect ${i + 1}: ${Date.now() - t0} ms`, r); if (process.env.UNTILSERVED) { log('at', new Date().toISOString().slice(11, 19)); if (!(r as any).serving && !(r as any).fenceHeld) i = 999 } } catch (e: any) { log(`connect ${i + 1} FAILED: ${Date.now() - t0} ms`, e?.stack?.slice(0, 1200) ?? String(e)) }
+    try { const r = await decideHostServer(sshStore.getTarget(target.id)!); log(`connect ${i + 1}: ${Date.now() - t0} ms`, r); if (process.env.UNTILSERVED) { log('at', new Date().toISOString().slice(11, 19)); if (!process.env.UNTILFILE && !(r as any).serving && !(r as any).fenceHeld) i = 999 } } catch (e: any) { log(`connect ${i + 1} FAILED: ${Date.now() - t0} ms`, e?.stack?.slice(0, 1200) ?? String(e)) }
+    if (process.env.PRESS) {
+      const { updateManagedOrcadEnvironment } = await import('./lifecycle/orcad-runtime-maintenance')
+      const selector = ((await decideHostServer(sshStore.getTarget(target.id)!)) as any).environmentId
+      log('Update, as the button does')
+      log('update answered', await updateManagedOrcadEnvironment(profile, { selector } as any).catch((e) => String(e)))
+    }
     if (process.env.FORCE) {
       const { updateManagedOrcadEnvironment } = await import('./lifecycle/orcad-runtime-maintenance')
       const selector = ((await decideHostServer(sshStore.getTarget(target.id)!)) as any).environmentId
