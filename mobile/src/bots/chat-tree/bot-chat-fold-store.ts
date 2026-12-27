@@ -12,24 +12,55 @@ const STORAGE_KEY = 'orca.bots.chatFolds'
 
 let folds: Record<string, BotChatFold> = {}
 let loading: Promise<void> | null = null
+let saving = Promise.resolve()
+let dirty = false
+// Tracks pre-hydration edits (including null clears); becomes null once storage is read.
+let pending: Map<string, BotChatFold | null> | null = new Map()
 const listeners = new Set<() => void>()
 
 function notify(): void {
   listeners.forEach((listener) => listener())
 }
 
-function load(): void {
-  loading ??= AsyncStorage.getItem(STORAGE_KEY)
-    .then((raw) => {
-      // A fold set before the read landed wins over the stored one.
-      folds = { ...normalizeBotChatFolds(raw ? JSON.parse(raw) : {}), ...folds }
-      notify()
+function persist(): void {
+  dirty = true
+  saving = saving
+    .then(load)
+    .then(() => {
+      if (pending || !dirty) {
+        return
+      }
+      dirty = false
+      return AsyncStorage.setItem(STORAGE_KEY, JSON.stringify(folds))
     })
     .catch(() => {})
 }
 
+function load(): Promise<void> {
+  loading ??= AsyncStorage.getItem(STORAGE_KEY)
+    .then((raw) => {
+      let next: Record<string, BotChatFold> = {}
+      try {
+        next = normalizeBotChatFolds(raw ? JSON.parse(raw) : {})
+      } catch {}
+      for (const [key, fold] of pending ?? []) {
+        next = withBotChatFold(next, key, fold)
+      }
+      folds = next
+      pending = null
+      notify()
+      if (dirty) {
+        persist()
+      }
+    })
+    .catch(() => {
+      loading = null
+    })
+  return loading
+}
+
 function subscribe(listener: () => void): () => void {
-  load()
+  void load()
   listeners.add(listener)
   return () => listeners.delete(listener)
 }
@@ -40,9 +71,14 @@ export function setBotChatFold(
   chatId: string,
   fold: BotChatFold | null
 ): void {
-  folds = withBotChatFold(folds, botChatFoldKey(hostKey, botId, chatId), fold)
+  const key = botChatFoldKey(hostKey, botId, chatId)
+  folds = withBotChatFold(folds, key, fold)
+  if (pending) {
+    pending.delete(key)
+    pending.set(key, fold)
+  }
   notify()
-  void AsyncStorage.setItem(STORAGE_KEY, JSON.stringify(folds)).catch(() => {})
+  persist()
 }
 
 const readFolds = (): Readonly<Record<string, BotChatFold>> => folds
