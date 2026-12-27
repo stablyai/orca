@@ -5,6 +5,7 @@ import { worktreeWorkspaceKey } from '#shared/workspace/identity/workspace-scope
 import { ConfirmationDialogProvider } from '@/components/dismiss/confirmation/confirmation-dialog'
 import { useAppStore } from '@/store'
 import { defineFixture } from '../../../../component-fixtures/component-fixture'
+import { hoverRow } from '../../../../component-fixtures/hover-row'
 import { stubBots } from '../../../../component-fixtures/fixture-bots'
 import { subscribeThroughCall } from '../../../../component-fixtures/fixture-runtime-subscribe'
 import SidebarWorkspaceOptionsMenu from '../../worktree-list/controls/SidebarWorkspaceOptionsMenu'
@@ -37,6 +38,8 @@ type Options = {
   empty?: boolean
   width?: number
   height?: number
+  /** What the pointer rests on. */
+  hover?: string
 }
 
 function seed(view: Partial<UnifiedSidebarView> | null, options: Options = {}): void {
@@ -121,6 +124,7 @@ function list(view: Partial<UnifiedSidebarView>, options: Options = {}) {
   return defineFixture({
     width: options.width ?? 300,
     setup: () => seed({ workspaces: false, ...view }, options),
+    interact: options.hover ? (frame) => hoverRow(frame, options.hover ?? '') : undefined,
     render: () => (
       <div
         className="flex flex-col bg-worktree-sidebar text-worktree-sidebar-foreground"
@@ -150,6 +154,10 @@ export const twoComputers = list(
 /** The oldest thread is in front, so it stays out of "more". */
 export const frontPastCap = list({ threadSortBy: 'name' }, { front: 'oldest' })
 export const currentWorkspace = list({ threadRows: 'compact' })
+export const workspaceHoverCard = list(
+  { threadRows: 'compact' },
+  { hover: '[data-thread-target][aria-current]' }
+)
 export const folded = list({}, { folded: ['orca', 'shop'], height: 480 })
 export const fewerParts = list(
   { status: false, reviews: false, timestamp: false, projectName: false },

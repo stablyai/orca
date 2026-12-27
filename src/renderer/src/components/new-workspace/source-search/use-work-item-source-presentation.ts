@@ -143,7 +143,7 @@ export function useWorkItemSourcePresentation(
       resultLimit: mode === 'jira' ? RESULT_LIMIT * 2 : RESULT_LIMIT,
       value
     })
-    // A search that was asked for offers what it finds; the text is already the name.
+    // A search that was asked for offers only what it finds; the page names a workspace elsewhere.
     return foundation.typedTextEnabled && !(foundation.listsBranches && mode === 'smart')
       ? results
       : results.filter((row) => !isTypedTextSourceRow(row))

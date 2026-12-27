@@ -243,7 +243,10 @@ const item = (
 })
 const ITEMS = [
   item('pr', 212, 'Retry failed card payments', 'open'),
-  item('issue', 88, 'Payments fail on flaky networks', 'open')
+  item('issue', 88, 'Payments fail on flaky networks', 'open'),
+  item('pr', 207, 'Show the cart total while shipping loads', 'draft'),
+  item('pr', 201, 'Move checkout to the new address form', 'merged'),
+  item('issue', 74, 'Discount codes ignore the currency of the cart they are applied to', 'closed')
 ]
 
 const FRAME = {
@@ -417,15 +420,25 @@ export const newBranch = defineFixture({
 })
 export const sourcesOpen = defineFixture({
   ...FRAME,
-  render: () => <StartPage page={{ sourceRequest: 1, showsName: true }} />
+  render: () => (
+    <div className="min-h-[420px]">
+      <StartPage page={{ sourceRequest: 1, showsName: true }} />
+    </div>
+  ),
+  interact: () => new Promise((resolve) => setTimeout(resolve, 800))
 })
+export const sourcesOpenNarrow = defineFixture({ ...sourcesOpen, width: 332 })
 export const folder = defineFixture({
   ...FRAME,
   render: () => <StartPage selectedRepoIsGit={false} />
 })
 export const folderSourcesOpen = defineFixture({
   ...FRAME,
-  render: () => <StartPage selectedRepoIsGit={false} page={{ sourceRequest: 1, showsName: true }} />
+  render: () => (
+    <div className="min-h-[300px]">
+      <StartPage selectedRepoIsGit={false} page={{ sourceRequest: 1, showsName: true }} />
+    </div>
+  )
 })
 export const problems = defineFixture({
   ...FRAME,

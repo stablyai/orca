@@ -7,6 +7,7 @@ import type { Repo } from '#shared/repository/repo-types'
 import type { Worktree } from '#shared/worktree/types'
 import { CardHostBadge } from '../../workspace-card/host/CardHostBadge'
 import { ThreadRowFrame } from './ThreadRowFrame'
+import { WorkspaceRowHoverCard } from './WorkspaceRowHoverCard'
 import type { ThreadListRow } from './unified-thread-rows'
 import { useThreadHostName } from './use-thread-host-name'
 
@@ -50,7 +51,6 @@ export function ThreadListMoreLine({
 export function ThreadListWorkspaceRow({
   worktree,
   repo,
-  detailed,
   namesHomeHosts,
   selected,
   revealed,
@@ -58,7 +58,6 @@ export function ThreadListWorkspaceRow({
 }: {
   worktree: Worktree
   repo: Repo | undefined
-  detailed: boolean
   namesHomeHosts: boolean
   selected: boolean
   revealed: boolean
@@ -70,35 +69,33 @@ export function ThreadListWorkspaceRow({
   const place = [project, name, host].filter(Boolean).join(' · ')
   const Icon = worktree.branch ? GitBranch : Folder
   return (
-    <div className="pb-0.5">
-      <ThreadRowFrame
-        layout="compact"
-        label={place}
-        title={place}
-        selected={selected}
-        revealed={revealed}
-        onOpen={() =>
-          activateAndRevealWorkspace(worktree.id, {
-            executionHostId: worktree.hostId,
-            revealInSidebar: false
-          })
-        }
-        lead={<Icon className="size-3.5" />}
-      >
-        <div className="flex h-6.5 items-center gap-1.5">
-          <span
-            aria-hidden
-            className={cn(
-              'min-w-0 flex-1 truncate leading-tight text-foreground',
-              detailed ? 'text-sm' : 'text-[13px]'
-            )}
-          >
-            {/* Without its heading, every project's own checkout would read "main". */}
-            {ungrouped && worktree.isMainWorktree && project ? project : name}
-          </span>
-          {host ? <CardHostBadge card={{ worktree, repo: undefined }} label={host} /> : null}
-        </div>
-      </ThreadRowFrame>
-    </div>
+    <WorkspaceRowHoverCard worktree={worktree} repo={repo}>
+      <div className="pb-0.5">
+        <ThreadRowFrame
+          layout="compact"
+          label={place}
+          selected={selected}
+          revealed={revealed}
+          onOpen={() =>
+            activateAndRevealWorkspace(worktree.id, {
+              executionHostId: worktree.hostId,
+              revealInSidebar: false
+            })
+          }
+          lead={<Icon className="size-3.5" />}
+        >
+          <div className="flex h-6.5 items-center gap-1.5">
+            <span
+              aria-hidden
+              className="min-w-0 flex-1 truncate text-[13px] leading-tight text-foreground"
+            >
+              {/* Without its heading, every project's own checkout would read "main". */}
+              {ungrouped && worktree.isMainWorktree && project ? project : name}
+            </span>
+            {host ? <CardHostBadge card={{ worktree, repo: undefined }} label={host} /> : null}
+          </div>
+        </ThreadRowFrame>
+      </div>
+    </WorkspaceRowHoverCard>
   )
 }

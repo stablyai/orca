@@ -151,7 +151,8 @@ export function useSmartWorkspaceNameFieldController(props: SmartWorkspaceNameFi
     {
       ...search,
       disabledPlaceholder: props.disabledPlaceholder,
-      shortHint: props.startPage !== undefined
+      shortHint: props.startPage !== undefined,
+      searchHint: props.startPage?.browsesSources
     },
     t
   )

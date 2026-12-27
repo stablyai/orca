@@ -3,6 +3,7 @@ import type { GlobalSettings } from '#shared/settings/global-settings-types'
 import { getWorktreeHostIdentity } from '#shared/worktree/host-qualified-identity'
 import { useAppStore } from '@/store'
 import { defineFixture } from '../../../../component-fixtures/component-fixture'
+import { hoverRow } from '../../../../component-fixtures/hover-row'
 import {
   FIXTURE_REPO,
   makeWorktree,
@@ -81,6 +82,8 @@ function card(
     on?: boolean
     full?: boolean
     open?: boolean
+    /** What the pointer rests on, once the rows are open. */
+    hover?: string
     archived?: boolean
     closed?: number
     width?: number
@@ -90,6 +93,7 @@ function card(
     on = true,
     full = false,
     open = false,
+    hover,
     archived = false,
     closed = 3,
     width = 300
@@ -134,6 +138,9 @@ function card(
             frame.querySelectorAll<HTMLButtonElement>(toggles).forEach((button) => button.click())
             await new Promise(requestAnimationFrame)
           }
+          if (hover) {
+            await hoverRow(frame, hover)
+          }
         }
       : undefined
   })
@@ -142,6 +149,10 @@ function card(
 export const minimal = card('minimal')
 export const minimalOff = card('minimal', { on: false })
 export const minimalOpen = card('minimal', { open: true })
+export const closedThreadHoverCard = card('minimal', {
+  open: true,
+  hover: `[aria-label="${TITLES[1]}"]`
+})
 export const minimalManyClosed = card('minimal', { open: true, closed: 12 })
 export const minimalFull = card('minimal', { full: true })
 export const minimalArchived = card('minimal', { full: true, archived: true })

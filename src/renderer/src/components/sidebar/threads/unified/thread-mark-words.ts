@@ -1,19 +1,18 @@
 import type { Translate } from '@/i18n/use-translate'
 import type { ThreadMark } from './thread-mark'
 
-/** A mark in one or two words; the loader and the dot of an unread result need none. */
+/** A mark in one or two words; active states and unread dots need none. */
 export function threadMarkWords(
   mark: ThreadMark,
   t: Translate
 ): [words: string, className: string] | null {
   switch (mark) {
     case 'working':
+    case 'monitoring':
     case 'done':
     case 'unread':
     case 'idle':
       return null
-    case 'monitoring':
-      return [t('sidebar.cardSlot.monitoring', 'Monitoring'), 'text-agent-working-text']
     case 'waiting':
     case 'blocked':
     case 'permission':

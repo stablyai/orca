@@ -6,6 +6,7 @@ import { shouldShowComposerBaseRefPicker } from '../branch-selection/base-ref-pi
 import { ComposerBaseRefPicker } from '../branch-selection/ComposerBaseRefPicker'
 import { ComposerBranchChoice } from '../branch-selection/ComposerBranchChoice'
 import { ComposerForkPushWarning } from '../branch-selection/ComposerForkPushWarning'
+import type { SmartWorkspaceNameFieldProps } from '@/lib/workspace/creation/smart-workspace-name-field-model'
 import type { NewWorkspaceComposerCardProps } from './new-workspace-composer-card-props'
 
 type NewWorkspaceComposerNameSectionProps = Pick<
@@ -51,7 +52,9 @@ type NewWorkspaceComposerNameSectionProps = Pick<
 > & {
   onNamePlainEnter: () => void
   /** The start page draws the field alone; its branch choices sit in the page's own rows. */
-  startPage?: { row: React.RefObject<HTMLElement | null>; sourceRequest: number }
+  startPage?: Omit<NonNullable<SmartWorkspaceNameFieldProps['startPage']>, 'browsesSources'> & {
+    sourceRequest: number
+  }
 }
 
 export function NewWorkspaceComposerNameSection({
@@ -165,7 +168,7 @@ export function NewWorkspaceComposerNameSection({
           'auto.components.NewWorkspaceComposerCard.connectProjectFirst',
           'Connect this project first'
         )}
-        startPage={startPage && { row: startPage.row, browsesSources }}
+        startPage={startPage && { ...startPage, browsesSources }}
         textOnly={!selectedRepoIsGit && !browsesSources}
         branchesEnabled={branchesEnabled && selectedRepoIsGit}
         // A plain folder has no repo to search, but Linear and Jira issues still link.

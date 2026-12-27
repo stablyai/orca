@@ -30,6 +30,7 @@ import {
 } from '../../../activity/thread-list/activity-scope-filter'
 import { useListedThreadHomes } from '../../worktree-list/listing/use-no-project-rows'
 import type { SidebarThread } from '../thread-record'
+import { useKeptWorkspace } from '../use-kept-workspace'
 import { useUnifiedThreads } from './unified-threads-store'
 
 const NO_PAIRED_DEVICES: ReadonlyMap<string, string> = new Map()
@@ -73,6 +74,7 @@ export function useListedThreads() {
   const terminals = useUnifiedThreads((state) => state.terminals)
   const archived = useUnifiedThreads((state) => state.archived)
   const openable = useOpenableWorkspaces()
+  const isKept = useKeptWorkspace()
   const repos = useAppStoreKey('repos')
   const repoMap = useRepoMap()
   // The same project on two computers can be hidden on one of them.
@@ -101,7 +103,9 @@ export function useListedThreads() {
       hideCliCreatedWorkspaces: false
     }
     const shown = (thread: Pick<SidebarThread, 'worktree' | 'repo'>) =>
-      !isRepoHiddenFromProjects(thread.repo) && threadMatchesActivityScope(thread, scope)
+      isKept(thread) &&
+      !isRepoHiddenFromProjects(thread.repo) &&
+      threadMatchesActivityScope(thread, scope)
     const active = [...threads, ...closed, ...terminals].filter(shown)
     const shownArchived = archived.filter(shown)
     const occupied = new Set(active.map((thread) => getWorktreeHostIdentity(thread.worktree)))
@@ -125,7 +129,7 @@ export function useListedThreads() {
       /** Rows without a project come from more than one computer. */
       namesHomeHosts: homeHosts.size > 1
     }
-  }, [threads, closed, terminals, archived, openable, hostIds, filterRepoIds, repoOf])
+  }, [threads, closed, terminals, archived, openable, isKept, hostIds, filterRepoIds, repoOf])
   const currentWorkspace = listed.workspaces.find(
     (worktree) =>
       worktree.id === activeId &&

@@ -128,7 +128,12 @@ export function useStartPage({
     if (browsing.typed && literal) {
       box.current?.insertTypedText(literal)
     }
-    requestAnimationFrame(() => box.current?.focus())
+    requestAnimationFrame(() => {
+      // A click that closed the search may have gone to another field.
+      if (document.activeElement === document.body) {
+        box.current?.focus()
+      }
+    })
   }
   // A # in the middle of a sentence leaves the number it stood for.
   const linkedNumber = /^(?:[#!]\d+|[A-Z][A-Z\d]*-\d+)(?=\s|$)/.exec(

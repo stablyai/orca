@@ -105,6 +105,16 @@ export function returnFocusToFrontPane(): void {
   })
 }
 
+/** The name field, wherever it is: the search for an issue, PR or branch has it in its own card. */
+export function nameInputOf(page: Element | null | undefined): HTMLElement | null {
+  const input = '[data-workspace-name-input]'
+  return (
+    document.querySelector<HTMLElement>(`[data-workspace-source-panel] ${input}`) ??
+    page?.querySelector<HTMLElement>(input) ??
+    null
+  )
+}
+
 /** Where typing starts: the task, or what stands in for it. */
 export function focusStartPageField(page: Element | null | undefined): void {
   const field =

@@ -47,6 +47,14 @@ export function applyRemoveWorktreeSuccessState(
         nextWorktreesByRepo[repoId] = list.filter((w) => w.id !== worktreeId)
       }
     }
+    // Closed threads also resolve their workspace through the detected rows.
+    let nextDetectedByRepo = s.detectedWorktreesByRepo
+    for (const [repoId, result] of Object.entries(s.detectedWorktreesByRepo ?? {})) {
+      const worktrees = result.worktrees.filter((w) => w.id !== worktreeId)
+      if (worktrees.length !== result.worktrees.length) {
+        nextDetectedByRepo = { ...nextDetectedByRepo, [repoId]: { ...result, worktrees } }
+      }
+    }
     // Why: clean up per-file editor state for the removed worktree so stale drafts/view modes don't accumulate.
     const removedFileIds = new Set<string>()
     for (const file of s.openFiles) {
@@ -78,6 +86,7 @@ export function applyRemoveWorktreeSuccessState(
         activeFileCleared
       }),
       worktreesByRepo: nextWorktreesByRepo,
+      detectedWorktreesByRepo: nextDetectedByRepo,
       worktreeLineageById: omitByWorktree(s.worktreeLineageById),
       workspaceLineageByChildKey: omitRecordKeys(s.workspaceLineageByChildKey, [
         worktreeWorkspaceKey(worktreeId)

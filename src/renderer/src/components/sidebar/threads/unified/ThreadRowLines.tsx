@@ -2,10 +2,10 @@ import type { ReactNode } from 'react'
 import { cn } from '@/lib/class-names'
 
 /** The project or the workspace a thread is in. */
-export function ThreadPlace({ icon, name }: { icon: ReactNode; name: string }): React.JSX.Element {
+export function ThreadPlace({ icon, name }: { icon?: ReactNode; name: string }): React.JSX.Element {
   return (
     <span aria-hidden className="flex min-w-0 flex-1 items-center gap-1.5 overflow-hidden">
-      <span className="flex w-4 shrink-0 items-center justify-center">{icon}</span>
+      {icon ? <span className="flex w-4 shrink-0 items-center justify-center">{icon}</span> : null}
       <span className="min-w-0 truncate">{name}</span>
     </span>
   )
@@ -59,7 +59,7 @@ export function ThreadRowLines({
       <div
         aria-hidden
         className={cn(
-          'line-clamp-2 text-sm leading-5 font-medium break-words text-foreground',
+          'line-clamp-2 text-[13px] leading-5 font-medium break-words text-foreground',
           titleClassName
         )}
       >

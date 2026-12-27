@@ -46,6 +46,8 @@ export function RowDoneButton({
       ) : null}
       <button
         type="button"
+        // Its own tooltip shows in place of the row's hover card.
+        data-activity-thread-control=""
         aria-label={label}
         title={label}
         onClick={(event: MouseEvent) => {

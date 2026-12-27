@@ -14,7 +14,6 @@ const LAYOUT_CLASS_NAMES: Record<Layout, string> = {
 /** The box every row of the thread list shares: one button under its words. */
 export function ThreadRowFrame({
   label,
-  title,
   layout = 'cards',
   selected = false,
   revealed = false,
@@ -23,7 +22,6 @@ export function ThreadRowFrame({
   children
 }: {
   label: string
-  title: string
   layout?: Layout
   selected?: boolean
   /** "Reveal current" just pointed at it. */
@@ -51,7 +49,6 @@ export function ThreadRowFrame({
         data-thread-target=""
         aria-current={selected || undefined}
         aria-label={label}
-        title={title}
         onClick={onOpen}
         className="absolute inset-0 cursor-pointer rounded-lg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-worktree-sidebar-ring"
       />

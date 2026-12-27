@@ -150,7 +150,6 @@ function Threads({
           <ThreadListWorkspaceRow
             worktree={row.worktree}
             repo={repoOf(row.worktree)}
-            detailed={detailed}
             namesHomeHosts={namesHomeHosts}
             selected={marksCurrent}
             revealed={row.key === revealedKey}

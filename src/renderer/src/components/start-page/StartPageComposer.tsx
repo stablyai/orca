@@ -23,7 +23,7 @@ import type { NativeChatComposerDraftImage } from '@/store/native-chat/drafts/na
 import type { TuiAgent } from '#shared/agent-launch/catalog/tui-agent'
 import type { NewWorkspaceComposerCardProps } from '../new-workspace/composer/new-workspace-composer-card-props'
 import type { StartPageComposerProps } from './start-page-composer-props'
-import { focusOpenStartPage } from './start-page-focus'
+import { focusOpenStartPage, nameInputOf } from './start-page-focus'
 import { StartPageNotices, type StartPageHost } from './StartPageNotices'
 import { StartPageSourceButton } from './StartPageSourceButton'
 import { cancelledSourceText, isSourceTrigger } from './start-page-source-keys'
@@ -49,6 +49,7 @@ function createActionLabel(
 /** "What should we work on?": the create form as one prompt box with its choices under it. */
 export function StartPageComposer({
   nameRow,
+  box,
   projectSection,
   nameSection,
   memberBranchesSection,
@@ -70,6 +71,7 @@ export function StartPageComposer({
 }: NewWorkspaceComposerCardProps &
   StartPageComposerProps & {
     nameRow: RefObject<HTMLDivElement | null>
+    box: RefObject<HTMLDivElement | null>
     projectSection: ReactNode
     nameSection: ReactNode
     memberBranchesSection: ReactNode
@@ -122,7 +124,7 @@ export function StartPageComposer({
   const browse = useLatestHandler((typed: boolean): void => {
     // Mounted before the next key, which belongs to the search already.
     flushSync(() => source?.browse(typed))
-    nameRow.current?.querySelector<HTMLElement>('[data-workspace-name-input]')?.focus()
+    nameInputOf(nameRow.current)?.focus()
   })
   const canBrowse = source !== null && !source.linked && !props.selectedRepoRequiresConnection
   const sourceButton = useMemo(
@@ -193,6 +195,7 @@ export function StartPageComposer({
         {t('startPage.title', 'What should we work on?')}
       </h1>
       <div
+        ref={box}
         data-start-page-box=""
         onFocusCapture={({ target }) => {
           // Back in the task without a pick: an empty search has nothing to stay for.
@@ -221,7 +224,7 @@ export function StartPageComposer({
                 source?.cancel?.(text)
               }
             }}
-            className="group/name flex min-h-9.25 flex-wrap items-start gap-x-2 border-b border-chat-composer-border pr-1.5 pl-1 *:min-h-9 @lg:flex-nowrap"
+            className="group/name flex has-data-source-panel-open:hidden min-h-9.25 flex-wrap items-start gap-x-2 border-b border-chat-composer-border pr-1.5 pl-1 *:min-h-9 @lg:flex-nowrap"
           >
             <div
               className={cn(

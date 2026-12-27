@@ -4,6 +4,14 @@ import type { UnifiedSidebarView } from '#shared/settings/unified-sidebar-view'
 import type { SidebarThread } from '../thread-record'
 import { ThreadReviewMark } from './ThreadReviewMark'
 
+export function ThreadAgentIcon({ thread }: { thread: SidebarThread }): React.JSX.Element {
+  return thread.plainTerminal ? (
+    <Terminal className="size-3.5" />
+  ) : (
+    <AgentTypeIcon agentType={thread.agentType} size={14} />
+  )
+}
+
 /** The pull request of a thread's workspace, then the thread's agent. */
 export function ThreadRowMarks({
   thread,
@@ -16,23 +24,14 @@ export function ThreadRowMarks({
   return (
     <>
       {view.reviews && repo && worktree.branch ? (
-        <ThreadReviewMark
-          worktree={worktree}
-          repo={repo}
-          // Without its project's line, a row's status shares this one.
-          numbered={view.threadRows === 'detailed' && view.projectName}
-        />
+        <ThreadReviewMark worktree={worktree} repo={repo} />
       ) : null}
       {view.agentIcon ? (
         <span
           aria-hidden
           className="flex h-5 shrink-0 items-center justify-center text-muted-foreground"
         >
-          {thread.plainTerminal ? (
-            <Terminal className="size-3.5" />
-          ) : (
-            <AgentTypeIcon agentType={thread.agentType} size={14} />
-          )}
+          <ThreadAgentIcon thread={thread} />
         </span>
       ) : null}
     </>

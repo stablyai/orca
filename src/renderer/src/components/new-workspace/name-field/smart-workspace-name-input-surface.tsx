@@ -1,6 +1,6 @@
 import { flushSync } from 'react-dom'
 import React from 'react'
-import { ExternalLink, GitBranch, X } from 'lucide-react'
+import { ExternalLink, GitBranch, Search, X } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
@@ -10,6 +10,7 @@ import { isBlockingLinearUrlIntent } from '../../../../../shared/new-workspace/s
 import { handleSmartWorkspaceNameKeyDown } from './smart-workspace-name-keyboard'
 import { isComposerFieldToFieldFocus } from './smart-workspace-source-popover-focus'
 import { cn } from '@/lib/class-names'
+import { isSourcePanelOpen } from './source-panel'
 import { translate } from '@/i18n/i18n'
 import type { Translate } from '@/i18n/use-translate'
 import { SelectionIcon } from '../source-search/smart-workspace-source-row-content'
@@ -36,7 +37,7 @@ export function renderSmartWorkspaceNameInput(
     setInputNode,
     value,
     disabled,
-    openSourcePopover,
+    openSourcePopover: openSources,
     setEmojiCursor,
     applyEmojiReplacement,
     completeEmojiShortcode,
@@ -50,12 +51,23 @@ export function renderSmartWorkspaceNameInput(
     handleEmojiPickerValueChange
   } = controller
   // Emoji only make sense where the user types a name, not a search query.
-  const showEmojiPickerButton = mode === 'smart' || mode === 'text'
+  const inPanel = isSourcePanelOpen(controller)
+  const showEmojiPickerButton = !inPanel && (mode === 'smart' || mode === 'text')
+  // A name kept from the search is a name: editing it must not move the input back to the card.
+  const openSourcePopover = controller.startPage?.browsesSources ? () => {} : openSources
   const searching = showSearchSpinner && mode !== 'text'
-  const FieldIcon = controller.startPage && !searching ? GitBranch : ActiveInputIcon
+  const FieldIcon = searching
+    ? ActiveInputIcon
+    : inPanel
+      ? Search
+      : controller.startPage
+        ? GitBranch
+        : ActiveInputIcon
 
   const clearOnPage = (): void => {
     flushSync(onClearSelectedSource)
+    // Unlinking is done with the search too; a kept name has its field to go back to.
+    controller.startPage?.onDismiss()
     localInputRef.current?.focus({ preventScroll: true })
   }
 
@@ -78,6 +90,10 @@ export function renderSmartWorkspaceNameInput(
             !event.altKey
           ) {
             event.preventDefault()
+            if (controller.startPage) {
+              clearOnPage()
+              return
+            }
             onClearSelectedSource()
             cancelLocalInputFocusFrame()
             localInputFocusFrameRef.current = requestAnimationFrame(() => {
@@ -224,6 +240,7 @@ export function renderSmartWorkspaceNameInput(
         onBlur={nameInputFocusRing.onBlur}
         onKeyDown={(event) => handleSmartWorkspaceNameKeyDown(event, controller)}
         placeholder={controller.startPage ? undefined : placeholder}
+        aria-label={inPanel ? placeholder : undefined}
         aria-placeholder={controller.startPage ? placeholder : undefined}
         disabled={disabled}
         aria-busy={(jiraSource.intent && jiraSource.loading) || unresolvedLinearUrlIntent}
@@ -231,7 +248,11 @@ export function renderSmartWorkspaceNameInput(
           jiraSource.intent ? jiraStatusId : unresolvedLinearUrlIntent ? linearStatusId : undefined
         }
         adornment={showEmojiPickerButton ? 'trailing' : 'none'}
-        className="h-9 bg-background pl-8 text-sm"
+        className={cn(
+          'h-9 bg-background pl-8 text-sm',
+          inPanel &&
+            'border-transparent bg-transparent text-[13px] shadow-none focus-visible:border-transparent focus-visible:ring-0 dark:bg-transparent'
+        )}
       />
       {controller.startPage && value === '' ? (
         // A focused input cuts its own placeholder mid-letter, and the page opens focused here.

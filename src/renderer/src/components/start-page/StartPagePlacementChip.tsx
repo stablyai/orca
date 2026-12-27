@@ -24,7 +24,7 @@ import { matchDestination } from '@/components/sidebar/threads/ThreadDestination
 import { useUnifiedThreads } from '@/components/sidebar/threads/unified/unified-threads-store'
 import { useTranslate } from '@/i18n/use-translate'
 import { cn } from '@/lib/class-names'
-import { focusStartPageField } from './start-page-focus'
+import { focusStartPageField, nameInputOf } from './start-page-focus'
 import { getWorktreeHostIdentity } from '#shared/worktree/host-qualified-identity'
 import type { Worktree } from '#shared/worktree/types'
 import {
@@ -40,8 +40,7 @@ const looksLikeSource = (query: string): boolean =>
 
 type Picked = 'task' | 'name' | 'host' | 'options'
 
-const FIELD_AFTER: Record<Exclude<Picked, 'task'>, string> = {
-  name: '[data-workspace-name-input]',
+const FIELD_AFTER: Record<Exclude<Picked, 'task' | 'name'>, string> = {
   host: 'input[data-run-target-combobox-root]',
   options: '[data-start-page-options] :is(button[role="combobox"], input, textarea)'
 }
@@ -117,7 +116,12 @@ export function StartPagePlacementChip({
           }
           event.preventDefault()
           const page = trigger.current?.closest('[data-start-page]')
-          const field = next === 'task' ? null : page?.querySelector<HTMLElement>(FIELD_AFTER[next])
+          const field =
+            next === 'task'
+              ? null
+              : next === 'name'
+                ? nameInputOf(page)
+                : page?.querySelector<HTMLElement>(FIELD_AFTER[next])
           if (field) {
             field.focus()
           } else {

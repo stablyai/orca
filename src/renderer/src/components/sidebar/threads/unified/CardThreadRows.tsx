@@ -12,6 +12,8 @@ import { useStartPageFocused } from '../../use-start-page-focused'
 import { useFrontThreadKey } from '../use-front-thread-key'
 import { plainTerminalKey } from './plain-terminal-threads'
 import { RowDoneButton } from './RowDoneButton'
+import { ThreadHoverCard } from './ThreadHoverCard'
+import { useThreadRowFacts } from './thread-row-facts'
 import { ThreadRowTime } from './ThreadRowTime'
 import { UnifiedThreadMenu } from './UnifiedThreadMenu'
 import {
@@ -140,6 +142,8 @@ function CardThreadRow({
 }): React.JSX.Element {
   const t = useTranslate()
   const title = thread.paneTitle.trim() || t('threads.untitled', 'New thread')
+  const facts = useThreadRowFacts(thread, false, false)
+  const [menuOpen, setMenuOpen] = useState(false)
   const time = <ThreadRowTime at={thread.latestTimestamp} layout={layout} highlighted={selected} />
   const row = (
     <RowFrame
@@ -163,14 +167,20 @@ function CardThreadRow({
       }
     />
   )
-  return thread.saved ? (
-    <UnifiedThreadMenu thread={thread} actions={actions}>
-      <div className="min-w-0" {...{ [WORKTREE_CONTEXT_MENU_SCOPE_ATTR]: 'thread' }}>
-        {row}
+  return (
+    <ThreadHoverCard thread={thread} facts={{ ...facts, title }} suppressed={menuOpen}>
+      <div className="min-w-0">
+        {thread.saved ? (
+          <UnifiedThreadMenu thread={thread} actions={actions} onOpenChange={setMenuOpen}>
+            <div className="min-w-0" {...{ [WORKTREE_CONTEXT_MENU_SCOPE_ATTR]: 'thread' }}>
+              {row}
+            </div>
+          </UnifiedThreadMenu>
+        ) : (
+          row
+        )}
       </div>
-    </UnifiedThreadMenu>
-  ) : (
-    row
+    </ThreadHoverCard>
   )
 }
 
@@ -208,7 +218,6 @@ function RowFrame({
           aria-label={title}
           aria-expanded={expanded}
           data-earlier-threads-toggle={expanded === undefined ? undefined : ''}
-          title={icon ? title : undefined}
           onClick={onOpen}
           className="absolute inset-0 cursor-pointer rounded-sm focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-inset focus-visible:ring-worktree-sidebar-ring"
         />

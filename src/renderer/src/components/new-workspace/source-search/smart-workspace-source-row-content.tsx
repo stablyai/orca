@@ -1,12 +1,17 @@
-import React from 'react'
+import React, { createElement } from 'react'
 import {
   CaseSensitive,
+  CircleCheck,
   CircleDot,
   GitBranch,
   GitBranchPlus,
   GitMerge,
   GitPullRequest
 } from 'lucide-react'
+import { getStateTone } from '@/components/github/review-state-presentation'
+import { getWorkItemStateIcon } from '@/components/github/work-item-state-badge'
+import { cn } from '@/lib/class-names'
+import { getClosedIssueReason } from '../../../../../shared/github/work-items/work-item-types'
 import { LinearIcon } from '@/components/icons/LinearIcon'
 import { JiraIcon } from '@/components/icons/JiraIcon'
 import { Trans } from 'react-i18next'
@@ -19,6 +24,8 @@ import type {
   SmartWorkspaceNameSelection
 } from '@/lib/workspace/creation/smart-workspace-name-field-model'
 
+const ID_CLASS = 'mr-1 text-muted-foreground tabular-nums'
+
 export function RowIcon({ row }: { row: RowEntry }): React.JSX.Element {
   if (row.kind === 'use-name') {
     return <CaseSensitive className="size-3.5 shrink-0 text-muted-foreground" />
@@ -27,18 +34,23 @@ export function RowIcon({ row }: { row: RowEntry }): React.JSX.Element {
     return <GitBranchPlus className="size-3.5 shrink-0 text-muted-foreground" />
   }
   if (row.kind === 'github') {
-    return row.item.type === 'pr' ? (
-      <GitPullRequest className="size-3.5 shrink-0 text-muted-foreground" />
-    ) : (
-      <CircleDot className="size-3.5 shrink-0 text-muted-foreground" />
-    )
+    const { type, state } = row.item
+    const closedIssue = type === 'issue' && state === 'closed'
+    return createElement(getWorkItemStateIcon(row.item) ?? CircleCheck, {
+      className: cn(
+        'size-3.5 shrink-0',
+        getStateTone(
+          closedIssue && getClosedIssueReason(row.item) === 'completed' ? 'merged' : state
+        )
+      )
+    })
   }
   if (row.kind === 'gitlab') {
-    return row.item.type === 'mr' ? (
-      <GitMerge className="size-3.5 shrink-0 text-muted-foreground" />
-    ) : (
-      <CircleDot className="size-3.5 shrink-0 text-muted-foreground" />
-    )
+    const { type, state } = row.item
+    const tone = getStateTone(state === 'opened' ? 'open' : state === 'locked' ? 'closed' : state)
+    return createElement(type === 'mr' ? GitMerge : CircleDot, {
+      className: cn('size-3.5 shrink-0', tone)
+    })
   }
   if (row.kind === 'branch') {
     return <GitBranch className="size-3.5 shrink-0 text-muted-foreground" />
@@ -117,7 +129,7 @@ export function RowLabel({
   if (row.kind === 'github') {
     return (
       <span className="min-w-0 truncate">
-        <span className="font-medium text-foreground">#{row.item.number}</span> {row.item.title}
+        <span className={ID_CLASS}>#{row.item.number}</span> {row.item.title}
       </span>
     )
   }
@@ -125,7 +137,7 @@ export function RowLabel({
     const prefix = row.item.type === 'mr' ? '!' : '#'
     return (
       <span className="min-w-0 truncate">
-        <span className="font-medium text-foreground">
+        <span className={ID_CLASS}>
           {prefix}
           {row.item.number}
         </span>{' '}
@@ -146,7 +158,7 @@ export function RowLabel({
       : row.issue.siteName
     return (
       <span className="min-w-0 truncate">
-        <span className="font-medium text-foreground">{row.issue.key}</span> {row.issue.title}
+        <span className={ID_CLASS}>{row.issue.key}</span> {row.issue.title}
         {showJiraSiteContext && siteLabel ? (
           <span className="text-muted-foreground"> — {siteLabel}</span>
         ) : null}
@@ -163,7 +175,7 @@ export function RowLabel({
   }
   return (
     <span className="min-w-0 truncate">
-      <span className="font-medium text-foreground">{row.issue.identifier}</span> {row.issue.title}
+      <span className={ID_CLASS}>{row.issue.identifier}</span> {row.issue.title}
     </span>
   )
 }

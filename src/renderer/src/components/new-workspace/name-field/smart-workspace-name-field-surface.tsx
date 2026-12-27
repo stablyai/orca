@@ -7,6 +7,7 @@ import { lazyWithPreload } from '@/app-shell/startup/lazy-with-retry'
 import { RecoverableRenderErrorBoundary } from '@/components/error-boundaries/RecoverableRenderErrorBoundary'
 import { SmartWorkspaceSourceTabs } from '../source-search/SmartWorkspaceSourceTabs'
 import { cn } from '@/lib/class-names'
+import { isSourcePanelOpen } from './source-panel'
 import { translate } from '@/i18n/i18n'
 import type { Translate } from '@/i18n/use-translate'
 import { WorkspaceEmojiSuggestionPopover } from '@/components/workspace-emoji/WorkspaceEmojiSuggestionPopover'
@@ -26,22 +27,27 @@ const SourceResults = lazyWithPreload(
 function SmartWorkspaceSourcePopover({
   controller,
   t,
-  sourcesOpen
+  sourcesOpen,
+  header
 }: {
   controller: SmartWorkspaceNameFieldController
   t: Translate
   sourcesOpen: boolean
+  /** The start page's search moves in here, so its prompt box stays as it was. */
+  header?: React.ReactNode
 }): React.JSX.Element {
   // Warm the children with the field. Radix must own dismissal even while the import is pending.
   useEffect(() => SourceResults.preload(), [])
   const { localInputRef, mode, tabsListRef, resultsRetryRef } = controller
   const focusInput = () => localInputRef.current?.focus({ preventScroll: true })
   const hasFilterHeader = mode === 'gitlab' || mode === 'linear' || mode === 'jira'
-  const maxHeight = controller.startPage
-    ? 'min(var(--radix-popover-content-available-height,16rem),16rem)'
-    : hasFilterHeader
-      ? 'min(var(--radix-popover-content-available-height,8rem),8rem)'
-      : 'min(var(--radix-popover-content-available-height,7rem),7rem)'
+  const maxHeight = header
+    ? 'min(var(--radix-popover-content-available-height,22rem),22rem)'
+    : controller.startPage
+      ? 'min(var(--radix-popover-content-available-height,16rem),16rem)'
+      : hasFilterHeader
+        ? 'min(var(--radix-popover-content-available-height,8rem),8rem)'
+        : 'min(var(--radix-popover-content-available-height,7rem),7rem)'
 
   return (
     <PopoverContent
@@ -50,12 +56,41 @@ function SmartWorkspaceSourcePopover({
       side="bottom"
       sideOffset={4}
       avoidCollisions={false}
-      scrollable
-      className="flex w-[var(--radix-popover-trigger-width)] flex-col empty:invisible has-[>[role=status]:empty]:invisible"
+      scrollable={!header}
+      data-workspace-source-panel={header ? '' : undefined}
+      className={cn(
+        'flex w-[var(--radix-popover-trigger-width)] flex-col',
+        // Hidden with its search field, the panel could not take focus while the list loads.
+        header
+          ? 'rounded-xl border-border shadow-floating backdrop-blur-none'
+          : 'empty:invisible has-[>[role=status]:empty]:invisible'
+      )}
       // Why: results must not cover the create-workspace dialog's submit footer; the start page's do, so they are solid.
       style={{ maxHeight, backgroundColor: controller.startPage ? 'var(--popover)' : undefined }}
-      onOpenAutoFocus={(event) => event.preventDefault()}
+      onOpenAutoFocus={(event) => {
+        event.preventDefault()
+        if (header) {
+          focusInput()
+        }
+      }}
+      onCloseAutoFocus={(event) => {
+        if (header) {
+          event.preventDefault()
+          if (document.activeElement === document.body) {
+            controller.onPlainEnter?.()
+          }
+        }
+      }}
       onEscapeKeyDown={(event) => {
+        if (header) {
+          // In the input Escape is the page's, which also gives back a typed #.
+          event.preventDefault()
+          if (event.target !== localInputRef.current) {
+            event.stopPropagation()
+            focusInput()
+          }
+          return
+        }
         if (event.target === resultsRetryRef.current) {
           focusInput()
         }
@@ -77,6 +112,7 @@ function SmartWorkspaceSourcePopover({
         }
       }}
     >
+      {header}
       <RecoverableRenderErrorBoundary
         boundaryId="new-workspace.source-results"
         surface="modal"
@@ -179,11 +215,24 @@ export function renderSmartWorkspaceNameField(
       {renderSmartWorkspaceNameInput(controller, t)}
     </div>
   )
+  const inPanel = isSourcePanelOpen(controller)
 
   return (
-    <div ref={controller.fieldRef} className={cn('min-w-0', !startPage && 'space-y-1.5')}>
+    <div
+      ref={controller.fieldRef}
+      data-source-panel-open={inPanel ? '' : undefined}
+      className={cn('min-w-0', !startPage && 'space-y-1.5')}
+    >
       {startPage ? null : sourceTabs}
-      <Popover open={sourcesOpen} onOpenChange={handleSourcePopoverOpenChange}>
+      <Popover
+        open={sourcesOpen}
+        onOpenChange={(next) => {
+          handleSourcePopoverOpenChange(next)
+          if (!next && inPanel) {
+            startPage?.onDismiss()
+          }
+        }}
+      >
         <Command
           value={resolvedCommandValue}
           onValueChange={(next) => {
@@ -198,14 +247,27 @@ export function renderSmartWorkspaceNameField(
         >
           {startPage ? (
             <>
-              <PopoverAnchor virtualRef={startPage.row} />
-              {input}
-              {sourceTabs}
+              <PopoverAnchor virtualRef={inPanel ? startPage.box : startPage.row} />
+              {inPanel ? null : input}
             </>
           ) : (
             <PopoverAnchor asChild>{input}</PopoverAnchor>
           )}
-          <SmartWorkspaceSourcePopover controller={controller} t={t} sourcesOpen={sourcesOpen} />
+          {/* Keyed, so a pick takes the panel's input away at once instead of fading a second one. */}
+          <SmartWorkspaceSourcePopover
+            key={inPanel ? 'panel' : 'list'}
+            controller={controller}
+            t={t}
+            sourcesOpen={sourcesOpen}
+            header={
+              inPanel ? (
+                <div className="flex shrink-0 flex-wrap items-center gap-x-2 border-b border-border px-1">
+                  <div className="min-w-56 flex-1">{input}</div>
+                  {sourceTabs}
+                </div>
+              ) : undefined
+            }
+          />
         </Command>
       </Popover>
       {jiraSource.intent ? (

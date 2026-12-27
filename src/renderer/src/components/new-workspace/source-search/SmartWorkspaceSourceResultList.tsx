@@ -113,11 +113,12 @@ export function SmartWorkspaceSourceResultList({
             onMouseDown={(event) => event.preventDefault()}
           >
             <CommandItem
-              selection="palette"
+              selection="menu"
               key={typedTextActionRow.value}
               value={typedTextActionRow.value}
               onSelect={() => onSelect(typedTextActionRow)}
-              density="workspace"
+              density="menu"
+              className="h-8 gap-2 px-2 py-0"
               emphasis={
                 typedTextActionRow.kind === 'use-name' ||
                 typedTextActionRow.kind === 'create-branch'
@@ -231,12 +232,13 @@ export function SmartWorkspaceSourceResultList({
           <CommandGroup>
             {searchResultRows.map((row) => (
               <CommandItem
-                selection="palette"
+                selection="menu"
                 key={row.value}
                 value={row.value}
                 disabled={isLinked?.(row) || isRowDisabled?.(row)}
                 onSelect={() => onSelect(row)}
-                density="workspace"
+                density="menu"
+                className="h-8 gap-2 px-2 py-0"
               >
                 <RowIcon row={row} />
                 <RowLabel

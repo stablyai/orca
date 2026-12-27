@@ -1,6 +1,4 @@
-import { formatUiShortTimeAgo } from '@/i18n/short-time-ago'
-import { useIntlLocale, useTranslate, type Translate } from '@/i18n/use-translate'
-import { useNowSnapshot } from '@/lib/window-activity/use-now'
+import { useTranslate, type Translate } from '@/i18n/use-translate'
 import { formatAgentTypeLabel } from '#shared/agent-status/presentation/agent-type-label'
 import { isThreadHomeWorktree } from '#shared/folder-workspaces/thread-home-worktree'
 import { threadAgentStateLabel } from '../../../activity/threads/activity-thread-presentation'
@@ -30,14 +28,6 @@ function threadStatus(
   return threadStarted(thread) ? threadAgentStateLabel(thread, t) : t('threads.open', 'Open')
 }
 
-/** A working thread's age is its turn's. */
-function threadSince(thread: SidebarThread, mark: ThreadMark | undefined): number {
-  const entry = thread.currentAgentEntry
-  return mark === 'working' && entry
-    ? (entry.turnStartedAt ?? entry.stateStartedAt)
-    : thread.latestTimestamp
-}
-
 /** What a thread's row says, however it is laid out. */
 export function useThreadRowFacts(
   thread: SidebarThread,
@@ -45,7 +35,6 @@ export function useThreadRowFacts(
   namesHomeHosts: boolean
 ) {
   const t = useTranslate()
-  const locale = useIntlLocale()
   const { worktree, repo } = thread
   const workspace = isThreadHomeWorktree(worktree)
     ? t('startPage.noProject', 'No project')
@@ -54,8 +43,6 @@ export function useThreadRowFacts(
   const ownMark = archived ? undefined : threadMark(thread)
   const chatHitLimit = useChatHitUsageLimit(thread, ownMark === 'failed')
   const mark: ThreadMark | undefined = chatHitLimit ? 'limited' : ownMark
-  const since = threadSince(thread, mark)
-  const age = useNowSnapshot(30_000, (now) => formatUiShortTimeAgo(since, locale, now))
   const title =
     threadListTitle(thread.paneTitle, t) || workspace || t('threads.newChat', 'New chat')
   const agent = thread.plainTerminal
@@ -69,7 +56,8 @@ export function useThreadRowFacts(
     workspace,
     host,
     mark,
-    label: [title, agent, fullPlace, status].filter(Boolean).join(', '),
-    tooltip: [title, fullPlace, `${status} · ${age}`].filter(Boolean).join('\n')
+    agent,
+    status,
+    label: [title, agent, fullPlace, status].filter(Boolean).join(', ')
   }
 }

@@ -1,15 +1,15 @@
 import { useCallback, useLayoutEffect, useMemo, useRef } from 'react'
 import { toast } from 'sonner'
 import { getWorktreeHostIdentity } from '#shared/worktree/host-qualified-identity'
-import { isAiVaultAgent } from '#shared/ai-vault/contracts/ai-vault-types'
 import { useTranslate } from '@/i18n/use-translate'
 import { useAppStore } from '@/store'
 import { appStoreActions } from '@/store/actions'
 import { useShallow } from '@/store/shallow'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
-import type { SidebarThread } from '../thread-record'
+import type { SavedThread, SidebarThread } from '../thread-record'
 import { useThreadsEngine } from '../use-threads-engine'
 import { unifiedSidebarView } from '#shared/settings/unified-sidebar-view'
+import { canReopenThread, closeArchivedPane } from './close-archived-pane'
 import { plainTerminalThreads } from './plain-terminal-threads'
 import { isThreadRunning } from './thread-archive-rule'
 import { useUnarchiveReopened } from './use-unarchive-reopened'
@@ -23,9 +23,7 @@ const newest = (a: SidebarThread, b: SidebarThread) => b.latestTimestamp - a.lat
 const sameSet = (keys: Set<string>) => keys
 
 function canReopen({ saved }: SidebarThread): boolean {
-  return Boolean(
-    saved && !saved.pendingClose && (saved.chat || (saved.provider && isAiVaultAgent(saved.agent)))
-  )
+  return saved !== undefined && canReopenThread(saved)
 }
 
 /** Records threads and publishes them to the cards and the thread list. Draws nothing. */
@@ -117,6 +115,17 @@ export default function UnifiedThreadsHost({ onOpen }: { onOpen: () => void }): 
         ? failed()
         : setDone(paneKey, done).then(() => true, failed)
     }
+    const closePane = async (thread: SidebarThread, record: SavedThread): Promise<void> => {
+      const closed = await closeArchivedPane(thread, record, () => {
+        const { history, projection } = latest.current
+        return isThreadRunning(projection, thread.paneKey)
+          ? undefined
+          : history.records.get(thread.paneKey)
+      })
+      if (!closed) {
+        toast.error(t('threads.closeError', 'Could not close the thread.'))
+      }
+    }
     return {
       open: (thread) => {
         const record = latest.current.history.records.get(thread.paneKey)
@@ -134,9 +143,17 @@ export default function UnifiedThreadsHost({ onOpen }: { onOpen: () => void }): 
           )
           return
         }
+        const { threads, doneThreads, records } = latest.current.history
+        const thread = [...threads, ...doneThreads].find((row) => row.paneKey === paneKey)
+        const record = records.get(paneKey)
         void setArchived(paneKey, true).then((saved) => {
-          if (saved && latest.current.profile === profile) {
-            appStoreActions.acknowledgeAgents([paneKey], undefined, 'explicit')
+          if (!saved || latest.current.profile !== profile) {
+            return
+          }
+          appStoreActions.acknowledgeAgents([paneKey], undefined, 'explicit')
+          // Closing a conversation that cannot be reopened would lose it.
+          if (thread && record && canReopenThread(record)) {
+            void closePane(thread, record)
           }
         })
       }

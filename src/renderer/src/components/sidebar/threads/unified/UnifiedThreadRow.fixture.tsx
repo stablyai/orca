@@ -3,6 +3,7 @@ import { getDefaultSettings } from '#shared/orca-profiles/constants'
 import { unifiedSidebarView, type UnifiedSidebarView } from '#shared/settings/unified-sidebar-view'
 import { useAppStore } from '@/store'
 import { defineFixture } from '../../../../component-fixtures/component-fixture'
+import { hoverRow } from '../../../../component-fixtures/hover-row'
 import { getWorktreeCardReviewCacheKeys } from '../../workspace-card/review/worktree-card-review-resolution'
 import type { SidebarThread } from '../thread-record'
 import { NO_PROJECT_THREAD, OPEN_THREADS, REPOS } from './unified-thread-list-fixture-data'
@@ -16,7 +17,25 @@ const byId = (id: string): SidebarThread => {
   }
   return found
 }
-const settled = byId('guide')
+const guide = byId('guide')
+const settled: SidebarThread = {
+  ...guide,
+  latestEvent: guide.paneEntry
+    ? {
+        id: 'guide-done',
+        state: 'done',
+        timestamp: guide.latestTimestamp,
+        observedAt: guide.latestTimestamp,
+        worktree: guide.worktree,
+        repo: guide.repo,
+        entry: guide.paneEntry,
+        tab: guide.tab,
+        agentType: guide.agentType,
+        agentAlive: true,
+        unread: false
+      }
+    : null
+}
 
 function ended(
   id: string,
@@ -69,9 +88,14 @@ const STATES: SidebarThread[] = [
   settled
 ]
 
-const rows = (saved: Partial<UnifiedSidebarView>, width: number) =>
+const rows = (
+  saved: Partial<UnifiedSidebarView>,
+  width: number,
+  interact?: (frame: HTMLElement) => Promise<void>
+) =>
   defineFixture({
     width,
+    interact,
     setup: () => {
       const { worktree, repo } = byId('totals')
       const review = repo && getWorktreeCardReviewCacheKeys(worktree, repo, null)
@@ -132,3 +156,41 @@ export const flat = rows({ threadGroupBy: 'none' }, 280)
 export const withoutProjectName = rows({ projectName: false }, 212)
 export const withoutWorkspaceName = rows({ workspaceName: false }, 212)
 export const compact = rows({ threadRows: 'compact' }, 280)
+
+export const hoverCard = rows({}, 280, (frame) => hoverRow(frame, '[data-thread-target]'))
+
+async function openMenu(frame: HTMLElement, title: string): Promise<void> {
+  const { tab, worktree } = settled
+  useAppStore.setState({
+    unifiedTabsByWorktree: {
+      [worktree.id]: [
+        {
+          id: tab.id,
+          entityId: tab.id,
+          groupId: 'group',
+          worktreeId: worktree.id,
+          contentType: 'terminal',
+          label: '',
+          customLabel: null,
+          color: null,
+          sortOrder: 0,
+          createdAt: 0
+        }
+      ]
+    }
+  })
+  const row = frame.querySelector(`[data-thread-target][aria-label^="${title}"]`)
+  const box = row?.getBoundingClientRect()
+  row?.dispatchEvent(
+    new MouseEvent('contextmenu', {
+      bubbles: true,
+      cancelable: true,
+      clientX: (box?.left ?? 0) + 60,
+      clientY: (box?.top ?? 0) + 20
+    })
+  )
+  await new Promise((resolve) => setTimeout(resolve, 400))
+}
+
+export const menuRead = rows({}, 280, (frame) => openMenu(frame, 'Rename the settings tabs'))
+export const menuUnread = rows({}, 280, (frame) => openMenu(frame, 'Added the currency test'))

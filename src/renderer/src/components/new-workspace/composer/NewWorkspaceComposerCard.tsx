@@ -1,6 +1,7 @@
 import React from 'react'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { cn } from '@/lib/class-names'
+import { useLatestHandler } from '@/lib/use-latest-handler'
 import { getScreenSubmitModifierLabel } from '@/lib/keyboard/screen-submit-shortcut'
 import { resolveProjectCloneUrlPrefill } from '@/lib/workspace/creation/project-clone-url-prefill'
 import { useContextualTour } from '@/components/contextual-tours/use-contextual-tour'
@@ -88,8 +89,10 @@ export default function NewWorkspaceComposerCard(
   const repos = useAppStoreKey('repos')
   const nameInputFocusFrameRef = React.useRef<number | null>(null)
   const nameRowRef = React.useRef<HTMLDivElement>(null)
+  const promptBoxRef = React.useRef<HTMLDivElement>(null)
   const { startPage } = props
   const onStartPage = Boolean(startPage)
+  const dismissSourceSearch = useLatestHandler(() => startPage?.source?.cancel?.())
   const branchNameInputId = React.useId()
   const projectDescriptionId = React.useId()
   const [sparseDraftState, setSparseDraftState] = React.useState<SparsePresetDraftState>('idle')
@@ -277,7 +280,14 @@ export default function NewWorkspaceComposerCard(
   const nameSection = (
     <NewWorkspaceComposerNameSection
       {...props}
-      startPage={startPage && { row: nameRowRef, sourceRequest: startPage.sourceRequest }}
+      startPage={
+        startPage && {
+          row: nameRowRef,
+          box: promptBoxRef,
+          sourceRequest: startPage.sourceRequest,
+          onDismiss: dismissSourceSearch
+        }
+      }
       onNamePlainEnter={handleNamePlainEnter}
     />
   )
@@ -327,6 +337,7 @@ export default function NewWorkspaceComposerCard(
           {...props}
           {...startPage}
           nameRow={nameRowRef}
+          box={promptBoxRef}
           host={{ name: selectedProjectName, status: sshStatusLabel, connect: connectButtonLabel }}
           projectErrorId={projectDescriptionId}
           disabledReason={

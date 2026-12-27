@@ -1,14 +1,17 @@
+import { useState } from 'react'
 import { RepoMark } from '@/components/repo/RepoMark'
 import { cn } from '@/lib/class-names'
 import { useAppStoreKeyWhen } from '@/store/use-app-store-keys'
 import type { UnifiedSidebarView } from '#shared/settings/unified-sidebar-view'
 import type { SidebarThread } from '../thread-record'
+import { OpenThreadMenuItems } from './OpenThreadMenuItems'
 import { RowDoneButton } from './RowDoneButton'
 import { isThreadRunning } from './thread-archive-rule'
 import { useThreadRowFacts } from './thread-row-facts'
 import { threadRowPlaces } from './thread-row-places'
 import { ThreadRowFrame } from './ThreadRowFrame'
 import { ThreadRowLines } from './ThreadRowLines'
+import { ThreadHoverCard } from './ThreadHoverCard'
 import { ThreadRowMarks } from './ThreadRowMarks'
 import { ThreadMarkState } from './ThreadRowState'
 import { ThreadRowTime } from './ThreadRowTime'
@@ -33,6 +36,7 @@ export function UnifiedThreadRow({
   revealed: boolean
   view: UnifiedSidebarView
 }): React.JSX.Element {
+  const [menuOpen, setMenuOpen] = useState(false)
   const recorded = useUnifiedThreads((state) => state.threadPanes.has(thread.paneKey))
   const running = useAppStoreKeyWhen(
     recorded,
@@ -58,7 +62,6 @@ export function UnifiedThreadRow({
       <ThreadRowFrame
         layout={detailed ? 'detailed' : 'compact'}
         label={facts.label}
-        title={facts.tooltip}
         selected={selected}
         revealed={revealed}
         onOpen={() => actions.open(thread)}
@@ -109,16 +112,29 @@ export function UnifiedThreadRow({
       </ThreadRowFrame>
     </div>
   )
-  return isThread ? (
-    <UnifiedThreadMenu
-      thread={thread}
-      actions={actions}
-      archived={archived}
-      archivable={archivable}
-    >
-      {row}
-    </UnifiedThreadMenu>
-  ) : (
-    row
+  return (
+    <ThreadHoverCard thread={thread} facts={facts} suppressed={menuOpen}>
+      {/* Around the menu, so a right-click in the card does not open the row's. */}
+      <div>
+        {isThread ? (
+          <UnifiedThreadMenu
+            thread={thread}
+            actions={actions}
+            archived={archived}
+            archivable={archivable}
+            onOpenChange={setMenuOpen}
+            openThreadItems={
+              thread.saved
+                ? undefined
+                : (close) => <OpenThreadMenuItems thread={thread} onClose={close} />
+            }
+          >
+            {row}
+          </UnifiedThreadMenu>
+        ) : (
+          row
+        )}
+      </div>
+    </ThreadHoverCard>
   )
 }

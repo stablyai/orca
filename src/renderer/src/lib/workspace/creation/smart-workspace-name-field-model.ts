@@ -53,8 +53,12 @@ export type SmartWorkspaceNameFieldProps = {
   startPage?: {
     /** The row the field is in; results open under all of it. */
     row: React.RefObject<HTMLElement | null>
-    /** Shows the source tabs under the field, with the list open. */
+    /** The whole prompt box, which the source search opens under. */
+    box: React.RefObject<HTMLElement | null>
+    /** Starts as the source search, in a card of its own. */
     browsesSources: boolean
+    /** The search was closed without a pick. */
+    onDismiss: () => void
   }
   textOnly?: boolean
   branchesEnabled?: boolean

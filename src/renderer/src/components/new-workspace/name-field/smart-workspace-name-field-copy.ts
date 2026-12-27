@@ -11,6 +11,7 @@ export function getSmartWorkspaceNameFieldCopy(
     disabled,
     disabledPlaceholder,
     shortHint = false,
+    searchHint = false,
     mode
   }: {
     repoBackedSourcesDisabled: boolean
@@ -20,6 +21,8 @@ export function getSmartWorkspaceNameFieldCopy(
     disabled: boolean
     disabledPlaceholder?: string
     shortHint?: boolean
+    /** The start page's own search, where a name is not what is asked for. */
+    searchHint?: boolean
     mode: SmartNameMode
   },
   t: Translate = translate
@@ -53,13 +56,17 @@ export function getSmartWorkspaceNameFieldCopy(
             'auto.components.new.workspace.SmartWorkspaceNameField.placeholderSmartGitLab',
             'Type a name, #1234, GitHub, GitLab, or Jira URL'
           )
-  const smartPlaceholder = !shortHint
-    ? longHint
-    : repoBackedSourcesDisabled
-      ? t('startPage.nameHintLink', 'Name or link (optional)')
-      : branchesEnabled
-        ? t('startPage.nameHintBranch', 'Name, #1234, branch or link (optional)')
-        : t('startPage.nameHint', 'Name, #1234 or link (optional)')
+  const smartPlaceholder = searchHint
+    ? repoBackedSourcesDisabled
+      ? t('startPage.searchIssues', 'Search issues or paste a link')
+      : t('startPage.searchSources', 'Search issues, PRs and branches, or paste a link')
+    : !shortHint
+      ? longHint
+      : repoBackedSourcesDisabled
+        ? t('startPage.nameHintLink', 'Name or link (optional)')
+        : branchesEnabled
+          ? t('startPage.nameHintBranch', 'Name, #1234, branch or link (optional)')
+          : t('startPage.nameHint', 'Name, #1234 or link (optional)')
   const crossRepoSwitchIsTaskSource = crossRepoSwitchTarget === 'task-source'
   const crossRepoSwitchTitle = crossRepoSwitchIsTaskSource
     ? t(

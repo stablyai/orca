@@ -9,12 +9,13 @@ import type { WorktreeCardDetailsHoverProps } from '../metadata/worktree-card-me
 import { preloadCommentMarkdown } from '../../../comment-markdown/comment-markdown-lazy'
 import { useActivityThreadHoverCardIntent } from '@/components/activity/thread-preview/activity-thread-hover-card-intent'
 import type * as WorktreeCardHoverContentModule from './WorktreeCardHoverContent'
-import { getUnstoredLiveReviewRow } from '../review/workspace-hover-attachments'
+import { showsAttachmentCollection } from '../review/workspace-hover-attachments'
+import { useTitleEditingHold } from './use-title-editing-hold'
 
-const loadWorktreeCardHoverContent = (): Promise<typeof WorktreeCardHoverContentModule> =>
+export const loadWorktreeCardHoverContent = (): Promise<typeof WorktreeCardHoverContentModule> =>
   import('./WorktreeCardHoverContent')
 
-const LazyWorktreeCardHoverContent = lazyWithRetry(
+export const LazyWorktreeCardHoverContent = lazyWithRetry(
   () =>
     loadWorktreeCardHoverContent().then((module) => ({
       default: module.WorktreeCardHoverContent
@@ -63,30 +64,11 @@ export function WorktreeCardDetailsHover({
   const internalHoverControl = useWorktreeCardDetailsHoverControl()
   const detailsHoverControl = hoverControl ?? internalHoverControl
   const { hoverOpen, contextMenuOpen, handleHoverOpenChange, trackPointer } = detailsHoverControl
-  const [workspaceTitleEditing, setWorkspaceTitleEditing] = React.useState(false)
-  const pendingWorkspaceTitleCloseRef = React.useRef(false)
-  const handleWorkspaceTitleEditingChange = React.useCallback(
-    (editing: boolean): void => {
-      setWorkspaceTitleEditing(editing)
-      onWorkspaceTitleEditingChange?.(editing)
-      if (!editing && pendingWorkspaceTitleCloseRef.current) {
-        pendingWorkspaceTitleCloseRef.current = false
-        handleHoverOpenChange(false)
-      }
-    },
-    [handleHoverOpenChange, onWorkspaceTitleEditingChange]
-  )
-  const handleEffectiveHoverOpenChange = React.useCallback(
-    (next: boolean): void => {
-      if (!next && workspaceTitleEditing) {
-        pendingWorkspaceTitleCloseRef.current = true
-        return
-      }
-      pendingWorkspaceTitleCloseRef.current = false
-      handleHoverOpenChange(next)
-    },
-    [handleHoverOpenChange, workspaceTitleEditing]
-  )
+  const {
+    editing: workspaceTitleEditing,
+    onEditingChange: handleWorkspaceTitleEditingChange,
+    onOpenChange: handleEffectiveHoverOpenChange
+  } = useTitleEditingHold(handleHoverOpenChange, onWorkspaceTitleEditingChange)
   // Same rest-to-peek intent as agent activity rows so passing pointers don't flash the card.
   const hoverIntent = useActivityThreadHoverCardIntent({
     open: hoverOpen || workspaceTitleEditing,
@@ -97,18 +79,9 @@ export function WorktreeCardDetailsHover({
   const attachments = getWorkspaceAttachments(workspace ?? {})
   const linkedItemsFilter =
     linkedItems === 'reviews' || linkedItems === 'tasks' ? linkedItems : undefined
-  const showAttachmentCollection = Boolean(
-    linkedItems &&
-    (linkedItemsFilter
-      ? attachments.some((item) =>
-          linkedItemsFilter === 'reviews' ? item.type !== 'issue' : item.type === 'issue'
-        )
-      : attachments.length > 1 ||
-        (attachments.length === 1 &&
-          ((!issue && !linearIssue && !jiraIssue && !review) ||
-            // A stored review that is not the live one stays listed beside it.
-            (attachments[0].type !== 'issue' &&
-              getUnstoredLiveReviewRow(attachments, review, referenceDetails) !== null))))
+  const showAttachmentCollection = showsAttachmentCollection(
+    { workspace, referenceDetails, issue, linearIssue, jiraIssue, review },
+    linkedItems
   )
   const effectiveOpen = workspaceTitleEditing || (!contextMenuOpen && hoverOpen)
   const hasOpenedHover = useLatchedOpen(effectiveOpen)

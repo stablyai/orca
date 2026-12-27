@@ -16,16 +16,20 @@ export function SmartWorkspaceSourceTabs({
   onModeChange: (mode: WorkItemSourceSearch['mode']) => void
   inputRef?: React.RefObject<HTMLInputElement | null>
   tabsListRef?: React.RefObject<HTMLDivElement | null>
-  /** The start page names each source; its row draws the line under the tabs. */
+  /** The start page's search names each source, as quiet filters beside its field. */
   labelled?: boolean
 }): React.JSX.Element {
   const t = useTranslate()
+  // The page names a workspace elsewhere.
+  const modes = labelled
+    ? model.availableModes.filter(({ id }) => id !== 'text')
+    : model.availableModes
   // Why: the wrapper scrolls; TabsList and TabsTrigger own their own spacing and type.
   return (
     <div
       className={cn(
         'flex min-w-0 items-center gap-2 overflow-x-auto overflow-y-hidden',
-        !labelled && 'border-b border-border/40',
+        labelled ? 'py-1' : 'border-b border-border/40',
         'scrollbar-sleek'
       )}
     >
@@ -47,8 +51,7 @@ export function SmartWorkspaceSourceTabs({
             'auto.components.task.project.source.combobox.chooseSource',
             'Choose task source'
           )}
-          // Puts the first name in the field icon's column.
-          className={cn('justify-start', labelled && '-ml-0.5')}
+          className={cn('justify-start', labelled && 'gap-0.5')}
           onFocusCapture={(event) => {
             const previous = event.relatedTarget instanceof HTMLElement ? event.relatedTarget : null
             const list = event.currentTarget
@@ -58,14 +61,14 @@ export function SmartWorkspaceSourceTabs({
             }
           }}
         >
-          {model.availableModes.map(({ id, label, Icon }) =>
+          {modes.map(({ id, label, Icon }) =>
             labelled ? (
               <TabsTrigger
                 key={id}
                 value={id}
                 tabIndex={-1}
                 data-smart-name-mode={id}
-                className="flex-none"
+                className="flex-none font-normal after:hidden group-data-[variant=line]/tabs-list:data-[state=active]:bg-foreground/10 dark:group-data-[variant=line]/tabs-list:data-[state=active]:bg-foreground/12"
               >
                 {id === 'smart' ? t('startPage.allSources', 'All') : label}
               </TabsTrigger>
