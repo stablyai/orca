@@ -6,6 +6,7 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { removeTree } from '../../../../shared/file-write/windows-transient-lock-removal'
 import { installRealWorkerThreadChildProcesses } from '../../../worker-thread-child-process/worker-thread-child-process-real.test-fixtures'
 import { gitExecFileAsync } from '../../command-runner/git-exec-file'
+import { getDiff } from '../diffs/file-diff'
 import { readGitBlobAtOidPath } from '../diffs/git-blob-read'
 import { getBranchCompare } from './branch-compare'
 import { getBranchDiff } from './branch-diff'
@@ -69,6 +70,16 @@ describe('a compared commit Git cannot read', () => {
     await expect(
       getCommitDiff(repo, { commitOid: head, parentOid: parent, filePath: 'kept.txt' })
     ).rejects.toThrow('could not read')
+  })
+
+  it('does not show a tracked file as added when the index or HEAD names a missing blob', async () => {
+    const blob = await git(['rev-parse', 'HEAD:kept.txt'])
+    await rm(join(repo, '.git', 'objects', blob.slice(0, 2), blob.slice(2)))
+    await writeFile(join(repo, 'kept.txt'), 'edited\n')
+
+    await expect(getDiff(repo, 'kept.txt', false)).rejects.toThrow('could not read')
+    await git(['add', 'kept.txt'])
+    await expect(getDiff(repo, 'kept.txt', true)).rejects.toThrow('could not read')
   })
 
   it('keeps empty sides for absent paths, root commits and directories', async () => {
