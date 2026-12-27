@@ -86,12 +86,26 @@ describe('upsertTableSettingsInContent dotted multiline values', () => {
       model: { x: 1 },
       tui: { theme: 'dark' }
     })
-    expect(parseToml(upsertPromotedSettingsInContent('[model.sub]\nx = 1\n', updates))).toEqual({
-      model: { sub: { x: 1 } },
-      tui: { theme: 'dark' }
-    })
     expect(parseToml(upsertPromotedSettingsInContent('[[model]]\nx = 1\n', updates))).toEqual({
       model: [{ x: 1 }],
+      tui: { theme: 'dark' }
+    })
+
+    const granular = [
+      '[approval_policy.granular]',
+      'sandbox_approval = true',
+      'rules = false',
+      'mcp_elicitations = true',
+      ''
+    ].join('\n')
+    const approvalUpdates = new Map([
+      ['approval_policy', '"on-request"'],
+      ['tui.theme', '"dark"']
+    ])
+    expect(parseToml(upsertPromotedSettingsInContent(granular, approvalUpdates))).toEqual({
+      approval_policy: {
+        granular: { sandbox_approval: true, rules: false, mcp_elicitations: true }
+      },
       tui: { theme: 'dark' }
     })
   })
