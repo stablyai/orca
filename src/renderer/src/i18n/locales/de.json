@@ -6894,7 +6894,7 @@
           },
           "TerminalAgentSessionForkDialog": {
             "17fc841e59": "Kontext kopieren",
-            "0c8a8629b1": "Die Abzweigung erscheint als eigener Arbeitsbereich, nicht als untergeordneter Arbeitsbereich. Der neue Agent erhält ein begrenztes Protokoll als bearbeitbaren Entwurf.",
+            "0c8a8629b1": "Die Abzweigung erscheint als eigener Arbeitsbereich, nicht als untergeordneter Arbeitsbereich. Der neue Agent erhält ein begrenztes Transkript als bearbeitbaren Entwurf.",
             "620461df22": "Abzweigung auf oberster Ebene",
             "619b5a35d2": "Einen Arbeitsbereich auf oberster Ebene abzweigen und einen neuen Agenten-Tab mit dem erfassten Kontext starten.",
             "64e292e8e3": "Agentensitzung abzweigen",
@@ -23991,11 +23991,11 @@
         "loading": {
           "label": "Chat wird geladen",
           "title": "Unterhaltung wird geladen…",
-          "subtitle": "Das Agentenprotokoll wird gelesen."
+          "subtitle": "Das Agententranskript wird gelesen."
         },
         "error": {
           "title": "Unterhaltung konnte nicht geladen werden",
-          "subtitle": "Das Protokoll konnte nicht gelesen werden. Zurück zum Terminal wechseln, um weiterzuarbeiten."
+          "subtitle": "Das Transkript konnte nicht gelesen werden. Zurück zum Terminal wechseln, um weiterzuarbeiten."
         },
         "pairHost": "Einen Host koppeln, um den Chatverlauf des Agenten anzuzeigen.",
         "notAgent": {
@@ -25968,7 +25968,7 @@
       "metaWithAgent": "Von {{agent}} · {{session}} · Original bleibt unverändert",
       "meta": "{{session}} · Original bleibt unverändert",
       "modeLatestStatus": "Letzter Stand (empfohlen)",
-      "modeFullTranscript": "Vollständiges Protokoll",
+      "modeFullTranscript": "Vollständiges Transkript",
       "modeFullCost": "Langsamer und verbraucht mehr von deinem Plan oder API-Guthaben.",
       "startSessionSentence": "Sitzung starten"
     },
@@ -27392,7 +27392,7 @@
       "progressStarting": "Sitzungen werden gesucht…",
       "agentsInstruction": "Auch Agenten können darin suchen. Dazu einen Agenten bitten: „Finde die Sitzung, in der wir den Anmelde-Timeout behoben haben.“",
       "readyDescription": "Jede Agentensitzung auf diesem Computer kann jetzt anhand ihrer Gesprächsinhalte gefunden werden.",
-      "indexingDescription": "Orca liest frühere Agentenprotokolle ein, um sie durchsuchbar zu machen. Das kann einige Minuten dauern.",
+      "indexingDescription": "Orca liest frühere Agententranskripte ein, um sie durchsuchbar zu machen. Das kann einige Minuten dauern.",
       "indexingTitle": "Agentensitzungen werden indexiert",
       "readyTitle": "Sitzungssuche ist bereit",
       "continueInBackground": "Im Hintergrund fortfahren",
@@ -28001,7 +28001,7 @@
       "sortRelevance": "Relevanteste",
       "sortNewest": "Neueste",
       "sortResultsAriaLabel": "Ergebnisse sortieren: {{value0}}",
-      "remoteDisabled": "Die Suche ist auf diesem Computer deaktiviert. Dort die Indexierung von Protokollen aktivieren, um seine Sitzungen zu durchsuchen.",
+      "remoteDisabled": "Die Suche ist auf diesem Computer deaktiviert. Dort die Indexierung von Transkripten aktivieren, um seine Sitzungen zu durchsuchen.",
       "titleOnly": "Die Volltextsuche ist auf diesem Computer deaktiviert. Daher werden nur Sitzungstitel durchsucht.",
       "notReady": "Der Suchindex ist noch nicht bereit. In Kürze erneut versuchen.",
       "noService": "Die Suche ist auf diesem Computer nicht verfügbar. Möglicherweise ist ein Orca-Update oder eine Laufzeitumgebung mit Suchunterstützung erforderlich.",
@@ -28092,7 +28092,7 @@
     }
   },
   "aiVault": {
-    "antigravityReferenceDescription": "Setzt die Unterhaltung in einer neuen Antigravity-CLI-Unterhaltung mit diesem Protokoll als Referenz fort.",
+    "antigravityReferenceDescription": "Setzt die Unterhaltung in einer neuen Antigravity-CLI-Unterhaltung mit diesem Transkript als Referenz fort.",
     "searchHitSourceHost": "Auf {{value0}} gefunden",
     "antigravityIdeToCli": "IDE → CLI",
     "antigravity2ToCli": "2.0 → CLI",
@@ -28117,11 +28117,11 @@
       "openCodeDatabaseUnreadable": "Der Verlauf von {{label}} in {{name}} konnte nicht gelesen werden: {{detail}}",
       "openCodeWslDatabaseUnsupported": "{{label}}-Sitzungen innerhalb von WSL können noch nicht von Windows aus durchsucht werden.",
       "openCodeWriteAheadLogUnreadable": "Der Verlauf von {{label}} in {{name}} konnte nicht gelesen werden. Das Write-Ahead-Log lässt sich auf diesem Dateisystem nicht schreibgeschützt öffnen. {{label}} ordnungsgemäß beenden, damit das Log in die Datenbank geschrieben wird.",
-      "wslTranscriptFsSlow": "WSL-Protokolldateien sind vorübergehend nicht verfügbar, weil der Dateisystemzugriff zu lange dauert. In Kürze erneut versuchen oder Orca neu starten, falls das Problem anhält.",
-      "wslTranscriptFsCapacity": "Die Suche nach WSL-Protokolldateien ist vorübergehend nicht verfügbar, weil bereits zu viele Dateisystemanfragen warten. In Kürze erneut versuchen oder Orca neu starten, falls das Problem anhält.",
-      "wslTranscriptFsProcessFailed": "WSL-Protokolldateien sind vorübergehend nicht verfügbar, weil der Dateisystem-Hilfsprozess fehlgeschlagen ist ({{detail}}). In Kürze erneut versuchen oder Orca neu starten, falls das Problem anhält.",
-      "wslDistroNotRunning": "WSL-Protokolldateien sind nicht verfügbar, weil die WSL-Distribution „{{distro}}“ nicht läuft. Zum Starten ein Terminal darin öffnen.",
-      "wslDistroUnverifiable": "WSL-Protokolldateien sind nicht verfügbar, weil WSL nicht geantwortet hat, ob „{{distro}}“ läuft. In Kürze erneut versuchen.",
+      "wslTranscriptFsSlow": "WSL-Transkriptdateien sind vorübergehend nicht verfügbar, weil der Dateisystemzugriff zu lange dauert. Versuche es in Kürze erneut oder starte Orca neu, falls das Problem anhält.",
+      "wslTranscriptFsCapacity": "Die Suche nach WSL-Transkriptdateien ist vorübergehend nicht verfügbar, weil bereits zu viele Dateisystemanfragen warten. Versuche es in Kürze erneut oder starte Orca neu, falls das Problem anhält.",
+      "wslTranscriptFsProcessFailed": "WSL-Transkriptdateien sind vorübergehend nicht verfügbar, weil der Dateisystem-Hilfsprozess fehlgeschlagen ist ({{detail}}). Versuche es in Kürze erneut oder starte Orca neu, falls das Problem anhält.",
+      "wslDistroNotRunning": "WSL-Transkriptdateien sind nicht verfügbar, weil die WSL-Distribution „{{distro}}“ nicht läuft. Zum Starten ein Terminal darin öffnen.",
+      "wslDistroUnverifiable": "WSL-Transkriptdateien sind nicht verfügbar, weil WSL nicht geantwortet hat, ob „{{distro}}“ läuft. Versuche es in Kürze erneut.",
       "wslSessionsFromLastScan": "WSL konnte nicht geprüft werden; die Sitzungen stammen aus dem letzten Scan.",
       "scopePathsTruncated": "Nur die ersten {{limit}} Projektpfade wurden gescannt.",
       "invalidResultsSkipped_one": "{{count}} ungültiger Ergebniseintrag aus dem Verlauf der Agentensitzungen wurde übersprungen.",
