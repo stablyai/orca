@@ -6,6 +6,7 @@ export type MobileSessionBotItemsHostController = Pick<
   | 'route'
   | 'connection'
   | 'workspace'
+  | 'screenLayout'
   | 'tabState'
   | 'sheets'
   | 'dictationSettings'

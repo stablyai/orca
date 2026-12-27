@@ -31,7 +31,10 @@ type Screen = ReturnType<typeof useItemChatReturn> & {
   seq: { current: number }
   pending: { current: PendingSessionSelection | null }
   selected: { current: string | null }
+  /** A tab picked by hand, or moved to by the computer or a notification. */
   show: (tabId: string) => void
+  /** The tab a list from the host leaves showing. */
+  list: (tabId: string | null) => void
   setTabs: (tabs: MobileSessionTab[]) => void
   setFileChat: (tabId: string | null) => void
   health: MobileSessionTabsStreamHealth<SessionTabsResult, MobileSessionTab>
@@ -120,7 +123,11 @@ function mount(client: FakeRpcClient = createFakeRpcClient()): void {
       seq,
       pending,
       selected,
-      show: setActive,
+      show: (tabId) => {
+        seq.current += 1
+        setActive(tabId)
+      },
+      list: setActive,
       setTabs,
       setFileChat,
       health
@@ -144,6 +151,7 @@ function openChat(item: string, sessionId: string, lands = true): void {
     screen.rememberItemChat({
       tabId: screen.active,
       sessionId,
+      only: false,
       reopen: () => reopened.push(item)
     })
   })
@@ -192,7 +200,7 @@ it('forgets the item once another tab shows or its chat is gone, but not under a
     screen.show('second')
   })
   expect(screen.canReturnToItem).toBe(true)
-  // A tab picked by hand, or shown by the computer or a notification, even when the chat shows again.
+  // Even when the chat shows again.
   act(() => screen.show('first'))
   act(() => screen.show('second'))
   expect(screen.canReturnToItem).toBe(false)
@@ -200,6 +208,53 @@ it('forgets the item once another tab shows or its chat is gone, but not under a
   openChat('item', 'third')
   // /clear gives the same tab a new chat.
   act(() => screen.setTabs([TABS[0]!, TABS[1]!, chat('third', 'cleared')]))
+  expect(screen.canReturnToItem).toBe(false)
+})
+
+it('follows its chat to the id the host opened, only while that open is the newest', () => {
+  mount()
+  const started = { tabId: 'first', sessionId: null, only: false, reopen: () => {} }
+  act(() => screen.rememberItemChat(started))
+  act(() => {
+    screen.nameItemChat(started, 'third')
+    screen.show('third')
+  })
+  expect(screen.canReturnToItem).toBe(true)
+
+  openChat('newer', 'second', false)
+  act(() => {
+    screen.nameItemChat(started, 'first')
+    screen.show('second')
+  })
+  expect(screen.canReturnToItem).toBe(true)
+})
+
+it('keeps the item through tab lists nobody asked for', () => {
+  mount()
+  act(() => screen.list(null))
+  openChat('item', 'second', false)
+  act(() => screen.list('first'))
+  expect(screen.canReturnToItem).toBe(true)
+  act(() => screen.show('second'))
+
+  // A reconnect's empty or partial list, then the whole one.
+  act(() => {
+    screen.setTabs([TABS[0]!])
+    screen.list('first')
+  })
+  expect(screen.canReturnToItem).toBe(false)
+  act(() => {
+    screen.setTabs(TABS)
+    screen.list('second')
+  })
+  expect(screen.canReturnToItem).toBe(true)
+
+  // A closed chat picked again later is a new visit.
+  act(() => screen.setTabs([TABS[0]!]))
+  act(() => {
+    screen.setTabs(TABS)
+    screen.show('second')
+  })
   expect(screen.canReturnToItem).toBe(false)
 })
 
