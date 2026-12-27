@@ -3,47 +3,76 @@ import { claudeRecord, claudeText } from '../structured/journal/claude-structure
 import { claudeTokenUsage } from './claude-context-usage'
 
 type Fields = Record<string, unknown>
-const MAX_TRACKED_RESPONSES = 64
+type CountedResponse = { id: string | null; usage: AgentSessionTokenUsage | null; open: boolean }
+type ScopeResponses = { current?: CountedResponse; previous?: CountedResponse }
 
 /** Tokens each response adds, subagents included. One response repeats its usage over several frames. */
 export class ClaudeTokenSpend {
-  private readonly counted = new Map<string, AgentSessionTokenUsage>()
-  private readonly streaming = new Map<string, string>()
+  // Per agent, not per ID: gateways reuse an ID for later responses.
+  private readonly scopes = new Map<string, ScopeResponses>()
 
   observe(message: Fields): number {
+    const key = claudeText(message.parent_tool_use_id) ?? ''
     if (message.type === 'assistant') {
       const response = claudeRecord(message.message)
-      return this.add(claudeText(response?.id), response?.usage)
+      return this.add(this.responseOf(this.scope(key), claudeText(response?.id)), response?.usage)
     }
     if (message.type !== 'stream_event') {
       return 0
     }
     const event = claudeRecord(message.event)
-    const scope = claudeText(message.parent_tool_use_id) ?? ''
+    const scope = this.scope(key)
     if (event?.type === 'message_start') {
       const response = claudeRecord(event.message)
-      const id = claudeText(response?.id)
-      if (id) {
-        this.streaming.set(scope, id)
-      }
-      return this.add(id, response?.usage)
+      scope.previous = scope.current
+      scope.current = { id: claudeText(response?.id), usage: null, open: true }
+      return this.add(scope.current, response?.usage)
     }
-    if (event?.type === 'message_delta') {
-      return this.add(this.streaming.get(scope) ?? null, event.usage)
+    if (event?.type === 'message_delta' && scope.current?.open) {
+      return this.add(scope.current, event.usage)
     }
-    if (event?.type === 'message_stop') {
-      this.streaming.delete(scope)
+    if (event?.type === 'message_stop' && scope.current) {
+      scope.current.open = false
     }
     return 0
   }
 
-  private add(id: string | null, value: unknown): number {
+  private scope(key: string): ScopeResponses {
+    const known = this.scopes.get(key)
+    if (known) {
+      return known
+    }
+    const scope: ScopeResponses = {}
+    this.scopes.set(key, scope)
+    return scope
+  }
+
+  /** The response a whole-message frame repeats, or a new one when nothing streamed it. */
+  private responseOf(scope: ScopeResponses, id: string | null): CountedResponse | null {
+    if (!id) {
+      return null
+    }
+    const known = [scope.current, scope.previous].find((response) => response?.id === id)
+    if (known) {
+      return known
+    }
+    const response: CountedResponse = { id, usage: null, open: false }
+    if (scope.current?.open) {
+      scope.previous = response
+    } else {
+      scope.previous = scope.current
+      scope.current = response
+    }
+    return response
+  }
+
+  private add(response: CountedResponse | null, value: unknown): number {
     const usage = claudeTokenUsage(value)
-    if (!id || !usage) {
+    if (!response || !usage) {
       return 0
     }
-    const before = this.counted.get(id)
-    const next = before
+    const before = response.usage
+    response.usage = before
       ? {
           inputTokens: Math.max(before.inputTokens, usage.inputTokens),
           cacheCreationInputTokens: Math.max(
@@ -54,13 +83,7 @@ export class ClaudeTokenSpend {
           outputTokens: Math.max(before.outputTokens, usage.outputTokens)
         }
       : usage
-    this.counted.delete(id)
-    this.counted.set(id, next)
-    if (this.counted.size > MAX_TRACKED_RESPONSES) {
-      const [oldest] = this.counted.keys()
-      this.counted.delete(oldest)
-    }
-    return total(next) - (before ? total(before) : 0)
+    return total(response.usage) - (before ? total(before) : 0)
   }
 }
 

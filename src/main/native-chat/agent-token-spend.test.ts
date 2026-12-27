@@ -32,6 +32,26 @@ it('counts a Claude response once however many frames repeat its usage', () => {
   expect(added).toEqual([1011, 0, 6, 0, 199, 49])
 })
 
+it('counts a later Claude response that reuses an ID, and a slow one behind many others', () => {
+  const spend = new ClaudeTokenSpend()
+  const start = (id: string, parent: string | null = null) =>
+    spend.observe(
+      stream({ type: 'message_start', message: { id, usage: usage(10, 0, 1) } }, parent)
+    )
+  const finish = (output: number, parent: string | null = null) => {
+    const added = spend.observe(
+      stream({ type: 'message_delta', usage: { output_tokens: output } }, parent)
+    )
+    spend.observe(stream({ type: 'message_stop' }, parent))
+    return added
+  }
+  expect(start('slow', 'tool_1')).toBe(11)
+  for (let turn = 0; turn < 100; turn++) {
+    expect([start('reused'), finish(20)]).toEqual([11, 19])
+  }
+  expect(finish(50, 'tool_1')).toBe(49)
+})
+
 it('counts only new Codex use on a resumed thread', () => {
   const spend = new CodexTokenSpend()
   const frame = (threadId: string, total: number, last: number) => ({

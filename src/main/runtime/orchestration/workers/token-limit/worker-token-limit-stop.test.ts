@@ -3,7 +3,11 @@ import { formatOrcaSessionAddress } from '#shared/agent-session/identity/orca-se
 import { testOrcaSessionId } from '#shared/agent-session/identity/orca-session-address-test-fixture'
 import { workerTokenLimit } from '#shared/orchestration/workers/worker-token-limit'
 import { OrchestrationDb } from '../../db/orchestration-db'
-import { spendWorkerTokens, type StopLimitedWorker } from './worker-token-limit-stop'
+import {
+  spendWorkerTokens,
+  stopStartedWorkerAtLimit,
+  type StopLimitedWorker
+} from './worker-token-limit-stop'
 
 const COORDINATOR = testOrcaSessionId('8d2e4f60-1a3b-4c5d-9e7f-0a1b2c3d4e5f')
 const WORKER = testOrcaSessionId('3c1f7a2e-9b4d-4e6a-8f20-6d5b1c9e7a41')
@@ -11,7 +15,7 @@ const WORKER = testOrcaSessionId('3c1f7a2e-9b4d-4e6a-8f20-6d5b1c9e7a41')
 let db: OrchestrationDb
 afterEach(() => db.close())
 
-function startWorker(startOptions: Record<string, unknown>) {
+function startWorker(startOptions: Record<string, unknown>, ready = true) {
   db = new OrchestrationDb(':memory:')
   const run = db.runs.createRun({
     objective: 'o',
@@ -37,11 +41,14 @@ function startWorker(startOptions: Record<string, unknown>) {
     setupState: 'not_applicable',
     terminalOwnership: 'external'
   })
-  db.workerDispatches.markWorkerDispatchReady(dispatch.id)
+  const settleStart = () => db.workerDispatches.markWorkerDispatchReady(dispatch.id)
+  if (ready) {
+    settleStart()
+  }
   const stops: string[] = []
   const stop: StopLimitedWorker = async (id) => {
     stops.push(id)
-    const begun = db.workerStops.beginWorkerStop(id, 'epoch')
+    const begun = db.workerStops.beginWorkerStop(id, 'epoch', true)
     if (begun.disposition === 'already_settled') {
       return { state: begun.worker.state, alreadySettled: true }
     }
@@ -52,10 +59,17 @@ function startWorker(startOptions: Record<string, unknown>) {
   const worker = () => db.workerDispatches.getWorkerDispatch(dispatch.id)!
   const mail = () =>
     db.db
-      .prepare("SELECT payload FROM messages WHERE type = 'escalation' ORDER BY sequence")
+      .prepare('SELECT type, subject, body, payload FROM messages ORDER BY sequence')
       .all()
-      .map((row) => JSON.parse(String(row.payload)))
-  return { dispatch, spend, stops, worker, mail }
+      .map((row) => ({
+        type: row.type,
+        subject: row.subject,
+        body: row.body,
+        payload: JSON.parse(String(row.payload))
+      }))
+  const afterStart = () =>
+    stopStartedWorkerAtLimit(dispatch.id, { db, stopWorker: stop, notify: () => {} })
+  return { dispatch, spend, stops, worker, mail, settleStart, afterStart }
 }
 
 it('stops a worker once at its limit and tells the coordinator why', async () => {
@@ -71,20 +85,56 @@ it('stops a worker once at its limit and tells the coordinator why', async () =>
     tokenLimit: { max: 1000, used: 1050, reached: true }
   })
   expect(h.mail()).toMatchObject([
-    { stopReason: 'token_limit', maxTokens: 1000, usedTokens: 1050, dispatchId: h.dispatch.id }
+    {
+      type: 'escalation',
+      payload: {
+        stopReason: 'token_limit',
+        maxTokens: 1000,
+        usedTokens: 1050,
+        dispatchId: h.dispatch.id
+      }
+    }
   ])
 })
 
-it('tries again after a stop that failed', async () => {
+it('tries again after an unproven stop, and escalates only once', async () => {
   const h = startWorker({ tokenLimit: { max: 100, used: 0 } })
-  await h.spend(100, async () => {
-    throw new Error('kept open')
+  await h.spend(100, async (id) => {
+    db.workerStops.beginWorkerStop(id, 'epoch')
+    const { state, last_error } = db.workerStops.markWorkerStopUnknown(id, 'close not proven')
+    return { state, alreadySettled: false, lastError: last_error }
   })
-  expect(h.worker().state).toBe('ready')
+  expect(h.worker().state).toBe('stop_unknown')
   await h.spend(1)
   expect(h.worker().state).toBe('stopped')
   expect(workerTokenLimit(JSON.parse(h.worker().start_options))?.used).toBe(101)
-  expect(h.mail()).toHaveLength(2)
+  expect(h.mail().map(({ type }) => type)).toEqual(['escalation', 'status'])
+})
+
+it('stops a worker that reached its limit while it was starting', async () => {
+  const h = startWorker({ tokenLimit: { max: 100, used: 0 } }, false)
+  await h.spend(100)
+  expect(h.stops).toEqual([])
+  h.settleStart()
+  await h.afterStart()
+  expect(h.worker().state).toBe('stopped')
+})
+
+it('names helpers whose stop is unconfirmed', async () => {
+  const h = startWorker({ tokenLimit: { max: 100, used: 0 } })
+  const helper = { creatorDispatchId: h.dispatch.id, state: 'stop_unknown' }
+  await h.spend(100, async () => ({
+    state: 'stopped',
+    alreadySettled: false,
+    helpers: [
+      { ...helper, dispatchId: 'ctx_lost', outcome: 'unconfirmed', lastError: 'no answer' },
+      { ...helper, dispatchId: 'ctx_kept', outcome: 'kept_open' }
+    ]
+  }))
+  const [message] = h.mail()
+  expect(message.subject).toContain('helpers may still run')
+  expect(message.body).toContain('ctx_lost (no answer)')
+  expect(message.body).not.toContain('ctx_kept')
 })
 
 it('leaves a worker without a limit alone', async () => {

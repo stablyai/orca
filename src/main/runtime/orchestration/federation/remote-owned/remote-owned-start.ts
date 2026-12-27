@@ -38,7 +38,7 @@ import {
 } from '../../db/remote-owned/remote-placement-hold'
 import { openRemoteRunLink } from '../../db/remote-owned/remote-run-links'
 import { attemptHereRetriedOnServer, withQuestionLeftHere } from './remote-owned-local-retry'
-import { serverSupports } from './remote-owned-capabilities'
+import { serverSupports, serverSupportsNow } from './remote-owned-capabilities'
 import { callRemoteOwnedServer } from './remote-owned-calls'
 import { resendLostStart } from './resend-lost-start'
 import { resolveRemoteOwnedWorktreeLinkage } from '../cross-machine-child-parent'
@@ -91,7 +91,7 @@ export async function refuseUnsupportedTokenLimit(
 ): Promise<void> {
   if (
     maxTokens &&
-    !(await serverSupports(runtime, server, ORCHESTRATION_WORKER_TOKEN_LIMIT_RUNTIME_CAPABILITY))
+    !(await serverSupportsNow(runtime, server, ORCHESTRATION_WORKER_TOKEN_LIMIT_RUNTIME_CAPABILITY))
   ) {
     throw serverTokenLimitError(server.name)
   }

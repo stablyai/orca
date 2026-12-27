@@ -46,9 +46,12 @@ it('refuses a token limit an older server would silently drop', async () => {
   const server = { name: 'old', peerFingerprint: 'old' } as Parameters<
     typeof refuseUnsupportedTokenLimit
   >[1]
-  const start = (capabilities: string[], maxTokens?: number) =>
-    refuseUnsupportedTokenLimit(runtimeWith(capabilities), server, { maxTokens })
-  await expect(start([], 1000)).rejects.toThrow(/needs a newer Orca on 'old'/)
-  await start(['orchestration.worker-token-limit.v1'], 1000)
-  await start([])
+  const capabilities = ['orchestration.worker-token-limit.v1']
+  const runtime = runtimeWith(capabilities)
+  const start = (maxTokens?: number) => refuseUnsupportedTokenLimit(runtime, server, { maxTokens })
+  await start(1000)
+  // Downgraded since that start.
+  capabilities.length = 0
+  await expect(start(1000)).rejects.toThrow(/needs a newer Orca on 'old'/)
+  await start()
 })

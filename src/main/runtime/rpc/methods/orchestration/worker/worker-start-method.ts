@@ -1,4 +1,5 @@
 import { stopHelperAfterStart } from './worker-stop'
+import { enforceTokenLimitAfterStart } from './start/worker-start-token-limit'
 import { OrchestrationError } from '../../../../orchestration/orchestration-error'
 import type { z } from 'zod'
 import { notShared, type RpcContext } from '../../../core'
@@ -144,6 +145,9 @@ export async function startWorker(
     followUp
   })
   await stopHelperAfterStart(runtime, receipt, orchestrationMutation)
+  if (params.maxTokens) {
+    enforceTokenLimitAfterStart(runtime, receipt)
+  }
   const note = { itemUid: checked?.itemUid, chatLineage, terminal: params.terminal }
   void noteTerminalFallbackOnItem(runtime, note, receipt).catch(warnItemNote)
   const next = withKeepOpenDefault(runtime, params.worktree, withWorkerStartNext(receipt))

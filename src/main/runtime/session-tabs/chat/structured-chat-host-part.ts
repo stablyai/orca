@@ -95,7 +95,8 @@ export class StructuredChatHostPart implements StructuredChatHost {
     stopWorker: async (dispatchId) => {
       const { stopWorkerAndHelpers } =
         await import('../../rpc/methods/orchestration/worker/worker-stop')
-      return stopWorkerAndHelpers(this.deps.host.service, dispatchId, undefined)
+      // A chat still using tokens is still running, whatever an unproven stop concluded.
+      return stopWorkerAndHelpers(this.deps.host.service, dispatchId, undefined, true)
     }
   })
 

@@ -40,7 +40,8 @@ export type StopMutation = RpcContext['orchestrationMutation']
 export async function stopSingleWorker(
   runtime: OrcaRuntimeService,
   dispatchId: string,
-  orchestrationMutation: StopMutation
+  orchestrationMutation: StopMutation,
+  retryUnproven = false
 ): Promise<WorkerStopReceipt> {
   const db = runtime.getOrchestrationDb()
   const federated = db.federatedDispatches.getFederatedDispatch(dispatchId)
@@ -142,7 +143,7 @@ export async function stopSingleWorker(
     }
   }
 
-  const receipt = await stopLocalWorker(runtime, db, dispatchId)
+  const receipt = await stopLocalWorker(runtime, db, dispatchId, retryUnproven)
   const worker = db.workerDispatches.getWorkerDispatch(dispatchId)
   // A stop of a chat that is still starting reports once that start ends.
   if (!receipt.alreadySettled && worker?.state !== 'stopping' && isFencedByStop(worker)) {
@@ -154,10 +155,11 @@ export async function stopSingleWorker(
 async function stopLocalWorker(
   runtime: OrcaRuntimeService,
   db: OrchestrationDb,
-  dispatchId: string
+  dispatchId: string,
+  retryUnproven: boolean
 ): Promise<WorkerStopReceipt> {
   const awaitingAgent = isWorkerAwaitingAgent(db.workerDispatches.getWorkerDispatch(dispatchId))
-  const begun = db.workerStops.beginWorkerStop(dispatchId, runtime.getRuntimeId())
+  const begun = db.workerStops.beginWorkerStop(dispatchId, runtime.getRuntimeId(), retryUnproven)
   cancelWorkerStartWait(dispatchId)
   if (begun.disposition === 'already_settled') {
     return settledReceipt(dispatchId, begun.worker.state)

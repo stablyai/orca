@@ -33,10 +33,11 @@ export const ORCHESTRATION_WORKER_STOP_METHODS = [
 export function stopWorkerAndHelpers(
   runtime: OrcaRuntimeService,
   dispatchId: string,
-  mutation: StopMutation
+  mutation: StopMutation,
+  retryUnproven = false
 ): Promise<WorkerStopReceipt> {
   return dedupeWorkerStop(runtime, dispatchId, async () => {
-    const stopped = await stopSingleWorker(runtime, dispatchId, mutation)
+    const stopped = await stopSingleWorker(runtime, dispatchId, mutation, retryUnproven)
     const db = runtime.getOrchestrationDb()
     // An unproven stop whose process is gone ends its worker as abandoned.
     const ended =

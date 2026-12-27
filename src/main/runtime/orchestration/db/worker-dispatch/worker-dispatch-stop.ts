@@ -52,9 +52,11 @@ export class WorkerStopStore extends OrchestrationStore {
       .map((row) => String(row.id))
   }
 
+  /** `retryUnproven`: the worker showed it still runs after a stop nobody could prove. */
   beginWorkerStop(
     dispatchId: string,
-    runtimeEpoch: string
+    runtimeEpoch: string,
+    retryUnproven = false
   ):
     | { disposition: 'stopping'; worker: WorkerDispatchRow; dispatch: DispatchContextRow }
     | { disposition: 'already_settled'; worker: WorkerDispatchRow; dispatch: DispatchContextRow }
@@ -84,7 +86,11 @@ export class WorkerStopStore extends OrchestrationStore {
         }
         refuseStopWhileKeptOpen(this.orchestration, dispatchId)
         // A different runtime epoch may retry a stranded stop; this epoch must preserve its in-flight stopping verdict for the exit event.
-        if (!isWorkerStoppable(worker) && !isStopStrandedByAnotherRuntime(worker, runtimeEpoch)) {
+        if (
+          !isWorkerStoppable(worker) &&
+          !isStopStrandedByAnotherRuntime(worker, runtimeEpoch) &&
+          !(retryUnproven && worker.state === 'stop_unknown')
+        ) {
           throw new OrchestrationError(
             'dispatch_inactive',
             `Dispatch ${dispatchId} cannot stop from ${worker.state}.`
