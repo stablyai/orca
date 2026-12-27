@@ -1,3 +1,4 @@
+import { monotonicNow } from '#shared/concurrency/deadline-settle-notifier'
 import type { UpdaterSettings } from '../lifecycle/updater-settings'
 import {
   AUTO_UPDATE_CHECK_INTERVAL_MS,
@@ -5,6 +6,28 @@ import {
   MAX_AUTO_UPDATE_RETRY_INTERVAL_MS,
   TEAM_POLICY_CHECK_RETRY_MS
 } from '../lifecycle/updater-state'
+
+export class DailyUpdateCheckSchedule {
+  private rollback: { lastCheckAt: number; wall: number; elapsed: number } | undefined
+
+  remainingMs(lastCheckAt: number | null, now = Date.now(), elapsedNow = monotonicNow()): number {
+    if (lastCheckAt !== this.rollback?.lastCheckAt) {
+      this.rollback =
+        lastCheckAt !== null && lastCheckAt > now
+          ? { lastCheckAt, wall: now, elapsed: elapsedNow }
+          : undefined
+    }
+    if (lastCheckAt === null) {
+      return 0
+    }
+    const rollback = this.rollback
+    // Wall time covers suspend when the monotonic clock pauses.
+    const ageMs = rollback
+      ? Math.max(now - rollback.wall, elapsedNow - rollback.elapsed)
+      : now - lastCheckAt
+    return Math.max(0, AUTO_UPDATE_CHECK_INTERVAL_MS - ageMs)
+  }
+}
 
 /** The timer for the next automatic check, and how far failures have pushed it back. */
 export class UpdateCheckSchedule {
@@ -14,7 +37,7 @@ export class UpdateCheckSchedule {
 
   constructor(
     private readonly updater: {
-      settings: UpdaterSettings
+      settings: Pick<UpdaterSettings, 'areBackgroundChecksEnabled' | 'saveLastCheckAt'>
       runBackgroundCheck: () => boolean
     }
   ) {}
