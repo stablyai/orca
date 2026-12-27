@@ -186,7 +186,7 @@ export async function setupMainOwnedWorkspace(
   const { records } = runtime.parts
   const handleOf = (ptyId: string): string => records.issuePtyHandle(records.ptysById.get(ptyId)!)
   let frames = 0
-  runtime.subscribeWorkspaceLayouts(() => {
+  runtime.parts.layout.subscribeWorkspaceLayouts(() => {
     frames += 1
   })
   return {

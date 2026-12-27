@@ -14,6 +14,7 @@ import {
   formatTelegramWorkspaceRef,
   parseTelegramRef,
   resolveTelegramHost,
+  telegramLinkProblem,
   type TelegramActionHost
 } from './telegram-action-refs'
 import {
@@ -191,22 +192,33 @@ function personRef(host: TelegramActionHost, links: readonly Link[], written: st
   )
 }
 
-async function groupRef(host: TelegramActionHost, links: readonly Link[], written: string) {
+async function groupRef(
+  host: TelegramActionHost,
+  bot: Bot,
+  links: readonly Link[],
+  written: string
+) {
   const groups = await Promise.all(
     links.flatMap(({ id, client }) =>
       host.stateStore.listGroupChats(id).map(async (chatId) => {
         const chat = await chatOf(client, chatId)
-        return { value: formatTelegramChatRef(id, chatId), name: chat?.title, chat }
+        return { id, value: formatTelegramChatRef(id, chatId), name: chat?.title, chat }
       })
     )
   )
-  return onlyMatch(
+  const unanswered = groups.filter(({ chat }) => chat === undefined)
+  const found = onlyMatch(
     groups.filter(({ name }) => name?.toLowerCase() === written.toLowerCase()),
     written,
-    groups.some(({ chat }) => chat === undefined)
+    unanswered.length > 0
       ? NO_ANSWER
       : `No Telegram group the bot has seen is called "${written}". Add the bot to it, send a message there, then try again.`
   )
+  // One of them may have the same name. A dead connection never answers, and hears nothing.
+  if (unanswered.some(({ id }) => !telegramLinkProblem(host, bot, id)?.dead)) {
+    throw new Error(NO_ANSWER)
+  }
+  return found
 }
 
 const linksOf = (host: TelegramActionHost, bot: Bot): Link[] =>
@@ -265,7 +277,7 @@ export async function telegramTriggerRef(
     return await topicOf(links, written)
   }
   if (!written.startsWith('telegram:')) {
-    return await groupRef(host, links, written)
+    return await groupRef(host, bot, links, written)
   }
   const ref = parseTelegramRef(written)
   const link = links.find(({ id }) => id === ref?.telegramBotId)

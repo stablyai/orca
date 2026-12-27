@@ -109,8 +109,8 @@ async function findPullRequestByHead(
   })
   // Servers without the filter ignore `head`. An empty list is authoritative either way.
   const first = list[0]
-  // A recent comment on an old merge can push the open PR past the one-item limit.
-  if (first?.merged) {
+  // A recent comment on an old merged or closed PR can push the open PR past the one-item limit.
+  if (first && (first.merged || first.state?.trim().toLowerCase() === 'closed')) {
     return undefined
   }
   return first === undefined ? null : matchesBranch(first, branch) ? first : undefined

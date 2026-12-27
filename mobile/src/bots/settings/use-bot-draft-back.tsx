@@ -2,6 +2,7 @@ import { createContext, useContext, useLayoutEffect, useState, type RefObject } 
 import type { BotMemoryFact } from '../../../../src/shared/bot-memory-lines'
 import { ConfirmModal } from '../../components/sheets/ConfirmModal'
 import { useMobileTranslation } from '../../i18n/use-mobile-translation'
+import { useRouteShown } from '../../navigation/route-shown'
 import { useBackClaim, type BackClaim } from '../../navigation/use-back-claim'
 
 export const BotDraftBackContext = createContext<RefObject<BackClaim> | null>(null)
@@ -15,6 +16,7 @@ export function useBotDraftBack(
   closeCleanFact?: () => void
 ) {
   const t = useMobileTranslation()
+  const shown = useRouteShown()
   const slot = useContext(BotDraftBackContext)
   const [asking, setAsking] = useState(false)
   const back = () => {
@@ -32,7 +34,7 @@ export function useBotDraftBack(
   }
   useBackClaim(dirty || closeCleanFact ? back : null)
   useLayoutEffect(() => {
-    if (!slot || !dirty) {
+    if (!slot || !shown || !dirty) {
       return
     }
     slot.current = back

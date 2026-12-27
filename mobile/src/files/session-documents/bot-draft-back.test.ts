@@ -4,6 +4,7 @@ import { act, create, type ReactTestRenderer } from 'react-test-renderer'
 import { afterEach, expect, it, vi } from 'vitest'
 import { BotDraftBackContext, useMemoryDrafts } from '../../bots/settings/use-bot-draft-back'
 import { createPageBackConsumers } from '../../mobile-web-shell/bridge/page-lifecycle/page-back-consumers'
+import { RouteShownContext } from '../../navigation/route-shown'
 import { mountFixture } from '../../test-support/rpc-recording/react-mounting/recorder-fixture-shape'
 import { useMobileSessionFileActions } from './use-mobile-session-file-actions'
 
@@ -34,6 +35,7 @@ let renderer: ReactTestRenderer
 let session: ReturnType<typeof useMobileSessionFileActions>
 let memory: ReturnType<typeof useMemoryDrafts>
 let saving: (busy: boolean) => void
+let showEditor: (shown: boolean) => void
 
 function Editor() {
   const [busy, setBusy] = useState(false)
@@ -55,7 +57,7 @@ function mount(only: boolean) {
       activeSessionTabIdRef: { current: chat.id },
       tabSwitchSeqRef: { current: 0 }
     },
-    selection: { activeSessionTab: chat },
+    selection: { activeSessionTab: chat, linkTabRef: { current: { pageId: null, onShow: null } } },
     tabSwitching: {},
     feedback: {},
     nativeChat: { nativeChatSendError: {} },
@@ -72,9 +74,13 @@ function mount(only: boolean) {
     }
   })
   function Session() {
+    const [shown, setShown] = useState(true)
+    showEditor = setShown
     session = useMobileSessionFileActions(scope)
     const provider = BotDraftBackContext.Provider
-    return createElement(provider, { value: session.botDraftBack }, createElement(Editor))
+    const route = RouteShownContext.Provider
+    const editor = createElement(route, { value: shown }, createElement(Editor))
+    return createElement(provider, { value: session.botDraftBack }, editor)
   }
   act(() => {
     renderer = create(createElement(Session))
@@ -121,6 +127,23 @@ it.each([true, false])('guards Back after docking (Activity=%s)', (only) => {
     session.closeActivityItem(pop, leave)
     expect(history).toEqual(['item', 'pop', 'draft'])
   }
+})
+
+it('returns to the Activity item while the canceled editor is still sliding away', () => {
+  const history = mount(true)
+  act(() => {
+    session.handleBack()
+  })
+  expect(memory.guard.prompt).not.toBeNull()
+  act(() => memory.guard.prompt!.props.onCancel())
+  // PushLevels hides the outgoing editor before unmounting it.
+  act(() => showEditor(false))
+  expect(memory.quickAdd).toBe('basil')
+  act(() => {
+    session.handleBack()
+  })
+  expect(history).toEqual(['item'])
+  expect(memory.guard.prompt).toBeNull()
 })
 
 it('protects Quick Add behind an edited fact and through a failed save', () => {

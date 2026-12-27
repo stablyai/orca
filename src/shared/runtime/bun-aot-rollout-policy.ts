@@ -34,14 +34,10 @@ export const BUN_AOT_STAGED_HELPERS = [
   'windows-daemon-v3',
   // The server on SSH Linux hosts, whatever the desktop's own platform.
   'linux-server',
+  // The same server on arm64 hosts, which ramp apart.
+  'linux-server-arm64',
   // That server's terminals, once it runs on Bun itself.
   'linux-server-daemon',
-  // The program that runs hook and browser relays in WSL distros.
-  'guest-helpers',
-  // The same program's tasks that work on the user's agent settings and accounts there.
-  'guest-data-helpers',
-  // Its tasks that move the user's conversations into the shared folder.
-  'guest-history-helpers',
   // Not a Bun helper: xterm's faster parser for terminals that Node runs.
   'node-terminal-fast-path'
 ] as const
@@ -56,10 +52,8 @@ export const BUN_AOT_HELPERS_OFF_WITHOUT_POLICY: ReadonlySet<BunAotStagedHelper>
   'macos-daemon-v3',
   'windows-daemon-v3',
   'linux-server',
+  'linux-server-arm64',
   'linux-server-daemon',
-  'guest-helpers',
-  'guest-data-helpers',
-  'guest-history-helpers',
   'node-terminal-fast-path'
 ])
 

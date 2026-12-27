@@ -1,10 +1,10 @@
-import { MEDIA_FILE_MIME_TYPES } from '../../../shared/file-preview/media-mime-types'
+import { MEDIA_FILE_MIME_TYPES } from '#shared/file-preview/media-mime-types'
 import {
   DOC_PREVIEW_FILE_CHANGED_MESSAGE,
   DOC_PREVIEW_MAX_BINARY_BYTES,
   DOC_PREVIEW_MAX_TEXT_BYTES,
   type DocPreviewFileChunk
-} from '../../../shared/document-preview/doc-preview-file-access'
+} from '#shared/document-preview/doc-preview-file-access'
 import { callRuntimeEnvironment } from '../../runtime/environments/requests/runtime-environment-transport-routing'
 import { getRuntimeEnvironmentRegistryRoot } from '../../runtime/environments/catalog/runtime-environment-registry-root'
 import { getDocPreviewGrant, type DocPreviewGrant } from './doc-preview-grant-registry'

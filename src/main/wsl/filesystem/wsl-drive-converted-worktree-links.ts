@@ -15,8 +15,14 @@ import { checkWorktreeFolder } from '../../git/worktrees/removal/worktree-git-fi
 import { WorktreeLinksUnreadableError } from '../../git/worktrees/removal/worktree-prune-guard'
 import {
   repairWslDriveProjectWorktrees,
+  withoutDistroWorktrees,
   type WslDriveProjectRepairDeps
 } from './wsl-drive-project-worktree-repair'
+import {
+  askDistroFolder,
+  readRunningDistroDriveMounts,
+  windowsDrivePathOf
+} from './wsl-drive-unc-mounts'
 import {
   applyWslDriveUncWorktreeLinks,
   nodeWorktreeLinkIo,
@@ -35,13 +41,15 @@ export type ConvertedWorktreeLinkDeps = Omit<WslDriveProjectRepairDeps, 'getProj
 }
 
 /** A drive mapped into a distro is never read: it would start that distro. */
-function guardedPlanDeps(deps: ConvertedWorktreeLinkDeps) {
+export function guardedWorktreeLinkPlanDeps(deps: ConvertedWorktreeLinkDeps) {
   const io = deps.worktreeLinkIo ?? nodeWorktreeLinkIo
   const checkFolder = deps.checkFolder ?? checkWorktreeFolder
   const mapped = (path: string): boolean => deps.driveMapsIntoWsl?.(path) === true
   return {
     runWindowsGit: deps.runWindowsGit,
     readWorktreeRecords: deps.readWorktreeRecords,
+    drivePathOf: deps.drivePathOf,
+    askDistroFolder: deps.askDistroFolder,
     checkFolder: (path: string) =>
       mapped(path) ? Promise.resolve({ state: 'unreadable' as const }) : checkFolder(path),
     driveRootExists: (path: string) =>
@@ -54,11 +62,45 @@ export async function convertedWslAuthoredWorktreePaths(
   deps: ConvertedWorktreeLinkDeps,
   repoPath: string
 ): Promise<string[]> {
-  const plan = await planWslDriveUncWorktreeLinks(guardedPlanDeps(deps), repoPath)
+  const plan = await planWslDriveUncWorktreeLinks(guardedWorktreeLinkPlanDeps(deps), repoPath)
   return [
     ...plan.links.map((link) => link.record.from.replace(/\/\.git$/, '')),
     ...plan.blocked.map((record) => record.path)
   ]
+}
+
+/** Repair by what the project's running distro says of each path; it is never started for this. */
+export async function repairWorktreesAsDistroMounts(
+  deps: ConvertedWorktreeLinkDeps,
+  request: WslDriveProjectWorktreeRepairRequest,
+  /** Null when the project runs on Windows or its distro is gone. */
+  distro: string | null
+): Promise<WslWorktreeRepairResult> {
+  if (!distro) {
+    return repairWslDriveProjectWorktreesForRuntime(deps, request)
+  }
+  const mounts = await readRunningDistroDriveMounts(distro)
+  if (Array.isArray(mounts)) {
+    return repairWslDriveProjectWorktreesForRuntime(
+      {
+        ...deps,
+        drivePathOf: (path) => windowsDrivePathOf(path, mounts),
+        askDistroFolder: (...paths) => askDistroFolder(distro, ...paths, mounts)
+      },
+      request
+    )
+  }
+  // Unasked, the distro may have any of them itself, so all are left alone.
+  const result = await repairWslDriveProjectWorktreesForRuntime(
+    { ...deps, drivePathOf: () => null },
+    request
+  )
+  if (result.outcome !== 'repaired' || !result.skipped) {
+    return result
+  }
+  return mounts === 'stopped'
+    ? { outcome: 'distro-stopped', distro }
+    : { outcome: 'failed', detail: 'distro-unverifiable' }
 }
 
 /** Repair on the user's click: the pair rewrite for a project on Git for Windows, else Git's own. */
@@ -93,26 +135,31 @@ async function repairWorktreesForRuntime(
   ) {
     return { outcome: 'failed', detail: 'repo-not-in-project' }
   }
-  const plan = await planWslDriveUncWorktreeLinks(guardedPlanDeps(deps), repo.path)
-  if (plan.blocked.length > 0) {
-    return { outcome: 'blocked', createdBy: 'wsl-git', records: plan.blocked }
+  const plan = await planWslDriveUncWorktreeLinks(guardedWorktreeLinkPlanDeps(deps), repo.path)
+  const { blocked, skipped } = withoutDistroWorktrees(plan.blocked)
+  const left = skipped.length > 0 ? { skipped } : {}
+  if (blocked.length > 0) {
+    return { outcome: 'blocked', createdBy: 'wsl-git', records: blocked }
   }
   if (plan.links.length === 0) {
-    return { outcome: 'repaired', repaired: 0 }
+    return { outcome: 'repaired', repaired: 0, ...left }
   }
   // Per pair, only sides still reading as WSL Git wrote them; already-converted pairs aren't planned.
   const { written } = await applyWslDriveUncWorktreeLinks(plan.links, deps.worktreeLinkIo)
   if (written === plan.links.length) {
-    return { outcome: 'repaired', repaired: written }
+    return { outcome: 'repaired', repaired: written, ...left }
   }
   // Trust the records: a locked pair, or one changed since the plan, may still name a Linux path.
-  const remaining = await convertedWslAuthoredWorktreePaths(deps, repo.path)
+  const remaining = (await convertedWslAuthoredWorktreePaths(deps, repo.path)).filter(
+    (path) => !skipped.includes(path)
+  )
   if (written === 0 && remaining.length > 0) {
     return { outcome: 'failed', detail: 'links-unchanged' }
   }
   return {
     outcome: 'repaired',
     repaired: written,
-    ...(remaining.length > 0 ? { remaining } : {})
+    ...(remaining.length > 0 ? { remaining } : {}),
+    ...left
   }
 }
