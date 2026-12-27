@@ -33,8 +33,9 @@ Locally, `react-compiler-compat` caches per-file results in the clone's Git dire
 `ORCA_REACT_COMPILER_RATCHET_CACHE=0` to turn it off. `lint:ast-grep-gates` does the same under
 `orca-cache/ast-grep-v1/`; `ORCA_AST_GREP_CACHE=0` turns that off.
 
-When they run several ratchets, `run-ratchets.mjs` and `check:changed` read the tree once into a temporary file. Read sources through
-`readTrackedSources*` in `ratchet-baseline.mjs` to use it; the file is deleted when the run ends.
+When they run several ratchets, `run-ratchets.mjs` and `check:changed` read the tree once into a temporary
+file. Read sources through `readTrackedSources*` in `ratchet-baseline.mjs` to use it; the file is deleted when
+the run ends.
 
 ## Strict checks
 
