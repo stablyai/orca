@@ -20,6 +20,7 @@ import {
 } from '../../../workspaces/removal/worktree-removal-safety'
 import { listWorktreeGraphSharedStrict } from '../catalog/worktree-scan-cache'
 import { assertWorktreeCleanForRemoval } from './worktree-removal-preflight'
+import { restoreHalfDeletedCheckout } from './half-deleted-checkout-restore'
 import { getErrorCode, type RemoveWorktreeOptions } from '../worktree-operation-options'
 
 export function usesNativeWindowsRemoval(path: string, options: { wslDistro?: string }): boolean {
@@ -53,9 +54,18 @@ export async function removeWindowsCheckout(
 ): Promise<void> {
   let pinnedMarker = options.expectedMarker
   let forbidMarker = options.forbidAnyMarker ?? false
+  let deleting = false
+  // Without force the checkout was clean before the first delete, so every file missing now was ours.
+  const restoreFailedDelete = async (passFailed = true): Promise<void> => {
+    if (passFailed && deleting && !force) {
+      deleting = false
+      await restoreHalfDeletedCheckout(root, pinnedMarker, options)
+    }
+  }
   await removeHostCheckout(
     root,
     async (checkClean) => {
+      await restoreFailedDelete(checkClean)
       if (pinnedMarker === undefined && !forbidMarker) {
         const initial = await readCheckoutMarkerState(root, options)
         if (initial.kind === 'file') {
@@ -94,13 +104,17 @@ export async function removeWindowsCheckout(
         if (current.kind !== 'file' || current.identity !== pinnedMarker) {
           throw differentCheckoutAtPathError(root)
         }
+        deleting = true
         return true
       }
       const markerMissing = await nativeWindowsMarkerMissing(root, options)
       throwIfSignalAborted(options.checkoutDeleteSignal)
       return !markerMissing
     }
-  )
+  ).catch(async (error: unknown) => {
+    await restoreFailedDelete()
+    throw error
+  })
 }
 
 /** Share ordinary refusal before either entrypoint publishes a retry or tears down resources. */

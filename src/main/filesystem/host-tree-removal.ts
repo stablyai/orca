@@ -4,7 +4,8 @@ import { getErrorCode } from '../git/worktrees/worktree-operation-options'
 import { readCheckoutMarkerFile } from './checkout-marker-file'
 import { differentCheckoutAtPathError } from '../../shared/worktree/removal/removal'
 import { join, win32 } from 'node:path'
-import { lstat, lstatBigInt, readdir, rename, rm, rmdir, unlink } from './asar-transparent-fs'
+import { lstat, lstatBigInt, readdir, rm, rmdir, unlink } from './asar-transparent-fs'
+import { assertNothingHeldOnWindows } from './windows-held-entry'
 import { isWindowsAbsolutePathLike } from '../../shared/file-access/cross-platform-path'
 import { isWslUncPath } from '../../shared/file-access/wsl-paths'
 import { removeTree } from '../../shared/file-write/windows-transient-lock-removal'
@@ -70,19 +71,6 @@ async function deleteHostChildren(root: string, names: readonly string[]): Promi
   }
 }
 
-/** Windows empties a folder that is a process's working directory but cannot remove it; a same-name rename fails first. */
-async function assertRootNotHeldOnWindows(root: string): Promise<void> {
-  if (process.platform !== 'win32') {
-    return
-  }
-  await rename(root, root).catch((error: unknown) => {
-    // Files open inside the folder give EPERM; deleting those can still succeed.
-    if (getErrorCode(error) === 'EBUSY') {
-      throw error
-    }
-  })
-}
-
 function orNullIfMissing<T>(promise: Promise<T>): Promise<T | null> {
   return promise.catch((error: unknown) => {
     const code = getErrorCode(error)
@@ -138,6 +126,8 @@ export async function removeHostCheckout(
         if (markerGone) {
           await authorize(false)
         } else {
+          // Before the clean check, so a long walk leaves no gap for an edit between that check and the delete.
+          await assertNothingHeldOnWindows(root)
           markerGone = !(await authorize(true))
           if (!markerGone) {
             const currentRoot = await inspectHostDirectoryRoot(root, targetPath, initialRoot)
@@ -153,7 +143,6 @@ export async function removeHostCheckout(
               markerGone = !(await verifyBeforeChildDelete())
             }
             if (!markerGone) {
-              await assertRootNotHeldOnWindows(root)
               await deleteHostChildren(root, names)
               // Child promises settled; their internal Node sibling walks may still be running.
               markerGone = !(await authorize(false))
