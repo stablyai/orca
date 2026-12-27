@@ -10,7 +10,6 @@ import { cleanupTestRepository } from '../../global-teardown'
 import { waitForActivePanePtyId } from '../../terminal/input/terminal'
 import { getTerminalContent } from '../../terminal/layout/terminal-pane-identity'
 import { execInTerminal } from '../../terminal/layout/terminal-pane-operations'
-import { createTerminalTabFromMenu } from '../../terminal/layout/terminal-tab-menu'
 
 const OUT = path.join(process.cwd(), 'proof')
 const say = (line: string) => {
@@ -49,6 +48,18 @@ const shot = (page: Page, name: string) => page.screenshot({ path: path.join(OUT
 
 const wait = (ms: number) => new Promise((r) => setTimeout(r, ms))
 const HELD = /could not start:[^\n]*/
+
+const closeCards = async (page: Page) => {
+  for (let i = 0; i < 5; i += 1) {
+    for (const name of ['Not now', 'Got it', 'Dismiss setup scripts']) {
+      const button = page.getByRole('button', { name, exact: true }).last()
+      if (await button.isVisible()) {
+        await button.click({ timeout: 3000 }).catch(() => undefined)
+      }
+    }
+    await wait(1000)
+  }
+}
 
 type Scenario = {
   name: string
@@ -120,16 +131,24 @@ for (const scenario of SCENARIOS) {
       note(`first session: pty ${pty}, shell ${oldShell}, output there=${(await getTerminalContent(first)).includes(marker)}`)
       await quit()
       if (scenario.oldDaemon === 'dead') {
+        // Put the record back: a crashed daemon leaves it behind, a clean stop removes it.
+        const records = fs
+          .readdirSync(daemonDir)
+          .filter((f) => f.endsWith('.pid'))
+          .map((f) => [path.join(daemonDir, f), fs.readFileSync(path.join(daemonDir, f), 'utf8')])
         await cleanupE2EDaemons(session.userDataDir)
         await wait(2000)
+        for (const [file, content] of records) {
+          fs.writeFileSync(file, content)
+        }
       }
       note(`old shell alive=${alive(oldShell)}; folder: ${fs.readdirSync(daemonDir).join(' ')}`)
       if (scenario.block === 'folder') {
         fs.renameSync(daemonDir, aside)
         fs.writeFileSync(daemonDir, 'blocked')
       } else {
-        const token = fs.readdirSync(daemonDir).find((f) => /^daemon-v\d+\.token$/.test(f)) ??
-          `${fs.readdirSync(daemonDir).find((f) => /^daemon-v\d+\.pid$/.test(f))!.replace('.pid', '')}.token`
+        const version = fs.readdirSync(daemonDir).map((f) => /^daemon-v(\d+)\./.exec(f)?.[1]).find(Boolean)
+        const token = `daemon-v${version}.token`
         fs.rmSync(path.join(daemonDir, token), { force: true })
         fs.mkdirSync(path.join(daemonDir, token, 'blocked'), { recursive: true })
       }
@@ -147,8 +166,11 @@ for (const scenario of SCENARIOS) {
       await expect.poll(() => log.includes('STARTUP FAILED'), { timeout: 90_000 }).toBe(true)
       await readTab(page, 'failed start')
       proofLines('failed start')
+      const failedTab = await waitForActivePanePtyId(page, 3000).catch(() => 'no terminal')
+      note(`tab during the failed start: ${failedTab}`)
       unblock()
       const retry = async (when: string) => {
+        await closeCards(page)
         const button = page.getByRole('button', { name: 'Retry', exact: true }).first()
         if (await button.isVisible()) {
           await button.click({ timeout: 5000 }).catch((e) => note(`retry click failed ${String(e).slice(0, 200)}`))
