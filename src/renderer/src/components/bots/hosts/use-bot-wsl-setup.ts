@@ -20,6 +20,8 @@ export type BotWslSetupState =
       stage: BotWslSetupStage | null
       /** What the add waits for, such as another install's lock. */
       wait: string | null
+      /** `wait` is the Node download, which can outlast the card's usual estimate. */
+      downloading: boolean
     }
   /** The host exists; New bot is learning its agents. */
   | { phase: 'finding-agents'; distro: WslHostDistro; environmentId: string }
@@ -87,7 +89,10 @@ export function useBotWslSetup(
           ? {
               ...previous,
               stage: laterBotWslSetupStage(previous.stage, progress.stage),
-              wait: wslHostStatusDetailMessage(progress)
+              wait: wslHostStatusDetailMessage(progress),
+              downloading:
+                progress.detailCode === 'downloadingNode' ||
+                progress.detailCode === 'downloadingNodeSized'
             }
           : previous
       )
@@ -111,7 +116,7 @@ export function useBotWslSetup(
     (distro: WslHostDistro): void => {
       generation.current += 1
       const current = generation.current
-      setState({ phase: 'running', distro, stage: null, wait: null })
+      setState({ phase: 'running', distro, stage: null, wait: null, downloading: false })
       const settle = (next: BotWslSetupState): void => {
         if (generation.current === current) {
           setState(next)

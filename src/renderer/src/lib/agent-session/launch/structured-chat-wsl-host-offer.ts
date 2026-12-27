@@ -1,5 +1,6 @@
 // A chat refused in a Windows-opened WSL folder runs once its project moves onto a WSL host.
 
+import { wslHostAddProgressMessage } from '@/runtime/hosts/wsl/add-wsl-host-progress-text'
 import { useSyncExternalStore } from 'react'
 import { toast } from 'sonner'
 import { translate } from '@/i18n/i18n'
@@ -159,12 +160,17 @@ export async function runWslHostChatOffer(
 async function setUpWslHostForChat(distro: string): Promise<boolean> {
   const failedKey = `wsl-chat-host-setup-failed:${distro.toLowerCase()}`
   dismissWslHostSetupFailure(failedKey)
-  const adding = toast.loading(
+  const hint = (): string =>
     translate(
       'auto.components.sidebar.AddWslHostFormPanel.addingHint',
       'Installing and starting the Orca server in the distro. The first time can take a minute.'
     )
-  )
+  const adding = toast.loading(hint())
+  const stopProgress = window.api.runtimeEnvironments?.wslHosts?.onAddProgress?.((progress) => {
+    if (progress.distro.toLowerCase() === distro.toLowerCase()) {
+      toast.loading(wslHostAddProgressMessage(progress) ?? hint(), { id: adding })
+    }
+  })
   try {
     const refusal = await runWslDistroAsHost(distro, {
       readWslHostsSetting: () => isWslHostsSettingOn(useAppStore.getState().settings),
@@ -180,6 +186,7 @@ async function setUpWslHostForChat(distro: string): Promise<boolean> {
     toastWslHostSetupFailure(failedKey, readIpcErrorDetail(cause) ?? String(cause))
     return false
   } finally {
+    stopProgress?.()
     toast.dismiss(adding)
   }
 }
