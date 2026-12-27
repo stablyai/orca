@@ -41,13 +41,11 @@ it('sends only the labels the user changed, so a label a teammate added stays', 
 
 it('saves a typed title when the issue preview closes', async () => {
   runtimeMocks.jiraUpdateIssueForTarget.mockResolvedValue({ ok: true })
-  const { unmount } = render(
-    createElement(StoreBackedWorkspace, { initial: jiraIssue('Old title') })
-  )
+  render(createElement(StoreBackedWorkspace, { initial: jiraIssue('Old title') }))
   const field = screen.getByLabelText<HTMLInputElement>('Title')
 
   fireEvent.change(field, { target: { value: 'New title' } })
-  unmount()
+  fireEvent.click(screen.getByRole('button', { name: 'Close Jira issue preview' }))
   await flushPromises()
 
   expect(
