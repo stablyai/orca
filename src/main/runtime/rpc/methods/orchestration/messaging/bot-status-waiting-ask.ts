@@ -1,14 +1,13 @@
 // A status to a bot that is waiting on the sender is refused: the answer has to go as a reply,
 // which wakes it, never as a note it may not read. An ask waits for 24 hours after it was sent,
 // whatever was replied, unless the item it is about is closed. Once answered, a worker's ask no
-// longer holds a status, and a question naming no item no longer holds one sent with `--item`.
+// longer holds a status, and a question naming no item no longer holds one that names an item.
 import { canonicalOrcaSessionId } from '../../../../orchestration/addressing/session-lineage/canonical-orca-session-id'
 import { isOrcaSessionId } from '../../../../../../shared/agent-session/identity/orca-session-address'
 import { ORCA_SESSION_ADDRESS_PREFIX } from '../../../../../../shared/agent-session/identity/orca-session-address-prefix'
 import { BOT_ITEM_MAIL_ID_PREFIX } from '../../../../../../shared/bots/items/bot-item-note-runs'
 import { isOpenBotItemStatus } from '../../../../../../shared/bots/items/bot-items'
 import { BOT_ASK_WAIT_HOURS } from '../../../../../../shared/bots/requests/bot-request-card'
-import { quotePosixDoubleQuotedUnlessPlain } from '#shared/shell/launch/shell-argument-quoting'
 import type { BotItemsRemote } from '../../../../../bots/items/bot-items-ops'
 import type { BotItemRecord } from '../../../../../bots/items/bot-items-schema'
 import type { OrchestrationDb } from '../../../../orchestration/db/orchestration-db'
@@ -181,7 +180,7 @@ export async function assertNoWaitingAsk(
   asker: { id: string; name: string; sessionId: string | null },
   askedBotId: string,
   sessionId: string,
-  /** The item `--item` names: a status about another item than the ask's doesn't answer it. */
+  /** The item the status names: a status about another item than the ask's doesn't answer it. */
   namedItem: BotItemRecord | null
 ): Promise<void> {
   const closedItems = new Set<string>()
@@ -189,12 +188,11 @@ export async function assertNoWaitingAsk(
     ? siblingAsks(db, asker.id, asker.sessionId, sessionId)
     : recentAsks(db, asker.id, askedBotId, sessionId)
   for (const ask of asks) {
-    const fromWorker = askFromWorker(ask)
-    const answered = () => db.botRequestOutcomes.getBotRequestOutcome(ask.id) === 'answered'
-    if (fromWorker && answered()) {
+    const uid = askItemUid(ask)
+    const endsOnAnswer = askFromWorker(ask) || (ask.purpose === 'question' && !uid && namedItem)
+    if (endsOnAnswer && db.botRequestOutcomes.getBotRequestOutcome(ask.id) === 'answered') {
       continue
     }
-    const uid = askItemUid(ask)
     if (uid) {
       if (closedItems.has(uid) || (namedItem && namedItem.uid !== uid)) {
         continue
@@ -206,18 +204,9 @@ export async function assertNoWaitingAsk(
         continue
       }
     }
-    const answeredQuestion = !uid && !fromWorker && ask.purpose === 'question' && answered()
-    if (answeredQuestion && namedItem) {
-      continue
-    }
-    // `--item` mail never reaches a side chat of the sender's own bot; an item comment always works.
-    const other = asker.sessionId
-      ? "goes on its item: `orca bot item comment <n> --text '...'`"
-      : `can be sent with \`--to bot:${quotePosixDoubleQuotedUnlessPlain(asker.name)} --item <n>\``
-    const hint = answeredQuestion ? ` A status about something else ${other}.` : ''
     throw new OrchestrationError(
       'bot_ask_waiting',
-      `${asker.name} is waiting on your answer to its ${ask.purpose} ${ask.id}, so nothing was sent. If this answers ${asker.name}, reply with \`orca orchestration reply --id ${ask.id} --body '...'\`. If it asks ${asker.name} to do something, send it as a handoff (\`--type handoff\`). If it's only FYI, there's nothing to send.${hint}`
+      `${asker.name} is waiting on your answer to its ${ask.purpose} ${ask.id}, so nothing was sent. If this answers ${asker.name}, reply with \`orca orchestration reply --id ${ask.id} --body '...'\`. If it asks ${asker.name} to do something, send it as a handoff (\`--type handoff\`). If it's only FYI, there's nothing to send.`
     )
   }
 }
