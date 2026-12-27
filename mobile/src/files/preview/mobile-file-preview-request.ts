@@ -50,7 +50,7 @@ export type MobileFilePreviewRequest =
     }
   | {
       method: MobileTerminalArtifactPreviewReadMethod
-      params: { worktree: string; absolutePath: string; grantId: string; forSave?: true }
+      params: { worktree: string; absolutePath: string; grantId: string; forSave?: boolean }
     }
 
 // Carry raw refusal codes: the preview uses them as fallback copy and grant refresh uses them to detect stale grants.
@@ -73,18 +73,14 @@ export function createMobileFilePreviewRequest(
       ? { source: 'worktree' as const, worktreeId: worktreeIdOrSource, relativePath: relativePath! }
       : worktreeIdOrSource
   if (source.source === 'terminalArtifact') {
-    const method =
-      classifyMobileArtifact(source.absolutePath) === 'image'
-        ? 'files.readTerminalArtifactPreview'
-        : 'files.readTerminalArtifact'
-    return {
-      method,
-      params: {
-        worktree: `id:${source.worktreeId}`,
-        absolutePath: source.absolutePath,
-        grantId: source.grantId
-      }
+    const params = {
+      worktree: `id:${source.worktreeId}`,
+      absolutePath: source.absolutePath,
+      grantId: source.grantId
     }
+    return classifyMobileArtifact(source.absolutePath) === 'image'
+      ? { method: 'files.readTerminalArtifactPreview', params }
+      : { method: 'files.readTerminalArtifact', params: { ...params, forSave: false } }
   }
   return {
     method:

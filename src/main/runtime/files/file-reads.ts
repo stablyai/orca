@@ -269,9 +269,7 @@ function guardDocPreviewRead<T>(target: DocPreviewFileTarget, read: () => Promis
   const { targetPath, boundaryPath, entryPath, implicitRootPath, authorizedRootPaths } = target
   const roots =
     implicitRootPath === null ? authorizedRootPaths : [implicitRootPath, ...authorizedRootPaths]
-  return guardRuntimeLinkedRead(targetPath, read, {
-    alsoReads: [boundaryPath, entryPath, ...roots]
-  })
+  return guardRuntimeLinkedRead(targetPath, read, [boundaryPath, entryPath, ...roots])
 }
 
 function binaryPreviewMaxBytes(maxContentBytes: number | undefined): number {

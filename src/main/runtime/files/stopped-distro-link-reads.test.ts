@@ -27,6 +27,7 @@ import {
 } from '../../filesystem/access/filesystem-auth'
 import { createLocalFilesystemProvider } from '../../providers/filesystem/local-provider'
 import type { RuntimeStore } from '../construction/runtime-store-contract'
+import { RuntimeTerminalArtifacts } from '../terminal/artifacts/terminal-artifacts'
 import { readLocalRuntimeFilePrefix } from './file-reads'
 import { guardRuntimeRead } from './file-target'
 
@@ -95,4 +96,19 @@ it('lets the read a save does first start the distro, as the write would', async
   expect(followedLink()).toBe(false)
   await expect(readLocalRuntimeFilePrefix(file, store, 10, { forSave: true })).rejects.toThrow()
   expect(followedLink()).toBe(true)
+})
+
+it('holds back a permission for a view, not one a save or an older client asks for', async () => {
+  const artifacts = new RuntimeTerminalArtifacts({
+    resolveRuntimeFileTarget: () => Promise.reject(new Error('unused'))
+  })
+  const ask = (forSave?: boolean) =>
+    artifacts.resolveAbsoluteFileGrant({
+      worktreeId: 'w',
+      absolutePath: join(project, 'link', 'notes.md'),
+      forSave
+    })
+  await expect(ask(false)).rejects.toThrow('is not running')
+  await expect(ask(true)).rejects.toThrow('ENOENT')
+  await expect(ask()).rejects.toThrow('ENOENT')
 })

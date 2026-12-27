@@ -47,7 +47,7 @@ export async function refreshTerminalArtifactSourceAfterGrantFailure(
     ...(source.cwd ? { cwd: source.cwd } : {}),
     ...(source.terminalHandle ? { terminal: source.terminalHandle } : {}),
     ...(source.nativeChatContext ? { nativeChatContext: source.nativeChatContext } : {}),
-    ...(options.forSave ? { forSave: true } : {})
+    forSave: options.forSave === true
   }
   const reply = options.signal
     ? await terminalArtifactPathResolve.request(client, params, { signal: options.signal })

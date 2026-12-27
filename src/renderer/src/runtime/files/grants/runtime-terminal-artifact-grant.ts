@@ -91,7 +91,7 @@ export async function acquireTerminalArtifactGrant(
       worktree: toRuntimeWorktreeSelector(args.worktreeId),
       // Why: no crossWorkspace, so a path another workspace holds still renews as the same grant.
       pathText: args.absolutePath,
-      ...(args.forSave ? { forSave: true } : {})
+      forSave: args.forSave === true
     },
     {
       timeoutMs: 15_000,

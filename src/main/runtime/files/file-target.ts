@@ -99,17 +99,26 @@ export function guardRuntimeSaveRead<T>(path: string, read: () => Promise<T>): P
 export function guardRuntimeLinkedRead<T>(
   path: string,
   read: () => Promise<T>,
-  options: { forSave?: boolean; alsoReads?: readonly string[] } = {}
+  alsoReads: readonly string[] = []
 ): Promise<T> {
-  if (options.forSave) {
-    return guardRuntimeSaveRead(path, read)
-  }
   return guardRuntimeRead(path, async () => {
-    for (const each of new Set([path, ...(options.alsoReads ?? [])])) {
+    for (const each of new Set([path, ...alsoReads])) {
       await assertPassiveReadEntersNoStoppedDistro(each)
     }
     return read()
   })
+}
+
+/** `forSave` is missing from older clients: their view and a save's read look alike, so neither is held back. */
+export function guardRuntimeGrantRead<T>(
+  path: string,
+  forSave: boolean | undefined,
+  read: () => Promise<T>
+): Promise<T> {
+  if (forSave === undefined) {
+    return read()
+  }
+  return forSave ? guardRuntimeSaveRead(path, read) : guardRuntimeLinkedRead(path, read)
 }
 
 export function requireRuntimeReadFileProvider(
