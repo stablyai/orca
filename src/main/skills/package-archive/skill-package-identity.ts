@@ -179,22 +179,26 @@ export async function observeSkillPackage(
   return { files, observedDigest: skillPackageDigest(files) }
 }
 
-/** Throws what observeSkillPackage would for this folder's shape (links, special files, depth, counts,
- *  sizes by lstat), without reading or hashing its files (`skipDirectory` may read what it needs). A
- *  file that can't be read, or changes before it is, can still fail the real observation. */
+/** The folder's file sizes in path order. Throws what observeSkillPackage would for this folder's
+ *  shape (links, special files, depth, counts, sizes by lstat), without reading or hashing its files
+ *  (`skipDirectory` may read what it needs). A file that can't be read, or changes before it is, can
+ *  still fail the real observation. */
 export async function checkSkillPackageShape(
   packageRoot: string,
   limits: SkillPackageObservationLimits = SKILL_PACKAGE_OBSERVATION_LIMITS,
   skipDirectory?: (absolutePath: string) => Promise<boolean>,
   signal?: AbortSignal
-): Promise<void> {
+): Promise<{ path: string; size: number }[]> {
+  const sizes: { path: string; size: number }[] = []
   await walkSkillPackage(packageRoot, limits, {
     signal,
     platform: process.platform,
     inferShebangExecutables: false,
     skipDirectory,
-    readContents: false
+    readContents: false,
+    onUnreadFile: (path, size) => sizes.push({ path, size })
   })
+  return sizes.sort((left, right) => compareCodeUnits(left.path, right.path))
 }
 
 async function walkSkillPackage(
@@ -208,6 +212,7 @@ async function walkSkillPackage(
     skipDirectory?: (absolutePath: string) => Promise<boolean>
     /** false: sizes come from lstat and no file is read, so no identities are returned. */
     readContents: boolean
+    onUnreadFile?: (path: string, size: number) => void
   }
 ): Promise<SkillBundleFileIdentity[]> {
   const { executablePaths, signal, platform, inferShebangExecutables, skipDirectory } = options
@@ -298,6 +303,7 @@ async function walkSkillPackage(
             throw new Error('skill-package-total-size-limit')
           }
           totalBytes += fileStat.size
+          options.onUnreadFile?.(manifestPath, fileStat.size)
           continue
         }
         const bytes = await readBoundedSkillFile(

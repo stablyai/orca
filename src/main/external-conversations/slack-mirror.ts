@@ -18,6 +18,7 @@ import {
 } from '#shared/connectors/slack-mirror-state'
 import { cloudConversation, type ConnectorAsker } from '#shared/connectors/connector-cloud-contract'
 import type { AdmittedMessage } from '../native-chat/agent-session-wire/host/structured-agent-session-host-types'
+import { isTeamsChannelPlace } from './external-conversation-leave-eligibility'
 import { readLinks, type LinkedConversation } from './external-conversation-links'
 import { postsWaiting, withHeldTurnEnd, type ConversationTurnEnd } from './slack-mirror-held'
 import { SlackMirrorLinks, type SlackMirrorLinkDeps } from './slack-mirror-links'
@@ -92,6 +93,11 @@ export class SlackMirror extends SlackMirrorLinks {
     asker: ConnectorAsker,
     fresh: boolean
   ): LinkedConversation | null {
+    if (linked?.link.source === 'teams') {
+      const next = { ...linked, link: { ...linked.link, teamsChannel: true as const } }
+      const adds = !linked.link.teamsChannel && isTeamsChannelPlace(asker.place)
+      return adds && this.write(linked, next.link) ? next : linked
+    }
     if (!linked || !fresh) {
       return linked
     }

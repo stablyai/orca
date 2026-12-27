@@ -26,7 +26,10 @@ export class HeadlessBrowserTabRows {
   constructor(private readonly host: HeadlessBrowserTabRowsHost) {}
 
   // Offscreen browser pages live outside renderer graphs; expose session rows or snapshots prune them and close fails with tab_not_found.
-  build(worktreeId: string): RuntimeMobileSessionBrowserTab[] {
+  build(worktreeId: string, clientPagesOnly = false): RuntimeMobileSessionBrowserTab[] {
+    if (clientPagesOnly) {
+      return this.host.listClientHostedTabs(worktreeId).map(redactBrowserMetadata)
+    }
     const backend = this.host.getOffscreenBackend()
     const rendererPageIds = this.host.getRendererOwnedPageIds(worktreeId)
     // Saved tabs whose page starts on first use are listed as running ones are.
