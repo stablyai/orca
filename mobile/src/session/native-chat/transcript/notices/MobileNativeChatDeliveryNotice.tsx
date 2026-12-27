@@ -54,7 +54,6 @@ export function MobileNativeChatDeliveryNotice({
   fontScale = 1
 }: {
   notice: Notice
-  /** The chat's text scale; 1 in a list outside it. */
   fontScale?: number
 }) {
   const t = useMobileTranslation()
@@ -63,14 +62,13 @@ export function MobileNativeChatDeliveryNotice({
   const [sending, setSending] = useState(false)
   const { onSendAgain } = notice
   const type = chatMetaType(fontScale)
-  const glyph = type.fontSize
   return (
     <View style={styles.row}>
       <View style={styles.pill}>
         {notice.waiting ? (
-          <Clock size={glyph} color={colors.textMuted} />
+          <Clock size={type.fontSize} color={colors.textMuted} />
         ) : (
-          <CircleAlert size={glyph} color={colors.statusRed} />
+          <CircleAlert size={type.fontSize} color={colors.statusRed} />
         )}
         <Text style={[styles.text, type]}>{notice.text}</Text>
       </View>

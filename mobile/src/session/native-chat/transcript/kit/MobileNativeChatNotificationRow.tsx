@@ -211,7 +211,9 @@ function CountedWords({
             {preview}
           </Text>
         </View>
-        <Text style={[styles.trailing, chatMetaType(fontScale)]}>{countLabel}</Text>
+        <Text numberOfLines={1} style={[styles.trailing, chatMetaType(fontScale)]}>
+          {countLabel}
+        </Text>
       </View>
     </View>
   )

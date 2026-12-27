@@ -31,6 +31,7 @@ import {
 } from '../../../../../../src/shared/agent-session/journal/agent-journal-typed-by'
 
 const ICON_SIZE = 14
+const tagHeight = (fontScale: number) => ({ minHeight: 22 * fontScale })
 
 /** Whose this chat's view is: a shared agent's chat names the account it is shared with. Null for the
  *  phone's own computers (it has no Orca sign-in of its own), where the host's comparison decides. */
@@ -113,7 +114,11 @@ function MobileNativeChatTypedByTag({
   const { name, computer, label } = otherPersonTypistWords(typist, t)
   const tagText = [styles.tagText, chatMetaType(fontScale)]
   return (
-    <View style={[styles.tag, styles.typistTag]} accessible accessibilityLabel={label}>
+    <View
+      style={[styles.tag, styles.typistTag, tagHeight(fontScale)]}
+      accessible
+      accessibilityLabel={label}
+    >
       <Text numberOfLines={1} style={[tagText, styles.name]}>
         {name}
       </Text>
@@ -149,7 +154,7 @@ function MobileTypedMessageTags({
       <View style={styles.tagRow}>
         {itemOwnerName ? (
           <View
-            style={[styles.tag, styles.typistTag]}
+            style={[styles.tag, styles.typistTag, tagHeight(fontScale)]}
             accessible
             accessibilityLabel={t('bots.items.chat.forBot', 'For {{name}}', {
               name: itemOwnerName
@@ -300,7 +305,7 @@ export function MobileNativeChatConnectorNoAccessNote({
         ? view.lines.map((line) => (
             <View key={line.key} style={styles.noAccessLine}>
               <View
-                style={[styles.tag, styles.contextTag]}
+                style={[styles.tag, styles.contextTag, tagHeight(fontScale)]}
                 accessible
                 accessibilityLabel={line.title}
               >
@@ -344,7 +349,6 @@ const stylesSheet = themedStyleSheet((colors) => ({
     alignItems: 'center',
     gap: spacing.xs,
     maxWidth: '100%',
-    minHeight: 22,
     paddingHorizontal: spacing.sm,
     borderRadius: radii.pill,
     borderWidth: 1,
