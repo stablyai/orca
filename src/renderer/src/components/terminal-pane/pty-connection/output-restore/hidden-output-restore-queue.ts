@@ -31,10 +31,12 @@ export class HiddenOutputRestoreQueue {
     return true
   }
 
-  /** A newer host image arrived: what is queued up to `seq` must not be written over it. */
-  markCovered(seq: number): void {
+  /** The pane now shows image number `image`: what arrived before it, up to `seq`, must not be written over it. */
+  setCovered(seq: number | undefined, image: number): void {
     for (const chunk of this.queued) {
-      chunk.coveredThroughSeq = Math.max(chunk.coveredThroughSeq ?? seq, seq)
+      if ((chunk.imagesBefore ?? image) < image) {
+        chunk.coveredThroughSeq = seq
+      }
     }
   }
 

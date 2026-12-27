@@ -14,6 +14,8 @@ export type DeferredReattachLiveDataChunk = {
   data: string
   ptyId: string | null
   streamGeneration: number
+  /** How many host images had arrived when this chunk did. */
+  imagesBefore: number
   meta?: PtyDataMeta
   ackCredit?: () => void
 }
@@ -65,14 +67,11 @@ export class DeferredReattachLiveDataQueue {
     this.compact()
   }
 
-  /** A newer host image arrived: what is queued up to `seq` must not be written over it. */
-  markCovered(seq: number): void {
+  /** The pane now shows image number `image`: what arrived before it, up to `seq`, must not be written over it. */
+  setCovered(seq: number | undefined, image: number): void {
     for (const chunk of this.chunks) {
-      if (chunk?.meta?.seq !== undefined) {
-        chunk.meta = {
-          ...chunk.meta,
-          coveredThroughSeq: Math.max(chunk.meta.coveredThroughSeq ?? seq, seq)
-        }
+      if (chunk?.meta?.seq !== undefined && chunk.imagesBefore < image) {
+        chunk.meta = { ...chunk.meta, coveredThroughSeq: seq }
       }
     }
   }

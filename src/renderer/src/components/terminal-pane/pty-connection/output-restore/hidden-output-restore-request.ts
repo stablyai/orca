@@ -181,15 +181,11 @@ export function bindHiddenOutputRestoreRequest(session: HiddenOutputRestoreReque
           return
         }
         // Why: everything at/before snapshot.seq is now painted; chunks still draining from main's ACK backlog below it are duplicates to suppress.
-        if (newerImageSeq === undefined) {
-          session.restoredSnapshot.set(
-            currentPtyId,
-            snapshot,
-            restoredSnapshotPaintsPrintableContent(snapshot)
-          )
-        } else {
-          session.restoredSnapshot.clear()
-        }
+        session.restoredSnapshot.set(
+          currentPtyId,
+          newerImageSeq === undefined ? snapshot : { seq: newerImageSeq },
+          newerImageSeq !== undefined || restoredSnapshotPaintsPrintableContent(snapshot)
+        )
         session.ackHiddenOutputRestoreApplied(currentPtyId, coveredDropEpisode)
         const needsFreshSnapshot =
           session.hiddenRestore.finishReplay(paintedSeq) || mustRestoreAgainForInlineImages(session)

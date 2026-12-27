@@ -46,8 +46,8 @@ export class ReattachLiveDataDeferral {
     this.queue?.enqueue(chunk)
   }
 
-  markCovered(seq: number): void {
-    this.queue?.markCovered(seq)
+  setCovered(seq: number | undefined, image: number): void {
+    this.queue?.setCovered(seq, image)
   }
 
   finish(accepted: boolean, ownerGeneration: number): void {

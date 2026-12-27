@@ -27,5 +27,4 @@ export type DeferredColdRestoreSession = FreshSpawnStartSession &
     | 'foregroundRewriteCsiScanTail'
     | 'hiddenStartupRendererQueryPending'
     | 'inputModeOwnerIncarnationId'
-    | 'hiddenRestoreQueue'
   >

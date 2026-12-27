@@ -218,9 +218,27 @@ it('keeps an image the host pushed while an older repaint was on its way', async
   session.dataCallback('older', { seq: 105, rawLength: 5 })
   session.replayDataCallback('image at 300', { snapshotSeq: 300 })
   await vi.advanceTimersByTimeAsync(10)
-  session.dataCallback('live', { seq: 304, rawLength: 4 })
   answer(0)
   await vi.advanceTimersByTimeAsync(100)
-  expect(writes).toEqual(['image at 300', 'live'])
   expect(session.hiddenRestore.needed).toBe(false)
+  // Held back by the host while it answered, so it starts before the image's end.
+  session.dataCallback('300 live', { seq: 305, rawLength: 8 })
+  expect(writes).toEqual(['image at 300', ' live'])
+})
+
+it('still writes held output when a blank image wipes the one that showed it', async () => {
+  const { session, writes } = createRemotePane(async () => null)
+  session.replayDataCallback('image at 100', { snapshotSeq: 100 })
+  session.dataCallback('kept', { seq: 104, rawLength: 4 })
+  let wiped = false
+  session.structuralReplayCoordinator.run = async (replay) => {
+    await replay()
+    if (!wiped) {
+      wiped = true
+      session.replayDataCallback('', { snapshotSeq: 200 })
+    }
+  }
+  session.replayDataCallback('image at 200', { snapshotSeq: 200 })
+  await vi.advanceTimersByTimeAsync(100)
+  expect(writes.at(-1)).toBe('kept')
 })

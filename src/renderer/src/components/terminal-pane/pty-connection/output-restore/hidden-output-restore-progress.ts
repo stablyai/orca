@@ -119,10 +119,8 @@ export class HiddenOutputRestoreProgress {
   }
 
   /** The host pushed an image during `request` and the pane now shows it. */
-  notePaintedImage(seq: number, request: number): void {
-    if (request === this.request) {
-      this.paintedImageSeq = Math.max(this.paintedImageSeq ?? seq, seq)
-    }
+  notePaintedImage(seq: number | undefined, request: number): void {
+    this.paintedImageSeq = seq !== undefined && request === this.request ? seq : null
   }
 
   /** The seq the pane already shows when a snapshot at `seq` would take it back. */

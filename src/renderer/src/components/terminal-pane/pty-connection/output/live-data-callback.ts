@@ -40,6 +40,7 @@ type LiveDataCallbackSession = PaneSessionBase &
     ConnectPanePtySession,
     | 'admitRecoveryBytes'
     | 'reattachDeferral'
+    | 'replayPayloadGeneration'
     | 'hasReceivedPtyOutput'
     | 'agentCompletionCoordinator'
     | 'observeStartupDraftPasteReadiness'
@@ -130,6 +131,7 @@ export function bindLiveDataCallback(session: LiveDataCallbackSession): void {
         data,
         ptyId: session.transport.getPtyId(),
         streamGeneration,
+        imagesBefore: session.replayPayloadGeneration,
         ...(meta ? { meta } : {}),
         ...(ackCredit ? { ackCredit } : {})
       })

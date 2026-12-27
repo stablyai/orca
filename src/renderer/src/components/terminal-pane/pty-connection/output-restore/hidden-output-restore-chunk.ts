@@ -40,6 +40,7 @@ type HiddenOutputRestoreChunkSession = PaneSessionBase &
   Pick<
     ConnectPanePtySession,
     | 'transportStreamGeneration'
+    | 'replayPayloadGeneration'
     | 'canUseHiddenOutputSnapshot'
     | 'clearHiddenOutputRestoreState'
     | 'restoredSnapshot'
@@ -142,7 +143,10 @@ export function bindHiddenOutputRestoreChunk(session: HiddenOutputRestoreChunkSe
       session.armHiddenOutputRestoreForegroundDeadline()
       return
     }
-    const pending: PendingHiddenOutputRestoreChunk = { data }
+    const pending: PendingHiddenOutputRestoreChunk = {
+      data,
+      imagesBefore: session.replayPayloadGeneration
+    }
     if (typeof meta?.seq === 'number') {
       pending.seq = meta.seq
     }
