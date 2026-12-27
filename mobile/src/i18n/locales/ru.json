@@ -4558,8 +4558,13 @@
       "commandRefused": "Эта команда не выполнена.",
       "commandRefusedTryAgain": "Эта команда не выполнена. Повторите её.",
       "commandUnavailable": "{{agent}}: эта команда недоступна в чатах, поэтому она не отправлена.",
+      "contextFull": "Контекст заполнен.",
+      "contextFullNotFreed": "Контекст заполнен, и его сокращение не освободило достаточно места. Создайте новый чат или сократите большие файлы с инструкциями, например CLAUDE.md.",
       "compactionFailed": "Не удалось сократить контекст.",
       "compactionFailedQuoted": "Не удалось сократить контекст: {{detail}}.",
+      "compactionTooFewMessages": "Не удалось сократить контекст: слишком мало предыдущих сообщений.",
+      "compactionNotEnoughFreed": "Не удалось сократить контекст: не получилось освободить достаточно места.",
+      "compactionMediaTooLarge": "Не удалось сократить контекст: прикреплённые изображения или файлы слишком большие.",
       "compactionUnconfirmed": "Сокращение контекста не подтверждено.",
       "conversationOpenInTerminal": "{{agent}} уже работает с этим разговором в другом терминале. Завершите {{agent}} там или закройте этот терминал, чтобы продолжить здесь.",
       "couldNotRestart": "{{agent}}: перезапуск не удался.",
@@ -9786,7 +9791,10 @@
       "githubFallback": "При событии GitHub",
       "linearFallback": "При событии Linear",
       "webhookFallback": "Когда вызван его вебхук",
-      "anyFallback": "При событии"
+      "anyFallback": "При событии",
+      "lark": {
+        "message": "При сообщении в Feishu / Lark"
+      }
     },
     "chatStartFailed": "Не удалось начать чат",
     "upNext": {

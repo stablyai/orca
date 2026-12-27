@@ -44,7 +44,7 @@ it('records a tab closed from a phone on the frame that drops it, and keeps the 
   expect(closed.tabs).toHaveLength(1)
   expect(closed.closedTerminalSurfaces).toEqual(recordOf('user'))
 
-  await runtime.createTerminal(SELECTOR, {})
+  await runtime.parts.launches.createTerminal(SELECTOR, {})
   const later = await list()
   expect(later.tabs).toHaveLength(2)
   expect(later.closedTerminalSurfaces).toEqual(recordOf('user'))
@@ -84,7 +84,7 @@ it.each([
 
 it('records a tab whose shell exited as an exit, not a close', async () => {
   const { runtime, list, ptyId, recordOf } = await setupPublishedTab()
-  await runtime.onPtyExit(ptyId, 0)
+  await runtime.parts.exits.onPtyExit(ptyId, 0)
 
   expect((await list()).closedTerminalSurfaces).toEqual(recordOf('pty-exit'))
 })
@@ -125,7 +125,7 @@ it.each([
   'publishes a user close of an exited tab ($path, $tabs tabs, exit saved: $exitSaved)',
   async ({ path, tabs, exitSaved }) => {
     const { runtime, list, tabId, ptyId, recordOf } = await setupPublishedTab(tabs)
-    await runtime.onPtyExit(ptyId, 0)
+    await runtime.parts.exits.onPtyExit(ptyId, 0)
     if (exitSaved) {
       await closers['layout command'](runtime, tabId, 'pty-exit')
     }
@@ -154,7 +154,7 @@ it('keeps a user close when the exit is recorded after it', async () => {
     reason: 'user',
     person: 'owner'
   })
-  await runtime.onPtyExit(ptyId, 0)
+  await runtime.parts.exits.onPtyExit(ptyId, 0)
   await closers['layout command'](runtime, tabId, 'pty-exit')
 
   expect((await list()).closedTerminalSurfaces).toEqual(recordOf('user'))
@@ -181,7 +181,7 @@ it.each([
   if (last?.type !== 'terminal' || !last.ptyId) {
     throw new Error('the last tab was not published')
   }
-  await (exits ? runtime.onPtyExit(last.ptyId, 0) : close(last.parentTabId))
+  await (exits ? runtime.parts.exits.onPtyExit(last.ptyId, 0) : close(last.parentTabId))
 
   const emptied = await list()
   expect(emptied.tabs).toEqual([])
@@ -199,7 +199,7 @@ it('does not take an older saved close for the reason a list is empty after a ho
   if (last?.type !== 'terminal' || !last.ptyId) {
     throw new Error('the last tab was not published')
   }
-  await runtime.onPtyExit(last.ptyId, 0)
+  await runtime.parts.exits.onPtyExit(last.ptyId, 0)
   const { closedTerminalSurfaces: _closed, ...emptied } =
     await runtime.listMobileSessionTabs(SELECTOR)
 

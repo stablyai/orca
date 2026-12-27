@@ -29,7 +29,7 @@ it('verifies a slept workspace although terminals of another one exit during eac
     stopAndWait: async (ptyId: string) => {
       const exit = async (): Promise<void> => {
         live.delete(ptyId)
-        await runtime.onPtyExit(ptyId, 0)
+        await runtime.parts.exits.onPtyExit(ptyId, 0)
       }
       const ofFirst = live.get(ptyId) === FIRST
       const stopped = ofFirst
