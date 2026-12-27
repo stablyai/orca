@@ -14,11 +14,11 @@ const put = (setup, version, args) => {
   need(r.exit === 0 && r.version === version, j(r))
   return r
 }
-const live = async (o, control, kind = 'bun') => {
+const live = async (o, control, kind = 'bun', count = 3) => {
   await o.open()
   const ts = []
-  for (const s of ['powershell.exe', 'cmd.exe', 'powershell.exe']) {
-    ts.push(await o.create(s))
+  for (let i = 0; i < count; i++) {
+    ts.push(await o.create(i % 3 === 1 ? 'cmd.exe' : 'powershell.exe'))
   }
   const d = o.daemon()
   need(d.kind === kind, `void: daemon ${j(d)}; ${j(daemonLines(o))}`)
@@ -49,8 +49,9 @@ const other = (o, pid) =>
     500
   )
 /** Asked to stop as the app asks, so a fresh one must start. */
-const endInOrder = async (o) => {
+const endInOrder = async (o, all) => {
   const said = []
+  all?.push(said)
   // Right after a start the answer can be `stale`, and the user is asked again.
   for (let i = 0; i < 5; i++) {
     let r = await o.page.evaluate(() => window.api.pty.management.restart())
@@ -206,11 +207,29 @@ const cases = {
     return notCounted(o)
   },
   async update(o) {
-    const { d, ts } = await live(o)
+    const { d, ts } = await live(o, false, 'bun', o.count ?? 3)
+    const before = hosts()
     await update(o, d, ts)
     const now = o.daemon()
+    need(now.version === '1.4.326' && now.pid !== d.pid, `no handover ${j(now)}`)
+    const after = hosts()
+    need(before.length && before.every((p) => after.includes(p)), `host ${before} / ${after}`)
     const r = await notCounted(o)
-    return { ...r, version: now.version, same: now.pid === d.pid }
+    return { ...r, version: now.version, same: now.pid === d.pid, kept: ts.length, host: after }
+  },
+  /** Is the first restart refused right after a start on the published build too? */
+  async restart324(o) {
+    await live(o, true, o.kind)
+    const said = []
+    for (let i = 0; i < 2; i++) {
+      await o.quit()
+      await o.open()
+      const old = o.daemon().pid
+      need((await endInOrder(o, said)).success, 'no restart')
+      await other(o, old)
+      await o.create()
+    }
+    return { kind: o.kind, said }
   },
   /** A crash found only after an update belongs to the old version: the new one stays on Bun. */
   async updatecrash(o) {
@@ -270,11 +289,20 @@ if (names[0] === 'joborder') {
   process.exit(L.tally.bad ? 1 : 0)
 }
 const watch = await L.watcher('crash')
-const PUBLISHED = ['control', 'updatepublished', 'host324bun', 'host324node']
+const PUBLISHED = [
+  'control',
+  'updatepublished',
+  'host324bun',
+  'host324node',
+  'restart324bun',
+  'restart324node'
+]
 for (const name of names) {
   const control = name === 'control',
     published = PUBLISHED.includes(name)
-  const run = name.startsWith('host') ? 'hostlife' : name
+  const run = name.startsWith('host')
+    ? 'hostlife'
+    : name.replace(/^(restart324)(bun|node)$|^(update)\d+$/, '$1$3')
   const kind = name.endsWith('node') ? 'node' : 'bun'
   for (let round = 1; round <= (control ? 1 : 3); round++) {
     if (published) {
@@ -290,6 +318,7 @@ for (const name of names) {
     }
     const o = new Orca(newProfile(kind))
     o.kind = kind
+    o.count = Number(/^update(\d+)$/.exec(name)?.[1] ?? 3)
     await check(`${name} ${round}`, async () => {
       if (!control) {
         return cases[run](o)
