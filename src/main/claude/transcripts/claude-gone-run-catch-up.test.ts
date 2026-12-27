@@ -295,3 +295,34 @@ it('an external follow-up prompt that finishes does not complete an earlier inte
   expect(relaunched.state).toBe('interrupted')
   expect(relaunched.stopRows.length).toBeGreaterThan(0)
 })
+
+it('a peer delivery after a partial reply gets its own turn and does not complete the interrupted user turn', async () => {
+  const peerDelivery = {
+    ...prompt('u2', 'a1', 5, '<cross-session-message>ping</cross-session-message>'),
+    isMeta: true,
+    origin: { kind: 'peer' },
+    turnOrigin: 'peer'
+  }
+  const peerReply = reply('a2', 'u2', 6, 'Peer answer', 'end_turn')
+  const relaunched = await relaunchAfter([
+    ...before,
+    asked,
+    firstPart,
+    peerDelivery,
+    peerReply,
+    turnEnded('d2', 'a2', 7)
+  ])
+  expect(relaunched.warnings).toEqual([])
+  expect(relaunched.state).toBe('interrupted')
+  expect(relaunched.stopRows.length).toBeGreaterThan(0)
+  expect(relaunched.turns).toHaveLength(2)
+  const peerAssistant = relaunched.assistantItems.find(
+    (item) =>
+      item.body.kind === 'message' &&
+      item.body.blocks.some((block) => block.type === 'text' && block.text === 'Peer answer')
+  )
+  expect(peerAssistant?.turnScope?.kind).toBe('turn')
+  expect(
+    peerAssistant?.turnScope?.kind === 'turn' ? peerAssistant.turnScope.turnItemId : null
+  ).not.toBe(relaunched.turnItemId)
+})

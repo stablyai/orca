@@ -16,6 +16,9 @@ import {
   claudeToolUses,
   readClaudeMessageEnvelope
 } from '../structured/journal/claude-structured-item-translation'
+import { isClaudeToolResultContent } from '../../../shared/agent-hook-listener/providers/claude/transcripts/claude-tool-content'
+import { isClaudeInjectedUserMessage } from '../structured/journal/claude-internal-message-content'
+import { claudeEnvelopeStopHookFeedbackRow } from '../structured/journal/claude-stop-hook-feedback'
 import { claudeTranscriptPrompt } from './claude-transcript-prompt'
 import { claudeTranscriptAssistantIdentities } from './claude-reused-message-ids'
 import { claudeTranscriptRowFrame } from './claude-local-command-reply'
@@ -71,7 +74,7 @@ export async function createClaudeTranscriptItemReader(
       loaded.add(key)
     }
   }
-  const initialKeys = [...itemIds, ...localPrompts.values()]
+  const initialKeys = [...new Set([...itemIds, ...localPrompts.values()])]
   const initial = initialKeys.length
     ? await reads.historyItems(initialKeys, {
         includeOpeners: true,
@@ -147,7 +150,7 @@ export async function createClaudeTranscriptItemReader(
     }
     const keys = [
       ...new Set([
-        ...rows.flatMap((row) => claudeTranscriptItemKeys(row, providerSessionId)),
+        ...rows.flatMap((row) => claudeTranscriptImportItemKeys(row, providerSessionId)),
         ...prompts.map(({ itemId }) => itemId)
       ])
     ]
@@ -172,7 +175,8 @@ export type ClaudeTranscriptItemReader = Awaited<
 /** Source matches must be read before the synchronous transcript translator chooses its scope. */
 export function claudeTranscriptItemKeys(
   row: Record<string, unknown>,
-  providerSessionId: string
+  providerSessionId: string,
+  includeHiddenOpeners = false
 ): string[] {
   const frame = claudeTranscriptRowFrame(row)
   if (!frame) {
@@ -210,8 +214,30 @@ export function claudeTranscriptItemKeys(
         uuid: sourceUuid ?? decoded.id
       })
     )
+  } else if (
+    includeHiddenOpeners &&
+    envelope?.role === 'user' &&
+    isClaudeInjectedUserMessage(row) &&
+    !envelope.content.some(isClaudeToolResultContent) &&
+    !claudeEnvelopeStopHookFeedbackRow(envelope)
+  ) {
+    keys.push(
+      agentJournalItemKey({
+        provider: 'claude',
+        sessionId: providerSessionId,
+        uuid: envelope.uuid
+      })
+    )
   }
   return keys
+}
+
+/** Import preloads hidden opener keys too, so saved Orca sends resolve before delivery checks. */
+export function claudeTranscriptImportItemKeys(
+  row: Record<string, unknown>,
+  providerSessionId: string
+): string[] {
+  return claudeTranscriptItemKeys(row, providerSessionId, true)
 }
 
 /** A restored call cannot undo its saved result or discard its original call metadata. */

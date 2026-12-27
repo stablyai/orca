@@ -5,7 +5,8 @@ import {
 } from '../../../shared/agent-session/journal/agent-session-journal-item-key'
 import {
   AGENT_JOURNAL_THREAD_SCOPE,
-  type AgentJournalItemBody
+  type AgentJournalItemBody,
+  type AgentJournalRenderItem
 } from '../../../shared/agent-session/journal/agent-session-journal-types'
 import type { AgentJournalItemIdentity } from '../../../shared/agent-session/journal/agent-session-journal-identity'
 import type { AgentJournalTurnScope } from '../../../shared/agent-session/journal/agent-session-journal-turn-scope'
@@ -196,16 +197,31 @@ export function createClaudeTranscriptImportPlan(input: {
             matchSource([claudeToolIdentity(envelope.sessionId, result.toolUseId)])
           }
         }
+        const promptIdentity: AgentJournalItemIdentity | null =
+          row.type === 'user'
+            ? { provider: 'claude', sessionId: input.providerSessionId, uuid }
+            : queued
+              ? {
+                  provider: 'claude',
+                  sessionId: input.providerSessionId,
+                  uuid: claudeText(claudeRecord(row.attachment)?.source_uuid) ?? uuid
+                }
+              : null
+        const existingPrompt = promptIdentity
+          ? (saved(agentJournalItemKey(promptIdentity)) ?? localPrompt(promptIdentity.uuid))
+          : null
+        const matchesOrcaSend = row.type === 'user' && isSavedUserMessage(existingPrompt)
         const { decoded, ignored, internalTurnStart, hasWork } = claudeTranscriptPrompt(
           row,
           envelope,
-          input.providerSessionId
+          input.providerSessionId,
+          matchesOrcaSend
         )
-        if (ignored) {
+        if (ignored && !matchesOrcaSend) {
           return
         }
         uuids.push(uuid)
-        if (!decoded) {
+        if (!decoded && !matchesOrcaSend) {
           if (mainChain) {
             if (internalTurnStart) {
               // A provider-owned cycle separates turns; its rows cannot complete the user turn.
@@ -229,6 +245,7 @@ export function createClaudeTranscriptImportPlan(input: {
           // A hidden physical prompt still separates turns; caller-owned results settle first.
           if (internalTurnStart) {
             idle()
+            translator.turnCycle.allowReopen()
           }
           return
         }
@@ -240,13 +257,12 @@ export function createClaudeTranscriptImportPlan(input: {
         } else {
           idle()
         }
-        const sourceUuid = queued ? claudeText(claudeRecord(row.attachment)?.source_uuid) : null
-        const identity: AgentJournalItemIdentity = {
+        const identity = promptIdentity ?? {
           provider: 'claude',
           sessionId: input.providerSessionId,
-          uuid: sourceUuid ?? decoded.id
+          uuid: decoded!.id
         }
-        const existing = saved(agentJournalItemKey(identity)) ?? localPrompt(identity.uuid)
+        const existing = existingPrompt
         const scope = existing ? promptScope(existing, queued) : undefined
         if (!queued && mainChain) {
           tracker.setInTurn(
@@ -259,6 +275,9 @@ export function createClaudeTranscriptImportPlan(input: {
         if (existing) {
           compactions.sawSavedHistory()
           historicalScope = scope ?? historicalScope
+          return
+        }
+        if (!decoded) {
           return
         }
         const into = historicalScope ?? translator.currentTurnScope()
@@ -306,4 +325,8 @@ export function createClaudeTranscriptImportPlan(input: {
     runningTurnEnd: (): ClaudeTranscriptTurnEnd | null => tracker.end(),
     dispose: () => translator.dispose()
   }
+}
+
+function isSavedUserMessage(item: AgentJournalRenderItem | null | undefined): boolean {
+  return item?.body.kind === 'message' && item.body.role === 'user'
 }

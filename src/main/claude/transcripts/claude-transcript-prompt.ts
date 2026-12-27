@@ -3,7 +3,10 @@ import { isClaudeToolResultContent } from '../../../shared/agent-hook-listener/p
 import { isLocalCommandOutputText } from '../../../shared/native-chat/tools/native-chat-command-output'
 import { decodeClaudeTranscriptLine } from '../../native-chat/transcript-decoding/transcript-line-decoders-claude'
 import { claudeEnvelopeStopHookFeedbackRow } from '../structured/journal/claude-stop-hook-feedback'
-import { isClaudeTaskNotificationTurnStart } from '../structured/journal/claude-internal-message-content'
+import {
+  isClaudeProviderTurnStart,
+  isClaudeTaskNotificationTurnStart
+} from '../structured/journal/claude-internal-message-content'
 import {
   claudeOutputEnvelope,
   claudeRecord,
@@ -41,9 +44,12 @@ export function isCompletedClaudeLocalCommand(
 export function claudeTranscriptPrompt(
   row: Record<string, unknown>,
   envelope: ClaudeMessageEnvelope | null,
-  providerSessionId: string
+  providerSessionId: string,
+  matchesOrcaSend?: boolean
 ) {
   const feedback = envelope && claudeEnvelopeStopHookFeedbackRow(envelope)
+  const hasToolResult = envelope?.content.some(isClaudeToolResultContent) ?? false
+  const commandOutput = isCommandOutput(row)
   const candidate =
     row.type === 'attachment' ||
     (envelope?.role === 'user' &&
@@ -57,11 +63,21 @@ export function claudeTranscriptPrompt(
     (!envelope?.isInjectedUserTurn ||
       decodedPrompt?.blocks.some((block) => block.type !== 'tool-result'))
   const decoded = prompt ? decodedPrompt : null
+  const ignored = prompt && (!decoded || decoded.role === 'system' || commandOutput)
+  const internalTurnStart =
+    matchesOrcaSend === undefined
+      ? candidate && isClaudeTaskNotificationTurnStart(row)
+      : envelope?.role === 'user' &&
+        !feedback &&
+        !hasToolResult &&
+        !commandOutput &&
+        !ignored &&
+        isClaudeProviderTurnStart(row, matchesOrcaSend)
   // A stop marker restates the chat's own interrupted turn, which its turn row already reads.
   return {
-    decoded,
-    ignored: prompt && (!decoded || decoded.role === 'system' || isCommandOutput(row)),
-    internalTurnStart: candidate && isClaudeTaskNotificationTurnStart(row),
+    decoded: internalTurnStart ? null : decoded,
+    ignored: internalTurnStart ? false : ignored,
+    internalTurnStart,
     hasWork: Boolean(envelope && (claudeOutputEnvelope(envelope).content.length || feedback))
   }
 }
