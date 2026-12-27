@@ -108,10 +108,10 @@ function DisplayItem({ item }: { item: IpynbOutputItem }): React.JSX.Element | n
         alt={item.mime}
         width={item.width}
         height={item.height}
-        // Why: the base stylesheet's `img { height: auto }` beats the attribute, so a height-only size needs a style.
+        // Why: base CSS overrides a lone height attribute; a cap, unlike a fixed height, leaves no blank bands in a narrow pane.
         style={
           item.height !== undefined && item.width === undefined
-            ? { height: item.height }
+            ? { maxHeight: `min(${item.height}px, 520px)` }
             : undefined
         }
         loading="lazy"
