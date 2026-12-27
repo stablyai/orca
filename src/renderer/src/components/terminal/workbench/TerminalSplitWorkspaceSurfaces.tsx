@@ -60,7 +60,9 @@ export function TerminalSplitWorkspaceSurfaces({
   const activeChatWorktreeId =
     activeView === 'terminal' && Boolean(effectiveActiveLayout) ? renderedActiveWorktreeId : null
   return (
-    <div
+    <WorkspaceChatSplitLayout
+      split={split}
+      entries={splitEntries}
       className={`relative flex flex-1 min-w-0 min-h-0 overflow-hidden${
         effectiveActiveLayout
           ? ''
@@ -117,13 +119,12 @@ export function TerminalSplitWorkspaceSurfaces({
             />
           )
         })}
-      {split && splitEntries && <WorkspaceChatSplitLayout split={split} entries={splitEntries} />}
       <NativeChatSurfaceHost
         activeWorktreeId={activeChatWorktreeId}
         isTerminalViewActive={activeView === 'terminal'}
         entriesOverride={splitEntries}
         onFocusEntry={splitEntries ? focusWorkspaceChatSplitPane : undefined}
       />
-    </div>
+    </WorkspaceChatSplitLayout>
   )
 }

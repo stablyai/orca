@@ -124,6 +124,34 @@ test('adds workspace chats to a grid without replacing drafts, then removes a vi
   expect(new Set(boxes.map(([x, y]) => `${x},${y}`)).size).toBe(4)
   expect(new Set(boxes.map(([x]) => x)).size).toBe(2)
   expect(new Set(boxes.map(([, y]) => y)).size).toBe(2)
+  await test.step('keep the send button and workspace identity reachable in a small window', async () => {
+    await page.setViewportSize({ width: 800, height: 640 })
+    await split.getByRole('button', { name: 'Stack chats vertically' }).click()
+    const send = chats.getByRole('button', { name: 'Send', exact: true })
+    await expect(send).toHaveCount(4)
+    for (const button of await send.all()) {
+      await expect(button).toBeInViewport({ ratio: 1 })
+    }
+    await split.getByRole('button', { name: 'Show chats side by side' }).click()
+    await split
+      .getByRole('button', { name: /Chat actions for/ })
+      .first()
+      .click()
+    await expect(page.getByRole('menuitem').filter({ hasText: 'Local test host' })).toBeVisible()
+    await page.keyboard.press('Escape')
+    await page.setViewportSize({ width: 1440, height: 1000 })
+    await expect
+      .poll(() =>
+        split
+          .locator('section')
+          .evaluateAll(
+            (panes) => new Set(panes.map((pane) => pane.getBoundingClientRect().left)).size
+          )
+      )
+      .toBe(4)
+    await expect(editor(1)).toHaveText('Second workspace draft')
+    await split.getByRole('button', { name: 'Arrange chats in a grid' }).click()
+  })
   await test.step('switch workspaces, navigate history and change tabs without clicking again', async () => {
     const win = await electronApp.browserWindow(page)
     const rows = await page

@@ -1,8 +1,17 @@
-import { useCallback, useLayoutEffect, type CSSProperties } from 'react'
-import { Columns2, Grid2X2, Rows2, X } from 'lucide-react'
+import { useCallback, useLayoutEffect, type ReactNode, type CSSProperties } from 'react'
+import { Columns2, Ellipsis, Grid2X2, Rows2, X } from 'lucide-react'
 import { Button } from '@/components/ui/button'
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuSeparator,
+  DropdownMenuTrigger
+} from '@/components/ui/dropdown-menu'
 import { TruncatedSidebarLabel } from '@/components/ui/truncated-sidebar-label'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
+import { useElementSize } from '@/hooks/use-element-size'
+import { fitChatGrid } from './chat-grid-fit'
 import { useTranslate } from '@/i18n/use-translate'
 import { useAppStoreFields } from '@/store/use-app-store-keys'
 import { selectKnownWorktreeById } from '@/store/workspaces/selection/known-worktree-selection'
@@ -69,6 +78,9 @@ function WorkspaceChatSplitPane({ entry }: { entry: ShownNativeChatSurfaceEntry 
     host ? selectExecutionHostDisplayLabel(state, host.id, { t }) : ''
   )
   const anchorId = entry.anchorGroupId!
+  const chatName = entry.tab.customLabel || entry.tab.generatedLabel || entry.tab.label
+  const identity = [workspaceName, hostName, chatName].filter(Boolean).join(' · ')
+  const menuLabel = t('workspaceChatSplit.actions', 'Chat actions for {{name}}', { name: identity })
   const removeLabel = t('workspaceChatSplit.remove', 'Remove chat from split view')
   const setBodyRef = useCallback(
     (node: HTMLDivElement | null) => (node ? registerTabGroupBody(anchorId, node) : undefined),
@@ -78,7 +90,7 @@ function WorkspaceChatSplitPane({ entry }: { entry: ShownNativeChatSurfaceEntry 
     anchorName: tabGroupBodyAnchorName(anchorId)
   }
   return (
-    <section className="flex min-h-0 min-w-0 flex-1 flex-col bg-background text-foreground">
+    <section className="@container/chat-pane flex min-h-0 min-w-0 flex-1 flex-col bg-background text-foreground">
       <div
         data-inactive-chat-header={entry.isFocusedGroup ? undefined : ''}
         className={cn(
@@ -90,6 +102,7 @@ function WorkspaceChatSplitPane({ entry }: { entry: ShownNativeChatSurfaceEntry 
           variant="ghost"
           size="xs"
           className="h-auto min-w-0 flex-1 text-left"
+          aria-label={identity}
           onClick={() => focusWorkspaceChatSplitPane(entry)}
           aria-pressed={entry.isFocusedGroup}
         >
@@ -98,14 +111,12 @@ function WorkspaceChatSplitPane({ entry }: { entry: ShownNativeChatSurfaceEntry 
               <TruncatedSidebarLabel text={workspaceName} tooltipSide="top" tooltipSideOffset={4} />
               <TruncatedSidebarLabel
                 text={hostName}
-                className="ml-auto"
+                className="ml-auto @max-[10rem]/chat-pane:hidden"
                 tooltipSide="top"
                 tooltipSideOffset={4}
               />
             </span>
-            <span className="w-full truncate text-xs text-muted-foreground">
-              {entry.tab.customLabel || entry.tab.generatedLabel || entry.tab.label}
-            </span>
+            <span className="w-full truncate text-xs text-muted-foreground">{chatName}</span>
           </span>
         </Button>
         <Tooltip>
@@ -113,6 +124,7 @@ function WorkspaceChatSplitPane({ entry }: { entry: ShownNativeChatSurfaceEntry 
             <Button
               variant="ghost"
               size="icon-xs"
+              className="@max-[10rem]/chat-pane:hidden"
               aria-label={removeLabel}
               onClick={() => removeWorkspaceChatSplitPane(entry)}
             >
@@ -123,6 +135,32 @@ function WorkspaceChatSplitPane({ entry }: { entry: ShownNativeChatSurfaceEntry 
             {removeLabel}
           </TooltipContent>
         </Tooltip>
+        <DropdownMenu>
+          <DropdownMenuTrigger asChild>
+            <Button
+              variant="ghost"
+              size="icon-xs"
+              className="@min-[10rem]/chat-pane:hidden"
+              aria-label={menuLabel}
+            >
+              <Ellipsis />
+            </Button>
+          </DropdownMenuTrigger>
+          <DropdownMenuContent
+            align="end"
+            className="max-w-80"
+            data-inactive-chat-header={entry.isFocusedGroup ? undefined : ''}
+          >
+            <DropdownMenuItem onSelect={() => focusWorkspaceChatSplitPane(entry)}>
+              <span className="min-w-0 whitespace-normal break-words">{identity}</span>
+            </DropdownMenuItem>
+            <DropdownMenuSeparator />
+            <DropdownMenuItem onSelect={() => removeWorkspaceChatSplitPane(entry)}>
+              <X />
+              {removeLabel}
+            </DropdownMenuItem>
+          </DropdownMenuContent>
+        </DropdownMenu>
       </div>
       <div ref={setBodyRef} className="min-h-0 flex-1" style={bodyStyle} />
     </section>
@@ -131,20 +169,26 @@ function WorkspaceChatSplitPane({ entry }: { entry: ShownNativeChatSurfaceEntry 
 
 export function WorkspaceChatSplitLayout({
   split,
-  entries
+  entries,
+  className,
+  children
 }: {
-  split: WorkspaceChatSplit
-  entries: readonly ShownNativeChatSurfaceEntry[]
+  className: string
+  split: WorkspaceChatSplit | null
+  entries: readonly ShownNativeChatSurfaceEntry[] | null
+  children: ReactNode
 }): React.JSX.Element {
   const t = useTranslate()
+  const { ref, size } = useElementSize<HTMLDivElement>()
+  const grid = split && entries ? fitChatGrid(split.layout, entries.length, size) : null
   // ResizeObserver misses moves between equal-sized cells when a pane leaves the grid.
   useLayoutEffect(() => {
-    for (const { anchorGroupId } of entries) {
+    for (const { anchorGroupId } of entries ?? []) {
       if (anchorGroupId) {
         refreshTabGroupBodyRect(anchorGroupId)
       }
     }
-  }, [entries])
+  }, [entries, grid?.columns])
   const actions = [
     {
       label: t('workspaceChatSplit.sideBySide', 'Show chats side by side'),
@@ -163,71 +207,80 @@ export function WorkspaceChatSplitLayout({
     }
   ]
   const closeLabel = t('workspaceChatSplit.close', 'Close split view')
-  const columns =
-    split.layout === 'horizontal'
-      ? entries.length
-      : split.layout === 'vertical'
-        ? 1
-        : Math.ceil(Math.sqrt(entries.length))
-  const rows = Math.ceil(entries.length / columns)
-  const emptyCells = columns * rows - entries.length
   return (
     <div
-      className="absolute inset-0 flex min-h-0 flex-col"
-      data-workspace-chat-split={split.layout}
+      className={cn(className, 'flex-col')}
+      data-workspace-chat-split={grid ? split?.layout : undefined}
     >
-      <div className="flex shrink-0 flex-wrap items-center justify-end gap-1 border-b bg-background px-2 py-1 text-foreground">
-        {actions.map(({ label, icon: Icon, layout }) => (
-          <Tooltip key={layout}>
+      {split && grid && (
+        <div className="flex shrink-0 flex-wrap items-center justify-end gap-1 border-b bg-background px-2 py-1 text-foreground">
+          {actions.map(({ label, icon: Icon, layout }) => (
+            <Tooltip key={layout}>
+              <TooltipTrigger asChild>
+                <Button
+                  variant={split.layout === layout ? 'secondary' : 'ghost'}
+                  size="icon-xs"
+                  aria-label={label}
+                  aria-pressed={split.layout === layout}
+                  onClick={() =>
+                    useWorkspaceChatSplitStore.setState({ split: { ...split, layout } })
+                  }
+                >
+                  <Icon />
+                </Button>
+              </TooltipTrigger>
+              <TooltipContent side="top" sideOffset={4}>
+                {label}
+              </TooltipContent>
+            </Tooltip>
+          ))}
+          <Tooltip>
             <TooltipTrigger asChild>
               <Button
-                variant={split.layout === layout ? 'secondary' : 'ghost'}
+                variant="ghost"
                 size="icon-xs"
-                aria-label={label}
-                aria-pressed={split.layout === layout}
-                onClick={() => useWorkspaceChatSplitStore.setState({ split: { ...split, layout } })}
+                aria-label={closeLabel}
+                onClick={() => useWorkspaceChatSplitStore.setState({ split: null })}
               >
-                <Icon />
+                <X />
               </Button>
             </TooltipTrigger>
             <TooltipContent side="top" sideOffset={4}>
-              {label}
+              {closeLabel}
             </TooltipContent>
           </Tooltip>
-        ))}
-        <Tooltip>
-          <TooltipTrigger asChild>
-            <Button
-              variant="ghost"
-              size="icon-xs"
-              aria-label={closeLabel}
-              onClick={() => useWorkspaceChatSplitStore.setState({ split: null })}
-            >
-              <X />
-            </Button>
-          </TooltipTrigger>
-          <TooltipContent side="top" sideOffset={4}>
-            {closeLabel}
-          </TooltipContent>
-        </Tooltip>
-      </div>
+        </div>
+      )}
       <div
-        className="grid min-h-0 flex-1 gap-px bg-[var(--split-divider-setting,var(--split-divider))]"
-        style={{
-          gridTemplateColumns: `repeat(${columns}, minmax(0, 1fr))`,
-          gridTemplateRows: `repeat(${rows}, minmax(0, 1fr))`
-        }}
+        ref={grid ? ref : undefined}
+        className={cn('min-h-0 flex-1', grid && 'scrollbar-sleek overflow-auto')}
       >
-        {entries.map((entry) => (
-          <WorkspaceChatSplitPane key={entry.anchorGroupId} entry={entry} />
-        ))}
-        {emptyCells > 0 && (
-          <div
-            aria-hidden="true"
-            className="bg-background"
-            style={{ gridColumn: `span ${emptyCells}` }}
-          />
-        )}
+        <div
+          className="relative h-full"
+          style={grid ? { minWidth: grid.minWidth, minHeight: grid.minHeight } : undefined}
+        >
+          {split && entries && grid && (
+            <div
+              className="grid h-full gap-px bg-[var(--split-divider-setting,var(--split-divider))]"
+              style={{
+                gridTemplateColumns: `repeat(${grid.columns}, minmax(0, 1fr))`,
+                gridTemplateRows: `repeat(${grid.rows}, minmax(0, 1fr))`
+              }}
+            >
+              {entries.map((entry) => (
+                <WorkspaceChatSplitPane key={entry.anchorGroupId} entry={entry} />
+              ))}
+              {grid.columns * grid.rows - entries.length > 0 && (
+                <div
+                  aria-hidden="true"
+                  className="bg-background"
+                  style={{ gridColumn: `span ${grid.columns * grid.rows - entries.length}` }}
+                />
+              )}
+            </div>
+          )}
+          {children}
+        </div>
       </div>
     </div>
   )
