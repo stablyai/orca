@@ -11,7 +11,8 @@ async function realpathOrNull(path: string): Promise<string | null> {
   }
 }
 
-function wslDistroKey(path: string): string | null {
+/** The distro a WSL UNC or mapped-drive path lives in (case-insensitive), or null off WSL. */
+export function wslDistroKey(path: string): string | null {
   // A drive letter mapped into a distro boots it too; its last-known mapping never opens the drive.
   const distro = parseWslUncPath(path)?.distro ?? wslMappedDriveDistroForPath(path)
   // WSL resolves distro names case-insensitively, and so does every UNC path to one.

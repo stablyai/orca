@@ -3,6 +3,7 @@ import type { RuntimeWorktreeRemovalTarget } from '../catalog/runtime-worktree-s
 import type { ResolvedWorktree } from '../catalog/runtime-worktree-path-identity'
 import {
   getRepoExecutionHostId,
+  isRepoOnCatalogHost,
   type ExecutionHostId
 } from '../../../../shared/execution-host/execution-host'
 import type { Repo } from '../../../../shared/repository/repo-types'
@@ -10,6 +11,7 @@ import { isFolderRepo } from '../../../../shared/repository/repo-kind'
 import { composeWorktreeId, worktreeIdentityKey } from '../../../../shared/worktree/id'
 import { normalizeRuntimePathForComparison } from '../../../../shared/file-access/cross-platform-path'
 import { resolveLocalProjectRuntimesForRepos } from '../../../workspaces/execution-host/local-project-runtime-resolution'
+import { rowsAtSelectorRealPath } from '../catalog/selector-path-alias'
 import { adoptUnicodeVariantWorktreeMeta } from '../../../workspaces/catalog/unicode-variant-worktree-meta'
 import {
   projectRepoWorktreeRows,
@@ -67,14 +69,36 @@ export async function readExplicitRemovalCandidates(args: {
       const count = counts.get(repo.id)!
       if (isFolderRepo(repo)) {
         const rows = projectRepoWorktreeRows(deps, repo, null, {}, count)
-        return pathKey === undefined
-          ? rows
-          : rows.filter((row) => normalizeRuntimePathForComparison(row.path) === pathKey)
+        if (pathKey === undefined) {
+          return rows
+        }
+        const exactRows = rows.filter(
+          (row) => normalizeRuntimePathForComparison(row.path) === pathKey
+        )
+        return exactRows.length > 0
+          ? exactRows
+          : rowsAtSelectorRealPath(
+              rows,
+              matchPath!,
+              (row) => row.path,
+              () => isRepoOnCatalogHost(repo)
+            )
       }
       const scan = await scanRepoWorktreeRows(deps, repo, runtimes, count)
-      const worktrees = exact
+      let worktrees = exact
         ? scanRowsForIdentity(repo, scan.worktrees, identityKey!)
         : scanRowsForPath(repo, scan.worktrees, pathKey!)
+      if (worktrees.length === 0 && !exact && matchPath !== undefined) {
+        // The lexical read missed, so the selector may name a symlink alias of a scanned checkout —
+        // the same fallback path: matching applies, keeping `worktree rm` able to remove what
+        // `worktree show` can name. Repos on other hosts never resolve against this disk.
+        worktrees = await rowsAtSelectorRealPath(
+          scan.worktrees,
+          matchPath,
+          (row) => row.path,
+          () => isRepoOnCatalogHost(repo)
+        )
+      }
       if (worktrees.length === 0) {
         return []
       }

@@ -1,4 +1,4 @@
-import { mkdir, mkdtemp, open, readFile, realpath, writeFile } from 'node:fs/promises'
+import { mkdir, mkdtemp, open, readFile, realpath, symlink, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { expect, it, vi } from 'vitest'
@@ -54,6 +54,21 @@ async function initReplacementFixture() {
   const repo = { id: 'owner', path: repoPath, displayName: 'repo', badgeColor: '', addedAt: 1 }
   return { scratch, repoPath, path, canonicalPath, repo, git }
 }
+
+it('resolves a symlink alias path: selector, so rm can remove what show can name', async () => {
+  const { scratch, path, canonicalPath, repo } = await initReplacementFixture()
+  try {
+    const alias = join(scratch, 'checkout-link')
+    await symlink(path, alias)
+    const runtime = new OrcaRuntimeService(
+      partialRuntimeStore({ getProjects: () => [], getRepos: () => [repo] })
+    )
+    const target = await runtime.resolveWorktreeRemovalTarget(`path:${alias}`)
+    expect(target.path).toBe(canonicalPath)
+  } finally {
+    await removeTree(scratch)
+  }
+})
 
 it('refuses a replacement at the same path, branch and Git admin directory', async () => {
   const { scratch, path, canonicalPath, repo, git } = await initReplacementFixture()

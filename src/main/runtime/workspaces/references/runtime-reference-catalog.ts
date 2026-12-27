@@ -6,7 +6,10 @@ import type {
 import type { Worktree } from '../../../../shared/worktree/types'
 import { mergeWorktree } from '../../../workspaces/catalog/worktree-metadata-merge'
 import { readAllWorktreeMetaForHost } from '../../../persistence/host-qualified-worktree-meta'
-import { getRepoExecutionHostId } from '../../../../shared/execution-host/execution-host'
+import {
+  getRepoExecutionHostId,
+  LOCAL_EXECUTION_HOST_ID
+} from '../../../../shared/execution-host/execution-host'
 import { isFolderRepo } from '../../../../shared/repository/repo-kind'
 import {
   isFolderWorkspaceInstanceId,
@@ -28,6 +31,7 @@ import {
 } from '../../../../shared/file-access/wsl-path-aliases'
 import { parseWslUncPath } from '../../../../shared/file-access/wsl-paths'
 import { branchSelectorMatches, runtimePathsEqual } from '../catalog/runtime-worktree-path-identity'
+import { rowsAtSelectorRealPath, selectorRowPathEquals } from '../catalog/selector-path-alias'
 import { storedNameMatcher } from '../../../../shared/text/typed-name-normalization'
 import {
   WORKSPACE_SELECTOR_NOT_FOUND,
@@ -169,7 +173,7 @@ export async function selectWarmedReferenceWorkspace(
 ): Promise<ReferenceWorkspace> {
   const cached = listing.cached()
   try {
-    return selectReferenceWorkspace(
+    return await selectReferenceWorkspace(
       listReferenceWorkspaces(store, cached ?? (await listing.scan())),
       selector,
       cwd
@@ -178,7 +182,7 @@ export async function selectWarmedReferenceWorkspace(
     if (!cached || !isWorkspaceSelectorNotFound(error)) {
       throw error
     }
-    return selectReferenceWorkspace(
+    return await selectReferenceWorkspace(
       listReferenceWorkspaces(store, await listing.scan()),
       selector,
       cwd
@@ -186,11 +190,11 @@ export async function selectWarmedReferenceWorkspace(
   }
 }
 
-export function selectReferenceWorkspace(
+export async function selectReferenceWorkspace(
   workspaces: readonly ReferenceWorkspace[],
   selector: string,
   cwd?: string
-): ReferenceWorkspace {
+): Promise<ReferenceWorkspace> {
   let matches: ReferenceWorkspace[]
   if (selector === 'current') {
     if (!cwd) {
@@ -214,13 +218,21 @@ export function selectReferenceWorkspace(
     const linuxPath = path.startsWith('/') && !path.startsWith('//') && !path.includes('\\')
     matches = workspaces.filter(
       (row) =>
-        runtimePathsEqual(row.path, path) ||
+        selectorRowPathEquals(row.path, path, row.hostId === LOCAL_EXECUTION_HOST_ID) ||
         (cwd &&
           linuxPath &&
           row.hostId === 'local' &&
           (isWslUncPathForLinuxMountedPath(row.path, path) ||
             (distro && isWslUncPathForCallerLinuxPath(row.path, path, distro))))
     )
+    if (matches.length === 0) {
+      matches = await rowsAtSelectorRealPath(
+        workspaces,
+        path,
+        (row) => row.path,
+        (row) => row.hostId === LOCAL_EXECUTION_HOST_ID
+      )
+    }
   } else if (selector.startsWith('branch:')) {
     matches = workspaces.filter(
       (row) => row.branch && branchSelectorMatches(row.branch, selector.slice(7))
@@ -233,9 +245,18 @@ export function selectReferenceWorkspace(
     matches = workspaces.filter(
       (row) =>
         row.id === selector ||
-        runtimePathsEqual(row.path, selector) ||
+        selectorRowPathEquals(row.path, selector, row.hostId === LOCAL_EXECUTION_HOST_ID) ||
         (row.branch && branchSelectorMatches(row.branch, selector))
     )
+    if (matches.length === 0) {
+      // A bare absolute path is the path: selector by another spelling, so it falls back the same.
+      matches = await rowsAtSelectorRealPath(
+        workspaces,
+        selector,
+        (row) => row.path,
+        (row) => row.hostId === LOCAL_EXECUTION_HOST_ID
+      )
+    }
   }
   // Deduplicate same-host path registrations; identical paths on different hosts, and folder
   // workspaces sharing one path, remain distinct.

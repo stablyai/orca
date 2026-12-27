@@ -47,7 +47,7 @@ type RemovalSelection = ResolveWorktreeRemovalTargetOptions & {
     selector: string,
     rows: ResolvedWorktree[],
     requiredHostId?: ExecutionHostId
-  ) => ResolvedWorktree
+  ) => Promise<ResolvedWorktree>
   resolveWorktree: (selector: string, hostId?: ExecutionHostId) => Promise<ResolvedWorktree>
   requiredHostId?: ExecutionHostId
 }
@@ -78,7 +78,7 @@ async function resolveSelectedWorktree(
   try {
     const worktree =
       store && (exact || matchPath !== undefined)
-        ? args.matchWorktree(
+        ? await args.matchWorktree(
             exact && requiredHostId ? `id:${exact.id}` : selector,
             await readExplicitRemovalCandidates({
               store,

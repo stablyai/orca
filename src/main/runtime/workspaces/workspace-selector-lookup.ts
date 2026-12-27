@@ -4,13 +4,13 @@ import type { RuntimeResolvedWorktreeCache } from './catalog/runtime-resolved-wo
 import type { RuntimeStore } from '../construction/runtime-store-contract'
 import {
   type ResolvedWorktree,
-  runtimePathsEqual,
   branchSelectorMatches
 } from './catalog/runtime-worktree-path-identity'
 import {
   type ExecutionHostId,
   LOCAL_EXECUTION_HOST_ID,
-  getRepoExecutionHostId
+  getRepoExecutionHostId,
+  isRepoOnCatalogHost
 } from '#shared/execution-host/execution-host'
 import type { ScopedWorktreeReads } from './catalog/scoped-worktree-row-resolution'
 import {
@@ -18,9 +18,11 @@ import {
   filterWorktreesByHost,
   type WorkspaceSelectorOptions,
   type WorkspaceSelectorCandidate,
+  type FolderCatalog,
   folderCatalogOf,
   selectWorkspaceCandidate,
   folderCandidate,
+  deriveFolderWorkspaceHost,
   resolveKeyedFolderWorkspace,
   matchFolderWorkspaceRows,
   isWorkspaceSelectorNotFound
@@ -40,6 +42,8 @@ import {
   runtimeRepoSelectorText,
   runtimeRepoSelectorHostId
 } from './catalog/runtime-repo-selector'
+import { rowsAtSelectorRealPath, selectorRowPathEquals } from './catalog/selector-path-alias'
+import type { FolderWorkspace } from '#shared/folder-workspaces/folder-workspace-types'
 
 export type WorkspaceSelectorLookupHost = {
   getStore(): RuntimeStore | null
@@ -124,26 +128,35 @@ export class WorkspaceSelectorLookup {
     )
   }
 
-  matchWorktree(
+  async matchWorktree(
     selector: string,
     worktrees: ResolvedWorktree[],
     explicitWorktreeId = this.host.validateExplicitWorktreeId(selector),
     requiredHostId?: ExecutionHostId,
     reads?: ScopedWorktreeReads
-  ): ResolvedWorktree {
+  ): Promise<ResolvedWorktree> {
     return selectSingleWorktreeCandidate(
-      this.matchWorktreeCandidates(selector, worktrees, explicitWorktreeId, requiredHostId, reads)
+      await this.matchWorktreeCandidates(
+        selector,
+        worktrees,
+        explicitWorktreeId,
+        requiredHostId,
+        reads
+      )
     )
   }
 
-  /** Every repo-backed row the selector names; duplicate registrations of one checkout count once. */
-  private matchWorktreeCandidates(
+  /** Every repo-backed row the selector names; duplicate registrations of one checkout count once.
+   *  `aliasFallback: false` returns only exact matches, so a caller can prefer another kind's
+   *  exact match over this kind's alias match before running the fallback itself. */
+  private async matchWorktreeCandidates(
     selector: string,
     worktrees: ResolvedWorktree[],
     explicitWorktreeId = this.host.validateExplicitWorktreeId(selector),
     requiredHostId?: ExecutionHostId,
-    reads?: ScopedWorktreeReads
-  ): ResolvedWorktree[] {
+    reads?: ScopedWorktreeReads,
+    options?: { aliasFallback?: boolean }
+  ): Promise<ResolvedWorktree[]> {
     let candidates: ResolvedWorktree[]
 
     if (selector === 'active') {
@@ -168,8 +181,10 @@ export class WorkspaceSelectorLookup {
         candidates = resolveSshWorktreeIdFallback(this.store, worktreeId, requiredHostId, reads)
       }
     } else if (selector.startsWith('path:')) {
-      candidates = worktrees.filter((worktree) =>
-        runtimePathsEqual(worktree.path, selector.slice(5))
+      candidates = await this.matchWorktreesByPath(
+        worktrees,
+        selector.slice(5),
+        options?.aliasFallback !== false
       )
       if (candidates.length > 1) {
         const repos = this.store?.getRepos() ?? []
@@ -209,11 +224,50 @@ export class WorkspaceSelectorLookup {
       candidates = worktrees.filter(
         (worktree) =>
           worktree.id === selector ||
-          runtimePathsEqual(worktree.path, selector) ||
+          selectorRowPathEquals(
+            worktree.path,
+            selector,
+            worktree.hostId === LOCAL_EXECUTION_HOST_ID
+          ) ||
           branchSelectorMatches(worktree.branch, selector)
       )
+      if (candidates.length === 0 && options?.aliasFallback !== false) {
+        // A bare absolute path is the path: selector by another spelling, so it falls back the same.
+        candidates = await rowsAtSelectorRealPath(
+          worktrees,
+          selector,
+          (worktree) => worktree.path,
+          (worktree) => worktree.hostId === LOCAL_EXECUTION_HOST_ID
+        )
+      }
     }
     return candidates
+  }
+
+  /** path: rows by exact comparison key; on a miss, local rows resolve symlink aliases, so a
+   *  checkout registered by its physical spelling answers the alias the user typed. The exact
+   *  filter folds the darwin alias only for rows this machine owns; other hosts' rows compare
+   *  lexically, because on the host that owns them the two spellings are distinct directories. */
+  private async matchWorktreesByPath(
+    worktrees: ResolvedWorktree[],
+    selectorPath: string,
+    aliasFallback = true
+  ): Promise<ResolvedWorktree[]> {
+    const exact = worktrees.filter((worktree) =>
+      selectorRowPathEquals(
+        worktree.path,
+        selectorPath,
+        worktree.hostId === LOCAL_EXECUTION_HOST_ID
+      )
+    )
+    return exact.length > 0 || !aliasFallback
+      ? exact
+      : rowsAtSelectorRealPath(
+          worktrees,
+          selectorPath,
+          (worktree) => worktree.path,
+          (worktree) => worktree.hostId === LOCAL_EXECUTION_HOST_ID
+        )
   }
 
   /** The one runtime matcher for worktrees and folder workspaces (see WorkspaceSelectorOptions). */
@@ -240,9 +294,33 @@ export class WorkspaceSelectorLookup {
     }
     const onHost = (hostId: string | null | undefined) =>
       requiredHostId === undefined || hostId === requiredHostId
-    const folders = (
-      options.matchFolders ? matchFolderWorkspaceRows(selector, catalog.folderWorkspaces) : []
+    const allWorktrees = (await this.host.listResolvedWorktrees()).filter((row) =>
+      onHost(row.hostId)
     )
+    // Exact matches across both kinds first: an alias match in one kind must not turn the other
+    // kind's exact match into an ambiguity refusal (a worktree at /physical with a folder
+    // workspace aliased onto it). Only when neither kind matched exactly do aliases run for both.
+    let folderRows = options.matchFolders
+      ? await this.matchFoldersByPath(selector, catalog, { aliasFallback: false })
+      : []
+    let worktrees = await this.matchWorktreeCandidates(
+      selector,
+      allWorktrees,
+      undefined,
+      requiredHostId,
+      undefined,
+      { aliasFallback: false }
+    )
+    if (folderRows.length === 0 && worktrees.length === 0) {
+      folderRows = options.matchFolders ? await this.matchFoldersByPath(selector, catalog) : []
+      worktrees = await this.matchWorktreeCandidates(
+        selector,
+        allWorktrees,
+        undefined,
+        requiredHostId
+      )
+    }
+    const folders = folderRows
       .map((folder) => folderCandidate(catalog, folder))
       .filter((candidate) => onHost(candidate.hostId))
     if (folders.length === 0) {
@@ -251,12 +329,6 @@ export class WorkspaceSelectorLookup {
         worktree: await this.resolveGitWorktree(selector, requiredHostId)
       }
     }
-    const worktrees = this.matchWorktreeCandidates(
-      selector,
-      (await this.host.listResolvedWorktrees()).filter((row) => onHost(row.hostId)),
-      undefined,
-      requiredHostId
-    )
     const candidate = selectWorkspaceCandidate(
       selector,
       [...worktrees.map((worktree) => ({ kind: 'worktree' as const, worktree })), ...folders],
@@ -269,33 +341,70 @@ export class WorkspaceSelectorLookup {
     return candidate
   }
 
+  /** path: folder rows by exact comparison key; on a miss, local folders resolve symlink aliases,
+   *  so a folder registered by one spelling answers another. `aliasFallback: false` returns the
+   *  exact rows only. */
+  private async matchFoldersByPath(
+    selector: string,
+    catalog: FolderCatalog,
+    options: { aliasFallback?: boolean } = {}
+  ): Promise<FolderWorkspace[]> {
+    const exact = matchFolderWorkspaceRows(selector, catalog.folderWorkspaces, (folder) =>
+      Boolean(deriveFolderWorkspaceHost(catalog, folder)?.hostId === LOCAL_EXECUTION_HOST_ID)
+    )
+    if (exact.length > 0 || !selector.startsWith('path:') || options.aliasFallback === false) {
+      return exact
+    }
+    return rowsAtSelectorRealPath(
+      catalog.folderWorkspaces,
+      selector.slice('path:'.length),
+      (folder) => folder.folderPath,
+      (folder) => deriveFolderWorkspaceHost(catalog, folder)?.hostId === LOCAL_EXECUTION_HOST_ID
+    )
+  }
+
   // Reuse the selector grammar when narrowing connection scope so matching cannot diverge.
-  selectRepos(selector: string): Repo[] {
+  async selectRepos(selector: string): Promise<Repo[]> {
     const repos = this.store?.getRepos() ?? []
     if (selector.startsWith('id:')) {
       return repos.filter((repo) => repo.id === selector.slice(3))
     }
     if (selector.startsWith('path:')) {
-      return repos.filter((repo) => runtimePathsEqual(repo.path, selector.slice(5)))
+      return this.selectReposByPath(repos, selector.slice(5))
     }
     if (selector.startsWith('name:')) {
       const matchesName = storedNameMatcher(selector.slice(5))
       return repos.filter((repo) => matchesName(repo.displayName))
     }
     const matchesName = storedNameMatcher(selector)
-    return repos.filter(
+    const exact = repos.filter(
       (repo) =>
         repo.id === selector ||
-        runtimePathsEqual(repo.path, selector) ||
+        selectorRowPathEquals(repo.path, selector, isRepoOnCatalogHost(repo)) ||
         matchesName(repo.displayName)
     )
+    // The exact filter above already ran, so a bare absolute path only needs the alias fallback.
+    return exact.length > 0
+      ? exact
+      : rowsAtSelectorRealPath(repos, selector, (repo) => repo.path, isRepoOnCatalogHost)
+  }
+
+  /** path: repo rows by exact comparison key; on a miss, local rows resolve symlink aliases, so a
+   *  repo registered at its git-reported physical spelling answers the alias the user typed. */
+  private async selectReposByPath(repos: Repo[], selectorPath: string): Promise<Repo[]> {
+    const exact = repos.filter((repo) =>
+      selectorRowPathEquals(repo.path, selectorPath, isRepoOnCatalogHost(repo))
+    )
+    return exact.length > 0
+      ? exact
+      : rowsAtSelectorRealPath(repos, selectorPath, (repo) => repo.path, isRepoOnCatalogHost)
   }
 
   async resolveRepo(selector: RuntimeRepoSelector): Promise<Repo> {
     if (!this.store) {
       throw new Error('repo_not_found')
     }
-    const matches = this.selectRepos(runtimeRepoSelectorText(selector))
+    const matches = await this.selectRepos(runtimeRepoSelectorText(selector))
     const hostId = runtimeRepoSelectorHostId(selector)
     const candidates = hostId
       ? matches.filter((repo) => getRepoExecutionHostId(repo) === hostId)
