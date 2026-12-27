@@ -13,6 +13,7 @@ import {
 } from './worktree-catalog-visibility'
 import { catalogRowsEqual } from '../../../../lib/catalog-reconciliation/catalog-row-reconciliation'
 import { mergeDetectedWorktreesForHost } from './detected-worktree-host-merge'
+import { leaveKeptActiveWorktree } from './kept-worktree-ids-by-host'
 import {
   mergeWorktreesForHost,
   toVisibleWorktrees,
@@ -221,6 +222,7 @@ export function mergeFetchedWorktrees(
       set({ hasAppliedWorktreeListing: true })
     }
     retireNotices?.(get())
+    leaveKeptActiveWorktree(set, get(), args.hostId, args.refresh.result)
     const { removedInOrca } = args.refresh.result
     if (removedInOrca) {
       // Another window or client may have removed a workspace that was already missing here.
