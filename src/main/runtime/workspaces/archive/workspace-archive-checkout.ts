@@ -21,7 +21,6 @@ import {
 import { resolveLinkedWorktreeAdminDir } from '../../../git/worktrees/removal/missing-worktree-registration-removal'
 import { addWorktree } from '../../../git/worktrees/creation/worktree-add'
 import { addSparseWorktree } from '../../../git/worktrees/creation/worktree-sparse-add'
-import { removeMissingWorktreeRegistration } from '../../../git/worktrees/removal/worktree-removal'
 import { probeLocalExactCommitRef } from '../../../git/worktrees/creation/worktree-base-ref-probe'
 import { staleExistingWorktreeGuidance } from '../../../workspaces/removal/local-worktree-removal-recovery'
 import {
@@ -206,7 +205,9 @@ export async function unmarkArchiveIfCheckoutRemains(
 }
 
 function unverifiedCheckout(path: string): Error {
-  return new Error(`Orca could not verify the checkout at ${path}. Move it away and restore again.`)
+  return new Error(
+    `Orca could not verify the checkout at ${path}. Move it away and restore again. For a linked checkout, use git worktree move.`
+  )
 }
 
 const WSL_RESTORE_STAT = "LC_ALL=C TZ=UTC stat -c '%F#%d:%i:%w' --"
@@ -297,19 +298,18 @@ export async function recreateArchivedCheckout(
     }
     assertCurrent()
   }
-  let registered = await listWorktreesStrict(repo.path, gitOptions)
-  let atPath = registered.find((worktree) => areWorktreePathsEqual(worktree.path, path))
-  if (atPath && normalizeLocalBranchRef(atPath.branch) === branch) {
+  const registered = await listWorktreesStrict(repo.path, gitOptions)
+  const atPath = registered.find((worktree) => areWorktreePathsEqual(worktree.path, path))
+  if (atPath) {
     if (await isLocalRuntimeWorktreePathMissing(atPath.path, gitOptions)) {
-      // A registration whose folder is gone would block `worktree add`; unregister only this path.
-      await removeMissingWorktreeRegistration(repo.path, atPath.path, gitOptions)
-      registered = await listWorktreesStrict(repo.path, gitOptions)
-      atPath = registered.find((worktree) => areWorktreePathsEqual(worktree.path, path))
-    } else if (atPath.prunable) {
+      // A moved checkout can still own the registration's index and detached HEAD.
+      throw new Error(
+        `Git still lists a checkout at ${path}. If you moved it, run git worktree repair in its new folder. If it was deleted and no work needs recovery, run git worktree remove with that path from the main checkout. Then restore again.`
+      )
+    }
+    if (atPath.prunable) {
       throw new Error(staleExistingWorktreeGuidance(atPath.path))
     }
-  }
-  if (atPath) {
     if (guard === 'vacant') {
       throw unverifiedCheckout(path)
     }
@@ -328,15 +328,10 @@ export async function recreateArchivedCheckout(
       gitExecFileAsync(['rev-parse', '--absolute-git-dir'], gitExecOptions(path, gitOptions)),
       readCheckedOutBranchRef(path, gitOptions)
     ])
-    const commonDir = resolveRevParsePath(
-      repo.path,
-      translateWorktreePath(owner.stdout.replace(/\r?\n$/, ''), repo.path, gitOptions)
-    )
-    const gitDir = translateWorktreePath(
-      location.stdout.replace(/\r?\n$/, ''),
-      repo.path,
-      gitOptions
-    )
+    const translate = (stdout: string) =>
+      translateWorktreePath(stdout.replace(/\r?\n$/, ''), repo.path, gitOptions)
+    const commonDir = resolveRevParsePath(repo.path, translate(owner.stdout))
+    const gitDir = translate(location.stdout)
     const { adminDir } = await resolveLinkedWorktreeAdminDir(commonDir, path, gitOptions)
     if (
       !adminDir ||
@@ -352,7 +347,7 @@ export async function recreateArchivedCheckout(
     )
     if (stdout.trim()) {
       throw new Error(
-        `The checkout at ${path} is incomplete or changed. Move it away and restore again.`
+        `The checkout at ${path} is incomplete or changed. Move it away and restore again. For a linked checkout, use git worktree move.`
       )
     }
     if (guard) {
