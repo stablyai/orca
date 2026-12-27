@@ -9,7 +9,7 @@ import { endNormally } from './history.mjs'
 import { serverLogs } from './host-state.mjs'
 import { openDialog, start as pressMove, verdict as judged } from './mv.mjs'
 import { watch } from './settle.mjs'
-const { step, log, js, sleep } = q, TAG = 'mvu', W = 'mvu1', D = 'qarun', off = { ORCA_WSL_MOVE_AUTO: '0' }, P = `\\\\wsl.localhost\\${D}\\home\\u\\${W}\\cw`, L = `/home/u/${W}/cw`
+const { step, log, js, sleep } = q, TAG = globalThis.MVU ?? 'mvu', W = (globalThis.MVU ?? 'mvu') + '1', D = 'qarun', off = { ORCA_WSL_MOVE_AUTO: '0' }, P = `\\\\wsl.localhost\\${D}\\home\\u\\${W}\\cw`, L = `/home/u/${W}/cw`
 const J = (x, n = 1500) => (typeof x === 'string' ? x : JSON.stringify(x) ?? 'undefined').slice(0, n), up = () => q.running().split(',').includes(D)
 const root = (s) => { const r = spawnSync('wsl.exe', ['-d', D, '-u', 'root', '--cd', '/', '--exec', 'bash', '-s'], { input: s + '\n', encoding: 'utf8', timeout: 60000, windowsHide: true }); return `${r.stdout ?? ''}${r.stderr ?? ''}`.replaceAll('\0', '').trim() }
 const verdicts = [], verdict = (n, ok, why) => { judged(n, ok, why); verdicts.push(`${ok === null ? 'NO RESULT' : ok ? 'PASS' : 'FAIL'} ${n}`) }

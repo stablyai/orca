@@ -5,6 +5,8 @@ import { join } from 'node:path'
 import * as q from './lib.mjs'
 const { log, sleep, js } = q, J = (x, n = 3000) => (typeof x === 'string' ? x : JSON.stringify(x) ?? 'undefined').slice(0, n)
 process.env.DO_NOT_TRACK = '1'
+// every round gets a profile and a project of its own
+globalThis.MVU = 'pk' + Date.now().toString(36).slice(-4)
 const file = (v) => join(q.tmp, `orca-${v}.exe`), RULE = 'qa-orca-no-internet'; let exe = null, now = null, have = null
 const get = (v) => { const u = `https://github.com/stablyai/orca/releases/download/v${v}/orca-windows-setup.exe`, t = Date.now(); log(`${u}: ` + q.sh('curl.exe', ['-fsSL', '--retry', '3', '-o', file(v), u], 600000) + ` ${statSync(file(v)).size} bytes in ${Date.now() - t} ms; ` + q.ps(`$s=Get-AuthenticodeSignature '${file(v)}'; "$($s.Status) $($s.SignerCertificate.Subject)"; (Get-FileHash '${file(v)}').Hash`).replace(/\s+/g, ' ')) }
 const version = () => q.ps(`(Get-ItemProperty 'HKCU:\\Software\\Microsoft\\Windows\\CurrentVersion\\Uninstall\\*' -ErrorAction SilentlyContinue | ? DisplayName -match '^Orca').DisplayVersion`).trim() + ', exe ' + q.ps(`(Get-Item '${exe}').LastWriteTimeUtc.ToString('s')`).trim()
@@ -27,9 +29,11 @@ function traffic() {
   log('FILES of 2 MB and more in the profile and home\n  ' + readdirSync(q.tmp).filter((d) => /^(ud|home)-/.test(d)).flatMap((d) => list(join(q.tmp, d), 2e6)).map((x) => x.join(' ')).join('\n  ')) }
 /** the app's own restart, which a drive project's move uses; a project move to a WSL host only reloads the window */
 async function comesBack(t) {
-  try { log(`${t}: ` + await q.startApp('back')); await sleep(5000); const old = q.portOwner(), t0 = Date.now(); log('where: ' + J(await q.mainJs(`const {app}=require('electron');return [app.isPackaged,app.getVersion(),app.getPath('userData'),app.getAppPath()]`).catch(String)))
-    js(`window.api.app.relaunch();return 1`).catch(() => ''); let pid = null; while (Date.now() - t0 < 90000) { await sleep(1000); const p = q.portOwner(); if (p && p !== old) { pid = p; break } } const ms = Date.now() - t0; await sleep(30000); const still = q.portOwner(), page = await js('return document.body.innerText.length').catch(String)
-    log(`VERDICT ${pid && still === pid && Number(page) > 0 ? 'PASS' : 'FAIL'} ${t}: comes back by itself after its own restart | old ${old}, new ${pid} after ${ms} ms, 30 s later ${still}, page text ${page}`); await q.shot(`back-${t}`).catch(() => '') } catch (e) { log(`COMES BACK THREW ${t} ${e.stack}`) }
+  // the old debugging port stays with left-over children, so the process list decides, not the port
+  const mains = () => q.ps(`Get-CimInstance Win32_Process -Filter "Name='Orca.exe'" | ? { $_.CommandLine -notmatch '--type=' -and $_.CommandLine -match 'ud-back' } | % { "$($_.ProcessId) $($_.CreationDate.ToUniversalTime().ToString('HH:mm:ss')) kids $((Get-CimInstance Win32_Process -Filter ('ParentProcessId=' + $_.ProcessId)).Count)" }`).split(/\r?\n/).filter(Boolean)
+  try { log(`${t}: ` + await q.startApp('back')); await sleep(5000); const a = mains(), t0 = Date.now(); log('where: ' + J(await q.mainJs(`const {app}=require('electron');return [app.isPackaged,app.getVersion(),app.getPath('userData'),app.getAppPath()]`).catch(String))); log('before the restart ' + J(a)); js(`window.api.app.relaunch();return 1`).catch(() => '')
+    let last = '', fresh = null, ms = null; const old = a[0]?.split(' ')[0]; while (Date.now() - t0 < 60000) { const b = mains(); if (J(b) !== last) { last = J(b); log(`+${Math.round((Date.now() - t0) / 1000)} s main processes ${last}`) } const f = b.find((x) => x.split(' ')[0] !== old); if (f && !fresh) { fresh = f; ms = Date.now() - t0 } await sleep(1500) }
+    const end = mains(), same = fresh && end.some((x) => x.split(' ')[0] === fresh.split(' ')[0]), kids = Number(end[0]?.match(/kids (\d+)/)?.[1]); log(`VERDICT ${a.length === 1 && same && end.length === 1 && kids > 1 ? 'PASS' : 'FAIL'} ${t}: comes back by itself after its own restart | old ${J(a)}, new ${fresh} seen after ${ms} ms, 60 s later ${J(end)}`) } catch (e) { log(`COMES BACK THREW ${t} ${e.stack}`) }
   q.ps(`Stop-Process -Name Orca -Force -ErrorAction SilentlyContinue`); await sleep(4000) }
 /** a new profile starts with the welcome steps over the whole window: "Set up later", as a user can */
 async function welcome() { const o = []; for (let i = 0; i < 6; i++) { const c = await q.click(q.rect(`[...document.querySelectorAll('button')].find(b=>b.getClientRects().length&&/^(Set up later|Skip|Not now|Got it)$/.test(b.innerText.trim()))`)).catch(String); if (/NOT FOUND/.test(c)) break; o.push(c); await sleep(1500) } log('welcome steps closed: ' + J(o)); await q.shot('after-welcome').catch(() => '') }
