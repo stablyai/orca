@@ -346,7 +346,7 @@ async function runScenario({ scenario, browser, origin, mockHost, artifactsDir }
   await page.exposeBinding('postToMockShell', (_source, json) => {
     const frame = JSON.parse(json)
     if (frame.type === 'ready') {
-      return post(init)
+      return post({ ...init, colorScheme: scenario.colorScheme })
     }
     if (frame.type === 'request' || frame.type === 'subscribe') {
       answer(frame)
