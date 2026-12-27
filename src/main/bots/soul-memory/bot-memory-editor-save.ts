@@ -79,13 +79,14 @@ export async function botMemoryEditorSave(
         const made = botMemoryChange(replaced, saved)
         const latest = landed.get(path)
         if (!latest || latest.order === order) {
-          return made
+          return { ...made, editorBefore: replaced }
         }
         // A later editor save wrote the file since: keep only what that save's text still shows,
         // so it wins, whatever a turn end has put back in the file since.
         const facts = botMemoryFactKeys(latest.text)
         const shown = (line: BotMemoryLine) => facts.has(botMemoryLineKey(line) ?? '')
         return {
+          editorBefore: replaced,
           added: made.added.filter(shown),
           removed: made.removed.filter((line) => !shown(line))
         }

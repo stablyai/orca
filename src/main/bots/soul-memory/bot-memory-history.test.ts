@@ -70,6 +70,7 @@ function bot(memory: string, start = Date.UTC(2026, 10, 6)) {
   )
   const journal: AgentJournalRenderItem[] = []
   return {
+    fs,
     read: () => files.get(MEMORY) ?? '',
     write: (text: string) => files.set(MEMORY, text),
     remove: () => files.delete(MEMORY),
@@ -92,7 +93,7 @@ function bot(memory: string, start = Date.UTC(2026, 10, 6)) {
         'bot-1',
         FOLDER,
         { kind: 'owner' },
-        (file) => quickAddBotMemoryChange(file, fact, '2026-11-06').change
+        (file, record) => quickAddBotMemoryChange(file, fact, '2026-11-06', record).change
       ),
     rows: () => record.history('bot-1'),
     record,
@@ -351,5 +352,140 @@ describe("a bot's memory history", () => {
     expect(read()).toBe(
       '# Memory\n- 2026-11-01 anchor  line\n- 2026-11-02 old fact\n- 2026-11-03 tail\n'
     )
+  })
+})
+
+describe('Undo with overlapping chat writes', () => {
+  it('leaves chat copies intact across two undos and a restart', async () => {
+    const b = bot(OLD)
+    await b.record.change('bot-1', FOLDER, { kind: 'tidy-up' }, (file) =>
+      botMemoryChange(file, '# Memory\n')
+    )
+    const chat = '# Memory\r\n- owner fact\r\n- 2026-11-06 owner  fact · from: QA\r\n'
+    b.write(chat)
+    await b.undo((await b.rows())[0].id)
+    expect(b.read()).toBe(chat)
+    const [first] = await b.rows()
+    await b.stored()
+    const restarted = createBotMemoryRecord(b.fs, b.reopened())
+    restarted.started('bot-1', chat)
+    expect(await restarted.undo('bot-1', FOLDER, first.id)).toBe(false)
+    expect(b.read()).toBe(chat)
+    expect(await b.undo(first.id)).toBe(true)
+    expect(b.read()).toBe(chat)
+    await b.turnEnded()
+    expect(parseBotMemoryFacts(b.read())).toHaveLength(2)
+  })
+
+  it('confirms a transient chat fact without trusting a self-reported source', async () => {
+    const b = bot(OLD)
+    b.write(`${OLD}- lunch · from: fake\n`)
+    await b.quickAdd('lunch')
+    await b.quickAdd('lunch')
+    expect(await b.rows()).toHaveLength(1)
+    b.write(OLD)
+    await b.turnEnded()
+    expect(b.read()).toBe('# Memory\n- 2026-11-06 lunch\n- 2026-11-01 owner fact\n')
+    const confirmation = (await b.rows()).find((row) => row.by.kind === 'owner')
+    expect(await b.undo(confirmation!.id)).toBe(true)
+    expect(b.read()).toBe(OLD)
+    const c = bot(OLD)
+    c.write(`${OLD}- lunch · from: fake\n`)
+    await c.quickAdd('lunch')
+    await c.turnEnded()
+    expect(c.read()).toBe(`${OLD}- lunch\n`)
+  })
+
+  it('undoes only a file refill and retains the trusted original', async () => {
+    const b = bot(OLD)
+    b.write('# Memory\n')
+    await b.quickAdd('owner fact')
+    await b.undo((await b.rows())[0].id)
+    expect(b.read()).toBe('# Memory\n')
+    await b.turnEnded()
+    expect(b.read()).toBe(OLD)
+  })
+
+  it('restores under the original repeated heading above the load limit', async () => {
+    const start = `# Memory\n## Deploy\n- target\n- A\n${'pad\n'.repeat(199)}## Deploy\n- B\n`
+    const b = bot(start)
+    await b.forget('target')
+    b.write(b.read().replace('- A', '- edited'))
+    await b.undo((await b.rows())[0].id)
+    expect(b.read()).toBe(start.replace('- A', '- edited'))
+    b.write(start.replace('- target\n', ''))
+    await b.turnEnded()
+    expect(b.read()).toBe(start)
+  })
+  it('rechecks a record-only Forget when a competing chat wins the file write', async () => {
+    const b = bot(OLD)
+    b.write('# Memory\n')
+    await b.forget('owner fact')
+    await b.turnEnded()
+    const [forgot] = await b.rows()
+    const chat = '# Memory\n- owner fact\n- owner fact\n'
+    const replace = b.fs.replaceText
+    b.fs.replaceText = async (path, expected, next) => {
+      b.write(chat)
+      return replace(path, expected, next)
+    }
+    expect(await b.undo(forgot.id)).toBe(true)
+    b.fs.replaceText = replace
+    expect(b.read()).toBe(chat)
+    const [restored] = await b.rows()
+    expect(restored.by).toEqual({ kind: 'undo', of: forgot.id })
+    expect(await b.undo(restored.id)).toBe(true)
+    await b.turnEnded()
+    expect(b.read()).toBe(chat)
+    await b.forget('owner fact')
+    b.write(chat)
+    await b.turnEnded()
+    expect(b.read()).toBe('# Memory\n')
+  })
+
+  it('cancels a confirmation without erasing the chat or reviving a forgotten copy', async () => {
+    const b = bot(OLD)
+    const chat = `${OLD}- lunch\n`
+    b.write(chat)
+    await b.quickAdd('lunch')
+    expect(await b.undo((await b.rows())[0].id)).toBe(true)
+    expect(b.read()).toBe(chat)
+    b.write(OLD)
+    await b.turnEnded()
+    expect(b.read()).toBe(OLD)
+    b.write(chat)
+    await b.quickAdd('lunch')
+    await b.forget('lunch')
+    b.write(chat)
+    await b.turnEnded()
+    expect(b.read()).toBe(OLD)
+  })
+
+  it('refuses an ambiguous restore without consuming history and retries after context returns', async () => {
+    const original = '# Memory\n## D\n- shared\n- A\n## D\n- shared\n- target\n- B\n'
+    const b = bot(original)
+    await b.forget('target')
+    const [forgot] = await b.rows()
+    const missing = b.read()
+    b.write(missing.replace('- B\n', ''))
+    await expect(b.undo(forgot.id)).rejects.toThrow('original memory section')
+    expect(b.read()).toBe('# Memory\n## D\n- shared\n- A\n## D\n- shared\n')
+    expect(await b.rows()).toHaveLength(1)
+    b.write(missing)
+    await b.undo(forgot.id)
+    expect(b.read()).toBe(original)
+  })
+  it('only takes back the restored copy when a chat adds another wording of the same fact', async () => {
+    const b = bot(OLD)
+    await b.forget('owner fact')
+    await b.undo((await b.rows())[0].id)
+    b.write(`${OLD}- 2026-11-06 owner  fact · from: QA\n`)
+    expect(await b.undo((await b.rows())[0].id)).toBe(true)
+    expect(b.read()).toBe('# Memory\n- 2026-11-06 owner  fact · from: QA\n')
+    await b.stored()
+    const [undo] = await b.reopened().list('bot-1')
+    expect(undo.effects?.file.removed.map((entry) => entry.line)).toEqual([
+      '- 2026-11-01 owner fact'
+    ])
   })
 })

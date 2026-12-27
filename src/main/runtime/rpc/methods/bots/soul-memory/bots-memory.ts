@@ -44,7 +44,11 @@ async function historyView(
     (await readBotChats(runtime, bot, null, true, 'sessions')).map((chat) => [chat.id, chat.title])
   )
   return rows.map((row) => ({
-    ...row,
+    id: row.id,
+    at: row.at,
+    by: row.by,
+    change: row.change,
+    undoable: row.undoable,
     chat: 'sessionId' in row.by ? (titles.get(row.by.sessionId) ?? null) : null
   }))
 }
@@ -87,15 +91,20 @@ export const BOT_MEMORY_METHODS = [
       if (params.fact === undefined && params.text.trim() === '') {
         throw new InvalidArgumentError('Missing text')
       }
-      // A Quick add the file already states changes nothing and leaves nothing to undo.
+      // Report file presence even when the owner confirms a pending chat write.
       let stated = false
       await context.runtime.bots.memory.change(
         bot.id,
         botHomeFolder(bot),
         unnamedAuthor(context),
-        (file) => {
+        (file, record) => {
           if (params.fact === undefined) {
-            const asked = quickAddBotMemoryChange(file, params.text, botMemoryDate(new Date()))
+            const asked = quickAddBotMemoryChange(
+              file,
+              params.text,
+              botMemoryDate(new Date()),
+              record
+            )
             stated = asked.stated
             return asked.change
           }

@@ -20,19 +20,27 @@ export function botMemoryFactHasWords(text: string): boolean {
 }
 
 /** What an owner's Quick add of `fact` asks of MEMORY.md (`file`): the new line, and whether the
- *  file already states the fact (`stated`), when it asks nothing. Throws when the add has no
+ *  file already states the fact (`stated`). A known record can still need confirmation. Throws when the add has no
  *  words (BOT_MEMORY_NO_FACT) or would save nothing. */
 export function quickAddBotMemoryChange(
   file: string,
   fact: string,
-  date: string
-): { change: BotMemoryChange; stated: boolean } {
+  date: string,
+  record?: string | null
+): { change: BotMemoryChange & { confirmation?: boolean }; stated: boolean } {
   if (!botMemoryFactHasWords(fact)) {
     throw new Error(BOT_MEMORY_NO_FACT)
   }
   const next = addBotMemoryFact(file, fact, date)
   if (next === file) {
-    return { change: { added: [], removed: [] }, stated: true }
+    const change =
+      record == null
+        ? { added: [], removed: [] }
+        : botMemoryChange(record, addBotMemoryFact(record, fact, date))
+    return {
+      change: isEmptyBotMemoryChange(change) ? change : { ...change, confirmation: true },
+      stated: true
+    }
   }
   const added = botMemoryChange(file, next)
   // Any other add that adds nothing would say it saved a fact it dropped.

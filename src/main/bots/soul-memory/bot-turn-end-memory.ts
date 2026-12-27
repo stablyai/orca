@@ -149,7 +149,7 @@ export function endBotTurnMemory(
   return record
     .after(
       entry.botId,
-      async (recorded) => {
+      async (recorded, state) => {
         const since = given.get(sessionId)?.scannedThrough ?? entry.scannedThrough
         const journal = await readItems(since)
         const { items, cursor } = journal
@@ -187,7 +187,7 @@ export function endBotTurnMemory(
         const from = receiptAtStart?.version ?? entry.memoryRecord
         const guard = await readdGuard(fs, entry, record, turn)
         const keepOut = recorded === null ? undefined : turnEndKeepOut(record, entry, from, guard)
-        const tagged = await tagBotMemoryFile(fs, entry.folder, before, label, keepOut)
+        const tagged = await tagBotMemoryFile(fs, entry.folder, before, label, keepOut, state)
         await writeBotTurnMemoryReceipt(
           {
             botId: entry.botId,
@@ -304,7 +304,10 @@ export function endBotTurnMemory(
         })
         keys = { ...ownKeys, ...(cursor ? { readThrough: readThroughKey(cursor) } : {}) }
         if (change) {
-          record.noted(entry.botId, { kind: 'chat', sessionId: writer, source: by }, change)
+          record.noted(entry.botId, { kind: 'chat', sessionId: writer, source: by }, change, {
+            before,
+            after: tagged.text
+          })
         }
         if (!isEmptyBotMemoryChange(tagged.kept)) {
           const keptBy =
@@ -319,6 +322,8 @@ export function endBotTurnMemory(
               given.get(sessionId)?.memory === memory &&
               update(sessionId, { memoryRecord: version })
           : undefined
+        state?.confirmations.clear()
+        state?.preserved.clear()
         return {
           text: tagged.text,
           writer: isEmptyBotMemoryChange(tagged.kept) ? writer : '',

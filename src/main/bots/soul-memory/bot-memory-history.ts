@@ -6,7 +6,6 @@ import { join } from 'node:path'
 import { z } from 'zod'
 import {
   type BotMemoryChange,
-  type BotMemoryLine,
   botMemoryLineKey,
   isEmptyBotMemoryChange
 } from '../../../shared/bot-memory-lines'
@@ -22,6 +21,7 @@ import {
   writeOwnerOnlyFileDurable
 } from '../../filesystem/owner-only-durable-file-write'
 import { getProfileUserDataPath } from '../../orca-profiles/profile-storage-paths'
+import { memoryEffects, type MemoryEffects, type Located } from './bot-memory-restore'
 
 /** At most this many rows a bot, newest kept. */
 const MAX_ROWS = 1_000
@@ -29,6 +29,9 @@ const DAY_MS = 24 * 60 * 60 * 1000
 const FILE_SUFFIX = '.json'
 // A history file's staged write, as durableWriteTempPath (and before it writeFileAtomically) names it.
 const STAGED_FILE = /\.json\.\d+\.(\d+\.[0-9a-f]+|[0-9a-f-]{36})\.tmp$/
+
+const storedRow = BotMemoryHistoryRowSchema.extend({ effects: memoryEffects.optional() })
+type StoredRow = z.infer<typeof storedRow>
 
 export type BotMemoryHistoryIo = {
   /** Null only when the bot has no history; any other failure rejects, so nothing writes over it. */
@@ -42,9 +45,14 @@ export type BotMemoryHistoryIo = {
 export type BotMemoryHistory = {
   /** Records `change` as one row, written behind the bot's earlier history work; nothing for no change.
    *  Never rejects: a failed write is logged once for every row it carried. */
-  append: (botId: string, by: BotMemoryAuthor, change: BotMemoryChange) => Promise<void>
+  append: (
+    botId: string,
+    by: BotMemoryAuthor,
+    change: BotMemoryChange,
+    effects?: MemoryEffects
+  ) => Promise<void>
   /** Newest first, including every append made before this call. */
-  list: (botId: string) => Promise<BotMemoryHistoryRow[]>
+  list: (botId: string) => Promise<StoredRow[]>
   /** Whether a row of the bot's history undoes row `rowId`, from memory; undefined until the bot's
    *  history was first read. */
   undoneKnown: (botId: string, rowId: string) => boolean | undefined
@@ -114,12 +122,15 @@ export function botMemoryHistoryFiles(
 /** `lines` with nothing secret-looking, and whether they can still be put back. A fact's further
  *  copies never cost the row its Undo: one under a secret goes under the copy before it instead,
  *  and one that holds a secret itself is left out. */
-function redactedLines(lines: readonly BotMemoryLine[]): {
-  kept: BotMemoryLine[]
+function redactedLines(
+  lines: readonly Located[],
+  internal = false
+): {
+  kept: Located[]
   whole: boolean
 } {
   const copies = new Map<string | null, string>()
-  const kept: BotMemoryLine[] = []
+  const kept: Located[] = []
   let whole = true
   for (const entry of lines) {
     const line = redactSecretLike(entry.line)
@@ -128,7 +139,7 @@ function redactedLines(lines: readonly BotMemoryLine[]): {
     const key = botMemoryLineKey(entry)
     const copy = copies.get(key)
     if (clean || copy === undefined) {
-      kept.push({ line, after })
+      kept.push(clean && internal ? entry : { line, after })
       whole &&= clean
     } else if (line === entry.line) {
       kept.push({ line, after: copy })
@@ -175,9 +186,9 @@ export function createBotMemoryHistory(
     row.at >= now() - BOT_MEMORY_HISTORY_DAYS * DAY_MS
   /** The bot's rows still within the limit; rows past it are deleted from disk too. Run queued.
    *  Rejects for a file it can't read or parse, so no write replaces history it never saw. */
-  const read = async (botId: string): Promise<BotMemoryHistoryRow[]> => {
+  const read = async (botId: string): Promise<StoredRow[]> => {
     const text = await io.read(botId)
-    const all = text === null ? [] : z.array(BotMemoryHistoryRowSchema).parse(JSON.parse(text))
+    const all = text === null ? [] : z.array(storedRow).parse(JSON.parse(text))
     const rows = all.filter(kept)
     if (rows.length < all.length) {
       // What was read still holds; a later read deletes the old rows.
@@ -192,16 +203,16 @@ export function createBotMemoryHistory(
   const undoneRows = new Map<string, Set<string>>()
   // Per bot, at most one read building it for someone waiting to hear, and who that is.
   const undoneLoads = new Map<string, () => void>()
-  const undoTargets = (rows: readonly BotMemoryHistoryRow[]): Set<string> =>
+  const undoTargets = (rows: readonly StoredRow[]): Set<string> =>
     new Set(rows.flatMap((row) => (row.by.kind === 'undo' ? [row.by.of] : [])))
   // Per bot, at most one queued write and one queued read, however slow the disk: rows not yet written
   // wait here (newest first, at most MAX_ROWS) and reads add them to what the file holds.
   const pending = new Map<
     string,
     {
-      unwritten: BotMemoryHistoryRow[]
+      unwritten: StoredRow[]
       write: Promise<void> | null
-      list: Promise<BotMemoryHistoryRow[]> | null
+      list: Promise<StoredRow[]> | null
     }
   >()
   const pendingFor = (botId: string) => {
@@ -272,12 +283,24 @@ export function createBotMemoryHistory(
       startSweep()
       return state.list
     },
-    append: (botId, by, change) => {
+    append: (botId, by, change, effects) => {
       if (isEmptyBotMemoryChange(change)) {
         startSweep()
         return Promise.resolve()
       }
-      const row: BotMemoryHistoryRow = { id: randomUUID(), at: now(), ...redacted(by, change) }
+      const row: StoredRow = { id: randomUUID(), at: now(), ...redacted(by, change) }
+      if (effects) {
+        const clean = (lines: MemoryEffects['file']['added']) => {
+          const { kept, whole } = redactedLines(lines, true)
+          row.undoable &&= whole
+          return kept
+        }
+        const side = (delta: MemoryEffects['file']) => ({
+          added: clean(delta.added),
+          removed: clean(delta.removed)
+        })
+        row.effects = { ...effects, file: side(effects.file), record: side(effects.record) }
+      }
       const state = pendingFor(botId)
       state.unwritten = [row, ...state.unwritten].slice(0, MAX_ROWS)
       if (row.by.kind === 'undo') {
