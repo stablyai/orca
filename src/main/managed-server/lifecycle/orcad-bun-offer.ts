@@ -14,7 +14,7 @@ import {
 } from '../../orcad/bun-linux-server/bun-linux-server-delivery'
 import { isBunLinuxServerTarget } from '../../orcad/bun-linux-server/bun-linux-server-target'
 import { linuxServerSelection } from '../../bun-runtime/linux-server-selection'
-import { canPairBunServer, isHostTestedForBunServer } from '../host-state/bun-server-host-support'
+import { canPairBunServer, readBunServerHostVerdict } from '../host-state/bun-server-host-support'
 import type { OrcadActivationRecord } from '../activation/orcad-activation-record'
 import { readOrcadRuntimeFallbackState } from '../activation/orcad-runtime-fallback-store'
 import type { OrcadHostTarget } from '../install/orcad-host-transport'
@@ -111,11 +111,14 @@ export async function orcadForConnect(
   if (selection === 'off' || !bundled || !canPairBunServer(context.host)) {
     return keep
   }
-  if (
-    selection === 'on' &&
-    !(await isHostTestedForBunServer(context.connection, context.serverTarget))
-  ) {
-    selection = 'leave'
+  if (selection === 'on') {
+    const verdict = await readBunServerHostVerdict(context.connection, context.serverTarget)
+    if (verdict === 'unknown') {
+      return keep
+    }
+    if (verdict === 'untested') {
+      selection = 'leave'
+    }
   }
   const target = { ...context, conn: context.connection }
   if (selection === 'leave') {

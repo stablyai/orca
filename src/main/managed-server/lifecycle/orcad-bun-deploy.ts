@@ -28,7 +28,7 @@ import { ORCAD_INSTALL_MODEL } from '../install/remote-install-model'
 import { computeRemoteInstallDir } from '../install/remote-versioned-install'
 import type { PackedSlotSource } from '../install/orcad-packed-slot-upload'
 import { isBunSlotInstalled, readOrcadBunOffer, slotVersion } from './orcad-bun-offer'
-import { canPairBunServer, isHostTestedForBunServer } from '../host-state/bun-server-host-support'
+import { canPairBunServer, readBunServerHostVerdict } from '../host-state/bun-server-host-support'
 import { withReclaimableOrcadFence } from './orcad-managed-wake'
 
 type DeployInput = OrcadDeployOptions &
@@ -58,7 +58,7 @@ export async function deployOrcadForHost(input: DeployInput): Promise<RuntimeDep
     : null
   if (
     !offer ||
-    !(await isHostTestedForBunServer(input.conn, input.target, input.signal)) ||
+    (await readBunServerHostVerdict(input.conn, input.target, input.signal)) !== 'tested' ||
     (offer.packed && !(await isBunSlotInstalled(input, input.target, offer.version)))
   ) {
     return node()
