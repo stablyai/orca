@@ -24937,6 +24937,11 @@
         "stagedReadFailed": "Orca can't read this file. It may have been moved or changed. Attach it again."
       },
       "settings": "Chat settings",
+      "conversationView": {
+        "label": "Show in bot chats",
+        "all": "All",
+        "mine": "My conversation"
+      },
       "composerWorkspace": {
         "copyFailed": "Failed to copy",
         "copyIdentity": "Copy {{value0}}",

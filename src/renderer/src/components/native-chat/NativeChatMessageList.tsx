@@ -29,7 +29,7 @@ import {
 import { useNativeChatTranscriptRowContext } from './conversation/slots/use-native-chat-transcript-row-context'
 import { splitNativeChatSlotsWaitingBehindLiveTurn } from './conversation/slots/native-chat-transcript-slot-selection'
 import { parentQueueSendsNext } from './conversation/slots/native-chat-transcript-input'
-import { useNativeChatTranscriptSlots } from './conversation/slots/use-native-chat-transcript-slots'
+import { useNativeChatConversationViewSlots as useNativeChatTranscriptSlots } from './conversation/filter/use-native-chat-conversation-view-slots'
 import { useNativeChatTranscriptWindow } from './viewport/virtualization/use-native-chat-transcript-window'
 import { useNativeChatHistoryRetention } from './viewport/history/use-native-chat-history-retention'
 import { useNativeChatSubagentScope } from './subagents/use-native-chat-subagent-scope'
@@ -170,42 +170,50 @@ export function NativeChatMessageList({
     agent: session.agent
   })
   const { measureContent, typography } = useNativeChatRowTypography(contentRef, isVisible)
+  const waitingSplit = useMemo(
+    () => ({ journalItems, stopping, journalSubmissions, host: { latestTurn, ...hostWork } }),
+    [journalItems, stopping, journalSubmissions, latestTurn, hostWork]
+  )
   const {
     slots: allSlots,
     foldedTurnOf,
     liveLine,
     forkPoint,
     botChat,
-    unfoldedForFind
-  } = useNativeChatTranscriptSlots({
-    timedRows,
-    typography,
-    agentName: session.agent,
-    messages: rows,
-    structureMessages,
-    unresolvedRowIds: turnRows.unresolvedRowIds,
-    turnKeys,
-    liveTurnKey,
-    receipts,
-    turnStatuses,
-    turnDiffs,
-    openedPullRequests: openedPullRequests.byTurn,
-    expandedTurnKeys: expandedTurnIds,
-    isWorking: working,
-    queueSendsNext: parentQueueSendsNext(subagentId, queueSendsNext),
-    lifecycleWorking: subagentId === null && session.transcriptLifecycle?.state === 'working',
-    subagentHeads: scope.heads,
-    forkOffer: useNativeChatSideChatForkOffer(latestTurnKey),
-    line: {
-      tailRow,
-      thinking: turnStatuses.active?.thinking === true,
-      stopping,
-      activityText: turnActivity?.text,
-      retry: turnActivity?.retry ?? null,
-      waitingFor,
-      delivering
-    }
-  })
+    unfoldedForFind,
+    timedRowsUnplacedWhenUndated
+  } = useNativeChatTranscriptSlots(
+    {
+      timedRows,
+      typography,
+      agentName: session.agent,
+      messages: rows,
+      structureMessages,
+      unresolvedRowIds: turnRows.unresolvedRowIds,
+      turnKeys,
+      liveTurnKey,
+      receipts,
+      turnStatuses,
+      turnDiffs,
+      openedPullRequests: openedPullRequests.byTurn,
+      expandedTurnKeys: expandedTurnIds,
+      isWorking: working,
+      queueSendsNext: parentQueueSendsNext(subagentId, queueSendsNext),
+      lifecycleWorking: subagentId === null && session.transcriptLifecycle?.state === 'working',
+      subagentHeads: scope.heads,
+      forkOffer: useNativeChatSideChatForkOffer(latestTurnKey),
+      line: {
+        tailRow,
+        thinking: turnStatuses.active?.thinking === true,
+        stopping,
+        activityText: turnActivity?.text,
+        retry: turnActivity?.retry ?? null,
+        waitingFor,
+        delivering
+      }
+    },
+    waitingSplit
+  )
   useNativeChatSideChatForkPointReport(forkPoint)
   // A message waiting behind the live turn draws after that turn's live activity, not inside it.
   const { slots, waitingSlots } = useMemo(
@@ -393,6 +401,7 @@ export function NativeChatMessageList({
                     navigationRequest={navigationRequest}
                     slots={slots}
                     timedRows={timedRows}
+                    timedRowsUnplacedWhenUndated={timedRowsUnplacedWhenUndated}
                     loadedMessageIds={loadedMessageIds}
                     context={rowContext}
                     window={transcriptWindow}

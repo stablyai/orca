@@ -30,6 +30,9 @@ export type BotChatSlotFields = {
   /** Back-to-back background updates folded into one row, oldest first, with the slot's message as
    *  the first. Two or more; a lone update has none. */
   updates?: readonly NativeChatMessage[]
+  /** Each folded update's own turn, in the same order as updates, so a reader can tell which turn
+   *  a member from another turn belongs to (the fold keeps its first row's turnKey). */
+  updateTurnKeys?: readonly (string | undefined)[]
   /** The items this note asked the owner about, drawn as Needs you cards. */
   needsYou?: readonly NativeChatBotAskedItem[]
   botUpdateKey?: string
@@ -100,6 +103,7 @@ function foldSlot(
   return {
     ...head,
     updates: members.map((member) => member.message),
+    updateTurnKeys: members.map((member) => member.turnKey),
     botUpdateKey: oldestId(head.message),
     trailingRun: members.some((member) => member.trailingRun),
     // Collapsed, a fold is one `h-6` line regardless of its members' body text.
