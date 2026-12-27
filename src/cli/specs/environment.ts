@@ -15,6 +15,34 @@ export const ENVIRONMENT_COMMAND_SPECS: CommandSpec[] = [
     examples: ['orca host name', 'orca host name --name build-server']
   },
   {
+    path: ['host', 'pause'],
+    summary: 'Start no new work on this Orca host, for example before a reboot',
+    usage: 'orca host pause [--json]',
+    allowedFlags: [...GLOBAL_FLAGS],
+    notes: [
+      'Running turns finish. Worker starts are refused, automations wait, and mail to idle agents stays unread. The pause lasts across restarts until `orca host resume`.',
+      'Anything a person starts still runs, and so do `terminal create`, `agent launch`, `agent send`, messages from connected chat apps and replies in bot groups.',
+      'A person decides when to pause and resume; an agent runs these only when asked to.'
+    ],
+    examples: ['orca host pause', 'orca host pause --environment build-server']
+  },
+  {
+    path: ['host', 'status'],
+    summary: 'Show whether new work is paused on this Orca host, and which agents still run',
+    usage: 'orca host status [--json]',
+    allowedFlags: [...GLOBAL_FLAGS],
+    notes: ['Commands a person started in a terminal are not counted.'],
+    examples: ['orca host status']
+  },
+  {
+    path: ['host', 'resume'],
+    summary: 'Lift the pause of `orca host pause` and show what was held',
+    usage: 'orca host resume [--json]',
+    allowedFlags: [...GLOBAL_FLAGS],
+    notes: ['Held mail is delivered. A due automation runs once or is missed, by its Grace.'],
+    examples: ['orca host resume']
+  },
+  {
     path: ['host', 'list'],
     summary: 'List every machine this Orca host can target, and how to name each one',
     rootHelp: { section: 'Hosts', summary: 'List targetable machines and how to name each one' },

@@ -13,6 +13,7 @@ import {
 import { buildRuntimeStatusDegradations } from '../hosts/runtime-status-degradations'
 import { WORKTREE_CREATE_MIN_RETENTION_MS } from '../workspaces/creation/worktree-create-idempotency'
 import type { RuntimeHost, RuntimeHostDeps } from './runtime-host-contract'
+import { newWorkPausedAt } from '#shared/settings/new-work-pause'
 
 type StatusHost = Pick<RuntimeHost, 'runtimeId' | 'store' | 'accounts'> & {
   readMachineName(): string
@@ -36,7 +37,8 @@ export function readRuntimeStatus(host: StatusHost, deps: RuntimeHostDeps): Runt
   const degradations = buildRuntimeStatusDegradations(
     service,
     hostBrowserUnavailableCause(service, hasRenderer || hasOffscreen),
-    inputs.canRecoverPersistentLocalPtys
+    inputs.canRecoverPersistentLocalPtys,
+    newWorkPausedAt(settings)
   )
   const gitBashAvailable =
     process.platform === 'win32' ? readCachedGitBashAvailability() : undefined

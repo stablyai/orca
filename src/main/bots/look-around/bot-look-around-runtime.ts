@@ -20,6 +20,7 @@ import { BotLookAroundRunner } from './bot-look-around-runner'
 import { watchContinuedLooks } from './bot-look-around-continued'
 import { closeSupersededLooks } from './bot-superseded-look-close'
 import { watchBotTurnEnds } from '../runs/bot-run-turn-watch'
+import { isNewWorkPaused } from '#shared/settings/new-work-pause'
 
 const runners = new WeakMap<object, BotLookAroundRunner>()
 const continuedLookWatches = new WeakSet<object>()
@@ -123,6 +124,9 @@ export function bindLookAroundToAutomations(
 ): void {
   // A new saved account lifts a look's wait for the limit another account hit: look now.
   onSavedAccountSelected(() => {
+    if (isNewWorkPaused(runtime.requireStore().getSettings())) {
+      return
+    }
     void Promise.resolve()
       .then(() => runtimeLookAroundRunner(runtime).tick())
       .catch((error: unknown) => console.warn('[bots] look-around tick failed', error))

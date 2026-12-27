@@ -37,6 +37,7 @@ import { sendChatTask } from '../chat-task-delivery'
 import { dispatchTaskSource } from '../../../../orchestration/coordinator/dispatch/dispatch-task-source'
 import type { TerminalAgent } from '../../../../../../shared/agent-status/identity/terminal-agent'
 import { errorMessage } from '../../../../../../shared/errors/error-message'
+import { assertTakesNewWork } from '../../../../hosts/new-work-pause'
 
 export const ORCHESTRATION_DISPATCH_METHODS = [
   defineOrchestrationMethod({
@@ -62,6 +63,9 @@ export const ORCHESTRATION_DISPATCH_METHODS = [
       },
       { task }
     ) => {
+      if (!params.dryRun) {
+        assertTakesNewWork(runtime)
+      }
       const db = runtime.getOrchestrationDb()
       const assigneeParty = params.to ? resolveDispatchAssigneeParty(params.to, db) : undefined
       const assignee = assigneeParty?.address

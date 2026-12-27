@@ -1,3 +1,4 @@
+import { isNewWorkPaused } from '#shared/settings/new-work-pause'
 import { botItemOwnerOfMail } from '../../../bots/items/bot-item-owner-admission'
 import { botItemOfReport } from '../../../bots/items/bot-item-report-fact'
 import { chatMailPlace } from '../../../external-conversations/external-conversation-links'
@@ -24,6 +25,7 @@ export function createChatMailDelivery(
     senderNames: RuntimeOrchestrationSenderNames
   }
 ): OrchestrationStructuredMailboxPointerDelivery<RuntimeMessageWaiter> {
+  const owner = lazyBotMailOwner(host.service)
   return new OrchestrationStructuredMailboxPointerDelivery({
     getDb: () => orchestration.openedDb,
     getMessageWaiters: (mailbox) => input.messageWaiters.get(mailbox),
@@ -39,6 +41,9 @@ export function createChatMailDelivery(
     senderSnapshotReader: () => parts.senderNames.snapshotReader(),
     senderSnapshot: (party, reportedDispatchId, recorded) =>
       parts.senderNames.snapshotOf(party, reportedDispatchId, recorded),
-    host: createStructuredMailboxPointerHost(lazyBotMailOwner(host.service))
+    host: createStructuredMailboxPointerHost({
+      ...owner,
+      mailHeld: (...chat) => isNewWorkPaused(host.store?.getSettings?.()) || owner.mailHeld(...chat)
+    })
   })
 }

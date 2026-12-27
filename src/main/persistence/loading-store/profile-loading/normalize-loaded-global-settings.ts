@@ -45,6 +45,7 @@ import { isTaskViewPresetId } from '../../../../shared/work-items/task-preset-qu
 import { normalizeAllowedUncHosts } from '../../../../shared/file-access/unc-host'
 import { normalizePausedAccounts } from '../../../../shared/settings/paused-accounts'
 import { normalizeWorkspaceDirHistory } from '../../../../shared/worktree/paths/orca-workspace-layout'
+import { normalizeNewWorkPausedAt } from '#shared/settings/new-work-pause'
 
 export function normalizeLoadedGlobalSettings(
   parsed: PersistedState,
@@ -201,6 +202,7 @@ export function normalizeLoadedGlobalSettings(
     mobilePairingCustomAddress,
     mobilePairingCustomAddresses,
     machineName: normalizeMachineName(parsed.settings?.machineName),
+    newWorkPausedAt: normalizeNewWorkPausedAt(parsed.settings?.newWorkPausedAt),
     minimizeToTrayOnClose: parsed.settings?.minimizeToTrayOnClose === true,
     // Default-on values round-trip off-platform; macOS consumers gate the actual effect.
     showMenuBarIcon: parsed.settings?.showMenuBarIcon !== false,

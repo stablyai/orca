@@ -1970,6 +1970,9 @@ export const DECLARED_RPC_CALLERS: Readonly<Record<string, RpcMethodCallers>> = 
     teammate: 'refused',
     viewWindow: 'own-fact'
   },
+  'host.newWork.pause': { phone: 'refused', teammate: 'refused' },
+  'host.newWork.resume': { phone: 'refused', teammate: 'refused' },
+  'host.newWork.status': { phone: 'refused', teammate: 'refused' },
   'host.peerDesktops': { phone: 'refused', teammate: 'refused' },
   'host.platform': { phone: 'execution-host', teammate: 'refused' },
   'host.pwsh.isAvailable': { phone: 'execution-host', teammate: 'refused', viewWindow: 'own-fact' },

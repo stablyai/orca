@@ -35,6 +35,7 @@ import { AutomationWakeGate } from './dispatch/automation-wake-settle'
 import type { AutomationsChangedPayload } from '../../shared/remote-runtime/session-graph/runtime-client-events'
 import type { AutomationRunEvent } from '../../shared/automation-event-triggers'
 import { errorMessage } from '../../shared/errors/error-message'
+import { NEW_WORK_PAUSED_REASON, isNewWorkPaused } from '#shared/settings/new-work-pause'
 import {
   runForEvent,
   type AutomationOnceEffects,
@@ -42,7 +43,7 @@ import {
   type EventRunOptions
 } from './automation-trigger-runs'
 import { manualRunOccurrence } from './automation-rerun'
-import { runDueAutomations } from './automation-due-runs'
+import { automationIsDue, runDueAutomations } from './automation-due-runs'
 import type { AutomationServiceOptions } from './automation-service-options'
 
 const DEFAULT_TICK_MS = 60 * 1000
@@ -100,7 +101,9 @@ export class AutomationService {
     }
     this.stopped = false
     this.timer = setInterval(() => {
-      this.onTick?.()
+      if (!this.newWorkPaused()) {
+        this.onTick?.()
+      }
       void this.evaluateDueRuns()
       void this.runTerminalRetention?.sweep()
     }, this.tickMs)
@@ -230,11 +233,11 @@ export class AutomationService {
   readonly moveRunChat: CancellableRunWriter['moveChat'] = (...args) => this.runs.moveChat(...args)
 
   /** A tick during a pass queues one more pass at that tick's time; later ticks replace it, so a pass spanning two or more ticks catches up only the newest one. */
-  private evaluateDueRuns(): Promise<void> {
+  evaluateDueRuns(): Promise<void> {
     const now = Date.now()
     return this.duePasses('due', 'due', async () => {
       // A run started in a dark wake is cut off by the next sleep.
-      if (this.stopped || !this.wakeGate.admits(this.store)) {
+      if (this.stopped || this.newWorkPaused() || !this.wakeGate.admits(this.store)) {
         return
       }
       const generation = this.dispatchGeneration
@@ -244,7 +247,8 @@ export class AutomationService {
       const pass = {
         ctx: this.triggerRunContext(this.wakeGate.takeDelayMs(now, this.tickMs)),
         now,
-        isActive: () => !this.stopped && generation === this.dispatchGeneration,
+        isActive: () =>
+          !this.stopped && !this.newWorkPaused() && generation === this.dispatchGeneration,
         captureTarget: (listed: Automation) =>
           captureLegacyRunTarget(this.store, listed, this.allowRemoteHostScheduling),
         alert: (automation: Automation) => this.opts.onRunNotLaunched?.(automation)
@@ -264,7 +268,10 @@ export class AutomationService {
       runs: this.runs,
       wakeGateDelayMs,
       inLane: (automationId, operation) => this.runInAutomationLane(automationId, operation),
-      describeRefusal: (target) => {
+      describeRefusal: async (target) => {
+        if (this.newWorkPaused()) {
+          return { error: NEW_WORK_PAUSED_REASON }
+        }
         const canDispatch = canDispatchTo(
           { repo: Boolean(this.availableLauncher()), bot: Boolean(this.opts.botDispatcher) },
           target
@@ -284,6 +291,27 @@ export class AutomationService {
     resolveAutomationRunTarget(this.store, automation, {
       allowRemoteHostScheduling: this.allowRemoteHostScheduling
     })
+
+  private readonly newWorkPaused = (): boolean => isNewWorkPaused(this.store.getSettings())
+
+  /** Automations whose start or precheck has not finished. */
+  get startsInProgress(): number {
+    return this.automationLanes.size
+  }
+
+  /** What the next pass would start. */
+  dueAutomations(): Automation[] {
+    const { automations } = this.store.parts
+    return this.store
+      .listAutomations()
+      .filter(
+        (entry) =>
+          entry.enabled &&
+          automationIsDue(entry, Date.now(), (occurrence) =>
+            automations.getAutomationScheduleSpreadMs(entry, occurrence)
+          )
+      )
+  }
 
   /** The terminal launcher, while a window graph can hold run terminals. */
   private availableLauncher(): Launch.AutomationLauncher | null {

@@ -2,6 +2,7 @@ import {
   getWindowsInputRecordPasteBurstMs,
   resolveAgentPromptSubmitDelayForAgent
 } from '#shared/agent-launch/startup/agent-prompt-injection'
+import { isNewWorkPaused } from '#shared/settings/new-work-pause'
 import { readAgentSubmitInput } from '../../../terminal/input/agent-submit-input'
 import type { TerminalDeliveryRecheck } from '../../../terminal/wait/terminal-delivery-recheck'
 import { reportHeldMailNotice } from '../../workers/turn-stops/held-mail-notice-report'
@@ -16,7 +17,7 @@ export function pointerTerminalAccess(
   foreground: MailForeground,
   recheck: () => TerminalDeliveryRecheck
 ): OrchestrationPointerPty {
-  const { records, ptyHost, agents, input } = deps
+  const { host, records, ptyHost, agents, input } = deps
   return {
     writePty: (ptyId, data) =>
       writeOrchestrationPointerWithSettlement({ ptyId, data, controller: ptyHost.ptyController }),
@@ -30,7 +31,9 @@ export function pointerTerminalAccess(
     isPtyBlockedBeforeEnter: (ptyId) => input.terminalInputHolds.blocksMail(ptyId),
     verifyDeferredPointerInComposer: (ptyId, pointer) =>
       input.heldPromptDrafts.verifyDeferredMailPointer(ptyId, pointer),
-    canResumeDeferredEnter: (ptyId) => input.terminalInputHolds.canResumeDeferredEnter(ptyId),
+    canResumeDeferredEnter: (ptyId) =>
+      !isNewWorkPaused(host.store?.getSettings?.()) &&
+      input.terminalInputHolds.canResumeDeferredEnter(ptyId),
     readTypedInputRevision: (ptyId) => records.terminalRunFacts.readTypedInputRevision(ptyId),
     noteTypedNotice: (ptyId, notice) => records.terminalRunFacts.noteTypedMailNotice(ptyId, notice),
     armDeliveryRecheck: (ptyId) => recheck().arm(ptyId),

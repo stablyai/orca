@@ -2,6 +2,7 @@
 const HELD_METHODS = new Set([
   'orchestration.workerStart',
   'orchestration.dispatch',
+  'orchestration.federationAttachStart',
   'orchestration.send'
 ])
 let pendingRequests = 0

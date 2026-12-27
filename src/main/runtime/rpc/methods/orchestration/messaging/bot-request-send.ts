@@ -22,7 +22,9 @@ import {
   isBotRequestPurpose
 } from '../../../../../bots/requests/bot-request-policy'
 import { generateId } from '../../../../orchestration/db/generated-id'
+import { describeMailboxDeliveryHold } from '../../../../orchestration/mailbox/delivery-hold/mailbox-delivery-hold'
 import { OrchestrationError } from '../../../../orchestration/orchestration-error'
+import { isNewWorkPaused } from '#shared/settings/new-work-pause'
 import type { RunRow } from '../../../../orchestration/db/orchestration-records'
 import type { RpcContext } from '../../../core'
 import {
@@ -283,7 +285,9 @@ async function admitBotRequestMail(
       args.recordMutationReceipt,
       {
         message: exposeMessage(message),
-        next: heldChatSentNext(record, held, questionLinked)
+        next: isNewWorkPaused(runtime.peekStore()?.getSettings?.())
+          ? describeMailboxDeliveryHold(target.name, { kind: 'host-paused' })
+          : heldChatSentNext(record, held, questionLinked)
       },
       () => runtime.notifyMessageArrived(message.to_handle, message.type)
     )
