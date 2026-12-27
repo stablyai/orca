@@ -898,5 +898,5 @@ jobs:
         if: ${{ !cancelled() }}
         shell: pwsh
         run: |
-          $l = Get-ChildItem qa-out -Recurse -Filter log.txt -ErrorAction SilentlyContinue | Select-String -CaseSensitive 'VERDICT FAIL' | ForEach-Object { $_.Line -replace '^[\d:.]+ ', '' } | Sort-Object -Unique
+          $l = Get-ChildItem qa-out -Recurse -Filter log.txt -ErrorAction SilentlyContinue | Select-String -CaseSensitive 'VERDICT FAIL|RESULT .*: FAILED ' | ForEach-Object { $_.Line -replace '^[\d:.]+ ', '' } | Sort-Object -Unique
           if ($l) { $l; exit 1 }

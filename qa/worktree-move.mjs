@@ -120,7 +120,7 @@ async function terminalChecks(title, name, path, linux) {
   return { 'terminal text kept': text.includes(`MARK-${name}`), 'terminal in its folder': now.replace(/\s+/g, '').includes(`${linux}/sub`) }
 }
 const named = (state, folders) => J(state?.worktrees.filter(([path]) => folders.some((folder) => same(folder, path))).map(([, label, note]) => [label, note]).sort())
-async function moved(title, name, before, targets) {
+async function moved(title, name, before, targets, stands = targets.a) { // stands: the folder whose `sub` the first terminal was last used in
   const state = await known(name), old = both((end) => savedUnder(files(), oldFolder(name, end))), now = both((end) => newFolder(targets[end])), gitNow = both((end) => oldGit(name, end))
   const kept = both((end) => recordOf(name, oldLinux(name, end))), made = both((end) => recordOf(name, targets[end])), journal = journalOf(name)
   log(`${title}: state ${J(state, 2500)}`); log(`${title}: new folders ${J(now, 2500)}`); log(`${title}: old folders in Git ${J(gitNow)}; records ${J([kept, made], 2500)}`)
@@ -138,7 +138,7 @@ async function moved(title, name, before, targets) {
       'open files in the new folders': state?.files.length === 2 && ENDS.every((end) => state.files.some(([path]) => same(path, `${targets[end]}/a.txt`))),
       'unsaved edits kept': ENDS.every((end) => state?.files.some(([path, dirty, text]) => same(path, `${targets[end]}/a.txt`) && dirty && text === `DRAFT-${name}-${end}`)),
       'terminal tabs kept': J(state?.terminals.map(([, count]) => count).sort()) === J(before.state.terminals.map(([, count]) => count).sort()),
-      ...(await terminalChecks(title, name, targets.a, q.wp(targets.a)))
+      ...(await terminalChecks(title, name, targets.a, q.wp(stands)))
     } : {}),
     'nothing saved under an old folder': ENDS.every((end) => old[end].entries.length === 0),
     'new folders: same commit and branch': ENDS.every((end) => now[end]?.head === before.git[end][0] && now[end].ref === refOf(end)),
@@ -480,3 +480,36 @@ export async function runOldGit() {
   })
   log('\n' + verdicts.join('\n')); await q.killApp().catch(() => ''); log(killAll()); process.exit(0)
 }
+
+const endRun = async () => { log('\n' + verdicts.join('\n')); await q.killApp().catch(() => ''); log(killAll()); process.exit(0) }
+/** #86950: the terminal of worktree a was last used in worktree b's `sub`; both move together */
+export async function runOther() {
+  app(); const name = 'm-go'; FULL = [name]; NAMES = [name, 'm-ctl']
+  await part('terminal of one worktree, last used in the other', async () => {
+    await prepare(); await terminal(oldFolder(name, 'a')); await enter(`cd ${oldLinux(name, 'b')}/sub`); await enter('echo LAST-IN-B'); await enter('pwd'); const text = String(await allLines()); log('before ' + J(text, 1500)); if (!text.replace(/\s+/g, '').includes(`${oldLinux(name, 'b')}/sub`)) setup('the terminal is not in the other worktree'); await saved(); await sleep(8000)
+    const before = await look(name), { request, targets } = await ask(name), answer = await move(name, request); if (answer.outcome !== 'restarting') setup('not accepted ' + J(answer)); await comesBack(name); await finished(name); log(killAll()); await sleep(4000); await start('start after the move'); await finished(name)
+    await moved('terminal of one worktree, last used in the other: both moved', name, before, targets, targets.b); const all = String(await allLines()); verdict('its last text is there', { 'LAST-IN-B': all.includes('LAST-IN-B') }) })
+  await endRun() }
+/** #86962: the choice to set core.autocrlf. window: taken in the dialog; crash: killed before and during the start that follows; locked, readonly: Git's config can't be written */
+export async function runEndings(how) {
+  app(); const name = 'm-go'; FULL = [name, ...(how === 'crash' ? ['m-back', 'm-own'] : [])]; NAMES = [...FULL, 'm-ctl']; const value = (n = name) => git(main(n), 'config', '--local', '--get', 'core.autocrlf'), config = (n = name) => join(main(n), '.git', 'config')
+  const button = (text) => q.click(q.rect(`[...document.querySelectorAll('button')].filter(b=>b.offsetParent&&!b.disabled&&b.innerText.trim()===${JSON.stringify(text)}).pop()`)), press = async (text, ms) => { const c = await button(text); log(`press ${text}: ${c}`); if (!/clicked/.test(c)) { await q.shot('no-button'); setup('no button ' + text) } await sleep(ms) }
+  const settings = async (n) => { const id = await js(`return g().repos.find(r=>r.path.replace(/\\\\/g,'/').endsWith('/'+A.n))?.id`, { n }); for (const page of [null, 'Hosts & runtime', 'Execution', 'Runtime', 'Hosts', 'General', 'Worktrees & files', 'Repositories & folders']) { await js(`g().openSettingsPage();g().openSettingsTarget({pane:'repo',repoId:A.id});await zz(3000);return 1`, { id }); if (page) { const c = await q.click(q.rect(`[...document.querySelectorAll('button,a,[role=button]')].find(b=>b.offsetParent&&b.innerText.trim().split('\\n')[0]===${JSON.stringify(page)})`)); if (/NOT FOUND/.test(c)) continue; await sleep(2500) } if (await js(`return /Project runtime/.test(document.body.innerText)`)) { await sleep(5000); return js(`return [...document.querySelectorAll('[role=status]')].filter(e=>e.getClientRects().length&&/Windows drive/.test(e.innerText)).map(e=>e.innerText.replace(/\\s*\\n+\\s*/g,' | ')).join(' ## ')`) } } await q.shot('no-project-runtime'); setup('no Project runtime in the settings of the project') }
+  const after = async (title, n, before, targets, works) => { const j = journalOf(n), v = value(n); await moved(`${title}: the move finished`, n, before, targets); const notice = String(await settings(n)); await q.shot(title.replace(/\W+/g, '-') + '-notice'); await q.leaveSettings().catch(() => ''); log(`${title}: core.autocrlf ${J(v)}, journal ${J([j?.phase, j?.lineEndings ?? null])}, notice ${notice}`); const told = /git config core\.autocrlf true/.test(notice); verdict(title, works === null ? { 'set without the notice, or not set with the notice': (v === 'true') !== told, 'a notice about the move': /now on your Windows drive/.test(notice) } : works ? { 'core.autocrlf is true': v === 'true', 'the notice does not complain': /now on your Windows drive/.test(notice) && !told } : { 'core.autocrlf is not set': v === '', 'the notice names the command': told }) }
+  const accept = async (n) => { const { request, targets } = await ask(n), before = await look(n), answer = await move(n, { ...request, alignLineEndings: true }); if (answer.outcome !== 'restarting') setup('not accepted ' + J(answer)); return { targets, before } }
+  await part('line endings, ' + how, async () => {
+    log('system value ' + q.sh('git', ['config', '--system', 'core.autocrlf', 'true']) + q.sh('git', ['config', '--system', '--get', 'core.autocrlf'])); await prepare(); await saved(); for (const n of FULL) if (value(n) !== '') setup(`${n} has a value already: ${value(n)}`)
+    if (how === 'window') {
+      const { targets } = await ask(name), before = await look(name); log('settings ' + await settings(name)); await press('Use Git for Windows', 20000); await press('Move to Windows…', 6000); const boxes = () => js(`const d=[...document.querySelectorAll('[role=dialog]')].pop();return {text:d?.innerText.replace(/\\s*\\n+\\s*/g,' | ').slice(0,2500),boxes:[...(d?.querySelectorAll('[role=checkbox],[role=switch],input[type=checkbox]')||[])].map(c=>[c.closest('label,div')?.innerText.trim().slice(0,160),c.getAttribute('aria-checked')??String(c.checked)])}`); const b = await boxes(); log('dialog ' + J(b, 4000)); await q.shot('dialog'); if (!b.boxes.length) setup('no checkbox in the dialog')
+      if (b.boxes[0][1] !== 'true') { log('checkbox ' + await q.click(q.rect(`[...document.querySelectorAll('[role=dialog]')].pop()?.querySelector('[role=checkbox],[role=switch],input[type=checkbox]')`))); await sleep(1500); const c = await boxes(); log('now ' + J(c.boxes)); if (c.boxes[0][1] !== 'true') setup('the checkbox is not ticked') }
+      await press('Move and restart', 2000); await comesBack(name); await finished(name); log(killAll()); await sleep(4000); await start('start after the move'); await after('ticked in the dialog, normal restart', name, before, targets, true); return }
+    if (how === 'crash') {
+      { const { targets, before } = await accept(name); await kill(); const j = journalOf(name); log(`killed before the restart: journal ${J([j?.phase, j?.lineEndings])}, value ${J(value())}`); const early = j?.phase === 'checked-out' && value() === ''; if (!early) log('NOTE not killed before the restart did something'); await start('start after the first kill'); await finished(name); await after(`killed before the restart${early ? '' : ' (TOO LATE, this is the normal way)'}`, name, before, targets, true) }
+      let hit = false; for (const n of ['m-back', 'm-own']) { if (hit) break; const { targets, before } = await accept(n); await kill(); const f = journalOf(n)?.file; if (!f || journalOf(n).phase !== 'checked-out') { log(`${n}: NOTE killed too late`); await start('start again'); continue }
+        q.hold('qarun'); const starting = q.startApp(TAG, OFF).catch(String); let at = null; for (const t = Date.now(); Date.now() - t < 100000; await sleep(2)) { let j; try { j = JSON.parse(readFileSync(f, 'utf8')) } catch { continue } if (j.phase !== 'checked-out' || j.worktreeIds?.length) { at = j; break } } try { process.kill(Number(String(readFileSync(join(q.tmp, 'app.pid'), 'utf8')).trim())) } catch (e) { log('kill ' + e.message) } await kill(); await starting; const left = journalOf(n); log(`${n}: killed when the journal said ${J([at?.phase, at?.worktreeIds?.length, at?.lineEndings])}, now ${J([left?.phase, left?.lineEndings])}, value ${J(value(n))}`); hit = left?.phase === 'checked-out' && left.lineEndings === 'asked'
+        await start('start after the kill'); await finished(n); await after(`killed during the start that follows${hit ? '' : ' (AFTER the write, so the choice was not open any more)'}`, n, before, targets, true) }
+      if (!hit) { const line = 'RESULT killed between the rewrite and the setting: NO RESULT, always too late'; log(line); verdicts.push(line) } return }
+    const { targets, before } = await accept(name); await kill(); log(`dead: journal ${J([journalOf(name)?.phase, journalOf(name)?.lineEndings])}, value ${J(value())}`); if (journalOf(name)?.phase !== 'checked-out') setup('killed too late')
+    if (how === 'locked') writeFileSync(config() + '.lock', ''); else log('read-only ' + q.cmd(`attrib +R ${config()} & attrib ${config()}`)); await start('start with a config that cannot be written'); await finished(name); await after(how === 'locked' ? 'config locked' : 'config read-only', name, before, targets, how === 'locked' ? false : null)
+    if (how === 'locked') rmSync(config() + '.lock', { force: true }); else log(q.cmd(`attrib -R ${config()}`)) })
+  await endRun() }
