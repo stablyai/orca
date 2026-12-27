@@ -49,6 +49,7 @@ export function MobileNativeChatThreadGoalStrip({
   const styles = useThemedStyles(stylesSheet)
   const type = chatMetaType(useNativeChatFontScale())
   const text = [styles.text, type]
+  const icon = type.fontSize
   const queuedMessageStyles = useThemedStyles(queuedMessageStylesSheet)
   const t = useMobileTranslation()
   const [expanded, setExpanded] = useState(false)
@@ -83,7 +84,7 @@ export function MobileNativeChatThreadGoalStrip({
   const toggle = (): void => setExpanded(!expanded)
   const chevron = (
     <View style={[styles.chevron, expanded && styles.chevronOpen]}>
-      <ChevronDown size={14} color={colors.textMuted} strokeWidth={2} />
+      <ChevronDown size={icon} color={colors.textMuted} strokeWidth={2} />
     </View>
   )
   return (
@@ -94,8 +95,8 @@ export function MobileNativeChatThreadGoalStrip({
       {expanded ? (
         <>
           <View style={styles.openLine}>
-            <View style={{ paddingTop: spacing.sm + (type.lineHeight - ICON) / 2 }}>
-              <Goal size={ICON} color={colors.textMuted} strokeWidth={2} />
+            <View style={{ paddingTop: spacing.sm + (type.lineHeight - icon) / 2 }}>
+              <Goal size={icon} color={colors.textMuted} strokeWidth={2} />
             </View>
             <ScrollView style={styles.objectiveScroll} nestedScrollEnabled>
               <Text style={[text, styles.openText]}>
@@ -118,7 +119,7 @@ export function MobileNativeChatThreadGoalStrip({
             </Pressable>
           </View>
           {changes !== null ? (
-            <View style={styles.actions}>
+            <View style={[styles.actions, { paddingLeft: spacing.md + icon + spacing.sm }]}>
               {statusChange !== null ? (
                 <MobilePendingButton
                   label={
@@ -128,9 +129,9 @@ export function MobileNativeChatThreadGoalStrip({
                   }
                   icon={
                     statusChange === 'paused' ? (
-                      <Pause size={13} color={colors.textPrimary} strokeWidth={2} />
+                      <Pause size={icon} color={colors.textPrimary} strokeWidth={2} />
                     ) : (
-                      <Play size={13} color={colors.textPrimary} strokeWidth={2} />
+                      <Play size={icon} color={colors.textPrimary} strokeWidth={2} />
                     )
                   }
                   hitSlop={6}
@@ -148,7 +149,7 @@ export function MobileNativeChatThreadGoalStrip({
               ) : null}
               <MobilePendingButton
                 label={t('chat.goal.clear', 'Clear goal')}
-                icon={<Trash2 size={13} color={colors.statusRed} strokeWidth={2} />}
+                icon={<Trash2 size={icon} color={colors.statusRed} strokeWidth={2} />}
                 hitSlop={6}
                 style={styles.action}
                 labelStyle={[styles.actionLabel, type, styles.destructive]}
@@ -169,7 +170,7 @@ export function MobileNativeChatThreadGoalStrip({
           style={({ pressed }) => [styles.line, pressed && styles.pressed]}
           onPress={toggle}
         >
-          <Goal size={ICON} color={colors.textMuted} strokeWidth={2} />
+          <Goal size={icon} color={colors.textMuted} strokeWidth={2} />
           <Text style={[text, styles.lineText]} numberOfLines={1} ellipsizeMode="tail">
             <Text style={styles.status}>{status}</Text> {goal.objective}
           </Text>
@@ -181,7 +182,6 @@ export function MobileNativeChatThreadGoalStrip({
   )
 }
 
-const ICON = 14
 const LINE_MIN_HEIGHT = 34
 const CHEVRON_SIZE = 32
 
@@ -239,7 +239,6 @@ const stylesSheet = themedStyleSheet((colors) => ({
     flexDirection: 'row',
     flexWrap: 'wrap',
     gap: spacing.sm,
-    paddingLeft: spacing.md + ICON + spacing.sm,
     paddingTop: 2,
     paddingBottom: spacing.sm
   },

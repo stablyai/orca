@@ -71,7 +71,7 @@ export const stylesSheet = themedStyleSheet((colors) => ({
   loadEarlier: {
     alignItems: 'center',
     justifyContent: 'center',
-    height: LOAD_EARLIER_HEIGHT
+    minHeight: LOAD_EARLIER_HEIGHT
   },
   loadEarlierFailed: {
     flexDirection: 'row',
