@@ -4,7 +4,7 @@ import type {
   ConversationWatchListener
 } from './external-conversation-events'
 import type { ExternalConversationHost } from './external-conversation-host'
-import type { ConversationKey } from './external-conversation-types'
+import { conversationId, type ConversationKey } from './external-conversation-types'
 import { isLocalChatAppSource } from '#shared/connectors/chat-app-registry'
 
 /** A local bridge's (Telegram, Feishu, iMessage) host for `seam.watch`: the bridge routes or masks
@@ -88,15 +88,18 @@ export class WatchAudiences {
     start: (listener: ConversationWatchListener) => () => void
   ): () => void {
     if (!host.localBridge) {
-      const hears = (key: ConversationKey, dropped?: string) => {
-        const account = host.account && (dropped ?? this.accountOf(key))
-        return !account || account === host.account
+      // Its own chats deleted while it listens: an end still being read is told, as before.
+      const gone = new Set<string>()
+      const hears = (key: ConversationKey) => {
+        const account =
+          this.accountOf(key) ?? (gone.has(conversationId(key)) ? host.account : undefined)
+        return !host.account || account === host.account
       }
       const stop = start((told) => {
-        if (
-          told.kind !== 'snapshot' &&
-          !hears(told.conversation, told.kind === 'unlinked' ? told.account : undefined)
-        ) {
+        if (told.kind === 'unlinked' && told.account === host.account) {
+          gone.add(conversationId(told.conversation))
+        }
+        if (told.kind !== 'snapshot' && !hears(told.conversation)) {
           return
         }
         const event =

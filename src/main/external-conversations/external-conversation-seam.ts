@@ -35,6 +35,7 @@ import {
 } from './external-conversation-links'
 import {
   claimLinks,
+  labelLink,
   noteOpaqueSlackPlace,
   readSlackPlace,
   writeChatLink
@@ -331,6 +332,11 @@ export class ExternalConversationSeam {
     const agent = chatHost.sessionProviderOf(host.chat, chat.sessionId)
     const images = await fetchAskerImages(this.deps.askerImages, chat, key, message, signal, agent)
     const payload = { ...message, signal, ...(images.length > 0 ? { images } : {}) }
+    const linked = findLink(this.deps.store, key)
+    // Before the send: the turn it starts may begin, and is told, before it returns.
+    if (host.account && linked && linked.link.account !== host.account) {
+      labelLink(this.deps.store, linked, host.account)
+    }
     const delivered = await this.chatDeliveries.deliver(
       host.chat,
       key,

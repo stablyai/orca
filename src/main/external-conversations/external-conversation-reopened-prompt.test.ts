@@ -343,6 +343,7 @@ async function reopenedChat({
     endTurn,
     compact,
     seam: conversations,
+    store,
     delivery,
     host,
     open: async () => {
@@ -561,6 +562,75 @@ it('tells the next account nothing of a chat that is deleted, or answered by a r
   expect(other).toEqual(['snapshot none'])
   expect(chat.seam.tellTurnEnd({ ...ENDED, conversation: run })).toBe(false)
   expect(other).toEqual(['snapshot none'])
+})
+
+it.each(['before', 'while'])(
+  'tells the next account no answer of a chat deleted while it is read, after a switch %s that',
+  async (change) => {
+    const chat = await reopenedChat({
+      conversation: GITHUB_THREAD,
+      askedLater: true,
+      outbox: false
+    })
+    chat.pane('working')
+    await chat.open()
+    await chat.agent('ready')
+    const local = chat.connect(true)
+    chat.connect(false, 'user-a')
+    await vi.advanceTimersByTimeAsync(HOLD_MS)
+    let other: string[] = []
+    const switchAccount = () => {
+      chat.seam.resetAccount()
+      other = chat.connect(false, 'user-b')
+    }
+    if (change === 'before') {
+      switchAccount()
+    }
+    const current = chat.host.chat!.current()!
+    const read = current.journalReads
+    vi.spyOn(current, 'journalReads').mockImplementationOnce((id) => {
+      if (change === 'while') {
+        switchAccount()
+      }
+      chat.seam.goneChats.release(GITHUB_THREAD)
+      return read(id)
+    })
+    await chat.endTurn()
+    chat.pane('done')
+    await chat.committed()
+    vi.useRealTimers()
+    await vi.waitFor(() => expect(local).toContain('turn-ended'))
+    expect(local).toContain('unlinked')
+    expect(other).toEqual(['snapshot none'])
+  }
+)
+
+it('connects the cloud though an old chat cannot take its account, and tells it nothing of that chat', async () => {
+  const chat = await reopenedChat({ conversation: GITHUB_THREAD, outbox: false })
+  vi.spyOn(chat.store, 'updateFolderWorkspace').mockImplementation(() => {
+    throw new Error('disk full')
+  })
+  const told: ConversationEvent[] = []
+  const listed: unknown[] = []
+  chat.seam.watch({ ...chat.host, account: 'user-a' }, (event) =>
+    event.kind === 'snapshot' ? listed.push(...event.conversations) : told.push(event)
+  )
+  expect(chat.seam.tellTurnEnd({ ...ENDED, conversation: GITHUB_THREAD })).toBe(false)
+  expect({ listed, told }).toEqual({ listed: [], told: [] })
+})
+
+it('puts a chat under the account that writes to it before the message starts its turn', async () => {
+  const chat = await reopenedChat({ conversation: GITHUB_THREAD })
+  chat.connect(false, 'user-a')
+  chat.seam.resetAccount()
+  let owner: string | undefined
+  const ensure = async () => {
+    owner = chat.seam.linkForSession(SESSION_ID)?.account
+    return null
+  }
+  const host = { ...chat.host, chat: { ...chat.host.chat!, ensure }, account: 'user-b' }
+  await chat.seam.send(host, GITHUB_THREAD, 'delivery-2', { text: 'And now?' })
+  expect(owner).toBe('user-b')
 })
 
 it('loses no Telegram answer that is being read as the account changes', async () => {

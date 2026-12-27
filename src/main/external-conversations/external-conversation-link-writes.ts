@@ -187,10 +187,24 @@ export function markThreadSeen(
 
 /** Cloud chats an older Orca linked, kept as the first account's that watches. */
 export function claimLinks(store: ExternalConversationLinkStore, account: string): void {
-  for (const { workspace, link } of allLinks(store)) {
-    if (link.account === undefined && !isLocalChatAppSource(link.source)) {
-      writeLink(store, workspace, { ...link, account })
+  for (const linked of allLinks(store)) {
+    if (linked.link.account === undefined && !isLocalChatAppSource(linked.link.source)) {
+      labelLink(store, linked, account)
     }
+  }
+}
+
+/** Puts a cloud chat under the account whose cloud now brings its messages. */
+export function labelLink(
+  store: ExternalConversationLinkStore,
+  { workspace, link }: LinkedConversation,
+  account: string
+): void {
+  try {
+    writeLink(store, workspace, { ...link, account })
+  } catch (error) {
+    // Left without one, no cloud hears of it; the other chats go on.
+    console.warn("[connectors] could not save a chat's account", error)
   }
 }
 
@@ -205,9 +219,6 @@ export function writeChatLink(
   const { worktreeId, sessionId } = chat
   const found = findLink(store, key)
   if (found?.link.sessionId === sessionId && found.workspace.worktreeId === worktreeId) {
-    if (chat.account && chat.account !== found.link.account) {
-      writeLink(store, found.workspace, { ...found.link, account: chat.account })
-    }
     return null
   }
   const movedBot = Boolean(found?.link.bot && chat.bot && found.link.bot.botId !== chat.bot.botId)
@@ -234,6 +245,7 @@ export function writeChatLink(
     // A rebind changes the recipient, never custody of the running turn's private opener.
     ...(adoptedTurn ? { adoptedTurn } : {}),
     // The thread's own facts go with it to its new chat.
+    ...(kept?.account && !chat.account ? { account: kept.account } : {}),
     ...(kept?.opener ? { opener: kept.opener } : {}),
     ...(kept?.mirror !== undefined ? { mirror: kept.mirror } : {}),
     ...(kept?.mirrorBlocked ? { mirrorBlocked: kept.mirrorBlocked } : {}),
