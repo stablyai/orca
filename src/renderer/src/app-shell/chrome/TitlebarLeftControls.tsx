@@ -170,8 +170,8 @@ export function TitlebarLeftControls({ layout }: { layout: AppChromeLayout }): R
             <Tooltip>
               <TooltipTrigger asChild>
                 <button
-                  // Keep a 10px leading inset so the menu never hugs the window edge or left-side native buttons.
-                  className="titlebar-icon-button ml-2.5"
+                  // Keep a 10px leading inset (with the row gap) so the menu never hugs the window edge or left-side native buttons.
+                  className="titlebar-icon-button titlebar-left-button ml-1.5"
                   ref={menuButtonRef}
                   aria-label={t('auto.App.8b0b8eb54f', 'Application menu')}
                   onClick={() => window.api.ui.popupMenu()}
@@ -214,7 +214,7 @@ export function TitlebarLeftControls({ layout }: { layout: AppChromeLayout }): R
             <TooltipTrigger asChild>
               <button
                 ref={sidebarToggleRef}
-                className="sidebar-toggle titlebar-icon-button"
+                className="sidebar-toggle titlebar-left-button"
                 onClick={() => {
                   if (!showWorkspaceListThen(useAppStore)) {
                     toggleSidebar()
@@ -261,7 +261,7 @@ export function TitlebarLeftControls({ layout }: { layout: AppChromeLayout }): R
       {shouldShowWorktreeHistoryControls(activeView) && !isTabWindow() && (
         // Collapsed headers shrink-wrap, so ml-auto alone cannot leave a history-button gutter.
         <div
-          className={`ml-auto ${leftTitlebarChromeLayout.isFloating ? 'mr-0.5' : 'mr-3'} flex items-center pl-2`}
+          className={`ml-auto ${leftTitlebarChromeLayout.isFloating ? 'mr-0.5' : 'mr-3'} flex items-center pl-3`}
         >
           <Tooltip>
             <TooltipTrigger asChild>

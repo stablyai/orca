@@ -3039,14 +3039,20 @@ html.native-shell body > .status-bar-change-notice-card {
   color: var(--muted-foreground);
   cursor: pointer;
   padding: 4px;
-  width: 24px;
-  height: 24px;
-  flex-shrink: 0;
+  margin-right: 8px;
   display: flex;
   align-items: center;
   justify-content: center;
   border-radius: 4px;
   transition: background 150ms;
+}
+
+.titlebar-left-button {
+  flex-shrink: 0;
+  width: 24px;
+  height: 24px;
+  margin-right: 0;
+  padding: 4px;
 }
 
 .titlebar-icon-button:hover {
