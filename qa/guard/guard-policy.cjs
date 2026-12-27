@@ -161,6 +161,8 @@ function nativeStart(name, args, drives, how) {
   if (ci === null) { const kind = programKind(file, how); return { why: checkPath(file, drives) || (kind ? null : `program not on the allow list: ${base(file)}`), kind, env: null } }
   if (fi !== null && argv.length && base(argv[0]).toLowerCase() !== base(file).toLowerCase()) return { why: 'program and command line differ' }
   return { why: checkSpawn(file, argv.slice(1), di === null ? null : args[di], drives, how), kind: programKind(file, how), env: ei } }
+/** Windows permission text (D:P(A;;FA;;;SY)...) looks like drive D:. Only for the two calls that take it, never as their first argument, and only in its exact form: it has no slash, dot or space, so it can't name a file. */
+const isPermissionText = (name, index, value) => index > 0 && /^(createFileWithDacl|setDaclSddl(Async)?)$/.test(name) && typeof value === 'string' && /^D:(P|AI|AR|PAI)?(\([AD];[A-Z]*;[A-Z0-9x]*;;;[A-Z0-9-]+\))+$/.test(value)
 /** The name of a pipe path, lower case, '' for the list of all pipes, or null when it is no pipe path. */
 function pipeName(value) { const m = /^[\\/]{2}[?.][\\/]+(?:globalroot[\\/]+device[\\/]+(?:namedpipe)|pipe)(?:[\\/]+(.*))?$/i.exec(text(value).trim()) ?? /^[\\/]{2}[^\\/]+[\\/]+pipe[\\/]+(.*)$/i.exec(text(value).trim()); return m ? (m[1] || '').toLowerCase() : null }
 /** Names that carry the pid of the process that made them. */
@@ -168,4 +170,4 @@ const pipePid = (name) => Number(/^(?:orca|orca-agent|crashpad)[-_](\d+)[-_]/.ex
 function parseDrives(spec) {
   if (!/^[A-Z](,[A-Z])*$/.test(spec || '')) return null
   return new Set(spec.split(',')) }
-module.exports = { checkPath, checkText, checkWsl, checkSpawn, checkNativeString, nativeStart, programKind, parseDrives, pipeName, pipePid, base, ELECTRON, asWindows: (v) => { onWindows = v } }
+module.exports = { checkPath, checkText, checkWsl, checkSpawn, checkNativeString, nativeStart, programKind, parseDrives, isPermissionText, pipeName, pipePid, base, ELECTRON, asWindows: (v) => { onWindows = v } }
