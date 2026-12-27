@@ -145,25 +145,24 @@ function isClosedItem(item: BotItem): boolean {
 type DispatchLinkView = Extract<BotItemLinkView, { kind: 'dispatch' }>
 
 // A refresh may fetch many Closed pages. Index the previous list once, on the first timeout.
-export function reconcileBotItemPages(
-  previous: readonly BotItem[] = [],
-  closed: readonly BotItem[] = []
-) {
+export function reconcileBotItemPages(...sources: (readonly BotItem[] | undefined)[]) {
   let prior: Map<string, DispatchLinkView> | undefined
   return (reply: BotItemsListRead): BotItemsListRead => {
     if (!reply.workersTimedOut && !reply.unresolvedWorkerRefs && !reply.unresolvedPrRefs) {
       return reply
     }
     const { workersTimedOut, unresolvedWorkerRefs, unresolvedPrRefs, ...page } = reply
-    if (!workersTimedOut || (!unresolvedWorkerRefs && !unresolvedPrRefs)) {
+    if (!workersTimedOut || (!unresolvedWorkerRefs?.length && !unresolvedPrRefs?.length)) {
       return page
     }
     if (!prior) {
       prior = new Map()
-      for (const item of closed.length ? [...previous, ...closed] : previous) {
-        for (const link of item.links) {
-          if (link.kind === 'dispatch' && !prior.has(link.ref)) {
-            prior.set(link.ref, link)
+      for (const source of new Set(sources)) {
+        for (const item of source ?? []) {
+          for (const link of item.links) {
+            if (link.kind === 'dispatch' && !prior.has(link.ref)) {
+              prior.set(link.ref, link)
+            }
           }
         }
       }

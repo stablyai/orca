@@ -149,16 +149,25 @@ export function usePhoneBotItems({
   const ownPages = pages?.key === key ? pages : null
   const refresh = useRef<{
     items: readonly BotItem[]
+    bases: (readonly BotItem[])[]
     reconcile: ReturnType<typeof reconcileBotItemPages>
   } | null>(null)
+  useEffect(() => {
+    refresh.current = null
+  }, [key])
   const reconcileFirst = useEffectEvent((answer: BotItemsListRead) => {
-    const previous = queryClient.getQueryData<BotItemsListRead>(queryKey)
-    const reconcile = reconcileBotItemPages(
-      previous?.items,
-      ownPages ? [...ownPages.baseItems, ...ownPages.items] : []
-    )
+    const previous = queryClient.getQueryData<BotItemsListRead>(queryKey)?.items
+    // A row can leave the first page before its replacement Closed pages land.
+    const bases =
+      previous && previous !== ownPages?.baseItems
+        ? [previous, ...(refresh.current?.items === previous ? refresh.current.bases : [])]
+        : []
+    const reconcile = reconcileBotItemPages(...bases, ownPages?.items, ownPages?.baseItems)
     const first = reconcile(answer)
-    refresh.current = ownPages ? { items: first.items, reconcile } : null
+    if (refresh.current) {
+      generation.current++
+    }
+    refresh.current = ownPages ? { items: first.items, bases, reconcile } : null
     return first
   })
 
@@ -218,7 +227,7 @@ export function usePhoneBotItems({
       depth,
       refresh.current?.items === read.items
         ? refresh.current.reconcile
-        : reconcileBotItemPages(ownPages.baseItems, ownPages.items)
+        : reconcileBotItemPages(ownPages.items, ownPages.baseItems)
     ).then((next) => {
       if (generation.current === mine) {
         refresh.current = null
@@ -233,15 +242,8 @@ export function usePhoneBotItems({
       return { items: [], more: false }
     }
     const mine = ++generation.current
-    const next = await readClosedPages(
-      client,
-      hostKey,
-      botId,
-      chatIds,
-      cursor,
-      1,
-      reconcileBotItemPages(read.items, ownPages?.items)
-    )
+    const reconcile = reconcileBotItemPages(ownPages?.items, read.items)
+    const next = await readClosedPages(client, hostKey, botId, chatIds, cursor, 1, reconcile)
     if (!next) {
       throw new Error('read_failed')
     }
