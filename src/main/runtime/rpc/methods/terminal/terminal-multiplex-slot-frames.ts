@@ -172,7 +172,11 @@ export function installMultiplexSlotFrames(state: multiplexConn.TerminalMultiple
         request.scrollbackRows
       )
       const readSnapshot = () =>
-        snapshotPub.serializeBudgetedRequestedSnapshot(runtime, stream.ptyId, scrollbackRows)
+        snapshotPub.serializeBudgetedRequestedSnapshot(
+          runtime.parts.screens,
+          stream.ptyId,
+          scrollbackRows
+        )
       let serialized = await readSnapshot()
       if (!isLive(stream)) {
         return

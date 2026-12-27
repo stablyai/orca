@@ -28,7 +28,7 @@ it('restores buffer and modes without erasing painted text for an escape-only al
       hiddenRendererStateDirty: true,
       kittyKeyboardModes,
       structuralReplayCoordinator: { run: async (restore: () => Promise<void>) => restore() },
-      recordRendererOrderedSeq: () => {},
+      rendererSequence: { record: () => {} },
       hasLiveAgentReattachStatusOrTitleSignal: () => false,
       isPaneOnAlternateScreen: () => term.buffer.active.type === 'alternate',
       requestRemoteProgramRedraw: (reason: string) => redrawReasons.push(reason)

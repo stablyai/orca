@@ -90,7 +90,8 @@ export function relayedWslHostRefusal(
       : translate(
           'relayedWsl.errors.computerNotConnected',
           'The computer this WSL host runs on isn’t connected. Reconnect to it, then try again.'
-        )
+        ),
+    data: { requestSent: false }
   }
 }
 

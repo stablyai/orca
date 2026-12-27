@@ -60,7 +60,7 @@ export function createRuntimeRunTerminalRetention(
         return false
       }
       // Preserve user-created splits in the same tab.
-      await runtime.closeTerminal(handle)
+      await runtime.parts.tabClose.closeTerminal(handle)
       return true
     },
     // Shared workspaces must close run panes rather than accumulate sleeping tabs.

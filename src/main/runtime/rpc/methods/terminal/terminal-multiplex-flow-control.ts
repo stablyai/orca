@@ -40,7 +40,7 @@ export function installMultiplexFlowControl(state: TerminalMultiplexConnection):
       // Replace client history after dropped output; its retained history no longer reaches this screen.
       const carriesHistory = linkHasRoomForHistory(stream)
       const serialized = await serializeBudgetedRequestedSnapshot(
-        runtime,
+        runtime.parts.screens,
         stream.ptyId,
         carriesHistory ? TERMINAL_MULTIPLEX_RECOVERY_SCROLLBACK_ROWS : 0
       )
@@ -167,7 +167,8 @@ export function installMultiplexFlowControl(state: TerminalMultiplexConnection):
     }
     releaseAckPendingHoldbackIfDrained(state, stream)
     const historyRetryDeferred =
-      stream.ackRecoveryHistoryDeferred && runtime.isTerminalAlternateScreen(stream.ptyId)
+      stream.ackRecoveryHistoryDeferred &&
+      runtime.parts.screens.isTerminalAlternateScreen(stream.ptyId)
     if (
       stream.ackRecoveryHistoryOwed &&
       !historyRetryDeferred &&

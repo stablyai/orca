@@ -196,7 +196,7 @@ describe('alt-screen snapshot budgeting and tagged pending output ordering', () 
   it('drops oversized scrollbackAnsi at zero rows for alternate-screen snapshots', async () => {
     const oversizedScrollback = 'h'.repeat(2 * 1024 * 1024 + 64)
     const runtime = new OrcaRuntimeService()
-    vi.spyOn(runtime, 'serializeAuthoritativeTerminalBuffer').mockResolvedValue({
+    vi.spyOn(runtime.parts.screens, 'serializeAuthoritativeTerminalBuffer').mockResolvedValue({
       data: '\x1b[?1049hscreen',
       scrollbackAnsi: oversizedScrollback,
       alternateScreen: true,
@@ -205,12 +205,12 @@ describe('alt-screen snapshot budgeting and tagged pending output ordering', () 
       seq: 12,
       source: 'headless'
     })
-    const requested = await serializeBudgetedRequestedSnapshot(runtime, 'pty-1', 100)
+    const requested = await serializeBudgetedRequestedSnapshot(runtime.parts.screens, 'pty-1', 100)
     expect(requested?.data).toBe('\x1b[?1049hscreen')
     expect(requested?.truncatedByByteBudget).toBe(true)
     expect(requested?.droppedScrollbackAnsi).toBe(true)
 
-    vi.spyOn(runtime, 'serializeTerminalBuffer').mockResolvedValue({
+    vi.spyOn(runtime.parts.screens, 'serializeTerminalBuffer').mockResolvedValue({
       data: '\x1b[?1049hscreen',
       scrollbackAnsi: oversizedScrollback,
       alternateScreen: true,
@@ -219,7 +219,7 @@ describe('alt-screen snapshot budgeting and tagged pending output ordering', () 
       seq: 12,
       source: 'headless'
     })
-    const mobile = await serializeBudgetedMobileSnapshot(runtime, 'pty-1', {
+    const mobile = await serializeBudgetedMobileSnapshot(runtime.parts.screens, 'pty-1', {
       bytes: 1024,
       streamId: 1,
       frame: { kind: 'scrollback', displayMode: 'auto', truncated: false }
@@ -236,16 +236,18 @@ describe('alt-screen snapshot budgeting and tagged pending output ordering', () 
       releaseSnapshot = resolve
     })
     const runtime = new OrcaRuntimeService()
-    vi.spyOn(runtime, 'serializeAuthoritativeTerminalBuffer').mockImplementation(async () => {
-      await snapshotGate
-      return {
-        data: 'FRAME',
-        cols: 80,
-        rows: 24,
-        seq: 10,
-        source: 'headless'
+    vi.spyOn(runtime.parts.screens, 'serializeAuthoritativeTerminalBuffer').mockImplementation(
+      async () => {
+        await snapshotGate
+        return {
+          data: 'FRAME',
+          cols: 80,
+          rows: 24,
+          seq: 10,
+          source: 'headless'
+        }
       }
-    })
+    )
     vi.spyOn(runtime, 'getTerminalSize').mockReturnValue({ cols: 80, rows: 24 })
     vi.spyOn(runtime, 'getMobileDisplayMode').mockReturnValue('desktop')
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: test stream exercises only the fields touched by sendRequestedSnapshot.
@@ -307,29 +309,31 @@ describe('alt-screen snapshot budgeting and tagged pending output ordering', () 
     let serializeCalls = 0
     const metas: (Record<string, unknown> | null)[] = []
     const runtime = new OrcaRuntimeService()
-    vi.spyOn(runtime, 'serializeAuthoritativeTerminalBuffer').mockImplementation(async () => {
-      serializeCalls += 1
-      return altScreen
-        ? {
-            data: '\x1b[?1049hscreen',
-            scrollbackAnsi: oversizedScrollback,
-            alternateScreen: true,
-            cols: 80,
-            rows: 24,
-            seq: 100,
-            source: 'headless'
-          }
-        : {
-            data: 'normal+history',
-            alternateScreen: false,
-            cols: 80,
-            rows: 24,
-            seq: 100,
-            source: 'headless'
-          }
-    })
+    vi.spyOn(runtime.parts.screens, 'serializeAuthoritativeTerminalBuffer').mockImplementation(
+      async () => {
+        serializeCalls += 1
+        return altScreen
+          ? {
+              data: '\x1b[?1049hscreen',
+              scrollbackAnsi: oversizedScrollback,
+              alternateScreen: true,
+              cols: 80,
+              rows: 24,
+              seq: 100,
+              source: 'headless'
+            }
+          : {
+              data: 'normal+history',
+              alternateScreen: false,
+              cols: 80,
+              rows: 24,
+              seq: 100,
+              source: 'headless'
+            }
+      }
+    )
     vi.spyOn(runtime, 'getMobileDisplayMode').mockReturnValue('desktop')
-    vi.spyOn(runtime, 'isTerminalAlternateScreen').mockImplementation(() => altScreen)
+    vi.spyOn(runtime.parts.screens, 'isTerminalAlternateScreen').mockImplementation(() => altScreen)
     const coveredChunk = { bytes: new Uint8Array([65]), seq: 100 }
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: test stream exercises only the fields touched by sendAckRecoverySnapshot and flushAckPendingOutput.
     const stream = {

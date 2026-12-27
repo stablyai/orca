@@ -1,4 +1,5 @@
 import type { OrcaRuntimeService } from '../../../orca-runtime'
+import type { HeadlessScreensPart } from '../../../terminal/output/headless-screens-part'
 import * as terminalStreamProtocol from '../../../../../shared/terminal/stream/terminal-stream-protocol'
 import * as mobileScrollbackLimits from '../../../terminal/output/mobile-scrollback-limits'
 import { terminalStreamByteLengthExceeds } from '../../terminal/terminal-stream-byte-length'
@@ -17,7 +18,7 @@ const dropAlt = (s: { alternateScreen?: boolean }, rows: number, over: boolean, 
   over && rows === 0 && s.alternateScreen === true && sb !== ''
 
 export async function serializeBudgetedRequestedSnapshot(
-  runtime: OrcaRuntimeService,
+  screens: Pick<HeadlessScreensPart, 'serializeAuthoritativeTerminalBuffer'>,
   ptyId: string,
   scrollbackRows: number | undefined
 ): Promise<SerializedSnapshot> {
@@ -26,7 +27,7 @@ export async function serializeBudgetedRequestedSnapshot(
   }
   const requestedRows = scrollbackRows ?? 0
   for (const rows of terminalStreamReplay.requestedSnapshotScrollbackCandidates(scrollbackRows)) {
-    const serialized = await runtime.serializeAuthoritativeTerminalBuffer(ptyId, {
+    const serialized = await screens.serializeAuthoritativeTerminalBuffer(ptyId, {
       scrollbackRows: rows
     })
     if (!serialized) {
@@ -94,8 +95,6 @@ type SnapshotVariableMeta = Pick<
   | 'terminalOwner'
   | 'lastTitle'
 >
-
-type TerminalBufferSource = Pick<OrcaRuntimeService, 'serializeTerminalBuffer'>
 
 /** Carry publication fields with the cap: measuring snapshot text alone omits caller-owned metadata. */
 export type MobileSnapshotByteBudget = {
@@ -197,7 +196,7 @@ const MOBILE_ROWS = mobileScrollbackLimits.MOBILE_SUBSCRIBE_SCROLLBACK_ROWS
 const MOBILE_CANDIDATES = [MOBILE_ROWS, 500, 250, 100, 25, 0]
 
 export async function serializeBudgetedMobileSnapshot(
-  runtime: TerminalBufferSource,
+  screens: Pick<HeadlessScreensPart, 'serializeTerminalBuffer'>,
   ptyId: string,
   snapshotByteBudget?: MobileSnapshotByteBudget,
   /** Rows to try first; only a WSL-moved pane asks for more than the default. */
@@ -210,7 +209,7 @@ export async function serializeBudgetedMobileSnapshot(
   const candidates =
     firstRows > MOBILE_ROWS ? [firstRows, 2000, ...MOBILE_CANDIDATES] : MOBILE_CANDIDATES
   for (const rows of candidates) {
-    const serialized = await runtime.serializeTerminalBuffer(ptyId, { scrollbackRows: rows })
+    const serialized = await screens.serializeTerminalBuffer(ptyId, { scrollbackRows: rows })
     if (!serialized) {
       return null
     }
@@ -230,10 +229,9 @@ export async function serializeBudgetedMobileSnapshot(
   return null
 }
 
-type RendererBufferSource = Pick<
-  OrcaRuntimeService,
-  'getPtyOutputSequence' | 'serializeRendererTerminalBuffer'
->
+type RendererBufferSource = Pick<OrcaRuntimeService, 'getPtyOutputSequence'> & {
+  parts: { screens: Pick<HeadlessScreensPart, 'serializeRendererTerminalBuffer'> }
+}
 
 export async function serializeStableMobileRendererSnapshot(
   runtime: RendererBufferSource,
@@ -247,7 +245,7 @@ export async function serializeStableMobileRendererSnapshot(
     candidateIndex = Math.max(candidateIndex, attempt)
     const rows = candidates[candidateIndex]
     const outputSequenceBefore = runtime.getPtyOutputSequence(ptyId)
-    const serialized = await runtime.serializeRendererTerminalBuffer(ptyId, {
+    const serialized = await runtime.parts.screens.serializeRendererTerminalBuffer(ptyId, {
       scrollbackRows: rows
     })
     const outputSequenceAfter = runtime.getPtyOutputSequence(ptyId)
@@ -287,10 +285,14 @@ export async function sendMobileResizeRestream(
   flushOutput?: () => void
 ): Promise<boolean> {
   // Only geometry reflow rewraps history; mode-only changes need no replay.
-  if (event.reason !== 'apply-layout' || runtime.isTerminalAlternateScreen(ptyId)) {
+  if (event.reason !== 'apply-layout' || runtime.parts.screens.isTerminalAlternateScreen(ptyId)) {
     return false
   }
-  const serialized = await serializeBudgetedMobileSnapshot(runtime, ptyId, snapshotByteBudget)
+  const serialized = await serializeBudgetedMobileSnapshot(
+    runtime.parts.screens,
+    ptyId,
+    snapshotByteBudget
+  )
   if (!serialized) {
     return false
   }
