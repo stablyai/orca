@@ -112,7 +112,7 @@ export function registerApiKeysIpcHandlers(ipc: IpcHandleRegistrar = ipcMain): v
 
   handle<ApiKeyStoreResult<ApiKeyEntry[]>>(
     ipc,
-    'apiKeys:list',
+    'apiKeys:listForSettings',
     () => apiKeyStore().list(),
     UNTRUSTED
   )
