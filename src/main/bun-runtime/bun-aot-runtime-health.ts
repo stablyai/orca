@@ -317,7 +317,22 @@ export function recordBunAotFallback(
   trackDiagnosticFailure('electron_node', childRole, reason, enrollment, details)
 }
 
+/** Stops this app version from using Bun for its terminal daemon; resolves whether that is on disk. */
+export type BunDaemonFailureHandler = (reason: 'crashed' | 'hung') => Promise<boolean>
+
+let bunDaemonFailureHandler: BunDaemonFailureHandler | null = null
+
+export function setBunDaemonFailureHandler(handler: BunDaemonFailureHandler | null): void {
+  bunDaemonFailureHandler = handler
+}
+
+/** Null where the daemon has no switch of its own, such as in `orca serve` and on servers. */
+export function getBunDaemonFailureHandler(): BunDaemonFailureHandler | null {
+  return bunDaemonFailureHandler
+}
+
 export function resetBunAotRuntimeHealthForTests(): void {
+  bunDaemonFailureHandler = null
   reported.clear()
   failureEventCounts.clear()
   stagedRoles.clear()

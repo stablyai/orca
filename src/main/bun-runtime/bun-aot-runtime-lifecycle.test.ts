@@ -1,3 +1,5 @@
+import { spawn } from 'node:child_process'
+import { once } from 'node:events'
 import { access, mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
@@ -28,7 +30,14 @@ import {
   bunAotDisabledAfterFailureMarkerPath,
   bunAotRuntimeInstallPath
 } from './bun-aot-runtime-download'
-import { setInstalledBunAotRuntimePath } from '#shared/runtime/desktop-bun-aot-runtime'
+import {
+  DAEMON_JIT_HELPERS,
+  setInstalledBunAotRuntimePath
+} from '#shared/runtime/desktop-bun-aot-runtime'
+import { daemonJitSelection, prepareStagedBunAotHelpers } from './bun-aot-staged-rollout'
+import { watchBunDaemonCrashes } from '../daemon/launch/bun-daemon-crash'
+import { readBunDaemonRuns, startBunDaemonRun } from '../daemon/launch/bun-daemon-run-record'
+import { readSystemBootId } from '../system/system-boot'
 
 async function exists(path: string): Promise<boolean> {
   try {
@@ -307,5 +316,80 @@ describe('Bun AOT bundled resolution and failure circuit breaker', () => {
 
     lifecycle.dispose()
     activeLifecycle.dispose()
+  })
+
+  it('uses Node after one crash of the terminal daemon, but not after a stop or a reboot', async () => {
+    const userDataPath = await mkdtemp(join(tmpdir(), 'bun-daemon-crash-'))
+    dirs.push(userDataPath)
+    const runtimeDir = join(userDataPath, 'daemon')
+    await mkdir(runtimeDir)
+    const helper = DAEMON_JIT_HELPERS[process.platform]!
+    await writeFile(
+      join(userDataPath, 'bun-aot-staged-helpers-policy-stable.json'),
+      JSON.stringify({ revision: 1, helpers: { [helper]: { rolloutPercent: 0 } } })
+    )
+    const startApp = () =>
+      prepareStagedBunAotHelpers({
+        userDataPath,
+        appVersion: '1.4.325',
+        resourcesPath: undefined,
+        isPackaged: true,
+        enrollment: 'opt_in',
+        bucket: null,
+        isOptedOut: () => false
+      })
+    const launchAfter = async (): Promise<string> => {
+      await (await watchBunDaemonCrashes(runtimeDir, false)).beforeSpawn(null)
+      return daemonJitSelection()
+    }
+    const startDaemon = async (launchNonce: string, bootId: string | null) => {
+      const [socketPath, tokenPath] = [`/s-${launchNonce}`, `/t-${launchNonce}`]
+      const child = spawn(
+        process.execPath,
+        ['-e', 'setInterval(() => {}, 1000)', 'daemon-entry', socketPath, tokenPath],
+        { stdio: 'ignore' }
+      )
+      await once(child, 'spawn')
+      const run = startBunDaemonRun(runtimeDir, {
+        launchNonce,
+        pid: child.pid!,
+        startedAtMs: 1,
+        bootId,
+        socketPath,
+        tokenPath
+      })
+      await run?.saved
+      if (process.platform === 'win32') {
+        await expect
+          .poll(async () => (await readBunDaemonRuns(runtimeDir))[0]?.windowsLogonId)
+          .toBeTruthy()
+      }
+      const kill = async () => {
+        child.kill('SIGKILL')
+        await once(child, 'exit')
+      }
+      return { run, kill }
+    }
+    const bootId = await readSystemBootId()
+    await startApp()
+
+    const stopped = await startDaemon('stopped', bootId)
+    expect(await launchAfter()).toBe('on')
+    stopped.run?.end()
+    await stopped.kill()
+    expect(await launchAfter()).toBe('on')
+
+    const rebooted = await startDaemon('rebooted', 'another-boot')
+    await rebooted.kill()
+    expect(await launchAfter()).toBe('on')
+    expect(await readBunDaemonRuns(runtimeDir)).toEqual([])
+
+    const crashed = await startDaemon('crashed', bootId)
+    await crashed.kill()
+    // The app that finds it is not the one that started it.
+    await startApp()
+    expect(await launchAfter()).toBe('failed')
+    await startApp()
+    expect(daemonJitSelection()).toBe('failed')
   })
 })
