@@ -1,3 +1,5 @@
+import { isHttpDefaultLocalHostname } from './http-default-local-host'
+
 const SEARCH_OPERATOR_PROTOCOLS = new Set([
   'site:',
   'cache:',
@@ -21,6 +23,26 @@ const AUTHORITY_HOST_PATTERN = new RegExp(
   `^(?:${DOTTED_DOMAIN_HOST}|${IPV4_HOST}|localhost|\\[[0-9a-f:.]+\\]|${PORT_HOST}:\\d+)${OBFUSCATED_SEPARATOR}$`,
   'i'
 )
+
+const LONE_WORD_OPERATOR_PROTOCOLS = new Set(['inurl:', 'intitle:'])
+const LONE_WORD_PATTERN = /^[^\s:/?#\\@.%]+$/
+// The final label starts with a letter, so no IPv4 spelling (`10.0.0.0x1`) passes as a domain.
+const LONE_DOMAIN_PATTERN = new RegExp(
+  `^(?:[\\w.+-]+@)?((?:${HOST_LABEL}\\.)+[a-z][a-z0-9-]*)\\.?(?:/[^\\s:?#\\\\@%]*)?$`,
+  'i'
+)
+const PRIVATE_DOMAIN_PATTERN = /\.(?:internal|lan|home|corp|intranet)$/
+
+// Unspaced operands may be private addresses or credentials, which must never reach a search engine.
+function isSearchableLoneOperator(protocol: string, operand: string): boolean {
+  if (LONE_WORD_OPERATOR_PROTOCOLS.has(protocol) && LONE_WORD_PATTERN.test(operand)) {
+    return true
+  }
+  const host = LONE_DOMAIN_PATTERN.exec(operand)?.[1]?.toLowerCase()
+  return (
+    host !== undefined && !isHttpDefaultLocalHostname(host) && !PRIVATE_DOMAIN_PATTERN.test(host)
+  )
+}
 
 function hasUserinfoAuthority(afterScheme: string): boolean {
   if (/^[^\s/?#]*@/.test(afterScheme)) {
@@ -48,10 +70,11 @@ export function isSearchableUnknownSchemeInput(trimmed: string, parsed: URL): bo
   if (PORT_GUARD_PATTERN.test(afterScheme)) {
     return false
   }
+  const spaced = /\s/.test(trimmed)
   if (SEARCH_OPERATOR_PROTOCOLS.has(parsed.protocol)) {
-    return true
+    return spaced || isSearchableLoneOperator(parsed.protocol, afterScheme)
   }
-  if (!/\s/.test(trimmed)) {
+  if (!spaced) {
     return false
   }
   if (hasUserinfoAuthority(afterScheme)) {
