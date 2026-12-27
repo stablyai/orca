@@ -10,18 +10,11 @@ import {
 import { optionRowClass, OptionRowValue } from './OptionRowValue'
 import { SidebarProjectFilterPanel } from './SidebarProjectFilterPanel'
 import {
-  getRepoDisplayLabelKey,
-  getRepoDisplayLabelsByPath
-} from '../../../../../../shared/repository/appearance/repo-display-labels'
-import {
-  buildProjectFilterEntries,
   projectFilterEntrySelection,
   type ProjectFilterEntry
-} from '../../../../../../shared/sidebar-list/sections/project-filter-entries'
+} from '#shared/sidebar-list/sections/project-filter-entries'
 import { withoutHiddenRepos } from '../../../../../../shared/project/catalog/hidden-projects'
-import { buildProjectGroupingIndex } from '../../../../../../shared/sidebar-list/sections/project-section-grouping'
-import { getProjectGroupingSettings } from '../../../../../../shared/project/grouping/project-grouping-settings'
-import { useProjectHostSetupProjection } from '@/store/projects/use-project-host-setup-projection'
+import { useProjectFilterEntries } from './use-project-filter-entries'
 import { translate } from '@/i18n/i18n'
 import { useTranslate, type Translate } from '@/i18n/use-translate'
 import { useUiLanguageRevision } from '@/i18n/use-ui-language-revision'
@@ -79,9 +72,6 @@ const SidebarRepositoryFilterSection = React.memo(function SidebarRepositoryFilt
   const workspaceFilterRepoIds = useAppStoreKey('filterRepoIds')
   const { setFilterRepoIds: setWorkspaceFilterRepoIds } = appStoreActions
   const allRepos = useUserManagedRepos()
-  const projectHostSetupProjection = useProjectHostSetupProjection()
-  const settings = useAppStoreKey('settings')
-  const groupingSettings = useMemo(() => getProjectGroupingSettings(settings), [settings])
   const repos = useMemo(
     () => (includeHidden ? allRepos : withoutHiddenRepos(allRepos)),
     [allRepos, includeHidden]
@@ -89,25 +79,7 @@ const SidebarRepositoryFilterSection = React.memo(function SidebarRepositoryFilt
   const filterRepoIds = filterRepoIdsProp ?? workspaceFilterRepoIds
   const setFilterRepoIds = setFilterRepoIdsProp ?? setWorkspaceFilterRepoIds
 
-  // Why: group by the sidebar's own resolved projection and settings, or the filter splits what it shows joined.
-  const projectIndex = useMemo(
-    () =>
-      buildProjectGroupingIndex({
-        projects: projectHostSetupProjection.projects,
-        projectHostSetups: projectHostSetupProjection.setups,
-        groupingSettings
-      }),
-    [projectHostSetupProjection, groupingSettings]
-  )
-  const repoLabels = useMemo(() => getRepoDisplayLabelsByPath(repos), [repos])
-  const entries = useMemo(
-    () =>
-      buildProjectFilterEntries(repos, projectIndex).map((entry) => ({
-        ...entry,
-        label: repoLabels.get(getRepoDisplayLabelKey(entry.repo)) ?? entry.label
-      })),
-    [repos, projectIndex, repoLabels]
-  )
+  const entries = useProjectFilterEntries(repos)
 
   // Ignore removed repo IDs so counts cannot imply a stale active filter.
   const selectedRepoIdSet = useMemo(() => {
@@ -140,8 +112,7 @@ const SidebarRepositoryFilterSection = React.memo(function SidebarRepositoryFilt
       }),
     [entries, selectedRepoIdSet]
   )
-  // Show the controls whenever a filter is active, even for one project: a per-host filter needs clearing.
-  const canFilterRepos = entries.length > 1 || hasRepoFilter
+  const canFilterRepos = entries.length > 1
   const visibilityLabel = getProjectFilterVisibilityLabel(
     { selectedCount, selectedEntries, selectedRepoIds: selectedRepoIdSet },
     t

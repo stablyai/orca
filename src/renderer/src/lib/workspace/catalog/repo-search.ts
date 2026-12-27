@@ -11,11 +11,7 @@ import { foldSearchText } from '#shared/locale-lowercase-index'
 const PATH_SCORE_OFFSET = 1000
 export const REPO_SEARCH_QUERY_MAX_BYTES = 2 * 1024
 
-type RepoMatch = {
-  repo: Repo
-  score: number
-  index: number
-}
+type SearchText = { name: string; paths: readonly string[] }
 
 export function isRepoSearchQueryTooLarge(
   query: string,
@@ -40,38 +36,47 @@ function indexOfOrNull(text: string, query: string): number | null {
   return index === -1 ? null : index
 }
 
-function matchScore(repo: Repo, query: RepoSearchQuery): number | null {
-  const displayNameIndex = indexOfRepoSearchText(repo.displayName, query)
-  if (displayNameIndex !== -1) {
-    return displayNameIndex
+function matchScore({ name, paths }: SearchText, query: RepoSearchQuery): number | null {
+  const nameIndex = indexOfRepoSearchText(name, query)
+  if (nameIndex !== -1) {
+    return nameIndex
   }
 
-  const pathIndex = indexOfRepoSearchText(repo.path, query)
-  if (pathIndex !== -1) {
-    // Name hits outrank paths (#379); paths only disambiguate fallback matches.
-    return PATH_SCORE_OFFSET + pathIndex
-  }
-
-  return null
+  const pathIndexes = paths
+    .map((path) => indexOfRepoSearchText(path, query))
+    .filter((index) => index !== -1)
+  // Name hits outrank paths (#379); paths only disambiguate fallback matches.
+  return pathIndexes.length > 0 ? PATH_SCORE_OFFSET + Math.min(...pathIndexes) : null
 }
 
 export function searchRepos(repos: readonly Repo[], rawQuery: string): readonly Repo[] {
+  return searchByNameAndPath(repos, rawQuery, (repo) => ({
+    name: repo.displayName,
+    paths: [repo.path]
+  }))
+}
+
+export function searchByNameAndPath<Item>(
+  items: readonly Item[],
+  rawQuery: string,
+  textOf: (item: Item) => SearchText
+): readonly Item[] {
   if (isRepoSearchQueryTooLarge(rawQuery)) {
     return []
   }
   const query = toRepoSearchQuery(rawQuery)
   if (!query.lower) {
-    return repos
+    return items
   }
 
-  const matches: RepoMatch[] = []
-  for (const [index, repo] of repos.entries()) {
-    const score = matchScore(repo, query)
+  const matches: { item: Item; score: number; index: number }[] = []
+  for (const [index, item] of items.entries()) {
+    const score = matchScore(textOf(item), query)
     if (score !== null) {
-      matches.push({ repo, score, index })
+      matches.push({ item, score, index })
     }
   }
 
   matches.sort((a, b) => a.score - b.score || a.index - b.index)
-  return matches.map((match) => match.repo)
+  return matches.map((match) => match.item)
 }

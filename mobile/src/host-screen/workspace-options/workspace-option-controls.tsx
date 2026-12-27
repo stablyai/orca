@@ -183,14 +183,7 @@ function ProjectsPage({ model }: WorkspaceOptionProps) {
                   : undefined
               }
               checked={checked}
-              onPress={() =>
-                settings.setFilter(
-                  'filterRepoIds',
-                  checked
-                    ? selected.filter((id) => !repo.repoIds.includes(id))
-                    : [...selected, ...repo.repoIds.filter((id) => !selected.includes(id))]
-                )
-              }
+              onPress={() => settings.toggleProjectFilter(repo.repoIds)}
               leading={<View style={[styles.filterRepoDot, { backgroundColor: repo.color }]} />}
             />
           )

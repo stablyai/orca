@@ -19,7 +19,7 @@ import { useTranslate } from '@/i18n/use-translate'
 import {
   projectFilterEntrySelection,
   type ProjectFilterEntry
-} from '../../../../../../shared/sidebar-list/sections/project-filter-entries'
+} from '#shared/sidebar-list/sections/project-filter-entries'
 import { searchProjectEntries } from './project-filter-search'
 
 // cmdk calls the filter once per row with the same search; prepare the query once per search string.

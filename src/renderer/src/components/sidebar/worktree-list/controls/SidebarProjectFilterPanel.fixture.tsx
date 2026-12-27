@@ -1,15 +1,15 @@
 // The Projects filter lists one row per sidebar project, not per host registration.
 import { defineFixture } from '../../../../component-fixtures/component-fixture'
-import type { Repo } from '../../../../../../shared/repository/repo-types'
+import type { Repo } from '#shared/repository/repo-types'
 import {
   buildProjectGroupingIndex,
   type ProjectSectionModel
-} from '../../../../../../shared/sidebar-list/sections/project-section-grouping'
+} from '#shared/sidebar-list/sections/project-section-grouping'
 import {
   buildProjectFilterEntries,
   projectFilterEntrySelection,
   type ProjectFilterEntry
-} from '../../../../../../shared/sidebar-list/sections/project-filter-entries'
+} from '#shared/sidebar-list/sections/project-filter-entries'
 import { SidebarProjectFilterPanel } from './SidebarProjectFilterPanel'
 
 const repo = (id: string, displayName: string, connectionId?: string): Repo => ({

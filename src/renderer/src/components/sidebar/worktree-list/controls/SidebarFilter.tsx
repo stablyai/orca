@@ -42,8 +42,9 @@ import { isUnassignedShortcutLabel } from '@/i18n/unassigned-label'
 import { searchProjectEntries } from './project-filter-search'
 import {
   projectFilterEntrySelection,
+  toggleProjectFilter,
   type ProjectFilterEntry
-} from '../../../../../../shared/sidebar-list/sections/project-filter-entries'
+} from '#shared/sidebar-list/sections/project-filter-entries'
 import { useProjectFilterEntries } from './use-project-filter-entries'
 import { useWorkspaceOptionsFilterBadge } from './use-workspace-options-filter-badge'
 import { useTranslate } from '@/i18n/use-translate'
@@ -119,14 +120,8 @@ const SidebarFilter = React.memo(function SidebarFilter({
   )
 
   const handleToggleEntry = useCallback(
-    (entry: ProjectFilterEntry) => {
-      const allSelected = entry.repoIds.every((id) => filterRepoIds.includes(id))
-      setFilterRepoIds(
-        allSelected
-          ? filterRepoIds.filter((id) => !entry.repoIds.includes(id))
-          : [...filterRepoIds, ...entry.repoIds.filter((id) => !filterRepoIds.includes(id))]
-      )
-    },
+    (entry: ProjectFilterEntry) =>
+      setFilterRepoIds(toggleProjectFilter(filterRepoIds, entry.repoIds)),
     [filterRepoIds, setFilterRepoIds]
   )
 
@@ -152,7 +147,7 @@ const SidebarFilter = React.memo(function SidebarFilter({
     [entries, selectedRepoIdSet]
   )
   const hasRepoFilter = selectedCount > 0
-  // Show the controls whenever a filter is active, even for one project: a per-host filter needs clearing.
+  // This drawer has no other way to clear a filter saved on one host of the only project.
   const canFilterRepos = entries.length > 1 || hasRepoFilter
   const { hasAnyFilter, activeFilterCount } = useWorkspaceOptionsFilterBadge()
 

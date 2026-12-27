@@ -1,6 +1,10 @@
 import type { Repo } from '../../repository/repo-types'
 import { getRepoRoutingConnectionId } from '../../execution-host/execution-host'
 import {
+  getRepoDisplayLabelKey,
+  getRepoDisplayLabelsByPath
+} from '../../repository/appearance/repo-display-labels'
+import {
   getProjectGroupingForRepo,
   type ProjectGroupingIndex,
   type ProjectSectionRepo
@@ -28,7 +32,9 @@ export function buildProjectFilterEntries<R extends ProjectSectionRepo>(
     const grouping = getProjectGroupingForRepo(repo.id, repoMap, projectIndex)
     const entry = byKey.get(grouping.key)
     if (entry) {
-      entry.repoIds.push(repo.id)
+      if (!entry.repoIds.includes(repo.id)) {
+        entry.repoIds.push(repo.id)
+      }
       entry.paths.push(repo.path)
       entry.allRemote &&= getRepoRoutingConnectionId(repo) !== null
       continue
@@ -42,7 +48,26 @@ export function buildProjectFilterEntries<R extends ProjectSectionRepo>(
       allRemote: getRepoRoutingConnectionId(repo) !== null
     })
   }
-  return [...byKey.values()]
+  const entries = [...byKey.values()]
+  // Label rows as the sidebar labels its sections: same-named projects carry their parent folder.
+  const labels = getRepoDisplayLabelsByPath(
+    entries.map((entry) => ({ ...entry.repo, displayName: entry.label }))
+  )
+  for (const entry of entries) {
+    entry.label = labels.get(getRepoDisplayLabelKey(entry.repo)) ?? entry.label
+  }
+  return entries
+}
+
+/** Drops a fully selected project's host copies from the saved filter; otherwise adds the missing ones. */
+export function toggleProjectFilter(
+  filterRepoIds: readonly string[],
+  repoIds: readonly string[]
+): string[] {
+  const missing = repoIds.filter((id) => !filterRepoIds.includes(id))
+  return missing.length > 0
+    ? [...filterRepoIds, ...missing]
+    : filterRepoIds.filter((id) => !repoIds.includes(id))
 }
 
 /** How much of a row's project the saved filter holds; some but not all came from a per-host filter. */
