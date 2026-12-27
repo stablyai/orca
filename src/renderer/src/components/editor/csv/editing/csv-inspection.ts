@@ -21,6 +21,10 @@ export type CsvInspectionSort = { column: number; direction: 'ascending' | 'desc
 
 /** The number in an amount without its unit, spaces or parentheses; other text comes back as it is. */
 function csvAmount(cell: string): { text: string; unit: string; bracketed?: boolean } {
+  // Skips the slower AMOUNT pattern for ordinary numbers.
+  if (/^-?\d+(?:\.\d+)?$/.test(cell)) {
+    return { text: cell, unit: '' }
+  }
   const [match, open, sign, before = '', innerOpen, innerSign, digits, after = '', close] =
     AMOUNT.exec(cell) ?? []
   const signs = [open, sign, innerOpen, innerSign].filter(Boolean)
