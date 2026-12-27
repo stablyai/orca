@@ -18,6 +18,7 @@ export class LarkQuotaPause {
   private pausedUntil = 0
   private attempts = 0
   private generation = 0
+  private resumeNotice?: ReturnType<typeof setTimeout>
 
   constructor(
     private readonly appId: string,
@@ -37,8 +38,11 @@ export class LarkQuotaPause {
     const gen = this.generation
     try {
       const result = await work()
-      if (this.generation === gen) {
+      if (this.generation === gen && this.attempts > 0) {
         this.attempts = 0
+        // The timer stands still while the computer sleeps, so it can be hours late.
+        clearTimeout(this.resumeNotice)
+        this.onChange?.()
       }
       return result
     } catch (error) {
@@ -61,7 +65,9 @@ export class LarkQuotaPause {
     this.pausedUntil = resumeAt
     this.generation += 1
     this.onChange?.()
-    setTimeout(() => this.onChange?.(), delayMs + RESUME_NOTICE_DELAY_MS).unref?.()
+    clearTimeout(this.resumeNotice)
+    this.resumeNotice = setTimeout(() => this.onChange?.(), delayMs + RESUME_NOTICE_DELAY_MS)
+    this.resumeNotice.unref?.()
     console.warn('[lark] Feishu/Lark monthly API quota exceeded; pausing sends', {
       appId: this.appId,
       code: LARK_QUOTA_EXCEEDED_CODE,

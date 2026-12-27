@@ -306,7 +306,7 @@ export function BotLarkCard(p: {
           label={t('bots.lark.manual.copyPairingCode', 'Copy pairing message')}
         />
       </LarkCardCallout>
-    ) : face.live?.overQuota ? (
+    ) : face.overQuota ? (
       <LarkCardCallout
         title={t('bots.lark.connection.planLimitReached', '{{service}} plan limit reached', {
           service
