@@ -1,4 +1,3 @@
-import { runLifecycleWriteTransaction } from '../../../../orchestration/db/lifecycle-write-transaction-runner'
 import { dropReaderlessRunQuestions } from '../../../../orchestration/db/questions/readerless-run-questions'
 import { runHasNoQuestionReader } from '../../../../orchestration/mailbox/routing/structured-session-mail-target'
 import { deletedCoordinatorChat } from './deleted-coordinator-chat'
@@ -194,7 +193,7 @@ export const ORCHESTRATION_ASK_METHODS = [
             message: `No coordinator can read your question in Run ${run.id}. No question was sent. If another agent sent you more work, ask it with orca orchestration reply --id <message_id> --body '<question>' using that message's ID.`
           }
           // A refused ask can still be the first to discover that earlier questions lost their reader.
-          const reconciled = runLifecycleWriteTransaction(db.db, 'refuse_unreachable_ask', () => {
+          const reconciled = db.questions.inOneWrite(() => {
             if (!reconcile()) {
               return false
             }

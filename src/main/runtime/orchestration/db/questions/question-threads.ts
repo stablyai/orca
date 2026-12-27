@@ -59,7 +59,7 @@ const REOPEN_RUN_QUESTIONS = [
 
 export class QuestionStore extends OrchestrationStore {
   /** Joins the caller's transaction when one is open. */
-  private inOneWrite<T>(write: () => T): T {
+  inOneWrite<T>(write: () => T): T {
     if (this.db.isTransaction) {
       return write()
     }
