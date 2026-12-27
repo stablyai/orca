@@ -56,7 +56,7 @@ jobs:
         run: |
           set -euo pipefail
           app=/opt/Orca/orca-ide; test -x "$app"
-          cd lab/ui; DISPLAY=:99 LABHOME="$HOME/lab" OUT="$HOME/out" REL="$HOME/rel" APPBIN="$app" node drive.mjs
+          cd lab/ui; PW_TEST_SCREENSHOT_NO_FONTS_READY=1 DISPLAY=:99 LABHOME="$HOME/lab" OUT="$HOME/out" REL="$HOME/rel" APPBIN="$app" node drive.mjs
       - name: Collect logs
         if: always()
         run: |

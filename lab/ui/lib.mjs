@@ -70,7 +70,7 @@ export async function rpc(sel, method, params = {}, timeoutMs = 30000) { const r
 
 export const results = []
 const only = process.env.ONLY ? new RegExp(process.env.ONLY) : null
-export async function shot(name) { await app.page?.screenshot({ path: `${OUT}/${name}.png`, timeout: 10000 }).catch((e) => log('no screenshot', e.message.slice(0, 100))); const a = await app.page?.locator('body').ariaSnapshot({ timeout: 5000 }).catch(() => ''); fs.writeFileSync(`${OUT}/${name}.aria.txt`, a ?? '') }
+export async function shot(name) { await app.page?.screenshot({ path: `${OUT}/${name}.png`, timeout: 10000, animations: 'allow', caret: 'initial' }).catch((e) => log('no screenshot', e.message.slice(0, 100))); const a = await app.page?.locator('body').ariaSnapshot({ timeout: 5000 }).catch(() => ''); fs.writeFileSync(`${OUT}/${name}.aria.txt`, a ?? '') }
 export async function step(name, f, { fatal = false } = {}) {
   if (only && !only.test(name) && !fatal) return
   const t = Date.now(), r = { step: name, ok: false, notes: {} }; log(`--- ${name}`)
