@@ -5,7 +5,7 @@ import {
 import { isPlainRecord } from '#shared/validation/plain-record'
 import { getRepoIdFromWorktreeId } from '#shared/worktree/id'
 import { isWebClientLocation } from '@/app-shell/platform/web-client-location'
-import { currentUnsavedText } from '@/components/editor/save/flush/removal-unsaved-editor-files'
+import { currentUnsavedText } from '@/lib/editor/unsaved-files/removal-unsaved-editor-files'
 import { windowAcknowledgedSessionEntries } from '@/lib/workspace/persistence/workspace-session-acknowledged-entries'
 import type { OpenFile } from '@/store/slices/editor/types/open-file'
 import type { AppState } from '@/store/types'
