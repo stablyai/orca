@@ -5,7 +5,8 @@ import { verifyCrx3, type VerifiedCrx } from '../installation/browser-extension-
 
 const MAX_CRX_BYTES = 256 * 1024 * 1024
 const DEFAULT_CRX_STALL_TIMEOUT_MS = 30_000
-const DEFAULT_ICON_STALL_TIMEOUT_MS = 15_000
+const ICON_STALL_TIMEOUT_MS = 15_000
+const ICON_DOWNLOAD_TIMEOUT_MS = 60_000
 const MAX_ICON_BYTES = 1024 * 1024
 const MAX_REDIRECTS = 20
 const REDIRECT_STATUSES = new Set([301, 302, 303, 307, 308])
@@ -192,23 +193,18 @@ export async function downloadWebStoreCrx(
 /** The store's listing icon as a data URL for Orca's prompt (the renderer CSP blocks remote images). */
 export async function fetchWebStoreIconDataUrl(
   iconUrl: string,
-  fetcher: Fetcher = fetchWithElectronManualRedirects,
-  stallTimeoutMs: number = DEFAULT_ICON_STALL_TIMEOUT_MS
+  fetcher: Fetcher = fetchWithElectronManualRedirects
 ): Promise<string> {
   if (!isAllowedWebStoreIconUrl(iconUrl)) {
     throw new Error('Invalid icon url')
   }
   const controller = new AbortController()
-  let stallTimer: ReturnType<typeof setTimeout> | null = null
-  const resetStallTimer = (): void => {
-    if (stallTimer !== null) {
-      clearTimeout(stallTimer)
-    }
-    stallTimer = setTimeout(() => {
-      controller.abort(new Error('Icon download timed out'))
-    }, stallTimeoutMs)
+  const timeout = (): void => controller.abort(new Error('Icon download timed out'))
+  const deadline = setTimeout(timeout, ICON_DOWNLOAD_TIMEOUT_MS)
+  const stallTimer = setTimeout(timeout, ICON_STALL_TIMEOUT_MS)
+  const onProgress = (): void => {
+    stallTimer.refresh()
   }
-  resetStallTimer()
   try {
     const response = await fetchWebStoreResource(
       iconUrl,
@@ -216,7 +212,7 @@ export async function fetchWebStoreIconDataUrl(
       controller.signal,
       isAllowedWebStoreIconUrl,
       'Icon could not be loaded',
-      resetStallTimer
+      onProgress
     )
     const mime = (response.headers.get('content-type') ?? '').split(';')[0].trim().toLowerCase()
     if (
@@ -228,13 +224,12 @@ export async function fetchWebStoreIconDataUrl(
     }
     const bytes = await readCappedBody(response, MAX_ICON_BYTES, {
       signal: controller.signal,
-      onProgress: resetStallTimer
+      onProgress
     })
     return `data:${mime};base64,${bytes.toString('base64')}`
   } finally {
-    if (stallTimer !== null) {
-      clearTimeout(stallTimer)
-    }
+    clearTimeout(deadline)
+    clearTimeout(stallTimer)
     controller.abort()
   }
 }

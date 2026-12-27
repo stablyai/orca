@@ -44,7 +44,7 @@ it('does not enumerate 1,900 metadata rows again between activity writes and pat
         })
       )?.id
     ).toBe('remote')
-    await runtime.listTerminals(`id:${target.id}`)
+    await runtime.parts.queries.listTerminals(`id:${target.id}`)
   }
   const metadata = store.getAllWorktreeMeta()
   const keys = vi.spyOn(Object, 'keys')
