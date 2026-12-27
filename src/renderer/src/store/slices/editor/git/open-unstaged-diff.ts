@@ -44,8 +44,13 @@ export function createOpenUnstagedDiff(
             )
           )
         }
+        // The same relative path read through a nested repository and from the root repository is
+        // two tabs: the repository scope is part of the identity, not only of the read.
+        const identityPath = options?.repoPath
+          ? `${options.repoPath}::${relativePath}`
+          : relativePath
         const id = qualifyEditorContentId(
-          buildDiffEditorFileId(worktreeId, diffSource, relativePath, runtimeEnvironmentId),
+          buildDiffEditorFileId(worktreeId, diffSource, identityPath, runtimeEnvironmentId),
           undefined,
           contentOwner.operationProvenance?.generation.route.executionHostId ?? undefined
         )
@@ -67,6 +72,9 @@ export function createOpenUnstagedDiff(
             skippedConflicts: undefined,
             conflictReview: undefined,
             isPreview: updatedPreview,
+            // Replace, never keep, the previous repository scope: reopening from the root
+            // repository must not keep reading the nested one the tab was opened from.
+            repoPath: options?.repoPath || undefined,
             ...contentOwner
           })
           return {
@@ -88,6 +96,7 @@ export function createOpenUnstagedDiff(
           skippedConflicts: undefined,
           conflictReview: undefined,
           isPreview: isPreview || undefined,
+          ...(options?.repoPath ? { repoPath: options.repoPath } : {}),
           ...contentOwner
         }
         if (isPreview) {

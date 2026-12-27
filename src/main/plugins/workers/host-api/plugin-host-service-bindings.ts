@@ -19,6 +19,7 @@ import {
 } from './plugin-workspace-projection'
 import type { PluginAppearanceService } from '../../appearance/plugin-appearance-service'
 import type { PluginEditorTypographySource } from '../../appearance/plugin-editor-typography'
+import type { PluginGitHostRelay } from './plugin-host-git-bindings'
 
 export type PluginRuntimeDelegate = {
   resolveActiveWorktreeContext(): Promise<{
@@ -43,6 +44,8 @@ export type PluginRuntimeDelegate = {
     title: string
     body?: string
   }): Promise<{ delivered: boolean }>
+  /** Paired Orca servers, for the read-only git methods; null where no relay runs (headless serve). */
+  gitHostRelay?: PluginGitHostRelay | null
   /** The hook server's agent rows; absent where no hook server runs. */
   listAgentStatuses?(): readonly PluginAgentStatusRow[]
   /** Dispatched orchestration task titles by pane key; absent where no runtime dispatches tasks. */
@@ -70,6 +73,7 @@ export function bindPluginHostServices(input: {
   const { delegate, pluginsDataDir } = input
   return {
     appearance: input.appearance ?? null,
+    gitHostRelay: delegate.gitHostRelay ?? null,
     editorTypography: input.editorTypography ?? null,
     desktop: input.desktop ?? null,
     confirm: input.desktop?.confirm ?? null,

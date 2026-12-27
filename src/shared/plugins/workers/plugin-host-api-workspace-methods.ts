@@ -4,6 +4,7 @@ import { isTuiAgent } from '../../agent-launch/catalog/tui-agent-config'
 import { PLUGIN_COMMAND_ALIAS_ACTION_IDS } from '../contributions/plugin-command-actions'
 import { parseWorkspaceKey } from '../../workspace/identity/workspace-scope'
 import { spec, WORKER_ONLY } from './plugin-host-method-spec'
+import { PLUGIN_GIT_API } from './plugin-host-api-git'
 
 /**
  * Orca state and actions a full-access worker cannot reach from Node: its workspaces, terminals
@@ -235,6 +236,22 @@ export function isPluginWorkspaceRelativePath(path: string): boolean {
   )
 }
 
+/**
+ * Whether `repo` is a workspace-root-relative path a plugin may name. The path must already be
+ * normalised: readers strip it as a prefix from a workspace-relative file path, so `pkg/sub/` and
+ * `pkg/sub` must not both pass as the same repository.
+ */
+export function isWorkspaceRelativeRepo(repo: string): boolean {
+  if (repo === '' || repo === '.') {
+    return true
+  }
+  return (
+    !/^[A-Za-z]:\//.test(repo) &&
+    !repo.includes('\\') &&
+    repo.split('/').every((segment) => segment !== '' && segment !== '.' && segment !== '..')
+  )
+}
+
 const editorOpenParams = lazyZodSchema(() =>
   z.strictObject({
     workspaceId,
@@ -353,5 +370,8 @@ export const PLUGIN_WORKSPACE_ACTIONS_API = {
     surfaces: WORKER_ONLY,
     params: commandsRunParams,
     result: commandsRunResult
-  })
+  }),
+  // Read-only Git data sits beside the workspace methods it is addressed by: every `git.*` call
+  // names a `workspaceId` and runs on the host that owns it (plan DP-20261129-09 REQ-001).
+  ...PLUGIN_GIT_API
 }
