@@ -69,20 +69,23 @@ export const COMPOSIO_RETRY_WAIT_MAX_MS = 10_000
 
 /** Milliseconds from a Retry-After header (seconds or an HTTP date), or null. */
 export function retryAfterMs(header: string | null, now: number): number | null {
-  if (!header) {
+  const trimmed = header?.trim()
+  if (!trimmed) {
     return null
   }
-  const seconds = Number(header)
+  const seconds = Number(trimmed)
   if (Number.isFinite(seconds)) {
     return Math.max(0, seconds * 1000)
   }
-  const date = Date.parse(header)
+  const date = Date.parse(trimmed)
   return Number.isNaN(date) ? null : Math.max(0, date - now)
 }
 
-/** The plan's cap rather than a burst: a 429 only when its words name the month or quota. */
+/** The plan's cap rather than a burst: a 402, or an answer whose words name a month, quota, plan, or usage cap. */
 export function isComposioPlanLimit(status: number, slug?: string, message?: string): boolean {
-  return status !== 429 || /month|quota/i.test(`${slug ?? ''} ${message ?? ''}`)
+  return (
+    status === 402 || /month|quota|plan.?limit|usage.?limit/i.test(`${slug ?? ''} ${message ?? ''}`)
+  )
 }
 
 /** A 429 or 402, or an answer whose slug or words name a rate, usage or plan limit. */
