@@ -42,9 +42,15 @@ type Snapshot = Awaited<ReturnType<LinkedWorkerStates['readStates']>>
 type Subscribers<T> = Map<PromiseWithResolvers<T | undefined>, Budget>
 type Pr = BotItemPullRequest | null
 type PartialList = { reads: Map<string, WorkerRead>; pending?: Set<string> }
-type Budget = { list?: boolean; cancel: Set<() => void>; isExpired: () => boolean }
+type Budget = {
+  caller?: AbortSignal
+  list?: boolean
+  cancel: Set<() => void>
+  isExpired: () => boolean
+}
 type Probe = { start: () => Promise<Pr>; subscribers: Subscribers<Pr> }
 type Flight = {
+  warm?: boolean
   controller: AbortController
   subscribers: Subscribers<Snapshot>
   generation: number
@@ -52,11 +58,11 @@ type Flight = {
 }
 
 // Detach expired callers even if the underlying read never settles.
-async function subscribe<T>(subscribers: Subscribers<T>, budget: Budget, onEmpty?: () => void) {
+async function subscribe<T>(subscribers: Subscribers<T>, budget: Budget, onDetach?: () => void) {
   const result = Promise.withResolvers<T | undefined>()
   const cancel = () => {
-    if (subscribers.delete(result) && !subscribers.size) {
-      onEmpty?.()
+    if (subscribers.delete(result)) {
+      onDetach?.()
     }
     result.resolve(undefined)
   }
@@ -112,6 +118,10 @@ export class OwnerDetailWork {
             source
           }
     const result = subscribe(flight.subscribers, budget, () => {
+      flight.warm ||= !budget.list && !budget.caller?.aborted
+      if (flight.warm || flight.subscribers.size) {
+        return
+      }
       flight.controller.abort()
       if (this.pending.get(key) === flight) {
         this.pending.delete(key)
@@ -142,7 +152,8 @@ export class OwnerDetailWork {
     const { subscribers, controller } = flight
     // A busy event loop may deliver the deadline timer after the next reader stage.
     const expired = () =>
-      controller.signal.aborted || !subscribers.values().some((budget) => !budget.isExpired())
+      controller.signal.aborted ||
+      (!flight.warm && subscribers.values().every((budget) => budget.list && budget.isExpired()))
     try {
       const snapshot = await states.readStates(
         refs,
@@ -151,6 +162,9 @@ export class OwnerDetailWork {
         controller.signal,
         expired
       )
+      if (!subscribers.size && !controller.signal.aborted) {
+        scheduleKeep(snapshot)
+      }
       subscribers.forEach((_, subscriber) => subscriber.resolve(snapshot))
     } catch (error) {
       subscribers.forEach((_, subscriber) => subscriber.reject(error))
@@ -186,7 +200,7 @@ export class OwnerDetailWork {
       this.queued.set(key, entry)
     }
     return subscribe(entry.subscribers, budget, () => {
-      if (this.queued.get(key) === entry) {
+      if (!entry.subscribers.size && this.queued.get(key) === entry) {
         this.queued.delete(key)
       }
     })
@@ -234,9 +248,7 @@ export async function readLinkedWorkersBounded(
   options: ReadLinkedWorkersOptions
 ): Promise<Map<string, WorkerRead>> {
   const signal = options.signal
-  if (signal?.aborted) {
-    throw signal.reason
-  }
+  signal?.throwIfAborted()
   const unique = [...new Set(refs)]
   if (!unique.length) {
     return new Map()
@@ -247,38 +259,35 @@ export async function readLinkedWorkersBounded(
   }
   const defaultDeadlineMs = options.ownerList ? OWNER_LIST_DEADLINE_MS : OWNER_DETAIL_DEADLINE_MS
   const deadline = startedAt + (options.deadlineMs ?? defaultDeadlineMs)
-  let finished = false
+  const controller = new AbortController()
   const budget = {
+    caller: signal,
+    signal: controller.signal,
     list: options.ownerList,
     cancel: new Set<() => void>(),
-    isExpired: () => finished || !!signal?.aborted || performance.now() >= deadline
+    isExpired: () => controller.signal.aborted || !!signal?.aborted || performance.now() >= deadline
   }
   const partial: PartialList = { reads: new Map() }
-  let abortListener: (() => void) | undefined
+  const aborted = Promise.withResolvers<never>()
+  const stop = () => {
+    controller.abort()
+    for (const cancel of budget.cancel) {
+      cancel()
+    }
+  }
+  const abort = () => {
+    stop()
+    aborted.reject(signal?.reason)
+  }
+  signal?.addEventListener('abort', abort, { once: true })
   try {
     const attempt = runAttempt(deps, unique, options, 0, startedAt, budget, partial).then(
       (reads) => ({ ok: true, reads }) as const,
       (error: unknown) => ({ ok: false, error }) as const
     )
-    const raced = signal
-      ? Promise.race([
-          attempt,
-          new Promise<{ ok: false; error: unknown }>((resolve) => {
-            abortListener = () => {
-              finished = true
-              for (const cancel of budget.cancel) {
-                cancel()
-              }
-              resolve({ ok: false, error: signal.reason })
-            }
-            signal.addEventListener('abort', abortListener, { once: true })
-          })
-        ])
-      : attempt
+    const raced = signal ? Promise.race([attempt, aborted.promise]) : attempt
     const settled = await awaitWithinDeadline(raced, deadline, () => performance.now())
-    if (signal?.aborted) {
-      throw signal.reason
-    }
+    signal?.throwIfAborted()
     if (settled.ok && !settled.value.ok) {
       throw settled.value.error
     }
@@ -295,13 +304,8 @@ export async function readLinkedWorkersBounded(
     }
     return options.ownerList ? new Map(partial.reads) : new Map()
   } finally {
-    finished = true
-    if (signal && abortListener) {
-      signal.removeEventListener('abort', abortListener)
-    }
-    for (const cancel of budget.cancel) {
-      cancel()
-    }
+    signal?.removeEventListener('abort', abort)
+    stop()
   }
 }
 
@@ -311,7 +315,7 @@ async function runAttempt(
   options: ReadLinkedWorkersOptions,
   attempt: number,
   startedAt: number,
-  budget?: Budget,
+  budget?: Budget & { signal: AbortSignal },
   partial?: PartialList
 ): Promise<Map<string, WorkerRead>> {
   const { pullRequests = true, openPrOnly = false, includeReports = true } = options
@@ -331,7 +335,11 @@ async function runAttempt(
     console.warn('[bots] items: could not read linked workers', error)
     return reads
   }
-  if (!snapshot || isExpired()) {
+  if (!snapshot || options.signal?.aborted) {
+    return reads
+  }
+  if (isExpired()) {
+    scheduleKeep(snapshot)
     return reads
   }
   const { states, stale } = snapshot
@@ -396,18 +404,15 @@ async function runAttempt(
   } else {
     await Promise.all(unique.map(resolveRef))
   }
-  if (isExpired()) {
-    return reads
-  }
   const withinBudget = () =>
     attempt < 1 && performance.now() - startedAt < STALE_RETRY_BUDGET_MS && !isExpired()
   const retry = budget
-    ? withinBudget() && (await stale()) && withinBudget()
-    : (await stale()) && attempt < MAX_STALE_RETRIES
+    ? withinBudget() && (await stale(budget.signal)) && withinBudget()
+    : (await stale(options.signal)) && attempt < MAX_STALE_RETRIES
   if (retry) {
     return runAttempt(deps, unique, options, attempt + 1, startedAt, budget, partial)
   }
-  if (!isExpired()) {
+  if (!options.signal?.aborted) {
     scheduleKeep(snapshot)
   }
   return reads

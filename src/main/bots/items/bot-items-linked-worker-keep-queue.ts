@@ -75,7 +75,7 @@ export class LinkedWorkerKeepQueue {
       barrierOf: (db: OrchestrationDb) => string | null
       stampOf: (db: OrchestrationDb) => string | null
       hasWriteSince: (ids: readonly string[], sinceSeq: number) => boolean
-      keptKeys: () => Set<string>
+      alreadyKept: (entry: PendingFinished) => boolean
       getKeptChars: () => number
       onKeep: (ref: string, kept: KeptWorkerEntry) => void
       limits: { sliceSize: number; maxWorkerChars: number; maxReportChars: number }
@@ -138,8 +138,8 @@ export class LinkedWorkerKeepQueue {
       db,
       pending.items,
       this.deps.hasWriteSince,
-      this.deps.keptKeys(),
-      this.deps.getKeptChars(),
+      this.deps.alreadyKept,
+      this.deps.getKeptChars,
       this.deps.limits
     )
     const preReadStamp = this.deps.stampOf(db)

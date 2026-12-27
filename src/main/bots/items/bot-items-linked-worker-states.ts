@@ -70,7 +70,27 @@ export class LinkedWorkerStates {
       barrierOf: (db) => this.barrierOf(db),
       stampOf: (db) => this.stampOf(db),
       hasWriteSince: (ids, sinceSeq) => this.dispatchWrites.hasWriteSince(ids, sinceSeq),
-      keptKeys: () => new Set(this.kept.keys()),
+      alreadyKept: ({ item, readStartSeq }) => {
+        const kept = this.kept.get(item.ref)
+        if (
+          kept?.bodyOmitted &&
+          !item.bodyOmitted &&
+          item.report &&
+          kept.dispatchId === item.latestId &&
+          kept.resourceId === (item.resource?.id ?? null) &&
+          kept.report?.subject === item.report.subject &&
+          !this.dispatchWrites.hasWriteSince(kept.notedBy, readStartSeq)
+        ) {
+          const chars = reportLength(item.report)
+          if (this.keptChars + chars - kept.chars <= KEPT_REPORT_MAX_CHARS) {
+            this.keptChars += chars - kept.chars
+            kept.chars = chars
+            kept.report = structuredClone(item.report)
+            kept.bodyOmitted = false
+          }
+        }
+        return !!kept
+      },
       getKeptChars: () => this.keptChars,
       onKeep: (ref, kept) => this.keep(ref, kept),
       limits: {
@@ -112,7 +132,7 @@ export class LinkedWorkerStates {
   ): Promise<{
     states: Map<string, LinkedWorkerState | null>
     keep: () => void
-    stale: () => Promise<boolean>
+    stale: (signal?: AbortSignal) => Promise<boolean>
   }> {
     const db = this.workRuntime.getOrchestrationDb()
     if (db !== this.source) {
@@ -253,8 +273,8 @@ export class LinkedWorkerStates {
           }
         }
       },
-      stale: async () =>
-        (await this.changedSince(db, checked, used))[0].size > 0 ||
+      stale: async (signal) =>
+        (await this.changedSince(db, checked, used, signal))[0].size > 0 ||
         this.dispatchWrites.hasWriteSince(missing, readStartSeq) ||
         this.dispatchWrites.hasWriteSince(ids, readStartSeq)
     }

@@ -245,6 +245,40 @@ describe('item worker links', () => {
     }
   )
 
+  it('shares a stalled cold read and warms finished workers after the caller expires', async () => {
+    const refs = Array.from({ length: 20 }, () => failedWorker('exit'))
+    const join = newJoin()
+    const held = Promise.withResolvers<void>()
+    const reader = orchestrationReader()
+    const read = reader.read.bind(reader)
+    const calls = vi.spyOn(reader, 'read').mockImplementation(async (connection, name, args) => {
+      if (name === 'workerLineageRows') {
+        await held.promise
+      }
+      return read(connection, name, args)
+    })
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'performance'] })
+    const expired = vi.fn()
+    const options = { ownerDetail: true, deadlineMs: 200, onDeadlineExpired: expired }
+    const first = join.readLinkedWorkers(refs, options)
+    await vi.advanceTimersByTimeAsync(200)
+    const fallback = await first
+    expect(expired).toHaveBeenCalledOnce()
+    expect(fallback.size).toBe(0)
+    for (let i = 1; i < 20; i++) {
+      const pending = join.readLinkedWorkers(refs, options)
+      await vi.advanceTimersByTimeAsync(200)
+      expect((await pending).size).toBe(0)
+    }
+    held.resolve()
+    for (let turn = 0; turn < 3; turn++) {
+      await new Promise((resolve) => setImmediate(resolve))
+    }
+    expect(fallback.size).toBe(0)
+    expect((await join.readLinkedWorkers(refs, options)).size).toBe(20)
+    expect(calls.mock.calls.filter(([, name]) => name === 'workerLineageRows')).toHaveLength(1)
+  })
+
   function localWorker(dispatchId: string): BotWorkWorker {
     return {
       dispatchId,
@@ -406,7 +440,7 @@ describe('item worker links', () => {
     expect(stalled).toBe(1)
   })
 
-  it('skips deferred keep when the PR phase exceeds the deadline', async () => {
+  it('keeps finished workers when the PR phase exceeds the deadline', async () => {
     const refs = Array.from({ length: 8 }, () => failedWorker('exit'))
     db.db.prepare("UPDATE worker_dispatches SET worktree_id = 'repo::/' || dispatch_id").run()
     const join = newJoin()
@@ -434,7 +468,7 @@ describe('item worker links', () => {
     held.resolve(null)
     const second = await join.readLinkedWorkers(refs, options)
     expect(refs.map((ref) => second.get(ref)?.worker?.dispatchId)).toEqual(refs)
-    expect(calls.mock.calls.filter(([, name]) => name === 'workerLineageRows')).toHaveLength(2)
+    expect(calls.mock.calls.filter(([, name]) => name === 'workerLineageRows')).toHaveLength(1)
   })
 
   it('caps ownerDetail PR probes to 8 concurrent lanes at N=100 and N=1,000 and stops admitting after expiry', async () => {
@@ -627,10 +661,8 @@ describe('item worker links', () => {
       const ids = cases.map((c) => c.id)
       const compactSqlRows = batchReadCompactDispatchResults(fileDb, ids)
       const fullSqlRows = batchReadDispatchResults(fileDb, ids)
-      const compactSqlBytes = JSON.stringify([...compactSqlRows.values()]).length
-      const fullSqlBytes = JSON.stringify([...fullSqlRows.values()]).length
-      expect(compactSqlBytes).toBeLessThan(4_096)
-      expect(fullSqlBytes).toBeGreaterThan(5 * 1_048_576)
+      expect(JSON.stringify([...compactSqlRows.values()]).length).toBeLessThan(4096)
+      expect(JSON.stringify([...fullSqlRows.values()]).length).toBeGreaterThan(5 * 1_048_576)
 
       function readReports(reportDispatchIds: string[], includeReportBody: boolean) {
         const result = handleOrchestrationRead({
@@ -661,19 +693,15 @@ describe('item worker links', () => {
       // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: simulate an unreadable connection.
       expect(batchDispatchReports({} as never, ids, false).size).toBe(0)
 
-      const largeId = failedWorker('exit')
+      function withReport(subject: string, body: string) {
+        const id = failedWorker('exit')
+        const task = db.dispatches.getDispatchContextById(id)!.task_id
+        db.taskStatus.updateTaskStatus(task, 'failed', JSON.stringify({ subject, body }))
+        return id
+      }
+      const largeId = withReport('Big', largeBody)
       const absentId = failedWorker('exit')
-      const smallId = failedWorker('exit')
-      db.taskStatus.updateTaskStatus(
-        db.dispatches.getDispatchContextById(largeId)!.task_id,
-        'failed',
-        JSON.stringify({ subject: 'Big', body: largeBody })
-      )
-      db.taskStatus.updateTaskStatus(
-        db.dispatches.getDispatchContextById(smallId)!.task_id,
-        'failed',
-        JSON.stringify({ subject: 'Small', body: 'full-body' })
-      )
+      const smallId = withReport('Small', 'full-body')
       const join = newJoin()
       const readerSpy = vi.spyOn(orchestrationReader(), 'read')
       const reportCalls = () =>
