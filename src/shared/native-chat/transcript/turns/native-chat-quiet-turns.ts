@@ -367,7 +367,7 @@ function undrawnMarkerAnswers(
       const answers =
         !turns.working(index) &&
         !turns.answeredRows.has(index) &&
-        (!turns.botAnswers || turnKey === undefined || lastByTurn.get(turnKey) === index)
+        (!turns.botAnswers || lastByTurn.get(turnKey) === index)
       const nothingToReport = quietBotSaysNothingToReport({
         inAutomationTurn: turnKey !== undefined && turns.automationTurns.has(turnKey),
         inActingTurn: turnKey !== undefined && turns.actingTurns.has(turnKey)

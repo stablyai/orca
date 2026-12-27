@@ -174,7 +174,7 @@ it('holds back only the reply still being written, while it may be exactly the m
 })
 
 describe('outside a bot chat', () => {
-  const undrawn = (texts: string[], turnKey: string | undefined): number[] => {
+  const undrawn = (texts: string[], turnKey: string | undefined, botAnswers = false): number[] => {
     const rows = texts.map((text, at): NativeChatMessage => ({
       id: `${at}`,
       role: 'assistant',
@@ -183,7 +183,10 @@ describe('outside a bot chat', () => {
       source: 'transcript'
     }))
     const keys = rows.map(() => turnKey)
-    const turns = { ...nativeChatQuietAnswers(rows, keys, {}), automationTurns: new Set<string>() }
+    const turns = {
+      ...nativeChatQuietAnswers(rows, keys, { botAnswers }),
+      automationTurns: new Set<string>()
+    }
     return [...nativeChatUndrawnQuietAnswers(rows, keys, { ...turns, working: () => false })]
   }
 
@@ -221,6 +224,8 @@ describe('outside a bot chat', () => {
 
   it('never drops an answer whose turn is unknown for a later one', () => {
     expect(undrawn(['NO_REPLY', 'NO_REPLY'], undefined)).toEqual([])
+    // A bot's chat says it once.
+    expect(undrawn(['NO_REPLY', 'NO_REPLY'], undefined, true)).toEqual([0])
   })
 })
 
