@@ -17,6 +17,8 @@ const DISPATCH_FIELDS = [
   'last_failure',
   'agent',
   'last_report',
+  'dispatched_at',
+  'completed_at',
   'progress_note',
   'progress_updated_at',
   'stop_owed',
