@@ -179,6 +179,7 @@ export function updateNativeChatComposerDraft(
   }
   // A setup's first non-empty input creates its session source; other scopes have none.
   retainLaunchDraftSource(reference)
+  // Stamped once; a chat move re-owns it (native-chat-composer-draft-reown).
   const owner = ownerForDraftSave(scopeKey, current.owner ?? change.owner)
   holdPendingCreationDraft(scopeKey)
   const launchMoveTarget = launchTargets.get(scopeKey)

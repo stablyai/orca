@@ -2,6 +2,7 @@
 
 import { describe, expect, it } from 'vitest'
 import { loadAllRpcMethods } from '../../runtime/rpc/methods/rpc-method-registry'
+import { denyRpcMethodForCaller } from '../../runtime/rpc/callers/rpc-caller-scope'
 import {
   TEAMMATE_ACCOUNT_WIDE,
   TEAMMATE_SHARED_AGENT_ONLY,
@@ -12,6 +13,18 @@ import { teammateBrowserBucket } from './teammate-browser-methods'
 const ALL_RPC_METHODS = await loadAllRpcMethods()
 
 describe('the workspace tier’s method table', () => {
+  it('refuses moving a chat to a workspace-tier teammate: only the owner moves chats', () => {
+    const teammate = {
+      kind: 'bot-share',
+      botId: 'bot-1',
+      accountId: 'acct-1',
+      workspaceTier: true
+    } as const
+    expect(
+      denyRpcMethodForCaller(teammate, 'agentSession.move', 'workspace', 'not-shared')
+    ).toMatch(/not available to a shared agent's teammates/)
+  })
+
   it('admits no settings, accounts, skills, host, pairing or desktop method beyond today’s share', () => {
     const admittedAdmin = ALL_RPC_METHODS.filter(
       (method) =>

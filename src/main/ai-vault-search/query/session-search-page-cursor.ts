@@ -35,7 +35,10 @@ export function sessionSearchPageKey(request: SessionSearchRequest): string {
     filters.sort ?? 'relevance',
     filters.since ?? null,
     [...(filters.agents ?? [])].sort(),
-    [...(filters.scopePaths ?? [])].sort()
+    [...(filters.scopePaths ?? [])].sort(),
+    (filters.movedSessions ?? [])
+      .map(({ agent, sessionId, cwd }) => `${agent}\0${sessionId}\0${cwd}`)
+      .sort()
   ])
   return createHash('sha256').update(identity).digest('base64url').slice(0, 16)
 }

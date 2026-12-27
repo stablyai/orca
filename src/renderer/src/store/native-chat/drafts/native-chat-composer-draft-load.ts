@@ -48,8 +48,10 @@ import {
   parseStoredNativeChatComposerDraft,
   removeLegacyLocalStorageNativeChatComposerDrafts,
   type CopiedPaneDraft,
+  type NativeChatComposerDraftOwner,
   type StoredNativeChatComposerDraft
 } from './native-chat-composer-draft-storage'
+import { sameDraftOwner } from './native-chat-composer-draft-comparison'
 
 /** Pre-hydration appends replay over loaded drafts; ordinary edits replace them. */
 export type DraftAppend = (draft: StoredNativeChatComposerDraft) => StoredNativeChatComposerDraft
@@ -70,6 +72,8 @@ export type LoadBookkeeping = {
   appendSequence: number
   readonly editedBeforeLoad: Set<string>
   readonly appendsBeforeLoad: Map<string, AppendBeforeLoad[]>
+  /** Chats moved before the load landed: their saved drafts load under the new owner. */
+  readonly reownsBeforeLoad: Map<string, NativeChatComposerDraftOwner>
   readonly deletionsBeforeLoad: ((
     scopeKey: string,
     draft: StoredNativeChatComposerDraft
@@ -165,10 +169,14 @@ function applyLoaded(
     }
   }
   const moved = new Map<string, StoredNativeChatComposerDraft>()
-  for (const [scopeKey, stored] of drafts) {
+  for (const [scopeKey, saved] of drafts) {
     if (load.editedBeforeLoad.has(scopeKey)) {
       continue
     }
+    const owner = load.reownsBeforeLoad.get(scopeKey)
+    const reowned = saved !== null && owner !== undefined && !sameDraftOwner(saved.owner, owner)
+    // Before the deletion check: removing the old workspace meanwhile must not delete the moved draft.
+    const stored = reowned ? { ...saved, owner } : saved
     const destination = moves.get(scopeKey)
     if (
       !stored ||
@@ -197,7 +205,7 @@ function applyLoaded(
       draft,
       position ?? (changed ? undefined : { at: 'loaded', pending: true })
     )
-    if (changed) {
+    if (changed || reowned) {
       dirtyScopes.add(scopeKey)
     }
     notifyScope(scopeKey)
@@ -260,6 +268,7 @@ function finishLoading(): void {
   load.hydrated = true
   load.editedBeforeLoad.clear()
   load.appendsBeforeLoad.clear()
+  load.reownsBeforeLoad.clear()
   load.deletionsBeforeLoad.length = 0
   paneDraftsLoaded()
 }
