@@ -37,21 +37,23 @@ export function structuredAgentSessionCurrentOptions({
   const { effort: storedEffort, ...choices } = listed ?? stored
   const model =
     choices.model ?? (reported.current.model || selected.current.model || displayDefault)
-  // A variant on the live menu can be newer than the saved catalog.
   const effort =
     savedEffectiveEffort({ model, effort: storedEffort }, agent, restingOptions) ??
-    (restingRules?.chatModelSplitsVariant &&
-    listed?.effort &&
-    reported.models
-      .find((row) => row.id === model)
-      ?.efforts.some(({ value }) => value === storedEffort)
-      ? storedEffort
+    (restingRules?.chatModelSplitsVariant && listed
+      ? liveVariantEffort(reported.models, model, storedEffort)
       : undefined)
   const saved: Readonly<Record<string, string>> = effort ? { ...choices, effort } : choices
   const projected = projectCurrent?.({ ...saved, ...(model ? { model } : {}) })
   const current = {
     ...selected.current,
     ...reported.current,
+    // Only the catalog can distinguish a split selector from a literal model ID containing '#'.
+    ...(restingRules?.chatModelSplitsVariant &&
+    listed?.model &&
+    effort &&
+    stored.model?.startsWith(`${listed.model}#`)
+      ? { savedModelSelector: stored.model }
+      : {}),
     ...(model !== undefined ? { model } : {}),
     // Another running model's reported effort counts only if the selected model's listing offers it.
     effort:
@@ -100,4 +102,16 @@ export function structuredAgentSessionCurrentOptions({
     confirmed: confirmedCurrentOptions(current, projected ?? reported.current),
     reportedEffort: projected?.confirmed?.includes('effort') ? projected.effort : undefined
   }
+}
+
+// A variant on the live menu can be newer than the saved catalog.
+function liveVariantEffort(
+  models: AgentSessionOptionsResult['models'],
+  model: string | undefined,
+  effort: string | undefined
+): string | undefined {
+  return effort &&
+    models.find((row) => row.id === model)?.efforts.some(({ value }) => value === effort)
+    ? effort
+    : undefined
 }
