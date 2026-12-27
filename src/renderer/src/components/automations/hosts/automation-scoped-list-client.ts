@@ -328,11 +328,13 @@ export async function rerunAutomationForOwner(
   runId: string
 ): Promise<AutomationRun> {
   await assertOwnerFencingSupported(owner.authority)
-  const result = await callAuthority<{ run: AutomationRun }>(owner.authority, 'automation.rerun', {
-    automationId,
-    runId,
-    expectedOwner: ownerPrecondition(owner)
-  }).catch(rethrowRerunError)
+  const expectedOwner = ownerPrecondition(owner)
+  const result = await callRememberedRuntimeWrite<{ run: AutomationRun }>(
+    runtimeTarget(owner.authority),
+    'automation.rerun',
+    { automationId, runId, expectedOwner },
+    callOptions(owner.authority)
+  ).catch(rethrowRerunError)
   return result.run
 }
 

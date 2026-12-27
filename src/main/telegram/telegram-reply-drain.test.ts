@@ -181,6 +181,18 @@ describe('Telegram reply drain', () => {
     expect(m.sentIds).toEqual(['d-1'])
   })
 
+  it.each([
+    ['> | Owner | Deadline |\n> | --- | --- |\n> |   |   |', 'Owner'],
+    ['>', '&gt;'],
+    ['```\n```', '```']
+  ])('sends the reply %j instead of only marking it sent', async (prose, shown) => {
+    const h = await harness()
+    const m = memoryJournal([row('d-1', 'a-1', prose)])
+    await drain(h, m.journal)
+    expect(h.posts().map((p) => p.text)).toEqual([expect.stringContaining(shown)])
+    expect(m.sentIds).toEqual(['d-1'])
+  })
+
   it('reads again after a running drain when a reply is filled meanwhile', async () => {
     const h = await harness()
     const m = memoryJournal([row('d-1', 'a-1', 'First answer')])

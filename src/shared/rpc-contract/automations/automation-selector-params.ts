@@ -228,6 +228,10 @@ export const AutomationRunRef = lazyZodSchema(() =>
   })
 )
 
+export const AutomationRerun = lazyZodSchema(() =>
+  AutomationRunRef.extend({ clientWriteId: ClientWriteId.optional() })
+)
+
 export const AutomationRuns = lazyZodSchema(() =>
   z.object({
     automationId: OptionalString,
