@@ -62,7 +62,7 @@ function openClaudePane(pasteFrames: string[], identity: ClaudePaneIdentity) {
     feed,
     settleScreen: () => screens.headlessTerminals.get('pty-claude')!.writeChain,
     send: (prompt: string, observationSignal?: AbortSignal) =>
-      runtime.sendTerminalAgentPrompt(handle, prompt, {
+      runtime.parts.input.sendTerminalAgentPrompt(handle, prompt, {
         inputKind: 'driving',
         acceptQueued: true,
         observationTimeoutMs: 0,
