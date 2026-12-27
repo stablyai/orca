@@ -3,9 +3,9 @@ import { getDefaultWorkspaceSession } from '../../../../shared/orca-profiles/con
 import { partialRuntimeStore } from '../../construction/test-context/runtime-store-partial-fixture'
 import { OrcaRuntimeService } from '../../orca-runtime'
 import { makePty, makeRow } from '../../terminal/recovery/terminal-usage-limit.test-fixture'
-import { materializeWorktreePushTargetRemote } from '../../../ipc/worktrees/worktree-remote'
+import { materializeWorktreePushTargetRemote } from '../../../git/remotes/worktree-push-target-materialization'
 
-vi.mock('../../../ipc/worktrees/worktree-remote', () => ({
+vi.mock('../../../git/remotes/worktree-push-target-materialization', () => ({
   materializeWorktreePushTargetRemote: vi.fn()
 }))
 
@@ -105,7 +105,7 @@ it.each([100, 1000])(
       }
     })
     for (const pane of panes) {
-      expect(await runtime.manualPaneRestartRefusal(pane, pass)).toBeNull()
+      expect(await runtime.parts.restarts.manualPaneRestartRefusal(pane, pass)).toBeNull()
     }
     await vi.dynamicImportSettled()
     expect(materializeWorktreePushTargetRemote).toHaveBeenCalledTimes(0)
@@ -113,6 +113,8 @@ it.each([100, 1000])(
     expect(lookups).toBe(count)
     expect(bindings).toBe(count)
     session.tabsByWorktree['wt-1'] = []
-    expect(await runtime.manualPaneRestartRefusal(panes[0])).toBe('saved_layout_differs')
+    expect(await runtime.parts.restarts.manualPaneRestartRefusal(panes[0])).toBe(
+      'saved_layout_differs'
+    )
   }
 )

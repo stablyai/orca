@@ -7,7 +7,7 @@ import {
 } from '../../protocol/daemon-protocol-version'
 import { newerDaemonRelaysChats } from '../routing/daemon-newer-protocol-hold'
 import { getAllDaemonAdapters } from './daemon-provider-routing'
-import { getDaemonProvider, getRetainedRelayClients } from './daemon-provider-state'
+import { chatOnlyDaemonProtocols, getDaemonProvider } from './daemon-provider-state'
 
 /** A running daemon this app's terminal listing leaves out; `unknown` when any can't be ruled out. */
 export async function findUnlistedLiveDaemon(
@@ -23,11 +23,7 @@ export async function findUnlistedLiveDaemon(
   const provider = getDaemonProvider()
   const accounted = new Set([
     ...(provider ? getAllDaemonAdapters(provider) : []).map((each) => each.protocolVersion),
-    // Kept only for its chats: it gave its terminals to the current daemon and starts no more.
-    // Never connect to ask: an empty daemon can exit when its only client leaves.
-    ...[...getRetainedRelayClients()]
-      .filter((client) => client.getDaemonIdentity()?.retainedForChats)
-      .map((client) => client.protocolVersion)
+    ...chatOnlyDaemonProtocols()
   ])
   const other = live.filter((protocol) => !accounted.has(protocol))
   const newer = other.filter((protocol) => protocol > PROTOCOL_VERSION)

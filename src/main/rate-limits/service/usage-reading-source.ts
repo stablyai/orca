@@ -1,5 +1,10 @@
 /** Where an applied host-runtime Claude or Codex reading was taken. */
-export type UsageReadingSource = { home: string; provenance: string }
+export type UsageReadingSource = {
+  home: string
+  provenance: string
+  /** When Orca last redeemed a quota reset on this login. */
+  redeemedAt?: number
+}
 
 type UsageTarget = { runtime: 'host' | 'wsl'; wslDistro: string | null }
 

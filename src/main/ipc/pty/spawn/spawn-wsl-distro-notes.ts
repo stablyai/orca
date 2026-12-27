@@ -2,7 +2,7 @@ import { noteWslDistroWoken } from '../../../wsl/discovery/wsl-background-distro
 import { releaseWslDistroWorkAfterAct } from '../../../wsl/discovery/wsl-distro-act-release'
 import { noteWslDefaultDistroWoken } from '../../../wsl/discovery/wsl-default-distro-woken'
 import { wslLocalPtyPresence } from '../../../agent-hooks/wsl-relay/wsl-local-pty-presence'
-import { isWslTerminalSpawn } from '../host-env/wsl-terminal-spawn'
+import { isWslTerminalSpawn } from '../../../pty/host-env/wsl-terminal-spawn'
 
 /**
  * A local WSL terminal start is a user act on its distro: it wakes it, so background work held for

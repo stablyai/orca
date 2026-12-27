@@ -73,8 +73,8 @@ export async function buildReadableBlobDiffResult(
       `Could not read ${filePath}. Another program may be using it, or Orca may lack permission.`
     )
   }
-  if (!result.largeDiffRenderLimit && modified.utf8DiskSignature) {
-    result.modifiedUtf8DiskSignature = await modified.utf8DiskSignature()
+  if (!result.largeDiffRenderLimit && modified.diskBaseline) {
+    Object.assign(result, await modified.diskBaseline())
   }
   if (modified.isSymlink) {
     result.modifiedIsSymlink = true

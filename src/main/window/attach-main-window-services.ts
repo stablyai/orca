@@ -11,7 +11,7 @@ import {
 } from '../macos-permissions/macos-tcc-prompt-notice'
 import { registerRepoHandlers } from '../ipc/repos'
 import { setRepoRemoteClientNotifier } from '../ipc/repos/repos-changed-notification'
-import { setWorktreeCatalogRemoteClientNotifier } from '../ipc/worktrees/listing/watched-worktree-catalog-notification'
+import { setWorktreeCatalogRemoteClientNotifier } from '../workspaces/catalog/watched-worktree-catalog-notification'
 import { registerWorktreeHandlers } from '../ipc/desktop-worktrees'
 import { registerWorkspaceCleanupHandlers } from '../ipc/workspace-cleanup/workspace-cleanup'
 import {
@@ -44,7 +44,7 @@ import type { ClaudeAccountSelectionTarget } from '../claude-accounts/selection/
 import {
   scheduleWorktreeBaseDirectoryWatcherSync,
   setWorktreeBaseDirectoryWatcherSyncContext
-} from '../ipc/worktrees/creation/worktree-base-directory-watcher'
+} from '../workspaces/watchers/base-directory/worktree-base-directory-watcher'
 import { startLazyFolderRepoGitUpgradeWatch } from '../ipc/worktrees/listing/lazy-folder-repo-git-upgrade'
 import { scheduleMainWindowAutoUpdaterSetup } from '../updater/lifecycle/main-window-updater'
 import { registerRuntimeWindowLifecycle } from './runtime-window-lifecycle'
@@ -93,15 +93,17 @@ export async function attachMainWindowServices(
   registerRepoHandlers(mainWindow, store, runtime)
   // Repo IPC mutations must invalidate paired-client catalogs too (#11994).
   setRepoRemoteClientNotifier(runtime)
-  setWorktreeCatalogRemoteClientNotifier(runtime)
+  setWorktreeCatalogRemoteClientNotifier({
+    workspaceChanges: runtime.workspaceChanges,
+    projects: runtime.parts.projects
+  })
   registerWorktreeHandlers(mainWindow, store, runtime, {
     onWorktreeLifecycle: options?.onWorktreeLifecycle
   })
   // Repo/settings mutations resync watchers through this window context.
   setWorktreeBaseDirectoryWatcherSyncContext(store, mainWindow, (paths) => {
     void import('../ipc/filesystem/watchers/filesystem-watcher-local-subscription').then(
-      ({ rewatchLocalRootAfterRemount }) =>
-        Promise.all([...paths].map(rewatchLocalRootAfterRemount))
+      ({ rewatchLocalRoot }) => Promise.all([...paths].map(rewatchLocalRoot))
     )
   })
   scheduleWorktreeBaseDirectoryWatcherSync(store, mainWindow)
@@ -133,7 +135,12 @@ export async function attachMainWindowServices(
     isRecoveryReloadInFlight: options?.isRecoveryReloadInFlight
   })
   // Register after PTY handlers so macOS reactivation reinstalls management IPC.
-  registerLazyDaemonManagementHandlers()
+  registerLazyDaemonManagementHandlers(ipcMain, {
+    resetFolderAccess: async (identity) =>
+      (await import('../daemon/permissions/daemon-folder-access-reset')).resetFolderAccessForDaemon(
+        identity
+      )
+  })
   // Background git worktree list can trigger protected-folder prompts on macOS; use remembered IDs.
   void import('../pty/history/terminal-history-gc').then(({ scheduleHistoryGc }) => {
     scheduleHistoryGc(async () => {

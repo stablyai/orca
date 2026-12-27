@@ -7,7 +7,7 @@ import {
   SERVE_SUPERVISOR_APP_ROOT_ENV,
   type SupervisorRelocationDeps
 } from '../supervision/serve-supervisor-relocation'
-import { errorMessage } from '../../../../shared/errors/error-message'
+import { errorMessage } from '#shared/errors/error-message'
 
 function fileIdentity(path: string): string | null {
   try {

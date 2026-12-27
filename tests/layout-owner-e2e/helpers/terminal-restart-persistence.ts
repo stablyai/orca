@@ -10,7 +10,7 @@ import {
   getActiveWorktreeId,
   getActiveTabId,
   ensureTerminalVisible
-} from './store'
+} from '../../e2e/desktop/renderer-probes/store'
 
 const REQUIRE_WINDOWS_TERMINAL_RESTART_E2E =
   process.env.ORCA_REQUIRE_WINDOWS_TERMINAL_RESTART_E2E === '1'

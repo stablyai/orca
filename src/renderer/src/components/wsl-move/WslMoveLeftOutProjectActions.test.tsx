@@ -124,6 +124,19 @@ describe('a project a move leaves on this computer', () => {
     })
   })
 
+  it('asks again when the host gets the project while its Add waits for the confirm', async () => {
+    show('repo', 'app')
+    await click('Add on host')
+    const listed: Repo = { ...onHost, executionHostId: 'runtime:wsl%3Aubuntu' }
+    act(() => useAppStore.setState({ repos: [repo, listed] }))
+    await click('Remove from this computer')
+    expect(deleteFolder).not.toHaveBeenCalled()
+    expect(openModal).toHaveBeenCalledWith(
+      'confirm-remove-folder',
+      expect.objectContaining({ repoId: 'app' })
+    )
+  })
+
   it('starts a distro stopped outside Orca before the add, only once confirmed', async () => {
     const calls: string[] = []
     connect.mockImplementation(async () => {

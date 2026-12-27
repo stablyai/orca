@@ -1,6 +1,7 @@
 import type { BotChatIdentity } from '../../../bots/chats/use-bot-chat-identity'
 import { BotAvatarTile } from '../../../bots/avatars/BotAvatar'
-import type { ReactNode } from 'react'
+import { useContext, type ReactNode } from 'react'
+import { NativeChatTranscriptScrollContext } from '../../viewport/scroll/native-chat-transcript-scroll-context'
 import { translate } from '@/i18n/i18n'
 import { useTranslate, type Translate } from '@/i18n/use-translate'
 import { cn } from '@/lib/class-names'
@@ -70,6 +71,7 @@ export function NativeChatWorkingStatus({
   joinsBelow?: boolean
 }): React.JSX.Element {
   const t = useTranslate()
+  const transcriptScroll = useContext(NativeChatTranscriptScrollContext)
   const elapsedSeconds = useNativeChatElapsedSeconds(
     startedAt,
     workedSeconds == null && !pendingLabel
@@ -144,7 +146,12 @@ export function NativeChatWorkingStatus({
         )}
         aria-label={bot ? `${bot.name}, ${label}, ${detailsLabel}` : detailsLabel}
         aria-expanded={expanded}
-        onClick={onToggleExpanded}
+        onClick={() => {
+          if (!expanded) {
+            transcriptScroll?.readerLeavesEnd()
+          }
+          onToggleExpanded()
+        }}
       >
         {content}
       </button>

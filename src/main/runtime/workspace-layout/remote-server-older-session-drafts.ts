@@ -22,13 +22,46 @@ const textHash = (text: PersistedOpenFile): string =>
 const offeredId = (text: PersistedOpenFile): string => `offered-text:${textHash(text)}`
 const movedId = (text: PersistedOpenFile): string => `moved-text:${textHash(text)}`
 
-export const handedOverTextIds = (drafts: MovedDrafts['drafts']): string[] =>
-  Object.values(drafts).flatMap((files) => unsavedDraftFiles(files).map(movedId))
+/** Found in the old session with no proof that it was typed after the move. */
+const foundId = (text: PersistedOpenFile): string => `found-text:${textHash(text)}`
+
+/** Every text the old session held at that time is recorded, so any other one was typed there since. */
+const textsRecordedId = (migrationId: string): string => `old-session-texts-recorded:${migrationId}`
+
+const textIds = (
+  { migrationId, drafts }: Pick<MovedDrafts, 'migrationId' | 'drafts'>,
+  idOf: (text: PersistedOpenFile) => string
+): string[] => [
+  ...Object.values(drafts).flatMap((files) => unsavedDraftFiles(files).map(idOf)),
+  textsRecordedId(migrationId)
+]
+
+export const movedTextIds = (moved: Pick<MovedDrafts, 'migrationId' | 'drafts'>): string[] =>
+  textIds(moved, movedId)
+
+export const foundTextIds = (found: Pick<MovedDrafts, 'migrationId' | 'drafts'>): string[] =>
+  textIds(found, foundId)
+
+export function holdsTextsTypedSince(
+  { movesWithEditsHandled }: PersistedServerOverlay,
+  { migrationId, drafts }: Pick<MovedDrafts, 'migrationId' | 'drafts'>
+): boolean {
+  const handled = new Set(movesWithEditsHandled)
+  return (
+    handled.has(textsRecordedId(migrationId)) &&
+    Object.values(drafts).some((files) =>
+      unsavedDraftFiles(files).some(
+        (text) => !handled.has(movedId(text)) && !handled.has(foundId(text))
+      )
+    )
+  )
+}
 
 /** The texts no window of this server was given yet, one record per file, with their ids; null when none is new. */
 export function newOlderSessionDrafts(
   entry: PersistedServerOverlay,
-  drafts: MovedDrafts['drafts']
+  drafts: MovedDrafts['drafts'],
+  wasUsed: boolean
 ): { drafts: MovedDrafts['drafts']; textIds: string[] } | null {
   const handled = new Set(entry.movesWithEditsHandled)
   const held = new Set(
@@ -36,7 +69,7 @@ export function newOlderSessionDrafts(
       unsavedDraftFiles(Object.values(bucket.drafts)).map(textHash)
     )
   )
-  const textIds: string[] = []
+  const offeredIds: string[] = []
   const fresh = Object.entries(drafts).map(([worktreeId, files]) => [
     worktreeId,
     foldRepeatedEditorFiles(
@@ -44,14 +77,15 @@ export function newOlderSessionDrafts(
         // Before a window settled, only the server's saved session held a moved text, and an older Orca empties that.
         if (
           handled.has(offeredId(text)) ||
-          (entry.draftsInitialized && handled.has(movedId(text)))
+          (entry.draftsInitialized &&
+            (handled.has(movedId(text)) || (!wasUsed && handled.has(foundId(text)))))
         ) {
           return false
         }
-        textIds.push(offeredId(text))
+        offeredIds.push(offeredId(text))
         return !held.has(textHash(text))
       })
     )
   ])
-  return textIds.length > 0 ? { drafts: Object.fromEntries(fresh), textIds } : null
+  return offeredIds.length > 0 ? { drafts: Object.fromEntries(fresh), textIds: offeredIds } : null
 }

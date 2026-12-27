@@ -52,7 +52,11 @@ const SERVER: ExecutionHostId = 'runtime:server'
 let main: TabsDrawnFromMain | undefined
 let notice: Parameters<typeof toast.warning>[1]
 
-async function setUp(host: ExecutionHostId, activeWorktreeId: string | null): Promise<void> {
+async function setUp(
+  host: ExecutionHostId,
+  activeWorktreeId: string | null,
+  elseHost: ExecutionHostId = 'local'
+): Promise<void> {
   const at = (repoId: string, path: string, hostId: ExecutionHostId) =>
     makeWorktree({ id: `${repoId}::${path}`, repoId, path, hostId })
   const repo = (id: string, executionHostId: ExecutionHostId) => ({
@@ -67,24 +71,28 @@ async function setUp(host: ExecutionHostId, activeWorktreeId: string | null): Pr
     refreshGitHubForWorktreeIfStale: () => {},
     hydrationSucceeded: true,
     workspaceSessionReady: true,
-    repos: [repo('own', host), repo('else', 'local')],
-    worktreesByRepo: { own: [at('own', '/own', host)], else: [at('else', '/else', 'local')] },
+    repos: [repo('own', host), repo('else', elseHost)],
+    worktreesByRepo: { own: [at('own', '/own', host)], else: [at('else', '/else', elseHost)] },
     runtimeEnvironments: [runtimeEnvironment('server', 'r1', 1)],
     runtimeEnvironmentCatalogHydrated: true,
     activeWorktreeId,
-    activeWorkspaceExecutionHostId: activeWorktreeId ? 'local' : null
+    activeWorkspaceExecutionHostId: activeWorktreeId ? elseHost : null
   })
   main = await drawTabsFromMain(useAppStore)
-  const file = { fileId: 'gone', filePath: '/docs/a.ts', content: 'text' }
+  showClosedUnsavedFilesToast([goneText('own::/docs', host)], 'docs', 0)
+}
+
+function goneText(worktreeId: string, host: ExecutionHostId = 'local') {
+  const file = { fileId: worktreeId, filePath: '/docs/a.ts', content: 'text' }
   const draft = {
     filePath: file.filePath,
     relativePath: 'a.ts',
-    worktreeId: 'own::/docs',
+    worktreeId,
     language: 'typescript',
     dirtyDraftContent: 'text',
     ...(host === SERVER ? { runtimeEnvironmentId: 'server' } : {})
   }
-  showClosedUnsavedFilesToast([{ ...file, draft }], 'docs', 0)
+  return { ...file, draft }
 }
 
 function clickReopen(): void {
@@ -173,4 +181,30 @@ it('starts no server that is off, not even the one of the active workspace', asy
   })
   clickReopen()
   await vi.waitFor(() => expect(guest.tried).toEqual(['/own from docs']))
+})
+
+it('leaves an active workspace alone whose server is off, though the text is not from there', async () => {
+  guest.refuses.add('/own')
+  await setUp('local', 'else::/else', SERVER)
+  clickReopen()
+  await vi.waitFor(() => expect(toast.error).toHaveBeenCalled())
+  expect(guest.tried).toEqual(['/own from docs'])
+})
+
+it('lets go of the saved copy only of the text that opened', async () => {
+  guest.refuses.add('/else')
+  await setUp('local', 'else::/else')
+  const texts = ['own::/gone', 'unlisted::/gone'].map((id) => {
+    const text = goneText(id)
+    return { ...text, draft: { ...text.draft, workspaceMissing: true as const } }
+  })
+  useAppStore.setState({
+    strandedEditorDrafts: Object.fromEntries(texts.map(({ draft }) => [draft.worktreeId, [draft]]))
+  })
+  notice?.onDismiss?.({ id: 'notice' })
+  showClosedUnsavedFilesToast(texts, 'gone', 0)
+  clickReopen()
+  await vi.waitFor(() => expect(toast.error).toHaveBeenCalled())
+  expect(openedIn()).toEqual(['own::/own'])
+  expect(Object.keys(useAppStore.getState().strandedEditorDrafts)).toEqual(['unlisted::/gone'])
 })

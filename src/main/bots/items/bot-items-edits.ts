@@ -219,7 +219,8 @@ export class BotItemsEdits {
     if (status !== undefined && !reopening) {
       eventId = move(comment)
     }
-    return { uid, eventId }
+    const asked = status === 'needs_you' && item.status !== 'needs_you'
+    return { uid, eventId, ...(asked ? { asked: true as const } : {}) }
   }
 
   private writeFields(
