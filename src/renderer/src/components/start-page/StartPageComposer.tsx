@@ -126,8 +126,11 @@ export function StartPageComposer({
   })
   const canBrowse = source !== null && !source.linked && !props.selectedRepoRequiresConnection
   const sourceButton = useMemo(
-    () => (canBrowse ? <StartPageSourceButton onClick={() => browse(false)} /> : null),
-    [browse, canBrowse]
+    () =>
+      canBrowse ? (
+        <StartPageSourceButton isGit={props.selectedRepoIsGit} onClick={() => browse(false)} />
+      ) : null,
+    [browse, canBrowse, props.selectedRepoIsGit]
   )
   const describedBy = disabledReason ? disabledReasonId : undefined
   const primary = (

@@ -249,7 +249,13 @@
   opacity: 0.4 !important;
 }
 
-.pane-focus-rim-flash::before {
+/* Only when several panes are on screen: a lone pane needs no locating. */
+.pane-focus-rim-flash:where([data-retained-pane-host]:not([data-single-group-frame]))::before,
+:where(
+    [data-retained-pane-host]:not([data-single-group-frame]),
+    .terminal-pane-root.has-multiple-panes:not([data-pane-zoomed])
+  )
+  .pane-focus-rim-flash::before {
   content: '';
   position: absolute;
   inset: 1px;
@@ -265,6 +271,12 @@
 .pane-card.pane-focus-rim-flash::before,
 .terminal-pane-root:not([data-pane-zoomed]) .pane-focus-rim-flash::before {
   inset: 0;
+  border-radius: var(--pane-rim-top-left, 0) var(--pane-rim-top-right, 0)
+    var(--pane-rim-bottom-right, 0) var(--pane-rim-bottom-left, 0);
+}
+
+/* A split pane touches only some of the card's corners, so its rim stays square. */
+.terminal-pane-root.has-multiple-panes:not([data-pane-zoomed]) .pane-focus-rim-flash::before {
   border-radius: 0;
 }
 

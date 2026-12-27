@@ -225,7 +225,7 @@ export function useStartPage({
           onPicked: () => setChoosesHost(false)
         },
         source:
-          !projectless && cardProps.selectedProjectId && cardProps.selectedRepoIsGit
+          !projectless && cardProps.selectedProjectId
             ? {
                 linked: smartNameSelection !== null,
                 browse: (typed) => {

@@ -4,9 +4,17 @@ import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip
 import { useTranslate } from '@/i18n/use-translate'
 
 /** One click to the search that # opens from the task. */
-export function StartPageSourceButton({ onClick }: { onClick: () => void }): React.JSX.Element {
+export function StartPageSourceButton({
+  isGit,
+  onClick
+}: {
+  isGit: boolean
+  onClick: () => void
+}): React.JSX.Element {
   const t = useTranslate()
-  const label = t('startPage.fromSource', 'From an issue, PR or branch')
+  const label = isGit
+    ? t('startPage.fromSource', 'From an issue, PR or branch')
+    : t('startPage.fromIssue', 'From an issue')
   return (
     <Tooltip>
       <TooltipTrigger asChild>

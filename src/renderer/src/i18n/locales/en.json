@@ -37094,6 +37094,7 @@
     "runElsewhere": "Run on another machine",
     "namedPlace": "{{place}} “{{name}}”",
     "findSource": "Find “{{query}}” in issues, PRs and branches",
-    "taskPlaceholderSources": "Describe a task, / for skills, @ for files, # for issues"
+    "taskPlaceholderSources": "Describe a task, / for skills, @ for files, # for issues",
+    "fromIssue": "From an issue"
   }
 }

@@ -419,6 +419,14 @@ export const sourcesOpen = defineFixture({
   ...FRAME,
   render: () => <StartPage page={{ sourceRequest: 1, showsName: true }} />
 })
+export const folder = defineFixture({
+  ...FRAME,
+  render: () => <StartPage selectedRepoIsGit={false} />
+})
+export const folderSourcesOpen = defineFixture({
+  ...FRAME,
+  render: () => <StartPage selectedRepoIsGit={false} page={{ sourceRequest: 1, showsName: true }} />
+})
 export const problems = defineFixture({
   ...FRAME,
   render: () => (

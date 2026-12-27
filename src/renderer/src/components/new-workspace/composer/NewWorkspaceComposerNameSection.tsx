@@ -99,6 +99,7 @@ export function NewWorkspaceComposerNameSection({
   const t = useTranslate()
   const inputId = useId()
   const bare = startPage !== undefined
+  const browsesSources = startPage !== undefined && startPage.sourceRequest > 0
   const showBaseRefPicker =
     !bare &&
     Boolean(onBaseBranchChange) &&
@@ -164,10 +165,11 @@ export function NewWorkspaceComposerNameSection({
           'auto.components.NewWorkspaceComposerCard.connectProjectFirst',
           'Connect this project first'
         )}
-        startPage={startPage && { row: startPage.row, browsesSources: startPage.sourceRequest > 0 }}
-        textOnly={!selectedRepoIsGit}
-        branchesEnabled={branchesEnabled}
-        repoBackedSourcesDisabled={repoBackedSourcesDisabled}
+        startPage={startPage && { row: startPage.row, browsesSources }}
+        textOnly={!selectedRepoIsGit && !browsesSources}
+        branchesEnabled={branchesEnabled && selectedRepoIsGit}
+        // A plain folder has no repo to search, but Linear and Jira issues still link.
+        repoBackedSourcesDisabled={repoBackedSourcesDisabled || !selectedRepoIsGit}
         repoBackedSearchRepos={repoBackedSearchRepos}
         allowCrossRepoProjectAdd={allowSmartNameAddProject}
         crossRepoSwitchTarget={smartNameRepoSwitchTarget}
