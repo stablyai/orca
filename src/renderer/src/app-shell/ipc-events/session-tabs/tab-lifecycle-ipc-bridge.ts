@@ -1,4 +1,5 @@
 import { dispatchWorkspaceTabCommand } from '@/lib/workspace/tabs/workspace-tab-commands'
+import { closeHoveredToast } from '@/lib/notifications/hovered-toast-close'
 import { replayAppKeyDown } from '@/lib/keyboard/app-keyboard-router'
 import { activateTabNumberShortcut } from '@/lib/keyboard/tab-number-shortcuts'
 import { FLOATING_TERMINAL_WORKTREE_ID } from '../../../../../shared/workspace/identity/floating-workspace-id'
@@ -39,6 +40,9 @@ export function registerTabLifecycleIpcBridge(unsubs: (() => void)[]): void {
   )
   unsubs.push(
     window.api.ui.onCloseActiveTab((payload) => {
+      if (closeHoveredToast()) {
+        return
+      }
       // Why: main already consumed the guest's key, so drop it while a modal covers the tabs.
       if (isModalBackdropShown()) {
         return
