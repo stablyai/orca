@@ -34,7 +34,52 @@ The 1.05 is not widened if the interval comes out wider.
 
 ORDER, approved by the coordinator and written before any build exists:
   0. If the server's picture count (run 52109548772) shows redundant pictures, they are fixed first. Nothing below starts.
-  1. The rule's own jobs (2 a server) and the typing jobs (2 for each Bun server) run and are judged on their own points.
+  1. (typing jobs: see the amendment below) The rule's own jobs (2 a server) and the typing jobs (2 for each Bun server) run and are judged on their own points.
   2. The 30 jumps jobs start only if every point except 3c passes there. If another point misses or stays inconclusive, they
      don't run and the criterion is not met. The literal verdict on 3c from step 1 has no influence on whether they start.
   3. Work on #86458 always takes CI slots first. The jumps jobs use what is left, at most 4 at once.
+
+AMENDED after run 52116231395 (third judged run, which stays "rule missed"). Approved by the coordinator, committed before any
+job of this amendment starts. Why: in that run the typing median was INCONCLUSIVE on all three servers (noise 16.5% Node,
+13.9% Bun, 13.7% Bun + Bun daemon; limit 10%). Node had been left out of the typing jobs because of 0.5% noise in one
+earlier run, which was a mistake. And the UI steps before the floods reported "the unsaved edit is gone" in 4 of 89 sessions with
+the PRs and in 0 of 131 without (one-sided chance 2.6%). Backward jumps missed on Node; B above still decides about them.
+Where this differs from the text above or from paired-rule-3.txt, this part counts.
+
+TYPING (A1). Node, Bun and Bun + Bun daemon, 3 jobs each, 9 in all. The number is fixed: no jobs are added after seeing results
+and there is no third try. INCONCLUSIVE then means: not met.
+  Limits and formula stay: median and 95th percentile, with / without at most 1.10, noise at most 10%, else inconclusive.
+  Changed layout: 96 app starts a job as planned, but in 24 blocks of 4 instead of 4 blocks of 24. Every block has its own
+  container and server. Order A N N A N A A N three times, the other way round in even jobs. The 12 blocks without the PRs, taken
+  in turn, form the two halves whose difference is the noise.
+  Why: the stored sessions (13 jobs with two groups of delays, 4 sessions each) vary within a job by 7% Node, 9.5% Bun and
+  18% Bun + Bun daemon. Every one of them had its own container, so nobody knows how much of that a whole block shares. If blocks
+  share it, more jobs don't help, more blocks do. Simulated chance of "inconclusive" for equal builds, at 0 / 50% / 100% shared:
+                            Node            Bun              Bun + Bun daemon
+    4 x 24, 2 jobs      0 / 10 / 28%     0 / 27 / 50%       1 / 70 / 82%
+    4 x 24, 4 jobs      0 /  3 / 24%     0 / 22 / 54%       0 / 79 / 93%
+    24 x 4, 3 jobs      0 /  0 /  0%     0 /  0 /  1%       0 / 12 / 31%
+  A build that is really 15% slower would pass at most 2% (Node, Bun) or 11% (Bun + Bun daemon) of the time.
+  Weak point: Bun + Bun daemon. Its 18% rests on 16 sessions; if it is 25%, "inconclusive" is 6 / 38 / 59%.
+  Extra information, no pass point: the share of keys that took 13 ms or more.
+
+EDITOR (E). In every block of the same jobs. A file has an unsaved edit and a terminal tab is in front. Disconnect, Connect, open the
+workspace, click the file tab at once. Timed inside the page, up to the first frame in which the visible editor holds the edit.
+  In each block: the real switch (on both Bun servers from Node to Bun), then 5 more connects, each with a new edit.
+  Each build and server: 36 real switches and 180 later connects.
+  E1  With the PRs the edit is never lost: shown within 15 s each time, and at the end all edits are saved to the host in full.
+  E2  real switch, from the click on Connect      } 95th percentile per job, with / without, mean over the jobs: at most 1.10,
+  E3  later connects, from the click on Connect   } or at most 50 ms more. Noise from the two halves: inconclusive above 10%,
+  E4  all of them, from the click on the file tab } unless it is at most 50 ms.
+  Why 50 ms: three frames at 60 Hz, half of the 0.1 s that people notice. It is there for E4, whose times may be tiny.
+  The noise of these times is not known yet. Reported beside it: how often the edit was not there at the first look after the
+  click, which is all that the old check did.
+
+RUNNING
+  A dry run comes first: one short job (4 blocks) with the build WITHOUT the PRs on both sides. It only shows that the steps work and
+  how long they take. After it only faults of the test may be repaired and the time limit of the job raised; no limit, count or
+  layout above changes. Its numbers don't count.
+  A block that stops before the switch step is repeated once in its place; its files are kept and it is reported. Any other missing
+  block voids the job: it is reported with its cause and run again in full.
+  The 30 jumps jobs start only if A1 and E pass on all three servers. If not, stop and report. At most 4 jobs at once.
+  Nothing is merged or marked ready.

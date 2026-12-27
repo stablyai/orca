@@ -428,12 +428,63 @@ EOF`,
   await quit()
   process.exit(0)
 }
+/** Disconnects, connects, and times inside the page until the editor shows the unsaved text. Clicks the file tab at once. */
+async function switchWithEdit(text, tab) {
+  await row(G)
+  await ui.tabs().nth(tab).click()
+  await ui.term().waitFor()
+  await ui.disconnect('h1')
+  await p().evaluate((text) => {
+    const w = (window.editorWatch = { connect: 0, tab: 0, shown: 0 })
+    const click = (e) => {
+      if (e.target.closest('button')?.innerText.trim() === 'Connect') w.connect = performance.now()
+      if (e.target.closest('[data-active]')?.innerText.includes('rows.txt'))
+        w.tab = performance.now()
+    }
+    addEventListener('pointerdown', click, true)
+    const look = () => {
+      const lines = [...document.querySelectorAll('.monaco-editor .view-lines')]
+      if (w.tab && lines.some((l) => l.textContent.includes(text) && l.checkVisibility())) {
+        w.shown = performance.now()
+        removeEventListener('pointerdown', click, true)
+      } else if (window.editorWatch === w) requestAnimationFrame(look)
+    }
+    look()
+  }, text)
+  const connectMs = await ui.connect('h1')
+  await row(G)
+  await ui.fileTab('rows.txt').click()
+  const lines = p().locator('.monaco-editor:visible .view-lines').first()
+  const atOnce = (await lines.innerText({ timeout: 15000 }).catch(() => '')).includes(text)
+  const w = await until(
+    'shown',
+    () => p().evaluate(() => editorWatch.shown && editorWatch),
+    15000
+  ).catch(() => null)
+  const onDisk = hx('h1', 'head -1 ~/demo/rows.txt').includes(text)
+  if (!w) await shot(`edit-lost-${text}`)
+  const watch = w ?? (await p().evaluate(() => editorWatch))
+  must(watch.connect > 0 && watch.tab > watch.connect, 'a click was not timed')
+  return {
+    text,
+    connectMs,
+    atOnce,
+    onDisk,
+    lost: !w,
+    fromConnect: w && Math.round(w.shown - w.connect),
+    fromTab: w && Math.round((w.shown - w.tab) * 10) / 10
+  }
+}
 await step(
   'switch while the UI is open: disconnect and connect',
   async (n) => {
     const tick = +hx('h1', 'cat /tmp/tick')
-    await ui.disconnect('h1')
-    n.connectMs = await ui.connect('h1')
+    if (process.env.TYPING) {
+      n.edit = await switchWithEdit('UNSAVED', 1)
+    } else {
+      await ui.disconnect('h1')
+      n.connectMs = await ui.connect('h1')
+    }
     await sleep(3000)
     const s = hostState('h1')
     Object.assign(n, brief(s))
@@ -464,8 +515,9 @@ await step('after the switch: same shell, counter still drawn, unsaved edit kept
   must((await hostRoot()) === HOST_ROOT, 'the host setting is lost')
   await p().keyboard.press('Control+c')
   await ui.fileTab('rows.txt').click()
-  const text = await p().locator('.monaco-editor:visible .view-lines').first().innerText()
-  must(/UNSAVED/.test(text), 'the unsaved edit is gone')
+  const text = () => p().locator('.monaco-editor:visible .view-lines').first().innerText()
+  n.editAtOnce = /UNSAVED/.test(await text())
+  await until('the unsaved edit', async () => /UNSAVED/.test(await text()), 15000, 20)
   await p().keyboard.press('Control+s')
   await until(
     'saved on the host',
@@ -784,6 +836,36 @@ const typing = async (n) => {
 }
 if (MODE.endsWith('-ab') && process.env.TYPING) {
   const count = Number(process.env.TYPING)
+  const edits = Number(process.env.EDITS)
+  await step(`editor: ${edits} more connects with an unsaved edit`, async (n) => {
+    n.arm = process.env.ARM
+    n.edits = []
+    await row(G)
+    await pick(0)
+    await ui.type('seq 1 20000')
+    await ui.see(/20000/)
+    await pick(1)
+    await ui.type('while :; do echo again-$RANDOM; sleep 0.2; done')
+    await ui.see(/again-/)
+    let line = 'UNSAVED row 1'
+    for (let i = 0; i < edits; i++) {
+      await ui.fileTab('rows.txt').click()
+      await p().locator('.monaco-editor:visible .view-lines').first().click()
+      await p().keyboard.press('Control+Home')
+      await p().keyboard.type(`E${i}x `)
+      line = `E${i}x ${line}`
+      n.edits.push(await switchWithEdit(`E${i}x`, i % 2))
+    }
+    await p().locator('.monaco-editor:visible .view-lines').first().click()
+    await p().keyboard.press('Control+s')
+    n.saved = await until(
+      'saved on the host',
+      () => hx('h1', 'head -1 ~/demo/rows.txt') === line,
+      15000
+    )
+    await pick(1)
+    await p().keyboard.press('Control+c')
+  })
   await step(`typing: ${count} starts of the app`, async (n) => {
     n.arm = process.env.ARM
     n.host = brief(hostState('h1'))

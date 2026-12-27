@@ -51,25 +51,58 @@ def interval(jobs):
     return math.exp(m - h), math.exp(m), math.exp(m + h), df
 
 
+def typing(dirs):
+    """See merge-criterion.txt, A1 and E. The old blocks of a job, in turn, make its two halves for the noise."""
+    assert len(dirs) == 3, 'the number of jobs is fixed: 3 a server'
+    jobs, sw, unsaved = [], [], dict(old=0, new=0)
+    for ds in dirs:
+        assert len(ds) == 24, 'void job'
+        arms, edits = dict(old=[], new=[]), dict(old=[], new=[])
+        for d in ds:
+            n, first, more = notes(d, 'typing: '), notes(d, 'switch while the UI'), notes(d, 'more connects')
+            assert n['arm'] == d.rsplit('-', 1)[1] == more['arm'], 'arm'
+            assert len(n['sessions']) == 4 and n['keysHidden'] == 0 and all(len(k) == 60 and min(k) > 0 for k in n['sessions']), 'void job'
+            assert len(more['edits']) == 5, 'void job'
+            arms[n['arm']].append(n['sessions'])
+            edits[n['arm']].append([dict(first['edit'], real=True), *more['edits']])
+            if not more.get('saved'):
+                print('  NOT SAVED', d)
+                unsaved[n['arm']] += 1
+        assert len(arms['old']) == len(arms['new']) == 12
+        job = []
+        for arm, blocks in (('old', arms['old'][::2]), ('old', arms['old'][1::2]), ('new', arms['new'])):
+            ks = [k for b in blocks for k in b]
+            job.append(dict(arm=arm, k50=S.mean(map(S.median, ks)), k95=S.mean(q(k, 0.95) for k in ks), slow=S.mean(x >= 13 for k in ks for x in k)))
+        print('  halves without, with:', [{k: round(v, 3) for k, v in s.items() if k != 'arm'} for s in job])
+        jobs.append(job)
+        sw.append(edits)
+    for k in ('k50', 'k95'):
+        print('  A1', ratio(jobs, k))
+    al = {a: [e for j in sw for b in j[a] for e in b] for a in ('old', 'new')}
+    for a in al:
+        print(f"  switches {a}: {len(al[a])}, lost {sum(e['lost'] for e in al[a])}, not there at the first look {sum(not e['atOnce'] for e in al[a])}, already on disk {sum(e['onDisk'] for e in al[a])}")
+    print('  E1 never lost with the PRs:', 'MISS' if unsaved['new'] or any(e['lost'] for e in al['new']) else 'pass')
+    for name, key, want in (('E2 real switch, from Connect', 'fromConnect', lambda e: e.get('real')), ('E3 later connects, from Connect', 'fromConnect', lambda e: not e.get('real')), ('E4 all, from the file tab', 'fromTab', lambda e: True)):
+        r, z, dr, dz = [], [], [], []
+        for j in sw:
+            v = lambda bs: q([e[key] for b in bs for e in b if want(e) and not e['lost']], 0.95)
+            o, w, h1, h2 = v(j['old']), v(j['new']), v(j['old'][::2]), v(j['old'][1::2])
+            r.append(w / o); dr.append(w - o); z.append(abs(h1 - h2) / o); dz.append(abs(h1 - h2))
+        r, dr, z, dz = map(S.mean, (r, dr, z, dz))
+        word = 'INCONCLUSIVE' if z > 0.1 and dz > 50 else 'pass' if r <= 1.1 or dr <= 50 else 'MISS'
+        med = {a: S.median(e[key] for e in al[a] if want(e) and not e['lost']) for a in al}
+        print(f'  {name}: p95 {r:.3f}, {dr:+.0f} ms; noise {z * 100:.1f}%, {dz:.0f} ms; medians {med} {word}')
+
+
 def main(kind, root):
     for mode in MODES:
         parts = sorted(glob.glob(f'{root}/{ {"rule": "paired"}.get(kind, kind)}-{mode}-*'), key=lambda p: int(p.rsplit('-', 1)[1]))
         if not parts:
             continue
         print('\n#', mode, len(parts), 'jobs')
-        dirs = [sorted(glob.glob(p + '/[1-6]-*')) for p in parts]
+        dirs = [sorted(glob.glob(p + '/[0-9]*-*')) for p in parts]
         if kind == 'typing':
-            jobs = []
-            for ds in dirs:
-                assert len(ds) == 4
-                job = []
-                for d in ds:
-                    n = notes(d, 'typing: ')
-                    assert len(n['sessions']) == 24 and n['keysHidden'] == 0
-                    job.append(dict(arm=n['arm'], k50=S.mean(S.median(k) for k in n['sessions'])))
-                print(' blocks', [(s['arm'], round(s['k50'], 2)) for s in job])
-                jobs.append(job)
-            print(' ', ratio(jobs, 'k50'))
+            typing(dirs)
             continue
         jobs = [[session(d) for d in ds] for ds in dirs]
         want = 6 if kind == 'jumps' else 4
