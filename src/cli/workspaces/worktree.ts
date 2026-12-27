@@ -5,11 +5,6 @@ import {
   worktreeSetSelectorNextSteps
 } from './worktree-selector-recovery'
 import { cliCaller } from '../automations/automation-caller-chat'
-import type {
-  RuntimeWorktreeListResult,
-  RuntimeWorktreeRecord,
-  RuntimeWorktreeSetResult
-} from '../../shared/worktree/catalog/runtime-worktree-contracts'
 import type { CommandHandler } from '../dispatch/dispatch'
 import { printHookWarning, printPreservedBranchWarning } from './worktree-removal-warnings'
 import { requestWorktreeRemoval } from './worktree-removal-request'
@@ -18,10 +13,7 @@ import { printWorktreeRemovalOutcome } from './worktree-removal-outcome'
 import { removeIfFolderWorkspace, setIfFolderWorkspace } from './folder-workspace-mutations'
 import { formatWorktreeList, formatWorktreeShow } from './workspace-format'
 import { printResult } from '../output/command-result-output'
-import {
-  annotateOmittedHostScope,
-  type WithAnnotatedHostScope
-} from '../hosts/omitted-host-scope-selectors'
+import { annotateOmittedHostScope } from '../hosts/omitted-host-scope-selectors'
 import { RuntimeClientError } from '../runtime/connection/types'
 import {
   getOptionalPositiveIntegerFlag,
@@ -88,25 +80,22 @@ function getOptionalStartupAgent(flags: Map<string, string | boolean>): TuiAgent
 export const WORKTREE_HANDLERS: Record<string, CommandHandler> = {
   'worktree ps': runWorktreePs,
   'worktree list': async ({ flags, client, json }) => {
-    const result = await client.call<WithAnnotatedHostScope<RuntimeWorktreeListResult>>(
-      'worktree.list',
-      {
-        repo: getOptionalStringFlag(flags, 'repo'),
-        limit: getOptionalPositiveIntegerFlag(flags, 'limit')
-      }
-    )
+    const result = await client.call('worktree.list', {
+      repo: getOptionalStringFlag(flags, 'repo'),
+      limit: getOptionalPositiveIntegerFlag(flags, 'limit')
+    })
     await annotateOmittedHostScope(result.result, client.environmentSelector)
     printResult(result, json, formatWorktreeList)
   },
   'worktree show': async ({ flags, client, cwd, json }) => {
-    const result = await client.call<{ worktree: RuntimeWorktreeRecord }>('worktree.show', {
+    const result = await client.call('worktree.show', {
       worktree: await getRequiredWorktreeSelector(flags, 'worktree', cwd, client),
       matchFolderWorkspaces: true
     })
     printResult(await annotateShown(client, result), json, formatWorktreeShow)
   },
   'worktree current': async ({ client, cwd, json }) => {
-    const result = await client.call<{ worktree: RuntimeWorktreeRecord }>('worktree.show', {
+    const result = await client.call('worktree.show', {
       worktree: await resolveCurrentWorktreeSelector(cwd, client, 'current')
     })
     printResult(await annotateShown(client, result), json, formatWorktreeShow)
@@ -238,7 +227,7 @@ export const WORKTREE_HANDLERS: Record<string, CommandHandler> = {
     }
     await assertGitLabLinkFlagProjectsMatch(flags, client, { worktree })
     const parentFields = await resolveSetParentFields(flags, cwd, client)
-    const pending = callNamingParentEnvironment<RuntimeWorktreeSetResult>(client, 'worktree.set', {
+    const pending = callNamingParentEnvironment(client, 'worktree.set', {
       worktree,
       displayName: getOptionalStringFlagAllowingEmpty(flags, 'display-name'),
       ...reviewLinks,
@@ -270,7 +259,7 @@ export const WORKTREE_HANDLERS: Record<string, CommandHandler> = {
     if (await removeIfFolderWorkspace(client, flags, worktree, json)) {
       return
     }
-    const resolved = await client.call<{ worktree: RuntimeWorktreeRecord }>('worktree.show', {
+    const resolved = await client.call('worktree.show', {
       worktree
     })
     const hostId = resolved.result.worktree.hostId

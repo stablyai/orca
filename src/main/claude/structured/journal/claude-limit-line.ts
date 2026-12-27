@@ -3,7 +3,7 @@ import {
   usageLimitResetsAt,
   type AgentSessionUsageLimit,
   type AgentSessionUsageLimitBlocker
-} from '../../../../shared/agent-session/failures/agent-session-usage-limit'
+} from '#shared/agent-session/failures/agent-session-usage-limit'
 
 // The CLI's own limit line when it sends no typed api_error: older builds' "Claude AI usage limit
 // reached|<epoch s>", and "You've hit your session limit · resets 3pm (America/New_York)", whose

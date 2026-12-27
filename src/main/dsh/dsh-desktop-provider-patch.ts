@@ -1,7 +1,7 @@
 import { writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import type { ScalarTag } from 'yaml'
-import { isPlainRecord } from '../../shared/validation/plain-record'
+import { isPlainRecord } from '#shared/validation/plain-record'
 import {
   flattenPatchRows,
   readPatchRows,

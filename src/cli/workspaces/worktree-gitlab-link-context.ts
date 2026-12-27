@@ -1,7 +1,6 @@
 import { parseRemoteProjectRefCandidate } from '../../main/gitlab/projects/project-ref-parser'
 import { foldComparableGitLabHost } from '../../shared/git/remotes/git-remote-host-alias'
 import type { Repo } from '../../shared/repository/repo-types'
-import type { RuntimeWorktreeRecord } from '../../shared/worktree/catalog/runtime-worktree-contracts'
 import { parseGitLabIssueOrMRLink, type ProjectSlug } from '../../shared/new-workspace/gitlab-links'
 import { RuntimeClientError } from '../runtime/connection/types'
 import type { RuntimeClient } from '../runtime/client'
@@ -34,7 +33,7 @@ export async function assertGitLabLinkFlagProjectsMatch(
   let project: ProjectSlug | null = null
   let repoTarget: CliRepoTarget
   if ('worktree' in target) {
-    const result = await client.call<{ worktree: RuntimeWorktreeRecord }>('worktree.show', target)
+    const result = await client.call('worktree.show', target)
     const context = result.result.worktree.linkedTaskSourceContext
     const identity = context?.providerIdentity
     if (context?.provider === 'gitlab' && identity?.provider === 'gitlab' && identity.webUrl) {

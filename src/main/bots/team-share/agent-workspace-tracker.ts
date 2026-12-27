@@ -1,7 +1,7 @@
 // A stream's live copy of a shared agent's workspace set (`agentWorkspaceSet`) for a workspace
 // teammate, re-read as the host's workspaces change, and the order its events and tab changes are
 // judged in.
-import type { RuntimeClientEvent } from '../../../shared/remote-runtime/session-graph/runtime-client-events'
+import type { RuntimeClientEvent } from '#shared/remote-runtime/session-graph/runtime-client-events'
 import {
   agentHasWorkspace,
   type AgentWorkspaceSet
