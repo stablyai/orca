@@ -459,6 +459,7 @@
       "explanationUpdated": "Orca, cihaza bağlı Google çerezlerini atlar. Oturum açma sorunlarında etkin profildeki Google çerezlerini temizleyip yeniden oturum açın. Diğer sitelerde oturumunuz açık kalır."
     },
     "loadFailure": {
+      "addressNotConfirmed": "Orca, sunucunun bu adresi açtığını doğrulayamadı.",
       "connectionNotSecure": "Bağlantı güvenli değil",
       "cantReachHost": "{{value0}} adresine ulaşılamıyor",
       "cantLoadPage": "Bu sayfa yüklenemiyor",

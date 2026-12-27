@@ -452,6 +452,7 @@
       "explanationUpdated": "Orca überspringt gerätegebundene Google-Cookies. Lösche bei Anmeldeproblemen die Google-Cookies im aktiven Profil und melde dich erneut an. Bei anderen Websites bleibst du angemeldet."
     },
     "loadFailure": {
+      "addressNotConfirmed": "Orca konnte nicht bestätigen, dass der Server diese Adresse geöffnet hat.",
       "connectionNotSecure": "Die Verbindung ist nicht sicher",
       "cantReachHost": "{{value0}} ist nicht erreichbar",
       "cantLoadPage": "Diese Seite kann nicht geladen werden",

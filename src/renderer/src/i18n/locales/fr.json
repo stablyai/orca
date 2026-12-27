@@ -68,6 +68,7 @@
       "runningElsewhere": "{{count}} en cours d’exécution dans d’autres espaces de travail"
     },
     "loadFailure": {
+      "addressNotConfirmed": "Orca n’a pas pu confirmer que le serveur a ouvert cette adresse.",
       "connectionNotSecure": "La connexion n'est pas sécurisée",
       "cantReachHost": "Impossible d'accéder à {{value0}}",
       "cantLoadPage": "Impossible de charger cette page",

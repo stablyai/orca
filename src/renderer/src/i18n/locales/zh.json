@@ -26351,6 +26351,7 @@
       "runningElsewhere": "{{count}} 个正在其他工作区中运行"
     },
     "loadFailure": {
+      "addressNotConfirmed": "Orca 无法确认服务器是否已打开此地址。",
       "connectionNotSecure": "连接不安全",
       "cantReachHost": "无法访问 {{value0}}",
       "cantLoadPage": "无法加载此页面",

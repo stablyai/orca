@@ -4,6 +4,7 @@ import {
   clearRemoteBrowserFirstAddressFailure,
   useRemoteBrowserFirstAddressFailure
 } from '@/lib/browser/navigation/remote-browser-failed-first-address'
+import { useTranslate } from '@/i18n/use-translate'
 import { BrowserLoadFailureOverlay } from '../navigate/browser-load-failure-overlay'
 import { BrowserNewTabPage } from './BrowserNewTabPage'
 
@@ -17,6 +18,7 @@ export function RemoteBrowserNewTabPage({
   browserPageId: string
   blank: boolean
 }): React.JSX.Element | null {
+  const t = useTranslate()
   const failure = useRemoteBrowserFirstAddressFailure(browserPageId)
   const forget = useCallback(
     () =>
@@ -39,7 +41,17 @@ export function RemoteBrowserNewTabPage({
   // No automatic retry: the host may have opened the address without its answer reaching us.
   return (
     <BrowserLoadFailureOverlay
-      loadError={failure}
+      loadError={
+        failure.code === 0
+          ? {
+              ...failure,
+              description: t(
+                'browser.loadFailure.addressNotConfirmed',
+                'Orca couldn’t confirm that the server opened this address.'
+              )
+            }
+          : failure
+      }
       onRetry={() => {
         forget()
         onOpenUrl(failure.validatedUrl)

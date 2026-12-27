@@ -12,6 +12,7 @@ import {
   reopenOnServerCaveat
 } from '../../navigate/reopen-on-server/ReopenBrowserPageOnServerButton'
 import { RESTORED_BROWSER_CLIENT_HOST_ID } from '#shared/browser/client-hosting/runtime-browser-placement'
+import { runtimeAdvertisesBrowserClientHosting } from '#shared/browser/client-hosting/browser-client-hosting-eligibility'
 import { BROWSER_SCREENCAST_RUNTIME_CAPABILITY } from '../../../../../../shared/browser/runtime/browser-runtime-capabilities'
 import { useViewedTeammateName } from '@/components/bots/people/use-viewed-teammate-name'
 import { ClientHostedBrowserHostRowPane } from './client-hosted-browser-host-row-pane'
@@ -41,6 +42,9 @@ export function ClientHostedBrowserUnavailableNotice({
     const capabilities = entry?.status?.capabilities
     return !capabilities || capabilities.includes(BROWSER_SCREENCAST_RUNTIME_CAPABILITY)
   })
+  const desktopCanHostPage = useRuntimeHostStatusSelector(runtimeEnvironmentId, (entry) =>
+    runtimeAdvertisesBrowserClientHosting(entry?.status?.capabilities)
+  )
   const statusListed = useRuntimeHostStatusSelector(runtimeEnvironmentId, Boolean)
   const ownHostClientId = readBrowserClientHostId()
   const onOtherDesktop = Boolean(
@@ -68,7 +72,11 @@ export function ClientHostedBrowserUnavailableNotice({
   }
   // The page belongs on this desktop, so only its connection is gone.
   const connectionLost =
-    !runtimeCanHostPage && mayHostHere && ownHostClientId !== null && teammateName === null
+    !runtimeCanHostPage &&
+    desktopCanHostPage &&
+    mayHostHere &&
+    ownHostClientId !== null &&
+    teammateName === null
   const retry = (): void => {
     setRetrying(true)
     void onRetry().finally(() => setRetrying(false))

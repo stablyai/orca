@@ -1,9 +1,10 @@
 import { defineFixture } from '../../../../component-fixtures/component-fixture'
 import type { RuntimeEnvironmentStatus } from '../../../../../../shared/remote-runtime/host-status/runtime-host-status'
+import { BROWSER_CLIENT_HOSTING_RUNTIME_CAPABILITIES } from '#shared/browser/client-hosting/browser-client-hosting-eligibility'
 import { ClientHostedBrowserUnavailableNotice } from './client-hosted-browser-unavailable-notice'
 
 // A server status without the screencast capability: it has no browser to take the page.
-const noBrowserServer: RuntimeEnvironmentStatus = {
+const noBrowserServer = (capabilities: readonly string[]): RuntimeEnvironmentStatus => ({
   status: {
     runtimeId: 'env-1',
     rendererGraphEpoch: 0,
@@ -11,10 +12,10 @@ const noBrowserServer: RuntimeEnvironmentStatus = {
     authoritativeWindowId: null,
     liveTabCount: 0,
     liveLeafCount: 0,
-    capabilities: []
+    capabilities: [...capabilities]
   },
   checkedAt: 1
-}
+})
 
 function noticeFixture(
   width: number,
@@ -31,7 +32,11 @@ function noticeFixture(
       : undefined,
     width,
     store: noBrowser
-      ? { runtimeStatusByEnvironmentId: new Map([['env-1', noBrowserServer]]) }
+      ? {
+          runtimeStatusByEnvironmentId: new Map([
+            ['env-1', noBrowserServer(hostsHere ? BROWSER_CLIENT_HOSTING_RUNTIME_CAPABILITIES : [])]
+          ])
+        }
       : undefined,
     render: () => (
       <div className="relative bg-background" style={{ height }}>
