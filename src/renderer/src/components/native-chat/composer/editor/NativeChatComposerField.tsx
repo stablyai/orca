@@ -1,11 +1,12 @@
 import { NativeChatPromptEditor } from './NativeChatPromptEditor'
 import { notifyNativeChatComposerState } from '@/store/native-chat/mounted-composers/native-chat-composer-mount'
 import type { NativeChatComposerInput } from './native-chat-composer-input'
-import { useCallback, useId, useLayoutEffect, useMemo, useRef } from 'react'
+import { useId, useLayoutEffect, useMemo, useRef } from 'react'
 import { flushSync } from 'react-dom'
 import { cn } from '@/lib/class-names'
 import { NativeChatComposerMenus } from '../pickers/NativeChatComposerMenus'
 import { NativeChatComposerActions } from '../controls/NativeChatComposerActions'
+import { useNativeChatComposerKeyboard } from './use-native-chat-composer-keyboard'
 import { NativeChatComposerNotices } from '../controls/NativeChatComposerNotices'
 import { NativeChatReplyStrip } from '../reply/NativeChatReplyStrip'
 import { NativeChatImageAttachmentPreview } from '../../attachments/chips/NativeChatImageAttachmentPreview'
@@ -17,12 +18,7 @@ import { useTranslate } from '@/i18n/use-translate'
 import { useLatestHandler } from '@/lib/use-latest-handler'
 import type { NativeChatComposerFieldProps } from '../../native-chat-composer-field-props'
 import { imeComposedSegment } from '@/lib/text-input/ime/ime-composed-segment'
-import {
-  acceptNativeChatPromptSuggestion,
-  insertNativeChatPromptSuggestion
-} from './native-chat-prompt-suggestion-accept'
 import { NativeChatPromptSuggestionBadge } from './NativeChatPromptSuggestionBadge'
-import { noteComposerKey } from '@/lib/text-input/focus/native-chat-prompt-card-draft-handoff'
 import { useNativeChatDockJoinedCard } from '../../pane/dock/native-chat-dock-joined-card'
 
 function noop(): void {}
@@ -125,41 +121,30 @@ export function NativeChatComposerField({
     onDraftChange(value, input)
   })
   const editorSelect = useLatestHandler(onTextareaSelect)
-  // An open picker takes Tab first; another mode's hint outranks the suggestion.
-  const suggestion = autocomplete.mode === 'none' ? promptSuggestion : undefined
-  const placeholderSuggestion =
-    !launchPrompt && !editSession && !goalMode?.active && placeholderHint == null && !disabled
-      ? suggestion
-      : undefined
-  // A disabled box already dims to half, so its hint keeps the faint tone.
-  const showsIdleHint =
-    idleHint != null &&
-    !disabled &&
-    !launchPrompt &&
-    !editSession &&
-    !goalMode?.active &&
-    placeholderHint == null &&
-    suggestion == null
-  const editorKeyDownCapture = useLatestHandler((event: React.KeyboardEvent<HTMLDivElement>) => {
-    noteComposerKey(event)
-    if (
-      !imeEnterGesture.ownsKeyDown(event) &&
-      !acceptNativeChatPromptSuggestion(
-        event,
-        placeholderSuggestion,
-        textareaRef.current,
-        imeEnterGesture.isComposing
-      )
-    ) {
-      onKeyDown(event)
-    }
-  })
-  const acceptSuggestion = useLatestHandler(() => {
-    insertNativeChatPromptSuggestion(
-      placeholderSuggestion,
-      textareaRef.current,
-      imeEnterGesture.isComposing
-    )
+  const {
+    editorKeyDownCapture,
+    inlinePlanKeyDownCapture,
+    acceptSuggestion,
+    focusComposer,
+    planMode,
+    placeholderSuggestion,
+    showsIdleHint,
+    suggestion
+  } = useNativeChatComposerKeyboard({
+    agent,
+    autocomplete,
+    disabled,
+    editSession,
+    goalMode,
+    idleHint,
+    imeEnterGesture,
+    launchPrompt,
+    onKeyDown,
+    placeholderHint,
+    promptSuggestion,
+    sessionOptionsSnapshot,
+    sessionOptionsSurface,
+    textareaRef
   })
   const editorBlur = useLatestHandler(() => {
     const compositionWasActive = imeEnterGesture.isComposing()
@@ -215,8 +200,6 @@ export function NativeChatComposerField({
     editorDraftRef.current = draft
   }, [draft, imeEnterGesture, textareaRef])
 
-  // Stable so the memoized option pickers keep their identity.
-  const focusComposer = useCallback(() => textareaRef.current?.focus(), [textareaRef])
   // A launch prompt is the top of its launch card, so it draws no card of its own.
   const launch = launchPrompt !== undefined
   // A queued-message edit sits inside its queue row, so it skips the dock's strip, gutter and column.
@@ -300,7 +283,10 @@ export function NativeChatComposerField({
                 ))}
               </div>
             ) : null}
-            <div className={cn('group/suggestion relative', launch && 'min-w-0 flex-1')}>
+            <div
+              className={cn('group/suggestion relative', launch && 'min-w-0 flex-1')}
+              onKeyDownCapture={inlinePlanKeyDownCapture}
+            >
               <NativeChatPromptEditor
                 scopeKey={draftScopeKey}
                 positionTarget={positionTarget}
@@ -410,6 +396,7 @@ export function NativeChatComposerField({
                 sessionOptionsPickerRequest={sessionOptionsPickerRequest}
                 harnessSwitch={harnessSwitch}
                 focusComposer={focusComposer}
+                planMode={planMode}
                 onExitGoalMode={goalMode?.active ? exitGoalMode : undefined}
                 launchPrompt={launch}
                 {...(agent ? { agent } : {})}

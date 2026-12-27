@@ -25,6 +25,7 @@ import {
   keybindingMainProcessConflictGroups
 } from './effective'
 import { isDoubleTapBinding } from './normalization'
+import { isCodexPlanModePasteBinding } from './codex-plan-mode-binding'
 
 // Why: off macOS the Meta key is the Windows key or Linux's Super key; "Cmd" names neither.
 export function formatMetaKey(platform: NodeJS.Platform): string {
@@ -201,6 +202,10 @@ export function findKeybindingConflictsForDefinitions(
       overrides,
       definitions
     )) {
+      // The reserved native paste chord cannot fire Plan; keep the stored warning without discarding valid alternatives.
+      if (isCodexPlanModePasteBinding(definition.id, binding, platform)) {
+        continue
+      }
       const groups = options.includeMainProcessInterception
         ? keybindingMainProcessConflictGroups(definition, scopes)
         : new Set(keybindingConflictGroups(definition))
