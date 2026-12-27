@@ -97,7 +97,8 @@ async function copyTexts(
   )
   for (const draft of uncopied) {
     const workspace = siblingOfGoneWorkspace(state, draft.worktreeId, undefined)
-    if (!workspace) {
+    // With only a paired host's workspaces listed, the copy would open on that host.
+    if (workspace?.executionHostId !== LOCAL_EXECUTION_HOST_ID) {
       continue
     }
     const place = recoveredDraftPlace(state, draft.worktreeId, workspace)
