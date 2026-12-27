@@ -136,7 +136,10 @@ export function useMobileStructuredQueuedMessageControls(args: {
     })
     // Preview changes display order; published membership and current handoff visibility stay intact.
     const visibleById = new Map(visibleCards.map((card) => [card.messageId, card]))
-    return (orderedMessages ?? []).flatMap((message) => visibleById.get(message.messageId) ?? [])
+    return (orderedMessages ?? []).flatMap((message) => {
+      const card = visibleById.get(message.messageId)
+      return card ? [message.limitHeld ? { ...card, limitHeld: true as const } : card] : []
+    })
   }, [
     agentWorking,
     args.agentName,

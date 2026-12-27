@@ -91,6 +91,8 @@ export type MobileNativeChatQueuedMessagesProps = {
   onMove?: (move: DragReorderMove) => Promise<boolean>
   pause?: AgentSessionQueuePause | null
   onResume?: () => Promise<boolean>
+  /** The host would likely refuse a send now; an estimate, so Send now stays in each menu. */
+  limitHolds?: boolean
   steerHeld?: boolean
   /** Lights the head card while the composer previews sending it (Steer queued). */
   headLight?: MobileQueuedHeadLight
@@ -115,6 +117,7 @@ export function MobileNativeChatQueuedMessages({
   onMove,
   pause,
   onResume,
+  limitHolds = false,
   steerHeld = false,
   headLight,
   agentWorking = false,
@@ -223,7 +226,22 @@ export function MobileNativeChatQueuedMessages({
     setMenuFor(null)
   }
   const pausedActionStyle = [styles.headerAction, { gap: spacing.xxs, paddingHorizontal: 0 }]
-  // A paused queue keeps a header for Resume and Clear all; an unpaused one offers Clear all in each menu.
+  // At a limit the host marks the queue instead of pausing it; only its own list may be deleted.
+  const offersDeleteAll = pause ? clearIds.length > 0 : cards[0]?.limitHeld && heldIds?.length
+  const deleteAll =
+    onClearAll && offersDeleteAll ? (
+      <MobilePendingButton
+        label={t('chat.queuedMessages.deleteAll', 'Delete all')}
+        icon={<Trash2 size={type.fontSize} color={colors.textPrimary} strokeWidth={2} />}
+        iconOnly
+        style={[styles.headerAction, styles.card]}
+        spinnerColor={colors.textPrimary}
+        pending={busyIds.get(QUEUE_KEY) === 'deleteAll'}
+        disabled={clearBusy}
+        onPress={clearAll}
+      />
+    ) : null
+  // A paused queue keeps a header for Resume and Clear all; an offline one offers Clear all in each menu.
   const headerActions = pause ? (
     <>
       <MobilePendingButton
@@ -240,20 +258,11 @@ export function MobileNativeChatQueuedMessages({
         disabled={queueBusy}
         onPress={() => void run(QUEUE_KEY, onResume && (() => onResume()), undefined, 'resume')}
       />
-      {onClearAll && clearIds.length > 0 ? (
-        <MobilePendingButton
-          label={t('chat.queuedMessages.deleteAll', 'Delete all')}
-          icon={<Trash2 size={type.fontSize} color={colors.textPrimary} strokeWidth={2} />}
-          iconOnly
-          style={[styles.headerAction, styles.card]}
-          spinnerColor={colors.textPrimary}
-          pending={busyIds.get(QUEUE_KEY) === 'deleteAll'}
-          disabled={clearBusy}
-          onPress={clearAll}
-        />
-      ) : null}
+      {deleteAll}
     </>
-  ) : null
+  ) : (
+    deleteAll
+  )
   const toggleFold = () => {
     setShowRowId(null)
     setOpenChoice({ open: !showAll, abovePrompt })
@@ -273,6 +282,12 @@ export function MobileNativeChatQueuedMessages({
         busyControl={busyIds.get(card.messageId)}
         headLight={card.messageId === headId ? headLight : undefined}
         steerHeld={steerHeld}
+        sendInMenuOnly={
+          limitHolds &&
+          card.limitHeld === true &&
+          !card.needsAttention &&
+          (card.command === true || !card.targetsOtherAgent)
+        }
         agentWorking={agentWorking}
         steerInterrupts={steerInterrupts}
         divided

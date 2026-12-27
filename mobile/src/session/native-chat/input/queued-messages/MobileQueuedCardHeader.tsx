@@ -63,6 +63,8 @@ export function MobileQueuedCardHeader({
   ) : (
     actions
   )
+  // Alone, Delete all fits beside the title at any text size.
+  const ownLine = largeText && (paused || shownSendAll !== undefined)
   const stateStyle = [
     styles.headerLabel,
     type,
@@ -112,7 +114,7 @@ export function MobileQueuedCardHeader({
             </>
           ) : null}
         </Pressable>
-        {largeText ? null : controls}
+        {ownLine ? null : controls}
         {foldable ? (
           // The label is the fold's one accessible control; this is its larger target.
           <Pressable
@@ -132,7 +134,7 @@ export function MobileQueuedCardHeader({
           </Pressable>
         ) : null}
       </View>
-      {largeText && controls ? (
+      {ownLine && controls ? (
         <View style={[styles.headerActionsLine, paused && styles.headerPaused]}>{controls}</View>
       ) : null}
       {reason && (
