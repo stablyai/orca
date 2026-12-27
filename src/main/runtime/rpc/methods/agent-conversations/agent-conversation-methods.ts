@@ -37,9 +37,15 @@ export const AGENT_CONVERSATION_METHODS = [
     params: AgentListParams,
     handler: async (params, { runtime }): Promise<AgentListResult> =>
       projectAgentConversationList(
-        await runtime.getWorktreePs(AGENT_LIST_WORKTREE_LIMIT, true, false, params.worktreeId, {
-          agentInventory: true
-        }),
+        await runtime.parts.overview.getWorktreePs(
+          AGENT_LIST_WORKTREE_LIMIT,
+          true,
+          false,
+          params.worktreeId,
+          {
+            agentInventory: true
+          }
+        ),
         params
       )
   }),
@@ -54,7 +60,7 @@ export const AGENT_CONVERSATION_METHODS = [
       return {
         orcaSessionId: resolved.orcaSessionId,
         kind: resolved.kind,
-        places: await agentConversationPlaces(runtime, resolved)
+        places: await agentConversationPlaces(runtime, runtime.parts.sessions, resolved)
       }
     }
   }),

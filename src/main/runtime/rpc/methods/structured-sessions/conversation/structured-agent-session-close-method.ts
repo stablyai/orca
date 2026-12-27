@@ -18,6 +18,7 @@ export const STRUCTURED_AGENT_SESSION_CLOSE_METHOD = defineLayoutWriteMethod({
   name: 'agentSession.close',
   permission: 'workspace',
   share: 'not-shared',
+  callers: { phone: 'execution-host', teammate: { class: 'scoped', hostWindow: 'none' } },
   params: OptionsParams,
   handler: async (params, ctx) => {
     requireStructuredCapability(ctx)
@@ -35,7 +36,7 @@ export const STRUCTURED_AGENT_SESSION_CLOSE_METHOD = defineLayoutWriteMethod({
     // The caller's close: a teammate's in their own Home closes their tab only.
     if (
       !(
-        await ctx.runtime.closeChatTabs({
+        await ctx.runtime.parts.tabClose.closeChatTabs({
           people: [callerTabPerson(ctx.callerScope)],
           sessionId: params.sessionId
         })

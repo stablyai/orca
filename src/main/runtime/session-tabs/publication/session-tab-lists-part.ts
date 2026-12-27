@@ -293,11 +293,11 @@ export class SessionTabListsPart implements Lists {
   }
 
   personTabListOf(person: TabPerson, worktreeId: string): string {
-    return personTabListOf(this.deps.host.store?.getBots?.() ?? [], worktreeId, person)
+    return personTabListOf(this.deps.host.store?.getBots() ?? [], worktreeId, person)
   }
 
   homeTabListOf(person: TabPerson, worktreeId: string) {
-    return homeTabListOf(person, worktreeId, this.deps.host.store?.getBots?.() ?? [])
+    return homeTabListOf(person, worktreeId, this.deps.host.store?.getBots() ?? [])
   }
 
   getStatusTabList(identity: Parameters<StatusTabListLookup['find']>[0]) {

@@ -213,13 +213,20 @@ async function runPass(wt: ReturnType<typeof createWt>, branch: string, a: PassO
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: stub supplies cleanup host methods.
   const runtime = {
     readStoreInstallationId: async () => a.instId ?? INST,
-    getWorktreePs: async () => ({
-      truncated: false,
-      worktrees: [mkSummary(wt.id, wt.wtPath, branch, a.summaryExtra)]
-    }),
+    parts: {
+      commands: {
+        hostPRCache,
+        listHostPRCacheWorktrees: async () => ({ worktrees: [], repos: [] })
+      },
+      overview: {
+        getWorktreePs: async () => ({
+          truncated: false,
+          worktrees: [mkSummary(wt.id, wt.wtPath, branch, a.summaryExtra)]
+        })
+      }
+    },
     getExistingOrchestrationDb: () => a.db ?? null,
-    ...(a.botItems ? { botItems: a.botItems } : {}),
-    ...(hostPRCache ? { hostPRCache } : {})
+    ...(a.botItems ? { botItems: a.botItems } : {})
   } as unknown as OrcaRuntimeService
   const [ws] = await collectWorkspaceCleanupWorkspaces({
     store,

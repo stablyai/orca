@@ -1,10 +1,10 @@
 import { extname } from 'node:path'
-import { hasUnsafeProviderSessionIdChars } from '../../../shared/agent-session/lifecycle/agent-session-resume'
+import { hasUnsafeProviderSessionIdChars } from '#shared/agent-session/lifecycle/agent-session-resume'
 import {
   AI_VAULT_SESSION_TITLE_REQUEST_MAX_COUNT,
   type AiVaultSessionTitleRequest,
   type AiVaultSessionTitlesResult
-} from '../../../shared/ai-vault/contracts/ai-vault-session-title'
+} from '#shared/ai-vault/contracts/ai-vault-session-title'
 import { isCodexSessionRolloutFileName } from '../../codex/history/rollouts/codex-session-file-listing'
 import { resolveAiVaultSessionTitlesInBackground } from '../scan-service/session-scanner-background'
 

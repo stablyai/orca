@@ -1,8 +1,8 @@
 // Orca's client ID metadata document as this computer sees it, read before a sign-in names it.
 import type { AuthorizationServerMetadata } from '@modelcontextprotocol/sdk/shared/auth.js'
 import { z } from 'zod'
-import { lazyZodSchema } from '../../../shared/schema/lazy-zod-schema'
-import { readFetchResponseBytesWithinLimit } from '../../../shared/network/fetch-response-body'
+import { lazyZodSchema } from '#shared/schema/lazy-zod-schema'
+import { readFetchResponseBytesWithinLimit } from '#shared/network/fetch-response-body'
 import { getMainHttpClient } from '../../network/http-client'
 import { BotToolSignInError, ORCA_CLIENT_METADATA_URL, documentFetch } from './bot-tool-oauth'
 import { usesClientMetadataDocument } from './bot-tool-oauth-discovery'

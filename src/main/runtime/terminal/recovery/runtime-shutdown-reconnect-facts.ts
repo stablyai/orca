@@ -52,13 +52,13 @@ export function readShutdownReconnectFacts(
     sshStatusByTargetId,
     // The connection list is global: relay sessions in every visible partition name its targets.
     otherPartitions: () => {
-      const hostIds = store?.getWorkspaceSessionHostIds?.() ?? []
+      const hostIds = store?.getWorkspaceSessionHostIds() ?? []
       const visibleHostIds =
         sshTargets.length > 0
           ? visibleSessionHostIds({ getSshTargets: () => sshTargets }, hostIds)
           : hostIds
       return visibleHostIds.flatMap((hostId) => {
-        const other = hostId === partition ? null : store?.getWorkspaceSession?.(hostId)
+        const other = hostId === partition ? null : store?.getWorkspaceSession(hostId)
         return other ? [other] : []
       })
     }

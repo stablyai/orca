@@ -1,8 +1,8 @@
 import { lstat, mkdir, readFile, realpath, stat } from 'node:fs/promises'
 import { join } from 'node:path'
-import { runKeyedSerializedOperation } from '../../../../shared/concurrency/keyed-serialized-operations'
-import { isDefinitiveAbsence } from '../../../../shared/errors/definitive-filesystem-absence'
-import { resolveWorktreeHostPath } from '../../../../shared/git/metadata/git-metadata-path'
+import { runKeyedSerializedOperation } from '#shared/concurrency/keyed-serialized-operations'
+import { isDefinitiveAbsence } from '#shared/errors/definitive-filesystem-absence'
+import { resolveWorktreeHostPath } from '#shared/git/metadata/git-metadata-path'
 import { durableWriteTempPath, writeFileDurable } from '../../../filesystem/durable-file-write'
 import type { GitRuntimeOptions } from '../../command-runner/git-runtime-options'
 import {

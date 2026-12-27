@@ -24,7 +24,14 @@ export const ConnectorHelloResponse = lazyZodSchema(() =>
 )
 
 /** Where an Orca Cloud conversation comes from. */
-export const CONNECTOR_CLOUD_SOURCES = ['slack', 'discord', 'linear', 'github', 'webhook'] as const
+export const CONNECTOR_CLOUD_SOURCES = [
+  'slack',
+  'discord',
+  'teams',
+  'linear',
+  'github',
+  'webhook'
+] as const
 
 /** A thread; a webhook has none, only its calls' trigger deliveries. */
 export const ConnectorConversation = lazyZodSchema(() =>
