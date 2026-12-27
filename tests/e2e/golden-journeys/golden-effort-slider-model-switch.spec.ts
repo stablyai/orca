@@ -118,14 +118,11 @@ async function stopCentre(page: Page, level: string): Promise<[number, number]> 
   return [box.x + box.width / 2, box.y + box.height / 2]
 }
 
-test('Effort slider and Fast stay put when switching between models', async ({
-  electronApp,
+// Headful because a hidden window paints about once a second, too rarely to see a slide.
+test('Effort slider and Fast stay put when switching between models @headful', async ({
   orcaPage: page,
   stub
 }) => {
-  // A hidden window otherwise paints about once a second, too rarely to see a slide.
-  const appWindow = await electronApp.browserWindow(page)
-  await appWindow.evaluate((win) => win.webContents.setBackgroundThrottling(false))
   await page.evaluate(async (wrapperPath) => {
     const state = window.__store!.getState()
     await state.updateSettings({
