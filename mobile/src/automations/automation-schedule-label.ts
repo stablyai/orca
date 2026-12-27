@@ -3,15 +3,8 @@ import {
   type AutomationScheduleDescriptor
 } from '../../../src/shared/automations/scheduling/automation-schedules'
 import { hasAutomationSchedule } from '../../../src/shared/automation-event-triggers'
-import { formatList } from '../i18n/list-format'
 import type { Translate } from '../i18n/mobile-i18n'
 import type { MobileAutomation } from './automation-reply-schema'
-
-function weekdayName(day: number, locale: string, weekday: 'long' | 'short'): string {
-  return new Intl.DateTimeFormat(locale, { weekday, timeZone: 'UTC' }).format(
-    new Date(Date.UTC(2024, 0, 7 + day))
-  )
-}
 
 // Translate whole sentences; the shared English formatter also serves the CLI.
 export function formatAutomationScheduleDescriptor(
@@ -24,16 +17,6 @@ export function formatAutomationScheduleDescriptor(
   }
   if (descriptor.kind === 'custom') {
     return descriptor.expression
-  }
-  if (descriptor.kind === 'minutes') {
-    return t('automations.schedule.everyMinutes', 'Every {{minutes}} minutes', {
-      minutes: descriptor.every
-    })
-  }
-  if (descriptor.kind === 'hours') {
-    return t('automations.schedule.everyHours', 'Every {{hours}} hours', {
-      hours: descriptor.every
-    })
   }
   if (descriptor.kind === 'hourly') {
     return t(
@@ -58,24 +41,15 @@ export function formatAutomationScheduleDescriptor(
       { time }
     )
   }
-  if (descriptor.kind === 'monthly') {
-    return t('automations.schedule.monthly', 'Monthly on day {{day}}, {{time}}', {
-      day: descriptor.dayOfMonth,
-      time
-    })
-  }
-  if (descriptor.kind === 'days') {
-    const names = descriptor.daysOfWeek.map((day) => weekdayName(day, locale, 'short'))
-    return t('automations.schedule.days', '{{days}} {{time}}', {
-      // CJK unit lists have no separator, so a narrow conjunction: "Mon, Wed", "周一、周三".
-      days: formatList(t, names, locale, { type: 'conjunction', style: 'narrow' }),
-      time
-    })
-  }
   return t(
     'auto.components.automations.automation.schedule.label.cc71e252ba',
     '{{day}}s {{time}}',
-    { day: weekdayName(descriptor.dayOfWeek, locale, 'long'), time }
+    {
+      day: new Intl.DateTimeFormat(locale, { weekday: 'long', timeZone: 'UTC' }).format(
+        new Date(Date.UTC(2024, 0, 7 + descriptor.dayOfWeek))
+      ),
+      time
+    }
   )
 }
 

@@ -30884,12 +30884,6 @@
     }
   },
   "automations": {
-    "schedule": {
-      "everyMinutes": "Alle {{minutes}} Minuten",
-      "everyHours": "Alle {{hours}} Stunden",
-      "days": "{{days}} um {{time}}",
-      "monthly": "Monatlich am {{day}}. um {{time}}"
-    },
     "runFailures": {
       "botProviderErrorNotSaved": "Der Durchgang des Bots ist fehlgeschlagen, aber diese Ausführung hat den Fehler des Anbieters nicht gespeichert. Der ursprüngliche Chat enthält möglicherweise weitere Details.",
       "providerDetail": "Fehler: {{detail}}",

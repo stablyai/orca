@@ -30904,12 +30904,6 @@
     }
   },
   "automations": {
-    "schedule": {
-      "everyMinutes": "{{minutes}} 分ごと",
-      "everyHours": "{{hours}} 時間ごと",
-      "days": "{{days}} {{time}}",
-      "monthly": "毎月 {{day}} 日 {{time}}"
-    },
     "runFailures": {
       "botProviderErrorNotSaved": "ボットのターンは失敗しましたが、この実行ではプロバイダーのエラーが保存されませんでした。元のチャットに詳細が残っている可能性があります。",
       "providerDetail": "エラー: {{detail}}",

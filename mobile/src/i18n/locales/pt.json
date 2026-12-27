@@ -7099,12 +7099,6 @@
     }
   },
   "automations": {
-    "schedule": {
-      "everyMinutes": "A cada {{minutes}} minutos",
-      "everyHours": "A cada {{hours}} horas",
-      "days": "{{days}} às {{time}}",
-      "monthly": "Todo dia {{day}} do mês às {{time}}"
-    },
     "mobile": {
       "wslBridgeOffline": "Os projetos de {{distro}} abertos pelo Windows estão offline. No seu computador, mova-os para o host {{distro}} ou remova-os do Orca. Se {{distro}} usa o WSL 1, converta-a lá primeiro: {{command}}",
       "wslBridgeOfflineDrive": "Projetos de unidades do Windows abertos pelo {{distro}} estão offline. No seu computador, abra-os no caminho da unidade do Windows, ou remova-os do Orca.",

@@ -7099,12 +7099,6 @@
     }
   },
   "automations": {
-    "schedule": {
-      "everyMinutes": "Toutes les {{minutes}} minutes",
-      "everyHours": "Toutes les {{hours}} heures",
-      "days": "{{days}} à {{time}}",
-      "monthly": "Le {{day}} de chaque mois à {{time}}"
-    },
     "mobile": {
       "wslBridgeOffline": "Les projets de {{distro}} ouverts depuis Windows sont hors ligne. Sur votre ordinateur, déplacez-les vers l’hôte {{distro}} ou retirez-les d’Orca. Si {{distro}} utilise WSL 1, convertissez-la d’abord sur cet ordinateur : {{command}}",
       "wslBridgeOfflineDrive": "Les projets sur un lecteur Windows ouverts via {{distro}} sont hors ligne. Sur votre ordinateur, ouvrez-les à leur chemin de lecteur Windows, ou retirez-les d’Orca.",

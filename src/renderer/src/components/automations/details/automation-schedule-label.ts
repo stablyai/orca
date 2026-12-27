@@ -3,7 +3,7 @@ import {
   formatAutomationScheduleTime,
   type AutomationScheduleDescriptor
 } from '../../../../../shared/automations/scheduling/automation-schedules'
-import { getIntlLocale, translate } from '@/i18n/i18n'
+import { translate } from '@/i18n/i18n'
 import type { Translate } from '@/i18n/use-translate'
 import { getUiWeekdayNames } from '@/i18n/weekday-names'
 
@@ -18,16 +18,6 @@ export function formatUiAutomationScheduleDescriptor(
   }
   if (descriptor.kind === 'custom') {
     return descriptor.expression
-  }
-  if (descriptor.kind === 'minutes') {
-    return t('automations.schedule.everyMinutes', 'Every {{minutes}} minutes', {
-      minutes: descriptor.every
-    })
-  }
-  if (descriptor.kind === 'hours') {
-    return t('automations.schedule.everyHours', 'Every {{hours}} hours', {
-      hours: descriptor.every
-    })
   }
   if (descriptor.kind === 'hourly') {
     return t(
@@ -50,23 +40,6 @@ export function formatUiAutomationScheduleDescriptor(
       'Weekdays at {{time}}',
       { time }
     )
-  }
-  if (descriptor.kind === 'monthly') {
-    return t('automations.schedule.monthly', 'Monthly on day {{day}} at {{time}}', {
-      day: descriptor.dayOfMonth,
-      time
-    })
-  }
-  if (descriptor.kind === 'days') {
-    const names = getUiWeekdayNames(intlLocale, 'short')
-    return t('automations.schedule.days', '{{days}} at {{time}}', {
-      // CJK unit lists have no separator, so a narrow conjunction: "Mon, Wed", "周一、周三".
-      days: new Intl.ListFormat(intlLocale ?? getIntlLocale(), {
-        type: 'conjunction',
-        style: 'narrow'
-      }).format(descriptor.daysOfWeek.map((day) => names[day])),
-      time
-    })
   }
   return t(
     'auto.components.automations.automation.schedule.label.cc71e252ba',

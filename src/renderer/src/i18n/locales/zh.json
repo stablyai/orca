@@ -30822,12 +30822,6 @@
     }
   },
   "automations": {
-    "schedule": {
-      "everyMinutes": "每 {{minutes}} 分钟",
-      "everyHours": "每 {{hours}} 小时",
-      "days": "{{days}} {{time}}",
-      "monthly": "每月 {{day}} 日 {{time}}"
-    },
     "runFailures": {
       "botProviderErrorNotSaved": "bot 的这一轮失败了，但此次运行没有保存提供商返回的错误。原始聊天中可能有更多详情",
       "providerDetail": "错误：{{detail}}",
