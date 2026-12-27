@@ -94,6 +94,7 @@ function render(
           onRestart: () => undefined,
           onViewLogs: () => undefined,
           onCheckUpdate: () => undefined,
+          onReinstallFromFolder: () => undefined,
           onRollbackRequest: () => undefined,
           onRemoveRequest: () => undefined
         }}

@@ -30,6 +30,8 @@ type PluginInstallDialogProps = {
   onInstall: (source: PluginHostInstallSource) => Promise<void>
   /** The tab it opens on; remount (key) to apply a new one. */
   initialKind?: 'local-path' | 'git'
+  /** The folder an installed plugin came from, to install it again. */
+  reinstallPath?: string
   resolveGitSource?: (args: { url: string; ref: string }) => Promise<PluginGitSourceResolution>
 }
 
@@ -47,11 +49,12 @@ export function PluginInstallDialog({
   onOpenChange,
   onInstall,
   initialKind = 'local-path',
+  reinstallPath,
   resolveGitSource = resolveGitSourceInMain
 }: PluginInstallDialogProps): React.JSX.Element {
   const t = useTranslate()
   const [kind, setKind] = useState<'local-path' | 'git'>(initialKind)
-  const [localPath, setLocalPath] = useState('')
+  const [localPath, setLocalPath] = useState(reinstallPath ?? '')
   const [gitUrl, setGitUrl] = useState('')
   // Why a separate step: the user sees the exact version and commit before anything downloads.
   const [resolvedGit, setResolvedGit] = useState<ResolvedGitSource | null>(null)
@@ -143,13 +146,23 @@ export function PluginInstallDialog({
       <DialogContent surface="security" scrollable className="sm:max-w-xl">
         <DialogHeader>
           <DialogTitle>
-            {t('auto.components.settings.PluginInstallDialog.title', 'Install plugin')}
+            {reinstallPath === undefined
+              ? t('auto.components.settings.PluginInstallDialog.title', 'Install plugin')
+              : t(
+                  'auto.components.settings.PluginInstallDialog.reinstallTitle',
+                  'Reinstall plugin from folder'
+                )}
           </DialogTitle>
           <DialogDescription>
-            {t(
-              'auto.components.settings.PluginInstallDialog.description',
-              'Nothing runs until you enable it.'
-            )}
+            {reinstallPath === undefined
+              ? t(
+                  'auto.components.settings.PluginInstallDialog.description',
+                  'Nothing runs until you enable it.'
+                )
+              : t(
+                  'auto.components.settings.PluginInstallDialog.reinstallDescription',
+                  'Copies the folder’s current files into Orca. You may need to review the plugin again.'
+                )}
           </DialogDescription>
         </DialogHeader>
         <form

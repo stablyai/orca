@@ -357,6 +357,8 @@
     "auto.components.settings.PluginInstallDialog.localPlaceholder",
     "auto.components.settings.PluginInstallDialog.localRequired",
     "auto.components.settings.PluginInstallDialog.localTab",
+    "auto.components.settings.PluginInstallDialog.reinstallDescription",
+    "auto.components.settings.PluginInstallDialog.reinstallTitle",
     "auto.components.settings.PluginInstallDialog.resolvedBranch",
     "auto.components.settings.PluginInstallDialog.resolvedCommit",
     "auto.components.settings.PluginInstallDialog.resolvedDefaultBranch",

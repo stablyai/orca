@@ -51,6 +51,7 @@ export function PluginsSettingsSection({
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
   const [installKind, setInstallKind] = useState<'local-path' | 'git' | null>(null)
+  const [reinstallPath, setReinstallPath] = useState<string>()
   const [sourcesOpen, setSourcesOpen] = useState(false)
   const [developmentOpen, setDevelopmentOpen] = useState(false)
   const [settingsMenuOpen, setSettingsMenuOpen] = useState(false)
@@ -343,7 +344,10 @@ export function PluginsSettingsSection({
       onToggleAutoUpdate={() => void toggleAutoUpdate()}
       open={settingsMenuOpen}
       onOpenChange={setSettingsMenuOpen}
-      onAdd={setInstallKind}
+      onAdd={(kind) => {
+        setReinstallPath(undefined)
+        setInstallKind(kind)
+      }}
       onSources={() => setSourcesOpen(true)}
       onDevelopment={() => setDevelopmentOpen(true)}
       railPage={railPage !== undefined}
@@ -369,6 +373,10 @@ export function PluginsSettingsSection({
             }
           },
           onRestart: (pluginKey) => void restart(pluginKey),
+          onReinstallFromFolder: (path) => {
+            setReinstallPath(path)
+            setInstallKind('local-path')
+          },
           onRollbackRequest: marketplaceLifecycle.requestRollback,
           onRemoveRequest: setRemovePluginId
         }}
@@ -385,6 +393,7 @@ export function PluginsSettingsSection({
         key={installKind ?? 'closed'}
         open={installKind !== null}
         initialKind={installKind ?? 'local-path'}
+        reinstallPath={reinstallPath}
         onOpenChange={(open) => {
           if (!open) {
             setInstallKind(null)
