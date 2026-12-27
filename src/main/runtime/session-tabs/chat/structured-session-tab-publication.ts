@@ -11,6 +11,7 @@ import { getHeadlessMobileSessionGroupId } from '../../terminal/surface/mobile-s
 import type { StructuredSessionSurface } from '../../agent-session/lifecycle/structured-agent-session-close'
 import type { StructuredAgentId } from '../../../../shared/agent-session/lifecycle/provider-handles/agent-session-provider-handle'
 import { insertTabIdIntoOrder } from '../../../../shared/workspace-layout/tab-groups/tab-order'
+import type { ChatTabDestinations } from './chat-tab-controls'
 import {
   chatTabId,
   resolveChatTabPlacement,
@@ -143,19 +144,14 @@ export type StructuredSessionRawPublicationInput = Pick<
 export function projectStructuredSessionTab(
   runtime: Pick<OrcaRuntimeService, 'mobileSessionTabsByWorktree' | 'storeMobileSessionSnapshot'> &
     Pick<SessionTabEdits, 'reopenClosedMobileSessionTab'> &
-    Partial<
-      Pick<
-        OrcaRuntimeService,
-        | 'resolveLocalStructuredSessionSnapshotWorktreeId'
-        | 'hydrateHeadlessMobileSessionTabsFromWorkspaceSession'
-      >
-    >,
+    Pick<ChatTabDestinations, 'resolveLocalStructuredSessionSnapshotWorktreeId'> &
+    Partial<Pick<OrcaRuntimeService, 'hydrateHeadlessMobileSessionTabsFromWorkspaceSession'>>,
   input: StructuredSessionRawPublicationInput,
   emit: (snapshot: RuntimeMobileSessionTabsSnapshot) => void
 ): void {
-  const snapshotWorktreeId =
-    runtime.resolveLocalStructuredSessionSnapshotWorktreeId?.(input.workspaceId) ??
+  const snapshotWorktreeId = runtime.resolveLocalStructuredSessionSnapshotWorktreeId(
     input.workspaceId
+  )
   // Hydrate persisted terminals/editors before seeding a first chat snapshot on a windowless host.
   // A teammate's own list (`rowId`) hydrates through PersonChatTabs before projecting.
   if (

@@ -209,7 +209,7 @@ describe('teammate chat tabs', () => {
 
     const closing = fresh.call('mate-desk', 'agentSession.close', { sessionId: C })
     await vi.waitFor(() => expect(held).toHaveLength(1))
-    await fresh.runtime.restoreStructuredAgentSessionTabs()
+    await fresh.runtime.parts.chats.restoreStructuredAgentSessionTabs()
     expect(fresh.mine().chats).toEqual([B])
     for (const land of held.splice(0)) {
       await land()
