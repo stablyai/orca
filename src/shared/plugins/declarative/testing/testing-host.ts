@@ -1,3 +1,5 @@
+import { isPlainRecord } from '../../../validation/plain-record'
+import { pluginWorkspaceContextSchema } from '../../workers/plugin-host-api-workspace-context'
 import {
   getPluginHostMethodSpec,
   pluginFrameMethodsFor,
@@ -194,12 +196,18 @@ export function createMockHost(
       : Object.hasOwn(DEFAULT_RESULTS, method)
         ? DEFAULT_RESULTS[method]
         : OK
+    // Capture the opt-in before a configured callback can change its argument.
+    const resultSchema =
+      method === 'workspace.readContext' &&
+      !(isPlainRecord(checkedParams) && checkedParams.includePath === true)
+        ? pluginWorkspaceContextSchema
+        : spec.result
     const value = builtIn
       ? await data.answer(method, checkedParams)
       : isResultFunction(configured)
         ? await configured(checkedParams)
         : configured
-    const parsedResult = spec.result.safeParse(value)
+    const parsedResult = resultSchema.safeParse(value)
     if (!parsedResult.success) {
       // The test's mock is wrong, not the plugin: fail loudly instead of rejecting the call.
       throw new TypeError(
