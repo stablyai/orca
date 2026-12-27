@@ -17,6 +17,7 @@ import { isBrowserPagePanePaintable } from '../host-guest/retention/browser-page
 import { getShareableBrowserArtifactFile } from '../describe-page/browser-artifact-upload'
 import {
   createBrowserPageExternalOpeners,
+  getBrowserPageAddress,
   toDisplayUrl
 } from '../describe-page/browser-page-url-display'
 import { useSshRoutedPagePortForwards } from './profile-routing/use-ssh-workspace-browser-route'
@@ -193,8 +194,7 @@ export function BrowserPagePane({
     setResourceNotice,
     addressBarValueRef,
     addressBarInputRef,
-    // A page that failed to load never commits its address, so the bar takes it from the failure.
-    browserTabUrl: browserTab.loadError?.validatedUrl ?? browserTab.url
+    browserTabUrl: getBrowserPageAddress(browserTab)
   })
   const { documentGeneration } = useBrowserPageWebviewLifecycle({
     browserTabId: browserTab.id,
