@@ -27517,6 +27517,16 @@
     "editor": {
       "formatOnSave": {
         "failed": "{{file}} konnte nicht formatiert werden. Wird ohne Formatierung gespeichert: {{reason}}"
+      },
+      "unsavedCopy": {
+        "keptInBrowser": "Der Text bleibt in diesem Browser gespeichert und wird beim nächsten Öffnen der Datei angeboten.",
+        "keptOnPage": "Dieser Browser konnte den Text nicht speichern. Er bleibt nur erhalten, bis du diese Seite schließt.",
+        "found": "Dieser Browser hat nicht gespeicherten Text dieser Datei vom {{time}} aufbewahrt.",
+        "restore": "Wiederherstellen",
+        "discard": "Verwerfen",
+        "changedSince": "Die Datei wurde seitdem auf der Festplatte geändert.",
+        "download": "Text herunterladen",
+        "notRestored": "Der Text wurde nicht wiederhergestellt. Schließe die laufende Bearbeitung ab oder mache sie rückgängig und versuche es erneut."
       }
     },
     "tabGroup": {

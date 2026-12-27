@@ -27412,6 +27412,16 @@
     "editor": {
       "formatOnSave": {
         "failed": "Impossible de formater {{file}}. Enregistrement sans formatage : {{reason}}"
+      },
+      "unsavedCopy": {
+        "keptInBrowser": "Le texte est conservé dans ce navigateur et proposé à la prochaine ouverture du fichier.",
+        "keptOnPage": "Ce navigateur n’a pas pu enregistrer le texte. Il est conservé seulement jusqu’à la fermeture de cette page.",
+        "found": "Ce navigateur a conservé du texte non enregistré de ce fichier datant du {{time}}.",
+        "restore": "Restaurer",
+        "discard": "Abandonner",
+        "changedSince": "Le fichier a changé sur le disque depuis.",
+        "download": "Télécharger le texte",
+        "notRestored": "Le texte n’a pas été restauré. Terminez ou annulez la modification en cours, puis réessayez."
       }
     },
     "tabGroup": {

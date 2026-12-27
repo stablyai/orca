@@ -38,6 +38,7 @@ export function useCsvPendingCell({
   useLayoutEffect(() => {
     latest.current = { commit, document, onContentChange, onSessionChange }
   })
+  const pendingText = useRef<PendingCellText | null>(null)
   useEffect(() => {
     if (!fileId) {
       return
@@ -50,7 +51,19 @@ export function useCsvPendingCell({
         }
       },
       () => pendingCsvCellEdit(latest.current.document, editingRef.current) !== null,
-      () => preservePendingCell(editingRef, latest.current)
+      () => preservePendingCell(editingRef, latest.current),
+      () => {
+        const draft = editingRef.current
+        const { document } = latest.current
+        if (!draft || !document || !isPendingCellChanged(draft, document)) {
+          pendingText.current = null
+          return undefined
+        }
+        if (pendingText.current?.draft !== draft || pendingText.current.document !== document) {
+          pendingText.current = { draft, document, text: textWithPendingCell(draft, document) }
+        }
+        return pendingText.current.text
+      }
     )
     const saved = (event: Event): void => {
       if (!(event instanceof CustomEvent)) {
@@ -85,6 +98,19 @@ export function useCsvPendingCell({
     [editingRef]
   )
 }
+
+type PendingCellText = { draft: CsvCellEditSession; document: CsvTextDocument; text: string }
+
+const isPendingCellChanged = (draft: CsvCellEditSession, document: CsvTextDocument): boolean =>
+  draft.source === document.source &&
+  draft.value !== (document.rows[draft.sourceRow]?.[draft.position.column] ?? '')
+
+const textWithPendingCell = (draft: CsvCellEditSession, document: CsvTextDocument): string =>
+  editCsvTextCells(
+    document,
+    [{ row: draft.sourceRow, column: draft.position.column, value: draft.value }],
+    true
+  )
 
 /** Preserve active cell text as a draft even when normal commit refuses preview limits. */
 function preservePendingCell(

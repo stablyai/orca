@@ -1,4 +1,6 @@
 import { useAppStore } from '@/store/index'
+import { isWebClientLocation } from '@/app-shell/platform/web-client-location'
+import { keepUnsavedTextsInBrowser } from '../../unsaved-copies/web-unsaved-copies'
 import { buildValidWorktreeIdsForSessionHydration } from '#shared/worktree/catalog/degraded-repo-worktree-validity'
 import type { AppState } from '@/store/types'
 import type { PersistedOpenFile } from '#shared/workspace-session/workspace-session-state-types'
@@ -49,6 +51,11 @@ let lastWorkspaces = ''
 
 /** From startup on, moves drafts no tab holds into dirty untitled tabs of their own workspace, or when that is gone another one of its project, else the active one, the common hot-exit pattern; failures stay stranded and retry when a workspace, a host connection or the drafts change. */
 export function recoverStrandedEditorDrafts(): void {
+  // A web page keeps the texts in its browser and offers them; it creates no files for them.
+  if (isWebClientLocation()) {
+    keepUnsavedTextsInBrowser()
+    return
+  }
   const { strandedEditorDrafts, workspaceSessionReady } = useAppStore.getState()
   if (!workspaceSessionReady) {
     // A second window reads its workspaces again once ready; text opened before that would open twice.

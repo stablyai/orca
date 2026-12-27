@@ -3,17 +3,25 @@ import {
   type EditorBufferViewIndex
 } from '@/store/slices/editor/buffers/editor-buffer-views'
 
-type PendingEditor = { flush: () => void; hasChange?: () => boolean; preserve?: () => void }
+type PendingEditor = {
+  flush: () => void
+  hasChange?: () => boolean
+  preserve?: () => void
+  text?: () => string | undefined
+}
 const pendingEditorFlushes = new Map<string, Set<PendingEditor>>()
+const pendingInputListeners = new Set<() => void>()
 
 export function registerPendingEditorFlush(
   fileId: string,
   flush: () => void,
   hasChange?: () => boolean,
   /** Keeps pending input as draft text when the view closes and `flush` can't commit it. */
-  preserve?: () => void
+  preserve?: () => void,
+  /** The file's text with the pending input in it, leaving that input as it is. */
+  text?: () => string | undefined
 ): () => void {
-  const entry = { flush, hasChange, preserve }
+  const entry = { flush, hasChange, preserve, text }
   const entries = pendingEditorFlushes.get(fileId) ?? new Set<PendingEditor>()
   entries.add(entry)
   pendingEditorFlushes.set(fileId, entries)
@@ -23,6 +31,30 @@ export function registerPendingEditorFlush(
       pendingEditorFlushes.delete(fileId)
     }
   }
+}
+
+/** For input that can stay in its view for long, such as an open CSV cell: call when it changes. */
+export const notePendingEditorInput = (): void =>
+  pendingInputListeners.forEach((listener) => listener())
+
+export function subscribePendingEditorInput(listener: () => void): () => void {
+  pendingInputListeners.add(listener)
+  return () => void pendingInputListeners.delete(listener)
+}
+
+/** What the view would hand over now, or undefined while it holds nothing back. */
+export function pendingEditorText(viewId: string): string | undefined {
+  for (const entry of pendingEditorFlushes.get(viewId) ?? []) {
+    try {
+      const text = entry.text?.()
+      if (text !== undefined) {
+        return text
+      }
+    } catch (error) {
+      console.error('[editor] reading pending edits failed', error)
+    }
+  }
+  return undefined
 }
 
 /** The mounted views that can hold typed text the drafts do not have yet. */

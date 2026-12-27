@@ -28890,6 +28890,16 @@
     "editor": {
       "formatOnSave": {
         "failed": "Não foi possível formatar {{file}}. Salvando sem formatação: {{reason}}"
+      },
+      "unsavedCopy": {
+        "keptInBrowser": "O texto fica guardado neste navegador e é oferecido quando você abrir o arquivo de novo.",
+        "keptOnPage": "Este navegador não conseguiu guardar o texto. Ele é mantido só até você fechar esta página.",
+        "found": "Este navegador guardou texto não salvo deste arquivo de {{time}}.",
+        "restore": "Restaurar",
+        "discard": "Descartar",
+        "changedSince": "O arquivo mudou no disco desde então.",
+        "download": "Baixar texto",
+        "notRestored": "O texto não foi restaurado. Conclua ou desfaça a edição em andamento e tente novamente."
       }
     },
     "tabGroup": {
