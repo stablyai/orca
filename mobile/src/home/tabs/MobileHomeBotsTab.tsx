@@ -35,6 +35,7 @@ import type { MobileHomeData } from '../use-mobile-home-data'
 import { filterHomeBotRows, MobileHomeBotsBottomBar } from './MobileHomeBotsBottomBar'
 import { MobileHomeSectionHeading } from '../MobileHomeSectionHeading'
 import { useHomeBotAskLines } from '../bots/use-home-bot-ask-lines'
+import { useHomeBotsOrder } from '../bots/home-bots-sort-mode'
 import { useHomeBotPins } from '../bots/use-home-bot-pins'
 import { MobileHomeTabEmpty } from './MobileHomeTabEmpty'
 import { MobileHomeTabHeader, useMobileHomeTabTitle } from './MobileHomeTabHeader'
@@ -123,7 +124,7 @@ export function MobileHomeBotsTab(props: {
         ]
       : [])
   ]
-  // Home has no manual order, so Reorder… stays on the computer's page.
+  // Home only shows a computer's manual order; Reorder… stays on that computer's page.
   const header = (
     <MobileHomeTabHeader
       title={title}
@@ -155,14 +156,13 @@ export function MobileHomeBotsTab(props: {
       {newGroup.sheets}
     </>
   )
-  const { rows } = data.bots
-  const listedRows = useWhileActive(rows, props.active)
-  const folderSource = useWhileActive(data.bots.folderSource, props.active)
+  const homeBots = useWhileActive(data.bots, props.active)
+  const { rows: listedRows, sortMode, setSortMode } = useHomeBotsOrder(homeBots)
   const activeAsks = useWhileActive(data.needsYou.asks, props.active)
   const activeUnfetchedItemsByBot = useWhileActive(data.needsYou.unfetchedItemsByBot, props.active)
   const askingBotIds = useWhileActive(data.needsYou.askingBotIds, props.active)
   const activeNow = useWhileActive(data.agentList.now, props.active)
-  const { folders, overlay, ...pins } = useHomeBotPins(listedRows, folderSource, barHeight)
+  const { folders, overlay, ...pins } = useHomeBotPins(listedRows, homeBots.folderSource, barHeight)
   const shown = useMemo(
     () => filterHomeBotRows(listedRows, query, folders),
     [listedRows, query, folders]
@@ -175,7 +175,7 @@ export function MobileHomeBotsTab(props: {
     now: activeNow,
     onOpenBot
   })
-  const searchable = props.active && rows.length > 0
+  const searchable = props.active && listedRows.length > 0
   // Without its bar (no bots, or another tab), the tab covers nothing above the tab bar.
   useEffect(() => {
     if (!searchable) {
@@ -349,6 +349,7 @@ export function MobileHomeBotsTab(props: {
             {...pins}
             query={query}
             narrowed={narrowed}
+            keepOrder={sortMode !== 'recent'}
             asks={askLines}
             askCount={askCount}
             askingBotIds={askingBotIds}
@@ -371,6 +372,7 @@ export function MobileHomeBotsTab(props: {
         <MobileHomeBotsBottomBar
           query={query}
           onQueryChange={setQuery}
+          sort={{ mode: sortMode, onChange: setSortMode }}
           onCoveredHeightChange={onBarHeight}
         />
       ) : null}
