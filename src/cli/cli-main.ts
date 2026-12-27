@@ -41,6 +41,7 @@ import {
   LOCAL_ENVIRONMENT,
   refuseLocalManagementSelector
 } from './hosts/local-environment-selector'
+import { CLI_GLOBAL_FLAGS } from '#shared/cli/cli-argument-boundary'
 import {
   closeAdmittedEnvironmentStore,
   useInlineEnvironmentStoreForCli
@@ -94,29 +95,32 @@ export async function runCliMain(
     COMMAND_SPECS,
     parseArgs(commandArgv, COMMAND_PATHS, COMMAND_SPECS)
   )
-  const helpPath = resolveHelpPath(parsed)
+  const helpPath = resolveHelpPath(parsed) ?? (parsed.commandPath.length === 0 ? [] : null)
+  if (helpPath !== null) {
+    printHelp(COMMAND_SPECS, helpPath)
+    const invalid =
+      helpPath.length === 0
+        ? [...parsed.flags.keys()].some((flag) => !CLI_GLOBAL_FLAGS.includes(flag))
+        : !findCommandSpec(COMMAND_SPECS, helpPath) && !isCommandGroup(COMMAND_SPECS, helpPath)
+    if (invalid) {
+      process.exitCode = 1
+    }
+    return
+  }
+  if (
+    parsed.flags.size === 0 &&
+    !findCommandSpec(COMMAND_SPECS, parsed.commandPath) &&
+    isCommandGroup(COMMAND_SPECS, parsed.commandPath)
+  ) {
+    printHelp(COMMAND_SPECS, parsed.commandPath)
+    return
+  }
   const json = parsed.flags.has('json')
   let environmentId: string | undefined
   const localOnly = ignoresRemoteSelection(parsed.commandPath, parsed.flags)
   const onCallersOrca = runsOnCallersOrca(parsed.commandPath, parsed.flags)
 
   try {
-    const helpArgs = helpPath?.length === 0 ? { ...parsed, commandPath: helpPath } : parsed
-    if (helpArgs.invalidGlobalSwitch || helpArgs.commandPath.length === 0) {
-      validateCommandAndFlags(COMMAND_SPECS, helpArgs)
-    }
-    if (helpPath !== null || parsed.commandPath.length === 0) {
-      printHelp(COMMAND_SPECS, helpPath ?? [])
-      return
-    }
-    if (
-      parsed.flags.size === 0 &&
-      !findCommandSpec(COMMAND_SPECS, parsed.commandPath) &&
-      isCommandGroup(COMMAND_SPECS, parsed.commandPath)
-    ) {
-      printHelp(COMMAND_SPECS, parsed.commandPath)
-      return
-    }
     // Report invalid commands before runtime lookup can mask them with connection errors.
     validateCommandAndFlags(COMMAND_SPECS, parsed)
     if (isInertAntigravityMcpConnect(parsed.commandPath, parsed.flags, process.env)) {
@@ -253,8 +257,7 @@ export async function runCliMain(
           (typeof hostFlag === 'string' && hostFlag.startsWith('runtime:')) ||
           Boolean(process.env.ORCA_ENVIRONMENT?.trim() || process.env.ORCA_PAIRING_CODE?.trim())),
       remoteServer: describeRemoteServerSelection(parsed.flags),
-      conciseOrchestration:
-        helpPath === null && parsed.commandPath[0] === 'orchestration' && !parsed.flags.has('full')
+      conciseOrchestration: parsed.commandPath[0] === 'orchestration' && !parsed.flags.has('full')
     })
     process.exitCode = cliErrorExitCode(error, parsed.commandPath)
   }

@@ -158,16 +158,13 @@ const COMMAND_PATHS = COMMAND_SPECS.flatMap((spec) => specPaths(spec))
 
 /** What a `slack find --search` names, as the CLI itself reads argv. */
 function searchTarget(argv: string[]): string | undefined {
-  const { commandPath, flags, invalidGlobalSwitch } = normalizeCommandPositionals(
+  const { commandPath, flags } = normalizeCommandPositionals(
     COMMAND_SPECS,
     parseArgs(argv, COMMAND_PATHS, COMMAND_SPECS)
   )
   // With no place given, the CLI searches the --workspace one (slack.ts).
   const place = flags.get('query') ?? flags.get('workspace')
-  return !invalidGlobalSwitch &&
-    commandPath.join(' ') === 'slack find' &&
-    flags.has('search') &&
-    typeof place === 'string'
+  return commandPath.join(' ') === 'slack find' && flags.has('search') && typeof place === 'string'
     ? place
     : undefined
 }

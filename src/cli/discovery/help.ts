@@ -7,7 +7,6 @@ import {
   supportsBrowserPageFlag
 } from '../arguments/args'
 import { unknownCommandData } from './command-suggestion'
-import { RuntimeClientError } from '../runtime/connection/types'
 import { formatCommandGroupFlagHelp } from './command-group-flag-help'
 import { formatCommandScopedFlagHelp } from './command-scoped-flag-help'
 import { BROWSER_GROUP_HELP_TEXT } from './browser-group-help-text'
@@ -29,17 +28,9 @@ function formatHelp(specs: CommandSpec[], commandPath: string[]): string {
   }
 
   if (commandPath.length > 0) {
-    const { suggestions, nextSteps } = unknownCommandData(specs, commandPath)
-    const parent = commandPath.slice(0, -1)
-    while (parent.length > 0 && !findCommandSpec(specs, parent) && !isCommandGroup(specs, parent)) {
-      parent.pop()
-    }
-    const help = withInvokedCliCommand(['orca', ...parent, '--help'].join(' '))
-    nextSteps.push(`Run \`${help}\` to list available commands or options.`)
-    throw new RuntimeClientError('invalid_argument', `Unknown command: ${commandPath.join(' ')}`, {
-      suggestions,
-      nextSteps
-    })
+    const { nextSteps } = unknownCommandData(specs, commandPath)
+    const recovery = nextSteps.map((step) => `Next step: ${withInvokedCliCommand(step)}`).join('\n')
+    return `Unknown command: ${commandPath.join(' ')}${recovery ? `\n${recovery}` : ''}\n\n${withInvokedCliCommand(formatRootHelp(specs))}`
   }
 
   return withInvokedCliCommand(formatRootHelp(specs))
