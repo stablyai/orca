@@ -5,6 +5,7 @@ import { automaticSwitchMovedTurnItemIds } from '../journal/automatic-switch-not
 import type {
   AgentJournalRenderItem,
   AgentJournalSubmission,
+  AgentJournalTurnLifecycle,
   AgentJournalTurnLifecycleState
 } from '../journal/agent-session-journal-types'
 import {
@@ -39,12 +40,9 @@ export type StructuredAgentTurnTiming = {
 }
 
 function readTiming(
-  item: Pick<AgentJournalRenderItem, 'body' | 'observedAt'>,
-  turn = readAgentJournalTurn(item.body)
+  { observedAt }: Pick<AgentJournalRenderItem, 'observedAt'>,
+  turn: AgentJournalTurnLifecycle
 ): StructuredAgentTurnTiming | null {
-  if (!turn) {
-    return null
-  }
   const { state, startedAt, requestedAt, completedAt, durationMs } = turn
   if (startedAt === undefined || !Number.isFinite(startedAt) || startedAt <= 0) {
     return null
@@ -68,7 +66,7 @@ function readTiming(
     ...(requested !== undefined ? { requestedAt: requested } : {}),
     ...(end !== undefined ? { completedAt: end } : {}),
     ...(measured !== undefined ? { durationMs: measured } : {}),
-    observedAt: item.observedAt,
+    observedAt,
     ...(verdict ? { verdict } : {})
   }
 }
@@ -82,25 +80,42 @@ type StructuredAgentJournalTurns = {
 
 function readStructuredAgentJournalTurns(
   items: readonly AgentJournalRenderItem[],
-  submissions: readonly AgentJournalSubmission[] = []
+  submissions: readonly AgentJournalSubmission[],
+  latestTurn: AgentSessionLatestTurn | null | undefined
 ): StructuredAgentJournalTurns {
-  const anchors = structuredAgentTurnAnchors(items, submissions)
+  const anchors = structuredAgentTurnAnchors(items, submissions, latestTurn)
   const byAnchor = new Map<string, StructuredAgentTurnTiming | null>()
   const byTurnId = new Map<string, StructuredAgentTurnTiming | null>()
   const movedTurns = automaticSwitchMovedTurnItemIds(items)
-  for (const item of items) {
-    const anchor = anchors.get(item.itemId)
-    const turn = anchor === undefined ? null : readAgentJournalTurn(item.body)
-    if (anchor === undefined || !turn) {
-      continue
+  const place = (
+    { itemId }: { itemId: string },
+    turn: AgentJournalTurnLifecycle,
+    timing: StructuredAgentTurnTiming | null
+  ): void => {
+    const anchor = anchors.get(itemId)
+    if (anchor === undefined) {
+      return
     }
-    const timing = readTiming(item, turn)
-    byTurnId.set(turn.turnId, timing)
-    if (timing?.verdict === 'failure' && movedTurns.has(item.itemId)) {
+    if (timing?.verdict === 'failure' && movedTurns.has(itemId)) {
       byAnchor.set(anchor, null)
     } else if (timing || turn.state === 'unverifiable') {
       byAnchor.set(anchor, timing)
     }
+  }
+  // A finished turn's tail can be loaded without its record; the host's copy times it.
+  for (const unloaded of [latestTurn?.unloadedPrevious, latestTurn]) {
+    if (unloaded && unloaded.turn.state !== 'running') {
+      place(unloaded, unloaded.turn, readTiming(unloaded, unloaded.turn))
+    }
+  }
+  for (const item of items) {
+    const turn = anchors.has(item.itemId) ? readAgentJournalTurn(item.body) : null
+    if (!turn) {
+      continue
+    }
+    const timing = readTiming(item, turn)
+    byTurnId.set(turn.turnId, timing)
+    place(item, turn, timing)
   }
   return { byAnchor, byTurnId }
 }
@@ -181,57 +196,26 @@ function settledTurnsOf(
   return settled
 }
 
-/** Time a settled newest turn from the host's copy of its record when only its tail is loaded. */
-function withUnloadedLatestTurn(
-  turns: StructuredAgentJournalTurns,
-  items: readonly AgentJournalRenderItem[],
-  submissions: readonly AgentJournalSubmission[],
-  latestTurn: AgentSessionLatestTurn | null | undefined
-): StructuredAgentJournalTurns {
-  if (
-    !latestTurn ||
-    latestTurn.turn.state === 'running' ||
-    turns.byTurnId.has(latestTurn.turn.turnId)
-  ) {
-    return turns
-  }
-  const anchor = structuredAgentTurnAnchors(items, submissions, latestTurn).get(latestTurn.itemId)
-  if (anchor === undefined || turns.byAnchor.has(anchor)) {
-    return turns
-  }
-  const timing = readTiming(
-    { body: { kind: 'turn', ...latestTurn.turn }, observedAt: latestTurn.observedAt },
-    undefined
-  )
-  if (!timing && latestTurn.turn.state !== 'unverifiable') {
-    return turns
-  }
-  return { ...turns, byAnchor: new Map([...turns.byAnchor, [anchor, timing]]) }
-}
-
 /** Scan once for settled/running timings; nativeChatTurnMembership separately chooses the running bar. */
 export function selectStructuredAgentTurnBars(
   items: readonly AgentJournalRenderItem[],
   submissions: readonly AgentJournalSubmission[],
   turnId: string | null,
-  /** The host's newest turn record, which times a running turn whose row is not loaded. */
+  /** The host's newest turn record, which times a turn whose row is not loaded. */
   latestTurn?: AgentSessionLatestTurn | null
 ): {
   settledTurns: NativeChatSettledTurns
   runningTiming: StructuredAgentTurnTiming | null
 } {
-  const turns = readStructuredAgentJournalTurns(items, submissions)
+  const turns = readStructuredAgentJournalTurns(items, submissions, latestTurn)
   const unloaded =
     turnId !== null && !turns.byTurnId.has(turnId) && latestTurn?.turn.turnId === turnId
       ? latestTurn
       : null
   return {
-    settledTurns: settledTurnsOf(
-      withUnloadedLatestTurn(turns, items, submissions, latestTurn),
-      submissions
-    ),
+    settledTurns: settledTurnsOf(turns, submissions),
     runningTiming: unloaded
-      ? readTiming({ body: { kind: 'turn', ...unloaded.turn }, observedAt: unloaded.observedAt })
+      ? readTiming(unloaded, unloaded.turn)
       : turnId === null
         ? null
         : (turns.byTurnId.get(turnId) ?? null)

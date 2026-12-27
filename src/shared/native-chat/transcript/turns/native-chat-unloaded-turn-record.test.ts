@@ -7,6 +7,10 @@ import type {
 import type { AgentSessionLatestTurn } from '../../../agent-session/agent-session-wire'
 import { projectStructuredItemsToNativeChat } from '../../../agent-session/view/structured-agent-session-projection'
 import { selectStructuredAgentTurnBars } from '../../../agent-session/view/structured-agent-session-turn-timing'
+import {
+  EMPTY_STRUCTURED_AGENT_SESSION,
+  reduceStructuredAgentSession
+} from '../../../agent-session/view/live-read/structured-agent-session-reducer'
 import { selectNativeChatTurnStatuses } from './native-chat-turn-status'
 import { nativeChatTurnMembership } from './native-chat-turn-membership'
 import { nativeChatTurnFold, nativeChatTurnFoldRow } from '../folding/native-chat-turn-fold'
@@ -72,7 +76,9 @@ function foldedIds(latestTurn: AgentSessionLatestTurn): string[] {
       .map(([turnKey]) => turnKey)
   )
   const { foldedRows } = nativeChatTurnFold({
-    rows: messages.map((message, index) => nativeChatTurnFoldRow(message, turnKeys[index], false)),
+    rows: messages.map((message, index) =>
+      nativeChatTurnFoldRow(message, turnKeys[index], undefined)
+    ),
     settledTurnKeys,
     expandedTurnKeys: new Set()
   })
@@ -104,5 +110,58 @@ describe('a completed turn whose record is above the loaded rows', () => {
     )
     expect(settledTurns.has('tA')).toBe(false)
     expect(foldedIds(latest({ state: 'running' }))).toEqual([])
+  })
+
+  it('stays folded when one batch ends it and opens the next turn', () => {
+    const running = latest({ state: 'running' })
+    const ended = latest({ state: 'completed', completedAt: 61_000 })
+    const next: AgentSessionLatestTurn = {
+      itemId: 'tB',
+      observedAt: 62_000,
+      turn: { turnId: 'tB', userItemId: 'B', startedAt: 62_000, state: 'running' }
+    }
+    const state = reduceStructuredAgentSession(
+      {
+        ...EMPTY_STRUCTURED_AGENT_SESSION,
+        epoch: 'e',
+        cursor: { epoch: 'e', sequence: 52 },
+        fence: 1,
+        items: tail,
+        hasOlder: true,
+        status: 'ready',
+        latestTurn: running
+      },
+      {
+        type: 'event',
+        event: {
+          type: 'batch',
+          sessionId: 's',
+          batch: {
+            cursor: { epoch: 'e', sequence: 53 },
+            items: [
+              { ...row('tA', 1, { kind: 'turn', ...ended.turn }), revision: 1 },
+              row('tB', 53, { kind: 'turn', ...next.turn })
+            ],
+            removedItemIds: [],
+            submissions: []
+          },
+          latestTurn: next
+        }
+      },
+      0
+    )
+    expect(state.items.map((item) => item.itemId)).toEqual(['progress', 'tool', 'answer', 'tB'])
+    if (!state.latestTurn) {
+      throw new Error('The next turn is running')
+    }
+    expect(foldedIds(state.latestTurn)).toEqual(['progress', 'tool'])
+    // Its loaded edits are not the whole turn's.
+    expect(
+      nativeChatTurnMembership(projectStructuredItemsToNativeChat(state.items), {
+        items: state.items,
+        submissions: [],
+        latestTurn: state.latestTurn
+      }).partialTurnKey
+    ).toBe('tA')
   })
 })
