@@ -3,7 +3,7 @@ import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { constants, zstdCompressSync } from 'node:zlib'
 import { afterEach, describe, expect, it } from 'vitest'
-import { selectDshCanonicalGenerationFiles } from '../../../../shared/dsh-session-log'
+import { selectDshCanonicalGenerationFiles } from '#shared/dsh-session-log'
 import { dshEncodedCwdBucket } from '../../../dsh/dsh-transcript-import'
 import {
   createSessionParseStats,

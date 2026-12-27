@@ -1,7 +1,7 @@
 import { resolve } from 'node:path'
-import type { EnvironmentDoctorCheck } from '../../shared/workspace-setup/environment-doctor/environment-doctor-types'
-import { parseOrcaYaml } from '../../shared/workspace-setup/orca-yaml'
-import { errorMessage } from '../../shared/errors/error-message'
+import type { EnvironmentDoctorCheck } from '#shared/workspace-setup/environment-doctor/environment-doctor-types'
+import { parseOrcaYaml } from '#shared/workspace-setup/orca-yaml'
+import { errorMessage } from '#shared/errors/error-message'
 import {
   check,
   PROBE_TIMEOUT_MS,

@@ -1,5 +1,5 @@
 import { z } from 'zod'
-import { lazyZodSchema } from '../../../../shared/schema/lazy-zod-schema'
+import { lazyZodSchema } from '#shared/schema/lazy-zod-schema'
 import { getBrowserExtensionContextSignal } from '../api-runtime/browser-extension-context-lifetime'
 import { getHostSessionState } from '../api-runtime/browser-extension-contexts'
 import { emitBrowserExtensionEvent } from '../api-runtime/browser-extension-api-host'

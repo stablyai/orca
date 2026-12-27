@@ -7,7 +7,7 @@ import {
   buildFolderStatusMap,
   buildStatusMap,
   getPathDecoration
-} from '../../../../shared/git/status/git-path-decoration'
+} from '#shared/git/status/git-path-decoration'
 import { gitExecFileAsync } from '../../command-runner/git-exec-file'
 import { getStatus } from './status-read'
 
