@@ -49,7 +49,7 @@ import {
   refuseLegacyAttachedRecipient
 } from './legacy-attachment-recipient-refusal'
 import { supersededReplyWarning } from './superseded-reply-warning'
-import { withDeliveryHoldWarning } from './send-delivery-hold'
+import { relayedDeliveryUnknownWarning, withDeliveryHoldWarning } from './send-delivery-hold'
 import { continueUnreadWorkerMail } from './settled-worker-follow-through'
 
 export const ORCHESTRATION_REPLY_METHOD = defineOrchestrationMethod({
@@ -142,7 +142,10 @@ export const ORCHESTRATION_REPLY_METHOD = defineOrchestrationMethod({
       const receipt = withAnswerNext({
         message: exposeMessage(answered.message),
         question: answered.question,
-        duplicate: answered.duplicate
+        duplicate: answered.duplicate,
+        ...(federated && answered.message.id !== answered.question.answer_message_id
+          ? { warnings: [relayedDeliveryUnknownWarning(answered.message.to_handle)] }
+          : {})
       })
       if (federated) {
         return recordReceiptBeforeNudge(
