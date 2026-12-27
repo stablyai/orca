@@ -133,6 +133,7 @@ function projection(state: VisibleOrchestrationState): NonNullable<typeof cache>
     const runtime = storedContext(state, row, entry.paneKey)
     if (
       runtime &&
+      !isRestoredLineage(runtime) &&
       (!row || row.host === orchestrationProducer(runtime)) &&
       runtime.taskId === entry.orchestration.taskId &&
       runtime.dispatchId === entry.orchestration.dispatchId

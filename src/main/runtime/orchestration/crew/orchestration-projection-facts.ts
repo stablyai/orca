@@ -75,16 +75,22 @@ export class OrchestrationProjectionFacts {
         const dirty = this.transient || cold ? [] : projectionDirtyKeys(this.orchestration)
         this.changes += cold || dirty.length > 0 ? 1 : 0
         const affected = new Set<FactOwner>()
+        const stale = new Set<string>()
         for (const key of dirty) {
           for (const factKey of this.dependencies.get(key) ?? []) {
+            stale.add(factKey)
             for (const owner of this.facts.get(factKey)?.owners ?? []) {
               affected.add(owner)
             }
           }
         }
-        this.historyChanges += cold || affected.has(historicalOwner) ? 1 : 0
+        // One past worker's change must not reread every other open chat's history.
+        this.historyChanges += affected.delete(historicalOwner) || cold ? 1 : 0
         for (const owner of affected) {
           this.release(owner)
+        }
+        for (const factKey of stale) {
+          this.forget(factKey)
         }
         this.candidates.refresh(now, dirty, cold)
         if (

@@ -29,8 +29,11 @@ export function resolveAgentRowParentPaneKey<T extends AgentLineageSourceRow>(
   rowsByPaneKey: ReadonlyMap<string, T>,
   paneKeyByTerminalHandle: ReadonlyMap<string, string>
 ): string | undefined {
+  const liveParentPaneKey = row.entry.orchestration?.parentPaneKey
   const explicitParentPaneKey =
-    row.entry.orchestration?.parentPaneKey ?? row.entry.orchestration?.restoredParentPaneKey
+    liveParentPaneKey && rowsByPaneKey.has(liveParentPaneKey)
+      ? liveParentPaneKey
+      : row.entry.orchestration?.restoredParentPaneKey
   if (
     explicitParentPaneKey &&
     explicitParentPaneKey !== row.paneKey &&
