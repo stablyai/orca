@@ -22430,8 +22430,13 @@
         "notDeliveredSendAgain": "Este mensaje no se entregó. Vuelva a enviarlo para continuar.",
         "commandRefused": "Este comando no se ejecutó.",
         "commandRefusedTryAgain": "Este comando no se ejecutó. Vuelva a intentarlo.",
+        "contextFull": "El contexto está lleno.",
+        "contextFullNotFreed": "El contexto está lleno y la compactación no pudo liberar suficiente espacio. Inicie un chat nuevo o acorte los archivos de instrucciones grandes, como CLAUDE.md.",
         "compactionFailed": "La compactación falló.",
         "compactionFailedQuoted": "La compactación falló: {{detail}}.",
+        "compactionTooFewMessages": "La compactación falló: hay muy pocos mensajes anteriores para compactar.",
+        "compactionNotEnoughFreed": "La compactación falló: no pudo liberar suficiente espacio.",
+        "compactionMediaTooLarge": "La compactación falló: las imágenes o los archivos adjuntos son demasiado grandes.",
         "compactionUnconfirmed": "No se confirmó que la compactación haya terminado.",
         "cancelUnconfirmed": "No se confirmó la cancelación.",
         "backgroundTaskNotStopped": "La tarea en segundo plano no se detuvo.",
@@ -28085,6 +28090,7 @@
     },
     "automaticSwitchReason": {
       "noOtherAccount": "{{agent}} se quedó sin uso. Solo tienes una cuenta de {{agent}} guardada, así que no hay otra a la que cambiar.",
+      "noOtherCodexAccount": "{{agent}} se quedó sin uso y no hay otra cuenta de {{agent}} guardada a la que cambiar. El cambio automático solo pasa a cuentas guardadas en Orca, no a «Predeterminado del sistema».",
       "allCoolingDown": "Todas las cuentas guardadas de {{agent}} se quedaron sin uso. Este chat continuará cuando una se reinicie.",
       "allCoolingDownModel": "Todas las cuentas guardadas de {{agent}} se quedaron sin uso de {{model}}. Este chat continuará cuando una se reinicie.",
       "allCoolingDownUnnamedModel": "Todas las cuentas guardadas de {{agent}} se quedaron sin uso de este modelo. Este chat continuará cuando una se reinicie.",
@@ -28098,7 +28104,8 @@
     },
     "automaticSwitch": {
       "saveFailed": "No se pudo guardar el cambio automático de cuentas",
-      "title": "Cambiar de cuenta automáticamente"
+      "title": "Cambiar de cuenta automáticamente",
+      "codexSystemDefaultNote": "El cambio automático solo pasa a cuentas guardadas en Orca."
     },
     "pause": {
       "pause": "Pausar cuenta del cambio automático",
@@ -36511,6 +36518,7 @@
     "loading": "Cargando…",
     "choose": "Elegir…",
     "automaticHelp": "Actualizar las CLI compatibles entre sesiones",
+    "automaticOnceChosen": "Vuelve a seleccionar «{{mode}}» en Ajustes para actualizar automáticamente: {{clis}}",
     "veto": "Actualización automática no disponible en {{host}}",
     "saved": "Guardado",
     "unchanged": "Sin cambios",

@@ -22193,8 +22193,13 @@
         "notDeliveredSendAgain": "이 메시지는 전달되지 않았습니다. 계속하려면 다시 보내세요.",
         "commandRefused": "이 명령이 실행되지 않았습니다.",
         "commandRefusedTryAgain": "이 명령이 실행되지 않았습니다. 다시 시도하세요.",
+        "contextFull": "컨텍스트가 가득 찼습니다.",
+        "contextFullNotFreed": "컨텍스트가 가득 찼고, 압축으로도 충분한 공간을 확보하지 못했습니다. 새 채팅을 시작하거나 CLAUDE.md 같은 큰 지침 파일을 줄이세요.",
         "compactionFailed": "압축에 실패했습니다.",
         "compactionFailedQuoted": "압축에 실패했습니다: {{detail}}.",
+        "compactionTooFewMessages": "압축에 실패했습니다: 압축할 이전 메시지가 너무 적습니다.",
+        "compactionNotEnoughFreed": "압축에 실패했습니다: 충분한 공간을 확보하지 못했습니다.",
+        "compactionMediaTooLarge": "압축에 실패했습니다: 첨부된 이미지나 파일이 너무 큽니다.",
         "compactionUnconfirmed": "압축 완료가 확인되지 않았습니다.",
         "cancelUnconfirmed": "취소가 확인되지 않았습니다.",
         "backgroundTaskNotStopped": "백그라운드 작업이 중지되지 않았습니다.",
@@ -28491,6 +28496,7 @@
     },
     "automaticSwitchReason": {
       "noOtherAccount": "{{agent}}의 사용량이 모두 소진되었습니다. 저장된 {{agent}} 계정이 하나뿐이므로 전환할 계정이 없습니다.",
+      "noOtherCodexAccount": "{{agent}}의 사용량이 모두 소진되었으며 전환할 수 있는 저장된 다른 {{agent}} 계정이 없습니다. 자동 전환은 Orca에 저장된 계정으로만 이루어지며 '시스템 기본값'(으)로는 전환되지 않습니다.",
       "allCoolingDown": "저장된 모든 {{agent}} 계정의 사용량이 소진되었습니다. 하나가 초기화되면 이 채팅이 계속됩니다.",
       "allCoolingDownModel": "저장된 모든 {{agent}} 계정의 {{model}} 사용량이 소진되었습니다. 하나가 초기화되면 이 채팅이 계속됩니다.",
       "allCoolingDownUnnamedModel": "저장된 모든 {{agent}} 계정의 이 모델 사용량이 소진되었습니다. 하나가 초기화되면 이 채팅이 계속됩니다.",
@@ -28504,7 +28510,8 @@
     },
     "automaticSwitch": {
       "saveFailed": "계정 자동 전환 설정을 저장하지 못했습니다",
-      "title": "계정 자동 전환"
+      "title": "계정 자동 전환",
+      "codexSystemDefaultNote": "자동 전환은 Orca에 저장된 계정으로만 이루어집니다."
     },
     "pause": {
       "pause": "자동 전환에서 계정 일시 중지",
@@ -35893,6 +35900,7 @@
     "loading": "불러오는 중…",
     "choose": "선택…",
     "automaticHelp": "세션 사이에 지원되는 CLI 업데이트",
+    "automaticOnceChosen": "자동으로 업데이트하려면 설정에서 ‘{{mode}}’를 다시 선택하세요: {{clis}}",
     "veto": "{{host}}에서 자동 업데이트를 사용할 수 없습니다",
     "saved": "저장됨",
     "unchanged": "변경 없음",
