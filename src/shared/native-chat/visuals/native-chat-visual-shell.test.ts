@@ -1,10 +1,12 @@
 import { describe, expect, it } from 'vitest'
 import { createNativeChatVisualShownPages } from './native-chat-visual-shown-pages'
 import {
+  NATIVE_CHAT_VISUAL_DRAFT_PROMPT_TYPE,
+  NATIVE_CHAT_VISUAL_MAX_PROMPT_LENGTH
+} from './native-chat-visual-frame-messages'
+import {
   NATIVE_CHAT_VISUAL_CDN_ORIGINS,
   NATIVE_CHAT_VISUAL_CSP,
-  NATIVE_CHAT_VISUAL_DRAFT_PROMPT_TYPE,
-  NATIVE_CHAT_VISUAL_MAX_PROMPT_LENGTH,
   buildNativeChatVisualDocument,
   nativeChatVisualIsolatedCsp,
   readNativeChatVisualFrameMessage

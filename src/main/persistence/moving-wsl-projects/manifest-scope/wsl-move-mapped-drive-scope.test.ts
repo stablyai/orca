@@ -102,14 +102,21 @@ describe('a project with folders outside the distro', () => {
         kind: 'repo',
         id: 'app',
         reason: 'mixed-locations',
-        outsideFolders: { worktreeLocation: 'C:\\trees', folders: ['D:\\wt\\one'] },
+        outsideFolders: { folders: ['D:\\wt\\one'] },
         hostPath: '/home/me/App'
       }
     ])
   })
 
   it('offers no second project when the Worktree location setting is all that is outside', () => {
-    expect(refusedOf({ worktreeBasePath: 'C:\\trees' })).toEqual([
+    // Git for Windows makes a mapped-drive project's worktrees, so there the setting counts.
+    const mappedDrives = [{ letter: 'W', share: '\\\\wsl.localhost\\Ubuntu' }]
+    const app = repo('app', 'W:\\home\\me\\App', { worktreeBasePath: 'C:\\trees' })
+    expect(
+      collectWslMoveScope({ repos: [app], folderWorkspaces: [], projectGroups: [] }, 'Ubuntu', {
+        mappedDrives
+      }).refused
+    ).toEqual([
       {
         kind: 'repo',
         id: 'app',

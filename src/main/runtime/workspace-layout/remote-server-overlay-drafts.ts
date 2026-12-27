@@ -8,7 +8,6 @@ import {
   type WorkspaceIdentity
 } from '../../../shared/window-ownership/window-claims'
 import type { WorkspaceShare } from '../../../shared/window-ownership/window-group-claims'
-import { projectLayoutGroups } from '../../../shared/workspace-layout/client-views/workspace-layout-group-projection'
 import {
   EDITOR_DRAFT_FIELDS,
   type EditorDraft
@@ -27,6 +26,7 @@ import type { PersistedBrowserPage } from '../../../shared/workspace-session/wor
 import { ownedEditorFileId } from '../../../shared/workspace-session/workspace-session-pane-ownership'
 import { attachEditorDrafts } from '../terminal/surface/window-layout-editor-drafts'
 import type { createWindowShareFrames } from '../terminal/surface/window-layout-share-frames'
+import { createDraftHeldOutsideWindowCheck } from './remote-server-draft-held-elsewhere'
 import type { RemoteServerLayoutCache } from './remote-server-layout-cache'
 import type { RemoteServerLayoutManager } from './remote-server-layout-client'
 import type {
@@ -190,42 +190,6 @@ export function createDesktopOnlyHeldOutsideWindowCheck(
   }
 }
 
-/** Whether a file's tab is still on the server outside `windowKey`'s share, so its unsaved text went along. */
-function createDraftHeldOutsideWindowCheck(
-  cache: RemoteServerLayoutCache | undefined,
-  shareForWindow: (windowKey: string, ws: WorkspaceIdentity) => WorkspaceShare,
-  envId: string,
-  windowKey: string
-): ((draftTabKey: string) => boolean) | undefined {
-  return (draftTabKey) => {
-    const [workspaceKey = '', filePath] = draftTabKey.split('\0')
-    const layout = cache?.get(workspaceKey)
-    const share = shareForWindow(
-      windowKey,
-      workspaceIdentityOf(toRuntimeExecutionHostId(envId), workspaceKey)
-    )
-    if (!layout) {
-      // Not connected since the start: a window without the workspace lost it to another one.
-      return !cache?.hadLiveSnapshot && share.kind === 'none'
-    }
-    if (share.kind === 'all') {
-      return false
-    }
-    const shows = (groups: PublishedWorkspaceLayout['groups']): boolean =>
-      projectLayoutGroups(layout, new Set(groups.map((group) => group.id))).editorFiles.some(
-        (file) => file.filePath === filePath
-      )
-    if (share.kind === 'none') {
-      return shows(layout.groups)
-    }
-    // Still here too: the text was saved or discarded, not moved.
-    return (
-      !shows(layout.groups.filter((group) => share.groupIds.has(group.id))) &&
-      shows(layout.groups.filter((group) => !share.groupIds.has(group.id)))
-    )
-  }
-}
-
 export function isHiddenDesktopOnlyOverviewTab(
   published: PublishedWorkspaceLayout,
   browserTab: PublishedWorkspaceLayout['browserTabs'][number] | undefined,
@@ -305,9 +269,19 @@ export function applyRemoteDesktopOverlayPatch(
 ): boolean {
   const hasBrowserRemoval =
     (patch.browserPagesRemove?.length ?? 0) > 0 || (patch.browserTabMetaRemove?.length ?? 0) > 0
+  const texts = patch.draftsRemove?.length
+    ? layouts.partitions.readDesktopOverlay(envId)?.openFilesWithDrafts
+    : undefined
+  const isMovedText = (workspaceKey: string, filePath: string | undefined): boolean =>
+    texts?.[workspaceKey]?.some(
+      (file) => file.filePath === filePath && file.fromProjectMove === true
+    ) ?? false
   const window = [layouts.cacheFor(envId), layouts.shareForWindow, envId, windowKey] as const
   return layouts.partitions.applyDesktopOverlayPatch(envId, windowKey, patch, {
     browserTab: hasBrowserRemoval ? createDesktopOnlyHeldOutsideWindowCheck(...window) : undefined,
-    draft: patch.draftsRemove?.length ? createDraftHeldOutsideWindowCheck(...window) : undefined
+    draft: patch.draftsRemove?.length
+      ? createDraftHeldOutsideWindowCheck(...window, isMovedText)
+      : undefined,
+    layoutOf: (key) => layouts.cacheFor(envId)?.get(key)
   })
 }

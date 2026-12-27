@@ -49,14 +49,14 @@ export class StructuredConversationLabelChanges {
     const claims = new Map<WorkspaceSessionPartitionId, number>()
     for (const id of new Set<WorkspaceSessionPartitionId>([
       'local',
-      ...(this.store?.getAllWorkspaceSessionPartitionIds?.() ?? [])
+      ...(this.store?.getAllWorkspaceSessionPartitionIds() ?? [])
     ])) {
-      const claim = routeClaim(this.store?.getWorkspaceSession?.(id), workspaceId)
+      const claim = routeClaim(this.store?.getWorkspaceSession(id), workspaceId)
       if (claim !== 0) {
         claims.set(id, claim)
       }
     }
-    const hostSession = hostId ? this.store?.getWorkspaceSession?.(hostId) : undefined
+    const hostSession = hostId ? this.store?.getWorkspaceSession(hostId) : undefined
     this.workspaces.set(workspaceId, {
       hostId,
       claims,
@@ -86,13 +86,13 @@ export class StructuredConversationLabelChanges {
     const sessions = new Map<WorkspaceSessionPartitionId, WorkspaceSessionState | undefined>()
     const sessionFor = (id: WorkspaceSessionPartitionId) => {
       if (!sessions.has(id)) {
-        sessions.set(id, this.store?.getWorkspaceSession?.(id))
+        sessions.set(id, this.store?.getWorkspaceSession(id))
       }
       return sessions.get(id)
     }
     const allHosts = new Set<WorkspaceSessionPartitionId>([
       'local',
-      ...(this.store?.getAllWorkspaceSessionPartitionIds?.() ?? [])
+      ...(this.store?.getAllWorkspaceSessionPartitionIds() ?? [])
     ])
     const hosts = writtenHost === null ? allHosts : new Set([writtenHost])
     // For a scoped single-partition write with clean routes, only the written workspaces can change

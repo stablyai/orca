@@ -10,12 +10,12 @@ export const NATIVE_CHAT_VISUAL_READER_SCROLL_TYPE = 'orca-visual-reader-scroll'
 /** Visuals' own wait for an answer: at 1 s, a busy visual in WebKit answered too late. */
 export const NATIVE_CHAT_VISUAL_PONG_TIMEOUT_MS = 5_000
 
-export const NATIVE_CHAT_VISUAL_MIN_HEIGHT = 80
+const NATIVE_CHAT_VISUAL_MIN_HEIGHT = 80
 export const NATIVE_CHAT_VISUAL_MAX_HEIGHT = 4000
 export const NATIVE_CHAT_VISUAL_MAX_PROMPT_LENGTH = 4096
 const MAX_LINK_LENGTH = 2048
 
-export type NativeChatVisualFrameMessage =
+type NativeChatVisualFrameMessage =
   | { kind: 'size'; height: number }
   | { kind: 'open-link'; url: string }
   | { kind: 'draft-prompt'; prompt: string }

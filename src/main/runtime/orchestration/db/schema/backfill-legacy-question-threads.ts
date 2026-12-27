@@ -97,12 +97,12 @@ export function backfillLegacyQuestionThreads(orchestration: OrchestrationDb): v
       answer?.created_at ?? null
     )
   }
-  const adoption = orchestration.getLegacyAdoption()
+  const adoption = orchestration.legacyPrincipals.getLegacyAdoption()
   const coordinator = adoption
-    ? orchestration.getLegacyCoordinatorPrincipal(adoption.adopted_run_id)
+    ? orchestration.legacyPrincipals.getLegacyCoordinatorPrincipal(adoption.adopted_run_id)
     : undefined
   if (adoption && coordinator?.status === 'revoked') {
-    orchestration.promoteLegacyCoordinatorMailForTakeover(
+    orchestration.legacyCoordinatorMail.promoteLegacyCoordinatorMailForTakeover(
       adoption.adopted_run_id,
       coordinator.terminal_handle
     )

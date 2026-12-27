@@ -16,13 +16,37 @@ import {
 } from '../../structured/items/codex-thread-item-identity'
 import { readCodexJournalRecord } from '../../structured/journal/codex-structured-journal-translation-values'
 
+type CodexHistorySource = {
+  sessionId: string
+  threadId: string
+  unfinishedImport?: string
+}
+
+export function historyTurnIdentity(input: CodexHistorySource, turnId: string) {
+  return codexTurnLifecycleIdentity(
+    input.unfinishedImport === turnId ? input.threadId : input.sessionId,
+    turnId
+  )
+}
+
+/** Rollout import keyed messages by the provider's item id within its source segment. */
+export function importedMessageIdentity(
+  threadId: string,
+  itemId: string
+): AgentJournalItemIdentity {
+  return {
+    provider: 'legacy',
+    agent: 'codex',
+    sessionId: threadId,
+    recordId: `${threadId}:${itemId}`
+  }
+}
+
 /** The source group names every saved identity its projection can consult. */
 export async function readCodexHistoryItems(
-  input: {
+  input: CodexHistorySource & {
     signal?: AbortSignal
     reads: Pick<JournalSqlReads, 'historyItems' | 'codexReplies'>
-    sessionId: string
-    threadId: string
     helper?: CodexHistoryHelper
     check: () => void
   },
@@ -31,7 +55,7 @@ export async function readCodexHistoryItems(
 ) {
   const turnId = String(turn.id)
   const keys = new Set([
-    agentJournalItemKey(codexTurnLifecycleIdentity(input.sessionId, turnId)),
+    agentJournalItemKey(historyTurnIdentity(input, turnId)),
     agentJournalItemKey({
       provider: 'legacy',
       agent: 'codex',
@@ -57,6 +81,12 @@ export async function readCodexHistoryItems(
       ordinal++
     }
     if (!item) {
+      continue
+    }
+    if (input.unfinishedImport === turnId) {
+      if (item.type === 'agentMessage') {
+        keys.add(agentJournalItemKey(importedMessageIdentity(input.threadId, item.id)))
+      }
       continue
     }
     keys.add(
@@ -96,7 +126,7 @@ export async function readCodexHistoryItems(
     ordinal
   })
   const key = (slot: number) => agentJournalItemKey(identity(slot))
-  const shortened = last !== undefined && ordinal <= last
+  const shortened = last !== undefined && (ordinal <= last || input.helper?.snapshots?.has(turnId))
   if (shortened) {
     for (const [index, message] of messages) {
       if (message.type === 'agentMessage') {
@@ -106,7 +136,9 @@ export async function readCodexHistoryItems(
   }
   journal.adopt(await input.reads.historyItems([...keys], { signal: input.signal }))
   input.check()
-  if (!shortened) {
+  const first = messages.get(0)?.type === 'userMessage' ? journal.item(key(0))?.body : null
+  const inserted = first?.kind === 'message' && first.role === 'assistant'
+  if (last === undefined || (!shortened && !inserted)) {
     return
   }
   const slots = new Map<number, AgentJournalItemIdentity | null>()
@@ -137,9 +169,10 @@ export async function readCodexHistoryItems(
     ordinal,
     last
   )
+  const limit = input.helper?.partial ? last : Infinity
   const added: string[] = []
   for (const { index, slot, preserve, structured } of replies) {
-    if (!preserve || structured) {
+    if (slot <= limit && (!preserve || structured)) {
       slots.set(index, identity(slot))
       added.push(key(slot))
     }

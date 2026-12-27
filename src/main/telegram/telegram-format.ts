@@ -1,6 +1,8 @@
 // Markdown -> Telegram HTML converter, phone-friendly table cards, and balanced 4,096-char chunker.
 import { replaceInlineCodeSpans } from '../../shared/markdown/markdown-inline-code-spans'
+import { nestEmphasisTags } from './telegram-emphasis-nesting'
 import { readFencedCodeBlock } from './telegram-markdown-code'
+import { holdMarkdownEscapes, releaseMarkdownEscapes } from './telegram-markdown-escapes'
 import { replaceInlineLinks } from '../../shared/markdown/markdown-inline-links'
 import { GLOB_DOUBLE_STAR_PATTERN } from '../../shared/markdown/markdown-glob-stars'
 
@@ -22,7 +24,7 @@ const CODE_PLACEHOLDER = /\uE000CODE(\d+)\uE001/g
 const MATH_STARS = String.raw`(?<=\d)\*\*(?=[A-Za-z0-9])|(?<=[A-Za-z])\*\*(?=\d)`
 const BOLD = new RegExp(
   String.raw`(?!${GLOB_DOUBLE_STAR_PATTERN}|${MATH_STARS})\*\*(?=[^\s*])((?:${GLOB_DOUBLE_STAR_PATTERN}|(?!\*\*).)+)(?<=\S)(?!${GLOB_DOUBLE_STAR_PATTERN})\*\*`,
-  'g'
+  'gs'
 )
 
 export function escapeTelegramHtml(text: string): string {
@@ -72,13 +74,15 @@ function formatInlineMarkdown(raw: string): string {
 
 function formatInlineEmphasis(raw: string): string {
   // Why: Telegram has no <br> tag; a vertical tab is whitespace that emphasis can still span.
-  let out = escapeTelegramHtml(raw.replace(/ ?(?<!\\)<br\s*\/?> ?/gi, '\v'))
+  let out = escapeTelegramHtml(holdMarkdownEscapes(raw).replace(/ ?(?<!\\)<br\s*\/?> ?/gi, '\v'))
   // Why: CommonMark emphasis needs a delimiter that touches text, so `2 * 3 * 4` stays literal.
   out = out.replace(BOLD, '<b>$1</b>')
-  out = out.replace(/~~(?=\S)((?:(?!~~).)+)(?<=\S)~~/g, '<s>$1</s>')
-  out = out.replace(/(^|[\s(])\*(?=\S)([^*\n]+)(?<=\S)\*(?=$|[\s).,!?:;])/g, '$1<i>$2</i>')
-  out = out.replace(/(^|[\s(])_(?=\S)([^_\n]+)(?<=\S)_(?=$|[\s).,!?:;])/g, '$1<i>$2</i>')
-  return out.replaceAll('\v', '\n')
+  out = out.replace(/~~(?=\S)((?:(?!~~).)+)(?<=\S)~~/gs, '<s>$1</s>')
+  out = out.replace(/(^|[\s(])\*(?=\S)([^*]+)(?<=\S)\*(?=$|[\s).,!?:;])/g, '$1<i>$2</i>')
+  out = out.replace(/(^|[\s(])_(?=\S)([^_]+)(?<=\S)_(?=$|[\s).,!?:;])/g, '$1<i>$2</i>')
+  // Why: each pass above matches on its own, so their tags can overlap.
+  const nested = nestEmphasisTags(out).replaceAll('\v', '\n')
+  return releaseMarkdownEscapes(nested, escapeTelegramHtml)
 }
 
 function parseTableRow(line: string): string[] {
@@ -125,7 +129,38 @@ function formatTableAsCards(headerLine: string, bodyLines: readonly string[]): s
   return cards.join('\n\n')
 }
 
-export function markdownToTelegramHtml(markdown: string): string {
+const BLOCK_LINE = /^\s*(?:$|>|#{1,6}(?:\s|$)|[-*+]\s|\d+[.)]\s)/
+const DIVIDER_LINE = /^\s*([-*_])(?:[ \t]*\1){2,}[ \t]*$/
+
+/** Past the last line of the paragraph at `start`: bold text, links and code can wrap across its lines. */
+function paragraphEnd(lines: readonly string[], start: number): number {
+  let end = start + 1
+  if (DIVIDER_LINE.test(lines[start] ?? '')) {
+    return end
+  }
+  while (
+    end < lines.length &&
+    !BLOCK_LINE.test(lines[end] ?? '') &&
+    !DIVIDER_LINE.test(lines[end] ?? '') &&
+    !readFencedCodeBlock(lines, end) &&
+    !isTableDelimiterRow(lines[end] ?? '', lines[end + 1] ?? '')
+  ) {
+    end += 1
+  }
+  return end
+}
+
+/** A quote's inside, formatted. Telegram allows no code block in a quote, so the quote closes around it. */
+function formatQuote(quoted: string): string {
+  return markdownToTelegramHtml(quoted, true)
+    .split(/(<pre>.*?<\/pre>)/s)
+    .map((part) => part.trim())
+    .filter(Boolean)
+    .map((part) => (part.startsWith('<pre>') ? part : `<blockquote>${part}</blockquote>`))
+    .join('\n')
+}
+
+export function markdownToTelegramHtml(markdown: string, inQuote = false): string {
   const lines = markdown.replace(/\r\n?/g, '\n').split('\n')
   const blocks: string[] = []
   let i = 0
@@ -159,13 +194,14 @@ export function markdownToTelegramHtml(markdown: string): string {
       i = j
       continue
     }
-    if (/^\s*>\s?/.test(line)) {
+    // Telegram has no quote inside a quote; a deeper one keeps its `>`.
+    if (!inQuote && /^\s*>\s?/.test(line)) {
       const quoteLines: string[] = []
       while (i < lines.length && /^\s*>\s?/.test(lines[i] ?? '')) {
-        quoteLines.push(formatInlineMarkdown((lines[i] ?? '').replace(/^\s*>\s?/, '')))
+        quoteLines.push((lines[i] ?? '').replace(/^\s*>\s?/, ''))
         i += 1
       }
-      blocks.push(`<blockquote>${quoteLines.join('\n')}</blockquote>`)
+      blocks.push(formatQuote(quoteLines.join('\n')))
       continue
     }
     const heading = /^#{1,6}\s+(.+)$/.exec(line)
@@ -177,12 +213,15 @@ export function markdownToTelegramHtml(markdown: string): string {
     const bullet = /^(\s*)[-*+]\s+(.+)$/.exec(line)
     if (bullet) {
       const indent = ' '.repeat(Math.min((bullet[1] ?? '').length, 4))
-      blocks.push(`${indent}• ${formatInlineMarkdown(bullet[2] ?? '')}`)
-      i += 1
+      const end = paragraphEnd(lines, i)
+      const text = [bullet[2] ?? '', ...lines.slice(i + 1, end)].join('\n')
+      blocks.push(`${indent}• ${formatInlineMarkdown(text)}`)
+      i = end
       continue
     }
-    blocks.push(formatInlineMarkdown(line))
-    i += 1
+    const end = paragraphEnd(lines, i)
+    blocks.push(formatInlineMarkdown(lines.slice(i, end).join('\n')))
+    i = end
   }
   return blocks.join('\n').trim()
 }

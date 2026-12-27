@@ -71,9 +71,10 @@ export async function sleepUntilPaused(
 ): Promise<WslMoveSleepResult> {
   let pending = workspaceIds
   for (let attempt = 1; ; attempt += 1) {
+    const pendingIds = new Set(pending)
     const slept = await deps.sleepWorkspaces(
       pending,
-      workspaceIds.filter((id) => !pending.includes(id))
+      workspaceIds.filter((id) => !pendingIds.has(id))
     )
     if (slept.failedWorktreeIds.length === 0 || attempt >= SLEEP_ATTEMPTS) {
       return slept

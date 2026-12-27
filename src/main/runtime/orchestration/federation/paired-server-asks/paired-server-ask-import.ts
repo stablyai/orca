@@ -287,8 +287,9 @@ export async function importPairedServerItem(
             teammate: asks.sharedHost === true
           }),
           admits: (to) => tookPart(db, item.conversationId, to),
-          keepLegacyAttachedRouting: true,
-          dropIfRunMissing: true
+          noSenderToRefuse: true,
+          dropIfRunMissing: true,
+          keepIfRefused: true
         },
         () => (db.peerMail.getPeerMailMessage(item.messageId) ? true : null)
       )

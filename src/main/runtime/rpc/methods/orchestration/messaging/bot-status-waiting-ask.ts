@@ -8,8 +8,8 @@ import { ORCA_SESSION_ADDRESS_PREFIX } from '../../../../../../shared/agent-sess
 import { BOT_ITEM_MAIL_ID_PREFIX } from '../../../../../../shared/bots/items/bot-item-note-runs'
 import { isOpenBotItemStatus } from '../../../../../../shared/bots/items/bot-items'
 import { BOT_ASK_WAIT_HOURS } from '../../../../../../shared/bots/requests/bot-request-card'
-import type { BotItemsRemote } from '../../../../../bots/bot-items-ops'
-import type { BotItemRecord } from '../../../../../bots/bot-items-schema'
+import type { BotItemsRemote } from '../../../../../bots/items/bot-items-ops'
+import type { BotItemRecord } from '../../../../../bots/items/bot-items-schema'
 import type { OrchestrationDb } from '../../../../orchestration/db/orchestration-db'
 import { OrchestrationError } from '../../../../orchestration/orchestration-error'
 
@@ -34,7 +34,7 @@ export function sessionMailboxes(db: OrchestrationDb, handles: readonly string[]
   const ids = handles.map((handle) => handle.slice(ORCA_SESSION_ADDRESS_PREFIX.length))
   const runs = ids.flatMap((id) =>
     isOrcaSessionId(id)
-      ? db
+      ? db.runs
           .runsBoundToCoordinator({ orcaSessionId: id, paneKey: null, terminalHandle: null })
           .map((run) => `run:${run.id}`)
       : []

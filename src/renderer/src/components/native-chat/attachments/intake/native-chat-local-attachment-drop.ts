@@ -14,19 +14,19 @@ import {
   nativeChatAttachmentOwnerChangedNotice,
   nativeChatAttachmentUnreadableNotice
 } from './native-chat-attachment-notices'
-import type { NativeChatAttachmentOwner } from '../uploads/native-chat-attachment-owner'
+import type { NativeChatAttachmentOwner } from '@/store/native-chat/attachments/native-chat-attachment-owner'
 import {
   stageNativeChatDraftFile,
   startNativeChatStagedUploads
-} from '../../drafts/native-chat-draft-attachment-staging'
+} from '@/store/native-chat/drafts/native-chat-draft-attachment-staging'
 import {
   BOT_GROUP_DRAFT_SCOPE_PREFIX,
   BOT_ITEM_COMMENT_DRAFT_SCOPE_PREFIX,
   structuredAgentSessionDraftScopeKey
-} from '../../drafts/native-chat-draft-scope'
+} from '@/store/native-chat/drafts/native-chat-draft-scope'
 import { DRAG_TEMP_COPY_TIMEOUT_MS } from '../../../../../../shared/file-import/native-file-drop-preparation'
 import { isAgentInlineImagePath } from '../../../../../../shared/native-chat/input/composer/agent-inline-image-types'
-import { nativeChatPendingAttachmentScope } from '../chips/native-chat-pending-attachment-scopes'
+import { nativeChatPendingAttachmentScope } from '@/store/native-chat/attachments/native-chat-pending-attachment-scopes'
 import type {
   NativeChatAttachmentFocusOptions,
   NativeChatResolvedPathOptions

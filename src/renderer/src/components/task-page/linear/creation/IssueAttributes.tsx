@@ -1,13 +1,13 @@
-import type { TaskPageComposerActionsModel } from '../../use-task-page-composer-actions'
+import type { TaskPageGroups } from '../../task-page-groups'
 import { Popover, PopoverTrigger, PopoverContent } from '@/components/ui/popover'
 import { useTranslate } from '@/i18n/use-translate'
 import { linearLabelCountLabel } from './linear-attribute-count-labels'
 import { ChevronDown, LoaderCircle, Check, UserRound, FolderKanban, Tag } from 'lucide-react'
 import { LinearPriorityIcon } from '@/components/task-page/linear/issues/linear-priority-icon'
 export function TaskPageLinearIssueAttributes({
-  model
+  groups
 }: {
-  model: TaskPageComposerActionsModel
+  groups: Pick<TaskPageGroups, 'newLinearIssue'>
 }): React.JSX.Element | null {
   const t = useTranslate()
   const {
@@ -27,7 +27,7 @@ export function TaskPageLinearIssueAttributes({
     newLinearStates,
     newLinearMembers,
     newLinearLabels
-  } = model
+  } = groups.newLinearIssue
   return (
     <div className="flex flex-wrap items-center gap-2 border-t border-border/40 pt-4 mt-2">
       <Popover>

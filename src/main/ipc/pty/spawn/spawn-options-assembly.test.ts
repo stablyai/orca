@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import * as gitBash from '../../../pty/shell-startup/git-bash'
 import { assemblePtySpawnLaunchOptions } from './spawn-options-assembly'
+import { FLOATING_TERMINAL_WORKTREE_ID } from '../../../../shared/workspace/identity/floating-workspace-id'
 import { setAgentFullAccessPolicy } from '../../../../shared/agent-launch/permissions/agent-full-access-policy'
 
 const assemble = (overrides: Partial<Parameters<typeof assemblePtySpawnLaunchOptions>[0]> = {}) =>
@@ -45,6 +46,23 @@ afterEach(() => {
   vi.restoreAllMocks()
   vi.unstubAllEnvs()
 })
+
+it.each([
+  [FLOATING_TERMINAL_WORKTREE_ID, true, false],
+  ['repo::/worktree', true, true],
+  ['folder:/workspace', true, true],
+  ['repo::/worktree', false, false]
+])(
+  'isolates shell history for %s with the setting %s: %s',
+  async (worktreeId, setting, expected) => {
+    const { spawnOptions } = await assemble({
+      args: { cols: 80, rows: 24, worktreeId },
+      launchCommand: undefined,
+      historyIsolationEnabled: setting
+    })
+    expect(spawnOptions.historyIsolationEnabled).toBe(expected)
+  }
+)
 
 describe('a team that blocks full access', () => {
   it('starts no agent with it, even when the rule arrives while the launch is prepared', async () => {

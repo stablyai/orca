@@ -15,31 +15,19 @@ import {
 } from './native-chat-visual-frame-messages'
 import { NATIVE_CHAT_VISUAL_STORAGE_SCRIPT } from './native-chat-visual-storage'
 import { nativeChatVisualThemeCss, type NativeChatVisualTheme } from './native-chat-visual-theme'
-export { nativeChatVisualThemeCss, type NativeChatVisualTheme } from './native-chat-visual-theme'
+export type { NativeChatVisualTheme } from './native-chat-visual-theme'
 export {
-  NATIVE_CHAT_VISUAL_DRAFT_PROMPT_TYPE,
-  NATIVE_CHAT_VISUAL_MAX_HEIGHT,
-  NATIVE_CHAT_VISUAL_MAX_PROMPT_LENGTH,
-  NATIVE_CHAT_VISUAL_MIN_HEIGHT,
-  NATIVE_CHAT_VISUAL_OPEN_LINK_TYPE,
-  NATIVE_CHAT_VISUAL_PING_TYPE,
   NATIVE_CHAT_VISUAL_PONG_TIMEOUT_MS,
-  NATIVE_CHAT_VISUAL_PONG_TYPE,
-  NATIVE_CHAT_VISUAL_READER_SCROLL_TYPE,
-  NATIVE_CHAT_VISUAL_SIZE_TYPE,
-  NATIVE_CHAT_VISUAL_THEME_TYPE,
   clampNativeChatVisualHeight,
   nativeChatVisualPingMessage,
   nativeChatVisualThemeMessage,
   readNativeChatVisualFrameMessage,
-  readNativeChatVisualPong,
-  type NativeChatVisualFrameMessage
+  readNativeChatVisualPong
 } from './native-chat-visual-frame-messages'
 
 export {
   NATIVE_CHAT_VISUAL_CDN_ORIGINS,
   NATIVE_CHAT_VISUAL_CSP,
-  NATIVE_CHAT_VISUAL_HOST_CSP,
   nativeChatVisualIsolatedCsp
 } from './native-chat-visual-csp'
 
@@ -48,6 +36,7 @@ const INERT_BASE = '<base href="about:srcdoc">'
 
 /** Frame names carry this prefix so the main process registers them before content runs. */
 export const NATIVE_CHAT_VISUAL_FRAME_NAME_PREFIX = 'orca-chat-visual:'
+
 
 /** Theme variables a visual may style against: the plugin panel set plus the chart series. */
 export const NATIVE_CHAT_VISUAL_THEME_TOKENS = [
@@ -274,3 +263,4 @@ ${scriptOpen}${NATIVE_CHAT_VISUAL_STORAGE_SCRIPT}${bootstrapScript(args.channel)
 </head>
 ${args.html}`
 }
+

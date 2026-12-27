@@ -3,6 +3,7 @@ import type { PendingPromptOption } from '../../shared/agent-status/contracts/ag
 import type { LarkCardText } from './lark-card-words'
 import type { Bot } from '../../shared/bot-types'
 import type { LarkAppCredential } from './lark-credential-store'
+import type { LarkUnaskedMessage } from './lark-message-triggers'
 import type { LarkStateStore } from './lark-state-store'
 import type { LarkInboundMessageEvent } from './lark-ws-events'
 
@@ -46,7 +47,13 @@ export type LarkRouterDeps = {
   getBot: (botId: string) => Bot | null
   /** A bot's message as the person our own assistant wrote it for, if it did. */
   asAsker?: (event: LarkInboundMessageEvent) => Promise<LarkInboundMessageEvent>
+  /** Whether an event that came late is for a message recalled since. */
+  isMessageGone?: (event: LarkInboundMessageEvent) => Promise<boolean>
   onAuthorizedMessage: (routed: LarkRoutedMessage) => Promise<void>
+  /** A person's group message that asked the bot nothing; automations may start on it. */
+  onUnaskedMessage?: (heard: LarkUnaskedMessage) => Promise<void>
+  /** Whether a chat on this host answers the conversation. */
+  hasChat?: (externalId: string) => boolean
   sendNotice: (
     app: LarkAppCredential,
     event: LarkInboundMessageEvent,

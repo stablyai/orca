@@ -53,6 +53,13 @@ export class TerminalShellLifecycleScanner {
   private readonly promptPhase = new TerminalShellPromptPhase()
   private readonly inputModes = new TerminalArmedInputModes()
 
+  constructor(private shellMarksSeenState = false) {}
+
+  /** Any OSC 133 mark, ever: this scanner's own D handling covers that shell. */
+  get shellMarksSeen(): boolean {
+    return this.shellMarksSeenState
+  }
+
   get owner(): TerminalOwner | undefined {
     return this.ownerState
   }
@@ -144,6 +151,7 @@ export class TerminalShellLifecycleScanner {
         continue
       }
       if (oscPayload !== undefined) {
+        this.shellMarksSeenState = true
         const marker = oscPayload[0]
         this.promptPhase.observe(oscPayload, markersBefore)
         if (marker === 'C') {

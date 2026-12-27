@@ -26,6 +26,8 @@ type UnsavedEditScope = Pick<
 > & {
   /** The environment the moved files open under on this desktop: their editor ids name it. */
   destinationEnvironmentId: string
+  /** Texts to leave out, by the workspace key they are saved under. */
+  leavesOut?: (owner: string, text: PersistedOpenFile) => boolean
 }
 
 /**
@@ -54,7 +56,7 @@ export function wslMoveUnsavedEdits(
       ? files.filter((file) => file.readOnly !== true && !holdsUnsavedText(file))
       : []
     const texts = [...unsavedDraftFiles(files), ...savedFiles]
-      .filter((file) => !isHostBoundOpenFile(file))
+      .filter((file) => !isHostBoundOpenFile(file) && !scope.leavesOut?.(owner, file))
       .map((file) => ({
         ...file,
         filePath: scope.path(file.filePath),
@@ -68,7 +70,7 @@ export function wslMoveUnsavedEdits(
   return edits
 }
 
-const isHostSessionSeeded = ({ rewrittenStores }: Pick<WslMoveCutover, 'rewrittenStores'>) =>
+export const isHostSessionSeeded = ({ rewrittenStores }: Pick<WslMoveCutover, 'rewrittenStores'>) =>
   rewrittenStores.includes(WSL_MOVE_HOST_SESSION_SEED_STORE_ID)
 
 function currentUnsavedEdits(

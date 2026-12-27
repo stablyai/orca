@@ -63,6 +63,10 @@ export function resolveDeclarationNode(captureNode: Node): Node {
   if (namespaceOwner?.type === 'internal_module' || namespaceOwner?.type === 'module') {
     current = namespaceOwner
   }
+  // CommonJS exports (`exports.find = ...`, `module.exports.find = ...`) name an assignment through its target.
+  if (current.type === 'member_expression' && current.parent?.type === 'assignment_expression') {
+    current = current.parent
+  }
   // Ruby `attr_accessor :name` lists its symbols inside the macro call's `argument_list`.
   if (current.type === 'argument_list' && current.parent?.type === 'call') {
     current = current.parent
@@ -163,8 +167,15 @@ export function classifyDocumentSymbolKind(declNode: Node): DocumentSymbolKindNa
   if (isEnumMember(declNode)) {
     return 'constant'
   }
-  if (parentType === 'variable_declarator') {
-    const valueType = declNode.childForFieldName('value')?.type ?? ''
+  if (
+    parentType === 'variable_declarator' ||
+    parentType === 'assignment_expression' ||
+    parentType === 'pair'
+  ) {
+    const value = declNode.childForFieldName(
+      parentType === 'assignment_expression' ? 'right' : 'value'
+    )
+    const valueType = value?.type ?? ''
     if (/function|arrow/.test(valueType)) {
       return 'function'
     }

@@ -31,10 +31,6 @@ export function getSystemLanguageDetection(
   return snapshot
 }
 
-export function resetSystemLanguageDetectionForTests(): void {
-  snapshot = undefined
-}
-
 function readNativeLanguageDetection(env: AppEnvironment): UiLanguageDetection | null {
   try {
     const preferences = env.getPreferredSystemLanguages?.() ?? []

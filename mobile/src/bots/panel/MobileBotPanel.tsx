@@ -13,7 +13,7 @@ import {
 } from '../../../../src/shared/bots/bot-item-groups'
 import { usePhonePanelNeedsYouAsks } from '../items/phone-needs-you-asks'
 import type { BotItem } from '../../../../src/shared/bots/items/bot-items'
-import type { BotChatTreeWorker } from '../../../../src/shared/bots/bot-chat-tree'
+import type { BotChatTreeWorker } from '../../../../src/shared/bots/chat-tree/bot-chat-tree'
 import { OptionPager } from '../../components/bottom-drawer/BottomDrawer'
 import { BottomDrawerModalHost } from '../../components/bottom-drawer/bottom-drawer-modal-host'
 import { TransientToast, useTransientToast } from '../../components/feedback/TransientToast'
@@ -90,8 +90,9 @@ export function MobileBotPanel(props: {
   treeActions: BotChatTreeActions
   /** Opens the room a group member's chat is answered in, over the page. */
   onOpenRoom: (room: MobileGroupRoomTarget) => void
-  /** Opens an item's chat, or another chat of its agent by id; the panel closes first. */
-  onOpenItemChat: (item: BotItem, chatId?: string) => void
+  /** Opens an item's chat, or another chat of its agent by id; the panel closes first. `from` is what
+   *  Back reopens; null docked, where the chat shows beside the item. */
+  onOpenItemChat: (item: BotItem, chatId: string | undefined, from: BotPanelOpen | null) => void
   /** Opens a file an item links or comments on; Links chips and shared-bot teammates stay confined. */
   onOpenFile: BotPanelOpenFile
   home: Parameters<typeof MobileBotSettingsTab>[0]['home']
@@ -343,6 +344,12 @@ export function MobileBotPanel(props: {
   })
   const fileOpener: BotItemFileOpener = (path, options) =>
     props.onOpenFile(path, showToast, () => shownRef.current && frontRef.current === front, options)
+  const openItemChat = (item: BotItem, chatId?: string) => {
+    const from: BotPanelOpen = shownItem
+      ? { ...('item' in props.open ? props.open : {}), item: shownItem.uid }
+      : { tab: 'items' }
+    props.onOpenItemChat(item, chatId, props.docked ? null : from)
+  }
   const pageNode =
     page === 'settings' ? (
       <SheetPageScroll style={styles.scroll}>
@@ -386,7 +393,7 @@ export function MobileBotPanel(props: {
         direct={direct}
         onBack={pager.close}
         setSheet={setSheet}
-        onOpenChat={props.onOpenItemChat}
+        onOpenChat={openItemChat}
         onOpenWorker={openWorker}
         onOpenFile={fileOpener}
         onCommentBoxHeight={setBoxHeight}
@@ -417,7 +424,7 @@ export function MobileBotPanel(props: {
           onSelect={
             tab === 'items' && !shownItem ? (item) => setSelected(new Set([item.uid])) : null
           }
-          onOpenChat={props.onOpenItemChat}
+          onOpenChat={openItemChat}
           move={async (moved, to, reason) => clearOnWrite(await moves.move(moved, to, reason))}
           snooze={async (snoozed, until) => clearOnWrite(await moves.snooze(snoozed, until))}
         />
