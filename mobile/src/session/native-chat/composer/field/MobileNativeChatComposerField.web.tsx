@@ -1,5 +1,5 @@
 import { Editor } from '@tiptap/core'
-import { TextSelection } from '@tiptap/pm/state'
+import { NodeSelection, TextSelection } from '@tiptap/pm/state'
 import type { EditorView } from '@tiptap/pm/view'
 import { useEffectEvent, useLayoutEffect, useRef, useState } from 'react'
 import { flushSync } from 'react-dom'
@@ -134,6 +134,16 @@ export function MobileNativeChatComposerField(props: MobileNativeChatComposerFie
       return true
     }
     const key = DELETE_KEYS[event.inputType]
+    if (
+      key === 'Backspace' &&
+      event.cancelable &&
+      !view.composing &&
+      view.state.selection instanceof NodeSelection &&
+      isAndroidUserAgent()
+    ) {
+      // Gboard can collapse a selected pill to its trailing caret before selectionchange arrives.
+      flushDomObserver(view)
+    }
     const block =
       event.cancelable &&
       ((editable === false && !view.composing) ||

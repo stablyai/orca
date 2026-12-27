@@ -13,7 +13,7 @@ if (!parentPort) {
 const port = parentPort
 
 port.on('message', (request: PdfTextWorkerRequest) => {
-  void pdfText(request.data).then(
+  void pdfText(request.data, request.cMapUrl).then(
     ({ text, pages }) => {
       const response: PdfTextWorkerResponse = { id: request.id, ok: true, text, pages }
       port.postMessage(response)

@@ -4,7 +4,10 @@
 import { filledInText } from './google-pdf-filled-in-text'
 
 /** Each page's text and what was filled in on it, pages separated by a marked line. */
-export async function pdfText(data: Uint8Array): Promise<{ text: string; pages: number }> {
+export async function pdfText(
+  data: Uint8Array,
+  cMapUrl: string
+): Promise<{ text: string; pages: number }> {
   // The reader runs its worker in this thread when the worker's module is already loaded.
   if (!Reflect.has(globalThis, 'pdfjsWorker')) {
     Reflect.set(globalThis, 'pdfjsWorker', await import('pdfjs-dist/legacy/build/pdf.worker.mjs'))
@@ -12,6 +15,7 @@ export async function pdfText(data: Uint8Array): Promise<{ text: string; pages: 
   const pdfjs = await import('pdfjs-dist/legacy/build/pdf.mjs')
   const task = pdfjs.getDocument({
     data,
+    cMapUrl,
     disableFontFace: true,
     useSystemFonts: false,
     verbosity: 0
