@@ -34,6 +34,12 @@ export const CLAUDE_MCP_SERVERS_INITIALIZE_DELIVERY: ClaudeCliFlag = {
   firstVersion: '2.1.326'
 }
 
+/** A plugin module may rewrite the settings one session runs under; the oldest build checked. */
+export const CLAUDE_SETTINGS_READ_MOD: ClaudeCliFlag = {
+  option: 'settings.read',
+  firstVersion: '2.1.325'
+}
+
 export const CLAUDE_EFFORT_FLAG: ClaudeCliFlag = {
   option: '--effort',
   firstVersion: '2.1.38'

@@ -201,29 +201,3 @@ describe('Windows Claude-compatible hook ownership', () => {
     }
   )
 })
-
-it('replaces an installed PostToolUse hook with one that skips MCP tools, and an older Orca restores it', () => {
-  const hookFor = (): HookCommandConfig => ({
-    type: 'command',
-    command: '/bin/sh "/home/dev/.orca/agent-hooks/claude-hook.sh"'
-  })
-  const mine = { matcher: 'mcp__.*', hooks: [{ type: 'command' as const, command: 'mine.sh' }] }
-  const install = (config: HooksConfig, version: string | null): HooksConfig =>
-    applyManagedHooks(config, hookFor, 'claude-hook.sh', getClaudeManagedHookPlan(version), true)
-  const matchers = (config: HooksConfig) =>
-    config.hooks?.PostToolUse?.map((definition) => definition.matcher)
-
-  const before = install({ hooks: { PostToolUse: [mine] } }, '2.1.324')
-  expect(matchers(before)).toEqual(['mcp__.*', '*'])
-  const after = install(before, '2.1.325')
-  const [own, managed, ...rest] = after.hooks?.PostToolUse ?? []
-  expect([own, rest]).toEqual([mine, []])
-  const matches = (tool: string) => new RegExp(managed?.matcher ?? '').test(tool)
-  expect(['Bash', 'Monitor', 'mcp', 'mcp_tool'].filter(matches)).toEqual([
-    'Bash',
-    'Monitor',
-    'mcp_tool'
-  ])
-  expect(matches('mcp__player__play')).toBe(false)
-  expect(matchers(install(after, null))).toEqual(['mcp__.*', '*'])
-})

@@ -7,7 +7,6 @@ import {
   pluginHookWanted,
   runPluginHook
 } from '../../plugins/hooks/plugin-hook-dispatch'
-import { noteReportedClaudeMcpCall, readBatchedClaudeMcpCalls } from './claude-batched-mcp-calls'
 import { readAgentToolCall, type AgentToolCallOwner } from './agent-tool-call-reader'
 
 /** Sent by hook scripts that print Orca's answer as Claude Code's PreToolUse decision. */
@@ -41,20 +40,11 @@ export async function answerAgentToolPluginHooks(
   if (!wantsBefore && !pluginHookWanted('agent.tool.after')) {
     return null
   }
-  if (source === 'claude' && owner.hookEventName === 'PostToolBatch') {
-    for (const { payload } of await readBatchedClaudeMcpCalls(body, owner)) {
-      notifyPluginHook('agent.tool.after', payload)
-    }
-    return null
-  }
   const call = readAgentToolCall(source, body, owner)
   if (!call) {
     return null
   }
   if (call.phase === 'after') {
-    if (source === 'claude') {
-      noteReportedClaudeMcpCall(call)
-    }
     notifyPluginHook('agent.tool.after', call.payload)
     return null
   }

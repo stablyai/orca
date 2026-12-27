@@ -1,4 +1,5 @@
 import type { Options as ClaudeAgentSdkOptions } from '@anthropic-ai/claude-agent-sdk'
+import { ensureClaudeMcpAppResultsPlugin } from '../mcp-apps/claude-mcp-app-results-plugin'
 import type {
   ClaudeStreamJsonConnection,
   ClaudeStreamJsonLaunch
@@ -15,6 +16,7 @@ import {
   CLAUDE_PLUGIN_DIR_FLAG,
   CLAUDE_PLUGIN_DIRS_ENV,
   CLAUDE_PROMPT_SUGGESTIONS_PAUSE_CONTROL,
+  CLAUDE_SETTINGS_READ_MOD,
   CLAUDE_THINKING_DISPLAY_FLAG,
   type ClaudeCliFlag,
   type ClaudeCliFlagCheck,
@@ -34,6 +36,8 @@ export type ClaudeLaunchFlags = {
   /** Managed settings refused these at an earlier start, so this one leaves them out. */
   refused: { envToDelete: string[]; mcpConfig: boolean }
   mcpServersDelivery: ClaudeMcpServersDelivery
+  /** The mod that keeps MCP App results whole, where this CLI takes it. */
+  appResultsPluginDir: string | null
 }
 
 type ClaudeMcpServersDelivery = NonNullable<ClaudeAgentSdkOptions['mcpServersDelivery']>
@@ -128,12 +132,18 @@ export async function resolveClaudeLaunchFlags(
     )) === 'supported'
   const refused = async (flag: ClaudeCliFlag) =>
     (await check(flag, CLAUDE_CACHED_FLAG_CHECK_BUDGET_MS, false)) === 'unsupported'
-  const [pluginDirsEnvRefused, mcpConfigRefused, mcpServersDelivery] = await Promise.all([
-    refused(CLAUDE_PLUGIN_DIRS_ENV),
-    refused(CLAUDE_MCP_CONFIG_FLAG),
-    claudeMcpServersDelivery(check)
-  ])
+  const [pluginDirsEnvRefused, mcpConfigRefused, mcpServersDelivery, readsSettings] =
+    await Promise.all([
+      refused(CLAUDE_PLUGIN_DIRS_ENV),
+      refused(CLAUDE_MCP_CONFIG_FLAG),
+      claudeMcpServersDelivery(check),
+      check(CLAUDE_SETTINGS_READ_MOD, CLAUDE_CACHED_FLAG_CHECK_BUDGET_MS, false)
+    ])
   return {
+    appResultsPluginDir:
+      readsSettings === 'supported' && (await claudeTakesPluginDirs(deps.cliFlags, launch))
+        ? await ensureClaudeMcpAppResultsPlugin()
+        : null,
     refused: {
       envToDelete: pluginDirsEnvRefused ? [CLAUDE_PLUGIN_DIRS_ENV.option] : [],
       mcpConfig: mcpConfigRefused

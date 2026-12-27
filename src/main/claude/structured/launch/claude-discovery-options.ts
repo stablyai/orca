@@ -9,7 +9,7 @@ export const CLAUDE_DEFAULT_SETTING_SOURCES = ['user', 'project', 'local'] as co
  *  except its thinking-display default, which the configured ones override. */
 export type ClaudeDiscoveryOptions = {
   additionalDirectories: string[]
-  /** Only the visuals plugin; absent when it doesn't load, as the SDK's default. */
+  /** Orca's own plugins; absent when none loads, as the SDK's default. */
   plugins?: { type: 'local'; path: string }[]
   settingSources: (typeof CLAUDE_DEFAULT_SETTING_SOURCES)[number][]
   extraArgs: Record<string, string | null>
@@ -22,8 +22,13 @@ export function claudeDiscoveryOptions(input: {
    *  chat's own scratch folder, for its launch only, which holds the chat's output, not skills. */
   visuals?: { pluginDir: string | null; scratchDirectory?: string } | null
   linkedRoot?: NativeChatSkillRoot | null
+  /** For a launch only: it adds no command or skill. */
+  appResultsPluginDir?: string | null
 }): ClaudeDiscoveryOptions {
   const configured = claudeStructuredLaunchArgs(input.configuredArgs)
+  const pluginDirs = [input.visuals?.pluginDir, input.appResultsPluginDir].flatMap(
+    (dir) => dir || []
+  )
   return {
     additionalDirectories: [
       ...configured.additionalDirectories,
@@ -32,8 +37,8 @@ export function claudeDiscoveryOptions(input: {
       // later ones (checked on 2.1.319), and it holds no project settings, plugins or commands.
       ...(input.linkedRoot ? [input.linkedRoot.pluginDir] : [])
     ],
-    ...(input.visuals?.pluginDir
-      ? { plugins: [{ type: 'local' as const, path: input.visuals.pluginDir }] }
+    ...(pluginDirs.length > 0
+      ? { plugins: pluginDirs.map((path) => ({ type: 'local' as const, path })) }
       : {}),
     settingSources: [...CLAUDE_DEFAULT_SETTING_SOURCES],
     extraArgs: configured.extraArgs

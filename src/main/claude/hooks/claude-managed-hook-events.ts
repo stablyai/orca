@@ -98,12 +98,6 @@ export const CLAUDE_MANAGED_EVENTS = [
   CLAUDE_POST_TOOL_BATCH_EVENT
 ] as const
 
-// Claude strips an MCP App's results of their data when a PostToolUse hook matches the tool, so the
-// batch reports MCP calls instead. No lookahead: other agents read this file with other regex engines.
-const NOT_MCP_MATCHER = '^([^m]|m[^c]|mc[^p]|mcp[^_]|mcp_[^_])'
-// The oldest build checked to run app calls and to record each result before PostToolBatch.
-const MCP_RESULTS_IN_BATCH_FROM = '2.1.325'
-
 export type ManagedHookEvent = {
   eventName: string
   definition: Omit<HookDefinition, 'hooks'>
@@ -134,13 +128,8 @@ export function getClaudeManagedHookPlan(
   const retire = versionKnown
     ? CLAUDE_MANAGED_EVENTS.filter((event) => !install.includes(event))
     : []
-  const batchReportsMcp = claudeVersionReaches(claudeVersion, MCP_RESULTS_IN_BATCH_FROM)
   return {
-    install: install.map((event) =>
-      batchReportsMcp && event.eventName === 'PostToolUse'
-        ? { eventName: event.eventName, definition: { matcher: NOT_MCP_MATCHER } }
-        : event
-    ),
+    install,
     retire,
     statusLine: claudeKnowsStatusLine(claudeVersion) ? 'install' : 'retire',
     // Claude holds the model request for a blocking prompt hook; an unknown version keeps any installed async choice.

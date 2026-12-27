@@ -42,7 +42,7 @@ const AFTER_EVENTS = new Set([
 /** The hook event status ingestion accepted; plugins see only calls from the pane's owner. */
 export type AgentToolCallOwner = Pick<
   AgentHookEventPayload,
-  'paneKey' | 'worktreeId' | 'hookEventName' | 'providerSession' | 'toolAgentId'
+  'paneKey' | 'worktreeId' | 'hookEventName'
 >
 
 export type AgentToolCall = {
@@ -192,22 +192,19 @@ function readToolFields(
   }
 }
 
-export function readHookPayload(body: unknown): Record<string, unknown> | null {
-  const rawPayload = record(body)?.payload
-  try {
-    return record(typeof rawPayload === 'string' ? parseAgentHookJson(rawPayload) : rawPayload)
-  } catch {
-    return null
-  }
-}
-
 /** The tool call an accepted hook post reports, across agents' field names; null otherwise. */
 export function readAgentToolCall(
   source: AgentHookSource,
   body: unknown,
   owner: AgentToolCallOwner
 ): AgentToolCall | null {
-  const hook = readHookPayload(body)
+  const rawPayload = record(body)?.payload
+  let hook: Record<string, unknown> | null = null
+  try {
+    hook = record(typeof rawPayload === 'string' ? parseAgentHookJson(rawPayload) : rawPayload)
+  } catch {
+    return null
+  }
   if (!hook) {
     return null
   }

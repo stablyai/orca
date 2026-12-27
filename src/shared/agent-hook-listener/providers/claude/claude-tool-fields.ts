@@ -10,31 +10,12 @@ import {
   deriveInteractivePrompt,
   extractToolResponseText
 } from '../../interactive-tool'
-import { isPlainRecord } from '../../../validation/plain-record'
 import { readLastAssistantFromTranscript } from '../../transcript-lines'
-
-/** A batch's last call when it is an MCP call that ran, which Orca's PostToolUse hook skips. A refusal
- *  or an error is plain text; a result is content blocks, or its structured content as JSON. */
-function lastBatchedMcpCall(hookPayload: Record<string, unknown>): Record<string, unknown> | null {
-  const calls = hookPayload.tool_calls
-  const call: unknown = Array.isArray(calls) ? calls.at(-1) : undefined
-  if (!isPlainRecord(call) || !readString(call, 'tool_name')?.startsWith('mcp__')) {
-    return null
-  }
-  const response = call.tool_response
-  return Array.isArray(response) || (typeof response === 'string' && response.startsWith('{'))
-    ? { ...hookPayload, ...call }
-    : null
-}
 
 export function extractClaudeToolFields(
   eventName: unknown,
   hookPayload: Record<string, unknown>
 ): ToolSnapshot {
-  if (eventName === 'PostToolBatch') {
-    const call = lastBatchedMcpCall(hookPayload)
-    return call ? extractClaudeToolFields('PostToolUse', call) : {}
-  }
   const update: ToolSnapshot = {}
   if (eventName === 'PostToolUseFailure') {
     Object.assign(update, clearActiveToolFieldsUpdate())

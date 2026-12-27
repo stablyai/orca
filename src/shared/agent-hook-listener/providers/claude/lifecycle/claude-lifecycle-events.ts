@@ -162,6 +162,6 @@ export function buildClaudeCachedLeadStatusPayload(
   // Repeat the turn stamp on all-clear so consumers pair it with the prior announcement.
   return buildClaudeStatusPayload(state, eventName, '', paneKey, hookPayload, {
     ...resolveClaudePaneStatus(state, paneKey, { ...lead, state: leadState }),
-    updateToolSnapshot: evidence.leadToolBatchEnded === true && leadState === 'working'
+    updateToolSnapshot: false
   })
 }
