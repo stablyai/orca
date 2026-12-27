@@ -16,6 +16,7 @@ import {
   useWorktreesToMoveFirst,
   WslDriveLinkedWorktrees
 } from './WslDriveLinkedWorktrees'
+import { WslDriveLinksOnWindows } from './WslDriveLinksOnWindows'
 import { WslDriveWorktreesInDistro } from './WslDriveWorktreesInDistro'
 import { repairWslDriveWorktrees } from './repair-wsl-drive-worktrees'
 import { isWslDriveLegacyGitRepo } from '../../../../shared/remote-runtime/wsl-hosts/wsl-hosts-setting'
@@ -82,6 +83,11 @@ export function WslDriveProjectGitRow({
   )
   if (!isWslDrive) {
     // Its distro is missing, but links on the Windows drive are still repairable without it.
+    if (resolution.status === 'resolved' && resolution.runtime.kind !== 'wsl') {
+      return isWindowsDrivePath(repoPath) ? (
+        <WslDriveLinksOnWindows key={projectId} projectId={projectId} />
+      ) : null
+    }
     return resolution.status === 'repair-required' && isWindowsDrivePath(repoPath)
       ? linkedWorktrees(resolution.repair.preferredRuntime.distro ?? 'WSL', true)
       : null

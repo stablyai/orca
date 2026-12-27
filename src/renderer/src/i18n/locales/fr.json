@@ -16429,7 +16429,8 @@
           "hashCopied": "Empreinte du contenu copiée",
           "hashCopyFailed": "Impossible de copier l’empreinte.",
           "readme": "Lire le README sur {{value0}}",
-          "installs": "Installations"
+          "installs": "Installations",
+          "webPage": "Voir sur orca.dev"
         },
         "PluginListEmptyStates": {
           "noFilterMatches": "Aucun plugin ne correspond à ces filtres",
@@ -27987,7 +27988,11 @@
       "openHere": "Ouvrir ici",
       "openHereFailed": "Certains fichiers n’ont pas pu être ouverts ici. Le texte est conservé.",
       "keptTitle": "{{workspace}} n’est pas listé pour le moment",
-      "keptUntilListed": "Votre texte non enregistré dans {{files}} est conservé et reviendra lorsqu’il sera de nouveau listé."
+      "keptUntilListed": "Votre texte non enregistré dans {{files}} est conservé et reviendra lorsqu’il sera de nouveau listé.",
+      "onlyInWindow": "Copiez votre texte non enregistré dans {{files}} avant de fermer cette fenêtre",
+      "copyText": "Copier le texte",
+      "copied": "Copié",
+      "copyFailed": "Impossible de copier le texte"
     },
     "richMarkdown": {
       "tooLarge": "Le fichier est plus volumineux que la limite de modification enrichie {{limit}}. Afficher le mode source à la place.",
