@@ -55,23 +55,44 @@ export function explicitGhHostname(args: readonly string[]): string | undefined 
   return undefined
 }
 
+function extractGhRepoHostname(value: string | undefined): string | undefined {
+  const trimmed = value?.trim()
+  if (!trimmed) {
+    return undefined
+  }
+  if (trimmed.includes('://')) {
+    try {
+      return new URL(trimmed).hostname || undefined
+    } catch {
+      return undefined
+    }
+  }
+  const parts = trimmed.split('/')
+  return parts.length === 3 && parts.every(Boolean) ? parts[0] : undefined
+}
+
 export function explicitGhRepoHostname(args: readonly string[]): string | undefined {
   for (let i = 0; i < args.length; i += 1) {
     let value: string | undefined
     if (args[i] === '--repo' || args[i] === '-R') {
       value = args[i + 1]
+      i += 1
     } else if (args[i].startsWith('--repo=')) {
       value = args[i].slice('--repo='.length)
+    } else if (args[i].startsWith('-R=')) {
+      value = args[i].slice('-R='.length)
+    } else if (args[i].startsWith('-R') && args[i].length > 2 && !args[i].startsWith('-R-')) {
+      value = args[i].slice(2)
     }
-    const parts = value?.trim().split('/')
-    if (parts?.length === 3 && parts.every(Boolean)) {
-      return parts[0]
+    const hostname = extractGhRepoHostname(value)
+    if (hostname) {
+      return hostname
     }
   }
   return undefined
 }
 
-/** Every host named in argv (`--hostname`, `--repo HOST/OWNER/REPO`, attached `-R…`), lowercased. */
+/** Every host named in argv (`--hostname`, `--repo HOST/OWNER/REPO`, URL `--repo`, attached `-R…`), lowercased. */
 export function collectGhArgvHostSignals(args: readonly string[]): string[] {
   const hosts: string[] = []
   for (let i = 0; i < args.length; i += 1) {
@@ -80,6 +101,7 @@ export function collectGhArgvHostSignals(args: readonly string[]): string[] {
       if (value) {
         hosts.push(value.toLowerCase())
       }
+      i += 1
       continue
     }
     if (args[i].startsWith('--hostname=')) {
@@ -92,6 +114,7 @@ export function collectGhArgvHostSignals(args: readonly string[]): string[] {
     let repoValue: string | undefined
     if (args[i] === '--repo' || args[i] === '-R') {
       repoValue = args[i + 1]
+      i += 1
     } else if (args[i].startsWith('--repo=')) {
       repoValue = args[i].slice('--repo='.length)
     } else if (args[i].startsWith('-R=')) {
@@ -100,9 +123,9 @@ export function collectGhArgvHostSignals(args: readonly string[]): string[] {
       // Attached -R values also participate in bound-account host checks.
       repoValue = args[i].slice(2)
     }
-    const parts = repoValue?.trim().split('/')
-    if (parts?.length === 3 && parts.every(Boolean)) {
-      hosts.push(parts[0].toLowerCase())
+    const hostname = extractGhRepoHostname(repoValue)
+    if (hostname) {
+      hosts.push(hostname.toLowerCase())
     }
   }
   return hosts
