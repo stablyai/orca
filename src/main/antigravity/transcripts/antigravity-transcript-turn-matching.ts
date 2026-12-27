@@ -10,6 +10,7 @@ import type {
   AgentJournalRenderItem
 } from '../../../shared/agent-session/journal/agent-session-journal-types'
 import type { StructuredAgentSessionHistoryJournal } from '../../native-chat/agent-session-wire/journal-ingress/structured-agent-session-journal-views'
+import { StaleHistoryError } from '../../native-chat/agent-session-wire/acquisition/structured-agent-session-history-catch-up-batch'
 import {
   matchesAntigravityAttachmentPromptText,
   matchesAntigravityPromptText,
@@ -308,7 +309,7 @@ export async function captureOptimisticJournalSnapshot<View>(
   signal.throwIfAborted()
   const after = await history.reads.physicalCursor(signal)
   if (physicalCursor.epoch !== after.epoch || physicalCursor.sequence !== after.sequence) {
-    throw new Error('stale-history')
+    throw new StaleHistoryError()
   }
   return { ...view, physicalCursor }
 }

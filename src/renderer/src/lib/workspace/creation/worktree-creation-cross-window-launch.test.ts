@@ -5,7 +5,7 @@ import {
   readNativeChatComposerDraft,
   updateNativeChatComposerDraft
 } from '@/store/native-chat/drafts/native-chat-composer-draft-store'
-import { deleteNativeChatComposerDraft } from '@/components/native-chat/drafts/native-chat-composer-draft-removal'
+import { deleteNativeChatComposerDraft } from '@/store/native-chat/drafts/native-chat-composer-draft-removal'
 import {
   getNativeChatStagedFilePaths,
   holdNativeChatStagedInput,
@@ -58,7 +58,7 @@ vi.mock('@/lib/agent-session/structured-agent-session-provisional-tab', () => ({
 }))
 
 vi.mock(
-  '@/components/native-chat/session/structured/delivery/structured-agent-session-message-sender',
+  '@/lib/agent-session/messaging/structured-delivery/structured-agent-session-message-sender',
   () => ({ sendStructuredAgentSessionMessage: mocks.sendQueued })
 )
 

@@ -80,7 +80,7 @@ describe('migrating per-agent allowances from an older build to per-computer swi
 
   function makeRuntime(db: OrchestrationDb): OrcaRuntimeService {
     const runtime = new OrcaRuntimeService(null)
-    vi.spyOn(runtime, 'readMachineName').mockReturnValue('Mac')
+    vi.spyOn(runtime.parts.host, 'readMachineName').mockReturnValue('Mac')
     vi.spyOn(runtime.bots, 'enabled').mockReturnValue(true)
     vi.spyOn(runtime.bots, 'list').mockReturnValue([
       makeTestBot({ id: 'a', name: 'A' }),

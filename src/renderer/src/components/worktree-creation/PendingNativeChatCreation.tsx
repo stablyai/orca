@@ -19,7 +19,7 @@ import {
 } from '@/lib/workspace/creation/pending-worktree-creation'
 import { shouldPreserveEditableFocus } from '@/lib/text-input/focus/editable-focus-preservation'
 import { NativeChatComposer } from '@/components/native-chat/composer/NativeChatComposer'
-import type { NativeChatComposerHandle } from '@/components/native-chat/composer/native-chat-composer-types'
+import type { NativeChatComposerHandle } from '@/store/native-chat/mounted-composers/native-chat-composer-handle'
 import type { NativeChatStructuredComposerTransport } from '@/components/native-chat/composer/submit/native-chat-structured-composer-transport'
 import { useNativeChatComposerError } from '@/components/native-chat/composer/controls/use-native-chat-composer-notice'
 import type { NativeChatComposerNotice } from '@/components/native-chat/composer/controls/native-chat-composer-notice'

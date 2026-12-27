@@ -18,7 +18,7 @@ import { nativeChatUploadDeliveryNoticeView } from '../../../attachments/uploads
 import {
   dismissStructuredAgentSessionPendingSend,
   retryStructuredAgentSessionPendingSend
-} from './structured-agent-session-message-sender'
+} from '@/lib/agent-session/messaging/structured-delivery/structured-agent-session-message-sender'
 import type {
   StructuredAgentSessionPendingSend,
   StructuredAgentSessionUploadFailureReason

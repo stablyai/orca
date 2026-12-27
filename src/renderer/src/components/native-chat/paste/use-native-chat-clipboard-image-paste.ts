@@ -4,7 +4,7 @@ import { releaseBrowserAttachmentFiles } from '@/lib/files/drop/browser-attachme
 import {
   chipScopes,
   pendingClipboardImages
-} from '../attachments/chips/native-chat-pending-attachment-scopes'
+} from '@/store/native-chat/attachments/native-chat-pending-attachment-scopes'
 import {
   capturePaneAttachmentDestination,
   resolveNativeChatRuntimeSessionAttachmentOwner,

@@ -2,7 +2,7 @@ import { acceptedAgentStatuses } from '@/store/slices/agent-status/status-owners
 import React, { useState } from 'react'
 import { createRoot } from 'react-dom/client'
 import { CompactAgentRow } from '../../../src/renderer/src/components/sidebar/workspace-card/activity/worktree-card-compact-agent-row'
-import { buildWorktreeAgentRows } from '../../../src/renderer/src/components/sidebar/workspace-card/activity/worktree-agent-rows'
+import { buildWorktreeAgentRows } from '../../../src/renderer/src/store/slices/agent-status/projection/worktree-agent-rows'
 import { selectLiveAgentStatusEntriesForWorktree } from '../../../src/renderer/src/lib/workspace/activity/worktree-agent-row-selectors'
 import { makePaneKey } from '../../../src/shared/workspace-layout/stable-pane-id'
 import { toWebTerminalSurfaceTabId } from '../../../src/shared/workspace-layout/terminal-surface-id'

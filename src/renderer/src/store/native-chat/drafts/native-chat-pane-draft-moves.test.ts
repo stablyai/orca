@@ -11,15 +11,15 @@ import {
   addNativeChatPendingAttachment,
   dropNativeChatPendingAttachmentsForTab,
   settleNativeChatPendingAttachment
-} from '@/components/native-chat/attachments/chips/native-chat-pending-attachment-cache'
+} from '@/store/native-chat/attachments/native-chat-pending-attachment-cache'
 import { hydrateNativeChatComposerDrafts } from './native-chat-composer-draft-load'
 import { setNativeChatComposerDraftOwnerResolver } from './native-chat-composer-draft-memory'
-import { moveNativeChatPaneDraft } from '@/components/native-chat/drafts/native-chat-composer-draft-move'
+import { moveNativeChatPaneDraft } from '@/store/native-chat/drafts/native-chat-composer-draft-move'
 import {
   nativeChatComposerDraftWriteSettled,
   nativeChatComposerDraftWritesSettled
 } from './native-chat-composer-draft-persistence'
-import { deleteNativeChatComposerDraftsForTab } from '@/components/native-chat/drafts/native-chat-composer-draft-removal'
+import { deleteNativeChatComposerDraftsForTab } from '@/store/native-chat/drafts/native-chat-composer-draft-removal'
 import {
   appendToNativeChatComposerDraft,
   readNativeChatComposerDraft,
@@ -29,7 +29,7 @@ import {
   createMemoryNativeChatComposerDraftStorage,
   setNativeChatComposerDraftStorageForTests
 } from './native-chat-composer-draft-storage'
-import { clearNativeChatComposerDraftsForTests } from '@/components/native-chat/drafts/native-chat-draft-reset'
+import { clearNativeChatComposerDraftsForTests } from '@/store/native-chat/drafts/native-chat-draft-reset'
 
 const from = 'old:11111111-1111-4111-8111-111111111111'
 const to = 'new:11111111-1111-4111-8111-111111111111'

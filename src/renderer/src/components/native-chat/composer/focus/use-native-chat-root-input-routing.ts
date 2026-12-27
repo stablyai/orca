@@ -1,4 +1,4 @@
-import { nativeChatComposerDestination } from './native-chat-composer-destination'
+import { nativeChatComposerDestination } from '@/store/native-chat/mounted-composers/native-chat-composer-destination'
 import {
   useCallback,
   useEffect,

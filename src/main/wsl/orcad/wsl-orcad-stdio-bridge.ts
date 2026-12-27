@@ -5,6 +5,7 @@ import {
   type WslOrcadBridgeChannelEvents
 } from './wsl-orcad-bridge-activity'
 import type { OrcadHostTransport } from '../../managed-server/install/orcad-host-transport'
+import type { RemoteCommandChannel } from '../../managed-server/install/remote-install-transport'
 import {
   ORCAD_STDIO_BRIDGE_DEPENDENCIES,
   startOrcadStdioBridge,
@@ -37,6 +38,8 @@ export type WslOrcadStdioBridgeOptions = {
   label: string
   /** Each bridged socket's lifetime, for the liveness watch that rides the desktop's sockets. */
   events?: WslOrcadBridgeChannelEvents
+  /** The distro runs but orcad doesn't; `openedAt` (performance.now()) is when that bridge opened. */
+  onRefused?: (openedAt: number) => void
 }
 
 export function listenWslOrcadStdioBridge(
@@ -44,7 +47,8 @@ export function listenWslOrcadStdioBridge(
   options: WslOrcadStdioBridgeOptions,
   dependencies: OrcadStdioBridgeDependencies = ORCAD_STDIO_BRIDGE_DEPENDENCIES
 ): Promise<StartedPortForward> {
-  const { distro, events } = options
+  const { distro, events, onRefused } = options
+  const openedAt = new WeakMap<RemoteCommandChannel, number>()
   return startOrcadStdioBridge(
     transport,
     {
@@ -58,6 +62,7 @@ export function listenWslOrcadStdioBridge(
     },
     {
       ...dependencies,
+      onRefused: (channel) => onRefused?.(openedAt.get(channel) ?? performance.now()),
       openChannel: async (conn, bridge) => {
         // Without a live bridge, an external stop can go unnoticed and the next spawn would boot WSL.
         const bridgeProvesRunning = (): boolean =>
@@ -78,6 +83,7 @@ export function listenWslOrcadStdioBridge(
           await dependencies.openChannel(conn, bridge),
           distro
         )
+        openedAt.set(channel, performance.now())
         return events ? observeWslOrcadBridgeChannel(channel, events) : channel
       }
     },

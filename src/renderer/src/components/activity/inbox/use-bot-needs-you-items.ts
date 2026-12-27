@@ -22,7 +22,7 @@ import {
   useBotHostReadPending,
   useBotHostReadState
 } from '@/components/bots/hosts/use-bot-host-read-state'
-import { KEPT_COMPACT_ITEM_LISTS } from '@/components/bots/items/bot-items-kept-cache'
+import { KEPT_COMPACT_ITEM_LISTS } from '@/components/bots/items/list/bot-items-kept-cache'
 
 export type BotNeedsYouItemsRead = BotItemsListRead
 

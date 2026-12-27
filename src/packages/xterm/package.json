@@ -10,7 +10,7 @@
   "types": "typings/xterm.d.ts",
   "scripts": {
     "build": "node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON scripts/build.mjs",
-    "test": "vitest run --config vitest.config.mts",
+    "test": "vitest run --config vitest.config.mts && vitest run --config vitest.config.mts --mode headless src/common",
     "check:upstream-build": "node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON scripts/check-upstream-build.mjs",
     "upstream": "node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON scripts/upstream-status.mjs",
     "merge-upstream": "node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON scripts/merge-upstream.mjs"

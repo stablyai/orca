@@ -1,8 +1,8 @@
 import { useAppStore } from '@/store/index'
 import { readIpcErrorMessage } from '@/runtime/errors/ipc-error'
 import type { ExecutionHostId } from '../../../../../shared/execution-host/execution-host'
-import { prepareNativeChatCliFork } from '@/lib/agent-session/resume/cli-fork/native-chat-cli-fork-preparation'
-import type { NativeChatCliForkSubject } from '@/lib/agent-session/resume/cli-fork/native-chat-cli-fork-preparation'
+import { prepareNativeChatCliFork } from '@/components/tab-bar/session-actions/native-chat-cli-fork-preparation'
+import type { NativeChatCliForkSubject } from '@/components/tab-bar/session-actions/native-chat-cli-fork-preparation'
 import {
   rememberBoundedNativeChatCliForkOrigin,
   takeNativeChatCliForkOrigin,

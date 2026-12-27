@@ -14,7 +14,7 @@ import type {
   FederatedDispatchRow,
   WorkerDispatchRow
 } from '../../../../../orchestration/db/orchestration-records'
-import { exposeDispatchContext } from './dispatch-context-exposure'
+import { exposeDispatchContext, readDispatchSuccessor } from './dispatch-context-exposure'
 import { resolvePinnedFederatedServer } from '../../../../../orchestration/legacy-remote-home/pinned-federated-server'
 
 /** Recover live handles by recorded process incarnation so stale durable handles cannot hide and leak running workers. */
@@ -69,12 +69,27 @@ export async function inspectWorkerTerminal(
     // The re-mint above failed, so no live handle resolved; report the durable handle unresolved.
     return { terminal: null, exact: false, status: 'missing', terminalHandle: null }
   }
+  const paneKey = runtime.getTerminalPaneKey(effectiveHandle)
+  const processIncarnation = runtime.getTerminalProcessIncarnation(effectiveHandle)
   const exact = db.workerAuthority.isObservedWorkerProcessCurrent({
     dispatchId,
-    paneKey: runtime.getTerminalPaneKey(effectiveHandle),
-    processIncarnation: runtime.getTerminalProcessIncarnation(effectiveHandle)
+    paneKey,
+    processIncarnation
   })
   if (!exact) {
+    if (!paneKey && terminal.connected === false && processIncarnation) {
+      const resource = db.workerTerminals.getWorkerTerminalResourceByOwner(dispatchId)
+      if (
+        resource?.process_incarnation === processIncarnation &&
+        // Lost contact looks the same here; only the host's own answer proves the process ended.
+        (await runtime.inspectTerminalProcessIncarnationLiveness(
+          processIncarnation,
+          resource.host_scope
+        )) === 'exited'
+      ) {
+        return { terminal: null, exact, status: 'missing', terminalHandle: null }
+      }
+    }
     return { terminal, exact, status: 'identity_changed', terminalHandle: effectiveHandle }
   }
   // Dropped relays clear connected without proving death; reuse showTerminal's host verdict and prompt scan.
@@ -178,10 +193,12 @@ export async function showContextOnlyWorker(
   db: OrchestrationDb,
   dispatch: DispatchContextRow
 ) {
+  const successor = await readDispatchSuccessor(db, dispatch.id)
   const observation = await inspectWorkerTerminal(runtime, db, dispatch.id)
+  const shownDispatch = db.dispatches.getDispatchContextById(dispatch.id) ?? dispatch
   return {
-    dispatch: exposeDispatchContext(dispatch),
-    worker: exposeContextOnlyWorker(dispatch),
+    dispatch: { ...exposeDispatchContext(shownDispatch), ...successor },
+    worker: exposeContextOnlyWorker(shownDispatch),
     projection: projectFleetWorker(runtime, db, dispatch.id, { forShow: true }),
     terminal: observation.exact ? observation.terminal : null,
     observation: exposeObservation(observation),

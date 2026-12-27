@@ -8,6 +8,7 @@ import type {
 import { Paragraph } from '@tiptap/extension-paragraph'
 import { Fragment, type Node as ProseMirrorNode } from '@tiptap/pm/model'
 import { encodeEdgeSpaces } from './rich-markdown-prose-entities'
+import { RichMarkdownSoftBreak } from './rich-markdown-soft-break'
 
 type ParagraphMarkdownParser = (
   token: MarkdownToken,
@@ -123,6 +124,7 @@ function escapeParagraphBlockStarts(
 }
 
 export const RichMarkdownParagraph = Paragraph.extend({
+  addExtensions: () => [RichMarkdownSoftBreak],
   parseMarkdown: (token, helpers) => {
     const tokens = token.tokens ?? []
     // Keep lone inline images inside paragraphs; use the same safe parser if an upstream upgrade removes baseParseMarkdown.
