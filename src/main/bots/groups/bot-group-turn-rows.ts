@@ -3,6 +3,7 @@ import { quietBotResultText } from '../../../shared/bot-quiet-result'
 import {
   botGroupCompletedText,
   isBotGroupMemberSession,
+  MOVED_GROUP_TURN,
   type BotGroupMessage,
   type BotGroupTurn
 } from '../../../shared/bots/groups/bot-group'
@@ -13,11 +14,6 @@ import { botChatReads } from '../chats/bot-chat-reads'
 import type { BotGroupRuntime } from './bot-group-runtime'
 
 const BOT_GROUP_PAGE_REPLY_LIMIT = 4_000
-
-const MOVED = ':moved'
-
-/** What a turn leaves on its post once its answer is a line of its own; clients read both as one. */
-export const movedGroupTurnId = (operationId: string): string => `${operationId}${MOVED}`
 
 /** Keep archived journals behind turnRows while preserving old records' reply and end summaries. */
 function presentBotGroupPageTurn({ frozenItems, ...turn }: BotGroupTurn): BotGroupTurn {
@@ -37,8 +33,8 @@ function presentBotGroupPageTurn({ frozenItems, ...turn }: BotGroupTurn): BotGro
       turn.endedAt = end.endedAt
     }
   }
-  if (turn.operationId.endsWith(MOVED)) {
-    turn.operationId = turn.operationId.slice(0, -MOVED.length)
+  if (turn.operationId.endsWith(MOVED_GROUP_TURN)) {
+    turn.operationId = turn.operationId.slice(0, -MOVED_GROUP_TURN.length)
   }
   if (typeof turn.reply !== 'string') {
     return turn

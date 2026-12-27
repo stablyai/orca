@@ -187,7 +187,9 @@ export function reduceBotGroupTranscript(
       // Older pages stay only while they still join the new page and no member left, since leaving rewrites their turns.
       const joins =
         page.messages.length === 0 ||
-        current.messages.some((message) => message.id === page.messages[0].id)
+        current.messages.some(
+          ({ id, sequence }) => id === page.messages[0].id && sequence === page.messages[0].sequence
+        )
       return accepted === 'same' && joins
         ? {
             ...current,

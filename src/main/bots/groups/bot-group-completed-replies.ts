@@ -48,8 +48,13 @@ export async function completedGroupReplies(
       .map((turn) => [turn.operationId, turn.answer])
   )
   // Its own end saves it, below any post sent before that; quoting it here would show it twice.
+  const savedByEnd = new Set(
+    messages.flatMap(({ mailFollowUp, turns }) =>
+      turns.flatMap((turn) => (turn.placed || mailFollowUp ? turn.operationId : []))
+    )
+  )
   const awaited = (turn: BotGroupTurn) =>
-    turn.placed && turn.reply === undefined && !turn.frozenItems
+    savedByEnd.has(turn.operationId) && turn.reply === undefined && !turn.frozenItems
   const replies = new Map<string, string>()
   const completed = new Map<string, string>()
   for (const turn of turns) {
@@ -97,7 +102,7 @@ export async function completedGroupReplies(
   const found = (turn: BotGroupTurn) =>
     turn.reply === undefined &&
     settled.has(turn.operationId) &&
-    (!turn.placed || settled.get(turn.operationId)?.openerKeepsTurn === true)
+    (!savedByEnd.has(turn.operationId) || settled.get(turn.operationId)?.openerKeepsTurn === true)
   const changedGroups = new Set<string>()
   for (const message of current) {
     if (message?.turns.some(found)) {

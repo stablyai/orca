@@ -588,6 +588,8 @@ it('puts a report last, with its request, when the release before wrote its line
   expect(await cafe.read('milo')).toEqual(['photos?', 'juno followed up', 'later?'])
   cafe.post('ask', ['milo'])
   turn('juno', 'j1', 'mail-juno', 'Report done.')
+  // A read of the room between the end and its saving keeps nothing in the old place.
+  await cafe.read('milo')
   await cafe.ended('juno', 'j1')
   expect(await cafe.shown()).toEqual(['photos', 'later', 'ask', 'Report done. ^photos'])
   // Its line was read before; only the report is new.
@@ -834,16 +836,11 @@ it('moves work that still runs below the answer that led to it, not what had end
   turn('juno', 'j1', 'photos-juno', 'Asked milo.')
   await cafe.ended('juno', 'j1')
   const ids = cafe.groups.store.messages('room').map(({ id }) => id)
-  expect(ids).toEqual([
-    'photos',
-    'ended',
-    print,
-    'other',
-    'later',
-    'reply:photos-juno',
-    `reply:${printing}`,
-    'running'
-  ])
-  // What juno had read when it was asked to print still holds.
+  expect(ids.join(' ')).toBe(
+    `photos ended ${print} other later reply:photos-juno reply:${printing} running`
+  )
+  // What juno had read when it was asked to print still holds, until that turn never runs.
   expect(await cafe.read('juno')).toEqual(['juno followed up', 'later?'])
+  await cafe.groups.settleWithdrawnTurns(session('juno'), [printing])
+  expect(await cafe.read('juno')).toContain('@juno please print.')
 })
