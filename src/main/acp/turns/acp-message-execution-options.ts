@@ -95,7 +95,7 @@ export async function prepareAcpMessageOptions(
     assertAcpConfirmedModel(session, undefined)
     return prepareSelection(...args)
   }
-  const previous = requested.effort ? options.currentValues() : undefined
+  const previous = options.currentValues()
   const neededExplicitModel = options.needsExplicitModel
   const active = () => isCurrent() && !signal?.aborted && !options.writing
   try {
@@ -106,14 +106,15 @@ export async function prepareAcpMessageOptions(
     return prepared
   } catch (error) {
     // Kiro exposes the effort menu only after the model switch, which persists across sends.
-    if (
-      error instanceof AgentSessionOptionRejectedError &&
-      previous &&
-      previous.model !== requested.model &&
-      options.currentModel() === requested.model
-    ) {
-      // A provider update may have invalidated our write even if it later shows the same model.
-      if (!previous.model || !active() || options.appliedInput.get('model') !== requested.model) {
+    const liveModel = options.currentModel()
+    if (error instanceof AgentSessionOptionRejectedError && liveModel !== previous.model) {
+      // Never overwrite a later choice or rely on a model write invalidated by a provider update.
+      if (
+        !previous.model ||
+        liveModel !== requested.model ||
+        !active() ||
+        options.appliedInput.get('model') !== requested.model
+      ) {
         options.needsExplicitModel = true
         throw error
       }
