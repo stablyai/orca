@@ -1,6 +1,6 @@
 import { getRequiredStringFlagAllowingEmpty } from '../arguments/flags'
 import { RuntimeClientError } from '../runtime/connection/types'
-import { LISTINGS } from './listing-fields'
+import { LISTINGS, isListing } from './listing-fields'
 
 export type ListingProjection = {
   fields: ReadonlySet<string>
@@ -8,11 +8,15 @@ export type ListingProjection = {
 }
 
 export function selectListing(
-  command: keyof typeof LISTINGS,
+  commandPath: readonly string[],
   flags: Map<string, string | boolean>
 ): ListingProjection | undefined {
   const compact = flags.has('compact')
   if (!compact && !flags.has('fields')) {
+    return undefined
+  }
+  const command = commandPath.join(' ')
+  if (!isListing(command)) {
     return undefined
   }
   if (!flags.has('json')) {

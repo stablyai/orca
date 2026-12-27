@@ -406,6 +406,6 @@ export function withListingFlags(spec: CommandSpec): CommandSpec {
   }
 }
 
-function isListing(command: string): command is keyof typeof LISTINGS {
+export function isListing(command: string): command is keyof typeof LISTINGS {
   return Object.hasOwn(LISTINGS, command)
 }

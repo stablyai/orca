@@ -7,7 +7,6 @@ import { callerChat } from '../automations/automation-caller-chat'
 import { getOptionalPositiveIntegerFlag } from '../arguments/flags'
 import { formatWorktreePs } from './worktree-ps-format'
 import { printResult } from '../output/command-result-output'
-import { selectListing } from '../output/listing-json'
 import {
   annotateOmittedHostScope,
   type WithAnnotatedHostScope
@@ -21,8 +20,7 @@ import {
   WORKTREE_PS_SINCE_READ_LIMIT
 } from './worktree-ps-recent'
 
-export const runWorktreePs: CommandHandler = async ({ flags, client, json }) => {
-  const projection = selectListing('worktree ps', flags)
+export const runWorktreePs: CommandHandler = async ({ flags, client, json, projection }) => {
   const since = getOptionalDurationFlag(flags, 'since')
   const limit = getOptionalPositiveIntegerFlag(flags, 'limit')
   const params = {

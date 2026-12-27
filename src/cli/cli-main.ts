@@ -22,6 +22,7 @@ import {
   followUpServerFlag
 } from './hosts/remote-server-selection'
 import { cliErrorCode, reportCliError } from './output/cli-error'
+import { selectListing } from './output/listing-json'
 import { RuntimeClientError } from './runtime/connection/types'
 import { cliErrorExitCode } from './output/cli-exit-code'
 import { printHelp } from './discovery/help'
@@ -123,6 +124,7 @@ export async function runCliMain(
   try {
     // Report invalid commands before runtime lookup can mask them with connection errors.
     validateCommandAndFlags(COMMAND_SPECS, parsed)
+    const projection = selectListing(parsed.commandPath, parsed.flags)
     if (isInertAntigravityMcpConnect(parsed.commandPath, parsed.flags, process.env)) {
       const { serveNoTools } = await import('../main/mcp-servers/agent-files/mcp-connect-bridge.js')
       await serveNoTools(readOrcaCliVersion() ?? '0.0.0')
@@ -206,6 +208,7 @@ export async function runCliMain(
     let client: RuntimeClient | undefined
     await dispatch(parsed.commandPath, {
       flags: parsed.flags,
+      projection,
       // Why: local-only handlers must not resolve runtime metadata just to dispatch.
       get client() {
         client ??= new RuntimeClientClass(

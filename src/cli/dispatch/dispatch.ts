@@ -1,3 +1,4 @@
+import type { ListingProjection } from '../output/listing-json'
 import type { RuntimeClient } from '../runtime/client'
 import { RuntimeClientError } from '../runtime/connection/types'
 import { HANDLER_GROUPS, type HandlerGroup } from './handler-group-manifest'
@@ -8,6 +9,7 @@ export type HandlerContext = {
   cwd: string
   json: boolean
   rawArgs?: string[]
+  projection?: ListingProjection
 }
 
 export type CommandHandler = (ctx: HandlerContext) => Promise<void>

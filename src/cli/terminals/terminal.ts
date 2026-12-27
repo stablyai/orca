@@ -16,7 +16,6 @@ import {
   formatTerminalWait
 } from './terminal-format'
 import { printResult } from '../output/command-result-output'
-import { selectListing } from '../output/listing-json'
 import {
   getOptionalPositiveIntegerFlag,
   getOptionalStringFlag,
@@ -60,8 +59,7 @@ const terminalFocusHandler: CommandHandler = async ({ flags, client, cwd, json }
 }
 
 export const TERMINAL_HANDLERS: Record<string, CommandHandler> = {
-  'terminal list': async ({ flags, client, cwd, json }) => {
-    const projection = selectListing('terminal list', flags)
+  'terminal list': async ({ flags, client, cwd, json, projection }) => {
     const result = await client.call<
       Extract<RpcResultByMethod['terminal.list'], RuntimeTerminalListResult>
     >('terminal.list', {

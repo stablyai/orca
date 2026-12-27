@@ -16,7 +16,7 @@ import {
 } from '../arguments/flags'
 import { readTextOrFileFlag } from '../arguments/command-body-input'
 import { printResult } from '../output/command-result-output'
-import { selectListing, type ListingProjection } from '../output/listing-json'
+import type { ListingProjection } from '../output/listing-json'
 import {
   botItemJsonView,
   type BotItemsView,
@@ -230,8 +230,7 @@ export const BOT_ITEM_HANDLERS: Record<string, CommandHandler> = {
       ...(expectedVersion === undefined ? {} : { expectedVersion })
     })
   },
-  'bot item list': async ({ flags, client, json }) => {
-    const projection = selectListing('bot item list', flags)
+  'bot item list': async ({ flags, client, json, projection }) => {
     const selector = getPresentStringFlag(flags, 'bot')
     const botId = selector ? (await findBot(client, selector)).id : undefined
     const status = getOptionalStringFlag(flags, 'status')
