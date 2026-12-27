@@ -1,0 +1,29 @@
+# SCRATCH, never merged: does the published 1.4.324 macOS daemon end on SIGTERM?
+name: scratch mac exit
+on:
+  push:
+    branches: [nwparker/scratch-mac-daemon-exit]
+    paths: [lab/mac-exit.mjs]
+permissions: { contents: read }
+jobs:
+  exit:
+    runs-on: macos-15
+    timeout-minutes: 40
+    env:
+      {
+        GH_TOKEN: '${{ github.token }}',
+        ORCA_BACKGROUND_LAUNCH: '1',
+        ORCA_TELEMETRY_DISABLED: '1',
+        DO_NOT_TRACK: '1'
+      }
+    steps:
+      - uses: actions/checkout@v6
+        with: { sparse-checkout: lab, persist-credentials: false }
+      - run: |
+          set -euo pipefail
+          mkdir -p ~/bin324 && cd ~/bin324
+          gh release download v1.4.324 -R stablyai/orca -p 'orca-daemon-runtime-darwin-arm64.zst*'
+          cat *.sha256; head -1 *.sha256 | shasum -a 256 -c -
+          zstd -q -d orca-daemon-runtime-darwin-arm64.zst -o daemon; shasum -a 256 daemon; chmod +x daemon
+          codesign -dv daemon 2>&1 | head -8 || true; file daemon
+          node "$GITHUB_WORKSPACE/lab/mac-exit.mjs" ~/bin324/daemon
