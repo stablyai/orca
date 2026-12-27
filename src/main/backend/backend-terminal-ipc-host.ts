@@ -9,7 +9,7 @@ import {
 import type {
   BackendRuntimeTerminalInvokeParams,
   BackendRuntimeTerminalNotifyParams
-} from '../../shared/backend/backend-runtime-contract'
+} from '#shared/backend/backend-runtime-contract'
 import { createBackendSyntheticSenderRegistry } from './backend-core-ipc-host'
 import {
   setPtyHostBindings,

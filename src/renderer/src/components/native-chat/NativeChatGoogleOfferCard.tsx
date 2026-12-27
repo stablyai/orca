@@ -44,7 +44,7 @@ export function NativeChatGoogleOfferCard({
   messageId: string
 }): React.JSX.Element {
   const t = useTranslate()
-  const answering = useNativeChatOffer(bot.id, messageId)
+  const answering = useNativeChatOffer(bot.id, messageId, 'google')
   const chat = useContext(NativeChatBotKickoffContext)
   const setup = useConnectorSetup(bot)
   const turnOnGoogle = useTurnOnBotGoogle()

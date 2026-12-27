@@ -7,21 +7,22 @@ import {
   publishWslHostsGateState,
   resolveWslHostsGateState,
   type WslHostsGateState
-} from '../../../shared/remote-runtime/wsl-hosts/wsl-host-internal-gate'
-import type { OrcadDeploymentLink } from '../../../shared/remote-runtime/host-catalog/runtime-environments'
-import { RUNTIME_IDLE_STOPPED_ERROR_CODE } from '../../../shared/remote-runtime/orcad-lifecycle/orcad-idle-stop-signal'
+} from '#shared/remote-runtime/wsl-hosts/wsl-host-internal-gate'
+import type { OrcadDeploymentLink } from '#shared/remote-runtime/host-catalog/runtime-environments'
+import { RUNTIME_IDLE_STOPPED_ERROR_CODE } from '#shared/remote-runtime/orcad-lifecycle/orcad-idle-stop-signal'
 import { wslHostRunRefusal, WSL_HOST_REMOVING_MESSAGE } from './wsl-host-add-admission'
 import type {
   WslHostsMovedProjects,
   WslHostsPolicyState
-} from '../../../shared/remote-runtime/wsl-hosts/wsl-hosts-policy'
+} from '#shared/remote-runtime/wsl-hosts/wsl-hosts-policy'
+import { noteWslHostFailure, wslHostAddFailureReason } from './wsl-host-failure-note'
 import { wslBridgeOffline } from './wsl-bridge-offline'
 import { adoptWslBridgeOffline } from './wsl-bridge-offline-rollout'
 import {
   isWslHostsSettingOn,
   type WslHostsSetting
-} from '../../../shared/remote-runtime/wsl-hosts/wsl-hosts-setting'
-import { createListenerSet } from '../../../shared/collections/listener-set'
+} from '#shared/remote-runtime/wsl-hosts/wsl-hosts-setting'
+import { createListenerSet } from '#shared/collections/listener-set'
 
 export const WSL_HOSTS_GATED_OFF_MESSAGE = 'WSL hosts are turned off for this launch of Orca.'
 
@@ -231,7 +232,10 @@ export function assertWslHostRunAllowed(
 ): void {
   const refusal = wslHostRunRefusal(gate)
   if (refusal || removing.has(environmentId)) {
-    throw new Error(refusal?.message ?? WSL_HOST_REMOVING_MESSAGE)
+    throw noteWslHostFailure(
+      new Error(refusal?.message ?? WSL_HOST_REMOVING_MESSAGE),
+      refusal ? wslHostAddFailureReason(refusal) : 'no_host'
+    )
   }
 }
 
@@ -239,7 +243,9 @@ export function wslHostRuntimeCallGuard(
   message: string,
   reason: 'parked' | 'unavailable' | 'idle'
 ): Error {
-  return reason === 'idle'
-    ? Object.assign(new Error(message), { code: RUNTIME_IDLE_STOPPED_ERROR_CODE })
-    : new Error(message)
+  const error = noteWslHostFailure(
+    new Error(message),
+    reason === 'parked' ? 'distro_stopped' : 'not_connected'
+  )
+  return reason === 'idle' ? Object.assign(error, { code: RUNTIME_IDLE_STOPPED_ERROR_CODE }) : error
 }

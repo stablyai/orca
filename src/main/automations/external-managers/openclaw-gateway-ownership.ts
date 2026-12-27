@@ -1,6 +1,6 @@
 import { hostname, networkInterfaces } from 'node:os'
-import { isLoopbackAddress } from '../../../shared/network/loopback-address'
-import { isPlainRecord } from '../../../shared/validation/plain-record'
+import { isLoopbackAddress } from '#shared/network/loopback-address'
+import { isPlainRecord } from '#shared/validation/plain-record'
 import { describeExternalManagerFailure } from './external-automation-manager-cache'
 import { readLocalAutomationJson } from './external-manager-local-command'
 

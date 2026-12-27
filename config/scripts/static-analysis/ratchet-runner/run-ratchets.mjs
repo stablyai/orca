@@ -20,7 +20,10 @@ const RUN_ELSEWHERE = new Set([
 ])
 /** These count a change against its base, so they cannot run in a clone that has no main, such as --single-branch. */
 const COMPARE_WITH_BASE = new Set([
+  'check-compat-tag-ratchet.mjs',
   'check-folder-cycle-ratchet.mjs',
+  'check-ipc-rpc-twin-ratchet.mjs',
+  'check-older-host-reply-ratchet.mjs',
   'check-relative-shared-import-ratchet.mjs',
   'check-runtime-shortcut-name-ratchet.mjs'
 ])

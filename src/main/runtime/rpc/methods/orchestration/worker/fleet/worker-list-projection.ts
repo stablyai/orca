@@ -25,6 +25,7 @@ import {
 } from '../../../../../orchestration/legacy-remote-home/federated-fleet-snapshot'
 import { readWorkerModelWaitStall } from '../../../../../orchestration/workers/turn-stops/worker-model-wait-stalls'
 import { ensureSessionWorkerRecords } from '../observation/session-worker-observation'
+import { confirmRestingAgents } from './resting-agent-confirmation'
 
 export type WorkerListPageParams = {
   run?: string
@@ -134,7 +135,12 @@ export async function projectWorkerListFleet(
 ) {
   const db = runtime.getOrchestrationDb()
   const now = Date.now()
-  const statuses = runtime.getOrchestrationFleetAgentStatusSnapshot()
+  const statuses = await confirmRestingAgents(
+    runtime,
+    rows,
+    runtime.getOrchestrationFleetAgentStatusSnapshot(),
+    now
+  )
   await ensureSessionWorkerRecords(runtime, rows)
   // Off the runtime's thread: observation rows for every listed worker.
   const attention =

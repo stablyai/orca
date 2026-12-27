@@ -4,9 +4,9 @@ import type {
   AgentJournalRenderItem,
   AgentJournalSubmission,
   AgentJournalStatusItem
-} from '../../../../shared/agent-session/journal/agent-session-journal-types'
-import { agentJournalSubmissionKey } from '../../../../shared/agent-session/journal/agent-session-journal-item-key'
-import { readAgentJournalTurn } from '../../../../shared/agent-session/lifecycle/records/agent-session-turn-record'
+} from '#shared/agent-session/journal/agent-session-journal-types'
+import { agentJournalSubmissionKey } from '#shared/agent-session/journal/agent-session-journal-item-key'
+import { readAgentJournalTurn } from '#shared/agent-session/lifecycle/records/agent-session-turn-record'
 import { readCodexErrorWillRetry } from '../../../codex/app-server/codex-structured-thread-facts'
 import type { JournalInputEnd } from './journal-input-obligations'
 import type { JournalDomainSubmissionStoredFacts } from '../submissions/journal-domain-submission-records'

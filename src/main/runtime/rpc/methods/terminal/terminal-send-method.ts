@@ -2,6 +2,7 @@ import {
   isTerminalInputPaused,
   TerminalInputPausedError
 } from '../../../terminal/input/terminal-input-admission'
+import { isComposerOccupiedRefusal } from '../../../terminal/input/occupied-agent-composer'
 import { defineMethod } from '../../core'
 import { isUntypedTerminalInput } from '../../../../../shared/terminal/input/terminal-untyped-input'
 import { assertTerminalAgentSendable } from '../../terminal/terminal-agent-send-guard'
@@ -216,10 +217,11 @@ export const TERMINAL_SEND_METHODS = [
         let acceptedPromptCheckpoint: { send: RuntimeTerminalSend } | undefined
         try {
           result = useSettledAgentPrompt
-            ? await runtime.sendTerminalAgentPrompt(params.terminal, params.text!, {
+            ? await runtime.parts.input.sendTerminalAgentPrompt(params.terminal, params.text!, {
                 inputKind: 'driving',
                 inputSource,
                 beforeWrite,
+                refuseComposerDraft: 'person-typed',
                 ...(afterWrite ? { afterWrite } : {}),
                 observationSignal: signal,
                 ...(orchestrationMutation
@@ -234,7 +236,7 @@ export const TERMINAL_SEND_METHODS = [
                     }
                   : {})
               })
-            : await runtime.sendTerminal(
+            : await runtime.parts.input.sendTerminal(
                 params.terminal,
                 {
                   text: params.text,
@@ -251,6 +253,9 @@ export const TERMINAL_SEND_METHODS = [
                     ? { requireWriteSettlement: true as const }
                     : {}),
                   ...(params.enter === true ? { waitForLaunchComposer: true as const } : {}),
+                  ...(params.submitsPrompt || params.requireAgentStatus === 'sendable'
+                    ? { submitsPrompt: true as const }
+                    : {}),
                   ...(params.clientWriteId ? { finishOnceTyping: true as const } : {}),
                   ...(reserveWrite ? { reserveWrite } : {}),
                   ...(afterWrite ? { afterWrite } : {})
@@ -265,7 +270,11 @@ export const TERMINAL_SEND_METHODS = [
           if (refusedReason) {
             return refusedSend(params.terminal, refusedReason)
           }
-          if (error instanceof TerminalInputPausedError || isTerminalSendGuardNotWritable(error)) {
+          if (
+            error instanceof TerminalInputPausedError ||
+            isTerminalSendGuardNotWritable(error) ||
+            isComposerOccupiedRefusal(error)
+          ) {
             return refusedSend(params.terminal)
           }
           throw error

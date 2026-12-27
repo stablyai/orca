@@ -6,8 +6,7 @@ import type { ExternalConversationHost } from '../external-conversations/externa
 import type { ExternalConversationSeam } from '../external-conversations/external-conversation-seam'
 import { refused, type Delivery } from '../external-conversations/external-conversation-types'
 import { deliverLocalMessage } from '../external-conversations/local-connector-admission'
-import { localConnectorContextItem } from '../local-connectors/admission'
-import { buildConnectorAsker, openLarkGroupThread } from './lark-bridge-delivery'
+import { buildConnectorAsker, larkTeammateItems, openLarkGroupThread } from './lark-bridge-delivery'
 import { larkNamesAt, NAMES_WAIT_MS } from './lark-mentions'
 import { larkReplyAccount } from './lark-message-text'
 import type { LarkRestClient } from './lark-rest-client'
@@ -180,7 +179,7 @@ export async function resolveLarkTopicTurnContext(params: {
             return item.text === line.text || (Boolean(base) && base === line.text)
           })
       )
-      context = [...history.items, ...buffered.map((line) => localConnectorContextItem(line, null))]
+      context = [...history.items, ...larkTeammateItems(routed, buffered)]
       senderName = history.senderName ?? senderName
     } else {
       historyFailed = true
@@ -192,10 +191,7 @@ export async function resolveLarkTopicTurnContext(params: {
           error: history.error
         })
       }
-      context = [
-        ...routed.teammateContext.map((line) => localConnectorContextItem(line, null)),
-        { kind: 'unreadable' }
-      ]
+      context = [...larkTeammateItems(routed), { kind: 'unreadable' }]
     }
   }
   if (routed.isGroup && !senderName) {
@@ -205,8 +201,7 @@ export async function resolveLarkTopicTurnContext(params: {
     senderName = names.get(routed.event.senderOpenId) || undefined
   }
   if (params.extraContext?.length) {
-    const base =
-      context ?? routed.teammateContext.map((line) => localConnectorContextItem(line, null))
+    const base = context ?? larkTeammateItems(routed)
     context = [...base, ...params.extraContext]
   }
   let note: string | undefined = params.extraNote
