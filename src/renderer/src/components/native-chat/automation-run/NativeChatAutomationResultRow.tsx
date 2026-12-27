@@ -39,6 +39,22 @@ function useResultMark(note: AutomationResultNote): AutomationRowMark {
   return note.trigger === 'schedule' ? 'schedule' : 'event'
 }
 
+// All rows edit one saved list. Read it only after the previous write has reached the store.
+let expansionWrite = Promise.resolve()
+
+function setAutomationExpansion(key: string, expanded: boolean): void {
+  const save = (): Promise<void> => {
+    const keys = new Set(useAppStore.getState().settings?.nativeChatExpandedAutomationResults)
+    if (expanded) {
+      keys.add(key)
+    } else {
+      keys.delete(key)
+    }
+    return appStoreActions.updateSettings({ nativeChatExpandedAutomationResults: [...keys] })
+  }
+  expansionWrite = expansionWrite.then(save, save)
+}
+
 /** An automation run's result in its bot's Chat, as its row; opens into the result. */
 export function NativeChatAutomationResultRow({
   note,
@@ -100,19 +116,7 @@ export function NativeChatAutomationResultRow({
             <Checkbox
               size="sm"
               checked={expandedByDefault}
-              onCheckedChange={(checked) => {
-                const keys = new Set(
-                  useAppStore.getState().settings?.nativeChatExpandedAutomationResults
-                )
-                if (checked === true) {
-                  keys.add(automationKey)
-                } else {
-                  keys.delete(automationKey)
-                }
-                void appStoreActions.updateSettings({
-                  nativeChatExpandedAutomationResults: [...keys]
-                })
-              }}
+              onCheckedChange={(checked) => setAutomationExpansion(automationKey, checked === true)}
             />
             {t(
               'components.native-chat.automationResult.expandByDefault',
