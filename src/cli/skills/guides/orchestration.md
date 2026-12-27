@@ -55,9 +55,10 @@ every Task's ID and status in a Run, including undispatched ones, run
 `ORCA orchestration task-list --environment local --run <run_id>`.
 
 `<agent>` is the agent the user named, otherwise the one marked `default: true`
-by `ORCA agent installed --environment local --json` for a local launch. Use
-`--worktree <selector>` for the target workspace and `--environment <server>`
-for a paired server. Ask if there is no installed default.
+by `ORCA agent installed --environment local --json` for a local launch. Add
+`--worktree <selector>` to check the target workspace. Ask if it lists no
+default, or if the user did not name an agent for `--on <server>`: paired
+workers need an agent that can run in a terminal there.
 
 - Start independent workers at the same time, up to about 4 at once, and
   start the rest as those return. Separate tool calls often run one after
