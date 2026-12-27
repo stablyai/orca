@@ -2,7 +2,7 @@ import { createHash } from 'node:crypto'
 import { isClaudeSyncedSkillCopy } from '#shared/skills/discovery/claude-synced-skill'
 import type { DiscoveredSkill } from '#shared/skills/discovery/skills'
 
-/** Equal for account copies that are one skill; undefined for every other skill. */
+/** Equal for account copies that may be one skill; only equal folders prove it. Undefined for every other skill. */
 export function claudeSyncedCopyKey(
   skill: DiscoveredSkill,
   markdown: string | null
@@ -15,7 +15,7 @@ export function claudeSyncedCopyKey(
   return createHash('sha256').update(`${scope}\0${skill.name}\0${markdown}`).digest('hex')
 }
 
-/** One row per skill the signed-in accounts share; the row keeps every copy so deleting covers them all. */
+/** Callers give an equal key only to identical folders. One row per skill the signed-in accounts share; the row keeps every copy so deleting covers them all. */
 export function mergeClaudeSyncedCopies(
   skillsByPath: ReadonlyMap<string, DiscoveredSkill>,
   copyKeyByPath: ReadonlyMap<string, string>
@@ -36,7 +36,6 @@ export function mergeClaudeSyncedCopies(
     }
   }
   for (const copies of copiesByKey.values()) {
-    // The account that synced last has the newest scripts, so the row shows and shares that copy.
     const newest = copies.reduce((a, b) => ((b.updatedAt ?? 0) > (a.updatedAt ?? 0) ? b : a))
     merged.push(
       copies.length === 1

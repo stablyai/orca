@@ -96,19 +96,21 @@ describe('deleteSkills', () => {
     const home = await mkdtemp(join(tmpdir(), 'orca-skill-delete-service-'))
     roots.push(home)
     const synced = join(home, '.claude', 'skills', 'synced')
-    for (const [account, body] of [
-      ['a', 'Same'],
-      ['b', 'Same'],
-      ['c', 'Edited']
+    for (const [account, body, script] of [
+      ['a', 'Same', 'v1'],
+      ['b', 'Same', 'v1'],
+      ['c', 'Edited', 'v1'],
+      ['d', 'Same', 'v2']
     ]) {
-      await mkdir(join(synced, account, 'pdf'), { recursive: true })
+      await mkdir(join(synced, account, 'pdf', 'scripts'), { recursive: true })
+      await writeFile(join(synced, account, 'pdf', 'scripts', 'run.py'), script)
       await writeFile(join(synced, account, 'pdf', 'SKILL.md'), `---\nname: pdf\n---\n${body}\n`)
     }
     const discover = () =>
       discoverSkills({ homeDir: home, refresh: true, sourceKinds: ['home'], names: ['pdf'] })
 
     const { skills } = await discover()
-    expect(skills).toHaveLength(2)
+    expect(skills).toHaveLength(3)
     const copies = skills.flatMap((skill) => skill.copies ?? [])
     expect(copies.map((copy) => copy.directoryPath).sort()).toEqual([
       join(synced, 'a', 'pdf'),
@@ -119,8 +121,9 @@ describe('deleteSkills', () => {
       operationId: 'op',
       skills: copies.map((copy) => ({ ...copy, name: 'pdf' }))
     })
-    expect((await discover()).skills.map((skill) => skill.directoryPath)).toEqual([
-      join(synced, 'c', 'pdf')
+    expect((await discover()).skills.map((skill) => skill.directoryPath).sort()).toEqual([
+      join(synced, 'c', 'pdf'),
+      join(synced, 'd', 'pdf')
     ])
   })
 

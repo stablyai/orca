@@ -15,6 +15,7 @@ import {
 } from './skill-discovery-classification'
 import { claudeSyncedCopyKey, mergeClaudeSyncedCopies } from './claude-synced-skill-copies'
 import { MAX_MARKDOWN_BYTES } from './skill-discovery-summary'
+import { wslSyncedFolderDigests } from './claude-synced-skill-wsl-hashes'
 import type { SkillScanRoot } from './skill-discovery-sources'
 import { rootMayContainSourceKind } from './skill-discovery-source-filter'
 import { bundledSkillDiscoveryName } from './bundled-skill-discovery-name'
@@ -54,9 +55,16 @@ export function readWslSkillDiscoveryObservation(
       markdown: string | null
     }
   >()
+  let syncedFiles = ''
+  let syncedHashes = ''
   let index = 0
   while (index < fields.length && fields[index]) {
     const recordKind = fields[index++]
+    if (recordKind === 'H') {
+      syncedFiles = readProtocolField(fields, index++)
+      syncedHashes = readProtocolField(fields, index++)
+      continue
+    }
     const rootIndex = Number.parseInt(readProtocolField(fields, index++), 10)
     const root = roots[rootIndex]
     if (!root) {
@@ -112,6 +120,16 @@ export function readWslSkillDiscoveryObservation(
       skill,
       syncedCopyKey: claudeSyncedCopyKey(skill, markdown)
     })
+  }
+
+  const digests = wslSyncedFolderDigests(
+    rows.filter((row) => row.syncedCopyKey).map((row) => row.skill.directoryPath),
+    syncedFiles,
+    syncedHashes
+  )
+  for (const row of rows) {
+    const digest = digests.get(row.skill.directoryPath)
+    row.syncedCopyKey = row.syncedCopyKey && digest && `${row.syncedCopyKey}\0${digest}`
   }
 
   const sources: SkillDiscoverySource[] = roots.map((root, rootIndex) => {

@@ -23,6 +23,8 @@ import { skillFileMaxDepth } from '../../../shared/skills/discovery/skill-discov
 import { bundledSkillNames } from '../../../shared/skills/bundled/bundled-skill-names'
 
 const WSL_SCAN_TIMEOUT_MS = 10_000
+const SYNCED_HASH_TIMEOUT_SECONDS = 3
+const SYNCED_HASH_MAX_FILE_BYTES = 4 * 1024 * 1024
 const WSL_SCAN_MAX_OUTPUT_BYTES = 128 * 1024 * 1024
 
 // Reads a SKILL.md frontmatter `name:`; prints it only when known (ASCII, non-empty, closed block).
@@ -153,6 +155,28 @@ function buildSkillRecordEmitter(names: readonly string[] | undefined): string {
   ].join('\n')
 }
 
+/** Emits one H record, the files of every claude.ai account's skills and their hashes, once two accounts exist. */
+function buildSyncedHashLines(roots: readonly SkillScanRoot[]): string[] {
+  const syncedPaths = roots
+    .filter((root) => root.providers.includes('claude'))
+    .map((root) => quoteShellString(pathPosix.join(root.path, 'synced')))
+  if (syncedPaths.length === 0) {
+    return []
+  }
+  return [
+    'set --',
+    `for account in ${syncedPaths.map((path) => `${path}/*/`).join(' ')}; do`,
+    '  [ ! -d "$account" ] || set -- "$@" "${account%/}"',
+    'done',
+    // A listed file without a hash (link, unreadable, too large, out of time) keeps its skill unmerged.
+    'if [ "$#" -gt 1 ] && synced_files=$(find -H "$@" ! -type d -print 2>/dev/null); then',
+    `  synced_hashes=$(timeout ${SYNCED_HASH_TIMEOUT_SECONDS} find -H "$@" -type f -size -${SYNCED_HASH_MAX_FILE_BYTES}c -exec sha256sum {} + 2>/dev/null)`,
+    `  printf '%s\\0%s\\0%s\\0' H "$synced_files" "$synced_hashes"`,
+    'fi',
+    'exit 0'
+  ]
+}
+
 /** POSIX sh: minimal distros (e.g. Alpine) ship no Bash. */
 export function buildWslSkillDiscoveryCommand(
   roots: readonly SkillScanRoot[],
@@ -186,6 +210,7 @@ export function buildWslSkillDiscoveryCommand(
     const maxDepth = skillFileMaxDepth(root.sourceKind)
     lines.push(`scan_root ${index} ${quoteShellString(root.path)} ${maxDepth}`)
   })
+  lines.push(...buildSyncedHashLines(roots))
   return lines.join('\n')
 }
 
