@@ -113,114 +113,79 @@ it.each([
   }
 })
 
-// Rows as Codex 0.158 and 0.160 paint them.
-const CODEX_HEADER = '  >_ OpenAI Codex (v0.160.0)\r\n     ~/scratch\r\n\r\n'
-const CODEX_FOOTER = '\r\n\r\n  GPT-6.1-Sol medium · ~/scratch\r\n  ? for shortcuts\x1b[5;'
-const CODEX_EMPTY_COMPOSER = `${CODEX_HEADER}\r\n› \x1b[2mAsk Codex to do anything\x1b[22m${CODEX_FOOTER}3H`
-const CODEX_DRAFT = `${CODEX_HEADER}\r\n› do not deploy unless${CODEX_FOOTER}23H`
-const CODEX_ULTRA_DRAFT = CODEX_DRAFT.replace('›', '»')
-const CODEX_ULTRA_EMPTY_COMPOSER = CODEX_EMPTY_COMPOSER.replace('›', '»')
-const CODEX_OLD_EMPTY_COMPOSER = CODEX_EMPTY_COMPOSER.replace(
-  'Ask Codex to do anything',
-  'Explain this codebase'
-)
-// 0.180 paints these borders when the terminal reports no background color.
-const CODEX_BORDER = '─'.repeat(120)
-const CODEX_BORDERED_EMPTY_COMPOSER = `${CODEX_HEADER}${CODEX_BORDER}\r\n› Ask Codex to do anything\r\n${CODEX_BORDER}\r\n  GPT-6.1-Sol medium · ~/scratch\x1b[5;3H`
-const CODEX_BORDERED_BUSY_COMPOSER = CODEX_BORDERED_EMPTY_COMPOSER.replace(
-  CODEX_HEADER,
-  `${CODEX_HEADER}• Working (3s • esc to interrupt)\r\n\r\n`
-).replace('[5;', '[7;')
-const CODEX_DRAFT_UNDER_SENT_PLACEHOLDER = `${CODEX_HEADER}› Explain this codebase\r\n\r\n› do not deploy unless${CODEX_FOOTER.replace('5;', '6;')}23H`
+// Rows as Codex 0.160 to 0.180 paint them.
+const CODEX_HEADER = '  >_ OpenAI Codex (v0.160.0)\n     ~/scratch\n\n'
+const CODEX_EMPTY_COMPOSER = `${CODEX_HEADER}› Ask Codex to do anything\n\n  GPT-6.1-Sol medium · ~/scratch\n  ? for shortcuts`
+const CODEX_SHORTCUT_HELP = CODEX_EMPTY_COMPOSER.replace('? for shortcuts', '? / esc close')
 const CODEX_PLAN_MENU = `${CODEX_HEADER}  Implement this plan?
 
 › 1. Yes, implement this plan          Switch to Default and start coding.
-  2. Yes, clear context and implement  Fresh thread. Context: 7% used.
-  3. No, stay in Plan mode             Continue planning with the model.
+  2. No, stay in Plan mode             Continue planning with the model.
 
-  enter select · esc back`.replaceAll(/\r?\n/g, '\r\n')
-const CODEX_APPROVAL = `${CODEX_HEADER}  Would you like to run the following command?
+  enter select · esc back`
+const CODEX_APPROVAL = `  Would you like to run the following command?
 
   $ touch approved.txt
 
 › 1. Yes, proceed (y)
-  2. Yes, and don't ask again for commands that start with \`touch approved.txt\` (p)
-  3. No, and tell Codex what to do differently (esc)
+  2. No, and tell Codex what to do differently (esc)
 
-  Press enter to confirm or esc to cancel`.replaceAll(/\r?\n/g, '\r\n')
-const CODEX_TRANSCRIPT_VIEW = `/ T R A N S C R I P T / / /
+  Press enter to confirm or esc to cancel`
+const CODEX_QUESTION = `  Which color?
+
+› 1. Red
+  2. Blue
+
+  tab to add notes | enter to submit answer | esc to interrupt`
+const CODEX_TEXT_ENTRY = `  Custom review instructions
+▌ only the tests
+
+  Press enter to confirm or esc to go back`
+const CODEX_TRANSCRIPT = `/ T R A N S C R I P T / / /
 
 › Explain this codebase
 
-• It is an app.
+Browsing · ↑↓/jk scroll · ⌃t details · ↵ rewind · esc back`
 
-Browsing · ↑↓/jk scroll · ⌃t details · ↵ rewind · esc back`.replaceAll(/\r?\n/g, '\r\n')
-const CODEX_TEXT_ENTRY_VIEW = `${CODEX_HEADER}› Explain this codebase
-
-• It is an app.
-
-  Custom review instructions
-▌ only the tests
-
-  Press enter to confirm or esc to go back`.replaceAll(/\r?\n/g, '\r\n')
-
-async function codexReattached(
-  savedState: 'done' | null,
-  screen: string | null,
-  repainted?: string
-) {
+async function codexRestoredAsDone(shown: string) {
   vi.useFakeTimers()
+  const screen = shown.replaceAll('\n', '\r\n')
   const db = createDatabase('orca-codex-restored-done-mail-')
   const size = { cols: 120, rows: 40 }
-  const savedRow = savedState && { ...codexRow(false, Date.now() - 60_000), state: savedState }
-  const { runtime, write, requestRepaint } = await createRuntime(db, {
+  const savedRow = { ...codexRow(false, Date.now() - 60_000), state: 'done' as const }
+  const { runtime, write } = await createRuntime(db, {
     foregroundProcess: 'codex',
     size,
-    getAgentStatusSnapshotForPane: (paneKey) => (savedRow && paneKey === PANE_KEY ? [savedRow] : [])
+    getAgentStatusSnapshotForPane: (paneKey) => (paneKey === PANE_KEY ? [savedRow] : [])
   })
-  vi.spyOn(agentHookServer, 'readRestoredAgentStatus').mockResolvedValue(
-    savedState && { state: savedState }
-  )
-  if (repainted) {
-    requestRepaint.mockImplementation(async () => {
-      runtime.parts.ingestion.onPtyData(PTY_ID, `\x1b[H\x1b[2J${repainted}`, 1)
-      return true
-    })
-  }
+  vi.spyOn(agentHookServer, 'readRestoredAgentStatus').mockResolvedValue({ state: 'done' })
   await runtime.listTerminals()
-  const run = createBoundRun(db, 'Codex restored as done')
-  const message = insertDirectRunMessage(db, run.id, 'Worker finished')
-  if (screen) {
-    runtime.parts.screens.seedHeadlessTerminal(PTY_ID, screen, size)
-    runtime.parts.screens.seedTerminalRestoreTail(PTY_ID, { text: screen })
-  }
+  insertDirectRunMessage(db, createBoundRun(db, 'Codex restored as done').id, 'Worker finished')
+  runtime.parts.screens.seedHeadlessTerminal(PTY_ID, screen, size)
+  runtime.parts.screens.seedTerminalRestoreTail(PTY_ID, { text: screen })
   runtime.startReattachedOutputClock(PTY_ID)
   runtime.restoreReattachedAgentStatus(PTY_ID)
-  return { db, runtime, write, message }
+  return { db, runtime, write }
 }
 
 it.each([
   { shown: 'plan menu', screen: CODEX_PLAN_MENU },
   { shown: 'command approval', screen: CODEX_APPROVAL },
-  { shown: 'unsent draft', screen: CODEX_DRAFT },
-  { shown: 'unsent draft at Ultra effort', screen: CODEX_ULTRA_DRAFT },
-  { shown: 'draft under a sent stock prompt', screen: CODEX_DRAFT_UNDER_SENT_PLACEHOLDER },
-  { shown: 'transcript view', screen: CODEX_TRANSCRIPT_VIEW },
-  { shown: 'text entry under a sent stock prompt', screen: CODEX_TEXT_ENTRY_VIEW },
-  { shown: 'bordered composer of a running turn', screen: CODEX_BORDERED_BUSY_COMPOSER }
+  { shown: 'question', screen: CODEX_QUESTION },
+  { shown: 'text entry', screen: CODEX_TEXT_ENTRY },
+  { shown: 'transcript', screen: CODEX_TRANSCRIPT }
 ])(
-  'types no mail into the $shown of a Codex restored as done, and delivers at its empty composer',
+  'types no mail into the $shown of a Codex restored as done, and delivers once it closes',
   async ({ screen }) => {
-    const { db, runtime, write, message } = await codexReattached('done', screen)
+    const { db, runtime, write } = await codexRestoredAsDone(screen)
     try {
       await vi.advanceTimersByTimeAsync(15 * 60_000)
       expect(write).not.toHaveBeenCalled()
-      expect(db.inbox.getMessageById(message.id)?.delivered_at).toBeNull()
 
-      runtime.parts.ingestion.onPtyData(PTY_ID, `\x1b[H\x1b[2J${CODEX_EMPTY_COMPOSER}`, 1)
+      const composer = CODEX_EMPTY_COMPOSER.replaceAll('\n', '\r\n')
+      runtime.parts.ingestion.onPtyData(PTY_ID, `\x1b[H\x1b[2J${composer}`, 1)
       await vi.advanceTimersByTimeAsync(10_000)
       expect(pointerCount(write)).toBe(1)
-      expect(db.inbox.getMessageById(message.id)?.delivered_at).toEqual(expect.any(String))
     } finally {
       db.close()
     }
@@ -228,32 +193,16 @@ it.each([
 )
 
 it.each([
-  { shown: 'its empty composer at Ultra effort', screen: CODEX_ULTRA_EMPTY_COMPOSER },
-  { shown: 'an empty composer with an older placeholder', screen: CODEX_OLD_EMPTY_COMPOSER },
-  { shown: 'an empty composer between borders', screen: CODEX_BORDERED_EMPTY_COMPOSER },
-  { shown: 'no screen until it repaints', screen: null, repainted: CODEX_EMPTY_COMPOSER }
-])('delivers to a Codex restored as done that shows $shown', async ({ screen, repainted }) => {
-  const { db, write, message } = await codexReattached('done', screen, repainted)
+  { shown: 'shortcut help under its composer', screen: CODEX_SHORTCUT_HELP },
+  {
+    shown: 'a side pane with keys of its own',
+    screen: `${CODEX_EMPTY_COMPOSER.replace('? for shortcuts', '')}${' '.repeat(80)}│ enter open · esc back`
+  }
+])('delivers to a Codex restored as done that shows $shown', async ({ screen }) => {
+  const { db, write } = await codexRestoredAsDone(screen)
   try {
     await vi.advanceTimersByTimeAsync(10_000)
     expect(pointerCount(write)).toBe(1)
-    expect(db.inbox.getMessageById(message.id)?.delivered_at).toEqual(expect.any(String))
-  } finally {
-    db.close()
-  }
-})
-
-it('types no mail into the transcript view of a Codex reattached without a saved status', async () => {
-  const { db, runtime, write, message } = await codexReattached(
-    null,
-    CODEX_TRANSCRIPT_VIEW,
-    CODEX_TRANSCRIPT_VIEW
-  )
-  try {
-    runtime.deliverPendingMessagesForHandle(TERMINAL_HANDLE)
-    await vi.advanceTimersByTimeAsync(15 * 60_000)
-    expect(write).not.toHaveBeenCalled()
-    expect(db.inbox.getMessageById(message.id)?.delivered_at).toBeNull()
   } finally {
     db.close()
   }

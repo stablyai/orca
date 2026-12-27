@@ -91,11 +91,10 @@ export function createPaneAgentDetection({
       identifyForeground: (ptyId) => ptyForegroundAgent.identifyForeground(ptyId),
       isRetainedFrameProven: (ptyId, agent) => output.isRetainedFrameProven(ptyId, agent),
       requestRepaint: (ptyId) => ptyHost.ptyController?.requestRepaint?.(ptyId),
-      applyStatus: (ptyId, title, status, observedLive) =>
+      applyStatus: (ptyId, title, status) =>
         ingestion().applyTrackedPtyTitle(ptyId, title, title, undefined, {
           statusOnly: true,
-          status,
-          observedLive
+          status
         })
     },
     screens.terminalScreens

@@ -31,13 +31,6 @@ function needsNamedForeground(agent: TerminalAgent | null): agent is 'command-co
   return isScreenIdleAgent(agent) || agent === 'kimi'
 }
 
-/** Agents whose quiet composer alone proves rest; Kimi's also needs a fresh turn end from its hook. */
-export function mailReadsComposerAtRest(
-  agent: TerminalAgent | null
-): agent is 'antigravity' | 'codex' | 'command-code' {
-  return agent === 'antigravity' || agent === 'codex' || isScreenIdleAgent(agent)
-}
-
 // agy and Command Code omit status titles, and Kimi's prompt marks end its own status; Codex reports OSC 7501 only on change, so it is silent at rest after a reattach.
 function isStatuslessAtRestAgent(
   ptyId: string,

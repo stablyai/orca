@@ -13,7 +13,6 @@ type ObservedTitle = {
   /** No title was observed, only a status: title evidence, clocks and display stay as they are. */
   statusOnly: boolean
   agentStatus: AgentStatus | null
-  observedLive: boolean
 }
 
 /** Writes an observed title and the status it shows to the terminal and its panes, and tells who waits on it. */
@@ -25,7 +24,7 @@ export class ObservedTerminalTitles {
    *  the caller owns a filtered delivery batch. */
   apply(...args: Parameters<PtyOutputIngestion['applyTrackedPtyTitle']>): boolean {
     const [ptyId, rawTitle, normalizedTitle, meta, options = {}] = args
-    const { statusOnly = false, status, deliverPendingMail = true, observedLive = true } = options
+    const { statusOnly = false, status, deliverPendingMail = true } = options
     const { records, output, agents, input, mail } = this.deps
     if (meta?.staleWorkingTitleClear) {
       return this.clearStaleWorkingTitle(ptyId, rawTitle, normalizedTitle)
@@ -44,8 +43,7 @@ export class ObservedTerminalTitles {
       agentStatus: agents.screenIdle.settle(
         ptyId,
         status ?? (identityOnly ? null : output.classifyPtyTitleStatus(ptyId, rawTitle))
-      ),
-      observedLive
+      )
     }
     // Why before retiring the clear: the lifecycle counts a turn from the status the clear showed.
     input.agentPromptLifecycles.record(ptyId, observed.agentStatus)
@@ -137,8 +135,7 @@ export class ObservedTerminalTitles {
     observed: ObservedTitle
   ): { changed: boolean; takesInput: boolean } {
     const { records, output, agents, input, workers } = this.deps
-    const { normalizedTitle, recordedTitle, identityOnly, statusOnly, agentStatus, observedLive } =
-      observed
+    const { normalizedTitle, recordedTitle, identityOnly, statusOnly, agentStatus } = observed
     const prevStatus = pty.lastAgentStatus
     const prevTitle = pty.lastOscTitle
     const takesInput = startsTakingInput(pty, observed)
@@ -154,7 +151,7 @@ export class ObservedTerminalTitles {
       pty.lastOscTitleEpochMs = observedAtEpochMs
     }
     pty.lastAgentStatus = agentStatus
-    pty.lastAgentStatusObservedLive = observedLive
+    pty.lastAgentStatusObservedLive = true
     if (prevStatus === 'working' && agentStatus === null) {
       workers.confirmPtyAgentExit(ptyId, true)
     }
@@ -236,7 +233,7 @@ export class ObservedTerminalTitles {
 
   private recordOnLeaves(
     ptyId: string,
-    { recordedTitle, identityOnly, statusOnly, agentStatus, observedLive }: ObservedTitle
+    { recordedTitle, identityOnly, statusOnly, agentStatus }: ObservedTitle
   ): void {
     const { records } = this.deps
     for (const leaf of records.getLeavesForPty(ptyId)) {
@@ -246,7 +243,7 @@ export class ObservedTerminalTitles {
         leaf.lastOscTitleAt = identityOnly ? null : records.nextTitleObservationSequence()
       }
       leaf.lastAgentStatus = agentStatus
-      leaf.lastAgentStatusObservedLive = observedLive
+      leaf.lastAgentStatusObservedLive = true
     }
   }
 }

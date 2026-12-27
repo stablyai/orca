@@ -1,5 +1,5 @@
 // Codex before 0.152 rotated these composer and side-chat placeholders.
-export const CODEX_STOCK_PLACEHOLDERS: ReadonlySet<string> = new Set([
+const STOCK_PLACEHOLDERS: ReadonlySet<string> = new Set([
   'Ask Codex to do anything',
   'Ask a follow-up question',
   'Explain this codebase',
@@ -23,5 +23,5 @@ export function isStockPlaceholder(
     .join(' ')
     .replace(/\s+/g, ' ')
     .trim()
-  return /^Try\s+["\u201C]/.test(text) || CODEX_STOCK_PLACEHOLDERS.has(text)
+  return /^Try\s+["\u201C]/.test(text) || STOCK_PLACEHOLDERS.has(text)
 }
