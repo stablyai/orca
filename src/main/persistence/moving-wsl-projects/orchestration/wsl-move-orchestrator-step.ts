@@ -45,6 +45,7 @@ import { classifyWslMoveOutcome } from './wsl-move-orchestrator-outcome'
 import { endsWithNothingToMove, settleUnfinishedWslMove } from './wsl-move-orchestrator-settle'
 import type { WslMoveNewHostOffer } from './wsl-move-orchestrator-queued-wakes'
 import { releaseOldMovesForNewHost, settledOnNewHost } from './wsl-move-orchestrator-new-host'
+import { withoutWslMoveFailedTries } from './wsl-move-orchestrator-failing'
 import { hostNotReady, userPresent } from './wsl-move-orchestrator-away'
 import {
   endsHostSetupWait,
@@ -321,6 +322,7 @@ export async function runWslMoveOrchestratorStep(
   // The user came back during the preview: it changed nothing, so it is simply dropped.
   const back = own && preview.outcome === 'ready' ? userPresent(ports) : undefined
   if (back) {
+    commit(withoutWslMoveFailedTries(record, now()))
     return back
   }
   const applied = apply(record, preview)
