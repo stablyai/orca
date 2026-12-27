@@ -17,13 +17,10 @@ function formatChat(chat: BotChatRow, address: string, now: number): string {
   const title = oneLine(chat.title)
   // A teammate's Home lists by its name ("Alice’s Home"); older hosts name only the owner's.
   const ownerHome = chat.home && (chat.homeOf ?? 'owner') === 'owner'
-  const customHomeTitle = title && title !== BOT_HOME_NAME ? title : null
   const name = chat.closed
     ? `earlier chat, closed (takes no mail)${title ? `  ${JSON.stringify(title)}` : ''}`
     : ownerHome
-      ? customHomeTitle
-        ? JSON.stringify(customHomeTitle)
-        : 'Home Chat'
+      ? `Home Chat${title && title !== BOT_HOME_NAME ? `  ${JSON.stringify(title)}` : ''}`
       : title
         ? JSON.stringify(title)
         : '(untitled)'

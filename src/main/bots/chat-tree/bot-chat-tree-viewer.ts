@@ -11,7 +11,6 @@ import {
 } from '../../../shared/bots/chat-tree/bot-chat-tree-model'
 import type { Bot } from '../../../shared/bot-types'
 import {
-  BOT_HOME_NAME,
   BOT_OWNER_FALLBACK_NAME,
   botHomePlaceholderAccount,
   botHomePlaceholderId,
@@ -100,30 +99,15 @@ export function botChatTreeForViewer(
       return [wire]
     }
     if (sameBotHome(of, viewer.person)) {
-      const customOwnerTitle =
-        of === 'owner' &&
-        wire.title &&
-        wire.title !== BOT_HOME_NAME &&
-        wire.title !== HOME_CHAT_TITLE
-          ? wire.title
-          : null
-      return [{ ...wire, origin: 'home', title: customOwnerTitle ?? HOME_CHAT_TITLE }]
+      return [{ ...wire, origin: 'home', title: HOME_CHAT_TITLE }]
     }
     // Another's Home not made yet shows only while a closed chat's worker runs under it.
     if (isUnmadeHome(chat.chatId) && chat.runningTotal === 0) {
       return []
     }
     const name = personName(viewer, of)
-    // A Home not made yet has no record to be titled by; an unrenamed owner Home reads "Home".
-    const hasCustomOwnerTitle =
-      of === 'owner' &&
-      Boolean(wire.title) &&
-      wire.title !== BOT_HOME_NAME &&
-      wire.title !== HOME_CHAT_TITLE
-    const title =
-      isUnmadeHome(chat.chatId) || (of === 'owner' && !hasCustomOwnerTitle)
-        ? personHomeName(name)
-        : wire.title
+    // A Home not made yet has no record to be titled by; the owner's record reads "Home".
+    const title = isUnmadeHome(chat.chatId) || of === 'owner' ? personHomeName(name) : wire.title
     return [{ ...wire, origin: 'side', homeOf: name, title }]
   })
   const hasHome = chats.some((chat) => chat.origin === 'home' && !chat.closed)

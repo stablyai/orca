@@ -11,12 +11,7 @@ import type { Bot } from '../../../shared/bot-types'
 import { botOfHomeWorkspace } from '../../../shared/bots/workspaces/bot-homes'
 import type { BotChatTreeChat } from '../../../shared/bots/chat-tree/bot-chat-tree'
 import { HOME_CHAT_TITLE } from '../../../shared/bots/chat-tree/bot-chat-tree-model'
-import {
-  BOT_HOME_NAME,
-  botHomeRoots,
-  botHomes,
-  type BotHomeOf
-} from '../../../shared/bots/chats/bot-home-of'
+import { botHomeRoots, botHomes, type BotHomeOf } from '../../../shared/bots/chats/bot-home-of'
 import {
   CONNECTOR_SOURCE_NAMES,
   type ExternalConversationLink
@@ -218,9 +213,7 @@ function botChatBaseChatOfRow(
     ...(worker ? { worker } : {}),
     ...(row.homeOf ? { whoseHome: row.homeOf } : {}),
     title: ownerHome
-      ? row.title && row.title !== BOT_HOME_NAME
-        ? row.title
-        : HOME_CHAT_TITLE
+      ? HOME_CHAT_TITLE
       : row.title ||
         origin?.title ||
         // An unnamed chat keeps the name its tab gave it once the tab closes.

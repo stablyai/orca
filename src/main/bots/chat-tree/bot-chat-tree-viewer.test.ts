@@ -173,24 +173,3 @@ it('keeps owner read marks and tabs out of a teammate search on the same cached 
   expect(shared.chats[0]?.unread).toBe(false)
   expect(shared.chats[0]?.tab).toBeUndefined()
 })
-
-it('preserves a custom name on the owner’s Home Chat for both the owner and teammates', () => {
-  const host = buildBotChatTree({
-    chats: [chat('owner-home', { origin: 'home', title: 'MyBot', whoseHome: 'owner' })],
-    placed: [],
-    workers: new Map()
-  })
-  expect(botChatTreeForViewer(host, owner, { page: false }).chats[0]).toMatchObject({
-    chatId: 'owner-home',
-    origin: 'home',
-    title: 'MyBot'
-  })
-  expect(botChatTreeForViewer(host, viewerAlice, { page: false }).chats).toContainEqual(
-    expect.objectContaining({
-      chatId: 'owner-home',
-      origin: 'side',
-      homeOf: 'Jin',
-      title: 'MyBot'
-    })
-  )
-})
