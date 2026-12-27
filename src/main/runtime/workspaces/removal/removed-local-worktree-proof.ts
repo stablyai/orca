@@ -1,17 +1,13 @@
 import { dirname } from 'node:path'
-import { withTimeoutResult } from '../../../../shared/concurrency/promise-timeout-fallback'
+import { withTimeoutResult } from '#shared/concurrency/promise-timeout-fallback'
 import {
   LOCAL_EXECUTION_HOST_ID,
   type ExecutionHostId
-} from '../../../../shared/execution-host/execution-host'
-import { isFolderRepo } from '../../../../shared/repository/repo-kind'
-import {
-  isFolderWorkspaceInstanceId,
-  splitWorktreeId,
-  worktreeIdsEqual
-} from '../../../../shared/worktree/id'
-import type { WorktreeMeta } from '../../../../shared/worktree/meta-types'
-import type { GitWorktreeInfo } from '../../../../shared/worktree/types'
+} from '#shared/execution-host/execution-host'
+import { isFolderRepo } from '#shared/repository/repo-kind'
+import { isFolderWorkspaceInstanceId, splitWorktreeId, worktreeIdsEqual } from '#shared/worktree/id'
+import type { WorktreeMeta } from '#shared/worktree/meta-types'
+import type { GitWorktreeInfo } from '#shared/worktree/types'
 import {
   areWorktreePathsEqual,
   isWorktreePathDescendant

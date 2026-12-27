@@ -127,10 +127,10 @@ export class PaneRestartAttempt {
 
   stopRequest(command: ResumeCommand, starter: PaneStarter): StopRequest {
     const { pty, paneRef, ptyController } = this.pane
-    const { agent, providerSession, manualMove, useSelectedAccount } = this.session
+    const { agent, providerSession, manualMove, useSelectedAccount, pinDestination } = this.session
     return {
       ptyController,
-      useCodexAccountPrep: Boolean(useSelectedAccount && agent === 'codex'),
+      useCodexAccountPrep: Boolean((pinDestination || useSelectedAccount) && agent === 'codex'),
       intentionalPtyStops: this.deps.records.intentionalPtyStops,
       pty,
       tabId: paneRef.tabId,
@@ -141,6 +141,7 @@ export class PaneRestartAttempt {
       launchEnv: command.env,
       worker: this.worker,
       manual: manualMove,
+      pinDestination,
       checkBeforeStop: () => this.refusalBeforeStop(),
       claimReplacement: () => {
         this.finishReplacement = starter.claimReplacement(paneRef, pty.ptyId)
@@ -152,7 +153,7 @@ export class PaneRestartAttempt {
   private refusalBeforeStop(): AgentPaneRestartRefusal | null {
     const { records, ptyHost, restoredPanes } = this.deps
     const { pty, paneRef, ptyController } = this.pane
-    const { agent, manualMove } = this.session
+    const { agent, manualMove, pinDestination } = this.session
     if (isHostStoppingOrShuttingDown() || ptyHost.ptyController !== ptyController) {
       return 'busy'
     }
@@ -165,7 +166,8 @@ export class PaneRestartAttempt {
     ) {
       return 'not_local'
     }
-    if (manualMove && agent === 'codex' && !ptyController.prepareCodexAccountRestart) {
+    const requiresPrep = pinDestination || (manualMove && agent === 'codex')
+    if (requiresPrep && !ptyController.prepareCodexAccountRestart) {
       return 'restart_unavailable'
     }
     if (manualMove && !restoredPanes.isRestoredPaneBoundTo(paneRef, pty.ptyId)) {

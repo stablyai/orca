@@ -160,6 +160,14 @@ describe('a member @Name glued to Korean, Japanese or Chinese text', () => {
     [['리뷰어'], '@리뷰어님', ['리뷰어'], ['리뷰어']],
     [['小助手'], '@小助手你好', ['小助手'], ['小助手']],
     [['Sage', 'Bob'], '@everyone에게', ['Bob', 'Sage'], []],
+    // The words before the `@` run straight into it too; in Latin text that is an email or a handle.
+    [['Sage'], '请@Sage看一下', ['Sage'], ['Sage']],
+    [['Sage'], '확인은@Sage님', ['Sage'], ['Sage']],
+    [['Sage'], 'レビュー@Sageさん', ['Sage'], ['Sage']],
+    [['Sage', 'Bob'], '@Sage和@Bob一起看', ['Bob', 'Sage'], ['Sage', 'Bob']],
+    [['Sage', 'Bob'], '请@everyone看', ['Bob', 'Sage'], []],
+    [['Sage'], '图标@2x和bob@Sage https://example.com/目录@Sage', [], []],
+    [['Sage'], '前端/后端看https://example.com/目录，请@Sage改', ['Sage'], ['Sage']],
     [['Sage', '리뷰어'], '@Sage：@리뷰어님과', ['Sage', '리뷰어'], ['Sage', '리뷰어']],
     // A shorter name or @everyone never cuts into a longer member's spelling.
     [['Sage', 'Sage봇'], '@Sage봇(리뷰)', refused, ['Sage봇']],

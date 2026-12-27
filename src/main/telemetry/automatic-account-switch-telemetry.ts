@@ -4,6 +4,7 @@
 import { effectiveCutCooldownResetAt } from '../../shared/agent-accounts/account-cooldown-codec'
 import type {
   AutomaticAccountSwitchAttemptProps,
+  AutomaticAccountSwitchContinuedReason,
   AutomaticAccountSwitchContinuedResult,
   AutomaticAccountSwitchFailureClass,
   AutomaticAccountSwitchRecoverMsBucket,
@@ -60,6 +61,21 @@ export function bucketAutomaticSwitchRecoverMs(
   return '>30m'
 }
 
+export function trackIdleAccountReplacement(
+  provider: 'claude' | 'codex',
+  status: 'spent' | 'healthy' | 'unknown'
+): void {
+  try {
+    track('automatic_account_switch_attempt', {
+      provider,
+      surface: 'chat',
+      idle_replaced: status
+    })
+  } catch {
+    // Telemetry never breaks the switching path.
+  }
+}
+
 export function trackAutomaticAccountSwitchAttempt(
   props: AutomaticAccountSwitchAttemptProps
 ): void {
@@ -72,6 +88,7 @@ export function trackAutomaticAccountSwitchAttempt(
 
 export function trackAutomaticAccountSwitchAttemptResult(args: {
   provider: string
+  report: typeof trackAutomaticAccountSwitchAttempt
   surface: AutomaticAccountSwitchSurface
   result: AutomaticAccountSwitchResult | undefined
   failed?: boolean
@@ -84,7 +101,7 @@ export function trackAutomaticAccountSwitchAttemptResult(args: {
     return
   }
   if (args.failed) {
-    trackAutomaticAccountSwitchAttempt({
+    args.report({
       provider,
       surface: args.surface,
       outcome: 'failed',
@@ -97,10 +114,11 @@ export function trackAutomaticAccountSwitchAttemptResult(args: {
   }
   const { result } = args
   if (result && !('reasons' in result)) {
-    trackAutomaticAccountSwitchAttempt({
+    args.report({
       provider,
       surface: args.surface,
       outcome: 'moved',
+      ...(result?.reread && { reread: result.reread }),
       onward: Boolean(result.onward || (result.hop !== undefined && result.hop > 0)),
       hop: clampAutomaticSwitchHop(result.hop),
       runtime: args.runtime
@@ -110,10 +128,11 @@ export function trackAutomaticAccountSwitchAttemptResult(args: {
   const firstSkip = result?.reasons[0]
   // Only profile-store agents stay on a profile, and their provider is not reported.
   if (firstSkip && firstSkip.reason !== 'stays-on-profile') {
-    trackAutomaticAccountSwitchAttempt({
+    args.report({
       provider,
       surface: args.surface,
       outcome: 'skipped',
+      ...(result?.reread && { reread: result.reread }),
       skip_reason: firstSkip.reason,
       ...(firstSkip.reason === 'all-cooling-down' && result?.cooldownRoom
         ? { cooldown_room: result.cooldownRoom }
@@ -124,7 +143,7 @@ export function trackAutomaticAccountSwitchAttemptResult(args: {
     })
     return
   }
-  trackAutomaticAccountSwitchAttempt({
+  args.report({
     provider,
     surface: args.surface,
     outcome: 'superseded',
@@ -136,12 +155,14 @@ export function trackAutomaticAccountSwitchAttemptResult(args: {
 
 export async function runTrackedTerminalAccountSwitch(
   provider: string,
+  report: typeof trackAutomaticAccountSwitchAttempt,
   run: () => Promise<AutomaticAccountSwitchResult | undefined>
 ): Promise<AutomaticAccountSwitchResult | undefined> {
   try {
     const result = await run()
     trackAutomaticAccountSwitchAttemptResult({
       provider,
+      report,
       surface: 'terminal',
       result,
       onwardFallback: false,
@@ -151,6 +172,7 @@ export async function runTrackedTerminalAccountSwitch(
   } catch (error) {
     trackAutomaticAccountSwitchAttemptResult({
       provider,
+      report,
       surface: 'terminal',
       result: undefined,
       failed: true,
@@ -165,8 +187,9 @@ export function trackAutomaticAccountSwitchContinued(args: {
   provider: string | undefined
   surface: AutomaticAccountSwitchSurface
   hop: number | undefined
+  onwardCause?: AutomaticAccountSwitchAttemptProps['onward_cause']
   result: AutomaticAccountSwitchContinuedResult
-  reason?: 'person_or_newer_work' | 'continue_failed' | 'foreground_unknown' | 'foreground_other'
+  reason?: AutomaticAccountSwitchContinuedReason
   recoverMs?: number
 }): void {
   const provider = toAutomaticSwitchTelemetryProvider(args.provider)
@@ -179,6 +202,7 @@ export function trackAutomaticAccountSwitchContinued(args: {
       provider,
       surface: args.surface,
       hop: clampAutomaticSwitchHop(args.hop),
+      ...(args.onwardCause && { onward_cause: args.onwardCause }),
       result: args.result,
       ...(args.reason && { reason: args.reason }),
       ...(needsRecover
@@ -192,23 +216,17 @@ export function trackAutomaticAccountSwitchContinued(args: {
 
 export function trackTerminalSwitchContinued(
   provider: string,
-  result: AutomaticAccountSwitchResult | undefined,
-  outcome:
-    | { outcome: 'moved'; continued: boolean }
-    | { outcome: 'unmoved' | 'superseded'; reason?: 'foreground_unknown' | 'foreground_other' },
+  hop: number,
+  continued: boolean,
+  reason: 'foreground_unknown' | 'foreground_other' | undefined,
   recoverMs: number
 ): void {
-  const movedResult = result && !('reasons' in result) ? result : undefined
-  if (!movedResult && outcome.outcome !== 'moved') {
-    return
-  }
-  const continued = outcome.outcome === 'moved' && outcome.continued
   trackAutomaticAccountSwitchContinued({
     provider,
     surface: 'terminal',
-    hop: movedResult?.hop ?? 0,
+    hop,
     result: continued ? 'turn_started' : 'not_continued',
-    ...(outcome.outcome === 'unmoved' && outcome.reason && { reason: outcome.reason }),
+    ...(reason && { reason }),
     ...(continued ? { recoverMs } : {})
   })
 }
@@ -216,6 +234,7 @@ export function trackTerminalSwitchContinued(
 type PendingContinuation = {
   provider: string | undefined
   hop: number
+  onwardCause?: AutomaticAccountSwitchAttemptProps['onward_cause']
   resetAt: number
   turnEndedAt: number
 }
@@ -255,6 +274,7 @@ export class AutomaticSwitchContinuationTracker {
       this.pending.set(key, {
         provider: cut.record?.provider ?? moved?.record?.provider,
         hop: moved?.hop ?? 0,
+        onwardCause: cut.cut.signedOut ? (cut.cut.signedOut.cause ?? 'signed-out') : undefined,
         resetAt: effectiveCutCooldownResetAt(cut.cut, this.now()),
         turnEndedAt: cut.cut.turnEndedAt
       })
@@ -280,6 +300,7 @@ export class AutomaticSwitchContinuationTracker {
       provider: meta.provider,
       surface: 'chat',
       hop: meta.hop,
+      ...(meta.onwardCause && { onwardCause: meta.onwardCause }),
       result,
       ...(result === 'failed_other' && { reason: 'continue_failed' }),
       ...(result === 'not_continued' && { reason: 'person_or_newer_work' }),

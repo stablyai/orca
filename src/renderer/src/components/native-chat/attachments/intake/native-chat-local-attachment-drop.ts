@@ -1,14 +1,10 @@
+import { wslBridgeOfflineRefusalDistro } from '#shared/remote-runtime/wsl-hosts/wsl-distro-not-running-refusal'
 import type { WindowsPathAccess } from '#shared/file-access/windows-path-access'
 import {
   readBrowserAttachmentFile,
   releaseBrowserAttachmentFiles
 } from '@/lib/files/drop/browser-attachment-files'
 import { basename } from '@/lib/path'
-import {
-  isWslDocument,
-  readBeforeDeadline,
-  readRefusalKind
-} from './native-chat-wsl-attachment-reads'
 import { userNamedFileAccess } from '@/lib/files/access/local-file-access'
 import {
   AGENT_SESSION_ATTACHMENT_MAX_BYTES,
@@ -18,6 +14,11 @@ import {
   addIntakeRefusals,
   type IntakeRefusalInput
 } from '../uploads/native-chat-upload-refusal-copy'
+import {
+  AttachmentReadTimeout,
+  readBeforeDeadline,
+  isWslDocument
+} from './native-chat-wsl-attachment-read'
 import {
   nativeChatAttachFailedNotice,
   nativeChatAttachmentOwnerChangedNotice,
@@ -64,6 +65,7 @@ type ReadableAttachment = NativeChatReservedAttachment & {
 }
 
 type FileRefusal = Exclude<IntakeRefusalInput, { kind: 'old-host' }>
+type NamedRefusalKind = Exclude<FileRefusal['kind'], 'wsl-offline'>
 
 type LocalAttachmentEntryOutcome =
   | { kind: 'readable'; entry: ReadableAttachment }
@@ -77,11 +79,22 @@ type LocalAttachmentEntryOutcome =
 
 function refusedEntry(
   entry: NativeChatReservedAttachment,
-  kind: FileRefusal['kind'],
+  kind: NamedRefusalKind,
   maxBytes?: number
 ): LocalAttachmentEntryOutcome {
   const name = basename(entry.path)
   return { kind: 'refused', entry, refusal: { kind, name, ...(maxBytes ? { maxBytes } : {}) } }
+}
+
+function wslOfflineEntry(
+  entry: NativeChatReservedAttachment,
+  distro: string
+): LocalAttachmentEntryOutcome {
+  return {
+    kind: 'refused',
+    entry,
+    refusal: { kind: 'wsl-offline', name: basename(entry.path), distro }
+  }
 }
 
 type LocalIntake = {
@@ -113,6 +126,14 @@ function uploadFiles(
     return
   }
   return attachNativeChatSessionAttachmentPaths({ ...args, pending, owner: args.owner, setNotice })
+}
+
+function readRefusalKind(error: unknown): NamedRefusalKind {
+  if (error instanceof AttachmentReadTimeout) {
+    return 'timed-out'
+  }
+  const message = error instanceof Error ? error.message : String(error ?? '')
+  return /\bENOENT\b|no such file/i.test(message) ? 'missing' : 'permission-denied'
 }
 
 async function checkPendingAttachments(
@@ -177,6 +198,8 @@ async function checkPendingAttachments(
           outcomes[index] = { kind: 'readable', entry: { ...entry, path: result.path } }
         } else if (result.reason === 'failed') {
           outcomes[index] = { kind: 'failed', name: basename(entry.path), entry }
+        } else if (result.reason === 'wsl-offline') {
+          outcomes[index] = wslOfflineEntry(entry, result.distro)
         } else {
           const inlineLimit = result.reason === 'over-limit'
           outcomes[index] = refusedEntry(
@@ -223,7 +246,10 @@ async function checkPendingAttachments(
         }
         outcomes[index] = { kind: 'readable', entry }
       } catch (err) {
-        outcomes[index] = refusedEntry(entry, readRefusalKind(err))
+        const offlineDistro = wslBridgeOfflineRefusalDistro(err)
+        outcomes[index] = offlineDistro
+          ? wslOfflineEntry(entry, offlineDistro)
+          : refusedEntry(entry, readRefusalKind(err))
       }
     }
   }

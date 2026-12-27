@@ -310,6 +310,25 @@ describe('bot worktree auto-cleanup policy defaults and opt-out preservation', (
       cause: 'unpushed-commits',
       reason: 'merged'
     })
+    // Edits hidden from git status are uncommitted work under every rule and policy.
+    const atRiskLocalFiles = {
+      count: 1,
+      samplePaths: ['a'],
+      complete: true,
+      trackedEdits: true as const
+    }
+    expect(
+      evaluateWorkspaceCleanup(
+        {
+          ...base,
+          git: { ...base.git, atRiskLocalFiles },
+          reasons: ['bot-workspace'],
+          blockers: ['ignored-files']
+        },
+        { ...policy, rules: getDefaultWorkspaceCleanupRules() },
+        NOW
+      )
+    ).toEqual({ action: 'keep', cause: 'uncommitted-changes', reason: 'bot-workspace' })
   })
 })
 
@@ -461,12 +480,12 @@ describe('dedicated bot worktree qualification and human-only fast path', () => 
       // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: test fixture stub provides the subset of host services exercised by cleanup.
       const runtime = {
         parts: {
+          queries: { listTerminals: async () => ({ terminals: [], truncated: false }) },
           commands: { hostPRCache: null },
           overview: { getWorktreePs: async () => ({ truncated: false, worktrees: [summary] }) }
         },
         getExistingOrchestrationDb: () => db,
         listConnectedClientSessions: () => [],
-        listTerminals: async () => ({ terminals: [], truncated: false }),
         getLocalProvider: () => ({ listProcesses: async () => [] }),
         workspaceLifecycle: new WorkspaceLifecycleQueue(),
         removeManagedWorktree: async () => {
@@ -678,6 +697,7 @@ describe('dedicated bot worktree qualification and human-only fast path', () => 
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the fixture supplies the host services used by cleanup.
     const runtime = {
       parts: {
+        queries: { listTerminals: async () => ({ terminals: [], truncated: false }) },
         commands: { hostPRCache: null },
         overview: { getWorktreePs: async () => ({ truncated: false, worktrees: [summary] }) }
       },
@@ -685,7 +705,6 @@ describe('dedicated bot worktree qualification and human-only fast path', () => 
       getExistingOrchestrationDb: () => db,
       botItems: itemHost,
       listConnectedClientSessions: () => [],
-      listTerminals: async () => ({ terminals: [], truncated: false }),
       getLocalProvider: () => ({ listProcesses: async () => [] }),
       workspaceLifecycle: queue,
       removeManagedWorktree: async () => {

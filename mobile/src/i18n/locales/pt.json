@@ -149,6 +149,7 @@
       "showDetails": "Mostrar detalhes",
       "loading": "Carregando sessões do agente…",
       "showAllAgents": "Mostrar todos os agentes",
+      "showAllSessions": "Mostrar todos os tipos de sessão",
       "needsNewerOrca": "O histórico de sessões de agente requer uma versão mais recente."
     },
     "resumeTarget": {
@@ -161,6 +162,8 @@
     },
     "sessionHistoryList": {
       "messages_many": "{{count}} mensagens",
+      "orcaWorker": "Worker do Orca",
+      "subagent": "Subagente",
       "messages_one": "{{count}} mensagem",
       "messages_other": "{{count}} mensagens",
       "resumeSession": "Retomar sessão de agente",
@@ -197,6 +200,10 @@
       "agents": "Agentes"
     },
     "filterSheet": {
+      "sessionType": "Tipo de sessão",
+      "allSessions": "Todas as sessões",
+      "mainSessions": "Somente sessões principais",
+      "subagents": "Somente subagentes",
       "title": "Filtrar e ordenar",
       "activeLabel": "Filtrar e ordenar, ativos: {{count}}",
       "reset": "Redefinir",
@@ -801,7 +808,11 @@
       "couldNotSend": "Não foi possível enviar",
       "couldNotSendRetryAfterTurn": "Não foi possível enviar · Tente novamente após este turno",
       "sendFailedWaitForAgent": "Não foi possível enviar — toque em Enviar para tentar novamente quando o agente terminar",
-      "stoppedBeforeSent": "Interrompida antes do envio"
+      "stoppedBeforeSent": "Interrompida antes do envio",
+      "stopCommands": "Parar todos os comandos para mudar para {{agent}}",
+      "stopCommandsTitle": "Parar todos os comandos em segundo plano de {{from}} para que este chat mude para {{agent}}?",
+      "stopCommandsWarning": "Isso inclui todos os comandos que estão em execução enquanto o Codex processa a solicitação, inclusive os que forem iniciados depois que você confirmar. Os servidores de desenvolvimento podem parar e não reiniciam sozinhos. Sua mensagem permanece na fila.",
+      "stopCommandsConfirm": "Parar todos os comandos"
     },
     "offlineQueue": {
       "failed": "Não foi possível enviar — toque em Enviar para tentar de novo",
@@ -7381,7 +7392,6 @@
           "schedule": {
             "label": {
               "086a5a9fe2": "Programação inválida",
-              "ba20c92073": "Programação personalizada",
               "a95afb7483": "De hora em hora aos :{{minute}}",
               "280ccd2701": "Diariamente às {{time}}",
               "3f1422adc1": "Dias de semana às {{time}}",
@@ -8816,6 +8826,7 @@
       "sent": "“{{answer}}” enviado",
       "answer": "Responder…",
       "changed": "Mudou antes de sua resposta ser enviada. Confira de novo.",
+      "outsideSandbox": "É executado fora do sandbox",
       "alreadySent": "Já foi enviado.",
       "questionWithCount": "{{question}} · {{count}} perguntas"
     },
@@ -9861,6 +9872,7 @@
     "whoCanAsk": {
       "cap": "{{count}} pessoas é o máximo aqui.",
       "addPeople": "Adicionar pessoas",
+      "ownerOnly": "Só o proprietário pode pedir",
       "addFailed": "Não foi possível adicionar {{names}}.",
       "fullBot": "Ninguém foi adicionado: com {{names}}, o limite de {{count}} pessoas por bot seria ultrapassado.",
       "fullWorkspace": "Ninguém foi adicionado: com {{names}}, o limite de {{count}} pessoas deste workspace seria ultrapassado.",
@@ -10281,7 +10293,9 @@
         "pushesOnHost": "{{name}} faz push de código a partir de {{host}} com o login git de lá."
       },
       "connection": {
+        "removeLastNote": "As pessoas não podem mais pedir nada a ele no GitHub, e a lista de pessoas do GitHub dele é limpa. Só o proprietário pode trazer o GitHub de volta.",
         "removeNote": "As pessoas não podem mais pedir nada a ele no GitHub, e a lista de pessoas do GitHub dele é limpa. O app Orca continua instalado.",
+        "removeOrgNote": "As pessoas em {{org}} não podem mais pedir nada a ele no GitHub, e a lista de pessoas do GitHub dele lá é limpa. O app Orca continua instalado lá.",
         "removeConfirm": "Remover",
         "finishSetup": "Concluir configuração",
         "refresh": "Atualizar",

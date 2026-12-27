@@ -1,5 +1,5 @@
 import { PROFILE_STATE_SPLIT_DOMAIN_DEPTHS } from '../document-parts/profile-state-document-parts'
-import { isPlainRecord } from '../../../../shared/validation/plain-record'
+import { isPlainRecord } from '#shared/validation/plain-record'
 
 /** Paths are object keys from the domain root, no deeper than the domain's split depth. */
 export type ProfileStateDomainPatchOperation =

@@ -18,6 +18,7 @@ import {
   shouldHandleTextControlPaste
 } from '@/lib/text-input/paste/text-control-paste'
 import { useTranslate } from '@/i18n/use-translate'
+import { LOCAL_EXECUTION_HOST_ID } from '#shared/execution-host/execution-host'
 import type { SparsePresetDraftState } from '@/components/sparse/SparseCheckoutPresetSelect'
 import { ComposerAdvancedBranchRow } from './ComposerAdvancedBranchRow'
 import {
@@ -345,6 +346,7 @@ export function NewWorkspaceComposerAdvancedSection({
                             <LazySparseCheckoutPresetSelect
                               key={`${repoId}:${selectedRepoExecutionHostId ?? ''}`}
                               repoId={repoId}
+                              hostId={selectedRepoExecutionHostId ?? LOCAL_EXECUTION_HOST_ID}
                               onDraftStateChange={onSparseDraftStateChange}
                               presets={sparsePresets}
                               selectedPresetId={sparseSelectedPresetId}

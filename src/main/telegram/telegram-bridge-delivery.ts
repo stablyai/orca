@@ -1,4 +1,5 @@
 // Outbound Telegram delivery (HTML chunking, reply.md, inline buttons) and callback helpers.
+import { redactPostText } from '#shared/connectors/connector-post-redaction'
 import { sliceAtCodeUnitLimit } from '../../shared/text/surrogate-safe-text-slice'
 import type { ExternalConversationHost } from '../external-conversations/external-conversation-host'
 import type { ExternalConversationSeam } from '../external-conversations/external-conversation-seam'
@@ -40,7 +41,15 @@ export {
 function callbackExternalId(botId: string, msg: TelegramMessage, store?: TelegramStateStore) {
   const { id: chatId } = msg.chat
   if (isPrivateTelegramChatId(chatId)) {
-    return telegramConversationExternalId({ telegramBotId: botId, chatId, kind: 'dm' })
+    const threadId =
+      msg.is_topic_message && msg.message_thread_id !== undefined && msg.message_thread_id !== 1
+        ? msg.message_thread_id
+        : undefined
+    return telegramConversationExternalId(
+      threadId !== undefined
+        ? { telegramBotId: botId, chatId, kind: 'topic', threadId }
+        : { telegramBotId: botId, chatId, kind: 'dm' }
+    )
   }
   const chain = store?.findThreadByReply(botId, chatId, msg.message_id)?.conversationId ?? null
   if (!chain && msg.message_thread_id !== undefined) {
@@ -104,9 +113,11 @@ export async function resolveTelegramCallback(params: {
       return
     }
     const msg = cb.query.message
+    // A card from before masking still shows its token.
+    const shown = redactPostText(msg?.text ?? '')
     const extId = msg ? callbackExternalId(cb.botRef.telegramBotId, msg, stateStore) : null
     const open =
-      extId && msg?.text
+      extId && shown
         ? await seam
             ?.openAsyncQuestion?.(host(), { source: 'telegram', externalId: extId })
             .catch(() => null)
@@ -118,15 +129,15 @@ export async function resolveTelegramCallback(params: {
         )
       : null
     const status =
-      expected && msg?.text?.trim() === expected.trim() ? 'Reply in this chat to answer.' : closed
+      expected && shown.trim() === expected.trim() ? 'Reply in this chat to answer.' : closed
     await answer(status)
     prompts.markSettled(cb.token)
-    if (msg?.text && !msg.text.endsWith(status)) {
+    if (msg && shown && !shown.endsWith(status)) {
       await client
         .editMessageText({
           chatId: msg.chat.id,
           messageId: msg.message_id,
-          text: promptWithStatus(msg.text, status),
+          text: promptWithStatus(shown, status),
           parseMode: 'HTML'
         })
         .catch(() => undefined)

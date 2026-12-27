@@ -1,8 +1,8 @@
 /** Share newest-first journal reads; filter to the worker's own conversation before limiting so child bursts cannot crowd it out. */
 
-import type { AgentSessionHistoryPage } from '../../../../../shared/agent-session/agent-session-wire'
-import type { AgentJournalCursor } from '../../../../../shared/agent-session/journal/agent-session-journal-identity'
-import type { AgentJournalRenderItem } from '../../../../../shared/agent-session/journal/agent-session-journal-types'
+import type { AgentSessionHistoryPage } from '#shared/agent-session/agent-session-wire'
+import type { AgentJournalCursor } from '#shared/agent-session/journal/agent-session-journal-identity'
+import type { AgentJournalRenderItem } from '#shared/agent-session/journal/agent-session-journal-types'
 import { getStructuredAgentSessionHost } from '../../../../native-chat/agent-session-wire/host/structured-agent-session-registry'
 
 export const STRUCTURED_JOURNAL_PAGE_LIMIT = 200

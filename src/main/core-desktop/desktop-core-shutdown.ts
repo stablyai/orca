@@ -152,7 +152,7 @@ export function beginDesktopCoreShutdown(
   // Include pane grids still inside their write burst in final save.
   const paneGridFlush = runtime?.flushPaneGrids() ?? null
   // Before the daemon detaches: the next run reads quiet agents' retained frames from it.
-  const paintLedgerSave = runtime?.saveReattachedPaintLedger() ?? null
+  const paintLedgerSave = runtime?.parts.output.saveReattachedPaintLedger() ?? null
   // A renderer can veto before-quit; push must survive until quit is committed.
   markHostShuttingDown()
   runtime?.stopRestoredMailRedrive()

@@ -1,12 +1,9 @@
-import { hasAppEnvironment } from '../../../shared/app-lifecycle/app-environment'
-import type { RemoteServerUpdateSupport } from '../../../shared/remote-runtime/host-catalog/remote-server-update'
-import { normalizeTagToVersion } from '../../../shared/updater/release-channel'
-import { updateDelayDaysToMs } from '../../../shared/updater/update-delay'
-import type { DelayedUpdate, UpdateStatus } from '../../../shared/updater/update-status-types'
-import {
-  updaterCodedMessage,
-  updaterFailureText
-} from '../../../shared/updater/updater-failure-copy'
+import { hasAppEnvironment } from '#shared/app-lifecycle/app-environment'
+import type { RemoteServerUpdateSupport } from '#shared/remote-runtime/host-catalog/remote-server-update'
+import { normalizeTagToVersion } from '#shared/updater/release-channel'
+import { updateDelayDaysToMs } from '#shared/updater/update-delay'
+import type { DelayedUpdate, UpdateStatus } from '#shared/updater/update-status-types'
+import { updaterCodedMessage, updaterFailureText } from '#shared/updater/updater-failure-copy'
 import {
   getActiveTeamCapabilities,
   onTeamCapabilitiesInvalidated

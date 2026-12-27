@@ -1,5 +1,5 @@
 import { isENOENT } from '../../filesystem/local-file-io/filesystem-path-containment'
-import type { GitWorktreeInfo } from '../../../shared/worktree/types'
+import type { GitWorktreeInfo } from '#shared/worktree/types'
 import { isGitFileWorktreePath } from '../../git/worktrees/removal/prunable-worktree-registration-removal'
 
 import {

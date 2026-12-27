@@ -176,7 +176,13 @@ function plainInline(line: string): string {
 /** One line of Markdown as plain words: no `**`, `#`, list marks, code ticks or link syntax. Code
  *  spans keep their contents as written. */
 export function markdownPlainLine(line: string): string {
-  return plainLine(line, plainInline, replaceInlineCodeSpans)
+  return plainLine(line, plainInline, replaceInlineCodeSpans, stripBlockMarks)
+}
+
+function stripBlockMarks(line: string): string {
+  return line
+    .replace(/^(?:>(?=[\s>]|$)\s*)+/, '')
+    .replace(/^(?:#{1,6}(?:\s+|$)|(?:[-*+]|\d+[.)])(?:\s+|$)(?:>(?=[\s>]|$)\s*)*)/, '')
 }
 
 type CodeSpanPass = (line: string, onCodeSpan: (code: string) => string) => string
@@ -184,41 +190,45 @@ type CodeSpanPass = (line: string, onCodeSpan: (code: string) => string) => stri
 function plainLine(
   line: string,
   inline: (line: string) => string,
-  codeSpans: CodeSpanPass
+  codeSpans: CodeSpanPass,
+  blockMarks: (line: string) => string
 ): string {
   const spans: string[] = []
   // The delimiters are dropped from the input first, so only real code spans become placeholders.
-  const unmarked = codeSpans(
+  const trimmed = codeSpans(
     line.replace(DELIMITERS, ''),
     (code) => `${OPEN}${spans.push(code) - 1}${CLOSE}`
-  )
-    .trim()
-    .replace(/^(#{1,6}|>|[-*+]|\d+[.)])(?:\s+|$)/, '')
-  return inline(unmarked)
+  ).trim()
+  return inline(blockMarks(trimmed))
     .replace(PLACEHOLDER, (_, index: string) => spans[Number(index)] ?? '')
     .trim()
 }
 
 /** The first line of `text` with words, as plain words, or ''. `lineLimit` bounds the Markdown pass on one
  *  huge line; `skipLine` passes over lines that hold only structure; `inline` replaces the link, `**`, `__`,
- *  single `*` and `_` pass; `codeSpans` replaces the code-span pass. */
+ *  single `*` and `_` pass; `codeSpans` replaces the code-span pass; `blockMarks` replaces the
+ *  leading quote, heading and list mark strip. */
 export function firstMarkdownPlainLine(
   text: string,
   {
     lineLimit,
     skipLine,
     inline = plainInline,
-    codeSpans = replaceInlineCodeSpans
+    codeSpans = replaceInlineCodeSpans,
+    blockMarks = stripBlockMarks
   }: {
     lineLimit?: number
     skipLine?: RegExp
     inline?: (line: string) => string
     codeSpans?: CodeSpanPass
+    blockMarks?: (line: string) => string
   } = {}
 ): string {
   // plainLine trims a CRLF's '\r'.
   for (const line of text.split('\n')) {
-    const plain = skipLine?.test(line) ? '' : plainLine(line.slice(0, lineLimit), inline, codeSpans)
+    const plain = skipLine?.test(line)
+      ? ''
+      : plainLine(line.slice(0, lineLimit), inline, codeSpans, blockMarks)
     if (plain) {
       return plain
     }
