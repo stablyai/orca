@@ -135,8 +135,15 @@ export class HostAccountSelection {
   private pointerWriteGeneration = 0
   private pointerRetryTimer: ReturnType<typeof setTimeout> | null = null
 
-  waitForSelectionPointer(): Promise<void> {
-    return this.pointerWrite
+  async waitForSelectionPointer(): Promise<void> {
+    let pending = this.pointerWrite
+    while (true) {
+      await pending
+      if (this.pointerWrite === pending) {
+        return
+      }
+      pending = this.pointerWrite
+    }
   }
 
   writeSelectionPointer(selectedHomePath: string | null): void {
@@ -188,6 +195,13 @@ export class HostAccountSelection {
     let selectedHomePath: string | null = null
     if (selfContainedAccount) {
       const resolved = await this.resolveHomeAsync(selfContainedAccount)
+      if (this.pointerWriteGeneration !== failedGeneration) {
+        return
+      }
+      if (resolved.kind === 'untrusted') {
+        this.clear(selfContainedAccount)
+        return
+      }
       if (resolved.kind !== 'owned') {
         return
       }

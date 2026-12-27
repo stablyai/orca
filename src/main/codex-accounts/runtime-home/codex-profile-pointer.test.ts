@@ -196,4 +196,137 @@ describe('ORCA_CODEX_PROFILE_POINTER selection pointer contract', () => {
     await service.waitForSelectionPointer()
     expect(pointerWarnCount()).toBe(3)
   })
+
+  it('clears the selection and publishes System default when the pointer retry finds an untrusted home', async () => {
+    vi.useFakeTimers()
+    vi.spyOn(console, 'warn').mockImplementation(() => {})
+    const { CodexRuntimeHomeService } = await import('../runtime-home-service')
+    const homeA = createManagedAuth(
+      testState.userDataDir,
+      'account-a',
+      createCodexAuthJson('a@example.com', 'acct-a', 'refresh-a')
+    )
+    const homeB = createManagedAuth(
+      testState.userDataDir,
+      'account-b',
+      createCodexAuthJson('b@example.com', 'acct-b', 'refresh-b')
+    )
+    const accountA = createCodexAccountRecord('account-a', 'a@example.com', 'acct-a', homeA)
+    const accountB = createCodexAccountRecord('account-b', 'b@example.com', 'acct-b', homeB)
+    const store = createStore(
+      createSettings({
+        codexManagedAccounts: [accountA, accountB],
+        activeCodexManagedAccountId: 'account-a',
+        activeCodexManagedAccountIdsByRuntime: { host: 'account-a', wsl: {} }
+      })
+    )
+    const pointerPath = codexHostProfilePointerPath(testState.userDataDir)
+    const service = new CodexRuntimeHomeService(asStore(store))
+    await service.waitForSelectionPointer()
+    expect(readFileSync(pointerPath, 'utf8')).toBe(homeA)
+
+    // Obstruct the pointer target so switching to account B fails and schedules the retry.
+    rmSync(pointerPath, { force: true })
+    mkdirSync(pointerPath, { recursive: true })
+    writeFileSync(join(pointerPath, 'blocker'), 'x', 'utf8')
+
+    store.updateSettings({
+      activeCodexManagedAccountId: 'account-b',
+      activeCodexManagedAccountIdsByRuntime: { host: 'account-b', wsl: {} }
+    })
+    await service.syncForCurrentSelection()
+
+    // Remove the obstruction and invalidate B's managed home before the retry fires.
+    rmSync(pointerPath, { recursive: true, force: true })
+    rmSync(homeB, { recursive: true, force: true })
+
+    await vi.advanceTimersByTimeAsync(1000)
+    await service.waitForSelectionPointer()
+
+    expect(store.getSettings().activeCodexManagedAccountId).toBeNull()
+    expect(store.getSettings().activeCodexManagedAccountIdsByRuntime?.host).toBeNull()
+    expect(readFileSync(pointerPath, 'utf8')).toBe('')
+  })
+
+  it('starts managed-home cleanup during account removal before awaiting slow pointer publication', async () => {
+    const { CodexAccountSelection } = await import('../account-management/codex-account-selection')
+    const homeA = createManagedAuth(
+      testState.userDataDir,
+      'account-a',
+      createCodexAuthJson('a@example.com', 'acct-a', 'refresh-a')
+    )
+    const accountA = createCodexAccountRecord('account-a', 'a@example.com', 'acct-a', homeA)
+    const store = createStore(
+      createSettings({
+        codexManagedAccounts: [accountA],
+        activeCodexManagedAccountId: 'account-a',
+        activeCodexManagedAccountIdsByRuntime: { host: 'account-a', wsl: {} }
+      })
+    )
+
+    let releasePointer!: () => void
+    const pointerDeferred = new Promise<void>((resolve) => {
+      releasePointer = resolve
+    })
+    const events: string[] = []
+
+    const selection = new CodexAccountSelection({
+      store: asStore(store),
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: remove() only invokes deleteAccountReadings, evictInactiveCodexCache, and refreshForCodexAccountChange on rateLimits.
+      rateLimits: {
+        deleteAccountReadings: vi.fn(),
+        evictInactiveCodexCache: vi.fn(),
+        refreshForCodexAccountChange: vi.fn(async () => {})
+      } as unknown as ConstructorParameters<typeof CodexAccountSelection>[0]['rateLimits'],
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: remove() only invokes syncForCurrentSelection on runtimeHome.
+      runtimeHome: {
+        syncForCurrentSelection: () => {
+          events.push('sync-started')
+          return pointerDeferred.then(() => {
+            events.push('pointer-finished')
+          })
+        }
+      } as unknown as ConstructorParameters<typeof CodexAccountSelection>[0]['runtimeHome'],
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: remove() does not access configMirror.
+      configMirror: {} as unknown as ConstructorParameters<
+        typeof CodexAccountSelection
+      >[0]['configMirror'],
+      lifecycle: {},
+      resolveSystemDefault: async () => ({
+        hasAuth: false,
+        authKind: 'none',
+        email: null,
+        providerAccountId: null,
+        workspaceLabel: null
+      }),
+      readIdentityFromHostHome: () => ({
+        email: null,
+        providerAccountId: null,
+        workspaceLabel: null,
+        workspaceAccountId: null,
+        chatgptUserId: null
+      }),
+      removeManagedHome: async () => {
+        events.push('cleanup-started')
+      },
+      discardResetAttempts: async () => {}
+    })
+
+    let removeFinished = false
+    const removePromise = selection.remove('account-a').then((state) => {
+      removeFinished = true
+      return state
+    })
+
+    await vi.waitFor(() => {
+      expect(events).toEqual(['sync-started', 'cleanup-started'])
+    })
+    expect(removeFinished).toBe(false)
+
+    releasePointer()
+    const state = await removePromise
+    expect(removeFinished).toBe(true)
+    expect(events).toEqual(['sync-started', 'cleanup-started', 'pointer-finished'])
+    expect(state.accounts).toEqual([])
+  })
 })

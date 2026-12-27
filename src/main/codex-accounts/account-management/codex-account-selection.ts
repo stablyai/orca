@@ -111,7 +111,7 @@ export class CodexAccountSelection {
       activeCodexManagedAccountIdsByRuntime: nextSelection,
       ...(names ? { managedAccountDisplayNames: names } : {})
     })
-    await this.dependencies.runtimeHome.syncForCurrentSelection()
+    const pointerPublication = this.dependencies.runtimeHome.syncForCurrentSelection()
     // Why: refresh blanks active usage bars, so run it only if a lane's selection changed (#24942).
     const selectionChanged = !isDeepStrictEqual(
       previousSelection,
@@ -121,7 +121,13 @@ export class CodexAccountSelection {
       this.dependencies.lifecycle.onHostSystemDefaultSelected?.()
     }
 
-    await this.dependencies.removeManagedHome(account.managedHomePath, account.id)
+    try {
+      await this.dependencies.removeManagedHome(account.managedHomePath, account.id)
+    } catch (error) {
+      await Promise.resolve(pointerPublication).catch(() => {})
+      throw error
+    }
+    await pointerPublication
     this.dependencies.rateLimits.evictInactiveCodexCache(accountId)
     this.dependencies.rateLimits.deleteAccountReadings?.('codex', accountId)
     try {
