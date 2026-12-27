@@ -628,7 +628,6 @@ describe('item worker links', () => {
         }
         return dispatch.id
       }
-
       const structured = (subject: unknown) => JSON.stringify({ subject, body: largeBody })
       const cases = [
         structured('Shipped PR'),
@@ -640,16 +639,11 @@ describe('item worker links', () => {
         ...[null, true, false, 0, 3.14, [1, 'a'], { k: 1 }].map(structured)
       ].map((raw) => ({ id: makeWorker(raw), raw }))
       const override = structured('Explicit task result')
+      const stale = encodeTurnFailureResult({ subject: 'Stale task failure', body: largeBody })
       const failure = encodeTurnFailureResult({ subject: 'Dispatch turn failure', body: largeBody })
       cases.push(
         { id: makeWorker(override, failure), raw: override },
-        {
-          id: makeWorker(
-            encodeTurnFailureResult({ subject: 'Stale task failure', body: largeBody }),
-            failure
-          ),
-          raw: failure
-        }
+        { id: makeWorker(stale, failure), raw: failure }
       )
       const big = makeWorker('{"subject":1234567890123456789}')
       expect(
@@ -657,13 +651,10 @@ describe('item worker links', () => {
           (report) => report?.subject
         )
       ).toEqual(['Shipped PR', '1234567890123456789'])
-
       const ids = cases.map((c) => c.id)
-      const compactSqlRows = batchReadCompactDispatchResults(fileDb, ids)
-      const fullSqlRows = batchReadDispatchResults(fileDb, ids)
-      expect(JSON.stringify([...compactSqlRows.values()]).length).toBeLessThan(4096)
-      expect(JSON.stringify([...fullSqlRows.values()]).length).toBeGreaterThan(5 * 1_048_576)
-
+      const size = (rows: ReadonlyMap<string, unknown>) => JSON.stringify([...rows.values()]).length
+      expect(size(batchReadCompactDispatchResults(fileDb, ids))).toBeLessThan(4096)
+      expect(size(batchReadDispatchResults(fileDb, ids))).toBeGreaterThan(5 * 1_048_576)
       function readReports(reportDispatchIds: string[], includeReportBody: boolean) {
         const result = handleOrchestrationRead({
           id: 1,
@@ -678,21 +669,18 @@ describe('item worker links', () => {
         return (result.value as { reports: ReturnType<typeof batchDispatchReports> }).reports
       }
       const workerCompactReports = readReports(ids, false)
-      expect(JSON.stringify([...workerCompactReports.values()]).length).toBeLessThan(4096)
+      expect(size(workerCompactReports)).toBeLessThan(4096)
       expect(readReports([ids[0]!], true).get(ids[0]!)).toEqual({
         subject: 'Shipped PR',
         body: largeBody
       })
-
       for (const entry of cases) {
         const expectedFull = taskReport(entry.raw)
         const expectedCompact = expectedFull ? { subject: expectedFull.subject, body: null } : null
         expect(workerCompactReports.get(entry.id), entry.id).toEqual(expectedCompact)
       }
-
       // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: simulate an unreadable connection.
       expect(batchDispatchReports({} as never, ids, false).size).toBe(0)
-
       function withReport(subject: string, body: string) {
         const id = failedWorker('exit')
         const task = db.dispatches.getDispatchContextById(id)!.task_id
@@ -706,7 +694,6 @@ describe('item worker links', () => {
       const readerSpy = vi.spyOn(orchestrationReader(), 'read')
       const reportCalls = () =>
         readerSpy.mock.calls.filter(([, name]) => name === 'linkedWorkerReportsAndReasons')
-
       const refs = [largeId, absentId, smallId]
       const compact = () => join.readLinkedWorkers(refs, { ownerList: true })
       for (const cold of [true, false]) {

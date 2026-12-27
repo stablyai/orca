@@ -152,8 +152,12 @@ export class OwnerDetailWork {
     const { subscribers, controller } = flight
     try {
       const snapshot = await states.readStates(refs, reports, includeReportBody, controller.signal)
-      if (!subscribers.size && !controller.signal.aborted) {
-        scheduleKeep(snapshot)
+      if (!controller.signal.aborted) {
+        if (flight.generation !== this.generation) {
+          await snapshot.keep()
+        } else if (!subscribers.size) {
+          scheduleKeep(snapshot)
+        }
       }
       subscribers.forEach((_, subscriber) => subscriber.resolve(snapshot))
     } catch (error) {

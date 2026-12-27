@@ -130,7 +130,7 @@ export class LinkedWorkerStates {
     signal?: AbortSignal
   ): Promise<{
     states: Map<string, LinkedWorkerState | null>
-    keep: () => void
+    keep: () => void | Promise<void>
     stale: (signal?: AbortSignal) => Promise<boolean>
   }> {
     const db = this.workRuntime.getOrchestrationDb()
@@ -267,9 +267,10 @@ export class LinkedWorkerStates {
             (item) => !this.dispatchWrites.hasWriteSince(finishedDispatchIds(item), readStartSeq)
           )
           if (untouched.length > 0) {
-            this.keepQueue.enqueue(db, barrier, untouched, readStartSeq)
+            return this.keepQueue.enqueue(db, barrier, untouched, readStartSeq)
           }
         }
+        return undefined
       },
       stale: async (signal) =>
         (await this.changedSince(db, checked, used, signal))[0].size > 0 ||

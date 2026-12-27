@@ -14,12 +14,10 @@ import { makeTestBot } from '../core/bot.test-fixture'
 import type { BotWorkWorker } from '../work/bot-work-types'
 import type { RpcContext } from '../../runtime/rpc/core'
 import { BOT_ITEMS_OWNER_METHODS } from '../../runtime/rpc/methods/bots/items/owner-methods'
-import type { BotItemBotActor } from './bot-items-input'
 import { LinkedWorkerStates } from './bot-items-linked-worker-states'
 import { BotItemsHost } from './bot-items-runtime'
 import { BotItemsStore } from './bot-items-store'
 
-const AGENT: BotItemBotActor = { kind: 'bot', botId: 'bot-1', chatId: 'chat-1' }
 const wholeList = { whole: true, more: false, parts: [] }
 const BOT = makeTestBot({ id: 'bot-1' })
 
@@ -44,14 +42,13 @@ function makeHost(count: number): BotItemsHost {
         status: 'working',
         links: [{ kind: 'dispatch', ref: `ctx_${i}` }]
       },
-      AGENT,
+      { kind: 'bot', botId: 'bot-1', chatId: 'chat-1' },
       1_800_000_000_000 + i
     )
   }
-  const fakeDb = {}
   return new BotItemsHost({
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: tests spy on LinkedWorkerStates.readStates and workerPr directly.
-    workRuntime: { getOrchestrationDb: () => fakeDb } as never,
+    workRuntime: { getOrchestrationDb: () => store } as never,
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: test host wraps the in-memory store directly.
     db: { items: () => store as never, dispose: async () => {} },
     bots: () => [BOT],
@@ -72,7 +69,7 @@ async function callOwnerList(
   rawParams: Record<string, unknown> = {},
   signal?: AbortSignal
 ): Promise<BotItemsListRead> {
-  const method = BOT_ITEMS_OWNER_METHODS.find((entry) => entry.name === 'bots.items.owner.list')!
+  const method = BOT_ITEMS_OWNER_METHODS.find((m) => m.name === 'bots.items.owner.list')!
   const params = method.params.parse({ botId: 'bot-1', summary: true, ...rawParams })
   const context = {
     signal,
@@ -103,7 +100,7 @@ function workerForRef(ref: string): BotWorkWorker {
   }
 }
 
-function prForRef(ref: string, number: number): BotItemPullRequest {
+function openPr(number: number): BotItemPullRequest {
   return {
     shown: true,
     ref: `stablyai/orca#${number}`,
@@ -112,9 +109,7 @@ function prForRef(ref: string, number: number): BotItemPullRequest {
     state: 'open',
     checks: 'success',
     review: null,
-    title: `PR ${ref}`,
-    checkedAt: 1_000,
-    worktreeId: `repo::/${ref}`
+    checkedAt: 1_000
   }
 }
 
@@ -140,24 +135,21 @@ describe('bots.items.owner.list bounded worker enrichment contract', () => {
     'shares six probes and returns partial results at the deadline for %i items',
     async (count) => {
       const host = makeHost(count)
-
       const snapshots = vi
         .spyOn(LinkedWorkerStates.prototype, 'readStates')
         .mockImplementation(async (ids) => snapshot(ids))
-
       let activePr = 0
       let peakPr = 0
       let startedPr = 0
       const stalled = Promise.withResolvers<void>()
       let stallMode = false
-      spyProbes(host.join).mockImplementation(async (worker) => {
+      spyProbes(host.join).mockImplementation(async () => {
         const number = ++startedPr
         peakPr = Math.max(peakPr, ++activePr)
         await (stallMode && number > 2 ? stalled.promise : Promise.resolve())
         activePr--
-        return prForRef(worker.dispatchId, number)
+        return openPr(number)
       })
-
       const list = () => callOwnerList(host)
       const [firstHealthy, secondHealthy] = await Promise.all([list(), list()])
       expect(firstHealthy.items).toHaveLength(count)
@@ -167,21 +159,16 @@ describe('bots.items.owner.list bounded worker enrichment contract', () => {
       expect(snapshots.mock.calls[0]?.[2]).toBe(false)
       expect(peakPr).toBe(6)
       expect(startedPr).toBe(count)
-
       snapshots.mockClear()
-      peakPr = 0
-      startedPr = 0
+      peakPr = startedPr = 0
       stallMode = true
-
       const timedOutCall = list()
       await vi.advanceTimersByTimeAsync(6_000)
       const timedOut = BotItemsListReadSchema.parse(await timedOutCall)
-
       expect(timedOut.workersTimedOut).toBe(true)
       expect(timedOut.items).toHaveLength(count)
       expect(timedOut.counts.working).toBe(count)
       expect(peakPr).toBe(6)
-
       const links = timedOut.items.map((item) => item.links[0])
       for (const link of links) {
         expect(link?.kind).toBe('dispatch')
@@ -194,12 +181,10 @@ describe('bots.items.owner.list bounded worker enrichment contract', () => {
       }
       expect(links.filter((link) => link?.kind === 'dispatch' && link.pr)).toHaveLength(2)
       expect(timedOut.unresolvedPrRefs).toHaveLength(count - 2)
-
       stalled.resolve()
       await drain()
       expect(startedPr).toBe(8)
       expect(snapshots).toHaveBeenCalledOnce()
-
       const merged = await loadBotItemsList(async () => timedOut, firstHealthy, wholeList)
       stallMode = false
       for (const page of [merged, await list()]) {
@@ -211,25 +196,21 @@ describe('bots.items.owner.list bounded worker enrichment contract', () => {
       }
     }
   )
-
   it('bounds snapshot timeout at 6s, skips linkless/needsYouOnly joins, preserves non-summary full body, and honors context.signal', async () => {
     const host = makeHost(10)
-
     const heldSnapshot = Promise.withResolvers<ReturnType<typeof snapshot>>()
     const snapshots = vi
       .spyOn(LinkedWorkerStates.prototype, 'readStates')
       .mockReturnValueOnce(heldSnapshot.promise)
     const probes = spyProbes(host.join).mockResolvedValue(null)
-
     const pending = callOwnerList(host)
     await vi.advanceTimersByTimeAsync(6_000)
     const timedOut = await pending
     expect(timedOut.workersTimedOut).toBe(true)
     expect(timedOut.unresolvedWorkerRefs).toHaveLength(10)
     expect(timedOut.items[0]?.links[0]).toMatchObject({ kind: 'dispatch', state: 'unknown' })
-
     heldSnapshot.resolve(snapshot([]))
-    await new Promise((resolve) => setImmediate(resolve))
+    await drain()
     expect(snapshots).toHaveBeenCalledOnce()
     expect(probes).not.toHaveBeenCalled()
     await callOwnerList(host, { needsYouOnly: true })
@@ -242,7 +223,6 @@ describe('bots.items.owner.list bounded worker enrichment contract', () => {
       kind: 'dispatch',
       report: { subject: 'Done', body: 'COMPLETE_BODY' }
     })
-
     const signal = AbortSignal.abort(new Error('navigation_aborted'))
     await expect(callOwnerList(host, {}, signal)).rejects.toThrow('navigation_aborted')
   })
@@ -277,20 +257,31 @@ function workers(count: number) {
     () => ({ pr: {}, issue: {} })
   )
   db.workerStatusListener = (id) => join.workersWritten(id ? [id] : [])
-  return { db, ids, join }
+  const edit = (id: string, subject = 'done') => {
+    const task = db.dispatches.getDispatchContextById(id)!.task_id
+    db.taskStatus.updateTaskStatus(task, 'failed', JSON.stringify({ subject, body: 'edit' }))
+  }
+  return { ids, join, edit }
 }
 
 it.each([10, 100])(
   'warms %i workers once through ten refreshes during a 20s snapshot',
   async (count) => {
-    const { ids, join } = workers(count)
+    const { ids, join, edit } = workers(count + 1)
+    const other = ids.pop()!
     const reader = orchestrationReader()
     const read = reader.read.bind(reader)
     let gate = Promise.withResolvers<void>()
+    const lineage: string[] = []
+    const reports: string[] = []
     const calls = vi
       .spyOn(reader, 'read')
       .mockImplementation(async (connection, name, args, signal) => {
-        if (name === 'workerLineageRows') {
+        if ('reportDispatchIds' in args) {
+          reports.push(...args.reportDispatchIds)
+        }
+        if (name === 'workerLineageRows' && 'dispatchIds' in args) {
+          lineage.push(...args.dispatchIds)
           await gate.promise
         }
         return read(connection, name, args, signal)
@@ -307,9 +298,12 @@ it.each([10, 100])(
     expect(calls.mock.calls.map(([, name]) => name)).toEqual(['workerLineageRows'])
     gate = Promise.withResolvers<void>()
     calls.mockClear()
-    const first = list()
-    await vi.advanceTimersByTimeAsync(6000)
-    expect((await first).size).toBe(0)
+    const timeout = async () => {
+      const slow = list()
+      await vi.advanceTimersByTimeAsync(6000)
+      expect((await slow).size).toBe(0)
+    }
+    await timeout()
     const refreshes = count === 100 ? [join.readLinkedWorkers(ids, { ownerDetail: true })] : []
     for (let i = 0; i < 9; i++) {
       refreshes.push(list())
@@ -322,6 +316,24 @@ it.each([10, 100])(
     expect(probes).not.toHaveBeenCalled()
     expect([...(await list()).values()].filter((row) => row.worker)).toHaveLength(count)
     expect(calls.mock.calls.filter(([, name]) => name === 'workerLineageRows')).toHaveLength(1)
+    for (const id of [other, ids[0]!]) {
+      for (let i = 0; i < 4; i++) {
+        join.workersWritten(ids)
+        gate = Promise.withResolvers<void>()
+        lineage.length = reports.length = 0
+        await timeout()
+        edit(id, String(i))
+        const next = list()
+        gate.resolve()
+        const rows = await next
+        expect(rows.size).toBe(count)
+        expect(rows.get(ids[0]!)?.report?.subject).toBe(id === other ? 'done' : String(i))
+        const expected = id === other ? ids : [...ids, id]
+        expect(lineage).toEqual(expected)
+        expect(reports).toEqual(expected)
+        await drain()
+      }
+    }
   }
 )
 
@@ -381,14 +393,8 @@ it.each([10, 100])(
   async (count) => {
     const calls = vi.spyOn(orchestrationReader(), 'read')
     for (const order of ['serial', 'parallel', 'compact-first', 'full-edit', 'compact-notice']) {
-      const { db, ids, join } = workers(count + 1)
+      const { edit, ids, join } = workers(count + 1)
       const other = ids.pop()!
-      const edit = (id: string) =>
-        db.taskStatus.updateTaskStatus(
-          db.dispatches.getDispatchContextById(id)!.task_id,
-          'failed',
-          '{"subject":"done","body":"edit"}'
-        )
       const compact = () => join.readLinkedWorkers(ids, { ownerList: true })
       const full = () => join.readLinkedWorkers(ids)
       if (order === 'full-edit') {
@@ -437,23 +443,11 @@ it.each([10, 100])(
 
 it.each([100, 1000])('indexes %i prior Closed links at most once per refresh', async (count) => {
   let visits = 0
+  const { join } = workers(0)
   const items = Array.from({ length: count }, (_, i) => {
     const ref = String(i)
-    const links = [
-      {
-        title: ref,
-        startedAt: 100,
-        settledAt: 200,
-        host: 'local' as const,
-        kind: 'dispatch' as const,
-        state: 'completed' as const,
-        ref,
-        latest: ref,
-        report: null,
-        reason: null,
-        pr: null
-      }
-    ]
+    const link = { kind: 'dispatch' as const, ref, itemUid: ref, addedEvent: 1 }
+    const links = [join.linkView(link, { worker: workerForRef(ref), pr: null, report: null })]
     const iterate = links[Symbol.iterator].bind(links)
     links[Symbol.iterator] = () => {
       visits++
@@ -473,12 +467,8 @@ it.each([100, 1000])('indexes %i prior Closed links at most once per refresh', a
           counts: {},
           seenEventId: 'e10',
           nextClosedCursor: offset < count ? `1:${offset}` : undefined,
-          ...(timeout
-            ? {
-                workersTimedOut: true as const,
-                unresolvedPrRefs: page.map((item) => String(item.number))
-              }
-            : {})
+          workersTimedOut: timeout ? (true as const) : undefined,
+          unresolvedPrRefs: timeout ? page.map((item) => String(item.number)) : undefined
         }
       },
       { items, counts: {}, seenEventId: 'e10' },
@@ -500,12 +490,12 @@ it('retains finished PRs on stale retry and leaves two slots for detail', async 
   })
   const gate = Promise.withResolvers<void>()
   let stalled = 0
-  spyProbes(join).mockImplementation(async (worker) => {
+  spyProbes(join).mockImplementation(async () => {
     if (attempt === 2) {
       stalled++
       await gate.promise
     }
-    return prForRef(worker.dispatchId, 1)
+    return openPr(1)
   })
   const pending = join.readLinkedWorkers(refs, { ownerList: true })
   await vi.advanceTimersByTimeAsync(6000)

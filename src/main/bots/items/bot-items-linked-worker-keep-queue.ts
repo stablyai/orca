@@ -66,6 +66,7 @@ export class LinkedWorkerKeepQueue {
   private pending: {
     db: OrchestrationDb
     barrier: string
+    done: PromiseWithResolvers<void>
     items: Map<string, PendingFinished>
   } | null = null
   private draining = false
@@ -84,6 +85,7 @@ export class LinkedWorkerKeepQueue {
   ) {}
 
   reset(): void {
+    this.pending?.done.resolve()
     this.pending = null
   }
 
@@ -92,9 +94,10 @@ export class LinkedWorkerKeepQueue {
     barrier: string,
     finished: readonly Finished[],
     readStartSeq: number
-  ): void {
+  ): Promise<void> {
     if (this.pending?.db !== db || this.pending.barrier !== barrier) {
-      this.pending = { db, barrier, items: new Map() }
+      this.reset()
+      this.pending = { db, barrier, items: new Map(), done: Promise.withResolvers() }
     }
     for (const item of finished) {
       const previous = this.pending.items.get(item.ref)
@@ -117,6 +120,7 @@ export class LinkedWorkerKeepQueue {
       this.draining = true
       setImmediate(() => void this.keepLater())
     }
+    return this.pending.done.promise
   }
 
   private currentDb(): OrchestrationDb | null {
@@ -132,7 +136,7 @@ export class LinkedWorkerKeepQueue {
     const pending = this.pending
     const db = this.currentDb()
     if (!pending || pending.db !== db || this.deps.barrierOf(db) !== pending.barrier) {
-      this.pending = null
+      this.reset()
       this.draining = false
       return
     }
@@ -181,7 +185,7 @@ export class LinkedWorkerKeepQueue {
     if (pending.items.size > 0) {
       setImmediate(() => void this.keepLater())
     } else {
-      this.pending = null
+      this.reset()
       this.draining = false
     }
   }
