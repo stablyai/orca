@@ -29,21 +29,40 @@ export function NativeChatLiveSweep({ words }: { words: string }): React.JSX.Ele
   )
 }
 
+/** What "Thinking for" last showed while each thought was the newest, and the start it counted from,
+ *  by thought. Written as the clock moves and read once the pause is over, so it redraws nothing. */
+export type NativeChatShownPauses = Map<
+  string,
+  Pick<NativeChatLiveStep, 'startedAt' | 'hostStartedAt'> & { seconds: number }
+>
+
+/** Whether the live line counted both without starting over: a retry or a limit between them does. */
+export function nativeChatSharesPause(
+  shown: NativeChatShownPauses,
+  above: string,
+  below: string
+): boolean {
+  const pause = shown.get(above)
+  return pause !== undefined && pause.startedAt === shown.get(below)?.startedAt
+}
+
 /** The live turn's newest step: the call running now, or none while it is quiet. */
 export type NativeChatLiveStep = {
   call: NativeChatToolCallBlock | undefined
   /** This client's time for the step's start. */
   startedAt: number | null
+  /** The same moment on the host's clock, when it sent one. */
+  hostStartedAt?: number
+  shownPauses: NativeChatShownPauses
 }
 
 export const NativeChatLiveStepContext = createContext<NativeChatLiveStep>({
   call: undefined,
-  startedAt: null
+  startedAt: null,
+  shownPauses: new Map()
 })
 
-/** The seconds "Thinking for" last showed for each pause, by its first thought, for the row that
- *  follows it. Written as the clock moves and read as that row mounts, so it redraws nothing. */
-export const NativeChatShownPausesContext = createContext(new Map<string, number>())
+export const NativeChatShownPausesContext = createContext<NativeChatShownPauses>(new Map())
 
 export const NativeChatTextsAppearingContext = createContext(0)
 const CountTextContext = createContext<React.Dispatch<React.SetStateAction<number>> | null>(null)
@@ -61,13 +80,12 @@ export function useNativeChatTextAppearing(appearing: boolean): void {
 }
 
 export function NativeChatLiveStepScope(props: { step: NativeChatLiveStep; children: ReactNode }) {
-  const [shownPauses] = useState(() => new Map<string, number>())
   const [textsAppearing, setTextsAppearing] = useState(0)
   return (
     <NativeChatLiveStepContext value={props.step}>
       <CountTextContext value={setTextsAppearing}>
         <NativeChatTextsAppearingContext value={textsAppearing}>
-          <NativeChatShownPausesContext value={shownPauses}>
+          <NativeChatShownPausesContext value={props.step.shownPauses}>
             {props.children}
           </NativeChatShownPausesContext>
         </NativeChatTextsAppearingContext>
@@ -91,20 +109,22 @@ export function NativeChatLiveClock(): React.JSX.Element {
 /** Counts from when the turn went quiet. */
 export function NativeChatThinkingLabel({
   startedAt,
-  pauseId
+  thoughtId
 }: {
   startedAt: number | null
-  /** The pause's first thought, once it has one. */
-  pauseId?: string
+  /** The pause's newest thought, once it has one. */
+  thoughtId?: string
 }): React.JSX.Element {
   const t = useTranslate()
   const seconds = useNativeChatElapsedSeconds(startedAt, true)
-  const shownPauses = useContext(NativeChatShownPausesContext)
+  const { hostStartedAt, shownPauses } = useContext(NativeChatLiveStepContext)
   useEffect(() => {
-    if (pauseId !== undefined) {
-      shownPauses.set(pauseId, seconds)
+    const before = thoughtId === undefined ? undefined : shownPauses.get(thoughtId)
+    // A clock that started over counts for the thoughts after it.
+    if (thoughtId !== undefined && (!before || before.startedAt === startedAt)) {
+      shownPauses.set(thoughtId, { hostStartedAt, ...before, startedAt, seconds })
     }
-  }, [pauseId, seconds, shownPauses])
+  }, [thoughtId, seconds, shownPauses, startedAt, hostStartedAt])
   const words = t('components.native-chat.status.thinkingFor', 'Thinking for {{duration}}', {
     duration: formatNativeChatDuration(seconds, t)
   })

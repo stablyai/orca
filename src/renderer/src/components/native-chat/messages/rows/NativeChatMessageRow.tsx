@@ -118,8 +118,6 @@ export type MessageRowProps = {
   fork?: NativeChatForkRowAction
   /** All messages in this work run, message first; preserve row identity when a message becomes a run. */
   workRun?: readonly NativeChatMessage[]
-  /** When the agent's step right below began, for the time of a thought this row ends on. */
-  nextStepAt?: number | null
 }
 
 /** Memoize settled block identities so stream frames rerender only changed rows. */
@@ -144,8 +142,7 @@ function MessageRowContent(props: MessageRowProps): React.JSX.Element | null {
     deliveryNotice,
     runtimeContext,
     rewind,
-    workRun,
-    nextStepAt
+    workRun
   } = props
   const rowRef = useRef<HTMLDivElement | null>(null)
   const blocks = nativeChatMessageRowBlocks(message, t)
@@ -157,7 +154,6 @@ function MessageRowContent(props: MessageRowProps): React.JSX.Element | null {
   const isSystem = message.role === 'system'
   const providerFrame = blocks.find((block) => block.type === 'text' && block.providerFrame)
   const run = useNativeChatWorkRun(workRun, {
-    nextStepAt,
     revealedDiff: props.revealedDiff,
     activeTurnIsWorking
   })
@@ -395,7 +391,6 @@ function MessageRowContent(props: MessageRowProps): React.JSX.Element | null {
       <div ref={rowRef}>
         <NativeChatReasoningRow
           thoughts={workRun ?? [message]}
-          nextStepAt={nextStepAt}
           turnIsWorking={activeTurnIsWorking}
         />
       </div>
