@@ -312,13 +312,6 @@ describe('orca telegram actions via connector.act', () => {
     })
     expect(sendCalls()).toMatchObject([{ chat_id: GROUP, text: 'Build is green' }])
 
-    // Its name is unknown while Telegram fails, and another group or person could share it.
-    fake.injectNextError(SCOUT_TOKEN, 'getChat', { status: 500, errorCode: 500, description: 'x' })
-    expect(await act('post', 'Sam', { text: 'hi' })).toMatchObject({
-      result: { ok: false, refusal: 'failed' }
-    })
-    expect(sendCalls()).toHaveLength(1)
-
     const asked = await host.router.routeUpdate(host.getCredential(SCOUT)!, {
       update_id: 70,
       message: {
@@ -330,6 +323,46 @@ describe('orca telegram actions via connector.act', () => {
       }
     })
     expect(asked.kind).toBe('notice')
+  })
+
+  it('posts to a group only after a clear yes that the bot and its owner are both in it', async () => {
+    bot.members = bot.members.filter((each) => each.kind !== 'group')
+    const ref = `telegram:${SCOUT}:${GROUP}`
+    const both = [OWNER, Number(SCOUT)]
+    const say = async (target: string) => {
+      const { ok, result } = (await act('post', target, { text: 'hi' })) as {
+        ok: boolean
+        result: { ok: boolean; refusal?: string; message?: string }
+      }
+      return ok && !result.ok ? `${result.refusal}: ${result.message}` : 'sent'
+    }
+    const fault = (method: string, status: number) =>
+      fake.injectNextError(SCOUT_TOKEN, method, { status, errorCode: status, description: 'x' })
+
+    // Anyone can add the bot to a group of their own.
+    fake.setGroup(SCOUT_TOKEN, GROUP, 'Launch', [9009, Number(SCOUT)])
+    expect(await act('find', 'launch')).toMatchObject({ result: { result: { matches: [] } } })
+    expect(await say('Launch')).toContain('groups its owner is in')
+    expect(await say(ref)).toContain('groups its owner is in')
+
+    fake.setGroup(SCOUT_TOKEN, GROUP, 'Launch', both)
+    for (const method of ['getChat', 'getChatMember']) {
+      fault(method, 500)
+      expect(await say(ref)).toBe("failed: Telegram didn't answer. Nothing sent. Try again.")
+      fault(method, 401)
+      expect(await say(ref)).toContain("no_permission: Telegram rejected this bot's token")
+    }
+    expect(sendCalls()).toEqual([])
+
+    // A group with no title, or no answer, doesn't get in the way of a person or a ref.
+    await host.stateStore.recordGroupChat(SCOUT, UNSEEN_GROUP)
+    fake.setGroup(SCOUT_TOKEN, UNSEEN_GROUP, '', both)
+    expect(await say('Launch')).toBe('sent')
+    fault('getChat', 500)
+    expect(await say('Sam')).toBe('sent')
+    // Still pending: the unanswered group may be called the same.
+    expect(await say('Launch')).toContain("failed: Telegram didn't say")
+    expect(sendCalls()).toMatchObject([{ chat_id: GROUP }, { chat_id: SAM }])
   })
 
   it('enforces waking-conversation guard, look-around reads, and non-bot session checks', async () => {

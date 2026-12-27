@@ -46,22 +46,25 @@ const topicRef = (botId: string, chatId: number, topicId: number): string =>
 export async function isGroupMember(
   client: TelegramBotApiClient,
   chatId: number,
-  userId: string
+  userId: string,
+  signal = AbortSignal.timeout(5_000)
 ): Promise<boolean> {
   try {
-    const member = await client.getChatMember(chatId, Number(userId), AbortSignal.timeout(5_000))
+    const member = await client.getChatMember(chatId, Number(userId), signal)
     return member.status === 'restricted'
       ? member.is_member === true
       : member.status !== 'left' && member.status !== 'kicked'
   } catch (error) {
     const status = error instanceof TelegramApiError ? error.httpStatus : 0
     // Without an answer the message is tried again, holding up the ones after it; a refusal stays.
-    if (!(error instanceof TelegramApiError) || status < 400 || status === 429 || status >= 500) {
+    // A rejected token or a timeout says nothing about the group.
+    if (status < 400 || status >= 500 || [401, 408, 429].includes(status)) {
       throw error
     }
     // Someone who was never in a small group, then a supergroup.
-    if (!/member not found|PARTICIPANT_ID_INVALID/.test(error.message)) {
-      console.warn('[telegram] taken as not in the group, the check was refused:', error.message)
+    const { message } = error as TelegramApiError
+    if (!/member not found|PARTICIPANT_ID_INVALID|bot was kicked/.test(message)) {
+      console.warn('[telegram] taken as not in the group, the check was refused:', message)
     }
     return false
   }
@@ -148,7 +151,7 @@ export async function startTelegramMessageRuns(
 const NO_ANSWER = "Telegram didn't answer. Try again in a moment."
 
 /** Null for a chat the bot isn't in, undefined when Telegram gave no answer about it. */
-export const telegramChatOf = (
+const chatOf = (
   client: TelegramBotApiClient,
   chatId: number
 ): Promise<TelegramChat | null | undefined> =>
@@ -201,7 +204,7 @@ async function groupRef(
   const groups = await Promise.all(
     links.flatMap(({ id, client }) =>
       host.stateStore.listGroupChats(id).map(async (chatId) => {
-        const chat = await telegramChatOf(client, chatId)
+        const chat = await chatOf(client, chatId)
         return { id, value: formatTelegramChatRef(id, chatId), name: chat?.title, chat }
       })
     )
@@ -244,7 +247,7 @@ async function topicOf(links: readonly Link[], written: string): Promise<LocalTr
   const chats = await Promise.all(
     links
       .filter(({ id }) => !ref || ref.telegramBotId === id)
-      .map(async ({ id, client }) => ({ id, chat: await telegramChatOf(client, chatId) }))
+      .map(async ({ id, client }) => ({ id, chat: await chatOf(client, chatId) }))
   )
   return onlyMatch(
     chats.flatMap(({ id, chat }) =>
@@ -288,7 +291,7 @@ export async function telegramTriggerRef(
   if (ref.kind === 'workspace') {
     return { value: written }
   }
-  const chat = await telegramChatOf(link.client, ref.chatId)
+  const chat = await chatOf(link.client, ref.chatId)
   if (!chat) {
     throw new Error(
       chat === null

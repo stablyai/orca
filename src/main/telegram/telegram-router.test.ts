@@ -188,4 +188,32 @@ describe('TelegramRouter', () => {
     expect(await quotedFrom(nora, -700)).toEqual([{ ...quoted, name: 'Nora' }])
     expect(await quotedFrom(otherBot, -700)).toEqual([{ ...quoted, name: 'Pip', noAccess: true }])
   })
+
+  it('keeps one entry for a group that became a supergroup, whichever chat tells first', async () => {
+    const { router, stateStore, nowRef } = createRouter([makeBot('bot-scout', 'Scout')])
+    const maya = { id: 500001, is_bot: false, first_name: 'Maya' }
+    const [oldId, newId] = [-5555, -1005555]
+    let id = 0
+    const heard = (chatId: number, more = {}) =>
+      router.routeUpdate(SCOUT_CRED, {
+        update_id: ++id,
+        message: {
+          message_id: id,
+          chat: { id: chatId, type: chatId === oldId ? 'group' : 'supergroup', title: 'Launch' },
+          from: maya,
+          date: Math.floor(nowRef.value / 1000),
+          ...more
+        }
+      })
+    const groups = () => stateStore.listGroupChats(SCOUT_CRED.telegramBotId)
+
+    await heard(oldId, { text: 'hi' })
+    await heard(newId, { text: 'hi' })
+    expect(groups()).toEqual([newId, oldId])
+    await heard(newId, { migrate_from_chat_id: oldId })
+    expect(groups()).toEqual([newId])
+    await heard(oldId, { text: 'late' })
+    await heard(oldId, { migrate_to_chat_id: newId })
+    expect(groups()).toEqual([newId])
+  })
 })

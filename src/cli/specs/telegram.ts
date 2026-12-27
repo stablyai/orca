@@ -19,7 +19,7 @@ export const TELEGRAM_COMMAND_SPECS: CommandSpec[] = buildChatAppCommandSpecs({
       usage: 'orca telegram find [<name|@username|id>] [--workspace <ref>] [--json]',
       notes: [
         AS_BOT,
-        'Lists only the owner, seen people on Who can ask, and groups the bot is in once it has seen a message there. Telegram does not let bots message anyone who has not messaged the bot first.',
+        'Lists only the owner, seen people on Who can ask, and groups the bot and its owner are in, once it has seen a message there. Telegram does not let bots message anyone who has not messaged the bot first.',
         'Pass --workspace with a ref from `orca bot connectors` when the bot has more than one Telegram bot.'
       ]
     },
@@ -36,7 +36,7 @@ export const TELEGRAM_COMMAND_SPECS: CommandSpec[] = buildChatAppCommandSpecs({
     },
     post: {
       summary:
-        'Post a message in Telegram to the owner, an allowed person or a group it is in as this bot',
+        'Post a message in Telegram to the owner, an allowed person or a group you are both in as this bot',
       usage: 'orca telegram post <place|owner|@person> (<text> | --text-file <path|->) [--json]',
       notes: [
         AS_BOT,
