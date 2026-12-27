@@ -23,7 +23,6 @@ import { triggerError, triggerMediumImpact } from '../../platform/haptics/haptic
 import type { RpcClient } from '../../transport/rpc/rpc-client-contract'
 import { isRpcDeliveryUnknown } from '../../transport/rpc/rpc-delivery-ambiguity'
 import { requestWorktreeRemove } from './worktree-remove-request'
-import { relayHostsFeed } from '../../worktree/execution-hosts/relay-hosts-feed'
 import { removeWorktreeRow } from '../../worktree/row-presentation/worktree-host-row-identity'
 import type { Worktree } from '../../worktree/workspace-list/workspace-list-types'
 import type { HostScreenState } from '../use-host-screen-state'
@@ -59,12 +58,6 @@ function rowUnreachableError(desktopClient: RpcClient): Error {
 // A lost reply stays marked, so the list decides whether the workspace is gone.
 function removalFailure(error: unknown): Error {
   return error instanceof Error && isRpcDeliveryUnknown(error) ? error : unreachableError()
-}
-
-/** A list drawn elsewhere reads only the desktop's projects: they are all there is while it reaches no other host. */
-function reachesNoOtherHost(desktopClient: RpcClient, item: Worktree): boolean {
-  const others = relayHostsFeed(desktopClient).getAllSnapshot()
-  return others?.length === 0 && !item.hostId?.startsWith('runtime:')
 }
 
 function trustSaveMessage(error: unknown): string {
@@ -150,13 +143,19 @@ export function useHostWorktreeDelete(args: {
   )
 
   const hideRow = useCallback((item: Worktree) => {
+    if (onRowTaken) {
+      onRowTaken(item, true)
+      return
+    }
     const removeFromList = (list: Worktree[]) => removeWorktreeRow(list, item)
     setWorktrees(removeFromList)
     setLastKnownWorktrees(removeFromList)
-    onRowTaken?.(item, true)
   }, [])
   const restoreRow = useCallback((item: Worktree, clients: RowClients) => {
-    onRowTaken?.(item, false)
+    if (onRowTaken) {
+      onRowTaken(item, false)
+      return
+    }
     // After a host switch the list is another desktop's; the old desktop's row must not join it.
     if (clients.desktopClient !== clientRef.current) {
       return
@@ -241,12 +240,14 @@ export function useHostWorktreeDelete(args: {
           { id: row.repoId }
         ])
       )
-      const knowsEveryRepo =
-        desktopRepos.length > 0 && (!onRowTaken || reachesNoOtherHost(clients.desktopClient, item))
       const decision = await decideArchiveHookRun({
         ...clients,
-        // Where a same-id repo elsewhere can't be ruled out, only an exact-script approval counts.
-        repos: knowsEveryRepo ? [...desktopRepos, ...serverRepos.values()] : null,
+        // Without the desktop's catalog a same-id repo elsewhere can't be ruled out, so only an exact-script approval counts.
+        // A list drawn elsewhere never reads every host's repos.
+        repos:
+          desktopRepos.length > 0 && !onRowTaken
+            ? [...desktopRepos, ...serverRepos.values()]
+            : null,
         item,
         approvedArchiveHash
       })
@@ -336,7 +337,7 @@ export function useHostWorktreeDelete(args: {
           repos: request.repos,
           repoId: request.prompt.repoId,
           contentHash: request.prompt.contentHash,
-          alwaysTrust,
+          alwaysTrust: alwaysTrust && !onRowTaken,
           kind: 'archive',
           guard: { failWhenDisconnected: true, beforeSend: refuseUnless(sameConnection) }
         })

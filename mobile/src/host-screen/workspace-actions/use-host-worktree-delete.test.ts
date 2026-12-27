@@ -15,12 +15,7 @@ import type { Worktree } from '../../worktree/workspace-list/workspace-list-type
 import type { HostScreenState } from '../use-host-screen-state'
 import { useHostWorktreeDelete } from './use-host-worktree-delete'
 
-const relayed = vi.hoisted(() => ({ hosts: [] as { hostId: string }[] | null }))
-
 vi.mock('react-native', () => ({ Platform: { OS: 'ios' } }))
-vi.mock('../../worktree/execution-hosts/relay-hosts-feed', () => ({
-  relayHostsFeed: () => ({ getAllSnapshot: () => relayed.hosts })
-}))
 
 const UNREACHABLE = "Couldn't reach the desktop. Try again."
 const SCRIPT = { archiveTrust: { contentHash: 'hash-1', scriptContent: 'make clean' } }
@@ -40,13 +35,13 @@ let taken: boolean[]
 let deletes: ReturnType<typeof useHostWorktreeDelete>
 let renderer: ReactTestRenderer | undefined
 let replaceClient: () => void
+let drawElsewhere: () => void
 
 beforeEach(() => {
   connected = true
   connectedAt = 1
   rows = [row]
   taken = []
-  relayed.hosts = []
   fake = createFakeRpcClient()
   const client: RpcClient = {
     ...fake,
@@ -69,20 +64,28 @@ beforeEach(() => {
     setLastKnownWorktrees: () => {},
     setWorktrees: setRows
   })
-  const Screen = (props: { client: RpcClient }) => {
+  type Props = { client: RpcClient; onRowTaken?: (row: Worktree, isTaken: boolean) => void }
+  const Screen = (props: Props) => {
     deletes = useHostWorktreeDelete({
-      client: props.client,
+      ...props,
       clientForRow: () => client,
       fetchWorktrees: async () => {},
-      onRowTaken: (_row, isTaken) => taken.push(isTaken),
       state
     })
     return null
   }
-  act(() => {
-    renderer = create(createElement(Screen, { client }))
-  })
-  replaceClient = () => renderer?.update(createElement(Screen, { client: { ...client } }))
+  const mount = (props: Props) => {
+    act(() => {
+      renderer = create(createElement(Screen, props))
+    })
+    replaceClient = () =>
+      renderer?.update(createElement(Screen, { ...props, client: { ...client } }))
+  }
+  mount({ client })
+  drawElsewhere = () => {
+    act(() => renderer?.unmount())
+    mount({ client, onRowTaken: (_row, isTaken) => taken.push(isTaken) })
+  }
 })
 
 afterEach(() => {
@@ -177,6 +180,7 @@ it('does not delete when the connection was replaced during Delete Anyway', asyn
 
 // Home hides the row by this alone, so a failure that says nothing would look like a finished delete.
 it('gives a taken row back when the computer refuses the delete', async () => {
+  drawElsewhere()
   await pressDelete()
   await reply(0, { archiveTrust: null })
   expect(taken.at(-1)).toBe(true)
@@ -192,6 +196,7 @@ it('gives a taken row back when the computer refuses the delete', async () => {
 })
 
 it('gives a taken row back when a replaced connection leaves its script prompt behind', async () => {
+  drawElsewhere()
   await pressDelete()
   await reply(0, SCRIPT)
   await reply(1, { ui: { trustedOrcaHooks: {} } })
@@ -202,30 +207,30 @@ it('gives a taken row back when a replaced connection leaves its script prompt b
   expect(sent()).not.toContain('worktree.rm')
 })
 
-// Security: an approval for the desktop's project must not run a same-id project's script elsewhere.
-it.each([
-  [
-    'a server lists the row',
-    { ...row, hostId: 'runtime:wsl' as const },
-    [{ hostId: 'runtime:wsl' }]
-  ],
-  ['another host may share the id', row, [{ hostId: 'runtime:wsl' }]],
-  ['the other hosts are not known yet', row, null]
-])(
-  'asks before running a script under a project-wide approval when %s',
-  async (_case, item, hosts) => {
-    relayed.hosts = hosts
-    await settle(() => void deletes.handleDeleteWorktree(item))
-    await reply(0, SCRIPT)
-    await reply(1, { ui: { trustedOrcaHooks: { 'repo-1': { all: { approvedAt: 1 } } } } })
-    expect(deletes.archiveTrustRequest?.prompt.contentHash).toBe('hash-1')
-    expect(sent()).not.toContain('worktree.rm')
-  }
-)
-
-it('keeps a project-wide approval when the computer reaches no other host', async () => {
+// Security: a project-wide approval may belong to a same-id project on a host Home never read.
+it('runs a script from a list elsewhere only once that script is approved', async () => {
+  drawElsewhere()
   await pressDelete()
   await reply(0, SCRIPT)
   await reply(1, { ui: { trustedOrcaHooks: { 'repo-1': { all: { approvedAt: 1 } } } } })
-  expect(sent()).toContain('worktree.rm')
+  expect(sent()).toEqual(['repo.hooks', 'ui.get'])
+  expect(deletes.archiveTrustRequest?.prompt.versionOnly).toBe(true)
+
+  // Even an Always trust answer saves this version alone.
+  await settle(() => void deletes.approveArchiveTrust(true))
+  expect(fake.requests[2].args.slice(0, 2)).toEqual([
+    'ui.mutateOrcaHookTrust',
+    { action: 'confirm', repoId: 'repo-1', kind: 'archive', contentHash: 'hash-1' }
+  ])
+  await reply(2, { ui: { trustedOrcaHooks: {} } })
+  expect(sent()).toHaveLength(4)
+  expect(fake.requests[3].args[1]).toMatchObject({ runHooks: true })
+})
+
+it("keeps a project-wide approval on the computer's own page", async () => {
+  await pressDelete()
+  await reply(0, SCRIPT)
+  await reply(1, { ui: { trustedOrcaHooks: { 'repo-1': { all: { approvedAt: 1 } } } } })
+  expect(sent()).toEqual(['repo.hooks', 'ui.get', 'worktree.rm'])
+  expect(fake.requests[2].args[1]).toMatchObject({ runHooks: true })
 })

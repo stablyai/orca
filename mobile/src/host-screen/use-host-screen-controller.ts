@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { useMobileTranslation } from '../i18n/use-mobile-translation'
 import { useLocalSearchParams, usePathname } from 'expo-router'
 import { useRouteHandoff } from '../navigation/route-handoff'
@@ -29,7 +29,6 @@ import { useHostScreenState } from './use-host-screen-state'
 import { useHostViewSettings } from './view-settings/use-host-view-settings'
 import { summarizeActiveWorkspaceFilters } from '../../../src/shared/workspace-view/workspace-row-filters'
 import { useHostWorktreeActions } from './workspace-actions/use-host-worktree-actions'
-import { homeWorktreeCountsKey } from './catalog/host-list-queries'
 import { useHostWorktreeCatalog } from './catalog/use-host-worktree-catalog'
 import { useRetryTooLargeServers } from './catalog/use-retry-too-large-servers'
 import { useHostDisplay } from '../host-descriptors/use-host-display'
@@ -41,6 +40,7 @@ import type { ExecutionHostId } from '../../../src/shared/execution-host/executi
 import type { Worktree } from '../worktree/workspace-list/workspace-list-types'
 
 const NO_ROWS: Worktree[] = []
+const NO_CLIENT = { current: null }
 
 export type HostScreenProps = {
   embedded?: boolean
@@ -109,6 +109,14 @@ export function useHostScreenController({
   useHostScreenIdentity({ client, hostId, state })
   const listElsewhere = onRowTaken !== undefined
   const listHidden = hidden || listElsewhere
+  // What only a list reads and focuses.
+  const list = listElsewhere
+    ? {
+        client: null,
+        hostId: undefined,
+        state: { ...state, worktrees: NO_ROWS, lastKnownWorktrees: NO_ROWS, clientRef: NO_CLIENT }
+      }
+    : { client, hostId, state }
   const sidebarFeed = useSwitchedHostSidebarFeed(client, hostId, !listHidden)
   const queryClient = useQueryClient()
   // The computer New bot starts on, while it is open.
@@ -135,16 +143,14 @@ export function useHostScreenController({
     }
   }
   const catalog = useHostWorktreeCatalog({
-    client,
+    ...list,
     connState,
     embedded: embedded || listElsewhere,
     hidden: listHidden,
     hostCapabilities,
     hostStatusReadable: statusReadable,
     hostStatusPending: statusPending,
-    hostId,
     sidebarFeed: sidebarFeed?.triggers ?? null,
-    state,
     syncViewSettingsFromDesktop: settings.syncViewSettingsFromDesktop
   })
   const { syncViewSettingsFromDesktop } = settings
@@ -154,10 +160,6 @@ export function useHostScreenController({
       void syncViewSettingsFromDesktop()
     }
   }, [listElsewhere, hidden, syncViewSettingsFromDesktop])
-  const refreshListElsewhere = useCallback(
-    () => queryClient.invalidateQueries({ queryKey: homeWorktreeCountsKey(hostId ?? '') }),
-    [hostId, queryClient]
-  )
   // Opening a desktop's screen reads its too-large servers once more.
   useRetryTooLargeServers(catalog.subscribed ? client : null, hostId, hostCapabilities)
   useHostRepoMetadata({
@@ -179,7 +181,7 @@ export function useHostScreenController({
     client,
     connState,
     embedded,
-    fetchWorktrees: listElsewhere ? refreshListElsewhere : catalog.fetchWorktrees,
+    fetchWorktrees: catalog.fetchWorktrees,
     forgetHostClient,
     hostCapabilities,
     hostId,
@@ -196,7 +198,7 @@ export function useHostScreenController({
   const hostPlatform = useResolvedHostPlatform(state, hostId)
   const { worktrees: displayWorktrees, hostContextOf } = useHostDisplayWorktrees(
     connState,
-    state,
+    list.state,
     hostPlatform,
     t
   )
@@ -226,7 +228,7 @@ export function useHostScreenController({
     connected: connState === 'connected',
     hostId,
     feed,
-    displayWorktrees: listElsewhere ? NO_ROWS : displayWorktrees,
+    displayWorktrees,
     hostContextOf,
     hostPlatform,
     hostInstallationId,

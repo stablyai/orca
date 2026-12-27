@@ -45,6 +45,12 @@ export function withoutTakenRows(info: HostWorktreeInfo, hidden: HiddenRows): Ho
   }
 }
 
+/** A computer with none hidden leaves no entry, so its list passes through untouched. */
+function withHidden(taken: TakenRows, hostId: string, rows: readonly string[]): TakenRows {
+  const { [hostId]: _replaced, ...others } = taken
+  return rows.length > 0 ? { ...others, [hostId]: new Set(rows) } : others
+}
+
 /** A row its computer no longer lists needs no hiding, nor does any row of an unpaired one. */
 function stillTaken(taken: TakenRows, { sortedHosts, worktreeInfo }: MobileHomeData): TakenRows {
   let left = taken
@@ -57,8 +63,7 @@ function stillTaken(taken: TakenRows, { sortedHosts, worktreeInfo }: MobileHomeD
     const listed = new Set(paired && info ? listedWorkspaces(info).map(getWorktreeRowIdentity) : [])
     const kept = [...hidden].filter((row) => listed.has(row))
     if (kept.length < hidden.size) {
-      const { [hostId]: _gone, ...others } = left
-      left = kept.length > 0 ? { ...others, [hostId]: new Set(kept) } : others
+      left = withHidden(left, hostId, kept)
     }
   }
   return left
@@ -67,18 +72,24 @@ function stillTaken(taken: TakenRows, { sortedHosts, worktreeInfo }: MobileHomeD
 function ComputerRowSheets(
   props: ComponentProps<typeof HostRowSheets> & { onAnswered: () => void }
 ) {
-  const { asked, onAnswered } = props
+  const { asked, onAnswered, onOpenChange } = props
   const { hostId } = props.press
   const router = useRouter()
   const { client, state: connState } = useHostClient(hostId)
   const gates = useHostStatusGates({ hostId, client, connState })
   const blocked = gates.compatVerdict.kind === 'blocked'
   // Every reconnect asks again. Paused, not unmounted: a running delete keeps its prompt and its answer.
-  const paused = props.paused || blocked || gates.statusPending
+  const held = blocked || gates.statusPending
+  const paused = props.paused || held
   const [mounted, setMounted] = useState(false)
   if (!mounted && client && !paused) {
     setMounted(true)
   }
+  // Held, it lets another computer's sheet go first.
+  const onShowChange = useCallback(
+    (id: string, open: boolean) => onOpenChange(id, open && !held),
+    [held, onOpenChange]
+  )
   const unreachable = !client && connState !== 'connected'
   useEffect(() => {
     if (asked && (blocked || unreachable)) {
@@ -92,7 +103,7 @@ function ComputerRowSheets(
   return mounted ? (
     <HostStatusGatesContext.Provider value={gates}>
       <Suspense fallback={null}>
-        <RowSheets {...props} paused={paused} />
+        <RowSheets {...props} paused={paused} onOpenChange={onShowChange} />
       </Suspense>
     </HostStatusGatesContext.Provider>
   ) : null
@@ -144,11 +155,11 @@ export function useHomeWorkspaceSheets(
         return all
       }
       const others = [...hidden].filter((other) => other !== key)
-      return { ...all, [hostId]: new Set(isTaken ? [...others, key] : others) }
+      return withHidden(all, hostId, isTaken ? [...others, key] : others)
     })
   }, [])
   const paired = presses.filter(({ hostId }) => data.sortedHosts.some(({ id }) => id === hostId))
-  const front = asked?.hostId ?? open.find((id) => paired.some(({ hostId }) => hostId === id))
+  const front = [asked?.hostId, ...open].find((id) => paired.some(({ hostId }) => hostId === id))
   const sheets: ReactElement[] = paired.map((press) => (
     <ComputerRowSheets
       key={press.hostId}

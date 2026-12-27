@@ -14,7 +14,6 @@ type Args = Parameters<typeof useHostWorktreeActions>[0]
 vi.mock('react-native', () => ({ Platform: { OS: 'ios' } }))
 vi.mock('@react-native-async-storage/async-storage', () => ({ default: {} }))
 vi.mock('../../host-catalog/host-removal-lifecycle', () => ({ removeHostAndCloseClient: vi.fn() }))
-vi.mock('../../worktree/execution-hosts/relay-hosts-feed', () => ({ relayHostsFeed: () => null }))
 vi.mock('../../query/host-mutation', () => ({
   defineHostMutation: (definition: unknown) => definition,
   useHostMutation: () => ({ mutate: async () => {} })

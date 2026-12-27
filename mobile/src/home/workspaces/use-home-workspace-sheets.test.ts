@@ -11,9 +11,14 @@ import type { MobileHomeData } from '../use-mobile-home-data'
 import { useHomeWorkspaceSheets, withoutTakenRows } from './use-home-workspace-sheets'
 
 type SheetsProps = ComponentProps<typeof HostRowSheets>
-const page = vi.hoisted(() => ({
-  mounted: new Map<string, SheetsProps>(),
-  pushed: [] as string[],
+type Page = {
+  mounted: Map<string, SheetsProps>
+  pushed: string[]
+  gates: { compatVerdict: { kind: string }; statusPending: boolean }
+}
+const page = vi.hoisted<Page>(() => ({
+  mounted: new Map(),
+  pushed: [],
   gates: { compatVerdict: { kind: 'ok' }, statusPending: false }
 }))
 
@@ -106,6 +111,8 @@ it('shows the row again when its delete fails', async () => {
   deleteOnB(true)
   deleteOnB(false)
   expect(listed('b')).toEqual([row])
+  // An empty entry would filter this computer's list on every later update.
+  expect(home.taken).toEqual({})
 })
 
 it('stops hiding a row once its computer no longer lists it', async () => {
