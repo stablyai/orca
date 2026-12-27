@@ -99,10 +99,18 @@ export class SlackMirror extends SlackMirrorLinks {
       return linked
     }
     const { link, workspace } = linked
-    if (link.opener || !link.bot || !slackMirrorAvailable(link)) {
+    if (link.opener || !link.bot) {
       return linked
     }
     const opener = conversationOpener(asker)
+    // A Teams link's id doesn't say whether it is a direct message; its first asker does.
+    if (link.source === 'teams') {
+      const next = { ...link, opener }
+      return this.write(linked, next) ? { workspace, link: next } : linked
+    }
+    if (!slackMirrorAvailable(link)) {
+      return linked
+    }
     const mirror = slackMirrorDefault(
       opener,
       asker.place.kind,

@@ -1,6 +1,7 @@
 // Who may make a bot leave a thread, as Orca marks each delivery: a person who can ask the
 // bot, writing in that very thread.
 import { DISCORD_WORKSPACE } from '../../shared/connector-bot-discord-contract'
+import type { ExternalConversationLink } from '#shared/connectors/external-conversation-link'
 import {
   isSlackChannelThread,
   slackPlaceOfRef,
@@ -65,6 +66,14 @@ export function isTelegramGroupThread({ source, externalId }: ThreadKey): boolea
   return Boolean(t && t.kind !== 'dm' && !isPrivateTelegramChatId(t.chatId))
 }
 
+/** True for a Teams channel's thread; false for a direct message, or when its link doesn't say which.
+ *  Its external id can't tell: it is a fingerprint. */
+export function isTeamsChannelThread(
+  link: Pick<ExternalConversationLink, 'source' | 'opener'> | undefined
+): boolean {
+  return link?.source === 'teams' && link.opener !== undefined && !link.opener.dm
+}
+
 type Asker = Parameters<typeof askedInThread>[0]
 
 /** Whether a person who can ask the bot wrote it, in the thread `conversation` names:
@@ -96,6 +105,9 @@ export function askedInThread(
   }
   if (conversation.source === 'lark') {
     return isLarkGroupThread(conversation) && asker.place?.kind === 'channel'
+  }
+  if (conversation.source === 'teams') {
+    return asker.place?.kind === 'channel' || asker.place?.kind === 'private_channel'
   }
   return (
     conversation.source === 'telegram' &&

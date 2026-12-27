@@ -20,14 +20,19 @@ import {
 import { chatPaneKey } from '../../../../external-conversations/external-conversation-chat'
 import {
   isKnownLarkGroupThread,
+  isTeamsChannelThread,
   isTelegramGroupThread,
   parseDiscordGuildThread
 } from '../../../../external-conversations/external-conversation-leave-eligibility'
+import { findLink } from '../../../../external-conversations/external-conversation-links'
 import { readThreadMute } from '../../../../external-conversations/external-conversation-link-writes'
 import type { ConversationKey } from '../../../../external-conversations/external-conversation-types'
 import { defineMethod } from '../../core'
 import { ConnectorActError } from './connector-act'
-import { leaveThreadCloudFeature } from '../../../../../shared/connector-cloud-features'
+import {
+  isLeaveThreadCloudSource,
+  leaveThreadCloudFeature
+} from '../../../../../shared/connector-cloud-features'
 import {
   LEAVE_THREAD_REFUSALS,
   LEAVE_THREAD_UNCONFIRMED
@@ -83,12 +88,14 @@ export const CONNECTOR_LEAVE_THREAD_METHOD = defineMethod({
           ? parseDiscordGuildThread(key) !== null
           : key.source === 'lark'
             ? isKnownLarkGroupThread(key, runtime.larkHost?.stateStore)
-            : key.source === 'telegram' && isTelegramGroupThread(key)
+            : key.source === 'teams'
+              ? isTeamsChannelThread(findLink(store, key)?.link)
+              : key.source === 'telegram' && isTelegramGroupThread(key)
     if (!allowedThread || !thread || thread === 'not_bot' || thread.botId !== bot.id) {
       throw new ConnectorActError('not_a_thread', NOT_A_THREAD)
     }
     if (
-      (key.source === 'slack' || key.source === 'discord') &&
+      isLeaveThreadCloudSource(key.source) &&
       !runtime.getConnectorCloud()?.cloudFeatures()?.has(leaveThreadCloudFeature(key.source))
     ) {
       throw new ConnectorActError('leave_unavailable', LEAVE_THREAD_REFUSALS.leave_unavailable)
