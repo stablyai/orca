@@ -57,7 +57,7 @@ export const TERMINAL_QUERY_METHODS = [
           ...terminal,
           ...(includePreview ? { preview } : {}),
           ...(params.includeAttention && terminal.ptyId
-            ? { attention: runtime.getTerminalAttention(terminal.ptyId) }
+            ? { attention: runtime.parts.views.getTerminalAttention(terminal.ptyId) }
             : {})
         }))
       }
