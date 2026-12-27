@@ -51,6 +51,62 @@ jobs:
           name: git-links-round1
           path: qa-out/r1
           retention-days: 3
+  packaged:
+    if: contains(github.event.head_commit.message, '[packaged]')
+    strategy:
+      fail-fast: false
+      matrix:
+        name: [pk-run, pk-block]
+    name: ${{ matrix.name }}
+    runs-on: windows-2025
+    timeout-minutes: 170
+    env:
+      QA_NAME: ${{ matrix.name }}
+      QA_OUT: ${{ github.workspace }}\qa-out
+    defaults:
+      run:
+        shell: pwsh
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          path: qa-harness
+          persist-credentials: false
+      - name: Runner facts and WSL2 distros
+        timeout-minutes: 12
+        run: ./qa-harness/qa/distros.ps1
+      - name: Round 1
+        id: r1
+        if: ${{ !cancelled() }}
+        timeout-minutes: 60
+        run: ./qa-harness/qa/round.ps1 1
+      - uses: actions/upload-artifact@v7
+        if: ${{ !cancelled() && steps.r1.outputs.ran == 'true' }}
+        with:
+          name: ${{ matrix.name }}-round1
+          path: qa-out/r1
+          retention-days: 3
+      - name: Round 2
+        id: r2
+        if: ${{ !cancelled() && steps.r1.outputs.stop != 'true' }}
+        timeout-minutes: 60
+        run: ./qa-harness/qa/round.ps1 2
+      - uses: actions/upload-artifact@v7
+        if: ${{ !cancelled() && steps.r2.outputs.ran == 'true' }}
+        with:
+          name: ${{ matrix.name }}-round2
+          path: qa-out/r2
+          retention-days: 3
+      - name: Round 3
+        id: r3
+        if: ${{ !cancelled() && steps.r2.outputs.stop != 'true' }}
+        timeout-minutes: 60
+        run: ./qa-harness/qa/round.ps1 3
+      - uses: actions/upload-artifact@v7
+        if: ${{ !cancelled() && steps.r3.outputs.ran == 'true' }}
+        with:
+          name: ${{ matrix.name }}-round3
+          path: qa-out/r3
+          retention-days: 3
   junction:
     if: contains(github.event.head_commit.message, '[junction]')
     runs-on: windows-2025

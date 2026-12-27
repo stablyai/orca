@@ -11,7 +11,7 @@ import { keys, terminal } from './bridge-drop.mjs'
 import { asPrerelease } from './released.mjs'
 const { step, log, js, sleep } = q, off = { ORCA_WSL_MOVE_AUTO: '0' }, short = (x, n = 3000) => JSON.stringify(x)?.slice(0, n)
 export const OLD = 'D:\\a\\v322', NEW = q.root
-export const use = (r) => { q.setRoot(r); log(`== build ${q.sh('git', ['-C', r, 'rev-parse', 'HEAD'])} version ${JSON.parse(readFileSync(join(r, 'package.json'), 'utf8')).version}`) }
+export const use = (r) => { if (globalThis.PACKED) return globalThis.PACKED(r === OLD); q.setRoot(r); log(`== build ${q.sh('git', ['-C', r, 'rev-parse', 'HEAD'])} version ${JSON.parse(readFileSync(join(r, 'package.json'), 'utf8')).version}`) }
 const git = (cwd, ...a) => { const r = spawnSync('git', ['-c', 'user.name=qa', '-c', 'user.email=qa@example.invalid', '-C', cwd, ...a], { encoding: 'utf8', windowsHide: true }); if (r.status) log(`git ${a.join(' ')}: ${r.stderr}`) }
 export const places = (w) => ({ distro: `\\\\wsl.localhost\\qarun\\home\\u\\${w}\\cw`, worktree: `\\\\wsl.localhost\\qarun\\home\\u\\${w}\\side`, drive: `C:\\qaupd\\${w}\\drive`, plain: `C:\\qaupd\\${w}\\plain` })
 const FOLDERS = ['home', 'ud'], at = (tag, d, copy) => join(q.tmp, `${d}-${tag}${copy ? '-v323' : ''}`)
