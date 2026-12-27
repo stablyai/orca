@@ -28,7 +28,8 @@ const POWERSHELL_STARTUP_COMMAND_ENV = 'ORCA_POWERSHELL_STARTUP_COMMAND'
 // Windows caps one variable, name included, at 32,767 chars.
 const POWERSHELL_STARTUP_COMMAND_ENV_MAX_CHARS = 32_000
 // Clears the variable before the command runs, so the agent does not inherit it.
-const POWERSHELL_RUN_STARTUP_COMMAND_FROM_ENV = `Invoke-Expression (& { $env:${POWERSHELL_STARTUP_COMMAND_ENV}; $env:${POWERSHELL_STARTUP_COMMAND_ENV} = $null })`
+// Invoke-Expression resets $?, which the prompt reports as the agent's exit status, so restore it last.
+const POWERSHELL_RUN_STARTUP_COMMAND_FROM_ENV = `Invoke-Expression ((& { $env:${POWERSHELL_STARTUP_COMMAND_ENV}; $env:${POWERSHELL_STARTUP_COMMAND_ENV} = $null }) + "\`n\`$Global:__OrcaStartupOk = \`$?"); if (-not $Global:__OrcaStartupOk) { Write-Error "failure" -ea ignore }`
 const CMD_UTF8_SETUP_COMMAND = 'chcp 65001 > nul'
 export const ORCA_CODEX_LAUNCH_PREFLIGHT_CMD_QUOTE_ENV = 'ORCA_CODEX_LAUNCH_PREFLIGHT_CMD_QUOTE'
 const CMD_CODEX_LAUNCH_PREFLIGHT = `if defined ORCA_CODEX_LAUNCH_PREFLIGHT call %${ORCA_CODEX_LAUNCH_PREFLIGHT_CMD_QUOTE_ENV}%%ORCA_CODEX_LAUNCH_PREFLIGHT%%${ORCA_CODEX_LAUNCH_PREFLIGHT_CMD_QUOTE_ENV}% agent hooks prepare-codex > nul 2>&1`

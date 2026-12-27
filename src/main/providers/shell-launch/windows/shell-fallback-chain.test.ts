@@ -135,7 +135,7 @@ describe('Windows PowerShell spawn chain startup command', () => {
       expect(`"${attempt.shellPath}" ${attempt.shellArgs.join(' ')}`.length).toBeLessThan(32_767)
       const script = Buffer.from(attempt.shellArgs.at(-1)!, 'base64').toString('utf16le')
       expect(script.split('\n').at(-1)).toBe(
-        'Invoke-Expression (& { $env:ORCA_POWERSHELL_STARTUP_COMMAND; $env:ORCA_POWERSHELL_STARTUP_COMMAND = $null })'
+        'Invoke-Expression ((& { $env:ORCA_POWERSHELL_STARTUP_COMMAND; $env:ORCA_POWERSHELL_STARTUP_COMMAND = $null }) + "`n`$Global:__OrcaStartupOk = `$?"); if (-not $Global:__OrcaStartupOk) { Write-Error "failure" -ea ignore }'
       )
     }
   })
