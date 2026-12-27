@@ -268,7 +268,6 @@ export function useMobileBotItemAskSlot({
           scope: botItemAskPhotosScope(itemKey, ask.askId),
           questionKeys: ask.open.map(String),
           photosOnly: true,
-          shown: askShown,
           onAttach: () => keepBotItemAskCard(itemKey, ask.askId)
         }
       : null,

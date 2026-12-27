@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useSyncExternalStore } from 'react'
+import { useCallback, useSyncExternalStore } from 'react'
 import type { RpcClient } from '../../../../transport/rpc/rpc-client-contract'
 import {
   botDraftImagesPicking,
@@ -31,8 +31,6 @@ export type MobileNativeChatAskAttachTo = {
   questionKeys?: readonly string[]
   /** The answer goes where only images can. */
   photosOnly?: boolean
-  /** False while the card is folded or hidden: a notice there has not been seen. */
-  shown?: boolean
   onAttach?: () => void
 }
 
@@ -148,12 +146,6 @@ export function useMobileNativeChatAskAttachments(
     useSyncExternalStore(watchSteps, () => JSON.stringify(readSteps()))
   )
   const ownNotice = held[question]?.notice
-  const unseenText = attachTo?.shown !== false && ownNotice?.seen === false ? ownNotice.text : null
-  useEffect(() => {
-    if (unseenText !== null) {
-      setNotice(key, { text: unseenText, seen: true })
-    }
-  }, [key, unseenText])
   const holds = (files: HeldFiles[]): boolean =>
     files.some(({ count, uploading }) => uploading || (count > 0 && !attachTo?.client))
   const clear = useCallback(
@@ -163,10 +155,15 @@ export function useMobileNativeChatAskAttachments(
   if (!attachTo) {
     return null
   }
-  // A photo that failed out of sight says so on every step, or the answer goes without it unnoticed.
-  const notices = held.flatMap(({ notice }, step) =>
-    notice && (step === question || !notice.seen) ? [{ text: notice.text, step }] : []
-  )
+  const notices = held.flatMap(({ notice }, step) => (notice ? [{ ...notice, step }] : []))
+  /** Called by the card once it shows that step: only it knows what is on screen. */
+  const markNoticeSeen = (step: number): void => {
+    const stepKey = draftKey(attachTo, step)
+    const { notice } = readMobileNativeChatDraftInputs(stepKey)
+    if (notice?.seen === false) {
+      setNotice(stepKey, { ...notice, seen: true })
+    }
+  }
   const uploading = photos.uploading || files.files.some((file) => !file.path) || filesPicking > 0
   const clearNotice = (): void => {
     if (ownNotice) {
@@ -197,6 +194,7 @@ export function useMobileNativeChatAskAttachments(
     holdsSendNow: () => holds(readSteps()),
     clear,
     notices,
+    markNoticeSeen,
     button: (disabled: boolean) =>
       attachTo.client && (
         <MobileNativeChatAskAttachButton

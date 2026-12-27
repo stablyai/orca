@@ -119,6 +119,11 @@ export function MobileNativeChatAsk({
   const hidden = useMobileNativeChatHiddenCharacters(String(index), otherText[index] ?? '')
   const hold = useMobileNativeChatAskHold(answerSendSource)
   useEffect(() => onStepChange?.(index), [index, onStepChange])
+  useEffect(() => {
+    if (autoFocus) {
+      askFiles?.markNoticeSeen(index)
+    }
+  }, [askFiles, autoFocus, index])
   const busy = (): boolean => hold.requestOut() || hold.held || answerPending
   const submitting = hold.held || answerPending
   const cancelBusy = busyControl === 'cancel' && hold.held
@@ -259,7 +264,8 @@ export function MobileNativeChatAsk({
 
   const stepLabel = (at: number): string =>
     prompt.questions[at]?.header || t('chat.ask.step', 'Step {{step}}', { step: at + 1 })
-  const filesNotices = askFiles?.notices ?? []
+  // A photo that failed out of sight says so on every step, or the answer goes without it unnoticed.
+  const filesNotices = (askFiles?.notices ?? []).filter(({ step, seen }) => step === index || !seen)
   const notices = [
     ...(notice ? [notice] : []),
     ...filesNotices.map(({ text, step }) =>
@@ -404,9 +410,11 @@ export function MobileNativeChatAsk({
           disabled={hold.sending}
         />
         {notices || hidden.removal ? (
-          <Text style={styles.notice} accessibilityRole="alert">
-            {notices || hiddenCharacterRemovalNotice(hidden.removal!, t)}
-          </Text>
+          <ScrollView style={styles.noticeArea} keyboardShouldPersistTaps="always">
+            <Text style={styles.notice} accessibilityRole="alert">
+              {notices || hiddenCharacterRemovalNotice(hidden.removal!, t)}
+            </Text>
+          </ScrollView>
         ) : total > 1 ? (
           <Text style={styles.progress}>
             {progressLabel?.(answerCount(), total) ?? `${index + 1}/${total}`}

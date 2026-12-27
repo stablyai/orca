@@ -24,7 +24,7 @@ export function MobileNativeChatQuestion({
   onCollapse?: () => void
   notice?: string | null
   autoFocus?: boolean
-  attachTo?: Omit<MobileNativeChatAskAttachTo, 'scope' | 'shown'> | null
+  attachTo?: Omit<MobileNativeChatAskAttachTo, 'scope'> | null
 }): React.JSX.Element {
   const cancel = onCancel && (() => onCancel(question.prompt))
   // Picks and step belong to one question: a caller that keeps the card mounted for the next starts fresh.
@@ -34,7 +34,6 @@ export function MobileNativeChatQuestion({
     attachTo && question.prompt
       ? {
           ...attachTo,
-          shown: autoFocus,
           scope: `${attachTo.sessionId}:${question.prompt.itemId}:${question.prompt.expectedRevision}`
         }
       : null,
