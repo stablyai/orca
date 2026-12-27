@@ -1,6 +1,5 @@
 import { fingerprintString } from '#shared/text/string-fingerprint'
 import type { PersistedOpenFile } from '#shared/workspace-session/workspace-session-state-types'
-import { currentUnsavedText } from '@/components/editor/save/flush/removal-unsaved-editor-files'
 import { isRecoveredFileName } from '@/lib/editor/file-operations/create-untitled-markdown'
 import { basename } from '@/lib/path'
 import { saveOpenDraftsNow } from '@/lib/workspace/persistence/open-draft-save'
@@ -24,6 +23,7 @@ import { recoveredDraftPlace, siblingOfGoneWorkspace } from './gone-workspace-dr
 import { showTextsLeftInKeptWorktrees } from './kept-worktree-text-notice'
 import { warnOfTextsOnlyInWindow } from './kept-worktree-text-warning'
 import { showTextsOpenedOutOfView } from './text-opened-out-of-view-notice'
+import { currentUnsavedText } from './removal-unsaved-editor-files'
 
 const STORAGE_KEY = 'orca:kept-worktree-text-copies'
 const MAX_COPIES = 500
