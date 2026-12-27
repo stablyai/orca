@@ -22,6 +22,9 @@ type ReferenceLinkDefinition = {
 const REFERENCE_DEFINITION_PATTERN =
   /^ {0,3}\[((?!\])[^[\]\\]*(?:\\.[^[\]\\]*)*)\]:[ \t]*(<[^>\n]+>|[^\s]+)(?:[ \t]+(?:"([^"]*)"|'([^']*)'|\(([^)]*)\)))?[ \t]*$/
 
+// A line marked can drop below a kept definition: its title, or a quoted definition.
+const DROPPABLE_NEXT_LINE = /^[ \t>]*["'(]|^[ \t]*>[ \t>]*\[/
+
 // Unrolled loops and the lookahead keep long whitespace runs and data URIs from backtracking.
 const DESTINATION_TEXT = String.raw`[^\s()<>\\]*(?:\\\S[^\s()<>\\]*)*`
 // Every unclosed link is scanned this deep, so the limit stays small.
@@ -87,6 +90,7 @@ function splitReferenceDefinitions(
   const definitions = new Map<string, ReferenceLinkDefinition>()
   const fence = createMarkdownFenceTracker()
   let markdown = ''
+  let unsureDefinitions = ''
   const paragraph = inlinedLabels ? createMarkdownOpenParagraphReader(content) : null
 
   forEachReferenceDefinitionLine(content, (line, newline, lineStart) => {
@@ -100,11 +104,22 @@ function splitReferenceDefinitions(
       return
     }
 
-    markdown += line + newline
+    if (isText) {
+      if (paragraph?.isPlainText()) {
+        markdown += line + newline
+      } else {
+        unsureDefinitions += line + newline
+      }
+      return
+    }
+
+    // If marked reads the kept line as a definition after all, it must not take this line with it.
+    markdown += (DROPPABLE_NEXT_LINE.test(line) ? '' : unsureDefinitions) + line + newline
+    unsureDefinitions = ''
     paragraph?.read(line, lineStart)
   })
 
-  return { definitions, markdown }
+  return { definitions, markdown: markdown + unsureDefinitions }
 }
 
 function forEachReferenceDefinitionLine(

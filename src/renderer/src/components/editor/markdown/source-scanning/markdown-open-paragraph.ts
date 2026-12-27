@@ -12,6 +12,8 @@ import { createMarkdownIndentedCodeCursor } from '#shared/markdown/markdown-inde
 
 const CONTAINER_PREFIX = /^(?:[ \t]*(?:>|(?:[*+-]|\d{1,9}[.)])(?=[ \t]|$)))+[ \t]?/
 const FENCE_OR_SETEXT_LINE = /^[ \t]*(?:`{3}|~{3}|(?:=+|-+)[ \t]*$)/
+// Text, or one quote or list marker and text, which cannot be read as any other block.
+const PLAIN_TEXT_LINE = /^(?:(?:>|[*+-]|\d{1,9}[.)]) )?["'(\p{L}]/u
 // The editor's task tokenizer ends an item before an unindented line.
 const TASK_ITEM = /^\s*[-+*] +\[[ xX]\] /
 const HTML_TAG = `(?:${HTML_BLOCK_TAG}|pre|script|style|textarea)`
@@ -26,12 +28,15 @@ export type MarkdownOpenParagraphReader = {
   read: (line: string, lineStart: number) => void
   /** Whether a definition-shaped line here is text; when unsure this says no. */
   readsAsText: (line: string) => boolean
+  /** Whether every line since the last blank one is plain text, so the open paragraph is certain. */
+  isPlainText: () => boolean
 }
 
 export function createMarkdownOpenParagraphReader(content: string): MarkdownOpenParagraphReader {
   const isIndentedCode = createMarkdownIndentedCodeCursor(content, getMarkdownFenceRanges(content))
   let isOpen = false
   let isAfterBlank = true
+  let isPlainText = true
   let isInQuote = false
   let isInTask = false
   let containerFence = createMarkdownFenceTracker()
@@ -47,6 +52,7 @@ export function createMarkdownOpenParagraphReader(content: string): MarkdownOpen
       isInQuote = prefix.includes('>')
       const isCodeAfterBlock = !isOpen && !isAfterBlank && INDENTED_CODE.test(line)
       isAfterBlank = BLANK_LINE.test(line)
+      isPlainText = isAfterBlank || (isPlainText && PLAIN_TEXT_LINE.test(line))
       isInTask = TASK_ITEM.test(line) || (isInTask && (isAfterBlank || /^[ \t]/.test(line)))
       isOpen = !(
         BLANK_LINE.test(text) ||
@@ -59,6 +65,7 @@ export function createMarkdownOpenParagraphReader(content: string): MarkdownOpen
       )
     },
     readsAsText: (line) =>
-      isOpen && !(containerFence.insideFence && (isInQuote || /^[^ \t]/.test(line)))
+      isOpen && !(containerFence.insideFence && (isInQuote || /^[^ \t]/.test(line))),
+    isPlainText: () => isPlainText
   }
 }

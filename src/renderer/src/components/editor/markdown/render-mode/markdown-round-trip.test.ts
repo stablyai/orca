@@ -90,7 +90,10 @@ describe('rich markdown round trip', () => {
     'Before\n\n```\ncode\n```',
     '> # Before',
     '- [ ] Before\n  more',
-    'Before\n\n<!-- note -->'
+    'Before\n\n<!-- note -->',
+    'Before\n\n[unused]: https://x.dev\n    code',
+    'Before\n\n[^1]: A longer note.\n\n    more text',
+    'Before\n\n> [q]: https://x.dev'
   ])('keeps the line after an unused link definition below %j', (block) => {
     // marked reads a kept definition's next line as its title and drops both.
     const markdown = `${block}\n[docs]: https://x.dev\n(kept words)\n\nAfter`
