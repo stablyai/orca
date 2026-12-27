@@ -28,40 +28,50 @@ function readGitPathField(lineText: string): { start: number; field: string } | 
     : null
 }
 
-function matchingBrace(field: string, open: number): number {
-  let depth = 0
-  for (let index = open; index < field.length; index += 1) {
-    if (field[index] === '{') {
-      depth += 1
-    } else if (field[index] === '}') {
-      depth -= 1
-      if (depth === 0) {
-        return index
-      }
-    }
-  }
-  return -1
+// Why: git opens the brace at a directory boundary and closes it before one, so braces that are
+// part of a directory or file name sit elsewhere.
+function closesBeforeBoundary(field: string, close: number): boolean {
+  return close + 1 === field.length || field[close + 1] === '/'
 }
 
-// Why: git opens the brace at a directory boundary and closes it before one, so braces that are
-// part of a directory or file name sit elsewhere. The separator arrow is the one inside the outer
-// pair whose matching brace is the closing brace; an inner ` => ` or a full `old => new` rename's
-// literal braces must not be mistaken for it.
 function renameBraces(field: string): { open: number; arrow: number; close: number } | null {
+  const unclosed: number[] = []
+  const closeByOpen = new Map<number, number>()
+  const arrows: { open: number; arrow: number; nested: boolean }[] = []
+  let open = -1
+  for (let index = 0; index < field.length; index += 1) {
+    if (field[index] === '{') {
+      unclosed.push(index)
+      open = index === 0 || field[index - 1] === '/' ? index : open
+    } else if (field[index] === '}') {
+      const opened = unclosed.pop()
+      if (opened !== undefined) {
+        closeByOpen.set(opened, index)
+      }
+    } else if (open !== -1 && field.startsWith(' => ', index)) {
+      arrows.push({ open, arrow: index, nested: unclosed.at(-1) !== open })
+    }
+  }
+
   let found: { open: number; arrow: number; close: number } | null = null
-  for (let arrow = field.indexOf(' => '); arrow !== -1; arrow = field.indexOf(' => ', arrow + 4)) {
-    let open = field.lastIndexOf('{', arrow)
-    while (open > 0 && field[open - 1] !== '/') {
-      open = field.lastIndexOf('{', open - 1)
-    }
-    let close = field.indexOf('}', arrow + 4)
-    while (close !== -1 && close + 1 < field.length && field[close + 1] !== '/') {
-      close = field.indexOf('}', close + 1)
-    }
-    if (open === -1 || close === -1 || matchingBrace(field, open) !== close) {
+  for (const { open, arrow, nested } of arrows) {
+    let close = closeByOpen.get(open) ?? -1
+    const paired = close !== -1 && closesBeforeBoundary(field, close)
+    if ((close !== -1 && close < arrow) || (paired && nested)) {
       continue
     }
-    if (found !== null) {
+    if (!paired) {
+      // Why: a lone brace in a name leaves no usable pair, so take the first close at a boundary.
+      close = field.indexOf('}', arrow + 4)
+      while (close !== -1 && !closesBeforeBoundary(field, close)) {
+        close = field.indexOf('}', close + 1)
+      }
+      if (close === -1) {
+        return found
+      }
+    }
+    // Why: a name can hold ` => ` too; with two possible separators the new path is unknown.
+    if (found) {
       return null
     }
     found = { open, arrow, close }
