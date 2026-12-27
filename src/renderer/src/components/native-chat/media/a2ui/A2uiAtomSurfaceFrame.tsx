@@ -7,7 +7,10 @@ import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react
 import { useTranslate } from '@/i18n/use-translate'
 import { isWebClientLocation } from '@/app-shell/platform/web-client-location'
 import { openOwnedHttpLink } from '@/lib/browser/navigation/http-link-routing'
-import type { McpAppCsp } from '#shared/native-chat/mcp-apps/native-chat-mcp-app'
+import {
+  MCP_APP_FRAME_NAME_PREFIX,
+  type McpAppCsp
+} from '#shared/native-chat/mcp-apps/native-chat-mcp-app'
 import { buildMcpAppDocument } from '#shared/native-chat/mcp-apps/native-chat-mcp-app-document'
 import type { ActionPayload } from '@a2ui/web_core/v1_0'
 import type { A2uiWireMessage } from '#shared/native-chat/a2ui/native-chat-a2ui-schemas'
@@ -19,7 +22,11 @@ import {
   type McpAppHostContext
 } from '../../mcp-apps/mcp-app-host'
 import { mcpAppStyleVariables } from '../../mcp-apps/mcp-app-style-variables'
-import { registerA2uiAtomFrame, type A2uiAtomFrameHandle } from './native-chat-a2ui-atom-surfaces'
+import {
+  a2uiToolResult,
+  registerA2uiAtomFrame,
+  type A2uiAtomFrameHandle
+} from './native-chat-a2ui-atom-surfaces'
 import { loadA2uiRendererBundle } from './native-chat-a2ui-renderer-bundle'
 
 const MIN_HEIGHT = 80
@@ -181,12 +188,22 @@ export function A2uiAtomSurfaceFrame({
         extras: { sendMessage: async () => {} }
       })
       hostRef.current = host
+      // setToolCall is one-shot per completed call: the first feed is the snapshot the
+      // initialize handshake carries, and every later feed rides the notification path —
+      // held until the document is ready, like the deltas.
+      let snapshotSent = false
       const handle: A2uiAtomFrameHandle = {
-        feed: (messages: readonly A2uiWireMessage[]) =>
+        feed: (messages: readonly A2uiWireMessage[]) => {
+          if (snapshotSent) {
+            post(a2uiToolResult(messages))
+            return
+          }
+          snapshotSent = true
           host.setToolCall({
             input: {},
             result: { content: [], structuredContent: { messages } }
-          }),
+          })
+        },
         post
       }
       const unregister = registerA2uiAtomFrame(sessionId, surfaceId, handle)
@@ -221,6 +238,9 @@ export function A2uiAtomSurfaceFrame({
           ref={attachFrame}
           srcDoc={srcDoc}
           title={t('components.native-chat.a2uiSurfaceFrame.title', 'A2UI surface')}
+          // The navigation guard registers host-named frames: an atoms anchor navigating the
+          // iframe in place stays contained instead of tearing the document link down.
+          name={`${MCP_APP_FRAME_NAME_PREFIX}${built.proof}`}
           // Never allow-same-origin: the opaque origin keeps the renderer away from Orca's own.
           sandbox="allow-scripts allow-forms"
           referrerPolicy="no-referrer"

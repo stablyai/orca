@@ -6,7 +6,10 @@ import {
   type Envelope,
   type UserAction
 } from '@genui/a2ui-react-native'
-import { compareA2uiTranscriptOrder } from '../../../../../src/shared/native-chat/a2ui/native-chat-a2ui-order'
+import {
+  sortA2uiTranscriptOrder,
+  type A2uiTranscriptRank
+} from '../../../../../src/shared/native-chat/a2ui/native-chat-a2ui-order'
 
 // One engine per session: a later turn's updateComponents fence lands on the surface an earlier
 // fence's host renders (the desktop's processor-registry mirror).
@@ -22,7 +25,7 @@ let pendingSeq = 0
 
 type PendingEnvelope = {
   envelope: Envelope
-  order: number | undefined
+  order: A2uiTranscriptRank | undefined
   seq: number
 }
 
@@ -54,7 +57,7 @@ export function claimFedSource(key: string): boolean {
 export function feedMobileA2uiEnvelopes(
   sessionId: string,
   envelopes: Envelope[],
-  order: number | undefined
+  order: A2uiTranscriptRank | undefined
 ): void {
   const engine = engines.get(sessionId)
   if (engine === undefined) {
@@ -105,7 +108,7 @@ export function replayPendingMobileA2uiEnvelopes(sessionId: string): void {
   const live = new Set(engine.getSnapshot().surfaceIds)
   const landed = (entry: PendingEnvelope): boolean =>
     live.has(getEnvelopeSurfaceId(entry.envelope) ?? '')
-  const ordered = [...queue].sort(compareA2uiTranscriptOrder((entry) => entry.order))
+  const ordered = sortA2uiTranscriptOrder(queue, (entry) => entry.order)
   const replay = ordered.filter(landed).map((entry) => entry.envelope)
   if (replay.length === 0) {
     return

@@ -11,7 +11,11 @@
 // with basics only, and the create fence's host switches carriers on it.
 import type { A2uiWireMessage } from '#shared/native-chat/a2ui/native-chat-a2ui-schemas'
 import { messageHasA2uiExtensionComponent } from '#shared/native-chat/a2ui/native-chat-a2ui-atoms'
-import { compareA2uiTranscriptOrder } from '#shared/native-chat/a2ui/native-chat-a2ui-order'
+import {
+  compareA2uiTranscriptRanks,
+  sortA2uiTranscriptOrder,
+  type A2uiTranscriptRank
+} from '#shared/native-chat/a2ui/native-chat-a2ui-order'
 import { targetSurfaceId } from './native-chat-a2ui-processor-registry'
 
 export type A2uiAtomFrameHandle = {
@@ -23,8 +27,8 @@ export type A2uiAtomFrameHandle = {
 
 type Entry = {
   message: A2uiWireMessage
-  /** The row's transcript index, when its host knew one; mount order breaks ties. */
-  order: number | undefined
+  /** The row's transcript rank, when its host knew one; arrival order breaks ties. */
+  order: A2uiTranscriptRank | undefined
   seq: number
 }
 
@@ -33,8 +37,8 @@ type SurfaceLog = {
   frames: Set<A2uiAtomFrameHandle>
   /** Frames that registered against an empty log; the next append feeds them. */
   waiters: Set<A2uiAtomFrameHandle>
-  /** The highest transcript order the frames applied; an append below it replays the whole log. */
-  deliveredOrder: number
+  /** The highest rank the frames applied; an append below it replays the whole log. */
+  deliveredOrder: A2uiTranscriptRank | undefined
 }
 
 const sessions = new Map<string, Map<string, SurfaceLog>>()
@@ -49,7 +53,8 @@ let appendSeq = 0
 
 const NO_ATOMS: ReadonlySet<string> = new Set()
 
-function toolResult(messages: readonly A2uiWireMessage[]): unknown {
+/** The view-protocol tool-result envelope carrying a surface's messages. */
+export function a2uiToolResult(messages: readonly A2uiWireMessage[]): unknown {
   return {
     jsonrpc: '2.0',
     method: 'ui/notifications/tool-result',
@@ -57,9 +62,9 @@ function toolResult(messages: readonly A2uiWireMessage[]): unknown {
   }
 }
 
-/** Transcript order, then mount order: an update recorded out of sequence replays in sequence. */
+/** Transcript order, then arrival order: an update recorded out of sequence replays in sequence. */
 function ordered(entries: Entry[]): Entry[] {
-  return [...entries].sort(compareA2uiTranscriptOrder((entry) => entry.order))
+  return sortA2uiTranscriptOrder(entries, (entry) => entry.order)
 }
 
 /**
@@ -80,7 +85,7 @@ function ensureLog(session: Map<string, SurfaceLog>, surfaceId: string): Surface
       entries: [],
       frames: new Set(),
       waiters: new Set(),
-      deliveredOrder: Number.NEGATIVE_INFINITY
+      deliveredOrder: undefined
     }
     session.set(surfaceId, log)
   }
@@ -156,7 +161,7 @@ export function registerA2uiAtomFrame(
 export function recordA2uiAtomFence(
   sessionId: string,
   messages: readonly A2uiWireMessage[],
-  order: number | undefined
+  order: A2uiTranscriptRank | undefined
 ): void {
   const session = ensureSession(sessionId)
   const appended = new Map<string, Entry[]>()
@@ -223,9 +228,13 @@ export function recordA2uiAtomFence(
     }
     // An append that precedes what the frames already applied would land its older value last —
     // the whole ordered log replays instead, the feed a register gets.
-    const ahead = added.some(
-      (entry) => entry.order !== undefined && entry.order < log.deliveredOrder
-    )
+    const delivered = log.deliveredOrder
+    const ahead =
+      delivered !== undefined &&
+      added.some(
+        (entry) =>
+          entry.order !== undefined && compareA2uiTranscriptRanks(entry.order, delivered) < 0
+      )
     if (ahead) {
       const replay = feedOrder(log.entries)
       for (const frame of log.frames) {
@@ -234,11 +243,15 @@ export function recordA2uiAtomFence(
     } else {
       const forwarded = added.map((held) => held.message)
       for (const frame of log.frames) {
-        frame.post(toolResult(forwarded))
+        frame.post(a2uiToolResult(forwarded))
       }
     }
     for (const entry of log.entries) {
-      if (entry.order !== undefined && entry.order > log.deliveredOrder) {
+      if (
+        entry.order !== undefined &&
+        (log.deliveredOrder === undefined ||
+          compareA2uiTranscriptRanks(log.deliveredOrder, entry.order) < 0)
+      ) {
         log.deliveredOrder = entry.order
       }
     }

@@ -3,6 +3,10 @@ import { NativeChatWaitingAgentMailRows } from '../../queue/NativeChatWaitingAge
 import { Fragment, useCallback, useMemo, useRef } from 'react'
 import { NativeChatMessageOrderContext } from '../../messages/rows/native-chat-message-order'
 import {
+  a2uiTranscriptRankOf,
+  type A2uiTranscriptRank
+} from '#shared/native-chat/a2ui/native-chat-a2ui-order'
+import {
   NativeChatTranscriptRow,
   type NativeChatTranscriptRowContext
 } from '../../messages/rows/NativeChatTranscriptRow'
@@ -57,6 +61,19 @@ export function NativeChatTranscriptItems({
   const firstStart = virtualItems[0]?.start ?? scrollMargin
   // Reveals need a fresh array on each revision, even when the virtualizer can keep its keys.
   const keySlots = stageBesideStreamedText(slots)
+  // One rank object per message, so a row's context identity survives unrelated re-renders.
+  const messageRanks = useMemo(() => {
+    const ranks = new Map<string, A2uiTranscriptRank>()
+    for (const slot of slots) {
+      if (slot.kind === 'message') {
+        const rank = a2uiTranscriptRankOf(slot.message)
+        if (rank !== undefined) {
+          ranks.set(slot.message.id, rank)
+        }
+      }
+    }
+    return ranks
+  }, [slots])
   const rowKeys = useMemo(() => nativeChatSlotKeys(keySlots, newKeys), [newKeys, keySlots])
   const replyReveals = useNativeChatReplyReveals(
     transcriptKey,
@@ -103,6 +120,8 @@ export function NativeChatTranscriptItems({
                     return null
                   }
                   const previous = virtualItems[position - 1]
+                  const orderRank =
+                    slot.kind === 'message' ? messageRanks.get(slot.message.id) : undefined
                   const leavesWhole = nativeChatSlotLeavesWhole(slot)
                   return (
                     <Fragment key={item.key}>
@@ -112,13 +131,7 @@ export function NativeChatTranscriptItems({
                           style={{ height: Math.max(0, item.start - previous.end) }}
                         />
                       )}
-                      <NativeChatMessageOrderContext.Provider
-                        value={
-                          slot.kind === 'message'
-                            ? (slot.message.timestamp ?? undefined)
-                            : undefined
-                        }
-                      >
+                      <NativeChatMessageOrderContext.Provider value={orderRank}>
                         {/* A leaving row's negative top margin passes through to close the gap before it. */}
                         <div
                           data-index={item.index}

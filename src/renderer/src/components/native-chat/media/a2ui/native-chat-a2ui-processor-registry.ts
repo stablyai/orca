@@ -13,7 +13,10 @@ import {
   A2uiOperationKeys,
   type A2uiWireMessage
 } from '../../../../../../shared/native-chat/a2ui/native-chat-a2ui-schemas'
-import { compareA2uiTranscriptOrder } from '#shared/native-chat/a2ui/native-chat-a2ui-order'
+import {
+  sortA2uiTranscriptOrder,
+  type A2uiTranscriptRank
+} from '#shared/native-chat/a2ui/native-chat-a2ui-order'
 import { releaseA2uiAtomSession } from './native-chat-a2ui-atom-surfaces'
 
 // react types its catalog entries against zod 4 (the root's), web_core's catalog against zod 3; the
@@ -35,7 +38,7 @@ let pendingSeq = 0
 
 type PendingUpdate = {
   message: A2uiWireMessage
-  order: number | undefined
+  order: A2uiTranscriptRank | undefined
   seq: number
 }
 let basicsInitialized = false
@@ -68,7 +71,7 @@ export function getA2uiProcessor(sessionId: string): MessageProcessor<LooseCatal
       if (queue === undefined || queue.length === 0) {
         return
       }
-      const ordered = [...queue].sort(compareA2uiTranscriptOrder((entry) => entry.order))
+      const ordered = sortA2uiTranscriptOrder(queue, (entry) => entry.order)
       const replay: A2uiWireMessage[] = []
       const remaining: PendingUpdate[] = []
       for (const entry of ordered) {
@@ -114,7 +117,7 @@ export function targetSurfaceId(message: A2uiWireMessage): string | undefined {
 export function feedA2uiMessages(
   sessionId: string,
   messages: readonly A2uiWireMessage[],
-  order: number | undefined
+  order: A2uiTranscriptRank | undefined
 ): void {
   const processor = processors.get(sessionId)
   if (processor === undefined) {

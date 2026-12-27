@@ -173,7 +173,7 @@ function chatTree(
     renderer = create(
       createElement(
         MobileNativeChatMessageOrderContext.Provider,
-        { value: order },
+        { value: order === undefined ? undefined : { sequence: order, index: 0 } },
         createElement(
           MobileNativeChatMarkdownRowKeyContext.Provider,
           { value: rowKey },

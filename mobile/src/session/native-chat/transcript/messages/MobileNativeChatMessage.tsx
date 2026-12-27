@@ -45,6 +45,7 @@ import { MobileNativeChatAgentMessageCard } from '../agent-messages/MobileNative
 import { mobileAutomationRow } from '../MobileAutomationSavedRow'
 import { MobileNativeChatVisualContext } from '../../visual/mobile-native-chat-visual-context'
 import { MobileNativeChatMessageOrderContext } from '../mobile-native-chat-message-order'
+import { a2uiTranscriptRankOf } from '../../../../../../src/shared/native-chat/a2ui/native-chat-a2ui-order'
 import { useMobileNativeChatFullMessage } from '../message-content/MobileNativeChatFullContent'
 import { useMobileTranslation } from '../../../../i18n/use-mobile-translation'
 import { MobileNativeChatAnswerProse } from '../message-content/MobileNativeChatAnswerProse'
@@ -110,6 +111,8 @@ function MobileNativeChatMessageImpl({
   const { asks, unansweredAsks, work: ownTools } = nativeChatAskRunBlocks(blocksOfTools)
   const { openActions: openSheet } = useContext(MobileNativeChatRowOverlaysContext)
   const run = useMemo(() => (workRun ? nativeChatWorkRunEntries(workRun) : null), [workRun])
+  // One rank object per message identity, so the order context's value is stable across renders.
+  const orderRank = useMemo(() => a2uiTranscriptRankOf(message), [message])
   const tools = run?.blocks ?? ownTools
   const asides = useMobileNativeChatRunAsides(run, {
     fontScale,
@@ -290,10 +293,10 @@ function MobileNativeChatMessageImpl({
         />
       </View>
     )
-    // The message's timestamp is the transcript order the a2ui queues replay in: stable across
-    // the history prepends that shift every row index.
+    // The message's canonical rank is the transcript order the a2ui queues replay in: stable
+    // across the history prepends that shift every row index.
     return (
-      <MobileNativeChatMessageOrderContext.Provider value={message.timestamp ?? undefined}>
+      <MobileNativeChatMessageOrderContext.Provider key={textKey} value={orderRank}>
         {row}
       </MobileNativeChatMessageOrderContext.Provider>
     )

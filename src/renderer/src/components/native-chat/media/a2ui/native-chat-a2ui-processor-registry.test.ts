@@ -4,12 +4,18 @@
 import { describe, expect, it, vi } from 'vitest'
 import type { A2uiWireMessage } from '../../../../../../shared/native-chat/a2ui/native-chat-a2ui-schemas'
 import {
+  sortA2uiTranscriptOrder,
+  type A2uiTranscriptRank
+} from '../../../../../../shared/native-chat/a2ui/native-chat-a2ui-order'
+import {
   feedA2uiMessages,
   getA2uiProcessor,
   releaseA2uiSession,
   setA2uiActionSender
 } from './native-chat-a2ui-processor-registry'
 import { recordA2uiAtomFence, registerA2uiAtomFrame } from './native-chat-a2ui-atom-surfaces'
+
+const rank = (sequence: number): A2uiTranscriptRank => ({ sequence, index: 0 })
 
 const BASIC_CATALOG = 'https://a2ui.org/specification/v1_0/catalogs/basic/catalog.json'
 
@@ -109,11 +115,11 @@ describe('a2ui processor registry release', () => {
   it('replays updates in transcript order when the rows mount out of sequence', async () => {
     const processor = getA2uiProcessor('pending-order-session')
     // Row B mounts first; in the transcript A precedes B, so B is the update that must win.
-    feedA2uiMessages('pending-order-session', [updateDataModelWith('ORD-B')], 2)
-    feedA2uiMessages('pending-order-session', [updateDataModelWith('ORD-A')], 1)
+    feedA2uiMessages('pending-order-session', [updateDataModelWith('ORD-B')], rank(2))
+    feedA2uiMessages('pending-order-session', [updateDataModelWith('ORD-A')], rank(1))
     expect(processor.getSurfaces().has('order_summary')).toBe(false)
 
-    feedA2uiMessages('pending-order-session', [CREATE], 0)
+    feedA2uiMessages('pending-order-session', [CREATE], rank(0))
     await Promise.resolve()
     expect(processor.getSurfaces().get('order_summary')?.dataModel.get('/')).toEqual({
       orderId: 'ORD-B'
@@ -125,9 +131,9 @@ describe('a2ui atom surface log', () => {
   it('drops an absent-surface delete instead of buffering it for a later create', () => {
     // The update waits held; the delete of the absent surface kills it, and the delete itself
     // must not ride the create's replay and wipe the fresh surface.
-    recordA2uiAtomFence('absent-delete-session', [UPDATE_DATA_MODEL], 1)
-    recordA2uiAtomFence('absent-delete-session', [DELETE_SURFACE], 2)
-    recordA2uiAtomFence('absent-delete-session', [CREATE], 0)
+    recordA2uiAtomFence('absent-delete-session', [UPDATE_DATA_MODEL], rank(1))
+    recordA2uiAtomFence('absent-delete-session', [DELETE_SURFACE], rank(2))
+    recordA2uiAtomFence('absent-delete-session', [CREATE], rank(0))
 
     const handle = { feed: vi.fn(), post: vi.fn() }
     registerA2uiAtomFrame('absent-delete-session', 'order_summary', handle)
@@ -138,15 +144,15 @@ describe('a2ui atom surface log', () => {
   it('replays the ordered log to a live frame when an earlier row appends late', () => {
     const handle = { feed: vi.fn(), post: vi.fn() }
     registerA2uiAtomFrame('live-order-session', 'order_summary', handle)
-    recordA2uiAtomFence('live-order-session', [CREATE], 0)
+    recordA2uiAtomFence('live-order-session', [CREATE], rank(0))
     // The frame posts the delta and, as the log's waiter, takes the full feed too.
     expect(handle.post).toHaveBeenCalledTimes(1)
     expect(handle.feed.mock.calls.map(([messages]) => messages)).toEqual([[CREATE]])
 
     // B appends live (the frame posts the delta); A's row mounts later at an earlier order.
-    recordA2uiAtomFence('live-order-session', [updateDataModelWith('ORD-B')], 2)
+    recordA2uiAtomFence('live-order-session', [updateDataModelWith('ORD-B')], rank(2))
     expect(handle.post).toHaveBeenCalledTimes(2)
-    recordA2uiAtomFence('live-order-session', [updateDataModelWith('ORD-A')], 1)
+    recordA2uiAtomFence('live-order-session', [updateDataModelWith('ORD-A')], rank(1))
 
     // The append precedes what the frame applied: the whole ordered log replays, B last.
     expect(handle.post).toHaveBeenCalledTimes(2)
@@ -156,5 +162,29 @@ describe('a2ui atom surface log', () => {
       updateDataModelWith('ORD-A'),
       updateDataModelWith('ORD-B')
     ])
+  })
+})
+
+describe('a2ui transcript order', () => {
+  it('sorts ranked entries into the slots the unranked ones hold', () => {
+    // A pairwise tie on undefined would reverse the ranked entries around the hole.
+    const entries = [
+      { at: 'b', order: rank(2) },
+      { at: 'hole', order: undefined },
+      { at: 'a', order: rank(1) }
+    ]
+    expect(
+      sortA2uiTranscriptOrder(entries, (entry) => entry.order).map((entry) => entry.at)
+    ).toEqual(['a', 'hole', 'b'])
+  })
+
+  it('ties equal ranks into arrival order', () => {
+    const entries = [
+      { at: 'first', order: rank(1) },
+      { at: 'second', order: rank(1) }
+    ]
+    expect(
+      sortA2uiTranscriptOrder(entries, (entry) => entry.order).map((entry) => entry.at)
+    ).toEqual(['first', 'second'])
   })
 })
