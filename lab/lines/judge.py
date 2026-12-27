@@ -1,6 +1,6 @@
 # LAB ONLY. Applies lab/lines/RULE.md.
-#   judge.py --server <jobs> <rounds> <result.jsonl>... | --server-shape <jobs> <rounds> <file>... | --bench <platform> <jobs> <rounds> <memory rounds> <result.json>... | --simulate
-import json, math, random, statistics as st, sys
+#   judge.py --server <jobs> <rounds> <result.jsonl>... | --server-shape <jobs> <rounds> <file>... | --bench <platform> <result.json>... | --simulate
+import json, math, os, random, statistics as st, sys
 
 T = {3: (2.353, 3.182), 5: (2.015, 2.571), 7: (1.895, 2.365)}  # Student's t: one-sided 95%, two-sided 95%
 LIMIT = {'time': 2, 'output50': 2, 'typingFlood': 1, 'memory': 1, 'server memory': 3}
@@ -37,23 +37,35 @@ def simulate():
         print(f'typing on x64, true gain {effect} ms: shown in {100 * hit / 20000:.0f}%')
 
 
+def trimmed(x):
+    x = sorted(x)
+    k = len(x) // 5
+    return st.mean(x[k:len(x) - k])
+
+
 def bench():
-    platform, jobs, rounds, memory = sys.argv[2], *map(int, sys.argv[3:6])
-    J = [json.load(open(f)) for f in sys.argv[6:]]
-    assert len(J) == jobs, 'jobs missing => no answer'
-    good = []
-    for runtime in ('node', 'nodeFast', 'bun', 'page'):
-        for mode, key, kinds, n in (('cpu', 'ms', ['seq'], rounds), ('mem', 'heap', ['seq', 'logs', 'marks'], memory), ('mem', 'rss', ['seq', 'logs', 'marks'], memory)):
-            for kind in kinds:
-                D = [{(x['r'], x['arm']): x[key] for x in j if (x['runtime'], x['mode'], x['kind']) == (runtime, mode, kind)} for j in J]
-                assert all(len(d) == 3 * n for d in D), f'{runtime} {mode} {kind} incomplete => no answer'
-                base = st.mean(st.median(d[r, 'base'] for r in range(n)) for d in D)
-                name = f'{platform} {runtime} {mode} {key} {kind} ({base:.0f})'
-                diff = {a: [st.median(100 * (d[r, a] / d[r, 'base'] - 1) for r in range(n)) for d in D] for a in ('same', 'fix')}
-                if key == 'rss':
-                    print(f"{name:34} fix {st.mean(diff['fix']):+.2f}%  control {st.mean(diff['same']):+.2f}%  reported only")
-                else:
-                    good.append(row(name, '%', diff['fix'], diff['same'], LIMIT['time' if mode == 'cpu' else 'memory']))
+    platform, files = sys.argv[2], sys.argv[3:]
+    rounds = json.load(open(os.path.join(os.path.dirname(os.path.abspath(__file__)), 'rounds.json')))[platform]
+    clock, jobs = (1, 8) if platform == 'windows-2025' else (0, 4)
+    J = [json.load(open(f)) for f in files]
+    bad, good, kinds = [] if len(J) == jobs else [f'{len(J)} jobs'], [], ('seq', 'logs', 'marks')
+    cpu = [{(x['runtime'], x['r'], x['arm']): x['passes'] for x in j if x['mode'] == 'cpu'} for j in J]
+    mem = [{(x['runtime'], x['kind'], x['arm']): x for x in j if x['mode'] == 'mem'} for j in J]
+    for n, (c, m) in enumerate(zip(cpu, mem)):
+        bad += [f'job {n} {t} round {r} {a}' for t in rounds for r in range(rounds[t]) for a in ('base', 'same', 'fix') if len(c.get((t, r, a), [])) != 20]
+        bad += [f'job {n} memory {t} {k} {a}' for t in rounds for k in kinds for a in ('base', 'same', 'fix') if (t, k, a) not in m]
+    print('\n'.join(bad[:15]) or 'COMPLETE')
+    if bad:
+        print('=> no answer')
+        sys.exit(1)
+    for t in rounds:
+        level = st.median(p[clock] for c in cpu for r in range(rounds[t]) for p in c[t, r, 'base'])
+        d = {a: [trimmed([100 * trimmed([2 * (p[clock] - q[clock]) / (p[clock] + q[clock]) for p, q in zip(c[t, r, a], c[t, r, 'base'])]) for r in range(rounds[t])]) for c in cpu] for a in ('same', 'fix')}
+        good.append(row(f'{platform} {t} time ({level:.1f} ms/MB)', '%', d['fix'], d['same'], LIMIT['time']))
+        for k in kinds:
+            d = {a: [100 * (m[t, k, a]['heap'] / m[t, k, 'base']['heap'] - 1) for m in mem] for a in ('same', 'fix')}
+            good.append(row(f"{platform} {t} memory {k} ({st.mean(m[t, k, 'base']['heap'] for m in mem):.0f} MB)", '%', d['fix'], d['same'], LIMIT['memory']))
+            print(' ' * 35 + 'resident, reported only: fix {:+.1f}%, control {:+.1f}%'.format(*(st.mean(100 * (m[t, k, a]['rss'] / m[t, k, 'base']['rss'] - 1) for m in mem) for a in ('fix', 'same'))))
     print(f'=> {platform}:', 'not slower and no more memory' if all(good) else f'{good.count(False)} of {len(good)} rows not shown')
     sys.exit(not all(good))
 

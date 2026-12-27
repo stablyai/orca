@@ -1,0 +1,41 @@
+# SCRATCH, never merged: the measured jobs of lab/lines/RULE.md, part B. At most 4 jobs at once, 2 of them on macOS.
+name: scratch lines go
+on:
+  push:
+    branches: [nwparker/scratch-lines-go]
+permissions:
+  contents: read
+  actions: read
+env:
+  ORCA_BACKGROUND_LAUNCH: '1'
+  ORCA_TELEMETRY_DISABLED: '1'
+  DO_NOT_TRACK: '1'
+  GH_TOKEN: ${{ github.token }}
+jobs:
+  pc:
+    strategy:
+      fail-fast: false
+      max-parallel: 2
+      matrix:
+        n: [1, 2, 3, 4, 5, 6, 7, 8]
+        runner: [ubuntu-24.04, ubuntu-24.04-arm, windows-2025]
+        exclude:
+          - { n: 5, runner: ubuntu-24.04 }
+          - { n: 5, runner: ubuntu-24.04-arm }
+          - { n: 6, runner: ubuntu-24.04 }
+          - { n: 6, runner: ubuntu-24.04-arm }
+          - { n: 7, runner: ubuntu-24.04 }
+          - { n: 7, runner: ubuntu-24.04-arm }
+          - { n: 8, runner: ubuntu-24.04 }
+          - { n: 8, runner: ubuntu-24.04-arm }
+    uses: ./.github/workflows/scratch-lines-one.yml
+    with: { runner: '${{ matrix.runner }}', n: '${{ matrix.n }}' }
+  mac:
+    strategy:
+      fail-fast: false
+      max-parallel: 2
+      matrix:
+        n: [1, 2, 3, 4]
+        runner: [macos-15, macos-15-intel]
+    uses: ./.github/workflows/scratch-lines-one.yml
+    with: { runner: '${{ matrix.runner }}', n: '${{ matrix.n }}' }

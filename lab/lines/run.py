@@ -1,15 +1,16 @@
-# LAB ONLY. run.py <rounds> <memory rounds> <out.json> <arms>   processor time and memory of xterm's lines, see RULE.md
+# LAB ONLY. run.py <platform of rounds.json | number of rounds> <memory rounds> <out.json> <arms>   processor time and memory of xterm's lines, see RULE.md
 import json, os, random, socket, subprocess, sys, tempfile
 
-rounds, memory_rounds, path, arms = int(sys.argv[1]), int(sys.argv[2]), sys.argv[3], sys.argv[4].split(',')
+memory_rounds, path, arms = int(sys.argv[2]), sys.argv[3], sys.argv[4].split(',')
 HERE = os.path.dirname(os.path.abspath(__file__))
 WIN, LINUX = sys.platform == 'win32', sys.platform == 'linux'
 ELECTRON = os.path.join(HERE, 'electron', {'win32': 'electron.exe', 'linux': 'electron'}.get(sys.platform, 'Electron.app/Contents/MacOS/Electron'))
 RUNTIMES = ('node', 'nodeFast', 'bun', 'page')
+ROUNDS = dict.fromkeys(RUNTIMES, int(sys.argv[1])) if sys.argv[1].isdigit() else json.load(open(os.path.join(HERE, 'rounds.json')))[sys.argv[1]]
 KIND = {'base': 'base', 'same': 'base', 'fix': 'fix'}
 
 
-WARM, PASSES = 10, 30
+WARM, PASSES = 10, 20
 
 
 def command(runtime, arm, mode, kind, folder):
@@ -80,10 +81,11 @@ def turns(runtime, arms):
 
 if __name__ == '__main__':
     out = []
-    for r in range(rounds):
-        for runtime in RUNTIMES:
-            for arm, passes in turns(runtime, arms).items():
-                out.append(dict(r=r, runtime=runtime, mode='cpu', kind='seq', arm=arm, passes=passes))
+    # Spread every runtime's rounds over the whole job.
+    order = sorted((((r + random.random()) / ROUNDS[runtime], runtime, r) for runtime in RUNTIMES for r in range(ROUNDS[runtime])))
+    for _, runtime, r in order:
+        for arm, passes in turns(runtime, arms).items():
+            out.append(dict(r=r, runtime=runtime, mode='cpu', kind='seq', arm=arm, passes=passes))
     for r in range(memory_rounds):
         for runtime in RUNTIMES:
             for kind in ('seq', 'logs', 'marks'):

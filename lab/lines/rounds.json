@@ -1,0 +1,7 @@
+{
+  "ubuntu-24.04": { "node": 50, "nodeFast": 50, "bun": 25, "page": 50 },
+  "ubuntu-24.04-arm": { "node": 25, "nodeFast": 25, "bun": 15, "page": 25 },
+  "macos-15": { "node": 30, "nodeFast": 40, "bun": 60, "page": 60 },
+  "macos-15-intel": { "node": 40, "nodeFast": 40, "bun": 40, "page": 40 },
+  "windows-2025": { "node": 50, "nodeFast": 40, "bun": 15, "page": 300 }
+}
