@@ -81,6 +81,7 @@ export default function ProjectPicker({
   // Only the newest view list may be shown.
   const viewRequestRef = useRef(0)
   const pasteRequestRef = useRef(0)
+  const committingRef = useRef(false)
   const sourceTargetKey = sourceTarget.kind === 'environment' ? sourceTarget.environmentId : null
   const browseHost = getProjectPickerBrowseHost(activeProject ?? projectSettings.activeProject)
   const browse = useProjectPickerBrowse(sourceTarget, browseHost)
@@ -88,7 +89,9 @@ export default function ProjectPicker({
 
   const cancelPendingPaste = useCallback(() => {
     pasteRequestRef.current += 1
-    setPasteBusy(false)
+    if (!committingRef.current) {
+      setPasteBusy(false)
+    }
   }, [])
 
   const resetPendingRequests = useCallback(() => {
@@ -119,50 +122,37 @@ export default function ProjectPicker({
 
   const commitSelection = useCallback(
     async (selection: ResolvedProjectSelection) => {
-      const key = githubProjectIdentityKey({
-        owner: selection.owner,
-        ownerType: selection.ownerType,
-        number: selection.projectNumber,
-        host: selection.host
-      })
-      await updateProjectSettings((previous) => {
-        const recent = [
-          {
-            owner: selection.owner,
-            ownerType: selection.ownerType,
-            number: selection.projectNumber,
-            host: githubProjectHost(selection.host),
-            lastOpenedAt: new Date().toISOString()
-          },
-          ...previous.recent.filter((entry) => githubProjectIdentityKey(entry) !== key)
-        ].slice(0, 10)
-        return {
-          ...previous,
-          recent,
-          lastViewByProject: selection.viewId
-            ? { ...previous.lastViewByProject, [key]: { viewId: selection.viewId } }
-            : previous.lastViewByProject,
-          activeProject: {
-            owner: selection.owner,
-            ownerType: selection.ownerType,
-            number: selection.projectNumber,
-            host: githubProjectHost(selection.host)
-          }
-        }
-      })
-      if (!mountedRef.current) {
+      if (committingRef.current) {
         return
       }
-      onSelect(selection)
-      setOpen(false)
-      setQuery('')
-      setViewPickFor(null)
+      committingRef.current = true
+      const session = viewRequestRef.current
+      try {
+        await updateProjectSettings((previous) => withSelectedProjectSettings(previous, selection))
+        if (!mountedRef.current) {
+          return
+        }
+        onSelect(selection)
+        if (session === viewRequestRef.current) {
+          setOpen(false)
+          setQuery('')
+          setViewPickFor(null)
+        }
+      } finally {
+        committingRef.current = false
+        if (mountedRef.current) {
+          setPasteBusy(false)
+        }
+      }
     },
     [mountedRef, onSelect, updateProjectSettings]
   )
 
   const handleChooseProject = useCallback(
     async (choice: ProjectPickerChoice) => {
+      if (committingRef.current) {
+        return
+      }
       const key = githubProjectIdentityKey(choice)
       const lastView = projectSettings.lastViewByProject[key]?.viewId
       if (lastView && choice.viewNumber === undefined) {
@@ -219,27 +209,17 @@ export default function ProjectPicker({
   )
 
   const handlePaste = useCallback(async () => {
+    if (committingRef.current) {
+      return
+    }
     const request = ++pasteRequestRef.current
-    if (isGitHubProjectRefInputTooLarge(pasteInput)) {
+    const validated = validatePasteInput(pasteInput)
+    if (!validated.ok) {
       setPasteBusy(false)
-      setPasteError(
-        projectViewErrorMessage({
-          type: 'validation_error',
-          message: GITHUB_PROJECT_REF_INPUT_TOO_LARGE_ERROR,
-          reason: 'input_too_large'
-        })
-      )
+      setPasteError(validated.error)
       return
     }
-    const input = pasteInput.trim()
-    const parsed = parseProjectInput(input)
-    if (!parsed) {
-      setPasteBusy(false)
-      setPasteError(
-        translate('projectViews.picker.pasteUnparseable', 'Expected a project URL or owner/number')
-      )
-      return
-    }
+    const { input, parsed } = validated
     setPasteError(null)
     setPasteBusy(true)
     try {
@@ -343,6 +323,70 @@ export default function ProjectPicker({
       </PopoverContent>
     </Popover>
   )
+}
+
+function withSelectedProjectSettings(
+  previous: GitHubProjectSettings,
+  selection: ResolvedProjectSelection
+): GitHubProjectSettings {
+  const key = githubProjectIdentityKey({
+    owner: selection.owner,
+    ownerType: selection.ownerType,
+    number: selection.projectNumber,
+    host: selection.host
+  })
+  const recent = [
+    {
+      owner: selection.owner,
+      ownerType: selection.ownerType,
+      number: selection.projectNumber,
+      host: githubProjectHost(selection.host),
+      lastOpenedAt: new Date().toISOString()
+    },
+    ...previous.recent.filter((entry) => githubProjectIdentityKey(entry) !== key)
+  ].slice(0, 10)
+  return {
+    ...previous,
+    recent,
+    lastViewByProject: selection.viewId
+      ? { ...previous.lastViewByProject, [key]: { viewId: selection.viewId } }
+      : previous.lastViewByProject,
+    activeProject: {
+      owner: selection.owner,
+      ownerType: selection.ownerType,
+      number: selection.projectNumber,
+      host: githubProjectHost(selection.host)
+    }
+  }
+}
+
+function validatePasteInput(
+  raw: string
+):
+  | { ok: true; input: string; parsed: NonNullable<ReturnType<typeof parseProjectInput>> }
+  | { ok: false; error: string } {
+  if (isGitHubProjectRefInputTooLarge(raw)) {
+    return {
+      ok: false,
+      error: projectViewErrorMessage({
+        type: 'validation_error',
+        message: GITHUB_PROJECT_REF_INPUT_TOO_LARGE_ERROR,
+        reason: 'input_too_large'
+      })
+    }
+  }
+  const input = raw.trim()
+  const parsed = parseProjectInput(input)
+  if (!parsed) {
+    return {
+      ok: false,
+      error: translate(
+        'projectViews.picker.pasteUnparseable',
+        'Expected a project URL or owner/number'
+      )
+    }
+  }
+  return { ok: true, input, parsed }
 }
 
 function toSelection(choice: ProjectPickerChoice, viewId?: string): ResolvedProjectSelection {
