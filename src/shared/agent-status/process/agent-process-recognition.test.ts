@@ -40,3 +40,14 @@ it.each([
 ])('reads only a print flag as headless in %s', (commandLine, agent) => {
   expect(recognizeAgentProcessFromCommandLine(commandLine)?.agent ?? null).toBe(agent)
 })
+
+// A wrapper can exec the versioned file Claude's installer keeps; only that folder makes a version a Claude.
+it.each([
+  ['/Users/me/.local/share/claude/versions/2.1.358 --resume a1', 'claude'],
+  ['C:\\Users\\me\\.local\\share\\claude\\versions\\2.1.358 --resume a1', 'claude'],
+  ['/Users/me/.local/share/claude/versions/2.1.358 -p hi', null],
+  ['/opt/tool/versions/2.1.358', null],
+  ['cat /Users/me/.local/share/claude/versions/2.1.358', null]
+])('recognizes a versioned Claude binary by its folder: %s', (commandLine, agent) => {
+  expect(recognizeAgentProcessFromCommandLine(commandLine)?.agent ?? null).toBe(agent)
+})

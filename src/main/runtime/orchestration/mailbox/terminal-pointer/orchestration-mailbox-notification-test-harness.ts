@@ -150,6 +150,8 @@ export async function createRuntime(
     confirmForegroundProcess?: () => Promise<string | null>
     /** A host that observes its panes' foregrounds: what it sees in front of every pane. */
     foregroundObservation?: { foregroundKind: 'shell' | 'non-shell'; processName: string | null }
+    /** The process every pane started with, for reads of its own process tree. */
+    rootProcessId?: number
     size?: { cols: number; rows: number }
     /** A restart of that runtime's host: its saved session, no running terminal, no window. */
     restartOf?: MailboxRuntime
@@ -170,6 +172,7 @@ export async function createRuntime(
   const write = vi.fn(() => true)
   const requestRepaint = vi.fn(async (_ptyId: string) => true)
   const size = options.size
+  const { rootProcessId } = options
   const foregroundProcess = options.foregroundProcess
   const observation = options.foregroundObservation
   runtime.parts.crew.setOrchestrationDb(db)
@@ -203,6 +206,12 @@ export async function createRuntime(
               ...observation
             }
           })
+        }
+      : {}),
+    ...(rootProcessId
+      ? {
+          listProcesses: async (_hostId?: string, listing?: { ptyIds?: readonly string[] }) =>
+            (listing?.ptyIds ?? []).map((id) => ({ id, cwd: '', title: '', rootProcessId }))
         }
       : {}),
     ...(size ? { getSize: () => size } : {}),

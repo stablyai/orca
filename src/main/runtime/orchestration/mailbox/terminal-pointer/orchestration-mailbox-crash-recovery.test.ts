@@ -3,7 +3,7 @@ import { hasAutomaticInstallBlockingWork } from '../../../../updater/lifecycle/a
 import { mkdtempSync, readFileSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { afterEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, assert, describe, expect, it, vi } from 'vitest'
 import {
   createBoundRun,
   createRuntime,
@@ -14,6 +14,7 @@ import {
   pointerCount,
   registerSecondPane,
   SECOND_LEAF_ID,
+  SECOND_PANE_KEY,
   SECOND_PTY_ID,
   SECOND_TAB_ID,
   SECOND_TERMINAL_HANDLE,
@@ -21,6 +22,9 @@ import {
   TERMINAL_HANDLE,
   WORKTREE_ID
 } from './orchestration-mailbox-notification-test-harness'
+import type { ProcessTableRow } from '../../../../../shared/process-observation/tables/process-table-snapshot'
+import { probeAgentProcessPresence } from '../../../../../shared/agent-status/process/agent-process-presence-probe'
+import { resolvePtyForegroundMembers } from '../../../../pty/process-retirement/pty-master-foreground-observation'
 import { registerBoundPty } from '../../../terminal/layout/bind-first-pane.test-fixture'
 import { checkBoundMailbox } from './orchestration-mailbox-check.test-fixture'
 
@@ -40,6 +44,16 @@ vi.mock('electron', () => ({
   ipcMain: { on: vi.fn(), removeListener: vi.fn() },
   webContents: { fromId: vi.fn(() => null) }
 }))
+
+const processTable = vi.hoisted((): { rows: ProcessTableRow[] } => ({ rows: [] }))
+vi.mock(
+  '../../../../../shared/agent-hook-listener/presence/tmux-host-attachment-probe',
+  async (importOriginal) => ({
+    ...(await importOriginal<object>()),
+    readSelectedRows: async (pids: readonly number[]) =>
+      processTable.rows.filter((row) => pids.includes(row.pid))
+  })
+)
 
 describe('orchestration mailbox crash recovery', () => {
   afterEach(() => {
@@ -201,3 +215,251 @@ describe('orchestration mailbox crash recovery', () => {
     db.close()
   })
 })
+
+const SHELL_PID = 100
+const CLAUDE_PID = 200
+const OTHER_PID = 300
+const CLAUDE_STARTED = 'Sat Jan 2 10:00:00 2027'
+
+type Process = { pid: number; ppid?: number; stat?: string; startTime?: string; command: string }
+
+/** Each process leads its own job, as an interactive shell starts them; `front` holds the terminal. */
+function paneProcesses(front: number, processes: readonly Process[]): ProcessTableRow[] {
+  return [{ pid: SHELL_PID, ppid: 1, command: '-zsh' }, ...processes].map((row: Process) => ({
+    ppid: SHELL_PID,
+    stat: 'S',
+    startTime: 'Sat Jan 2 09:00:00 2027',
+    ...row,
+    pgid: row.pid,
+    tpgid: front,
+    tty: 'ttys001'
+  }))
+}
+
+const claude = (command: string): Process => ({
+  pid: CLAUDE_PID,
+  startTime: CLAUDE_STARTED,
+  command
+})
+
+/** A Claude whose hooks named its process, in the second pane; names and jobs come from `processTable`. */
+async function hookedClaudePane() {
+  const db = new OrchestrationDb(':memory:')
+  const front = () => {
+    const group = processTable.rows[0].tpgid!
+    const sample = resolvePtyForegroundMembers(processTable.rows, group)
+    return {
+      foregroundKind: sample.verdict === 'observed' ? sample.foregroundKind : ('shell' as const),
+      processName: sample.verdict === 'observed' ? sample.processName : null
+    }
+  }
+  const hookProcess = {
+    pid: CLAUDE_PID,
+    platform: process.platform === 'linux' ? ('linux' as const) : ('darwin' as const),
+    startTime: CLAUDE_STARTED
+  }
+  const hooked = (paneKey: string) => paneKey.startsWith(`${SECOND_TAB_ID}:`)
+  const { runtime, write } = await createRuntime(db, {
+    rootProcessId: SHELL_PID,
+    foregroundProcess: async () => front().processName,
+    confirmForegroundProcess: async () => front().processName,
+    foregroundObservation: {
+      get foregroundKind() {
+        return front().foregroundKind
+      },
+      get processName() {
+        return front().processName
+      }
+    },
+    checkHookAgentPresence: async (paneKey) =>
+      hooked(paneKey)
+        ? probeAgentProcessPresence(
+            hookProcess,
+            async (pid) => {
+              const row = processTable.rows.find((candidate) => candidate.pid === pid)
+              return row
+                ? {
+                    verdict: 'live',
+                    startTime: row.startTime!,
+                    zombie: false,
+                    stopped: row.stat === 'T'
+                  }
+                : { verdict: 'exited' }
+            },
+            hookProcess.platform
+          )
+        : null,
+    agentHookDeps: {
+      readObservedAgentStatusPaneIdentity: (paneKey) =>
+        hooked(paneKey)
+          ? {
+              kind: 'observed',
+              terminalHandle: SECOND_TERMINAL_HANDLE,
+              processIncarnation: `${SECOND_PTY_ID}:claude-incarnation`,
+              dispatchId: null
+            }
+          : { kind: 'unobserved' },
+      getPaneAgentIdentity: (paneKey) =>
+        hooked(paneKey)
+          ? {
+              ended: false,
+              sessionOwner: hookProcess,
+              status: {
+                paneKey,
+                connectionId: null,
+                agentType: 'claude',
+                state: 'done',
+                prompt: '',
+                receivedAt: 1,
+                stateStartedAt: 1
+              }
+            }
+          : null
+    }
+  })
+  registerBoundPty(runtime, SECOND_PTY_ID, WORKTREE_ID, null, {
+    tabId: SECOND_TAB_ID,
+    leafId: SECOND_LEAF_ID,
+    incarnationId: 'claude-incarnation'
+  })
+  runtime.registerPreAllocatedHandleForPty(SECOND_PTY_ID, SECOND_TERMINAL_HANDLE)
+  const run = createBoundRun(db, 'two tasks for one agent')
+  let sequence = 0
+  const print = async (data: string) => {
+    runtime.parts.ingestion.onPtyData(SECOND_PTY_ID, data, ++sequence)
+    await runtime.parts.screens.serializeMainTerminalBuffer(SECOND_PTY_ID)
+  }
+  const call = (method: string, params: Record<string, unknown>) =>
+    new RpcDispatcher({ runtime, methods: ORCHESTRATION_METHODS }).dispatch({
+      id: `req-${++sequence}`,
+      authToken: 'test-auth-token',
+      method,
+      orchestrationContractVersion: ORCHESTRATION_CONTRACT_VERSION,
+      orchestrationCompatibilityEvidence: {
+        terminalHandle: TERMINAL_HANDLE,
+        paneKey: PANE_KEY,
+        launchToken: LAUNCH_TOKEN
+      },
+      params: { from: TERMINAL_HANDLE, ...params }
+    })
+  const start = (spec: string) =>
+    call('orchestration.workerStart', { spec, terminal: SECOND_TERMINAL_HANDLE, timeoutMs: 50 })
+  const briefs = (text: string) =>
+    write.mock.calls.filter(([, data]) => String(data).includes(text)).length
+  const finish = (dispatchId: string) => {
+    const taskId = db.dispatches.getDispatchContextById(dispatchId)!.task_id
+    db.workerReports.settleWorkerReport({ taskId, dispatchId, outcome: 'succeeded', result: '{}' })
+  }
+  return { db, runtime, write, run, print, call, start, briefs, finish }
+}
+
+// Windows hosts cannot prove who holds a terminal, so hooks name no process in front there.
+describe.skipIf(process.platform === 'win32')('a Claude whose command line hides its name', () => {
+  afterEach(() => vi.restoreAllMocks())
+
+  it('takes a second task after renaming its title, and only one of two sent at once', async () => {
+    const pane = await hookedClaudePane()
+    processTable.rows = paneProcesses(CLAUDE_PID, [claude('company-ai --verbose')])
+    await pane.print('\x1b]0;\u2733 Claude Code\x07')
+    const first = await pane.start('Fix the login page')
+    assert(first.ok)
+    expect(pane.briefs('Fix the login page')).toBe(1)
+    pane.finish(dispatchIdOf(first.result))
+
+    await pane.print('\x1b]0;Login page\x07')
+    const both = await Promise.all([
+      pane.start('Fix the logout page'),
+      pane.start('Fix the logout page')
+    ])
+    expect(both.filter((response) => response.ok)).toHaveLength(1)
+    expect(both.find((response) => !response.ok)).toMatchObject({
+      error: { code: 'terminal_busy' }
+    })
+    expect(pane.briefs('Fix the logout page')).toBe(1)
+    pane.db.close()
+  })
+
+  it('gets a follow-up in its live session instead of being closed', async () => {
+    const pane = await hookedClaudePane()
+    processTable.rows = paneProcesses(CLAUDE_PID, [claude('company-ai --verbose')])
+    await pane.print('\x1b]0;Login page\x07')
+    const close = vi.spyOn(pane.runtime.parts.tabClose, 'closeTerminal')
+    const { dispatch } = pane.db.workerStarts.createStartingWorkerDispatch({
+      taskSpec: 'Fix the login page',
+      taskRunId: pane.run.id,
+      creator: { kind: 'system' },
+      maxDepth: 3,
+      startOptions: { agent: 'claude' },
+      runtimeEpoch: pane.runtime.getRuntimeId()
+    })
+    pane.db.workerAuthority.prepareStartingWorkerAuthority({
+      dispatchId: dispatch.id,
+      handle: SECOND_TERMINAL_HANDLE,
+      paneKey: SECOND_PANE_KEY,
+      processIncarnation: `${SECOND_PTY_ID}:claude-incarnation`,
+      hostScope: JSON.stringify({ kind: 'local', hostId: 'local' }),
+      worktreeId: WORKTREE_ID,
+      setupState: 'not_applicable',
+      effects: [],
+      terminalOwnership: 'created'
+    })
+    pane.db.workerDispatches.markWorkerDispatchReady(dispatch.id)
+    pane.finish(dispatch.id)
+    const sent = await pane.call('orchestration.send', {
+      to: `dispatch:${dispatch.id}`,
+      subject: 'One more',
+      body: 'Fix the logout page too'
+    })
+    expect(sent).toMatchObject({ ok: true, result: { delivery: 'follow_up' } })
+    expect(pane.write.mock.calls.map(([ptyId]) => ptyId)).toEqual([SECOND_PTY_ID, SECOND_PTY_ID])
+    expect(pane.briefs('Fix the logout page too')).toBe(1)
+    expect(close).not.toHaveBeenCalled()
+    pane.db.close()
+  })
+
+  const running = claude('company-ai --verbose')
+  const stopped = { ...running, stat: 'T' }
+  const vim = { pid: OTHER_PID, command: 'vim notes.md' }
+  it.each([
+    ['an idle shell its Claude exited to', SHELL_PID, []],
+    [
+      'an unknown program after its Claude exited',
+      OTHER_PID,
+      [{ pid: OTHER_PID, command: 'psql' }]
+    ],
+    [
+      'an unknown program named like a version',
+      OTHER_PID,
+      [{ pid: OTHER_PID, command: '/opt/tool/versions/2.1.358' }]
+    ],
+    ['vim after its Claude exited', OTHER_PID, [vim]],
+    ['a shell over a Claude stopped with Ctrl-Z', SHELL_PID, [stopped]],
+    ['vim over a stopped Claude', OTHER_PID, [stopped, vim]],
+    ['vim over a Claude left in the background', OTHER_PID, [running, vim]],
+    [
+      "another program that reuses its Claude's process number",
+      CLAUDE_PID,
+      [{ ...running, startTime: 'Sat Jan 2 11:00:00 2027' }]
+    ]
+  ])('types no task into %s', async (_case, front, processes) => {
+    const pane = await hookedClaudePane()
+    processTable.rows = paneProcesses(front, processes)
+    await pane.print('\x1b]0;Login page\x07')
+    expect(await pane.start('Fix the logout page')).toMatchObject({
+      ok: false,
+      error: { code: 'agent_unconfigured' }
+    })
+    expect(pane.write).not.toHaveBeenCalled()
+    pane.db.close()
+  })
+})
+
+function dispatchIdOf(result: unknown): string {
+  assert(
+    typeof result === 'object' &&
+      result !== null &&
+      'dispatchId' in result &&
+      typeof result.dispatchId === 'string'
+  )
+  return result.dispatchId
+}

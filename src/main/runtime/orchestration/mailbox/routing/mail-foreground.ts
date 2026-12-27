@@ -172,6 +172,17 @@ export class MailForeground {
     }
   }
 
+  /** The exact process the pane's agent hooks named still runs in front, whatever its command line says. */
+  async isHookOwnerInFront(ptyId: string): Promise<boolean> {
+    const pty = this.host.getPty(ptyId)
+    const owner = pty && this.readHookOwner(ptyId)
+    return (
+      !!owner &&
+      (await this.host.readLaunchedAgentForeground(ptyId, owner.agent)) === 'agent' &&
+      (await this.readHookOwnerFront(ptyId, pty.incarnationId ?? undefined, owner)) === 'in-front'
+    )
+  }
+
   private async readHookOwnerFront(
     ptyId: string,
     incarnationId: string | undefined,

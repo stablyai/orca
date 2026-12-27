@@ -100,6 +100,7 @@ export function createPaneAgentStatusReaders(
       ptyHost.ptyController?.confirmForegroundProcess?.(ptyId) ?? null,
     shellProvenInFront: async (ptyId) =>
       (await launchedAgentForegrounds.readLaunchedAgentForeground(ptyId, null)) === 'shell',
+    hookOwnerInFront: (ptyId) => mail().mailForeground.isHookOwnerInFront(ptyId),
     getTitleDisplayClear
   })
 
