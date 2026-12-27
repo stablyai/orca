@@ -1,7 +1,34 @@
 import { expect, it } from 'vitest'
 import { decodeAccountsSnapshot } from '../accounts/accounts-snapshot'
-import { cachedGroups, encodeRearReading, readRearReading, rearReading } from './rear-cache'
+import {
+  cachedGroups,
+  encodeRearReading,
+  readRearReading,
+  rearReading,
+  rearCacheKey,
+  rearSource
+} from './rear-cache'
 import { antigravityRows, rearUsage, type RearMeter } from './rear-usage'
+
+it('prevents a late cleanup from erasing the replacement pairing or an edited endpoint', () => {
+  const host = { id: 'same-id', publicKeyB64: 'desktop', endpoint: 'ws://before:6768' }
+  const old = rearSource(host, 'first')
+  const moved = rearSource({ ...host, endpoint: 'ws://after:6768' }, 'first')
+  const repaired = rearSource(host, 'second')
+  const signedIn = rearSource({ ...host, openedBy: 'other' }, 'first')
+  for (const source of [moved, repaired, signedIn]) {
+    const data = rearReading(old.session, 10, {
+      kind: 'tasks',
+      running: 1,
+      waiting: 0,
+      done: 0,
+      total: 1
+    })
+    expect(readRearReading(encodeRearReading(data), source.session, 'tasks', 11)).toBeNull()
+    expect(rearCacheKey(source, 'usage')).not.toBe(rearCacheKey(old, 'usage'))
+    expect(rearCacheKey(source, 'tasks')).not.toBe(rearCacheKey(old, 'tasks'))
+  }
+})
 
 it('drops private ids, elapsed windows and readings from a previous pairing', () => {
   const base = { id: 'private-model-id', model: null, minutes: 300, remaining: 0, resetsAt: 2000 }

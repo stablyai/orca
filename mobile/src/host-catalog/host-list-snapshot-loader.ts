@@ -5,6 +5,7 @@ import { scheduleOrphanedMobileRelayCleanup } from '../transport/relay/mobile-re
 import { multiGetAsyncStorage } from '../storage/async-storage-batch'
 import { seedHostInstallations } from '../host-descriptors/direct-pairing-installations'
 import { joinHostCatalogCredentials } from './host-catalog-credential-join'
+import { isHostCatalogObserver } from './host-action'
 import type { HostListSnapshot } from './host-list-load-sharing'
 import {
   parseStoredHostProfiles,
@@ -76,7 +77,7 @@ export async function loadHostListSnapshotData(args: {
     overlays,
     new Set(storedHosts.map(({ id }) => id))
   )
-  if (overlayState.orphanHostIds.length > 0) {
+  if (overlayState.orphanHostIds.length > 0 && !isHostCatalogObserver()) {
     // Cleanup only touches unpaired host ids; avoid blocking this catalog read on its storage writes.
     scheduleOrphanedRelayCleanupInBackground({
       orphanHostIds: overlayState.orphanHostIds,

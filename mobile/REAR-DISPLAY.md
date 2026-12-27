@@ -29,7 +29,8 @@ After checking the local pairing, the board reads the last summary from Orca's e
 
 - Quotas are kept for up to 24 hours. A window stops showing a percentage at its reset time.
 - Cached tasks show counts only, for up to 15 minutes. Live and saved task counts never add together.
-- The cache is scoped to the paired computer and its current session. Disconnecting the computer in Orca Rear stops its board connection and retires the saved readings. Connect again to resume. Removing, editing or re-pairing also retires old readings. Losing network connectivity alone preserves them.
+- The cache is scoped to the paired computer, sign-in and endpoint. Disconnecting in Orca Rear retires the saved readings and stops that connection until you reconnect. Removing, changing the address or re-pairing also retires old readings. Losing network connectivity alone preserves them.
+- The board writes to a separate cache directory and can only read the existing device storage key. If the key is unavailable, live readings still work. Open Orca Rear once to initialize storage. The board cannot replace the key or write to the front app's drafts.
 - The summary contains no account names, credentials, agent messages, repository names or commands. Android can evict the cache at any time.
 
 ## Android behavior

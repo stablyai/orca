@@ -12,8 +12,8 @@ import { paletteForScheme, radii, spacing, type } from '../theme/mobile-theme'
 import type { ConnectionState } from '../transport/connection/connection-state'
 import type { RpcClient } from '../transport/rpc/rpc-client-contract'
 import { PinButton, RearPanel } from './RearPanel'
-import { cachedGroups, readingTime } from './rear-cache'
-import { rearSession, type RearSource } from './rear-storage'
+import { cachedGroups, readingTime, type RearSource } from './rear-cache'
+import { currentSource } from './rear-storage'
 import { useRearReadings } from './use-rear-readings'
 import {
   rearUsage,
@@ -286,12 +286,17 @@ export function RearUsageCard({
     return null
   }
   function refresh() {
-    if (!source || !host || rejected || rearSession(source.hostId) !== source.session) {
+    if (!source || !host || rejected || !currentSource(source)) {
       return
     }
     if (host.state === 'reconnecting') {
-      // Retry the existing connection early. A successful reconnect resubscribes to usage.
-      host.client.notifyForeground('focus')
+      // Relay drops its backoff on resume. Direct needs focus to wake a dormant Tailnet.
+      if (host.client.getActivePath?.() === 'relay') {
+        host.client.notifyForeground('app-resume')
+      } else {
+        host.client.notifyDemand?.()
+        host.client.notifyForeground('focus')
+      }
     } else if (connected) {
       void refreshUsage()
     }

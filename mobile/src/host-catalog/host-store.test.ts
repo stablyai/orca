@@ -48,6 +48,7 @@ vi.mock('../transport/relay/mobile-relay-orphan-cleanup', () => ({
 }))
 
 import { dropSharedHostListLoad } from './host-list-load-sharing'
+import * as hostActions from './host-action'
 import { loadHostCatalog, updateHostNameAndEndpoint } from './host-store'
 import { STORED_HOST_PROFILES_STORAGE_KEY, writeStoredHostProfiles } from './host-metadata-store'
 import { hostListMutationsSettled } from './host-list-mutation-queue'
@@ -74,6 +75,26 @@ describe('host-store cold-start catalog loading', () => {
 
   afterEach(() => {
     forgetHostInstallation('host-1')
+  })
+
+  it('keeps the front app’s persisted pairing intact when an observer sees a revocation', async () => {
+    const row = {
+      id: 'host-observed',
+      name: 'Desk',
+      endpoint: 'ws://desk:6768',
+      publicKeyB64: 'desk',
+      lastConnected: 20,
+      lastKnownInstallationId: 'current',
+      userDisconnected: true
+    }
+    await writeStoredHostProfiles([row])
+    const observer = vi.spyOn(hostActions, 'isHostCatalogObserver').mockReturnValue(true)
+    try {
+      await clearPersistedHostInstallation(row.id)
+      expect(storage.get(STORED_HOST_PROFILES_STORAGE_KEY)).toBe(JSON.stringify([row]))
+    } finally {
+      observer.mockRestore()
+    }
   })
 
   it('persists lastKnownInstallationId, seeds direct pairings on load, and clears it on endpoint change or revocation', async () => {

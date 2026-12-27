@@ -4,24 +4,25 @@ import { processDeviceStore } from '../device-store/device-store'
 import { setHostActionListener } from '../host-catalog/host-action'
 import { hostListMutationsSettled } from '../host-catalog/host-list-mutation-queue'
 import { isHostUserDisconnected } from '../host-catalog/host-user-disconnect'
+import type { HostCatalogEntry } from '../host-catalog/host-profile'
 import { deriveHostCacheKey } from '../mobile-web-shell/generations/host-cache-key'
 import {
   encodeRearReading,
   readRearReading,
+  rearCacheKey,
+  rearSource,
+  type RearSource,
   type RearReading,
   type RearSummary
 } from './rear-cache'
 
-const usage = 'rear.usage.v1'
-const tasks = 'rear.tasks.v1'
 const controls = new Directory(Paths.document, 'orca-board-controls')
 const control = (hostId: string) => new File(controls, deriveHostCacheKey(hostId))
-
-export type RearSource = { hostId: string; session: string }
+const account = new File(controls, 'account')
 
 // Only the front process writes these markers. Directory observation also works while the
 // rear activity remains resumed. A missing marker is an existing, pre-upgrade pairing.
-export function rearSession(hostId: string): string | null {
+function rearMarker(hostId: string): string | null {
   try {
     const file = control(hostId)
     if (!file.exists) {
@@ -34,35 +35,61 @@ export function rearSession(hostId: string): string | null {
   }
 }
 
+function matchesSignIn(openedBy: string): boolean {
+  try {
+    return !account.exists || account.textSync() === deriveHostCacheKey(openedBy)
+  } catch {
+    return false
+  }
+}
+
+export function catalogSource(host: HostCatalogEntry) {
+  if (host.userDisconnected || (host.openedBy && !matchesSignIn(host.openedBy))) {
+    return null
+  }
+  const marker = rearMarker(host.id)
+  return marker && host.profile ? rearSource(host, marker) : null
+}
+
+export function currentSource(source: RearSource) {
+  return rearMarker(source.hostId) === source.marker
+}
+
 export function followHostActions() {
-  setHostActionListener(async (action, hostId) => {
-    try {
-      if (action === 'connect' || action === 'replace') {
-        // The other process will read the catalog as soon as the new marker appears.
-        await hostListMutationsSettled()
-        if (isHostUserDisconnected(hostId)) {
+  setHostActionListener(
+    async (action, hostId) => {
+      try {
+        if (action === 'connect' || action === 'replace') {
+          // The other process will read the catalog as soon as the new marker appears.
+          await hostListMutationsSettled()
+          if (isHostUserDisconnected(hostId)) {
+            return
+          }
+        }
+        controls.create({ intermediates: true, idempotent: true })
+        if (action === 'select-usage') {
+          new File(controls, 'selection').write(randomUUID())
           return
         }
+        if (action === 'connect' && rearMarker(hostId) !== null) {
+          return
+        }
+        const file = control(hostId)
+        file.write(action === 'disconnect' ? 'paused' : randomUUID())
+      } catch {
+        // Storage availability must never prevent the paired client from disconnecting.
       }
-      controls.create({ intermediates: true, idempotent: true })
-      if (action === 'select-usage') {
-        new File(controls, 'selection').write(randomUUID())
-        return
+    },
+    (publicKey) => {
+      try {
+        controls.create({ intermediates: true, idempotent: true })
+        // An in-memory sign-out holds even when writing the account to the keychain fails.
+        account.write(publicKey ? deriveHostCacheKey(publicKey) : 'signed-out')
+      } catch {
+        // Catalog polling independently checks the stored account.
       }
-      if (action === 'connect' && rearSession(hostId) !== null) {
-        return
-      }
-      const file = control(hostId)
-      // Rotate the session before deleting data. An in-flight write from the old connection
-      // can never be read by a re-pairing, even if the OS kills either process mid-delete.
-      file.write(action === 'disconnect' ? 'paused' : randomUUID())
-      if (action !== 'connect') {
-        void clearRearReadings(hostId)
-      }
-    } catch {
-      // Storage availability must never prevent the paired client from disconnecting.
     }
-  })
+  )
 }
 
 export function watchRearControls(onChange: (selectionOnly: boolean) => void) {
@@ -76,20 +103,21 @@ export function watchRearControls(onChange: (selectionOnly: boolean) => void) {
   }
 }
 
-async function clearRearReadings(hostId: string) {
-  await processDeviceStore()
-    .write(hostId, 'cache', [
-      { key: usage, value: null },
-      { key: tasks, value: null }
+// The board is the only writer. A delayed cleanup cannot touch the next pairing's files.
+export function retireRearReadings(source: RearSource) {
+  void processDeviceStore()
+    .write(source.hostId, 'cache', [
+      { key: rearCacheKey(source, 'usage'), value: null },
+      { key: rearCacheKey(source, 'tasks'), value: null }
     ])
     .catch(() => undefined)
 }
 
-const keyOf = (kind: RearSummary['kind']) => (kind === 'usage' ? usage : tasks)
-
 export async function readRearCache(source: RearSource, kind: RearSummary['kind']) {
-  const result = await processDeviceStore().read(source.hostId, 'cache', [keyOf(kind)])
-  if (result.status !== 'ok' || rearSession(source.hostId) !== source.session) {
+  const store = processDeviceStore()
+  await store.open()
+  const result = await store.read(source.hostId, 'cache', [rearCacheKey(source, kind)])
+  if (result.status !== 'ok' || !currentSource(source)) {
     return null
   }
   return readRearReading(result.values[0], source.session, kind, Date.now())
@@ -100,10 +128,12 @@ export async function saveRearCache(
   kind: RearSummary['kind'],
   value: RearReading | null
 ) {
-  if (rearSession(source.hostId) !== source.session) {
-    return
+  const store = processDeviceStore()
+  if ((await store.open()) !== 'ready' || !currentSource(source)) {
+    return false
   }
-  await processDeviceStore().write(source.hostId, 'cache', [
-    { key: keyOf(kind), value: encodeRearReading(value) }
+  const result = await store.write(source.hostId, 'cache', [
+    { key: rearCacheKey(source, kind), value: encodeRearReading(value) }
   ])
+  return result.written
 }

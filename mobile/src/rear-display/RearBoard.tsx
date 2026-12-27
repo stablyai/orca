@@ -4,6 +4,7 @@ import { useQueryClient } from '@tanstack/react-query'
 import { homeWorktreeCountsKey } from '../host-screen/catalog/host-list-queries'
 import * as SplashScreen from 'expo-splash-screen'
 import { OrcaLogo } from '../components/icons/OrcaLogo'
+import { startDeviceStore } from '../device-store/device-store'
 import { useAppActive, useNow } from '../hooks/use-now'
 import { useHomeWorktreeInfo } from '../home/use-home-wsl-agents'
 import { startMobileUiLanguage } from '../i18n/ui-language-preference'
@@ -331,6 +332,7 @@ function Board({ catalog }: { catalog: RearCatalog }) {
 
 function ActiveBoard() {
   const catalog = useRearCatalog()
+  useEffect(startDeviceStore, [])
   const t = useMobileTranslation()
   if (!catalog) {
     return (

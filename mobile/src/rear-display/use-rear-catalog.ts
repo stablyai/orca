@@ -7,13 +7,15 @@ import {
   HOME_AUTO_CONNECT_LIMIT,
   selectHomeAutoConnectHostIds
 } from '../transport/hosts/home-host-auto-connect'
-import { rearSession, watchRearControls, type RearSource } from './rear-storage'
+import type { RearSource } from './rear-cache'
+import { catalogSource, retireRearReadings, watchRearControls } from './rear-storage'
 
 export type RearCatalog = {
   sources: RearSource[]
   usage: RearSource | undefined
   paired: boolean
   key: string
+  sessions: Map<string, RearSource | null>
 }
 
 async function readCatalog(current: () => boolean): Promise<RearCatalog | null> {
@@ -24,9 +26,7 @@ async function readCatalog(current: () => boolean): Promise<RearCatalog | null> 
   // Only the front process changes this preference. A running board may have been
   // started while the computer was disconnected and must observe a later Connect.
   seedUserDisconnectedHosts(catalog, 'external')
-  const sessions = new Map(
-    catalog.map(({ id, userDisconnected }) => [id, userDisconnected ? null : rearSession(id)])
-  )
+  const sessions = new Map(catalog.map((host) => [host.id, catalogSource(host)]))
   const profiles = selectConnectableHostProfiles(catalog).filter(({ id }) => sessions.get(id))
   const ids = selectHomeAutoConnectHostIds(profiles)
   // A paired but offline (or deliberately disconnected) desktop must not silently show
@@ -36,14 +36,19 @@ async function readCatalog(current: () => boolean): Promise<RearCatalog | null> 
     ids.splice(HOME_AUTO_CONNECT_LIMIT - 1, 1, preferred)
   }
   const sources = ids.flatMap((hostId) => {
-    const session = sessions.get(hostId)
-    return session ? [{ hostId, session }] : []
+    const source = sessions.get(hostId)
+    return source ? [source] : []
   })
   return {
     sources,
     usage: sources.find(({ hostId }) => hostId === preferred),
     paired: catalog.length > 0,
-    key: JSON.stringify([...sessions].sort(([a], [b]) => a.localeCompare(b)))
+    key: JSON.stringify(
+      catalog
+        .map(({ id, relay }) => [id, sessions.get(id)?.session, Boolean(relay)] as const)
+        .sort(([a], [b]) => a.localeCompare(b))
+    ),
+    sessions
   }
 }
 
@@ -52,13 +57,12 @@ export function useRearCatalog() {
   useEffect(() => {
     let revision = 0
     let timer: ReturnType<typeof setTimeout> | undefined
-    let previousKey: string | undefined
+    let previous: RearCatalog | null = null
     async function refresh(reset: boolean) {
       clearTimeout(timer)
       const pass = ++revision
       if (reset) {
         setCatalog(null)
-        previousKey = undefined
         invalidateHostCredentials()
       }
       const current = () => pass === revision
@@ -66,17 +70,26 @@ export function useRearCatalog() {
       if (pass !== revision) {
         return
       }
-      if (previousKey && next && previousKey !== next.key) {
+      if (!reset && previous && next && previous.key !== next.key) {
         // Missed file event while suspended. Never reconnect with another process's old token.
         setCatalog(null)
-        previousKey = undefined
         invalidateHostCredentials()
         next = await readCatalog(current).catch(() => null)
         if (pass !== revision) {
           return
         }
       }
-      previousKey = next?.key
+      if (next) {
+        for (const old of previous?.sessions.values() ?? []) {
+          if (old && next.sessions.get(old.hostId)?.session !== old.session) {
+            retireRearReadings(old)
+          }
+        }
+        previous = next
+      } else {
+        // The next read may be the first one after a re-pair, even with no file watcher.
+        invalidateHostCredentials()
+      }
       const result = next
       setCatalog((prior) => {
         if (

@@ -1,5 +1,6 @@
 import type { MobileRelayEndpoint } from '../../../src/shared/remote-runtime/relay/mobile-relay-credential-contract'
 import { HostProfileSchema } from './host-profile'
+import { isHostCatalogObserver } from './host-action'
 import type { HostCatalogEntry, HostProfile, StoredHostProfile } from './host-profile'
 
 import { getNextHostNameFromHosts } from './host-names'
@@ -141,6 +142,9 @@ export class RelayRoutingHostRemovedError extends Error {}
 
 // Persist learned relay routing only; pairing/Edit Host retain authority over host rows and tokens.
 export async function setRelayRouting(hostId: string, relay: MobileRelayEndpoint): Promise<void> {
+  if (isHostCatalogObserver()) {
+    return
+  }
   const wrote = await enqueueHostListMutation(async () => {
     const hosts = await readStoredHostProfilesForMutation()
     if (!hosts.some(({ id }) => id === hostId)) {

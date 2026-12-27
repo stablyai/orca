@@ -10,7 +10,7 @@ const KEYCHAIN_TIMEOUT_MS = 5000
 
 export type DeviceStoreKeychain = {
   read(): Promise<string | null>
-  write(hexKey: string): Promise<void>
+  write?(hexKey: string): Promise<void>
 }
 
 export type DeviceStoreKeyLoad = {
@@ -36,6 +36,10 @@ export async function loadDeviceStoreKey(
     if (imported) {
       return imported
     }
+  }
+  // Only the owning process may initialize or replace the key and wipe an unreadable store.
+  if (!load.keychain.write) {
+    return null
   }
   try {
     if (await load.hasStoredValues()) {

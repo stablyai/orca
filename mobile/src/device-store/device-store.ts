@@ -8,6 +8,7 @@ import { Directory, Paths } from 'expo-file-system'
 import { AppState } from 'react-native'
 import { createExpoGenerationFileSystem } from '../mobile-web-shell/generations/generation-store-file-system'
 import { loadStoredHostProfiles } from '../host-catalog/host-metadata-store'
+import { isHostCatalogObserver } from '../host-catalog/host-action'
 import {
   readPairingKeychainItem,
   writePairingKeychainItem
@@ -261,16 +262,24 @@ let started = false
 
 export function processDeviceStore(): DeviceStore {
   if (processStore === null) {
-    const roots = {
-      cache: new Directory(Paths.cache, 'orca-store', 'v1').uri,
-      draft: new Directory(Paths.document, 'orca-drafts', 'v1').uri
-    }
+    const observer = isHostCatalogObserver()
+    const roots = observer
+      ? {
+          cache: new Directory(Paths.cache, 'orca-board-store', 'cache').uri,
+          draft: new Directory(Paths.cache, 'orca-board-store', 'draft').uri
+        }
+      : {
+          cache: new Directory(Paths.cache, 'orca-store', 'v1').uri,
+          draft: new Directory(Paths.document, 'orca-drafts', 'v1').uri
+        }
     processStore = createDeviceStore({
       fileSystem: createExpoGenerationFileSystem(roots.cache),
       roots,
       keychain: {
         read: () => readPairingKeychainItem(DEVICE_STORE_KEY_ITEM),
-        write: (hexKey) => writePairingKeychainItem(DEVICE_STORE_KEY_ITEM, hexKey)
+        write: observer
+          ? undefined
+          : (hexKey) => writePairingKeychainItem(DEVICE_STORE_KEY_ITEM, hexKey)
       },
       loadPairedHostIds: async () =>
         (await loadStoredHostProfiles())?.map((host) => host.id) ?? null

@@ -2,6 +2,7 @@ import { randomSecureBytes } from '../../platform/random-secure-bytes'
 import type { ConnectionLogSink } from '../../diagnostics/connection/connection-log-types'
 import type { ForegroundNudgeReason } from './connection-state'
 import type { HostProfile } from '../../host-catalog/host-profile'
+import { isHostCatalogObserver } from '../../host-catalog/host-action'
 import type { MobileRelayEndpoint } from '../../../../src/shared/remote-runtime/relay/mobile-relay-credential-contract'
 import { connect } from '../rpc/direct-rpc-connect'
 import { MobileEndpointSupervisor } from './mobile-endpoint-supervisor'
@@ -91,12 +92,16 @@ export function startMobileEndpointLifecycle(
     void owner.start()
   } else {
     owner = new MobileRelayDirectUpgradeController(logical, initialHost, {
-      upgrade: (client, host) =>
-        upgradeDirectMobileRelay({
+      upgrade: async (client, host) => {
+        if (isHostCatalogObserver()) {
+          return null
+        }
+        return upgradeDirectMobileRelay({
           client,
           host,
           dependencies: { randomBytes: randomSecureBytes }
-        }),
+        })
+      },
       onUpgraded: ({ relay }) => startSupervisor(relay)
     })
     void owner.start()

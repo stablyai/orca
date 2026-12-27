@@ -4,7 +4,7 @@ import type {
   AccountDeletionStartResult
 } from '../../../src/shared/orca-profiles/account-deletion'
 import { noAccountDeletion } from './phone-account-deletion'
-import type { PhoneSession } from './phone-account-store'
+import { PhoneAccountStore, type PhoneSession } from './phone-account-store'
 import { createServicePhoneAccount } from './service-phone-account'
 import { signInServiceUrl } from './sign-in-service-url'
 
@@ -91,6 +91,15 @@ const OFF: PhoneAccount = {
 }
 
 export const phoneAccount = signInServiceUrl ? createServicePhoneAccount(signInServiceUrl) : OFF
+
+// Observers cannot reuse the service's process-local sign-in across account switches.
+export async function storedSignInKey() {
+  if (!signInServiceUrl) {
+    return undefined
+  }
+  const snapshot = new PhoneAccountStore()
+  return (await snapshot.load()) ? snapshot.signInKey() : undefined
+}
 
 export function usePhoneAccountState(): PhoneAccountState {
   return useSyncExternalStore(phoneAccount.subscribe, phoneAccount.getState)

@@ -4,6 +4,28 @@ import {
   encodeDeviceStoreValue
 } from '../device-store/device-store-value-codec'
 import { usagePlans, type RearUsageGroup } from './rear-usage'
+import type { HostCatalogEntry } from '../host-catalog/host-profile'
+import { deriveHostCacheKey } from '../mobile-web-shell/generations/host-cache-key'
+
+export type RearSource = { hostId: string; marker: string; session: string }
+
+export function rearSource(
+  {
+    id,
+    endpoint,
+    publicKeyB64,
+    openedBy
+  }: Pick<HostCatalogEntry, 'id' | 'endpoint' | 'publicKeyB64' | 'openedBy'>,
+  marker: string
+): RearSource {
+  // An endpoint edit can commit before the front process publishes a new marker.
+  const session = deriveHostCacheKey(JSON.stringify([id, marker, endpoint, publicKeyB64, openedBy]))
+  return { hostId: id, marker, session }
+}
+
+export function rearCacheKey(source: RearSource, kind: RearSummary['kind']) {
+  return `rear.${kind}.v2.${source.session}`
+}
 
 // Keep a display projection separate from the live accounts and worktree query families.
 // In particular, opaque provider ids, labels and agent rows must never enter storage.

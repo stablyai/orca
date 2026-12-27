@@ -6,6 +6,7 @@ import type { RpcClient } from '../rpc/rpc-client-contract'
 import { createStableLogicalRpcClient } from './stable-logical-rpc-client'
 import type { ConnectionLogSink } from '../../diagnostics/connection/connection-log-types'
 import type { HostProfile } from '../../host-catalog/host-profile'
+import { isHostCatalogObserver } from '../../host-catalog/host-action'
 import { directPathForEndpoint } from '../relay/mobile-direct-endpoint-probe'
 import { startMobileEndpointLifecycle } from './mobile-endpoint-lifecycle'
 import { watchHostRevocation } from './host-revocation-watch'
@@ -70,21 +71,28 @@ export function openHostLogicalClient(
   // A definite revocation: cached screens go at once and stay gone until the desktop accepts this
   // phone again; drafts stay until the host is removed.
   const stopPageCapabilities = readvertiseOnPageChange(host.id, logical)
-  const stopDeviceKeyMigration = watchHostDeviceKeyMigration(host.id, logical)
+  const observer = isHostCatalogObserver()
+  const stopDeviceKeyMigration = observer
+    ? undefined
+    : watchHostDeviceKeyMigration(host.id, logical)
   const stopRevocationWipe = watchHostRevocation(logical, (revoked) => {
     const store = processDeviceStore()
     store.fenceHostCache(host.id, revoked)
-    setKeptBotsRevoked(host.id, revoked)
+    if (!observer) {
+      setKeptBotsRevoked(host.id, revoked)
+    }
     setHostPairingRefused(host.id, revoked)
     if (revoked) {
-      void clearPersistedHostInstallation(host.id)
+      if (!observer) {
+        void clearPersistedHostInstallation(host.id)
+      }
       void store.wipeHost(host.id, ['cache']).catch(() => undefined)
     }
   })
   const closeLogical = logical.close
   logical.close = () => {
     stopRevocationWipe()
-    stopDeviceKeyMigration()
+    stopDeviceKeyMigration?.()
     stopPageCapabilities()
     appStateSubscription.remove()
     endpointLifecycle.stop()

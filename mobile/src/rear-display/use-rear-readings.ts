@@ -1,6 +1,14 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { rearReading, validReading, type RearReading, type RearSummary } from './rear-cache'
-import { readRearCache, saveRearCache, type RearSource } from './rear-storage'
+import {
+  rearReading,
+  validReading,
+  type RearReading,
+  type RearSource,
+  type RearSummary
+} from './rear-cache'
+import { readRearCache, saveRearCache } from './rear-storage'
+
+type Write = { at: number; content: string; status: 'pending' | 'saved' | 'failed' }
 
 // The parent is keyed by pairing sessions. A live read (including an authoritative empty
 // result) wins even if opening the encrypted store takes longer than the RPC.
@@ -10,7 +18,11 @@ export function useRearReadings(
   now: number
 ) {
   const [readings, setReadings] = useState(() => new Map<string, RearReading | null>())
-  const committed = useRef(new Map<string, { at: number; content: string }>())
+  const writes = useRef(new Map<string, Write>())
+  useEffect(() => {
+    const active = writes.current
+    return () => active.clear()
+  }, [])
   useEffect(() => {
     let cancelled = false
     for (const source of sources) {
@@ -34,17 +46,30 @@ export function useRearReadings(
       const next = summary && rearReading(source.session, at, summary)
       const value = next && validReading(next, Date.now()) ? next : null
       const content = JSON.stringify(value?.data ?? null)
-      const prior = committed.current.get(source.hostId)
+      const prior = writes.current.get(source.session)
       // Mirror the device store's one-minute rewrite interval for unchanged responses.
-      if (
-        prior?.content === content &&
-        (value === null || (at >= prior.at && at - prior.at < 60_000))
-      ) {
+      const repeat =
+        prior?.content === content && (value === null || (at >= prior.at && at - prior.at < 60_000))
+      if (repeat && prior.status !== 'failed') {
         return
       }
-      committed.current.set(source.hostId, { at, content })
-      setReadings((current) => new Map(current).set(source.hostId, value))
-      void saveRearCache(source, kind, value).catch(() => undefined)
+      if (!repeat) {
+        setReadings((current) => new Map(current).set(source.hostId, value))
+      }
+      const entry: Write = { at, content, status: 'pending' }
+      writes.current.set(source.session, entry)
+      async function persist(retry: boolean) {
+        if (writes.current.get(source.session) !== entry) {
+          return
+        }
+        const saved = await saveRearCache(source, kind, value).catch(() => false)
+        entry.status = saved ? 'saved' : 'failed'
+        // A null reply may only arrive once. Never replay it over a newer reading.
+        if (!saved && retry) {
+          setTimeout(() => void persist(false), 2000)
+        }
+      }
+      void persist(true)
     },
     [kind]
   )
