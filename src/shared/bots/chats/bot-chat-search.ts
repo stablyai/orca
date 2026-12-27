@@ -62,6 +62,11 @@ function addWorkerKey(keys: Map<string, string[]>, worker: BotChatSearchWorker):
   }
 }
 
+/** The number a query of the form `370` or `#370` asks for. */
+function queriedItemNumber(needle: string): string | undefined {
+  return /^#?(\d+)$/.exec(needle)?.[1]
+}
+
 /** The item a query names: `370` or `#370` is that number exactly (else a title holding the text);
  *  other text is part of a title, the whole phrase before the words in any order. */
 export function matchedBotChatItem(
@@ -73,7 +78,7 @@ export function matchedBotChatItem(
   if (!needle || !items) {
     return undefined
   }
-  const number = /^#?(\d+)$/.exec(needle)?.[1]
+  const number = queriedItemNumber(needle)
   return (
     (number === undefined ? undefined : items.find((item) => String(item.number) === number)) ??
     items.find((item) => item.title.toLocaleLowerCase().includes(needle)) ??
@@ -82,7 +87,8 @@ export function matchedBotChatItem(
 }
 
 /** The first `limit` chats that match, and how many more do: whole-phrase matches, then those with
- *  only the query's words, each in the order given (the list's). */
+ *  only the query's words, each in the order given (the list's). The owner of an item asked for by
+ *  number is always among them. */
 export async function matchBotChats(
   chats: readonly BotChatSearchChat[],
   workers: readonly BotChatSearchWorker[],
@@ -104,7 +110,7 @@ export async function matchBotChats(
   if (!hasPhrase) {
     return { matches: [], more: 0 }
   }
-  const number = /^#?(\d+)$/.exec(needle)?.[1]
+  const number = queriedItemNumber(needle)
   // A group room session is its room's, not one of the bot's chats: only its workers match.
   const chatHit = (chat: BotChatSearchChat, hit: TextHit): boolean =>
     !isBotGroupMemberSession(chat.chatId) &&
@@ -189,5 +195,19 @@ export async function matchBotChats(
     }
   }
   const matches = [...phraseMatches, ...wordMatches]
-  return { matches: matches.slice(0, limit), more: Math.max(0, matches.length - limit) }
+  const kept = matches.slice(0, limit)
+  const owner =
+    number === undefined
+      ? undefined
+      : chats.find(
+          (chat) =>
+            !isBotGroupMemberSession(chat.chatId) &&
+            chat.items?.some((item) => String(item.number) === number)
+        )
+  // Newer matches must not push the queried item's owner past the limit.
+  const ownerAt = owner ? matches.findIndex((match) => match.chatId === owner.chatId) : -1
+  if (ownerAt >= limit) {
+    kept[limit - 1] = matches[ownerAt]!
+  }
+  return { matches: kept, more: Math.max(0, matches.length - limit) }
 }

@@ -60,7 +60,7 @@ function itemsByListedChat(
   const home = chats.find((chat) => chat.origin === 'home' && !chat.closed)?.chatId
   const byChat = new Map<string, BotChatItem[]>()
   for (const item of items) {
-    const chatId = home && isBotGroupMemberSession(item.chatId) ? home : item.chatId
+    const chatId = home !== undefined && isBotGroupMemberSession(item.chatId) ? home : item.chatId
     const own = byChat.get(chatId)
     if (own) {
       own.push(item)
