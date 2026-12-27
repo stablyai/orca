@@ -148,11 +148,15 @@ export function writeHooksJson(
     // Keep one prior version for recovery from a bad merge; any blank file (0-byte, whitespace or
     // a crash's NULs, #18766) never replaces the last good one.
     if (
-      (typeof existing === 'string' && !isBlankFileContent(existing)) ||
-      (!hasComputedFrom && existing === undefined)
+      readRaw(writePath) !== null &&
+      (typeof existing !== 'string' || !isBlankFileContent(existing))
     ) {
       step = 'backup'
       backup = stageRollingFileBackup(writePath, `${writePath}.bak`)
+      if (!hasComputedFrom) {
+        backup.commit()
+        backup = null
+      }
       step = undefined
       if (!stillCurrent()) {
         return false

@@ -7,6 +7,7 @@ import {
   getRemoteFileModeOrDefault,
   publishNewFileExclusive,
   rename,
+  renamePlain,
   unlink,
   chmod,
   hasSameOwner,
@@ -149,10 +150,15 @@ async function replaceTextFile(
         await publishNewFileExclusive(sftp, tmp, target)
         return true
       } catch (err) {
-        if (isCreateConflictError(err) && (await readTextFileRemote(sftp, remotePath)) !== null) {
+        if (!isCreateConflictError(err) && !isWriteRefusedError(err)) {
+          throw err
+        }
+        if ((await readTextFileRemote(sftp, remotePath)) !== null) {
           return false
         }
-        throw err
+        // Still absent, so the filesystem refused the hard link itself.
+        await renamePlain(sftp, tmp, target)
+        return true
       }
     }
     await rename(sftp, tmp, target)
