@@ -32,7 +32,12 @@ function botToolUrlAuthority(value: string): { userinfo: string; hostPort: strin
 export function botToolUrlOrigin(value: string): string {
   const scheme = /^https?:/i.exec(value)?.[0].toLowerCase() ?? ''
   const hostPort = (botToolUrlAuthority(value)?.hostPort ?? '').toLowerCase()
-  return `${scheme}//${hostPort.replace(scheme === 'https:' ? /:443$/ : /:80$/, '')}`
+  try {
+    // Normalize only the authority: a path `@` (server/@owner/mcp) stays out of the URL parser.
+    return new URL(`${scheme}//${hostPort}`).origin
+  } catch {
+    return `${scheme}//${hostPort.replace(scheme === 'https:' ? /:443$/ : /:80$/, '')}`
+  }
 }
 export const BotToolUrl = lazyZodSchema(() =>
   z
