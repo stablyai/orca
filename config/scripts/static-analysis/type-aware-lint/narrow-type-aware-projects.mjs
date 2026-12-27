@@ -29,6 +29,7 @@ function ambientFiles(root) {
     'grep',
     '--untracked',
     '-lF',
+    '--no-color',
     '-e',
     'declare global',
     '-e',
