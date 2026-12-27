@@ -1,3 +1,4 @@
+import { ReverseIndexedMap } from '#shared/collections/reverse-indexed-map'
 import type {
   AutomaticAccountSwitchCut,
   AutomaticSwitchOnwardCause,
@@ -35,7 +36,38 @@ export type PendingTerminalOnward = {
   superseded?: boolean
   hop: number
   launchToken?: string
-  opening?: ReturnType<typeof liveClaudeOpening>
+  opening?: { turnStartedAt: number; launchToken?: string; sessionId?: string }
+}
+
+export class PendingDeliveries extends ReverseIndexedMap<string, PendingTerminalOnward, string> {
+  readonly claude = new Set<string>()
+
+  constructor() {
+    super((entry) => [entry.ptyId])
+  }
+
+  getClaude(key: string): PendingTerminalOnward | undefined {
+    return this.claude.has(key) ? this.get(key) : undefined
+  }
+
+  override set(key: string, value: PendingTerminalOnward): this {
+    if (value.provider === 'claude') {
+      this.claude.add(key)
+    } else {
+      this.claude.delete(key)
+    }
+    return super.set(key, value)
+  }
+
+  override delete(key: string): boolean {
+    this.claude.delete(key)
+    return super.delete(key)
+  }
+
+  override clear(): void {
+    this.claude.clear()
+    super.clear()
+  }
 }
 
 export type ActiveTerminalOnward = PendingTerminalOnward & {
@@ -73,7 +105,7 @@ export function trackTerminalWorkingTurn(
   change: AgentPaneChange,
   snapshot: ReturnType<TerminalUsageLimitDeps['readHookRow']> | undefined,
   outcomes: OutcomeByPane,
-  pendingByPane: Map<string, PendingTerminalOnward>,
+  pendingByPane: PendingDeliveries | undefined,
   deps: Pick<TerminalUsageLimitDeps, 'readHookRow'>
 ): void {
   const beganWorking =
@@ -81,22 +113,6 @@ export function trackTerminalWorkingTurn(
     (change.kind === 'seeded' && change.fromTitle && change.phase === 'working')
   const previousStop = beganWorking ? outcomes.get(change.paneKey) : undefined
   const row = snapshot === undefined && previousStop ? deps.readHookRow(change.paneKey) : snapshot
-  // OSC may already have moved the pane to working before the opening hook arrives.
-  const openingNotice =
-    change.kind === 'observed'
-      ? change.phase === 'working'
-      : change.kind === 'moved' && snapshot === undefined
-  if (openingNotice && row?.agentType === 'claude' && pendingByPane.size) {
-    const pending = pendingByPane.get(paneIdentityKey(change.paneKey))
-    const opening = pending?.provider === 'claude' ? liveClaudeOpening(row) : undefined
-    // Late work of the replaced process neither opens nor cancels the resumed launch's turn.
-    if (pending?.provider === 'claude' && opening?.launchToken === pending.launchToken && opening) {
-      pending.opening ??= opening
-      if (!matchesClaudeOpening(pending, row)) {
-        pendingByPane.delete(paneIdentityKey(change.paneKey))
-      }
-    }
-  }
   if (
     previousStop &&
     (!row ||
@@ -104,6 +120,29 @@ export function trackTerminalWorkingTurn(
   ) {
     previousStop.superseded = true
     previousStop.unhydrated = undefined
+  }
+  if (!pendingByPane || !row) {
+    return
+  }
+  // OSC may already have moved the pane to working before the opening hook arrives.
+  const openingNotice =
+    change.kind === 'observed'
+      ? change.phase === 'working'
+      : change.kind === 'moved' && snapshot === undefined
+  if (openingNotice && liveClaudeOpening(row)) {
+    const key = paneIdentityKey(change.paneKey)
+    const pending = pendingByPane.getClaude(key)
+    // Late work of the replaced process neither opens nor cancels the resumed launch's turn.
+    if (pending && row.launchToken === pending.launchToken) {
+      pending.opening ??= {
+        turnStartedAt: row.turnStartedAt,
+        launchToken: row.launchToken,
+        sessionId: row.providerSession?.id
+      }
+      if (!matchesClaudeOpening(pending, row)) {
+        pendingByPane.delete(key)
+      }
+    }
   }
 }
 
