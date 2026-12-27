@@ -39,7 +39,10 @@ import { PushHostSessionStore } from './host-auth/host-session-store.js'
 import type { CloudDatabase as PushDatabase } from '@orca-cloud/cloud-database/cloud-database'
 import { PushDispatcher } from './delivery/push-dispatcher.js'
 import { PushObservability } from './push-observability.js'
-import { reserveRequestConnection } from './database/push-background-database.js'
+import {
+  reserveRequestConnection,
+  reserveSessionConnection
+} from './database/push-background-database.js'
 import { createPushReadiness } from './http/push-readiness.js'
 import { answerRequestError } from './http/push-request-error.js'
 import { PushRequestDrain } from './http/push-request-drain.js'
@@ -73,13 +76,14 @@ export function createPushServer(
 ) {
   const now = options.now ?? Date.now
   const observability = new PushObservability()
-  const challenges = new PushHostChallengeStore(database, config.publicUrl, now)
+  const shared = reserveSessionConnection(database, config.databasePoolMax)
+  const challenges = new PushHostChallengeStore(shared, config.publicUrl, now)
   const sessions = new PushHostSessionStore(database, now)
-  const devices = new PushDeviceRegistryStore(database, now)
+  const devices = new PushDeviceRegistryStore(shared, now)
   const deliveryStore = new HostPacedPushStore(
-    database,
+    shared,
     now,
-    reserveRequestConnection(database, config.databasePoolMax)
+    reserveRequestConnection(shared, config.databasePoolMax)
   )
   const apnsTransport = options.apnsTransport ?? (config.apns ? createApnsHttp2Transport() : null)
   const dispatcher = new PushDispatcher({
