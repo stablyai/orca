@@ -51,12 +51,8 @@ export function useStructuredAgentTurnTiming(
   if (step.latch !== latch) {
     setLatch(step.latch)
   }
-  const hostNow = step.latch?.hostNow
-  return {
-    settledTurns,
-    workingStartedAt: step.workingStartedAt,
-    ...(step.latch && hostNow !== undefined
-      ? { hostClockOffsetMs: step.latch.firstSeenAt - hostNow }
-      : {})
-  }
+  const { firstSeenAt, hostNow } = step.latch ?? {}
+  const hostClockOffsetMs =
+    firstSeenAt === undefined || hostNow === undefined ? undefined : firstSeenAt - hostNow
+  return { settledTurns, workingStartedAt: step.workingStartedAt, hostClockOffsetMs }
 }

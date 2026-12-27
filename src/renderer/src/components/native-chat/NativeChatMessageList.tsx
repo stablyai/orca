@@ -182,6 +182,7 @@ export function NativeChatMessageList({
   const transcript = useNativeChatTranscriptSlots({
     agentName: session.agent,
     transcriptKey,
+    watching: working && session.readCurrent === true,
     journalItems,
     hostClockOffsetMs: hostWork?.hostClockOffsetMs,
     timedRows,

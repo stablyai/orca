@@ -75,13 +75,9 @@ export function NativeChatLiveClock(): React.JSX.Element {
 }
 
 /** Counts from when the turn went quiet. */
-export function NativeChatThinkingLabel({
-  startedAt
-}: {
-  startedAt: number | null
-}): React.JSX.Element {
+export function NativeChatThinkingLabel(props: { startedAt: number | null }): React.JSX.Element {
   const t = useTranslate()
-  const seconds = useNativeChatElapsedSeconds(startedAt, true)
+  const seconds = useNativeChatElapsedSeconds(props.startedAt, true)
   const words = t('components.native-chat.status.thinkingFor', 'Thinking for {{duration}}', {
     duration: formatNativeChatDuration(seconds, t)
   })
