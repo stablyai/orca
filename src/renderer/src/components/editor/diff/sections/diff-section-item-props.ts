@@ -15,6 +15,8 @@ export type DiffSectionItemProps = {
   isDark: boolean
   sectionHeight: number | undefined
   worktreeId?: string
+  /** The nested repo, inside the worktree, that section paths are relative to. */
+  repoSubpath?: string
   /** The combined diff's tab; its review notes belong to the copy it names. */
   noteSource?: WorkspaceResource
   /** Names the tab or pull request, so a half-typed note returns only to its own diff. */

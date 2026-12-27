@@ -37,6 +37,7 @@ import {
 import { currentGitDiscardCount } from '../../autosave/editor-autosave-holds'
 import { isEditorContentAtBaseline } from '../../model-lifetime/buffer-text/editor-content-dirty-state'
 import { appStoreActions } from '@/store/actions'
+import { nestedRepoKey, worktreeRelativeRepoPath } from '#shared/git/nested-repo/nested-repo-paths'
 
 export const DiffSectionItem = memo(function DiffSectionItem({
   section,
@@ -46,6 +47,7 @@ export const DiffSectionItem = memo(function DiffSectionItem({
   isDark,
   sectionHeight,
   worktreeId,
+  repoSubpath,
   noteSource = NO_RESOURCE_EVIDENCE,
   draftScope,
   newModelLineEnding = null,
@@ -82,21 +84,23 @@ export const DiffSectionItem = memo(function DiffSectionItem({
   const updateDiffComment = appStoreActions.updateDiffComment
   const scrollToDiffCommentId = useAppStoreKey('scrollToDiffCommentId')
   const setScrollToDiffCommentId = appStoreActions.setScrollToDiffCommentId
+  // Notes are worktree-relative; a nested repo's section paths are relative to that repo.
+  const notePath = worktreeRelativeRepoPath(repoSubpath, section.path)
   const diffComments = useMemo(() => {
     const matchesPath = pathSpellingMatcher(
-      section.path,
+      notePath,
       lazyWorktreeHostFoldsUnicodeSpellings(worktreeId ?? null)
     )
     return (allDiffComments ?? []).filter((c) => isDiffComment(c) && matchesPath(c.filePath))
-  }, [allDiffComments, section.path, worktreeId])
+  }, [allDiffComments, notePath, worktreeId])
   const language = detectLanguage(section.path)
   const isEditable = isEditableDiffSection(section)
   // Monaco reuses a live model by path. Working-tree rows share one so unsaved edits stay in step.
   const modelScope = section.area ? '' : draftScope
   const modelPathBase = useMemo(
     () =>
-      `diff-section:${encodeURIComponent(worktreeId ?? 'review')}:${encodeURIComponent(modelScope)}:${encodeURIComponent(section.key)}:${section.contentGeneration ?? 0}`,
-    [modelScope, section.contentGeneration, section.key, worktreeId]
+      `diff-section:${encodeURIComponent(worktreeId ?? 'review')}:${encodeURIComponent(modelScope)}:${encodeURIComponent(nestedRepoKey(repoSubpath, section.key))}:${section.contentGeneration ?? 0}`,
+    [modelScope, repoSubpath, section.contentGeneration, section.key, worktreeId]
   )
 
   const [modifiedEditor, setModifiedEditor] = useState<monacoEditor.ICodeEditor | null>(null)
@@ -146,10 +150,11 @@ export const DiffSectionItem = memo(function DiffSectionItem({
         onAddLineComment,
         target: { lineNumber, startLine },
         section,
+        notePath,
         worktreeId
       })
     },
-    [commentOwner, addDiffComment, onAddLineComment, section, worktreeId]
+    [commentOwner, addDiffComment, onAddLineComment, section, notePath, worktreeId]
   )
 
   useDiffCommentDecorator({
@@ -159,7 +164,7 @@ export const DiffSectionItem = memo(function DiffSectionItem({
     commentOwner,
     editor: hasLineCommentAction ? modifiedEditor : null,
     monacoModelIdentity: `${modelPathBase}:modified`,
-    filePath: section.path,
+    filePath: notePath,
     worktreeId: worktreeId ?? '',
     comments: inlineComments ?? (worktreeId ? diffComments : []),
     commentableLineNumbers,

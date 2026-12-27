@@ -162,7 +162,8 @@ export const GIT_METHODS = [
       runtime.getRuntimeGitCommitCompare(
         params.worktree,
         params.commitId,
-        params.wakeWslDistro === true
+        params.wakeWslDistro === true,
+        params.repoSubpath
       )
   }),
   defineGitUserActMethod({

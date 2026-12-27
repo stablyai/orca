@@ -26,7 +26,8 @@ async function openBlamedCommit(blame: FocusedLineBlame, failureMessage: string)
     const placement = tab
       ? { placementWorkspaceId: tab.worktreeId, targetGroupId: tab.groupId }
       : undefined
-    const result = await getRuntimeGitCommitCompare(git, commit.oid)
+    // Unresolved ownership (null) looks the commit up at the worktree root, as before nested support.
+    const result = await getRuntimeGitCommitCompare(git, commit.oid, blame.repoSubpath || undefined)
     if (result.summary.status !== 'ready') {
       throw new Error(result.summary.errorMessage ?? failureMessage)
     }
@@ -37,7 +38,7 @@ async function openBlamedCommit(blame: FocusedLineBlame, failureMessage: string)
       result.entries,
       commit.summary,
       undefined,
-      placement
+      blame.repoSubpath ? { ...placement, repoSubpath: blame.repoSubpath } : placement
     )
   } catch (error) {
     toast.error(readGitCommandFailureMessage(error) ?? failureMessage)

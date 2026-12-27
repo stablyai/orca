@@ -40,6 +40,7 @@ import {
   observeExternalReadError as noteExtErr,
   observeExternalReadSuccess as noteExtOk
 } from './editor-external-read-telemetry'
+import { repoRelativePath } from '#shared/git/nested-repo/nested-repo-paths'
 import { loadPullRequestEditorDiffContent } from './pull-request-diff-content-loader'
 
 const inFlightDiffReads = new Map<string, InFlightContentRead<DiffContent>>()
@@ -145,8 +146,9 @@ function buildDiffContentRead({
             {
               commitOid: commitCompare.commitOid,
               parentOid: commitCompare.parentOid,
-              filePath: file.relativePath,
-              oldPath: file.branchOldPath
+              filePath: repoRelativePath(commitCompare.repoSubpath, file.relativePath),
+              oldPath: file.branchOldPath,
+              repoSubpath: commitCompare.repoSubpath
             },
             readOptions
           )
