@@ -10,7 +10,6 @@ import type { OrcaRuntimeService } from '../../../orca-runtime'
 import type { TerminalQueriesPart } from '../../../terminal/query/terminal-queries-part'
 import { assertTerminalLaunchAdmissible } from '../../../../agent-launch/agent-launch-surface-factories'
 import type { AgentLaunchParams } from '../../../../../shared/rpc-contract/agent-launch/agent-launch-params'
-import { requestsCwdOutsideWorkspaceRoot } from '#shared/shell/launch/terminal-startup-cwd'
 import { resolveAgentLaunchModeOnHost } from '../../../../agent-launch/agent-launch-mode'
 import { assertTuiAgentLaunchEnabled } from '../../../../agent-launch/disabled-agent-launch-refusal'
 import { worktreeCreateRepoSelector } from '../workspaces/worktree-create-args'
@@ -40,6 +39,14 @@ async function agentLaunchTarget(
   }
 }
 
+/** `--account` needs a chat, which starts at the root anyway, so `.` in a new worktree is no start
+ *  folder: before the worktree exists it would read as another one. Other spellings stay refused. */
+function agentLaunchCwd({ claudeAccountId, target, cwd }: AgentLaunchParams): string | undefined {
+  return claudeAccountId && target.kind === 'create-worktree' && /^\.\/?$/.test(cwd?.trim() ?? '')
+    ? undefined
+    : cwd
+}
+
 async function agentLaunchIntent(
   params: AgentLaunchParams,
   runtime: OrcaRuntimeService,
@@ -47,6 +54,7 @@ async function agentLaunchIntent(
   publishedPaneKey: string | undefined
 ): Promise<ResolvedAgentLaunchIntent> {
   const paneKey = publishedPaneKey ?? params.paneKey
+  const cwd = agentLaunchCwd(params)
   return {
     agent: params.agent,
     target: await agentLaunchTarget(params, runtime),
@@ -56,7 +64,7 @@ async function agentLaunchIntent(
     ...(params.reuseTerminal ? { reuseTerminal: params.reuseTerminal } : {}),
     // `null` means "no arguments" and must survive; only absence falls back to the settings default.
     ...(params.agentArgs !== undefined ? { agentArgs: params.agentArgs } : {}),
-    ...(params.cwd ? { cwd: params.cwd } : {}),
+    ...(cwd ? { cwd } : {}),
     ...(params.launchSource ? { launchSource: params.launchSource } : {}),
     ...(paneKey ? { paneKey } : {}),
     ...(params.sessionId ? { sessionId: params.sessionId } : {}),
@@ -94,9 +102,6 @@ async function validateReusedTerminal(
   }
 }
 
-/** Stands in for a worktree not created yet: `.` is its root wherever it lands. */
-const UNCREATED_WORKTREE_PATH = '/uncreated-worktree'
-
 /** `--account` never runs in a terminal, so a repo whose host can't start chats says so before the
  *  worktree exists. An unreadable repo keeps the preflight: the create reports what is wrong with it. */
 async function modeBeforeAccountWorktree(
@@ -112,7 +117,7 @@ async function modeBeforeAccountWorktree(
   const mode = await resolveAgentLaunchModeOnHost(runtime, preflight, place, agent, undefined, {
     phase: 'before-effects',
     agent,
-    ...(requestsCwdOutsideWorkspaceRoot(UNCREATED_WORKTREE_PATH, cwd) ? { cwd } : {})
+    cwd
   })
   return mode.reason === 'structured_support_unknown' ? preflight : mode
 }
