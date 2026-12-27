@@ -38,6 +38,11 @@ export const MAIN_LAZY_DOMAIN_RULES: readonly { chunk: string; pattern: RegExp }
       /\/src\/(?:main|shared)\/(?:linear|jira|github|gitlab|google|slack|mcp-servers|connectors)\//
   },
   {
+    // Above browser, which would own the shared file: a link's first hover card must not load the browser and agents.
+    chunk: `${PACKED_LAZY_CHUNK_PREFIX}link-preview`,
+    pattern: /\/src\/(?:main\/(?:runtime\/rpc\/methods\/)?|shared\/browser\/)link-preview[./]/
+  },
+  {
     chunk: `${PACKED_LAZY_CHUNK_PREFIX}browser`,
     pattern:
       /\/src\/(?:main|shared)\/(?:browser|computer|emulator)\/(?!extensions\/declarative-net-request\/)/
@@ -65,11 +70,6 @@ export const MAIN_LAZY_DOMAIN_RULES: readonly { chunk: string; pattern: RegExp }
     chunk: `${PACKED_LAZY_CHUNK_PREFIX}agent-cli-update`,
     pattern:
       /\/src\/main\/(?:agent-cli-update\/|runtime\/rpc\/methods\/host-management\/agent-cli-)/
-  },
-  {
-    // A chat link's first hover card reaches only these; inside misc it would load every lazy domain.
-    chunk: `${PACKED_LAZY_CHUNK_PREFIX}link-preview`,
-    pattern: /\/src\/main\/(?:runtime\/rpc\/methods\/)?link-preview\//
   },
   {
     chunk: `${PACKED_LAZY_CHUNK_PREFIX}vault-usage`,

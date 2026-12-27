@@ -62,6 +62,16 @@ const ISOLATED_LAZY_CHUNKS = [
       `${PACKED_BACKEND_LAZY_CHUNK_PREFIX}terminal-queries`
     ]),
     why: 'Keep terminal.list independent of unrelated feature code.'
+  },
+  {
+    name: `${PACKED_BACKEND_LAZY_CHUNK_PREFIX}link-preview`,
+    roots: [
+      '/src/main/runtime/rpc/methods/link-preview/link-preview.ts',
+      '/src/main/link-preview/link-preview.ts',
+      '/src/shared/browser/link-preview.ts'
+    ],
+    rootsName: 'the link-preview rule in MAIN_LAZY_DOMAIN_RULES',
+    why: "A link's first hover card must not load unrelated feature code."
   }
 ] as const
 
