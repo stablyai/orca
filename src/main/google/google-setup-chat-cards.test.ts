@@ -2,7 +2,8 @@ import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import type { GoogleSetupRun } from '../../shared/google/google-setup-run'
+import { GoogleSetupRunSchema, type GoogleSetupRun } from '#shared/google/google-setup-run'
+import { confirmGoogleSetupCards, reserveGoogleSetupCards } from './google-setup-card-delivery'
 import { recoverGoogleSetupCards, writeGoogleSetupCards } from './google-setup-chat-cards'
 import { GOOGLE_SETUP_FINISHED_OUTSIDE_NOTE } from './google-setup-rules'
 import { GoogleSetupRuns } from './google-setup-runs'
@@ -252,6 +253,31 @@ describe('writing the waiting card again', () => {
     await completed.load()
     expect(completed.get('running')?.services).toEqual(['gmail-readonly', 'calendar'])
     expect(completed.get('running')?.state).toBe('running')
+  })
+
+  it('keeps read-only Gmail through an older host replacing two cards in one delivery', async () => {
+    const file = join(dir, 'runs.json')
+    const { id } = runs.apply('reader', 'owner', { action: 'start' })
+    runs.apply('reader', 'bot', { action: 'set', services: ['gmail-readonly', 'calendar'] })
+    const refs = (['progress', 'connect'] as const).map((card) => ({
+      botId: 'reader',
+      runId: id,
+      card
+    }))
+    runs.rememberCardChats(runs.stampCards('reader', 'first', refs), 'first')
+    await runs.settled()
+
+    // The old reader drops the top-level marker and keeps the card metadata.
+    const legacy = GoogleSetupRunSchema.parse(JSON.parse(readFileSync(file, 'utf8')).runs.reader)
+    const { next, cards } = reserveGoogleSetupCards(legacy, 'second', refs)
+    const delivered = confirmGoogleSetupCards(next, 'second', cards)!
+    const reload = (reader: GoogleSetupRun) => {
+      writeFileSync(file, JSON.stringify({ runs: { reader } }))
+      return new GoogleSetupRuns(() => file).get('reader')?.services
+    }
+    expect(reload(next)).toEqual(['gmail-readonly', 'calendar'])
+    expect(reload(delivered)).toEqual(['gmail-readonly', 'calendar'])
+    expect(reload({ ...delivered, revision: delivered.revision + 1 })).toEqual(['calendar'])
   })
 
   it('preserves read-only Gmail through older-host progress and page saves', async () => {

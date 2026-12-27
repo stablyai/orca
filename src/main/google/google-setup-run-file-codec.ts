@@ -61,6 +61,24 @@ function progressCopyKey(run: GoogleSetupRun): string {
   return `${readOnlyCopyKey(run, baseline)}:${baseline}`
 }
 
+function cardDeliveryChanges(run: GoogleSetupRun, revision: number, firstCopies: number): number {
+  // A replacement batch shares one reservation revision and one confirmation, even for several cards.
+  const confirmed = new Set<number>()
+  for (const [key, copy] of Object.entries(run.cardCopies ?? {})) {
+    if (run.cardChats?.[key] && copy > revision && copy < run.revision) {
+      confirmed.add(copy)
+    }
+  }
+  const reserved = new Set(confirmed)
+  for (const { copy } of Object.values(run.cardWrites ?? {})) {
+    if (copy > revision && copy <= run.revision) {
+      reserved.add(copy)
+    }
+  }
+  // A first copy can share the replacement's reservation.
+  return Math.max(firstCopies, reserved.size) + confirmed.size
+}
+
 function progressCopyIsCurrent(run: GoogleSetupRun, key: string, revision: number): boolean {
   const separator = key.indexOf(':', READ_ONLY_COPY.length)
   if (separator === -1) {
@@ -108,9 +126,11 @@ function progressCopyIsCurrent(run: GoogleSetupRun, key: string, revision: numbe
   changes += finishedOutsideTimes.size
   const [done, progress, connect, connected] = fields.slice(GOOGLE_SETUP_STEPS.length)
   changes += Number(done === '0' && run.state === 'done')
-  changes += Number(progress === '0' && run.cardCopies?.progress !== undefined)
-  changes += Number(connect === '0' && run.cardCopies?.connect !== undefined)
-  changes += Number(connected === '0' && run.cardCopies?.connected !== undefined)
+  const firstCopies =
+    Number(progress === '0' && run.cardCopies?.progress !== undefined) +
+    Number(connect === '0' && run.cardCopies?.connect !== undefined) +
+    Number(connected === '0' && run.cardCopies?.connected !== undefined)
+  changes += cardDeliveryChanges(run, revision, firstCopies)
   changes += Number(page !== pageFingerprint(run))
   return run.revision >= revision && run.revision - revision <= changes
 }
