@@ -37,6 +37,9 @@ type Entry = {
   applied: number
   /** Raised when the last card leaves; a read from an earlier showing is dropped. */
   showing: number
+  /** One read at a time; a refresh asked for meanwhile runs once after it, so a slow host still lands. */
+  reading: boolean
+  again: boolean
 }
 
 // Every kind and button this build words; a Record so a new one on the type fails the typecheck here.
@@ -123,24 +126,43 @@ function apply(key: string, entry: Entry, ticket: number, reading: Reading): voi
   listeners.notify()
 }
 
-function read(key: string): void {
+async function read(key: string): Promise<void> {
   const entry = entries.get(key)
   if (!entry?.client) {
     return
   }
-  const ticket = ++entry.asked
-  const showing = entry.showing
-  void googleSetupRead
-    .request(entry.client, { botId: entry.botId })
-    .then((response) => {
-      if (entry.showing !== showing) {
+  if (entry.reading) {
+    entry.again = true
+    return
+  }
+  entry.reading = true
+  try {
+    do {
+      entry.again = false
+      const client: RpcClient | null = entry.client
+      if (!client) {
         return
       }
-      entry.replied = true
-      apply(key, entry, ticket, googleSetupRead.interpret(response))
-    })
-    // Unread, the card shows the host's line; the next notice reads again.
-    .catch(() => {})
+      const ticket = ++entry.asked
+      const showing = entry.showing
+      await googleSetupRead
+        .request(client, { botId: entry.botId })
+        .then((response) => {
+          if (entries.get(key) !== entry || entry.showing !== showing) {
+            return
+          }
+          entry.replied = true
+          apply(key, entry, ticket, googleSetupRead.interpret(response))
+        })
+        // Unread, the card shows the host's line; the next notice reads again.
+        .catch(() => {})
+      if (entries.get(key) !== entry) {
+        return
+      }
+    } while (entry.again)
+  } finally {
+    entry.reading = false
+  }
 }
 
 /** Re-reads while a card shows: on the host's notices, a reconnect and the foreground. */
@@ -148,7 +170,7 @@ function startRefresh(key: string, entry: Entry, client: RpcClient): () => void 
   return startHostBotRefresh({
     client,
     appState: AppState,
-    refresh: () => read(key),
+    refresh: () => void read(key),
     listed: () => entry.replied,
     // As the computer's cards: a run change is a settings notice, a bot edit a bot one.
     interest: () => ({ botId: entry.botId, kinds: ['settings', 'bot'] })
@@ -174,7 +196,9 @@ function attach(key: string, client: RpcClient, botId: string): () => void {
       known: new Set(),
       asked: 0,
       applied: 0,
-      showing: 0
+      showing: 0,
+      reading: false,
+      again: false
     }
     entries.set(key, entry)
   }
@@ -216,7 +240,7 @@ export function useMobileGoogleSetup(
       return
     }
     entry.known.add(runId)
-    read(key)
+    void read(key)
   }, [key, loaded, runId])
   return setup
 }
