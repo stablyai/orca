@@ -146,8 +146,16 @@ export const ORCHESTRATION_REPLY_METHOD = defineOrchestrationMethod({
         ),
         body: params.body
       })
+      const message = exposeMessage(answered.message)
+      if (
+        message.id !== answered.question.answer_message_id &&
+        db.federatedDispatches.getFederatedDispatch(question.dispatch_id)
+      ) {
+        // The stored stamp only stops local delivery; the worker's host has not confirmed this reply.
+        message.delivered_at = null
+      }
       const receipt = withAnswerNext({
-        message: exposeMessage(answered.message),
+        message,
         question: answered.question,
         duplicate: answered.duplicate
       })

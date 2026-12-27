@@ -156,8 +156,11 @@ it('relays a later reply as mail without replacing the paired worker’s first a
         "DELETE FROM federation_relay_items WHERE dispatch_id = ? AND direction = 'to_worker'"
       )
       .run(dispatch.id)
-    await reply(ANSWER)
-    await reply(ANSWER)
+    const unconfirmed = { message: { body: ANSWER, delivered_at: null } }
+    expect(await reply(ANSWER)).toMatchObject(unconfirmed)
+    expect(await reply(ANSWER)).toMatchObject({ ...unconfirmed, duplicate: true })
+    const stored = db.inbox.getAllMessages(`dispatch:${dispatch.id}`)
+    expect(stored.map((row) => row.delivered_at)).toEqual([expect.any(String), expect.any(String)])
     const queue = db.relayAcks.listPendingFederationRelay(dispatch.id, 'to_worker')
     expect(queue.map((item) => item.kind)).toEqual(['reply', 'control_message'])
     expect(JSON.parse(queue[0]!.payload)).toMatchObject({
