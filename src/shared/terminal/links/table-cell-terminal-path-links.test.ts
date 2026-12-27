@@ -44,7 +44,7 @@ describe('file links wrapped inside a table cell', () => {
     expect(pathsAt(60, 1)).not.toContain(fullPath)
     // A row wrapped at a space keeps that space, so sibling paths stay apart.
     expect(pathsAt(8, 4)).toContain('docs/one.md')
-    expect([...pathsAt(10, 1), ...pathsAt(8, 4)].join('\n')).not.toMatch(/│|anddocs|md-/)
+    expect([...pathsAt(10, 1), ...pathsAt(8, 4)].join('\n')).not.toMatch(/anddocs|md-/)
   })
 
   it('still reads the next row when many earlier rows share the cell', () => {

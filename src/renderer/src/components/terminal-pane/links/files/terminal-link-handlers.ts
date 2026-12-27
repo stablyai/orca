@@ -23,7 +23,7 @@ import {
   resolveFileLinkTarget
 } from './terminal-file-link-target'
 import { probeRepoRootFileLinkHost } from './terminal-file-link-repo-root'
-import { rangeForParsedLinkFromRow } from '../../../../../../shared/terminal/links/terminal-link-row-range'
+import { rangeForParsedLinkFromRow } from '#shared/terminal/links/terminal-link-row-range'
 import type { WrappedLogicalLine } from '../../../../../../shared/terminal/links/wrapped-terminal-link-ranges'
 import {
   getTerminalHtmlFileOpenHint,

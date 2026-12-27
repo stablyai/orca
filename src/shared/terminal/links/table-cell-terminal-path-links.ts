@@ -11,9 +11,12 @@ const TABLE_CELL_FRAME_PATTERN = /[│┃║]/
 // Why: the longest path read from a cell; scanning this far minus one each way keeps
 // rows above from using up the reach below, so the path is whole from either end.
 const MAX_TABLE_CELL_PATH_ROWS = 20
-// Why so few: a full row edge may or may not hide a space, so the mixed readings double with
-// every edge a path crosses. Three edges cover any mix in a path of up to four rows.
-const MAX_MIXED_JOIN_EDGES = 3
+// Why so few: a full row edge may or may not hide a space, so windows multiply and mixed readings
+// double with every edge. Three each way cover any path of three rows, and any mix over four.
+const MAX_NEAR_EDGES = 3
+// Why: hover reads every cell of the row, so a very wide table only covers paths of two rows.
+const MAX_NEAR_EDGES_WIDE_TABLE = 2
+const WIDE_TABLE_CELLS = 21
 
 type FramedRow = {
   y: number
@@ -87,16 +90,29 @@ export function buildTableCellPathLogicalLineCandidates(
     return []
   }
 
+  const rowsByY = new Map<number, FramedRow | null>([[currentY, current]])
+  const tableRow = (y: number): FramedRow | null => {
+    let row = rowsByY.get(y)
+    if (row === undefined) {
+      const framed = readFramedRow(buffer, y)
+      row = framed && hasSameFrames(framed, current) ? framed : null
+      rowsByY.set(y, row)
+    }
+    return row
+  }
+
+  const cellCount = current.frameIndexes.length - 1
+  const nearEdgeLimit = cellCount < WIDE_TABLE_CELLS ? MAX_NEAR_EDGES : MAX_NEAR_EDGES_WIDE_TABLE
   const candidates: WrappedLogicalLine[] = []
-  for (let cell = 0; cell < current.frameIndexes.length - 1; cell++) {
+  for (let cell = 0; cell < cellCount; cell++) {
     if (!cellSlice(current, cell)) {
       continue
     }
     // Why stop at a blank cell or a different border: that is where the cell's text ends
     // (a separator row such as `├──┼──┤` has no vertical border at all).
     const sameCellRow = (y: number): { row: FramedRow; slice: CellSlice } | null => {
-      const row = readFramedRow(buffer, y)
-      const slice = row && hasSameFrames(row, current) ? cellSlice(row, cell) : null
+      const row = tableRow(y)
+      const slice = row && cellSlice(row, cell)
       return row && slice ? { row, slice } : null
     }
     const cellRows = [{ row: current, slice: cellSlice(current, cell)! }]
@@ -130,17 +146,20 @@ export function buildTableCellPathLogicalLineCandidates(
     // text before or after the path would glue onto it. A row after a space-wrapped row
     // already starts a fresh word, so a window only starts or ends at a mid-word join.
     const starts: number[] = []
-    for (let index = 0; index <= currentIndex; index++) {
-      if (index === 0 || parts[index - 1]!.filledCell) {
-        starts.push(index)
+    for (let index = currentIndex; index > 0 && starts.length < nearEdgeLimit; index--) {
+      if (parts[index - 1]!.filledCell) {
+        starts.unshift(index)
       }
     }
+    starts.unshift(0)
     const ends: number[] = []
-    for (let index = currentIndex; index < parts.length; index++) {
-      if (index === parts.length - 1 || parts[index]!.filledCell) {
+    const lastIndex = parts.length - 1
+    for (let index = currentIndex; index < lastIndex && ends.length < nearEdgeLimit; index++) {
+      if (parts[index]!.filledCell) {
         ends.push(index)
       }
     }
+    ends.push(lastIndex)
     starts.forEach((first, startIndex) => {
       // The path this window alone can read starts no later and ends no earlier than these.
       const latestPathStart =
@@ -157,7 +176,7 @@ export function buildTableCellPathLogicalLineCandidates(
     if (parts.some(({ filledCell }, index) => filledCell && index < parts.length - 1)) {
       candidates.push(cellWindowLogicalLine(parts.map((part) => ({ ...part, filledCell: false }))))
     }
-    candidates.push(...mixedJoinLogicalLines(parts, currentIndex))
+    candidates.push(...mixedJoinLogicalLines(parts, currentIndex, nearEdgeLimit))
   }
   return candidates
 }
@@ -174,13 +193,17 @@ type CellRowPart = {
  * A path can be cut at a space on one full row and mid-word on the next. The windows above
  * join every full row and the spaced reading joins none, so read the mixes near the hovered row.
  */
-function mixedJoinLogicalLines(parts: CellRowPart[], currentIndex: number): WrappedLogicalLine[] {
+function mixedJoinLogicalLines(
+  parts: CellRowPart[],
+  currentIndex: number,
+  nearEdgeLimit: number
+): WrappedLogicalLine[] {
   const fullEdges = parts.flatMap((part, index) =>
     part.filledCell && index < parts.length - 1 ? [index] : []
   )
   const edgesAbove = fullEdges.filter((edge) => edge < currentIndex).length
-  const firstEdge = Math.max(0, edgesAbove - MAX_MIXED_JOIN_EDGES)
-  const endEdge = Math.min(fullEdges.length, edgesAbove + MAX_MIXED_JOIN_EDGES)
+  const firstEdge = Math.max(0, edgesAbove - nearEdgeLimit)
+  const endEdge = Math.min(fullEdges.length, edgesAbove + nearEdgeLimit)
   const nearEdges = fullEdges.slice(firstEdge, endEdge)
   const nearParts = parts.slice(
     firstEdge > 0 ? fullEdges[firstEdge - 1]! + 1 : 0,
@@ -189,7 +212,7 @@ function mixedJoinLogicalLines(parts: CellRowPart[], currentIndex: number): Wrap
 
   // Each mask names the near edges joined with no space. Every run of `width` near edges touches
   // the hovered row, and its all-spaced and all-joined masks are already read by the caller.
-  const width = Math.min(MAX_MIXED_JOIN_EDGES, nearEdges.length)
+  const width = Math.min(nearEdgeLimit, nearEdges.length)
   const joinMasks = new Set<number>()
   for (let shift = 0; shift + width <= nearEdges.length; shift++) {
     for (let mask = 1; mask < (1 << width) - 1; mask++) {
