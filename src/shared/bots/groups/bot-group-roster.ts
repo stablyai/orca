@@ -90,16 +90,14 @@ export function resolveRemoteMemberInCatalog<B extends ListedBotRef>(
   }
   let match: B | undefined
   for (const bot of bots) {
+    if (bot.id !== member.botId || bot.chatSessionId !== member.chatSessionId) {
+      continue
+    }
     const botHostId = bot.hostId ?? LOCAL_EXECUTION_HOST_ID
-    if (
-      botHostId !== groupHostId &&
-      bot.id === member.botId &&
-      bot.chatSessionId &&
-      bot.chatSessionId === member.chatSessionId
-    ) {
-      if (botHostId === LOCAL_EXECUTION_HOST_ID) {
-        return bot
-      }
+    if (botHostId === LOCAL_EXECUTION_HOST_ID) {
+      return bot
+    }
+    if (botHostId !== groupHostId) {
       match ??= bot
     }
   }
