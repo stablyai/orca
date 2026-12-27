@@ -332,7 +332,7 @@ export function NativeChatSessionOptionRows({
       busy={pendingIds.has(descriptor.id)}
       className={cn(chip && 'shrink-0')}
     >
-      <div data-option-id={descriptor.id}>
+      <div data-option-id={descriptor.id} className={cn(chip && 'flex items-center')}>
         <OptionRow
           descriptor={descriptor}
           layout={chip ? 'inline' : layout}
