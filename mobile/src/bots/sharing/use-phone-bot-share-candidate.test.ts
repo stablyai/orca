@@ -17,13 +17,13 @@ let rendered: ReactTestRenderer | null = null
 afterEach(() => act(() => rendered?.unmount()))
 
 it('builds a publish retry from what the owner changed while publishing', async () => {
-  const states: PhoneShareCandidateState[] = []
+  let state: PhoneShareCandidateState | null = null
   const client = createFakeRpcClient()
   const Sheet = () => {
-    states.push(usePhoneBotShareCandidate(client, 'b1', 'defaults'))
+    state = usePhoneBotShareCandidate(client, 'b1', 'defaults')
     return null
   }
-  const now = () => states[states.length - 1]
+  const now = () => state!
   await act(async () => void (rendered = create(createElement(Sheet))))
   await act(async () => void (await now().select({ memory: ['tides'] })))
 
