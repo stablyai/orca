@@ -4,6 +4,7 @@ import { z } from 'zod'
 import { lazyZodSchema } from '../../shared/schema/lazy-zod-schema'
 import { escapeRegex } from '#shared/text/regex-escaping'
 import {
+  joinMarkingStruck,
   ParagraphElementSchema,
   renderParagraphElement,
   type ParagraphElement
@@ -124,9 +125,11 @@ export function renderDocument(doc: GoogleDocument): { text: string; suggestions
   const parts = tabs.map((tab, tabIndex) => {
     const lists = tab.documentTab?.lists ?? {}
     const footnotes = new Map<string, string>()
-    const paragraphText = (element: Element) =>
-      (element.paragraph?.elements ?? [])
-        .map((part) => {
+    const paragraphText = (element: Element) => {
+      const elements = element.paragraph?.elements ?? []
+      return joinMarkingStruck(
+        elements,
+        elements.map((part) => {
           const reference = part.footnoteReference
           const id = reference?.footnoteId
           if (!id || !reference || part.textRun) {
@@ -141,8 +144,8 @@ export function renderDocument(doc: GoogleDocument): { text: string; suggestions
             suggestions
           )
         })
-        .join('')
-        .replaceAll(VERTICAL_TAB, '\n')
+      ).replaceAll(VERTICAL_TAB, '\n')
+    }
     const render = (content: Element[]): string[] =>
       content.flatMap((element) => {
         if (element.table) {

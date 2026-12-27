@@ -105,7 +105,7 @@ export const GOOGLE_FILES_COMMAND_SPECS: CommandSpec[] = [
     positionalArgs: ['ref'],
     notes: [
       AS_OWNER,
-      'Headings, lists and tables are kept as Markdown. Pending suggestions show inline as [+added+] and [-removed-]; don’t suggest them again.',
+      'Headings, lists and tables are kept as Markdown. Pending suggestions show inline as [+added+] and [-removed-]; don’t suggest them again. Crossed-out text shows as ~~text~~; leave the marks out of text you quote back.',
       CONTENT
     ],
     examples: ['orca docs read https://docs.google.com/document/d/1AbC…/edit']

@@ -6,9 +6,13 @@ export const ParagraphElementSchema = lazyZodSchema(() => {
     suggestedInsertionIds: z.array(z.string()).optional(),
     suggestedDeletionIds: z.array(z.string()).optional()
   }
+  const styled = {
+    ...suggestions,
+    textStyle: z.object({ strikethrough: z.boolean().optional() }).optional().catch(undefined)
+  }
   return z.object({
     startIndex: z.number().optional(),
-    textRun: z.object({ content: z.string().optional(), ...suggestions }).optional(),
+    textRun: z.object({ content: z.string().optional(), ...styled }).optional(),
     footnoteReference: z
       .object({
         footnoteId: z.string().optional(),
@@ -19,21 +23,21 @@ export const ParagraphElementSchema = lazyZodSchema(() => {
     person: z
       .object({
         personProperties: z.object({ name: z.string().optional(), email: z.string() }),
-        ...suggestions
+        ...styled
       })
       .optional()
       .catch(undefined),
     richLink: z
       .object({
         richLinkProperties: z.object({ title: z.string(), uri: z.string() }),
-        ...suggestions
+        ...styled
       })
       .optional()
       .catch(undefined),
     dateElement: z
       .object({
         dateElementProperties: z.object({ displayText: z.string().optional() }),
-        ...suggestions
+        ...styled
       })
       .optional()
       .catch(undefined)
@@ -61,8 +65,28 @@ function elementText(part: ParagraphElement): string {
   return part.dateElement?.dateElementProperties.displayText ?? ''
 }
 
+const styledElement = (part: ParagraphElement) =>
+  part.textRun ?? part.person ?? part.richLink ?? part.dateElement
+
+/** The parts' text joined, crossed-out stretches in `~~`: writers strike a value that no longer holds. */
+export function joinMarkingStruck(parts: readonly ParagraphElement[], shown: string[]): string {
+  const stretches: { struck: boolean; text: string }[] = []
+  for (const [index, part] of parts.entries()) {
+    const struck = styledElement(part)?.textStyle?.strikethrough === true
+    const last = stretches.at(-1)
+    if (last?.struck === struck) {
+      last.text += shown[index]
+    } else {
+      stretches.push({ struck, text: shown[index] ?? '' })
+    }
+  }
+  return stretches
+    .map(({ struck, text }) => (struck ? text.replace(/\S(?:.*\S)?/s, '~~$&~~') : text))
+    .join('')
+}
+
 export function renderParagraphElement(part: ParagraphElement, suggestions: Set<string>): string {
-  const element = part.textRun ?? part.person ?? part.richLink ?? part.dateElement
+  const element = styledElement(part)
   if (!element) {
     return ''
   }
