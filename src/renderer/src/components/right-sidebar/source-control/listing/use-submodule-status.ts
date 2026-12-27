@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { requireGitOwnerTarget } from '../sync/worktree-git-owner-target'
 import type { RuntimeClientTarget } from '../../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
 import type { GitStatusEntry } from '../../../../../../shared/git/status/git-status-types'
@@ -43,17 +43,18 @@ export function useSourceControlSubmoduleStatus(
     activeRepoTarget?.kind === 'environment' ? activeRepoTarget.environmentId : ''
   const activeConnectionRouteKey = sourceControlConnectionId(scope, activeWorktreeId ?? null) ?? ''
   const submoduleStatusScopeKey = `${activeConnectionRouteKey}\0${activeRuntimeRouteKey}\0${activeWorktreeId ?? ''}\0${worktreePath ?? ''}`
-  // Store scope with results so late previous-host/worktree updates can no-op without render-time refs.
+  const nextRequestId = useRef(0)
+  // Returning to the same path after a switch starts a new set of reads.
   const [submoduleStatusStore, setSubmoduleStatusStore] = useState<{
-    scope: string
-    byKey: Record<string, SubmoduleStatusState>
-  }>(() => ({ scope: submoduleStatusScopeKey, byKey: {} }))
+    scope: { key: string }
+    byKey: Record<string, SubmoduleStatusState & { requestId: number }>
+  }>(() => ({ scope: { key: submoduleStatusScopeKey }, byKey: {} }))
+  const { scope: statusScope, byKey: submoduleStatusByKey } = submoduleStatusStore
   // Reset during render so host/worktree switches cannot paint the prior expansion.
-  if (submoduleStatusStore.scope !== submoduleStatusScopeKey) {
-    setSubmoduleStatusStore({ scope: submoduleStatusScopeKey, byKey: {} })
+  if (statusScope.key !== submoduleStatusScopeKey) {
+    setSubmoduleStatusStore({ scope: { key: submoduleStatusScopeKey }, byKey: {} })
     setExpandedSubmoduleKeys(new Set())
   }
-  const submoduleStatusByKey = submoduleStatusStore.byKey
 
   const fetchSubmoduleStatus = useCallback(
     async (expansionKey: string): Promise<void> => {
@@ -65,16 +66,30 @@ export function useSourceControlSubmoduleStatus(
         return
       }
       const { area, path: submodulePath } = parsed
-      const scopeAtStart = submoduleStatusScopeKey
+      const requestId = ++nextRequestId.current
       // Retain loaded children during poll refreshes to avoid flashing a loading placeholder.
       setSubmoduleStatusStore((prev) =>
-        prev.scope !== scopeAtStart || prev.byKey[expansionKey]
+        prev.scope !== statusScope || prev.byKey[expansionKey]
           ? prev
           : {
               ...prev,
-              byKey: { ...prev.byKey, [expansionKey]: { status: 'loading' } }
+              byKey: { ...prev.byKey, [expansionKey]: { status: 'loading', requestId } }
             }
       )
+      const settle = (result: SubmoduleStatusState, keepLoaded = false): void => {
+        setSubmoduleStatusStore((prev) => {
+          const current = prev.byKey[expansionKey]
+          // Compare with the last result, so polls slower than the refresh interval still make progress.
+          if (prev.scope !== statusScope || (current && current.requestId > requestId)) {
+            return prev
+          }
+          const next = keepLoaded && current?.status === 'loaded' ? current : result
+          return {
+            ...prev,
+            byKey: { ...prev.byKey, [expansionKey]: { ...next, requestId } }
+          }
+        })
+      }
       try {
         const connectionId = sourceControlConnectionId(scope, activeWorktreeId ?? null)
         const result = await getRuntimeGitSubmoduleStatus(
@@ -88,41 +103,20 @@ export function useSourceControlSubmoduleStatus(
           submodulePath,
           area
         )
-        setSubmoduleStatusStore((prev) =>
-          prev.scope !== scopeAtStart
-            ? prev
-            : {
-                ...prev,
-                byKey: {
-                  ...prev.byKey,
-                  [expansionKey]: {
-                    status: 'loaded',
-                    entries: result.entries,
-                    ...(result.didHitLimit ? { didHitLimit: true } : {})
-                  }
-                }
-              }
-        )
+        settle({
+          status: 'loaded',
+          entries: result.entries,
+          ...(result.didHitLimit ? { didHitLimit: true } : {})
+        })
       } catch (error) {
-        setSubmoduleStatusStore((prev) =>
-          prev.scope !== scopeAtStart ||
-          // A poll refused for a stopped WSL distro keeps the children already shown.
-          (prev.byKey[expansionKey]?.status === 'loaded' && isWslDistroNotRunningRefusal(error))
-            ? prev
-            : {
-                ...prev,
-                byKey: {
-                  ...prev.byKey,
-                  [expansionKey]: {
-                    status: 'error',
-                    error: readGitCommandFailureMessage(error) ?? String(error)
-                  }
-                }
-              }
+        // A poll refused for a stopped WSL distro keeps the children already shown.
+        settle(
+          { status: 'error', error: readGitCommandFailureMessage(error) ?? String(error) },
+          isWslDistroNotRunningRefusal(error)
         )
       }
     },
-    [activeRepoTarget, activeWorktreeId, scope, submoduleStatusScopeKey, worktreePath]
+    [activeRepoTarget, activeWorktreeId, scope, statusScope, worktreePath]
   )
 
   const toggleSubmodule = useCallback((entry: Pick<GitStatusEntry, 'area' | 'path'>) => {
