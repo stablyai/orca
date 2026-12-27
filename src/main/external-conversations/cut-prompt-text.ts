@@ -2,8 +2,7 @@
 import { sliceAtCodeUnitLimit } from '#shared/text/surrogate-safe-text-slice'
 import { capUtf8, openFence } from '../connector-cloud/connector-snapshot'
 
-export const OPEN_ORCA_FOR_REST = '… Open Orca for the rest.'
-export const PROMPT_CUT_LINE = `\n${OPEN_ORCA_FOR_REST}`
+export const PROMPT_CUT_LINE = '\n… (truncated)'
 const UTF8 = { size: (text: string) => Buffer.byteLength(text), start: capUtf8 }
 export const CODE_UNITS: typeof UTF8 = { size: (text) => text.length, start: sliceAtCodeUnitLimit }
 

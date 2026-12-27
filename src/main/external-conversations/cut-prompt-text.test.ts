@@ -8,7 +8,7 @@ import { postTelegramPrompt } from '../telegram/telegram-prompt-format'
 import type { ConversationChat } from './external-conversation-chat'
 import { pendingChatPrompt } from './external-conversation-chat-prompts'
 
-const REST = '… Open Orca for the rest.'
+const REST = '… (truncated)'
 const said = (text: string): number => text.split(REST).length - 1
 const APPS = ['slack', 'telegram', 'lark', 'imessage'] as const
 const options = [
@@ -78,12 +78,12 @@ async function shownIn(source: (typeof APPS)[number], body: object): Promise<str
   return shown.replaceAll('\u2060', '')
 }
 
-it.each(['rest', 'Open', 'Orca', 'npm test'])(
+it.each(['truncated', '(truncated)', 'rest', 'Open', 'Orca', 'npm test'])(
   'shows the command %s under a long description, and says that words are missing',
   async (command) => {
     for (const source of APPS) {
       // The second is cut inside a word that starts like the command.
-      const upToCut = 'x'.repeat(1471 - command.length)
+      const upToCut = 'x'.repeat(1483 - command.length)
       for (const long of [
         'It cleans up. '.repeat(200),
         `${upToCut} ${command}${'z'.repeat(3000)}`
@@ -164,8 +164,8 @@ it('shows a command that fits in every app, and says once exactly when words are
       const whole = shown.includes(command)
       const longest = Math.max(2, ...(command.match(/`+/g) ?? []).map((run) => run.length))
       const fences = source === 'slack' || source === 'lark' ? 2 * longest + 4 : 0
-      // 28 is the line's own size.
-      expect(whole || Buffer.byteLength(command) + fences + 28 > 1500).toBe(true)
+      // 16 is the line's own size.
+      expect(whole || Buffer.byteLength(command) + fences + 16 > 1500).toBe(true)
       expect(said(shown)).toBe(whole && shown.includes(description) ? 0 : 1)
       expect(endsInCodeBlock(shown), source + JSON.stringify(shown)).toBe(false)
       cut.command += whole ? 0 : 1
