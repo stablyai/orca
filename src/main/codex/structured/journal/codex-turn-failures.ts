@@ -81,6 +81,7 @@ export class CodexTurnFailures {
     private readonly deps: {
       account?: () => AgentSessionAccountKind | undefined
       model?: (threadId: string) => string | undefined
+      compactionFailed?: (threadId: string) => boolean
       localClock?: boolean
       activeTurn: (threadId: string) => string | null
       /** When the frame being handled was received. */
@@ -235,6 +236,11 @@ export class CodexTurnFailures {
       case 'misalignmentPolicyViolation':
       case 'tooManyDenials':
         return agentSessionFailureFact('providerSafetyStopped')
+      case 'contextWindowExceeded':
+        // Codex compacts only on the message after the first refusal, so that one can still recover.
+        return agentSessionFailureFact(
+          this.deps.compactionFailed?.(threadId) ? 'contextFull' : 'providerResponseFailed'
+        )
       default:
         return agentSessionFailureFact('providerResponseFailed')
     }
