@@ -1,4 +1,3 @@
-import { isQuietBotResult } from '#shared/bot-quiet-result'
 import { agentProviderSessionsEqual } from '../../../../../../shared/agent-session/lifecycle/resume/agent-provider-session-equality'
 import type { AgentSessionStatusSummary } from '../../../../../../shared/agent-session/agent-session-wire'
 import {
@@ -142,8 +141,6 @@ export function projectStructuredSessionSummaryFields(
     summary.updatedAt
   )
   const effectiveAgent = summary.agent || fallbackAgent
-  const said = summary.lastAssistantMessage
-  const shownMessage = said && !isQuietBotResult(said) ? said : undefined
   return {
     state: agentStatus.state,
     ...(agentStatus.workingMode ? { workingMode: agentStatus.workingMode } : {}),
@@ -157,7 +154,7 @@ export function projectStructuredSessionSummaryFields(
     ...(summary.model ? { model: summary.model } : {}),
     ...(summary.toolName ? { toolName: summary.toolName } : {}),
     ...(summary.toolInput ? { toolInput: summary.toolInput } : {}),
-    ...(shownMessage ? { lastAssistantMessage: shownMessage } : {}),
+    ...(summary.lastAssistantMessage ? { lastAssistantMessage: summary.lastAssistantMessage } : {}),
     ...(subagents ? { subagents } : {}),
     ...(children ? { children } : {}),
     ...(subagents || children ? { subagentObservation: observation } : {}),
@@ -203,7 +200,7 @@ export function projectStatus(
     (summary.model === undefined || current.model === summary.model) &&
     current.toolName === summary.toolName &&
     current.toolInput === summary.toolInput &&
-    current.lastAssistantMessage === desired.lastAssistantMessage &&
+    current.lastAssistantMessage === summary.lastAssistantMessage &&
     agentSubagentsEqual(current.subagents, subagents) &&
     agentChildWorkViewsEqual(current.children, children) &&
     current.subagentObservation === desired.subagentObservation &&

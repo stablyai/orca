@@ -108,6 +108,8 @@ export type NativeChatMessageSlot = {
   endsBlock?: boolean
   /** Its turn opens with an automation's row, which stands for a quiet reply. */
   inAutomationTurn?: boolean
+  /** In a quiet turn Find brings back, whose reply draws as stored. */
+  quietTurnFound?: boolean
   /** Its turn did something others see, such as changing an item or posting. */
   inActingTurn?: boolean
   /** In a turn: whether this row holds its response actions, even when tools or thoughts follow:
@@ -174,8 +176,11 @@ export function buildNativeChatTranscript(
   const { quiet, leaving, messages } = nativeChatShownRows(input, settledTurnKeys, imageSources)
   unsettleNativeChatLeavingTurns(settledTurnKeys, leaving)
   const automationTurns = nativeChatAutomationTurnKeys(messages, turnKeys)
-  const quietAnswers = nativeChatQuietAnswers(messages, turnKeys, turnDiffs)
-  const { actingTurns } = quietAnswers
+  const quietAnswers = nativeChatQuietAnswers(messages, turnKeys, {
+    changedTurns: turnDiffs,
+    botAnswers: input.botAnswers
+  })
+  const { actingTurns, markerTurns } = quietAnswers
   const working = input.isWorking || input.lifecycleWorking
   const unsettledTurnKey = nativeChatUnsettledTurnKey(liveTurnKey, working, input.queueSendsNext)
   const workingRows = messages.map((message, index) =>
@@ -204,13 +209,18 @@ export function buildNativeChatTranscript(
     : frontier
   // Share row rendering facts with fold selection so answer detection agrees with visible prose.
   const foldRows = messages.map((message, index) =>
-    nativeChatTurnFoldRow(message, turnKeys[index], receipts.get(message.id))
+    nativeChatTurnFoldRow(
+      message,
+      turnKeys[index],
+      receipts.get(message.id),
+      // The answer given before a quiet marker stays in view in any chat.
+      input.botAnswers || markerTurns.has(turnKeys[index])
+    )
   )
   const { foldedRows, foldableTurnKeys } = nativeChatTurnFold({
     rows: foldRows,
     settledTurnKeys,
-    expandedTurnKeys,
-    botAnswers: input.botAnswers
+    expandedTurnKeys
   })
   const bars = nativeChatTurnBarRows(messages, turnKeys)
   const introTurn = nativeChatBotIntroTurn(input, messages)
@@ -299,6 +309,9 @@ export function buildNativeChatTranscript(
         slot.leaving = 'row'
       } else if (status !== undefined && leaving.turns.has(turnKey!)) {
         slot.leaving = 'bar'
+      }
+      if (input.unfoldBotUpdates && (quiet.rows.has(index) || leaving.rows.has(index))) {
+        slot.quietTurnFound = true
       }
       slots.push(slot)
     }

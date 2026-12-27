@@ -54,7 +54,7 @@ export type NativeChatTranscriptSlotsInput = {
   turnWatch?: NativeChatTurnWatch
   /** The open reasoning block the live activity line discloses: its row takes no slot meanwhile. */
   liveReasoningId?: string | null
-  /** Agent rows here are a bot's answers, whose repeated answer shows once. */
+  /** Agent rows here are a bot's answers, whose quiet marker never draws. */
   botAnswers?: boolean
   /** A bot's own chat: item bookkeeping leaves it, asks draw as Needs you cards, and background
    *  updates fold (`nativeChatBotChatFolds`). */

@@ -10,7 +10,7 @@ export function plainReplyText(blocks: readonly NativeChatBlock[]): string | und
 }
 
 function plainBotReply(row: NativeChatTurnFoldRow): string | undefined {
-  const message = row.reply
+  const message = row.botReply
   return !message ||
     message.shortened ||
     message.drawnMarkdown !== undefined ||
@@ -44,9 +44,9 @@ export function repeatedAfterBoundary(
       return (
         crossed &&
         answers.has(at) &&
-        first.reply?.from === row.reply?.from &&
-        first.reply?.model === row.reply?.model &&
-        first.reply?.provider === row.reply?.provider &&
+        first.botReply?.from === row.botReply?.from &&
+        first.botReply?.model === row.botReply?.model &&
+        first.botReply?.provider === row.botReply?.provider &&
         text === plainBotReply(row)
       )
     }

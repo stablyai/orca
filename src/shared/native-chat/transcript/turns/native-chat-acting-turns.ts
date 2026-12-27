@@ -14,6 +14,18 @@ function toolCommand(input: unknown): string {
   return Array.isArray(command) ? command.join(' ') : typeof command === 'string' ? command : ''
 }
 
+/** Words or an image, wherever the marker sits around them. */
+function rowSays(message: NativeChatMessage): boolean {
+  return (
+    message.role === 'assistant' &&
+    message.blocks.some(
+      (block) =>
+        block.type === 'image-ref' ||
+        (block.type === 'text' && block.text.trim() && !isQuietBotResult(block.text))
+    )
+  )
+}
+
 function rowActs(message: NativeChatMessage): boolean {
   return (
     (message.role === 'assistant' && message.blocks.some((block) => block.type === 'image-ref')) ||
@@ -33,19 +45,30 @@ function rowActs(message: NativeChatMessage): boolean {
 export type NativeChatQuietAnswers = {
   /** The replies that hold the quiet marker, by row index. */
   markerRows: readonly number[]
-  /** The quiet turns where the agent said something that stays in view or showed an image, or did
-   *  something others see: changed a file or an item, started a worker, saved an automation or
+  markerTurns: ReadonlySet<string | undefined>
+  /** The quiet turns where the agent said or showed something (outside a bot's chat, only words that
+   *  stay in view), or did something others see: changed a file or an item, started a worker, saved an automation or
    *  posted to a source. Its quiet result there is not "nothing to report". */
   actingTurns: ReadonlySet<string>
 }
 
-const NO_QUIET_ANSWERS: NativeChatQuietAnswers = { markerRows: [], actingTurns: new Set() }
+const NO_QUIET_ANSWERS: NativeChatQuietAnswers = {
+  markerRows: [],
+  markerTurns: new Set(),
+  actingTurns: new Set()
+}
 
 export function nativeChatQuietAnswers(
   rows: readonly NativeChatMessage[],
   turnKeys: readonly (string | undefined)[],
-  /** The turns that draw their changed files. */
-  changedTurns?: Pick<ReadonlyMap<string, unknown>, 'has'>
+  {
+    changedTurns,
+    botAnswers = false
+  }: {
+    /** The turns that draw their changed files. */
+    changedTurns?: Pick<ReadonlyMap<string, unknown>, 'has'>
+    botAnswers?: boolean
+  }
 ): NativeChatQuietAnswers {
   const markerRows = rows.flatMap((message, index) =>
     message.role === 'assistant' &&
@@ -56,16 +79,16 @@ export function nativeChatQuietAnswers(
   if (markerRows.length === 0) {
     return NO_QUIET_ANSWERS
   }
-  const quiet = new Set(markerRows.map((index) => turnKeys[index]))
+  const markerTurns = new Set(markerRows.map((index) => turnKeys[index]))
   const actingTurns = new Set<string>()
   const newestFirst = new Map<string, NativeChatMessage[]>()
   for (let index = rows.length - 1; index >= 0; index -= 1) {
     const message = rows[index]!
     const key = turnKeys[index]
-    if (key === undefined || !quiet.has(key) || actingTurns.has(key)) {
+    if (key === undefined || !markerTurns.has(key) || actingTurns.has(key)) {
       continue
     }
-    if (changedTurns?.has(key) || rowActs(message)) {
+    if (changedTurns?.has(key) || rowActs(message) || (botAnswers && rowSays(message))) {
       actingTurns.add(key)
     } else if (message.role === 'assistant' || isAgentSessionReplyBoundary(message)) {
       const turnRows = newestFirst.get(key)
@@ -82,5 +105,5 @@ export function nativeChatQuietAnswers(
       actingTurns.add(key)
     }
   }
-  return { markerRows, actingTurns }
+  return { markerRows, markerTurns, actingTurns }
 }

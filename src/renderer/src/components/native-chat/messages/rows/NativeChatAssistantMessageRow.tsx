@@ -72,7 +72,7 @@ export function NativeChatAssistantMessageRow({
   const inBotChat = useNativeChatBotAnswers()
   const unfoldedForFind = useContext(NativeChatBotFindUnfoldedContext)
   const quiet =
-    message.role === 'assistant'
+    message.role === 'assistant' && !props.quietTurnFound
       ? quietBotAnswer(words, {
           botAnswer: inBotChat && !unfoldedForFind,
           streaming,

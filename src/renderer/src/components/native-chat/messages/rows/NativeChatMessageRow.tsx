@@ -102,6 +102,8 @@ export type MessageRowProps = {
   inAutomationTurn?: boolean
   /** Its turn changed an item, posted or otherwise did something others see. */
   inActingTurn?: boolean
+  /** In a quiet turn Find brings back, whose reply draws as stored. */
+  quietTurnFound?: boolean
   /** In a turn: whether this row holds the response's actions (its last words, else its last images). */
   endsResponse?: boolean
   latestResponse?: boolean

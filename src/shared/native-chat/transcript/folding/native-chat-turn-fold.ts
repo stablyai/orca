@@ -62,7 +62,7 @@ export type NativeChatTurnFoldRow = {
   /** How an agent's spoken reply ends; a row draws its tool calls after its words, so `work` means work followed them. */
   replyEnd: 'words' | 'work' | undefined
   replyBoundary?: boolean
-  reply?: NativeChatMessage
+  botReply?: NativeChatMessage
   quietMarker?: boolean
   /** A hook failed; it reports on the turn without ending it. */
   failedHook: boolean
@@ -89,13 +89,18 @@ function reportsOnFinishedReply(block: NativeChatBlock): boolean {
 export function nativeChatTurnFoldRow(
   message: NativeChatMessage,
   turnKey: string | undefined,
-  receipt: NativeChatResolvedPrompt | undefined
+  receipt: NativeChatResolvedPrompt | undefined,
+  botAnswer = false
 ): NativeChatTurnFoldRow {
   let facts = rowFacts.get(message)
   if (!facts) {
     facts = deriveTurnFoldRow(message, undefined, false)
     rowFacts.set(message, facts)
   }
+  const botReply = botAnswer && facts.replyEnd !== undefined ? message : undefined
+  const quietMarker =
+    botReply !== undefined &&
+    (facts.quietMarker ??= isQuietBotResult(deriveNativeChatRowContent(message.blocks).markdown))
   return {
     ...facts,
     turnKey,
@@ -105,7 +110,8 @@ export function nativeChatTurnFoldRow(
       facts.endsAnswer &&
       turnKey !== undefined &&
       turnKey !== message.id,
-    reply: facts.replyEnd !== undefined ? message : undefined,
+    botReply,
+    quietMarker,
     draws: receipt !== undefined || facts.draws,
     asks: receipt?.kind === 'question' || facts.asks
   }
@@ -185,11 +191,7 @@ function deriveTurnFoldRow(
     content.hasText &&
     !facts.outlivesTurn &&
     !facts.explainsTurn
-  return {
-    ...facts,
-    replyEnd: speaks ? (content.tools.length > 0 ? 'work' : 'words') : undefined,
-    quietMarker: speaks && isQuietBotResult(content.markdown)
-  }
+  return { ...facts, replyEnd: speaks ? (content.tools.length > 0 ? 'work' : 'words') : undefined }
 }
 
 export type NativeChatTurnFold = {
@@ -297,14 +299,11 @@ export function nativeChatTurnAnswerRows(
 export function nativeChatTurnFold({
   rows,
   settledTurnKeys,
-  expandedTurnKeys,
-  botAnswers = false
+  expandedTurnKeys
 }: {
   rows: readonly NativeChatTurnFoldRow[]
   settledTurnKeys: ReadonlySet<string>
   expandedTurnKeys: ReadonlySet<string>
-  /** The replies are a bot's, whose repeated answer shows once. */
-  botAnswers?: boolean
 }): NativeChatTurnFold {
   const answers = nativeChatTurnAnswerRows(rows)
   const lastWorkByTurn = new Map<string, number>()
@@ -332,7 +331,7 @@ export function nativeChatTurnFold({
     }
     // No-prose turns fold wholly behind the status anchor instead of leaving every command expanded.
     if (
-      (answers.has(index) && !(botAnswers && repeatedAfterBoundary(rows, index, answers))) ||
+      (answers.has(index) && !repeatedAfterBoundary(rows, index, answers)) ||
       (row.failedHook && index > (lastWorkByTurn.get(turnKey) ?? -1))
     ) {
       continue

@@ -54,11 +54,15 @@ export function nativeChatUndrawnAnswerSlots(
 ): UndrawnAnswerSlots {
   const { turnKeys } = input
   const unfolded = input.unfoldBotUpdates === true
-  const answers = nativeChatUndrawnQuietAnswers(messages, turnKeys, {
+  const undrawn = nativeChatUndrawnQuietAnswers(messages, turnKeys, {
     ...turns,
     working: (index) => turns.workingRows[index]!
   })
   const leavingRows = turns.leaving.rows
+  // Find brings quiet turns back as stored.
+  const answers = unfolded
+    ? new Set([...undrawn].filter((index) => !turns.hidden.has(index) && !leavingRows.has(index)))
+    : undrawn
   // The line still discloses its thought, whose own row then draws nothing.
   const shownByLine = (index: number): boolean =>
     turns.leaving.lines.get(turnKeys[index]!)?.reasoning?.message.id === messages[index]!.id

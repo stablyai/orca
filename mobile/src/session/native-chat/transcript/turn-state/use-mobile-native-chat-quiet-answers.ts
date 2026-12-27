@@ -4,6 +4,7 @@ import { nativeChatAutomationTurnKeys } from '../../../../../../src/shared/nativ
 import { nativeChatQuietAnswers } from '../../../../../../src/shared/native-chat/transcript/turns/native-chat-acting-turns'
 import { nativeChatUndrawnQuietAnswers } from '../../../../../../src/shared/native-chat/transcript/turns/native-chat-quiet-turns'
 import { isAgentSessionReplyBoundary } from '../../../../../../src/shared/agent-session/journal/agent-session-reply-boundary'
+import { useMobileNativeChatBotAnswers } from '../../mobile-native-chat-bot-identity'
 
 const NO_ROWS: ReadonlySet<number> = new Set()
 
@@ -27,13 +28,14 @@ export function useMobileNativeChatQuietAnswers({
   undrawnReplies: ReadonlySet<number>
   undrawnRows: ReadonlySet<number>
 } {
+  const botAnswers = useMobileNativeChatBotAnswers()
   const automationTurns = useMemo(
     () => nativeChatAutomationTurnKeys(rows, turnKeys),
     [rows, turnKeys]
   )
   const quietAnswers = useMemo(
-    () => nativeChatQuietAnswers(rows, turnKeys, changedTurns),
-    [changedTurns, rows, turnKeys]
+    () => nativeChatQuietAnswers(rows, turnKeys, { changedTurns, botAnswers }),
+    [botAnswers, changedTurns, rows, turnKeys]
   )
   const { actingTurns } = quietAnswers
   const undrawnReplies = useMemo(

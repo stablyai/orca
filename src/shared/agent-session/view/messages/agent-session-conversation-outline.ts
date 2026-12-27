@@ -11,7 +11,6 @@ import {
   nativeChatRowRendersContent
 } from '../../../native-chat/transcript/row-content/native-chat-row-content'
 import { withoutSentImagePromptMarkers } from '../../../native-chat/transcript/images/native-chat-sent-image-prompt-markers'
-import { isQuietBotResult } from '../../../bot-quiet-result'
 import { isNativeChatDirectiveLine } from '../../../native-chat/visuals/native-chat-visual-directive'
 import { iterateProcessOutputLines } from '../../../process-observation/process-output-field-scanner'
 import { createMarkdownFenceTracker } from '../../../markdown/markdown-fence-scanner'
@@ -92,23 +91,18 @@ const replies = new WeakMap<readonly NativeChatBlock[], string>()
 const REPLY_SCAN_MAX_CHARS = 4_000
 
 /** An assistant message as preview prose: fenced code, directive lines, rules and markdown markers
- *  dropped, cut to the preview cap; empty for only the quiet marker. */
+ *  dropped, cut to the preview cap. */
 export function assistantReplyProse(blocks: readonly NativeChatBlock[]): string {
   const cached = replies.get(blocks)
   if (cached !== undefined) {
     return cached
-  }
-  const { markdown } = deriveNativeChatRowContent(blocks)
-  if (isQuietBotResult(markdown)) {
-    replies.set(blocks, '')
-    return ''
   }
   const paragraphs: string[] = []
   let inParagraph = false
   let length = 0
   const fences = createMarkdownFenceTracker()
   // Lazily, stopping at the limit: a reply can be many thousands of lines.
-  for (const raw of iterateProcessOutputLines(markdown)) {
+  for (const raw of iterateProcessOutputLines(deriveNativeChatRowContent(blocks).markdown)) {
     const line = raw.trim()
     const continues = inParagraph
     inParagraph = false

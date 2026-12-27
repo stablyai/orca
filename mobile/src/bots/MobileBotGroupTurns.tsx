@@ -190,8 +190,8 @@ const MobileBotGroupTurnBody = memo(function MobileBotGroupTurnBody({
   const undrawn = useMemo(() => {
     const turnKeys = messages.map(() => turn.operationId)
     return nativeChatUndrawnQuietAnswers(messages, turnKeys, {
-      ...nativeChatQuietAnswers(messages, turnKeys),
       automationTurns: nativeChatAutomationTurnKeys(messages, turnKeys),
+      ...nativeChatQuietAnswers(messages, turnKeys, { botAnswers: true }),
       working: () => working
     })
   }, [messages, turn.operationId, working])
@@ -199,11 +199,10 @@ const MobileBotGroupTurnBody = memo(function MobileBotGroupTurnBody({
     () =>
       nativeChatTurnFold({
         rows: messages.map((message) =>
-          nativeChatTurnFoldRow(message, turn.operationId, undefined)
+          nativeChatTurnFoldRow(message, turn.operationId, undefined, true)
         ),
         settledTurnKeys: new Set(settled ? [turn.operationId] : []),
-        expandedTurnKeys: new Set(expanded ? [turn.operationId] : []),
-        botAnswers: true
+        expandedTurnKeys: new Set(expanded ? [turn.operationId] : [])
       }),
     [messages, turn.operationId, settled, expanded]
   )

@@ -14,6 +14,7 @@ import {
   mobileNativeChatFoldBase,
   mobileNativeChatTurnFold
 } from './mobile-native-chat-turn-fold'
+import { useMobileNativeChatBotAnswers } from '../../mobile-native-chat-bot-identity'
 import { mobileNativeChatDrawnReplyActions } from './mobile-native-chat-reply-actions'
 import { mobileNativeChatStartRowTurnKeys } from './mobile-native-chat-start-row-turn-keys'
 import {
@@ -171,16 +172,19 @@ export function useMobileNativeChatTranscriptRows({
         : NATIVE_CHAT_EMPTY_TURN_FOLD,
     [enabled, expandedTurnKeys, foldBase, rows, settledTurnKeys, workTurnKeys]
   )
+  const inBotChat = useMobileNativeChatBotAnswers()
   const replyActionIndices = useMemo(
     () =>
-      mobileNativeChatDrawnReplyActions(
-        rows,
-        turnKeys,
-        settledReplyActions,
-        undrawnRows,
-        fold.foldedRows
-      ),
-    [fold, rows, settledReplyActions, turnKeys, undrawnRows]
+      inBotChat
+        ? settledReplyActions
+        : mobileNativeChatDrawnReplyActions(
+            rows,
+            turnKeys,
+            settledReplyActions,
+            undrawnRows,
+            fold.foldedRows
+          ),
+    [fold, inBotChat, rows, settledReplyActions, turnKeys, undrawnRows]
   )
   // The turn owns liveness: its frontier stays live between calls, while earlier runs are settled.
   const trailingRunIndex = useMemo(
