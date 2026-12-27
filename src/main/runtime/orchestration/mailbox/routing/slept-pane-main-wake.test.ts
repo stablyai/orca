@@ -1,8 +1,8 @@
 import { rmSync } from 'node:fs'
 import { afterEach, assert, describe, expect, it, vi } from 'vitest'
-import type { TuiAgent } from '../../../../../shared/agent-launch/catalog/tui-agent'
-import type { AgentStatusIpcPayload } from '../../../../../shared/agent-status/contracts/agent-status-ipc-payload'
-import type { SleepingAgentSessionRecord } from '../../../../../shared/agent-session/lifecycle/agent-session-resume'
+import type { TuiAgent } from '#shared/agent-launch/catalog/tui-agent'
+import type { AgentStatusIpcPayload } from '#shared/agent-status/contracts/agent-status-ipc-payload'
+import type { SleepingAgentSessionRecord } from '#shared/agent-session/lifecycle/agent-session-resume'
 import {
   bindPaneFirst,
   closeTabFirst,

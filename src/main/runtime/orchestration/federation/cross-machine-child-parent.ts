@@ -4,9 +4,9 @@ import type { OrchestrationEntryCaller } from '../addressing/orchestration-calle
 import { OrchestrationError } from '../orchestration-error'
 import { readCallerStoreInstallationId } from '../../hosts/platform-probe/host-descriptor'
 import { getCanonicalUserDataPath } from '../../../persistence/loading-store/user-data-path'
-import type { CrossStoreParentRef } from '../../../../shared/worktree/lineage-types'
-import type { WorkspaceBotOwner } from '../../../../shared/worktree/types'
-import { ORCA_SESSION_ADDRESS_PREFIX } from '../../../../shared/agent-session/identity/orca-session-address-prefix'
+import type { CrossStoreParentRef } from '#shared/worktree/lineage-types'
+import type { WorkspaceBotOwner } from '#shared/worktree/types'
+import { ORCA_SESSION_ADDRESS_PREFIX } from '#shared/agent-session/identity/orca-session-address-prefix'
 import { resolveDispatchCallerWorktreeId } from '../../rpc/methods/orchestration/orchestration-caller-workspace'
 
 const sessionIdOf = (from: string): string | undefined =>
