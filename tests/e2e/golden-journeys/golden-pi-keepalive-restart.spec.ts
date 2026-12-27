@@ -157,6 +157,35 @@ test('Pi chat keeps running mid-text, mid-tool, and in a dialog across Orca rest
       .getByRole('button', { name: 'Send', exact: true })
     await expect(queuedSend).toBeDisabled()
 
+    const positions = async (phase: string) => {
+      const result = await restored.evaluate((root) => {
+        const buttons = [...root.querySelectorAll('button')].filter(
+          (b) => b.getClientRects().length
+        )
+        const x = (name: string) =>
+          buttons.find((b) => b.textContent?.trim() === name)?.getBoundingClientRect().x ?? null
+        return {
+          header: buttons.find((b) => /^(Paused|\d+ queued)/.test(b.textContent ?? ''))
+            ?.textContent,
+          resume: x('Resume'),
+          clear: x('Clear all'),
+          width: root.getBoundingClientRect().width
+        }
+      })
+      console.log('Queue observation', phase, JSON.stringify(result))
+    }
+    const firstReset = await limit.innerText()
+    await positions('before')
+    await send('Retry while limited')
+    await expect.poll(prompts).toContain('Retry while limited')
+    await expect(restored.getByText('Retry while limited', { exact: true })).toBeVisible()
+    await positions('during')
+    fs.writeFileSync(path.join(stub.sessions, 'release-retry'), 'ready')
+    await expect(limit).toContainText('Account limit hit')
+    await expect.poll(() => limit.innerText()).not.toBe(firstReset)
+    await expect(queuedSend).toBeDisabled()
+    await positions('after')
+
     await send('Leave this unanswered')
     await expect.poll(prompts).toContain('Leave this unanswered')
     await expect(queuedSend).toBeEnabled()

@@ -59,6 +59,30 @@ readline.createInterface({ input: process.stdin, crlfDelay: Infinity }).on('line
     reply(req, simple[req.type])
   } else if (req.type === 'prompt') {
     append({ event: 'prompt', message: req.message ?? '' })
+    if (req.message === 'Retry while limited') {
+      const gate = path.join(sessionDir, 'release-retry')
+      fs.watchFile(gate, { interval: 50 }, (file) => {
+        if (!file.size) {
+          return
+        }
+        fs.unwatchFile(gate)
+        reply(req, {})
+        msgTs = Date.now()
+        const reset = new Date(msgTs + 7_200_000).toISOString()
+        write({ type: 'agent_start' })
+        write({ type: 'message_start', message: msg('') })
+        write({
+          type: 'message_end',
+          message: {
+            ...msg('Retry failed'),
+            stopReason: 'error',
+            errorMessage: `429: AccountQuotaExceeded; reset at ${reset}`
+          }
+        })
+        endTurn()
+      })
+      return
+    }
     if (req.message === 'Leave this unanswered') {
       // Exit after handover, before Pi confirms the prompt or starts a new turn.
       process.exit(0)
