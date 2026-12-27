@@ -3,6 +3,7 @@ import { ChevronDown, PanelRightClose, X } from 'lucide-react'
 import { cn } from '@/lib/class-names'
 import { Button } from '@/components/ui/button'
 import { isMacPlatform } from '@/lib/keyboard/native-chat-shortcut'
+import { NATIVE_CHAT_OPEN_NOTE_ID } from './NativeChatMediaNoteBubble'
 import { notesCloseHint } from './native-chat-notes-reasons'
 import { useTranslate } from '@/i18n/use-translate'
 import {
@@ -127,7 +128,11 @@ function NoteRow({
       <div className="min-w-0 flex-1">
         <button
           type="button"
-          onClick={() => editor.open(note.id)}
+          onClick={() => {
+            editor.open(note.id)
+            // Already open: back to its words.
+            document.getElementById(NATIVE_CHAT_OPEN_NOTE_ID)?.focus()
+          }}
           aria-label={t('components.native-chat.notes.editNote', 'Edit note {{number}}: {{text}}', {
             number: note.number,
             text: note.text

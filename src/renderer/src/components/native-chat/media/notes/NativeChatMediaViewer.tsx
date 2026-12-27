@@ -124,7 +124,6 @@ function ViewerBody({
   const editor = useNativeChatNotesEditor({ notes, offset, imageSrc: frame?.src })
   const startWithNotes = Boolean(notes?.length) || (startAnnotating && annotatable)
   const [wantsAnnotating, setAnnotating] = useState(startWithNotes)
-  // Notes are written beside their numbers; the list of them opens from the toolbar.
   const [panelHidden, setPanelHidden] = useState(true)
   const [dockWidth, setDockWidth] = useState(0)
   const isVideo = kind === 'video'
@@ -144,7 +143,7 @@ function ViewerBody({
     src,
     editor,
     // A capture landing after annotating ended (Escape while it ran) places nothing.
-    place: (mark, time) => void (annotating && editor.place(mark, time))
+    place: (mark, time) => void (annotating && place(mark, time))
   })
   const broken = src !== null && (isVideo ? video.player.broken : brokenSrc === src)
   const failed = !isVideo && (imageFailed || broken)
@@ -245,6 +244,7 @@ function ViewerBody({
     setAnnotating(false)
   }
   const finishAnnotating = isVideo ? leaveAnnotationMode : close
+  const { place } = editor
 
   const startAnnotatingNow = (): void => {
     setAnnotating(true)
@@ -282,7 +282,8 @@ function ViewerBody({
   // A video's dock stays at the bottom with its playback bar; an image's follows the picture.
   const pictureBottom =
     viewOffset && loaded && !isVideo ? viewOffset.y + loaded.size.height * scale : null
-  const onPlace = isVideo ? video.placeOnFrame : placing ? editor.place : NOOP
+  const videoNotice = isVideo ? video.notice(annotating, scale) : null
+  const onPlace = isVideo ? video.placeOnFrame : placing ? place : NOOP
 
   return (
     <>
@@ -380,13 +381,13 @@ function ViewerBody({
           onOpenInEditor={onOpenInEditor ? () => void close(onOpenInEditor) : undefined}
           zoomLockedReason={still.zoomLockedReason}
           transport={isVideo && loaded ? <NativeChatVideoTransport video={video} /> : null}
-          notice={isVideo ? video.notice(annotating, scale) : notice}
+          notice={isVideo ? videoNotice : notice}
           status={nativeChatNotesStatusLine({
             editor,
             inTab: Boolean(videoTab),
             keepRemovalNotice: !hasUsableOriginal,
             capturing: video.capturing,
-            hint: placing
+            hint: placing && !videoNotice
           })}
           onControlsWidthChange={panelShown === 'wide' ? setDockWidth : undefined}
         />

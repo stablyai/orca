@@ -12,6 +12,9 @@ import { NATIVE_CHAT_NOTE_TEXT_MAX, type NativeChatMediaNote } from './native-ch
 import type { NativeChatNotesEditor } from './use-native-chat-notes-editor'
 import type { useNativeChatVideoNotes } from './video/use-native-chat-video-notes'
 
+/** The open note's words, focused again when its row in the list is clicked. */
+export const NATIVE_CHAT_OPEN_NOTE_ID = 'native-chat-open-note'
+
 /** The note shows its length from here on. */
 const NOTE_TEXT_WARN = NATIVE_CHAT_NOTE_TEXT_MAX - 200
 
@@ -26,7 +29,7 @@ type BubbleProps = {
   onClosed: () => void
 }
 
-/** The open note, if it can show now: a video's shows on its own frame only, never in a capture. */
+/** The open note, but never over a playing video or in a captured frame. */
 export function NativeChatMediaOpenNote({
   editor,
   viewport,
@@ -36,12 +39,12 @@ export function NativeChatMediaOpenNote({
 }: Pick<BubbleProps, 'editor' | 'view' | 'onClosed'> & {
   viewport: BubbleProps['viewport'] | null
   /** Null for an image. */
-  video: Pick<ReturnType<typeof useNativeChatVideoNotes>, 'capturing' | 'onShownFrame'> | null
+  video: Pick<ReturnType<typeof useNativeChatVideoNotes>, 'capturing' | 'player'> | null
   /** An image's bottom edge, which its toolbar follows. */
   pictureBottom: number | null
 }): React.JSX.Element | null {
   const note = editor.pending ?? editor.editing
-  if (!note || !viewport || (video && (video.capturing || !video.onShownFrame([note]).length))) {
+  if (!note || !viewport || video?.capturing || video?.player.playing) {
     return null
   }
   const { bottom } = nativeChatMediaViewerFit(video !== null).insets
@@ -64,9 +67,7 @@ function NoteBubble({
   const adding = editor.pending?.id === note.id
   const bubble = useRef<HTMLDivElement>(null)
   const field = useRef<HTMLTextAreaElement>(null)
-  const side = useRef<string | undefined>(undefined)
-  // Sized by its text, then placed, before it paints; written straight to the element, so typing
-  // renders nothing twice.
+  // Placed once its text has sized it, straight on the element, so typing renders nothing twice.
   useLayoutEffect(() => {
     const box = bubble.current
     if (!box) {
@@ -77,10 +78,8 @@ function NoteBubble({
       view,
       viewport,
       bubble: { width: box.offsetWidth, height: box.offsetHeight },
-      toolbar,
-      side: side.current
+      toolbar
     })
-    side.current = place.side
     box.style.left = `${place.left}px`
     box.style.top = `${place.top}px`
   })
@@ -122,6 +121,7 @@ function NoteBubble({
     >
       <textarea
         ref={field}
+        id={NATIVE_CHAT_OPEN_NOTE_ID}
         dir="auto"
         rows={1}
         value={editor.draftText}
@@ -143,9 +143,10 @@ function NoteBubble({
             save()
           }
         }}
-        // As wide as its text, so the buttons sit beside one short line and wrap below a longer
-        // one. The half line at the end shows there is more to scroll to.
-        className="scrollbar-sleek max-h-[8.5lh] min-h-[1lh] min-w-24 max-w-full flex-auto resize-none overflow-y-auto bg-transparent px-0.5 text-sm leading-5 wrap-anywhere outline-none field-sizing-content placeholder:text-media-paper-muted"
+        // As wide as its text, so the buttons sit beside one short line. A cut half line shows there
+        // is more; a low window leaves less, after its bars and this box's own edges and buttons.
+        style={{ maxHeight: `min(8.5lh, ${Math.max(20, viewport.height - toolbar - 100)}px)` }}
+        className="scrollbar-sleek min-h-[1lh] min-w-24 max-w-full flex-auto resize-none overflow-y-auto bg-transparent px-0.5 text-sm leading-5 wrap-anywhere outline-none field-sizing-content placeholder:text-media-paper-muted"
       />
       {/* Near the limit, how much room is left, so text that stops going in isn't a surprise. */}
       {editor.draftText.length >= NOTE_TEXT_WARN ? (

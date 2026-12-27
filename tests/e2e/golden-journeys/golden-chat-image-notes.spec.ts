@@ -164,6 +164,8 @@ test('@golden half-typed image notes survive every way out of a note and reach t
 
   // A saved note's trash, and Undo brings it back with the words just typed.
   await row(2, 'Second').click()
+  // Clicked again while open, its row goes back to the words.
+  await row(2, 'Second').click()
   await page.keyboard.type(' edited')
   const second = viewer.getByRole('group', { name: 'Note 2', exact: true })
   await second.getByRole('button', { name: 'Remove note 2', exact: true }).click()
