@@ -508,7 +508,7 @@ for (; r < ROUNDS && !code; r++) {
         })
       }
     }
-    if (r % 4 === 0 && ROWS.includes('memory')) {
+    if (ROWS.includes('memory')) {
       for (const v of shuffle(V)) {
         put({ r, op: 'memory', v, ...(await memory(S[v])) })
       }

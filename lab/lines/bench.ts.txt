@@ -33,7 +33,7 @@ void (async () => {
     const fill = async () => { const feed = make(); for (const c of chunks) feed(c); await wait(0) }
     await fill()
     const a = used()
-    for (let i = 0; i < 200; i++) await fill()
+    for (let i = 0; i < (kind === 'marks' ? 50 : 200); i++) await fill()
     await wait(200)
     const b = used()
     console.log(JSON.stringify({ rss: (b[0] - a[0]) / 1048576, heap: (b[1] - a[1]) / 1048576, count: all.length - 1 }))

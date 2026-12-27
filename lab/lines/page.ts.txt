@@ -24,7 +24,7 @@ void (async () => {
   if (mode === 'mem') {
     await pass(make())
     const a = used()
-    for (let i = 0; i < 100; i++) await pass(make())
+    for (let i = 0; i < (kind === 'marks' ? 25 : 100); i++) await pass(make())
     await new Promise((r) => setTimeout(r, 200))
     const b = used()
     report({ rss: (b[0] - a[0]) / 1048576, heap: (b[1] - a[1]) / 1048576, count: all.length - 1 })

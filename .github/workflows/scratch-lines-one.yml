@@ -1,0 +1,39 @@
+# SCRATCH, never merged: one bench job of scratch-lines-go.yml.
+name: scratch lines one
+on:
+  workflow_call:
+    inputs:
+      runner: { type: string, required: true }
+      n: { type: string, required: true }
+permissions:
+  contents: read
+  actions: read
+jobs:
+  bench:
+    runs-on: ${{ inputs.runner }}
+    timeout-minutes: 180
+    defaults: { run: { shell: bash } }
+    env:
+      ORCA_BACKGROUND_LAUNCH: '1'
+      ORCA_TELEMETRY_DISABLED: '1'
+      DO_NOT_TRACK: '1'
+      GH_TOKEN: ${{ github.token }}
+      BENCH_RUN: 'BENCH_RUN_ID'
+    steps:
+      - run: git config --global core.autocrlf false
+      - uses: actions/checkout@v6
+        with: { persist-credentials: false, sparse-checkout: lab/lines }
+      - uses: actions/setup-node@v6
+        with: { node-version: 24.22.3 }
+      - run: |
+          set -euo pipefail
+          gh run download "$BENCH_RUN" -n "bench-${{ inputs.runner }}" -D dl; tar -C ~ -xzf dl/w.tar.gz
+          cp lab/lines/run.py ~/w/; cd ~/w; P=$(command -v python3 || command -v python)
+          $P run.py CPU_ROUNDS MEM_ROUNDS "bench-${{ inputs.runner }}-${{ inputs.n }}.json" base,same,fix
+      - uses: actions/upload-artifact@v7
+        with:
+          {
+            name: 'result-bench-${{ inputs.runner }}-${{ inputs.n }}',
+            path: '~/w/bench-*.json',
+            retention-days: 14
+          }

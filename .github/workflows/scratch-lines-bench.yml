@@ -5,7 +5,7 @@ on:
     branches: [nwparker/scratch-lines-bench]
 permissions:
   contents: read
-concurrency: { group: scratch-lines-bench, cancel-in-progress: true }
+concurrency: { group: scratch-lines-bench2, cancel-in-progress: true }
 env:
   ORCA_BACKGROUND_LAUNCH: '1'
   ORCA_TELEMETRY_DISABLED: '1'
@@ -47,5 +47,6 @@ jobs:
       - name: The fix's programs run (no numbers kept)
         run: cd ~/w; P=$(command -v python3 || command -v python); $P run.py 1 1 fix.json fix; rm fix.json
       - name: Noise between identical builds
+        if: matrix.runner == 'macos-15'
         run: |
-          cd ~/w; P=$(command -v python3 || command -v python); date; $P run.py 12 2 noise.json base,same; date; $P -I pilot.py noise.json
+          cd ~/w; P=$(command -v python3 || command -v python); date; $P run.py 12 1 noise.json base,same; date; $P -I pilot.py noise.json

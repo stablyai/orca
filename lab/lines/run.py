@@ -31,7 +31,7 @@ def one(runtime, arm, mode, kind):
         if p.returncode:
             raise SystemExit(f'{runtime} {arm}: exit {p.returncode} {p.stderr[-600:]}')
         x = json.loads(p.stdout)
-    assert x.get('ok') or x.get('count') == (100 if runtime == 'page' else 200), (runtime, arm, x)
+    assert x.get('ok') or x.get('count') == (100 if runtime == 'page' else 200) // (4 if kind == 'marks' else 1), (runtime, arm, x)
     return x
 
 

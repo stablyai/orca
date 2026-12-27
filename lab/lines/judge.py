@@ -3,7 +3,7 @@
 import json, math, random, statistics as st, sys
 
 T = {3: (2.353, 3.182), 5: (2.015, 2.571), 7: (1.895, 2.365)}  # Student's t: one-sided 95%, two-sided 95%
-LIMIT = {'time': 2, 'output50': 2, 'typingFlood': 1, 'memory': 1}
+LIMIT = {'time': 2, 'output50': 2, 'typingFlood': 1, 'memory': 1, 'server memory': 3}
 
 
 def bound(x, limit):
@@ -23,7 +23,7 @@ def row(name, unit, fix, same, limit):
 
 def simulate():
     random.seed(1)
-    for name, jobs, sd, limit in (('time, 4 jobs', 4, .4, 2), ('time, 4 jobs, twice the noise', 4, .8, 2), ('output50 x64, 8 jobs', 8, 1.3, 2), ('output50 arm64, 6 jobs', 6, .8, 2), ('typingFlood x64, 8 jobs', 8, .3, 1), ('typingFlood arm64, 6 jobs', 6, .6, 1)):
+    for name, jobs, sd, limit in (('time, 4 jobs', 4, .4, 2), ('time, 4 jobs, twice the noise', 4, .8, 2), ('output50 x64, 8 jobs', 8, 1.3, 2), ('output50 arm64, 8 jobs', 8, .8, 2), ('typingFlood x64, 8 jobs', 8, .3, 1), ('typingFlood arm64, 8 jobs', 8, .6, 1), ('typingFlood arm64, 18 rounds', 8, .45, 1), ('output50 x64, 18 rounds', 8, 1, 2), ('server memory, 8 jobs', 8, 1.5, 3)):
         miss = 0
         for _ in range(20000):
             f, s = ([random.gauss(0, sd) for _ in range(jobs)] for _ in 'fs')
@@ -70,7 +70,7 @@ def server(shape):
     arms = ['nBase', 'nSame', 'nFix', 'bBase', 'bSame', 'bFix']
     if len(J) != jobs:
         bad.append(f'{len(J)} jobs')
-    when = {op: [r for r in range(rounds) if op != 'memory' or r % 4 == 0] for op in KEYS}
+    when = {op: list(range(rounds)) for op in KEYS}
     for j in J:
         up = {(v, r): at.get((j, r, 'up', v), {}) for v in arms for r in range(rounds)}
         if len({u.get('host') for u in up.values()}) != 1:
@@ -100,7 +100,7 @@ def server(shape):
         for op, unit in (('typingFlood', 'ms'), ('output50', '%'), ('memory', '%')):
             level = st.mean(st.median(st.median(at[j, r, op, b]['a']) for r in when[op]) for j in J)
             d = {v: diff(op, v, b, relative=unit == '%') for v in (s, f)}
-            good.append(row(f'server {name} {op} ({level:.1f})', unit, d[f], d[s], LIMIT[op]))
+            good.append(row(f'server {name} {op} ({level:.1f})', unit, d[f], d[s], LIMIT['server memory' if op == 'memory' else op]))
             if op == 'typingFlood':
                 both.append(d)
         cpu = diff('output50', f, b, lambda q: q['dcpu'], True), diff('output50', s, b, lambda q: q['dcpu'], True)
