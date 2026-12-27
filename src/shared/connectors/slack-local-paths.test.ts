@@ -213,7 +213,9 @@ describe('redactLocalPaths with spaced folders in bare prose', () => {
     ['cp /Users/ada/a.txt /Users/ada/b.txt', 'cp a.txt b.txt'],
     ['/Users/ada/repo origin/main is ahead', 'repo origin/main is ahead'],
     ['/tmp/a.txt src/x.ts', 'a.txt src/x.ts'],
-    ['/Users/ada/a.txt and/or more', 'a.txt and/or more']
+    ['/Users/ada/a.txt and/or more', 'a.txt and/or more'],
+    ['at /Users/ada/auth.ts:42 Login/logout', 'at auth.ts:42 Login/logout'],
+    ['cat /Users/ada/app.properties Docs/guide.md', 'cat app.properties Docs/guide.md']
   ])('drops the folders and keeps the words around them %#', (input, expected) => {
     expect(redactLocalPaths(input)).toBe(expected)
   })

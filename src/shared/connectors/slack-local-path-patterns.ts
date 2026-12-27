@@ -29,8 +29,8 @@ const LOCAL_ROOT = String.raw`(?:${FILE_ROOT})?(?:${HOME}|\/(?:${USERS}|${HOME_D
 const WSL_PART = String.raw`[^\s,<>\[\]{}\x60"'|*]{1,4096}`
 const WSL_PATH = String.raw`${WSL_DISTRO}${END}(?:[\\/]${WSL_PART}(?: {1,64}(?!${URL_SCHEME})${WSL_PART}(?=[\\/]))*)*[\\/]?`
 const PATH_CHAR = String.raw`[^\s()<>\[\]{}\x60"'|*]`
-// Prose follows bare paths, so only a capitalised word before a separator continues one, never after a file extension.
-const FOLDER_SPACE = String.raw`(?<=[\p{L}\p{N}_-])(?<!\.[\p{L}\p{N}]{1,8}) (?=\p{Lu}\p{Ll}[^\s\\/:()<>\[\]{}\x60"'|*]*[\\/])`
+// Prose follows bare paths, so only a capitalised word before a separator continues one, never after a file extension or line number.
+const FOLDER_SPACE = String.raw`(?<=[\p{L}\p{N}_-])(?<!\.[\p{L}\p{N}_-]{1,32}|[:#][LC\d:-]{1,32}) (?=\p{Lu}\p{Ll}[^\s\\/:()<>\[\]{}\x60"'|*]*[\\/])`
 const PATH_CHARS = String.raw`(?:${PATH_CHAR}(?:${PATH_CHAR}|${FOLDER_SPACE}){0,4095})?`
 // CommonMark-style: one level of balanced brackets in a label (with backslash escapes), parentheses in a destination.
 const LABEL_ATOM = String.raw`(?:\\[^\n]|[^\\[\]\n])`
