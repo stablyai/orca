@@ -65,7 +65,13 @@ export function UsageRow({
   const intlLocale = useIntlLocale()
   const sections = usedSections(p, t)
   const showSpend = isSpendWithoutLimit(p.extraUsage)
-  const hasUsage = sections.length > 0 || Boolean(p.prepaidBalance) || showSpend
+  // A credits-only reading (CodeBuddy) has no windows; its balance is the row's value.
+  const showCreditsOnly =
+    p.extraUsage?.unit === 'credits' &&
+    p.extraUsage.enabled &&
+    sections.length === 0 &&
+    !p.prepaidBalance
+  const hasUsage = sections.length > 0 || Boolean(p.prepaidBalance) || showSpend || showCreditsOnly
   const name = getUsageRowProviderName(p)
   const plan = formatPlanLabel(p.planType, p.provider)
   const isCompact = mode === 'compact'
@@ -171,7 +177,7 @@ export function UsageRow({
                 {soonestReset}
               </span>
             ) : null}
-            {showSpend ? (
+            {showSpend || showCreditsOnly ? (
               <span className="ml-auto shrink-0 text-[12px] font-medium tabular-nums">
                 {formatCompactExtraUsage(p.extraUsage, t)}
               </span>

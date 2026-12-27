@@ -63,7 +63,8 @@ export function UsageRosterRowSummary({
   const intlLocale = useIntlLocale()
   const headline = getUsageHeadlineSection(p, t)
   const showSpend = isSpendWithoutLimit(p.extraUsage)
-  if (!headline && (p.prepaidBalance || showSpend)) {
+  const showCredits = p.extraUsage?.unit === 'credits' && p.extraUsage.enabled
+  if (!headline && (p.prepaidBalance || showSpend || showCredits)) {
     const scoped = showSpend ? getTopScopedSection(p, t) : null
     return (
       <span className="ml-auto flex shrink-0 items-center gap-2">
