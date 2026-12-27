@@ -115,6 +115,7 @@ export function UsageTrendChart({
   accountRowIds,
   pausedAccountIds,
   highlightedAccountId = null,
+  onHoverAccount,
   ariaLabel
 }: {
   trend: UsageWindowTrend
@@ -122,6 +123,7 @@ export function UsageTrendChart({
   accountRowIds?: readonly string[]
   pausedAccountIds?: ReadonlySet<string>
   highlightedAccountId?: string | null
+  onHoverAccount?: (accountId: string | null) => void
   ariaLabel: string
 }): React.JSX.Element {
   const t = useTranslate()
@@ -292,6 +294,24 @@ export function UsageTrendChart({
             style={{ opacity: hasHighlight ? 0.45 : singlePaused ? 0.6 : 1 }}
           />
         ) : null}
+        {/* Drawn apart from the lines, whose order changes as one is pointed at. */}
+        {onHoverAccount
+          ? accountLines.map((line) =>
+              line.solidPoints.length > 1 ? (
+                <path
+                  key={line.id}
+                  data-usage-trend-hit={line.id}
+                  d={pointsPath(line.solidPoints)}
+                  fill="none"
+                  stroke="transparent"
+                  strokeWidth={10}
+                  pointerEvents="stroke"
+                  onMouseEnter={() => onHoverAccount(line.id)}
+                  onMouseLeave={() => onHoverAccount(null)}
+                />
+              ) : null
+            )
+          : null}
         <UsageTrendResetMarkers
           resets={trend.resets}
           xOf={xOf}
@@ -305,7 +325,7 @@ export function UsageTrendChart({
           onHover={setHoverReset}
         />
         {hovered && hoveredX !== null ? (
-          <>
+          <g pointerEvents="none">
             <line
               x1={hoveredX}
               y1={PAD_T}
@@ -323,7 +343,7 @@ export function UsageTrendChart({
                 className={`${mainFillClass} stroke-popover`}
               />
             ) : null}
-          </>
+          </g>
         ) : null}
         <UsageTrendAxisLabels
           ticks={usageTrendDayTicks(trend.startMs, trend.endMs).map((tMs) => ({

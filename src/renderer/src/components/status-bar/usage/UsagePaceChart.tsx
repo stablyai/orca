@@ -19,11 +19,13 @@ export function UsagePaceChart({
   trend,
   accountRowIds,
   highlightedAccountId = null,
+  onHoverAccount,
   ariaLabel
 }: {
   trend: UsageWindowTrend
   accountRowIds?: readonly string[]
   highlightedAccountId?: string | null
+  onHoverAccount?: (accountId: string | null) => void
   ariaLabel: string
 }): React.JSX.Element {
   const t = useTranslate()
@@ -107,6 +109,8 @@ export function UsagePaceChart({
                         ]
                       }
                       style={{ opacity: dimmed ? 0.25 : 1 }}
+                      onMouseEnter={() => onHoverAccount?.(seg.id)}
+                      onMouseLeave={() => onHoverAccount?.(null)}
                     />
                   )
                 })
