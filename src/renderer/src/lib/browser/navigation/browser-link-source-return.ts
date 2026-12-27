@@ -43,7 +43,7 @@ function followLinkTab(state: AppState): void {
   const focused = tab !== undefined && focusedTabId(state, worktreeId) === tab.id
   if (focused && state.activeWorktreeId === worktreeId) {
     opened.wasFocused = true
-  } else if (!tab || wasFocused) {
+  } else if (!tab || wasFocused || state.activeWorktreeId !== worktreeId) {
     forget()
     const closed = !tab && wasFocused && state.activeWorktreeId === worktreeId
     const source = closed
