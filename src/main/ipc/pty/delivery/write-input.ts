@@ -7,16 +7,16 @@ import { isPtyWriteUnavailableError } from '../../../providers/pty/write-unavail
 import {
   isTerminalInputTooLargeWithDeferredMeasurement,
   iterateTerminalInputChunks
-} from '../../../../shared/terminal/input/terminal-input'
+} from '#shared/terminal/input/terminal-input'
 import { ptyOwnership } from '../../../providers/pty/ownership-state'
 import { tryGetProviderForPty } from '../../../providers/pty/registry'
-import { LOCAL_EXECUTION_HOST_ID } from '../../../../shared/execution-host/execution-host'
-import type { TerminalInputKind } from '../../../../shared/terminal/input/terminal-input-kind'
+import { LOCAL_EXECUTION_HOST_ID } from '#shared/execution-host/execution-host'
+import type { TerminalInputKind } from '#shared/terminal/input/terminal-input-kind'
 import { interactiveOutputCharsByPty, lastInputAtByPty } from './visibility-state'
 import {
   isSettledWrite,
   type WriteSettlement
-} from '../../../../shared/terminal/pty/lifecycle/pty-write-settlement'
+} from '#shared/terminal/pty/lifecycle/pty-write-settlement'
 import { windowHearsPty } from '../../../runtime/client/events/window-relay-guard'
 
 export type PtyWritePayload = {

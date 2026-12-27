@@ -16,9 +16,9 @@ import { OrcadInstanceLockError } from './orcad-data-root-privacy'
 import {
   readNodeFileSyncWithinLimit,
   readNodeFileWithinLimit
-} from '../../../shared/file-content/node-bounded-file-reader'
-import { isFileMissing } from '../../../shared/errors/errno-code'
-import { errorMessage } from '../../../shared/errors/error-message'
+} from '#shared/file-content/node-bounded-file-reader'
+import { isFileMissing } from '#shared/errors/errno-code'
+import { errorMessage } from '#shared/errors/error-message'
 
 export const MAX_ORCAD_LOCK_BYTES = 64 * 1024
 // Serialize recovery so reclaimers cannot displace newly published live locks.

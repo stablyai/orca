@@ -1,5 +1,5 @@
 /** Reuse probing, opportunistic orphan-stage sweeping, and lock-release tracking for staged remote orcad installs. */
-import type { NodeRuntimeTarget } from '../../../shared/node-runtime/node-runtime-pin'
+import type { NodeRuntimeTarget } from '#shared/node-runtime/node-runtime-pin'
 import {
   execCommand,
   isSshCommandExitError,

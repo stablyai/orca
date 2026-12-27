@@ -1,6 +1,6 @@
-import type { RuntimeMetadata } from '../../../../shared/remote-runtime/bootstrap/runtime-bootstrap'
+import type { RuntimeMetadata } from '#shared/remote-runtime/bootstrap/runtime-bootstrap'
 import { BrowserError } from '../../../browser/browser-error'
-import { isPlainRecord } from '../../../../shared/validation/plain-record'
+import { isPlainRecord } from '#shared/validation/plain-record'
 
 type SidecarRequest = (m: RuntimeMetadata, method: string, params: unknown) => Promise<unknown>
 const readDefaultId = (r: unknown): string | null => {

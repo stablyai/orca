@@ -5,10 +5,10 @@ import { randomUUID } from 'node:crypto'
 import { mkdir, readFile, rm, writeFile } from 'node:fs/promises'
 import { dirname } from 'node:path'
 import { z } from 'zod'
-import { lazyZodSchema } from '../../../shared/schema/lazy-zod-schema'
+import { lazyZodSchema } from '#shared/schema/lazy-zod-schema'
 import { isDeepStrictEqual } from 'node:util'
-import { MCP_FILE_AGENTS } from '../../../shared/mcp-servers/mcp-servers'
-import { renameFileWithWindowsRetryAsync } from '../../../shared/file-write/windows-retry-file-operations'
+import { MCP_FILE_AGENTS } from '#shared/mcp-servers/mcp-servers'
+import { renameFileWithWindowsRetryAsync } from '#shared/file-write/windows-retry-file-operations'
 
 const FileRecordSchema = lazyZodSchema(() =>
   z.object({

@@ -1,4 +1,4 @@
-import { formatFileSize } from '../../../shared/text/format-bytes'
+import { formatFileSize } from '#shared/text/format-bytes'
 
 /** Read the shared GNU/BSD/BusyBox df -Pk available-KB column. */
 export function dfAvailableKb(line: string | undefined): number | null {
