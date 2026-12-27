@@ -6,7 +6,9 @@ import process from 'node:process'
 import { setTimeout as delay } from 'node:timers/promises'
 import { getAppEnvironment } from '#shared/app-lifecycle/app-environment'
 import { errorMessage } from '#shared/errors/error-message'
+import { runProcess } from '@orca/process-host'
 import { renameWithWindowsRetry } from '../../filesystem/windows-rename-retry'
+import { windowsDiscovery } from '../../worker-thread-child-process/windows-discovery'
 import { daemonHostStagingName } from '../executable-host/windows/daemon-host-reclaim'
 import { getDaemonHostRootDir } from '../executable-host/windows/daemon-host-relocation'
 
@@ -17,6 +19,7 @@ const HASH_CHUNK_BYTES = 1024 * 1024
 const BACKGROUND_CHUNK_PAUSE_MS = 10
 /** Lets the window and the first terminals settle before the copy competes for disk and antivirus. */
 const BACKGROUND_START_DELAY_MS = 15_000
+const FIRST_RUN_TIMEOUT_MS = 30_000
 
 let preparing: Promise<string | null> | null = null
 let backgroundScheduled = false
@@ -65,6 +68,18 @@ async function hashSettledFile(
   return after.full === before.full ? { sha256: hash.digest('hex'), ...after } : null
 }
 
+/** Antivirus holds a new program's first start for seconds, so that start happens here and not under a terminal. */
+async function runsOnce(copy: string): Promise<boolean> {
+  // The worker's launcher: starting a process blocks its thread for the whole scan.
+  const result = await (windowsDiscovery?.runVersion ?? runProcess)({
+    program: copy,
+    args: ['--version'],
+    timeoutMs: FIRST_RUN_TIMEOUT_MS,
+    maxOutputBytes: 4_096
+  })
+  return result.code === 0 && !result.timedOut
+}
+
 async function prepareCopy(source: string, pauseMs: number): Promise<string | null> {
   const installed = await hashSettledFile(source, pauseMs)
   if (!installed) {
@@ -89,6 +104,9 @@ async function prepareCopy(source: string, pauseMs: number): Promise<string | nu
         return null
       }
       await renameWithWindowsRetry(staged, copy)
+    }
+    if (!(await runsOnce(copy))) {
+      return null
     }
     const published = await describeFile(copy)
     if (published.content !== verified.content) {
