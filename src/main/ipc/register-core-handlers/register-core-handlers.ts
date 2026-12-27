@@ -133,7 +133,7 @@ export async function registerCoreHandlers(
     )
     registerLazyAccountAndDiagnosticIpcHandlers(rateLimits)
     registerLazyRateLimitHandlers(rateLimits, codexAccounts, () => store.getSettings())
-    registerGitHubHandlers(store, stats, runtime)
+    registerGitHubHandlers(store, stats, runtime.parts.events)
     registerLazyGitLabHandlers(store)
     registerLazySecondaryIpcHandlers(store, stats, runtime, keybindings)
     registerLazyLinearHandlers()

@@ -86,7 +86,7 @@ export async function buildRuntimePtySpawnOptions(
   ctx.applyTeamRules = launch.applyTeamRules
   ctx.env = launch.env
   if (launch.env) {
-    ctx.deps.runtime?.claudeTeamLeads.shareLeadMcpEnv(launch.env)
+    ctx.deps.runtime?.parts.crew.claudeTeamLeads.shareLeadMcpEnv(launch.env)
   }
   ctx.launchCommand = launch.launchCommand
   ctx.terminalMcp = launch.terminalMcp

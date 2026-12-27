@@ -178,7 +178,7 @@ async function launchWorkerAgent(
         args.onStage(stage === 'worktree_create' ? 'worktree_create' : 'terminal_create'),
       workspaces: {
         createRecoveryShell: async (worktreeId) => {
-          const shell = await args.runtime.createTerminal(`id:${worktreeId}`, {
+          const shell = await args.runtime.parts.launches.createTerminal(`id:${worktreeId}`, {
             surfaceOwner: false
           })
           args.effects.push({

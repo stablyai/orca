@@ -11,8 +11,8 @@ import type {
   CreateWorktreeResult
 } from '../../../../shared/worktree/create-types'
 import type { Worktree } from '../../../../shared/worktree/types'
-import type { OrcaRuntimeService } from '../../../runtime/orca-runtime'
 import { appendWorktreeTerminalFailure } from '../../../runtime/workspaces/startup/worktree-terminal-start-warning'
+import type { TerminalLaunchesPart } from '../../../runtime/terminal/launch/terminal-launches-part'
 import type { LocalWorktreeCreate } from './local-create-context'
 import type { PreparedLocalSetup } from './local-create-setup'
 
@@ -42,7 +42,7 @@ export async function startLocalCreateTerminals(
 ): Promise<StagedStartupResult> {
   const stagedStartup = await timing.time('spawn_startup_terminal', () =>
     spawnLocalStartupAndSetupTerminals({
-      runtime,
+      launches: runtime.parts.launches,
       worktree,
       startup: args.startup,
       setup,
@@ -70,7 +70,7 @@ export async function startLocalCreateTerminals(
 }
 
 async function spawnLocalStartupAndSetupTerminals(args: {
-  runtime: OrcaRuntimeService
+  launches: Pick<TerminalLaunchesPart, 'createTerminal' | 'getSetupTerminalTitle'>
   worktree: Worktree
   startup: CreateWorktreeArgs['startup']
   setup: CreateWorktreeResult['setup']
@@ -79,7 +79,7 @@ async function spawnLocalStartupAndSetupTerminals(args: {
   /** An automation's create is background work: its terminals never start a stopped WSL distro. */
   automationCreate: boolean
 }): Promise<StagedStartupResult> {
-  const { runtime, worktree, startup, defaultTabs, createdWithAgent } = args
+  const { launches, worktree, startup, defaultTabs, createdWithAgent } = args
   const userAct = args.automationCreate ? {} : { wslUserAct: true as const }
   let { setup } = args
   if (!startup || defaultTabs?.tabs.length) {
@@ -115,7 +115,7 @@ async function spawnLocalStartupAndSetupTerminals(args: {
 
   try {
     // Git add and metadata registration must finish before runtime PTYs can safely resolve this workspace.
-    const terminal = await runtime.createTerminal(
+    const terminal = await launches.createTerminal(
       `id:${worktree.id}`,
       {
         command: sequencedStartup.command,
@@ -155,10 +155,10 @@ async function spawnLocalStartupAndSetupTerminals(args: {
           ),
           setup.shell
         )
-      await runtime.createTerminal(
+      await launches.createTerminal(
         `id:${worktree.id}`,
         {
-          title: runtime.getSetupTerminalTitle(),
+          title: launches.getSetupTerminalTitle(),
           command: setupCommand,
           env: setup.envVars,
           activate: false,

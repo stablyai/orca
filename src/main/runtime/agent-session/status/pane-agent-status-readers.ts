@@ -120,7 +120,8 @@ export function createPaneAgentStatusReaders(
       getRespawnedAt,
       getLastInputAt: (ptyId) => records.terminalRunFacts.readLastInputAt(ptyId),
       getLifecycle: (ptyId) => input().agentPromptLifecycles.get(ptyId),
-      getStatusSnapshot: (handle, ptyId) => terminalAgentStatus.getSnapshot(handle, ptyId)
+      getBlockedSnapshot: (handle, ptyId, agent) =>
+        terminalAgentStatus.getBlockedSnapshot(handle, ptyId, agent)
     },
     ptyHookRows
   )

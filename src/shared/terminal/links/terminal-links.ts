@@ -234,7 +234,7 @@ function detectLocalPathLinks(
 export type TerminalFileLinkReadings = {
   /** Paths as written: markdown destinations, file URIs, unspaced paths, bare filenames. */
   links: ParsedTerminalFileLink[]
-  /** A path continued across the following words or cut before glued prose; act on one only after the host finds it exists. */
+  /** A path continued across the following words, cut before glued prose, or a Markdown destination with its backslashes kept; act on one only after the host finds it exists. */
   guesses: ParsedTerminalFileLink[]
   /** Guesses git printed relative to the repository root (diff headers, `{old => new}` renames), not the cwd. */
   repoRootGuesses: ParsedTerminalFileLink[]
@@ -265,6 +265,7 @@ export function extractTerminalFileLinkReadings(
   return {
     links: [...claimingLinks, ...bare.links].map(withLine).sort(byStart),
     guesses: [
+      ...markdown.guesses,
       ...spacedPaths,
       ...bare.guesses,
       ...quotedPathLinks(quoted, remote, {

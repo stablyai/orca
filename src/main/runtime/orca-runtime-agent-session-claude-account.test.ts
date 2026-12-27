@@ -61,9 +61,13 @@ describe('agent session operations with a Claude account', () => {
       .spyOn(runtime.parts.launches, 'createTerminal')
       .mockResolvedValue(terminal())
     const id = operationId()
-    await runtime.createAgentSession(request(id, { agent: 'claude', claudeAccountId: 'acct-1' }))
+    await runtime.parts.launches.createAgentSession(
+      request(id, { agent: 'claude', claudeAccountId: 'acct-1' })
+    )
     await expect(
-      runtime.createAgentSession(request(id, { agent: 'claude', claudeAccountId: 'acct-2' }))
+      runtime.parts.launches.createAgentSession(
+        request(id, { agent: 'claude', claudeAccountId: 'acct-2' })
+      )
     ).rejects.toThrow('agent_session_operation_conflict')
     expect(createTerminal).toHaveBeenCalledOnce()
   })
@@ -73,8 +77,10 @@ describe('agent session operations with a Claude account', () => {
     const createTerminal = vi
       .spyOn(runtime.parts.launches, 'createTerminal')
       .mockResolvedValue(terminal())
-    await runtime.createAgentSession(request(operationId(), { claudeAccountId: 'acct-1' }))
-    await runtime.ensureAgentSession({
+    await runtime.parts.launches.createAgentSession(
+      request(operationId(), { claudeAccountId: 'acct-1' })
+    )
+    await runtime.parts.launches.ensureAgentSession({
       kind: 'explicit',
       worktree: 'id:worktree-1',
       agent: 'codex',

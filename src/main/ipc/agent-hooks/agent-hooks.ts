@@ -22,7 +22,7 @@ import { registerAgentStatusRowTeardownIpcHandlers } from './agent-status-row-te
 import { createAgentPaneAuthorityOwnership } from './agent-pane-authority-ownership'
 import {
   enrichAgentStatusIpcPayload,
-  type AgentStatusRuntimeEnrichment
+  type AgentStatusIpcRuntime
 } from '../../agent-hooks/observations/agent-status-ipc-boundary'
 import {
   withPinnedClaudeAccount,
@@ -61,7 +61,7 @@ function statusRowsForPanes(paneKeys: readonly unknown[]): AgentStatusIpcPayload
 // Startup auto-installs hooks; renderer removal would misleadingly revert on the next launch.
 export function registerAgentHookHandlers(
   ipc: AgentHookIpcRegistrar,
-  runtime?: AgentStatusRuntimeEnrichment &
+  runtime?: AgentStatusIpcRuntime &
     Partial<Pick<OrcaRuntimeService, 'resolveWorkspaceIdentity'>> &
     Partial<OwnerWindowAgentStatusRuntime>,
   dependencies: AgentHookHandlerDependencies = {}

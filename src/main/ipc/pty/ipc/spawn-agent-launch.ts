@@ -1,10 +1,10 @@
 import { randomUUID } from 'node:crypto'
 import { agentLaunchTokenFor } from '../../../agent-launch/agent-launch-token'
 import { beginPaneAgentLaunch } from '../../../agent-launch/pane-agent-launch-lifecycle'
-import type { OrcaRuntimeService } from '../../../runtime/orca-runtime'
+import type { TerminalLaunchesPart } from '../../../runtime/terminal/launch/terminal-launches-part'
 import { resolveEarlyPaneKey } from './spawn-begin'
 import type { PtyIpcSpawnState } from './spawn-state'
-import type { PtySpawnIpcArgs } from './spawn-types'
+import type { PtySpawnIpcArgs } from '../spawn/spawn-types'
 import { isLaunchConfigClaudeAccountId } from '#shared/claude/project-claude-account-preference'
 
 /** Keeps the pane's own account choice, such as a retry on the active account, over the plan. */
@@ -21,7 +21,7 @@ function withRequestedClaudeAccount(
 
 function withPlannedLaunch(
   args: PtySpawnIpcArgs,
-  planned: Awaited<ReturnType<OrcaRuntimeService['planAgentPaneLaunch']>>
+  planned: Awaited<ReturnType<TerminalLaunchesPart['planAgentPaneLaunch']>>
 ): PtySpawnIpcArgs {
   const {
     agentLaunch: _launch,
@@ -80,7 +80,11 @@ export async function planPaneAgentLaunch(ctx: PtyIpcSpawnState): Promise<void> 
       ctx.paneAgentLaunch = launch
     }
   })
-  const planned = await launch.runtime.planAgentPaneLaunch(worktree, options, sessionOptions)
+  const planned = await launch.runtime.parts.launches.planAgentPaneLaunch(
+    worktree,
+    options,
+    sessionOptions
+  )
   launch.launchRuntime = planned.launchRuntime
   ctx.startupFollowup = planned.startupFollowup
   ctx.launchSessionOptions = planned.appliedSessionOptions

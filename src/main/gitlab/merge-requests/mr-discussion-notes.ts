@@ -102,7 +102,7 @@ export async function fetchDiscussionComments(
   mrHeadSha?: Promise<string | undefined>
 ): Promise<MRComment[]> {
   const resource = type === 'mr' ? 'merge_requests' : 'issues'
-  const hostArgs = glabHostnameArgs(projectRef, connectionId)
+  const hostArgs = glabHostnameArgs(projectRef, repoPath, connectionId, localGitOptions)
   const options = glabProjectExecOptions(repoPath, projectRef, connectionId, localGitOptions)
   const [discussions, viewerUsername, headSha] = await Promise.all([
     fetchAllGitLabPages<GitLabRawDiscussion>(

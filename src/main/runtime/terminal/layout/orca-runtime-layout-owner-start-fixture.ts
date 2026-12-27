@@ -178,11 +178,11 @@ export async function setupTerminals(
       return { id, path, connectionId: null, repo: REPO, folderWorkspace: null }
     })
   })
-  const terminals: Awaited<ReturnType<typeof runtime.createTerminal>>[] = []
+  const terminals: Awaited<ReturnType<typeof runtime.parts.launches.createTerminal>>[] = []
   const worktreeOfTab = new Map<string, string>()
   for (const id of worktreeIds) {
     for (let index = 0; index < count; index += 1) {
-      const terminal = await runtime.createTerminal(`id:${id}`, {})
+      const terminal = await runtime.parts.launches.createTerminal(`id:${id}`, {})
       terminals.push(terminal)
       worktreeOfTab.set(terminal.tabId!, id)
     }

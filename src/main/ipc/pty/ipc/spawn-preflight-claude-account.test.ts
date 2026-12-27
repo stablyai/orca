@@ -5,7 +5,7 @@ import type { ClaudeProfileRouter } from '../../../claude-accounts/profiles/rout
 import { CLAUDE_PROFILE_POINTER_ENV } from '#shared/agent-accounts/claude/claude-profile-routing'
 import { preparePtyIpcSpawnPreflight } from './spawn-preflight'
 import { createPtyIpcSpawnState, type PtyIpcSpawnState } from './spawn-state'
-import type { PtySpawnIpcArgs, PtySpawnIpcDeps } from './spawn-types'
+import type { PtySpawnIpcArgs, PtySpawnIpcDeps } from '../spawn/spawn-types'
 
 vi.mock('electron', () => ({ app: { getPath: () => '/tmp', isPackaged: false } }))
 

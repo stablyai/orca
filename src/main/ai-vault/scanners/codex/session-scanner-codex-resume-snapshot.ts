@@ -5,7 +5,7 @@ import type { CodexSessionParseState } from './session-scanner-codex-parser'
 import { isPlainRecord } from '../../../../shared/validation/plain-record'
 
 // Bump when the Codex fold changes meaning, so older snapshots fall back to one full parse.
-const CODEX_SNAPSHOT_VERSION = 1
+const CODEX_SNAPSHOT_VERSION = 2
 
 type AccumulatorSnapshot = Omit<
   SessionAccumulator,
@@ -131,6 +131,12 @@ function readAccumulator(value: unknown, filePath: string): AccumulatorSnapshot 
     return null
   }
   const snapshot: AccumulatorSnapshot = {
+    sessionOrigin:
+      value.sessionOrigin === 'main' ||
+      value.sessionOrigin === 'orca' ||
+      value.sessionOrigin === 'codex'
+        ? value.sessionOrigin
+        : undefined,
     agent: 'codex',
     sessionId: value.sessionId,
     filePath,

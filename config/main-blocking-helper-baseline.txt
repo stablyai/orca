@@ -29,7 +29,7 @@
 8 src/main/agent-launch/trust/execution-host-workspace-trust.ts
 3 src/main/ai-vault-search/session-search-child-service.ts
 4 src/main/ai-vault-search/session-search-enablement.ts
-2 src/main/ai-vault-search/storage/session-search-schema.ts
+1 src/main/ai-vault-search/storage/session-search-schema.ts
 1 src/main/ai-vault-search/worker/session-search-worker-client.ts
 1 src/main/ai-vault/discovery/ai-vault-scan-roots.ts
 1 src/main/ai-vault/discovery/session-scanner-agent-sources.ts
@@ -135,8 +135,6 @@
 1 src/main/browser-passwords/browser-password-vault-file.ts
 4 src/main/browser/agent-browser/helper-process/agent-browser-helper-process.ts # moved from agent-browser-bridge-execution.ts, -lifecycle.ts and -state.ts
 2 src/main/browser/agent-browser/session-lifecycle/agent-browser-session-reset.ts
-2 src/main/browser/client-hosts/leases/browser-host-client-identity.ts
-1 src/main/browser/client-hosts/lifecycle/browser-client-host-id.ts
 3 src/main/browser/cookies/browser-cookie-import.ts
 12 src/main/browser/cookies/chromium/chromium-cookie-snapshot.ts
 2 src/main/browser/cookies/chromium/finalize-import.ts
@@ -1572,8 +1570,8 @@
 2 src/main/startup/main-process-observers.ts
 1 src/main/startup/main-process-preflight-failure.ts
 24 src/main/startup/main-process-preflight.ts # set Wayland GPU switches before app readiness using the i915 probe; +1 one-shot startup captureBackendBootstrap desktop-core-owner resolution
-11 src/main/startup/main-process-ready-backend.ts # one-shot startup foundation + linux realtime scheduling guard + desktop-core-owner ready/quit/unavailable lifecycle hooks for backend-owned desktop mode
-13 src/main/startup/main-process-ready-foundation.ts
+10 src/main/startup/main-process-ready-backend.ts # one-shot startup foundation + linux realtime scheduling guard + desktop-core-owner ready/quit/unavailable lifecycle hooks for backend-owned desktop mode
+12 src/main/startup/main-process-ready-foundation.ts
 2 src/main/startup/main-process-ready-runtime.ts
 2 src/main/startup/main-process-ready.ts # one-shot startup dispatch to initializeBackendOwnedMainProcessReady, initializeMainProcessI18nAndMenu, and Windows signing-bridge one-hop startup (#66318)
 1 src/main/startup/main-window/main-process-i18n-menu.ts
