@@ -1,3 +1,5 @@
+import { isBotGroupMemberSession } from '#shared/bots/groups/bot-group'
+import { agentActionSender } from '@/lib/workspace/ownership/owner-agent-action'
 import { sessionOpenDeps } from '@/lib/agent-session/open/session-open-deps'
 import {
   activateAiVaultStructuredSession,
@@ -115,6 +117,17 @@ export async function openOrchestrationWorker(
     return false
   }
   if (worker.host !== 'remote' && worker.chatSessionId && worker.worktreeId) {
+    // Only the owning window can see the tab published by a local reveal.
+    if (target.kind === 'local' && !isBotGroupMemberSession(worker.chatSessionId)) {
+      const send = agentActionSender(
+        worker.worktreeId,
+        LOCAL_EXECUTION_HOST_ID,
+        worker.chatSessionId
+      )
+      if (send) {
+        return send({ action: 'view-worker', sessionId: worker.chatSessionId })
+      }
+    }
     return activateAiVaultStructuredSession(
       { structuredSession: { workspaceId: worker.worktreeId, sessionId: worker.chatSessionId } },
       signal

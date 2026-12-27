@@ -1,6 +1,7 @@
 import { launchSessionForkInWindow } from '@/components/terminal-pane/session-fork/terminal-agent-session-fork-launch'
 import { translate } from '@/i18n/i18n'
 import { startFixChecksAgent } from '@/lib/source-control/checks/fix-checks-agent-launch'
+import { activateAiVaultStructuredSession } from '@/lib/agent-session/open/activate-ai-vault-structured-session'
 import { openRunChat } from '@/components/automations/runs/automation-run-workspace-action'
 import { resumeAiVaultSessionInNewChat } from '@/lib/agent-session/resume/history/ai-vault-session-resume-in-chat-launch'
 import { activateAndRevealWorkspace } from '@/lib/workspace/activation/worktree-activation'
@@ -60,6 +61,14 @@ async function executeOwnerWindowAgentLaunch(
             launchSource: 'task_page'
           })
         }
+      }
+      if (payload.action === 'view-worker') {
+        void activateAiVaultStructuredSession(
+          { structuredSession: { workspaceId: worktreeId, sessionId: payload.sessionId } },
+          undefined,
+          { kind: 'local' }
+        )
+        return { ok: true }
       }
       if (payload.action === 'resume') {
         void resumeAiVaultSessionInNewChat(
