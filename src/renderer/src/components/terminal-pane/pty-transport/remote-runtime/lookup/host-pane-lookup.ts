@@ -78,7 +78,7 @@ export class HostPaneLookup {
     )
   }
 
-  /** The host's tabs as they are from now on: a listing that began earlier cannot prove that a pane is gone (#20923). */
+  /** The host's tabs as they are from now on: a listing that began earlier cannot prove that a pane is gone (#20923). Not async: another promise step could let another event in between. */
   listTabs(
     worktreeId: string,
     call: HostCall,
