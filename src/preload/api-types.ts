@@ -1,3 +1,4 @@
+import type { botGroupJevApi } from './api/bot-group-jev-bridge'
 import type {
   AntigravityAccountsApi,
   ClaudeAccountsApi,
@@ -159,6 +160,7 @@ export type PreloadApi = {
   developerPermissions: DeveloperPermissionsApi
   computerUsePermissions: ComputerUsePermissionsApi
   shell: ShellApi
+  botGroupJev?: typeof botGroupJevApi
   botChanges: BotChangesApi
   googleSetup: GoogleSetupApi
   /** Desktop only: catches local loopback OAuth redirects and relays them to remote hosts. */

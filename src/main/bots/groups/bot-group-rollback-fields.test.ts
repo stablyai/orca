@@ -94,13 +94,45 @@ function room(question = 'q-1') {
 }
 
 describe('a rollback to a build that predates these fields', () => {
+  it('commits the sealed key with its settings and retires it with the room', () => {
+    const {
+      db,
+      group,
+      groups: { store }
+    } = room()
+    const replyMode = { kind: 'mentions' as const, smart: { 'remote:env-s:bot-0': 'build' } }
+    store.put({ ...group, replyMode }, 'first')
+    db.prepare(
+      "UPDATE bot_groups SET record = json_remove(record, '$.replyMode.smart', '$.sealedJevKey') WHERE id = ?"
+    ).run(group.id)
+    expect(store.get(group.id).replyMode).toEqual(replyMode)
+    expect(JSON.stringify(store.listing())).not.toContain('first')
+    expect(store.get(group.id)).not.toHaveProperty('sealedJevKey')
+    expect(store.smartReplyRoom(group.id).sealedKey).toBe('first')
+    store.put({ ...group, replyMode })
+    db.exec(
+      "CREATE TRIGGER refuse_change BEFORE UPDATE ON bot_groups BEGIN SELECT RAISE(ABORT,'refused'); END;"
+    )
+    expect(() => store.put({ ...group, revision: 2, replyMode }, 'second')).toThrow('refused')
+    expect(store.get(group.id).revision).toBe(1)
+    expect(store.smartReplyRoom(group.id).sealedKey).toBe('first')
+    db.exec('DROP TRIGGER refuse_change')
+    store.put(group)
+    expect(store.smartReplyRoom(group.id).sealedKey).toBeNull()
+    expect(store.get(group.id).replyMode).toEqual({ kind: 'mentions' })
+    store.put({ ...group, replyMode }, 'last')
+    store.deleteGroup(group.id)
+    store.put({ ...group, replyMode })
+    expect(store.smartReplyRoom(group.id).sealedKey).toBeNull()
+  })
+
   it('keeps the roster, remote answers and image refs an older build writes back without', () => {
     const { db, groups, group, posted, arrive } = room()
     arrive('q-1', 'Green on main.')
     remoteRoomMailArrived(groups, group.id)
     const image = { path: '/attachments/a.png', name: 'a.png', bytes: 3 }
     db.prepare(
-      `UPDATE bot_group_messages SET record = json_set(record, '$.images', json(?)) WHERE id = ?`
+      `UPDATE bot_group_messages SET record = json_set(record, '$.images', json(?), '$.smartRequestFingerprint', 'original') WHERE id = ?`
     ).run(JSON.stringify([image]), posted.id)
     const answered = groups.store.message(posted.id)!
 
@@ -118,9 +150,10 @@ describe('a rollback to a build that predates these fields', () => {
     ).run(group.id, strip(groupRecord.record, 'remoteMembers'))
     const record = db.prepare('SELECT record FROM bot_group_messages WHERE id = ?').get(posted.id)!
     db.prepare('UPDATE bot_group_messages SET record = ? WHERE id = ?').run(
-      strip(record.record, 'remoteAsks', 'images'),
+      strip(record.record, 'remoteAsks', 'images', 'smartRequestFingerprint'),
       posted.id
     )
+    expect(groups.store.message(posted.id)?.smartRequestFingerprint).toBe('original')
 
     expect(groups.store.get(group.id).remoteMembers).toEqual([ATLAS])
     expect(groups.store.message(posted.id)).toEqual(answered)

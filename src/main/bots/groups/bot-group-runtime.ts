@@ -252,7 +252,8 @@ export class BotGroupRuntime {
     }
     return group
   }
-  update = (input: z.infer<typeof BotGroupUpdate>) => updateBotGroup(this, input).then(this.named)
+  update = (input: z.infer<typeof BotGroupUpdate>, sealedKey?: string | null) =>
+    updateBotGroup(this, input, sealedKey).then(this.named)
   delete = (groupId: string) => deleteBotGroup(this, groupId)
   removeBot = (botId: string) => removeBotFromGroups(this, botId)
   send = (input: z.infer<typeof BotGroupSend>, options?: SendBotGroupMessageOptions) =>

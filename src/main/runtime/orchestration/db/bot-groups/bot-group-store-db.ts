@@ -28,6 +28,7 @@ export type BotGroupLatestOrder = { post: number } | { after: number; reply: num
 const KEPT_FIELDS = [
   ['bot_groups', 'remoteMembers'],
   ['bot_group_messages', 'images'],
+  ['bot_group_messages', 'smartRequestFingerprint'],
   ['bot_group_messages', 'remoteAsks'],
   ['bot_group_messages', 'mailFollowUp']
 ] as const
@@ -82,6 +83,23 @@ function indexRemoteAsks(db: Database.Database): boolean {
 
 function ensureBotGroupTables(db: Database.Database): boolean {
   db.exec(`CREATE TABLE IF NOT EXISTS bot_groups (id TEXT PRIMARY KEY, record TEXT NOT NULL);
+    CREATE TRIGGER IF NOT EXISTS bot_groups_keep_jev AFTER UPDATE OF record ON bot_groups
+      WHEN json_extract(NEW.record, '$.replyMode.kind') = 'mentions'
+        AND json_type(NEW.record, '$.sealedJevKey') IS NULL
+        AND json_type(OLD.record, '$.replyMode.smart') = 'object'
+        AND json_type(OLD.record, '$.sealedJevKey') = 'text'
+      BEGIN
+        UPDATE bot_groups SET record = json_set(record, '$.sealedJevKey', OLD.record -> '$.sealedJevKey')
+          WHERE id = NEW.id;
+      END;
+    CREATE TRIGGER IF NOT EXISTS bot_groups_keep_smart AFTER UPDATE OF record ON bot_groups
+      WHEN json_extract(NEW.record, '$.replyMode.kind') = 'mentions'
+        AND json_type(NEW.record, '$.replyMode.smart') IS NULL
+        AND json_type(OLD.record, '$.replyMode.smart') = 'object'
+      BEGIN
+        UPDATE bot_groups SET record = json_set(record, '$.replyMode.smart', OLD.record -> '$.replyMode.smart')
+          WHERE id = NEW.id;
+      END;
     CREATE TABLE IF NOT EXISTS bot_group_messages (
       sequence INTEGER PRIMARY KEY AUTOINCREMENT, id TEXT NOT NULL UNIQUE,
       group_id TEXT NOT NULL, record TEXT NOT NULL);
@@ -171,36 +189,75 @@ export class BotGroupRecordStore {
     return readRecords(this.db).filter((group) => 'anchorSessionId' in group)
   }
 
-  readBotGroupRecord(id: string): BotGroup | 'missing' | 'unreadable' {
+  private readStoredGroup(
+    id: string
+  ): { group: BotGroup; sealedKey: string | null } | 'missing' | 'unreadable' {
     const row = this.db.prepare('SELECT record FROM bot_groups WHERE id = ?').get(id)
     if (!row) {
       return 'missing'
     }
-    const group = BotGroupSchema.safeParse(parseRecord(row.record)).data
-    return group && group.id === id ? withoutClearedRoster(group) : 'unreadable'
+    const raw = parseRecord(row.record)
+    // The ciphertext is storage-only. Only schema-validated groups can leave the store.
+    const group = BotGroupSchema.safeParse(raw).data
+    if (!group || group.id !== id) {
+      return 'unreadable'
+    }
+    const sealedKey =
+      raw &&
+      typeof raw === 'object' &&
+      'sealedJevKey' in raw &&
+      typeof raw.sealedJevKey === 'string'
+        ? raw.sealedJevKey
+        : null
+    return { group: withoutClearedRoster(group), sealedKey }
+  }
+
+  readBotGroupRecord(id: string): BotGroup | 'missing' | 'unreadable' {
+    const stored = this.readStoredGroup(id)
+    return typeof stored === 'string' ? stored : stored.group
   }
 
   getBotGroup(id: string): BotGroup {
-    const group = this.readBotGroupRecord(id)
-    if (group === 'missing') {
+    return this.getSmartReplyRecord(id).group
+  }
+
+  getSmartReplyRecord(id: string): { group: BotGroup; sealedKey: string | null } {
+    const stored = this.readStoredGroup(id)
+    if (stored === 'missing') {
       throw new Error('Group not found.')
     }
-    if (group === 'unreadable') {
+    if (stored === 'unreadable') {
       throw new UnreadableBotGroupError('Could not verify the group record.')
     }
-    return group
+    return stored
   }
 
   botGroupExists(groupId: string): boolean {
     return this.db.prepare('SELECT 1 FROM bot_groups WHERE id = ?').get(groupId) !== undefined
   }
 
-  putBotGroup(group: BotGroup | LegacyBotGroup): void {
+  putBotGroup(group: BotGroup | LegacyBotGroup, sealedKey?: string | null): void {
+    // An omitted key preserves it on unrelated edits. Explicit null clears it atomically.
+    const sealedJevKey =
+      group.replyMode.kind === 'mentions' && group.replyMode.smart ? sealedKey : null
+    // Old hosts omit smart on rename. Only an explicit null means turn it off.
+    const replyMode =
+      group.replyMode.kind === 'mentions' && !group.replyMode.smart
+        ? { kind: 'mentions', smart: null }
+        : group.replyMode
     this.db
       .prepare(
         'INSERT INTO bot_groups(id, record) VALUES (?, ?) ON CONFLICT(id) DO UPDATE SET record = excluded.record'
       )
-      .run(group.id, JSON.stringify({ ...group, remoteMembers: group.remoteMembers ?? [] }))
+      .run(
+        group.id,
+        JSON.stringify({
+          ...group,
+          replyMode,
+          sealedJevKey,
+          remoteMembers: group.remoteMembers ?? []
+        })
+      )
   }
 
   deleteBotGroup(groupId: string): void {

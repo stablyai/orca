@@ -136,6 +136,8 @@ export const BotGroupMessageSchema = lazyZodSchema(() =>
       z.object({ kind: z.literal('bot'), id: z.string(), name: z.string() })
     ]),
     text: z.string(),
+    /** Identity of the original smart send, before the host inserted the selected mention. */
+    smartRequestFingerprint: z.string().optional(),
     /** Keep the sender's choice across remote delivery and pending-send recovery. */
     followUps: z.enum(['steer', 'queue']).optional().catch(undefined),
     images: z.array(BotGroupMessageImageSchema).optional(),

@@ -62,12 +62,14 @@ export const BotGroupReorder = lazyZodSchema(() =>
   GroupId.extend({ sidebarOrder: z.number().int().nonnegative() })
 )
 
+export const BOT_GROUP_TEXT_LIMIT = 100_000
+
 export const BotGroupSend = lazyZodSchema(() =>
   Revision.extend({
     threadId: Room.shape.threadId,
     messageId: z.string().uuid(),
     followUps: z.enum(['steer', 'queue']).optional(),
-    text: z.string().trim().max(100_000),
+    text: z.string().trim().max(BOT_GROUP_TEXT_LIMIT),
     images: z
       .array(z.string().min(1).max(4096))
       .max(AGENT_SESSION_MESSAGE_IMAGE_MAX_COUNT, 'Group messages take up to 20 images.')
@@ -77,6 +79,26 @@ export const BotGroupSend = lazyZodSchema(() =>
     'Message text or image is required.'
   )
 )
+
+export const BotGroupSmartSettings = lazyZodSchema(() =>
+  Revision.extend({
+    topics: z.record(z.string(), z.string().trim().max(160)),
+    key: z
+      .string()
+      .trim()
+      .min(1)
+      .max(512)
+      .regex(/^[\x21-\x7e]+$/)
+      .nullish()
+  }).strict()
+)
+export type BotGroupSmartSettings = z.infer<typeof BotGroupSmartSettings>
+
+/** Only a text send from the group's own desktop is eligible for provider selection. */
+export const BotGroupSmartSend = lazyZodSchema(() =>
+  BotGroupSend.safeExtend({ expectedRecipient: z.string().min(1).optional() }).strict()
+)
+export type BotGroupSmartSend = z.infer<typeof BotGroupSmartSend>
 
 export const BotGroupStop = lazyZodSchema(() =>
   Room.extend({ botId: z.string().min(1).optional() })

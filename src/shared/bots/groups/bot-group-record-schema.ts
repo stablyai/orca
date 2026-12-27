@@ -20,7 +20,11 @@ export const BotGroupReplyMode = lazyZodSchema(() =>
   z.discriminatedUnion('kind', [
     z.object({ kind: z.literal('bot'), botId: z.string().min(1) }),
     z.object({ kind: z.literal('all') }),
-    z.object({ kind: z.literal('mentions') })
+    z.object({
+      kind: z.literal('mentions'),
+      // Older clients keep requiring mentions. Only the desktop composer adds a smart address.
+      smart: z.record(z.string(), z.string().max(160)).optional().catch(undefined)
+    })
   ])
 )
 
