@@ -9039,6 +9039,7 @@
           "incomplete": "Yükleme tamamlanmadı."
         },
         "managedRemoval": {
+          "hostOwns": "Bu beceriyi artık {{distro}} ana makinesi yönetiyor. Oradan kaldırın.",
           "removed": "{{removed}} kaldırıldı.",
           "removedPreserved_other": "{{removed}} kaldırıldı · değiştirilmiş {{count}} beceri korundu.",
           "removedPreserved_one": "{{removed}} kaldırıldı · değiştirilmiş {{count}} beceri korundu."

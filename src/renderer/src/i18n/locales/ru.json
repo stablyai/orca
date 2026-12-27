@@ -9465,6 +9465,7 @@
           "incomplete": "Установка не завершена."
         },
         "managedRemoval": {
+          "hostOwns": "Этим навыком теперь управляет хост {{distro}}. Удалите его там.",
           "removed": "Удалено: {{removed}}.",
           "removedPreserved_one": "Удалено: {{removed}} · {{count}} изменённый навык сохранён.",
           "removedPreserved_other": "Удалено: {{removed}} · {{count}} изменённого навыка сохранено.",

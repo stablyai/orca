@@ -2,6 +2,10 @@ import { dirname, join } from 'node:path'
 import { detectInstalledAgentsWithShellPathHydration } from '../../../preflight/installed-agent-detection'
 import { listManagedSkillInstalls } from '../../../skills/transaction-state/skill-install-provenance'
 import { blockedWslDistroForPath } from '../../../wsl/filesystem/wsl-path-blocked-distro'
+import {
+  assertWindowsOwnsWslSkill,
+  settleSkillReceiptsWithHosts
+} from '../../../skills/host-takeover/wsl-host-skill-takeover'
 import { WslSkillInstallFilesystem } from '../../../skills/filesystem/skill-wsl-install-filesystem'
 import { nativeSkillInstallFilesystem } from '../../../skills/filesystem/skill-install-filesystem'
 import {
@@ -53,6 +57,15 @@ export class RuntimeSkillInstallQueries extends RuntimeSkillInstallCommands {
   async removeSharedSkillInstallRequest(request: SkillRemoveRequest) {
     await this.refuseSshDestination(request.destination)
     await this.host.skillTransactionRecovery
+    const { destination } = request
+    if (destination.scope === 'global' && destination.executionTarget?.kind === 'wsl') {
+      await assertWindowsOwnsWslSkill(
+        join(this.userDataPath(), 'skill-installs'),
+        this.host.getSettings(),
+        destination.executionTarget.distro,
+        request.name
+      )
+    }
     return removeSharedSkillInstall(request, {
       authority: this.authority(),
       stateDirectory: this.userDataPath(),
@@ -65,6 +78,10 @@ export class RuntimeSkillInstallQueries extends RuntimeSkillInstallCommands {
       throw new Error(SKILL_SSH_UNAVAILABLE)
     }
     await this.host.skillTransactionRecovery
+    await settleSkillReceiptsWithHosts(
+      join(this.userDataPath(), 'skill-installs'),
+      this.host.getSettings()
+    )
     const runtimeId = this.host.getRuntimeId()
     // Overlap independent receipt walk and workspace resolution; fleet resolution may require an SSH scan round trip.
     const [installs, worktrees] = await Promise.all([

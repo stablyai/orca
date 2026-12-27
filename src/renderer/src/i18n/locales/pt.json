@@ -18205,6 +18205,7 @@
           "incomplete": "A instalação não foi concluída."
         },
         "managedRemoval": {
+          "hostOwns": "O host {{distro}} gerencia esta skill agora. Remova-a por lá.",
           "removed": "Removidas: {{removed}}.",
           "removedPreserved_one": "Removidas: {{removed}} · {{count}} skill modificada preservada.",
           "removedPreserved_other": "Removidas: {{removed}} · {{count}} skills modificadas preservadas.",

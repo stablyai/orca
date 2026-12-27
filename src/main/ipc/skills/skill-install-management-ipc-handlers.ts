@@ -19,6 +19,7 @@ import {
   supportsSkillRuntimeBundleInstall,
   supportsSkillRuntimeManagement
 } from '../../skills/runtime-transfer/skill-runtime-capability'
+import { SkillKeptForWslHostError } from '../../skills/host-takeover/wsl-host-skill-takeover'
 import { listWslDistrosAsync } from '../../wsl/discovery/distro-catalog'
 import { callRuntimeEnvironment } from '../../runtime/environments/requests/runtime-environment-transport-routing'
 import { handleMainWindowSkillIpc } from './skill-ipc-main-window'
@@ -182,9 +183,17 @@ export function registerSkillInstallManagementIpcHandlers(runtime: OrcaRuntimeSe
       conflictResolution: input.conflictResolution
     }
     if (!input.environmentId) {
-      return {
-        status: 'ok' as const,
-        value: await runtime.removeSharedSkillInstallRequest(request)
+      try {
+        return {
+          status: 'ok' as const,
+          value: await runtime.removeSharedSkillInstallRequest(request)
+        }
+      } catch (error) {
+        if (error instanceof SkillKeptForWslHostError) {
+          const { distro, reason } = error
+          return { status: 'kept-for-host' as const, distro, reason }
+        }
+        throw error
       }
     }
     const userDataPath = app.getPath('userData')
