@@ -2,7 +2,9 @@ import React, { useCallback, useMemo } from 'react'
 import { LocateFixed } from 'lucide-react'
 import { useAppStore } from '@/store/index'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
+import { AgentStateDot } from '@/components/agent/status/AgentStateDot'
 import { AgentTypeIcon } from '@/components/agent/icons/agent-type-icon'
+import type { AgentListStatus } from '../../../../../shared/agent-status/presentation/agent-list-status'
 import { formatAgentTypeLabel } from '../../../../../shared/agent-status/presentation/agent-type-label'
 import { jumpToWorktreeFromSidebar } from '@/lib/workspace/activation/worktree-jump-navigation'
 import { useTranslate } from '@/i18n/use-translate'
@@ -20,10 +22,25 @@ import { EventTime } from '../thread-list/activity-thread-controls'
 import {
   activityThreadRowCopy,
   activityThreadRowIdentity,
+  activityThreadStatusId,
   threadAgentStateLabel
 } from '../threads/activity-thread-presentation'
 import { ACTIVITY_THREAD_PREVIEW_MARKDOWN_CLASS } from '../threads/activity-thread-preview-markdown-class'
 import type { AgentPaneThread } from '../threads/activity-thread-types'
+
+const STATUS_TEXT_CLASS: Record<AgentListStatus, string> = {
+  working: 'text-agent-working-text',
+  monitoring: 'text-agent-working-text',
+  blocked: 'text-agent-question-text',
+  waiting: 'text-agent-question-text',
+  permission: 'text-agent-question-text',
+  done: 'text-status-success',
+  failed: 'text-destructive',
+  unverifiable: 'text-status-warning-text',
+  unconfirmed: 'text-status-warning-text',
+  interrupted: 'text-muted-foreground',
+  idle: 'text-muted-foreground'
+}
 
 export function ActivityThreadHoverCardSummary({
   thread,
@@ -66,7 +83,8 @@ export function ActivityThreadHoverCardSummary({
     }
     return getTranslatedExecutionHostLabel(executionHostId)
   }, [executionHostId, hostLabelOverrides, parsedHost, runtimeEnvironments, sshTargetLabels])
-  const { taskTitle, needsAttention, workspaceLabel } = activityThreadRowCopy(thread, t)
+  const { taskTitle, workspaceLabel } = activityThreadRowCopy(thread, t)
+  const status = activityThreadStatusId(thread)
   const { showWorkspace } = activityThreadRowIdentity(thread, 'none')
   const agentLabel = formatAgentTypeLabel(thread.agentType)
   // "main" says nothing without the project; in bare-repo layouts that checkout isn't the main worktree.
@@ -117,7 +135,11 @@ export function ActivityThreadHoverCardSummary({
           ) : null}
         </div>
         <div className="flex items-center gap-1 text-2xs text-muted-foreground">
-          <span className={cn('font-medium', needsAttention && 'text-agent-question-text')}>
+          <span className="inline-flex shrink-0" aria-hidden>
+            {/* `unread` keeps the done check green here; the list row tracks what's been read. */}
+            <AgentStateDot state={status} size="md" title={null} unread />
+          </span>
+          <span className={cn('font-medium', STATUS_TEXT_CLASS[status])}>
             {threadAgentStateLabel(thread, t)}
           </span>
           <span aria-hidden>·</span>

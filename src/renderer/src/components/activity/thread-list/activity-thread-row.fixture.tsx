@@ -123,6 +123,7 @@ export const hoverCardStates = defineFixture({
   render: () => (
     <HoverCards
       threads={[
+        finishedChat,
         thread(2, true),
         {
           ...thread(6, false),
