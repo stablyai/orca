@@ -1,4 +1,5 @@
-import type { ProjectMetadataLoadingModel } from './use-mobile-tasks-project-metadata-loading'
+import type { WorkspaceCreationScreen } from './use-workspace-creation'
+import type { WorkspaceCreationState } from './use-workspace-creation-state'
 import { useMobileTranslation } from '../../i18n/use-mobile-translation'
 import type { BaseRefSearchResult } from '../../../../src/shared/repository/repo-types'
 import { MobileAgentIcon } from '../../components/icons/MobileAgentIcon'
@@ -12,17 +13,28 @@ import { parseSparsePresetDirectories } from '../../new-workspace/creation/spars
 import { readSparsePresetNameProblem } from '../../../../src/shared/worktree/creation/sparse-preset-draft-rules'
 import { resolveComposerBranchSelection } from '../../new-workspace/source-selection/mobile-composer-branch-selection'
 import { useCallback, useMemo } from 'react'
+import { View } from 'react-native'
 import { listedAgentIds } from '../../../../src/shared/agent-launch/picker/agent-launch-picker-listing'
 import {
   type ActionableTaskItem,
   workspaceAgentIconId
 } from '../mobile-tasks-project-workspace-types'
 import type { RepoSummary } from '../mobile-tasks-provider-detail-types'
+import { stylesSheet } from '../mobile-tasks-legacy-styles'
+import {
+  getRepoBadgeColor,
+  getTaskRepoDetail
+} from '../repositories/mobile-tasks-repository-presentation'
+import { useThemedStyles } from '../../theme/themed-styles'
 import { taskWorkspaceSuggestedName } from '../task-list/mobile-tasks-options'
 
-export function useMobileTasksWorkspaceCreateProjection(model: ProjectMetadataLoadingModel) {
+export function useMobileTasksWorkspaceCreateProjection(
+  model: WorkspaceCreationScreen & WorkspaceCreationState
+) {
   const t = useMobileTranslation()
+  const styles = useThemedStyles(stylesSheet)
   const {
+    repoHostLabels,
     repos,
     runtimeTaskSettings,
     setError,
@@ -95,8 +107,6 @@ export function useMobileTasksWorkspaceCreateProjection(model: ProjectMetadataLo
   })
   const workspaceCreateSshStatus = workspaceCreateSshGate.status
   const workspaceCreateRequiresSshConnection = workspaceCreateSshGate.requiresConnection
-  const workspaceCreateSshConnectInProgress = workspaceCreateSshGate.connectInProgress
-  const workspaceCreateSshError = workspaceCreateSshGate.error
   const workspaceCreateCanPickRepo =
     (workspaceCreateDraft?.item.provider === 'linear' ||
       workspaceCreateDraft?.item.provider === 'jira') &&
@@ -162,6 +172,18 @@ export function useMobileTasksWorkspaceCreateProjection(model: ProjectMetadataLo
       }
     ]
   }, [runtimeTaskSettings.disabledTuiAgents, t, workspaceAgent, workspaceDetectedAgentIds])
+  const workspaceRepoOptions = useMemo<PickerOption<string>[]>(
+    () =>
+      workspaceRepos.map((repo) => ({
+        value: repo.id,
+        label: repo.displayName,
+        subtitle: getTaskRepoDetail(repo, repoHostLabels),
+        renderIcon: () => (
+          <View style={[styles.pickerRepoDot, { backgroundColor: getRepoBadgeColor(repo) }]} />
+        )
+      })),
+    [repoHostLabels, workspaceRepos, styles]
+  )
   const openWorkspaceCreate = useCallback((item: ActionableTaskItem, repoIdOverride?: string) => {
     const suggestedName = taskWorkspaceSuggestedName(item)
     setWorkspaceCreateDraft({ item, ...(repoIdOverride ? { repoIdOverride } : {}) })
@@ -240,15 +262,12 @@ export function useMobileTasksWorkspaceCreateProjection(model: ProjectMetadataLo
     setShowWorkspaceBaseBranchPicker(false)
   }, [])
   return {
-    ...model,
     getWorkspaceTargetRepo,
     workspaceCreateTargetRepo,
     workspaceCreateTargetConnectionId,
     workspaceCreateSshGate,
     workspaceCreateSshStatus,
     workspaceCreateRequiresSshConnection,
-    workspaceCreateSshConnectInProgress,
-    workspaceCreateSshError,
     workspaceCreateCanPickRepo,
     workspaceSparseCheckoutAvailable,
     workspaceSparseDraftParsed,
@@ -256,6 +275,7 @@ export function useMobileTasksWorkspaceCreateProjection(model: ProjectMetadataLo
     workspaceSparseDraftError,
     canSaveWorkspaceSparseDraft,
     workspaceAgentOptions,
+    workspaceRepoOptions,
     openWorkspaceCreate,
     handleWorkspaceNameDraftChange,
     selectWorkspaceBaseBranch,
@@ -263,6 +283,4 @@ export function useMobileTasksWorkspaceCreateProjection(model: ProjectMetadataLo
   }
 }
 
-export type WorkspaceCreateProjectionModel = ReturnType<
-  typeof useMobileTasksWorkspaceCreateProjection
->
+export type WorkspaceCreateProjection = ReturnType<typeof useMobileTasksWorkspaceCreateProjection>

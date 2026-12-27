@@ -53,7 +53,7 @@ export function transitionSpawnHiddenRendererPtyDeliveryState(
       session,
       id,
       'hidden-drop',
-      session.runtime?.getPtyOutputSequence(id),
+      session.runtime?.parts.output.getPtyOutputSequence(id),
       transition.hiddenDropEpisode
     )
   }
@@ -63,7 +63,7 @@ export function transitionSpawnHiddenRendererPtyDeliveryState(
 export function invalidateHiddenRendererPtyTail(
   session: PtyIpcSession,
   id: string,
-  markerSeq: number | undefined = session.runtime?.getPtyOutputSequence(id)
+  markerSeq: number | undefined = session.runtime?.parts.output.getPtyOutputSequence(id)
 ): void {
   const episode = releaseWithheldHiddenDropMarker(id)
   if (episode !== undefined) {
@@ -87,7 +87,7 @@ export function revealHiddenRendererPty(
   if (!transition.droppedWhileHidden || transition.hiddenDropEpisode === sentEpisode) {
     return undefined
   }
-  const markerSeq = session.runtime?.getPtyOutputSequence(id)
+  const markerSeq = session.runtime?.parts.output.getPtyOutputSequence(id)
   // The latch stays until the painted ACK either way; a tail the renderer cannot continue falls back to its snapshot.
   const sent = sendModelRestoreNeededMarker(
     session,
@@ -203,7 +203,7 @@ export function updateHiddenRendererPtyClaim(
         session,
         args.id,
         'hidden-drop',
-        session.runtime?.getPtyOutputSequence(args.id),
+        session.runtime?.parts.output.getPtyOutputSequence(args.id),
         drop.hiddenDropEpisode
       )
     }

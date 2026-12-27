@@ -1,11 +1,11 @@
 // Answers an earlier release saved beside their posts. None are added; answers are ordinary lines now.
 import type Database from '../../../../sqlite/sync-database'
-import type { BotGroupReplyRange } from '../../../../../shared/bots/groups/bot-group-command-schemas'
+import type { BotGroupReplyRange } from '#shared/bots/groups/bot-group-command-schemas'
 import {
   BotGroupTurnSchema,
   type BotGroupMessage,
   type BotGroupPostedReply
-} from '../../../../../shared/bots/groups/bot-group-schema'
+} from '#shared/bots/groups/bot-group-schema'
 
 const DETACHED_REPLY_LIMIT = 40
 const FULL_WAKE_RECORD_LIMIT = 32 * 1024
