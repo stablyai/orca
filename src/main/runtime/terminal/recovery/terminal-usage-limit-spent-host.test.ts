@@ -1,3 +1,7 @@
+import {
+  isAutomaticSwitchingOn,
+  type AutomaticSwitchPreferences
+} from '#shared/settings/automatic-account-switching'
 import { NATIVE_CHAT_USAGE_LIMIT_CONTINUE_MESSAGE as CONTINUE_PROMPT } from '#shared/native-chat/transcript/continuation/native-chat-usage-limit-cut'
 import { onwardAdapterMethods } from '../../../providers/accounts/automatic-switch-onward'
 import { managedSwitchHistory } from '../../../providers/accounts/account-refusals'
@@ -97,16 +101,19 @@ async function setup(o: PaneRestartOptions) {
   tempDirs.push(root)
   const homes = new Map<string, string>()
   const spent = o.spent ?? (host ? [host] : [])
-  let settings: GlobalSettings = { ...getDefaultSettings(root), automaticAccountSwitching: true }
+  let settings: GlobalSettings & AutomaticSwitchPreferences = {
+    ...getDefaultSettings(root),
+    automaticAccountSwitching: true
+  }
   let agy: Awaited<ReturnType<typeof agyFixture.createAgyHarness>> | undefined
 
   const getSettings = () => settings
-  const updateSettings = (p: Partial<GlobalSettings>) => {
+  const updateSettings = (p: Partial<GlobalSettings> & AutomaticSwitchPreferences) => {
     settings = { ...settings, ...p }
   }
   const store = { getSettings, updateSettings, flushPendingOrThrowAsync: async () => {} }
   const now = () => NOW
-  const isEnabled = () => settings.automaticAccountSwitching === true
+  const isEnabled = (agent: string) => isAutomaticSwitchingOn(settings, agent)
   const cd = Object.fromEntries(
     spent.map((id) => [isAgy ? agyCooldownKey(id, 'gemini') : `v1:m:${id}:all`, B_CD])
   )
@@ -230,7 +237,7 @@ async function setup(o: PaneRestartOptions) {
   }
   const noteOffHostLimit = vi.fn(offHostLimitRecorder(() => store, provider))
   const runFacts = new TerminalRunFactsRegister()
-  const mover = paneRestartMover(isEnabled, panes, rows, o.delivery)
+  const mover = paneRestartMover(isEnabled, panes, rows, o.delivery, o.afterStop)
   const usage =
     o.room && !isAgy
       ? {
@@ -347,6 +354,21 @@ async function setup(o: PaneRestartOptions) {
     hostAccount,
     settings: getSettings,
     setSettings: updateSettings,
+    heldFailure: () => {
+      const row = rows.get(panes[0]!.paneKey)!
+      row.mainAgent!.stateStartedAt = NOW
+      trigger.observe(
+        {
+          kind: 'observed',
+          phase: 'working',
+          paneKey: row.paneKey,
+          workspace: { worktreeId: 'wt', sshHostId: null },
+          at: NOW,
+          heldFailure: true
+        },
+        { ...row, state: 'working' }
+      )
+    },
     paneAccount: (i = 0) => paneAccts.get(panes[i]!.pty.ptyId),
     stop: (i = 0, turn = 0, signedOut = false) => {
       const row = rows.get(panes[i]!.paneKey)!
@@ -733,3 +755,43 @@ describe('Claude continuation ownership', () => {
     }
   )
 })
+
+it('holds a Claude failure while its children work and respects provider opt-out', async () => {
+  const h = await setup({ provider: 'claude' })
+  h.setSettings({ automaticAccountSwitchingByProvider: { claude: false } })
+  h.heldFailure()
+  expect(tracked.some(({ props }) => props.skip_reason === 'child_work_active')).toBe(false)
+  h.setSettings({ automaticAccountSwitchingByProvider: { codex: false } })
+  h.heldFailure()
+  expect(tracked.some(({ props }) => props.skip_reason === 'child_work_active')).toBe(true)
+  expect(h.paneAccount()).toBe('a')
+})
+
+it.each(['before commit', 'after stop', 'sibling'] as const)(
+  'respects a provider change during restart: %s',
+  async (stage) => {
+    const disable = () =>
+      h.setSettings({
+        automaticAccountSwitchingByProvider:
+          stage === 'sibling' ? { claude: false } : { codex: false }
+      })
+    const h = await setup({
+      provider: 'codex',
+      host: 'a',
+      spent: [],
+      order: ['a', 'b'],
+      room: true,
+      noReset: true,
+      onSelect: stage === 'before commit' ? disable : undefined,
+      afterStop: stage === 'before commit' ? undefined : disable
+    })
+    const result = await h.stop()
+    if (stage === 'before commit') {
+      expect(result).toMatchObject({ outcome: 'unmoved' })
+      expect([h.hostAccount(), h.paneAccount()]).toEqual(['a', 'a'])
+    } else {
+      expect(result).toEqual({ ...MOVED, continued: stage === 'sibling' })
+      expect([h.hostAccount(), h.paneAccount()]).toEqual(['b', 'b'])
+    }
+  }
+)

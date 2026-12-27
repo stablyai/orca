@@ -2,11 +2,10 @@
 // Never include account emails, ids, display names, paths, session/thread ids, prompt or error text.
 
 import { effectiveCutCooldownResetAt } from '../../shared/agent-accounts/account-cooldown-codec'
-import type { AgentSessionRecord } from '../../shared/agent-session/lifecycle/agent-session-record'
+import type { UsageLimitSweepDeps } from '../native-chat/agent-session-wire/recovery/structured-agent-session-host-background'
 import type { HostUsageLimitCut } from '../native-chat/agent-session-wire/recovery/structured-agent-session-usage-limit-chain'
 import { usageLimitCutLaunch } from '../native-chat/agent-session-wire/recovery/structured-agent-session-usage-limit-relaunch'
 import type {
-  AutomaticSwitchAdapter,
   AutomaticAccountSwitchCut,
   AutomaticAccountSwitchResult,
   AutomaticAccountSwitchSkip,
@@ -236,19 +235,21 @@ export function noteChatUsageLimitReached(
   deduper: AutomaticSwitchLimitReachedDeduper,
   id: string,
   cut: HostUsageLimitCut,
-  now: number,
-  store: {
-    hostId: string
-    getRecord(id: string): AgentSessionRecord | null
-  },
-  switchingOn: (provider?: string) => boolean,
-  adapters?: ReadonlyMap<AgentSessionRecord['provider'], AutomaticSwitchAdapter>
+  deps: UsageLimitSweepDeps,
+  startedAt: number
 ): void {
-  const record = store.getRecord(id)
-  if (!record || record.location.executionHostId !== store.hostId) {
+  if (
+    cut.signedOut ||
+    cut.switchOnly ||
+    cut.turnEndedAt === undefined ||
+    cut.turnEndedAt < startedAt
+  ) {
     return
   }
-  if (cut.turnEndedAt === undefined) {
+  const { store, usageLimitAutoContinue: auto } = deps.host
+  const now = deps.now()
+  const record = store.getRecord(id)
+  if (!record || record.location.executionHostId !== store.hostId) {
     return
   }
   const resetAt = effectiveCutCooldownResetAt({ ...cut, turnEndedAt: cut.turnEndedAt }, now)
@@ -264,10 +265,10 @@ export function noteChatUsageLimitReached(
       !!cut.refused &&
       payer !== undefined &&
       cut.refused[0]?.id !== payer &&
-      adapters?.get(record.provider)?.standing?.(cut.refused, now).has(payer),
+      auto?.automaticSwitchAdapters?.get(record.provider)?.standing?.(cut.refused, now).has(payer),
     provider: record.provider,
     surface: 'chat',
     runtime: record.location.executionHostId === LOCAL_EXECUTION_HOST_ID ? 'local' : 'remote',
-    switchingOn
+    switchingOn: (provider) => auto?.isAutomaticAccountSwitchingOn?.(provider) === true
   })
 }
