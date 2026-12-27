@@ -22512,7 +22512,7 @@
         "usageLimitWindowWeekly": "semanal",
         "usageLimitWindowWeeklyModel": "semanal del modelo",
         "usageLimitWindowCredits": "de uso adicional",
-        "usageLimitResetsAt": "Se restablece a las {{when}}.",
+        "usageLimitResetsAt": "Se restablece: {{when}}.",
         "usageLimitSendAfterReset": "Envía un mensaje cuando se restablezca para continuar.",
         "previousExitUnverifiable": "No se pudo detener la ejecución anterior de {{agent}}.",
         "sessionNotRestored": "{{agent}} no pudo reabrir su sesión anterior, así que este chat continúa en una nueva. {{agent}} no recuerda los mensajes anteriores.",
@@ -23968,14 +23968,14 @@
         "statusUnnamedAccountOutOfQuotaAuto": "Esa cuenta no tiene cuota hasta {{time}}. Continuación automática de este chat por Orca: {{autoTime}}.",
         "continueAutomatically": "Continuar automáticamente",
         "switchingAutomatically": "Cambiando de cuenta automáticamente",
-        "continuesAt": "Continúa a las {{time}}",
+        "continuesAt": "Continúa: {{time}}",
         "switchAccountsAutomatically": "Cambiar de cuenta automáticamente",
         "resumeOnReset": "Reanudar cuando se reinicie el uso",
         "resumeOnResetAt": "Reanudar cuando se reinicie el uso ({{time}})"
       },
       "usageLimitAutoContinue": {
         "cancelFailed": "No se pudo cancelar la continuación automática. Inténtalo de nuevo.",
-        "scheduled": "Orca continuará este chat a las {{time}}.",
+        "scheduled": "Orca continuará este chat automáticamente: {{time}}.",
         "resumeFailed": "No se pudo volver a activar la continuación automática. Inténtalo de nuevo."
       },
       "botRequest": {
@@ -34138,16 +34138,16 @@
       "projectSection": "Proyecto"
     },
     "usageLimit": {
-      "continuesAt": "Continúa a las {{time}}",
+      "continuesAt": "Continúa: {{time}}",
       "continuesShort": "Continúa {{time}}",
       "reachedTitle": "Límite de uso alcanzado",
       "resumesDetail": "Se reanuda: {{time}}",
       "resetsDetail": "Se restablece: {{time}}",
-      "continuesTip": "Continúa automáticamente a las {{time}}",
-      "hitLimit": "Límite alcanzado · se restablece a las {{time}}",
+      "continuesTip": "Continúa automáticamente: {{time}}",
+      "hitLimit": "Límite alcanzado · se restablece: {{time}}",
       "hitShort": "Límite alcanzado",
       "stoppedCount": "Detenidos: {{count}}",
-      "hitTip": "{{agent}} alcanzó su límite de uso · se restablece a las {{time}}"
+      "hitTip": "{{agent}} alcanzó su límite de uso · se restablece: {{time}}"
     },
     "section": {
       "scrollLeft": "Desplazar a la izquierda · {{amount}} ocultos",
@@ -36289,7 +36289,7 @@
       "muteCount": "Silenciar notificaciones ({{count}})",
       "unmuteCount": "Reactivar notificaciones ({{count}})"
     },
-    "sideChats": "Chats secundarios",
+    "sideChats": "Chats laterales",
     "imessage": {
       "description": "Chatea mediante iMessage en un Mac.",
       "name": "iMessage",
