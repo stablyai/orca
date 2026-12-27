@@ -1,15 +1,18 @@
 import { useEffect, useState, type ReactNode } from 'react'
 import { OptionPager, useOptionPager } from '../../components/bottom-drawer/BottomDrawer'
 import type { ConnectionPresentationModel } from '../screen-state/use-mobile-tasks-connection-presentation'
+import type { StartWorkspaceActions } from '../workspace-creation/use-workspace-creation'
 import type { ActionableTaskItem } from '../mobile-tasks-project-workspace-types'
 import { MobileTasksItemDetailPage } from './mobile-tasks-item-detail-page'
 
 /** Pushes the tapped item's page over the list, as the commit page pushes over its history. */
 export function MobileTasksItemDetailPush({
   model,
+  workspaceCreation,
   children
 }: {
   model: ConnectionPresentationModel
+  workspaceCreation: StartWorkspaceActions
   children: ReactNode
 }) {
   const pager = useOptionPager<'item'>()
@@ -66,7 +69,13 @@ export function MobileTasksItemDetailPush({
       page={
         page !== null && shown ? (
           // Keyed so a sub-issue opened from this page starts on its own main page.
-          <MobileTasksItemDetailPage key={shown.key} model={model} item={shown} onBack={back} />
+          <MobileTasksItemDetailPage
+            key={shown.key}
+            model={model}
+            workspaceCreation={workspaceCreation}
+            item={shown}
+            onBack={back}
+          />
         ) : null
       }
     />

@@ -216,7 +216,8 @@ async function watch(
             AbortSignal.any([signal, checked.signal, clock.expired, quiet.signal])
           )
           const gone =
-            !(await readLeftOpenHold(start)) && !(await stillBlocked(runtime, terminalHandle))
+            !(await readLeftOpenHold(start)) &&
+            !(await stillBlocked(runtime.parts.input, terminalHandle))
           if (gone) {
             checked.abort()
           }
@@ -289,7 +290,7 @@ async function watch(
 /** Ten minutes on, the start fails once with what its screen shows; the terminal stays for a look. */
 async function failNeverReady(start: AwaitingWorkerStart): Promise<void> {
   const { runtime, db, dispatchId, terminalHandle } = start
-  const screen = await readWorkerStartScreen(runtime, terminalHandle)
+  const screen = await readWorkerStartScreen(runtime.parts.queries, terminalHandle)
   if (!isAwaitingAgent(db, dispatchId)) {
     return
   }

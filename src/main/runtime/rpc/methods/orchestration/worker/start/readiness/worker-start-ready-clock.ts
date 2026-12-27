@@ -1,4 +1,4 @@
-import { SETUP_WAIT_GATE_MAX_MS } from '../../../../../../../../shared/agent-launch/startup/setup-wait-output-gate'
+import { SETUP_WAIT_GATE_MAX_MS } from '#shared/agent-launch/startup/setup-wait-output-gate'
 import type { SetupEndWatch } from './worker-setup-end-watch'
 
 const READY_DEADLINE_MS = 10 * 60_000

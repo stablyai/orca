@@ -7,11 +7,11 @@ import { basename, dirname, join } from 'node:path'
 import {
   NATIVE_CHAT_VISUAL_MAX_BYTES,
   isNativeChatVisualFileName
-} from '../../../shared/native-chat/visuals/native-chat-visual-directive'
+} from '#shared/native-chat/visuals/native-chat-visual-directive'
 import type {
   AgentSessionReadVisualResult,
   AgentSessionVisualReadError
-} from '../../../shared/rpc-contract/structured-agent-session/agent-session-visual-params'
+} from '#shared/rpc-contract/structured-agent-session/agent-session-visual-params'
 import { isENOENT } from '../../filesystem/local-file-io/filesystem-path-containment'
 import { readLocalFileBounded } from '../../filesystem/local-file-io/local-regular-file-read'
 

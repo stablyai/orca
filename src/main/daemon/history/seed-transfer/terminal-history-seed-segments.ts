@@ -3,9 +3,9 @@ import { normalizePtySize } from '../../protocol/daemon-pty-size'
 import {
   PROCESS_BOUNDARY_GROUND,
   RESET_GRAPHIC_RENDITION
-} from '../../../../shared/terminal/protocol/input-modes/terminal-mode-reset-profiles'
-import { buildDefaultTabStopSequence } from '../../../../shared/terminal/replay/terminal-tab-stop-restore'
-import { buildFreshShellViewportSequence } from '../../../../shared/terminal/viewport/terminal-fresh-shell-viewport'
+} from '#shared/terminal/protocol/input-modes/terminal-mode-reset-profiles'
+import { buildDefaultTabStopSequence } from '#shared/terminal/replay/terminal-tab-stop-restore'
+import { buildFreshShellViewportSequence } from '#shared/terminal/viewport/terminal-fresh-shell-viewport'
 
 export type HistorySeedSource = {
   modes: { alternateScreen: boolean }
