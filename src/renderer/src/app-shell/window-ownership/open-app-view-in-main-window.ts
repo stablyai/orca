@@ -26,6 +26,7 @@ function applyMainWindowViewRequest(
       store.openSettingsPage()
       return
     case 'tasks':
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: only `openTaskPage` in another window of this build sets it.
       store.openTaskPage(request.taskTarget as TaskPageData | undefined)
       return
     case 'automations':
