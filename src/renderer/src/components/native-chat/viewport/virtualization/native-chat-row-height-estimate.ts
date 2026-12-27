@@ -71,7 +71,10 @@ export const NATIVE_CHAT_SUBAGENT_HEAD_PX = SUBAGENT_ROW_PX
 const STATUS_ROW_PX = 28
 /** A turn's "Worked for" bar (`min-h-6`). */
 const TURN_BAR_PX = 24
-const TURN_DIFF_PX = 28
+const TURN_DIFF_PX = 30
+/** The changed-files card's border and padding, and what its header adds beyond one row. */
+const TURN_DIFF_CHROME_PX = 8
+const TURN_DIFF_HEADER_EXTRA_PX = 10
 /** Desktop rows a changed-files card shows before "Show N more"; mobile keeps the shared limit. */
 export const NATIVE_CHAT_TURN_DIFF_SHOWN_FILES = 5
 const RECEIPT_PX = 56
@@ -260,7 +263,9 @@ export function estimateNativeChatRowHeight(
     const shownFiles = shownRowCount(files, NATIVE_CHAT_TURN_DIFF_SHOWN_FILES)
     // A one-file card has no header row.
     const headerRows = files === 1 ? 0 : 1
-    height += TURN_DIFF_PX * scale * (headerRows + shownFiles + (shownFiles < files ? 1 : 0))
+    const rows = headerRows + shownFiles + (shownFiles < files ? 1 : 0)
+    height +=
+      (TURN_DIFF_CHROME_PX + headerRows * TURN_DIFF_HEADER_EXTRA_PX + TURN_DIFF_PX * rows) * scale
     partCount += 1
   }
   if (chrome.hasOpenedPullRequests) {

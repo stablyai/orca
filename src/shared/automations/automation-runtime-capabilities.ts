@@ -36,3 +36,6 @@ export const AUTOMATION_RUNTIME_CLIENT_CAPABILITIES = [
   AUTOMATION_OWNER_FENCING_RUNTIME_CAPABILITY,
   AUTOMATION_CREATE_IDEMPOTENCY_RUNTIME_CAPABILITY
 ] as const
+/** A client that reads automation rules on messages in the host's own chat apps. */
+export const AUTOMATION_CHAT_APP_MESSAGES_RUNTIME_CAPABILITY =
+  'automations.chat-app-messages.v1' as const
