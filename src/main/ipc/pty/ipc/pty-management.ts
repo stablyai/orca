@@ -8,6 +8,7 @@ import {
 } from '../../../daemon/providers/lifecycle/daemon-provider-state'
 import { createDaemonRestartHandler } from './daemon-restart-confirmation'
 import {
+  getSeveredDaemon,
   parseSeveredDaemonIncarnation,
   readSeveredDaemonStatus,
   restartSeveredDaemon,
@@ -150,6 +151,10 @@ export function registerDaemonManagementHandlers(
       ? health
       : { state: 'unverifiable' }
   })
+
+  ipc.handle('pty:management:unkeptTerminals', () => ({
+    unkept: isDaemonDegraded() && getSeveredDaemon() === null
+  }))
 
   // Live terminals may outlast deleted AppImage runtime files; offer verified restart recovery.
   ipc.handle('pty:management:severedDaemon', async () => ({
