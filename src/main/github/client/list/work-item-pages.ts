@@ -77,6 +77,7 @@ export async function listRecentWorkItems(
   }
 
   let prs: MainWorkItem[] = []
+  let prsError: ClassifiedError | undefined
   if (prsSettled.status === 'fulfilled') {
     prs = prsSettled.value
     prs = await hydrateWorkItemRepositoryMergeMetadata(
@@ -86,20 +87,22 @@ export async function listRecentWorkItems(
       githubPRStackExecutionScope(connectionId, localGitOptions)
     )
   } else {
-    // Log the issue error before propagating the PR failure to the cross-repo aggregator.
-    if (issuesError) {
+    prsError = classifyListPrsError(errorMessage(prsSettled.reason))
+    // Preserve a successful issue read; only fail when both sides failed.
+    if (issuesSettled.status === 'rejected') {
       console.warn(
         'listRecentWorkItems: both issue and PR sides failed; issuesError was classified:',
-        issuesError.type,
-        issuesError.message
+        issuesError?.type,
+        issuesError?.message
       )
+      throw prsSettled.reason
     }
-    throw prsSettled.reason
   }
 
   return {
     items: sortWorkItemsByNumber([...issues, ...prs]).slice(0, limit),
-    issuesError
+    issuesError,
+    prsError
   }
 }
 
