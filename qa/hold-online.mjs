@@ -1,6 +1,9 @@
 // #86015: a phone that starts holding Orca's own moves in the middle of an offline run brings the \\wsl.localhost projects back without a restart.
 // The phone is made up: a second Orca on this runner, paired to the first, sends the real sync call that a relaying computer sends. The runner has no user, so only what the "is the user there" check reads is replaced
 import { spawnSync } from 'node:child_process'
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
+import { join } from 'node:path'
+import { fileURLToPath } from 'node:url'
 import * as q from './lib.mjs'
 import * as C from './lib.mjs?second'
 import { app } from './repoint.mjs'
@@ -33,10 +36,10 @@ async function pairSecond(tag) {
   const o = await js(`return await window.api.mobile.getRuntimePairingUrl({address:'127.0.0.1',rotate:true})`); if (!o?.available) throw new Error('SETUP: no pairing link')
   log('paired ' + J(await C.js(`await window.api.runtimeEnvironments.addFromPairingCode({name:'desk',pairingCode:A.u});const l=await window.api.runtimeEnvironments.list();const id=(l.find(x=>!/^wsl/.test(x.id))||{}).id;return [id,!!await g().refreshRuntimeEnvironmentStatus(id).catch(()=>0)]`, { u: o.pairingUrl }))) }
 /** two terminals, two files and one diff in the first project, all closed down with Orca; the computer is paired, no phone yet */
-async function prepare(tag, w) {
+async function prepare(tag, w, pair = true) {
   use(q.root); await begin(tag, w); spy(); const P = paths(w)[0], root = P.replace(/^\\\\wsl\.localhost\\qarun/, '').replaceAll('\\', '/'); log(inside(`cd ${root}; echo two > b.txt; git add b.txt; git -c user.name=qa -c user.email=qa@example.invalid commit -qm b; echo changed >> b.txt; git status -s`))
   const a = await openIt(P); if (!a?.id) throw new Error('SETUP: project not open'); await js(`while((g().tabsByWorktree[A.id]||[]).length<2){g().createTab(A.id);await zz(5000)}for(const f of ['a.txt','b.txt']){await g().openFile({filePath:A.P+'\\\\'+f,relativePath:f,worktreeId:A.id,language:'plaintext',mode:'edit'},{preview:false});await zz(2500)}g().openDiff(A.id,A.P+'\\\\b.txt','b.txt','plaintext',false);await zz(5000);return 1`, { id: a.id, P }); const l = await js(`return (g().unifiedTabsByWorktree[A.id]||[]).map(t=>[t.contentType,t.label])`, { id: a.id }); log('tabs ' + J(l)); await q.shot('prepared')
-  if (l.filter(([k]) => k === 'terminal').length !== 2 || l.length < 5) throw new Error('SETUP: tabs are ' + J(l)); await pairSecond(tag); await sleep(6000); await quit(); await q.killApp().catch(() => ''); return P }
+  if (l.filter(([k]) => k === 'terminal').length !== 2 || l.length < 5) throw new Error('SETUP: tabs are ' + J(l)); if (pair) await pairSecond(tag); await sleep(6000); await quit(); await q.killApp().catch(() => ''); return P }
 const boot = async (tag, name) => { await step(name, () => q.startApp(tag, ENV)); log('user counted as there ' + J(await presence(true))); await sleep(12000) }
 /** every call the window makes to the main process, with its time; the calls themselves go on unchanged */
 const hookCalls = () => q.mainJs(`const m=require('electron').ipcMain._invokeHandlers;if(!m)return 'NO HANDLER MAP';if(globalThis.__calls)return 'already';globalThis.__calls=[];let n=0;for(const [k,f] of [...m]){n++;m.set(k,async(...a)=>{const c={t:Date.now(),k,a:''};try{c.a=JSON.stringify(a.slice(1)).slice(0,420)}catch{}globalThis.__calls.push(c);try{const r=await f(...a);c.ms=Date.now()-c.t;return r}catch(e){c.ms=Date.now()-c.t;c.e=String(e.message).slice(0,140);throw e}})}return n+' handlers'`)
@@ -72,7 +75,25 @@ async function clickUntil(t) {
   log('CLICKS ' + clicks.map(([c, n, how]) => `${iso(c)} old terminal ${n} ${how}`).join('; ')); const line = (x) => { const c = last(x.t); return `${iso(x.t)} (+${c ? x.t - c[0] : '-'} ms after click on terminal ${c?.[1]}) ${x.k} ${x.a.slice(0, 330)} -> ${x.e ?? 'ok'} (${x.ms ?? 'open'} ms)` }
   log('CALLS up to the running distro\n' + calls.filter((x) => (ran === null || x.t <= ran + 200) && !/reportRenderer|asyncIo|readPerf/.test(x.k)).map(line).join('\n')); const asked = calls.filter((x) => (ran === null || x.t <= ran) && /"wakeWslDistro":true|"wslUserAct":true/.test(x.a)); log('ASKED TO START IT\n' + asked.map(line).join('\n'))
   log(`RESULT ${t}: ${ran === null ? `the distro stayed stopped through ${clicks.length} clicks` : `the distro ran at ${iso(ran)}, click ${clicks.length}, ${ran - clicks.at(-1)[0]} ms after it`}; calls that asked to start it before that: ${asked.length}, first ${asked[0] ? line(asked[0]) : 'none'}`); verdict(`${t}: a click on an old terminal tab does not start the distro`, ran === null, { clicks: clicks.length, asked: asked.map((x) => x.k) }) }
+/** starts with the distro stopped and nothing clicked for 60 s; every call of the main process that can reach the distro is written with its stack */
+const PRE = fileURLToPath(new URL('./trace-wsl.cjs', import.meta.url)), WIN = 'C:\\qa-win'
+async function quietStart(tag, name, env) {
+  for (let i = 0; i < 4 && (i === 0 || up()); i++) await step('stop the distro', () => q.stopDistro(D)); if (up()) throw new Error('SETUP: the distro does not stay stopped')
+  const file = join(q.out, `trace-${name}.jsonl`), t0 = Date.now(), rec = recorder(`rec-${name}`); let ran = null, on = true; const eyes = (async () => { while (on) { if (up()) { ran = Date.now(); break } await sleep(200) } })()
+  try { await step(`start: ${name}`, () => q.startApp(tag, { ...env, QA_PRELOAD: PRE, QA_TRACE: file })); await sleep(60000) } finally { on = false; await eyes; log(J(await recordEnd(rec.dir, rec.stop, rec.from))) }
+  const front = await js(`const s=g(),w=Object.values(s.worktreesByRepo).flat().find(w=>w.id===s.activeWorktreeId);return [w?.path??null,(s.unifiedTabsByWorktree[w?.id]||[]).map(t=>t.contentType),s.wslBridgeOffline===true]`); await q.shot(name)
+  const l = existsSync(file) ? readFileSync(file, 'utf8').split('\n').filter(Boolean).map((x) => JSON.parse(x)) : [], iso = (x) => new Date(x).toISOString().slice(11, 23), upTo = l.filter((x) => ran === null || x.t <= ran + 300)
+  log(`TRACE ${name}: ${l.length} calls, ${upTo.length} up to the running distro\n` + upTo.slice(-25).map((x) => `${iso(x.t)} ${x.k} ${x.a}\n${x.s}`).join('\n'))
+  if (!l.length) throw new Error('SETUP: the trace is empty, the preload did not run')
+  log(`RESULT ${name}: app process started ${iso(t0)}, in front ${J(front)}; ${ran === null ? 'the distro stayed stopped for 60 s' : `THE DISTRO RAN at ${iso(ran)}, ${ran - t0} ms after the start`}`); verdict(`${name}: nothing clicked, the distro stays stopped`, ran === null, front) }
 const list = {
+  // who starts a stopped distro when Orca starts and nobody clicks
+  async wake(tag, w) {
+    const P = await prepare(tag, w, false), OFF = { ORCA_WSL_MOVE_AUTO: '0', ORCA_QA_WSL_BRIDGE_OFFLINE: 'off' }; mkdirSync(WIN, { recursive: true }); for (const a of [['init', '-q', '-b', 'main'], ['-c', 'user.name=qa', '-c', 'user.email=qa@example.invalid', 'commit', '-q', '--allow-empty', '-m', 'base']]) spawnSync('git', ['-C', WIN, ...a], { windowsHide: true }); writeFileSync(join(WIN, 'w.txt'), 'w\n')
+    const again = async (name, before, env = OFF) => { try { await step('start, distro may run', () => q.startApp(tag, OFF)); await sleep(12000); log(`${name}, put in front: ${J(await before())}`); await sleep(6000); await quit(); await q.killApp().catch(() => ''); await quietStart(tag, name, env) } catch (e) { log(`CASE ${name} THREW ${e.stack}`) } await q.killApp().catch(() => ''); await sleep(3000) }
+    await again('wsl-terminal-in-front', async () => { log('added ' + J(await js(`const r=await g().addRepoPath(A.p,'git');await zz(5000);return r&&r.path`, { p: WIN }))); const T = await js(`const w=Object.values(g().worktreesByRepo).flat().find(w=>w.path===A.p);g().setActiveWorktree(w.id);await zz(5000);return (g().unifiedTabsByWorktree[w.id]||[]).filter(t=>t.contentType==='terminal').map(t=>t.id)`, { p: P }), at = await show(T[0]); return [Array.isArray(at) && await q.click(`return ${JSON.stringify(at)}`), await marks().then((m) => m.screens)] })
+    const windows = async () => { const o = await openIt(WIN).catch(String); await sleep(4000); return [o, await js(`const w=Object.values(g().worktreesByRepo).flat().find(w=>w.id===g().activeWorktreeId);return w?.path`)] }
+    await again('windows-in-front', windows); await again('windows-in-front-2', windows); await again('windows-in-front-offline', windows, ENV) },
   // which click starts a stopped distro, on this PR after the phone brought it online
   async clicks(tag, w) {
     await prepare(tag, w); for (let i = 0; i < 4 && (i === 0 || up()); i++) await step('stop the distro', () => q.stopDistro(D)); const rec = recorder('clicks-rec'); try {

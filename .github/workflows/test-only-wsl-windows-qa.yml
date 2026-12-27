@@ -541,6 +541,8 @@ jobs:
           pnpm run --if-present build:packages; if ($LASTEXITCODE) { throw 'packages' }
           node config/scripts/native-build/node-addons/ensure-native-runtime.mjs --runtime=electron; if ($LASTEXITCODE) { throw 'native' }
       - name: Build
+        env:
+          ORCA_UNMINIFIED_MAIN: ${{ matrix.run.plain && '1' || '0' }}
         run: |
           pnpm run build:wsl-guest; if ($LASTEXITCODE) { throw 'guest' }
           pnpm exec electron-vite build --mode e2e; if ($LASTEXITCODE) { throw 'app' }
