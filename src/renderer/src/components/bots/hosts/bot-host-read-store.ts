@@ -118,6 +118,12 @@ export function createBotHostRead<T>(
       entry.more.length > 0,
       Boolean(previous && !entry.failure)
     )
+    ask.staleCheck =
+      ask.background &&
+      entry.parts === 'background' &&
+      entry.landed &&
+      !entry.failure &&
+      !entry.missed
     if (ask.whole) {
       entry.missed = false
     }

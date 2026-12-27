@@ -23,7 +23,7 @@ import type { BotChangeKind } from '../../../../../shared/bots/core/bot-change-s
 import type * as BotHosts from '@/lib/bot-hosts'
 import { botTarget } from '@/lib/bot-hosts'
 import { callRuntimeRpc } from '@/runtime/rpc/calls/runtime-rpc-call'
-import { useBotChatItems, useBotItems } from '../items/list/use-bot-items'
+import { readMoreBotItems, useBotChatItems, useBotItems } from '../items/list/use-bot-items'
 
 type RpcHandler = (
   bot: { hostId: string; id: string },
@@ -400,94 +400,149 @@ describe('bot return revalidation perf contract', () => {
     }
   })
 
-  it('checks only the selected list and keeps unchanged Closed pages across five returns', async () => {
-    const io = countIo()
-    let title = 'old'
-    let hide = false
-    const scopes: (string | undefined)[] = []
-    const passive: boolean[] = []
-    rpcHandler = io.wrap('rpc', async (_, _method, { chatId, closedCursor }, options) => {
-      passive.push(options?.background === true)
-      scopes.push(chatId)
-      if (hide) {
+  async function loadedList(pages: number, hostId: ExecutionHostId, whole = false) {
+    const bot = makeBot(`closed-${pages}-${whole}`, hostId)
+    const data = { title: 'old', hide: false, seenEventId: 'e0', state: 'working' }
+    const calls: string[] = []
+    const depth = pages * 50
+    const row = (number: number) => ({
+      uid: String(number),
+      number,
+      lastActivityAt: number,
+      status: 'done',
+      title: number === 2 || (data.hide && number === depth) ? data.title : '',
+      links: number === 2 ? [{ kind: 'dispatch', state: data.state }] : []
+    })
+    rpcHandler = async (_, _method, { chatId, closedCursor, uids }, options) => {
+      calls.push(options?.background ? (uids?.join() ?? chatId ?? 'whole') : 'interactive')
+      if (data.hide) {
         setVisibility('hidden')
       }
-      const start = closedCursor ? Number(closedCursor.split(':')[0]) : 5000
-      const items = Array.from({ length: 50 }, (_, i) => {
-        const number = start - i - 1
-        return {
-          uid: String(number),
-          number,
-          lastActivityAt: number,
-          status: 'done',
-          title: number === 4999 ? title : ''
-        }
-      })
+      const start = closedCursor ? Number(closedCursor.split(':')[0]) - 1 : depth
+      const end = start - 49
       return {
-        items,
-        counts: { done: 5000 },
-        nextClosedCursor: start > 50 ? `${start - 50}:0` : undefined
+        items: uids
+          ? uids.map((uid) => row(Number(uid)))
+          : Array.from({ length: 50 }, (_, i) => row(start - i)),
+        counts: { done: depth },
+        seenEventId: data.seenEventId,
+        nextClosedCursor: !uids && end > 1 ? `${end}:${end}` : undefined
+      }
+    }
+    const view = renderHook(() => {
+      const all = useBotItems(bot, undefined, true, whole)
+      const scoped = useBotChatItems(bot, whole ? null : ['chat'])
+      return whole ? { read: all.read, readMore: () => readMoreBotItems(bot) } : scoped
+    })
+    await settle()
+    await act(async () => {
+      for (let i = 1; i < pages; i++) {
+        await view.result.current.readMore()
       }
     })
-    try {
-      await expectIoAtScale(
-        async (size) => {
-          title = 'old'
-          hide = false
-          setVisibility('visible')
-          const bot = makeBot(`filtered-${size}`, remoteHostId)
-          const view = renderHook(() => {
-            useBotItems(bot, undefined, true, false)
-            return useBotChatItems(bot, ['chat'])
-          })
-          await settle()
-          await act(async () => {
-            for (let i = 1; i < size; i++) {
-              await view.result.current.readMore()
+    const read = () => view.result.current.read
+    expect(read()?.items).toHaveLength(depth)
+    expect(calls.every((call) => call === 'interactive')).toBe(true)
+    calls.length = 0
+    return { data, calls, read, bot, view }
+  }
+
+  it.each([false, true])(
+    'checks only the selected list across five returns, advancing seen mark = %s',
+    async (move) => {
+      const io = countIo()
+      try {
+        await expectIoAtScale(
+          async (size) => {
+            setVisibility('visible')
+            const fixture = await loadedList(size, remoteHostId)
+            rpcHandler = io.wrap('rpc', rpcHandler)
+            return fixture
+          },
+          async ({ read, calls, data }) => {
+            const before = read()
+            for (let i = 1; i <= 5; i++) {
+              if (move) {
+                data.seenEventId = `e${i}`
+              }
+              await advance(30_000)
+              act(() => fireReturn('focus'))
+              await settle()
+              expect(calls).toHaveLength(i)
+              expect(read()?.seenEventId).toBe(data.seenEventId)
+              if (!move) {
+                expect(read()).toBe(before)
+              }
             }
-          })
-          expect(view.result.current.read?.items).toHaveLength(size * 50)
-          expect(passive.every((value) => !value)).toBe(true)
-          passive.length = 0
-          scopes.length = 0
-          return view
-        },
-        async (view) => {
-          const before = view.result.current.read
-          for (let i = 0; i < 5; i++) {
-            await advance(30_000)
-            const start = io.read()
-            act(() => fireReturn('focus'))
-            await settle()
-            expect(io.delta(start).rpc).toBe(1)
-            expect(view.result.current.read).toBe(before)
+            expect(calls).toEqual(['chat', 'chat', 'chat', 'chat', 'chat'])
+          },
+          {
+            n: 10,
+            ceiling: { fs: 0, rpc: 5, sql: 0 },
+            io,
+            cleanup: async ({ view, data, calls, read }) => {
+              const depth = read()?.items.length
+              data.title = 'new'
+              data.hide = true
+              await advance(30_000)
+              calls.length = 0
+              act(() => fireReturn('resume'))
+              await settle()
+              expect(calls).toEqual(['chat'])
+              expect(read()?.items[0].title).toBe('new')
+              expect(read()?.items).toHaveLength(depth!)
+              view.unmount()
+            }
           }
-          expect(passive).toEqual([true, true, true, true, true])
-          expect(scopes).toEqual(['chat', 'chat', 'chat', 'chat', 'chat'])
-        },
-        {
-          n: 10,
-          ceiling: { fs: 0, rpc: 5, sql: 0 },
-          io,
-          cleanup: async (view) => {
-            const depth = view.result.current.read?.items.length
-            title = 'new'
-            hide = true
-            await advance(30_000)
-            scopes.length = 0
-            act(() => fireReturn('resume'))
-            await settle()
-            expect(scopes).toEqual(['chat'])
-            expect(view.result.current.read?.items[0].title).toBe('new')
-            expect(view.result.current.read?.items).toHaveLength(depth!)
-            passive.length = 0
-            view.unmount()
-          }
-        }
-      )
-    } finally {
-      io.restore()
+        )
+      } finally {
+        io.restore()
+      }
     }
+  )
+
+  it.each([LOCAL_EXECUTION_HOST_ID, remoteHostId, 'hide-again'] as const)(
+    'recovers page three after a hidden notice on %s',
+    async (mode) => {
+      const whole = mode === 'hide-again'
+      const { bot, data, read, calls } = await loadedList(
+        3,
+        whole ? LOCAL_EXECUTION_HOST_ID : mode,
+        whole
+      )
+      setVisibility('hidden')
+      data.title = 'new'
+      data.hide = whole
+      act(() => emitBotsChangedWindowEvent(bot.hostId, { kinds: ['items'] }))
+      await advance(500)
+      expect(calls).toEqual([])
+      setVisibility('visible')
+      act(() => fireReturn('visibility'))
+      await advance(500)
+      expect(read()?.items.at(-2)?.title).toBe('new')
+      expect(calls).not.toContain('interactive')
+    }
+  )
+
+  it.each([10, 100])('recovers the linked worker on page %i and retains it', async (pages) => {
+    const { data, read, calls } = await loadedList(pages, remoteHostId)
+    setVisibility('hidden')
+    data.state = 'completed'
+    act(() => emitBotsChangedWindowEvent(remoteHostId, { kinds: ['workers'], namesItems: true }))
+    await advance(500)
+    expect(calls).toEqual([])
+    setVisibility('visible')
+    act(() => fireReturn('visibility'))
+    await settle()
+    expect(read()?.items.at(-2)?.links[0]).toMatchObject({ state: 'completed' })
+    expect(calls).toEqual(expect.arrayContaining(['2', 'whole']))
+    calls.length = 0
+    const fresh = read()
+    await advance(30_000)
+    act(() => fireReturn('resume'))
+    await settle()
+    expect(calls).toEqual(['chat'])
+    expect(read()).toBe(fresh)
   })
 
   it('leaves no catch-up tags when cycling through direct hosts', async () => {

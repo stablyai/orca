@@ -5,7 +5,7 @@ import type { BotRef } from '@/lib/bot-hosts'
 import type { BotChangeScope } from '../../../../../shared/bots/core/bot-change-scope'
 
 /** The asks waiting on the next read: none, only these parts, or the whole. */
-export type BotReadAsk = Set<string> | 'whole' | 'background' | null
+export type BotReadAsk = Set<string> | 'whole' | 'background' | 'recovery' | null
 
 /** One more ask joined to those waiting: its parts while every ask named some and they stay within
  *  `max`; otherwise the whole. An ask naming no parts changes nothing. */
@@ -18,7 +18,10 @@ export function addBotReadAsk(
     return 'whole'
   }
   if (named === 'background' || waiting === 'background') {
-    return 'background'
+    return waiting && waiting !== named ? 'recovery' : 'background'
+  }
+  if (waiting === 'recovery') {
+    return waiting
   }
   if (named.length === 0) {
     return waiting
@@ -34,6 +37,7 @@ export type BotHostReadLoadAsk = {
   parts: readonly string[]
   more: boolean
   background: boolean
+  staleCheck?: boolean
 }
 
 /** The ask a read covers, from the asks waiting and whether a good value is there to build on. */
@@ -47,7 +51,7 @@ export function botReadLoadAsk(
     whole: !hasGoodValue || typeof waiting === 'string',
     parts,
     more,
-    background: waiting === 'background' && !more
+    background: (waiting === 'background' || waiting === 'recovery') && !more
   }
 }
 

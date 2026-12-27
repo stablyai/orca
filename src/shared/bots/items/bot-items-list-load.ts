@@ -32,7 +32,7 @@ export type BotItemsListLoadOptions = {
   /** True once a newer ask waits: paging down the loaded depth stops after the page in hand, and the
    *  next read takes it up from there. */
   waiting?: () => boolean
-  /** A background refresh can defer even the first continuation while hidden. */
+  /** A staleness check can defer even the first continuation while hidden. */
   pause?: () => boolean
 }
 
@@ -164,14 +164,18 @@ async function loadAsked(
     // before), or from where the last read stopped above them: the next page is all that more asks.
     if (previous && !options.pageUnmoved && sameFirstPage(previous, first)) {
       const from = unread.get(previous)
+      const current =
+        previous.seenEventId === first.seenEventId
+          ? previous
+          : { ...previous, seenEventId: first.seenEventId }
       if (from) {
-        return readOwedThenMore(call, previous, from, more > 0 && live(), options)
+        return readOwedThenMore(call, current, from, more > 0 && live(), options)
       }
       return more && live()
-        ? loadAsked(call, previous, { whole: false, parts: [], more: true }, options).catch(() => {
-            throw new BotReadMoreFailed(previous)
+        ? loadAsked(call, current, { whole: false, parts: [], more: true }, options).catch(() => {
+            throw new BotReadMoreFailed(current)
           })
-        : previous
+        : current
     }
     if (show && previous && first.nextClosedCursor && botItemsClosedLoaded(first) < want) {
       show(reuseEqualJson(previous, withLoadedBelow(first, previous)))
@@ -320,9 +324,14 @@ function sameFirstPage(previous: BotItemsListRead, first: BotItemsListRead): boo
   const closedCount = botItemsClosedLoaded(first)
   const open = previous.items.filter((item) => !isClosedRow(item))
   const head = [...open, ...previous.items.filter(isClosedRow).slice(0, closedCount)]
+  const end = head.at(-1)
+  const cursor =
+    head.length < previous.items.length && end
+      ? `${end.lastActivityAt}:${end.number}`
+      : previous.nextClosedCursor
   return (
     reuseEqualJson(head, first.items) === head &&
     reuseEqualJson(previous.counts, first.counts) === previous.counts &&
-    previous.seenEventId === first.seenEventId
+    cursor === first.nextClosedCursor
   )
 }

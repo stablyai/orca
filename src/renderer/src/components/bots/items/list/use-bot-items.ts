@@ -101,8 +101,8 @@ const itemsRead: BotHostRead<BotItemsRead> = createBotHostRead<BotItemsRead>(
         show,
         live,
         waiting,
-        pause: ask.background ? documentHidden : undefined,
-        pageUnmoved: !ask.background && !itemsRead.landed(botRefKey(bot))
+        pause: ask.staleCheck ? documentHidden : undefined,
+        pageUnmoved: ask.background ? !ask.staleCheck : !itemsRead.landed(botRefKey(bot))
       }),
     compactForKeep: compactBotItemsForKeep,
     compactKeepLimit: KEPT_COMPACT_ITEM_LISTS
@@ -217,7 +217,8 @@ export function useBotChatItems(
     setFailedKey((failed) => (failed === key ? failed : null))
     setLandedKey((landed) => (landed === key ? landed : null))
     let missed = false
-    let deferredNotice = false
+    let deferred: BotReadAsk = null
+    let passive = false
     let lastLandedAt = 0
     // One read out at a time; asks during it share one more after it, so the last to land is newest.
     let reading = false
@@ -231,6 +232,9 @@ export function useBotChatItems(
       reading = true
       // After a failed read, what it missed is unknown: the next reads whole.
       const ask = botReadLoadAsk(waiting, more.length > 0, Boolean(last && !missed))
+      const staleCheck = ask.background && !missed && lastLandedAt > 0
+      const background = ask.background || (passive && !ask.more)
+      passive = false
       const tell = more
       waiting = null
       more = []
@@ -246,18 +250,25 @@ export function useBotChatItems(
           setRead(kept.current)
         }
       }
-      const call = listCall({ hostId, id }, chats, whose, ask.background)
-      loadBotItemsList(call, last, ask, {
+      const call = listCall({ hostId, id }, chats, whose, background)
+      let requested = false
+      const request: BotItemsListCall = (params) => {
+        requested = true
+        return call(params)
+      }
+      loadBotItemsList(request, last, ask, {
         show: land,
         live: () => live,
-        pageUnmoved: !ask.background,
-        pause: ask.background ? documentHidden : undefined
+        pageUnmoved: !staleCheck,
+        pause: staleCheck ? documentHidden : undefined
       })
         .then((value) => {
           if (live) {
             landed = value
             land(value)
-            lastLandedAt = Date.now()
+            if (requested) {
+              lastLandedAt = Date.now()
+            }
             setLandedKey(key)
             missed = false
             setFailedKey((failed) => (failed === key ? null : failed))
@@ -310,10 +321,11 @@ export function useBotChatItems(
     load(null)
     const stop = onBotsChanged(
       (_host, change) => {
+        const parts = botItemsNoticeParts(change, id)
         if (document.visibilityState === 'visible') {
-          load(botItemsNoticeParts(change, id))
+          load(parts)
         } else {
-          deferredNotice = true
+          deferred = addBotReadAsk(deferred, parts, BOT_ITEM_LIMITS.listPageMax)
         }
       },
       hostId,
@@ -326,15 +338,18 @@ export function useBotChatItems(
       if (!live || document.visibilityState !== 'visible') {
         return
       }
-      if (
-        deferredNotice ||
-        (remote &&
-          readBotHostState(hostId) === 'live' &&
-          !reading &&
-          !waiting &&
-          (missed || Date.now() - lastLandedAt >= ITEMS_REVALIDATE_ON_RETURN_MS))
+      if (deferred) {
+        passive = true
+        const parts = deferred instanceof Set ? [...deferred] : null
+        deferred = null
+        load(parts)
+      } else if (
+        remote &&
+        readBotHostState(hostId) === 'live' &&
+        !reading &&
+        !waiting &&
+        (missed || Date.now() - lastLandedAt >= ITEMS_REVALIDATE_ON_RETURN_MS)
       ) {
-        deferredNotice = false
         load('background')
       }
     }
