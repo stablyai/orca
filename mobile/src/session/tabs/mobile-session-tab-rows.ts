@@ -145,7 +145,7 @@ export function buildMobileSessionTabSummary(
 // A path starts like one or is one unbroken token; a page title such as
 // "Pull Request #1 · owner/repo" only contains a slash and must keep its head.
 export const isPathTitle = (title: string) =>
-  /[\\/]/.test(title) && (/^(~|\.{0,2}[\\/]|[A-Za-z]:\\)/.test(title) || !/\s/.test(title))
+  /[\\/]/.test(title) && (/^(~|\.{0,2}[\\/]|[A-Za-z]:[\\/])/.test(title) || !/\s/.test(title))
 
 const oneLine = (text: string) => text.replace(/\s+/g, ' ').trim()
 
