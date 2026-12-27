@@ -1,3 +1,4 @@
+import type { LayoutApplyReply } from '#shared/workspace-layout/workspace-layout-command-types'
 import type { RuntimeStore } from '../../construction/runtime-store-contract'
 import { replacedPaneBindingState } from '../../../persistence/loading-store/terminal-bindings/replaced-pane-binding'
 import type { AutomaticSwitchTerminalPane } from '../../../providers/accounts/automatic-switch-adapter'
@@ -17,7 +18,8 @@ import type { PaneRestartCommands } from './pane-restart-commands'
 import type { ProviderSessionHolders } from './provider-session-holders'
 import { indexedPaneBinding } from './stored-pane-binding'
 
-type WindowsCodexRestart = {
+type CodexRestart = {
+  fallback?: Promise<LayoutApplyReply>
   pty: RuntimePtyWorktreeRecord
   result: Promise<AgentPaneRestartResult | null>
 }
@@ -41,8 +43,8 @@ export type PaneRestartAdmissionHost = {
 
 /** Whether a pane's agent may be restarted in place, and why not. */
 export class PaneRestartAdmission {
-  /** Only native Windows Codex restarts accept a joining Restart press. */
-  readonly restarting = new Map<string, WindowsCodexRestart | null>()
+  /** Only local Codex restarts accept a joining Restart press. */
+  readonly restarting = new Map<string, CodexRestart | null>()
 
   reserve<T extends AgentPaneRestartResult | null>(
     key: string,

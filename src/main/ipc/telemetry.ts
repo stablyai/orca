@@ -77,7 +77,7 @@ const MAIN_OWNED_TELEMETRY_EVENTS = new Set<EventName>([
   'automatic_account_switching_setting_changed',
   'native_chat_early_continue',
   'account_sign_in_result',
-  'windows_codex_restart_result',
+  'codex_restart_result',
   'windows_claude_hook_helper_checked',
   'agent_hook_ran_long',
   'agent_started',

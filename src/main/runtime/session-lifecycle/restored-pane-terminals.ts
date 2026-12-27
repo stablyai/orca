@@ -30,11 +30,12 @@ export class RestoredPaneTerminals {
       replacesPtyId !== undefined &&
       (await ptyHost.waitForPtyExitRecord(replacesPtyId, OBSERVED_EXIT_RECORD_WAIT_MS)) &&
       ptyHost.getPtyLivenessVerdict(replacesPtyId)?.status === 'exited'
-    const releaseAccountRestart = exited
-      ? armRuntimeCodexAccountRestart(makePaneKey(pane.tabId, pane.leafId), {
-          resumeOnSelectedAccount: true
-        })
-      : undefined
+    const releaseAccountRestart =
+      replacesPtyId !== undefined
+        ? armRuntimeCodexAccountRestart(makePaneKey(pane.tabId, pane.leafId), {
+            resumeOnSelectedAccount: exited
+          })
+        : undefined
     try {
       return await startPaneBehindLaunch({ window, records }, pane, trigger, () =>
         this.materialize(pane, plan, trigger)

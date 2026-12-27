@@ -65,7 +65,7 @@ export type PtySpawnHostEnvArgs = {
   /** A failed env build sweeps per-PTY state only for an id this request minted. */
   mintedSessionId: boolean
   /** An account-switch restart resumes onto the selected account; only the window has one. */
-  resumeOnSelectedAccount: boolean
+  resumeOnSelectedAccount?: boolean
   /** Host accepts empty IDs without host env; window rejects them. */
   emptySessionIdSkipsHostEnv: boolean
   /** A restore no user act asked for (#35813): its prep must not start a stopped WSL distro. */

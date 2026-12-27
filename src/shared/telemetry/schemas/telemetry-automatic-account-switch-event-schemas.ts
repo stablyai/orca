@@ -240,7 +240,7 @@ export const nativeChatResetContinueSchema = lazyZodSchema(() =>
 
 const RES = ['ok', 'closed_early', 'cancelled', 'replaced', 'timeout', 'refused', 'error'] as const
 
-export const WINDOWS_CODEX_RESTART_RESULTS = [
+export const CODEX_RESTART_RESULTS = [
   'moved',
   'kept_old_account',
   'not_local',
@@ -255,8 +255,8 @@ export const WINDOWS_CODEX_RESTART_RESULTS = [
   'other'
 ] as const
 
-const windowsCodexRestartResultSchema = lazyZodSchema(() =>
-  z.object({ result: z.enum(WINDOWS_CODEX_RESTART_RESULTS) }).strict()
+const codexRestartResultSchema = lazyZodSchema(() =>
+  z.object({ result: z.enum(CODEX_RESTART_RESULTS) }).strict()
 )
 
 export const accountSignInResultSchema = lazyZodSchema(() =>
@@ -288,5 +288,5 @@ export const automaticAccountSwitchEventSchemas = {
       .strict()
   ),
   account_sign_in_result: accountSignInResultSchema,
-  windows_codex_restart_result: windowsCodexRestartResultSchema
+  codex_restart_result: codexRestartResultSchema
 } as const

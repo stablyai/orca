@@ -8,7 +8,7 @@ import { resolveCodexPaneLaunchAccount } from '../../configuration/homes/codex-p
 import * as writerLocks from '../shared-store/codex-thread-writer-locks'
 import { CODEX_RESUME_AUTH_UNAVAILABLE_MESSAGE } from '../../../pty/host-env/codex-home'
 import { prepareCodexResumeHome } from '../../../pty/host-env/codex-resume'
-import { prepareWindowsCodexAccountRestart } from '../../../pty/host-env/codex-restart-runtime'
+import { prepareCodexAccountRestart } from '../../../pty/host-env/codex-restart-runtime'
 import { createCodexSessionResumeLaunchPreparation } from './codex-session-resume-launch-preparation'
 import { resolveCodexHostHomeOwner } from './codex-resume-account-eligibility'
 import { getOrcaManagedCodexHomePath } from '../../configuration/homes/codex-home-paths'
@@ -371,7 +371,7 @@ describe('R1490 real-start Codex resume routing', () => {
     try {
       Object.defineProperty(process, 'platform', { configurable: true, value: 'win32' })
       await expect(
-        prepareWindowsCodexAccountRestart({
+        prepareCodexAccountRestart({
           replacesPtyId: 'pty-old',
           resumeProviderSession: { key: 'session_id', id: THREAD_ID, transcriptPath: env.rolloutA },
           command: `codex resume ${THREAD_ID}`,

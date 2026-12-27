@@ -13,7 +13,7 @@ import {
 import { makePaneKey } from '../../../../shared/workspace-layout/stable-pane-id'
 import {
   armRuntimeCodexAccountRestart,
-  prepareWindowsCodexAccountRestart
+  prepareCodexAccountRestart
 } from '../../../pty/host-env/codex-restart-runtime'
 import { claimRuntimePaneCreate, makePaneSpawnReservationKey } from '../pane/spawn-reservation'
 import type { PtyRuntimeControllerDeps } from './controller-deps'
@@ -79,7 +79,7 @@ export function installPtyRuntimeController(deps: PtyRuntimeControllerDeps): voi
     },
     prepareCodexAccountRestart: async (args) => {
       const isSharing = () => deps.getSettings?.()?.codexShareHistoryAcrossAccounts !== false
-      const prepared = await prepareWindowsCodexAccountRestart({
+      const prepared = await prepareCodexAccountRestart({
         ...args,
         shareHistoryAcrossAccounts: isSharing(),
         prepareCodexResumeHome: deps.prepareCodexResumeHome

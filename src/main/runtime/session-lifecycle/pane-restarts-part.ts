@@ -2,7 +2,7 @@ import { normalizeAgentProviderSession } from '#shared/agent-session/lifecycle/a
 import { withTimeout } from '#shared/concurrency/promise-timeout-fallback'
 import { LOCAL_EXECUTION_HOST_ID } from '#shared/execution-host/execution-host'
 import { isRemoteRuntimePtyId } from '#shared/remote-runtime/remote-runtime-pty-id'
-import { WINDOWS_CODEX_RESTART_RESULTS } from '#shared/telemetry/schemas/telemetry-automatic-account-switch-event-schemas'
+import { CODEX_RESTART_RESULTS } from '#shared/telemetry/schemas/telemetry-automatic-account-switch-event-schemas'
 import { makePaneKey, parsePaneKey } from '#shared/workspace-layout/stable-pane-id'
 import type { LayoutApplyReply } from '#shared/workspace-layout/workspace-layout-command-types'
 import { executionHostOfPartition } from '#shared/workspace-session/teammate-homes-session-partition'
@@ -62,16 +62,16 @@ export class PaneRestartsPart implements PaneRestarts {
     if (!inspected.ok) {
       return inspected
     }
-    const joinable =
-      process.platform === 'win32' && session.agent === 'codex' && isLocalLivePty(inspected.pty)
+    const joinable = session.agent === 'codex' && isLocalLivePty(inspected.pty)
     return this.paneRestartAdmission.reserve(inspected.key, joinable ? inspected.pty : null, () =>
       this.inPlaceRestarts.restart(inspected, session, ...checks)
     )
   }
 
-  /** Native Windows Codex Restart with shared history moves accounts through in-place lock checks. */
-  async restartWindowsCodexPane(
-    command: Extract<WindowLayoutCommand, { type: 'restartPane' }>
+  /** A local Codex account change needs a confirmed exit before the replacement can start. */
+  async restartCodexPane(
+    command: Extract<WindowLayoutCommand, { type: 'restartPane' }>,
+    ordinary: () => Promise<LayoutApplyReply>
   ): Promise<LayoutApplyReply | null> {
     const { host, sessions, restoredPanes, records, ptyHost, agents } = this.deps
     const store = host.requireStore()
@@ -137,11 +137,13 @@ export class PaneRestartsPart implements PaneRestarts {
           owner.isCurrent() &&
           sharing() &&
           readCodexSession()?.id === providerSession.id
-        const session = { agent: 'codex', providerSession, windowsRestart: true } as const
+        const session = { agent: 'codex', providerSession, pinDestination: true } as const
         return this.inPlaceRestarts.restart(inspected, session, undefined, beforeStop)
       })
     }
-    const result = await (pending?.result ?? start())
+    const running = pending?.result ?? start()
+    const reservation = admission.restarting.get(key)
+    const result = await running
     if (!result) {
       return null
     }
@@ -151,8 +153,8 @@ export class PaneRestartsPart implements PaneRestarts {
           ? 'kept_old_account'
           : 'moved'
         : result.reason
-      track('windows_codex_restart_result', {
-        result: WINDOWS_CODEX_RESTART_RESULTS.find((code) => code === outcome) ?? 'other'
+      track('codex_restart_result', {
+        result: CODEX_RESTART_RESULTS.find((code) => code === outcome) ?? 'other'
       })
     }
     if (result.ok) {
@@ -163,6 +165,13 @@ export class PaneRestartsPart implements PaneRestarts {
       restoredPanes.ptyStillLive(ptyId, incarnationId) &&
       !ptyHost.isPtyStopRequested(ptyId) &&
       restoredPanes.isRestoredPaneBoundTo(ref, ptyId)
+    if (process.platform !== 'win32') {
+      const attempted = result.reason === 'stop_failed' || result.reason === 'create_failed'
+      if (reservation && kept && !attempted) {
+        return (reservation.fallback ??= ordinary())
+      }
+      return { ok: false, code: 'pane_already_bound' }
+    }
     return {
       ok: false,
       code: kept ? CODEX_WINDOWS_RESTART_KEPT_RUNNING : CODEX_WINDOWS_RESTART_UNAVAILABLE

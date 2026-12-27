@@ -55,18 +55,15 @@ export class LayoutCommandWrites {
     const apply = (): Promise<LayoutApplyReply> => this.apply(command, run)
     return this.answerLayoutWrite(
       async () => {
-        const windowsCodex =
-          process.platform === 'win32' &&
+        const ordered = () => this.deps.resume().inResumeRecordOrder(apply)
+        if (
           command.type === 'restartPane' &&
           this.keepingOfflineBinding(command).type === 'restartPane'
-            ? await this.deps.restarts().restartWindowsCodexPane(command)
-            : null
-        if (windowsCodex) {
-          return windowsCodex
+        ) {
+          return (await this.deps.restarts().restartCodexPane(command, ordered)) ?? ordered()
         }
         return changesWhatRuns(command)
-          ? // Order sleep/wake/restartPane after previously accepted hook statuses.
-            this.deps.resume().inResumeRecordOrder(apply)
+          ? ordered()
           : // Only main-owned layouts keep a reopen stack.
             recordingLayoutClose(
               this.deps.tabEdits().closedTabReopenHost(),

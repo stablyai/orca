@@ -66,7 +66,7 @@ export async function readCodexRestartOwner(ptyId: string) {
       : provider?.hasProvenWslPty?.(ptyId, incarnation) === true)
   return { record, isCurrent, wsl }
 }
-export async function prepareWindowsCodexAccountRestart(args: {
+export async function prepareCodexAccountRestart(args: {
   replacesPtyId: string
   resumeProviderSession: AgentProviderSessionMetadata | undefined
   command: string | undefined
@@ -85,7 +85,9 @@ export async function prepareWindowsCodexAccountRestart(args: {
   }
   const providerSession = normalizeAgentProviderSession(args.resumeProviderSession)
   const owner =
-    process.platform === 'win32' && args.shareHistoryAcrossAccounts && providerSession
+    (process.platform === 'win32' || args.pinDestination) &&
+    args.shareHistoryAcrossAccounts &&
+    providerSession
       ? await readCodexRestartOwner(args.replacesPtyId)
       : null
   if (!owner || owner.wsl || !providerSession) {
@@ -175,7 +177,7 @@ export async function stopAgentPaneWithOptionalCodexAccountPrep<Refusal extends 
   launchEnv?: NodeJS.ProcessEnv
   worker?: { dispatched: boolean; acquire: () => boolean; stopped: () => void }
   manual?: { stopBegan: boolean }
-  windowsRestart?: boolean
+  pinDestination?: boolean
   claimReplacement?: () => boolean
   checkBeforeStop: () => Refusal | null
 }) {
@@ -259,7 +261,7 @@ export async function stopAgentPaneWithOptionalCodexAccountPrep<Refusal extends 
       resumeProviderSession: providerSession,
       command: args.command,
       launchEnv: args.launchEnv,
-      pinDestination: args.windowsRestart,
+      pinDestination: args.pinDestination,
       beforeStop: () => {
         const refusal = checkBeforeStop()
         if (refusal) {
@@ -277,7 +279,7 @@ export async function stopAgentPaneWithOptionalCodexAccountPrep<Refusal extends 
     releaseCodexRestart = prepared.release
     return stopped ? okResult(prepared.keptOldAccount) : fail(preStopRefusal ?? 'stop_failed')
   } catch {
-    const refusal = args.windowsRestart ? 'account_preparation_failed' : 'busy'
+    const refusal = args.pinDestination ? 'account_preparation_failed' : 'busy'
     return fail(
       stopped ? 'create_failed' : (preStopRefusal ?? (stopAttempted ? 'stop_failed' : refusal))
     )

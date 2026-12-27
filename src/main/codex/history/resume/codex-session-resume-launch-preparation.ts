@@ -136,10 +136,12 @@ export function createCodexSessionResumeLaunchPreparation(deps: {
       systemCodexHomePath: systemHomePath,
       sharedRuntimeCodexHomePath: getOrcaManagedCodexHomePath(),
       resolveVerifiedResumeHome: async (sessionSource) => {
-        if (args.accountRestart) {
-          if (automaticSwitching && isHomeBlocked(targetHome)) {
-            throw new Error(CODEX_WINDOWS_RESTART_UNAVAILABLE)
-          }
+        if (args.accountRestart && automaticSwitching && isHomeBlocked(targetHome)) {
+          throw new Error(CODEX_WINDOWS_RESTART_UNAVAILABLE)
+        }
+        if (args.accountRestart && process.platform !== 'win32') {
+          await args.accountRestart.stop()
+        } else if (args.accountRestart) {
           const { ptyId, homeRoute, stop } = args.accountRestart
           const rollout = parseCodexRolloutThreadId(sessionSource.transcriptPath)
           if (rollout?.threadId !== args.providerSession.id.toLowerCase()) {

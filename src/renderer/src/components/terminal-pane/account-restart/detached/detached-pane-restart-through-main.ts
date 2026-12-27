@@ -1,4 +1,5 @@
 // An unmounted pane main starts restarts in main, as its mounted Restart does; the window never spawns its replacement.
+import { notifyCodexPaneBoundForStaleSweep } from '@/lib/agent-session/accounts/codex/codex-stale-pane-sweep'
 import { useAppStore } from '@/store/index'
 import { sendLayoutApply } from '@/runtime/workspace-layout/commands/layout-apply-send'
 import {
@@ -82,18 +83,17 @@ export async function restartsDetachedPaneInMain(
   } else if (outcome) {
     releaseReplacedCodexPanePty(replacedPtyId)
     useAppStore.getState().clearCodexRestartNotice(replacedPtyId)
-    adoptMainReplacement(tab.worktreeId, tab.id, leafId, replacedPtyId, outcome)
+    adoptMainReplacement(tab, leafId, replacedPtyId, agent === 'codex' ? outcome : null)
   }
   return outcome !== null
 }
 
 /** Keeps the tab's terminal ids naming main's replacement, as the window's own restart did. */
 function adoptMainReplacement(
-  worktreeId: string,
-  tabId: string,
+  { worktreeId, id: tabId }: TerminalTab,
   leafId: string,
   replacedPtyId: string,
-  outcome: LayoutCommandResult
+  outcome: LayoutCommandResult | null
 ): void {
   const adopt = (): boolean => {
     const pane = layoutFrameTerminalTab(worktreeId, tabId)?.terminal?.panes?.find(
@@ -111,7 +111,10 @@ function adoptMainReplacement(
     }
     // Rebinding migrates the old notice onto the replacement.
     useAppStore.getState().clearCodexRestartNotice(pane.ptyId)
-    if (outcome.keptOldAccount && pane.ptyId === outcome.ptyId) {
+    if (outcome) {
+      notifyCodexPaneBoundForStaleSweep(pane.ptyId)
+    }
+    if (outcome?.keptOldAccount && pane.ptyId === outcome.ptyId) {
       void notifyWindowsCodexRestartKeptOldAccount(pane.ptyId)
     }
     return true

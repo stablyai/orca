@@ -28,7 +28,7 @@ export async function assemblePtyIpcSpawnCodexEnv(ctx: PtyIpcSpawnState): Promis
     sessionId: ctx.effectiveSessionId,
     callerNamedSession: args.sessionId !== undefined,
     mintedSessionId: ctx.ownsNewIncarnation,
-    resumeOnSelectedAccount: Boolean(args.replacesPtyId),
+    resumeOnSelectedAccount: args.replacesPtyId ? true : undefined,
     emptySessionIdSkipsHostEnv: false,
     wslPassiveRestore: args.wslPassiveRestore === true,
     requestedAgentTeamsPath: ctx.requestedAgentTeamsPath,
