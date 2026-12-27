@@ -28,7 +28,15 @@ import {
 import type { WorkspaceStatusDefinition, Worktree } from '../../worktree/types'
 import type { WorktreeLineage } from '../../worktree/lineage-types'
 import type { FolderWorkspace } from '../../folder-workspaces/folder-workspace-types'
-import { getEmptyProjectPlaceholderRepoIds } from '../catalog/empty-project-placeholder-repos'
+import {
+  buildProjectGroupingIndex,
+  getProjectGroupingForRepo
+} from '../sections/project-section-grouping'
+import {
+  getEmptyProjectPlaceholderRepoIds,
+  preferConfirmedPlaceholders,
+  resolvePlaceholderOwners
+} from '../catalog/empty-project-placeholder-repos'
 import { filterReposForVisibleHosts, getVisibleSidebarHostIdSet } from '../hosts/host-filtering'
 import { orderHostSectionOptions } from '../hosts/host-section-order'
 import type { HostSectionOption } from '../hosts/host-section-rows'
@@ -70,6 +78,12 @@ export type SidebarFeedView = {
   visibleWorkspaceHostIds: readonly ExecutionHostId[] | null
   /** Searches can reveal an empty project without widening the selected computers. */
   scopeEmptyProjectsToVisibleHosts?: boolean
+  /** Search can match a grouped empty copy on a different host than the workspace. */
+  groupedPlaceholderRepos?: ReadonlyMap<string, SidebarFeedCatalog['repos'][number]>
+  /** Mobile may retain stale hide markers until the next successful repo list. */
+  fallbackPlaceholderIds?: ReadonlySet<string>
+  /** Matching fallbacks whose confirmed header was removed by search. */
+  preferredPlaceholderIds?: ReadonlySet<string>
   workspaceStatuses: readonly WorkspaceStatusDefinition[]
   pinnedDisplayPolicy: PinnedWorktreeDisplayPolicy
   /** The host the desktop has focused (its settings' active runtime), where unowned rows land. */
@@ -107,7 +121,7 @@ export function planSidebarFeedRows(
 ): SidebarFeedPlan {
   const { repos, projectGroups } = catalog
   const { defaultHostId, groupBy } = view
-  const { workspaces, worktrees: allWorktrees, folderWorkspaces, repoMap } = index
+  const { workspaces, worktrees: allWorktrees, folderWorkspaces } = index
   const byIdentity = new Map(workspaces.map((entry) => [entry.identity, entry]))
   const { worktreeMap, ancestorByIdentity, worktreesByRepo } = indexFeedWorktrees(allWorktrees)
   // Each row carries its own edge (sidebar-feed-worktrees.ts); an id-keyed map would keep one host's.
@@ -245,6 +259,22 @@ export function planSidebarFeedRows(
         filterRepoIds: view.filters.filterRepoIds,
         hiddenProjects
       })
+  const { repoMap, projectGrouping } = resolvePlaceholderOwners(
+    index.repoMap,
+    catalog.projectGrouping,
+    placeholderRepoIds,
+    view.groupedPlaceholderRepos
+  )
+  const fallbackIds = view.fallbackPlaceholderIds
+  if (fallbackIds?.size && placeholderRepoIds.size > 1) {
+    const projects = buildProjectGroupingIndex(projectGrouping)
+    const keyOf = (id: string) => getProjectGroupingForRepo(id, repoMap, projects).key
+    const preferred = view.preferredPlaceholderIds
+    if (preferred) {
+      preferConfirmedPlaceholders(placeholderRepoIds, (id) => !preferred.has(id), keyOf)
+    }
+    preferConfirmedPlaceholders(placeholderRepoIds, (id) => fallbackIds.has(id), keyOf)
+  }
   const hostScoped = projectWindowScope
     ? false
     : view.workspaceHostScope !== ALL_EXECUTION_HOSTS_SCOPE || view.visibleWorkspaceHostIds !== null
@@ -277,7 +307,7 @@ export function planSidebarFeedRows(
       projectWindowScope
     ),
     pendingCreations,
-    projectGrouping: catalog.projectGrouping,
+    projectGrouping,
     folderWorkspaces: visibleFolderWorkspaces,
     hostLabelById: new Map(hostOptions.map((host) => [host.id, host.label])),
     defaultHostId,

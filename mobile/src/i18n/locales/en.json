@@ -1321,7 +1321,8 @@
       "evenWhenAsleep": "Even when {{desktop}} sleeps"
     },
     "viewSettings": {
-      "desktopRejected": "The desktop did not take that change."
+      "desktopRejected": "The desktop did not take that change.",
+      "filterChangeUnconfirmed": "Couldn’t confirm the filter change. Check your filters before trying again."
     },
     "worktreeActions": {
       "removeHostFailed": "Could not remove host. Please try again."

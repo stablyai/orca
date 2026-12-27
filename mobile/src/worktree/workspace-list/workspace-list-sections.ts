@@ -86,7 +86,7 @@ type MobileWorkspacePlanOptions = {
   t: Translate
   worktrees: Worktree[]
   placeholderWorktrees?: readonly Worktree[]
-  excludedRepoIds?: ReadonlySet<string>
+  sharedRepoIds?: ReadonlySet<string>
   sortMode: WorkspaceSortBy
   filters: FilterState
   search: string
@@ -94,6 +94,7 @@ type MobileWorkspacePlanOptions = {
   pinnedIds: Set<string>
   projectCatalog?: ProjectSectionCatalog
   isSearchPlaceholderHidden?: (repo: SectionRepo) => boolean
+  allowUnconfirmed?: boolean
   workspaceStatuses?: readonly WorkspaceStatusDefinition[]
   showPinnedInGroups?: boolean
   repoHostIdByRepoId?: ReadonlyMap<string, ExecutionHostId>
@@ -104,7 +105,7 @@ export function buildMobileWorkspacePlan({
   t,
   worktrees,
   placeholderWorktrees = worktrees,
-  excludedRepoIds,
+  sharedRepoIds,
   sortMode,
   filters,
   search,
@@ -112,6 +113,7 @@ export function buildMobileWorkspacePlan({
   pinnedIds,
   projectCatalog = NO_PROJECT_SECTION_CATALOG,
   isSearchPlaceholderHidden,
+  allowUnconfirmed,
   workspaceStatuses = DEFAULT_WORKSPACE_STATUSES,
   showPinnedInGroups = false,
   repoHostIdByRepoId = new Map(),
@@ -120,7 +122,12 @@ export function buildMobileWorkspacePlan({
   const groupLabels = workspaceGroupLabels(t)
   const query = search.trim().toLowerCase()
   const scopeGroups = groupMode === 'repo' ? projectCatalog.projectGroups : []
-  const groupSearch = buildProjectGroupSearchScope(scopeGroups, projectCatalog.repos, query)
+  const groupSearch = buildProjectGroupSearchScope(
+    scopeGroups,
+    projectCatalog.repos,
+    query,
+    repoHostIdByRepoId
+  )
   const hiddenProjects = indexHiddenProjects(projectCatalog.repos, LOCAL_EXECUTION_HOST_ID)
   const listedFilterIds = withoutHiddenFilterRepoIds(filters.filterRepoIds, hiddenProjects)
   const childrenByParentIdentity = getMobileWorkspaceLineageChildren(
@@ -200,6 +207,7 @@ export function buildMobileWorkspacePlan({
           listedFilterIds,
           search: query ? groupSearch : null,
           isSearchPlaceholderHidden,
+          allowUnconfirmed,
           shownRows: folderLane.projectRows,
           shownRepoIdOf: (w) => folderLane.groupingRootOf(w).repoId,
           projectKeyOf: (repoId) => getProjectGroupingForRepo(repoId, repoMap, projectIndex).key,
@@ -222,7 +230,7 @@ export function buildMobileWorkspacePlan({
         ]: (typeof projectSections)[number]) => {
           const shown = items.filter((w) => !folderLane.bound.has(w))
           const title =
-            items.length === 0 && repo && excludedRepoIds?.has(repo.id) ? repo.displayName : label
+            items.length === 0 && repo && sharedRepoIds?.has(repo.id) ? repo.displayName : label
           return {
             ...makeSection(key, title, orderMainWorktreeFirst(shown, sortMode), { repo }),
             ...(shown.length < items.length ? { count: items.length } : {})

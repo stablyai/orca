@@ -1,3 +1,4 @@
+import { preferConfirmedPlaceholders } from '../../../../src/shared/sidebar-list/catalog/empty-project-placeholder-repos'
 import { getRepoExecutionHostId } from '../../../../src/shared/execution-host/execution-host'
 import { isRepoHidden } from '../../../../src/shared/project/catalog/hidden-projects'
 import type { ProjectGroupSearchScope } from '../workspace-list/workspace-list-search'
@@ -11,6 +12,9 @@ export function withoutProjectsListedElsewhere(
   shown: readonly Worktree[],
   allHostRows: readonly Worktree[] | undefined
 ): ProjectSectionCatalog {
+  if (shown === allHostRows) {
+    return catalog
+  }
   const shownRepoIds = new Set(shown.map((w) => w.repoId))
   const elsewhere = new Set(
     (allHostRows ?? []).map((w) => w.repoId).filter((repoId) => !shownRepoIds.has(repoId))
@@ -26,6 +30,7 @@ export function projectPlaceholderIds(args: {
   listedFilterIds: readonly string[]
   search: ProjectGroupSearchScope | null
   isSearchPlaceholderHidden?: (repo: SectionRepo) => boolean
+  allowUnconfirmed?: boolean
   shownRows: readonly Worktree[]
   shownRepoIdOf: (row: Worktree) => string
   projectKeyOf: (repoId: string) => string
@@ -38,7 +43,7 @@ export function projectPlaceholderIds(args: {
       (repo) =>
         !represented.has(repo.id) &&
         !isRepoHidden(repo) &&
-        !isSearchPlaceholderHidden?.(repo) &&
+        (args.allowUnconfirmed || !isSearchPlaceholderHidden?.(repo)) &&
         (listedFilterIds.length === 0 || listedFilterIds.includes(repo.id)) &&
         (!search ||
           search.matchesRepoName(repo) ||
@@ -51,8 +56,21 @@ export function projectPlaceholderIds(args: {
   )
   // Grouping reads by id alone. Keep the matching host's copy for each empty search result.
   if (isSearchPlaceholderHidden) {
+    const preferred = args.allowUnconfirmed ? new Set<string>() : null
     for (const repo of placeholders) {
+      if (preferred) {
+        if (!isSearchPlaceholderHidden(repo)) {
+          preferred.add(repo.id)
+        } else if (preferred.has(repo.id)) {
+          continue
+        }
+      }
       args.repoMap.set(repo.id, repo)
+    }
+    if (preferred?.size && preferred.size < placeholders.length) {
+      const ids = new Set(placeholders.map((repo) => repo.id))
+      preferConfirmedPlaceholders(ids, (id) => !preferred.has(id), args.projectKeyOf)
+      return [...ids]
     }
   }
   return placeholders.map((repo) => repo.id)

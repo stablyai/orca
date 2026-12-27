@@ -81,7 +81,9 @@ type BaseListInputs = HostListSectionsInputs & {
 export type HostListSections = {
   sections: Section[]
   rawSections: Section[]
-  searchWithFilters: (filters: FilterState) => Section[]
+  searchWithFilters: (filters: FilterState, visible?: Set<string>) => Section[]
+  hasGroupedCopies?: boolean
+  searchesHost?: boolean
   filteredMatches?: ReturnType<typeof filteredWorkspaceMatches>
   uniqueRepos: WorkspaceSectionRepo[]
   hiddenProjects: ReturnType<typeof indexHiddenProjects>
@@ -138,6 +140,10 @@ function useLegacyHostListSections(inputs: BaseListInputs): HostListSections {
     showPinnedInGroups: state.showPinnedInGroups,
     projectCatalog,
     searchRepos: inputs.repoCatalog.repos,
+    projectVisibilityOnly:
+      inputs.projectCatalogReady &&
+      state.servedProjectSections !== null &&
+      !inputs.repoCatalog.confirmed,
     filterCatalogRepos: state.servedProjectSections?.repos ?? state.desktopRepos,
     collapsedGroups,
     workspaceStatuses: state.view.workspaceStatuses,
@@ -161,6 +167,7 @@ function useFeedHostListSections({
   hostContextOf,
   hostPlatform,
   repoCatalog,
+  projectCatalogReady,
   state,
   botListedIdentities,
   lastVisited,
@@ -190,12 +197,18 @@ function useFeedHostListSections({
       }),
     [state.view, projectOrderBy, domains, hostPlatform, isSearching]
   )
-  const { sections: feedSections, searchWithFilters } = useHostFeedSections({
+  const {
+    sections: feedSections,
+    searchWithFilters,
+    hasGroupedCopies,
+    searchesHost
+  } = useHostFeedSections({
     domains,
     catalog,
     view,
     botListedIdentities,
     searchRepos: repoCatalog.repos,
+    projectVisibilityOnly: projectCatalogReady && served != null && !repoCatalog.confirmed,
     liveRows: displayWorktrees,
     hostContextOf,
     repoHostIdByRepoId: state.repoHostIdByRepoId,
@@ -240,6 +253,8 @@ function useFeedHostListSections({
     sections,
     rawSections: sections,
     searchWithFilters,
+    hasGroupedCopies,
+    searchesHost,
     uniqueRepos,
     repoById,
     collapsedGroups,
@@ -308,9 +323,22 @@ export function useHostListSections(inputs: HostListSectionsInputs): HostListSec
   const filteredMatches = useMemo(
     () =>
       canSearchFilters
-        ? filteredWorkspaceMatches(state.view, base.searchWithFilters, inputs.repoCatalog)
+        ? filteredWorkspaceMatches(
+            state.view,
+            base.searchWithFilters,
+            inputs.repoCatalog,
+            base.hasGroupedCopies,
+            base.searchesHost
+          )
         : null,
-    [canSearchFilters, state.view, base.searchWithFilters, inputs.repoCatalog]
+    [
+      canSearchFilters,
+      state.view,
+      base.searchWithFilters,
+      inputs.repoCatalog,
+      base.hasGroupedCopies,
+      base.searchesHost
+    ]
   )
   return useMemo(() => {
     const paused = botSections.pausedMatches

@@ -44,6 +44,7 @@ export type HostFeedListSources = {
   search: string
   projectGroups?: readonly ProjectGroup[]
   repos?: readonly SectionRepo[]
+  workspaceLabel?: (row: Worktree) => string | undefined
 }
 
 // Clients name Pinned/All/PR lanes themselves; the builder names data headers.
@@ -278,7 +279,13 @@ export function buildHostFeedSections(sources: HostFeedListSources): Section[] {
     sources.repos ?? [],
     query
   )
-  return narrowFeedSections(sections, query, hostHeaderKeys, groupSearch.matchesRow)
+  return narrowFeedSections(
+    sections,
+    query,
+    hostHeaderKeys,
+    groupSearch.matchesRow,
+    sources.workspaceLabel
+  )
 }
 
 // Older hosts with unreadable feeds still list filtered worktree.ps rows in served order without headers.

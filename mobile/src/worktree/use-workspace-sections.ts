@@ -53,6 +53,8 @@ export function useWorkspaceSections(args: {
   showPinnedInGroups: boolean
   projectCatalog: ProjectSectionCatalog
   searchRepos: readonly HostRepoCatalogRow[]
+  /** Only ordinary search may ignore unconfirmed repo.list markers. */
+  projectVisibilityOnly: boolean
   /** Every catalog repo on every host, which is what the desktop's filter lists. */
   filterCatalogRepos: readonly SectionRepo[]
   collapsedGroups: Set<string>
@@ -99,6 +101,7 @@ export function useWorkspaceSections(args: {
   )
 
   const isSearching = search.trim().length > 0
+  const projectVisibilityOnly = isSearching && args.projectVisibilityOnly
   const isSearchPlaceholderHidden = useMemo(() => {
     if (!isSearching) {
       return undefined
@@ -106,6 +109,24 @@ export function useWorkspaceSections(args: {
     const hiddenAt = indexSearchHiddenAt(searchRepos)
     return (repo: SectionRepo) => hiddenAt(repo) !== undefined
   }, [isSearching, searchRepos])
+
+  // The all-host order records each id's first position. Later copies can have different titles.
+  const sharedRepoIds = useMemo(() => {
+    const order = projectCatalog.repoOrder
+    if (
+      !isSearching ||
+      groupMode !== 'repo' ||
+      !order ||
+      order.size === filterCatalogRepos.length
+    ) {
+      return undefined
+    }
+    return new Set(
+      filterCatalogRepos
+        .filter((repo, index) => order.get(repo.id) !== index)
+        .map((repo) => repo.id)
+    )
+  }, [isSearching, groupMode, projectCatalog.repoOrder, filterCatalogRepos])
 
   // Only selected computers can occupy a project during search. Keep every row
   // for lineage and sorting, and count Bots and filtered rows before filtering.
@@ -120,29 +141,15 @@ export function useWorkspaceSections(args: {
       const previous = owners.get(repo.id)
       owners.set(repo.id, previous === undefined || previous === host ? host : null)
     }
-    // Paired registrations live in the served catalog and can supply the all-host title.
-    const excluded = new Set(
-      filterCatalogRepos
-        .filter((repo) => !hosts.has(getRepoExecutionHostId(repo)))
-        .map((repo) => repo.id)
-    )
     const counts = (row: Worktree) => {
       const host = normalizeExecutionHostId(row.hostId) ?? owners.get(row.repoId)
       return !host || hosts.has(host)
     }
-    return { shown: displayWorktrees.filter(counts), all: allHostRows?.filter(counts), excluded }
-  }, [
-    isSearching,
-    groupMode,
-    filters.visibleHostIds,
-    searchRepos,
-    filterCatalogRepos,
-    displayWorktrees,
-    allHostRows
-  ])
+    return { shown: displayWorktrees.filter(counts), all: allHostRows?.filter(counts) }
+  }, [isSearching, groupMode, filters.visibleHostIds, searchRepos, displayWorktrees, allHostRows])
 
   const buildPlan = useCallback(
-    (rowFilters: FilterState) =>
+    (rowFilters: FilterState, allowUnconfirmed = false) =>
       buildMobileWorkspacePlan({
         t,
         worktrees: displayWorktrees,
@@ -152,8 +159,9 @@ export function useWorkspaceSections(args: {
         groupMode,
         pinnedIds,
         isSearchPlaceholderHidden,
+        allowUnconfirmed,
         placeholderWorktrees: placeholderRows.shown,
-        excludedRepoIds: placeholderRows.excluded,
+        sharedRepoIds,
         projectCatalog: withoutProjectsListedElsewhere(
           projectCatalog,
           placeholderRows.shown,
@@ -169,6 +177,7 @@ export function useWorkspaceSections(args: {
       lineageStores,
       displayWorktrees,
       placeholderRows,
+      sharedRepoIds,
       sortMode,
       search,
       groupMode,
@@ -181,7 +190,10 @@ export function useWorkspaceSections(args: {
     ]
   )
 
-  const plan = useMemo(() => buildPlan(filters), [buildPlan, filters])
+  const plan = useMemo(
+    () => buildPlan(filters, projectVisibilityOnly),
+    [buildPlan, filters, projectVisibilityOnly]
+  )
   const searchWithFilters = useCallback(
     (next: FilterState) => buildPlan(next).render(collapsedGroups, hostContextOf),
     [buildPlan, collapsedGroups, hostContextOf]

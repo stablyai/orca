@@ -3645,7 +3645,8 @@
       "failed": "无法重命名工作区。{{reason}}"
     },
     "viewSettings": {
-      "desktopRejected": "桌面端未接受此更改。"
+      "desktopRejected": "桌面端未接受此更改。",
+      "filterChangeUnconfirmed": "无法确认筛选更改。请先检查当前筛选条件，再重试。"
     },
     "worktreeActions": {
       "removeHostFailed": "无法移除主机，请重试。"

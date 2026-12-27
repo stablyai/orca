@@ -42,6 +42,8 @@ function desktopSectionRepo(
 
 export type SearchRepoCatalog = {
   repos: readonly HostRepoCatalogRow[]
+  /** A live answer can carry hidden markers before its icon projection is installed. */
+  confirmed: boolean
   ready: boolean
 }
 
@@ -132,5 +134,8 @@ export function useHostRepoMetadata(args: {
     installed?.hostId === hostId &&
     installed.catalog === repoList?.catalog &&
     installed.repos === state.desktopRepos
-  return useMemo(() => ({ repos: repoList?.catalog ?? [], ready }), [repoList, ready])
+  return useMemo(
+    () => ({ repos: repoList?.catalog ?? [], confirmed, ready }),
+    [repoList, confirmed, ready]
+  )
 }

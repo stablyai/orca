@@ -1,8 +1,8 @@
 import { useCallback, useMemo } from 'react'
+import { changedWorkspaceRowFilters } from '../../../../src/shared/workspace-view/workspace-row-filters'
 import {
   ALL_EXECUTION_HOSTS_SCOPE,
   LOCAL_EXECUTION_HOST_ID,
-  getRepoExecutionHostIdOrDefault,
   normalizeExecutionHostId,
   type ExecutionHostId
 } from '../../../../src/shared/execution-host/execution-host'
@@ -11,6 +11,10 @@ import { repoIconFeedKey } from '../../../../src/shared/sidebar-list/catalog/rep
 import type { SidebarFeedCatalog } from '../../../../src/shared/sidebar-list/catalog/sidebar-feed-catalog'
 import type { DesktopSidebarFacts } from '../../../../src/shared/sidebar-list/feed-facts/desktop-sidebar-facts'
 import type { SidebarFeedDomains } from '../../../../src/shared/sidebar-list/feed/sidebar-feed-domains'
+import {
+  buildProjectGroupingIndex,
+  getProjectGroupingForRepo
+} from '../../../../src/shared/sidebar-list/sections/project-section-grouping'
 import {
   buildSidebarFeedRows,
   type SidebarFeedView
@@ -21,14 +25,12 @@ import {
   getExecutionHostIdFromWorktreeHostIdentity,
   getWorktreeIdFromHostIdentity
 } from '../../../../src/shared/worktree/host-qualified-identity'
-import { isWorktreeRetiredByRemoval } from '../../../../src/shared/worktree/removal/removal-visibility'
 import {
-  indexHiddenProjects,
-  isRepoHiddenFromProjects
-} from '../../../../src/shared/project/catalog/hidden-projects'
-import type { Repo } from '../../../../src/shared/repository/repo-types'
+  getRepoHostIdentity,
+  getRepoHostIdentityForParts
+} from '../../../../src/shared/repository/repo-host-identity'
 import {
-  filterReposForVisibleHosts,
+  filterProjectGroupsForVisibleHosts,
   getVisibleSidebarHostIdSet
 } from '../../../../src/shared/sidebar-list/hosts/host-filtering'
 import type { MobileViewState } from '../../worktree/workspace-list/workspace-view-settings'
@@ -38,6 +40,14 @@ import {
   buildProjectGroupSearchScope,
   EMPTY_COLLAPSED_GROUPS
 } from '../../worktree/workspace-list/workspace-list-search'
+import { getRowHostId } from '../../../../src/shared/sidebar-list/hosts/host-section-rows'
+import { folderWorkspaceKey } from '../../../../src/shared/workspace/identity/workspace-scope'
+import {
+  matchesSelectedHost,
+  searchFeedCatalog,
+  sharedPlaceholders,
+  sharesProjectSection
+} from './host-sidebar-search-catalog'
 import { buildHostFeedSections, type HostFeedListSources } from './host-sidebar-feed-sections'
 import type { FilterState, SectionRepo } from '../../worktree/workspace-list/workspace-list-types'
 
@@ -96,152 +106,27 @@ export function buildHostFeedView(args: {
   }
 }
 
-type SharedPlaceholder = { last: number; hasWorktrees: boolean; occupied: boolean }
-
-// Grouped projects can keep an empty header even when the feed has workspace records.
-function sharedPlaceholders(
-  domains: SidebarFeedDomains,
-  catalog: SidebarFeedCatalog,
-  defaultHostId: ExecutionHostId,
-  hosts: ReadonlySet<ExecutionHostId> | null,
-  botListedIdentities: ReadonlySet<string>
-) {
-  const seen = new Set<string>()
-  const grouped = new Set<string>()
-  const shared = new Map<string, SharedPlaceholder>()
-  for (const [index, repo] of catalog.repos.entries()) {
-    if (seen.has(repo.id)) {
-      shared.set(repo.id, { last: index, hasWorktrees: false, occupied: false })
-    }
-    seen.add(repo.id)
-    if (repo.projectGroupId != null) {
-      grouped.add(repo.id)
-    }
-  }
-  if (!shared.size) {
-    return null
-  }
-  for (const row of domains.creations.values()) {
-    shared.delete(row.repoId)
-  }
-  const hidden = indexHiddenProjects(catalog.repos, defaultHostId)
-  for (const rows of [domains.workspaces, domains.pairedServerRows]) {
-    for (const [key, row] of rows) {
-      const candidate = shared.get(row.repoId)
-      if (!candidate) {
-        continue
-      }
-      const identity = 'key' in row ? row.key : key
-      // Keep excluded registrations for unqualified local rows in the feed index.
-      candidate.hasWorktrees = true
-      const hostId =
-        getExecutionHostIdFromWorktreeHostIdentity(identity) ??
-        ('hostId' in row ? normalizeExecutionHostId(row.hostId) : undefined)
-      if (hosts && hostId && !hosts.has(hostId)) {
-        continue
-      }
-      candidate.occupied = true
-      if (
-        !grouped.has(row.repoId) ||
-        (!hosts &&
-          !botListedIdentities.has(identity) &&
-          !row.isArchived &&
-          !isWorktreeRetiredByRemoval(row) &&
-          !hidden.isRowHidden({ repoId: row.repoId, hostId }))
-      ) {
-        shared.delete(row.repoId)
-      }
-    }
-  }
-  return shared
-}
-
-function searchFeedCatalog(
-  shared: ReadonlyMap<string, SharedPlaceholder>,
-  catalog: SidebarFeedCatalog,
-  view: SidebarFeedView,
-  hosts: ReadonlySet<ExecutionHostId> | null,
-  query: string,
-  searchRepos: readonly HostRepoCatalogRow[]
-) {
-  const scope = buildProjectGroupSearchScope(catalog.projectGroups, catalog.repos, query)
-  const hiddenAt = indexSearchHiddenAt(searchRepos)
-  const chosen = new Map<string, Repo>()
-  const names = new Set<string>()
-  const repos = catalog.repos.map((repo) => {
-    if (!shared.has(repo.id)) {
-      return repo
-    }
-    if (scope.matchesRepoName(repo)) {
-      names.add(repo.id)
-    }
-    const executionHostId = getRepoExecutionHostIdOrDefault(repo, view.defaultHostId)
-    const stamp = repo.hiddenAt ?? hiddenAt(repo, executionHostId)
-    return { ...repo, executionHostId, hiddenAt: stamp }
-  })
-  for (const repo of filterReposForVisibleHosts(repos, hosts, view.defaultHostId)) {
-    const candidate = shared.get(repo.id)
-    if (
-      !candidate ||
-      (candidate.occupied && repo.projectGroupId == null) ||
-      isRepoHiddenFromProjects(repo)
-    ) {
-      continue
-    }
-    if (
-      !chosen.has(repo.id) ||
-      scope.matchesRepoName(repo) ||
-      (repo.projectGroupId != null && scope.matchedGroupIds.has(repo.projectGroupId))
-    ) {
-      chosen.set(repo.id, repo)
-    }
-  }
-  // Grouping uses the last registration. Keep the others so their hidden rows stay hidden.
-  for (const [index, repo] of repos.entries()) {
-    const candidate = shared.get(repo.id)
-    if (candidate?.hasWorktrees && index < candidate.last && chosen.get(repo.id) === repo) {
-      repos[index] = repos[candidate.last]
-      repos[candidate.last] = repo
-    }
-  }
-  const { projectGrouping } = catalog
-  return {
-    names,
-    catalog: {
-      ...catalog,
-      repos: repos.filter(
-        (repo) =>
-          !chosen.has(repo.id) || chosen.get(repo.id) === repo || shared.get(repo.id)?.hasWorktrees
-      ),
-      projectGrouping: {
-        ...projectGrouping,
-        projectHostSetups: projectGrouping.projectHostSetups.filter((setup) => {
-          const repo = chosen.get(setup.repoId)
-          return !repo || repo.executionHostId === setup.hostId
-        })
-      }
-    }
-  }
-}
-
-export function useHostFeedSections({
-  domains,
-  catalog: allProjects,
-  searchRepos,
-  view,
-  botListedIdentities: listed,
-  liveRows,
-  hostContextOf,
-  repoHostIdByRepoId,
-  search,
-  lastVisited
-}: Omit<HostFeedListSources, 'rows' | 'projectGroups' | 'repos'> & {
+type HostFeedSectionInputs = Omit<
+  HostFeedListSources,
+  'rows' | 'projectGroups' | 'repos' | 'workspaceLabel'
+> & {
   domains: SidebarFeedDomains | null
   searchRepos: readonly HostRepoCatalogRow[]
+  projectVisibilityOnly: boolean
   catalog: SidebarFeedCatalog
   view: SidebarFeedView
   botListedIdentities: ReadonlySet<string>
-}) {
+}
+
+function useFeedSearchCatalog({
+  domains,
+  catalog: allProjects,
+  searchRepos,
+  projectVisibilityOnly,
+  view,
+  botListedIdentities: listed,
+  search
+}: HostFeedSectionInputs) {
   const query = search.trim().toLowerCase()
   const searching = !!query && view.groupBy === 'repo'
   const searchRows = query ? domains?.workspaces : undefined
@@ -277,7 +162,11 @@ export function useHostFeedSections({
       hosts,
       botListedIdentities
     )
-    return shared?.size ? { shared, hosts } : null
+    return {
+      shared,
+      hosts,
+      merged: sharesProjectSection(domains, allProjects, view.defaultHostId, hosts)
+    }
   }, [
     domains,
     allProjects,
@@ -287,66 +176,207 @@ export function useHostFeedSections({
     view.visibleWorkspaceHostIds,
     view.workspaceHostScope
   ])
-  const resolved = useMemo(
-    () =>
-      candidates
-        ? searchFeedCatalog(
-            candidates.shared,
-            allProjects,
-            view,
-            candidates.hosts,
-            query,
-            searchRepos
-          )
-        : null,
-    [candidates, allProjects, view, query, searchRepos]
+  const resolve = useMemo(() => {
+    if (!candidates?.shared?.size) {
+      return null
+    }
+    const { shared, hosts } = candidates
+    const groups = filterProjectGroupsForVisibleHosts(
+      allProjects.projectGroups,
+      hosts,
+      view.defaultHostId
+    )
+    const scope = buildProjectGroupSearchScope(groups, allProjects.repos, query)
+    const hiddenAt = indexSearchHiddenAt(searchRepos)
+    // Trial filters need the same listed projects as the display, even with restored hide markers.
+    return (preferred?: ReadonlySet<string>) =>
+      searchFeedCatalog(
+        shared,
+        allProjects,
+        view,
+        hosts,
+        scope,
+        hiddenAt,
+        projectVisibilityOnly,
+        preferred
+      )
+  }, [candidates, allProjects, view, query, searchRepos, projectVisibilityOnly])
+  const resolved = useMemo(() => resolve?.(), [resolve])
+  const hasGroupedCopies = !!(resolved?.groupedPlaceholderRepos.size || candidates?.merged)
+  const searchesHost = !!(
+    hasGroupedCopies &&
+    domains &&
+    matchesSelectedHost(domains, allProjects, view, query)
   )
+  return { searching, botListedIdentities, resolve, resolved, hasGroupedCopies, searchesHost }
+}
+
+export function useHostFeedSections(inputs: HostFeedSectionInputs) {
+  const {
+    domains,
+    catalog: allProjects,
+    view,
+    liveRows,
+    hostContextOf,
+    repoHostIdByRepoId,
+    search,
+    lastVisited
+  } = inputs
+  const { searching, botListedIdentities, resolve, resolved, hasGroupedCopies, searchesHost } =
+    useFeedSearchCatalog(inputs)
   const catalog = resolved?.catalog ?? allProjects
   const buildRows = useCallback(
-    (filters: FilterState) =>
+    (filters: FilterState, source = resolved, preferredPlaceholderIds?: ReadonlySet<string>) =>
       domains
         ? buildSidebarFeedRows(
             domains,
-            catalog,
-            { ...view, filters, scopeEmptyProjectsToVisibleHosts: searching },
+            source?.catalog ?? allProjects,
+            {
+              ...view,
+              filters,
+              scopeEmptyProjectsToVisibleHosts: searching,
+              groupedPlaceholderRepos: source?.groupedPlaceholderRepos,
+              fallbackPlaceholderIds: source?.fallbackIds,
+              preferredPlaceholderIds
+            },
             {
               acceptLegacyLineage: true,
               botListedWorktreeIdentities: botListedIdentities
             }
           ).sectionRows
         : null,
-    [domains, catalog, view, botListedIdentities, searching]
+    [domains, allProjects, view, botListedIdentities, searching, resolved]
   )
-  // Only ambiguous empty projects need the query before grouping.
+  // Resolve same-id registrations before building project headers.
   const rows = useMemo(() => buildRows(view.filters), [buildRows, view.filters])
   const narrow = useCallback(
-    (items: HostFeedListSources['rows']) =>
+    (items: HostFeedListSources['rows'], source = resolved) =>
       buildHostFeedSections({
-        // A shared project title can come from the other host, even when its repo is hidden.
-        rows: resolved?.names.size
-          ? items.map((row) =>
-              row.type === 'header' &&
-              row.count === 0 &&
-              row.repo &&
-              resolved.names.has(row.repo.id)
-                ? { ...row, label: row.repo.displayName }
-                : row
-            )
-          : items,
+        // A filtered-out group can still have an empty project header with no rows to name it.
+        rows:
+          source && (source.names.size || source.workspaceLabels.size)
+            ? items.map((row) => {
+                if (row.type !== 'header' || !row.repo || row.count !== 0) {
+                  return row
+                }
+                const label =
+                  source.workspaceLabels.get(getRepoHostIdentity(row.repo)) ??
+                  (source.names.has(row.repo.id) ? row.repo.displayName : row.label)
+                return label === row.label ? row : { ...row, label }
+              })
+            : items,
+        workspaceLabel: source?.workspaceLabels.size
+          ? (row) =>
+              source.workspaceLabels.get(
+                getRepoHostIdentityForParts(row.repoId, row.hostId ?? LOCAL_EXECUTION_HOST_ID)
+              )
+          : undefined,
         lastVisited,
         liveRows,
         hostContextOf,
         repoHostIdByRepoId,
         search,
-        projectGroups: catalog.projectGroups,
-        repos: catalog.repos
+        projectGroups: (source?.catalog ?? allProjects).projectGroups,
+        repos: (source?.catalog ?? allProjects).repos
       }),
-    [lastVisited, liveRows, hostContextOf, repoHostIdByRepoId, search, catalog, resolved]
+    [lastVisited, liveRows, hostContextOf, repoHostIdByRepoId, search, allProjects, resolved]
   )
-  const sections = useMemo(() => (rows ? narrow(rows) : null), [rows, narrow])
+  const searchSections = useCallback(
+    (items: HostFeedListSources['rows'], filters: FilterState) => {
+      const shown = narrow(items)
+      if (!resolved?.matchingFallbacks.size) {
+        return shown
+      }
+      // A confirmed header wins only if its title, host or enclosing group survived the search.
+      const missing = new Set<string>()
+      for (const row of items) {
+        if (row.type === 'header' && row.repo && row.count === 0) {
+          missing.add(row.collapseKey ?? row.key)
+        }
+      }
+      for (const section of shown) {
+        missing.delete(section.collapseKey ?? section.key)
+      }
+      if (!missing.size) {
+        return shown
+      }
+      const projects = buildProjectGroupingIndex(catalog.projectGrouping)
+      const preferred = new Set<string>()
+      for (const id of resolved.matchingFallbacks.keys()) {
+        const project = getProjectGroupingForRepo(id, resolved.matchingFallbacks, projects)
+        if (missing.has(project.key)) {
+          preferred.add(id)
+        }
+      }
+      if (!preferred.size || !resolve) {
+        return shown
+      }
+      const retry = resolve(preferred)
+      const matches = new Set(preferred)
+      const projectsToKeep = new Set<string>()
+      const workspacesToKeep = new Set<string>()
+      for (const { repo, data } of shown) {
+        if (repo && !resolved.isFallback(repo)) {
+          matches.add(repo.id)
+          if (!data.length) {
+            projectsToKeep.add(getRepoHostIdentity(repo))
+          }
+        }
+        for (const { row } of data) {
+          workspacesToKeep.add(composeWorktreeHostIdentity(row.hostId, row.worktreeId))
+        }
+      }
+      // Regrouping can rename a project or remove the host header its workspaces matched.
+      const retried = narrow(buildRows(filters, retry, matches) ?? [], retry)
+      for (const { repo, data } of retried) {
+        if (repo) {
+          projectsToKeep.delete(getRepoHostIdentity(repo))
+        }
+        for (const { row } of data) {
+          workspacesToKeep.delete(composeWorktreeHostIdentity(row.hostId, row.worktreeId))
+        }
+      }
+      return projectsToKeep.size || workspacesToKeep.size ? shown : retried
+    },
+    [narrow, resolved, resolve, catalog, buildRows]
+  )
+  const sections = useMemo(
+    () => (rows ? searchSections(rows, view.filters) : null),
+    [rows, searchSections, view.filters]
+  )
+  // Typing changes the search, but normally not the rows behind the relaxed filters.
+  const searchRowsFor = useMemo(() => {
+    let previous: { filters: FilterState; rows: HostFeedListSources['rows'] } | undefined
+    return (filters: FilterState) => {
+      if (!previous || Object.keys(changedWorkspaceRowFilters(previous.filters, filters)).length) {
+        previous = { filters, rows: buildRows(filters) ?? [] }
+      }
+      return previous.rows
+    }
+  }, [buildRows])
   const searchWithFilters = useCallback(
-    (filters: FilterState) => narrow(buildRows(filters) ?? []),
-    [buildRows, narrow]
+    (filters: FilterState, visible?: Set<string>) => {
+      const items = searchRowsFor(filters)
+      if (visible) {
+        for (const row of items) {
+          if (row.type === 'item' || row.type === 'folder-workspace') {
+            const host = getRowHostId(row, LOCAL_EXECUTION_HOST_ID)
+            const id =
+              row.type === 'item' ? row.worktree.id : folderWorkspaceKey(row.folderWorkspace.id)
+            visible.add(composeWorktreeHostIdentity(host ?? LOCAL_EXECUTION_HOST_ID, id))
+          }
+        }
+      }
+      const hits = searchSections(items, filters)
+      // A restored copy can keep its filter active but cannot itself be suggested.
+      return resolved?.hasFallbacks
+        ? hits.filter(
+            ({ repo, count, data }) =>
+              !repo || count !== 0 || data.length > 0 || !resolved.isFallback(repo)
+          )
+        : hits
+    },
+    [searchRowsFor, searchSections, resolved]
   )
-  return { sections, searchWithFilters }
+  return { sections, searchWithFilters, hasGroupedCopies, searchesHost }
 }

@@ -33,7 +33,8 @@ function matchIds(
     if (section.repo && section.data.length === 0 && (section.count ?? 0) === 0) {
       const hostId = getRepoExecutionHostId(section.repo)
       if (!hidden(section.repo.id, hostId)) {
-        ids.add(`project:${hostId}|${section.key}`)
+        // Host headers can disappear when an unrelated row is filtered out.
+        ids.add(`project:${hostId}|${section.collapseKey ?? section.key}`)
       }
     }
     for (const { row } of section.data) {
@@ -50,12 +51,9 @@ function matchIds(
   return ids
 }
 
-function sameIds(a: ReadonlySet<string>, b: ReadonlySet<string>): boolean {
-  if (a.size !== b.size) {
-    return false
-  }
-  for (const id of a) {
-    if (!b.has(id)) {
+function includesAll(ids: ReadonlySet<string>, required: ReadonlySet<string>): boolean {
+  for (const id of required) {
+    if (!ids.has(id)) {
       return false
     }
   }
@@ -67,10 +65,81 @@ export type SearchFilterChange = {
   filters: Partial<FilterState>
 }
 
+type SearchIds = (filters: FilterState, visible?: Set<string>) => Set<string>
+
+// Revealing a workspace can displace another host's only project and hide both host headings.
+function hostHeadingChange(
+  filters: FilterState,
+  relaxed: FilterState,
+  keys: readonly (keyof FilterState)[],
+  searchIds: SearchIds
+): SearchFilterChange {
+  const rows = new Set<string>()
+  const all = searchIds(relaxed, rows)
+  // Each active filter has one bit. Keep one filter at a time to see which rows need it cleared.
+  const full = (1 << keys.length) - 1
+  const trials = new Map([[full, all]])
+  const visible = keys.map((key, index) => {
+    const kept = new Set<string>()
+    trials.set(full ^ (1 << index), searchIds({ ...relaxed, [key]: filters[key] }, kept))
+    return kept
+  })
+  let required = 0
+  const needs = new Set<number>()
+  for (const id of rows) {
+    let mask = 0
+    for (const [index, kept] of visible.entries()) {
+      if (!kept.has(id)) {
+        mask |= 1 << index
+      }
+    }
+    if (all.has(id)) {
+      required |= mask
+    } else {
+      needs.add(mask)
+    }
+  }
+  // Empty projects can return without any workspace changing visibility.
+  const project = keys.indexOf('filterRepoIds')
+  if (project !== -1) {
+    needs.add(1 << project)
+  }
+  // Several workspaces can match a heading together even if none match with all filters off.
+  const plans = new Set([required])
+  for (const need of needs) {
+    for (const plan of plans) {
+      plans.add(plan | need)
+    }
+  }
+  let best = { ids: all, filters: changedWorkspaceRowFilters(filters, relaxed) }
+  for (const plan of plans) {
+    if (!plan || plan === full) {
+      continue
+    }
+    const patch: Partial<FilterState> = {}
+    for (const [index, key] of keys.entries()) {
+      if (plan & (1 << index)) {
+        Object.assign(patch, { [key]: relaxed[key] })
+      }
+    }
+    const ids = trials.get(plan) ?? searchIds({ ...filters, ...patch })
+    const smaller = Object.keys(patch).length < Object.keys(best.filters).length
+    if (
+      includesAll(ids, all) &&
+      (ids.size > best.ids.size || (ids.size === best.ids.size && smaller))
+    ) {
+      best = { ids, filters: patch }
+    }
+  }
+  return best
+}
+
 export function filteredWorkspaceMatches(
   view: MobileViewState,
-  search: (filters: FilterState) => Section[],
-  catalog: SearchRepoCatalog
+  search: (filters: FilterState, visible?: Set<string>) => Section[],
+  catalog: SearchRepoCatalog,
+  hasGroupedCopies = false,
+  searchesHost = false
 ) {
   const filters = rowFiltersForView(view)
   // Search stays on the chosen computers. Older hosts enforce their own other-device policy.
@@ -87,31 +156,45 @@ export function filteredWorkspaceMatches(
     return null
   }
   const repos = groupedBy(catalog.repos, (repo) => repo.id)
-  const searchIds = (next: FilterState) => matchIds(search(next), repos, catalog.ready)
-  const matches = searchIds(relaxed)
-  if (matches.size === 0) {
-    return null
-  }
-  // Only when asked to show matches: keep every filter that still lets the same hits through.
-  function filtersToClear(): Partial<FilterState> {
-    if (keys.length === 1) {
-      return patch
+  const searchIds: SearchIds = (next, visible) =>
+    matchIds(search(next, visible), repos, catalog.ready)
+  const shared = hasGroupedCopies && keys.length > 1
+  const heading =
+    shared && searchesHost ? hostHeadingChange(filters, relaxed, keys, searchIds) : null
+  const all = heading?.ids ?? searchIds(relaxed)
+  // A workspace can displace a matching project under the same section key.
+  const canDisplace = shared && filters.filterRepoIds.length > 0
+  function narrowChange(): SearchFilterChange {
+    if (!all.size) {
+      return { ids: searchIds({ ...filters, filterRepoIds: [] }), filters: { filterRepoIds: [] } }
     }
     let next = relaxed
+    let ids = all
     for (const key of keys) {
       const candidate = { ...next, [key]: filters[key] }
-      if (sameIds(matches, searchIds(candidate))) {
+      const found = searchIds(candidate)
+      if ((canDisplace || found.size === ids.size) && includesAll(found, ids)) {
         next = candidate
+        ids = found
       }
     }
-    return changedWorkspaceRowFilters(filters, next)
+    return { ids, filters: changedWorkspaceRowFilters(filters, next) }
   }
+  // Only plan before Show when keeping a filter can add projects to the displayed count.
+  const planned = heading ?? (canDisplace ? narrowChange() : null)
+  const matches = planned?.ids ?? all
+  if (!matches.size) {
+    return null
+  }
+  const filtersToClear = () =>
+    planned?.filters ?? (keys.length === 1 ? patch : narrowChange().filters)
   return {
     count: matches.size,
     prepare: (): SearchFilterChange => ({ ids: matches, filters: filtersToClear() }),
     isCurrent: (change: SearchFilterChange) =>
       change.ids === matches ||
-      (sameIds(matches, change.ids) &&
+      (matches.size === change.ids.size &&
+        includesAll(matches, change.ids) &&
         JSON.stringify(change.filters) === JSON.stringify(filtersToClear()))
   }
 }

@@ -5,6 +5,7 @@ import {
   type HiddenProjects
 } from '../../project/catalog/hidden-projects'
 import type { Worktree } from '../../worktree/types'
+import type { SidebarFeedCatalog } from './sidebar-feed-catalog'
 import type { WorktreeGroupBy } from '../row-types'
 
 export function getEmptyProjectPlaceholderRepoIds(args: {
@@ -55,4 +56,73 @@ export function getEmptyProjectPlaceholderRepoIds(args: {
     }
   }
   return placeholderRepoIds
+}
+
+/** A stale hidden marker may supply a missing project, but should not replace a known match. */
+export function preferConfirmedPlaceholders(
+  ids: Set<string>,
+  isFallback: (id: string) => boolean,
+  projectKeyOf: (id: string) => string
+): void {
+  const confirmed = new Set<string>()
+  for (const id of ids) {
+    if (!isFallback(id)) {
+      confirmed.add(projectKeyOf(id))
+    }
+  }
+  for (const id of ids) {
+    if (isFallback(id) && confirmed.has(projectKeyOf(id))) {
+      ids.delete(id)
+    }
+  }
+}
+
+export function preferProjectSetups(
+  model: SidebarFeedCatalog['projectGrouping'],
+  chosen: ReadonlyMap<string, Repo>
+) {
+  // The last setup owns the header. Other checkouts still determine which headings split.
+  const selected = new Map<string, string>()
+  const active = model.projectHostSetups.filter((setup) => {
+    const repo = chosen.get(setup.repoId)
+    if (!repo) {
+      return true
+    }
+    if (repo.executionHostId !== setup.hostId) {
+      return false
+    }
+    selected.set(setup.repoId, setup.projectId)
+    return true
+  })
+  const others = model.projectHostSetups.filter(
+    (setup) =>
+      selected.has(setup.repoId) && chosen.get(setup.repoId)?.executionHostId !== setup.hostId
+  )
+  const grouping = { ...model, projectHostSetups: [...others, ...active] }
+  return { grouping, selected }
+}
+
+/** A grouped copy can keep its header after filtering another host's last workspace. */
+export function resolvePlaceholderOwners(
+  repoMap: Map<string, Repo>,
+  projectGrouping: SidebarFeedCatalog['projectGrouping'],
+  ids: ReadonlySet<string>,
+  grouped?: ReadonlyMap<string, Repo>
+) {
+  if (!grouped?.size || !ids.size) {
+    return { repoMap, projectGrouping }
+  }
+  const overrides = new Map<string, Repo>()
+  for (const [id, repo] of grouped) {
+    if (ids.has(id) && repoMap.get(id) !== repo) {
+      overrides.set(id, repo)
+    }
+  }
+  if (!overrides.size) {
+    return { repoMap, projectGrouping }
+  }
+  return {
+    repoMap: new Map([...repoMap, ...overrides]),
+    projectGrouping: preferProjectSetups(projectGrouping, overrides).grouping
+  }
 }
