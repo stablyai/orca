@@ -1,7 +1,7 @@
 import type {
   BrowserScreencastFormat,
   BrowserScreencastFrameMetadata
-} from '../../../../shared/browser/screencast/browser-screencast-protocol'
+} from '#shared/browser/screencast/browser-screencast-protocol'
 import type { CapturePaintHold } from '../debugger/guest-paint-hold'
 
 export type BrowserScreencastOptions = {

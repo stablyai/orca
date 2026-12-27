@@ -1,7 +1,7 @@
 import { wslGatedStat } from '../../../native-chat/transcript-filesystem/wsl-transcript-fs-access'
 import { DIRECTORY_MTIME_GRANULARITY_MS } from '../../discovery/session-discovery-stat-cache'
 import { throwIfAiVaultScanCancelled } from '../../scan-lifecycle/ai-vault-scan-cancellation'
-import { isDefinitiveAbsence } from '../../../../shared/errors/definitive-filesystem-absence'
+import { isDefinitiveAbsence } from '#shared/errors/definitive-filesystem-absence'
 
 const MAX_CACHED_SUMMARY_DBS = 512
 const MAX_CACHED_IDS_PER_DB = 2_048

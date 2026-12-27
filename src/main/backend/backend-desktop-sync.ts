@@ -1,5 +1,5 @@
-import { BACKEND_SHUTDOWN_CHECKPOINT_CHANNEL } from '../../shared/backend/backend-control-lane'
-import type { BackendRuntimeCoreIpcHostParams } from '../../shared/backend/backend-runtime-contract'
+import { BACKEND_SHUTDOWN_CHECKPOINT_CHANNEL } from '#shared/backend/backend-control-lane'
+import type { BackendRuntimeCoreIpcHostParams } from '#shared/backend/backend-runtime-contract'
 import {
   createRendererShutdownCheckpointService,
   type RendererShutdownCapture,
@@ -45,8 +45,8 @@ export function installBackendDesktopSync(
   })
   const checkpoints = createRendererShutdownCheckpointService(
     store,
-    (session) => runtime.quitResumeRecordsFor(session),
-    (session, partition) => runtime.shutdownReconnectFactsFor(session, partition),
+    (session) => runtime.parts.resume.quitResumeRecordsFor(session),
+    (session, partition) => runtime.parts.resume.shutdownReconnectFactsFor(session, partition),
     {
       ownerOf: (workspace) => runtime.windowOwnership.ownerOf(workspace),
       shareOf: (windowKey, workspace) => runtime.windowOwnership.shareOf(windowKey, workspace),

@@ -16,7 +16,7 @@ import {
   resolveEnvironment
 } from '../../../shared/remote-runtime/host-store/runtime-environment-store'
 import { pairingEnvironmentId } from '../../../shared/remote-runtime/relay/relayed-wsl-host-id'
-import { callRuntimeEnvironment } from '../../ipc/runtime-environments/requests/runtime-environment-transport-routing'
+import { callRuntimeEnvironment } from '../../runtime/environments/requests/runtime-environment-transport-routing'
 import {
   AI_VAULT_COPY_COMMAND_TIMEOUT_MS,
   runtimeAiVaultResumeParams,

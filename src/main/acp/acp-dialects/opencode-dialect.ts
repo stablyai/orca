@@ -11,6 +11,7 @@ import type {
   SessionUpdate,
   ToolCallUpdate
 } from '../generated/acp-protocol.generated'
+import type { StructuredAgentListedSelection } from '../../native-chat/agent-session-wire/providers/structured-agent-definition'
 import type { AcpDialect } from './acp-dialect'
 import { ACP_EXTENSION_SESSION_STEERING } from './acp-steering-dialect'
 import {
@@ -196,6 +197,32 @@ function providerRetry(update: SessionUpdate): AgentSessionProviderRetry | null 
   })
 }
 
+/** A CLI `model#variant` as the row that lists it: MiMo's own `model/variant` row, else the base
+ *  model and effort. Null for a listed id or a variant the base model is known not to offer. */
+const opencodeListedModelSelection: StructuredAgentListedSelection = (saved, listed) => {
+  const model = saved.model
+  if (!model || listed.some(({ id }) => id === model)) {
+    return null
+  }
+  const hash = model.indexOf('#')
+  if (hash <= 0 || hash === model.length - 1) {
+    return null
+  }
+  const variant = model.slice(hash + 1)
+  const variantRow = `${model.slice(0, hash)}/${variant}`
+  if (listed.some(({ id }) => id === variantRow)) {
+    return { ...saved, model: variantRow }
+  }
+  const base = listed.find(({ id }) => id === model.slice(0, hash))
+  if (
+    !base ||
+    (base.effortsKnown !== false && !base.efforts.some(({ value }) => value === variant))
+  ) {
+    return null
+  }
+  return { ...saved, model: base.id, effort: saved.effort ?? variant }
+}
+
 export const OPENCODE_ACP_DIALECT: AcpDialect = {
   // Older OpenCode versions, Kilo and MiMo do not advertise steering, so they stay queue-only.
   sessionSteering: {
@@ -221,6 +248,7 @@ export const OPENCODE_ACP_DIALECT: AcpDialect = {
   },
   // The ACP server validates the variant itself.
   chatModelSplitsVariant: true,
+  listedSelection: opencodeListedModelSelection,
   childSessionStop: {
     supported: (initialized) => initialized.agentCapabilities?.sessionCapabilities?.close != null
   },

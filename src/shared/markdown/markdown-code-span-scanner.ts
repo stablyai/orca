@@ -37,7 +37,7 @@ const LEAF_BLOCK_START = new RegExp(
 )
 
 // marked ends table body rows only at these blocks, so later ordinals and setext-like lines stay rows.
-const TABLE_BODY_END = new RegExp(
+export const PARAGRAPH_OR_TABLE_BREAK = new RegExp(
   `^ {0,3}(?:${HEADING_OR_BREAK}|(?:[*+-]|1[.)])[ \\t]|${HTML_BLOCK_START})`,
   'i'
 )
@@ -45,7 +45,7 @@ const TABLE_BODY_END = new RegExp(
 // marked recognizes a GFM delimiter row before validating cell counts and ends the preceding paragraph.
 const TABLE_DELIMITER_ROW = /^(?=[^\n]*[:|]) {0,3}(?:\| *)?:?-+:? *(?:\| *:?-+:? *)*(?:\| *)?$/
 
-function splitBlockquotePrefix(line: string): { depth: number; rest: string } {
+export function splitBlockquotePrefix(line: string): { depth: number; rest: string } {
   const prefix = BLOCKQUOTE_PREFIX.exec(line)?.[0]
   if (!prefix) {
     return { depth: 0, rest: line }
@@ -80,7 +80,7 @@ function isEscapedAt(content: string, index: number, lineStart: number): boolean
 }
 
 function endsTableRows(line: string): boolean {
-  return BLANK_LINE.test(line) || INDENTED_CODE.test(line) || TABLE_BODY_END.test(line)
+  return BLANK_LINE.test(line) || INDENTED_CODE.test(line) || PARAGRAPH_OR_TABLE_BREAK.test(line)
 }
 
 function leadingWhitespace(line: string): string {
