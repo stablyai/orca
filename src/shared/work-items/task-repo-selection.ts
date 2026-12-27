@@ -5,6 +5,7 @@ import {
   isProjectRemoteIdentityPending
 } from '../project/host-setup/project-host-setup-projection'
 import { isGitRepoKind } from '../repository/repo-kind'
+import { isRepoHidden } from '../project/catalog/hidden-projects'
 import type { Repo } from '../repository/repo-types'
 
 /** The repo fields task-source selection reads; desktop and phone both pass their repo rows. */
@@ -19,6 +20,7 @@ export type TaskRepo = Pick<Repo, 'id'> &
       | 'connectionId'
       | 'executionHostId'
       | 'addedAt'
+      | 'hiddenAt'
     >
   >
 
@@ -103,6 +105,22 @@ export function normalizeTaskRepoSelection(
       selectedByProject.set(projectKey, repo)
     }
   }
+  const hiddenSelectedProjects = new Set(
+    [...selectedByProject]
+      .filter(([, repo]) => isRepoHidden(repo))
+      .map(([projectKey]) => projectKey)
+  )
+  for (const repo of repos) {
+    const projectKey = getTaskRepoProjectKey(repo)
+    const current = selectedByProject.get(projectKey)
+    if (
+      current &&
+      hiddenSelectedProjects.has(projectKey) &&
+      compareDefaultTaskRepoCandidate(repo, current) < 0
+    ) {
+      selectedByProject.set(projectKey, repo)
+    }
+  }
   if (selectedByProject.size === 0) {
     return getDefaultTaskRepoSelection(repos)
   }
@@ -127,6 +145,9 @@ export function compareTaskProjectPickerCandidate(
 }
 
 function compareDefaultTaskRepoCandidate(a: TaskRepo, b: TaskRepo): number {
+  if (isRepoHidden(a) !== isRepoHidden(b)) {
+    return isRepoHidden(a) ? 1 : -1
+  }
   // Prefer local checkout among host twins to avoid unexpected remote auth/network work on first load.
   const aLocal = getRepoExecutionHostId(a) === LOCAL_EXECUTION_HOST_ID
   const bLocal = getRepoExecutionHostId(b) === LOCAL_EXECUTION_HOST_ID
