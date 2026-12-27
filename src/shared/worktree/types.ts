@@ -312,4 +312,8 @@ export type DetectedWorktreeListResult = {
   removedInOrca?: string[]
   /** Archived without a checkout: they keep their unsaved texts until they are restored. */
   archivedInOrca?: string[]
+  /** Not listed, but not proven removed either: what is saved for them stays. */
+  keptWorktreeIds?: string[]
+  /** Window only: which host's listing named each kept one, since hosts can share a repo id. */
+  keptWorktreeIdsByHost?: Partial<Record<ExecutionHostId, string[]>>
 }

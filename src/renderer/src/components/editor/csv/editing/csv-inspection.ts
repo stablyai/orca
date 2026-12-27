@@ -4,20 +4,65 @@ import { uiCollator } from '@/i18n/ui-intl-formatters'
 
 const NUMERIC_COLLATION: Intl.CollatorOptions = { numeric: true }
 const PLAIN_NUMBER = /^[+-]?(?:\d+(?:\.\d*)?|\.\d+)(?:e[+-]?\d+)?$/i
+// `$1,200.50`, `-$5`, `$-5`, `12%`. A leading 0 (`0,750`) means the comma is a decimal point.
+const FORMATTED_NUMBER = /^([+-]?)([$€£¥]?)([+-]?)((?:[1-9]\d{0,2}(?:,\d{3})+|\d+)(?:\.\d+)?)(%?)$/
 export type CsvInspectionSort = { column: number; direction: 'ascending' | 'descending' }
+
+function csvNumber(cell: string): { value: number; unit: string } | null {
+  if (PLAIN_NUMBER.test(cell)) {
+    return { value: Number(cell), unit: '' }
+  }
+  const [, sign, currency, innerSign, digits, percent] = FORMATTED_NUMBER.exec(cell) ?? []
+  return digits && !(sign && innerSign)
+    ? {
+        value: Number(`${sign}${innerSign}${digits.replaceAll(',', '')}`),
+        unit: currency + percent
+      }
+    : null
+}
+
+/** A numeric cell without rounding: `digits` shifted `scale` places right of the point. */
+function exactAmount(cell: string): { digits: bigint; scale: number } {
+  const [, whole = '', part = '', exponent = '0'] =
+    /(\d*)\.?(\d*)(?:e([+-]?\d+))?$/i.exec(cell.replace(/[,%\s]/g, '')) ?? []
+  const digits = BigInt(whole + part)
+  // Doubles end near e±324; a larger exponent would only build a huge integer.
+  const shift = Math.max(-400, Math.min(400, Number(exponent)))
+  return { digits: /^[^\d.]*-/.test(cell) ? -digits : digits, scale: part.length - shift }
+}
+
+function compareExactly(a: string, b: string): number {
+  if (a === b) {
+    return 0
+  }
+  const [left, right] = [exactAmount(a), exactAmount(b)]
+  const scale = Math.max(left.scale, right.scale)
+  const x = left.digits * 10n ** BigInt(scale - left.scale)
+  const y = right.digits * 10n ** BigInt(scale - right.scale)
+  return x === y ? 0 : x < y ? -1 : 1
+}
 
 // Why: numeric collation compares digit runs, so 1.5 sorts before 1.25 and -5 before -10.
 // Other cells with digits (versions, dates) keep the whole column in collation order.
 function compareNumericColumn(
   rows: readonly string[][],
   column: number,
-  collator: Intl.Collator
+  collator: Intl.Collator,
+  delimiter?: string
 ): ((a: number, b: number) => number) | null {
+  const units = new Set<string>()
   const values = rows.map((row, index) => {
     const cell = index === 0 ? '' : (row[column] ?? '').trim()
-    return PLAIN_NUMBER.test(cell) ? Number(cell) : cell
+    // Files separated by semicolons write decimals with a comma.
+    const number = delimiter === ';' && cell.includes(',') ? null : csvNumber(cell)
+    if (number?.unit) {
+      units.add(number.unit)
+    }
+    return number ? number.value : cell
   })
   if (
+    // Amounts in different units don't compare by number.
+    units.size > 1 ||
     !values.some((value) => typeof value === 'number') ||
     values.some((value) => typeof value === 'string' && /\d/.test(value))
   ) {
@@ -31,7 +76,11 @@ function compareNumericColumn(
     const left = values[a]!
     const right = values[b]!
     if (typeof left === 'number' && typeof right === 'number') {
-      return left < right ? -1 : left > right ? 1 : 0
+      if (left !== right) {
+        return left < right ? -1 : 1
+      }
+      // Long amounts can share a double.
+      return compareExactly(rows[a]![column]!, rows[b]![column]!)
     }
     return ranks[a]! - ranks[b]!
   }
@@ -41,7 +90,8 @@ export function csvInspectionRows(
   rows: readonly string[][],
   filter: string,
   sort: CsvInspectionSort | null,
-  intlLocale?: string
+  intlLocale?: string,
+  delimiter?: string
 ): number[] | null {
   if (!filter && !sort) {
     return null
@@ -55,7 +105,7 @@ export function csvInspectionRows(
   }
   if (sort) {
     const collator = uiCollator(NUMERIC_COLLATION, intlLocale)
-    const compareNumbers = compareNumericColumn(rows, sort.column, collator)
+    const compareNumbers = compareNumericColumn(rows, sort.column, collator, delimiter)
     const direction = sort.direction === 'ascending' ? 1 : -1
     result.sort(
       (a, b) =>

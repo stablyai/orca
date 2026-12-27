@@ -1,6 +1,6 @@
 import type { BackendDocumentDirect } from './backend-document-peers'
 import type { IPtyProvider } from '../providers/pty/provider-contract'
-import type { PtyIpcSession, PtyRendererDelivery } from '../ipc/pty/session'
+import type { PtyIpcSession } from '../ipc/pty/session'
 import { BackendAdoptedPtys, type BackendAdoptedPtyHooks } from './backend-adopted-ptys'
 import {
   BackendTerminalDocumentRegistry,
@@ -11,7 +11,12 @@ import type {
   BackendRuntimeTerminalNotifyParams
 } from '../../shared/backend/backend-runtime-contract'
 import { createBackendSyntheticSenderRegistry } from './backend-core-ipc-host'
-import { setPtyHostBindings, type PtyIpcSurface } from '../ipc/pty/pty-host-bindings'
+import {
+  setPtyHostBindings,
+  type PtyIpcEvent,
+  type PtyIpcSurface,
+  type PtyWebContents
+} from '../runtime/terminal/pty/pty-host-bindings'
 import {
   createRuntimeTerminalFitHandlers,
   type RuntimeTerminalFitHandlers
@@ -21,9 +26,6 @@ import type { OrcaRuntimeService } from '../runtime/orca-runtime'
 
 type PtyInvokeListener = Parameters<PtyIpcSurface['handle']>[1]
 type PtyOnListener = Parameters<PtyIpcSurface['on']>[1]
-type PtyInvokeEvent = Parameters<PtyInvokeListener>[0]
-type PtyOnEvent = Parameters<PtyOnListener>[0]
-type SyntheticSender = PtyRendererDelivery['webContents']
 type Direct = Required<BackendDocumentDirect>
 
 export type BackendTerminalIpcHost = {
@@ -97,14 +99,12 @@ export function createBackendTerminalIpcHost(): BackendTerminalIpcHost {
   })
 
   const createSyntheticEvent = (
-    sender: SyntheticSender,
+    sender: PtyWebContents,
     isMainWindow?: boolean
-  ): PtyInvokeEvent & PtyOnEvent & { trustedMainWindow?: boolean } =>
-    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: Synthetic event carries the validated sender proxy and trustedMainWindow flag for backend-hosted PTY handlers.
-    ({
-      sender,
-      ...(isMainWindow ? { trustedMainWindow: true } : {})
-    }) as unknown as PtyInvokeEvent & PtyOnEvent & { trustedMainWindow?: boolean }
+  ): PtyIpcEvent & { trustedMainWindow?: boolean } => ({
+    sender,
+    ...(isMainWindow ? { trustedMainWindow: true } : {})
+  })
 
   const dispatchNotify = (channel: string, senderId: number, args: unknown[]): void => {
     const listeners = onListeners.get(channel)

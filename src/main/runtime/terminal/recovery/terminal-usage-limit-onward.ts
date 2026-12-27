@@ -227,6 +227,9 @@ export async function moveLimitedTerminalPane(args: {
   if (!moveResult.moved) {
     finish?.(false)
     finish = null
+    if (moveResult.reason === 'foreground_unknown' || moveResult.reason === 'foreground_other') {
+      return { outcome: 'unmoved', reason: moveResult.reason }
+    }
     return moveResult.reason === UNSENT_INPUT
       ? {
           outcome: 'unmoved',

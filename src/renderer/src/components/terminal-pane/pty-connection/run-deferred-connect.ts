@@ -56,7 +56,6 @@ import {
 } from './output/hidden-startup-renderer-query-write'
 import { bindHiddenOutputRestoreChunk } from './output-restore/hidden-output-restore-chunk'
 import { bindSnapshotKittyKeyboardModes } from './emulation/snapshot-kitty-keyboard-modes'
-import { bindRendererOrderedSequence } from './output/renderer-ordered-sequence'
 import { bindHiddenOutputRestoreDrain } from './output-restore/hidden-output-restore-drain'
 import { bindAbandonHiddenOutputRestore } from './output-restore/hidden-output-restore-abandon'
 import { bindHiddenOutputRestoreSnapshot } from './output-restore/hidden-output-restore-snapshot'
@@ -287,7 +286,6 @@ export function installRunDeferredConnect(session: ConnectPanePtySession): void 
     bindHiddenStartupRendererQueryWrite(session)
     bindHiddenOutputRestoreChunk(session)
     bindSnapshotKittyKeyboardModes(session)
-    bindRendererOrderedSequence(session)
     bindHiddenOutputRestoreDrain(session)
     bindAbandonHiddenOutputRestore(session)
     bindHiddenOutputRestoreReset(session)
