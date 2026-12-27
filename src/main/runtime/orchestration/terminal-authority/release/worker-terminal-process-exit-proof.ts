@@ -1,10 +1,10 @@
-import { withTimeoutResult } from '../../../../../shared/concurrency/promise-timeout-fallback'
+import { withTimeoutResult } from '#shared/concurrency/promise-timeout-fallback'
 import {
   LOCAL_EXECUTION_HOST_ID,
   toSshExecutionHostId,
   type ExecutionHostId
-} from '../../../../../shared/execution-host/execution-host'
-import { parseWorkerTerminalHostScope } from '../../../../../shared/orchestration/workers/worker-terminal-host-scope'
+} from '#shared/execution-host/execution-host'
+import { parseWorkerTerminalHostScope } from '#shared/orchestration/workers/worker-terminal-host-scope'
 import { readSystemBootId } from '../../../../system/system-boot'
 import { PTY_CONTROLLER_LIST_TIMEOUT_MS } from '../../../terminal/lifecycle/pty-controller-inventory-budget'
 import type { RuntimePtyController } from '../../../terminal/lifecycle/runtime-pty-controller-contract'

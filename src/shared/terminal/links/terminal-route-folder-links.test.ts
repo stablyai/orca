@@ -1,3 +1,4 @@
+import { Terminal } from '@xterm/headless'
 import { expect, it } from 'vitest'
 import { findTerminalFileLinksAtBufferPosition } from './terminal-link-buffer-hit-testing'
 import { extractTerminalFileLinkReadings, extractTerminalFileLinks } from './terminal-links'
@@ -60,3 +61,37 @@ it.each([
   const paths = links.map((link) => link.pathText).sort((a, b) => b.length - a.length)
   expect(paths[0]).toBe(path)
 })
+
+it.each([
+  [
+    '"/Users/alex/Library/Application \r\nSupport/Code/User/settings.json"',
+    '/Users/alex/Library/Application Support/Code/User/settings.json'
+  ],
+  [
+    '"/Applications/Visual Studio \r\nCode.app/Contents/Info.plist"',
+    '/Applications/Visual Studio Code.app/Contents/Info.plist'
+  ]
+])(
+  'limits a quoted path split at a printed space to the path cells in %j',
+  async (output, path) => {
+    const terminal = new Terminal({ cols: 80, rows: 3, allowProposedApi: true })
+    try {
+      await new Promise<void>((resolve) => terminal.write(output, resolve))
+      const pathsAt = (x: number, y: number) => {
+        const { links, guesses, repoRootGuesses } = findTerminalFileLinksAtBufferPosition(
+          terminal.buffer.active,
+          { x, y },
+          terminal.cols
+        )
+        return [...links, ...guesses, ...repoRootGuesses].map((link) => link.pathText)
+      }
+
+      for (const y of [1, 2]) {
+        expect(pathsAt(12, y)).toContain(path)
+        expect(pathsAt(75, y)).not.toContain(path)
+      }
+    } finally {
+      terminal.dispose()
+    }
+  }
+)
