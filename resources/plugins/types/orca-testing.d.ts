@@ -195,7 +195,7 @@ declare module 'orca/testing' {
     submit(target: Target): Promise<void>
     /** A Switch, Checkbox or Collapsible. */
     toggle(target: Target): Promise<void>
-    /** A Select or RadioGroup option, or a Tabs tab, by value. */
+    /** A Select, Combobox or RadioGroup option, or a Tabs tab, by value. */
     select(target: Target, value: string): Promise<void>
     slide(target: Target, value: number): Promise<void>
     /** Table: a header click (ascending first, then flipping). */

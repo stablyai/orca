@@ -499,6 +499,34 @@ cannot be shown draws a neutral placeholder.
 desktop notification and resolves `{ delivered }`. Use a `Callout` for anything the person has to read
 or act on.
 
+### Added in Orca 1.4.323 (`ui.catalog` 5)
+
+Check `ui.has('Combobox')` (or `ui.catalog >= 5`) when your `engines.orca` minimum is older.
+
+| Component  | Props                                                                                                                                                                                                                           | Children |
+| ---------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------- |
+| `Combobox` | `label` (required), `labelHidden`, `value`, `defaultValue`, `placeholder`, `searchPlaceholder`, `emptyText`, `options` (`{ value, label, description?, disabled? }[]`, values unique), `disabled`, `invalid`, `onChange(value)` | none     |
+
+**Combobox** is a `Select` that filters as the person types. The trigger shows the chosen option's label;
+pressing it opens a search field, focused, with the options below it. Typing matches an option's label,
+value and `description`; Up and Down move, Enter picks and closes, Esc closes. `searchPlaceholder`
+defaults to "Search…" and `emptyText` to "No matches". Matching is local to `options`: for a list the
+worker builds, filter there and re-render the options.
+
+```tsx
+<Combobox
+  label="Model"
+  placeholder="Pick a model…"
+  options={models.map((model) => ({
+    value: model.id,
+    label: model.name,
+    description: model.provider
+  }))}
+  value={read(selected)}
+  onChange={(id) => set(selected, id)}
+/>
+```
+
 `labelHidden` keeps the label as the control's accessible name without showing it.
 
 **Icons** are the same names a manifest panel's `icon` takes, for example `add` `delete` `edit`
@@ -539,7 +567,8 @@ screen. `onChange(value)` reports each edit; `onSubmit(value)` fires on Enter.
 - `value` without `onChange` makes the field read-only. `Switch` (`checked`/`defaultChecked`) and `Select`
   (`value`/`defaultValue`) work the same way, and so do (since 1.4.247) `Textarea`, `Checkbox`,
   `RadioGroup`, `Slider`, `Tabs` (`value`), `Collapsible` (`open`/`defaultOpen`), a `Table`'s selection
-  (`selected`/`defaultSelected` with `onSelectionChange`) and a `Tree`'s (`selected` with `onSelect`).
+  (`selected`/`defaultSelected` with `onSelectionChange`) and a `Tree`'s (`selected` with `onSelect`);
+  so does `Combobox` (since 1.4.323).
 
 Handlers receive plain JSON: a string, number or boolean for most controls, and one small object where
 there is more to say (`{ keys }`, `{ key }`, `{ key, expanded }`, `{ column, direction }`).
@@ -550,10 +579,11 @@ last good render.
 ## Limits
 
 A render is refused, and the last good one kept, beyond 5000 nodes, depth 64, about 512 KiB of data,
-16 KiB per text, 1 KiB per label prop, 32 props per node or 500 `Select` options. A component whose data
-is over its own cap is drawn as a placeholder instead (with a warning): 50 `RadioGroup` options, 32
-`Table` columns, 5000 rows, 2000 `Tree` items nested at most 16 deep, 200 `KeyValue` items, and 64 KiB
-of `Markdown` or `CodeView` text. Row, column and item keys must be unique.
+16 KiB per text, 1 KiB per label prop, 32 props per node or 500 `Select`/`Combobox` options. A
+component whose data is over its own cap is drawn as a placeholder instead (with a warning): 50
+`RadioGroup` options, 32 `Table` columns, 5000 rows, 2000 `Tree` items nested at most 16 deep, 200
+`KeyValue` items, and 64 KiB of `Markdown` or `CodeView` text. Row, column and item keys must be
+unique.
 
 ## User gestures
 

@@ -231,6 +231,34 @@ declare module 'orca' {
     error?: string
     required?: boolean
   }
+
+  // Catalog 5, since Orca 1.4.323: check `ui.has('Combobox')` when your minimum Orca is older.
+  export type ComboboxOption = {
+    value: string
+    label: string
+    /** Secondary text after the label; also matched while searching. */
+    description?: string
+    disabled?: boolean
+  }
+  /**
+   * A single choice that filters as the person types: Up/Down move, Enter picks, Esc closes.
+   * `value` without `onChange` is read-only, as on `Select`.
+   */
+  export type ComboboxProps = Leaf & {
+    label: string
+    labelHidden?: boolean
+    value?: string
+    defaultValue?: string
+    placeholder?: string
+    /** The search field's placeholder; defaults to "Search…". */
+    searchPlaceholder?: string
+    /** Shown when no option matches; defaults to "No matches". */
+    emptyText?: string
+    options: readonly ComboboxOption[]
+    disabled?: boolean
+    invalid?: boolean
+    onChange?: (value: string) => void
+  }
   export const Stack: OrcaComponent<StackProps>
   export const Row: OrcaComponent<RowProps>
   export const Text: OrcaComponent<TextProps>
@@ -255,6 +283,7 @@ declare module 'orca' {
   export const RadioGroup: OrcaComponent<RadioGroupProps>
   export const Slider: OrcaComponent<SliderProps>
   export const Field: OrcaComponent<FieldProps>
+  export const Combobox: OrcaComponent<ComboboxProps>
 
   export type ComponentName =
     | 'Stack'
@@ -296,4 +325,5 @@ declare module 'orca' {
     | 'Skeleton'
     | 'RelativeTime'
     | 'Box'
+    | 'Combobox'
 }

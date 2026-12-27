@@ -33,7 +33,7 @@
 - `type(target: Target, text: string, options?: { replace?: boolean; submit?: boolean })`: Types after what the field holds (`replace` clears it first); `submit` presses Enter.
 - `submit(target: Target)`
 - `toggle(target: Target)`: A Switch, Checkbox or Collapsible.
-- `select(target: Target, value: string)`: A Select or RadioGroup option, or a Tabs tab, by value.
+- `select(target: Target, value: string)`: A Select, Combobox or RadioGroup option, or a Tabs tab, by value.
 - `slide(target: Target, value: number)`
 - `sort(target: Target, column: string)`: Table: a header click (ascending first, then flipping).
 - `selectRows(target: Target, keys: readonly string[])`: Table: replaces the selection with exactly these rows.

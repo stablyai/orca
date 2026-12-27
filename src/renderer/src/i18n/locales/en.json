@@ -22856,6 +22856,10 @@
           },
           "Tree": {
             "loading": "Loading…"
+          },
+          "Combobox": {
+            "search": "Search…",
+            "empty": "No matches"
           }
         },
         "PluginCommandReplacementRow": {

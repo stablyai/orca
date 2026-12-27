@@ -9,6 +9,7 @@ import type {
   PluginDeclarativeProps
 } from '../../../../../shared/plugins/declarative/plugin-declarative-catalog'
 import type { PluginLinkClick } from '../../../../../shared/plugins/view/plugin-view-protocol'
+import { PluginDeclarativeCombobox } from './PluginDeclarativeCombobox'
 import {
   PluginDeclarativeInput,
   PluginDeclarativeSelect,
@@ -280,6 +281,8 @@ function PluginDeclarativeNodeView({
       return <PluginDeclarativeSwitch props={node.props} emit={emit} />
     case 'Select':
       return <PluginDeclarativeSelect props={node.props} emit={emit} />
+    case 'Combobox':
+      return <PluginDeclarativeCombobox props={node.props} emit={emit} />
     case 'Separator':
       return <Separator orientation={node.props.orientation ?? 'horizontal'} />
     case 'Progress':

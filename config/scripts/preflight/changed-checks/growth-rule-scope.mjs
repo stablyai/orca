@@ -5,6 +5,9 @@ import { isTestOnlySourcePath } from '../../static-analysis/process-boundaries/t
 /** Growth rules fail only pull requests opened from here on, so work already open is never blocked. */
 export const ENFORCED_FROM = '2026-12-26T00:00:00Z'
 
+/** Bundles built by `build-plugin-declarative-runtime.mjs`: minified, so each rebuild renames functions. */
+const GENERATED_DECLARATIVE_BUNDLE = /^resources\/plugins\/declarative\/[^/]+\.mjs$/
+
 /** False, so findings only warn, for older pull requests, local runs and any unreadable event. */
 export function isGrowthEnforced(eventPath = process.env.GITHUB_EVENT_PATH) {
   try {
@@ -17,5 +20,9 @@ export function isGrowthEnforced(eventPath = process.env.GITHUB_EVENT_PATH) {
 
 /** Growth rules skip tests, their helpers and generated code. */
 export function isGrowthExempt(file) {
-  return isTestOnlySourcePath(file) || /(?:^|\/)testing\/|\.generated\./.test(file)
+  return (
+    isTestOnlySourcePath(file) ||
+    GENERATED_DECLARATIVE_BUNDLE.test(file) ||
+    /(?:^|\/)testing\/|\.generated\./.test(file)
+  )
 }

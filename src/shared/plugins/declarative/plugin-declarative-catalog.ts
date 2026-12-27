@@ -23,6 +23,7 @@ import { PLUGIN_DECLARATIVE_LAYOUT_CATALOG } from './plugin-declarative-layout-p
 import { PLUGIN_DECLARATIVE_DATA_CATALOG } from './plugin-declarative-data-props'
 import { PLUGIN_DECLARATIVE_CONTENT_CATALOG } from './plugin-declarative-content-props'
 import { PLUGIN_DECLARATIVE_BOX_CATALOG } from './plugin-declarative-box-props'
+import { PLUGIN_DECLARATIVE_COMBOBOX_CATALOG } from './plugin-declarative-combobox-props'
 
 export {
   PLUGIN_DECLARATIVE_CALLBACK_ID,
@@ -210,7 +211,8 @@ export const PLUGIN_DECLARATIVE_CATALOG = {
   ...PLUGIN_DECLARATIVE_LAYOUT_CATALOG,
   ...PLUGIN_DECLARATIVE_DATA_CATALOG,
   ...PLUGIN_DECLARATIVE_CONTENT_CATALOG,
-  ...PLUGIN_DECLARATIVE_BOX_CATALOG
+  ...PLUGIN_DECLARATIVE_BOX_CATALOG,
+  ...PLUGIN_DECLARATIVE_COMBOBOX_CATALOG
 } as const
 
 export type PluginDeclarativeComponentName = keyof typeof PLUGIN_DECLARATIVE_CATALOG
@@ -233,6 +235,7 @@ export const PLUGIN_DECLARATIVE_INTERACTIVE_COMPONENTS: ReadonlySet<string> =
     'Input',
     'Switch',
     'Select',
+    'Combobox',
     'Link',
     'ListItem',
     'Textarea',
