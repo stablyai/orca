@@ -1,4 +1,12 @@
-import { useEffect, useLayoutEffect, useMemo, useRef, useState, type RefObject } from 'react'
+import {
+  useEffect,
+  useEffectEvent,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+  type RefObject
+} from 'react'
 import { openHttpLink } from '@/lib/browser/navigation/http-link-routing'
 import {
   NATIVE_CHAT_VISUAL_FRAME_NAME_PREFIX,
@@ -38,16 +46,16 @@ const LINK_COOLDOWN_MS = 5_000
 /** Use an opaque script-only frame and restyle in place; unanswered later loads retire it as a tripwire, not a security boundary. */
 export function NativeChatVisualFrame({
   document: visual,
-  savedState,
-  stateKey,
+  initialState,
+  onSaveState,
   title,
   themeScope,
   onRetired,
   onReaderGesture
 }: {
   document: NativeChatVisualDocument
-  savedState: RefObject<{ key: string; value: string } | null>
-  stateKey: string
+  initialState: string | null
+  onSaveState: (value: string | null) => void
   title: string
   /** An element already mounted where the frame sits, so the first paint wears that scope's theme. */
   themeScope: RefObject<Element | null>
@@ -55,6 +63,9 @@ export function NativeChatVisualFrame({
   /** Uncancelled input; the transcript owner checks whether the conversation moved. */
   onReaderGesture?: (gesture: ReaderGesture) => void
 }): React.JSX.Element {
+  // Saving a selection must not reload the page that just saved it.
+  const [restoredState] = useState(initialState)
+  const saveState = useEffectEvent(onSaveState)
   const frameRef = useRef<HTMLIFrameElement | null>(null)
   const theme = useNativeChatVisualTheme(themeScope)
   // Why: a frame takes the pointer stream from Orca's document, so a tab dragged over it could not drop here.
@@ -91,13 +102,13 @@ export function NativeChatVisualFrame({
       channel,
       srcDoc: buildNativeChatVisualDocument({
         html: visual.html,
-        initialState: savedState.current?.key === stateKey ? savedState.current.value : null,
+        initialState: restoredState,
         channel,
         theme: themeRef.current,
         allowExternalOrigins
       })
     }
-  }, [allowExternalOrigins, visual.html, savedState, stateKey])
+  }, [allowExternalOrigins, visual.html, restoredState])
 
   // Attach before paint so an early postMessage from srcDoc cannot land before the listener exists.
   useLayoutEffect(() => {
@@ -141,7 +152,7 @@ export function NativeChatVisualFrame({
         return
       }
       if (message.kind === 'state') {
-        savedState.current = message.value === null ? null : { key: stateKey, value: message.value }
+        saveState(message.value)
         return
       }
       if (message.kind === 'size') {
@@ -185,7 +196,7 @@ export function NativeChatVisualFrame({
         clearTimeout(deferred)
       }
     }
-  }, [built.channel, savedState, stateKey])
+  }, [built.channel])
 
   // A frame rebuilt for a new revision, hidden, or unmounted owes no answer.
   useEffect(

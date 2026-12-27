@@ -98,7 +98,7 @@ export function NativeChatInlineVisual({
   const t = useTranslate()
   const boxRef = useRef<HTMLDivElement | null>(null)
   // The card outlives its iframe when the chat is hidden.
-  const savedState = useRef<{ key: string; value: string } | null>(null)
+  const [savedState, setSavedState] = useState<{ key: string; value: string } | null>(null)
   const [near, setNear] = useState(
     () =>
       peekCachedNativeChatVisual({
@@ -132,6 +132,16 @@ export function NativeChatInlineVisual({
   if (retired || state.status === 'unavailable') {
     return <NativeChatVisualUnavailable />
   }
+  const stateKey =
+    state.status === 'ready'
+      ? JSON.stringify([
+          getRuntimeTargetHostId(owner.target),
+          owner.sessionId,
+          file,
+          state.document.path,
+          state.document.revision
+        ])
+      : ''
   const label = title ?? file
   const openLabel = t('components.native-chat.visualOpenInNewTab', 'Open in new tab')
 
@@ -178,14 +188,11 @@ export function NativeChatInlineVisual({
           <div className="bg-chat-canvas p-3">
             <NativeChatVisualFrame
               document={state.document}
-              savedState={savedState}
-              stateKey={JSON.stringify([
-                getRuntimeTargetHostId(owner.target),
-                owner.sessionId,
-                file,
-                state.document.path,
-                state.document.revision
-              ])}
+              key={stateKey}
+              initialState={savedState?.key === stateKey ? savedState.value : null}
+              onSaveState={(value) =>
+                setSavedState(value === null ? null : { key: stateKey, value })
+              }
               title={label}
               themeScope={boxRef}
               onRetired={() => setRetired(true)}
