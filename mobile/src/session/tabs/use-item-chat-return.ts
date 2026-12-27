@@ -13,7 +13,24 @@ type ItemReturn = {
 }
 type ItemChat = { id: string; sessionId: string }
 
-const outlivesDock = ({ item }: { item: ItemReturn | null }): boolean => !item || item.only
+type Step = { item: ItemReturn | null; fromTabId: string | null; chat: ItemChat }
+
+const outlivesDock = ({ item }: Step): boolean => !item || item.only
+
+/** The step Back uses: the nearest item, or chat other than this one whose tab is still there. Reads
+ *  the tabs, once, only for a chat step: their list changes with every title and status. */
+function backTarget(steps: readonly Step[], tabs: readonly MobileSessionTab[]): number {
+  let target = steps.findLastIndex(({ item }) => item !== null)
+  for (const { id } of target < steps.length - 1 ? tabs : []) {
+    if (id !== steps.at(-1)?.chat.id) {
+      target = Math.max(
+        target,
+        steps.findLastIndex(({ fromTabId }) => fromTabId === id)
+      )
+    }
+  }
+  return target
+}
 
 /** Back from an item's chat reopens the item; from a chat opened in another chat, it shows that one.
  *  Moving to any other tab ends every step. */
@@ -24,22 +41,11 @@ export function useItemChatReturn(
 ) {
   const { sessionTabs, activeSessionTabId, activeSessionTabIdRef, tabSwitchSeqRef } = scope.tabState
   const { activeSessionTab, pendingSelectionRef } = scope.selection
-  const [steps, setSteps] = useState<
-    readonly { item: ItemReturn | null; fromTabId: string | null; chat: ItemChat }[]
-  >([])
+  const [steps, setSteps] = useState<readonly Step[]>([])
   // The tab switches counted when the newest step's chat last showed, and whether it has gone.
   const seen = useRef({ switches: 0, away: false })
   const step = steps.at(-1)
-  // Where Back goes: the nearest item, or chat other than this one whose tab is still there.
-  const targetAt = useMemo(
-    () =>
-      steps.findLastIndex(
-        ({ item, fromTabId }) =>
-          item !== null ||
-          (fromTabId !== steps.at(-1)?.chat.id && sessionTabs.some((tab) => tab.id === fromTabId))
-      ),
-    [sessionTabs, steps]
-  )
+  const targetAt = useMemo(() => backTarget(steps, sessionTabs), [sessionTabs, steps])
   const shown = fileChat ?? activeSessionTab
   const onChat = shown
     ? shown.type === 'agent-session' && shown.sessionId === step?.chat.sessionId
