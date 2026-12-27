@@ -131,7 +131,7 @@ it.each([
   db.db
     .prepare('UPDATE dispatch_contexts SET creator_orca_session_id = ? WHERE id = ?')
     .run(session, dispatch.id)
-  const failure = runtime
+  const failure = runtime.parts.input
     .waitForTerminal(TERMINAL_HANDLE, { condition: 'tui-idle' })
     .catch((error: unknown) => error)
   if (replaced) {

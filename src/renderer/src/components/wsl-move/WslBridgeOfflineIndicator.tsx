@@ -84,7 +84,11 @@ export function WslBridgeOfflineMenu({
         </DropdownMenuLabel>
         <DropdownMenuSeparator />
         {actions.map((action) => (
-          <DropdownMenuItem key={action.id} onSelect={() => void action.run()}>
+          <DropdownMenuItem
+            key={action.id}
+            disabled={action.disabled}
+            onSelect={() => void action.run()}
+          >
             {action.label}
           </DropdownMenuItem>
         ))}

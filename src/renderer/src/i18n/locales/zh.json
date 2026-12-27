@@ -9487,7 +9487,6 @@
           "c34fb1098d": "终端标签页已关闭，关闭请求已发送",
           "d9657ac204": "终端会话关闭请求已发送",
           "e8f25bd903": "无法完成终端清理",
-          "01d6b7c64e": "终止每个正在运行的终端窗格并重新启动守护进程，窗格显示“进程已退出”并且可以立即重新打开，先前应用程序版本的旧协议会话将被保留，这无法撤销",
           "922548bc66": "重新启动终端守护进程？",
           "confirmRestart": "重启",
           "busyRestarting": "正在重启…",
@@ -15564,7 +15563,8 @@
           "hashCopied": "已复制内容哈希",
           "hashCopyFailed": "无法复制哈希",
           "readme": "在 {{value0}} 上阅读 README",
-          "installs": "安装次数"
+          "installs": "安装次数",
+          "webPage": "在 orca.dev 上查看"
         },
         "PluginListEmptyStates": {
           "noFilterMatches": "没有与这些筛选条件匹配的插件",
@@ -23456,7 +23456,8 @@
         "orcaOrchestration": "把工作交给独立的 Orca 工作者智能体并取回结果：监督、任务 DAG、提问与答复、决策关口，以及跨智能体、工作树或分支的并行更改。无需回复的交接请使用 `orca-cli`。"
       },
       "transcript": {
-        "imageFallback": "图片"
+        "imageFallback": "图片",
+        "viewedFile": "已查看 {{name}}"
       },
       "commandMarker": {
         "ran": "已运行 {{command}}"
@@ -24325,13 +24326,10 @@
         "saveNote": "保存备注",
         "keep": "保留",
         "discardAll": "丢弃备注？",
-        "addNote": "添加备注",
         "annotate": "标注",
         "annotateUnavailable": "无法在这张图片上绘制备注。",
         "atTime": "{{time}} 处",
-        "copyToRecover": "请先选择“复制备注”，将备注粘贴到安全的位置，然后选择“丢弃”以关闭。",
         "captureFailed": "无法截取此帧。请重新标记以重试。",
-        "clear": "清除",
         "close": "关闭",
         "copied": "已复制为 PNG",
         "copy": "复制图片",
@@ -24340,8 +24338,6 @@
         "done": "完成",
         "download": "下载",
         "editNote": "编辑备注 {{number}}：{{text}}",
-        "emptyBox": "拖动以框选区域",
-        "emptyPin": "点击以标记位置",
         "fit": "适应窗口",
         "frameLimit": "每条消息最多包含 8 个视频帧。请先关闭以添加这些备注，或在已有备注的时间点添加此备注。",
         "hide": "隐藏备注",
@@ -24352,12 +24348,9 @@
         "markUnadded": "备注 {{number}}，尚未添加",
         "mediaLabel": "媒体。点击标记位置，或拖动框选区域；按 Enter 在中心添加标记。",
         "newNote": "新备注",
-        "notAdded": "备注 {{number}} 尚未添加。",
-        "notSaved": "你对备注 {{number}} 的修改尚未保存。",
         "noteNumber": "备注 {{number}}",
         "placeholder": "添加备注",
         "play": "播放",
-        "remove": "移除",
         "removeNote": "移除备注 {{number}}",
         "removed_other": "已移除 {{count}} 条",
         "save": "保存",
@@ -24385,9 +24378,7 @@
         "backToChat": "返回对话",
         "saveAndReturn": "保存并返回对话",
         "unsavedChanges": "有未保存的更改",
-        "draftOnly": "批注将添加到草稿，不会自动发送。",
         "savedToDraft": "视频批注已保存到草稿",
-        "closeAdds": "关闭时会添加到你的消息",
         "closeAndAdd": "关闭并将备注添加到消息",
         "openInEditor": "在编辑器中打开",
         "pause": "暂停",
@@ -26360,6 +26351,7 @@
       "runningElsewhere": "{{count}} 个正在其他工作区中运行"
     },
     "loadFailure": {
+      "addressNotConfirmed": "Orca 无法确认服务器是否已打开此地址。",
       "connectionNotSecure": "连接不安全",
       "cantReachHost": "无法访问 {{value0}}",
       "cantLoadPage": "无法加载此页面",
@@ -26422,6 +26414,8 @@
       "details": "详细信息",
       "noBrowserTitle": "无法在此打开此标签页",
       "noBrowserBody": "此服务器没有浏览器。",
+      "connectionLostTitle": "与此页面的连接已断开",
+      "connectionLostBody": "服务器重新连接后，请重试。",
       "download": {
         "started": "正在下载 {{filename}}…",
         "completed": "已下载 {{filename}}",
@@ -27094,7 +27088,11 @@
         "distroListUnavailable": "Windows 没有向 Orca 提供已安装的 WSL 发行版列表。请稍后重试。",
         "wsl1": "{{distro}} 使用 WSL 1，Orca 已不再支持。请在 Windows 终端中使用以下命令将其转换为 WSL 2：{{command}}",
         "notRegistered": "{{distro}} 不是已安装的 WSL 发行版。请在 Windows 终端中运行 {{command}} 查看已安装的发行版，或重新安装它后重试",
-        "sshManaged": "{{distro}} 已在为“{{server}}”运行 Orca 服务器，此电脑通过 SSH 访问该服务器。请先移除该服务器；暂不支持将其迁移为 WSL 主机"
+        "sshManaged": "{{distro}} 已在为“{{server}}”运行 Orca 服务器，此电脑通过 SSH 访问该服务器。请先移除该服务器；暂不支持将其迁移为 WSL 主机",
+        "nodeDownload": "Orca 无法为 {{distro}} 主机下载 Node.js。请检查网络或代理，或设置 Node.js 下载镜像。",
+        "nodeDownloadMirrorTried": "Orca 无法为 {{distro}} 主机下载 Node.js，使用你设置的 Node.js 下载镜像也同样失败。请检查网络或代理以及镜像设置。",
+        "diskFull": "{{distro}} 没有足够的可用磁盘空间供 Orca 服务器使用。请释放 {{distro}} 中的空间，然后重试。",
+        "nodeDownloadNoMirror": "Orca 无法为 {{distro}} 主机下载 Node.js。请检查网络或代理，然后重试。"
       },
       "statusDetails": {
         "runningListUnavailable": "Windows 未报告该发行版是否正在运行",
@@ -27112,6 +27110,8 @@
         "restartGaveUp_one": "尝试 {{count}} 次后仍无法重启 {{distro}} 中的 Orca 服务器",
         "installLockWait_one": "正在等待此发行版中的另一个 Orca 安装完成。如果未完成，Orca 将在约 {{count}} 分钟后接管。",
         "installLockWaitGivesUp_one": "正在等待此发行版中的另一个 Orca 安装完成。如果未完成，Orca 将在约 {{count}} 分钟后停止等待。",
+        "downloadingNode": "正在下载 Orca 服务器所需的 Node.js。网络较慢时可能需要几分钟。",
+        "downloadingNodeSized": "正在下载 Orca 服务器所需的 Node.js（{{mb}} MB）。网络较慢时可能需要几分钟。",
         "setAsideServerRunning": "{{distro}} 中仍有一个 Orca 服务器在运行（进程 {{pid}}）。请关闭其他所有连接到 {{distro}} 的 Orca。如果服务器仍在运行，请在 {{distro}} 中使用 `kill {{pid}}` 将其停止。这也会结束其打开的终端和代理。然后重试。",
         "setAsidePortHere": "{{distro}} 中的某个程序正在使用端口 {{port}}。请将其关闭，然后重试。",
         "setAsidePortOtherDistro": "另一个 WSL 发行版中的某个程序正在使用端口 {{port}}。请将其关闭，然后重试。",
@@ -27354,7 +27354,11 @@
       "openHere": "在此处打开",
       "openHereFailed": "部分文件无法在此处打开。文本仍会保留。",
       "keptTitle": "{{workspace}} 目前未列出",
-      "keptUntilListed": "{{files}} 中未保存的文本已保留，重新列出后会恢复。"
+      "keptUntilListed": "{{files}} 中未保存的文本已保留，重新列出后会恢复。",
+      "onlyInWindow": "关闭此窗口前，请复制 {{files}} 中未保存的文本",
+      "copyText": "复制文本",
+      "copied": "已复制",
+      "copyFailed": "无法复制文本"
     },
     "richMarkdown": {
       "tooLarge": "文件大小超过富文本编辑的 {{limit}} 上限，已改用源码模式显示",
@@ -30447,7 +30451,13 @@
       "recordsUnreadable": "Orca 无法读取此仓库位于 {{path}} 的工作树记录。请确认该文件夹可以访问，然后再次选择“修复”",
       "partial": "部分工作树链接已修复，但以下链接未修复：{{paths}}。请再次选择“修复”。",
       "done": "工作树链接已修复。",
-      "failed": "Orca 无法修复这些工作树。未删除任何内容。请用 git worktree list 检查后重试。"
+      "failed": "Orca 无法修复这些工作树。未删除任何内容。请用 git worktree list 检查后重试。",
+      "skipped": "修复未处理这些项目，因为它们位于 WSL 内：{{paths}}",
+      "skippedOnWindows": "修复未处理这些项目。它们位于 WSL 内，或位于 WSL 以另一个路径挂载的驱动器上：{{paths}}",
+      "doneExceptSome": "部分工作树链接已修复",
+      "notRepairedUnreadable": "以下项目无法修复：{{list}}。如果 Orca 无法访问某个文件夹，请连接其驱动器或检查其权限，然后再次选择“修复”。",
+      "notRepaired": "以下项目无法修复：{{list}}。",
+      "otherHost": "修复仅适用于此电脑上的项目。此项目已关联到另一台主机。"
     },
     "title": "将项目移到 {{distro}} 主机",
     "loading": "正在检查 {{distro}} 中的项目…",
@@ -30715,6 +30725,11 @@
       "checkAgain": "再次检查"
     },
     "offline": {
+      "addOnHost": "添加到 {{distro}} 主机…",
+      "workspaceRestart": "WSL 主机已关闭。重启 Orca 即可再次从 Windows 打开此工作区。你的文件会保留在原处。",
+      "workspaceFinishRemoval": "Orca 未能完成移除 {{distro}} 主机。请在 WSL 主机设置中再次移除，之后即可在该主机上添加此文件夹。其标签页和聊天会保留在此条目中。",
+      "workspaceAddOnHost": "你也可以在 {{distro}} 主机上添加此文件夹。其标签页和聊天会保留在此条目中。",
+      "workspaceWsl1": "{{distro}} 使用 WSL 1，无法运行 Orca 主机。用 {{command}} 转换后，即可在其主机上添加此文件夹。其标签页和聊天会保留在此条目中。",
       "title": "离线：在 {{distro}} 中从 Windows 打开",
       "driveTitle": "离线：通过 {{distro}} 打开",
       "why": "Orca 不再从 Windows 打开 WSL 项目。要继续使用，请将此项目移到 {{distro}} 主机，或将其从 Orca 中移除。你的文件会保留在原处。",
@@ -30749,7 +30764,8 @@
       "wsl1CannotMove": "{{distro}} 使用 WSL 1，无法运行 Orca 主机。请先用 {{command}} 转换，然后再次打开此菜单，查看如何在其主机上使用此项目，或将其从 Orca 中移除。",
       "cannotMoveWhy": "Orca 不再从 Windows 打开 WSL 项目，而此项目目前无法移到 {{distro}} 主机。请查看原因和可行的做法，或将其从 Orca 中移除。你的文件会保留在原处。",
       "triesFailed": "最近几次将项目移到 {{distro}} 主机的尝试均未成功。",
-      "moveToDrive": "移到 Windows 驱动器…"
+      "moveToDrive": "移到 Windows 驱动器…",
+      "workspaceMoveInSettings": "Orca 不再从 Windows 打开 WSL 内的文件夹。若要继续使用此工作区，请在项目设置的“项目运行时”中将它移到你的 Windows 驱动器。你也可以在 WSL 终端中打开该文件夹，或将其从 Orca 中移除（其文件会留在 WSL）。"
     },
     "typingLock": {
       "title": "正在完成项目移动…",
@@ -32206,6 +32222,7 @@
         "retry": "重试",
         "chooseAnother": "选择其他电脑",
         "title": "正在将 {{distro}} 设置为主机",
+        "subtitleDownloading": "你的 Windows 文件和其他发行版不会受到影响。",
         "subtitle": "首次大约需要一分钟。你的 Windows 文件和其他发行版不会受到影响",
         "cancel": "取消",
         "failedGeneric": "Orca 服务器未能在发行版中启动。请查看详情了解原因",
@@ -35732,6 +35749,7 @@
       "worktreeFolder": "此项目的新工作区被设置为创建在 WSL 内，请先在此项目的设置中选择一个位于 Windows 驱动器上的文件夹",
       "worktreeLinksUnreadable": "Orca 无法读取此仓库位于 {{path}} 的工作树记录，因此未进行转换。请确认该文件夹可以访问，然后重试"
     },
+    "wslWorktreesOnWindows": "Git for Windows 无法读取这些由 WSL Git 链接的工作区：{{paths}}。选择“修复”让它们指向 Windows 路径。如果你仍使用 WSL 中的 Git，与项目位于同一驱动器的工作区仍可继续使用，但位于其他驱动器的工作区则不行。之后 WSL Git 自身的工作树清理可能会将它们移除。",
     "legacyDescription": "Orca 在 Windows 上为此项目运行 Git，但工作区命令会在 {{distro}} 中运行。请为全部操作选择同一套 Git；终端和智能体将保留在 {{distro}} 中。",
     "useWslGit": "使用 WSL Git"
   },
@@ -35750,6 +35768,8 @@
     "project": {
       "title": "在 Windows 上运行 {{name}}",
       "why": "{{name}} 位于 Windows 驱动器上，却在 {{distro}} 中运行。Orca 将停止支持这种方式，请改为在 Windows 上运行（推荐）。智能体可能需要你在 Windows 上重新登录。",
+      "whyMixed": "Orca 已在 Windows 上为 {{name}} 运行 Git，但在 {{distro}} 中启动其智能体和终端。Orca 将停止支持这种混合方式。请也改为在 Windows 上运行（推荐），或将项目克隆到 {{distro}} 中以便留在那里。你可能需要在 Windows 上重新登录智能体。",
+      "ownTerminal": "你仍然可以自行打开 {{distro}} 终端。",
       "cloneOffer": "若要继续在 {{distro}} 中工作，请改为将仓库克隆到其中。未提交的更改不会被复制。",
       "cloneLater": "若要继续在 {{distro}} 中工作，请在设置中将其添加为 WSL 主机，然后把仓库克隆到那里。未提交的更改不会被复制。",
       "review": "{{name}} 中新的终端和智能体将在 Windows 上启动。标签页和工作区保持不变，但在 WSL 中开始的聊天无法在 Windows 上继续。",
@@ -35760,7 +35780,10 @@
       "lineEndingsFailed": "Orca 无法在此仓库中设置 core.autocrlf。",
       "otherDistro": "{{name}} 的一个工作区位于 {{otherDistro}} 中。无论你选择哪一项，它的终端仍会在 {{otherDistro}} 中启动。",
       "wslFolder": "{{name}} 的一部分位于 {{distro}} 中，因此无法整体切换到 Windows。请将其 Windows 驱动器上的仓库克隆到 {{distro}}，或先从项目中移除该 WSL 文件夹。",
-      "repairOneWay": "修复无法撤销：之后这些工作区只能与 Git for Windows 配合使用。"
+      "repairOneWay": "修复无法撤销：之后这些工作区只能与 Git for Windows 配合使用。",
+      "moveFirst": "这些工作区位于 {{distro}} 中。请先在项目设置中将它们移到 Windows：{{paths}}",
+      "openSettings": "打开项目设置",
+      "movePaused": "这些工作区位于 {{distro}} 中，必须先移到 Windows。目前暂停将工作区移出 WSL：{{paths}}"
     }
   },
   "wslHostWindowsDriveFolder": {
@@ -36818,7 +36841,10 @@
       "text_one": "此项目有一个工作区位于 {{distro}} 内，Git for Windows 无法使用它。Orca 可以在 Windows 驱动器上重新创建该工作区，并将此项目切换到 Git for Windows。旧文件夹会保留在磁盘上，Orca 不会删除其中的任何内容",
       "text_other": "此项目有 {{count}} 个工作区位于 {{distro}} 内，Git for Windows 无法使用它们。Orca 可以在 Windows 驱动器上重新创建这些工作区，并将此项目切换到 Git for Windows。旧文件夹会保留在磁盘上，Orca 不会删除其中的任何内容",
       "notYet": "暂时无法移动：",
-      "gitTooOld": "此项目有工作区位于其 WSL 发行版内。要将它们移到 Windows 驱动器，Orca 需要 Git for Windows 2.33 或更高版本，而此电脑上的版本为 {{version}}。请更新 Git for Windows，然后重新检查"
+      "gitTooOld": "此项目有工作区位于其 WSL 发行版内。要将它们移到 Windows 驱动器，Orca 需要 Git for Windows 2.33 或更高版本，而此电脑上的版本为 {{version}}。请更新 Git for Windows，然后重新检查",
+      "onWindowsGit_other": "此项目有 {{count}} 个工作区位于 {{distro}} 中，Git for Windows 无法在那里使用它们。Orca 可以在你的 Windows 驱动器上重新创建它们。旧文件夹会保留在磁盘上；Orca 不会删除其中的任何内容",
+      "driveBlocked": "Git for Windows 还无法接管你 Windows 驱动器上的这些工作区，因此无法移动任何内容：",
+      "onDrive": "这些工作区已经位于你的 Windows 驱动器上。移动时会切换到 Git for Windows：{{paths}}"
     },
     "failed": "Orca 无法移动这些工作区",
     "confirm": {
@@ -36842,7 +36868,10 @@
       "title_one": "将一个工作区移到 Windows？",
       "title_other": "将 {{count}} 个工作区移到 Windows？",
       "closedChats_one": "一个已关闭的聊天会保留在历史记录中，但你可能无法在新文件夹中继续该聊天：{{names}}",
-      "closedChats_other": "{{count}} 个已关闭的聊天会保留在历史记录中，但你可能无法在新文件夹中继续这些聊天：{{names}}"
+      "closedChats_other": "{{count}} 个已关闭的聊天会保留在历史记录中，但你可能无法在新文件夹中继续这些聊天：{{names}}",
+      "whatOnWindowsGit": "Orca 会在新文件夹中重新创建这些工作区，然后重新启动",
+      "togetherOnWindowsGit": "它们会一起移动：如果其中一个无法重新创建，全部都会回到原来的文件夹",
+      "onDrive": "这些工作区会留在原处并切换到 Git for Windows：{{paths}}。WSL 终端中的 Git 只会在与项目位于同一驱动器的工作区中继续工作"
     },
     "notice": {
       "copied": "路径已复制",
@@ -36897,14 +36926,29 @@
       "nothingMoved": "未移动任何内容",
       "wentBack": "没有工作区被移动，项目继续使用 WSL Git",
       "closeChatsIn": "请先关闭 {{folders}} 中的这些聊天：{{names}}",
-      "agentOpenIn": "{{folders}} 中有智能体正在运行或休眠。请先将其关闭"
+      "agentOpenIn": "{{folders}} 中有智能体正在运行或休眠。请先将其关闭",
+      "noneMoved": "未移动任何工作区"
     },
     "left": {
       "branch": "Orca 已撤回移动，但由于期间有文件夹被更改，无法将 {{branch}} 还给 {{path}}。项目继续使用 WSL Git",
       "noBranch": "由于期间有文件夹被更改，Orca 无法完全撤回 {{path}} 的移动。项目继续使用 WSL Git",
       "newFolder": "新文件夹仍在：{{path}}。要将其移除，请先提交或复制其中你需要的内容，然后使用 Git for Windows 运行“git worktree remove”",
       "newFolderGone": "{{path}} 处已没有新文件夹",
-      "switchBack": "要在旧文件夹中继续使用 {{branch}}，请在没有其他文件夹使用它时，在旧文件夹中运行“git switch {{branch}}”"
+      "switchBack": "要在旧文件夹中继续使用 {{branch}}，请在没有其他文件夹使用它时，在旧文件夹中运行“git switch {{branch}}”",
+      "branchOnWindowsGit": "Orca 已撤销移动，但由于期间有文件夹被更改，无法将 {{branch}} 还原到 {{path}}",
+      "noBranchOnWindowsGit": "由于期间有文件夹被更改，Orca 无法完整撤销 {{path}} 的移动"
+    },
+    "first": {
+      "distroMissing": "Orca 找不到 {{distro}}，因此无法移动这些工作区：{{paths}}。请让 {{distro}} 再次可用。如果它已被永久移除，请在上方将“项目运行时”设为 Windows",
+      "paused": "目前暂停将工作区移出 WSL。未更改任何内容：{{paths}}",
+      "text": "这些工作区位于 {{distro}} 中，Git for Windows 无法在那里使用它们：{{paths}}",
+      "check": "检查是否可以移动"
+    },
+    "unknown": {
+      "folder": "此项目的新工作区设置为创建在 WSL 内。请先在“工作树位置”下选择 Windows 驱动器上的文件夹",
+      "gitMissing": "尚未安装 Git for Windows。请从 git-scm.com 安装，然后重新检查",
+      "recordsUnreadable": "Orca 无法读取此仓库位于 {{path}} 的工作树记录。请确认可以访问该文件夹，然后重新检查",
+      "failed": "Orca 无法检查此项目是否有位于 WSL 内的工作区"
     }
   }
 }

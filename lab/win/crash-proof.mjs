@@ -68,6 +68,87 @@ const endInOrder = async (o, all) => {
   }
   throw new Error(`no restart: ${j(said)}`)
 }
+/** The same wait through the visible buttons, with the launch delayed by 30 s. */
+const restartDialog = async (o) => {
+  await o.quit()
+  const old = L.procs().find((x) => x.pid === o.records()[0]?.pid)?.pid
+  process.env.ORCA_E2E_DAEMON_INIT_DELAY_MS = '30000'
+  await o.open()
+  delete process.env.ORCA_E2E_DAEMON_INIT_DELAY_MS
+  const p = o.page
+  p.setDefaultTimeout(10000)
+  const picture = async (name) => {
+    const nudge = setInterval(
+      () =>
+        p
+          .evaluate(() => {
+            const s = document.body.style
+            s.opacity = s.opacity === '0.999' ? '1' : '0.999'
+          })
+          .catch(() => {}),
+      150
+    )
+    try {
+      const c = await p.context().newCDPSession(p)
+      const { data } = await Promise.race([
+        c.send('Page.captureScreenshot', { format: 'png' }),
+        sleep(10000).then(() => {
+          throw new Error('no picture within 10 s')
+        })
+      ])
+      fs.mkdirSync('C:\\wd3\\out', { recursive: true })
+      fs.writeFileSync(
+        join('C:\\wd3\\out', `dialog-${o.kind}-${o.round}-${name}.png`),
+        Buffer.from(data, 'base64')
+      )
+    } finally {
+      clearInterval(nudge)
+      await p.evaluate(() => (document.body.style.opacity = '')).catch(() => {})
+    }
+  }
+  await p.keyboard.press('Control+,')
+  const side = p.locator('[data-settings-sidebar]')
+  await side.waitFor()
+  await side
+    .getByRole('button', { name: /^Terminal/ })
+    .first()
+    .click()
+  const open = p.getByRole('button', { name: 'Restart daemon' }).first()
+  await open.scrollIntoViewIfNeeded()
+  await open.click()
+  const box = p.getByRole('dialog')
+  await box.getByRole('button', { name: 'Restart', exact: true }).click()
+  const clicked = Date.now()
+  const busy = box.getByRole('button', { name: 'Restarting…' })
+  await busy.waitFor()
+  await sleep(3000)
+  await p.keyboard.press('Escape')
+  await sleep(500)
+  need(await busy.isDisabled(), 'the button can be pressed again')
+  await picture('waiting')
+  const out = {
+    clickedAfterOpenMs: clicked - o.openedAt,
+    stillWaitingMs: Date.now() - clicked,
+    waiting: await box.innerText()
+  }
+  need(out.clickedAfterOpenMs < 27000 && (await busy.isVisible()), `void: ${j(out)}`)
+  await busy.waitFor({ state: 'hidden', timeout: 60000 })
+  out.answeredAfterOpenMs = Date.now() - o.openedAt
+  need(out.answeredAfterOpenMs > 30000, `answered before the launch ended ${j(out)}`)
+  await sleep(500)
+  await picture('answer')
+  out.answer = (await box.count()) ? await box.innerText() : 'closed'
+  need(!/Couldn.t/.test(out.answer), j(out))
+  if (out.answer !== 'closed') {
+    // An adopted service asks again before its terminals end.
+    need(/Restart the running terminal service/.test(out.answer), j(out))
+    await box.getByRole('button', { name: 'Restart', exact: true }).click()
+  }
+  await until('the dialog closes', async () => (await box.count()) === 0, 60000)
+  await other(o, old)
+  await o.create()
+  return out
+}
 const counted = async (o, old, control) => {
   const fresh = await o.create()
   const d = await other(o, old)
@@ -255,9 +336,11 @@ const cases = {
         await sleep(5000)
       }
       const seen = o.log.length
+      const askedAfterOpenMs = Date.now() - o.openedAt
       const first = await o.page.evaluate(() => window.api.pty.management.restart())
       out[name] = {
         first: first.reason ?? 'done',
+        askedAfterOpenMs,
         afterOpenMs: Date.now() - o.openedAt,
         error: /restart failed Error: [^\n]*/.exec(o.log.slice(seen))?.[0]
       }
@@ -269,6 +352,17 @@ const cases = {
       await o.create()
     }
     need(out.control.first !== 'failed', j(out))
+    need(out.delayed.askedAfterOpenMs < 11000, `void: asked too late ${j(out)}`)
+    if (o.published) {
+      need(out.delayed.first === 'failed', `the release no longer shows the bug ${j(out)}`)
+      return out
+    }
+    need(out.delayed.first !== 'failed' && out.delayed.afterOpenMs > 12000, j(out))
+    out.dialog = await restartDialog(o).catch(async (e) => {
+      const page = await o.page.locator('body').ariaSnapshot({ timeout: 5000 }).catch(String)
+      say('page', j({ before: out, page }, 3000))
+      throw e
+    })
     return out
   },
   /** Is the first restart refused right after a start on the published build too? */
@@ -381,6 +475,7 @@ for (const name of names) {
     const o = new Orca(newProfile(kind))
     o.kind = kind
     o.published = published
+    o.round = round
     o.count = Number(/^update(\d+)$/.exec(name)?.[1] ?? 3)
     await check(`${name} ${round}`, async () => {
       if (!control) {

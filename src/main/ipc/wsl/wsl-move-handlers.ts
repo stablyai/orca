@@ -7,14 +7,14 @@ import { ipcMain, type WebContents } from 'electron'
 import type {
   WslMovePendingRendererRewrite,
   WslMoveRecordStoreRewrittenResult
-} from '../../../shared/wsl-move/wsl-move-renderer-rewrite-types'
+} from '#shared/wsl-move/wsl-move-renderer-rewrite-types'
 import type {
   WslMovePreview,
   WslMoveRefusal,
   WslMoveResult,
   WslMoveUnfinished
-} from '../../../shared/wsl-move/wsl-move-driver-types'
-import { parseWslMoveRequest } from '../../../shared/wsl-move/wsl-move-request'
+} from '#shared/wsl-move/wsl-move-driver-types'
+import { parseWslMoveRequest } from '#shared/wsl-move/wsl-move-request'
 import {
   listPendingWslMoveRendererRewrites,
   recordWslMoveRendererStoreRewritten
