@@ -24,8 +24,8 @@ const page = (hasEarlier: boolean): BotGroupTranscript => ({
   hasEarlier
 })
 
-it('loads earlier pages until the question is drawn, goes there once, and stops when a load fails or the reader scrolls', async () => {
-  const load = vi.fn<LoadEarlier>()
+it('loads earlier pages until the question is drawn, goes there once, and stops when a load fails, the reader scrolls or the group changes', async () => {
+  const load = vi.fn<LoadEarlier>(() => new Promise(() => {}))
   const release = vi.fn()
   const scrollTo = vi.fn()
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the jump uses only these two members.
@@ -36,8 +36,8 @@ it('loads earlier pages until the question is drawn, goes there once, and stops 
   } as unknown as HostInstance
   const scrollRef = { current: scroll }
   let room!: ReturnType<typeof useMobileBotGroupQuestionJump>
-  function Room({ data }: { data: BotGroupTranscript }) {
-    room = useMobileBotGroupQuestionJump(scrollRef, data, load, release)
+  function Room({ data, id = 'room' }: { data: BotGroupTranscript; id?: string }) {
+    room = useMobileBotGroupQuestionJump(scrollRef, id, data, load, release)
     return null
   }
   const at = (props: ComponentProps<typeof Room>) => createElement(Room, props)
@@ -67,6 +67,9 @@ it('loads earlier pages until the question is drawn, goes there once, and stops 
   // The room had moved past the page: nothing changed, so it is asked for again.
   load.mockResolvedValueOnce(true)
   await act(async () => room.jump.open('older'))
+  expect(load).toHaveBeenCalledTimes(6)
+  act(() => view.update(at({ data: page(true), id: 'other' })))
+  act(() => view.update(at({ data: page(true), id: 'other' })))
   expect(load).toHaveBeenCalledTimes(6)
   act(() => view.unmount())
 })

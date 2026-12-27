@@ -9,7 +9,7 @@ import type { BotGroupPeerScope } from '#shared/bots/groups/bot-group-schema'
 import { isBotGroupPersonPost } from '#shared/bots/groups/bot-group-turn-takeovers'
 import { markdownPlainText } from '#shared/markdown/markdown-plain-text'
 import { stripSentImagePromptMarkers } from '#shared/native-chat/transcript/images/native-chat-sent-image-prompt-markers'
-import { sliceAtCodeUnitLimit } from '#shared/text/surrogate-safe-text-slice'
+import { sliceAtGraphemeCodeUnitLimit } from '#shared/text/surrogate-safe-text-slice'
 import { botGroupMessageSummary } from './bot-group-attachments'
 import { rootOf } from './bot-group-mail-root'
 import type { BotGroupRuntime } from './bot-group-runtime'
@@ -19,18 +19,18 @@ const QUOTED_LIMIT = 500
 
 /** A message's first words as one plain line. */
 export const quotedWords = (markdown: string): string =>
-  sliceAtCodeUnitLimit(markdownPlainText(markdown.slice(0, QUOTED_LIMIT * 8)), QUOTED_LIMIT)
+  sliceAtGraphemeCodeUnitLimit(markdownPlainText(markdown), QUOTED_LIMIT)
 
-/** The request a line continues, with what it answers: `source`'s own words when a person posted it,
+/** The request a line continues, with what it answers: `source`'s own words when a person wrote it,
  *  else whatever `source` answers. A source that is not known, or was asked by mail, names none. */
 export function continuedRequest(
   { rootRequestId, rootSequence }: Pick<BotGroupPeerScope, 'rootRequestId' | 'rootSequence'>,
   source: BotGroupMessage | null
 ): Required<Pick<BotGroupMessage, 'rootRequestId' | 'rootSequence' | 'serves'>> {
   const text =
-    source?.author.kind === 'owner'
+    source?.author.kind === 'owner' && !source.automationRun
       ? quotedWords(stripSentImagePromptMarkers(source.text, source.images?.length ?? 0)) ||
-        sliceAtCodeUnitLimit(botGroupMessageSummary(source), QUOTED_LIMIT)
+        quotedWords(botGroupMessageSummary(source))
       : ''
   return {
     rootRequestId,

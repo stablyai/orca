@@ -8,11 +8,12 @@ export type MobileBotGroupQuestionJump = {
   open: (id: string) => void
 }
 
-export type LoadEarlier = () => Promise<boolean | undefined> | undefined
+export type LoadEarlier = () => Promise<boolean> | undefined
 
 /** Goes to the post or turn an answer replies to, loading earlier pages until it is drawn. */
 export function useMobileBotGroupQuestionJump(
   scrollRef: RefObject<ScrollViewInstance | null>,
+  roomId: string,
   data: BotGroupTranscript | null,
   loadEarlier: LoadEarlier | undefined,
   releaseFollow: () => void
@@ -24,14 +25,16 @@ export function useMobileBotGroupQuestionJump(
     wanted.current = null
   }, [])
   const goOn = useEffectEvent(() => {
-    if (wanted.current === null) {
+    const target = wanted.current
+    if (target === null) {
       return
     }
-    const view = views.current.get(wanted.current)
+    const view = views.current.get(target)
     const content = scrollRef.current?.getInnerViewRef()
-    if (!view && data?.hasEarlier && loadEarlier) {
-      // Read but unchanged: the room had moved past it, so ask for the next.
-      void loadEarlier()?.then((read) => (read ? ask() : read === false && cancel()))
+    if (!view && data?.hasEarlier) {
+      // A page can be read and refused, which changes nothing, so the next one is asked for here.
+      const goOnOrEnd = (read?: boolean) => wanted.current === target && (read ? ask() : cancel())
+      void Promise.resolve(loadEarlier?.()).then(goOnOrEnd)
       return
     }
     wanted.current = null
@@ -41,6 +44,7 @@ export function useMobileBotGroupQuestionJump(
     }
   })
   useEffect(() => goOn(), [data, asked])
+  useEffect(() => cancel, [cancel, roomId])
   const drawn = useCallback((id: string, view: HostInstance) => {
     views.current.set(id, view)
     return () => {

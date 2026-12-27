@@ -75,6 +75,7 @@ export function MobileBotGroupTranscript({
   const scrollRef = useRef<ScrollViewInstance | null>(null)
   const { jump, cancel } = useMobileBotGroupQuestionJump(
     scrollRef,
+    roomId,
     data,
     onLoadEarlier,
     tail.releaseFollow
@@ -82,6 +83,10 @@ export function MobileBotGroupTranscript({
   const noteReader = () => {
     readerAt.current = Date.now()
     cancel()
+  }
+  const byReader = (scroll: () => void) => () => {
+    cancel()
+    scroll()
   }
   const ref = useCallback(
     (scroll: ScrollViewInstance | null) => {
@@ -151,7 +156,7 @@ export function MobileBotGroupTranscript({
                 : tail.recordScrollMetrics(event.nativeEvent)
             }
             onTouchMove={noteReader}
-            onScrollBeginDrag={tail.beginUserScroll}
+            onScrollBeginDrag={byReader(tail.beginUserScroll)}
             onScrollEndDrag={tail.endUserDrag}
             onMomentumScrollBegin={tail.beginMomentum}
             onMomentumScrollEnd={tail.endMomentum}
@@ -169,7 +174,7 @@ export function MobileBotGroupTranscript({
         </MobileNativeChatPinchZoom>
         <MobileNativeChatFloatingControls
           showJumpToTail={tail.showJumpToTail}
-          onJumpToTail={tail.jumpToTail}
+          onJumpToTail={byReader(tail.jumpToTail)}
         />
       </GestureHandlerRootView>
     </MobileNativeChatRowOverlaysHost>

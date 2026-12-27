@@ -238,7 +238,7 @@ it.each([
   post(undefined, 'seats', [{ ...turns[0]!, operationId: 'seats' }])
   const [photos, seats, own] = ['ask', 'seats', 'own'].map((id) => groupTurnSnapshot(id, 'success'))
   const { body } = own.items[0]!
-  const woken = { ...body, userItemId: 'own', originTurnItemId } as typeof body
+  const woken = body.kind === 'turn' ? { ...body, userItemId: 'own', originTurnItemId } : body
   const snapshot = {
     items: [...photos.items, ...seats.items, { ...own.items[0]!, body: woken }],
     submissions: [...photos.submissions, ...seats.submissions]

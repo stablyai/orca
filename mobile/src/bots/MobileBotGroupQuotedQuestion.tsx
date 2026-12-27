@@ -56,8 +56,11 @@ export function MobileBotGroupQuotedQuestion({
       ) : (
         <MobileOwnerAvatar size={TRANSCRIPT_GLYPH_SLOT} />
       )}
+      <Text style={[styles.name, chatMetaType(fontScale)]} numberOfLines={1}>
+        {name}
+      </Text>
       <Text style={[styles.text, chatMetaType(fontScale)]} numberOfLines={1}>
-        <Text style={styles.name}>{name}</Text> {text}
+        {text}
       </Text>
     </Pressable>
   )
@@ -69,6 +72,8 @@ const stylesSheet = themedStyleSheet((colors) => ({
     alignItems: 'center',
     gap: spacing.xsm,
     minHeight: LINE,
+    // Over the target of the status line below, which reaches up into this one.
+    zIndex: 1,
     paddingLeft: layout.screenInset + TRANSCRIPT_TEXT_INDENT,
     paddingRight: layout.screenInset,
     // The status line below keeps 8 pt over its picture, and the turn a gap over that line.
@@ -88,5 +93,5 @@ const stylesSheet = themedStyleSheet((colors) => ({
     opacity: 0.5
   },
   text: { flex: 1, color: colors.textMuted },
-  name: { fontWeight: '500' }
+  name: { maxWidth: '50%', fontWeight: '500', color: colors.textMuted }
 }))

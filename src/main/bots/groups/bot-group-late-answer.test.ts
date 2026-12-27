@@ -11,13 +11,10 @@ it.each([
     '@juno Compare: price taste'
   ],
   ['its picture', '[Image #1]', ['menu.png'], 'menu.png'],
-  [
-    'no more than 500 letters',
-    '[a]: https://example.com/a\n'.repeat(90),
-    [],
-    expect.toSatisfy((words: string) => words.length === 500)
-  ],
-  ['nothing when it has none', ' ', [], undefined]
+  ['no more than 500 letters', 'a'.repeat(900), [], 'a'.repeat(500)],
+  ['no part of a sign', `${'a'.repeat(498)}👨‍👩‍👧‍👦`, [], 'a'.repeat(498)],
+  ['nothing when it has none', ' ', [], undefined],
+  ['nothing when none of it shows', `<!-- ${'note '.repeat(900)} -->`, [], undefined]
 ])('quotes a post of a person by %s', (_, text, images, quoted) => {
   const post: BotGroupMessage = {
     id: 'ask',
@@ -30,4 +27,21 @@ it.each([
     turns: []
   }
   expect(continuedRequest(rootOf(post), post).serves.text).toEqual(quoted)
+  const automation = {
+    id: 'digest',
+    name: 'Digest',
+    enabled: true,
+    nextRunAt: 1,
+    updatedAt: 1,
+    dtstart: 1,
+    rrule: 'FREQ=DAILY',
+    workspaceId: null
+  }
+  const automationRun = {
+    runId: 'run',
+    trigger: 'manual' as const,
+    instructionsLength: 1,
+    automation
+  }
+  expect(continuedRequest(rootOf(post), { ...post, automationRun }).serves.text).toBeUndefined()
 })

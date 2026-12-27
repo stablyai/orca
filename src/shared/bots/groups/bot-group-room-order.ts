@@ -80,30 +80,24 @@ export const botGroupRowHolds = ({ id, turns }: BotGroupMessage, wanted: string)
 // A late answer's row stays the same object while its line does.
 const withQuestion = new WeakMap<BotGroupMessage, BotGroupRoomRow>()
 
-/** Names what an answer replies to where a line of another request stands between the two. */
+/** Names what an answer replies to, except right below it and below its other answers there. */
 function withNeededQuestions(
   rows: readonly BotGroupRoomRow[],
   hasEarlier: boolean
 ): BotGroupRoomRow[] {
-  let above: string | undefined
-  let last: BotGroupRoomRow | undefined
+  let above: BotGroupRoomRow | undefined
+  let answered: string | undefined
   return rows.map((row) => {
     if (drawsNothing(row)) {
       return row
     }
-    const before = last
-    last = row
-    const request = row.serves?.id ?? row.rootRequestId ?? row.id
-    if (request === row.id || request === above) {
-      above = request
-      return row
-    }
-    above = undefined
     const question = row.serves
-    const asked = question?.from?.operationId ?? question?.id ?? ''
-    const answersAbove = question?.from && before && botGroupRowHolds(before, asked)
-    const gone = !hasEarlier && !rows.some((other) => botGroupRowHolds(other, asked))
-    if (!question?.text || answersAbove || gone) {
+    const asked = question?.from?.operationId ?? question?.id ?? row.rootRequestId ?? row.id
+    const near = [above?.id, above?.turns.at(-1)?.operationId, answered].includes(asked)
+    above = row
+    answered = near ? asked : undefined
+    const gone = () => !hasEarlier && !rows.some((other) => botGroupRowHolds(other, asked))
+    if (!question?.text || near || gone()) {
       return row
     }
     const known = withQuestion.get(row) ?? { ...row, question }

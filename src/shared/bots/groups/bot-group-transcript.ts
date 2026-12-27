@@ -65,22 +65,21 @@ export function earlierBotGroupPage(
   onError: (error: unknown) => void,
   isCurrent: () => boolean
 ) {
-  let loading = false
-  return async (data: BotGroupTranscript | null): Promise<boolean | undefined> => {
-    if (!isCurrent() || loading || !data?.hasEarlier) {
-      return undefined
-    }
-    loading = true
+  let loading: Promise<boolean> | null = null
+  const load = async (data: BotGroupTranscript): Promise<boolean> => {
     const before = data.messages[0]?.sequence
     const page = await readBotGroupTranscript(read, null, before, isCurrent).catch(
       (error: unknown) => isCurrent() && onError(error)
     )
-    loading = false
+    loading = null
     if (page && isCurrent()) {
       apply({ kind: 'earlier', page })
     }
     return Boolean(page)
   }
+  /** Whether the page was read; a call while one is read waits for that one. */
+  return (data: BotGroupTranscript | null): Promise<boolean> =>
+    isCurrent() && data?.hasEarlier ? (loading ??= load(data)) : Promise.resolve(false)
 }
 
 function mergeReplies(current: BotGroupTranscript, incoming: BotGroupTranscript) {

@@ -6,6 +6,8 @@ import { useBotGroupTurnRows } from './use-bot-group-turn-rows'
 import { createNativeChatMessageListProjection } from '../../native-chat/conversation/projection/native-chat-message-list-projection'
 import { Reply, Square } from 'lucide-react'
 import { Button } from '@/components/ui/button'
+import { cn } from '@/lib/class-names'
+import { NATIVE_CHAT_ROW_LANDING_RING } from '../../native-chat/messages/rows/native-chat-row-landing-ring'
 import { NativeChatWorkingStatus } from '../../native-chat/conversation/turns/NativeChatWorkingStatus'
 import type { NativeChatTranscriptRowContext } from '../../native-chat/messages/rows/NativeChatTranscriptRow'
 import { NativeChatTranscriptRowStack } from '../../native-chat/viewport/virtualization/NativeChatTranscriptItems'
@@ -340,7 +342,7 @@ const BotGroupTurnContent = memo(function BotGroupTurnContent({
           data-group-turn={turn.operationId}
           data-native-chat-message-id={turn.operationId}
           data-group-bot={turn.botId}
-          className="space-y-4"
+          className={cn('relative space-y-4', NATIVE_CHAT_ROW_LANDING_RING)}
           onKeyDown={(event) => closeNativeChatSubagentOnEscape(event, subagentKey)}
         >
           {line?.question && roomLinks.openQuestion ? (

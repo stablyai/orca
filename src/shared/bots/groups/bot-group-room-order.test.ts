@@ -149,7 +149,7 @@ it('dates the end of a turn whose row could not prove one', () => {
   expect(botGroupTurnEndFields({ ...row, body: { ...row.body, state: 'running' } })).toEqual({})
 })
 
-it('names the question of an answer only where another request stands between them', () => {
+it('names the question of an answer only where something stands between them', () => {
   const answer = (id: string, sequence: number, serves: BotGroupMessage['serves']) => ({
     ...line(id, sequence, []),
     rootRequestId: undefined,
@@ -161,7 +161,7 @@ it('names the question of an answer only where another request stands between th
     answer('below', 2, { id: 'post', text: 'post?' }),
     line('other', 3),
     answer('late', 4, { id: 'post', text: 'post?' }),
-    // Asked by the answer right above, then by the same one with a line between.
+    // Two answers to what the line right above them asked.
     answer('asked', 5, { id: 'post', text: 'late?', from }),
     answer('asked too', 6, { id: 'post', text: 'late?', from }),
     answer('last', 7, { id: 'other', text: 'other?' }),
@@ -171,12 +171,33 @@ it('names the question of an answer only where another request stands between th
     botGroupRoomTimeline(rows, [], hasEarlier).flatMap(({ id, question }) =>
       question ? [`${id}: ${question.text}`] : []
     )
-  const found = ['late: post?', 'asked too: late?', 'last: other?']
+  const found = ['late: post?', 'last: other?']
   expect(quotes(false)).toEqual(found)
   // Its question may stand on a page not loaded yet.
   expect(quotes(true)).toEqual([...found, 'gone: deleted?'])
   // An unchanged line stays the same row, so a new message draws none again.
   expect(botGroupRoomTimeline(rows)[3]).toBe(botGroupRoomTimeline([...rows, line('new', 9)])[3])
+})
+
+it('names the question of a late answer below a hand-off of the same request', () => {
+  const by = (id: string, sequence: number, serves: BotGroupMessage['serves']) => ({
+    ...line(id, sequence, []),
+    serves
+  })
+  const from = { id: 'juno', name: 'Juno', operationId: 'juno-turn' }
+  const rows = [
+    { ...line('post', 1), turns: [turn('juno-turn')] },
+    by('kai', 2, { id: 'post', text: 'ask Kai and Sam', from }),
+    by('nova', 3, { id: 'post', text: 'ask Nova', from: { ...from, operationId: 'kai' } }),
+    by('sam', 4, { id: 'post', text: 'ask Kai and Sam', from }),
+    by('milo', 5, { id: 'post', text: 'post?' }),
+    by('remy', 6, { id: 'post', text: 'post?' })
+  ]
+  expect(botGroupRoomTimeline(rows).flatMap(({ id, question }) => (question ? [id] : []))).toEqual([
+    'sam',
+    'milo',
+    'remy'
+  ])
 })
 
 it('counts an answer from another computer as standing between a question and its answer', () => {
