@@ -69,8 +69,9 @@ export function ActivityThreadHoverCardSummary({
   const { taskTitle, needsAttention, workspaceLabel } = activityThreadRowCopy(thread, t)
   const { showWorkspace } = activityThreadRowIdentity(thread, 'none')
   const agentLabel = formatAgentTypeLabel(thread.agentType)
-  // A main checkout is named after its branch ("main"), which says nothing without the project.
-  const projectLabel = worktree.isMainWorktree && showWorkspace ? repo?.displayName : null
+  // "main" says nothing without the project; in bare-repo layouts that checkout isn't the main worktree.
+  const needsProject = worktree.isMainWorktree || /^(main|master)$/i.test(workspaceLabel)
+  const projectLabel = needsProject && showWorkspace ? repo?.displayName : null
   const location = [projectLabel, workspaceLabel, remoteHostLabel].filter(Boolean).join(' · ')
 
   const isKnownWorktree = useAppStore((s) =>
