@@ -168,6 +168,10 @@ function hasUnderlineColor(cell: IBufferCell | IAttributeData): boolean {
   return !!cell.isUnderline() && !cell.isUnderlineColorDefault();
 }
 
+function isDefaultPen(attrs: IAttributeData): boolean {
+  return attrs.isAttributeDefault() && !attrs.extended.underlineColor;
+}
+
 function underlineColorSgr(color: number, rgb: boolean): string {
   return rgb
     ? '58:2::' + ((color >>> 16) & 0xFF) + ':' + ((color >>> 8) & 0xFF) + ':' + (color & 0xFF)
@@ -673,8 +677,7 @@ export class SerializeAddon implements ITerminalAddon, ISerializeApi {
     const core = (this._terminal as TerminalWithCursorState)._core;
     const saved = core?.buffer?.savedCurAttrData;
     const live = core?._inputHandler?._curAttrData;
-    if (!saved || !live || (saved.isAttributeDefault() && !saved.extended.underlineColor
-      && live.isAttributeDefault() && !live.extended.underlineColor)) {
+    if (!saved || !live || (isDefaultPen(saved) && isDefaultPen(live))) {
       return '\u001b7';
     }
     const handler = new StringSerializeHandler(this._terminal.buffer.active, this._terminal);
@@ -809,7 +812,7 @@ export class SerializeAddon implements ITerminalAddon, ISerializeApi {
         const alternativeScreenContent = this._serializeBufferByScrollback(this._terminal, this._terminal.buffer.alternate, undefined);
         // PATCH(orca): the normal buffer ends in the cursor's style, which would paint the alternate one.
         const curAttrData: IAttributeData = (this._terminal as any)._core._inputHandler._curAttrData;
-        const reset = curAttrData.isAttributeDefault() ? '' : '\u001b[0m';
+        const reset = isDefaultPen(curAttrData) ? '' : '\u001b[0m';
         content += `\u001b[?1049h\u001b[H${reset}${alternativeScreenContent}`;
       }
     }
