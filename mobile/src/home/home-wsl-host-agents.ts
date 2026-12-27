@@ -197,7 +197,7 @@ export function withWslHostAgents(
       continue
     }
     const hostRows = snapshot === HOME_ROWS_TOO_LARGE ? snapshot : snapshot.worktrees
-    const runtimeId = snapshot === HOME_ROWS_TOO_LARGE ? host.runtimeId : snapshot.runtimeId
+    const runtimeId = snapshot === HOME_ROWS_TOO_LARGE ? undefined : snapshot.runtimeId
     const ownAgents = info.agents
     const desktopLive = direct
       ? liveHostAgents(info, direct.hostStates[desktopHostId]) !== undefined
