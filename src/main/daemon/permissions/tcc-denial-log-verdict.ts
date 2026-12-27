@@ -2,8 +2,8 @@
 
 import type { runProcess } from '@orca/process-host'
 import { z } from 'zod'
-import { lazyZodSchema } from '../../../shared/schema/lazy-zod-schema'
-import type { MacTccFolderClass } from '../../../shared/telemetry/daemon-adoption-telemetry'
+import { lazyZodSchema } from '#shared/schema/lazy-zod-schema'
+import type { MacTccFolderClass } from '#shared/telemetry/daemon-adoption-telemetry'
 import type {
   TccAsked,
   TccAuthReason,
@@ -12,8 +12,8 @@ import type {
   KernelDeny,
   RequirementFailure,
   TccService
-} from '../../../shared/terminal/daemon/daemon-tcc-denial-capture'
-import { TCC_AUTH_REASONS } from '../../../shared/terminal/daemon/daemon-tcc-denial-capture'
+} from '#shared/terminal/daemon/daemon-tcc-denial-capture'
+import { TCC_AUTH_REASONS } from '#shared/terminal/daemon/daemon-tcc-denial-capture'
 
 // A prompted request logs its attribution long before its result; 30 s keeps both in one window.
 const LOG_LOOKBACK_MS = 30_000

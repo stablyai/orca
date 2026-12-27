@@ -50,16 +50,16 @@ it.each([
       const hold = dialog ? 'agent-interactive-prompt' : 'terminal-input'
       if (prompt === 'restart continue') {
         const sent = await sendRestartContinuePrompt(
-          runtime,
+          runtime.parts.input,
           handle,
           'Continue.',
           'd-1:restart-continue'
         )
         expect(writes.includes('\r')).toBe(enter)
-        expect(sent).toEqual(enter ? true : { withheldFor: hold })
+        expect(sent).toEqual(enter ? 'unobserved' : { withheldFor: hold })
         return
       }
-      const sent = await runtime.sendTerminalAgentPrompt(
+      const sent = await runtime.parts.input.sendTerminalAgentPrompt(
         handle,
         'Carry out the task. '.repeat(100),
         {

@@ -1411,6 +1411,7 @@
         "tooLarge": "Too large to upload to this host."
       },
       "dropSkipReason": {
+        "folder": "Folders cannot be uploaded. Attach the files in them instead.",
         "missing": "No longer at its original path.",
         "permissionDenied": "Permission denied.",
         "symlink": "Symbolic links cannot be attached.",
@@ -4066,17 +4067,27 @@
       "openCountInNewWindow_one": "Open {{count}} Workspace in New Window",
       "openCountInNewWindow_other": "Open {{count}} Workspaces in New Window"
     },
+    "wslHostOffer": {
+      "foldersNotAdded_one": "{{count}} WSL folder wasn't added",
+      "foldersNotAdded_other": "{{count}} WSL folders weren't added"
+    },
     "wslHosts": {
       "addErrors": {
         "alreadyAdded": "{{distro}} is already a host.",
+        "diskFull": "{{distro}} doesn’t have enough free disk space for Orca’s server. Free up space in {{distro}}, then try again.",
         "distroListUnavailable": "Windows didn’t give Orca its list of installed WSL distros. Try again in a moment.",
         "distroStopped": "{{distro}} stopped since the list was read. Choose Start and add to start it.",
         "distroUnverifiable": "WSL didn’t answer whether {{distro}} is running. Refresh the list, or add it from the dialog, which starts it if needed.",
+        "nodeDownload": "Orca couldn’t download Node.js for the {{distro}} host. Check your network or proxy, or set a Node.js download mirror.",
+        "nodeDownloadMirrorTried": "Orca couldn’t download Node.js for the {{distro}} host, including from your Node.js download mirror. Check your network or proxy, and the mirror setting.",
+        "nodeDownloadNoMirror": "Orca couldn’t download Node.js for the {{distro}} host. Check your network or proxy, then try again.",
         "notRegistered": "{{distro}} is not an installed WSL distro. Run {{command}} in a Windows terminal to see the installed ones, or reinstall it and try again.",
         "sshManaged": "{{distro}} already runs the Orca server for “{{server}}”, which this computer reaches over SSH. Remove that server first; moving it to a WSL host isn’t supported yet.",
         "wsl1": "{{distro}} runs WSL 1, which Orca no longer supports. Convert it to WSL 2 in a Windows terminal with: {{command}}"
       },
       "statusDetails": {
+        "downloadingNode": "Downloading Node.js, which the Orca server needs. This can take several minutes on a slow connection.",
+        "downloadingNodeSized": "Downloading Node.js ({{mb}} MB), which the Orca server needs. This can take several minutes on a slow connection.",
         "guestUnanswered": "The distro is running but didn’t answer Orca’s check.",
         "installLockWaitGivesUp_one": "Waiting for another Orca install in this distro to finish. If it doesn’t, Orca stops waiting in about {{count}} minute.",
         "installLockWaitGivesUp_other": "Waiting for another Orca install in this distro to finish. If it doesn’t, Orca stops waiting in about {{count}} minutes.",
@@ -4424,6 +4435,28 @@
     "filter": {
       "ariaActiveCount_one": "Filter: {{count}} active.",
       "ariaActiveCount_other": "Filter: {{count}} active."
+    }
+  },
+  "wslDriveWorktreeMove": {
+    "card": {
+      "onWindowsGit_one": "One workspace of this project is inside {{distro}}, where Git for Windows can’t use it. Orca can recreate it on your Windows drive. The old folder stays on disk; Orca deletes nothing in it.",
+      "onWindowsGit_other": "{{count}} workspaces of this project are inside {{distro}}, where Git for Windows can’t use them. Orca can recreate them on your Windows drive. The old folders stay on disk; Orca deletes nothing in them.",
+      "text": "{{count}} workspaces of this project are inside {{distro}}, where Git for Windows can’t use them. Orca can recreate them on your Windows drive and switch this project to Git for Windows. The old folders stay on disk; Orca deletes nothing in them.",
+      "text_one": "One workspace of this project is inside {{distro}}, where Git for Windows can’t use it. Orca can recreate it on your Windows drive and switch this project to Git for Windows. The old folder stays on disk; Orca deletes nothing in it.",
+      "text_other": "{{count}} workspaces of this project are inside {{distro}}, where Git for Windows can’t use them. Orca can recreate them on your Windows drive and switch this project to Git for Windows. The old folders stay on disk; Orca deletes nothing in them."
+    },
+    "confirm": {
+      "closedChats": "{{count}} closed chats stay in the history, but you may not be able to continue them in the new folder: {{names}}",
+      "closedChats_one": "One closed chat stays in the history, but you may not be able to continue it in the new folder: {{names}}",
+      "closedChats_other": "{{count}} closed chats stay in the history, but you may not be able to continue them in the new folder: {{names}}",
+      "title": "Move {{count}} workspaces to Windows?",
+      "title_one": "Move one workspace to Windows?",
+      "title_other": "Move {{count}} workspaces to Windows?"
+    },
+    "notice": {
+      "moved": "{{count}} workspaces are now on your Windows drive, and this project uses Git for Windows.",
+      "moved_one": "One workspace is now on your Windows drive, and this project uses Git for Windows.",
+      "moved_other": "{{count}} workspaces are now on your Windows drive, and this project uses Git for Windows."
     }
   },
   "wslMove": {

@@ -1,7 +1,7 @@
 import type {
   AgentJournalBoundedPayload,
   AgentJournalToolCallItem
-} from '../../../../shared/agent-session/journal/agent-session-journal-types'
+} from '#shared/agent-session/journal/agent-session-journal-types'
 import { codexItemBody } from '../../structured/items/codex-structured-item-translation'
 import { readCodexCappedOutputMeta } from '../../structured/items/codex-item-result-readers'
 import { CODEX_OUTPUT_PREFIX, historyToolOutputText } from './codex-history-source-facts'

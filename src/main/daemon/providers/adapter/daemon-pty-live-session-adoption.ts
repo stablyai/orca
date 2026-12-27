@@ -1,5 +1,5 @@
-import { physicalWorkspaceOf } from '../../../../shared/workspace/identity/person-workspace-key'
-import { parsePtySessionId } from '../../../../shared/terminal/pty/lifecycle/pty-session-id-format'
+import { physicalWorkspaceOf } from '#shared/workspace/identity/person-workspace-key'
+import { parsePtySessionId } from '#shared/terminal/pty/lifecycle/pty-session-id-format'
 import type { CheckpointNeeds } from '../checkpointing/daemon-checkpoint-needs'
 import { loadHeadlessEmulator } from '../../emulation/headless-emulator-loader'
 import type { HistoryReader } from '../../history/restoration/history-reader'

@@ -9,7 +9,9 @@
     "../src/main/pi/rpc/options/rpc-model-schema.ts",
     "../src/main/pi/rpc/options/rpc-model-options.ts",
     "../src/shared/**/*",
-    "../cloud/packages/connector-contract/src/connect-messages.ts"
+    "../cloud/packages/connector-contract/src/connect-messages.ts",
+    "../cloud/packages/connector-contract/src/connect-start-fields.ts",
+    "../cloud/packages/connector-contract/src/teams-messages.ts"
   ],
   "compilerOptions": {
     "noImplicitAny": true,

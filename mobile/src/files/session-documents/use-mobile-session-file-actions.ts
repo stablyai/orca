@@ -59,7 +59,7 @@ export function useMobileSessionFileActions(
     setChatFile(null)
   }
   const canReturnToChat = Boolean(chat && onFile)
-  const itemReturn = useItemChatReturn(scope, chat && onFile ? chat : null)
+  const itemReturn = useItemChatReturn(scope, chat && onFile ? chat : null, setChatFile)
   const botDraftBack = useRef<BackClaim>(null)
   const closeActivityItem = (popItem: () => void, leave: () => void) => {
     const drafts = scope.markdownActions.getDirtyMarkdownDrafts()

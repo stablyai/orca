@@ -72,8 +72,15 @@ export function handleNativeChatMediaViewportKey(
     onPlace: (mark: NativeChatNoteMark) => void
   }
 ): boolean {
-  // Keys on a mark (move it) or inside the panel are theirs.
-  if (event.target !== event.currentTarget || event.altKey || event.metaKey || event.ctrlKey) {
+  // A number passes on what it doesn't use itself: its arrows move it, Enter opens it.
+  const onNumber =
+    event.target instanceof HTMLElement && event.target.dataset.nativeChatNote !== undefined
+  if (
+    (event.target !== event.currentTarget && !onNumber) ||
+    event.altKey ||
+    event.metaKey ||
+    event.ctrlKey
+  ) {
     return false
   }
   const arrow = ARROWS[event.key]
@@ -101,40 +108,55 @@ export function handleNativeChatMediaViewportKey(
     panZoom.fit()
     return true
   }
-  if (event.key === 'Enter' && annotating) {
+  if (event.key === 'Enter' && annotating && !onNumber) {
     onPlace({ kind: 'pin', ...nativeChatVisibleMediaCenter(event.currentTarget) })
     return true
   }
   return false
 }
 
-/** Dialog-level Escape unwind: Clear's question → open note (its words are kept) → annotate mode →
- *  close viewer. */
+/** Whether Escape would finish now: nothing below closes first. */
+export function nativeChatEscapeFinishes(
+  { status, pending, editing, locked }: NativeChatNotesEditor,
+  listOpen: boolean
+): boolean {
+  const asking = status?.kind === 'error' && status.asking
+  // While notes are being added, Escape waits.
+  return !asking && !pending && !editing && !listOpen && !locked
+}
+
+/** Dialog-level Escape unwind: Discard's question → open note (its words are kept) →
+ *  notes list → annotate mode → close viewer. */
 export function handleNativeChatMediaEscape(
   event: KeyboardEvent,
   {
     editor,
     annotating,
+    hideList,
     focusMedia,
     finishAnnotating,
     close
   }: {
     editor: Pick<
       NativeChatNotesEditor,
-      'confirmClear' | 'setConfirmClear' | 'pending' | 'editing' | 'keepDraft'
+      'status' | 'setStatus' | 'pending' | 'editing' | 'keepDraft'
     >
     annotating: boolean
+    /** Null while the notes list isn't open. */
+    hideList: (() => void) | null
     focusMedia: () => void
     finishAnnotating: () => void
     close: () => void
   }
 ): void {
   event.preventDefault()
-  if (editor.confirmClear) {
-    editor.setConfirmClear(false)
+  if (editor.status?.kind === 'error' && editor.status.asking) {
+    editor.setStatus({ ...editor.status, asking: false })
   } else if (editor.pending || editor.editing) {
     editor.keepDraft()
     focusMedia()
+  } else if (hideList) {
+    hideList()
   } else if (annotating) {
     finishAnnotating()
   } else {
