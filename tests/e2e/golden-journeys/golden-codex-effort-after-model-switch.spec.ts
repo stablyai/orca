@@ -2,13 +2,13 @@ import { expect } from '@stablyai/playwright-test'
 import { test } from './codex-demo-chat'
 
 const SWITCHES = [
-  { picked: 'persistent', model: 'demo-six', levels: 6, before: 'low', runs: 'low', label: 'Low' },
-  // XHigh is not this model's default, so only the running level can put it on screen.
-  { picked: 'max', model: 'demo-four', levels: 4, before: 'medium', runs: 'xhigh', label: 'XHigh' }
+  { picked: 'persistent', model: 'demo-six', levels: 6, runs: 'low', label: 'Low' },
+  // XHigh is this model's nearest level, but its default is Medium.
+  { picked: 'max', model: 'demo-four', levels: 4, runs: 'medium', label: 'Med' }
 ]
 
-for (const { picked, model, levels, before, runs, label } of SWITCHES) {
-  test(`After a switch from ${picked} to a model without it, chat shows ${runs}, the level that runs`, async ({
+for (const { picked, model, levels, runs, label } of SWITCHES) {
+  test(`After a switch from ${picked} to a model without it, chat shows and runs its default, ${runs}`, async ({
     codexChat
   }) => {
     const { page, picker, send, pickModel, stopCentre, showsLevel } = codexChat
@@ -23,7 +23,7 @@ for (const { picked, model, levels, before, runs, label } of SWITCHES) {
 
     await picker.click()
     await pickModel(model)
-    await showsLevel(before, levels)
+    await showsLevel(runs, levels)
     await page.keyboard.press('Escape')
     // The picker used to go wrong only once a message had run on the new model.
     for (let message = 0; message < 2; message += 1) {
