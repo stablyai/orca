@@ -31,6 +31,7 @@ import {
 import { readRuntimeDirectory } from '@/runtime/files/reads/runtime-directory-read'
 import { readWorktreeFileContent } from '@/runtime/files/reads/runtime-file-read-client'
 import type { RuntimeFileOperationArgs } from '@/runtime/files/runtime-file-client-types'
+import { typingFocusTarget } from '@/components/languages/focus-return'
 import { translate } from '@/i18n/i18n'
 import { runtimeTargetEnvironmentId } from '@/runtime/rpc/targets/runtime-client-target'
 import { appStoreActions } from '@/store/actions'
@@ -264,7 +265,8 @@ export function useFileExplorerInlineInput({
                 {
                   suppressActiveRuntimeFallback: runtimeEnvironmentId === null,
                   newlyCreated: true,
-                  focusEditor: true
+                  // A slow host can answer after the user has moved on to another field.
+                  focusEditor: typingFocusTarget() === null
                 }
               )
             }
