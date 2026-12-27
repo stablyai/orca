@@ -21,8 +21,7 @@ export type NativeChatHistoryJumpTarget =
       /** Open the closed turn that hides the message. */
       unfold?: true
     }
-  /** `opened`: the reader just opened it, rather than came back to it. */
-  | { kind: 'subagent'; agentId: string; opened?: boolean }
+  | { kind: 'subagent'; agentId: string }
 
 /** What the committed transcript can do for a target now; `failed` means a page could not load, `budget-exhausted` means the page limit stopped before proving absence. */
 export type HistoryJumpResult =
@@ -59,7 +58,7 @@ export function useNativeChatHistoryJump({
   sessionKey,
   readCurrent,
   catchUp = null,
-  loadedRows,
+  oldestSequence = Infinity,
   isVisible,
   holdHistory,
   loadEarlier
@@ -69,8 +68,8 @@ export function useNativeChatHistoryJump({
   sessionKey: string
   readCurrent?: boolean
   catchUp?: NativeChatCatchUp
-  /** Changes when rows load, so a waiting jump looks again only then. */
-  loadedRows?: string
+  /** The oldest loaded row; a waiting jump looks again only once older ones load, never as the tail grows. */
+  oldestSequence?: number
   /** Hiding the pane abandons the jump too: a hidden lane stops reading, so a page never lands. */
   isVisible: boolean
   /** Keeps the pages a jump reads; called only once it reads one. */
@@ -93,13 +92,20 @@ export function useNativeChatHistoryJump({
     loadEarlier,
     readCurrent,
     catchUp,
-    loadedRows
+    oldestSequence
   })
   const commitWaitersRef = useRef(new Set<() => void>())
 
   // Read committed state; in-progress renders may be discarded.
   useLayoutEffect(() => {
-    committedRef.current = { step, holdHistory, loadEarlier, readCurrent, catchUp, loadedRows }
+    committedRef.current = {
+      step,
+      holdHistory,
+      loadEarlier,
+      readCurrent,
+      catchUp,
+      oldestSequence
+    }
     const waiters = [...commitWaitersRef.current]
     commitWaitersRef.current.clear()
     for (const resolve of waiters) {
@@ -163,17 +169,14 @@ export function useNativeChatHistoryJump({
           return 'budget-exhausted'
         }
         // Paging a return starts on its own must not draw older rows ahead of the newest ones.
-        if (
-          (budget || (target.kind === 'subagent' && !target.opened)) &&
-          committedRef.current.catchUp === 'waiting'
-        ) {
-          const { loadedRows: seen } = committedRef.current
+        if ((budget || target.kind === 'subagent') && committedRef.current.catchUp === 'waiting') {
+          const { oldestSequence: seen } = committedRef.current
           do {
             await nextCommit(signal, false)
           } while (
             !signal.aborted &&
             committedRef.current.catchUp === 'waiting' &&
-            committedRef.current.loadedRows === seen
+            committedRef.current.oldestSequence >= seen
           )
           continue
         }

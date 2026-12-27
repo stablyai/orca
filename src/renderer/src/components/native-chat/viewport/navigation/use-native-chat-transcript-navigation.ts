@@ -54,7 +54,7 @@ export function useNativeChatNavigation({
   roster,
   journalItems,
   subagentId,
-  subagentOpened = false,
+  subagentOpened,
   transcriptKey,
   session,
   catchUp,
@@ -81,6 +81,7 @@ export function useNativeChatNavigation({
   journalItems: readonly AgentJournalRenderItem[] | undefined
   /** A subagent's view, which pages older history until the agent's spawn is loaded. */
   subagentId: string | null
+  /** The reader just opened it, rather than came back to it, so nothing it reads waits. */
   subagentOpened?: boolean
   /** This transcript within its chat tab: session, subagent and conversation. */
   transcriptKey: string
@@ -182,8 +183,8 @@ export function useNativeChatNavigation({
     },
     sessionKey: request.ownerKey,
     readCurrent: session.readCurrent,
-    catchUp,
-    loadedRows: `${journalItems?.[0]?.sequence}:${journalItems?.length}`,
+    catchUp: subagentOpened ? null : catchUp,
+    oldestSequence: journalItems?.[0]?.sequence,
     isVisible,
     holdHistory,
     loadEarlier
@@ -261,17 +262,9 @@ export function useNativeChatNavigation({
   useEffect(() => {
     // A pending bookmark gets first use of the shared history jump.
     if (subagentId !== null && isVisible && readPhase === 'ready' && !isRestoring()) {
-      startHistoryJump({ kind: 'subagent', agentId: subagentId, opened: subagentOpened })
+      startHistoryJump({ kind: 'subagent', agentId: subagentId })
     }
-  }, [
-    isVisible,
-    readPhase,
-    isRestoring,
-    startHistoryJump,
-    subagentId,
-    subagentOpened,
-    request.ownerKey
-  ])
+  }, [isVisible, readPhase, isRestoring, startHistoryJump, subagentId, request.ownerKey])
   useNativeChatBotLinkJump({
     isVisible,
     ready: readPhase === 'ready',

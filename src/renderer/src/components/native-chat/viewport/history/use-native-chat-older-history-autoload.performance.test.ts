@@ -173,7 +173,7 @@ function showTranscript(owner: Owner) {
         sessionKey: 'chat',
         readCurrent: snapshot.current,
         catchUp,
-        loadedRows: `${state.items[0]?.sequence}:${state.items.length}`,
+        oldestSequence: state.items[0]?.sequence,
         isVisible,
         holdHistory: retention.leaveEnd,
         loadEarlier: owner.loadOlder
@@ -335,13 +335,6 @@ describe('older history on return to a chat', () => {
     const { answerOlderReads, settled } = await jumpOnReturn(target)
     stream().fail(new Error('socket closed'))
     await settle(0)
-    answerOlderReads()
-    await settle(0)
-    expect(settled).toHaveBeenLastCalledWith('landed')
-  })
-
-  it('reads history at once for a subagent the reader opens', async () => {
-    const { answerOlderReads, settled } = await jumpOnReturn({ ...returning[1], opened: true })
     answerOlderReads()
     await settle(0)
     expect(settled).toHaveBeenLastCalledWith('landed')
