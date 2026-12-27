@@ -290,7 +290,10 @@ function normalizeComparablePath(input: string): string {
 
 function normalizeComparableText(input: string): string {
   // POSIX names may contain a literal backslash; only Windows paths need separator folding.
-  return process.platform === 'win32'
-    ? input.replace(/[\\/]+/g, '/').toLowerCase()
-    : input.replace(/\/+/g, '/')
+  if (process.platform === 'win32') {
+    return input.replace(/[\\/]+/g, '/').toLowerCase()
+  }
+  // APFS treats composed and decomposed spellings as one folder; realpath keeps the spelling used.
+  const normalized = process.platform === 'darwin' ? input.normalize('NFC') : input
+  return normalized.replace(/\/+/g, '/')
 }

@@ -54,6 +54,19 @@ describe('attributePortToWorkspace path separators', () => {
   })
 })
 
+describe('attributePortToWorkspace Unicode folding', () => {
+  const realPlatform = process.platform
+  afterEach(() => Object.defineProperty(process, 'platform', { value: realPlatform, configurable: true }))
+
+  it('matches composed and decomposed macOS folder spellings', () => {
+    Object.defineProperty(process, 'platform', { value: 'darwin', configurable: true })
+    const worktrees = [workspace('accented', '/Users/me/caf\u00e9/repo')]
+    expect(
+      attributePortToWorkspace({ cwd: '/Users/me/cafe\u0301/repo/src' }, worktrees)?.worktreeId
+    ).toBe('accented')
+  })
+})
+
 describe('enrichPort process label', () => {
   it.each([
     ['web-app', 'web-app'],
