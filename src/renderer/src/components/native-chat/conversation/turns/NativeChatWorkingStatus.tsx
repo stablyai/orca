@@ -188,7 +188,7 @@ export function NativeChatWorkingStatus({
     >
       {line}
       {actions ? (
-        <div className="col-start-2 row-start-1 flex items-center gap-1 @[18em]/turn:pl-2">
+        <div className="col-start-2 row-start-1 flex items-center gap-1 self-start @[18em]/turn:pl-2">
           {actions}
         </div>
       ) : null}
