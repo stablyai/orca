@@ -1,7 +1,6 @@
 import { useEffect, useId, useRef, useState, useTransition } from 'react'
 import { toast } from 'sonner'
 import { useTranslate } from '@/i18n/use-translate'
-import { isKeyboardOrVirtualFocus } from '@/lib/keyboard/keyboard-input-modality'
 import { onAutomaticAccountSwitchChanged } from '@/runtime/rpc/subscriptions/runtime-client-events'
 import { errorMessage } from '../../../../../../shared/errors/error-message'
 import { toRuntimeExecutionHostId } from '../../../../../../shared/execution-host/execution-host'
@@ -14,7 +13,6 @@ import type { PausedAccounts } from '../../../../../../shared/settings/paused-ac
 import { useServerSettingValue, type HostSettingsReply } from '../../host-scope/use-host-setting'
 import { SettingsSwitchRow } from '../../form-controls/SettingsFormControls'
 import { SearchableSetting } from '../../section-layout/SearchableSetting'
-import { Tooltip, TooltipContent, TooltipTrigger } from '../../../ui/tooltip'
 import type { AccountsPanePaused, AccountsPaneSectionModel } from '../accounts-pane-types'
 
 const EMPTY_PAUSED_ACCOUNTS: PausedAccounts = {}
@@ -130,8 +128,6 @@ export function AutomaticAccountSwitchingSetting({
 }): React.JSX.Element {
   const t = useTranslate()
   const [saving, startTransition] = useTransition()
-  const [focused, setFocused] = useState(false)
-  const [hovered, setHovered] = useState(false)
   const descriptionId = useId()
   const description = t(
     'accounts.directory.auto',
@@ -146,33 +142,19 @@ export function AutomaticAccountSwitchingSetting({
     </>
   )
   return (
-    <div
-      id="accounts-automatic-switch"
-      className="scroll-mt-6"
-      onFocus={() => setFocused(isKeyboardOrVirtualFocus())}
-      onBlur={() => setFocused(false)}
-    >
+    <div id="accounts-automatic-switch" className="scroll-mt-6">
       <SearchableSetting title={label} forceVisible>
         <SettingsSwitchRow
           className="py-3"
           label={
-            enabled ? (
-              <Tooltip open={focused || hovered} onOpenChange={setHovered}>
-                <TooltipTrigger asChild>
-                  <span>
-                    {name}
-                    <span id={descriptionId} hidden>
-                      {description}
-                    </span>
-                  </span>
-                </TooltipTrigger>
-                <TooltipContent side="top" sideOffset={4}>
+            <span>
+              {name}
+              {enabled ? (
+                <span id={descriptionId} hidden>
                   {description}
-                </TooltipContent>
-              </Tooltip>
-            ) : (
-              <span>{name}</span>
-            )
+                </span>
+              ) : null}
+            </span>
           }
           description={enabled ? undefined : description}
           describedBy={enabled ? descriptionId : undefined}
