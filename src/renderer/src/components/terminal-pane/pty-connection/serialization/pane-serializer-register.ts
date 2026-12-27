@@ -1,5 +1,5 @@
 import { buildProcessBoundaryGround } from '../../../../../../shared/terminal/protocol/input-modes/terminal-mode-reset-profiles'
-import { serializeWithAbsoluteCursor } from '../../../../../../shared/terminal/replay/terminal-serialize-absolute-cursor'
+import { serializePaneSnapshot } from './pane-snapshot-serialization'
 import { isTerminalWritePipelineCertifiedDead } from '@/lib/pane-manager/terminal-output/terminal-write-pipeline-health'
 import {
   registerPtySerializer,
@@ -50,10 +50,10 @@ export function bindRegisterPaneSerializer(session: PaneSerializerRegisterSessio
             return null
           }
           // Use absolute cursor restore for wrap-pending final rows. Keep normal scrollback before alt frames; scrollback:0 loses shell history, not transient TUI bytes (#6106). Append encoding after the final alt marker.
-          const serialized = serializeWithAbsoluteCursor(
+          const serialized = serializePaneSnapshot(
             session.pane.serializeAddon,
             session.pane.terminal,
-            { scrollback: opts?.scrollbackRows }
+            opts?.scrollbackRows
           )
           // Why non-empty only: '' means nothing to restore to its readers.
           const data = serialized
