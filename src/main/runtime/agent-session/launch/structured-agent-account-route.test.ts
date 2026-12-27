@@ -27,7 +27,7 @@ const facts = {
   ])
 } as const
 
-it('only discards a move on definitive removal and never substitutes an unknown payer', () => {
+it('never sends a moved chat back when the account it was moved to is gone or unknown', () => {
   const moved = { ...record, pendingAccountMove: { accountId: null, launchFence: 1 } }
   const availability = new Map(facts.availability)
   const input = { ...facts, availability }
@@ -35,9 +35,10 @@ it('only discards a move on definitive removal and never substitutes an unknown 
   availability.delete(null)
   expect(route(moved, input)).toEqual({ kind: 'unavailable' })
   availability.set(null, 'removed')
-  expect(route(moved, input)).toEqual({ kind: 'account', accountId: 'a' })
-  availability.set('a', 'removed')
   expect(route(moved, input)).toEqual({ kind: 'unavailable' })
+  availability.set('c', 'removed')
+  const lost = { ...record, pendingAccountMove: { accountId: 'c', launchFence: 1 } }
+  expect(route(lost, input)).toEqual({ kind: 'unavailable' })
   expect(route(moved, { ...input, attempt: { accountId: 'missing' } })).toEqual({
     kind: 'unavailable'
   })
