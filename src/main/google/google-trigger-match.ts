@@ -125,14 +125,15 @@ export function isCalendarTarget(
 // An entry with @ is one address, or everyone at exactly that domain when it starts with it; without,
 // a domain and its subdomains.
 function addressMatches(address: string, wanted: string): boolean {
-  if (wanted.startsWith('@')) {
-    return address.endsWith(wanted)
+  const normalizedWanted = wanted.toLowerCase()
+  if (normalizedWanted.startsWith('@')) {
+    return address.endsWith(normalizedWanted)
   }
-  if (wanted.includes('@')) {
-    return address === wanted
+  if (normalizedWanted.includes('@')) {
+    return address === normalizedWanted
   }
   const domain = address.slice(address.lastIndexOf('@') + 1)
-  return domain === wanted || domain.endsWith(`.${wanted}`)
+  return domain === normalizedWanted || domain.endsWith(`.${normalizedWanted}`)
 }
 
 export function gmailRuleMatches(

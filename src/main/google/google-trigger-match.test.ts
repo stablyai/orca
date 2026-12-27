@@ -56,6 +56,11 @@ describe('Gmail from= rules match the real sender address', () => {
     expect(fromAcme('"sam@acme.com" <attacker@gmail.com>')).toBe(false)
   })
 
+  it('matches email filters case-insensitively', () => {
+    expect(gmailRuleMatches(rule(['@ACME.COM']), mail('sam@acme.com'), null)).toBe(true)
+    expect(gmailRuleMatches(rule(['BOSS@GMAIL.COM']), mail('boss@gmail.com'), null)).toBe(true)
+  })
+
   it('still needs Gmail to verify the sender', () => {
     expect(
       gmailRuleMatches(
