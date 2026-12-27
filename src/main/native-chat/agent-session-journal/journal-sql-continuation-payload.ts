@@ -82,7 +82,7 @@ const JS_TRIM_CHARS = `char(9,10,11,12,13,32,160,5760,8192,8193,8194,8195,8196,8
   8198,8199,8200,8201,8202,8232,8233,8239,8287,12288,65279)`
 
 // Match dshTodoInput before excerpting an object or JSON string. Never bring the oversized input into JS.
-export const CLIPPED_DSH_SNAPSHOT_SQL = `CASE WHEN kind='tool-call'
+export const CLIPPED_DSH_SNAPSHOT_SQL = `CASE WHEN kind='tool-call' AND item_id GLOB 'legacy:dsh:*'
   AND octet_length(payload_json)>${CONTINUED_ROW_BYTES}
   AND lower(trim(json_extract(payload_json,'$.body.name'),${JS_TRIM_CHARS}))='todo_write'
   THEN (SELECT CASE WHEN octet_length(input)>${CONTINUED_TEXT_BYTES} AND json_valid(input) THEN

@@ -1,11 +1,16 @@
+import {
+  needsDshResultPairing,
+  reconcileDshTaskFailures
+} from '#shared/agent-session/journal/agent-session-journal-dsh-results'
+import {
+  journalTaskCall,
+  journalTaskList
+} from '#shared/agent-session/journal/agent-session-journal-task-list'
 import type Database from '../../sqlite/sync-database'
 import type { SqliteRow } from '../../sqlite/sqlite-statement'
 import type { AgentJournalRenderItem } from '../../../shared/agent-session/journal/agent-session-journal-types'
 import { agentJournalSubmissionKey } from '../../../shared/agent-session/journal/agent-session-journal-item-key'
-import {
-  nativeChatTaskListTool,
-  normalizeNativeChatTaskList
-} from '../../../shared/native-chat/input/task-lists/native-chat-task-list'
+import { nativeChatTaskListTool } from '../../../shared/native-chat/input/task-lists/native-chat-task-list'
 import { jsonBytes } from '../agent-session-wire/publication/history/json-string-shortening'
 import type { JournalContinuationBoundary, JournalContinuedPayload } from './journal-reads'
 import {
@@ -127,7 +132,6 @@ export function readHandoffContinuation(
       json !== null && !clipped && !stored && item === parsed && !taken ? jsonSize : jsonBytes(item)
     // Identify snapshots before fitting the input to the handoff budget. Grok merges by id.
     const call = item.body.kind === 'tool-call' && item.body.state !== 'failed' ? item.body : null
-    const input = row.dsh_snapshot === 1 ? undefined : (call?.input ?? null)
     const candidate: Candidate = {
       item,
       taken,
@@ -139,7 +143,9 @@ export function readHandoffContinuation(
           : undefined,
       taskList:
         row.task_list_frame === 1 ||
-        (call !== null && nativeChatTaskListTool(call.name, input) !== null),
+        (call !== null &&
+          (row.dsh_snapshot === 1 ||
+            nativeChatTaskListTool(journalTaskCall(item.itemId, call).name) !== null)),
       ordinal: Number(row.ordinal)
     }
     hydrated.set(id, candidate)
@@ -209,6 +215,26 @@ export function readHandoffContinuation(
       truncated ||= candidate.clipped
     }
     truncated ||= scanned >= scanLimit
+  }
+
+  // Pair older imports before fitting the tail can separate an error from its call.
+  if (tail.some(({ item }) => needsDshResultPairing(item))) {
+    const items = tail.toReversed().map(({ item }) => item)
+    reconcileDshTaskFailures(items)
+    for (const [index, item] of items.entries()) {
+      const candidate = tail[tail.length - 1 - index]!
+      if (candidate.item === item) {
+        continue
+      }
+      const bytes = jsonBytes(item) + 1
+      remaining += candidate.bytes - bytes
+      candidate.item = item
+      candidate.bytes = bytes
+      if (item.body.kind === 'tool-call' && item.body.state === 'failed') {
+        candidate.taskList = false
+      }
+    }
+    truncated ||= remaining < 0
   }
 
   let byId: ReturnType<Database.Database['prepare']> | undefined
@@ -381,7 +407,7 @@ function selectHandoffTail(
       (dropped ||
         (row.clipped &&
           row.item.body.kind === 'tool-call' &&
-          normalizeNativeChatTaskList(row.item.body.name, row.item.body.input) === null))
+          journalTaskList(row.item.itemId, row.item.body) === null))
     ) {
       taskListDropped = true
     }

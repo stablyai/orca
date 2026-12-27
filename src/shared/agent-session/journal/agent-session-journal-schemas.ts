@@ -171,6 +171,7 @@ const KnownItemBody = z.discriminatedUnion('kind', [
     codexHelperTurnId: z.string().nullish(),
     codexHelperPreview: z.literal(true).optional(),
     codexHelperSnapshot: z.literal(true).optional(),
+    dshPrecedingCalls: z.number().int().nonnegative().optional(),
     state: z.string().min(1),
     // Open like `state`: an ending a newer build writes reads as the `state` beside it.
     endedAs: z.string().min(1).optional(),
@@ -286,7 +287,6 @@ export const AgentJournalRenderItemSchema = z.object({
   recoveredAt: z.number().optional(),
   turnScope: AgentJournalTurnScopeSchema.optional(),
   shortened: z.literal(true).optional(),
-  taskInputShortened: z.literal(true).optional(),
   ...AgentJournalProducerLinkageFields
 })
 

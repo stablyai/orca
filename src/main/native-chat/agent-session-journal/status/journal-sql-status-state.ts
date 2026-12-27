@@ -134,7 +134,7 @@ export function readJournalSqlStatusState(
     latestRequest: requests.latestRequest,
     ...(turnFailure ? { turnFailure } : {}),
     ...(toolCommand ? { toolCommand } : {}),
-    ...(tool && toolName && nativeChatTaskListTool(toolName, block?.input ?? null)
+    ...(tool && toolName && nativeChatTaskListTool(toolName)
       ? { planWrite: journalPlanWrite(tool, state.epoch) }
       : {}),
     ...(requests.quietAnswer ? { quietAnswer: true as const } : {}),

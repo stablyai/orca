@@ -119,6 +119,8 @@ export type AgentJournalToolCallItem = NativeChatToolMetadata & {
   codexHelperPreview?: true
   /** A snapshot can precede the helper's full history. */
   codexHelperSnapshot?: true
+  /** Earlier unanswered calls with this ID at import. Zero distinguishes a known first call from an older transcript. */
+  dshPrecedingCalls?: number
   state: AgentJournalToolCallState
   /** Only beside `state: 'failed'`, which builds that predate it read as they always did. Read
    *  both through `agentJournalToolCallLifecycle`. */
@@ -379,8 +381,6 @@ export type AgentJournalRenderItem = AgentJournalProducerLinkage & {
   /** Set on the copy sent to a client when text in it was shortened to fit; never saved. The whole
    *  item comes from `agentSession.item`. A cut tool output or diff also says so in `truncated`. */
   shortened?: true
-  /** Clipped task labels cannot reliably identify the same task in another snapshot. */
-  taskInputShortened?: true
 }
 
 // ─── Submissions ────────────────────────────────────────────────────────────

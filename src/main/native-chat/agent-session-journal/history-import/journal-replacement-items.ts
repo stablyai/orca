@@ -1,3 +1,7 @@
+import {
+  dshTodoInput,
+  isDshTodoWriteName
+} from '#shared/agent-session/journal/agent-session-journal-task-list'
 import type * as ids from '../../../../shared/agent-session/journal/agent-session-journal-identity'
 import type { AgentJournalItemBody } from '../../../../shared/agent-session/journal/agent-session-journal-types'
 import type { NativeChatMessage } from '../../../../shared/native-chat/native-chat-types'
@@ -18,7 +22,11 @@ export function replacementItem(
 ): JournalReplacementItem {
   return {
     identity,
-    body: legacyItemBody(message, limits),
+    body: legacyItemBody(
+      message,
+      limits,
+      identity.provider === 'legacy' && identity.agent === 'dsh'
+    ),
     observedAt: message.timestamp ?? undefined,
     // Imported history belongs to no active generation, even when saved rows claim to be running.
     ownerFence: 0
@@ -27,15 +35,20 @@ export function replacementItem(
 
 export function legacyItemBody(
   message: NativeChatMessage,
-  limits?: JournalPayloadLimits
+  limits?: JournalPayloadLimits,
+  dsh = false
 ): AgentJournalItemBody {
   const only = message.blocks.length === 1 ? message.blocks[0] : undefined
   if (only?.type === 'tool-call') {
     // Bound adoption before epoch publication; catch-up uses whole-batch admission.
+    const input = limits ? boundToolInput(only.input, limits) : only.input
     return {
       kind: 'tool-call',
       name: only.name,
-      input: limits ? boundToolInput(only.input, limits) : only.input,
+      input,
+      ...(dsh && input !== only.input && isDshTodoWriteName(only.name) && dshTodoInput(only.input)
+        ? { taskInputShortened: true as const }
+        : {}),
       ...(only.callId !== undefined ? { callId: only.callId } : {}),
       state: 'completed'
     }
