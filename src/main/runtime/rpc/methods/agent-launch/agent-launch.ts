@@ -31,7 +31,8 @@ import {
 import {
   AgentLaunch,
   AgentLaunchReplay,
-  type AgentLaunchParams
+  type AgentLaunchParams,
+  type AgentLaunchReplayParams
 } from '../../../../../shared/rpc-contract/agent-launch/agent-launch-params'
 import { agentLaunchSurfaceFactory } from './agent-launch-surfaces'
 import { prepareAgentHandoffCard } from './agent-launch-handoff-card'
@@ -139,12 +140,12 @@ function runLegacyAgentLaunch(
 }
 
 async function executeReplaySafeAgentLaunch(
-  params: AgentLaunchParams & { operationId: string },
+  params: AgentLaunchReplayParams,
   context: HostLaunchContext,
   fingerprint: string
 ): Promise<AgentLaunchResult> {
   // The tab is the host's first act: admission has a cold cost the user should not watch.
-  const early = await publishEarlyTab(params, context)
+  const early = params.agent === 'default' ? null : await publishEarlyTab(params, context)
   let admission: Awaited<ReturnType<typeof admitAgentLaunchOperation>>
   try {
     admission = await admitAgentLaunchOperation(context, params, fingerprint, Date.now())
@@ -175,7 +176,7 @@ async function executeReplaySafeAgentLaunch(
 }
 
 async function executeAdmittedAgentLaunch(
-  params: AgentLaunchParams & { operationId: string },
+  request: AgentLaunchReplayParams,
   context: HostLaunchContext,
   admission: Extract<
     Awaited<ReturnType<typeof admitAgentLaunchOperation>>,
@@ -183,8 +184,16 @@ async function executeAdmittedAgentLaunch(
   >,
   view: AgentLaunchView
 ): Promise<AgentLaunchResult> {
+  let params: AgentLaunchParams & { operationId: string }
   let resolved: Awaited<ReturnType<typeof resolveUnlaunchedIntent>>
   try {
+    // A retry must replay the original launch even if the saved default changed.
+    if (request.agent === 'default') {
+      const { resolveDefaultWorktreeChat } = await import('./default-worktree-chat')
+      params = await resolveDefaultWorktreeChat(request, context.runtime)
+    } else {
+      params = request
+    }
     resolved = await resolveCallerIntent(params, context, view.early)
   } catch (error) {
     await settleQuietly(admission.fail(agentLaunchFailureCode(error), error))
@@ -227,7 +236,7 @@ async function executeAdmittedAgentLaunch(
 }
 
 function runReplaySafeAgentLaunch(
-  params: AgentLaunchParams & { operationId: string },
+  params: AgentLaunchReplayParams,
   context: HostLaunchContext
 ): Promise<AgentLaunchResult> {
   const callerKey = agentLaunchOperationCallerKey(context)
@@ -255,7 +264,7 @@ function runReplaySafeAgentLaunch(
 export const AGENT_LAUNCH_METHODS = [
   defineLayoutWriteMethod({
     name: 'agent.launchReplay',
-    requires: agentLaunchFeatureRequirement,
+    requires: (params) => agentLaunchFeatureRequirement(params.agent === 'default' ? {} : params),
     permission: 'workspace',
     share: 'not-shared',
     callers: {

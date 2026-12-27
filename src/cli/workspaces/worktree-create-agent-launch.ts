@@ -18,7 +18,7 @@ import {
   formatAgentLaunch,
   hasLaunchModelFlags,
   getAgentLaunchCapabilities,
-  type CliAgentLaunch,
+  type CliWorktreeLaunch,
   SURFACE_UNSUPPORTED_MESSAGE
 } from '../agents/agent-launch-request'
 import { formatWorktreeShow } from './workspace-format'
@@ -47,7 +47,7 @@ export async function createWorktreeWithAgent(args: {
   client: RuntimeClient
   flags: Map<string, string | boolean>
   create: Record<string, unknown>
-  launch: CliAgentLaunch
+  launch: CliWorktreeLaunch
   json: boolean
   rawArgs?: readonly string[]
 }): Promise<void> {
