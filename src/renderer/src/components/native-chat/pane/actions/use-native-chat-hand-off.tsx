@@ -25,8 +25,6 @@ export type NativeChatHandOff = {
   available: boolean
   preparing: boolean
   open: () => void
-  /** The same, for a chat that can't go on: an assistant's home chat moves to the new one. */
-  openToReplace: () => void
   /** Drops a pending or open hand-off, e.g. when the conversation it describes moves on. */
   reset: () => void
   dialog: ReactNode
@@ -90,123 +88,113 @@ export function useNativeChatHandOff({
     directory.runtimeEnvironmentId ===
       (pane.target.kind === 'environment' ? pane.target.environmentId : null)
   )
-  const prepare = useCallback(
-    async (replaces: boolean): Promise<void> => {
-      if (!available || !directory || !epoch || !isTuiAgent(pane.agent)) {
-        return
-      }
-      if (active.current) {
-        return
-      }
-      const current: Attempt = {
-        key: intentKey,
-        operation: ++operationSerial.current,
-        phase: 'preparing'
-      }
-      active.current = current
-      setAttempt(current)
-      const context = await withTimeout(
-        (async () => {
-          if (
-            !(await supportsStructuredAgentSessionContinuationContext(pane.target)) ||
-            active.current !== current ||
-            current.phase !== 'preparing'
-          ) {
-            return null
-          }
-          return callStructuredAgentSession<AgentSessionContinuationContext>(
-            pane.target,
-            'agentSession.continuationContext',
-            {
-              sessionId: pane.sessionId,
-              workspaceId: directory.worktreeId,
-              expectedCursor: { epoch, sequence: 0 }
-            }
-          )
-        })(),
-        30_000,
-        null
-      )
-      if (active.current !== current || current.phase !== 'preparing') {
-        return
-      }
-      if (context?.status === 'superseded') {
-        retire()
-        return
-      }
-      const saved = context?.status === 'current' && typeof context.capturedText === 'string'
-      const transcriptPath = saved ? context.transcriptPath : undefined
-      const source = {
-        sourceKind: 'chat' as const,
-        sourceAgent: pane.agent,
-        sourceTitle:
-          structuredChatDisplayName(
-            chatTab?.customLabel,
-            chatNaming.name,
-            chatTab?.label ?? '',
-            chatNaming.userNamed ? 'user' : undefined
-          ) || undefined,
-        // The folder the chat runs in, which its transcript's relative paths name.
-        sourceWorkingDirectory: directory.pathBase ?? directory.worktreePath,
-        transcriptPath,
-        capturedText: saved
-          ? (context.capturedText ?? '')
-          : buildAgentSessionHandoffContext(messages)
-      }
-      if (buildAgentSessionContinuationPrompt(source, 'focused')) {
-        const prepared: Attempt = {
-          ...current,
-          phase: 'prepared',
-          request: {
-            source,
-            worktreeId: directory.worktreeId,
-            workspacePath: directory.worktreePath,
-            initialCwd: directory.worktreePath,
-            groupId: pane.groupId,
-            launchSource: 'native_chat',
-            ...(replaces ? { replacedSessionId: pane.sessionId } : {})
-          }
+  const prepare = useCallback(async (): Promise<void> => {
+    if (!available || !directory || !epoch || !isTuiAgent(pane.agent)) {
+      return
+    }
+    if (active.current) {
+      return
+    }
+    const current: Attempt = {
+      key: intentKey,
+      operation: ++operationSerial.current,
+      phase: 'preparing'
+    }
+    active.current = current
+    setAttempt(current)
+    const context = await withTimeout(
+      (async () => {
+        if (
+          !(await supportsStructuredAgentSessionContinuationContext(pane.target)) ||
+          active.current !== current ||
+          current.phase !== 'preparing'
+        ) {
+          return null
         }
-        active.current = prepared
-        setAttempt(prepared)
-      } else {
-        retire()
-        toast.error(
-          translate(
-            'components.agentSessionContinuation.noContext',
-            'No session context is available to continue in a new session.'
-          )
+        return callStructuredAgentSession<AgentSessionContinuationContext>(
+          pane.target,
+          'agentSession.continuationContext',
+          {
+            sessionId: pane.sessionId,
+            workspaceId: directory.worktreeId,
+            expectedCursor: { epoch, sequence: 0 }
+          }
         )
-        focusComposer()
+      })(),
+      30_000,
+      null
+    )
+    if (active.current !== current || current.phase !== 'preparing') {
+      return
+    }
+    if (context?.status === 'superseded') {
+      retire()
+      return
+    }
+    const saved = context?.status === 'current' && typeof context.capturedText === 'string'
+    const transcriptPath = saved ? context.transcriptPath : undefined
+    const source = {
+      sourceKind: 'chat' as const,
+      sourceAgent: pane.agent,
+      sourceTitle:
+        structuredChatDisplayName(
+          chatTab?.customLabel,
+          chatNaming.name,
+          chatTab?.label ?? '',
+          chatNaming.userNamed ? 'user' : undefined
+        ) || undefined,
+      // The folder the chat runs in, which its transcript's relative paths name.
+      sourceWorkingDirectory: directory.pathBase ?? directory.worktreePath,
+      transcriptPath,
+      capturedText: saved ? (context.capturedText ?? '') : buildAgentSessionHandoffContext(messages)
+    }
+    if (buildAgentSessionContinuationPrompt(source, 'focused')) {
+      const prepared: Attempt = {
+        ...current,
+        phase: 'prepared',
+        request: {
+          source,
+          worktreeId: directory.worktreeId,
+          workspacePath: directory.worktreePath,
+          initialCwd: directory.worktreePath,
+          groupId: pane.groupId,
+          launchSource: 'native_chat'
+        }
       }
-    },
-    [
-      available,
-      intentKey,
-      retire,
-      epoch,
-      focusComposer,
-      directory,
-      pane.agent,
-      pane.groupId,
-      pane.sessionId,
-      pane.target,
-      chatTab,
-      chatNaming,
-      messages
-    ]
-  )
+      active.current = prepared
+      setAttempt(prepared)
+    } else {
+      retire()
+      toast.error(
+        translate(
+          'components.agentSessionContinuation.noContext',
+          'No session context is available to continue in a new session.'
+        )
+      )
+      focusComposer()
+    }
+  }, [
+    available,
+    intentKey,
+    retire,
+    epoch,
+    focusComposer,
+    directory,
+    pane.agent,
+    pane.groupId,
+    pane.sessionId,
+    pane.target,
+    chatTab,
+    chatNaming,
+    messages
+  ])
   const open = useCallback(() => {
-    void prepare(false)
-  }, [prepare])
-  const openToReplace = useCallback(() => {
-    void prepare(true)
+    void prepare()
   }, [prepare])
   return {
     available,
     preparing: currentAttempt?.phase === 'preparing',
     open,
-    openToReplace,
     reset: retire,
     dialog: currentAttempt ? (
       <AgentSessionContinuationDialog
