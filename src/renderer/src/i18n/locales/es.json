@@ -37497,8 +37497,9 @@
       "text_many": "{{count}} espacios de trabajo de este proyecto están dentro de {{distro}}, donde Git para Windows no puede usarlos. Orca puede recrearlos en tu unidad de Windows y cambiar este proyecto a Git para Windows. Las carpetas anteriores permanecen en el disco; Orca no elimina nada de ellas.",
       "notYet": "Aún no se puede mover:",
       "gitTooOld": "Este proyecto tiene espacios de trabajo dentro de su distro WSL. Para moverlos a tu unidad de Windows, Orca necesita Git para Windows 2.33 o posterior, y este equipo tiene {{version}}. Actualiza Git para Windows y vuelve a comprobar.",
-      "onWindowsGit_one": "Un espacio de trabajo de este proyecto está dentro de {{distro}}, donde Git para Windows no puede usarlo. Orca puede recrearlo en tu unidad de Windows. La carpeta antigua permanece en el disco; Orca no elimina nada de ella.",
-      "onWindowsGit_other": "{{count}} espacios de trabajo de este proyecto están dentro de {{distro}}, donde Git para Windows no puede usarlos. Orca puede recrearlos en tu unidad de Windows. Las carpetas antiguas permanecen en el disco; Orca no elimina nada de ellas.",
+      "onWindowsGit_one": "Un espacio de trabajo de este proyecto está dentro de {{distro}}, donde Git para Windows no puede usarlo. Orca puede recrearlo en tu unidad de Windows. La carpeta anterior permanece en el disco; Orca no elimina nada de ella.",
+      "onWindowsGit_other": "{{count}} espacios de trabajo de este proyecto están dentro de {{distro}}, donde Git para Windows no puede usarlos. Orca puede recrearlos en tu unidad de Windows. Las carpetas anteriores permanecen en el disco; Orca no elimina nada de ellas.",
+      "onWindowsGit_many": "{{count}} espacios de trabajo de este proyecto están dentro de {{distro}}, donde Git para Windows no puede usarlos. Orca puede recrearlos en tu unidad de Windows. Las carpetas anteriores permanecen en el disco; Orca no elimina nada de ellas.",
       "driveBlocked": "Git para Windows aún no puede hacerse cargo de estos espacios de trabajo en tu unidad de Windows, así que no se puede mover nada:",
       "onDrive": "Estos espacios de trabajo ya están en tu unidad de Windows. Cambian a Git para Windows con el traslado: {{paths}}"
     },
@@ -37527,7 +37528,7 @@
       "closedChats_one": "Un chat cerrado permanece en el historial, pero es posible que no puedas continuarlo en la carpeta nueva: {{names}}",
       "closedChats_other": "{{count}} chats cerrados permanecen en el historial, pero es posible que no puedas continuarlos en la carpeta nueva: {{names}}",
       "whatOnWindowsGit": "Orca recrea estos espacios de trabajo en las carpetas nuevas y después se reinicia.",
-      "togetherOnWindowsGit": "Se mueven juntos: si uno no se puede recrear, todos vuelven a sus carpetas antiguas.",
+      "togetherOnWindowsGit": "Se mueven juntos: si uno no se puede recrear, todos vuelven a sus carpetas anteriores.",
       "onDrive": "Estos espacios de trabajo permanecen donde están y cambian a Git para Windows: {{paths}}. Git en los terminales de WSL solo sigue funcionando en los que están en la misma unidad que el proyecto.",
       "closedChats_many": "{{count}} chats cerrados permanecen en el historial, pero es posible que no puedas continuarlos en la carpeta nueva: {{names}}"
     },
