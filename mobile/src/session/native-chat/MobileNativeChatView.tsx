@@ -337,7 +337,10 @@ export function MobileNativeChatView({
         {...{ permission, onRespondPermission, question, onAnswerQuestion, onCollapsePrompt }}
         {...{ questionAttachTo, onAnswerInTerminal, notice, collapsedPrompt: collapsed }}
       />
-      <MobileNativeChatComposerSlot hidden={promptOwnsInput || offlineQueue.composerHidden}>
+      <MobileNativeChatComposerSlot
+        hidden={promptOwnsInput || offlineQueue.composerHidden}
+        readOnly={member}
+      >
         {questionAnswer.strip}
         <MobileNativeChatDraftComposer
           draftScopeKey={composerScopeKey}
