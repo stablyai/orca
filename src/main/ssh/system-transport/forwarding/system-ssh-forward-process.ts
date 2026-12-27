@@ -20,7 +20,7 @@ type SystemSshPortForwardProcess = {
   process: ChildProcess
   /** Chosen here when requested port is 0. */
   localPort: number
-  waitForStartup: (listenerTimeoutMs?: number) => Promise<void>
+  waitForStartup: () => Promise<void>
   close: () => Promise<void>
   dispose: () => void
 }
@@ -95,8 +95,7 @@ export function startSystemSshPortForwardProcess(
     return {
       process,
       localPort: boundPort,
-      waitForStartup: (listenerTimeoutMs) =>
-        waitForSystemSshForwardStartup(process, boundPort, listenerTimeoutMs),
+      waitForStartup: () => waitForSystemSshForwardStartup(process, boundPort),
       close: () => waitForSystemSshForwardStop(process),
       dispose: () => {
         try {

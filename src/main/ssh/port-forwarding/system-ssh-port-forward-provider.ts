@@ -1,4 +1,5 @@
 import { StringDecoder } from 'node:string_decoder'
+import { errorMessage } from '#shared/errors/error-message'
 import type { SshConnection } from '../connection/ssh-connection'
 import type { SystemSshBuildArgsOptions } from '../system-transport/system-ssh-args'
 import {
@@ -7,9 +8,9 @@ import {
 } from '../system-transport/forwarding/system-ssh-forward-process'
 import {
   findLiveControlMaster,
+  type LiveControlMaster,
   startMuxedLocalForward
 } from '../system-transport/forwarding/system-ssh-muxed-forward'
-import { terminateSystemSsh } from '../system-transport/system-ssh-termination'
 import type {
   ForwardChannelOpenFailure,
   PortForwardStartOptions,
@@ -38,9 +39,6 @@ export function silentSystemSshForwardBuildArgsOptions(
   }
 }
 
-// Only a login that got in listens; a jump host can take longer than this to refuse one that did not.
-const SILENT_LOGIN_LISTEN_TIMEOUT_MS = 5_000
-
 export class SystemSshPortForwardProvider implements SshPortForwardProvider {
   constructor(private readonly buildArgsOptions = systemSshForwardBuildArgsOptions) {}
 
@@ -55,8 +53,7 @@ export class SystemSshPortForwardProvider implements SshPortForwardProvider {
   protected async startOwnLogin(
     conn: SshConnection,
     options: PortForwardStartOptions,
-    buildArgsOptions: SystemSshBuildArgsOptions,
-    listenerTimeoutMs?: number
+    buildArgsOptions: SystemSshBuildArgsOptions
   ): Promise<StartedPortForward> {
     const forward = await startSystemSshPortForwardProcess(
       conn.getTarget(),
@@ -66,13 +63,7 @@ export class SystemSshPortForwardProvider implements SshPortForwardProvider {
       buildArgsOptions
     )
 
-    try {
-      await forward.waitForStartup(listenerTimeoutMs)
-    } catch (error) {
-      // It may still be logging in, when a plain SIGTERM orphans a jump host's ssh.
-      terminateSystemSsh(forward.process)
-      throw error
-    }
+    await forward.waitForStartup()
     // Bound lifetime stderr while retaining its newest failure detail; chatty sshd must not grow memory indefinitely.
     const MAX_STDERR_TAIL_BYTES = 64 * 1024
     let stderr = ''
@@ -121,34 +112,94 @@ export class SharedLoginPortForwardProvider extends SystemSshPortForwardProvider
     conn: SshConnection,
     options: PortForwardStartOptions
   ): Promise<StartedPortForward> {
-    const master = await findLiveControlMaster(
-      conn.getTarget(),
-      conn.getSystemSshBuildArgsOptions()
-    )
+    const master = await findCommandMaster(conn)
     if (!master) {
       return super.start(conn, options)
     }
+    let current: StartedPortForward
+    let closed = false
+    let replacing: Promise<void> | undefined
+    // A jump host can refuse the silent login long after start() returned it.
+    const replaceLogin = async (entry: StartedPortForward['entry']): Promise<void> => {
+      const samePort: PortForwardStartOptions = {
+        ...options,
+        localPort: entry.localPort,
+        onUnexpectedClose: (_, reason) => options.onUnexpectedClose?.(entry, reason)
+      }
+      // Hours may have passed, so the master found at the start may be gone or replaced.
+      const liveMaster = await findCommandMaster(conn)
+      const joined = liveMaster && !closed ? await joinMaster(liveMaster, samePort) : null
+      if (joined) {
+        current = joined
+      } else if (!closed) {
+        current = await super.start(conn, samePort)
+      }
+    }
     try {
-      return await this.startOwnLogin(
+      current = await this.startOwnLogin(
         conn,
-        options,
-        silentSystemSshForwardBuildArgsOptions(conn),
-        SILENT_LOGIN_LISTEN_TIMEOUT_MS
+        {
+          ...options,
+          onUnexpectedClose: (entry) => {
+            if (closed) {
+              return
+            }
+            replacing = replaceLogin(entry)
+              .catch((error: unknown) =>
+                options.onUnexpectedClose?.(entry, {
+                  kind: 'unexpected-exit',
+                  detail: errorMessage(error)
+                })
+              )
+              .finally(() => {
+                replacing = undefined
+              })
+          }
+        },
+        silentSystemSshForwardBuildArgsOptions(conn)
       )
     } catch {
       // ssh words a refusal differently for each hop; the live login decides, and a busy port fails there too.
+      return (await joinMaster(master, options)) ?? super.start(conn, options)
     }
-    const { localPort, remoteHost, remotePort } = options
-    const muxed = await startMuxedLocalForward(master, localPort, remoteHost, remotePort)
-    return muxed
-      ? {
-          entry: forwardEntry(options, muxed.localPort),
-          isLive: muxed.isUp,
-          close: muxed.close,
-          dispose: () => void muxed.close()
+    return {
+      entry: current.entry,
+      isLive: (liveConn) => current.isLive?.(liveConn) !== false,
+      close: async () => {
+        closed = true
+        await replacing
+        await current.close()
+      },
+      dispose: () => {
+        closed = true
+        if (replacing) {
+          void replacing.then(() => current.dispose())
+        } else {
+          current.dispose()
         }
-      : super.start(conn, options)
+      }
+    }
   }
+}
+
+function findCommandMaster(conn: SshConnection): Promise<LiveControlMaster | null> {
+  return findLiveControlMaster(conn.getTarget(), conn.getSystemSshBuildArgsOptions())
+}
+
+async function joinMaster(
+  master: LiveControlMaster,
+  options: PortForwardStartOptions
+): Promise<StartedPortForward | null> {
+  const { localPort, remoteHost, remotePort } = options
+  const muxed = await startMuxedLocalForward(master, localPort, remoteHost, remotePort)
+  return (
+    muxed && {
+      entry: forwardEntry(options, muxed.localPort),
+      isLive: muxed.isUp,
+      close: muxed.close,
+      dispose: () => void muxed.close()
+    }
+  )
 }
 
 function forwardEntry(

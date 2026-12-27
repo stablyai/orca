@@ -8,7 +8,7 @@ import {
   findControlMasterSocket
 } from './system-ssh-muxed-forward-cancel'
 
-type LiveControlMaster = ControlMasterSocket & { pid: number }
+export type LiveControlMaster = ControlMasterSocket & { pid: number }
 
 type MuxedLocalForward = {
   localPort: number

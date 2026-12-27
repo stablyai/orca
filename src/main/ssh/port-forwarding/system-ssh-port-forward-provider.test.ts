@@ -1,19 +1,24 @@
+import { execFileSync } from 'node:child_process'
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { readFile, writeFile } from 'node:fs/promises'
 import { createServer } from 'node:net'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { SshConnection } from '../connection/ssh-connection'
 import { SharedLoginPortForwardProvider } from './system-ssh-port-forward-provider'
 
-// A jump host that refuses every new login, with a master that already logged in.
+// A jump host that refuses every new login, with a master that already logged in. A pipe, when made, holds that step.
 const FAKE_SSH = `#!/bin/sh
 echo "$*" >> "$0.log"
 case " $* " in
   *" -G "*) echo 'controlpath /tmp/user%master' ;;
   *" -O check "*) echo "Master running (pid=${process.pid})" >&2 ;;
+  *" -O forward "*)
+    if [ -p "$0.join" ]; then echo asked > "$0.join"; read -r _ < "$0.join"; fi ;;
   *" -O "*) ;;
   *)
+    if [ -p "$0.login" ]; then read -r _ < "$0.login"; fi
     echo 'dev@jump: Permission denied (keyboard-interactive).' >&2
     echo 'Connection closed by UNKNOWN port 65535' >&2
     exit 255 ;;
@@ -63,6 +68,30 @@ describe.skipIf(process.platform === 'win32')('a host that refuses a second SSH 
       `-F /dev/null -S /tmp/user%%master -O forward ${spec} -- orca-control-master-forward`,
       `-F /dev/null -S /tmp/user%%master -O cancel ${spec} -- orca-control-master-cancel`
     ])
+  })
+
+  it('joins on the same port when the refusal comes late, and a close meanwhile leaves nothing', async () => {
+    const [login, join] = [`${sshPath}.login`, `${sshPath}.join`]
+    execFileSync('mkfifo', [login, join])
+    const onUnexpectedClose = vi.fn()
+    const conn = connection()
+    const forward = await new SharedLoginPortForwardProvider().start(conn, {
+      ...request,
+      onUnexpectedClose
+    })
+    await writeFile(login, 'refuse\n')
+    await readFile(join)
+    expect(forward.isLive?.(conn)).toBe(true)
+    const closed = forward.close()
+    await writeFile(join, 'added\n')
+    await closed
+
+    const spec = `-L 127.0.0.1:${forward.entry.localPort}:localhost:8000`
+    expect(masterRequests().slice(-2)).toEqual([
+      `-F /dev/null -S /tmp/user%%master -O forward ${spec} -- orca-control-master-forward`,
+      `-F /dev/null -S /tmp/user%%master -O cancel ${spec} -- orca-control-master-cancel`
+    ])
+    expect(onUnexpectedClose).not.toHaveBeenCalled()
   })
 
   it('never cancels a forward the master may hold for the user on a busy port', async () => {
