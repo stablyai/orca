@@ -57,9 +57,8 @@ function fixture(
             }
           : null,
         worktreeCardProperties: properties,
-        workspacePortScan: {
-          key: 'details-row',
-          result: {
+        workspacePortScansByKey: {
+          [remote ? 'environment:env-win:all' : 'local:all']: {
             platform: 'unknown',
             scannedAt: now,
             ports: [

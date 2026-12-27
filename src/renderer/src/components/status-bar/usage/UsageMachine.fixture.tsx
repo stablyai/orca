@@ -6,6 +6,7 @@ import {
 } from '@/components/ui/dropdown-menu'
 import type { AppState } from '../../../store/types'
 import { useAppStore } from '../../../store'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import type { ProviderRateLimits } from '../../../../../shared/agent-usage/rate-limits/rate-limit-types'
 import {
   LOCAL_EXECUTION_HOST_ID,
@@ -14,7 +15,7 @@ import {
 } from '../../../../../shared/execution-host/execution-host'
 import { normalizeStatusBarUsageMode } from '../../../../../shared/status-bar/status-bar-usage-mode'
 import { UsageRosterPanel } from './UsageRosterPanel'
-import { isUsageOptionsMenuTarget } from './UsageOptionsMenu'
+import { isUsageOptionsMenuTarget } from './status-bar-menu-handoff'
 import {
   selectUsageMachineLabel,
   useUsageMachine,
@@ -65,7 +66,7 @@ function Harness({ follow }: { follow: ExecutionHostId }): React.JSX.Element {
   const shownHostId = pickedHostId ?? follow
   const followLabel = useAppStore((s) => selectUsageMachineLabel(s, follow))
   const shownLabel = useAppStore((s) => selectUsageMachineLabel(s, shownHostId))
-  const mode = normalizeStatusBarUsageMode(useAppStore((s) => s.statusBarUsageMode))
+  const mode = normalizeStatusBarUsageMode(useAppStoreKey('statusBarUsageMode'))
   const machine: UsageMachineView = {
     pickedHostId,
     followHostId: follow,

@@ -1,11 +1,13 @@
 import { isWindowsAbsolutePathLike } from '../../file-access/cross-platform-path'
 import {
+  fileLinkFragmentIndex,
   isBareFileLinkLocation,
   parseFileLinkLocation,
   type LineHashLocation
 } from '../../file-links/file-link-location'
 import { fileUriToFilesystemPath } from '../../file-links/file-uri-path'
 import { encodeWellFormedURIComponent } from '../../text/well-formed-uri-component'
+import { decodeURIComponentOrOriginal } from '../../text/lenient-uri-decoding'
 
 export type NativeChatHrefRoute =
   | { kind: 'web'; url: string }
@@ -52,7 +54,7 @@ function decodeNativeChatFileHref(
   }
 }
 
-function parseLineFragment(hash: string): LineHashLocation | null {
+export function parseNativeChatLineFragment(hash: string): LineHashLocation | null {
   let decoded = hash
   try {
     decoded = decodeURIComponent(hash)
@@ -62,7 +64,7 @@ function parseLineFragment(hash: string): LineHashLocation | null {
 }
 
 function stripQueryAndHash(value: string): { pathText: string; hash: string } {
-  const hashIndex = value.indexOf('#')
+  const hashIndex = fileLinkFragmentIndex(value)
   const queryIndex = value.indexOf('?')
   const suffixIndex =
     hashIndex === -1 ? queryIndex : queryIndex === -1 ? hashIndex : Math.min(hashIndex, queryIndex)
@@ -76,7 +78,7 @@ function stripQueryAndHash(value: string): { pathText: string; hash: string } {
 
 /** The `#L` fragment wins for line and column, so a `:line(:col)` path suffix leaves the path. */
 function toFileRoute(pathText: string, hash: string): NativeChatHrefRoute {
-  const fragment = parseLineFragment(hash)
+  const fragment = parseNativeChatLineFragment(hash)
   if (!fragment) {
     return { kind: 'file', pathText, line: null, column: null }
   }
@@ -84,14 +86,6 @@ function toFileRoute(pathText: string, hash: string): NativeChatHrefRoute {
     kind: 'file',
     pathText: parseFileLinkLocation(pathText)?.pathText ?? pathText,
     ...fragment
-  }
-}
-
-function maybeDecodeHrefPath(value: string): string {
-  try {
-    return decodeURIComponent(value)
-  } catch {
-    return value
   }
 }
 
@@ -128,6 +122,10 @@ export function routeNativeChatHref(href: string | null | undefined): NativeChat
   if (WEB_SCHEME_PATTERN.test(trimmed)) {
     return { kind: 'web', url: trimmed }
   }
+  // Codex links files as `sandbox:/abs/path`; read it as the file: URL it names.
+  if (/^sandbox:\/(?!\/)/i.test(trimmed)) {
+    trimmed = `file://${trimmed.slice('sandbox:'.length)}`
+  }
   if (/^file:/i.test(trimmed)) {
     let url: URL
     try {
@@ -142,13 +140,14 @@ export function routeNativeChatHref(href: string | null | undefined): NativeChat
     return toFileRoute(pathText, url.hash.slice(1))
   }
   const { pathText, hash } = stripQueryAndHash(trimmed)
+  const decodedPathText = decodeURIComponentOrOriginal(pathText)
   if (
     SCHEME_PATTERN.test(pathText) &&
-    !isWindowsAbsolutePathLike(pathText) &&
+    // markdown-it writes `C:\a.png` as `C:%5Ca.png`.
+    !isWindowsAbsolutePathLike(decodedPathText) &&
     !isBareFileLinkLocation(pathText)
   ) {
     return { kind: 'none' }
   }
-  const decodedPathText = maybeDecodeHrefPath(pathText)
   return decodedPathText ? toFileRoute(decodedPathText, hash) : { kind: 'none' }
 }

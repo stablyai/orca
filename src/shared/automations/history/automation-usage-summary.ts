@@ -15,6 +15,8 @@ export type AutomationUsageSummary = {
   reasoningOutputTokens: number
   totalTokens: number
   estimatedCostUsd: number | null
+  /** Some runs' tokens have no price, so `estimatedCostUsd` leaves them out. Older projections omit it. */
+  hasUnpricedModels?: true
   /** Newest retained run's status, so list filters never fetch run history. Optional: older projections omit it. */
   lastRunStatus?: AutomationRunStatus | null
   lastRunAt?: number | null
@@ -39,6 +41,7 @@ export function summarizeAutomationRunUsage(
   let totalTokens = 0
   let estimatedCostUsd = 0
   let hasKnownCost = false
+  let hasUnpricedModels = false
   let latest: AutomationRun | null = null
 
   for (const run of runs) {
@@ -60,6 +63,9 @@ export function summarizeAutomationRunUsage(
       estimatedCostUsd += usage.estimatedCostUsd
       hasKnownCost = true
     }
+    if (usage.hasUnpricedModels || (usage.estimatedCostUsd === null && usage.totalTokens)) {
+      hasUnpricedModels = true
+    }
   }
 
   return {
@@ -71,6 +77,7 @@ export function summarizeAutomationRunUsage(
     reasoningOutputTokens,
     totalTokens,
     estimatedCostUsd: hasKnownCost ? estimatedCostUsd : null,
+    ...(hasUnpricedModels ? { hasUnpricedModels } : {}),
     lastRunStatus: latest?.status ?? null,
     lastRunAt: latest ? getAutomationRunLastRunAt(latest) : null,
     lastRunListedAt: latest ? getAutomationRunListedAt(latest) : null,

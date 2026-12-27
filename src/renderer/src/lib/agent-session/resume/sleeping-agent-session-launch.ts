@@ -3,7 +3,6 @@ import { getConnectionIdFromState } from '@/lib/workspace/ownership/connection-o
 import { toast } from 'sonner'
 import { useAppStore } from '@/store/index'
 import { buildAgentResumeStartupPlan } from '../../../../../shared/agent-launch/startup/tui-agent-resume-startup'
-import '@/diagnostics/telemetry/telemetry'
 import { tuiAgentToAgentKind } from '../../../../../shared/agent-status/identity/agent-kind'
 import { persistAgentLaunchTabOrder } from '@/lib/agent-session/launch/pane/launch-agent-tab-order'
 import {
@@ -14,7 +13,10 @@ import {
 } from '@/lib/agent-session/resume/agent-resume-launch-target'
 import type { AgentResumeLaunchTarget } from '@/lib/agent-session/resume/agent-resume-launch-target'
 import { getExecutionHostIdForWorktree } from '@/lib/workspace/ownership/worktree-runtime-owner'
-import { runtimeEnvironmentIdUnlessTwin } from '@/lib/workspace/ownership/resolve-owner'
+import {
+  clientRunsWorkspace,
+  runtimeEnvironmentIdUnlessTwin
+} from '@/lib/workspace/ownership/resolve-owner'
 import { getLocalProjectExecutionRuntimeContext } from '@/runtime/hosts/preflight/local-preflight-context'
 import { resolveResumeLaunchRecipe } from '../../../../../shared/agent-launch/choices/resume-launch-recipe'
 import { translate } from '@/i18n/i18n'
@@ -69,7 +71,13 @@ export function launchSleepingAgentSession(
     agent: record.agent,
     providerSession: record.providerSession,
     cmdOverrides: state.settings?.agentCmdOverrides ?? {},
-    ...resolveResumeLaunchRecipe(launchConfig, record.agent, record.providerSession),
+    ...resolveResumeLaunchRecipe(
+      launchConfig,
+      record.agent,
+      record.providerSession,
+      // Why null: this client's proxy and CA paths are wrong on a paired server.
+      clientRunsWorkspace(state, record.worktreeId) ? state.settings : null
+    ),
     platform: resumeTarget.platform,
     agentHostPlatform: resumeTarget.agentHostPlatform,
     shell: resumeTarget.shell,
@@ -122,7 +130,8 @@ export function launchSleepingAgentSession(
     automaticResumeClaim: {
       worktreeId: record.worktreeId,
       launchAgent: record.agent,
-      providerSession: record.providerSession
+      providerSession: record.providerSession,
+      recordPaneKey: record.paneKey
     },
     ...(options?.suppressNavigation ? { activate: false, recordInteraction: false } : {})
   })

@@ -50,6 +50,99 @@ function useAnchorLayout(anchor: HTMLElement | null): Layout | null {
   return layout
 }
 
+const CARD_ROW_SELECTOR = '[role="option"][data-worktree-id]:not([data-worktree-window-marker])'
+
+function isRowVisibleIn(row: Element, visibleTop: number, visibleBottom: number): boolean {
+  const rowRect = row.getBoundingClientRect()
+  // Allow 1px subpixel rounding so a flush card row isn't falsely treated as clipped.
+  return rowRect.height > 0 && rowRect.top >= visibleTop - 1 && rowRect.bottom <= visibleBottom + 1
+}
+
+function findCardList(root: Element): HTMLElement | null {
+  return (
+    root.querySelector<HTMLElement>('[data-worktree-sidebar]') ??
+    document.querySelector<HTMLElement>('[data-worktree-sidebar]')
+  )
+}
+
+function findCardTarget(list: HTMLElement | null): HTMLElement | null {
+  if (!list) {
+    return null
+  }
+  const listRect = list.getBoundingClientRect()
+  let visibleTop = listRect.top
+  for (const header of list.querySelectorAll('[data-worktree-sticky-header-active]')) {
+    visibleTop = Math.max(visibleTop, header.getBoundingClientRect().bottom)
+  }
+  const current = list.querySelector<HTMLElement>(`${CARD_ROW_SELECTOR}[aria-current="page"]`)
+  if (current && isRowVisibleIn(current, visibleTop, listRect.bottom)) {
+    return current
+  }
+  for (const row of list.querySelectorAll<HTMLElement>(CARD_ROW_SELECTOR)) {
+    if (row !== current && isRowVisibleIn(row, visibleTop, listRect.bottom)) {
+      return row
+    }
+  }
+  return null
+}
+
+function watchCardTarget(
+  root: HTMLElement,
+  band: HTMLElement,
+  setTarget: (target: HTMLElement) => void
+): () => void {
+  let frame = 0
+  let list: HTMLElement | null = null
+  const resolve = (): void => {
+    frame = 0
+    const nextList = findCardList(root)
+    if (nextList !== list) {
+      resizeObserver.disconnect()
+      list = nextList
+      if (list) {
+        resizeObserver.observe(list)
+      }
+    }
+    const next = findCardTarget(list) ?? band
+    setTarget(next)
+  }
+  const schedule = (): void => {
+    if (frame === 0) {
+      frame = requestAnimationFrame(resolve)
+    }
+  }
+  const resizeObserver = new ResizeObserver(schedule)
+  resolve()
+  // Why: rows virtualize in after launch, scroll changes visibility, and the active card can change.
+  const observer = new MutationObserver(schedule)
+  observer.observe(root, {
+    childList: true,
+    subtree: true,
+    attributes: true,
+    attributeFilter: ['aria-current', 'data-worktree-sticky-header-active']
+  })
+  root.addEventListener('scroll', schedule, { capture: true, passive: true })
+  return () => {
+    observer.disconnect()
+    resizeObserver.disconnect()
+    root.removeEventListener('scroll', schedule, { capture: true })
+    cancelAnimationFrame(frame)
+  }
+}
+
+/** Points the note at the active (else first visible) workspace card, not the list's header rows. */
+function useCardTarget(band: HTMLElement | null): HTMLElement | null {
+  const [target, setTarget] = useState<HTMLElement | null>(null)
+  useLayoutEffect(() => {
+    const root = band?.parentElement?.parentElement
+    if (!band || !root) {
+      return
+    }
+    return watchCardTarget(root, band, setTarget)
+  }, [band])
+  return target
+}
+
 function isPassiveFocus(element: Element | null): boolean {
   return element === null || element === document.body
 }
@@ -78,7 +171,8 @@ export function WorktreeCardsIntroPanel({
   children: React.ReactNode
 }): React.JSX.Element {
   const portalContainer = usePortalContainer()
-  const [anchor, setAnchor] = useState<HTMLDivElement | null>(null)
+  const [band, setBand] = useState<HTMLDivElement | null>(null)
+  const anchor = useCardTarget(band)
   const layout = useAnchorLayout(anchor)
   const panelRef = useRef<HTMLElement | null>(null)
   const arrowRef = useRef<SVGSVGElement | null>(null)
@@ -178,9 +272,9 @@ export function WorktreeCardsIntroPanel({
 
   return (
     <>
-      {/* Why an overlay anchor: a band over the list's first row, without adding a row to the list. */}
+      {/* Why an overlay band: fallback anchor before any card row mounts, without adding a row to the list. */}
       <div aria-hidden="true" className="relative h-0 shrink-0">
-        <div ref={setAnchor} className="pointer-events-none absolute inset-x-0 top-0 h-14" />
+        <div ref={setBand} className="pointer-events-none absolute inset-x-0 top-0 h-14" />
       </div>
       {createPortal(panel, portalContainer ?? document.body)}
     </>

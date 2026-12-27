@@ -15,7 +15,6 @@ import {
 import { GROK_SESSION_OPTION_CATALOG } from './catalog-providers/agent-session-option-catalog-grok'
 import { MUSE_SESSION_OPTION_CATALOG } from './catalog-providers/agent-session-option-catalog-muse'
 import { OMP_SESSION_OPTION_CATALOG } from './catalog-providers/agent-session-option-catalog-omp'
-import { MCODE_SESSION_OPTION_CATALOG } from './catalog-providers/agent-session-option-catalog-mcode'
 import { PI_LAUNCH_OPTION_CATALOG } from './catalog-providers/agent-session-option-catalog-pi'
 import type {
   AgentSessionOptionCatalog,
@@ -35,8 +34,7 @@ const CATALOGS: AgentSessionOptionCatalogMap = {
   cursor: CURSOR_SESSION_OPTION_CATALOG,
   grok: GROK_SESSION_OPTION_CATALOG,
   muse: MUSE_SESSION_OPTION_CATALOG,
-  omp: OMP_SESSION_OPTION_CATALOG,
-  'minimax-code': MCODE_SESSION_OPTION_CATALOG
+  omp: OMP_SESSION_OPTION_CATALOG
 }
 
 export function getAgentSessionOptionCatalog(agent: AgentType): AgentSessionOptionCatalog | null {
@@ -97,6 +95,9 @@ export function sessionOptionValueIsValid(value: unknown): value is SessionOptio
 export function getAgentSessionOptionLaunchCatalog(
   agent: AgentType
 ): AgentSessionOptionCatalog | null {
+  if (agent === 'minimax-code') {
+    return { supportsWorkerLaunchPreferences: true, models: [], modelApply: {} }
+  }
   return agent === 'copilot'
     ? COPILOT_LAUNCH_OPTION_CATALOG
     : agent === 'opencode'

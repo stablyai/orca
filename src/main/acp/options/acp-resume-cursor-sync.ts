@@ -1,4 +1,10 @@
+import {
+  agentSessionFailureFact,
+  providerDiagnostic
+} from '../../../shared/agent-session/failures/agent-session-failure'
 import type { AgentSessionProviderHandleLink } from '../../../shared/agent-session/lifecycle/provider-handles/agent-session-provider-handle'
+import { isBotGroupMemberSession } from '../../../shared/bots/groups/bot-group'
+import { AgentSessionStartFailure } from '../../native-chat/agent-session-wire/startup/structured-agent-session-start-failure'
 import { agentSessionProviderHandleLinkId } from '../../runtime/agent-session/ownership/agent-session-provider-handle-link-id'
 import type { AcpConversationBackend } from '../launch/acp-launch-contract'
 import type { AcpStructuredLaunch } from '../launch/acp-structured-launch-resolution'
@@ -10,10 +16,7 @@ import {
   type AcpStructuredSessionAdapterDeps
 } from '../session/acp-structured-session-adapter-deps'
 import type { AcpStructuredChild } from '../session/children/acp-structured-child'
-import {
-  acpIsBackendReplacementReason,
-  type acpReopenTakeover
-} from '../session/start/acp-session-reopen-failure'
+import type { acpReopenTakeover } from '../session/start/acp-session-reopen-failure'
 import { applyAcpConfiguredModel, restoreReplacementModel } from './acp-new-session-model'
 import { applyAcpSessionOption } from './acp-session-option-write'
 import type { AcpStructuredOptions } from './acp-structured-options'
@@ -32,12 +35,42 @@ type AcpResumeCursorSession = Pick<
   | 'syncResumeCursor'
 >
 
+export function assertAcpOpenModelList(
+  spec: Pick<AcpStructuredLaunch['spec'], 'agent' | 'dialect'>,
+  kept: boolean,
+  options: Pick<AcpStructuredOptions, 'read'>,
+  child: Pick<AcpStructuredChild, 'sessionId' | 'hasActiveWorkerDispatch'>
+): void {
+  if (!kept && spec.dialect.needsModelList && options.read().models.length === 0) {
+    // A fresh agy usually lists them (#79101), and nobody resends to a group room or a worker.
+    const replayOnce =
+      spec.agent === 'antigravity' &&
+      (isBotGroupMemberSession(child.sessionId) || child.hasActiveWorkerDispatch?.())
+        ? 'acp-empty-model-list'
+        : undefined
+    throw new AgentSessionStartFailure(
+      new Error(`${spec.agent} listed no models`),
+      replayOnce ? 'safe' : 'never',
+      agentSessionFailureFact('startFailed', {
+        detail: spec.dialect.emptyModelListMessage
+          ? providerDiagnostic(spec.dialect.emptyModelListMessage, 'person')
+          : undefined
+      }),
+      replayOnce
+    )
+  }
+}
+
 export async function completeAcpHandshakeLink(
   input: {
     launch: AcpStructuredLaunch
     connection: AcpStructuredConnection
     options: AcpStructuredOptions
-    acquire: { fence: number }
+    child: Parameters<typeof assertAcpOpenModelList>[3]
+    acquire: {
+      fence: number
+      options?: Readonly<Record<string, string>>
+    }
     deps: Pick<
       AcpStructuredSessionAdapterDeps,
       'optionWriteTimeoutMs' | 'now' | 'mintLinkId' | 'logger'
@@ -47,13 +80,14 @@ export async function completeAcpHandshakeLink(
   started: AcpSessionStarted,
   takeover: Parameters<typeof buildAcpHandshakeLink>[0]['takeover']
 ): Promise<ReturnType<typeof buildAcpHandshakeLink>> {
-  const { launch, connection, options, acquire, deps, signal } = input
+  const { launch, connection, options, child, acquire, deps, signal } = input
   const { spec } = launch
   const backend = spec.conversationBackend
   const kept = Boolean(connection.kept)
   if (started.kind === 'new' && launch.launchModel) {
     options.adoptLaunchModel(launch.launchModel)
   }
+  assertAcpOpenModelList(spec, kept, options, child)
   const bound = {
     agent: spec.agent,
     timeoutMs: deps.optionWriteTimeoutMs ?? ACP_OPTION_WRITE_TIMEOUT_MS,
@@ -61,17 +95,20 @@ export async function completeAcpHandshakeLink(
   }
   const write = (key: 'model' | 'effort', value: string) =>
     applyAcpSessionOption({ spec, connection, options }, { key, value }, bound)
-  const restoredModel = !kept
+  const offered = !kept
     ? started.kind === 'new'
-      ? backend && acpIsBackendReplacementReason(takeover?.replaces?.reason)
-        ? await restoreReplacementModel(input, backend, write)
-        : await applyAcpConfiguredModel(input, started.response.models?.availableModels, bound)
+      ? ((backend && takeover ? await restoreReplacementModel(input, backend, write) : undefined) ??
+        (await applyAcpConfiguredModel(input, started.response.models?.availableModels, bound)))
       : backend?.offeredResumeModel?.(launch.resume?.cursor, started.response)
     : undefined
-  if (started.kind !== 'new' && restoredModel && options.concreteModelId() !== restoredModel) {
-    await write('model', restoredModel)
-    if (options.concreteModelId() !== restoredModel) {
-      throw new Error(`${spec.agent} did not restore the saved model ${restoredModel}`)
+  let restoredModel = offered
+  if (started.kind !== 'new' && offered) {
+    if (!options.runningModelId(offered)) {
+      await write('model', offered)
+    }
+    restoredModel = options.runningModelId(offered)
+    if (!restoredModel) {
+      throw new Error(`${spec.agent} did not restore the saved model ${offered}`)
     }
   }
   return buildAcpHandshakeLink({

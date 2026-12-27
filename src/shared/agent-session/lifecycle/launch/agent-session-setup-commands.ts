@@ -94,6 +94,13 @@ export const AGENT_SESSION_SETUP_COMMANDS = [
     installCommand: 'curl -fsSL https://mimo.xiaomi.com/install | bash',
     windowsInstallScript: 'https://mimo.xiaomi.com/install.ps1'
   },
+  {
+    agent: 'minimax-code',
+    loginCommand: ['mcode', 'login'],
+    installCommand:
+      'npm install -g @minimax-ai/code --allow-scripts=@minimax-ai/code,better-sqlite3'
+  },
+  { agent: 'muse', loginCommand: ['muse', 'login'] },
   { agent: 'gemini', loginCommand: ['gemini'], slashCommand: '/auth' },
   {
     agent: 'droid',
@@ -147,9 +154,7 @@ export const AGENT_SESSION_SETUP_COMMANDS = [
     loginEnv: { AGY_CLI_DISABLE_AUTO_UPDATE: 'true' },
     installCommand: 'curl -fsSL https://antigravity.google/cli/install.sh | bash',
     windowsInstallScript: 'https://antigravity.google/cli/install.ps1'
-  },
-  // Why the TUI: bare `mcode login` heads straight to the cn OAuth flow; the TUI's /login picks the account region.
-  { agent: 'minimax-code', loginCommand: ['mcode'], slashCommand: '/login' }
+  }
 ] as const
 
 export function agentSessionSetupFor(agent: string | undefined) {

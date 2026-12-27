@@ -1,21 +1,13 @@
 import React, { useId, useMemo, useRef, useState } from 'react'
 import { Label } from '../../ui/label'
 import { RotateCcw } from 'lucide-react'
-import { useAppStore } from '@/store/index'
-import {
-  isOwnedSshTargetId,
-  toRuntimeExecutionHostId,
-  toSshExecutionHostId,
-  type ExecutionHostId
-} from '../../../../../shared/execution-host/execution-host'
-import { getManagedOrcadSshTargetId } from '../../../../../shared/execution-host/managed-orcad-execution-host'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
+import type { ExecutionHostId } from '../../../../../shared/execution-host/execution-host'
 import {
   clearHostSettingOverride,
-  getHostDisplayLabelOverrides,
   getHostSettingOverride,
   setHostSettingOverride
 } from '../../../../../shared/execution-host/host-setting-overrides'
-import { isWslHostRuntimeEnvironment } from '../../../../../shared/remote-runtime/host-catalog/runtime-environments'
 import type { GlobalSettings } from '../../../../../shared/settings/global-settings-types'
 import type {
   PredictiveEchoMode,
@@ -36,6 +28,8 @@ import {
   isHostScope,
   type HostSettingScope
 } from '../workspaces/directory/host-scoped-setting-scope'
+import { PredictedTextStyleSetting } from './PredictedTextStyleSetting'
+import { predictiveEchoHostChoices } from './predictive-echo-host-choices'
 import { useTranslate } from '@/i18n/use-translate'
 import { appStoreActions } from '@/store/actions'
 
@@ -44,20 +38,14 @@ type TerminalPredictiveEchoSettingProps = {
   updateSettings: (updates: Partial<GlobalSettings>) => void
 }
 
-type RemoteHostChoice = {
-  id: HostSettingScope
-  label: string
-  aliasHostIds: readonly ExecutionHostId[]
-}
-
 export function TerminalPredictiveEchoSetting({
   settings,
   updateSettings
 }: TerminalPredictiveEchoSettingProps): React.JSX.Element {
   const t = useTranslate()
   const scopeId = useId()
-  const sshTargetLabels = useAppStore((s) => s.sshTargetLabels)
-  const runtimeEnvironments = useAppStore((s) => s.runtimeEnvironments)
+  const sshTargetLabels = useAppStoreKey('sshTargetLabels')
+  const runtimeEnvironments = useAppStoreKey('runtimeEnvironments')
   const storeUpdateSettings = appStoreActions.updateSettings
   const storeUpdateSettingsOrThrow = appStoreActions.updateSettingsOrThrow
   const [scope, setScope] = useState<HostSettingScope>(CLIENT_DEFAULT_SCOPE)
@@ -67,65 +55,16 @@ export function TerminalPredictiveEchoSetting({
     'All remote hosts'
   )
   const hostOverrides = settings.hostSettingOverrides
-  const choices = useMemo<RemoteHostChoice[]>(() => {
-    const labelOverrides = getHostDisplayLabelOverrides({ hostSettingOverrides: hostOverrides })
-    const next: RemoteHostChoice[] = [
-      { id: CLIENT_DEFAULT_SCOPE, label: defaultScopeLabel, aliasHostIds: [] }
-    ]
-    const managedBySshTarget = new Map<string, { id: string; name: string }>()
-    for (const env of runtimeEnvironments) {
-      if (isWslHostRuntimeEnvironment(env)) {
-        continue
-      }
-      const managedSshTargetId = getManagedOrcadSshTargetId(env)
-      if (managedSshTargetId) {
-        managedBySshTarget.set(managedSshTargetId, { id: env.id, name: env.name })
-      }
-    }
-    const emittedRuntimeIds = new Set<string>()
-    for (const [targetId, fallbackLabel] of sshTargetLabels) {
-      if (isOwnedSshTargetId(targetId)) {
-        continue
-      }
-      const sshHostId = toSshExecutionHostId(targetId)
-      const managed = managedBySshTarget.get(targetId)
-      if (managed) {
-        emittedRuntimeIds.add(managed.id)
-        const runtimeHostId = toRuntimeExecutionHostId(managed.id)
-        next.push({
-          id: runtimeHostId,
-          aliasHostIds: [sshHostId],
-          label:
-            labelOverrides.get(runtimeHostId) ??
-            labelOverrides.get(sshHostId) ??
-            (fallbackLabel || managed.name || targetId)
-        })
-      } else {
-        next.push({
-          id: sshHostId,
-          aliasHostIds: [],
-          label: labelOverrides.get(sshHostId) ?? (fallbackLabel || targetId)
-        })
-      }
-    }
-    for (const env of runtimeEnvironments) {
-      if (isWslHostRuntimeEnvironment(env) || emittedRuntimeIds.has(env.id)) {
-        continue
-      }
-      const runtimeHostId = toRuntimeExecutionHostId(env.id)
-      const managedSshTargetId = getManagedOrcadSshTargetId(env)
-      const aliasSshHostId = managedSshTargetId ? toSshExecutionHostId(managedSshTargetId) : null
-      next.push({
-        id: runtimeHostId,
-        aliasHostIds: aliasSshHostId ? [aliasSshHostId] : [],
-        label:
-          labelOverrides.get(runtimeHostId) ??
-          (aliasSshHostId ? labelOverrides.get(aliasSshHostId) : undefined) ??
-          (env.name || env.id)
-      })
-    }
-    return next
-  }, [defaultScopeLabel, hostOverrides, runtimeEnvironments, sshTargetLabels])
+  const choices = useMemo(
+    () =>
+      predictiveEchoHostChoices({
+        defaultScopeLabel,
+        hostOverrides,
+        runtimeEnvironments,
+        sshTargetLabels
+      }),
+    [defaultScopeLabel, hostOverrides, runtimeEnvironments, sshTargetLabels]
+  )
 
   const activeChoice = choices.find((candidate) => candidate.id === scope) ?? choices[0]
   const activeScope = activeChoice.id
@@ -217,11 +156,11 @@ export function TerminalPredictiveEchoSetting({
       : effectiveMode === 'always'
         ? t(
             'components.settings.TerminalPredictiveEcho.modeAlwaysDescription',
-            'Always predict typing on remote terminals once the prompt confirms echo. Passwords and hidden-cursor screens stay hidden.'
+            'Predict typing once the prompt confirms echo. Skip passwords and screens with hidden cursors.'
           )
         : t(
             'components.settings.TerminalPredictiveEcho.modeAutoDescription',
-            'Predicts typing automatically on high-latency remote terminals and stays off on fast links. Passwords and modals stay hidden.'
+            'Predict typing only on slow connections. Passwords and modals stay hidden.'
           )
 
   return (
@@ -229,22 +168,22 @@ export function TerminalPredictiveEchoSetting({
       <SearchableSetting
         title={t(
           'components.settings.TerminalPredictiveEcho.title',
-          'Remote predictive local echo'
+          'Predict typing in remote terminals'
         )}
         description={t(
           'components.settings.TerminalPredictiveEcho.searchDescription',
-          'Show typed characters immediately in high-latency remote SSH and remote runtime terminals before the host echoes back.'
+          'Display text before the remote host confirms each keystroke to reduce typing lag.'
         )}
         keywords={searchKeywords(
           [
-            { key: 'components.settings.terminal.search.predictive', fallback: 'predictive' },
-            { key: 'components.settings.terminal.search.localEcho', fallback: 'local echo' },
-            { key: 'components.settings.terminal.search.remote', fallback: 'remote' },
-            { key: 'components.settings.terminal.search.ssh', fallback: 'ssh' },
-            { key: 'components.settings.terminal.search.latency', fallback: 'latency' },
-            { key: 'components.settings.terminal.search.lag', fallback: 'lag' },
-            { key: 'components.settings.terminal.search.typing', fallback: 'typing' },
-            { key: 'auto.components.settings.terminal.search.39ea7c0d28', fallback: 'terminal' }
+            ['components.settings.terminal.search.predictive', 'predictive'],
+            ['components.settings.terminal.search.localEcho', 'local echo'],
+            ['components.settings.terminal.search.remote', 'remote'],
+            ['components.settings.terminal.search.ssh', 'ssh'],
+            ['components.settings.terminal.search.latency', 'latency'],
+            ['components.settings.terminal.search.lag', 'lag'],
+            ['components.settings.terminal.search.typing', 'typing'],
+            ['auto.components.settings.terminal.search.39ea7c0d28', 'terminal']
           ],
           t
         )}
@@ -279,14 +218,14 @@ export function TerminalPredictiveEchoSetting({
           <SettingsRow
             label={t(
               'components.settings.TerminalPredictiveEcho.title',
-              'Remote predictive local echo'
+              'Predict typing in remote terminals'
             )}
             description={modeDescription}
             control={
               <SettingsSegmentedControl
                 ariaLabel={t(
                   'components.settings.TerminalPredictiveEcho.title',
-                  'Remote predictive local echo'
+                  'Predict typing in remote terminals'
                 )}
                 value={effectiveMode}
                 onChange={handleModeChange}
@@ -310,59 +249,12 @@ export function TerminalPredictiveEchoSetting({
         </div>
       </SearchableSetting>
 
-      <SearchableSetting
-        title={t('components.settings.TerminalPredictiveEcho.styleTitle', 'Predicted text style')}
-        description={t(
-          'components.settings.TerminalPredictiveEcho.styleDescription',
-          'How unconfirmed typed characters look on remote terminals until the host confirms them.'
-        )}
-        keywords={searchKeywords(
-          [
-            { key: 'components.settings.terminal.search.predictive', fallback: 'predictive' },
-            { key: 'components.settings.terminal.search.echo', fallback: 'echo' },
-            { key: 'components.settings.terminal.search.underline', fallback: 'underline' },
-            { key: 'components.settings.terminal.search.dim', fallback: 'dim' },
-            { key: 'components.settings.terminal.search.style', fallback: 'style' },
-            { key: 'components.settings.terminal.search.remote', fallback: 'remote' },
-            { key: 'auto.components.settings.terminal.search.39ea7c0d28', fallback: 'terminal' }
-          ],
-          t
-        )}
-      >
-        <SettingsRow
-          label={t('components.settings.TerminalPredictiveEcho.styleTitle', 'Predicted text style')}
-          description={t(
-            'components.settings.TerminalPredictiveEcho.styleDescription',
-            'How unconfirmed typed characters look on remote terminals until the host confirms them.'
-          )}
-          control={
-            <SettingsSegmentedControl
-              ariaLabel={t(
-                'components.settings.TerminalPredictiveEcho.styleTitle',
-                'Predicted text style'
-              )}
-              value={style}
-              onChange={(nextStyle) =>
-                updateSettings({ terminalRemotePredictiveEchoStyle: nextStyle })
-              }
-              options={[
-                {
-                  value: 'underline',
-                  label: t('components.settings.TerminalPredictiveEcho.styleUnderline', 'Underline')
-                },
-                {
-                  value: 'dim',
-                  label: t('components.settings.TerminalPredictiveEcho.styleDim', 'Dim')
-                },
-                {
-                  value: 'none',
-                  label: t('components.settings.TerminalPredictiveEcho.styleNone', 'None')
-                }
-              ]}
-            />
-          }
-        />
-      </SearchableSetting>
+      <PredictedTextStyleSetting
+        style={style}
+        onStyleChange={(nextStyle) =>
+          updateSettings({ terminalRemotePredictiveEchoStyle: nextStyle })
+        }
+      />
     </>
   )
 }

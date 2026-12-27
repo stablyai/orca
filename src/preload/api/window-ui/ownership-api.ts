@@ -14,13 +14,28 @@ import type {
   OwnershipMoveFailedNotice,
   OwnershipMovedNotice,
   OwnershipReleaseRequest,
-  OwnershipReleaseResponse
+  OwnershipReleaseResponse,
+  WindowDropHighlightRequest,
+  WindowDropHighlight
 } from '../../../shared/window-ownership/window-ownership-contracts'
+
+import type {
+  FloatingRowEvent,
+  FloatingRowMessage
+} from '../../../shared/window-ownership/floating-drag-row-contract'
 
 export type WindowOwnershipApi = {
   readonly windowKey: string
   readonly windowKind: PreloadWindowKind
   get: () => Promise<WindowOwnershipSnapshot>
+  dropTarget?: (screenX: number, screenY: number) => Promise<string | null>
+  updateDropHighlight?: (request: WindowDropHighlightRequest | null) => void
+  /** Present only where a floating dragged row is supported. */
+  floatingRow?: {
+    readonly send: (message: FloatingRowMessage) => void
+    readonly onEvent: (callback: (event: FloatingRowEvent) => void) => () => void
+  }
+  onDropHighlightChanged?: (callback: (state: WindowDropHighlight | null) => void) => () => void
   listOtherWindowTabs?: () => Promise<readonly OtherWindowTabOverview[]>
   onChanged: (callback: (snapshot: WindowOwnershipSnapshot) => void) => () => void
   onMoved: (callback: (notice: OwnershipMovedNotice) => void) => () => void
@@ -28,7 +43,7 @@ export type WindowOwnershipApi = {
   onCreatedElsewhere: (callback: (notice: OwnershipCreatedElsewhereNotice) => void) => () => void
   select: (
     workspace: WindowWorkspaceRef,
-    options?: { focus?: boolean; tabId?: string }
+    options?: { focus?: boolean; tabId?: string; portUrl?: string; revealFolderPath?: string }
   ) => Promise<{ ok: boolean }>
   openBot?: (request: BotOpenRequest) => Promise<{ ok: boolean }>
   onBotOpen?: (callback: (request: BotOpenRequest) => void) => () => void

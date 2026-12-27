@@ -1,3 +1,4 @@
+import type { CopyTranslate } from '../../i18n/english-translate'
 import type { NativeChatMcpAppRef } from '../mcp-apps/native-chat-mcp-app'
 import { formatNativeChatDuration } from '../transcript/turns/native-chat-turn-status'
 import { sliceAtCodeUnitLimit } from '../../text/surrogate-safe-text-slice'
@@ -13,6 +14,9 @@ export type NativeChatToolMetadata = {
   webSearchResults?: NativeChatWebSearchResult[]
   /** Host attachment-store paths of images the tool returned; the bytes never ride the journal. */
   outputImagePaths?: string[]
+  /** The same for a call that read an image file; separate because older clients draw
+   *  `outputImagePaths` in place of the file. */
+  readImagePaths?: string[]
 }
 
 /** A block names its app's journal row; the host keeps where the app is stored. */
@@ -32,16 +36,15 @@ export function toolExecutionMetadata(item: Record<string, unknown>): NativeChat
   }
 }
 
-export function formatToolDuration(
-  durationMs: unknown,
-  formatMilliseconds: (value: number) => string = (value) => `${value}ms`
-): string | null {
+export function formatToolDuration(durationMs: unknown, t: CopyTranslate): string | null {
   if (typeof durationMs !== 'number' || !Number.isFinite(durationMs) || durationMs < 0) {
     return null
   }
   return durationMs < 1000
-    ? formatMilliseconds(Math.round(durationMs))
-    : formatNativeChatDuration(durationMs / 1000)
+    ? t('components.native-chat.tool.milliseconds', '{{value0}}ms', {
+        value0: Math.round(durationMs)
+      })
+    : formatNativeChatDuration(durationMs / 1000, t)
 }
 
 /** Only explicit provider identity or the reserved MCP prefix proves a tool is MCP. */

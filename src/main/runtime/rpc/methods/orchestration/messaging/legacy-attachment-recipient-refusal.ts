@@ -24,7 +24,7 @@ export function legacyAttachmentRefusal(
   byRetainedHandle = true
 ): LegacyAttachmentRefusal | undefined {
   const attachment =
-    (livePaneKey ? db.findActiveRemoteAttachmentForPane(livePaneKey) : undefined) ??
+    (livePaneKey ? db.remoteStops.findActiveRemoteAttachmentForPane(livePaneKey) : undefined) ??
     (byRetainedHandle ? retainedLiveAttachment(db, terminalHandle) : undefined)
   if (!attachment) {
     return undefined
@@ -42,19 +42,19 @@ export function legacyAttachmentRefusal(
 
 // The handle the attachment recorded, for a pane the live lookup no longer resolves.
 function retainedLiveAttachment(db: OrchestrationDb, terminalHandle: string) {
-  const retained = db.findLatestRemoteAttachmentForTerminal(terminalHandle)
+  const retained = db.remoteStops.findLatestRemoteAttachmentForTerminal(terminalHandle)
   return isPotentiallyLiveRemoteAttachment(retained) ? retained : undefined
 }
 
 /** The resolver step: a bare terminal another Orca's Task holds, by live pane or recorded handle. */
 export function legacyAttachedRecipient(
   db: OrchestrationDb,
-  recipient: { handle: string; keepLegacyAttachedRouting?: true },
+  recipient: { handle: string; noSenderToRefuse?: true },
   terminalHandle: string | null,
   livePaneKey: string | undefined
 ): BareRecipientResolution | undefined {
   const refusal =
-    terminalHandle === null || recipient.keepLegacyAttachedRouting
+    terminalHandle === null || recipient.noSenderToRefuse
       ? undefined
       : legacyAttachmentRefusal(db, terminalHandle, livePaneKey)
   return refusal && refusedRecipient(recipient.handle, refusal)

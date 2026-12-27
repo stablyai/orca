@@ -6,8 +6,6 @@ import { isForeignMachineCodexPtyId } from './codex-pane-selection-lane'
 import { resolveCodexRestartPromptAccountLabel } from './codex/codex-session-restart'
 import { toast } from 'sonner'
 import { translate } from '@/i18n/i18n'
-import type { ConnectPanePtySession } from '@/components/terminal-pane/pty-connection/connect-pane-pty-session'
-import { startDeferredSessionReattach } from '@/components/terminal-pane/pty-connection/reattach/deferred-session-reattach-connect'
 
 export const CODEX_WINDOWS_RESTART_UNAVAILABLE = 'codex_windows_shared_history_restart_unavailable'
 export const CODEX_WINDOWS_RESTART_KEPT_RUNNING = `${CODEX_WINDOWS_RESTART_UNAVAILABLE}:kept`
@@ -60,18 +58,27 @@ async function restoreStaleCodexRestartNotice(ptyId: string): Promise<boolean> {
   if (!pane) {
     return false
   }
-  const accounts = (await api?.list?.().catch(() => null))?.accounts ?? []
+  const emptyLanes: Record<string, string> = {}
+  const [accountRoster, recordedLanes] = await Promise.all([
+    api?.list?.().catch(() => null),
+    typeof api?.listRecordedPaneLanes === 'function'
+      ? api.listRecordedPaneLanes({ ptyIds: [ptyId] }).catch(() => emptyLanes)
+      : Promise.resolve(emptyLanes)
+  ])
+  const accounts = accountRoster?.accounts ?? []
   if (!isPtyOpenInStore(ptyId)) {
     return false
   }
   const label = (id: string | null) => resolveCodexRestartPromptAccountLabel(accounts, id)
+  const laneKey = recordedLanes?.[ptyId]
   useAppStore.getState().markCodexRestartNotices([
     {
       ptyId: pane.ptyId,
       previousAccountLabel: label(pane.launchAccountId),
       nextAccountLabel: label(pane.activeAccountId),
       previousAccountId: pane.launchAccountId,
-      nextAccountId: pane.activeAccountId
+      nextAccountId: pane.activeAccountId,
+      ...(laneKey ? { laneKey } : {})
     }
   ])
   return true
@@ -99,7 +106,7 @@ export async function notifyWindowsCodexRestartKeptOldAccount(
 export function notifyKeptOldAccount(
   ptyId: string,
   replacedPtyId: string | null,
-  startup: { agent?: unknown; launchAgent?: unknown } | null | undefined,
+  startup: { command?: string; agent?: unknown; launchAgent?: unknown } | null | undefined,
   transportOptions?: { launchAgent?: unknown }
 ): Promise<boolean> {
   return notifyWindowsCodexRestartKeptOldAccount(
@@ -138,11 +145,14 @@ export function isWindowsCodexRestartKeptRunning(error: string): boolean {
 export function handleWindowsCodexRestartError(
   message: string,
   claimedReplacedPtyId: string | null,
-  session: ConnectPanePtySession,
-  onKept: () => void
+  session: {
+    settlePaneAttachAttempt: (status: 'failed') => void
+    reportError: (message: string) => void
+  },
+  onKept: (ptyId: string) => void
 ): boolean {
   if (claimedReplacedPtyId && isWindowsCodexRestartKeptRunning(message)) {
-    onKept()
+    onKept(claimedReplacedPtyId)
     return true
   }
   const refusal = readWindowsCodexRestartRefusal(message)
@@ -160,13 +170,12 @@ export function settleKeptWindowsCodexRestartPty(
   keptPtyId: string,
   session: KeptCodexRestartSession,
   attemptGeneration: number,
-  cleanup: () => void,
-  reattachMounted: () => void = () =>
-    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: full mounted sessions come from fresh-spawn-start.
-    startDeferredSessionReattach(session as unknown as ConnectPanePtySession, keptPtyId)
+  cleanupWindowSpawn: (() => void) | null,
+  // Caller-supplied so the terminal reattach graph stays in the lazy terminal chunk.
+  reattachMounted: () => void
 ): string | null {
   session.userRestart = false
-  cleanup()
+  cleanupWindowSpawn?.()
   session.deps.consumeSuppressedPtyExit(keptPtyId)
   showWindowsCodexRestartRefusal(keptPtyId)
   if (!session.disposed && attemptGeneration === session.transportStreamGeneration) {
@@ -181,16 +190,18 @@ export function settleKeptWindowsCodexRestartPty(
   const { worktreeId, tabId } = session.deps
   const tab = state.tabsByWorktree[worktreeId]?.find((t) => t.id === tabId)
   const layout = state.terminalLayoutsByTabId[tabId]
-  const leafUnbound = !layout?.ptyIdsByLeafId?.[session.pane.leafId]
+  const bound = layout?.ptyIdsByLeafId?.[session.pane.leafId]
   const leafOpen = layout?.root
-    ? collectLeafIds(layout.root).includes(session.pane.leafId) && leafUnbound
-    : leafUnbound && !tab?.ptyId
+    ? collectLeafIds(layout.root).includes(session.pane.leafId) && (!bound || bound === keptPtyId)
+    : (!bound || bound === keptPtyId) && (!tab?.ptyId || tab.ptyId === keptPtyId)
   if (tab && (tab.generation ?? 0) === (session.tabGeneration ?? 0) && leafOpen) {
     session.deps.updateTabPtyId(tabId, keptPtyId)
     state.replaceTerminalLayoutPanePtyId?.(tabId, session.pane.leafId, keptPtyId)
     return keptPtyId
   }
-  // Pane closed or rebound while the refusal was in flight; stop the kept PTY so it cannot orphan.
-  void window.api.pty.kill(keptPtyId, { replaced: true }).catch(() => {})
+  // A tab missing from this window may have moved. Main retires its own terminals.
+  if (cleanupWindowSpawn) {
+    void window.api.pty.kill(keptPtyId, { replaced: true }).catch(() => {})
+  }
   return null
 }

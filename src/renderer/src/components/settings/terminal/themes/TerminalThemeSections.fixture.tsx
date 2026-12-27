@@ -1,5 +1,6 @@
 import { defineFixture } from '../../../../component-fixtures/component-fixture'
 import { useAppStore } from '../../../../store'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { TERMINAL_THEME_CATALOG } from '../../../../../../shared/terminal-themes/terminal-theme-catalog'
 import { Toaster } from '../../../ui/sonner'
 import { SettingsGroup } from '../../section-layout/SettingsGroup'
@@ -10,7 +11,7 @@ import { appStoreActions } from '@/store/actions'
 import type { GlobalSettings } from '../../../../../../shared/settings/global-settings-types'
 
 function TerminalThemesFixture(): React.JSX.Element {
-  const settings = useAppStore((state) => state.settings)
+  const settings = useAppStoreKey('settings')
   const updateSettings = appStoreActions.updateSettings
   const warpThemes = useWarpThemeImport(settings)
   if (!settings) {

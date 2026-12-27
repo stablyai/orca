@@ -1,8 +1,8 @@
 // A browser tab's session-row fields read from the guests main holds for its pages.
 
-import { redactBrowserMetadata } from '../../../../shared/browser/browser-metadata-redaction'
-import { getBrowserDisplayTitle } from '../../../../shared/browser/browser-display-title'
-import type { RuntimeMobileSessionBrowserTab } from '../../../../shared/remote-runtime/session-graph/runtime-mobile-session-tab-contracts'
+import { redactBrowserMetadata } from '#shared/browser/browser-metadata-redaction'
+import { getBrowserDisplayTitle } from '#shared/browser/browser-display-title'
+import type { RuntimeMobileSessionBrowserTab } from '#shared/remote-runtime/session-graph/runtime-mobile-session-tab-contracts'
 import { isChromiumInternalErrorUrl } from './navigation/browser-main-frame-navigation'
 import type { BrowserManager } from './browser-manager'
 
@@ -27,7 +27,7 @@ export type BrowserTabLiveRowReads = Pick<
   BrowserManager,
   | 'getPageIdsOfTab'
   | 'getBrowserPageLoadError'
-  | 'getBrowserPageRemoteTabFaviconUrl'
+  | 'rowState'
   | 'getBrowserPageCertificateFailure'
   | 'getBrowserPageAudioRowFields'
   | 'isBrowserTabAudioMuted'
@@ -82,6 +82,6 @@ function readShownPage(
     loading: guest.isLoadingMainFrame(),
     canGoBack: guest.navigationHistory.canGoBack(),
     canGoForward: guest.navigationHistory.canGoForward(),
-    faviconUrl: reads.getBrowserPageRemoteTabFaviconUrl(browserPageId)
+    faviconUrl: reads.rowState.getBrowserPageRemoteTabFaviconUrl(browserPageId)
   })
 }

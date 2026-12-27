@@ -11,7 +11,6 @@ import {
   nativeChatFindGeometry,
   nativeChatFindScrollDelta
 } from '../find/native-chat-find-visibility'
-import { nativeChatReadableViewportRect } from './use-native-chat-viewport-inset'
 
 const READER_SCROLL_KEYS = new Set([
   'ArrowUp',
@@ -161,7 +160,6 @@ export function useNativeChatReaderScrollInput(
   }: ReaderScrollCallbacks
 ): {
   scrollerProps: NativeChatReaderScrollInputHandlers
-  railWheel: (deltaY: number) => void
   /** A gesture from a surface the transcript's own handlers never hear: reported where the view is now. */
   forwardedGesture: (gesture: ReaderGesture) => void
   /** A find step moves the transcript for the reader, so it ends following like a gesture. */
@@ -199,19 +197,6 @@ export function useNativeChatReaderScrollInput(
     },
     [onLeaveEnd, onReaderAct, onScrollGesture, onReaderScroll, scrollRef]
   )
-  // Reported before the rail moves the transcript, so the gesture reads where it started.
-  const railWheel = useCallback(
-    (deltaY: number) => {
-      if (deltaY !== 0) {
-        onReaderScroll()
-        const transcript = scrollRef.current
-        if (transcript && gestureLeavesEnd({ kind: 'wheel', deltaY, zoom: false }, transcript)) {
-          onLeaveEnd()
-        }
-      }
-    },
-    [onLeaveEnd, onReaderScroll, scrollRef]
-  )
   const revealFindMatch = useCallback(
     (match: Range, bar: DOMRectReadOnly | null) => {
       const transcript = scrollRef.current
@@ -223,11 +208,7 @@ export function useNativeChatReaderScrollInput(
       if (geometry.inView(match, bar)) {
         return
       }
-      const delta = nativeChatFindScrollDelta(
-        match.getBoundingClientRect(),
-        nativeChatReadableViewportRect(transcript),
-        bar
-      )
+      const delta = nativeChatFindScrollDelta(match.getBoundingClientRect(), geometry.view(), bar)
       const maxScrollTop = transcript.scrollHeight - transcript.clientHeight
       const target = Math.min(Math.max(transcript.scrollTop + delta, 0), maxScrollTop)
       // A scroll that cannot move fires no scroll event, so nothing would re-arm following.
@@ -240,5 +221,5 @@ export function useNativeChatReaderScrollInput(
     },
     [onLeaveEnd, onReaderScroll, scrollRef]
   )
-  return { scrollerProps, railWheel, forwardedGesture, revealFindMatch }
+  return { scrollerProps, forwardedGesture, revealFindMatch }
 }

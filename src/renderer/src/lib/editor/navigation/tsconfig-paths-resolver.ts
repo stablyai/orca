@@ -1,4 +1,4 @@
-import { parse as parseJsonc } from 'jsonc-parser'
+import { parse as parseJsonc, type ParseError } from 'jsonc-parser'
 import { createTimedLruCache } from './definition-candidate-ranking'
 import {
   buildEcmascriptCandidatesForBase,
@@ -20,6 +20,8 @@ export type TsconfigPathRule = {
   baseUrl: string
   /** Worktree-relative directory that TypeScript 5.5 `${configDir}` expands to for this rule. */
   configDir: string
+  /** The rule comes from the only `paths` object TypeScript applies, so no broader pattern is tried. */
+  isExclusive: boolean
 }
 
 export type TsconfigPathsConfig = {
@@ -56,8 +58,9 @@ export function parseTsconfigPathsJson(
   configDirRel = '',
   templateConfigDirRel = configDirRel
 ): ParsedTsconfig {
-  const raw: unknown = parseJsonc(jsonText)
-  if (typeof raw !== 'object' || raw === null) {
+  const errors: ParseError[] = []
+  const raw: unknown = parseJsonc(jsonText, errors, { allowTrailingComma: true })
+  if (errors.length > 0 || typeof raw !== 'object' || raw === null) {
     return { config: EMPTY_CONFIG, extendsPaths: [], referencePaths: [] }
   }
 
@@ -113,24 +116,21 @@ export function parseTsconfigPathsJson(
       if (targets.length === 0) {
         continue
       }
+      const resolution = { targets, baseUrl, configDir: templateConfigDirRel, isExclusive: true }
       const starIdx = pattern.indexOf('*')
       if (starIdx === -1) {
         rules.push({
           prefix: pattern,
           suffix: '',
           hasWildcard: false,
-          targets,
-          baseUrl,
-          configDir: templateConfigDirRel
+          ...resolution
         })
       } else if (!pattern.includes('*', starIdx + 1)) {
         rules.push({
           prefix: pattern.slice(0, starIdx),
           suffix: pattern.slice(starIdx + 1),
           hasWildcard: true,
-          targets,
-          baseUrl,
-          configDir: templateConfigDirRel
+          ...resolution
         })
       }
     }
@@ -201,28 +201,23 @@ export function buildTsconfigAliasCandidates(
 
   let matchedRule = false
   for (const rule of config.rules) {
-    const ruleBase = rule.baseUrl ?? config.baseUrl
-    if (
-      !rule.hasWildcard ||
-      specifier.length < rule.prefix.length + rule.suffix.length ||
-      !specifier.startsWith(rule.prefix) ||
-      !specifier.endsWith(rule.suffix)
-    ) {
-      if (!rule.hasWildcard && specifier === rule.prefix) {
-        matchedRule = true
-        for (const target of rule.targets) {
-          addBase(resolveTsconfigRuleTarget(ruleBase, rule.configDir, target))
-        }
-      }
+    const matches = rule.hasWildcard
+      ? specifier.length >= rule.prefix.length + rule.suffix.length &&
+        specifier.startsWith(rule.prefix) &&
+        specifier.endsWith(rule.suffix)
+      : specifier === rule.prefix
+    if (!matches) {
       continue
     }
     matchedRule = true
-    const matched = specifier.slice(
-      rule.prefix.length,
-      rule.suffix.length > 0 ? specifier.length - rule.suffix.length : specifier.length
-    )
+    const capture = rule.hasWildcard
+      ? specifier.slice(rule.prefix.length, specifier.length - rule.suffix.length)
+      : undefined
     for (const target of rule.targets) {
-      addBase(resolveTsconfigRuleTarget(ruleBase, rule.configDir, target, matched))
+      addBase(resolveTsconfigRuleTarget(rule.baseUrl, rule.configDir, target, capture))
+    }
+    if (rule.isExclusive) {
+      break
     }
   }
 
@@ -316,7 +311,16 @@ async function loadTsconfigUncached(
         ...parsed.referencePaths.map((p) => readSubConfig(p))
       ])
     ).filter((c): c is TsconfigPathsConfig => c !== null)
-    return { config: mergeTsconfigConfigs(parsed.config, subConfigs), cacheable: true }
+    const merged = mergeTsconfigConfigs(parsed.config, subConfigs)
+    const rootRules = parsed.config.rules
+    // With `references`, the project that owns the importing file is unknown.
+    const rules = merged.rules.map((rule) => ({
+      ...rule,
+      isExclusive:
+        parsed.referencePaths.length === 0 &&
+        (rootRules.length > 0 ? rootRules.includes(rule) : parsed.extendsPaths.length === 1)
+    }))
+    return { config: { ...merged, rules }, cacheable: true }
   }
 
   return { config: EMPTY_CONFIG, cacheable: !sawTransportError }

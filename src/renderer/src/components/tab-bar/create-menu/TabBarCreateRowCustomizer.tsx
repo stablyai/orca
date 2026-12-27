@@ -42,6 +42,8 @@ type Recorder = {
   capture: (actionId: KeybindingActionId, input: KeybindingInput) => void
 }
 
+const TAB_BAR_CUSTOMIZER_POINTER_SENSOR_OPTIONS = { activationConstraint: { distance: 4 } }
+
 export function TabBarCreateRowCustomizer({
   visible,
   hidden,
@@ -82,7 +84,7 @@ export function TabBarCreateRowCustomizer({
       })
     }
   }
-  const sensors = useSensors(useSensor(PointerSensor, { activationConstraint: { distance: 4 } }))
+  const sensors = useSensors(useSensor(PointerSensor, TAB_BAR_CUSTOMIZER_POINTER_SENSOR_OPTIONS))
   // Why: reordering moves the focused row's DOM node, which drops focus; restore it after commit.
   const focusAfterMove = useRef<string | null>(null)
   const ids = [

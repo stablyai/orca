@@ -1,4 +1,4 @@
-import type { SharedBotHostsState } from '../../shared/bots/shared-bot-hosts'
+import type { SharedBotHostsState } from '../../shared/bots/shared-with-me/shared-bot-hosts'
 
 /** The agents shared with this Orca account, and held messages sent again. */
 export type SharedBotHostsApi = {
@@ -10,4 +10,8 @@ export type SharedBotHostsApi = {
   accept: (args: { shareId: string }) => Promise<boolean>
   /** Declines it for good; false when it isn't offered now. */
   decline: (args: { shareId: string }) => Promise<boolean>
+  /** The user opened an agent whose computer isn't linked: a wait after a refusal ends now. */
+  dialHeldNow?: (args: { environmentId: string }) => Promise<void>
+  /** Saves this viewer's sidebar order for a shared agent locally. */
+  setSidebarOrder?: (args: { environmentId: string; sidebarOrder: number }) => Promise<boolean>
 }

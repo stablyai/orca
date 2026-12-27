@@ -59,6 +59,8 @@ export type CatalogModel = {
   contextWindowTokens?: number
   /** The listing says the model runs Approve for me; absent is unknown, which offers it nowhere. */
   supportsAutoMode?: boolean
+  /** The agent's own config leaves this model out of its picker in this workspace. */
+  hidden?: boolean
   options: CatalogOption[]
 }
 
@@ -69,6 +71,8 @@ export type AgentSessionOptionCatalog = {
   supportsWorkerLaunchPreferences?: true
   /** Launch-safe options for opaque model ids that are absent from the static catalog. */
   unknownModelOptions?: CatalogOption[]
+  /** Show the model-independent options even when the agent lists no models and none is tracked. */
+  exposesOptionsWithoutModel?: true
   /** Efforts the CLI accepts at launch for an unlisted model beyond its picker menu; launches may pass them, pickers never offer them. */
   unknownModelLaunchOnlyEfforts?: readonly string[]
   composeModelValue?: (modelId: string, values: Record<string, SessionOptionValue>) => string
@@ -79,8 +83,6 @@ export type AgentSessionOptionCatalog = {
   /** For a host too old to say so itself: its model listing names the model the account is
    *  configured to run, so a new chat may run the listed default. */
   hostListingNamesConfiguredModel?: true
-  /** This agent's catalog seeds its structured chats as is, because its model ids hold there too. */
-  structuredSessionSeed?: true
   listModels?: {
     command: string
     parse: (stdout: string) => CatalogModel[]

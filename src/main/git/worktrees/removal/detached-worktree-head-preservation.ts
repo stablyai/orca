@@ -1,24 +1,26 @@
+import { join } from 'node:path'
+import { readGitAdminFile } from '../../../../shared/git/metadata/git-common-directory'
 import type { RemoveWorktreeResult } from '../../../../shared/worktree/create-types'
 import { getRuntimePathBasename } from '../../../../shared/file-access/cross-platform-path'
 import { sanitizeBranchSlug } from '../../../../shared/source-control/ai/naming/branch-name-from-work'
 import { CHECKPOINT_REFS_PREFIX } from '../../../native-chat/checkpoints/git-checkpoint-env'
 import { gitExecFileAsync } from '../../command-runner/git-exec-file'
-import { readRebasingBranch } from '../../source-control/mutations/rebase-continue'
+import { resolveGitDir } from '../../source-control/resolve-git-dir'
 import { resolveUniqueBranchName } from '../checkout/branch-rename'
 import { type RemoveWorktreeOptions, gitExecOptions } from '../worktree-operation-options'
+
+/** `ownCommit` is the newest commit on `head` that is not a paused rebase's copy; absent means `head` itself. */
+export type DetachedHead = { head: string; ownCommit?: string }
 
 /** Re-read inside the delete slot: teardown after the caller's listing can still commit on the detached HEAD. */
 export async function readDetachedHeadBeforeRemoval(
   worktreePath: string,
   listedHead: string,
   options: RemoveWorktreeOptions
-): Promise<string> {
+): Promise<DetachedHead> {
+  const listed = { head: listedHead }
   if (!listedHead) {
-    return ''
-  }
-  // A branch paused mid-rebase lists as detached, but the branch still holds its commits.
-  if (await readRebasingBranch(worktreePath, options).catch(() => null)) {
-    return ''
+    return listed
   }
   try {
     // Read only this checkout (a full listing scales with every worktree); an empty prefix proves Git did not discover a parent repo.
@@ -28,10 +30,52 @@ export async function readDetachedHeadBeforeRemoval(
         gitExecOptions(worktreePath, options)
       )
     ).stdout.split(/\r?\n/)
-    return prefix === '' && head ? head : listedHead
+    if (prefix !== '' || !head) {
+      return listed
+    }
+    const ownCommit = await skipRebaseCopies(worktreePath, head, options).catch(() => head)
+    return { head, ownCommit }
   } catch {
-    return listedHead
+    return listed
   }
+}
+
+const REBASE_COPY_ACTION =
+  /^(?:rebase|pull)(?: [^(]*)?(?: \(orca [a-f0-9]{8}\))? \((?:pick|edit)\): /
+
+/** A branch paused mid-rebase still holds the originals of the commits Git copied, so walk past those copies. */
+async function skipRebaseCopies(
+  worktreePath: string,
+  head: string,
+  options: RemoveWorktreeOptions
+): Promise<string> {
+  const gitDir = await resolveGitDir(worktreePath, options)
+  // Only the merge backend: the apply backend also logs hand-resolved commits as picks.
+  const rebasing = await readGitAdminFile(join(gitDir, 'rebase-merge', 'head-name'), options.signal)
+  if (!rebasing?.startsWith('refs/heads/')) {
+    return head
+  }
+  const { stdout } = await gitExecFileAsync(
+    [
+      'reflog',
+      'show',
+      '--max-count=256',
+      '--no-show-signature',
+      '--format=%H%x09%P%x09%gs',
+      'HEAD',
+      '--'
+    ],
+    gitExecOptions(worktreePath, options)
+  )
+  let commit = head
+  for (const line of stdout.split(/\r?\n/)) {
+    const [logged, parent, action] = line.split('\t', 3)
+    if (logged !== commit || !parent || !action || !REBASE_COPY_ACTION.test(action)) {
+      break
+    }
+    commit = parent
+  }
+  return commit
 }
 
 /** Teardown may commit on a detached HEAD: expect that HEAD only while it holds the listed commit. */
@@ -60,17 +104,49 @@ export async function includeCommitsSinceListing<T extends { head: string }>(
 export async function preserveDetachedHeadAfterWorktreeRemoval(
   repoPath: string,
   worktreePath: string,
-  head: string,
+  detached: DetachedHead,
   options: RemoveWorktreeOptions
 ): Promise<RemoveWorktreeResult> {
+  return saveDetachedHead(repoPath, worktreePath, detached, options, ['--all'])
+}
+
+/** While Git still lists the checkout, its own HEAD must not count as a holder. Throws so the caller keeps the checkout. */
+export async function preserveDetachedHeadBeforeWorktreeRemoval(
+  repoPath: string,
+  worktreePath: string,
+  detached: DetachedHead,
+  options: RemoveWorktreeOptions
+): Promise<void> {
+  const { unsavedDetachedHead } = await saveDetachedHead(
+    repoPath,
+    worktreePath,
+    detached,
+    options,
+    ['--single-worktree', '--all']
+  )
+  if (unsavedDetachedHead) {
+    throw new Error(
+      `Orca couldn't keep its commits on a branch. Save them with: git branch <name> ${unsavedDetachedHead}`
+    )
+  }
+}
+
+async function saveDetachedHead(
+  repoPath: string,
+  worktreePath: string,
+  { head, ownCommit = head }: DetachedHead,
+  options: RemoveWorktreeOptions,
+  holderRefArgs: readonly string[]
+): Promise<RemoveWorktreeResult> {
   const execOptions = gitExecOptions(repoPath, options)
-  if (await isHeadHeldByDurableRef(head, execOptions)) {
+  if (await isHeadHeldByDurableRef(ownCommit, execOptions, holderRefArgs)) {
     return { branchDeleted: false, branchDeleteOutcome: 'detached' }
   }
   const folder = sanitizeBranchSlug(getRuntimePathBasename(worktreePath)).slice(0, 40)
   const baseName = `detached-${folder.replace(/-+$/, '') || 'workspace'}-${head.slice(0, 7)}`
   const branchName = await resolveUniqueBranchName(
-    [(args) => gitExecFileAsync(args, execOptions)],
+    (args) => gitExecFileAsync(args, execOptions),
+    [],
     baseName,
     (leaf) => leaf,
     ''
@@ -84,7 +160,7 @@ export async function preserveDetachedHeadAfterWorktreeRemoval(
   } catch (error) {
     return unsavedDetachedHeadResult(head, error)
   }
-  console.warn(`[git] Preserved detached HEAD ${head} of a removed worktree on "${branchName}"`)
+  console.warn(`[git] Preserved detached HEAD ${head} on "${branchName}"`)
   return {
     branchDeleted: false,
     branchDeleteOutcome: 'detached',
@@ -92,9 +168,9 @@ export async function preserveDetachedHeadAfterWorktreeRemoval(
   }
 }
 
-// The checkout is already gone, so report the recovery instead of failing the delete.
+// After a removal the checkout is gone, so report the recovery instead of failing the delete.
 function unsavedDetachedHeadResult(head: string, reason: unknown): RemoveWorktreeResult {
-  console.warn(`[git] Failed to preserve detached HEAD ${head} of a removed worktree`, reason)
+  console.warn(`[git] Failed to preserve detached HEAD ${head}`, reason)
   return {
     branchDeleted: false,
     branchDeleteOutcome: 'detached',
@@ -105,7 +181,8 @@ function unsavedDetachedHeadResult(head: string, reason: unknown): RemoveWorktre
 
 async function isHeadHeldByDurableRef(
   head: string,
-  execOptions: ReturnType<typeof gitExecOptions>
+  execOptions: ReturnType<typeof gitExecOptions>,
+  holderRefArgs: readonly string[]
 ): Promise<boolean> {
   try {
     // Cheap check first: a walk over every ref costs seconds in repos with ~100k refs.
@@ -124,7 +201,7 @@ async function isHeadHeldByDurableRef(
     if (!beyondDefault.stdout.trim()) {
       return true
     }
-    // Every ref and other worktrees' HEADs count, except checkpoint refs: checkpoint commits
+    // Every ref in `holderRefArgs` counts, except checkpoint refs: checkpoint commits
     // are children of HEAD, and their refs are swept with the deleted workspace's chats.
     const { stdout } = await gitExecFileAsync(
       [
@@ -133,7 +210,7 @@ async function isHeadHeldByDurableRef(
         head,
         '--not',
         `--exclude=${CHECKPOINT_REFS_PREFIX}/*`,
-        '--all'
+        ...holderRefArgs
       ],
       execOptions
     )

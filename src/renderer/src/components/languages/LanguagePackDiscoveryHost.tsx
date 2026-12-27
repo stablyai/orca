@@ -2,7 +2,8 @@ import React, { Suspense, useState } from 'react'
 import { lazyWithRetry } from '@/app-shell/startup/lazy-with-retry'
 import { useLatchedOpen } from '@/app-shell/root-surfaces/use-latched-open'
 import { useLanguageReadiness } from '@/i18n/language-readiness'
-import { useAppStore } from '@/store'
+import { useAppStoreFields, useAppStoreKey } from '@/store/use-app-store-keys'
+import { selectOnboardingSettled } from '@/store/onboarding/onboarding-settled-gate'
 
 const LazyLanguagePackDiscoveryController = lazyWithRetry(
   () =>
@@ -19,13 +20,19 @@ export function LanguagePackDiscoveryHost({
   onboardingKnown: boolean
   onboardingVisible: boolean
 }): React.JSX.Element | null {
-  const settingsEligible = useAppStore(
-    (state) =>
-      !state.settings?.languagePackSuggestionShown &&
-      state.settings?.uiLanguage === 'system' &&
-      Boolean(state.settings.pluginSystemEnabled)
+  const settingsEligible = useAppStoreKey(
+    'settings',
+    (settings) =>
+      !settings?.languagePackSuggestionShown &&
+      settings?.uiLanguage === 'system' &&
+      Boolean(settings.pluginSystemEnabled)
   )
-  const persistedUIReady = useAppStore((state) => state.persistedUIReady)
+  const persistedUIReady = useAppStoreKey('persistedUIReady')
+  // New users get this after onboarding settles; picking a language in the wizard already leaves 'system'.
+  const onboardingSettled = useAppStoreFields(
+    ['persistedUIReady', 'onboardingSettled'],
+    selectOnboardingSettled
+  )
   const detectionStatus = useLanguageReadiness((state) => state.detection?.status)
   const [suppressedForOnboarding, setSuppressedForOnboarding] = useState(onboardingVisible)
   if (onboardingVisible && !suppressedForOnboarding) {
@@ -35,6 +42,7 @@ export function LanguagePackDiscoveryHost({
   const eligible =
     onboardingKnown &&
     persistedUIReady &&
+    onboardingSettled &&
     !onboardingVisible &&
     !suppressedForOnboarding &&
     settingsEligible &&

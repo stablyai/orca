@@ -1,6 +1,7 @@
 import { z } from 'zod'
 import { lazyZodSchema } from '../../../../shared/schema/lazy-zod-schema'
 import { AgentSessionStartFailure } from '../../../native-chat/agent-session-wire/startup/structured-agent-session-start-failure'
+import { AgentSessionAcquisitionRefusal } from '../../../native-chat/agent-session-wire/providers/structured-agent-session-adapter-errors'
 import { agentSessionFailureFact } from '../../../../shared/agent-session/failures/agent-session-failure'
 import { agentSessionFailureWords } from '../../../../shared/agent-session/failures/agent-session-failure-words'
 import { agentJournalItemKey } from '../../../../shared/agent-session/journal/agent-session-journal-item-key'
@@ -13,7 +14,7 @@ import {
   nothingExchangedOn,
   savedItemRecorded,
   type SavedProviderTurnReads
-} from '../../../native-chat/agent-session-journal/journal-provider-turn-saved'
+} from '../../../native-chat/agent-session-journal/chat-reads/journal-provider-turn-saved'
 import type { ProviderTimelineEvent } from '../../../native-chat/agent-session-timeline/provider-timeline-event'
 import { createLegacyProviderTimelineIdentityScheme } from '../../../native-chat/agent-session-timeline/provider-timeline-identity'
 import {
@@ -120,10 +121,12 @@ export async function acpReopenTakeover(
     // Restore already spent its retry budget; an explicit retry gets a fresh flight.
     throw new AgentSessionStartFailure(error, 'never')
   }
-  // A replacement session cannot resolve sign-in failure, a missed deadline or an abandoned start;
-  // its own answer would replace the failure the user must see.
+  // A replacement session cannot resolve sign-in failure, a typed refusal, a missed deadline or an
+  // abandoned start; its own answer would replace the failure the user must see.
   if (
     error instanceof AcpAuthRequiredError ||
+    (error instanceof AgentSessionAcquisitionRefusal &&
+      error.reason === 'antigravityAuthUnreachable') ||
     isAcpAuthenticateFailure(error) ||
     providerRequestTimeoutOf(error) ||
     start.over
@@ -240,6 +243,9 @@ export async function resolveAcpLaunchResume(input: {
   if (!head) {
     return null
   }
+  const origin = input.dialect.keepStricterAdoptedMode
+    ? input.providerHandleChain.findLast((link) => link.origin !== 'resumed')?.origin
+    : head.origin
   const poisoned =
     input.dialect.replacesPoisonedSession &&
     (await savedItemRecorded(
@@ -251,7 +257,7 @@ export async function resolveAcpLaunchResume(input: {
     sessionId: head.handle.nativeId,
     key: agentSessionProviderHandleKey(head.handle),
     cursor: head.handle.resumeCursor,
-    ...(head.origin === 'adopted' ? { adopted: true as const } : {}),
+    ...(origin === 'adopted' ? { adopted: true as const } : {}),
     ...(poisoned ? { poisoned: true } : {}),
     mayBeUnsaved: async () =>
       head.origin === 'created' &&
@@ -277,12 +283,7 @@ export function acpIsBackendReplacementReason(reason: string | undefined): boole
   return reason === 'backend-changed' || reason === 'poisoned'
 }
 
-export function acpReplacementDropsUnlistedModel(reason: string | undefined): boolean {
-  return reason === 'mcp-servers-changed'
-}
-
 export function acpVerifyReplacementSession(
-  options: { replacedBackend: boolean },
   acceptedSessionId: string,
   previousSessionId: string | undefined,
   takeover: { replaces?: { reason: string } } | null
@@ -293,9 +294,6 @@ export function acpVerifyReplacementSession(
       'never'
     )
   }
-  if (acpReplacementDropsUnlistedModel(takeover?.replaces?.reason)) {
-    options.replacedBackend = true
-  }
 }
 
 export function acpSessionNotRestoredRow(
@@ -305,13 +303,15 @@ export function acpSessionNotRestoredRow(
   reason: string
 ): ProviderTimelineEvent[] {
   // `mcp-servers-changed` replaces before any reopen attempt, so it must not say the reopen failed.
-  const kind = acpIsBackendReplacementReason(reason)
-    ? 'sessionBackendChanged'
-    : reason === 'mcp-servers-changed'
-      ? 'sessionReplacedForMcpServers'
-      : reason === 'restore-failed-catch-up'
-        ? 'sessionRestoredWithHistory'
-        : 'sessionNotRestored'
+  // A poisoned session names no cause: a sign-in change is one, media over agy's budget another.
+  const kind =
+    reason === 'backend-changed'
+      ? 'sessionBackendChanged'
+      : reason === 'mcp-servers-changed'
+        ? 'sessionReplacedForMcpServers'
+        : reason === 'restore-failed-catch-up' || reason === 'poisoned'
+          ? 'sessionRestoredWithHistory'
+          : 'sessionNotRestored'
   const row = agentSessionFailureWords(agentSessionFailureFact(kind), { surface: 'row', agentName })
   return [
     {

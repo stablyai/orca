@@ -21,7 +21,7 @@ export function editorPlacementIntent(get: () => AppState, workspaceId: string) 
     register(id: string) {
       entityId = id
       if (!settle) {
-        settle = beginPendingTab(requestId, workspaceId, id, { kind: 'open' })
+        settle = beginPendingTab(requestId, workspaceId, id, { kind: 'open', wrapsTab: true })
         afterPendingTab(requestId, onSettled)
       }
     },

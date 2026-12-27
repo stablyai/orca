@@ -4,17 +4,13 @@ import { cn } from '@/lib/class-names'
 import { LIST_TABLE_SPAN_TRACKS_CLASS } from '@/lib/list-interaction/list-table-layout'
 import type { AutomationRun } from '../../../../../shared/automations/history/automation-run'
 import type { Worktree } from '../../../../../shared/worktree/types'
-import { getAutomationUsageStatusLabel } from './automation-usage-model'
 import {
+  AUTOMATION_RUN_OCCURRENCE_LINE_PX,
   AUTOMATION_RUN_TABLE_GRID_CLASS,
-  AutomationRunIdentityCell,
-  AutomationRunResultCell,
-  AutomationRunSpendCell,
-  AutomationRunTableHeaderCells,
-  AutomationRunWorkspaceCell
+  AutomationRunTableCells,
+  AutomationRunTableHeaderCells
 } from './AutomationRunTableCells'
-import { automationRunOccurrenceLabel, isAutomationRunFolded } from './automation-run-occurrences'
-import { getAutomationRunWorkspaceDisplay } from './automation-run-workspace-display'
+import { isAutomationRunFolded } from './automation-run-occurrences'
 import { useRevealAutomationRun } from './use-reveal-automation-run'
 import { AutomationOwnerConflictNotice } from '../hosts/AutomationOwnerConflictNotice'
 import type { AutomationActionNotice } from '../hosts/automation-row-action-dispatch'
@@ -24,11 +20,10 @@ import {
   isAutomationRunHistoryArrowKey,
   shouldHandleAutomationRunHistoryKey
 } from './automation-run-history-keyboard-navigation'
-import { useIntlLocale, useTranslate } from '@/i18n/use-translate'
+import { useTranslate } from '@/i18n/use-translate'
 
 // Base height covers date/workspace/padding; only folded occurrence text adds a line.
 const RUN_ROW_HEIGHT_PX = 57
-const RUN_ROW_OCCURRENCE_LINE_PX = 20
 const RUN_ROW_OVERSCAN = 10
 // Seed viewport geometry because first paint and happy-dom report zero height, which would mount no rows.
 const RUNS_VIEWPORT_INITIAL_RECT = { width: 1024, height: 600 }
@@ -70,7 +65,6 @@ export function AutomationRunHistory({
   onOpenRun
 }: AutomationRunHistoryProps): React.JSX.Element {
   const t = useTranslate()
-  const intlLocale = useIntlLocale()
   const containerRef = React.useRef<HTMLDivElement>(null)
   const scrollRef = useRef<HTMLDivElement>(null)
   const headerRef = useRef<HTMLDivElement>(null)
@@ -96,7 +90,7 @@ export function AutomationRunHistory({
       const run = runs[index]
       // Check folding without formatting labels/dates for every unmounted run.
       return run && isAutomationRunFolded(run)
-        ? RUN_ROW_HEIGHT_PX + RUN_ROW_OCCURRENCE_LINE_PX
+        ? RUN_ROW_HEIGHT_PX + AUTOMATION_RUN_OCCURRENCE_LINE_PX
         : RUN_ROW_HEIGHT_PX
     },
     [runs]
@@ -115,7 +109,8 @@ export function AutomationRunHistory({
     getItemKey: getRunRowKey,
     scrollMargin,
     // Inset top-aligned rows below the sticky header.
-    scrollPaddingStart: scrollMargin
+    scrollPaddingStart: scrollMargin,
+    useFlushSync: false
   })
 
   useRevealAutomationRun(
@@ -262,15 +257,6 @@ export function AutomationRunHistory({
                 return null
               }
               const runWorktree = run.workspaceId ? (worktreeMap.get(run.id) ?? null) : null
-              const workspaceLabel = getAutomationRunWorkspaceDisplay(
-                {
-                  run,
-                  worktree: runWorktree
-                },
-                t
-              )
-              const usageLabel = getAutomationUsageStatusLabel(run.usage, t, intlLocale)
-              const occurrenceLabel = automationRunOccurrenceLabel(run, t, intlLocale)
               return (
                 <div
                   key={virtualRow.key}
@@ -297,27 +283,7 @@ export function AutomationRunHistory({
                       onOpenRun(run)
                     }}
                   >
-                    <AutomationRunIdentityCell
-                      run={run}
-                      extra={
-                        // The row's own date is the first occurrence; only this line says it recurred.
-                        occurrenceLabel ? (
-                          <div
-                            data-testid="automation-run-occurrences"
-                            className="mt-1 truncate text-xs text-foreground"
-                          >
-                            {occurrenceLabel}
-                          </div>
-                        ) : null
-                      }
-                    />
-                    <AutomationRunResultCell status={run.status} />
-                    <AutomationRunWorkspaceCell display={workspaceLabel} />
-                    <AutomationRunSpendCell
-                      estimatedCostUsd={run.usage?.estimatedCostUsd}
-                      usageKnown={run.usage?.status === 'known'}
-                      title={usageLabel}
-                    />
+                    <AutomationRunTableCells run={run} worktree={runWorktree} />
                   </button>
                 </div>
               )

@@ -1,33 +1,27 @@
-import { isQuietBotResult, quietBotSaysNothingToReport } from '../../../bot-quiet-result'
+import {
+  isQuietBotResult,
+  mayEndAsQuietMarker,
+  quietBotSaysNothingToReport
+} from '../../../bot-quiet-result'
 import { isAgentSessionReplyBoundary } from '../../../agent-session/journal/agent-session-reply-boundary'
 import {
   extendTaskTeardown,
   type TaskTeardownSuffix
 } from '../../../agent-session/requests/turn-reply-task-teardown'
 import { isNativeChatOrcaCard } from '../../native-chat-orca-card'
+import { isNativeChatAskCall } from '../../input/questions/native-chat-ask-row'
 import { nativeChatRowRunsPullRequestCreate } from '../../tools/native-chat-opened-pull-requests'
 import {
   pairNativeChatToolResults,
   type NativeChatToolPairing
 } from '../../tools/native-chat-tool-pairing'
 import { isTextBlock, type NativeChatMessage } from '../../native-chat-types'
-import { deriveNativeChatRowContent } from '../row-content/native-chat-row-content'
+import {
+  deriveNativeChatRowContent,
+  nativeChatRowRendersContent
+} from '../row-content/native-chat-row-content'
+import { fromOtherAgent, opensWithoutAsking } from './native-chat-turn-opened-without-asking'
 import type { NativeChatTurnStatus } from './native-chat-turn-status'
-
-function fromOtherAgent(message: NativeChatMessage): boolean {
-  return message.role === 'user' && message.from !== undefined
-}
-
-/** A row that opened the turn for the agent rather than a person typing to it: a hidden card answer,
- *  Orca's own notice, another agent's message (item, worker or chat mail) or an automation's run. */
-function opensWithoutAsking(message: NativeChatMessage): boolean {
-  return (
-    message.orcaNotice === 'card-answer' ||
-    message.orcaNotice === 'bot-created' ||
-    message.automationRun !== undefined ||
-    fromOtherAgent(message)
-  )
-}
 
 /** A row a quiet turn still draws: Orca's cards, another agent's message and the automation run. */
 function staysInQuietTurn(message: NativeChatMessage): boolean {
@@ -48,6 +42,8 @@ function settledQuietly(status: NativeChatTurnStatus | undefined): boolean {
 type QuietTurnRow = {
   openedPullRequest: boolean
   hasImages: boolean
+  hasTools: boolean
+  hasVisibleOutput: boolean
   reply: 'marker' | 'prose' | undefined
 }
 const quietTurnRows = new WeakMap<NativeChatMessage, QuietTurnRow>()
@@ -63,6 +59,18 @@ function readQuietTurnRow(message: NativeChatMessage): QuietTurnRow {
   const facts: QuietTurnRow = {
     openedPullRequest: nativeChatRowRunsPullRequestCreate(message),
     hasImages: content?.hasImages ?? false,
+    hasTools: (content?.tools.length ?? 0) > 0,
+    hasVisibleOutput: message.blocks.some(
+      (block) =>
+        isNativeChatAskCall(block) ||
+        (block.type === 'tool-call' && (block.mcpApp !== undefined || block.state === 'failed')) ||
+        (block.type === 'tool-result' && block.isError === true) ||
+        block.type === 'background-task' ||
+        block.type === 'subagent-group' ||
+        (message.role === 'system' &&
+          block.type === 'text' &&
+          (block.tone === 'error' || block.failure !== undefined))
+    ),
     reply: isQuietBotResult(words) ? 'marker' : words.trim() ? 'prose' : undefined
   }
   quietTurnRows.set(message, facts)
@@ -157,51 +165,61 @@ function turnHasReportBeforeMarker(newestFirst: readonly NativeChatMessage[]): b
   return checkStep()
 }
 
-/** Settled turns that ended with only the quiet marker and that no person typed into. Their rows,
- *  "Worked for" bar and "Nothing to report" don't draw; what opened them (mail, an automation run)
- *  and the cards Orca drew during them (item changes, started workers) still do. A turn that ran a
- *  PR create command draws, as does one `keepsTurn` keeps for what else it left, such as a diff. A
- *  failed, interrupted or unconfirmed turn, and one holding someone's message (typed, steered in, or a connector
- *  delivery), draw. */
+/** Settled turns that ended with only the quiet marker (or, in a bot chat, ran only tools with no
+ *  text or visible output) and that no person typed into. Their rows, "Worked for" bar and
+ *  "Nothing to report" don't draw; what opened them (mail, an automation run) and the cards Orca
+ *  drew during them (item changes, started workers) still do. A turn that ran a PR create command
+ *  draws, as does one `keepsTurn` keeps for what else it left, such as a diff. A failed,
+ *  interrupted or unconfirmed turn, and one holding someone's message (typed, steered in, or a
+ *  connector delivery), draw. */
 export function nativeChatQuietTurns(
   rows: readonly NativeChatMessage[],
   turnKeys: readonly (string | undefined)[],
   completedByTurn: Readonly<Record<string, NativeChatTurnStatus>>,
-  keepsTurn: (turnKey: string) => boolean
+  keepsTurn: (turnKey: string) => boolean,
+  { botChat = false }: { botChat?: boolean } = {}
 ): { rows: ReadonlySet<number>; turns: ReadonlySet<string> } {
-  const asked = new Set<string>()
-  const openedPullRequest = new Set<string>()
+  const excluded = new Set<string>()
   const markerEnds = new Set<string>()
-  const showedImage = new Set<string>()
+  const usedTools = new Set<string>()
+  const notSilentToolOnly = new Set<string>()
   rows.forEach((message, index) => {
     const key = turnKeys[index]
     if (key === undefined) {
       return
     }
-    if (message.role === 'user' && !opensWithoutAsking(message)) {
-      asked.add(key)
-    }
     const facts = readQuietTurnRow(message)
-    if (facts.openedPullRequest) {
-      openedPullRequest.add(key)
+    if (
+      (message.role === 'user' && !opensWithoutAsking(message)) ||
+      facts.openedPullRequest ||
+      facts.hasImages
+    ) {
+      excluded.add(key)
     }
-    if (facts.hasImages) {
-      showedImage.add(key)
+    if (facts.hasTools) {
+      usedTools.add(key)
+    }
+    if (facts.hasVisibleOutput || message.orcaNotice === 'bot-created') {
+      notSilentToolOnly.add(key)
     }
     if (facts.reply === 'marker') {
       markerEnds.add(key)
     } else if (facts.reply === 'prose') {
       markerEnds.delete(key)
+      notSilentToolOnly.add(key)
     }
   })
+  const candidates = new Set(markerEnds)
+  if (botChat) {
+    for (const key of usedTools) {
+      if (!notSilentToolOnly.has(key)) {
+        candidates.add(key)
+      }
+    }
+  }
   const turns = new Set(
-    [...markerEnds].filter(
-      (key) =>
-        settledQuietly(completedByTurn[key]) &&
-        !asked.has(key) &&
-        !openedPullRequest.has(key) &&
-        !showedImage.has(key) &&
-        !keepsTurn(key)
+    [...candidates].filter(
+      (key) => settledQuietly(completedByTurn[key]) && !excluded.has(key) && !keepsTurn(key)
     )
   )
   const byTurn = new Map<string, NativeChatMessage[]>()
@@ -211,6 +229,7 @@ export function nativeChatQuietTurns(
     if (
       key === undefined ||
       !turns.has(key) ||
+      !markerEnds.has(key) ||
       (row?.role !== 'assistant' && !isAgentSessionReplyBoundary(row))
     ) {
       continue
@@ -257,7 +276,7 @@ function deriveDrawsOnlyQuietMarker(message: NativeChatMessage): boolean {
 
 const markerOnlyRows = new WeakMap<NativeChatMessage, boolean>()
 
-function drawsOnlyQuietMarker(message: NativeChatMessage): boolean {
+export function drawsOnlyQuietMarker(message: NativeChatMessage): boolean {
   let markerOnly = markerOnlyRows.get(message)
   if (markerOnly === undefined) {
     markerOnly = deriveDrawsOnlyQuietMarker(message)
@@ -268,8 +287,44 @@ function drawsOnlyQuietMarker(message: NativeChatMessage): boolean {
 
 const NO_ROWS: ReadonlySet<number> = new Set()
 
-/** Marker-only bot answers take no row, so they never split a tool run; a settled turn's last may
- *  still read "Nothing to report". */
+/** Longer than a marker gets in practice, so a longer reply is ruled out unread. */
+const MAX_DRESSED_MARKER = 64
+
+/** Whether a reply's whole text may still become the quiet marker. */
+export function nativeChatReplyMayEndQuiet({ role, blocks }: NativeChatMessage): boolean {
+  return (
+    role === 'assistant' &&
+    blocks.every((block) => isTextBlock(block) && block.text.length <= MAX_DRESSED_MARKER) &&
+    mayEndAsQuietMarker(deriveNativeChatRowContent(blocks).markdown)
+  )
+}
+
+/** The reply being written while it may still become the marker, or -1. Anything of the turn's drawn
+ *  after it (another reply, a notice) means it ended or may have, so it draws; so does a thought,
+ *  unless the reply already is the whole marker. */
+function heldReply(
+  rows: readonly NativeChatMessage[],
+  working: (index: number) => boolean
+): number {
+  const newest = rows.findLastIndex(
+    (row) =>
+      row.role === 'assistant' ||
+      isAgentSessionReplyBoundary(row) ||
+      (row.role !== 'user' &&
+        row.role !== 'reasoning' &&
+        !isNativeChatOrcaCard(row) &&
+        nativeChatRowRendersContent(row.blocks))
+  )
+  if (newest === -1 || !working(newest) || !nativeChatReplyMayEndQuiet(rows[newest]!)) {
+    return -1
+  }
+  const ended = rows.slice(newest + 1).some((row) => row.role === 'reasoning')
+  return ended && !drawsOnlyQuietMarker(rows[newest]!) ? -1 : newest
+}
+
+/** Replies that take no row, so they leave no gap and never split a tool run: in any chat the one
+ *  still held back, in a bot's also marker-only answers, of which a settled turn's last may still
+ *  read "Nothing to report". */
 export function nativeChatUndrawnQuietAnswers(
   rows: readonly NativeChatMessage[],
   turnKeys: readonly (string | undefined)[],
@@ -277,7 +332,18 @@ export function nativeChatUndrawnQuietAnswers(
     automationTurns: ReadonlySet<string>
     actingTurns: ReadonlySet<string>
     working: (index: number) => boolean
+    botAnswers: boolean
   }
+): ReadonlySet<number> {
+  const held = heldReply(rows, turns.working)
+  const quiet = turns.botAnswers ? undrawnBotAnswers(rows, turnKeys, turns) : NO_ROWS
+  return held === -1 || quiet.has(held) ? quiet : new Set([...quiet, held])
+}
+
+function undrawnBotAnswers(
+  rows: readonly NativeChatMessage[],
+  turnKeys: readonly (string | undefined)[],
+  turns: Parameters<typeof nativeChatUndrawnQuietAnswers>[2]
 ): ReadonlySet<number> {
   const markerOnly = rows.flatMap((message, index) =>
     drawsOnlyQuietMarker(message) ? [index] : []

@@ -1,8 +1,15 @@
+import { hash } from 'node:crypto'
 import process from 'node:process'
 import { pathToFileURL } from 'node:url'
 import { transformSync } from 'oxc-transform-react'
 import ts from 'typescript-api'
-import { readTrackedSources, runCountRatchet } from '../../ratchet-baseline/ratchet-baseline.mjs'
+import { analysisSignature } from '../../clone-result-cache/analysis-signature.mjs'
+import { openCloneResultCache } from '../../clone-result-cache/clone-result-cache.mjs'
+import {
+  describeCounts,
+  readTrackedSources,
+  runStrictCheck
+} from '../../ratchet-baseline/ratchet-baseline.mjs'
 import {
   evaluatesDuringRender,
   isShadowed,
@@ -29,13 +36,6 @@ import {
 // (or through a helper that does) keeps the old scheme or language after a switch.
 
 const SCAN_ROOTS = ['mobile/app', 'mobile/src', 'mobile/web-entry']
-const BASELINE_PATH = 'config/mobile-react-compiler-hazard-baseline.txt'
-const COMMAND = 'pnpm check:mobile-react-compiler-hazard-ratchet'
-const HEADER = [
-  '# Mobile render-path reads of module theme/language state and React Compiler hazards, per file.',
-  '# This is a RATCHET: counts may only go DOWN. Read useMobileColors(), useThemedStyles(),',
-  `# useMobileTranslation(), useMobileUiLocale() during render. Prune after a fix: ${COMMAND} --prune`
-]
 const LIVE_MODULES = new Map([
   ['mobile/src/i18n/mobile-i18n', ['translate', 'getMobileUiLocale']],
   ['mobile/src/theme/mobile-theme', ['getMobileColorScheme', 'getMobilePalette']]
@@ -307,10 +307,30 @@ function memoizedHookCalls(rel, text) {
   return findMemoizedHookCalls(rel, code).length
 }
 
+/** The hazards, skipping the analysis when these exact sources already had none. */
 export function collectMobileReactCompilerHazards(root = process.cwd()) {
-  const parsed = [...readTrackedSources(root, SCAN_ROOTS, isScannedMobilePath)].map(
-    ([rel, text]) => ({ rel, sf: parseSource(rel, text) })
-  )
+  const sources = readTrackedSources(root, SCAN_ROOTS, isScannedMobilePath)
+  const passes = openCloneResultCache(root, {
+    name: 'mobile-react-compiler-passes',
+    disableVariable: 'ORCA_MOBILE_COMPILER_PASSES',
+    signature: () =>
+      analysisSignature(import.meta.filename, ['typescript-api', 'oxc-transform-react']),
+    maxEntries: 200
+  })
+  const key = hash('sha256', JSON.stringify([...sources]))
+  if (passes.get(key)) {
+    return new Map()
+  }
+  const counts = countHazards(sources)
+  if (counts.size === 0) {
+    passes.set(key, true)
+    passes.save()
+  }
+  return counts
+}
+
+function countHazards(sources) {
+  const parsed = [...sources].map(([rel, text]) => ({ rel, sf: parseSource(rel, text) }))
   // Exported wrappers per module, iterated until no module gains one.
   const wrappersByModule = new Map()
   const liveNames = new Map()
@@ -368,29 +388,25 @@ export function collectMobileReactCompilerHazards(root = process.cwd()) {
   return counts
 }
 
-export function main(root = process.cwd(), arg = undefined) {
-  return runCountRatchet(
-    {
-      name: 'mobile-react-compiler-hazard',
-      baselinePath: BASELINE_PATH,
-      header: HEADER,
-      collect: collectMobileReactCompilerHazards,
-      unit: 'React Compiler hazard(s): render-path theme/language reads, unread memo deps, components called as functions in render, writes into a prop or hook argument, or hook calls the compiler caches',
-      fix: [
-        'Read the hook in the component and pass it down: useMobileColors() for colors,',
-        'useThemedStyles(sheet) for styles, useMobileTranslation() for t, useMobileUiLocale()',
-        'for the locale, useMobileColorScheme() for the scheme. A memo dep the callback never',
-        'reads: recomputeOn([dep], () => ...) from mobile/src/hooks/recompute-on.',
-        'A component called as a function, also through an alias or a helper: render it as JSX.',
-        'A prop or hook argument written during render (Object.assign(model, ...), model.x = ...): return { ...model, ... }.',
-        'A hook called inside an array literal: call it in its own statement.'
-      ]
-    },
-    root,
-    arg
-  )
+export function main(root = process.cwd()) {
+  return runStrictCheck({
+    name: 'mobile-react-compiler-hazard',
+    violations: describeCounts(
+      collectMobileReactCompilerHazards(root),
+      'React Compiler hazard(s): render-path theme/language reads, unread memo deps, components called as functions in render, writes into a prop or hook argument, or hook calls the compiler caches'
+    ),
+    fix: [
+      'Read the hook in the component and pass it down: useMobileColors() for colors,',
+      'useThemedStyles(sheet) for styles, useMobileTranslation() for t, useMobileUiLocale()',
+      'for the locale, useMobileColorScheme() for the scheme. A memo dep the callback never',
+      'reads: recomputeOn([dep], () => ...) from mobile/src/hooks/recompute-on.',
+      'A component called as a function, also through an alias or a helper: render it as JSX.',
+      'A prop or hook argument written during render (Object.assign(model, ...), model.x = ...): return { ...model, ... }.',
+      'A hook called inside an array literal: call it in its own statement.'
+    ]
+  })
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
-  process.exit(main(process.cwd(), process.argv[2]))
+  process.exit(main())
 }

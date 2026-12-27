@@ -1,3 +1,4 @@
+import { useSubmitAttempt, useFieldError } from '@/components/ui/field-error'
 import React, { useCallback, useId, useRef, useState } from 'react'
 import {
   Dialog,
@@ -59,9 +60,12 @@ export function ProjectGroupNameDialog({
     }
   }
 
+  const [attempted, setAttempted] = useSubmitAttempt(open)
+  const nameError = useFieldError(attempted && !trimmedName)
   const handleSubmit = useCallback(
     async (event?: React.FormEvent<HTMLFormElement>) => {
       event?.preventDefault()
+      setAttempted(true)
       if (!trimmedName || submitting) {
         return
       }
@@ -78,7 +82,7 @@ export function ProjectGroupNameDialog({
         }
       }
     },
-    [onOpenChange, onSubmit, submitting, trimmedName]
+    [onOpenChange, onSubmit, submitting, trimmedName, setAttempted]
   )
 
   return (
@@ -104,27 +108,18 @@ export function ProjectGroupNameDialog({
             <Input
               id={inputId}
               ref={inputRef}
+              {...nameError.props}
               value={name}
               onChange={(event) => setName(event.target.value)}
               className="h-8 text-xs"
             />
+            {nameError.hint}
           </div>
           <DialogFooter>
-            <Button
-              type="button"
-              variant="outline"
-              size="sm"
-              className="text-xs"
-              onClick={() => onOpenChange(false)}
-            >
+            <Button type="button" variant="outline" size="sm" onClick={() => onOpenChange(false)}>
               {t('auto.components.sidebar.ProjectGroupNameDialog.d99a034073', 'Cancel')}
             </Button>
-            <Button
-              type="submit"
-              size="sm"
-              className="text-xs"
-              disabled={!trimmedName || submitting}
-            >
+            <Button type="submit" size="sm" disabled={submitting}>
               {submitting
                 ? t('auto.components.sidebar.ProjectGroupNameDialog.4a64e78822', 'Saving...')
                 : confirmLabel}

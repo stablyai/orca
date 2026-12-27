@@ -21,7 +21,7 @@ import {
   ORPHANED_WORKTREE_DIRECTORY_MESSAGE
 } from './worktree-removal-safety'
 import { CLIENT_REMOVAL_HOME } from './worktree-removal-home-guard'
-import { renameDirectoryToWorktreeTrash } from './worktree-trash'
+import { renameDirectoryToWorktreeTrash } from './worktree-trash-rename'
 import { throwIfSignalAborted } from '../../../shared/concurrency/abort-signal-reason'
 
 export async function cleanupLocalOrphanedWorktreeDirectory(

@@ -3,6 +3,8 @@ import {
   parseExecutionHostId,
   type ExecutionHostId
 } from '../../../../../shared/execution-host/execution-host'
+import { clearPendingBrowserActivity } from './frame-drawn-browser-activity'
+import { clearPendingFrameDrawnFollowsForEnvironment } from './frame-drawn-follow-intent'
 
 // Why one source per workspace: frames and the mirror writing the same tree would fight.
 const frameDrawnWorktreeIdsByEnvironment = new Map<string, ReadonlySet<string>>()
@@ -19,7 +21,14 @@ export function setFrameDrawnServerWorkspaces(
 ): void {
   if (worktreeIds.size === 0) {
     frameDrawnWorktreeIdsByEnvironment.delete(environmentId)
+    clearPendingBrowserActivity(environmentId)
+    clearPendingFrameDrawnFollowsForEnvironment(environmentId)
     return
+  }
+  for (const id of frameDrawnWorktreeIdsByEnvironment.get(environmentId) ?? []) {
+    if (!worktreeIds.has(id)) {
+      clearPendingBrowserActivity(environmentId, id)
+    }
   }
   frameDrawnWorktreeIdsByEnvironment.set(environmentId, new Set(worktreeIds))
 }
@@ -40,6 +49,18 @@ export function frameDrawnServerWorkspaceIds(
   environmentId: string
 ): ReadonlySet<string> | undefined {
   return frameDrawnWorktreeIdsByEnvironment.get(environmentId)
+}
+
+/** Drawn from this server's frames now; tabs only this computer holds can keep its groups alone. */
+export function drawsServerWorkspaceFrames(
+  groupsByWorktree: Readonly<Record<string, unknown>> | undefined,
+  environmentId: string,
+  worktreeId: string
+): boolean {
+  return (
+    groupsByWorktree?.[worktreeId] !== undefined &&
+    frameDrawnWorktreeIdsByEnvironment.get(environmentId)?.has(worktreeId) === true
+  )
 }
 
 export function isFrameDrawnServerWorkspace(environmentId: string, worktreeId: string): boolean {

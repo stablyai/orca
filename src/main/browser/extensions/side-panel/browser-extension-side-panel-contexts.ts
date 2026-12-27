@@ -1,5 +1,5 @@
 import { z } from 'zod'
-import { lazyZodSchema } from '../../../../shared/schema/lazy-zod-schema'
+import { lazyZodSchema } from '#shared/schema/lazy-zod-schema'
 import { getBrowserExtensionDocumentId } from '../tabs-and-windows/browser-extension-document-ids'
 import { findBrowserExtensionSidePanels } from './browser-extension-side-panel-host'
 

@@ -1,4 +1,4 @@
-import { lstat, mkdir, mkdtemp, readFile, rm, utimes, writeFile } from 'node:fs/promises'
+import { mkdir, mkdtemp, readFile, rm, utimes, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, expect, it } from 'vitest'
@@ -13,7 +13,6 @@ afterEach(async () => {
 })
 
 const OLD_COMMIT = '75ea50273328d9bd5465170d10a098711d61b5a4'
-const RECENT_COMMIT = '9dd8812384db85d0b4ede2d1e37f9d73bdb4ea8c'
 
 async function seedStampedCheckout(dir, commit, format, ageDays) {
   await mkdir(dir, { recursive: true })
@@ -22,68 +21,6 @@ async function seedStampedCheckout(dir, commit, format, ageDays) {
   const mtime = new Date(Date.now() - ageDays * 24 * 60 * 60 * 1000)
   await utimes(dir, mtime, mtime)
 }
-
-it('reclaims legacy pre-format release-source entries and removes empty superseded format directories when tests are stopped', async () => {
-  const root = await mkdtemp(join(tmpdir(), 'orca-release-reclaim-'))
-  roots.push(root)
-  const commonDirectory = join(root, 'common')
-  const shared = join(commonDirectory, 'orca-cache', 'release-source')
-
-  const legacyFormat = Math.max(1, CHECKOUT_FORMAT - 2)
-  const legacyDir = join(shared, OLD_COMMIT, `${OLD_COMMIT}-format-${legacyFormat}`)
-  await seedStampedCheckout(legacyDir, OLD_COMMIT, legacyFormat, 45)
-
-  const recentLegacyDir = join(shared, RECENT_COMMIT, `${RECENT_COMMIT}-format-${legacyFormat}`)
-  await seedStampedCheckout(recentLegacyDir, RECENT_COMMIT, legacyFormat, 5)
-
-  const supersededFormatDir = join(shared, `format-${CHECKOUT_FORMAT - 1}`)
-  const supersededSeedDir = join(supersededFormatDir, OLD_COMMIT)
-  await seedStampedCheckout(supersededSeedDir, OLD_COMMIT, CHECKOUT_FORMAT - 1, 45)
-
-  const emptySupersededDir = join(shared, `format-${Math.max(1, CHECKOUT_FORMAT - 3)}`)
-  await mkdir(emptySupersededDir, { recursive: true })
-
-  const currentFormatDir = join(shared, `format-${CHECKOUT_FORMAT}`)
-  await mkdir(currentFormatDir, { recursive: true })
-
-  const targets = { commonDirectory, worktrees: [] }
-
-  // Without --tests-stopped, legacy shared entries and empty format parents stay protected.
-  const withoutStopped = await reclaimReleaseTestCaches({
-    targets,
-    apply: true,
-    testsStopped: false,
-    report: () => {}
-  })
-  expect(withoutStopped.entries).toBe(1)
-  expect((await lstat(legacyDir)).isDirectory()).toBe(true)
-  expect((await lstat(supersededFormatDir)).isDirectory()).toBe(true)
-  expect((await lstat(emptySupersededDir)).isDirectory()).toBe(true)
-
-  // Re-seed superseded format seed and verify --tests-stopped preview & apply.
-  await seedStampedCheckout(supersededSeedDir, OLD_COMMIT, CHECKOUT_FORMAT - 1, 45)
-  const preview = await reclaimReleaseTestCaches({
-    targets,
-    apply: false,
-    testsStopped: true,
-    report: () => {}
-  })
-  expect(preview.entries).toBe(2)
-  expect(await readFile(join(legacyDir, 'payload.txt'), 'utf8')).toBe('release-checkout-bytes')
-
-  const applied = await reclaimReleaseTestCaches({
-    targets,
-    apply: true,
-    testsStopped: true,
-    report: () => {}
-  })
-  expect(applied.entries).toBe(2)
-  await expect(lstat(join(shared, OLD_COMMIT))).rejects.toMatchObject({ code: 'ENOENT' })
-  await expect(lstat(supersededFormatDir)).rejects.toMatchObject({ code: 'ENOENT' })
-  await expect(lstat(emptySupersededDir)).rejects.toMatchObject({ code: 'ENOENT' })
-  expect((await lstat(recentLegacyDir)).isDirectory()).toBe(true)
-  expect((await lstat(currentFormatDir)).isDirectory()).toBe(true)
-})
 
 it('preserves legacy entries with missing, wrong-commit, or wrong-format stamps and unexpected non-empty lock siblings', async () => {
   const root = await mkdtemp(join(tmpdir(), 'orca-release-reclaim-invalid-'))

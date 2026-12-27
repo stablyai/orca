@@ -1,7 +1,8 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { toast } from 'sonner'
+import { useStatusAnnouncement } from '@/hooks/use-status-announcement'
 import { useMountedRef } from '@/hooks/useMountedRef'
-import { useAppStore } from '@/store'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import type { RuntimeAccessGrant } from '../../../../../../shared/remote-runtime/host-catalog/runtime-access-grants'
 import { Label } from '../../../ui/label'
 import { RuntimeAccessGrantList } from './RuntimeAccessGrantList'
@@ -43,14 +44,16 @@ export function RuntimePairingUrlGenerator({
   onAccessGrantRevoked
 }: RuntimePairingUrlGeneratorProps): React.JSX.Element {
   const t = useTranslate()
-  const [networkInterfaces, setNetworkInterfaces] = useState<{ name: string; address: string }[]>(
-    []
-  )
+  const { announce, statusRegion } = useStatusAnnouncement()
+  const [networkInterfaces, setNetworkInterfaces] = useState<
+    { name: string; address: string; tailscale?: boolean }[]
+  >([])
   const [selectedAddress, setSelectedAddress] = useState(runtimePairingLinkCache.selectedAddress)
   const [intent, setIntent] = useState<RuntimePairingIntent>(runtimePairingLinkCache.intent)
   const [generatedAddress, setGeneratedAddress] = useState<string | null>(
     runtimePairingLinkCache.generatedAddress
   )
+  const [generatedReach, setGeneratedReach] = useState(runtimePairingLinkCache.generatedReach)
   const [runtimePairingUrl, setRuntimePairingUrl] = useState<string | null>(
     runtimePairingLinkCache.runtimePairingUrl
   )
@@ -68,8 +71,8 @@ export function RuntimePairingUrlGenerator({
   const mountedRef = useMountedRef()
   const { copiedTarget, copyGeneratedUrl, setContainerNode } = useRuntimePairingUrlCopy(mountedRef)
   const updateSettings = appStoreActions.updateSettings
-  const chosenInterface = useAppStore((state) =>
-    readRuntimePairingInterface(state.settings?.runtimePairingInterface)
+  const chosenInterface = useAppStoreKey('settings', (settings) =>
+    readRuntimePairingInterface(settings?.runtimePairingInterface)
   )
 
   const loadNetworkInterfaces = useCallback(
@@ -143,12 +146,14 @@ export function RuntimePairingUrlGenerator({
       setWebClientUrl(null)
       setRuntimePairingDeviceId(null)
       setGeneratedAddress(null)
+      setGeneratedReach(null)
       setExpiresAt(null)
     }
   }
 
   const generateRuntimePairingUrl = async (): Promise<void> => {
     const address = selectedAddress.trim()
+    const reach = runtimePairingReachForIntent(intent)
     runtimePairingLinkCache.selectedAddress = address
     setSelectedAddress(address)
     if (intent === 'custom') {
@@ -160,7 +165,7 @@ export function RuntimePairingUrlGenerator({
         address,
         rotate: true,
         // Send declared reach with the address; loopback alone cannot distinguish local-only intent from a tunnel frontend.
-        reach: runtimePairingReachForIntent(intent)
+        reach
       })
       if (!result.available) {
         clearGeneratedUrls()
@@ -178,6 +183,7 @@ export function RuntimePairingUrlGenerator({
       }
       cacheGeneratedRuntimePairingLink({
         address,
+        reach,
         pairingUrl: result.pairingUrl,
         webClientUrl: result.webClientUrl,
         deviceId: result.deviceId,
@@ -188,11 +194,12 @@ export function RuntimePairingUrlGenerator({
         setWebClientUrl(result.webClientUrl)
         setRuntimePairingDeviceId(result.deviceId)
         setGeneratedAddress(address)
+        setGeneratedReach(reach)
         setExpiresAt(result.expiresAt ?? null)
       }
       await loadRuntimeAccessGrants()
       if (mountedRef.current) {
-        toast.success(
+        announce(
           result.webClientUrl
             ? t(
                 'auto.components.settings.RuntimePairingUrlGenerator.6dd594a507',
@@ -335,6 +342,7 @@ export function RuntimePairingUrlGenerator({
 
   return (
     <div ref={setContainerNode} className={containerClassName}>
+      {statusRegion}
       {showHeader ? (
         <div className="space-y-1">
           <Label id="runtime-share-server-label">
@@ -364,6 +372,7 @@ export function RuntimePairingUrlGenerator({
           runtimePairingUrl={runtimePairingUrl}
           copiedTarget={copiedTarget}
           generatedAddress={generatedAddress}
+          generatedReach={generatedReach}
           grantRemoved={grantStatus === 'removed'}
           linkExpiry={linkExpiry}
           onIntentChange={updateIntent}

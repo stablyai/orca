@@ -1,4 +1,4 @@
-import { useAppStore } from '@/store'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { withWorkspaceActivityStamps } from '@/store/slices/worktrees/session/workspace-activity-stamps'
 import { composeWorktreeHostIdentity } from '../../../../../../shared/worktree/host-qualified-identity'
 import { ArrowRight, Layers } from 'lucide-react'
@@ -67,8 +67,8 @@ function LinkedWorkspaceItems({
   workspaces: readonly Worktree[]
   onOpenWorkspace: (workspace: Worktree) => void
 }): React.JSX.Element {
-  const worktreeActivityStamps = useAppStore((s) => s.worktreeActivityStamps)
-  const folderActivityStamps = useAppStore((s) => s.folderActivityStamps)
+  const worktreeActivityStamps = useAppStoreKey('worktreeActivityStamps')
+  const folderActivityStamps = useAppStoreKey('folderActivityStamps')
   const ordered = withWorkspaceActivityStamps(workspaces, {
     worktreeActivityStamps,
     folderActivityStamps
