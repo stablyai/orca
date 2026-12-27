@@ -3,6 +3,7 @@ import type { OrchestrationWorkerReadResult } from '../../../shared/orchestratio
 import { formatWorkerTranscriptMessage } from '../../../shared/native-chat/transcript/worker-transcript-text'
 import { stripAnsiEscapeSequences } from '../../../shared/terminal/protocol/escape/ansi-escape-sequences'
 import { toSafeDisplayLine } from '../../../shared/text/display-text-safety'
+import { escapeTerminalControlCharacters } from '#shared/terminal/output/terminal-control-character-escape'
 
 export type LegacyWorkerReadResult = {
   dispatchId: string
@@ -53,9 +54,10 @@ export function formatWorkerStart(value: WorkerStartReceipt): string {
     lines.push(`Created workspace: ${workspace}${baseRef ? ` (from ${baseRef})` : ''}`)
     const repositories = createdWorktreeRepositories(value.effects)
     if (repositories) {
-      lines.push(
-        `Repositories: ${repositories.map((repo) => (repo.baseRef ? `${repo.name} (from ${repo.baseRef})` : repo.name)).join(', ')}`
+      const names = repositories.map((repo) =>
+        repo.baseRef ? `${repo.name} (from ${repo.baseRef})` : repo.name
       )
+      lines.push(escapeTerminalControlCharacters(`Repositories: ${names.join(', ')}`, true))
     }
   }
   if (value.lastError) {
