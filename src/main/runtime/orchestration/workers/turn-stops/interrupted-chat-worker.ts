@@ -36,7 +36,7 @@ export function workerRestartChats(
     deps: { store, journalDatabase }
   } = host
   const closedFence = (root: string): number | undefined => {
-    if (!store.isSessionExplicitlyClosed(root)) {
+    if (store.readOnly || !store.isSessionExplicitlyClosed(root)) {
       return undefined
     }
     const live = resolveLineageRunningSession({ getRecord: store.getConversation }, root)
