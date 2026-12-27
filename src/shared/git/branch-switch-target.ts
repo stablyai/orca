@@ -4,7 +4,6 @@ export type BranchSwitchCreation = { kind: 'new' } | { kind: 'remote'; startPoin
 export function isBranchNameValid(name: string): boolean {
   return (
     name.length > 0 &&
-    name !== '@' &&
     name !== 'HEAD' &&
     !name.startsWith('-') &&
     !name.startsWith('/') &&
