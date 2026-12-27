@@ -5,7 +5,7 @@
 // an open ask's context reads muted over the bold question and its reply rows, a Needs you tag by its name.
 // Answered, a one-question ask folds to "Answered <question>", which opens the whole comment again;
 // the owner's answer stays its own card.
-import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { ChevronRight, CircleAlert, CornerDownRight } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { useTranslate } from '@/i18n/use-translate'
@@ -149,11 +149,7 @@ export function BotItemCommentCard({
   )
   const { files } = botItemCommentFiles(typeof event.data.text === 'string' ? event.data.text : '')
   // The owner's mentions show as the box's chips; their routing notes are for the agent.
-  const ownerWords = event.actor.kind === 'owner' ? words : null
-  const ownerSent = useMemo(
-    () => (ownerWords === null ? null : splitAgentReferenceNotes(ownerWords)),
-    [ownerWords]
-  )
+  const ownerSent = event.actor.kind === 'owner' ? splitAgentReferenceNotes(words) : null
   const viewerAccountId = useAppStoreKey(
     'orcaProfileAuthStatus',
     (orcaProfileAuthStatus) => orcaProfileAuthStatus?.cloud?.userId
