@@ -165,7 +165,9 @@ export function createWindowOwnershipAgentLaunchHandler(
           deps.reply({ requestId, ok: false, code: 'not_owner' })
           return
         }
-        if (!loaded) {
+        const { payload } = request
+        // The chat opener says why a worker's workspace is gone.
+        if (!loaded && !(payload.kind === 'foreground' && payload.action === 'view-worker')) {
           deps.reply({
             requestId,
             ok: false,
