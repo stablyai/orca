@@ -4,7 +4,7 @@ import {
   CONNECTOR_SOURCE_NAMES,
   type ConnectorSource
 } from '../../shared/connectors/external-conversation-link'
-import { redactPostText } from '../../shared/connectors/connector-post-redaction'
+import { redactPostText } from '#shared/connectors/connector-post-redaction'
 import {
   detectImageFileSignature,
   IMAGE_SIGNATURE_BYTES,
