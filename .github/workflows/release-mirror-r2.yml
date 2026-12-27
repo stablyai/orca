@@ -136,7 +136,7 @@ jobs:
         if: steps.pin-check.outputs.ready == 'true'
         run: |
           sudo apt-get update
-          sudo apt-get install -y --no-install-recommends createrepo-c rpm dpkg-dev apt-utils gnupg
+          sudo apt-get install -y --no-install-recommends createrepo-c rpm dpkg-dev apt-utils gnupg python3-yaml
 
       - name: Publish signed APT and RPM repositories
         if: steps.pin-check.outputs.ready == 'true'

@@ -92,6 +92,10 @@ cleanup() {
     set +e
     if [[ "$repo" == "apt" ]]; then
       restore_root_set APT "apt/dists/stable/InRelease" \
+        "apt/dists/stable/main/binary-amd64/Packages|text/plain; charset=utf-8" \
+        "apt/dists/stable/main/binary-amd64/Packages.gz|application/gzip" \
+        "apt/dists/stable/main/binary-arm64/Packages|text/plain; charset=utf-8" \
+        "apt/dists/stable/main/binary-arm64/Packages.gz|application/gzip" \
         "apt/dists/stable/Release|text/plain; charset=utf-8" \
         "apt/dists/stable/Release.gpg|application/pgp-signature" \
         "apt/dists/stable/InRelease|text/plain; charset=utf-8"
@@ -168,51 +172,49 @@ else
 fi
 
 python3 - "$VERSION" "$DL_DIR" "$MANIFEST_X64" "$DEB_AMD64" "$RPM_X64" "$MANIFEST_ARM64" "$DEB_ARM64" "$RPM_ARM64" <<'PY'
-import base64, hashlib, os, re, sys
+import base64, hashlib, os, sys, yaml
 ver, d = sys.argv[1], sys.argv[2]
+class StrictLoader(yaml.SafeLoader): pass
+def unique_map(loader, node, deep=False):
+    out = {}
+    for kn, vn in node.value:
+        k = loader.construct_object(kn, deep=deep)
+        if not isinstance(k, str) or not k or k in out:
+            raise ValueError(f"duplicate or empty key '{k}'")
+        out[k] = loader.construct_object(vn, deep=deep)
+    return out
+StrictLoader.add_constructor(yaml.resolver.BaseResolver.DEFAULT_MAPPING_TAG, unique_map)
 def parse_manifest(path):
-    top_seen, mver, items, in_f, cur = set(), None, [], False, None
-    for idx, raw in enumerate(open(path, encoding='utf-8'), 1):
-        line = raw.rstrip('\r\n')
-        if not line.strip() or line.lstrip().startswith('#'): continue
-        if not line[0].isspace():
-            if ':' not in line: sys.exit(f"{path}:{idx}: malformed YAML line")
-            k, v = (x.strip() for x in line.split(':', 1))
-            if not k or k in top_seen: sys.exit(f"{path}:{idx}: duplicate or empty key '{k}'")
-            top_seen.add(k); cur = None
-            if k == 'files':
-                if v: sys.exit(f"{path}:{idx}: 'files:' must not have a scalar value")
-                in_f = True
-            else:
-                in_f = False
-                if k == 'version': mver = v.strip("'\"")
-            continue
-        if not in_f: sys.exit(f"{path}:{idx}: unexpected indented line outside 'files:'")
-        s = line.strip()
-        if s.startswith('- '): cur = {}; items.append(cur); s = s[2:].strip()
-        elif s == '-': cur = {}; items.append(cur); continue
-        if cur is None or ':' not in s: sys.exit(f"{path}:{idx}: malformed files entry")
-        k, v = (x.strip() for x in s.split(':', 1)); v = v.strip("'\"")
-        if not k or k in cur: sys.exit(f"{path}:{idx}: duplicate or empty field '{k}' in files entry")
-        cur[k] = v
+    try:
+        with open(path, encoding='utf-8') as fh:
+            data = yaml.load(fh, Loader=StrictLoader)
+    except (yaml.YAMLError, ValueError) as exc:
+        sys.exit(f"{path}: invalid YAML manifest: {exc}")
+    if not isinstance(data, dict) or not isinstance(data.get('version'), str) or not isinstance(data.get('files'), list):
+        sys.exit(f"{path}: manifest must contain string 'version' and list 'files'")
     files = {}
-    for it in items:
-        base = os.path.basename(it.get('url', ''))
-        if not base or base in files: sys.exit(f"{path}: missing or duplicate url entry '{base}'")
+    for it in data['files']:
+        if not isinstance(it, dict) or not isinstance(it.get('url'), str):
+            sys.exit(f"{path}: malformed files entry")
+        base = os.path.basename(it['url'])
+        if not base or base in files:
+            sys.exit(f"{path}: missing or duplicate url entry '{base}'")
         files[base] = it
-    return mver, files
+    return data['version'], files
 for m, names in ((sys.argv[3], sys.argv[4:6]), (sys.argv[6], sys.argv[7:9])):
     mver, files = parse_manifest(os.path.join(d, m))
     if mver != ver: sys.exit(f"{m}: version '{mver}' != '{ver}'")
     for name in names:
         e = files.get(name) or sys.exit(f"{m}: missing entry for {name}")
-        if not re.fullmatch(r'[0-9]+', e.get('size', '')): sys.exit(f"{m}: invalid size for {name}")
+        sz, want = e.get('size'), e.get('sha512')
+        if type(sz) is not int or sz < 0: sys.exit(f"{m}: invalid size for {name}")
         p = os.path.join(d, name)
-        if os.path.getsize(p) != int(e['size']): sys.exit(f"{name}: size mismatch against {m}")
+        if os.path.getsize(p) != sz: sys.exit(f"{name}: size mismatch against {m}")
         h = hashlib.sha512()
         with open(p, 'rb') as f:
             for chunk in iter(lambda: f.read(1 << 20), b''): h.update(chunk)
-        if base64.b64encode(h.digest()).decode() != e.get('sha512', ''): sys.exit(f"{name}: sha512 mismatch against {m}")
+        if not isinstance(want, str) or base64.b64encode(h.digest()).decode() != want:
+            sys.exit(f"{name}: sha512 mismatch against {m}")
 PY
 
 # 2. Debian 12 dpkg compatibility guard: refuse any .zst member in .deb archives.
@@ -340,17 +342,45 @@ if [[ "$HAS_R2_CREDS" == "1" ]]; then
   fi
 fi
 
+inrelease_sha256() {
+  awk -v rel="$1" '/^SHA256:$/ { s=1; next } /^[^ ]/ { s=0; next } s && $3==rel { print $1; exit }' "$WORK_DIR/prev-inrelease.txt"
+}
+
 for arch in amd64 arm64; do
   deb_name="$DEB_AMD64"; [[ "$arch" == "arm64" ]] && deb_name="$DEB_ARM64"
   prev_pkg="$WORK_DIR/prev-packages-$arch"; new_stanza="$WORK_DIR/new-stanza-$arch"
   rm -f "$prev_pkg" "$new_stanza"
   if [[ "$HAS_R2_CREDS" == "1" ]]; then
-    apt_key="apt/dists/stable/main/binary-$arch/Packages"
+    apt_rel="main/binary-$arch/Packages"; apt_key="apt/dists/stable/$apt_rel"
     if [[ -f "$WORK_DIR/prev-inrelease.txt" ]]; then
-      s3_has_key "$WORK_DIR/apt-dist-list.json" "$apt_key" || die "prior InRelease references missing $apt_key"
-      s3_get "$apt_key" "$prev_pkg"
+      prev_sha="$(inrelease_sha256 "$apt_rel")"
+      [[ "$prev_sha" =~ ^[0-9a-f]{64}$ ]] || die "prior InRelease missing valid SHA256 for $apt_rel"
+      bh_key="apt/dists/stable/main/binary-$arch/by-hash/SHA256/$prev_sha"
+      if s3_has_key "$WORK_DIR/apt-dist-list.json" "$bh_key"; then
+        s3_get "$bh_key" "$prev_pkg"
+      elif s3_has_key "$WORK_DIR/apt-dist-list.json" "$apt_key"; then
+        s3_get "$apt_key" "$prev_pkg"
+      else
+        die "prior InRelease references missing $bh_key and $apt_key"
+      fi
+      [[ "$(sha256_of "$prev_pkg")" == "$prev_sha" ]] || \
+        die "prior $apt_rel failed SHA256 verification against signed InRelease"
+      mkdir -p "$(dirname "$PREV_ROOTS/$apt_key")"; cp "$prev_pkg" "$PREV_ROOTS/$apt_key"
+      gz_rel="main/binary-$arch/Packages.gz"; gz_key="apt/dists/stable/$gz_rel"
+      gz_sha="$(inrelease_sha256 "$gz_rel")"
+      gz_bh="apt/dists/stable/main/binary-$arch/by-hash/SHA256/$gz_sha"
+      if [[ "$gz_sha" =~ ^[0-9a-f]{64}$ ]] && s3_has_key "$WORK_DIR/apt-dist-list.json" "$gz_bh"; then
+        s3_get "$gz_bh" "$PREV_ROOTS/$gz_key"
+        [[ "$(sha256_of "$PREV_ROOTS/$gz_key")" == "$gz_sha" ]] || \
+          die "prior $gz_rel failed SHA256 verification against signed InRelease"
+      elif [[ "$gz_sha" =~ ^[0-9a-f]{64}$ ]] && s3_has_key "$WORK_DIR/apt-dist-list.json" "$gz_key"; then
+        s3_get "$gz_key" "$PREV_ROOTS/$gz_key"
+        [[ "$(sha256_of "$PREV_ROOTS/$gz_key")" == "$gz_sha" ]] || gzip -9 -n -c "$prev_pkg" > "$PREV_ROOTS/$gz_key"
+      else
+        gzip -9 -n -c "$prev_pkg" > "$PREV_ROOTS/$gz_key"
+      fi
     elif s3_has_key "$WORK_DIR/apt-dist-list.json" "$apt_key"; then
-      die "refusing to merge unverified prior $apt_key without signed InRelease"
+      log "ignoring leftover unverified $apt_key without signed InRelease"
     fi
   fi
 
@@ -456,6 +486,21 @@ verify_rpm_checksig() {
     die "rpm --checksig failed for $(basename "$file"): $out"
   fi
 }
+verify_rpm_digests() {
+  local file="$1" out
+  out="$(rpm --dbpath "$RPMDB_DIR" --checksig --nosignature "$file" 2>&1)" || die "rpm digest check failed for $(basename "$file"): $out"
+  if grep -qi 'NOT OK' <<<"$out" || ! grep -q 'digests OK' <<<"$out"; then
+    die "rpm digest check failed for $(basename "$file"): $out"
+  fi
+}
+rpm_content_digest() {
+  local file="$1" dig
+  dig="$(rpm --dbpath "$RPMDB_DIR" -qp --nosignature --qf '%{SHA256HEADER}:%{PAYLOADDIGEST}\n' "$file" 2>/dev/null)" || \
+    die "failed to query RPM content digest for $(basename "$file")"
+  [[ "$dig" =~ ^[0-9a-fA-F]{64}:[0-9a-fA-F]{64}$ ]] || \
+    die "missing or invalid RPM content digest for $(basename "$file"): $dig"
+  printf '%s\n' "${dig,,}"
+}
 
 verify_rpm_identity "$DL_DIR/$RPM_X64" "$VERSION" "x86_64"
 verify_rpm_identity "$DL_DIR/$RPM_ARM64" "$VERSION" "aarch64"
@@ -507,9 +552,10 @@ for spec in "x86_64|$RPM_X64" "aarch64|$RPM_ARM64"; do
     s3_get "$k" "$RPM_PKG/$r"
     verify_rpm_checksig "$RPM_PKG/$r"
     verify_rpm_identity "$RPM_PKG/$r" "$VERSION" "$arch"
-    dl_sz="$(rpm --dbpath "$RPMDB_DIR" -qp --nosignature --qf '%{SIZE}' "$DL_DIR/$r" 2>/dev/null || true)"
-    r2_sz="$(rpm --dbpath "$RPMDB_DIR" -qp --nosignature --qf '%{SIZE}' "$RPM_PKG/$r" 2>/dev/null || true)"
-    [[ "$dl_sz" == "$r2_sz" ]] || die "refusing to reuse conflicting immutable RPM $k (payload size mismatch)"
+    verify_rpm_digests "$DL_DIR/$r"
+    dl_dig="$(rpm_content_digest "$DL_DIR/$r")"
+    r2_dig="$(rpm_content_digest "$RPM_PKG/$r")"
+    [[ "$dl_dig" == "$r2_dig" ]] || die "refusing to reuse conflicting immutable RPM $k (unsigned content digest mismatch)"
     SKIP_UPLOAD["$k"]=1
     log "reusing verified immutable RPM: $k"
   else
@@ -565,11 +611,11 @@ for arch in amd64 arm64; do
     done
   done
 done
+PROMOTING_REPO="apt"
 for arch in amd64 arm64; do
   upload_obj "$APT_DIST/main/binary-$arch/Packages" "apt/dists/stable/main/binary-$arch/Packages" "public, max-age=60" "text/plain; charset=utf-8"
   upload_obj "$APT_DIST/main/binary-$arch/Packages.gz" "apt/dists/stable/main/binary-$arch/Packages.gz" "public, max-age=60" "application/gzip"
 done
-PROMOTING_REPO="apt"
 upload_obj "$APT_DIST/Release" "apt/dists/stable/Release" "public, max-age=60" "text/plain; charset=utf-8"
 upload_obj "$APT_DIST/Release.gpg" "apt/dists/stable/Release.gpg" "public, max-age=60" "application/pgp-signature"
 upload_obj "$APT_DIST/InRelease" "apt/dists/stable/InRelease" "public, max-age=60" "text/plain; charset=utf-8"
