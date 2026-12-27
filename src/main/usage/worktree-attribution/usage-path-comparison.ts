@@ -8,7 +8,10 @@ export function looksLikeWindowsPath(pathValue: string): boolean {
 export function normalizeComparablePath(pathValue: string, platform = process.platform): string {
   // Backslash is a file-name character on POSIX, so only Windows paths fold separators.
   if (platform !== 'win32' && !looksLikeWindowsPath(pathValue)) {
-    return pathValue
+    // APFS treats composed/decomposed spellings as one folder and realpath
+    // preserves either, so macOS keys fold to NFC like
+    // normalizeRuntimePathForLocalPlatform; Linux stays byte-exact.
+    return platform === 'darwin' ? pathValue.normalize('NFC') : pathValue
   }
   return pathValue.replace(/\\/g, '/').toLowerCase()
 }
