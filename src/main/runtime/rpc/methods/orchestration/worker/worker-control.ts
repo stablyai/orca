@@ -5,7 +5,10 @@ import type { OrcaRuntimeService } from '../../../../orca-runtime'
 import type { OrchestrationDb } from '../../../../orchestration/db/orchestration-db'
 import type { OrchestrationWorkerReadResult } from '../../../../../../shared/orchestration/workers/orchestration-worker-output'
 import { workerAbandonWarning } from './worker-abandon-warning'
-import { exposeDispatchContext } from './observation/dispatch-context-exposure'
+import {
+  exposeDispatchContext,
+  readDispatchSuccessor
+} from './observation/dispatch-context-exposure'
 import { contextOnlyAbandonWarning } from '../../../../orchestration/workers/lifecycle/context-only-dispatch-release'
 import { OrchestrationError } from '../../../../orchestration/orchestration-error'
 import { defineOrchestrationMethod } from '../access/orchestration-method-access'
@@ -81,10 +84,14 @@ export const ORCHESTRATION_WORKER_CONTROL_METHODS = [
           'The runtime restarted before worker-stop reached a terminal receipt.'
         )
       }
+      const successor = await readDispatchSuccessor(db, params.dispatch)
       const observation = await inspectWorkerTerminal(runtime, db, params.dispatch)
+      // Both rows after the waits, so their states match.
+      const shownDispatch = db.dispatches.getDispatchContextById(params.dispatch) ?? dispatch
+      worker = db.workerDispatches.getWorkerDispatch(params.dispatch) ?? worker
       const resource = db.workerTerminals.getWorkerTerminalResourceByOwner(params.dispatch)
       return {
-        dispatch: exposeDispatchContext(dispatch),
+        dispatch: { ...exposeDispatchContext(shownDispatch), ...successor },
         worker: exposeWorker(worker),
         ...projectWorkerShowCustody(runtime, db, params.dispatch, resource),
         terminal: observation.exact ? observation.terminal : null,
