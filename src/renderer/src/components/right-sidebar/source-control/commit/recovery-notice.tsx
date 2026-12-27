@@ -14,11 +14,8 @@ import {
 import { useTranslate } from '@/i18n/use-translate'
 import { useUiLanguageRevision } from '@/i18n/use-ui-language-revision'
 import { readSourceControlLaunchRecipeAgentId } from '../../../../../../shared/source-control/ai/source-control-launch-agent-selection'
-import type {
-  SourceControlActionRecipe,
-  SourceControlLaunchActionId
-} from '../../../../../../shared/source-control/ai/recipes/source-control-ai-actions'
-import type { SourceControlAiWriteTarget } from '../../../../../../shared/source-control/ai/settings/source-control-ai-recipe-save'
+import type { SourceControlLaunchActionId } from '../../../../../../shared/source-control/ai/recipes/source-control-ai-actions'
+import type { FailureFix, RecoveryAgent } from './commit-area-types'
 import { SourceControlFixSplitButton } from '../panel/source-control-fix-split-button'
 
 export type SourceControlRecoveryKind = 'commit' | 'push'
@@ -33,22 +30,9 @@ type ErrorMessage = {
 
 type SourceControlRecoveryNoticeProps = ErrorMessage & {
   recoveryKind: SourceControlRecoveryKind
-  prompt: string | null
-  worktreeId: string | null
-  groupId: string | null
-  connectionId?: string | null
-  repoId?: string | null
-  launchPlatform?: NodeJS.Platform
-  sourceControlAiActionsVisible: boolean
-  isLaunching: boolean
-  recipe?: SourceControlActionRecipe
-  onSaveLaunchActionDefault?: (
-    target: SourceControlAiWriteTarget,
-    actionId: SourceControlLaunchActionId,
-    recipe: SourceControlActionRecipe
-  ) => void | Promise<void>
-  onOpenSourceControlAiSettings?: () => void
-  onFixWithAI: (promptOverride?: string) => Promise<boolean> | boolean
+  fix: FailureFix
+  agent: RecoveryAgent
+  openAiSettings: () => void
 }
 
 type RecoveryDialogState = {
@@ -173,20 +157,11 @@ export function SourceControlRecoveryNotice({
   summary,
   detailText,
   hasDetails,
-  prompt,
-  worktreeId,
-  groupId,
-  connectionId,
-  repoId,
-  launchPlatform,
-  sourceControlAiActionsVisible,
-  isLaunching,
-  recipe,
-  onSaveLaunchActionDefault,
-  onOpenSourceControlAiSettings,
-  onFixWithAI
+  fix,
+  agent,
+  openAiSettings
 }: SourceControlRecoveryNoticeProps): React.JSX.Element {
-  const worktreeKey = getRecoveryDialogKey(recoveryKind, worktreeId)
+  const worktreeKey = getRecoveryDialogKey(recoveryKind, agent.worktreeId)
   const [dialogState, setDialogState] = useState<RecoveryDialogState>({
     worktreeKey,
     open: false
@@ -204,15 +179,17 @@ export function SourceControlRecoveryNotice({
   )
   const copy = useRecoveryCopy(recoveryKind)
   const actionId = getRecoveryActionId(recoveryKind)
+  const recipe = agent.getRecipe(actionId)
+  const { launch } = fix
   const handleFixWithAI = useCallback(
     async (promptOverride?: string): Promise<boolean> => {
-      const launched = await onFixWithAI(promptOverride)
+      const launched = await launch(promptOverride)
       if (launched) {
         setDialogOpen(false)
       }
       return launched
     },
-    [onFixWithAI, setDialogOpen]
+    [launch, setDialogOpen]
   )
   const handlePromptDelivered = useCallback(() => {
     setDialogOpen(false)
@@ -228,18 +205,18 @@ export function SourceControlRecoveryNotice({
     primaryAriaLabel: copy.fixAriaLabel,
     chevronTitle: copy.chooseAgentTitle,
     chevronAriaLabel: copy.chooseAgentAriaLabel,
-    worktreeId,
-    groupId,
-    connectionId,
-    repoId,
-    launchPlatform,
-    prompt,
-    isLaunching,
+    worktreeId: agent.worktreeId,
+    groupId: agent.groupId,
+    connectionId: agent.connectionId,
+    repoId: agent.repoId,
+    launchPlatform: agent.launchPlatform,
+    prompt: fix.prompt,
+    isLaunching: fix.isLaunching,
     savedAgentId: readSourceControlLaunchRecipeAgentId(recipe),
-    savedCommandInputTemplate: recipe?.commandInputTemplate ?? null,
-    savedAgentArgs: recipe?.agentArgs ?? null,
-    onSaveAgentDefault: onSaveLaunchActionDefault,
-    onOpenSettings: onOpenSourceControlAiSettings,
+    savedCommandInputTemplate: recipe.commandInputTemplate ?? null,
+    savedAgentArgs: recipe.agentArgs ?? null,
+    onSaveAgentDefault: agent.saveDefault,
+    onOpenSettings: openAiSettings,
     onFixWithDefaultAgent: handleFixWithAI,
     onPromptDelivered: handlePromptDelivered
   }
@@ -255,7 +232,7 @@ export function SourceControlRecoveryNotice({
       open={dialogOpen}
       onOpenChange={setDialogOpen}
       inlineAction={
-        sourceControlAiActionsVisible ? (
+        agent.enabled ? (
           <SourceControlFixSplitButton
             {...splitButtonProps}
             label={copy.inlineFixLabel}
@@ -266,7 +243,7 @@ export function SourceControlRecoveryNotice({
         ) : null
       }
       dialogAction={
-        sourceControlAiActionsVisible ? (
+        agent.enabled ? (
           <SourceControlFixSplitButton
             {...splitButtonProps}
             label={copy.dialogFixLabel}
