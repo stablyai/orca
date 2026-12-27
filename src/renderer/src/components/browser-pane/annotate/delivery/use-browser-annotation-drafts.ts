@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef } from 'react'
+import { useCallback, useEffect, useRef, type RefObject } from 'react'
 import { elementSelectionKey } from '../grab/browser-multi-selection'
 import type { BrowserAnnotationDraft } from './pending-browser-annotation-card'
 
@@ -9,19 +9,29 @@ export const browserAnnotationDraftKey = elementSelectionKey
  * Unsent comment text per element, kept while the annotate mode stays on.
  * Why a ref: drafts change on every keystroke and nothing renders from the map itself.
  */
-export function useBrowserAnnotationDrafts(modeIsOn: boolean): {
+export function useBrowserAnnotationDrafts(
+  modeIsOn: boolean,
+  openKey: string | null,
+  leftByUserRef: RefObject<boolean> | undefined
+): {
   get: (key: string | null) => BrowserAnnotationDraft | undefined
   set: (key: string, draft: BrowserAnnotationDraft) => void
   remove: (key: string) => void
 } {
   const draftsRef = useRef(new Map<string, BrowserAnnotationDraft>())
+  const openKeyRef = useRef(openKey)
 
-  // Leaving the mode is the point where unsent text is let go.
+  // Leaving the mode is the point where unsent text is let go. When the page ends the mode under an open card
+  // (a reload, or the element replaced), nobody left it, so the text stays for the next pick.
   useEffect(() => {
-    if (!modeIsOn) {
+    if (!modeIsOn && (openKeyRef.current === null || leftByUserRef?.current)) {
       draftsRef.current.clear()
     }
-  }, [modeIsOn])
+  }, [leftByUserRef, modeIsOn])
+  // After the effect above, which needs the card of the render before.
+  useEffect(() => {
+    openKeyRef.current = openKey
+  }, [openKey])
 
   const get = useCallback(
     (key: string | null): BrowserAnnotationDraft | undefined =>
