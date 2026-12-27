@@ -26189,6 +26189,8 @@
         "backgroundCompactionSearchCompact": "壓縮",
         "backgroundCompactionSearchBackground": "背景",
         "backgroundCompactionSearchContext": "上下文",
+        "projectPlainNumbersCopy": "聊天中的編號不會自動連到 GitHub。owner/repo#123 和完整網址仍可點選。",
+        "projectPlainNumbersTitle": "在此專案中將 #123 保留為純文字",
         "bareGitHubReferencesTitle": "在聊天中將 #123 連結到 GitHub",
         "bareGitHubReferencesCopy": "可開啟專案的議題和 PR。owner/repo#123 和完整網址一律保留連結。",
         "bareGitHubReferencesSearchNumber": "議題編號",

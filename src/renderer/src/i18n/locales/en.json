@@ -26226,6 +26226,8 @@
         "backgroundCompactionSearchCompact": "compact",
         "backgroundCompactionSearchBackground": "background",
         "backgroundCompactionSearchContext": "context",
+        "projectPlainNumbersCopy": "Skip automatic GitHub links for numbers in chat. Links like owner/repo#123 and full URLs still work.",
+        "projectPlainNumbersTitle": "Keep #123 as plain text in this project",
         "bareGitHubReferencesTitle": "Link #123 to GitHub in chat",
         "bareGitHubReferencesCopy": "Open the project's issues and pull requests. owner/repo#123 and full URLs always stay linked.",
         "bareGitHubReferencesSearchNumber": "issue number",

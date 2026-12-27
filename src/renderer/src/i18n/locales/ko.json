@@ -25033,6 +25033,8 @@
         "promptSuggestionsPredictorDisabledNote": "{{agent}}이(가) 비활성화되었습니다. 다시 활성화하거나 다른 제안 생성 에이전트를 선택할 때까지 추가 요청 제안이 일시 중지됩니다.",
         "promptSuggestionsPredictorDisabledRemoteNote": "{{host}}에서 {{agent}}이(가) 비활성화되었습니다. 다시 활성화하거나 다른 제안 생성 에이전트를 선택할 때까지 추가 요청 제안이 일시 중지됩니다.",
         "promptSuggestionsSearchAgents": "ACP Antigravity OpenCode Grok",
+        "projectPlainNumbersCopy": "채팅의 번호에 GitHub 링크를 자동으로 추가하지 않습니다. owner/repo#123과 전체 URL은 계속 링크됩니다.",
+        "projectPlainNumbersTitle": "이 프로젝트에서 #123을 일반 텍스트로 유지",
         "bareGitHubReferencesTitle": "채팅에서 #123을(를) GitHub에 연결",
         "bareGitHubReferencesCopy": "프로젝트의 이슈와 PR을 엽니다. owner/repo#123 및 전체 URL은 항상 링크로 유지됩니다.",
         "bareGitHubReferencesSearchNumber": "이슈 번호",

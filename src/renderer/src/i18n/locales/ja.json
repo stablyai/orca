@@ -25024,6 +25024,8 @@
         "backgroundCompactionSearchCompact": "圧縮",
         "backgroundCompactionSearchBackground": "バックグラウンド",
         "backgroundCompactionSearchContext": "コンテキスト",
+        "projectPlainNumbersCopy": "チャット内の番号を GitHub に自動リンクしません。owner/repo#123 や完全な URL は引き続きリンクされます。",
+        "projectPlainNumbersTitle": "このプロジェクトでは #123 をプレーンテキストのままにする",
         "bareGitHubReferencesTitle": "チャットの #123 を GitHub にリンク",
         "bareGitHubReferencesCopy": "プロジェクトの Issue と PR を開きます。owner/repo#123 と完全な URL は常にリンクされたままです。",
         "bareGitHubReferencesSearchNumber": "Issue 番号",

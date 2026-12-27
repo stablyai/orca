@@ -17,6 +17,7 @@ import { RepositoryAgentTrustSection } from './RepositoryAgentTrustSection'
 import { RepositoryBrowserProfileSection } from './RepositoryBrowserProfileSection'
 import { RepositoryWindowsRuntimeSection } from './runtime/RepositoryWindowsRuntimeSection'
 import { RepositoryForkSyncSection } from './source-control/RepositoryForkSyncSection'
+import { RepositoryChatReferences } from './source-control/RepositoryChatReferences'
 import { RepositoryGitHubAccountSection } from './source-control/RepositoryGitHubAccountSection'
 import { RepositoryWorktreeDefaultsSection } from './worktrees/RepositoryWorktreeDefaultsSection'
 import type { ProjectRuntimeSessionSummary } from './runtime/repository-runtime-session-summary'
@@ -146,6 +147,7 @@ export function RepositoryIdentitySearchRows(
             updateRepo={updateSelectedRepo}
             forceVisible={forceVisible}
           />
+          <RepositoryChatReferences repo={repo} forceVisible={forceVisible} />
           <RepositoryGitHubAccountSection
             repo={repo}
             updateRepo={updateSelectedRepo}

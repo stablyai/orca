@@ -26151,6 +26151,8 @@
         "backgroundCompactionSearchCompact": "komprimieren",
         "backgroundCompactionSearchBackground": "Hintergrund",
         "backgroundCompactionSearchContext": "Kontext",
+        "projectPlainNumbersCopy": "Nummern im Chat nicht automatisch mit GitHub verlinken. Verweise wie owner/repo#123 und vollständige URLs bleiben anklickbar.",
+        "projectPlainNumbersTitle": "In diesem Projekt #123 als Klartext belassen",
         "bareGitHubReferencesTitle": "#123 im Chat mit GitHub verlinken",
         "bareGitHubReferencesCopy": "Issues und Pull Requests des Projekts öffnen. owner/repo#123 und vollständige URLs bleiben immer verlinkt.",
         "bareGitHubReferencesSearchNumber": "Issue-Nummer",

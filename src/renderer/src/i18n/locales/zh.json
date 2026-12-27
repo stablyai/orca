@@ -25083,6 +25083,8 @@
         "backgroundCompactionSearchCompact": "压缩",
         "backgroundCompactionSearchBackground": "后台",
         "backgroundCompactionSearchContext": "上下文",
+        "projectPlainNumbersCopy": "聊天中的编号不再自动链接到 GitHub。owner/repo#123 和完整网址仍可点击。",
+        "projectPlainNumbersTitle": "在此项目中将 #123 保留为纯文本",
         "bareGitHubReferencesTitle": "在聊天中将 #123 链接到 GitHub",
         "bareGitHubReferencesCopy": "打开项目的议题和拉取请求。owner/repo#123 和完整 URL 始终会保留链接",
         "bareGitHubReferencesSearchNumber": "议题编号",

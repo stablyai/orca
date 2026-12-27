@@ -26111,6 +26111,8 @@
         "backgroundCompactionSearchCompact": "compacter",
         "backgroundCompactionSearchBackground": "arrière-plan",
         "backgroundCompactionSearchContext": "contexte",
+        "projectPlainNumbersCopy": "Ne pas créer de liens GitHub pour les numéros dans la discussion. Les liens comme owner/repo#123 et les URL complètes restent actifs.",
+        "projectPlainNumbersTitle": "Garder #123 en texte brut dans ce projet",
         "bareGitHubReferencesTitle": "Lier #123 à GitHub dans le chat",
         "bareGitHubReferencesCopy": "Ouvrez les issues et pull requests du projet. owner/repo#123 et les URL complètes restent toujours liés.",
         "bareGitHubReferencesSearchNumber": "numéro d'issue",

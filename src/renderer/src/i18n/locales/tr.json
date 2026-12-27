@@ -25963,6 +25963,8 @@
         "promptSuggestionsPredictorDisabled": "{{agent}} (devre dışı)",
         "promptSuggestionsSearchNext": "sonraki istem",
         "promptSuggestionsSearchGhost": "hayalet metin",
+        "projectPlainNumbersCopy": "Sohbetteki numaralar için otomatik GitHub bağlantılarını atla. owner/repo#123 gibi bağlantılar ve tam URL’ler çalışmaya devam eder.",
+        "projectPlainNumbersTitle": "Bu projede #123 ifadesini düz metin olarak bırak",
         "linkPreviewsToggleLabel": "Bağlantı önizlemelerini aç veya kapat",
         "linkPreviewsTitle": "Bağlantı önizlemeleri",
         "linkPreviewsCopy": "Sohbetteki veya terminaldeki web bağlantılarını önizlemek için üzerlerine gelin. Site Orca'nın isteğini görebilir.",
