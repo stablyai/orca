@@ -8,12 +8,14 @@ import {
   useContext,
   useEffect,
   useEffectEvent,
+  useLayoutEffect,
   useMemo,
   useRef,
   type ComponentProps
 } from 'react'
 import { useSessionRouteRequest } from './use-session-route-request'
 import { loadMobileNativeChatDrafts } from './native-chat/composer/drafts/mobile-native-chat-draft-persistence'
+import { BotDraftBackContext } from '../bots/settings/use-bot-draft-back'
 import { MobileBotPanel } from '../bots/panel/MobileBotPanel'
 import {
   botItemsPageKey,
@@ -57,7 +59,7 @@ export function MobileSessionBotItemsHost({
   controller: MobileSessionBotItemsHostController
 }) {
   const { routeBot, itemsOnPhone, openBotPanel } = controller.bot
-  const { itemReturn } = controller.fileActions
+  const { itemReturn, botDraftBack, closeActivityItem } = controller.fileActions
   const { canDockItems } = controller.screenLayout
   const { client, connState } = controller.connection
   const { showToast } = controller.feedback
@@ -132,11 +134,13 @@ export function MobileSessionBotItemsHost({
     openMobileAutomations,
     nativeChatController,
     openBotPanel,
+    canDockItems,
     itemReturn,
+    closeActivityItem,
     pageKey
   }
   const actionsRef = useRef(latest)
-  useEffect(() => {
+  useLayoutEffect(() => {
     actionsRef.current = latest
   })
   // What acts on this session (a chat tab, a draft, a sign-in) leaves a pushed page first; docked, it shows beside.
@@ -294,7 +298,14 @@ export function MobileSessionBotItemsHost({
       openBotChatTab(
         itemChatTarget(item, chatId),
         cur,
-        back ? (chat) => cur.itemReturn.rememberItemChat(chat, back) : undefined
+        back
+          ? (chat) => {
+              // The screen may have widened while opening, and Back would replace the docked editor.
+              if (back.only || !actionsRef.current.canDockItems) {
+                cur.itemReturn.rememberItemChat(chat, back)
+              }
+            }
+          : undefined
       )
     },
     []
@@ -336,11 +347,15 @@ export function MobileSessionBotItemsHost({
       return null
     }
     return ({ open, close, docked, shown }) => {
+      const onClose =
+        'item' in open && open.only
+          ? () => actionsRef.current.closeActivityItem(closePanel, close)
+          : close
       const panel = (
         <PhoneConnectTripContext.Provider value={connectTrips}>
           <MobileBotPanel
             open={open}
-            onClose={close}
+            onClose={onClose}
             docked={docked}
             shown={shown}
             routeBot={routeBot}
@@ -369,7 +384,9 @@ export function MobileSessionBotItemsHost({
         <MobileDictationLiveContext.Provider value={dictationLive}>
           <MobileNativeChatDictationPreviewContext.Provider value={chatDictationPreview}>
             <BotItemCommentMicContext.Provider value={mic}>
-              {panel}
+              <BotDraftBackContext.Provider value={docked ? botDraftBack : null}>
+                {panel}
+              </BotDraftBackContext.Provider>
             </BotItemCommentMicContext.Provider>
           </MobileNativeChatDictationPreviewContext.Provider>
         </MobileDictationLiveContext.Provider>
@@ -381,6 +398,8 @@ export function MobileSessionBotItemsHost({
     hostId,
     executionHost,
     connectTrips,
+    botDraftBack,
+    closePanel,
     client,
     online,
     hostName,
