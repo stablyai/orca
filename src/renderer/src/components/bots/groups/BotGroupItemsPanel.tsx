@@ -372,19 +372,20 @@ export function BotGroupItemsPanel({ group }: { group: BotGroup }): React.JSX.El
               focusFallback={scroll}
               scroller={scroll}
             />
-            <BotGroupItemsEmptyState
-              group={group}
-              members={members}
-              ready={merged.ready}
-              rows={rows}
-              failedRetry={merged.failedRetry}
-              shownScope={shownScope}
-              shownBots={shownBots}
-              needsYou={shownFilter.needsYou}
-              onClearFilters={clearFilters}
-              onShowEverywhere={() => setScope('all')}
-            />
           </fieldset>
+          <BotGroupItemsEmptyState
+            group={group}
+            members={members}
+            ready={merged.ready}
+            rows={rows}
+            offline={offline}
+            failedRetry={merged.failedRetry}
+            shownScope={shownScope}
+            shownBots={shownBots}
+            needsYou={shownFilter.needsYou}
+            onClearFilters={clearFilters}
+            onShowEverywhere={() => setScope('all')}
+          />
         </div>
       )}
     </BotGroupFacePicturesContext.Provider>

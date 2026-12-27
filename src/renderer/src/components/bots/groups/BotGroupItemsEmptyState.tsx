@@ -32,6 +32,7 @@ export function BotGroupItemsEmptyState({
   members,
   ready,
   rows,
+  offline = false,
   failedRetry,
   shownScope,
   shownBots,
@@ -43,6 +44,7 @@ export function BotGroupItemsEmptyState({
   members: readonly Bot[]
   ready: boolean
   rows: boolean
+  offline?: boolean
   failedRetry: (() => void) | null
   shownScope: BotGroupItemsScope
   shownBots: readonly Bot[]
@@ -72,7 +74,11 @@ export function BotGroupItemsEmptyState({
     return pairedBar
   }
   if (failedRetry && !ready) {
-    return <BotItemsReadFailed onRetry={failedRetry} />
+    return (
+      <fieldset disabled={offline} className="contents">
+        <BotItemsReadFailed onRetry={failedRetry} />
+      </fieldset>
+    )
   }
   if (!ready) {
     return rows ? null : <BotItemsLoading />
@@ -83,12 +89,14 @@ export function BotGroupItemsEmptyState({
   if (shownScope === 'all' || shownBots.length > 0 || needsYou) {
     return (
       <>
-        <BotGroupItemsFilteredEmpty
-          bots={shownBots}
-          needsYou={needsYou}
-          groupName={shownScope === 'group' ? group.name : null}
-          onClear={onClearFilters}
-        />
+        <fieldset disabled={offline} className="contents">
+          <BotGroupItemsFilteredEmpty
+            bots={shownBots}
+            needsYou={needsYou}
+            groupName={shownScope === 'group' ? group.name : null}
+            onClear={onClearFilters}
+          />
+        </fieldset>
         {pairedBar}
       </>
     )
