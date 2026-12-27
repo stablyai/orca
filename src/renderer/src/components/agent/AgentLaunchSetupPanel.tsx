@@ -150,7 +150,7 @@ export function AgentLaunchSetupPanel(props: AgentLaunchSetupPanelProps) {
   const highlight = useSetupModelHighlight(
     modelList,
     searching ? startKey : modelRows.start,
-    searching ? '' : modelQuery,
+    searching || search?.chatPane ? '' : modelQuery,
     models.length,
     searching
   )
@@ -296,6 +296,7 @@ export function AgentLaunchSetupPanel(props: AgentLaunchSetupPanelProps) {
                     <AgentPickerSearchResults
                       {...{ results, agents: agentResults, choices: choiceResults }}
                       current={search?.current}
+                      chatPane={search?.chatPane}
                       disabled={disabled}
                       query={modelQuery}
                       showLegacyTag
