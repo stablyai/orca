@@ -7851,6 +7851,7 @@
           "incomplete": "설치가 완료되지 않았습니다."
         },
         "managedRemoval": {
+          "hostOwns": "이제 {{distro}} 호스트가 이 스킬을 관리합니다. 해당 호스트에서 제거하세요.",
           "removed": "{{removed}}개 제거됨.",
           "removedPreserved_one": "{{removed}}개 제거됨 · 수정된 스킬 {{count}}개는 보존됨.",
           "removedPreserved_other": "{{removed}}개 제거됨 · 수정된 스킬 {{count}}개 보존됨."

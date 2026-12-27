@@ -7851,6 +7851,7 @@
           "incomplete": "安装未完成"
         },
         "managedRemoval": {
+          "hostOwns": "此技能现由 {{distro}} 主机管理。请在该主机上移除。",
           "removed": "已移除 {{removed}} 个",
           "removedPreserved_other": "已移除 {{removed}} 个 · 已保留 {{count}} 个已修改的技能",
           "removedPreserved_one": "已移除 {{removed}} 个 · 保留了 {{count}} 个已修改的技能。"
