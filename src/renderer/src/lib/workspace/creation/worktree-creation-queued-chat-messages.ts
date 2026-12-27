@@ -25,7 +25,7 @@ import {
   MAX_BLOCKS,
   MAX_SKILL_REFS,
   structuredAgentSessionBlocksTooLarge
-} from '../../../../../shared/rpc-contract/structured-agent-session/structured-agent-session-message-params'
+} from '#shared/rpc-contract/structured-agent-session/structured-agent-session-message-params'
 import {
   pendingCreationHeldChatMessage,
   type PendingQueuedChatMessage,
