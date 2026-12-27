@@ -16,7 +16,6 @@ import { SESSION_TAB_LISTS_API } from '../session-tabs/publication/session-tab-l
 import { TERMINAL_QUERIES_API } from '../terminal/query/terminal-queries-contract'
 import { STRUCTURED_CHAT_HOST_API } from '../session-tabs/chat/structured-chat-host-contract'
 import { CHAT_TABS_API } from '../session-tabs/chat/chat-tabs-contract'
-import { RUNTIME_COMMANDS_API } from '../construction/runtime-commands-contract'
 import { RUNTIME_WORKSPACES_API } from '../workspaces/runtime-workspaces-contract'
 import type { RuntimeParts } from './runtime-part-list'
 
@@ -40,7 +39,6 @@ export const RUNTIME_API = {
   queries: TERMINAL_QUERIES_API,
   chatHost: STRUCTURED_CHAT_HOST_API,
   chats: CHAT_TABS_API,
-  commands: RUNTIME_COMMANDS_API,
   workspaces: RUNTIME_WORKSPACES_API
 } as const satisfies { [Name in keyof RuntimeParts]?: readonly (keyof RuntimeParts[Name])[] }
 

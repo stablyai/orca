@@ -162,7 +162,7 @@ beforeEach(() => {
       }
       // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the guard reads only the folder's path and host.
       return { worktree: { path }, executionHostId: 'local' } as Awaited<
-        ReturnType<OrcaRuntimeService['resolveRuntimeFileTarget']>
+        ReturnType<OrcaRuntimeService['parts']['commands']['resolveRuntimeFileTarget']>
       >
     }
   )
