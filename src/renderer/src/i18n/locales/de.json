@@ -30525,7 +30525,7 @@
     "offline": {
       "wslWorktrees": "WSL-Git hat diese Arbeitsbereiche außerhalb eines Windows-Laufwerks erstellt, daher kann Git for Windows sie nicht verwenden: {{paths}}. Du kannst dieses Projekt aus Orca entfernen. Deine Dateien bleiben, wo sie sind.",
       "projectSplit": "Dieses Projekt enthält auch ein weiteres Repository, das Orca nicht zusammen damit unter {{drivePath}} öffnen kann. Du kannst das Projekt aus Orca entfernen. Deine Dateien bleiben, wo sie sind.",
-      "projectSplitNamed": "Orca kann dieses Projekt nicht vollständig unter {{drivePath}} öffnen. Es enthält auch {{paths}}, das Orca nicht über {{distro}} öffnet. Entferne zuerst das Aufgeführte aus Orca, um den Rest unter {{drivePath}} zu öffnen, oder entferne dieses Projekt. Deine Dateien bleiben, wo sie sind.",
+      "projectSplitNamed": "Orca kann dieses Projekt nicht vollständig unter {{drivePath}} öffnen. Ein Teil davon lässt sich nicht über {{distro}} öffnen: {{paths}}. Entferne zuerst das Aufgeführte aus Orca, um den Rest unter {{drivePath}} zu öffnen, oder entferne dieses Projekt. Deine Dateien bleiben, wo sie sind.",
       "mixed": "Einige Ordner dieses Projekts liegen in WSL, nicht auf einem Windows-Laufwerk, daher kann Orca es nicht unter {{drivePath}} öffnen. Du kannst es aus Orca entfernen. Deine Dateien bleiben, wo sie sind.",
       "notDriveMount": "In {{distro}} ist dieser Ordner nicht von {{drivePath}} eingebunden, daher kann Orca ihn dort nicht öffnen. Du kannst ihn aus Orca entfernen. Deine Dateien bleiben, wo sie sind."
     },
@@ -35139,7 +35139,7 @@
         "tokenRejectedDetail": "Telegram hat den Token für {{handle}} abgelehnt. Verbinde dich erneut, um fortzufahren.",
         "exportDiagnostics": "Diagnosedaten exportieren",
         "removeAction": "{{handle}} entfernen…",
-        "listensLocal": "Lauscht, solange {{host}} aktiv ist.",
+        "listensLocal": "Lauscht, solange auf {{host}} kein Ruhezustand aktiv ist.",
         "listensServer": "Lauscht, solange {{host}} läuft.",
         "installedBy": "installiert von {{owner}}",
         "disconnected": "Getrennt",
@@ -35280,8 +35280,8 @@
         "outsidersWithGroups": "Alle anderen in {{org}}, die keiner der Gruppen {{groups}} angehören, erhalten den Hinweis, dass nur der Eigentümer oder eingeladene Personen fragen dürfen.",
         "groupNoteOne": "Alle in der Gruppe {{groups}} können {{name}} per @Erwähnung in der Gruppe fragen. Sie können dem Bot keine Direktnachrichten senden und keine Aktionen genehmigen.",
         "groupNoteMany": "Alle in den Gruppen {{groups}} können {{name}} per @Erwähnung in diesen Gruppen fragen. Sie können dem Bot keine Direktnachrichten senden und keine Aktionen genehmigen.",
-        "hearAppsFeishu": "Damit {{names}} gehört wird, aktiviere „Receive mentions from other bots and users“ in den <permissions>Feishu-Berechtigungen</permissions>",
-        "hearAppsLark": "Damit {{names}} gehört wird, aktiviere „Receive mentions from other bots and users“ in den <permissions>Lark-Berechtigungen</permissions>"
+        "hearAppsFeishu": "Um Erwähnungen von {{names}} zu empfangen, aktiviere „Receive mentions from other bots and users“ in den <permissions>Feishu-Berechtigungen</permissions>",
+        "hearAppsLark": "Um Erwähnungen von {{names}} zu empfangen, aktiviere „Receive mentions from other bots and users“ in den <permissions>Lark-Berechtigungen</permissions>"
       },
       "connection": {
         "diagnosticsCopied": "Diagnosedaten in die Zwischenablage kopiert",
@@ -35291,7 +35291,7 @@
         "howToAsk": "Sende eine Direktnachricht an <code>{{name}}</code> oder erwähne <code>@{{name}}</code> in einer Gruppe, um einen Thread zu starten. Antworte im Thread, um fortzufahren.",
         "appSettings": "{{service}}-App-Einstellungen",
         "exportDiagnostics": "Diagnosedaten exportieren",
-        "listensLocal": "Lauscht, solange {{host}} aktiv ist.",
+        "listensLocal": "Lauscht, solange auf {{host}} kein Ruhezustand aktiv ist.",
         "listensServer": "Lauscht, solange {{host}} läuft.",
         "installedBy": "installiert von {{name}}",
         "disconnected": "Getrennt",
@@ -35684,7 +35684,7 @@
     "updateActionsHost": "Aktualisiere Orca auf {{host}}, um Commit-Aktionen auszuführen",
     "thisHost": "diesem Host",
     "cannotApplyMerge": "Merge-Commits können hier nicht per Cherry-pick übernommen oder rückgängig gemacht werden",
-    "confirmCommitAction": "{{action}} {{commit}}?",
+    "confirmCommitAction": "{{commit}}: {{action}}?",
     "cancelAction": "Abbrechen",
     "checkoutCommit": "Commit auschecken",
     "cherryPick": "Cherry-pick",
