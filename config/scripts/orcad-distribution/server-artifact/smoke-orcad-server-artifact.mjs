@@ -2,7 +2,7 @@
 // Installs a server-only tarball the documented way, starts `orca serve --recipe-json`, then pairs a
 // second CLI profile with the printed code. Uses only node: builtins so the archive's own Node can run it
 // on an image that has nothing else.
-//   node smoke-orcad-server-artifact.mjs --archive out/orca-server/orca-server-linux-x64.tar.gz
+//   node smoke-orcad-server-artifact.mjs --archive out/orca-server/orca-server-linux-x64.tar.gz [--browser /usr/bin/google-chrome]
 import { execFileSync, spawnSync } from 'node:child_process'
 import { createHash } from 'node:crypto'
 import {
@@ -25,6 +25,8 @@ if (!argv.includes('--archive') || !archiveArg) {
   fail('Usage: smoke-orcad-server-artifact.mjs --archive <orca-server-*.tar.gz>')
 }
 const archive = resolve(archiveArg)
+/** A Chromium for the server to drive, which it can do only with the bundled driver. */
+const browser = argv.includes('--browser') ? resolve(argv[argv.indexOf('--browser') + 1]) : null
 const work = realpathSync(mkdtempSync(join(tmpdir(), 'orca-server-smoke-')))
 const install = join(work, 'install')
 const projectRoot = join(work, 'project')
@@ -136,6 +138,19 @@ try {
     assert(hostPid !== null, `no running orca-terminal-host under ${install}`)
     console.log(`PASS smoke terminal ${handle} running on orca-terminal-host pid ${hostPid}`)
   }
+  if (browser) {
+    const inBrowser = (...args) => {
+      const command = [orca, '--pairing-code', pairingCode, 'browser', ...args]
+      const target = ['--worktree', `path:${projectRoot}`, '--json']
+      const done = run([...command, ...target], clientProfile, { timeout: 90_000 })
+      assert(done.status === 0, `browser ${args[0]} failed:\n${done.stderr}\n${done.stdout}`)
+      return done.stdout
+    }
+    inBrowser('tab', 'create', '--url', 'about:blank')
+    const answer = inBrowser('eval', '--expression', "'smoke' + 6 * 7")
+    assert(answer.includes('smoke42'), `the page answered: ${answer}`)
+    console.log('PASS the server drove a browser with its bundled driver')
+  }
 } finally {
   stopServersFrom(install)
   // SIGKILLed servers can still be exiting and writing while the larger install tree is removed.
@@ -162,6 +177,9 @@ function run(command, profile, { timeout = 30_000 } = {}) {
     const env = { ...process.env, ORCA_USER_DATA_PATH: profile, ORCA_BACKGROUND_LAUNCH: '1' }
     delete env.ORCA_TERMINAL_HOST_BIN
     delete env.ORCA_USE_RUST_PTY_HOST
+    if (browser) {
+      env.ORCA_BROWSER_EXECUTABLE = browser
+    }
     const result = spawnSync(program, args, {
       cwd: projectRoot,
       encoding: 'utf8',

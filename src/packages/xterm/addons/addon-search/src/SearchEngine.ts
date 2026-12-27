@@ -392,7 +392,7 @@ export class SearchEngine {
       const startColOffset = resultIndex - offsets[startRowOffset];
       const endColOffset = resultIndex + term.length - offsets[endRowOffset];
       const startColIndex = this._stringLengthToBufferSize(row + startRowOffset, startColOffset);
-      const endColIndex = this._stringLengthToBufferSize(row + endRowOffset, endColOffset);
+      const endColIndex = this._stringLengthToBufferSize(row + endRowOffset, endColOffset, true);
       const size = endColIndex - startColIndex + this._terminal.cols * (endRowOffset - startRowOffset);
 
       return {
@@ -404,7 +404,7 @@ export class SearchEngine {
     }
   }
 
-  private _stringLengthToBufferSize(row: number, offset: number): number {
+  private _stringLengthToBufferSize(row: number, offset: number, roundUp: boolean = false): number {
     const line = this._terminal.buffer.active.getLine(row);
     if (!line) {
       return 0;
@@ -417,6 +417,10 @@ export class SearchEngine {
       // Adjust the searchIndex to normalize emoji into single chars
       const char = cell.getChars();
       if (char.length > 1) {
+        // Orca: a match covers whole cells; an empty one (e before a combining accent) ends the scan.
+        if (offset - i < char.length) {
+          return roundUp ? i + Math.max(cell.getWidth(), 1) : i;
+        }
         offset -= char.length - 1;
       }
       // Adjust the searchIndex for empty characters following wide unicode

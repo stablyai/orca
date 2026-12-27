@@ -22,6 +22,7 @@ import {
   WorkerThreadChildProcess,
   isAbandonedWorkerChildError,
   canSpawnOnWorkerThread,
+  isWorkerLossError,
   spawnProcessOnWorkerThread,
   queryWindowsDiscovery
 } from '../worker-thread-child-process/worker-thread-child-process'
@@ -115,13 +116,6 @@ async function preparePipedProbe(
       })
     )
   }
-}
-
-function isWorkerLossError(error: unknown): boolean {
-  return (
-    isAbandonedWorkerChildError(error) ||
-    (error instanceof Error && 'code' in error && error.code === 'ERR_ORCA_WORKER_UNAVAILABLE')
-  )
 }
 
 export function installMainProcessLaunchers(): void {

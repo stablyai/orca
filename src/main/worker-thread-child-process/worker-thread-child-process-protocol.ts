@@ -39,6 +39,9 @@ export type WorkerThreadChildSpec = {
   gitEnvRecipe?: WorkerThreadGitEnvRecipe
   terminationBarrier?: true
   boundOutputAfterExit?: true
+  overlappedStderr?: true
+  /** Kills a child still running this long after its creation; time spent queued does not count. */
+  runTimeoutMs?: number
   treeRoot?: WorkerThreadTreeRoot
   treeRoots?: readonly WorkerThreadTreeRoot[]
 }
