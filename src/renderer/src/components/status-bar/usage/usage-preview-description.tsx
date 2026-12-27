@@ -16,7 +16,7 @@ import { buildUsageFormatValues, renderUsageFormatTemplate } from './usage-forma
 export function UsagePreviewDescription(props: {
   view: StatusBarUsageView
   items: StatusBarUsageView['rosterProviders']
-  mode: StatusBarUsageView['statusBarUsageMode']
+  mode: Parameters<typeof getStatusBarUsageSections>[1]
   now: number
 }): React.JSX.Element | null {
   const { view, items, mode, now } = props

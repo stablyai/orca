@@ -6,15 +6,14 @@ import {
 } from '@/components/ui/dropdown-menu'
 import type { AppState } from '../../../store/types'
 import { useAppStore } from '../../../store'
-import { useAppStoreKey } from '@/store/use-app-store-keys'
 import type { ProviderRateLimits } from '../../../../../shared/agent-usage/rate-limits/rate-limit-types'
 import {
   LOCAL_EXECUTION_HOST_ID,
   toRuntimeExecutionHostId,
   type ExecutionHostId
 } from '../../../../../shared/execution-host/execution-host'
-import { normalizeStatusBarUsageMode } from '../../../../../shared/status-bar/status-bar-usage-mode'
 import { UsageRosterPanel } from './UsageRosterPanel'
+import { sortUsageRosterProviders } from './usage-headline-sections'
 import { isUsageOptionsMenuTarget } from './status-bar-menu-handoff'
 import {
   selectUsageMachineLabel,
@@ -66,7 +65,6 @@ function Harness({ follow }: { follow: ExecutionHostId }): React.JSX.Element {
   const shownHostId = pickedHostId ?? follow
   const followLabel = useAppStore((s) => selectUsageMachineLabel(s, follow))
   const shownLabel = useAppStore((s) => selectUsageMachineLabel(s, shownHostId))
-  const mode = normalizeStatusBarUsageMode(useAppStoreKey('statusBarUsageMode'))
   const machine: UsageMachineView = {
     pickedHostId,
     followHostId: follow,
@@ -82,7 +80,7 @@ function Harness({ follow }: { follow: ExecutionHostId }): React.JSX.Element {
         <DropdownMenuContent
           align="start"
           variant="picker"
-          className="w-[440px]"
+          className="w-max min-w-[368px] max-w-[520px]"
           data-fixture-popover=""
           // Same guard as the status-bar popover.
           onInteractOutside={(event) => {
@@ -92,10 +90,10 @@ function Harness({ follow }: { follow: ExecutionHostId }): React.JSX.Element {
           }}
         >
           <UsageRosterPanel
-            providers={PROVIDERS}
+            providers={sortUsageRosterProviders(PROVIDERS)}
+            resetNow={0}
             display="used"
             machine={machine}
-            statusBarUsageMode={mode}
             isRefreshing={false}
             onRefresh={noop}
             onOpenProvider={noop}
@@ -143,7 +141,6 @@ const SEEDED_SETTINGS = { machineName: 'MacBook Pro' } as unknown as AppState['s
 const REMOTE: Partial<AppState> = {
   runtimeEnvironments: MACHINES,
   usageMachine: null,
-  statusBarUsageMode: 'compact',
   settings: SEEDED_SETTINGS
 }
 

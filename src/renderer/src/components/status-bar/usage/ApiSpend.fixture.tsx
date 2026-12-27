@@ -12,6 +12,7 @@ import type {
 import type { StatusBarUsageMode } from '../../../../../shared/status-bar/status-bar-usage-mode'
 import { ProviderSegment } from './StatusBarProviderSegment'
 import { UsageRosterPanel } from './UsageRosterPanel'
+import { sortUsageRosterProviders } from './usage-headline-sections'
 
 const NOW = Date.now()
 const HOUR = 60 * 60_000
@@ -110,24 +111,28 @@ const ROSTER: ProviderRateLimits[] = [
   apiKey('opencode-go', { costUsd: 2.75, tokens: 840_000 })
 ]
 
-function rosterFixture(mode: StatusBarUsageMode) {
-  return defineFixture({
+const rosterFixture = (providers: ProviderRateLimits[]) =>
+  defineFixture({
     width: 480,
-    store: { usagePercentageDisplay: 'used', statusBarUsageMode: mode },
+    store: { usagePercentageDisplay: 'used' },
     render: () => (
       <div className="flex h-[360px] flex-col bg-background p-3">
         <DropdownMenu defaultOpen modal={false}>
           <DropdownMenuTrigger>Usage</DropdownMenuTrigger>
-          <DropdownMenuContent align="start" variant="picker" className="w-[440px]">
+          <DropdownMenuContent
+            align="start"
+            variant="picker"
+            className="w-max min-w-[368px] max-w-[520px]"
+          >
             <UsageRosterPanel
-              providers={ROSTER}
+              providers={sortUsageRosterProviders(providers)}
+              resetNow={0}
               display="used"
-              statusBarUsageMode={mode}
               isRefreshing={false}
               onRefresh={noop}
               onOpenProvider={noop}
               onSignIn={noop}
-              canSignIn={() => false}
+              canSignIn={() => true}
               onManageAccounts={noop}
               onUsageDetails={noop}
             />
@@ -136,9 +141,14 @@ function rosterFixture(mode: StatusBarUsageMode) {
       </div>
     )
   })
-}
+
+export const roster = rosterFixture(ROSTER)
+// No bar gives the text its column here.
+export const rosterTextOnly = rosterFixture([
+  apiKey('muse', { tokens: 2_600_000, pricesKnown: false }),
+  { ...CLAUDE_SUBSCRIPTION, session: null, weekly: null, status: 'error', error: 'Not signed in' },
+  { ...CLAUDE_SUBSCRIPTION, provider: 'codex', session: null, weekly: null, status: 'fetching' }
+])
 
 export const chipsDetailed = chipsFixture('verbose')
 export const chipsCompact = chipsFixture('compact')
-export const rosterDetailed = rosterFixture('verbose')
-export const rosterCompact = rosterFixture('compact')

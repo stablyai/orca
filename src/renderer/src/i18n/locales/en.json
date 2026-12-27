@@ -8029,13 +8029,9 @@
             "loadingUsage": "Loading usage…",
             "usageUnavailable": "Usage unavailable",
             "noUsageData": "No usage data",
-            "detailed": "Detailed",
-            "compact": "Compact",
             "notChecked": "No reading yet",
             "earlierReading": "Earlier reading from {{time}}",
             "modelWeeklyLimit": "{{model}} weekly limit: {{usage}}",
-            "resetsIn": "Resets in {{duration}}",
-            "resetAt": "Reset at {{time}}",
             "refreshProvider": "Refresh {{provider}} usage",
             "refreshing": "Refreshing…",
             "apiSpendTokens": "{{tokens}} tok",
@@ -8120,10 +8116,6 @@
             "checkLabelCount_other": "{{count}} agents to check",
             "labelCount_one": "{{count}} agent to resume",
             "labelCount_other": "{{count}} agents to resume"
-          },
-          "StatusBarUsageChangeNotices": {
-            "compactTitle": "Usage display is now compact",
-            "compactBody": "One headline metric per provider. Choose <detailed>Detailed</detailed> in the Usage menu to show more limits."
           },
           "usageUnitLabel": {
             "used": "Used",
@@ -8241,8 +8233,7 @@
             "title": "Usage options",
             "machine": "Machine",
             "unreachable": "Can’t reach",
-            "show": "Show",
-            "view": "View"
+            "show": "Show"
           },
           "UsageMachineSwitcher": {
             "activeBadge": "Active",
@@ -28941,7 +28932,8 @@
       "pause": "Pause account from auto switching",
       "resume": "Resume account for auto switching",
       "badge": "Paused",
-      "badgeTooltip": "Paused from automatic switching"
+      "badgeTooltip": "Paused from automatic switching",
+      "inUseTooltip": "In use, paused from automatic switching"
     },
     "rowMenu": {
       "moreActions": "More actions",
@@ -36417,6 +36409,10 @@
     "usage": {
       "blockedUntilReset": "Blocked until the {{window}} limit resets in {{duration}}",
       "blockedUntilResetUnknown": "Blocked until the {{window}} limit resets",
+      "startsWithUse": "starts when you use it",
+      "allModels": "All models",
+      "limitReached": "{{limit}} limit reached · {{usage}}",
+      "modelWeekly": "{{model}} weekly",
       "cursorModelsPool": "Cursor Models"
     }
   },

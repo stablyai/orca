@@ -47,7 +47,12 @@ export class AntigravityUsage {
       abortFetch: () => this.abortFetch()
     })
     const { accounts } = this
-    const cycle = new AntigravityUsageCycle({ ...deps, lane, accounts })
+    const cycle = new AntigravityUsageCycle({
+      ...deps,
+      lane,
+      accounts,
+      confirmSignedIn: (target, accountId) => this.inactive.confirmSignedIn(target, accountId)
+    })
     this.inactive = new InactiveAntigravityUsage({ ...deps, lane, accounts })
     this.targetUsage = new AntigravityTargetUsage({ ...deps, lane, accounts })
     this.billing = new AntigravityChatBilling(deps.gate, deps.readings, deps.push)

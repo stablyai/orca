@@ -191,6 +191,37 @@ describe.skipIf(process.platform === 'win32' || process.platform === 'darwin')(
       expect(saved.slice(1)).toEqual([bobRefreshed, carol.credentials, dave.credentials])
     })
 
+    it('ends a sign-out mark once the account reads well while in use, without a second inactive read', async () => {
+      const active = makeAccount('active')
+      const bob = makeAccount('bob')
+      const { rateLimits, setActiveCredential } = createHarness([active, bob], active.credentials)
+      const bobRead = async () =>
+        (await rateLimits.getState()).inactiveAntigravityReads?.find((r) => r.accountId === 'bob')
+      vi.mocked(fetchInactiveAntigravityAccountUsage).mockResolvedValue({
+        kind: 'sign-in-hold',
+        refreshedCredentials: null
+      })
+      vi.mocked(fetchAntigravityRateLimits).mockImplementation(async () => antigravityOk(10))
+      await rateLimits.fetchInactiveAntigravityAccountsOnOpen()
+      expect(await bobRead()).toEqual({ accountId: 'bob', status: 'sign-in-hold' })
+
+      setActiveCredential(bob.credentials)
+      vi.mocked(fetchAntigravityRateLimits).mockResolvedValueOnce({
+        ...antigravityOk(0),
+        status: 'error',
+        error: 'network',
+        usageMetadata: { failureKind: 'network', authProvenance: 'host' }
+      })
+      await rateLimits.refreshForAntigravityAccountChange(undefined, { awaitFetch: true })
+      expect((await bobRead())?.status).toBe('sign-in-hold')
+
+      await rateLimits.refreshAntigravity({ allowDisabled: false })
+      setActiveCredential(active.credentials)
+      await rateLimits.refreshForAntigravityAccountChange(undefined, { awaitFetch: true })
+      expect(await bobRead()).toBeUndefined()
+      expect(fetchInactiveAntigravityAccountUsage).toHaveBeenCalledTimes(1)
+    })
+
     it('does not deadlock when a non-aborting active refresh starts mid-inactive-pass', async () => {
       const active = makeAccount('active')
       const harness = createHarness(

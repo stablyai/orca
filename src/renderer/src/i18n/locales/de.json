@@ -8015,13 +8015,9 @@
             "loadingUsage": "Nutzung wird geladen…",
             "usageUnavailable": "Nutzung nicht verfügbar",
             "noUsageData": "Keine Nutzungsdaten",
-            "detailed": "Detailliert",
-            "compact": "Kompakt",
             "notChecked": "Noch keine Nutzungsdaten",
             "earlierReading": "Früherer Stand vom {{time}}",
             "modelWeeklyLimit": "Wöchentliches {{model}}-Limit: {{usage}}",
-            "resetsIn": "Zurücksetzung in {{duration}}",
-            "resetAt": "Zurückgesetzt: {{time}}",
             "refreshProvider": "{{provider}}-Nutzung aktualisieren",
             "refreshing": "Wird aktualisiert…",
             "apiSpendTokens": "{{tokens}} Tok.",
@@ -8106,10 +8102,6 @@
             "labelCount_other": "{{count}} Agenten zum Fortsetzen",
             "checkLabelCount_one": "{{count}} Agent zu prüfen",
             "checkLabelCount_other": "{{count}} Agenten zu prüfen"
-          },
-          "StatusBarUsageChangeNotices": {
-            "compactTitle": "Nutzungsanzeige ist jetzt kompakt",
-            "compactBody": "Eine Hauptkennzahl pro Anbieter. Im Menü „Nutzung“ <detailed>Detailliert</detailed> auswählen, um weitere Limits anzuzeigen."
           },
           "usageUnitLabel": {
             "used": "Verbraucht",
@@ -8227,8 +8219,7 @@
             "title": "Nutzungsoptionen",
             "machine": "Rechner",
             "unreachable": "Nicht erreichbar",
-            "show": "Anzeigen",
-            "view": "Ansicht"
+            "show": "Anzeigen"
           },
           "UsageMachineSwitcher": {
             "activeBadge": "Aktiv",
@@ -28875,7 +28866,8 @@
       "pause": "Konto für den automatischen Wechsel pausieren",
       "resume": "Konto wieder in den automatischen Wechsel einbeziehen",
       "badge": "Pausiert",
-      "badgeTooltip": "Für den automatischen Wechsel pausiert"
+      "badgeTooltip": "Für den automatischen Wechsel pausiert",
+      "inUseTooltip": "In Verwendung, für den automatischen Wechsel pausiert"
     },
     "rowMenu": {
       "moreActions": "Weitere Aktionen",
@@ -36376,6 +36368,7 @@
     "usage": {
       "blockedUntilReset": "Gesperrt, bis das Limit ({{window}}) in {{duration}} zurückgesetzt wird",
       "blockedUntilResetUnknown": "Gesperrt, bis das Limit ({{window}}) zurückgesetzt wird",
+      "startsWithUse": "beginnt mit der ersten Nutzung",
       "cursorModelsPool": "Cursor-Modelle"
     }
   },

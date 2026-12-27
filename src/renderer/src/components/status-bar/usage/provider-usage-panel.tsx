@@ -1,3 +1,4 @@
+import { useContext } from 'react'
 import { antigravityChatBillingSource } from '@/components/provider-accounts/antigravity-chat-billing-words'
 import type {
   ProviderRateLimits,
@@ -35,15 +36,17 @@ import {
 } from './provider-usage-labels'
 import { formatResetsInCaption } from './usage-reset-caption'
 import { getEarlierReadingLabel } from '../../../../../shared/agent-usage/status-copy/earlier-reading-copy'
-import { STRONG_USAGE_TRACK_CLASS } from './usage-health-tone'
-import { UsageBar, UsageValue } from './usage-meter'
+import { FullSpentBarContext, UsageBar, UsageValue } from './usage-meter'
+import { isUsageDimmed, STRONG_USAGE_TRACK_CLASS } from './usage-health-tone'
+import { formatUsageReading } from './usage-percentage-label'
+import { UsageReadingTooltip } from './UsageReadingTooltip'
+import { UsageLimitLines, UsageListContext, UsageListExpiryContext } from './UsageLimitLines'
 import { formatBlockedUsageReason } from './usage-blocked-reason'
 import { usageResetTimes } from '../../../../../shared/agent-usage/rate-limits/without-reset-windows'
 import { getBlockedUsageWindows } from '../../../../../shared/agent-usage/rate-limits/rate-limit-spent-windows'
 
-// Tooltips invert the theme; use background text tokens for legible primary and secondary content.
-
 function ProviderRateLimitWindowSection({
+  p,
   window,
   label,
   textClass,
@@ -53,6 +56,7 @@ function ProviderRateLimitWindowSection({
   now,
   blockedReason
 }: {
+  p: ProviderRateLimits
   window: RateLimitWindow | null
   label: string
   textClass: string
@@ -65,17 +69,15 @@ function ProviderRateLimitWindowSection({
 }): React.JSX.Element | null {
   const t = useTranslate()
   const intlLocale = useIntlLocale()
+  const fullWhenSpent = useContext(FullSpentBarContext)
   if (!window) {
     return null
   }
   const caption = formatResetsInCaption(window.resetsAt, now, intlLocale, t)
+  const dimmed = isUsageDimmed(window.usedPercent, blockedReason !== undefined, fullWhenSpent)
 
-  return (
-    <div
-      className={`space-y-1.5 ${blockedReason !== undefined ? 'opacity-50' : ''}`}
-      data-usage-window={label}
-      title={blockedReason ?? undefined}
-    >
+  const line = (
+    <div className={`space-y-1.5 ${dimmed ? 'opacity-50' : ''}`} data-usage-window={label}>
       <div className="flex items-baseline justify-between gap-2">
         <span className="min-w-0 truncate">
           <span className={`font-semibold ${textClass}`}>
@@ -93,27 +95,34 @@ function ProviderRateLimitWindowSection({
       <UsageBar
         usedPercent={window.usedPercent}
         display={usagePercentageDisplay}
-        tone={blockedReason !== undefined ? 'plain' : 'health'}
+        tone={dimmed ? 'plain' : 'health'}
         className="h-[6px] w-full"
         trackClassName={emptyBarClass}
       />
     </div>
   )
+  return (
+    <UsageReadingTooltip
+      read={() =>
+        formatUsageReading(p, { label, window }, usagePercentageDisplay, t, blockedReason)
+      }
+      title={blockedReason}
+    >
+      {line}
+    </UsageReadingTooltip>
+  )
 }
 
 export function ProviderPanel({
   p: reading,
-  inverted = false,
   className,
   showResetCredits = true,
   usagePercentageDisplay = 'used',
   embedded = false,
   headerAction,
-  refreshButton,
   usageSignInHint
 }: {
   p: ProviderRateLimits | null
-  inverted?: boolean
   className?: string
   showResetCredits?: boolean
   usagePercentageDisplay?: UsagePercentageDisplay
@@ -121,25 +130,24 @@ export function ProviderPanel({
   embedded?: boolean
   /** Rendered at the right of the provider name line, e.g. the Used/Left column toggle. */
   headerAction?: React.ReactNode
-  refreshButton?: React.ReactNode
   usageSignInHint?: string
 }): React.JSX.Element {
   const t = useTranslate()
   const intlLocale = useIntlLocale()
-  const now = useResetCountdownClock(reading ? usageResetTimes(reading) : [], true, !embedded)
+  // Why: an account list ticks every row on its own clocks and lines the limits up across accounts.
+  const inList = useContext(UsageListContext) !== null
+  const listNow = useContext(UsageListExpiryContext)
+  const ownNow = useResetCountdownClock(reading ? usageResetTimes(reading) : [], !inList, !embedded)
+  const now = inList ? listNow : ownNow
   const p = reading && usageAfterReset(reading, now)
   const signInRequired = p?.status === 'error' && isCodexUsageSignInRequired(p)
   const windowSections = p && !signInRequired ? getWindowSections(p, t) : []
-  const blocked = p ? getBlockedUsageWindows(p) : null
-  const textClass = inverted ? 'text-background' : 'text-foreground'
-  const mutedClass = inverted ? 'text-background/60' : 'text-muted-foreground'
-  const faintClass = inverted ? 'text-background/50' : 'text-muted-foreground/80'
-  const dividerClass = inverted ? 'border-background/15' : 'border-border/70'
-  const emptyBarClass = inverted
-    ? 'bg-background/20'
-    : embedded
-      ? STRONG_USAGE_TRACK_CLASS
-      : 'bg-muted'
+  const blocked = p && !inList ? getBlockedUsageWindows(p) : null
+  const bodyClass = `text-xs ${inList ? 'col-[2/-1]' : ''} ${className ?? 'w-full'}`
+  const textClass = 'text-foreground'
+  const mutedClass = 'text-muted-foreground'
+  const faintClass = 'text-muted-foreground/80'
+  const emptyBarClass = embedded ? STRONG_USAGE_TRACK_CLASS : 'bg-muted'
 
   if (!p) {
     return (
@@ -150,16 +158,17 @@ export function ProviderPanel({
   }
 
   const name = getProviderDisplayName(p.provider)
+  const title = embedded ? null : (
+    <div className={`flex items-center gap-1.5 font-medium ${textClass}`}>
+      <ProviderIcon provider={p.provider} />
+      {name}
+    </div>
+  )
 
   if (p.status === 'unavailable') {
     return (
-      <div className={`text-xs ${className ?? 'w-full'}`}>
-        {embedded ? null : (
-          <div className={`flex items-center gap-1.5 font-medium ${textClass}`}>
-            <ProviderIcon provider={p.provider} />
-            {name}
-          </div>
-        )}
+      <div className={bodyClass}>
+        {title}
         <div className={mutedClass}>
           {antigravityChatBillingSource(p.usageMetadata?.chatBilledMethod, t)?.detail ||
             formatRateLimitUserFacingError(p.error, t) ||
@@ -171,22 +180,13 @@ export function ProviderPanel({
 
   if (p.status === 'error' && (signInRequired || !hasUsageData(p))) {
     return (
-      <div className={`text-xs ${className ?? 'w-full'}`}>
-        {embedded ? null : (
-          <div className="flex items-center justify-between gap-2">
-            <div className={`flex items-center gap-1.5 font-medium ${textClass}`}>
-              <ProviderIcon provider={p.provider} />
-              {name}
-            </div>
-            {refreshButton}
-          </div>
-        )}
+      <div className={bodyClass}>
+        {title}
         <div className={embedded ? undefined : 'mt-2'}>
           <ProviderUsageErrorMessage
             label={getProviderUsageStatusLabel(p, t)}
             message={usageSignInHint ?? getProviderUsageErrorMessage(p, t)}
             detail={signInRequired ? (p.error ?? undefined) : undefined}
-            inverted={inverted}
           />
         </div>
       </div>
@@ -219,21 +219,24 @@ export function ProviderPanel({
         )
       : null
 
-  return (
-    <div className={`${className ?? 'w-full'} space-y-3 text-xs`}>
-      {!embedded ? (
+  const body = (
+    <div className={`${bodyClass} ${inList ? 'space-y-2 pt-1 empty:hidden' : 'space-y-3'}`}>
+      {!embedded || (inList && resetCreditCount !== null) ? (
         <div>
-          <div className="flex items-center justify-between gap-2">
-            <div className={`flex items-center gap-1.5 text-[13px] font-medium ${textClass}`}>
-              <ProviderIcon provider={p.provider} />
-              {name}
-            </div>
-            {headerAction}
-          </div>
-          <div className={`flex items-center gap-1 ${faintClass}`}>
-            {getEarlierReadingLabel(p, t, intlLocale) ?? updatedAgo}
-            {refreshButton}
-          </div>
+          {embedded ? null : (
+            <>
+              <div className="flex items-center justify-between gap-2">
+                <div className={`flex items-center gap-1.5 text-[13px] font-medium ${textClass}`}>
+                  <ProviderIcon provider={p.provider} />
+                  {name}
+                </div>
+                {headerAction}
+              </div>
+              <div className={`flex items-center gap-1 ${faintClass}`}>
+                {getEarlierReadingLabel(p, t, intlLocale) ?? updatedAgo}
+              </div>
+            </>
+          )}
           {resetCreditCount !== null ? (
             <div className={mutedClass}>
               {resetCreditUnsupported
@@ -252,11 +255,12 @@ export function ProviderPanel({
         </div>
       ) : null}
 
-      {embedded ? null : <div className={`border-t ${dividerClass}`} />}
+      {embedded ? null : <div className="border-t border-border/70" />}
 
-      {windowSections.map((s) => (
+      {(inList ? [] : windowSections).map((s) => (
         <ProviderRateLimitWindowSection
           key={s.label}
+          p={p}
           window={s.window}
           label={s.label}
           textClass={textClass}
@@ -302,9 +306,16 @@ export function ProviderPanel({
               : formatRateLimitUserFacingError(p.error, t)
           }
           stale={hasUsageData(p)}
-          inverted={inverted}
         />
       ) : null}
     </div>
+  )
+  return (
+    <>
+      {inList ? (
+        <UsageLimitLines limits={p} sections={windowSections} className={className} />
+      ) : null}
+      {body}
+    </>
   )
 }

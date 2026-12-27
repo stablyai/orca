@@ -1,4 +1,4 @@
-import React, { useId, useMemo, useRef } from 'react'
+import React, { useId, useMemo, useRef, useState } from 'react'
 import { lazyWithPreload } from '@/app-shell/startup/lazy-with-retry'
 import { Loader2, RefreshCw } from 'lucide-react'
 import { RecoverableRenderErrorBoundary } from '@/components/error-boundaries/RecoverableRenderErrorBoundary'
@@ -8,12 +8,13 @@ import {
   DropdownMenuContent,
   DropdownMenuTrigger
 } from '@/components/ui/dropdown-menu'
-import { useTranslate } from '@/i18n/use-translate'
+import { useIntlLocale, useTranslate } from '@/i18n/use-translate'
 import { cn } from '@/lib/class-names'
+import { isKeyboardOrVirtualFocus } from '@/lib/keyboard/keyboard-input-modality'
 import { STATUS_BAR_CONTEXT_MENU_EXEMPT_PROPS } from './composition/status-bar-context-menu-policy'
 import { StatusBarUsageEmptyCta } from './usage/StatusBarUsageEmptyCta'
 import { UsagePreviewDescription } from './usage/usage-preview-description'
-import { StatusBarUsageChangeNotices } from './usage/StatusBarUsageChangeNotices'
+import { UsagePercentageDisplayChangeNotice } from './usage/UsagePercentageDisplayChangeNotice'
 import { isUsageDialogTarget, isUsageOptionsMenuTarget } from './usage/status-bar-menu-handoff'
 import {
   ClippedRowProviderSegment,
@@ -29,6 +30,8 @@ import {
   type UsageRowLayout
 } from './composition/status-bar-usage-collapse'
 import { useUsageRowWidths } from './composition/use-usage-row-widths'
+import { formatUsageChipReading } from './usage/usage-chip-title'
+import { UsageReadingSurface } from './usage/UsageReadingTooltip'
 import { UsageUnitLabel, usageChipShowsPercentage } from './usage/usage-unit-label'
 import { sortUsageRosterProviders } from './usage/usage-headline-sections'
 import { useResetExpiryClock } from './usage/useResetCountdownClock'
@@ -56,21 +59,26 @@ function UsageNotices(p: {
   return p.off ? (
     p.children
   ) : (
-    <StatusBarUsageChangeNotices hasVisibleUsageMeters={p.hasMeters}>
+    <UsagePercentageDisplayChangeNotice hasVisibleUsageMeters={p.hasMeters}>
       {p.children}
-    </StatusBarUsageChangeNotices>
+    </UsagePercentageDisplayChangeNotice>
   )
 }
 
+type UsageAreaProps = { view: StatusBarUsageView; menu?: StatusBarController }
+
 /** The status bar's usage chips, their roster popover and the refresh button. */
-export function StatusBarUsageArea({
-  view,
-  menu
-}: {
-  view: StatusBarUsageView
-  menu?: StatusBarController
-}): React.JSX.Element {
+export function StatusBarUsageArea(props: UsageAreaProps): React.JSX.Element {
+  return (
+    <UsageReadingSurface>
+      <UsageArea {...props} />
+    </UsageReadingSurface>
+  )
+}
+
+function UsageArea({ view, menu }: UsageAreaProps): React.JSX.Element {
   const t = useTranslate()
+  const intlLocale = useIntlLocale()
   const [usageAreaRef, usageWidths] = useUsageRowWidths()
   const {
     anyFetching,
@@ -81,7 +89,6 @@ export function StatusBarUsageArea({
     remoteOwner,
     rosterProviders: readings,
     showEmptyUsageCta,
-    statusBarUsageMode,
     usageSurface,
     usagePercentageDisplay
   } = view
@@ -91,33 +98,35 @@ export function StatusBarUsageArea({
     () => sortUsageRosterProviders(readings.map((p) => usageAfterReset(p, now))),
     [readings, now]
   )
-  const levelMode = (level: number) =>
-    USAGE_ROW_LEVELS[level]?.tightestOnly ? 'compact' : statusBarUsageMode
-  const chipFacts: UsageChipFacts[] = rosterProviders.map((p) => ({
-    provider: p.provider,
-    urgent: isUsageUrgent(p),
-    percentage: [
-      usageChipShowsPercentage(p, levelMode(0), t),
-      usageChipShowsPercentage(p, levelMode(1), t),
-      usageChipShowsPercentage(p, levelMode(2), t)
-    ]
-  }))
+  const chipFacts: UsageChipFacts[] = rosterProviders.map((p) => {
+    const percentage = usageChipShowsPercentage(p, 'compact', t)
+    return {
+      provider: p.provider,
+      urgent: isUsageUrgent(p),
+      percentage: [percentage, percentage, percentage]
+    }
+  })
   const usageLayout: UsageRowLayout = usageWidths
     ? chooseUsageRowLayout(usageWidths, chipFacts)
     : { level: 0, collapsed: [] }
-  const usageMode = levelMode(usageLayout.level)
   const usageCompact = USAGE_ROW_LEVELS[usageLayout.level]?.compact ?? false
   const shownProviders = rosterProviders.filter((p) => !usageLayout.collapsed.includes(p.provider))
   const hiddenProviders = rosterProviders.filter((p) => usageLayout.collapsed.includes(p.provider))
-  const showUnitLabel = shownProviders.some((p) => usageChipShowsPercentage(p, usageMode, t))
+  const showUnitLabel = shownProviders.some((p) => usageChipShowsPercentage(p, 'compact', t))
   // Why: chips show errors as bare alerts, so the menu button carries their messages for keyboard users.
   const alertDescriptionId = useId()
   const alertDescription = rosterProviders
     .map((p) => getUsageChipDescription(p, t))
     .filter(Boolean)
     .join('. ')
-  // Why the setting, not usageMode: the measured gap and label must not depend on the layout choice.
-  const compactBar = statusBarUsageMode === 'compact'
+  const readingsId = useId()
+  const [readingsSpoken, setReadingsSpoken] = useState(false)
+  // Why on focus: the hover tooltips sit on the chips, which keyboard and screen reader focus never enter.
+  const describeReadings = (): string =>
+    rosterProviders
+      .filter((p) => !getUsageChipDescription(p, t))
+      .map((p) => formatUsageChipReading(p, usagePercentageDisplay, t, intlLocale, { named: true }))
+      .join('. ')
   const usageTriggerRef = useRef<HTMLButtonElement>(null)
   const lastMenuInputWasPointerRef = useRef(false)
 
@@ -155,24 +164,33 @@ export function StatusBarUsageArea({
                   type="button"
                   data-usage-trigger=""
                   onPointerEnter={StatusBarUsageMenuPanel.preload}
-                  onFocus={StatusBarUsageMenuPanel.preload}
-                  className={cn(
-                    'inline-flex items-center rounded px-1 py-0.5',
-                    compactBar ? 'gap-3.5' : 'gap-3'
-                  )}
+                  onFocus={() => {
+                    void StatusBarUsageMenuPanel.preload()
+                    setReadingsSpoken(isKeyboardOrVirtualFocus())
+                  }}
+                  onBlur={() => setReadingsSpoken(false)}
+                  className="inline-flex items-center gap-3.5 rounded px-1 py-0.5"
                   aria-label={t('auto.components.status.bar.UsageRosterPanel.title', 'Usage')}
-                  aria-describedby={alertDescription ? alertDescriptionId : undefined}
-                  title={remoteOwner?.label}
+                  aria-describedby={`${alertDescription ? `${alertDescriptionId} ` : ''}${readingsId}`}
                 >
                   {alertDescription ? (
                     <span id={alertDescriptionId} className="sr-only">
                       {alertDescription}
                     </span>
                   ) : null}
-                  {showUnitLabel ? <UsageUnitLabel display={usagePercentageDisplay} /> : null}
+                  <span id={readingsId} className="sr-only">
+                    {[readingsSpoken && describeReadings(), remoteOwner?.label]
+                      .filter(Boolean)
+                      .join('. ')}
+                  </span>
+                  {showUnitLabel ? (
+                    <span className="inline-flex" title={remoteOwner?.label}>
+                      <UsageUnitLabel display={usagePercentageDisplay} />
+                    </span>
+                  ) : null}
                   {/* A picked machine with no usage still needs something to click. */}
                   {rosterProviders.length === 0 ? (
-                    <span className="text-muted-foreground">
+                    <span className="text-muted-foreground" title={remoteOwner?.label}>
                       {t('auto.components.status.bar.UsageRosterPanel.title', 'Usage')}
                     </span>
                   ) : null}
@@ -182,8 +200,7 @@ export function StatusBarUsageArea({
                       p={p}
                       compact={usageCompact}
                       display={usagePercentageDisplay}
-                      mode={usageMode}
-                      barMode={statusBarUsageMode}
+                      mode="compact"
                       hostLabel={remoteOwner?.label}
                     />
                   ))}
@@ -205,7 +222,7 @@ export function StatusBarUsageArea({
                 // Reserve footer height so the popover and drill-in submenus stay above the status bar.
                 collisionPadding={{ top: 8, bottom: 32, left: 8, right: 8 }}
                 variant="picker"
-                className="w-[440px] max-w-[calc(100vw-1rem)]"
+                className="w-max max-w-[min(520px,calc(100vw-1rem))] min-w-[min(368px,calc(100vw-1rem))]"
                 onInteractOutside={(event) => {
                   if (isUsageDialogTarget(event.target) || isUsageOptionsMenuTarget(event.target)) {
                     event.preventDefault()
@@ -250,6 +267,8 @@ export function StatusBarUsageArea({
                         </div>
                       }
                       controller={menu}
+                      providers={rosterProviders}
+                      resetNow={now}
                     />
                   ) : null}
                 </RecoverableRenderErrorBoundary>
@@ -283,7 +302,7 @@ export function StatusBarUsageArea({
         )}
       </div>
       {!menu ? (
-        <UsagePreviewDescription view={view} items={rosterProviders} mode={usageMode} now={now} />
+        <UsagePreviewDescription view={view} items={rosterProviders} mode="compact" now={now} />
       ) : null}
       {hasVisibleUsageMeters ? (
         // Why: every chip in every form, never shown and never changed by the layout choice.
@@ -307,8 +326,7 @@ export function StatusBarUsageArea({
                   p={p}
                   compact={level.compact}
                   display={usagePercentageDisplay}
-                  mode={levelMode(index)}
-                  barMode={statusBarUsageMode}
+                  mode="compact"
                   countdownActive={false}
                   measuring
                 />

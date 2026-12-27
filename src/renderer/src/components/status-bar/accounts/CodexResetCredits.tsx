@@ -1,5 +1,5 @@
 import { Loader2, RotateCcw } from 'lucide-react'
-import React from 'react'
+import React, { useContext } from 'react'
 import { Button } from '@/components/ui/button'
 import { Checkbox } from '@/components/ui/checkbox'
 import { RadioGroup, RadioGroupItem } from '@/components/ui/radio-group'
@@ -11,9 +11,12 @@ import {
   DialogHeader,
   DialogTitle
 } from '@/components/ui/dialog'
+import { DropdownMenuItem } from '@/components/ui/dropdown-menu'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { useTranslate, type Translate } from '@/i18n/use-translate'
 import { STATUS_BAR_CONTEXT_MENU_EXEMPT_PROPS } from '../composition/status-bar-context-menu-policy'
+import { UsageListContext } from '../usage/UsageLimitLines'
+import { UsageReadingTooltip } from '../usage/UsageReadingTooltip'
 import { RowActionGuard, stopRowKeyDown } from '../usage/UsageRefreshButton'
 
 export type ResetCreditUnsupportedRuntime = 'wsl' | 'antigravity'
@@ -51,6 +54,11 @@ export function formatResetCreditsAvailableLabel(
       defaultValue_one: '{{count}} reset available'
     }
   )
+}
+
+/** The count for an account's hover text, with when the next one expires. */
+export function formatResetCreditsDetail(label: string, expiry: string | null): string {
+  return [label, expiry].filter(Boolean).join(' · ')
 }
 
 export type ResetConfirmationOption = {
@@ -142,8 +150,7 @@ export function CodexResetCredits({
   resetFailed = false,
   disabled = false,
   onReset,
-  renderAction,
-  unsupportedRuntime,
+  asMenuItem = false,
   availableLabel,
   actionTooltip
 }: {
@@ -154,27 +161,49 @@ export function CodexResetCredits({
   resetFailed?: boolean
   disabled?: boolean
   onReset: () => void
-  renderAction?: (action: React.ReactElement) => React.ReactNode
-  unsupportedRuntime?: ResetCreditUnsupportedRuntime
+  asMenuItem?: boolean
   availableLabel?: string
   actionTooltip?: string
 }): React.JSX.Element {
   const t = useTranslate()
+  const inUsageList = useContext(UsageListContext) !== null
+  const available =
+    availableLabel || formatResetCreditsAvailableLabel(resetCreditCount, undefined, t)
   return (
     <div className="flex items-center justify-between gap-2">
-      <div className="min-w-0 text-2xs text-muted-foreground">
-        {availableLabel ||
-          formatResetCreditsAvailableLabel(resetCreditCount, unsupportedRuntime, t)}
-        {resetCreditExpiry ? <div>{resetCreditExpiry}</div> : null}
-      </div>
-      {!unsupportedRuntime && canRedeemReset ? (
+      {inUsageList && resetCreditExpiry ? (
+        <UsageReadingTooltip read={() => resetCreditExpiry} title={resetCreditExpiry}>
+          <div className="min-w-0 text-2xs text-muted-foreground">
+            {available}
+            <span className="sr-only">, {resetCreditExpiry}</span>
+          </div>
+        </UsageReadingTooltip>
+      ) : (
+        <div className="min-w-0 text-2xs text-muted-foreground">
+          {available}
+          {resetCreditExpiry ? <div>{resetCreditExpiry}</div> : null}
+        </div>
+      )}
+      {canRedeemReset ? (
         <CodexResetActionButton
           resetCreditCount={resetCreditCount}
           isRedeemingReset={isRedeemingReset}
           resetFailed={resetFailed}
           disabled={disabled}
           onReset={onReset}
-          wrapTrigger={renderAction}
+          wrapTrigger={
+            asMenuItem
+              ? (button) => (
+                  <DropdownMenuItem
+                    asChild
+                    disabled={isRedeemingReset}
+                    onSelect={(event) => event.preventDefault()}
+                  >
+                    {button}
+                  </DropdownMenuItem>
+                )
+              : undefined
+          }
           tooltip={actionTooltip}
         />
       ) : null}

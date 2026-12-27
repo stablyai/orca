@@ -12,10 +12,15 @@ type StatusBarController = NonNullable<ReturnType<typeof useStatusBarController>
 
 /** The usage menu's roster and per-provider drill-ins; split out because the menu starts closed. */
 export function StatusBarUsageMenuPanel({
-  controller
+  controller,
+  providers,
+  resetNow
 }: {
   controller: StatusBarController
-}): React.JSX.Element {
+} & Pick<
+  React.ComponentProps<typeof UsageRosterPanel>,
+  'providers' | 'resetNow'
+>): React.JSX.Element {
   const t = useTranslate()
   const {
     anyFetching,
@@ -30,7 +35,6 @@ export function StatusBarUsageMenuPanel({
     ownerUsage,
     remoteOwner,
     rosterProviders,
-    statusBarUsageMode,
     usageMachine,
     usagePercentageDisplay
   } = controller
@@ -42,10 +46,10 @@ export function StatusBarUsageMenuPanel({
         remoteOwner.environmentId !== null ||
         remoteOwner.wslDistro !== undefined
       }
-      providers={rosterProviders}
+      providers={providers}
+      resetNow={resetNow}
       display={usagePercentageDisplay}
       machine={usageMachine}
-      statusBarUsageMode={statusBarUsageMode}
       isRefreshing={isRefreshing || anyFetching}
       onRefresh={handleRefresh}
       isProviderRefreshing={isProviderRefreshing}
@@ -55,7 +59,9 @@ export function StatusBarUsageMenuPanel({
       canSignIn={canSignInFromUsageRow}
       onManageAccounts={handleManageAccounts}
       onUsageDetails={handleUsageDetails}
-      renderRow={(p, rowNode, renderRowWithAction) => {
+      renderRow={(shown, rowNode, renderRowWithAction) => {
+        // Why: actions follow the raw reading; a passed reset changes only the numbers drawn.
+        const p = rosterProviders.find(({ provider }) => provider === shown.provider) ?? shown
         // Why: a placeholder has nothing to drill into; its row opens the host's accounts.
         if (isOwnerNotSetUpPlaceholder(p)) {
           return null

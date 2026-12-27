@@ -11,7 +11,6 @@ import type {
   ProviderRateLimits,
   RateLimitWindow
 } from '../../../../../shared/agent-usage/rate-limits/rate-limit-types'
-import type { StatusBarUsageMode } from '../../../../../shared/status-bar/status-bar-usage-mode'
 import type { UsagePercentageDisplay } from '../../../../../shared/agent-usage/display/usage-percentage-display'
 import { AccountSwitchList } from '../accounts/AccountSwitchList'
 import { AccountSwitchRowItem } from '../accounts/AccountSwitchRowItem'
@@ -20,6 +19,7 @@ import { ProviderDetailsMenu } from './ProviderDetailsMenu'
 import { ProviderIdentityCard } from '../accounts/ProviderIdentityCard'
 import { ProviderSegment } from './StatusBarProviderSegment'
 import { UsageRosterPanel } from './UsageRosterPanel'
+import { sortUsageRosterProviders } from './usage-headline-sections'
 import { ProviderPanel } from './provider-usage-panel'
 import { UsageDisplayToggle } from './usage-meter'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
@@ -116,15 +116,7 @@ function LiveProviderSegment(
   return <ProviderSegment {...props} display={useFixtureDisplay()} />
 }
 
-function RosterHarness({
-  providers,
-  mode,
-  width
-}: {
-  providers: ProviderRateLimits[]
-  mode: StatusBarUsageMode
-  width: number
-}): React.JSX.Element {
+function RosterHarness({ providers }: { providers: ProviderRateLimits[] }): React.JSX.Element {
   const display = useFixtureDisplay()
   return (
     <div className="flex h-[520px] flex-col gap-3 bg-background p-3">
@@ -132,7 +124,7 @@ function RosterHarness({
         {providers
           .filter((p) => p.status !== 'unavailable')
           .map((p) => (
-            <ProviderSegment key={p.provider} p={p} display={display} mode={mode} />
+            <ProviderSegment key={p.provider} p={p} display={display} mode="compact" />
           ))}
       </div>
       <DropdownMenu defaultOpen modal={false}>
@@ -140,13 +132,12 @@ function RosterHarness({
         <DropdownMenuContent
           align="start"
           variant="picker"
-          className="w-[440px] max-w-[calc(100vw-1rem)]"
-          style={{ maxWidth: width - 24 }}
+          className="w-max max-w-[min(520px,calc(100vw-1rem))] min-w-[min(368px,calc(100vw-1rem))]"
         >
           <UsageRosterPanel
-            providers={providers}
+            providers={sortUsageRosterProviders(providers)}
+            resetNow={0}
             display={display}
-            statusBarUsageMode={mode}
             isRefreshing={false}
             onRefresh={noop}
             onOpenProvider={noop}
@@ -172,15 +163,13 @@ function RosterHarness({
 function rosterFixture(
   preset: Preset,
   display: UsagePercentageDisplay,
-  mode: StatusBarUsageMode = 'verbose',
-  width = 480,
   claudeExtra?: Partial<ProviderRateLimits>
 ) {
   const providers = roster(preset, claudeExtra)
   return defineFixture({
-    width,
-    store: { usagePercentageDisplay: display, statusBarUsageMode: mode },
-    render: () => <RosterHarness providers={providers} mode={mode} width={width} />
+    width: 480,
+    store: { usagePercentageDisplay: display },
+    render: () => <RosterHarness providers={providers} />
   })
 }
 
@@ -192,11 +181,18 @@ const OTHER_ACCOUNT: ProviderRateLimits = {
 }
 
 // Why a component: the heading must re-render when a fixture switches the UI language.
-function FixtureAccountList({ children }: { children: React.ReactNode }): React.JSX.Element {
+function FixtureAccountList({
+  children,
+  display
+}: {
+  children: React.ReactNode
+  display: UsagePercentageDisplay
+}): React.JSX.Element {
   const t = useTranslate()
   return (
     <AccountSwitchList
       heading={t('auto.components.status.bar.AccountSwitchList.accounts', 'Accounts')}
+      display={display}
     >
       {children}
     </AccountSwitchList>
@@ -225,9 +221,9 @@ function cardFixture(preset: Preset, display: UsagePercentageDisplay) {
           <DropdownMenuTrigger>Claude</DropdownMenuTrigger>
           <DropdownMenuContent align="start" className="w-[440px] max-w-[calc(100vw-1rem)]">
             <div className="p-2">
-              <LiveIdentityCard p={claude} accountLabel="alpha@example.com" inMenu />
+              <LiveIdentityCard p={claude} accountLabel="alpha@example.com" />
             </div>
-            <FixtureAccountList>
+            <FixtureAccountList display={display}>
               {accounts.map((account) => (
                 <AccountSwitchRowItem
                   key={account.label}
@@ -258,9 +254,6 @@ export const rosterFullUsed = rosterFixture(PRESETS.full, 'used')
 export const rosterFullLeft = rosterFixture(PRESETS.full, 'remaining')
 export const rosterFableUsed = rosterFixture(PRESETS.fable, 'used')
 export const rosterFableLeft = rosterFixture(PRESETS.fable, 'remaining')
-export const rosterHealthyCompact = rosterFixture(PRESETS.healthy, 'used', 'compact')
-export const rosterLowCompact = rosterFixture(PRESETS.low, 'used', 'compact')
-export const rosterNarrow300 = rosterFixture(PRESETS.low, 'used', 'compact', 324)
 
 export const cardHealthyUsed = cardFixture(PRESETS.healthy, 'used')
 export const cardHealthyLeft = cardFixture(PRESETS.healthy, 'remaining')
@@ -286,13 +279,7 @@ function focusToggle(frame: HTMLElement): void {
   toggle?.focus()
 }
 
-export const rosterFableOnly = rosterFixture(PRESETS.fableOnly, 'used', 'compact')
-export const rosterFableOnlyDetailed = rosterFixture(PRESETS.fableOnly, 'used', 'verbose')
-export const rosterFableOnlyNarrow300 = rosterFixture(PRESETS.fableOnly, 'used', 'compact', 324)
-export const rosterFableNarrow300 = rosterFixture(PRESETS.fable, 'used', 'compact', 324)
-export const rosterFullNarrow300 = rosterFixture(PRESETS.full, 'used', 'compact', 324)
-export const rosterDetailedNarrow300 = rosterFixture(PRESETS.low, 'used', 'verbose', 324)
-export const rosterFullCompact = rosterFixture(PRESETS.full, 'used', 'compact')
+export const rosterFableOnly = rosterFixture(PRESETS.fableOnly, 'used')
 
 export const rosterGerman = defineFixture({
   ...rosterFixture(PRESETS.low, 'used'),
@@ -357,7 +344,6 @@ export const cardExtraUsageLeft = defineFixture({
                 }
               }}
               accountLabel="alpha@example.com"
-              inMenu
             />
           </div>
         </DropdownMenuContent>
@@ -385,48 +371,7 @@ const REFRESH_FAILED: Partial<ProviderRateLimits> = {
   status: 'error',
   error: 'Network error'
 }
-export const rosterFableRefreshError = rosterFixture(
-  PRESETS.fable,
-  'used',
-  'verbose',
-  480,
-  REFRESH_FAILED
-)
-export const rosterFableOnlyRefreshError = rosterFixture(
-  PRESETS.fableOnly,
-  'used',
-  'compact',
-  480,
-  REFRESH_FAILED
-)
+export const rosterFableRefreshError = rosterFixture(PRESETS.fable, 'used', REFRESH_FAILED)
+export const rosterFableOnlyRefreshError = rosterFixture(PRESETS.fableOnly, 'used', REFRESH_FAILED)
 
-export const rosterFableOnlyLow = rosterFixture(PRESETS.fableOnlyLow, 'used', 'compact')
-export const rosterFableOnlyLowDetailed = rosterFixture(PRESETS.fableOnlyLow, 'used', 'verbose')
-
-// Why: native title tooltips never paint in a screenshot, so print each Fable title under the roster.
-function revealFableTitles(frame: HTMLElement): void {
-  const doc = frame.ownerDocument
-  const titles = [
-    ...doc.querySelectorAll<HTMLElement>(
-      '[data-usage-scoped-only],[data-usage-scoped-urgent],[data-usage-window][title]'
-    )
-  ]
-    .map((element) => element.title)
-    .filter(Boolean)
-  doc.querySelector('[data-fixture-titles]')?.remove()
-  const note = doc.createElement('pre')
-  note.setAttribute('data-fixture-titles', '')
-  note.style.cssText =
-    'position:fixed;left:12px;bottom:12px;padding:6px 8px;border:1px dashed currentColor;font:12px ui-monospace,monospace;z-index:99999;background:var(--background);color:var(--foreground)'
-  note.textContent = `title: ${titles.join('\ntitle: ') || '(none)'}`
-  doc.body.appendChild(note)
-}
-
-export const rosterFableTitleUsed = defineFixture({
-  ...rosterFixture(PRESETS.fableOnly, 'used', 'compact'),
-  interact: revealFableTitles
-})
-export const rosterFableTitleLeft = defineFixture({
-  ...rosterFixture(PRESETS.fable, 'remaining', 'verbose'),
-  interact: revealFableTitles
-})
+export const rosterFableOnlyLow = rosterFixture(PRESETS.fableOnlyLow, 'used')

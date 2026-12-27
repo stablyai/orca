@@ -1,6 +1,4 @@
 import type { Translate } from '@/i18n/use-translate'
-import type { UsageSection } from './usage-headline-sections'
-import type { RateLimitWindow } from '../../../../../shared/agent-usage/rate-limits/rate-limit-types'
 import { uiNumberFormat } from '@/i18n/ui-intl-formatters'
 import { formatUsageLimitResetClock } from '../../../../../shared/agent-session/failures/agent-session-usage-limit'
 import { formatUiNarrowDuration } from '@/i18n/relative-time-format'
@@ -51,35 +49,6 @@ export function formatResetsInCaption(
         time: formatUsageLimitResetClock(at, now, intlLocale, { short: true })
       })
     : t('auto.components.status.bar.InlineUsageBars.resetsIn', 'resets in {{duration}}', {
-        duration
-      })
-}
-
-/** "Resets in 3h 12m" for the provider's next reset, else its latest passed one; Detailed rows show it beside the name.
- *  A window blocked by a spent one frees nothing at its own reset, so it is skipped. */
-export function soonestResetLabel(
-  sections: UsageSection[],
-  now: number,
-  intlLocale: string,
-  t: Translate,
-  blocked?: ReadonlyMap<RateLimitWindow, RateLimitWindow> | null
-): string | null {
-  const resets = sections
-    .filter((section) => !blocked?.has(section.window))
-    .map((section) => validResetAt(section.window.resetsAt))
-    .filter((resetAt): resetAt is number => resetAt !== null)
-  if (resets.length === 0) {
-    return null
-  }
-  // Why: a passed reset in a stale snapshot must not hide the next pending one.
-  const pending = resets.filter((resetAt) => resetAt > now)
-  const nextReset = pending.length > 0 ? Math.min(...pending) : Math.max(...resets)
-  const duration = formatLocalizedResetDuration(nextReset, now, intlLocale)
-  return duration === null
-    ? t('auto.components.status.bar.UsageRosterPanel.resetAt', 'Reset at {{time}}', {
-        time: formatUsageLimitResetClock(nextReset, now, intlLocale, { short: true })
-      })
-    : t('auto.components.status.bar.UsageRosterPanel.resetsIn', 'Resets in {{duration}}', {
         duration
       })
 }

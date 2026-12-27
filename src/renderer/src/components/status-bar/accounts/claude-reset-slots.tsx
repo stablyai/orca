@@ -1,16 +1,18 @@
 import type { ComponentProps } from 'react'
-import { DropdownMenuItem } from '@/components/ui/dropdown-menu'
 import { useIntlLocale, useTranslate, type Translate } from '@/i18n/use-translate'
 import type { ProviderRateLimits } from '../../../../../shared/agent-usage/rate-limits/rate-limit-types'
 import type { ProviderAccountsSnapshot } from '@/runtime/provider-accounts/observations/runtime-provider-accounts-client'
 import {
   CodexResetActionButton,
   CodexResetConfirmation,
-  CodexResetCredits
+  CodexResetCredits,
+  formatResetCreditsAvailableLabel,
+  formatResetCreditsDetail
 } from './CodexResetCredits'
 import * as copy from './claude-reset-copy'
 import { useClaudeResetAction } from './use-claude-reset-action'
 import { canOfferReset } from '../usage/usage-row-actions'
+import { isOfferOfSlot } from './status-bar-runtime-targets'
 import { useResetExpiryClock } from '../usage/useResetCountdownClock'
 import { usageResetTimes } from '../../../../../shared/agent-usage/rate-limits/without-reset-windows'
 export type ClaudeResetSlotsArgs = {
@@ -23,6 +25,8 @@ export type ClaudeResetSlotsArgs = {
   disabled: boolean
   isWsl: boolean
   needsSignIn: boolean
+  /** The slot a reset is spent on. */
+  activeAccountId: string | null
   activeAccountLabel?: string
   resolveHostAccountLabel: (accountId: string | null) => string | undefined
 }
@@ -77,7 +81,11 @@ export function buildClaudeResetDialogProps(
 export function useClaudeResetSlots(a: ClaudeResetSlotsArgs) {
   const t = useTranslate()
   const intlLocale = useIntlLocale()
-  const eligible = !a.disabled && !a.isWsl && !a.needsSignIn
+  const eligible =
+    !a.disabled &&
+    !a.isWsl &&
+    !a.needsSignIn &&
+    (!a.claude || isOfferOfSlot(a.claude, a.activeAccountId))
   const reset = useClaudeResetAction(
     a.claude,
     a.hostEnvironmentId,
@@ -92,7 +100,7 @@ export function useClaudeResetSlots(a: ClaudeResetSlotsArgs) {
   )
   const now = useResetExpiryClock(a.claude ? usageResetTimes(a.claude) : [])
   if (a.disabled || !a.claude) {
-    return { rowAction: null, dialog: undefined, panelFooter: undefined }
+    return { rowAction: null, dialog: undefined, panelFooter: undefined, panelDetail: null }
   }
   const count = reset.resetCreditCount
   const tooltip =
@@ -122,29 +130,28 @@ export function useClaudeResetSlots(a: ClaudeResetSlotsArgs) {
     hostLabel: a.hostLabel
   })
   const dialog = dialogProps ? <CodexResetConfirmation {...dialogProps} /> : undefined
+  const available =
+    a.needsSignIn || !count
+      ? null
+      : a.isWsl
+        ? formatResetCreditsAvailableLabel(count, 'wsl', t)
+        : copy.formatClaudeResetAvailableLabel(count, t)
   const panelFooter =
-    !a.needsSignIn && count !== null && count > 0 ? (
+    available && count && showResetButton ? (
       <CodexResetCredits
-        unsupportedRuntime={a.isWsl ? 'wsl' : undefined}
         resetCreditCount={count}
         resetCreditExpiry={reset.resetCreditExpiry}
-        availableLabel={a.isWsl ? undefined : copy.formatClaudeResetAvailableLabel(count, t)}
+        availableLabel={available}
         actionTooltip={tooltip}
-        canRedeemReset={showResetButton}
+        canRedeemReset
         isRedeemingReset={reset.isRedeemingReset}
         resetFailed={reset.resetFailed}
         disabled={reset.resetBlocked}
         onReset={reset.handleResetMenuSelect}
-        renderAction={(action) => (
-          <DropdownMenuItem
-            asChild
-            disabled={reset.isRedeemingReset}
-            onSelect={(e) => e.preventDefault()}
-          >
-            {action}
-          </DropdownMenuItem>
-        )}
+        asMenuItem
       />
     ) : undefined
-  return { rowAction, dialog, panelFooter }
+  // Why on hover too: a reset that cannot be used here shows nowhere else.
+  const panelDetail = available && formatResetCreditsDetail(available, reset.resetCreditExpiry)
+  return { rowAction, dialog, panelFooter, panelDetail }
 }

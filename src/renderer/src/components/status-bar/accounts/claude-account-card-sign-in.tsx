@@ -4,7 +4,6 @@ import { signInToClaudeAccount } from '@/lib/provider-accounts/claude-account-si
 import type { RuntimeClientTarget } from '../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
 import type { ProviderRateLimits } from '../../../../../shared/agent-usage/rate-limits/rate-limit-types'
 import { InlineUsageSignInAction } from '../usage/InlineProviderUsage'
-import { TriangleAlert } from 'lucide-react'
 import { useTranslate } from '@/i18n/use-translate'
 import { appStoreActions } from '@/store/actions'
 import { toast } from 'sonner'
@@ -74,7 +73,7 @@ export function useOpenClaudeAccountSettings(
   }
 }
 
-/** The account card's status when the card's account read as signed out: one row with its Sign in button. */
+/** The current account's row when its login read as signed out: the status and, for a saved one, its Sign in. */
 export function claudeAccountCardSignIn({
   claude,
   target,
@@ -83,62 +82,52 @@ export function claudeAccountCardSignIn({
   onSignIn
 }: {
   claude: ProviderRateLimits | null
-  /** The account the card shows, if any. */
+  /** The current account, if any. */
   target: { id: string | null; label: string; needsSignIn?: boolean } | undefined
   signingInId: string | null
   disabled: boolean
   onSignIn: (accountId: string) => void
-}): React.ReactNode {
+}): { status: React.ReactNode; action?: React.ReactNode } | undefined {
   // Why: the host reports missing-credentials only for a selected account whose own profile has no login.
   const signedOut =
     target?.needsSignIn === true || claude?.usageMetadata?.failureKind === 'missing-credentials'
   const accountId = target?.id
   if (!signedOut || !target || !accountId) {
-    return undefined
+    return target?.needsSignIn ? { status: <AccountSignedOutNote /> } : undefined
   }
+  return {
+    status: <ClaudeAccountCardSignedOut />,
+    action: (
+      <InlineUsageSignInAction
+        accountLabel={target.label}
+        isSigningIn={signingInId === accountId}
+        disabled={disabled || signingInId !== null}
+        onSignIn={() => onSignIn(accountId)}
+        showBusyLabel
+      />
+    )
+  }
+}
+
+export function AccountSignedOutNote(): React.JSX.Element {
+  const t = useTranslate()
   return (
-    <ClaudeAccountCardSignedOut
-      accountLabel={target.label}
-      isSigningIn={signingInId === accountId}
-      disabled={disabled || signingInId !== null}
-      onSignIn={() => onSignIn(accountId)}
-    />
+    <span className="text-[11px] text-muted-foreground">
+      {t('auto.components.status.bar.StatusBar.signedOutAccounts', 'Signed out')}
+    </span>
   )
 }
 
-function ClaudeAccountCardSignedOut({
-  accountLabel,
-  isSigningIn,
-  disabled,
-  onSignIn
-}: {
-  accountLabel: string
-  isSigningIn: boolean
-  disabled: boolean
-  onSignIn: () => void
-}): React.JSX.Element {
+function ClaudeAccountCardSignedOut(): React.JSX.Element {
   const t = useTranslate()
   const message = t(
     'accounts.claude.usageSignInMessage',
     'This account needs you to sign in again.'
   )
   return (
-    <div className="flex items-center justify-between gap-3">
-      <div role="status" className="flex min-w-0 items-center gap-1.5" title={message}>
-        <TriangleAlert aria-hidden className="size-3.5 shrink-0 text-status-warning-text" />
-        <span className="truncate text-[13px] font-medium">
-          {t('auto.components.status.bar.StatusBar.signedOutAccounts', 'Signed out')}
-        </span>
-        <span className="sr-only">{message}</span>
-      </div>
-      <InlineUsageSignInAction
-        accountLabel={accountLabel}
-        isSigningIn={isSigningIn}
-        disabled={disabled}
-        onSignIn={onSignIn}
-        showBusyLabel
-        filled
-      />
+    <div role="status" title={message} className="flex">
+      <AccountSignedOutNote />
+      <span className="sr-only">{message}</span>
     </div>
   )
 }

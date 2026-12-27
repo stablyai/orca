@@ -6963,10 +6963,6 @@
             "remaining": "{{value0}}% restante",
             "bare": "{{value0}}%"
           },
-          "StatusBarUsageChangeNotices": {
-            "compactTitle": "La visualización del uso ahora es compacta",
-            "compactBody": "Una métrica principal por proveedor. Elige «<detailed>Detailed</detailed>» en el menú «Usage» para ver más límites."
-          },
           "usageUnitLabel": {
             "used": "Usado",
             "remaining": "Restante"
@@ -6988,13 +6984,9 @@
             "loadingUsage": "Cargando uso…",
             "usageUnavailable": "Uso no disponible",
             "noUsageData": "Sin datos de uso",
-            "detailed": "Detailed",
-            "compact": "Compact",
             "notChecked": "Aún sin datos de uso",
             "earlierReading": "Lectura anterior del {{time}}",
             "modelWeeklyLimit": "Límite semanal de {{model}}: {{usage}}",
-            "resetsIn": "Se restablece en {{duration}}",
-            "resetAt": "Restablecido: {{time}}",
             "refreshProvider": "Actualizar uso de {{provider}}",
             "refreshing": "Actualizando…",
             "apiSpendTokens": "{{tokens}} tok",
@@ -7214,8 +7206,7 @@
             "title": "Opciones de uso",
             "machine": "Máquina",
             "unreachable": "No se puede conectar",
-            "show": "Mostrar",
-            "view": "Vista"
+            "show": "Mostrar"
           },
           "UsageMachineSwitcher": {
             "activeBadge": "Activa",
@@ -28185,7 +28176,8 @@
       "pause": "Pausar cuenta del cambio automático",
       "resume": "Reanudar cuenta para el cambio automático",
       "badge": "En pausa",
-      "badgeTooltip": "En pausa para el cambio automático"
+      "badgeTooltip": "En pausa para el cambio automático",
+      "inUseTooltip": "En uso, en pausa para el cambio automático"
     },
     "rowMenu": {
       "moreActions": "Más acciones",
@@ -37034,6 +37026,7 @@
     "usage": {
       "blockedUntilReset": "Bloqueado hasta que el límite {{window}} se restablezca en {{duration}}",
       "blockedUntilResetUnknown": "Bloqueado hasta que el límite {{window}} se restablezca",
+      "startsWithUse": "empieza cuando lo uses",
       "cursorModelsPool": "Modelos de Cursor"
     }
   },

@@ -12,7 +12,6 @@ export type StatusBarUsageView = Pick<
   | 'remoteOwner'
   | 'rosterProviders'
   | 'showEmptyUsageCta'
-  | 'statusBarUsageMode'
   | 'usageSurface'
   | 'usagePercentageDisplay'
 > & {

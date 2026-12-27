@@ -28,6 +28,7 @@ export class AntigravityUsageCycle {
       lane: AntigravityFetchLane
       accounts: AntigravityUsageAccounts
       networkProxySettings: () => ClaudeUsageProxySettings | undefined
+      confirmSignedIn: (target: RateLimitRuntimeTarget, accountId: string) => void
     }
   ) {}
 
@@ -135,6 +136,9 @@ export class AntigravityUsageCycle {
     const finish = await readingFetch.finishAccountRead(read, read.target, limits, signal, saved)
     if (!isStillValid() || !finish) {
       return isStillValid() ? limits : null
+    }
+    if (!finish.switched && limits.status === 'ok' && finish.account?.id) {
+      this.deps.confirmSignedIn(read.target, finish.account.id)
     }
     accounts.publish(finish.accounts, targetKey, nameGeneration, snapshotGen)
     if (finish.switched) {

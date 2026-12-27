@@ -1,4 +1,4 @@
-import React, { useEffect, useRef, useState } from 'react'
+import React, { createContext, useEffect, useRef, useState } from 'react'
 import { RefreshCw } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
@@ -12,6 +12,13 @@ import type {
 import { canRefreshProviderUsage } from './usage-row-actions'
 
 type ProviderId = ProviderRateLimits['provider']
+
+export type UsageProviderRefresh = {
+  onRefreshProvider: (provider: ProviderId) => void
+  isProviderRefreshing: (provider: ProviderId) => boolean
+}
+
+export const UsageProviderRefreshContext = createContext<UsageProviderRefresh | null>(null)
 
 export function stopRowKeyDown(enabled: boolean): React.KeyboardEventHandler | undefined {
   return enabled
@@ -112,12 +119,15 @@ export function UsageRefreshButton({
   providerName,
   isRefreshing,
   onRefresh,
-  stopRowEvents = false
+  stopRowEvents = false,
+  detail
 }: {
   providerName: string
   isRefreshing: boolean
   onRefresh: () => void
   stopRowEvents?: boolean
+  /** A second tooltip line, e.g. the reading's age. */
+  detail?: string
 }): React.JSX.Element {
   const t = useTranslate()
   const label = t(
@@ -156,6 +166,7 @@ export function UsageRefreshButton({
       </TooltipTrigger>
       <TooltipContent side="top" sideOffset={6}>
         {tooltip}
+        {detail ? <div>{detail}</div> : null}
       </TooltipContent>
     </Tooltip>
   )

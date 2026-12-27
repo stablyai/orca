@@ -1,5 +1,5 @@
 import { UserPlus } from 'lucide-react'
-import React from 'react'
+import React, { useContext } from 'react'
 import {
   DropdownMenuItem,
   DropdownMenuLabel,
@@ -7,17 +7,24 @@ import {
 } from '@/components/ui/dropdown-menu'
 import { useTranslate } from '@/i18n/use-translate'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
-import { normalizeUsagePercentageDisplay } from '../../../../../shared/agent-usage/display/usage-percentage-display'
+import { AccountUsageList } from './AccountUsageList'
+import { cn } from '@/lib/class-names'
+import { UsageListContext, UsageListFableContext } from '../usage/UsageLimitLines'
+import {
+  normalizeUsagePercentageDisplay,
+  type UsagePercentageDisplay
+} from '../../../../../shared/agent-usage/display/usage-percentage-display'
 
 export function AccountSwitchList({
   heading,
+  display,
   children
 }: {
   heading: string
+  display: UsagePercentageDisplay
   children: React.ReactNode
 }): React.JSX.Element {
   const t = useTranslate()
-  const display = normalizeUsagePercentageDisplay(useAppStoreKey('usagePercentageDisplay'))
   return (
     <div className="pb-1">
       <DropdownMenuLabel>
@@ -37,52 +44,75 @@ export function AccountSwitchList({
   )
 }
 
-/** Groups accounts that need a sign-in below the usable ones. */
-export function AccountSwitchSignedOutHeading(): React.JSX.Element {
-  const t = useTranslate()
+/** Groups accounts without usage below the others; in the account list it stays while they scroll. */
+export function AccountListHeading({ children }: { children: React.ReactNode }): React.JSX.Element {
+  const inUsageList = useContext(UsageListContext) !== null
+  const belowColumnNames = useContext(UsageListFableContext)
   return (
-    <DropdownMenuLabel className="mt-1">
-      {t('auto.components.status.bar.StatusBar.signedOutAccounts', 'Signed out')}
-    </DropdownMenuLabel>
+    <div
+      className={
+        inUsageList
+          ? cn(
+              'sticky top-0 z-[2] bg-popover',
+              // Same condition as the column names, which are one 22px line.
+              belowColumnNames &&
+                'group-has-[[role=menuitem]_[data-usage-limits]]/usage-list:top-[22px]'
+            )
+          : undefined
+      }
+    >
+      <DropdownMenuLabel className={inUsageList ? 'mt-0.5' : 'mt-1'}>{children}</DropdownMenuLabel>
+    </div>
   )
 }
 
-/**
- * Account list plus a settings link. When the only row is the active account the panel already
- * names, the list is a duplicate, so it becomes a prompt to add another instead.
- */
+/** The accounts plus a settings link; the account popover also shows the live reading and every limit. */
 export function AccountSwitchSection({
-  heading,
-  targets,
-  panelShowsActiveAccount,
+  readings,
+  unlisted,
+  rosterKnown,
+  onlyActiveAccount,
   onOpenSettings,
   children
 }: {
-  heading: string
-  targets: readonly { active: boolean }[]
-  panelShowsActiveAccount: boolean
+  /** What the account popover's rows show; chat's picker leaves it out and keeps its short list. */
+  readings?: React.ComponentProps<typeof AccountUsageList>['readings']
+  /** The live reading when no listed account can hold it. */
+  unlisted?: React.ReactNode
+  /** Until the host lists its accounts, the empty roster's only row would claim "System default". */
+  rosterKnown: boolean
+  onlyActiveAccount: boolean
   onOpenSettings: () => void
   children: React.ReactNode
 }): React.JSX.Element {
   const t = useTranslate()
-  if (panelShowsActiveAccount && targets.length === 1 && targets[0].active) {
-    return (
-      <>
-        <DropdownMenuSeparator />
-        <DropdownMenuItem onSelect={onOpenSettings}>
-          <UserPlus className="size-3.5" />
-          {t('auto.components.status.bar.StatusBar.addAnotherAccount', 'Add another account…')}
-        </DropdownMenuItem>
-      </>
-    )
-  }
+  const display = normalizeUsagePercentageDisplay(useAppStoreKey('usagePercentageDisplay'))
   return (
     <>
-      <AccountSwitchList heading={heading}>{children}</AccountSwitchList>
-      <DropdownMenuSeparator />
-      <DropdownMenuItem onSelect={onOpenSettings}>
-        {t('auto.components.status.bar.StatusBar.75ded02687', 'Manage Accounts…')}
-      </DropdownMenuItem>
+      {readings ? (
+        <AccountUsageList readings={readings} display={display} listed={rosterKnown}>
+          {unlisted}
+          {rosterKnown ? children : null}
+        </AccountUsageList>
+      ) : rosterKnown && !onlyActiveAccount ? (
+        <AccountSwitchList
+          heading={t('auto.components.status.bar.AccountSwitchList.accounts', 'Accounts')}
+          display={display}
+        >
+          {children}
+        </AccountSwitchList>
+      ) : null}
+      {rosterKnown ? (
+        <>
+          <DropdownMenuSeparator />
+          <DropdownMenuItem onSelect={onOpenSettings}>
+            {onlyActiveAccount ? <UserPlus className="size-3.5" /> : null}
+            {onlyActiveAccount
+              ? t('auto.components.status.bar.StatusBar.addAnotherAccount', 'Add another account…')
+              : t('auto.components.status.bar.StatusBar.75ded02687', 'Manage Accounts…')}
+          </DropdownMenuItem>
+        </>
+      ) : null}
     </>
   )
 }

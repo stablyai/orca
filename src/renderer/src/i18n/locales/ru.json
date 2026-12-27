@@ -8353,13 +8353,9 @@
             "loadingUsage": "Загрузка данных об использовании…",
             "usageUnavailable": "Данные об использовании недоступны",
             "noUsageData": "Нет данных об использовании",
-            "detailed": "Подробно",
-            "compact": "Компактно",
             "notChecked": "Данных пока нет",
             "earlierReading": "Более ранние данные: {{time}}",
             "modelWeeklyLimit": "Недельный лимит {{model}}: {{usage}}",
-            "resetsIn": "Сброс через {{duration}}",
-            "resetAt": "Сброшено: {{time}}",
             "refreshProvider": "Обновить данные об использовании {{provider}}",
             "refreshing": "Обновление…",
             "apiSpendTokens": "{{tokens}} ток.",
@@ -8458,10 +8454,6 @@
             "checkLabelCount_other": "Нужно проверить {{count}} агента",
             "checkLabelCount_few": "Нужно проверить {{count}} агента",
             "checkLabelCount_many": "Нужно проверить {{count}} агентов"
-          },
-          "StatusBarUsageChangeNotices": {
-            "compactTitle": "Вид данных об использовании стал компактным",
-            "compactBody": "Один основной показатель на провайдера. Выберите <detailed>Подробно</detailed> в меню использования, чтобы увидеть больше лимитов."
           },
           "usageUnitLabel": {
             "used": "Использовано",
@@ -8595,8 +8587,7 @@
             "title": "Параметры использования",
             "machine": "Компьютер",
             "unreachable": "Не удаётся связаться",
-            "show": "Показать",
-            "view": "Вид"
+            "show": "Показать"
           },
           "UsageMachineSwitcher": {
             "activeBadge": "Активный",
@@ -29949,7 +29940,8 @@
       "pause": "Исключить из автоматического переключения",
       "resume": "Вернуть в автоматическое переключение",
       "badge": "Приостановлено",
-      "badgeTooltip": "Исключено из автоматического переключения"
+      "badgeTooltip": "Исключено из автоматического переключения",
+      "inUseTooltip": "Используется, исключено из автоматического переключения"
     },
     "rowMenu": {
       "moreActions": "Другие действия",
@@ -37682,6 +37674,7 @@
     "usage": {
       "blockedUntilReset": "Заблокировано до сброса лимита {{window}} через {{duration}}",
       "blockedUntilResetUnknown": "Заблокировано до сброса лимита {{window}}",
+      "startsWithUse": "начнётся, когда вы им воспользуетесь",
       "cursorModelsPool": "Модели Cursor"
     }
   },
