@@ -7,6 +7,7 @@ import {
   projectStructuredItemsToNativeChat
 } from '../../../../../shared/agent-session/view/structured-agent-session-projection'
 import type { AgentJournalRenderItem } from '../../../../../shared/agent-session/journal/agent-session-journal-types'
+import { isBoundedToolInput } from '../../../../native-chat/agent-session-journal/item-lifecycle/journal-payload-bounds'
 import {
   boundWorkerTranscriptTail,
   PAYLOAD_WARNINGS
@@ -43,7 +44,10 @@ function clippedJournalItem(item: AgentJournalRenderItem): boolean {
   const { body } = item
   const clipped =
     item.shortened === true ||
-    (body.kind === 'tool-call' && body.output?.truncated === true) ||
+    (body.kind === 'tool-call' &&
+      (body.output?.truncated === true || isBoundedToolInput(body.input))) ||
+    (body.kind === 'message' &&
+      body.blocks.some((block) => block.type === 'tool-call' && isBoundedToolInput(block.input))) ||
     (body.kind === 'diff' && body.patch.truncated === true)
   return clipped && projectStructuredItemToNativeChat(item) !== null
 }

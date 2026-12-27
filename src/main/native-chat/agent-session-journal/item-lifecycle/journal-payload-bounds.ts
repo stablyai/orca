@@ -1,4 +1,5 @@
 import { createHash } from 'node:crypto'
+import { isPlainRecord } from '../../../../shared/validation/plain-record'
 import type {
   NativeChatBlock,
   NativeChatRole,
@@ -116,6 +117,24 @@ export function boundInlineText(
   }
 }
 
+const UNSERIALIZABLE_INPUT = '[unserializable input]'
+
+/** Tool inputs are arbitrary JSON. Only recognize the complete preview emitted by boundToolInput. */
+export function isBoundedToolInput(input: unknown): boolean {
+  if (!isPlainRecord(input) || input.truncated !== true || Object.keys(input).length !== 4) {
+    return false
+  }
+  const { byteLength, digest, head } = input
+  if (typeof head !== 'string' || typeof digest !== 'string' || typeof byteLength !== 'number') {
+    return false
+  }
+  return byteLength === 0
+    ? head === UNSERIALIZABLE_INPUT && digest === digestPayload('')
+    : Number.isSafeInteger(byteLength) &&
+        byteLength > Buffer.byteLength(head, 'utf8') &&
+        /^[0-9a-f]{64}$/.test(digest)
+}
+
 export function boundToolInput(input: unknown, limits: JournalPayloadLimits): unknown {
   let encoded: string
   try {
@@ -125,7 +144,7 @@ export function boundToolInput(input: unknown, limits: JournalPayloadLimits): un
       truncated: true,
       byteLength: 0,
       digest: digestPayload(''),
-      head: '[unserializable input]'
+      head: UNSERIALIZABLE_INPUT
     }
   }
   const bounded = boundPayload(encoded, limits)

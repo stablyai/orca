@@ -6,8 +6,11 @@ import {
   agentSessionRecordFixture
 } from '../../../../../../shared/agent-session/lifecycle/records/agent-session-record.test-fixture'
 import type { NativeChatMessage } from '../../../../../../shared/native-chat/native-chat-types'
+import { toolCallInput } from '../../../../../acp/timeline/acp-tool-call-body'
 import {
+  boundLegacyImportBody,
   boundRunningToolOutput,
+  JOURNAL_RUNNING_PREVIEW_LIMITS,
   journalPayload
 } from '../../../../../native-chat/agent-session-journal/item-lifecycle/journal-payload-bounds'
 import { setStructuredAgentSessionHost } from '../../../../../native-chat/agent-session-wire/host/structured-agent-session-registry'
@@ -145,8 +148,32 @@ describe('structured worker journal tailing and cursor continuation', () => {
   })
 
   const tool = { kind: 'tool-call', name: 'Read', input: {}, state: 'running' } as const
+  const rawInput = { content: 'x'.repeat(20_000) }
+  const preview = toolCallInput(rawInput, true, 'running', undefined)
   const missing = { ...output, head: '', truncated: true }
   const sourceLoss: AgentJournalRenderItem[] = [
+    {
+      ...journalMessage(0),
+      body: { ...tool, input: toolCallInput(1n, true, 'running', undefined) }
+    },
+    {
+      ...journalMessage(0),
+      body: { ...tool, state: 'failed', endedAs: 'interrupted', input: preview }
+    },
+    {
+      ...journalMessage(0),
+      body: boundLegacyImportBody(
+        {
+          kind: 'message',
+          role: 'assistant',
+          blocks: [
+            { type: 'text', text: 'Read' },
+            { type: 'tool-call', name: 'Read', input: rawInput }
+          ]
+        },
+        JOURNAL_RUNNING_PREVIEW_LIMITS
+      )
+    },
     shortenedAgentJournalItem(
       { ...journalMessage(0), body: { ...tool, input: 'x'.repeat(1_000) } },
       512
@@ -175,6 +202,39 @@ describe('structured worker journal tailing and cursor continuation', () => {
       }
     }
   )
+
+  it('clears page-only clipping when a completed call restores its whole input', async () => {
+    const input = toolCallInput(rawInput, false, 'completed', { body: { ...tool, input: preview } })
+    expect(input).toEqual(rawInput)
+    installJournalHost({
+      items: [{ ...journalMessage(0), body: { ...tool, state: 'completed', input } }]
+    })
+    const tail = await readLive()
+    expect(tail.clipping).toEqual(['transcript_payload'])
+    const idle = await readLive(tail.cursor)
+    expect(idle.transcript.messages).toEqual([])
+    expect(idle.contentComplete).toBe(true)
+    expect(idle.clipping).toBeUndefined()
+  })
+
+  it('does not mistake ordinary tool input for a journal preview', async () => {
+    const data = { truncated: true, head: 'hello', byteLength: 5, digest: 'a'.repeat(64) }
+    const inputs = [
+      { truncated: true },
+      data,
+      { ...data, head: 'ééé', byteLength: 6 },
+      { ...data, byteLength: 8.5 },
+      { ...data, truncated: false, byteLength: 8 },
+      { ...data, byteLength: 8, digest: 'bad' },
+      { ...data, byteLength: 8, extra: 'field' }
+    ]
+    installJournalHost({
+      items: inputs.map((input, i) => ({ ...journalMessage(i), body: { ...tool, input } }))
+    })
+    const page = await readLive()
+    expect(page.contentComplete).toBe(true)
+    expect(page.clipping).toBeUndefined()
+  })
 
   it('ignores shortened rows that produce no transcript message', async () => {
     const body = { kind: 'status', text: 'Syncing', presentation: 'history-catch-up' } as const
