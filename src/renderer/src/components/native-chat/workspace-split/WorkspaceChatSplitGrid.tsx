@@ -3,6 +3,7 @@ import { acquireWebviewsDragPassthrough } from '@/lib/browser/guest/webview-drag
 import { PanelDragHandleBand } from '@/components/pane-resize/PaneSplitResizeHandle'
 import { useTranslate } from '@/i18n/use-translate'
 import type { fitChatGrid } from './chat-grid-fit'
+import { observeElementResize } from '@/lib/dom/shared-resize-observer'
 import { cn } from '@/lib/class-names'
 import { useWorkspaceChatSplitStore, type WorkspaceChatSplit } from './workspace-chat-split'
 
@@ -57,6 +58,13 @@ function captureDividerPointer(
   const releaseGuests = acquireWebviewsDragPassthrough()
   // A keyboard reset or expansion can replace the split before pointerup.
   const unsubscribe = useWorkspaceChatSplitStore.subscribe(stopDrag)
+  const grid = handle.parentElement!
+  const { clientWidth, clientHeight } = grid
+  const unobserve = observeElementResize(grid, () => {
+    if (grid.clientWidth !== clientWidth || grid.clientHeight !== clientHeight) {
+      stopDrag()
+    }
+  })
   const cancelOnEscape = (key: KeyboardEvent) => {
     if (key.key === 'Escape') {
       key.preventDefault()
@@ -70,6 +78,7 @@ function captureDividerPointer(
     }
   }
   const cleanup = () => {
+    unobserve()
     unsubscribe()
     releaseGuests()
     window.removeEventListener('blur', stopDrag)
@@ -89,6 +98,19 @@ function captureDividerPointer(
   return cleanup
 }
 
+function useDividerDrag() {
+  const [drag, setDrag] = useState<Drag | null>(null)
+  const releaseDrag = useRef<(() => void) | null>(null)
+  const stopDrag = useCallback(() => {
+    const release = releaseDrag.current
+    releaseDrag.current = null
+    release?.()
+    setDrag(null)
+  }, [])
+  useEffect(() => () => releaseDrag.current?.(), [])
+  return { drag, setDrag, releaseDrag, stopDrag }
+}
+
 export function WorkspaceChatSplitGrid({
   split,
   grid,
@@ -101,36 +123,19 @@ export function WorkspaceChatSplitGrid({
   children: ReactNode
 }) {
   const t = useTranslate()
-  const [drag, setDrag] = useState<Drag | null>(null)
-  const releaseDrag = useRef<(() => void) | null>(null)
-  const stopDrag = useCallback(() => {
-    const release = releaseDrag.current
-    releaseDrag.current = null
-    release?.()
-    setDrag(null)
-  }, [])
-  useEffect(() => () => releaseDrag.current?.(), [])
-  useEffect(() => {
-    if (releaseDrag.current) {
-      stopDrag()
-    }
-  }, [size, stopDrag])
+  const { drag, setDrag, releaseDrag, stopDrag } = useDividerDrag()
   const { columns, rows, minWidth, minHeight, fits } = grid
   const emptyCells = columns * rows - split.panes.length
   const columnFloor = trackFloor(columns, minWidth, size?.width)
   const rowFloor = trackFloor(rows, minHeight, size?.height)
+  const visibleSizes = fits && !split.expanded ? split.dividers : undefined
   const x = tracks(
     columns,
-    fits && !split.expanded ? split.dividers?.columns : undefined,
+    visibleSizes?.columns,
     drag?.axis === 'columns' ? drag : null,
     columnFloor
   )
-  const y = tracks(
-    rows,
-    fits && !split.expanded ? split.dividers?.rows : undefined,
-    drag?.axis === 'rows' ? drag : null,
-    rowFloor
-  )
+  const y = tracks(rows, visibleSizes?.rows, drag?.axis === 'rows' ? drag : null, rowFloor)
 
   function dividers(axis: Axis, edges: number[]) {
     const column = axis === 'columns'
