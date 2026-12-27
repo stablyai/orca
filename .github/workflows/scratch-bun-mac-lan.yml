@@ -1,0 +1,33 @@
+# SCRATCH, never merged: tries the local network test on a throwaway Mac, cleanup included
+name: scratch bun mac lan
+on:
+  push:
+    branches: [nwparker/scratch-bun-mac-lan]
+permissions:
+  contents: read
+  actions: read
+jobs:
+  lan:
+    runs-on: xcode-27
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v6
+        with: { persist-credentials: false }
+      - uses: actions/download-artifact@v8
+        with:
+          name: clean-ARM64
+          path: ${{ runner.temp }}
+          run-id: 52037772350
+          github-token: ${{ github.token }}
+      - run: |
+          sudo launchctl enable system/com.openssh.sshd; sudo launchctl bootstrap system /System/Library/LaunchDaemons/ssh.plist 2>&1 || true
+          mkdir -p ~/srv ~/.ssh; chmod 700 ~/.ssh; cd ~/srv; zstd -dc "$RUNNER_TEMP/clean.tar.zst" | tar xf -; zstd -dc lab/rel1/*.zst | gzip -1 > pkg.tgz
+          (cd ~/srv && nohup python3 -m http.server 18080 --bind 127.0.0.1 > /dev/null 2>&1 &)
+          # A stand-in Orca.app that tells on whoever starts it.
+          printf '#include <stdio.h>\nint main(){FILE*f=fopen("/tmp/orca-was-started","w");fclose(f);}' > /tmp/o.c; sudo mkdir -p /Applications/Orca.app/Contents/MacOS; sudo clang -o /Applications/Orca.app/Contents/MacOS/Orca /tmp/o.c
+          ssh-keygen -q -t ed25519 -N '' -f /tmp/other; { echo '# someone else'; cat /tmp/other.pub; } > ~/.ssh/authorized_keys; chmod 600 ~/.ssh/authorized_keys; touch -t 202511221738 ~/.ssh/authorized_keys; xattr -w com.example.test 1 ~/.ssh/authorized_keys
+          export PKG_URL=http://127.0.0.1:18080/pkg.tgz PKG_SHA=$(shasum -a 256 < ~/srv/pkg.tgz | cut -d' ' -f1)
+          put() { mkdir ~/orca-lan-check; cp "$GITHUB_WORKSPACE"/lab/lan/* ~/orca-lan-check/; }
+          echo "#### whole run"; put; bash ~/orca-lan-check/run.sh agreed 2>&1; ls /tmp/orca-was-started 2>&1
+          echo "#### cut off part-way"; put; (bash ~/orca-lan-check/run.sh agreed > /tmp/cut 2>&1 & echo $! > /tmp/p); for _ in $(seq 120); do grep -q "RESULT node" /tmp/cut && break; sleep 1; done; sleep 6; kill -HUP $(cat /tmp/p); for _ in $(seq 60); do grep -q CHECK-FINISHED /tmp/cut && break; sleep 1; done; tail -12 /tmp/cut
+          echo "#### left over"; ps -axww -o pid,ppid,etime,args | grep -E "orca-lan-check|sleep|orcad" | grep -v grep; ls -l@ ~/.ssh/authorized_keys; cat ~/.ssh/authorized_keys | cut -c1-30
