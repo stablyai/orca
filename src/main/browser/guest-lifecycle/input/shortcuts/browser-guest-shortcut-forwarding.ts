@@ -1,28 +1,22 @@
-import {
-  shortcutProducesText,
-  textInputOwnsComposition
-} from '#shared/keybindings/text-input-shortcut-policy'
-import { KEYBINDING_DEFINITIONS } from '#shared/keybindings/definitions'
-import {
-  collectActiveKeybindingSequences,
-  KeybindingSequenceMatcher
-} from '#shared/keybindings/sequence-matcher'
+import { textInputOwnsComposition } from '#shared/keybindings/text-input-shortcut-policy'
 import { isAgentInjectingInput } from '../../../cdp/input/agent-input-injection'
 import {
   isRecentTabSwitcherCommitRelease,
   matchesRecentTabSwitcherChord,
   nativeZoomCommandMatchesKeybindings,
   resolveWindowShortcutAction
-} from '../../../../../shared/keybindings/window-shortcut-policy'
-import type { KeybindingOverrides } from '../../../../../shared/keybindings/types'
-import type { BrowserPageZoomDirection } from '../../../../../shared/browser/site-settings/browser-page-zoom'
+} from '#shared/keybindings/window-shortcut-policy'
+import type { KeybindingActionId, KeybindingOverrides } from '#shared/keybindings/types'
+import type { BrowserPageZoomDirection } from '#shared/browser/site-settings/browser-page-zoom'
 import {
   ModifierDoubleTapDetector,
   toModifierDoubleTapEvent
-} from '../../../../../shared/keybindings/modifier-double-tap-detector'
+} from '#shared/keybindings/modifier-double-tap-detector'
 import type { ResolveRenderer } from '../../browser-guest-renderer-target'
 import { consumeRecentGuestWheelZoom } from '../browser-guest-wheel-zoom'
+import { GuestShortcutSequence } from './browser-guest-shortcut-sequence'
 import {
+  forwardGuestSequenceAction,
   forwardGuestShortcutInput,
   type GuestShortcutForwardContext,
   type GuestShortcutInput,
@@ -30,52 +24,93 @@ import {
   type ShouldForwardDictationShortcut
 } from './browser-guest-shortcut-dispatch'
 
-const closeDefinitions = KEYBINDING_DEFINITIONS.filter(({ id }) => id === 'tab.close')
+function createGuestSequenceForwarder(currentContext: () => GuestShortcutForwardContext | null) {
+  const sequence = new GuestShortcutSequence(process.platform)
+  let owner: { browserTabId: string; renderer: Electron.WebContents } | null = null
 
-function handleGuestCloseSequence(
-  matcher: KeybindingSequenceMatcher,
-  ctx: GuestShortcutForwardContext,
-  event: Electron.Event,
-  input: Electron.Input,
-  keybindings: KeybindingOverrides | undefined
-): boolean {
-  if (
-    input.type !== 'keyDown' ||
-    (!matcher.isPending() && !keybindings?.['tab.close']?.some((binding) => binding.includes(' ')))
-  ) {
-    return false
+  const reset = (): void => {
+    const clear = sequence.reset()
+    if (owner && !owner.renderer.isDestroyed()) {
+      owner.renderer.ipc.removeListener('ui:finishGuestShortcutSequence', onHint)
+      if (clear) {
+        owner.renderer.send('ui:guestShortcutSequence', clear)
+      }
+    }
+    owner = null
   }
-  if (textInputOwnsComposition(input) || shortcutProducesText(input, process.platform)) {
-    matcher.reset()
-    return true
+
+  const isCurrentOwner = (ctx: GuestShortcutForwardContext | null): boolean =>
+    !!owner &&
+    !!ctx &&
+    owner.browserTabId === ctx.browserTabId &&
+    owner.renderer === ctx.resolveRenderer(owner.browserTabId)
+
+  const finish = (ctx: GuestShortcutForwardContext, actionId?: KeybindingActionId): void => {
+    const renderer = owner?.renderer
+    reset()
+    if (renderer && !renderer.isDestroyed() && actionId) {
+      forwardGuestSequenceAction(ctx, renderer, actionId)
+    }
   }
-  if (input.isAutoRepeat) {
-    if (!matcher.isPending()) {
+
+  function onHint(
+    event: Electron.IpcMainEvent,
+    token: number,
+    actionId?: KeybindingActionId
+  ): void {
+    if (!owner || event.senderFrame !== owner.renderer.mainFrame) {
+      return
+    }
+    const ctx = currentContext()
+    if (!ctx || !isCurrentOwner(ctx)) {
+      reset()
+      return
+    }
+    const result = sequence.resolveHint(ctx, token, actionId)
+    if (result.type !== 'pass') {
+      finish(ctx, result.type === 'matched' ? result.actionId : undefined)
+    }
+  }
+
+  const handle = (
+    ctx: GuestShortcutForwardContext | null,
+    event: Electron.Event,
+    input: Electron.Input,
+    keybindings: KeybindingOverrides | undefined
+  ): boolean => {
+    if (owner && !isCurrentOwner(ctx)) {
+      reset()
+    }
+    if (!ctx || input.type !== 'keyDown') {
       return false
     }
+    const result = sequence.step(ctx, input, keybindings)
+    if (result.type === 'pass') {
+      return false
+    }
+    if (result.type === 'text') {
+      reset()
+      return true
+    }
+    if (result.type === 'pending' && !owner) {
+      const renderer = ctx.resolveRenderer(ctx.browserTabId)
+      if (!renderer) {
+        reset()
+        return true
+      }
+      owner = { browserTabId: ctx.browserTabId, renderer }
+      renderer.ipc.on('ui:finishGuestShortcutSequence', onHint)
+    }
     event.preventDefault()
+    if (result.type === 'pending') {
+      owner?.renderer.send('ui:guestShortcutSequence', result)
+    } else if (result.type === 'matched' || result.type === 'cancelled') {
+      finish(ctx, result.type === 'matched' ? result.actionId : undefined)
+    }
     return true
   }
-  const entries = collectActiveKeybindingSequences({
-    platform: process.platform,
-    overrides: keybindings,
-    definitions: closeDefinitions
-  })
-  const result = matcher.step(input, entries, process.platform, 'browser')
-  if (result.type === 'pass') {
-    return false
-  }
-  event.preventDefault()
-  if (result.type === 'matched') {
-    const renderer = ctx.resolveRenderer(ctx.browserTabId)
-    if (ctx.browserPage === false) {
-      renderer?.send('ui:closeActiveTab')
-    } else {
-      // Guest focus may leave active-tab state stale in splits.
-      renderer?.send('ui:closeActiveTab', { sourceId: ctx.browserTabId })
-    }
-  }
-  return true
+
+  return { handle, reset }
 }
 
 // Focused guest key events do not reach renderer shortcut handlers.
@@ -114,18 +149,6 @@ export function setupGuestShortcutForwarding(args: {
     getFloatingWorkspaceShortcutsActive?.() === true
   let ctrlTabSwitching = false
   const doubleTapDetector = new ModifierDoubleTapDetector()
-  const closeSequence = new KeybindingSequenceMatcher()
-  let pendingPageId: string | null = null
-  const resetGestures = (): void => {
-    doubleTapDetector.reset()
-    closeSequence.reset()
-    pendingPageId = null
-  }
-  const onMouse = (_event: Electron.Event, input: Electron.MouseInputEvent): void => {
-    if (input.type === 'mouseDown') {
-      resetGestures()
-    }
-  }
 
   const makeForwardContext = (browserTabId: string): GuestShortcutForwardContext => ({
     browserTabId,
@@ -137,8 +160,7 @@ export function setupGuestShortcutForwarding(args: {
     getFloatingWorkspaceShortcutsActive,
     resolveWorktreeId,
     resolveWorkspaceId,
-    forwardBrowserPageZoom: (event: Electron.Event, direction: BrowserPageZoomDirection) => {
-      event.preventDefault()
+    forwardBrowserPageZoom: (direction: BrowserPageZoomDirection) => {
       const targetPageId = pageZoomId ? pageZoomId() : browserTabId
       if (!targetPageId) {
         return
@@ -161,6 +183,17 @@ export function setupGuestShortcutForwarding(args: {
     return browserTabId ? makeForwardContext(browserTabId) : null
   }
 
+  const sequences = createGuestSequenceForwarder(currentContext)
+  const resetGestures = (): void => {
+    doubleTapDetector.reset()
+    sequences.reset()
+  }
+  const onMouse = (_event: Electron.Event, input: Electron.MouseInputEvent): void => {
+    if (input.type === 'mouseDown') {
+      resetGestures()
+    }
+  }
+
   const handler = (event: Electron.Event, input: Electron.Input): void => {
     if (event.defaultPrevented) {
       resetGestures()
@@ -171,19 +204,15 @@ export function setupGuestShortcutForwarding(args: {
       return
     }
     const forwardContext = currentContext()
-    if (pendingPageId !== null && pendingPageId !== forwardContext?.browserTabId) {
-      resetGestures()
+    const keybindings = getKeybindings?.()
+    if (sequences.handle(forwardContext, event, input, keybindings)) {
+      doubleTapDetector.reset()
+      return
     }
     if (!forwardContext) {
       return
     }
     const { browserTabId } = forwardContext
-    const keybindings = getKeybindings?.()
-    if (handleGuestCloseSequence(closeSequence, forwardContext, event, input, keybindings)) {
-      doubleTapDetector.reset()
-      pendingPageId = closeSequence.isPending() ? browserTabId : null
-      return
-    }
     if (
       input.type === 'keyDown' &&
       matchesRecentTabSwitcherChord(input, process.platform, keybindings)
@@ -262,18 +291,25 @@ export function setupGuestShortcutForwarding(args: {
     if (!nativeZoomCommandMatchesKeybindings(zoomDirection, process.platform, getKeybindings?.())) {
       return
     }
-    currentContext()?.forwardBrowserPageZoom(event, zoomDirection)
+    const ctx = currentContext()
+    if (ctx) {
+      event.preventDefault()
+      ctx.forwardBrowserPageZoom(zoomDirection)
+    }
   }
 
   guest.on('before-input-event', handler)
   guest.on('zoom-changed', zoomCommandHandler)
   guest.on('blur', resetGestures)
+  guest.on('destroyed', resetGestures)
   guest.on('before-mouse-event', onMouse)
   return () => {
+    resetGestures()
     try {
       guest.off('before-input-event', handler)
       guest.off('zoom-changed', zoomCommandHandler)
       guest.off('blur', resetGestures)
+      guest.off('destroyed', resetGestures)
       guest.off('before-mouse-event', onMouse)
     } catch {
       // The guest may already be destroyed.

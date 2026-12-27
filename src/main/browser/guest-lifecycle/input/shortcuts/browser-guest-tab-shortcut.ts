@@ -61,7 +61,7 @@ export function matchesGuestReboundWorktreeChord(
   )
 }
 
-const RIGHT_SIDEBAR_PANEL_ACTIONS: readonly KeybindingActionId[] = [
+export const RIGHT_SIDEBAR_PANEL_ACTIONS: readonly KeybindingActionId[] = [
   'sidebar.explorer.toggle',
   'sidebar.search.toggle',
   'sidebar.sourceControl.toggle',

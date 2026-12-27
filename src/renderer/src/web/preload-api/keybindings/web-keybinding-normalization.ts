@@ -4,7 +4,8 @@ import {
   keybindingFileDiagnostic,
   KEYBINDING_REASON_COPY
 } from '../../../../../shared/keybindings/keybinding-diagnostic-copy'
-import { normalizeKeybindingArrayForAction } from '../../../../../shared/keybindings/normalization'
+import { normalizeKeybindingArrayForAction } from '#shared/keybindings/normalization'
+import { validateTerminalPasteBindings } from '@/lib/keyboard/terminal-paste-shortcuts'
 import { settleKeybindingConflicts } from '../../../../../shared/keybindings/profile-defaults'
 import type {
   KeybindingActionId,
@@ -21,6 +22,18 @@ export type WebKeybindingDocument = {
 }
 
 export const WEB_KEYBINDING_PLATFORMS: readonly KeybindingPlatform[] = ['darwin', 'linux', 'win32']
+
+export function normalizeWebKeybindingArray(
+  actionId: KeybindingActionId,
+  bindings: readonly string[],
+  platform?: KeybindingPlatform
+) {
+  return validateTerminalPasteBindings(
+    actionId,
+    normalizeKeybindingArrayForAction(actionId, bindings, platform),
+    true
+  )
+}
 
 export function normalizeStoredWebOverrides(
   value: unknown,
@@ -62,7 +75,7 @@ export function normalizeStoredWebOverrides(
       )
       continue
     }
-    const normalized = normalizeKeybindingArrayForAction(actionId, rawBindings, platform)
+    const normalized = normalizeWebKeybindingArray(actionId, rawBindings, platform)
     if (!Array.isArray(normalized)) {
       diagnostics.push(
         keybindingFileDiagnostic(

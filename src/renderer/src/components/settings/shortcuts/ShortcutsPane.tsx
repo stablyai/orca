@@ -127,11 +127,12 @@ export function ShortcutsPane(): React.JSX.Element {
       typeof input === 'string'
         ? await captureBindingStringAt(actionId, input, recordingBindingIndex)
         : await captureBindingAt(actionId, input, recordingBindingIndex)
-    if (saved && session === recordingSession.current) {
-      setRecordingActionId(null)
-      setRecordingBindingIndex(null)
+    if (!saved || session !== recordingSession.current) {
+      return false
     }
-    return saved
+    setRecordingActionId(null)
+    setRecordingBindingIndex(null)
+    return true
   }
 
   const reportError = (actionId: KeybindingActionId, message: string): void => {
@@ -262,6 +263,7 @@ export function ShortcutsPane(): React.JSX.Element {
               setErrors({})
             }}
             onCancelRecording={() => {
+              recordingSession.current++
               setRecordingActionId(null)
               setRecordingBindingIndex(null)
             }}

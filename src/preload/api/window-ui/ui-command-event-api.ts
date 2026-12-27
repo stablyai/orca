@@ -41,14 +41,15 @@ import type {
 } from '../../../shared/project/move/project-move-pause'
 import type { TerminalSurfaceCloseTarget } from '../../../shared/workspace-layout/terminal-surfaces/terminal-surface-close-target'
 import type { FeatureInteractionId } from '../../../shared/feature-education/interactions/feature-interaction-catalog'
-import type { KeybindingActionId } from '../../../shared/keybindings/types'
+import type { KeybindingActionId } from '#shared/keybindings/types'
 import type { AppMenuSelectionAction } from '../../../shared/ui-chrome/app-menu-selection-action'
 import type { BrowserFindSource } from '../../../shared/browser/guest-lifecycle/browser-find-source'
 import type {
   BrowserHistoryNavigateCommand,
   BrowserPageCommandTarget,
-  BrowserPageTabShortcut
-} from '../../../shared/browser/guest-lifecycle/browser-page-command-target'
+  BrowserPageTabShortcut,
+  GuestShortcutSequenceUpdate
+} from '#shared/browser/guest-lifecycle/browser-page-command-target'
 import type { BrowserPageZoomCommand } from '../../../shared/browser/site-settings/browser-page-zoom'
 import type {
   AgentProviderSessionMetadata,
@@ -172,6 +173,8 @@ export type UiCommandEventApi = {
     code?: 'browser_tab_not_found'
   }) => void
   onBrowserPageTabShortcut: (callback: (input: BrowserPageTabShortcut) => void) => () => void
+  onGuestShortcutSequence: (callback: (update: GuestShortcutSequenceUpdate) => void) => () => void
+  finishGuestShortcutSequence: (token: number, actionId?: KeybindingActionId) => void
   onToggleProjectsCollapse: (callback: () => void) => () => void
   onFocusBrowserAddressBar: (callback: (target: BrowserPageCommandTarget) => void) => () => void
   onShowBrowserHistory: (callback: (target: BrowserPageCommandTarget) => void) => () => void

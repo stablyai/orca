@@ -1,5 +1,7 @@
 import { dispatchWorkspaceTabCommand } from '@/lib/workspace/tabs/workspace-tab-commands'
 import { replayAppKeyDown } from '@/lib/keyboard/app-keyboard-router'
+import { applyGuestShortcutSequence } from '@/lib/keyboard/keybinding-sequence-state'
+import { localizedKeybindingTitle } from '@/components/settings/shortcuts/keybinding-title-copy'
 import { activateTabNumberShortcut } from '@/lib/keyboard/tab-number-shortcuts'
 import { FLOATING_TERMINAL_WORKTREE_ID } from '../../../../../shared/workspace/identity/floating-workspace-id'
 import { isModalBackdropShown } from '@/lib/overlay-interaction/visible-overlay'
@@ -13,6 +15,21 @@ export function switchRecentTabFromShortcut(): void {
 }
 
 export function registerTabLifecycleIpcBridge(unsubs: (() => void)[]): void {
+  unsubs.push(
+    window.api.ui.onGuestShortcutSequence((update) => {
+      if (update.type === 'pending') {
+        const { snapshot } = update
+        const hints = snapshot.hints.map((hint) =>
+          hint.kind === 'action'
+            ? { ...hint, title: localizedKeybindingTitle({ id: hint.actionId, title: hint.title }) }
+            : hint
+        )
+        applyGuestShortcutSequence({ ...update, snapshot: { ...snapshot, hints } })
+      } else {
+        applyGuestShortcutSequence(update)
+      }
+    })
+  )
   unsubs.push(
     // Why: main hands back keys it took (a focused page's tab chords, chords a plugin claims) to run
     // through the same app shortcut owners a key pressed in Orca's own UI reaches.

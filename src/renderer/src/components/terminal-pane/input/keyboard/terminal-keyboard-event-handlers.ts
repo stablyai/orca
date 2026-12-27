@@ -1,5 +1,5 @@
 import { keybindingMatchesAction } from '../../../../../../shared/keybindings/matching'
-import type { KeybindingPlatform } from '../../../../../../shared/keybindings/types'
+import type { KeybindingActionId, KeybindingPlatform } from '#shared/keybindings/types'
 import type { KeyboardHandlersDeps } from './terminal-keyboard-dependencies'
 import type { createTerminalKeyboardRuntime } from './terminal-keyboard-runtime'
 import { normalizeSelectedTextForFileSearch } from '@/lib/files/search/file-search-selection'
@@ -81,19 +81,26 @@ export function createTerminalKeyboardEventHandlers(context: EventContext) {
     ...context,
     armNativeOnlyShortcut: (event: KeyboardEvent) => nativeOnlyShortcutTracker.armKeyDown(event)
   }
+  const sequenceActionForTarget = (actionId: KeybindingActionId, target: EventTarget | null) => {
+    if (!(target instanceof HTMLElement) || !keyboardScopeRef.current?.contains(target)) {
+      return undefined
+    }
+    if (isInsideNativeChatCover(target)) {
+      return terminalSequenceAction(actionId, 'chat')
+    }
+    return target.closest('.xterm, .xterm-helper-textarea')
+      ? terminalSequenceAction(actionId, 'xterm')
+      : undefined
+  }
   const sequenceRunner: SequenceActionRegistration = {
     canRun: (actionId, { target }) =>
-      terminalSequenceAction(actionId) !== undefined &&
-      target instanceof HTMLElement &&
-      target.closest('.xterm, .xterm-helper-textarea') !== null &&
-      keyboardScopeRef.current?.contains(target) === true &&
-      !isInsideNativeChatCover(target) &&
+      sequenceActionForTarget(actionId, target) !== undefined &&
       !isModalBackdropShown() &&
       (actionId !== 'tab.close' ||
         !selectEmptyFloatingWorkspacePanelVisible(useAppStore.getState())),
     run: (actionId, { target }, event) => {
       const manager = managerRef.current
-      const action = terminalSequenceAction(actionId)
+      const action = sequenceActionForTarget(actionId, target)
       if (!manager || !action || !synchronizeTerminalKeyboardPane(manager, target)) {
         return false
       }

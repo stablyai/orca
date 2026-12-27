@@ -39,6 +39,7 @@ import {
 import { appendBinding, replaceBindingAt } from './shortcut-binding-list-mutations'
 import { appStoreActions } from '@/store/actions'
 import { readIpcErrorDetail } from '@/runtime/errors/ipc-error'
+import { validateTerminalPasteBindings } from '@/lib/keyboard/terminal-paste-shortcuts'
 
 const isMac = navigator.userAgent.includes('Mac')
 const SHORTCUT_EDITOR_PLATFORM: KeybindingPlatform = isMac
@@ -117,10 +118,9 @@ export function useKeybindingActionEditor() {
     actionId: KeybindingActionId,
     normalized: string[]
   ): Promise<boolean> => {
-    const normalizedResult = normalizeKeybindingListForAction(
+    const normalizedResult = validateTerminalPasteBindings(
       actionId,
-      normalized.join(', '),
-      platform
+      normalizeKeybindingListForAction(actionId, normalized.join(', '), platform)
     )
     if (!Array.isArray(normalizedResult)) {
       setErrors((prev) => ({

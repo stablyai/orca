@@ -15,7 +15,6 @@ import {
   omitRivalKeybindingOverrides,
   resolveKeybindingOverrides
 } from '../../../../../shared/keybindings/profile-defaults'
-import { normalizeKeybindingArrayForAction } from '../../../../../shared/keybindings/normalization'
 import type {
   KeybindingActionId,
   KeybindingFileDiagnostic,
@@ -25,6 +24,7 @@ import type {
 } from '../../../../../shared/keybindings/types'
 import {
   normalizeStoredWebOverrides,
+  normalizeWebKeybindingArray,
   normalizeWebPlatformOverrides,
   removeConflictingWebOverrides
 } from './web-keybinding-normalization'
@@ -186,7 +186,7 @@ export function writeWebKeybindingAction(
   const normalizedBindings =
     bindings === null
       ? getKeybindingResetBindings(actionId, platform, currentSnapshot.commonOverrides)
-      : normalizeKeybindingArrayForAction(actionId, bindings, platform)
+      : normalizeWebKeybindingArray(actionId, bindings, platform)
   if (normalizedBindings !== null && !Array.isArray(normalizedBindings)) {
     throw new Error(normalizedBindings.ok ? 'Unable to parse shortcut.' : normalizedBindings.error)
   }

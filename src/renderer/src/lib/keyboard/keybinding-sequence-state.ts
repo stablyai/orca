@@ -1,4 +1,5 @@
 import { useSyncExternalStore } from 'react'
+import type { GuestShortcutSequenceUpdate } from '#shared/browser/guest-lifecycle/browser-page-command-target'
 import type { KeybindingSequencePendingSnapshot } from '#shared/keybindings/sequence-matcher'
 import type { KeybindingActionId } from '#shared/keybindings/types'
 
@@ -6,6 +7,7 @@ export type SequenceActionContext = {
   target: EventTarget | null
   floatingWorkspaceFocused: boolean
   isCurrent?: () => boolean
+  guestToken?: number
 }
 
 export type SequenceActionRegistration = {
@@ -52,16 +54,45 @@ export function setPendingKeybindingSequence(
   onCancel?: () => void,
   context: SequenceActionContext = DEFAULT_ACTION_CONTEXT
 ): void {
-  const wasPending = pendingSnapshot !== null
+  const wasLocal = pendingSnapshot !== null && pendingContext.guestToken === undefined
   const isPending = next !== null
+  const isLocal = isPending && context.guestToken === undefined
+  if (isPending && wasLocal !== isLocal) {
+    cancelCallback?.()
+  }
   pendingSnapshot = next
   pendingContext = isPending ? context : DEFAULT_ACTION_CONTEXT
   cancelCallback = isPending ? (onCancel ?? null) : null
-  if (wasPending !== isPending) {
-    // Suspend main-process single-chord interception while waiting for follow-up chords.
-    window.api?.ui?.setShortcutRecorderFocused?.(isPending)
+  if (wasLocal !== isLocal) {
+    // Guest keys stay in main. Only renderer sequences suspend window shortcut interception.
+    window.api?.ui?.setShortcutRecorderFocused?.(isLocal)
   }
   notifyListeners()
+}
+
+export function applyGuestShortcutSequence(update: GuestShortcutSequenceUpdate): void {
+  if (update.type === 'run') {
+    runSequenceAction(
+      update.actionId,
+      {
+        target: null,
+        floatingWorkspaceFocused: update.floatingWorkspaceFocused
+      },
+      new KeyboardEvent('keydown', { cancelable: true })
+    )
+    return
+  }
+  if (update.type === 'clear') {
+    if (pendingContext.guestToken === update.token) {
+      setPendingKeybindingSequence(null)
+    }
+    return
+  }
+  setPendingKeybindingSequence(
+    update.snapshot,
+    () => window.api.ui.finishGuestShortcutSequence(update.token),
+    { ...DEFAULT_ACTION_CONTEXT, guestToken: update.token }
+  )
 }
 
 export function getPendingKeybindingSequenceContext(): SequenceActionContext {
@@ -77,6 +108,11 @@ export function runPendingSequenceHint(
     return
   }
   const context = pendingContext
+  if (context.guestToken !== undefined) {
+    setPendingKeybindingSequence(null)
+    window.api.ui.finishGuestShortcutSequence(context.guestToken, actionId)
+    return
+  }
   cancelPendingKeybindingSequence()
   if (context.isCurrent?.() !== false) {
     runSequenceAction(actionId, context, event)

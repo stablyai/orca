@@ -1,4 +1,11 @@
 import type { WindowShortcutInput } from '../../keybindings/window-shortcut-policy'
+import type { KeybindingActionId } from '../../keybindings/types'
+import type { KeybindingSequencePendingSnapshot } from '../../keybindings/sequence-matcher'
+
+export type GuestShortcutSequenceUpdate =
+  | { type: 'pending'; token: number; snapshot: KeybindingSequencePendingSnapshot }
+  | { type: 'clear'; token: number }
+  | { type: 'run'; actionId: KeybindingActionId; floatingWorkspaceFocused: boolean }
 
 /** The page a guest-forwarded chrome chord (reload, history, address bar) is aimed at. */
 export type BrowserPageCommandTarget = {

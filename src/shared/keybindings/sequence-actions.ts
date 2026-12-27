@@ -56,6 +56,12 @@ export const WORKSPACE_TAB_SEQUENCE_ACTIONS = new Set<KeybindingActionId>([
   'editor.toggleChangesView'
 ])
 
+export const FLOATING_UNSUPPORTED_TAB_ACTIONS = new Set<KeybindingActionId>([
+  'tab.newBrowserSplitRight',
+  'tab.newSimulator',
+  'tab.closeAll'
+])
+
 /** Only offer sequences when a feature can execute the action without its original chord. */
 export function supportsKeybindingSequence(actionId: KeybindingActionId): boolean {
   return (

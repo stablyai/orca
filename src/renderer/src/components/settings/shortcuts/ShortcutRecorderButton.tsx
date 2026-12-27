@@ -260,9 +260,10 @@ export function ShortcutRecorderButton({
     const ownedFocus = focused && containerRef.current?.contains(focused)
     onClearError(actionId)
     const saved = await onCaptureSequence(actionId, chords.join(' '))
-    if (saved !== false) {
-      setRecordedChords([])
+    if (saved === false) {
+      return
     }
+    setRecordedChords((current) => (current === chords ? [] : current))
     // Removing the focused Save button returns focus to the body.
     if (
       ownedFocus &&

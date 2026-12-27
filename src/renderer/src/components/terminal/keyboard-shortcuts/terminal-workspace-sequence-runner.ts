@@ -1,4 +1,7 @@
-import { WORKSPACE_TAB_SEQUENCE_ACTIONS } from '#shared/keybindings/sequence-actions'
+import {
+  FLOATING_UNSUPPORTED_TAB_ACTIONS,
+  WORKSPACE_TAB_SEQUENCE_ACTIONS
+} from '#shared/keybindings/sequence-actions'
 import type { KeybindingActionId } from '#shared/keybindings/types'
 import { FLOATING_TERMINAL_WORKTREE_ID } from '#shared/workspace/identity/floating-workspace-id'
 import { floatingTerminalCreateActions } from '@/components/floating-terminal/workspace/use-floating-terminal-create-actions'
@@ -27,12 +30,6 @@ import { fileHasGitBaseline } from '@/components/editor/view-mode/changes-mode-g
 import { retirePendingEditorFocusRequest } from '@/components/editor/commands/pending-editor-focus-request'
 import { reopenClosedWorkspaceTab } from '../tab-lifecycle/reopen-closed-workspace-tab'
 import type { TerminalActivationController } from '../tab-lifecycle/use-terminal-activation-actions'
-
-const FLOATING_UNSUPPORTED_TAB_ACTIONS = new Set<KeybindingActionId>([
-  'tab.newBrowserSplitRight',
-  'tab.newSimulator',
-  'tab.closeAll'
-])
 
 function isEditorSequenceAction(actionId: KeybindingActionId): boolean {
   return (

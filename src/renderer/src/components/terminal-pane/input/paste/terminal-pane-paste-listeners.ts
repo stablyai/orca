@@ -7,9 +7,9 @@ import { keybindingMatchesAction } from '../../../../../../shared/keybindings/ma
 import {
   firesNativePasteEvent,
   getClipboardEventText,
-  isClipboardEventPasteRequired,
   shouldSuppressNativePaste
 } from '../../clipboard/terminal-clipboard-event-paste'
+import { isClipboardEventPasteRequired } from '@/lib/keyboard/terminal-paste-shortcuts'
 import { assertClipboardTextWithinLimitWithYield } from '../../../../../../shared/clipboard/clipboard-text'
 import { pasteTerminalClipboard } from '../../clipboard/terminal-clipboard-paste'
 import {
