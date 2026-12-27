@@ -134,6 +134,29 @@ describe('a Google account whose access ended', () => {
     expect(await readGoogleAccount(EMAIL)).toEqual(narrowed)
   })
 
+  it('does not apply an in-flight refresh to a newer read-only sign-in with the same refresh token', async () => {
+    const signIn = {
+      ...OLD_RECORD,
+      connectedAt: NOW,
+      choices: ['gmail-readonly' as const],
+      grantedScopes: ['https://www.googleapis.com/auth/gmail.readonly'],
+      accessToken: 'new-read-only-token'
+    }
+    const result = await refreshGoogleAccount(
+      EMAIL,
+      {
+        now: () => NOW,
+        http: async () => {
+          await saveGoogleAccount(signIn)
+          return json(200, { access_token: 'previous-write-token', expires_in: 3600 })
+        }
+      },
+      true
+    )
+    expect(result).toEqual(signIn)
+    expect(await readGoogleAccount(EMAIL)).toEqual(signIn)
+  })
+
   it.each(['admin_policy_enforced', 'deleted_client', 'org_internal'])(
     'ends access on Google refusing with %s',
     async (error) => {

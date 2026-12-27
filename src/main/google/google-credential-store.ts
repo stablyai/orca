@@ -153,20 +153,54 @@ export async function resolveGoogleClient(): Promise<GoogleClientConfig | null> 
   )
 }
 
-export async function saveGoogleAccount(
+export function sameGoogleLogin(
+  before: GoogleAccountRecord,
+  current: GoogleAccountRecord
+): boolean {
+  return (
+    before.connectedAt === current.connectedAt &&
+    before.client.clientId === current.client.clientId &&
+    before.refreshToken === current.refreshToken &&
+    before.accessToken === current.accessToken &&
+    isDeepStrictEqual(before.choices, current.choices) &&
+    isDeepStrictEqual(before.grantedScopes, current.grantedScopes)
+  )
+}
+
+export function saveGoogleAccount(
   record: GoogleAccountRecord,
-  expectedRefreshToken?: string
+  expected?: GoogleAccountRecord
 ): Promise<void> {
-  return inCredentialFileOrder(`${accountsDir()}.mutation`, async () => {
-    if (
-      expectedRefreshToken !== undefined &&
-      valueOf(await readJson(accountPath(record.email), GoogleAccountRecordSchema))
-        ?.refreshToken !== expectedRefreshToken
-    ) {
-      return
+  return storeGoogleAccount(record, expected && ((current) => sameGoogleLogin(expected, current)))
+}
+
+export function saveGoogleReadiness(
+  expected: GoogleAccountRecord,
+  services: GoogleAccountRecord['services'],
+  checkedAt = expected.checkedAt
+): Promise<void> {
+  return storeGoogleAccount({ ...expected, services, checkedAt }, (current) =>
+    isDeepStrictEqual(current, expected)
+  )
+}
+
+async function storeGoogleAccount(
+  record: GoogleAccountRecord,
+  matches?: (current: GoogleAccountRecord) => boolean
+): Promise<void> {
+  const saved = await inCredentialFileOrder(`${accountsDir()}.mutation`, async () => {
+    if (matches) {
+      const current = valueOf(await readJson(accountPath(record.email), GoogleAccountRecordSchema))
+      if (!current || !matches(current)) {
+        return false
+      }
     }
     await writeGoogleAccount(record)
-  }).then(googleAccountWritten)
+    return true
+  })
+  if (saved) {
+    googleAccountWritten()
+  }
 }
 
 async function writeGoogleAccount(record: GoogleAccountRecord): Promise<void> {
@@ -179,25 +213,6 @@ async function writeGoogleAccount(record: GoogleAccountRecord): Promise<void> {
       }
     : record
   await writeEncryptedCredential('Google', accountPath(record.email), JSON.stringify(stored))
-}
-
-/** A reconnect can change Gmail access while reusing the same refresh token. */
-export async function saveGoogleReadiness(
-  expected: GoogleAccountRecord,
-  services: GoogleAccountRecord['services'],
-  checkedAt = expected.checkedAt
-): Promise<void> {
-  const saved = await inCredentialFileOrder(`${accountsDir()}.mutation`, async () => {
-    const current = valueOf(await readJson(accountPath(expected.email), GoogleAccountRecordSchema))
-    if (!current || !isDeepStrictEqual(current, expected)) {
-      return false
-    }
-    await writeGoogleAccount({ ...current, services, checkedAt })
-    return true
-  })
-  if (saved) {
-    googleAccountWritten()
-  }
 }
 
 /** The saved account; null when there is none or this host can't read it, so a new sign-in replaces it. */

@@ -10,6 +10,7 @@ import {
 import {
   READ_ONLY_GMAIL_RECONNECT,
   readGoogleAccount,
+  sameGoogleLogin,
   saveGoogleAccount,
   type GoogleAccountRecord
 } from './google-credential-store'
@@ -96,6 +97,7 @@ const refresher = createHostOAuthRefresher<GoogleAccountRecord>({
   rotates: false,
   endedErrors: Object.keys(GRANT_ENDED),
   read: readGoogleAccount,
+  sameLogin: sameGoogleLogin,
   grantOf: (record) =>
     record.status === 'connected' && record.refreshToken
       ? {
@@ -107,9 +109,9 @@ const refresher = createHostOAuthRefresher<GoogleAccountRecord>({
         }
       : null,
   save: (_email, record, refreshed) =>
-    saveGoogleAccount(refreshedGoogleAccount(record, refreshed), record.refreshToken ?? undefined),
+    saveGoogleAccount(refreshedGoogleAccount(record, refreshed), record),
   ended: (_email, record, refusal) =>
-    saveGoogleAccount(markGoogleAccountReconnect(record, refusal), record.refreshToken ?? undefined)
+    saveGoogleAccount(markGoogleAccountReconnect(record, refusal), record)
 })
 
 /** The account after refreshing it when due (or now, when Google refused its token: force). */
