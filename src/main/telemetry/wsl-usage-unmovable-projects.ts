@@ -1,7 +1,7 @@
 /** Local projects that need, or may need, the `\\wsl.localhost` bridge and that `bridge_projects` leaves out. */
-import { wslUncPathSubject } from '../../shared/file-access/wsl-paths'
-import { isFolderRepo } from '../../shared/repository/repo-kind'
-import { splitWorktreeId } from '../../shared/worktree/id'
+import { wslUncPathSubject } from '#shared/file-access/wsl-paths'
+import { isFolderRepo } from '#shared/repository/repo-kind'
+import { splitWorktreeId } from '#shared/worktree/id'
 import { isWslMappedDriveLastKnownAbsent } from '../wsl/filesystem/wsl-mapped-drive-last-known'
 import { noWslForMappedDrives } from '../wsl/filesystem/wsl-mapped-drive-verification'
 import { unmovedLocalRows, type WslUsageStore } from './wsl-usage-projects'
@@ -19,6 +19,14 @@ export type WslUnmovableBridgeProjects = {
 }
 
 const isThroughDistro = (path: string): boolean => wslUncPathSubject(asSharePath(path)) !== null
+
+/** Null when the folder's drive has no known target; from the saved setting, so nothing is opened. */
+export function isFloatingFolderInDistro(
+  store: Pick<WslUsageStore, 'getSettings'>
+): boolean | null {
+  const folder = store.getSettings().floatingTerminalCwd?.trim() ?? ''
+  return !noWslForMappedDrives() && isOnUnknownDrive(folder) ? null : isThroughDistro(folder)
+}
 
 /** From saved rows alone: a worktree deleted outside Orca counts until its row goes. */
 export function countUnmovableBridgeProjects(store: WslUsageStore): WslUnmovableBridgeProjects {

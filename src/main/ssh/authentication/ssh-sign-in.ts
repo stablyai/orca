@@ -1,5 +1,5 @@
 import type { Prompt } from 'ssh2'
-import type { SshConnectionStatus, SshTarget } from '../../../shared/remote-runtime/ssh/ssh-types'
+import type { SshConnectionStatus, SshTarget } from '#shared/remote-runtime/ssh/ssh-types'
 import type { SshConnectAttempts } from '../connection/ssh-connect-attempts'
 import type {
   SshConnectionCallbacks,

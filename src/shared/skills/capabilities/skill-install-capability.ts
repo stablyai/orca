@@ -8,6 +8,9 @@ export const SKILL_INSTALL_PROGRESS_CAPABILITY = 'skills.install-progress.v1' as
 /** Gate providers because strict older hosts reject the whole request instead of ignoring the new field. */
 export const SKILL_INSTALL_PROVIDERS_CAPABILITY = 'skills.install-providers.v1' as const
 
+/** Gates `knownDigests` for the same reason. */
+export const SKILL_INSTALL_KNOWN_DIGESTS_CAPABILITY = 'skills.install-known-digests.v1' as const
+
 export const SKILL_INSTALL_UPDATE_REQUIRED_MESSAGE =
   'Update Orca on the selected machine to install shared skills.'
 
@@ -43,6 +46,7 @@ export const SKILL_RUNTIME_CAPABILITIES = [
   SKILL_UPLOAD_CAPABILITY,
   SKILL_MANAGEMENT_CAPABILITY,
   SKILL_INSTALL_PROVIDERS_CAPABILITY,
+  SKILL_INSTALL_KNOWN_DIGESTS_CAPABILITY,
   SKILL_DELETE_CAPABILITY,
   BUNDLED_ORCA_SKILL_CAPABILITY,
   BUNDLED_ORCA_SKILL_RENAMES_CAPABILITY,

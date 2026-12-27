@@ -44,7 +44,7 @@ export async function publishMultiplexInitialSnapshot(
   const firstRows = isMovedPaneHistorySessionId(ptyId)
     ? MOVED_PANE_SUBSCRIBE_SCROLLBACK_ROWS
     : MOBILE_SUBSCRIBE_SCROLLBACK_ROWS
-  let read = await runtime.readTerminal(request.terminal)
+  let read = await runtime.parts.queries.readTerminal(request.terminal)
   let serialized = await serializeBudgetedMobileSnapshot(
     runtime.parts.screens,
     ptyId,
@@ -57,7 +57,7 @@ export async function publishMultiplexInitialSnapshot(
   let initialOutputOverflowed = forcedInitialSnapshotTruncated
   if (stream.pendingOutputOverflowed) {
     discardPendingMultiplexOutput(stream)
-    read = await runtime.readTerminal(request.terminal)
+    read = await runtime.parts.queries.readTerminal(request.terminal)
     serialized = await serializeBudgetedMobileSnapshot(
       runtime.parts.screens,
       ptyId,
@@ -73,8 +73,8 @@ export async function publishMultiplexInitialSnapshot(
     }
   }
   const size = runtime.getTerminalSize(ptyId)
-  const displayMode = runtime.getMobileDisplayMode(ptyId)
-  const layoutSeq = runtime.getLayout(ptyId)?.seq
+  const displayMode = runtime.parts.views.getMobileDisplayMode(ptyId)
+  const layoutSeq = runtime.parts.views.getLayout(ptyId)?.seq
   // Why: layout versions and output offsets are different sequence domains.
   const snapshotOutputSeq = serialized?.seq
   // Snapshot awaits may outlive the handle binding or the physical shell.
@@ -135,7 +135,7 @@ export async function publishMultiplexInitialSnapshot(
     alternateScreen: serialized?.alternateScreen,
     terminalOwner: serialized?.terminalOwner,
     lastTitle: serialized?.lastTitle,
-    mode2031Subscribed: !isMobile && runtime.isMode2031Subscribed(ptyId),
+    mode2031Subscribed: !isMobile && runtime.parts.output.isMode2031Subscribed(ptyId),
     oscLinks: serialized?.oscLinks,
     pendingEscapeTailAnsi: serialized?.pendingEscapeTailAnsi,
     // E2E: a forced-unavailable host retains nothing, so it has no tail to fall back on either.

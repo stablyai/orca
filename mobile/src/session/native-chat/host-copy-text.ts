@@ -51,6 +51,22 @@ export function hostCopyCodeText(
         : null
     case 'orcaAccountOrgNotApproved':
       return t('hostCopy.orcaAccountOrgNotApproved', HOST_COPY.orcaAccountOrgNotApproved)
+    case 'claudeLoginAlreadyUsed':
+      return typeof params?.login === 'string' && typeof params.account === 'string'
+        ? t('hostCopy.claudeLoginAlreadyUsed', HOST_COPY.claudeLoginAlreadyUsed, {
+            login: params.login,
+            account: params.account
+          })
+        : null
+    case 'claudeLoginMismatch':
+      return typeof params?.login === 'string' && typeof params.account === 'string'
+        ? t('hostCopy.claudeLoginMismatch', HOST_COPY.claudeLoginMismatch, {
+            login: params.login,
+            account: params.account
+          })
+        : null
+    case 'claudeAccountAlreadyAdded':
+      return t('hostCopy.claudeAccountAlreadyAdded', HOST_COPY.claudeAccountAlreadyAdded)
     default:
       return googleHostCopyText(code, t)
   }

@@ -32,6 +32,8 @@ import {
 import { hostSalvageStore } from './bot-memory-salvage-store'
 import { hostOwnerNames } from './bot-owner-names'
 import { BotTidyUpRunner } from './bot-memory-tidy-up-runner'
+import { ownSkillsText } from './bot-memory-tidy-up-skills'
+import { botOwnSkillTexts } from '../skills/bot-own-skills'
 import { watchBotTurnEnds } from '../runs/bot-run-turn-watch'
 
 const runners = new WeakMap<object, BotTidyUpRunner>()
@@ -148,6 +150,7 @@ export function runtimeTidyUpRunner(runtime: OrcaRuntimeService): BotTidyUpRunne
     salvage: hostSalvageStore(),
     ownerNames: hostOwnerNames,
     memoryFiles,
+    ownSkills: async (folder) => ownSkillsText(await botOwnSkillTexts(folder)),
     homeFolder: (bot) => botHomeFolder(bot),
     // Never installs the chat host again once the host is shutting down.
     sessions: runtimeBotAutomationSessions(runtime, { refuseDuringShutdown: true }),

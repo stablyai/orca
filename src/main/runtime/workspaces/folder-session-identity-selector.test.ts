@@ -3,7 +3,7 @@ import { expect, it } from 'vitest'
 import { partialRuntimeStore } from '../construction/test-context/runtime-store-partial-fixture'
 import { OrcaRuntimeService } from '../orca-runtime'
 import { OWNER_RPC_CALLER_SCOPE } from '../rpc/callers/rpc-caller-scope'
-import type { WorktreeMeta } from '../../../shared/worktree/meta-types'
+import type { WorktreeMeta } from '#shared/worktree/meta-types'
 
 const REPO = {
   id: 'repo',
@@ -78,9 +78,11 @@ it('reads model settings from the registered task folder of only the selected in
     })
   )
   expect((await runtime.showManagedWorktree(`id:${id}`)).path).toBe('/tasks/one')
-  expect(await runtime.modelCatalogWorkspaceFolder.resolve(`id:${id}`)).toBe('/tasks/one')
+  expect(await runtime.parts.chats.modelCatalogWorkspaceFolder.resolve(`id:${id}`)).toBe(
+    '/tasks/one'
+  )
   expect(
-    await runtime.modelCatalogWorkspaceFolder.resolve(
+    await runtime.parts.chats.modelCatalogWorkspaceFolder.resolve(
       'id:repo::/proj::workspace:22222222-2222-4222-8222-222222222222'
     )
   ).toBeNull()
