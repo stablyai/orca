@@ -211,6 +211,12 @@ export class KittyGraphicsHandler implements IApcHandler, IResetHandler, IDispos
       this._activeDecoder = pending.decoder;
     }
     if (!this._activeDecoder) {
+      // A late continuation after a delete must not claim an unrelated image's ID as an anonymous upload.
+      const cmd = this._parsedCommand;
+      if (cmd?.more !== undefined && Object.keys(cmd).every(key => key === 'more' || key === 'quiet')) {
+        this._aborted = true;
+        return;
+      }
       // Budget WASM capacity, including one page of decoder state and rounding.
       const decoderCapacity = this._maxEncodedBytes + 131072;
       if (decoderCapacity > this._opts.storageLimit * 1000000) {
@@ -567,6 +573,8 @@ export class KittyGraphicsHandler implements IApcHandler, IResetHandler, IDispos
   }
 
   private _handleDelete(cmd: IKittyCommand): boolean {
+    // Any delete interrupts a chunked transfer, regardless of which placements it targets.
+    this._cleanupAllPending();
     // Per spec: default delete selector is 'a' (delete all visible placements)
     const selector = cmd.deleteSelector ?? 'a';
 
@@ -575,7 +583,6 @@ export class KittyGraphicsHandler implements IApcHandler, IResetHandler, IDispos
         this._kittyStorage.deletePlacementsOnScreen();
         break;
       case 'A':
-        this._cleanupAllPending();
         this._kittyStorage.deletePlacementsOnScreen();
         this._kittyStorage.deleteUnplacedImages();
         break;
@@ -583,9 +590,6 @@ export class KittyGraphicsHandler implements IApcHandler, IResetHandler, IDispos
       case 'I':
         if (cmd.id !== undefined) {
           if (selector === 'I') {
-            const pending = this._pendingTransmissions.get(cmd.id);
-            pending?.decoder.release();
-            this._removePendingEntry(cmd.id);
             this._kittyStorage.deleteById(cmd.id, cmd.placementId);
           } else {
             this._kittyStorage.deletePlacementsById(cmd.id, cmd.placementId);
