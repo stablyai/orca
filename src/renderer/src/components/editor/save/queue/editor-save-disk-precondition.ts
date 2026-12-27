@@ -125,7 +125,8 @@ export function editorSaveGrant(
       target,
       context.worktreeId,
       file.filePath,
-      expectedEnvironmentPairingRevision
+      expectedEnvironmentPairingRevision,
+      true
     )
     // Why: refuse rather than mark the tab read-only, which would drop its draft from the session.
     if (restored.readOnly) {

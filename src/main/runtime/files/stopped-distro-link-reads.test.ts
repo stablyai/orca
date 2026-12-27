@@ -27,6 +27,7 @@ import {
 } from '../../filesystem/access/filesystem-auth'
 import { createLocalFilesystemProvider } from '../../providers/filesystem/local-provider'
 import type { RuntimeStore } from '../construction/runtime-store-contract'
+import { readLocalRuntimeFilePrefix } from './file-reads'
 import { guardRuntimeRead } from './file-target'
 
 const platform = process.platform
@@ -47,20 +48,23 @@ afterEach(() => {
   rmSync(join(project, '..'), { recursive: true, force: true })
 })
 
+// oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: path checks read only the catalog.
+const store = {
+  getSettings: () => ({}),
+  getRepos: () => [
+    { id: 'repo', path: project, displayName: 'repo', badgeColor: '#000', addedAt: 0 }
+  ],
+  getProjects: () => [],
+  getProjectGroups: () => [],
+  getFolderWorkspaces: () => [],
+  getAllWorktreeMeta: () => ({})
+} as unknown as RuntimeStore
+
 function readDir(path: string, roots: string[]) {
-  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: path checks read only the catalog.
-  const store = {
-    getSettings: () => ({}),
-    getRepos: () => [],
-    getProjects: () => [],
-    getProjectGroups: () => [],
-    getFolderWorkspaces: () => [],
-    getAllWorktreeMeta: () => ({})
-  } as unknown as RuntimeStore
   const provider = createLocalFilesystemProvider({
     requireStore: () => store,
     resolveAuthorizedPath: (target, from) =>
-      resolveAuthorizedPath(target, from, { extraRoots: [project], exactRoots: roots })
+      resolveAuthorizedPath(target, from, { exactRoots: roots })
   })
   return guardRuntimeRead(path, () => provider.readDir(path, { followSymlinks: true }))
 }
@@ -83,4 +87,12 @@ it("never follows a project's link into a stopped distro, and still lists the li
 it('refuses a link out of the allowed folders as access denied, without following it', async () => {
   await expect(readDir(join(project, 'link'), [])).rejects.toThrow(PATH_ACCESS_DENIED_MESSAGE)
   expect(followedLink()).toBe(false)
+})
+
+it('lets the read a save does first start the distro, as the write would', async () => {
+  const file = join(project, 'link', 'notes.md')
+  await expect(readLocalRuntimeFilePrefix(file, store, 10)).rejects.toThrow()
+  expect(followedLink()).toBe(false)
+  await expect(readLocalRuntimeFilePrefix(file, store, 10, { forSave: true })).rejects.toThrow()
+  expect(followedLink()).toBe(true)
 })

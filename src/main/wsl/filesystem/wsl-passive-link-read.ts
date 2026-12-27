@@ -3,8 +3,12 @@
  * realpath or stat of it would start the distro. Reads that aren't a click look at the links first.
  */
 import { readlink } from 'node:fs/promises'
-import { dirname, join, parse, resolve, sep } from 'node:path'
+import { dirname, join, parse, resolve, sep, win32 } from 'node:path'
 import { parseWslUncPath } from '#shared/file-access/wsl-paths'
+import {
+  isDeviceNamespacePath,
+  isNetworkSharePath
+} from '../../filesystem/access/automatic-load-path-text'
 import { isENOENT } from '../../filesystem/local-file-io/filesystem-path-containment'
 import {
   blockedWslDistroForPath,
@@ -12,9 +16,12 @@ import {
   wslBlockedDistroError
 } from './wsl-unc-access-gate'
 import { wslMappedDriveDistroForPath } from './wsl-mapped-drive-last-known-read'
+import { wslUncDriveFsPath } from './wsl-unc-drive-fs-path'
 
 // Windows follows at most 63 links. A longer chain or a loop is left to the read, which fails as before.
 const MAX_LINKS = 64
+// A drive mounted in a folder links to this; it names a local volume only.
+const LOCAL_VOLUME = /^\\\\\?\\Volume\{/i
 const NOT_A_LINK_MS = 10_000
 const NOT_A_LINK_MAX = 2_000
 const notALinkUntil = new Map<string, number>()
@@ -51,8 +58,8 @@ async function followFirstLink(path: string): Promise<string | null> {
     }
     if (link !== 'none') {
       const rest = parts.slice(index + 1)
-      return parseWslUncPath(link.target)
-        ? [link.target, ...rest].join('\\')
+      return /^[\\/]{2}/.test(link.target)
+        ? win32.resolve(link.target, ...rest)
         : resolve(dirname(prefix), link.target, ...rest)
     }
   }
@@ -71,9 +78,19 @@ export async function passiveReadBlockedByLink(
   for (let links = 0; current !== null && links < MAX_LINKS; links += 1) {
     if (parseWslUncPath(current) || wslMappedDriveDistroForPath(current)) {
       const blocked = await blockedWslDistroForPath(current)
-      return blocked && { target: current, refusal: wslBlockedDistroError(blocked, passive) }
+      if (blocked) {
+        return { target: current, refusal: wslBlockedDistroError(blocked, passive) }
+      }
+      // A running distro's drive mount opens through the drive, whose links Windows follows.
+      current = wslUncDriveFsPath(current)
+      continue
     }
-    current = await followFirstLink(current)
+    const local: string = current.replace(/^\\\\[?.]\\(?=[a-z]:)/i, '')
+    // Any other share is never touched from here: only its own access rule may allow that.
+    if (isNetworkSharePath(local) || (isDeviceNamespacePath(local) && !LOCAL_VOLUME.test(local))) {
+      return null
+    }
+    current = await followFirstLink(local)
   }
   return null
 }

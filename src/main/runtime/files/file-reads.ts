@@ -12,6 +12,7 @@ import { truncateMobileFilePreview } from '../terminal/artifacts/artifact-integr
 import {
   guardRuntimeLinkedRead,
   guardRuntimeRead,
+  guardRuntimeSaveRead,
   requireLocalRuntimeFileRoute,
   requireRuntimeFileProvider,
   resolveFileExplorerPath,
@@ -63,7 +64,7 @@ export class RuntimeFileReads {
   async readMobileFile(
     worktreeSelector: string,
     relativePath: string,
-    options: { allowProjectFolderLinks?: boolean } = {}
+    options: RuntimeReadOptions = {}
   ): Promise<RuntimeFileReadResult> {
     const store = this.host.requireStore()
     const target = await this.host.resolveRuntimeFileTarget(worktreeSelector)
@@ -138,7 +139,7 @@ export class RuntimeFileReads {
       throw new Error('Secure document previews require a newer SSH relay')
     }
     const { readDocPreviewFile } = provider
-    const file = await guardRuntimeLinkedRead(target.targetPath, () =>
+    const file = await guardDocPreviewRead(target, () =>
       readDocPreviewFile({
         ...target,
         maxTextBytes: MOBILE_FILE_READ_MAX_BYTES,
@@ -165,7 +166,7 @@ export class RuntimeFileReads {
       implicitRootRelativePath,
       authorizedRootRelativePaths
     )
-    return guardRuntimeLinkedRead(target.targetPath, () =>
+    return guardDocPreviewRead(target, () =>
       provider.readDocPreviewFileChunk({ ...target, ...options }, offset, length)
     )
   }
@@ -263,6 +264,16 @@ export class RuntimeFileReads {
   }
 }
 
+/** A preview resolves its page and roots too, not just the file it asks for. */
+function guardDocPreviewRead<T>(target: DocPreviewFileTarget, read: () => Promise<T>): Promise<T> {
+  const { targetPath, boundaryPath, entryPath, implicitRootPath, authorizedRootPaths } = target
+  const roots =
+    implicitRootPath === null ? authorizedRootPaths : [implicitRootPath, ...authorizedRootPaths]
+  return guardRuntimeLinkedRead(targetPath, read, {
+    alsoReads: [boundaryPath, entryPath, ...roots]
+  })
+}
+
 function binaryPreviewMaxBytes(maxContentBytes: number | undefined): number {
   return maxContentBytes === undefined
     ? LOCAL_PREVIEWABLE_BINARY_MAX_BYTES
@@ -280,12 +291,15 @@ async function readPreviewBytes(filePath: string, maxBytes: number): Promise<Buf
   }
 }
 
+type RuntimeReadOptions = { allowProjectFolderLinks?: boolean; forSave?: boolean }
+
 function authorizeRuntimeReadPath(
   filePath: string,
   store: RuntimeStore,
-  options: { allowProjectFolderLinks?: boolean }
+  options: RuntimeReadOptions
 ): Promise<string> {
-  return guardRuntimeRead(filePath, () =>
+  const guard = options.forSave ? guardRuntimeSaveRead : guardRuntimeRead
+  return guard(filePath, () =>
     options.allowProjectFolderLinks === true
       ? resolveRuntimeReadAuthorizedPath(filePath, store)
       : resolveRuntimeAuthorizedPath(filePath, store)
@@ -295,7 +309,7 @@ function authorizeRuntimeReadPath(
 async function readLocalMobileFile(
   filePath: string,
   store: RuntimeStore,
-  options: { allowProjectFolderLinks?: boolean }
+  options: RuntimeReadOptions
 ): Promise<string> {
   // Bound preview reads so large files cannot block the WebSocket.
   const { bytes } = await readLocalRuntimeFilePrefix(
@@ -315,7 +329,7 @@ export async function readLocalRuntimeFilePrefix(
   filePath: string,
   store: RuntimeStore,
   maxBytes: number,
-  options: { allowProjectFolderLinks?: boolean } = {}
+  options: RuntimeReadOptions = {}
 ): Promise<{ bytes: Buffer; size: number }> {
   const { handle, stats } = await openLocalRegularFile(
     await authorizeRuntimeReadPath(filePath, store, options)

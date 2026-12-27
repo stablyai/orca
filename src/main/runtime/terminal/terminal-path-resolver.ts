@@ -48,7 +48,8 @@ export class RuntimeTerminalPathResolver {
     terminalHandle?: string | null,
     crossWorkspace?: boolean,
     nativeChatContext?: RuntimeNativeChatFileContext | null,
-    existenceOnly?: boolean
+    existenceOnly?: boolean,
+    forSave?: boolean
   ): Promise<RuntimeTerminalPathResolution> {
     // Why: an absent store fails as runtime_unavailable before target resolution.
     this.host.requireStore()
@@ -123,6 +124,7 @@ export class RuntimeTerminalPathResolver {
         clientId,
         crossWorkspace,
         existenceOnly,
+        forSave,
         absolutePath,
         empty
       })
@@ -154,6 +156,7 @@ export class RuntimeTerminalPathResolver {
     clientId,
     crossWorkspace,
     existenceOnly,
+    forSave,
     absolutePath,
     empty
   }: {
@@ -162,6 +165,7 @@ export class RuntimeTerminalPathResolver {
     clientId: string | undefined
     crossWorkspace: boolean | undefined
     existenceOnly: boolean | undefined
+    forSave: boolean | undefined
     absolutePath: string
     empty: RuntimeTerminalPathResolution
   }): Promise<RuntimeTerminalPathResolution> {
@@ -246,7 +250,8 @@ export class RuntimeTerminalPathResolver {
       return await this.artifacts.resolveAbsoluteFileGrant({
         worktreeId: worktree.id,
         absolutePath,
-        clientId
+        clientId,
+        forSave
       })
     } catch (error) {
       // Report genuine not-found as missing; let transport/permission errors surface so remote taps aren't all reported missing.

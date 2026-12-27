@@ -90,10 +90,24 @@ export function guardRuntimeRead<T>(path: string, read: () => Promise<T>): Promi
   return guardWslUncPathAccess(path, read, { retryStartsIt: false })
 }
 
+/** The read a save does first: a save is a user act, so it may start the distro like its write. */
+export function guardRuntimeSaveRead<T>(path: string, read: () => Promise<T>): Promise<T> {
+  return guardWslUncPathAccess(path, read, { wake: true })
+}
+
 /** guardRuntimeRead for a read without path authorization, which would check the path's links. */
-export function guardRuntimeLinkedRead<T>(path: string, read: () => Promise<T>): Promise<T> {
+export function guardRuntimeLinkedRead<T>(
+  path: string,
+  read: () => Promise<T>,
+  options: { forSave?: boolean; alsoReads?: readonly string[] } = {}
+): Promise<T> {
+  if (options.forSave) {
+    return guardRuntimeSaveRead(path, read)
+  }
   return guardRuntimeRead(path, async () => {
-    await assertPassiveReadEntersNoStoppedDistro(path)
+    for (const each of new Set([path, ...(options.alsoReads ?? [])])) {
+      await assertPassiveReadEntersNoStoppedDistro(each)
+    }
     return read()
   })
 }

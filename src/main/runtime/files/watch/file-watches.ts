@@ -10,7 +10,6 @@ import {
   resolveFileExplorerPath
 } from '../file-target'
 import type { RuntimeFileCommandHost } from '../file-command-host'
-import { randomUUID } from 'node:crypto'
 import { stat } from 'node:fs/promises'
 import { resolve } from 'node:path'
 import { isWslUncPath } from '../../../../shared/file-access/wsl-paths'
@@ -29,8 +28,8 @@ import {
   WslDistroStoppedError,
   WslDistroUnverifiableError
 } from '../../../wsl/filesystem/wsl-unc-access-gate'
-import { deferUntilWslDistroRunning } from '../../../wsl/discovery/wsl-background-distro-gate'
 import { WindowsRuntimeWatchPool } from './windows-runtime-watch-pool'
+import { waitForDistroShare, waitForStoppedDistro } from './stopped-distro-watch-wait'
 import { beginWatcherInstall } from '../../../workspaces/removal/watcher-removal-gate'
 import {
   closeFileExplorerWatcherInWatcherProcess,
@@ -38,21 +37,6 @@ import {
 } from './file-watcher-host'
 import { createRootPathRewriter } from '../../../filesystem/watcher-process/watcher-event-root-path-rewrite'
 import { findWslHostWindowsDrivePath } from '../../terminal/launch/wsl-host-windows-drive-guard'
-
-/** Until it runs for another reason; starts nothing. */
-async function waitForDistro(distro: string, signal?: AbortSignal): Promise<void> {
-  let cancel: (() => void) | undefined
-  try {
-    await waitForPromiseWithSignal(
-      new Promise<void>((ready) => {
-        cancel = deferUntilWslDistroRunning(distro, `runtime-file-watch:${randomUUID()}`, ready)
-      }),
-      signal
-    )
-  } finally {
-    cancel?.()
-  }
-}
 
 type RuntimeFileWatchHost = Pick<
   RuntimeFileCommandHost,
@@ -135,6 +119,7 @@ export class RuntimeFileWatches {
       }
     }
     let recovering = false
+    let shareAttempts: number | undefined
     const openInitial = async (): ReturnType<typeof open> => {
       for (;;) {
         signal?.throwIfAborted()
@@ -146,8 +131,19 @@ export class RuntimeFileWatches {
             error instanceof WslDistroUnverifiableError
           ) {
             recovering = true
-            await waitForDistro(error.distro, signal)
+            await waitForStoppedDistro(error.distro, signal)
+            shareAttempts = 0
             continue
+          }
+          // Polling this path could start the distro again, so its tries are few.
+          if (shareAttempts !== undefined) {
+            if (
+              isUnavailablePathError(error) &&
+              (await waitForDistroShare(shareAttempts++, signal))
+            ) {
+              continue
+            }
+            throw error
           }
           if (sshTargetId || isWslUncPath(target.path) || !isUnavailablePathError(error)) {
             throw error

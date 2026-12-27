@@ -28,9 +28,11 @@ import { assertPreviewWithinTransportBudget } from '../../files/file-preview-bud
 import { isMobileBinaryPath } from '../../files/mobile-file-kind'
 import { writeTerminalArtifactFile } from './artifact-write'
 
-function openGrantToRead(grant: TerminalFileGrant): Promise<FileHandle> {
-  return guardRuntimeLinkedRead(grant.absolutePath, () =>
-    openLocalTerminalArtifactGrant(grant, constants.O_RDONLY)
+function openGrantToRead(grant: TerminalFileGrant, forSave?: boolean): Promise<FileHandle> {
+  return guardRuntimeLinkedRead(
+    grant.absolutePath,
+    () => openLocalTerminalArtifactGrant(grant, constants.O_RDONLY),
+    { forSave }
   )
 }
 
@@ -45,13 +47,18 @@ export class RuntimeTerminalArtifacts {
     worktreeId: string
     absolutePath: string
     clientId?: string
+    forSave?: boolean
   }): Promise<RuntimeTerminalPathResolution> {
     // Why: the grant binds the canonical path so later reads cannot be redirected through a symlink.
     const { canonicalPath, stats, contentDigest, contentBlocks, binary } =
-      await guardRuntimeLinkedRead(args.absolutePath, async () => {
-        const canonicalPath = await canonicalPathForArtifactComparison(args.absolutePath)
-        return { canonicalPath, ...(await statLocalTerminalArtifact(canonicalPath)) }
-      })
+      await guardRuntimeLinkedRead(
+        args.absolutePath,
+        async () => {
+          const canonicalPath = await canonicalPathForArtifactComparison(args.absolutePath)
+          return { canonicalPath, ...(await statLocalTerminalArtifact(canonicalPath)) }
+        },
+        { forSave: args.forSave }
+      )
     const isDirectory = stats.isDirectory()
     const grant = isDirectory
       ? null
@@ -89,7 +96,8 @@ export class RuntimeTerminalArtifacts {
     worktreeSelector: string,
     grantId: string,
     absolutePath: string,
-    clientId?: string
+    clientId?: string,
+    forSave?: boolean
   ): Promise<RuntimeFileReadResult> {
     const { grant, target } = await this.grants.requireTerminalFileGrant(
       worktreeSelector,
@@ -101,7 +109,7 @@ export class RuntimeTerminalArtifacts {
       throw new Error('binary_file')
     }
     let content: string
-    const handle = await openGrantToRead(grant)
+    const handle = await openGrantToRead(grant, forSave)
     try {
       content = await readLocalTerminalArtifactFileFromHandle(handle, grant)
     } finally {
