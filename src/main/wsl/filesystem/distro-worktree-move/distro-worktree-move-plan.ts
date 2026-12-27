@@ -30,7 +30,7 @@ import {
   WORKTREE_CREATE_MAX_SUFFIX_ATTEMPTS
 } from '../../../workspaces/creation/worktree-create-candidates'
 import type { WslDistroRunningState } from '../../discovery/wsl-background-distro-gate'
-import { formerDriveWorktree } from '../wsl-drive-project-worktree-repair'
+import { formerDriveWorktree, type IsDistroFolder } from '../wsl-drive-project-worktree-repair'
 import { windowsGitAvailable, type WslDriveProjectDeps } from '../wsl-drive-project-windows-git'
 import { checkDistroWorktree, type DistroWorktreeCheckDeps } from './distro-worktree-move-check'
 import { openChatIds, savedCheckouts, type SavedWorktreeState } from './distro-worktree-saved-state'
@@ -48,6 +48,7 @@ export type DistroWorktreeMovePlanDeps = Pick<
     ) => ReturnType<DistroWorktreeCheckDeps['checkDistroFolder']>
     /** A Linux path the distro mounts a Windows drive at, as Windows names it; null inside the distro. */
     drivePathOf: (distro: string, linuxPath: string) => string | null | Promise<string | null>
+    isDistroFolder: (distro: string, ...paths: Parameters<IsDistroFolder>) => Promise<boolean>
     /** Whether a worktree folder on a Windows drive is there, and the link in its `.git` file. */
     checkFolder?: (worktreeDir: string) => Promise<WorktreeFolderCheck>
     /** Each record under `<commonDir>/worktrees`: its folder (`entry`) and its `gitdir` link. */
@@ -235,7 +236,9 @@ async function checkRepo(
     // Repair is for those on a drive; which ones are is known only once the distro runs.
     if (
       (await deps.drivePathOf(distro, link)) !== null ||
-      (await formerDriveWorktree({ entry, link }, driveFolderCheck(deps)))
+      (await formerDriveWorktree({ entry, link }, driveFolderCheck(deps), (...paths) =>
+        deps.isDistroFolder(distro, ...paths)
+      ))
     ) {
       continue
     }

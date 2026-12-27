@@ -301,6 +301,7 @@ describe.skipIf(process.platform === 'win32')('a worktree in the distro', () => 
         readDistroState: async () => 'running',
         runDistroGit: vi.fn((_distro, args, cwd) => git(args, cwd)),
         checkDistroFolder: vi.fn((_distro, path) => checkWorktreeFolder(path)),
+        isDistroFolder: async () => true,
         readWorktreeRecords: () => readWorktreeLinks(join(repo, '.git', 'worktrees')),
         newWorktreePath: (_repo, name) => `C:\\orca\\app\\${name}`,
         isTaken: async (_repo, path) => taken.includes(path),

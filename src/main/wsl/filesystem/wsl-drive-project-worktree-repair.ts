@@ -35,7 +35,11 @@ export type WslDriveProjectRepairDeps = Pick<WslDriveProjectDeps, 'runWindowsGit
   checkFolder?: (worktreeDir: string) => Promise<WorktreeFolderCheck>
   /** The Windows spelling of a path on a drive the distro says it mounts; else null. Default: `/mnt/<x>`. */
   drivePathOf?: (linuxPath: string) => string | null
+  /** Whether the running distro has a folder of its own there, not `drivePath` by another name. */
+  isDistroFolder?: IsDistroFolder
 }
+
+export type IsDistroFolder = (linuxPath: string, drivePath: string) => Promise<boolean>
 
 // Windows paths compare without case or slash style.
 const sameWindowsPath = (a: string, b: string): boolean =>
@@ -72,16 +76,23 @@ export type WslDriveWorktreeRecord = {
 /**
  * The drive folder of a record from when its distro still mounted drives at `/mnt`. Only a folder
  * that names this very record by a `/mnt` path proves it; a relative link fits another mount too.
+ * Even that may be an old copy: a folder the distro has there now is the record's.
  */
 export async function formerDriveWorktree(
   { entry, link }: { entry: string; link: string },
-  checkFolder: (worktreeDir: string) => Promise<WorktreeFolderCheck> = checkWorktreeFolder
+  checkFolder: (worktreeDir: string) => Promise<WorktreeFolderCheck>,
+  isDistroFolder: IsDistroFolder
 ): Promise<Pick<WslDriveWorktreeRecord, 'drivePath' | 'backlink'> | null> {
-  const drivePath = toWindowsWslDrivePath(link.replace(/\/\.git$/, ''))
+  const linuxPath = link.replace(/\/\.git$/, '')
+  const drivePath = toWindowsWslDrivePath(linuxPath)
   const folder = drivePath ? await checkFolder(drivePath) : null
   const backlink = folder?.state === 'present' ? folder.link : null
   const back = backlink && toWindowsWslDrivePath(backlink)
-  return drivePath && backlink && back && sameWindowsPath(back, entry)
+  return drivePath &&
+    backlink &&
+    back &&
+    sameWindowsPath(back, entry) &&
+    !(await isDistroFolder(linuxPath, drivePath))
     ? { drivePath, backlink }
     : null
 }
@@ -110,7 +121,10 @@ async function driveWorktreeOf(
 
 /** Sorts the repo's WSL-written records into ones Git for Windows can be pointed at and blocked ones. */
 export async function checkWslAuthoredWorktreeRecords(
-  deps: Pick<WslDriveProjectRepairDeps, 'readWorktreeRecords' | 'checkFolder' | 'drivePathOf'>,
+  deps: Pick<
+    WslDriveProjectRepairDeps,
+    'readWorktreeRecords' | 'checkFolder' | 'drivePathOf' | 'isDistroFolder'
+  >,
   commonDir: string
 ): Promise<{ reachable: WslDriveWorktreeRecord[]; blocked: WslWorktreeRepairBlockedRecord[] }> {
   const { checkFolder = checkWorktreeFolder, drivePathOf = toWindowsWslDrivePath } = deps
@@ -119,8 +133,8 @@ export async function checkWslAuthoredWorktreeRecords(
   for (const record of await wslRecords(deps, commonDir)) {
     const found = await driveWorktreeOf(record, checkFolder, drivePathOf)
     const formerly =
-      typeof found === 'string' && deps.drivePathOf
-        ? await formerDriveWorktree(record, checkFolder)
+      typeof found === 'string' && deps.isDistroFolder
+        ? await formerDriveWorktree(record, checkFolder, deps.isDistroFolder)
         : null
     const worktree = formerly ?? found
     if (typeof worktree === 'string') {
