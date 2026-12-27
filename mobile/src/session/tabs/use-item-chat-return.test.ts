@@ -216,17 +216,53 @@ it('follows its chat to the id the host opened, only while that open is the newe
   const started = { tabId: 'first', sessionId: null, only: false, reopen: () => {} }
   act(() => screen.rememberItemChat(started))
   act(() => {
-    screen.nameItemChat(started, 'third')
     screen.show('third')
+    screen.nameItemChat(started, 'third')
   })
   expect(screen.canReturnToItem).toBe(true)
 
   openChat('newer', 'second', false)
   act(() => {
-    screen.nameItemChat(started, 'first')
     screen.show('second')
+    screen.nameItemChat(started, 'first')
   })
+  act(() => screen.show('first'))
+  expect(screen.canReturnToItem).toBe(false)
+})
+
+it('keeps the item when its chat opens before the tab list has it', () => {
+  mount()
+  reopened.length = 0
+  const openUnlisted = (): void => {
+    act(() => screen.setTabs([TABS[0]!]))
+    const step = {
+      tabId: 'first',
+      sessionId: 'second',
+      only: false,
+      reopen: () => reopened.push('item')
+    }
+    act(() => screen.rememberItemChat(step))
+    act(() => {
+      screen.show('second')
+      screen.nameItemChat(step, 'second')
+    })
+  }
+  openUnlisted()
   expect(screen.canReturnToItem).toBe(true)
+  act(() => screen.setTabs(TABS))
+  expect(screen.canReturnToItem).toBe(true)
+  back()
+  expect([reopened, screen.active]).toEqual([['item'], 'first'])
+
+  // Back can also come before the list does.
+  openUnlisted()
+  back()
+  expect([reopened, screen.active]).toEqual([['item', 'item'], 'first'])
+
+  // A tab picked before the list arrives still ends it.
+  openUnlisted()
+  act(() => screen.show('first'))
+  expect(screen.canReturnToItem).toBe(false)
 })
 
 it('keeps the item through tab lists nobody asked for', () => {

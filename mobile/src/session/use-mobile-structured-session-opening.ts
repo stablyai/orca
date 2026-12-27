@@ -26,7 +26,7 @@ export type OpenMobileNativeSessionOptions = {
   failedTabId?: string
   /** Returns true when a newer pane navigation request supersedes this open. */
   isCancelled?: () => boolean
-  /** The chat about to show here, which can differ from the one asked for. */
+  /** The chat now showing here, which can differ from the one asked for. */
   onOpened?: (sessionId: string) => void
 }
 
@@ -152,8 +152,8 @@ export function useMobileStructuredSessionOpening(
             title: result.tab.agent,
             isActive: false
           }
-          options?.onOpened?.('sessionId' in tab ? tab.sessionId : result.target.sessionId)
           switchSessionTab(tab, { activate: false })
+          options?.onOpened?.('sessionId' in tab ? tab.sessionId : result.target.sessionId)
         }
       } else if (result.kind === 'room') {
         // The workspace router adds this route's server, so the room opens on the same computer.
