@@ -1,3 +1,4 @@
+import { AGENT_PROMPT_SUBMIT } from '#shared/agent-launch/startup/agent-prompt-injection'
 import type { RuntimeTerminalSend } from '#shared/terminal/runtime/runtime-terminal-send-contract'
 import { writeRefused } from '#shared/terminal/pty/lifecycle/pty-write-settlement'
 import { LazyRuntimeTerminalWriter } from '../../construction/lazy-runtime-terminal-io'
@@ -65,12 +66,19 @@ export class TerminalTextSends {
     if (!(await this.launchComposerAdmitsSubmit(ptyId, action, options))) {
       return { handle, accepted: false, bytesWritten: 0 }
     }
+    let bytesWritten = Buffer.byteLength(payload, 'utf8')
     const writeSettlement = await this.terminalWriter.writeAction(
       ptyId,
       action,
       payload,
       this.withInputGuards(
-        options.finishOnceTyping ? { ...options, signal: undefined } : options,
+        {
+          ...options,
+          ...(options.finishOnceTyping ? { signal: undefined } : {}),
+          onEnterInput: (input) => {
+            bytesWritten += Buffer.byteLength(input, 'utf8') - AGENT_PROMPT_SUBMIT.length
+          }
+        },
         payload
       )
     )
@@ -79,7 +87,7 @@ export class TerminalTextSends {
       handle,
       accepted,
       ...(writeSettlement ? { writeSettlement } : {}),
-      bytesWritten: accepted ? Buffer.byteLength(payload, 'utf8') : 0
+      bytesWritten: accepted ? bytesWritten : 0
     }
   }
 

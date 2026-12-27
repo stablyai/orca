@@ -24,7 +24,7 @@ afterEach(() => {
 async function claudePane(
   state: 'done' | 'blocked',
   ended: Pick<AgentStatusIpcPayload, 'providerSessionOnly' | 'agentEnded'> = {},
-  presence: 'live' | 'exited' = 'live'
+  presence: 'live' | 'unverifiable' | 'exited' = 'live'
 ) {
   const configDir = mkdtempSync(join(tmpdir(), 'orca-claude-config-'))
   temporaryDirectories.push(configDir)
@@ -60,11 +60,12 @@ async function claudePane(
 
 it("submits with the key bound in the pane's own Claude config folder", async () => {
   const { runtime, writes } = await claudePane('done')
-  await runtime.parts.input.sendTerminal(
+  const sent = await runtime.parts.input.sendTerminal(
     TERMINAL_HANDLE,
     { text: 'hello', enter: true },
     { inputKind: 'driving' }
   )
+  expect(sent.bytesWritten).toBe(12)
   expect(writes()).toEqual(['hello', CTRL_ENTER])
 
   await runtime.parts.input.sendTerminalAgentPrompt(TERMINAL_HANDLE, 'again', {
@@ -91,7 +92,8 @@ it('answers a dialog with Enter, which the prompt binding does not reach', async
 
 it.each([
   ['reported its end', { providerSessionOnly: true, agentEnded: true }, 'live'],
-  ['was killed', {}, 'exited']
+  ['was killed', {}, 'exited'],
+  ['can no longer be verified', {}, 'unverifiable']
 ] as const)('runs a shell command with Enter after Claude %s', async (_how, ended, presence) => {
   const { runtime, writes } = await claudePane('done', ended, presence)
   await runtime.parts.input.sendTerminal(

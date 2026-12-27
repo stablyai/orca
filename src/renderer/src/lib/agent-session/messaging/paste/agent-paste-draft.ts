@@ -193,15 +193,17 @@ async function sendBracketedPasteToAgent(args: {
         return pasted
       }
 
-      const submitInput = readRuntimePtySubmitInput(ptyId, owner)
+      const pendingSubmitInput = readRuntimePtySubmitInput(ptyId, owner)
       await waitForAgentPasteEnterDelay(
         resolvePasteIngestHostPlatform(remotePtyOwnerMachineForPtyId(ptyId)),
         pastedBytes
       )
+      // Before the check below: an agent that exits during this wait must not leave Enter to its shell.
+      const submitInput = await pendingSubmitInput
       if (evaluated.confirmSubmit && !(await evaluated.confirmSubmit())) {
         return pasted
       }
-      const submitted = await write(await submitInput)
+      const submitted = await write(submitInput)
 
       if (submitRetryDelayMs !== undefined) {
         // Some composers render before accepting Enter; retry best-effort without downgrading the first submission verdict.
@@ -210,7 +212,7 @@ async function sendBracketedPasteToAgent(args: {
           return submitted
         }
         try {
-          await write(await submitInput)
+          await write(submitInput)
         } catch {
           // Why: a rejected retry leaves the first Enter's verdict untouched.
         }

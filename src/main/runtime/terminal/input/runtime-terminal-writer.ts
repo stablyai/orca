@@ -32,6 +32,8 @@ export type RuntimeTerminalWriteOptions = {
   waitForLaunchComposer?: true
   /** A bare Enter here submits the text an earlier send left in the prompt; it is not a dialog's answer. */
   submitsPrompt?: true
+  /** The bytes about to be sent as Enter, which can be more than one. */
+  onEnterInput?: (input: string) => void
   /** A cancelled request stops only the waits before typing: its client can ask for the result later. */
   finishOnceTyping?: true
 }
@@ -100,9 +102,6 @@ export class RuntimeTerminalWriter {
       }
     }
     if (hasSuffix) {
-      const submitsPrompt = action.enter && (text || options.submitsPrompt)
-      const enter = submitsPrompt ? await this.readSubmitInput(ptyId) : AGENT_PROMPT_SUBMIT
-      const suffix = (action.enter ? enter : '') + (action.interrupt ? '\x03' : '')
       const claimStartedAt = performance.now()
       // A shell at its prompt reads one line as typed; agent TUIs need the paste to settle.
       if (text && !(isSingleLine(text) && (await this.claimIdleShellPrompt(ptyId)))) {
@@ -130,6 +129,13 @@ export class RuntimeTerminalWriter {
         // Match the settle path: a send cancelled during the idle proof must not submit.
         throw new Error('request_aborted')
       }
+      // Read after the waits above, during which Claude can leave or open a dialog.
+      const submitsPrompt = action.enter && (text || options.submitsPrompt)
+      const enter = submitsPrompt ? await this.readSubmitInput(ptyId) : AGENT_PROMPT_SUBMIT
+      if (submitsPrompt && options.signal?.aborted) {
+        throw new Error('request_aborted')
+      }
+      const suffix = (action.enter ? enter : '') + (action.interrupt ? '\x03' : '')
       try {
         await options.beforeWrite?.(ptyId, suffix)
       } catch (error) {
@@ -139,6 +145,9 @@ export class RuntimeTerminalWriter {
         throw error
       }
       options.reserveWrite?.(ptyId)
+      if (action.enter) {
+        options.onEnterInput?.(enter)
+      }
       const settlement = await this.writeInput(ptyId, suffix, options)
       if (settlement && settlement.outcome !== 'accepted') {
         return settlement
