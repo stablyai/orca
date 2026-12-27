@@ -1,5 +1,5 @@
 // Starts automations on group messages the chat apps connected to this host hear, by Slack's rules: a
-// person's new message, never a reply in a thread, in a group the owner is in.
+// person's new message, never a reply, in a group the owner is in.
 import { randomUUID } from 'node:crypto'
 import type { Automation } from '#shared/automations/automation-definition'
 import type {
@@ -25,6 +25,8 @@ export type HeardGroupMessage = {
   source: LocalChatEventSource
   /** Every ref a rule may name its place by. */
   placeRefs: readonly string[]
+  /** The topic it is in, which only a rule naming it hears. */
+  topicRef?: string
   authorId: string
   /** The author as rules name people. */
   authorRef: string
@@ -53,6 +55,7 @@ export type HeardMessageLookups = {
 function matchesHeardMessage(rule: AutomationLocalChatTrigger, heard: HeardGroupMessage): boolean {
   return (
     rule.source === heard.source &&
+    rule.subject === heard.topicRef &&
     (!rule.in?.length || rule.in.some((place) => heard.placeRefs.includes(place))) &&
     (!rule.from?.length || rule.from.includes(heard.authorRef)) &&
     !rule.exceptFrom?.includes(heard.authorRef) &&

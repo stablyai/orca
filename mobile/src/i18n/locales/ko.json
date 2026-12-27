@@ -9715,6 +9715,9 @@
       "anyFallback": "이벤트가 발생할 때",
       "lark": {
         "message": "Feishu / Lark 메시지가 올 때"
+      },
+      "telegram": {
+        "message": "Telegram 메시지가 올 때"
       }
     },
     "chatStartFailed": "채팅을 시작하지 못했습니다",

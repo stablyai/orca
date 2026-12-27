@@ -23964,6 +23964,9 @@
           "other": "이벤트",
           "lark": {
             "message": "메시지"
+          },
+          "telegram": {
+            "message": "메시지"
           }
         },
         "afterThirtyDays": "30일 후",
@@ -23987,7 +23990,8 @@
         "updatedAutomation": "자동화 업데이트됨",
         "waiting": "대기 중",
         "waitsFor": "대기 대상",
-        "lark": "Feishu / Lark"
+        "lark": "Feishu / Lark",
+        "telegram": "Telegram"
       },
       "slackMirror": {
         "ownDm": "{{bot}}과(와)의 내 DM에도 게시",
@@ -30982,12 +30986,17 @@
         "larkGroup_other": "Feishu / Lark 그룹 {{count}}개",
         "larkApp_other": "Feishu / Lark 앱 {{count}}개",
         "larkGroup_one": "Feishu / Lark 그룹",
-        "larkApp_one": "Feishu / Lark 앱"
+        "larkApp_one": "Feishu / Lark 앱",
+        "telegramGroup_other": "Telegram 그룹 {{count}}개",
+        "telegramBot_other": "Telegram 봇 {{count}}개",
+        "telegramGroup_one": "Telegram 그룹",
+        "telegramBot_one": "Telegram 봇"
       },
       "newDraft": "다음 경우에 실행되는 자동화를 설정해 주세요: ",
       "addDraft": "“{{name}}” 자동화가 다음 경우에도 실행되도록 바꿔 주세요: ",
       "editDraft": "“{{name}}” 자동화를 이렇게 바꿔 주세요: ",
       "nextRun": "이벤트 발생 시 실행",
+      "telegramTopic": "{{group}}의 토픽에서",
       "except": "{{people}} 제외",
       "project": "{{projects}} 프로젝트에서",
       "orMore_one": "{{names}} 외 {{count}}개"
@@ -33661,7 +33670,8 @@
         "webhookCall": "웹훅이 호출될 때",
         "gmailNewEmail": "새 메일이 올 때",
         "calendarStartingSoon": "회의가 시작되기 전",
-        "larkMessage": "Feishu / Lark 메시지가 올 때"
+        "larkMessage": "Feishu / Lark 메시지가 올 때",
+        "telegramMessage": "Telegram 메시지가 올 때"
       },
       "google": {
         "minutesBefore": "{{count}}분 전",

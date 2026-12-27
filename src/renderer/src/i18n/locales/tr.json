@@ -24942,6 +24942,9 @@
           "other": "Olay",
           "lark": {
             "message": "Mesaj"
+          },
+          "telegram": {
+            "message": "Mesaj"
           }
         },
         "afterThirtyDays": "30 gün sonra",
@@ -24965,7 +24968,8 @@
         "updatedAutomation": "Otomasyon güncellendi",
         "waiting": "Bekliyor",
         "waitsFor": "Şunu bekler",
-        "lark": "Feishu / Lark"
+        "lark": "Feishu / Lark",
+        "telegram": "Telegram"
       },
       "slackMirror": {
         "ownDm": "{{bot}} ile özel yazışmanıza da gönderilir",
@@ -30588,12 +30592,17 @@
         "larkGroup_one": "bir Feishu / Lark grubu",
         "larkApp_one": "bir Feishu / Lark uygulaması",
         "larkGroup_other": "{{count}} Feishu / Lark grubu",
-        "larkApp_other": "{{count}} Feishu / Lark uygulaması"
+        "larkApp_other": "{{count}} Feishu / Lark uygulaması",
+        "telegramGroup_one": "bir Telegram grubu",
+        "telegramBot_one": "bir Telegram botu",
+        "telegramGroup_other": "{{count}} Telegram grubu",
+        "telegramBot_other": "{{count}} Telegram botu"
       },
       "newDraft": "Şu durumda çalışacak bir otomasyon kur: ",
       "addDraft": "“{{name}}” otomasyonunu şu durumda da çalışacak şekilde değiştir: ",
       "editDraft": "“{{name}}” otomasyonunu şöyle değiştir: ",
       "nextRun": "Olay gerçekleştiğinde çalışır",
+      "telegramTopic": "{{group}} grubundaki bir konuda",
       "except": "{{people}} hariç",
       "project": "{{projects}} projesinde"
     },
@@ -32500,7 +32509,8 @@
         "webhookCall": "Botun webhook’u çağrıldığında",
         "gmailNewEmail": "Yeni bir e-posta geldiğinde",
         "calendarStartingSoon": "Toplantı başlamadan önce",
-        "larkMessage": "Bir Feishu / Lark mesajı geldiğinde"
+        "larkMessage": "Bir Feishu / Lark mesajı geldiğinde",
+        "telegramMessage": "Bir Telegram mesajı geldiğinde"
       },
       "google": {
         "minutesBefore": "{{count}} dakika önce",

@@ -9379,6 +9379,9 @@
       "anyFallback": "Em um evento",
       "lark": {
         "message": "Em uma mensagem do Feishu / Lark"
+      },
+      "telegram": {
+        "message": "Em uma mensagem do Telegram"
       }
     },
     "chatStartFailed": "Não foi possível iniciar o chat",

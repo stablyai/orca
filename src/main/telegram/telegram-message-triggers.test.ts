@@ -1,0 +1,270 @@
+// Automations on Telegram group messages: a missed guard here starts runs in a loop, twice, on a
+// request, or on a group its owner isn't in.
+import { mkdtemp, rm } from 'node:fs/promises'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { afterEach, describe, expect, it, vi } from 'vitest'
+import type { AutomationEventTrigger, AutomationRunEvent } from '#shared/automation-event-triggers'
+import { BotSchema } from '#shared/bot-types'
+import type { EventStartGate } from '../automations/automation-trigger-runs'
+import type { ExternalConversationSeam } from '../external-conversations/external-conversation-seam'
+import { registerLocalChatActions } from '../local-connectors/chat-actions'
+import { withLocalTriggerRefs } from '../local-connectors/message-trigger-refs'
+import type { LocalMessageTriggers } from '../local-connectors/message-triggers'
+import { FakeTelegramServer } from './__tests__/fake-telegram-server'
+import type { TelegramMessage } from './telegram-api-types'
+import { telegramChatActions } from './telegram-actions'
+import { TelegramCredentialStore } from './telegram-credential-store'
+import { TelegramHostService } from './telegram-host-service'
+import { TelegramStateStore } from './telegram-state-store'
+
+const NOW = 1_800_000_000_000
+const TOKEN = ['800101', `TEST_ONLY_scout_${'x'.repeat(22)}`].join(':')
+const GROUP = -1005001
+const ADA = { id: 7001, is_bot: false, first_name: 'Ada' }
+const LIN = { id: 7002, is_bot: false, first_name: 'Lin' }
+
+type Rule = Extract<AutomationEventTrigger, { source: 'telegram' }>
+const cleanups: (() => Promise<void>)[] = []
+afterEach(async () => {
+  for (const cleanup of cleanups.splice(0)) {
+    await cleanup()
+  }
+})
+
+async function setUp(
+  rule: Partial<Rule> = {},
+  options: { ownerThere?: boolean; starts?: boolean } = {}
+) {
+  const linked = new Set<string>()
+  const sent: string[] = []
+  const dir = await mkdtemp(join(tmpdir(), 'orca-tg-triggers-'))
+  const fake = new FakeTelegramServer()
+  await fake.start()
+  fake.registerBot(TOKEN, {
+    id: 800101,
+    is_bot: true,
+    first_name: 'Scout',
+    username: 'scout_bot',
+    can_join_groups: true,
+    can_read_all_group_messages: true,
+    supports_inline_queries: false
+  })
+  const members = options.ownerThere === false ? [LIN.id] : [ADA.id, LIN.id]
+  fake.setGroup(TOKEN, GROUP, 'Help Desk', members)
+  const bot = BotSchema.parse({
+    id: 'bot-scout',
+    name: 'Scout',
+    hostId: 'local',
+    folder: 'scout',
+    folderWorkspaceId: 'ws-scout',
+    agent: 'claude',
+    avatar: null,
+    paused: false,
+    notifications: { needsPermission: true, taskComplete: true, couldNotFinish: true },
+    members: [],
+    slack: null,
+    linear: null,
+    github: null,
+    telegramBots: [{ telegramBotId: '800101', botUsername: 'scout_bot' }],
+    createdAt: NOW,
+    updatedAt: NOW
+  })
+  const ran: AutomationRunEvent[] = []
+  const automations: ReturnType<LocalMessageTriggers['automations']> = [
+    {
+      id: 'triage',
+      enabled: true,
+      bot: { botId: bot.id, runsIn: 'new', resultsTo: 'thread' },
+      on: [{ id: 'on-1', source: 'telegram', event: 'message', ...rule }]
+    }
+  ]
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: a mention or reply goes no further than start or send.
+  const seam = {
+    watch: () => () => {},
+    receipts: { known: () => false },
+    linkedChat: ({ externalId }: { externalId: string }) =>
+      linked.has(externalId) ? { sessionId: 's-1', worktreeId: 'ws-scout' } : null,
+    start: async (_host: unknown, { externalId }: { externalId: string }) => {
+      sent.push(externalId)
+      return { initial: { outcome: 'accepted' } }
+    },
+    send: async (_host: unknown, { externalId }: { externalId: string }) => {
+      sent.push(externalId)
+      return { outcome: 'accepted' }
+    }
+  } as unknown as ExternalConversationSeam
+  const host = new TelegramHostService({
+    userDataPath: dir,
+    getBots: () => [bot],
+    seam: () => seam,
+    host: () => ({}),
+    credentialStore: new TelegramCredentialStore(join(dir, 'bots.enc')),
+    stateStore: new TelegramStateStore(join(dir, 'state.json')),
+    isEnabled: () => true,
+    apiBaseUrl: fake.baseUrl,
+    now: () => NOW,
+    messageTriggers: {
+      automations: () => automations,
+      run: async (_id, event, gate) => {
+        ran.push(event)
+        // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: this gate reads neither.
+        gate?.created({} as Parameters<EventStartGate['created']>[0])
+        if (options.starts !== false && event.conversation) {
+          linked.add(event.conversation.externalId)
+        }
+      }
+    }
+  })
+  await host.start()
+  await host.attachBot({
+    telegramBotId: '800101',
+    botToken: TOKEN,
+    botUsername: 'scout_bot',
+    botName: 'Scout',
+    botId: bot.id,
+    ownerUserId: String(ADA.id),
+    ownerName: 'Ada',
+    canReadAllGroupMessages: true,
+    updatedAt: '2026-12-09T00:00:00.000Z'
+  })
+  cleanups.push(async () => {
+    host.stop()
+    await host.poller.stopAll()
+    await host.stateStore.flush().catch(() => undefined)
+    await fake.close()
+    await rm(dir, { recursive: true, force: true })
+  })
+  let id = 100
+  const say = (text: string, message: Partial<TelegramMessage> = {}): number => {
+    id += 1
+    const chat = { id: GROUP, type: 'supergroup' as const, title: 'Help Desk' }
+    const sent = { message_id: id, date: NOW / 1000, chat, from: LIN, text, ...message }
+    fake.pushUpdate(TOKEN, { message: sent })
+    return sent.message_id
+  }
+  /** Updates are handled in order, so once this one's sender is known the rest are done. */
+  const settled = async () => {
+    say('/start', {
+      from: { id: 7999, is_bot: false, first_name: 'Last' },
+      chat: { id: 7999, type: 'private' }
+    })
+    await vi.waitFor(() =>
+      expect(host.stateStore.listPeople('800101').some((p) => p.userId === '7999')).toBe(true)
+    )
+    return ran
+  }
+  return { bot, host, say, settled, sent }
+}
+
+describe('Telegram messages that start automations', () => {
+  it('starts one run on a new message by anyone, and follows its thread', async () => {
+    const { host, say, settled } = await setUp({ in: [`telegram:800101:${GROUP}`] })
+    const id = say('login is broken')
+    say('login is broken', { message_id: id })
+    const externalId = `telegram:800101:${GROUP}:chain:${id}`
+    expect(await settled()).toMatchObject([
+      {
+        triggerId: 'on-1',
+        key: `${GROUP}:${id}`,
+        messageRef: `telegram:800101:${GROUP}:${id}`,
+        text: 'login is broken',
+        actor: 'Lin',
+        place: 'Help Desk',
+        occurredAt: NOW,
+        conversation: { source: 'telegram', externalId }
+      }
+    ])
+    expect(host.stateStore.findThreadByReply('800101', GROUP, id)?.conversationId).toBe(externalId)
+  })
+
+  it('starts none on a mention, a reply, another topic, or anything a person did not write', async () => {
+    const { bot, say, settled } = await setUp()
+    bot.telegramBots!.push({ telegramBotId: '800102', botUsername: 'pip_bot' })
+    const chat = { id: GROUP, type: 'supergroup' as const, title: 'Help Desk', is_forum: true }
+    const parent = { message_id: 7, date: 1, chat, from: ADA, text: 'hi' }
+    const scout = { id: 800101, is_bot: true, first_name: 'Scout' }
+    say('@scout_bot look', { from: ADA })
+    // Refused with a notice, then without one.
+    say('@scout_bot look')
+    say('@scout_bot look')
+    // Asked through the bot's other connection, which hears it as a mention.
+    say('@pip_bot look')
+    say('and this?', { reply_to_message: { ...parent, from: scout } })
+    say('me too', { reply_to_message: parent })
+    say('in a topic', { chat, is_topic_message: true, message_thread_id: 40 })
+    say('done', { from: scout })
+    say('done', { from: { id: 9, is_bot: true, first_name: 'Pip' } })
+    say('news', { sender_chat: { id: -9, type: 'channel', title: 'News' } })
+    say('hello', { chat: { id: LIN.id, type: 'private' } })
+    say('', { text: undefined })
+    expect(await settled()).toEqual([])
+  })
+
+  it.each([
+    ['reaches its chat', true],
+    ['asks nobody once the run fails to start', false]
+  ])('a reply without a mention %s', async (_, starts) => {
+    const { say, settled, sent } = await setUp({}, { starts })
+    const id = say('login is broken')
+    const chat = { id: GROUP, type: 'supergroup' as const }
+    const parent = { message_id: id, date: 1, chat, from: LIN, text: 'login is broken' }
+    say('and the logs?', { from: ADA, reply_to_message: parent })
+    expect(await settled()).toHaveLength(1)
+    expect(sent).toEqual(starts ? [`telegram:800101:${GROUP}:chain:${id}`] : [])
+  })
+
+  it('starts none where its owner is not in the group', async () => {
+    const { say, settled } = await setUp({}, { ownerThere: false })
+    say('anyone there?')
+    expect(await settled()).toEqual([])
+  })
+
+  it('starts on every new message of a named topic, and follows only replies to one', async () => {
+    const { say, settled, sent } = await setUp({ subject: `telegram:800101:${GROUP}:40:40` })
+    const chat = { id: GROUP, type: 'supergroup' as const, title: 'Help Desk', is_forum: true }
+    const inTopic = (topic: number) => ({
+      chat,
+      is_topic_message: true,
+      message_thread_id: topic,
+      reply_to_message: { message_id: topic, date: 1, chat, from: ADA }
+    })
+    say('general', { chat })
+    say('elsewhere', inTopic(41))
+    const first = say('first', inTopic(40))
+    // The owner may ask the bot, yet a new message there is no reply to its answer.
+    say('second', { ...inTopic(40), from: ADA })
+    const parent = { message_id: first, date: 1, chat, from: LIN, text: 'first' }
+    say('and the logs?', { ...inTopic(40), from: ADA, reply_to_message: parent })
+    expect((await settled()).map(({ text }) => text)).toEqual(['first', 'second'])
+    expect(sent).toEqual([`telegram:800101:${GROUP}:chain:${first}`])
+  })
+})
+
+it('saves names and links as refs, and no rule that could never start', async () => {
+  const { bot, host, say, settled } = await setUp()
+  cleanups.push(async () => registered())
+  const registered = registerLocalChatActions(telegramChatActions)
+  say('hi')
+  await settled()
+  const save = async (rule: Partial<Rule>) => {
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: only the host is read.
+    const runtime = { telegramHost: host } as unknown as Parameters<typeof withLocalTriggerRefs>[0]
+    const on = { id: 'on-new', source: 'telegram', event: 'message', ...rule } as const
+    return (await withLocalTriggerRefs(runtime, bot, [on]))[0]
+  }
+  const place = `telegram:800101:${GROUP}`
+  expect(await save({ in: ['help desk'], from: ['Lin'] })).toMatchObject({
+    in: [place],
+    from: ['7002'],
+    names: { [place]: 'Help Desk', 7002: 'Lin' }
+  })
+  expect(await save({ subject: 'https://t.me/c/5001/40/55' })).toMatchObject({
+    subject: `${place}:40:40`
+  })
+  await expect(save({ subject: `${place}:55` })).rejects.toThrow('takes one topic')
+  await expect(save({ in: ['Nowhere'] })).rejects.toThrow('No Telegram group')
+  await expect(save({ in: ['telegram:999:-1'] })).rejects.toThrow('in= takes a group')
+  bot.telegramBots!.push({ telegramBotId: '800102', botUsername: 'pip_bot' })
+  await expect(save({})).rejects.toThrow('several Telegram connections')
+})

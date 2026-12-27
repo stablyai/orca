@@ -7034,6 +7034,9 @@
       "anyFallback": "On an event",
       "lark": {
         "message": "On a Feishu / Lark message"
+      },
+      "telegram": {
+        "message": "On a Telegram message"
       }
     },
     "chatStartFailed": "Couldn’t start the chat",

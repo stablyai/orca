@@ -9173,6 +9173,9 @@
       "anyFallback": "イベント発生時",
       "lark": {
         "message": "Feishu / Lark のメッセージ受信時"
+      },
+      "telegram": {
+        "message": "Telegram のメッセージ受信時"
       }
     },
     "chatStartFailed": "チャットを開始できませんでした",

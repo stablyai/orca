@@ -26,7 +26,7 @@ import {
   withCallerHome
 } from './runs-in-caller-chat'
 import { rememberClientWrite } from '../client-writes/client-write-answers'
-import { firedWaits, triggerOmissions } from './automation-trigger-omissions'
+import { firedWaits, hearingNotes, triggerOmissions } from './automation-trigger-omissions'
 import { withLiveBotChatTitle } from './live-bot-chat-title'
 import { getAppEnvironment } from '../../../../../shared/app-lifecycle/app-environment'
 import {
@@ -145,7 +145,8 @@ export const AUTOMATION_METHODS = [
       recordAutomationSavedCard(caller, 'created', automation)
       return {
         automation: automationForClient(withLiveBotChatTitle(automation), context),
-        ...(await triggerOmissions(context, [automation]))
+        ...(await triggerOmissions(context, [automation])),
+        ...(await hearingNotes(context, automation))
       }
     }
   }),
@@ -171,7 +172,8 @@ export const AUTOMATION_METHODS = [
       recordAutomationSavedCard(caller, 'updated', automation)
       return {
         automation: automationForClient(withLiveBotChatTitle(automation), context),
-        ...(await triggerOmissions(context, [automation]))
+        ...(await triggerOmissions(context, [automation])),
+        ...(await hearingNotes(context, automation))
       }
     }
   }),

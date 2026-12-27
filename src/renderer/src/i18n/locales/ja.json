@@ -24086,6 +24086,9 @@
           "other": "イベント",
           "lark": {
             "message": "メッセージ"
+          },
+          "telegram": {
+            "message": "メッセージ"
           }
         },
         "afterThirtyDays": "30 日後",
@@ -24109,7 +24112,8 @@
         "updatedAutomation": "オートメーションを更新",
         "waiting": "待機中",
         "waitsFor": "待機対象",
-        "lark": "Feishu / Lark"
+        "lark": "Feishu / Lark",
+        "telegram": "Telegram"
       },
       "slackMirror": {
         "ownDm": "{{bot}} とのあなたの DM にも投稿します",
@@ -30957,12 +30961,17 @@
         "larkGroup_other": "{{count}} 件の Feishu / Lark グループ",
         "larkApp_other": "{{count}} 件の Feishu / Lark アプリ",
         "larkGroup_one": "Feishu / Lark グループ",
-        "larkApp_one": "Feishu / Lark アプリ"
+        "larkApp_one": "Feishu / Lark アプリ",
+        "telegramGroup_other": "{{count}} 件の Telegram グループ",
+        "telegramBot_other": "{{count}} 件の Telegram ボット",
+        "telegramGroup_one": "Telegram グループ",
+        "telegramBot_one": "Telegram ボット"
       },
       "newDraft": "次の場合に実行されるオートメーションを設定してください: ",
       "addDraft": "オートメーション「{{name}}」が次の場合にも実行されるよう変更してください: ",
       "editDraft": "オートメーション「{{name}}」を変更してください: ",
       "nextRun": "イベント発生時に実行",
+      "telegramTopic": "{{group}} のトピック内",
       "except": "{{people}} を除く",
       "project": "プロジェクト {{projects}} 内",
       "orMore_one": "{{names}}、または他 {{count}} 件"
@@ -33696,7 +33705,8 @@
         "webhookCall": "Webhook が呼び出されたとき",
         "gmailNewEmail": "新着メール受信時",
         "calendarStartingSoon": "会議の開始前",
-        "larkMessage": "Feishu / Lark のメッセージ受信時"
+        "larkMessage": "Feishu / Lark のメッセージ受信時",
+        "telegramMessage": "Telegram のメッセージ受信時"
       },
       "google": {
         "minutesBefore": "{{count}} 分前",

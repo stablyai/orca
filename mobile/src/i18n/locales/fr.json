@@ -9379,6 +9379,9 @@
       "anyFallback": "À chaque événement",
       "lark": {
         "message": "À chaque message Feishu / Lark"
+      },
+      "telegram": {
+        "message": "À chaque message Telegram"
       }
     },
     "chatStartFailed": "Impossible de démarrer le chat",

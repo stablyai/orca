@@ -24907,6 +24907,9 @@
           "other": "Événement",
           "lark": {
             "message": "Message"
+          },
+          "telegram": {
+            "message": "Message"
           }
         },
         "afterThirtyDays": "Après 30 jours",
@@ -24930,7 +24933,8 @@
         "updatedAutomation": "Automatisation modifiée",
         "waiting": "En attente",
         "waitsFor": "Attend",
-        "lark": "Feishu / Lark"
+        "lark": "Feishu / Lark",
+        "telegram": "Telegram"
       },
       "slackMirror": {
         "ownDm": "Publie aussi dans votre DM avec {{bot}}",
@@ -31567,12 +31571,19 @@
         "larkGroup_other": "{{count}} groupes Feishu / Lark",
         "larkApp_other": "{{count}} apps Feishu / Lark",
         "larkGroup_many": "{{count}} groupes Feishu / Lark",
-        "larkApp_many": "{{count}} apps Feishu / Lark"
+        "larkApp_many": "{{count}} apps Feishu / Lark",
+        "telegramGroup_one": "un groupe Telegram",
+        "telegramBot_one": "un bot Telegram",
+        "telegramGroup_other": "{{count}} groupes Telegram",
+        "telegramBot_other": "{{count}} bots Telegram",
+        "telegramGroup_many": "{{count}} groupes Telegram",
+        "telegramBot_many": "{{count}} bots Telegram"
       },
       "newDraft": "Configure une automatisation qui s’exécute quand ",
       "addDraft": "Modifie l’automatisation « {{name}} » pour qu’elle s’exécute aussi quand ",
       "editDraft": "Modifie l’automatisation « {{name}} » : ",
       "nextRun": "S’exécute sur événements",
+      "telegramTopic": "dans un sujet de {{group}}",
       "except": "sauf par {{people}}",
       "project": "dans le projet {{projects}}"
     },
@@ -33815,7 +33826,8 @@
         "webhookCall": "Quand son webhook est appelé",
         "gmailNewEmail": "À chaque nouvel e-mail",
         "calendarStartingSoon": "Avant le début d’une réunion",
-        "larkMessage": "À chaque message Feishu / Lark"
+        "larkMessage": "À chaque message Feishu / Lark",
+        "telegramMessage": "À chaque message Telegram"
       },
       "google": {
         "minutesBefore": "{{count}} min avant",

@@ -25285,6 +25285,9 @@
           "other": "Event",
           "lark": {
             "message": "Message"
+          },
+          "telegram": {
+            "message": "Message"
           }
         },
         "afterThirtyDays": "After 30 days",
@@ -25308,7 +25311,8 @@
         "updatedAutomation": "Updated automation",
         "waiting": "Waiting",
         "waitsFor": "Waits for",
-        "lark": "Feishu / Lark"
+        "lark": "Feishu / Lark",
+        "telegram": "Telegram"
       },
       "slackMirror": {
         "ownDm": "Also posts to your DM with {{bot}}",
@@ -31093,12 +31097,17 @@
         "larkGroup_one": "a Feishu / Lark group",
         "larkGroup_other": "{{count}} Feishu / Lark groups",
         "larkApp_one": "a Feishu / Lark app",
-        "larkApp_other": "{{count}} Feishu / Lark apps"
+        "larkApp_other": "{{count}} Feishu / Lark apps",
+        "telegramGroup_one": "a Telegram group",
+        "telegramBot_one": "a Telegram bot",
+        "telegramGroup_other": "{{count}} Telegram groups",
+        "telegramBot_other": "{{count}} Telegram bots"
       },
       "newDraft": "Set up an automation that runs when ",
       "addDraft": "Change the automation “{{name}}” so it also runs when ",
       "editDraft": "Change the automation “{{name}}”: ",
       "nextRun": "Runs on events",
+      "telegramTopic": "in a topic in {{group}}",
       "except": "except {{people}}",
       "project": "in project {{projects}}"
     },
@@ -32391,7 +32400,8 @@
         "webhookCall": "When its webhook is called",
         "gmailNewEmail": "On a new email",
         "calendarStartingSoon": "Before a meeting starts",
-        "larkMessage": "On a Feishu / Lark message"
+        "larkMessage": "On a Feishu / Lark message",
+        "telegramMessage": "On a Telegram message"
       },
       "google": {
         "minutesBefore": "{{count}} min before",

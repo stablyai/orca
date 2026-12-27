@@ -9998,6 +9998,9 @@
       "anyFallback": "发生事件时",
       "lark": {
         "message": "收到飞书 / Lark 消息时"
+      },
+      "telegram": {
+        "message": "收到 Telegram 消息时"
       }
     },
     "chatStartFailed": "无法开始聊天",

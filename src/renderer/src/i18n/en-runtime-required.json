@@ -1607,7 +1607,11 @@
         "slackChannel_one": "a Slack channel",
         "slackChannel_other": "{{count}} Slack channels",
         "slackWorkspace_one": "a Slack workspace",
-        "slackWorkspace_other": "{{count}} Slack workspaces"
+        "slackWorkspace_other": "{{count}} Slack workspaces",
+        "telegramBot_one": "a Telegram bot",
+        "telegramBot_other": "{{count}} Telegram bots",
+        "telegramGroup_one": "a Telegram group",
+        "telegramGroup_other": "{{count}} Telegram groups"
       }
     },
     "extraAgentArgs": {
@@ -2476,6 +2480,7 @@
         "someMemberAccess": "Someone on Who can ask sent this when it ran.",
         "someoneWrote": "Someone wrote",
         "startError": "Error",
+        "telegram": "Telegram",
         "thenAt": "Runs once at {{time}}",
         "thenLine": "Then",
         "thenOnce": "Runs once, when it happens",
@@ -2530,6 +2535,9 @@
             "mentioned": "Mention",
             "message": "Message",
             "reaction": "Reaction"
+          },
+          "telegram": {
+            "message": "Message"
           }
         },
         "whatAt": "{{what}} · {{where}}",

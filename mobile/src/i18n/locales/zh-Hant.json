@@ -9341,6 +9341,9 @@
       "anyFallback": "發生事件時",
       "lark": {
         "message": "收到 Feishu / Lark 訊息時"
+      },
+      "telegram": {
+        "message": "收到 Telegram 訊息時"
       }
     },
     "chatStartFailed": "無法開始聊天",

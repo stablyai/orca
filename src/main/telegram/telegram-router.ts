@@ -27,6 +27,7 @@ import {
   claimTelegramUpdate,
   releaseTelegramUpdate
 } from './telegram-message-claims'
+import type { TelegramUnaskedMessage } from './telegram-message-triggers'
 import { quotedTelegramContext } from './telegram-quoted-message'
 import type { TelegramRecentContext } from './telegram-recent-context'
 import type { TelegramStateStore } from './telegram-state-store'
@@ -49,6 +50,9 @@ export class TelegramRouter {
       claimOwner?: (telegramBotId: string, from: TelegramUser, text: string) => Promise<boolean>
       onChatMigrated?: (oldId: string, newId: string) => void
       now?: () => number
+      onUnaskedMessage?: (heard: TelegramUnaskedMessage) => Promise<void>
+      /** Whether a chat on this host answers the conversation. */
+      hasChat?: (externalId: string) => boolean
     }
   ) {
     this.admission = new LocalConnectorAdmission('telegram', { now: deps.now })
@@ -197,14 +201,10 @@ export class TelegramRouter {
       msg.chat.is_forum && msg.is_topic_message === true && msg.message_thread_id !== 1
         ? msg.message_thread_id || undefined
         : undefined
-    const isTopic = topicId !== undefined
     const reply = getRealReply(msg)
-    const bound =
-      isTopic && topicId !== undefined
-        ? this.deps.stateStore.findThreadByTopic(botId, msg.chat.id, topicId)
-        : reply
-          ? this.deps.stateStore.findThreadByReply(botId, msg.chat.id, reply.message_id)
-          : null
+    const bound = this.openThreadOf(botId, msg.chat.id, topicId, reply?.message_id)
+    // A run answers in a reply chain, inside a topic too.
+    const isTopic = topicId !== undefined && bound?.kind !== 'chain'
     // A paused bot keeps nothing, so no paused message reaches a later request's context.
     if (!bot.paused) {
       this.deps.recentContext.pushMessage(botId, topicId, msg, author, bound?.rootMessageId)
@@ -217,7 +217,7 @@ export class TelegramRouter {
     ) {
       return IGNORE
     }
-    const g = telegramGroupBinding(botId, bot.id, msg, topicId, bound, now)
+    const g = telegramGroupBinding(botId, bot.id, msg, isTopic ? topicId : undefined, bound, now)
     const decision = await this.admission.evaluateThread(
       bot,
       botRef.ownerUserId,
@@ -238,6 +238,9 @@ export class TelegramRouter {
     if (decision.kind !== 'admit') {
       if (decision.kind === 'ignore' && decision.muted && bound?.kind === 'chain') {
         await this.deps.stateStore.addMessageToThread(botId, bound.conversationId, g.itemIds, now)
+      }
+      if (decision.kind === 'ignore' && !decision.muted) {
+        await this.deps.onUnaskedMessage?.({ botRef, bot, message: msg, text, topicId })
       }
       return IGNORE
     }
@@ -280,6 +283,18 @@ export class TelegramRouter {
       isNewThread: !bound,
       context: [...recent, ...quoted]
     }
+  }
+
+  /** The thread a group message continues; a run that failed to start leaves its thread to people. */
+  private openThreadOf(botId: string, chatId: number, topicId?: number, replyId?: number) {
+    const { stateStore, hasChat } = this.deps
+    const chain =
+      replyId === undefined ? null : stateStore.findThreadByReply(botId, chatId, replyId)
+    return chain && !(chain.openedByRun && !hasChat?.(chain.conversationId))
+      ? chain
+      : topicId === undefined
+        ? null
+        : stateStore.findThreadByTopic(botId, chatId, topicId)
   }
 
   /** Until someone claims it, the bot answers no one; only its pair code in a DM is read. */

@@ -25934,6 +25934,9 @@
           "other": "Событие",
           "lark": {
             "message": "Сообщение"
+          },
+          "telegram": {
+            "message": "Сообщение"
           }
         },
         "afterThirtyDays": "Через 30 дней",
@@ -25957,7 +25960,8 @@
         "updatedAutomation": "Автоматизация обновлена",
         "waiting": "Ожидание",
         "waitsFor": "Ожидает",
-        "lark": "Feishu / Lark"
+        "lark": "Feishu / Lark",
+        "telegram": "Telegram"
       },
       "slackMirror": {
         "ownDm": "Также публикуется в ваших личных сообщениях с {{bot}}",
@@ -32152,12 +32156,21 @@
         "larkGroup_few": "{{count}} группах Feishu / Lark",
         "larkApp_few": "{{count}} приложениях Feishu / Lark",
         "larkGroup_many": "{{count}} группах Feishu / Lark",
-        "larkApp_many": "{{count}} приложениях Feishu / Lark"
+        "larkApp_many": "{{count}} приложениях Feishu / Lark",
+        "telegramGroup_one": "{{count}} группе Telegram",
+        "telegramBot_one": "{{count}} боте Telegram",
+        "telegramGroup_other": "{{count}} группах Telegram",
+        "telegramBot_other": "{{count}} ботах Telegram",
+        "telegramGroup_few": "{{count}} группах Telegram",
+        "telegramBot_few": "{{count}} ботах Telegram",
+        "telegramGroup_many": "{{count}} группах Telegram",
+        "telegramBot_many": "{{count}} ботах Telegram"
       },
       "newDraft": "Настрой автоматизацию, которая запускается, когда ",
       "addDraft": "Измени автоматизацию «{{name}}», чтобы она также запускалась, когда ",
       "editDraft": "Измени автоматизацию «{{name}}»: ",
       "nextRun": "Запускается по событиям",
+      "telegramTopic": "в теме группы {{group}}",
       "except": "кроме {{people}}",
       "project": "в проекте {{projects}}"
     },
@@ -34106,7 +34119,8 @@
         "webhookCall": "При вызове вебхука",
         "gmailNewEmail": "При новом письме",
         "calendarStartingSoon": "Перед началом встречи",
-        "larkMessage": "При сообщении в Feishu / Lark"
+        "larkMessage": "При сообщении в Feishu / Lark",
+        "telegramMessage": "При сообщении в Telegram"
       },
       "google": {
         "minutesBefore": "за {{count}} мин",

@@ -3,6 +3,8 @@ import type { Automation } from '../../../../../shared/automations/automation-de
 import { isAgentRpcCaller } from '../../callers/rpc-caller-identity'
 import { cloudEventRules } from '../../../../../shared/bot-event-sources'
 import { onceClaimed } from '../../../../../shared/automation-once'
+import { isLocalChatTrigger } from '#shared/automation-event-triggers'
+import { getLocalChatActions } from '../../../../local-connectors/chat-actions'
 
 /** Waits whose one run has started: each is deleted once that run finishes, not waiting meanwhile. */
 export function firedWaits(
@@ -65,4 +67,19 @@ export async function triggerOmissions(
     // An unavailable connector must not turn a successful save into an error.
     return {}
   }
+}
+
+/** Why a just saved rule may never hear its messages; what the chat app can't say stays unsaid. */
+export async function hearingNotes({ runtime }: RpcContext, { id, bot: target, on }: Automation) {
+  const bot = target && runtime.bots.list().find((entry) => entry.id === target.botId)
+  const notes = bot
+    ? await Promise.all(
+        (on ?? []).filter(isLocalChatTrigger).map(async ({ source, subject, in: places = [] }) => {
+          const ask = getLocalChatActions(source)?.hearingNote
+          return await ask?.(runtime, bot, subject ? [subject] : places).catch(() => null)
+        })
+      )
+    : []
+  const said = [...new Set(notes.flatMap((note) => note ?? []))]
+  return said.length ? { hearingNotes: { [id]: said.join('\n') } } : {}
 }

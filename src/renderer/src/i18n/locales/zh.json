@@ -24081,6 +24081,9 @@
           "other": "事件",
           "lark": {
             "message": "消息"
+          },
+          "telegram": {
+            "message": "消息"
           }
         },
         "afterThirtyDays": "已过 30 天",
@@ -24104,7 +24107,8 @@
         "updatedAutomation": "已更新自动化",
         "waiting": "等待中",
         "waitsFor": "等待条件",
-        "lark": "飞书 / Lark"
+        "lark": "飞书 / Lark",
+        "telegram": "Telegram"
       },
       "slackMirror": {
         "ownDm": "同时发布到你与 {{bot}} 的私信",
@@ -30941,12 +30945,17 @@
         "larkGroup_one": "一个飞书 / Lark 群组",
         "larkApp_one": "一个飞书 / Lark 应用",
         "larkGroup_other": "{{count}} 个飞书 / Lark 群组",
-        "larkApp_other": "{{count}} 个飞书 / Lark 应用"
+        "larkApp_other": "{{count}} 个飞书 / Lark 应用",
+        "telegramGroup_one": "一个 Telegram 群组",
+        "telegramBot_one": "一个 Telegram 机器人",
+        "telegramGroup_other": "{{count}} 个 Telegram 群组",
+        "telegramBot_other": "{{count}} 个 Telegram 机器人"
       },
       "newDraft": "设置一个自动化，在以下情况运行： ",
       "addDraft": "修改自动化“{{name}}”，让它在以下情况也运行： ",
       "editDraft": "修改自动化“{{name}}”： ",
       "nextRun": "由事件触发运行",
+      "telegramTopic": "在 {{group}} 的话题中",
       "except": "{{people}} 除外",
       "project": "在项目 {{projects}} 中"
     },
@@ -33552,7 +33561,8 @@
         "webhookCall": "其 Webhook 被调用时",
         "gmailNewEmail": "收到新邮件时",
         "calendarStartingSoon": "会议开始前",
-        "larkMessage": "收到飞书 / Lark 消息时"
+        "larkMessage": "收到飞书 / Lark 消息时",
+        "telegramMessage": "收到 Telegram 消息时"
       },
       "google": {
         "minutesBefore": "提前 {{count}} 分钟",

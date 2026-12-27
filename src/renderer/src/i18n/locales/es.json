@@ -24250,6 +24250,9 @@
           "other": "Evento",
           "lark": {
             "message": "Mensaje"
+          },
+          "telegram": {
+            "message": "Mensaje"
           }
         },
         "afterThirtyDays": "Tras 30 días",
@@ -24273,7 +24276,8 @@
         "updatedAutomation": "Automatización actualizada",
         "waiting": "En espera",
         "waitsFor": "Espera",
-        "lark": "Feishu / Lark"
+        "lark": "Feishu / Lark",
+        "telegram": "Telegram"
       },
       "slackMirror": {
         "ownDm": "También se publica en tu DM con {{bot}}",
@@ -31567,12 +31571,19 @@
         "larkGroup_other": "{{count}} grupos de Feishu / Lark",
         "larkApp_other": "{{count}} apps de Feishu / Lark",
         "larkGroup_many": "{{count}} grupos de Feishu / Lark",
-        "larkApp_many": "{{count}} apps de Feishu / Lark"
+        "larkApp_many": "{{count}} apps de Feishu / Lark",
+        "telegramGroup_one": "un grupo de Telegram",
+        "telegramBot_one": "un bot de Telegram",
+        "telegramGroup_other": "{{count}} grupos de Telegram",
+        "telegramBot_other": "{{count}} bots de Telegram",
+        "telegramGroup_many": "{{count}} grupos de Telegram",
+        "telegramBot_many": "{{count}} bots de Telegram"
       },
       "newDraft": "Configura una automatización que se ejecute cuando ",
       "addDraft": "Cambia la automatización «{{name}}» para que también se ejecute cuando ",
       "editDraft": "Cambia la automatización «{{name}}»: ",
       "nextRun": "Se ejecuta con eventos",
+      "telegramTopic": "en un tema de {{group}}",
       "except": "excepto de {{people}}",
       "project": "en el proyecto {{projects}}"
     },
@@ -34273,7 +34284,8 @@
         "webhookCall": "Cuando se llama a su webhook",
         "gmailNewEmail": "En un correo nuevo",
         "calendarStartingSoon": "Antes de que empiece una reunión",
-        "larkMessage": "En un mensaje de Feishu / Lark"
+        "larkMessage": "En un mensaje de Feishu / Lark",
+        "telegramMessage": "En un mensaje de Telegram"
       },
       "google": {
         "minutesBefore": "{{count}} min antes",
