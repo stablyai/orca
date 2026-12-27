@@ -90,17 +90,16 @@ export function registerWslDriveProjectHandlers(
             drivePathOf: (path) => windowsDrivePathOf(path, mounts),
             isDistroFolder: (...paths) => isDistroFolder(distro, ...paths, mounts)
           }
-        : deps,
+        : // Unasked, the distro may have any of them itself, so all are left alone.
+          { ...deps, ...(distro && { drivePathOf: () => null }) },
       { projectId, repoId }
     )
-    // Unasked, the distro may still have those on a drive.
-    return distro &&
-      mounts === 'stopped' &&
-      result.outcome === 'repaired' &&
-      !result.repaired &&
-      result.skipped
+    if (!distro || Array.isArray(mounts) || result.outcome !== 'repaired' || !result.skipped) {
+      return result
+    }
+    return mounts === 'stopped'
       ? { outcome: 'distro-stopped', distro }
-      : result
+      : { outcome: 'failed', detail: 'distro-unverifiable' }
   })
 }
 

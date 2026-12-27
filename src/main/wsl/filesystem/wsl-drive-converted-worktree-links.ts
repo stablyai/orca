@@ -97,7 +97,7 @@ async function repairWorktreesForRuntime(
     return { outcome: 'failed', detail: 'repo-not-in-project' }
   }
   const plan = await planWslDriveUncWorktreeLinks(guardedWorktreeLinkPlanDeps(deps), repo.path)
-  const { blocked, skipped } = withoutDistroWorktrees(plan.blocked, deps.drivePathOf)
+  const { blocked, skipped } = withoutDistroWorktrees(plan.blocked)
   const left = skipped.length > 0 ? { skipped } : {}
   if (blocked.length > 0) {
     return { outcome: 'blocked', createdBy: 'wsl-git', records: blocked }
