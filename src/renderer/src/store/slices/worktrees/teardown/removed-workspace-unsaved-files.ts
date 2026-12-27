@@ -7,7 +7,7 @@ import {
   flushRemovalPendingEdits,
   lastViewUnsavedFiles,
   unsavedTextViewIds
-} from '@/components/editor/save/flush/removal-unsaved-editor-files'
+} from '@/lib/editor/unsaved-files/removal-unsaved-editor-files'
 import { worktreePurgeClosedFileIds } from './worktree-purge-closed-files'
 import { resolveEditorModelOwner } from '@/lib/editor/monaco/editor-model-owner'
 import {
