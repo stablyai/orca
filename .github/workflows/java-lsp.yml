@@ -40,7 +40,8 @@ jobs:
         run: |
           npm install -g pnpm@12.18.0
           pnpm install --frozen-lockfile --ignore-scripts
-          pnpm --filter @orca/process-host build
+          node -e "process.chdir('node_modules/bun'); require(process.cwd() + '/install.js')"
+          node config/scripts/workspace-package-build/build-workspace-packages.mjs
           python -m pip install psutil==7.2.2
       - name: Verify and extract Eclipse JDT LS
         shell: python
@@ -58,7 +59,7 @@ jobs:
           with open(os.environ['GITHUB_ENV'], 'a', encoding='utf-8') as env:
               print(f'JDTLS_HOME={target}', file=env)
       - name: Check authorization and runtime discovery
-        run: pnpm exec vitest run --config config/vitest.config.ts src/main/java-lsp --maxWorkers=2
+        run: node config/scripts/test-runtime/execution-policy/run-vitest.mjs run --config config/vitest.config.ts src/main/java-lsp --maxWorkers=2
       - name: Exercise completions, isolation and shutdown
         shell: bash
         run: pnpm exec tsx config/benchmarks/java-lsp/measure.ts > java-results.json

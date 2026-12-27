@@ -41,9 +41,10 @@ On each platform, run
 
 ```sh
 pnpm install --frozen-lockfile --ignore-scripts
-pnpm --filter @orca/process-host build
+node -e "process.chdir('node_modules/bun'); require(process.cwd() + '/install.js')"
+node config/scripts/workspace-package-build/build-workspace-packages.mjs
 python -m pip install psutil==7.2.2
-pnpm exec vitest run --config config/vitest.config.ts src/main/java-lsp --maxWorkers=2
+node config/scripts/test-runtime/execution-policy/run-vitest.mjs run --config config/vitest.config.ts src/main/java-lsp --maxWorkers=2
 pnpm exec tsx config/benchmarks/java-lsp/measure.ts > java-results.json
 ```
 
