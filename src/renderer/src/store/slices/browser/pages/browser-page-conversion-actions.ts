@@ -184,9 +184,11 @@ export function createBrowserPageConversionActions(
       }
       // Main puts the new page in the old one's place; the page shows once it did.
       const sentPlan = planBrowserPageConversion(get(), pageId, target, options)
-      if (
-        sentPlan &&
-        sendBrowserLayoutCommand(
+      if (!sentPlan) {
+        return null
+      }
+      const replacePage = (): BrowserPage | null => {
+        const sent = sendBrowserLayoutCommand(
           get,
           sentPlan.workspace.worktreeId,
           {
@@ -203,10 +205,31 @@ export function createBrowserPageConversionActions(
             shown: () => convertHere(sentPlan.newPage.id)
           }
         )
-      ) {
-        return sentPlan.newPage
+        return sent ? sentPlan.newPage : convertHere()
       }
-      return convertHere()
+
+      // Crossing the preview boundary retires the old page and its notes, even on Back or Forward.
+      const notes = get().browserAnnotationsByPageId[pageId]
+      if (!notes?.length) {
+        return replacePage()
+      }
+      get().requestPinnedTabCloseConfirm({
+        tabLabel: sentPlan.oldPage.title,
+        unsentNotes: true,
+        onConfirm: () => {
+          const state = get()
+          const page = findPage(state.browserPagesByWorkspace, pageId)
+          if (
+            page?.workspaceId === sentPlan.workspace.id &&
+            page.worktreeId === sentPlan.workspace.worktreeId &&
+            page.url === sentPlan.oldPage.url &&
+            state.browserAnnotationsByPageId[pageId] === notes
+          ) {
+            replacePage()
+          }
+        }
+      })
+      return null
     },
 
     reopenClosedBrowserPage: (workspaceId) => {
