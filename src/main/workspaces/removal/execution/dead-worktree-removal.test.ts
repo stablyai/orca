@@ -25,7 +25,7 @@ import { listDetectedWorktreesForCapturedRepo } from '../../../ipc/worktrees/lis
 import { Store } from '../../../persistence/loading-store/store'
 import type * as PathPresence from '../../catalog/local-worktree-path-presence'
 import { installRealWorkerThreadChildProcesses } from '../../../worker-thread-child-process/worker-thread-child-process-real.test-fixtures'
-import { removeTree } from '../../../../shared/file-write/windows-transient-lock-removal'
+import { removeTree } from '#shared/file-write/windows-transient-lock-removal'
 import {
   closeWorktreeRemovalRecords,
   failedWorktreeRemovals,
