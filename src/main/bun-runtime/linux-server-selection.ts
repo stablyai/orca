@@ -1,5 +1,6 @@
 import { evaluateBunAotStagedHelper } from '#shared/runtime/bun-aot-rollout-policy'
 import { ORCA_DISABLE_BUN_AOT_RUNTIME_ENV } from '#shared/runtime/desktop-bun-aot-runtime'
+import type { NodeRuntimeTarget } from '#shared/node-runtime/node-runtime-pin'
 import type { Store } from '../persistence/loading-store/store'
 import { readInstallId } from '../telemetry/install-id'
 import {
@@ -14,16 +15,22 @@ import { getActiveStagedHelperPolicy } from './bun-aot-staged-rollout'
  */
 export type LinuxServerSelection = 'on' | 'off' | 'leave'
 
-let select: (() => LinuxServerSelection) | null = null
+type LinuxServerSwitch = 'linux-server' | 'linux-server-arm64'
+
+let select: ((helper: LinuxServerSwitch) => LinuxServerSelection) | null = null
 let selectTerminals: (() => LinuxServerSelection) | null = null
 
-export function linuxServerSelection(): LinuxServerSelection {
-  return process.env[ORCA_DISABLE_BUN_AOT_RUNTIME_ENV] === '1' ? 'leave' : (select?.() ?? 'off')
+const isArm64 = (target: NodeRuntimeTarget): boolean => target.startsWith('linux-arm64')
+
+export function linuxServerSelection(target: NodeRuntimeTarget): LinuxServerSelection {
+  return process.env[ORCA_DISABLE_BUN_AOT_RUNTIME_ENV] === '1'
+    ? 'leave'
+    : (select?.(isArm64(target) ? 'linux-server-arm64' : 'linux-server') ?? 'off')
 }
 
-/** The same choice for the terminals of a Bun server; only `leave` takes a host off it. */
-export function linuxServerTerminalSelection(): LinuxServerSelection {
-  return selectTerminals?.() ?? 'off'
+/** The same choice for the terminals of a Bun server; only `leave` takes a host off it. Arm64 keeps them on Node. */
+export function linuxServerTerminalSelection(target: NodeRuntimeTarget): LinuxServerSelection {
+  return isArm64(target) ? 'off' : (selectTerminals?.() ?? 'off')
 }
 
 export function startLinuxServerSelection(options: {
@@ -49,19 +56,19 @@ export function startLinuxServerSelection(options: {
     })
     return enabled ? 'on' : 'off'
   }
-  select = () => {
+  select = (helper) => {
     const settings = store.getSettings()
     const policy = getActiveStagedHelperPolicy()
     const optOut = settings.experimentalBunAotRuntimeOptOut === true
     if (
       optOut ||
-      policy?.helpers['linux-server']?.killSwitch === true ||
+      policy?.helpers[helper]?.killSwitch === true ||
       getActiveBunAotRolloutPolicy(userDataPath, appVersion)?.killSwitch === true
     ) {
       return 'leave'
     }
     const { enabled } = evaluateBunAotStagedHelper({
-      helper: 'linux-server',
+      helper,
       optIn: settings.experimentalBunAotRuntime === true,
       optOut,
       bucket: bunAotRolloutBucket(readInstallId(store)),
