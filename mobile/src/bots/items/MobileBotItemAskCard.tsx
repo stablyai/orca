@@ -260,7 +260,9 @@ export function useMobileBotItemAskSlot({
         prompt={askPrompt(ask)}
         questionKeys={ask.open.map(String)}
         drafts={{
-          saved: readBotItemAskCardDraft(itemKey, ask.askId),
+          get saved() {
+            return readBotItemAskCardDraft(itemKey, ask.askId)
+          },
           onChange: (questions) => saveBotItemAskCardDraft(itemKey, ask.askId, questions)
         }}
         answerPending={!online}

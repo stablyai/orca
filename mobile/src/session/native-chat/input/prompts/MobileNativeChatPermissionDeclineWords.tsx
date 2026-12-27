@@ -7,6 +7,7 @@ import {
 } from '../../../../components/composer-input/composer-input-styles'
 import { useTextInputContentHeight } from '../../../../platform/text-input/text-input-content-height'
 import { fitTextInputHeight } from '../../../../platform/text-input/text-input-fit-height'
+import { useOnRouteReturn } from '../../../../navigation/route-shown'
 import { useMobileTranslation } from '../../../../i18n/use-mobile-translation'
 import { radii, spacing, type } from '../../../../theme/mobile-theme'
 import { themedStyleSheet, useThemedStyles } from '../../../../theme/themed-styles'
@@ -42,6 +43,8 @@ export function useMobileNativeChatPermissionDeclineWords(
   const colors = useMobileColors()
   const inputRef = useRef<TextInputInstance>(null)
   const [words, setWords] = useState(() => readMobileNativeChatDeclineWords(permission.draftKey))
+  // The same chat opened again above this one can have changed or sent them.
+  useOnRouteReturn(() => setWords(readMobileNativeChatDeclineWords(permission.draftKey)))
   const contentHeight = useTextInputContentHeight(inputRef, words)
   const decline = permission.declineWords
   const declineOption = permission.options.find(

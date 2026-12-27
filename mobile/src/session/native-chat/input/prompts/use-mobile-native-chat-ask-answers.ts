@@ -2,6 +2,7 @@
 // one (an item's card, so closing the item doesn't lose them), and reported back as they change.
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import type { AgentJournalFreeTextInput } from '../../../../../../src/shared/agent-session/journal/agent-session-journal-types'
+import { useOnRouteReturn } from '../../../../navigation/route-shown'
 import type { AskPrompt } from '../../../../../../src/shared/native-chat/input/questions/native-chat-ask-types'
 
 /** One question's unsent picks (Other… is -1) and typed words. */
@@ -55,6 +56,15 @@ export function useMobileNativeChatAskAnswers(
     selectionsRef.current = selections
     questionKeysRef.current = questionKeys
     draftsRef.current = drafts
+  })
+  // The same card opened again above this page can have changed or sent the kept answers.
+  useOnRouteReturn(() => {
+    if (drafts) {
+      const kept = prompt.questions.map((_, qi) => seed(qi))
+      latest.current = { ...drafts.saved }
+      setSelections(kept.map(({ picks }) => picks))
+      setOtherText(kept.map(({ other }) => other))
+    }
   })
   const save = (qi: number, change: Partial<MobileNativeChatAskDraft>): boolean => {
     const keys = questionKeysRef.current

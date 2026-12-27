@@ -1,13 +1,11 @@
 import { useCallback, useSyncExternalStore } from 'react'
 
-// Each item's unsent comment text on the phone, for this app session, and the open box showing it.
+// Each item's unsent comment text on the phone, for this app session; every open box of the item shows it.
 export const botItemCommentDrafts = new Map<string, string>()
-// The open box of each item, so text set from outside it (a late photo's [Image #N]) shows in its field.
-export const shownBotItemCommentDrafts = new Map<string, (next: string) => void>()
 
 const listeners = new Map<string, Set<() => void>>()
 
-/** Every write to an item's draft goes here, so whoever reads whether it is empty hears it. */
+/** Every write to an item's draft goes here, so whoever reads it hears it. */
 export function writeBotItemCommentDraft(key: string, text: string): void {
   if (text) {
     botItemCommentDrafts.set(key, text)
@@ -17,8 +15,8 @@ export function writeBotItemCommentDraft(key: string, text: string): void {
   listeners.get(key)?.forEach((listener) => listener())
 }
 
-/** Whether the item's draft holds no words, as the comment box's reply target reads it. */
-export function useBotItemCommentDraftEmpty(key: string): boolean {
+/** What `read` makes of the item's draft, as it changes. */
+function useDraft<T extends string | boolean>(key: string, read: (draft: string) => T): T {
   const subscribe = useCallback(
     (listener: () => void) => {
       const set = listeners.get(key) ?? new Set()
@@ -33,7 +31,17 @@ export function useBotItemCommentDraftEmpty(key: string): boolean {
     },
     [key]
   )
-  return useSyncExternalStore(subscribe, () => !botItemCommentDrafts.get(key)?.trim())
+  return useSyncExternalStore(subscribe, () => read(botItemCommentDrafts.get(key) ?? ''))
+}
+
+/** The item's draft. Two pages can hold one item's box, so none keeps a copy of its own. */
+export function useBotItemCommentDraft(key: string): string {
+  return useDraft(key, (draft) => draft)
+}
+
+/** Whether the item's draft holds no words, as the comment box's reply target reads it. */
+export function useBotItemCommentDraftEmpty(key: string): boolean {
+  return useDraft(key, (draft) => !draft.trim())
 }
 
 /** Keyed by host too: two hosts can hold the same item ids. */
@@ -41,21 +49,11 @@ export function botItemCommentDraftKey(hostId: string, uid: string): string {
   return `${hostId}\0${uid}`
 }
 
-/** Sets an item's draft, in its box when one shows. */
-function setBotItemCommentDraft(key: string, text: string): void {
-  const shown = shownBotItemCommentDrafts.get(key)
-  if (shown) {
-    shown(text)
-  } else {
-    writeBotItemCommentDraft(key, text)
-  }
-}
-
 /** Puts a dropped comment's words back in the box, after anything the owner has typed since. */
 export function returnBotItemCommentDraft(key: string, text: string): void {
   const draft = botItemCommentDrafts.get(key) ?? ''
   // Whole lines only: a typed "Not yet" doesn't hold a refused "No".
   if (text.trim() && !`\n${draft}\n`.includes(`\n${text}\n`)) {
-    setBotItemCommentDraft(key, draft.trim() ? `${draft}\n${text}` : text)
+    writeBotItemCommentDraft(key, draft.trim() ? `${draft}\n${text}` : text)
   }
 }

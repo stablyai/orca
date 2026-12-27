@@ -5,15 +5,7 @@
 // The chat's field and mic: the session's dictation lands here while the box is its target. Photos
 // attach with the chat's + and thumbnails, each named [Image #N] in the words. Idle and unfocused it is
 // chat's pill; in use, chat's card.
-import {
-  useCallback,
-  useContext,
-  useEffect,
-  useMemo,
-  useRef,
-  useState,
-  type RefObject
-} from 'react'
+import { useCallback, useContext, useMemo, useRef, useState, type RefObject } from 'react'
 import { Pressable, Text, View, type HostInstance, type TextInputInstance } from 'react-native'
 import Animated from 'react-native-reanimated'
 import { WifiOff, X } from 'lucide-react-native'
@@ -68,8 +60,8 @@ import { useBotDraftImages } from '../core/use-bot-draft-images'
 import {
   botItemCommentDraftKey,
   botItemCommentDrafts as drafts,
-  writeBotItemCommentDraft,
-  shownBotItemCommentDrafts as shownDrafts
+  useBotItemCommentDraft,
+  writeBotItemCommentDraft
 } from './bot-item-comment-drafts'
 import { botItemHeldAnswersLimitNotice } from './bot-item-held-answers-notice'
 import { useMobileNativeChatHiddenCharacters } from '../../session/native-chat/composer/hidden-characters/use-mobile-native-chat-hidden-characters'
@@ -135,24 +127,19 @@ export function MobileBotItemCommentBox({
   const t = useMobileTranslation()
   const mic = useContext(BotItemCommentMicContext)
   const key = botItemCommentDraftKey(hostId, item.uid)
-  const [text, setTextState] = useState(() => drafts.get(key) ?? '')
+  const text = useBotItemCommentDraft(key)
   const quote = question && !replyMark.hidden ? question : null
-  const [error, setError] = useState<string | null>(null)
+  // Why these words weren't sent; other words, typed here or on another page of the item, drop it.
+  const [refused, setRefused] = useState<{ text: string; why: string } | null>(null)
+  const error = refused?.text === text ? refused.why : null
   const cancelRef = useRef<HostInstance>(null)
   const setText = useCallback(
     (next: string) => {
-      setTextState(next)
-      setError(null)
+      setRefused(null)
       writeBotItemCommentDraft(key, next)
     },
     [key]
   )
-  useEffect(() => {
-    shownDrafts.set(key, setText)
-    // Text returned to the draft between the first render and this registration shows too.
-    setTextState(drafts.get(key) ?? '')
-    return () => void shownDrafts.delete(key)
-  }, [key, setText])
   // A late transcript lands in this item's draft even after the box closed.
   const insertDictation = useCallback(
     (insert: (draft: string) => string) => setText(insert(drafts.get(key) ?? '')),
@@ -222,7 +209,7 @@ export function MobileBotItemCommentBox({
     client,
     draftKey: item.uid,
     sessionId: attachTo,
-    editText: (change) => (shownDrafts.get(key) ?? setText)(change(drafts.get(key) ?? '')),
+    editText: (change) => setText(change(drafts.get(key) ?? '')),
     showToast
   })
   const micActive = mic?.micActive ?? false
@@ -243,13 +230,14 @@ export function MobileBotItemCommentBox({
           throw error
         }
         // The phone chat's words for the same refusal.
-        setError(
-          t(
+        setRefused({
+          text,
+          why: t(
             'bots.items.skillLimit',
             'Message not sent. Keep at most {{limit}} selected skill files and try again.',
             { limit: MAX_SKILL_REFS }
           )
-        )
+        })
         return
       }
       const limit = onSend(
@@ -260,7 +248,7 @@ export function MobileBotItemCommentBox({
       )
       // Refused, the comment stays in the box, saying why.
       if (limit) {
-        return setError(botItemHeldAnswersLimitNotice(t, limit))
+        return setRefused({ text, why: botItemHeldAnswersLimitNotice(t, limit) })
       }
       triggerSelection()
       pickedSkills.delete(key)
