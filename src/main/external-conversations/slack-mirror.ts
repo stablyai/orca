@@ -279,7 +279,7 @@ export class SlackMirror extends SlackMirrorLinks {
   }
 
   /** A default-on chat reads its thread before posting: a Slack Connect thread the owner never
-   *  turned on stays in Orca, and an unread one fails with Retry rather than post (Q3). */
+   *  turned on stays in Orca, and an unread one fails with Retry rather than post. */
   private async postOnce(
     sessionId: string,
     itemId: string,

@@ -21,6 +21,7 @@ import { useWindowSafeAreaInsets } from '../../../../layout/side-safe-area'
 import { spacing, typography, pressedStyle } from '../../../../theme/mobile-theme'
 import { themedStyleSheet, useThemedStyles } from '../../../../theme/themed-styles'
 import { useMobileColors } from '../../../../theme/use-mobile-color-scheme'
+import { useBackClaim } from '../../../../navigation/use-back-claim'
 import { translate } from '../../../../i18n/mobile-i18n'
 import { useMobileTranslation } from '../../../../i18n/use-mobile-translation'
 import { mobileNativeChatDisplayCopyText } from '../messages/mobile-native-chat-display-copy'
@@ -31,8 +32,7 @@ import { sayMobileNativeChatRewind } from '../../history/mobile-native-chat-rewi
 import { useMobileMessageTime } from '../messages/use-mobile-message-time'
 import { MobileNativeChatRewindContext } from './mobile-native-chat-rewind-context'
 import { MobileNativeChatRowOverlaysContext } from './mobile-native-chat-row-overlays'
-
-const NO_SUBSCRIBE = () => () => {}
+import { subscribeToNothing } from '../../../../../../src/shared/collections/subscribe-to-nothing'
 
 type Props = {
   message: NativeChatMessage
@@ -68,11 +68,11 @@ export function MobileNativeChatMessageActionsSheet({
     return offer === 'available' || offer === 'disabled'
   })
   const forkOffer = useSyncExternalStore(
-    fork?.subscribe ?? NO_SUBSCRIBE,
+    fork?.subscribe ?? subscribeToNothing,
     () => fork?.offerFor(message) ?? 'hidden'
   )
   const newChatOffer = useSyncExternalStore(
-    fork && isOwnUserMessage ? fork.subscribe : NO_SUBSCRIBE,
+    fork && isOwnUserMessage ? fork.subscribe : subscribeToNothing,
     () => (isOwnUserMessage ? (fork?.newChatOffer() ?? 'hidden') : 'hidden')
   )
   const showEditAndResend = isOwnUserMessage && rewindable === true
@@ -229,6 +229,11 @@ function SelectTextScreen({
   const styles = useThemedStyles(stylesSheet)
   const t = useMobileTranslation()
   const insets = useWindowSafeAreaInsets()
+  // In the web shell, system Back reaches the shell's claim stack, not this Modal: without a claim it closes the chat underneath.
+  useBackClaim(() => {
+    onClose()
+    return true
+  })
   return (
     <Modal visible animationType="slide" onRequestClose={onClose}>
       <View

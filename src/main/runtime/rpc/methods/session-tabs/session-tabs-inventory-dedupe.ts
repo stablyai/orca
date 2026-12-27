@@ -1,4 +1,4 @@
-import type { MobileSessionTabSubscription } from '../../../construction/runtime-identity-state'
+import type { MobileSessionTabSubscription } from '../../../construction/mobile-session-tab-subscription'
 import type { SessionTabsInventoryChange } from './session-tabs-inventory-coalescer'
 
 export type PublishedWorktreeMeta = {

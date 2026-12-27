@@ -3,7 +3,7 @@ import { defineFixture } from '../../../component-fixtures/component-fixture'
 import { EmulatorPaneToolbar } from './emulator-pane-toolbar'
 import { clearRecentEmulatorUrls, rememberEmulatorUrl } from './emulator-recent-urls'
 import type { EmulatorPlatform } from '../session/emulator-rotation'
-import type { SimulatorDeviceRow } from '../session/emulator-pane-types'
+import type { SimulatorDeviceRow } from '@/lib/simulator/runtime/emulator-pane-types'
 
 const DEVICES: Record<EmulatorPlatform, SimulatorDeviceRow> = {
   ios: {
@@ -37,15 +37,25 @@ function toolbarFixture(width: number, isLive: boolean, platform: EmulatorPlatfo
           devices={[device]}
           selectedUdid={device.udid}
           serverLabel={null}
+          isActive
           onSelectDevice={() => {}}
           onAttach={() => {}}
           onShutdown={() => {}}
+          frame="match"
+          onFrameChange={() => {}}
           platform={platform}
+          keyboard={{
+            worktreeId: 'fixture-worktree',
+            deviceId: device.udid,
+            captureRef: { current: null },
+            onSendEscape: () => {}
+          }}
           actions={{
             busy: false,
             onButton: () => {},
             onRotate: () => {},
             onShake: () => {},
+            onRepairInput: platform === 'ios' ? () => {} : undefined,
             onScreenshot: () => {},
             onOpenUrl: () => Promise.resolve('No app on this device can open that link.')
           }}

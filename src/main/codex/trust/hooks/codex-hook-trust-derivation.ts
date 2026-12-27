@@ -6,6 +6,7 @@ import { promisify } from 'node:util'
 import { runProcess } from '@orca/process-host'
 import { removeTree } from '../../../../shared/file-write/windows-transient-lock-removal'
 import { withCliRuntimeOnPathAsync } from '../../../../shared/shell/command-resolution/node-cli-command-async-resolution'
+import { errorMessage } from '../../../../shared/errors/error-message'
 import { CODEX_SHORT_LIVED_PROBE_APP_SERVER_ARGS } from '../../../codex-cli/codex-read-only-app-server-args'
 import { collectListedHooks, type CodexListedHook } from '../../app-server/codex-app-server-client'
 import {
@@ -92,7 +93,7 @@ export async function deriveCodexHookHashes(
     }
     console.warn('[codex-hook-trust] could not derive Codex hook hashes:', error)
     // Do not persist transient crashes, timeouts or RPC failures as version incompatibility.
-    return { kind: 'pending', failure: error instanceof Error ? error.message : String(error) }
+    return { kind: 'pending', failure: errorMessage(error) }
   }
 }
 

@@ -10,9 +10,9 @@ import {
   type ParsedDaemonPid
 } from '../endpoint/identity/daemon-pid-file-parse'
 import { inspectDaemonProcessIdentity } from '../endpoint/identity/daemon-pid-identity'
-import { hasErrorCode } from '../endpoint/identity/daemon-process-inspection'
 import { shortDaemonSocketDir } from '../endpoint/publication/daemon-socket-endpoint-path'
 import { getDaemonPidPath, getDaemonSocketPath, getDaemonTokenPath } from './daemon-spawner'
+import { isFileMissing } from '../../../shared/errors/errno-code'
 
 const PID_FILE_PATTERN = /^daemon-v(\d+)\.pid$/
 // Pid records can be mid-repair; token and socket names still mark a generation.
@@ -29,7 +29,7 @@ async function readDirNames(dir: string): Promise<string[] | null> {
   try {
     return await readdir(dir)
   } catch (error) {
-    return hasErrorCode(error, 'ENOENT') ? [] : null
+    return isFileMissing(error) ? [] : null
   }
 }
 
@@ -80,7 +80,7 @@ async function inspectDaemonGeneration(
   try {
     contents = await readFile(getDaemonPidPath(runtimeDir, protocolVersion), 'utf8')
   } catch (error) {
-    return hasErrorCode(error, 'ENOENT') ? { status: 'exited', record: null } : byEndpoint()
+    return isFileMissing(error) ? { status: 'exited', record: null } : byEndpoint()
   }
   const parsed = parseDaemonPidFile(contents)
   // A torn or non-positive record names no daemon PID; only the endpoint can decide.

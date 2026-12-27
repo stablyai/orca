@@ -12,6 +12,7 @@ import {
 } from '../../ssh/remote-exec/remote-exec-command'
 import { uploadRemoteInstallDirectory } from './remote-install-transfers'
 import { combineInstallSignals } from './remote-install-transport'
+import { explainRemoteInstallWriteFailure } from './remote-install-out-of-space'
 import { stageNodeRuntimeArchive } from './remote-node-runtime-host-download'
 import {
   isWindowsRemoteHost,
@@ -58,6 +59,9 @@ export {
 export const NODE_RUNTIME_PROMOTE_TIMEOUT_MS = 300_000
 export const RUNTIME_STORE_STAGE_PREFIX = '.stage-'
 
+// The unpacked executable alone is larger than this.
+const NODE_RUNTIME_MIN_FREE_BYTES = 100 * 1024 * 1024
+
 // Dot-prefixed stages stay out of node-* listings.
 function nodeRuntimeStageDir(host: RemoteHostPlatform, runtimeDir: string, token: string): string {
   return joinRemotePath(
@@ -95,6 +99,7 @@ export async function ensureRemoteOrcadNodeRuntime(options: {
   slotDir: string
   target: NodeRuntimeTarget
   archivePath: () => Promise<string>
+  onHostNodeDownloadEnd?: () => void
   /** Name the offline archive location when every download fails. */
   offlineArchivePath?: string
   /** Per-source connect budget for the host's own download fallback. */
@@ -230,7 +235,14 @@ export async function ensureRemoteOrcadNodeRuntime(options: {
     }
   } catch (error) {
     stageUnconfirmed = isUnconfirmedSshCommandTermination(error)
-    throw error
+    throw await explainRemoteInstallWriteFailure(
+      conn,
+      host,
+      runtimeDir,
+      async () => NODE_RUNTIME_MIN_FREE_BYTES,
+      error,
+      signal
+    )
   } finally {
     if (localStage) {
       await rm(localStage, { recursive: true, force: true }).catch(() => {})

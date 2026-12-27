@@ -8,8 +8,7 @@ src/main/agent-hooks/installation/locking/managed-hook-owner-identity.ts
 src/main/ai-vault/scan-service/session-scanner-service-spawn.ts
 src/main/window/desktop-integration/app-icon.ts
 src/main/automations/dispatch/precheck-runner.ts
-src/main/browser/agent-browser/helper-process/agent-browser-bridge-execution.ts
-src/main/browser/agent-browser/helper-process/agent-browser-bridge-raw-process.ts
+src/main/browser/agent-browser/helper-process/agent-browser-helper-process.ts
 src/main/codex-accounts/service.ts
 src/main/computer/desktop-script/desktop-script-provider-bridge.ts
 src/main/computer/macos-permissions/macos-computer-use-permissions.ts
@@ -30,13 +29,12 @@ src/main/git/command-runner/host-routing/wsl-aware-spawn.ts
 src/main/git/command-runner/host-routing/wsl-git-read-environment.ts
 src/main/workspace-hooks/hooks.ts
 src/main/ipc/developer-permissions/developer-permissions.ts
-src/main/ipc/filesystem/watcher-process/child-lifecycle/parcel-watcher-child-launch.ts
+src/main/filesystem/watcher-process/child-lifecycle/parcel-watcher-child-launch.ts
 src/main/ipc/developer-permissions/local-network-connection-test.ts
 src/main/ipc/keyboard/macos-keyboard-input-source.ts
 src/main/ipc/keyboard/macos-keyboard-layout-snapshot.ts
 src/main/ipc/notifications/notification-authorization-status.ts
-src/main/ipc/preflight/preflight-command-exec.ts
-src/main/ipc/worktrees/linked-paths/worktree-apfs-clone.ts
+src/main/preflight/preflight-command-exec.ts
 src/main/local-builds/local-build-candidate.ts
 src/main/macos-keychain/generic-password.ts
 src/main/power/macos-system-sleep-assertion.ts
@@ -45,6 +43,7 @@ src/main/native-chat/transcript-filesystem/process/wsl-transcript-fs-process-spa
 src/main/network/macos-system-resolver-health.ts
 src/main/network/macos-tailscale-dns-diagnostic.ts
 src/main/plugins/workers/parent-process/plugin-host-process.ts
+src/main/orcad/launcher.cjs
 src/main/plugins/catalog/plugin-private-marketplace-ssh-shim.cjs
 src/main/ports/port-scan-command-execution.ts
 src/main/providers/working-directory/process-cwd.ts
@@ -58,6 +57,7 @@ src/main/ssh/system-transport/forwarding/system-ssh-dynamic-forward-process.ts
 src/main/ssh/system-transport/file-transfer/system-ssh-file-transfer.ts
 src/main/startup/linux-display/ensure-virtual-display.ts
 src/main/pty/process-retirement/windows-process-tree-kill.ts
+src/main/workspaces/linked-paths/worktree-apfs-clone.ts
 src/shared/remote-runtime/ephemeral-vm-recipes/ephemeral-vm-recipe-process.ts
 src/shared/shell/testing/fish-binary-requirement.ts
 src/shared/process-observation/tables/process-table-ps-capture.ts

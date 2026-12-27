@@ -16,6 +16,7 @@ import type {
 } from '../../../../../shared/linear/workspace-types'
 import type { LinearIssueAttributeFilter } from '../../../../../shared/linear/issue-attribute-filter'
 import { linearIssueAttributeFilterSignature } from '../../../../../shared/linear/issue-attribute-filter'
+import { errorMessage } from '../../../../../shared/errors/error-message'
 
 export const CACHE_TTL = 60_000 // 60s — same as GitHub work-items revalidation TTL
 export const TEAM_CACHE_TTL = 10 * 60_000 // Teams change rarely and block visible Linear rows.
@@ -57,7 +58,7 @@ export function withoutLinearAccountWorkspaces(
 }
 
 export function looksLikeAuthError(error: unknown): boolean {
-  const msg = error instanceof Error ? error.message : String(error)
+  const msg = errorMessage(error)
   return /authenticat|unauthorized|401/i.test(msg)
 }
 
@@ -115,10 +116,6 @@ export function workspaceErrorType(error: unknown): LinearWorkspaceError['type']
     return 'network'
   }
   return 'unknown'
-}
-
-export function workspaceErrorMessage(error: unknown): string {
-  return error instanceof Error ? error.message : String(error)
 }
 
 export function getSelectedWorkspaceId(
@@ -220,7 +217,7 @@ export function collectionWithWorkspaceError<T>(
       {
         workspaceId,
         type: workspaceErrorType(error),
-        message: workspaceErrorMessage(error) || 'Linear request failed.'
+        message: errorMessage(error) || 'Linear request failed.'
       }
     ]
   }

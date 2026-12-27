@@ -114,6 +114,8 @@ orca repo unhide --repo id:<repoId> --json
 
 Set the repo base ref before creating lots of worktrees so new tasks branch from the right place by default.
 
+`repo list --json` and `project list --json` omit embedded images from `repoIcon.src`; `repo show --json` includes them.
+
 `repo hide` takes a project out of the sidebar, project pickers and the workspace switcher without stopping anything: its terminals, agents and automations keep running, `repo list` still lists it with `hiddenAt` set, and commands that name it keep working. Hiding applies to one host's copy of a project; add `--host <host>` to pick which copy when it is set up on several. On a paired Orca server the setting lives on that server, so hiding a project there hides it for everyone connected to it. `repo unhide`, or the Hidden projects list at the bottom of the sidebar, shows it again.
 
 `repo add` defaults to `--kind git`. Use `--kind folder` to open an ordinary directory, including a repo-tool root containing separate Git repositories, as a folder workspace without Git worktrees or source control. With `--environment`, use an absolute path on that Orca server.
@@ -427,14 +429,22 @@ The mobile emulator commands control iOS Simulator devices through Orca's worktr
 orca emulator list --worktree active --json
 orca emulator attach "<device-name-or-udid>" --worktree active --json
 orca emulator tap 0.5 0.7 --worktree active --json
+orca emulator tap --label "Log in" --worktree active --json
+orca emulator wait --label "Welcome" --worktree active --json
 orca emulator type "hello" --worktree active --json
+pass show test-app/login | orca emulator type --text-stdin --device <udid-or-serial> --json
+orca emulator key Backspace --worktree active --json
 orca emulator gesture '[{"type":"begin","x":0.5,"y":0.8},{"type":"move","x":0.5,"y":0.4},{"type":"end","x":0.5,"y":0.2}]' --worktree active --json
 orca emulator button home --worktree active --json
 orca emulator rotate landscape_left --worktree active --json
 orca emulator exec --command "tap 0.5 0.7" --worktree active --json
 orca emulator kill --worktree active --json
 orca emulator shutdown --worktree active --json
+orca emulator tabs --worktree all --json
+orca emulator close-tab --worktree active --json
 ```
+
+`attach --split` opens the emulator tab beside your terminal. `kill` and `shutdown` accept `--close-tab` to close the tab as well. A pinned tab is never closed: the command is refused before it stops anything.
 
 Coordinates are normalized from `0` to `1`. Prefer `tap` for single taps, and use `gesture` for drags or multi-step touch input. Pass `--device <udid-or-name>` or `--emulator <id>` when a script must target a specific simulator instead of the worktree's active emulator.
 

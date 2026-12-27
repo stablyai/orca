@@ -176,7 +176,7 @@ export async function loadMobileDiffReviewDiff(
   client: RpcClient,
   worktreeId: string,
   input: MobileReviewDiffInput,
-  /** The user opened or retried this file, so the read may start a stopped WSL distro (E9). */
+  /** The user opened or retried this file, so the read may start a stopped WSL distro. */
   wakeWslDistro = false
 ): Promise<ReviewDiffState> {
   const wake = wakeWslDistro ? { wakeWslDistro: true } : {}

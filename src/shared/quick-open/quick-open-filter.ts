@@ -27,8 +27,9 @@ export const HIDDEN_DIR_BLOCKLIST: ReadonlySet<string> = new Set([
 // These dotdirs hold user files; block only the subtree that a tool generates in them.
 const HIDDEN_PATH_BLOCKLIST: readonly string[] = ['.local/share', '.vscode/extensions', '.husky/_']
 
-// Separate from HIDDEN_DIR_BLOCKLIST: node_modules isn't a dotdir but must still be pruned.
-const NON_DOTTED_PRUNE = 'node_modules'
+// Separate from HIDDEN_DIR_BLOCKLIST: generated dirs that aren't dotdirs must still be pruned.
+const NODE_MODULES = 'node_modules'
+const PYCACHE = '__pycache__'
 
 function isBlockedPathAt(path: string, start: number): boolean {
   for (const blockedPath of HIDDEN_PATH_BLOCKLIST) {
@@ -52,7 +53,8 @@ export function shouldIncludeQuickOpenPath(path: string): boolean {
     if (
       (path[start] === '.' &&
         (HIDDEN_DIR_BLOCKLIST.has(path.slice(start, end)) || isBlockedPathAt(path, start))) ||
-      (end - start === NON_DOTTED_PRUNE.length && path.startsWith(NON_DOTTED_PRUNE, start))
+      (end - start === NODE_MODULES.length && path.startsWith(NODE_MODULES, start)) ||
+      (end - start === PYCACHE.length && path.startsWith(PYCACHE, start))
     ) {
       return false
     }
@@ -117,7 +119,7 @@ function escapeGlob(segment: string): string {
   return out
 }
 
-function escapeGlobPath(relPath: string): string {
+export function escapeGlobPath(relPath: string): string {
   // Split on '/' so the separators are not themselves escaped.
   return relPath.split('/').map(escapeGlob).join('/')
 }
@@ -127,15 +129,27 @@ function isParentRelativePath(relPath: string): boolean {
   return relPath === '..' || relPath.startsWith('../')
 }
 
-/** Directory-match globs prune traversal, unlike contents-only exclusions; include node_modules. */
+/** Directory-match globs prune traversal, unlike contents-only exclusions. */
 export function buildHiddenDirExcludeGlobs(): string[] {
-  const names = [NON_DOTTED_PRUNE, ...HIDDEN_DIR_BLOCKLIST]
+  const names = [NODE_MODULES, PYCACHE, ...HIDDEN_DIR_BLOCKLIST]
   const out: string[] = []
   for (const name of names) {
     out.push('--glob', `!**/${escapeGlob(name)}`)
   }
   for (const blockedPath of HIDDEN_PATH_BLOCKLIST) {
     out.push('--glob', `!**/${escapeGlobPath(blockedPath)}`)
+  }
+  return out
+}
+
+/** Root-anchored rg globs for the prefixes from buildExcludePathPrefixes. */
+export function buildExcludePathPrefixGlobs(excludePathPrefixes: readonly string[]): string[] {
+  const out: string[] = []
+  for (const prefix of excludePathPrefixes) {
+    // Directory-match form so rg prunes the excluded folder's traversal, not just its listed files.
+    // Leading `/` anchors at the cwd root; a bare `wt` would also prune `src/wt` (gitignore rules).
+    out.push('--glob', `!/${escapeGlobPath(prefix)}`)
+    out.push('--glob', `!/${escapeGlobPath(prefix)}/**`)
   }
   return out
 }
@@ -163,13 +177,7 @@ export function buildRgArgsForQuickOpen(opts: RgArgsOptions): RgArgs {
   const followArgs = opts.followSymlinks ? ['--follow'] : []
   const sepArgs = opts.forceSlashSeparator ? ['--path-separator', '/'] : []
   const hiddenDirGlobs = buildHiddenDirExcludeGlobs()
-  const excludeGlobs: string[] = []
-  for (const prefix of opts.excludePathPrefixes) {
-    // Directory-match form so rg prunes the nested worktree's traversal, not just its listed files.
-    // Leading `/` anchors at the cwd root; a bare `wt` would also prune `src/wt` (gitignore rules).
-    excludeGlobs.push('--glob', `!/${escapeGlobPath(prefix)}`)
-    excludeGlobs.push('--glob', `!/${escapeGlobPath(prefix)}/**`)
-  }
+  const excludeGlobs = buildExcludePathPrefixGlobs(opts.excludePathPrefixes)
 
   const primary = [
     '--files',

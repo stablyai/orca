@@ -1,15 +1,27 @@
 import { cancelPendingEditorLineRevealFrames } from '@/store/slices/editor/focus/editor-focus-reveal'
 import { createListenerSet } from '../../../../shared/collections/listener-set'
 
-let latestRequestId = 0
+let lastOrder = 0
+let latestRequest = 0
 const listeners = createListenerSet()
 
 export const subscribeLinkOpenRequests = listeners.subscribe
 
-/** All link surfaces supersede pending opens and line reveals together. */
-export function beginLinkOpenRequest(): () => boolean {
-  const requestId = ++latestRequestId
+/** A click's place in line, for a handler that loads before it knows whether it opens anything. */
+export function takeLinkOpenOrder(): number {
+  return ++lastOrder
+}
+
+/**
+ * All link surfaces supersede pending opens and line reveals together. A request whose `order` was
+ * taken before a newer one began is already superseded and leaves the newer one alone.
+ */
+export function beginLinkOpenRequest(order: number = takeLinkOpenOrder()): () => boolean {
+  if (order < latestRequest) {
+    return () => false
+  }
+  latestRequest = order
   cancelPendingEditorLineRevealFrames()
   listeners.notify()
-  return () => requestId === latestRequestId
+  return () => order === latestRequest
 }

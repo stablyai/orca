@@ -1,5 +1,5 @@
 import type { PtyCellSize } from '../../../../shared/terminal/pty/pty-cell-size'
-import { getPtyIpc } from '../pty-host-bindings'
+import { getPtyIpc } from '../../../runtime/terminal/pty/pty-host-bindings'
 import { redactPtyIdForDiagnostics } from '../../../../shared/terminal/pty/diagnostics/pty-delivery-diagnostics'
 import { installTerminalViewAttributesIpc } from './terminal-view-attributes-ipc'
 import { installPtyDeliveryAckIpc } from './delivery-ack-ipc'
@@ -10,7 +10,10 @@ import {
   shouldDropHiddenRendererPtyData,
   shouldVisibleViewRevealHiddenRendererPty
 } from '../delivery/pty-hidden-delivery-gate'
-import { tryGetProviderForPty, closeStartupQueryAuthorityForPty } from '../provider/registry'
+import {
+  tryGetProviderForPty,
+  closeStartupQueryAuthorityForPty
+} from '../../../providers/pty/registry'
 import {
   activeRendererPtys,
   invalidatePendingPtyDrainPolicy,
@@ -102,7 +105,7 @@ export function installPtyResizeVisibilityIpc(session: PtyIpcSession): void {
       return
     }
     acknowledgePaintedColdRestore(args, (pane, ptyId) =>
-      Boolean(runtime?.isRestoredPaneBoundTo(pane, ptyId))
+      Boolean(runtime?.parts.restoredPanes.isRestoredPaneBoundTo(pane, ptyId))
     )
   })
 
@@ -244,7 +247,7 @@ export function installPtyResizeVisibilityIpc(session: PtyIpcSession): void {
     tryGetProviderForPty(args.id)
       ?.clearBuffer(args.id)
       .catch(() => {})
-    runtime?.clearHeadlessTerminalBuffer(args.id).catch(() => {})
+    runtime?.parts.screens.clearHeadlessTerminalBuffer(args.id).catch(() => {})
   })
 
   ipcMain.removeAllListeners('pty:resetInputModes')
@@ -261,6 +264,6 @@ export function installPtyResizeVisibilityIpc(session: PtyIpcSession): void {
     tryGetProviderForPty(args.id)
       ?.resetInputModes(args.id)
       .catch(() => {})
-    runtime?.resetHeadlessTerminalInputModes(args.id).catch(() => {})
+    runtime?.parts.screens.resetHeadlessTerminalInputModes(args.id).catch(() => {})
   })
 }

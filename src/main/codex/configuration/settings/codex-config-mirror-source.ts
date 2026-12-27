@@ -6,13 +6,21 @@ import {
 } from '../../../filesystem/file-content-observation'
 import { applyCodexDaemonOverride } from '../shared-server/codex-daemon-socket-path-guard'
 import { normalizeDeprecatedCodexHookFeatureFlag } from '../toml/config-toml-deprecated-hook-flag'
-import { stripRuntimeOwnedTomlSections } from '../toml/config-toml-runtime-owned-sections'
+import {
+  getTomlSections,
+  isRuntimeProjectTomlSection,
+  stripRuntimeOwnedTomlSections
+} from '../toml/config-toml-runtime-owned-sections'
 import {
   rebaseBundledMarketplaceSources,
   rewriteRelativePathConfigValues
 } from './codex-config-path-reference-rewrite'
 import type { ResolvedCodexHome } from '../../trust/identity/codex-trust-identity'
-import type { CodexConfigMirrorHomes } from './codex-config-mirror-merge'
+import {
+  getRefusedProjectKeys,
+  type CodexConfigMirrorHomes,
+  type MirroredCodexConfig
+} from './codex-config-mirror-merge'
 
 // How ~/.codex/config.toml is prepared before the managed mirror merges it.
 
@@ -59,12 +67,18 @@ export function prepareSystemConfigForFreshRuntimeMirror(
   config: string,
   systemHome: ResolvedCodexHome,
   resourceLinkHome?: ResolvedCodexHome
-): string {
-  return stripRuntimeOwnedTomlSections(
+): MirroredCodexConfig {
+  const content = stripRuntimeOwnedTomlSections(
     prepareSystemConfigForRuntimeMirror(config, systemHome, resourceLinkHome),
     new Set(),
     { systemHome, runtimeHookTrustKeys: new Set() }
   )
+  return {
+    content,
+    mirroredRefusals: getRefusedProjectKeys(
+      getTomlSections(content).filter(isRuntimeProjectTomlSection)
+    )
+  }
 }
 
 /**

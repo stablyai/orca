@@ -3,6 +3,7 @@ import type {
   ProviderRateLimits,
   UsageRateLimitFailureKind
 } from '../../../../shared/agent-usage/rate-limits/rate-limit-types'
+import { errorMessage } from '../../../../shared/errors/error-message'
 import { ghExecFileAsync } from '../../../git/command-runner/hosted-cli/gh-exec-file'
 import {
   normalizeGitHubHost,
@@ -75,7 +76,7 @@ async function fetchCopilotUserViaGh(host: string, signal?: AbortSignal): Promis
     }
     return { status: 'ok', response: parsed.data, login: parsed.data.login }
   } catch (error) {
-    const message = error instanceof Error ? error.message : String(error)
+    const message = errorMessage(error)
     return { status: 'error', message, failureKind: classifyGhFailure(message) }
   }
 }

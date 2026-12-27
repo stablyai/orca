@@ -3,8 +3,8 @@
 
 import { join } from 'node:path'
 import type { OrcaRuntimeService } from '../../../orca-runtime'
-import { antigravityAgyOrcaAccountHome } from '../../../../antigravity/antigravity-agy-orca-home'
-import { ANTIGRAVITY_CHAT_HOME_FOLDER } from '../../../../antigravity/antigravity-chat-home'
+import { antigravityAgyOrcaAccountHome } from '../../../../antigravity/orca-home/antigravity-agy-orca-home'
+import { ANTIGRAVITY_CHAT_HOME_FOLDER } from '../../../../antigravity/chat/antigravity-chat-home'
 import { agentModelCatalogFingerprint } from '../../../../native-chat/agent-model-catalog/agent-model-catalog-fingerprint'
 import { agentModelCatalogStore } from '../../../../native-chat/agent-model-catalog/agent-model-catalog-store'
 import { getProfileUserDataPath } from '../../../../orca-profiles/profile-storage-paths'
@@ -12,14 +12,14 @@ import {
   noteAgyLoginChanged,
   noteAntigravityAgySignedIn,
   savedChatAuthUsesAgyLogin
-} from '../../../../antigravity/antigravity-chat-route'
+} from '../../../../antigravity/chat/antigravity-chat-route'
 import {
   antigravityHostCatalogFingerprints,
   forgetAntigravityHostAcpChecks
-} from '../../../../antigravity/antigravity-host-acp'
+} from '../../../../antigravity/acp/antigravity-host-acp'
 import { sharedAgyLaunchHome, type AgyLaunchSettingsRuntime } from './antigravity-chat-backend'
 import type { AntigravityAccountTarget } from '../../../../../shared/agent-accounts/antigravity/antigravity-account-types'
-import { getAntigravityAccountService } from '../../../../antigravity/native-account-host'
+import { getAntigravityAccountService } from '../../../../antigravity/accounts/native-account-host'
 
 function antigravityOrcaHomeCatalogFingerprints(): string[] {
   const data = getProfileUserDataPath()

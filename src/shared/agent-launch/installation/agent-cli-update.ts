@@ -57,6 +57,8 @@ export type AgentCliUpdate = {
   runnable: boolean
   /** Newest first, each brought by the latest release; absent from hosts that predate it. */
   models?: AgentCliModelRequirement[]
+  /** Auto-update is on without being chosen, and choosing it would let Orca install this; absent from older hosts. */
+  automaticOnceChosen?: true
 }
 
 /** What the user does for an update Orca can't run: run a command, open a page, or read why neither applies. */

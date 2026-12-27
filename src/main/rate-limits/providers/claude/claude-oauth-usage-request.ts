@@ -2,6 +2,7 @@ import type {
   ProviderRateLimits,
   RateLimitWindow
 } from '../../../../shared/agent-usage/rate-limits/rate-limit-types'
+import { errorMessage } from '../../../../shared/errors/error-message'
 import { ensureElectronProxyFromEnvironment } from '../../../network/proxy-settings'
 import { getMainHttpClient, type MainHttpFetchInit } from '../../../network/http-client'
 import { abortSignalWithTimeout } from '../../../lib/abort-signal-with-timeout'
@@ -111,7 +112,7 @@ const MAX_FAILED_PROXY_ENTRIES = 64
 const failedAccountProxyBackoff = new Map<string, { until: number; message: string }>()
 
 function recordFailedAccountProxy(proxyUrl: string, error: unknown, now: number): void {
-  const message = error instanceof Error ? error.message : String(error)
+  const message = errorMessage(error)
   if (
     !failedAccountProxyBackoff.has(proxyUrl) &&
     failedAccountProxyBackoff.size >= MAX_FAILED_PROXY_ENTRIES

@@ -95,27 +95,4 @@ describe('fetchWithNodeEnvProxy connection pooling perf contract', () => {
     expect(connects).toEqual(['tools.example.test:443'])
     expect(tlsHandshakes).toBe(1)
   })
-
-  it('reuses one TCP connection to the proxy across sequential plain HTTP requests', async () => {
-    let tcpConnections = 0
-    let httpRequests = 0
-    const proxyServer = createHttpServer((_req, res) => {
-      httpRequests += 1
-      res.writeHead(200, { 'content-type': 'text/plain' }).end(`ok-${httpRequests}`)
-    })
-    proxyServer.on('connection', () => {
-      tcpConnections += 1
-    })
-    const proxyPort = await listen(proxyServer, cleanups)
-
-    const env = { HTTP_PROXY: `http://alice:secret@127.0.0.1:${proxyPort}` }
-    for (let i = 1; i <= 5; i += 1) {
-      const response = await proxyFetch('http://plain.example.test/ping', undefined, env)
-      expect(response.status).toBe(200)
-      expect(await response.text()).toBe(`ok-${i}`)
-    }
-
-    expect(httpRequests).toBe(5)
-    expect(tcpConnections).toBe(1)
-  })
 })

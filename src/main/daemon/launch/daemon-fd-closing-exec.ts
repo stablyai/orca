@@ -1,5 +1,5 @@
 import { access, constants } from 'node:fs/promises'
-import { hasAppEnvironment } from '../../../shared/app-lifecycle/app-environment'
+import { hasAppEnvironment } from '#shared/app-lifecycle/app-environment'
 import {
   packagedLinuxProviderExecPath,
   resolveProviderExecPath

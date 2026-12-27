@@ -1,4 +1,4 @@
-import type { ConfirmationDialogContextValue } from '@/components/dismiss/confirmation/confirmation-dialog-context'
+import type { ConfirmationDialogContextValue } from '@/lib/confirmation/confirmation-dialog-context'
 import { confirmNativeChatCliForkQueuedPrompts } from '@/components/tab-bar/session-actions/native-chat-cli-fork-queued'
 import { claimNativeChatCliFork } from '@/components/tab-bar/session-actions/native-chat-cli-fork-pending'
 import { translate } from '@/i18n/i18n'
@@ -40,10 +40,13 @@ export function aiVaultSessionCliForkWorktreeId(
   if (!session.structuredSession || resume.disabled || !resume.worktreeId) {
     return null
   }
+  // A copy made through the chat is of what it runs now, never of a conversation it has left.
+  const copiesThroughChat =
+    agentForksThroughChat(session.agent) && session.structuredSession.agent === undefined
   const providerSession = getAiVaultAgentProviderSession(session)
   return providerSession &&
     isResumableTuiAgent(session.agent) &&
-    (agentForksThroughChat(session.agent) || getAgentForkArgv(session.agent, providerSession))
+    (copiesThroughChat || getAgentForkArgv(session.agent, providerSession))
     ? resume.worktreeId
     : null
 }

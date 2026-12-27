@@ -1,12 +1,12 @@
-import type { FolderWorkspace } from '../../shared/folder-workspaces/folder-workspace-types'
-import { getFolderSourceRepos } from '../../shared/folder-workspaces/folder-workspace-source-repos'
-import type { ProjectGroup } from '../../shared/project/groups/project-group-types'
-import type { Repo } from '../../shared/repository/repo-types'
+import type { FolderWorkspace } from '#shared/folder-workspaces/folder-workspace-types'
+import { getFolderSourceRepos } from '#shared/folder-workspaces/folder-workspace-source-repos'
+import type { ProjectGroup } from '#shared/project/groups/project-group-types'
+import type { Repo } from '#shared/repository/repo-types'
 import {
   folderWorkspaceKey,
   parseWorkspaceKey,
   type WorkspaceKey
-} from '../../shared/workspace/identity/workspace-scope'
+} from '#shared/workspace/identity/workspace-scope'
 import { getOptionalStringFlag } from '../arguments/flags'
 import { RuntimeClientError } from '../runtime/connection/types'
 import type { RuntimeClient } from '../runtime/client'
@@ -67,7 +67,7 @@ async function readFolderWorkspaceRepos(
     return undefined
   }
   const [folders, groups, repos] = await Promise.all([
-    client.call<{ folderWorkspaces: FolderWorkspace[] }>('folderWorkspace.list'),
+    client.call('folderWorkspace.list'),
     client.call<{ groups: ProjectGroup[] }>('projectGroup.list'),
     client.call<{ repos: Repo[] }>('repo.list', {})
   ])

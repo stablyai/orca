@@ -1,4 +1,4 @@
-import type { OrchestrationDb } from '../orchestration-db'
+import { OrchestrationStore } from '../orchestration-store'
 import type { DispatchBriefContext, DispatchBriefRowFields } from './dispatch-brief-record'
 import { isPlainRecord } from '../../../../../shared/validation/plain-record'
 
@@ -54,92 +54,68 @@ export function parseDispatchBriefContext(
   }
 }
 
-export function recordDispatchBriefContext(
-  this: OrchestrationDb,
-  dispatchId: string,
-  context: DispatchBriefContext
-): void {
-  const hasFields =
-    context.extraSpec !== undefined ||
-    context.taskSpecOverride !== undefined ||
-    context.baseDrift !== undefined ||
-    context.gateContext !== undefined ||
-    context.coordinatorHandle !== undefined ||
-    context.runsInAntigravity !== undefined
-  if (!hasFields) {
-    return
-  }
-  this.withoutWorkerStatusNotice(() => {
-    const existing = parseDispatchBriefContext(
-      this.getDispatchContextById(dispatchId)?.brief_context
-    )
-    const merged: DispatchBriefContext = { ...existing, ...context }
-    this.db
-      .prepare('UPDATE dispatch_contexts SET brief_context = ? WHERE id = ?')
-      .run(JSON.stringify(merged), dispatchId)
-  })
-}
-
-export function recordDispatchBriefFetched(
-  this: OrchestrationDb,
-  dispatchId: string,
-  at?: string
-): string {
-  const timestamp = at ?? new Date().toISOString()
-  this.withoutWorkerStatusNotice(() => {
-    this.db
-      .prepare(
-        'UPDATE dispatch_contexts SET brief_fetched_at = COALESCE(brief_fetched_at, ?) WHERE id = ?'
-      )
-      .run(timestamp, dispatchId)
-  })
-  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: SELECT of brief_fetched_at returns that single nullable TEXT column.
-  const row = this.db
-    .prepare('SELECT brief_fetched_at FROM dispatch_contexts WHERE id = ?')
-    .get(dispatchId) as { brief_fetched_at: string | null } | undefined
-  const fetchedAt = row?.brief_fetched_at ?? timestamp
-  const listeners = this.briefFetchedListeners.get(dispatchId)
-  if (listeners) {
-    for (const listener of listeners) {
-      listener(fetchedAt)
-    }
-  }
-  return fetchedAt
-}
-
-export function onDispatchBriefFetched(
-  this: OrchestrationDb,
-  dispatchId: string,
-  listener: (fetchedAt: string) => void
-): () => void {
-  let listeners = this.briefFetchedListeners.get(dispatchId)
-  if (!listeners) {
-    listeners = new Set()
-    this.briefFetchedListeners.set(dispatchId, listeners)
-  }
-  listeners.add(listener)
-  return () => {
-    const current = this.briefFetchedListeners.get(dispatchId)
-    if (!current) {
+export class DispatchBriefStore extends OrchestrationStore {
+  recordDispatchBriefContext(dispatchId: string, context: DispatchBriefContext): void {
+    const hasFields =
+      context.extraSpec !== undefined ||
+      context.taskSpecOverride !== undefined ||
+      context.baseDrift !== undefined ||
+      context.gateContext !== undefined ||
+      context.coordinatorHandle !== undefined ||
+      context.runsInAntigravity !== undefined
+    if (!hasFields) {
       return
     }
-    current.delete(listener)
-    if (current.size === 0) {
-      this.briefFetchedListeners.delete(dispatchId)
+    this.orchestration.withoutWorkerStatusNotice(() => {
+      const existing = parseDispatchBriefContext(
+        this.orchestration.dispatches.getDispatchContextById(dispatchId)?.brief_context
+      )
+      const merged: DispatchBriefContext = { ...existing, ...context }
+      this.db
+        .prepare('UPDATE dispatch_contexts SET brief_context = ? WHERE id = ?')
+        .run(JSON.stringify(merged), dispatchId)
+    })
+  }
+
+  recordDispatchBriefFetched(dispatchId: string, at?: string): string {
+    const timestamp = at ?? new Date().toISOString()
+    this.orchestration.withoutWorkerStatusNotice(() => {
+      this.db
+        .prepare(
+          'UPDATE dispatch_contexts SET brief_fetched_at = COALESCE(brief_fetched_at, ?) WHERE id = ?'
+        )
+        .run(timestamp, dispatchId)
+    })
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: SELECT of brief_fetched_at returns that single nullable TEXT column.
+    const row = this.db
+      .prepare('SELECT brief_fetched_at FROM dispatch_contexts WHERE id = ?')
+      .get(dispatchId) as { brief_fetched_at: string | null } | undefined
+    const fetchedAt = row?.brief_fetched_at ?? timestamp
+    const listeners = this.orchestration.briefFetchedListeners.get(dispatchId)
+    if (listeners) {
+      for (const listener of listeners) {
+        listener(fetchedAt)
+      }
+    }
+    return fetchedAt
+  }
+
+  onDispatchBriefFetched(dispatchId: string, listener: (fetchedAt: string) => void): () => void {
+    let listeners = this.orchestration.briefFetchedListeners.get(dispatchId)
+    if (!listeners) {
+      listeners = new Set()
+      this.orchestration.briefFetchedListeners.set(dispatchId, listeners)
+    }
+    listeners.add(listener)
+    return () => {
+      const current = this.orchestration.briefFetchedListeners.get(dispatchId)
+      if (!current) {
+        return
+      }
+      current.delete(listener)
+      if (current.size === 0) {
+        this.orchestration.briefFetchedListeners.delete(dispatchId)
+      }
     }
   }
-}
-
-export type DispatchBriefMethods = {
-  recordDispatchBriefContext: typeof recordDispatchBriefContext
-  recordDispatchBriefFetched: typeof recordDispatchBriefFetched
-  onDispatchBriefFetched: typeof onDispatchBriefFetched
-}
-
-export function attachDispatchBrief(ctor: { prototype: object }): void {
-  Object.assign(ctor.prototype, {
-    recordDispatchBriefContext,
-    recordDispatchBriefFetched,
-    onDispatchBriefFetched
-  })
 }
