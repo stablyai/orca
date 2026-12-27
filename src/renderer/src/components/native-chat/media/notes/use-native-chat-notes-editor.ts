@@ -84,7 +84,8 @@ export function useNativeChatNotesEditor(initial: {
 
   const editing = editingId ? (notes.find((note) => note.id === editingId) ?? null) : null
   const text = draftText.trim()
-  const hasUnadded = edited && text !== ''
+  // Compared, not only edited: Undo can bring back the very words in the field.
+  const hasUnadded = edited && text !== '' && text !== editing?.text.trim()
 
   const closeEditor = useCallback(() => {
     setPending(null)
