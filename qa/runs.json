@@ -1,12 +1,7 @@
 [
     {
-        "name": "agent-homes-fix",
-        "sha": "7192373503beb6b9dabd428452622cfee26a4519",
-        "plain": true
-    },
-    {
-        "name": "agent-homes-main",
-        "sha": "d8f38ced90fac2c55af6ff963c508f3089d3099d",
+        "name": "mm-guard",
+        "sha": "bee43ca87043a28b5f5a1f1c5d445c33a449012d",
         "plain": true
     }
 ]
