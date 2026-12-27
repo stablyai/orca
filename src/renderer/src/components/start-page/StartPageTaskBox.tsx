@@ -1,4 +1,4 @@
-import { useMemo } from 'react'
+import { useCallback, useMemo } from 'react'
 import type { StartPageTaskBoxProps } from '@/lib/workspace/creation/start-page-composer-props'
 import { LaunchPromptComposer } from '@/components/agent/AgentLaunchPromptComposer'
 import { useTranslate } from '@/i18n/use-translate'
@@ -24,6 +24,7 @@ export function StartPageTaskBox({
     () => ({ agent: agentPicker, source, primary, onEscape: escapeStartPage }),
     [agentPicker, primary, source]
   )
+  const captureLaunch = useCallback(() => onSend, [onSend])
   return (
     <LaunchPromptComposer
       scopeKey={draftScopeKey}
@@ -45,7 +46,7 @@ export function StartPageTaskBox({
       }
       toolbar={toolbar}
       composerRef={handle}
-      captureLaunch={useCallback(() => onSend, [onSend])}
+      captureLaunch={captureLaunch}
     />
   )
 }
