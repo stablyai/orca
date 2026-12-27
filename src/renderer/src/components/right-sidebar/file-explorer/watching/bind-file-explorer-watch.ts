@@ -31,6 +31,7 @@ type WatchBindingParams = Pick<
   | 'getCacheOwner'
   | 'getLoadSession'
   | 'hasUnverifiedRestore'
+  | 'markDirsStale'
   | 'invalidateDirLoads'
   | 'isDirLoadOutstanding'
   | 'subscribeRestoreSettled'
@@ -53,6 +54,7 @@ export function bindFileExplorerWatch({
   getCacheOwner,
   getLoadSession,
   hasUnverifiedRestore,
+  markDirsStale,
   invalidateDirLoads,
   isDirLoadOutstanding,
   subscribeRestoreSettled,
@@ -155,6 +157,7 @@ export function bindFileExplorerWatch({
         refreshTree: () => {
           needsFullRefresh = true
         },
+        markDirsStale,
         invalidateDirLoads,
         cancelDirRefreshes: scheduler.cancelSubtrees,
         isDirLoadOutstanding
@@ -307,6 +310,7 @@ export function bindFileExplorerWatch({
           setSelectedPath,
           refreshDir: () => {},
           refreshTree: () => {},
+          markDirsStale,
           invalidateDirLoads,
           isDirLoadOutstanding
         })

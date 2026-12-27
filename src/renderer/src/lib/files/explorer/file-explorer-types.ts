@@ -27,6 +27,8 @@ export type TreeNode = {
   relativePath: string
   isDirectory: boolean
   isSymlink?: boolean
+  /** Shared by row copies until a new host listing replaces the target. */
+  symlinkTarget?: { path: string }
   /** Inferred from an opened link, not the parent's latest host listing. */
   isDirectoryFromOpenedLink?: boolean
   depth: number
@@ -95,6 +97,7 @@ export type UseFileExplorerTreeResult = {
   loadMoreDir: (dirPath: string) => Promise<void>
   /** True while a dir's cached listing predates the last full refresh that skipped it. */
   isDirStale: (dirPath: string) => boolean
+  markDirsStale: (paths: string[]) => void
   resetAndLoad: (options?: { wakeWslDistro?: boolean }) => void
   /** The workspace and policy dirCache was listed for; kept across root failures. */
   getCacheOwner: () => FileExplorerTreeOwner | null

@@ -217,6 +217,14 @@ export function useFileExplorerTree(
     updateLoadingDirPaths
   })
 
+  const markDirsStale = useCallback((paths: string[]) => {
+    // A read already in flight must not clear a newer invalidation on a hidden folder.
+    refreshGenerationRef.current++
+    for (const path of paths) {
+      staleDirsRef.current.add(path)
+    }
+  }, [])
+
   const isDirStale = useCallback((dirPath: string) => staleDirsRef.current.has(dirPath), [])
 
   const rootCache = worktreePath ? dirCache[worktreePath] : undefined
@@ -288,6 +296,7 @@ export function useFileExplorerTree(
     refreshReopenedDirs,
     loadMoreDir,
     isDirStale,
+    markDirsStale,
     resetAndLoad,
     getCacheOwner,
     getLoadSession,

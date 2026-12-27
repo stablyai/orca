@@ -65,6 +65,7 @@ export type UseFileExplorerWatchParams = {
   getCacheOwner: () => FileExplorerTreeOwner | null
   getLoadSession: () => number
   hasUnverifiedRestore: () => boolean
+  markDirsStale: (paths: string[]) => void
   invalidateDirLoads: (roots: ReadonlySet<string>) => readonly string[]
   isDirLoadOutstanding: (dirPath: string) => boolean
   subscribeRestoreSettled: (listener: () => void) => () => void
@@ -88,6 +89,7 @@ export function useFileExplorerWatch({
   getCacheOwner,
   getLoadSession,
   hasUnverifiedRestore,
+  markDirsStale,
   invalidateDirLoads,
   isDirLoadOutstanding,
   subscribeRestoreSettled,
@@ -194,6 +196,7 @@ export function useFileExplorerWatch({
       getCacheOwner,
       getLoadSession,
       hasUnverifiedRestore,
+      markDirsStale,
       invalidateDirLoads,
       isDirLoadOutstanding,
       subscribeRestoreSettled,
@@ -229,6 +232,7 @@ export function useFileExplorerWatch({
     getCacheOwner,
     getLoadSession,
     hasUnverifiedRestore,
+    markDirsStale,
     invalidateDirLoads,
     isDirLoadOutstanding,
     subscribeRestoreSettled,
