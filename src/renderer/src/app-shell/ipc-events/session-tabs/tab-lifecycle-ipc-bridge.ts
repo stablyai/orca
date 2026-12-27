@@ -1,5 +1,7 @@
+import { createNonSecureContextUuid } from '#shared/identifiers/non-secure-context-uuid'
 import { resolveBrowserWorkspaceOwner } from '@/lib/browser/workspace/browser-workspace-source-resolution'
 import { getResolvedExecutionHostIdForWorktree } from '@/lib/workspace/ownership/resolved-worktree-execution-host'
+import { workspaceOwnerKeys } from '@/lib/workspace/ownership/worktree-runtime-owner-state'
 import { useAppStore } from '@/store/index'
 import { subscribeAppStoreKeys } from '@/store/use-app-store-keys'
 import { dispatchWorkspaceTabCommand } from '@/lib/workspace/tabs/workspace-tab-commands'
@@ -27,14 +29,36 @@ function isCurrentWorkspaceSource(browserPageId: string, worktreeId: string): bo
   return getResolvedExecutionHostIdForWorktree(state, worktreeId) !== null
 }
 
+// Echo an opaque selection token through main. Catalog hydration can change the effective
+// owner without changing either selection field, and switching away and back must expire old keys.
+function mirrorWorkspaceSelection(unsubs: (() => void)[]): () => string | null {
+  const report = window.api.ui.setWorkspaceShortcutGeneration
+  let generation: string | null = null
+  let selection: string | undefined
+  const sync = (): void => {
+    const state = useAppStore.getState()
+    const id = state.activeWorktreeId
+    const enabled = id && Object.keys(state.keybindings).some((key) => key.startsWith('workspace.'))
+    const host = enabled ? getResolvedExecutionHostIdForWorktree(state, id) : null
+    const next = host ? JSON.stringify([id, state.activeWorkspaceExecutionHostId, host]) : undefined
+    if (next !== selection) {
+      selection = next
+      generation = next ? createNonSecureContextUuid() : null
+      report(generation)
+    }
+  }
+  sync()
+  unsubs.push(subscribeAppStoreKeys([...workspaceOwnerKeys, 'keybindings'], sync), () => {
+    if (generation) {
+      report(null)
+    }
+  })
+  return () => generation
+}
+
 export function registerTabLifecycleIpcBridge(unsubs: (() => void)[]): void {
-  // Main knows the page and worktree but not its host. Only trust the selected copy if
-  // selection has been stable since dispatch. A same-millisecond switch is ambiguous.
-  let selectionChangedAt = 0
+  const currentGeneration = mirrorWorkspaceSelection(unsubs)
   unsubs.push(
-    subscribeAppStoreKeys(['activeWorktreeId', 'activeWorkspaceExecutionHostId'], () => {
-      selectionChangedAt = Date.now()
-    }),
     // Why: main hands back keys it took (a focused page's tab chords, chords a plugin claims) to run
     // through the same app shortcut owners a key pressed in Orca's own UI reaches.
     window.api.ui.onBrowserPageTabShortcut((input) => {
@@ -44,8 +68,8 @@ export function registerTabLifecycleIpcBridge(unsubs: (() => void)[]): void {
       const source = input.workspaceSource
       // Unscoped or stale replays can still belong to a tab or plugin on the same chord.
       const workspaceReplayBlocked =
-        !source ||
-        source.sentAt <= selectionChangedAt ||
+        !source?.generation ||
+        source.generation !== currentGeneration() ||
         !isCurrentWorkspaceSource(source.browserPageId, source.worktreeId)
       replayAppKeyDown(
         Object.assign(

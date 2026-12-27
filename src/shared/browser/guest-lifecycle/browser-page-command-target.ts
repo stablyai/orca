@@ -24,7 +24,7 @@ export type BrowserPageTabShortcut = Pick<
 > & {
   pluginCommand?: ClaimedPluginCommand
   /** A workspace action may only run if its source page still belongs to the current selection. */
-  workspaceSource?: BrowserPageCommandTarget & { worktreeId: string; sentAt: number }
+  workspaceSource?: BrowserPageCommandTarget & { worktreeId: string; generation: string }
 }
 
 export function replayableShortcut(input: BrowserPageTabShortcut): BrowserPageTabShortcut {
