@@ -1,11 +1,17 @@
 import type { ClassifiedError } from '#shared/errors/classified-error'
+import { classifyGitHubUnavailable } from '#shared/github/api/api-availability'
 import { classifiedCodeHostError as classified } from '#shared/source-control/code-host-failure-copy'
 
 export function classifyGhError(stderr: string): ClassifiedError {
   const s = stderr.toLowerCase()
   const trimmed = stderr.trim()
+  const unavailable = classifyGitHubUnavailable(stderr)
   // Rate limits also carry HTTP 403; classify them before permission failures.
-  if (s.includes('rate limit')) {
+  if (
+    unavailable === 'rate_limited' ||
+    ((s.includes('http 403') || s.includes('http 429')) && s.includes('retry-after')) ||
+    s.includes('you have triggered an abuse')
+  ) {
     return classified('rate_limited', 'github.rateLimited')
   }
   if (s.includes('http 403') || s.includes('resource not accessible')) {
@@ -20,12 +26,7 @@ export function classifyGhError(stderr: string): ClassifiedError {
   if (s.includes('http 422') || s.includes('validation failed')) {
     return classified('validation_error', 'invalidUpdate', trimmed)
   }
-  if (
-    s.includes('timeout') ||
-    s.includes('no such host') ||
-    s.includes('network') ||
-    s.includes('could not resolve host')
-  ) {
+  if (unavailable === 'network') {
     return classified('network_error', 'networkError')
   }
   return classified('unknown', 'issueUpdateFailed', trimmed)
