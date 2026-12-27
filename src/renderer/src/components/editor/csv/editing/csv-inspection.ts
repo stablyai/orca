@@ -47,12 +47,14 @@ function compareExactly(a: string, b: string): number {
 function compareNumericColumn(
   rows: readonly string[][],
   column: number,
-  collator: Intl.Collator
+  collator: Intl.Collator,
+  delimiter?: string
 ): ((a: number, b: number) => number) | null {
   const units = new Set<string>()
   const values = rows.map((row, index) => {
     const cell = index === 0 ? '' : (row[column] ?? '').trim()
-    const number = csvNumber(cell)
+    // Files separated by semicolons write decimals with a comma.
+    const number = delimiter === ';' && cell.includes(',') ? null : csvNumber(cell)
     if (number?.unit) {
       units.add(number.unit)
     }
@@ -88,7 +90,8 @@ export function csvInspectionRows(
   rows: readonly string[][],
   filter: string,
   sort: CsvInspectionSort | null,
-  intlLocale?: string
+  intlLocale?: string,
+  delimiter?: string
 ): number[] | null {
   if (!filter && !sort) {
     return null
@@ -102,7 +105,7 @@ export function csvInspectionRows(
   }
   if (sort) {
     const collator = uiCollator(NUMERIC_COLLATION, intlLocale)
-    const compareNumbers = compareNumericColumn(rows, sort.column, collator)
+    const compareNumbers = compareNumericColumn(rows, sort.column, collator, delimiter)
     const direction = sort.direction === 'ascending' ? 1 : -1
     result.sort(
       (a, b) =>
