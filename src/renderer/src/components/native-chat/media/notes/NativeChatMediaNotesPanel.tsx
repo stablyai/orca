@@ -3,11 +3,8 @@ import { Check, ChevronDown, PanelRightClose, Trash2, X } from 'lucide-react'
 import { cn } from '@/lib/class-names'
 import { Button } from '@/components/ui/button'
 import { isImeCompositionKeyDown } from '@/lib/text-input/ime/ime-composition-keyboard-event'
-
-/** The panel's error line, focused when a hand-off fails. */
-export const NATIVE_CHAT_NOTES_ERROR_ID = 'native-chat-notes-error'
 import { isMacPlatform } from '@/lib/keyboard/native-chat-shortcut'
-import { notesCloseHint, notesStatusText } from './native-chat-notes-reasons'
+import { notesCloseHint } from './native-chat-notes-reasons'
 import { useTranslate } from '@/i18n/use-translate'
 import {
   formatNativeChatNoteTime,
@@ -15,7 +12,7 @@ import {
   type NativeChatMediaNote,
   type NativeChatNoteTimeDigits
 } from './native-chat-media-notes'
-import type { NativeChatNotesEditor, NativeChatNotesStatus } from './use-native-chat-notes-editor'
+import type { NativeChatNotesEditor } from './use-native-chat-notes-editor'
 
 /** The note editor shows its length from here on. */
 const NOTE_TEXT_WARN = NATIVE_CHAT_NOTE_TEXT_MAX - 200
@@ -27,7 +24,6 @@ export function NativeChatMediaNotesPanel({
   narrow,
   videoContext,
   compact = false,
-  keepRemovalNotice = false,
   placementReason,
   onHide,
   onEditorClosed
@@ -39,20 +35,16 @@ export function NativeChatMediaNotesPanel({
   videoContext?: 'chat' | 'tab'
   /** Slimmer, beside a video in a mid-width window. */
   compact?: boolean
-  keepRemovalNotice?: boolean
   placementReason?: string
   onHide: () => void
   /** Focus goes back to the media once the editor closes. */
   onEditorClosed: () => void
 }): React.JSX.Element {
   const t = useTranslate()
-  const { notes, pending, editing, status, removedCount: count } = editor
-  const showUndo = editor.canApplyRemovalUndo && (keepRemovalNotice || status?.kind === 'removed')
+  const { notes, pending, editing, status } = editor
   const HideIcon = videoContext === 'tab' ? (narrow ? ChevronDown : PanelRightClose) : X
-  // A failed Close says how to recover even when the only note is still being typed.
-  const recovering = status?.kind === 'error' && Boolean(status.copy)
   const closeHint =
-    (notes.length || recovering) && videoContext !== 'tab'
+    (notes.length || editor.hasUnadded) && videoContext !== 'tab'
       ? notesCloseHint(t, videoContext, status)
       : null
   const title = t('components.native-chat.notes.title', 'Notes')
@@ -133,34 +125,6 @@ export function NativeChatMediaNotesPanel({
         ) : null}
         {editor.confirmClear ? <ConfirmClear editor={editor} onCleared={onEditorClosed} /> : null}
       </div>
-      {(status && status.kind !== 'removed') || showUndo ? (
-        <div
-          // An error takes focus when it appears (a failed hand-off), so it is heard and seen.
-          role={status?.kind === 'error' ? 'alert' : 'status'}
-          id={status?.kind === 'error' ? NATIVE_CHAT_NOTES_ERROR_ID : undefined}
-          tabIndex={status?.kind === 'error' ? -1 : undefined}
-          className={cn(
-            // Focused by code so it is heard (role alert), and seen: the outline is drawn inside the
-            // line, rounded, so it stays within the card's rounded corners.
-            'flex shrink-0 flex-wrap items-center gap-2 border-t border-media-paper-border px-3.5 py-1.5 text-xs outline-none focus-visible:rounded-lg focus-visible:outline-2 focus-visible:-outline-offset-4 focus-visible:outline-media-note',
-            status?.kind === 'error' || status?.kind === 'frame-limit' ? 'text-destructive' : ''
-          )}
-        >
-          <span className="grow basis-40">
-            {status?.kind === 'error' && status.asking
-              ? t('components.native-chat.notes.discardAll', 'Discard your notes?')
-              : notesStatusText(t, status, count, videoContext === 'tab')}
-          </span>
-          {showUndo ? (
-            <Button type="button" variant="media-paper-ghost" size="xs" onClick={editor.undo}>
-              {t('components.native-chat.notes.undo', 'Undo')}
-            </Button>
-          ) : null}
-          {status?.kind === 'error' && status.discard ? (
-            <NotesErrorActions editor={editor} status={status} onDiscard={status.discard} />
-          ) : null}
-        </div>
-      ) : null}
       {placementReason || closeHint || (hint && (pending || notes.length > 0)) ? (
         <p className="shrink-0 border-t border-media-paper-border px-3.5 py-2 text-xs text-media-paper-muted">
           {placementReason ? <span role="status">{placementReason}</span> : hint}
@@ -168,63 +132,6 @@ export function NativeChatMediaNotesPanel({
         </p>
       ) : null}
     </section>
-  )
-}
-
-/** Discard closes without these notes, the only way they are dropped, so Copy notes sits beside it
- *  and it asks once. Both wait while Close is adding them again (still focusable). */
-function NotesErrorActions({
-  editor,
-  status,
-  onDiscard
-}: {
-  editor: NativeChatNotesEditor
-  status: Extract<NativeChatNotesStatus, { kind: 'error' }>
-  onDiscard: () => void
-}): React.JSX.Element {
-  const t = useTranslate()
-  const asking = status.asking === true
-  const discard = useRef<HTMLButtonElement>(null)
-  const keep = useRef<HTMLButtonElement>(null)
-  const asked = useRef(false)
-  useEffect(() => {
-    if (asking) {
-      keep.current?.focus()
-    } else if (asked.current) {
-      discard.current?.focus()
-    }
-    asked.current = asking
-  }, [asking])
-  return (
-    // Short of 10rem they wrap below the text, labels in line with it (-ml-2: padding).
-    <span className="-ml-2 flex shrink-0 gap-1">
-      {status.copy && !asking ? (
-        <Button type="button" variant="media-paper-ghost" size="xs" onClick={status.copy}>
-          {t('components.native-chat.notes.copyNotes', 'Copy notes')}
-        </Button>
-      ) : null}
-      <Button
-        ref={discard}
-        type="button"
-        variant="media-paper-ghost"
-        size="xs"
-        aria-disabled={editor.locked || undefined}
-        onClick={() => (asking ? onDiscard() : editor.setStatus({ ...status, asking: true }))}
-      >
-        {t('components.native-chat.notes.discard', 'Discard')}
-      </Button>
-      {asking ? (
-        <Button
-          ref={keep}
-          type="button"
-          variant="media-paper-ghost"
-          size="xs"
-          onClick={() => editor.setStatus({ ...status, asking: false })}
-        >
-          {t('components.native-chat.notes.keep', 'Keep')}
-        </Button>
-      ) : null}
-    </span>
   )
 }
 
