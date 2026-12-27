@@ -8,13 +8,18 @@ const names = ['New bot', 'Ops $HOME `echo X`', '@ops', 'a\\b', "it's"]
 
 // The argv sh hands `orca` for a pasted command line.
 function shArgv(commandLine: string): string[] {
-  const out = spawnSync('/bin/sh', ['-c', `orca() { printf '%s\\n' "$@"; }; ${commandLine}`], {
+  const out = spawnSync('/bin/sh', ['-c', `orca() { printf '%s\\000' "$@"; }; ${commandLine}`], {
     encoding: 'utf8'
   })
-  return out.stdout.split('\n').slice(0, -1)
+  return out.stdout.split('\0').slice(0, -1)
 }
 
-describe.skipIf(process.platform === 'win32')('bot names in pasted commands', () => {
+describe.skipIf(process.platform === 'win32')('names in pasted commands', () => {
+  it('keeps a backslash and line break in a paired server name', () => {
+    const name = 'Kitchen\\\nDesk'
+    expect(shArgv(`orca --on ${quotePosixDoubleQuotedUnlessPlain(name)}`)).toEqual(['--on', name])
+  })
+
   it.each(names)('keeps %s one literal argument', (name) => {
     expect(shArgv(`orca --bot ${quotePosixDoubleQuotedUnlessPlain(name)}`)).toEqual(['--bot', name])
     expect(shArgv(`orca --to ${botAddressArgument(name)}`)).toEqual(['--to', `bot:${name}`])

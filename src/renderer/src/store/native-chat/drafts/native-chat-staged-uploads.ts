@@ -4,7 +4,11 @@ import type { AgentSessionAttachmentUploadProgressEvent } from '../../../../../s
 import { extractIpcErrorMessage } from '@/runtime/errors/ipc-error'
 import type { NativeChatRuntimeSessionAttachmentOwner } from '@/store/native-chat/attachments/native-chat-attachment-owner'
 import type { StagedInput, StagedUploadPrepareControls } from './native-chat-staged-upload-queue'
-import { abortStagedUploadRequests, runWithUploadSlot } from './native-chat-staged-upload-queue'
+import {
+  abortStagedUploadRequests,
+  runWithUploadSlot,
+  stagedUploadDistroFor
+} from './native-chat-staged-upload-queue'
 import * as failure from './native-chat-staged-upload-failure'
 import { stagedUploadTelemetry } from '@/diagnostics/telemetry/remote-outcome-telemetry'
 
@@ -114,7 +118,10 @@ async function startUploadsForOwner(
   const uploader =
     await import('@/store/native-chat/attachments/native-chat-session-attachment-upload')
   await failure.loadNativeChatStagedUploadHostWait()
-  const prepared = await uploader.prepareNativeChatSessionAttachmentUpload(owner)
+  const [prepared, distroFor] = await Promise.all([
+    uploader.prepareNativeChatSessionAttachmentUpload(owner),
+    stagedUploadDistroFor(paths)
+  ])
   if (!prepared.ok) {
     return prepared
   }
@@ -142,7 +149,7 @@ async function startUploadsForOwner(
       a?.delete(requestId)
       void (!a?.size && current().activeRequests.delete(source))
     }
-    const saved = runWithUploadSlot(target.environmentId, requestId, () =>
+    const saved = runWithUploadSlot(target.environmentId, requestId, distroFor(source), () =>
       uploader.uploadNativeChatSessionAttachmentPaths([source], target, requestId)
     ).then(
       (res) => {

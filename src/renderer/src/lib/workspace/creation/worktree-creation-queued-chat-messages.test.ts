@@ -32,7 +32,10 @@ import {
   type PendingWorktreeCreation,
   type WorktreeCreationRequest
 } from './pending-worktree-creation'
-import { capturePendingCreationQueuedChatMessages } from './worktree-creation-queued-chat-messages'
+import {
+  batchPendingChatMessages,
+  capturePendingCreationQueuedChatMessages
+} from './worktree-creation-queued-chat-messages'
 import { retryBackgroundWorktreeCreation } from './worktree-creation-flow'
 
 // The host refuses to open the chat, as a layout refusal does.
@@ -166,6 +169,52 @@ describe('messages queued while a worktree is created', () => {
     // Every step after the first message settles is a microtask; one macrotask turn covers them.
     await new Promise((resolve) => setTimeout(resolve, 0))
     expect(readNativeChatComposerDraft(removed).text).toBe('')
+  })
+
+  it('keep picture numbers and the selected audio occurrence when joined into one message', () => {
+    const image = (id: string) => ({ id, path: `/tmp/${id}.png` })
+    const clip = { path: '/client/a.wav', token: '@/client/a.wav' }
+    const last = '@/client/a.wav [Image #6] @/client/a.wav'
+    const batched = batchPendingChatMessages({
+      creationId: 'creation-pictures',
+      phase: 'creating',
+      status: 'creating',
+      startedAt: 0,
+      indeterminate: false,
+      loaderVisible: true,
+      heldChatMessage: 'A [Image #1]',
+      heldChatAttachments: [image('a')],
+      queuedChatMessages: [
+        { id: 'q1', text: 'B [Image #2] [Image #1]', attachments: [image('b'), image('c')] },
+        { id: 'q2', text: 'no picture [Image #1]' },
+        { id: 'q3', text: 'D [Image #1]', attachments: [image('d')] },
+        {
+          id: 'q4',
+          text: last,
+          attachments: ['e', 'f', 'g', 'h', 'i', 'j'].map(image),
+          pickedAudio: [{ ...clip, start: last.lastIndexOf(clip.token), end: last.length }]
+        }
+      ],
+      request: {
+        repoId: 'repo-1',
+        name: 'feature',
+        setupDecision: 'skip',
+        agent: 'claude',
+        pendingFirstAgentMessageRename: false,
+        note: '',
+        startupPlan: null,
+        quickPrompt: '',
+        quickTelemetry: null
+      }
+    })
+    const expected =
+      'A [Image #1]\n\nB [Image #3] [Image #2]\n\nno picture [Image #1]\n\nD [Image #4]\n\n' +
+      '@/client/a.wav [Image #10] @/client/a.wav'
+    expect(batched?.heldChatMessage).toBe(expected)
+    expect(batched?.heldChatAttachments?.map(({ id }) => id)).toEqual('abcdefghij'.split(''))
+    expect(batched?.heldChatAudio).toEqual([
+      { ...clip, start: expected.lastIndexOf(clip.token), end: expected.length }
+    ])
   })
 })
 

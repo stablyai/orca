@@ -27,6 +27,7 @@ import {
   MAX_SKILL_REFS,
   structuredAgentSessionBlocksTooLarge
 } from '#shared/rpc-contract/structured-agent-session/structured-agent-session-message-params'
+import { offsetSentImagePromptMarkers } from '#shared/native-chat/transcript/images/native-chat-sent-image-prompt-markers'
 import {
   pendingCreationHeldChatMessage,
   type PendingQueuedChatMessage,
@@ -90,24 +91,34 @@ export function batchPendingChatMessages(
   if (first === null) {
     return pending
   }
-  let text = first
+  const attachments = [...(pending.heldChatAttachments ?? [])]
   const audio = [...(pending.heldChatAudio ?? [])]
+  let text = first
   for (const message of queued) {
-    if (message.text) {
-      if (text) {
-        text += '\n\n'
-      }
-      const offset = text.length
-      for (const span of message.pickedAudio ?? []) {
+    const images = message.attachments ?? []
+    if (text && message.text) {
+      text += '\n\n'
+    }
+    // Picks are in source order. Growing [Image #9] to [Image #10] moves only later picks.
+    const picks = message.pickedAudio ?? []
+    let next = 0
+    let offset = text.length
+    const appendAudioBefore = (position: number, delta = 0): void => {
+      while (next < picks.length && picks[next].start < position) {
+        const span = picks[next++]
         audio.push({ ...span, start: offset + span.start, end: offset + span.end })
       }
-      text += message.text
+      offset += delta
     }
+    text += offsetSentImagePromptMarkers(
+      message.text,
+      images.length,
+      attachments.length,
+      appendAudioBefore
+    )
+    appendAudioBefore(message.text.length)
+    attachments.push(...images)
   }
-  const attachments = [
-    ...(pending.heldChatAttachments ?? []),
-    ...queued.flatMap((message) => message.attachments ?? [])
-  ]
   const skills = [
     ...(pending.heldChatSkills ?? []),
     ...queued.flatMap((message) => message.skills ?? [])

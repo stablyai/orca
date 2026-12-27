@@ -8851,7 +8851,8 @@
       "answer": "Ответить…",
       "changed": "Запрос изменился до отправки ответа. Проверьте ещё раз.",
       "alreadySent": "Уже отправлено.",
-      "questionWithCount": "{{question}} · вопросов: {{count}}"
+      "questionWithCount": "{{question}} · вопросов: {{count}}",
+      "outsideSandbox": "Выполняется вне песочницы"
     },
     "waits": {
       "cancel": "Отмена",

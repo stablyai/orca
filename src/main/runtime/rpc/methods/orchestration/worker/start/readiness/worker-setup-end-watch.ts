@@ -153,7 +153,7 @@ function holdUntilHandOff(
   signal.addEventListener('abort', () => resolve(false), { once: true, signal: stop.signal })
   // An exit is the readiness wait's to report. Why outlivesRenderer: a window closing or reloading
   // must not read as the wrapper handing over; a failed exit wait keeps the hold.
-  runtime
+  runtime.parts.input
     .waitForTerminal(terminalHandle, {
       condition: 'exit',
       signal: stop.signal,
