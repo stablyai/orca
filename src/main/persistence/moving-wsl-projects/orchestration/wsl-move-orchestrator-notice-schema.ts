@@ -3,7 +3,7 @@ import { z } from 'zod'
 import {
   WSL_MOVE_NOTICE_SKIPPED_MAX,
   WSL_MOVE_NOTICE_SKIPPED_REASONS
-} from '../../../../shared/wsl-move/wsl-move-orchestrator-types'
+} from '#shared/wsl-move/wsl-move-orchestrator-types'
 
 /** Built inside the lazy schemas that use it. */
 export const parkReason = () =>

@@ -5,16 +5,16 @@
  * the user. A finished move's distro is checked for being unregistered or replaced. It never moves
  * anything itself; the driver and its journal own every move.
  */
-import type { WslMovePreview, WslMoveResult } from '../../../shared/wsl-move/wsl-move-driver-types'
+import type { WslMovePreview, WslMoveResult } from '#shared/wsl-move/wsl-move-driver-types'
 import type { WslMoveOrchestratorPorts } from './orchestration/wsl-move-orchestrator-ports'
 import { runWslMoveOrchestratorStep } from './orchestration/wsl-move-orchestrator-step'
-import { wslMoveJournalKey } from '../../../shared/wsl-move/wsl-move-cutover'
+import { wslMoveJournalKey } from '#shared/wsl-move/wsl-move-cutover'
 import type {
   WslMoveOrchestratorDeclineCause,
   WslMoveOrchestratorRecord,
   WslMoveOrchestratorTrigger,
   WslMoveOrchestratorUserAction
-} from '../../../shared/wsl-move/wsl-move-orchestrator-types'
+} from '#shared/wsl-move/wsl-move-orchestrator-types'
 import { newWslMoveOrchestratorRecord } from './orchestration/wsl-move-orchestrator-transitions'
 import {
   sameWslMoveOrchestratorRecord,

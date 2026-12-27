@@ -16,17 +16,17 @@ export function nativeChatNoticeCopy(t: Translate) {
   }
 }
 
-/** "Context compacted", with the sizes the provider reported when it reported any. */
-export function nativeChatCompactionLabel(
+/** "Context compacted", and the sizes the provider reported when it reported any. */
+export function nativeChatCompactionWords(
   tokens: AgentSessionCompactionTokens,
   t: Translate
-): string {
+): { label: string; sizes?: string } {
   const label = tokens.idle
     ? t('chat.notice.idleCompaction', 'Context compacted while idle')
     : t('chat.notice.compaction', 'Context compacted')
   const sizes = nativeChatCompactionSizes(tokens)
   if (!sizes) {
-    return label
+    return { label }
   }
   const { values } = sizes
   const text =
@@ -35,7 +35,7 @@ export function nativeChatCompactionLabel(
       : sizes.copy === 'tokensBefore'
         ? t('chat.notice.compactionTokensBefore', 'from {{before}} tokens', values)
         : t('chat.notice.compactionTokensAfter', 'now {{after}} tokens', values)
-  return `${label} · ${text}`
+  return { label, sizes: text }
 }
 
 export function nativeChatHostStatusCopy(t: Translate) {

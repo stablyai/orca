@@ -43,7 +43,7 @@ export async function peekMigratedPaneRestoreCwd(
   let cwd: string | null
   try {
     cwd =
-      store?.parts?.orcadBlobInstalls?.peekOrcadMigrationTerminalRestoreHint?.(
+      store?.parts.orcadBlobInstalls?.peekOrcadMigrationTerminalRestoreHint?.(
         paneKey,
         workspace.id
       ) ?? null
@@ -62,7 +62,7 @@ export function consumeMigratedPaneRestoreHint(
   paneKey: string
 ): void {
   try {
-    store?.parts?.orcadBlobInstalls?.consumeOrcadMigrationTerminalRestoreHint?.(paneKey)
+    store?.parts.orcadBlobInstalls?.consumeOrcadMigrationTerminalRestoreHint?.(paneKey)
   } catch (error) {
     console.warn('[terminal-create] restore hint not consumed:', error)
   }

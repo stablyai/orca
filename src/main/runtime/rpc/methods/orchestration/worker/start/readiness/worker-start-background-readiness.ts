@@ -216,7 +216,8 @@ async function watch(
             AbortSignal.any([signal, checked.signal, clock.expired, quiet.signal])
           )
           const gone =
-            !(await readLeftOpenHold(start)) && !(await stillBlocked(runtime, terminalHandle))
+            !(await readLeftOpenHold(start)) &&
+            !(await stillBlocked(runtime.parts.input, terminalHandle))
           if (gone) {
             checked.abort()
           }

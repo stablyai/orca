@@ -252,6 +252,10 @@ const READ_TOOLS: ReadonlySet<string> = new Set([
   'ToolSearch'
 ])
 
+/** Orca's own in-session server, whose one tool saves a suggestion without a shell. */
+export const LOOK_AROUND_SUGGEST_SERVER = 'orca-suggestions'
+export const LOOK_AROUND_SUGGEST_TOOL = `mcp__${LOOK_AROUND_SUGGEST_SERVER}__suggest`
+
 /** Claude's shell tools; PowerShell is Claude Code's shell on Windows. */
 const SHELL_TOOLS: ReadonlyMap<string, LookAroundShell> = new Map([
   ['Bash', 'bash'],
@@ -289,14 +293,14 @@ export function lookAroundShellDecision(
 /** Claude's PreToolUse answer: an explicit allow, so a read never waits on a prompt nobody sees;
  *  a refusal names what was refused, so the model doesn't retry variants of it. */
 export function lookAroundToolDecision(toolName: string, input: unknown): LookAroundToolDecision {
-  if (READ_TOOLS.has(toolName)) {
+  if (READ_TOOLS.has(toolName) || toolName === LOOK_AROUND_SUGGEST_TOOL) {
     return { decision: 'allow' }
   }
   const shell = SHELL_TOOLS.get(toolName)
   if (shell && typeof input === 'object' && input !== null && 'command' in input) {
     return lookAroundShellDecision(input.command, [shell])
   }
-  // MCP tools, writes, web fetches, subagents and anything new.
+  // Other MCP tools, writes, web fetches, subagents and anything new.
   return {
     decision: 'deny',
     reason: `Looking around can only read: the ${toolName} tool isn't allowed. Reads run through Read, Grep, Glob, Bash or PowerShell; suggest anything else as a next step instead.`

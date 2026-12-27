@@ -1,20 +1,20 @@
-import { physicalWorkspaceOf } from '../../../shared/workspace/identity/person-workspace-key'
-import { resolveQualifiedFolderWorkspaceResult } from '../../../shared/folder-workspaces/folder-workspace-execution-host'
-import type { FolderWorkspace } from '../../../shared/folder-workspaces/folder-workspace-types'
+import { physicalWorkspaceOf } from '#shared/workspace/identity/person-workspace-key'
+import { resolveQualifiedFolderWorkspaceResult } from '#shared/folder-workspaces/folder-workspace-execution-host'
+import type { FolderWorkspace } from '#shared/folder-workspaces/folder-workspace-types'
 import {
   getConnectionExecutionHostId,
   LOCAL_EXECUTION_HOST_ID,
   type ExecutionHostId
-} from '../../../shared/execution-host/execution-host'
-import { splitWorktreeIdForFilesystem } from '../../../shared/worktree/id'
+} from '#shared/execution-host/execution-host'
+import { splitWorktreeIdForFilesystem } from '#shared/worktree/id'
 import { readWorktreeMetaForHost } from '../../persistence/host-qualified-worktree-meta'
 import path from 'node:path'
 import type { Store } from '../../persistence/loading-store/store'
-import { parseWorkspaceKey } from '../../../shared/workspace/identity/workspace-scope'
+import { parseWorkspaceKey } from '#shared/workspace/identity/workspace-scope'
 import {
   resolveTerminalStartupCwdForWorkspace,
   type TerminalStartupCwdMissingDirFallback
-} from '../../../shared/shell/launch/terminal-startup-cwd'
+} from '#shared/shell/launch/terminal-startup-cwd'
 import {
   assertFolderWorkspacePathUsable,
   getFolderWorkspacePathStatus,
@@ -30,7 +30,7 @@ import {
 } from '../../persistence/moving-wsl-projects/quiescence/wsl-move-scope-guard'
 import { endOfWslMoveHolding } from '../../persistence/moving-wsl-projects/orchestration/wsl-move-running-moves'
 import { isDaemonSessionProvenLive } from '../../runtime/terminal/stop/terminal-update-admission'
-import { wslDistroHoldMessage } from '../../../shared/remote-runtime/wsl-hosts/wsl-distro-stopped-hold'
+import { wslDistroHoldMessage } from '#shared/remote-runtime/wsl-hosts/wsl-distro-stopped-hold'
 import {
   assertWslBridgePathOnline,
   blockedWslDistroForPath,
@@ -142,10 +142,10 @@ export function assertWorkspaceAcceptsNewPty(
 }
 
 /** The cwd, a repo worktree's path, or a folder workspace's folder: a reattach may carry no cwd. */
-function wslBridgeOfflineSubjectOfPty(
-  store: Store | undefined,
+export function wslBridgeOfflineSubjectOfPty(
+  store: SpawnFolderStore | undefined,
   worktreeId: string | undefined,
-  cwd: string | undefined
+  cwd?: string
 ): WslBridgeOfflineSubject | null {
   const scope = worktreeId ? parseWorkspaceKey(worktreeId) : null
   const selected =
@@ -277,10 +277,13 @@ export function resolvePtySpawnStartupCwd(
   })
 }
 
-function resolveSpawnFolder(store: Store, id: string, connectionId?: string | null) {
+type SpawnFolderStore = Pick<Store, 'getProjectGroups' | 'getRepos'> &
+  Partial<Pick<Store, 'getFolderWorkspaces'>>
+
+function resolveSpawnFolder(store: SpawnFolderStore, id: string, connectionId?: string | null) {
   return resolveQualifiedFolderWorkspaceResult(
     {
-      folderWorkspaces: store.getFolderWorkspaces(),
+      folderWorkspaces: store.getFolderWorkspaces?.() ?? [],
       projectGroups: store.getProjectGroups(),
       repos: store.getRepos()
     },

@@ -14,7 +14,8 @@ import {
 import { DEFAULT_WORKSPACE_STATUSES } from '../../../../src/shared/workspace/status/workspace-status-defaults'
 import {
   getMobileOccurrenceRows,
-  getMobileWorkspaceLineageChildren
+  getMobileWorkspaceLineageChildren,
+  type MobileLineageScope
 } from '../agent-lineage/mobile-workspace-lineage'
 import {
   getPRLaneKey,
@@ -51,7 +52,7 @@ import {
   type ProjectSectionCatalog
 } from '../project-sections/project-section-catalog'
 import { withoutUnlistedHostPlaceholders } from '../project-sections/projects-listed-elsewhere'
-import { translateWorkspaceStatusLabel } from './workspace-status-label'
+import { translateWorkspaceStatusLabel, workspaceGroupLabels } from './workspace-status-label'
 import { keepHiddenRowsBelowFolders } from '../../../../src/shared/sidebar-list/folders/folder-workspace-occurrences'
 import {
   placeInProjectGroupTree,
@@ -96,6 +97,7 @@ type MobileWorkspacePlanOptions = {
   showPinnedInGroups?: boolean
   repoHostIdByRepoId?: ReadonlyMap<string, ExecutionHostId>
   lineageStores?: Parameters<typeof getMobileWorkspaceLineageChildren>[1]
+  lineageScopeOf?: (row: Worktree) => MobileLineageScope | undefined
 }
 
 export function buildMobileWorkspacePlan({
@@ -110,16 +112,10 @@ export function buildMobileWorkspacePlan({
   workspaceStatuses = DEFAULT_WORKSPACE_STATUSES,
   showPinnedInGroups = false,
   repoHostIdByRepoId = new Map(),
-  lineageStores
+  lineageStores,
+  lineageScopeOf
 }: MobileWorkspacePlanOptions) {
-  const groupLabels = {
-    pinned: t('worktree.workspaceListSections.pinned', 'Pinned'),
-    all: t('worktree.workspaceListSections.all', 'All'),
-    done: t('worktree.workspaceListSections.done', 'Done'),
-    'in-review': t('worktree.workspaceListSections.inReview', 'In review'),
-    'in-progress': t('worktree.workspaceListSections.inProgress', 'In progress'),
-    closed: t('worktree.workspaceListSections.closed', 'Closed')
-  }
+  const groupLabels = workspaceGroupLabels(t)
   const query = search.trim().toLowerCase()
   const scopeGroups = groupMode === 'repo' ? projectCatalog.projectGroups : []
   const groupSearch = buildProjectGroupSearchScope(scopeGroups, projectCatalog.repos, query)
@@ -128,18 +124,34 @@ export function buildMobileWorkspacePlan({
   const childrenByParentIdentity = getMobileWorkspaceLineageChildren(
     worktrees,
     lineageStores,
-    listedFilterIds
+    listedFilterIds,
+    undefined,
+    lineageScopeOf
   )
-  const filtered = filterWorktrees(
-    worktrees,
-    filters,
-    search,
-    repoHostIdByRepoId,
-    hiddenProjects,
-    childrenByParentIdentity,
-    groupSearch.matchesRow
-  )
+  const listRows = (rowFilters: FilterState, rowSearch = '') =>
+    filterWorktrees(
+      worktrees,
+      rowFilters,
+      rowSearch,
+      repoHostIdByRepoId,
+      hiddenProjects,
+      childrenByParentIdentity,
+      groupSearch.matchesRow
+    )
+  const filtered = listRows(filters, search)
   const hiddenRows = phoneHiddenRowChecks(repoHostIdByRepoId, hiddenProjects)
+  // Same Recent ranking as the desktop: a hidden default-branch checkout's chats still count.
+  let activityOnlyItems: Worktree[] = []
+  if (
+    groupMode === 'repo' &&
+    projectCatalog.projectOrderBy === 'recent' &&
+    filters.hideDefaultBranchWorkspace
+  ) {
+    const listed = new Set(filtered)
+    activityOnlyItems = listRows({ ...filters, hideDefaultBranchWorkspace: false }).filter(
+      (w) => !listed.has(w) && hiddenRows.isShownDefaultBranch(w)
+    )
+  }
   const sorted = sortWorktrees(filtered, sortMode, Date.now(), hostSortsByStamps(worktrees))
   const visibleRows = hiddenProjects.any
     ? keepHiddenRowsBelowFolders({
@@ -207,7 +219,8 @@ export function buildMobileWorkspacePlan({
           projectIndex,
           placeholderRepoIds,
           repoOrder: projectCatalog.repoOrder,
-          projectOrderBy: projectCatalog.projectOrderBy
+          projectOrderBy: projectCatalog.projectOrderBy,
+          activityOnlyItems
         })
         const projectSection = ([
           key,
@@ -223,6 +236,8 @@ export function buildMobileWorkspacePlan({
           entries: projectSections,
           catalog: projectCatalog,
           folderRowsByGroupId: folderLane.folderRowsByGroupId,
+          activityOnlyItems,
+          repoMap,
           narrowed: query.length > 0 || listedFilterIds.length > 0,
           projectSection,
           groupSection: (key, title, rows) =>

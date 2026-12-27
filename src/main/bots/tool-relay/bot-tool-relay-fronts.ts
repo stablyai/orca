@@ -13,7 +13,7 @@ import {
   type ToolRelayFrontServeResult
 } from '../../daemon/protocol/daemon-tool-relay-front-protocol'
 import { openDaemonToolRelayConnection } from '../../daemon/transport/client/daemon-client-tool-relay-connection'
-import { jsonProperty } from '../../../shared/json-stream/json-value-property'
+import { jsonProperty } from '#shared/json-stream/json-value-property'
 import { providerRelayRoute, traceRelayFallback } from '../../provider-relay/provider-relay-route'
 import {
   keptProviderRelay,

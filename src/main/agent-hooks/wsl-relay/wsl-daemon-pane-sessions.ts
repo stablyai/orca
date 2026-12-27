@@ -7,6 +7,12 @@ import {
   getDaemonProvider,
   listLiveDaemonSessions
 } from '../../daemon/providers/lifecycle/daemon-provider-state'
+import {
+  getAllDaemonAdapters,
+  type DaemonProvider
+} from '../../daemon/providers/lifecycle/daemon-provider-routing'
+import { isWslDistroRunning } from '../../wsl/discovery/wsl-background-distro-gate'
+import { loadWslHookRelayManager } from './lazy-wsl-hook-relay'
 import type { SessionInfo } from '../../daemon/protocol/daemon-session-info'
 import { parseWslUncPath } from '../../../shared/file-access/wsl-paths'
 import { wslHookRelayStateKey } from './wsl-hook-relay-state-key'
@@ -46,4 +52,33 @@ export async function readDaemonWslSessions(distro: string): Promise<DaemonWslSe
     return 'none'
   }
   return daemonWslSessionVerdict(await listLiveDaemonSessions().catch(() => null), distro)
+}
+
+/** A surviving terminal can send hooks before its workspace is ever shown. */
+export async function restoreDaemonWslHookRelays(provider: DaemonProvider): Promise<void> {
+  const distros = new Map<string, string>()
+  await Promise.all(
+    getAllDaemonAdapters(provider).map(async (adapter) => {
+      // A failed generation cannot disprove live sessions on the others.
+      for (const session of await adapter.listSessions().catch(() => [])) {
+        const distro = sessionDistro(session)?.trim()
+        if (session.isAlive && session.state !== 'exiting' && distro) {
+          distros.set(wslHookRelayStateKey(distro), distro)
+        }
+      }
+    })
+  )
+  if (!distros.size || provider !== getDaemonProvider()) {
+    return
+  }
+  const manager = await loadWslHookRelayManager()
+  const startedAfter = performance.now()
+  await Promise.all(
+    [...distros.values()].map(async (distro) => {
+      const running = await isWslDistroRunning(distro, { startedAfter })
+      if (running && provider === getDaemonProvider()) {
+        await manager.ensureForDistro(distro)
+      }
+    })
+  )
 }

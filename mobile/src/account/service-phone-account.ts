@@ -273,6 +273,7 @@ export function createServicePhoneAccount(serviceUrl: string): PhoneAccount {
       return signInProblemOf(result)
     },
     freshToken,
+    heldSession: () => store.current.session,
     signOut: async () => {
       if (await store.load()) {
         // Only the person's own sign-out also gives up a sign-in that is under way.

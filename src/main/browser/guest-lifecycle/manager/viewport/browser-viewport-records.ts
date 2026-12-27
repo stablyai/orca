@@ -1,5 +1,5 @@
-import { BROWSER_AGENT_VIEWPORT_CHANNEL } from '../../../../../shared/browser/automation/browser-agent-activity-contract'
-import type { BrowserViewportOverride } from '../../../../../shared/browser/workspaces/browser-workspace-types'
+import { BROWSER_AGENT_VIEWPORT_CHANNEL } from '#shared/browser/automation/browser-agent-activity-contract'
+import type { BrowserViewportOverride } from '#shared/browser/workspaces/browser-workspace-types'
 import * as cdp from '../../../cdp/debugger/guest-cdp-metrics'
 import type { BrowserGuestLookup } from '../registration/browser-guest-directory'
 import {
