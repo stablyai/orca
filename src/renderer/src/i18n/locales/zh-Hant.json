@@ -27247,7 +27247,8 @@
         "adoptedTitle": "要重新啟動執行中的終端機服務嗎？",
         "adoptedDescription": "Orca 已連線至現有的終端機服務。重新啟動這項服務會結束其所有終端機和代理程式，包括沒有開啟分頁的終端機和代理程式。未儲存的工作將會遺失。",
         "killAllSessionsDescription": "結束所有終端機工作階段及其代理程式，包括沒有開啟分頁的工作階段。未儲存的工作將會遺失。",
-        "someSessionsUnchecked": "部分工作階段無法檢查。"
+        "someSessionsUnchecked": "部分工作階段無法檢查。",
+        "restartDescription": "重新啟動會結束已開啟終端機中正在執行的所有內容，包括代理程式。未儲存的工作將會遺失。遠端主機上的終端機不會受到影響。"
       }
     },
     "sidebar": {
@@ -28433,6 +28434,12 @@
       "runHere": "在目前的終端機中立即執行。",
       "insertHere": "插入目前的終端機，等你按下 Enter 再執行。",
       "newTabRun": "從分頁欄執行此命令時，一律會開啟新的終端機。"
+    },
+    "unkeptTerminalsBanner": {
+      "title": "Orca 結束時，新終端機也會結束。",
+      "body": "這台電腦上的終端機服務無法讓它們繼續執行。重新啟動服務即可修復。重新啟動也會結束已開啟的終端機和代理程式。",
+      "restart": "重新啟動服務",
+      "dismiss": "關閉"
     }
   },
   "fileExplorer": {
