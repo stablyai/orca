@@ -7,7 +7,7 @@ import remarkCjkFriendly from 'remark-cjk-friendly/parseOnly'
 import remarkFrontmatter from 'remark-frontmatter'
 import remarkGfm from 'remark-gfm'
 import remarkMath from 'remark-math'
-import type { Root } from 'hast'
+import type { Element, ElementContent, Root } from 'hast'
 import { visitParents } from 'unist-util-visit-parents'
 import { remarkMarkdownDocLinks } from '../../markdown/documents/markdown-doc-links'
 import { MARKDOWN_FRONT_MATTER_FORMATS } from '../../markdown/source-scanning/markdown-frontmatter'
@@ -174,9 +174,61 @@ export const MARKDOWN_REHYPE_NORMALIZATION_PLUGINS: MarkdownPluginList = [
   [rehypeSanitize, markdownPreviewSanitizeSchema],
   rehypeSlug
 ]
+function hasMathCodeClass(element: Element): boolean {
+  const className: unknown = element.properties?.className
+  const classes = Array.isArray(className)
+    ? className.map(String)
+    : typeof className === 'string'
+      ? className.split(/\s+/)
+      : []
+  return classes.some(
+    (token) => token === 'language-math' || token === 'math-display' || token === 'math-inline'
+  )
+}
+
+type DetachedPreCode = { code: Element; children: ElementContent[] }
+
+function detachNonMathPreCodeChildren(node: Root | Element, saved: DetachedPreCode[]): void {
+  for (const child of node.children) {
+    if (child.type !== 'element') {
+      continue
+    }
+    if (child.tagName === 'pre') {
+      for (const entry of child.children) {
+        if (
+          entry.type === 'element' &&
+          entry.tagName === 'code' &&
+          !hasMathCodeClass(entry) &&
+          entry.children.length > 0
+        ) {
+          saved.push({ code: entry, children: entry.children })
+          entry.children = []
+        }
+      }
+      continue
+    }
+    detachNonMathPreCodeChildren(child, saved)
+  }
+}
+
+// Run KaTeX before span-based fallback highlighting without expanding nested math tags inside non-math code blocks.
+function rehypeKatexOutsideCode() {
+  const runKatex = rehypeKatex(MARKDOWN_MATH_KATEX_SETTINGS)
+  return (tree: Root, file: Parameters<typeof runKatex>[1]): void => {
+    const saved: DetachedPreCode[] = []
+    detachNonMathPreCodeChildren(tree, saved)
+    try {
+      runKatex(tree, file)
+    } finally {
+      for (const entry of saved) {
+        entry.code.children = entry.children
+      }
+    }
+  }
+}
+
 export const MARKDOWN_REHYPE_EXPANSION_PLUGINS: MarkdownPluginList = [
-  // Run KaTeX before span-based fallback highlighting so unist-util-visit never scans thousands of highlight spans.
-  [rehypeKatex, MARKDOWN_MATH_KATEX_SETTINGS],
+  rehypeKatexOutsideCode,
   rehypePierreHighlight
 ]
 

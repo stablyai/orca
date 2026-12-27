@@ -1,4 +1,5 @@
 import React from 'react'
+import { sliceAtCodeUnitLimit } from '#shared/text/surrogate-safe-text-slice'
 import { formatMarkdownReviewCardQuote } from '@/lib/editor/markdown/review-notes/markdown-review-notes'
 import type {
   MarkdownPreviewBlockRange,
@@ -31,9 +32,13 @@ function appendPreviewReactText(
     return
   }
   if (typeof node === 'string' || typeof node === 'number') {
-    const text = String(node)
+    const raw = String(node)
+    const text = parts.length === 0 ? raw.trimStart() : raw
+    if (!text) {
+      return
+    }
     if (text.length > budget.remaining) {
-      parts.push(text.slice(0, budget.remaining))
+      parts.push(sliceAtCodeUnitLimit(text, budget.remaining))
       budget.remaining = 0
     } else {
       parts.push(text)
