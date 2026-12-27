@@ -13,6 +13,8 @@ export type NativeChatAppearanceSettings = {
   lineHeight?: number
   /** Transcript and composer width; absent = comfortable (46rem). */
   width?: 'comfortable' | 'wide' | 'full'
+  /** Attachment tile size. Only the default square crops images. */
+  imagePreviewSize?: 'square' | 'medium' | 'large'
   /** Chat contrast, 50–150; absent = 100. */
   contrast?: number
   /** Follow the terminal interface font and theme; absent = false. */
@@ -114,6 +116,7 @@ const APPEARANCE_SETTING_KEYS = new Set([
   'codeFontSize',
   'lineHeight',
   'width',
+  'imagePreviewSize',
   'contrast',
   'matchTerminalInterface'
 ])
@@ -165,6 +168,11 @@ export function normalizeNativeChatAppearanceSettings(
     'matchTerminalInterface' in value && value.matchTerminalInterface === true
   const width =
     'width' in value && (value.width === 'wide' || value.width === 'full') ? value.width : undefined
+  const imagePreviewSize =
+    'imagePreviewSize' in value &&
+    (value.imagePreviewSize === 'medium' || value.imagePreviewSize === 'large')
+      ? value.imagePreviewSize
+      : undefined
   const normalized: NativeChatAppearanceSettings = {
     ...Object.fromEntries(
       Object.entries(value).filter(([key]) => !APPEARANCE_SETTING_KEYS.has(key))
@@ -174,6 +182,7 @@ export function normalizeNativeChatAppearanceSettings(
     ...(codeFontSize !== DEFAULT_NATIVE_CHAT_CODE_FONT_SIZE ? { codeFontSize } : {}),
     ...(lineHeight !== DEFAULT_NATIVE_CHAT_LINE_HEIGHT ? { lineHeight } : {}),
     ...(width ? { width } : {}),
+    ...(imagePreviewSize ? { imagePreviewSize } : {}),
     ...(contrast !== DEFAULT_NATIVE_CHAT_CONTRAST ? { contrast } : {}),
     ...(matchTerminalInterface ? { matchTerminalInterface } : {})
   }
@@ -190,6 +199,7 @@ export function resolveNativeChatAppearanceSettings(
     codeFontSize: normalized?.codeFontSize ?? DEFAULT_NATIVE_CHAT_CODE_FONT_SIZE,
     lineHeight: normalized?.lineHeight ?? DEFAULT_NATIVE_CHAT_LINE_HEIGHT,
     width: normalized?.width ?? 'comfortable',
+    imagePreviewSize: normalized?.imagePreviewSize ?? 'square',
     contrast: normalized?.contrast ?? DEFAULT_NATIVE_CHAT_CONTRAST,
     matchTerminalInterface: normalized?.matchTerminalInterface ?? false
   }

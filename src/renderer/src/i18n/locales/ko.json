@@ -40,6 +40,11 @@
     "refreshingDetails": "체크 세부 정보 새로고침 중…"
   },
   "settings": {
+    "chatImageLarge": "크게",
+    "chatImageMedium": "중간",
+    "chatImageSquare": "정사각형",
+    "chatImagePreviewHint": "중간 및 크게 미리 보기에서는 이미지를 자르지 않고 전체를 표시합니다.",
+    "chatImagePreviews": "이미지 미리 보기",
     "pages": {
       "groups": {
         "agents": "에이전트",

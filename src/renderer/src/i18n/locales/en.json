@@ -1174,6 +1174,11 @@
     "refreshingDetails": "Refreshing check details…"
   },
   "settings": {
+    "chatImageLarge": "Large",
+    "chatImageMedium": "Medium",
+    "chatImageSquare": "Square",
+    "chatImagePreviewHint": "Medium and large previews show the whole image without cropping.",
+    "chatImagePreviews": "Image previews",
     "sidebarSections": {
       "title": "Sidebar sections",
       "hide": "Hide this section",

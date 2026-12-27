@@ -1,4 +1,5 @@
 import { useContext, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { cn } from '../../../../lib/class-names'
 import { getRuntimeEnvironmentRegistration } from '../../../../runtime/rpc/environment-revisions/runtime-environment-revision'
 import { resolveImageAbsolutePath } from '../../../editor/markdown/link-routing/markdown-preview-links'
@@ -261,6 +262,13 @@ function useStoredImageContexts(
   }
 }
 
+// Keep loading placeholders and loaded images the same size as tiles enter the viewport.
+const PREVIEW_TILES = {
+  square: {},
+  medium: { className: 'w-60 max-w-full h-40', imageClassName: 'size-full object-contain' },
+  large: { className: 'w-120 max-w-full h-80', imageClassName: 'size-full object-contain' }
+} as const
+
 export function NativeChatImageAttachments({
   blocks,
   runtimeContext,
@@ -275,6 +283,10 @@ export function NativeChatImageAttachments({
   enablePreview?: boolean
   className?: string
 }): React.JSX.Element | null {
+  const previewSize = useAppStoreKey(
+    'settings',
+    (settings) => settings?.nativeChatAppearance?.imagePreviewSize ?? 'square'
+  )
   const enablePreview = enablePreviewProp ?? runtimeContext !== undefined
   const t = useTranslate()
   // Opened from the chat's image set by Annotate: the viewer starts ready to place notes.
@@ -379,6 +391,7 @@ export function NativeChatImageAttachments({
       {tiles.map(({ block: image, key, eligible }, index) => (
         <NativeChatImageTile
           key={key}
+          {...PREVIEW_TILES[previewSize]}
           preview={{ key, register }}
           block={image}
           runtimeContext={contextOf(image)}

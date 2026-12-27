@@ -40,6 +40,11 @@
     "refreshingDetails": "正在刷新检查详情…"
   },
   "settings": {
+    "chatImageLarge": "大号",
+    "chatImageMedium": "中号",
+    "chatImageSquare": "方形",
+    "chatImagePreviewHint": "中号和大号预览会显示完整图片，不会裁剪。",
+    "chatImagePreviews": "图片预览",
     "pages": {
       "groups": {
         "agents": "智能体",

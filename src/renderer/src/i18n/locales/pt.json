@@ -2177,6 +2177,11 @@
     }
   },
   "settings": {
+    "chatImageLarge": "Grande",
+    "chatImageMedium": "Média",
+    "chatImageSquare": "Quadrada",
+    "chatImagePreviewHint": "As prévias médias e grandes mostram a imagem inteira, sem cortes.",
+    "chatImagePreviews": "Prévia de imagens",
     "pages": {
       "groups": {
         "agents": "Agentes",

@@ -1160,6 +1160,11 @@
     "refreshingDetails": "正在重新整理檢查詳情…"
   },
   "settings": {
+    "chatImageLarge": "大型",
+    "chatImageMedium": "中型",
+    "chatImageSquare": "正方形",
+    "chatImagePreviewHint": "中型和大型預覽會顯示完整圖片，不會裁切。",
+    "chatImagePreviews": "圖片預覽",
     "sidebarSections": {
       "title": "側邊欄區塊",
       "hide": "隱藏此區塊",

@@ -110,6 +110,15 @@ const getChatAppearanceCatalog = createLocalizedCatalog(
           ...getChatWidthOptions().map((option) => option.label)
         ]
       },
+      imagePreviewSize: {
+        targetSectionId: 'chat-image-preview-size',
+        title: translate('settings.chatImagePreviews', 'Image previews'),
+        description: translate(
+          'settings.chatImagePreviewHint',
+          'Medium and large previews show the whole image without cropping.'
+        ),
+        keywords: getChatImagePreviewOptions().map((option) => option.label)
+      },
       reset: {
         targetSectionId: 'chat-reset',
         title: translate('settings.appearance.chat.resetAppearance', 'Reset chat appearance'),
@@ -149,6 +158,14 @@ export function getChatAppearanceSearchEntries(t: Translate = translate): Settin
     ...Object.values(getChatAppearanceEntriesByKey(undefined, t)),
     ...getChatContrastSearchEntries()
   ]
+}
+
+export function getChatImagePreviewOptions(t: Translate = translate) {
+  return [
+    { value: 'square', label: t('settings.chatImageSquare', 'Square') },
+    { value: 'medium', label: t('settings.chatImageMedium', 'Medium') },
+    { value: 'large', label: t('settings.chatImageLarge', 'Large') }
+  ] as const
 }
 
 export function getChatWidthOptions(t: Translate = translate) {
