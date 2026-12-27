@@ -115,6 +115,9 @@ export function createWebSettingsApi(): Pick<Partial<PreloadApi>, 'agentAwake'> 
           delete localUpdates.worktreeVisibilityDefaults
           delete localUpdates.workspaceDir
           delete localUpdates.nestWorkspaces
+          // The computer does the counting, so only its answer changes these.
+          delete localUpdates.nativeChatPickerMostUsed
+          delete localUpdates.nativeChatPickerMostUsedCount
         }
         const next = mergeSettings(stored, localUpdates, {
           preserveAutoRenameBranchFromWorkUpdate: 'autoRenameBranchFromWork' in sanitizedUpdates

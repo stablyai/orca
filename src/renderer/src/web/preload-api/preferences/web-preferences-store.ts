@@ -239,10 +239,12 @@ export async function syncRuntimeBackedSettings(
     }
     const workspaceDirUpdates = prefNorm.runtimeWorkspaceDirectorySettingUpdates(updates)
     const hasWorkspaceDirUpdates = Object.keys(workspaceDirUpdates).length > 0
+    const mostUsedUpdates = prefNorm.runtimeChatPickerMostUsedSettings(updates)
+    const hasMostUsedUpdates = Object.keys(mostUsedUpdates).length > 0
     Object.assign(
       runtimeUpdates,
       workspaceDirUpdates,
-      prefNorm.runtimeChatPickerMostUsedSettings(updates),
+      mostUsedUpdates,
       await chatSettings.updates(updates, requestedEnvironment)
     )
     if (Object.keys(runtimeUpdates).length > 0) {
@@ -282,6 +284,7 @@ export async function syncRuntimeBackedSettings(
         if (
           visibilityDefaults ||
           hasWorkspaceDirUpdates ||
+          hasMostUsedUpdates ||
           typeof runtimeUpdates.nativeChatAutoContinueAfterUsageLimit === 'boolean'
         ) {
           throw error
