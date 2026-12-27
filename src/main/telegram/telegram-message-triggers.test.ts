@@ -207,6 +207,11 @@ describe('Telegram messages that start automations', () => {
     say('in a topic', { chat, is_topic_message: true, message_thread_id: 40 })
     say('done', { from: scout })
     say('done', { from: { id: 9, is_bot: true, first_name: 'Pip' } })
+    say('@scout_bot done', { from: { id: 9, is_bot: true, first_name: 'Pip' } })
+    say('Scout done', {
+      from: { id: 9, is_bot: true, first_name: 'Pip' },
+      entities: [{ type: 'text_mention', offset: 0, length: 5, user: scout }]
+    })
     say('news', { sender_chat: { id: -9, type: 'channel', title: 'News' } })
     say('hello', { chat: { id: LIN.id, type: 'private' } })
     say('', { text: undefined })

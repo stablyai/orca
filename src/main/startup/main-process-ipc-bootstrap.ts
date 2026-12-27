@@ -66,7 +66,7 @@ export function registerMainProcessIpcHandlers(): void {
 
           const { placeUnshownLiveTerminalsBestEffort } =
             await import('../runtime/terminal/adoption/unshown-live-terminal-placement')
-          await placeUnshownLiveTerminalsBestEffort(state.core.runtime)
+          await placeUnshownLiveTerminalsBestEffort(state.core.runtime?.parts.queries)
         }
       },
       onDeferredRecoveryError: (error) => {
