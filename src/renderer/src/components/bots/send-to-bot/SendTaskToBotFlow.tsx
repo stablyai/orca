@@ -51,7 +51,6 @@ export function SendTaskToBotFlow({
 }): React.JSX.Element {
   const t = useTranslate()
   const [note, setNote] = useState('')
-  const [pickedKey, setPickedKey] = useState<string | null>(null)
   const [query, setQuery] = useState('')
   const [busy, setBusy] = useState(false)
   const [failure, setFailure] = useState<string | null>(null)
@@ -66,9 +65,11 @@ export function SendTaskToBotFlow({
   const shown = filterByName(bots, query, (bot) => bot.name)
   const liveHostIds = useLiveBotHostIds(true)
   const ready = bots.filter((bot) => !bot.paused && liveHostIds.includes(bot.hostId))
-  // With one bot to send to there is nothing to pick.
-  const key = pickedKey ?? (ready.length === 1 ? botRefKey(ready[0]) : null)
-  const picked = shown.find((bot) => botRefKey(bot) === key && ready.includes(bot)) ?? null
+  // A roster refresh must never redirect a task to a different bot or host.
+  const [pickedKey, setPickedKey] = useState(() =>
+    ready.length === 1 ? botRefKey(ready[0]) : null
+  )
+  const picked = shown.find((bot) => botRefKey(bot) === pickedKey && ready.includes(bot)) ?? null
 
   const attachment = botTaskAttachment(request.task)
   const Logo = TRACKER_LOGOS[request.task.provider]
@@ -130,7 +131,7 @@ export function SendTaskToBotFlow({
             <BotPickRows>
               <RadioGroup
                 aria-label={t('bots.handToBot.pick', 'Bots')}
-                value={key ?? ''}
+                value={pickedKey ?? ''}
                 onValueChange={(next) => {
                   setPickedKey(next)
                   setFailure(null)
