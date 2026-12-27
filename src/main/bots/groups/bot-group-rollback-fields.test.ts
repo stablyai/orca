@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import {
   botGroupContext,
   botGroupRemoteKey,
@@ -41,7 +41,11 @@ afterEach(() => {
 })
 
 function groupsOn(orchestration: OrchestrationDb, store: BotGroupStore): BotGroupRuntime {
-  const runtime = { getOrchestrationDb: () => orchestration }
+  const runtime = {
+    getOrchestrationDb: () => orchestration,
+    parts: { sidebar: { sidebarFacts: null } },
+    updateFolderWorkspace: vi.fn(async () => {})
+  }
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: room mail reads only the store, the orchestration database and `changed`.
   return { store, runtime, changed: () => {} } as unknown as BotGroupRuntime
 }
@@ -143,6 +147,40 @@ describe('a rollback to a build that predates these fields', () => {
 })
 
 describe('a remote answer arriving', () => {
+  it('marks its group unread once for each answer and notice, but not for old mail', () => {
+    const { db, orchestration, groups, group, ask, arrive } = room()
+    const { runtime } = groups
+    const unread = vi.mocked(runtime.updateFolderWorkspace)
+    const raised = () => [unread.mock.calls.length, groups.store.listing()[0].latest?.text]
+
+    arrive('q-1', 'Green on main.')
+    remoteRoomMailArrived(groups, group.id)
+    expect.soft(raised()).toEqual([1, 'Green on main.'])
+
+    // The same mail read again: another arrival, a page read, and a restart.
+    remoteRoomMailArrived(groups, group.id)
+    placeRemoteAnswers(groups, groups.store.roomMessages(group.id, undefined))
+    const reopened = groupsOn(orchestration, new BotGroupStore(orchestration.db))
+    settleStoredRoomMail(Object.assign(reopened, { runtime }))
+    expect.soft(raised()).toEqual([1, 'Green on main.'])
+
+    arrive('q-1', 'Docs are done too.', 'msg_later')
+    remoteRoomMailArrived(groups, group.id)
+    expect.soft(raised()).toEqual([2, 'Docs are done too.'])
+
+    ask('post-2', 'q-2')
+    arrive('q-2', 'Atlas is paused.')
+    db.prepare("UPDATE messages SET payload = NULL WHERE id = 'msg_q-2'").run()
+    remoteRoomMailArrived(groups, group.id)
+    expect.soft(raised()).toEqual([3, 'Docs are done too.'])
+
+    ask('post-3', 'q-3')
+    arrive('q-3', 'Last month: green.')
+    db.prepare("UPDATE messages SET created_at = '2026-01-02 03:04:05' WHERE id = 'msg_q-3'").run()
+    settleStoredRoomMail(groups)
+    expect.soft(raised()).toEqual([3, 'Last month: green.'])
+  })
+
   it('places the other answers when one post is damaged', () => {
     const { db, groups, group, ask, arrive, unread, reply } = room()
     ask('post-2', 'q-2')
