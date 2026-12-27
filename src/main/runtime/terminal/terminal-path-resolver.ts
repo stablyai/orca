@@ -254,7 +254,8 @@ export class RuntimeTerminalPathResolver {
       const resolved = await this.artifacts.resolveAbsoluteFileGrant({
         worktreeId: worktree.id,
         absolutePath,
-        clientId
+        clientId,
+        ...(requireAuthorizedRoot ? { requireAuthorizedRoot: true } : {})
       })
       if (!requireAuthorizedRoot || resolved.openTarget?.kind !== 'absolute-file') {
         return resolved

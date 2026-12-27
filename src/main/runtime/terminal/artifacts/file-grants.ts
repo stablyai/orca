@@ -1,5 +1,7 @@
 import { randomUUID } from 'node:crypto'
 import { terminalFileStatIdentity } from './artifact-integrity'
+import { resolveRuntimeAuthorizedPath } from '../../files/chat-scratch-file-root'
+import type { RuntimeFileCommandHost } from '../../files/file-command-host'
 import { runtimeFileSshTargetId, type ResolvedRuntimeFileTarget } from '../../files/file-target'
 
 const TERMINAL_FILE_GRANT_TTL_MS = 10 * 60 * 1000
@@ -9,7 +11,7 @@ type TerminalFileGrantTarget = {
   executionHostId: ResolvedRuntimeFileTarget['executionHostId']
 }
 
-export type RuntimeTerminalFileGrantHost = {
+export type RuntimeTerminalFileGrantHost = Pick<RuntimeFileCommandHost, 'requireStore'> & {
   resolveRuntimeFileTarget(selector: string): Promise<TerminalFileGrantTarget>
 }
 
@@ -33,6 +35,7 @@ export type TerminalFileGrant = {
   absolutePath: string
   provider: 'local'
   clientId?: string
+  requireAuthorizedRoot?: boolean
   expiresAt: number
   statIdentity: string | null
   // Linux can reuse inodes and coarse mtimes; the digest catches same-size content swaps.
@@ -51,6 +54,7 @@ export class RuntimeTerminalFileGrants {
     worktreeId: string
     absolutePath: string
     clientId?: string
+    requireAuthorizedRoot?: boolean
     stats: RuntimeFileStatLike
     contentDigest?: string | null
     contentBlocks?: TerminalFileContentBlocks | null
@@ -61,6 +65,7 @@ export class RuntimeTerminalFileGrants {
       absolutePath: args.absolutePath,
       provider: 'local',
       ...(args.clientId ? { clientId: args.clientId } : {}),
+      ...(args.requireAuthorizedRoot ? { requireAuthorizedRoot: true } : {}),
       expiresAt: Date.now() + TERMINAL_FILE_GRANT_TTL_MS,
       statIdentity: terminalFileStatIdentity(args.stats),
       contentDigest: args.contentDigest ?? null,
@@ -93,6 +98,13 @@ export class RuntimeTerminalFileGrants {
       // Grants are only minted for local paths; an SSH target never matches one.
       runtimeFileSshTargetId(target) !== undefined ||
       grant.clientId !== clientId
+    ) {
+      throw new Error('terminal_file_grant_mismatch')
+    }
+    if (
+      grant.requireAuthorizedRoot &&
+      (await resolveRuntimeAuthorizedPath(grant.absolutePath, this.host.requireStore())) !==
+        grant.absolutePath
     ) {
       throw new Error('terminal_file_grant_mismatch')
     }

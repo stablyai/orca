@@ -143,7 +143,17 @@ export class RuntimeFileAccess {
     validatePath(path)
     const filePath = await resolveRuntimeAuthorizedPath(path, this.host.requireStore())
     validatePath(filePath)
-    const resolved = await resolveTerminalPath(worktreeSelector, filePath)
+    const resolved = await resolveTerminalPath(
+      worktreeSelector,
+      filePath,
+      null,
+      undefined,
+      null,
+      false,
+      null,
+      false,
+      true
+    )
     if (!resolved.exists) {
       throw new Error(`ENOENT: no such file or directory, open '${filePath}'`)
     }

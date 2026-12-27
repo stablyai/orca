@@ -1,5 +1,5 @@
 import { execFileSync } from 'node:child_process'
-import { mkdir, mkdtemp, realpath, rm, symlink, writeFile } from 'node:fs/promises'
+import { mkdir, mkdtemp, readFile, realpath, rm, symlink, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, expect, it } from 'vitest'
@@ -134,11 +134,47 @@ it('opens the same-host original in the caller workspace only while the host gra
       'paired'
     )
   ).resolves.toMatchObject({ content: 'sibling original' })
+  const restrictedId = resolved.openTarget.grantId
+  await expect(
+    artifacts.writeTerminalArtifactFile(
+      'folder:caller',
+      restrictedId,
+      original,
+      'allowed edit',
+      'paired'
+    )
+  ).resolves.toEqual({ ok: true })
+  // The ordinary grant should remain valid after revocation without testing a stale file identity.
+  const ordinary = await resolve('folder:caller', original, null, 'paired')
+  if (ordinary.openTarget?.kind !== 'absolute-file') {
+    throw new Error('Expected an ordinary terminal file grant')
+  }
   siblingRegistered = false
   invalidateAuthorizedRootsCache()
   await expect(
     resolve('folder:caller', original, null, 'paired', null, false, null, false, true)
   ).rejects.toThrow(PATH_OUTSIDE_ALLOWED_DIRECTORIES)
+  await expect(
+    artifacts.readTerminalArtifactFile('folder:caller', restrictedId, original, 'paired')
+  ).rejects.toThrow(PATH_OUTSIDE_ALLOWED_DIRECTORIES)
+  await expect(
+    artifacts.writeTerminalArtifactFile(
+      'folder:caller',
+      restrictedId,
+      original,
+      'denied edit',
+      'paired'
+    )
+  ).rejects.toThrow(PATH_OUTSIDE_ALLOWED_DIRECTORIES)
+  await expect(readFile(original, 'utf8')).resolves.toBe('allowed edit')
+  await expect(
+    artifacts.readTerminalArtifactFile(
+      'folder:caller',
+      ordinary.openTarget.grantId,
+      original,
+      'paired'
+    )
+  ).resolves.toMatchObject({ content: 'allowed edit' })
   expect(opened).toHaveLength(2)
 })
 
