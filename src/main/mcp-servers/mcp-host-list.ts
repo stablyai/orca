@@ -285,14 +285,11 @@ export function setMcpServerAgentEnabled(
     id,
     (entry) => {
       const { agentsOff } = settingsOf(entry.extras)
-      const matches = (other: string): boolean => normalizeMcpAgentId(other) === canonical
-      const hasCanonical = agentsOff.includes(canonical)
-      const hasAlias = agentsOff.some((other) => other !== canonical && matches(other))
-      if (enabled ? !hasCanonical && !hasAlias : hasCanonical && !hasAlias) {
-        return entry.extras
-      }
-      const off = agentsOff.filter((other) => !matches(other))
-      return { ...entry.extras, agentsOff: enabled ? off : [...off, canonical] }
+      // Phones up to 0.0.72 look for the versioned id they sent; other readers look for the canonical one.
+      const off = enabled
+        ? agentsOff.filter((other) => normalizeMcpAgentId(other) !== canonical)
+        : [...new Set([...agentsOff, canonical, agent])]
+      return off.length === agentsOff.length ? entry.extras : { ...entry.extras, agentsOff: off }
     },
     folder
   )
