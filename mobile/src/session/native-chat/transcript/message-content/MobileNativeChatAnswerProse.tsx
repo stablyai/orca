@@ -23,10 +23,6 @@ export function MobileNativeChatAnswerProse({
   fontScale,
   ...prose
 }: ComponentProps<typeof MobileNativeChatPacedProse> & { fontScale: number }): React.JSX.Element {
-  const styles = useThemedStyles(stylesSheet)
-  const t = useMobileTranslation()
-  const { body, leading } = chatReadingSize()
-  const { lineSpacing } = useNativeChatProseText(fontScale)
   const botAnswers = useMobileNativeChatBotAnswers()
   // Paced prose is an assistant's own reply; another agent's message draws as its card.
   const answer = quietBotAnswerBlocks(blocks, {
@@ -37,16 +33,25 @@ export function MobileNativeChatAnswerProse({
   return (
     <>
       <MobileNativeChatPacedProse {...prose} blocks={answer.blocks} />
-      {answer.nothingToReport ? (
-        <Text
-          style={[
-            styles.hostNotice,
-            { fontSize: body * fontScale, lineHeight: leading * fontScale * lineSpacing }
-          ]}
-        >
-          {t('bots.chat.nothingToReport', 'Nothing to report')}
-        </Text>
-      ) : null}
+      {answer.nothingToReport ? <NothingToReport fontScale={fontScale} /> : null}
     </>
+  )
+}
+
+/** Its own component, so only a row that shows it listens to the text settings. */
+function NothingToReport({ fontScale }: { fontScale: number }): React.JSX.Element {
+  const styles = useThemedStyles(stylesSheet)
+  const t = useMobileTranslation()
+  const { body, leading } = chatReadingSize()
+  const { lineSpacing } = useNativeChatProseText(fontScale)
+  return (
+    <Text
+      style={[
+        styles.hostNotice,
+        { fontSize: body * fontScale, lineHeight: leading * fontScale * lineSpacing }
+      ]}
+    >
+      {t('bots.chat.nothingToReport', 'Nothing to report')}
+    </Text>
   )
 }
