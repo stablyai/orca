@@ -295,7 +295,7 @@ export function CsvGrid({
           aria-activedescendant={
             activeMounted ? `${gridId}-${active.row}-${active.column}` : undefined
           }
-          onKeyDown={interaction?.keyDown}
+          onKeyDown={(event) => interaction?.keyDown(event, () => moveWindow(0))}
           onCopy={interaction?.copy}
           onPaste={interaction?.paste}
           onPointerDown={(event) => {
