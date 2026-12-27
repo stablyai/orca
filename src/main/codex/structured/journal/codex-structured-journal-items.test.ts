@@ -183,14 +183,17 @@ it('discards a draft a silent retry supersedes, but never across a steer or for 
 it('says the context is full only once compacting has failed too', () => {
   const { send, rows } = textTurnRecorder()
   const contextCompaction = (id: string) => ({ item: { type: 'contextCompaction', id } })
-  const refuse = (turnId: string): boolean => {
+  const general = "Codex couldn't finish this response."
+  const full = 'Context is full. Start a new thread.'
+  const refuse = (turnId: string): string | undefined => {
     const error = {
       message: "Codex ran out of room in the model's context window.",
       codexErrorInfo: 'contextWindowExceeded'
     }
     send('error', { turnId, error, willRetry: false })
     send('turn/completed', { turnId, turn: { id: turnId, status: 'failed', error } })
-    const shown = [...rows.values()].join().includes('Context is full. Start a new thread.')
+    const written = [...rows.values()].join()
+    const shown = [general, full].find((text) => written.includes(text))
     rows.clear()
     return shown
   }
@@ -199,20 +202,20 @@ it('says the context is full only once compacting has failed too', () => {
     send('item/started', contextCompaction(id))
     send('item/completed', contextCompaction(id))
   }
-  expect(refuse('turn-1')).toBe(false)
+  expect(refuse('turn-1')).toBe(general)
 
   // A compaction the person stopped did not fail: the next refusal can recover as well.
   send('turn/started', { turnId: 'turn-s', turn: { id: 'turn-s' } })
   send('item/started', { turnId: 'turn-s', ...contextCompaction('cs') })
   send('turn/completed', { turnId: 'turn-s', turn: { id: 'turn-s', status: 'interrupted' } })
   send('turn/started', { turnId: 'turn-r', turn: { id: 'turn-r' } })
-  expect(refuse('turn-r')).toBe(false)
+  expect(refuse('turn-r')).toBe(general)
 
   send('turn/started', { turnId: 'turn-2', turn: { id: 'turn-2' } })
   send('item/started', { turnId: 'turn-2', ...contextCompaction('c3') })
-  expect(refuse('turn-2')).toBe(true)
+  expect(refuse('turn-2')).toBe(full)
 
   // Codex does not try to compact again; every later message is refused at once.
   send('turn/started', { turnId: 'turn-3', turn: { id: 'turn-3' } })
-  expect(refuse('turn-3')).toBe(true)
+  expect(refuse('turn-3')).toBe(full)
 })

@@ -42,6 +42,12 @@ it('says the context is full, as the last error, only when Claude could not comp
   // One row: a folded turn shows only its last error.
   expect(errorsAfterFailedCompaction('exhausted', 'Prompt is too long')).toEqual([full])
   // One oversized message in a fresh chat: there was nothing to compact.
-  expect(errorsAfterFailedCompaction('too_few_groups', 'Prompt is too long')).not.toContain(full)
-  expect(errorsAfterFailedCompaction('exhausted', 'API Error: 529 Overloaded')).not.toContain(full)
+  expect(errorsAfterFailedCompaction('too_few_groups', 'Prompt is too long')).toEqual([
+    'Compaction failed: too_few_groups.',
+    'Prompt is too long'
+  ])
+  expect(errorsAfterFailedCompaction('exhausted', 'API Error: 529 Overloaded')).toEqual([
+    'Compaction failed: exhausted.',
+    'API Error: 529 Overloaded'
+  ])
 })
