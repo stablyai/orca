@@ -1,19 +1,19 @@
 import { receiptFeed } from './receipt-feed'
-import { isRuntimeRelayEndpoint } from '../../../../shared/remote-runtime/pairing/runtime-relay-endpoint'
+import { isRuntimeRelayEndpoint } from '#shared/remote-runtime/pairing/runtime-relay-endpoint'
 import { getRuntimeDesktopSurface } from '../../construction/runtime-desktop-surface'
-import { sendRemoteRuntimeRequestOnSocket } from '../../../../shared/remote-runtime/requests/remote-runtime-request-socket'
-import { REMOTE_RUNTIME_SHARED_CONTROL_CAPABILITY } from '../../../../shared/remote-runtime/protocol/host-runtime-capabilities'
-import { ELECTRON_REMOTE_RUNTIME_CLIENT_CAPABILITIES } from '../../../../shared/remote-runtime/protocol/electron-remote-runtime-client-capabilities'
+import { sendRemoteRuntimeRequestOnSocket } from '#shared/remote-runtime/requests/remote-runtime-request-socket'
+import { REMOTE_RUNTIME_SHARED_CONTROL_CAPABILITY } from '#shared/remote-runtime/protocol/host-runtime-capabilities'
+import { ELECTRON_REMOTE_RUNTIME_CLIENT_CAPABILITIES } from '#shared/remote-runtime/protocol/electron-remote-runtime-client-capabilities'
 import {
   getPreferredPairedRuntimeConnection,
   isWslHostRuntimeEnvironment,
   type KnownRuntimeEnvironment
-} from '../../../../shared/remote-runtime/host-catalog/runtime-environments'
+} from '#shared/remote-runtime/host-catalog/runtime-environments'
 import { managedOrcadRefusalNeedingUserCode } from '../../../managed-server/lifecycle/orcad-managed-tunnel-identity'
 import { recoverRefusedPairing } from '../pairing/runtime-environment-pairing-refusal-registry'
-import { recordRuntimeEnvironmentUsage } from '../../../../shared/remote-runtime/host-store/runtime-environment-usage-record'
-import { RuntimeHostStatusOwner } from '../../../../shared/remote-runtime/host-status/runtime-host-status-owner'
-import type { RuntimeStatus } from '../../../../shared/remote-runtime/session-graph/runtime-session-contracts'
+import { recordRuntimeEnvironmentUsage } from '#shared/remote-runtime/host-store/runtime-environment-usage-record'
+import { RuntimeHostStatusOwner } from '#shared/remote-runtime/host-status/runtime-host-status-owner'
+import type { RuntimeStatus } from '#shared/remote-runtime/session-graph/runtime-session-contracts'
 import {
   isRuntimeHostPairingRefused,
   RUNTIME_HOST_STATUS_CHANNEL,
@@ -21,7 +21,7 @@ import {
   runtimeHostStatusError,
   runtimeHostStatusFailure,
   type RuntimeHostStatusResponse
-} from '../../../../shared/remote-runtime/host-status/runtime-host-status'
+} from '#shared/remote-runtime/host-status/runtime-host-status'
 import {
   applyRuntimeEnvironmentCapabilityVerdict,
   getAcceptedRuntimeEnvironmentCapabilityOutcome,
@@ -39,10 +39,10 @@ import {
 import {
   RUNTIME_ENVIRONMENT_ASLEEP_ERROR_CODE,
   RUNTIME_ENVIRONMENT_ASLEEP_MESSAGE
-} from '../../../../shared/remote-runtime/recipe-vm-wake'
-import { pairedRuntimeConnectionToken } from '../../../../shared/remote-runtime/pairing/paired-runtime-connection'
-import { sharedHostEnvironment } from '../../../../shared/remote-runtime/pairing/shared-host-keys'
-import { isTeammateViewOwner } from '../../../../shared/workspace/identity/teammate-view-owner-name'
+} from '#shared/remote-runtime/recipe-vm-wake'
+import { pairedRuntimeConnectionToken } from '#shared/remote-runtime/pairing/paired-runtime-connection'
+import { sharedHostEnvironment } from '#shared/remote-runtime/pairing/shared-host-keys'
+import { isTeammateViewOwner } from '#shared/workspace/identity/teammate-view-owner-name'
 import { createHostRecoveryTracker } from '../../../telemetry/remote-outcome-rollup'
 
 const statusListeners = new Set<(snapshot: RuntimeHostStatusSnapshot) => void>()

@@ -1,9 +1,9 @@
 import { randomBytes, randomUUID } from 'node:crypto'
-import type { IMessageAction } from '../../shared/rpc-contract/bots-connector-setup-params'
-import type { IMessageSetupView } from '../../shared/connector-imessage-contract'
+import type { IMessageAction } from '#shared/rpc-contract/bots-connector-setup-params'
+import type { IMessageSetupView } from '#shared/connector-imessage-contract'
 import type { messagesAccounts } from './imessage-permissions'
 import type { Claim, Evidence, Probe, Setup } from './imessage-transport'
-import { canonicalPeer, receivingAddresses } from '../../shared/imessage-address'
+import { canonicalPeer, receivingAddresses } from '#shared/imessage-address'
 
 type Deps = {
   probe: (command: Probe) => Promise<Evidence>

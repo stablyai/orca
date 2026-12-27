@@ -2,11 +2,11 @@ import { randomUUID } from 'node:crypto'
 import {
   WorkspaceSpaceAnalysisPageParams,
   WorkspaceSpaceScanParams
-} from '../../../../../shared/rpc-contract/workspace-space/workspace-space-params'
+} from '#shared/rpc-contract/workspace-space/workspace-space-params'
 import {
   fitsWorkspaceSpaceSingleFrame,
   sliceWorkspaceSpaceAnalysisPage
-} from '../../../../../shared/workspace-disk-space/workspace-space-analysis-page'
+} from '#shared/workspace-disk-space/workspace-space-analysis-page'
 import type {
   WorkspaceSpaceAnalysis,
   WorkspaceSpaceAnalysisPageResponse,
@@ -14,7 +14,7 @@ import type {
   WorkspaceSpaceAnalyzeStreamFrame,
   WorkspaceSpaceScanProgress,
   WorkspaceSpaceWorktreeMeasurement
-} from '../../../../../shared/workspace-disk-space/workspace-space-types'
+} from '#shared/workspace-disk-space/workspace-space-types'
 import { readHostOwnedWorkspaceSpaceAnalysisSnapshot } from '../../../../workspaces/space-analysis/workspace-space-analysis-snapshot'
 import { WorkspaceSpaceScanCancelledError } from '../../../../workspaces/space-analysis/workspace-space-scan-control'
 import { bindStructuredAgentSessionStream } from '../structured-sessions/subscriptions/structured-agent-session-status-stream'

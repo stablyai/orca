@@ -1,24 +1,22 @@
 import type { PtySpawnOutcome } from '../../ipc/pty/spawn/spawn-outcome'
 import { agentHookServer } from '../../agent-hooks/server/agent-hook-server'
 import type { OrcaRuntimeService } from '../../runtime/orca-runtime'
+import type { TerminalInputPart } from '../../runtime/terminal/input/terminal-input-part'
 import type { IPtyProvider } from '../../providers/pty/provider-contract'
 import type { PtySpawnResult } from '../../providers/pty/spawn-result'
 import { ptyIncarnationById, ptyOwnership } from '../../providers/pty/ownership-state'
-import { LOCAL_EXECUTION_HOST_ID } from '../../../shared/execution-host/execution-host'
-import { isPtyIncarnationId } from '../../../shared/terminal/pty/lifecycle/pty-incarnation'
+import { LOCAL_EXECUTION_HOST_ID } from '#shared/execution-host/execution-host'
+import { isPtyIncarnationId } from '#shared/terminal/pty/lifecycle/pty-incarnation'
 import {
   OPENCODE_STARTUP_PROMPT_NONCE_ENV,
   OPENCODE_STARTUP_PROMPT_SHA256_ENV
-} from '../../../shared/agent-launch/startup/opencode-startup-prompt'
+} from '#shared/agent-launch/startup/opencode-startup-prompt'
 import { OpenCodeStartupPromptClaims } from './opencode-startup-prompt-claims'
 
 type OpenCodePromptRuntime = Pick<
   OrcaRuntimeService,
-  | 'terminalRunFacts'
-  | 'readOpenCodeStartupPromptOwner'
-  | 'isPtyStopRequested'
-  | 'subscribeToPtyExit'
->
+  'terminalRunFacts' | 'isPtyStopRequested' | 'subscribeToPtyExit'
+> & { parts: { input: Pick<TerminalInputPart, 'readOpenCodeStartupPromptOwner'> } }
 const claims = new OpenCodeStartupPromptClaims()
 
 export function reserveOpenCodeStartupPrompt(nonce: string, digest: string): boolean {
@@ -120,7 +118,11 @@ export function bindOpenCodeStartupPromptOwner(options: {
         ) {
           return null
         }
-        return runtime.readOpenCodeStartupPromptOwner(result.id, incarnation, launchToken)
+        return runtime.parts.input.readOpenCodeStartupPromptOwner(
+          result.id,
+          incarnation,
+          launchToken
+        )
       },
       () => unsubscribe()
     )

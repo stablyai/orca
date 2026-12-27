@@ -3,9 +3,9 @@ import type {
   ExternalAutomationProvider,
   ExternalAutomationRun,
   ExternalAutomationRunStatus
-} from '../../../shared/automations/external/external-automation'
-import { sliceAtCodeUnitLimit } from '../../../shared/text/surrogate-safe-text-slice'
-import { isPlainRecord } from '../../../shared/validation/plain-record'
+} from '#shared/automations/external/external-automation'
+import { sliceAtCodeUnitLimit } from '#shared/text/surrogate-safe-text-slice'
+import { isPlainRecord } from '#shared/validation/plain-record'
 
 type ExternalJobRecord = Record<string, unknown>
 

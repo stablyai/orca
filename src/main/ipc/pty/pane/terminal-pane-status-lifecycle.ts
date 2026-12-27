@@ -70,9 +70,9 @@ export function bindTerminalPaneStatusLifecycle(
   agentHookServer.setTerminalPaneLifecycle({
     retireSavedRecord: (paneKey, exitedAt) =>
       runtime?.parts.resume.retireExitedPaneResume(paneKey, exitedAt),
-    agentExited: (paneKey) => runtime?.observeWorkerAgentExit(paneKey),
+    agentExited: (paneKey) => runtime?.parts.workers.observeWorkerAgentExit(paneKey),
     modelWaitElapsed: async (paneKey, wait) =>
-      (await runtime?.observeWorkerModelWait(paneKey, wait)) ?? false,
+      (await runtime?.parts.workers.observeWorkerModelWait(paneKey, wait)) ?? false,
     confirmProcessExit: async (paneKey, agent) => {
       if (!runtime) {
         return false
@@ -80,7 +80,7 @@ export function bindTerminalPaneStatusLifecycle(
       try {
         const launchOf = () => {
           const { ptyId } = resolvePanePty(runtime, paneKey)
-          return ptyId ? runtime.getLaunchStatementForPty(ptyId, agent) : null
+          return ptyId ? runtime.parts.launches.getLaunchStatementForPty(ptyId, agent) : null
         }
         // A typed agent holds no launch, and a shell without command marks (cmd.exe) says nothing
         // when it quits, so the proof stands on its own; a launch replaced meanwhile voids it.
@@ -121,7 +121,7 @@ export function bindTerminalPaneStatusLifecycle(
         )
       }
       try {
-        const pane = runtime?.resolveTerminalPane(paneKey)
+        const pane = runtime?.parts.queries.resolveTerminalPane(paneKey)
         return pane?.ptyId === ptyId && (!incarnationId || pane.incarnationId === incarnationId)
       } catch {
         return false
@@ -132,7 +132,7 @@ export function bindTerminalPaneStatusLifecycle(
       let incarnationId = ptyId ? ptyIncarnationById.get(ptyId) : undefined
       if (!ptyId && runtime) {
         try {
-          const pane = runtime.resolveTerminalPane(paneKey)
+          const pane = runtime.parts.queries.resolveTerminalPane(paneKey)
           ptyId = pane.ptyId ?? undefined
           incarnationId = pane.incarnationId ?? undefined
         } catch {
@@ -163,7 +163,7 @@ function resolvePanePty(
   if (ptyId) {
     return { ptyId, incarnationId: ptyIncarnationById.get(ptyId) ?? null }
   }
-  const pane = runtime.resolveTerminalPane(paneKey)
+  const pane = runtime.parts.queries.resolveTerminalPane(paneKey)
   return { ptyId: pane.ptyId ?? null, incarnationId: pane.incarnationId ?? null }
 }
 
