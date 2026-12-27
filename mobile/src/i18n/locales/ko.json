@@ -134,6 +134,7 @@
       "showDetails": "세부 정보 표시",
       "loading": "에이전트 세션 로드 중…",
       "showAllAgents": "모든 에이전트 표시",
+      "showAllSessions": "모든 세션 유형 표시",
       "needsNewerOrca": "에이전트 기록을 사용하려면 더 최신 버전이 필요합니다.",
       "missingResumeId": "이 세션에는 재개 ID가 없습니다.",
       "noSearchResults": "검색 조건에 맞는 세션이 없습니다.",
@@ -159,6 +160,8 @@
       "untitledSession": "제목 없는 세션"
     },
     "sessionHistoryList": {
+      "orcaWorker": "Orca 워커",
+      "subagent": "하위 에이전트",
       "messages_one": "메시지 {{count}}개",
       "messages_other": "메시지 {{count}}개",
       "resumeSession": "에이전트 세션 재개",
@@ -193,6 +196,10 @@
       "agents": "에이전트"
     },
     "filterSheet": {
+      "sessionType": "세션 유형",
+      "allSessions": "모든 세션",
+      "mainSessions": "메인 세션만",
+      "subagents": "하위 에이전트만",
       "title": "필터 및 정렬",
       "activeLabel": "필터 및 정렬, {{count}}개 적용 중",
       "reset": "재설정",
@@ -1057,7 +1064,7 @@
       "compactionTokensAfter": "현재 {{after}} 토큰",
       "idleCompaction": "유휴 중 컨텍스트 압축됨",
       "automaticSwitchMoved": "{{account}}(으)로 이동됨",
-      "automaticSwitchOnwardMoved": "{{from}}에 로그인되어 있지 않습니다. {{to}}(으)로 전환됨",
+      "automaticSwitchOnwardMoved": "{{from}} 계정이 로그아웃되었습니다. {{to}}(으)로 전환됨",
       "permissionNextMessage": "{{mode}}은(는) 다음 메시지부터 적용됩니다. 지금 적용하려면 이 응답을 중지하세요.",
       "permissionOwnNextMessage": "{{agent}} 설정은 다음 메시지부터 적용됩니다. 지금 적용하려면 이 응답을 중지하세요.",
       "codexModelRerouted": "Codex가 모델을 전환했습니다: {{from}} → {{to}}.",
@@ -1154,7 +1161,11 @@
       "couldNotSend": "보내지 못함",
       "couldNotSendRetryAfterTurn": "보내지 못함 · 이 턴이 끝난 뒤 다시 시도",
       "sendFailedWaitForAgent": "전송하지 못했습니다 — 에이전트가 완료되면 보내기를 탭하여 다시 시도하세요",
-      "stoppedBeforeSent": "전송되기 전에 중지됨"
+      "stoppedBeforeSent": "전송되기 전에 중지됨",
+      "stopCommands": "{{agent}}(으)로 전환하려면 모든 명령을 중지",
+      "stopCommandsTitle": "이 채팅을 {{agent}}(으)로 전환하려면 {{from}}의 백그라운드 명령을 모두 중지할까요?",
+      "stopCommandsWarning": "Codex가 요청을 처리하는 동안 실행 중인 모든 명령이 포함되며, 확인한 후에 시작된 명령도 포함됩니다. 개발 서버가 중지될 수 있고 자동으로 다시 시작되지 않습니다. 메시지는 대기열에 남아 있습니다.",
+      "stopCommandsConfirm": "모든 명령 중지"
     },
     "offlineQueue": {
       "failed": "보내지 못했습니다 — 보내기를 탭해 다시 시도하세요",
@@ -9117,6 +9128,7 @@
       "sent": "“{{answer}}” 보냄",
       "answer": "답하기…",
       "changed": "답변이 전송되기 전에 바뀌었습니다. 다시 확인하세요.",
+      "outsideSandbox": "샌드박스 밖에서 실행",
       "alreadySent": "이미 보냈습니다.",
       "questionWithCount": "{{question}} · 질문 {{count}}개"
     },

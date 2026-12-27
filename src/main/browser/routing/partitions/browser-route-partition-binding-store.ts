@@ -13,7 +13,7 @@ import {
   readBoundedUtf8File,
   type BrowserRoutePartitionBinding
 } from './browser-route-partition-binding-file'
-import { isFileMissing } from '../../../../shared/errors/errno-code'
+import { isFileMissing } from '#shared/errors/errno-code'
 
 const DEFAULT_MAX_BINDINGS = 512
 const DEFAULT_MAX_FILE_BYTES = 256 * 1024

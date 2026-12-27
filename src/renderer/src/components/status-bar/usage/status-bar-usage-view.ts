@@ -5,6 +5,7 @@ export type StatusBarUsageView = Pick<
   StatusBarController,
   | 'anyFetching'
   | 'anyVisible'
+  | 'availableUsageProviders'
   | 'geminiApp'
   | 'hasVisibleUsageMeters'
   | 'isEmptyUsageState'

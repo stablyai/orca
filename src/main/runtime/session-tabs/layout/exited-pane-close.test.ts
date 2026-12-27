@@ -110,7 +110,7 @@ describe('closing an exited pane by handle', () => {
   it('refuses the tab when a pane starts in it before main writes the close', async () => {
     const { runtime, dead, panes, beforeCommit } = await splitTab(2)
     beforeCommit(() =>
-      runtime.applyLayoutCommand({
+      runtime.parts.layout.applyLayoutCommand({
         type: 'splitPane',
         workspace: WORKTREE_ID,
         tabId: dead.paneKey.split(':')[0]!,
@@ -136,7 +136,7 @@ describe('closing an exited pane by handle', () => {
         tabId,
         paneKey: dead.paneKey
       }
-      beforeCommit(() => runtime.applyLayoutCommand(restart))
+      beforeCommit(() => runtime.parts.layout.applyLayoutCommand(restart))
       await expect(runtime.parts.tabClose[close](dead.handle)).rejects.toThrow(
         'terminal_handle_stale'
       )
