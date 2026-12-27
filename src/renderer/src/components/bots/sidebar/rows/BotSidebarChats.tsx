@@ -7,7 +7,7 @@ import { openBotHomeTab } from '@/lib/bot-catalog'
 import { cn } from '@/lib/class-names'
 import { useAppStoreFields } from '@/store/use-app-store-keys'
 import type { Bot } from '#shared/bot-types'
-import { botChatFoldKey } from '#shared/bots/chat-tree/bot-chat-tree'
+import { botChatFoldKey, botChatOffersDelete } from '#shared/bots/chat-tree/bot-chat-tree'
 import type { BotRowLineChat } from '#shared/bots/sidebar/bot-row-line'
 import {
   botLiveWorkspaceIds,
@@ -329,6 +329,7 @@ function BotSidebarChat({
 }): React.JSX.Element {
   const t = useTranslate()
   const { chat, foldable, open, lines, paging, steps } = view
+  const showMenu = botChatHasMenu(chat) && (!active || botChatOffersDelete(chat))
   const { toggle, highlight } = useBotChatPress(bot, chat.chatId)
   const title = chat.origin === 'home' ? t('bots.chats.home', 'Home Chat') : chat.title
   const { waiting, running, beside, label } = useBotChatAsks(bot, view, title, others)
@@ -355,7 +356,12 @@ function BotSidebarChat({
       onFocus={folded ? () => onOlderFocus(chat.chatId) : undefined}
       onBlur={folded ? () => onOlderFocus(null) : undefined}
     >
-      <BotChatContextMenu bot={bot} chat={chat} onOpen={() => pressRow({ detail: 1 })}>
+      <BotChatContextMenu
+        bot={bot}
+        chat={chat}
+        disabled={!showMenu}
+        onOpen={() => pressRow({ detail: 1 })}
+      >
         {/* Its label names the slot's kind and state. */}
         <div
           role="button"
@@ -366,9 +372,9 @@ function BotSidebarChat({
           tabIndex={0}
           aria-expanded={foldable ? open : undefined}
           className={cn(
-            'group/bot-chat flex h-6 min-w-0 cursor-pointer items-center gap-1.5 rounded-md pl-1 text-xs text-muted-foreground outline-none hover:bg-sidebar-accent focus-visible:ring-[3px] focus-visible:ring-ring/50',
+            'group/bot-chat flex h-6 min-w-0 cursor-pointer items-center gap-1.5 rounded-md pl-1 text-xs text-muted-foreground outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50',
             BOT_ROW_END_CLASS_NAME.line,
-            active && 'bg-sidebar-accent'
+            active ? 'bg-worktree-sidebar-foreground/10' : 'worktree-sidebar-card-hover'
           )}
           onClick={pressRow}
           onKeyDown={(event) => {
@@ -384,7 +390,7 @@ function BotSidebarChat({
             badge={waiting ? <BotNeedsYouBadge count={waiting} /> : null}
             fold={foldable ? { open, name: title, onToggle: () => toggle(open) } : null}
             menu={
-              botChatHasMenu(chat) ? (
+              showMenu ? (
                 <BotChatMoreButton
                   bot={bot}
                   chat={chat}

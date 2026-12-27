@@ -108,11 +108,13 @@ export function BotChatContextMenu({
   bot,
   chat,
   onOpen,
+  disabled,
   children
 }: {
   bot: Bot
   chat: BotChatTreeChat
   onOpen: () => void
+  disabled?: boolean
   children: React.ReactElement
 }): React.JSX.Element {
   if (!botChatHasMenu(chat)) {
@@ -120,7 +122,9 @@ export function BotChatContextMenu({
   }
   return (
     <ContextMenu>
-      <ContextMenuTrigger asChild>{children}</ContextMenuTrigger>
+      <ContextMenuTrigger asChild disabled={disabled}>
+        {children}
+      </ContextMenuTrigger>
       <ContextMenuContent className="w-44">
         <BotChatMenuItems bot={bot} chat={chat} kind="context" onOpen={onOpen} />
       </ContextMenuContent>
