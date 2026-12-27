@@ -170,28 +170,100 @@ try {
   if ($profile) { $networkCategory = [string]$profile.NetworkCategory }
 } catch {}`
     : ''
-  // Use stable NetSecurity properties and independent scopes; ActiveStore includes GPO Block rules that could defeat repair.
+  // Elevated runs query ActiveStore to include GPO Block rules; standard users lack CIM read access
+  // (System Error 5) and fall back to HNetCfg.FwPolicy2 so existing rules and repairs verify cleanly.
   return `$ErrorActionPreference = 'Stop'
+$ProgressPreference = 'SilentlyContinue'
 $matchingRuleScopes = @()
 $blockingRuleDetected = $false
-$rules = @(Get-NetFirewallApplicationFilter -PolicyStore ActiveStore -Program ${quotePowerShellLiteral(executablePath)} -ErrorAction SilentlyContinue | Get-NetFirewallRule | Where-Object { $_.Enabled -eq 'True' -and $_.Direction -eq 'Inbound' })
-foreach ($rule in $rules) {
-  $portFilter = $rule | Get-NetFirewallPortFilter
-  $protocol = [string]$portFilter.Protocol
-  $profile = [string]$rule.Profile
-  $portMatches = @($portFilter.LocalPort | Where-Object { [string]$_ -eq 'Any' -or [string]$_ -eq '${port}' }).Count -gt 0
-  if (($protocol -eq 'Any' -or $protocol -eq 'TCP' -or $protocol -eq '6') -and ($profile -eq 'Any' -or $profile -match 'Private') -and $portMatches) {
-    if ([string]$rule.Action -eq 'Block') {
-      $blockingRuleDetected = $true
-    } elseif ([string]$rule.Action -eq 'Allow') {
-      $addressFilter = $rule | Get-NetFirewallAddressFilter
-      $matchingRuleScopes += [pscustomobject]@{
-        remoteAddresses = @($addressFilter.RemoteAddress | ForEach-Object { [string]$_ })
+$targetProgram = [IO.Path]::GetFullPath(${quotePowerShellLiteral(executablePath)})
+function Test-OrcaPortMatch([object]$ports, [int]$targetPort) {
+  $values = @($ports | Where-Object { -not [string]::IsNullOrWhiteSpace([string]$_) })
+  if ($values.Count -eq 0) { return $true }
+  foreach ($entry in $values) {
+    foreach ($token in ([string]$entry).Split(',')) {
+      $part = $token.Trim()
+      if ($part -eq '*' -or $part -ieq 'Any' -or $part -eq [string]$targetPort) { return $true }
+      if ($part -match '^(\\d{1,5})-(\\d{1,5})$' -and [int]$Matches[1] -le $targetPort -and $targetPort -le [int]$Matches[2]) { return $true }
+    }
+  }
+  return $false
+}
+$isAdmin = ([Security.Principal.WindowsPrincipal][Security.Principal.WindowsIdentity]::GetCurrent()).IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)
+$useComFallback = -not $isAdmin
+$privateFirewallEnabled = $true
+if ($isAdmin) {
+  $rules = @()
+  try {
+    $appFilters = @(Get-NetFirewallApplicationFilter -PolicyStore ActiveStore -Program $targetProgram -ErrorAction Stop)
+    if ($appFilters.Count -gt 0) {
+      $rules = @($appFilters | Get-NetFirewallRule -ErrorAction Stop | Where-Object { $_.Enabled -eq 'True' -and $_.Direction -eq 'Inbound' })
+    }
+  } catch {
+    if ($_.CategoryInfo.Category -eq 'ObjectNotFound') {
+      $rules = @()
+    } elseif ($_.CategoryInfo.Category -eq 'PermissionDenied' -or $_.FullyQualifiedErrorId -like 'Windows System Error 5,*') {
+      $useComFallback = $true
+    } else {
+      throw
+    }
+  }
+  if (-not $useComFallback) {
+    $privateProfile = Get-NetFirewallProfile -PolicyStore ActiveStore -Name Private
+    $privateFirewallEnabled = [bool]$privateProfile.Enabled
+    $blockAllPrivateInbound = [string]$privateProfile.AllowInboundRules -eq 'False'
+    foreach ($rule in $rules) {
+      $portFilter = $rule | Get-NetFirewallPortFilter
+      $protocol = [string]$portFilter.Protocol
+      $profile = [string]$rule.Profile
+      $portMatches = Test-OrcaPortMatch $portFilter.LocalPort ${port}
+      if (($protocol -eq 'Any' -or $protocol -eq 'TCP' -or $protocol -eq '6') -and ($profile -eq 'Any' -or $profile -match 'Private') -and $portMatches) {
+        if ([string]$rule.Action -eq 'Block') {
+          $blockingRuleDetected = $true
+        } elseif ([string]$rule.Action -eq 'Allow' -and -not $blockAllPrivateInbound) {
+          $addressFilter = $rule | Get-NetFirewallAddressFilter
+          $matchingRuleScopes += [pscustomobject]@{
+            remoteAddresses = @($addressFilter.RemoteAddress | ForEach-Object { [string]$_ })
+          }
+        }
       }
     }
   }
 }
-$privateFirewallEnabled = [bool](Get-NetFirewallProfile -PolicyStore ActiveStore -Name Private).Enabled
+if ($useComFallback) {
+  $fw = New-Object -ComObject HNetCfg.FwPolicy2
+  $privateFirewallEnabled = [bool]$fw.FirewallEnabled(2)
+  $blockAllPrivateInbound = [bool]$fw.BlockAllInboundTraffic(2)
+  foreach ($rule in $fw.Rules) {
+    if (-not $rule.Enabled -or $rule.Direction -ne 1 -or ($rule.Profiles -band 2) -eq 0) { continue }
+    $app = $rule.ApplicationName
+    if ([string]::IsNullOrEmpty($app)) { continue }
+    $expandedApp = [Environment]::ExpandEnvironmentVariables($app)
+    if (-not [IO.Path]::IsPathRooted($expandedApp)) { continue }
+    try {
+      if ([IO.Path]::GetFullPath($expandedApp) -ine $targetProgram) { continue }
+    } catch { continue }
+    $protocol = $rule.Protocol
+    if ($protocol -ne 256 -and $protocol -ne 6) { continue }
+    if (-not (Test-OrcaPortMatch $rule.LocalPorts ${port})) { continue }
+    if ($rule.Action -eq 0) {
+      $blockingRuleDetected = $true
+    } elseif ($rule.Action -eq 1 -and -not $blockAllPrivateInbound) {
+      $rawRemote = [string]$rule.RemoteAddresses
+      $remotes = if ([string]::IsNullOrWhiteSpace($rawRemote)) {
+        @('Any')
+      } else {
+        @($rawRemote.Split(',') | ForEach-Object {
+          $token = $_.Trim()
+          if ($token -eq '*') { 'Any' } elseif ($token) { $token }
+        })
+      }
+      $matchingRuleScopes += [pscustomobject]@{
+        remoteAddresses = @($remotes)
+      }
+    }
+  }
+}
 $networkCategory = 'Unknown'${addressLookup}
 [pscustomobject]@{
   matchingRuleScopes = @($matchingRuleScopes)
