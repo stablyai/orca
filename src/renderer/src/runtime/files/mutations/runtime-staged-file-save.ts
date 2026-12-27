@@ -51,7 +51,7 @@ export async function writeRemoteFileStaged(
   const { target } = context
   const bytes = new TextEncoder().encode(content)
   const pairingRevision = captureRuntimeEnvironmentRequestRevision(target.environmentId)
-  const connectionGeneration = getRuntimeEnvironmentConnectionGeneration(target.environmentId)
+  let connectionGeneration = getRuntimeEnvironmentConnectionGeneration(target.environmentId)
   const { saveId } = await callRuntimeFileMutationWithCapabilities<{ saveId: string }>(
     target,
     STAGED_FILE_SAVE_METHODS.begin,
@@ -63,7 +63,10 @@ export async function writeRemoteFileStaged(
       return { params: { ...params, totalBytes: bytes.length } }
     },
     15_000,
-    pairingRevision
+    pairingRevision,
+    () => {
+      connectionGeneration = getRuntimeEnvironmentConnectionGeneration(target.environmentId)
+    }
   )
   const send = <TResult>(
     method: RpcMethodName,

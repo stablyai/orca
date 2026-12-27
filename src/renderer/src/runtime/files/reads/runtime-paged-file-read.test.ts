@@ -15,7 +15,14 @@ import {
   missingOrIdenticalPrecondition,
   type FileWriteDiskPrecondition
 } from '#shared/file-write/file-write-disk-precondition'
+import { getDiskBaselineSignature } from '#shared/file-write/disk-baseline-signature'
 import { createCompatibleRuntimeStatusResponse } from '../../rpc/testing/runtime-compatibility-test-fixture'
+import {
+  markRuntimeEnvironmentCompatible,
+  observedRuntimeEnvironmentRuntimeId
+} from '../../rpc/compatibility/runtime-compatibility-cache'
+import { replaceRuntimeEnvironmentRevisions } from '../../rpc/environment-revisions/runtime-environment-revision'
+import { advanceRuntimeEnvironmentConnectionGeneration } from '@/store/slices/runtime-status/runtime-status-connection-generation'
 
 installRuntimeFileClientEnvironment()
 
@@ -276,5 +283,119 @@ describe('remote saves larger than one RPC request', () => {
         content: `${text}\uFFFD`
       })
     ).rejects.toThrow('closed the connection')
+  })
+
+  it('never writes under a stale kept status and lands once after a fresh probe', async () => {
+    replaceRuntimeEnvironmentRevisions([{ id: 'env-1', createdAt: 1, pairingRevision: 1 }])
+    markRuntimeEnvironmentCompatible(
+      'env-1',
+      createCompatibleRuntimeStatusResponse('runtime-1').result
+    )
+    const host = { runtimeId: 'runtime-2', pairingRevision: 1 }
+    let statusCalls = 0
+    const refusedPins: string[] = []
+    const delivered: string[] = []
+    runtimeEnvironmentTransportCall.mockImplementation((request: RuntimeRpcRequest) => {
+      if (
+        request.expectedEnvironmentPairingRevision !== undefined &&
+        request.expectedEnvironmentPairingRevision !== host.pairingRevision
+      ) {
+        return Promise.resolve(
+          fail('runtime_environment_changed', 'Runtime environment pairing changed')
+        )
+      }
+      if (request.method === 'status.get') {
+        statusCalls += 1
+        return Promise.resolve(createCompatibleRuntimeStatusResponse(host.runtimeId))
+      }
+      if (
+        request.expectedEnvironmentRuntimeId !== undefined &&
+        request.expectedEnvironmentRuntimeId !== host.runtimeId
+      ) {
+        refusedPins.push(`${request.method}@${request.expectedEnvironmentRuntimeId}`)
+        if (request.method === 'files.saveBegin') {
+          advanceRuntimeEnvironmentConnectionGeneration('env-1')
+        }
+        return Promise.resolve(
+          fail('runtime_environment_changed', 'Runtime environment identity changed')
+        )
+      }
+      delivered.push(`${request.method}@${host.runtimeId}`)
+      if (request.method === 'files.saveBegin') {
+        return Promise.resolve(ok({ saveId: 'save-1' }))
+      }
+      if (request.method === 'files.saveChunk') {
+        return Promise.resolve(ok({}))
+      }
+      return Promise.resolve(ok({ ok: true }))
+    })
+
+    const ctx = {
+      target: remote('note.txt').target,
+      worktreeId: 'wt-1',
+      worktreePath: '/remote/repo'
+    }
+    const precondition: FileWriteDiskPrecondition = {
+      expectedSignature: getDiskBaselineSignature('before')
+    }
+
+    // Stale kept runtime-1: refused before sending, re-probed once, written once to runtime-2.
+    await expect(
+      writeRuntimeFile(ctx, '/remote/repo/note.txt', 'after', undefined, precondition)
+    ).resolves.toEqual({ ok: true })
+    expect(refusedPins).toEqual(['files.writeIfUnchanged@runtime-1'])
+    expect(statusCalls).toBe(1)
+    expect(delivered).toEqual(['files.writeIfUnchanged@runtime-2'])
+
+    // Second save on runtime-2 reuses the kept status: zero status.get calls.
+    await expect(
+      writeRuntimeFile(ctx, '/remote/repo/note.txt', 'after-2', undefined, precondition)
+    ).resolves.toEqual({ ok: true })
+    expect(statusCalls).toBe(1)
+    expect(delivered).toEqual([
+      'files.writeIfUnchanged@runtime-2',
+      'files.writeIfUnchanged@runtime-2'
+    ])
+
+    // Large staged save after another restart: refused on runtime-2, re-probed, lands once on runtime-3.
+    host.runtimeId = 'runtime-3'
+    const big = 'line of large text\n'.repeat(45_000)
+    await expect(
+      writeRuntimeFile(ctx, '/remote/repo/big.txt', big, undefined, precondition)
+    ).resolves.toEqual({ ok: true })
+    expect(refusedPins).toEqual(['files.writeIfUnchanged@runtime-1', 'files.saveBegin@runtime-2'])
+    expect(statusCalls).toBe(2)
+    expect(delivered.filter((entry) => entry.startsWith('files.saveBegin@'))).toEqual([
+      'files.saveBegin@runtime-3'
+    ])
+    expect(delivered.filter((entry) => entry.startsWith('files.saveCommit@'))).toEqual([
+      'files.saveCommit@runtime-3'
+    ])
+
+    // Re-pair refusal drops the kept status and never retries.
+    host.pairingRevision = 2
+    replaceRuntimeEnvironmentRevisions([{ id: 'env-1', createdAt: 1, pairingRevision: 2 }])
+    markRuntimeEnvironmentCompatible(
+      'env-1',
+      createCompatibleRuntimeStatusResponse('runtime-3').result
+    )
+    host.pairingRevision = 3
+    replaceRuntimeEnvironmentRevisions([{ id: 'env-1', createdAt: 1, pairingRevision: 3 }])
+    await expect(
+      writeRuntimeFile(
+        ctx,
+        '/remote/repo/note.txt',
+        'after-repair',
+        undefined,
+        precondition,
+        () => {
+          // Simulate pairing moving just before send (captured at 3, host already at 4).
+          host.pairingRevision = 4
+          replaceRuntimeEnvironmentRevisions([{ id: 'env-1', createdAt: 1, pairingRevision: 4 }])
+        }
+      )
+    ).rejects.toThrow('pairing changed')
+    expect(observedRuntimeEnvironmentRuntimeId('env-1')).toBeUndefined()
+    expect(statusCalls).toBe(2)
   })
 })
