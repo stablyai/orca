@@ -17782,9 +17782,9 @@
             "da4d57c9c2": "Déjalo vacío para usar {{value0}}."
           },
           "CreateHostedReviewComposerFields": {
-            "90cabf6cfc": "Apilar esta PR encima de #{{value0}}",
-            "ff81473a57": "Crea una GitHub Stack o amplía la pila existente de la PR padre.",
-            "29732f2fb0": "nueva PR"
+            "90cabf6cfc": "Apilar este PR encima de #{{value0}}",
+            "ff81473a57": "Crea una GitHub Stack o amplía la pila existente del PR padre.",
+            "29732f2fb0": "nuevo PR"
           },
           "AiVaultSearchEvidence": {
             "sourceUnverifiable": "No se pudo verificar la disponibilidad de la transcripción",
