@@ -1,11 +1,11 @@
 // #86586: with the projects offline until moved, a WSL host that can't be set up (nodejs.org out of reach) brings them back online, for this run and the next ones, until a set-up works
 import { spawn, spawnSync } from 'node:child_process'
 import { existsSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
-import { join } from 'node:path'
+import { dirname, join } from 'node:path'
 import * as q from './lib.mjs'
 import { app } from './repoint.mjs'
 import { openIt } from './drafts.mjs'
-import { dlg, settled, verdict } from './mv.mjs'
+import { dlg, openDialog, settled, start as pressMove, verdict } from './mv.mjs'
 import { presence } from './released.mjs'
 import { paths, use } from './settle.mjs'
 import * as N from './no-node.mjs'
@@ -14,7 +14,7 @@ const saved = (tag) => { const f = q.stateFiles(tag).find((x) => /wsl-host-setup
 const born = () => js('return performance.timeOrigin'), online = (x) => x?.flag !== true && x?.offline === 0 && !x?.strip?.length
 const down = async () => { for (let i = 0; i < 4 && (i === 0 || up()); i++) await step('stop the distro', () => q.stopDistro(D)); if (up()) throw new Error('SETUP: the distro does not stay stopped') }
 /** offline with the user there: the distro comes up later, from outside Orca, so Orca's own move doesn't begin at once */
-async function offlineWithUser(tag, P) { await down(); await N.again('start offline, distro stopped', tag, OFFLINE); log('user there ' + J(await presence(true))); await sleep(10000); q.hold(D); await sleep(8000); await openIt(P); const x = await shown(); log(`runs ${up()}, ${J(x)}, saved ${saved(tag)}`); if (x.flag !== true || !x.offline) throw new Error('SETUP: not offline') }
+async function offlineWithUser(tag, P, env = OFFLINE) { await down(); await N.again('start offline, distro stopped', tag, env); log('user there ' + J(await presence(true))); await sleep(10000); q.hold(D); await sleep(8000); await openIt(P); const x = await shown(); log(`runs ${up()}, ${J(x)}, saved ${saved(tag)}`); if (x.flag !== true || !x.offline) throw new Error('SETUP: not offline') }
 /** a start, and what the usage snapshot would say (only in a build with the local patch; it sends nothing) */
 async function restart(t, tag) {
   const f = join(q.out, `${t.replace(/\W+/g, '-')}.json`); await step('quit', () => q.quitApp()); await q.killApp().catch(() => ''); for (const s of q.stateFiles(tag).filter((s) => s.endsWith('wsl-usage-telemetry.json'))) rmSync(s); await sleep(3000); await step(t, () => q.startApp(tag, { ...OFFLINE, QA_SNAPSHOT_FILE: f }))
@@ -42,6 +42,9 @@ async function otherUser(tag, w, bad) { const t = bad ? 'new default user, serve
   } finally { q.hold(D); conf('u'); if (bad) log(inD(D, `mv -v ${KEY}.kept ${KEY}`)); await down().catch(() => '') } }
 // the launch connect is the only one that runs: the distro is up at the start, and with the user there Orca's own move waits for a click
 const HERE = { ...OFFLINE, QA_PRELOAD: join(q.here, 'present.cjs') }
+const offlineStopped = async (tag) => { await down(); await N.again('start offline, distro stopped', tag, OFFLINE); log('user there ' + J(await presence(true))); await sleep(5000); if (!(await shown()).flag) throw new Error('SETUP: not offline'); await down() }
+/** offline, a click on Move with no network fails, the projects come online, then the network is back */
+async function again2(tag, w) { const [P] = paths(w); await N.prepare(tag, w); await offlineWithUser(tag, P); await route(NOWHERE, NOWHERE); const c = await N.offlineMove('no network'); log('Move ' + c); if (!/clicked/.test(c)) throw new Error('SETUP: Move not clicked'); const f = await follow('no network', tag, 300000, (x) => N.failed(x)), o = await follow('back online', tag, 60000, online); if (f.hit === null || o.hit === null) throw new Error('SETUP: no failed set-up'); await route(null, null); await openIt(P); log(`network back, saved ${saved(tag)}, cards ${J((await shown()).prompt)}, ${states(tag)}`) }
 const cases = {
   // a saved host, broken since: the first failed connect at the start changes nothing, the second brings the projects online
   async saved(tag, w) {
@@ -95,6 +98,25 @@ const cases = {
       verdict('cold start fails in an Add: the holder step was hit', holder || null, o); verdict('cold start fails in an Add: saved, the projects come online', a.hit !== null && /qarun/.test(saved(tag)), o); mode('a+x'); await N.usable('cold start', tag, w)
       const s = await restart('restart after the cold start', tag); verdict('cold start fails in an Add, restart: online from the start', online(s.x), s.x)
     } finally { mode('a+x'); keep?.kill() } },
+  // which call starts a distro that was terminated 5 s after a click on Move; the same stop without a click first
+  async who(tag, w) {
+    await N.prepare(tag, w); const [P] = paths(w), file = join(q.out, `trace-${tag}.jsonl`), iso = (x) => new Date(x).toISOString().slice(11, 23)
+    for (const click of [false, true]) { const t = click ? 'terminated 5 s after Move' : 'terminated, no click'; if (existsSync(file)) rmSync(file); await offlineWithUser(tag, P, { ...OFFLINE, QA_PRELOAD: join(q.here, 'trace-wsl.cjs'), QA_TRACE: file }); await route(NOWHERE, NOWHERE); let tc = null
+      if (click) { const c = await N.offlineMove(t); tc = Date.now(); log('Move ' + c); if (!/clicked/.test(c)) throw new Error('SETUP: Move not clicked') } await sleep(5000); const t0 = Date.now(); log('terminate ' + q.wsl('--terminate', D)); const gone = Date.now(); let ran = null, off = false
+      while (Date.now() - gone < 120000) { const u = up(); if (!u) off = true; else if (off) { ran = Date.now(); break } await sleep(200) } await sleep(2000)
+      const l = existsSync(file) ? readFileSync(file, 'utf8').split('\n').filter(Boolean).map((x) => JSON.parse(x)) : []; if (!l.length) throw new Error('SETUP: the trace is empty'); const upTo = l.filter((x) => x.t >= (tc ?? t0) - 200 && (ran === null || x.t <= ran + 300)); log(`TRACE ${t}: Move ${tc && iso(tc)}, terminate ${iso(t0)} to ${iso(gone)}, seen stopped ${off}, runs again ${ran && iso(ran)}; ${upTo.length} calls\n` + upTo.map((x) => `${iso(x.t)} ${x.k} ${x.a}\n${x.t >= t0 ? x.s : ''}`).join('\n')); await q.shot(t.replace(/\W+/g, '-'))
+      verdict(`${t}: the distro stays stopped for 2 min`, off ? ran === null : null, { ran: ran && ran - gone }); q.hold(D); await route(null, null) } },
+  // the network is back in the same run and no card shows: the project's menu, then on a new profile Settings > WSL hosts
+  async backmenu(tag, w) { await again2(tag, w); await N.working('network back, project menu', tag, w, async () => { log('project menu ' + await q.click(q.rect(`[...document.querySelectorAll('[data-repo-header-actions-menu-trigger]')].find(e=>/cw/.test(e.getAttribute('aria-label')||''))`)).catch(String)); await sleep(2000); const items = () => js(`return [...document.querySelectorAll('[role=menuitem]')].filter(e=>e.getClientRects().length).map(e=>e.innerText.trim())`); let l = await items(); if (!l.length) { await js(`const b=[...document.querySelectorAll('[data-repo-header-actions-menu-trigger]')].find(e=>/cw/.test(e.getAttribute('aria-label')||''));b?.dispatchEvent(new PointerEvent('pointerdown',e0));await zz(1500);return !!b`); l = await items(); log('opened by an event, not by the mouse') } log('menu ' + J(l)); await q.shot('project-menu'); return q.click(q.rect(`[...document.querySelectorAll('[role=menuitem]')].find(e=>/^Move to/.test(e.innerText.trim()))`)).catch(String) }) },
+  async backsettings(tag, w) { await again2(tag, w); const t = 'network back, Settings', b = await born(); await js(`g().openSettingsPage();g().openSettingsTarget({pane:'servers',repoId:null,sectionId:'wsl-hosts'});await zz(4000);return 1`); await q.shot('settings-before'); log('Settings ' + J(await js(`return document.querySelector('[data-settings-section="wsl-hosts"]')?.innerText.replace(/\\s*\\n+\\s*/g,' | ')`))); log('Add WSL distro ' + await q.click(q.rect(`[...document.querySelectorAll('[data-settings-section="wsl-hosts"] button')].find(e=>/Add WSL distro/.test(e.innerText))`)).catch(String)); await sleep(5000); await q.shot('add-dialog'); log('dialog ' + J((await shown()).dialogs)); const c = await q.click(q.rect(`[...document.querySelectorAll('[role=dialog] button')].filter(e=>/^(Add|Start and add)/.test(e.innerText.trim())&&!e.disabled).at(-1)`)).catch(String); log('add ' + c); if (!/clicked/.test(c)) throw new Error('SETUP: the add button was not clicked')
+    const r = await follow(t, tag, 300000, (x) => /ready/.test(J(x?.hosts))); await sleep(3000); verdict(`${t}: the host is set up without a restart`, r.hit !== null && await born() === b, { after: r.hit, saved: saved(tag) }); if (r.hit === null) return; await q.esc(); const d = await openDialog(D).catch(String); if (d && typeof d !== 'string') await pressMove(); else log('no move dialog ' + d); await sleep(5000); await q.leaveSettings().catch(() => ''); await N.moved(t, tag, w); log('saved ' + saved(tag)) },
+  // an Add that starts the stopped distro but can't write its holder's record: a file is where the folder has to be
+  async holder(tag, w) {
+    let keep = null; await N.prepare(tag, w); try { await offlineStopped(tag); const base = dirname(q.stateFiles(tag).find((f) => /wsl-move-orchestrator\.json$|orca-dev[\\/][^\\/]+\.json$/.test(f))), dir = join(base, 'wsl-distro-holders'); rmSync(dir, { recursive: true, force: true }); writeFileSync(dir, 'x'); log(`runs before the Add ${up()}, saved ${saved(tag)}, in the way ${dir}`); if (up()) throw new Error('SETUP: the distro runs')
+      const t0 = Date.now(), add = js(`return await window.api.runtimeEnvironments.wslHosts.add({distro:A.d,startIfStopped:true}).then(r=>JSON.stringify(r),e=>'ERR '+e.message)`, { d: D }).catch(String); for (let i = 0; i < 100 && !up(); i++) await sleep(50); log(`the distro runs ${Date.now() - t0} ms after the Add: ${up()}`); if (up()) keep = spawn('wsl.exe', ['-d', D, '--exec', '/usr/bin/sleep', '600'], { stdio: 'ignore', windowsHide: true })
+      const seen = look('holder fails', 120000, (v) => v.flag !== true), r = await add; log(`ADD after ${Date.now() - t0} ms: ${J(r)}; runs ${up()}`); const a = await seen; await q.shot('holder'); const o = { after: a.hit, says: J(r, 400), runs: up(), saved: saved(tag), seen: a.l.map((v) => [v.s, v.flag, v.host]) }, hit = /EEXIST|ENOTDIR|ENOENT|wsl-distro-holders|holder/i.test(String(r))
+      verdict('failed cold start in an Add: the holder step was hit', hit || null, o); verdict('failed cold start in an Add: saved, the projects come online', !hit || !up() ? null : a.hit !== null && /qarun/.test(saved(tag)), o); await N.usable('failed cold start', tag, w); const s = await restart('restart after the failed cold start', tag); verdict('failed cold start in an Add, restart: online from the start', online(s.x), s.x); rmSync(dir, { force: true }); await openIt(paths(w)[0]); await N.usable('failed cold start, restarted', tag, w)
+    } finally { keep?.kill() } },
   // a saved host whose server belongs to u, while the distro now logs in as v: the try as the paired account counts, not the one before it
   async newuser(tag, w) { await otherUser(tag, w, false) },
   async newuserbroken(tag, w) { await otherUser(tag, w, true) },
