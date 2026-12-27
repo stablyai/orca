@@ -99,6 +99,7 @@ export type AdvertisedCapabilityFacts = {
 export class AdvertisedRuntimeCapabilities {
   private mask = -1
   private streamedFind = false
+  private tabProfileSwitch = false
   private capabilities: Capabilities | null = null
 
   read(facts: AdvertisedCapabilityFacts): Capabilities {
@@ -116,6 +117,10 @@ export class AdvertisedRuntimeCapabilities {
     // orcad's pages live in its sidecar app, which may be too old to search them.
     const supportsStreamedFind =
       !canBrowse && supportsEngineScreencast && engineHas(BROWSER_FIND_IN_PAGE_RUNTIME_CAPABILITY)
+    // orcad's sidecar app may be too old to switch; a desktop between windows also cannot browse, so require headless.
+    const supportsTabProfileSwitch =
+      hasOffscreen ||
+      (hasHeadlessCommands && engineHas(BROWSER_TAB_PROFILE_SWITCH_RUNTIME_CAPABILITY))
     const localStreamSidecar = canBrowse && isBrowserEngineSidecarLaunch()
     const disableSharedControl = process.env.ORCA_E2E_DISABLE_RUNTIME_SHARED_CONTROL === '1'
     const disablePairedParking = process.env.ORCA_E2E_DISABLE_PAIRED_TERMINAL_PARKING === '1'
@@ -181,7 +186,8 @@ export class AdvertisedRuntimeCapabilities {
     if (
       capabilities === null ||
       capabilitiesMask !== this.mask ||
-      supportsStreamedFind !== this.streamedFind
+      supportsStreamedFind !== this.streamedFind ||
+      supportsTabProfileSwitch !== this.tabProfileSwitch
     ) {
       capabilities = RUNTIME_CAPABILITIES.filter(
         (capability) =>
@@ -230,7 +236,7 @@ export class AdvertisedRuntimeCapabilities {
         ...(canBrowse ? PAGE_HOSTING_RUNTIME_CAPABILITIES : []),
         ...(supportsStreamedFind ? [BROWSER_FIND_IN_PAGE_RUNTIME_CAPABILITY] : []),
         // Only an offscreen page swap keeps its viewers' streams; a window's webview remount does not yet.
-        ...(hasOffscreen ? [BROWSER_TAB_PROFILE_SWITCH_RUNTIME_CAPABILITY] : []),
+        ...(supportsTabProfileSwitch ? [BROWSER_TAB_PROFILE_SWITCH_RUNTIME_CAPABILITY] : []),
         ...(localStreamSidecar ? [BROWSER_SCREENCAST_LOCAL_STREAM_RUNTIME_CAPABILITY] : []),
         ...(hasOrcaAccount ? orcaAccountRuntimeCapabilities() : []),
         ...(hasGoogleConnect ? googleRuntimeCapabilities() : []),
@@ -248,6 +254,7 @@ export class AdvertisedRuntimeCapabilities {
       Object.freeze(capabilities)
       this.mask = capabilitiesMask
       this.streamedFind = supportsStreamedFind
+      this.tabProfileSwitch = supportsTabProfileSwitch
       this.capabilities = capabilities
     }
     return capabilities
