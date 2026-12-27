@@ -58,6 +58,8 @@ export type BotTurnGiven = BotTurnSkills & {
   /** MEMORY.md when the running turn started; null: unchecked, so nothing it holds is the turn's. */
   memoryAtStart: string | null
   receiptAtStart: BotTurnMemorySnapshot | null
+  /** Compaction can drop an edit made before the turn ends. */
+  compactionsAtStart: number
   /** The journal read through at the last turn end; null before the first. */
   scannedThrough: number | null
   /** Where the chat's last turn end before Orca started read through; null: not saved. */
@@ -106,6 +108,7 @@ export function launchedBotTurnGiven(launch: {
   recordedKeys?: AgentSessionBotContextKeys
   /** What it held before a compaction cleared them. */
   heldKeys?: AgentSessionBotContextKeys
+  compactions: number
 }): BotTurnGiven {
   const { files, delivered, prior, resumed, recordedKeys } = launch
   const lastKeys = resumed ? (recordedKeys ?? launch.heldKeys) : undefined
@@ -144,6 +147,7 @@ export function launchedBotTurnGiven(launch: {
     memoryRecord: launch.memoryRecord,
     memoryAtStart: null,
     receiptAtStart: null,
+    compactionsAtStart: launch.compactions,
     scannedThrough: kept?.scannedThrough ?? null,
     resumedAfter: kept
       ? kept.resumedAfter
@@ -160,12 +164,15 @@ export function launchedBotTurnGiven(launch: {
   }
 }
 
-/** Forget what the agent holds of home files, recent chats and skill updates (compaction or
- *  rewind), keeping `lastHad` so the UI row names only files that actually changed. */
-export function clearedBotTurnFiles(entry: BotTurnGiven): Partial<BotTurnGiven> {
+/** Only files still matching the restored launch prompt can skip a full refresh. */
+export function clearedBotTurnFiles(
+  entry: BotTurnGiven,
+  restoredLaunch = false
+): Partial<BotTurnGiven> {
+  const restored = restoredLaunch ? entry.launchedHomeKeys : undefined
   return {
-    soul: null,
-    memory: null,
+    soul: entry.soul === restored?.soul ? entry.soul : null,
+    memory: entry.memory === restored?.memory ? entry.memory : null,
     memoryText: null,
     // An in-flight send can populate even a previously empty list after compaction.
     lists: unknownBotLists(),

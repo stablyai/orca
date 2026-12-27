@@ -1,4 +1,5 @@
 import { isAgentSessionCompactionRow } from '../../../../shared/agent-session/conversation-context/agent-session-compaction'
+import { isRootAgentJournalItem } from '#shared/agent-session/journal/agent-session-journal-producer'
 import type {
   JournalStepOutcome,
   JournalWriterStep,
@@ -242,33 +243,48 @@ export function notifyCompactedSteps(
   steps: readonly JournalWriterStep[],
   outcomes: readonly JournalStepOutcome[]
 ): void {
-  if (bound.onCompacted && compactedBySteps(steps, outcomes)) {
-    bound.onCompacted()
+  if (!bound.onCompacted) {
+    return
+  }
+  const by = compactedBySteps(steps, outcomes)
+  if (by) {
+    bound.onCompacted(by)
   }
 }
 
-/** Whether committed steps say the chat's context was compacted. */
+/** Imported history can come from another client, so it takes precedence over a live row. */
 export function compactedBySteps(
   steps: readonly JournalWriterStep[],
   outcomes: readonly JournalStepOutcome[]
-): boolean {
-  return steps.some((step, i) => {
+): 'agent' | 'history' | null {
+  let by: 'agent' | null = null
+  for (let i = 0; i < steps.length; i++) {
+    const step = steps[i]
     const outcome = outcomes[i]
     if (outcome?.kind !== 'committed') {
-      return false
+      continue
     }
     if (step.kind === 'settlement') {
       // An import can find a compaction and nothing to write.
-      return step.resolution.kind === 'history-catch-up' && step.resolution.compacted === true
+      if (step.resolution.kind === 'history-catch-up' && step.resolution.compacted === true) {
+        return 'history'
+      }
+      continue
     }
-    return (
-      outcome.wrote &&
-      ((step.kind === 'item' && isAgentSessionCompactionRow(step.body)) ||
-        (step.kind === 'resolved-item' &&
-          'body' in step.resolution &&
-          isAgentSessionCompactionRow(step.resolution.body)))
-    )
-  })
+    if (!outcome.wrote || (step.kind !== 'item' && step.kind !== 'resolved-item')) {
+      continue
+    }
+    // Helpers share the journal, not the parent thread's prompt.
+    const item = step.kind === 'item' ? step : step.resolution
+    if (
+      'body' in item &&
+      isAgentSessionCompactionRow(item.body) &&
+      isRootAgentJournalItem(step.options)
+    ) {
+      by = 'agent'
+    }
+  }
+  return by
 }
 
 function sinkWorkOperations(operation: StructuredAgentSessionSinkOperation): number {

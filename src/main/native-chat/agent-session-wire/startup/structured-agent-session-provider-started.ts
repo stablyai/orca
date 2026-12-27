@@ -178,7 +178,12 @@ function settleReady(
       }
       if (
         !context.runtimeState.startupAttempts.onClock(event.sessionId, child) ||
-        !markProviderChildStarted(current, child, fallback === 'ask' ? fallback : fallback?.to)
+        !markProviderChildStarted(
+          current,
+          child,
+          fallback === 'ask' ? fallback : fallback?.to,
+          event.restoresLaunchPrompt
+        )
       ) {
         return 'stale'
       }

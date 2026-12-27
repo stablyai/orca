@@ -68,7 +68,11 @@ export type StructuredAgentSessionTurnContext = {
   providerDisconnected?: (sessionId: string) => void
   /** The provider compacted this conversation; earlier turn updates may have been summarized away.
    *  `held`: the receipts it had, for a chat this host has not started an agent for yet. */
-  compacted?: (sessionId: string, held?: AgentSessionBotContextKeys) => void
+  compacted?: (
+    sessionId: string,
+    held?: AgentSessionBotContextKeys,
+    restoredLaunch?: boolean
+  ) => void
   /** Monotonic per-session compaction counter; lets an in-flight turn drop stale keys in `taken`. */
   compactionGeneration?: (sessionId: string) => number
   /** What this person's message alone needs said, such as who the bots it names are; rides with

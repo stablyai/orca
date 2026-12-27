@@ -262,8 +262,13 @@ async function runAttachUnderAbort(
           },
           observeSettledTurns: (listener) =>
             context.sessions.observeSettledTurns(sessionId, journal, listener),
-          onCompacted: () => {
-            void noteStructuredAgentSessionCompacted(context.deps, sessionId, fence)
+          onCompacted: (by) => {
+            const child = context.sessions.get(sessionId)?.child
+            const restoredLaunch =
+              by === 'agent' &&
+              child?.generation === acquisitionGeneration &&
+              child?.restoresLaunchPrompt === true
+            void noteStructuredAgentSessionCompacted(context.deps, sessionId, fence, restoredLaunch)
           }
         })
         const bound = { acquisitionGeneration, owner, fence, journal, current, eventSink }

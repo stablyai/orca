@@ -136,8 +136,7 @@ export function endBotTurnMemory(
   if (!entry) {
     return null
   }
-  const compactionGen = compactionGeneration(sessionId)
-  const { memoryAtStart, topicsAtStart, receiptAtStart } = entry
+  const { memoryAtStart, topicsAtStart, receiptAtStart, compactionsAtStart } = entry
   const endEpoch = entry.turnEpoch + 1
   update(sessionId, {
     memoryAtStart: null,
@@ -265,7 +264,7 @@ export function endBotTurnMemory(
                   start
                 ))))
         const now = given.get(sessionId) ?? entry
-        const uncompacted = compactionGeneration(sessionId) === compactionGen
+        const uncompacted = compactionGeneration(sessionId) === compactionsAtStart
         const ownMemory =
           uncompacted &&
           knownWrite &&
@@ -327,6 +326,11 @@ export function endBotTurnMemory(
       },
       sessionId
     )
-    .then(() => keys && recordBotContextKeys?.(keys))
+    .then(() => {
+      // The memory queue can settle after a compaction cleared the turn's edits.
+      if (keys && compactionGeneration(sessionId) === compactionsAtStart) {
+        recordBotContextKeys?.(keys)
+      }
+    })
     .catch(() => {})
 }

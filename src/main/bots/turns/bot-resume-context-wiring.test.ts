@@ -9,7 +9,8 @@ import {
 } from '#shared/agent-session/journal/agent-session-journal-types'
 import { agentSessionMessagePayload } from '#shared/agent-session/requests/structured-agent-session-send-mutation'
 import { folderWorkspaceKey } from '#shared/workspace/identity/workspace-scope'
-import { claudeCompactionRow } from '../../claude/structured/journal/claude-journal-compactions'
+import { agentSessionCompactionRow } from '#shared/agent-session/conversation-context/agent-session-compaction'
+import { catchUpCodexThread } from '../../codex/structured/threads/codex-structured-thread-catch-up'
 import {
   HOST_TEST_LOCATION,
   HOST_TEST_NOW,
@@ -61,19 +62,20 @@ async function setupWiredBotChat(options?: {
   lists?: Parameters<typeof createBotTurnContext>[6]
   turnEndWaitMs?: number
   beforeTurnEndRead?: (turnId: string) => Promise<void>
+  codex?: { restoresLaunchPrompt?: boolean }
 }) {
   const soul = options?.soul ?? SOUL_V1
   let botState: {
     id: string
     name: string
-    agent: 'claude'
+    agent: 'claude' | 'codex'
     folderWorkspaceId: string
     chatSessionId: string
     firstRun?: true
   } = {
     id: BOT_ID,
     name: 'Pip',
-    agent: 'claude',
+    agent: options?.codex ? 'codex' : 'claude',
     folderWorkspaceId: HOME_ID,
     chatSessionId: SESSION,
     ...(options?.firstRun ? { firstRun: true } : {})
@@ -124,7 +126,7 @@ async function setupWiredBotChat(options?: {
         ? { ...record, instructionsEachStart: false }
         : {
             sessionId: SESSION,
-            provider: 'claude',
+            provider: botState.agent,
             location,
             providerHandleChain: [],
             instructionsEachStart: false
@@ -143,7 +145,8 @@ async function setupWiredBotChat(options?: {
       return turnContext.launchUpdate?.(...args) ?? Promise.resolve(null)
     },
     launchedInstructions: (id: string) => turnContext.launchedInstructions?.(id) ?? null,
-    compacted: (id: string) => turnContext.compacted?.(id),
+    compacted: (...args: Parameters<NonNullable<typeof turnContext.compacted>>) =>
+      turnContext.compacted?.(...args),
     providerDisconnected: (id: string) => turnContext.providerDisconnected?.(id),
     unrun: (id: string, messageId: string) => turnContext.unrun?.(id, messageId),
     compactionGeneration: (id: string) => turnContext.compactionGeneration?.(id) ?? 0,
@@ -175,7 +178,7 @@ async function setupWiredBotChat(options?: {
     )
 
   rig = await createQueuedMessageTestRig({
-    agent: 'claude',
+    agent: options?.codex ? undefined : 'claude',
     restartable: true,
     linksOnOpen: true,
     idleSweep: { intervalMs: 3_600_000, idleMs: () => 30 * 60_000 },
@@ -193,6 +196,7 @@ async function setupWiredBotChat(options?: {
     },
     wrapAdapter: (scripted) => ({
       ...scripted,
+      open: async (input) => ({ ...(await scripted.open!(input)), ...options?.codex }),
       awaitStoppedRequestEnd: async () => options?.onStoppedRequest?.(),
       acquire: async (input) => {
         await launchedOnAcquire()
@@ -308,16 +312,14 @@ async function setupWiredBotChat(options?: {
       await eventually(() => expect(turnEnds).toBeGreaterThanOrEqual(expectedCount))
       await memoryRecord.after(BOT_ID, async () => undefined)
     },
-    emitCompaction: async () => {
-      rig!.providerEvents().appendItem(
-        { provider: 'claude', sessionId: THREAD, uuid: `compact-${++turnSeq}` },
-        claudeCompactionRow({
-          type: 'system',
-          subtype: 'compact_boundary',
-          compact_metadata: { pre_tokens: 180_000, post_tokens: 40_000 }
-        }),
-        { turnScope: AGENT_JOURNAL_THREAD_SCOPE, lifecycle: true }
-      )
+    emitCompaction: async (agentId?: string) => {
+      rig!
+        .providerEvents()
+        .appendItem(
+          { provider: 'orca', clientMessageId: `compact-${++turnSeq}` },
+          agentSessionCompactionRow(180_000, 40_000),
+          { turnScope: AGENT_JOURNAL_THREAD_SCOPE, lifecycle: true, agentId }
+        )
       rig!.providerEvents().publish()
       await rig!.host.flushStreamedEvents(SESSION)
     }
@@ -384,6 +386,80 @@ it('keeps the digest across idle eviction, refreshes just the digest on restart 
   expect(resumed).not.toContain('Your SOUL.md was updated')
   expect(resumed).not.toContain('Your MEMORY.md changed')
   expect(await chat.sendAndComplete(textMsg('Again'))).toBe('Again')
+})
+
+it('keeps an unchanged Codex profile without losing edits made during compaction', async () => {
+  const FACT = '- 2026-11-02 staging deploys from the release branch\n'
+  const codex = { restoresLaunchPrompt: true }
+  const chat = await setupWiredBotChat({ codex })
+  await chat.sendAndComplete(textMsg('Warm up'))
+  await chat.settleTurnEnd(1)
+  await chat.emitCompaction()
+  const unchanged = await chat.sendAndComplete(textMsg('Unchanged'))
+  expect(unchanged).toContain(RECENT_DIGEST.text)
+  expect(unchanged).not.toContain('SOUL.md')
+  expect(unchanged).not.toContain('MEMORY.md')
+  await chat.settleTurnEnd(2)
+
+  // The bot saves a fact, and its context is compacted before the turn ends.
+  await chat.sendAndComplete(textMsg('Remember this'), {
+    duringTurn: async (turnId) => {
+      await chat.writeMemory(`${MEMORY_V1}${FACT}`)
+      rig!.providerEvents().appendItem(
+        { provider: 'codex', threadId: THREAD, turnId, ordinal: 1 },
+        {
+          kind: 'tool-call',
+          name: 'Write',
+          state: 'completed',
+          input: { file_path: join(chat.homeDir, 'MEMORY.md'), content: `${MEMORY_V1}${FACT}` }
+        },
+        { turnScope: AGENT_JOURNAL_THREAD_SCOPE }
+      )
+      await chat.emitCompaction()
+    }
+  })
+  await chat.settleTurnEnd(3)
+  const saved = await chat.sendAndComplete(textMsg('Next'))
+  expect(saved).toContain(MEMORY_V1.trim())
+  expect(saved).toContain(FACT.trim())
+  expect(saved).not.toContain(SOUL_V1.trim())
+  await chat.settleTurnEnd(4)
+  await chat.emitCompaction('helper')
+  expect(await chat.sendAndComplete(textMsg('Still here'))).toBe('Still here')
+  await chat.settleTurnEnd(5)
+
+  // The current process still restores the old version after every compaction.
+  await chat.emitCompaction()
+  const edited = await chat.sendAndComplete(textMsg('After another compaction'))
+  expect(edited).toContain(MEMORY_V1.trim())
+  expect(edited).toContain(FACT.trim())
+  expect(edited).not.toContain(SOUL_V1.trim())
+
+  codex.restoresLaunchPrompt = false
+  await chat.restartOrca()
+  await chat.sendAndComplete(textMsg('After restart'))
+  await chat.emitCompaction()
+  expect(await chat.sendAndComplete(textMsg('Unconfirmed prompt'))).toContain(SOUL_V1.trim())
+})
+
+it('refreshes both files after importing a Codex compaction from another client', async () => {
+  const chat = await setupWiredBotChat({ codex: { restoresLaunchPrompt: true } })
+  await chat.sendAndComplete(textMsg('Initial'))
+  await chat.settleTurnEnd(1)
+  await catchUpCodexThread({
+    sessionId: SESSION,
+    threadId: THREAD,
+    sink: rig!.providerEvents(),
+    connection: { request: async () => ({ data: [], nextCursor: null }) },
+    paginate: false,
+    returnedTurns: [
+      { id: 'outside', status: 'completed', items: [{ type: 'contextCompaction', id: 'cut' }] }
+    ]
+  })
+  const next = await chat.sendAndComplete(textMsg('Continue'))
+  expect(next).toContain(SOUL_V1.trim())
+  expect(next).toContain('canary runs on Tuesdays')
+  expect(await chat.sendAndComplete(textMsg('Next'))).toBe('Next')
 })
 
 it('does not let an in-flight turn taken receipt overwrite a compaction clear', async () => {

@@ -57,12 +57,22 @@ type CodexOpenContext = {
   acquisitions: sessionState.CodexAcquisitionRegistry
   attempt: sessionState.CodexAcquisitionAttempt
   connection: CodexAppServerConnection
+  /** Other chats' threads run on the same app-server. */
+  sharedServer: boolean
   translator: CodexJournalTranslator | null
   dispatchEchoes: CodexDispatchEchoes
   subagentExecutions: CodexSubagentExecutions
   setPrimaryThreadId: (threadId: string) => void
   forceCloseUnexpected: CodexStructuredSessionTeardown['forceCloseUnexpected']
   unbindReadingControl?: () => void
+}
+
+/** A loaded thread ignores resume overrides. A shared server may still have it loaded. */
+function restoresLaunchPrompt(
+  instructions: string | undefined,
+  { resumed, kept, shared }: { resumed: boolean; kept: boolean; shared: boolean }
+): boolean {
+  return Boolean(instructions) && !(resumed && (kept || shared))
 }
 
 /** The host owns the open promise and closes the spawned child if this rejects. */
@@ -119,6 +129,7 @@ export async function openCodexStructuredSession(
   start.setPrimaryThreadId(threadId)
   attempt.window.appliedSettings.observe(opened)
   const returnedTurns = Array.isArray(opened.thread?.turns) ? opened.thread.turns : []
+  const resumed = launch.resumeThreadId !== null && !opened.supersededThreadId
   const keptRunning = connection.relay?.reattached === true
   const rebuilt = connection.relay?.rebuilt === true
   const leads: KeptCodexHelperLeads = { spawned: new Map(), working: new Map() }
@@ -129,12 +140,7 @@ export async function openCodexStructuredSession(
     assertCurrent: current,
     ...(deps.requestTimeoutMs !== undefined ? { timeoutMs: deps.requestTimeoutMs } : {})
   })
-  if (
-    !keptRunning &&
-    translator &&
-    input.events &&
-    (returnedTurns.length > 0 || (launch.resumeThreadId !== null && !opened.supersededThreadId))
-  ) {
+  if (!keptRunning && translator && input.events && (returnedTurns.length > 0 || resumed)) {
     await waitForPromiseWithSignal(
       catchUp(input.events, threadId, {
         returnedTurns,
@@ -294,6 +300,11 @@ export async function openCodexStructuredSession(
   void session.skillReport.refresh()
   const suffix = extractCodexDatedPlainRolloutSuffix(opened.thread?.path, threadId)
   return {
+    restoresLaunchPrompt: restoresLaunchPrompt(prepared.launch.developerInstructions, {
+      resumed,
+      kept: keptRunning || rebuilt,
+      shared: start.sharedServer
+    }),
     link: codexProviderHandleLink({
       threadId,
       ...(suffix ? { codexRolloutSuffix: suffix } : {}),

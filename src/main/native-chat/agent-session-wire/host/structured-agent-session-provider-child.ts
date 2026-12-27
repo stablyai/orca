@@ -40,13 +40,15 @@ export function indexProviderChild(
 export function markProviderChildStarted(
   session: ChildBearer,
   identity: StructuredAgentSessionProviderChildIdentity,
-  permissionMode?: AgentChatPermissionChoice
+  permissionMode?: AgentChatPermissionChoice,
+  restoresLaunchPrompt?: boolean
 ): boolean {
   const child = matchingChild(session, identity)
   if (child) {
     if (permissionMode !== undefined) {
       child.permissionMode = permissionMode
     }
+    child.restoresLaunchPrompt = restoresLaunchPrompt
     child.phase = 'ready'
     session.workChanged?.()
   }
