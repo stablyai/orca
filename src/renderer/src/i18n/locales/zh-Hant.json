@@ -3288,9 +3288,9 @@
       }
     },
     "projects": {
-      "showCheckouts": "顯示 {{name}} 的檢出",
+      "showCheckouts": "顯示 {{name}} 的簽出目錄",
       "scripts": "指令碼",
-      "overviewDescription": "選擇專案以編輯存放庫、機密、鉤子與工作區預設值。"
+      "overviewDescription": "選擇專案以編輯存放庫、機密、掛鉤與工作區預設值。"
     },
     "project": {
       "header": {
@@ -3346,7 +3346,7 @@
         "duplicateName": "{{key}} 已存在",
         "removedToast": "已移除 {{key}}",
         "title": "環境變數",
-        "descriptionShort": "供終端機、代理程式與鉤子使用的非機密值。",
+        "descriptionShort": "供終端機、代理程式與掛鉤使用的非機密值。",
         "importDotenv": "匯入 .env",
         "emptyState": "尚無變數",
         "addVariable": "新增變數",
@@ -3454,14 +3454,14 @@
         "none": "無",
         "generalDesc": "顯示名稱、圖示、Jira 專案與側邊欄顯示狀態",
         "contextGroup": "專案上下文",
-        "contextGroupDesc": "提供給工作區、bots 與沙箱的程式碼、機密、MCP 伺服器與設定鉤子。",
+        "contextGroupDesc": "提供給工作區、bots 與沙箱的程式碼、機密、MCP 伺服器與設定掛鉤。",
         "membersDesc": "此專案包含的 Git 存放庫與非 Git 資料夾",
         "secretsDesc": "已宣告的機密名稱與主機本機保險庫繫結",
         "mcpDesc": "繼承全域 MCP 伺服器；切換此專案的覆寫設定",
         "hooksDesc": "設定與封存指令碼、orca.yaml 與工作區清理",
         "workspaceHostsGroup": "工作區與主機",
-        "workspaceHostsGroupDesc": "各主機專屬的檢出、工作樹預設值與本機偏好設定。",
-        "worktreesDesc": "共用路徑、稀疏檢出預設集與格式化工具",
+        "workspaceHostsGroupDesc": "各主機專屬的簽出目錄、工作樹預設值與本機偏好設定。",
+        "worktreesDesc": "共用路徑、稀疏簽出預設集與格式化工具",
         "hostsDesc": "主機設定與本機執行環境偏好設定",
         "agentsDesc": "資料夾信任原則與共用瀏覽器設定檔",
         "sourceControlDesc": "Fork 同步、GitHub 帳戶與 AI 提交設定"
@@ -3487,7 +3487,7 @@
       "upgradedToMultiRepo": "已將「{{name}}」升級為多存放庫專案",
       "upgradeUnavailable": "此群組沒有可供升級的本機存放庫。",
       "upgradeBannerTitle": "升級為多存放庫專案",
-      "upgradeBannerDescription": "將此資料夾群組轉換為單一多存放庫專案，以協調管理各存放庫的工作樹並統一原始碼控制。你的自訂鉤子與工作區都會保留。",
+      "upgradeBannerDescription": "將此資料夾群組轉換為單一多存放庫專案，以協調管理各存放庫的工作樹並統一原始碼控制。你的自訂掛鉤與工作區都會保留。",
       "upgradeButton": "升級為多存放庫專案",
       "upgradedToMultiRepoSessionRekeyWarning": "已將「{{name}}」升級為多存放庫專案，但現有聊天尚未重新連結。請重新啟動 Orca 以完成連結。"
     },
@@ -14644,11 +14644,11 @@
         },
         "agent-status-hooks-copy": {
           "7707c15abb": "代理程式狀態掛鉤",
-          "a68a642835": "顯示代理程式工作中、等待中與完成的狀態。關閉後會移除 Orca 的鉤子。"
+          "a68a642835": "顯示代理程式工作中、等待中與完成的狀態。關閉後會移除 Orca 的掛鉤。"
         },
         "agent-workspace-trust-copy": {
           "title": "啟動代理程式時自動信任資料夾",
-          "description": "Orca 啟動的代理程式會略過信任提示，立即載入專案掛鉤與設定。你可以在此處或個別存放庫中關閉此選項，讓代理程式詢問。沒有人在場時的執行可能會暫停，直到你回答。已信任的資料夾仍會保持信任。"
+          "description": "Orca 啟動的代理程式會略過信任提示，立即載入專案掛鉤與設定。你可以在此處或個別存放庫中關閉此選項，讓代理程式詢問。無人值守的執行可能會暫停，直到你回答。已信任的資料夾仍會保持信任。"
         },
         "agent-generated-tab-title-copy": {
           "19ad21615a": "自動命名分頁",
