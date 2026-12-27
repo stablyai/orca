@@ -37,8 +37,14 @@ export function mcpAgentFileEntryName(
   userDataPath: string,
   agent: McpFileAgent
 ): string {
-  return `${serverName}${agent === 'antigravity' ? shortEntrySuffix(userDataPath) : entrySuffix(userDataPath)}`
+  return agent === 'antigravity'
+    ? `${serverName}${shortEntrySuffix(userDataPath)}`
+    : longMcpAgentFileEntryName(serverName, userDataPath)
 }
+
+/** The name every agent's entry had before Antigravity's got shorter. */
+export const longMcpAgentFileEntryName = (serverName: string, userDataPath: string): string =>
+  `${serverName}${entrySuffix(userDataPath)}`
 
 const instanceHash = (userDataPath: string): string =>
   createHash('sha256').update(userDataPath).digest('hex')
