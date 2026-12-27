@@ -172,7 +172,7 @@ const limitedQueueScenario = (width) => {
       await confirmDeleteAll('at the limit')
       limited.queuePause = { reason: 'stopped' }
       await show(mixed)
-      await button('Resume').waitFor()
+      await button('Resume sending the queued messages').waitFor()
       await confirmDeleteAll('paused')
       limited.queuePause = null
 

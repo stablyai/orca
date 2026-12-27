@@ -63,7 +63,7 @@ function page(resetsAt: number) {
   }
 }
 
-function queue({ queued }: MockLimitedQueue) {
+function queue({ queued, queuePause }: MockLimitedQueue) {
   const party = { address: 'mock-reviewer', terminalHandle: 'mock-reviewer', orcaSessionId: null }
   const senders = [{ party, name: 'Mock reviewer', agent: 'codex' }]
   const from = { kind: 'agent', senders, orchestration: null }
@@ -71,7 +71,8 @@ function queue({ queued }: MockLimitedQueue) {
     messageId: id,
     position,
     state: 'waiting',
-    limitHeld: true,
+    // A computer never marks a paused queue.
+    ...(queuePause ? {} : { limitHeld: true }),
     ...(position === 0 ? { batchRevision: queued.map((each) => each.id).join() } : {}),
     body: { ...words('user', text), ...(mail ? { from } : {}) }
   }))
