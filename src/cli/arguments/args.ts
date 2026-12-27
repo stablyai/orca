@@ -6,14 +6,14 @@ import {
   CLI_BOOLEAN_FLAGS,
   CLI_GLOBAL_FLAGS,
   CLI_GLOBAL_VALUE_FLAGS,
-  findCliCommandIndex,
-  isCliSwitchValueOn
+  findCliCommandIndex
 } from '../../shared/cli/cli-argument-boundary'
 
 export type ParsedArgs = {
   commandPath: string[]
   flags: Map<string, string | boolean>
   positionalFlagConflicts?: string[]
+  invalidGlobalSwitch?: string
 }
 
 const GLOBAL_FLAGS = CLI_GLOBAL_FLAGS
@@ -78,6 +78,7 @@ export function parseArgs(
   const commandPath: string[] = []
   const flagEntries: [string, string | boolean][] = []
   const commandIndex = findCliCommandIndex(argv, commandPaths ?? [])
+  let invalidGlobalSwitch: string | undefined
 
   for (let i = 0; i < argv.length; i += 1) {
     const token = argv[i]
@@ -100,8 +101,13 @@ export function parseArgs(
     if (equalsIndex !== -1) {
       const name = assignment.slice(0, equalsIndex)
       const value = assignment.slice(equalsIndex + 1)
-      // Why: handlers test global switches with flags.has, so `--json=false` must clear the flag.
-      flagEntries.push([name, GLOBAL_SWITCHES.has(name) ? isCliSwitchValueOn(value) : value])
+      if (!GLOBAL_SWITCHES.has(name)) {
+        flagEntries.push([name, value])
+      } else if (value === 'true' || value === 'false') {
+        flagEntries.push([name, value === 'true'])
+      } else {
+        invalidGlobalSwitch ??= name
+      }
       continue
     }
 
@@ -141,7 +147,7 @@ export function parseArgs(
       flags.delete(name)
     }
   }
-  return { commandPath, flags }
+  return { commandPath, flags, invalidGlobalSwitch }
 }
 
 export function resolveHelpPath(parsed: ParsedArgs): string[] | null {
@@ -223,7 +229,7 @@ export function normalizeCommandPositionals(specs: CommandSpec[], parsed: Parsed
           setFlagValue(flags, name, value, new Set(spec.repeatableFlags ?? []))
         }
       })
-      return { commandPath: spec.path, flags, positionalFlagConflicts }
+      return { ...parsed, commandPath: spec.path, flags, positionalFlagConflicts }
     }
   }
   return parsed
@@ -237,6 +243,25 @@ export function findCommandSpec(
 }
 
 export function validateCommandAndFlags(specs: CommandSpec[], parsed: ParsedArgs): void {
+  if (parsed.invalidGlobalSwitch) {
+    throw new RuntimeClientError(
+      'invalid_argument',
+      `--${parsed.invalidGlobalSwitch} expects true or false.`
+    )
+  }
+  if (parsed.commandPath.length === 0) {
+    for (const flag of parsed.flags.keys()) {
+      if (!GLOBAL_FLAGS.includes(flag)) {
+        throw new RuntimeClientError(
+          'invalid_argument',
+          `Unknown flag --${flag}`,
+          unknownFlagData(flag, [...GLOBAL_FLAGS], '')
+        )
+      }
+    }
+    return
+  }
+
   const spec = findCommandSpec(specs, parsed.commandPath)
   if (!spec) {
     const path = parsed.commandPath.join(' ')

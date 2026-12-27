@@ -95,35 +95,27 @@ export async function runCliMain(
     parseArgs(commandArgv, COMMAND_PATHS, COMMAND_SPECS)
   )
   const helpPath = resolveHelpPath(parsed)
-  if (helpPath !== null) {
-    printHelp(COMMAND_SPECS, helpPath)
-    if (
-      helpPath.length > 0 &&
-      !findCommandSpec(COMMAND_SPECS, helpPath) &&
-      !isCommandGroup(COMMAND_SPECS, helpPath)
-    ) {
-      process.exitCode = 1
-    }
-    return
-  }
-  if (parsed.commandPath.length === 0) {
-    printHelp(COMMAND_SPECS, [])
-    return
-  }
-  if (
-    parsed.flags.size === 0 &&
-    !findCommandSpec(COMMAND_SPECS, parsed.commandPath) &&
-    isCommandGroup(COMMAND_SPECS, parsed.commandPath)
-  ) {
-    printHelp(COMMAND_SPECS, parsed.commandPath)
-    return
-  }
   const json = parsed.flags.has('json')
   let environmentId: string | undefined
   const localOnly = ignoresRemoteSelection(parsed.commandPath, parsed.flags)
   const onCallersOrca = runsOnCallersOrca(parsed.commandPath, parsed.flags)
 
   try {
+    if (parsed.invalidGlobalSwitch || parsed.commandPath.length === 0) {
+      validateCommandAndFlags(COMMAND_SPECS, parsed)
+    }
+    if (helpPath !== null || parsed.commandPath.length === 0) {
+      printHelp(COMMAND_SPECS, helpPath ?? [])
+      return
+    }
+    if (
+      parsed.flags.size === 0 &&
+      !findCommandSpec(COMMAND_SPECS, parsed.commandPath) &&
+      isCommandGroup(COMMAND_SPECS, parsed.commandPath)
+    ) {
+      printHelp(COMMAND_SPECS, parsed.commandPath)
+      return
+    }
     // Report invalid commands before runtime lookup can mask them with connection errors.
     validateCommandAndFlags(COMMAND_SPECS, parsed)
     if (isInertAntigravityMcpConnect(parsed.commandPath, parsed.flags, process.env)) {
@@ -260,7 +252,8 @@ export async function runCliMain(
           (typeof hostFlag === 'string' && hostFlag.startsWith('runtime:')) ||
           Boolean(process.env.ORCA_ENVIRONMENT?.trim() || process.env.ORCA_PAIRING_CODE?.trim())),
       remoteServer: describeRemoteServerSelection(parsed.flags),
-      conciseOrchestration: parsed.commandPath[0] === 'orchestration' && !parsed.flags.has('full')
+      conciseOrchestration:
+        helpPath === null && parsed.commandPath[0] === 'orchestration' && !parsed.flags.has('full')
     })
     process.exitCode = cliErrorExitCode(error, parsed.commandPath)
   }
