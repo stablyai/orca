@@ -46,8 +46,6 @@ export function useNativeChatNotesEditor(initial: {
   const [pending, setPending] = useState<NativeChatMediaNote | null>(null)
   const [editingId, setEditingId] = useState<string | null>(null)
   const [{ text: draftText, edited }, setDraft] = useState(EMPTY_DRAFT)
-  // Clear asks about words not yet saved.
-  const [confirmClear, setConfirmClear] = useState(false)
   const [status, setStatus] = useState<NativeChatNotesStatus | null>(null)
   // Every change to the notes can be undone and redone, as in Orca's other annotation tools.
   const [past, setPast] = useState<NotesSnapshot[]>([])
@@ -91,7 +89,6 @@ export function useNativeChatNotesEditor(initial: {
     setPending(null)
     setEditingId(null)
     setDraft(EMPTY_DRAFT)
-    setConfirmClear(false)
   }, [])
 
   const withDraft = useCallback(
@@ -202,25 +199,6 @@ export function useNativeChatNotesEditor(initial: {
     [closeEditor, editingId, notes, offset, record, withDraft]
   )
 
-  /** Removes every note. Words not yet saved are asked about first; `draft` is the answer: kept, so
-   *  Undo brings them back too, or dropped. */
-  const clear = useCallback(
-    (draft?: 'keep' | 'drop') => {
-      if (lockedRef.current || (!draft && notes.length === 0)) {
-        return
-      }
-      if (hasUnadded && !draft) {
-        setConfirmClear(true)
-        return
-      }
-      record(draft === 'keep' ? keepDraft() : notes)
-      setNotes([])
-      closeEditor()
-      setStatus({ kind: 'removed' })
-    },
-    [closeEditor, hasUnadded, keepDraft, notes, record]
-  )
-
   // History must keep a pending pin on its image and an unsaved edit on its note.
   function historyTarget(entry?: NotesSnapshot): NotesSnapshot | undefined {
     if (!entry || locked || exceedsFrameLimit(entry.notes, pending)) {
@@ -320,8 +298,6 @@ export function useNativeChatNotesEditor(initial: {
       draftText,
       setDraftText: typeDraftText,
       hasUnadded,
-      confirmClear,
-      setConfirmClear,
       status,
       setStatus,
       canUndo: past.length > 0,
@@ -336,7 +312,6 @@ export function useNativeChatNotesEditor(initial: {
       keepDraft,
       discardPending,
       remove,
-      clear,
       undo,
       redo,
       restore,
@@ -351,7 +326,6 @@ export function useNativeChatNotesEditor(initial: {
       editing,
       draftText,
       hasUnadded,
-      confirmClear,
       status,
       past,
       removedCount,
@@ -367,7 +341,6 @@ export function useNativeChatNotesEditor(initial: {
       keepDraft,
       discardPending,
       remove,
-      clear,
       undo,
       move
     ]

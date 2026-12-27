@@ -33,6 +33,7 @@ import { planDistroWorktreeMoves } from '../../wsl/filesystem/distro-worktree-mo
 import { registerDistroWorktreeMoveHandler } from './distro-worktree-move-handler'
 import {
   distroWorktreeMovePlanDeps,
+  isProjectOnWindows,
   projectDistro,
   startProjectDistro
 } from './distro-worktree-move-wiring'
@@ -73,9 +74,10 @@ export function registerWslDriveProjectHandlers(
   ipc.handle('wslDriveProject:repairWorktrees', async (_event, args: unknown) => {
     const request = typeof args === 'object' && args !== null ? args : {}
     const target = readTarget('target' in request ? request.target : undefined)
-    const deps = gatedDeps(store, target)
+    const gated = gatedDeps(store, target)
     const projectId = requireId('projectId' in request ? request.projectId : undefined)
     const repoId = requireId('repoId' in request ? request.repoId : undefined)
+    const deps = { ...gated, isOnWindows: isProjectOnWindows(gated, projectId) }
     return repairWorktreesAsDistroMounts(
       deps,
       { projectId, repoId },
