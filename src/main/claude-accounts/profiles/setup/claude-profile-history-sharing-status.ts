@@ -12,6 +12,20 @@ async function countFiles(directory: string): Promise<number> {
   return files
 }
 
+/** Files before subfolders: one readable conversation answers even beside an unreadable folder. */
+async function holdsFiles(directory: string): Promise<boolean> {
+  const entries = await readdir(directory, { withFileTypes: true })
+  if (entries.some((entry) => !entry.isDirectory())) {
+    return true
+  }
+  for (const entry of entries) {
+    if (await holdsFiles(join(directory, entry.name))) {
+      return true
+    }
+  }
+  return false
+}
+
 /** Folders in the profile where conversations wait after a transfer could not take them. */
 async function setAsideFolders(profileHome: string): Promise<string[]> {
   return (await readdir(profileHome, { withFileTypes: true }))
@@ -48,7 +62,7 @@ export async function readClaudeHistorySharingStatus(
     }
   }
   for (const folder of await setAsideFolders(profileHome)) {
-    if ((await countFiles(folder)) > 0) {
+    if (await holdsFiles(folder)) {
       return 'partly-shared'
     }
   }
