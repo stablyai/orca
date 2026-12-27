@@ -70,3 +70,18 @@ it('reads Closed back down to where it was open, once per page that adds rows', 
   await act(async () => back.rerender({ loaded: 90 }))
   expect([reads, back.result.current.listed]).toEqual([1, 58])
 })
+
+it('keeps where Closed was open when reading back down to it fails', async () => {
+  open({ id: 'closed', loaded: 60, total: 90, revealTo: 58 }).unmount()
+
+  let reads = 0
+  const onReadMore = async (): Promise<void> => {
+    reads += 1
+    throw new Error('offline')
+  }
+  const back = open({ id: 'closed', loaded: 50, total: 90, onReadMore })
+  await act(async () => {})
+  expect([reads, back.result.current.listed]).toEqual([1, 50])
+  back.unmount()
+  expect(open({ id: 'closed', loaded: 90, total: 90 }).result.current.listed).toBe(58)
+})

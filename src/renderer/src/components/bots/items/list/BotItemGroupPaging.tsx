@@ -69,7 +69,7 @@ export function useBotItemGroupPaging({
       await onReadMore?.()
     } catch (error) {
       toast.error(botErrorMessage(error))
-      reached = loaded
+      reached = Math.max(shown, loaded)
     }
     setReading(false)
     // A reset made while the page loaded wins.
