@@ -1,5 +1,5 @@
 /** The distro, Windows and catalog reads behind the check of a C:\\ project's worktrees in its distro. */
-import { mkdtemp, rm, symlink } from 'node:fs/promises'
+import { mkdtemp, rm, stat, symlink } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { toWindowsWslUncPath } from '../../../shared/file-access/wsl-paths'
@@ -17,7 +17,10 @@ import {
   wslDrivePathUnderRoots
 } from '../../wsl/filesystem/wsl-automount-roots'
 import type { WslDriveProjectDeps } from '../../wsl/filesystem/wsl-drive-project-windows-git'
-import { assertWslUncPathRunning } from '../../wsl/filesystem/wsl-unc-access-gate'
+import {
+  assertWslUncPathRunning,
+  guardWslUncPathAccess
+} from '../../wsl/filesystem/wsl-unc-access-gate'
 import { isWorktreePathReserved } from '../../workspaces/creation/reserved-worktree-path'
 import {
   computeWorktreePath,
@@ -68,6 +71,22 @@ export function distroWorktreeMovePlanDeps(
     isTaken: async (repo, path) =>
       isWorktreePathReserved(store, repo, path) || (await isThere(path))
   }
+}
+
+/** The user's click on Start. One that doesn't come up is then reported as stopped by the check. */
+export async function startProjectDistro(
+  { getProjects, resolveRuntime }: Pick<WslDriveProjectDeps, 'getProjects' | 'resolveRuntime'>,
+  projectId: string
+): Promise<void> {
+  const project = getProjects().find(({ id }) => id === projectId)
+  const runtime = project && resolveRuntime(project)
+  if (runtime?.status !== 'resolved' || runtime.runtime.kind !== 'wsl') {
+    return
+  }
+  const share = toWindowsWslUncPath('/', runtime.runtime.distro)
+  await guardWslUncPathAccess(share, () => stat(share), { wake: true }).catch((error: unknown) => {
+    console.warn('[distro-worktree-move] Could not start the distro:', error)
+  })
 }
 
 /** Windows allows it only to administrators or in developer mode, so it is tried in a temp folder. */

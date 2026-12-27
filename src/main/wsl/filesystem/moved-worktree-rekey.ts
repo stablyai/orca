@@ -9,7 +9,9 @@ export function rekeyMovedWorktrees(
   saved: PersistedState,
   scope: { repoIds: readonly string[]; folders: MovedFolders }
 ): SavedStateRekey {
-  return rekeySavedState(saved, { repoIds: scope.repoIds, folderWorkspaceIds: [] }, () =>
-    movedFolderPathMap(scope.folders)
+  const { repoIds, folders } = scope
+  const folderWorkspaceIds = folders.moved.flatMap(
+    ({ folderWorkspaceId }) => folderWorkspaceId ?? []
   )
+  return rekeySavedState(saved, { repoIds, folderWorkspaceIds }, () => movedFolderPathMap(folders))
 }

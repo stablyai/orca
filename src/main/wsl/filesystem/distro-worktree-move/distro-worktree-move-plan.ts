@@ -15,6 +15,8 @@ import type {
   DistroWorktreeMoveCheck,
   DistroWorktreeMovePlan
 } from '../../../../shared/wsl-move/distro-worktree-move-types'
+import { gitVersionOlderThan } from '#shared/wsl-move/wsl-worktree-repair-types'
+import { splitWorktreeId } from '#shared/worktree/id'
 import {
   isForeignLink,
   readWorktreeLinks
@@ -26,6 +28,7 @@ import {
 import type { WslDistroRunningState } from '../../discovery/wsl-background-distro-gate'
 import { windowsGitAvailable, type WslDriveProjectDeps } from '../wsl-drive-project-windows-git'
 import { checkDistroWorktree, type DistroWorktreeCheckDeps } from './distro-worktree-move-check'
+import { openChatIds, savedCheckouts, type SavedWorktreeState } from './distro-worktree-saved-state'
 
 export type DistroWorktreeMovePlanDeps = Pick<
   WslDriveProjectDeps,
@@ -48,35 +51,160 @@ export type DistroWorktreeMovePlanDeps = Pick<
     isTaken: (repo: Repo, path: string) => Promise<boolean>
   }
 
+/** Added `worktree add --reason`. */
+const WORKTREE_ADD_REASON_MIN = [2, 33] as const
+
 const isDrivePath = (path: string): boolean => /^[A-Za-z]:[\\/]/.test(path)
 
+type CheckedDistroWorktree = {
+  /** All of the project's repos that share its Git folder. */
+  repoIds: string[]
+  repoPath: string
+  /** Its record under the repo's `.git/worktrees`. */
+  entry: string
+  check: DistroWorktreeMoveCheck
+}
+
+export type DistroWorktreeChecks =
+  | Exclude<DistroWorktreeMovePlan, { outcome: 'checked' }>
+  | {
+      outcome: 'checked'
+      distro: string
+      /** Every worktree the project's records name in the distro, checked or not. */
+      recordedPaths: string[]
+      worktrees: CheckedDistroWorktree[]
+    }
+
 export async function planDistroWorktreeMoves(
-  deps: DistroWorktreeMovePlanDeps,
-  request: { projectId: string; repoId: string }
+  deps: DistroWorktreeMovePlanDeps & {
+    /** Every chat Orca saved on this computer, by the workspace it ran in. */
+    listChats: () => Promise<
+      readonly { sessionId: string; workspaceId: string; name: string | null }[]
+    >
+    readSavedState: () => SavedWorktreeState
+  },
+  projectId: string
 ): Promise<DistroWorktreeMovePlan> {
-  const project = deps.getProjects().find((entry) => entry.id === request.projectId)
-  const repo = deps.getRepos().find((entry) => entry.id === request.repoId)
+  const checks = await checkDistroWorktrees(deps, projectId)
+  if (checks.outcome !== 'checked') {
+    return checks
+  }
+  const { distro } = checks
+  const worktrees = checks.worktrees.map(({ check }) => check)
+  const saved = deps.readSavedState()
+  const openIds = openChatIds(saved)
+  const chats = await deps.listChats().catch((error: unknown) => {
+    console.warn('[distro-worktree-move] Could not read the saved chats:', error)
+    return null
+  })
+  return {
+    outcome: 'checked',
+    distro,
+    worktrees,
+    chats:
+      chats?.flatMap(({ sessionId, workspaceId, name }) => {
+        const id = splitWorktreeId(workspaceId)
+        const path = id && wslUncPathToLinux(id.worktreePath, distro)
+        return path &&
+          checks.worktrees.some(
+            ({ repoIds, check }) => repoIds.includes(id.repoId) && check.path === path
+          )
+          ? [{ path, name, isOpen: openIds.has(sessionId) }]
+          : []
+      }) ?? null,
+    nestedCheckouts: [...new Set(savedCheckouts(saved, distro))].filter((checkout) =>
+      worktrees.some(({ path }) => checkout.startsWith(`${path}/`))
+    )
+  }
+}
+
+/**
+ * Every worktree of the project in its distro. `confirmed`: the Windows folder a worktree was
+ * confirmed with. `only`: just this one.
+ */
+export async function checkDistroWorktrees(
+  deps: DistroWorktreeMovePlanDeps,
+  projectId: string,
+  confirmed: ReadonlyMap<string, string> = new Map(),
+  only?: string
+): Promise<DistroWorktreeChecks> {
+  const project = deps.getProjects().find((entry) => entry.id === projectId)
   const runtime = project && deps.resolveRuntime(project)
+  const repos = deps
+    .getRepos()
+    .filter(
+      (repo) =>
+        project?.sourceRepoIds.includes(repo.id) &&
+        !isFolderRepo(repo) &&
+        getRepoExecutionHostId(repo) === LOCAL_EXECUTION_HOST_ID
+    )
   if (
-    !project?.sourceRepoIds.includes(request.repoId) ||
-    !repo ||
-    isFolderRepo(repo) ||
-    getRepoExecutionHostId(repo) !== LOCAL_EXECUTION_HOST_ID ||
-    !isDrivePath(repo.path) ||
-    deps.driveMapsIntoWsl?.(repo.path) === true ||
+    repos.length === 0 ||
+    repos.some(({ path }) => !isDrivePath(path) || deps.driveMapsIntoWsl?.(path) === true) ||
     runtime?.status !== 'resolved' ||
     runtime.runtime.kind !== 'wsl'
   ) {
     return { outcome: 'not-applicable' }
   }
-  if (!(await windowsGitAvailable(deps.runWindowsGit, repo.path))) {
-    return { outcome: 'windows-git-missing' }
-  }
   const { distro } = runtime.runtime
-  const commonDir = win32.resolve(
-    repo.path,
-    (await deps.runWindowsGit(['rev-parse', '--git-common-dir'], repo.path)).trim()
-  )
+  const recordedPaths: string[] = []
+  const worktrees: CheckedDistroWorktree[] = []
+  const pickTarget = targetPicker(deps)
+  // A checkout and its main one can both be repos of the project, with the same worktrees.
+  const byGitFolder = new Map<string, { repo: Repo; repoIds: string[]; commonDir: string }>()
+  for (const repo of repos) {
+    if (!(await windowsGitAvailable(deps.runWindowsGit, repo.path))) {
+      return { outcome: 'windows-git-missing' }
+    }
+    const commonDir = win32.resolve(
+      repo.path,
+      (await deps.runWindowsGit(['rev-parse', '--git-common-dir'], repo.path)).trim()
+    )
+    const known = byGitFolder.get(commonDir.toLowerCase())
+    if (known) {
+      known.repoIds.push(repo.id)
+    } else {
+      byGitFolder.set(commonDir.toLowerCase(), { repo, repoIds: [repo.id], commonDir })
+    }
+  }
+  for (const { repo, repoIds, commonDir } of byGitFolder.values()) {
+    const checks = await checkRepo(deps, { repo, repoIds, commonDir }, distro, {
+      only,
+      pickTarget: (name, path) => pickTarget(repo, name, confirmed.get(path))
+    })
+    if ('outcome' in checks) {
+      return checks
+    }
+    recordedPaths.push(...checks.recordedPaths)
+    worktrees.push(...checks.worktrees)
+  }
+  if (worktrees.length > 0) {
+    const version = gitVersionOlderThan(
+      await deps.runWindowsGit(['--version'], repos[0].path),
+      WORKTREE_ADD_REASON_MIN
+    )
+    if (version) {
+      return { outcome: 'windows-git-too-old', version }
+    }
+  }
+  return { outcome: 'checked', distro, recordedPaths, worktrees }
+}
+
+async function checkRepo(
+  deps: DistroWorktreeMovePlanDeps,
+  { repo, repoIds, commonDir }: { repo: Repo; repoIds: string[]; commonDir: string },
+  distro: string,
+  options: {
+    only: string | undefined
+    pickTarget: (
+      name: string,
+      path: string
+    ) => Promise<{ path: string } | DistroWorktreeMoveBlocker>
+  }
+): Promise<
+  | Exclude<DistroWorktreeMovePlan, { outcome: 'checked' }>
+  | { recordedPaths: string[]; worktrees: CheckedDistroWorktree[] }
+> {
   const readRecords =
     deps.readWorktreeRecords ?? ((dir: string) => readWorktreeLinks(join(dir, 'worktrees')))
   let records: Awaited<ReturnType<typeof readRecords>>
@@ -86,11 +214,13 @@ export async function planDistroWorktreeMoves(
     console.warn('[distro-worktree-move] Could not read the worktree records:', error)
     return { outcome: 'records-unreadable' }
   }
-  const linuxLinks = records.filter(({ link }) => isForeignLink(link, false))
   const recordedPaths = records.flatMap(({ link }) => distroFolderOf(link, distro) ?? [])
-  const pickTarget = targetPicker(deps, repo)
-  const worktrees: DistroWorktreeMoveCheck[] = []
-  for (const { entry, link } of linuxLinks) {
+  const worktrees: CheckedDistroWorktree[] = []
+  for (const { entry, link } of records) {
+    const path = folderOf(link)
+    if (!isForeignLink(link, false) || (options.only !== undefined && options.only !== path)) {
+      continue
+    }
     const stopped = await whyNotRunning(deps, distro)
     if (stopped) {
       return stopped
@@ -99,31 +229,30 @@ export async function planDistroWorktreeMoves(
     if (deps.drivePathOf(distro, link) !== null) {
       continue
     }
-    const path = folderOf(link)
+    let check: DistroWorktreeMoveCheck
     try {
-      worktrees.push(
-        await checkDistroWorktree(
-          {
-            runWindowsGit: deps.runWindowsGit,
-            runDistroGit: (args, linuxPath) => deps.runDistroGit(distro, args, linuxPath),
-            checkDistroFolder: (linuxPath) => deps.checkDistroFolder(distro, linuxPath),
-            drivePathOf: (linuxPath) => deps.drivePathOf(distro, linuxPath),
-            pickTarget,
-            canCreateSymlinks: deps.canCreateSymlinks
-          },
-          { repoPath: repo.path, entry, path, recordedPaths }
-        )
+      check = await checkDistroWorktree(
+        {
+          runWindowsGit: deps.runWindowsGit,
+          runDistroGit: (args, linuxPath) => deps.runDistroGit(distro, args, linuxPath),
+          checkDistroFolder: (linuxPath) => deps.checkDistroFolder(distro, linuxPath),
+          drivePathOf: (linuxPath) => deps.drivePathOf(distro, linuxPath),
+          pickTarget: (name) => options.pickTarget(name, path),
+          canCreateSymlinks: deps.canCreateSymlinks
+        },
+        { repoPath: repo.path, entry, path, recordedPaths }
       )
     } catch (error) {
       console.warn('[distro-worktree-move] Could not check a worktree:', error)
-      const stopped = await whyNotRunning(deps, distro)
-      if (stopped) {
-        return stopped
+      const stoppedMeanwhile = await whyNotRunning(deps, distro)
+      if (stoppedMeanwhile) {
+        return stoppedMeanwhile
       }
-      worktrees.push({ path, canMove: false, blocker: { kind: 'check-failed' } })
+      check = { path, canMove: false, blocker: { kind: 'check-failed' } }
     }
+    worktrees.push({ repoIds, repoPath: repo.path, entry, check })
   }
-  return { outcome: 'checked', distro, worktrees }
+  return { recordedPaths, worktrees }
 }
 
 const folderOf = (link: string): string => link.replace(/\/\.git$/, '')
@@ -141,7 +270,7 @@ function distroFolderOf(link: string, distro: string): string | null {
 async function whyNotRunning(
   deps: DistroWorktreeMovePlanDeps,
   distro: string
-): Promise<DistroWorktreeMovePlan | null> {
+): Promise<Exclude<DistroWorktreeMovePlan, { outcome: 'checked' }> | null> {
   const state = await deps.readDistroState(distro)
   return state === 'running'
     ? null
@@ -150,15 +279,21 @@ async function whyNotRunning(
 
 /** Free folders by the rule new worktrees follow, each given to one worktree only. */
 function targetPicker(
-  deps: DistroWorktreeMovePlanDeps,
-  repo: Repo
-): (name: string) => Promise<{ path: string } | DistroWorktreeMoveBlocker> {
+  deps: DistroWorktreeMovePlanDeps
+): (
+  repo: Repo,
+  name: string,
+  wanted?: string
+) => Promise<{ path: string } | DistroWorktreeMoveBlocker> {
   const given = new Set<string>()
-  return async (name) => {
+  return async (repo, name, wanted) => {
     for (let suffix = 1; suffix <= WORKTREE_CREATE_MAX_SUFFIX_ATTEMPTS; suffix += 1) {
       const path = deps.newWorktreePath(repo, getWorktreeCreateCandidate(name, suffix))
       if (!isDrivePath(path) || deps.driveMapsIntoWsl?.(path) === true) {
         return { kind: 'target-not-on-windows-drive' }
+      }
+      if (wanted !== undefined && path !== wanted) {
+        continue
       }
       const key = path.toLowerCase()
       if (!given.has(key) && !(await deps.isTaken(repo, path))) {
