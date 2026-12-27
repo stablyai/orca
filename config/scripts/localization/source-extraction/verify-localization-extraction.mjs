@@ -233,6 +233,15 @@ async function extractToTemporaryCatalog(root, tempDir, files = undefined) {
   return JSON.parse(await fs.readFile(path.join(tempDir, 'en.json'), 'utf8'))
 }
 
+/** `a.b.c.d` gives `a.b.c`, and shorter prefixes while they still name one feature. */
+function keyPrefixes(key) {
+  const segments = key.split('.')
+  return segments
+    .map((_, length) => segments.slice(0, length))
+    .filter(({ length }) => length > 0 && (length === segments.length - 1 || length >= 3))
+    .map((prefix) => prefix.join('.'))
+}
+
 /** The translation call files whose keys this branch can have changed, or null to read them all. */
 function selectChangedCallFiles(root, englishCatalog, keyEvidence) {
   const change = readTranslationChange(root, EN_CATALOG_PATH.split(path.sep).join('/'))
@@ -244,11 +253,11 @@ function selectChangedCallFiles(root, englishCatalog, keyEvidence) {
   const editedKeys = [...new Set([...english.keys(), ...before.keys()])].filter(
     (key) => english.get(key) !== before.get(key)
   )
-  // Keys no literal names are assembled from their prefix, so the file naming it must be extracted.
-  const assembled = findUnreferencedKeys([...english.keys()], new Map(), keyEvidence)
+  const unnamed = findUnreferencedKeys([...english.keys()], new Map(), keyEvidence)
+  // A call can assemble a key from its prefix, so files naming only the prefix must be extracted too.
   const names = [
-    ...editedKeys.map((key) => key.replace(PLURAL_SUFFIX_RE, '')),
-    ...assembled.map((key) => key.slice(0, key.lastIndexOf('.')))
+    ...editedKeys.flatMap((key) => [key.replace(PLURAL_SUFFIX_RE, ''), ...keyPrefixes(key)]),
+    ...unnamed.map((key) => key.slice(0, key.lastIndexOf('.')))
   ]
   const selected = new Set([...change.files, ...findFilesNaming(root, [...new Set(names)])])
   return keyEvidence.translationCallFiles.filter((file) => selected.has(file))
