@@ -265,7 +265,7 @@ await step('after the switch: same shell, counter still drawn, unsaved edit kept
   n.t2 = t2
   must(t2 > t1, 'the screen stands still')
   await p().keyboard.press('Control+c')
-  await ui.tabs().filter({ hasText: 'rows.txt' }).first().click()
+  await ui.fileTab('rows.txt').click()
   const text = await p().locator('.monaco-editor:visible .view-lines').first().innerText()
   must(/UNSAVED/.test(text), 'the unsaved edit is gone')
   await p().keyboard.press('Control+s')
@@ -393,7 +393,7 @@ await step('terminal: resize', async (n) => {
 await step('terminal: scrollback', async (n) => {
   await ui.run('h1', 'clear; seq -f line-%g 1 2000')
   await ui.term().hover()
-  for (let i = 0; i < 8; i++) {
+  for (let i = 0; i < 60; i++) {
     await p().mouse.wheel(0, -900)
     await sleep(80)
   }
@@ -582,11 +582,7 @@ await step('browser: a page on the host in the desktop browser pane', async (n) 
     .first()
     .innerText({ timeout: 5000 })
     .catch(() => 'none')
-  await p()
-    .getByTestId('sortable-tab')
-    .filter({ hasText: 'Lab page' })
-    .first()
-    .waitFor({ timeout: 30000 })
+  await ui.fileTab('Lab page').waitFor({ timeout: 30000 })
 })
 await step("browser: the host's own Chromium", async (n) => {
   await ui.newTerminal()
@@ -603,7 +599,7 @@ await step("browser: the host's own Chromium", async (n) => {
   await ui.see(/snap-2/, 60000)
   n.snapshot = hx('h1', 'cat /tmp/snap.txt').slice(0, 300)
   must(/Hello from h1/.test(n.snapshot), 'the page is not in the snapshot')
-  await ui.tabs().filter({ hasText: 'Lab page' }).last().click()
+  await p().locator('[data-active]:visible').filter({ hasText: 'Lab page' }).last().click()
   await p().locator('[data-testid="remote-browser-pane"]:visible').waitFor({ timeout: 30000 })
   await p().locator('[data-testid="remote-browser-frame"]:visible').waitFor({ timeout: 30000 })
   await sleep(2000)

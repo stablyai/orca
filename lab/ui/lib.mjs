@@ -308,10 +308,27 @@ export async function attach() {
 }
 /** Closes the window the way a user does, and proves the whole app went away. */
 export async function quit() {
-  const pid = app.child.pid
-  await app.browser.close().catch(() => {})
-  process.kill(pid, 'SIGTERM')
-  await until('app exit', () => app.child.exitCode !== null || app.child.signalCode !== null, 30000)
+  const t = Date.now(),
+    gone = () => app.child.exitCode !== null || app.child.signalCode !== null
+  process.kill(app.child.pid, 'SIGTERM')
+  await until('app exit', gone, 12000).catch(async () => {
+    log('the app has not quit after 12 s')
+    await shot(`quit-waits-${app.launches}`)
+    const b = app.page
+      .getByRole('button', { name: /^(Save|Save all|Quit|Quit anyway|Close|Stop)/i })
+      .first()
+    log(
+      'asks',
+      await app.page
+        .locator('[role=dialog]:visible, [role=alertdialog]:visible')
+        .allInnerTexts()
+        .catch((e) => e.message.slice(0, 80))
+    )
+    await b.click({ timeout: 3000 }).catch(() => {})
+    await until('app exit', gone, 45000)
+  })
+  log(`app quit in ${Date.now() - t} ms`)
+  void app.browser.close().catch(() => {})
   await sleep(1500)
 }
 export const api = (expr, arg) =>

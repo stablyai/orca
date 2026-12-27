@@ -197,7 +197,10 @@ export async function openWorkspace(name) {
 }
 export async function newWorkspace(project, name, button) {
   await clear()
-  await p().keyboard.press('Control+n')
+  await p()
+    .locator('[data-sidebar-header-actions]')
+    .getByRole('button', { name: 'New workspace', exact: true })
+    .click()
   const root = p().locator('[data-workspace-composer-root="true"]')
   await root.waitFor()
   const combo = root.getByRole('combobox', { name: 'Project' }).first()
@@ -255,3 +258,6 @@ export async function run(h, cmd, ms = 30000) {
   await see(new RegExp(`done-${n}-42`), ms)
   return hx(h, `cat /tmp/${n}`)
 }
+
+export const fileTab = (name) =>
+  p().locator('[data-active]:visible').filter({ hasText: name }).first()
