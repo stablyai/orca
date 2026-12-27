@@ -166,7 +166,8 @@ describe('a member @Name glued to Korean, Japanese or Chinese text', () => {
     [['Sage'], 'レビュー@Sageさん', ['Sage'], ['Sage']],
     [['Sage', 'Bob'], '@Sage和@Bob一起看', ['Bob', 'Sage'], ['Sage', 'Bob']],
     [['Sage', 'Bob'], '请@everyone看', ['Bob', 'Sage'], []],
-    [['Sage'], '图标@2x和bob@Sage', [], []],
+    [['Sage'], '图标@2x和bob@Sage https://example.com/目录@Sage', [], []],
+    [['Sage'], '前端/后端看https://example.com/目录，请@Sage改', ['Sage'], ['Sage']],
     [['Sage', '리뷰어'], '@Sage：@리뷰어님과', ['Sage', '리뷰어'], ['Sage', '리뷰어']],
     // A shorter name or @everyone never cuts into a longer member's spelling.
     [['Sage', 'Sage봇'], '@Sage봇(리뷰)', refused, ['Sage봇']],
