@@ -68,6 +68,7 @@ export async function withWorkerEffortInRange(args: {
   agent: TuiAgent
   surface: Surface
   range: BotAgentEffortRange
+  reopens?: boolean
   launch: WorkerLaunch
 }): Promise<{ launch: WorkerLaunch; warning?: string }> {
   const { agent, surface, range, launch } = args
@@ -80,11 +81,23 @@ export async function withWorkerEffortInRange(args: {
   const offered = await offeredEfforts(args.runtime, agent, surface, seed.model)
   const effort =
     offered && effortWithinRange(offered.levels, startingEffort(seed.effort, offered), range)
-  if (!effort || !launchTakesEffort(agent, surface, asked.model, effort, offered.levels)) {
-    return {
-      launch,
-      warning: `This bot's effort range (${describeEffortRange(range)}) was not applied: Orca knows no effort in it for ${seed.model ?? `${agent}'s default model`}, so the worker started as it would without a range.`
-    }
+  const model = seed.model ?? `${agent}'s default model`
+  const notApplied = (why: string) => ({
+    launch,
+    warning: `This bot's effort range (${describeEffortRange(range)}) was not applied: ${why}, so the worker started as it would without a range.`
+  })
+  if (!effort) {
+    return notApplied(`Orca knows no effort in it for ${model}`)
+  }
+  const takesEffort = (named: string | undefined) =>
+    launchTakesEffort(agent, surface, named, effort, offered.levels)
+  if (!takesEffort(asked.model)) {
+    return notApplied(
+      // A follow-up that reopens a terminal has no --model to name.
+      !args.reopens && takesEffort(seed.model)
+        ? `${agent} in a terminal takes an effort only when the start names --model`
+        : `Orca can't set effort ${effort} for ${model} when it ${args.reopens ? 'reopens' : 'starts'} ${agent} in a ${surface === 'structured' ? 'chat' : 'terminal'}`
+    )
   }
   const { receipt } = launch
   return {

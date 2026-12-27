@@ -121,6 +121,7 @@ export async function startLocalWorker(args: LocalWorkerStartRequest): Promise<u
           agent,
           surface: followUp?.reopensTerminal ? 'terminal' : mode.mode,
           range,
+          reopens: followUp?.reopensTerminal,
           launch: preflight.launch
         })
       : { launch: preflight.launch }
