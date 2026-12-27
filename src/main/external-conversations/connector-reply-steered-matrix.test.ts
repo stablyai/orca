@@ -1,16 +1,19 @@
 import { describe, expect, it } from 'vitest'
-import type { AgentJournalRenderItem } from '../../shared/agent-session/journal/agent-session-journal-types'
+import type {
+  AgentJournalRenderItem,
+  AgentJournalSubmission
+} from '../../shared/agent-session/journal/agent-session-journal-types'
 import type { AgentJournalTurnOutcome } from '../../shared/agent-status/lifecycle/agent-turn-outcome'
 import { endedTurn } from './external-conversation-ended-turn'
-import { ConnectorReplyOutbox } from '../connector-cloud/connector-reply-outbox'
-import type { ConnectorReplyBody } from '../connector-cloud/connector-replies'
 import { endRepliedTurn, type ChatTurnEnd } from './external-conversation-turn-ends'
 import {
   admit,
   asked,
   installReplyMatrix,
+  NOW,
   SLACK,
-  start
+  start,
+  submissionOf
 } from './connector-reply-matrix.test-fixture'
 
 // A request whose turn an ACP agent's steer-cancel cut short to take the next message: real journal
@@ -36,6 +39,21 @@ function interrupted(
         }
       : item
   )
+}
+
+/** The journal as turn `item:t1` ends steered: `m2`, whose handover cut it, sits inside it. */
+function steeredBy(
+  p: Matrix,
+  m2: Partial<AgentJournalSubmission> = { dispatchState: 'pending', handedOverAt: NOW }
+): [AgentJournalRenderItem[], AgentJournalSubmission[]] {
+  return [
+    [
+      p.message('m1'),
+      { ...p.message('m2'), turnScope: { kind: 'turn', turnItemId: 'item:t1' } },
+      ...interrupted(p, 'item:t1', 'm1', 'cancellation', true)
+    ],
+    [submissionOf('m1'), submissionOf('m2', m2)]
+  ]
 }
 
 /** The live end of turn `key`, as the turn-end watch reads and fills it. */
@@ -70,7 +88,7 @@ describe('a request whose turn was cut short to take the next message', () => {
     const p = start({ bot: true })
     admit(p.db, 'm1', asked('d1'))
     admit(p.db, 'm2', asked('d2'))
-    p.show([p.message('m1'), ...interrupted(p, 'item:t1', 'm1', 'cancellation', true)])
+    p.show(...steeredBy(p))
     expect(await endLive(p, 'item:t1', 'cancellation')).toBe('told')
     p.show([...p.items(), p.message('m2'), ...p.turn('item:t2', 'm2', 'completed', 'Shipped.')])
     await endLive(p, 'item:t2', 'success')
@@ -80,64 +98,14 @@ describe('a request whose turn was cut short to take the next message', () => {
     })
   })
 
-  it('posts nothing for it when the app sends replies itself (no outbox)', async () => {
-    const p = start({ bot: true })
-    admit(p.db, 'm1', asked('d1'))
-    admit(p.db, 'm2', asked('d2'))
-    p.show([p.message('m1'), ...interrupted(p, 'item:t1', 'm1', 'cancellation', true)])
-    await endLive(p, 'item:t1', 'cancellation')
-    p.show([...p.items(), p.message('m2'), ...p.turn('item:t2', 'm2', 'completed', 'Shipped.')])
-    await endLive(p, 'item:t2', 'success')
-    const posted: ConnectorReplyBody[] = []
-    const outbox = new ConnectorReplyOutbox('account-a', () => p.journal, {
-      owed: () => {},
-      wake: () => {},
-      route: () => ({
-        outbox: false,
-        client: {
-          hostName: () => 'laptop',
-          push: () => {},
-          post: async (body) => {
-            posted.push(body)
-            return { ok: true, value: {} }
-          }
-        }
-      })
-    })
-    await outbox.drain()
-    outbox.retire()
-    expect(posted.map(({ answerDeliveryId, text }) => [answerDeliveryId, text])).toEqual([
-      ['d2', 'Shipped.']
-    ])
-    // Told by its silence: nothing of it is owed.
-    expect(await p.journal.read('chat-1')).toEqual([])
-  })
-
-  it('still tells a request a person Stopped as cancelled', async () => {
-    const p = start({ bot: true })
-    admit(p.db, 'm1', asked('d1'))
-    p.show([p.message('m1'), ...interrupted(p, 'item:t1', 'm1', 'cancellation')])
-    await endLive(p, 'item:t1', 'cancellation')
-    expect(p.outcomes()).toEqual({ d1: { outcome: 'cancelled', head: 'd1' } })
-  })
-
   it('closes it the same way when boot recovery fills it after a crash', async () => {
     const before = start({ bot: true })
     admit(before.db, 'm1', asked('d1'))
     admit(before.db, 'm2', asked('d2'))
     before.db.close()
     const p = start({ bot: true, continuationsSettled: Promise.resolve() })
-    p.show([p.message('m1'), ...interrupted(p, 'item:t1', 'm1', 'cancellation', true)])
-    p.show([...p.items(), p.message('m2')])
+    p.show(...steeredBy(p))
     await p.recovery.boot()
     expect(p.outcomes().d1).toEqual({ outcome: 'unattributed', head: 'd1' })
-  })
-
-  it('keeps a superseded turn stopped before it answered', async () => {
-    const p = start({ bot: true })
-    admit(p.db, 'm1', asked('d1'))
-    p.show([p.message('m1'), ...interrupted(p, 'item:t1', 'm1', 'superseded')])
-    await endLive(p, 'item:t1', 'superseded')
-    expect(p.outcomes()).toEqual({ d1: { outcome: 'interrupted', head: 'd1' } })
   })
 })

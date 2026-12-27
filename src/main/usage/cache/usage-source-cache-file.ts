@@ -8,7 +8,7 @@ import {
   writeFileDurable,
   type DurableFilePayload
 } from '../../filesystem/durable-file-write'
-import { parseCodexSourceCacheJson } from './codex-source-cache-json'
+import { parseBatchedSourceCacheJson } from './batched-source-cache-json'
 import { encodeUsageCacheJson, parseUsageCacheJson, readUsageCacheJson } from './usage-cache-json'
 import { decodedUsageCacheText, publishGzipUsageCache } from './usage-cache-gzip'
 import { reattributeUsageSourcesForWorktrees } from '../worktree-attribution/usage-attribution-invalidation'
@@ -52,7 +52,7 @@ type LoadedUsageSourceCache<T> = {
 
 export async function loadUsageSourceCache<T>(
   ref: UsageSourceCacheRef,
-  provider?: 'codex'
+  mode?: 'batched'
 ): Promise<LoadedUsageSourceCache<T>> {
   try {
     let gzip: Stats | undefined
@@ -60,8 +60,8 @@ export async function loadUsageSourceCache<T>(
       gzip = info
     })
     const parsed =
-      provider === 'codex'
-        ? await parseCodexSourceCacheJson<UsageSourceDocument<T>>(chunks, ref)
+      mode === 'batched'
+        ? await parseBatchedSourceCacheJson<UsageSourceDocument<T>>(chunks, ref)
         : await parseUsageCacheJson<UsageSourceDocument<T>>(chunks)
     if (parsed?.schemaVersion !== ref.schemaVersion || !Array.isArray(parsed.sources)) {
       return { sources: [] }
@@ -85,8 +85,8 @@ export async function loadUsageSourceCache<T>(
   }
 }
 
-// The Codex scanner returns the original objects only for unchanged files.
-export async function canKeepCodexUsageCache<T>(
+// Only use with scanners that return original records exclusively for unchanged files.
+export async function canKeepUsageSourceCache<T>(
   path: string,
   previous: LoadedUsageSourceCache<T>,
   processed: readonly T[]
@@ -134,13 +134,6 @@ export async function writeUsageSourceCache(
   if (!(await publishGzipUsageCache(ref.path, encode()))) {
     await writeUsageSourceCacheData(ref, encode())
   }
-}
-
-export async function writeUsageSourceCacheText(
-  ref: UsageSourceCacheRef,
-  text: string
-): Promise<void> {
-  await writeUsageSourceCacheData(ref, text)
 }
 
 export async function writeUsageSourceCacheData(

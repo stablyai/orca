@@ -1,12 +1,7 @@
 import { forgetPendingBrowserMute } from '../audio/browser-audio-actions'
 import { discardKagiPrivateInitialNavigation } from '@/lib/kagi-private-initial-navigation'
 import { copyBrowserPageHandles } from '@/store/slices/browser/hosts/browser-initialization-presentation-ownership'
-import type {
-  BrowserSlice,
-  BrowserSliceGet,
-  BrowserSliceSet,
-  RemoteBrowserPageHandle
-} from '../browser-slice-contract'
+import type { BrowserSlice, RemoteBrowserPageHandle } from '../browser-slice-contract'
 import type { BrowserWorkspace } from '../../../../../../shared/browser/workspaces/browser-workspace-types'
 import { findWorkspace } from '../pages/browser-page-records'
 import { pickNeighbor } from '../../tabs/tab-selection-history'
@@ -21,20 +16,22 @@ import { releaseDocPreviewGrant } from '@/lib/browser/documents/doc-preview-gran
 import { destroyWorkspaceWebviews } from './browser-webview-cleanup'
 import { omitRecordKeys } from '../../worktrees/teardown/record-key-omission'
 import { landOnEmptiedWorktree } from '../../tabs/tabs-empty-workspace'
+import { pairedDesktopBrowserTabIds } from '@/store/workspace-layout/frames/paired-desktop-browser-tabs'
 import { forgetDesktopCreatedServerTab } from '@/store/workspace-layout/frames/desktop-created-server-tabs'
 import {
   forgetBrowserAgentPage,
   forgetBrowserAgentWorktree
-} from '@/components/browser-pane/agent-cursor/browser-agent-activity-state'
+} from '@/lib/browser/agent-activity/browser-agent-activity-state'
 import {
   closeBrowserTabThroughLayoutOwner,
   withDrawnBrowserPages,
   type DrawnBrowserTab
 } from '../tabs/browser-tab-close-through-layout-owner'
+import type { AppStoreGet, AppStoreSet } from '../../../types'
 
 export function createBrowserCloseActions(
-  set: BrowserSliceSet,
-  get: BrowserSliceGet
+  set: AppStoreSet,
+  get: AppStoreGet
 ): Pick<BrowserSlice, 'closeBrowserTab' | 'shutdownWorktreeBrowsers'> {
   return {
     closeBrowserTab: (tabId, options) => {
@@ -281,7 +278,12 @@ export function createBrowserCloseActions(
     },
 
     shutdownWorktreeBrowsers: (worktreeId, options) => {
-      const workspaces = get().browserTabsByWorktree[worktreeId] ?? []
+      const kept = options?.keepPairedDesktopTabs
+        ? pairedDesktopBrowserTabIds(get(), worktreeId)
+        : new Set<string>()
+      const workspaces = (get().browserTabsByWorktree[worktreeId] ?? []).filter(
+        (tab) => !kept.has(tab.id)
+      )
       // Why: snapshot before the loop — closeBrowserTab empties the array, so set() below couldn't recompute hadBrowserTabs.
       const hadBrowserTabs = workspaces.length > 0
       for (const workspace of workspaces) {
@@ -295,14 +297,18 @@ export function createBrowserCloseActions(
       forgetBrowserAgentWorktree(worktreeId)
       set((s) => {
         const removedWorktreeIds = [worktreeId]
-        const nextBrowserTabsByWorktree = omitRecordKeys(
-          s.browserTabsByWorktree,
-          removedWorktreeIds
+        const keptTabs = (s.browserTabsByWorktree[worktreeId] ?? []).filter((tab) =>
+          kept.has(tab.id)
         )
-        const nextActiveBrowserTabIdByWorktree = omitRecordKeys(
-          s.activeBrowserTabIdByWorktree,
-          removedWorktreeIds
+        const nextBrowserTabsByWorktree =
+          keptTabs.length > 0
+            ? { ...s.browserTabsByWorktree, [worktreeId]: keptTabs }
+            : omitRecordKeys(s.browserTabsByWorktree, removedWorktreeIds)
+        const nextActiveBrowserTabIdByWorktree = kept.has(
+          s.activeBrowserTabIdByWorktree[worktreeId] ?? ''
         )
+          ? s.activeBrowserTabIdByWorktree
+          : omitRecordKeys(s.activeBrowserTabIdByWorktree, removedWorktreeIds)
         // Why: reset the global browser surface only when the shut-down worktree is the active one AND had tabs.
         const shouldResetGlobalBrowser = s.activeWorktreeId === worktreeId && hadBrowserTabs
         return {

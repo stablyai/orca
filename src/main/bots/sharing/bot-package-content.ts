@@ -10,8 +10,8 @@ import {
   botPackagePartOf,
   type BotPackageV1,
   type BotShareFlag
-} from '../../../shared/bots/bot-package'
-import { scanBotText, withoutUnsafeText } from '../../../shared/bots/bot-text-scan'
+} from '../../../shared/bots/sharing/bot-package'
+import { scanBotText, withoutUnsafeText } from '../../../shared/bots/sharing/bot-text-scan'
 import { compareCodeUnits } from './bot-package-transport'
 import { stripPngMetadata } from './png-metadata-strip'
 
@@ -121,7 +121,10 @@ export function skillMdFor(text: string, name: string): { text: string; dropped:
 
 /** A tool address that carries a credential (`?token=`, `?key=`…) is never kept. */
 function toolUrlCarriesSecret(url: string): boolean {
-  return scanBotText(url).some((flag) => flag.kind === 'secret')
+  const { pathname, search } = new URL(url)
+  return [url, `https://tool${pathname}${search}`].some((address) =>
+    scanBotText(address).some((flag) => flag.kind === 'secret')
+  )
 }
 
 /** bot.json's strings, each with its dotted path. */

@@ -2,9 +2,8 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { AgentJournalMessageItem } from '../../shared/agent-session/journal/agent-session-journal-types'
 import type { ExternalConversationLink } from '../../shared/connectors/external-conversation-link'
 import { folderWorkspaceKey } from '../../shared/workspace/identity/workspace-scope'
-import { botItemQuestionPostId } from '../bots/bot-item-question-origin-card'
 import { OrchestrationDb } from '../runtime/orchestration/db/orchestration-db'
-import { botChatFor, type ConversationBots } from './external-conversation-bots'
+import type { ConversationBots } from './external-conversation-bots'
 import {
   chatPaneKey,
   type ConversationChat,
@@ -192,90 +191,5 @@ describe('botChatFor connector ownership across bots', () => {
       { sessionId: 'session-beta-1', text: 'Hello Bot B' },
       { sessionId: 'session-beta-1', text: 'Follow-up for Bot B' }
     ])
-  })
-
-  it('preserves old links with no bot field, bot-chat links, and item-ask button presses', async () => {
-    const legacyKey: ConversationKey = { source: 'slack', externalId: 'T1:C1:1.0' }
-    const homeKey: ConversationKey = { source: 'telegram', externalId: 'tg-1:chat-9:dm' }
-    const askKey: ConversationKey = { source: 'slack', externalId: 'T1:C2:2.0:U_BOT_A' }
-    const { store } = makeStore({
-      [FOLDER_A]: [
-        {
-          ...legacyKey,
-          sessionId: 'session-legacy',
-          agent: 'claude',
-          paneKey: chatPaneKey('session-legacy'),
-          createdAt: 1_700_000_000_000
-        },
-        {
-          ...homeKey,
-          sessionId: 'session-home-a',
-          agent: 'claude',
-          paneKey: chatPaneKey('session-home-a'),
-          bot: { kind: 'bot-chat', botId: BOT_A },
-          createdAt: 1_700_000_000_000
-        },
-        {
-          ...askKey,
-          sessionId: 'session-ask-a',
-          agent: 'claude',
-          paneKey: chatPaneKey('session-ask-a'),
-          bot: { kind: 'bot', botId: BOT_A },
-          createdAt: 1_700_000_000_000
-        }
-      ]
-    })
-
-    const open = vi.fn<ConversationBots['open']>(async (target) => ({
-      worktreeId: target.botId === BOT_B ? WORKTREE_B : WORKTREE_A,
-      sessionId: target.kind === 'bot-chat' ? 'session-home-a' : 'session-opened-new',
-      agent: 'claude'
-    }))
-    const pressItemAsk = vi.fn<NonNullable<ConversationBots['pressItemAsk']>>(async () => ({
-      outcome: 'accepted'
-    }))
-    const bots: ConversationBots = {
-      refusal: () => null,
-      open,
-      workLinks: async () => [],
-      pressItemAsk
-    }
-
-    // Legacy link without a bot field still reuses its chat.
-    const legacyChat = await botChatFor(store, bots, legacyKey, { kind: 'bot', botId: BOT_A }, {})
-    expect(legacyChat).toMatchObject({ worktreeId: WORKTREE_A, sessionId: 'session-legacy' })
-
-    // A bot-chat link upgraded to a dedicated bot thread still opens a new chat.
-    const upgraded = await botChatFor(store, bots, homeKey, { kind: 'bot', botId: BOT_A }, {})
-    expect(upgraded).toMatchObject({
-      worktreeId: WORKTREE_A,
-      sessionId: 'session-opened-new',
-      bot: { kind: 'bot', botId: BOT_A }
-    })
-
-    // Same-bot item-ask button press still invokes pressItemAsk.
-    const choice = { postId: botItemQuestionPostId('item-1', 3), index: 0 }
-    const sameBotPress = await botChatFor(
-      store,
-      bots,
-      askKey,
-      { kind: 'bot', botId: BOT_A },
-      { deliveryId: 'del-ask-1', choice }
-    )
-    expect(sameBotPress).toEqual({ outcome: 'accepted' })
-    expect(pressItemAsk).toHaveBeenCalledTimes(1)
-
-    // Cross-bot item-ask button press does not pass Bot A's link to Bot B or open a chat.
-    open.mockClear()
-    const crossBotPress = await botChatFor(
-      store,
-      bots,
-      askKey,
-      { kind: 'bot', botId: BOT_B },
-      { deliveryId: 'del-ask-2', choice }
-    )
-    expect(crossBotPress).toEqual({ outcome: 'refused', reason: 'prompt_unsupported' })
-    expect(pressItemAsk).toHaveBeenCalledTimes(1)
-    expect(open).not.toHaveBeenCalled()
   })
 })

@@ -148,6 +148,7 @@ export function findJavaLocalSymbolImport(
   const roots = inferJavaSourceRoots(currentRelativePath, packageName)
   const wildcardCandidates: string[] = []
   const wildcardSeen = new Set<string>()
+  const enclosingTypePaths: string[] = []
   const addClassPath = (out: string[], seen: Set<string>, fqnSlash: string): void => {
     for (const root of roots) {
       pushUniqueCandidate(out, seen, root ? `${root}/${fqnSlash}.java` : `${fqnSlash}.java`)
@@ -163,6 +164,7 @@ export function findJavaLocalSymbolImport(
         addClassPath(wildcardCandidates, wildcardSeen, pkgSlash)
       } else {
         addClassPath(wildcardCandidates, wildcardSeen, `${pkgSlash}/${symbolName}`)
+        enclosingTypePaths.push(pkgSlash)
       }
       continue
     }
@@ -187,6 +189,11 @@ export function findJavaLocalSymbolImport(
     return explicitCandidates.length > 0
       ? { candidates: explicitCandidates, importedName: symbolName, searchAllExisting: true }
       : null
+  }
+
+  // `import q.Outer.*` can name a type in `q/Outer.java`; added last so package candidates keep the shared budget.
+  for (const enclosingTypePath of enclosingTypePaths) {
+    addClassPath(wildcardCandidates, wildcardSeen, enclosingTypePath)
   }
 
   return wildcardCandidates.length > 0

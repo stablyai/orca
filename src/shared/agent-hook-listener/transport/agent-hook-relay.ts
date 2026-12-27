@@ -12,7 +12,7 @@ import type {
 import type { AgentProviderSessionMetadata } from '../../agent-session/lifecycle/agent-session-resume'
 
 // The relay must retain the URL-derived source discriminator for CLI attribution.
-const AGENT_HOOK_SOURCES = [
+export const AGENT_HOOK_SOURCES = [
   'claude',
   'codex',
   'qoder',
@@ -81,6 +81,10 @@ export type AgentHookRelayEnvelope = {
   grokPromptBoundary?: true
   /** A new Claude prompt_id opened a turn on this event, ahead of the turn's prompt event. */
   opensTurn?: true
+  /** Live Claude /clear or /resume SessionStart continuing the pane's owning session in place; never replayed. */
+  continuesOwnerSession?: true
+  /** Session id replaced by that SessionStart; never replayed. */
+  continuesFromSession?: string
   /** Active Claude compact generation, keyed by provider prompt identity. */
   compactTrigger?: 'manual' | 'auto'
   /** Claude tool execution id, when the source hook provides one. */

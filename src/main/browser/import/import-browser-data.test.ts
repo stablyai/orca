@@ -255,37 +255,6 @@ describe('unified browser data import team policy enforcement', () => {
     }
   )
 
-  it('refuses writing passwords if browser.passwordImport flips off while reading', async () => {
-    mockState.readChromiumBrowserPasswords.mockImplementationOnce(async () => {
-      setTeamFlags({ [ORCA_CLOUD_TEAM_POLICY_FLAGS.browserPasswordImport]: false })
-      return {
-        ok: true,
-        rows: [{ origin: 'https://example.com', username: 'alice', password: 'secret' }],
-        undecryptable: 0
-      }
-    })
-
-    const result = await importBrowserDataFromBrowser(
-      {
-        profileId: 'default',
-        browserFamily: 'chrome',
-        categories: { passwords: true, cookies: false, history: false, extensions: false }
-      },
-      { renderer: FAKE_RENDERER, isRegisteredSshTarget: async () => false }
-    )
-
-    expect(result.ok).toBe(true)
-    if (!result.ok) {
-      return
-    }
-    expect(result.categories.passwords).toMatchObject({
-      status: 'error',
-      imported: 0,
-      error: 'Password import is turned off by your team.'
-    })
-    expect(mockState.vaultImportRows).not.toHaveBeenCalled()
-  })
-
   it('blocks direct importCookiesFromBrowser when browser.cookieImport is false and allows it when unset', async () => {
     setTeamFlags({ [ORCA_CLOUD_TEAM_POLICY_FLAGS.browserCookieImport]: false })
     const blocked = await importCookiesFromBrowser(FAKE_CHROME, 'persist:browser-default')

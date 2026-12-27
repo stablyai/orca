@@ -1,5 +1,6 @@
 import { isClipboardTextByteLengthOverLimit } from '../clipboard/clipboard-text'
 import { composeQuickOpenText, NON_ASCII } from '../quick-open/quick-open-path-search'
+import { isWhitespaceCode } from '../text/whitespace-code'
 
 /** Explorer name-filter matching, shared so the host can filter a scan exactly like the renderer. */
 
@@ -18,7 +19,7 @@ export function splitFileNameFilterTokens(query: string): string[] {
   let tokenStart = -1
   for (let index = 0; index <= query.length; index += 1) {
     const isEnd = index === query.length
-    if (!isEnd && !isFileNameFilterWhitespace(query.charCodeAt(index))) {
+    if (!isEnd && !isWhitespaceCode(query.charCodeAt(index))) {
       if (tokenStart === -1) {
         tokenStart = index
       }
@@ -30,22 +31,6 @@ export function splitFileNameFilterTokens(query: string): string[] {
     }
   }
   return tokens
-}
-
-function isFileNameFilterWhitespace(code: number): boolean {
-  return (
-    code === 32 ||
-    (code >= 9 && code <= 13) ||
-    code === 160 ||
-    code === 5760 ||
-    (code >= 8192 && code <= 8202) ||
-    code === 8232 ||
-    code === 8233 ||
-    code === 8239 ||
-    code === 8287 ||
-    code === 12288 ||
-    code === 65279
-  )
 }
 
 export function prepareFileNameFilterPaths(paths: readonly string[]): {

@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto'
 import { link, lstat, readdir, readFile, rename, unlink, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { readManagedHookProcessIdentity } from './managed-hook-owner-identity'
+import { hasErrorCode, isFileMissing } from '../../../../shared/errors/errno-code'
 
 const UUID_PATTERN = '[\\da-f]{8}-[\\da-f]{4}-[1-5][\\da-f]{3}-[89ab][\\da-f]{3}-[\\da-f]{12}'
 const OWNER_FILE_PATTERN = new RegExp(
@@ -41,10 +42,6 @@ export type ManagedHookLockState =
   | { kind: 'missing' }
   | { kind: 'owned'; owner: ManagedHookLockOwner }
   | { kind: 'unknown' }
-
-export function hasCode(error: unknown, code: string): boolean {
-  return error instanceof Error && 'code' in error && error.code === code
-}
 
 export function ownerFileName(token: string): string {
   return `managed-hook-install.owner-${token}.json`
@@ -120,7 +117,7 @@ export async function removeFileIfPresent(path: string): Promise<boolean> {
     await unlink(path)
     return true
   } catch (error) {
-    if (hasCode(error, 'ENOENT')) {
+    if (isFileMissing(error)) {
       return false
     }
     throw error
@@ -132,7 +129,7 @@ export async function inspectManagedHookLock(lockPath: string): Promise<ManagedH
   try {
     rawOwner = await readFile(lockPath, 'utf8')
   } catch (error) {
-    if (hasCode(error, 'ENOENT')) {
+    if (isFileMissing(error)) {
       return { kind: 'missing' }
     }
     // Older relays used directories for the canonical lock.
@@ -168,7 +165,7 @@ export async function tryCreateManagedHookLock(
       activeOwnerTokens.add(token)
       return owner
     } catch (error) {
-      if (hasCode(error, 'EEXIST')) {
+      if (hasErrorCode(error, 'EEXIST')) {
         return null
       }
       throw error
@@ -180,7 +177,7 @@ export async function tryCreateManagedHookLock(
         await unlink(ownerPath)
       }
     } catch (error) {
-      if (!hasCode(error, 'ENOENT')) {
+      if (!isFileMissing(error)) {
         console.warn('[agent-hooks] Failed to clean managed-hook owner file', error)
       }
     }
@@ -236,7 +233,7 @@ async function cleanLockEntry(
     await lstat(join(lockParent, claimedOwnerFileName(claim.ownerToken, claim.claimToken)))
     return
   } catch (error) {
-    if (!hasCode(error, 'ENOENT')) {
+    if (!isFileMissing(error)) {
       throw error
     }
   }
@@ -264,7 +261,7 @@ export async function cleanupManagedHookLockFiles(
       try {
         await cleanLockEntry(entry, lockParent, hostIdentity)
       } catch (error) {
-        if (!hasCode(error, 'ENOENT')) {
+        if (!isFileMissing(error)) {
           console.warn('[agent-hooks] Failed to clean managed-hook lock file', error)
         }
       }

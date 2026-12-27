@@ -9,6 +9,7 @@ import {
   type PortScanCommandResponse
 } from './port-scan-command-protocol'
 import { installWorkerSendLedger } from '../worker-threads/worker-send-ledger'
+import { errorMessage } from '../../shared/errors/error-message'
 
 installWorkerSendLedger('orca-port-scan')
 
@@ -39,7 +40,7 @@ async function handleRequest(request: PortScanCommandRequest): Promise<PortScanC
       ...(err instanceof PortScanCommandTimeoutError && err.retryListing
         ? { retryListing: true }
         : {}),
-      error: err instanceof Error ? err.message : String(err)
+      error: errorMessage(err)
     }
   }
 }

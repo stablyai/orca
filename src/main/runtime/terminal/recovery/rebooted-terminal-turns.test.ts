@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest'
-import type { EnrichedAgentHookEventPayload } from '../../../agent-hooks/server/server-types'
+import type { EnrichedAgentHookEventPayload } from '../../../agent-hooks/server/rows/status-row-types'
 import { withBoundPane } from '../layout/bind-first-pane.test-fixture'
 import {
   setupLayoutOwnerRuntime,
@@ -8,7 +8,7 @@ import {
 import { recoverRebootedTerminalTurns } from './rebooted-terminal-turns'
 
 it('only continues the interrupted lead and restores a permission wait without input', async () => {
-  const { runtime, store, session } = setupLayoutOwnerRuntime()
+  const { runtime, store, session, spawn } = setupLayoutOwnerRuntime()
   Object.assign(store, { getWorktreeMeta: () => undefined, getAllWorktreeMeta: () => ({}) })
   const resolved = { id: WORKTREE_ID, repoId: 'repo-1', path: '/workspace', connectionId: null }
   const worktreeId = WORKTREE_ID
@@ -34,7 +34,7 @@ it('only continues the interrupted lead and restores a permission wait without i
       payload
     })
     const next = withBoundPane(session(), { worktreeId, tabId, leafId, ptyId: `old-${tabId}` })
-    store.setWorkspaceSession({
+    store.parts.sessionSnapshots.setWorkspaceSession({
       ...next,
       sleepingAgentSessionsByPaneKey: {
         ...next.sleepingAgentSessionsByPaneKey,
@@ -59,7 +59,15 @@ it('only continues the interrupted lead and restores a permission wait without i
   pane('asleep', 'working', 'worktree-sleep')
   pane('survivor', 'working')
   pane('unknown', 'working')
-  const continued: string[] = []
+  pane('fallback', 'working')
+  spawn.mockImplementation(async ({ tabId }) => ({
+    id: `new-${tabId}`,
+    incarnationId: `process-${tabId}`,
+    // A Codex launch may drop the resume arguments if the transcript is missing.
+    resumeProviderSession:
+      tabId === 'fallback' ? undefined : { key: 'session_id', id: `session-${tabId}` }
+  }))
+  const continued: unknown[] = []
   const ready = async (handle: string) => ({
     handle,
     satisfied: true,
@@ -67,13 +75,21 @@ it('only continues the interrupted lead and restores a permission wait without i
     status: 'running' as const,
     exitCode: null
   })
-  Object.assign(runtime, {
+  const { catalog, input, startupPrompts } = runtime.parts
+  Object.assign(catalog, {
     resolveWorkspaceSelector: async () => resolved,
-    getResolvedWorktreeMap: async () => new Map([[WORKTREE_ID, resolved]]),
-    waitForFreshWorkerComposer: ready,
+    getResolvedWorktreeMap: async () => new Map([[WORKTREE_ID, resolved]])
+  })
+  Object.assign(startupPrompts, { waitForFreshWorkerComposer: ready })
+  Object.assign(input, {
     waitForTerminal: ready,
-    sendTerminalAgentPrompt: async (handle: string) => {
-      continued.push(runtime.getTerminalPaneKey(handle)!)
+    sendTerminalAgentPrompt: async (
+      handle: string,
+      _prompt: string,
+      options: { expectedBinding: { ptyId: string; processIncarnation: string } }
+    ) => {
+      const { ptyId, processIncarnation } = options.expectedBinding
+      continued.push([runtime.getTerminalPaneKey(handle), ptyId, processIncarnation])
       return { handle, accepted: true, bytesWritten: 1 }
     }
   })
@@ -100,6 +116,8 @@ it('only continues the interrupted lead and restores a permission wait without i
   const changed = Object.entries(session().terminalLayoutsByTabId)
     .filter(([tabId, layout]) => layout.ptyIdsByLeafId?.[layout.activeLeafId!] !== `old-${tabId}`)
     .map(([id]) => id)
-  expect(changed.sort()).toEqual(['approval', 'busy'])
-  expect(continued).toEqual(['busy:11111111-1111-4111-8111-111111111110'])
+  expect(changed.sort()).toEqual(['approval', 'busy', 'fallback'])
+  expect(continued).toEqual([
+    ['busy:11111111-1111-4111-8111-111111111110', 'new-busy', 'process-busy']
+  ])
 })

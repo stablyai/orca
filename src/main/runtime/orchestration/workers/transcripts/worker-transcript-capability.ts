@@ -10,6 +10,7 @@ const DECODED_TRANSCRIPT_AGENTS: Record<NativeChatTranscriptAgent, boolean> = {
   codex: true,
   copilot: true,
   grok: true,
+  muse: true,
   omp: true,
   opencode: false
 }

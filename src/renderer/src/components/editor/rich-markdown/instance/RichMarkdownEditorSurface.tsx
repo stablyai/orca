@@ -232,7 +232,8 @@ export function RichMarkdownEditorSurface({
           <div
             ref={scrollContainerCallbackRef}
             // Image layout must not anchor-scroll over the restored tab position.
-            className="relative h-full overflow-auto scrollbar-editor [overflow-anchor:none]"
+            // A zero translation reduces KaTeX hit testing without forcing a compositor layer.
+            className="relative h-full overflow-auto scrollbar-editor has-[.katex]:translate-0 [overflow-anchor:none]"
             onMouseDown={(event) => {
               focusRichMarkdownEditorFromSearch(event.nativeEvent, editor?.view ?? null)
               if (!shouldFocusEmptyEditorFromSurfaceClick(event, editor)) {

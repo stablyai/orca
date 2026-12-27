@@ -1,4 +1,5 @@
 import type { BrowserHistoryEntry } from '../../shared/browser/workspaces/browser-workspace-types'
+import { isPlainRecord } from '../../shared/validation/plain-record'
 
 export type BrowserHistorySqliteFormat = 'chromium' | 'firefox' | 'safari'
 
@@ -13,13 +14,9 @@ export function browserHistoryReadFailure(): BrowserHistorySqliteReadResult {
   return { status: 'error' }
 }
 
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return value !== null && typeof value === 'object' && !Array.isArray(value)
-}
-
 function isBrowserHistoryEntry(value: unknown): value is BrowserHistoryEntry {
   return (
-    isRecord(value) &&
+    isPlainRecord(value) &&
     typeof value.url === 'string' &&
     typeof value.normalizedUrl === 'string' &&
     typeof value.title === 'string' &&
@@ -33,7 +30,7 @@ function isBrowserHistoryEntry(value: unknown): value is BrowserHistoryEntry {
 export function parseBrowserHistoryReadResult(
   value: unknown
 ): BrowserHistorySqliteReadResult | null {
-  if (!isRecord(value) || typeof value.status !== 'string') {
+  if (!isPlainRecord(value) || typeof value.status !== 'string') {
     return null
   }
   if (

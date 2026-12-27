@@ -6,8 +6,9 @@ import type {
 } from '../../../../shared/agent-session/journal/agent-session-journal-types'
 import { USER_MESSAGE_SOURCE } from '../../../../shared/agent-session/journal/agent-session-message-source'
 import type { AgentChildWorkView } from '../../../../shared/agent-status/child-work/agent-status-child-work-view'
-import type { AgentSessionJournal } from '../../agent-session-journal/journal-store'
-import type { JournalWorkAnswer } from '../../agent-session-journal/journal-work-read'
+import { isAgentChildWorkKind } from '#shared/agent-status/child-work/agent-status-child-work-liveness'
+import type { AgentSessionJournal } from '../../agent-session-journal/store/journal-store'
+import type { JournalWorkAnswer } from '../../agent-session-journal/current-work/journal-work-read'
 import type { StructuredAgentSessionHostSession } from '../host/structured-agent-session-host-types'
 import { unchangedStructuredAgentSessionChild } from '../termination/structured-agent-session-unchanged-child'
 import {
@@ -35,7 +36,11 @@ export function structuredAgentSessionChildOwesWakeUp(
   childWork: readonly AgentChildWorkView[] | undefined
 ): boolean {
   return (childWork ?? []).some(
-    (work) => work.settledAt !== undefined && (ended === undefined || work.settledAt > ended)
+    (work) =>
+      work.settledAt !== undefined &&
+      (ended === undefined || work.settledAt > ended) &&
+      // The lead gets no notice of a stopped command, only of a stopped agent.
+      (work.outcome !== 'cancelled' || isAgentChildWorkKind(work.kind))
   )
 }
 
@@ -83,13 +88,17 @@ export async function launchedUnderOtherAccount(
   child: OutgrownChildReading['child'],
   current: (() => Promise<AgentSessionAccountHome | null>) | undefined,
   currentKey: (() => string | null) | undefined,
-  authRetired?: () => boolean
+  authRetired?: () => boolean,
+  keepChild?: boolean
 ): Promise<boolean> {
   if (!child || child.phase === 'starting' || child.close) {
     return false
   }
   if (authRetired?.() === true) {
     return true
+  }
+  if (keepChild) {
+    return false
   }
   if (child.accountHome && current) {
     const home = await current().catch(() => null)
@@ -137,6 +146,7 @@ export async function retireOutgrownStructuredAgentSessionChild(
     launchPermission?: () => Promise<AgentChatPermissionChoice | null>
     launchAccountHome?: () => Promise<AgentSessionAccountHome | null>
     launchAccountKey?: () => string | null
+    keepChild?: boolean
     launchAuthRetired?: () => boolean
     launchAuthSwitched?: () => boolean
     launchToolsChanged?: () => Promise<boolean>
@@ -180,7 +190,8 @@ export async function retireOutgrownStructuredAgentSessionChild(
         child,
         deps.launchAccountHome,
         deps.launchAccountKey,
-        deps.launchAuthRetired
+        deps.launchAuthRetired,
+        deps.keepChild
       ))
     ) {
       return 'current'
@@ -227,7 +238,8 @@ export async function retireOutgrownStructuredAgentSessionChild(
                     session.child,
                     deps.launchAccountHome,
                     deps.launchAccountKey,
-                    deps.launchAuthRetired
+                    deps.launchAuthRetired,
+                    deps.keepChild
                   ))
                 ? 'account'
                 : (await launchedWithOtherTools(session.child, deps.launchToolsChanged))

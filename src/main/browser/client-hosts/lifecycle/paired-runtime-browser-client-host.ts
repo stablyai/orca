@@ -131,9 +131,15 @@ export class PairedRuntimeBrowserClientHost {
 
   sendPageMetadataRequest(
     params: unknown,
-    timeoutMs: number
+    timeoutMs: number,
+    idlePassive: boolean
   ): Promise<RuntimeRpcResponse<unknown>> {
-    return this.lease.sendHostRequest(BROWSER_CLIENT_PAGE_METADATA_METHOD, params, timeoutMs)
+    return this.lease.sendHostRequest(
+      BROWSER_CLIENT_PAGE_METADATA_METHOD,
+      params,
+      timeoutMs,
+      idlePassive
+    )
   }
 
   refreshPageInventory(): Promise<void> {

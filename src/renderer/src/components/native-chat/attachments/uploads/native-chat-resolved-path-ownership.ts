@@ -4,7 +4,7 @@ import { translate } from '@/i18n/i18n'
 import type {
   NativeChatAttachmentOwner,
   NativeChatStructuredAttachmentSession
-} from './native-chat-attachment-owner'
+} from '@/store/native-chat/attachments/native-chat-attachment-owner'
 
 export type NativeChatAttachmentFocusOptions = { focus?: boolean }
 

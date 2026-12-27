@@ -27,7 +27,7 @@ export type AgentSessionProcessIdentityField = 'process-start-time' | 'spawn-tok
 export type AgentSessionIdentityMatchField = AgentSessionProcessIdentityField | 'held-child'
 
 export type AgentSessionOwnerProbe =
-  /** Orca watched this exact process exit. */
+  /** The recorded process has exited, though the kernel may still list its pid. */
   | { outcome: 'exit-observed' }
   /** The recorded pid is not present on the host. */
   | { outcome: 'pid-absent' }
@@ -91,7 +91,8 @@ function deathEvidenceFor(
     lastProvenAliveAt: Math.min(lease.lastRenewedAt, observedAt)
   }
   if (probe.outcome === 'exit-observed') {
-    return { kind: 'exit-observed', detail: 'observed process exit', ...interval }
+    // Stored `exit-observed` means a watched exit, whose `observedAt` is the time of death.
+    return { kind: 'pid-absent', detail: 'recorded process exiting or unreaped', ...interval }
   }
   if (probe.outcome === 'pid-absent') {
     return { kind: 'pid-absent', detail: 'recorded pid absent on host', ...interval }

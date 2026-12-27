@@ -1,6 +1,7 @@
 import { HOST_SYSTEM_DEFAULT_USAGE_IDS } from './host-system-default-usage'
 import type { AgentSessionUsageLimit as UsageLimit } from '../agent-session/failures/agent-session-usage-limit'
 import type { AutomaticAccountSwitchProvider as P } from './automatic-switch-providers'
+import { isFiniteNumber } from '../validation/finite-number'
 const SYS_ID: Partial<Record<P, string>> = HOST_SYSTEM_DEFAULT_USAGE_IDS
 const [DAY_MS, CODEX_W] = [5 * 60 * 60 * 1000, /^x\.w\.([1-9]\d{0,6})$/]
 const CL_B = new Set('c.5h c.7d c.fableWeekly c.ordinaryWeekly c.credits'.split(' '))
@@ -25,7 +26,6 @@ type Payer = CooldownPayer
 type CD = CooldownMap | ProviderCooldownIndex
 type CM = CooldownMap | undefined
 type Applies = (b: CooldownBucket) => boolean
-const fin = (v: number | undefined): v is number => typeof v === 'number' && Number.isFinite(v)
 const SYS: CooldownPayer = { kind: 'system' }
 const agySuf = (s: string) => AGY_LEG.find((x) => s.endsWith(`:${x}`) && s.length > x.length + 1)
 export const canonicalCooldownPayerId = (p: P, id: string) =>
@@ -77,7 +77,7 @@ export function decodeAccountCooldownKey(p: P, raw: string) {
   return id ? { payer: { kind: 'managed' as const, id }, bucket: b, legacy: true } : undefined
 }
 export const effectiveCutCooldownResetAt = (cut: Cut, now: number, bs = cut.blockers) => {
-  const at = (r?: number) => (fin(r) ? r : Math.min(cut.turnEndedAt, now) + DAY_MS)
+  const at = (r?: number) => (isFiniteNumber(r) ? r : Math.min(cut.turnEndedAt, now) + DAY_MS)
   return bs?.length ? Math.max(...bs.map((b) => at(b.resetsAt))) : at(cut.resetsAt)
 }
 export const mergeCooldownUpdates = (dst: Updates, src: Updates) =>
@@ -95,19 +95,21 @@ export function cooldownUpdatesFromCut(p: P, x: CooldownPayer, cut: Cut, now: nu
     const cx =
       b.provider !== 'codex' ? '' : b.scope === 'credits' ? 'x.credits' : `x.w.${b.minutes}`
     const t = p === 'claude' && b.provider === 'claude' ? `c.${b.scope}` : p === 'codex' ? cx : ''
-    const [u, has] = fin(b.resetsAt) ? [b.resetsAt, true] : [fb, false]
+    const [u, has] = isFiniteNumber(b.resetsAt) ? [b.resetsAt, true] : [fb, false]
     return [t ? encKey(p, x, t) : undefined, u, has] as const
   })
   if (mapped?.length && mapped.every(([k]) => k !== undefined)) {
     return (mapped.forEach(([k, u, has]) => put(has, k, u)), out)
   }
-  const has = cut.blockers?.length ? cut.blockers.every((b) => fin(b.resetsAt)) : fin(cut.resetsAt)
+  const has = cut.blockers?.length
+    ? cut.blockers.every((b) => isFiniteNumber(b.resetsAt))
+    : isFiniteNumber(cut.resetsAt)
   return (put(has, encKey(p, x, fbB), effectiveCutCooldownResetAt(cut, now)), out)
 }
 export function indexProviderCooldowns(p: P, cd?: CooldownMap, only?: string) {
   const idx = new Map<string, CooldownMark[]>()
   for (const [key, until] of Object.entries(cd ?? {})) {
-    const ok = (!only || (key.startsWith('v1:') && key.includes(only))) && fin(until)
+    const ok = (!only || (key.startsWith('v1:') && key.includes(only))) && isFiniteNumber(until)
     const d = ok ? decodeAccountCooldownKey(p, key) : undefined
     if (d) {
       const k = mkKey(d.payer)
@@ -129,7 +131,7 @@ export function matchCooldownUntil(p: P, ps: readonly Payer[], cd: CD, now: numb
   const [agy, c, sysId] = [p === 'antigravity', DYN[p], SYS_ID[p] ?? '']
   const hit = (k: string | undefined, b: CooldownBucket) => {
     const u = k && Object.hasOwn(cd, k) && ok(b) ? cd[k] : undefined
-    latest = fin(u) && u > now ? Math.max(latest, u) : latest
+    latest = isFiniteNumber(u) && u > now ? Math.max(latest, u) : latest
   }
   const idxOf = indexProviderCooldowns
   const dyn = c && (c.get(cd) ?? c.set(cd, idxOf(p, cd, agy ? ':a.id.' : ':x.w.')).get(cd))

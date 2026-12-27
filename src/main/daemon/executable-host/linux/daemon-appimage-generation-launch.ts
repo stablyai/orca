@@ -3,6 +3,8 @@ import { existsSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { relativePathInsideRoot } from '../../../../shared/file-access/cross-platform-path'
 import { APPIMAGE_NODE_RUNTIME_SEGMENTS } from '../../../../shared/desktop-distribution/appimage/appimage-node-runtime'
+import { ORCA_APP_RESOURCES_PATH_ENV } from '../../../../shared/runtime/desktop-bun-aot-runtime'
+import { buildOrcaInternalChildArgs } from '../../../../shared/runtime/orcad-internal-child'
 import { openAppImageRuntimeIdentity } from '../../../updater/linux-package/appimage-runtime-identity'
 import {
   isAppImageExtractionComplete,
@@ -17,6 +19,8 @@ export type AppImageGenerationDaemonLaunch = {
   entryPath: string
   /** Mount-independent identity shared with own-mount daemons. */
   identityPath: string
+  /** Runs instead of the bundled Node, with the copy's resources. */
+  bunRuntimePath?: string
 }
 
 export type AppImageGenerationFallback =
@@ -39,8 +43,8 @@ export function resolveAppImageGenerationDaemonLaunch({
   environment = process.env,
   cacheRootPath
 }: ResolveInput):
-  | { launch: AppImageGenerationDaemonLaunch }
-  | { fallback: AppImageGenerationFallback }
+  | { launch: AppImageGenerationDaemonLaunch; generationRoot: string }
+  | { fallback: AppImageGenerationFallback; generationRoot?: string }
   | null {
   const appDir = environment.APPDIR
   const entryPathInAppDir = appDir ? relativePathInsideRoot(appDir, entryPath) : null
@@ -62,19 +66,19 @@ export function resolveAppImageGenerationDaemonLaunch({
       !isAppImageExtractionComplete(root) ||
       !identity.descriptor.matchesCurrentStats()
     ) {
-      return { fallback: 'no-extracted-copy' }
+      return { fallback: 'no-extracted-copy', generationRoot: root?.rootPath }
     }
     const nodePath = join(root.rootPath, 'resources', ...APPIMAGE_NODE_RUNTIME_SEGMENTS)
     if (!existsSync(nodePath)) {
-      return { fallback: 'no-bundled-node' }
+      return { fallback: 'no-bundled-node', generationRoot: root.rootPath }
     }
     const generationEntryPath = join(root.rootPath, entryPathInAppDir)
     if (!existsSync(generationEntryPath)) {
-      return { fallback: 'no-daemon-entry' }
+      return { fallback: 'no-daemon-entry', generationRoot: root.rootPath }
     }
     // Updates can replace the file at APPIMAGE before this launch resolves its extracted generation.
     if (readStampedVersion(join(generationEntryPath, '..', '..', 'package.json')) !== appVersion) {
-      return { fallback: 'version-mismatch' }
+      return { fallback: 'version-mismatch', generationRoot: root.rootPath }
     }
     return {
       launch: {
@@ -82,7 +86,8 @@ export function resolveAppImageGenerationDaemonLaunch({
         nodePath,
         entryPath: generationEntryPath,
         identityPath: join(identity.appImagePath, entryPathInAppDir)
-      }
+      },
+      generationRoot: root.rootPath
     }
   } finally {
     identity.descriptor.close()
@@ -111,5 +116,28 @@ export function buildAppImageGenerationDaemonCommand(
   // Do not let the daemon or its terminals inherit paths into the window's FUSE mount.
   const childEnv = envWithoutAppImageRuntime(env)
   delete childEnv.ELECTRON_RUN_AS_NODE
+  if (launch.bunRuntimePath) {
+    const resourcesPath = join(launch.generationRoot, 'resources')
+    return {
+      command: launch.bunRuntimePath,
+      args: buildOrcaInternalChildArgs('daemon-entry', scriptArgs),
+      env: {
+        ...childEnv,
+        [ORCA_APP_RESOURCES_PATH_ENV]: resourcesPath,
+        ORCA_TERMINAL_HOST_BIN: join(resourcesPath, 'bin', 'orca-terminal-host')
+      }
+    }
+  }
   return { command: launch.nodePath, args: [launch.entryPath, ...scriptArgs], env: childEnv }
+}
+
+export function warnAppImageGenerationFallback(
+  generation: ReturnType<typeof resolveAppImageGenerationDaemonLaunch>,
+  hasOwnMount: boolean
+): void {
+  if (generation && 'fallback' in generation) {
+    console.warn(
+      `[daemon] AppImage daemon host fallback reason=${generation.fallback}: starting it on Electron, ${hasOwnMount ? 'from its own mount' : 'from the current mount'}`
+    )
+  }
 }

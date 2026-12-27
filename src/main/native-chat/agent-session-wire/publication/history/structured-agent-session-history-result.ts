@@ -6,14 +6,14 @@ import type {
   AgentSessionHistoryRequest,
   AgentSessionHistoryResult
 } from '../../../../../shared/agent-session/agent-session-wire'
-import type { SqlAgentSessionJournal as AgentSessionJournal } from '../../../agent-session-journal/journal-sql-store'
+import type { SqlAgentSessionJournal as AgentSessionJournal } from '../../../agent-session-journal/store/journal-sql-store'
 import type { HistoryReader } from './agent-session-history-page-bounds'
 import {
   readAgentSessionHistoryFrame,
   type AgentSessionHistoryFrame,
   type AgentSessionHistoryScope
 } from './agent-session-history-page'
-import type { JournalDomainHistoryWork } from '../../../agent-session-journal/journal-domain-history-page'
+import type { JournalDomainHistoryWork } from '../../../agent-session-journal/history/journal-domain-history-page'
 import type { QueuePublication } from '../../delivery/structured-agent-session-queued-publication'
 import {
   withPublishedWorkResult,

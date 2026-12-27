@@ -4,18 +4,14 @@ import { noteRequestWrite } from '../../request-write-scope'
 import { ProfileStateWriterError } from '../../profile-state/writer/profile-state-writer-errors'
 import type { DurableProfileStateMutation } from '../store-runtime-state'
 import type { AsyncProfileStateAuthority } from './profile-state-authority'
-import { nextRetryDelayMs } from '../../../sqlite/row-cache/row-cache-failure'
 import {
   LAYOUT_WRITE_BEHIND_DEBOUNCE_MS,
   LAYOUT_WRITE_BEHIND_MAX_WAIT_MS,
   LAYOUT_WRITE_BEHIND_RETRY_MAX_MS,
   LAYOUT_WRITE_BEHIND_RETRY_MS
 } from '../../terminal-topology/layout-command-write-behind'
-import type {
-  PrimaryStateWriteOperationsContext,
-  QueuedDurableMutationBatch,
-  QueuedDurableMutationEntry
-} from './primary-state-write-context'
+import type { PrimaryStateWriteOperationsContext } from './primary-state-write-context'
+import type { QueuedDurableMutationBatch, QueuedDurableMutationEntry } from './profile-write-queue'
 import { stopAfterFailedPrimaryStateMutation } from './primary-state-write-runtime'
 import { canJoinDurableMutationBatch, executeDurableMutationBatch } from './durable-mutation-batch'
 import type { DurableMutationBatchRunner } from './durable-mutation-single'
@@ -25,10 +21,10 @@ export function enqueueBatchableDurableMutation<T>(args: {
   mutate: () => DurableProfileStateMutation<T>
   keepOnWriteFailure: boolean
   runner: DurableMutationBatchRunner
-  enqueueOp: (operation: () => Promise<void>, waitBefore?: Promise<void>) => Promise<void>
 }): Promise<T> {
-  const { context, mutate, keepOnWriteFailure, runner, enqueueOp } = args
-  const { runtime } = context
+  const { context, mutate, keepOnWriteFailure, runner } = args
+  const { queue } = context
+  const { snapshotFileWork } = context.runtime.pendingWork
   let resolve!: (value: T) => void
   let reject!: (error: unknown) => void
   const write = new Promise<T>((accept, refuse) => {
@@ -46,45 +42,27 @@ export function enqueueBatchableDurableMutation<T>(args: {
     },
     reject
   }
-  const openBatch = context.queuedMutationBatch
+  const { openBatch } = queue
   if (canJoinDurableMutationBatch(openBatch, keepOnWriteFailure)) {
     openBatch.entries.push(entry)
-    if (runtime.pendingSnapshotFileWork) {
-      openBatch.pendingSnapshotFileWork = runtime.pendingSnapshotFileWork
+    if (snapshotFileWork) {
+      openBatch.pendingSnapshotFileWork = snapshotFileWork
     }
   } else {
-    const previousAdmission = context.admissionTail
     const batch: QueuedDurableMutationBatch = {
       entries: [entry],
       keepOnWriteFailure,
-      pendingSnapshotFileWork: runtime.pendingSnapshotFileWork
+      pendingSnapshotFileWork: snapshotFileWork
     }
-    const batchOp = enqueueOp(
+    const written = queue.enqueue(
       () => executeDurableMutationBatch(context, batch, runner),
-      previousAdmission
+      queue.admissions
     )
-    trackAdmission(context, batchOp)
-    context.queuedMutationBatch = batch
+    queue.trackAdmission(written)
+    queue.offerBatch(batch)
   }
   noteRequestWrite(write)
   return write
-}
-
-export function trackAdmission(
-  context: PrimaryStateWriteOperationsContext,
-  op: Promise<unknown>
-): void {
-  const tracked = op
-    .then(
-      () => {},
-      () => {}
-    )
-    .finally(() => {
-      if (context.admissionTail === tracked) {
-        context.admissionTail = undefined
-      }
-    })
-  context.admissionTail = tracked
 }
 
 /** Arm or shorten the coalescing write-behind timer (150ms debounce, 1s max wait; or capped retry backoff). */
@@ -93,38 +71,24 @@ export function scheduleWriteBehindTimer(
   onFire: () => void,
   retry = false
 ): void {
-  const { runtime } = context
-  if (runtime.quitFlushStarted || runtime.profileMaintenancePending || runtime.writesFrozen) {
+  const { queue } = context
+  const { admission, saveTimer } = context.runtime
+  if (admission.isClosed || (retry && saveTimer.isArmed)) {
     return
   }
-  if (retry && runtime.writeTimer) {
-    return
-  }
-  const now = Date.now()
-  runtime.firstPendingSaveAt ??= now
-  if (runtime.writeTimer) {
-    clearTimeout(runtime.writeTimer)
-  }
-  let delay: number
   if (retry) {
-    delay = nextRetryDelayMs(context.writeRetryDelayMs ?? 0, {
+    const delayMs = queue.nextRetryDelayMs({
       minMs: LAYOUT_WRITE_BEHIND_RETRY_MS,
       maxMs: LAYOUT_WRITE_BEHIND_RETRY_MAX_MS
     })
-    context.writeRetryDelayMs = delay
-  } else {
-    delay = Math.min(
-      LAYOUT_WRITE_BEHIND_DEBOUNCE_MS,
-      Math.max(0, runtime.firstPendingSaveAt + LAYOUT_WRITE_BEHIND_MAX_WAIT_MS - now)
-    )
+    saveTimer.retryAfter('layout', delayMs, onFire)
+    return
   }
-  runtime.writeTimerKind = 'layout'
-  runtime.writeTimer = setTimeout(() => {
-    runtime.writeTimer = null
-    runtime.writeTimerKind = null
-    runtime.firstPendingSaveAt = null
-    onFire()
-  }, delay)
+  saveTimer.debounce(
+    'layout',
+    { quietMs: LAYOUT_WRITE_BEHIND_DEBOUNCE_MS, maxWaitMs: LAYOUT_WRITE_BEHIND_MAX_WAIT_MS },
+    onFire
+  )
 }
 
 /** True when a failed write-behind flush still has unsaved edits on a recoverable writer. */
@@ -134,11 +98,9 @@ export function shouldRetryFailedWriteBehind(
 ): boolean {
   const { runtime } = context
   if (
-    runtime.writesFrozen ||
-    runtime.quitFlushStarted ||
-    runtime.profileMaintenancePending ||
-    runtime.fatalMutationError !== null ||
-    runtime.lastDurableWriteGeneration >= runtime.writeGeneration
+    runtime.admission.isClosed ||
+    runtime.admission.fatalError !== null ||
+    runtime.changes.isDurable
   ) {
     return false
   }
@@ -176,29 +138,23 @@ export function executeWriteBehindMutation<T>(args: {
   scheduleFlush: () => void
 }): Promise<T> {
   const { context, mutate, runAdmittedCallback, scheduleFlush } = args
-  const { runtime } = context
+  const { runtime, queue } = context
+  const { admission, changes, pendingWork } = runtime
   // Close any open save-first batch so later save-first writes cannot overtake this edit.
-  context.queuedMutationBatch = undefined
-  context.queuedSnapshot = undefined
+  queue.closeBatches()
 
   const finalizeMutation = (mutation: DurableProfileStateMutation<T>): T => {
-    if (
-      mutation.persist !== false &&
-      !(
-        mutation.persist === 'if-dirty' &&
-        runtime.lastDurableWriteGeneration >= runtime.writeGeneration
-      )
-    ) {
-      runtime.writeGeneration++
+    if (mutation.persist !== false && !(mutation.persist === 'if-dirty' && changes.isDurable)) {
+      changes.recordEdit()
       scheduleFlush()
     }
     return mutation.value
   }
 
-  const previousAdmission = context.admissionTail
-  if (!previousAdmission && !runtime.pendingSnapshotFileWork) {
-    if (runtime.fatalMutationError) {
-      return Promise.reject(runtime.fatalMutationError)
+  const previousAdmission = queue.admissions
+  if (!previousAdmission && !pendingWork.snapshotFileWork) {
+    if (admission.fatalError) {
+      return Promise.reject(admission.fatalError)
     }
     if (runtime.profileStateAuthority?.asynchronous) {
       try {
@@ -214,7 +170,7 @@ export function executeWriteBehindMutation<T>(args: {
       const stopped = stopAfterFailedPrimaryStateMutation(runtime, error).then(() => {
         throw error
       })
-      trackAdmission(context, stopped)
+      queue.trackAdmission(stopped)
       noteRequestWrite(stopped)
       return stopped
     }
@@ -222,21 +178,15 @@ export function executeWriteBehindMutation<T>(args: {
   }
 
   const applyInMemory = async (): Promise<T> => {
-    if (runtime.writesFrozen || runtime.quitFlushStarted || runtime.profileMaintenancePending) {
-      throw new Error('Cannot mutate finalized profile persistence')
-    }
-    if (runtime.fatalMutationError) {
-      throw runtime.fatalMutationError
-    }
+    admission.assertAcceptsMutations()
+    admission.assertNoFatalError()
     if (runtime.profileStateAuthority?.asynchronous) {
       assertAuthorityWritableForWriteBehind(runtime.profileStateAuthority)
     }
-    if (runtime.pendingSnapshotFileWork) {
-      await runtime.pendingSnapshotFileWork
+    if (pendingWork.snapshotFileWork) {
+      await pendingWork.snapshotFileWork
     }
-    if (runtime.writesFrozen || runtime.quitFlushStarted || runtime.profileMaintenancePending) {
-      throw new Error('Cannot mutate finalized profile persistence')
-    }
+    admission.assertAcceptsMutations()
     let mutation: DurableProfileStateMutation<T>
     try {
       mutation = runAdmittedCallback(mutate)
@@ -248,7 +198,7 @@ export function executeWriteBehindMutation<T>(args: {
   }
 
   const write = previousAdmission ? previousAdmission.then(applyInMemory) : applyInMemory()
-  trackAdmission(context, write)
+  queue.trackAdmission(write)
   noteRequestWrite(write)
   return write
 }

@@ -1,7 +1,6 @@
 import { afterEach, expect, it } from 'vitest'
 import { AGENT_JOURNAL_THREAD_SCOPE } from '../../../../../shared/agent-session/journal/agent-session-journal-types'
 import { agentJournalSubmissionKey } from '../../../../../shared/agent-session/journal/agent-session-journal-item-key'
-import { QUEUE_BATCH_BLOCK_COPY } from '../../../../../shared/agent-session/requests/agent-session-queued-message-wire'
 import {
   createQueuedMessageTestRig,
   type QueuedMessageTestRig
@@ -13,7 +12,6 @@ import {
   hostTestMessage
 } from './structured-agent-session-host-test-data.test-fixture'
 import { eventually } from './structured-agent-session-queued-message-rig-provider.test-fixture'
-import { openBatchTurn } from './structured-agent-session-queue-batch.test-fixture'
 
 // Codex's steer carries no settings: a message choosing another effort than its turn needs a new one.
 let rig: QueuedMessageTestRig | undefined
@@ -21,15 +19,6 @@ afterEach(async () => {
   await rig?.dispose()
   rig = undefined
 })
-
-async function runningXhighTurn() {
-  const current = await createQueuedMessageTestRig({
-    reportsEffort: 'xhigh',
-    hostDeps: { isProviderSwitchReleased: () => true }
-  })
-  rig = current
-  return { current, finish: await openBatchTurn(current) }
-}
 
 /** The card as clients see it: waiting, and never drawn as a steer into the running turn. */
 async function expectWaitingCard(current: QueuedMessageTestRig, messageId: string) {
@@ -70,30 +59,6 @@ async function openTurnFor(current: QueuedMessageTestRig, submissionId: string) 
         place
       )
 }
-
-it('refuses Send now on a held card with other Codex settings, never marking it a steer, and sends it after the turn', async () => {
-  const { current, finish } = await runningXhighTurn()
-  const messageId = 'mismatched'
-  await current.journal().queuedMessages.insert({
-    messageId,
-    body: hostTestMessage(messageId),
-    unattended: false,
-    deliveryMode: 'queue',
-    options: { effort: 'high' },
-    optionsAgent: 'codex',
-    holdReason: 'provider_switch'
-  })
-
-  expect(await current.sendNow(messageId)).toMatchObject({
-    ok: false,
-    refusal: { code: 'agent_session_operation_invalid', message: QUEUE_BATCH_BLOCK_COPY.settings }
-  })
-  await expectWaitingCard(current, messageId)
-  expect(await current.handoff(messageId)).toBeUndefined()
-
-  await finish('success')
-  await expectSentWithEffort(current, messageId, 'high')
-})
 
 it('holds Send now while the queue opens a turn, then requeues a mismatched steer while a matching one joins', async () => {
   const current = await createQueuedMessageTestRig({ reportsEffort: 'xhigh', starting: true })
@@ -146,4 +111,59 @@ it('holds Send now while the queue opens a turn, then requeues a mismatched stee
 
   await finish()
   await expectSentWithEffort(current, 'mismatched', 'high')
+})
+
+/** A card queued with `carried` while a gpt-6.1-sol turn runs. */
+async function queueDuringTurn(carried: Record<string, string>) {
+  const running = { model: 'gpt-6.1-sol', effort: 'xhigh', interactionMode: 'default' } as const
+  const current = await createQueuedMessageTestRig({
+    reportsModel: running.model,
+    reportsEffort: running.effort,
+    reportsInteractionMode: running.interactionMode
+  })
+  rig = current
+  const finish = await openTurnFor(current, await current.workingSend({ carried: running }))
+  const queued = await current.send('queued', 'queue-if-active', {
+    carried: { ...running, ...carried }
+  }).result
+  const messageId = queued.ok && 'queued' in queued.value ? queued.value.queued.messageId : ''
+  await expectWaitingCard(current, messageId)
+  return { current, finish, messageId, dispatched: current.dispatch.mock.calls.length }
+}
+
+it('steers a card with another model into the running turn, free to open its own if that ended', async () => {
+  const { current, messageId, dispatched } = await queueDuringTurn({ model: 'gpt-6.3-astra' })
+
+  expect(await current.sendNow(messageId)).toMatchObject({ ok: true })
+  await eventually(() => expect(current.dispatch.mock.calls).toHaveLength(dispatched + 1))
+  const [input] = current.dispatch.mock.calls[dispatched]!
+  expect(input.executionOptions).toMatchObject({ model: 'gpt-6.3-astra' })
+  expect(input).not.toHaveProperty('liveTurnId')
+})
+
+it('never steers a card into a turn running on another approval mode than the chat', async () => {
+  const { current, messageId, dispatched } = await queueDuringTurn({ model: 'gpt-6.3-astra' })
+  current.adapter.runningPermissionMode = () => 'full-access'
+
+  expect(await current.sendNow(messageId)).toMatchObject({ ok: false })
+  await expectWaitingCard(current, messageId)
+  expect(current.dispatch.mock.calls).toHaveLength(dispatched)
+})
+
+it('never steers a Plan card into a turn that acts', async () => {
+  const { current, finish, messageId, dispatched } = await queueDuringTurn({
+    model: 'gpt-6.3-astra',
+    interactionMode: 'plan'
+  })
+
+  expect(await current.sendNow(messageId)).toMatchObject({ ok: false })
+  await expectWaitingCard(current, messageId)
+  expect(current.dispatch.mock.calls).toHaveLength(dispatched)
+
+  await finish()
+  await eventually(() => expect(current.dispatch.mock.calls).toHaveLength(dispatched + 1))
+  expect(current.dispatch.mock.calls[dispatched]![0].executionOptions).toMatchObject({
+    model: 'gpt-6.3-astra',
+    interactionMode: 'plan'
+  })
 })

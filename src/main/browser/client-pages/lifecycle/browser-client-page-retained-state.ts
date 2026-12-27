@@ -28,6 +28,7 @@ export type BrowserClientPageLifecycleRegistry = Pick<
       | 'grantReconciledNavigation'
       | 'initializeGuest'
       | 'retireObservedGuest'
+      | 'whenGuestExtensionsReady'
     >
   >
 
@@ -44,7 +45,6 @@ export type BrowserClientRetainedPage = {
   cleanup?: (() => Promise<void>) & { nativeNetworkRetired?(): boolean }
   retiring: Promise<void> | null
   reconciling: boolean
-  metadataRevision?: number
   pendingRestoreUrl?: string
   releaseAvailabilityWatch?: () => void
 }

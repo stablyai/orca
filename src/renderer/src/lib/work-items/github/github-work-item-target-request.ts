@@ -1,3 +1,4 @@
+import type { RpcMethodName } from '../../../../../shared/rpc-contract/rpc-params-catalog.generated'
 import type { GhAccountBinding } from '../../../../../shared/github/accounts/account-binding'
 import { isWebClientLocation } from '../../../app-shell/platform/web-client-location'
 import { GITHUB_EXACT_WORK_ITEM_TARGET_RUNTIME_CAPABILITY } from '../../../../../shared/source-control/runtime/source-control-runtime-capabilities'
@@ -23,7 +24,7 @@ export async function callGitHubTargetOperation<TResult>(args: {
   target: RuntimeClientTarget
   ownerRepo?: GitHubOwnerRepo | null
   expectedGhAccount?: GhAccountBinding | null
-  method: string
+  method: RpcMethodName
   params: Record<string, unknown>
   local: (exact: {
     ownerRepo?: GitHubOwnerRepo

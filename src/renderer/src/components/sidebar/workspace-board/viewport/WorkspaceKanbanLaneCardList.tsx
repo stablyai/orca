@@ -5,6 +5,7 @@ import type { Repo } from '../../../../../../shared/repository/repo-types'
 import type { WorkspaceStatus, Worktree } from '../../../../../../shared/worktree/types'
 import { getWorktreeHostIdentity } from '../../../../../../shared/worktree/host-qualified-identity'
 import { hasMultipleVisibleProjects } from '../../../../../../shared/project/catalog/hidden-projects'
+import { createHostScopedRepoOf } from '../../../../../../shared/sidebar-list/feed/sidebar-feed-index'
 import WorkspaceKanbanCard from '../surface/WorkspaceKanbanCard'
 import { registerWorkspaceKanbanVirtualLaneLayout } from './workspace-kanban-virtual-lane-layout'
 
@@ -49,6 +50,8 @@ function WorkspaceKanbanLaneCardList({
 }: WorkspaceKanbanLaneCardListProps): React.JSX.Element {
   const spacerRef = useRef<HTMLDivElement | null>(null)
   const multipleProjects = useAppStoreKey('repos', hasMultipleVisibleProjects)
+  const repos = useAppStoreKey('repos')
+  const repoOf = useMemo(() => createHostScopedRepoOf(repos, repoMap), [repos, repoMap])
   const itemIds = useMemo(() => items.map(getWorktreeHostIdentity), [items])
   const virtualizer = useVirtualizer({
     count: items.length,
@@ -102,7 +105,7 @@ function WorkspaceKanbanLaneCardList({
             <WorkspaceKanbanCard
               worktree={worktree}
               laneIndex={virtualItem.index}
-              repo={repoMap.get(worktree.repoId)}
+              repo={repoOf(worktree)}
               showProjectNameBadge={multipleProjects}
               isActive={activeWorktreeIdentity === worktreeIdentity}
               isSelected={isSelected}
