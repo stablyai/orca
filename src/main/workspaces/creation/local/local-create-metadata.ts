@@ -73,6 +73,7 @@ export async function persistLocalCreate(
       repo,
       projectHostSetups: store.getProjectHostSetups(),
       settings,
+      board: store.getUI(),
       createdAt: created.createdAt,
       taskFolder,
       baseRef: base.remoteTrackingBase?.ref ?? base.baseBranch,

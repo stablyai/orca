@@ -3,6 +3,7 @@ import path from 'node:path'
 import type { Repo } from '../../../shared/repository/repo-types'
 import { getProjectHostSetupWorktreeMeta } from '../../../shared/project/host-setup/project-host-setup-lookup'
 import type { CreateWorktreeResult } from '../../../shared/worktree/create-types'
+import { getCreatedWorkspaceStatus } from '#shared/workspace/status/workspace-statuses'
 import type { Store } from '../../persistence/loading-store/store'
 import type { CreateWorktreeArgsWithSystemProvenance } from './local/local-create-context'
 import {
@@ -89,7 +90,7 @@ export async function createFolderWorkspace(
         ? { linkedLinearIssueOrganizationUrlKey: args.linkedLinearIssueOrganizationUrlKey }
         : {}),
       ...(args.manualOrder !== undefined ? { manualOrder: args.manualOrder } : {}),
-      ...(args.workspaceStatus !== undefined ? { workspaceStatus: args.workspaceStatus } : {}),
+      ...getCreatedWorkspaceStatus(args.workspaceStatus, store.getUI()),
       ...(args.linkedGitLabIssue !== undefined
         ? { linkedGitLabIssue: args.linkedGitLabIssue }
         : {}),

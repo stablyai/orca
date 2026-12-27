@@ -158,6 +158,8 @@ export type PersistedUIState = {
   showAgentModels?: boolean
   agentActivityDisplayMode?: AgentActivityDisplayMode
   workspaceStatuses?: WorkspaceStatusDefinition[]
+  /** Column for new workspaces; unset keeps the built-in default. */
+  defaultWorkspaceStatus?: string
   workspaceBoardOpacity?: number
   workspaceBoardColumnWidth?: number
   /** Dragged cap on the sidebar Bots section in px; absent or null keeps the default 40% cap. */

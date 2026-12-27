@@ -256,6 +256,20 @@ export function getDefaultWorkspaceStatusId(
     : (statuses[0]?.id ?? DEFAULT_WORKSPACE_STATUS_ID)
 }
 
+/** The column a create writes: the caller's, else the board's chosen default while that column exists. */
+export function getCreatedWorkspaceStatus(
+  requested: WorkspaceStatus | undefined,
+  board:
+    | { workspaceStatuses?: WorkspaceStatusDefinition[]; defaultWorkspaceStatus?: WorkspaceStatus }
+    | undefined
+): { workspaceStatus?: WorkspaceStatus } {
+  const chosen = board?.defaultWorkspaceStatus
+  const status =
+    requested ??
+    (chosen && isWorkspaceStatusId(chosen, board?.workspaceStatuses ?? []) ? chosen : undefined)
+  return status === undefined ? {} : { workspaceStatus: status }
+}
+
 /** The statuses to group by: a payload with none (a partially hydrated store) keeps the defaults. */
 export function withDefaultWorkspaceStatuses(
   statuses: readonly WorkspaceStatusDefinition[]

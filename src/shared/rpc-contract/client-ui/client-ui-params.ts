@@ -199,6 +199,7 @@ export const UiUpdateFields = lazyZodSchema(() =>
       showAgentModels: z.boolean().optional(),
       agentActivityDisplayMode: AgentActivityDisplayMode.optional(),
       workspaceStatuses: z.array(WorkspaceStatusDefinition).optional(),
+      defaultWorkspaceStatus: z.string().optional(),
       workspaceBoardOpacity: z.number().finite().optional(),
       workspaceBoardColumnWidth: z.number().finite().optional(),
       sidebarBotsHeight: z.number().finite().nullable().optional(),
