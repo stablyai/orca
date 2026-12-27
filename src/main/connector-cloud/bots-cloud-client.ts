@@ -28,6 +28,7 @@ import {
   ConnectorGitHubUsersResponse
 } from '../../shared/connector-bot-github-contract'
 import { discordCloudAnswer, discordCloudClient } from './connector-discord-cloud-client'
+import { teamsCloudClient } from './connector-teams-cloud-client'
 import {
   ConnectorAccessRequest,
   ConnectorAccessRequestList,
@@ -317,7 +318,8 @@ export function botsCloudClient(cloud: Pick<ConnectorCloud, 'call'>) {
           { method: 'PUT' }
         )
       ),
-    ...discordCloudClient(cloud)
+    ...discordCloudClient(cloud),
+    ...teamsCloudClient(cloud)
   }
 }
 

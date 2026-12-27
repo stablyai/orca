@@ -11,6 +11,7 @@ import { compactIpcErrorMessage, extractIpcErrorMessage } from '@/runtime/errors
 import { isWebClientLocation } from '@/app-shell/platform/web-client-location'
 import { launchSessionEndedLine } from './ssh-host-launch-session-copy'
 import { automationsLeftDisabledLine } from './ssh-host-moved-automations-copy'
+import { sourceChangedLine, withUnshownMovedEdits } from './ssh-host-delta-move-status-copy'
 import { bridgedTerminalsLine } from './ssh-host-bridged-terminals-copy'
 import { managedUpdateLine, withDetail } from './ssh-host-server-update-copy'
 import { blockedNodeDownload, nodeDownloadBlockedText } from './ssh-host-node-download-copy'
@@ -29,10 +30,19 @@ export type SshHostServerStatusLine = {
   hint?: string
 }
 
-export function sshHostServerStatusLine(
+type StatusLineInput = [
   target: Pick<SshTarget, 'label' | 'orcadFence' | 'managedServerUnavailable'>,
   state: Pick<SshConnectionState, 'managedServer'> | undefined,
-  t: Translate = translate
+  t?: Translate
+]
+
+export function sshHostServerStatusLine(...input: StatusLineInput): SshHostServerStatusLine | null {
+  const [, state, t = translate] = input
+  return withUnshownMovedEdits(serverStatusLine(...input), state?.managedServer, t)
+}
+
+function serverStatusLine(
+  ...[target, state, t = translate]: StatusLineInput
 ): SshHostServerStatusLine | null {
   const status = state?.managedServer
   if (target.orcadFence?.sourceChangedAt) {
@@ -115,16 +125,6 @@ export function sshTargetConnectFailureText(
 
 // Mirror main's ORCAD_TUNNEL_UNAVAILABLE_REASON.
 const TUNNEL_UNAVAILABLE = 'ssh_tunnel_unavailable'
-
-function sourceChangedLine(t: Translate = translate): SshHostServerStatusLine {
-  return {
-    tone: 'warning',
-    text: t(
-      'auto.components.settings.sshHostServer.sourceChanged',
-      'This computer has projects or folders for this host that its Orca server doesn’t have yet, often added by an older version of Orca. Move them to this host’s Orca server, or keep the server’s version, to connect again.'
-    )
-  }
-}
 
 /** `reason` is main's OrcadHostUnavailableReason; an unknown one is shown only as a detail. */
 function unavailableLine(

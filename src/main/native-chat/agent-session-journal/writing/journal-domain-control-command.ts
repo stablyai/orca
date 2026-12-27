@@ -1,10 +1,8 @@
 import { JOURNAL_STOP_EVENT_ITEM_ID } from '../context-epochs/journal-stop-and-resume-rows'
 import type Database from '../../../sqlite/sync-database'
 import { agentJournalItemKey } from '../../../../shared/agent-session/journal/agent-session-journal-item-key'
-import { isBotGroupMemberSession } from '../../../../shared/bots/bot-group'
+import { isBotGroupMemberSession } from '../../../../shared/bots/groups/bot-group'
 import type { AgentJournalCursor } from '../../../../shared/agent-session/journal/agent-session-journal-identity'
-import { agentSessionFailureFact } from '../../../../shared/agent-session/failures/agent-session-failure'
-import { agentSessionFailureWords } from '../../../../shared/agent-session/failures/agent-session-failure-words'
 import {
   readAgentJournalTurn,
   readAgentJournalTurnOutcome
@@ -37,6 +35,7 @@ import {
 import { appendJournalSqlEvent } from '../maintenance/journal-sql-event-tail'
 import { restoreJournalSqlFailure } from '../journal-sql-failure'
 import { invalidateJournalDomainQueue } from '../queued-messages/journal-domain-queue-revision'
+import { STOP_WITHDRAWAL } from '../queued-messages/journal-unsent-send-hold'
 import { queueWaitingPersonalSteers } from '../stops/journal-domain-stop-steers'
 import { readJournalDomainVisibleItem } from '../items/journal-domain-visible-item'
 import {
@@ -71,12 +70,6 @@ export type JournalDomainControlCommit = Omit<
   JournalDomainSubmissionCommit<JournalDomainControlValue>,
   'coordinates'
 > & { coordinates: JournalWriterCoordinate[] }
-
-// Host-held sends prove non-delivery.
-export const STOP_WITHDRAWAL = agentSessionFailureWords(
-  agentSessionFailureFact('cancelled', { neverReachedAgent: true }),
-  { surface: 'rejection' }
-)
 
 /** Decides each control mark against current head rows at its writer position. */
 export function applyJournalDomainControlCommand(

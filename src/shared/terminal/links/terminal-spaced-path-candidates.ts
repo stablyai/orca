@@ -225,7 +225,7 @@ type QuotedPathReading = Pick<DetectedTerminalFileLinkRange, 'startIndex' | 'end
 
 /** Local quoted path guesses whose span no existing reading already covers. */
 export function quotedPathLinks(
-  lineText: string,
+  ranges: readonly DetectedTerminalFileLinkRange[],
   remoteRanges: readonly [number, number][],
   readings: {
     claimingLinks: readonly QuotedPathReading[]
@@ -242,7 +242,7 @@ export function quotedPathLinks(
       ...readings.guesses
     ].map((link) => `${link.startIndex}:${link.endIndex}`)
   )
-  return detectQuotedSpacedPathRanges(lineText).flatMap((range) =>
+  return ranges.flatMap((range) =>
     read.has(`${range.startIndex}:${range.endIndex}`) ||
     terminalFileLinkRangesOverlap(range, remoteRanges)
       ? []

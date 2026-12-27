@@ -172,5 +172,3 @@ export function deriveCliWriterTopology<T extends AgentHookEventPayload>(
   delete unverified.executionHost
   return unverified
 }
-
-export { cliWriterTopology }

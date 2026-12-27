@@ -343,6 +343,7 @@ export function createRemoteRuntimePtyTransport(
   // A terminal this pane just created has no history, so an empty first image there is not a gap.
   let spawnedHandle: string | null = null
   let inputReadySubscription: number | null = null
+  let gridHoldSubscription: number | null = null
 
   function setAttachmentReady(ready: boolean): void {
     attachmentReady = ready
@@ -999,6 +1000,7 @@ export function createRemoteRuntimePtyTransport(
     let pollMs = HOST_SESSION_ATTACH_POLL_MS
     let nextRequest: 'activate' | 'list' = 'list'
     let activationOutcomeUnknown = false
+    let siblingOnlyAbsenceSeen = false
     while (isCurrent()) {
       const remainingMs = HOST_SESSION_ATTACH_TIMEOUT_MS - (Date.now() - startedAt)
       if (remainingMs <= 0) {
@@ -1062,12 +1064,17 @@ export function createRemoteRuntimePtyTransport(
             matchRequestedLeaf: false
           }).length > 0
         if (siblingStillExists) {
-          return false
+          // One listing can predate this leaf's split, so only a second one proves it closed (#20917).
+          if (siblingOnlyAbsenceSeen) {
+            return false
+          }
+          siblingOnlyAbsenceSeen = true
         }
-        // Sibling-present inventory can prove this leaf absent; missing tab surfaces during republish remain unknown and use bounded polling.
+        // Missing tab surfaces during republish remain unknown and use bounded polling.
         nextRequest = 'list'
         continue
       }
+      siblingOnlyAbsenceSeen = false
       // Why: a host relaunch republishes the surface unmaterialized, and only activation can mint its PTY — list-only polling waits forever.
       nextRequest = activationOutcomeUnknown ? 'list' : 'activate'
     }
@@ -3503,6 +3510,9 @@ export function createRemoteRuntimePtyTransport(
           }
         },
         onSnapshot: (data, meta) => {
+          if (meta?.mode2031Subscribed && isCurrentSubscription()) {
+            storedCallbacks.onMode2031Subscribed?.()
+          }
           // Why: an empty snapshot can still carry a pending mid-escape tail that must replay so the next live chunk completes it.
           if ((data || meta?.pendingEscapeTailAnsi) && isCurrentSubscription()) {
             // Why printable: a host model holding only mode/cursor bytes paints a cursor-only pane.
@@ -3702,6 +3712,7 @@ export function createRemoteRuntimePtyTransport(
             unconfirmedClaim = null
           }
           if (isCurrentSubscription() && subscribedPtyId) {
+            gridHoldSubscription = generation
             setFitOverride(subscribedPtyId, event.mode, event.cols, event.rows)
           }
         },
@@ -3710,6 +3721,8 @@ export function createRemoteRuntimePtyTransport(
             unconfirmedClaim = null
           }
           if (isCurrentSubscription() && subscribedPtyId) {
+            // Why: it follows the first grid report, which goes unheard when its size is still 0x0.
+            gridHoldSubscription = generation
             setDriverForPty(subscribedPtyId, driver)
           }
         },
@@ -4538,6 +4551,8 @@ export function createRemoteRuntimePtyTransport(
       clearPublishedHandleWait()
       inputBatcher.flush()
       inputBatcher.clear()
+      // Why again: the flush journals its keys, and no ack can reach a pane that has left.
+      inputJournal.discard()
       viewportBatcher.flush()
       outputProcessor.clearAccumulatedState()
       if (!connected && !handle) {
@@ -4580,6 +4595,8 @@ export function createRemoteRuntimePtyTransport(
       clearPublishedHandleWait()
       inputBatcher.flush()
       inputBatcher.clear()
+      // Why again: the flush journals its keys, and no ack can reach a pane that has left.
+      inputJournal.discard()
       viewportBatcher.flush()
       outputProcessor.clearAccumulatedState()
       unregisterShutdownHandlers(remotePtyId)
@@ -4713,6 +4730,8 @@ export function createRemoteRuntimePtyTransport(
       viewportBatcher.queue(cols, rows)
       return true
     },
+
+    isGridHoldKnown: () => gridHoldSubscription === subscriptionGeneration,
 
     isConnected() {
       return (

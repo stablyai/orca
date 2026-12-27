@@ -14,10 +14,6 @@ import {
 } from './windows-process-tree-late-snapshot'
 
 export { windowsProcessDescendants } from './windows-process-tree-expansion'
-export type {
-  WindowsTreeSnapshotFailureReason,
-  WindowsTreeSnapshotResult
-} from './windows-process-tree-late-snapshot'
 
 /** A process told apart from later holders of its pid by its creation time. */
 export type WindowsProcessIdentity = { pid: number; born: number }

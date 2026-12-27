@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef } from 'react'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { isDotfileRelativePath } from './file-explorer-entries'
-import type { DirCache, TreeNode } from './file-explorer-types'
+import type { DirCache, TreeNode } from '@/lib/files/explorer/file-explorer-types'
 import {
   createFileExplorerRowProjectionFromParts,
   type VisibleExplorerRow,
@@ -36,20 +36,28 @@ type VisibleFileExplorerRowProjectionInput = {
   displayRootPath?: string | null
 }
 
-/** Git cannot answer for folder workspaces or submodules, so node_modules is hidden by name. */
-function withoutNodeModules(dirCache: Record<string, DirCache>): Record<string, DirCache> {
-  return Object.fromEntries(
-    Object.entries(dirCache).map(([dirPath, dir]) => [
-      dirPath,
-      { ...dir, children: dir.children.filter((row) => row.name !== 'node_modules') }
-    ])
-  )
+const childrenWithoutNodeModules = new WeakMap<TreeNode[], TreeNode[]>()
+
+// Git cannot answer for folder workspaces or submodules. Only inspect listings we visit.
+function listedChildren(children: TreeNode[], showGitIgnoredFiles: boolean): TreeNode[] {
+  if (showGitIgnoredFiles) {
+    return children
+  }
+  const cached = childrenWithoutNodeModules.get(children)
+  if (cached) {
+    return cached
+  }
+  const filtered = children.filter((row) => row.name !== 'node_modules')
+  const visible = filtered.length === children.length ? children : filtered
+  childrenWithoutNodeModules.set(children, visible)
+  return visible
 }
 
 /** Collects worktree-relative paths beneath the displayed root, respecting expanded folders and dotfile visibility. */
 export function getFileExplorerIgnoredQueryRelativePaths(
   input: VisibleFileExplorerRowProjectionInput,
-  showDotfiles: boolean
+  showDotfiles: boolean,
+  showGitIgnoredFiles = true
 ): string[] {
   const { dirCache, expanded, worktreePath, displayRootPath = worktreePath } = input
   if (!worktreePath) {
@@ -62,7 +70,7 @@ export function getFileExplorerIgnoredQueryRelativePaths(
     if (!cached?.children) {
       return
     }
-    for (const row of cached.children) {
+    for (const row of listedChildren(cached.children, showGitIgnoredFiles)) {
       if (!showDotfiles && isDotfileRelativePath(row.relativePath, worktreePath)) {
         continue
       }
@@ -103,7 +111,7 @@ export function createVisibleFileExplorerRowProjection(
     if (!cached?.children) {
       return
     }
-    for (const row of cached.children) {
+    for (const row of listedChildren(cached.children, options.showGitIgnoredFiles)) {
       if (shouldHideRow(row)) {
         continue
       }
@@ -125,10 +133,14 @@ export function createVisibleFileExplorerRowProjection(
         (segments?.length ?? 1) < MAX_COMPACT_FOLDERS
       ) {
         const listing = dirCache[tail.path]
-        if (!listing || listing.more || listing.error || listing.children.length !== 1) {
+        if (!listing || listing.more || listing.error) {
           break
         }
-        const child = listing.children[0]
+        const children = listedChildren(listing.children, options.showGitIgnoredFiles)
+        if (children.length !== 1) {
+          break
+        }
+        const child = children[0]
         if (
           !child.isDirectory ||
           child.isSymlink ||
@@ -179,7 +191,7 @@ function useContentStableRelativePaths(relativePaths: string[]): string[] {
 export function useFileExplorerVisibleRowProjection(
   activeWorktreeId: string | null,
   worktreePath: string | null,
-  listedDirCache: Record<string, DirCache>,
+  dirCache: Record<string, DirCache>,
   expanded: Set<string>,
   activeRepoSupportsGit: boolean,
   showDotfiles: boolean,
@@ -197,19 +209,24 @@ export function useFileExplorerVisibleRowProjection(
     (settings) => settings?.showGitIgnoredFiles ?? true
   )
   const updateSettings = appStoreActions.updateSettings
-  const dirCache = useMemo(
-    () => (showGitIgnoredFiles ? listedDirCache : withoutNodeModules(listedDirCache)),
-    [listedDirCache, showGitIgnoredFiles]
-  )
   const rebuiltRelativePaths = useMemo(
     () =>
       activeRepoSupportsGit
         ? getFileExplorerIgnoredQueryRelativePaths(
             { dirCache, expanded, worktreePath, displayRootPath },
-            showDotfiles
+            showDotfiles,
+            showGitIgnoredFiles
           )
         : EMPTY_RELATIVE_PATHS,
-    [activeRepoSupportsGit, dirCache, expanded, showDotfiles, worktreePath, displayRootPath]
+    [
+      activeRepoSupportsGit,
+      dirCache,
+      expanded,
+      showDotfiles,
+      showGitIgnoredFiles,
+      worktreePath,
+      displayRootPath
+    ]
   )
   const relativePaths = useContentStableRelativePaths(rebuiltRelativePaths)
   const canLoadIgnoredPaths =

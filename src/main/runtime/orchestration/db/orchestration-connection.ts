@@ -4,7 +4,11 @@ import { revokeAgentSessionPublicationFences } from '../../agent-session/agent-s
 import { CrewChanges } from '../crew/crew-changes'
 import type { MailHandBack } from './messages/helper-mailbox-hand-back'
 import type { WorkerDockSourcePresence } from './worker-dock-source-presence'
-import { installWorkerStatusNotice, type DispatchRowChange } from './worker-status-notice'
+import {
+  installWorkerStatusNotice,
+  type DispatchRowChange,
+  type DispatchRowNotice
+} from './worker-status-notice'
 
 /** The open connection, what it remembers between calls, and who it tells about changes. */
 export abstract class OrchestrationConnection {
@@ -34,7 +38,7 @@ export abstract class OrchestrationConnection {
   workerTerminalAutoReleaseListener: (() => void) | undefined
   /** Told, with its id, of every change to what places or shows a Dispatch (see worker-status-notice),
    *  by any writer; bots' chats trees and Activity re-read on it. */
-  workerStatusListener: ((dispatchId: string | null, change: DispatchRowChange) => void) | undefined
+  workerStatusListener: DispatchRowNotice | undefined
   /** Set by a crew-notified mutation while it runs, to learn which Dispatches it wrote. */
   crewDispatchNotice: ((dispatchId: string | null, change: DispatchRowChange) => void) | undefined
   /** Told of the creating chat session whenever one of its Dispatches or workers is written. */
@@ -81,7 +85,7 @@ export abstract class OrchestrationConnection {
   protected installNotices(): void {
     installWorkerStatusNotice(
       this.db,
-      (dispatchId, change) => {
+      (dispatchId, change, workerSessionId) => {
         this.idleShrink.schedule(this.getShrinkableDb)
         if (this.workerStatusNoticeSuppressedDepth > 0) {
           return
@@ -92,7 +96,7 @@ export abstract class OrchestrationConnection {
         if (dispatchId) {
           revokeAgentSessionPublicationFences([JSON.stringify(['worker', dispatchId])])
         }
-        this.workerStatusListener?.(dispatchId, effectiveChange)
+        this.workerStatusListener?.(dispatchId, effectiveChange, workerSessionId)
         this.crewDispatchNotice?.(dispatchId, effectiveChange)
         if (dispatchId) {
           this.noteWorkerChanged(dispatchId)

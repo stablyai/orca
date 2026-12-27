@@ -5,7 +5,11 @@ import type WebSocket from 'ws'
 import type { RawData } from 'ws'
 import { relayHostLogDigest } from '../../observability/relay-host-log-digest.js'
 import type { RelayClientAcceptTimedStage } from '../../observability/relay-observability.js'
-import { type ProcessQueuedByteBudget, type SpliceCloseInfo, wireSplice } from '../splice-forwarder.js'
+import {
+  type ProcessQueuedByteBudget,
+  type SpliceCloseInfo,
+  wireSplice
+} from '../splice-forwarder.js'
 import { sendFrame } from './control-frames.js'
 import { failReservationBestEffort, releaseActivitySettled } from './deferred-releases.js'
 import type { HostDrains } from './host-drains.js'
@@ -163,7 +167,9 @@ export class HostDataAttachments {
       }
     } catch {
       session.connections.detach(connId)
-      await store.failReservation(pending.reservation)
+      pending.capacityReservation?.release()
+      // Not awaited: the same outage can fail it, and the phone must still be turned away.
+      failReservationBestEffort(this.context, pending.reservation)
       releaseActivities()
       rejectPhone(this.context, pending.client, RELAY_CLOSE_CODE.LIMIT_EXCEEDED)
       socket.close(RELAY_CLOSE_CODE.LIMIT_EXCEEDED, 'basis persistence failed')

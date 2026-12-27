@@ -3,7 +3,7 @@ import { useAppStoreKeyWhen } from '@/store/use-app-store-keys'
 import {
   getDictationComposerElement,
   subscribeDictationComposerTargets
-} from './dictation-composer-registry'
+} from '@/store/slices/dictation/dictation-composer-registry'
 import type { DictationInsertionTarget } from './dictation-insertion-target'
 
 /** The pane the words go to; the pill floats over its bottom edge, or just above a chat composer. */

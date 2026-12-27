@@ -1,4 +1,3 @@
-import { GitCommandTimeoutError } from '../../../shared/git/commands/git-command-timeout'
 import type { PluginMarketplace } from '../../../shared/plugins/catalog/plugin-marketplace'
 import type { PluginGitTreeEntry } from '../installation/plugin-git-tree'
 import {
@@ -43,15 +42,6 @@ function loadedCatalogBytes(
   return file?.bytes && file.size <= maxBytes ? file.bytes : null
 }
 
-function isOverBudgetCatalogImage(
-  objects: ReadonlyMap<string, string | null>,
-  path: string,
-  maxBytes: number,
-  ruleMaxBytes: number
-): boolean {
-  return maxBytes < ruleMaxBytes && Boolean(objects.get(path))
-}
-
 export async function extractBatchedMarketplaceImages(
   index: PluginMarketplace,
   repository: string,
@@ -62,28 +52,14 @@ export async function extractBatchedMarketplaceImages(
   // Rerun extraction until every file it asks for is loaded, so each round's misses share a few Git calls.
   for (;;) {
     const missing = new Map<string, number>()
-    const expectedHashes = new Map<string, string>()
-    const requesterByHash = new Map<string, string>()
-    const failedHashes = new Set<string>()
     const readBlob: CatalogBlobReader = async (path, maxBytes, expectedSha256) => {
-      if (isPendingCatalogFile(state.files, path, maxBytes)) {
-        if (expectedSha256 && !failedHashes.has(expectedSha256)) {
-          const requester = requesterByHash.get(expectedSha256) ?? path
-          // Paths sharing one picture wait on the first; extraction reuses its bytes once they verify.
-          if (requester !== path) {
-            return null
-          }
-          requesterByHash.set(expectedSha256, path)
-          if (!state.missedImageHashes.has(expectedSha256)) {
-            expectedHashes.set(path, expectedSha256)
-          }
-        }
-        missing.set(path, Math.max(missing.get(path) ?? 0, maxBytes))
+      if (expectedSha256 && state.blobFetcher) {
+        // Why: a listed image loads when shown, so a refresh never downloads pictures nobody opens.
         return null
       }
-      if (expectedSha256) {
-        // Extraction asks for a hash again only if this read fails it; the other paths then load together.
-        failedHashes.add(expectedSha256)
+      if (isPendingCatalogFile(state.files, path, maxBytes)) {
+        missing.set(path, Math.max(missing.get(path) ?? 0, maxBytes))
+        return null
       }
       return loadedCatalogBytes(state.files, path, maxBytes)
     }
@@ -93,65 +69,16 @@ export async function extractBatchedMarketplaceImages(
       (entry, read, remainingBudget) =>
         fillMonorepoReleaseImages(entry, catalogUrl, read, state.memo, remainingBudget),
       state.memo,
-      state.blobFetcher
-        ? (path, maxBytes, ruleMaxBytes) =>
-            isOverBudgetCatalogImage(state.objects, path, maxBytes, ruleMaxBytes)
-        : undefined
+      state.blobFetcher !== undefined
     )
     if (missing.size === 0) {
       return extracted
     }
-    let ready: ReadonlyMap<string, number>
-    try {
-      ready = await fetchCatalogRound(repository, commit, missing, state, expectedHashes)
-    } catch (error) {
-      if (!(error instanceof GitCommandTimeoutError)) {
-        throw error
-      }
-      return extractLoadedMarketplaceImages(index, catalogUrl, state, error)
-    }
+    const ready = await fetchCatalogRound(repository, commit, missing, state)
     if (!(await loadCatalogFiles(repository, commit, ready, state))) {
       return null
     }
   }
-}
-
-/** After a blob-fetch timeout, keeps verified images, drops rejected ones and leaves unread declared
- *  ones listed to load when shown. Rethrows the timeout when an unread monorepo manifest or its images
- *  would decide what a release lists, so the previous snapshot stays. */
-async function extractLoadedMarketplaceImages(
-  index: PluginMarketplace,
-  catalogUrl: string,
-  state: CatalogLoadState,
-  timeout: GitCommandTimeoutError
-): Promise<{ marketplace: PluginMarketplace; images: Buffer[] }> {
-  const readLoaded: CatalogBlobReader = async (path, maxBytes) =>
-    loadedCatalogBytes(state.files, path, maxBytes)
-  return extractCatalogImages(
-    index,
-    readLoaded,
-    async (entry, read, remainingBudget) => {
-      let pending = false
-      const filled = await fillMonorepoReleaseImages(
-        entry,
-        catalogUrl,
-        async (path, maxBytes, expectedSha256) => {
-          pending ||= isPendingCatalogFile(state.files, path, maxBytes)
-          return read(path, maxBytes, expectedSha256)
-        },
-        state.memo,
-        remainingBudget
-      )
-      if (pending) {
-        throw timeout
-      }
-      return filled
-    },
-    state.memo,
-    (path, maxBytes, ruleMaxBytes) =>
-      isOverBudgetCatalogImage(state.objects, path, maxBytes, ruleMaxBytes) ||
-      isPendingCatalogFile(state.files, path, maxBytes)
-  )
 }
 
 /** Loads files from the catalog commit, refusing to read any larger than its requested limit.
@@ -164,7 +91,8 @@ export async function loadCatalogFiles(
   { files, listed, failed }: CatalogLoadState
 ): Promise<boolean> {
   const heldByObject = new Map<string, Buffer>()
-  for (const [path, blob] of listed) {
+  // Single reads share a growing listing but hold no files, so there is nothing to index.
+  for (const [path, blob] of files.size > 0 ? listed : []) {
     const bytes = files.get(path)?.bytes
     if (blob && bytes) {
       heldByObject.set(blob.object, bytes)

@@ -10,15 +10,8 @@ import {
   parseGitHubIssueOrPRNumber,
   parseGitHubIssueOrPRLink
 } from '../../../../shared/github/repositories/links'
-import { normalizeGitHubLinkQuery } from '../../../../shared/new-workspace/github-links'
 import { githubRepoIdentityKey } from '../../../../shared/github/repositories/repository-identity-key'
-import { getWorkspaceSourceProvider } from '../../../../shared/new-workspace/workspace-source'
-import {
-  canUseIssueCommandForLinkedItemProvider,
-  getWorkspaceSeedName,
-  DEFAULT_ISSUE_COMMAND_TEMPLATE,
-  renderIssueCommandTemplate
-} from '@/lib/workspace/creation/new-workspace'
+import { getWorkspaceSeedName } from '@/lib/workspace/creation/new-workspace'
 import { getSetupConfig } from '../../../../shared/workspace-setup/hooks/orca-hook-setup-config'
 import { deriveWorkspaceSetupState } from '@/lib/workspace/creation/setup/workspace-setup-preparation'
 import type { SparsePreset } from '../../../../shared/worktree/create-types'
@@ -39,7 +32,7 @@ export function useDerivedComposerState(
   >
 ) {
   const t = useTranslate()
-  const { enableIssueAutomation, sparsePresetsByRepo, worktreesByRepo } = groups.composerTargetStore
+  const { sparsePresetsByRepo, worktreesByRepo } = groups.composerTargetStore
   const { selectedProjectGroup } = groups.initialTargetState
   const {
     isProjectGroupTarget,
@@ -48,15 +41,10 @@ export function useDerivedComposerState(
     selectedRepoHookContextKey,
     selectedRepoIsGit
   } = groups.runtimeTargetSelection
-  const { agentPrompt, linkedWorkItem, name } = groups.sourceContextState
-  const { linkedIssue, linkedPR } = groups.workspaceIdentityState
+  const { agentPrompt, name } = groups.sourceContextState
+  const { linkedGitLabMR, linkedIssue, linkedPR } = groups.workspaceIdentityState
   const {
     checkedHooksContextKey,
-    hasLoadedIssueCommand,
-    issueCommandTemplate,
-    linkDebouncedQuery,
-    linkDirectItem,
-    linkItems,
     selectedRepoSlug,
     setupDecision,
     sparseDirectories,
@@ -169,7 +157,6 @@ export function useDerivedComposerState(
     setupSupport !== 'unsupported',
     isSetupCheckPending
   )
-  const linkedWorkItemProvider = linkedWorkItem ? getWorkspaceSourceProvider(linkedWorkItem) : null
 
   // Blank unseeded names need globally unique creature names; exclude retired paths too.
   const retiredNamesRefreshKey = useMemo(
@@ -195,69 +182,11 @@ export function useDerivedComposerState(
         prompt: agentPrompt,
         linkedIssueNumber: parsedLinkedIssueNumber,
         linkedPR,
+        linkedGitLabMR,
         fallbackName: fallbackCreatureName
       }),
-    [agentPrompt, fallbackCreatureName, linkedPR, name, parsedLinkedIssueNumber]
+    [agentPrompt, fallbackCreatureName, linkedGitLabMR, linkedPR, name, parsedLinkedIssueNumber]
   )
-
-  // Why: Jira/Linear use sentinel numbers that are invalid in legacy {{issue}} templates.
-  const shouldApplyLinkedOnlyTemplate =
-    enableIssueAutomation &&
-    !agentPrompt.trim() &&
-    Boolean(linkedWorkItem) &&
-    hasLoadedIssueCommand &&
-    canUseIssueCommandForLinkedItemProvider(linkedWorkItemProvider)
-
-  const linkedOnlyTemplatePrompt = useMemo(() => {
-    if (!shouldApplyLinkedOnlyTemplate || !linkedWorkItem) {
-      return ''
-    }
-    const template = issueCommandTemplate.trim() || DEFAULT_ISSUE_COMMAND_TEMPLATE
-    return renderIssueCommandTemplate(template, {
-      issueNumber: linkedWorkItem.type === 'issue' ? linkedWorkItem.number : null,
-      artifactUrl: linkedWorkItem.url
-    })
-  }, [issueCommandTemplate, linkedWorkItem, shouldApplyLinkedOnlyTemplate])
-
-  const normalizedLinkQuery = useMemo(
-    () => normalizeGitHubLinkQuery(linkDebouncedQuery),
-    [linkDebouncedQuery]
-  )
-
-  const filteredLinkItems = useMemo(() => {
-    if (normalizedLinkQuery.tooLarge) {
-      return []
-    }
-    if (normalizedLinkQuery.directNumber !== null) {
-      return linkDirectItem ? [linkDirectItem] : []
-    }
-
-    const query = normalizedLinkQuery.query.trim().toLowerCase()
-    if (!query) {
-      return linkItems
-    }
-
-    return linkItems.filter((item) => {
-      const text = [
-        item.type,
-        item.number,
-        item.title,
-        item.author ?? '',
-        item.labels.join(' '),
-        item.branchName ?? '',
-        item.baseRefName ?? ''
-      ]
-        .join(' ')
-        .toLowerCase()
-      return text.includes(query)
-    })
-  }, [
-    linkDirectItem,
-    linkItems,
-    normalizedLinkQuery.directNumber,
-    normalizedLinkQuery.query,
-    normalizedLinkQuery.tooLarge
-  ])
 
   return {
     groupSetup,
@@ -274,10 +203,6 @@ export function useDerivedComposerState(
     resolvedSetupDecision,
     shouldWaitForSetupCheck,
     fallbackCreatureName,
-    workspaceSeedName,
-    shouldApplyLinkedOnlyTemplate,
-    linkedOnlyTemplatePrompt,
-    normalizedLinkQuery,
-    filteredLinkItems
+    workspaceSeedName
   }
 }

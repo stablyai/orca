@@ -3,6 +3,7 @@ import { disposeCodexServerRequest } from '../prompts/codex-server-request-dispo
 import type { CodexJournalTranslationAdmission } from '../journal/codex-structured-journal-contracts'
 import * as codexRewind from '../threads/codex-structured-rewind'
 import { noteCodexAnswerWriting } from '../turns/codex-answer-writing'
+import { noteCodexGoalTurn } from '../turns/codex-goal-turn'
 import type { CodexSession, CodexStructuredSessionEvent } from './codex-structured-session-state'
 import { readCodexThreadId } from '../../app-server/codex-structured-thread-facts'
 
@@ -22,6 +23,7 @@ export function translateCodexNotification(input: {
 }): CodexJournalTranslationAdmission {
   const { sessionId, session, method, params, observedAt, dispatchSequenceAtReceipt } = input
   codexRewind.observeCodexRewindActivity(session, method, params)
+  noteCodexGoalTurn(session, method, params)
   session.turnOpenWaits.observe(session.threadId, method, params)
   return deliverCodexNotification(
     sessionId,

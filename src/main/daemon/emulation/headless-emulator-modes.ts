@@ -1,9 +1,6 @@
 import type { Terminal } from '@xterm/headless'
 import { readTerminalMouseEncoding } from '../../../shared/terminal/protocol/input-modes/terminal-mouse-encoding'
-import { enablePlainOutputFastPath } from './plain-output-fast-path'
 import type { TerminalModes } from '../protocol/terminal-modes'
-
-declare const __ORCA_BUN_AOT__: boolean | undefined
 
 // Empty-string barriers are lost by xterm 6.1 writeSync's truthiness loop (#6201); use a truthy zero-length Uint8Array.
 const HEADLESS_PARSE_BARRIER = new Uint8Array(0)
@@ -84,9 +81,6 @@ export function restoreModifyOtherKeysState(terminal: Terminal, level: number): 
 }
 
 export function installParserHooks(terminal: Terminal): void {
-  if (typeof __ORCA_BUN_AOT__ === 'boolean' && __ORCA_BUN_AOT__) {
-    enablePlainOutputFastPath(terminal)
-  }
   trackModifyOtherKeys(terminal)
   trackProtectedContent(terminal)
 }

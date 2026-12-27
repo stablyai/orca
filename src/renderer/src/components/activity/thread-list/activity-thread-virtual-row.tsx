@@ -1,6 +1,6 @@
 import type React from 'react'
 import { useTranslate } from '@/i18n/use-translate'
-import { clearActivityThread, isClearableActivityThread } from './activity-clear-completed'
+import { isClearableActivityThread } from './activity-clear-completed'
 import { ActivityStatusGroupHeader } from './activity-thread-controls'
 import { ActivityThreadContextMenu } from './activity-thread-context-menu'
 import { ActivityThreadRow } from './activity-thread-row'
@@ -24,6 +24,8 @@ export function ActivityThreadVirtualRow({
   onMarkThreadUnread,
   onMarkThreadsRead,
   onMarkThreadsUnread,
+  onClearThread,
+  onClearThreads,
   canJumpToWorkspace,
   canMarkThreadUnread,
   compactMode,
@@ -43,6 +45,8 @@ export function ActivityThreadVirtualRow({
   onMarkThreadUnread: Parameters<typeof ActivityThreadRow>[0]['onMarkUnread']
   onMarkThreadsRead: ContextMenuProps['onMarkManyRead']
   onMarkThreadsUnread: ContextMenuProps['onMarkManyUnread']
+  onClearThread: ContextMenuProps['onClear']
+  onClearThreads: ContextMenuProps['onClearMany']
   canJumpToWorkspace: (thread: AgentPaneThread) => boolean
   canMarkThreadUnread: (thread: AgentPaneThread) => boolean
   compactMode: boolean
@@ -83,6 +87,8 @@ export function ActivityThreadVirtualRow({
       onMarkUnread={onMarkThreadUnread}
       onMarkManyRead={onMarkThreadsRead}
       onMarkManyUnread={onMarkThreadsUnread}
+      onClear={onClearThread}
+      onClearMany={onClearThreads}
     >
       {(menuOpen) => (
         // Wrap the row: stacking two Radix triggers on its hover target would compose their refs.
@@ -95,7 +101,7 @@ export function ActivityThreadVirtualRow({
             onJump={onJumpToWorkspace}
             onMarkRead={onMarkThreadRead}
             onMarkUnread={onMarkThreadUnread}
-            onClear={isClearableActivityThread(item.thread) ? clearActivityThread : undefined}
+            onClear={isClearableActivityThread(item.thread) ? onClearThread : undefined}
             canJump={canJump}
             compactMode={compactMode}
             disableMarkUnread={!canMarkThreadUnread(item.thread)}

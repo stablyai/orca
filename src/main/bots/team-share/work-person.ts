@@ -5,7 +5,11 @@
 // the Dispatch that started its Run, whatever chat it sits under. Everything else (connector
 // members, unknown askers, several people, unnamed starters, legacy) runs in the owner's workspace
 // and is his. A removed teammate's work stays theirs.
-import { automationHomeOf, sameBotHome, type BotHomeOf } from '../../../shared/bots/bot-home-of'
+import {
+  automationHomeOf,
+  sameBotHome,
+  type BotHomeOf
+} from '../../../shared/bots/chats/bot-home-of'
 import type { AutomationBotTarget } from '../../../shared/automation-bot-target'
 import type { Bot } from '../../../shared/bot-types'
 import { structuredAgentSessionIdOfTab } from '../../../shared/agent-session/view/structured-agent-session-tab'

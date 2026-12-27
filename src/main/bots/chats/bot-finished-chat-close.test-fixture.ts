@@ -22,12 +22,7 @@ export const BG_TASK_CHAT = testOrcaSessionId('9a1c4c55-1f7e-4c55-9d43-1b1a8c3c2
 export const NO_TASK_CHAT = testOrcaSessionId('9a1c4c55-1f7e-4c55-9d43-1b1a8c3c2103')
 export const testChatId = (n: number) =>
   testOrcaSessionId(`9a1c4c55-1f7e-4c55-9d43-1b1a8c3c21${String(n).padStart(2, '0')}`)
-export const newerChats = (count: number) =>
-  Array.from({ length: count }, (_, index) =>
-    testOrcaSessionId(`9a1c4c55-1f7e-4c55-9d43-${String(index).padStart(12, '0')}`)
-  )
 export const HOME_FOLDER_ID = 'fw-bot-2100'
-export const MAIL = { kind: 'agent' as const, senders: [], orchestration: null }
 export const BOT_ACTOR = { kind: 'bot' as const, botId: 'bot-2100', chatId: TASK_CHAT }
 
 export const makeBot = (chatSessionId: string = HOME): Bot => ({

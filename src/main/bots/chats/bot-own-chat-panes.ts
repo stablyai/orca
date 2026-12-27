@@ -7,7 +7,7 @@ import type {
   BotOthersWorkspace
 } from '../../../shared/bots/sharing/bot-others-work'
 import { chatPaneKey } from '../../../shared/agent-session/view/chat-pane-address'
-import { sameBotHome, type BotHomeOf } from '../../../shared/bots/bot-home-of'
+import { sameBotHome, type BotHomeOf } from '../../../shared/bots/chats/bot-home-of'
 import {
   folderWorkspaceKey,
   workspaceKeyOfRow
@@ -22,7 +22,7 @@ import {
 import type { BotChatTreeHost } from '../chat-tree/bot-chat-tree-host'
 import type { BotChatTreeDispatch } from '../../../shared/bots/chat-tree/bot-chat-tree-model'
 import { isBotOwnChat } from './bot-own-chat'
-import { isBotGroupMemberSession } from '../../../shared/bots/bot-group'
+import { isBotGroupMemberSession } from '../../../shared/bots/groups/bot-group'
 import { isOrcaSessionId } from '../../../shared/agent-session/identity/orca-session-address'
 import { readSessionParties } from '../../runtime/orchestration/addressing/session-party-reader'
 import { createCanonicalOrcaSessionResolver } from '../../runtime/orchestration/addressing/session-lineage/canonical-orca-session-id'

@@ -9,13 +9,7 @@ import {
 import { clearComposerPsr4Cache as clearPhpComposerCache } from './php-composer-resolver'
 import { stripScriptComments } from '../../../../../shared/text/script-comment-stripping'
 
-export {
-  buildPhpPsr4Candidates,
-  findPhpLocalSymbolImport,
-  loadWorktreeComposerPsr4,
-  parseComposerPsr4Json,
-  type ComposerPsr4Rule
-} from './php-composer-resolver'
+export { findPhpLocalSymbolImport, parseComposerPsr4Json } from './php-composer-resolver'
 
 export type LanguageImportMatch = {
   /** Relative worktree candidate paths to test with `pathsExist`, ordered by precedence. */

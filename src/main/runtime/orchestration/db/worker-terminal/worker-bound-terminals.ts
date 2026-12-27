@@ -94,7 +94,7 @@ export function paneAutoCloseState(
   db: OrchestrationDb,
   setupTerminals: SetupTerminalLiveness,
   paneKey: string
-): WorkerAutoCloseState | null {
+): WorkerAutoCloseState | null | undefined {
   const own = db.terminalListing.getWorkerAutoCloseState(paneKey)
   const bound = own ? undefined : findWorkerBoundTerminalByPane(db, paneKey)
   if (!bound) {
@@ -102,7 +102,7 @@ export function paneAutoCloseState(
   }
   // A failed or running setup stays open after its worker closes, so it shows no countdown.
   if (setupBindingOutlivesWorker(db, setupTerminals, bound)) {
-    return null
+    return own
   }
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the projection selects exactly these columns.
   const worker = db.db
@@ -131,7 +131,7 @@ export function paneAutoCloseState(
           agent: typeof worker.agent === 'string' ? worker.agent : null
         }
       }
-    : null
+    : own
 }
 
 /** Keep open on a pane: its own worker keeps everything; a bound pane leaves its worker and stays. */

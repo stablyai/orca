@@ -2,7 +2,8 @@ import {
   isDaemonRestartInFlight,
   LocalPtyProviderChangedError
 } from '../lifecycle/daemon-restart-state'
-import { isHostStoppingOrShuttingDown } from '../../../startup/quit/host-shutdown-state'
+import { isHostStoppingOrShuttingDown } from '../../../host/host-shutdown-state'
+import { isNodeXtermFastPathOn } from '../../emulation/xterm-fast-path-switch'
 import { daemonConnectionOrdinal } from './daemon-connection-ordinal'
 import type { CreateOrAttachReply } from './daemon-pty-provider-sequence'
 import type { SpawnIntent } from '../../../../shared/terminal/pty/admission/spawn-admission-contract'
@@ -94,6 +95,7 @@ export class DaemonPtySpawnRequest {
       }
       const payload = {
         sessionId: context.sessionId,
+        xtermFastPath: isNodeXtermFastPathOn(),
         cols: context.effectiveCols,
         rows: context.effectiveRows,
         ...(!context.attachOnly && !context.restoreInfo && opts.cell ? { cell: opts.cell } : {}),

@@ -101,6 +101,7 @@ export const ONE_SHOT_MIGRATION_MARKERS = {
   settings: { terminalMacOptionAsAltMigrated: true },
   ui: {
     _sortBySmartMigrated: true,
+    _agentsReadFilterDefaultedToUnread: true,
     _inlineAgentsDefaultedForAllUsers: true,
     _expandedWorktreeCardPropertiesDefaulted: true,
     _jiraIssueWorktreeCardPropertyDefaulted: true,

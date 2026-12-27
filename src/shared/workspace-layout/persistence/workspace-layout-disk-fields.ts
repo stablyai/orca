@@ -199,6 +199,7 @@ const FILE = {
   lastKnownDiskSignature: own('editorDraft', 'lastKnownDiskSignature'),
   strandedDrafts: own('editorDraft', 'strandedDrafts'),
   fromProjectMove: own('editorDraft', 'fromProjectMove'),
+  workspaceMissing: own('editorDraft', 'workspaceMissing'),
   readOnly: own('file', 'readOnly'),
   liveTail: own('file', 'liveTail'),
   isUntitled: own('file', 'isUntitled'),
@@ -324,11 +325,10 @@ export const DISK_TABLES = {
 
 export type DiskTable = keyof typeof DISK_TABLES
 
+type RecordTable = Exclude<DiskTable, 'session'>
 type TableEntry = {
-  [
-    Table in Exclude<DiskTable, 'session'>
-  ]: (typeof DISK_TABLES)[Table][keyof (typeof DISK_TABLES)[Table]]
-}[Exclude<DiskTable, 'session'>]
+  [Table in RecordTable]: (typeof DISK_TABLES)[Table][keyof (typeof DISK_TABLES)[Table]]
+}[RecordTable]
 type FromOf<Entry> = Entry extends { from: infer From }
   ? From | (Entry extends { orFrom: infer OrFrom } ? OrFrom : never)
   : never

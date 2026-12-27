@@ -110,10 +110,9 @@ export async function readPairedHandedAgents(
         movedAway.set(`${environmentId}\0${entry.worktreeId}`, askedAt)
         continue
       }
-      const originChatSessionId =
-        row.botOwner?.how === 'created' && !row.botOwner.released
-          ? row.botOwner.originChatSessionId
-          : undefined
+      const originChatSessionId = row.botOwner?.released
+        ? undefined
+        : row.botOwner?.originChatSessionId
       for (const agent of row.agents) {
         agents.push({
           paneKey: agent.paneKey,

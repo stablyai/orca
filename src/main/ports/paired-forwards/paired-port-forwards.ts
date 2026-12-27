@@ -26,8 +26,8 @@ import {
   type PairedPortForwardStore,
   type SavedForwardChange
 } from './paired-port-forward-saved'
-import { runtimeHostKeyFingerprint } from '../../ipc/runtime-environments/catalog/runtime-environment-host-key'
-import { serializePortForwardChange } from '../../ipc/ssh/ssh-managed-port-forward-restore'
+import { runtimeHostKeyFingerprint } from '../../runtime/environments/catalog/runtime-environment-host-key'
+import { serializePortForwardChange } from '../../ssh/port-forwarding/ssh-managed-port-forward-restore'
 import { PairedPortForwardProvider } from './paired-port-forward-provider'
 import { addPairedForwardOnFirstFreePort } from './paired-port-forward-free-port'
 import type { PairedPortForwardDial, PairedPortForwardTunnel } from './paired-port-forward-tunnel'

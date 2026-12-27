@@ -29,7 +29,7 @@ export type ClaudeExternalAuthSettingsSnapshot = ClaudeLaunchExternalAuth
 
 const hasNonEmptyString = (v: unknown): boolean => typeof v === 'string' && v.trim().length > 0
 const isTruthyEnvFlag = (v: unknown): boolean =>
-  typeof v === 'string' && !['', '0', 'false'].includes(v.trim().toLowerCase())
+  typeof v === 'string' && ['1', 'true', 'yes', 'on'].includes(v.trim().toLowerCase())
 
 /** Whether ANTHROPIC_BASE_URL points anywhere other than default https://api.anthropic.com. */
 export function isCustomAnthropicBaseUrl(value: unknown): boolean {
@@ -134,7 +134,12 @@ export function claudeRoutesElsewhere(input: ClaudeExternalAuthFacts): boolean {
   return (
     (apiProvider !== null
       ? apiProvider !== 'firstParty'
-      : flag('bedrockEnv') || flag('vertexEnv') || flag('foundryEnv')) || flag('customBaseUrl')
+      : flag('bedrockEnv') ||
+        flag('vertexEnv') ||
+        flag('foundryEnv') ||
+        flag('mantleEnv') ||
+        flag('anthropicAwsEnv') ||
+        flag('anthropicGoogleCloudEnv')) || flag('customBaseUrl')
   )
 }
 

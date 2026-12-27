@@ -39,7 +39,7 @@ type LiveDataCallbackSession = PaneSessionBase &
   Pick<
     ConnectPanePtySession,
     | 'admitRecoveryBytes'
-    | 'deferredReattachLiveData'
+    | 'reattachDeferral'
     | 'hasReceivedPtyOutput'
     | 'agentCompletionCoordinator'
     | 'observeStartupDraftPasteReadiness'
@@ -56,8 +56,6 @@ type LiveDataCallbackSession = PaneSessionBase &
     | 'reportError'
     | 'syncHiddenRendererPtyDelivery'
     | 'restoredSnapshot'
-    | 'observeRendererOrderedSeqRegression'
-    | 'getHiddenRendererDataAfterOrderedSeq'
     | 'schedulePendingStartupCommandDelivery'
     | 'shouldAnswerPaneOscColorQueries'
     | 'requestHiddenOutputRestoreIfNeeded'
@@ -99,9 +97,9 @@ export function bindLiveDataCallback(session: LiveDataCallbackSession): void {
       // A hidden ordering slice is a suffix of the chunk.
       return session.admitStreamBytes(bytes, { ...streamChunk, data: carvedRemainder })
     }
-    if (session.deferredReattachLiveData !== null) {
+    if (session.reattachDeferral.active) {
       const ackCredit = takeCurrentTerminalDeliveryCredit()
-      session.deferredReattachLiveData.enqueue({
+      session.reattachDeferral.defer({
         data,
         ptyId: session.transport.getPtyId(),
         streamGeneration,
@@ -129,7 +127,7 @@ export function bindLiveDataCallback(session: LiveDataCallbackSession): void {
         session.markHiddenOutputRestoreAfterGap(ptyId, streamGeneration)
         // Discarded sentinel bytes must not enter the PTY writer and consume pending restore; snapshot reset releases DEC 2026 when recovery arrives.
         if (data) {
-          // The sentinel can carry query bytes carved from the bulk drop (extractDroppedPtyQueryBytes in main); replies must still flow.
+          // The sentinel can carry query bytes carved from the bulk drop (extractCompleteRendererQueryData in main); replies must still flow.
           session.salvageRendererQueriesFromDiscardedRestoreData(data)
         }
         return
@@ -207,10 +205,10 @@ export function bindLiveDataCallback(session: LiveDataCallbackSession): void {
       meta,
       pendingForegroundQuery?.consumedCurrentChars ?? 0
     )
-    session.observeRendererOrderedSeqRegression(meta)
+    session.rendererSequence.observeRegression(meta)
     const orderedRendererData = foreground
       ? rendererData
-      : session.getHiddenRendererDataAfterOrderedSeq(rendererData, rendererMeta)
+      : session.rendererSequence.dataAfterOrdered(rendererData, rendererMeta)
     if (orderedRendererData === null) {
       // Why: renderer filtering can't map cleaned text back to raw seq offsets; rebuild from main instead of risking stale bytes.
       session.markHiddenOutputRestoreAfterGap(ptyId, streamGeneration)
@@ -229,7 +227,7 @@ export function bindLiveDataCallback(session: LiveDataCallbackSession): void {
         )
       }
       if (orderedRendererData.length === 0) {
-        session.recordRendererOrderedSeq(rendererMeta)
+        session.rendererSequence.record(rendererMeta)
         session.schedulePendingStartupCommandDelivery()
         return
       }
@@ -299,7 +297,7 @@ export function bindLiveDataCallback(session: LiveDataCallbackSession): void {
         { liveStartupBatch: true }
       )
       if (foreground) {
-        session.recordRendererOrderedSeq(rendererMeta)
+        session.rendererSequence.record(rendererMeta)
       }
     }
 

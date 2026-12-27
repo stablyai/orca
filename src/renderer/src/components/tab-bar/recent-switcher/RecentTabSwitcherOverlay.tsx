@@ -3,6 +3,7 @@ import { FileText, GitCompare, GitGraph, Globe2, MessageSquare, TerminalSquare }
 import { WindowMarkerBadge } from '@/components/window-ownership/WindowMarkerBadge'
 import { useTranslate } from '@/i18n/use-translate'
 import { cn } from '@/lib/class-names'
+import { formatSimulatorTabLabel } from '@/lib/simulator/tabs/simulator-tab-label'
 import type { RecentTabSwitcherItem } from './recent-tab-switching'
 
 function TabIcon({ item }: { item: RecentTabSwitcherItem }): React.JSX.Element {
@@ -61,7 +62,11 @@ export function RecentTabSwitcherOverlay({
                 )}
               >
                 <TabIcon item={item} />
-                <span className="min-w-0 flex-1 truncate">{item.label}</span>
+                <span className="min-w-0 flex-1 truncate">
+                  {item.contentType === 'simulator'
+                    ? formatSimulatorTabLabel(item.label, t)
+                    : item.label}
+                </span>
                 {item.ownerWindowKey ? <WindowMarkerBadge windowKey={item.ownerWindowKey} /> : null}
                 {item.isDirty === true ? (
                   <span className="size-1.5 shrink-0 rounded-full bg-muted-foreground" />

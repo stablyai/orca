@@ -37,6 +37,19 @@ describe('readMobileChatAttachmentDocument', () => {
     expect(requests[1]?.expectedSnapshot).toBe(SNAPSHOT)
   })
 
+  it('reads HTML past the document cap whole and stops after one chunk past the HTML cap', async () => {
+    const page = Buffer.from(`<p>${'가'.repeat(300_000)}</p>`)
+    const whole = chunkReader(page)
+    const result = await readMobileChatAttachmentDocument(whole.read, '/store/u1/big.html')
+    expect(result.truncated).toBe(false)
+    expect(result.content === page.toString('utf8')).toBe(true)
+
+    const over = chunkReader(Buffer.alloc(10 * 1024 * 1024 + 1, 0x61))
+    const cut = await readMobileChatAttachmentDocument(over.read, '/store/u1/huge.html')
+    expect(cut.truncated).toBe(true)
+    expect(over.requests).toHaveLength(1)
+  })
+
   it('rejects genuine invalid UTF-8 at EOF', async () => {
     const invalidUtf8 = new Uint8Array([0x23, 0x20, 0xe4, 0xb8])
     await expect(
