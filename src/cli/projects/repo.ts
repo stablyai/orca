@@ -176,7 +176,7 @@ export const REPO_HANDLERS: Record<string, CommandHandler> = {
   'repo hide': (context) => setRepoHidden(context, true),
   'repo unhide': (context) => setRepoHidden(context, false),
   'repo remove': async ({ flags, client, json }) => {
-    const result = await client.call<{ removed: true }>(
+    const result = await client.call(
       'repo.rm',
       { repo: getRequiredStringFlag(flags, 'repo') },
       { timeoutMs: 15_000 }

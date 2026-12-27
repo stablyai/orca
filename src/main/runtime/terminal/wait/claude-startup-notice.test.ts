@@ -56,7 +56,11 @@ it('keeps waiting while the pane shows only the launch line, then starts at the 
     parts: {
       input: {
         waitForTerminal: vi.fn(),
-        sendTerminal: vi.fn(async () => ({ handle: 'term-claude', accepted: true, bytesWritten: 0 }))
+        sendTerminal: vi.fn(async () => ({
+          handle: 'term-claude',
+          accepted: true,
+          bytesWritten: 0
+        }))
       }
     }
   }

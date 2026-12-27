@@ -102,7 +102,11 @@ async function stopWorkerAgent(runtime: ReopenedWorkerRuntime, handle: string): 
     return false
   }
   for (let attempt = 0; attempt < 2; attempt += 1) {
-    await runtime.parts.input.sendTerminal(handle, { interrupt: true }, { inputKind: 'orchestration' })
+    await runtime.parts.input.sendTerminal(
+      handle,
+      { interrupt: true },
+      { inputKind: 'orchestration' }
+    )
   }
   const deadline = Date.now() + AGENT_STOP_WAIT_MS
   while (paneLiveSessions(runtime, paneKey).length > 0) {
