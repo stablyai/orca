@@ -136,7 +136,14 @@ function sameEntry(a: ActivityInboxEntry, b: ActivityInboxEntry): boolean {
   }
   switch (a.kind) {
     case 'message':
-      return b.kind === 'message' && a.message.id === b.message.id && a.thread === b.thread
+      // A reworded question must show its new words and drop an answer typed for the old ones.
+      return (
+        b.kind === 'message' &&
+        a.message.id === b.message.id &&
+        a.message.revision === b.message.revision &&
+        a.message.updatedAt === b.message.updatedAt &&
+        a.thread === b.thread
+      )
     case 'agent':
       return (
         b.kind === 'agent' &&
