@@ -223,7 +223,8 @@ export class TelegramRouter {
         hasContent: Boolean(rawText || hasMedia),
         mentioned: author.fromBot || isBotAddressed(msg, botId, botRef.botUsername),
         addressedToOther: isTopic && addressesOther(msg, botId, botRef.botUsername),
-        conversationId: g.externalId
+        // Each new message starts a chain of its own, so bots are capped by group and topic.
+        conversationId: `${msg.chat.id}:${topicId ?? ''}`
       },
       now
     )
@@ -315,9 +316,9 @@ export class TelegramRouter {
     const author = { id: String(from.id), name: displayNameOf(from), fromBot: from.is_bot }
     const { id: userId, name, fromBot } = author
     const isGroup = isTelegramGroup(msg)
-    const ownIds = [botId, ...botTelegramBots(bot).map((each) => each.telegramBotId)]
     // An anonymous admin (sender_chat) also arrives as a bot: one account shared by every group.
-    if (fromBot && (!isGroup || msg.sender_chat || ownIds.includes(userId))) {
+    const isOwn = () => botTelegramBots(bot).some((each) => each.telegramBotId === userId)
+    if (fromBot && (!isGroup || msg.sender_chat || userId === botId || isOwn())) {
       return null
     }
     if (!(await claimTelegramMessage(this.deps.stateStore, botId, msg, now))) {
@@ -332,7 +333,7 @@ export class TelegramRouter {
     }
     await this.deps.stateStore.recordPerson(botId, person, now)
     // A reply to this bot isn't enough from another one: assistants answer each other with replies.
-    const namedInGroup = isGroup && senderMentionsTelegramBot(msg, botRef)
+    const namedInGroup = fromBot && senderMentionsTelegramBot(msg, botRef)
     if (this.admission.isIgnoredSender(author, { botSenderId: botId, namedInGroup })) {
       return null
     }

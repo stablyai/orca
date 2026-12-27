@@ -310,6 +310,7 @@ export function buildTelegramStartInput(
     userId: routed.senderId,
     name: routed.senderName,
     role: routed.role,
+    ...(routed.message.from?.is_bot ? { app: true as const } : {}),
     place: {
       kind: routed.isDm ? 'direct_message' : 'group_message',
       id: routed.message.chat.title ?? `@${routed.botRef.botUsername}`

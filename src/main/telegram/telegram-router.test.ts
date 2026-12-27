@@ -6,6 +6,7 @@ import { BotSchema, type Bot } from '../../shared/bot-types'
 import type { FakeTelegramServer } from './__tests__/fake-telegram-server'
 import type { TelegramMessage } from './telegram-api-types'
 import type { TelegramBotCredential } from './telegram-credential-store'
+import { buildTelegramStartInput } from './telegram-media'
 import { TelegramRecentContext } from './telegram-recent-context'
 import { TelegramRouter } from './telegram-router'
 import { TelegramStateStore } from './telegram-state-store'
@@ -191,11 +192,12 @@ describe('TelegramRouter', () => {
 
   it('hears another bot only when it is listed and names this one, at most 6 times until a person speaks', async () => {
     const scoutId = SCOUT_CRED.telegramBotId
-    const { router, stateStore, nowRef } = createRouter([
-      makeBot('bot-scout', 'Scout', [
-        { id: '700007', name: 'Pip', kind: 'app', source: 'telegram', workspaceId: scoutId }
-      ])
+    const inScout = { source: 'telegram' as const, workspaceId: scoutId }
+    const bot = makeBot('bot-scout', 'Scout', [
+      { id: '-1001', name: 'Launch', kind: 'group', ...inScout },
+      { id: '700007', name: 'Pip', kind: 'app', ...inScout }
     ])
+    const { router, stateStore, recentContext, nowRef } = createRouter([bot])
     const date = Math.floor(nowRef.value / 1000)
     const chat = { id: -1001, type: 'supergroup' as const, title: 'Launch' }
     const maya = { id: 500001, is_bot: false, first_name: 'Maya' }
@@ -218,19 +220,32 @@ describe('TelegramRouter', () => {
     const first = await say(pip, `${name} check the build`)
     expect(first).toMatchObject({ kind: 'message', role: 'member', senderId: '700007' })
     expect(stateStore.listPeople(scoutId)).toMatchObject([{ userId: '700007', app: true }])
+    if (first.kind === 'message') {
+      const { asker } = buildTelegramStartInput(first, first.text, [])
+      expect(asker).toMatchObject({ app: true })
+      // The note that a person mentioned it.
+      expect(asker?.note).toBeUndefined()
+    }
     // What the assistant posts in that conversation, which the other bot replies to.
     await stateStore.addMessageToThread(scoutId, `telegram:${scoutId}:-1001:chain:102`, 90)
     const underAnswer = { reply_to_message: { message_id: 90, chat, from: scout, date } }
     expect((await say(pip, 'Working on it.', underAnswer)).kind).toBe('ignore')
     const again = []
     for (let i = 0; i < 8; i += 1) {
-      again.push((await say(pip, `${name} and now?`, underAnswer)).kind)
+      // Half of them start a reply chain of their own.
+      again.push((await say(pip, `${name} and now?`, i % 2 ? {} : underAnswer)).kind)
     }
     expect(again.filter((kind) => kind === 'message')).toHaveLength(5)
     expect((await say(maya, 'go on', underAnswer)).kind).toBe('message')
     expect((await say(pip, `${name} and now?`, underAnswer)).kind).toBe('message')
 
     expect((await say({ ...pip, id: 700008 }, `${name} hi`)).kind).toBe('ignore')
+    // Off the list, what it wrote before is nobody's who may ask, though the group is allowed.
+    bot.members = bot.members.filter((member) => member.kind === 'group')
+    const kinds = recentContext
+      .readContextItems(scoutId, chat.id, undefined, undefined, bot, '500001')
+      .map((item) => ('userId' in item ? `${item.userId} ${item.kind}` : item.kind))
+    expect([...new Set(kinds)].toSorted()).toEqual(['500001 earlier', '700007 no_access'])
     expect((await say(pip, `${name} hi`, { chat: { id: 700007, type: 'private' } })).kind).toBe(
       'ignore'
     )

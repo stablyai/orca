@@ -33,7 +33,7 @@ export type InboundMessage = {
   readonly addressedToOther?: boolean
   readonly bufferTeammate?: boolean
   readonly botSenderId?: string | null
-  /** The same for every message of one conversation, from its first; bots are capped by it. */
+  /** What requests from bots are capped in: one conversation, from its first message, or a group. */
   readonly conversationId?: string
   /** The person our own assistant wrote it for: it asks as them, with no more rights than theirs. */
   readonly writtenFor?: string
@@ -158,13 +158,14 @@ export class LocalConnectorAdmission {
     const muteId = place.externalId ?? place.threadId
     const threadLeft =
       isGroup && Boolean(muteId && installedThreadMutes.get(this.source)?.isMuted(muteId))
-    if (threadLeft && !mentioned) {
+    // Only a person brings the bot back into a thread it left.
+    if (threadLeft && (!mentioned || author.fromBot)) {
       return MUTED_IGNORED
     }
     const reopening = (decision: AdmissionDecision): AdmissionDecision =>
       threadLeft && decision.kind === 'admit' ? { ...decision, reopenedLeftThread: true } : decision
     if (author.fromBot) {
-      return reopening(this.evaluateBot(bot, ownerId, msg, now))
+      return this.evaluateBot(bot, ownerId, msg, now)
     }
     const personalRole = localSenderRole(bot, this.source, accountId, ownerId, author.id)
     const rawRole =
