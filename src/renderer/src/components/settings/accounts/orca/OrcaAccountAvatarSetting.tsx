@@ -93,9 +93,8 @@ export function OrcaAccountAvatarSetting({
       }
     } catch {
       setError('image')
-    } finally {
-      setBusy(false)
     }
+    setBusy(false)
   }
 
   return (
