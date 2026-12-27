@@ -1,0 +1,1 @@
+export const PLUGIN_LIVE_CHATS_SINCE = '1.4.302'

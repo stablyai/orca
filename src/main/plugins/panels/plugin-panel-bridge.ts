@@ -46,6 +46,7 @@ type PushChannel = {
 }
 
 export type PluginPanelBridgeDependencies = {
+  interestChanged?: () => void
   findApprovedPlugin: (pluginKey: string) => ValidDiscoveredPlugin | null
   grantedCapabilities: (pluginKey: string) => readonly PluginCapabilityKind[] | null
   ensureWorker: (plugin: ValidDiscoveredPlugin) => Promise<PluginWorkerHandle>
@@ -86,10 +87,12 @@ export class PluginPanelBridge {
   open(caller: PluginPanelCaller, pluginKey: string, deliver: PushChannel['deliver']): () => void {
     const channel: PushChannel = { pluginKey, deliver }
     this.channels.set(caller.id, channel)
+    this.deps.interestChanged?.()
     void this.replay(caller.id)
     return () => {
       if (this.channels.get(caller.id) === channel) {
         this.channels.delete(caller.id)
+        this.deps.interestChanged?.()
       }
     }
   }
@@ -98,6 +101,7 @@ export class PluginPanelBridge {
   close(panelId: string): void {
     this.channels.delete(panelId)
     this.subscriptions.delete(panelId)
+    this.deps.interestChanged?.()
     this.replays.delete(panelId)
     this.lifetimes.get(panelId)?.abort()
     this.lifetimes.delete(panelId)
@@ -114,6 +118,7 @@ export class PluginPanelBridge {
     const events = this.subscriptions.get(panelId) ?? new Set<PluginEventName>()
     events.add(event)
     this.subscriptions.set(panelId, events)
+    this.deps.interestChanged?.()
     // Why: a panel that subscribes after the last change (or before Orca focused a workspace)
     // would otherwise show nothing until the next one.
     if (event === 'workspace.changed') {

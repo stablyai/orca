@@ -1,3 +1,4 @@
+import { bindPluginLiveChatEvents } from '../../plugins/events/plugin-live-chat-events'
 import { protocol } from 'electron'
 import type { DesktopCore } from '../../core-desktop/desktop-core'
 import type { Store } from '../../persistence/loading-store/store'
@@ -99,6 +100,7 @@ export function bindMainProcessPluginRuntimeAndEvents(input: {
   })
   bindPluginDesktopViews(state.isServeMode, pluginService, mainWindow, runtime)
   // Filter hook/worktree events server-side by each plugin subscription.
+  registerRollback(bindPluginLiveChatEvents(runtime, pluginService))
   const forwardAgentStatus = createPluginAgentStatusForwarder(pluginDelegate, pluginService)
   registerRollback(
     agentHookServer.subscribeEnrichedStatus((enriched) => {

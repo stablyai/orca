@@ -14,6 +14,21 @@ export class LazyPluginPanelBridge {
   private pending: Promise<PluginPanelBridge> | null = null
   private disposed = false
   private readonly pendingPanelCalls = new Set<{ panelId: string }>()
+  get isDisposed(): boolean {
+    return this.disposed
+  }
+  private readonly interest = new Set<() => void>()
+  onInterestChanged(listener: () => void): () => void {
+    this.interest.add(listener)
+    return () => {
+      this.interest.delete(listener)
+    }
+  }
+  private emitInterest(): void {
+    for (const listener of this.interest) {
+      listener()
+    }
+  }
 
   constructor(private readonly deps: PluginPanelBridgeDependencies) {}
 
@@ -24,7 +39,10 @@ export class LazyPluginPanelBridge {
     if (!this.pending) {
       const pending = import('./plugin-panel-bridge')
         .then(({ PluginPanelBridge }) => {
-          const bridge = new PluginPanelBridge(this.deps)
+          const bridge = new PluginPanelBridge({
+            ...this.deps,
+            interestChanged: () => this.emitInterest()
+          })
           if (this.disposed) {
             bridge.dispose()
           }
@@ -107,6 +125,8 @@ export class LazyPluginPanelBridge {
   dispose(): void {
     this.disposed = true
     this.pendingPanelCalls.clear()
+    this.emitInterest()
+    this.interest.clear()
     this.bridge?.dispose()
   }
 }

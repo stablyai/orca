@@ -119,16 +119,20 @@ export class ChatTabsPart implements ChatTabs {
 
   /** A workspace's chat tabs, from the tab state alone: no PTY inventory, which only terminal tabs need.
    *  Bot reads (chats tree, Activity, Look around) ask this for a bot home, which has no terminals. */
-  async listChatSessionTabs(worktreeId: string): Promise<{ sessionId: string; title: string }[]> {
+  async readChatTabFrame(worktreeId: string) {
     const { tabs } = this.deps
     tabs.hydrateHeadlessMobileSessionTabsFromWorkspaceSession(worktreeId, {
       allowAttachedWindow: true,
       onlyRuntimeOwnedTerminals: true
     })
     tabs.hydrateHeadlessMobileSessionTabsFromWorkspaceSession(worktreeId)
-    const snapshot = await tabs.getMobileSessionTabsForWorktree(worktreeId, undefined, {
+    return tabs.getMobileSessionTabsForWorktree(worktreeId, undefined, {
       includeAgentSenders: false
     })
+  }
+
+  async listChatSessionTabs(worktreeId: string): Promise<{ sessionId: string; title: string }[]> {
+    const snapshot = await this.readChatTabFrame(worktreeId)
     return snapshot.tabs.flatMap((tab) =>
       tab.type === 'agent-session' ? [{ sessionId: tab.sessionId, title: tab.title }] : []
     )
