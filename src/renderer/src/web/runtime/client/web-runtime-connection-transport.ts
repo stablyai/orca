@@ -10,7 +10,10 @@ import {
   handleRejectedWebRuntimeAuth,
   type WebRuntimeConnectionLifecycle
 } from './web-runtime-connection-auth'
-import type { WebRuntimeClientError } from './web-runtime-client-error'
+import {
+  createWebRuntimeTransportError,
+  type WebRuntimeClientError
+} from './web-runtime-client-error'
 import type { WebRuntimeAuthPlan } from '../security/web-runtime-credential-source'
 import { WebRuntimeConnectionTimers } from './web-runtime-connection-timers'
 import type { PairedE2EEClientHandshake } from '../../../../../shared/remote-runtime/e2ee/paired-e2ee-client-handshake'
@@ -174,7 +177,12 @@ export class WebRuntimeConnectionTransport {
     this.timers.clear('connect')
     this.timers.clear('handshake')
     this.heartbeat.clear()
-    this.requestRegistry.rejectAll('Remote Orca runtime connection interrupted.')
+    this.requestRegistry.rejectAll(
+      createWebRuntimeTransportError(
+        'remote_runtime_unavailable',
+        'Remote Orca runtime connection interrupted.'
+      )
+    )
     this.subscriptionRegistry.handleInterrupted()
     if (this.intentionallyClosed || this.state === 'auth-failed') {
       this.setState(this.state === 'auth-failed' ? 'auth-failed' : 'disconnected')

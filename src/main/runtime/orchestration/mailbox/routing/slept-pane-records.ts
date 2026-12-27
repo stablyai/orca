@@ -9,16 +9,16 @@ const NO_RECORDS: Readonly<Record<string, SleptMailRecord>> = Object.freeze({})
 export class SleptPaneRecords {
   readonly index = new SleepingMailRecordIndex()
   private readonly paneHost = new SleptPaneHost(this.index, (repoId) =>
-    this.getStore()?.getRepoRegistrations?.(repoId)
+    this.getStore()?.getRepoRegistrations(repoId)
   )
 
   constructor(private readonly getStore: () => RuntimeStore | null) {}
 
   private readonly recordsOf = (host: string) =>
-    this.getStore()?.getWorkspaceSession?.(host)?.sleepingAgentSessionsByPaneKey ?? NO_RECORDS
+    this.getStore()?.getWorkspaceSession(host).sleepingAgentSessionsByPaneKey ?? NO_RECORDS
 
   private hostIds() {
-    return this.getStore()?.getWorkspaceSessionHostIds?.() ?? ['local']
+    return this.getStore()?.getWorkspaceSessionHostIds() ?? ['local']
   }
 
   get(paneKey: string): SleptMailRecord | undefined {
@@ -34,7 +34,7 @@ export class SleptPaneRecords {
 
   /** `changed` gets each written host's changed panes. */
   watch(reindexed: (paneKey: string) => void, changed: (paneKeys: Set<string>) => void): void {
-    this.getStore()?.onWorkspaceSessionWritten?.((hostId) => {
+    this.getStore()?.onWorkspaceSessionWritten((hostId) => {
       const written = this.index.sessionWritten(
         hostId,
         () => this.hostIds(),

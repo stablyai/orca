@@ -62,7 +62,7 @@ function createFileCommands(
       const chatHost = getStructuredAgentSessionHost()
       return resolveNativeChatMediaPath(request, {
         getConversation: (id) => chatHost?.deps.store.getConversation(id),
-        getSessionTabId: (id) => chatHost?.getSessionTabId(id),
+        getSessionTabId: (id) => chatHost?.tabs.getSessionTabId(id),
         providerRows: (tabId) => agents.getAgentProviderSessionRows(tabId)
       })
     },

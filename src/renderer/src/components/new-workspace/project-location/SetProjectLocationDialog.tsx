@@ -9,6 +9,10 @@ import {
   DialogHeader,
   DialogTitle
 } from '@/components/ui/dialog'
+import {
+  typedPathForHost,
+  typedPathForHostOrRefuse
+} from '@/runtime/hosts/wsl/typed-wsl-host-path-refusal'
 import { useTranslate } from '@/i18n/use-translate'
 import { CreateProjectParentBrowser } from '@/components/sidebar/project-admission/create/CreateProjectLocationField'
 import {
@@ -111,7 +115,7 @@ function SetProjectLocationDialogBody({
   const [cloneUrl, setCloneUrl] = useState(defaultCloneUrl)
   const [cloneDestination, setCloneDestination] = useState('')
   const { cloneFolder, cloneArgs, setCloneFolderName, checkCloneFolderTaken } =
-    useCloneFolderOverride(cloneUrl, cloneDestination)
+    useCloneFolderOverride(cloneUrl, typedPathForHost(cloneDestination.trim(), option.hostId))
   const [isSubmitting, setIsSubmitting] = useState(false)
   // Clones may finish long after dismissal; do not retarget a composer the user has since moved to another host.
   const abandoned = useRef(false)
@@ -157,12 +161,16 @@ function SetProjectLocationDialogBody({
     if (!setupPath.trim()) {
       return
     }
+    const path = typedPathForHostOrRefuse(setupPath.trim(), option.hostId)
+    if (path === null) {
+      return
+    }
     setIsSubmitting(true)
     try {
       const result = await setupProjectExistingFolder({
         projectId: option.projectId,
         hostId: option.hostId,
-        path: setupPath.trim(),
+        path,
         kind: setupKind,
         displayName: projectName
       })
@@ -176,6 +184,9 @@ function SetProjectLocationDialogBody({
 
   const handleCloneSubmit = async (): Promise<void> => {
     if (!cloneUrl.trim() || !cloneDestination.trim()) {
+      return
+    }
+    if (typedPathForHostOrRefuse(cloneArgs.destination, option.hostId) === null) {
       return
     }
     setIsSubmitting(true)

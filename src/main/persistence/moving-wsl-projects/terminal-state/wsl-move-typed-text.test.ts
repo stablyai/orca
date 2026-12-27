@@ -112,7 +112,10 @@ beforeEach(async () => {
   testState.dir = root
   store = await createStore()
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: a window save reads no other runtime part here.
-  registerSessionHandlers(store, {} as OrcaRuntimeService, ipcMain)
+  const runtime = {
+    parts: { resume: { shutdownReconnectFactsFor: (session: unknown) => session } }
+  } as unknown as OrcaRuntimeService
+  registerSessionHandlers(store, runtime, ipcMain)
   setWslMoveReloadableWindows(() => [
     {
       isDestroyed: () => false,

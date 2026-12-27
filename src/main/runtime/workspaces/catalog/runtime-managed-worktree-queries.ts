@@ -41,12 +41,18 @@ import { getWorkspaceAttachments } from '../../../../shared/workspace-attachment
 import { scanRuntimeWorktreesUntilNotOvertaken } from './runtime-witnessed-worktree-scan'
 import { listDetectedRuntimeFolderWorkspaces } from './runtime-worktree-filesystem'
 import { resolveConfiguredWorktreeBasePaths } from '../../../../shared/worktree/paths/configured-worktree-base-path'
+import { OvertakenWorktreeRelist } from '../../../workspaces/catalog/overtaken-worktree-relist'
 import {
   getRetiredNameRegistryForRepo,
   hasRetiredNameRegistryStore
 } from '../../../workspaces/removal/retirement/worktree-name-retirement'
 
 export class RuntimeManagedWorktreeQueries {
+  private readonly overtakenRelist = new OvertakenWorktreeRelist((repoId) =>
+    // Dropping the scans here would let this announcement overtake the listing it asks for.
+    this.deps.events().notifyWorktreesChanged(repoId, { invalidateGitScans: false })
+  )
+
   constructor(private readonly deps: RuntimeManagedWorktreeQueryDependencies) {}
 
   async list(
@@ -144,7 +150,7 @@ export class RuntimeManagedWorktreeQueries {
       )
     }
     const scan = await scanRuntimeWorktreesUntilNotOvertaken(store, repo, this.deps.scanRepo)
-    // Publish overtaken scans as non-authoritative: throwing would drop client rows. Prune nothing; the overtaking mutation's event requests a fresh listing.
+    // Publish overtaken scans as non-authoritative: throwing would drop client rows. Prune nothing; clients list again once the repo is quiet.
     if (scan.ok && !scan.superseded && scan.authorityCurrent()) {
       // Headless hosts lack ipcMain listings; runtime must sweep its own metadata too (#17776).
       if (scan.metadataPruneExpectation && canPruneAuthoritativeLocalMetadata(store)) {
@@ -186,10 +192,16 @@ export class RuntimeManagedWorktreeQueries {
       )
       return scan.ok ? result : applyMetadataFallbackVisibility(result)
     })
+    const authoritative = scan.ok && !scan.superseded && scan.authorityCurrent()
+    if (authoritative) {
+      this.overtakenRelist.listed(repo.id)
+    } else if (scan.ok || scan.overtaken) {
+      this.overtakenRelist.overtaken(repo.id)
+    }
     return {
       repoId: repo.id,
       repoKind: 'git',
-      authoritative: scan.ok && !scan.superseded && scan.authorityCurrent(),
+      authoritative,
       source: scan.ok ? 'git' : 'metadata-fallback',
       workspaceMetadata: listed.workspaceMetadata,
       // Stamp the scan's starting generation: that is the catalog its rows describe.

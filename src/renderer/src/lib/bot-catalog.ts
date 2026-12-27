@@ -35,6 +35,7 @@ import {
   stampBotHost,
   subscribeToBotChanges
 } from './bot-catalog-snapshot'
+import { canTakeTask } from './bot-host-views'
 import { withKeptBotHomes } from './bot-host-kept-homes'
 import type { FolderWorkspace } from '../../../shared/folder-workspaces/folder-workspace-types'
 import {
@@ -54,6 +55,7 @@ import { getPairedWebClientEnvironmentId } from '@/app-shell/platform/paired-web
 import { getRuntimeTargetHostId } from '@/runtime/rpc/targets/runtime-client-target'
 import { NativeChatVisualOwnerContext } from '@/lib/agent-session/tab-identity/native-chat-visual-owner'
 import { isBotHome, isHome, type BotHomeOwner } from '../../../shared/bots/workspaces/bot-homes'
+import { subscribeToNothing } from '#shared/collections/subscribe-to-nothing'
 
 export {
   openBotChat,
@@ -83,7 +85,6 @@ export { subscribe as subscribeToBotCatalog }
 
 const useCatalogRead = <T>(read: () => T): T => useSyncExternalStore(subscribe, read, read)
 
-const subscribeToNothing = (): (() => void) => () => {}
 const readNoBots = (): readonly Bot[] => NO_BOTS
 
 /** Roster readers follow the bots in order and observe host availability and activity separately. */
@@ -104,6 +105,14 @@ const readFalse = (): boolean => false
 /** Starts the listing, like useBots, and follows whether it contains any bots. */
 export function useBotPresence(): boolean {
   return useCatalogRead(readHasAnyBot)
+}
+
+const readHasReachableBot = (): boolean => readBots().some(canTakeTask)
+
+/** Starts the listing, and follows whether any bot can take a task now; reads nothing while disabled. */
+export function useHasReachableBot(enabled: boolean): boolean {
+  const read = enabled ? readHasReachableBot : readFalse
+  return useSyncExternalStore(enabled ? subscribe : subscribeToNothing, read, read)
 }
 
 /** Whether any listed bot is synced to Slack, GitHub or Discord. Passive: follows bots another
@@ -282,7 +291,13 @@ export async function createBot(
       ? getPairedWebClientEnvironmentId(useAppStore.getState())
       : null
   const listedHostId = serverId ? toRuntimeExecutionHostId(serverId) : hostId
-  await refreshBotHost(listedHostId)
+  // The host's answer lists the bot: a list read sent before it, or one that fails, can't drop it.
+  const endUpdate = beginBotHostUpdate(listedHostId)
+  const listed = readHostBots(listedHostId)
+  if (!listed.some((entry) => entry.id === bot.id)) {
+    publish([...listed, bot], undefined, listedHostId)
+  }
+  await endUpdate()
   return stampBotHost(listedHostId, bot)
 }
 

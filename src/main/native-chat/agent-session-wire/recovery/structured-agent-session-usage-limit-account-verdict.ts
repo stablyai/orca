@@ -40,8 +40,8 @@ const SESSION_WINDOW_MS = 5 * 60 * 60 * 1000
 const RECOVERED_MAX_USED_PERCENT = 50
 
 /** Only the window that stopped the turn counts: account room says nothing about a model's limit. */
-const stoppingWindowRecovered = (
-  cut: UsageLimitHoldCut,
+export const stoppingWindowRecovered = (
+  cut: Omit<UsageLimitHoldCut, 'turnItemId'>,
   reading: ProviderRateLimits,
   allowUnnamed: boolean
 ) => {

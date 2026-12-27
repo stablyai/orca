@@ -11,7 +11,7 @@ export function managedFolderWorkspace(
   const projectGroups = store.getProjectGroups()
   const repos = store.getRepos()
   const selected = resolveKeyedFolderWorkspaceSelection(
-    { folderWorkspaces: store.getFolderWorkspaces?.() ?? [], projectGroups, repos },
+    { folderWorkspaces: store.getFolderWorkspaces(), projectGroups, repos },
     selector,
     requiredHostId
   )
