@@ -95,7 +95,7 @@ export function MobileTasksLegacySurface({
   } = model
   // A finished create may open its session over a sheet; sheets are drawn above every screen, so hide it until Back.
   const isTopRoute = useContext(RouteBackActiveContext)
-  const workspaceSheetsModel = isTopRoute ? model : { ...model, taskUiReady: false }
+  const workspaceSheetsShown = taskUiReady && isTopRoute
   return (
     <SafeAreaView style={styles.container} edges={['top']}>
       <MobileTasksItemDetailPush model={model} workspaceCreation={workspaceCreation}>
@@ -216,14 +216,19 @@ export function MobileTasksLegacySurface({
         {renderMobileTasksJiraConnectDrawer(model)}
 
         <WorkspaceCreationSheets
-          screen={workspaceSheetsModel}
+          shown={workspaceSheetsShown}
+          screen={model}
           workspaceCreation={workspaceCreation}
           colorScheme={colorScheme}
         />
 
         {renderMobileTasksProjectMissingRepoDrawer(model, addProject)}
 
-        {renderMobileTasksProjectDetailDrawer(workspaceSheetsModel, workspaceCreation.creatingKey)}
+        {renderMobileTasksProjectDetailDrawer(
+          model,
+          workspaceCreation.creatingKey,
+          workspaceSheetsShown
+        )}
 
         <ActionSheetModal
           visible={taskUiReady && mergeMethodProjectRow != null}

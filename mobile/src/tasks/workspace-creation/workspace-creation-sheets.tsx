@@ -27,22 +27,23 @@ type SheetsScreen = Pick<
   | 'setError'
   | 'styles'
   | 't'
-  | 'taskUiReady'
   | 'workspaceRepos'
 >
 
-export type WorkspaceCreationSheetsModel = SheetsScreen & WorkspaceCreation
+export type WorkspaceCreationSheetsModel = SheetsScreen & WorkspaceCreation & { shown: boolean }
 
 export function WorkspaceCreationSheets({
+  shown,
   screen,
   workspaceCreation,
   colorScheme
 }: {
+  shown: boolean
   screen: SheetsScreen
   workspaceCreation: WorkspaceCreation
   colorScheme: MobileColorScheme
 }) {
-  const model = { ...screen, ...workspaceCreation }
+  const model = { ...screen, ...workspaceCreation, shown }
   return (
     <>
       {renderMobileTasksWorkspaceCreateTargetPicker(model)}
