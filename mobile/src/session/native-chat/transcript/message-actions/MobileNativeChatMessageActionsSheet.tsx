@@ -4,9 +4,19 @@ import {
   useState,
   useSyncExternalStore,
   type Dispatch,
+  type RefObject,
   type SetStateAction
 } from 'react'
-import { Alert, Modal, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native'
+import {
+  Alert,
+  Modal,
+  Pressable,
+  ScrollView,
+  StyleSheet,
+  Text,
+  View,
+  type TextInstance
+} from 'react-native'
 import {
   Copy,
   GitFork,
@@ -20,11 +30,11 @@ import {
 import type { NativeChatMessage } from '../../../../../../src/shared/native-chat/native-chat-types'
 import {
   appendNativeChatQuote,
-  formatNativeChatQuote,
-  NATIVE_CHAT_QUOTE_SOURCE_DATASET
+  formatNativeChatQuote
 } from '../../../../../../src/shared/native-chat/input/quotes/native-chat-quote-selection'
 import { stripHiddenCharactersFromEdit } from '../../../../../../src/shared/text/prompt-hidden-characters'
-import { useMobileNativeChatSelectionQuote } from '../../composer/quotes/use-mobile-native-chat-selection-quote'
+import { KEEP_SELECTION_PROPS } from '../../composer/quotes/MobileNativeChatQuoteTab'
+import { useMobileNativeChatSelectedTextIn } from '../../composer/quotes/use-mobile-native-chat-selection-quote'
 import {
   ActionSheetContent,
   type ActionSheetAction
@@ -48,12 +58,6 @@ import { useMobileMessageTime } from '../messages/use-mobile-message-time'
 import { MobileNativeChatRewindContext } from './mobile-native-chat-rewind-context'
 import { MobileNativeChatRowOverlaysContext } from './mobile-native-chat-row-overlays'
 import { subscribeToNothing } from '../../../../../../src/shared/collections/subscribe-to-nothing'
-
-const QUOTE_SOURCE_PROPS = { dataSet: NATIVE_CHAT_QUOTE_SOURCE_DATASET }
-// A mouse press would clear the selection, and with it the button, before the click lands.
-const KEEP_SELECTION_PROPS = {
-  onMouseDown: (event: { preventDefault: () => void }) => event.preventDefault()
-}
 
 type Props = {
   message: NativeChatMessage
@@ -114,6 +118,21 @@ export function MobileNativeChatMessageActionsSheet({
       newChatOffer !== 'hidden' &&
       (text.trim().length > 0 || message.blocks.some(isTransferableMobileImageBlock))
   )
+  // Only agent replies are quotable, as on desktop and in the transcript.
+  const quote =
+    editDraft && message.role === 'assistant'
+      ? (passage: string) =>
+          editDraft(
+            (draft) =>
+              // The same strip as the composer's Quote tab, so no hidden instructions ride in.
+              stripHiddenCharactersFromEdit(
+                draft,
+                appendNativeChatQuote(draft, formatNativeChatQuote(passage))
+              ).text
+          )
+      : undefined
+  // Like Fork: listed or not for as long as the sheet is open, while its enabled state stays live.
+  const [quoteListed] = useState(quote !== undefined)
   const editLabel = t('common.edit', 'Edit')
   // Only this sheet names the day ("Today 10:15 AM"); transcript rows keep their short time.
   const time = useMobileMessageTime(message.timestamp != null)
@@ -220,6 +239,17 @@ export function MobileNativeChatMessageActionsSheet({
               ? ownMessageActions
               : [
                   copyAction,
+                  ...(quoteListed
+                    ? [
+                        {
+                          id: 'quote',
+                          label: t('chat.selectionQuote.action', 'Quote'),
+                          icon: Quote,
+                          disabled: !quote || text.length === 0,
+                          onPress: () => quote?.(text)
+                        }
+                      ]
+                    : []),
                   selectTextAction,
                   ...(fork && forkListed
                     ? [
@@ -236,26 +266,7 @@ export function MobileNativeChatMessageActionsSheet({
           }
         />
       </BottomDrawer>
-      {selecting ? (
-        <SelectTextScreen
-          text={text}
-          // Only agent replies are quotable, as on desktop and in the transcript.
-          onQuote={
-            editDraft && message.role === 'assistant'
-              ? (quote) =>
-                  editDraft(
-                    (draft) =>
-                      // The same strip as the composer's Quote tab, so no hidden instructions ride in.
-                      stripHiddenCharactersFromEdit(
-                        draft,
-                        appendNativeChatQuote(draft, formatNativeChatQuote(quote))
-                      ).text
-                  )
-              : undefined
-          }
-          onClose={onClose}
-        />
-      ) : null}
+      {selecting ? <SelectTextScreen text={text} onQuote={quote} onClose={onClose} /> : null}
     </>
   )
 }
@@ -272,14 +283,7 @@ function SelectTextScreen({
   const colors = useMobileColors()
   const styles = useThemedStyles(stylesSheet)
   const t = useMobileTranslation()
-  const selected = useMobileNativeChatSelectionQuote()
-  const quote = onQuote ? selected : null
-  const quoteLabel = t('chat.selectionQuote.action', 'Quote')
-  const close = () => {
-    // The page keeps a selection inside removed nodes, so the composer's Quote tab would still offer it.
-    globalThis.getSelection?.()?.removeAllRanges()
-    onClose()
-  }
+  const bodyRef = useRef<TextInstance | null>(null)
   const insets = useWindowSafeAreaInsets()
   // In the web shell, system Back reaches the shell's claim stack, not this Modal: without a claim it closes the chat underneath.
   useBackClaim(() => {
@@ -287,7 +291,7 @@ function SelectTextScreen({
     return true
   })
   return (
-    <Modal visible animationType="slide" onRequestClose={close}>
+    <Modal visible animationType="slide" onRequestClose={onClose}>
       <View
         style={[
           styles.screen,
@@ -304,28 +308,17 @@ function SelectTextScreen({
             {t('chat.messageActionsSheet.selectText', 'Select text')}
           </Text>
           <View style={styles.headerActions}>
-            {quote !== null && onQuote ? (
-              <Pressable
-                onPress={() => {
-                  onQuote(quote)
-                  close()
+            {onQuote ? (
+              <SelectedTextQuoteButton
+                bodyRef={bodyRef}
+                onQuote={(passage) => {
+                  onQuote(passage)
+                  onClose()
                 }}
-                hitSlop={8}
-                {...KEEP_SELECTION_PROPS}
-                accessibilityRole="button"
-                accessibilityLabel={quoteLabel}
-                accessibilityHint={t(
-                  'chat.selectionQuote.hint',
-                  'Adds the selected text to your message as a quote'
-                )}
-                style={({ pressed }) => [styles.quote, pressed && pressedStyle]}
-              >
-                <Quote size={16} color={colors.textSecondary} strokeWidth={2} />
-                <Text style={styles.quoteLabel}>{quoteLabel}</Text>
-              </Pressable>
+              />
             ) : null}
             <Pressable
-              onPress={close}
+              onPress={onClose}
               hitSlop={12}
               accessibilityLabel={t('common.close', 'Close')}
               accessibilityRole="button"
@@ -336,12 +329,47 @@ function SelectTextScreen({
           </View>
         </View>
         <ScrollView contentContainerStyle={styles.body}>
-          <Text selectable style={styles.text} {...(onQuote ? QUOTE_SOURCE_PROPS : {})}>
+          <Text ref={bodyRef} selectable style={styles.text}>
             {text}
           </Text>
         </ScrollView>
       </View>
     </Modal>
+  )
+}
+
+/** Its own component, so a dragged selection handle redraws only this button. */
+function SelectedTextQuoteButton({
+  bodyRef,
+  onQuote
+}: {
+  bodyRef: RefObject<TextInstance | null>
+  onQuote: (passage: string) => void
+}): React.JSX.Element | null {
+  const colors = useMobileColors()
+  const styles = useThemedStyles(stylesSheet)
+  const t = useMobileTranslation()
+  const passage = useMobileNativeChatSelectedTextIn(bodyRef)
+  if (passage === null) {
+    return null
+  }
+  const label = t('chat.selectionQuote.action', 'Quote')
+  return (
+    <Pressable
+      onPress={() => onQuote(passage)}
+      hitSlop={8}
+      {...KEEP_SELECTION_PROPS}
+      accessibilityRole="button"
+      accessibilityLabel={label}
+      accessibilityHint={t(
+        'chat.selectionQuote.hint',
+        'Adds the selected text to your message as a quote'
+      )}
+      style={({ pressed }) => [styles.quote, pressed && pressedStyle]}
+    >
+      <Quote size={16} color={colors.textSecondary} strokeWidth={2} />
+      <Text style={styles.quoteLabel}>{label}</Text>
+    </Pressable>
   )
 }
 
