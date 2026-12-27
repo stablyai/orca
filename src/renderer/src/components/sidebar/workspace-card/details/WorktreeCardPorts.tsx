@@ -338,13 +338,21 @@ export function WorktreeCardPortsDetails({
     return (
       <Collapsible asChild>
         <WorktreeCardDetailSection>
-          <CollapsibleTrigger className="group flex min-h-5 max-w-full items-center gap-2 rounded-md text-2xs text-muted-foreground outline-none hover:text-foreground focus-visible:ring-[3px] focus-visible:ring-ring/50">
-            <span className="inline-flex size-3.5 shrink-0 items-center justify-center" aria-hidden>
-              <ChevronRight className="size-3 group-data-[state=open]:rotate-90" />
-            </span>
-            <span className="truncate tabular-nums">
-              {label} · {ports.length}
-            </span>
+          <CollapsibleTrigger asChild>
+            <button
+              type="button"
+              className="group flex min-h-5 max-w-full items-center gap-2 rounded-md text-2xs text-muted-foreground outline-none hover:text-foreground focus-visible:ring-[3px] focus-visible:ring-ring/50"
+            >
+              <span
+                className="inline-flex size-3.5 shrink-0 items-center justify-center"
+                aria-hidden
+              >
+                <ChevronRight className="size-3 group-data-[state=open]:rotate-90" />
+              </span>
+              <span className="truncate tabular-nums">
+                {label} · {ports.length}
+              </span>
+            </button>
           </CollapsibleTrigger>
           <CollapsibleContent>{rows}</CollapsibleContent>
         </WorktreeCardDetailSection>
