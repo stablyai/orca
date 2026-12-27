@@ -110,12 +110,11 @@ function toLines(value: unknown, maxLines: number, maxChars = MAX_DIFF_CHARS): B
     return { lines: [], truncated: false, chars: 0 }
   }
   const clipped = sliceAtCodeUnitLimit(value, maxChars)
-  const lines = clipped === '' ? [] : clipped.split('\n', maxLines + 1)
+  // Why: a trailing newline ends the last line; split's extra empty piece only exceeds the cap on the boundary.
+  const lineText = clipped.endsWith('\n') ? clipped.slice(0, -1) : clipped
+  const lines = clipped === '' ? [] : lineText.split('\n', maxLines + 1)
   const truncated = value.length > maxChars || lines.length > maxLines
   const bounded = lines.slice(0, maxLines)
-  if (!truncated && bounded.at(-1) === '') {
-    bounded.pop()
-  }
   return { lines: bounded, truncated, chars: clipped.length }
 }
 

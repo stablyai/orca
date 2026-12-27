@@ -121,7 +121,8 @@ it('classifies a rotated host key as host_key_mismatch across direct transports 
   const shared = new RemoteRuntimeSharedControlConnection(stalePinnedConnection)
   cleanups.push(() => shared.close())
   expectHostKeyMismatch(
-    await shared.request('status.get', null, 5_000).catch((error: unknown) => error)
+    await shared.request('status.get', null, 5_000).catch((error: unknown) => error),
+    { reason: HOST_KEY_MISMATCH_REASON, requestSent: false }
   )
 
   // 3. Latched client dialing rotated server via dedicated subscription socket.
