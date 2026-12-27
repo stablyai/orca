@@ -28,8 +28,40 @@ import {
   nativeChatUsageLimitMeta,
   nativeChatUsageLimitReached
 } from './native-chat-usage-limit-copy'
-import { useUsageLimitTimePassed } from '../../status/use-mobile-native-chat-usage-limit'
+import {
+  useUsageLimitTimePassed,
+  type MobileNativeChatUsageLimit
+} from '../../status/use-mobile-native-chat-usage-limit'
 import { MobileNativeChatNoticeContext } from './mobile-native-chat-notice-context'
+
+/** Which times the card names and acts on; only the current limit's card has `actions`. */
+function useLimitTimes(actions: MobileNativeChatUsageLimit | null, resetsAt: number | undefined) {
+  const live = actions !== null
+  // Continue applies at the cut's own reset, or earlier once the host says the chat moved accounts;
+  // a move onto an account itself out of quota waits for that account, even past this reset.
+  const movedOutOfQuota = actions?.limitedAccount !== undefined
+  const resetPassed = useUsageLimitTimePassed(
+    resetsAt !== undefined && actions?.continueAt !== undefined
+      ? movedOutOfQuota
+        ? actions.continueAt
+        : Math.min(resetsAt, actions.continueAt)
+      : resetsAt,
+    live
+  )
+  // The card names the time the host waits for.
+  const shownAt = actions?.continueAt ?? resetsAt
+  const shownPassed = useUsageLimitTimePassed(shownAt, live)
+  const switchPassed = useUsageLimitTimePassed(actions?.switchAt, live)
+  return {
+    resetPassed,
+    shownAt,
+    shownPassed,
+    switchAt: switchPassed ? undefined : actions?.switchAt,
+    // Free on another account before this limit's own reset: neither that reset nor "Reset" is true.
+    movedFree:
+      shownPassed && !movedOutOfQuota && shownAt !== undefined && shownAt < (resetsAt ?? Infinity)
+  }
+}
 
 /**
  * A usage stop is a pause, not an error: one line while it will go on by itself, and a card only when
@@ -67,29 +99,14 @@ export function MobileNativeChatUsageLimitCard({
     usageLimit?.turnItemId === notice.usageLimitTurnItemId
       ? usageLimit
       : null
-  // Continue applies at the cut's own reset, or earlier once the host says the chat moved accounts;
-  // a move onto an account itself out of quota waits for that account, even past this reset.
-  const movedOutOfQuota = actions?.limitedAccount !== undefined
-  const live = actions !== null
-  const resetPassed = useUsageLimitTimePassed(
-    resetsAt !== undefined && actions?.continueAt !== undefined
-      ? movedOutOfQuota
-        ? actions.continueAt
-        : Math.min(resetsAt, actions.continueAt)
-      : resetsAt,
-    live
+  const { resetPassed, shownAt, shownPassed, switchAt, movedFree } = useLimitTimes(
+    actions,
+    resetsAt
   )
-  // The card names the time the host waits for.
-  const shownAt = actions?.continueAt ?? resetsAt
-  const shownPassed = useUsageLimitTimePassed(shownAt, live)
-  const switchPassed = useUsageLimitTimePassed(actions?.switchAt, live)
   if (failure?.kind !== 'usageLimitReached') {
     return null
   }
   const title = nativeChatUsageLimitReached(limit, t)
-  // Free on another account before this limit's own reset: neither that reset nor "Reset" is true.
-  const movedFree =
-    shownPassed && !movedOutOfQuota && shownAt !== undefined && shownAt < (resetsAt ?? Infinity)
   const meta = movedFree
     ? null
     : nativeChatUsageLimitMeta(
@@ -130,7 +147,7 @@ export function MobileNativeChatUsageLimitCard({
   }
   const hasDetails = details !== undefined && details !== null && details !== false
   const ink = mobileNativeChatToneInk(colors, shownPassed ? 'neutral' : 'amber')
-  const clockAt = autoOn && !switchPassed ? (actions?.switchAt ?? shownAt) : shownAt
+  const clockAt = autoOn ? (switchAt ?? shownAt) : shownAt
   const clock = clockAt === undefined ? null : nativeChatUsageLimitClock(clockAt, locale)
   const continuesItself = autoOn && continueNow === null
   const mark = (size: number) => <Gauge size={size} color={ink} strokeWidth={2} />
