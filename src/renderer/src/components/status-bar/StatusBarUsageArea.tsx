@@ -72,6 +72,9 @@ type UsageAreaProps = {
 
 /** The status bar's usage chips, their roster popover and the refresh button. */
 export function StatusBarUsageArea(props: UsageAreaProps): React.JSX.Element {
+  if (!props.menu) {
+    return <UsageArea {...props} />
+  }
   return (
     <UsageReadingSurface>
       <UsageArea {...props} />
