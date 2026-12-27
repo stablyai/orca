@@ -92,7 +92,12 @@ export type WslMovePlan = {
 
 export type WslMovePlanResult =
   | { outcome: 'ready'; plan: WslMovePlan }
-  | { outcome: 'refused'; code: WslMovePlanRefusal; refused?: WslMoveScope['refused'] }
+  | {
+      outcome: 'refused'
+      code: WslMovePlanRefusal
+      refused?: WslMoveScope['refused']
+      heldByHost?: WslMoveRowRef[]
+    }
 
 /** Throws only when the journal cannot be read. */
 export function planWslMove(
@@ -214,7 +219,7 @@ export function planWslMove(
   }
   if (moving.length === 0) {
     // The reasons go along, or "already on the host" would hide why nothing can move.
-    return { outcome: 'refused', code: 'wsl_move_nothing_new', refused }
+    return { outcome: 'refused', code: 'wsl_move_nothing_new', refused, heldByHost }
   }
   const repoIds = moving.filter((ref) => ref.kind === 'repo').map((ref) => ref.id)
   return {

@@ -152,6 +152,8 @@ export type WslMoveRefusal = {
   afterPause?: true
   /** With `wsl_move_nothing_new`, or when no project of the distro exports: which stay, and why. */
   refused?: WslMoveRefusedProject[]
+  /** With `wsl_move_nothing_new`: as for the preview. */
+  heldByHost?: WslMoveRowRef[]
 }
 
 export type WslMoveResult =
@@ -176,6 +178,7 @@ export type WslMoveResult =
       droppedForMappedDrives?: WslMoveDroppedProject[]
       /** Projects that touch the distro but this move left on this computer, with the reason. */
       refused?: WslMoveRefusedProject[]
+      heldByHost?: WslMoveRowRef[]
     }
   | WslMoveRefusal
   | {
@@ -194,6 +197,7 @@ export type WslMoveResult =
       errorCode?: string
       /** As for `moved`: what this move left on this computer. */
       refused?: WslMoveRefusedProject[]
+      heldByHost?: WslMoveRowRef[]
     }
 
 /** A project that touches the distro but a move leaves on this computer, with the reason. */

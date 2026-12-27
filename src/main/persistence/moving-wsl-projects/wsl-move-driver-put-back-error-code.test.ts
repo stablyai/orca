@@ -15,7 +15,7 @@ vi.mock('./execution/wsl-move-driver-plan', async (importOriginal) => ({
   ...(await importOriginal<object>()),
   prepareWslMove: async () => ({
     host: { environmentId: 'env-1', name: 'Ubuntu', catalog: {} },
-    plan: { distro: 'Ubuntu', mappedDrives: [], refused: [] },
+    plan: { distro: 'Ubuntu', mappedDrives: [], heldByHost: [], refused: [] },
     exported: {},
     scope: { workspaceIds: [], workspaceKeys: new Set() },
     blockers: []

@@ -29,12 +29,18 @@ export function notingLeftBehind<T extends WslMovePreview | WslMoveResult>(
   whole = true
 ): T {
   const refused = 'refused' in result ? (result.refused ?? []) : []
-  const left = refused.filter(({ reason }) => !NEVER_HOLDS.has(reason))
+  const held = 'heldByHost' in result ? (result.heldByHost ?? []) : []
+  const left = new Set([
+    ...refused
+      .filter(({ reason }) => !NEVER_HOLDS.has(reason))
+      .map(({ reason }) => leftReason(reason)),
+    ...held.map(() => 'left_held_by_host' as const)
+  ])
   const ended =
     result.outcome === 'moved' ||
     (result.outcome === 'refused' && result.code === 'wsl_move_nothing_new')
-  if (left.length > 0) {
-    void noteWslMoveLeftBehind(distro, [...new Set(left.map(({ reason }) => leftReason(reason)))])
+  if (left.size > 0) {
+    void noteWslMoveLeftBehind(distro, [...left])
   } else if (ended && whole) {
     void noteWslMoveFinished(distro)
   }

@@ -227,6 +227,23 @@ it('stays online for a project a move left behind, until none is left', async ()
   expect(wslBridgeOfflineState()).toBe('on')
 })
 
+// Brought back once with "Use on this computer again": the host keeps its copy, so no move takes it.
+it('stays online for a project the host already holds, also after an earlier hold', async () => {
+  projects = [REPO]
+  await launch()
+  await noteWslMoveStopped('Ubuntu', 'stuck')
+  const heldByHost = [{ kind: 'repo' as const, id: 'r' }]
+  notingLeftBehind('Ubuntu', { ...NOTHING_NEW, heldByHost })
+  await vi.waitFor(() => expect(wslBridgeHoldReasons()).toEqual(['stuck', 'left_held_by_host']))
+  await launch()
+  expect(wslBridgeOfflineState()).toBe('setup_hold')
+
+  notingLeftBehind('Ubuntu', NOTHING_NEW)
+  await vi.waitFor(() => expect(savedFailures()).toBe('{}'))
+  await launch()
+  expect(wslBridgeOfflineState()).toBe('on')
+})
+
 // Automatic steps wait for as long as these can't be read.
 it.each([
   ['a file from a newer build', { version: 2, distros: {} }],
@@ -325,6 +342,16 @@ it.each<WslMoveOrchestratorState>([
   expect(wslBridgeOfflineState()).toBe('on')
 })
 
+it('stays offline for a stopped move of a distro that is not installed', async () => {
+  projects = [REPO, REPO.replace('Ubuntu', 'Debian')]
+  wsl.registered = ['Debian']
+  await launch()
+  await noteWslMoveStopped('Ubuntu', 'stuck')
+  expect(wslBridgeOfflineState()).toBe('on')
+  await noteWslMoveStopped('Debian', 'stuck')
+  expect(wslBridgeOfflineState()).toBe('setup_hold')
+})
+
 it('ignores an Add of a distro that is not installed', async () => {
   projects = [REPO]
   wsl.registered = ['Debian']
@@ -337,8 +364,24 @@ it('ignores an Add of a distro that is not installed', async () => {
   expect(wslBridgeOfflineState()).toBe('on')
 })
 
-it('stays online while the saved failures cannot be read', async () => {
+// One distro's new result must not lose that the other may have failed.
+it('stays online after a damaged file of failures, until each distro has a new result', async () => {
+  projects = [REPO, REPO.replace('Ubuntu', 'Debian'), REPO.replace('Ubuntu', 'Removed')]
+  wsl.registered = ['Ubuntu', 'Debian']
   writeFileSync(join(userData, 'wsl-host-setup-failures.json'), 'damaged')
   await launch()
   expect(wslBridgeOfflineState()).toBe('setup_hold')
+  notingLeftBehind('Ubuntu', NOTHING_NEW)
+  await vi.waitFor(() => expect(savedFailures()).toContain('"known":["ubuntu"]'))
+  await launch()
+  expect(wslBridgeOfflineState()).toBe('setup_hold')
+
+  // A host that comes up doesn't say whether its move got through.
+  await noteWslHostSetUp('Debian')
+  await launch()
+  expect(wslBridgeOfflineState()).toBe('setup_hold')
+  notingLeftBehind('Debian', NOTHING_NEW)
+  await vi.waitFor(() => expect(savedFailures()).toBe('{}'))
+  await launch()
+  expect(wslBridgeOfflineState()).toBe('on')
 })

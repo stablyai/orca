@@ -37,13 +37,17 @@ export const WSL_MOVE_LEFT_REASON_VALUES = [
   'left_shared_automation_blocked',
   'left_saved_state_clash',
   'left_outside_workspace_tabs',
+  /** Already on the host with no move to show for it, so no move takes the one here. */
+  'left_held_by_host',
   'left_other'
 ] as const
 
 export const WSL_BRIDGE_HOLD_REASON_VALUES = [
   ...WSL_HOST_FAILURE_REASON_VALUES,
   ...WSL_MOVE_STOPPED_REASON_VALUES,
-  ...WSL_MOVE_LEFT_REASON_VALUES
+  ...WSL_MOVE_LEFT_REASON_VALUES,
+  /** The saved reasons themselves were damaged. */
+  'failures_unreadable'
 ] as const
 
 export type WslMoveStoppedReason = (typeof WSL_MOVE_STOPPED_REASON_VALUES)[number]
