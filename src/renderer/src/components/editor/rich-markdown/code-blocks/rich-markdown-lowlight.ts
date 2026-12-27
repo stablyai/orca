@@ -156,8 +156,13 @@ function updateDecorations(
   }
 
   // Mapping over replaced code drops its old colors in one pass; DecorationSet.remove is quadratic.
+  // Skip fully deleted blocks: the transaction drops their colors, and a step for each is quadratic.
+  const survivingBlocks = oldBlocks.filter(
+    ({ node, pos }) =>
+      transaction.mapping.map(pos, 1) < transaction.mapping.map(pos + node.nodeSize, -1)
+  )
   const mapping = new Mapping(
-    oldBlocks.map(({ node, pos }) => new StepMap([pos, node.nodeSize, node.nodeSize]))
+    survivingBlocks.map(({ node, pos }) => new StepMap([pos, node.nodeSize, node.nodeSize]))
   )
   mapping.appendMapping(transaction.mapping)
   const cleaned = decorationSet.map(mapping, transaction.doc)
