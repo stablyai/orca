@@ -3,9 +3,12 @@ import { Settings, Terminal } from 'lucide-react'
 import { getAgentLabel } from '@/lib/agent-catalog/agent-catalog'
 import { listedAgentIds } from '#shared/agent-launch/picker/agent-launch-picker-listing'
 import { agentPickerEntriesFromRows } from '#shared/agent-launch/picker/agent-launch-picker'
+import type { AgentPickerChoice } from '@/components/agent/agent-picker-search-rows'
 import { AgentLaunchPicker } from '@/components/agent/AgentLaunchPicker'
 import { useTranslate } from '@/i18n/use-translate'
 import type { NewWorkspaceComposerCardProps } from './new-workspace-composer-card-props'
+
+const NO_CONTACTS: readonly AgentPickerChoice[] = []
 
 /** The create form's agent field: `inline` for the start page's prompt box. */
 export function ComposerAgentPicker({
@@ -23,6 +26,8 @@ export function ComposerAgentPicker({
   onOpenAgentSettings,
   onPicked,
   modelPill,
+  contacts = NO_CONTACTS,
+  contact,
   inline = false
 }: Pick<
   NewWorkspaceComposerCardProps,
@@ -43,6 +48,10 @@ export function ComposerAgentPicker({
     onPicked?: () => void
     /** The model and options a new chat starts with, in place of the agent's name. */
     modelPill?: { model: string; options: string }
+    /** Bots and groups listed under the agents. */
+    contacts?: readonly AgentPickerChoice[]
+    /** The picked one, shown in place of the agent. */
+    contact?: { name: string; picture: React.ReactNode }
   } & Pick<ComponentProps<typeof AgentLaunchPicker>, 'inline'>): React.JSX.Element {
   const t = useTranslate()
   const pendingAgents = React.useMemo(
@@ -81,8 +90,8 @@ export function ComposerAgentPicker({
     <AgentLaunchPicker
       inline={inline}
       variant={inline === 'chip' ? 'switcher' : undefined}
-      triggerLabel={modelPill?.model}
-      triggerDetail={modelPill?.options}
+      triggerLabel={contact?.name ?? modelPill?.model}
+      triggerDetail={contact ? undefined : modelPill?.options}
       model={agentSurfaceRows?.model ?? { state: 'loading', placeholderCount: 2 }}
       agent={quickAgent}
       value={agentPickerDraft}
@@ -93,10 +102,14 @@ export function ComposerAgentPicker({
       emptyLabel={t('auto.components.agent.AgentCombobox.986f946354', 'Blank Terminal')}
       defaultAgent={defaultTuiAgent}
       onSetDefault={onSetDefaultAgent}
-      triggerIcon={inline && quickAgent === null ? <Terminal className="size-3" /> : undefined}
+      triggerIcon={
+        contact?.picture ??
+        (inline && quickAgent === null ? <Terminal className="size-3" /> : undefined)
+      }
       choices={
         onOpenAgentSettings
           ? [
+              ...contacts,
               {
                 id: 'agent-settings',
                 label: t('auto.components.tab.bar.QuickLaunchButton.348a04c1ad', 'Agent settings…'),

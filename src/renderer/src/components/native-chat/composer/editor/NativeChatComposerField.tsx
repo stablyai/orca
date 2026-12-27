@@ -419,7 +419,7 @@ export function NativeChatComposerField({
                 className={cn(
                   'w-full bg-transparent px-2 py-1 text-sm outline-none',
                   launch
-                    ? 'min-h-12 max-h-[calc(10lh+0.5rem)] text-foreground placeholder:text-muted-foreground [&_p.is-editor-empty:only-child]:before:!h-auto [&_p.is-editor-empty:only-child]:before:w-full [&_p.is-editor-empty:only-child]:before:mr-[-100%]'
+                    ? `${oneRow ? 'min-h-12' : 'min-h-16'} max-h-[calc(10lh+0.5rem)] text-foreground placeholder:text-muted-foreground [&_p.is-editor-empty:only-child]:before:!h-auto [&_p.is-editor-empty:only-child]:before:w-full [&_p.is-editor-empty:only-child]:before:mr-[-100%]`
                     : [
                         editSession
                           ? 'max-h-[calc(8lh+0.5rem)]'
@@ -440,7 +440,10 @@ export function NativeChatComposerField({
                   !launch &&
                     (editSession
                       ? 'min-h-7 pointer-coarse:min-h-11'
-                      : 'min-h-12 pointer-coarse:min-h-14'),
+                      : imageAttachments.length > 0
+                        ? 'min-h-12 pointer-coarse:min-h-14'
+                        : // Taller at rest, yet a short pane still takes it back down to 3rem.
+                          'min-h-[min(4rem,max(3rem,calc(60cqh-var(--spacing)*25)))]'),
                   'overflow-y-auto scrollbar-sleek',
                   // Why: the editor is a contenteditable, which `:disabled` never matches.
                   '[&[contenteditable=false]]:cursor-not-allowed [&[contenteditable=false]]:opacity-50'

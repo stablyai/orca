@@ -10,17 +10,21 @@ export function threadRowPlaces({
   thread: { repo },
   workspace,
   host,
+  namesProject,
   view
 }: {
   thread: SidebarThread
   workspace: string | undefined
   host: string | null
+  /** False under a project's heading, which already names it. */
+  namesProject: boolean
   view: UnifiedSidebarView
 }): { above?: ReactNode; below?: ReactNode } {
   // Outside a project, the workspace stands in for one.
-  const project = view.projectName ? (repo?.displayName ?? workspace) : undefined
+  const project = namesProject && view.projectName ? (repo?.displayName ?? workspace) : undefined
   // A folder's own workspace goes by the project's name.
-  const named = view.workspaceName && workspace !== project ? workspace : undefined
+  const alreadyNamed = namesProject ? project : repo?.displayName
+  const named = view.workspaceName && workspace !== alreadyNamed ? workspace : undefined
   const place = [named, host].filter(Boolean).join(' · ')
   return {
     above: project ? (

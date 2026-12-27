@@ -14,6 +14,7 @@ import type { TaskSourceContext } from '../../../../../shared/work-items/task-so
 import type { WorkspaceCreationTargetHint } from '@/lib/workspace/creation/project-host-workspace-target'
 import type { BaseBranchStartPoint } from '@/hooks/composer-state/workspace-target/composer-target-store'
 import type { ComposerChoices } from '@/hooks/composer-state/composer-choices'
+import type { StartPageContactPick } from '@/components/start-page/use-start-page-contacts'
 import type { SavedMemberBranches } from '@/components/start-page/use-member-branches'
 import type { quickWorkspacePickerInputs } from '@/lib/workspace/creation/quick-workspace-agent-selection'
 
@@ -47,6 +48,8 @@ export type ComposerModalData = {
     places: Readonly<Record<string, string | null>>
     command: string
     projectless: boolean
+    /** The bot or group it was written to, in place of a project and an agent. */
+    contact?: StartPageContactPick
     choices?: ComposerChoices
     /** Absent while the default agent was good enough. */
     agent?: ComposerAgentPick

@@ -115,7 +115,8 @@ export function SidebarHeaderActions({
   projectScoped = false,
   windowScoped = false,
   activityBell,
-  controlsInSearchRow = false
+  createInSearchRow = false,
+  folded = false
 }: {
   onWorkspaceBoardMenuOpenChange: (open: boolean) => void
   agentsViewActive?: boolean
@@ -126,10 +127,11 @@ export function SidebarHeaderActions({
   windowScoped?: boolean
   /** Always-visible activity bell, placed beside New workspace so hover-only controls leave no gap. */
   activityBell?: React.ReactNode
-  /** Unified sidebar: options, Add and New are elsewhere, so only Activity's own controls stay. */
-  controlsInSearchRow?: boolean
-}): React.JSX.Element | null {
-  const hideAddProject = projectScoped || windowScoped
+  /** Unified sidebar: the plus beside Search creates, so this section keeps its options. */
+  createInSearchRow?: boolean
+  folded?: boolean
+}): React.JSX.Element {
+  const hideAddProject = projectScoped || windowScoped || createInSearchRow
   const openMenusRef = useRef({ options: false, addProject: false })
   const [optionsOpen, setOptionsOpen] = useState(false)
   const [addProjectOpen, setAddProjectOpen] = useState(false)
@@ -159,9 +161,8 @@ export function SidebarHeaderActions({
   }, [onWorkspaceBoardMenuOpenChange])
 
   const actionsPinned = optionsOpen || addProjectOpen || keptHintOpen
-  if (controlsInSearchRow && !agentsViewActive && !inboxShowing) {
-    return activityBell ? <>{activityBell}</> : null
-  }
+  // A folded unified section has nothing to arrange; an open menu still has to report its close.
+  const hideOptions = agentsViewActive || (createInSearchRow && folded && !optionsOpen)
   const reveal = cn(
     SIDEBAR_HEADER_REVEAL_ON_HOVER_CLASS,
     'can-hover:group-has-[:focus-visible]/sidebar-header:opacity-100',
@@ -179,10 +180,10 @@ export function SidebarHeaderActions({
         className={
           inboxShowing
             ? 'flex h-6 shrink-0 items-center gap-1'
-            : cn('flex size-6 shrink-0 items-center', reveal)
+            : cn('flex size-6 shrink-0 items-center', !createInSearchRow && reveal)
         }
       >
-        {agentsViewActive ? null : (
+        {hideOptions ? null : (
           <SidebarWorkspaceOptionsMenu
             preserveWorkspaceBoardOpen
             onMenuOpenChange={(open) => updateMenuOpen('options', open)}
@@ -202,11 +203,13 @@ export function SidebarHeaderActions({
           )}
           <div className="relative -mr-2 flex shrink-0 items-center gap-0.5 bg-worktree-sidebar pr-2">
             {activityBell}
-            <NewWorkspaceButton
-              preserveWorkspaceBoardOpen
-              projectScoped={projectScoped}
-              windowScoped={windowScoped}
-            />
+            {createInSearchRow ? null : (
+              <NewWorkspaceButton
+                preserveWorkspaceBoardOpen
+                projectScoped={projectScoped}
+                windowScoped={windowScoped}
+              />
+            )}
           </div>
         </>
       )}

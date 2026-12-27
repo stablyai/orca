@@ -3,7 +3,9 @@ import { isImeOwnedKeyboardEvent } from '@/lib/text-input/ime/ime-composition-ke
 
 /** A # that starts a word in the task, as @ does for files. */
 export function isSourceTrigger(event: KeyboardEvent<HTMLElement>): boolean {
-  if (event.key !== '#' || event.metaKey || event.ctrlKey || isImeOwnedKeyboardEvent(event)) {
+  // Windows reports AltGr, which types # on French or Spanish keyboards, as Ctrl+Alt.
+  const isChord = event.metaKey || (event.ctrlKey && !event.getModifierState('AltGraph'))
+  if (event.key !== '#' || isChord || isImeOwnedKeyboardEvent(event)) {
     return false
   }
   const selection = document.getSelection()

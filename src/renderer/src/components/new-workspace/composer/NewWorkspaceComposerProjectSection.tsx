@@ -278,6 +278,11 @@ export function NewWorkspaceComposerProjectSection({
             </label>
             <WorkspaceRunTargetCombobox
               hostOptions={projectHostSetupOptions ?? []}
+              heading={
+                startPage
+                  ? t('auto.components.NewWorkspaceComposerCard.runOn', 'Run on')
+                  : undefined
+              }
               hostValue={selectedProjectHostSetupId ?? null}
               hostExecutionHostId={selectedRepoExecutionHostId}
               onHostChange={handleProjectHostSetupChange}

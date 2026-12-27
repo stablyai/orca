@@ -1,6 +1,8 @@
 import type { ReactNode, RefObject } from 'react'
 import type { NativeChatComposerHandle } from '@/store/native-chat/mounted-composers/native-chat-composer-handle'
 import type { NativeChatComposerDraftImage } from '@/store/native-chat/drafts/native-chat-composer-draft-storage'
+import type { TuiAgent } from '#shared/agent-launch/catalog/tui-agent'
+import type { StartPageContactsProps } from './start-page-contact-choices'
 import type { StartPageTaskBoxProps } from './StartPageTaskBox'
 
 /** What the start page adds to the create form. */
@@ -11,6 +13,10 @@ export type StartPageComposerProps = {
   fullPage: boolean
   starting: boolean
   placement: ReactNode
+  /** The bots and groups the agent menu lists too. */
+  contacts: StartPageContactsProps
+  /** Set once one is picked: it stands in for the project, the workspace and the agent. */
+  contact: { name: string; agent: TuiAgent | null; unavailable: boolean } | null
   /** Where the finished task goes for the create to read. */
   prompt: {
     value: string
@@ -29,8 +35,8 @@ export type StartPageComposerProps = {
   command: { value: string; onChange: (value: string) => void } | null
   /** The name row is there once it holds something, or was asked for. */
   showsName: boolean
-  /** The machine has a chip only when it is not this one, or while it is being chosen. */
-  runTarget: { shown: boolean; onPicked: () => void }
+  /** Off where there is only this machine to run on. */
+  showsHost: boolean
   /** The search for an issue, PR or branch to start from; null where there is none to find. */
   source: {
     linked: boolean
@@ -43,6 +49,4 @@ export type StartPageComposerProps = {
   sourceRequest: number
   /** Lets the project chip be cleared, where a thread can start without one. */
   noProject: { selected: boolean; onSelect: () => void } | null
-  /** Set while another thread works in the chosen workspace. */
-  onUseNewWorkspace: (() => void) | null
 }

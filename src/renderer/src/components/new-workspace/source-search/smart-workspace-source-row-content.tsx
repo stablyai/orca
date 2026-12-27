@@ -16,7 +16,9 @@ import { LinearIcon } from '@/components/icons/LinearIcon'
 import { JiraIcon } from '@/components/icons/JiraIcon'
 import { Trans } from 'react-i18next'
 import { i18n } from '@/i18n/i18n'
-import { useTranslate } from '@/i18n/use-translate'
+import { formatUiShortTimeAgo } from '@/i18n/short-time-ago'
+import { useIntlLocale, useTranslate } from '@/i18n/use-translate'
+import { useNowSnapshot } from '@/lib/window-activity/use-now'
 import { branchRefLabel } from '../../../../../shared/git/refs/branch-ref-label'
 import type { JiraSite } from '../../../../../shared/jira/jira-types'
 import type {
@@ -24,7 +26,50 @@ import type {
   SmartWorkspaceNameSelection
 } from '@/lib/workspace/creation/smart-workspace-name-field-model'
 
-const ID_CLASS = 'mr-1 text-muted-foreground tabular-nums'
+/** "fix(chat):" or "[Bug][Desktop]": worth keeping, but not what the eye should land on. */
+const TITLE_PREFIX = /^(?:[a-z]+(?:\([^)]*\))?!?:|(?:\[[^\]]+\]\s*)+:?)\s*(?=\S)/
+
+function RowTitle({ title }: { title: string }): React.JSX.Element {
+  const prefix = TITLE_PREFIX.exec(title)?.[0] ?? ''
+  return (
+    <>
+      {prefix ? (
+        <span className="text-muted-foreground @max-[26rem]/sources:hidden">{prefix}</span>
+      ) : null}
+      {title.slice(prefix.length)}
+    </>
+  )
+}
+
+function rowReference(row: RowEntry): { id: string; updatedAt: string } | null {
+  if (row.kind === 'github') {
+    return { id: `#${row.item.number}`, updatedAt: row.item.updatedAt }
+  }
+  if (row.kind === 'gitlab') {
+    const prefix = row.item.type === 'mr' ? '!' : '#'
+    return { id: `${prefix}${row.item.number}`, updatedAt: row.item.updatedAt }
+  }
+  if (row.kind === 'linear') {
+    return { id: row.issue.identifier, updatedAt: row.issue.updatedAt }
+  }
+  return row.kind === 'jira' ? { id: row.issue.key, updatedAt: row.issue.updatedAt } : null
+}
+
+/** The number and age, in columns of their own so every title starts and scans on one edge. */
+export function RowMeta({ row }: { row: RowEntry }): React.JSX.Element | null {
+  const locale = useIntlLocale()
+  const reference = rowReference(row)
+  const at = reference ? Date.parse(reference.updatedAt) : Number.NaN
+  const age = useNowSnapshot(30_000, (now) =>
+    Number.isNaN(at) ? '' : formatUiShortTimeAgo(at, locale, now)
+  )
+  return reference ? (
+    <span className="ml-auto flex shrink-0 items-center pl-4 text-xs text-muted-foreground tabular-nums">
+      {reference.id}
+      <span className="min-w-9 text-right">{age}</span>
+    </span>
+  ) : null
+}
 
 export function RowIcon({ row }: { row: RowEntry }): React.JSX.Element {
   if (row.kind === 'use-name') {
@@ -129,19 +174,14 @@ export function RowLabel({
   if (row.kind === 'github') {
     return (
       <span className="min-w-0 truncate">
-        <span className={ID_CLASS}>#{row.item.number}</span> {row.item.title}
+        <RowTitle title={row.item.title} />
       </span>
     )
   }
   if (row.kind === 'gitlab') {
-    const prefix = row.item.type === 'mr' ? '!' : '#'
     return (
       <span className="min-w-0 truncate">
-        <span className={ID_CLASS}>
-          {prefix}
-          {row.item.number}
-        </span>{' '}
-        {row.item.title}
+        <RowTitle title={row.item.title} />
       </span>
     )
   }
@@ -158,7 +198,7 @@ export function RowLabel({
       : row.issue.siteName
     return (
       <span className="min-w-0 truncate">
-        <span className={ID_CLASS}>{row.issue.key}</span> {row.issue.title}
+        <RowTitle title={row.issue.title} />
         {showJiraSiteContext && siteLabel ? (
           <span className="text-muted-foreground"> — {siteLabel}</span>
         ) : null}
@@ -175,7 +215,7 @@ export function RowLabel({
   }
   return (
     <span className="min-w-0 truncate">
-      <span className={ID_CLASS}>{row.issue.identifier}</span> {row.issue.title}
+      <RowTitle title={row.issue.title} />
     </span>
   )
 }

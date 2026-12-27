@@ -222,9 +222,9 @@ function applyTerminalChatColors(
     '--chat-inline-code-fill-mix': light ? '6%' : '10%',
     // The sentence is in the terminal font too, so code needs no size correction.
     '--chat-inline-code-size': '1em',
-    '--chat-composer-mix': light ? '0%' : '8%',
+    '--chat-composer-mix': light ? '0%' : '11%',
     '--chat-composer-base': light ? 'var(--chat-canvas)' : 'transparent',
-    '--chat-composer-border-mix': light ? '14%' : '15%',
+    '--chat-composer-border-mix': light ? '17%' : '14%',
     '--question-card-border-mix': light ? '14%' : '16%',
     '--question-option-border-mix': light ? '16%' : '12%'
   })

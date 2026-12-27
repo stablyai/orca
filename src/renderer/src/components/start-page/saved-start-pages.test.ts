@@ -90,8 +90,8 @@ function openForm(id: number): { card: () => Card; close: () => void } {
   }
 }
 
-function writeDraft(task: string): number {
-  act(() => store().openModal('new-workspace-composer', { initialRepoId: REPO }))
+function writeDraft(task: string, data: Record<string, unknown> = {}): number {
+  act(() => store().openModal('new-workspace-composer', { initialRepoId: REPO, ...data }))
   const { id, key } = store().startPages.at(-1)!
   updateNativeChatComposerDraft(`start-page:${key}`, { text: task }, 'immediate')
   return id
@@ -136,7 +136,7 @@ afterEach(() => {
 
 it('brings every choice of a draft back after a restart', async () => {
   const quit = keepStartPages('profile')
-  const id = writeDraft('Fix the cart')
+  const id = writeDraft('Fix the cart', { startsWorkspace: true })
   const form = openForm(id)
   act(() => form.card().onSmartBranchSelect?.('refs/heads/develop', 'develop'))
   act(() => form.card().onReuseSelectedBranchChange?.(false))

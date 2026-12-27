@@ -73,8 +73,16 @@ export async function openBotGroup(group: BotGroup, threadId?: string): Promise<
   return opened ? roomId : null
 }
 
-/** A new thread in the group, opened in its own room tab beside the others. */
-export async function startBotGroupThread(group: BotGroup): Promise<void> {
+/** A new thread in the group, opened in its own room tab beside the others. `beforeOpen` runs once
+ *  the thread is there; its own navigation goes through `navigate`, so it does not cancel the open. */
+export async function startBotGroupThread(
+  group: BotGroup,
+  beforeOpen?: (
+    group: BotGroup,
+    threadId: string,
+    navigate: (action: () => void) => void
+  ) => Promise<void>
+): Promise<void> {
   // Watched from before the host is asked: a person who moves on meanwhile keeps their place.
   const intent = watchChatOpenIntent()
   const picks = watchTabPicks()
@@ -88,6 +96,7 @@ export async function startBotGroupThread(group: BotGroup): Promise<void> {
       'bots.groups.newThread',
       openTab ? { groupId: group.id } : { groupId: group.id, openTab: false }
     )
+    await beforeOpen?.(saved, threadId, intent.navigate)
     await refreshBotHostGroups(group.hostId)
     const label = botGroupRoomLabel(saved, threadId)
     const current = () => !intent.moved()

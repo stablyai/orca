@@ -9,19 +9,46 @@ import { translate } from '@/i18n/i18n'
 import { imageSendAttachments } from '@/lib/agent-session/launch/prompt/launch-prompt-images'
 import type { NativeChatComposerDraftImage } from '@/store/native-chat/drafts/native-chat-composer-draft-storage'
 import type { startThread } from '@/components/sidebar/threads/start-thread'
-import { threadMark } from '@/components/sidebar/threads/unified/thread-mark'
-import { useUnifiedThreads } from '@/components/sidebar/threads/unified/unified-threads-store'
+import { getWorktreeVisitTimestamp } from '@/lib/workspace/activation/worktree-visit-recency'
+import { useAppStore } from '@/store'
+import type { AppState } from '@/store/types'
 import { selectWorktreesByRepo } from '@/store/workspaces/catalog/workspace-record-fields'
 import { useAppStoreFieldsWhen } from '@/store/use-app-store-keys'
 import type { ComposerCardProps } from '@/hooks/useComposerState'
 import type { TuiAgent } from '#shared/agent-launch/catalog/tui-agent'
 import { TUI_AGENT_CONFIG } from '#shared/agent-launch/catalog/tui-agent-config'
+import { unifiedSidebarView } from '#shared/settings/unified-sidebar-view'
+import type { ExecutionHostId } from '#shared/execution-host/execution-host'
 import type { Worktree } from '#shared/worktree/types'
 
 const NO_WORKSPACES: readonly Worktree[] = []
 const NO_PLACES: Readonly<Record<string, string | null>> = {}
+const LAST_USED_KEYS = [
+  'activeWorktreeId',
+  'activeWorkspaceExecutionHostId',
+  'lastVisitedAtByWorktreeId'
+] as const
 
-const RUNNING_MARKS: ReadonlySet<string | undefined> = new Set(['working', 'blocked', 'waiting'])
+/** The one that is open, else the one the user opened last; what agents did in others does not count. */
+function lastUsedWorkspace(
+  {
+    activeWorktreeId,
+    activeWorkspaceExecutionHostId,
+    lastVisitedAtByWorktreeId
+  }: Pick<AppState, (typeof LAST_USED_KEYS)[number]>,
+  workspaces: readonly Worktree[],
+  hostId: ExecutionHostId | null | undefined
+): Worktree | null {
+  // The same id on another computer is another workspace.
+  const openId = (activeWorkspaceExecutionHostId ?? hostId) === hostId ? activeWorktreeId : null
+  const visitedAt = (row: Worktree): number =>
+    row.id === openId ? Infinity : (getWorktreeVisitTimestamp(lastVisitedAtByWorktreeId, row) ?? 0)
+  // The project folder is first, so it stands in where none was opened yet.
+  return workspaces.reduce<Worktree | null>(
+    (last, row) => (last === null || visitedAt(row) > visitedAt(last) ? row : last),
+    null
+  )
+}
 
 /** Reports a thread that could not start, unless the user went elsewhere meanwhile. */
 async function openThread(
@@ -106,29 +133,26 @@ export function useStartPagePlacement(args: StartPagePlacementArgs) {
         ),
     [rows, hostId]
   )
+  // Live, as a draft stays mounted while the user works elsewhere.
+  const lastUsed = useAppStoreFieldsWhen(
+    offered,
+    LAST_USED_KEYS,
+    (state) => lastUsedWorkspace(state, workspaces, hostId),
+    null
+  )
   // For each project looked at, the chosen workspace's id, or null for a new one.
   const [places, setPlaces] = useState(args.resumedPlaces ?? NO_PLACES)
   const projectKey = `${hostId} ${repoId}`
   let placeId = places[projectKey]
   // Decided once for each project, so a workspace added meanwhile does not move what is being written.
   if (placeId === undefined && workspaces.length > 0) {
-    // Someone who never made a workspace here starts in the project folder; everyone else makes one.
-    const startsInFolder =
-      workspaces.length === 1 && workspaces[0].isMainWorktree && !startsWorkspace
-    placeId = startsInFolder ? workspaces[0].id : null
+    const startsNew =
+      startsWorkspace ||
+      unifiedSidebarView(useAppStore.getState().settings)?.newChatsStartIn === 'new'
+    placeId = startsNew ? null : (lastUsed?.id ?? null)
     setPlaces({ ...places, [projectKey]: placeId })
   }
   const workspace = workspaces.find((row) => row.id === placeId) ?? null
-  const busy = useUnifiedThreads(
-    (state) =>
-      workspace !== null &&
-      state.threads.some(
-        (thread) =>
-          thread.worktree.id === workspace.id &&
-          (thread.worktree.hostId ?? hostId) === (workspace.hostId ?? hostId) &&
-          RUNNING_MARKS.has(threadMark(thread))
-      )
-  )
   const [starting, setStarting] = useState(false)
 
   const start = useCallback(async (): Promise<void> => {
@@ -182,10 +206,10 @@ export function useStartPagePlacement(args: StartPagePlacementArgs) {
     offered: offered && workspaces.length > 0,
     workspaces,
     workspace,
+    lastUsed,
     places,
     sourceWorktreeId: (workspace ?? workspaces.find((row) => row.isMainWorktree))?.id,
     choose: (next: Worktree | null) => setPlaces({ ...places, [projectKey]: next?.id ?? null }),
-    busy,
     startsThread: projectless || workspace !== null,
     start,
     starting,

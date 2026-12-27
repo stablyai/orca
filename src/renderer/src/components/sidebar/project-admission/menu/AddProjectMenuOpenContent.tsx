@@ -18,7 +18,6 @@ import type {
 } from '../dialog/add-repo-dialog-types'
 import { useAddRepoHostSelection } from '../host-selection/use-add-repo-host-selection'
 import { AddProjectHostSubmenu } from './AddProjectHostSubmenu'
-import type { AddProjectMenuExtras } from './AddProjectMenu'
 import { launchAddProjectMenuAction } from './launch-add-project-menu-action'
 
 const NOOP_SET_STEP = (): void => {}
@@ -61,8 +60,7 @@ export function AddProjectMenuOpenContent({
   align,
   sideOffset,
   preserveWorkspaceBoardOpen,
-  rowVariant = 'default',
-  extras
+  rowVariant = 'default'
 }: {
   defaultHostId: ExecutionHostId | null
   onOpenEntryRequest: (request: AddRepoDialogEntryRequest) => void
@@ -77,7 +75,6 @@ export function AddProjectMenuOpenContent({
   sideOffset: number
   preserveWorkspaceBoardOpen: boolean
   rowVariant?: 'default' | 'combobox'
-  extras?: AddProjectMenuExtras
 }): React.JSX.Element {
   const t = useTranslate()
   const [hostSubOpen, setHostSubOpen] = useState(false)
@@ -165,7 +162,7 @@ export function AddProjectMenuOpenContent({
         )}
       >
         <span className="shrink-0 text-2xs font-semibold text-muted-foreground select-none">
-          {extras?.title ?? t('auto.components.sidebar.SidebarHeader.addProject', 'Add project')}
+          {t('auto.components.sidebar.SidebarHeader.addProject', 'Add project')}
         </span>
         <AddProjectHostSubmenu
           hostSelection={hostSelection}
@@ -182,7 +179,6 @@ export function AddProjectMenuOpenContent({
           preserveWorkspaceBoardOpen={preserveWorkspaceBoardOpen}
         />
       </div>
-      {extras ? <div onPointerMove={closeHostSubmenu}>{extras.before}</div> : null}
       {ACTION_ITEMS.map(({ action, Icon, label, showShortcut }) => (
         <DropdownMenuItem
           key={action}
@@ -203,7 +199,6 @@ export function AddProjectMenuOpenContent({
           {showShortcut ? <DropdownMenuShortcut>↵</DropdownMenuShortcut> : null}
         </DropdownMenuItem>
       ))}
-      {extras ? <div onPointerMove={closeHostSubmenu}>{extras.after}</div> : null}
     </DropdownMenuContent>
   )
 }

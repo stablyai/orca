@@ -9,6 +9,8 @@ import { getNativeChatAgentProfile } from '#shared/native-chat/input/commands/na
 
 export type StartPageTaskBoxProps = {
   agent: TuiAgent
+  /** The bot or group being written to, in place of an agent. */
+  contactName?: string
   /** Whose files and skills the task can name; a new workspace starts as a copy of the project's own. */
   worktreeId: string | undefined
   /** No workspace says yet where files go, but it will be on this machine. */
@@ -26,6 +28,7 @@ export type StartPageTaskBoxProps = {
 export function StartPageTaskBox({
   draftScopeKey,
   agent,
+  contactName,
   worktreeId,
   holdsFiles,
   handle,
@@ -46,14 +49,16 @@ export function StartPageTaskBox({
       worktreeId={worktreeId}
       holdsFiles={holdsFiles}
       placeholder={
-        getNativeChatAgentProfile(agent)
-          ? source
-            ? t(
-                'startPage.taskPlaceholderSources',
-                'Describe a task, / for skills, @ for files, # for issues'
-              )
-            : t('startPage.taskPlaceholder', 'Describe a task, / for skills, @ for files')
-          : t('startPage.taskPlaceholderFiles', 'Describe a task, @ for files')
+        contactName
+          ? t('startPage.messageContact', 'Message {{name}}', { name: contactName })
+          : getNativeChatAgentProfile(agent)
+            ? source
+              ? t(
+                  'startPage.taskPlaceholderSources',
+                  'Describe a task, / for skills, @ for files, # for issues'
+                )
+              : t('startPage.taskPlaceholder', 'Describe a task, / for skills, @ for files')
+            : t('startPage.taskPlaceholderFiles', 'Describe a task, @ for files')
       }
       toolbar={toolbar}
       composerRef={handle}

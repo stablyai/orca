@@ -68,7 +68,7 @@ export function SmartWorkspaceSourceTabs({
                 value={id}
                 tabIndex={-1}
                 data-smart-name-mode={id}
-                className="flex-none font-normal after:hidden group-data-[variant=line]/tabs-list:data-[state=active]:bg-foreground/10 dark:group-data-[variant=line]/tabs-list:data-[state=active]:bg-foreground/12"
+                className="flex-none px-1.5 font-normal after:hidden"
               >
                 {id === 'smart' ? t('startPage.allSources', 'All') : label}
               </TabsTrigger>

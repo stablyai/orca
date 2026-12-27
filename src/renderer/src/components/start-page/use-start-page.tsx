@@ -21,6 +21,7 @@ import { startPageTaskTitle } from './start-page-title'
 import { StartPagePlacementChip } from './StartPagePlacementChip'
 import { useMemberBranches } from './use-member-branches'
 import type { NoProjectChoice } from './use-no-project-choice'
+import { useStartPageContacts } from './use-start-page-contacts'
 import { useStartPageDraftReport } from './use-start-page-draft-report'
 import { type StartPagePlacementArgs, useStartPagePlacement } from './use-start-page-placement'
 import { useStartPageChat } from './use-start-page-chat'
@@ -85,7 +86,6 @@ export function useStartPage({
     name: string
     workspace: Worktree | null
   } | null>(null)
-  const [choosesHost, setChoosesHost] = useState(false)
   const terminalCommand = agent === null ? command.trim() : ''
   const placement = useStartPagePlacement({
     enabled: taskBox !== undefined,
@@ -102,13 +102,25 @@ export function useStartPage({
     onClose,
     isCancelled
   })
-  const { startsThread } = placement
   const { smartNameSelection } = cardProps
-  if (browsing && startsThread) {
-    setBrowsing(null)
+  const contacts = useStartPageContacts({
+    enabled: taskBox !== undefined && !modalData.lockProject && smartNameSelection === null,
+    resumed: modalData.resumed?.contact,
+    onClose,
+    isCancelled
+  })
+  const startsThread = placement.startsThread || contacts.picked !== null
+  if (startsThread) {
+    if (browsing) {
+      setBrowsing(null)
+    }
   } else if (smartNameSelection && browsing?.typed !== false) {
     // Clearing what was picked is back in the search, with no # left to give back.
-    setBrowsing({ typed: false, name: '', workspace: browsing?.workspace ?? null })
+    setBrowsing({
+      typed: false,
+      name: browsing?.name ?? '',
+      workspace: browsing?.workspace ?? null
+    })
   }
   const browseSources = (query: string, typed: boolean): void => {
     setBrowsing({ typed, name: cardProps.name, workspace: placement.workspace })
@@ -157,6 +169,7 @@ export function useStartPage({
     worktreeId: sourceWorktreeId
   })
   const projectless = noProject.selected
+  const takesImages = contacts.picked ? contacts.takesImages : chat.takesImages
   const project = cardProps.projectOptions.find(({ id }) => id === cardProps.selectedProjectId)
   const projectGroupId = project?.kind === 'project-group' ? project.projectGroupId : null
   const reopened = isReopenedCreate(modalData)
@@ -175,7 +188,14 @@ export function useStartPage({
         cardProps,
         form: snapshotSource,
         projectGroupId,
-        resumed: { places: placement.places, command, projectless, agent: readAgentPick(), members }
+        resumed: {
+          places: placement.places,
+          command,
+          projectless,
+          ...(contacts.picked ? { contact: contacts.picked } : {}),
+          agent: readAgentPick(),
+          members
+        }
       })
     : null
   useStartPageDraftReport({
@@ -190,9 +210,9 @@ export function useStartPage({
             ? t('threads.new', 'New thread')
             : t('startPage.newWorkspace', 'New workspace')
         : ''),
-    repoId: projectless ? null : resume?.initialRepoId || null,
-    projectGroupId: projectless ? null : projectGroupId,
-    startsTerminal: agent === null,
+    repoId: projectless || contacts.picked ? null : resume?.initialRepoId || null,
+    projectGroupId: projectless || contacts.picked ? null : projectGroupId,
+    startsTerminal: agent === null && !contacts.picked,
     restored: modalData.resumed !== undefined,
     resume,
     readFilled
@@ -202,35 +222,32 @@ export function useStartPage({
     ? {
         startsThread,
         fullPage: taskBox.fullPage,
-        starting: placement.starting,
+        starting: placement.starting || contacts.starting,
         modelPill: chat.modelPill,
         prompt: {
           value: prompt.value,
           onChange: (text, images) => {
-            setPromptImages(chat.takesImages ? images : NO_IMAGES)
-            prompt.onChange(chat.takesImages ? text : promptWithImagePaths(text, images))
+            setPromptImages(takesImages ? images : NO_IMAGES)
+            prompt.onChange(takesImages ? text : promptWithImagePaths(text, images))
           }
         },
         task: {
           render: taskBox.render,
           box,
           hasTask,
-          worktreeId: sourceWorktreeId,
-          holdsFiles: noProject.startsHere
+          worktreeId: contacts.picked ? contacts.homeKey : sourceWorktreeId,
+          holdsFiles: contacts.picked ? contacts.holdsFiles : noProject.startsHere
         },
         // A project group's create has no way to pass a terminal its command.
         command: startsThread || !projectGroupId ? { value: command, onChange: setCommand } : null,
         showsName: !startsThread && (nameOpen || sourceRequest > 0),
-        runTarget: {
-          shown:
-            choosesHost ||
-            Boolean(cardProps.selectedEphemeralVmRecipeId) ||
-            (cardProps.selectedRepoExecutionHostId ?? LOCAL_EXECUTION_HOST_ID) !==
-              LOCAL_EXECUTION_HOST_ID,
-          onPicked: () => setChoosesHost(false)
-        },
+        showsHost:
+          (cardProps.projectHostSetupOptions?.length ?? 0) > 1 ||
+          Boolean(cardProps.ephemeralVmRecipes?.length) ||
+          (cardProps.selectedRepoExecutionHostId ?? LOCAL_EXECUTION_HOST_ID) !==
+            LOCAL_EXECUTION_HOST_ID,
         source:
-          !projectless && cardProps.selectedProjectId
+          !projectless && !contacts.picked && cardProps.selectedProjectId
             ? {
                 linked: smartNameSelection !== null,
                 browse: (typed) => {
@@ -244,7 +261,17 @@ export function useStartPage({
         noProject: noProject.offered
           ? { selected: projectless, onSelect: () => noProject.choose(true) }
           : null,
-        onUseNewWorkspace: placement.busy ? () => placement.choose(null) : null,
+        contacts: {
+          offered: contacts.offered,
+          list: contacts.contacts,
+          pickedKey: contacts.pickedKey,
+          onPick: contacts.choose
+        },
+        contact: contacts.picked && {
+          name: contacts.picked.name,
+          agent: contacts.agent,
+          unavailable: contacts.startDisabled && !contacts.starting
+        },
         placement:
           !projectless && cardProps.selectedProjectId ? (
             <StartPagePlacementChip
@@ -252,11 +279,10 @@ export function useStartPage({
               value={placement.offered ? placement.workspace : null}
               workspaces={placement.offered ? placement.workspaces : NO_WORKSPACES}
               isGit={cardProps.selectedRepoIsGit}
-              namesWorktree={taskBox.fullPage}
+              lastUsed={placement.offered ? placement.lastUsed : null}
               onChange={(workspace) => {
                 setSourceRequest(0)
                 setNameOpen(false)
-                setChoosesHost(false)
                 placement.choose(workspace)
               }}
               onName={(name) => {
@@ -268,12 +294,6 @@ export function useStartPage({
                 completesText.current = false
                 browseSources(query, false)
               }}
-              onChooseHost={
-                !modalData.lockProject &&
-                (cardProps.projectHostSetupOptions?.length || cardProps.ephemeralVmRecipes?.length)
-                  ? () => setChoosesHost(true)
-                  : undefined
-              }
               onOpenOptions={() => {
                 placement.choose(null)
                 if (!cardProps.advancedOpen) {
@@ -293,8 +313,10 @@ export function useStartPage({
       return current?.submit !== undefined
     },
     startsThread,
-    start: placement.start,
-    startDisabled: placement.startDisabled,
+    /** A bot or group brings its own agent, so the agent picker has nothing to wait for. */
+    talksToContact: contacts.picked !== null,
+    start: contacts.picked ? () => contacts.start(prompt.value, promptImages) : placement.start,
+    startDisabled: contacts.picked ? contacts.startDisabled : placement.startDisabled,
     terminalCommand,
     /** Keeps the draft until the workspace is there; a plain terminal is never told the task. */
     createOptions: taskBox && {

@@ -151,7 +151,8 @@ export function NewWorkspaceComposerBody({
   })
   const { startsThread, terminalCommand, createOptions } = page
   const createDisabled =
-    (startsThread ? page.startDisabled : formDisabled) || !launchSelection.ready
+    (startsThread ? page.startDisabled : formDisabled) ||
+    (!page.talksToContact && !launchSelection.ready)
 
   const createNow = useCallback(async (): Promise<void> => {
     // A preset edit can start while Create waits for emoji shortcodes.

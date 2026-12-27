@@ -379,7 +379,7 @@
   --chat-inline-code-fill-mix: 6%;
   --chat-composer-mix: 0%;
   --chat-composer-base: var(--chat-canvas);
-  --chat-composer-border-mix: 14%;
+  --chat-composer-border-mix: 17%;
   --chat-selection-mix: 30%;
   --chat-content-max-width: 46rem;
   /* Why: unitless so each markdown surface multiplies it by its own font size; zoom keeps characters per line. */
@@ -575,8 +575,8 @@
   --chat-canvas-mix: 5%;
   --chat-foreground-mix: 88%;
   --chat-strong-mix: 98%;
-  --chat-faint-mix: 83%;
-  --chat-hint-mix: 73%;
+  --chat-faint-mix: 87%;
+  --chat-hint-mix: 74%;
   --chat-user-mix: 10%;
   --chat-user-border-mix: 6%;
   --chat-code-mix: 3.5%;
@@ -585,9 +585,9 @@
   --chat-inline-code-base: transparent;
   --chat-inline-code-border-mix: 8%;
   --chat-inline-code-fill-mix: 10%;
-  --chat-composer-mix: 8%;
+  --chat-composer-mix: 11%;
   --chat-composer-base: transparent;
-  --chat-composer-border-mix: 15%;
+  --chat-composer-border-mix: 14%;
   --chat-selection-mix: 40%;
   --chat-content-max-width: 46rem;
   --card: #171717;

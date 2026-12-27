@@ -4390,6 +4390,11 @@
       "count_other": "{{count}} running terminals"
     }
   },
+  "threads": {
+    "actions": "Thread actions",
+    "optionsActiveFilters_one": "Thread options ({{count}} filter active)",
+    "optionsActiveFilters_other": "Thread options ({{count}} filters active)"
+  },
   "updates": {
     "failure": {
       "automaticInstallCheckpointFailed": "Orca could not save the current window before restarting. Try installing the update again.",

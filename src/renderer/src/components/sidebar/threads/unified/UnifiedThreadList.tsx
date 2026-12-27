@@ -58,19 +58,23 @@ export default function UnifiedThreadList({
 }
 
 // The longest title that fits one line of a sidebar at its default width.
-const ONE_LINE_TITLE_LENGTH = 34
+const ONE_LINE_TITLE_LENGTH = 31
 
 const compactRowHeightPx = ({ kind }: ThreadListRow): number =>
   kind === 'gap' ? 8 : kind === 'more' ? 28 : HEADING_HEIGHT_PX
-const detailedRowHeightPx = (row: ThreadListRow, namesProject: boolean): number => {
+const detailedRowHeightPx = (
+  row: ThreadListRow,
+  projectLine: 'all' | 'archived' | 'none'
+): number => {
   if (row.kind !== 'thread') {
     return compactRowHeightPx(row)
   }
-  const oneLine = namesProject ? 84 : 64
+  const oneLine = projectLine === 'all' || (projectLine === 'archived' && row.archived) ? 84 : 64
   return row.thread.paneTitle.length > ONE_LINE_TITLE_LENGTH ? oneLine + 20 : oneLine
 }
-const threeLineRowHeightPx = (row: ThreadListRow): number => detailedRowHeightPx(row, true)
-const twoLineRowHeightPx = (row: ThreadListRow): number => detailedRowHeightPx(row, false)
+const flatRowHeightPx = (row: ThreadListRow): number => detailedRowHeightPx(row, 'all')
+const groupedRowHeightPx = (row: ThreadListRow): number => detailedRowHeightPx(row, 'archived')
+const unnamedRowHeightPx = (row: ThreadListRow): number => detailedRowHeightPx(row, 'none')
 
 function Threads({
   actions,
@@ -178,7 +182,6 @@ function Threads({
         projectGroups={projectGroups}
         projectActions={projectActions}
         groupDialogs={groupDialogs}
-        large={detailed}
         onToggleAll={collapse.toggle}
       />
     ) : (
@@ -236,9 +239,11 @@ function Threads({
           estimateRowHeightPx={
             !detailed
               ? compactRowHeightPx
-              : view.projectName
-                ? threeLineRowHeightPx
-                : twoLineRowHeightPx
+              : !view.projectName
+                ? unnamedRowHeightPx
+                : byProject
+                  ? groupedRowHeightPx
+                  : flatRowHeightPx
           }
           stickyRowKeys={headings}
           stickyRowHeightPx={HEADING_HEIGHT_PX}

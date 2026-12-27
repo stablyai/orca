@@ -179,7 +179,8 @@ export const getExperimentalSearchEntry = createLocalizedCatalog(
           ['settings.experimental.unifiedSidebar.kw.threads', 'threads'],
           ['settings.experimental.unifiedSidebar.kw.workspaces', 'workspaces'],
           ['settings.experimental.unifiedSidebar.kw.projects', 'projects'],
-          ['settings.experimental.unifiedSidebar.kw.archive', 'archive']
+          ['settings.experimental.unifiedSidebar.kw.archive', 'archive'],
+          ['settings.unifiedSidebar.newChatsStartIn', 'New chats start in']
         ])
       }
     }) satisfies Record<string, SettingsSearchEntry>

@@ -58,7 +58,13 @@ export function UnifiedThreadRow({
       <ThreadRowTime at={thread.latestTimestamp} layout={detailed ? 'corner' : 'compact'} />
     ) : null
   const row = (
-    <div className={detailed ? 'pb-1' : 'pb-0.5'}>
+    <div
+      className={cn(
+        detailed ? 'pb-1' : 'pb-0.5',
+        // Under a heading, the card starts at its icon's left edge.
+        detailed && view.threadGroupBy !== 'none' && 'pl-2.5'
+      )}
+    >
       <ThreadRowFrame
         layout={detailed ? 'detailed' : 'compact'}
         label={facts.label}
@@ -82,7 +88,7 @@ export function UnifiedThreadRow({
             (thread.saved || archived) && 'text-muted-foreground',
             thread.unread && 'text-foreground'
           )}
-          {...(detailed ? threadRowPlaces({ ...facts, thread, view }) : null)}
+          {...(detailed ? threadRowPlaces({ ...facts, thread, namesProject, view }) : null)}
           marks={<ThreadRowMarks thread={thread} view={view} />}
           corner={
             <span

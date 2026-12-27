@@ -33,15 +33,12 @@ export function UnifiedThreadGroupHeader({
   projectGroups,
   projectActions,
   groupDialogs,
-  large,
   onToggleAll
 }: {
   row: ThreadListHeader
   projectGroups: readonly ProjectGroup[]
   projectActions: RepoHeaderProjectActions
   groupDialogs: ProjectGroupDialogs
-  /** Over detailed rows, whose titles are larger. */
-  large: boolean
   onToggleAll: (() => void) | null
 }): React.JSX.Element {
   const { repo, projectGroup } = row
@@ -102,12 +99,7 @@ export function UnifiedThreadGroupHeader({
                 'can-hover:group-hover:pr-12 can-hover:group-has-[:focus-visible]:pr-12 can-hover:group-has-[button[aria-expanded=true]]:pr-12'
             )}
           >
-            <span
-              className={cn(
-                'min-w-0 truncate font-semibold',
-                large ? 'text-sm leading-5' : 'text-[13px] leading-4'
-              )}
-            >
+            <span className="min-w-0 truncate text-[13px] leading-4 font-semibold">
               {row.label}
             </span>
             <SectionHeaderCollapseAffordance collapsed={row.folded} besideTitle onToggle={toggle} />

@@ -255,12 +255,11 @@ export default function NewWorkspaceComposerCard(
         shouldShowRunTargetPicker &&
         props.projectLocked !== true &&
         startPage?.noProject?.selected !== true &&
-        startPage?.runTarget.shown !== false
+        startPage?.showsHost !== false
       }
       handleProjectHostSetupChange={(setupId) => {
         onProjectHostSetupChange?.(setupId)
         if (startPage) {
-          startPage.runTarget.onPicked()
           focusNameInput()
         }
       }}

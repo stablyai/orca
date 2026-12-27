@@ -47,32 +47,44 @@ const SidebarWorkspaceOptionsMenu = React.memo(function SidebarWorkspaceOptionsM
   const hasAnyFilter = activeFilterCount > 0
   const keptHintOpen = useAppStoreKey('worktreeCardsIntroKeptHintOpen')
 
+  const workspaceOptions = t(
+    'auto.components.sidebar.SidebarWorkspaceOptionsMenu.9919ae1082',
+    'Workspace options'
+  )
+  const workspaceAriaLabel = hasAnyFilter
+    ? t(
+        'auto.components.sidebar.SidebarWorkspaceOptionsMenu.optionsActiveFilters',
+        'Workspace options ({{count}} filters active)',
+        {
+          count: activeFilterCount,
+          defaultValue_one: 'Workspace options ({{count}} filter active)'
+        }
+      )
+    : workspaceOptions
+  const workspaceTooltip = hasAnyFilter
+    ? t(
+        'auto.components.sidebar.SidebarWorkspaceOptionsMenu.optionsFilterCount',
+        'Workspace options ({{count}} filters)',
+        {
+          count: activeFilterCount,
+          defaultValue_one: 'Workspace options ({{count}} filter)'
+        }
+      )
+    : workspaceOptions
+  // Named after the heading it sits on.
+  const threadLabel = !threadListOnly
+    ? null
+    : hasAnyFilter
+      ? t('threads.optionsActiveFilters', 'Thread options ({{count}} filters active)', {
+          count: activeFilterCount,
+          defaultValue_one: 'Thread options ({{count}} filter active)'
+        })
+      : t('threads.options', 'Thread options')
+
   return (
     <SidebarOptionsPopover
-      ariaLabel={
-        hasAnyFilter
-          ? t(
-              'auto.components.sidebar.SidebarWorkspaceOptionsMenu.optionsActiveFilters',
-              'Workspace options ({{count}} filters active)',
-              {
-                count: activeFilterCount,
-                defaultValue_one: 'Workspace options ({{count}} filter active)'
-              }
-            )
-          : t('auto.components.sidebar.SidebarWorkspaceOptionsMenu.9919ae1082', 'Workspace options')
-      }
-      tooltip={
-        hasAnyFilter
-          ? t(
-              'auto.components.sidebar.SidebarWorkspaceOptionsMenu.optionsFilterCount',
-              'Workspace options ({{count}} filters)',
-              {
-                count: activeFilterCount,
-                defaultValue_one: 'Workspace options ({{count}} filter)'
-              }
-            )
-          : t('auto.components.sidebar.SidebarWorkspaceOptionsMenu.9919ae1082', 'Workspace options')
-      }
+      ariaLabel={threadLabel ?? workspaceAriaLabel}
+      tooltip={threadLabel ?? workspaceTooltip}
       preserveWorkspaceBoardOpen={preserveWorkspaceBoardOpen}
       onMenuOpenChange={onMenuOpenChange}
       hint={{

@@ -24,7 +24,7 @@ export function ComposerBranchToggle({
       <ToggleGroup
         type="single"
         variant="segmented-pill"
-        aria-label={t('workspace.branchChoice.title', 'Branch for this worktree')}
+        aria-label={t('startPage.branchChoice', 'Branch for this workspace')}
         value={reuseSelectedBranch ? 'existing' : 'new'}
         onValueChange={(value) => {
           if (value) {

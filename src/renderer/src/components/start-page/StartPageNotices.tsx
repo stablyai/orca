@@ -5,7 +5,6 @@ import { ComposerForkPushWarning } from '../new-workspace/branch-selection/Compo
 import { ComposerSubmitNotice } from '../new-workspace/composer/ComposerSubmitNotice'
 import type { NewWorkspaceComposerCardProps } from '../new-workspace/composer/new-workspace-composer-card-props'
 import type { StartPageComposerProps } from './start-page-composer-props'
-import { focusStartPageField } from './start-page-focus'
 
 export type StartPageHost = { name: string; status: string; connect: string }
 
@@ -16,9 +15,8 @@ export function StartPageNotices({
   disabledReason,
   disabledReasonId,
   startsThread,
-  namesWorktree,
-  onUseNewWorkspace,
   createError,
+  contact,
   ...props
 }: Pick<
   NewWorkspaceComposerCardProps,
@@ -38,17 +36,21 @@ export function StartPageNotices({
   | 'onOpenSelectedBranchWorkspace'
   | 'createError'
 > &
-  Pick<StartPageComposerProps, 'startsThread' | 'onUseNewWorkspace' | 'noProject'> & {
+  Pick<StartPageComposerProps, 'startsThread' | 'noProject' | 'contact'> & {
     host: StartPageHost
-    namesWorktree: boolean
     projectErrorId: string
     disabledReason: string | undefined
     disabledReasonId: string
   }): React.JSX.Element {
   const t = useTranslate()
-  const projectless = props.noProject?.selected === true
+  const projectless = contact !== null || props.noProject?.selected === true
   return (
     <div className="flex min-w-0 flex-col gap-1.5 empty:hidden [&>[role=alert]]:px-3.5 [&>p]:px-3.75">
+      {contact?.unavailable ? (
+        <Hint status>
+          {t('startPage.contactAway', "{{name}} can't chat right now.", { name: contact.name })}
+        </Hint>
+      ) : null}
       {props.projectError && !projectless ? (
         <Hint id={projectErrorId} tone="error">
           {props.projectError}
@@ -79,23 +81,6 @@ export function StartPageNotices({
           {(props.selectedRepoSshStatus ?? 'disconnected') === 'disconnected'
             ? t('startPage.disconnected', '{{name}} is disconnected.', { name: host.name })
             : host.status}
-        </Hint>
-      ) : null}
-      {onUseNewWorkspace ? (
-        <Hint
-          action={
-            namesWorktree
-              ? t('startPage.useNewWorktree', 'Use a new worktree')
-              : t('startPage.useNewWorkspace', 'Use a new workspace')
-          }
-          onAction={(event) => {
-            const page = event.currentTarget.closest('[data-start-page]')
-            onUseNewWorkspace()
-            // This line goes away with the choice, and the name comes next.
-            requestAnimationFrame(() => focusStartPageField(page))
-          }}
-        >
-          {t('startPage.threadWorking', 'Another thread is working here.')}
         </Hint>
       ) : null}
       {!startsThread && props.canReuseSelectedBranch && props.onOpenSelectedBranchWorkspace ? (

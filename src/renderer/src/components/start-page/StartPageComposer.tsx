@@ -1,6 +1,6 @@
 import { useId, useMemo, type ReactNode, type RefObject } from 'react'
 import { flushSync } from 'react-dom'
-import { ArrowUp, LoaderCircle, SlidersHorizontal, X } from 'lucide-react'
+import { ArrowUp, FolderCog, LoaderCircle, X } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
@@ -24,6 +24,7 @@ import type { TuiAgent } from '#shared/agent-launch/catalog/tui-agent'
 import type { NewWorkspaceComposerCardProps } from '../new-workspace/composer/new-workspace-composer-card-props'
 import type { StartPageComposerProps } from './start-page-composer-props'
 import { focusOpenStartPage, nameInputOf } from './start-page-focus'
+import { ContactPicture, useStartPageContactChoices } from './start-page-contact-choices'
 import { StartPageNotices, type StartPageHost } from './StartPageNotices'
 import { StartPageSourceButton } from './StartPageSourceButton'
 import { cancelledSourceText, isSourceTrigger } from './start-page-source-keys'
@@ -60,6 +61,8 @@ export function StartPageComposer({
   showsName,
   source,
   placement,
+  contacts,
+  contact,
   prompt,
   task,
   command,
@@ -84,8 +87,14 @@ export function StartPageComposer({
   const disabledReasonId = useId()
   const { quickAgent, createDisabled, creating, onCreate, smartNameSelection } = props
   const busy = creating || starting
+  // One that is not listed yet still gets a box, so what was written to it shows.
+  const taskAgent = contact ? (contact.agent ?? quickAgent ?? 'claude') : quickAgent
   const namesCreate = !startsThread && !fullPage
-  const action = createActionLabel(namesCreate, quickAgent, task.hasTask, t)
+  const action =
+    contact && !task.hasTask
+      ? t('startPage.openAgent', 'Open {{agent}}', { agent: contact.name })
+      : createActionLabel(namesCreate, taskAgent, task.hasTask, t)
+  const contactChoices = useStartPageContactChoices(contacts)
   const create = useLatestHandler(onCreate)
   const send = useLatestHandler(
     (text: string, images: readonly NativeChatComposerDraftImage[]): boolean => {
@@ -118,6 +127,23 @@ export function StartPageComposer({
         onPicked={focusOpenStartPage}
         inline="chip"
         modelPill={modelPill}
+        onQuickAgentChange={(...pick) => {
+          contacts.onPick(null)
+          props.onQuickAgentChange(...pick)
+        }}
+        contacts={contactChoices}
+        contact={
+          contact
+            ? {
+                name: contact.name,
+                picture: (
+                  <ContactPicture
+                    contact={contacts.list.find(({ key }) => key === contacts.pickedKey)}
+                  />
+                )
+              }
+            : undefined
+        }
       />
     </div>
   )
@@ -192,7 +218,9 @@ export function StartPageComposer({
   return (
     <div className="flex min-w-0 flex-col gap-2">
       <h1 className="pb-3 text-center text-xl font-semibold tracking-tight text-foreground">
-        {t('startPage.title', 'What should we work on?')}
+        {contact
+          ? t('startPage.chatWith', 'Chat with {{name}}', { name: contact.name })
+          : t('startPage.title', 'What should we work on?')}
       </h1>
       <div
         ref={box}
@@ -247,9 +275,10 @@ export function StartPageComposer({
             ) : null}
           </div>
         ) : null}
-        {quickAgent !== null ? (
+        {taskAgent !== null ? (
           task.render({
-            agent: quickAgent,
+            agent: taskAgent,
+            contactName: contact?.name,
             worktreeId: task.worktreeId,
             holdsFiles: task.holdsFiles,
             handle: task.box,
@@ -297,27 +326,29 @@ export function StartPageComposer({
           </div>
         )}
       </div>
-      <div data-start-page-chips="" className="flex min-w-0 flex-wrap items-center gap-1 pl-2">
-        {projectSection}
-        {placement}
-        {!startsThread && !panelOpen && props.baseBranch ? basePicker(true) : null}
-        {!startsThread && !panelOpen && hasHiddenOptions ? (
-          <Button
-            type="button"
-            variant="choice-chip"
-            size="xs"
-            aria-expanded={false}
-            onClick={props.onToggleAdvanced}
-          >
-            <SlidersHorizontal className="size-3.5" />
-            {t('startPage.options', 'Options')}
-          </Button>
-        ) : null}
+      <div className="@container">
+        <div data-start-page-chips="" className="flex min-w-0 flex-wrap items-center gap-1 pl-2">
+          {contact ? null : projectSection}
+          {contact ? null : placement}
+          {!startsThread && !panelOpen && props.baseBranch ? basePicker(true) : null}
+          {!startsThread && !panelOpen && hasHiddenOptions ? (
+            <Button
+              type="button"
+              variant="choice-chip"
+              size="xs"
+              aria-expanded={false}
+              onClick={props.onToggleAdvanced}
+            >
+              <FolderCog className="size-3.5" />
+              {t('startPage.options', 'Options')}
+            </Button>
+          ) : null}
+        </div>
       </div>
       <StartPageNotices
         {...props}
+        contact={contact}
         startsThread={startsThread}
-        namesWorktree={fullPage && props.selectedRepoIsGit}
         host={host}
         projectErrorId={projectErrorId}
         disabledReason={disabledReason}

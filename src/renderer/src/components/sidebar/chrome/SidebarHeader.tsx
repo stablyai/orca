@@ -222,7 +222,8 @@ const SidebarHeader = React.memo(function SidebarHeader({
           projectScoped={projectScoped}
           windowScoped={scopedWindow}
           activityBell={activityBell}
-          controlsInSearchRow={unified}
+          createInSearchRow={unified}
+          folded={projectsCollapsed}
         />
       }
     />

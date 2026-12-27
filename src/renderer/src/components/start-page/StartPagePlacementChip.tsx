@@ -2,12 +2,14 @@ import { useMemo, useRef, useState, type RefObject } from 'react'
 import {
   Check,
   ChevronDown,
+  ChevronLeft,
+  ChevronRight,
+  Folder,
+  FolderCog,
   FolderPlus,
   GitBranch,
   House,
-  Monitor,
-  Search,
-  SlidersHorizontal
+  Search
 } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import {
@@ -24,6 +26,7 @@ import { matchDestination } from '@/components/sidebar/threads/ThreadDestination
 import { useUnifiedThreads } from '@/components/sidebar/threads/unified/unified-threads-store'
 import { useTranslate } from '@/i18n/use-translate'
 import { cn } from '@/lib/class-names'
+import { isImeOwnedKeyboardEvent } from '@/lib/text-input/ime/ime-composition-keyboard-event'
 import { focusStartPageField, nameInputOf } from './start-page-focus'
 import { getWorktreeHostIdentity } from '#shared/worktree/host-qualified-identity'
 import type { Worktree } from '#shared/worktree/types'
@@ -33,74 +36,71 @@ import {
 } from '../new-workspace/type-ahead/type-ahead-combobox-styles'
 
 const NEW_WORKSPACE = 'new-workspace'
+const OTHER_WORKSPACES = 'other-workspaces'
 
 /** An issue number, a link or a branch path, rather than a name someone would type. */
 const looksLikeSource = (query: string): boolean =>
   /^[#!]|^\d+$|:\/\/|^\S+\/\S+$|^[A-Z][A-Z\d]*-\d+$/i.test(query)
 
-type Picked = 'task' | 'name' | 'host' | 'options'
+type Picked = 'task' | 'name' | 'options'
 
-const FIELD_AFTER: Record<Exclude<Picked, 'task' | 'name'>, string> = {
-  host: 'input[data-run-target-combobox-root]',
-  options: '[data-start-page-options] :is(button[role="combobox"], input, textarea)'
-}
+const OPTIONS_FIELD = '[data-start-page-options] :is(button[role="combobox"], input, textarea)'
 
 type PlacementActions = {
   onChange: (workspace: Worktree | null) => void
   onName: (name: string) => void
   /** Opens the name row on its search for issues, PRs and branches. */
   onBrowseSources: (query: string) => void
-  /** Absent where the project runs on this machine only. */
-  onChooseHost: (() => void) | undefined
   onOpenOptions: () => void
 }
 
 /** The page's "where" choice, and the way to everything else a new workspace can have. */
 export function StartPagePlacementChip({
   value,
+  lastUsed,
   workspaces,
   isGit,
-  namesWorktree,
   ...actions
 }: PlacementActions & {
   value: Worktree | null
+  lastUsed: Worktree | null
   workspaces: readonly Worktree[]
   isGit: boolean
-  /** Calls a new git workspace what it is, as New already said it starts a chat. */
-  namesWorktree: boolean
 }): React.JSX.Element {
   const t = useTranslate()
   const [open, setOpen] = useState(false)
+  const [search, setSearch] = useState('')
+  const [listsOthers, setListsOthers] = useState(false)
   const trigger = useRef<HTMLButtonElement>(null)
   // Where typing goes on once the menu has closed.
   const picked = useRef<Picked | null>(null)
-  const main = workspaces.find((row) => row.isMainWorktree) ?? null
   const nameOf = (row: Worktree): string =>
-    row === main
-      ? isGit && row.branch
-        ? t('startPage.onBranch', 'On {{branch}}', { branch: branchDisplayName(row.branch) })
-        : t('startPage.inFolder', 'In the folder')
+    row.isMainWorktree
+      ? t('startPage.projectFolder', 'Project folder')
       : row.displayName.trim() || branchDisplayName(row.branch)
-  const newWorkspace =
-    isGit && namesWorktree
-      ? t('startPage.newWorktree', 'New worktree')
-      : t('startPage.newWorkspace', 'New workspace')
-  const Icon = value === null ? FolderPlus : value === main ? House : GitBranch
+  const label = value ? nameOf(value) : t('startPage.newWorkspace', 'New workspace')
   return (
-    <Popover open={open} onOpenChange={setOpen}>
+    <Popover
+      open={open}
+      onOpenChange={(next) => {
+        if (next) {
+          setSearch('')
+          setListsOthers(false)
+        }
+        setOpen(next)
+      }}
+    >
       <PopoverTrigger asChild>
         <Button
           ref={trigger}
           type="button"
           variant="choice-chip"
           size="xs"
-          aria-label={t('startPage.where', 'Where: {{place}}', {
-            place: value ? nameOf(value) : newWorkspace
-          })}
+          aria-label={t('startPage.where', 'Where: {{place}}', { place: label })}
           className="max-w-56"
         >
-          <Icon className="size-3.5" />
-          <span className="truncate">{value ? nameOf(value) : newWorkspace}</span>
+          <PlaceIcon row={value} isGit={isGit} />
+          <span className="truncate">{label}</span>
           <ChevronDown className="size-3 opacity-60" />
         </Button>
       </PopoverTrigger>
@@ -108,6 +108,14 @@ export function StartPagePlacementChip({
         align="start"
         wheelScroll
         className="w-72"
+        onEscapeKeyDown={(event) => {
+          // One step back at a time: the search, the list of others, then the menu.
+          if (search !== '' || listsOthers) {
+            event.preventDefault()
+            setSearch('')
+            setListsOthers(search !== '' && listsOthers)
+          }
+        }}
         onCloseAutoFocus={(event) => {
           const next = picked.current
           picked.current = null
@@ -117,11 +125,11 @@ export function StartPagePlacementChip({
           event.preventDefault()
           const page = trigger.current?.closest('[data-start-page]')
           const field =
-            next === 'task'
-              ? null
-              : next === 'name'
-                ? nameInputOf(page)
-                : page?.querySelector<HTMLElement>(FIELD_AFTER[next])
+            next === 'name'
+              ? nameInputOf(page)
+              : next === 'options'
+                ? page?.querySelector<HTMLElement>(OPTIONS_FIELD)
+                : null
           if (field) {
             field.focus()
           } else {
@@ -132,11 +140,13 @@ export function StartPagePlacementChip({
         <PlacementMenu
           {...actions}
           value={value}
-          main={main}
+          lastUsed={lastUsed}
           workspaces={workspaces}
           isGit={isGit}
-          newWorkspace={newWorkspace}
-          newWorktree={isGit && namesWorktree}
+          search={search}
+          onSearch={setSearch}
+          listsOthers={listsOthers}
+          onListOthers={setListsOthers}
           nameOf={nameOf}
           leaveFor={(next) => {
             picked.current = next
@@ -148,35 +158,57 @@ export function StartPagePlacementChip({
   )
 }
 
-/** Mounted with the menu, so each opening starts without a search. */
+/** `row` is null for a new workspace. */
+function PlaceIcon({ row, isGit }: { row: Worktree | null; isGit: boolean }): React.JSX.Element {
+  const className = 'size-3.5'
+  if (row === null) {
+    return <FolderPlus className={className} />
+  }
+  if (row.isMainWorktree) {
+    return <House className={className} />
+  }
+  return isGit ? <GitBranch className={className} /> : <Folder className={className} />
+}
+
 function PlacementMenu({
   value,
-  main,
+  lastUsed,
   workspaces,
   isGit,
-  newWorkspace,
-  newWorktree,
+  search,
+  onSearch,
+  listsOthers,
+  onListOthers,
   nameOf,
   leaveFor,
   onChange,
   onName,
   onBrowseSources,
-  onChooseHost,
   onOpenOptions
 }: PlacementActions & {
   value: Worktree | null
-  main: Worktree | null
+  lastUsed: Worktree | null
   workspaces: readonly Worktree[]
   isGit: boolean
-  newWorkspace: string
-  newWorktree: boolean
+  search: string
+  onSearch: (search: string) => void
+  listsOthers: boolean
+  onListOthers: (listsOthers: boolean) => void
   nameOf: (row: Worktree) => string
   leaveFor: (next: Picked) => void
 }): React.JSX.Element {
   const t = useTranslate()
   const list = useRef<HTMLDivElement>(null)
-  const [search, setSearch] = useState('')
+  const [highlighted, setHighlighted] = useState(value?.id ?? NEW_WORKSPACE)
+  const [composing, setComposing] = useState(false)
   const query = search.trim()
+  const main = workspaces.find((row) => row.isMainWorktree) ?? null
+  // The choice made, the last one used and the project folder, each once.
+  const near = [value, lastUsed].filter(
+    (row, index, rows): row is Worktree =>
+      row !== null && row !== main && rows.indexOf(row) === index
+  )
+  const others = workspaces.filter((row) => row !== main && !near.includes(row))
   const openThreads = useUnifiedThreads((state) => state.threads)
   const threadCounts = useMemo(() => {
     const counts = new Map<string, number>()
@@ -186,49 +218,117 @@ function PlacementMenu({
     }
     return counts
   }, [openThreads])
-  const pick = (row: Worktree | null): void => {
-    leaveFor('task')
-    onChange(row)
-  }
-  const place = (row: Worktree): React.JSX.Element => {
+  const countOf = (row: Worktree): string | undefined => {
     const count = threadCounts.get(getWorktreeHostIdentity(row))
-    return (
-      <PlaceItem
-        key={row.id}
-        id={row.id}
-        icon={row === main ? <House className="size-3.5" /> : <GitBranch className="size-3.5" />}
-        title={nameOf(row)}
-        detail={
-          row === main && !query
-            ? t('startPage.inFolderHint', 'Work directly in the project folder')
-            : undefined
-        }
-        end={
-          count && row !== main
-            ? t('startPage.threadCount', '{{count}} threads', {
-                count,
-                defaultValue_one: '{{count}} thread'
-              })
-            : undefined
-        }
-        selected={value === row}
-        onSelect={() => pick(row)}
-      />
-    )
+    return count
+      ? t('startPage.threadCount', '{{count}} threads', {
+          count,
+          defaultValue_one: '{{count}} thread'
+        })
+      : undefined
+  }
+  const detailOf = (row: Worktree): string =>
+    [
+      row === lastUsed ? t('startPage.lastUsed', 'Last used') : undefined,
+      row === main
+        ? isGit && row.branch
+          ? t('startPage.onBranch', 'On {{branch}}', { branch: branchDisplayName(row.branch) })
+          : t('startPage.inFolderHint', 'Work directly in the project folder')
+        : countOf(row)
+    ]
+      .filter(Boolean)
+      .join(' · ')
+  const place = (row: Worktree, style: 'detailed' | 'plain'): React.JSX.Element => (
+    <PlaceItem
+      key={row.id}
+      id={row.id}
+      icon={<PlaceIcon row={row} isGit={isGit} />}
+      title={nameOf(row)}
+      detail={style === 'detailed' || row === main ? detailOf(row) : undefined}
+      end={style === 'plain' && row !== main ? countOf(row) : undefined}
+      selected={value === row}
+      onSelect={() => {
+        leaveFor('task')
+        onChange(row)
+      }}
+    />
+  )
+  const fresh = (
+    <PlaceItem
+      key={NEW_WORKSPACE}
+      id={NEW_WORKSPACE}
+      icon={<FolderPlus className="size-3.5" />}
+      title={t('startPage.newWorkspace', 'New workspace')}
+      detail={
+        isGit
+          ? t('startPage.newWorkspaceDetail', 'Its own branch and copy of the files')
+          : t('startPage.newFolderWorkspaceHint', 'Another set of threads and tabs on this folder')
+      }
+      selected={value === null}
+      onSelect={() => {
+        leaveFor('task')
+        onChange(null)
+      }}
+    />
+  )
+  const folder = main ? place(main, 'detailed') : null
+  const showOthers = (next: boolean): void => {
+    onListOthers(next)
+    setHighlighted(next ? (others[0]?.id ?? '') : OTHER_WORKSPACES)
   }
   return (
     // Filtered here: what a search can start comes after the workspaces it finds.
-    <Command shouldFilter={false} defaultValue={value?.id ?? NEW_WORKSPACE}>
+    <Command
+      shouldFilter={false}
+      value={highlighted}
+      onValueChange={setHighlighted}
+      className="relative"
+      onCompositionStart={() => setComposing(true)}
+      onCompositionEnd={() => setComposing(false)}
+      onKeyDownCapture={(event) => {
+        if (search !== '' || isImeOwnedKeyboardEvent(event)) {
+          return
+        }
+        if (event.key === 'ArrowRight' && !listsOthers && highlighted === OTHER_WORKSPACES) {
+          event.preventDefault()
+          showOthers(true)
+        } else if (event.key === 'ArrowLeft' && listsOthers) {
+          event.preventDefault()
+          showOthers(false)
+        }
+      }}
+    >
+      {listsOthers && query === '' ? (
+        <Button
+          type="button"
+          variant="ghost"
+          size="xs"
+          tabIndex={-1}
+          className="m-1 mb-0 h-7 justify-start gap-2 px-2 text-[13px] font-normal"
+          onMouseDown={(event) => event.preventDefault()}
+          onClick={() => showOthers(false)}
+        >
+          <ChevronLeft className="size-3.5 text-muted-foreground" />
+          {t('startPage.otherWorkspaces', 'Other workspaces')}
+        </Button>
+      ) : null}
       <CommandInput
         variant="menu"
         value={search}
         placeholder={
           isGit
             ? t('startPage.whereSearch', 'Workspace, #1234, branch or new name')
-            : t('startPage.whereSearchFolder', 'Workspace or new name')
+            : t('startPage.whereSearchFolder', 'Workspace, #1234 or new name')
         }
+        // Always there and focused, so typing in any language finds it; seen once it is used.
+        wrapperClassName={cn(
+          !listsOthers &&
+            search === '' &&
+            !composing &&
+            'pointer-events-none absolute size-px overflow-hidden border-0 p-0 opacity-0'
+        )}
         onValueChange={(next) => {
-          setSearch(next)
+          onSearch(next)
           requestAnimationFrame(() => list.current?.scrollTo({ top: 0 }))
         }}
       />
@@ -243,73 +343,43 @@ function PlacementMenu({
             }))
             .filter(({ score }) => score > 0)
             .toSorted((a, b) => b.score - a.score)
-            .map(({ row }) => place(row))}
-          newWorkspace={newWorkspace}
+            .map(({ row }) => place(row, 'plain'))}
+          isGit={isGit}
           onName={() => {
             leaveFor('task')
             onName(query)
           }}
-          onFind={
-            isGit
-              ? () => {
-                  leaveFor('name')
-                  onBrowseSources(query)
-                }
-              : undefined
-          }
+          onFind={() => {
+            leaveFor('name')
+            onBrowseSources(query)
+          }}
         />
+      ) : listsOthers ? (
+        <CommandList ref={list} className="max-h-72">
+          <CommandGroup>{others.map((row) => place(row, 'plain'))}</CommandGroup>
+        </CommandList>
       ) : (
-        <CommandList className="max-h-none overflow-visible">
-          <div ref={list} className="scrollbar-sleek max-h-64 overflow-y-auto">
-            <CommandGroup>
-              <PlaceItem
-                id={NEW_WORKSPACE}
-                icon={<FolderPlus className="size-3.5" />}
-                title={newWorkspace}
-                detail={
-                  newWorktree
-                    ? t('startPage.newWorktreeHint', 'Its own branch and copy of the files')
-                    : isGit
-                      ? t(
-                          'startPage.newWorkspaceHint',
-                          'A git worktree: its own branch and copy of the files'
-                        )
-                      : t(
-                          'startPage.newFolderWorkspaceHint',
-                          'Another set of threads and tabs on this folder'
-                        )
-                }
-                selected={value === null}
-                onSelect={() => pick(null)}
-              />
-              {main ? place(main) : null}
-            </CommandGroup>
-            {workspaces.some((row) => row !== main) ? (
-              <CommandGroup heading={t('startPage.existing', 'Existing workspaces')}>
-                {workspaces.filter((row) => row !== main).map(place)}
-              </CommandGroup>
-            ) : null}
-          </div>
-          <CommandSeparator />
-          {/* Below the scrolling part, so many workspaces never push these away. */}
+        <CommandList className="max-h-none">
           <CommandGroup>
-            {onChooseHost ? (
+            {near.map((row) => place(row, 'detailed'))}
+            {/* Last used, the project folder comes first, as any other would. */}
+            {main !== null && main === lastUsed ? [folder, fresh] : [fresh, folder]}
+          </CommandGroup>
+          <CommandSeparator />
+          <CommandGroup>
+            {others.length > 0 ? (
               <PlaceItem
-                id="run-on"
-                icon={<Monitor className="size-3.5" />}
-                title={t('startPage.runElsewhere', 'Run on another machine')}
-                selected={false}
-                onSelect={() => {
-                  leaveFor('host')
-                  onChooseHost()
-                }}
+                id={OTHER_WORKSPACES}
+                icon={isGit ? <GitBranch className="size-3.5" /> : <Folder className="size-3.5" />}
+                title={t('startPage.otherWorkspaces', 'Other workspaces')}
+                opensMore
+                onSelect={() => showOthers(true)}
               />
             ) : null}
             <PlaceItem
               id="options"
-              icon={<SlidersHorizontal className="size-3.5" />}
-              title={t('startPage.options', 'Options')}
-              selected={false}
+              icon={<FolderCog className="size-3.5" />}
+              title={t('startPage.newWorkspaceOptions', 'New workspace options')}
               onSelect={() => {
                 leaveFor('options')
                 onOpenOptions()
@@ -326,16 +396,16 @@ function SearchResults({
   list,
   query,
   places,
-  newWorkspace,
+  isGit,
   onName,
   onFind
 }: {
   list: RefObject<HTMLDivElement | null>
   query: string
   places: React.JSX.Element[]
-  newWorkspace: string
+  isGit: boolean
   onName: () => void
-  onFind: (() => void) | undefined
+  onFind: () => void
 }): React.JSX.Element {
   const t = useTranslate()
   const name = (
@@ -344,27 +414,29 @@ function SearchResults({
       id="name"
       icon={<FolderPlus className="size-3.5" />}
       title={t('startPage.namedPlace', '{{place}} “{{name}}”', {
-        place: newWorkspace,
+        place: t('startPage.newWorkspace', 'New workspace'),
         name: query
       })}
-      selected={false}
       onSelect={onName}
     />
   )
-  const find = onFind ? (
+  const find = (
     <PlaceItem
       key="find"
       id="find"
       icon={<Search className="size-3.5" />}
-      title={t('startPage.findSource', 'Find “{{query}}” in issues, PRs and branches', { query })}
-      selected={false}
+      title={
+        isGit
+          ? t('startPage.findSource', 'Find “{{query}}” in issues, PRs and branches', { query })
+          : t('startPage.findIssue', 'Find “{{query}}” in issues', { query })
+      }
       onSelect={onFind}
     />
-  ) : null
+  )
   return (
     <CommandList ref={list}>
       <CommandGroup>
-        {find && looksLikeSource(query) ? [find, ...places, name] : [...places, name, find]}
+        {looksLikeSource(query) ? [find, ...places, name] : [...places, name, find]}
       </CommandGroup>
     </CommandList>
   )
@@ -376,7 +448,8 @@ function PlaceItem({
   title,
   detail,
   end,
-  selected,
+  selected = false,
+  opensMore = false,
   onSelect
 }: {
   id: string
@@ -384,7 +457,8 @@ function PlaceItem({
   title: string
   detail?: string
   end?: string
-  selected: boolean
+  selected?: boolean
+  opensMore?: boolean
   onSelect: () => void
 }): React.JSX.Element {
   return (
@@ -399,13 +473,12 @@ function PlaceItem({
         <span className="min-w-0 flex-1">
           <span className={cn('block', PICKER_ROW_TITLE_CLASS)}>{title}</span>
           {detail ? (
-            <span className={cn('block', PICKER_ROW_SUBTITLE_CLASS, 'whitespace-normal')}>
-              {detail}
-            </span>
+            <span className={cn('block truncate', PICKER_ROW_SUBTITLE_CLASS)}>{detail}</span>
           ) : null}
         </span>
         {end ? <span className="shrink-0 text-2xs text-muted-foreground">{end}</span> : null}
         {selected ? <Check className="size-3.5 shrink-0" /> : null}
+        {opensMore ? <ChevronRight className="size-3.5 shrink-0" /> : null}
       </span>
     </CommandItem>
   )

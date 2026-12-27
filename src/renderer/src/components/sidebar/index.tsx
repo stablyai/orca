@@ -322,7 +322,6 @@ function Sidebar({
                     <>
                       {!rowsMounted || (activityInbox && sidebarBody === 'agents') ? null : (
                         <SidebarNav
-                          onOptionsOpenChange={setWorkspaceBoardMenuOpen}
                           searchAccessory={
                             bellBySearch ? (
                               <SidebarHeader
@@ -354,7 +353,6 @@ function Sidebar({
                     workspaceBoardOpen={workspaceBoardOpen}
                     workspaceBoardDragPreviewOpen={workspaceBoardDragPreviewOpen}
                     onWorkspaceBoardToggle={toggleWorkspaceBoard}
-                    onOpenBot={closeWorkspaceBoard}
                     projectScoped={false}
                   />
                 </div>

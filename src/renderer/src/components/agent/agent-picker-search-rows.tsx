@@ -33,6 +33,8 @@ export type AgentPickerChoice = {
   checked?: boolean
   /** First in a form's dropdown, over the agent rail, rather than under the card. */
   leading?: boolean
+  /** Too many to list: only a search shows it. */
+  searchOnly?: boolean
   onSelect: () => void
 }
 

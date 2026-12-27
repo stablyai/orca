@@ -107,6 +107,16 @@
   opacity: 0.6;
 }
 
+/* A narrow split keeps the machine's icon; its name is in the tooltip and comes back to type over. */
+@container (max-width: 26rem) {
+  [data-start-page-chips]
+    [data-run-target-combobox-root]:not(input):not(:focus-within)
+    > .relative {
+    flex: none;
+    width: 0;
+  }
+}
+
 [data-start-page-name] [data-workspace-name-input] {
   height: 1.75rem;
   border-color: transparent;

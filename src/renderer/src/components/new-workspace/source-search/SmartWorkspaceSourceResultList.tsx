@@ -2,13 +2,38 @@ import React from 'react'
 import { isIntegrationCredentialDecryptionError } from '../../../../../shared/secure-storage/integration-credential-errors'
 import { Button } from '@/components/ui/button'
 import { CommandGroup, CommandItem, CommandList } from '@/components/ui/command'
-import { useTranslate } from '@/i18n/use-translate'
+import { useTranslate, type Translate } from '@/i18n/use-translate'
 import { cn } from '@/lib/class-names'
 import { getSmartWorkspaceNameModes } from './smart-workspace-localized-options'
 import { translateSmartWorkspaceEmptyHint } from './smart-workspace-empty-hint'
-import { RowIcon, RowLabel } from './smart-workspace-source-row-content'
+import { RowIcon, RowLabel, RowMeta } from './smart-workspace-source-row-content'
 import type { RowEntry } from '@/lib/workspace/creation/smart-workspace-name-field-model'
 import type { WorkItemSourceSearch } from './use-work-item-source-search'
+
+const ROW_CLASS =
+  'h-8 gap-2.5 px-2 py-0 data-[selected=true]:bg-foreground/6 dark:data-[selected=true]:bg-foreground/8'
+const ROW_GROUP_CLASS =
+  'p-1.5 [&:not(:first-child)]:pt-0 [&_[cmdk-group-heading]]:px-2 [&_[cmdk-group-heading]]:pt-1.5 [&_[cmdk-group-heading]]:pb-1 [&_[cmdk-group-heading]]:text-2xs [&_[cmdk-group-heading]]:font-medium'
+
+/** The rows already come source by source, so this never changes the order the arrow keys follow. */
+function groupBySource(rows: readonly RowEntry[]): { kind: RowEntry['kind']; rows: RowEntry[] }[] {
+  const groups = new Map<RowEntry['kind'], RowEntry[]>()
+  for (const row of rows) {
+    const group = groups.get(row.kind)
+    if (group) {
+      group.push(row)
+    } else {
+      groups.set(row.kind, [row])
+    }
+  }
+  return [...groups].map(([kind, rowsOfKind]) => ({ kind, rows: rowsOfKind }))
+}
+
+function sourceGroupHeading(kind: RowEntry['kind'], t: Translate): string | undefined {
+  return kind === 'branch'
+    ? t('workspace.sourceSearch.branches', 'Branches')
+    : getSmartWorkspaceNameModes(t).find(({ id }) => id === kind)?.label
+}
 
 export function SmartWorkspaceSourceResultList({
   model,
@@ -80,6 +105,7 @@ export function SmartWorkspaceSourceResultList({
         .map(({ label }) => label)
         .join(', ')
     : ''
+  const groups = groupBySource(searchResultRows)
   const focusInput = () => returnFocusRef?.current?.focus({ preventScroll: true })
   return (
     <>
@@ -103,7 +129,7 @@ export function SmartWorkspaceSourceResultList({
       ) : null}
       <CommandList
         ref={listRef}
-        className="!max-h-none min-h-0 flex-1"
+        className="@container/sources !max-h-none min-h-0 flex-1 can-hover:[&:not(:hover)]:[scrollbar-color:transparent_transparent]"
         data-focus-behavior={focusBehavior}
       >
         {beforeResults}
@@ -118,7 +144,7 @@ export function SmartWorkspaceSourceResultList({
               value={typedTextActionRow.value}
               onSelect={() => onSelect(typedTextActionRow)}
               density="menu"
-              className="h-8 gap-2 px-2 py-0"
+              className={ROW_CLASS}
               emphasis={
                 typedTextActionRow.kind === 'use-name' ||
                 typedTextActionRow.kind === 'create-branch'
@@ -229,37 +255,44 @@ export function SmartWorkspaceSourceResultList({
                 : (emptyHint ?? translateSmartWorkspaceEmptyHint(mode))}
           </div>
         ) : searchResultRows.length > 0 ? (
-          <CommandGroup>
-            {searchResultRows.map((row) => (
-              <CommandItem
-                selection="menu"
-                key={row.value}
-                value={row.value}
-                disabled={isLinked?.(row) || isRowDisabled?.(row)}
-                onSelect={() => onSelect(row)}
-                density="menu"
-                className="h-8 gap-2 px-2 py-0"
-              >
-                <RowIcon row={row} />
-                <RowLabel
-                  row={row}
-                  jiraSite={
-                    showJiraSiteContext && row.kind === 'jira'
-                      ? (jiraConnectionStatus?.sites?.find(
-                          (site) => site.id === row.issue.siteId
-                        ) ?? null)
-                      : null
-                  }
-                  showJiraSiteContext={showJiraSiteContext}
-                />
-                {isLinked?.(row) ? (
-                  <span className="ml-auto shrink-0 text-xs text-muted-foreground">
-                    {t('workspace.links.linkedResult', 'Linked')}
-                  </span>
-                ) : null}
-              </CommandItem>
-            ))}
-          </CommandGroup>
+          groups.map(({ kind, rows }) => (
+            <CommandGroup
+              key={kind}
+              heading={groups.length > 1 ? sourceGroupHeading(kind, t) : undefined}
+              className={ROW_GROUP_CLASS}
+            >
+              {rows.map((row) => (
+                <CommandItem
+                  selection="menu"
+                  key={row.value}
+                  value={row.value}
+                  disabled={isLinked?.(row) || isRowDisabled?.(row)}
+                  onSelect={() => onSelect(row)}
+                  density="menu"
+                  className={ROW_CLASS}
+                >
+                  <RowIcon row={row} />
+                  <RowLabel
+                    row={row}
+                    jiraSite={
+                      showJiraSiteContext && row.kind === 'jira'
+                        ? (jiraConnectionStatus?.sites?.find(
+                            (site) => site.id === row.issue.siteId
+                          ) ?? null)
+                        : null
+                    }
+                    showJiraSiteContext={showJiraSiteContext}
+                  />
+                  <RowMeta row={row} />
+                  {isLinked?.(row) ? (
+                    <span className="ml-auto shrink-0 text-xs text-muted-foreground">
+                      {t('workspace.links.linkedResult', 'Linked')}
+                    </span>
+                  ) : null}
+                </CommandItem>
+              ))}
+            </CommandGroup>
+          ))
         ) : null}
       </CommandList>
     </>
