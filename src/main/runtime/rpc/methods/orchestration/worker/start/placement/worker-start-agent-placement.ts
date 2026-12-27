@@ -49,7 +49,7 @@ export type WorkerAgentPlacement = {
   reopened?: ReopenedWorker
   /** Context the fresh agent's Task carries in place of the conversation it could not reopen. */
   extraSpec?: string
-  /** True when the Windows brief pointer rode the fresh terminal's launch command line. */
+  /** The brief pointer rode the terminal's launch command line. */
   startupPromptCarried?: boolean
   /** True when the agent runs in its new worktree's startup terminal, the only one wait-for-setup wraps. */
   inStartupTerminal?: boolean
@@ -130,6 +130,7 @@ export async function placeWorkerAgent(
       terminalHandle: reopened.handle,
       structuredSession: null,
       setupReceipt: EXISTING_WORKTREE_SETUP,
+      startupPromptCarried: reopened.startupPromptCarried,
       reopened
     }
   }

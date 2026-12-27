@@ -302,7 +302,9 @@ async function failNeverReady(start: AwaitingWorkerStart): Promise<void> {
   const failed = db.workerDispatches.failWorkerStart(
     dispatchId,
     'agent_readiness',
-    `Its agent wasn't ready within ${deadlineText()}, so Orca never typed its brief.`
+    start.readiness.carriedPrompt?.agent === 'codebuddy'
+      ? `Orca couldn't confirm that CodeBuddy read its brief within ${deadlineText()}. Check the terminal before retrying.`
+      : `Its agent wasn't ready within ${deadlineText()}, so Orca never typed its brief.`
   )
   reportNeverReadyWorkerStart(db, failed, screen, (handle, type) =>
     runtime.notifyMessageArrived(handle, type)

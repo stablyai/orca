@@ -247,8 +247,10 @@ async function followUp(
   }
 }
 
-function briefsTyped({ write }: Pick<Awaited<ReturnType<typeof followUp>>, 'write'>): number {
-  return write.mock.calls.filter(([, data]) => String(data).includes('next work')).length
+function briefsTyped({ write, dispatchId }: Awaited<ReturnType<typeof followUp>>): number {
+  const brief =
+    process.platform === 'win32' ? `orchestration brief --dispatch ${dispatchId}` : 'next work'
+  return write.mock.calls.filter(([, data]) => String(data).includes(brief)).length
 }
 
 it('holds a follow-up behind an open question past the deadline, says so once, then hands it over once', async () => {

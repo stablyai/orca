@@ -27,6 +27,11 @@ import {
   type AgentLaunchRuntime
 } from '../../../../shared/agent-launch/startup/agent-launch-runtime'
 import type { SessionOptionValue } from '../../../../shared/native-chat/input/native-chat-session-options'
+import { buildWindowsDispatchBriefPointer } from '#shared/orchestration/workers/dispatch-brief-pointer'
+import {
+  resolveTerminalOrchestrationCliCommand,
+  runtimeOrchestrationCliCommand
+} from '../../orchestration/workers/launch/orchestration-cli-command'
 
 export type MobileTerminalCommandOptions = {
   command?: string
@@ -87,7 +92,10 @@ export class RuntimeMobileTerminalCommands {
   /** The `--resume` launch for a pane's recorded agent session, as the host window's cold restore builds it. */
   resolveResume(
     workspace: TerminalWorkspaceLaunchScope,
-    record: ResumableAgentSessionSource & { claudeResumeFolder?: ClaudeResumeFolder }
+    record: ResumableAgentSessionSource & {
+      claudeResumeFolder?: ClaudeResumeFolder
+      codebuddyWorkerDispatchId?: string
+    }
   ): MobileTerminalResumeCommand | null {
     const store = this.host.getStore()
     const providerSession = normalizeAgentProviderSession(record.providerSession)
@@ -138,7 +146,21 @@ export class RuntimeMobileTerminalCommands {
         })
       })
     })
-    const startupPlan = buildAgentResumeStartupPlan(resumeInputs)
+    const dispatchId = record.codebuddyWorkerDispatchId
+    const startupPlan = buildAgentResumeStartupPlan({
+      ...resumeInputs,
+      codebuddyWorkerPrompt: dispatchId
+        ? buildWindowsDispatchBriefPointer(
+            dispatchId,
+            resolveTerminalOrchestrationCliCommand({
+              connectionId: workspace.connectionId,
+              worktreeId: workspace.id,
+              isWsl: process.platform === 'win32' && resumeInputs.agentHostPlatform === 'linux',
+              runtimeCliCommand: runtimeOrchestrationCliCommand()
+            })
+          )
+        : undefined
+    })
     if (!startupPlan) {
       return null
     }

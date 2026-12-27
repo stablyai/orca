@@ -5,6 +5,24 @@ import { buildSleepingAgentLaunchConfig } from '../../agent-session/lifecycle/re
 import { tokenizeStartupCommand } from './tui-agent-startup-shell'
 import { buildAgentResumeStartupPlan } from './tui-agent-resume-startup'
 
+it('gives a resumed CodeBuddy worker its brief once and never replays it on restore', () => {
+  const resume = {
+    agent: 'codebuddy',
+    providerSession: { key: 'session_id', id: 'old-session' },
+    cmdOverrides: {},
+    platform: 'linux'
+  } as const
+  const followUp = buildAgentResumeStartupPlan({
+    ...resume,
+    codebuddyWorkerPrompt: 'Run `orca-ide orchestration brief --dispatch ctx_new`'
+  })!
+  expect(followUp.launchCommand).toBe(
+    "codebuddy '--resume' 'old-session' '--' 'Run `orca-ide orchestration brief --dispatch ctx_new`'"
+  )
+  const restored = buildAgentResumeStartupPlan({ ...resume, ...followUp.launchConfig })!
+  expect(restored.launchCommand).toBe("codebuddy '--resume' 'old-session'")
+})
+
 it.each([
   '--session-id 8c0c939d-45ed-42e0-9869-c09131cf717a',
   '--continue --fork-session --session-id=8c0c939d-45ed-42e0-9869-c09131cf717a',

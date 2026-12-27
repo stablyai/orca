@@ -71,6 +71,7 @@ export class WorkspaceAgentSessionResume {
       launchConfig?: SleepingAgentLaunchConfig | null
       /** Explicit launch model/effort to apply on resume (e.g. worker follow-up). */
       launchPreferences?: AgentLaunchPreferences
+      codebuddyWorkerDispatchId?: string
       signal?: AbortSignal
     }
   ): Promise<AgentSessionResumeResult> {
@@ -121,6 +122,7 @@ export class WorkspaceAgentSessionResume {
       mutationId: string
       launchConfig?: SleepingAgentLaunchConfig | null
       launchPreferences?: AgentLaunchPreferences
+      codebuddyWorkerDispatchId?: string
       signal?: AbortSignal
     },
     create: {
@@ -173,6 +175,7 @@ export class WorkspaceAgentSessionResume {
     try {
       resume = this.host.resolveResumeCommand(workspace, {
         ...session,
+        codebuddyWorkerDispatchId: request.codebuddyWorkerDispatchId,
         launchConfig:
           request.launchConfig === undefined
             ? record?.launchConfig

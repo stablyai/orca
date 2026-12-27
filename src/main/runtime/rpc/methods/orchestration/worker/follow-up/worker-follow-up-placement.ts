@@ -53,6 +53,7 @@ export type ReopenedWorker = {
   handle: string
   chat: boolean
   userOpened: boolean
+  startupPromptCarried?: true
   /** A reopened chat's custody identity; a resumed terminal's comes from its new pane. */
   authority?: { paneKey: string; processIncarnation: string; hostScope: string }
   /** A reopened chat's saved model and effort, which its next turn runs on. */
@@ -65,18 +66,26 @@ export async function reopenWorkerTerminal(
   worktreeId: string,
   session: WorkerResumeSession,
   dispatchId: string,
-  launchPreferences?: AgentLaunchPreferences
+  followUp?: { launchPreferences?: AgentLaunchPreferences }
 ): Promise<ReopenedWorker | null> {
+  // CodeBuddy can drop a paste while restoring. Only a new follow-up carries a brief, never an ordinary reopen.
+  const carryBrief = followUp && session.agent === 'codebuddy'
   const resumed = await mobileTerminals.resumeAgentSessionInWorkspace(worktreeId, {
     ...session,
     // Why null: without its own note the worker resumes unrecorded, never with another pane's.
     launchConfig: session.launchConfig ?? null,
-    ...(launchPreferences ? { launchPreferences } : {}),
+    ...(followUp?.launchPreferences ? { launchPreferences: followUp.launchPreferences } : {}),
+    ...(carryBrief ? { codebuddyWorkerDispatchId: dispatchId } : {}),
     // A retry of this follow-up reconciles the pane it may have started.
     mutationId: dispatchId
   })
   if (resumed.ok) {
-    return { handle: resumed.handle, chat: false, userOpened: false }
+    return {
+      handle: resumed.handle,
+      chat: false,
+      userOpened: false,
+      ...(carryBrief ? { startupPromptCarried: true } : {})
+    }
   }
   switch (resumed.reason) {
     case 'window_owns_wake':

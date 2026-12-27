@@ -76,6 +76,8 @@ export function buildAgentResumeStartupPlan(requested: {
   claudeResumeFolder?: ClaudeResumeFolder
   /** The shell typing the launch line, by name (`zsh`, `fish`); unset when unknown. */
   typedLineShell?: string
+  /** One-shot brief pointer, never part of the saved launch recipe. */
+  codebuddyWorkerPrompt?: string
 }): AgentStartupPlan | null {
   const shell = resolveStartupShell(requested.platform, requested.shell)
   const args = withoutBlockedFullAccess(requested, {
@@ -211,7 +213,9 @@ export function buildAgentResumeStartupPlan(requested: {
         command: buildAgentResumeLaunchCommand(
           args.agent,
           suppressedCommand,
-          argv,
+          args.agent === 'codebuddy' && args.codebuddyWorkerPrompt
+            ? [...argv, '--', args.codebuddyWorkerPrompt]
+            : argv,
           shell,
           args.keepForkArg
         )
