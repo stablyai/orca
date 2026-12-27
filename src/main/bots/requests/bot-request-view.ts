@@ -287,12 +287,12 @@ export function botAnswerView(
       : `${inRoom} ${ONLY_WHATS_NEW}`
     : record.purpose === 'question'
       ? owners
-        ? `Finish the job with this answer in this turn. ${TELL_OWNER}`
+        ? `Finish the job with this answer in this turn, and first correct any note of yours it proves wrong. ${TELL_OWNER}`
         : 'Finish the job with this answer.'
       : posted
         ? `${record.toBotName} already posted its answer where it was asked, so don't post it again; stay silent with ${BOT_QUIET_MARKER}.`
         : owners
-          ? `Do your next step with this answer, if you have one. ${TELL_OWNER}`
+          ? `Do your next step with this answer, if you have one, and first correct any note of yours it proves wrong. ${TELL_OWNER}`
           : record.answersRequest
             ? "Check which request this result belongs to. If it answers an outstanding question from another chat, use orca orchestration reply --id <original-question-id> --body '<answer>'. A final chat message alone does not answer agent mail."
             : `Pass this answer on to ${askersOf(record)} as your final message.`
