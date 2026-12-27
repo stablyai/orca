@@ -73,6 +73,47 @@ describe('orchestration mailbox crash recovery', () => {
     db.close()
   })
 
+  it('offers a waiting worker completion when run-use returns to an already idle terminal', async () => {
+    vi.useFakeTimers()
+    const db = new OrchestrationDb(':memory:')
+    const { runtime, write } = await createRuntime(db, { foregroundProcess: 'codex' })
+    const run = createBoundRun(db, 'First Run')
+    createBoundRun(db, 'Other Run', { rebind: true })
+    await driveToLiveIdle(runtime)
+    await vi.advanceTimersByTimeAsync(1_000)
+    const report = db.messages.insertMessage({
+      runId: run.id,
+      from: 'term_worker',
+      to: `run:${run.id}`,
+      type: 'worker_done',
+      subject: 'Finished while unbound',
+      deliveryContract: 'current_delivery'
+    })
+    runtime.notifyMessageArrived(report.to_handle, report.type)
+    await vi.advanceTimersByTimeAsync(90 * 60_000)
+    expect(pointerCount(write)).toBe(0)
+    expect(db.inbox.getMessageById(report.id)?.delivered_at).toBeNull()
+
+    const response = await new RpcDispatcher({ runtime, methods: ORCHESTRATION_METHODS }).dispatch({
+      id: 'req-resume-run',
+      authToken: 'test',
+      method: 'orchestration.runUse',
+      orchestrationContractVersion: ORCHESTRATION_CONTRACT_VERSION,
+      orchestrationCompatibilityEvidence: {
+        terminalHandle: TERMINAL_HANDLE,
+        paneKey: PANE_KEY,
+        launchToken: LAUNCH_TOKEN
+      },
+      params: { id: run.id, from: TERMINAL_HANDLE }
+    })
+    expect(response.ok).toBe(true)
+    await vi.advanceTimersByTimeAsync(10_000)
+    expect(pointerCount(write)).toBe(1)
+    expect(db.inbox.getMessageById(report.id)?.delivered_at).toBeTruthy()
+    expect((await checkBoundMailbox(runtime)).messages).toMatchObject([{ id: report.id }])
+    db.close()
+  })
+
   it('does not replay Enter when Enter was accepted before settlement', async () => {
     vi.useFakeTimers()
     const directory = mkdtempSync(join(tmpdir(), 'orca-mailbox-enter-crash-'))
