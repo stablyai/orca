@@ -191,6 +191,49 @@ export function buildWrappedLogicalLine(
   return toWrappedLogicalLine(rows, text)
 }
 
+function hasQuoteAndOnePrintedTrailingSpace(
+  line: TerminalLinkBufferLine | undefined,
+  row: HardWrappedPathFragmentRow
+): boolean {
+  const spaceColumn = row.columns[row.text.length]
+  return (
+    PATH_OPEN_QUOTE_PATTERN.test(row.text) &&
+    line?.getCell?.(spaceColumn)?.getChars?.() === ' ' &&
+    line.getCell(spaceColumn + 1)?.getChars?.() !== ' '
+  )
+}
+
+/** The first two rows joined by the space printed at the break, when a quoted path spans it. */
+function joinQuotedPathAtPrintedSpace(
+  sourceRows: { row: HardWrappedPathFragmentRow; y: number }[]
+): WrappedLogicalLine | null {
+  const [start, next] = sourceRows
+  if (!next || next.row.isWrapped) {
+    return null
+  }
+  const firstText = `${start.row.text} `
+  const text = firstText + next.row.text
+  const spansBreak = detectQuotedSpacedPathRanges(text).some(
+    ({ startIndex, endIndex }) => startIndex < start.row.text.length && endIndex > firstText.length
+  )
+  if (!spansBreak) {
+    return null
+  }
+  const spaceColumn = start.row.columns[start.row.text.length]
+  const first = {
+    ...start.row,
+    text: firstText,
+    columns: [...start.row.columns, spaceColumn + 1]
+  }
+  return toWrappedLogicalLine(
+    [
+      toWrappedLogicalRow(first, start.y, 0),
+      toWrappedLogicalRow(next.row, next.y, firstText.length)
+    ],
+    text
+  )
+}
+
 export function buildHardWrappedPathLogicalLineCandidates(
   buffer: TerminalLinkBuffer,
   bufferLineNumber: number,
@@ -213,12 +256,8 @@ export function buildHardWrappedPathLogicalLineCandidates(
     }
     const canStartWholeRow = canStartHardWrappedPath(start.text)
     const startSuffix = getHardWrappedPathSuffix(start)
-    const spaceColumn = start.columns[start.text.length]
     const canStartSpacedPath =
-      startY >= currentY - 1 &&
-      PATH_OPEN_QUOTE_PATTERN.test(start.text) &&
-      startLine?.getCell?.(spaceColumn)?.getChars?.() === ' ' &&
-      startLine.getCell(spaceColumn + 1)?.getChars?.() !== ' '
+      startY >= currentY - 1 && hasQuoteAndOnePrintedTrailingSpace(startLine, start)
     // Why: hover calls this for every terminal row; reject non-path starts
     // before translating their possible continuation rows.
     if (!canStartWholeRow && !startSuffix && !canStartSpacedPath) {
@@ -242,27 +281,10 @@ export function buildHardWrappedPathLogicalLineCandidates(
       }
     }
 
-    const next = sourceRows[1]
-    if (canStartSpacedPath && next && !next.row.isWrapped) {
-      const firstText = `${start.text} `
-      const text = firstText + next.row.text
-      const spansBreak = detectQuotedSpacedPathRanges(text).some(
-        ({ startIndex, endIndex }) => startIndex < start.text.length && endIndex > firstText.length
-      )
-      if (spansBreak) {
-        // Keep the existing join too, since TUIs can print padding after a path fragment.
-        const first = { ...start, text: firstText, columns: [...start.columns, spaceColumn + 1] }
-        candidates.push({
-          ...toWrappedLogicalLine(
-            [
-              toWrappedLogicalRow(first, startY, 0),
-              toWrappedLogicalRow(next.row, next.y, firstText.length)
-            ],
-            text
-          ),
-          linkRangeRow: bufferLineNumber
-        })
-      }
+    const spacedPath = canStartSpacedPath && joinQuotedPathAtPrintedSpace(sourceRows)
+    // Keep the existing join too, since TUIs can print padding after a path fragment.
+    if (spacedPath) {
+      candidates.push({ ...spacedPath, linkRangeRow: bufferLineNumber })
     }
 
     let lastWholeCandidateText: string | null = null
