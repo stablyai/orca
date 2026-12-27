@@ -14,15 +14,14 @@ import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { promisify } from 'node:util'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { getDefaultPersistedState } from '#shared/orca-profiles/constants'
+import type { PersistedState } from '#shared/orca-profiles/persisted-state-types'
 import type { Project } from '../../../../shared/project/project-types'
 import type { Repo } from '../../../../shared/repository/repo-types'
 import { checkWorktreeFolder } from '../../../git/worktrees/removal/worktree-git-file-link'
 import { readWorktreeLinks } from '../../../git/worktrees/removal/worktree-prune-guard'
 import { checkDistroWorktree, type DistroWorktreeCheckDeps } from './distro-worktree-move-check'
-import {
-  planDistroWorktreeMoves,
-  type DistroWorktreeMovePlanDeps
-} from './distro-worktree-move-plan'
+import { checkDistroWorktrees, planDistroWorktreeMoves } from './distro-worktree-move-plan'
 import { findCheckoutProblem, parseIndexEntries } from './windows-checkout-fit'
 
 const run = promisify(execFile)
@@ -159,6 +158,12 @@ describe.skipIf(process.platform === 'win32')('a worktree in the distro', () => 
     expect(await blocker()).toEqual({ kind: 'operation-in-progress', operation: 'bisect' })
   })
 
+  it('is not moved while it can not be told whether a sequence is paused', async () => {
+    // Unreadable for root as well, unlike a file mode.
+    await mkdir(join(repo, '.git', 'worktrees', 'feat', 'sequencer', 'todo'), { recursive: true })
+    await expect(check()).rejects.toThrow('EISDIR')
+  })
+
   it('moves a detached HEAD only while a branch or tag holds its commit', async () => {
     await git(['checkout', '-q', '--detach'], worktree)
     expect(await check()).toMatchObject({ canMove: true, branch: null })
@@ -217,6 +222,23 @@ describe.skipIf(process.platform === 'win32')('a worktree in the distro', () => 
     }
   )
 
+  it('stays with an executable file while Git compares file modes', async () => {
+    await write('run.sh', '')
+    await git(['add', 'run.sh'], worktree)
+    await git(['update-index', '--chmod=+x', 'run.sh'], worktree)
+    await git(['commit', '-qm', 'script'], worktree)
+    await git(['checkout', '-q', '--', 'run.sh'], worktree)
+    for (const change of [
+      ['core.filemode', 'true'],
+      ['--unset', 'core.filemode']
+    ]) {
+      await git(['config', ...change], repo)
+      expect(await blocker()).toEqual({ kind: 'executable-file', path: 'run.sh' })
+    }
+    await git(['config', 'core.filemode', 'false'], repo)
+    expect(await check()).toMatchObject({ canMove: true })
+  })
+
   it('stays while it is locked', async () => {
     await git(['worktree', 'lock', worktree], repo)
     expect(await blocker()).toEqual({ kind: 'locked' })
@@ -250,12 +272,14 @@ describe.skipIf(process.platform === 'win32')('a worktree in the distro', () => 
 
   describe('in the plan', () => {
     let taken: string[]
-    let planDeps: DistroWorktreeMovePlanDeps
-    const plan = () => planDistroWorktreeMoves(planDeps, { projectId: 'p', repoId: 'r' })
+    let saved: PersistedState
+    let planDeps: Parameters<typeof planDistroWorktreeMoves>[0]
+    const plan = () => planDistroWorktreeMoves(planDeps, 'p')
 
     beforeEach(async () => {
       await git(['worktree', 'add', '-q', '-b', 'two', join(root, 'other', 'feat')], repo)
       taken = []
+      saved = getDefaultPersistedState('/home/me')
       // The catalog names a drive folder; both Gits run in the fixture's.
       const drive = 'C:\\app'
       planDeps = {
@@ -279,8 +303,85 @@ describe.skipIf(process.platform === 'win32')('a worktree in the distro', () => 
         checkDistroFolder: vi.fn((_distro, path) => checkWorktreeFolder(path)),
         readWorktreeRecords: () => readWorktreeLinks(join(repo, '.git', 'worktrees')),
         newWorktreePath: (_repo, name) => `C:\\orca\\app\\${name}`,
-        isTaken: async (_repo, path) => taken.includes(path)
+        isTaken: async (_repo, path) => taken.includes(path),
+        listChats: async () => [],
+        readSavedState: () => saved
       }
+    })
+
+    it('names the chats saved for its worktrees, in any spelling of the share', async () => {
+      const share = (host: string, path: string) => `${host}${path.replaceAll('/', '\\')}`
+      const chat = (sessionId: string, id: string) => ({ sessionId, workspaceId: id, name: null })
+      const id = `r::${share('\\\\wsl.localhost\\Ubuntu', worktree)}`
+      planDeps.listChats = async () => [
+        { ...chat('open', id), name: 'Fix login' },
+        chat('closed', `r::${share('\\\\wsl$\\ubuntu', worktree)}`),
+        chat('other distro', `r::${share('\\\\wsl.localhost\\Debian', worktree)}`),
+        chat('other repo', `other::${share('\\\\wsl.localhost\\Ubuntu', worktree)}`),
+        chat('main checkout', 'r::C:\\app')
+      ]
+      saved.workspaceSession.unifiedTabs = {
+        [id]: [
+          {
+            id: 'tab',
+            entityId: 'open',
+            groupId: 'g',
+            worktreeId: id,
+            contentType: 'agent-session',
+            label: '',
+            customLabel: null,
+            color: null,
+            sortOrder: 0,
+            createdAt: 0
+          }
+        ]
+      }
+      const result = await plan()
+      expect(result.outcome === 'checked' && result.chats).toEqual([
+        { path: worktree, name: 'Fix login', isOpen: true },
+        { path: worktree, name: null, isOpen: false }
+      ])
+      planDeps.listChats = async () => {
+        throw new Error('locked')
+      }
+      expect(await plan()).toMatchObject({ outcome: 'checked', chats: null })
+    })
+
+    it('names other checkouts Orca knows inside a folder', async () => {
+      const share = (path: string) => `\\\\wsl.localhost\\Ubuntu${path.replaceAll('/', '\\')}`
+      saved.repos = [`${worktree}/vendor/lib`, `${worktree}-2`].map((path) => ({
+        ...folder,
+        id: path,
+        path: share(path)
+      }))
+      expect(await plan()).toMatchObject({ nestedCheckouts: [`${worktree}/vendor/lib`] })
+    })
+
+    it('checks every repo of the project, each for a folder of its own', async () => {
+      planDeps.getProjects = () => [{ ...project, sourceRepoIds: ['r', 'r2'] }]
+      planDeps.getRepos = () => ['r', 'r2'].map((id) => ({ ...folder, id, path: `C:\\${id}` }))
+      planDeps.runWindowsGit = (args, cwd) => git(args, cwd.startsWith('C:') ? repo : cwd)
+      const result = await plan()
+      expect(
+        result.outcome === 'checked' &&
+          new Set(result.worktrees.map((entry) => entry.canMove && entry.targetPath)).size
+      ).toBe(4)
+    })
+
+    it('checks a worktree once for two repos on the same Git folder', async () => {
+      planDeps.getProjects = () => [{ ...project, sourceRepoIds: ['linked', 'r'] }]
+      planDeps.getRepos = () => ['linked', 'r'].map((id) => ({ ...folder, id, path: `C:\\${id}` }))
+      planDeps.runWindowsGit = async (args, cwd) =>
+        args.includes('--git-common-dir')
+          ? 'C:\\r\\.git\n'
+          : git(args, cwd.startsWith('C:') ? repo : cwd)
+      const checks = await checkDistroWorktrees(planDeps, 'p')
+      const found = checks.outcome === 'checked' ? checks.worktrees : []
+      expect(found.map(({ repoIds }) => repoIds)).toEqual([
+        ['linked', 'r'],
+        ['linked', 'r']
+      ])
+      expect(new Set(found.map(({ check }) => check.path)).size).toBe(2)
     })
 
     it('leaves out a worktree the distro reaches on a Windows drive', async () => {
@@ -323,6 +424,16 @@ describe.skipIf(process.platform === 'win32')('a worktree in the distro', () => 
       expect(await plan()).toEqual({ outcome: 'records-unreadable' })
     })
 
+    it.each([
+      ['2.32.1.windows.1', { outcome: 'windows-git-too-old', version: '2.32.1.windows.1' }],
+      ['2.33.0.windows.1', { outcome: 'checked' }]
+    ])('says before the move whether Git for Windows %s can make it', async (version, expected) => {
+      const { runWindowsGit } = planDeps
+      planDeps.runWindowsGit = async (args, cwd) =>
+        args[0] === '--version' ? `git version ${version}\n` : runWindowsGit(args, cwd)
+      expect(await plan()).toMatchObject(expected)
+    })
+
     it('stays when new worktrees of the project do not go to a Windows drive', async () => {
       planDeps.newWorktreePath = (_repo, name) => `\\\\server\\share\\${name}`
       const result = await plan()
@@ -339,6 +450,30 @@ describe.skipIf(process.platform === 'win32')('a worktree in the distro', () => 
           result.worktrees.map((entry) => entry.canMove && entry.targetPath).toSorted()
       ).toEqual(['C:\\orca\\app\\feat-2', 'C:\\orca\\app\\feat-3'])
       expect(await readdir(root)).not.toContain('orca')
+    })
+
+    it('checks one worktree again for the folder it was confirmed with', async () => {
+      const again = async (targetPath: string) => {
+        const confirmed = new Map([[worktree, targetPath]])
+        const result = await checkDistroWorktrees(planDeps, 'p', confirmed, worktree)
+        return result.outcome === 'checked' ? result : null
+      }
+      const second = 'C:\\orca\\app\\feat-2'
+      const free = await again(second)
+      expect(free?.worktrees).toMatchObject([
+        {
+          entry: join(repo, '.git', 'worktrees', 'feat'),
+          check: { path: worktree, canMove: true, targetPath: second }
+        }
+      ])
+      expect(free?.recordedPaths).toHaveLength(2)
+      taken = [second]
+      expect((await again(second))?.worktrees).toMatchObject([
+        { check: { blocker: { kind: 'no-free-folder' } } }
+      ])
+      expect((await again('C:\\elsewhere\\feat'))?.worktrees).toMatchObject([
+        { check: { blocker: { kind: 'no-free-folder' } } }
+      ])
     })
 
     it.each(['stopped', 'unverifiable'] as const)(
@@ -381,8 +516,13 @@ describe.skipIf(process.platform === 'win32')('a worktree in the distro', () => 
 describe('what Git for Windows can check out', () => {
   const entries = (...rows: string[]) =>
     parseIndexEntries(rows.map((row) => `H ${row.replace(' ', ' 0123 0\t')}\0`).join(''))
-  const problem = (rows: string[], able: { longPaths?: boolean; symlinks?: boolean } = {}) =>
-    findCheckoutProblem(entries(...rows), TARGET, { longPaths: false, symlinks: false, ...able })
+  const problem = (rows: string[], able: Partial<Parameters<typeof findCheckoutProblem>[2]> = {}) =>
+    findCheckoutProblem(entries(...rows), TARGET, {
+      longPaths: false,
+      symlinks: false,
+      fileModes: false,
+      ...able
+    })
 
   it.each(['aux', 'src/NUL.txt', 'src/com1/x', 'ends.', 'ends /x', 'a:b', 'a\\b', 'what?'])(
     'not the name %j',
