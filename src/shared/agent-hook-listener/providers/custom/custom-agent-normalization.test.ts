@@ -47,4 +47,21 @@ describe('custom agent reports', () => {
     expect(row?.payload.agentType).toBe('agent-b')
     expect(row?.payload.prompt).toBe('')
   })
+
+  it('do not keep the previous agent prompt when the new identity reports a harness-injected prompt', () => {
+    const { send } = openPane()
+    send('custom', {
+      hook_event_name: 'UserPromptSubmit',
+      custom_agent_id: 'agent-a',
+      prompt: 'agent a prompt'
+    })
+    send('custom', { hook_event_name: 'Stop', custom_agent_id: 'agent-a' })
+    const row = send('custom', {
+      hook_event_name: 'PermissionRequest',
+      custom_agent_id: 'agent-b',
+      prompt: '<bash-input>ls</bash-input>'
+    })
+    expect(row?.payload.agentType).toBe('agent-b')
+    expect(row?.payload.prompt).toBe('')
+  })
 })

@@ -93,6 +93,10 @@ export function normalizeCompatibleLifecycleEvent(
     (eventName === 'Notification' && stateName === 'done')
       ? previousDoneVerdict(state, paneKey, source)
       : {}
+  // Why: a harness-injected prompt keeps the cached one, which belongs to the previous identity.
+  if (newIdentity) {
+    state.lastPromptByPaneKey.delete(paneKey)
+  }
   return normalizeAgentStatusPayload({
     state: stateName,
     agentType: source,
