@@ -12,7 +12,6 @@ import { useThreadsEngine } from '../use-threads-engine'
 import { unifiedSidebarView } from '#shared/settings/unified-sidebar-view'
 import { plainTerminalThreads } from './plain-terminal-threads'
 import { isThreadRunning } from './thread-archive-rule'
-import { shownThreadTitle } from './thread-list-title'
 import { useUnarchiveReopened } from './use-unarchive-reopened'
 import {
   NO_UNIFIED_THREADS,
@@ -111,7 +110,6 @@ export default function UnifiedThreadsHost({ onOpen }: { onOpen: () => void }): 
     const setArchived = async (paneKey: string, done: boolean): Promise<boolean> => {
       const { records, canEdit, setDone } = latest.current.history
       const record = records.get(paneKey)
-      // A toast's Undo outlives the profile it was shown in.
       return latest.current.profile !== profile ||
         !record ||
         record.pendingClose ||
@@ -136,24 +134,9 @@ export default function UnifiedThreadsHost({ onOpen }: { onOpen: () => void }): 
           )
           return
         }
-        const record = latest.current.history.records.get(paneKey)
         void setArchived(paneKey, true).then((saved) => {
           if (saved && latest.current.profile === profile) {
             appStoreActions.acknowledgeAgents([paneKey], undefined, 'explicit')
-            toast(t('threads.archivedToast', 'Thread archived'), {
-              description: record && shownThreadTitle(record.title, t),
-              action: {
-                label: t('common.undo', 'Undo'),
-                onClick: () => {
-                  // Once its tab closes or runs another thread, only its saved row has this one.
-                  const open = latest.current.history.records.get(paneKey)
-                  void setArchived(
-                    !record || open?.key === record.key ? paneKey : `history:${record.key}`,
-                    false
-                  )
-                }
-              }
-            })
           }
         })
       }

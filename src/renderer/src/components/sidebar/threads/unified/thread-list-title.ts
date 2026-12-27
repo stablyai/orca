@@ -10,7 +10,7 @@ export function threadListTitle(title: string, t: Translate): string {
     : title.trim()
 }
 
-/** For dialogs and toasts, which either sidebar view can open. */
+/** The delete dialog can open from either sidebar view. */
 export function shownThreadTitle(title: string, t: Translate): string {
   return !isSecondaryAppWindow() && showsThreadListOnly(useAppStore.getState().settings)
     ? threadListTitle(title, t)
