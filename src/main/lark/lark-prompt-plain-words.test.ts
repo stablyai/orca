@@ -106,3 +106,23 @@ describe('what an agent or a tool wrote on a Feishu/Lark prompt', () => {
     }
   })
 })
+
+it('shows on a Feishu/Lark card the rule Always allow saves and its file', async () => {
+  const suggestions: PermissionUpdate[] = [
+    {
+      type: 'addRules',
+      rules: [{ toolName: 'Bash', ruleContent: 'npm test:*' }],
+      behavior: 'allow',
+      destination: 'localSettings'
+    }
+  ]
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: only the fields the approval item reads.
+  const item = claudeApprovalItem({ toolName: 'Bash', input: {}, suggestions } as Parameters<
+    typeof claudeApprovalItem
+  >[0])
+  const options = item.options.map(({ id, label, description }) => ({ id, label, description }))
+  const [card] = await sentFor({ kind: 'approval', promptId: 'p_1', tool: 'Bash', options })
+  expect(visible(readString(card!.content, 'body', 'elements', 0, 'content'))).toContain(
+    'Saves allow Bash(npm test:*) to .claude/settings.local.json'
+  )
+})

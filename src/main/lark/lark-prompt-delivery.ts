@@ -73,9 +73,12 @@ export async function postLarkPromptCard(
           return fillLarkWords(approve, { tool: truncateUtf8(prompt.tool, room) })
         })
       : (prompt.header ?? larkCardText((words) => words.question))
+  // Buttons carry only a label, so what a choice does (such as the rule Always allow saves) goes here.
   const body =
     prompt.kind === 'approval'
-      ? (prompt.summary ?? '')
+      ? [prompt.summary, ...prompt.options.map((option) => option.description)]
+          .filter(Boolean)
+          .join('\n\n')
       : (await larkMentionText(client, target, prompt.question)).plain
   const card = buildPromptCard({
     promptId: prompt.promptId,
