@@ -48,7 +48,7 @@ const errs = `${OUT}/console-errors.txt`
 export async function start() {
   const n = ++app.launches; fs.rmSync(`${UD}/DevToolsActivePort`, { force: true })
   const fd = fs.openSync(`${OUT}/app-${n}.log`, 'w'), t = Date.now()
-  app.child = spawn(APP, ['--ozone-platform=x11', '--disable-gpu', '--remote-debugging-port=0', '--password-store=basic'], { detached: true, stdio: ['ignore', fd, fd], cwd: HOME, env: { HOME, PATH: '/usr/local/bin:/usr/bin:/bin', LANG: 'en_US.UTF-8', SHELL: '/bin/bash', USER: process.env.USER, DISPLAY: process.env.DISPLAY, XDG_RUNTIME_DIR: `${HOME}/run`, ORCA_BACKGROUND_LAUNCH: '1', ORCA_TELEMETRY_DISABLED: '1', DO_NOT_TRACK: '1', ORCA_BUN_LINUX_SERVER_URL: 'http://127.0.0.1:18080/orca-server-bun-linux-x64.tar.zst' } })
+  app.child = spawn(APP, ['--ozone-platform=x11', '--disable-gpu', '--disable-gpu-compositing', '--disable-dev-shm-usage', '--in-process-gpu', '--remote-debugging-port=0', '--password-store=basic'], { detached: true, stdio: ['ignore', fd, fd], cwd: HOME, env: { HOME, PATH: '/usr/local/bin:/usr/bin:/bin', LANG: 'en_US.UTF-8', SHELL: '/bin/bash', USER: process.env.USER, DISPLAY: process.env.DISPLAY, XDG_RUNTIME_DIR: `${HOME}/run`, ORCA_BACKGROUND_LAUNCH: '1', ORCA_TELEMETRY_DISABLED: '1', DO_NOT_TRACK: '1', ORCA_BUN_LINUX_SERVER_URL: 'http://127.0.0.1:18080/orca-server-bun-linux-x64.tar.zst' } })
   app.child.on('exit', (c, s) => log(`app ${n} exited`, c, s))
   await attach(); log(`app started in ${Date.now() - t} ms`)
 }
@@ -57,6 +57,8 @@ export async function attach() {
   app.browser = await until('CDP', () => chromium.connectOverCDP(`http://127.0.0.1:${port}`), 30000, 1000)
   app.page = await until('main window', async () => { for (const p of app.browser.contexts().flatMap((c) => c.pages())) if (await p.evaluate(() => typeof window.api?.settings?.get === 'function' && !!document.querySelector('#root')?.children.length).catch(() => false)) return p }, 60000, 500)
   app.page.setDefaultTimeout(15000)
+  await app.page.setViewportSize({ width: 1600, height: 1000 }).catch((e) => log('viewport', e.message.slice(0, 200)))
+  log('window', await app.page.evaluate(() => [innerWidth, innerHeight, document.visibilityState, document.hasFocus()]))
   app.page.on('console', (m) => { if (m.type() === 'error' || m.type() === 'warning') fs.appendFileSync(errs, `[${app.launches}] ${m.type()} ${m.text().slice(0, 500)}\n`) })
   app.page.on('pageerror', (e) => fs.appendFileSync(errs, `[${app.launches}] PAGEERROR ${String(e.stack ?? e).slice(0, 800)}\n`))
 }
@@ -70,11 +72,15 @@ export async function rpc(sel, method, params = {}, timeoutMs = 30000) { const r
 
 export const results = []
 const only = process.env.ONLY ? new RegExp(process.env.ONLY) : null
-export async function shot(name) { await app.page?.screenshot({ path: `${OUT}/${name}.png`, timeout: 10000, animations: 'allow', caret: 'initial' }).catch((e) => log('no screenshot', e.message.slice(0, 100))); const a = await app.page?.locator('body').ariaSnapshot({ timeout: 5000 }).catch(() => ''); fs.writeFileSync(`${OUT}/${name}.aria.txt`, a ?? '') }
+export async function shot(name) {
+  if (!app.page) return
+  try { const c = await app.page.context().newCDPSession(app.page); const { data } = await Promise.race([c.send('Page.captureScreenshot', { format: 'png' }), sleep(8000).then(() => { throw new Error('took over 8 s') })]); fs.writeFileSync(`${OUT}/${name}.png`, Buffer.from(data, 'base64')); await c.detach() } catch (e) { log('no screenshot', e.message.slice(0, 100)) }
+  fs.writeFileSync(`${OUT}/${name}.aria.txt`, (await app.page.locator('body').ariaSnapshot({ timeout: 5000 }).catch(() => '')) ?? '')
+}
 export async function step(name, f, { fatal = false } = {}) {
   if (only && !only.test(name) && !fatal) return
   const t = Date.now(), r = { step: name, ok: false, notes: {} }; log(`--- ${name}`)
-  try { await f(r.notes); r.ok = true } catch (e) { r.error = String(e.message ?? e).slice(0, 900) }
+  try { await f(r.notes); r.ok = true } catch (e) { r.error = String(e.message ?? e).replace(/class=\"[^\"]*\"/g, '').slice(0, 1500) }
   r.ms = Date.now() - t; results.push(r); log(r.ok ? 'PASS' : 'FAIL', name, `${r.ms} ms`, r.notes, r.error ?? '')
   await shot(`${String(results.length).padStart(2, '0')}-${name.replace(/[^a-z0-9]+/gi, '-').slice(0, 50)}${r.ok ? '' : '-FAIL'}`)
   fs.writeFileSync(`${OUT}/results.json`, JSON.stringify({ mode: MODE, results }, null, 1))
