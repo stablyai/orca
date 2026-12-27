@@ -16,7 +16,7 @@ import type { TuiAgent } from '../../shared/agent-launch/catalog/tui-agent'
 import type { SetupTrustMismatch } from '../../shared/worktree/create-types'
 import type { AgentLaunchParams } from '../../shared/rpc-contract/agent-launch/agent-launch-params'
 import { toAgentLaunchPreferences } from '../../shared/agent-launch/choices/agent-launch-preferences'
-import { terminalModelLaunchRefusal } from '../../shared/agent-launch/choices/agent-launch-model-preferences'
+import { terminalModelLaunchRefusal } from '#shared/agent-launch/choices/agent-launch-model-preferences'
 import { OrchestrationError } from '../runtime/orchestration/orchestration-error'
 import { assertOpenCodeModelLaunchPreferencesAbsent } from '../opencode/model-launch/opencode-model-startup-plan'
 

@@ -132,26 +132,29 @@ export async function deliverWorkerDispatchPreamble(args: {
       from: workerTaskSource(args),
       ...(args.readinessTimeoutMs === undefined ? {} : { budgetMs: args.readinessTimeoutMs })
     })
+    if (delivery !== 'pending' && delivery.state === 'accepted') {
+      return {
+        structuredTurnStart: { verdict: 'observed', acceptedMessageId: delivery.clientMessageId }
+      }
+    }
     return {
       structuredTurnStart:
-        delivery === 'accepted'
-          ? { verdict: 'observed' }
-          : delivery !== 'pending'
-            ? {
-                verdict: 'unobserved',
-                agentStarting: delivery,
-                reason:
-                  "The worker's agent hasn't finished starting. Orca holds the task and hands it " +
-                  `over once the agent is up. If the start fails, or the agent isn't up within ${agentStartCeilingText()}, ` +
-                  'Orca sends an error report.'
-              }
-            : {
-                verdict: 'unobserved',
-                reason:
-                  'The dispatch preamble was accepted, but the agent had not started to take it. It ' +
-                  'is delivered when the agent starts; if the worker then reports, this Dispatch ' +
-                  'settles normally.'
-              }
+        delivery !== 'pending'
+          ? {
+              verdict: 'unobserved',
+              agentStarting: delivery,
+              reason:
+                "The worker's agent hasn't finished starting. Orca holds the task and hands it " +
+                `over once the agent is up. If the start fails, or the agent isn't up within ${agentStartCeilingText()}, ` +
+                'Orca sends an error report.'
+            }
+          : {
+              verdict: 'unobserved',
+              reason:
+                'The dispatch preamble was accepted, but the agent had not started to take it. It ' +
+                'is delivered when the agent starts; if the worker then reports, this Dispatch ' +
+                'settles normally.'
+            }
     }
   }
   // A shell back at its prompt also reads as ready, so the brief needs the agent found in front.

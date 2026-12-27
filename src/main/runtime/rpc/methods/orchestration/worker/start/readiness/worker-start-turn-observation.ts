@@ -14,6 +14,8 @@ export type WorkerTurnStartObservation = {
   reason?: string
   /** Held as a card in a chat's queue; it runs when the chat's current turn ends. */
   queued?: boolean
+  /** The structured worker's accepted brief. */
+  acceptedMessageId?: string
   /** Held by a structured worker whose agent is still starting; handed over when it attaches. */
   agentStarting?: { clientMessageId: string }
 }

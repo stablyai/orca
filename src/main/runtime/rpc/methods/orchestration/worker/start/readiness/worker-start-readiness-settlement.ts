@@ -1,4 +1,7 @@
-import { recordWorkerLaunchObservation } from '../../../../../../orchestration/workers/launch/worker-launch-observation'
+import {
+  logWorkerLaunchObservationFailure,
+  recordWorkerLaunchObservation
+} from '../../../../../../orchestration/workers/launch/worker-launch-observation'
 import { workerSelection } from '../../../../../../../../shared/orchestration/workers/worker-settings'
 import {
   AGENT_PROMPT_EFFECT_TIMEOUT_MS,
@@ -156,10 +159,14 @@ export async function deliverAndSettleWorkerStartReadiness(args: {
     effects
   })
   const launch =
-    structuredSession &&
-    args.launchReceipt.requested.agent === 'hermes' &&
-    turnStart.verdict === 'observed'
-      ? await observedWorkerLaunch(db, args.dispatchId, structuredSession, args.launchReceipt)
+    structuredSession && turnStart.acceptedMessageId
+      ? observedWorkerLaunch(
+          db,
+          args.dispatchId,
+          structuredSession,
+          turnStart.acceptedMessageId,
+          args.launchReceipt
+        )
       : args.launchReceipt
   // A worker report can settle the dispatch while turn observation is outstanding.
   const currentWorker = db.workerDispatches.getWorkerDispatch(args.dispatchId)
@@ -278,37 +285,37 @@ export async function deliverAndSettleWorkerStartReadiness(args: {
   }
 }
 
-/** A Hermes launch stays pending until its accepted task has a live ACP selection. */
-async function observedWorkerLaunch(
+function observedWorkerLaunch(
   db: OrchestrationDb,
   dispatchId: string,
   session: NonNullable<StructuredSession>,
+  clientMessageId: string,
   receipt: OrchestrationWorkerLaunchReceipt
-): Promise<OrchestrationWorkerLaunchReceipt> {
+): OrchestrationWorkerLaunchReceipt {
   const { requested } = receipt
   if (requested.agent !== 'hermes' || !requested.model) {
     return receipt
   }
-  const { host, identity, fence } = session
-  const live = await host.deps.adapter
-    .readOptions?.({ sessionId: identity.sessionId, fence })
-    .catch(() => undefined)
-  const current = live?.current
-  if (
-    !current?.model ||
-    !current.confirmed?.includes('model') ||
-    (current.model !== requested.model && !current.model.endsWith(`:${requested.model}`)) ||
-    (requested.effort &&
-      (current.effort !== requested.effort || !current.confirmed.includes('effort')))
-  ) {
+  let confirmed: Readonly<Record<string, string>> | undefined
+  try {
+    confirmed = session.host.deps.adapter.readTaskOptions?.({
+      sessionId: session.identity.sessionId,
+      dispatchId,
+      clientMessageId
+    })
+  } catch (error) {
+    logWorkerLaunchObservationFailure(error)
+    return receipt
+  }
+  if (!confirmed?.model || (requested.effort && confirmed.effort !== requested.effort)) {
     return receipt
   }
   const launch = {
     ...receipt,
     effective: {
       agent: requested.agent,
-      model: current.model,
-      effort: current.confirmed.includes('effort') ? (current.effort ?? null) : null
+      model: confirmed.model,
+      effort: confirmed.effort ?? null
     }
   }
   recordWorkerLaunchObservation(db, dispatchId, launch)
@@ -349,17 +356,22 @@ async function confirmHeldBrief(
     const dispatch = db.dispatches.getDispatchContextById(dispatchId)
     if (
       submission?.dispatchState === 'accepted' &&
+      submission.clientMessageId === clientMessageId &&
       dispatch?.assignee_handle === identity.handle &&
       !dispatch.capability_revoked_at &&
       db.workerStops.isDispatchProcessCurrent({
         dispatchId,
         paneKey: identity.paneKey,
         processIncarnation: identity.processIncarnation
-      }) &&
-      db.workerDispatches.getWorkerDispatch(dispatchId)?.stage === WORKER_AGENT_STARTING_STAGE
+      })
     ) {
-      confirmUnknownWorkerStart(db, dispatchId)
-      await observedWorkerLaunch(db, dispatchId, session, receipt)
+      const worker = db.workerDispatches.getWorkerDispatch(dispatchId)
+      if (worker?.stage === WORKER_AGENT_STARTING_STAGE) {
+        confirmUnknownWorkerStart(db, dispatchId)
+      } else if (worker?.state !== 'ready') {
+        return
+      }
+      observedWorkerLaunch(db, dispatchId, session, clientMessageId, receipt)
     }
   } catch (error) {
     console.warn('[orchestration] observing a held worker brief failed', dispatchId, error)

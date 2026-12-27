@@ -189,6 +189,14 @@ export class AcpStructuredSessionAdapter implements SessionAdapter {
         if (fresh) {
           adoptSentAcpMode(session.options)
         }
+        const task = input.body.from?.orchestration
+        if (ranOptions && task?.message === 'task') {
+          session.admittedTask = {
+            dispatchId: task.dispatchId,
+            clientMessageId: input.clientMessageId,
+            options: ranOptions
+          }
+        }
         this.children.staleModels.admitted(sessionId, session.options)
       })
       const outcome = await admitAcpDispatch(
@@ -284,6 +292,14 @@ export class AcpStructuredSessionAdapter implements SessionAdapter {
 
   canSetOptionWhileIdle = (input: SetOptionInput): boolean =>
     childState.canSetAcpOptionWhileIdle(this.children.sessions.get(input.sessionId), input)
+
+  readTaskOptions: NonNullable<SessionAdapter['readTaskOptions']> = (input) => {
+    const session = this.session(input.sessionId)
+    const task = childState.isAcpReadySession(session) ? session.admittedTask : undefined
+    return task?.dispatchId === input.dispatchId && task.clientMessageId === input.clientMessageId
+      ? task.options
+      : undefined
+  }
 
   readOptions = async (input: { sessionId: string; fence: number }) =>
     readAcpLiveOptions(this.live(input.sessionId))

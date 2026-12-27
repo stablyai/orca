@@ -269,7 +269,7 @@ export async function sendStructuredWorkerPreamble(args: {
   from: AgentMessageSource
   /** The worker start's readiness budget, which the agent's start counts against. */
   budgetMs?: number
-}): Promise<'accepted' | 'pending' | { state: 'starting'; clientMessageId: string }> {
+}): Promise<'pending' | { state: 'accepted' | 'starting'; clientMessageId: string }> {
   if (args.host.deps.store.selectWritableRecord(args.sessionId).kind === 'missing') {
     throw new Error('The structured worker session has no durable record to dispatch into.')
   }
@@ -296,9 +296,14 @@ export async function sendStructuredWorkerPreamble(args: {
   if (outcome.kind === 'refused') {
     throw new Error(`The dispatch preamble was refused: ${outcome.refusal.message}`)
   }
-  const state = outcome.kind === 'queued' ? 'pending' : preambleDispatchState(outcome.submission)
-  const starting = state === 'pending' && args.host.reads.agentStarting(args.sessionId)
-  return starting ? { state: 'starting', clientMessageId: outcome.clientMessageId } : state
+  const submission = outcome.kind === 'sent' ? outcome.submission : undefined
+  const clientMessageId = submission?.clientMessageId ?? outcome.clientMessageId
+  if (outcome.kind === 'sent' && preambleDispatchState(submission) === 'accepted') {
+    return { state: 'accepted', clientMessageId }
+  }
+  return args.host.reads.agentStarting(args.sessionId)
+    ? { state: 'starting', clientMessageId }
+    : 'pending'
 }
 
 /** A sent preamble's verdict: acknowledged, or held for its agent; anything else throws. */

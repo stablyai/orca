@@ -327,6 +327,12 @@ export type StructuredAgentSessionAdapter = AdapterControls & {
     sessionId: string,
     options: Readonly<Record<string, string>>
   ): StructuredAgentSessionOptionProjection | undefined
+  /** Options confirmed at admission for this exact task, independent of later picker changes. */
+  readTaskOptions?(input: {
+    sessionId: string
+    dispatchId: string
+    clientMessageId: string
+  }): Readonly<Record<string, string>> | undefined
   /** Memory projection only; optional native observations belong to provider activity. */
   readOptions?(input: {
     sessionId: string

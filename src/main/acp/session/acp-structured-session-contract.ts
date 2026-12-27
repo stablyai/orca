@@ -42,6 +42,11 @@ export type AcpStructuredSession = {
   prompts: AcpStructuredPrompts
   options: AcpStructuredOptions
   turns: AcpStructuredTurns
+  admittedTask?: {
+    dispatchId: string
+    clientMessageId: string
+    options: Readonly<Record<string, string>>
+  }
   closeRequested: boolean
   /** Why Orca stopped this agent after its own failure (stream loss, a refused journal write). */
   failureClose: string | null
