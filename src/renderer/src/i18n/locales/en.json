@@ -8693,6 +8693,7 @@
           "placementsChecked_other": "{{count}} placements checked."
         },
         "SkillInstallTargetFields": {
+          "wslHost": "{{distro}} host",
           "8e6a972229": "No workspaces are known on this machine.",
           "7a366323e7": "Folder",
           "d628c416a2": "Git worktree",
