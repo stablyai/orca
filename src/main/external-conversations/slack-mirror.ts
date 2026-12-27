@@ -84,6 +84,14 @@ export class SlackMirror extends SlackMirrorLinks {
     return mirroringCloud(this.deps.cloud())
   }
 
+  private currentThread(linked: LinkedConversation): LinkedConversation | null {
+    const current = this.linkOfSession(linked.link.sessionId)
+    return current?.link.externalId === linked.link.externalId &&
+      current.link.bot?.botId === linked.link.bot?.botId
+      ? current
+      : null
+  }
+
   private caller(cloud: SlackMirrorCloud, botId: string): SlackMirrorCall {
     return { cloud, botId, signal: this.deps.signal, random: this.deps.random ?? Math.random }
   }
@@ -185,12 +193,17 @@ export class SlackMirror extends SlackMirrorLinks {
     }
     const body = await this.deps.readMessage(sessionId, itemId)
     // Read again after the wait: the link may have changed meanwhile (a mute), and is written whole.
-    const current = this.linkOfSession(sessionId)
-    if (!body || !current) {
+    const current = this.currentThread(linked)
+    if (
+      !body ||
+      !isPersonsMessage(body) ||
+      current?.link.mirrorPosts?.[itemId]?.state !== 'failed' ||
+      !slackMirrorMayPost({ ...current.link, mirror: true })
+    ) {
       return false
     }
     this.record(current, itemId, { state: 'posting', at: Date.now() })
-    await this.postOnce(sessionId, itemId, clientMessageId, body)
+    await this.postOnce(sessionId, itemId, clientMessageId, body, true)
     return true
   }
 
@@ -224,7 +237,7 @@ export class SlackMirror extends SlackMirrorLinks {
     if (!sent.ok && sent.error !== 'not_found' && sent.error !== 'deleted') {
       return false
     }
-    const current = this.linkOfSession(sessionId)
+    const current = this.currentThread(linked)
     if (current) {
       this.record(current, itemId, null)
     }
@@ -260,7 +273,7 @@ export class SlackMirror extends SlackMirrorLinks {
       this.caller(cloud, linked.link.bot.botId),
       linked.link.externalId
     )
-    const current = this.linkOfSession(sessionId)
+    const current = this.currentThread(linked)
     if (!read || !current) {
       return read
     }
@@ -284,18 +297,23 @@ export class SlackMirror extends SlackMirrorLinks {
     sessionId: string,
     itemId: string,
     clientMessageId: string,
-    body: AgentJournalMessageItem
+    body: AgentJournalMessageItem,
+    retrying = false
   ): Promise<void> {
     const linked = this.linkOfSession(sessionId)
     if (linked && !linked.link.mirrorChosen && linked.link.mirrorExternal === undefined) {
       await nullIfThrown(() => this.status(sessionId))
     }
-    const current = this.linkOfSession(sessionId)
-    if (current && slackMirrorPosts(current.link)) {
+    const current = linked && this.currentThread(linked)
+    if (!current) {
+      return
+    }
+    const gate = retrying ? { ...current.link, mirror: true } : current.link
+    if (slackMirrorPosts(gate)) {
       await this.post(sessionId, itemId, clientMessageId, body)
-    } else if (current && slackMirrorMayPost(current.link)) {
+    } else if (retrying || slackMirrorMayPost(gate)) {
       this.failed(current, itemId, 'status_unknown')
-    } else if (current) {
+    } else {
       this.settled(current, itemId, null)
     }
   }
@@ -321,7 +339,7 @@ export class SlackMirror extends SlackMirrorLinks {
             })
           )
         : null
-    const current = this.linkOfSession(sessionId)
+    const current = linked && this.currentThread(linked)
     if (!current) {
       return
     }
