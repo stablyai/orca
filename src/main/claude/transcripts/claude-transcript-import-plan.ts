@@ -140,7 +140,11 @@ export function createClaudeTranscriptImportPlan(input: {
     fallbackIdPrefix: `history:${input.providerSessionId}`,
     ...(input.externalAuth ? { externalAuth: input.externalAuth } : {})
   })
+  /** The current turn's calls still waiting for a result. */
+  const openCalls = new Set<string>()
+  let openCallsMessageId: string | null = null
   const idle = (observedAt = workAt) => {
+    openCalls.clear()
     workAt = observedAt
     idleClaudeJournalTurn(translator, input.sessionId, input.providerSessionId, observedAt)
     historicalScope = null
@@ -190,15 +194,29 @@ export function createClaudeTranscriptImportPlan(input: {
           matchSource(source && !saved(agentJournalItemKey(own)) ? [source, own] : [own])
         }
         if (envelope) {
+          // Claude's next message proves nothing waits any more, even where a result was never saved.
+          if (
+            mainChain &&
+            envelope.role === 'assistant' &&
+            envelope.messageId !== openCallsMessageId
+          ) {
+            openCalls.clear()
+            openCallsMessageId = envelope.messageId
+          }
           for (const tool of claudeToolUses(envelope)) {
             matchSource([claudeToolIdentity(envelope.sessionId, tool.id)])
+            if (mainChain) {
+              openCalls.add(tool.id)
+            }
           }
           for (const result of claudeToolResults(envelope)) {
             matchSource([claudeToolIdentity(envelope.sessionId, result.toolUseId)])
+            openCalls.delete(result.toolUseId)
           }
         }
         const prompt = claudeTranscriptPrompt(row, envelope, input.providerSessionId)
-        const delivered = isClaudeDeliveredTurnStart(row)
+        // One that arrives while Claude waits on a call joins the turn under way.
+        const delivered = openCalls.size === 0 && isClaudeDeliveredTurnStart(row)
         const internalTurnStart = delivered || prompt.internalTurnStart
         const decoded = delivered ? null : prompt.decoded
         const ignored = !delivered && prompt.ignored

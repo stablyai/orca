@@ -203,6 +203,7 @@ async function relaunchAfter(
     turnItemId: turn.itemId,
     kinds: items.map((item) => item.body.kind),
     turns: items.filter((item) => item.body.kind === 'turn'),
+    toolItems: items.filter((item) => item.body.kind === 'tool-call'),
     assistantItems: items.filter(
       (item) => item.body.kind === 'message' && item.body.role === 'assistant'
     ),
@@ -325,4 +326,34 @@ it('a peer delivery after a partial reply gets its own turn and does not complet
   expect(
     peerAssistant?.turnScope?.kind === 'turn' ? peerAssistant.turnScope.turnItemId : null
   ).not.toBe(relaunched.turnItemId)
+})
+
+it('a delivery that arrives while a call is open stays in that turn, which keeps its call and its end', async () => {
+  const relaunched = await relaunchAfter([
+    ...before,
+    asked,
+    row('call', 'u1', 4, {
+      type: 'assistant',
+      message: {
+        id: 'msg-call',
+        role: 'assistant',
+        content: [{ type: 'tool_use', id: 'toolu_1', name: 'Read', input: { file_path: 'a.ts' } }],
+        stop_reason: 'tool_use'
+      }
+    }),
+    { ...prompt('hidden', 'call', 5, 'hidden'), isMeta: true, turnOrigin: 'system' },
+    row('result', 'hidden', 6, {
+      type: 'user',
+      message: {
+        role: 'user',
+        content: [{ type: 'tool_result', tool_use_id: 'toolu_1', content: 'ok' }]
+      }
+    }),
+    reply('a2', 'result', 7, 'Answer after the call', 'end_turn')
+  ])
+  expect(relaunched.state).toBe('completed')
+  expect(relaunched.turns).toHaveLength(1)
+  expect(
+    [...relaunched.toolItems, ...relaunched.assistantItems].map((item) => item.turnScope)
+  ).toEqual([1, 2, 3].map(() => ({ kind: 'turn', turnItemId: relaunched.turnItemId })))
 })
