@@ -9,6 +9,7 @@ import {
 } from './host-format'
 import { printResult } from '../output/command-result-output'
 import { parseHostFlag } from './execution-host-flag'
+import { followUpServerFlag } from './remote-server-selection'
 import {
   fetchSshTargetSummaries,
   formatSavedEnvironmentSelector,
@@ -39,8 +40,14 @@ import { exchangeSavedEnvironmentPairing } from '../../shared/remote-runtime/hos
 import { refuseReservedEnvironmentName } from './local-environment-selector'
 import { listEnvironments } from '../../shared/remote-runtime/host-store/runtime-environment-store'
 
-function newWorkCommand<T>(method: string, format: (result: T) => string): CommandHandler {
-  return async ({ client, json }) => printResult(await client.call<T>(method), json, format)
+function newWorkCommand<T>(
+  method: string,
+  format: (result: T, server?: string) => string
+): CommandHandler {
+  return async ({ client, flags, json }) =>
+    printResult(await client.call<T>(method), json, (result) =>
+      format(result, followUpServerFlag(flags))
+    )
 }
 
 export const ENVIRONMENT_HANDLERS: Record<string, CommandHandler> = {

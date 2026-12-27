@@ -64,13 +64,13 @@ function formatHostConnection(host: HostListEntry): string {
     : `not connected${host.connectionStatus ? ` (${host.connectionStatus})` : ''}`
 }
 
-export function formatNewWorkPause(status: NewWorkPauseStatus): string {
+export function formatNewWorkPause(status: NewWorkPauseStatus, server?: string): string {
   const list = (title: string, rows: string[]) =>
     rows.length ? [title, ...rows.map((row) => `  ${row}`)] : []
   return [
     status.pausedAt === null
       ? 'New work: allowed'
-      : `New work: paused since ${new Date(status.pausedAt).toLocaleString()}. Lift it with \`orca host resume\`.`,
+      : `New work: paused since ${new Date(status.pausedAt).toLocaleString()}. Lift it with \`orca host resume${server ? ` ${server}` : ''}\`.`,
     ...(status.running.length ? list('Still running:', status.running) : ['Still running: none']),
     ...list('Could not be counted, so check it yourself:', status.unknown),
     ...list(

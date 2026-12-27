@@ -1,6 +1,7 @@
 import { structuredAgentSessionIdFromTabId } from '#shared/agent-session/view/structured-agent-session-tab-id'
 import { onceDueAt } from '#shared/automation-once'
 import type { AutomationRun } from '#shared/automations/history/automation-run'
+import { MAX_AUTOMATION_PRECHECK_TIMEOUT_SECONDS } from '#shared/automations/launch/automation-precheck'
 import { errorMessage } from '#shared/errors/error-message'
 import {
   NEW_WORK_PAUSED_REASON,
@@ -50,7 +51,7 @@ async function savePause(runtime: OrcaRuntimeService, at: number | null): Promis
 }
 
 /** One notice once nothing runs; a host that cannot count all its work never says it is quiet. */
-function announceWhenQuiet(runtime: OrcaRuntimeService, at: number): void {
+function announceWhenQuiet(runtime: OrcaRuntimeService, at: number, sawWork = true): void {
   const checkLater = () =>
     setTimeout(async () => {
       const status = await readNewWorkPause(runtime).catch(() => null)
@@ -58,10 +59,13 @@ function announceWhenQuiet(runtime: OrcaRuntimeService, at: number): void {
         return
       }
       if (!status || status.running.length || status.unknown.length) {
+        sawWork = true
         checkLater()
         return
       }
-      notify(runtime, `host-quiet:${at}`, 'This Orca host is quiet', 'No agent works any more.')
+      if (sawWork) {
+        notify(runtime, `host-quiet:${at}`, 'This Orca host is quiet', 'No agent works any more.')
+      }
     }, QUIET_CHECK_MS).unref()
   checkLater()
 }
@@ -72,6 +76,7 @@ export function announceStillPaused(runtime: OrcaRuntimeService): void {
   if (at !== null) {
     const body = `Paused since ${clock(at)}. Lift it with \`orca host resume\`.`
     notify(runtime, `host-still-paused:${at}`, 'New work is still paused', body)
+    announceWhenQuiet(runtime, at, false)
   }
 }
 
@@ -194,9 +199,16 @@ async function runHeldAutomations(runtime: OrcaRuntimeService, since: number): P
   const resumedAt = Date.now()
   await runtime.parts.commands.automation.service?.evaluateDueRuns()
   const names = new Map(store.listAutomations().map(({ id, name }) => [id, name]))
+  // A start stopped after its precheck was created before the pause.
+  const heldSince = since - MAX_AUTOMATION_PRECHECK_TIMEOUT_SECONDS * 1000
   const describe = (run: AutomationRun): string[] => {
     const name = `Automation "${names.get(run.automationId) ?? run.title}"`
-    if (run.error === NEW_WORK_PAUSED_REASON && (run.lastOccurrenceAt ?? run.createdAt) >= since) {
+    const due = `due ${clock(run.scheduledFor)}`
+    const lastAt = run.lastOccurrenceAt ?? run.createdAt
+    if (run.error === NEW_WORK_PAUSED_REASON && lastAt >= heldSince) {
+      if (run.trigger === 'scheduled') {
+        return [`${name}: held at its start, ${due}. It is tried again within its Grace.`]
+      }
       return [
         `${name}: ${run.occurrenceCount ?? 1} event(s) skipped. Its history can rerun the latest.`
       ]
@@ -204,10 +216,12 @@ async function runHeldAutomations(runtime: OrcaRuntimeService, since: number): P
     if (run.createdAt < resumedAt || run.trigger !== 'scheduled') {
       return []
     }
-    const due = `due ${clock(run.scheduledFor)}`
-    return run.status.startsWith('skipped')
-      ? [`${name}: missed, ${due}${run.error ? ` (${run.error})` : ''}.`]
-      : [`${name}: runs now, ${due}.`]
+    const outcome = run.status.startsWith('skipped')
+      ? 'missed'
+      : run.status === 'dispatch_failed'
+        ? 'could not start'
+        : 'is starting'
+    return [`${name}: ${outcome}, ${due}${run.error ? ` (${run.error})` : ''}.`]
   }
   return store.listAutomationRuns().flatMap(describe)
 }
