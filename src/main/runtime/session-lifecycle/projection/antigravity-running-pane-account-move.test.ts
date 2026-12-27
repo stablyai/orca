@@ -31,7 +31,7 @@ let folder: string
 const createdRuntimes: OrcaRuntimeService[] = []
 afterEach(() => {
   for (const runtime of createdRuntimes.splice(0)) {
-    runtime.onPtyExit(AGY, 0)
+    runtime.parts.exits.onPtyExit(AGY, 0)
   }
   AGY_HOST_SELECTION.note({ selectedAccountId: null, accounts: [] })
   vi.restoreAllMocks()

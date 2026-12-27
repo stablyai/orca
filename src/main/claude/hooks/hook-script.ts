@@ -4,7 +4,7 @@ import {
   buildWindowsClaudeVSCodeHookGuardLines
 } from '../../../shared/agent-launch/startup/claude-chat-entrypoint'
 import type { AgentHookSource } from '../../../shared/agent-hook-listener/transport/agent-hook-relay'
-import { buildWindowsAgentHookCurlPostCommand } from '../../agent-hooks/installation/commands/windows-agent-hook-post-command'
+import { buildWindowsAgentHookPostCommand } from '../../agent-hooks/installation/commands/windows-agent-hook-post-command'
 import {
   buildPosixAgentHookPostCommand,
   buildPosixHookMetadataCacheLines
@@ -22,11 +22,9 @@ import {
   buildWindowsGrokReplayGuardLines
 } from '../../agent-hooks/installation/scripts/grok-replay-guard'
 import {
-  WINDOWS_HOOK_ENDPOINT_LOAD_COMMAND,
   buildPosixHookPayloadCapture,
   buildPosixHookSpoolLines,
   buildWindowsCmdPaneEarlyExitLine,
-  buildWindowsHookCoordinateGuardLines,
   POSIX_HOOK_STDIN_EXEC
 } from '../../agent-hooks/installation/scripts/hook-stdin-contract'
 import {
@@ -67,9 +65,6 @@ export function getManagedScript(
       ...buildWindowsScrubSafeEnvRestoreLines(),
       // Exit before endpoint load or stdin reads outside Orca (#11549).
       buildWindowsCmdPaneEarlyExitLine(),
-      // Refresh endpoint coordinates for PTYs surviving an Orca restart.
-      WINDOWS_HOOK_ENDPOINT_LOAD_COMMAND,
-      ...buildWindowsHookCoordinateGuardLines(),
       WINDOWS_CLAUDE_BACKGROUND_JOB_GUARD,
       ...(skipExternal
         ? [
@@ -80,8 +75,7 @@ export function getManagedScript(
             ...buildWindowsClaudeHookPluginGuardLines()
           ]
         : []),
-      // Avoid a PowerShell startup per hook.
-      buildWindowsAgentHookCurlPostCommand(source),
+      buildWindowsAgentHookPostCommand(source),
       'exit /b 0',
       ''
     ].join('\r\n')

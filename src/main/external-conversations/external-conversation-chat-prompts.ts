@@ -30,6 +30,7 @@ import {
   liveLinkAgent
 } from './external-conversation-chat'
 import { refused, type Delivery } from './external-conversation-types'
+import { fitOptionMeanings, optionMeanings } from './external-conversation-option-meanings'
 import { connectorWireId } from './external-conversation-wire-id'
 
 /** The first pending prompt as of the chat's last status publish. */
@@ -68,17 +69,20 @@ function questionText(item: AgentJournalRenderItem): string | undefined {
     return undefined
   }
   const questions = agentSessionPromptQuestions(item.body)
-  const text = questions
-    .map((question, index) =>
-      [
-        question.header,
-        `${questions.length > 1 ? `${index + 1}. ` : ''}${question.question}`,
-        ...question.options.map((option) => option.label)
-      ]
-        .filter(Boolean)
-        .join('\n')
-    )
-    .join('\n\n')
+  const text = fitOptionMeanings((room) =>
+    questions
+      .map((question, index) => {
+        const meanings = optionMeanings(question.options, room)
+        return [
+          question.header,
+          `${questions.length > 1 ? `${index + 1}. ` : ''}${question.question}`,
+          ...(meanings.length > 0 ? meanings : question.options.map((option) => option.label))
+        ]
+          .filter(Boolean)
+          .join('\n')
+      })
+      .join('\n\n')
+  )
   let result = ''
   let bytes = 0
   for (const char of text) {
@@ -113,7 +117,15 @@ export function pendingChatPrompt(
     return {
       kind: 'question',
       promptId,
-      question: question.question,
+      // Buttons show only labels. GitHub's comment lists the meanings itself.
+      question:
+        link.source === 'github'
+          ? question.question
+          : fitOptionMeanings((room) =>
+              [question.question, optionMeanings(question.options, room).join('\n')]
+                .filter(Boolean)
+                .join('\n\n')
+            ),
       ...(question.header ? { header: question.header } : {}),
       options: question.options.map(({ label, description }, index) => ({
         id: optionWireId(index),

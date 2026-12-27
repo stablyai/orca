@@ -36,6 +36,11 @@ export function managedServerUpdateDeps(userDataPath: string): ManagedServerUpda
       })
       return outcome
     },
+    finishInterruptedUpdate: async (environmentId) => {
+      const { finishAnsweringManagedOrcadUpdate } =
+        await import('../../managed-server/lifecycle/orcad-managed-update-finish')
+      await finishAnsweringManagedOrcadUpdate(userDataPath, environmentId)
+    },
     // Re-read the store: caller snapshots may predate an overlapping check's failure.
     recordedUpdateFailure: (target) => {
       const failure = (registry.getTarget(target.id) ?? target).managedServerUpdateFailure

@@ -101,7 +101,7 @@ async function setup(o: PaneRestartOptions) {
   const updateSettings = (p: Partial<GlobalSettings>) => {
     settings = { ...settings, ...p }
   }
-  const store = { getSettings, updateSettings }
+  const store = { getSettings, updateSettings, flushPendingOrThrowAsync: async () => {} }
   const now = () => NOW
   const isEnabled = () => settings.automaticAccountSwitching === true
   const cd = Object.fromEntries(
