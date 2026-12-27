@@ -32,6 +32,7 @@ export type GitInspectionApi = {
     admissionTier?: 'interactive' | 'status' | 'background'
     includeIgnored?: boolean
     includeLineStats?: boolean
+    includeUpstreamStatus?: boolean
     bypassEffectiveUpstreamNegativeCache?: boolean
     reuseLineStats?: boolean
     /** Merge-base OID to measure the branch line total against; omit to skip the work. */
@@ -92,6 +93,7 @@ export type GitInspectionApi = {
     worktreePath: string
     filePath: string
     staged: boolean
+    stagedInSubmodule?: boolean
     compareAgainstHead?: boolean
     encoding?: GitDiffEncodingOptions
     oldPath?: string

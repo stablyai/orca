@@ -180,7 +180,8 @@ async function captureNow(
   const plan = planNativeChatFrameCapture(rect, { ...env, zoomFactor: contents.getZoomFactor() })
   const { output } = plan
   const pixels = await withContentPaintingWhileHidden(contents, async () => {
-    const assembled = Buffer.alloc(output.width * output.height * 4)
+    const outputBytes = output.width * output.height * 4
+    let assembled = plan.tiles.length === 1 ? undefined : Buffer.alloc(outputBytes)
     for (const { source, target } of plan.tiles) {
       const shot = await contents.capturePage(source, { stayHidden: true })
       if (shot.isEmpty()) {
@@ -191,9 +192,15 @@ async function captureNow(
         width === target.width && height === target.height
           ? shot
           : shot.resize({ width: target.width, height: target.height, quality: 'best' })
-      copyRows(assembled, output.width, sized.toBitmap(), target)
+      const tile = sized.toBitmap()
+      // A single tile already contains the full frame when its bitmap has the expected size.
+      if (!assembled && tile.byteLength === outputBytes) {
+        return tile
+      }
+      assembled ??= Buffer.alloc(outputBytes)
+      copyRows(assembled, output.width, tile, target)
     }
-    return assembled
+    return assembled ?? Buffer.alloc(outputBytes)
   })
   let image: NativeImage = env.fromBitmap(pixels, output)
   let png = image.toPNG()

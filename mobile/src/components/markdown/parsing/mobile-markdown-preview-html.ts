@@ -5,6 +5,10 @@ import {
   replaceMobileMarkdownPairedMarkupTags,
   stripMobileMarkdownMarkupTags
 } from './mobile-markdown-preview-tag-stripper'
+import { headingLine, withHeadingBreaks } from './mobile-markdown-image-token'
+import { escapeRegex } from '../../../../../src/shared/text/regex-escaping'
+
+export const RAW_LT = '\uE000ORCA_MD_ENTITY_RAW_LT\uE000'
 
 // Avoid repeated entity decoding: escaped README &amp;lt; must not become real tag and disappear.
 const escapedHtmlEntityTokens = [
@@ -13,7 +17,7 @@ const escapedHtmlEntityTokens = [
   { pattern: /&amp;gt;/gi, token: '\uE000ORCA_MD_ENTITY_GT\uE000', value: '&gt;' },
   { pattern: /&amp;quot;/gi, token: '\uE000ORCA_MD_ENTITY_QUOT\uE000', value: '&quot;' },
   { pattern: /&amp;#39;/gi, token: '\uE000ORCA_MD_ENTITY_APOS\uE000', value: '&#39;' },
-  { pattern: /&lt;/gi, token: '\uE000ORCA_MD_ENTITY_RAW_LT\uE000', value: '<' },
+  { pattern: /&lt;/gi, token: RAW_LT, value: '<' },
   { pattern: /&gt;/gi, token: '\uE000ORCA_MD_ENTITY_RAW_GT\uE000', value: '>' }
 ] as const
 
@@ -24,9 +28,9 @@ function protectEscapedHtmlEntities(value: string): string {
   )
 }
 
-function restoreEscapedHtmlEntities(value: string): string {
+function restoreEscapedHtmlEntities(value: string, keepLt: boolean): string {
   return escapedHtmlEntityTokens.reduce(
-    (next, entity) => next.replaceAll(entity.token, entity.value),
+    (next, { token, value }) => (keepLt && token === RAW_LT ? next : next.replaceAll(token, value)),
     value
   )
 }
@@ -135,13 +139,16 @@ function pixels(value: string): number | undefined {
   return match ? Number(match[1]) : undefined
 }
 
-/** The `<img>` tags in HTML with an https source, where they sit, and their authored width. */
-export function htmlImages(html: string): HtmlImage[] {
+/** The `<img>` tags in HTML with a source `accepts` takes (https by default), where they sit, and their authored width. */
+export function htmlImages(
+  html: string,
+  accepts: (src: string) => boolean = (src) => /^https:\/\//i.test(src)
+): HtmlImage[] {
   return [...html.matchAll(imageTagPattern)].flatMap((match) => {
     const src = attrValue(match[0], 'src')
     const width = pixels(attrValue(match[0], 'width'))
     const height = pixels(attrValue(match[0], 'height'))
-    return /^https:\/\//i.test(src)
+    return accepts(src)
       ? [
           {
             start: match.index,
@@ -156,12 +163,18 @@ export function htmlImages(html: string): HtmlImage[] {
   })
 }
 
-function normalizeAnchorTags(value: string): string {
-  const lowerValue = value.toLowerCase()
+// Whitespace lets the existing trim remove empty anchors and icons as before.
+export const LINK_LINE = '\t \t\t \t \t'
+
+function normalizeAnchorTags(value: string, marked: boolean): string {
+  const mark = marked && value.includes(LINK_LINE) ? LINK_LINE : ''
+  // ASCII only: toLowerCase turns İ into two code units, and these offsets also index `value`.
+  const lowerValue = value.replace(/[A-Z]/g, (letter) => letter.toLowerCase())
   let output = ''
   let copyCursor = 0
   let searchCursor = 0
   let closingStart = -1
+  let linkLine = false
 
   while (searchCursor < value.length) {
     const start = findNextPairedMarkupOpener(value, lowerValue, 'a', searchCursor)
@@ -169,22 +182,13 @@ function normalizeAnchorTags(value: string): string {
       break
     }
     const end = findMobileMarkdownMarkupTagEnd(value, start + 2)
-    if (end < 0) {
-      if (end === -2) {
-        break
-      }
-      searchCursor = start + 2
-      continue
+    if (end === -2) {
+      break
     }
-    if (!isPairedMarkupOpener(value, start + 2, end)) {
-      searchCursor = end + 1
-      continue
-    }
-
-    const tag = value.slice(start, end + 1)
-    const href = attrValue(tag, 'href')
+    const anchor = end > 0 && isPairedMarkupOpener(value, start + 2, end)
+    const href = anchor && attrValue(value.slice(start, end + 1), 'href')
     if (!href) {
-      searchCursor = end + 1
+      searchCursor = end < 0 ? start + 2 : end + 1
       continue
     }
 
@@ -200,9 +204,19 @@ function normalizeAnchorTags(value: string): string {
       continue
     }
 
-    const text = stripTags(value.slice(end + 1, closingStart))
-    output += value.slice(copyCursor, start)
-    output += href && text ? `[${text}](${href})` : text
+    const body = value.slice(end + 1, closingStart)
+    const before = value.slice(copyCursor, start)
+    const prefix = mark && body.includes(mark + mark) ? before.replaceAll(mark, '') : before
+    const marker = mark ? prefix.lastIndexOf(LINK_LINE) : -1
+    if (mark && (marker !== -1 || prefix.includes('\n'))) {
+      linkLine = marker > prefix.lastIndexOf('\n') && !prefix.endsWith(LINK_LINE, marker)
+    }
+    let text = stripTags(body)
+    if (linkLine && !/^#{1,6} /m.test(text)) {
+      // CR was normalized on input. Keep label breaks out of the block parser's line count.
+      text = text.replaceAll('\n', '\r')
+    }
+    output += prefix + (text ? `[${mark}${text}](${href})` : '')
     copyCursor = closingStart + 4
     searchCursor = copyCursor
   }
@@ -210,13 +224,13 @@ function normalizeAnchorTags(value: string): string {
   return output + value.slice(copyCursor)
 }
 
-function normalizeInlineHtml(value: string): string {
+function normalizeInlineHtml(value: string, marked: boolean): string {
   const imagesNormalized = value
     .replace(/<br\s*\/?>/gi, '\n')
     // An image without alt text is decoration (badges, icons): it draws no word.
     .replace(imageTagPattern, (tag) => attrValue(tag, 'alt'))
 
-  let next = normalizeAnchorTags(imagesNormalized)
+  let next = normalizeAnchorTags(imagesNormalized, marked)
   next = replaceMobileMarkdownPairedMarkupTags(next, ['strong', 'b'], (_name, inner) => {
     const text = stripTags(inner)
     return text ? `**${text}**` : ''
@@ -233,12 +247,9 @@ function normalizeInlineHtml(value: string): string {
 }
 
 // Why: Markdown code is literal source, so it must bypass the HTML strip pass.
+export const INLINE_CODE = /`[^`\n]+`/g
 const CODE_PLACEHOLDER_PREFIX_BASE = '\uE000ORCA_MD_CODE_'
 const CODE_PLACEHOLDER_SUFFIX = '\uE000'
-
-function escapeRegExp(value: string): string {
-  return value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
-}
 
 function codePlaceholderPrefix(content: string): string {
   let suffixLength = 0
@@ -286,7 +297,7 @@ function protectMarkdownCode(content: string): {
       continue
     }
 
-    protectedLines.push(line.replace(/`[^`\n]+`/g, store))
+    protectedLines.push(line.replace(INLINE_CODE, store))
     index += 1
   }
 
@@ -299,36 +310,34 @@ function restoreMarkdownCode(
   placeholderPrefix: string
 ): string {
   const placeholderPattern = new RegExp(
-    `${escapeRegExp(placeholderPrefix)}(\\d+)${escapeRegExp(CODE_PLACEHOLDER_SUFFIX)}`,
+    `${escapeRegex(placeholderPrefix)}(\\d+)${escapeRegex(CODE_PLACEHOLDER_SUFFIX)}`,
     'g'
   )
   return value.replace(placeholderPattern, (_token, index) => codeSpans[Number(index)] ?? _token)
 }
 
-export function normalizeMobileMarkdownPreviewHtml(content: string): string {
-  const { protectedText, codeSpans, placeholderPrefix } = protectMarkdownCode(
-    content.replace(/\r\n?/g, '\n')
-  )
-  let next = protectedText
+export function normalizeMobileMarkdownPreviewHtml(content: string, mark?: (s: string) => string) {
+  const html = content.replace(/\r\n?/g, '\n')
+  const { protectedText, codeSpans, placeholderPrefix } = protectMarkdownCode(html)
 
   // Normalize README HTML headers/badges for readable Preview; Source keeps exact bytes.
-  next = replaceMobileMarkdownPairedMarkupTags(
-    next,
+  let next = replaceMobileMarkdownPairedMarkupTags(
+    mark ? mark(protectedText) : protectedText,
     ['h1', 'h2', 'h3', 'h4', 'h5', 'h6'],
     (name, inner) => {
-      const text = stripTags(normalizeInlineHtml(inner))
+      const text = stripTags(normalizeInlineHtml(headingLine(inner), !!mark))
       return text ? `\n${'#'.repeat(Number(name.slice(1)))} ${text}\n` : '\n'
     }
   )
   next = replaceMobileMarkdownPairedMarkupTags(next, ['p'], (_name, inner) => {
-    const text = stripTags(normalizeInlineHtml(inner))
+    const text = stripTags(normalizeInlineHtml(inner, !!mark))
     return text ? `\n${text}\n` : '\n'
   })
   next = replaceMobileMarkdownPairedMarkupTags(next, ['sub'], (_name, inner) =>
-    stripTags(normalizeInlineHtml(inner))
+    stripTags(normalizeInlineHtml(inner, !!mark))
   )
-  next = normalizeInlineHtml(next)
-  next = stripTags(next)
+  next = stripTags(normalizeInlineHtml(next, !!mark))
 
-  return restoreMarkdownCode(restoreEscapedHtmlEntities(next), codeSpans, placeholderPrefix)
+  next = withHeadingBreaks(restoreEscapedHtmlEntities(next, !!mark))
+  return restoreMarkdownCode(next, codeSpans, placeholderPrefix)
 }

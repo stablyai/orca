@@ -1,8 +1,8 @@
-import type { BrowserPasskeyRequestChangedEvent } from '../../../shared/browser/prompts/browser-passkey-request'
+import type { BrowserPasskeyRequestChangedEvent } from '#shared/browser/prompts/browser-passkey-request'
 import type {
   BrowserWebAuthnAccountRequest,
   BrowserWebAuthnAccountResponse
-} from '../../../shared/browser/prompts/browser-webauthn-account'
+} from '#shared/browser/prompts/browser-webauthn-account'
 
 /** window.api.browser members for WebAuthn account picking and pending passkey requests. */
 export type BrowserPasskeyRequestApi = {

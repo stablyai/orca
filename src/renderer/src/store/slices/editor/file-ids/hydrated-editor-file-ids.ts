@@ -43,14 +43,6 @@ export class LegacyHydratedEditorFileIndex {
     return JSON.stringify([worktreeId, runtimeOwnerKey(runtimeEnvironmentId)])
   }
 
-  hasOwner(file: PersistedOpenFile, worktreeId: string): boolean {
-    return (
-      this.filesByPath
-        .get(file.filePath)
-        ?.has(this.ownerKey(worktreeId, file.runtimeEnvironmentId)) ?? false
-    )
-  }
-
   resolve(file: PersistedOpenFile, worktreeId: string): string {
     const owner = this.ownerKey(worktreeId, file.runtimeEnvironmentId)
     const existing = this.filesByPath.get(file.filePath)?.get(owner)

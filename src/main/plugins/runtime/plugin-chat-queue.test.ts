@@ -106,7 +106,7 @@ it('reports committed reorders without sending text and drops a read that lost a
     expect(before.messages[0].enqueuedAt).toEqual(expect.any(Number))
     events.length = 0
     const fields = { messageId: second.id, beforeMessageId: first.id }
-    await chat.host.queuedMessageMove(QUEUED_RIG_CALLER, {
+    await chat.host.queued.queuedMessageMove(QUEUED_RIG_CALLER, {
       ...fields,
       envelope: chat.envelope(fields, 'agentSession.queuedMessageMove', hostTestOperationId())
     })

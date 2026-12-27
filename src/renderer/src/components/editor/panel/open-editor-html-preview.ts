@@ -10,7 +10,7 @@ import { captureBrowserLinkReveal } from '@/lib/browser/navigation/browser-link-
 import { createBrowserLinkHostMatcher } from '@/lib/browser/navigation/browser-link-owner'
 import { beginLinkOpenRequest, subscribeLinkOpenRequests } from '@/lib/links/link-open-request'
 import { captureLinkOpenIntent } from '@/lib/links/placement/link-open-intent'
-import { flushEditorFrames } from '../save/flush/editor-pending-flush'
+import { flushEditorFrames } from '@/store/slices/editor/buffers/editor-pending-flush'
 
 export async function openEditorHtmlPreview(
   fileId: string,

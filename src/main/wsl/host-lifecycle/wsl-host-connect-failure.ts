@@ -10,11 +10,14 @@ import {
   OrcadManagedPairingRejectedError
 } from '../../managed-server/lifecycle/orcad-managed-tunnel-identity'
 import { OrcadManagedPairingRepairFailedError } from '../../managed-server/lifecycle/orcad-managed-pairing-repair-failure'
+import { orcadLaunchBlockedCause } from '../../managed-server/activation/orcad-launch-blocked'
+import { noteWslHostFailure } from './wsl-host-failure-note'
+import { wslHostFailureReason } from './wsl-host-failure-reason'
 
 /**
  * Liveness keeps reconnecting a running host whose connect failed, so a call that met the failure
  * reads as "not reachable yet" and retries instead of dead-ending its pane. Final: a deferred update,
- * unsupported distro or identity/pairing refusal (they wait on the user) and a no-boot refusal (E9).
+ * unsupported distro or identity/pairing refusal (they wait on the user) and a no-boot refusal.
  */
 export function retryableConnectFailure(distro: string, error: unknown): unknown {
   if (
@@ -25,16 +28,24 @@ export function retryableConnectFailure(distro: string, error: unknown): unknown
     // retrying would run a full deploy per pane until the deadline.
     error instanceof OrcadManagedIdentityError ||
     error instanceof OrcadManagedPairingRejectedError ||
-    error instanceof OrcadManagedPairingRepairFailedError
+    error instanceof OrcadManagedPairingRepairFailedError ||
+    // A launch check that won't clear by itself (or repeated past the limit) needs the user too.
+    orcadLaunchBlockedCause(error)?.retry === false
   ) {
     return error
   }
-  return notReachableYet(distro, errorMessage(error))
+  return noteWslHostFailure(
+    notReachableYet(distro, errorMessage(error)),
+    wslHostFailureReason(error)
+  )
 }
 
 /** Liveness is still deciding whether the distro stopped: a pane attaching now retries, never boots. */
 export function settlingConnectFailure(distro: string): RemoteRuntimeClientError {
-  return notReachableYet(distro, 'it is still settling after its server exited')
+  return noteWslHostFailure(
+    notReachableYet(distro, 'it is still settling after its server exited'),
+    'contact_lost'
+  )
 }
 
 function notReachableYet(distro: string, reason: string): RemoteRuntimeClientError {

@@ -1,4 +1,7 @@
 import { randomUUID } from 'node:crypto'
+import { isAgentSessionQuestionAttentionKey } from '../../../../shared/agent-session/view/agent-session-attention'
+import type { MobileNotificationDismissalStore } from './mobile-notification-dismissal-store'
+import type { StructuredQuestionRecovery } from './structured-question-recovery'
 import type { MobileNotificationEvent } from './runtime-mobile-notification-controller'
 
 // Buffer missed mobile notifications; notificationSeq must match live fan-out for client watermarks/dedup.
@@ -26,8 +29,15 @@ export class MobileNotificationReplayBuffer {
     return this.epochId
   }
 
-  record(event: MobileNotificationEvent): number {
-    const seq = ++this.seq
+  record(
+    event: MobileNotificationEvent,
+    beforeRecord?: (seq: number) => boolean
+  ): number | undefined {
+    const seq = this.seq + 1
+    if (beforeRecord && !beforeRecord(seq)) {
+      return undefined
+    }
+    this.seq = seq
     this.buffer.push({ ...event, notificationSeq: seq, notificationEpoch: this.epochId })
     if (this.buffer.length > this.capacity) {
       this.buffer.splice(0, this.buffer.length - this.capacity)
@@ -50,4 +60,52 @@ export class MobileNotificationReplayBuffer {
   get size(): number {
     return this.buffer.length
   }
+}
+
+export function recordMobileNotificationDelivery(
+  replay: MobileNotificationReplayBuffer,
+  store: MobileNotificationDismissalStore | null,
+  event: MobileNotificationEvent,
+  questions: StructuredQuestionRecovery,
+  cooldowns: Map<string, number>,
+  retry?: Parameters<StructuredQuestionRecovery['defer']>[1]
+): ReplayableMobileNotification | undefined {
+  const persist = (seq: number): boolean => {
+    try {
+      const delivery = { ...event, notificationSeq: seq, notificationEpoch: replay.epoch }
+      store?.record(delivery)
+      return (
+        store?.isSaved === true &&
+        (!question ||
+          store.hasLiveDelivery(event.notificationId!, {
+            ...delivery,
+            notificationId: event.notificationId!
+          }))
+      )
+    } catch {
+      console.warn('[notifications] Could not persist dismissal recovery state')
+      return false
+    }
+  }
+  const question =
+    event.type === 'notification' && isAgentSessionQuestionAttentionKey(event.notificationId)
+  const seq = replay.record(event, question ? persist : undefined)
+  if (
+    seq === undefined &&
+    event.type === 'notification' &&
+    event.legacySocketAllowed &&
+    event.emittedAt !== undefined
+  ) {
+    const { executionHost, attentionKey, worktreeId } = event
+    cooldowns.delete(JSON.stringify([executionHost, attentionKey ?? worktreeId ?? 'global']))
+  }
+  if (seq !== undefined && !question) {
+    persist(seq)
+  }
+  if (event.notificationId && (seq !== undefined || retry)) {
+    questions.defer(event.notificationId, seq === undefined ? retry : undefined)
+  }
+  return seq === undefined
+    ? undefined
+    : { ...event, notificationSeq: seq, notificationEpoch: replay.epoch }
 }

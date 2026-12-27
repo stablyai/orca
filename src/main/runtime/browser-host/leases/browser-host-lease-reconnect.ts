@@ -1,8 +1,9 @@
 import type { BrowserClientHostedPageInventory } from '../../../../shared/browser/client-hosting/browser-client-host-protocol'
-import type {
-  BrowserHostLeaseHandle,
-  BrowserHostLeaseState,
-  BrowserHostRouteState
+import {
+  browserHostLeaseKey,
+  type BrowserHostLeaseHandle,
+  type BrowserHostLeaseState,
+  type BrowserHostRouteState
 } from './browser-host-lease-records'
 
 import { type BrowserHostFenceReason, createBrowserHostFence } from './browser-host-lease-fence'
@@ -18,7 +19,7 @@ type BrowserHostReconnectAttach = {
 
 type BrowserHostLeaseReconnectControllerOptions = {
   graceMs: number
-  leasesByClientId: Map<string, BrowserHostLeaseState>
+  leasesByKey: Map<string, BrowserHostLeaseState>
   fenceReconciliation(state: BrowserHostLeaseState): void
   fenceLease(state: BrowserHostLeaseState, reason: BrowserHostFenceReason): void
   fenceRoute(state: BrowserHostRouteState, reason: BrowserHostFenceReason): void
@@ -91,7 +92,7 @@ export class BrowserHostLeaseReconnectController {
 
   private disconnect(state: BrowserHostLeaseState, connectionToken: symbol): void {
     if (
-      this.options.leasesByClientId.get(state.lease.browserHostClientId) !== state ||
+      this.options.leasesByKey.get(browserHostLeaseKey(state.lease)) !== state ||
       state.connectionToken !== connectionToken ||
       state.status !== 'active'
     ) {

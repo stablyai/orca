@@ -28,7 +28,7 @@ export async function gateFolderWorkspaceRemovalOnArchiveHook(args: {
   if (!args.runArchive || !isRepoOnCatalogHost(repo)) {
     return undefined
   }
-  // An offline bridge project (slice 10): its hook file and script are reached only through the
+  // An offline bridge project: its hook file and script are reached only through the
   // bridge, so removal skips the archive step rather than stalling on a 9P read or wsl.exe.
   if (wslBridgeOfflineDistroOfPath(args.workspacePath || repo.path)) {
     return undefined

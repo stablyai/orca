@@ -1,4 +1,5 @@
-import { isHostStoppingOrShuttingDown } from '../../startup/quit/host-shutdown-state'
+import * as hooks from '../../agent-hooks/installation/managed-agent-hook-status-report'
+import { isHostStoppingOrShuttingDown } from '../../host/host-shutdown-state'
 import {
   isDaemonRestartInFlight,
   LocalPtyProviderChangedError
@@ -9,6 +10,7 @@ import { win32 as pathWin32 } from 'node:path'
 import { mkdir } from 'node:fs/promises'
 import { JCODE_RUNTIME_DIR_ENV_KEY } from '../../../shared/agent-launch/startup/jcode-runtime-dir'
 import { SessionNotFoundError } from '../../daemon/protocol/daemon-errors'
+import { isInheritedVsCodeGitAskpassDead } from '../../pty/shell-startup/vscode-git-askpass-env'
 import { prepareMacosTccLoginShell } from '../shell-launch/macos/tcc-login-shell'
 import { finalizeLocalPtySpawnEnvironment } from './local-pty-finalize-environment'
 import { normalizeLocalCallerSessionId } from './local-pty-launch-context'
@@ -30,6 +32,7 @@ import {
   reattachLocalPty,
   reserveLocalPtySpawn
 } from './local-pty-spawn-state'
+import { loadHeadlessEmulator } from '../../daemon/emulation/headless-emulator-loader'
 import { loadLocalPtyRuntimeSpawn } from './local-pty-runtime-spawn'
 import { destroyPtyProcess } from './local-pty-termination'
 import { updateHistoryEnvForFallback } from '../../pty/history/terminal-history'
@@ -68,6 +71,9 @@ export async function spawnLocalPty(
       throw new SessionNotFoundError(args.sessionId ?? '')
     }
     throwIfCanceled()
+    const emulatorReady = loadHeadlessEmulator()
+    // Preflight can fail or be canceled before the native launch awaits this promise.
+    void emulatorReady.catch(() => {})
     const jcodeRuntimeDir = args.env?.[JCODE_RUNTIME_DIR_ENV_KEY]
     if (jcodeRuntimeDir) {
       try {
@@ -86,7 +92,7 @@ export async function spawnLocalPty(
       plan = plan.finish(resolved)
     }
     throwIfCanceled()
-    // Daemon-off (the daemon failed to start) a restore spawns here: same E9 hold as the daemon's.
+    // Daemon-off (the daemon failed to start) a restore spawns here: same stopped-distro hold as the daemon's.
     await holdPassiveRestoreOfStoppedWslDistro(args, plan.launchWslDistro ?? undefined)
     throwIfCanceled()
     if (args.prevalidatedCwd !== plan.validationCwd) {
@@ -101,11 +107,15 @@ export async function spawnLocalPty(
       }
       throwIfCanceled()
     }
-    const envResult = buildLocalPtySpawnEnvironment({
+    const vsCodeGitAskpassDead = await isInheritedVsCodeGitAskpassDead()
+    throwIfCanceled()
+    const plugins: hooks.PluginPreparation = { files: {} }
+    const envResult = hooks.preparingPlugins.run(plugins, buildLocalPtySpawnEnvironment, {
       id,
       spawn: args,
       getOptions,
-      plan
+      plan,
+      vsCodeGitAskpassDead
     })
     const finalEnv = envResult instanceof Promise ? await envResult : envResult
     throwIfCanceled()
@@ -118,7 +128,11 @@ export async function spawnLocalPty(
     })
 
     const fallbackHistory = historyResult?.historyDir ? historyResult : undefined
-    const [spawn] = await Promise.all([loadLocalPtyRuntimeSpawn(), prepareMacosTccLoginShell()])
+    const [spawn] = await Promise.all([
+      loadLocalPtyRuntimeSpawn(),
+      prepareMacosTccLoginShell(),
+      emulatorReady
+    ])
     return reserveLocalPtySpawn(id, async () => {
       const checkCanceled = (): void => {
         throwIfCanceled()
@@ -195,6 +209,7 @@ export async function spawnLocalPty(
         reportsChildExitStatus: spawnResult.reportsChildExitStatus !== false,
         spawnedWslDistro
       })
+      plugins.publish?.(id)
       return { ...session, releaseUsersRecorded: true }
     })
   })

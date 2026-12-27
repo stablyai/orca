@@ -3,7 +3,11 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
 import type { SshTarget } from '../../../../shared/remote-runtime/ssh/ssh-types'
-import { visibleSessionHostIds } from './orcad-retained-source-session'
+import { allowsDirectSshRelay } from '../../../../shared/remote-runtime/ssh/managed-orcad-ssh-owner'
+import {
+  isHiddenRetainedSourceSessionHostId,
+  visibleSessionHostIds
+} from './orcad-retained-source-session'
 
 const tempDirs: string[] = []
 
@@ -49,5 +53,23 @@ describe('visibleSessionHostIds (#42761)', () => {
         () => userData
       )
     ).toEqual(['ssh:manual', 'ssh:rolled-back', 'ssh:provisioning', 'runtime:env-1'])
+
+    expect(isHiddenRetainedSourceSessionHostId(store, 'ssh:legacy-fenced', () => userData)).toBe(
+      true
+    )
+    expect(isHiddenRetainedSourceSessionHostId(store, 'ssh:manual', () => userData)).toBe(false)
+    expect(isHiddenRetainedSourceSessionHostId(store, 'ssh:rolled-back', () => userData)).toBe(
+      false
+    )
+    expect(isHiddenRetainedSourceSessionHostId(store, 'ssh:provisioning', () => userData)).toBe(
+      false
+    )
+    expect(isHiddenRetainedSourceSessionHostId(store, 'runtime:env-1', () => userData)).toBe(false)
+    expect(isHiddenRetainedSourceSessionHostId(store, 'local', () => userData)).toBe(false)
+    expect(
+      allowsDirectSshRelay(
+        sshTarget('empty-changed', { orcadFence: { environmentId: 'env-4', sourceChangedAt: '' } })
+      )
+    ).toBe(false)
   })
 })

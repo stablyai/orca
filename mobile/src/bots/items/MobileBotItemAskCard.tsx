@@ -8,14 +8,14 @@ import { ChevronUp } from 'lucide-react-native'
 import {
   botItemQuestionLine,
   type BotItemQuestionShape
-} from '../../../../src/shared/bots/bot-item-ask'
-import { botItemAnswersText } from '../../../../src/shared/bots/bot-item-answer-lines'
-import { botItemWaitingAsk } from '../../../../src/shared/bots/bot-item-question-answers'
+} from '../../../../src/shared/bots/items/bot-item-ask'
+import { botItemAnswersText } from '../../../../src/shared/bots/items/bot-item-answer-lines'
+import { botItemWaitingAsk } from '../../../../src/shared/bots/items/bot-item-question-answers'
 import {
   BOT_ITEM_LIMITS,
   type BotItem,
   type BotItemEvent
-} from '../../../../src/shared/bots/bot-items'
+} from '../../../../src/shared/bots/items/bot-items'
 import type { AskAnswerSelection } from '../../../../src/shared/native-chat/input/questions/native-chat-ask-answer'
 import type { AskPrompt } from '../../../../src/shared/native-chat/input/questions/native-chat-ask-types'
 import { useMobileTranslation } from '../../i18n/use-mobile-translation'
@@ -200,12 +200,14 @@ export function useMobileBotItemAskSlot({
   const askScopePrefix = ask ? `bot-item-ask:${itemKey}:${ask.askId}` : null
   const micBusy = mic?.micActive === true || mic?.micProcessing === true
   const ownerTarget = dictationHost?.owner?.target
-  const dictatingInAsk =
+  const activeQuestionKey =
     micBusy &&
     askScopePrefix !== null &&
     ownerTarget?.field === 'chat' &&
     ownerTarget.scope.startsWith(`${askScopePrefix}:`)
-  const commentMicBusy = micBusy && !dictatingInAsk
+      ? ownerTarget.scope.slice(askScopePrefix.length + 1)
+      : null
+  const commentMicBusy = micBusy && activeQuestionKey === null
   const commentFocused = useMobileComposerFocused(commentScope)
   const key = ask?.askId ?? null
   const typingDeferral = useMobilePromptTypingDeferral(
@@ -280,9 +282,12 @@ export function useMobileBotItemAskSlot({
         onCollapse={fold}
         autoFocus={askShown}
         answerLines={ANSWER_LINES}
+        progressLabel={(count, total) =>
+          t('bots.items.ask.answeredCount', '{{count}} of {{total}} answered', { count, total })
+        }
         dictation={
           mic?.onMicPress && askScopePrefix
-            ? { mic, scopePrefix: askScopePrefix, disabled: !online }
+            ? { mic, scopePrefix: askScopePrefix, activeQuestionKey, disabled: !online }
             : null
         }
       />

@@ -5,7 +5,7 @@ import type { AgentCliUpdateHostRow } from '../../../../../src/shared/agent-laun
 import { AGENT_CLI_PRODUCT_NAMES } from '../../../../../src/shared/agent-launch/installation/agent-cli-product-names'
 import { ListRow } from '../../../components/list/ListGroup'
 import { MobileAgentIcon } from '../../../components/icons/MobileAgentIcon'
-import { MobileBotTextButton } from '../../../bots/MobileBotTextButton'
+import { MobileBotTextButton } from '../../../bots/core/MobileBotTextButton'
 import { openExternalLink } from '../../../platform/external-links/external-link'
 import { useMobileTranslation } from '../../../i18n/use-mobile-translation'
 import { useMobileColors } from '../../../theme/use-mobile-color-scheme'
@@ -17,6 +17,7 @@ export function HostAgentCliUpdateRow(props: {
   updatedTo: string | undefined
   online: boolean
   onUpdate: () => void
+  copiedCommand: string | undefined
   onCopy: (command: string) => void
   onOpenFailure: () => void
 }) {
@@ -116,6 +117,8 @@ export function HostAgentCliUpdateRow(props: {
   }
   if (manual) {
     const { command } = manual
+    const copied = command === props.copiedCommand
+    const CopyIcon = copied ? Check : Copy
     // People read a command before they run it, so it wraps instead of truncating.
     return (
       <ListRow
@@ -125,10 +128,14 @@ export function HostAgentCliUpdateRow(props: {
         subtitleMono
         subtitleLines={4}
         onPress={() => props.onCopy(command)}
-        accessibilityLabel={t('host.updates.copyCommand', 'Copy {{command}}', { command })}
+        accessibilityLabel={
+          copied
+            ? t('common.copied', 'Copied')
+            : t('host.updates.copyCommand', 'Copy {{command}}', { command })
+        }
         accessory={
           <Pressable hitSlop={8} onPress={() => props.onCopy(command)}>
-            <Copy size={17} color={colors.textSecondary} />
+            <CopyIcon size={17} color={colors.textSecondary} />
           </Pressable>
         }
       />

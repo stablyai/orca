@@ -10,9 +10,12 @@ import {
   deliverToSubscriber,
   type SubscriberDeliveryPort
 } from './agent-session-subscriber-catch-up'
-import type { SqlAgentSessionJournal as AgentSessionJournal } from '../../../agent-session-journal/journal-sql-store'
+import type { SqlAgentSessionJournal as AgentSessionJournal } from '../../../agent-session-journal/store/journal-sql-store'
 import { emptyAgentSessionBatch } from './agent-session-empty-batch'
-import { SubscriberFrameSuperseded } from './agent-session-subscriber-frame-capture'
+import {
+  followSubscriberFrame,
+  SubscriberFrameSuperseded
+} from './agent-session-subscriber-frame-capture'
 import { forgetEndedTurnRows } from './agent-session-subscriber-live-text'
 import type { SubscriberLanes } from './agent-session-subscriber-lane-runners'
 import type { Subscriber, AgentSessionSubscribersHooks } from './agent-session-subscribe-input'
@@ -111,8 +114,10 @@ export function createSubscriberFramePublication({
             subscriber.owedSnapshotFence = fence
           }
           subscriber.workView = undefined
-          await deliverToSubscriber(port, { subscriber, journal, hostNow, emitCheckpoint: true })
-          await sendLiveTail(subscriber, journal, fence)
+          await followSubscriberFrame(
+            deliverToSubscriber(port, { subscriber, journal, hostNow, emitCheckpoint: true }),
+            () => sendLiveTail(subscriber, journal, fence)
+          )
         })
       }
       readHooks().onJournalPublished?.(sessionId, journal)

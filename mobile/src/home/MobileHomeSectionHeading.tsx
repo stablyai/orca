@@ -1,10 +1,10 @@
 import type { LucideIcon } from 'lucide-react-native'
 import { Pressable, Text, View } from 'react-native'
+import { CountBadge } from '../components/feedback/CountBadge'
 import { SectionHeader } from '../components/list/ListGroup'
 import { pressedStyle, spacing, type } from '../theme/mobile-theme'
 import { themedStyleSheet, useThemedStyles } from '../theme/themed-styles'
 import { useMobileColors } from '../theme/use-mobile-color-scheme'
-import { homeListStylesSheet } from './home-list-styles'
 
 // (44 - 18) / 2: the link's real touch target reaches 44 pt.
 const LINK_HIT_SLOP = { top: 13, bottom: 13, left: 12, right: 12 } as const
@@ -25,9 +25,10 @@ export function MobileHomeSectionHeading(props: {
   /** Makes the header a disclosure whose chevron trails it. */
   expanded?: boolean
   onToggle?: () => void
+  /** The large title the Workspaces list's project headings use. */
+  prominent?: boolean
 }) {
   const styles = useThemedStyles(stylesSheet)
-  const homeListStyles = useThemedStyles(homeListStylesSheet)
   const colors = useMobileColors()
   const AsideIcon = props.asideIcon
   const link =
@@ -50,11 +51,7 @@ export function MobileHomeSectionHeading(props: {
         </Text>
       </View>
     ) : undefined
-  const badge = props.badge?.count ? (
-    <View style={homeListStyles.countBadge}>
-      <Text style={homeListStyles.countBadgeText}>{props.badge.count}</Text>
-    </View>
-  ) : undefined
+  const badge = props.badge?.count ? <CountBadge count={props.badge.count} /> : undefined
   const header = (
     <SectionHeader
       title={props.title}
@@ -81,6 +78,7 @@ export function MobileHomeSectionHeading(props: {
       expanded={props.expanded}
       onToggle={props.onToggle}
       first={props.first}
+      variant={props.prominent ? 'prominent' : 'default'}
     />
   )
   // The header insets 16 pt for rows inside a card; on the Feed the card already starts there.

@@ -1,4 +1,4 @@
-import { queuedMessageCardText } from '../../../shared/agent-session/view/structured-agent-session-queued-cards'
+import { queuedMessageCardContent } from '../../../shared/agent-session/view/structured-agent-session-queued-cards'
 import { stripNativeChatAttachmentTokens } from '../../../shared/native-chat/attachments/native-chat-text-attachment-references'
 import type { PluginHostResult } from '../../../shared/plugins/workers/plugin-host-api'
 import {
@@ -31,7 +31,9 @@ export function projectPluginQueue(cards: readonly QueuedMessageRow[]): QueueSna
     if (messages.length === PLUGIN_QUEUE_LIST_LIMIT) {
       continue
     }
-    const full = stripNativeChatAttachmentTokens(queuedMessageCardText(card.body))
+    const full = stripNativeChatAttachmentTokens(
+      queuedMessageCardContent(card.body, undefined).text
+    )
     const text = sliceAtCodeUnitLimit(full, PLUGIN_QUEUE_TEXT_LIMIT)
     messages.push({
       messageId: card.messageId,

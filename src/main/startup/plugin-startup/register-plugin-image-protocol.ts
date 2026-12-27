@@ -97,7 +97,7 @@ export function bindMainProcessPluginRuntimeAndEvents(input: {
     setPluginHostRendererRequest(null)
     setPluginViewForRpc(null)
   })
-  bindPluginDesktopViews(state.isServeMode, pluginService, () => mainWindow())
+  bindPluginDesktopViews(state.isServeMode, pluginService, mainWindow, runtime)
   // Filter hook/worktree events server-side by each plugin subscription.
   const forwardAgentStatus = createPluginAgentStatusForwarder(pluginDelegate, pluginService)
   registerRollback(
@@ -116,6 +116,6 @@ export function bindMainProcessPluginRuntimeAndEvents(input: {
       onStateWritten: (listener) => store.onStateWritten(listener)
     })
   )
-  registerRollback(runtime.onWorktreeLifecycle(emitPluginWorktreeLifecycle))
+  registerRollback(runtime.parts.events.onWorktreeLifecycle(emitPluginWorktreeLifecycle))
   bindDesktopPluginNotices(pluginService, store)
 }

@@ -151,15 +151,9 @@ export function taskMountAdapters(
         actions = usePreferences(model as unknown as Parameters<typeof usePreferences>[0])
       })
       return {
-        action(name, args) {
+        action(name) {
           if (name === 'mount') {
             return hook.mount()
-          }
-          if (name === 'write') {
-            return actions.persistDefaultGitHubPreset(
-              // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the preset arrives from the scenario JSON as a string.
-              args.preset as Parameters<typeof actions.persistDefaultGitHubPreset>[0]
-            )
           }
           if (name === 'resume') {
             return actions.persistTaskResumeState({ githubItemsPreset: 'issues' })

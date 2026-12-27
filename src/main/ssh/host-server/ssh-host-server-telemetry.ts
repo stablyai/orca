@@ -41,32 +41,38 @@ export function hostServerRefusal(code: string | null): RefusalCode {
     : 'none'
 }
 
-export function hostServerFailure(code: string | null): FailureCode {
+export function hostServerFailure(
+  code: string | null,
+  fallback: FailureCode = 'other'
+): FailureCode {
   return code
-    ? pick(SSH_HOST_SERVER_FAILURE_VALUES, code.replace(/^orcad_/u, ''), 'other')
-    : 'other'
+    ? pick(SSH_HOST_SERVER_FAILURE_VALUES, code.replace(/^orcad_/u, ''), fallback)
+    : fallback
 }
 
-type SshHostServerMoveOutcome = EventProps<'ssh_host_server_move'>['outcome']
-
-export function trackSshHostServerMove(
-  outcome: SshHostServerMoveOutcome,
-  facts: SshHostPlatformFacts | null
-): void {
-  try {
-    track('ssh_host_server_move', { outcome, ...hostProps(facts) })
-  } catch {
-    // Telemetry never costs a move.
-  }
-}
+const fallbackCode = (ctx: 'conversion' | 'deploy', failure: string): FailureCode =>
+  failure === 'deferred'
+    ? 'deferral_unclassified'
+    : ctx === 'conversion'
+      ? 'conversion_unclassified'
+      : 'deploy_unclassified'
 
 export function trackSshHostServerEvent(
   event: HostServerConnectEvent,
   facts: SshHostPlatformFacts | null,
   transport: OrcadTunnelTransport | null = null
 ): void {
-  const host = hostProps(facts)
   try {
+    const early = 'earlyHost' in event && event.earlyHost
+    if (early) {
+      const cached = facts?.os === early.os && facts.arch === early.arch ? facts.libc : null
+      facts = { ...early, libc: cached ?? (early.os === 'linux' ? 'unknown' : 'none') }
+    }
+    const host = hostProps(facts)
+    const shell =
+      facts?.os === 'win32'
+        ? { windows_shell_evidence: facts.windowsShellEvidence ?? 'unknown' }
+        : {}
     // track() applies the consent gate and validates against the strict schema.
     switch (event.kind) {
       case 'decided':
@@ -77,6 +83,7 @@ export function trackSshHostServerEvent(
           refusal: hostServerRefusal(event.refusal),
           recorded: event.recorded,
           ...host,
+          ...shell,
           duration_bucket: durationBucket(event.durationMs)
         })
         return
@@ -87,8 +94,11 @@ export function trackSshHostServerEvent(
           failure: failed ? event.failure : 'none',
           refusal: failed && event.failure === 'refused' ? hostServerRefusal(event.code) : 'none',
           failure_code:
-            failed && event.failure !== 'refused' ? hostServerFailure(event.code) : 'none',
+            failed && event.failure !== 'refused'
+              ? hostServerFailure(event.code, fallbackCode('conversion', event.failure))
+              : 'none',
           ...host,
+          ...shell,
           duration_bucket: durationBucket(event.phase === 'started' ? 0 : event.durationMs)
         })
         return
@@ -97,8 +107,9 @@ export function trackSshHostServerEvent(
         track('ssh_host_server_deploy_failed', {
           context: event.context,
           failure: event.failure,
-          failure_code: hostServerFailure(event.code),
+          failure_code: hostServerFailure(event.code, fallbackCode(event.context, event.failure)),
           ...host,
+          ...shell,
           duration_bucket: durationBucket(event.durationMs)
         })
     }

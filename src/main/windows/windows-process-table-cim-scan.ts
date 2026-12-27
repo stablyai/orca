@@ -64,8 +64,17 @@ export function parseWindowsCimProcessRows(stdout: string): WindowsProcessRow[] 
       return []
     }
     const name = fieldAsString(row.Name)
+    const commandLine = fieldAsString(row.CommandLine)
     // Omit unused working sets to limit an already expensive scan.
-    return [{ pid, ppid, name, command: fieldAsString(row.CommandLine) || name }]
+    return [
+      {
+        pid,
+        ppid,
+        name,
+        command: commandLine || name,
+        ...(commandLine.trim().length === 0 ? { commandLineUnavailable: true as const } : {})
+      }
+    ]
   })
 }
 

@@ -22,8 +22,8 @@ export type ParsedGroupRouteExecutionHost =
   | { kind: 'runtime'; executionHost: ExecutionHostId }
   | { kind: 'invalid' }
 
-/** Strict group-route executionHost parser: only absent/empty/local selects the desktop; an explicit
- *  non-runtime value (e.g. `ssh:lab`, `invalid`) is rejected rather than falling back to the desktop. */
+/** Strict group-route executionHost parser: absent/empty/local selects the desktop, as does `ssh:`, whose
+ *  workspaces the desktop drives; a value that names no host is rejected rather than falling back. */
 export function parseGroupRouteExecutionHost(
   raw: string | string[] | undefined
 ): ParsedGroupRouteExecutionHost {
@@ -32,6 +32,9 @@ export function parseGroupRouteExecutionHost(
     return { kind: 'local', executionHost: undefined }
   }
   const parsed = parseExecutionHostId(value)
+  if (parsed?.kind === 'ssh') {
+    return { kind: 'local', executionHost: undefined }
+  }
   return parsed?.kind === 'runtime'
     ? { kind: 'runtime', executionHost: parsed.id }
     : { kind: 'invalid' }

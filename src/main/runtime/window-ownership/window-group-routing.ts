@@ -1,4 +1,4 @@
-// Layout commands from windows and clients that touch a split workspace: S6 transfers and S7 claim joins.
+// Layout commands from windows and clients that touch a split workspace: transfers across owners and claim joins.
 
 import { joinAnchorGroupClaim } from '../../../shared/window-ownership/window-group-claims'
 import type { WorkspaceIdentity } from '../../../shared/window-ownership/window-claims'
@@ -7,13 +7,10 @@ import type {
   LayoutApplyReply,
   LayoutCommandResult
 } from '../../../shared/workspace-layout/workspace-layout-command-types'
-import type { OwnershipMoveFailedRetry } from '../../../shared/window-ownership/window-ownership-contracts'
 import {
   claimedGroupsOf,
-  createClosingBrowserPageCommitGuard,
   finishHeld,
   noClaimChange,
-  ownerOfWorkspace,
   quiesceTabs,
   reportQuiesceTabsFailure,
   runCommit,
@@ -42,7 +39,7 @@ const MOVES_ONE_TAB = new Set<GroupLayoutCommand['type']>([
   'splitGroup'
 ])
 
-/** The group a command makes a new group beside (S7), if any. */
+/** The group a command makes a new group beside, if any. */
 export function splitAnchorOf(command: GroupLayoutCommand): string | undefined {
   if (command.type === 'splitGroup') {
     return command.besideGroupId
@@ -70,8 +67,8 @@ function newGroupIdOf(
 const BUSY: LayoutApplyReply = { ok: false, code: 'group_set_changed' }
 
 /**
- * S6: a command moving tabs across owners runs as a transfer (lock, quiesce the moved tabs, holders
- * re-resolved inside its write). S7: a group it splits beside a claimed group joins that claim.
+ * A command moving tabs across owners runs as a transfer (lock, quiesce the moved tabs, holders
+ * re-resolved inside its write). A group it splits beside a claimed group joins that claim.
  */
 export async function executeSplitWorkspaceCommand(
   ctx: GroupTransferContext,
@@ -80,6 +77,9 @@ export async function executeSplitWorkspaceCommand(
   visibility: LayoutClientVisibility | undefined,
   crossesOwners: boolean
 ): Promise<LayoutApplyReply> {
+  if (crossesOwners && command.type === 'movePaneToTab') {
+    return { ok: false, code: 'window_not_owned' }
+  }
   const { state, ports } = ctx
   if (state.isTransferring(ws)) {
     return BUSY
@@ -101,20 +101,10 @@ export async function executeSplitWorkspaceCommand(
   state.lockWorkspaces([ws])
   try {
     const moved = crossesOwners ? movedTabIdsOf(command) : []
-    const targetWindowKey = destination ?? ownerOfWorkspace(state, ws)
-    const retry: OwnershipMoveFailedRetry | undefined =
-      moved.length > 0
-        ? {
-            kind: 'moveTabs',
-            workspace: ws,
-            tabIds: moved,
-            target: { windowKey: targetWindowKey }
-          }
-        : undefined
     const held = await quiesceTabs(ctx, ws, moved, new Set())
     if (held.failedSources.length > 0) {
       finishHeld(ctx, held, held.transfers, false)
-      reportQuiesceTabsFailure(ctx, ws, targetWindowKey, held.transfers, held.failedSources, retry)
+      reportQuiesceTabsFailure(ctx, ws, destination ?? '', held.transfers, held.failedSources)
       return BUSY
     }
     let committed: Committed & { reply?: LayoutApplyReply } = { ok: false, code: 'commit_failed' }
@@ -122,13 +112,6 @@ export async function executeSplitWorkspaceCommand(
       // Re-validated after quiesce: a destination that closed or changed hands meanwhile refuses.
       if (destination === destinationOf() && (!destination || ports.windows.isLive(destination))) {
         const anchor = anchorOf()
-        const canCloseWindows = createClosingBrowserPageCommitGuard(
-          ctx,
-          ws,
-          targetWindowKey,
-          held.closingSources,
-          { retry, allSources: held.transfers.map((t) => t.windowKey), movingTabIds: moved }
-        )
         committed = await runCommit(
           ctx,
           ws,
@@ -143,8 +126,7 @@ export async function executeSplitWorkspaceCommand(
           'claim',
           {
             ...(visibility ? { visibility } : {}),
-            ...(destination ? { liveTarget: destination } : {}),
-            ...(canCloseWindows ? { canCloseWindows } : {})
+            ...(destination ? { liveTarget: destination } : {})
           }
         )
       }

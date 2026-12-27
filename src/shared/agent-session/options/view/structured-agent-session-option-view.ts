@@ -9,7 +9,10 @@ import {
   structuredAgentSessionDescribedModel,
   structuredAgentSessionDisplayCatalog
 } from './structured-agent-session-option-snapshot'
-import type { SessionOptionDescriptor } from '../../../native-chat/input/native-chat-session-options'
+import {
+  remembersInteractiveChatPicks,
+  type SessionOptionDescriptor
+} from '../../../native-chat/input/native-chat-session-options'
 import {
   cloneStructuredAgentSessionOptionRecord,
   createStructuredAgentSessionOptionRecord,
@@ -189,7 +192,17 @@ function modelOptionView(
     record: cloneStructuredAgentSessionOptionRecord(state.record)
   }
   if (unconfirmedSeed) {
-    view = commitStructuredAgentSessionOptionValues(view, seed, 'seeded')
+    let initial = seed
+    if (
+      remembersInteractiveChatPicks(state.record.agent) &&
+      seed.model &&
+      held.model &&
+      held.model !== seed.model
+    ) {
+      const { effort: _effort, ...rest } = seed
+      initial = rest
+    }
+    view = commitStructuredAgentSessionOptionValues(view, initial, 'seeded')
   }
   return commitStructuredAgentSessionOptionValues(view, held)
 }

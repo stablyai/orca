@@ -1,6 +1,6 @@
 import { isOrcaSessionId } from '../../../shared/agent-session/identity/orca-session-address'
 import { chatPaneKeySessionId } from '../../../shared/agent-session/view/chat-pane-address'
-import { isBotGroupMemberSession } from '../../../shared/bots/bot-group'
+import { isBotGroupMemberSession } from '../../../shared/bots/groups/bot-group'
 import { isPersonWorkspaceKey } from '../../../shared/workspace/identity/person-workspace-key'
 import type { PluginHostResult } from '../../../shared/plugins/workers/plugin-host-api'
 import type { StructuredAgentSessionHost } from '../../native-chat/agent-session-wire/host/structured-agent-session-host'
