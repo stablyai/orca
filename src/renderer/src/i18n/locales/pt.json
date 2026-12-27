@@ -5625,7 +5625,7 @@
         "wslDefault": "Padrão do WSL"
       },
       "sidebarWorktreeActivation": {
-        "wakeEphemeralVmFailed": "Falha ao ativar o espaço de trabalho de VM efêmera"
+        "wakeEphemeralVmFailed": "Falha ao despertar a VM"
       },
       "ephemeralVmWorkspaceTarget": {
         "projectRootRegistrationFailed": "Falha ao registrar no runtime a raiz do projeto criada pela receita.",
@@ -15886,7 +15886,7 @@
           }
         },
         "WorktreeCardPorts": {
-          "3240f320d7": "Portas em Tempo Real",
+          "3240f320d7": "Portas em tempo real",
           "2f854442ff": "Parar Processo",
           "c8067a829a": "Copiar {{value0}}",
           "33bc7d7495": "Abrir no Navegador",
@@ -24914,6 +24914,7 @@
         "copied": "Copiado",
         "copy": "Copiar mensagem"
       },
+      "scrollMessageToTop": "Rolar esta mensagem para o topo",
       "loadingEarlier": "Carregando…",
       "loadEarlier": "Carregar mensagens anteriores",
       "loadEarlierFailed": "Não foi possível carregar as mensagens anteriores.",
@@ -26684,7 +26685,9 @@
       },
       "tookOver": "Assumiu {{workspace}}",
       "notes": {
-        "add": "Adicionar",
+        "saveNote": "Salvar nota",
+        "keep": "Manter",
+        "discardAll": "Descartar suas notas?",
         "addNote": "Adicionar nota",
         "annotate": "Anotar",
         "annotateUnavailable": "Não é possível desenhar notas nesta imagem.",
@@ -26693,7 +26696,6 @@
         "captureFailed": "Não foi possível capturar este quadro. Marque de novo para tentar outra vez.",
         "clear": "Limpar",
         "close": "Fechar",
-        "closeEditor": "Fechar editor",
         "copied": "Copiada como PNG",
         "copy": "Copiar imagem",
         "discard": "Descartar",
