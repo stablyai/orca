@@ -1,11 +1,1 @@
-[
-  "node",
-  "bun",
-  "bun-daemon",
-  "node-userenv",
-  "bun-userenv",
-  "bun-daemon-userenv",
-  "node-chat",
-  "bun-chat",
-  "bun-daemon-chat"
-]
+["node-helpers", "bun-helpers", "bun-daemon-helpers"]

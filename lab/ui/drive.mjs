@@ -449,6 +449,173 @@ await step('the environment of a new terminal', async (n) => {
   n.value = hx('h1', 'cat /tmp/value')
   must(n.value === (USERENV ? `[${USER_VALUE}]` : '[]'), n.value)
 })
+if (MODE.endsWith('-helpers')) {
+  const SID = '11111111-2222-4333-8444-555555555555'
+  const slot = hx('h1', `readlink /proc/${hostState('h1').serverPid}/exe`).replace(
+    /\/(orcad|runtime\/.*|node)$/,
+    ''
+  )
+  const orcadDir = hx(
+    'h1',
+    `d=$(ls -d ~/.orca-remote/orcad-*/ | while read s; do case "${slot}" in "\${s%/}"*) echo "$s"; esac; done); echo "$d"`
+  )
+  await step('the helper scripts on the host', async (n) => {
+    n.slot = orcadDir.replace(/.*orcad-/, 'orcad-')
+    n.marked = hx('h1', `grep -l "^// @bun @bun-cjs" ${orcadDir}*.js | wc -l`, { ok: false })
+    n.all = hx('h1', `ls ${orcadDir}*.js | wc -l`)
+    must(bunMode ? n.marked === n.all && +n.all > 30 : n.marked === '0', `${n.marked} of ${n.all}`)
+  })
+  const now = Date.now()
+  const line = (type, i, message) =>
+    JSON.stringify({
+      type,
+      sessionId: SID,
+      uuid: `aaaaaaaa-0000-4000-8000-00000000000${i}`,
+      parentUuid: null,
+      timestamp: new Date(now - 60000 + i * 1000).toISOString(),
+      cwd: '/home/tester/demo',
+      version: '2.1.280',
+      gitBranch: 'main',
+      message
+    })
+  const transcript = [
+    line('user', 1, { role: 'user', content: 'Count the heliotrope lanterns' }),
+    line('assistant', 2, {
+      id: 'msg_made_up',
+      role: 'assistant',
+      model: 'claude-sonnet-4-5',
+      content: [{ type: 'text', text: 'There are seven quixotic lanterns.' }],
+      usage: { input_tokens: 1234, output_tokens: 567 }
+    })
+  ].join('\n')
+  hx(
+    'h1',
+    `mkdir -p ~/.claude/projects/-home-tester-demo && cat > ~/.claude/projects/-home-tester-demo/${SID}.jsonl <<'EOF'\n${transcript}\nEOF`
+  )
+  const call = (m, params, ms) => rpc(ui.id('h1'), m, params, ms)
+  await step('usage scan reads the made-up tokens', async (n) => {
+    const usage = (method, params) =>
+      call('usage.call', { method: `claudeUsage:${method}`, params }, 60000)
+    await usage('setEnabled', { enabled: true })
+    n.state = await usage('refresh', { force: true })
+    await until(
+      'the tokens',
+      async () => {
+        n.summary = await usage('getSummary', { scope: 'all', range: '7d' })
+        return /1234/.test(JSON.stringify(n.summary)) && /567/.test(JSON.stringify(n.summary))
+      },
+      60000,
+      1000
+    )
+  })
+  await step('session history lists it', async (n) => {
+    const r = await call('aiVault.listSessions', { force: true, limit: 50 }, 60000)
+    n.found = JSON.stringify(r.sessions.find((s) => JSON.stringify(s).includes(SID))).slice(0, 400)
+    must(/heliotrope/.test(n.found), 'not in the list')
+  })
+  await step('session search finds a word inside it', async (n) => {
+    await call('aiVault.setSearchEnabled', { enabled: true })
+    await until(
+      'a hit',
+      async () => {
+        const r = await call(
+          'aiVault.searchSessions',
+          { query: 'quixotic', freshness: 'wait-until-current' },
+          60000
+        )
+        n.hit = JSON.stringify(r).slice(0, 500)
+        return n.hit.includes(SID)
+      },
+      90000,
+      2000
+    )
+  })
+  await step('PDF text from the installed worker', async (n) => {
+    spawnSync('docker', ['cp', 'pdf-probe.cjs', 'h1:/tmp/pdf-probe.cjs'])
+    const exe = hx('h1', `readlink /proc/${hostState('h1').serverPid}/exe`)
+    n.says = hx(
+      'h1',
+      `${exe} ${bunMode ? '--orca-internal-child run-script' : ''} /tmp/pdf-probe.cjs ${orcadDir}google-pdf-text-worker-entry.js 2>&1 | tail -1`,
+      { ok: false }
+    )
+    const r = JSON.parse(n.says)
+    must(
+      r.ok &&
+        r.pages === 2 &&
+        /quarterly zebra report/.test(r.text) &&
+        /second page heron/.test(r.text),
+      n.says
+    )
+    must(r.runtime === want, r.runtime)
+  })
+  await step('file watching has its own process and sees a change', async (n) => {
+    await row(G)
+    await p().keyboard.press('Control+Shift+E')
+    hx('h1', 'echo x > ~/demo/seen-by-watcher.txt')
+    const t = Date.now()
+    await p()
+      .locator('[data-file-explorer-row]:visible')
+      .filter({ hasText: 'seen-by-watcher.txt' })
+      .waitFor({ timeout: 30000 })
+    n.ms = Date.now() - t
+    n.watcher = hostState('h1')
+      .procs.filter((x) => /watcher/.test(x.cmd))
+      .map((x) => `${x.exe.split('/').at(-1)} ${x.cmd.slice(-70)}`)
+    must(n.watcher.length > 0, 'no watcher process')
+  })
+  await step('the chat journal on disk holds the answer', async (n) => {
+    const chat = () => p().locator('[data-native-chat-root="true"]:visible').first()
+    await p()
+      .getByRole('button', { name: 'New tab', exact: true })
+      .locator('visible=true')
+      .first()
+      .click()
+    await p()
+      .getByRole('menuitem', { name: /^Claude(?:\s|$)/i })
+      .first()
+      .click()
+    await chat().waitFor({ timeout: 60000 })
+    await chat().locator('[data-native-chat-prompt-editor="true"]').first().click()
+    await p().keyboard.type('hello journal')
+    await chat().getByRole('button', { name: 'Send', exact: true }).click()
+    await chat().getByText('Stub reply.').first().waitFor({ timeout: 60000 })
+    await sleep(3000)
+    n.journal = hx(
+      'h1',
+      `python3 - <<'EOF'
+import glob, os, sqlite3
+for f in glob.glob(os.path.expanduser('~/.*/**/*'), recursive=True):
+    try:
+        if not os.path.isfile(f) or open(f, 'rb').read(15) != b'SQLite format 3': continue
+        c = sqlite3.connect(f)
+        if not c.execute("select 1 from sqlite_master where name='journal_items'").fetchone(): continue
+        rows = [str(r) for r in c.execute('select * from journal_items')]
+        print(os.path.basename(f), 'items', len(rows), 'prompt', sum('hello journal' in r for r in rows), 'answer', sum('Stub reply.' in r for r in rows))
+    except Exception as e: print('skip', os.path.basename(f), e)
+EOF`,
+      { ok: false }
+    )
+    must(/prompt [1-9]\d* answer [1-9]/.test(n.journal), n.journal)
+  })
+  await step('no cache files, and nothing in the logs about helpers', async (n) => {
+    n.piles = hx('h1', 'find ~ -name "*.pile" 2>/dev/null | wc -l', { ok: false })
+    n.log = hx(
+      'h1',
+      `grep -hiE "worker|entry not found|unavailable" ${orcadDir}orcad.log | cut -c1-200 | sort | uniq -c | head -20`,
+      { ok: false }
+    )
+    n.desktopPiles = spawnSync(
+      'bash',
+      ['-c', `find ${HOME} ~ -name '*.pile' 2>/dev/null | wc -l`],
+      {
+        encoding: 'utf8'
+      }
+    ).stdout.trim()
+    must(n.piles === '0', `${n.piles} cache files`)
+  })
+  await quit()
+  process.exit(0)
+}
 if (MODE.endsWith('-drop')) {
   await row(G)
   await ui.newTerminal()
