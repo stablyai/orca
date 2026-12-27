@@ -56,7 +56,7 @@ async function heldBehindThrownPost(chosen: boolean) {
     getRepos: () => [],
     getAllWorktreeMeta: () => ({ [WORKTREE]: record })
   }
-  const cloud: { statusThrows: boolean; posted: unknown[]; replies: number } = {
+  const cloud: { statusThrows: boolean; external?: true; posted: unknown[]; replies: number } = {
     statusThrows: !chosen,
     posted: [],
     replies: 0
@@ -78,7 +78,7 @@ async function heldBehindThrownPost(chosen: boolean) {
           if (cloud.statusThrows) {
             throw new Error('status threw')
           }
-          return { ok: true, value: schema.parse({ customize: true }) }
+          return { ok: true, value: schema.parse({ customize: true, external: cloud.external }) }
         }
         cloud.posted.push(sent)
         return { ok: true, value: schema.parse({ ts: '1' }) }
@@ -168,4 +168,18 @@ it('does not revive a failed post dismissed while Retry reads the message', asyn
   expect(await retry).toBe(false)
   expect(post()).toBeUndefined()
   expect(cloud).toMatchObject({ posted: [], replies: 1 })
+})
+
+it('never posts on Retry to a Slack Connect or unread thread once mirroring is off', async () => {
+  const { mirror, cloud, post } = await heldBehindThrownPost(false)
+  mirror.setMirror('s1', false)
+  expect(await mirror.retry('s1', ITEM)).toBe(true)
+  expect(post()?.state).toBe('failed')
+  expect(cloud).toMatchObject({ posted: [], replies: 0 })
+
+  cloud.statusThrows = false
+  cloud.external = true
+  expect(await mirror.retry('s1', ITEM)).toBe(true)
+  expect(post()?.state).toBe('failed')
+  expect(cloud).toMatchObject({ posted: [], replies: 0 })
 })

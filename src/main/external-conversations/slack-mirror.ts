@@ -10,6 +10,7 @@ import type {
   SlackMirrorStatus
 } from '../../shared/connectors/connector-slack-mirror-contract'
 import { slackMirrorDefault } from '../../shared/connectors/slack-mirror-default'
+import type { ExternalConversationLink } from '#shared/connectors/external-conversation-link'
 import {
   conversationOpener,
   slackMirrorAvailable,
@@ -63,6 +64,11 @@ function isPersonsMessage(body: AgentJournalMessageItem): boolean {
   return body.role === 'user' && !body.from && !body.origin && !body.command
 }
 
+/** Retry posts one message with the switch off, but off is no consent to post to Slack Connect. */
+function retryLink(link: ExternalConversationLink): ExternalConversationLink {
+  return link.mirror ? link : { ...link, mirror: true, mirrorChosen: undefined }
+}
+
 /** Null for a throw (a lazy chunk that didn't load), so a post always settles and frees its reply. */
 async function nullIfThrown<T>(run: () => Promise<T>): Promise<T | null> {
   try {
@@ -83,14 +89,6 @@ export class SlackMirror extends SlackMirrorLinks {
 
   private enabled(): SlackMirrorCloud | null {
     return mirroringCloud(this.deps.cloud())
-  }
-
-  private currentThread(linked: LinkedConversation): LinkedConversation | null {
-    const current = this.linkOfSession(linked.link.sessionId)
-    return current?.link.externalId === linked.link.externalId &&
-      current.link.bot?.botId === linked.link.bot?.botId
-      ? current
-      : null
   }
 
   private caller(cloud: SlackMirrorCloud, botId: string): SlackMirrorCall {
@@ -194,18 +192,13 @@ export class SlackMirror extends SlackMirrorLinks {
     if (linked?.link.mirrorPosts?.[itemId]?.state !== 'failed' || !clientMessageId) {
       return false
     }
-    if (!this.enabled() || !slackMirrorMayPost({ ...linked.link, mirror: true })) {
+    if (!this.enabled() || !slackMirrorMayPost(retryLink(linked.link))) {
       return false
     }
     const body = await this.deps.readMessage(sessionId, itemId)
     // Read again after the wait: the link may have changed meanwhile (a mute), and is written whole.
-    const current = this.currentThread(linked)
-    if (
-      !body ||
-      !isPersonsMessage(body) ||
-      current?.link.mirrorPosts?.[itemId]?.state !== 'failed' ||
-      !slackMirrorMayPost({ ...current.link, mirror: true })
-    ) {
+    const current = this.linkOfSession(sessionId)
+    if (!body || current?.link.mirrorPosts?.[itemId]?.state !== 'failed') {
       return false
     }
     this.record(current, itemId, { state: 'posting', at: Date.now() })
@@ -243,7 +236,7 @@ export class SlackMirror extends SlackMirrorLinks {
     if (!sent.ok && sent.error !== 'not_found' && sent.error !== 'deleted') {
       return false
     }
-    const current = this.currentThread(linked)
+    const current = this.linkOfSession(sessionId)
     if (current) {
       this.record(current, itemId, null)
     }
@@ -279,7 +272,7 @@ export class SlackMirror extends SlackMirrorLinks {
       this.caller(cloud, linked.link.bot.botId),
       linked.link.externalId
     )
-    const current = this.currentThread(linked)
+    const current = this.linkOfSession(sessionId)
     if (!read || !current) {
       return read
     }
@@ -306,20 +299,18 @@ export class SlackMirror extends SlackMirrorLinks {
     body: AgentJournalMessageItem,
     retrying = false
   ): Promise<void> {
+    const gateOf = (link: ExternalConversationLink) => (retrying ? retryLink(link) : link)
     const linked = this.linkOfSession(sessionId)
-    if (linked && !linked.link.mirrorChosen && linked.link.mirrorExternal === undefined) {
+    const before = linked && gateOf(linked.link)
+    if (before && !before.mirrorChosen && before.mirrorExternal === undefined) {
       await nullIfThrown(() => this.status(sessionId))
     }
-    const current = linked && this.currentThread(linked)
-    if (!current) {
-      return
-    }
-    const gate = retrying ? { ...current.link, mirror: true } : current.link
-    if (slackMirrorPosts(gate)) {
+    const current = this.linkOfSession(sessionId)
+    if (current && slackMirrorPosts(gateOf(current.link))) {
       await this.post(sessionId, itemId, clientMessageId, body)
-    } else if (retrying || slackMirrorMayPost(gate)) {
+    } else if (current && (retrying || slackMirrorMayPost(current.link))) {
       this.failed(current, itemId, 'status_unknown')
-    } else {
+    } else if (current) {
       this.settled(current, itemId, null)
     }
   }
@@ -345,7 +336,7 @@ export class SlackMirror extends SlackMirrorLinks {
             })
           )
         : null
-    const current = linked && this.currentThread(linked)
+    const current = this.linkOfSession(sessionId)
     if (!current) {
       return
     }
