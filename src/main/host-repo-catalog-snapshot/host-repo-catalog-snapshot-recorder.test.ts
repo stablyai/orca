@@ -25,14 +25,45 @@ it('keeps a paired server’s last project list for the next offline start', () 
       result,
       _meta: { runtimeId: 'runtime-1' }
     })
-  const repo = (id: string) => ({ id, path: `/srv/${id}`, displayName: id })
+  const repo = (id: string, projectGroupId?: string, projectGroupOrder?: number) => ({
+    id,
+    path: `/srv/${id}`,
+    displayName: id,
+    ...(projectGroupId ? { projectGroupId } : {}),
+    ...(projectGroupOrder !== undefined ? { projectGroupOrder } : {})
+  })
+  const group = (id: string, name: string, parentGroupId: string | null = null) => ({
+    id,
+    name,
+    parentPath: `/srv/${name}`,
+    parentGroupId,
+    createdFrom: 'folder-scan' as const,
+    tabOrder: 0,
+    isCollapsed: false,
+    color: null,
+    createdAt: 1,
+    updatedAt: 1
+  })
 
-  answer('repo.list', { repos: [repo('kept'), repo('removed')] })
-  answer('repo.list', { repos: [repo('kept')] })
+  answer('repo.list', { repos: [repo('kept', 'child-group', 2), repo('removed')] })
+  answer('repo.list', { repos: [repo('kept', 'child-group', 2)] })
+  answer('projectGroup.list', {
+    groups: [group('root-group', 'remote-mac'), group('child-group', 'subgroup-a', 'root-group')]
+  })
   answer('folderWorkspace.list', { folderWorkspaces: [] })
 
   const seed = listHostRepoCatalogSeeds(store, [paired])['env-1']
-  expect(seed?.repos.map(({ id }) => id)).toEqual(['kept'])
+  expect(
+    seed?.repos.map(({ id, projectGroupId, projectGroupOrder }) => ({
+      id,
+      projectGroupId,
+      projectGroupOrder
+    }))
+  ).toEqual([{ id: 'kept', projectGroupId: 'child-group', projectGroupOrder: 2 }])
+  expect(seed?.projectGroups?.map(({ id, parentGroupId }) => ({ id, parentGroupId }))).toEqual([
+    { id: 'root-group', parentGroupId: null },
+    { id: 'child-group', parentGroupId: 'root-group' }
+  ])
   expect(seed?.openWorkspacesOnly).toBe(true)
   // The WSL move cleanup must not read a paired server as a WSL host.
   expect(listHostRepoCatalogSnapshots(store, [paired])).toEqual({})

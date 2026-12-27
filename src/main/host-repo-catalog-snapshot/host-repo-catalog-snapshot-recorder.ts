@@ -2,6 +2,7 @@
 
 import {
   hostFolderWorkspacesFromList,
+  hostProjectGroupsFromList,
   hostRepoCatalogSnapshotFromRepoList,
   savedHostRepoCatalogSnapshot,
   type HostCatalogAnswerStamp,
@@ -35,6 +36,7 @@ export function recordHostRepoCatalogAnswer(
   if (
     !response.ok ||
     (method !== 'repo.list' &&
+      method !== 'projectGroup.list' &&
       (method !== 'folderWorkspace.list' || !isWslHostRuntimeEnvironment(environment)))
   ) {
     return
@@ -64,6 +66,19 @@ export function recordHostRepoCatalogAnswer(
         ...saved,
         ...snapshot,
         reposAnswered: stamp(saved?.reposAnswered, same)
+      })
+    }
+    return
+  }
+  if (method === 'projectGroup.list') {
+    // Kept beside the projects only: a group answer alone must not seed an empty project list.
+    const projectGroups = hostProjectGroupsFromList(response.result)
+    if (saved && projectGroups) {
+      const same = JSON.stringify(saved.projectGroups) === JSON.stringify(projectGroups)
+      store.setHostRepoCatalogSnapshot(environment.id, {
+        ...saved,
+        projectGroups,
+        projectGroupsAnswered: stamp(saved.projectGroupsAnswered, same)
       })
     }
     return
@@ -99,9 +114,15 @@ export function listHostRepoCatalogSeeds(
 ): Record<string, HostRepoCatalogSeed> {
   return readSavedHostCatalogs(store, savedEnvironments, (saved, environment) => {
     const seed = hostRepoCatalogSnapshotFromRepoList(saved)
-    return seed && !isWslHostRuntimeEnvironment(environment)
-      ? { ...seed, openWorkspacesOnly: true }
-      : seed
+    if (!seed) {
+      return null
+    }
+    const projectGroups = hostProjectGroupsFromList(saved)
+    return {
+      ...seed,
+      ...(projectGroups ? { projectGroups } : {}),
+      ...(!isWslHostRuntimeEnvironment(environment) ? { openWorkspacesOnly: true as const } : {})
+    }
   })
 }
 
@@ -147,8 +168,26 @@ export function forgetOtherDistrosHostRepoCatalog(
   // An unstamped list (an older build's) proves nothing. Folder workspaces never stay without projects.
   if (snapshot?.reposAnswered?.distroId !== distroId) {
     store.setHostRepoCatalogSnapshot(environmentId, null)
-  } else if (snapshot.folderWorkspacesAnswered?.distroId !== distroId) {
-    const { repos, reposAnswered } = snapshot
-    store.setHostRepoCatalogSnapshot(environmentId, { repos, reposAnswered })
+  } else {
+    const keepGroups = snapshot.projectGroupsAnswered?.distroId === distroId
+    const keepFolders = snapshot.folderWorkspacesAnswered?.distroId === distroId
+    if (!keepGroups || !keepFolders) {
+      store.setHostRepoCatalogSnapshot(environmentId, {
+        repos: snapshot.repos,
+        reposAnswered: snapshot.reposAnswered,
+        ...(keepGroups && snapshot.projectGroups
+          ? {
+              projectGroups: snapshot.projectGroups,
+              projectGroupsAnswered: snapshot.projectGroupsAnswered
+            }
+          : {}),
+        ...(keepFolders && snapshot.folderWorkspaces
+          ? {
+              folderWorkspaces: snapshot.folderWorkspaces,
+              folderWorkspacesAnswered: snapshot.folderWorkspacesAnswered
+            }
+          : {})
+      })
+    }
   }
 }
