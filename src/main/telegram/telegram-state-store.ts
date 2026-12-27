@@ -2,7 +2,7 @@
 import { readFile, rename } from 'node:fs/promises'
 import { join } from 'node:path'
 import { connectorStateFolder } from '../bots/core/profile-state-root'
-import { forgetSilentPosts } from './telegram-answer-progress'
+import { forgetSilentPosts, silentPostsIn } from './telegram-answer-progress'
 import { writeAtomicStateFile } from './telegram-state-file'
 import {
   emptyTelegramBotState,
@@ -250,9 +250,22 @@ export class TelegramStateStore {
     now = Date.now()
   ): Promise<void> {
     await this.load()
+    this.setAnswerProgress(telegramBotId, answerKey, progress, now)
+  }
+
+  /** For a loaded store: written at once, so nothing changes between the caller's check and this. */
+  setAnswerProgress(
+    telegramBotId: string,
+    answerKey: string,
+    progress: TelegramAnswerProgressWrite,
+    now: number
+  ): void {
     recordSentAnswerProgress(this.ensureBot(telegramBotId).sentAnswers, answerKey, progress, now)
     this.schedulePersist()
   }
+
+  silentPosts = (botId: string, conversationId: string): Map<string, number> =>
+    silentPostsIn(this.state.bots[botId], conversationId)
 
   /** This post rang in the conversation, so the silent ones above it need no notice. */
   async clearSilentPosts(botId: string, conversationId: string, messageId: number): Promise<void> {

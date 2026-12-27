@@ -50,43 +50,42 @@ export async function silentAnswerNotice(
   if (!endsWithoutWords(outcome)) {
     return null
   }
-  // Unread, the state would look like no silent post: the end waits for a retry instead.
+  // Unread, either store would look like no silent post: the end waits for a retry instead.
   await p.stateStore.load()
-  const handedOnKey = answerKeyOf(first, HANDED_ON)
-  const silentPost = (key: string) =>
-    p.stateStore.getAnswerProgress(p.telegramBotId, key)?.silentMessageId ?? 0
-  // Unread, no other request is known to be open, so the notice rings.
-  const rows = await p.journal.read(first.sessionId).catch(() => [])
-  // One answer may cover several requests, more than a page holds, and the post be under any.
-  const requests = [...group, ...rows]
-    .filter(
-      (row) =>
-        answerKeyOf(row, row.fill?.answerDeliveryId ?? '') === answerKeyOf(first, answerDeliveryId)
-    )
+  const { account, conversation, sessionId } = first
+  const silentPosts = () => p.stateStore.silentPosts(p.telegramBotId, conversation.externalId)
+  const keys = [...silentPosts().keys()].map((deliveryId) => ({ account, deliveryId }))
+  if (keys.length === 0) {
+    return null
+  }
+  // One answer may cover several requests, more than a page holds, and its post be under any.
+  const requests = [...group, ...(await p.journal.read(undefined, { keys }))]
+    .filter((row) => row.fill?.answerDeliveryId === answerDeliveryId)
     .map((row) => row.deliveryId)
-  const own = Math.max(
-    ...[answerDeliveryId, ...requests].map((id) => silentPost(answerKeyOf(first, id)))
-  )
-  const messageId = Math.max(own, silentPost(handedOnKey))
+  const leftToAnother =
+    LEFT_TO_ANOTHER_TURN.has(outcome) &&
+    hasAnotherOpenRequest(p, group, await p.journal.read(sessionId).catch(() => []))
+  // Read after the waits above, and nothing waits before the hand-on: a card may ring meanwhile.
+  const posts = silentPosts()
+  const own = Math.max(...[answerDeliveryId, ...requests].map((id) => posts.get(id) ?? 0))
+  const messageId = Math.max(own, posts.get(HANDED_ON) ?? 0)
   // Without a post of its own, an unanswered request says so: that line rings too.
   if (messageId === 0 || (outcome === 'no_answer' && own === 0)) {
     return null
   }
-  if (LEFT_TO_ANOTHER_TURN.has(outcome) && hasAnotherOpenRequest(p, group, rows)) {
+  if (leftToAnother) {
+    p.stateStore.setAnswerProgress(
+      p.telegramBotId,
+      answerKeyOf(first, HANDED_ON),
+      { chunksSent: 0, posted: false, silentMessageId: messageId },
+      p.now()
+    )
     // On disk before this request's row goes: nothing else names the post to the next one.
-    const handedOn = await p.stateStore
-      .saveAnswerProgress(
-        p.telegramBotId,
-        handedOnKey,
-        { chunksSent: 0, posted: false, silentMessageId: messageId },
-        p.now()
-      )
-      .then(() => p.stateStore.flush())
-      .then(
-        () => true,
-        () => false
-      )
-    if (handedOn) {
+    const saved = await p.stateStore.flush().then(
+      () => true,
+      () => false
+    )
+    if (saved) {
       return null
     }
   }
@@ -126,7 +125,7 @@ function isSettled(p: Outbox, row: JournalConnectorReplyRow): boolean {
   )
 }
 
-/** A cut request may wait hours for its usage limit, so it doesn't count. */
+/** A cut request may wait hours for its usage limit, so it doesn't count. When unsure, none: ring. */
 function hasAnotherOpenRequest(
   p: Outbox,
   group: readonly JournalConnectorReplyRow[],

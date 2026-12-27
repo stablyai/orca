@@ -496,7 +496,7 @@ it('rings for a post stored after its request was settled, since no turn end can
   expect(posts()).toEqual([['Here is the answer', 'rings']])
 })
 
-it('rings when the request a post was silent for is on a later page than its answer', async () => {
+it('rings when the request a post was silent for is on a later page than its answer, even if finding it fails once', async () => {
   const { run, posts } = await telegramChat()
   await run(async ({ asks, interim, drain, journal }) => {
     const requests = Array.from({ length: 51 }, (_, index) => 100 + index)
@@ -512,6 +512,12 @@ it('rings when the request a post was silent for is on a later page than its ans
         turnItemId: 'turn-100'
       }))
     )
+    const read = journal.read.bind(journal)
+    journal.read = async () => {
+      journal.read = read
+      throw new Error('locked')
+    }
+    await drain()
     await drain()
     expect(posts().slice(1)).toEqual([[NOTICE, 'rings', quoting(1000)]])
   })
@@ -538,6 +544,46 @@ it('hands nothing on when a card rings while the next request is looked up', asy
     await turnEnds(10, 'NO_REPLY')
   })
   expect(posts()).toEqual([['Here is the answer', 'silent']])
+})
+
+it('hands nothing on when a ring is being recorded as the hand-on is written', async () => {
+  const { run, posts } = await telegramChat()
+  await run(async ({ asks, interim, turnEnds, drain, stateStore }) => {
+    asks(9)
+    await interim('Here is the answer', { provenRequest: requestOf(9) })
+    await drain()
+    asks(10)
+    await turnEnds(9)
+    const silentPosts = stateStore.silentPosts
+    const cardBelow = 1001
+    let reads = 0
+    stateStore.silentPosts = (...query) => {
+      const found = silentPosts(...query)
+      if ((reads += 1) === 2) {
+        void stateStore.clearSilentPosts(BOT_ID, KEY.externalId, cardBelow)
+      }
+      return found
+    }
+    await drain()
+    expect(reads).toBe(2)
+    stateStore.silentPosts = silentPosts
+    await turnEnds(10, 'NO_REPLY')
+  })
+  expect(posts()).toEqual([['Here is the answer', 'silent']])
+})
+
+it('closes an end with no silent post even while the journal cannot be searched', async () => {
+  const { run, posts } = await telegramChat()
+  await run(async ({ asks, turnEnds, drain, journal }) => {
+    asks(9)
+    await turnEnds(9)
+    journal.read = async () => {
+      throw new Error('locked')
+    }
+    await drain()
+    expect(await journal.readOwed(telegramReplyAccount(BOT_ID), null, 50)).toEqual([])
+  })
+  expect(posts()).toEqual([[expect.stringContaining('No reply was written'), 'rings']])
 })
 
 it('rings for a post whose notice could not be remembered, or whose request was answered before a restart', async () => {

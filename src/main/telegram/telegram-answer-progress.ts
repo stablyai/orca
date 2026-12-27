@@ -40,6 +40,21 @@ export class TelegramAnswerProgress {
   }
 }
 
+/** Silent posts nothing has rung below yet, by the request each was for. */
+export function silentPostsIn(
+  bot: TelegramBotRuntimeState | undefined,
+  conversationId: string
+): Map<string, number> {
+  const prefix = `${conversationId}\0`
+  return new Map(
+    Object.entries(bot?.sentAnswers ?? {}).flatMap(([key, { silentMessageId }]) =>
+      key.startsWith(prefix) && silentMessageId !== undefined
+        ? [[key.slice(prefix.length), silentMessageId] as const]
+        : []
+    )
+  )
+}
+
 export function forgetSilentPosts(
   bot: TelegramBotRuntimeState | undefined,
   conversationId: string,
