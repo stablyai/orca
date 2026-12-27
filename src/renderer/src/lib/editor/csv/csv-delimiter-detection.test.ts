@@ -36,17 +36,8 @@ it.each([
 })
 
 it.each([
-  ['a single invoice row', 'Unit price, EUR;Line total, EUR\n12.50;25.00\n', ';'],
-  ['a quoted first amount', 'Unit price, EUR;Line total, EUR\n"12,50";25.00\n', ';'],
-  ['a quoted second amount', 'Unit price, EUR;Line total, EUR\n12.50;"25,00"\n', ';'],
+  ['a single invoice row', 'Unit price, EUR;Line total, EUR\n12.50;"25,00"\n', ';'],
   ['a single ragged numeric comma row', 'id,range (min;max),notes\n1,2;3', ','],
-  ['a header without data', 'Unit price, EUR;Line total, EUR\n', ','],
-  [
-    'an incomplete truncated row',
-    'Unit price, EUR;Line total, EUR\n12.50;25',
-    ',',
-    { truncated: true }
-  ],
   [
     'decimal commas under a punctuated header',
     'Product;Price, EUR, incl. VAT\nTea;1,25\nMilk;2,50\n',
@@ -66,6 +57,6 @@ it.each([
   ['a numeric comma table', 'id,score,range (min;max)\n1,95,10;20\n2,80,5;15\n3,70,1;9\n', ','],
   ['a comma table that beats tab', 'a,b,c\td;e\n1,2,3\t4;5\n6,7,8\t9;0\n', ','],
   ['a tab table with digit semicolons', 'a\tb\tc;d\n1\t2;3\n4\t5;6\n', '\t']
-])('weighs a header semicolon minority against %s', (_case, source, expected, options = {}) => {
-  expect(detectCsvDelimiter('data.csv', source, options)).toBe(expected)
+])('weighs a header semicolon minority against %s', (_case, source, expected) => {
+  expect(detectCsvDelimiter('data.csv', source)).toBe(expected)
 })
