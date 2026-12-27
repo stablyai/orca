@@ -281,7 +281,7 @@ async function runningCodexPane(
       }
     }
   })
-  runtime.registerPty(OLD_PTY, worktreeId, null, { tabId: TAB_ID, leafId: LEAF_ID })
+  runtime.parts.registry.registerPty(OLD_PTY, worktreeId, null, { tabId: TAB_ID, leafId: LEAF_ID })
   /** The killed Codex's exit, which reaches main after its kill returned; -1 certifies no death. */
   const exitOld = async (exitCode = 0): Promise<void> => {
     exited.add(OLD_PTY)
@@ -289,7 +289,7 @@ async function runningCodexPane(
     if (exitCode >= 0) {
       hookRows.delete(PANE_KEY)
     }
-    await runtime.onPtyExit(OLD_PTY, exitCode)
+    await runtime.parts.exits.onPtyExit(OLD_PTY, exitCode)
   }
   runtime.setPtyController({
     write: () => true,
@@ -311,7 +311,10 @@ async function runningCodexPane(
       spawned.afterOldExit = exited.has(OLD_PTY)
       spawned.command = ctx.launchCommand
       bindPane('pty-new')
-      runtime.registerPty('pty-new', worktreeId, null, { tabId: TAB_ID, leafId: LEAF_ID })
+      runtime.parts.registry.registerPty('pty-new', worktreeId, null, {
+        tabId: TAB_ID,
+        leafId: LEAF_ID
+      })
       return { id: 'pty-new' }
     }
   })

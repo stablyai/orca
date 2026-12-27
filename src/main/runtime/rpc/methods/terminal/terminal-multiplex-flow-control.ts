@@ -40,7 +40,7 @@ export function installMultiplexFlowControl(state: TerminalMultiplexConnection):
       // Replace client history after dropped output; its retained history no longer reaches this screen.
       const carriesHistory = linkHasRoomForHistory(stream)
       const serialized = await serializeBudgetedRequestedSnapshot(
-        runtime,
+        runtime.parts.screens,
         stream.ptyId,
         carriesHistory ? TERMINAL_MULTIPLEX_RECOVERY_SCROLLBACK_ROWS : 0
       )

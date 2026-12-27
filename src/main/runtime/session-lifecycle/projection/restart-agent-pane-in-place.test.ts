@@ -173,7 +173,9 @@ it.each(['bound', 'failed', 'sleep', 'slept'])(
         const result = await create(...args)
         runtime.markPtyStopRequested('replacement')
         if (outcome === 'slept') {
-          await runtime.onPtyExit('replacement', 0, undefined, { hostExitConfirmed: true })
+          await runtime.parts.exits.onPtyExit('replacement', 0, undefined, {
+            hostExitConfirmed: true
+          })
         }
         return result
       }
@@ -187,7 +189,7 @@ it.each(['bound', 'failed', 'sleep', 'slept'])(
       getForegroundProcess: async () => 'claude',
       stopAndWait: async (id) => {
         runtime.markPtyStopRequested(id)
-        await runtime.onPtyExit(id, 0, undefined, {
+        await runtime.parts.exits.onPtyExit(id, 0, undefined, {
           providerExitObserved: true,
           hostExitConfirmed: true
         })

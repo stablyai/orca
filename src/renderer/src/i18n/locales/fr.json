@@ -24904,7 +24904,10 @@
           "calendar": {
             "starting_soon": "Réunion imminente"
           },
-          "other": "Événement"
+          "other": "Événement",
+          "lark": {
+            "message": "Message"
+          }
         },
         "afterThirtyDays": "Après 30 jours",
         "cancel": "Annuler",
@@ -24926,7 +24929,8 @@
         "until": "Jusqu’à {{time}}",
         "updatedAutomation": "Automatisation modifiée",
         "waiting": "En attente",
-        "waitsFor": "Attend"
+        "waitsFor": "Attend",
+        "lark": "Feishu / Lark"
       },
       "slackMirror": {
         "ownDm": "Publie aussi dans votre DM avec {{bot}}",
@@ -31557,7 +31561,13 @@
         "slackWorkspace_other": "{{count}} espaces de travail Slack",
         "linearWorkspace_one": "un espace de travail Linear",
         "linearWorkspace_many": "{{count}} espaces de travail Linear",
-        "linearWorkspace_other": "{{count}} espaces de travail Linear"
+        "linearWorkspace_other": "{{count}} espaces de travail Linear",
+        "larkGroup_one": "un groupe Feishu / Lark",
+        "larkApp_one": "une app Feishu / Lark",
+        "larkGroup_other": "{{count}} groupes Feishu / Lark",
+        "larkApp_other": "{{count}} apps Feishu / Lark",
+        "larkGroup_many": "{{count}} groupes Feishu / Lark",
+        "larkApp_many": "{{count}} apps Feishu / Lark"
       },
       "newDraft": "Configure une automatisation qui s’exécute quand ",
       "addDraft": "Modifie l’automatisation « {{name}} » pour qu’elle s’exécute aussi quand ",
@@ -33804,7 +33814,8 @@
         "linearIssueMoved": "Quand une issue Linear change de statut",
         "webhookCall": "Quand son webhook est appelé",
         "gmailNewEmail": "À chaque nouvel e-mail",
-        "calendarStartingSoon": "Avant le début d’une réunion"
+        "calendarStartingSoon": "Avant le début d’une réunion",
+        "larkMessage": "À chaque message Feishu / Lark"
       },
       "google": {
         "minutesBefore": "{{count}} min avant",
