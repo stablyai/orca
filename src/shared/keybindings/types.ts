@@ -129,6 +129,8 @@ export type KeybindingActionId =
   | 'terminal.setTitle'
   | 'terminal.clearPaneTitle'
   | 'terminal.copySessionId'
+  | 'terminal.scrollToPreviousPrompt'
+  | 'terminal.scrollToNextPrompt'
   | 'terminal.closePane'
   | 'terminal.splitRight'
   | 'terminal.splitDown'

@@ -11,6 +11,7 @@ import {
   syncTerminalScrollIntentFromViewport
 } from '@/lib/pane-manager/terminal-scroll/terminal-scroll-intent'
 import type { resolveTerminalShortcutAction as resolveTerminalKeyboardShortcutAction } from './terminal-shortcut-policy'
+import { scrollToTerminalPrompt } from '../../emulation/commands/terminal-prompt-jump'
 import { equalizeTerminalPanes } from '../../layout/ownership/terminal-pane-layout-owner-commands'
 
 type TerminalShortcutAction = NonNullable<ReturnType<typeof resolveTerminalKeyboardShortcutAction>>
@@ -103,6 +104,18 @@ export function dispatchTerminalShortcutAction(
     if (!event.repeat) {
       armNativeOnlyShortcut(event)
       void copyTerminalPaneAgentSessionId(manager.getActivePane() ?? manager.getPanes()[0], tabId)
+    }
+    return
+  }
+  if (action.type === 'scrollToPrompt') {
+    event.preventDefault()
+    event.stopImmediatePropagation()
+    if (!event.repeat) {
+      armNativeOnlyShortcut(event)
+    }
+    const pane = manager.getActivePane() ?? manager.getPanes()[0]
+    if (pane) {
+      scrollToTerminalPrompt(pane.terminal, action.direction)
     }
     return
   }

@@ -15,6 +15,7 @@ import {
   type PreviewShortcutContext
 } from './preview-terminal-shortcuts'
 import { readTerminalClipboardSelection } from '@/components/terminal-pane/clipboard/terminal-clipboard-selection-text'
+import { scrollToTerminalPrompt } from '@/components/terminal-pane/emulation/commands/terminal-prompt-jump'
 import { copyTerminalSelectionFromUserInput } from '@/components/terminal-pane/clipboard/terminal-selection-copy'
 import {
   isAppOwnedCopyChord,
@@ -194,6 +195,12 @@ export function installPreviewTerminalKeyHandler(args: {
         } else {
           terminal.scrollToBottom()
         }
+        return consumeEvent(event)
+      case 'scrollToPrompt':
+        if (!event.repeat) {
+          nativeOnlyShortcutTracker.armKeyDown(event)
+        }
+        scrollToTerminalPrompt(terminal, action.direction)
         return consumeEvent(event)
       case 'selectAll':
         if (!event.repeat) {
