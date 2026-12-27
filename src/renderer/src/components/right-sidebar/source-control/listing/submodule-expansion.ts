@@ -69,7 +69,8 @@ export function buildSubmoduleChildEntry(
     path: `${submodulePath}/${innerEntry.path}`,
     ...(innerEntry.oldPath ? { oldPath: `${submodulePath}/${innerEntry.oldPath}` } : {}),
     area,
-    submoduleRoot: submodulePath
+    submoduleRoot: submodulePath,
+    ...(parentArea !== 'staged' && innerEntry.area === 'staged' ? { stagedInSubmodule: true } : {})
   }
 }
 

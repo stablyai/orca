@@ -7,7 +7,7 @@ import {
 } from '../../../store/slices/editor/file-ids/editor-file-ids'
 import type { ReadyEditorSurface } from '../state'
 
-type EditorView = Pick<OpenFile, 'mode' | 'diffSource' | 'branchOldPath'>
+type EditorView = Pick<OpenFile, 'mode' | 'diffSource' | 'branchOldPath' | 'stagedInSubmodule'>
 
 /** What a host's tab shows. Its row can't describe a branch or commit diff, so those show the file. */
 export function mirroredEditorView(tab: ReadyEditorSurface): EditorView {
@@ -15,7 +15,12 @@ export function mirroredEditorView(tab: ReadyEditorSurface): EditorView {
     return { mode: tab.mode }
   }
   return tab.mode === 'diff' && tab.diffSource
-    ? { mode: 'diff', diffSource: tab.diffSource, branchOldPath: tab.oldPath }
+    ? {
+        mode: 'diff',
+        diffSource: tab.diffSource,
+        branchOldPath: tab.oldPath,
+        stagedInSubmodule: tab.stagedInSubmodule
+      }
     : { mode: 'edit' }
 }
 

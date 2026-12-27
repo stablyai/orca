@@ -59,7 +59,9 @@ function inFlightDiffKey(
     file.diffSource === 'commit' && file.commitCompare
       ? `${file.commitCompare.parentOid ?? 'empty-tree'}..${file.commitCompare.commitOid}::${file.branchOldPath ?? ''}`
       : ''
-  return `${connectionId ?? ''}::${file.diffSource ?? ''}::${compareAgainstHead ? 'head' : 'default'}::${file.filePath}::${file.branchOldPath ?? ''}::${branch}::${commit}`
+  const source =
+    file.diffSource === 'staged' && file.stagedInSubmodule ? 'submodule-index' : file.diffSource
+  return `${connectionId ?? ''}::${source ?? ''}::${compareAgainstHead ? 'head' : 'default'}::${file.filePath}::${file.branchOldPath ?? ''}::${branch}::${commit}`
 }
 
 export function useEditorPanelDiffContentLoader({
@@ -193,6 +195,8 @@ export function useEditorPanelDiffContentLoader({
                         {
                           filePath: taskFolderMember?.relativePath ?? file.relativePath,
                           staged: effectiveDiffSource === 'staged',
+                          stagedInSubmodule:
+                            effectiveDiffSource === 'staged' ? file.stagedInSubmodule : undefined,
                           compareAgainstHead,
                           ...(!compareAgainstHead && file.branchOldPath
                             ? { oldPath: file.branchOldPath }

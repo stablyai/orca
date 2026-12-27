@@ -68,6 +68,7 @@ export function refreshExistingOpenFile(args: {
     branchCompare: file.branchCompare,
     commitCompare: file.commitCompare,
     branchOldPath: file.branchOldPath,
+    stagedInSubmodule: file.stagedInSubmodule,
     combinedAlternate: file.combinedAlternate,
     combinedAreaFilter: file.combinedAreaFilter,
     commitEntriesSnapshot: file.commitEntriesSnapshot,
