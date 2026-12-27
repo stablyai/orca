@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto'
 import { spawn, type ChildProcess } from 'node:child_process'
 import { once } from 'node:events'
 import { existsSync, writeFileSync } from 'node:fs'
@@ -184,6 +185,35 @@ describe.skipIf(process.platform === 'win32')('supervised server cutover', () =>
     await rm(join(profile.candidateDir, 'daemon-entry.js'))
     expect(await profile.select()).toEqual({ kind: 'base', reason: 'rolled-back' })
   })
+
+  it.each(['index.js', 'cli-main.js', 'cli-mcp.js'])(
+    '%s: never commits a split CLI that was damaged while its candidate started',
+    async (file) => {
+      const profile = await createCutoverProfile()
+      const before = await profile.record()
+      const cli = join(profile.candidateDir, 'out', 'cli')
+      const cliMainSha256 = createHash('sha256').update('complete').digest('hex')
+      await writeFile(
+        join(profile.candidateDir, 'out', 'package.json'),
+        JSON.stringify({
+          cliEntrySha256: cliMainSha256,
+          cliMainSha256,
+          cliMcpSha256: cliMainSha256
+        })
+      )
+      await writeFile(join(cli, 'index.js'), 'complete')
+      await writeFile(join(cli, 'cli-main.js'), 'complete')
+      await writeFile(join(cli, 'cli-mcp.js'), 'complete')
+      const damaged = join(cli, file)
+      const result = profile.cutover('stalls-before-lock')
+      await profile.reached('stalled')
+      await writeFile(damaged, 'truncated')
+      profile.unstall()
+      expect((await result).kind).toBe('rolled-back')
+      expect(await profile.record()).toEqual(before)
+      expect(existsSync(join(profile.userDataPath, 'record-when-serving'))).toBe(false)
+    }
+  )
 
   it('rolls an unhealthy candidate back, reports the failure for its version, and collects nothing', async () => {
     const profile = await createCutoverProfile()

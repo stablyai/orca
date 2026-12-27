@@ -50,7 +50,7 @@ export async function resolveSupervisedOrcadSlot(
   const slotDir = computeRemoteInstallDir(ORCAD_INSTALL_MODEL, options.userDataPath, version)
   const resolved = await resolveOrcadSlotRuntime(options, slotDir)
   if (!resolved) {
-    onMissing('its runtime executable')
+    onMissing('its runtime executable or a valid CLI package')
     return null
   }
   const required = resolved.isStandalone

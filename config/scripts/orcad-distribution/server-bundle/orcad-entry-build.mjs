@@ -1,3 +1,4 @@
+import { resolveBuildSourceCommit } from '../../build-identity/build-source-commit.mjs'
 import { build } from 'esbuild'
 import { createHash } from 'node:crypto'
 import { readFileSync, rmSync, writeFileSync } from 'node:fs'
@@ -13,6 +14,10 @@ const {
   ORCAD_BOOT_FILENAME,
   ORCAD_BUNDLED_LAUNCHER_ENV,
   ORCAD_NODE_RUNTIME_MARKER_FILENAME,
+  ORCAD_CLI_ENTRY_FILENAME,
+  ORCAD_CLI_MAIN_FILENAME,
+  ORCAD_CLI_MCP_FILENAME,
+  ORCAD_CLI_PACKAGE_FILENAME,
   ORCAD_SERVER_ENTRY_FILENAME,
   ORCAD_SERVER_TARGET_FILENAME,
   ORCAD_VERSION_FILENAME,
@@ -279,20 +284,61 @@ function buildOrcadEntryBundle(outfile, minify) {
   })
 }
 
-export function buildOrcadCli(outfile) {
-  return build({
-    entryPoints: [join(root, 'src/cli/index.ts')],
+export async function buildOrcadCli(outfile) {
+  const options = {
     bundle: true,
     platform: 'node',
     target: ORCAD_SERVER_BUILD_TARGET,
     format: 'cjs',
-    outfile,
     plugins: ORCAD_BUNDLE_PLUGINS,
     metafile: true,
     minify: true,
     sourcemap: false,
     logLevel: 'error'
+  }
+  const main = await build({
+    ...options,
+    entryPoints: [join(root, 'src/cli/cli-main.ts')],
+    outfile: join(dirname(outfile), basename(ORCAD_CLI_MAIN_FILENAME))
   })
+  const entry = await build({
+    ...options,
+    entryPoints: [
+      { in: join(root, 'src/cli/index.ts'), out: basename(outfile, '.js') },
+      { in: join(root, 'src/cli/cli-mcp.ts'), out: basename(ORCAD_CLI_MCP_FILENAME, '.js') }
+    ],
+    outdir: dirname(outfile),
+    external: ['./cli-main.js', './cli-mcp.js'],
+    // Require the CJS sibling without rewriting the full CLI's dynamic file URL imports.
+    supported: { 'dynamic-import': false }
+  })
+  return {
+    metafile: {
+      inputs: { ...main.metafile.inputs, ...entry.metafile.inputs },
+      outputs: { ...main.metafile.outputs, ...entry.metafile.outputs }
+    }
+  }
+}
+
+export function writeOrcadCliPackage(outDir) {
+  const { version: cliVersion } = JSON.parse(readFileSync(join(root, 'package.json'), 'utf8'))
+  // Why commit: the stamp keys one serve-supervisor snapshot per build.
+  const cliPackage = {
+    type: 'commonjs',
+    private: true,
+    version: cliVersion,
+    commit: resolveBuildSourceCommit(),
+    cliEntrySha256: createHash('sha256')
+      .update(readFileSync(join(outDir, ORCAD_CLI_ENTRY_FILENAME)))
+      .digest('hex'),
+    cliMainSha256: createHash('sha256')
+      .update(readFileSync(join(outDir, ORCAD_CLI_MAIN_FILENAME)))
+      .digest('hex'),
+    cliMcpSha256: createHash('sha256')
+      .update(readFileSync(join(outDir, ORCAD_CLI_MCP_FILENAME)))
+      .digest('hex')
+  }
+  writeFileSync(join(outDir, ORCAD_CLI_PACKAGE_FILENAME), `${JSON.stringify(cliPackage)}\n`)
 }
 
 const sha256File = (file) => createHash('sha256').update(readFileSync(file)).digest('hex')

@@ -35,6 +35,7 @@ import {
 } from './orcad-remote-stage-reuse'
 import {
   fenceLocalInstall,
+  matchesInstallCli,
   publishLocalOrcadInstall,
   referenceLocalNodeRuntime
 } from './orcad-local-install'
@@ -101,6 +102,9 @@ export async function installOrcadBundle(
         requiredArtifacts: (host: RemoteHostPlatform) =>
           slotModel.requiredArtifacts(host, options.target)
       }
+  const matchesCli = () =>
+    !cleanupConn ||
+    matchesInstallCli(options.localOrcadDir, remoteDir, isStandaloneSlot, requiredArtifacts)
   if (!reuseOnlySweep && !localNodeDigest) {
     const preLockReuse = await checkCompleteSlotReuseBeforeLock({
       conn: options.conn,
@@ -110,7 +114,7 @@ export async function installOrcadBundle(
       isLocalSlot: Boolean(cleanupConn),
       signal: operationSignal
     })
-    if (preLockReuse === 'reused') {
+    if (preLockReuse === 'reused' && (await matchesCli())) {
       return 'reused'
     }
     reuseOnlySweep = preLockReuse === 'sweep-only'
@@ -197,9 +201,8 @@ export async function installOrcadBundle(
     }
     // A sibling may have completed deployment while this client waited for the lock.
     if (
-      await isRemoteInstallComplete(conn, installModel, remoteDir, options.host, {
-        signal
-      })
+      (await isRemoteInstallComplete(conn, installModel, remoteDir, options.host, { signal })) &&
+      (await matchesCli())
     ) {
       remotePosixStaged = !localFence && options.host.os !== 'win32'
       await sweepLockedReusedSlotInstall(
