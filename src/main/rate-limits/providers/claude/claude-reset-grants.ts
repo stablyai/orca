@@ -5,7 +5,7 @@ import {
   type ClaudeResetGrantKind,
   type ClaudeResetGrantsState,
   type ClaudeResetLimitType
-} from '../../../../shared/agent-usage/rate-limits/claude-reset-grants'
+} from '#shared/agent-usage/rate-limits/claude-reset-grants'
 import { probeRecentClaudeCliVersion } from '../../../claude/cli-capabilities/claude-hook-event-versions'
 import { resolveClaudeCommandAsync } from '../../../codex-cli/command'
 import { createOAuthUsageError } from './claude-oauth-usage-error'
