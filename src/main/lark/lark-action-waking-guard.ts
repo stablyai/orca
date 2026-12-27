@@ -51,7 +51,7 @@ export async function checkNotLarkWaking(
   }
   if (
     dest.kind === 'thread' &&
-    !wakingIsThread &&
+    (!wakingIsThread || wakingThread?.unopened) &&
     !parseLarkOwnerOpenIdContainer(parsed.containerId)
   ) {
     const known =

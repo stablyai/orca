@@ -147,6 +147,36 @@ describe('lark action review guards', () => {
     expect(client.replyMessage).toHaveBeenCalledTimes(1)
   })
 
+  it('refuses a second answer into the topic that a paused answer opened, and allows another topic', async () => {
+    const { client, context, stateStore } = makeRig({
+      wakingTarget: {
+        key: { source: 'lark' as const, externalId: `${APP_ID}:om_asked` },
+        place: 'Ops',
+        turnId: null,
+        worktreeId: 'ws-1'
+      }
+    })
+    stateStore.upsertThread({
+      appId: APP_ID,
+      threadId: 'om_asked',
+      rootMessageId: 'om_asked',
+      chatId: CHAT_ID,
+      botId: 'bot-guard',
+      unopened: true
+    })
+    const post = (messageId: string) => {
+      client.listMessages.mockResolvedValue({
+        items: [{ messageId, chatId: CHAT_ID, msgType: 'text' }],
+        hasMore: false
+      })
+      const ref = `lark:${APP_ID}:${CHAT_ID}:omt_of_${messageId}`
+      return larkChatActions.act({ verb: 'post', ref, args: { text: 'answer' } }, context)
+    }
+    expect(await post('om_asked')).toMatchObject({ ok: false, refusal: 'use_reply' })
+    expect(client.replyMessage).not.toHaveBeenCalled()
+    expect(await post('om_else')).toMatchObject({ ok: true })
+  })
+
   it('refuses thread refs into a waking non-thread chat or DM, even with a spoofed chatId', async () => {
     const dmWaking = {
       key: { source: 'lark' as const, externalId: `${APP_ID}:oc_waking_dm` },
