@@ -1,4 +1,4 @@
-import { isPrivateIpv6Address } from '../../network/private-ipv6-address'
+import { isPrivateIpv6Address } from './private-ipv6-address'
 
 export const IPV4_PATTERN =
   /^(?:(?:25[0-5]|2[0-4]\d|1\d\d|[1-9]?\d)\.){3}(?:25[0-5]|2[0-4]\d|1\d\d|[1-9]?\d)$/
@@ -20,20 +20,32 @@ export function isPrivateIpv4(host: string): boolean {
   )
 }
 
-// WHATWG URLs serialize ::ffff:a.b.c.d as ::ffff:xxxx:yyyy.
+function toDottedIPv4(high: number, low: number): string {
+  return `${high >> 8}.${high & 0xff}.${low >> 8}.${low & 0xff}`
+}
+
+// WHATWG URLs serialize a.b.c.d in ::ffff:a.b.c.d as ::ffff:xxxx:yyyy, and the deprecated
+// IPv4-compatible ::a.b.c.d as ::xxxx:yyyy (or ::yyyy when the top 16 bits are zero).
 function decodeIpv4MappedIpv6(bare: string): string | null {
   const mapped = bare.match(/^::ffff:(.+)$/)
-  if (!mapped) {
+  if (mapped) {
+    const tail = mapped[1]!
+    const hex = tail.match(/^([0-9a-f]{1,4}):([0-9a-f]{1,4})$/)
+    if (hex) {
+      return toDottedIPv4(Number.parseInt(hex[1]!, 16), Number.parseInt(hex[2]!, 16))
+    }
+    if (/^\d{1,3}(?:\.\d{1,3}){3}$/.test(tail)) {
+      return tail
+    }
+    // `::ffff:1` has only one trailing group, so it is IPv4-compatible rather than mapped.
+  }
+  const compatible = bare.match(/^::([0-9a-f]{1,4})(?::([0-9a-f]{1,4}))?$/)
+  if (!compatible) {
     return null
   }
-  const tail = mapped[1]!
-  const hex = tail.match(/^([0-9a-f]{1,4}):([0-9a-f]{1,4})$/)
-  if (!hex) {
-    return tail
-  }
-  const high = Number.parseInt(hex[1]!, 16)
-  const low = Number.parseInt(hex[2]!, 16)
-  return `${high >> 8}.${high & 0xff}.${low >> 8}.${low & 0xff}`
+  const high = compatible[2] === undefined ? 0 : Number.parseInt(compatible[1]!, 16)
+  const low = Number.parseInt(compatible[2] ?? compatible[1]!, 16)
+  return toDottedIPv4(high, low)
 }
 
 export function isHttpDefaultLocalIpv6(host: string): boolean {
