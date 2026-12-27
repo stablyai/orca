@@ -9397,7 +9397,7 @@
         },
         "WorktreeDeveloperMenu": {
           "developer": "Desarrollo",
-          "parkTerminal": "Suspender terminal"
+          "parkTerminal": "Dejar terminal en espera"
         },
         "SidebarFeedbackImageAttachments": {
           "preparing": "Preparando archivos adjuntos…",
@@ -21594,7 +21594,7 @@
       },
       "terminalPane": {
         "useManualTerminalWorktreeParking": {
-          "cannotPark": "No se pueden suspender estas terminales de forma segura."
+          "cannotPark": "No se pueden dejar estas terminales en espera de forma segura."
         }
       },
       "pr-check-counts": {
