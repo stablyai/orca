@@ -1,9 +1,11 @@
 import { isClaudeToolResultContent } from '#shared/agent-hook-listener/providers/claude/transcripts/claude-tool-content'
-import { imageSourcePathFromText } from '#shared/native-chat/transcript/images/native-chat-image-transcript-markers'
 import { isLocalCommandOutputText } from '#shared/native-chat/tools/native-chat-command-output'
 import { extractString } from '#shared/text/trimmed-string'
 import { asRecord } from '../../ai-vault/parsing/session-record-fields'
-import { claudeContentBlocks } from '../../native-chat/transcript-decoding/transcript-record-blocks'
+import {
+  claudeContentBlocks,
+  isImageSourceRecord
+} from '../../native-chat/transcript-decoding/transcript-record-blocks'
 import { claudeInterruptedMessageId } from '../../native-chat/transcript-decoding/transcript-turn-markers'
 import { claudeStopHookFeedbackRow } from '../structured/journal/claude-stop-hook-feedback'
 
@@ -38,14 +40,14 @@ export function isClaudeDeliveredTurnStart(row: Record<string, unknown>): boolea
   if (Array.isArray(content) && content.some(isClaudeToolResultContent)) {
     return false
   }
-  const texts = claudeContentBlocks(content).map((block) =>
-    block.type === 'text' ? block.text : null
-  )
-  const only = texts.length === 1 ? texts[0] : null
-  if (only && (claudeStopHookFeedbackRow(only) || isLocalCommandOutputText(only))) {
+  const blocks = claudeContentBlocks(content)
+  const [only] = blocks
+  if (
+    blocks.length === 1 &&
+    only?.type === 'text' &&
+    (claudeStopHookFeedbackRow(only.text) || isLocalCommandOutputText(only.text))
+  ) {
     return false
   }
-  const isImageCompanion =
-    texts.length > 0 && texts.every((text) => text !== null && imageSourcePathFromText(text))
-  return !isImageCompanion
+  return !isImageSourceRecord(blocks)
 }

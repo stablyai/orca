@@ -148,6 +148,17 @@ describe('messages Claude was given by something other than a person', () => {
     })
   })
 
+  it('keeps an image companion whose second source is blank', () => {
+    const content = [
+      { type: 'text', text: '[Image: source: /a.png]' },
+      { type: 'text', text: '[Image: source: ]' }
+    ]
+    expect(decodeRow(content, { isMeta: true, turnOrigin: 'system' })).toMatchObject({
+      role: 'user',
+      blocks: content
+    })
+  })
+
   it('keeps Stop-hook feedback on its turn', () => {
     expect(
       decodeRow('Stop hook feedback:\nFix tests', { isMeta: true, turnOrigin: 'system' })

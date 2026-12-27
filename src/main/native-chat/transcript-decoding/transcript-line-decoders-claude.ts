@@ -8,9 +8,8 @@ import { asRecord } from '../../ai-vault/parsing/session-record-fields'
 import { extractString } from '../../../shared/text/trimmed-string'
 import { parseJsonObject } from '../../ai-vault/parsing/session-json-object'
 import { timestampMs } from '../../ai-vault/parsing/session-record-time'
-import { imageSourcePathFromText } from '../../../shared/native-chat/transcript/images/native-chat-image-transcript-markers'
 import { claudeEditPatch } from './claude-edit-patch'
-import { claudeContentBlocks } from './transcript-record-blocks'
+import { claudeContentBlocks, isImageSourceRecord } from './transcript-record-blocks'
 import { isClaudeToolResultContent } from '../../../shared/agent-hook-listener/providers/claude/transcripts/claude-tool-content'
 import { isKnownRasterImageMimeType } from '../../../shared/file-preview/raster-image-preview-limits'
 import { dropClaudeLeadingSystemReminders } from '../../../shared/agent-hook-listener/providers/claude/transcripts/claude-leading-system-reminder'
@@ -227,14 +226,6 @@ function claudeStopHookFeedbackMessage(
   const row =
     blocks.length === 1 && block?.type === 'text' ? claudeStopHookFeedbackRow(block.text) : null
   return row ? { role: 'system', blocks: [structuredAgentSessionStatusBlock(row)] } : null
-}
-
-// Mixed prose/markers are injected turns, never image-source companions.
-function isImageSourceRecord(blocks: NativeChatBlock[]): boolean {
-  return (
-    blocks.length > 0 &&
-    blocks.every((block) => block.type === 'text' && imageSourcePathFromText(block.text) !== null)
-  )
 }
 
 function claudeMessageRole(

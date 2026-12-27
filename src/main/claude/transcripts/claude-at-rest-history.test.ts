@@ -407,6 +407,62 @@ it('imports the answer to a delivery that follows a usage limit as its own turn'
   expect(turnOf('Recovered answer')).toBe(turns[1])
 })
 
+it('refuses an advance whose delivery turn takes it past the history item limit', async () => {
+  // Keys: every call, two replies and the turn each opens. The limit is 4,096.
+  const advanceWith = async (calls: number, later: Record<string, unknown>[] = []) => {
+    const rows: Record<string, unknown>[] = [...BASE_CLAUDE_ROWS]
+    let parent = 'd0'
+    for (let first = 0; first < calls; first += 818) {
+      const uuid = `tools${first}`
+      rows.push(
+        claudeRow(uuid, parent, 3, {
+          type: 'assistant',
+          message: {
+            id: `msg-${uuid}`,
+            role: 'assistant',
+            stop_reason: 'tool_use',
+            content: Array.from({ length: Math.min(818, calls - first) }, (_, index) => ({
+              type: 'tool_use',
+              id: `toolu_${first + index}`,
+              name: 'Read',
+              input: { file_path: 'a.ts' }
+            }))
+          }
+        })
+      )
+      parent = uuid
+    }
+    rows.push(
+      claudeReply('a1', parent, 10, 'Previous answer'),
+      delivered(claudePrompt('x', 'a1', 11, 'hidden'), 'peer'),
+      claudeReply('a2', 'x', 12, 'New answer'),
+      ...later
+    )
+    const chat = await setup({ sessionId: `limit-${calls}`, rows })
+    const { epoch } = chat.journal.cursor()
+    const apply = await createClaudeAtRestHistoryReconciler().proveAdvance({
+      ...input(chat),
+      settlement: { epoch, turns: [], committedAt: TEST_NOW, fence: 1, generation: null }
+    })
+    if (apply) {
+      expect(await apply()).toBe(true)
+      await createClaudeAtRestHistoryReconciler().reconcile(input(chat))
+    }
+    return { approved: Boolean(apply), texts: await readTexts(chat.journal) }
+  }
+  const fits = await advanceWith(4_087)
+  expect(fits.approved).toBe(true)
+  expect(fits.texts).toContain('New answer')
+  expect((await advanceWith(4_088)).approved).toBe(false)
+  // A person's prompt, its answer and their turn take three more.
+  const later = [
+    claudePrompt('u3', 'a2', 13, 'Follow-up'),
+    claudeReply('a3', 'u3', 14, 'Follow-up answer')
+  ]
+  expect((await advanceWith(4_084, later)).texts).toContain('Follow-up answer')
+  expect((await advanceWith(4_085, later)).approved).toBe(false)
+})
+
 it('leaves the fork point and usage proof where they were when a later row has a delivery origin', () => {
   const rows = [
     claudePrompt('u1', null, 10, 'Ask'),
