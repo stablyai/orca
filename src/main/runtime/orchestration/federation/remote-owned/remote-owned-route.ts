@@ -37,7 +37,6 @@ import {
   numberField,
   paramsForServer,
   serverNeverAnswered,
-  startedNoWorker,
   stringField
 } from './remote-owned-answers'
 import { remoteWorkerShow, remoteServerName } from './remote-owned-reads'
@@ -217,7 +216,7 @@ async function routeServerCall(
     !(await serverOwnsPlacedWorkers(runtime, server).catch((error: unknown) => {
       // Only a status read went out.
       throw request.method === 'orchestration.workerStart'
-        ? startedNoWorker(error, server.name)
+        ? inServerTerms(error, { server: server.name, neverSent: true })
         : error
     }))
   ) {

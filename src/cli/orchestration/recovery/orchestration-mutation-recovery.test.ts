@@ -144,7 +144,11 @@ describe('orchestration mutation recovery', () => {
   })
 
   it('does not call a start that never left Orca possibly applied, and keeps its safe rerun', () => {
-    const recover = (startSent?: boolean, flags?: ReadonlyMap<string, string>) =>
+    const recover = (
+      startSent?: boolean,
+      flags?: ReadonlyMap<string, string>,
+      method = 'orchestration.workerStart'
+    ) =>
       // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: a recoverable code always comes back as a RuntimeClientError.
       orchestrationMutationRecoveryError(
         new RuntimeClientError('remote_runtime_unavailable', 'Could not connect.', {
@@ -153,15 +157,26 @@ describe('orchestration mutation recovery', () => {
           server: 'studio',
           ...(startSent === undefined ? {} : { startSent })
         }),
-        { flags }
+        { flags, method }
       ) as RuntimeClientError
 
-    expect(recover().message).toContain('may already have taken effect')
-    // An earlier try under the same request ID may have been sent.
-    const retry = recover(false, new Map([['retry-request', 'request_1']]))
-    expect(retry.message).toContain('may already have taken effect')
+    // An earlier try under the same request ID may have been sent; other commands carry no such proof.
+    const retry = new Map([['retry-request', 'request_1']])
+    for (const maybeSent of [
+      recover(),
+      recover(false, retry),
+      recover(false, undefined, 'orchestration.send')
+    ]) {
+      expect(maybeSent.message).toContain('may already have taken effect')
+      expect(maybeSent.message).not.toContain('sent nothing')
+      expect(maybeSent.data).toMatchObject({ recovery: { disposition: 'outcome_unknown' } })
+      expect(maybeSent.data).not.toHaveProperty('startSent')
+    }
     const unsent = recover(false)
     expect(unsent.message).not.toContain('may already have taken effect')
+    expect(unsent.message).toContain(
+      'This command sent nothing to studio, so it started no worker.'
+    )
     expect(unsent.message).toContain('--retry-request request_1')
     expect(unsent.data).toMatchObject({ recovery: { disposition: 'not_sent' } })
   })

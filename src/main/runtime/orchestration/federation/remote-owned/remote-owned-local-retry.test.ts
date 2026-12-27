@@ -369,11 +369,19 @@ it('says no worker started only while no send of that start may have reached the
   await withPairedServer(async ({ home }) => {
     const call = vi.mocked(home.runtime.parts.orchestration.callOrchestrationWorkerServer)
     const answer = call.getMockImplementation()!
-    let failures: { method: string; stage: 'connect' | 'runtime'; code?: string }[] = []
+    let failures: {
+      method: string
+      stage: 'connect' | 'runtime'
+      code?: string
+      data?: object
+    }[] = []
     call.mockImplementation(async (...args) => {
       if (args[1] === failures[0]?.method) {
-        const { code = 'remote_runtime_unavailable', stage } = failures.shift()!
-        throw new RemoteRuntimeClientError(code, 'Could not connect.', { pairingStage: stage })
+        const { code = 'remote_runtime_unavailable', stage, data } = failures.shift()!
+        throw new RemoteRuntimeClientError(code, 'Could not connect.', {
+          pairingStage: stage,
+          data
+        })
       }
       return answer(...args)
     })
@@ -398,7 +406,7 @@ it('says no worker started only while no send of that start may have reached the
       ok: false,
       error: {
         code: 'remote_runtime_unavailable',
-        message: 'This command sent nothing to server, so it started no worker. Could not connect.',
+        message: 'Could not connect.',
         data: { startSent: false }
       }
     }
@@ -411,7 +419,8 @@ it('says no worker started only while no send of that start may have reached the
 
     // Sent, then its connection dropped: neither it nor its offline retry may claim no worker.
     failures = [
-      { method: startMethod, stage: 'runtime' },
+      // The server's own claim about a start proves nothing here.
+      { method: startMethod, stage: 'runtime', data: { startSent: false } },
       // Refused before the server reads the resend, which ends the resending.
       { method: startMethod, stage: 'runtime', code: 'unauthorized' }
     ]

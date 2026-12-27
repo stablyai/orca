@@ -37,8 +37,8 @@ export function orchestrationMutationRecoveryError(
   }
   // The same mail is still being admitted on the paired server; only the same request id joins it.
   const inProgress = error.code === 'delivery_in_progress'
-  const startUnsent = saysStartUnsent(data, flags)
-  const notSent = unsent || startUnsent
+  const unsentTo = unsentStartServer(data, flags, method)
+  const notSent = unsent || unsentTo
   const dispatchId = typeof data?.dispatchId === 'string' ? data.dispatchId : undefined
   const parsedOriginalCommand = commandParts(data?.originalCommand)
   const originalCommand = parsedOriginalCommand
@@ -46,6 +46,9 @@ export function orchestrationMutationRecoveryError(
     : undefined
   const safeData = { ...data }
   delete safeData.originalCommand
+  if (!unsentTo) {
+    delete safeData.startSent
+  }
   const retryCommand = originalCommand
     ? [...originalCommand, '--retry-request', requestId]
     : undefined
@@ -97,7 +100,7 @@ export function orchestrationMutationRecoveryError(
         ]
       : notSent
         ? [
-            `Once ${startUnsent && receiptServer ? receiptServer : 'Orca'} responds, run ${retryCommand ? renderCommand(retryCommand) : `the same original command with --retry-request ${requestId}`} from this same terminal. --retry-request keeps the same operation identity, so the rerun cannot apply it twice.`
+            `Once ${unsentTo ?? 'Orca'} responds, run ${retryCommand ? renderCommand(retryCommand) : `the same original command with --retry-request ${requestId}`} from this same terminal. --retry-request keeps the same operation identity, so the rerun cannot apply it twice.`
           ]
         : [
             queryCommand
@@ -109,11 +112,13 @@ export function orchestrationMutationRecoveryError(
   ]
   const message = [
     stripUnsafeRetryAdvice(error.message, requestId),
-    inProgress || startUnsent
+    inProgress
       ? undefined
       : unsent
         ? 'Nothing was sent: Orca did not answer the check that runs before the orchestration mutation, so the mutation did not run.'
-        : 'The orchestration mutation may already have taken effect; do not assume it failed.',
+        : unsentTo
+          ? `This command sent nothing to ${unsentTo}, so it started no worker.`
+          : 'The orchestration mutation may already have taken effect; do not assume it failed.',
     ...nextSteps,
     typeof data?.failedStage === 'string' ? `Failed stage: ${data.failedStage}.` : undefined,
     Array.isArray(data?.residualResources)
@@ -317,10 +322,16 @@ export function withResolvedNextCommands<T extends { nextCommands?: string[] }>(
     : receipt
 }
 
-/** Whether the message already says no start was sent; a retry's earlier try may still have been. */
-function saysStartUnsent(
+/** The server a start was never sent to. A retry's earlier try may have been, so it never counts. */
+function unsentStartServer(
   data: Record<string, unknown> | undefined,
-  flags: ReadonlyMap<string, string | boolean> | undefined
-): boolean {
-  return data?.startSent === false && !flags?.has('retry-request')
+  flags: ReadonlyMap<string, string | boolean> | undefined,
+  method: string | undefined
+): string | undefined {
+  return method === 'orchestration.workerStart' &&
+    data?.startSent === false &&
+    typeof data.server === 'string' &&
+    !flags?.has('retry-request')
+    ? data.server
+    : undefined
 }
