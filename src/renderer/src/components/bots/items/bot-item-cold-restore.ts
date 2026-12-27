@@ -122,15 +122,15 @@ function readMissingColdHostResult(hostId: ExecutionHostId | null): BotItemResto
  *   members by `botId` on `group.remoteMembers` so a removed offline remote member settles
  *   immediately as `member_removed` instead of staying deferred.
  */
-export function isGroupOwnerStillInRoster(
-  group: Pick<BotGroup, 'members' | 'remoteMembers'> & { hostId?: ExecutionHostId },
+function isGroupOwnerStillInRoster(
+  group: BotGroup,
   ownerKey: string | null,
-  resolvedMemberKeys?: readonly string[]
+  resolvedMemberKeys: readonly string[]
 ): boolean {
   if (ownerKey === null) {
     return false
   }
-  if (resolvedMemberKeys?.includes(ownerKey)) {
+  if (resolvedMemberKeys.includes(ownerKey)) {
     return true
   }
   const parsed = parseBotRefKey(ownerKey)
@@ -147,15 +147,15 @@ export function isGroupOwnerStillInRoster(
 }
 
 /** Whether `group` has any known member on `hostId` in this viewer's namespace. */
-export function groupHasAnyMemberOnHost(
-  group: Pick<BotGroup, 'members' | 'remoteMembers'> & { hostId?: ExecutionHostId },
+function groupHasAnyMemberOnHost(
+  group: BotGroup,
   hostId: ExecutionHostId | null,
-  resolvedMemberKeys?: readonly string[]
+  resolvedMemberKeys: readonly string[]
 ): boolean {
   if (hostId === null) {
     return false
   }
-  if (resolvedMemberKeys?.some((key) => parseBotRefKey(key)?.hostId === hostId)) {
+  if (resolvedMemberKeys.some((key) => parseBotRefKey(key)?.hostId === hostId)) {
     return true
   }
   if (group.hostId === LOCAL_EXECUTION_HOST_ID) {

@@ -32906,7 +32906,6 @@
         "emptyBotsNeedsYou": "Nothing from {{names}} needs you",
         "emptyBots": "No items from {{names}}",
         "emptyTitle": "No items from this group yet",
-        "remoteMembersUnavailable": "Remote members unavailable on this computer: {{names}}",
         "filterNamed": "Filter items, filtered by {{filter}}",
         "filterBot": "Bot",
         "filterShow": "Show items from",

@@ -58,7 +58,7 @@ export function BotGroupItemsPanel({ group }: { group: BotGroup }): React.JSX.El
       heldByWalk.set(walkKey, heldKey)
     }
   }, [walkKey, heldKey])
-  const { members, unresolvedRemoteMembers } = useBotGroupMemberResolution(group, heldKey)
+  const { members, hasUnresolvedRemotes } = useBotGroupMemberResolution(group, heldKey)
   const [scope, setScopeState] = useBotGroupItemsScope(group)
   const [botIds, setBotIds] = useState<readonly string[] | null>(null)
   const [needsYouOnly, setNeedsYouOnly] = useState(false)
@@ -257,7 +257,6 @@ export function BotGroupItemsPanel({ group }: { group: BotGroup }): React.JSX.El
     }
   }, [shownScope, groupChatIds, group.hostId, allGroups, botOf, needBot, needChatOf, itemOf, t])
   // Offline says so elsewhere; the line leads the folded sections rather than trailing them.
-  const hasUnresolvedRemotes = unresolvedRemoteMembers.length > 0
   const allClear =
     merged.ready &&
     rows &&
@@ -362,20 +361,6 @@ export function BotGroupItemsPanel({ group }: { group: BotGroup }): React.JSX.El
             }
           />
           <fieldset disabled={offline} className="contents">
-            {hasUnresolvedRemotes ? (
-              <div
-                data-bot-group-unresolved-remotes=""
-                className="rounded-md border border-border/60 bg-muted/40 px-2.5 py-1.5 text-xs text-muted-foreground"
-              >
-                {t(
-                  'bots.groups.items.remoteMembersUnavailable',
-                  'Remote members unavailable on this computer: {{names}}',
-                  {
-                    names: unresolvedRemoteMembers.map((member) => member.name).join(', ')
-                  }
-                )}
-              </div>
-            ) : null}
             {/* A member's kept rows show while its refresh failed: say so above them, with Retry. */}
             {merged.ready && merged.failedRetry ? (
               <BotItemsReadFailed stale onRetry={merged.failedRetry} />
