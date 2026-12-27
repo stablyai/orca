@@ -151,7 +151,7 @@ export function statusOf(
   reason: string | null | undefined
 ): ComposioConnectionStatus {
   // A link nobody finished expires too; it never was a sign-in, so it reads as abandoned.
-  if (/before authorization/i.test(reason ?? '')) {
+  if (/before authorization|authorization was started but not completed/i.test(reason ?? '')) {
     return 'failed'
   }
   switch (status.toUpperCase()) {
