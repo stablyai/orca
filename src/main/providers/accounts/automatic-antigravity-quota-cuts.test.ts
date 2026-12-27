@@ -111,6 +111,7 @@ describe('Antigravity cooldown recovery', () => {
     ['with an error', 'gemini', REFUSED, reading(GEMINI, NOW, 'failed')],
     ['with a spent 5-hour window', 'gemini', REFUSED, reading({ ...GEMINI, 'gemini-5h': 100 })],
     ['with a nearly spent week', 'gemini', REFUSED, reading({ ...GEMINI, 'gemini-weekly': 90 })],
+    ['with an additional nearly spent bucket', 'gemini', REFUSED, reading({ ...GEMINI, 'gemini-daily': 95 })],
     ['of one window', 'gemini', REFUSED, reading({ 'gemini-weekly': 0 })],
     ['of Gemini only, for an all mark', 'all', REFUSED, reading(GEMINI)],
     ['with no saved refusal time', 'gemini', undefined, reading(GEMINI)]

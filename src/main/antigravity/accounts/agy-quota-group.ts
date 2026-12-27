@@ -69,6 +69,20 @@ export const agyCooldownKey = (accountId: string, group: AgyQuotaGroup): string 
   codec.encodeAccountCooldownKey('antigravity', { kind: 'managed', id: accountId }, `a.${group}`) ??
   `${accountId}:${group}`
 
+function matchesAgyBucketGroup(
+  bucket: NonNullable<ProviderRateLimits['buckets']>[number],
+  group: AgyQuotaGroup
+): boolean {
+  return (
+    group === 'all' ||
+    (bucket.id
+      ? bucket.id.startsWith(`${group}-`)
+      : group === 'gemini'
+        ? /^gemini\b/i.test(bucket.group ?? '')
+        : Boolean(bucket.group && !/^gemini\b/i.test(bucket.group)))
+  )
+}
+
 export function agyGroupSpentUntil(
   reading: ProviderRateLimits | null | undefined,
   group: AgyQuotaGroup,
@@ -87,14 +101,7 @@ export function agyGroupSpentUntil(
   }
   let until: number | undefined
   for (const bucket of reading.buckets) {
-    const matches =
-      group === 'all' ||
-      (bucket.id
-        ? bucket.id.startsWith(`${group}-`)
-        : group === 'gemini'
-          ? /^gemini\b/i.test(bucket.group ?? '')
-          : Boolean(bucket.group && !/^gemini\b/i.test(bucket.group)))
-    if (matches && bucket.usedPercent >= 100) {
+    if (matchesAgyBucketGroup(bucket, group) && bucket.usedPercent >= 100) {
       if (bucket.resetsAt === null) {
         return null
       }
@@ -162,12 +169,19 @@ export function standingAgyCooldowns(
   }
   const hasRoom = (id: string) =>
     (reading.buckets?.find((bucket) => bucket.id === id)?.usedPercent ?? 100) < ROOM_BELOW_PERCENT
+  const allMatchingHaveRoom = (group: AgyQuotaGroup) =>
+    (reading.buckets ?? []).every(
+      (bucket) =>
+        !matchesAgyBucketGroup(bucket, group) ||
+        (Number.isFinite(bucket.usedPercent) && bucket.usedPercent < ROOM_BELOW_PERCENT)
+    )
   const recovered = new Set(
     GROUP_BUCKETS.flatMap(([group, buckets]) => {
       const key = agyCooldownKey(accountId, group)
       return key in cooldowns &&
         reading.updatedAt >= (refusedAt[key] ?? Infinity) + REFUSAL_MARGIN_MS &&
-        buckets.every(hasRoom)
+        buckets.every(hasRoom) &&
+        allMatchingHaveRoom(group)
         ? [key]
         : []
     })
