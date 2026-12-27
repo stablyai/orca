@@ -10537,7 +10537,8 @@
         "useAddRepoLocalFolderFlow": {
           "7ab10e4974": "Укажите путь на удалённом компьютере для добавления проекта с него.",
           "skippedBatchFolders": "Некоторые папки пропущены",
-          "skippedBatchFoldersDescription": "Добавьте пропущенные папки по отдельности для проверки или подтверждения."
+          "skippedBatchFoldersDescription": "Добавьте пропущенные папки по отдельности для проверки или подтверждения.",
+          "stoppedByHostChange": "Папка «{{folder}}» не добавлена, так как вы выбрали другой хост."
         },
         "useAddRepoNestedImportFlow": {
           "680cac2c82": "С ошибкой: {{value0}}",

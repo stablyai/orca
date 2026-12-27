@@ -10044,7 +10044,8 @@
         "useAddRepoLocalFolderFlow": {
           "7ab10e4974": "Uzak bir host'tan proje eklemek için bir host yolu kullanın.",
           "skippedBatchFolders": "Bazı klasörler atlandı",
-          "skippedBatchFoldersDescription": "Atlanan klasörleri incelemek veya onaylamak için tek tek ekleyin."
+          "skippedBatchFoldersDescription": "Atlanan klasörleri incelemek veya onaylamak için tek tek ekleyin.",
+          "stoppedByHostChange": "Başka bir ana makine seçtiğiniz için “{{folder}}” eklenmedi."
         },
         "useAddRepoNestedImportFlow": {
           "680cac2c82": "{{value0}} başarısız oldu",
