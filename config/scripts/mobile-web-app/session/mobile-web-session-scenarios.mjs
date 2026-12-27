@@ -118,10 +118,11 @@ const limitedQueueScenario = (width) => {
       await text('A queued message must be delivered separately.').waitFor()
       const time = new Date(limited.continueAt).toLocaleTimeString('en', { timeStyle: 'short' })
       const card = await page
-        .getByText(/^Resets /)
-        .first()
+        .getByText(/Session limit reached.*Resets/)
+        .last()
         .innerText()
-      expect('Limit card', card.replace(/\s/g, ' '), `Resets ${time}`.replace(/\s/g, ' '))
+      const line = `Session limit reached Resets ${time}`
+      expect('Limit card', card.replace(/\s+/g, ' '), line.replace(/\s+/g, ' '))
       await measure('Send all')
       await measure('More actions', inRows('More actions'))
       const trash = await measure('Delete all')
