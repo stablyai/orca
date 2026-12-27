@@ -158,7 +158,8 @@ it('masks quoted paths before excerpting the newest remote history entry', () =>
     ],
     new Map(),
     { id: 'post-3', text: '@Atlas status?' },
-    group.name
+    group.name,
+    () => null
   )!
   const body = request.bodies.get(request.asks[0].requestId)!
   const history = body.split('<quoted_room_history>\n')[1].split('\n</quoted_room_history>')[0]
@@ -182,7 +183,15 @@ it('keeps instructions after an attached path without exposing a longer filename
     text: `"${path} compare the labels" with "${path}.private copy.png"`,
     images: [{ path, name, bytes: 12 }]
   }
-  const request = remoteAsksFor(group, [botGroupRemoteKey(ATLAS)], [], new Map(), post, group.name)!
+  const request = remoteAsksFor(
+    group,
+    [botGroupRemoteKey(ATLAS)],
+    [],
+    new Map(),
+    post,
+    group.name,
+    () => null
+  )!
   const body = request.bodies.get(request.asks[0].requestId)!
   const expected = '"[image] compare the labels" with "[image]"'
   expect(body).toContain(expected)
@@ -202,7 +211,15 @@ it('masks a second filename with spaces inside the same quoted question', () => 
   const second = { path: `${store}/533950b0-318b-410c-91ba-90afdefc6973/${name}`, name, bytes: 4 }
   const text = `"${first.path} compare with ${second.path}"`
   const post = { id: 'post-2', text, images: [first, second] }
-  const request = remoteAsksFor(group, [botGroupRemoteKey(ATLAS)], [], new Map(), post, group.name)!
+  const request = remoteAsksFor(
+    group,
+    [botGroupRemoteKey(ATLAS)],
+    [],
+    new Map(),
+    post,
+    group.name,
+    () => null
+  )!
   const expected = '"[image] compare with [image]"'
   expect(request.bodies.get(request.asks[0].requestId)).toContain(expected)
   expect(remoteQuestionSummary(post)).toBe(expected)

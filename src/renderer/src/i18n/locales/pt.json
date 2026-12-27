@@ -5625,7 +5625,7 @@
         "wslDefault": "Padrão do WSL"
       },
       "sidebarWorktreeActivation": {
-        "wakeEphemeralVmFailed": "Falha ao ativar o espaço de trabalho de VM efêmera"
+        "wakeEphemeralVmFailed": "Falha ao despertar a VM"
       },
       "ephemeralVmWorkspaceTarget": {
         "projectRootRegistrationFailed": "Falha ao registrar no runtime a raiz do projeto criada pela receita.",
@@ -13464,7 +13464,6 @@
             "476b77745b": "Alterar Ref Base",
             "ed34038d0d": "Atualizar comparação de branch",
             "a9bf7c171a": "Falha no Commit",
-            "011f9713fc": "Commit bloqueado",
             "cc199ccc5f": "Mais ações de commit e remote",
             "4d6e1fd7f3": "Mais ações",
             "37a81f29ad": "Gerando mensagem de commit. Clique para parar.",
@@ -13614,7 +13613,6 @@
               "9e5ccd00aa": "Contexto da falha de push indisponível",
               "054ead86b1": "Corrigir Falha de Push Com IA",
               "15b7f210d7": "Escolha o agente e edite a entrada completa do comando antes de iniciar.",
-              "011f9713fc": "Push bloqueado",
               "60bd988f0b": "Correção por IA",
               "03d238218c": "Detalhes",
               "a9bf7c171a": "Falha no Push",
@@ -15888,7 +15886,7 @@
           }
         },
         "WorktreeCardPorts": {
-          "3240f320d7": "Portas em Tempo Real",
+          "3240f320d7": "Portas em tempo real",
           "2f854442ff": "Parar Processo",
           "c8067a829a": "Copiar {{value0}}",
           "33bc7d7495": "Abrir no Navegador",
@@ -24484,7 +24482,7 @@
         "changedInChat": "Alterado neste chat · {{when}}",
         "changedAt": "Alterado · {{when}}",
         "automaticSwitchMoved": "Alternado para {{account}}",
-        "automaticSwitchOnwardMoved": "{{from}} não está conectado. Alternado para {{to}}",
+        "automaticSwitchOnwardMoved": "{{from}} está desconectado. Alternado para {{to}}",
         "permissionNextMessage": "{{mode}} se aplica a partir da sua próxima mensagem. Interrompa esta resposta para aplicar agora.",
         "permissionOwnNextMessage": "As configurações de {{agent}} se aplicam a partir da sua próxima mensagem. Interrompa esta resposta para aplicá-las agora.",
         "codexModelRerouted": "O Codex trocou de modelo: {{from}} → {{to}}."
@@ -24606,6 +24604,7 @@
         "permissionAsk": "Pedir aprovação",
         "permissionAskDescription": "Pede aprovação antes de edições e comandos que suas configurações não permitem",
         "permissionAskSharedDescription": "Pede aprovação antes de edições ou comandos que ainda não tem permissão para realizar",
+        "permissionAskMiniMaxDescription": "Edita arquivos do projeto sem pedir aprovação; pede aprovação antes de outras edições e de comandos mais arriscados",
         "permissionAcceptEdits": "Aceitar edições",
         "permissionAcceptEditsDescription": "Aprova edições e comandos de arquivo; pede aprovação para o restante",
         "permissionAcceptEditsAntigravityDescription": "Aprova edições de arquivo; pede aprovação para o restante",
@@ -24915,6 +24914,7 @@
         "copied": "Copiado",
         "copy": "Copiar mensagem"
       },
+      "scrollMessageToTop": "Rolar esta mensagem para o topo",
       "loadingEarlier": "Carregando…",
       "loadEarlier": "Carregar mensagens anteriores",
       "loadEarlierFailed": "Não foi possível carregar as mensagens anteriores.",
@@ -26227,9 +26227,10 @@
         "signedIn": "Login feito. Envie novamente.",
         "notSent": "Não enviada: o {{agent}} não está conectado à conta.",
         "notSignedIn": "O {{agent}} não está conectado à conta.",
-        "notSignedInOnAccount": "O {{agent}} não está conectado à conta “{{account}}”.",
+        "notSignedInOnAccount": "{{account}} está desconectado.",
+        "notSignedInNextAccount": "{{account}} está desconectado. Sua próxima mensagem usará a conta {{nextAccount}}.",
         "notSignedInOnHost": "O {{agent}} não está conectado em {{host}}.",
-        "switchedAccountNotSignedIn": "O Orca mudou a conta deste chat para “{{account}}”, que não está conectada.",
+        "switchedAccountNotSignedIn": "O Orca mudou a conta deste chat para “{{account}}”, que está desconectada.",
         "opensAntigravitySettings": "Abre Configurações → Contas → Antigravity",
         "signIn": "Entrar",
         "signsInClaudeAccount": "Faz login nesta conta do Claude",
@@ -26685,7 +26686,9 @@
       },
       "tookOver": "Assumiu {{workspace}}",
       "notes": {
-        "add": "Adicionar",
+        "saveNote": "Salvar nota",
+        "keep": "Manter",
+        "discardAll": "Descartar suas notas?",
         "addNote": "Adicionar nota",
         "annotate": "Anotar",
         "annotateUnavailable": "Não é possível desenhar notas nesta imagem.",
@@ -26694,7 +26697,6 @@
         "captureFailed": "Não foi possível capturar este quadro. Marque de novo para tentar outra vez.",
         "clear": "Limpar",
         "close": "Fechar",
-        "closeEditor": "Fechar editor",
         "copied": "Copiada como PNG",
         "copy": "Copiar imagem",
         "discard": "Descartar",
@@ -29158,8 +29160,8 @@
       "notSignedIn": "{{agent}} ficou sem uso disponível. Suas outras contas precisam fazer login novamente antes que o Orca possa alternar.",
       "couldNotCheck": "Não foi possível verificar as outras contas de {{agent}}, então este chat permanece nesta conta.",
       "historyCannotMove": "{{agent}} ficou sem uso disponível, mas este chat não pode continuar em outra conta. Inicie um novo chat para usar outra conta.",
-      "onwardMoved": "{{from}} não está conectado. Alternado para {{to}}.",
-      "onwardStopped": "{{from}} não está conectado e nenhuma outra conta de {{agent}} está pronta. Entre em {{from}} para continuar.",
+      "onwardMoved": "{{from}} está desconectado. Alternado para {{to}}.",
+      "onwardStopped": "{{from}} está desconectado e nenhuma outra conta de {{agent}} está pronta. Entre em {{from}} para continuar.",
       "staysOnProfile": "Este chat permanece em {{from}}. Novos chats usam {{to}}."
     },
     "automaticSwitch": {
@@ -33936,7 +33938,6 @@
       "whoAnswers": "Quem responde por padrão",
       "peerAsked": "{{from}} perguntou a {{to}}",
       "peerTold": "{{from}} disse a {{to}}",
-      "peerFollowedUp": "{{bot}} deu seguimento",
       "peerReplyRead": "{{reader}} leu a resposta de {{peer}}",
       "deleteTitle": "Excluir {{name}}?",
       "deleteDescription": "Os bots dele não são excluídos.",
@@ -35318,6 +35319,15 @@
       "moveTo": "Mover para {{bot}}",
       "handOver": "Passar adiante",
       "menu": "Passar para bot…"
+    },
+    "sendTask": {
+      "menu": "Enviar para um bot…",
+      "title": "Enviar para um bot em um novo chat",
+      "note": "O que ele deve fazer?",
+      "send": "Enviar",
+      "moreWorkspaceActions": "Mais ações do espaço de trabalho",
+      "notSent": "Não foi possível enviar isso para {{bot}}. Tente novamente.",
+      "unavailable": "{{bot}} não pode assumir isso agora. Escolha outro bot."
     },
     "settingsPage": {
       "paused": "Pausado",
