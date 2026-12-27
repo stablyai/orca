@@ -131,19 +131,28 @@ export function primeStoredChatTranscripts(identities: readonly string[]): Promi
   if (!store?.available() || unread.length === 0) {
     return Promise.resolve()
   }
-  const read = store.read('cache', unread.map(chatTranscriptStoreKey)).then(
-    (result) => (result.status === 'ok' ? result.values : unread.map(() => null)),
-    () => unread.map(() => null)
-  )
+  const keys = unread.map(chatTranscriptStoreKey)
+  const load = () =>
+    store.read('cache', keys).then(
+      (result) => (result.status === 'ok' ? result.values : null),
+      () => null
+    )
+  // Retry a failed read once. Only a successful read can establish a missing copy.
+  const read = load().then((values) => values ?? load())
   unread.forEach((identity, at) => {
     const value = read.then((values) => {
+      // A write, eviction or newer read can replace this request while it waits.
+      if (known.get(identity) !== value) {
+        return settled.get(identity) ?? null
+      }
+      if (values === null) {
+        known.delete(identity)
+        return null
+      }
       const raw = values[at]
       const stored = raw ? readStoredValue(raw) : null
-      // A write that landed meanwhile is newer than this read.
-      if (!settled.has(identity)) {
-        rememberStoredChatTranscript(identity, stored)
-      }
-      return settled.get(identity) ?? null
+      rememberStoredChatTranscript(identity, stored)
+      return stored
     })
     setBoundedScopeCacheEntry(known, identity, value, MAX_KNOWN_TRANSCRIPTS)
   })
@@ -160,7 +169,7 @@ export function peekStoredChatTranscript(
   return settled.has(identity) ? (settled.get(identity) ?? null) : undefined
 }
 
-/** The stored copy, reading the store once per identity. */
+/** Readers of one chat share the same pending lookup. */
 export function readStoredChatTranscript(identity: string): Promise<StoredChatTranscript | null> {
   if (!storeAvailable()) {
     return Promise.resolve(null)
