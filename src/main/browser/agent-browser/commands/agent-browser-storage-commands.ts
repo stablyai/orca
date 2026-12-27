@@ -3,10 +3,10 @@ import type {
   BrowserCookieSetResult,
   BrowserCookieDeleteResult,
   BrowserCookie
-} from '../../../../shared/browser/runtime/runtime-browser-contracts'
+} from '#shared/browser/runtime/runtime-browser-contracts'
 import { agentBrowserCookieSetArguments } from '../protocol/agent-browser-cookie-set-arguments'
 import { sendGuestCdpCommand } from '../../cdp/debugger/guest-cdp-command'
-import { assertClipboardTextWriteWithinLimitWithYield } from '../../../../shared/clipboard/clipboard-text'
+import { assertClipboardTextWriteWithinLimitWithYield } from '#shared/clipboard/clipboard-text'
 import { AGENT_BROWSER_CLIPBOARD_WRITE_MAX_BYTES } from '../protocol/agent-browser-text-argument-budget'
 import type { AgentBrowserCommandExecutor } from '../command-queue/agent-browser-command-executor'
 

@@ -134,6 +134,7 @@
       "showDetails": "詳細を表示",
       "loading": "Agent セッションを読み込み中…",
       "showAllAgents": "すべての Agent を表示",
+      "showAllSessions": "すべてのセッションタイプを表示",
       "needsNewerOrca": "Agent セッション履歴を使用するには Orca の更新が必要です。",
       "missingResumeId": "このセッションには再開用の ID がありません。",
       "noSearchResults": "検索に一致するセッションはありません。",
@@ -159,6 +160,8 @@
       "untitledSession": "無題のセッション"
     },
     "sessionHistoryList": {
+      "orcaWorker": "Orca ワーカー",
+      "subagent": "サブ Agent",
       "messages_one": "{{count}} 件のメッセージ",
       "messages_other": "{{count}} 件のメッセージ",
       "resumeSession": "Agent セッションを再開",
@@ -193,6 +196,10 @@
       "agents": "Agent"
     },
     "filterSheet": {
+      "sessionType": "セッションタイプ",
+      "allSessions": "すべてのセッション",
+      "mainSessions": "メインセッションのみ",
+      "subagents": "サブ Agent のみ",
       "title": "フィルターと並べ替え",
       "activeLabel": "フィルターと並べ替え、{{count}} 件が有効",
       "reset": "リセット",
@@ -700,7 +707,7 @@
       "compactionTokensAfter": "現在 {{after}} トークン",
       "idleCompaction": "アイドル中にコンテキストを圧縮しました",
       "automaticSwitchMoved": "{{account}} に切り替えました",
-      "automaticSwitchOnwardMoved": "{{from}} にサインインしていません。{{to}} に切り替えました",
+      "automaticSwitchOnwardMoved": "{{from}} はサインアウトしています。{{to}} に切り替えました",
       "permissionNextMessage": "{{mode}} は次のメッセージから適用されます。今すぐ適用するにはこの応答を停止してください。",
       "permissionOwnNextMessage": "{{agent}} の設定は次のメッセージから適用されます。今すぐ適用するにはこの応答を停止してください。",
       "codexModelRerouted": "Codex がモデルを切り替えました：{{from}} → {{to}}。",
@@ -797,7 +804,11 @@
       "couldNotSend": "送信できませんでした",
       "couldNotSendRetryAfterTurn": "送信できませんでした · このターンの終了後に再試行してください",
       "sendFailedWaitForAgent": "送信できませんでした — Agent の完了後に「送信」をタップして再試行してください",
-      "stoppedBeforeSent": "送信前に停止されました"
+      "stoppedBeforeSent": "送信前に停止されました",
+      "stopCommands": "{{agent}} に切り替えるため、すべてのコマンドを停止",
+      "stopCommandsTitle": "このチャットを {{agent}} に切り替えるため、{{from}} のバックグラウンドコマンドをすべて停止しますか？",
+      "stopCommandsWarning": "Codex がリクエストを処理している間に実行中のすべてのコマンドが対象です。確認後に開始したコマンドも含まれます。開発サーバーは停止し、自動では再起動しません。メッセージはキューに残ります。",
+      "stopCommandsConfirm": "すべてのコマンドを停止"
     },
     "offlineQueue": {
       "failed": "送信できませんでした — 「送信」をタップして再試行",
@@ -8606,6 +8617,7 @@
       "sent": "「{{answer}}」を送信しました",
       "answer": "回答…",
       "changed": "回答が送信される前に内容が変わりました。もう一度確認してください。",
+      "outsideSandbox": "サンドボックスの外で実行",
       "alreadySent": "すでに送信されています。",
       "questionWithCount": "{{question}} · {{count}} 件の質問"
     },

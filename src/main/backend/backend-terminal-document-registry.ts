@@ -1,13 +1,13 @@
 import { windowHearsPty } from '../runtime/client/events/window-relay-guard'
 import { resolvePtyHolderWindow } from '../ipc/pty/delivery/pty-window-holder-bridge'
-import type { TerminalSideEffectBatch } from '../../shared/terminal/output/terminal-side-effect-facts'
+import type { TerminalSideEffectBatch } from '#shared/terminal/output/terminal-side-effect-facts'
 import { EventEmitter } from 'node:events'
-import { MAIN_WINDOW_KEY } from '../../shared/window-ownership/window-claims'
+import { MAIN_WINDOW_KEY } from '#shared/window-ownership/window-claims'
 import type {
   BackendDocumentBinding,
   BackendDocumentRetirement
-} from '../../shared/backend/backend-service-contract'
-import type { BackendStreamFrame } from '../../shared/backend/backend-terminal-port-contract'
+} from '#shared/backend/backend-service-contract'
+import type { BackendStreamFrame } from '#shared/backend/backend-terminal-port-contract'
 import type { PtyIpcSession } from '../ipc/pty/session'
 import type { PtyRendererDelivery, PtyWebContents } from '../runtime/terminal/pty/pty-host-bindings'
 import type {
