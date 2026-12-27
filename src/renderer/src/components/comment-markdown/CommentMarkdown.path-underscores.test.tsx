@@ -2,7 +2,7 @@
 import { cleanup, render } from '@testing-library/react'
 import { afterEach, expect, it } from 'vitest'
 
-import { nativeChatFindText } from '../../../../shared/native-chat/find/native-chat-find-text'
+import { nativeChatFindText } from '#shared/native-chat/find/native-chat-find-text'
 import CommentMarkdown from './CommentMarkdown'
 
 afterEach(cleanup)

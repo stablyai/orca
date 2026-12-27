@@ -17,7 +17,7 @@ import {
   doubleTildeStrikethrough
 } from '../../../../shared/markdown/comment-markdown-remark-plugins'
 import { remarkChatMath } from '../../../../shared/markdown/chat-markdown-math'
-import { remarkLiteralPathUnderscores } from '../../../../shared/markdown/remark-literal-path-underscores'
+import { remarkLiteralPathUnderscores } from '#shared/markdown/remark-literal-path-underscores'
 import { remarkSpacedFileDestinations } from '../../../../shared/markdown/remark-spaced-file-destinations'
 import { remarkWindowsPaths } from '../../../../shared/markdown/remark-windows-paths'
 import { copyChatMathSelection } from './chat-markdown-math-selection'
