@@ -16,6 +16,10 @@ export const ParagraphElementSchema = lazyZodSchema(() => {
         ...suggestions
       })
       .optional(),
+    inlineObjectElement: z
+      .object({ inlineObjectId: z.string().optional(), ...suggestions })
+      .optional()
+      .catch(undefined),
     person: z
       .object({
         personProperties: z.object({ name: z.string().optional(), email: z.string() }),
@@ -39,6 +43,22 @@ export const ParagraphElementSchema = lazyZodSchema(() => {
       .catch(undefined)
   })
 })
+
+export const EmbeddedObjectSchema = lazyZodSchema(() =>
+  z.object({
+    embeddedObject: z
+      .object({ title: z.string().optional(), description: z.string().optional() })
+      .optional()
+      .catch(undefined)
+  })
+)
+
+/** Says a picture, drawing or chart is there, by its alt text when it has one. */
+export function pictureLabel(properties: z.infer<typeof EmbeddedObjectSchema> | undefined): string {
+  const { title, description } = properties?.embeddedObject ?? {}
+  const alt = (description?.trim() || title || '').replace(/[\s[\]]+/g, ' ').trim()
+  return alt ? `[image: ${alt}]` : '[image]'
+}
 
 export type ParagraphElement = z.infer<typeof ParagraphElementSchema>
 
