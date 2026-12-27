@@ -194,8 +194,11 @@ export function CsvGrid({
     if (!active || scrolledFocusVersion.current === interaction?.focusVersion) {
       return
     }
+    // The sticky header belongs to every row window. Only its column can be off screen.
     const targetWindow =
-      Math.floor(Math.max(0, active.row - 1) / SCROLL_WINDOW_ROWS) * SCROLL_WINDOW_ROWS
+      active.row === 0
+        ? windowStart
+        : Math.floor((active.row - 1) / SCROLL_WINDOW_ROWS) * SCROLL_WINDOW_ROWS
     if (targetWindow !== windowStart) {
       if (editingPosition) {
         pendingEditScroll.current = editingPosition
@@ -213,8 +216,6 @@ export function CsvGrid({
     }
     if (active.row > 0) {
       rows.scrollToIndex(active.row - 1 - windowStart, { align: 'auto' })
-    } else {
-      scrollRef.current?.scrollTo({ top: 0 })
     }
     columns.scrollToIndex(active.column, { align: 'auto' })
     scrolledFocusVersion.current = interaction?.focusVersion ?? -1
@@ -294,7 +295,7 @@ export function CsvGrid({
           aria-activedescendant={
             activeMounted ? `${gridId}-${active.row}-${active.column}` : undefined
           }
-          onKeyDown={interaction?.keyDown}
+          onKeyDown={(event) => interaction?.keyDown(event, () => moveWindow(0))}
           onCopy={interaction?.copy}
           onPaste={interaction?.paste}
           onPointerDown={(event) => {
