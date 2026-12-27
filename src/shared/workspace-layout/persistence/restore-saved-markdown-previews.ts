@@ -124,6 +124,7 @@ function restoredView(
       : savedHost
   const ownedSourceId = ownedEditorFileId(filePath, worktreeId, host.runtimeEnvironmentId)
   const source = workspace.fileOf(ownedSourceId)
+  const hostAuthorizedPath = savedHost.hostAuthorizedPath ?? source?.hostAuthorizedPath
   return {
     view: {
       mode: 'markdown-preview',
@@ -132,9 +133,13 @@ function restoredView(
     file: {
       ...(worktreeId !== workspace.worktreeId ? { worktreeId } : {}),
       filePath,
-      relativePath: outsideWorkspace ? filePath : relativePathOf(tab, filePath, worktreeId),
+      relativePath:
+        outsideWorkspace || hostAuthorizedPath
+          ? filePath
+          : relativePathOf(tab, filePath, worktreeId),
       language: 'markdown',
-      ...host
+      ...host,
+      ...(hostAuthorizedPath ? { hostAuthorizedPath } : {})
     }
   }
 }

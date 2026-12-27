@@ -73,7 +73,9 @@ it('keeps an existing read-only file read-only when the CLI opens its absolute p
   ])
 
   expect(model.workspaces[WS]?.tabs).toHaveLength(1)
-  expect(model.workspaces[WS]?.editorFiles).toEqual([{ ...file, readOnly: true, liveTail: true }])
+  expect(model.workspaces[WS]?.editorFiles).toEqual([
+    { ...file, readOnly: true, liveTail: true, hostAuthorizedPath: true }
+  ])
 })
 
 describe('layout command refusals', () => {

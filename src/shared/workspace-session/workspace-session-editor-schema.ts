@@ -15,6 +15,7 @@ const persistedEditorFileSchema = lazyZodSchema(() =>
     lastKnownDiskSignature: z.string().optional(),
     fromProjectMove: z.literal(true).optional(),
     workspaceMissing: z.literal(true).optional(),
+    hostAuthorizedPath: z.literal(true).optional(),
     readOnly: z.boolean().optional(),
     liveTail: z.boolean().optional(),
     isUntitled: z.boolean().optional(),

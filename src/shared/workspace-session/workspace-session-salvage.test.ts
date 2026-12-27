@@ -30,6 +30,21 @@ function baseSession(overrides: Record<string, unknown> = {}): Record<string, un
 }
 
 describe('parseWorkspaceSessionSalvaging', () => {
+  it('keeps the restricted host path on restored files and stranded drafts', () => {
+    const file = {
+      filePath: '/shared/report.md',
+      relativePath: '/shared/report.md',
+      worktreeId: WT,
+      language: 'markdown',
+      hostAuthorizedPath: true
+    }
+    const open = { ...file, strandedDrafts: [{ ...file, dirtyDraftContent: 'draft' }] }
+    const result = parseWorkspaceSessionSalvaging(
+      baseSession({ openFilesByWorktree: { [WT]: [open] } })
+    )
+    expect(result.ok && result.value.openFilesByWorktree?.[WT]).toEqual([open])
+  })
+
   it('drops a tab record missing required fields and keeps the rest of the session', () => {
     const truncated = {
       id: 'tab-bad',

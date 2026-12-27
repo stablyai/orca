@@ -126,7 +126,8 @@ async function statThroughHost(source: RuntimeFileReadArgs): Promise<void> {
   await liveGrantId(remote, {
     target: remote.target,
     worktreeId: source.worktreeId ?? '',
-    absolutePath: remote.absolutePath
+    absolutePath: remote.absolutePath,
+    requireAuthorizedRoot: source.requireAuthorizedRoot
   })
 }
 
