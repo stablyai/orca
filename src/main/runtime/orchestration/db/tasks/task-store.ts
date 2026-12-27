@@ -110,6 +110,15 @@ export class TaskStore extends OrchestrationStore {
     return this.db.prepare(`SELECT ${TASK_COLUMN_LIST} FROM tasks WHERE id = ?`).get(id) as TaskRow
   }
 
+  getTaskTitle(id: string, runId: string): string | undefined {
+    const row = this.db
+      .prepare(
+        'SELECT COALESCE(task_title, display_name) AS title FROM tasks WHERE id = ? AND run_id = ?'
+      )
+      .get(id, runId)
+    return typeof row?.title === 'string' ? row.title : undefined
+  }
+
   // Read creator Dispatch proof with the Task; runtime still verifies current pane/process identity.
   getTask(id: string): TaskRow | undefined
 

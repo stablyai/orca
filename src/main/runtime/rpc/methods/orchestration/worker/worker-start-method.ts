@@ -245,7 +245,11 @@ export async function prepareWorkerStart(
       return receipt
     }
     const { run, created } = bindRun()
-    return { ...receipt, run: { id: run.id, objective: run.objective, created } }
+    const taskTitle =
+      'taskId' in receipt && typeof receipt.taskId === 'string'
+        ? db.tasks.getTaskTitle(receipt.taskId, run.id)
+        : undefined
+    return { ...receipt, taskTitle, run: { id: run.id, objective: run.objective, created } }
   }
   const existingTask = params.task ? db.tasks.getTask(params.task) : undefined
   // --task excludes --spec, so this never creates a Run.

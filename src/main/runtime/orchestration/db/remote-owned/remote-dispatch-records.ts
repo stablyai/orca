@@ -77,6 +77,7 @@ export function getRemoteDispatch(
 }
 
 type RemoteDispatchListRow = RemoteDispatchRow & {
+  task_title: string | null
   link_state: RemoteRunLinkRow['state'] | null
   server_name: string | null
 }
@@ -87,8 +88,10 @@ export function listRemoteDispatches(
   db: OrchestrationDb,
   scope: { runId?: string; limit: number }
 ): RemoteDispatchListRow[] {
-  const select = `SELECT ${REMOTE_DISPATCH_RECORD_COLUMNS}, link.state AS link_state, link.server_name AS server_name
+  const select = `SELECT ${REMOTE_DISPATCH_RECORD_COLUMNS}, link.state AS link_state, link.server_name AS server_name,
+    COALESCE(t.task_title, t.display_name) AS task_title
     FROM remote_dispatches record
+    LEFT JOIN tasks t ON t.id = record.task_id AND t.run_id = record.run_id
     LEFT JOIN remote_run_links link ON link.conversation_id = record.conversation_id`
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the record's columns plus the joined link's state and name.
   return (

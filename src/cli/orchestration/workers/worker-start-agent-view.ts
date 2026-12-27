@@ -1,3 +1,7 @@
+import {
+  workerWorkspace,
+  type WorkerWorkspace
+} from '#shared/orchestration/workers/worker-workspace'
 import { stripAnsiEscapeSequences } from '../../../shared/terminal/protocol/escape/ansi-escape-sequences'
 import { toSafeDisplayLine } from '../../../shared/text/display-text-safety'
 import {
@@ -14,6 +18,7 @@ type LaunchChoice = {
 }
 
 export type WorkerStartAgentReceipt = WorkerStartReceipt & {
+  taskTitle?: string
   runId?: string
   readyBy?: string
   blockedReason?: string
@@ -53,7 +58,8 @@ export function isLiveWorkerStart(value: WorkerStartAgentReceipt): boolean {
   return value.state === 'ready' || isUnobservedTurnStart(value) || isAwaitingAgent(value)
 }
 
-type WorkerStartFields = {
+type WorkerStartFields = WorkerWorkspace & {
+  taskTitle?: string
   dispatchId: string
   taskId: string
   runId?: string
@@ -65,7 +71,6 @@ type WorkerStartFields = {
   mode?: string
   modeDetail?: string
   terminal?: string
-  workspace?: string
   baseRef?: string
   failedStage?: string
   lastError?: string
@@ -91,6 +96,7 @@ export const WORKER_START_VIEW: OrchestrationAgentView<WorkerStartAgentReceipt, 
       return {
         dispatchId: value.dispatchId,
         taskId: value.taskId,
+        taskTitle: value.taskTitle,
         runId: value.runId ?? value.run?.id,
         runCreated: value.run?.created ? true : undefined,
         state: value.state,
@@ -102,7 +108,7 @@ export const WORKER_START_VIEW: OrchestrationAgentView<WorkerStartAgentReceipt, 
         modeDetail: fellBack ? value.mode?.detail : undefined,
         // Derived from effects so older runtimes show the handle a reuse needs.
         terminal: findEffectId(value.effects, 'terminal', 'agent'),
-        workspace: findEffectId(value.effects, 'worktree'),
+        ...workerWorkspace(findEffectId(value.effects, 'worktree'), value.effects),
         baseRef: createdWorktreeField(value.effects, 'baseRef'),
         failedStage: value.failedStage,
         lastError: unobserved ? undefined : value.lastError,

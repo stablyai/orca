@@ -84,7 +84,8 @@ export function createdWorktreeField(
       typeof effect === 'object' &&
       effect !== null &&
       'kind' in effect &&
-      effect.kind === 'worktree'
+      effect.kind === 'worktree' &&
+      !('action' in effect && effect.action === 'reused')
     ) {
       const value: unknown = Reflect.get(effect, field)
       return typeof value === 'string' ? value : undefined

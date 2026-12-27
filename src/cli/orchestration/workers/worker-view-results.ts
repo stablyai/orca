@@ -23,6 +23,7 @@ export type WorkerProjection = {
 }
 
 export type WorkerShowResult = {
+  taskTitle?: string
   dispatch: {
     id: string
     taskId: string
@@ -33,6 +34,7 @@ export type WorkerShowResult = {
     progressUpdatedAt?: string | null
   } | null
   worker: {
+    effects?: unknown[]
     startOptions?: unknown
     dispatchId?: string
     state: string
@@ -65,6 +67,10 @@ export type WorkerListResult = {
     dispatchId: string
     taskId: string
     runId: string
+    taskTitle?: string
+    worktreeId?: string | null
+    worktreePath?: string
+    worktreeName?: string
     workerState: string
     dispatchStatus: string
     agentTerminalHandle: string | null

@@ -77,10 +77,9 @@ export async function startLocalWorker(args: LocalWorkerStartRequest): Promise<u
   const creationTarget = createsWorktree
     ? await creationTargetFor(coordinatorWorktreeId)
     : undefined
-  let resolvedWorktree: { id: string; repoId: string } | undefined =
-    await refuseUnmatchedWorkerSelector(targetLabel, () =>
-      resolveExistingWorkerWorkspace(runtime, creationTarget, existingWorktree)
-    )
+  const resolvedWorktree = await refuseUnmatchedWorkerSelector(targetLabel, () =>
+    resolveExistingWorkerWorkspace(runtime, creationTarget, existingWorktree)
+  )
   if (terminal) {
     await assertExplicitWorkerUsable({
       runtime,
@@ -118,7 +117,7 @@ export async function startLocalWorker(args: LocalWorkerStartRequest): Promise<u
     requestedWorktree,
     createsWorktree,
     mode,
-    resolvedWorktreeId: resolvedWorktree?.id,
+    resolvedWorktree,
     repoSelector: creationTarget?.repoSelector,
     agent,
     launchReceipt: launch.receipt

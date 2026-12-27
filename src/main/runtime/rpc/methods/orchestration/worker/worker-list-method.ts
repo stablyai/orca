@@ -272,6 +272,13 @@ async function projectWorkerListPageWithFilteredSnapshot(
     return {
       dispatchId: row.dispatchId,
       taskId: row.taskId,
+      taskTitle: row.taskTitle,
+      ...(projection.workspace?.id === row.placement?.workspace
+        ? {
+            worktreePath: row.placement?.worktreePath,
+            worktreeName: row.placement?.worktreeName
+          }
+        : {}),
       runId: row.runId,
       workerState: row.workerState,
       dispatchStatus: row.dispatchStatus,
