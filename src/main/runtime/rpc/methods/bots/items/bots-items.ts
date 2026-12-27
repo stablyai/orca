@@ -205,13 +205,7 @@ async function runReassign(
   }
   if (out.unchanged) {
     const [shown] = botItemsForClient(await runtime.botItems.views([item]), context)
-    return {
-      item: shown!,
-      eventId: null,
-      // No write occurred. Keep the receipt tied to the snapshot we show.
-      receipt: { version: item.version, lastEventId: botItemEventId(item.lastEventId) },
-      unchanged: true as const
-    }
+    return { item: shown!, eventId: null, unchanged: true as const }
   }
   const updated = (await store.get(item.uid)) ?? item
   if (writerSessionId) {

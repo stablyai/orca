@@ -36,7 +36,7 @@ import { botItemsForClient } from './waiting-compat'
 export type BotItemWriteResult = {
   item: BotItem
   eventId: string | null
-  receipt: BotItemWriteReceipt
+  receipt?: BotItemWriteReceipt
   created?: boolean
   unchanged?: boolean
   /** A Needs you ask that may be hard to read: why, and one tip for the bot. */
@@ -120,8 +120,13 @@ export async function writeResult(
   }
   // A write from another chat of the bot owes the item's chat a mail.
   await runtime.botItems.sendOwedMail()
-  const { uid: _uid, eventId, asked: _asked, ...rest } = outcome
-  return { item: item!, eventId: eventId === null ? null : botItemEventId(eventId), ...rest }
+  const { uid: _uid, eventId, asked: _asked, receipt, ...rest } = outcome
+  return {
+    item: item!,
+    eventId: eventId === null ? null : botItemEventId(eventId),
+    ...(eventId === null ? {} : { receipt }),
+    ...rest
+  }
 }
 
 /** A bot named the way mail names it, or `me`: the caller's own bot. */
