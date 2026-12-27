@@ -1,4 +1,4 @@
-import type { PiAgentKind } from '../../../../shared/agent-launch/catalog/pi-agent-kind'
+import type { PiAgentKind } from '#shared/agent-launch/catalog/pi-agent-kind'
 
 /** Announce a user prompt's reply while only subagents started before that prompt hold the run. */
 export function getPiHeldTurnEndHandlerSourceLines(kind: PiAgentKind): string[] {

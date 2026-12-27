@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
-import { createHookListenerState } from '../../../../shared/agent-hook-listener/listener-state'
-import { normalizePiCompatibleEvent } from '../../../../shared/agent-hook-listener/providers/pi-family/pi-family-events'
+import { createHookListenerState } from '#shared/agent-hook-listener/listener-state'
+import { normalizePiCompatibleEvent } from '#shared/agent-hook-listener/providers/pi-family/pi-family-events'
 import {
   createAgentStatusExtensionHarness,
   type AgentStatusExtensionHarness
