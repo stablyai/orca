@@ -187,7 +187,7 @@ export async function handleLarkAttach(
           return sendAs(false)
         }
         if (phase === 'upload') {
-          return mapLarkActionError(err, { verb: 'upload the attachment', label })
+          return mapLarkActionError(err, { verb: 'attach', label })
         }
         throw err
       }
