@@ -12,7 +12,7 @@ import {
 } from '../orca-profiles/cloud-auth/loopback-callback'
 import { createOrcaCloudPkceSecrets } from '../orca-profiles/cloud-auth/profile-cloud-pkce'
 import { checkGoogleClientKey } from './google-client-check'
-import { googleSignInChoices } from './google-sign-in-grants'
+import { googleSignInChoices, type LegacyGoogleClient } from './google-sign-in-grants'
 import { exchangeFailureCategory, signInFailure } from './google-sign-in-failures'
 import { checkGoogleServices } from './google-readiness'
 import {
@@ -64,7 +64,7 @@ export type GoogleSignInOptions = {
   gmailExplicit?: boolean
   /** This sign-in used defaults rather than an owner-selected account or services. */
   implicitDefault?: boolean
-  olderPhone?: boolean
+  legacyClient?: LegacyGoogleClient
   /** The person is at this host, so its browser opens. */
   openBrowser: boolean
   /** Signs a saved account in through this computer's app too, as a setup that just made it does. */
@@ -247,7 +247,7 @@ export async function runGoogleSignIn(
       loginHint: options.loginHint,
       gmailExplicit: options.gmailExplicit ?? true,
       implicitDefault: options.implicitDefault ?? false,
-      olderPhone: options.olderPhone ?? false
+      legacyClient: options.legacyClient
     })
     tab.held?.answer(GOOGLE_RETURN_PAGES.signedIn)
     return record
@@ -270,7 +270,7 @@ async function finishGoogleSignIn(
     loginHint?: string
     gmailExplicit: boolean
     implicitDefault: boolean
-    olderPhone: boolean
+    legacyClient?: LegacyGoogleClient
   }
 ): Promise<GoogleAccountRecord> {
   const tokens = await exchangeGoogleCode(deps.http, client, args, args.signal).catch(
@@ -303,7 +303,7 @@ async function finishGoogleSignIn(
     loginHint: args.loginHint,
     gmailExplicit: args.gmailExplicit,
     implicitDefault: args.implicitDefault,
-    olderPhone: args.olderPhone
+    legacyClient: args.legacyClient
   })
   const now = deps.now()
   const services = await checkGoogleServices({

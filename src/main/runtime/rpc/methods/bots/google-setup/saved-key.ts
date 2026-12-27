@@ -10,7 +10,7 @@ import { answerGoogleSetupCard, whose } from './google-setup'
 import { withBlocker } from './blocker'
 import { requireGoogleSetupRun } from './write-checks'
 import { googleSetupRuns } from '../../../../../google/google-setup-runs'
-import { requireGoogleReadOnlyPhone } from '../../../google-readonly-phone'
+import { requireGoogleReadOnlyClient } from '../../../google-readonly-client'
 
 export const GOOGLE_SETUP_SAVED_KEY_METHODS = [
   defineMethod({
@@ -25,7 +25,7 @@ export const GOOGLE_SETUP_SAVED_KEY_METHODS = [
       }
       const { actor } = whose({ botId }, context)
       const expected = await requireGoogleSetupRun(context, botId, runId)
-      requireGoogleReadOnlyPhone(context, googleSetupRuns().get(botId))
+      requireGoogleReadOnlyClient(context, googleSetupRuns().get(botId))
       const bot = context.runtime.bots.list().find((entry) => entry.id === botId)
       const imported = bot
         ? await importGoogleSetupKeySavedHere(

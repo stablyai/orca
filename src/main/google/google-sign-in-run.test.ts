@@ -3,7 +3,7 @@ import type * as os from 'node:os'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import type { GoogleServiceChoice } from '#shared/google/google-scopes'
+import { googleAccountServiceChoices, type GoogleServiceChoice } from '#shared/google/google-scopes'
 
 const home = vi.hoisted(() => ({ dir: '' }))
 vi.mock('node:os', async (actual) => ({
@@ -38,14 +38,14 @@ async function signIn(
     goneApps = [],
     currentApp = false,
     implicitDefault = false,
-    olderPhone = false,
+    legacyClient,
     choices = [],
     scope = 'openid email'
   }: {
     goneApps?: string[]
     currentApp?: boolean
     implicitDefault?: boolean
-    olderPhone?: boolean
+    legacyClient?: 'phone' | 'desktop'
     choices?: GoogleServiceChoice[]
     scope?: string | null
   } = {}
@@ -77,7 +77,7 @@ async function signIn(
       callerLoopbackPort: 4567,
       choices,
       implicitDefault,
-      olderPhone,
+      legacyClient,
       openBrowser: false,
       ...(loginHint ? { loginHint } : {}),
       ...(currentApp ? { currentApp } : {})
@@ -170,6 +170,33 @@ describe('the Google app a sign-in goes through', () => {
 })
 
 describe('read-only Gmail authorization', () => {
+  it('retains read-only Gmail when reconnecting before readiness can be recovered', async () => {
+    await saveGrantedAccount('reader@gmail.com', 'gmail-readonly')
+    const connect = new GoogleConnect({ client: () => ({ ...CURRENT, ...OWN }) })
+    const [account] = await connect.accounts()
+    expect(googleAccountServiceChoices(account)).toEqual(['gmail-readonly'])
+  })
+
+  it('refuses a full Gmail reconnect from a paired desktop that cannot show the saved mode', async () => {
+    await saveGrantedAccount('reader@gmail.com', 'gmail-readonly')
+    const connect = new GoogleConnect({ client: () => ({ ...CURRENT, ...OWN }) })
+    const start = connect.startSignIn('paired', {
+      openBrowser: false,
+      callerLoopbackPort: 4567,
+      loginHint: 'reader@gmail.com',
+      services: ['gmail'],
+      legacyClient: 'desktop'
+    })
+    try {
+      await expect(start).rejects.toThrow(/update orca/i)
+    } finally {
+      const flow = await start.catch(() => null)
+      if (flow) {
+        await connect.cancelSignIn('paired', flow.flowId)
+      }
+    }
+  })
+
   it('uses the saved default account’s read-only Gmail scope for an unqualified sign-in', async () => {
     await saveGrantedAccount('reader@gmail.com', 'gmail-readonly')
     const connect = new GoogleConnect({ client: () => ({ ...CURRENT, ...OWN }) })
@@ -379,7 +406,7 @@ describe('read-only Gmail authorization', () => {
     expect(await readGoogleAccount('reader@gmail.com')).toEqual(before)
   })
 
-  it('protects a saved read-only account chosen during an older phone sign-in', async () => {
+  it('protects a saved read-only account chosen during sign-in from an older paired client', async () => {
     await saveGrantedAccount('reader@gmail.com', 'gmail-readonly')
     const before = await readGoogleAccount('reader@gmail.com')
     const fullGmail = {
@@ -387,11 +414,16 @@ describe('read-only Gmail authorization', () => {
       scope: 'openid email https://www.googleapis.com/auth/gmail.modify'
     }
     await expect(
-      signIn('reader@gmail.com', undefined, { ...fullGmail, olderPhone: true })
+      signIn('reader@gmail.com', undefined, { ...fullGmail, legacyClient: 'phone' })
     ).rejects.toMatchObject({ data: { hostCopy: { code: 'googleReadOnlyPhoneUpdateRequired' } } })
     expect(await readGoogleAccount('reader@gmail.com')).toEqual(before)
 
-    const added = await signIn('new@gmail.com', undefined, { ...fullGmail, olderPhone: true })
+    await expect(
+      signIn('reader@gmail.com', undefined, { ...fullGmail, legacyClient: 'desktop' })
+    ).rejects.toThrow(/update orca/i)
+    expect(await readGoogleAccount('reader@gmail.com')).toEqual(before)
+
+    const added = await signIn('new@gmail.com', undefined, { ...fullGmail, legacyClient: 'phone' })
     expect(added.record.choices).toContain('gmail')
     const changed = await signIn('reader@gmail.com', undefined, fullGmail)
     expect(changed.record.choices).toContain('gmail')

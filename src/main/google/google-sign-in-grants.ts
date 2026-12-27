@@ -10,6 +10,14 @@ import {
 import { HostCopyError } from '#shared/host-copy/host-copy-error'
 import type { GoogleAccountRecord } from './google-credential-store'
 
+export type LegacyGoogleClient = 'phone' | 'desktop'
+
+export function googleReadOnlyClientError(client: LegacyGoogleClient): Error {
+  return client === 'phone'
+    ? new HostCopyError('googleReadOnlyPhoneUpdateRequired')
+    : new Error('Update Orca on this device to continue setup with read-only Gmail.')
+}
+
 export function googleSignInChoices(args: {
   asked: readonly GoogleServiceChoice[]
   grantedScopes: readonly string[]
@@ -19,17 +27,17 @@ export function googleSignInChoices(args: {
   loginHint: string | undefined
   gmailExplicit: boolean
   implicitDefault?: boolean
-  olderPhone?: boolean
+  legacyClient?: LegacyGoogleClient
 }): GoogleServiceChoice[] {
   const { asked, grantedScopes, previous } = args
   const previousChoices = previous?.choices ?? grantedGoogleChoices(previous?.grantedScopes ?? [])
   if (
-    args.olderPhone &&
+    args.legacyClient &&
     args.gmailExplicit &&
     asked.includes('gmail') &&
     previousChoices.includes('gmail-readonly')
   ) {
-    throw new HostCopyError('googleReadOnlyPhoneUpdateRequired')
+    throw googleReadOnlyClientError(args.legacyClient)
   }
   const requested =
     !args.gmailExplicit && previousChoices.includes('gmail-readonly')

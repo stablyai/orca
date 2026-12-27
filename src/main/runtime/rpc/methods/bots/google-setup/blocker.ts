@@ -13,7 +13,7 @@ import { reconcileGoogleSetupFinishedOutside } from '../../../../../google/googl
 import { googleSetupRuns, type GoogleSetupActor } from '../../../../../google/google-setup-runs'
 import type { RpcContext } from '../../../core'
 import { isPersonRpcCaller } from '../../../callers/rpc-caller-identity'
-import { requireGoogleReadOnlyPhone } from '../../../google-readonly-phone'
+import { requireGoogleReadOnlyClient } from '../../../google-readonly-client'
 import { setupChatOf } from '../chats/setup-home'
 
 /** This host's saved key and accounts, or null when Google isn't available here. */
@@ -62,7 +62,7 @@ export async function withBlocker(
 ) {
   await googleSetupRuns().load(botId)
   const saved = googleSetupRuns().get(botId)
-  requireGoogleReadOnlyPhone(context, saved)
+  requireGoogleReadOnlyClient(context, saved)
   const google = await hostGoogle(
     saved && context.callerScope?.kind !== 'bot-share'
       ? {
@@ -85,7 +85,7 @@ export async function withBlocker(
     chat
   )
   recoverGoogleSetupCards(chat, googleSetupRuns().get(botId))
-  requireGoogleReadOnlyPhone(context, run)
+  requireGoogleReadOnlyClient(context, run)
   const blocker = googleSetupBlocker({
     run,
     google,

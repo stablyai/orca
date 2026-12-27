@@ -27,7 +27,10 @@ import {
   AUTOMATION_CHAT_APP_MESSAGES_RUNTIME_CAPABILITY,
   AUTOMATION_TELEGRAM_MESSAGES_RUNTIME_CAPABILITY
 } from '../../automations/automation-runtime-capabilities'
-import { GOOGLE_TRIGGERS_RUNTIME_CAPABILITY } from '../../google/google-connect-types'
+import {
+  GOOGLE_GMAIL_READONLY_CAPABILITY,
+  GOOGLE_TRIGGERS_RUNTIME_CAPABILITY
+} from '../../google/google-connect-types'
 import { SKILL_INSTALL_RESULT_V2_CAPABILITY } from '../../skills/capabilities/skill-install-capability'
 import {
   BOTS_CHAT_TREE_CONNECTOR_ORIGINS_CAPABILITY,
@@ -62,6 +65,7 @@ export const WEB_RUNTIME_CLIENT_CAPABILITIES = [
   // Same renderer as the desktop: a restored, unconfirmed agent row shows as identity only.
   AGENT_STATUS_RESTORED_UNCONFIRMED_RUNTIME_CAPABILITY,
   GOOGLE_TRIGGERS_RUNTIME_CAPABILITY,
+  GOOGLE_GMAIL_READONLY_CAPABILITY,
   AUTOMATION_CHAT_APP_MESSAGES_RUNTIME_CAPABILITY,
   AUTOMATION_TELEGRAM_MESSAGES_RUNTIME_CAPABILITY,
   // History's Show more counts the rows a host hid, so a chat may list once.

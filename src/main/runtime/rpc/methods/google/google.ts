@@ -34,8 +34,7 @@ import { isAgentRpcCaller, rpcCallerOperationKey } from '../../callers/rpc-calle
 import { googleCallerAccount } from '../../google-caller-api'
 import { botGoogleAccess } from '#shared/google/google-bot-accounts'
 import { tellBotCardAnswer } from '../bots/requests/offer-answer'
-import { isOlderGooglePhone } from '../../google-readonly-phone'
-import { HostCopyError } from '#shared/host-copy/host-copy-error'
+import { legacyGoogleClient, requireGoogleReadOnlyClient } from '../../google-readonly-client'
 
 const GOOGLE_UNAVAILABLE = 'Google is not available on this computer. Update Orca on it.'
 
@@ -152,6 +151,7 @@ export const GOOGLE_METHODS = [
         if (run?.id !== setup.runId || run.state === 'cancelled' || run.state === 'done') {
           throw new InvalidArgumentError('This Google setup changed. Use the latest card in Home.')
         }
+        requireGoogleReadOnlyClient(ctx, run)
       }
       return { client: await connect.importClient(file) }
     }
@@ -177,14 +177,6 @@ export const GOOGLE_METHODS = [
     handler: async ({ botToken, callerLoopbackPort, account, services, currentApp }, ctx) => {
       refuseFromBot(botToken, ctx)
       const connect = await google()
-      if (currentApp && account && services?.includes('gmail') && isOlderGooglePhone(ctx)) {
-        const existing = (await connect.accounts()).find(
-          (entry) => entry.email.toLowerCase() === account.toLowerCase()
-        )
-        if (existing?.choices?.includes('gmail-readonly')) {
-          throw new HostCopyError('googleReadOnlyPhoneUpdateRequired')
-        }
-      }
       // Only a person at this host sees a browser opened here; a paired device opens its own.
       const here = ctx.caller?.kind === 'local-cli' || ctx.caller?.kind === 'desktop'
       return connect.startSignIn(flowOwner(ctx), {
@@ -193,7 +185,7 @@ export const GOOGLE_METHODS = [
         ...(services ? { services } : {}),
         ...(currentApp ? { currentApp } : {}),
         allowDefaultRetry: isAgentRpcCaller(ctx.caller),
-        olderPhone: isOlderGooglePhone(ctx),
+        legacyClient: legacyGoogleClient(ctx),
         openBrowser: here && callerLoopbackPort === undefined
       })
     }

@@ -10,7 +10,7 @@ import type {
 import { AGENT_SESSION_TURN_ITEM_CAPABILITY } from '../../../../../../shared/agent-session/capabilities/agent-session-runtime-capabilities'
 import { googleSetupCardOf } from '../../../../../../shared/google/google-setup-card'
 import { googleSetupRuns } from '../../../../../google/google-setup-runs'
-import { isOlderGooglePhone } from '../../../google-readonly-phone'
+import { isOlderGooglePhone } from '../../../google-readonly-client'
 import type { RpcContext } from '../../../core'
 
 type TurnItemReader = Pick<RpcContext, 'clientKind' | 'clientCapabilities' | 'callerScope'>

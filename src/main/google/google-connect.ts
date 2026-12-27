@@ -34,6 +34,7 @@ import {
   saveImportedGoogleClient,
   type GoogleAccountRecord
 } from './google-credential-store'
+import { googleReadOnlyClientError } from './google-sign-in-grants'
 import { checkGoogleServices } from './google-readiness'
 import { googleReadinessRecovery } from './google-readiness-recovery'
 import { googleCallbackQuery, googlePromptExpectation } from './google-sign-in-return'
@@ -261,6 +262,9 @@ export class GoogleConnect {
         ? await readGoogleAccount(rest.loginHint)
         : null
     const had = existing ? (existing.choices ?? grantedGoogleChoices(existing.grantedScopes)) : []
+    if (rest.legacyClient && services?.includes('gmail') && had.includes('gmail-readonly')) {
+      throw googleReadOnlyClientError(rest.legacyClient)
+    }
     const choices = googleChoicesForSignIn(
       services ?? (had.length > 0 ? had : GOOGLE_DEFAULT_CHOICES),
       had
@@ -272,7 +276,7 @@ export class GoogleConnect {
       options.callerLoopbackPort === undefined ? 'host' : `caller-${options.callerLoopbackPort}`
     // The account and app pick the client, so a start for another one isn't this flow.
     const account = options.loginHint?.toLowerCase() ?? 'new'
-    const route: Route = `${back}:${account}:${options.currentApp ? 'current' : 'own'}:${gmailExplicit}:${implicitDefault}:${options.olderPhone ?? false}:${choices.join(',')}`
+    const route: Route = `${back}:${account}:${options.currentApp ? 'current' : 'own'}:${gmailExplicit}:${implicitDefault}:${options.legacyClient ?? 'current'}:${choices.join(',')}`
     return toWire(this.flows.start(owner, route, options))
   }
 

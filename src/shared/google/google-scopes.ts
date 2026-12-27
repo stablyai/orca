@@ -160,11 +160,8 @@ export function googleAccountServiceChoices(account: {
   const choices: GoogleServiceChoice[] = GOOGLE_DEFAULT_CHOICES.filter((choice) =>
     GOOGLE_CHOICE_SERVICES[choice].some((service) => present.has(service))
   )
-  return googleChoices(
-    choices.map((choice) =>
-      choice === 'gmail' && account.choices?.includes('gmail-readonly') ? 'gmail-readonly' : choice
-    )
-  )
+  // Older hosts can drop Gmail's readiness row while the saved choice still survives.
+  return googleChoices([...choices, ...(account.choices ?? [])])
 }
 
 export function googleChoicesInState(

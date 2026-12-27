@@ -31,7 +31,7 @@ import { noWindowAnswersGoogleCards } from '../../../../../google/google-card-re
 import { defineMethod, InvalidArgumentError, type RpcContext } from '../../../core'
 import { offerConnectorCard } from '../requests/connector-offer'
 import { isAgentRpcCaller } from '../../../callers/rpc-caller-identity'
-import { requireGoogleReadOnlyPhone } from '../../../google-readonly-phone'
+import { requireGoogleReadOnlyClient } from '../../../google-readonly-client'
 import { withBlocker } from './blocker'
 import {
   applied,
@@ -205,7 +205,7 @@ export const GOOGLE_SETUP_METHODS = [
     handler: async (params, context) => {
       const { botId, actor } = whose(params, context)
       await googleSetupRuns().load(botId)
-      requireGoogleReadOnlyPhone(context, googleSetupRuns().get(botId))
+      requireGoogleReadOnlyClient(context, googleSetupRuns().get(botId))
       if (actor === 'bot' && params.change.action === 'start' && !params.change.newApp) {
         const routed = await routeBotStart(context, botId, params.callerSessionId)
         if (routed) {
@@ -245,7 +245,7 @@ export const GOOGLE_SETUP_METHODS = [
       }
       const { actor } = whose({ botId }, context)
       const expected = await requireGoogleSetupRun(context, botId, runId)
-      requireGoogleReadOnlyPhone(context, googleSetupRuns().get(botId))
+      requireGoogleReadOnlyClient(context, googleSetupRuns().get(botId))
       const run = await answerGoogleSetupCard(
         context.runtime,
         botId,
@@ -275,7 +275,7 @@ export const GOOGLE_SETUP_METHODS = [
       const { actor } = whose({ botId }, context)
       const current = googleSetupRuns().get(botId)
       if (current?.state === 'running') {
-        requireGoogleReadOnlyPhone(context, current)
+        requireGoogleReadOnlyClient(context, current)
       }
       const home = callerSetupHome(context, botId)!
       joinRunningGoogleSetup(botId, home)
