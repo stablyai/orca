@@ -301,7 +301,8 @@ export const VERIFY_CHECKS = [
     inputs: [
       'config/scripts/ci/unit-selection/dependency-graph/ci-unit-files.mjs',
       'tests/playwright.config.ts',
-      'mobile/vitest.config.ts'
+      'mobile/vitest.config.ts',
+      CLONE_RESULT_CACHE
     ],
     matches: (files) =>
       files.some((file) => TEST_FILE.test(file) || /vitest[^/]*\.config/.test(file))
@@ -472,6 +473,7 @@ const FILE_COUNT_RATCHETS = [
 ]
 const CLONE_CACHED_RATCHETS = [
   ...FILE_COUNT_RATCHETS,
+  'check-mobile-react-compiler-hazard-ratchet.mjs',
   'check-react-compiler-compat-ratchet.mjs',
   'check-unused-export-ratchet.mjs',
   'check-whole-hot-map-selector-ratchet.mjs',
