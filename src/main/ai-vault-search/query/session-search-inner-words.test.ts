@@ -113,17 +113,22 @@ it.each([
   }
 )
 
-it('finds only the exact name for an acronym-prefixed identifier the index has', async () => {
+it('finds MCPServer by its pieces and by name, past newer chats full of those pieces', async () => {
+  const common: Message = ['user', 'why is the server down and how do I start it']
   const index = await openIndexOf([
-    [['user', 'Restart MCPServer']],
-    [['user', 'mcp server mcp server']],
-    [['user', 'The server is down']]
+    [['user', 'Restart MCPServer after a crash']],
+    Array.from({ length: 2001 }, () => common),
+    [['user', 'mcp server mcp server']]
   ])
   try {
-    const ids = (query: string): string[] =>
-      index.engine.search({ query, scope: 'all' }).hits.map((hit) => hit.sessionId)
-    expect(ids('MCPServer')).toEqual(['1'])
-    expect(ids('server').toSorted()).toEqual(['1', '2', '3'])
+    const ids = (query: string, scope: 'all' | 'conversation'): string[] =>
+      index.engine.search({ query, scope }).hits.map((hit) => hit.sessionId)
+
+    expect(ids('server crash', 'all')).toEqual(['1'])
+    for (const scope of ['all', 'conversation'] as const) {
+      expect(ids('MCPServer', scope)).toEqual(['1'])
+      expect(ids('why is the MCPServer slow', scope)).toEqual(['1'])
+    }
   } finally {
     await index.close()
   }

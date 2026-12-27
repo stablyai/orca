@@ -1,5 +1,4 @@
 import { describe, expect, it } from 'vitest'
-import { planSessionSearchQuery } from '../query/session-search-query-planner'
 import { identifierShadowTerms, identifierShadowText } from './session-search-identifier-split'
 
 describe('identifierShadowTerms', () => {
@@ -12,21 +11,6 @@ describe('identifierShadowTerms', () => {
     expect(identifierShadowText('Fix MCPServer in HTMLParser')).toBe(
       'mcpserver mcp server htmlparser html parser'
     )
-  })
-
-  it('expands acronym-prefixed PascalCase terms in query planning', () => {
-    expect(planSessionSearchQuery('MCPServer').terms).toEqual([
-      'MCPServer',
-      'mcpserver',
-      'mcp',
-      'server'
-    ])
-    expect(planSessionSearchQuery('HTMLParser').terms).toEqual([
-      'HTMLParser',
-      'htmlparser',
-      'html',
-      'parser'
-    ])
   })
 
   it('does not split plural acronyms, version tags, or plain capitalized words', () => {
