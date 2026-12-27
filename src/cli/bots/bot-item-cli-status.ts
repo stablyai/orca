@@ -2,10 +2,11 @@
 // `in-progress` (flags) and `in_progress` (--json), so the stored name never reaches them.
 import {
   BOT_ITEM_STATUSES,
+  botItemHasOpenWork,
   type BotItem,
   type BotItemEvent,
   type BotItemStatus
-} from '../../shared/bots/items/bot-items'
+} from '#shared/bots/items/bot-items'
 
 const FLAGS: Record<BotItemStatus, string> = {
   planned: 'planned',
@@ -40,8 +41,16 @@ export type BotItemsView = {
   counts?: Partial<Record<BotItemStatus, number>>
 }
 
+export const NO_OPEN_WORK_REASON = 'No linked live worker, active wait or cached open/draft PR.'
+
 function jsonItem(item: BotItem): Record<string, unknown> {
-  return { ...item, status: jsonStatus(item.status) }
+  const hasOpenWork = botItemHasOpenWork(item)
+  return {
+    ...item,
+    status: jsonStatus(item.status),
+    hasOpenWork,
+    ...(!hasOpenWork ? { noOpenWorkReason: NO_OPEN_WORK_REASON } : {})
+  }
 }
 
 function jsonEvent(event: BotItemEvent): BotItemEvent {

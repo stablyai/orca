@@ -5,10 +5,11 @@ import {
   BOT_ITEM_OPEN_STATUSES,
   BOT_ITEM_STATUSES,
   botItemEventId,
+  botItemHasOpenWork,
   isOpenBotItemStatus,
   parseBotItemEventId,
   type BotItemStatus
-} from '../../../../../../shared/bots/items/bot-items'
+} from '#shared/bots/items/bot-items'
 import type { Bot } from '../../../../../../shared/bot-types'
 import {
   BotItemsList,
@@ -80,22 +81,29 @@ const LIST = defineMethod({
     const limit = pageSize(params.limit, BOT_ITEM_LIMITS.listPage, BOT_ITEM_LIMITS.listPageMax)
     const cursor = parseCursor(params.cursor)
     const link = params.link !== undefined ? parseItemLink(params.link) : undefined
+    // Links resolve after the store read. Look past a few busy items without loading a full page for --limit 1.
+    const scanLimit = params.noOpenWork ? Math.min(limit + 10, BOT_ITEM_LIMITS.listPageMax) : limit
     const page = await runtime.botItems.store().list({
       botId: bot.id,
       statuses,
       ...botItemListScope(itemsAccess(context), params.everyone === true),
       ...(chatId !== undefined ? { chatIds: [chatId] } : {}),
       ...(link ? { link } : {}),
-      limit: limit + 1,
+      limit: scanLimit + 1,
       ...(cursor ? { cursor } : {})
     })
-    const rows = page.items.slice(0, limit)
-    const last = rows.at(-1)
-    const more = page.items.length > limit && last
+    const rows = page.items.slice(0, scanLimit)
+    const views = await runtime.botItems.views(rows)
+    const items = params.noOpenWork ? views.filter((item) => !botItemHasOpenWork(item)) : views
+    // Resume before the first omitted match, or after the scanned rows even if none matched.
+    const omitted = items[limit]
+    const consumed = omitted ? views.indexOf(omitted) : rows.length
+    const last = rows[consumed - 1]
+    const more = page.items.length > consumed && last
     return {
       botId: bot.id,
       botName: bot.name,
-      items: botItemsForClient(await runtime.botItems.views(rows), context),
+      items: botItemsForClient(omitted ? items.slice(0, limit) : items, context),
       counts: botItemCountsForClient(page.counts, context),
       ...(more ? { nextCursor: `${last.lastActivityAt}:${last.number}` } : {})
     }

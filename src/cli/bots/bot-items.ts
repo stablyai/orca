@@ -2,7 +2,7 @@
 // host checks.
 import { access } from 'node:fs/promises'
 import { z } from 'zod'
-import type { BotItemStatus } from '../../shared/bots/items/bot-items'
+import { botItemHasOpenWork, type BotItemStatus } from '#shared/bots/items/bot-items'
 import { terminalWorkerTargetOfRef } from '../../shared/bots/items/bot-item-terminal-ref'
 import { BOTS_ITEM_SET_VERSION_RUNTIME_CAPABILITY } from '../../shared/bots/items/bot-item-version-capability'
 import type { RuntimeRpcSuccess } from '../../shared/remote-runtime/rpc/runtime-rpc-envelope'
@@ -228,11 +228,13 @@ export const BOT_ITEM_HANDLERS: Record<string, CommandHandler> = {
     const botId = selector ? (await findBot(client, selector)).id : undefined
     const status = getOptionalStringFlag(flags, 'status')
     const limit = getOptionalPositiveIntegerFlag(flags, 'limit')
+    const noOpenWork = flags.has('no-open-work')
     const result = await callBots<BotItemListView>(client, 'bots.items.list', {
       ...callerChat(),
       ...(botId ? { botId } : {}),
       ...(status ? { statuses: status.split(',').map(statusFlag) } : {}),
       ...(flags.has('all') ? { all: true } : {}),
+      ...(noOpenWork ? { noOpenWork: true } : {}),
       ...(flags.has('here') ? { here: true } : {}),
       ...(flags.has('everyone') ? { everyone: true } : {}),
       ...optional('chat', getOptionalStringFlag(flags, 'chat')),
@@ -240,7 +242,11 @@ export const BOT_ITEM_HANDLERS: Record<string, CommandHandler> = {
       ...(limit !== undefined ? { limit } : {}),
       ...optional('cursor', getOptionalStringFlag(flags, 'cursor'))
     })
-    print(result, json, (value) => formatBotItemList(value, Date.now()))
+    // Older hosts ignore the filter. Keep their cursor even when no item on this page matches.
+    if (noOpenWork) {
+      result.result.items = result.result.items.filter((item) => !botItemHasOpenWork(item))
+    }
+    print(result, json, (value) => formatBotItemList(value, Date.now(), noOpenWork))
   },
   'bot item show': async ({ flags, client, json }) => {
     const result = await callBots<BotItemShowView>(client, 'bots.items.show', {

@@ -6,16 +6,18 @@ import { itemWaitEnded, linkedWaitFacts } from '../../shared/automations/item-wa
 import { sayAutomationRunEnglish } from '../../shared/automations/automation-run-row-copy'
 import { englishTranslate } from '../../shared/i18n/english-translate'
 import { formatLocalTime } from '../output/local-time'
+import { NO_OPEN_WORK_REASON } from './bot-item-cli-status'
 import { botItemEventAssignee } from '../../shared/bots/items/bot-item-schema'
 import {
   botItemCommentImages,
+  botItemHasOpenWork,
   BOT_ITEM_STATUSES,
   isBotItemSnoozed,
   type BotItem,
   type BotItemEvent,
   type BotItemLinkView,
   type BotItemStatus
-} from '../../shared/bots/items/bot-items'
+} from '#shared/bots/items/bot-items'
 
 export type BotItemWriteView = {
   item: BotItem
@@ -135,7 +137,8 @@ export function formatBotItemRow(item: BotItem, now: number): string {
   const what = [
     titleLine(item),
     ...(item.assignee?.kind === 'owner' ? ['assigned to owner'] : []),
-    ...linkSummary(item.links)
+    ...linkSummary(item.links),
+    ...(item.status === 'working' && !botItemHasOpenWork(item) ? ['no open work linked'] : [])
   ].join(' · ')
   const until = snoozedUntil(item, now)
   const snoozed = until ? `\n    snoozed ${snoozedWords(until)}` : ''
@@ -144,10 +147,10 @@ export function formatBotItemRow(item: BotItem, now: number): string {
   return `${item.number}  ${STATUS_WORDS[item.status]}  ${what}  ${chatWords(item)}  ${age(item.updatedAt, now)}${snoozed}${question}${wait}`
 }
 
-export function formatBotItemList(view: BotItemListView, now: number): string {
+export function formatBotItemList(view: BotItemListView, now: number, noOpenWork: boolean): string {
   const rows =
     view.items.length === 0
-      ? [`${view.botName} has no items here.`]
+      ? [noOpenWork ? 'No matching items on this page.' : `${view.botName} has no items here.`]
       : view.items.map((item) => formatBotItemRow(item, now))
   return [...rows, ...(view.nextCursor ? [`More: --cursor ${view.nextCursor}`] : [])].join('\n')
 }
@@ -243,6 +246,7 @@ export function formatBotItemShow(view: BotItemShowView, now = Date.now()): stri
     `item ${item.number} · ${STATUS_WORDS[item.status]} · ${titleLine(item)} · ${chatWords(item)} · owner ${item.owner.name ?? item.owner.botId}${assignee}`,
     `Version: ${item.version}`,
     `Link as: ${botItemReference(item.title, item.number)}`,
+    ...(item.status === 'working' && !botItemHasOpenWork(item) ? [NO_OPEN_WORK_REASON] : []),
     ...(until ? [`Snoozed ${snoozedWords(until)}.`] : []),
     ...(item.description ? [item.description] : []),
     ...(item.doneMeans ? [`Done means: ${item.doneMeans}`] : []),
