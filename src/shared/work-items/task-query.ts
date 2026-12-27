@@ -88,7 +88,11 @@ export function parseTaskQuery(rawQuery: string): ParsedTaskQuery {
     }
     if (normalized === 'is:draft') {
       query.scope = 'pr'
-      query.state = 'open'
+      // GitHub has closed drafts, so draft only implies open when no
+      // explicit state qualifier was given; is:closed must survive.
+      if (query.state === null) {
+        query.state = 'open'
+      }
       query.draft = true
       continue
     }
@@ -141,7 +145,6 @@ export function parseTaskQuery(rawQuery: string): ParsedTaskQuery {
 
   if (query.draft) {
     query.scope = 'pr'
-    query.state = 'open'
   } else if (
     query.state === 'merged' ||
     query.reviewRequested !== null ||
