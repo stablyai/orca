@@ -15,7 +15,6 @@ import {
 } from '../../../shared/bot-memory-lines'
 import type { BotTidyUpSummary } from '../../../shared/bots/soul-memory/bot-tidy-up'
 import { redactSecretLike } from '../../../shared/crash-reporting/crash-report-redaction'
-import { trimExcessAdditions } from './bot-memory-tidy-up-additions'
 import { liveGroupsMatch } from './bot-memory-tidy-up-groups'
 import {
   TIDY_UP_ARCHIVE,
@@ -50,6 +49,8 @@ export type TidyUpPlan = {
   filed: Set<string>
   /** Keys of the lines a newer one replaced. */
   replaced: Set<string>
+  /** It adds all a night allows, so its chats may hold more facts: the next tidy-up reads them again. */
+  moreToAdd?: boolean
   /** Ops only: keys of lines merged into one, of retired lines with why, and of lines it learned. */
   merged?: Set<string>
   retired?: Map<string, string>
@@ -121,7 +122,7 @@ export function checkTidyUpDraft(
       .added.map(({ line }) => line)
       .filter(looksSecret)
   )
-  const index = draft.index
+  let index = draft.index
     .split('\n')
     .filter((line) => !secret.has(line))
     .join('\n')
@@ -189,27 +190,29 @@ export function checkTidyUpDraft(
     return { refused: TIDY_UP_FAILURES.tooManyRemoved }
   }
   const maxAdded = change.removed.length + TIDY_UP_MAX_NEW_FACTS
-  let keptIndex = index
+  const moreToAdd = change.added.length >= maxAdded
   if (change.added.length > maxAdded) {
-    // Only trim when every removal was filed into a topic; trimming a draft that replaces, merges,
-    // or archives lines could drop the replacement or reworded pointer and lose memory.
-    if (archived.length > 0 || draft.replaced.length > 0) {
+    const added = change.added.map(({ line }) => line)
+    const pointers = added.filter((line) => POINTER.test(line))
+    // A new line may be what a removed one became, so only a draft that just files is cut.
+    if (archived.length > 0 || draft.replaced.length > 0 || pointers.length > maxAdded) {
       return { refused: TIDY_UP_FAILURES.tooManyAdded }
     }
-    const trimmed = trimExcessAdditions(before, index, maxAdded)
-    if (trimmed === null) {
-      return { refused: TIDY_UP_FAILURES.tooManyAdded }
-    }
-    keptIndex = trimmed
-    change.added = botMemoryChange(before, keptIndex).added
+    const facts = added.filter((line) => !POINTER.test(line))
+    const left = new Set(facts.slice(maxAdded - pointers.length))
+    index = index
+      .split('\n')
+      .filter((line) => !left.has(line))
+      .join('\n')
+    change.added = botMemoryChange(before, index).added
   }
   const kept = new Map(
-    keptIndex.split('\n').flatMap((line) => {
+    index.split('\n').flatMap((line) => {
       const key = keyOf(line)
       return key === null ? [] : [[key, line] as const]
     })
   )
-  const plan = { change, kept, topics, filed, replaced: keysOf(draft.replaced) }
+  const plan = { change, kept, topics, filed, replaced: keysOf(draft.replaced), moreToAdd }
   // Past the cap, any shrink helps: the next night carries on from there. Measured on what the
   // writer would make of it, which keeps undated lines and merges repeated facts.
   const lines = countBotMemoryLines(applyBotMemoryChange(before, writerChange(plan, before)))

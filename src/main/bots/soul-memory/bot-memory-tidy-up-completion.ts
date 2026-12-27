@@ -17,7 +17,8 @@ import { TidyUpReads } from './bot-tidy-up-slots'
 
 export type Run = { bot: Bot; sessionId: string; startedAt: number; chatCount: number }
 export type Applying = ReturnType<typeof applyTidyUpDraft>
-export type Ended = TidyUpFailed | { through: number }
+/** Without `through`, it applied but its chats are read again. */
+export type Ended = TidyUpFailed | { through?: number }
 export const TIDY_UP_ASLEEP: TidyUpFailed = {
   error: TIDY_UP_FAILURES.asleep,
   alerted: false,
@@ -54,7 +55,10 @@ export function applyOutcome(outcome: Awaited<Applying>, readAt: number): Ended 
   if ('error' in outcome) {
     return outcome
   }
-  return outcome.opsFailed ? { error: outcome.opsFailed, alerted: false } : { through: readAt }
+  if (outcome.opsFailed) {
+    return { error: outcome.opsFailed, alerted: false }
+  }
+  return outcome.moreToAdd ? {} : { through: readAt }
 }
 
 export function recordTidyUpEnd(
