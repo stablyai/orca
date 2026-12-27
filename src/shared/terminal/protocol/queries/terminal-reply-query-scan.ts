@@ -61,7 +61,7 @@ export function isReplayableCsi(sequence: string): boolean {
 // xterm answers reports using the first parameter, including leading zeros and subparameters.
 function isResumedReport(sequence: string): boolean {
   const body = sequence.slice(2)
-  switch (sequence.at(-1)) {
+  switch (sequence.at(-1) ?? '') {
     case 'n':
       return /^(?:0*[56]|\?0*(?:6|996))(?:[:;][0-9:;]*)?n$/.test(body)
     case 't':
@@ -129,11 +129,56 @@ function resumedOsc(input: string, body: number): { end: number; retained?: stri
   return change ? { end, retained: `\x1b]${id};${slots.join(';')}\x1b\\` } : { end }
 }
 
+type Recovery = { ascii: boolean; resume?: boolean }
+type StringEnd = { endIndex: number; matches: boolean; retained?: string }
+const PARTIAL: StringEnd = { endIndex: -1, matches: false }
+
+function scanOsc(input: string, start: number, body: number, recovery?: Recovery): StringEnd {
+  const osc = parseTerminalOscColorQuery(input, start, recovery !== undefined)
+  if (osc.kind === 'match') {
+    return { endIndex: osc.endIndex - 1, matches: true }
+  }
+  if (recovery?.resume) {
+    const extra = resumedOsc(input, body)
+    if (extra) {
+      return { endIndex: extra.end, matches: true, retained: extra.retained }
+    }
+  }
+  if (osc.kind === 'partial') {
+    return PARTIAL
+  }
+  if (input[start] === ESC) {
+    return { endIndex: body - 1, matches: false }
+  }
+  // The snapshot tracker can omit a C1 title or link. Keep its raw prefix until a terminator.
+  OSC_END.lastIndex = body
+  return OSC_END.test(input) ? { endIndex: OSC_END.lastIndex - 2, matches: false } : PARTIAL
+}
+
+function isDcsRequest(input: string, body: number, recovery?: Recovery): boolean {
+  if (recovery?.resume) {
+    DCS_REQUEST.lastIndex = body
+    return DCS_REQUEST.test(input)
+  }
+  return input.startsWith('$q', body) || input.startsWith('+q', body)
+}
+
+// Return only the controls executed inside a report. A non-query must pass through untouched.
+function csiRemainder(csi: string, consumed: number, recovery?: Recovery): string | undefined {
+  if (isReplayableCsi(csi)) {
+    return ''
+  }
+  if (recovery?.resume && isResumedReport(csi.replace(CSI_CONTROLS, ''))) {
+    return csi.slice(Math.max(2, consumed)).match(CSI_CONTROLS)?.join('') ?? ''
+  }
+  return undefined
+}
+
 export function scanTerminalReplyQuerySequences(
   data: string,
   chunkStartSeq: number,
   previous: TerminalReplyQueryScanState,
-  recovery?: { ascii: boolean; resume?: boolean }
+  recovery?: Recovery
 ): {
   queries: TerminalReplyQuerySequence[]
   state: TerminalReplyQueryScanState
@@ -189,57 +234,28 @@ export function scanTerminalReplyQuerySequences(
         const csi = c1
           ? `\x1b[${input.slice(body, endIndex + 1)}`
           : input.slice(candidateIndex, endIndex + 1)
-        matches = isReplayableCsi(csi)
-        if (recovery?.resume && !matches && isResumedReport(csi.replace(CSI_CONTROLS, ''))) {
-          matches = true
-          retained = input
-            .slice(Math.max(pending.length, body), endIndex)
-            .match(CSI_CONTROLS)
-            ?.join('')
-        }
+        retained = csiRemainder(csi, pending.length - body + 2, recovery)
+        matches = retained !== undefined
       }
     } else if (kind === ']') {
-      const osc = parseTerminalOscColorQuery(input, candidateIndex, covered)
-      if (osc.kind === 'match') {
-        endIndex = osc.endIndex - 1
-      } else if (recovery?.resume) {
-        const extra = resumedOsc(input, body)
-        endIndex = extra?.end ?? -1
-        retained = extra?.retained
-      }
-      if (endIndex !== -1) {
-        sharedEscape = input[endIndex] === ESC
-        matches = true
-      } else if (osc.kind !== 'partial') {
-        if (c1) {
-          // The snapshot tracker can omit a C1 title or link. Keep its raw prefix until a terminator.
-          OSC_END.lastIndex = body
-          if (OSC_END.test(input)) {
-            endIndex = OSC_END.lastIndex - 2
-          }
-        } else {
-          endIndex = body - 1
-        }
-      }
+      const result = scanOsc(input, candidateIndex, body, recovery)
+      endIndex = result.endIndex
+      matches = result.matches
+      retained = result.retained
+      sharedEscape = input[endIndex] === ESC
     } else if (kind === 'P') {
       // Stop at the first cancellation or new escape. A later ST may belong to an unrelated command.
       DCS_END.lastIndex = body
       if (DCS_END.test(input)) {
         const stop = DCS_END.lastIndex - 1
         const esc = input[stop] === ESC
-        if (!esc || covered || stop + 1 < input.length) {
-          const st = esc && input[stop + 1] === '\\'
-          if (st || input[stop] === '\x9c' || (esc && covered)) {
-            endIndex = st ? stop + 1 : stop
-            sharedEscape = esc && !st
-            matches = input.startsWith('$q', body) || input.startsWith('+q', body)
-            if (recovery?.resume && !matches) {
-              DCS_REQUEST.lastIndex = body
-              matches = DCS_REQUEST.test(input)
-            }
-          } else {
-            endIndex = stop - 1
-          }
+        const st = esc && input[stop + 1] === '\\'
+        if (st || input[stop] === '\x9c' || (esc && covered)) {
+          endIndex = st ? stop + 1 : stop
+          sharedEscape = esc && !st
+          matches = isDcsRequest(input, body, recovery)
+        } else if (!esc || stop + 1 < input.length) {
+          endIndex = stop - 1
         }
       }
     } else {
