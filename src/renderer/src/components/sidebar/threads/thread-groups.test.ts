@@ -46,6 +46,29 @@ function makeThread(index: number, repo: Repo = REPO_A): SidebarThread {
   }
 }
 
+it('tracks the selected pane when its thread and project arrive in separate updates', () => {
+  const group = (orderedRows: SidebarThread[]) =>
+    buildGroupedThreadRows({
+      orderedRows,
+      current: new Map(),
+      groupBy: 'project',
+      collapsedGroups: new Set(),
+      selectedKey: 'thread-1',
+      labels: { home: 'Home', fallback: 'Other' }
+    })
+
+  const thread = makeThread(1)
+  expect(group([])).toMatchObject({ activeRowKey: undefined, selectedGroupKey: undefined })
+  expect(group([{ ...thread, repo: null }])).toMatchObject({
+    activeRowKey: 'thread-1',
+    selectedGroupKey: 'workspace:local:repo-a-wt-1'
+  })
+  expect(group([thread])).toMatchObject({
+    activeRowKey: 'thread-1',
+    selectedGroupKey: 'project:local:repo-a'
+  })
+})
+
 it('keeps the selected thread and its group distinct from the same project on another host', () => {
   const selected = makeThread(1)
   const remote = makeThread(2, { ...REPO_A, connectionId: 'server' })

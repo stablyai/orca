@@ -113,6 +113,7 @@ export function buildGroupedThreadRows({
     entries: { key: string; entry: SidebarThread | string }[]
   }[] = []
   const groupIndexByKey = new Map<string, number>()
+  let selectedGroupKey: string | undefined
 
   for (const entry of orderedRows) {
     const key = typeof entry === 'string' ? entry : entry.paneKey
@@ -121,6 +122,9 @@ export function buildGroupedThreadRows({
       continue
     }
     const group = resolveThreadGroup(thread, groupBy, labels)
+    if (key === selectedKey) {
+      selectedGroupKey = group.key
+    }
     const existingIndex = groupIndexByKey.get(group.key)
     if (existingIndex === undefined) {
       groupIndexByKey.set(group.key, groups.length)
@@ -132,17 +136,15 @@ export function buildGroupedThreadRows({
 
   const rows: ThreadListRow[] = []
   const headerKeys = new Set<string>()
-  let activeRowKey = selectedKey
+  let activeRowKey: string | undefined
   for (const [index, { group, entries }] of groups.entries()) {
     const headerKey = `group:${group.key}`
     headerKeys.add(headerKey)
     const collapseKey = threadGroupCollapseKey(groupBy, group.key)
     const collapsed = collapsedGroups.has(collapseKey)
-    const containsSelected = Boolean(
-      collapsed && selectedKey && entries.some((item) => item.key === selectedKey)
-    )
-    if (containsSelected) {
-      activeRowKey = headerKey
+    const selectedGroup = group.key === selectedGroupKey
+    if (selectedGroup) {
+      activeRowKey = collapsed ? headerKey : selectedKey
     }
     rows.push({
       kind: 'group-header',
@@ -151,7 +153,7 @@ export function buildGroupedThreadRows({
       group,
       count: entries.length,
       collapsed,
-      containsSelected,
+      containsSelected: collapsed && selectedGroup,
       first: index === 0
     })
     if (!collapsed) {
@@ -164,5 +166,5 @@ export function buildGroupedThreadRows({
       }
     }
   }
-  return { rows, headerKeys, activeRowKey }
+  return { rows, headerKeys, activeRowKey, selectedGroupKey }
 }

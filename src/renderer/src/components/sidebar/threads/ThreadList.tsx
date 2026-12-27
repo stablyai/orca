@@ -163,7 +163,7 @@ export function ThreadList({
   )
   const { schedulePending: schedulePendingHeaderFocus, handleHeaderMount } =
     useThreadGroupHeaderFocus(active, grouped?.rows ?? null)
-  // Match the virtualizer's key-only reveal without jumping when another group changes size.
+  // A thread can move between groups without changing its key. Ignore unrelated row changes.
   const revealNaturalRow = useEffectEvent(() => {
     if (grouped && grouped.rows.length < VIRTUALIZED_LIST_MIN_ROWS) {
       active.current?.querySelector('[data-current]')?.scrollIntoView({ block: 'nearest' })
@@ -173,7 +173,7 @@ export function ThreadList({
     if (grouped?.activeRowKey !== undefined) {
       revealNaturalRow()
     }
-  }, [grouped?.activeRowKey])
+  }, [grouped?.activeRowKey, grouped?.selectedGroupKey])
   if (!hasDone && expanded) {
     setExpanded(false)
   }
