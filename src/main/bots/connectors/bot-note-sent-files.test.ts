@@ -23,7 +23,7 @@ import {
   type QueuedMessageTestRig
 } from '../../native-chat/agent-session-wire/host/testing/structured-agent-session-queued-message-rig.test-fixture'
 import Database from '../../sqlite/sync-database'
-import { noteSentFiles, sendingFile } from './bot-note-sent-files'
+import { noteSentFiles, sendingFile, stageSentFile, takeStagedFiles } from './bot-note-sent-files'
 
 let rig: QueuedMessageTestRig
 let storeRoot: string
@@ -150,4 +150,15 @@ it('keeps the files and the visible words of a very long reply cut for a phone',
   const sent = sentOf(item)!
   expect(sent.files[0]!.name).toBe('tides.md')
   expect(sent.words!.endsWith('…')).toBe(true)
+})
+
+it('takes a slot’s file once, and only the file the slot was cut for', async () => {
+  const { path, version } = await written('harbor.html', 'Harbor map')
+  await stageSentFile('chat:1', path, { name: 'harbor.html', size: 10 })
+  await stageSentFile('chat:2', path, { name: 'notes.md', size: 10 })
+  expect(takeStagedFiles(['chat:1', 'chat:2'])).toEqual([
+    { path, version },
+    { path: 'notes.md', version: null }
+  ])
+  expect(takeStagedFiles(['chat:1'])).toEqual([])
 })
