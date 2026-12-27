@@ -1,0 +1,62 @@
+# SCRATCH, never merged: builds the Node server and terminal hosts A and B for the macOS part of lab/fixcheck/RULE.md and tries one round.
+name: scratch host fix mac
+on:
+  push:
+    branches: [nwparker/scratch-host-fix-mac]
+permissions:
+  contents: read
+concurrency: { group: scratch-host-fix-mac, cancel-in-progress: true }
+env:
+  {
+    ORCA_BACKGROUND_LAUNCH: '1',
+    ORCA_TELEMETRY_DISABLED: '1',
+    DO_NOT_TRACK: '1',
+    ORCAD_OMIT_AGENT_BROWSER: '0',
+    TARGET: darwin-arm64
+  }
+jobs:
+  build:
+    runs-on: macos-15
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v6
+        with: { persist-credentials: false, ref: 7ed1b2694ea2fe39ace251d944b7123b4dc4fe5d }
+      - uses: ./.github/actions/install-node-dependencies
+      - uses: ./.github/actions/build-mobile-web-bundle
+      - uses: actions/checkout@v6
+        with: { persist-credentials: false, path: lab-src, sparse-checkout: lab }
+      - name: Terminal hosts
+        run: |
+          set -euo pipefail
+          (cd native && rustup toolchain install)
+          L=$RUNNER_TEMP/lab; BIN=native/orca-terminal-host/.build/$TARGET/orca-terminal-host
+          one() { mkdir -p "$L/hosts/$1"; rm -f "$BIN"; node config/scripts/native-build/build-orca-terminal-host.mjs; cp "$BIN" "$L/hosts/$1/"; "$PWD/$BIN" --version || true; }
+          git apply lab-src/lab/cause/no-gather.patch; one B; git checkout -q HEAD -- native; one A
+          git diff --exit-code HEAD; shasum -a 256 "$L"/hosts/*/orca-terminal-host
+      - name: Node server
+        run: |
+          set -euo pipefail
+          L=$RUNNER_TEMP/lab
+          node config/scripts/native-build/build-journal-file-lock.mjs
+          node config/scripts/native-build/posix/build-provider-exec.mjs --target "$TARGET" --host-compiler
+          node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON config/scripts/orcad-distribution/prebuilds/build-orcad-prebuilds.mjs --slot="$TARGET"
+          pnpm build:orcad-template --targets "$TARGET"
+          node config/scripts/orcad-distribution/server-artifact/pack-orcad-server-artifact.mjs --template out/orcad-template --target "$TARGET" --expected-runtime node
+          mkdir -p "$L/x" "$L/slots/new"; tar xzf out/orca-server/*.tar.gz -C "$L/x" --strip-components=1
+          D=$L/slots/new; nv=$(cat "$L/x/orcad/.version"); mv "$L/x/orcad" "$D/orcad-$nv"; mv "$L/x/runtimes" "$D/runtimes"; rm -rf "$L/x"
+          echo "{\"schemaVersion\":1,\"pairs\":[{\"bun\":\"none\",\"node\":\"$nv\",\"bunRuntime\":\"1.5.0\"}],\"crashes\":[],\"failed\":null}" > "$D/orcad-runtime-fallback.json"
+          mkdir -p lab; cp -r lab-src/lab/cause lab/cause
+          node_modules/.bin/esbuild lab/cause/client-entry.ts --bundle --platform=node --format=cjs --outfile="$L/client.cjs" --log-level=error
+          node lab/cause/agent-text.mjs "$L"; tar -C "$RUNNER_TEMP" -czf ~/lab.tar.gz lab
+      - uses: actions/upload-artifact@v7
+        with: { name: lab-mac, path: ~/lab.tar.gz, compression-level: 0, retention-days: 14 }
+      - name: Trial round
+        timeout-minutes: 15
+        env: { ARMS: 'A,B', ROWS: 'typingFlood,ctrlC,typingQuiet' }
+        run: |
+          mkdir ~/try; tar -C ~/try -xzf ~/lab.tar.gz; cd ~/try/lab; cp "$GITHUB_WORKSPACE/lab-src/lab/fixcheck/fixperf.mjs" .
+          node fixperf.mjs 1 trial.jsonl && code=0 || code=$?
+          python3 -I "$GITHUB_WORKSPACE/lab-src/lab/fixcheck/fixjudge.py" "$ARMS" "$ROWS" 1 1 --shape trial.jsonl && shape=0 || shape=$?
+          # The trial's times are never printed or kept.
+          rm -f trial.jsonl; ps -axww -o command= | grep -c '[t]ry/lab' || true
+          [ $code = 0 ] && [ $shape = 0 ]
