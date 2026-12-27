@@ -95,7 +95,8 @@ export function NativeChatMessageList({
   const settledTurns = useNativeChatHeldSettledTurns(
     journalSettledTurns,
     journalItems,
-    journalSubmissions
+    journalSubmissions,
+    latestTurn
   )
   const scrollRef = useRef<HTMLDivElement | null>(null)
   const contentRef = useRef<HTMLDivElement | null>(null)
@@ -199,6 +200,7 @@ export function NativeChatMessageList({
     structureMessages,
     unresolvedRowIds: turnRows.unresolvedRowIds,
     turnKeys,
+    partialTurnKey: turnRows.partialTurnKey,
     liveTurnKey,
     receipts,
     turnStatuses,

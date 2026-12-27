@@ -91,7 +91,7 @@ export const TERMINAL_CLAUDE_AGENT_VIEW_METHODS = [
             if (status.status === 'permission') {
               throw new Error('terminal_guard_permission')
             }
-            const result = await runtime.sendTerminal(
+            const result = await runtime.parts.input.sendTerminal(
               params.terminal,
               { text: input },
               {

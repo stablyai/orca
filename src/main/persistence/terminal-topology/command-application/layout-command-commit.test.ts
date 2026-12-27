@@ -2,10 +2,10 @@ import { describe, expect, it } from 'vitest'
 import {
   LOCAL_EXECUTION_HOST_ID,
   toSshExecutionHostId
-} from '../../../../shared/execution-host/execution-host'
-import type { SleepingAgentSessionRecord } from '../../../../shared/agent-session/lifecycle/agent-session-resume'
-import { getDefaultUIState } from '../../../../shared/orca-profiles/constants'
-import type { LayoutCommand } from '../../../../shared/workspace-layout/workspace-layout-command-types'
+} from '#shared/execution-host/execution-host'
+import type { SleepingAgentSessionRecord } from '#shared/agent-session/lifecycle/agent-session-resume'
+import { getDefaultUIState } from '#shared/orca-profiles/constants'
+import type { LayoutCommand } from '#shared/workspace-layout/workspace-layout-command-types'
 import {
   createAdversarialHarness,
   LOCAL_HOST,

@@ -36,7 +36,7 @@ const loadMarkdownParser = memoizeSuccessfulLoad((): Promise<MarkdownParser> =>
   Promise.all([
     import('unified'),
     import('remark-parse'),
-    import('../../shared/comment-markdown-parse-plugins')
+    import('#shared/comment-markdown-parse-plugins')
   ]).then(([{ unified }, { default: remarkParse }, { commentMarkdownParsePlugins }]) => {
     const processor = unified().use(remarkParse).use(commentMarkdownParsePlugins)
     return (markdown: string): MdNode => processor.runSync(processor.parse(markdown), markdown)

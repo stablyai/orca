@@ -31,12 +31,14 @@ type LeavingTurns = QuietTurns & {
 
 const NONE_LEAVING: LeavingTurns = { rows: new Set(), turns: new Set(), lines: NO_LEAVING_TURNS }
 
-/** The rows and turn bars quiet turns hide (a turn with a diff or an opened PR stays), split into
- *  those gone and those still fading out (`leavingTurns`, and a watched turn that just settled). */
+/** The rows and turn bars quiet turns hide (a turn with a diff, an opened PR or unloaded rows
+ *  stays), split into those gone and those still fading out (`leavingTurns`, and a watched turn that
+ *  just settled). */
 function nativeChatQuietTurns(
   input: Pick<
     NativeChatTranscriptSlotsInput,
     | 'turnKeys'
+    | 'partialTurnKey'
     | 'turnDiffs'
     | 'openedPullRequests'
     | 'turnStatuses'
@@ -46,12 +48,12 @@ function nativeChatQuietTurns(
   >,
   rows: readonly NativeChatMessage[]
 ): { quiet: QuietTurns; leaving: LeavingTurns } {
-  const { turnKeys, turnDiffs, openedPullRequests, turnStatuses, botChat } = input
+  const { turnKeys, partialTurnKey, turnDiffs, openedPullRequests, turnStatuses, botChat } = input
   const all = quietTurns(
     rows,
     turnKeys,
     turnStatuses.completedByTurn,
-    (key) => turnDiffs.has(key) || openedPullRequests?.has(key) === true,
+    (key) => key === partialTurnKey || turnDiffs.has(key) || openedPullRequests?.has(key) === true,
     { botChat }
   )
   const { leavingTurns = NO_LEAVING_TURNS } = input
