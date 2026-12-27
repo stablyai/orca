@@ -43,8 +43,8 @@ describe('redactPostText', () => {
 
   it('takes out a private key that was cut off before its end', () => {
     const begin = ['-----BEGIN', 'PRIVATE KEY-----'].join(' ')
-    const cut = `Key:\n${begin}\n${'MIIEfake'.repeat(8)}\n${'FAKEbody'.repeat(5)}\n\nCut short here.`
-    expect(redactPostText(cut)).toBe('Key:\n[private key removed]\n\nCut short here.')
+    const cut = `Key:\n${begin}\n${'MIIEfake'.repeat(8)}\n${'FAKEbody'.repeat(5)}\n\nInternationalization is next.`
+    expect(redactPostText(cut)).toBe('Key:\n[private key removed]\n\nInternationalization is next.')
   })
 
   it.each([

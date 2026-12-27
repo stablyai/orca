@@ -1,7 +1,7 @@
 // Takes keys and login tokens out of posts this computer sends to a chat app itself. Mirror of the
 // token rules Orca Cloud applies to the posts it sends; a guard against accidents, not a boundary.
 const PRIVATE_KEY =
-  /-----BEGIN [A-Z0-9 ]*PRIVATE KEY(?: BLOCK)?-----(?:(?:(?!-----BEGIN )[\s\S]){1,16384}?-----END [A-Z0-9 ]*PRIVATE KEY(?: BLOCK)?-----|(?:\s+[A-Za-z0-9+/=]{16,})+)/g
+  /-----BEGIN [A-Z0-9 ]*PRIVATE KEY(?: BLOCK)?-----(?:(?:(?!-----BEGIN )[\s\S]){1,16384}?-----END [A-Z0-9 ]*PRIVATE KEY(?: BLOCK)?-----|(?:\r?\n[ \t]*[A-Za-z0-9+/=]{16,})+)/g
 const WEBHOOK_KEY = /orcawh_[\w-]+/g
 const AWS_KEY = /(?<![A-Za-z0-9])(?:AKIA|ASIA)[A-Z0-9]{16}(?![A-Za-z0-9])/g
 // Taken out only with a digit in them, so worded placeholders and names stay.
