@@ -9,7 +9,7 @@ import { toast } from 'sonner'
 
 import { LinearIssueMarkdownDescriptionEditor } from '@/components/task-page/linear/issue-workspace/LinearIssueMarkdownDescriptionEditor'
 import { useSaveBeforeWindowClose } from '@/app-shell/shutdown/use-save-before-window-close'
-import { useSaveOnClose } from '@/components/settings/bots/use-save-on-close'
+import { useSaveOnClose } from '@/app-shell/shutdown/use-save-on-close'
 import { useMountedRef } from '@/hooks/useMountedRef'
 import { useLatestHandler } from '@/lib/use-latest-handler'
 import { cn } from '@/lib/class-names'

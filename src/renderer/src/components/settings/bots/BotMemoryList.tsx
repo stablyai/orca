@@ -24,7 +24,7 @@ import { openAppHttpLink } from '@/lib/browser/navigation/app-http-link-open'
 import { toast } from 'sonner'
 import { botErrorMessage } from '@/components/bots/core/bot-presentation'
 import type { BotHomeFile } from './use-bot-home-file'
-import { useSaveOnClose } from './use-save-on-close'
+import { useSaveOnClose } from '@/app-shell/shutdown/use-save-on-close'
 
 function shortDate(date: string, formatter: Intl.DateTimeFormat): string {
   const [year, month, day] = date.split('-').map(Number)

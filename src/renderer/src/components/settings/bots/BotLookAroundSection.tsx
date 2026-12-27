@@ -35,7 +35,7 @@ import {
   SettingsSubsectionHeader,
   SettingsSwitchRow
 } from '../form-controls/SettingsFormControls'
-import { useSaveOnClose } from './use-save-on-close'
+import { useSaveOnClose } from '@/app-shell/shutdown/use-save-on-close'
 
 function isEvery(value: string): value is LookAroundEvery {
   return LOOK_AROUND_EVERY_CHOICES.some((choice) => choice === value)
