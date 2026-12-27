@@ -36,7 +36,6 @@ import {
   type AgentSessionProviderContextBoundary
 } from '../conversation-context/agent-session-provider-context'
 import { isStructuredAgentId } from './provider-handles/agent-session-provider-handle-encoding'
-import { isNonNegativeSafeInteger } from '../../remote-runtime/ssh/ssh-retained-payload-limits'
 import {
   isAgentSessionAccountHome,
   isOptionalAgentSessionLaunchedAccount,
@@ -52,6 +51,7 @@ import {
   type AgentSessionProviderSwitchFields
 } from './provider-switch/agent-session-provider-switch'
 import { isRecord } from '../../validation/record'
+import { isNonNegativeSafeInteger } from '../../validation/non-negative-safe-integer'
 export { isAgentSessionOptions }
 export type { AgentSessionForkedFrom, AgentSessionProviderConversationTitle }
 

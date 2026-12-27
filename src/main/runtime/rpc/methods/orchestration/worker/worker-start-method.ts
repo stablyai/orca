@@ -25,7 +25,7 @@ import { assertWorkerStartTaskSpecWithinPromptBudget } from './start/admission/w
 import { ORCA_SESSION_ADDRESS_PREFIX } from '../../../../../../shared/agent-session/identity/orca-session-address-prefix'
 import { ORCHESTRATION_SESSION_CALLER_ERROR_CODES as SESSION_CODES } from '../../../../../../shared/orchestration/orchestration-session-caller-codes'
 import { resolveDispatchCreator } from '../runs/dispatch-creator'
-import { checkedWorkerOrigin, withCheckedWorkerOrigin } from '../../bots-items-worker-origin'
+import { checkedWorkerOrigin, withCheckedWorkerOrigin } from '../../bots/items/worker-origin'
 import { withCloudWorkerAgent } from './start/cloud/cloud-worker-start'
 import { decideStartMode, noteTerminalFallbackOnItem } from './start/worker-chat-lineage'
 import { withKeepOpenDefault } from './start/worker-keep-open-default'
@@ -55,6 +55,7 @@ export const ORCHESTRATION_WORKER_START_METHODS = [
     },
     requires: ['accounts'],
     ...notShared('workspace'),
+    callers: { phone: 'refused', teammate: { class: 'scoped', hostWindow: 'none' } },
     params: WorkerStartParams,
     handler: async (params, ctx) => (await prepareCodeWorkTip(ctx))(await startWorker(params, ctx))
   })

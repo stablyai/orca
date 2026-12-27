@@ -17,7 +17,7 @@ import {
 import { getSecretStore, hasSecretStore } from '../../../shared/secure-storage/secret-store'
 import { getProfileUserDataPath } from '../../orca-profiles/profile-storage-paths'
 import { ProjectSecretResolver } from './project-secret-resolver'
-import { foldBitbucketSshBindings, takeBindingWithShadows } from './bitbucket-binding-fold'
+import { foldLegacyRemoteBindings, takeBindingWithShadows } from './bitbucket-binding-fold'
 import {
   sealProjectSecretString,
   unsealProjectSecretString,
@@ -125,7 +125,7 @@ export class HostProjectSecretBindingStore {
         )
         return {
           version: 1,
-          bindings: foldBitbucketSshBindings(bindings),
+          bindings: foldLegacyRemoteBindings(bindings),
           sealedBlobs:
             record.sealedBlobs && typeof record.sealedBlobs === 'object' ? record.sealedBlobs : {}
         }

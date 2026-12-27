@@ -1,8 +1,7 @@
 import type { MobileEndpointSupervisorDependencies } from '../connection/mobile-endpoint-supervisor-contract'
 import {
   dialRelayThroughDirectorFallback,
-  RelayDialAbortedError,
-  toError
+  RelayDialAbortedError
 } from '../../../../src/shared/remote-runtime/relay/client/relay-director-fallback'
 import { isPhoneDirectorResolutionFailure } from './mobile-relay-director-fallback'
 import { RelayHostOfflineStreak } from '../../../../src/shared/remote-runtime/relay/client/relay-host-offline-streak'
@@ -19,6 +18,7 @@ import { RELAY_HOST_CLOSE_REASON } from '../../../../src/shared/remote-runtime/r
 import { waitForAuthenticated } from './replacement-session-authentication'
 import { waitForResumeConfirmationWithAbort } from './mobile-relay-resume-confirmation'
 import { encodeBase64Url } from '../../../../src/shared/text/base64-url'
+import { toError } from '../../../../src/shared/errors/to-error'
 
 type EstablishResult = { ok: true } | { ok: false; error: Error }
 

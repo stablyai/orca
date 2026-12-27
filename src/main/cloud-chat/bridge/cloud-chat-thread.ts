@@ -10,7 +10,7 @@ export type CloudChatThread = {
   unsettled: boolean
   /** How the newest turn ended; null while one runs, and after one that failed. */
   end: CloudChatTurnEnd | null
-  /** A first message stopped before the vendor named its conversation; the next one brings it along. */
+  /** The first message, until the vendor names its conversation. After a stop the next one brings it along. */
   stoppedStart: string | null
 }
 

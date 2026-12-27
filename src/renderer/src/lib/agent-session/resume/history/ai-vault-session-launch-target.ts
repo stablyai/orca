@@ -24,6 +24,9 @@ export function resolveAiVaultTargetWorkspacePath(
   workspaceId: string,
   executionHostId?: ExecutionHostId
 ): string | null {
+  if (state.floatingWorkspace?.id === workspaceId) {
+    return state.floatingWorkspace.path
+  }
   const scope = parseWorkspaceKey(workspaceId)
   if (scope?.type === 'folder') {
     // A paired host and this machine can have the same folder ID at different paths.

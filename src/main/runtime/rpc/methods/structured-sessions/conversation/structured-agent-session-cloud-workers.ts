@@ -8,6 +8,7 @@ export const STRUCTURED_AGENT_SESSION_CLOUD_WORKERS_METHODS = [
     name: 'agentSession.setCloudWorkers',
     permission: 'workspace',
     share: 'not-shared',
+    callers: { phone: 'refused', teammate: 'refused' },
     params: SetCloudWorkersParams,
     handler: async (params, ctx) => {
       // An agent must never be able to allow itself this.

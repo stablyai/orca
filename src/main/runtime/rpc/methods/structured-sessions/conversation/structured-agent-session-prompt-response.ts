@@ -28,6 +28,7 @@ export const STRUCTURED_AGENT_SESSION_PROMPT_RESPONSE_METHODS = [
     name: 'agentSession.respondToApproval',
     permission: 'workspace',
     share: SHARE_BY_ENVELOPE_SESSION,
+    callers: { phone: 'execution-host', teammate: { class: 'scoped', hostWindow: 'none' } },
     params: RespondParams,
     handler: async (params, ctx) => {
       requirePersonInteractionCaller(ctx, 'answer agent session prompts')
@@ -44,6 +45,7 @@ export const STRUCTURED_AGENT_SESSION_PROMPT_RESPONSE_METHODS = [
     name: 'agentSession.respondToQuestion',
     permission: 'workspace',
     share: SHARE_BY_ENVELOPE_SESSION,
+    callers: { phone: 'execution-host', teammate: { class: 'scoped', hostWindow: 'none' } },
     params: RespondToQuestionParams,
     handler: async (params, ctx) => {
       requirePersonInteractionCaller(ctx, 'answer agent session prompts')
@@ -60,6 +62,7 @@ export const STRUCTURED_AGENT_SESSION_PROMPT_RESPONSE_METHODS = [
     name: 'agentSession.setOption',
     permission: 'workspace',
     share: SHARE_BY_ENVELOPE_SESSION,
+    callers: { phone: 'execution-host', teammate: { class: 'scoped', hostWindow: 'none' } },
     params: SetOptionParams,
     handler: async (params, ctx) => {
       if (params.key === AGENT_CHAT_PERMISSION_MODE_OPTION_ID) {
@@ -75,6 +78,7 @@ export const STRUCTURED_AGENT_SESSION_PROMPT_RESPONSE_METHODS = [
     name: 'agentSession.setTargetSelection',
     permission: 'workspace',
     share: SHARE_BY_ENVELOPE_SESSION,
+    callers: { phone: 'execution-host', teammate: { class: 'scoped', hostWindow: 'none' } },
     params: SetTargetSelectionParams,
     handler: async (params, ctx) => {
       const host = requireSessionHost(ctx, params.envelope.sessionId)

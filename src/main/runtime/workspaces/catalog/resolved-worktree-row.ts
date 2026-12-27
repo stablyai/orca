@@ -24,7 +24,7 @@ export function resolvedWorktreeForHost(
   hostId: ExecutionHostId
 ): ResolvedWorktree | null {
   const parsed = splitWorktreeIdForFilesystem(worktreeId)
-  const repo = parsed?.repoId ? store.getRepoForHost?.(parsed.repoId, hostId) : undefined
+  const repo = parsed?.repoId ? store.getRepoForHost(parsed.repoId, hostId) : undefined
   return repo
     ? resolvedWorktreeRow(
         worktreeId,

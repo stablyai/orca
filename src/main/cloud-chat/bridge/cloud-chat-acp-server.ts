@@ -73,6 +73,11 @@ function promptText(prompt: unknown): string {
     .join('\n\n')
 }
 
+/** The person stopped `stopped`, and its session may exist all the same: context, not a second order. */
+function withStoppedStart(stopped: string, message: string): string {
+  return `I stopped my earlier message before you answered. It is here for context only, so don't start on it unless I ask for it below:\n\n${stopped}\n\nMy message now:\n\n${message}`
+}
+
 /** Speaks ACP to Orca for a vendor whose cloud is only reachable through its CLI. */
 export class CloudChatAcpServer {
   private sessionId: string | null = null
@@ -186,13 +191,17 @@ export class CloudChatAcpServer {
       this.deps.threads.write(sessionId, thread)
     }
     const { threadId, readTo, unsettled, stoppedStart } = thread
-    const text = stoppedStart ? `${stoppedStart}\n\n${message}` : message
-    save({ unsettled: true, end: null })
+    // Saved before Stop can be pressed, so that stopping never waits for the disk.
+    save({
+      unsettled: true,
+      end: null,
+      stoppedStart: threadId ? null : [stoppedStart, message].filter(Boolean).join('\n\n')
+    })
     const turn = this.deps.startTurn({
       threadId,
       readTo,
       unsettled,
-      text,
+      text: stoppedStart ? withStoppedStart(stoppedStart, message) : message,
       onThread: (started) => save({ threadId: started, stoppedStart: null }),
       onRead: (reached) => save({ readTo: reached }),
       // The vendor numbers messages and tools per turn.
@@ -212,20 +221,16 @@ export class CloudChatAcpServer {
           rawInput: input
         })
     })
-    this.turn = {
-      ended: turn.ended,
-      stop: () => {
-        if (!thread.threadId) {
-          save({ stoppedStart: text })
-        }
-        turn.stop()
-      }
-    }
+    this.turn = turn
     try {
       const end = await turn.ended
       save({ end, ...(end === 'completed' || end === 'question' ? { unsettled: false } : {}) })
       return { stopReason: end === 'stopped' ? 'cancelled' : 'end_turn' }
     } catch (error) {
+      if (!thread.threadId) {
+        // Orca offers to send a failed message again.
+        save({ stoppedStart })
+      }
       if (!(error instanceof CloudChatTurnError)) {
         throw error
       }

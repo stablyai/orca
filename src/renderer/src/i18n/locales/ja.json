@@ -1318,7 +1318,7 @@
       "fileChangedOnDisk": "{{file}} がディスク上で変更されました。",
       "pictureCurrent": "現在の画像",
       "agent": "Agent",
-      "agentModelDescription": "ボットのチャットとオートメーションに適用します。既存のホームチャットは次のメッセージで更新されます。",
+      "agentModelDescription": "ボットのチャットとオートメーションに適用します。既存のホームチャットとグループは次のメッセージで更新されます。",
       "permissions": "権限",
       "permissionsDescription": "新しいチャットと既存のホームチャットに適用されます。",
       "active": "アクティブ",
@@ -35636,7 +35636,7 @@
       "title": "{{name}} を {{agent}} に切り替えますか？",
       "titleWithModel": "{{name}} を {{agent}} · {{model}} に切り替えますか？",
       "action": "{{agent}} に切り替える",
-      "body": "ホームチャット、新規チャット、オートメーションは {{agent}} を使用します。他のチャットと Slack スレッドは変わりません。"
+      "body": "ホームチャット、新規チャット、オートメーションは {{agent}} を使用します。グループも切り替わります。他のチャットと Slack スレッドは変わりません。"
     },
     "followUpsChangeNotice": {
       "title": "新機能：ボットが追加メッセージをより早く読み取るようになりました",
@@ -36412,6 +36412,7 @@
     }
   },
   "installedBundleReplaced": {
+    "reopen": "ウィンドウを開くには Orca を再起動してください。「後で」を選ぶと、Orca はウィンドウを開かずに動作を続けます。",
     "title": "ディスク上の Orca が更新されました",
     "message": "実行中にこのコンピューター上の Orca が更新されました。",
     "detailWithVersions": "バージョン {{installedVersion}} がインストールされていますが、このウィンドウは引き続き {{runningVersion}} を実行しています。Orca を再起動するまで、一部のパネルやファイルを開けない場合があります。",

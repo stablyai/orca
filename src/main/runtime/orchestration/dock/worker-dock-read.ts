@@ -174,7 +174,7 @@ function readWorkerDockOnce(
                 ? WORKER_DOCK_FAILURE_MS
                 : undefined
           if (window !== undefined) {
-            const expires = (identity.changedAt ?? 0) + window
+            const expires = (live?.exitedAt ?? identity.changedAt ?? 0) + window
             if (expires <= now) {
               hasUnverifiedWorkers ||= unverified
               omitted.push(identity.dispatchId)
@@ -222,8 +222,8 @@ function readWorkerDockOnce(
       const agent =
         readCloudWorker(String(row.start_options))?.agent ?? workerStartOptionsAgentValue(launch)
       const active = row.state === 'starting' || row.state === 'ready'
-      const paneKey =
-        row.state === 'ready' ? activity?.get(identity.dispatchId)?.paneKey : undefined
+      const live = row.state === 'ready' ? activity?.get(identity.dispatchId) : undefined
+      const paneKey = live?.paneKey
       return WorkerDockEntry.parse({
         ...identity,
         source,
@@ -232,7 +232,7 @@ function readWorkerDockOnce(
         ...(agent ? { agent } : {}),
         model: workerLaunchModel(launch.launch),
         changedAt: identity.changedAt,
-        startedAt: epoch(row.created_at),
+        startedAt: live?.startedAt ?? epoch(row.created_at),
         reason: row.reason ?? null,
         ...(active && typeof row.progress_note === 'string' && row.progress_note
           ? {
