@@ -28,6 +28,9 @@ export class DaemonPtySessions {
     sessionId: string,
     reply: { isNew: boolean; incarnationId?: string; inputClosed?: true }
   ): void {
+    if (reply.incarnationId) {
+      this.incarnations.set(sessionId, reply.incarnationId)
+    }
     this.inputClosed.sync(sessionId, reply)
     this.hostLost.delete(sessionId)
     // Its predecessor's: this terminal's own exit would have ended the spawn before here.
