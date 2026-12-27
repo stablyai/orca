@@ -155,19 +155,27 @@ async function prepareOpenCodeImport(input: {
   limits: JournalPayloadLimits
 }): Promise<PreparedLegacyImport> {
   const dbPath = input.options?.filePath
+  const zcodeAgent = input.agent === 'zcode' ? ('zcode' as const) : undefined
   if (input.options?.source) {
     if (!dbPath) {
       return { ok: false, error: 'The conversation database is unavailable.' }
     }
     try {
-      await validateAdoptedOpenCodeSource(dbPath, input.options.source, input.options.signal)
+      await validateAdoptedOpenCodeSource(
+        dbPath,
+        input.options.source,
+        input.options.signal,
+        zcodeAgent
+      )
     } catch (err) {
       return { ok: false, error: errorMessage(err), cause: err }
     }
   }
   const read = await readOpenCodeNativeChatTranscriptFull(
     input.sessionId,
-    dbPath ? { resolveDbPath: async () => dbPath } : {}
+    dbPath ? { resolveDbPath: async () => dbPath } : {},
+    input.options?.signal,
+    zcodeAgent
   )
   if ('error' in read) {
     return { ok: false, error: read.error }
