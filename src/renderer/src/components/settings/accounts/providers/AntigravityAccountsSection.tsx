@@ -279,7 +279,6 @@ export function AntigravityAccountsSection({
       }
       name={name}
       count={count}
-      rotatingCount={chats ? count : 0}
       headerAction={
         <AntigravityAddAccountMenu
           provider={name}

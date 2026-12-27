@@ -1,4 +1,4 @@
-import { createContext, useContext, useEffect, type ReactNode } from 'react'
+import { createContext, useContext, type ReactNode } from 'react'
 import { ChevronDown, UsersRound } from 'lucide-react'
 import { useTranslate } from '@/i18n/use-translate'
 import { AUTOMATIC_ACCOUNT_SWITCH_PROVIDERS } from '#shared/agent-accounts/automatic-switch-providers'
@@ -22,9 +22,7 @@ export const ProviderDirectory = createContext<{
   all: boolean
   searchingSettings: boolean
   /** Settings and Add for the providers that have them. */
-  settings: (id: string, rotatingCount: number) => ReactNode
-  /** Tells the page how many accounts automatic switching can move between. */
-  reportRotating: (id: string, count: number) => void
+  settings: (id: string) => ReactNode
   add: (id: string) => ReactNode
   signIn: (id: string) => ReactNode
   revealAddition: (id: string) => void
@@ -44,7 +42,6 @@ export function AccountProvider({
   title,
   current,
   count,
-  rotatingCount = 0,
   matchedCount,
   limits,
   usageOnly = false,
@@ -64,8 +61,6 @@ export function AccountProvider({
   title: ReactNode
   current?: string | null
   count?: number
-  /** Saved accounts automatic switching can move between on this machine; WSL accounts can't. */
-  rotatingCount?: number
   matchedCount?: number
   limits?: ProviderRateLimits | null
   usageOnly?: boolean
@@ -85,8 +80,6 @@ export function AccountProvider({
   const { query, match } = useAccountFilter(name)
   const reveal = useSettingsTargetReveal<HTMLDivElement>(() => directory?.reveal(id))
   const t = useTranslate()
-  const reportRotating = directory?.reportRotating
-  useEffect(() => reportRotating?.(id, rotatingCount), [reportRotating, id, rotatingCount])
   if (!directory) {
     return (
       <SettingsGroup id={id} title={title} description={description} action={action}>
@@ -172,9 +165,7 @@ export function AccountProvider({
                 )}
               >
                 <span className={PROVIDER_ROW_REVEAL_CLASS}>{refreshAction}</span>
-                <span className={PROVIDER_ROW_REVEAL_CLASS}>
-                  {directory.settings(id, rotatingCount)}
-                </span>
+                <span className={PROVIDER_ROW_REVEAL_CLASS}>{directory.settings(id)}</span>
                 <span
                   className={cn(
                     PROVIDER_ROW_REVEAL_CLASS,

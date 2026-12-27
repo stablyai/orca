@@ -40,9 +40,6 @@ export function managedProviderSummary(
     loaded,
     /** The one saved account in use; none while several lanes use different ones. */
     accountId: selected.length > 1 ? undefined : current?.id,
-    rotatingCount: loaded
-      ? rows.filter((account) => getProviderAccountRuntime(account).runtime === 'host').length
-      : 0,
     count: loaded ? rows.length : undefined,
     current:
       selected.length > 1

@@ -93,7 +93,7 @@ export async function prepareWindowsCodexAccountRestart(args: {
     return null
   }
   if (
-    !providerSession.transcriptPath ||
+    (process.platform === 'win32' && !providerSession.transcriptPath) ||
     !THREAD_LOCK_NAME.test(`${providerSession.id}.lock`) ||
     !args.command ||
     dropAgentResumeArgvFromCommand({ command: args.command, agent: 'codex', providerSession })
@@ -115,6 +115,10 @@ export async function prepareWindowsCodexAccountRestart(args: {
     })
   if (args.pinDestination) {
     args.beforeStop?.()
+    if (process.platform !== 'win32' && !providerSession.transcriptPath) {
+      await runStop()
+      return null
+    }
   }
   const prepared = prepareHome(true, {
     ptyId: args.replacesPtyId,

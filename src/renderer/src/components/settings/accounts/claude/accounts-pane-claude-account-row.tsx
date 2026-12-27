@@ -129,6 +129,7 @@ export function renderClaudeAccountRow(
       renaming={isRenaming}
       facts={copy.facts}
       fullFacts={copy.fullFacts}
+      email={copy.email}
       problem={copy.problem}
       info={
         <>

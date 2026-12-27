@@ -96,7 +96,6 @@ function CodexAccounts({
       id="accounts-codex"
       name={name}
       count={summary.count}
-      rotatingCount={summary.rotatingCount}
       current={summary.current}
       limits={signInAgain ? null : summary.limits}
       signInAgain={signInAgain}

@@ -35,6 +35,19 @@ export function isAgentSessionProviderHandleInNamespace(
   return handle.transport === namespace.transport && handle.agent === namespace.agent
 }
 
+/** COMPAT(muse-msp-migration): legacy `acp/muse` chats share Muse's UUID with `muse-msp`; revisit 2027-06-30. */
+export function isCompatibleProviderHandleTransportMigration(
+  previous: AgentSessionProviderHandleNamespace,
+  next: AgentSessionProviderHandleNamespace
+): boolean {
+  return (
+    previous.agent === 'muse' &&
+    next.agent === 'muse' &&
+    previous.transport === 'acp' &&
+    next.transport === 'muse-msp'
+  )
+}
+
 /** Compare namespace only. Claude/Codex are pinned to typed transports; other agents may use any single namespace owned by that agent. Check transport drivability at start via agentDrivesSession, never while loading records. */
 export function agentSessionProviderHandleBelongsTo(
   handle: AgentSessionProviderHandle,
