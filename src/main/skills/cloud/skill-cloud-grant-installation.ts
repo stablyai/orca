@@ -3,17 +3,17 @@ import {
   SKILL_BUNDLE_INSTALL_CAPABILITY,
   SKILL_INSTALL_CAPABILITY,
   SKILL_INSTALL_UPDATE_REQUIRED_MESSAGE
-} from '../../../shared/skills/capabilities/skill-install-capability'
+} from '#shared/skills/capabilities/skill-install-capability'
 import type {
   SkillBundleInstallProgress,
   SkillBundleInstallRequest,
   SkillBundleInstallResult
-} from '../../../shared/skills/installation/skill-bundle-install-contract'
+} from '#shared/skills/installation/skill-bundle-install-contract'
 import type {
   SkillInstallDestination,
   SkillInstallRequest
-} from '../../../shared/skills/installation/skill-install-contract'
-import type { SkillCloudDownloadGrant } from '../../../shared/skills/sharing/skill-cloud-contract'
+} from '#shared/skills/installation/skill-install-contract'
+import type { SkillCloudDownloadGrant } from '#shared/skills/sharing/skill-cloud-contract'
 import { getRuntimeEnvironmentStatus } from '../../runtime/environments/status/runtime-environment-status-probe'
 import type { OrcaRuntimeService } from '../../runtime/orca-runtime'
 import { skillInstallFailureFromError } from '../install/skill-install-operation-error'

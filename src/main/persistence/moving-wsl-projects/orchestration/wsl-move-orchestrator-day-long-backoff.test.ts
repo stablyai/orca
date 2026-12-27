@@ -135,4 +135,17 @@ describe('a move whose preview keeps failing', () => {
       expect(orchestrator.list()[0]?.state.kind).toBe('deferred')
     }
   })
+
+  it("starts counting again once the user's move dialog reached the host", async () => {
+    const lost = { failed: 'node_download' as const, setupError: 'broken' }
+    vi.mocked(ports.isHostReady).mockReturnValue(false)
+    vi.mocked(ports.prepareHost).mockResolvedValue(lost)
+    const tries = () => orchestrator.list()[0]?.failing?.tries
+    await orchestrator.trigger('Ubuntu', 'project-opened')
+    orchestrator.userPreviewed('Ubuntu', { outcome: 'refused', code: 'wsl_move_host_unavailable' })
+    expect(tries()).toBe(1)
+    orchestrator.userPreviewed('Ubuntu', ready('Ubuntu'))
+    expect(tries()).toBe(0)
+    expect(orchestrator.list()[0]?.state.kind).toBe('backoff')
+  })
 })

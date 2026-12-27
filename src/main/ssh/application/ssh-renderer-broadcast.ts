@@ -4,9 +4,9 @@ import type {
   EnrichedDetectedPort,
   SshConnectionState,
   SshManagedServerStatus
-} from '../../../shared/remote-runtime/ssh/ssh-types'
-import { MAIN_WINDOW_KEY } from '../../../shared/window-ownership/window-claims'
-import { isOwnedSshTargetId } from '../../../shared/execution-host/execution-host'
+} from '#shared/remote-runtime/ssh/ssh-types'
+import { MAIN_WINDOW_KEY } from '#shared/window-ownership/window-claims'
+import { isOwnedSshTargetId } from '#shared/execution-host/execution-host'
 import {
   enrichSshDetectedPorts,
   enrichSshForwardEntries,

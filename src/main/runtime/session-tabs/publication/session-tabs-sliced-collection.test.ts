@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import '../../../../shared/remote-runtime/protocol/protocol-version'
-import { LOCAL_EXECUTION_HOST_ID } from '../../../../shared/execution-host/execution-host'
-import * as eventLoopYield from '../../../../shared/concurrency/event-loop-yield'
+import '#shared/remote-runtime/protocol/protocol-version'
+import { LOCAL_EXECUTION_HOST_ID } from '#shared/execution-host/execution-host'
+import * as eventLoopYield from '#shared/concurrency/event-loop-yield'
 import { OrcaRuntimeService } from '../../orca-runtime'
 import {
   listSessionTabsInventory,

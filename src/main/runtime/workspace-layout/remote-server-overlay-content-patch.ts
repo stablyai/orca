@@ -1,6 +1,6 @@
 // One window's report of its unsaved texts and local pages, applied to the server's stored entry.
 
-import type { PureClientDesktopOverlayPatch } from '../../../shared/workspace-session/pure-client-desktop-overlay'
+import type { PureClientDesktopOverlayPatch } from '#shared/workspace-session/pure-client-desktop-overlay'
 import {
   emptyOverlayBucket,
   type PersistedServerOverlay

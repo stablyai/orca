@@ -1,7 +1,7 @@
 import {
   DNS_PREFETCH_DISABLED_ARGUMENT,
   ORCA_BROWSER_GUEST_WEB_PREFERENCES
-} from '../../../shared/browser/guest-lifecycle/browser-guest-web-preferences'
+} from '#shared/browser/guest-lifecycle/browser-guest-web-preferences'
 
 // Derived by Electron from the embedder (zoom follows the host window); everything else is pinned.
 const PLUGIN_FRAME_GUEST_INHERITED_PREFERENCES: ReadonlySet<string> = new Set(['zoomFactor'])

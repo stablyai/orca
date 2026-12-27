@@ -10,7 +10,7 @@ import { tmpdir } from 'node:os'
 
 import { DEVICE_REGISTRY_FILENAME } from './mobile-pairing-files'
 
-import { E2EE_KEYPAIR_FILENAME } from '../../../../../shared/remote-runtime/host-store/runtime-e2ee-keypair-file'
+import { E2EE_KEYPAIR_FILENAME } from '#shared/remote-runtime/host-store/runtime-e2ee-keypair-file'
 
 import { installFakeAppEnvironment } from '../../../../../../config/scripts/test-runtime/environment/vitest-host-ports-setup'
 
