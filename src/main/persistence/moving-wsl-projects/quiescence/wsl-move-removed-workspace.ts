@@ -3,22 +3,18 @@
  * Its caller has already ruled out a chat; a failed, partial or unreadable check proves nothing.
  */
 import { isAbsolute } from 'node:path'
-import type { Repo } from '../../../../shared/repository/repo-types'
-import { isFolderRepo } from '../../../../shared/repository/repo-kind'
-import { mapWithConcurrency } from '../../../../shared/concurrency/map-with-concurrency'
-import { isDefinitiveAbsence } from '../../../../shared/errors/definitive-filesystem-absence'
+import type { Repo } from '#shared/repository/repo-types'
+import { isFolderRepo } from '#shared/repository/repo-kind'
+import { mapWithConcurrency } from '#shared/concurrency/map-with-concurrency'
+import { isDefinitiveAbsence } from '#shared/errors/definitive-filesystem-absence'
 import {
   getRepoExecutionHostId,
   LOCAL_EXECUTION_HOST_ID
-} from '../../../../shared/execution-host/execution-host'
-import { parseWslUncPath } from '../../../../shared/file-access/wsl-paths'
-import { isShareOutsideWslDistro } from '../../../../shared/wsl-move/wsl-mapped-drive-paths'
-import { parseGitdirMarkerPayload } from '../../../../shared/git/metadata/gitdir-marker-payload'
-import {
-  composeWorktreeId,
-  splitWorktreeId,
-  worktreeIdsEqual
-} from '../../../../shared/worktree/id'
+} from '#shared/execution-host/execution-host'
+import { parseWslUncPath } from '#shared/file-access/wsl-paths'
+import { isShareOutsideWslDistro } from '#shared/wsl-move/wsl-mapped-drive-paths'
+import { parseGitdirMarkerPayload } from '#shared/git/metadata/gitdir-marker-payload'
+import { composeWorktreeId, splitWorktreeId, worktreeIdsEqual } from '#shared/worktree/id'
 import { listWorktreeGraphSharedStrict } from '../../../git/worktrees/catalog/worktree-scan-cache'
 import {
   areWorktreePathsEqual,
