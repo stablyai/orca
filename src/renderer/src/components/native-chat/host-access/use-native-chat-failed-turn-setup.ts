@@ -52,14 +52,17 @@ function useFailedTurnAccount(
     const read = (): void => {
       latest += 1
       const asked = latest
-      const settle = (account: FailureLaunchedAccount): void => {
-        if (asked === latest) {
-          setAnswer({ rowId, ...account })
+      const settle = (account: FailureLaunchedAccount | null): void => {
+        if (asked !== latest) {
+          return
         }
+        // A failed re-read keeps the account the row ran on; naming it as the pin claims no next one.
+        setAnswer((known) => {
+          const ranOn = known?.rowId === rowId ? known.accountId : null
+          return { rowId, ...(account ?? { accountId: ranOn, pinnedAccountId: ranOn }) }
+        })
       }
-      void readLocalFailureLaunchedAccount(sessionId, rowId).then(settle, () =>
-        settle({ accountId: null, pinnedAccountId: null })
-      )
+      void readLocalFailureLaunchedAccount(sessionId, rowId).then(settle, () => settle(null))
     }
     read()
     const unsubscribe = onBotsChanged(read, LOCAL_EXECUTION_HOST_ID, { kinds: ['bot'] })
