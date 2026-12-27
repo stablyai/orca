@@ -10,6 +10,8 @@ export type RegisteredOwner = {
   listedWslDistro: string | undefined
   /** `listed` came from a moved project's saved records, not Git. */
   listedFromSaved: boolean
+  /** The last listing was put off because this distro is stopped. */
+  stoppedDistro: string | undefined
   recovered: Set<string>
   aliases: Set<string>
   revision: number
@@ -22,6 +24,7 @@ export function createRegisteredOwner(repoId: string, revision: number): Registe
     listed: null,
     listedWslDistro: undefined,
     listedFromSaved: false,
+    stoppedDistro: undefined,
     recovered: new Set(),
     aliases: new Set(),
     revision,
@@ -42,8 +45,10 @@ export function applyOwnerListing(
     recovered: Set<string>
     deferred?: true
     saved?: true
+    stoppedDistro?: string
   }
 ): boolean {
+  owner.stoppedDistro = listing.stoppedDistro
   if (listing.deferred) {
     owner.dirty = true
     return false

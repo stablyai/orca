@@ -10,10 +10,7 @@ import {
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
-import {
-  _resetSecretStoreForTests,
-  setSecretStore
-} from '../../../shared/secure-storage/secret-store'
+import { _resetSecretStoreForTests, setSecretStore } from '#shared/secure-storage/secret-store'
 import {
   botToolCredentialsPath,
   commitBotToolOAuth,
@@ -25,6 +22,7 @@ import {
 import type { BotToolsHome } from './bot-tools-host'
 import { removeBotTool } from './bot-tools-removal'
 import {
+  botOwnTool,
   botToolsPath,
   changeBotToolServers,
   readBotToolServers,
@@ -96,6 +94,31 @@ describe("a bot's tools file", () => {
       url: notion.url,
       headers: { authorization: SECRET }
     })
+  })
+
+  it('lists a command without the credentials in its arguments', () => {
+    const detail = (...args: string[]): string =>
+      botOwnTool({ name: 'acme', command: 'npx', args }, tempDir('bot-home-')).detail
+    expect(
+      detail('mcp-remote', 'https://acme.test/mcp', '--header', 'Authorization: ApiKey made up')
+    ).toBe('npx mcp-remote https://acme.test/mcp --header Authorization: [redacted]')
+    expect(detail('acme-mcp', '--api-key', 'made-up', '--port', '80')).toBe(
+      'npx acme-mcp --api-key [redacted] --port 80'
+    )
+    for (const arg of [
+      '--token=made-up',
+      '--token=two made-up',
+      '--header=Authorization: ApiKey made-up',
+      '--header=X-Custom: made-up',
+      '-H=X-Custom: made-up',
+      '-HX-Custom: made-up',
+      'https://acme.test/mcp?token=made-up',
+      'postgres://user:made-up@db.test/app'
+    ]) {
+      expect(detail('acme-mcp', arg)).not.toContain('made-up')
+    }
+    const plain = ['-y', '@acme/mcp@1.2.0', '--dir', '/srv/data', 'C:\\srv\\data', 'npm:acme@1.0.0']
+    expect(detail(...plain)).toBe(`npx ${plain.join(' ')}`)
   })
 
   it('moves values an older Orca left inline the first time the file is read', async () => {

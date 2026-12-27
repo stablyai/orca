@@ -1,4 +1,5 @@
 import type { AgentSessionModelOption } from '../../../shared/agent-session/options/model-catalog/agent-session-model-option'
+import { qoderCnModelKey } from '#shared/agent-session/options/model-catalog/qoder-cn-model-key'
 import { structuredModelEfforts } from '../../../shared/agent-session/options/model-catalog/structured-agent-session-discovered-model'
 import type {
   AgentModelCatalogListing,
@@ -65,6 +66,22 @@ function lookupListedModel(listing: AgentModelCatalogListing | null) {
       }
     }
     return undefined
+  }
+}
+
+/** Gives each model Qoder CN's command lists by name the key its chats list it under. */
+export function withQoderCnChatKeys(
+  discovered: AgentModelCatalogListing,
+  live: AgentModelCatalogListing
+): AgentModelCatalogListing {
+  const listedIds = new Set(discovered.models.map(({ id }) => id))
+  const chatIds = new Set(live.models.map(({ id }) => id))
+  return {
+    ...discovered,
+    models: discovered.models.map((row) => {
+      const key = chatIds.has(row.id) ? null : qoderCnModelKey(row.id, live.models)
+      return key && !listedIds.has(key) ? { ...row, id: key } : row
+    })
   }
 }
 

@@ -2,7 +2,7 @@ import { mkdtempSync, readFileSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
-import type { ConnectorEvent } from '../../shared/connectors/connector-cloud-contract'
+import type { ConnectorEvent } from '#shared/connectors/connector-cloud-contract'
 import { ConnectorTurnEndFile } from './connector-turn-outbox-file'
 
 type TurnEnded = Extract<ConnectorEvent, { kind: 'turn-ended' }>

@@ -3,12 +3,12 @@ import { installedVersion } from './agent-cli-installed-version'
 import { lstat, readlink, realpath } from 'node:fs/promises'
 import { homedir } from 'node:os'
 import { dirname, join, relative } from 'node:path'
-import { compareAppVersions } from '../../shared/app-lifecycle/identity/app-version'
-import { isDefinitiveAbsence } from '../../shared/errors/definitive-filesystem-absence'
+import { compareAppVersions } from '#shared/app-lifecycle/identity/app-version'
+import { isDefinitiveAbsence } from '#shared/errors/definitive-filesystem-absence'
 import {
   hasNativeExecutableMagic,
   readFileHead
-} from '../../shared/shell/launch/cli-runtime-pairing-inputs'
+} from '#shared/shell/launch/cli-runtime-pairing-inputs'
 import { latestAgentCliReleaseWithFreshness } from './agent-cli-latest-release'
 import type { OwnAgentCli } from './agent-cli-own-install'
 
