@@ -8,7 +8,7 @@ import { basename } from '@/lib/path'
 import type { ExecutionHostId } from '../../../../../shared/execution-host/execution-host'
 import { splitWorktreeIdForFilesystem } from '../../../../../shared/worktree/id'
 
-type DraftWorkspace = NonNullable<ClosedUnsavedFile['workspace']>
+export type DraftWorkspace = NonNullable<ClosedUnsavedFile['workspace']>
 
 /** Another workspace of the gone one's project: the active one, else its main checkout. */
 export function siblingOfGoneWorkspace(
