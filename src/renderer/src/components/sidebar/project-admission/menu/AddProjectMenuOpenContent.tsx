@@ -9,10 +9,7 @@ import {
 import { useTranslate, type Translate } from '@/i18n/use-translate'
 import { cn } from '@/lib/class-names'
 import { syncSshConfigTargetsPassively } from '@/runtime/hosts/ssh/ssh-config-passive-sync'
-import {
-  LOCAL_EXECUTION_HOST_ID,
-  type ExecutionHostId
-} from '../../../../../../shared/execution-host/execution-host'
+import type { ExecutionHostId } from '../../../../../../shared/execution-host/execution-host'
 import { errorMessage } from '../../../../../../shared/errors/error-message'
 import type { AddRemoteHostMode } from '../../host-admission/ssh/AddRemoteHostDialog'
 import type {
@@ -101,14 +98,18 @@ export function AddProjectMenuOpenContent({
       if (!targetHostId) {
         return
       }
-      // A local folder opens the native picker, so there the trigger keeps focus.
-      yieldCloseFocusRef.current = action !== 'browse' || targetHostId !== LOCAL_EXECUTION_HOST_ID
       onCloseMenu()
       onBeforeLaunchAction?.()
       // Why: the menu is already closed, so a native picker failure needs a visible error.
-      launchAddProjectMenuAction({ action, hostId: targetHostId, onOpenEntryRequest }).catch(
-        (err: unknown) => toast.error(errorMessage(err))
-      )
+      launchAddProjectMenuAction({
+        action,
+        hostId: targetHostId,
+        onOpenEntryRequest: (request) => {
+          // Native folder pickers get here only after the menu gave focus back.
+          yieldCloseFocusRef.current = true
+          onOpenEntryRequest(request)
+        }
+      }).catch((err: unknown) => toast.error(errorMessage(err)))
     },
     [hostSelection.selectedHostId, onBeforeLaunchAction, onCloseMenu, onOpenEntryRequest]
   )
