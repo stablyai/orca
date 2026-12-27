@@ -173,9 +173,14 @@ export async function prepareStagedBunAotHelpers(options: {
         onFallback: (fallbackReason) => void recordFailure(fallbackReason)
       })
       if (role === 'jit_daemon') {
-        setBunDaemonFailureHandler(async (reason) => {
-          await recordFailure(reason)
-          return hasBunAotDisabledAfterFailureMarker(userDataPath, appVersion, helper)
+        setBunDaemonFailureHandler(async (reason, launchedBy = appVersion) => {
+          const isThisVersion = launchedBy === appVersion
+          // A daemon can outlive an update, and the newer version may hold the fix.
+          await (isThisVersion
+            ? recordFailure(reason)
+            : writeBunAotDisabledAfterFailureMarker(userDataPath, launchedBy, reason, helper))
+          const saved = await hasBunAotDisabledAfterFailureMarker(userDataPath, launchedBy, helper)
+          return { saved, isThisVersion }
         })
       }
     })

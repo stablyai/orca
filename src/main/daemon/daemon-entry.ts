@@ -304,7 +304,8 @@ async function main(): Promise<void> {
       bootId,
       launchNonce,
       socketPath,
-      tokenPath
+      tokenPath,
+      ...(appVersion ? { appVersion } : {})
     })
     process.once('exit', (code) => {
       if (code === 0) {

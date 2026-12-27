@@ -20,6 +20,8 @@ export type BunDaemonRun = {
   bootId: string
   socketPath: string
   tokenPath: string
+  /** The app version that started it, which may since have been updated. */
+  appVersion?: string
   /** Windows ends processes at sign-out without telling them, and Fast Startup keeps the boot id. */
   windowsLogonId?: string
 }
@@ -70,6 +72,7 @@ async function readRun(path: string): Promise<BunDaemonRun | null> {
           bootId: run.bootId,
           socketPath: run.socketPath,
           tokenPath: run.tokenPath,
+          ...(typeof run.appVersion === 'string' ? { appVersion: run.appVersion } : {}),
           ...(typeof run.linuxStartTicks === 'string'
             ? { linuxStartTicks: run.linuxStartTicks }
             : {}),
