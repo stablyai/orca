@@ -8,7 +8,12 @@ import {
   updateCalendarEvent
 } from '../../../../google/google-calendar-write'
 import { suggestCalendarTime } from '../../../../google/google-calendar-free-time'
-import { modifyGmail, saveGmailDraft, sendGmailDraft } from '../../../../google/google-gmail-write'
+import {
+  modifyGmail,
+  saveGmailDraft,
+  sendGmailDraft,
+  trashGmailDraft
+} from '../../../../google/google-gmail-write'
 import {
   CalendarCreateParams,
   CalendarDeleteParams,
@@ -17,7 +22,8 @@ import {
   CalendarUpdateParams,
   GmailDraftParams,
   GmailModifyParams,
-  GmailSendParams
+  GmailSendParams,
+  GmailTrashDraftParams
 } from '../../../../../shared/rpc-contract/google-write-params'
 import { defineMethod } from '../../core'
 import { attributedGoogleText, googleApiForCaller } from '../../google-caller-api'
@@ -43,6 +49,15 @@ export const GOOGLE_WRITE_METHODS = [
     params: GmailSendParams,
     handler: async (params, context) =>
       sendGmailDraft(await googleApiForCaller(params, context), params.ref)
+  }),
+  defineMethod({
+    name: 'google.gmail.trashDraft',
+    permission: 'workspace',
+    share: 'not-shared',
+    callers: { phone: 'refused', teammate: 'refused' },
+    params: GmailTrashDraftParams,
+    handler: async (params, context) =>
+      trashGmailDraft(await googleApiForCaller(params, context), params.ref)
   }),
   defineMethod({
     name: 'google.gmail.modify',

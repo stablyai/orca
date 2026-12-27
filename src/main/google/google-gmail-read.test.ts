@@ -104,6 +104,18 @@ describe('readGmail on drafts', () => {
     ])
   })
 
+  it('shows the mail when the drafts list fails', async () => {
+    const api = fakeApi((url) => {
+      if (new URL(url).pathname.endsWith('/drafts')) {
+        throw new Error('Google says too many requests right now.')
+      }
+      return draft
+    })
+    const view = await readGmail(api, { ref: 'gmail:msg:d1' })
+    expect(view.messages).toMatchObject([{ draft: true, body: 'See you Thursday' }])
+    expect(view.messages[0]?.draftRef).toBeUndefined()
+  })
+
   it('still marks a draft Gmail no longer lists', async () => {
     const api = fakeApi((url) => (new URL(url).pathname.endsWith('/drafts') ? {} : draft))
     const view = await readGmail(api, { ref: 'gmail:msg:d1' })
@@ -120,7 +132,10 @@ it.each([
   ['label:spam-reports', true],
   ['from:ada@example.com in:anywhere', undefined],
   ['{in:spam in:trash} invoice', undefined],
-  ['IN:Trash', undefined]
+  ['IN:Trash', undefined],
+  ['in:"spam"', undefined],
+  ['label:"spam" invoice', undefined],
+  ['in:(spam OR trash)', undefined]
 ])('says when %s left Spam and Trash out', async (query, leftOut) => {
   const view = await searchGmail(
     fakeApi(() => ({})),

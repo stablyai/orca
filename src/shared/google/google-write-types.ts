@@ -30,6 +30,11 @@ export type GmailSendView = {
   subject: string
 }
 
+export type GmailTrashDraftView = Pick<
+  GmailDraftView,
+  'account' | 'ref' | 'to' | 'cc' | 'bcc' | 'subject'
+>
+
 export type GmailModifyView = {
   account: string
   refs: string[]

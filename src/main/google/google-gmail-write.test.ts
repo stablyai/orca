@@ -1,6 +1,6 @@
 import { expect, it } from 'vitest'
 import { GoogleToolError, type GoogleApi } from './google-api-client'
-import { modifyGmail, saveGmailDraft } from './google-gmail-write'
+import { modifyGmail, saveGmailDraft, trashGmailDraft } from './google-gmail-write'
 
 function readOrThrow<T>(value: T | null): T {
   if (value === null) {
@@ -121,4 +121,50 @@ it.each([
   expect(view.link).toBe(
     'https://mail.google.com/mail/?authuser=reader%2Bmail%40example.com#drafts?compose=d1'
   )
+})
+
+const GMAIL = 'https://gmail.googleapis.com/gmail/v1/users/me'
+
+it.each([
+  ['a message', 'gmail:msg:1234567890abcdef', [], ['SPAM', 'TRASH']],
+  ['a thread that is all in Trash', 'gmail:thread:1234567890abcdef', ['TRASH'], ['SPAM', 'TRASH']],
+  // A draft thrown away from the thread must not come back with it.
+  ['a thread with one message in Trash', 'gmail:thread:1234567890abcdef', ['SPAM'], ['SPAM']]
+])('takes %s out of Spam and Trash with --add Inbox', async (_what, ref, labelIds, removed) => {
+  const { api, writes } = fakeGmail([])
+  api.get = async (_service, _url, read) =>
+    readOrThrow(
+      read({
+        id: '1234567890abcdef',
+        messages: [
+          { id: 'm1', threadId: 't1', labelIds },
+          { id: 'd1', threadId: 't1', labelIds: ['DRAFT', 'TRASH'] }
+        ]
+      })
+    )
+  await modifyGmail(api, { refs: [ref], add: ['Inbox'], remove: [] })
+  expect(writes).toHaveLength(1)
+  expect(writes[0]?.json).toMatchObject({ addLabelIds: ['INBOX'], removeLabelIds: removed })
+})
+
+it("moves a draft's current message to Trash, and nothing that is not a draft", async () => {
+  const { api, writes } = fakeGmail([])
+  const headers = [
+    { name: 'To', value: 'ada@example.net' },
+    { name: 'Subject', value: 'Plan' }
+  ]
+  api.find = async (_service, url, read) =>
+    url.startsWith(`${GMAIL}/drafts/r-1?`)
+      ? readOrThrow(
+          read({ id: 'r-1', message: { id: 'm2', threadId: 't1', payload: { headers } } })
+        )
+      : null
+  expect(await trashGmailDraft(api, 'gmail:draft:r-1')).toMatchObject({
+    ref: 'gmail:draft:r-1',
+    to: ['ada@example.net'],
+    subject: 'Plan'
+  })
+  await expect(trashGmailDraft(api, '1234567890abcdef')).rejects.toThrow('That draft is gone')
+  await expect(trashGmailDraft(api, 'gmail:msg:m2')).rejects.toThrow("isn't a draft id")
+  expect(writes.map((write) => write.url)).toEqual([`${GMAIL}/messages/m2/trash`])
 })

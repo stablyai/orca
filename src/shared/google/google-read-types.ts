@@ -25,9 +25,10 @@ export type GmailAttachment = { ref: string; name: string; type?: string; size?:
 
 export type GmailMessageView = {
   ref: string
-  /** Not sent yet. `draftRef` is what draft and send take; missing when Gmail no longer lists it. */
+  /** Not sent yet. `draftRef` is what draft and send take; missing when Gmail doesn't list it or didn't answer. */
   draft?: boolean
   draftRef?: string
+  draftInTrash?: boolean
   from: string
   to: string
   cc?: string

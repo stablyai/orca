@@ -173,11 +173,12 @@ export function formatGmailRead(view: GmailReadView, ref: string, serverFlag?: s
           `[Orca: characters ${message.part.from}–${message.part.to} of ${message.part.of} in this message]`
         ]
       : []
+    const unsent = `${message.ref} is a draft${message.draftInTrash ? ' in Trash' : ''}, not sent`
     const draft = message.draft
       ? [
           message.draftRef
-            ? `[Orca: ${message.ref} is a draft, not sent: ${message.draftRef}; revise it with ${resolveInvokedCliCommand()} gmail draft --draft ${message.draftRef}${accountFlag(view.account, serverFlag)}]`
-            : `[Orca: ${message.ref} is a draft, not sent]`
+            ? `[Orca: ${unsent}: ${message.draftRef}; revise it with ${resolveInvokedCliCommand()} gmail draft --draft ${message.draftRef}${accountFlag(view.account, serverFlag)}]`
+            : `[Orca: ${unsent}]`
         ]
       : []
     return [

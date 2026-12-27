@@ -6,7 +6,8 @@ import type {
   CalendarWriteView,
   GmailDraftView,
   GmailModifyView,
-  GmailSendView
+  GmailSendView,
+  GmailTrashDraftView
 } from '../../shared/google/google-write-types'
 import { inlineUntrusted, untrustedContent } from '../../shared/quoted-text-fence'
 import { accountFlag, eventLine, formatNow, formatWhen } from './google-read-format'
@@ -56,6 +57,14 @@ export function formatGmailSend(view: GmailSendView): string {
   return [
     `Sent from ${view.account}: ${view.messageRef} in ${view.threadRef}.`,
     mailContent(view)
+  ].join('\n')
+}
+
+export function formatGmailTrashDraft(view: GmailTrashDraftView, serverFlag?: string): string {
+  return [
+    `Moved ${view.ref} to Trash for ${view.account}. Gmail deletes it after 30 days.`,
+    mailContent(view),
+    `Bring it back: Move to Inbox in Gmail, or revise it with ${resolveInvokedCliCommand()} gmail draft --draft ${view.ref}${accountFlag(view.account, serverFlag)} …`
   ].join('\n')
 }
 

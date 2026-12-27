@@ -59,6 +59,20 @@ export const GOOGLE_WRITE_COMMAND_SPECS: CommandSpec[] = [
     examples: ['orca gmail send gmail:draft:r-123']
   },
   {
+    path: ['gmail', 'trash-draft'],
+    aliases: [['gmail', 'delete-draft']],
+    summary: 'Move a draft to Trash',
+    usage: 'orca gmail trash-draft <gmail:draft:…> [--account <email>] [--json]',
+    allowedFlags: [...GLOBAL_FLAGS, 'ref', 'account'],
+    positionalArgs: ['ref'],
+    destructive: true,
+    notes: [
+      AS_OWNER,
+      'For a draft that is replaced or no longer needed. Gmail keeps it in Trash for 30 days; Move to Inbox there, or revising it with `orca gmail draft --draft`, brings it back.'
+    ],
+    examples: ['orca gmail trash-draft gmail:draft:r-123']
+  },
+  {
     path: ['gmail', 'archive'],
     summary: 'Archive mail (take it out of the inbox)',
     usage:
@@ -83,7 +97,7 @@ export const GOOGLE_WRITE_COMMAND_SPECS: CommandSpec[] = [
     notes: [
       AS_OWNER,
       'Labels by name; --add makes a label that doesn’t exist yet. Starred, Important, Unread and Inbox work too.',
-      'Not spam: --add Inbox takes mail out of Spam.'
+      'Not spam: --add Inbox takes mail out of Spam (and out of Trash).'
     ],
     examples: ['orca gmail label gmail:thread:18c2f0a1b2c3d4e5 --add Receipts --remove "To do"']
   },

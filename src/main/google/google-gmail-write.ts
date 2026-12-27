@@ -6,7 +6,8 @@ import { sliceAtCodeUnitLimit } from '../../shared/text/surrogate-safe-text-slic
 import type {
   GmailDraftView,
   GmailModifyView,
-  GmailSendView
+  GmailSendView,
+  GmailTrashDraftView
 } from '../../shared/google/google-write-types'
 import { formatMegabytes, TOOL_DOWNLOAD_MAX_BYTES } from '../../shared/tool-output-limits'
 import { GoogleToolError, parseGoogleJson, type GoogleApi } from './google-api-client'
@@ -17,7 +18,7 @@ import {
   composeRevision,
   type GmailDraftArgs
 } from './google-gmail-draft-compose'
-import { header, MessageSchema } from './google-gmail-message'
+import { header, MessageSchema, ThreadSchema } from './google-gmail-message'
 import { GMAIL, GMAIL_CALLS_AT_ONCE } from './google-gmail-read'
 import { parseGmailRef } from './google-gmail-ref'
 import { randomBytes } from 'node:crypto'
@@ -83,7 +84,7 @@ export async function saveGmailDraft(
   const draftId = args.draft === undefined ? undefined : parseDraftRef(args.draft)
   if (draftId && (args.replyTo || args.forward)) {
     throw new GoogleToolError(
-      'A draft keeps what it answers or forwards; pass --draft with only the changes.'
+      'A draft keeps what it answers or forwards; pass --draft with only the changes. To answer another message, save a new draft and move this one to Trash with `orca gmail trash-draft`.'
     )
   }
   const existing = draftId
@@ -144,6 +145,33 @@ export async function saveGmailDraft(
     ...(composed.answersSpam ? { answersSpam: composed.answersSpam } : {}),
     attachments: attachments.map((file) => file.name),
     link: draftLink(api.email, saved.message.id)
+  }
+}
+
+/** Moves a draft to Trash, never deletes it; revising it or Gmail's Move to Inbox brings it back. */
+export async function trashGmailDraft(api: GoogleApi, ref: string): Promise<GmailTrashDraftView> {
+  const id = parseDraftRef(ref)
+  // Every revision gives the draft a new message, so the current one is looked up.
+  const draft = await api.find(
+    'gmail',
+    `${GMAIL}/drafts/${id}?format=metadata`,
+    parseGoogleJson(DraftSchema)
+  )
+  if (!draft) {
+    throw new GoogleToolError('That draft is gone: it was already sent or deleted.')
+  }
+  await api.send(
+    'gmail',
+    { method: 'POST', url: `${GMAIL}/messages/${draft.message.id}/trash` },
+    () => true
+  )
+  return {
+    account: api.email,
+    ref: `gmail:draft:${id}`,
+    to: splitAddresses(header(draft.message, 'To')),
+    cc: splitAddresses(header(draft.message, 'Cc')),
+    bcc: splitAddresses(header(draft.message, 'Bcc')),
+    subject: header(draft.message, 'Subject') ?? ''
   }
 }
 
@@ -232,6 +260,16 @@ async function labelIds(
   return { ids, created }
 }
 
+/** Whether all of a thread is in Trash; one mail or draft thrown away from a live thread stays there. */
+async function isThreadInTrash(api: GoogleApi, id: string): Promise<boolean> {
+  const { messages } = await api.get(
+    'gmail',
+    `${GMAIL}/threads/${id}?format=minimal`,
+    parseGoogleJson(ThreadSchema)
+  )
+  return messages.every((message) => message.labelIds?.includes('TRASH'))
+}
+
 /** Adds and takes labels off threads or messages: archive is "take off Inbox", mark-read "Unread". */
 export async function modifyGmail(
   api: GoogleApi,
@@ -264,12 +302,22 @@ export async function modifyGmail(
   // Removals resolve first so a missing one fails before --add creates any label.
   const remove = await labelIds(api, args.remove, false, existing)
   const add = await labelIds(api, args.add, true, existing)
-  const labels = { addLabelIds: add.ids, removeLabelIds: remove.ids }
+  // Gmail can keep mail hidden in Spam or Trash after it gets the Inbox label, so those come off too.
+  const toInbox = add.ids.includes('INBOX')
+  const labels = {
+    addLabelIds: add.ids,
+    removeLabelIds: toInbox ? [...remove.ids, 'SPAM'] : remove.ids
+  }
+  const outOfTrash = { ...labels, removeLabelIds: [...labels.removeLabelIds, 'TRASH'] }
   const messages = targets.filter((target) => target.kind === 'msg').map((target) => target.id)
   if (messages.length > 0) {
     await api.send(
       'gmail',
-      { method: 'POST', url: `${GMAIL}/messages/batchModify`, json: { ids: messages, ...labels } },
+      {
+        method: 'POST',
+        url: `${GMAIL}/messages/batchModify`,
+        json: { ids: messages, ...(toInbox ? outOfTrash : labels) }
+      },
       () => true
     )
   }
@@ -277,12 +325,14 @@ export async function modifyGmail(
   await mapWithConcurrencyUntilFailure(
     targets.filter((target) => target.kind === 'thread'),
     GMAIL_CALLS_AT_ONCE,
-    (target) =>
-      api.send(
+    async (target) => {
+      const json = toInbox && (await isThreadInTrash(api, target.id)) ? outOfTrash : labels
+      await api.send(
         'gmail',
-        { method: 'POST', url: `${GMAIL}/threads/${target.id}/modify`, json: labels },
+        { method: 'POST', url: `${GMAIL}/threads/${target.id}/modify`, json },
         () => true
       )
+    }
   )
   return {
     account: api.email,

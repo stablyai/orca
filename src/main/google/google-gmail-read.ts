@@ -50,8 +50,8 @@ const AttachmentSchema = lazyZodSchema(() =>
 )
 
 // Quoted words and excluded groups name no place Gmail looks in.
-const NOT_A_PLACE = /"[^"]*"|-[({][^)}]*[)}]/g
-const SPAM_OR_TRASH = /(?:^|[\s({])(?:in|is|label):(?:anywhere|spam|trash)(?=$|[\s)}])/i
+const NOT_A_PLACE = /(?<!:)"[^"]*"|-[({][^)}]*[)}]/g
+const SPAM_OR_TRASH = /(?:^|[\s({])(?:in|is|label):[("{]?(?:anywhere|spam|trash)(?=$|[\s)}"])/i
 
 /** Gmail leaves Spam and Trash out of a search that doesn't name them. */
 const looksInSpamOrTrash = (query: string): boolean =>
@@ -161,6 +161,7 @@ async function draftRefs(api: GoogleApi, messages: Message[]): Promise<Map<strin
   while (more) {
     const url = new URL(`${GMAIL}/drafts`)
     url.searchParams.set('maxResults', '500')
+    url.searchParams.set('includeSpamTrash', 'true')
     if (pageToken) {
       url.searchParams.set('pageToken', pageToken)
     }
@@ -204,7 +205,8 @@ export async function readGmail(
   let shown = 0
   let nextOffset: number | undefined
   const views: GmailMessageView[] = []
-  const drafts = await draftRefs(api, messages)
+  // The ref is an extra: without it the mail still reads.
+  const drafts = await draftRefs(api, messages).catch(() => new Map<string, string>())
   for (const message of messages) {
     if (nextOffset !== undefined) {
       break
@@ -249,6 +251,7 @@ export async function readGmail(
       ref: `gmail:msg:${message.id}`,
       ...(isDraft(message) ? { draft: true } : {}),
       ...(draftRef ? { draftRef } : {}),
+      ...(isDraft(message) && message.labelIds?.includes('TRASH') ? { draftInTrash: true } : {}),
       from: who.from,
       to: who.to,
       ...(who.cc ? { cc: who.cc } : {}),
