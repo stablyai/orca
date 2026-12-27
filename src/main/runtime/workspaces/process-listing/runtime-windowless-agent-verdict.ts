@@ -109,7 +109,9 @@ export function windowlessAgentListVerdict(
   const sortAt =
     source.attentionTurnAt && source.attentionTurnAt > 0 ? source.attentionTurnAt : baseTimeAt
   const childOf =
-    row.parentPaneKey && hasListedWindowlessParent(row.paneKey, row.parentPaneKey, args)
+    row.parentPaneKey &&
+    !row.restoredParent &&
+    hasListedWindowlessParent(row.paneKey, row.parentPaneKey, args)
       ? row.parentPaneKey
       : undefined
   return {

@@ -1,9 +1,9 @@
 /** The user's Move to the host of a replaced distro: the old moves are released before anything moves. */
-import { sliceAtCodeUnitLimit } from '../../../../shared/text/surrogate-safe-text-slice'
+import { sliceAtCodeUnitLimit } from '#shared/text/surrogate-safe-text-slice'
 import type {
   WslMoveNewHostFailure,
   WslMoveOrchestratorRecord
-} from '../../../../shared/wsl-move/wsl-move-orchestrator-types'
+} from '#shared/wsl-move/wsl-move-orchestrator-types'
 import type { WslMoveNewHostRelease } from '../cutover-recovery/wsl-move-new-host-release'
 import {
   applyWslMoveNewHostAccepted,

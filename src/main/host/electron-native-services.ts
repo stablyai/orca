@@ -1,6 +1,6 @@
 import { installScreencastFitScaleReporting } from '../browser/cdp/screencast/browser-screencast-fit-scale'
 import { ipcMain, powerMonitor, session } from 'electron'
-import { setPtyHostBindings } from '../ipc/pty/pty-host-bindings'
+import { setPtyHostBindings } from '../runtime/terminal/pty/pty-host-bindings'
 import { windowOfSender } from '../window/app-window-registry'
 import { electronRuntimeDesktopSurface } from './electron-runtime-desktop-surface'
 import { setRuntimeDesktopSurface } from '../runtime/construction/runtime-desktop-surface'

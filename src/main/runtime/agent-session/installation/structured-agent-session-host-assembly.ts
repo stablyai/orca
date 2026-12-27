@@ -128,6 +128,7 @@ export async function installOnJournal(
       : {}),
     logger: deps.logger,
     ...providerEndHooks(deps),
+    onKeptAgentGone: deps.onKeptAgentGone,
     ...(deps.onProviderSwitched ? { onProviderSwitched: deps.onProviderSwitched } : {}),
     ...(deps.onContextCleared ? { onContextCleared: deps.onContextCleared } : {}),
     resolveDefaultTargetSelection: deps.resolveDefaultTargetSelection,

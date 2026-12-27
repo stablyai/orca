@@ -1,9 +1,9 @@
-import type { OrcadMigrationManifest } from '../../../../../shared/orcad-migration/orcad-migration-manifest'
+import type { OrcadMigrationManifest } from '#shared/orcad-migration/orcad-migration-manifest'
 import {
   ORCAD_MIGRATION_DEPENDENCY_KINDS,
   type OrcadMigrationDependencyKind
-} from '../../../../../shared/orcad-migration/orcad-migration-preflight'
-import type { PersistedState } from '../../../../../shared/orca-profiles/persisted-state-types'
+} from '#shared/orcad-migration/orcad-migration-preflight'
+import type { PersistedState } from '#shared/orca-profiles/persisted-state-types'
 import type { TerminalScrollbackSnapshotStorage } from '../../../../pty/scrollback/terminal-scrollback-snapshots'
 import {
   inspectOrcadMigrationSourceSessions,
@@ -19,7 +19,7 @@ import {
   orcadMigrationPartitionScope,
   type OrcadMigrationSourceScope
 } from '../catalog/orcad-source-scope'
-import { paneBelongsToTabs } from '../../../../../shared/workspace-session/workspace-session-pane-ownership'
+import { paneBelongsToTabs } from '#shared/workspace-session/workspace-session-pane-ownership'
 
 export type OrcadMigrationSourceDependencyCensus = {
   totalCount: number

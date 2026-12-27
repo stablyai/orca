@@ -3,6 +3,7 @@ import type {
   AiVaultScanIssue,
   AiVaultSession
 } from '../../shared/ai-vault/contracts/ai-vault-types'
+import { withClaudeJournalScan } from './scanners/orca-journal/session-scanner-orca-journal-sources'
 import { LOCAL_EXECUTION_HOST_ID } from '../../shared/execution-host/execution-host'
 import { withSpan } from '../observability/tracer'
 import { sortSessionsByRecency } from './parsing/session-scanner-accumulator'
@@ -74,6 +75,13 @@ export async function scanAiVaultSessionsPaged(
 }
 
 async function scanAiVaultSessionStores(
+  options: AiVaultScanOptions,
+  paged: boolean
+): Promise<AiVaultPagedScan> {
+  return withClaudeJournalScan(options, () => scanSessionStores(options, paged))
+}
+
+async function scanSessionStores(
   options: AiVaultScanOptions,
   paged: boolean
 ): Promise<AiVaultPagedScan> {

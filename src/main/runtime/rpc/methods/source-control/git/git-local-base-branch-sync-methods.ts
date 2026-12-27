@@ -2,7 +2,8 @@ import { defineMethod, type RpcContext } from '../../../core'
 import type { LocalBaseBranchSyncCall } from '../../../../integrations/git/runtime-git-sync-commands'
 import {
   GitLocalBaseBranchSync,
-  GitLocalBaseBranchSyncOperation
+  GitLocalBaseBranchSyncOperation,
+  GitRetryStaleBase
 } from '../../../../../../shared/rpc-contract/source-control/git-params'
 import { defineGitUserActMethod } from './git-user-act-method'
 
@@ -55,5 +56,15 @@ export const GIT_LOCAL_BASE_BRANCH_SYNC_METHODS = [
     params: GitLocalBaseBranchSyncOperation,
     handler: async (operation, context) =>
       context.runtime.undoRuntimeLocalBaseBranchSync(localBaseBranchSyncCall(operation, context))
+  }),
+  // The "couldn't fetch" card's Try again.
+  defineGitUserActMethod({
+    name: 'git.retryStaleBase',
+    permission: 'workspace',
+    share: 'not-shared',
+    callers: { phone: 'refused', teammate: { class: 'scoped', hostWindow: 'none' } },
+    params: GitRetryStaleBase,
+    handler: async ({ worktree, baseRef }, { runtime }) =>
+      runtime.retryRuntimeStaleBase(worktree, baseRef)
   })
 ]

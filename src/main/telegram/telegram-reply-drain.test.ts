@@ -151,12 +151,16 @@ describe('Telegram reply drain', () => {
     expect(m.sentIds).toHaveLength(53)
   })
 
-  it('resumes a long answer at the first chunk Telegram did not take', async () => {
+  it.each([
+    [DM, undefined],
+    // Nothing saved knows this chain's topic, as after a restart that lost its thread.
+    [`telegram:${BOT_ID}:-1001:chain:7:40`, 40]
+  ])('resumes a long answer in %s at the first chunk not taken', async (externalId, topic) => {
     const h = await harness()
     const para = (tag: string) => `${tag} ${'word '.repeat(700)}`.trim()
     const prose = [para('alpha'), para('bravo'), para('charlie')].join('\n\n')
     const progress = new TelegramAnswerProgress()
-    const m = memoryJournal([row('d-1', 'a-1', prose)])
+    const m = memoryJournal([row('d-1', 'a-1', prose, externalId)])
     // The first chunk goes through, the second fails once.
     let calls = 0
     const send = h.client.sendMessageWithHtmlFallback.bind(h.client)
@@ -172,7 +176,20 @@ describe('Telegram reply drain', () => {
     await drain(h, m.journal, { progress })
     const starts = h.posts().map((p) => p.text.split(' ')[0])
     expect(starts).toEqual(['alpha', 'bravo', 'charlie'])
-    expect(h.posts().every((p) => p.replyTo === undefined)).toBe(true)
+    const topics = h.calls('sendMessage').map(({ body }) => body.message_thread_id)
+    expect(topics).toEqual([topic, topic, topic])
+    expect(m.sentIds).toEqual(['d-1'])
+  })
+
+  it.each([
+    ['> | Owner | Deadline |\n> | --- | --- |\n> |   |   |', 'Owner'],
+    ['>', '&gt;'],
+    ['```\n```', '```']
+  ])('sends the reply %j instead of only marking it sent', async (prose, shown) => {
+    const h = await harness()
+    const m = memoryJournal([row('d-1', 'a-1', prose)])
+    await drain(h, m.journal)
+    expect(h.posts().map((p) => p.text)).toEqual([expect.stringContaining(shown)])
     expect(m.sentIds).toEqual(['d-1'])
   })
 

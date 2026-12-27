@@ -256,7 +256,7 @@ async function checkRunAsSession(
   runId: string
 ): Promise<string[]> {
   const runtime = new OrcaRuntimeService(null)
-  runtime.setOrchestrationDb(db)
+  runtime.parts.crew.setOrchestrationDb(db)
   const method = eraseRpcMethods(ORCHESTRATION_METHODS).find(
     (entry) => entry.name === 'orchestration.check'
   )

@@ -1,15 +1,17 @@
 // In-memory bounded ring buffer of recent seen group/topic messages (Telegram has no history API).
 import type { Bot } from '../../shared/bot-types'
 import type { ConnectorContextItem } from '../../shared/connectors/connector-cloud-contract'
-import { formatConnectorFileLines } from '../../shared/connectors/connector-file-line'
 import { sliceAtCodeUnitLimit } from '../../shared/text/surrogate-safe-text-slice'
 import { localConnectorContextItem } from '../local-connectors/admission'
 import { canIncludeLocalGroupAttachments } from '../local-connectors/sender-role'
 import { formatTelegramMessageRef } from './telegram-action-refs'
 import type { TelegramMessage } from './telegram-api-types'
-import { TELEGRAM_MAX_INBOUND_FILE_BYTES } from './telegram-bot-api'
 import { telegramTextWithLinks } from './telegram-linked-text'
-import { listTelegramAttachments, type TelegramAttachmentEntry } from './telegram-media'
+import {
+  listTelegramAttachments,
+  telegramFileLines,
+  type TelegramAttachmentEntry
+} from './telegram-media'
 
 export const TELEGRAM_RECENT_CONTEXT_MAX_MESSAGES = 20
 export const TELEGRAM_RECENT_CONTEXT_MAX_RINGS = 256
@@ -164,20 +166,11 @@ export class TelegramRecentContext {
         m.senderId
       )
       const files = m.attachments?.length
-        ? formatConnectorFileLines(
-            m.attachments.map(({ id, kind, name, mimeType: type, sizeBytes = 0 }) => ({
-              id,
-              kind,
-              name,
-              type,
-              ...(sizeBytes > TELEGRAM_MAX_INBOUND_FILE_BYTES && {
-                unavailable: 'over the 20 MB download limit'
-              })
-            })),
+        ? telegramFileLines(
+            m.attachments,
             !m.migrated && mayAsk
               ? formatTelegramMessageRef(telegramBotId, chatId, m.messageId, topicId)
-              : null,
-            'telegram'
+              : null
           )
         : ''
       return localConnectorContextItem(
