@@ -4,7 +4,8 @@ import { reapExpiredHeads, registrationLockKey, seatHead } from './push-queue-he
 export const REPAIR_REGISTRATIONS = 100
 
 // Claims see only marked rows, so this bounds how long one can go unmarked: a revision that does not
-// keep the mark may have changed the queue, or a head may have expired with live rows behind it.
+// keep the mark may have changed the queue or left the mark on a row it sent, or a head may have
+// expired with live rows behind it.
 export class PushQueueRepair {
   // Where the last pass stopped, so that a long backlog is covered a slice at a time.
   private cursor = ''
@@ -41,7 +42,7 @@ export class PushQueueRepair {
         SELECT ${next('waiting.registration_id')}, position + 1 FROM waiting
         WHERE registration_id IS NOT NULL AND position < ${REPAIR_REGISTRATIONS}
       )
-      SELECT registration_id, EXISTS (SELECT 1 FROM push_delivery_batches head WHERE head.registration_id = waiting.registration_id AND head.runnable_at IS NOT NULL) AS marked
+      SELECT registration_id, EXISTS (SELECT 1 FROM push_delivery_batches head WHERE head.registration_id = waiting.registration_id AND head.runnable_at IS NOT NULL AND head.state = 'pending') AS marked
       FROM waiting WHERE registration_id IS NOT NULL ORDER BY position`,
       [this.cursor, now, now]
     )

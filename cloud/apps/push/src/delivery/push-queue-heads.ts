@@ -65,7 +65,8 @@ export async function seatHead(
 }
 
 // Where a row due now would go: `alone` rows are inserted already marked, `behind` a head that keeps
-// its place they need no mark, and otherwise seatHead has to choose once the row is in.
+// its place they need no mark, and otherwise seatHead has to choose once the row is in. A revision
+// that does not keep the marks can leave one on a row it has sent, which seatHead must move first.
 export async function placeForNewRow(
   tx: PushDatabase,
   registrationId: string,
@@ -73,9 +74,13 @@ export async function placeForNewRow(
 ): Promise<'alone' | 'behind' | 'undecided'> {
   const [queue] = await tx.query(
     `SELECT EXISTS (SELECT 1 FROM push_delivery_batches WHERE registration_id = ? AND state = 'pending') AS occupied,
-    EXISTS (SELECT 1 FROM push_delivery_batches WHERE registration_id = ? AND runnable_at IS NOT NULL AND (lease_until > ? OR (due_at < ? AND expires_at > ?))) AS settled`,
-    [registrationId, registrationId, now, now, now]
+    EXISTS (SELECT 1 FROM push_delivery_batches WHERE registration_id = ? AND runnable_at IS NOT NULL AND (lease_until > ? OR (due_at < ? AND expires_at > ?))) AS settled,
+    EXISTS (SELECT 1 FROM push_delivery_batches WHERE registration_id = ? AND runnable_at IS NOT NULL AND state <> 'pending') AS stale`,
+    [registrationId, registrationId, now, now, now, registrationId]
   )
+  if (Number(queue?.stale)) {
+    return 'undecided'
+  }
   if (!Number(queue?.occupied)) {
     return 'alone'
   }

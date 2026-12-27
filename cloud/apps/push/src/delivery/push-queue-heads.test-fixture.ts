@@ -100,6 +100,13 @@ export function previousRevision(db: PushDatabase, clock: () => number) {
       db.query('DELETE FROM push_delivery_batches WHERE batch_id = ? AND lease_token = ?', [
         id,
         lease
-      ])
+      ]),
+    // Keeps the row for its receipt, and leaves the mark on it.
+    finishForReceipt: (id: string, lease: string) =>
+      db.query(
+        `UPDATE push_delivery_batches SET state = 'sent', payload_json = '"recipient-hash"', lease_until = 0, lease_token = NULL
+        WHERE batch_id = ? AND lease_token = ? AND state = 'pending'`,
+        [id, lease]
+      )
   }
 }

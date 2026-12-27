@@ -9,6 +9,7 @@ import {
   pauseAfter,
   within
 } from './durable-push-store.test-fixture.js'
+import { SWEEP_INTERVAL_MS } from './push-queue-claim.js'
 import { lockRegistration } from './push-queue-heads.js'
 import {
   headSeqs,
@@ -165,6 +166,45 @@ it('marks rows the previous revision queued, and those behind heads it deleted',
   await store.repairHeads()
   expect(await headSeqs(db)).toEqual([2])
   expect((await store.claim())?.notification.notificationSeq).toBe(2)
+})
+
+// The previous revision has sent the first of `count` rows and left the mark on it.
+async function markLeftOnSentRow(count: number) {
+  const f = await queued(count)
+  const sent = (await f.store.claim())!
+  await previousRevision(f.db, f.clock).finishForReceipt(sent.id, sent.lease)
+  return f
+}
+
+it('accepts an alert for a phone whose mark was left on a sent row', async () => {
+  const { db, store } = await markLeftOnSentRow(1)
+  expect(await store.accept('host', 'phone', notification(2))).toMatchObject({ status: 'queued' })
+  expect(await headSeqs(db)).toEqual([2])
+})
+
+it('moves a mark left on a sent row when another alert joins those waiting', async () => {
+  const { db, store } = await markLeftOnSentRow(2)
+  await store.accept('host', 'phone', notification(3))
+  expect(await headSeqs(db)).toEqual([2])
+})
+
+it('repairs a mark left on a sent row while others wait and nothing new arrives', async () => {
+  const { db, store } = await markLeftOnSentRow(2)
+  await store.repairHeads()
+  expect(await headSeqs(db)).toEqual([2])
+})
+
+it('claims past a mark left on a sent row, and clears it when nothing waits', async () => {
+  const { db, store, advance } = await markLeftOnSentRow(2)
+  advance(SWEEP_INTERVAL_MS)
+  const next = (await store.claim())!
+  expect(next.notification.notificationSeq).toBe(2)
+  await previousRevision(db, () => 0).finishForReceipt(next.id, next.lease)
+  advance(SWEEP_INTERVAL_MS)
+  expect(await store.claim()).toBeNull()
+  expect(
+    await db.query('SELECT batch_id FROM push_delivery_batches WHERE runnable_at IS NOT NULL')
+  ).toEqual([])
 })
 
 it.skipIf(!durablePushTestDatabaseUrl)(
