@@ -83,6 +83,11 @@ export const wslUsageSnapshotSchema = lazyZodSchema(() =>
         .max(WSL_BRIDGE_HOLD_REASON_VALUES.length)
         .optional(),
       /**
+       * Whether `orca serve` ever ran on this profile, from builds that mark it. That server hosts no
+       * WSL distro and sends no event, so one whose app is never opened is missing here.
+       */
+      profile_served_by_orca_serve: z.boolean().optional(),
+      /**
        * Movable bridge projects (`\\wsl.localhost` paths run from Windows, not on `/mnt/<x>`, and
        * from builds that send `bridge_projects_unknown_drive`, drives mapped to one).
        * `bridge_projects` and the version and move-state buckets count unmoved ones only;

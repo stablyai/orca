@@ -92,6 +92,12 @@ export function structuredAgentSessionMessageText(body: AgentJournalMessageItem)
   return body.blocks.flatMap((block) => (block.type === 'text' ? [block.text] : [])).join('\n')
 }
 
+type ReturnedSend = {
+  /** Null when no reply was taken. Older messages have no custody information. */
+  replyCustody?: number | null
+  independent: boolean
+}
+
 /** Append returned input without replacing later typing; return true once durable. */
 export function returnMessageToComposer(
   composerScopeKey: string,
@@ -103,9 +109,7 @@ export function returnMessageToComposer(
   /** Uploads the host no longer stores: their chips come back asking to be attached again. */
   expiredUploadIds?: ReadonlySet<string>,
   skills?: AgentJournalMessageItem['skills'],
-  /** The reply custody its send took the reply under, or null if it took none; absent when unknown
-   *  (a message from an earlier session), where the strip returns unless the box holds another reply. */
-  replyCustody?: number | null,
+  send?: ReturnedSend,
   /** For a chat whose tab may be gone, so its workspace's removal still finds the draft. */
   owner?: NativeChatComposerDraftOwner
 ): boolean {
@@ -133,6 +137,7 @@ export function returnMessageToComposer(
   // answers another message, the words keep their quote so the context isn't lost.
   const sent = structuredAgentSessionMessageText({ kind: 'message', role: 'user', blocks })
   const { rest, target: reply } = nativeChatReplyTargetFromSentText(sent)
+  const replyCustody = send?.replyCustody
   const restored =
     reply !== null &&
     replyCustody !== null &&
@@ -155,7 +160,6 @@ export function returnMessageToComposer(
   if (document && skills?.length) {
     document = seedPromptSkillReferences(document, skills)
   }
-  // Stable image ids make repeated hand-back idempotent despite later typing.
   return appendToNativeChatComposerDraft(
     composerScopeKey,
     {
@@ -163,7 +167,9 @@ export function returnMessageToComposer(
       images,
       ...(document ? { document } : {})
     },
-    owner
+    owner,
+    undefined,
+    send?.independent
   )
 }
 
@@ -174,7 +180,7 @@ export function handBackStructuredAgentSessionMessage(
   body: AgentJournalMessageItem,
   imageConnectionIds?: readonly (string | null)[],
   expiredUploadIds?: ReadonlySet<string>,
-  replyCustody?: number | null
+  send?: ReturnedSend
 ): boolean {
   return returnMessageToComposer(
     structuredAgentSessionDraftScopeKey(sessionId),
@@ -183,6 +189,6 @@ export function handBackStructuredAgentSessionMessage(
     imageConnectionIds,
     expiredUploadIds,
     body.skills,
-    replyCustody
+    send
   )
 }
