@@ -38,6 +38,14 @@ function valuesOf<Key extends string>(
   return values
 }
 
+function isAddressOrDomain(entry: string): boolean {
+  const domain = entry.slice(entry.indexOf('@') + 1)
+  return (
+    !/[\s<>*()":;\\]/.test(entry) &&
+    domain.split('.').every((label) => /^[\p{L}\p{M}\p{N}_-]+$/u.test(label))
+  )
+}
+
 function listOf(spec: string, key: 'from' | 'to', raw: string | undefined): string[] | undefined {
   if (raw === undefined) {
     return undefined
@@ -47,9 +55,10 @@ function listOf(spec: string, key: 'from' | 'to', raw: string | undefined): stri
     .map((entry) => entry.trim().toLowerCase())
     .filter(Boolean)
   // An empty list would silently widen the rule to every sender or recipient.
-  if (!list.length) {
-    const noun = key === 'from' ? 'addresses or domains' : 'addresses'
-    throw invalid(`--on "${spec}" needs ${key}= to list ${noun}, separated by commas.`)
+  if (!list.length || !list.every(isAddressOrDomain)) {
+    throw invalid(
+      `--on "${spec}" needs ${key}= to list addresses or domains, separated by commas. Use sam@acme.com, @acme.com or acme.com without display names or wildcards.`
+    )
   }
   return [...new Set(list)].sort()
 }
@@ -152,8 +161,9 @@ export const GOOGLE_TRIGGER_OPTIONS: Record<GoogleEventSource, string> = {
   gmail: [
     'gmail:',
     '  gmail.new_email  when a new email arrives (not your own sent mail, drafts, spam or trash)',
-    '  from=<addresses or domains>  only mail from these, comma-separated (sam@acme.com,acme.com); only when Gmail shows the sender passed its domain check, so a forged sender never matches',
-    '  to=<addresses>  only mail sent to one of these (To or Cc)',
+    '  from=<addresses or domains>  only mail from these senders when Gmail verifies their domain',
+    '  to=<addresses or domains>  only mail sent to one of these (To or Cc)',
+    '  For from= and to=, list addresses or domains separated by commas. sam@acme.com matches one address, @acme.com matches that domain only, and acme.com includes subdomains.',
     '  subject="<text>"  only when the subject contains this (any case)',
     '  label=<label>  only mail with this Gmail label, by name or id',
     ACCOUNT_OPTION,
