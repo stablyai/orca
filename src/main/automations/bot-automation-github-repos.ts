@@ -3,15 +3,15 @@ import {
   isConnectorTrigger,
   type AutomationEventTrigger,
   type AutomationRunEvent
-} from '../../shared/automation-event-triggers'
-import type { Automation } from '../../shared/automations/automation-definition'
-import type { ReadonlyAutomationRun } from '../../shared/automations/history/automation-run'
-import type { Bot } from '../../shared/bot-types'
+} from '#shared/automation-event-triggers'
+import type { Automation } from '#shared/automations/automation-definition'
+import type { ReadonlyAutomationRun } from '#shared/automations/history/automation-run'
+import type { Bot } from '#shared/bot-types'
 import {
   botTakesGitHubRepo,
   gitHubRepoNotChosen,
   mergedGitHubRepo
-} from '../../shared/bots/connectors/bot-github-repos'
+} from '#shared/bots/connectors/bot-github-repos'
 
 /** What a run, or its Couldn't start card, keeps of where its event happened. */
 type SavedEvent = Pick<AutomationRunEvent, 'source' | 'repoId' | 'subject' | 'place' | 'url'>

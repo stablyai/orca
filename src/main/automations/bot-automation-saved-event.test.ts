@@ -3,14 +3,14 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { mkdtempSync, rmSync } from 'node:fs'
 import { join } from 'node:path'
 import { tmpdir } from 'node:os'
-import type { AutomationRunEvent } from '../../shared/automation-event-triggers'
-import { EVENT_ONLY_SCHEDULE } from '../../shared/automation-event-triggers'
-import type { Bot } from '../../shared/bot-types'
+import type { AutomationRunEvent } from '#shared/automation-event-triggers'
+import { EVENT_ONLY_SCHEDULE } from '#shared/automation-event-triggers'
+import type { Bot } from '#shared/bot-types'
 import type { StructuredAgentSessionHost } from '../native-chat/agent-session-wire/host/structured-agent-session-host'
 import { setStructuredAgentSessionHost } from '../native-chat/agent-session-wire/host/structured-agent-session-registry'
 import { installRuntimeAutomations } from '../runtime/integrations/automations/runtime-automation-command-surface'
 import type { OrcaRuntimeService } from '../runtime/orca-runtime'
-import { BOT_RUN_SEND_AGAIN_METHOD } from '../runtime/rpc/methods/bots-run-send-again'
+import { BOT_RUN_SEND_AGAIN_METHOD } from '../runtime/rpc/methods/bots/work/run-send-again'
 import { AGENT_HOME, bot, storeWith } from './automation-launch.test-fixture'
 import { AutomationService } from './automation-service'
 import {
@@ -130,7 +130,7 @@ function sendAgainFrom({
     getOrchestrationDb: () => ({ botRunResends: { claimBotRunResend } }),
     notifyAutomationsChanged: () => {},
     servesWithoutWindow: () => false
-  } as unknown as OrcaRuntimeService
+  } as unknown as OrcaRuntimeService & Parameters<typeof installRuntimeAutomations>[0]
   installRuntimeAutomations(runtime, store)
   const sendAgain = () =>
     BOT_RUN_SEND_AGAIN_METHOD.handler(

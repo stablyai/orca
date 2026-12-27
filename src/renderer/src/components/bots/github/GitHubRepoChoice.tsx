@@ -18,14 +18,14 @@ import { useTranslate } from '@/i18n/use-translate'
 import { setBotGitHubRepos } from '@/lib/bot-github-repos-write'
 import { useBotGitHub } from '@/lib/bot-github-state'
 import { useBotHostHas } from '@/lib/bot-host-status'
-import type { Bot } from '../../../../../shared/bot-types'
-import { BOTS_GITHUB_REPOS_RUNTIME_CAPABILITY } from '../../../../../shared/bot-runtime-capabilities'
+import type { Bot } from '#shared/bot-types'
+import { BOTS_GITHUB_REPOS_RUNTIME_CAPABILITY } from '#shared/bot-runtime-capabilities'
 import {
   BOT_MAX_GITHUB_REPOS,
   GitHubReposTooManyError,
   botGitHubRepos,
   parseGitHubRepoNames
-} from '../../../../../shared/bots/connectors/bot-github-repos'
+} from '#shared/bots/connectors/bot-github-repos'
 import { botErrorMessage } from '../core/bot-presentation'
 import { BotConnectorSection } from '../connectors/bot-connector-people'
 

@@ -233,6 +233,11 @@ export function nativeChatFontScale(size: number): number {
   return size / BASE_TEXT_SIZE
 }
 
+/** The saved text size as a scale, for what sits outside the transcript's pinch. */
+export function useNativeChatFontScale(): number {
+  return nativeChatFontScale(useNativeChatTextSettings().size)
+}
+
 export function nativeChatFontFamily(font: NativeChatFont): string | undefined {
   return font === 'serif' ? serifFontFamily : font === 'mono' ? typography.monoFamily : undefined
 }

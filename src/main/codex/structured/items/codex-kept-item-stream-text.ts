@@ -1,4 +1,6 @@
 import type { createAgentSessionDeltaCoalescer } from '../../../native-chat/agent-session-wire/publication/subscribers/agent-session-delta-coalescer'
+import type { AgentJournalBoundedPayload } from '../../../../shared/agent-session/journal/agent-session-journal-types'
+import { MAX_CODEX_ITEM_STREAM_STATES } from './codex-structured-item-stream-bounds'
 import type { CodexItemStreamDeps } from './codex-structured-item-stream-contracts'
 
 type Coalescer = Pick<
@@ -21,21 +23,49 @@ export function bindCodexCheckpointLiveText(
   })
 }
 
-/**
- * A kept command's stream resumes from the text its row already holds (not a change to save); a
- * truncated row (`text` null) is held whole until the command's own end.
- */
-export function seedCodexKeptStreamText(
-  key: string,
-  text: string | null,
-  known: boolean,
-  coalescer: Coalescer,
-  checkpointLengths: Map<string, number>,
-  heldUntilEnd: Set<string>
-): void {
-  if (text === null) {
-    heldUntilEnd.add(key)
-  } else if (known && !coalescer.snapshot(key) && coalescer.append(key, text)) {
-    checkpointLengths.set(key, text.length)
+/** Command rows that streamed output must leave as they are. */
+export class CodexClosedStreamRows {
+  /** Kept commands whose saved row is a truncated preview: it stays until their own end. */
+  private readonly held = new Map<string, AgentJournalBoundedPayload>()
+  /** Commands that ended without a report; bounded, as late output soon stops. */
+  private readonly ended = new Set<string>()
+
+  has = (key: string): boolean => this.held.has(key) || this.ended.has(key)
+
+  heldOutput = (key: string): AgentJournalBoundedPayload | undefined => this.held.get(key)
+
+  end(key: string): void {
+    this.ended.add(key)
+    if (this.ended.size > MAX_CODEX_ITEM_STREAM_STATES) {
+      this.ended.delete(this.ended.values().next().value ?? '')
+    }
+  }
+
+  /**
+   * A kept command's stream resumes from the text its row already holds (not a change to save); a
+   * truncated row is held whole until the command's own end.
+   */
+  seed(
+    key: string,
+    output: AgentJournalBoundedPayload,
+    known: boolean,
+    coalescer: Coalescer,
+    checkpointLengths: Map<string, number>
+  ): void {
+    if (output.truncated) {
+      this.held.set(key, output)
+    } else if (known && !coalescer.snapshot(key) && coalescer.append(key, output.head)) {
+      checkpointLengths.set(key, output.head.length)
+    }
+  }
+
+  forget(key: string): void {
+    this.held.delete(key)
+    this.ended.delete(key)
+  }
+
+  clear(): void {
+    this.held.clear()
+    this.ended.clear()
   }
 }

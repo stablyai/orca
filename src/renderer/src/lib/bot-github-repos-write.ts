@@ -1,5 +1,5 @@
 // A bot's chosen GitHub repositories, written on its host.
-import type { Bot } from '../../../shared/bot-types'
+import type { Bot } from '#shared/bot-types'
 import { stampBotHost } from './bot-catalog-snapshot'
 import { beginBotHostUpdate } from './bot-host-refresh'
 import { callBotRpc, type BotRef } from './bot-hosts'

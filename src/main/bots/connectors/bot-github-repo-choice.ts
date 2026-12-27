@@ -4,7 +4,7 @@ import {
   gitHubRepoOf,
   parseGitHubRepoNames,
   type BotGitHubRepo
-} from '../../../shared/bots/connectors/bot-github-repos'
+} from '#shared/bots/connectors/bot-github-repos'
 import {
   ConnectorRefNotFoundError,
   type ConnectorRefResolver

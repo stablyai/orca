@@ -34,6 +34,7 @@ import {
 } from '../soul-memory/bot-memory-salvage-store'
 import { botOwnerOf } from '../workspaces/bot-workspace-place'
 import { teammateTabListKey } from '../team-share/teammate-rules'
+import { withCatalogReads } from '../../runtime/construction/test-context/catalog-reads-fixture'
 
 // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: narrow test stubs supply only fields read by the unit under test.
 const stub = <T>(value: unknown): T => value as T
@@ -262,16 +263,18 @@ describe('bot deletion & group cleanup invariants', () => {
       connectionId: null,
       botOwner: deadH
     })
-    const store = stub<RuntimeStore>({
-      getBots: () => [{ id: 'b-live', folderWorkspaceId: 'fw-live' }],
-      getAllWorktreeMeta: () => metas,
-      getWorktreeMeta: (id: string) => metas[id],
-      setWorktreeMeta: (t: { id: string }, u: Partial<WorktreeMeta>) =>
-        (metas[t.id] = { ...metas[t.id], ...u }),
-      getFolderWorkspaces: () => [f0],
-      updateFolderWorkspace: (_id: string, u: { botOwner?: WorkspaceBotOwner }) =>
-        Object.assign(f0, { botOwner: u.botOwner })
-    })
+    const store = withCatalogReads(
+      stub<RuntimeStore>({
+        getBots: () => [{ id: 'b-live', folderWorkspaceId: 'fw-live' }],
+        getAllWorktreeMeta: () => metas,
+        getWorktreeMeta: (id: string) => metas[id],
+        setWorktreeMeta: (t: { id: string }, u: Partial<WorktreeMeta>) =>
+          (metas[t.id] = { ...metas[t.id], ...u }),
+        getFolderWorkspaces: () => [f0],
+        updateFolderWorkspace: (_id: string, u: { botOwner?: WorkspaceBotOwner }) =>
+          Object.assign(f0, { botOwner: u.botOwner })
+      })
+    )
     const loc = { ownInstallationId: 'i-loc' }
     expect(releaseBotHomeOwners({ store, ...loc })).toEqual([])
     expect(releaseBotHomeOwners({ store, botId: 'b-dead', remote: true, ...loc })).toEqual([])

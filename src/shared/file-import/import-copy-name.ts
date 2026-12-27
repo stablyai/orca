@@ -9,6 +9,7 @@ const TYPED_FOLDER_EXTENSIONS = new Set([
   'bundle',
   'colorset',
   'framework',
+  'iconset',
   'imageset',
   'lproj',
   'playground',

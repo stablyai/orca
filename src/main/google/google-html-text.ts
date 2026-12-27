@@ -28,6 +28,13 @@ const HIDDEN = new Set(['script', 'style', 'head'])
 
 const BLOCK_END = /^(?:p|div|li|tr|h[1-6]|blockquote)$/
 
+// Other elements a browser shows on lines of their own. Unlike the ones above, they add no blank line.
+const OWN_LINE =
+  /^(?:address|article|aside|caption|center|dd|details|dl|dt|fieldset|figcaption|figure|footer|form|header|main|nav|pre|section|summary|table)$/
+
+// Only end tags up to a cell edge on the same source line, where a line break would split the row.
+const CELL_ENDS_NEXT = /^(?:[ \t]*<\/[a-z][^<>]*>)*?[ \t]*<\/?t[dh][\s>]/i
+
 function tagToText(tagName: string, isEndTag: boolean): string {
   if (tagName === 'br' || tagName === 'hr') {
     return '\n'
@@ -80,6 +87,12 @@ function linkText(label: string, address: string): string {
 // Text between two `<a>` or `</a>` tags, not decoded yet; a link's label if the first set an `href`.
 type TextRun = { text: string; href: string }
 
+// Spaces that show nothing at a line's edge, typed or as references. `&nbsp;` does show.
+const COLLAPSIBLE = /^(?:[ \t\r\n]|&#(?:0*(?:9|10|13|32)|x0*(?:9|a|d|20));)*$/i
+const SOURCE_LINE_BREAK = /^[ \t\r]*\n/
+// HTML drops only a line break right after `<pre>`; spaces before it are shown.
+const PRE_LINE_BREAK = /^\r?\n/
+
 function readTextRuns(html: string): TextRun[] {
   const markup = new RegExp(MARKUP)
   const runs: TextRun[] = []
@@ -87,9 +100,27 @@ function readTextRuns(html: string): TextRun[] {
   let href = ''
   // A hidden element with no end tag left keeps its text, and later ones skip the search.
   const unclosed = new Set<string>()
+  // Whether text is shown since the last line break, cell edge or list marker.
+  let midLine = false
+  // Whether an OWN_LINE break came last, so a line break or block end right after it adds no blank line.
+  let ownBreak = false
+  // The line break in the source right here that belongs to that break, if any.
+  let dropNewline: RegExp | null = null
+  let inPre = false
   let last = 0
   for (let match = markup.exec(html); match; match = markup.exec(html)) {
-    text += html.slice(last, match.index)
+    const source = html.slice(last, match.index)
+    const between: string = dropNewline ? source.replace(dropNewline, '') : source
+    text += between
+    if (between) {
+      const shown = between.includes('&') ? decodeText(between) : between
+      ownBreak &&= COLLAPSIBLE.test(between)
+      const lineStart = shown.lastIndexOf('\n') + 1
+      midLine = (midLine && lineStart === 0) || /\S/.test(shown.slice(lineStart))
+    }
+    if (source && (!ownBreak || between !== source)) {
+      dropNewline = null
+    }
     last = markup.lastIndex
     const [, slash, name] = match
     if (!name) {
@@ -111,9 +142,36 @@ function readTextRuns(html: string): TextRun[] {
       }
       continue
     }
-    text += tagToText(tagName, Boolean(slash))
+    if (tagName === 'pre') {
+      inPre = !slash
+    }
+    const ownLine = midLine && OWN_LINE.test(tagName)
+    if (ownLine && CELL_ENDS_NEXT.test(html.slice(last))) {
+      midLine = false
+      continue
+    }
+    const breaksLine = ownLine || (midLine && !slash && tagName !== 'li' && BLOCK_END.test(tagName))
+    if (ownBreak && slash && BLOCK_END.test(tagName)) {
+      ownBreak = false
+      dropNewline = null
+      continue
+    }
+    const tagText = breaksLine ? '\n' : tagToText(tagName, Boolean(slash))
+    text += tagText
+    if (tagText) {
+      midLine = false
+      ownBreak = ownLine || (ownBreak && tagText === '\0')
+      dropNewline = !ownBreak
+        ? null
+        : tagName === 'pre' && !slash
+          ? PRE_LINE_BREAK
+          : SOURCE_LINE_BREAK
+    } else if (inPre && !slash && tagName !== 'pre') {
+      dropNewline = null
+    }
   }
-  runs.push({ text: text + html.slice(last), href })
+  const rest = html.slice(last)
+  runs.push({ text: text + (dropNewline ? rest.replace(dropNewline, '') : rest), href })
   return runs
 }
 

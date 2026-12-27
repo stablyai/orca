@@ -1,4 +1,5 @@
 import { splitWorktreeId } from '../../../shared/worktree/id'
+import type { MainWslBridgeOfflineLaunch } from '../host-lifecycle/wsl-bridge-offline-main-resolve'
 import type { WslHostsSetting } from '../../../shared/remote-runtime/wsl-hosts/wsl-hosts-setting'
 import {
   setWslBridgeOfflineProjectRoots,
@@ -65,12 +66,12 @@ type WslMainLaunchStore = WslMappedDriveLaunchStore & {
 /**
  * Windows launch: seeds the saved drive answers before the store loads, and returns the classifier
  * to run on the store's drive letters once it has, before any scan can read a project's drive.
- * `mainServeMode`: set only by desktop main, the one launch whose store load decides the bridge
+ * `main`: set only by desktop main, the one launch whose store load decides the bridge
  * offline rollout (a backend or orcad core leaves it unset).
  */
 export async function loadWslMappedDriveStartup(
   userDataPath: string,
-  mainServeMode?: boolean
+  main?: MainWslBridgeOfflineLaunch
 ): Promise<(store: WslMainLaunchStore) => Promise<void>> {
   if (process.platform !== 'win32') {
     return async () => undefined
@@ -85,8 +86,8 @@ export async function loadWslMappedDriveStartup(
     await import('../host-lifecycle/wsl-bridge-offline-main-resolve')
   return async (store) => {
     // This install's offline answer first, before any project is covered.
-    if (mainServeMode !== undefined && store.getSettings) {
-      resolveMainWslBridgeOffline({ getSettings: () => store.getSettings?.() ?? {} }, mainServeMode)
+    if (main && store.getSettings) {
+      await resolveMainWslBridgeOffline({ getSettings: () => store.getSettings?.() ?? {} }, main)
     }
     // The same saved rows bound the bridge's offline state, in main and in a backend core alike.
     setWslBridgeOfflineProjectRoots(() => wslBridgeOfflineProjectRoots(store))

@@ -20,7 +20,7 @@ import {
   botGitHubRepoRuledOut,
   botTakesGitHubRepo,
   gitHubThreadRepo
-} from '../../../shared/bots/connectors/bot-github-repos'
+} from '#shared/bots/connectors/bot-github-repos'
 
 export function botConversations(deps: {
   bots: Pick<BotController, 'enabled' | 'list'>

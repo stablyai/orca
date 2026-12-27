@@ -221,7 +221,6 @@ function publishEvictionCandidate(
     {
       dead: data.deadCandidates,
       fresh: data.freshCandidates,
-      liveStale: data.liveStaleCandidates,
       liveDone: data.liveDoneCandidates,
       expiries: data.candidateExpiries
     },

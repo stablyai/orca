@@ -153,9 +153,12 @@ describe('saved-partition-layout-cache startup scaling', () => {
     const store = {
       getWorkspaceSession: () => session,
       getWorkspaceSessionHostIds: (): ExecutionHostId[] => [LOCAL_EXECUTION_HOST_ID],
+      getAllWorkspaceSessionPartitionIds: (): ExecutionHostId[] => [LOCAL_EXECUTION_HOST_ID],
       getPtyBindingGeneration: () => undefined,
       getPtyBindingGenerationVersion: () => 0,
-      getHeldLayouts: () => undefined
+      getHeldLayouts: () => undefined,
+      onWorkspaceSessionWritten: () => () => {},
+      onWorkspaceSessionOperationEnded: () => () => {}
     }
     const stream = new WorkspaceLayoutStream({
       store: () => store,

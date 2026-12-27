@@ -30,6 +30,8 @@ import { releaseUnknownRecovery } from './worker-release-unknown-recovery'
 import { sleepChatWorkerForRelease } from './chat-worker-release-sleep'
 import { releaseStructuredWorkerSession } from '../../structured-workers/orchestration-structured-worker-session'
 import { closeWorkerBoundTerminals } from './worker-bound-terminal-close'
+import type { ProviderDetachedJobs } from '../../../../../../provider-process/provider-detached-jobs'
+import { readStructuredAgentSessionDetachedJobs } from '../../../../../../native-chat/agent-session-wire/termination/structured-agent-session-detached-jobs'
 import type { StructuredAgentSessionCloseWork } from '../../../../../../native-chat/agent-session-wire/termination/structured-agent-session-close-work'
 
 /** Use host settlement to prove structured close; unproven closes remain release_unknown. Retry with a fresh request id because replay returns the old receipt. */
@@ -45,6 +47,17 @@ export async function stopStructuredWorkerForRelease(args: {
   const { structured, dispatchId, resource, runtime, db } = args
   // Only an automatic release can be refused; an explicit one keeps cutting through a hung start.
   const admitClose = resource.auto_release_at ? automaticReleaseAdmission(args) : undefined
+  // A job it left running holds the close; the restarted countdown asks again.
+  if (
+    admitClose &&
+    (await workerDetachedJobs(structured)) !== 'none' &&
+    !db.terminalAutoRelease.admitWorkerChatReleaseClose(resource.id, () => true, true)
+  ) {
+    return receiptForUnchangedRelease(
+      dispatchId,
+      db.workerTerminals.getWorkerTerminalResource(resource.id)
+    )
+  }
   const slept = await sleepChatWorkerForRelease({ ...args, admitClose })
   if (slept === 'slept') {
     // Sleep's receipt proves the stop; the chat stays, so only the binding and parked mail go.
@@ -83,6 +96,18 @@ export async function stopStructuredWorkerForRelease(args: {
     }
   }
   return settleStructuredRelease(args)
+}
+
+/** Read on the session running the worker now, which a cleared context may have replaced. */
+async function workerDetachedJobs(worker: StructuredWorkerIdentity): Promise<ProviderDetachedJobs> {
+  let sessionId: string
+  try {
+    sessionId = requireRunningStructuredWorker(worker).sessionId
+  } catch {
+    return 'none'
+  }
+  const host = getStructuredAgentSessionHost()
+  return host ? readStructuredAgentSessionDetachedJobs(host.deps, sessionId) : 'none'
 }
 
 /** An automatic release's last word in the session lane: still this worker's row and chat, and resting. */

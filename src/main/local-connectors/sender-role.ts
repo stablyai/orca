@@ -4,6 +4,10 @@ import type { ConnectorSource } from '../../shared/connectors/external-conversat
 
 export type SenderRole = 'owner' | 'member'
 
+/** What someone who may not is told, in every local connector. */
+export const refusedText = (action: string): string =>
+  `Only the bot’s owner and people they added can ${action}. Ask the owner to add you.`
+
 export function localSenderRole(
   bot: Pick<Bot, 'members'>,
   source: ConnectorSource,

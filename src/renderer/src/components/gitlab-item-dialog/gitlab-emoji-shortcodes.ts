@@ -1,6 +1,7 @@
 import type { Nodes, Root } from 'mdast'
 import type { CommentMarkdownExtension } from '@/components/comment-markdown/CommentMarkdown'
 import { stripHtmlComments } from '../../../../shared/text/html-comments'
+import { remarkGitLabCalloutTitles } from './gitlab-callout-titles'
 import { decodeGitLabEmojiNames } from './gitlab-emoji-names'
 import emojiNameData from './gitlab-emoji-names.json'
 
@@ -59,7 +60,7 @@ export function remarkGitLabEmojiShortcodes(): (tree: Root) => void {
 
 /** Markdown for GitLab issue and MR text. */
 export const gitLabEmojiMarkdown: CommentMarkdownExtension = {
-  remarkPlugins: [remarkGitLabEmojiShortcodes],
-  sanitizeAttributes: {},
+  remarkPlugins: [remarkGitLabEmojiShortcodes, remarkGitLabCalloutTitles],
+  sanitizeAttributes: { blockquote: ['dataCalloutTitle'] },
   components: {}
 }
