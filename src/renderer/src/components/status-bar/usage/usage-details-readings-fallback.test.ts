@@ -210,3 +210,65 @@ it('rejects a late history reply from another machine even when both store local
   expect(historyForOwner(reply, 'b')).toBeNull()
   expect(historyForOwner(reply, 'a')?.snapshot).toBe(reply.snapshot)
 })
+
+it('keeps a saved percentage after reset out of the current account pool and forecast', () => {
+  const codex: ProviderRateLimits = {
+    provider: 'codex',
+    status: 'ok',
+    updatedAt: NOW_MS,
+    error: null,
+    session: null,
+    weekly: {
+      windowMinutes: 10080,
+      usedPercent: 100,
+      resetsAt: NOW_MS + 3600000,
+      resetDescription: null
+    }
+  }
+  const {
+    sections: [section]
+  } = buildUsageDetailsSubmenuData({
+    providers: [codex],
+    ownerUsage: {
+      owner: null,
+      accounts: null,
+      remoteOwner: null,
+      rateLimits: createEmptyRateLimitState({ codex }),
+      refreshRemote: null
+    },
+    codexInfo: {
+      rosterKnown: true,
+      group: {
+        targets: ['live', 'saved'].map((id) => ({
+          id,
+          name: id,
+          active: id === 'live',
+          runtimeTarget: { runtime: 'host' }
+        }))
+      },
+      inactiveAccounts: []
+    },
+    claudeInfo: { rosterKnown: false, inactiveAccounts: [] },
+    display: 'used',
+    hostId: 'local',
+    now: NOW_MS,
+    t: translate,
+    readings: {
+      version: 1,
+      series: {
+        'local|codex|saved|weekly': {
+          windowMinutes: 10080,
+          points: [[NOW_SEC - 7200, 41, NOW_SEC - 3600]]
+        }
+      }
+    }
+  })
+  expect(section.accounts[1]).toMatchObject({
+    lastPeriod: { usedPercent: 41, updatedAt: NOW_MS - 7200000 },
+    windows: []
+  })
+  expect(section.pools[0]).toMatchObject({
+    pool: { count: 1, pooledUsedPercent: 100 },
+    estimate: { kind: 'limit' }
+  })
+})

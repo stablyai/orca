@@ -71,6 +71,10 @@ export class UsageReadingsStore {
     if (this.stopped || !limits || limits.status !== 'ok') {
       return false
     }
+    const slot = limits.usageMetadata?.readingAccount
+    if (slot?.runtime === 'wsl' && !slot.accountId && !explicitAccountKey) {
+      return false
+    }
     if (!this.loaded) {
       const capturedNow = nowMs ?? this.now()
       const accountKey = resolveUsageReadingAccountKey(limits, explicitAccountKey)

@@ -50,7 +50,8 @@ function resolveAccountSeries(
   const readingsId = account.readingsAccountId ?? account.id
   const normalizedKey = normalizeUsageReadingAccountKey(readingsId === 'system' ? null : readingsId)
   const seriesKey = buildUsageReadingSeriesKey(hostId, provider, normalizedKey, readingWindowKey)
-  const rawPoints: readonly UsageReadingPoint[] = readings?.series[seriesKey]?.points ?? []
+  const rawPoints: readonly UsageReadingPoint[] =
+    account.readingsAccountId === null ? [] : (readings?.series[seriesKey]?.points ?? [])
   const stored: SeriesPoint[] = []
   let before: SeriesPoint | null = null
   for (const [tSec, used, resetsAtSec] of rawPoints) {

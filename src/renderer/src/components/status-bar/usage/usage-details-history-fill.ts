@@ -10,7 +10,7 @@ import {
   sanitizeUsageReadingKeySegment,
   type UsageReadingsSnapshot
 } from '#shared/agent-usage/rate-limits/usage-readings-types'
-import type { UsageDetailsAccountRow } from './usage-details-model'
+import type { DashboardLimits, UsageDetailsAccountRow } from './usage-details-model'
 import { getUsageRosterRowState } from './usage-roster-row-state'
 
 /** When history stands in for a finished failed read, keep the live reason (e.g. "Updates when Claude runs"). */
@@ -82,7 +82,7 @@ export function hydrateLimitsFromReadings(
   hostId: string,
   readings: UsageReadingsSnapshot | null,
   nowMs: number
-): ProviderRateLimits | null {
+): DashboardLimits | null {
   if (!readings) {
     return null
   }
@@ -97,6 +97,8 @@ export function hydrateLimitsFromReadings(
   let fableWeekly: RateLimitWindow | null = null
   let monthly: RateLimitWindow | null = null
   const buckets: RateLimitBucket[] = []
+  const recordedAt = new Map<string, number>()
+  let lastPeriod: UsageDetailsAccountRow['lastPeriod']
   let latestSec = 0
 
   for (const [key, entry] of Object.entries(readings.series)) {
@@ -116,8 +118,12 @@ export function hydrateLimitsFromReadings(
     const [tSec, usedPercent, resetsAtSec] = last
     // A window that has already reset no longer describes the account's usage.
     if (resetsAtSec !== null && resetsAtSec * 1000 <= nowMs) {
+      if (!lastPeriod || tSec * 1000 > lastPeriod.updatedAt) {
+        lastPeriod = { usedPercent, updatedAt: tSec * 1000 }
+      }
       continue
     }
+    recordedAt.set(parsed.windowKey, tSec * 1000)
     if (tSec > latestSec) {
       latestSec = tSec
     }
@@ -140,7 +146,8 @@ export function hydrateLimitsFromReadings(
     }
   }
 
-  if (latestSec === 0) {
+  const updatedAt = latestSec * 1000 || lastPeriod?.updatedAt
+  if (!updatedAt) {
     return null
   }
   return {
@@ -151,7 +158,9 @@ export function hydrateLimitsFromReadings(
     ...(fableWeekly ? { fableWeekly } : {}),
     ...(monthly ? { monthly } : {}),
     ...(buckets.length > 0 ? { buckets } : {}),
-    updatedAt: latestSec * 1000,
+    updatedAt,
+    recordedAt,
+    lastPeriod,
     error: null
   }
 }
