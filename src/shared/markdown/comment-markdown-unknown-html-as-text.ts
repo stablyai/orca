@@ -89,9 +89,9 @@ function replaceUnknownHtml(parent: MarkdownNode, allowedTagNames: ReadonlySet<s
       const text: MarkdownNode = { type: 'text', value: child.value }
       children[index] = isPhrasingParent ? text : { type: 'paragraph', children: [text] }
     } else if (kind === 'mixed') {
-      // Escape unknown tags only so allowed HTML/comments in mixed blocks retain their rendering.
+      // Escape text-rendered tags so allowed HTML and comments in mixed blocks keep rendering.
       child.value = child.value.replace(HTML_TAG_NAME_PATTERN, (match, name?: string) =>
-        isUnknownTag(name, allowedTagNames) ? escapeHtmlText(match) : match
+        tagRendersAsText(match, name, allowedTagNames) ? escapeHtmlText(match) : match
       )
     }
   }
