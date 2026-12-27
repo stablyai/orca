@@ -209,10 +209,8 @@ export class CodexAccountSelection {
         effectiveTarget?.runtime === 'wsl' ? nextSelection.host : accountId,
       activeCodexManagedAccountIdsByRuntime: nextSelection
     }
-    const incoming =
-      beforeCommit && accountId
-        ? this.dependencies.rateLimits.inactiveReading('codex', this.requireAccount(accountId))
-        : null
+    const login = beforeCommit && accountId ? this.requireAccount(accountId) : null
+    const incoming = login && this.dependencies.rateLimits.inactiveReading('codex', login)
     this.saveSettings(patch)
     try {
       await this.dependencies.configMirror.safeSyncToManagedHomes()
@@ -224,12 +222,16 @@ export class CodexAccountSelection {
         this.dependencies.lifecycle.onHostSystemDefaultSelected?.()
       }
     } finally {
+      // A folder signed in to another login during the sync has a relabeled row.
+      const sameLogin = this.dependencies.store
+        .getSettings()
+        .codexManagedAccounts.some((a) => a.id === accountId && a.updatedAt === login?.updatedAt)
       // The saved selection stands even if sync throws; its usage must not stay the old account's.
       // Keep System default's last reading on its row, as an outgoing saved account's is kept.
       this.startQuotaRefresh(
         outgoingAccountId ?? hostSystemDefaultUsageId('codex', effectiveTarget),
         effectiveTarget,
-        beforeCommit ? { skipFetch: true, incoming } : undefined
+        beforeCommit ? { skipFetch: true, incoming: sameLogin ? incoming : null } : undefined
       )
     }
     return this.snapshot()

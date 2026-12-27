@@ -306,31 +306,42 @@ it.each(['claude', 'codex'] as const)(
   }
 )
 
-it("drops a Codex account's usage once its folder holds another login", async () => {
-  const t = await createRenewalRig('codex', ['a', 'b'], 'a', {})
-  try {
-    vi.spyOn(Date, 'now').mockReturnValue(NOW)
-    t.readInactive('b', 40, NOW + HOUR)
-    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: only host listing and selection run.
-    const selection = new CodexAccountSelection({
-      store: { getSettings: t.settings, updateSettings: t.updateSettings },
-      rateLimits: t.rateLimits,
-      lifecycle: {},
-      configMirror: { safeSyncToManagedHomes: async () => {} },
-      runtimeHome: { syncForCurrentSelection: () => {} },
-      readIdentityFromHostHome: (_home: string, id: string) =>
-        id === 'b'
-          ? { providerAccountId: 'other', email: 'other@example.test' }
-          : { providerAccountId: id, email: `${id}@example.test` },
-      resolveSystemDefault: async () => null
-    } as unknown as ConstructorParameters<typeof CodexAccountSelection>[0])
-    await selection.list()
-    await selection.select('b', undefined, () => {})
-    expect(t.rateLimits.usageReading('codex')).toBeNull()
-  } finally {
-    await t.dispose()
+it.each(['before', 'during'])(
+  "drops a Codex account's usage once its folder holds another login (%s the switch)",
+  async (when) => {
+    const t = await createRenewalRig('codex', ['a', 'b'], 'a', {})
+    try {
+      vi.spyOn(Date, 'now').mockReturnValue(NOW)
+      t.readInactive('b', 40, NOW + HOUR, NOW)
+      let replaced = when === 'before'
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: only host listing and selection run.
+      const selection: CodexAccountSelection = new CodexAccountSelection({
+        store: { getSettings: t.settings, updateSettings: t.updateSettings },
+        rateLimits: t.rateLimits,
+        lifecycle: {},
+        configMirror: {
+          safeSyncToManagedHomes: async () => {
+            if (!replaced) {
+              replaced = true
+              await selection.list()
+            }
+          }
+        },
+        runtimeHome: { syncForCurrentSelection: () => {} },
+        readIdentityFromHostHome: (_home: string, id: string) =>
+          id === 'b' && replaced
+            ? { providerAccountId: 'other', email: 'other@example.test' }
+            : { providerAccountId: id, email: `${id}@example.test` },
+        resolveSystemDefault: async () => null
+      } as unknown as ConstructorParameters<typeof CodexAccountSelection>[0])
+      await selection.list()
+      await selection.select('b', undefined, () => {})
+      expect(t.rateLimits.usageReading('codex')).toBeNull()
+    } finally {
+      await t.dispose()
+    }
   }
-})
+)
 
 it("drops a Codex reading still running when its folder's login changes", async () => {
   const t = await createRenewalRig('codex', ['a', 'b'], 'a', {})
