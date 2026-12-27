@@ -1,37 +1,12 @@
 [
-  {
-    "name": "mm-guard",
-    "sha": "677de97b06f82ea5d826dae220777ef12c41bc0a",
-    "plain": true
-  },
-  {
-    "name": "mm-guard-main",
-    "sha": "a5433bbcb8aad2a6eb0a56ccc5b27ab3d12215e5",
-    "plain": true
-  },
-  {
-    "name": "mm-mixed",
-    "sha": "677de97b06f82ea5d826dae220777ef12c41bc0a",
-    "plain": true
-  },
-  {
-    "name": "mm-off",
-    "sha": "677de97b06f82ea5d826dae220777ef12c41bc0a",
-    "plain": true
-  },
-  {
-    "name": "mm-bothplain",
-    "sha": "677de97b06f82ea5d826dae220777ef12c41bc0a",
-    "plain": true
-  },
-  {
-    "name": "mm-bothfail",
-    "sha": "677de97b06f82ea5d826dae220777ef12c41bc0a",
-    "plain": true
-  },
-  {
-    "name": "mm-rootmixed",
-    "sha": "677de97b06f82ea5d826dae220777ef12c41bc0a",
-    "plain": true
-  }
+    {
+        "name": "agent-homes-fix",
+        "sha": "7192373503beb6b9dabd428452622cfee26a4519",
+        "plain": true
+    },
+    {
+        "name": "agent-homes-main",
+        "sha": "d8f38ced90fac2c55af6ff963c508f3089d3099d",
+        "plain": true
+    }
 ]
