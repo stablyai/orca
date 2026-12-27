@@ -9020,7 +9020,8 @@
               "unstoppedPtyLive": "Este espacio de trabajo todavía tiene terminales en ejecución, por lo que Orca se detuvo antes de eliminar cualquier archivo. Forzar eliminación los matará y descartará cualquier trabajo no comprometido que tengan.",
               "runningAgentSession": "Orca no pudo confirmar que todas las sesiones de agente de este espacio de trabajo se hayan cerrado. Usa Forzar eliminación para eliminarlo de todos modos.",
               "runningAgentSessionLive": "Este espacio de trabajo todavía tiene sesiones de agente en ejecución que Orca no pudo cerrar. Forzar eliminación descartará cualquier trabajo que mantengan.",
-              "submodules": "Este espacio de trabajo contiene submódulos, por lo que Git solo lo elimina con Forzar eliminación. Esta opción también elimina de forma permanente todo lo que nunca se haya subido en esos submódulos: commits, ramas locales y stashes."
+              "submodules": "Este espacio de trabajo contiene submódulos, por lo que Git solo lo elimina con Forzar eliminación. Esta opción también elimina de forma permanente todo lo que nunca se haya subido en esos submódulos: commits, ramas locales y stashes.",
+              "unchecked": "Orca no pudo comprobar si este espacio de trabajo tiene cambios sin confirmar o submódulos. Forzar eliminación borra de forma permanente todo lo que hay en su carpeta, incluidos los cambios sin confirmar y el trabajo de los submódulos que nunca se envió."
             },
             "failure": {
               "archive": {
@@ -29712,7 +29713,8 @@
       "lockedWithReason": "Bloqueado por Git ({{reason}}). Ejecuta git worktree unlock <worktree-path> y vuelve a intentarlo.",
       "lockedNoReason": "Bloqueado por Git. Ejecuta git worktree unlock <worktree-path> y vuelve a intentarlo.",
       "reason": {
-        "submodulesNoForce": "Este espacio de trabajo tiene submódulos."
+        "submodulesNoForce": "Este espacio de trabajo tiene submódulos.",
+        "uncheckedNoForce": "Orca no pudo comprobar si este espacio de trabajo tiene cambios sin confirmar o submódulos."
       },
       "notCheckedCount": "{{count}} sin comprobar",
       "notDeletedChildrenChanged": "Espacio de trabajo no eliminado: sus espacios de trabajo hijos cambiaron mientras esto estaba abierto. Inténtalo de nuevo.",
