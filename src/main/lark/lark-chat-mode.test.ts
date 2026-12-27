@@ -90,51 +90,51 @@ type RestStubOverrides = {
 }
 
 function makeRestStub(ops: string[], overrides: RestStubOverrides = {}): LarkRestClient {
+  const defaultMsg = (id: string) => [
+    {
+      messageId: id,
+      chatId: 'oc_grp',
+      senderId: 'ou_owner',
+      senderType: 'user',
+      msgType: 'text',
+      content: JSON.stringify({ text: 'quoted context' })
+    }
+  ]
   const stub = {
     authedGet: async () => ({ data: { chat_mode: 'group', group_message_type: 'chat' } }),
-    getMessage:
-      overrides.getMessage ??
-      (async (id: string) => [
-        {
-          messageId: id,
-          chatId: 'oc_grp',
-          senderId: 'ou_owner',
-          senderType: 'user',
-          msgType: 'text',
-          content: JSON.stringify({ text: 'quoted context' })
-        }
-      ]),
+    getMessage: overrides.getMessage ?? (async (id: string) => defaultMsg(id)),
     addReaction:
       overrides.addReaction ??
-      (async (messageId: string) => {
-        ops.push(`react:${messageId}`)
-        return { reactionId: 'rx_1' }
-      }),
-    deleteReaction: async (messageId: string) => {
-      ops.push(`delReact:${messageId}`)
-    },
-    deleteMessage: async (messageId: string) => {
-      ops.push(`delMsg:${messageId}`)
-    },
+      (async (id: string) => (ops.push(`react:${id}`), { reactionId: 'rx_1' })),
+    deleteReaction: async (id: string) => void ops.push(`delReact:${id}`),
+    deleteMessage: async (id: string) => void ops.push(`delMsg:${id}`),
     replyMessage:
       overrides.replyMessage ??
-      (async (input: { messageId: string; replyInThread?: boolean }) => {
-        ops.push(`reply:${input.messageId}:t=${String(input.replyInThread)}`)
-        return { messageId: `om_status_${input.messageId}`, threadId: `omt_${input.messageId}` }
+      (async ({ messageId, replyInThread }: { messageId: string; replyInThread?: boolean }) => {
+        ops.push(`reply:${messageId}:t=${String(replyInThread)}`)
+        return { messageId: `om_status_${messageId}`, threadId: `omt_${messageId}` }
       }),
-    sendMessage: async () => {
-      ops.push('send')
-      return { messageId: 'om_sent_1' }
-    },
-    patchMessage: async () => {
-      ops.push('patch')
-    },
-    patchCardMessage: async (messageId: string) => {
-      ops.push(`patchCard:${messageId}`)
-    }
+    sendMessage: async () => (ops.push('send'), { messageId: 'om_sent_1' }),
+    patchMessage: async () => void ops.push('patch'),
+    patchCardMessage: async (id: string) => void ops.push(`patchCard:${id}`)
   }
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: test stub implements only the LarkRestClient methods exercised by LarkBridge dispatch.
   return stub as never
+}
+
+function deferredQuote(messageId: string, chatId: string, text: string) {
+  const gate = Promise.withResolvers<unknown[]>()
+  const payload = [
+    {
+      messageId,
+      chatId,
+      senderId: 'ou_owner',
+      senderType: 'user',
+      msgType: 'text',
+      content: JSON.stringify({ text })
+    }
+  ]
+  return { getMessage: () => gate.promise, release: () => gate.resolve(payload) }
 }
 
 function makeSeamStub(onAccept: (id: string) => void): ExternalConversationSeam {
@@ -231,23 +231,34 @@ describe('LarkChatModeCache and bounded regex chat-mode retries', () => {
     let currentApp = makeApp({ installationId: 'inst_1' })
     const bot = makeBot()
     const routed: LarkRoutedMessage[] = []
+    const unasked: (string | undefined)[] = []
 
+    const oldLookupEntered = Promise.withResolvers<void>()
     let resolveOldLookup!: (value: LarkRawRecord) => void
     let rejectOldLookup!: (err: unknown) => void
     let oldLookupCalls = 0
     const client1: LarkChatModeClient = {
       authedGet: () => {
         oldLookupCalls += 1
+        if (oldLookupCalls === 1) {
+          oldLookupEntered.resolve()
+        }
         return new Promise<LarkRawRecord>((resolve, reject) => {
           resolveOldLookup = resolve
           rejectOldLookup = reject
         })
       }
     }
+    const newLookupEntered = Promise.withResolvers<void>()
+    const releaseNewLookup = Promise.withResolvers<LarkRawRecord>()
     let client2Calls = 0
     const client2: LarkChatModeClient = {
       authedGet: async () => {
         client2Calls += 1
+        if (client2Calls === 1) {
+          newLookupEntered.resolve()
+          return releaseNewLookup.promise
+        }
         return { data: { chat_mode: 'group', group_message_type: 'chat' } }
       }
     }
@@ -260,6 +271,7 @@ describe('LarkChatModeCache and bounded regex chat-mode retries', () => {
       getClient: (id) => (id === APP_A ? activeClient : null),
       chatModeRetryDelaysMs: [1, 1],
       onAuthorizedMessage: async (msg) => void routed.push(msg),
+      onUnaskedMessage: async (heard) => void unasked.push(heard.app.installationId),
       sendNotice: async () => true,
       now: () => NOW
     })
@@ -267,28 +279,47 @@ describe('LarkChatModeCache and bounded regex chat-mode retries', () => {
     // Connection 1 starts handling om_rebind while its chat-mode lookup hangs.
     expect(stateStore.markMessageSeen(APP_A, 'om_rebind', NOW)).toBe(true)
     const oldHandle = router.handleMessage(makeGroupMessage('om_rebind'))
-    await Promise.resolve()
+    await oldLookupEntered.promise
     expect(oldLookupCalls).toBe(1)
 
-    // Teardown + reconnect as installation 2 with client2; successor marks om_rebind seen and handles it.
+    // Teardown + reconnect as installation 2 with client2; clearAppMemory must clear starting so inst_2 is not blocked.
     router.clearAppMemory(APP_A)
     stateStore.purgeApp(APP_A)
     currentApp = makeApp({ installationId: 'inst_2' })
     activeClient = client2
 
     expect(stateStore.markMessageSeen(APP_A, 'om_rebind', NOW + 100)).toBe(true)
-    await router.handleMessage(makeGroupMessage('om_rebind'))
-    expect(routed).toHaveLength(1)
-    expect(routed[0]?.app.installationId).toBe('inst_2')
+    const newHandle = router.handleMessage(makeGroupMessage('om_rebind'))
+    await newLookupEntered.promise
     expect(client2Calls).toBe(1)
 
-    // Old lookup settles late with a transient error: must NOT retry, must NOT wake, and must NOT release inst_2's seen mark.
+    // Old lookup settles late while inst_2 is still in-flight: must NOT retry, wake, fire unasked,
+    // release inst_2's seen mark, OR delete inst_2's active starting entry.
     rejectOldLookup(make503())
     await oldHandle
-    expect(routed).toHaveLength(1)
+    expect(routed).toHaveLength(0)
+    expect(unasked).toEqual([])
     expect(oldLookupCalls).toBe(1)
-    expect(client2Calls).toBe(1)
     expect(stateStore.markMessageSeen(APP_A, 'om_rebind', NOW + 200)).toBe(false)
+
+    // A reply referencing om_rebind on inst_2 must still wait behind inst_2's active starting entry.
+    const replyHandle = router.handleMessage({
+      ...makeGroupMessage('om_rebind_reply', '@_user_1 follow up'),
+      rootId: 'om_rebind',
+      mentions: [{ key: '@_user_1', openId: 'ou_bot_1', name: 'Scout' }]
+    })
+    await new Promise<void>((resolve) => setTimeout(resolve, 0))
+    expect(routed).toHaveLength(0)
+
+    releaseNewLookup.resolve({ data: { chat_mode: 'group', group_message_type: 'chat' } })
+    await Promise.all([newHandle, replyHandle])
+    expect(routed.map((m) => [m.app.installationId, m.event.messageId])).toEqual([
+      ['inst_2', 'om_rebind'],
+      ['inst_2', 'om_rebind_reply']
+    ])
+    expect(unasked).toEqual([])
+    expect(client2Calls).toBe(1)
+    expect(stateStore.markMessageSeen(APP_A, 'om_rebind', NOW + 300)).toBe(false)
 
     // Separately verify WeakMap client isolation even when clearApp was not called before swapping clients.
     const cache = new LarkChatModeCache()
@@ -571,25 +602,10 @@ describe('LarkChatModeCache and bounded regex chat-mode retries', () => {
     let currentApp = makeApp({ installationId: 'inst_1', botId: bot1.id })
 
     // 1) Same-installation client refresh during prepareLarkDispatchInput must NOT drop DM or @mention!
-    let releaseQuoted!: () => void
+    const dmQuote = deferredQuote('om_parent_dm', 'oc_dm_1', 'earlier')
     const oldOps: string[] = []
     const refreshedOps: string[] = []
-    const oldClient = makeRestStub(oldOps, {
-      getMessage: () =>
-        new Promise<unknown[]>((resolve) => {
-          releaseQuoted = () =>
-            resolve([
-              {
-                messageId: 'om_parent_dm',
-                chatId: 'oc_dm_1',
-                senderId: 'ou_owner',
-                senderType: 'user',
-                msgType: 'text',
-                content: JSON.stringify({ text: 'earlier' })
-              }
-            ])
-        })
-    })
+    const oldClient = makeRestStub(oldOps, { getMessage: dmQuote.getMessage })
     const refreshedClient = makeRestStub(refreshedOps)
     let activeClient: LarkRestClient | null = oldClient
     const seamAccepted: string[] = []
@@ -634,29 +650,14 @@ describe('LarkChatModeCache and bounded regex chat-mode retries', () => {
     await new Promise<void>((resolve) => setTimeout(resolve, 0))
     // Refresh REST client under the SAME installationId (e.g. credential re-save).
     activeClient = refreshedClient
-    releaseQuoted()
+    dmQuote.release()
     await dmPending
     expect(seamAccepted).toEqual(['om_dm_refresh'])
     expect(refreshedOps.some((op) => op.startsWith('react:om_dm_refresh'))).toBe(true)
 
     // Same-installation client refresh during a group @mention must also continue on refreshed client.
-    let releaseAtQuote!: () => void
-    const atOldClient = makeRestStub([], {
-      getMessage: () =>
-        new Promise<unknown[]>((resolve) => {
-          releaseAtQuote = () =>
-            resolve([
-              {
-                messageId: 'om_parent_at',
-                chatId: 'oc_grp',
-                senderId: 'ou_owner',
-                senderType: 'user',
-                msgType: 'text',
-                content: JSON.stringify({ text: 'earlier group msg' })
-              }
-            ])
-        })
-    })
+    const atQuote = deferredQuote('om_parent_at', 'oc_grp', 'earlier group msg')
+    const atOldClient = makeRestStub([], { getMessage: atQuote.getMessage })
     const atRefreshedOps: string[] = []
     const atRefreshedClient = makeRestStub(atRefreshedOps)
     activeClient = atOldClient
@@ -674,7 +675,7 @@ describe('LarkChatModeCache and bounded regex chat-mode retries', () => {
     })
     await new Promise<void>((resolve) => setTimeout(resolve, 0))
     activeClient = atRefreshedClient
-    releaseAtQuote()
+    atQuote.release()
     await atPending
     expect(seamAccepted).toEqual(['om_dm_refresh', 'om_at_refresh'])
     expect(atRefreshedOps.some((op) => op.startsWith('reply:om_at_refresh'))).toBe(true)
@@ -713,23 +714,8 @@ describe('LarkChatModeCache and bounded regex chat-mode retries', () => {
 
     // 3) Disabling regex rule while prepareLarkDispatchInput is pending prevents visible reaction/card.
     const revokedOps: string[] = []
-    let releaseRevokedQuote!: () => void
-    const revokedClient = makeRestStub(revokedOps, {
-      getMessage: () =>
-        new Promise<unknown[]>((resolve) => {
-          releaseRevokedQuote = () =>
-            resolve([
-              {
-                messageId: 'om_parent_rx',
-                chatId: 'oc_grp',
-                senderId: 'ou_owner',
-                senderType: 'user',
-                msgType: 'text',
-                content: JSON.stringify({ text: 'parent' })
-              }
-            ])
-        })
-    })
+    const revokedQuote = deferredQuote('om_parent_rx', 'oc_grp', 'parent')
+    const revokedClient = makeRestStub(revokedOps, { getMessage: revokedQuote.getMessage })
     bot1 = makeBot({ id: 'bot_1', name: 'Scout 1' })
     currentApp = makeApp({ installationId: 'inst_revoke', botId: bot1.id })
     activeClient = revokedClient
@@ -742,7 +728,7 @@ describe('LarkChatModeCache and bounded regex chat-mode retries', () => {
       ...bot1,
       larkGroupRegexTriggers: [{ ...bot1.larkGroupRegexTriggers![0]!, enabled: false }]
     }
-    releaseRevokedQuote()
+    revokedQuote.release()
     await revokedPending
     expect(revokedOps).toEqual([])
     expect(seamAccepted).toEqual(['om_dm_refresh', 'om_at_refresh'])

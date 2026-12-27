@@ -69,6 +69,11 @@ export class LarkRouter {
         this.topicQueues.delete(key)
       }
     }
+    for (const key of this.starting.keys()) {
+      if (key.startsWith(prefix)) {
+        this.starting.delete(key)
+      }
+    }
     this.promptCards.clear(prefix)
   }
 
@@ -234,8 +239,19 @@ export class LarkRouter {
       return
     }
     if (decision.kind !== 'admit') {
-      if (decision.kind === 'ignore' && !decision.muted && isGroup && !mentionedBot) {
-        await this.passOnUnasked(app, bot, event, text, attachments.length > 0)
+      const current = larkConnectionNow(this.deps, live.app)
+      if (
+        decision.kind === 'ignore' &&
+        !decision.muted &&
+        isGroup &&
+        current &&
+        current.bot.id === live.bot.id &&
+        !mentionsApp(current.app, event) &&
+        !author.fromBot &&
+        !event.writtenFor &&
+        !this.admission.isIgnoredSender(author, current.app.botOpenId)
+      ) {
+        await this.passOnUnasked(current.app, current.bot, event, text, attachments.length > 0)
       }
       return
     }

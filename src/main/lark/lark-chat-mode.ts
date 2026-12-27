@@ -171,12 +171,20 @@ export async function resolveLarkGroupRegexTrigger(input: LarkGroupRegexResolveI
       author.id,
       text!
     )
-    if (!confirmed) {
-      return null
+    if (confirmed) {
+      ;({ app, bot } = confirmed)
+      mentionedBot = false
+      regexTriggered = true
+    } else {
+      const latest = larkConnectionNow(deps, receivedBy)
+      if (!latest) {
+        return null
+      }
+      ;({ app, bot } = latest)
+      mentionedBot = Boolean(
+        app.botOpenId && event.mentions.some((m) => m.openId === app.botOpenId)
+      )
     }
-    ;({ app, bot } = confirmed)
-    mentionedBot = false
-    regexTriggered = true
   }
   const muteThreadId = isGroup ? (thread?.threadId ?? event.threadId ?? event.rootId) : undefined
   return {
