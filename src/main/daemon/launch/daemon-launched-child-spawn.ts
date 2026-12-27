@@ -21,6 +21,7 @@ import {
 } from '#shared/runtime/orcad-internal-child'
 import { removeChromiumDisabledSessionBus } from '../../pty/shell-startup/chromium-session-bus-env'
 import { removeOrcaVirtualDisplayEnv } from '#shared/agent-launch/startup/parent-agent-session-env'
+import { setBunAotHelperSwitch } from '../../bun-runtime/bun-aot-runtime-health'
 import { hostMallocTunablesDaemonEnv } from '../../memory/host-malloc-tunables'
 import {
   appImageDaemonIdentityPath,
@@ -185,6 +186,12 @@ function resolveEffectiveDesktopAotDaemonRuntime(options: DaemonAotRuntimeOption
   }
   // Never run a detached Windows daemon directly from the NSIS install tree.
   if (isWindowsBundledInstallTreeAotPath(desktopAotRuntime)) {
+    if (resolveOrcaInternalChildName(options.forkEntryPath) === 'daemon-entry') {
+      setBunAotHelperSwitch(
+        resolveTerminalDaemonJitRuntimePath(options.forkEntryPath) ? 'jit_daemon' : 'daemon',
+        'no_binary'
+      )
+    }
     return null
   }
   return desktopAotRuntime

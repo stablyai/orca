@@ -13,6 +13,7 @@ import {
   recheckPinnedDaemonVersions
 } from '../../executable-host/windows/daemon-host-pinned-versions'
 import { pruneOldDaemonHosts } from '../../executable-host/windows/daemon-host-prune'
+import { prepareNextTerminalDaemonRuntime } from '../../launch/daemon-aot-runtime-relocation'
 import { releaseDaemonAdoptionLease } from '../../launch/daemon-endpoint-adoption'
 import {
   adoptRetainedRelay,
@@ -153,6 +154,7 @@ export async function initDaemonPtyProvider(
       void pruneOldDaemonHosts(collectPinnedDaemonVersions(runtimeDir), () =>
         recheckPinnedDaemonVersions(runtimeDir)
       )
+      void prepareNextTerminalDaemonRuntime()
       handle = newSpawner.getHandle()
       logDaemonMilestone('daemon-current-ready')
       if (isInstallCanceled()) {

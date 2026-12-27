@@ -1,7 +1,4 @@
-import { createHash, randomUUID } from 'node:crypto'
-import { createReadStream } from 'node:fs'
-import { copyFile, mkdir, rename, rm, stat } from 'node:fs/promises'
-import { dirname, isAbsolute, join, relative, resolve } from 'node:path'
+import { dirname, isAbsolute, relative, resolve } from 'node:path'
 import process from 'node:process'
 import { getAppEnvironment } from '#shared/app-lifecycle/app-environment'
 import {
@@ -10,9 +7,12 @@ import {
   resolveStagedHelperBunAotRuntimePath
 } from '#shared/runtime/desktop-bun-aot-runtime'
 import { resolveOrcaInternalChildName } from '#shared/runtime/orcad-internal-child'
+import {
+  findVerifiedAotRuntimeCopy,
+  prepareAotRuntimeCopy,
+  scheduleAotRuntimeCopy
+} from './daemon-aot-runtime-copy'
 import { getDaemonHostRootDir } from '../executable-host/windows/daemon-host-relocation'
-
-let cachedBundledHash: { path: string; size: number; mtimeMs: number; sha256: string } | null = null
 
 function isPathInsideDirCaseInsensitive(rootDir: string, candidatePath: string): boolean {
   const rel = relative(resolve(rootDir).toLowerCase(), resolve(candidatePath).toLowerCase())
@@ -34,34 +34,6 @@ export function isWindowsBundledInstallTreeAotPath(
     isPathInsideDirCaseInsensitive(resourcesPath, aotPath) ||
     isPathInsideDirCaseInsensitive(dirname(process.execPath), aotPath)
   )
-}
-
-function hashFileSha256(filePath: string): Promise<string> {
-  return new Promise((resolveHash, rejectHash) => {
-    const hash = createHash('sha256')
-    const stream = createReadStream(filePath)
-    stream.on('data', (chunk) => hash.update(chunk))
-    stream.on('error', rejectHash)
-    stream.on('end', () => resolveHash(hash.digest('hex')))
-  })
-}
-
-async function resolveBundledSourceSha256(
-  filePath: string,
-  size: number,
-  mtimeMs: number
-): Promise<string> {
-  if (
-    cachedBundledHash &&
-    cachedBundledHash.path === filePath &&
-    cachedBundledHash.size === size &&
-    cachedBundledHash.mtimeMs === mtimeMs
-  ) {
-    return cachedBundledHash.sha256
-  }
-  const sha256 = await hashFileSha256(filePath)
-  cachedBundledHash = { path: filePath, size, mtimeMs, sha256 }
-  return sha256
 }
 
 /** Makes the heap collect sooner; the daemon entry removes it before any terminal starts. */
@@ -97,12 +69,11 @@ export function resolveDaemonBunAotRuntimePath(forkEntryPath: string): string | 
 /**
  * Detached Windows daemons must never execute directly from inside the NSIS install directory,
  * because installer upgrades sweep/lock that tree and can kill active terminal sessions.
- * Copy the bundled binary into an immutable content-addressed path under the profile-scoped
- * local daemon-host root (`getDaemonHostRootDir()`), outside roaming AppData and the install tree.
+ * They run a verified copy under the profile-scoped local daemon-host root instead. A terminal
+ * never waits for that copy: without one this daemon runs on Node and the next one finds it ready.
  */
 export async function resolveAotDaemonExecutablePath(options: {
   forkEntryPath: string
-  userDataPath: string
   relocatedAotRuntimePath?: string
 }): Promise<string | undefined> {
   if (options.relocatedAotRuntimePath) {
@@ -115,47 +86,23 @@ export async function resolveAotDaemonExecutablePath(options: {
   if (!isWindowsBundledInstallTreeAotPath(desktopAotRuntime)) {
     return desktopAotRuntime
   }
-  try {
-    const sourceStat = await stat(desktopAotRuntime)
-    const sourceSha256 = await resolveBundledSourceSha256(
-      desktopAotRuntime,
-      sourceStat.size,
-      sourceStat.mtimeMs
-    )
-    const targetPath = join(
-      getDaemonHostRootDir(),
-      getAppEnvironment().getVersion(),
-      'bun-aot',
-      `orca-runtime-${sourceSha256.slice(0, 16)}.exe`
-    )
-    if (isWindowsBundledInstallTreeAotPath(targetPath)) {
-      return undefined
-    }
-    const existingStat = await stat(targetPath).catch(() => null)
-    if (
-      existingStat &&
-      existingStat.size === sourceStat.size &&
-      (await hashFileSha256(targetPath).catch(() => null)) === sourceSha256
-    ) {
-      return targetPath
-    }
-    await mkdir(dirname(targetPath), { recursive: true })
-    const tmpPath = `${targetPath}.relocate.${String(process.pid)}.${randomUUID().slice(0, 8)}.tmp`
-    try {
-      await copyFile(desktopAotRuntime, tmpPath)
-      // Re-hash the staged copy so a concurrent install update can never publish mismatched bytes.
-      if ((await hashFileSha256(tmpPath)) !== sourceSha256) {
-        await rm(tmpPath, { force: true }).catch(() => {})
-        return undefined
-      }
-      await rename(tmpPath, targetPath)
-      return targetPath
-    } catch {
-      await rm(tmpPath, { force: true }).catch(() => {})
-      const racedSha = await hashFileSha256(targetPath).catch(() => null)
-      return racedSha === sourceSha256 ? targetPath : undefined
-    }
-  } catch {
+  if (isWindowsBundledInstallTreeAotPath(getDaemonHostRootDir())) {
     return undefined
+  }
+  const verified = await findVerifiedAotRuntimeCopy(desktopAotRuntime)
+  if (verified) {
+    return verified
+  }
+  if (resolveOrcaInternalChildName(options.forkEntryPath) === 'daemon-relay-entry') {
+    return (await prepareAotRuntimeCopy(desktopAotRuntime)) ?? undefined
+  }
+  scheduleAotRuntimeCopy(desktopAotRuntime)
+  return undefined
+}
+
+/** After a daemon is adopted: one from before the switch or the update would otherwise leave the next without a copy. */
+export async function prepareNextTerminalDaemonRuntime(): Promise<void> {
+  if (process.platform === 'win32') {
+    await resolveAotDaemonExecutablePath({ forkEntryPath: 'daemon-entry' })
   }
 }
