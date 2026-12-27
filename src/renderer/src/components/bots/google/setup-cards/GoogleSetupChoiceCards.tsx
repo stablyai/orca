@@ -13,11 +13,12 @@ import {
   type GoogleSetupCard,
   type GoogleSetupRun
 } from '../../../../../../shared/google/google-setup-run'
-import type { GoogleServiceChoice } from '../../../../../../shared/google/google-scopes'
 import {
   googleSetupAnsweredServices,
   googleSetupChoiceChangeable,
-  googleSetupChoiceLocked
+  googleSetupChoiceLocked,
+  googleSetupServiceDraft,
+  type GoogleSetupServiceDraft
 } from '../../../../../../shared/google/google-setup-card-view'
 import { errorMessage } from '../../../../../../shared/errors/error-message'
 import { importGoogleApp } from '../google-connect-client'
@@ -241,13 +242,12 @@ export function GoogleSetupServicesCard({
   const { reopened, reopen, busy, answer } = useAnswer(bot, 'services', run)
   const answered = googleSetupAnsweredServices(run)
   const locked = googleSetupChoiceLocked(run, answered !== null, reopened)
-  const [draft, setDraft] = useNativeChatViewState<{
-    answerAt: number | undefined
-    choices: GoogleServiceChoice[]
-  } | null>(`google-setup:${run.id}:services:picked`, null, KEPT_SETUP_CHOICES)
-  // A newer answer from another device supersedes this tab's draft.
-  const answerAt = run.answers.services?.at
-  const picked = draft && draft.answerAt === answerAt ? draft.choices : (answered ?? ['gmail'])
+  const [draft, setDraft] = useNativeChatViewState<GoogleSetupServiceDraft | null>(
+    `google-setup:${run.id}:services:picked`,
+    null,
+    KEPT_SETUP_CHOICES
+  )
+  const { basedOn, choices: picked } = googleSetupServiceDraft(run, draft, ['gmail'])
   const shown = locked && answered ? answered : picked
   return (
     <div>
@@ -259,7 +259,7 @@ export function GoogleSetupServicesCard({
           <GoogleServicePicker
             target={botTarget(bot)}
             value={shown}
-            onChange={(choices) => setDraft({ answerAt, choices })}
+            onChange={(choices) => setDraft({ basedOn, choices })}
           />
         </fieldset>
         <p className="mt-2 text-2xs text-muted-foreground">

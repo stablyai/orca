@@ -7,8 +7,10 @@ import {
   googleSetupAnsweredServices,
   googleSetupChoiceChangeable,
   googleSetupProgressView,
+  googleSetupServiceDraft,
   googleSetupShownStepStatus,
-  googleSetupStepCardView
+  googleSetupStepCardView,
+  type GoogleSetupServiceDraft
 } from '../../../../../../src/shared/google/google-setup-card-view'
 import {
   GOOGLE_SETUP_MODES,
@@ -77,9 +79,8 @@ export function MobileGoogleSetupRunCard({
   const { run, blocker, botName, fontScale } = scope
   const { busy, error, answer } = useMobileGoogleSetupAnswer(scope)
   const [changing, setChanging] = useState<MobileGoogleSetupChanging | null>(null)
-  const [picked, setPicked] = useState<GoogleServiceChoice[]>(
-    () => googleSetupAnsweredServices(run) ?? FIRST_PICKS
-  )
+  const [draft, setDraft] = useState<GoogleSetupServiceDraft | null>(null)
+  const picked = googleSetupServiceDraft(run, draft, FIRST_PICKS).choices
   const sheet = useMobileNativeChatDetailsSheet()
   const { signIn, readOnlyAvailable } = useMobileGoogleSetupSignIn(scope)
   const face = mobileGoogleSetupFace(run, blocker, card, changing)
@@ -146,8 +147,7 @@ export function MobileGoogleSetupRunCard({
           bot: botName
         }),
         onPress: () => {
-          // From the latest answer, which another device may have changed.
-          setPicked(googleSetupAnsweredServices(run) ?? FIRST_PICKS)
+          setDraft(null)
           setChanging('services')
         }
       })
@@ -222,7 +222,12 @@ export function MobileGoogleSetupRunCard({
           children: (
             <MobileGoogleSetupServices
               picked={picked}
-              onChange={setPicked}
+              onChange={(update) =>
+                setDraft((current) => {
+                  const selection = googleSetupServiceDraft(run, current, FIRST_PICKS)
+                  return { ...selection, choices: update(selection.choices) }
+                })
+              }
               disabled={busy}
               readOnlyAvailable={readOnlyAvailable}
               fontScale={fontScale}

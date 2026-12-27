@@ -23,7 +23,14 @@ export function useMobileGoogleSetupSignIn({ botId, run }: MobileGoogleSetupScop
   const opener = useBotPanelOpener(botId)
   const takesPhone = useRouteCapability(BOTS_GOOGLE_PHONE_SIGN_IN_RUNTIME_CAPABILITY)
   const readOnlyAvailable = useRouteCapability(GOOGLE_GMAIL_READONLY_CAPABILITY)
-  if (!opener || !takesPhone || (!readOnlyAvailable && run.services?.includes('gmail-readonly'))) {
+  // A legacy host can leave an empty list after dropping read-only Gmail.
+  const services: GoogleServiceChoice[] = run.services ?? ['gmail']
+  if (
+    !opener ||
+    !takesPhone ||
+    !services.length ||
+    (!readOnlyAvailable && services.includes('gmail-readonly'))
+  ) {
     return { signIn: null, readOnlyAvailable }
   }
   const signIn = () =>
@@ -33,7 +40,7 @@ export function useMobileGoogleSetupSignIn({ botId, run }: MobileGoogleSetupScop
         // Setup just made this computer's app, so even a saved account signs in through it.
         ask: {
           ...(run.account ? { account: run.account } : {}),
-          services: run.services?.length ? run.services : ['gmail'],
+          services,
           currentApp: true
         },
         from: { kind: 'list' },
