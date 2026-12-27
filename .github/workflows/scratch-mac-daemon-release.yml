@@ -12,31 +12,14 @@ jobs:
   check:
     strategy:
       fail-fast: false
-      max-parallel: 6
+      max-parallel: 2
       matrix:
         include:
-          - { os: macos-15, part: 'updates 1,4,20' }
-          - { os: macos-15-intel, part: 'updates 1,4,20' }
-          - { os: macos-26, part: 'updates 1,4,20' }
-          - { os: macos-26-intel, part: 'updates 1,4,20' }
-          - { os: macos-15, part: moves }
-          - { os: macos-15-intel, part: moves }
-          - { os: macos-26, part: moves }
-          - { os: macos-26-intel, part: moves }
-          - { os: macos-15-intel, part: forks }
-          - { os: macos-26-intel, part: forks }
-          - { os: macos-15-intel, part: 'tail 1' }
-          - { os: macos-26-intel, part: 'tail 1' }
-          - { os: macos-15-intel, part: 'tail 2' }
-          - { os: macos-26-intel, part: 'tail 2' }
-          - { os: macos-15, part: uninstall }
-          - { os: macos-15-intel, part: uninstall }
-          - { os: macos-26, part: uninstall }
-          - { os: macos-26-intel, part: uninstall }
-          - { os: xcode-27, part: uninstall }
+          - { os: macos-15, part: extras }
+          - { os: macos-26-intel, part: extras }
     runs-on: ${{ matrix.os }}
     timeout-minutes: 350
-    env: { CYCLES: 10, ORCA_PROOF_ROUNDS: "${{ matrix.part == 'moves' && 10 || matrix.part == 'forks' && 16 || 12 }}" }
+    env: { CYCLES: 1, ORCA_PROOF_ROUNDS: 16, ORCA_PROOF_TAIL: coloured }
     steps:
       - uses: actions/checkout@v6
         with: { persist-credentials: false }
@@ -58,6 +41,7 @@ jobs:
           app) for p in fresh update updater updaterOld downloads; do node lab/macd/app.mjs $p || red=1; done ;;
           faults) for p in kill9 bin; do node lab/macd/app.mjs $p || red=1; done ;;
           sigterm | young) node lab/macd/app.mjs ${{ matrix.part }} || red=1 ;;
+          extras) for p in uninstallAll noDaemon; do node lab/macd/more.mjs $p || red=1; done ;;
           updates* | uninstall) node lab/macd/more.mjs ${{ matrix.part }} || red=1 ;;
           *) node lab/macd/run.mjs ${{ matrix.part }} || red=1 ;; esac; exit $red
       - if: always()

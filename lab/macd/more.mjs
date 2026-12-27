@@ -41,6 +41,7 @@ import {
   term,
   download,
   forget,
+  restart,
   failures
 } from './mac-app.mjs'
 const OLD = '1.4.323',
@@ -385,12 +386,146 @@ async function uninstall() {
     await stopEverything()
   }
 }
+const CLAUDE = join(HOME, '.claude/settings.json'),
+  CLI = '/usr/local/bin/orca'
+const text = (f) => (existsSync(f) ? readFileSync(f, 'utf8') : '')
+async function uninstallAll() {
+  await save(NEW)
+  sh('sudo mkdir -p /usr/local/bin; sudo chown $(id -un) /usr/local/bin')
+  if (sh('test -w /usr/local/bin && echo yes') !== 'yes' || existsSync('/usr/local/bin/claude')) {
+    verdict(false, 'the runner lets the command be installed without a password')
+    return
+  }
+  writeFileSync('/usr/local/bin/claude', '#!/bin/sh\necho "2.1.0 (Claude Code)"\n', { mode: 0o755 })
+  for (const runtime of ['node', 'bun']) {
+    mkdirSync(join(HOME, '.claude'), { recursive: true })
+    const own = {
+      includeCoAuthoredBy: false,
+      hooks: { Stop: [{ hooks: [{ type: 'command', command: '/usr/bin/true my-own-hook' }] }] }
+    }
+    writeFileSync(CLAUDE, JSON.stringify(own, null, 2))
+    const { list } = await serve(runtime)
+    for (const on of [false, true]) {
+      await page(`window.api.settings.set({ agentStatusHooksEnabled: ${on} })`)
+      await delay(3000)
+    }
+    const hooked = await until(() => /orca/i.test(text(CLAUDE)), 60_000)
+    verdict(hooked, `${runtime}: the app installs its agent hooks`, text(CLAUDE).slice(0, 300))
+    const cliState = await page('window.api.cli.install()', 60_000)
+    verdict(
+      cliState.value?.state === 'installed' && existsSync(CLI),
+      `${runtime}: the app installs its command`,
+      JSON.stringify(cliState).slice(0, 300)
+    )
+    verdict(!sh('/usr/bin/pgrep -x osascript'), `${runtime}: nothing asks for a password`)
+    const plan = (await page('window.api.orcaUninstall.getPlan()')).value
+    say(`${runtime} plan: ${JSON.stringify(plan).slice(0, 1500)}`)
+    verdict(
+      plan?.agents.some((a) => a.agent === 'claude') && plan.cliCommand && plan.hookScripts,
+      `${runtime}: the plan names the hooks, their scripts and the command`
+    )
+    const r = await page(
+      `window.api.orcaUninstall.commitPlan(${JSON.stringify(plan?.planId)}, () => {})`
+    )
+    say(`${runtime} result: ${JSON.stringify(r).slice(0, 1500)}`)
+    const done = r.value?.plan
+    verdict(
+      r.value?.status === 'committed' &&
+        done.agents.every((a) => a.state === 'removed') &&
+        [done.cliCommand, done.hookScripts, done.terminalDaemon].every(
+          (x) => x?.state === 'removed'
+        ),
+      `${runtime}: every step ends as removed`
+    )
+    await page(`window.api.orcaUninstall.finish('quit', ${JSON.stringify(done?.planId)})`, 30_000)
+    verdict(await until(() => !appPid(), 60_000), `${runtime}: the app quits`)
+    await delay(5000)
+    let kept = {}
+    try {
+      kept = JSON.parse(text(CLAUDE))
+    } catch {}
+    verdict(
+      !/orca/i.test(text(CLAUDE)),
+      `${runtime}: no Orca text in the agent's settings`,
+      text(CLAUDE)
+    )
+    verdict(
+      JSON.stringify(kept.hooks) === JSON.stringify(own.hooks) &&
+        kept.includeCoAuthoredBy === false,
+      `${runtime}: the user's own hook and setting stay`,
+      text(CLAUDE)
+    )
+    verdict(
+      !sh(`ls -la ${CLI} 2>/dev/null`) && !existsSync(join(HOME, '.orca/agent-hooks')),
+      `${runtime}: the command and the hook scripts are gone`,
+      sh(`ls -la ${CLI} ${HOME}/.orca 2>&1`)
+    )
+    verdict(
+      !daemons().length && !jobs() && !list.some((x) => alive(x.pid)),
+      `${runtime}: no daemon, job or shell is left`
+    )
+    await stopEverything()
+  }
+}
+/** The end state of a start whose launchd job and fork both fail, seen from the app. */
+async function noDaemon() {
+  await save(NEW)
+  const breakIt = () => sh(`rm -rf "${UD}/daemon"; echo blocked > "${UD}/daemon"`)
+  for (const restored of [false, true]) {
+    const tag = restored ? 'with a restored terminal' : 'with no terminal from before'
+    if (restored) {
+      await serve('node')
+      await quit()
+      for (const d of daemons()) {
+        process.kill(exact(d.pid), 'SIGKILL')
+      }
+    } else {
+      await profile()
+      place(NEW)
+      policy(1000, true, true)
+    }
+    breakIt()
+    await open()
+    if (!restored) {
+      cli(['repo', 'add', '--path', WORK, '--json'])
+    }
+    forget()
+    const t = Date.now()
+    await term('n')
+    say(
+      `NO DAEMON ${tag}: a terminal answered after ${Date.now() - t} ms; daemons ${JSON.stringify(daemons())}; app ${appPid()}`
+    )
+    const shell = Number(got('n').split(' ')[0])
+    say(
+      `NO DAEMON ${tag}: its shell and parents: ${sh(`p=${shell}; for i in 1 2 3 4; do ps -o pid=,ppid=,comm= -p $p; p=$(ps -o ppid= -p $p | tr -d ' '); [ "\${p:-1}" -le 1 ] && break; done`).replaceAll('\n', ' < ')}`
+    )
+    say(
+      `NO DAEMON ${tag}: Manage Sessions: ${JSON.stringify(await page('window.api.pty.management.listSessions()')).slice(0, 400)}`
+    )
+    say(
+      `NO DAEMON ${tag}: log: ${sh(`grep -h 'STARTUP FAILED' "${LAB}/app-log.txt" | tail -1`).slice(0, 400)}`
+    )
+    sh(`rm -f "${UD}/daemon"`)
+    say(`NO DAEMON ${tag}: cause removed, restart: ${JSON.stringify(await restart()) ?? 'refused'}`)
+    say(
+      `NO DAEMON ${tag}: after it: daemons ${JSON.stringify(daemons())}, shell alive ${shell > 100 && alive(shell)}`
+    )
+    await term('m')
+    const last = Number(got('m').split(' ')[0])
+    const served = daemons().length
+    await quit()
+    await delay(5000)
+    say(
+      `NO DAEMON ${tag}: a terminal opened then (${served} daemons) is alive after quit: ${last > 100 && alive(last)}`
+    )
+  }
+}
 const part = process.argv[2]
 say(
   `#### more ${process.argv.slice(2).join(' ')} on macOS ${sh('sw_vers -productVersion')} ${process.arch}`
 )
 try {
-  await { updates, uninstall }[part]()
+  await { updates, uninstall, uninstallAll, noDaemon }[part]()
 } catch (e) {
   verdict(false, `${part} ended early`, e.stack)
 }

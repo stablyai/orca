@@ -17,7 +17,7 @@ def ratio(sample, kind, a, b, p):
     for rounds in sample:
         s += math.log(q([x[0] for r in rounds for x in r[a][kind]], p) / q([x[0] for r in rounds for x in r[b][kind]], p))
     return math.exp(s / len(sample))
-for kind in ('plain8MB', 'coloured8MB'):
+for kind in [k for k in ('plain8MB', 'coloured8MB') if runs[0][0]['node'].get(k)]:
     for p in (.5, .95):
         for a, b in (('node2', 'node'), ('bun', 'node')):
             d = sorted(ratio([[random.choice(r) for _ in r] for r in runs], kind, a, b, p) for _ in range(10000))

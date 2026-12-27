@@ -337,6 +337,13 @@ if (what === 'identity') {
       say(l)
     }
     if (what === 'forks') {
+      const rows = [...o.matchAll(/^\[forks\] (.*)$/gm)].map((m) => JSON.parse(m[1]))
+      const none = rows.filter((r) => r.failed)
+      verdict(
+        rows.length > 0 && !none.length,
+        `every one of ${rows.length} starts gives a daemon`,
+        none.map((r) => `${r.kind} round ${r.round}: ${r.failed} after ${r.failedMs} ms`).join('; ')
+      )
       await whoIsResponsible({ LAB, proof, app: app('1.4.324'), assets: assets(), say, verdict })
     }
   } else if (what === 'direct') {
