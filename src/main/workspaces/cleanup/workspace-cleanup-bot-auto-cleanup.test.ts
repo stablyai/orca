@@ -365,6 +365,7 @@ describe('dedicated bot worktree qualification and human-only fast path', () => 
         // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: test fixture stub provides the subset of fields exercised by this test.
         runtime: {
           parts: {
+            commands: { hostPRCache: null },
             overview: {
               getWorktreePs: async () => ({
                 truncated: false,
@@ -460,6 +461,7 @@ describe('dedicated bot worktree qualification and human-only fast path', () => 
       // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: test fixture stub provides the subset of host services exercised by cleanup.
       const runtime = {
         parts: {
+          commands: { hostPRCache: null },
           overview: { getWorktreePs: async () => ({ truncated: false, worktrees: [summary] }) }
         },
         getExistingOrchestrationDb: () => db,
@@ -676,6 +678,7 @@ describe('dedicated bot worktree qualification and human-only fast path', () => 
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the fixture supplies the host services used by cleanup.
     const runtime = {
       parts: {
+        commands: { hostPRCache: null },
         overview: { getWorktreePs: async () => ({ truncated: false, worktrees: [summary] }) }
       },
       listRepos: () => [repo],

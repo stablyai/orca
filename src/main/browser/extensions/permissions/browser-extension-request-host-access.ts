@@ -75,6 +75,7 @@ export class DnrExtensionHostAccess {
   private readonly requiredPatterns: string[]
   private compiled: CompiledHostPatterns | null = null
   private compiledAtRevision = -1
+  private compiledRequired: CompiledHostPatterns | null = null
 
   constructor(
     private readonly profileId: string,
@@ -89,12 +90,14 @@ export class DnrExtensionHostAccess {
   }
 
   // Why cached by store revision: the engine asks once per extension for every request.
-  private patternsNow(): CompiledHostPatterns {
+  private patternsNow(perRequest: boolean): CompiledHostPatterns {
     const store = getBrowserExtensionProfileStateStore()
     if (!this.compiled || this.compiledAtRevision !== store.revision) {
-      const saved = store.read(this.profileId, this.extensionId)
+      const saved = perRequest
+        ? store.readForRequest(this.profileId, this.extensionId)
+        : store.read(this.profileId, this.extensionId)
       if (!saved) {
-        return compile(this.requiredPatterns)
+        return (this.compiledRequired ??= compile(this.requiredPatterns))
       }
       this.compiled = compile([...this.requiredPatterns, ...saved.grantedOrigins])
       this.compiledAtRevision = store.revision
@@ -102,8 +105,14 @@ export class DnrExtensionHostAccess {
     return this.compiled
   }
 
-  access(url: string, initiator: string | null, tabId: number, type?: string): DnrHostAccess {
-    const patterns = this.patternsNow()
+  access(
+    url: string,
+    initiator: string | null,
+    tabId: number,
+    type?: string,
+    perRequest = false
+  ): DnrHostAccess {
+    const patterns = this.patternsNow(perRequest)
     return canExtensionAccessRequest(this.extensionId, { url, initiator, tabId, type }, (target) =>
       allows(patterns, target)
     )

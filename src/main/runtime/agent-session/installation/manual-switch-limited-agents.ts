@@ -137,7 +137,10 @@ async function stoppedTerminals(
             ) {
               return
             }
-            await runtime.terminalWorkerTurnStops.reportFailedContinuation(row, dispatch)
+            await runtime.parts.workers.terminalWorkerTurnStops.reportFailedContinuation(
+              row,
+              dispatch
+            )
           }
         }
       }

@@ -55,7 +55,12 @@ export type NativeChatPendingAttachmentChips = {
   ) => boolean
 }
 
-export type NativeChatReservedAttachment = { path: string; chipId: string }
+export type NativeChatReservedAttachment = {
+  path: string
+  chipId: string
+  /** An unconfirmed mount must upload its original UNC spelling. */
+  drive?: Promise<string | undefined>
+}
 
 /** One named pending chip per file; a path without one was refused and the composer said why. */
 export function reserveNativeChatAttachmentChips(
@@ -93,6 +98,8 @@ function pushQueuedOutcome(
   }
 }
 
+export type NativeChatUploadNoticeHandler = (notice: string, source: 'host' | 'file') => void
+
 /** Upload paired-server files behind pending chips; Send waits, and removed chips must never attach. */
 export function attachNativeChatSessionAttachmentPaths(args: {
   pending: NativeChatReservedAttachment[]
@@ -101,7 +108,7 @@ export function attachNativeChatSessionAttachmentPaths(args: {
   options?: NativeChatAttachmentFocusOptions
   isAbandoned: () => boolean
   ownerStillCurrent: () => boolean
-  setNotice: (notice: string | null) => void
+  setNotice: NativeChatUploadNoticeHandler
 }): Promise<void> {
   const { owner, ...rest } = args
   let prepOk = false
@@ -130,7 +137,7 @@ export function attachNativeChatStagedAgentPaths(args: {
   options?: NativeChatAttachmentFocusOptions
   isAbandoned: () => boolean
   ownerStillCurrent: () => boolean
-  setNotice: (notice: string | null) => void
+  setNotice: NativeChatUploadNoticeHandler
 }): Promise<void> {
   const { staging, ...rest } = args
   return attachNativeChatUploadedPaths({
@@ -165,7 +172,7 @@ async function attachNativeChatUploadedPaths(args: {
   options?: NativeChatAttachmentFocusOptions
   isAbandoned: () => boolean
   ownerStillCurrent: () => boolean
-  setNotice: (notice: string | null) => void
+  setNotice: NativeChatUploadNoticeHandler
   onRemote?: (o: 'ok' | 'catch' | RemoteUploadFailureCategory) => void
 }): Promise<void> {
   const { pending } = args
@@ -196,7 +203,7 @@ async function attachNativeChatUploadedPaths(args: {
     const result = await args.upload(pending.map(({ path }) => path))
     if (!result.ok) {
       dropAll(Boolean(args.onRemote && !args.isAbandoned() && args.ownerStillCurrent()))
-      args.setNotice(result.notice)
+      args.setNotice(result.notice, 'host')
       return
     }
     for (const { sourcePath, path, sourceIndex } of result.uploaded) {
@@ -224,7 +231,7 @@ async function attachNativeChatUploadedPaths(args: {
   }
   if (!args.ownerStillCurrent()) {
     dropAll()
-    args.setNotice(nativeChatAttachmentOwnerChangedNotice())
+    args.setNotice(nativeChatAttachmentOwnerChangedNotice(), 'host')
     return
   }
   const notAttached: { name: string; reason: string }[] = []
@@ -259,7 +266,8 @@ async function attachNativeChatUploadedPaths(args: {
       nativeChatAttachFailedNotice(
         notAttached.map(({ name }) => name),
         shared
-      )
+      ),
+      'file'
     )
   }
 }

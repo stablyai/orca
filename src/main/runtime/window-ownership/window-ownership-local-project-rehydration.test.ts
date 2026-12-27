@@ -400,7 +400,7 @@ describe('local project window move-in and move-back parked state preservation',
     const runtime = {
       windowOwnership: ownership,
       resolveWorkspaceIdentity: (key: string) => workspaceIdentityOf(LOCAL_EXECUTION_HOST_ID, key),
-      closeTerminalSurfaceFromRenderer: vi.fn(async () => {})
+      parts: { tabClose: { closeTerminalSurfaceFromRenderer: async () => {} } }
     }
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: test double supplies only the OrcaRuntimeService fields read by registerSessionHandlers.
     registerSessionHandlers(
