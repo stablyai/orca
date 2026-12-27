@@ -31,6 +31,7 @@ export const CLI_BOOLEAN_FLAGS = new Set([
   'full',
   'full-tree',
   'gone',
+  'h',
   'help',
   'if-changed',
   'inject',
