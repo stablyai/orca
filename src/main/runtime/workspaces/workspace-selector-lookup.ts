@@ -14,7 +14,6 @@ import {
 } from '#shared/execution-host/execution-host'
 import type { ScopedWorktreeReads } from './catalog/scoped-worktree-row-resolution'
 import {
-  WORKSPACE_SELECTOR_NOT_FOUND,
   selectSingleWorktreeCandidate,
   filterWorktreesByHost,
   type GitWorktreeSelectorOptions,
@@ -23,7 +22,8 @@ import {
   selectWorkspaceCandidate,
   folderCandidate,
   resolveKeyedFolderWorkspace,
-  matchFolderWorkspaceRows
+  matchFolderWorkspaceRows,
+  isWorkspaceSelectorNotFound
 } from './catalog/workspace-selector-candidates'
 import { filterOrcadWorktreesForSelector, orcadSelector } from './catalog/runtime-visible-catalog'
 import { outdateRowsMissingCheckout } from './catalog/missed-checkout-refresh'
@@ -41,6 +41,7 @@ import {
   runtimeRepoSelectorText,
   runtimeRepoSelectorHostId
 } from './catalog/runtime-repo-selector'
+import { matchTypedOrRealPath } from './catalog/local-checkout-owner'
 
 export type WorkspaceSelectorLookupHost = {
   getStore(): RuntimeStore | null
@@ -68,10 +69,21 @@ export class WorkspaceSelectorLookup {
     reads?: ScopedWorktreeReads,
     options?: GitWorktreeSelectorOptions
   ): Promise<ResolvedWorktree> {
+    return matchTypedOrRealPath(this.store, selector, requiredHostId, (typed, hostId) =>
+      this.findGitWorktree(typed, hostId, reads, options)
+    )
+  }
+
+  private async findGitWorktree(
+    selector: string,
+    requiredHostId?: ExecutionHostId,
+    reads?: ScopedWorktreeReads,
+    options?: GitWorktreeSelectorOptions
+  ): Promise<ResolvedWorktree> {
     try {
       return await this.lookUpGitWorktree(selector, requiredHostId, reads, options)
     } catch (error) {
-      if (!(error instanceof Error && error.message === WORKSPACE_SELECTOR_NOT_FOUND)) {
+      if (!isWorkspaceSelectorNotFound(error)) {
         throw error
       }
       const worktreeId = await outdateRowsMissingCheckout({
@@ -225,10 +237,19 @@ export class WorkspaceSelectorLookup {
     selector: string,
     options: WorkspaceSelectorOptions = {}
   ): Promise<WorkspaceSelectorCandidate> {
+    return matchTypedOrRealPath(this.store, selector, options.requiredHostId, (typed, hostId) =>
+      this.findWorkspace(typed, { ...options, requiredHostId: hostId })
+    )
+  }
+
+  private async findWorkspace(
+    selector: string,
+    options: WorkspaceSelectorOptions
+  ): Promise<WorkspaceSelectorCandidate> {
     const folderId = folderIdOfSelector(selector)
     const { requiredHostId } = options
     const orcad = orcadSelector(this.store, options)
-    const git = () => this.resolveGitWorktree(selector, requiredHostId, undefined, options)
+    const git = () => this.findGitWorktree(selector, requiredHostId, undefined, options)
     if (folderId === undefined && !options.matchFolders) {
       return { kind: 'worktree', worktree: await git() }
     }
@@ -301,8 +322,17 @@ export class WorkspaceSelectorLookup {
     if (!this.store) {
       throw new Error('repo_not_found')
     }
-    const matches = this.selectRepos(runtimeRepoSelectorText(selector))
-    const hostId = runtimeRepoSelectorHostId(selector)
+    return matchTypedOrRealPath(
+      this.store,
+      runtimeRepoSelectorText(selector),
+      runtimeRepoSelectorHostId(selector),
+      async (typed, hostId) => this.findRegisteredRepo(typed, hostId)
+    )
+  }
+
+  /** Matches stored paths only, never a link to one. */
+  findRegisteredRepo(selector: string, hostId?: ExecutionHostId): Repo {
+    const matches = this.selectRepos(selector)
     const candidates = hostId
       ? matches.filter((repo) => getRepoExecutionHostId(repo) === hostId)
       : matches

@@ -2,7 +2,7 @@
 // A connect whose server lacks the distro's registry id restarts it, also right after installing it.
 import { beforeEach, expect, it, vi } from 'vitest'
 import type { OrcadHostTransport } from '../../managed-server/install/orcad-host-transport'
-import { UNVERIFIABLE_ORCAD_TERMINAL_CENSUS } from '../../../shared/remote-runtime/orcad-lifecycle/orcad-terminal-census'
+import { UNVERIFIABLE_ORCAD_TERMINAL_CENSUS } from '#shared/remote-runtime/orcad-lifecycle/orcad-terminal-census'
 import type { WslDistroHolder } from '../discovery/wsl-distro-holder-types'
 import { deployAndLaunchWslOrcad } from './wsl-orcad-deploy'
 import type { readWslOrcadIncumbent } from './wsl-orcad-incumbent'
@@ -16,7 +16,7 @@ const guest = vi.hoisted((): { active: string | null; serverId: string | null; s
   stops: 0
 }))
 
-vi.mock('../../../shared/app-lifecycle/app-environment', () => ({
+vi.mock('#shared/app-lifecycle/app-environment', () => ({
   getAppEnvironment: () => ({ getVersion: () => '1.0.0', getPath: () => '/tmp/orca-user-data' })
 }))
 vi.mock('./wsl-orcad-held-context', () => ({
@@ -88,7 +88,7 @@ vi.mock('../../managed-server/activation/orcad-active-readiness', async (origina
 vi.mock('../../managed-server/install/orcad-remote-runtime-control', async (original) => ({
   ...(await original<object>()),
   execOrcadRemote: async () => {
-    const end = '\n__ORCA_WSL_ACTIVE_PROBE_END__\n'
+    const end = '\n__ORCA_ACTIVE_PROBE_END__\n'
     const id = guest.serverId ? `ORCA_WSL_DISTRO_GUID=${guest.serverId}\n` : ''
     return `LIVE${end}{}${end}77\n__ORCA_WSL_HOST_LAUNCH__\n${id}`
   }

@@ -1,7 +1,7 @@
 import {
   forEachWithConcurrency,
   mapSettledWithConcurrency
-} from '../../../../shared/concurrency/map-with-concurrency'
+} from '#shared/concurrency/map-with-concurrency'
 import { scanCodexLeaseProcesses } from './codex-shared-lease-process-scan'
 import type { CodexAppServerConnection } from '../codex-app-server-connection-types'
 import { isCodexAppServerUnsupportedError } from '../codex-app-server-session'

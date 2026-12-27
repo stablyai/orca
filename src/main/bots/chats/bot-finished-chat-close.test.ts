@@ -107,7 +107,7 @@ describe('closeFinishedBotChat', () => {
         }),
       chatTabPeople: (id: string) => tabPeople.get(id) ?? ['owner'],
       chatTabPersonOf: () => 'owner' as const,
-      closeChatTabs: async () => ({ hostList: true }),
+      parts: { tabClose: { closeChatTabs: async () => ({ hostList: true }) } },
       captureStructuredAgentSessionPresentation: () => ({ raw: null, saved: [] }),
       currentLocalStructuredSessionPresentation: () => null,
       retireStructuredAgentSessionTabFromSnapshot: vi.fn(),

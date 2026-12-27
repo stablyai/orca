@@ -1,13 +1,13 @@
 import { JOURNAL_STOP_EVENT_ITEM_ID } from '../context-epochs/journal-stop-and-resume-rows'
 import type Database from '../../../sqlite/sync-database'
-import { agentJournalItemKey } from '../../../../shared/agent-session/journal/agent-session-journal-item-key'
-import { isBotGroupMemberSession } from '../../../../shared/bots/groups/bot-group'
-import type { AgentJournalCursor } from '../../../../shared/agent-session/journal/agent-session-journal-identity'
+import { agentJournalItemKey } from '#shared/agent-session/journal/agent-session-journal-item-key'
+import { isBotGroupMemberSession } from '#shared/bots/groups/bot-group'
+import type { AgentJournalCursor } from '#shared/agent-session/journal/agent-session-journal-identity'
 import {
   readAgentJournalTurn,
   readAgentJournalTurnOutcome
-} from '../../../../shared/agent-session/lifecycle/records/agent-session-turn-record'
-import { agentTurnVerdict } from '../../../../shared/agent-status/lifecycle/agent-turn-outcome'
+} from '#shared/agent-session/lifecycle/records/agent-session-turn-record'
+import { agentTurnVerdict } from '#shared/agent-status/lifecycle/agent-turn-outcome'
 import type { JournalWriterOperation } from './journal-writer-command'
 import type { JournalWriterCoordinate } from '../journal-writer-effects'
 import type { JournalStopSettleFact } from './journal-writer-host-facts'

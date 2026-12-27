@@ -1587,6 +1587,11 @@ describe('InputHandler', () => {
       assert.deepEqual(getLines(bufferService), ['0', '1', 'n', 'm', '', '', '6', '7', '8', '9']);
     });
   });
+  it('retains the last character of a full chunk after an unmatched high surrogate', async () => {
+    await inputHandler.parseP('\ud800');
+    await inputHandler.parseP('\r'.repeat(4095) + '!');
+    assert.equal(getLines(bufferService)[0], '!');
+  });
   it('should parse big chunks in smaller subchunks', async () => {
     // max single chunk size is hardcoded as 131072
     const calls: any[] = [];
@@ -2667,6 +2672,18 @@ describe('InputHandler', () => {
       coreService.onData(data => { console.log(data); });
 
       inputHandler = new TestInputHandler(bufferService, new MockCharsetService(), coreService, new MockLogService(), optionsService, new MockOscLinkService(), new MockMouseStateService(), new MockUnicodeService());
+    });
+
+    // Orca: the failed chunk has already printed its prefix when the handler chain resumes.
+    it('starts the next chunk at ground after a resumed handler throws', async () => {
+      inputHandler.registerCsiHandler({ final: 'm' }, () => { throw new Error('handler'); });
+      inputHandler.registerCsiHandler({ final: 'm' }, () => Promise.resolve(false));
+      const chunk = 'A\x1b[0m';
+      const result = await inputHandler.parse(chunk);
+      assert.strictEqual(result, false);
+      assert.throws(() => inputHandler.parse(chunk, false), /handler/);
+      await inputHandler.parseP('BC');
+      assert.deepEqual(getLines(bufferService, 1), ['ABC']);
     });
 
     it('async CUP with CPR check', async () => {

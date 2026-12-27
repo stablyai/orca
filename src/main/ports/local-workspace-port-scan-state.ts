@@ -1,7 +1,7 @@
 import type {
   WorkspacePortScanResult,
   WorkspacePortProbe
-} from '../../shared/workspace/ports/workspace-ports'
+} from '#shared/workspace/ports/workspace-ports'
 import { isPortScanWorkerUnavailableError } from './port-scan-command-client'
 import { PortScanCommandTimeoutError } from './port-scan-command-protocol'
 import type { WorkspacePortProbeSnapshot } from './workspace-port-probe-cache'

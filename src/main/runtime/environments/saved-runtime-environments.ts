@@ -20,6 +20,7 @@ import {
   onRuntimeEnvironmentTransportGenerationRetired
 } from './connections/runtime-environment-transport-generation'
 import { retireStateOfRemovedEnvironments } from './catalog/removed-runtime-environment-state'
+import { answersTeammateViewHere } from './teammate-view/teammate-view-channel'
 import { readKnownRuntimeHostIds } from './catalog/runtime-known-host-ids'
 import { keptSharedHostEnvironmentIds } from '#shared/remote-runtime/pairing/shared-host-keys'
 import {
@@ -97,7 +98,8 @@ onRuntimeEnvironmentTransportGenerationRetired((environmentId) => {
 
 /** Servers anything on this desktop holds open: sockets, status owners, streams, browser routes.
  *  Setups still pending are not listed: their key is the renderer's selector until they resolve,
- *  and each re-checks its server's pairing before it registers. */
+ *  and each re-checks its server's pairing before it registers. A teammate view this computer
+ *  answers itself reaches no server. */
 function listHeldEnvironmentIds(): Set<string> {
   const held = listRuntimeEnvironmentTransportIds()
   for (const subscription of remoteRuntimeSubscriptions.values()) {
@@ -105,6 +107,11 @@ function listHeldEnvironmentIds(): Set<string> {
   }
   for (const environmentId of clientHostRouteIdentities.keys()) {
     held.add(environmentId)
+  }
+  for (const environmentId of held) {
+    if (answersTeammateViewHere(environmentId)) {
+      held.delete(environmentId)
+    }
   }
   return held
 }

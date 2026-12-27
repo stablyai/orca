@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
-import { TerminalStreamOpcode } from '../../../../../shared/terminal/stream/terminal-stream-protocol'
+import { TerminalStreamOpcode } from '#shared/terminal/stream/terminal-stream-protocol'
 import { HeadlessEmulator } from '../../../../daemon/emulation/headless-emulator'
 import {
   _resetHiddenRendererPtyDeliveryGateForTest,
@@ -76,7 +76,7 @@ async function attachToHiddenPty() {
     throw new Error('stream did not attach')
   }
   const hostRepliesSettled = async (): Promise<string[]> => {
-    await runtime.serializeMainTerminalBuffer(PTY_ID)
+    await runtime.parts.screens.serializeMainTerminalBuffer(PTY_ID)
     return hostReplies
   }
   return {

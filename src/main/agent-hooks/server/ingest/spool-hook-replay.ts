@@ -3,7 +3,6 @@ import {
   buildSpoolHookBody,
   type SpoolRecord
 } from '#shared/agent-hook-listener/transport/agent-hook-spool'
-import type { AgentStatusObservationSequencer } from '#shared/agent-status/contracts/agent-status-observation'
 import type { AgentExits } from '../exits/agent-exits'
 import type { LaunchAuthority } from '../panes/launch-authority'
 import type { PaneKeyAliases } from '../panes/pane-key-aliases'
@@ -31,7 +30,6 @@ export class SpoolHookReplay {
       transcriptPrefetch: Pick<HookTranscriptPrefetch, 'prefetchSpool'>
       exits: Pick<AgentExits, 'get'>
       paneGate: Pick<PaneStatusGate, 'decide'>
-      observations: Pick<AgentStatusObservationSequencer, 'rebind'>
       launchAuthority: Pick<LaunchAuthority, 'observe'>
       followUp: Pick<LocalHookFollowUp, 'applyReplay'>
       transcriptPolls: Pick<HookTranscriptPolls, 'requestAfterReplay'>
@@ -96,18 +94,14 @@ export class SpoolHookReplay {
       hasExplicitPrompt: replay.hasExplicitPrompt,
       launchToken: replay.launchToken
     })
-    if (statusDisposition === 'suppress') {
+    if (statusDisposition !== 'accept') {
       return
     }
-    const event = statusDisposition === 'restart' ? { ...replay, launchToken: undefined } : replay
-    if (statusDisposition === 'restart') {
-      this.parts.observations.rebind(event.paneKey)
-    }
-    this.parts.launchAuthority.observe(event)
+    this.parts.launchAuthority.observe(replay)
     const row = this.parts.followUp.applyReplay(
       record.source,
       body,
-      event,
+      replay,
       normalized,
       record.receivedAt
     )
@@ -115,8 +109,8 @@ export class SpoolHookReplay {
     if (row && record.source === 'codex') {
       this.parts.transcriptPolls.requestAfterReplay(body, row)
     }
-    if (event.payload.state !== 'done') {
-      this.parts.observedPanes.forget(this.parts.aliases.resolve(event.paneKey))
+    if (replay.payload.state !== 'done') {
+      this.parts.observedPanes.forget(this.parts.aliases.resolve(replay.paneKey))
     }
   }
 }

@@ -5,7 +5,7 @@ import type { RemoveWorktreeResult } from '../../../../shared/worktree/create-ty
 import { composeWorktreeId } from '../../../../shared/worktree/id'
 import { isFolderRepo } from '../../../../shared/repository/repo-kind'
 import { listWorktreesStrict } from '../../../git/worktrees/catalog/worktree-listing'
-import { getLocalProjectWorktreeGitOptions } from '../../execution-host/project-runtime-git-options'
+import { getWorktreeRemovalGitOptions } from '../worktree-removal-git-options'
 import { resolveWorktreeRemovalHomeForHost } from '../worktree-removal-execution-host-route'
 import {
   getNestedWorktreeRemovalPlan,
@@ -28,7 +28,7 @@ export async function previewNestedWorktreeRemoval(
   assertLocalWorktreeRemovalServed(repo, repo.id, hostId)
   const worktrees = await listWorktreesStrict(
     repo.path,
-    getLocalProjectWorktreeGitOptions(context.store, repo)
+    getWorktreeRemovalGitOptions(context.store, repo, worktreePath)
   )
   return getNestedWorktreeRemovalPlan({
     repoPath: repo.path,

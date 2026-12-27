@@ -23,6 +23,8 @@ import type { EnvironmentDoctorCommandResult, EnvironmentDoctorDeps } from './en
 
 const SETUP_TIMEOUT_MS = 30 * 60_000
 const SETUP_OUTPUT_BYTES = 256 * 1024
+// Longer than runProcess can take to end a tree once the command times out.
+const TREE_KILL_ALLOWANCE_MS = 30_000
 
 /** Real host I/O for the doctor; it runs on the machine that owns the checkout. */
 export function createHostEnvironmentDoctorDeps(
@@ -45,12 +47,27 @@ export function createHostEnvironmentDoctorDeps(
         ? ((await resolveCommandOnLocalPath(program, { env: withWindowsDiscoveryPath(rawEnv) })) ??
           program)
         : program
-    return toResult(
-      await runProcess(
-        { program: resolved, args, cwd: options.cwd, env, timeoutMs: options.timeoutMs },
-        'tail'
+    // The tree kill's own timers are unref'd, so the CLI could exit before this result arrives.
+    const keepAlive = setTimeout(() => {}, options.timeoutMs + TREE_KILL_ALLOWANCE_MS)
+    try {
+      return toResult(
+        await runProcess(
+          {
+            program: resolved,
+            args,
+            cwd: options.cwd,
+            env,
+            timeoutMs: options.timeoutMs,
+            signal: options.signal,
+            // Git leaves its ssh or HTTP helper running when only git is killed.
+            terminationBarrier: options.signal !== undefined
+          },
+          'tail'
+        )
       )
-    )
+    } finally {
+      clearTimeout(keepAlive)
+    }
   }
   return {
     platform: process.platform,

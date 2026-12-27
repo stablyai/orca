@@ -1,9 +1,6 @@
 import { afterEach, expect, it, vi } from 'vitest'
-import type {
-  AiVaultListArgs,
-  AiVaultListResult
-} from '../../../shared/ai-vault/contracts/ai-vault-types'
-import { aiVaultSessionAt } from '../../../shared/ai-vault/session-display/ai-vault-session-test-fixture'
+import type { AiVaultListArgs, AiVaultListResult } from '#shared/ai-vault/contracts/ai-vault-types'
+import { aiVaultSessionAt } from '#shared/ai-vault/session-display/ai-vault-session-test-fixture'
 import { resolveLocalAiVaultScanRoots } from '../discovery/ai-vault-scan-roots'
 import { scanAiVaultSessionsInBackground } from '../scan-service/session-scanner-background'
 import { invalidateAiVaultSessionListCache, listAiVaultSessions } from './cached-session-list'

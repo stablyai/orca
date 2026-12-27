@@ -68,7 +68,9 @@ export function createPairingParts(host: PairingPartsHost) {
     identity,
     nativeChatDefault: (agent) => isStructuredNativeChatDefaultFor(runtime, agent),
     savedSessionOf: (hostId) => runtime.parts.sessions.getWorkspaceSessionForHost(hostId),
+    events: runtime.parts.events,
     sidebar: runtime.parts.sidebar,
+    workers: runtime.parts.workers,
     runtime
   })
 

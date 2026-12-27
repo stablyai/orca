@@ -22,7 +22,7 @@ export type AutomationBotRunTarget = {
 
 type BotTargetStore = {
   getSettings: () => Pick<GlobalSettings, 'botsEnabled'>
-  getBots?: () => Bot[]
+  getBots: () => Bot[]
   getFolderWorkspaces: () => FolderWorkspace[]
 }
 
@@ -39,7 +39,7 @@ export function resolveBotAutomationRunTarget(
   if (store.getSettings().botsEnabled === false) {
     return { ok: false, ...automationRunFailure('botsOff') }
   }
-  const bot = store.getBots?.().find((entry) => entry.id === target.botId)
+  const bot = store.getBots().find((entry) => entry.id === target.botId)
   if (!bot) {
     return { ok: false, ...automationRunFailure('botMissing') }
   }

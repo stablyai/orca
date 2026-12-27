@@ -82,25 +82,3 @@ export type RuntimeCommandsDeps = {
   projects: Late<RuntimeProjects, 'repositories'>
   workspaces: Late<RuntimeWorkspaces, 'beforeEditorSave' | 'remoteFetches'>
 }
-
-/** What the runtime service offers its callers from here. */
-export const RUNTIME_COMMANDS_API = [
-  'acquireFileWatcherRemoval',
-  'agentCliAutoUpdate',
-  'artifacts',
-  'clientSettings',
-  'clientUi',
-  'closeFileWatchersForRemoval',
-  'getCommittedTrustedOrcaHooks',
-  'getUIState',
-  'hostPRCache',
-  'listHostPRCacheWorktrees',
-  'loadLinearCommands',
-  'mobileMarkdownTabs',
-  'recordFeatureInteraction',
-  'resolveRuntimeFileTarget',
-  'startPullRequestWatches',
-  'tabListFiles',
-  'updateUIState',
-  'workspacePorts'
-] as const
