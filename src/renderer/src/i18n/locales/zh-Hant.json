@@ -35666,6 +35666,7 @@
     "rerunUnsuccessful": "重新執行未成功的檢查"
   },
   "agentPicker": {
+    "otherAgents": "其他代理程式",
     "refreshModels": "重新整理模型",
     "catalogUnsupportedLaunch": "此主機上無法使用 {{agent}} 模型。目前的選擇仍會套用。",
     "catalogLoadFailed": "無法載入 {{agent}} 模型。",

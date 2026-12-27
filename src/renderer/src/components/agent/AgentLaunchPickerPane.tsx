@@ -170,6 +170,7 @@ export function AgentLaunchPickerPane(
       density={props.variant === 'switcher' ? 'switcher' : 'model'}
       search={{
         entries: searchEntries,
+        paneAgent: entry.agent,
         current: agent ? { agent, model: currentModel } : undefined,
         onPick: pickSearchResult,
         onPickAgent: pickAgent,

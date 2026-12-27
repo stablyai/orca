@@ -30326,6 +30326,7 @@
     }
   },
   "agentPicker": {
+    "otherAgents": "其他智能体",
     "refreshModels": "刷新模型",
     "catalogUnsupportedLaunch": "此主机上无法使用 {{agent}} 模型。当前选择仍会生效",
     "catalogLoadFailed": "无法加载 {{agent}} 模型",

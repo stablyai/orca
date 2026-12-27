@@ -30936,6 +30936,7 @@
     }
   },
   "agentPicker": {
+    "otherAgents": "Autres agents",
     "refreshModels": "Actualiser les modèles",
     "catalogUnsupportedLaunch": "Les modèles de {{agent}} sont indisponibles sur cet hôte. Vos choix actuels s'appliquent toujours.",
     "catalogLoadFailed": "Impossible de charger les modèles de {{agent}}.",

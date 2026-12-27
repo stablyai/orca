@@ -1,7 +1,7 @@
 import { useEffect, type ReactNode, type Ref } from 'react'
 import { Check } from 'lucide-react'
 import { AgentVariantIcon } from '@/components/agent/icons/AgentVariantIcon'
-import { CommandEmpty, CommandItem } from '@/components/ui/command'
+import { CommandEmpty, CommandGroup, CommandItem, CommandSeparator } from '@/components/ui/command'
 import { DropdownMenuItem } from '@/components/ui/dropdown-menu'
 import { useTranslate, type Translate } from '@/i18n/use-translate'
 import { translateClaudeBuiltinModelDescription } from '../../../../shared/agent-session/options/catalog-providers/agent-session-option-catalog-claude-codex'
@@ -10,6 +10,7 @@ import { AgentDefaultContextMenu } from './agent-combobox-items'
 import { chatUnavailableLabel, entrySetupLabel } from './launch-menu/agent-menu-row-presentation'
 import { HighlightedText } from '@/components/worktree-jump/rows/worktree-jump-palette-row-content'
 import {
+  agentPickerQueryNamesOtherAgent,
   agentPickerSearchPattern,
   filterAgentPickerEntries,
   searchAgentPickerModels,
@@ -40,6 +41,8 @@ const choiceCheck = (checked: boolean | undefined) =>
 
 export type AgentLaunchSetupSearch = {
   entries: readonly AgentPickerEntry[]
+  /** The agent tab open now; its matches lead, and the rest group under "Other agents". */
+  paneAgent?: AgentPickerEntry['agent']
   /** The agent and model the form holds now, checked among the results. */
   current?: { agent: AgentPickerEntry['agent']; model?: string }
   /** `close` when Enter picked it. */
@@ -59,13 +62,22 @@ export type AgentLaunchSetupSearch = {
 /** Runs cross-agent search over entries and choices, reporting matching agents to the rail. */
 export function useAgentPickerSearch(search: AgentLaunchSetupSearch | undefined, query: string) {
   const searching = Boolean(search && query.trim())
-  const results = searching && search ? searchAgentPickerModels(search.entries, query) : []
-  const agentResults =
+  const results =
+    searching && search
+      ? searchAgentPickerModels(search.entries, query, undefined, search.paneAgent)
+      : []
+  const matchedAgents =
     searching && search && !search.modelsOnly
       ? filterAgentPickerEntries(search.entries, query).filter(
           (candidate) => candidate.surfaces.length > 0 || candidate.rows.some(agentMenuRowTooOld)
         )
       : []
+  const agentResults = search?.paneAgent
+    ? [
+        ...matchedAgents.filter((candidate) => candidate.agent === search.paneAgent),
+        ...matchedAgents.filter((candidate) => candidate.agent !== search.paneAgent)
+      ]
+    : matchedAgents
   useReportAgentSearchMatches(results, agentResults, search?.onMatches)
   const choices = search?.choices ?? []
   const choiceResults = searching
@@ -73,12 +85,14 @@ export function useAgentPickerSearch(search: AgentLaunchSetupSearch | undefined,
         choiceMatches(choice, query)
       )
     : []
-  const resultStart = results.find(
-    (setup) =>
-      setup.entry.agent === search?.current?.agent && setup.model.id === search.current.model
-  )
-  const startKey = !agentResults.length && resultStart ? setupRowKey(resultStart) : undefined
-  return { searching, results, agentResults, choices, choiceResults, startKey }
+  // Why: the first result is what Enter picks; locking the highlight to an older current model
+  // would keep Enter on the old model after a cross-agent search.
+  const startKey = !agentResults.length && results.length ? setupRowKey(results[0]) : undefined
+  const namedOtherAgent =
+    searching && search
+      ? agentPickerQueryNamesOtherAgent(search.entries, query, search.paneAgent)
+      : false
+  return { searching, results, agentResults, choices, choiceResults, startKey, namedOtherAgent }
 }
 
 /** Tells the rail which agents the search lists, once per change of that set. */
@@ -113,6 +127,8 @@ export function AgentPickerSearchResults({
   results,
   choices,
   current,
+  paneAgent,
+  namedOtherAgent = false,
   disabled,
   query,
   showLegacyTag = true,
@@ -123,6 +139,8 @@ export function AgentPickerSearchResults({
   results: readonly AgentPickerSetup[]
   choices: readonly AgentPickerChoice[]
   current?: AgentLaunchSetupSearch['current']
+  paneAgent?: AgentLaunchSetupSearch['paneAgent']
+  namedOtherAgent?: boolean
   disabled?: boolean
   query: string
   showLegacyTag?: boolean
@@ -135,84 +153,172 @@ export function AgentPickerSearchResults({
     <HighlightedText text={text} matchRanges={matchRanges(text, pattern)} />
   )
   const details = duplicateResultDetails(results, t)
-  return (
-    <>
-      {agents.map((candidate) => (
-        <CommandItem
-          key={`agent\u0000${candidate.agent}`}
-          value={`agent\u0000${candidate.agent}`}
-          selection="palette"
-          disabled={disabled || !candidate.surfaces.length}
-          // Why: a click keeps focus in the search field when the pick leaves the picker open.
-          onMouseDown={(event) => event.preventDefault()}
-          onSelect={() => onPickAgent(candidate)}
-        >
-          <AgentVariantIcon agent={candidate.agent} size={14} className="size-3.5 shrink-0" />
-          <span className="min-w-0 flex-1 truncate">{candidate.label}</span>
-          {candidate.rows.some(agentMenuRowTooOld) ? (
-            <span className="text-xs text-muted-foreground">
-              {chatUnavailableLabel('too-old', t)}
-            </span>
-          ) : candidate.defaultSurface === 'chat' && entrySetupLabel(candidate) ? (
-            <span className="text-xs text-muted-foreground">{entrySetupLabel(candidate)}</span>
-          ) : null}
-        </CommandItem>
-      ))}
-      {results.map((setup) => {
-        const checked =
-          setup.entry.agent === current?.agent &&
-          setup.model.id === current.model &&
-          !setup.choices.options?.effort
-        const effort = setup.model.efforts.find(
-          (choice) => choice.value === setup.choices.options?.effort
-        )
-        return (
-          <CommandItem
-            key={setupRowKey(setup)}
-            value={setupRowKey(setup)}
-            selection="palette"
-            disabled={disabled}
-            data-current={checked}
-            // Why: a click keeps focus in the search field when the pick leaves the picker open.
-            onMouseDown={(event) => event.preventDefault()}
-            onSelect={() => onPick(setup)}
-          >
-            <AgentVariantIcon agent={setup.entry.agent} size={14} className="size-3.5 shrink-0" />
-            <span className="min-w-0 flex-1 truncate">
-              {highlight([setup.model.label, effort?.label].filter(Boolean).join(' · '))}
-              {details.has(setup) ? (
-                <span className="ml-2 text-xs text-muted-foreground">{details.get(setup)}</span>
-              ) : null}
-            </span>
-            {showLegacyTag && setup.model.isLegacy ? (
-              <span
-                data-legacy-tag=""
-                className="shrink-0 rounded-[4px] bg-foreground/7 px-[5px] py-px text-[10.5px] leading-[14px] text-muted-foreground"
-              >
-                {t('agentPicker.legacyTag', 'Legacy')}
-              </span>
-            ) : null}
-            <span className="flex size-3.5 shrink-0 items-center justify-center">
-              {checked ? <Check className="size-3.5 text-muted-foreground" /> : null}
-            </span>
-          </CommandItem>
-        )
-      })}
-      {choices.map((choice) => (
-        <CommandItem
-          key={`choice\u0000${choice.id}`}
-          value={`choice\u0000${choice.id}`}
-          selection="palette"
-          disabled={disabled}
-          onSelect={choice.onSelect}
-        >
-          {choice.icon}
-          <span className="min-w-0 flex-1 truncate">{choice.label}</span>
-          {choiceCheck(choice.checked)}
-        </CommandItem>
-      ))}
-    </>
+  const renderAgentRow = (candidate: AgentPickerEntry) => (
+    <CommandItem
+      key={`agent\u0000${candidate.agent}`}
+      value={`agent\u0000${candidate.agent}`}
+      selection="palette"
+      disabled={disabled || !candidate.surfaces.length}
+      // Why: a click keeps focus in the search field when the pick leaves the picker open.
+      onMouseDown={(event) => event.preventDefault()}
+      onSelect={() => onPickAgent(candidate)}
+    >
+      <AgentVariantIcon agent={candidate.agent} size={14} className="size-3.5 shrink-0" />
+      <span className="min-w-0 flex-1 truncate">{candidate.label}</span>
+      {candidate.rows.some(agentMenuRowTooOld) ? (
+        <span className="text-xs text-muted-foreground">{chatUnavailableLabel('too-old', t)}</span>
+      ) : candidate.defaultSurface === 'chat' && entrySetupLabel(candidate) ? (
+        <span className="text-xs text-muted-foreground">{entrySetupLabel(candidate)}</span>
+      ) : null}
+    </CommandItem>
   )
+  const renderResultRow = (setup: AgentPickerSetup) => {
+    const checked =
+      setup.entry.agent === current?.agent &&
+      setup.model.id === current.model &&
+      !setup.choices.options?.effort
+    const effort = setup.model.efforts.find(
+      (choice) => choice.value === setup.choices.options?.effort
+    )
+    const other = paneAgent !== undefined && setup.entry.agent !== paneAgent
+    const slash = setup.model.id.lastIndexOf('/')
+    const provider = slash > 0 ? setup.model.id.slice(0, slash) : undefined
+    const detail = details.get(setup)
+    const source = [other ? setup.entry.label : undefined, detail ? undefined : provider]
+      .filter(Boolean)
+      .join(' · ')
+    return (
+      <CommandItem
+        key={setupRowKey(setup)}
+        title={
+          source
+            ? [setup.entry.label, setup.model.id, effort?.label].filter(Boolean).join(' · ')
+            : undefined
+        }
+        value={setupRowKey(setup)}
+        selection="palette"
+        disabled={disabled}
+        data-current={checked}
+        // Why: a click keeps focus in the search field when the pick leaves the picker open.
+        onMouseDown={(event) => event.preventDefault()}
+        onSelect={() => onPick(setup)}
+      >
+        <AgentVariantIcon agent={setup.entry.agent} size={14} className="size-3.5 shrink-0" />
+        <span className="min-w-0 flex-1 truncate">
+          {highlight([setup.model.label, effort?.label].filter(Boolean).join(' · '))}
+          {detail ? <span className="ml-2 text-xs text-muted-foreground">{detail}</span> : null}
+        </span>
+        {source ? (
+          <span className="max-w-[45%] shrink-0 truncate text-xs text-muted-foreground">
+            {source}
+          </span>
+        ) : null}
+        {showLegacyTag && setup.model.isLegacy ? (
+          <span
+            data-legacy-tag=""
+            className="shrink-0 rounded-[4px] bg-foreground/7 px-[5px] py-px text-[10.5px] leading-[14px] text-muted-foreground"
+          >
+            {t('agentPicker.legacyTag', 'Legacy')}
+          </span>
+        ) : null}
+        <span className="flex size-3.5 shrink-0 items-center justify-center">
+          {checked ? <Check className="size-3.5 text-muted-foreground" /> : null}
+        </span>
+      </CommandItem>
+    )
+  }
+  const renderChoice = (choice: AgentPickerChoice) => (
+    <CommandItem
+      key={`choice\u0000${choice.id}`}
+      value={`choice\u0000${choice.id}`}
+      selection="palette"
+      disabled={disabled}
+      onSelect={choice.onSelect}
+    >
+      {choice.icon}
+      <span className="min-w-0 flex-1 truncate">{choice.label}</span>
+      {choiceCheck(choice.checked)}
+    </CommandItem>
+  )
+  const paneAgents = paneAgent === undefined ? [] : agents.filter((a) => a.agent === paneAgent)
+  const otherAgents = paneAgent === undefined ? [] : agents.filter((a) => a.agent !== paneAgent)
+  const paneResults =
+    paneAgent === undefined ? [] : results.filter((setup) => setup.entry.agent === paneAgent)
+  const otherResults =
+    paneAgent === undefined ? [] : results.filter((setup) => setup.entry.agent !== paneAgent)
+  const hasPaneRows = paneAgents.length > 0 || paneResults.length > 0
+  const hasOtherRows = otherAgents.length > 0 || otherResults.length > 0
+  // Why: Case C (no active-tab match, no agent named) still labels other agents; Case A keeps its
+  // named-agent order and badges instead of labelling the active tab as other.
+  const showOtherAgents =
+    paneAgent !== undefined &&
+    hasOtherRows &&
+    paneRowsFirst(agents, paneAgent, (candidate) => candidate.agent) &&
+    paneRowsFirst(results, paneAgent, (setup) => setup.entry.agent) &&
+    (!namedOtherAgent || hasPaneRows)
+  const choicesBlock =
+    choices.length > 0 ? (
+      <>
+        {agents.length > 0 || results.length > 0 ? <CommandSeparator /> : null}
+        <CommandGroup key="search-choices" variant="menu">
+          {choices.map(renderChoice)}
+        </CommandGroup>
+      </>
+    ) : null
+  if (showOtherAgents) {
+    return (
+      <div className="p-1">
+        {hasPaneRows ? (
+          <CommandGroup key="pane-agents" variant="menu">
+            {paneAgents.map(renderAgentRow)}
+            {paneResults.map(renderResultRow)}
+          </CommandGroup>
+        ) : null}
+        <CommandGroup
+          key="other-agents"
+          variant="menu"
+          heading={
+            <span className="uppercase tracking-wider">
+              {t('agentPicker.otherAgents', 'Other agents')}
+            </span>
+          }
+        >
+          {otherAgents.map(renderAgentRow)}
+          {otherResults.map(renderResultRow)}
+        </CommandGroup>
+        {choicesBlock}
+      </div>
+    )
+  }
+  return (
+    <div className="p-1">
+      {agents.length > 0 || results.length > 0 ? (
+        <CommandGroup key="search-results" variant="menu">
+          {agents.map(renderAgentRow)}
+          {results.map(renderResultRow)}
+        </CommandGroup>
+      ) : null}
+      {choicesBlock}
+    </div>
+  )
+}
+
+function paneRowsFirst<T>(
+  items: readonly T[],
+  paneAgent: AgentLaunchSetupSearch['paneAgent'],
+  agentOf: (item: T) => string
+): boolean {
+  let seenOther = false
+  for (const item of items) {
+    if (agentOf(item) === paneAgent) {
+      if (seenOther) {
+        return false
+      }
+    } else {
+      seenOther = true
+    }
+  }
+  return true
 }
 
 const matchRanges = (text: string, pattern: RegExp | null): MatchRange[] =>

@@ -41,3 +41,11 @@ it('rejects a match that cannot displace a full list in one comparison', () => {
   // 2,000 tied matches fill 24 rows; only those 24 inserts look for their place.
   expect(scans.mock.calls.length).toBeLessThan(100)
 })
+
+it('keeps a 2,000-model fuzzy miss off per-model buffer allocations', () => {
+  searchAgentPickerModels([wide], 'abcdefgh')
+  const allocations = vi.spyOn(Array, 'from')
+  searchAgentPickerModels([wide], 'abcdefgh')
+  // Banded edit rows and word-start masks are preallocated/cached, not rebuilt per model and keystroke.
+  expect(allocations.mock.calls.length).toBeLessThan(20)
+})
