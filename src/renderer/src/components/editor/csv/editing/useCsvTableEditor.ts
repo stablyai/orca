@@ -214,7 +214,12 @@ export function useCsvTableEditor({
     apply: (edits) => apply({ kind: 'cells', edits })
   })
   const { saving, save } = useCsvTableSave({ onSave, commitSource: update, fail })
-  const clear = (): void => pasteText('')
+  const clear = (): void => {
+    // The grid keeps focus until the edited cell scrolls in and mounts its input.
+    if (!editingRef.current) {
+      pasteText('')
+    }
+  }
   const interaction: CsvGridInteraction | undefined = onContentChange
     ? {
         selection,
