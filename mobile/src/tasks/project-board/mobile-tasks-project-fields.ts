@@ -166,7 +166,7 @@ export function normalizeProjectTableForMobileSort(
   } as unknown as SharedGitHubProjectTable
 }
 
-export function projectGroupMeta(group: ProjectGroup): string {
+export function projectGroupMeta(t: Translate, group: ProjectGroup): string {
   const parts = [`${group.rows.length}`]
   if (group.iteration) {
     const endDate = new Date(`${group.iteration.startDate}T00:00:00Z`)
@@ -175,7 +175,7 @@ export function projectGroupMeta(group: ProjectGroup): string {
       parts.push(`${group.iteration.startDate} - ${endDate.toISOString().slice(0, 10)}`)
     }
     if (isIterationCurrent(group.iteration)) {
-      parts.push('Current')
+      parts.push(t('tasks.githubProjectList.currentIteration', 'Current'))
     }
   }
   return parts.join(' · ')

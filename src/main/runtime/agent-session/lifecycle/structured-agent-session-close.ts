@@ -1,13 +1,19 @@
 import type { StructuredAgentSessionCloseWork } from '../../../native-chat/agent-session-wire/termination/structured-agent-session-close-work'
+import type { StructuredAgentSessionEvictedBy } from '../../../native-chat/agent-session-wire/termination/structured-agent-session-stop-cause'
 import type { StructuredAgentSessionHost } from '../../../native-chat/agent-session-wire/host/structured-agent-session-host'
 import { getStructuredAgentSessionHost } from '../../../native-chat/agent-session-wire/host/structured-agent-session-registry'
 import type { OrcaRuntimeService } from '../../orca-runtime'
-import { prepareClosingBotSideChatHandover } from '../../../bots/bot-side-chat-handover'
+import {
+  prepareClosingBotSideChatHandover,
+  type ClosingBotSideChatRuntime
+} from '../../../bots/runs/bot-side-chat-handover'
 import {
   observeStructuredSession,
   structuredSessionCloseSettled
 } from '../../orchestration/terminal-authority/structured-sessions/structured-worker-authority'
+import type { SessionTabClosingPart } from '../../session-lifecycle/close/session-tab-closing-part'
 import { isHeldInChatTab } from './structured-agent-session-tab-guard'
+import { errorMessage } from '../../../../shared/errors/error-message'
 
 export { isHeldInChatTab }
 
@@ -28,8 +34,8 @@ export type StructuredSessionSurfaceRuntime = Pick<
   | 'removeCapturedStructuredSessionSavedTabs'
   | 'chatTabPersonOf'
   | 'chatTabPeople'
-  | 'closeChatTabs'
->
+> &
+  ClosingBotSideChatRuntime & { parts: { tabClose: Pick<SessionTabClosingPart, 'closeChatTabs'> } }
 
 export type StructuredSessionSurface = {
   tableId: string | null
@@ -41,6 +47,7 @@ export type StructuredSessionSurface = {
 }
 
 export type StructuredAgentSessionCloseOptions = {
+  evictedBy: StructuredAgentSessionEvictedBy
   runtime?: StructuredSessionSurfaceRuntime
   surface?: StructuredSessionSurface | null
   afterClose?: () => void
@@ -58,7 +65,7 @@ export type StructuredAgentSessionCloseOptions = {
 
 export async function closeStructuredAgentSessionChild(
   sessionId: string,
-  options: StructuredAgentSessionCloseOptions = {}
+  options: StructuredAgentSessionCloseOptions
 ): Promise<StructuredAgentSessionCloseOutcome> {
   const host = getStructuredAgentSessionHost()
   if (!host) {
@@ -78,7 +85,7 @@ export async function closeStructuredAgentSessionChild(
     options.runtime,
     options.skipBotHandover
   )
-  const admitClose = options.admitClose
+  const { admitClose, keepPersonInputAfter, evictedBy } = options
   const startingOrWindingDown = () =>
     host.reads.agentStarting(sessionId) || host.reads.startWindingDown(sessionId)
   const wasStarting = startingOrWindingDown()
@@ -94,9 +101,9 @@ export async function closeStructuredAgentSessionChild(
     })
   let closeFailure: string | undefined
   try {
-    await host.close(sessionId, 'evict', admit, options.keepPersonInputAfter)
+    await host.close(sessionId, 'evict', { admit, keepPersonInputAfter, evictedBy })
   } catch (error) {
-    closeFailure = error instanceof Error ? error.message : String(error)
+    closeFailure = errorMessage(error)
   } finally {
     // A refused close leaves the live worker's ownership and retry edges intact.
     if (admitted) {
@@ -115,14 +122,7 @@ export async function closeStructuredAgentSessionChild(
       stopped: false,
       closeAttempted: true,
       reason: STARTING_AGENT_STOPPING_REASON,
-      whenStartEnds: settleCancelledStart(
-        host,
-        sessionId,
-        surface,
-        options.runtime,
-        options.chatGone,
-        handOver
-      )
+      whenStartEnds: settleCancelledStart(host, sessionId, surface, options, handOver)
     }
   }
   if (!admitted || !structuredSessionCloseSettled(sessionId)) {
@@ -154,8 +154,7 @@ async function settleCancelledStart(
   host: StructuredAgentSessionHost,
   sessionId: string,
   surface: StructuredSessionSurface | null,
-  runtime: StructuredSessionSurfaceRuntime | undefined,
-  chatGone: true | undefined,
+  { runtime, chatGone }: StructuredAgentSessionCloseOptions,
   handOver: (() => Promise<unknown>) | null
 ): Promise<boolean> {
   try {
@@ -184,7 +183,7 @@ export function captureStructuredSessionSurface(
 ): StructuredSessionSurface | null {
   try {
     return {
-      tableId: host.getSessionTabId(sessionId),
+      tableId: host.tabs.getSessionTabId(sessionId),
       ...(runtime
         ? { presentation: runtime.captureStructuredAgentSessionPresentation(sessionId) }
         : {})
@@ -207,7 +206,7 @@ export function structuredSessionSurfaceIsCurrent(
   hidden = false
 ): boolean {
   try {
-    if (!surface || host.getSessionTabId(sessionId) !== (hidden ? null : surface.tableId)) {
+    if (!surface || host.tabs.getSessionTabId(sessionId) !== (hidden ? null : surface.tableId)) {
       return false
     }
     if (!surface.presentation || !runtime) {
@@ -235,16 +234,22 @@ async function retireClosedChatTabs(
   runtime: StructuredSessionSurfaceRuntime | undefined,
   chatGone: true | undefined
 ): Promise<void> {
+  // A message accepted since the agent stopped started it again: its tab stays.
+  const cameBack = () =>
+    !chatGone && (host.hasSession(sessionId) || host.reads.agentStarting(sessionId))
+  if (cameBack()) {
+    return
+  }
   // Whose it is can go unknown once its starter is gone (a teammate's closed terminal): it closes in
   // every list that holds it, as a gone chat does.
   const person = runtime && !chatGone ? runtime.chatTabPersonOf(sessionId) : 'no-one'
   const closed = !runtime
     ? { hostList: true }
-    : await runtime.closeChatTabs({
+    : await runtime.parts.tabClose.closeChatTabs({
         people: person === 'no-one' ? runtime.chatTabPeople(sessionId) : [person],
         sessionId
       })
-  if (closed.hostList) {
+  if (closed.hostList && !cameBack()) {
     await retireCapturedStructuredSessionSurface(host, sessionId, surface, runtime)
   }
 }
@@ -269,7 +274,7 @@ export async function retireCapturedStructuredSessionSurface(
   let failure: unknown
   const obsolete = new Error('Chat tab was replaced')
   try {
-    await host.setSessionTabVisibility(sessionId, false, undefined, {
+    await host.tabs.setSessionTabVisibility(sessionId, false, undefined, {
       deferHiddenNotice: true,
       ...(background ? { background } : {}),
       check: () => {
@@ -316,7 +321,7 @@ export function finishCapturedTabRetirement(
       if (presentation) {
         runtime?.removeCapturedStructuredSessionSavedTabs(sessionId, presentation.saved)
       }
-      host.notifySessionTabHidden?.(sessionId)
+      host.tabs.notifySessionTabHidden?.(sessionId)
     }
   } catch (error) {
     const scope = 'tab-close-presentation-cleanup'

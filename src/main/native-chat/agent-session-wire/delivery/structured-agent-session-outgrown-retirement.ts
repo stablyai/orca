@@ -14,7 +14,7 @@ import {
   type OutgrownAccountSwitchOutcome
 } from '../recovery/structured-agent-session-outgrown-child'
 import { agentSessionRunLaunchFence } from '../../../../shared/agent-session/lifecycle/agent-session-run-placement'
-import { readJournalSqlWorkAnswerOnce } from '../../agent-session-journal/journal-sql-work-answer'
+import { readJournalSqlWorkAnswerOnce } from '../../agent-session-journal/current-work/journal-sql-work-answer'
 import {
   captureHostStructuredAgentSessionWork,
   readHostStructuredAgentSessionWork
@@ -57,7 +57,8 @@ export type StructuredAgentSessionOutgrownRetirement = (
   continuingId: string | undefined,
   next: AgentJournalSubmission | undefined,
   /** An account switch, told of a selection while `committed()` holds. */
-  committed?: () => boolean
+  committed?: () => boolean,
+  keepChild?: boolean
 ) => Promise<OutgrownAccountSwitchOutcome>
 
 type AccountReadsDeps = Pick<
@@ -80,7 +81,8 @@ function childAccountReads(deps: AccountReadsDeps, sessionId: string) {
 export function structuredAgentSessionChildOnOtherAccount(
   deps: AccountReadsDeps,
   sessions: ReadonlyMap<string, StructuredAgentSessionHostSession>,
-  sessionId: string
+  sessionId: string,
+  keepChild?: boolean
 ): Promise<boolean> {
   const { launchAccountHome, launchAccountKey, launchAuthRetired } = childAccountReads(
     deps,
@@ -90,7 +92,8 @@ export function structuredAgentSessionChildOnOtherAccount(
     sessions.get(sessionId)?.child ?? null,
     launchAccountHome,
     launchAccountKey,
-    launchAuthRetired
+    launchAuthRetired,
+    keepChild
   )
 }
 
@@ -104,7 +107,7 @@ export function createStructuredAgentSessionOutgrownRetirement(input: {
   const { deps, sessions } = input
   const { launchTools } = deps
   const workHost = { store: deps.store, sessions }
-  return async (sessionId, continuingId, next, committed) => {
+  return async (sessionId, continuingId, next, committed, keepChild) => {
     // Defer retirement while personal Stop holds handover; its next step decides.
     if (await input.readStopping(sessionId)) {
       return sessions.get(sessionId)?.child ? 'deferred' : 'current'
@@ -112,6 +115,7 @@ export function createStructuredAgentSessionOutgrownRetirement(input: {
     const session = sessions.get(sessionId)
     return await retireOutgrownStructuredAgentSessionChild(sessionId, session, {
       next,
+      keepChild,
       requiresModelTransitionRestart: (submission) =>
         session?.child?.phase === 'ready' &&
         deps.adapter.requiresModelTransitionRestart?.({

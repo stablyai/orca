@@ -12,7 +12,7 @@ import { useNativeChatComposerRecall } from '../drafts/use-native-chat-composer-
 import { useNativeChatLaunchDraftAdoption } from '../drafts/use-native-chat-launch-draft-adoption'
 import { useNativeChatComposerMentions } from '../native-chat-composer-room'
 import { NativeChatComposerRoomProvider } from '../NativeChatComposerRoomProvider'
-import { NativeChatComposerDetails } from './controls/NativeChatComposerDetails'
+import { NativeChatComposerDetails, useWorkspaceProps } from './controls/NativeChatComposerDetails'
 import { NativeChatComposerField } from './editor/NativeChatComposerField'
 import { useNativeChatComposerAttachments } from '../attachments/chips/use-native-chat-composer-attachments'
 import { nativeChatComposerSendState } from './submit/native-chat-composer-send-state'
@@ -31,8 +31,7 @@ import { useNativeChatComposerSubmit } from './submit/use-native-chat-composer-s
 import { useNativeChatComposerCommandPicker } from './pickers/use-native-chat-composer-command-picker'
 import { useUploadNotices as useUp } from '../attachments/uploads/native-chat-upload-refusal-copy'
 import type * as C from './native-chat-composer-types'
-
-type ComposerHandle = C.NativeChatComposerHandle
+import type { NativeChatComposerHandle as ComposerHandle } from '@/store/native-chat/mounted-composers/native-chat-composer-handle'
 
 /** Send through the chat’s structured transport or verified PTY route, with agent-aware autocomplete and image handling. */
 export const NativeChatComposerPane = forwardRef<ComposerHandle, C.NativeChatComposerProps>(
@@ -175,7 +174,7 @@ export const NativeChatComposerPane = forwardRef<ComposerHandle, C.NativeChatCom
       setNotice
     })
 
-    const localHandle = useRef<C.NativeChatComposerHandle>(null)
+    const localHandle = useRef<ComposerHandle>(null)
     const root = useRef<HTMLDivElement>(null)
     const handlePasteEvent = useNativeChatComposerHandle(localHandle, {
       resend: (text, imagePaths) => !structuredTransport && sendPty({ text, imagePaths }),
@@ -309,7 +308,7 @@ export const NativeChatComposerPane = forwardRef<ComposerHandle, C.NativeChatCom
         ...picker,
         structuredTransport,
         sendStructured,
-        ptyCommandRouting: { ...ptyCommandRouting, setActiveSuggestion },
+        ptyCommandRouting: { ...ptyCommandRouting, setActiveSuggestion, textareaRef },
         setNotice,
         submission: { ...submission, goalActive: goalMode.active }
       })
@@ -329,7 +328,7 @@ export const NativeChatComposerPane = forwardRef<ComposerHandle, C.NativeChatCom
     const handleKeyDown = useNativeChatComposerKeyDown({
       inputRef: textareaRef,
       autocomplete: mentions.autocomplete,
-      mentionFiles: mentions.mentionFiles,
+      mentionFiles: mentions.listed,
       completeMention: mentions.chooseMention,
       mentionKey: mentions.handleKey,
       activeSuggestion,
@@ -363,7 +362,7 @@ export const NativeChatComposerPane = forwardRef<ComposerHandle, C.NativeChatCom
       flushPendingAttachments: attachments.flushPendingAttachments
     })
 
-    const workspace = { terminalTabId, structuredTransport, isWorking }
+    const workspace = useWorkspaceProps(terminalTabId, structuredTransport, isWorking)
     const workspaceFooter =
       editSession || launchPrompt ? undefined : <NativeChatComposerDetails {...workspace} />
     const dict = Dictation.useNativeChatDictation(textareaRef, disabled)

@@ -1,6 +1,6 @@
 // A browser-host lease on a WSL host stays attached while it hosts pages (one hosting none is
 // released after two minutes): it must neither keep that host awake on its own nor wake it again
-// once its Orca stopped it idle (E9).
+// once its Orca stopped it idle.
 import { RemoteRuntimeClientError } from '../../../../shared/remote-runtime/remote-runtime-client-error'
 import { IDLE_PASSIVE_CONTROL_CLIENT_CAPABILITY } from '../../../../shared/remote-runtime/protocol/orcad-runtime-capabilities'
 import {
@@ -23,7 +23,7 @@ export function browserHostLeaseIdleStoppedError(): RemoteRuntimeClientError {
 
 /** A WSL host its Orca stopped idle is never dialled by a lease or a browser tunnel, first attach
  *  or reconnect: each dial spawns wsl.exe, which can boot the distro. Only a person's call wakes
- *  it, and a new lease follows that call (E9). */
+ *  it, and a new lease follows that call. */
 export function browserHostIdleStopRefusal(
   environmentId: string | undefined
 ): RemoteRuntimeClientError | null {

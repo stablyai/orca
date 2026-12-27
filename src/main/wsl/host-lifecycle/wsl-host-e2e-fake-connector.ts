@@ -138,6 +138,7 @@ export function createFakeWslHostConnector(
     connect,
     get: (distro) => active.get(key(distro)) ?? null,
     isReachable: async (distro) => !isStopped(distro) && active.has(key(distro)),
+    isConnecting: () => false,
     isSettling: () => false,
     // A running fake distro's missing server is reachable by a reconnect; a stopped one's bridge is gone.
     reachability: async (distro) => {
@@ -157,7 +158,7 @@ export function createFakeWslHostConnector(
     // Use real terminal RPCs against the headless fixture server for removal proof; fake only decommission.
     stopServer: async (distro, environmentId) => {
       // As the real connector: the fake distro always runs, so an unbridged server is reconnected
-      // to stop it, rather than read as stopped (a re-enable connects nothing since E9).
+      // to stop it, rather than read as stopped (a re-enable connects nothing).
       if (!active.get(key(distro))) {
         await connect(distro)
       }

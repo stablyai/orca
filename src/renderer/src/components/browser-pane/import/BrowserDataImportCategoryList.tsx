@@ -11,7 +11,7 @@ import {
   BrowserDataImportCategoryIcon,
   browserImportCategoryLabel
 } from './BrowserDataImportResultsCard'
-import { BROWSER_IMPORT_CATEGORY_ORDER } from './browser-data-import-model'
+import { BROWSER_IMPORT_CATEGORY_ORDER } from '@/lib/browser/cookies/browser-data-import-model'
 
 type BrowserDataImportCategoryListProps = {
   idPrefix: string

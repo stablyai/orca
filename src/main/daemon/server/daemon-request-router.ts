@@ -4,12 +4,18 @@ import { handleDaemonTerminalKill } from './daemon-terminal-kill'
 import { answerShutdown, answerShutdownIfIdle } from './daemon-shutdown-requests'
 import { handleDaemonFencedTermination } from './daemon-fenced-termination'
 import { performance } from 'node:perf_hooks'
-import { setPtyOwnerHostColors } from '../../../shared/terminal/pty/ingress/pty-owner-color-query-colors'
+import {
+  applyPtyOwnerDeviceThemes,
+  setPtyOwnerHostColors
+} from '../../../shared/terminal/pty/ingress/pty-owner-color-query-colors'
 import type { ConnectedDaemonClient, DaemonClientConnections } from './daemon-client-connections'
 import type { DaemonFileLog } from '../observability/daemon-file-log'
 import type { DaemonPtySpawnPreparations } from './daemon-pty-spawn-preparations'
 import type { DaemonServerLifecycle } from './daemon-server-lifecycle'
-import type { DaemonSessionAttachments } from './daemon-session-attachments'
+import {
+  notifyOtherOwnerFocusInvalidated,
+  type DaemonSessionAttachments
+} from './daemon-session-attachments'
 import type { DaemonSessionBackgroundRouting } from './daemon-session-background-routing'
 import { recordDaemonStreamBacklogEvent } from '../transport/stream/daemon-stream-backlog-probe'
 import type { DaemonStreamDataBatcher } from '../transport/stream/daemon-stream-data-batcher'
@@ -109,6 +115,7 @@ export class DaemonRequestRouter {
         }
       case 'setColorQueryReplyColors':
         setPtyOwnerHostColors(request.payload.colors)
+        applyPtyOwnerDeviceThemes(request.payload)
         return {}
       case 'write':
         return this.write(
@@ -171,9 +178,8 @@ export class DaemonRequestRouter {
           )
         }
       case 'confirmShellForeground':
-        return {
-          confirmed: await this.options.host.confirmShellForeground(request.payload.sessionId)
-        }
+      case 'confirmMouseTrackingStale':
+        return { confirmed: await this.options.host[request.type](request.payload.sessionId) }
       case 'setLaunchNote': {
         const change = parseDaemonLaunchNoteChange(request.payload.change)
         if (change) {
@@ -190,6 +196,9 @@ export class DaemonRequestRouter {
       case 'reportFocusLost':
       case 'requestRepaint':
         this.options.host[request.type](request.payload.sessionId)
+        if (request.type === 'reportFocusLost') {
+          notifyOtherOwnerFocusInvalidated(this.options, clientId, request.payload.sessionId)
+        }
         return {}
       case 'listSessions': {
         const ids = request.payload?.sessionIds
@@ -236,6 +245,9 @@ export class DaemonRequestRouter {
         this.options.attachments.recordInput(sessionId)
       }
       await this.options.host.write(sessionId, data, claimFocus)
+      if (data.includes('\x1b[O')) {
+        notifyOtherOwnerFocusInvalidated(this.options, client?.clientId, sessionId)
+      }
     } catch (error) {
       if (data) {
         this.options.attachments.clearInput(sessionId)

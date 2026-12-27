@@ -2,7 +2,6 @@ import { getFolderWorkspaceHostIdentity } from '../../../../../../shared/folder-
 import { getWorktreeHostIdentity } from '../../../../../../shared/worktree/host-qualified-identity'
 import { PINNED_GROUP_KEY } from '../../../../../../shared/sidebar-list/sections/group-keys'
 import type { HostSectionRow } from '../../../../../../shared/sidebar-list/hosts/host-section-rows'
-import type { RenderRow } from './render-row'
 
 export type WorktreeItemRow = Extract<HostSectionRow, { type: 'item' }>
 export type FolderWorkspaceItemRow = Extract<HostSectionRow, { type: 'folder-workspace' }>
@@ -32,9 +31,4 @@ export function workspaceRowKey(row: WorkspaceItemRow): string {
   return row.type === 'item'
     ? row.rowKey
     : (row.pinnedRowKey ?? getFolderWorkspaceHostIdentity(row.folderWorkspace))
-}
-
-// Each visible workspace owns a measured virtual slot, including expanded descendants.
-export function buildRenderableRows(rows: HostSectionRow[]): RenderRow[] {
-  return rows
 }

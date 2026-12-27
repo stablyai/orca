@@ -18,7 +18,7 @@ export async function persistFreshPaneBinding(
 ): Promise<boolean> {
   let targetChanged = false
   const hostId = paneSessionPartition(binding.worktreeId, connectionId)
-  const persisted = await store.persistPtyBinding(() => {
+  const persisted = await store.parts.ptyBindings.persistPtyBinding(() => {
     const session = store.getWorkspaceSession(hostId)
     const paneKey = makePaneKey(binding.tabId, binding.leafId)
     if (ptyBindingIsRefused(binding, session, binding.worktreeId, paneKey, [])) {

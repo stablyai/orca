@@ -3,6 +3,5 @@
 config/scripts/localization/reactive-translate/report-translate-helpers.mjs
 src/main/browser/element-grab/grab-guest-overlay-helpers-script.ts
 src/main/opencode-usage/schema-helpers.ts
-src/renderer/src/components/stats/share-card-utils.test.ts
 src/renderer/src/components/stats/share-card-utils.tsx
 tests/layout-owner-e2e/helpers

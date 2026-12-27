@@ -5,6 +5,7 @@ import {
   decodeStructuredValue,
   encodeStructuredValue
 } from '../../shared/runtime/structured-json-codec'
+import { errorMessage } from '../../shared/errors/error-message'
 import type { BackendNativePort } from './backend-message-port'
 
 type BackendIpcEnvelope =
@@ -124,10 +125,7 @@ export function createBackendChildIpcParent(): BackendParentChannel | undefined 
         process.send(encodeEnvelope(envelope))
       } catch (error) {
         if (process.connected) {
-          console.warn(
-            '[backend-ipc-port] failed to send child IPC envelope:',
-            error instanceof Error ? error.message : String(error)
-          )
+          console.warn('[backend-ipc-port] failed to send child IPC envelope:', errorMessage(error))
         }
       }
     }
@@ -176,6 +174,8 @@ export function createBackendChildIpcParent(): BackendParentChannel | undefined 
 /** Parent-side `UtilityProcess`-compatible bridge over a spawned `orca-runtime` IPC child. */
 export function createBackendParentIpcBridge(child: ChildProcess): {
   readonly pid: number | undefined
+  readonly rawExitCode: number | null
+  readonly rawExitSignal: NodeJS.Signals | null
   readonly stdout: ChildProcess['stdout']
   readonly stderr: ChildProcess['stderr']
   postMessage(message: unknown, transfer?: BackendNativePort[]): void
@@ -195,10 +195,7 @@ export function createBackendParentIpcBridge(child: ChildProcess): {
         child.send(encodeEnvelope(envelope))
       } catch (error) {
         if (child.connected) {
-          console.warn(
-            '[backend-ipc-port] failed to send IPC envelope:',
-            error instanceof Error ? error.message : String(error)
-          )
+          console.warn('[backend-ipc-port] failed to send IPC envelope:', errorMessage(error))
         }
       }
     }
@@ -246,6 +243,12 @@ export function createBackendParentIpcBridge(child: ChildProcess): {
   return {
     get pid() {
       return child.pid
+    },
+    get rawExitCode() {
+      return child.exitCode
+    },
+    get rawExitSignal() {
+      return child.signalCode
     },
     get stdout() {
       return child.stdout

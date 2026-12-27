@@ -99,7 +99,8 @@ export function recoverGuestCdpScale(guest: WebContents): void {
 }
 export function clearGuestCdpInputScale(guest: WebContents): void {
   const current = scales.get(guest)
-  if (current?.detach) {
+  // Accessing guest.debugger throws once the guest is destroyed; detach uses once().
+  if (current?.detach && !guest.isDestroyed()) {
     guest.debugger.removeListener('detach', current.detach)
   }
   scales.delete(guest)

@@ -10,14 +10,15 @@ export const telegramReplyAccount = (id: string): string => `telegram:${id}`
 
 export type TelegramBotRef = Pick<
   TelegramBotCredential,
-  'telegramBotId' | 'botId' | 'botUsername' | 'ownerUserId'
+  'telegramBotId' | 'botId' | 'botUsername' | 'ownerUserId' | 'installationId'
 >
 
 export const toTelegramBotRef = (c: TelegramBotCredential): TelegramBotRef => ({
   telegramBotId: c.telegramBotId,
   botId: c.botId,
   botUsername: c.botUsername,
-  ownerUserId: c.ownerUserId
+  ownerUserId: c.ownerUserId,
+  ...(c.installationId ? { installationId: c.installationId } : {})
 })
 
 export type TelegramConversationTarget = {
@@ -183,8 +184,9 @@ export function isBotAddressed(msg: TelegramMessage, botId: string, username: st
       (e.type === 'mention' && s === target) || (e.type === 'bot_command' && s.endsWith(target))
     )
   })
+  // `/@bot` is a link path; a real mention after a slash has its own entity.
   const mentionRe = new RegExp(
-    `(?:^|[^a-z0-9_]|(?<!\\S)/[a-z0-9_]+)${escapeRegex(target)}(?![a-z0-9_])`
+    `(?:^|[^a-z0-9_/]|(?<!\\S)/[a-z0-9_]+)${escapeRegex(target)}(?![a-z0-9_])`
   )
   return byEnt || mentionRe.test(text.toLowerCase())
 }
@@ -262,3 +264,43 @@ export const telegramTurnAwayNotice = (
   text,
   unsent
 })
+
+export const telegramGroupBinding = (
+  telegramBotId: string,
+  botId: string,
+  msg: TelegramMessage,
+  topicId: number | undefined,
+  bound: { conversationId: string; rootMessageId?: number } | null,
+  now: number
+) => {
+  const itemIds = (msg.album ?? [msg]).map((m) => m.message_id)
+  const rootMessageId = bound?.rootMessageId ?? msg.message_id
+  const target: TelegramConversationTarget =
+    topicId !== undefined
+      ? { telegramBotId, chatId: msg.chat.id, kind: 'topic', threadId: topicId }
+      : { telegramBotId, chatId: msg.chat.id, kind: 'chain', rootMessageId }
+  const externalId = telegramConversationExternalId(target)
+  const { id: chatId } = msg.chat
+  return {
+    target,
+    externalId,
+    itemIds,
+    place: {
+      kind: 'group' as const,
+      chatId: String(chatId),
+      threadId: bound?.conversationId,
+      externalId
+    },
+    thread: {
+      conversationId: externalId,
+      botId,
+      chatId,
+      kind: target.kind,
+      threadId: target.threadId,
+      rootMessageId: target.rootMessageId,
+      messageIds: [...new Set([rootMessageId, ...itemIds])],
+      lastHandledMessageId: msg.message_id,
+      updatedAt: now
+    }
+  }
+}

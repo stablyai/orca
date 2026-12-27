@@ -120,9 +120,10 @@ function mergeLiveActiveCatalog(
     return entry
   }
   const hasCatalog = entry.catalog.origin !== 'unknown'
-  if (hasCatalog && independentAgentModelCatalog(entry.agent)) {
-    return entry
-  }
+  const currentValue = liveModel.fallbackModel ?? liveModel.kind.currentValue
+  // Its own listing may lack the running model; hidden aliases lack what would fold them.
+  const own = hasCatalog && independentAgentModelCatalog(entry.agent)
+  const live = liveModel.kind.choices.filter((c) => c.value === currentValue || (!own && !c.hidden))
   const toChoice = ({ value, label, description }: (typeof liveModel.kind.choices)[number]) => ({
     value,
     label,
@@ -148,7 +149,6 @@ function mergeLiveActiveCatalog(
           .filter((choice) => choice.value !== 'default')
           .map(toChoice)
       : []
-  const currentValue = liveModel.fallbackModel ?? liveModel.kind.currentValue
   const buildLiveOption = (
     choice: (typeof liveModel.kind.choices)[number]
   ): AgentSessionModelOption => {
@@ -158,6 +158,7 @@ function mergeLiveActiveCatalog(
       label: choice.label,
       ...(choice.description ? { description: choice.description } : {}),
       isDefault: !hasCatalog && isCurrent,
+      ...(hasCatalog && isCurrent ? { runningOnly: true as const } : {}),
       ...(isCurrent && defaultEffort ? { defaultEffort } : {}),
       efforts: isCurrent ? liveEfforts : [],
       ...(!isCurrent && usesModelSpecificAcpEfforts(entry.agent)
@@ -170,7 +171,7 @@ function mergeLiveActiveCatalog(
   }
   if (entry.catalog.origin !== 'unknown') {
     const existingIds = new Set(entry.catalog.models.map((row) => row.id))
-    const extras = liveModel.kind.choices
+    const extras = live
       .filter((choice) => choice.value.length > 0 && !existingIds.has(choice.value))
       .map(buildLiveOption)
     return extras.length === 0
@@ -182,7 +183,7 @@ function mergeLiveActiveCatalog(
     catalog: {
       origin: 'live-session',
       fetchedAt: 0,
-      models: liveModel.kind.choices.map(buildLiveOption)
+      models: live.map(buildLiveOption)
     },
     catalogRead: 'settled'
   }

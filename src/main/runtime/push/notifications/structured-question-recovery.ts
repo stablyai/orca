@@ -8,7 +8,7 @@ import {
   DISMISSAL_LIMIT,
   type DeliveredNotificationRecord
 } from './mobile-notification-dismissal-entries'
-import { questionDeliverySession, reconcileQuestion } from './structured-attention-reconcile'
+import { reconcileQuestion } from './structured-attention-reconcile'
 type QuestionState = { scope: AgentSessionExecutionLocation; questionId: string | null }
 export type StructuredQuestionReader = (
   sessionId: string,
@@ -52,14 +52,12 @@ export class StructuredQuestionRecovery {
     const read = this.reads.get(sessionId)
     read?.abort.abort()
     this.reads.delete(sessionId)
-    const deliveries = this.store()?.liveDeliveries() ?? []
+    const deliveries = this.store()?.liveQuestionDeliveriesForSession(sessionId)
+    if (!deliveries?.length) {
+      return
+    }
     reconcileQuestion(deliveries, sessionId, questionId, this.retireIfLive)
-    if (
-      read &&
-      deliveries.some(
-        (d) => this.publications.has(d.notificationId) && questionDeliverySession(d) === sessionId
-      )
-    ) {
+    if (read && deliveries.some((d) => this.publications.has(d.notificationId))) {
       this.recover()
     }
   }
@@ -132,15 +130,9 @@ export class StructuredQuestionRecovery {
       const signal = AbortSignal.any([this.abort.signal, AbortSignal.timeout(2_000)])
       const retries = this.retries
       this.retries = new Set<string>()
-      const sessions = new Map<string, DeliveredNotificationRecord[]>()
-      for (const delivery of this.store()?.liveDeliveries() ?? []) {
-        const id = questionDeliverySession(delivery)
-        if (id !== undefined && (!retries || retries.has(id))) {
-          const entries = sessions.get(id) ?? []
-          entries.push(delivery)
-          sessions.set(id, entries)
-        }
-      }
+      const sessions =
+        this.store()?.liveQuestionDeliveriesBySession(retries) ??
+        new Map<string, DeliveredNotificationRecord[]>()
       for (const [id, read] of this.reads) {
         if (!sessions.has(id)) {
           read.abort.abort()

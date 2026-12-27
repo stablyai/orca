@@ -9,7 +9,7 @@ import { providerUsageLimitEnding } from './provider-usage-limit-ending'
 // usage limit reached. ..." The bundle must stay ASCII, so the sign is escaped. Only these leads
 // are agy's: other warning prose naming quota is the model's.
 const QUOTA_NOTICE_LEAD =
-  /^\u26a0 (?:(?:Individual|Third-party|Weekly) quota reached|(?:5-hour|Weekly) (?:third-party )?(?:(?:usage|quota) )?limit reached|(?:Third-party (?:usage|quota)|Usage|Quota) limit reached|You have exhausted your (?:quota|capacity) on this model|Your organization's prepaid balance is insufficient|Your AI credits balance is too low to continue)\b/
+  /^\u26a0 (?:(?:Individual|Third-party|Weekly) quota reached|(?:5-hour|Weekly) (?:third-party )?(?:(?:usage|quota) )?limit reached|(?:Third-party (?:usage|quota)|Usage|Quota) limit reached|You have exhausted your (?:quota|capacity) on this model|Your organization's prepaid balance is insufficient|Your usage limit has been reached|Your AI credits balance is too low to continue)\b/
 // agy's lines are far shorter; a longer chunk is the model's reply.
 const MAX_NOTICE_LENGTH = 2_048
 

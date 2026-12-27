@@ -39,14 +39,16 @@ export async function applyLazyCommandConfigModelEfforts(
   )
 }
 
-export function acpModelCatalogProbeResult(
+export function acpCatalogProbeResult(
   models: AgentSessionModelOption[],
   attemptedModels?: string[],
-  configured?: { model?: string; effort?: string }
+  configured?: { model?: string; effort?: string },
+  coverage?: AcpListingCoverage
 ) {
   return {
     models,
     origin: 'probe' as const,
+    ...coverage,
     ...(models.some((m) => m.supportsFastMode === true) && {
       fastModeSupport: { supported: true as const }
     }),
@@ -55,11 +57,15 @@ export function acpModelCatalogProbeResult(
   }
 }
 
-export function acpSessionPublishHooks(publish?: AgentModelCatalogProgress) {
+export function acpSessionPublishHooks(
+  publish?: AgentModelCatalogProgress,
+  coverage?: AcpListingCoverage
+) {
+  const progress = { origin: 'probe', complete: false, ...coverage } as const
   return {
     onProgress: publish
       ? (result: { models: AgentSessionModelOption[]; attemptedModels: string[] }) =>
-          publish({ ...result, origin: 'probe', complete: false }, true)
+          publish({ ...result, ...progress }, true)
       : undefined,
     deferred:
       publish?.defer && publish.demanded
@@ -67,7 +73,7 @@ export function acpSessionPublishHooks(publish?: AgentModelCatalogProgress) {
             defer: (
               read: () => { models: AgentSessionModelOption[]; attemptedModels: string[] },
               known: (model: string) => boolean
-            ) => publish.defer?.(() => ({ ...read(), origin: 'probe', complete: false }), known),
+            ) => publish.defer?.(() => ({ ...read(), ...progress }), known),
             demanded: publish.demanded
           }
         : undefined
@@ -115,11 +121,18 @@ export type AcpModelDiscovery =
   | {
       kind: 'command'
       args: readonly string[]
-      parse(stdout: string): AgentSessionModelOption[]
+      usesConfigFiles?: true
+      parse(stdout: string, input?: AcpModelConfigInput): AgentSessionModelOption[]
       listingNamesConfiguredModel: boolean
       /** Unsupported releases use session discovery when enabled, otherwise live-chat catalogs. */
       supportsVersion?(version: string): boolean
-      otherReleasesListInSession?: true
+      /** `true` lists in the chat's folder; the private form lists once per account. */
+      otherReleasesListInSession?:
+        | true
+        | (Pick<AcpSessionModelDiscovery, 'envInSessionFolder' | 'signInMayComeFromProject'> & {
+            inPrivateFolder: true
+            supportsVersion(version: string): boolean
+          })
     }
   | AcpSessionModelDiscovery
   | { kind: 'unavailable'; reason: string }
@@ -137,8 +150,12 @@ export type AcpSessionModelDiscovery = {
     env: Readonly<Record<string, string>>,
     options?: { antigravityChatAuth?: AntigravityChatAuthConfig }
   ): string[] | Promise<string[]>
+  /** Environment that keeps the agent's session storage in the listing's disposable folder. */
+  envInSessionFolder?(folder: string): Record<string, string>
   /** Models follow the account, not the project, so the session runs in a private folder. */
   inPrivateFolder?: true
+  /** A refusal in the private folder does not show that the account is signed out. */
+  signInMayComeFromProject?: true
   /** Starting the agent is heavy, so it lists only when a picker asks, never in warm-up. */
   listsOnDemand?: true
   /** Removes a listing session, after its process exits, from an agent that can't delete sessions
@@ -147,6 +164,8 @@ export type AcpSessionModelDiscovery = {
   /** A session in the chat's folder still reports the commands that chat gets, so a resting chat
    *  reads them there (current clients ask when a `/` menu opens). */
   listsCommandsInChatFolder?: true
+  /** Whether this release answers a new session only after every provider listed its models. */
+  waitsForEveryProvider?(version: string): boolean
 }
 
 export type AcpListingSession = {
@@ -194,9 +213,36 @@ export function acpModelListingForRelease(
   if (version !== null && discovery.supportsVersion(version)) {
     return discovery
   }
-  return discovery.otherReleasesListInSession
-    ? { kind: 'session', listingNamesConfiguredModel: discovery.listingNamesConfiguredModel }
-    : null
+  const inSession = discovery.otherReleasesListInSession
+  const listing = {
+    kind: 'session' as const,
+    listingNamesConfiguredModel: discovery.listingNamesConfiguredModel
+  }
+  if (inSession === true) {
+    return listing
+  }
+  if (!inSession || version === null || !inSession.supportsVersion(version)) {
+    return null
+  }
+  return {
+    ...listing,
+    inPrivateFolder: true,
+    envInSessionFolder: inSession.envInSessionFolder,
+    signInMayComeFromProject: inSession.signInMayComeFromProject
+  }
+}
+
+export type AcpListingCoverage = { listsEveryModel?: true }
+
+export function acpListingCoverage(
+  listing: AcpModelListing,
+  version: string | null
+): AcpListingCoverage {
+  return listing.kind === 'session' &&
+    version !== null &&
+    listing.waitsForEveryProvider?.(version) === true
+    ? { listsEveryModel: true }
+    : {}
 }
 
 export function requireAcpModelListingForRelease(

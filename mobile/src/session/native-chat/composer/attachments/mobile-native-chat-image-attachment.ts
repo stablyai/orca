@@ -1,6 +1,17 @@
-import { AGENT_SESSION_MESSAGE_IMAGE_MAX_COUNT } from '../../../../../../src/shared/agent-session/agent-session-attachments'
+import { detectImageFileExtension } from '../../../../../../src/shared/file-content/image-file-signature'
+import { createNonSecureContextUuid } from '../../../../../../src/shared/identifiers/non-secure-context-uuid'
+import { decodeBase64Bytes } from '../../../../transport/encryption/base64-byte-codec'
+import { uploadMobileAgentSessionAttachment } from '../../../../files/attachments/mobile-agent-session-attachment-upload'
+import {
+  AGENT_SESSION_MESSAGE_IMAGE_MAX_COUNT,
+  agentSessionPastedImageName
+} from '../../../../../../src/shared/agent-session/agent-session-attachments'
 import { MobileImageCountError } from '../../../../files/attachments/mobile-agent-image-fit'
-import { saveMobileClipboardImageAsTempFile } from '../../../../files/attachments/mobile-clipboard-image'
+import {
+  normalizeMobileClipboardImageBase64,
+  saveMobileClipboardImageAsTempFile,
+  withMobileImageUploadRetry
+} from '../../../../files/attachments/mobile-clipboard-image'
 import type { MobileClipboardImageRpcSender } from '../../../../files/attachments/mobile-clipboard-image-operations'
 // Keep picker dependencies type-only so this upload module stays free of Expo/React Native at runtime.
 import type {
@@ -8,25 +19,14 @@ import type {
   PickedMobileImage
 } from '../../../../platform/media-picking/media-picker-contract'
 
+// Covers a Wi-Fi to cellular handoff or relay redial; a longer outage still ends the pick with the images already uploaded.
+export const NATIVE_CHAT_IMAGE_UPLOAD_RECONNECT_WAIT_MS = 20_000
+
 // path belongs to the host for sending; previewUri belongs to the phone for display.
 export type PendingNativeChatImage = {
   readonly id: string
   readonly path: string
   readonly previewUri: string
-}
-
-export function appendPendingNativeChatImages(
-  current: readonly PendingNativeChatImage[],
-  uploaded: readonly Omit<PendingNativeChatImage, 'id'>[],
-  idCounter: { current: number }
-): PendingNativeChatImage[] {
-  return [
-    ...current,
-    ...uploaded.map((image) => {
-      idCounter.current += 1
-      return { id: `img-${idCounter.current}`, ...image }
-    })
-  ]
 }
 
 export type ImageSlotHold = {
@@ -36,9 +36,46 @@ export type ImageSlotHold = {
   readonly releaseUnconfirmed: () => void
 }
 
+export async function saveMobileChatImage(
+  client: MobileClipboardImageRpcSender,
+  image: string,
+  args: {
+    attachmentSessionId?: string | null
+    connectionId: string | null
+    waitForReconnect?: () => Promise<boolean>
+  }
+): Promise<string> {
+  const { attachmentSessionId: sessionId, connectionId, waitForReconnect } = args
+  if (!sessionId) {
+    return saveMobileClipboardImageAsTempFile(client, image, { connectionId, waitForReconnect })
+  }
+  const content = normalizeMobileClipboardImageBase64(image)
+  const base64 = content.padEnd(Math.ceil(content.length / 4) * 4, '=')
+  const extension = detectImageFileExtension(decodeBase64Bytes(base64.slice(0, 64)))
+  const id = createNonSecureContextUuid()
+  const name = agentSessionPastedImageName(Date.now(), id, extension)
+  let retryAbort: (() => Promise<unknown>) | undefined
+  return withMobileImageUploadRetry(async () => {
+    // A suspended client couldn't free its upload slot until the connection came back.
+    if (retryAbort) {
+      await retryAbort().catch(() => {})
+      retryAbort = undefined
+    }
+    const uploaded = await uploadMobileAgentSessionAttachment(
+      client,
+      { sessionId, name, base64, pasteId: id },
+      (abort) => {
+        retryAbort = abort
+      }
+    )
+    return uploaded.path
+  }, waitForReconnect)
+}
+
 export type UploadNativeChatImagesDeps<S = MobileImageSource> = {
   readonly canContinue?: () => boolean
   readonly client: MobileClipboardImageRpcSender
+  readonly attachmentSessionId?: string | null
   readonly getConnectionId: () => Promise<string | null>
   /** Holds an upload a network switch interrupted until the connection is back, so the rest of the pick still lands. */
   readonly waitForReconnect?: () => Promise<boolean>
@@ -74,6 +111,7 @@ export async function uploadMobileNativeChatImages<S>(
   source: S,
   {
     client,
+    attachmentSessionId,
     canContinue,
     getConnectionId,
     waitForReconnect,
@@ -113,7 +151,10 @@ export async function uploadMobileNativeChatImages<S>(
     if (!uploadStarted) {
       uploadStarted = true
       onUploadStart?.()
-      connectionId = await getConnectionId()
+      // Structured uploads belong to the chat host, even for a worktree with a nested SSH target.
+      if (!attachmentSessionId) {
+        connectionId = await getConnectionId()
+      }
     }
     if (canContinue?.() === false) {
       break
@@ -143,7 +184,8 @@ export async function uploadMobileNativeChatImages<S>(
         if (!hold && slots() < 1) {
           throw new MobileImageCountError()
         }
-        const path = await saveMobileClipboardImageAsTempFile(client, image.base64, {
+        const path = await saveMobileChatImage(client, image.base64, {
+          attachmentSessionId,
           connectionId,
           waitForReconnect
         })

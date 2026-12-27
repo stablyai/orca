@@ -3,7 +3,7 @@ import type { OrcaRuntimeService } from '../orca-runtime'
 import type { RuntimeConstructionDependencies } from './runtime-construction-dependencies'
 import { findWorkspaceEphemeralVmRuntime } from '../../../shared/remote-runtime/ephemeral-vm-store/ephemeral-vm-workspace-runtime'
 import { resolveEnvironment } from '../../../shared/remote-runtime/host-store/runtime-environment-store'
-import { getRuntimeEnvironmentRegistryRoot } from '../../ipc/runtime-environments/catalog/runtime-environment-registry-root'
+import { getRuntimeEnvironmentRegistryRoot } from '../environments/catalog/runtime-environment-registry-root'
 import { acceptEphemeralVmWorkspaceWake } from '../../ephemeral-vm/workspace-resume-wake'
 import { registerRecipeVmWaker } from '../workspaces/sleep/recipe-vm-waker-registry'
 import {
@@ -19,7 +19,7 @@ export function desktopWorkspaceSleepPlatform(
   return {
     callEnvironment: async (environmentId, method, params, timeoutMs) => {
       const { callRuntimeEnvironment } =
-        await import('../../ipc/runtime-environments/requests/runtime-environment-transport-routing')
+        await import('../environments/requests/runtime-environment-transport-routing')
       return callRuntimeEnvironment(
         getRuntimeEnvironmentRegistryRoot(),
         environmentId,
@@ -55,7 +55,7 @@ export function installDesktopWorkspaceVmWaker(
     openEnvironment: async (selector) => {
       const root = getRuntimeEnvironmentRegistryRoot()
       const [{ openRecipeVmEnvironment }, environment] = await Promise.all([
-        import('../../ipc/runtime-environments/managed-orcad/runtime-environment-recipe-vm-wake'),
+        import('../environments/managed-orcad/runtime-environment-recipe-vm-wake'),
         resolveEnvironment(root, selector)
       ])
       return openRecipeVmEnvironment(root, environment)

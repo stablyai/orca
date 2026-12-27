@@ -1,5 +1,5 @@
 import { useMemo } from 'react'
-import { describe } from './thread-record'
+import { describe, type SidebarThread } from './thread-record'
 import { useShallow } from '@/store/shallow'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { getWorktreeExecutionHostId } from '../../../../../shared/execution-host/execution-host'
@@ -7,7 +7,7 @@ import type { AgentPaneThread } from '../../activity/threads/activity-thread-typ
 import type { ActivityThreadSnapshot } from '../../activity/threads/activity-thread-projection'
 
 export function useActiveThreadRecords(
-  live: AgentPaneThread[],
+  live: SidebarThread[],
   store: ActivityThreadSnapshot['storeData'],
   allThreads: AgentPaneThread[]
 ) {

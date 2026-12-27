@@ -3,14 +3,9 @@ title: Mobile companion
 description: Pair the Orca iOS or Android mobile app with your desktop or Remote Orca Server to monitor agents, chat, edit files, and review diffs.
 ---
 
-import { Callout, ImagePlaceholder } from '@/components/docs/prose'
+import { Callout } from '@/components/docs/prose'
 
 The Orca mobile companion is an iOS/Android app that pairs with your desktop Orca (or Remote Orca Server) and lets you monitor and control running agents — agent status, chat transcripts, recent terminal scrollback, terminal input, files, source control, and agent accounts. Pairing establishes persistent access to the selected host; the paired desktop remains the source of truth.
-
-<ImagePlaceholder
-  src="/docs/videos/orca-mobile.mp4"
-  caption="Orca Mobile — agent status, scrollback, and quick replies from your phone."
-/>
 
 <Callout title="Beta">
   The mobile companion is in beta. Install iOS from the [App
@@ -26,7 +21,7 @@ If you have the legacy Android app, install the new `dev.orca.app` separately; i
 - Use the **Agents** tab to see agents across connected desktops, mark them read, or clear them from the list. Activity status comes from each desktop.
 - See every worktree, its agent, and its current status (working / done / waiting on input). Mobile lists worktrees from every host you're connected to (local desktops and remote Orca servers) in a single view, so switching between them doesn't need a device change. A workspace on an SSH host shows that host's health on its row badge — the same wording the desktop uses — so a machine that dropped is visible at a glance.
 - See desktop project groups in the workspace list.
-- Browse the workspace's full file tree from mobile — including deeply nested paths — so you can jump into any file without waiting for the desktop. Video and music files play in previews on the phone.
+- Browse the workspace's full file tree from mobile — including deeply nested paths — so you can jump into any file without waiting for the desktop. Video and music files play in previews on the phone. On Android 10 or later, choose **Save video** from a workspace video's preview menu to copy it to the phone's gallery.
 - Open supported agent sessions in **Chat UI** (a chat-style transcript) or the raw terminal. Set the device default under Settings → Chat UI, or long-press a session tab to switch that tab only.
 - Hydrate recent terminal scrollback so you can read what an agent did or asked. After a terminal stream ends, the view accepts a fresh snapshot instead of staying stale. Markdown in chat-style views can render **Mermaid** diagrams when the message includes them, and native chat shows the same inline visuals and subagent rows as the desktop.
 - Select, copy, and paste text from the mobile terminal view — long-press to select, share-sheet to paste back into a reply.
@@ -102,6 +97,12 @@ When the desktop is unreachable, chat sends queue on the phone and send in order
 
 Phone dictation can run on the device on Android and on iPhone with iOS 26 or later, with the computer as fallback. The phone, desktop, and paired web client can dictate at the same time. A floating dictation pill lets you continue speaking as you move to another screen in the app. Update the mobile app as well as the desktop for these features.
 
+## Bots
+
+[Bots](/docs/bots) work in both the iOS and Android apps. On Home, open the **Bots** tab to see the bots on your paired computers, then tap one to open its chat. To create one, tap **New bot** and choose the computer it runs on. A bot keeps running on that computer, not on your phone.
+
+If you see **Update Orca on** followed by a computer's name, update Orca on that computer. If you see **Update Orca Mobile**, update the app on your phone.
+
 ## Quick Commands
 
 Quick Commands use the same saved list as desktop and sync both ways.
@@ -117,7 +118,7 @@ If the paired desktop is too old, the launcher is disabled until you update desk
 
 Tap the tab count in the session header to open the sidebar. It groups tabs by whether they need you, are working, or are idle; tap a tab to open it. The sidebar also provides **Source Control**, **Files**, **Checks**, and **New tab**.
 
-Tap the current tab title or long-press a sidebar tab for its actions, including **Close**, **Close Other Tabs**, **Close Tabs to the Left**, and **Close Tabs to the Right**. Bulk close skips dirty markdown tabs (mobile has no save prompt on close) and pinned tabs. For chat-capable agent tabs, the same sheet can switch between Chat UI and terminal; for a Pi terminal, choose **Continue in chat** to carry the conversation into a chat, or **Continue in terminal** from a Pi chat. See [Chat UI](/docs/agents/native-chat) for more on moving conversations between views.
+Tap the current tab title or long-press a sidebar tab for its actions, including **Close**, **Close Other Tabs**, **Close Tabs to the Left**, and **Close Tabs to the Right**. Bulk close skips dirty markdown tabs (mobile has no save prompt on close) and pinned tabs. For chat-capable agent tabs, the same sheet can switch between Chat UI and terminal; for a Pi terminal, choose **Resume in new chat** to carry the conversation into a chat, or **Open a copy in terminal** from a Pi chat. See [Chat UI](/docs/agents/native-chat) for more on moving conversations between views.
 
 ## Account switcher
 

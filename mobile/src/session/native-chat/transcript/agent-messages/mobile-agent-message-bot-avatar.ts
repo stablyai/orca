@@ -10,16 +10,15 @@ import {
   mobileBotAvatarSource,
   type MobileBotAvatarSource
 } from '../../../../bots/host-bot-row-facts'
-import { readHostBotIndex, subscribeHostBots } from '../../../../bots/host-bot-store'
+import { readHostBotIndex, subscribeHostBots } from '../../../../bots/core/host-bot-store'
 import {
   MobileAgentMessageContext,
   type createMobileAgentMessageSource
 } from './mobile-agent-message-context'
+import { subscribeToNothing } from '../../../../../../src/shared/collections/subscribe-to-nothing'
 
 type Sender = AgentMessageSource['senders'][number]
 type MessageSource = ReturnType<typeof createMobileAgentMessageSource>
-const noopSubscribe = () => () => {}
-
 function sameAvatarSource(
   a: MobileBotAvatarSource | null,
   b: MobileBotAvatarSource | null
@@ -64,17 +63,18 @@ export function useMobileAgentMessageBotAvatar(
   const subscribe = useCallback(
     (notify: () => void) => {
       if (!candidate || !source) {
-        return noopSubscribe()
+        return subscribeToNothing()
       }
       let stopBots: (() => void) | undefined
+      let watchedHost: string | undefined
       const syncBotsSubscription = () => {
-        const needs = botTarget(source, sender, dispatchId)
-        if (needs && !stopBots) {
-          stopBots = subscribeHostBots(notify)
-        } else if (!needs && stopBots) {
-          stopBots()
-          stopBots = undefined
+        const host = botTarget(source, sender, dispatchId)?.host
+        if (host === watchedHost) {
+          return
         }
+        stopBots?.()
+        watchedHost = host
+        stopBots = host ? subscribeHostBots(notify, host) : undefined
       }
       syncBotsSubscription()
       const stopSender = source.subscribeFor(sender, dispatchId, () => {

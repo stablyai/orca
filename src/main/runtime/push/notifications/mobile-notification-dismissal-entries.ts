@@ -236,6 +236,28 @@ export function isLiveDismissalEntry(entry: RecordEntry, now: number): boolean {
   return entry.expiresAt > now && entry.dismissedThrough < entry.notificationSeq
 }
 
+export function toDeliveredNotificationRecord({
+  notificationId,
+  notificationEpoch,
+  notificationSeq,
+  structuredOrigin,
+  workspaceExecutionHostId,
+  worktreeId,
+  paneKey,
+  executionHost
+}: RecordEntry): DeliveredNotificationRecord {
+  return {
+    notificationId,
+    notificationEpoch,
+    notificationSeq,
+    ...(structuredOrigin ? { structuredOrigin } : {}),
+    ...(worktreeId ? { worktreeId } : {}),
+    ...(paneKey ? { paneKey } : {}),
+    ...(workspaceExecutionHostId !== undefined ? { workspaceExecutionHostId } : {}),
+    ...(executionHost ? { executionHost } : {})
+  }
+}
+
 /** Keep records with unknown future origin kinds, degrading only their origin to none. */
 function readEntry(value: unknown): RecordEntry[] {
   if (!isEntry(value)) {

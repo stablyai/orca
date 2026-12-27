@@ -1,5 +1,5 @@
 import React from 'react'
-import { Pencil, StickyNote } from 'lucide-react'
+import { Info, Pencil, StickyNote } from 'lucide-react'
 import { HoverCardContent } from '@/components/ui/hover-card'
 import { LinkActionPopover } from '@/components/link-actions/LinkActionPopover'
 import { SelectedTextCopyMenu } from '@/components/clipboard/SelectedTextCopyMenu'
@@ -24,6 +24,8 @@ import { WorktreeCardOriginDetailSections } from './WorktreeCardBotDetailSection
 import { WorktreeCardHoverIdentityHeader } from './WorktreeCardHoverIdentityHeader'
 import type { WorktreeCardDetailsHoverControl } from './worktree-card-details-hover-state'
 import { CommentMarkdownAsync } from '../../../comment-markdown/comment-markdown-lazy'
+import { WslMoveStayedWorkspaceText } from '../../../wsl-move/WslMoveStayedWorkspaceNotice'
+import { useStayedWorkspace } from '../../../wsl-move/wsl-move-stayed-workspace-store'
 
 const LazyWorktreeCardAutoNameFailureSection = lazyWithRetry(
   () =>
@@ -61,6 +63,8 @@ export function WorktreeCardHoverContent({
   bot,
   branchName,
   workspaceTitle,
+  identityNotes,
+  renameFrom,
   identityOrder = 'workspace-first',
   workspaceTitleRenameDisabled = false,
   autoNameFailure,
@@ -82,6 +86,7 @@ export function WorktreeCardHoverContent({
   linkedItemsFilter
 }: WorktreeCardHoverContentProps): React.JSX.Element {
   const t = useTranslate()
+  const stayed = useStayedWorkspace(workspace?.id, { withClosed: true })
   const { reviewMenuOpen, handleIssueMenuOpenChange, handleReviewMenuOpenChange, closeHover } =
     detailsHoverControl
   const { linkActionPopoverProps, onOpenLink, onAuxClickCapture } =
@@ -123,6 +128,8 @@ export function WorktreeCardHoverContent({
             <WorktreeCardHoverIdentityHeader
               branchName={branchName}
               workspaceTitle={workspaceTitle}
+              identityNotes={identityNotes}
+              renameFrom={renameFrom}
               identityOrder={identityOrder}
               workspaceTitleRenameDisabled={workspaceTitleRenameDisabled}
               onRenameWorkspaceTitle={onRenameWorkspaceTitle}
@@ -134,6 +141,15 @@ export function WorktreeCardHoverContent({
             <React.Suspense fallback={null}>
               <LazyWorktreeCardAutoNameFailureSection failure={autoNameFailure} />
             </React.Suspense>
+          ) : null}
+
+          {stayed ? (
+            <div className="flex gap-2 text-xs leading-4">
+              <Info className="mt-px size-3.5 shrink-0 text-muted-foreground" aria-hidden />
+              <div className="min-w-0 flex-1">
+                <WslMoveStayedWorkspaceText workspace={stayed} />
+              </div>
+            </div>
           ) : null}
 
           {!showAttachmentCollection ? (

@@ -6,6 +6,8 @@ import {
   differentCheckoutAtPathError,
   unconfirmedCheckoutAtPathError
 } from '../../../shared/worktree/removal/removal'
+import { wslDistroForCommand } from '../../../shared/file-access/wsl-paths'
+import { listLinkedWorktreePaths } from '../../../shared/git/worktrees/git-worktree-admin'
 import { listWorktreesStrict } from '../../git/worktrees/catalog/worktree-listing'
 import type { GitWorktreeExecOptions } from '../../git/worktrees/worktree-operation-options'
 import { lstat, stat, readFile, realpath } from 'node:fs/promises'
@@ -121,19 +123,52 @@ export function findRegisteredDeletableWorktree(
   return worktree
 }
 
+async function listRowsBeforeDelete(
+  repoPath: string,
+  worktreePath: string,
+  options: GitWorktreeExecOptions
+): Promise<GitWorktreeInfo[]> {
+  return listWorktreesStrict(repoPath, {
+    ...options,
+    includeCreatePreparations: true
+  }).catch(() => {
+    throwIfSignalAborted(options.signal)
+    throw unconfirmedCheckoutAtPathError(worktreePath)
+  })
+}
+
+// Identity refusals must never fall through to orphan recovery.
+function refuseAsIdentityChange(check: () => void): void {
+  try {
+    check()
+  } catch (error) {
+    throw new CheckoutIdentityRefusal(errorMessage(error))
+  }
+}
+
+/** A worktree added inside during teardown or queueing leaves the outer checkout's marker unchanged. */
+export async function assertNoNestedRegisteredWorktree(
+  repoPath: string,
+  worktreePath: string,
+  options: GitWorktreeExecOptions
+): Promise<void> {
+  // Reading Git's registry directly spares large repos a second full `git worktree list` per delete.
+  const linkedPaths = wslDistroForCommand(repoPath, options.wslDistro)
+    ? null
+    : await listLinkedWorktreePaths(repoPath).catch(() => null)
+  const rows =
+    linkedPaths?.map((path) => ({ path })) ??
+    (await listRowsBeforeDelete(repoPath, worktreePath, options))
+  refuseAsIdentityChange(() => assertWorktreeDoesNotContainRegisteredWorktree(worktreePath, rows))
+}
+
 // A commit or switch during teardown or queueing leaves the same checkout marker.
 export async function assertRegisteredCheckoutUnchanged(
   repoPath: string,
   accepted: GitWorktreeInfo,
   options: GitWorktreeExecOptions
 ): Promise<void> {
-  const rows = await listWorktreesStrict(repoPath, {
-    ...options,
-    includeCreatePreparations: true
-  }).catch(() => {
-    throwIfSignalAborted(options.signal)
-    throw unconfirmedCheckoutAtPathError(accepted.path)
-  })
+  const rows = await listRowsBeforeDelete(repoPath, accepted.path, options)
   const current = rows.find((row) => areWorktreePathsEqual(row.path, accepted.path))
   if (
     current &&
@@ -141,13 +176,10 @@ export async function assertRegisteredCheckoutUnchanged(
   ) {
     throw differentCheckoutAtPathError(accepted.path)
   }
-  try {
+  refuseAsIdentityChange(() => {
     assertWorktreeDoesNotContainRegisteredWorktree(accepted.path, rows)
     assertWorktreeUnlockedForRemoval(current)
-  } catch (error) {
-    // Identity refusals must never fall through to orphan recovery.
-    throw new CheckoutIdentityRefusal(errorMessage(error))
-  }
+  })
 }
 
 export function assertWorktreeDoesNotContainRegisteredWorktree(

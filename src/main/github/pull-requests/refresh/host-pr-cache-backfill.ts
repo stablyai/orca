@@ -25,8 +25,8 @@ import {
   type HostPRBackfillWorktree
 } from './host-pr-cache-read'
 
-export type { HostPRBackfillEntryState, HostPRBackfillRuntime, HostPRBackfillWorktree }
-export { HOST_PR_BACKFILL_MAX_PER_RUN, HOST_PR_BACKFILL_TTL_MS, readHostPRForBackfill }
+export type { HostPRBackfillEntryState, HostPRBackfillRuntime }
+export { HOST_PR_BACKFILL_TTL_MS, readHostPRForBackfill }
 
 export type HostPROutcomeRecorder = (
   repo: Repo,

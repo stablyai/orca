@@ -89,5 +89,8 @@ export function formatNativeChatRetryLabel(retry: AgentSessionTurnRetryActivity)
   for (const [name, value] of Object.entries(params)) {
     text = text.replaceAll(`{{${name}}}`, String(value))
   }
+  if (typeof retry.attempt === 'number' && retry.attempt > 0 && retry.maxAttempts === undefined) {
+    return `${text} (#${retry.attempt})`
+  }
   return text
 }

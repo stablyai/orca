@@ -6,7 +6,7 @@ import {
   PLUGIN_NOT_FOUND_CODE,
   PluginCliError
 } from '../../../shared/plugins/approval/plugin-cli-approval'
-import { isSameGitRepository } from '../../../shared/plugins/catalog/plugin-marketplace'
+import { repeatedCatalogSource } from '../../../shared/plugins/catalog/plugin-installed-catalog'
 import { parsePluginGitInstallInput } from '../../../shared/plugins/installation/plugin-git-install-input'
 import type { PluginMarketplaceSourceState } from '../catalog/plugin-marketplace-projection'
 import { matchesCatalogSelector, type PluginCliCatalogs } from './plugin-cli-catalog-candidates'
@@ -69,9 +69,7 @@ export async function addPluginCatalogFromCli(
     )
   }
   const source = { kind: 'git' as const, url: parsed.url, ref: input.ref ?? (parsed.ref || 'main') }
-  const existing = (await deps.catalogs.marketplace.listSources()).find(
-    (state) => isSameGitRepository(state.source.url, source.url) && state.source.ref === source.ref
-  )
+  const existing = repeatedCatalogSource(source, await deps.catalogs.marketplace.listSources())
   if (existing) {
     const refreshed = await deps.catalogs.marketplace.refreshSource(existing.id)
     return { added: false, catalog: pluginCliCatalogEntry(refreshed) }

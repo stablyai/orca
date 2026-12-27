@@ -1,6 +1,7 @@
 import { isDeepStrictEqual } from 'node:util'
 import { CLAUDE_AUTH_ENV_VARS } from '../../runtime-auth/environment'
 import { ClaudeProfileSurfaceError } from '../claude-profile-report'
+import { isPlainRecord } from '../../../../shared/validation/plain-record'
 
 const PRIVATE_SETTINGS_KEYS = new Set(
   [
@@ -82,16 +83,12 @@ const SHARED_HEADERS = new Set([
   'pragma'
 ])
 
-function isPrivateHeader(name: string): boolean {
+export function isPrivateHeader(name: string): boolean {
   return !SHARED_HEADERS.has(name.toLowerCase())
 }
 
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === 'object' && value !== null && !Array.isArray(value)
-}
-
 export function privateClaudeEnv(value: unknown): Record<string, unknown> {
-  return isRecord(value)
+  return isPlainRecord(value)
     ? Object.fromEntries(Object.entries(value).filter(([name]) => isPrivateEnvEntry(name)))
     : {}
 }
@@ -107,7 +104,7 @@ export function selectSharedSettings(
     } else if (key.toLowerCase() === 'env' || (serverSettings && key === 'headers')) {
       const isPrivate = key === 'headers' ? isPrivateHeader : isPrivateEnvEntry
       if (
-        !isRecord(value) ||
+        !isPlainRecord(value) ||
         Object.entries(value).some(
           ([name, entry]) => !name || /[=\0]/.test(name) || typeof entry !== 'string'
         )
@@ -124,12 +121,12 @@ export function selectSharedSettings(
         delete shared[key]
       }
     } else if (key === 'mcpServers') {
-      if (!isRecord(value)) {
+      if (!isPlainRecord(value)) {
         throw new ClaudeProfileSurfaceError('unreadable', 'Invalid Claude MCP servers')
       }
       shared[key] = Object.fromEntries(
         Object.entries(value).map(([name, server]) => {
-          if (!isRecord(server)) {
+          if (!isPlainRecord(server)) {
             throw new ClaudeProfileSurfaceError('unreadable', 'Invalid Claude MCP server')
           }
           return [name, selectSharedSettings(server, true)]
@@ -155,13 +152,13 @@ export function mergeSharedServers(
   current: unknown,
   shared: Record<string, unknown>
 ): Record<string, unknown> {
-  if (!isRecord(current)) {
+  if (!isPlainRecord(current)) {
     return shared
   }
   const servers = new Map(Object.entries(shared))
   for (const [name, own] of Object.entries(current)) {
     // A change anywhere in the definition can redirect managed credentials.
-    if (!isRecord(own) || differsFromShared(own)) {
+    if (!isPlainRecord(own) || differsFromShared(own)) {
       servers.set(name, own)
     }
   }

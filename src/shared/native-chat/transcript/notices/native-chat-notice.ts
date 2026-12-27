@@ -22,7 +22,7 @@ import {
 } from '../../../agent-session/view/agent-session-host-status-rows'
 import { AGENT_SESSION_ORCA_STOP_PRESENTATION } from '../../../agent-session/lifecycle/stopping/agent-session-orca-stop'
 import { NATIVE_CHAT_STOPPED_BEFORE_START_PRESENTATION } from '../pending-sends/native-chat-stopped-before-start'
-import { LOOK_AROUND_OFF_NOTE_PRESENTATION } from '../../../bots/bot-look-around-off-note'
+import { LOOK_AROUND_OFF_NOTE_PRESENTATION } from '../../../bots/look-around/bot-look-around-off-note'
 import { AGENT_SESSION_FORKED_FROM_PRESENTATION } from '../../../agent-session/lifecycle/records/agent-session-fork'
 import {
   AGENT_SESSION_HARNESS_SWITCHED_PRESENTATION,
@@ -39,6 +39,11 @@ import {
   readCodexAutoReviewDenialFrame,
   type CodexAutoReviewDenial
 } from '../../../agent-session/requests/approvals/codex-auto-review-denial'
+import {
+  PI_GOAL_EVENT_PRESENTATION,
+  readPiGoalEventFrame,
+  type PiGoalEventDetails
+} from './pi-goal-event'
 
 export const NATIVE_CHAT_NOTICE_COPY = {
   compaction: 'Context compacted',
@@ -46,6 +51,7 @@ export const NATIVE_CHAT_NOTICE_COPY = {
   contextCleared: 'Context cleared',
   forkedFrom: 'Forked from',
   forkedFromUnknown: 'Forked from another chat',
+  forkedFromSchedules: 'Scheduled tasks stayed with the original chat.',
   plan: 'Plan'
 } as const
 
@@ -65,6 +71,8 @@ export type NativeChatNoticeLook =
       sourceForked: boolean
       /** The host has no readable record of the source: nothing to open, no name to show. */
       sourceMissing: boolean
+      /** The source's scheduled tasks were left out of this copy. */
+      sourceKeepsSchedules: boolean
     }
   /** The quiet rule marking an in-chat switch of agent, or of model on the same agent. */
   | ({
@@ -93,6 +101,15 @@ export type NativeChatNoticeLook =
     }
   /** An action the agent's automatic review denied, which the person may approve one retry of. */
   | { kind: 'auto-review-denied'; agent: 'Codex'; denial: CodexAutoReviewDenial }
+  /** A pi-goal extension lifecycle/continuation update, collapsed to one line with full goal details. */
+  | { kind: 'pi-goal-event'; event: PiGoalEventDetails | null }
+  /** Codex's own configuration or deprecation notice, collapsed behind a summary. */
+  | {
+      kind: 'codex-notice'
+      label: 'configuration' | 'deprecation'
+      agent: 'Codex'
+      tone: NativeChatNoticeTone
+    }
   /** A boxed line with its icon when it has a tone; plain text when it has none. */
   | { kind: 'line'; tone: NativeChatNoticeTone | null }
 
@@ -136,7 +153,8 @@ export function nativeChatNoticeLook(
       sourceSessionId: block.forkedFrom.sessionId,
       sourceName: forkedFromSourceName(block.text),
       sourceForked: block.forkedFrom.sourceForked === true,
-      sourceMissing: block.forkedFrom.sourceMissing === true
+      sourceMissing: block.forkedFrom.sourceMissing === true,
+      sourceKeepsSchedules: block.forkedFrom.sourceKeepsSchedules === true
     }
   }
   if (
@@ -159,6 +177,9 @@ export function nativeChatNoticeLook(
   }
   if (presentation === 'plan-document') {
     return { kind: 'plan' }
+  }
+  if (presentation === PI_GOAL_EVENT_PRESENTATION) {
+    return { kind: 'pi-goal-event', event: readPiGoalEventFrame(block.providerFrame) }
   }
   if (
     presentation === NATIVE_CHAT_STOPPED_BEFORE_START_PRESENTATION ||
@@ -209,6 +230,16 @@ export function nativeChatNoticeLook(
     if (denial) {
       return { kind: 'auto-review-denied', agent: 'Codex', denial }
     }
+    if (
+      frame?.provider === 'codex' &&
+      (frame.kind === 'notification:configWarning' ||
+        (frame.kind === 'notification:warning' && isCodexIgnoredHookOptionWarning(block.text)))
+    ) {
+      return { kind: 'codex-notice', label: 'configuration', agent: 'Codex', tone: 'warning' }
+    }
+    if (frame?.provider === 'codex' && frame.kind === 'notification:deprecationNotice') {
+      return { kind: 'codex-notice', label: 'deprecation', agent: 'Codex', tone: 'notice' }
+    }
     if (frame?.provider === 'codex' && frame.kind === 'notification:guardianWarning') {
       // Codex also reports approvals here; its own TUI hides them by this prefix.
       const approved = block.text.startsWith('Automatic approval review approved (')
@@ -228,6 +259,13 @@ export function nativeChatNoticeLook(
     kind: 'line',
     tone: tone === 'warning' || tone === 'error' || tone === 'notice' ? tone : null
   }
+}
+
+/** Codex reports an ignored hook option as a thread warning, not a configWarning. */
+function isCodexIgnoredHookOptionWarning(text: string): boolean {
+  return /^ignoring additionalContextLimit for \S+ hook in .+: this event cannot emit additionalContext$/u.test(
+    text.trim()
+  )
 }
 
 /** The host writes "Forked from <name>"; the name is what links to the source. */

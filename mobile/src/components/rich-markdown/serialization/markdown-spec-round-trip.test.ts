@@ -178,7 +178,16 @@ it.each([
   '- [ ] Trip\n  - [x] flights\n\n  Renew passport first.\n  - hotel\n- [ ] Groceries',
   '1. Trip\n   - flights\n     - aisle\n\n     Ask at the desk.\n\n   ```\n   check-in\n   ```\n2. Groceries',
   '- Trip\n\n  Pack light.\n  - flights\n\n  Renew passport first.',
-  '- Trip\n  - flights\n\n  &#35; not a heading'
+  '- Trip\n  - flights\n\n  &#35; not a heading',
+  // §5.3: a blank line beside an item's code block keeps the list loose
+  '1. Install:\n\n   ```sh\n   pnpm install\n   ```\n2. Run:',
+  '- [ ] task\n  ~~~\n  x\n  ~~~\n\n  note\n- [ ] next',
+  '- a\n  ```\n  x\n  ```\n\n  ```\n  y\n  ```\n- b',
+  '> - a\n>\n>       code\n> - b',
+  // §2.2: a tab after the marker stops at column 4, so a tab-indented block below stays in the item
+  '-\tone\n\n\ttwo',
+  '1.\tone\n\n\ttwo\n2.\tthree',
+  '-\tone\n\n \t    code'
 ])('saves %j so CommonMark reads the same list items', (markdown) => {
   expect(reference.render(currentMarkdown(load(markdown).scope))).toBe(reference.render(markdown))
 })

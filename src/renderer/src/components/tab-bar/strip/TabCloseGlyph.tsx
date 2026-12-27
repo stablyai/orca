@@ -11,7 +11,7 @@ export function TabCloseGlyph({ isPinned }: { isPinned: boolean }): React.JSX.El
   }
   return (
     <>
-      <Pin className={`w-3 h-3 ${HIDE_PIN}`} />
+      <Pin className={`w-3 h-3 fill-current ${HIDE_PIN}`} />
       <X className={`hidden w-3 h-3 ${SHOW_CLOSE}`} />
     </>
   )

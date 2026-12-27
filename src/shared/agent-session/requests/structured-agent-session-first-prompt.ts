@@ -2,9 +2,11 @@ import type { AgentJournalRenderItem } from '../journal/agent-session-journal-ty
 import { isRootAgentJournalItem } from '../journal/agent-session-journal-producer'
 import { connectorMessageShownBlocks } from '../../connector-asker-prompt'
 import { antigravityUserDisplayText } from '../view/messages/antigravity-orca-context-prefix'
+import { claudeSavedPromptBlocks } from '../view/messages/claude-saved-prompt'
 import { isStructuredAgentSessionCommandEntry } from './structured-agent-session-command-entry'
+import { orcaDispatchTaskBodyOffset } from '../../orchestration/workers/orca-dispatch-status-prompt'
 import { sliceAtCodeUnitLimit } from '../../text/surrogate-safe-text-slice'
-import { splitBotMentions } from '../../bots/bot-mention-context'
+import { splitBotMentions } from '../../bots/turns/bot-mention-context'
 import { stripSentImagePromptMarkers } from '../../native-chat/transcript/images/native-chat-sent-image-prompt-markers'
 
 export const STRUCTURED_CHAT_NAME_PROMPT_LIMIT = 4000
@@ -36,16 +38,20 @@ export function firstStructuredAgentSessionPrompt(
     const blocks =
       agyUser !== undefined
         ? [{ type: 'text' as const, text: agyUser }]
-        : connectorMessageShownBlocks(body)
+        : (claudeSavedPromptBlocks(item) ?? connectorMessageShownBlocks(body))
+    const isWorkerTask = body.from?.orchestration?.message === 'task'
     const imageCount = blocks.filter((block) => block.type === 'image-ref').length
     for (const block of blocks) {
       if (block.type === 'text') {
         if (prompt) {
           prompt += '\n'
         }
+        const text = isWorkerTask
+          ? block.text.slice(orcaDispatchTaskBodyOffset(block.text) ?? 0)
+          : block.text
         // A title names what was asked; `[Image #N]` only says where an image sat.
         prompt += sliceAtCodeUnitLimit(
-          splitBotMentions(stripSentImagePromptMarkers(block.text, imageCount))
+          splitBotMentions(stripSentImagePromptMarkers(text, imageCount))
             .map((part) => (typeof part === 'string' ? part : `@${part.name}`))
             .join(''),
           STRUCTURED_CHAT_NAME_PROMPT_LIMIT - prompt.length

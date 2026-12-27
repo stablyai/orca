@@ -30,6 +30,8 @@ type Props = {
   prompt: JiraBoardMovePrompt | null
   pending: boolean
   onClose: () => void
+  /** Back to the transition list when there is more than one to choose from. */
+  onBack: () => void
   onChoose: (transition: JiraTransition) => void
   onSubmit: (updates: JiraIssueUpdate) => Promise<void>
   onRetry: () => void
@@ -39,6 +41,7 @@ export function JiraBoardMoveDialog({
   prompt,
   pending,
   onClose,
+  onBack,
   onChoose,
   onSubmit,
   onRetry
@@ -108,7 +111,7 @@ export function JiraBoardMoveDialog({
             key={prompt.selected.id}
             transition={prompt.selected}
             pending={pending}
-            onBack={onClose}
+            onBack={prompt.transitions.length > 1 ? onBack : onClose}
             onSubmit={onSubmit}
           />
         ) : null}

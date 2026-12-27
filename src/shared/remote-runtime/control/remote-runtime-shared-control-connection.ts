@@ -29,7 +29,7 @@ type LogicalSubscription = SharedControlTypes.SharedControlLogicalSubscription<u
 export class RemoteRuntimeSharedControlConnection {
   private state: SharedControlTypes.SharedControlConnectionState = 'closed'
   private channel: AuthenticatedRuntimeChannel | null = null
-  private readonly reconnect = new SharedControlReconnectScheduler()
+  readonly reconnect = new SharedControlReconnectScheduler()
   private readonly readiness: SharedControlReadinessTimer
   private intentionallyClosed = false
   private readonly diagnostics: SharedControlDiagnosticsTracker
@@ -86,6 +86,14 @@ export class RemoteRuntimeSharedControlConnection {
     })
   }
   request<TResult>(...args: Parameters<SharedControlRequests['request']>) {
+    if (this.options.handleRequest) {
+      return this.options.handleRequest<TResult>(
+        <T>(...rawArgs: Parameters<SharedControlRequests['request']>) =>
+          this.requests.request<T>(...rawArgs),
+        () => this.socketGeneration.captureReady(() => this.isReady()),
+        ...args
+      )
+    }
     return this.requests.request<TResult>(...args)
   }
   subscribe<TResult>(
@@ -100,7 +108,7 @@ export class RemoteRuntimeSharedControlConnection {
     return this.requests.subscribe<TResult>(method, params, timeoutMs, callbacks, signal, stream)
   }
   close(error?: Error): void {
-    releaseControlOneLink(this)
+    releaseControlOneLink(this, this.options)
     this.intentionallyClosed = true
     this.opening = null
     this.retryEpoch += 1

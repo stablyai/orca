@@ -2,11 +2,15 @@
 // marked inline, and the doc's exact text with its positions, so edits name text instead of indexes.
 import { z } from 'zod'
 import { lazyZodSchema } from '../../shared/schema/lazy-zod-schema'
+import { escapeRegex } from '#shared/text/regex-escaping'
 import {
   ParagraphElementSchema,
   renderParagraphElement,
   type ParagraphElement
 } from './google-docs-paragraph-element'
+
+// Docs' line break inside a paragraph (Shift+Enter).
+export const VERTICAL_TAB = String.fromCharCode(11)
 
 type Element = {
   startIndex?: number
@@ -91,7 +95,8 @@ export const DocumentSchema = lazyZodSchema(() =>
     revisionId: z.string().optional(),
     title: z.string().default(''),
     tabs: z.array(TabSchema).default([]),
-    body: Segment.optional()
+    body: Segment.optional(),
+    footnotes: z.record(z.string(), Segment).optional()
   })
 )
 export type GoogleDocument = z.infer<typeof DocumentSchema>
@@ -105,7 +110,8 @@ export function flatTabs(doc: GoogleDocument): Tab[] {
       walk(tab.childTabs ?? [])
     }
   }
-  walk(doc.tabs.length ? doc.tabs : [{ documentTab: { body: doc.body } }])
+  const legacy = { documentTab: { body: doc.body, footnotes: doc.footnotes } }
+  walk(doc.tabs.length ? doc.tabs : [legacy])
   return all
 }
 
@@ -115,13 +121,28 @@ const NUMBERED = /DECIMAL|ALPHA|ROMAN/
 export function renderDocument(doc: GoogleDocument): { text: string; suggestions: number } {
   const suggestions = new Set<string>()
   const tabs = flatTabs(doc)
-  const parts = tabs.map((tab) => {
+  const parts = tabs.map((tab, tabIndex) => {
     const lists = tab.documentTab?.lists ?? {}
+    const footnotes = new Map<string, string>()
     const paragraphText = (element: Element) =>
       (element.paragraph?.elements ?? [])
-        .map((part) => renderParagraphElement(part, suggestions))
+        .map((part) => {
+          const reference = part.footnoteReference
+          const id = reference?.footnoteId
+          if (!id || !reference || part.textRun) {
+            return renderParagraphElement(part, suggestions)
+          }
+          const label =
+            footnotes.get(id) ??
+            `${tabs.length > 1 ? `${tabIndex + 1}-` : ''}${reference.footnoteNumber || footnotes.size + 1}`
+          footnotes.set(id, label)
+          return renderParagraphElement(
+            { textRun: { ...reference, content: `[^${label}]` } },
+            suggestions
+          )
+        })
         .join('')
-        .replaceAll(String.fromCharCode(11), '\n')
+        .replaceAll(VERTICAL_TAB, '\n')
     const render = (content: Element[]): string[] =>
       content.flatMap((element) => {
         if (element.table) {
@@ -131,6 +152,8 @@ export function renderDocument(doc: GoogleDocument): { text: string; suggestions
                 .map((cell) =>
                   render(cell.content ?? [])
                     .join(' ')
+                    // A raw line break inside a cell would end the Markdown row.
+                    .replaceAll('\n', '<br>')
                     .replace(/\|/g, '\\|')
                 )
                 .join(' | ')} |`
@@ -160,8 +183,19 @@ export function renderDocument(doc: GoogleDocument): { text: string; suggestions
         ]
       })
     const body = render(tab.documentTab?.body?.content ?? []).join('\n')
+    const notes = [...footnotes].map(([id, label]) => {
+      const content = tab.documentTab?.footnotes?.[id]?.content
+      const lines = (content ? render(content).join('\n') : '(footnote content unavailable)').split(
+        '\n'
+      )
+      return [
+        `[^${label}]: ${lines[0] ?? ''}`,
+        ...lines.slice(1).map((line) => `    ${line}`)
+      ].join('\n')
+    })
+    const text = [body, ...notes].join('\n\n')
     const title = tab.tabProperties?.title
-    return tabs.length > 1 && title ? `=== Tab: ${title} ===\n${body}` : body
+    return tabs.length > 1 && title ? `=== Tab: ${title} ===\n${text}` : text
   })
   return {
     text: parts
@@ -173,7 +207,14 @@ export function renderDocument(doc: GoogleDocument): { text: string; suggestions
 }
 
 /** A stretch of the doc's exact text and the doc position of each of its characters. */
-export type DocText = { tabId?: string; text: string; at: number[]; body: boolean }
+export type DocText = {
+  tabId?: string
+  text: string
+  at: number[]
+  body: boolean
+  /** In a table cell, where `docs read` shows a line break as `<br>`. */
+  inCell: boolean
+}
 
 /** The exact text of every body, header, footer and footnote, as Google matches against it. */
 export function documentTexts(doc: GoogleDocument): DocText[] {
@@ -188,11 +229,11 @@ export function documentTexts(doc: GoogleDocument): DocText[] {
       )
     ]
     for (const segment of segments) {
-      const collect = (content: Element[]) => {
+      const collect = (content: Element[], inCell: boolean) => {
         for (const element of content) {
           for (const row of element.table?.tableRows ?? []) {
             for (const cell of row.tableCells ?? []) {
-              collect(cell.content ?? [])
+              collect(cell.content ?? [], true)
             }
           }
           let found: DocText | undefined
@@ -211,7 +252,8 @@ export function documentTexts(doc: GoogleDocument): DocText[] {
                 ...(tabId ? { tabId } : {}),
                 text: '',
                 at: [],
-                body: segment.body
+                body: segment.body,
+                inCell
               }
               texts.push(found)
             }
@@ -222,7 +264,7 @@ export function documentTexts(doc: GoogleDocument): DocText[] {
           }
         }
       }
-      collect(segment.content)
+      collect(segment.content, false)
     }
   }
   return texts
@@ -233,10 +275,10 @@ export function findInDocument(
   texts: DocText[],
   needle: string,
   matchCase: boolean
-): { text: DocText; start: number }[] {
+): { text: DocText; start: number; end: number }[] {
   const fold = (value: string) => (matchCase ? value : value.toLowerCase())
   const wanted = fold(needle)
-  const found: { text: DocText; start: number }[] = []
+  const found: { text: DocText; start: number; end: number }[] = []
   for (const text of texts) {
     const haystack = fold(text.text)
     for (
@@ -244,8 +286,38 @@ export function findInDocument(
       at >= 0;
       at = haystack.indexOf(wanted, at + wanted.length)
     ) {
-      found.push({ text, start: at })
+      found.push({ text, start: at, end: at + wanted.length })
     }
   }
   return found
+}
+
+/**
+ * `quote` as `docs read` shows it in a table cell, where at least one `<br>` is a line break. Group 1
+ * is the passage; the match itself is empty, so overlapping passages are found too.
+ */
+export function quoteAcrossBreaks(quote: string): RegExp | undefined {
+  const parts = quote.split('<br>').map(escapeRegex)
+  return parts.length > 1
+    ? new RegExp(`(?!${parts.join('<br>')})(?=(${parts.join(`(?:<br>|${VERTICAL_TAB})`)}))`, 'g')
+    : undefined
+}
+
+/** Every passage `docs read` shows as `quote`, whether its `<br>` is text or a cell's line break. */
+export function findQuote(texts: DocText[], quote: string): ReturnType<typeof findInDocument> {
+  const literal = findInDocument(texts, quote, true)
+  const acrossBreaks = quoteAcrossBreaks(quote)
+  if (!acrossBreaks) {
+    return literal
+  }
+  const inCells = texts
+    .filter((text) => text.inCell)
+    .flatMap((text) =>
+      [...text.text.matchAll(acrossBreaks)].map((match) => ({
+        text,
+        start: match.index,
+        end: match.index + match[1].length
+      }))
+    )
+  return literal.concat(inCells)
 }

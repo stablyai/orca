@@ -29,7 +29,7 @@ import {
 import {
   clearedAutomationResultIds,
   withAutomationResultMarks
-} from '../../bots/bot-automation-result-marks'
+} from '../../bots/automations/bot-automation-result-marks'
 import { structuredAgentSessionUnreadSteers } from './structured-agent-session-unread-steers'
 import { isActionableStructuredAgentSessionPrompt } from './structured-agent-session-live-turn'
 import {
