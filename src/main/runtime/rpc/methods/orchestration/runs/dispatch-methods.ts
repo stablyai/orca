@@ -43,6 +43,7 @@ export const ORCHESTRATION_DISPATCH_METHODS = [
     name: 'orchestration.dispatch',
     permission: 'workspace',
     share: 'not-shared',
+    callers: { phone: 'refused', teammate: 'refused' },
     params: DispatchParams,
     access: {
       kind: 'writes',
@@ -264,6 +265,7 @@ export const ORCHESTRATION_DISPATCH_METHODS = [
     name: 'orchestration.dispatchShow',
     permission: 'workspace',
     share: 'not-shared',
+    callers: { phone: 'refused', teammate: 'refused' },
     params: DispatchShowParams,
     access: { kind: 'reads', targets: { task: 'task' } },
     handler: async (params, { runtime }) => {

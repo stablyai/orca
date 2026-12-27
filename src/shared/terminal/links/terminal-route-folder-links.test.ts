@@ -1,5 +1,6 @@
 import { expect, it } from 'vitest'
-import { extractTerminalFileLinks } from './terminal-links'
+import { findTerminalFileLinksAtBufferPosition } from './terminal-link-buffer-hit-testing'
+import { extractTerminalFileLinkReadings, extractTerminalFileLinks } from './terminal-links'
 
 it.each([
   [
@@ -9,7 +10,53 @@ it.each([
   ['src/routes/{-$locale}/x.tsx:4', ['src/routes/{-$locale}/x.tsx']],
   ['C:\\src\\C#\\a.cs:3', ['C:\\src\\C#\\a.cs']],
   ['KEY=/usr/a.sh OUT=dist/b.js', ['/usr/a.sh', 'dist/b.js']],
+  ['C#/Program.cs:12 F#/App.fs:4 C#\\Main.cs', ['C#/Program.cs', 'F#/App.fs', 'C#\\Main.cs']],
   ['/a#/b.ts', ['/a', '/b.ts']]
 ])('keeps `=`, `{` and `#` only inside route and language folders in %s', (lineText, paths) => {
   expect(extractTerminalFileLinks(lineText).map((link) => link.pathText)).toEqual(paths)
+})
+
+it('keeps @C#/ out of npm scopes and rejects non-language # folder prefixes', () => {
+  const readings = extractTerminalFileLinkReadings('@C#/Program.cs')
+  expect(readings.links.map((link) => link.pathText)).toEqual(['C#/Program.cs'])
+  expect(readings.guesses.map((link) => link.pathText)).toEqual([])
+  expect(
+    extractTerminalFileLinks('a#/b.ts ABC#/Program.cs issue#1/foo.ts').map((link) => link.pathText)
+  ).toEqual(['/b.ts', '/Program.cs', '1/foo.ts'])
+})
+
+it.each([
+  ['/very/long/directory/sample/C', '#/Program.cs', '/very/long/directory/sample/C#/Program.cs'],
+  ['C:\\src\\sample\\', 'F#\\app.fs (entry)', 'C:\\src\\sample\\F#\\app.fs'],
+  ['/very/long/directory/sample/C#/Progr', 'am.cs', '/very/long/directory/sample/C#/Program.cs'],
+  ['C#/very/long/directory/sample/Progr', 'am.cs', 'C#/very/long/directory/sample/Program.cs'],
+  ['> C#/very/long/directory/sample/Progr', 'am.cs', 'C#/very/long/directory/sample/Program.cs'],
+  ['/very/long/directory/sample/apps/C#', '/a.cs', '/very/long/directory/sample/apps/C#/a.cs'],
+  ['/very/long/directory/sample/apps/C#/', 'a.cs', '/very/long/directory/sample/apps/C#/a.cs'],
+  [
+    '/very/long/directory/sample/projects',
+    '/C#/a.cs',
+    '/very/long/directory/sample/projects/C#/a.cs'
+  ],
+  ['/very/long/directory/src/on.tsx#anch', 'or/b.ts', '/very/long/directory/src/on.tsx']
+])('joins rows %s and %s up to an anchor', (first, second, path) => {
+  const rows = [first, second].map((row) => {
+    const text = `  ${row}`.padEnd(40)
+    return {
+      isWrapped: false,
+      length: text.length,
+      translateToString: (trim: boolean, start = 0, end = text.length, columns: number[] = []) => {
+        const slice = text.slice(start, end)
+        columns.splice(0, columns.length, ...Array.from(`${slice} `, (_, i) => start + i))
+        return trim ? slice.trimEnd() : slice
+      }
+    }
+  })
+  const { links } = findTerminalFileLinksAtBufferPosition(
+    { getLine: (y) => rows[y] },
+    { x: 6, y: 1 },
+    40
+  )
+  const paths = links.map((link) => link.pathText).sort((a, b) => b.length - a.length)
+  expect(paths[0]).toBe(path)
 })

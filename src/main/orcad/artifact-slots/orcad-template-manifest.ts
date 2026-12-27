@@ -1,5 +1,5 @@
 import { z } from 'zod'
-import { isSafeOrcadPackagedCommonPath } from '../../../shared/remote-runtime/orcad-distribution/orcad-artifacts'
+import { isSafeOrcadPackagedCommonPath } from '../../../shared/remote-runtime/orcad-distribution/orcad-packaged-common-path'
 import { lazyZodSchema } from '../../../shared/schema/lazy-zod-schema'
 
 const Sha256Schema = lazyZodSchema(() => z.string().regex(/^[a-f0-9]{64}$/u))

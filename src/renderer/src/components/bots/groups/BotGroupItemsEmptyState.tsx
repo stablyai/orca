@@ -4,8 +4,8 @@ import { useTranslate } from '@/i18n/use-translate'
 import type { Bot } from '#shared/bot-types'
 import type { BotGroup } from '#shared/bots/groups/bot-group'
 import type { BotGroupItemsScope } from '#shared/bots/groups/bot-group-items-scope'
-import { BotItemsLoading } from '../items/BotItemsLoading'
-import { BotItemsReadFailed } from '../items/BotItemsReadFailed'
+import { BotItemsLoading } from '../items/list/BotItemsLoading'
+import { BotItemsReadFailed } from '../items/list/BotItemsReadFailed'
 import { BotGroupItemsFilteredEmpty } from './BotGroupItemsFilteredEmpty'
 
 function hasPairedScopeLimitation(

@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { useAppStore } from '@/store'
+import { layoutApplyTestTransport } from '@/runtime/workspace-layout/testing/layout-apply-test-transport.test-fixture'
 import { makeWorktree } from '../../worktrees/worktree.test-fixture'
 import { registerPendingEditorFlush } from '../buffers/editor-pending-flush'
 import {
@@ -116,4 +117,38 @@ it('a file newly created at the same path does not get the kept text', async () 
   expect(note()?.isDirty).toBe(false)
   expect(state().editorDrafts).toEqual({})
   expect(state().editorBufferKept).toEqual({})
+})
+
+// Data loss: another paired desktop renamed a file this computer hosts and this window dropped its unsaved text.
+it.each([
+  ['already handed over', true],
+  ['still held by the rich view', false]
+])('text %s is kept as a copy when another desktop renames the file', async (_name, handedOver) => {
+  typeInRichView()
+  if (handedOver) {
+    state().setEditorDraft(note()!.id, 'typed late')
+  }
+  // The rename as the other desktop sends it: it never passes through this window's store.
+  const reply = await layoutApplyTestTransport.call({
+    command: {
+      type: 'renameEditorFiles',
+      workspace: 'wt-1',
+      renames: [
+        {
+          fileId: NOTE,
+          newFileId: 'editor:wt-1:local:%2Frepo%2Fplan.md',
+          record: {
+            fromFilePath: NOTE,
+            file: { filePath: '/repo/plan.md', relativePath: 'plan.md', language: 'markdown' }
+          }
+        }
+      ]
+    }
+  })
+  expect(reply).toMatchObject({ ok: true })
+  await main.settle()
+  expect(state().openFiles.map((file) => file.filePath)).toEqual([OTHER, '/repo/plan.md'])
+  expect(state().strandedEditorDrafts['wt-1']?.map((file) => file.dirtyDraftContent)).toEqual([
+    'typed late'
+  ])
 })

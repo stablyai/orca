@@ -1,3 +1,4 @@
+import { queuedEditTextForKeptImages } from '../../../../../../src/shared/native-chat/input/queued-messages/queued-message-edit'
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react'
 import { createNonSecureContextUuid as createUuidV4 } from '../../../../../../src/shared/identifiers/non-secure-context-uuid'
 import { pickedSkillsInText } from '../../../../../../src/shared/agent-session/requests/structured-agent-session-send-mutation'
@@ -37,6 +38,13 @@ export function mobileNativeChatDraftDestination(scope: string): MobileNativeCha
     destinations.set(scope, destination)
   }
   return destination
+}
+/** Whether anything was written or sent from this scope since the page opened. */
+export function hasMobileNativeChatDraftDestination(scope: string): boolean {
+  return destinations.has(scope)
+}
+export function mobileNativeChatDraftDestinationScopes(): string[] {
+  return [...destinations.keys()]
 }
 export function readMobileNativeChatDraftInputs(scope: string | null): MobileNativeChatDraftInputs {
   return scope ? (drafts.get(scope) ?? empty) : empty
@@ -82,17 +90,31 @@ export function removeMobileNativeChatDraftImages(
     images: current.images.filter((image) => !removed.has(image.id))
   }))
 }
-/** Puts back the chips an unconfirmed send carried, after any attached since. */
+function withReturned<T extends { id: string }>(held: readonly T[], returned: readonly T[]): T[] {
+  return [...held, ...returned.filter(({ id }) => !held.some((chip) => chip.id === id))]
+}
+/** Puts back the chips a send carried, after any attached since; returns `text` renumbered to match. */
 export function returnMobileNativeChatDraftAttachments(
   destination: MobileNativeChatDraftDestination,
   images: readonly PendingNativeChatImage[],
-  files: readonly PendingNativeChatFile[]
-): void {
+  files: readonly PendingNativeChatFile[],
+  text = ''
+): string {
+  if (images.length + files.length === 0) {
+    return text
+  }
+  const held = readMobileNativeChatDraftInputs(destination.scope)
+  const allImages = withReturned(held.images, images)
   updateMobileNativeChatDraftInputs(destination, (current) => ({
     ...current,
-    images: [...current.images, ...images],
-    files: [...current.files, ...files]
+    images: allImages,
+    files: withReturned(current.files, files)
   }))
+  return queuedEditTextForKeptImages(
+    text,
+    images.map((image) => image.id),
+    allImages.map((image) => image.id)
+  )
 }
 export function subscribeMobileNativeChatDraftInputs(
   scope: string | null,
@@ -140,6 +162,8 @@ export function closeMobileNativeChatEditInputs(
   const target = typeof to === 'string' ? mobileNativeChatDraftDestination(to) : to
   if (target?.active) {
     updateMobileNativeChatDraftInputs(target, (current) => ({
+      ...input,
+      ...current,
       images: [
         ...current.images,
         ...input.images.filter(

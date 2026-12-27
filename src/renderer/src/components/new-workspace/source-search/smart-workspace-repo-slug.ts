@@ -4,7 +4,11 @@ import {
   getGitHubRuntimeRepoId,
   getGitHubSourceRuntimeTarget
 } from '@/lib/work-items/github/github-source-runtime-context'
-import { githubRepoIdentityKey } from '../../../../../shared/github/repositories/repository-identity-key'
+import { resolveRepositoryUpstreamLive } from '@/runtime/repository-github/repository-icon-github'
+import {
+  githubRepoIdentityKey,
+  repoUpstreamIdentityKey
+} from '../../../../../shared/github/repositories/repository-identity-key'
 import {
   getTaskSourceCacheScope,
   type TaskSourceContext
@@ -16,6 +20,28 @@ import type {
 
 export function sameSlug(left: RepoSlug, right: RepoSlug): boolean {
   return githubRepoIdentityKey(left) === githubRepoIdentityKey(right)
+}
+
+/** A contributor clone keeps its fork as `origin`, so its parent's links are the same project's. */
+export async function selectedRepoUpstreamMatchesSlug(
+  repo: RepoOption,
+  origin: RepoSlug,
+  slug: RepoSlug,
+  sourceContext: TaskSourceContext | null | undefined,
+  { wake }: { wake: boolean }
+): Promise<boolean> {
+  // The live read may start a stopped WSL distro, so only the user's paste asks for it.
+  const upstream =
+    repo.upstream === undefined && wake
+      ? await resolveRepositoryUpstreamLive(
+          getGitHubSourceRuntimeTarget(sourceContext),
+          repo
+        ).catch(() => null)
+      : repo.upstream
+  return (
+    repoUpstreamIdentityKey({ upstream }, githubRepoIdentityKey(origin)) ===
+    githubRepoIdentityKey(slug)
+  )
 }
 
 /** `wake`: the user's own repo (selected or just added), whose stopped WSL distro this may start. */

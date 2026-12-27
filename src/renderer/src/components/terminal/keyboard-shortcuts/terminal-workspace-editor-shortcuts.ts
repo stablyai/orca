@@ -7,6 +7,7 @@ import {
 import { getEditorCmdSaveFileId } from '../../editor/save/commands/editor-cmd-save-target'
 import { runAfterEditorFramesFlush } from '@/store/slices/editor/buffers/editor-pending-flush'
 import { canToggleChangesModeForFile } from '../../editor/view-mode/editor-panel-file-mode'
+import { retirePendingEditorFocusRequest } from '../../editor/commands/pending-editor-focus-request'
 import { fileHasGitBaseline } from '../../editor/view-mode/changes-mode-git-baseline'
 
 type EditorShortcutContext = {
@@ -75,9 +76,10 @@ export function handleTerminalWorkspaceEditorShortcut({
         notifyTerminalCapture('editor.toggleChangesView')
         const nextMode = state.editorViewMode[file.id] === 'changes' ? 'edit' : 'changes'
         // Why: leaving a custom editor unmounts its frame, which may still hold debounced edits.
-        runAfterEditorFramesFlush(state, [file.id], () =>
+        runAfterEditorFramesFlush(state, [file.id], () => {
+          retirePendingEditorFocusRequest(file.id)
           state.setEditorViewMode(file.id, nextMode)
-        )
+        })
       }
       return true
     }

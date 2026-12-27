@@ -2,7 +2,7 @@
 import { afterEach, expect, it } from 'vitest'
 import { hydrateNativeChatComposerDrafts } from './native-chat-composer-draft-load'
 import { setNativeChatComposerDraftOwnerResolver } from './native-chat-composer-draft-memory'
-import { moveNativeChatComposerDraft } from '@/components/native-chat/drafts/native-chat-composer-draft-move'
+import { moveNativeChatComposerDraft } from '@/store/native-chat/drafts/native-chat-composer-draft-move'
 import * as persistence from './native-chat-composer-draft-persistence'
 import {
   createMemoryNativeChatComposerDraftStorage as memory,
@@ -13,7 +13,7 @@ import {
   readNativeChatComposerDraft as read,
   updateNativeChatComposerDraft as edit
 } from './native-chat-composer-draft-store'
-import { clearNativeChatComposerDraftsForTests } from '@/components/native-chat/drafts/native-chat-draft-reset'
+import { clearNativeChatComposerDraftsForTests } from '@/store/native-chat/drafts/native-chat-draft-reset'
 import { recoverLoadedLaunchDrafts } from './native-chat-launch-draft-recovery'
 
 const settled = persistence.nativeChatComposerDraftWritesSettled
