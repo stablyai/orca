@@ -4,11 +4,15 @@ import { lazyZodSchema } from '#shared/schema/lazy-zod-schema'
 
 const UNREADABLE = '(could not be read)'
 
+// PDF 32000-1, table 165. The reader sets `hidden` for form fields only.
+const HIDDEN_FLAG = 0x02
+
 const AnnotationSchema = lazyZodSchema(() =>
   z.object({
     subtype: z.string(),
     hidden: z.boolean().optional(),
     noView: z.boolean().optional(),
+    annotationFlags: z.number().optional().catch(undefined),
     contentsObj: z.object({ str: z.string() }).optional().catch(undefined),
     fieldName: z.string().optional().catch(undefined),
     alternativeText: z.string().optional().catch(undefined),
@@ -59,7 +63,7 @@ export function filledInText(annotations: readonly unknown[]): string {
   const lines = new Map<string, string>()
   for (const [index, entry] of annotations.entries()) {
     const { data } = AnnotationSchema.safeParse(entry)
-    if (!data || data.hidden || data.noView) {
+    if (!data || data.hidden || data.noView || (data.annotationFlags ?? 0) & HIDDEN_FLAG) {
       continue
     }
     if (data.subtype === 'FreeText') {
