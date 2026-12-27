@@ -79,12 +79,22 @@ export async function resolveFilePath(
     // worktree.show has no row for it; the host resolves the path against its configured folder.
     const { result } = await ctx.client.call<RuntimeTerminalPathResolution>(
       'files.resolveTerminalPath',
-      { worktree, pathText: path }
+      { worktree, pathText: path, existenceOnly: true }
     )
-    if (result.relativePath === '') {
+    let relativePath = result.relativePath
+    if (relativePath === null && cwdRelative) {
+      const root = await ctx.client.call<RuntimeTerminalPathResolution>(
+        'files.resolveTerminalPath',
+        { worktree, pathText: '.', existenceOnly: true }
+      )
+      relativePath = root.result.absolutePath
+        ? relativePathInsideRealRoot(root.result.absolutePath, ctx.cwd, typedPath)
+        : null
+    }
+    if (relativePath === '') {
       throw worktreeRootTargetError()
     }
-    return result.relativePath ?? path
+    return relativePath ?? path
   }
   // Relativize only paths inside the worktree; leave others for the runtime guard.
   const result = await ctx.client.call<{ worktree: RuntimeWorktreeRecord }>('worktree.show', {
