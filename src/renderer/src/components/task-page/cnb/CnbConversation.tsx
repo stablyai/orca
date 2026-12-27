@@ -5,8 +5,8 @@ import { Button } from '@/components/ui/button'
 import { DialogError } from '@/components/ui/dialog-parts'
 import { LoadingSpinner } from '@/components/ui/LoadingSpinner'
 import CommentMarkdown from '@/components/comment-markdown/CommentMarkdown'
-import type { CnbAction, CnbTaskRow } from '../../../../../shared/work-items/cnb-native-tasks'
-import { useCnbLabels } from './cnb-task-labels'
+import type { CnbAction, CnbTaskRow } from '#shared/work-items/cnb-native-tasks'
+import { useCnbLabels } from '@/lib/work-items/cnb/cnb-task-labels'
 export function CnbConversation({
   pr,
   metadata,

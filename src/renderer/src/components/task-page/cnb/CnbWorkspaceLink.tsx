@@ -1,24 +1,20 @@
 import { useState } from 'react'
-import { useShallow } from 'zustand/react/shallow'
-import { useAppStore } from '@/store'
-import { selectKnownWorktreeById } from '@/store/workspaces/selection/known-worktree-selection'
+import { appStoreActions } from '@/store/actions'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
+import { useActiveWorktree } from '@/store/workspaces/selection/use-selected-worktree'
 import { DropdownMenuItem } from '@/components/ui/dropdown-menu'
 import { toast } from 'sonner'
 import { useTranslate } from '@/i18n/use-translate'
-import { getWorkspaceAttachments } from '../../../../../shared/workspace-attachments/workspace-attachments'
+import { getWorkspaceAttachments } from '#shared/workspace-attachments/workspace-attachments'
 import {
   getWorkspaceReferenceIdentity,
   parseWorkspaceReferenceUrl
-} from '../../../../../shared/workspace-attachments/workspace-reference-identity'
+} from '#shared/workspace-attachments/workspace-reference-identity'
 export function CnbWorkspaceLink({ url, title }: { url: string; title: string }) {
   const t = useTranslate(),
     [busy, setBusy] = useState(false)
-  const { workspace, host } = useAppStore(
-    useShallow((s) => ({
-      workspace: selectKnownWorktreeById(s, s.activeWorktreeId),
-      host: s.activeWorkspaceExecutionHostId
-    }))
-  )
+  const workspace = useActiveWorktree()
+  const host = useAppStoreKey('activeWorkspaceExecutionHostId')
   if (!workspace) {
     return null
   }
@@ -33,7 +29,7 @@ export function CnbWorkspaceLink({ url, title }: { url: string; title: string })
         event.preventDefault()
         setBusy(true)
         try {
-          const result = await useAppStore.getState().updateWorktreeMeta(
+          const result = await appStoreActions.updateWorktreeMeta(
             workspace.id,
             {
               linkedItemsBase: items,

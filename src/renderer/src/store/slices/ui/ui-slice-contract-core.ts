@@ -1,4 +1,4 @@
-import type { CnbDetailTarget } from '../../../../../shared/work-items/cnb-native-tasks'
+import type { CnbDetailTarget } from '#shared/work-items/cnb-native-tasks'
 import type {
   AgentSubjectRead,
   AgentSubjectReadIntent

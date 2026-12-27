@@ -13,6 +13,9 @@ import {
 
 const CORE_PLUGIN_IPC_CHANNELS = [
   'plugins:list',
+  'plugins:updateCnbToken',
+  'plugins:cnbNativeTasks',
+  'plugins:listCnbIssues',
   'plugins:takeRequiredPluginFailures',
   'plugins:getInstalledManifest',
   'plugins:listLanguagePacks',

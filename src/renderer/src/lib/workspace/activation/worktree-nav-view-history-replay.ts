@@ -1,4 +1,4 @@
-import { normalizeVisibleTaskProviders } from '../../../../../shared/work-items/task-providers'
+import { normalizeVisibleTaskProviders } from '#shared/work-items/task-providers'
 import { useAppStore } from '@/store/index'
 import { nextGitHubItemOpenAct } from '@/lib/work-items/github/github-item-open-act'
 import type { WorktreeNavHistoryViewEntry } from '@/store/slices/ui/workspace-navigation-history'

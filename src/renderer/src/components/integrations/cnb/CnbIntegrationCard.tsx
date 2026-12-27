@@ -7,11 +7,11 @@ import {
   IntegrationCardShell,
   IntegrationCardDetails
 } from '../presentation/integration-card-shell'
-import { useCnbInstalled } from '@/components/task-page/cnb/use-cnb-installed'
+import { useCnbInstalled } from '@/lib/work-items/cnb/use-cnb-installed'
 import { openPluginsSettings } from '@/components/settings/navigation/open-plugins-settings'
 import { useTranslate } from '@/i18n/use-translate'
-import { useCnbRead, requestCnb } from '@/components/task-page/cnb/cnb-task-client'
-import { useCnbLabels } from '@/components/task-page/cnb/cnb-task-labels'
+import { useCnbRead, requestCnb } from '@/lib/work-items/cnb/cnb-task-client'
+import { useCnbLabels } from '@/lib/work-items/cnb/cnb-task-labels'
 
 export function CnbIntegrationCard() {
   const installed = useCnbInstalled()

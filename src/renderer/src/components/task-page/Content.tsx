@@ -1,7 +1,7 @@
 import type { TaskPageGroups } from './task-page-groups'
 import { appStoreActions } from '@/store/actions'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
-import { useCnbInstalled } from './cnb/use-cnb-installed'
+import { useCnbInstalled } from '@/lib/work-items/cnb/use-cnb-installed'
 import { CnbTaskDetail } from './cnb/CnbTaskDetail'
 import { CnbProjectSource } from './cnb/CnbProjectSource'
 import '../github-item-dialog/load-item-details/work-item-details-cache'

@@ -1,7 +1,7 @@
-import { useCnbInstalled } from './use-cnb-installed'
+import { useCnbInstalled } from '@/lib/work-items/cnb/use-cnb-installed'
 import { Button } from '@/components/ui/button'
-import { useCnbRead } from './cnb-task-client'
-import { useCnbLabels } from './cnb-task-labels'
+import { useCnbRead } from '@/lib/work-items/cnb/cnb-task-client'
+import { useCnbLabels } from '@/lib/work-items/cnb/cnb-task-labels'
 import { CnbConnectorLink } from '@/components/integrations/cnb/CnbConnectorLink'
 function CnbRepositorySource({ onBrowse }: { onBrowse: () => void }) {
   const label = useCnbLabels()

@@ -35,14 +35,10 @@ import { CnbConversation } from './CnbConversation'
 import { cn } from '@/lib/class-names'
 import { getSolidStateTone } from '@/components/pull-request-page/presentation/state-badge'
 import { WorkItemBreadcrumb, WorkItemTitle } from '../WorkItemDetailHeading'
-import type {
-  CnbAction,
-  CnbDetailTarget,
-  CnbSection
-} from '../../../../../shared/work-items/cnb-native-tasks'
+import type { CnbAction, CnbDetailTarget, CnbSection } from '#shared/work-items/cnb-native-tasks'
 import { CnbTaskAction, actionScope } from './CnbTaskAction'
-import { useCnbRead, openCnbWorkspace } from './cnb-task-client'
-import { useCnbLabels } from './cnb-task-labels'
+import { useCnbRead, openCnbWorkspace } from '@/lib/work-items/cnb/cnb-task-client'
+import { useCnbLabels } from '@/lib/work-items/cnb/cnb-task-labels'
 import { CnbWorkspaceLink } from './CnbWorkspaceLink'
 import { CnbDetailEntries, type CnbEntry } from './CnbDetailEntries'
 import { CnbCommitSha } from './CnbCommitChecks'

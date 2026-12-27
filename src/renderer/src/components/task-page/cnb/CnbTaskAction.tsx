@@ -1,4 +1,4 @@
-import { createNonSecureContextUuid } from '../../../../../shared/identifiers/non-secure-context-uuid'
+import { createNonSecureContextUuid } from '#shared/identifiers/non-secure-context-uuid'
 import { useRef, useState } from 'react'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
@@ -24,9 +24,9 @@ import type {
   CnbKind,
   CnbTaskResult,
   CnbTaskRow
-} from '../../../../../shared/work-items/cnb-native-tasks'
-import { requestCnb } from './cnb-task-client'
-import { useCnbLabels } from './cnb-task-labels'
+} from '#shared/work-items/cnb-native-tasks'
+import { requestCnb } from '@/lib/work-items/cnb/cnb-task-client'
+import { useCnbLabels } from '@/lib/work-items/cnb/cnb-task-labels'
 export function actionScope(action: CnbAction, kind: CnbKind) {
   return ['review', 'lineReview', 'comment', 'editComment'].includes(action)
     ? 'repo-notes:rw'

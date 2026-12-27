@@ -1,6 +1,6 @@
 import { Button } from '@/components/ui/button'
 import { useAppStore } from '@/store'
-import { useCnbLabels } from '@/components/task-page/cnb/cnb-task-labels'
+import { useCnbLabels } from '@/lib/work-items/cnb/cnb-task-labels'
 import { INTEGRATION_SETTING_TARGET_IDS } from '@/components/settings/integrations/integrations-search'
 
 export function CnbConnectorLink() {

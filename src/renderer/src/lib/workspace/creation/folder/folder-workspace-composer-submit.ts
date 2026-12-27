@@ -1,4 +1,4 @@
-import { cnbAttachmentFromUrl } from '../../../../../../shared/workspace-attachments/cnb-attachment-from-url'
+import { cnbAttachmentFromUrl } from '#shared/workspace-attachments/cnb-attachment-from-url'
 import { toast } from 'sonner'
 import {
   buildFolderWorkspaceStartupPayload,

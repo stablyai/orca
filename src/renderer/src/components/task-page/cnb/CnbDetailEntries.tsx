@@ -2,12 +2,8 @@ import { Button } from '@/components/ui/button'
 import CommentMarkdown from '@/components/comment-markdown/CommentMarkdown'
 import { Pencil } from 'lucide-react'
 import { CnbCommitChecks } from './CnbCommitChecks'
-import { useCnbLabels } from './cnb-task-labels'
-import type {
-  CnbAction,
-  CnbSection,
-  CnbTaskResult
-} from '../../../../../shared/work-items/cnb-native-tasks'
+import { useCnbLabels } from '@/lib/work-items/cnb/cnb-task-labels'
+import type { CnbAction, CnbSection, CnbTaskResult } from '#shared/work-items/cnb-native-tasks'
 export type CnbEntry = NonNullable<CnbTaskResult['entries']>[number]
 export function CnbDetailEntries({
   section,

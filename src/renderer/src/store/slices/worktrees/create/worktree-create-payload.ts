@@ -1,4 +1,4 @@
-import { cnbAttachmentFromUrl } from '../../../../../../shared/workspace-attachments/cnb-attachment-from-url'
+import { cnbAttachmentFromUrl } from '#shared/workspace-attachments/cnb-attachment-from-url'
 import type { WorktreeStartupLaunch } from '../../../../../../shared/worktree/creation/launch-types'
 import type { agentPickerLaunchInputs } from '../../../../../../shared/agent-launch/picker/agent-launch-picker'
 import { toAgentLaunchPreferences } from '../../../../../../shared/agent-launch/choices/agent-launch-preferences'

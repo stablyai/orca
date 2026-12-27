@@ -1,13 +1,13 @@
 import { Copy, ExternalLink, CircleDashed } from 'lucide-react'
 import { toast } from 'sonner'
-import type { CnbTaskResult } from '../../../../../shared/work-items/cnb-native-tasks'
+import type { CnbTaskResult } from '#shared/work-items/cnb-native-tasks'
 import { Button } from '@/components/ui/button'
 import {
   CHECK_ICON,
   CHECK_COLOR
 } from '@/components/right-sidebar/checks-panel/presentation/check-presentation'
 import { openAppHttpLink } from '@/lib/browser/navigation/app-http-link-open'
-import { useCnbLabels } from './cnb-task-labels'
+import { useCnbLabels } from '@/lib/work-items/cnb/cnb-task-labels'
 
 export function CnbCommitSha({ sha }: { sha: string }) {
   const label = useCnbLabels()

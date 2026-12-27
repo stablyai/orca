@@ -1,17 +1,18 @@
 import { useEffect, useRef, useState } from 'react'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
-import type { CnbKind, CnbTaskRow } from '../../../../../shared/work-items/cnb-native-tasks'
+import type { CnbKind, CnbTaskRow } from '#shared/work-items/cnb-native-tasks'
 import { cn } from '@/lib/class-names'
 import {
   GITHUB_TASK_STICKY_ID_CELL_CLASS,
   GITHUB_TASK_STICKY_TITLE_CELL_CLASS
 } from '../task-page-source-context'
 import { CnbConnectorLink, isCnbAccessError } from '@/components/integrations/cnb/CnbConnectorLink'
-import { useCnbRead, openCnbWorkspace } from './cnb-task-client'
-import { useAppStore } from '@/store'
+import { useCnbRead, openCnbWorkspace } from '@/lib/work-items/cnb/cnb-task-client'
+import { appStoreActions } from '@/store/actions'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { CnbTaskAction, actionScope } from './CnbTaskAction'
-import { useCnbLabels } from './cnb-task-labels'
+import { useCnbLabels } from '@/lib/work-items/cnb/cnb-task-labels'
 export function CnbIssueRows({
   kind,
   grid,
@@ -33,7 +34,7 @@ export function CnbIssueRows({
   const config = useCnbRead({ mode: 'config' }, configRev),
     repo = config.data?.repo ?? '',
     native = !!config.data?.nativeVersion
-  const detailOpen = useAppStore((s) => !!s.taskPageData.openCnbDetail)
+  const detailOpen = useAppStoreKey('taskPageData', (data) => !!data.openCnbDetail)
   const [returnToRow, setReturnToRow] = useState<string | null>(null)
   const rowButton = useRef<HTMLButtonElement | null>(null)
   const list = useCnbRead(
@@ -50,12 +51,10 @@ export function CnbIssueRows({
   }, [detailOpen, list.data, returnToRow])
   function openDetail(item: CnbTaskRow, initialSection: 'detail' | 'checks') {
     setReturnToRow(item.number)
-    useAppStore
-      .getState()
-      .openTaskPage(
-        { taskSource: 'github', openCnbDetail: { repo, kind, item, initialSection } },
-        { recordTasksInteraction: false }
-      )
+    appStoreActions.openTaskPage(
+      { taskSource: 'github', openCnbDetail: { repo, kind, item, initialSection } },
+      { recordTasksInteraction: false }
+    )
   }
   return (
     <>

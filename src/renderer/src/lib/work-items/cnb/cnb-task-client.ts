@@ -1,10 +1,6 @@
 import { useEffect, useState } from 'react'
-import type {
-  CnbTaskRequest,
-  CnbTaskResult,
-  CnbKind
-} from '../../../../../shared/work-items/cnb-native-tasks'
-import { useAppStore } from '@/store'
+import type { CnbTaskRequest, CnbTaskResult, CnbKind } from '#shared/work-items/cnb-native-tasks'
+import { appStoreActions } from '@/store/actions'
 export const requestCnb = (q: CnbTaskRequest): Promise<CnbTaskResult> =>
   window.api.plugins.cnbNativeTasks!(q)
 export function useCnbRead(
@@ -51,7 +47,7 @@ export function useCnbRead(
   return state.revision === revision ? state : retainData ? { data: state.data } : {}
 }
 export function openCnbWorkspace(repo: string, kind: CnbKind, number: string) {
-  useAppStore.getState().openModal('new-workspace-composer', {
+  appStoreActions.openModal('new-workspace-composer', {
     prefilledName: `cnb-${kind === 'pulls' ? 'pr-' : ''}${number}`,
     cnbReferenceUrl: `https://cnb.cool/${repo.split('/').map(encodeURIComponent).join('/')}/-/${kind}/${number}`,
     telemetrySource: 'sidebar'

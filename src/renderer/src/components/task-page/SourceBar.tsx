@@ -1,7 +1,7 @@
 import type { TaskPageGroups } from './task-page-groups'
 import { appStoreActions } from '@/store/actions'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
-import { useCnbInstalled } from './cnb/use-cnb-installed'
+import { useCnbInstalled } from '@/lib/work-items/cnb/use-cnb-installed'
 import { Tooltip, TooltipTrigger, TooltipContent } from '@/components/ui/tooltip'
 import { Button } from '@/components/ui/button'
 import { useTranslate } from '@/i18n/use-translate'

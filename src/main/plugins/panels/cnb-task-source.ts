@@ -1,13 +1,9 @@
 import { z } from 'zod'
-import { CNB_TASK_PLUGIN_KEY, type CnbIssuePage } from '../../../shared/work-items/cnb-issue-page'
-import { lazyZodSchema } from '../../../shared/schema/lazy-zod-schema'
+import { CNB_TASK_PLUGIN_KEY, type CnbIssuePage } from '#shared/work-items/cnb-issue-page'
+import { lazyZodSchema } from '#shared/schema/lazy-zod-schema'
 import type { PluginService } from '../plugin-service'
 
-import {
-  cnbSections,
-  cnbActions,
-  type CnbTaskResult
-} from '../../../shared/work-items/cnb-native-tasks'
+import { cnbSections, cnbActions, type CnbTaskResult } from '#shared/work-items/cnb-native-tasks'
 
 const config = lazyZodSchema(() =>
   z.object({

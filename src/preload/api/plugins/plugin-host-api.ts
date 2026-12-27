@@ -1,5 +1,5 @@
-import type { CnbTaskRequest, CnbTaskResult } from '../../../shared/work-items/cnb-native-tasks'
-import type { CnbIssuePage } from '../../../shared/work-items/cnb-issue-page'
+import type { CnbTaskRequest, CnbTaskResult } from '#shared/work-items/cnb-native-tasks'
+import type { CnbIssuePage } from '#shared/work-items/cnb-issue-page'
 import type { PluginBlockNotice } from '../../../shared/plugins/catalog/plugin-kill-list'
 import type { PluginHostImages } from '../../../shared/plugins/images/plugin-image-url'
 import type { EditorSaveHookDecision } from '../../../shared/plugins/events/plugin-editor-save-hook'
