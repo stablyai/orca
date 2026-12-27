@@ -14,7 +14,11 @@ import type {
   NativeChatComposerDraftImage,
   NativeChatComposerDraftOwner
 } from '@/store/native-chat/drafts/native-chat-composer-draft-storage'
-import { appendToNativeChatComposerDraft } from '@/store/native-chat/drafts/native-chat-composer-draft-store'
+import {
+  appendToNativeChatComposerDraft,
+  readNativeChatComposerDraft
+} from '@/store/native-chat/drafts/native-chat-composer-draft-store'
+import { rememberReturnedNativeChatToken } from '#shared/native-chat/input/composer/native-chat-picker-use-lookup'
 import { isNativeChatStagedUploadPath } from '@/store/native-chat/drafts/native-chat-draft-attachment-staging'
 import { structuredAgentSessionDraftScopeKey } from '@/store/native-chat/drafts/native-chat-draft-scope'
 import { unavailableNativeChatComposerDraftImage } from '@/store/native-chat/drafts/native-chat-composer-draft-persistence'
@@ -176,8 +180,9 @@ export function handBackStructuredAgentSessionMessage(
   expiredUploadIds?: ReadonlySet<string>,
   replyCustody?: number | null
 ): boolean {
-  return returnMessageToComposer(
-    structuredAgentSessionDraftScopeKey(sessionId),
+  const scopeKey = structuredAgentSessionDraftScopeKey(sessionId)
+  const returned = returnMessageToComposer(
+    scopeKey,
     `returned-${clientMessageId}`,
     body.blocks,
     imageConnectionIds,
@@ -185,4 +190,11 @@ export function handBackStructuredAgentSessionMessage(
     body.skills,
     replyCustody
   )
+  // Handing the message off counted its command or skill; sending it again must not.
+  rememberReturnedNativeChatToken(
+    scopeKey,
+    structuredAgentSessionMessageText(body),
+    readNativeChatComposerDraft(scopeKey).text
+  )
+  return returned
 }

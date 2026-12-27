@@ -34,6 +34,7 @@ import {
   type NativeChatResolvedTarget
 } from './native-chat-composer-target'
 import { isSlashCommandDraft } from '../../../../../../shared/native-chat/input/commands/native-chat-slash-commands'
+import { settleNativeChatPickerUse } from '../pickers/native-chat-picker-use-recording'
 import type { NativeChatPickerState } from '../pickers/use-native-chat-picker-state'
 import type { NativeChatSendClassification } from '../../../../../../shared/native-chat/input/commands/native-chat-slash-commands'
 import type { NativeChatSendLifecycle } from '../../session/terminal/send/use-native-chat-send-lifecycle'
@@ -64,6 +65,7 @@ export function useNativeChatPtyComposerSend(args: {
   readTerminalDraft?: () => string | null
   resolveTarget: () => NativeChatResolvedTarget | null
   classifySend: NativeChatPickerState['classifySend']
+  captureTypedUse: NativeChatPickerState['captureTypedUse']
   onOptimisticSend?: (text: string, imagePaths?: string[], recovery?: boolean) => string | undefined
   optimisticSendOutcome?: NativeChatOptimisticSendOutcome
   onSlashCommand?: (command: string, output?: string) => void
@@ -97,10 +99,14 @@ export function useNativeChatPtyComposerSend(args: {
         return false
       }
       const classification = retry ? 'chat' : args.classifySend(text)
+      // Only a send that never reached the agent is retried, so its use is not counted yet.
+      const use = args.captureTypedUse(text)
       if (classification === 'command' && answerNativeChatCommandInComposer(args)) {
+        use.record()
         return false
       }
       if (!admitNativeChatPastedText(args.draftScopeKey, text, args.setNotice)) {
+        use.refuse()
         return false
       }
       const submitted = readNativeChatComposerDraft(args.draftScopeKey)
@@ -125,6 +131,7 @@ export function useNativeChatPtyComposerSend(args: {
       })
       if (launchSendOptions.clearInput === null) {
         args.setNotice(translate('components.native-chat.messageNotSent', 'Message not sent'))
+        use.refuse()
         return false
       }
       let pendingId: string | undefined
@@ -165,6 +172,7 @@ export function useNativeChatPtyComposerSend(args: {
       } else {
         submitNativeChatPrompt(target.ptyId)
       }
+      settleNativeChatPickerUse(use, pendingHandle)
       if (classification !== 'chat') {
         if (pendingHandle) {
           args.trackPendingSend(pendingHandle)

@@ -443,6 +443,7 @@ import {
   PRBotAuthorOverrideUpdate,
   SettingsUpdate
 } from './client-ui/client-settings-params'
+import { UiRecordChatPickerUse } from './client-ui/client-ui-chat-picker-uses-params'
 import { UiMutateOrcaHookTrust } from './client-ui/client-ui-hook-trust-params'
 import { UiSetWorkspaceNotificationMuted } from './client-ui/client-ui-notification-mute-params'
 import { FeatureInteractionIdParam, UiUpdate } from './client-ui/client-ui-params'
@@ -2647,11 +2648,14 @@ export const RPC_PARAMS_BY_METHOD = {
   'terminalDaemon.restartSevered': TerminalDaemonRestartSeveredParams,
   'terminalDaemon.setLimit': TerminalLimitUpdateParams,
   'terminalDaemon.severedStatus': null,
+  'ui.clearChatPickerUses': null,
   'ui.get': null,
+  'ui.getChatPickerUses': null,
   'ui.getJiraQuickFilters': null,
   'ui.getJiraSavedFilters': null,
   'ui.mutateJiraSavedFilters': JiraSavedFilterMutationParam,
   'ui.mutateOrcaHookTrust': UiMutateOrcaHookTrust,
+  'ui.recordChatPickerUse': UiRecordChatPickerUse,
   'ui.recordFeatureInteraction': FeatureInteractionIdParam,
   'ui.set': UiUpdate,
   'ui.setCollapsed': SetCollapsedParams,

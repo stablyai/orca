@@ -11,6 +11,10 @@ import {
 } from '../../agent-launch/choices/tui-agent-launch-defaults'
 import { MACHINE_NAME_MAX_LENGTH } from '../../remote-runtime/host-metadata/machine-name'
 import { normalizePRBotAuthorOverrides } from '../../source-control/review-comments/pr-bot-author-overrides'
+import {
+  MAX_NATIVE_CHAT_PICKER_MOST_USED,
+  MIN_NATIVE_CHAT_PICKER_MOST_USED
+} from '../../native-chat/settings/native-chat-appearance-settings'
 import { normalizeNewTabMenuLayout } from '../../new-tab-menu/new-tab-menu-layout'
 import { WorktreeVisibilityDefaultsUpdate } from '../workspaces/worktree-visibility-defaults-params'
 import { WorkspaceCleanupRulesParam } from '../workspace-cleanup/workspace-cleanup-policy-params'
@@ -166,6 +170,13 @@ export const SettingsUpdate = lazyZodSchema(() =>
       botFollowUps: z.enum(['queue', 'steer']).optional(),
       nativeChatQueueFollowUps: z.boolean().optional(),
       nativeChatCiResultLines: z.boolean().optional(),
+      nativeChatPickerMostUsed: z.boolean().optional(),
+      nativeChatPickerMostUsedCount: z
+        .number()
+        .int()
+        .min(MIN_NATIVE_CHAT_PICKER_MOST_USED)
+        .max(MAX_NATIVE_CHAT_PICKER_MOST_USED)
+        .optional(),
       chatNaming: HostChatNamingUpdateSchema.optional(),
       /** This host's own notification switches; see HOST_NOTIFICATION_SETTINGS_RUNTIME_CAPABILITY. */
       hostNotifications: HostNotificationSettingsUpdate.optional(),

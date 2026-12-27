@@ -61,13 +61,13 @@ export function useNativeChatSideChatCommand(args: {
         'sessionId' | 'onError' | 'capturePresentation' | 'sideChat'
       >
     | undefined
-  picker: Pick<NativeChatPickerState, 'isPickedSkill' | 'completeItem'> & {
+  picker: Pick<NativeChatPickerState, 'isPickedSkill' | 'completeItem' | 'captureTypedUse'> & {
     autocomplete: { mode: string; dispatchable?: boolean }
   }
   editor: { setCaret: Dispatch<SetStateAction<number>> }
 }): NativeChatSideChatCommand {
   const { structuredTransport } = args
-  const { autocomplete, isPickedSkill, completeItem } = args.picker
+  const { autocomplete, isPickedSkill, completeItem, captureTypedUse } = args.picker
   const { setCaret } = args.editor
   const sideChat = structuredTransport?.sideChat
   const matchesDraft = useCallback(
@@ -121,9 +121,15 @@ export function useNativeChatSideChatCommand(args: {
       if (own) {
         setSentDraft(own)
       }
+      const use = captureTypedUse(draft)
       void sideChat.open(command.question).then((result) => {
         if (own) {
           setSentDraft((current) => (current === own ? null : current))
+        }
+        if (!('refused' in result) && result.started) {
+          use.record()
+        } else {
+          use.refuse()
         }
         if ('refused' in result) {
           if (isCurrent()) {
@@ -142,7 +148,7 @@ export function useNativeChatSideChatCommand(args: {
       })
       return true
     },
-    [isPickedSkill, setCaret, setSentDraft, sideChat, structuredTransport]
+    [captureTypedUse, isPickedSkill, setCaret, setSentDraft, sideChat, structuredTransport]
   )
   // Completing the row keeps the rest of the draft and ends a same-named skill's claim on it.
   const interceptPick = useCallback(

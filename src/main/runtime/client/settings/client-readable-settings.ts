@@ -1,4 +1,5 @@
 import type { GlobalSettings } from '../../../../shared/settings/global-settings-types'
+import { nativeChatPickerMostUsedCount } from '#shared/native-chat/settings/native-chat-appearance-settings'
 import { normalizeNewTabMenuLayout } from '../../../../shared/new-tab-menu/new-tab-menu-layout'
 import { normalizePRAutoRefreshCadence } from '../../../../shared/source-control/hosted-review/review-refresh-policy'
 import { normalizeSourceControlGroupOrder } from '../../../../shared/source-control/listing/source-control-group-order'
@@ -66,6 +67,11 @@ const CLIENT_READABLE_SETTINGS = {
     ...ON_UNLESS_OFF,
     leftOutOfUpdateReply: true,
     windowMustSendBoolean: true
+  },
+  // One switch for this computer's menu, its phones and its paired browsers.
+  nativeChatPickerMostUsed: OFF_UNLESS_ON,
+  nativeChatPickerMostUsedCount: {
+    read: (saved) => nativeChatPickerMostUsedCount({ nativeChatPickerMostUsedCount: saved })
   },
   nativeChatLinkBareGitHubReferences: {
     ...ON_UNLESS_OFF,

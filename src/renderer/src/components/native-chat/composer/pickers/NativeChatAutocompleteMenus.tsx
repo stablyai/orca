@@ -50,10 +50,13 @@ export const NativeChatPickerMenu = memo(function NativeChatPickerMenu({
   const t = useTranslate()
   useUiLanguageRevision()
   const activeItemRef = useRef<HTMLButtonElement | null>(null)
-  const commands = autocomplete.items.filter(
+  const topCount = autocomplete.topCount ?? 0
+  const top = autocomplete.items.slice(0, topCount)
+  const rest = autocomplete.items.slice(topCount)
+  const commands = rest.filter(
     (item): item is Extract<NativeChatPickerItem, { kind: 'command' }> => item.kind === 'command'
   )
-  const skills = autocomplete.items.filter(
+  const skills = rest.filter(
     (item): item is Extract<NativeChatPickerItem, { kind: 'skill' }> => item.kind === 'skill'
   )
 
@@ -63,14 +66,19 @@ export const NativeChatPickerMenu = memo(function NativeChatPickerMenu({
 
   const hasSkillStatus =
     autocomplete.skillStatus === 'loading' || autocomplete.skillStatus === 'error'
-  const showCommandsHeading = autocomplete.grouped && commands.length > 0
-  const showSkillsHeading = autocomplete.grouped && (skills.length > 0 || hasSkillStatus)
-  const noMatches =
-    autocomplete.skillStatus === 'ready' && commands.length === 0 && skills.length === 0
+  // Under Top, even an ungrouped menu heads its next section, so Top has a visible end.
+  const headed = autocomplete.grouped || topCount > 0
+  const showCommandsHeading = headed && commands.length > 0
+  const showSkillsHeading = headed && (skills.length > 0 || hasSkillStatus)
+  const noMatches = autocomplete.skillStatus === 'ready' && autocomplete.items.length === 0
   const checkingSkills = noMatches && autocomplete.skillsChecking && autocomplete.skillsEnabled
   const emptyText = noMatches ? nativeChatPickerEmptyText(autocomplete, t, checkingSkills) : null
-  const collision = commands.find((item) => item.skillCollision)
-  const duplicate = skills.find((item) => item.sources.length > 1)
+  const collision = autocomplete.items.find(
+    (item) => item.kind === 'command' && item.skillCollision
+  )
+  const duplicate = autocomplete.items.find(
+    (item) => item.kind === 'skill' && item.sources.length > 1
+  )
   // One sentence for the line and the screen reader, so the two never disagree.
   const skillErrorText =
     autocomplete.skillErrorKind === 'unavailable'
@@ -81,23 +89,26 @@ export const NativeChatPickerMenu = memo(function NativeChatPickerMenu({
       : t('components.native-chat.composer.skillsLoadFailed', "Couldn't load skills")
 
   let optionIndex = 0
+  const option = (item: NativeChatPickerItem): React.JSX.Element => {
+    const index = optionIndex++
+    return (
+      <PickerOption
+        key={item.id}
+        item={item}
+        index={index}
+        activeIndex={activeIndex}
+        listboxId={listboxId}
+        activeItemRef={activeItemRef}
+        onChoose={onChoose}
+      />
+    )
+  }
   return (
     <PickerListbox id={listboxId}>
+      {topCount > 0 ? <PickerGroupHeading kind="top" /> : null}
+      {top.map(option)}
       {showCommandsHeading ? <PickerGroupHeading kind="commands" /> : null}
-      {commands.map((item) => {
-        const index = optionIndex++
-        return (
-          <PickerOption
-            key={item.id}
-            item={item}
-            index={index}
-            activeIndex={activeIndex}
-            listboxId={listboxId}
-            activeItemRef={activeItemRef}
-            onChoose={onChoose}
-          />
-        )
-      })}
+      {commands.map(option)}
       {showSkillsHeading ? <PickerGroupHeading kind="skills" /> : null}
       {autocomplete.skillStatus === 'loading' ? (
         <PickerStatus busy>
@@ -120,20 +131,7 @@ export const NativeChatPickerMenu = memo(function NativeChatPickerMenu({
           ) : null}
         </PickerStatus>
       ) : null}
-      {skills.map((item) => {
-        const index = optionIndex++
-        return (
-          <PickerOption
-            key={item.id}
-            item={item}
-            index={index}
-            activeIndex={activeIndex}
-            listboxId={listboxId}
-            activeItemRef={activeItemRef}
-            onChoose={onChoose}
-          />
-        )
-      })}
+      {skills.map(option)}
       {noMatches ? <PickerStatus busy={checkingSkills}>{emptyText}</PickerStatus> : null}
       <div aria-live="polite" className="sr-only">
         {autocomplete.skillStatus === 'loading'

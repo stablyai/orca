@@ -20,6 +20,7 @@ import {
   nativeChatMarksNewMessages,
   nativeChatScrollsToLatestOnSend
 } from '../../../../../shared/native-chat/settings/native-chat-appearance-settings'
+import { ChatPickerMostUsedSetting } from './ChatPickerMostUsedSetting'
 import { ChatPromptSuggestionsSetting } from './ChatPromptSuggestionsSetting'
 import { SettingsSwitchRow } from '../form-controls/SettingsFormControls'
 import type { SettingsHostScope } from '@/runtime/hosts/selection/settings-host-scope'
@@ -79,6 +80,7 @@ export function ChatBehaviorSetting({
     entries.composerSpellcheck,
     entries.composerMarkdown,
     entries.composerDetails,
+    entries.pickerMostUsed,
     entries.continueInTerminalButton,
     entries.promptSuggestions,
     entries.shellEnvironment
@@ -358,6 +360,19 @@ export function ChatBehaviorSetting({
           label={entries.composerDetails.title}
           checked={composerDetailsShown}
           onChange={() => updateSettings({ nativeChatComposerDetails: !composerDetailsShown })}
+        />
+      </SearchableSetting>
+      <SearchableSetting
+        {...entries.pickerMostUsed}
+        id={entries.pickerMostUsed.targetSectionId}
+        forceVisible={forceVisible}
+        className="max-w-none"
+      >
+        <ChatPickerMostUsedSetting
+          settings={settings}
+          updateSettings={updateSettings}
+          title={entries.pickerMostUsed.title}
+          description={entries.pickerMostUsed.description}
         />
       </SearchableSetting>
       <SearchableSetting

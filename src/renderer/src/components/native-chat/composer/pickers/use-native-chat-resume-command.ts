@@ -87,7 +87,10 @@ export function useNativeChatResumeCommand(args: {
   agent: AgentType
   terminalTabId: string
   /** Picked skills still reach the agent, even when named resume. */
-  picker: Pick<NativeChatPickerState, 'autocomplete' | 'isPickedSkill' | 'clearSkillOrigin'>
+  picker: Pick<
+    NativeChatPickerState,
+    'autocomplete' | 'isPickedSkill' | 'clearSkillOrigin' | 'capturePick' | 'captureTypedUse'
+  >
   editor: {
     textareaRef: RefObject<NativeChatComposerInput | null>
     setDraft: (value: string) => void
@@ -97,7 +100,8 @@ export function useNativeChatResumeCommand(args: {
   setNotice: (notice: string | null) => void
 }): NativeChatResumeCommand {
   const { structuredTransport, agent, terminalTabId } = args
-  const { autocomplete, isPickedSkill, clearSkillOrigin } = args.picker
+  const { autocomplete, isPickedSkill, clearSkillOrigin, capturePick, captureTypedUse } =
+    args.picker
   const { textareaRef, setDraft, setCaret, setActiveSuggestion } = args.editor
   const { setNotice } = args
   const structured = structuredTransport !== undefined
@@ -109,7 +113,7 @@ export function useNativeChatResumeCommand(args: {
   const fork = structuredTransport?.fork
   const mcp = structuredTransport?.mcpPanel
   const openPanel = useCallback(
-    (rest: string, panel: { open: () => void } | undefined): void => {
+    (rest: string, panel: { open: () => void } | undefined): boolean => {
       // Focus before opening so closing the modal returns to the editor even after a Send click.
       textareaRef.current?.focus()
       panel?.open()
@@ -122,12 +126,14 @@ export function useNativeChatResumeCommand(args: {
       if (input) {
         writeNativeChatComposerText(input, rest, rest.length)
       }
+      return true
     },
     [setDraft, setCaret, setActiveSuggestion, setNotice, textareaRef]
   )
 
+  // These three say whether the command ran, so only a run counts as a use.
   const runFork = useCallback(
-    (draft: string): void => {
+    (draft: string): boolean => {
       // Why: a message after /fork has nowhere to go yet; dropping it silently would lose it.
       const notice = FORK_DRAFT.exec(draft.trim())?.[1]?.trim()
         ? translate(
@@ -137,7 +143,7 @@ export function useNativeChatResumeCommand(args: {
         : (fork?.run() ?? null)
       setNotice(notice)
       if (notice !== null) {
-        return
+        return false
       }
       setDraft('')
       setCaret(0)
@@ -146,12 +152,13 @@ export function useNativeChatResumeCommand(args: {
       if (input) {
         writeNativeChatComposerText(input, '', 0)
       }
+      return true
     },
     [fork, setActiveSuggestion, setCaret, setDraft, setNotice, textareaRef]
   )
 
   const open = useCallback(
-    (search: string): void => {
+    (search: string): boolean => {
       const state = useAppStore.getState()
       const worktreeId =
         structuredWorktreeId ?? findNativeChatTabOwnerWorktreeId(state, terminalTabId)
@@ -171,7 +178,7 @@ export function useNativeChatResumeCommand(args: {
             "This chat's workspace isn't loaded yet. Try /resume again in a moment."
           )
         )
-        return
+        return false
       }
       // Focus before opening so dialog restoration returns to the editor even after a Send click.
       textareaRef.current?.focus()
@@ -190,6 +197,7 @@ export function useNativeChatResumeCommand(args: {
       setCaret(0)
       setActiveSuggestion(0)
       setNotice(null)
+      return true
     },
     [
       agent,
@@ -220,18 +228,26 @@ export function useNativeChatResumeCommand(args: {
       if (!matchesDraft(draft)) {
         return false
       }
-      if (/^\/usage\s*$/i.test(draft)) {
-        openPanel('', usage)
-      } else if (MCP_DRAFT.test(draft)) {
-        openPanel('', mcp)
-      } else if (fork && FORK_DRAFT.test(draft.trim())) {
-        runFork(draft)
+      const run = (): boolean => {
+        if (/^\/usage\s*$/i.test(draft)) {
+          return openPanel('', usage)
+        }
+        if (MCP_DRAFT.test(draft)) {
+          return openPanel('', mcp)
+        }
+        return fork && FORK_DRAFT.test(draft.trim())
+          ? runFork(draft)
+          : open(parseNativeChatResumeDraft(draft) ?? '')
+      }
+      const use = captureTypedUse(draft)
+      if (run()) {
+        use.record()
       } else {
-        open(parseNativeChatResumeDraft(draft) ?? '')
+        use.refuse()
       }
       return true
     },
-    [fork, matchesDraft, mcp, open, openPanel, runFork, usage]
+    [captureTypedUse, fork, matchesDraft, mcp, open, openPanel, runFork, usage]
   )
 
   const interceptPick = useCallback(
@@ -251,12 +267,18 @@ export function useNativeChatResumeCommand(args: {
           }
           clearSkillOrigin()
           const rest = textAfterPickedCommand(textareaRef.current, item).trimStart()
+          const use = capturePick(item)
+          const recordRun = (ran: boolean): void => {
+            if (ran) {
+              use.record()
+            }
+          }
           if (item.name === 'usage' || item.name === 'mcp') {
-            openPanel(rest, item.name === 'usage' ? usage : mcp)
+            recordRun(openPanel(rest, item.name === 'usage' ? usage : mcp))
             return
           }
           if (item.name === 'fork') {
-            runFork(`/fork ${rest}`)
+            recordRun(runFork(`/fork ${rest}`))
             return
           }
           // The caret can sit right after `/resume` with a search already typed past it.
@@ -266,12 +288,23 @@ export function useNativeChatResumeCommand(args: {
             pick(item)
             return
           }
-          open(search ?? '')
+          recordRun(open(search ?? ''))
           return
         }
         pick(item)
       },
-    [autocomplete, clearSkillOrigin, fork, mcp, open, openPanel, runFork, textareaRef, usage]
+    [
+      autocomplete,
+      capturePick,
+      clearSkillOrigin,
+      fork,
+      mcp,
+      open,
+      openPanel,
+      runFork,
+      textareaRef,
+      usage
+    ]
   )
 
   return { consume, interceptPick, matchesDraft }

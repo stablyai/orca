@@ -103,6 +103,8 @@ export function isDefaultServiceTier(
 
 export type SessionOptionSetResult = {
   snapshot: SessionOptionDescriptor[]
+  /** The host kept the old value; the surface has already said why. */
+  refused?: true
 }
 
 type SavedSessionOptions = {

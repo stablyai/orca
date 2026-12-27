@@ -248,6 +248,7 @@ export const NativeChatComposerPane = forwardRef<ComposerHandle, C.NativeChatCom
       ...ptyCommandTarget,
       ...sessionOptions.ptyCommandRouting,
       answerCommandLocally,
+      capturePick: picker.capturePick,
       trackPendingSend,
       ...draftEdits,
       clearImageAttachments,
@@ -261,6 +262,7 @@ export const NativeChatComposerPane = forwardRef<ComposerHandle, C.NativeChatCom
       launchDraft: launchSeed?.launchDraft,
       launchDraftResolved: launchSeed?.launchDraftResolved === true,
       classifySend: picker.classifySend,
+      captureTypedUse: picker.captureTypedUse,
       onOptimisticSend,
       optimisticSendOutcome,
       terminalTabId
@@ -270,6 +272,7 @@ export const NativeChatComposerPane = forwardRef<ComposerHandle, C.NativeChatCom
       textareaRef,
       structuredTransport,
       draftScopeKey,
+      useRecording: picker,
       draft,
       caret,
       imageAttachments,
@@ -315,6 +318,7 @@ export const NativeChatComposerPane = forwardRef<ComposerHandle, C.NativeChatCom
         structuredTransport,
         sendStructured,
         ptyCommandRouting: { ...ptyCommandRouting, setActiveSuggestion, textareaRef },
+        captureTypedUse: picker.captureTypedUse,
         setNotice,
         submission: { ...submission, goalActive: goalMode.active }
       })

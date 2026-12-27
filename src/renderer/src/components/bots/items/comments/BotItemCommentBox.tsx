@@ -276,12 +276,15 @@ function BotItemCommentField({
     if (!skills) {
       return
     }
+    const use = picker.captureTypedUse(draft)
     // Refused, the comment stays in the box, saying why.
     const result = onSend(text, paths, reply.quote?.id ?? null, skills)
     if (result && !('heldAskId' in result)) {
+      use.refuse()
       setNotice(botItemHeldAnswersLimitNotice(t, result))
       return
     }
+    use.record()
     if (clearNativeChatComposerDraftIfUnchanged(scopeKey, submitted)) {
       attachments.clearImageAttachments()
       if (result) {

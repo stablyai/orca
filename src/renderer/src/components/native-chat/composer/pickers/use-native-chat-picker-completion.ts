@@ -13,6 +13,8 @@ import {
   writeNativeChatComposerText,
   type NativeChatComposerInput
 } from '../editor/native-chat-composer-input'
+import { rememberCountedNativeChatToken } from '#shared/native-chat/input/composer/native-chat-picker-use-lookup'
+import type { NativeChatPickerUseRecording } from './native-chat-picker-use-recording'
 import { nativeChatFileMentionToken } from './native-chat-file-mention-token'
 
 function readLiveDraft(
@@ -55,6 +57,8 @@ function commitCompletion(args: {
 /** Isolate picker completion callbacks from picker-state render closures to avoid retained closure chains across swaps. */
 export function useNativeChatPickerCompletion(args: {
   agent: AgentType
+  draftScopeKey: string
+  capturePick: NativeChatPickerUseRecording['capturePick']
   terminalTabId: string
   draft: string
   caret: number
@@ -75,6 +79,8 @@ export function useNativeChatPickerCompletion(args: {
 } {
   const {
     agent,
+    draftScopeKey,
+    capturePick,
     terminalTabId,
     draft,
     caret,
@@ -102,6 +108,7 @@ export function useNativeChatPickerCompletion(args: {
       }
       const [text, at] = readLiveDraft(textareaRef, draft, caret)
       const result = applyPickerSuggestion(text, at, item)
+      const use = result.insertedToken === '' ? null : capturePick(item)
       const from = result.caret - result.insertedToken.length - 1
       if (item.kind === 'skill' && textareaRef.current?.insertSkill) {
         textareaRef.current.insertSkill(from, result.replacedEnd, result.insertedToken, item.path)
@@ -116,6 +123,7 @@ export function useNativeChatPickerCompletion(args: {
         result
       })
       if (result.insertedToken !== '' && isNativeChatCommandPosition(result.draft, from)) {
+        rememberCountedNativeChatToken(draftScopeKey, result.draft)
         const nextOrigin = item.kind === 'skill' ? result.insertedToken : null
         skillOriginRef.current = nextOrigin
         onSkillOriginChange?.(nextOrigin)
@@ -127,14 +135,17 @@ export function useNativeChatPickerCompletion(args: {
         onSkillOriginChange?.(null)
       }
       emitNativeChatPickerItemAccepted({ agent, itemKind: item.kind })
+      use?.record()
     },
     [
       agent,
       autocomplete,
+      capturePick,
       caret,
       clearDismissed,
       disabledRef,
       draft,
+      draftScopeKey,
       isComposing,
       setActiveSuggestion,
       setCaret,

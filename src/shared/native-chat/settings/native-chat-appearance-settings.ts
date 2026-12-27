@@ -57,6 +57,10 @@ export type NativeChatGlobalSettings = {
   nativeChatComposerDetails?: boolean
   /** The chat header's Open a copy in terminal button; off for new profiles, on for older ones. */
   nativeChatContinueInTerminalButton?: boolean
+  /** The `/` menu opens with the commands and skills used most, and Orca counts them. Absent means off. */
+  nativeChatPickerMostUsed?: boolean
+  /** How many rows that Top section shows, 1–10. Absent means 3. */
+  nativeChatPickerMostUsedCount?: number
 }
 
 /** Not written into default settings, so flipping this reaches everyone who never chose. */
@@ -95,6 +99,34 @@ export function nativeChatLinksBareGitHubReferences(
   settings: { readonly nativeChatLinkBareGitHubReferences?: unknown } | null | undefined
 ): boolean {
   return settings?.nativeChatLinkBareGitHubReferences !== false
+}
+
+export const MIN_NATIVE_CHAT_PICKER_MOST_USED = 1
+export const MAX_NATIVE_CHAT_PICKER_MOST_USED = 10
+export const DEFAULT_NATIVE_CHAT_PICKER_MOST_USED = 3
+
+/** Rows the `/` menu's Top section shows; 0 when it is off, whatever the saved count. */
+export function nativeChatPickerTopLimit(
+  settings:
+    | {
+        readonly nativeChatPickerMostUsed?: unknown
+        readonly nativeChatPickerMostUsedCount?: unknown
+      }
+    | null
+    | undefined
+): number {
+  return settings?.nativeChatPickerMostUsed === true ? nativeChatPickerMostUsedCount(settings) : 0
+}
+
+export function nativeChatPickerMostUsedCount(
+  settings: { readonly nativeChatPickerMostUsedCount?: unknown } | null | undefined
+): number {
+  return normalizeSize(
+    settings?.nativeChatPickerMostUsedCount,
+    MIN_NATIVE_CHAT_PICKER_MOST_USED,
+    MAX_NATIVE_CHAT_PICKER_MOST_USED,
+    DEFAULT_NATIVE_CHAT_PICKER_MOST_USED
+  )
 }
 
 export const MIN_NATIVE_CHAT_FONT_SIZE = 12

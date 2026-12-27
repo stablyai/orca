@@ -26,6 +26,14 @@ import {
   recordFeatureInteraction as recordFeatureInteractionOperation,
   type FeatureInteractionOperations
 } from '../../applying-settings/feature-interaction-recording'
+import {
+  clearChatPickerUses,
+  readChatPickerUses,
+  recordChatPickerUse,
+  type ChatPickerUseOperations,
+  type ChatPickerUses
+} from '../../applying-settings/chat-picker-use-recording'
+import type { NativeChatPickerUseTarget } from '#shared/native-chat/input/composer/native-chat-picker-uses'
 
 import type { StoreRuntimeState } from '../store-runtime-state'
 import type { WriteSchedulingOperations } from '../profile-writing/write-scheduling'
@@ -161,6 +169,18 @@ export class ProfilePreferences {
     scheduling.scheduleSave(['ui'])
   }
 
+  readChatPickerUses(): ChatPickerUses {
+    return readChatPickerUses(this.runtime.state)
+  }
+
+  recordChatPickerUse(target: NativeChatPickerUseTarget): ChatPickerUses {
+    return recordChatPickerUse(this.getChatPickerUseOperations(), target)
+  }
+
+  clearChatPickerUses(): void {
+    clearChatPickerUses(this.getChatPickerUseOperations())
+  }
+
   getUI(): PersistedState['ui'] {
     const { state, activeViewPreference } = this.runtime
     return getPersistedUI(state, activeViewPreference.get())
@@ -270,6 +290,14 @@ export class ProfilePreferences {
       getUI: () => this.getUI(),
       scheduleSave: () => scheduling.scheduleSave(['ui']),
       notifyUIChanged: () => this.notifyUIChanged()
+    }
+  }
+
+  private getChatPickerUseOperations(): ChatPickerUseOperations {
+    const { runtime, scheduling } = this
+    return {
+      state: runtime.state,
+      scheduleSave: (domains) => scheduling.scheduleSave(domains)
     }
   }
 

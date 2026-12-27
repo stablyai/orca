@@ -21,8 +21,14 @@ import {
   type NativeChatLocalCommandAnswer
 } from '../../session/options/terminal/use-native-chat-local-command-answer'
 
+import {
+  settleNativeChatPickerUse,
+  type NativeChatPickerUseRecording
+} from './native-chat-picker-use-recording'
+
 export function useNativeChatPickerCommandDispatch(args: {
   agent: AgentType
+  capturePick: NativeChatPickerUseRecording['capturePick']
   disabled: boolean
   isDispatchingSessionOption: boolean
   resolveTarget: () => NativeChatResolvedTarget | null
@@ -41,6 +47,7 @@ export function useNativeChatPickerCommandDispatch(args: {
 }): (command: Extract<NativeChatPickerItem, { kind: 'command' }>) => void {
   const {
     agent,
+    capturePick,
     disabled,
     isDispatchingSessionOption,
     resolveTarget,
@@ -64,6 +71,7 @@ export function useNativeChatPickerCommandDispatch(args: {
       if (!target || disabled || isDispatchingSessionOption) {
         return
       }
+      const use = capturePick(command)
       if (
         answerNativeChatCommandInComposer({
           draft: text,
@@ -78,6 +86,7 @@ export function useNativeChatPickerCommandDispatch(args: {
         })
       ) {
         emitNativeChatPickerItemAccepted({ agent, itemKind: 'command' })
+        use.record()
         setActiveSuggestion(0)
         return
       }
@@ -87,6 +96,7 @@ export function useNativeChatPickerCommandDispatch(args: {
           : sendNativeChatMessage(target.ptyId, text)
       trackPendingSend(delivery)
       emitNativeChatPickerItemAccepted({ agent, itemKind: 'command' })
+      settleNativeChatPickerUse(use, delivery)
       // Match typed-command composer cleanup; stale attachments must not ride the next prompt.
       onSlashCommand?.(text)
       sessionOptionsSurface?.recordOutgoingCommand(text)
@@ -106,6 +116,7 @@ export function useNativeChatPickerCommandDispatch(args: {
     [
       agent,
       answerCommandLocally,
+      capturePick,
       clearImageAttachments,
       clearSkillOrigin,
       disabled,

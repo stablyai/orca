@@ -9,6 +9,7 @@ import {
   readNativeChatDraftCache,
   writeNativeChatDraftCache
 } from '@/store/native-chat/drafts/native-chat-draft-views'
+import { rememberCountedNativeChatToken } from '#shared/native-chat/input/composer/native-chat-picker-use-lookup'
 import {
   createBotItemReplyTargetHook,
   putBackBotItemReplyTarget,
@@ -50,5 +51,7 @@ export function returnBotItemCommentDraft(bot: BotRef, uid: string, text: string
   if (text.trim() && !draft.text.trim() && draft.images.length === 0) {
     putBackBotItemReplyTarget(botItemReplyTargetDrafts, scope)
     writeNativeChatDraftCache(scope, text)
+    // Sending the comment counted its command or skill; sending it again must not.
+    rememberCountedNativeChatToken(scope, text)
   }
 }

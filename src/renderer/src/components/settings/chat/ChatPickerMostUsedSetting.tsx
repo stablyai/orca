@@ -1,0 +1,105 @@
+import { useEffect, useState } from 'react'
+import { toast } from 'sonner'
+import {
+  clearNativeChatPickerUses,
+  latestNativeChatPickerUses,
+  refreshNativeChatPickerUses
+} from '@/components/native-chat/composer/pickers/native-chat-picker-uses-client'
+import { useTranslate } from '@/i18n/use-translate'
+import { errorMessage } from '#shared/errors/error-message'
+import {
+  DEFAULT_NATIVE_CHAT_PICKER_MOST_USED,
+  MAX_NATIVE_CHAT_PICKER_MOST_USED,
+  MIN_NATIVE_CHAT_PICKER_MOST_USED,
+  nativeChatPickerMostUsedCount
+} from '#shared/native-chat/settings/native-chat-appearance-settings'
+import type { GlobalSettings } from '#shared/settings/global-settings-types'
+import { Button } from '../../ui/button'
+import { NumberField, SettingsRow, SettingsSwitchRow } from '../form-controls/SettingsFormControls'
+
+export function ChatPickerMostUsedSetting({
+  settings,
+  updateSettings,
+  title,
+  description
+}: {
+  settings: GlobalSettings
+  updateSettings: (updates: Partial<GlobalSettings>) => void
+  title: string
+  description: string
+}): React.JSX.Element {
+  const t = useTranslate()
+  const [clearing, setClearing] = useState(false)
+  const [hasCounts, setHasCounts] = useState(false)
+  const enabled = settings.nativeChatPickerMostUsed === true
+
+  useEffect(() => {
+    let closed = false
+    void refreshNativeChatPickerUses().then(() => {
+      if (!closed) {
+        setHasCounts(latestNativeChatPickerUses().uses.length > 0)
+      }
+    })
+    return () => {
+      closed = true
+    }
+  }, [enabled])
+
+  const clear = async (): Promise<void> => {
+    setClearing(true)
+    try {
+      await clearNativeChatPickerUses()
+      setHasCounts(false)
+      toast.success(t('components.settings.nativeChat.mostUsedCleared', 'Usage counts cleared'))
+    } catch (error) {
+      toast.error(
+        t('components.settings.nativeChat.mostUsedClearFailed', "Couldn't clear usage counts"),
+        { description: errorMessage(error) }
+      )
+    }
+    setClearing(false)
+  }
+
+  return (
+    <div>
+      <SettingsSwitchRow
+        label={title}
+        description={description}
+        checked={enabled}
+        ariaLabel={title}
+        onChange={() => updateSettings({ nativeChatPickerMostUsed: !enabled })}
+      />
+      {enabled || hasCounts ? (
+        <div className="ml-2 border-l border-border/60 pl-4">
+          {enabled ? (
+            <NumberField
+              label={t('components.settings.nativeChat.mostUsedCountTitle', 'Rows to show')}
+              description={t(
+                'components.settings.nativeChat.mostUsedCountCopy',
+                'How many rows the Top section can hold, from 1 to 10.'
+              )}
+              value={nativeChatPickerMostUsedCount(settings)}
+              defaultValue={DEFAULT_NATIVE_CHAT_PICKER_MOST_USED}
+              min={MIN_NATIVE_CHAT_PICKER_MOST_USED}
+              max={MAX_NATIVE_CHAT_PICKER_MOST_USED}
+              integer
+              onChange={(count) => updateSettings({ nativeChatPickerMostUsedCount: count })}
+            />
+          ) : null}
+          <SettingsRow
+            label={t('components.settings.nativeChat.mostUsedClearTitle', 'Usage counts')}
+            description={t(
+              'components.settings.nativeChat.mostUsedClearCopy',
+              'Orca counts commands and skills only while this is on, and keeps the counts on this computer.'
+            )}
+            control={
+              <Button variant="outline" size="sm" disabled={clearing} onClick={() => void clear()}>
+                {t('components.settings.nativeChat.mostUsedClear', 'Clear')}
+              </Button>
+            }
+          />
+        </div>
+      ) : null}
+    </div>
+  )
+}

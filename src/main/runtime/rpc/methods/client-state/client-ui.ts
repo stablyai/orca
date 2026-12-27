@@ -12,6 +12,7 @@ import {
 import type { PersistedUIState } from '../../../../../shared/orca-profiles/persisted-ui-state-types'
 import { isWorkspaceHostScope } from '../../../../../shared/orcad-migration/orcad-migration-client-state-value-validation'
 import { defineMethod, InvalidArgumentError, type RpcContext } from '../../core'
+import { CHAT_PICKER_USES_METHODS } from './chat-picker-uses'
 import { isPersonCaller } from '../orchestration/access/worker-approval-access'
 import { PAIRED_DESKTOP_ONLY_HOST_SETTING_KEYS } from '../../../../../shared/settings/host-owned-settings'
 import { remembersInteractiveChatPicks } from '#shared/native-chat/input/native-chat-session-options'
@@ -68,6 +69,7 @@ const projectSettingsForCaller = <T extends { chatNaming?: unknown }>(
 ): T => (isPairedDesktopPerson(ctx) ? settings : omitChatNamingForNonDesktopCaller(settings))
 
 export const CLIENT_UI_METHODS = [
+  ...CHAT_PICKER_USES_METHODS,
   defineMethod({
     name: 'ui.getJiraQuickFilters',
     permission: 'workspace',

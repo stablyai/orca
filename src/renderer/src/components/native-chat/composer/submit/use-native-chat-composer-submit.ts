@@ -25,6 +25,7 @@ import {
 } from '../../../../../../shared/agent-session/view/structured-agent-session-goal-mode'
 import { agentSessionInteractionCommand } from '../../../../../../shared/agent-session/options/permissions/agent-session-interaction-mode'
 import { promptHasInteractionModeSkill } from '../editor/native-chat-prompt-document'
+import type { NativeChatPickerUseRecording } from '../pickers/native-chat-picker-use-recording'
 import type { NativeChatResumeCommand } from '../pickers/use-native-chat-resume-command'
 import { runSessionOptionSurfaceCall } from '../../session/options/controls/native-chat-session-option-surface-call'
 import {
@@ -52,6 +53,7 @@ export function useNativeChatComposerSubmit(args: {
   structuredTransport?: NativeChatStructuredComposerTransport
   agent?: AgentType
   draftScopeKey: string
+  useRecording: NativeChatPickerUseRecording
   draft: string
   caret: number
   textareaRef: RefObject<NativeChatComposerInput | null>
@@ -76,6 +78,7 @@ export function useNativeChatComposerSubmit(args: {
   orcaCommand: boolean
 } {
   const { caret, disabled, draft, draftScopeKey, imageAttachments, sendPty, sendStructured } = args
+  const { capturePick, captureTypedUse } = args.useRecording
   const held = args.held === true
   const heldReason = args.heldReason
   const { agent, orcaCommands, setCaret, setDraft, structuredTransport, submitEmpty, textareaRef } =
@@ -118,6 +121,7 @@ export function useNativeChatComposerSubmit(args: {
         if (!next) {
           return
         }
+        const use = capturePick(item)
         if (modePick && mode !== null) {
           if (!structuredTransport.optionsSurface.admits?.('interactionMode', mode)) {
             input?.focus()
@@ -126,7 +130,12 @@ export function useNativeChatComposerSubmit(args: {
           runSessionOptionSurfaceCall(
             mode,
             () => undefined,
-            () => structuredTransport.optionsSurface.setOption('interactionMode', mode)
+            async () => {
+              const set = structuredTransport.optionsSurface.setOption('interactionMode', mode)
+              if (!(await set).refused) {
+                use.record()
+              }
+            }
           )
         }
         setDraft(next.draft)
@@ -136,10 +145,12 @@ export function useNativeChatComposerSubmit(args: {
         setCaret(next.caret)
         if (!modePick) {
           setEntered(true)
+          use.record()
         }
       },
     [
       agent,
+      capturePick,
       caret,
       draft,
       setCaret,
@@ -243,6 +254,7 @@ export function useNativeChatComposerSubmit(args: {
       }
       if (threadGoal && structuredTransport && isBareStructuredAgentSessionGoalCommand(draft)) {
         // Bare /goal always enters goal mode; even there it must not become an objective.
+        captureTypedUse(draft).record()
         setDraft('')
         setCaret(0)
         setEntered(true)
@@ -255,15 +267,17 @@ export function useNativeChatComposerSubmit(args: {
       } else if (!disabled && draft.trim() === '' && imageAttachments.length === 0) {
         submitEmpty?.()
       } else if (!disabled) {
-        if (intent) {
-          sendStructured(draft, imageAttachments, intent)
-        } else {
-          sendStructured(draft, imageAttachments)
-        }
+        const use = captureTypedUse(draft)
+        void (
+          intent
+            ? sendStructured(draft, imageAttachments, intent)
+            : sendStructured(draft, imageAttachments)
+        ).then((accepted) => (accepted ? use.record() : use.refuse()))
       }
     },
     [
       active,
+      captureTypedUse,
       submitEmpty,
       orcaCommands,
       disabled,

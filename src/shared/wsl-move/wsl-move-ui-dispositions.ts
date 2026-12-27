@@ -204,6 +204,7 @@ export const UI_STATE_GLOBAL_FIELDS = [
   'starNagDeferredUntil',
   'starNagAgentValueMomentAppVersion',
   'starNagCleanAgentRuns',
+  'chatPickerUses',
   'petVisible',
   'petId',
   'customPets',

@@ -12,6 +12,10 @@ import {
   type NativeChatSkillDiscoverySnapshot
 } from './native-chat-picker-items'
 import {
+  withNativeChatPickerTopSection,
+  type NativeChatPickerMostUsed
+} from './native-chat-picker-top-section'
+import {
   LEADING_SLASH_TRIGGER,
   MID_PROMPT_SLASH_TRIGGER,
   matchSkillSigil
@@ -20,6 +24,8 @@ import {
 type PickerAutocomplete = {
   query: string
   items: NativeChatPickerItem[]
+  /** How many leading `items` are the Top section. */
+  topCount?: number
   triggerKey: string
   /** `$` lists only the skills of an agent whose skills carry that sigil. */
   prefix: '/' | '$'
@@ -66,7 +72,8 @@ export function deriveComposerAutocomplete(
   dismissedTriggerKey: string | null = null,
   sessionSkills?: readonly NativeChatSessionSkill[],
   commandAvailable?: (name: string) => boolean,
-  mentionNameMatches?: (query: string) => boolean
+  mentionNameMatches?: (query: string) => boolean,
+  mostUsed?: NativeChatPickerMostUsed
 ): ComposerAutocomplete {
   const before = draft.slice(0, caret)
   const leadingMatch = before.match(LEADING_SLASH_TRIGGER)
@@ -80,7 +87,8 @@ export function deriveComposerAutocomplete(
       discovery,
       dismissedTriggerKey,
       sessionSkills,
-      commandAvailable
+      commandAvailable,
+      mostUsed
     )
   }
   // Mid-prompt slash tokens use the command menu without dispatch; dollar tokens open the agent’s skills-only menu.
@@ -104,7 +112,8 @@ export function deriveComposerAutocomplete(
           discovery,
           dismissedTriggerKey,
           sessionSkills,
-          commandAvailable
+          commandAvailable,
+          mostUsed
         )
   const mention = matchMentionTrigger(before, mentionNameMatches)
   if (mention) {
@@ -137,7 +146,8 @@ function deriveSlashAutocomplete(
   discovery: NativeChatSkillDiscoverySnapshot,
   dismissedTriggerKey: string | null,
   sessionSkills: readonly NativeChatSessionSkill[] | undefined,
-  commandAvailable?: (name: string) => boolean
+  commandAvailable?: (name: string) => boolean,
+  mostUsed?: NativeChatPickerMostUsed
 ): ComposerAutocomplete {
   const triggerKey = `${prefix}:${triggerPosition}`
   if (dismissedTriggerKey === triggerKey) {
@@ -145,16 +155,30 @@ function deriveSlashAutocomplete(
   }
   // Native reports establish availability independently of optional disk scanning.
   const skillsEnabled = profile !== null || (sessionSkills?.length ?? 0) > 0
-  const items = buildNativeChatPickerItems(
-    agentCommands,
-    nativeChatPickerScannedSkills(profile, discovery.skills),
-    query,
-    profile?.skillPrefix ?? '/',
-    triggerPosition === 0 ? sessionSkills : sessionSkills?.filter((skill) => !skill.mcp),
-    undefined,
-    prefix,
-    commandAvailable
-  )
+  const scannedSkills = nativeChatPickerScannedSkills(profile, discovery.skills)
+  const listedSessionSkills =
+    triggerPosition === 0 ? sessionSkills : sessionSkills?.filter((skill) => !skill.mcp)
+  const buildItems = (limit?: number): NativeChatPickerItem[] =>
+    buildNativeChatPickerItems(
+      agentCommands,
+      scannedSkills,
+      query,
+      profile?.skillPrefix ?? '/',
+      listedSessionSkills,
+      limit,
+      prefix,
+      commandAvailable
+    )
+  const rows = buildItems()
+  const top =
+    mostUsed && query === ''
+      ? withNativeChatPickerTopSection(
+          buildItems(Infinity),
+          rows,
+          mostUsed,
+          profile?.skillPrefix ?? '/'
+        )
+      : null
   return {
     mode: 'slash',
     query,
@@ -164,7 +188,8 @@ function deriveSlashAutocomplete(
     grouped: skillsEnabled && prefix === '/',
     commandsEnabled: agentCommands.length > 0,
     skillsEnabled,
-    items,
+    items: top?.items ?? rows,
+    ...(top && top.topCount > 0 ? { topCount: top.topCount } : {}),
     skillStatus:
       profile !== null && sessionSkills === undefined
         ? discovery.status === 'idle'

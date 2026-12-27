@@ -15,6 +15,7 @@ import type { UsageMachine } from '../agent-usage/display/usage-machine'
 import type { StatusBarUsageFormat } from '../status-bar/status-bar-usage-format'
 import type { PersistedTrustedOrcaHooks } from '../workspace-setup/orca-yaml-hook-types'
 import type { CustomPet } from '../pets/pet-types'
+import type { NativeChatPickerUse } from '../native-chat/input/composer/native-chat-picker-uses'
 import type {
   AgentActivityDisplayMode,
   ManualRepoOrderEntry,
@@ -343,6 +344,8 @@ export type PersistedUIState = {
   starNagAgentValueMomentAppVersion?: string | null
   /** Clean agent completions counted toward the value-moment star ask; capped once it qualifies. */
   starNagCleanAgentRuns?: number
+  /** Commands and skills used from chat, for the `/` menu's Top section. Main-owned; read it normalized. */
+  chatPickerUses?: NativeChatPickerUse[]
   trustedOrcaHooks?: PersistedTrustedOrcaHooks
   setupScriptPromptDismissedRepoIds?: string[]
   /** Collapses the sidebar's "Moved to WSL host" list to its header. Desktop-only. */

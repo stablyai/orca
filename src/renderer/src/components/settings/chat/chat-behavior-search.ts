@@ -197,6 +197,22 @@ export const getChatBehaviorEntriesByKey = createLocalizedCatalog(() => ({
       ['components.settings.nativeChat.composerDetailsSearchFolder', 'folder']
     ])
   },
+  pickerMostUsed: {
+    targetSectionId: 'chat-picker-most-used',
+    title: translate(
+      'components.settings.nativeChat.mostUsedTitle',
+      'Show most used first in the / menu'
+    ),
+    description: translate(
+      'components.settings.nativeChat.mostUsedCopy',
+      'List the commands and skills you use most in a Top section. Recent uses weigh more.'
+    ),
+    keywords: searchKeywords([
+      ['components.settings.nativeChat.mostUsedSearchSlash', 'slash commands'],
+      ['components.settings.nativeChat.mostUsedSearchSkills', 'skills'],
+      ['components.settings.nativeChat.mostUsedSearchFrequent', 'frequently used']
+    ])
+  },
   continueInTerminalButton: {
     targetSectionId: 'chat-continue-in-terminal-button',
     title: translate(

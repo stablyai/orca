@@ -36,9 +36,13 @@ export type NativeChatSkillDiscovery = {
   error: Error | null
   errorKind?: 'unavailable' | 'timeout' | 'host' | 'unknown'
   retry: () => void
+  /** The chat's skills even while the menu is closed; empty when they can't be listed. */
+  resolveSkills: (
+    context: NativeChatSkillDiscoveryContext | null
+  ) => Promise<readonly DiscoveredSkill[]>
 }
 
-type StoredDiscoveryState = Omit<NativeChatSkillDiscovery, 'retry'> & {
+type StoredDiscoveryState = Omit<NativeChatSkillDiscovery, 'retry' | 'resolveSkills'> & {
   contextKey: string | null
 }
 
@@ -240,15 +244,40 @@ export function useNativeChatSkills(
     setErrorState(null)
     setRetryGeneration((generation) => generation + 1)
   }, [paneDiscoveryCache])
+  const resolveSkills = useCallback(
+    async (
+      context: NativeChatSkillDiscoveryContext | null
+    ): Promise<readonly DiscoveredSkill[]> => {
+      if (!profile || !context || context.executionHostKind === 'ssh') {
+        return EMPTY_SKILLS
+      }
+      try {
+        const result = paneDiscoveryCache.get(context.key) ?? (await getOrStartDiscovery(context))
+        paneDiscoveryCache.set(context.key, result)
+        return result.skills.filter((skill) => isNativeChatSkillForAgent(agent, skill, result))
+      } catch {
+        return EMPTY_SKILLS
+      }
+    },
+    [agent, paneDiscoveryCache, profile]
+  )
   return useMemo(
     () => ({
       status: effectiveState.status,
       skills: visibleSkills,
       error: effectiveState.error,
       ...(effectiveState.errorKind ? { errorKind: effectiveState.errorKind } : {}),
-      retry
+      retry,
+      resolveSkills
     }),
-    [effectiveState.error, effectiveState.errorKind, effectiveState.status, retry, visibleSkills]
+    [
+      effectiveState.error,
+      effectiveState.errorKind,
+      effectiveState.status,
+      resolveSkills,
+      retry,
+      visibleSkills
+    ]
   )
 }
 

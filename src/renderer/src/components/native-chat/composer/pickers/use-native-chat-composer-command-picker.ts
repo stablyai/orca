@@ -28,6 +28,7 @@ export function useNativeChatComposerCommandPicker(
     | 'onPickerOpened'
     | 'onPickerDemand'
     | 'skillsChecking'
+    | 'canUse'
     | 'persistSkillOrigin'
     | 'launchWorktreeId'
     | 'mentionNameMatches'
@@ -88,6 +89,13 @@ export function useNativeChatComposerCommandPicker(
     (name: string) => mode === undefined || acceptsText(`/${name}`),
     [mode, acceptsText]
   )
+  const sideChatReady = structuredTransport?.sideChat?.notReadyReason === null
+  const canUse = useCallback(
+    (item: NativeChatPickerItem) =>
+      sideChatReady ||
+      !(item.kind === 'command' && item.orcaOwned && isNativeChatSideChatCommand(item.name)),
+    [sideChatReady]
+  )
   const onPickerDemand = pickedAgent ? pickedMenu.setOpen : structuredTransport?.setCommandsMenuOpen
   const listed = useNativeChatPickerState({
     ...pickerArgs,
@@ -96,6 +104,7 @@ export function useNativeChatComposerCommandPicker(
     ...editor,
     agentCommands,
     commandAvailable,
+    canUse,
     sessionSkills,
     mentionNameMatches: useNativeChatMentionNameMatches(room),
     onPickerDemand,

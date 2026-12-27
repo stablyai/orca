@@ -229,6 +229,20 @@ export function runtimeChatPermissionSetting(
     : {}
 }
 
+/** The computer does the counting, so paired browsers share its switch and row number. */
+export function runtimeChatPickerMostUsedSettings(
+  settings: Partial<GlobalSettings>
+): Partial<GlobalSettings> {
+  return {
+    ...(typeof settings.nativeChatPickerMostUsed === 'boolean'
+      ? { nativeChatPickerMostUsed: settings.nativeChatPickerMostUsed }
+      : {}),
+    ...(typeof settings.nativeChatPickerMostUsedCount === 'number'
+      ? { nativeChatPickerMostUsedCount: settings.nativeChatPickerMostUsedCount }
+      : {})
+  }
+}
+
 export function isStoredSettingsObject(raw: string | null): boolean {
   if (!raw) {
     return false
