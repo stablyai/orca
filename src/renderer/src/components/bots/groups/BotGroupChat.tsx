@@ -95,12 +95,8 @@ export function BotGroupChat({
 
   const { notices, setError } = useBotGroupRoomNotices(placeGroup)
   const { sessions, report } = useBotGroupSessions()
-  const { data, apply, loadEarlier, loadEarlierUntil, stopLoading } = useBotGroupTranscript(
-    place?.group,
-    threadId,
-    isVisible,
-    setError
-  )
+  const { data, refreshed, apply, loadEarlier, loadEarlierUntil, stopLoading } =
+    useBotGroupTranscript(place?.group, threadId, isVisible, setError)
   const group = data?.group ?? found
   const fileContexts = useBotGroupFileContexts(bots, group, tabId)
   const roomContext = (group && fileContexts.get(group.id)) ?? null
@@ -247,7 +243,7 @@ export function BotGroupChat({
   const [asked, setAsked] = useNativeChatViewState<object | null>('bot-group-show-latest', null)
   const [latestAsked, setLatestAsked] = useState<object | null>(null)
   const isFront = isVisible && isFocusedGroup
-  useGroupArtifactSource(isFront && data !== null, openQuestion)
+  useGroupArtifactSource(isFront && refreshed, openQuestion)
   useEffect(() => {
     if (asked) {
       setAsked((current) => (current === asked ? null : current))

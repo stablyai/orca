@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useEffectEvent, useReducer, useRef } from 'react'
+import { useCallback, useEffect, useEffectEvent, useReducer, useRef, useState } from 'react'
 import { onBotsChanged } from '@/lib/bots-changed-window-event'
 import type { BotRef } from '@/lib/bot-hosts'
 import { callBotGroupRpc } from '@/lib/bot-group-rpc'
@@ -62,6 +62,7 @@ export function useBotGroupTranscript(
   const hostId = group?.hostId
   const cacheKey = roomCacheKey(hostId, groupId, threadId)
   const [data, apply] = useReducer(reduceBotGroupTranscript, cacheKey, readCachedTranscript)
+  const [refreshedRoom, setRefreshedRoom] = useState<string | null>(null)
   const awaited = useRef<(() => boolean) | null>(null)
   const [asked, ask] = useReducer((count: number) => count + 1, 0)
   const earlier = useRef<ReturnType<typeof earlierBotGroupPage>>(null)
@@ -78,6 +79,7 @@ export function useBotGroupTranscript(
   }, [cacheKey, active])
   useEffect(() => {
     if (!groupId || !hostId || !isVisible) {
+      setRefreshedRoom(null)
       return
     }
     const ref = { hostId, id: groupId }
@@ -102,6 +104,7 @@ export function useBotGroupTranscript(
         .then((page) => {
           if (!closed && request === current) {
             apply({ kind: 'recent', page })
+            setRefreshedRoom(cacheKey)
             setError(null)
           }
         })
@@ -122,7 +125,7 @@ export function useBotGroupTranscript(
       earlier.current = awaited.current = null
       stopListening()
     }
-  }, [apply, groupId, hostId, threadId, isVisible, setError])
+  }, [apply, cacheKey, groupId, hostId, threadId, isVisible, setError])
   const stopLoading = useCallback(() => {
     awaited.current = null
   }, [])
@@ -144,5 +147,6 @@ export function useBotGroupTranscript(
     awaited.current = reached
     ask()
   }, [])
-  return { data, apply, loadEarlier, loadEarlierUntil, stopLoading }
+  const refreshed = active !== null && refreshedRoom === cacheKey
+  return { data, refreshed, apply, loadEarlier, loadEarlierUntil, stopLoading }
 }

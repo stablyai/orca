@@ -30,10 +30,11 @@ export type GroupArtifact = {
   time: number
   path: string
   kind: 'image' | 'video' | 'audio' | 'document' | 'other'
-  href?: string
+  href: string
+  canPreview: boolean
 }
 
-type Source = Omit<GroupArtifact, 'path' | 'kind' | 'href'>
+type Source = Omit<GroupArtifact, 'path' | 'kind' | 'href' | 'canPreview'>
 type FileLink = { path: string; href: string }
 const documents = new Set([
   '.md',
@@ -118,10 +119,10 @@ export function groupRoomArtifacts(
   sessions?: ReadonlyMap<string, Pick<BotGroupSession, 'groupTurnItems'>>
 ): GroupArtifact[] {
   const result: GroupArtifact[] = []
-  function collect(source: Source, links: FileLink[], canOpen: boolean) {
+  function collect(source: Source, links: FileLink[], canPreview: boolean) {
     for (const { path, href } of links) {
       if (basename(path) && !/^[\\/]{2}|(?:^|[\\/])\.{0,2}$/.test(path)) {
-        result.push({ ...source, path, kind: kindOf(path), href: canOpen ? href : undefined })
+        result.push({ ...source, path, kind: kindOf(path), href, canPreview })
       }
     }
   }

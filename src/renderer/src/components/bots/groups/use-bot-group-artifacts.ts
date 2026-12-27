@@ -61,7 +61,7 @@ export function useGroupArtifactHistory(
         const found = groupRoomArtifacts(groupId, next.roomId, rows)
         if (page.group.revision !== group.revision) {
           for (const file of found) {
-            file.href = undefined
+            file.canPreview = false
           }
         }
         const more = queue.slice(1)
@@ -87,12 +87,8 @@ export function useGroupArtifactHistory(
     loading: remaining > 0,
     hasMore: queue.length > 0,
     // Removing a member revokes its turns and bumps the revision in the same transaction.
-    async previewFile(file: GroupArtifact, show: () => void, reveal: () => void) {
+    async previewFile(show: () => void, reveal: () => void) {
       preview.current?.abort()
-      if (!files.includes(file)) {
-        show()
-        return
-      }
       const controller = new AbortController()
       preview.current = controller
       const { signal } = controller

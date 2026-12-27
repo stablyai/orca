@@ -102,7 +102,6 @@ function ArtifactRow({
   const name = basename(file.path)
   const jump = t('bots.groups.artifacts.source', 'Show in chat')
   const preview = t('components.native-chat.textAttachmentPreview.openInEditor', 'Open in editor')
-  const open = opener && file.href
   return (
     <li className="flex items-center gap-1">
       <Tooltip>
@@ -110,18 +109,13 @@ function ArtifactRow({
           <Button
             variant="ghost-inset"
             className="h-auto min-w-0 flex-1 justify-start"
-            aria-label={`${open ? preview : jump} · ${name} · ${file.botName}`}
+            aria-label={`${opener ? preview : jump} · ${name} · ${file.botName}`}
             onClick={() => {
-              const { href } = file
-              if (opener && href) {
-                void previewFile(
-                  file,
-                  () => {
-                    close()
-                    opener.open(href, { destination: 'editor' })
-                  },
-                  reveal
-                )
+              if (opener) {
+                void previewFile(() => {
+                  close()
+                  opener.open(file.href, { destination: 'editor' })
+                }, reveal)
               } else {
                 reveal()
               }
@@ -144,14 +138,14 @@ function ArtifactRow({
                 </span>
               </span>
             </span>
-            {!open && <span className="text-xs text-muted-foreground">{jump}</span>}
+            {!opener && <span className="text-xs text-muted-foreground">{jump}</span>}
           </Button>
         </TooltipTrigger>
         <TooltipContent side="top" sideOffset={4} className="max-w-sm break-all">
           {file.path}
         </TooltipContent>
       </Tooltip>
-      {open && (
+      {opener && (
         <Tooltip>
           <TooltipTrigger asChild>
             <Button
@@ -209,7 +203,7 @@ function ArtifactList({
           return []
         }
         seen.add(key)
-        return [{ key, file, context: target ? context : null }]
+        return [{ key, file, context: target && file.canPreview ? context : null }]
       })
   }, [current, history.files, fileContexts])
   const bots = new Map([['all', t('bots.groups.allBots', 'All bots')]])
