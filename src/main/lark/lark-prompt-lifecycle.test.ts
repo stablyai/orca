@@ -29,6 +29,7 @@ function makePromptSeam() {
   let openAsync: { itemId: string; text: string; header?: string } | null = null
 
   const delivered: string[] = []
+  const receipted = new Set<string>()
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: test double implements only the seam methods exercised by prompt lifecycle tests.
   const seam = {
     watch: (_host: unknown, listener: ConversationWatchListener) => {
@@ -37,7 +38,7 @@ function makePromptSeam() {
     },
     linkedChat: () => null,
     receipts: {
-      known: () => false,
+      known: (_key: unknown, id: string) => receipted.has(id),
       run: (_k: unknown, _i: unknown, _m: unknown, _p: unknown, go: () => Promise<Delivery>) => go()
     },
     start: async (_h: unknown, _k: unknown, id: string) => {
@@ -56,6 +57,7 @@ function makePromptSeam() {
   return {
     seam,
     delivered,
+    receipted,
     emit: (event: ConversationEvent) => listeners.forEach((listener) => listener(event)),
     setNextAnswerOutcome: (delivery: Delivery | null) => {
       nextAnswerOutcome = delivery
@@ -359,7 +361,12 @@ describe('Lark prompt lifecycle', () => {
     })
     const card = () => server.ops.find((op) => op.content?.includes('Which seeds?'))
     await vi.waitFor(() => expect(card()?.content).toContain('counts as the answer'))
-    const say = (id: string, msgType: string, content: object, at = 9_999_999_999_999) =>
+    const say = (
+      id: string,
+      msgType: string,
+      content: object,
+      at: number | null = 9_999_999_999_999
+    ) =>
       server.pushEvent(APP_SCOUT, 'im.message.receive_v1', {
         sender: { sender_id: { open_id: 'ou_owner_ada' }, sender_type: 'user' },
         message: {
@@ -367,7 +374,7 @@ describe('Lark prompt lifecycle', () => {
           chat_id: chatId,
           chat_type: 'p2p',
           message_type: msgType,
-          create_time: String(at),
+          ...(at === null ? {} : { create_time: String(at) }),
           content: JSON.stringify(content)
         }
       })
@@ -381,7 +388,10 @@ describe('Lark prompt lifecycle', () => {
         ]
       ]
     })
-    await vi.waitFor(() => expect(fake.delivered).toEqual(['om_early', 'om_photo']))
+    await say('om_bundle', 'merge_forward', { text: 'Merged and Forwarded Message' })
+    await say('om_no_time', 'text', { text: 'hi' }, null)
+    const others = ['om_early', 'om_photo', 'om_bundle', 'om_no_time']
+    await vi.waitFor(() => expect(fake.delivered).toEqual(others))
     expect(answer).not.toHaveBeenCalled()
 
     await say('om_words', 'text', { text: 'Poppies' })
@@ -397,6 +407,10 @@ describe('Lark prompt lifecycle', () => {
       { text: 'Poppies' },
       expect.objectContaining({ deliveryId: 'om_words' })
     )
-    expect(fake.delivered).toEqual(['om_early', 'om_photo'])
+    // Handled before a restart and sent again: it stops before a turn and its Working card open.
+    fake.receipted.add('om_again')
+    await say('om_again', 'text', { text: 'Poppies' })
+    await say('om_next', 'text', { text: 'thanks' })
+    await vi.waitFor(() => expect(fake.delivered).toEqual([...others, 'om_next']))
   })
 })

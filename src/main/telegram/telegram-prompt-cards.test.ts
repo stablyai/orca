@@ -348,3 +348,52 @@ it('takes a typed answer only from someone who may answer the question the chat 
   await h.type(500001, 'Maya', 'the left one', 2_004)
   expect(h.delivered.at(-1)).toBe('the left one')
 })
+
+it('keeps a group reply to the wrong-number note with its question, and a bare mention out of it', async () => {
+  const h = await createHarness()
+  const send = vi.spyOn(h.client, 'sendMessage')
+  const lastSent = async () => (await send.mock.results.at(-1)!.value).message_id
+  const chat = { id: -800, type: 'supergroup' as const, title: 'Orchard' }
+  const say = (text: string, messageId: number, replyTo?: number) =>
+    h.type(500001, 'Maya', text, messageId, undefined, {
+      chat,
+      message_thread_id: undefined,
+      is_topic_message: undefined,
+      reply_to_message: replyTo ? { message_id: replyTo, date: NOW / 1000, chat } : undefined
+    })
+  await say('@scout_a8f29c10fe_bot good morning', 50)
+  const externalId = 'telegram:100001001:-800:chain:50'
+  h.emit(externalId, {
+    kind: 'prompt',
+    prompt: {
+      kind: 'unsupported',
+      promptId: 'p-tools',
+      text: 'Which tools?',
+      byReply: true,
+      byNumber: true,
+      raisedBy: 'conversation'
+    }
+  })
+  await vi.waitFor(() => expect(h.sent('Which tools?')).toHaveLength(1))
+  // Only a reply reaches the assistant here, so the card promises nothing about other messages.
+  expect(h.sent('Which tools?')[0]!.body.text).not.toContain('The next message')
+  const card = await lastSent()
+
+  await say('@scout_a8f29c10fe_bot', 5_000, card)
+  expect(h.answer).not.toHaveBeenCalled()
+  const delivered = h.delivered.length
+
+  h.setNextAnswer({ outcome: 'refused', reason: 'option_not_offered' })
+  await say('1, 9', 5_001, card)
+  await vi.waitFor(() => expect(h.sent('Those are not the listed numbers.')).toHaveLength(1))
+  h.setNextAnswer({ outcome: 'accepted' })
+  await say('1, 3', 5_002, await lastSent())
+  expect(h.answer).toHaveBeenLastCalledWith(
+    expect.anything(),
+    { source: 'telegram', externalId },
+    'p-tools',
+    { text: '1, 3' },
+    expect.anything()
+  )
+  expect(h.delivered).toHaveLength(delivered)
+})

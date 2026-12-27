@@ -124,7 +124,15 @@ export class TelegramBridge {
     const { chatId } = routed.target
     const msgId = routed.message.message_id
     const deliveryId = telegramDeliveryId(telegramBotId, chatId, msgId)
-    const typed = { routed, client, seam, host: this.deps.host(), cards: this.prompts, deliveryId }
+    const typed = {
+      ...this.deps,
+      routed,
+      client,
+      seam,
+      host: this.deps.host(),
+      cards: this.prompts,
+      deliveryId
+    }
     // A cancelled handler's message comes again, to the poller that replaced it.
     if (isStale() || (await answerTelegramByTyping(typed))) {
       return

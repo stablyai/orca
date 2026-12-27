@@ -37,12 +37,13 @@ export async function answerLarkByTyping(input: {
         ...(app.installationId ? { bindingId: app.installationId } : {})
       }
     },
-    // Another assistant's words for a person, or a message with a file, are no answer.
+    // Only what a person typed after the question: no file, forwarded bundle or card.
     mayAnswer: (card) =>
       !routed.via &&
       event.senderType === 'user' &&
+      (event.msgType === 'text' || event.msgType === 'post') &&
       !hasLarkMessageAttachments(event.msgType, event.content) &&
-      !(Number(event.createTime) < Number(card.sentAt)) &&
+      Number(event.createTime) >= Number(card.sentAt) &&
       canActOnLocalConversation(bot, 'lark', app.appId, app.ownerOpenId, event.senderOpenId),
     retire: (cards, why) => retireLarkPrompts(client, cards, why),
     say: (notice) => replyLarkNote(client, event.messageId, notice)

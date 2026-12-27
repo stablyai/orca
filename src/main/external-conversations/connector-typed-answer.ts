@@ -4,7 +4,7 @@ import type { ExternalConversationHost } from './external-conversation-host'
 import type { ExternalConversationSeam } from './external-conversation-seam'
 import type { ConnectorMessage, ConversationKey } from './external-conversation-types'
 
-/** True when `message` was the answer; otherwise it goes to the chat as any message does. */
+/** True when `message` needs nothing more; otherwise it goes to the chat as any message does. */
 export async function answerByTyping<C extends { promptId: string }>(input: {
   cards: ConnectorPromptCards<C>
   seam: ExternalConversationSeam
@@ -18,12 +18,12 @@ export async function answerByTyping<C extends { promptId: string }>(input: {
   say: (notice: string) => Promise<unknown>
 }): Promise<boolean> {
   const { cards, seam, host, key, deliveryId, message } = input
+  // A message that came again was handled: it is never the next question's, and starts no turn.
+  if (seam.receipts.known(key, deliveryId)) {
+    return true
+  }
   const card = cards.awaitingWords(key.externalId)
   if (!card || !message.text.trim() || !input.mayAnswer(card)) {
-    return false
-  }
-  // A message that came again is the answer it was, never the next question's.
-  if (seam.receipts.known(key, deliveryId)) {
     return false
   }
   const { text, asker, reply } = message

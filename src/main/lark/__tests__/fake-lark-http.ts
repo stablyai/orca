@@ -189,6 +189,7 @@ export function handleFakeLarkHttp(
       data: {
         message_id: messageId,
         root_id: replyMatch[1],
+        create_time: String(Date.now()),
         ...(data.reply_in_thread === true ? { thread_id: `omt_${replyMatch[1]}` } : {})
       }
     })

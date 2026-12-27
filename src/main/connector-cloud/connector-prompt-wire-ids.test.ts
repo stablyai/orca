@@ -160,6 +160,8 @@ it('reads typed numbers as the listed choices and sends no partial pick', async 
   expect(picked.sent).toMatchObject({ answers: [{ questionId: 'q1', optionIds: ['o3', 'o1'] }] })
 
   const ownWords = { freeTextQuestionId: 'q1' }
+  const fullWidth = await reply('\uff11\uff0c\uff13', 'lark', ownWords)
+  expect(fullWidth.sent).toMatchObject({ answers: [{ optionIds: ['o1', 'o3'] }] })
   for (const refusedReply of [
     await reply('1, 9', 'lark', ownWords),
     await reply('0', 'lark', ownWords),
@@ -177,4 +179,22 @@ it('reads typed numbers as the listed choices and sends no partial pick', async 
     promptId: 'ask-1',
     text: 'Which tools?\nRake\nSpade\nHose'
   })
+})
+
+it('takes no typed answer to a question without words, whose card says to open Orca', () => {
+  const ask = (question: string) => {
+    const questions = [
+      { id: 'q1', question, multiSelect: false, options: [], freeTextQuestionId: 'q1' }
+    ]
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: a chat stub with only the open prompt.
+    const chat = {
+      publishedWork: () => ({
+        actionablePrompts: [{ itemId: 'ask-1', revision: 1, body: { kind: 'question', questions } }]
+      })
+    } as unknown as ConversationChat
+    const at = { ...link, source: 'lark' as const, bot: { kind: 'bot' as const, botId: 'garden' } }
+    return pendingChatPrompt(chat, at)
+  }
+  expect(ask('Which shed?')).toMatchObject({ byReply: true })
+  expect(ask(' ')).not.toHaveProperty('byReply')
 })

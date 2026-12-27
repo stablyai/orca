@@ -75,7 +75,11 @@ function numbersQuestion(item: AgentJournalRenderItem): AgentJournalQuestion | n
 
 /** "1, 3" as those options; any other words are the person's own, where the agent takes them. */
 function numbersAnswer(question: AgentJournalQuestion, text: string) {
-  const numbers = text.split(/[\s,\uff0c\u3001]+/u).filter(Boolean)
+  // NFKC: Chinese and Japanese keyboards type full-width digits and commas.
+  const numbers = text
+    .normalize('NFKC')
+    .split(/[\s,\u3001]+/u)
+    .filter(Boolean)
   if (numbers.every((number) => /^\d+$/.test(number))) {
     const picked = numbers.flatMap((number) => question.options[Number(number) - 1] ?? [])
     return picked.length > 0 && picked.length === numbers.length
@@ -160,15 +164,18 @@ export function pendingChatPrompt(
   const tool = body.kind === 'approval' ? body.displayName || body.title : ''
   if (body.kind !== 'approval' || !tool) {
     // Slack and Discord take the reply in the cloud, which is not told of numbers.
-    const byNumber =
-      (link.source === 'telegram' || link.source === 'lark') && numbersQuestion(item) !== null
+    const local = link.source === 'telegram' || link.source === 'lark'
+    const byNumber = local && numbersQuestion(item) !== null
+    const text = questionText(item, byNumber)
+    // A question without words can't tell the chat that a message answers it.
+    const byReply = byNumber || (replyQuestion(item) && (text?.trim() || !local))
     return {
       kind: 'unsupported',
       promptId,
       ...(link.bot
         ? {
-            text: questionText(item, byNumber),
-            ...(byNumber || replyQuestion(item) ? { byReply: true as const } : {}),
+            text,
+            ...(byReply ? { byReply: true as const } : {}),
             ...(byNumber ? { byNumber: true as const } : {})
           }
         : {})
