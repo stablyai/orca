@@ -1,8 +1,14 @@
 // The open item a finished worker's report was started for, read from the item store when the report
 // is shown. Guidance only: any failure or a slow read shows the report without it.
+import {
+  type AgentMessageSource,
+  orchestrationMailNotice
+} from '#shared/agent-session/journal/agent-session-message-source'
+import { parseBotItemMailUids } from '#shared/bots/items/bot-item-owner'
 import { isOpenBotItemStatus } from '../../../shared/bots/items/bot-items'
 import { withTimeout } from '../../../shared/concurrency/promise-timeout-fallback'
 import type { StructuredMailReportItem } from '../../runtime/orchestration/mailbox/structured-pointer/structured-mailbox-pointer-host-contract'
+import type { OrchestrationDb } from '../../runtime/orchestration/db/orchestration-db'
 import { currentCompletionReportDispatchId } from '../../runtime/orchestration/workers/reports/report-follow-up-action'
 import { dispatchItemUid } from './bot-item-dispatch-facts'
 import type { BotItemsRemote } from './bot-items-ops'
@@ -36,4 +42,13 @@ export function botItemOfReport(items: { store(): BotItemsRemote }): StructuredM
       ...(startedIn ? { startedIn } : {})
     }
   }
+}
+
+/** The uids of the items a message's mail is about: changed ones, and those a finished worker was started for. */
+export function mailItemUids(db: OrchestrationDb, from: AgentMessageSource): string[] {
+  return (orchestrationMailNotice(from)?.messages ?? []).flatMap(({ messageId }) => {
+    const mail = db.inbox.getMessageById(messageId)
+    const reported = mail && currentCompletionReportDispatchId(db, mail)
+    return reported ? (dispatchItemUid(db, reported) ?? []) : parseBotItemMailUids(mail?.payload)
+  })
 }
