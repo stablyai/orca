@@ -7,8 +7,8 @@ import {
   SERVE_SUPERVISOR_HEARTBEAT_MS,
   windowsInstallLockPath,
   windowsLocalAppDataRoot
-} from '../../../shared/remote-runtime/serve-supervisor/serve-bundle-coordination'
-import type { ServeBundlePark } from '../../../shared/remote-runtime/serve-supervisor/serve-bundle-park'
+} from '#shared/remote-runtime/serve-supervisor/serve-bundle-coordination'
+import type { ServeBundlePark } from '#shared/remote-runtime/serve-supervisor/serve-bundle-park'
 import { watchWindowsInstallLock } from './windows-install-lock-watch'
 
 const PARK_POLL_MS = 1_000

@@ -2,7 +2,7 @@ import { useCallback, useRef, useState } from 'react'
 import { isTerminalLeafId, makePaneKey } from '#shared/workspace-layout/stable-pane-id'
 import type { TerminalTab } from '#shared/workspace-layout/terminal-tab-types'
 import type { ClaudeManagedAccountSummary } from '#shared/agent-accounts/managed-account-types'
-import { claudeTabAccountLabel, pinnedClaudeTabAccountId } from '@/lib/claude-tab-account-label'
+import { claudeTabAccountLabel } from '@/lib/claude-tab-account-label'
 import { claudeAccountsTargetForRepo, findLaunchRepo } from '@/lib/claude-launch-account'
 import { fetchProviderAccountsSnapshot } from '@/runtime/provider-accounts/observations/runtime-provider-accounts-client'
 import {
@@ -18,7 +18,6 @@ import { useAppStoreFields, useAppStoreKey } from '../../../store/use-app-store-
  */
 export function useClaudeTabAccountLabel(tab: Pick<TerminalTab, 'id' | 'worktreeId'>): {
   label: string | null
-  pinned: boolean
   onTooltipOpenChange: (open: boolean) => void
 } {
   const paneKey = useAppStoreKey('terminalLayoutsByTabId', (layouts) => {
@@ -56,10 +55,10 @@ export function useClaudeTabAccountLabel(tab: Pick<TerminalTab, 'id' | 'worktree
     [repo]
   )
 
-  const source = { statusAccountId, launchConfig }
   return {
-    label: claudeTabAccountLabel(source, accounts, { pinningUnsupported }),
-    pinned: pinnedClaudeTabAccountId(source, { pinningUnsupported }) !== null,
+    label: claudeTabAccountLabel({ statusAccountId, launchConfig }, accounts, {
+      pinningUnsupported
+    }),
     onTooltipOpenChange
   }
 }

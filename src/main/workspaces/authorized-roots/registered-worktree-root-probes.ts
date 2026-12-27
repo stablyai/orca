@@ -31,6 +31,8 @@ type ListedRoots = {
   wslDistro: string | undefined
   deferred?: true
   saved?: true
+  /** Deferred because this distro is stopped. */
+  stoppedDistro?: string
 }
 
 /** List through project-runtime Git so WSL/host path spellings match catalog/removal; repair-pending runtimes retain host listing. */
@@ -62,11 +64,17 @@ export async function listWorktreeRootsWithConcurrency(
             continue
           }
           // Any authorization miss rebuilds; listing a stopped distro's repo would boot it.
-          if (
+          const blocked =
             wslDistroForPath(repoPath, wslDistro) &&
             (await blockedWslDistroForPath(repoPath, wslDistro))
-          ) {
-            results[index] = { roots, listingFailed: true, wslDistro, deferred: true }
+          if (blocked) {
+            results[index] = {
+              roots,
+              listingFailed: true,
+              wslDistro,
+              deferred: true,
+              ...(blocked.state === 'stopped' ? { stoppedDistro: blocked.distro } : {})
+            }
             continue
           }
           let listingFailed = false

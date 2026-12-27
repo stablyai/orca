@@ -1,16 +1,16 @@
 // Perf contract: admitting one pane loaded every workspace in the partition, so each terminal create at about 1,900 workspaces blocked main for tens of milliseconds (hundreds on Windows).
 
 import { expect, it, vi } from 'vitest'
-import { getDefaultWorkspaceSession } from '../../../../shared/orca-profiles/constants'
-import { LOCAL_EXECUTION_HOST_ID } from '../../../../shared/execution-host/execution-host'
-import type * as WorkspaceLoad from '../../../../shared/workspace-layout/persistence/workspace-layout-load-workspace'
-import type { WorkspaceSessionState } from '../../../../shared/workspace-session/workspace-session-state-types'
+import { getDefaultWorkspaceSession } from '#shared/orca-profiles/constants'
+import { LOCAL_EXECUTION_HOST_ID } from '#shared/execution-host/execution-host'
+import type * as WorkspaceLoad from '#shared/workspace-layout/persistence/workspace-layout-load-workspace'
+import type { WorkspaceSessionState } from '#shared/workspace-session/workspace-session-state-types'
 import { admitPaneToSession } from './terminal-pane-admission'
 
 const work = vi.hoisted(() => ({ loads: 0 }))
 
 vi.mock(
-  '../../../../shared/workspace-layout/persistence/workspace-layout-load-workspace',
+  '#shared/workspace-layout/persistence/workspace-layout-load-workspace',
   async (importOriginal) => {
     const actual = await importOriginal<typeof WorkspaceLoad>()
     return {

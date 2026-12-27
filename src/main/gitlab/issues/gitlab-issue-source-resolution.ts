@@ -1,5 +1,5 @@
 import { listCachedRemoteNames, shouldProbeGitRemote } from '../../git/remotes/remote-name-listing'
-import type { IssueSourcePreference } from '../../../shared/repository/repo-types'
+import type { IssueSourcePreference } from '#shared/repository/repo-types'
 import { readLocalGitConfigSignature } from '../../github/repositories/local-git-config-signature'
 import { getProjectResolutionForRemoteWithSignature } from '../projects/gitlab-project-ref-resolution'
 import type { LocalGitExecOptions } from '../projects/gitlab-known-host-probe'

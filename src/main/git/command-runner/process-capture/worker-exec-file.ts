@@ -1,8 +1,8 @@
 import { createOutputSink } from '@orca/process-host/bounded-output-sink'
 import type { ChildProcess, ExecFileOptions } from 'node:child_process'
 import { fileURLToPath } from 'node:url'
-import { boundChildOutputAfterExit } from '../../../../shared/process-streams/bounded-child-output-drain'
-import type { GitAdmissionTier } from '../../../../shared/rpc-contract/source-control/git-admission-tier-params'
+import { boundChildOutputAfterExit } from '#shared/process-streams/bounded-child-output-drain'
+import type { GitAdmissionTier } from '#shared/rpc-contract/source-control/git-admission-tier-params'
 import { hasLocalCommandSelection } from '../../../command-path/command-path-resolver'
 import {
   isWorkerChildStdinWriteError,

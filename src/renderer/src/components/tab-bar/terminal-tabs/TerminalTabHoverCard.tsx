@@ -17,7 +17,6 @@ export function TerminalTabHoverCard({
   icon,
   alert,
   description,
-  showWhenUnclipped = false,
   children
 }: {
   tab: Pick<TerminalTab, 'id' | 'worktreeId'>
@@ -28,11 +27,10 @@ export function TerminalTabHoverCard({
   icon: ReactNode
   alert?: ComponentProps<typeof TabHoverCard>['alert']
   description?: ComponentProps<typeof TabHoverCard>['description']
-  showWhenUnclipped?: boolean
   children: ReactNode
 }): React.JSX.Element {
   const t = useTranslate()
-  const { label: accountLabel, pinned, onTooltipOpenChange } = useClaudeTabAccountLabel(tab)
+  const { label: accountLabel, onTooltipOpenChange } = useClaudeTabAccountLabel(tab)
   const programName =
     identityDetail ??
     (agent
@@ -47,9 +45,6 @@ export function TerminalTabHoverCard({
       icon={icon}
       alert={alert}
       description={description}
-      showWhenUnclipped={
-        showWhenUnclipped || identityDetail !== undefined || (pinned && agent !== null)
-      }
       programNameIsProse={identityDetail !== undefined}
       onOpenChange={onTooltipOpenChange}
     >

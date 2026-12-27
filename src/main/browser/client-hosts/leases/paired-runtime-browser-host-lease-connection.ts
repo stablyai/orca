@@ -2,19 +2,19 @@ import {
   BrowserClientHostEvent,
   type BrowserClientHostCommandEvent,
   type BrowserClientHostLeaseAuthority
-} from '../../../../shared/browser/client-hosting/browser-client-host-protocol'
+} from '#shared/browser/client-hosting/browser-client-host-protocol'
 import {
   BROWSER_CLIENT_HOST_RUNTIME_CAPABILITY,
   BROWSER_CLIENT_PAGE_METADATA_RUNTIME_CAPABILITY
-} from '../../../../shared/browser/runtime/browser-runtime-capabilities'
+} from '#shared/browser/runtime/browser-runtime-capabilities'
 import { subscribePreparedRemoteRuntimeTransport } from '../../../runtime/environments/shared-host-folder-scope'
 import type {
   RemoteRuntimeTransportSubscription,
   RemoteRuntimeTransportSubscriptionCallbacks
-} from '../../../../shared/remote-runtime/requests/remote-runtime-subscription-contract'
-import { RemoteRuntimeClientError } from '../../../../shared/remote-runtime/remote-runtime-client-error'
+} from '#shared/remote-runtime/requests/remote-runtime-subscription-contract'
+import { RemoteRuntimeClientError } from '#shared/remote-runtime/remote-runtime-client-error'
 import { createBrowserClientHostAttachRequest } from '../lifecycle/browser-client-host-attach-request'
-import { isOrcadIdleStopClose } from '../../../../shared/remote-runtime/orcad-lifecycle/orcad-idle-stop-signal'
+import { isOrcadIdleStopClose } from '#shared/remote-runtime/orcad-lifecycle/orcad-idle-stop-signal'
 import {
   browserHostLeaseIdleCapabilities,
   browserHostIdleStopRefusal,

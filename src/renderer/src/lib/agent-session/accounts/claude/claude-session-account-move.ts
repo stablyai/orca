@@ -107,13 +107,17 @@ function scanPane(
   ) {
     return null
   }
+  const shared =
+    useAppStore.getState().agentStatusByPaneKey.get(makePaneKey(pane.tabId, pane.leafId))
+      ?.executionHost === 'shared'
+  const stranded = shared ? {} : ({ stranded: true } as const)
   if (!pane.resumable) {
     // Why: only status hooks name a running session, so with them off panes with no saved record land here.
     return {
       group: 'cantMove',
       pane,
       reason: args.hooksEnabled ? 'no-session' : 'hooks-off',
-      stranded: true
+      ...stranded
     }
   }
   const folder = resolveClaudePaneFolder(
@@ -123,7 +127,7 @@ function scanPane(
     getRendererAppPlatform()
   )
   if (!folder) {
-    return { group: 'cantMove', pane, reason: 'unknown-account', stranded: true }
+    return { group: 'cantMove', pane, reason: 'unknown-account', ...stranded }
   }
   // Why: the shell function keeps a pane's own CLAUDE_CONFIG_DIR, so a restart lands in the same folder.
   if (folder.kind === 'own-folder') {
@@ -139,7 +143,7 @@ function scanPane(
     shellOverride: pane.tab.shellOverride
   })
   if (!resumable) {
-    return isClaudePaneOnAccount(folder, args.fromAccountId, args.host)
+    return !shared && isClaudePaneOnAccount(folder, args.fromAccountId, args.host)
       ? { group: 'cantMove', pane, reason: 'no-session', stranded: true }
       : { group: 'cantMove', pane, reason: 'no-session' }
   }

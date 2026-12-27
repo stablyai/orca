@@ -651,7 +651,7 @@
       "compactionTokensAfter": "現 {{after}} 個 token",
       "idleCompaction": "閒置時已壓縮上下文",
       "automaticSwitchMoved": "已切換至 {{account}}",
-      "automaticSwitchOnwardMoved": "{{from}} 尚未登入。已切換至 {{to}}",
+      "automaticSwitchOnwardMoved": "{{from}} 已登出。已切換至 {{to}}",
       "permissionNextMessage": "{{mode}} 將從你的下一則訊息開始套用。停止目前回覆即可立即套用。",
       "permissionOwnNextMessage": "{{agent}} 設定將從你的下一則訊息開始套用。停止目前回覆即可立即套用。",
       "codexModelRerouted": "Codex 已切換模型：{{from}} → {{to}}。",
@@ -825,8 +825,8 @@
       "toggleOption": "切換{{value0}}",
       "ultra": "極致",
       "persistent": "持續",
-      "xhigh": "極高",
-      "xhighShort": "極高"
+      "xhigh": "Extra high",
+      "xhighShort": "XHigh"
     },
     "sessionOptionPickers": {
       "dispatchUnconfirmed": "已傳送給代理程式 — 尚未確認",
@@ -8605,6 +8605,7 @@
       "sent": "已傳送「{{answer}}」",
       "answer": "回答…",
       "changed": "你的回答送出前內容已變更。請再確認一次。",
+      "outsideSandbox": "在沙箱外執行",
       "alreadySent": "已經送出了。",
       "questionWithCount": "{{question}} · {{count}} 個問題"
     },

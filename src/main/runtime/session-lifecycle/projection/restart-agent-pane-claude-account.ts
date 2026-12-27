@@ -15,13 +15,14 @@ function accountIdFor(pty: RuntimePtyWorktreeRecord, agent: string): string | un
 export function resumeRequest<S extends { agent: string }, P>(
   pty: RuntimePtyWorktreeRecord,
   session: S,
-  providerSession: P
+  providerSession: P,
+  launchConfig: RuntimePtyWorktreeRecord['launchConfig']
 ) {
   const claudeAccountId = accountIdFor(pty, session.agent)
   return {
     ...session,
     providerSession,
-    launchConfig: pty.launchConfig ?? undefined,
+    launchConfig: launchConfig ?? undefined,
     ...(claudeAccountId ? { claudeAccountId } : {})
   }
 }

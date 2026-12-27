@@ -7,6 +7,8 @@ import type {
   NativeChatComposerDraftOwner,
   NativeChatComposerDraftImage
 } from './native-chat-composer-draft-storage'
+import { restoreUndoneNativeChatStagedFiles } from './native-chat-draft-attachment-staging'
+import { currentDraftScope } from './native-chat-launch-draft-source'
 import type { JSONContent } from '@tiptap/react'
 
 export function readNativeChatDraftCache(scopeKey: string): string {
@@ -53,11 +55,15 @@ export function writeNativeChatDraftDocument(
   scopeKey: string,
   text: string,
   document: JSONContent,
-  pastedTextFiles?: Readonly<Record<string, string>>
+  pastedTextFiles?: Readonly<Record<string, string>>,
+  fromHistory = false
 ): void {
   if (!text) {
     writeNativeChatDraftCache(scopeKey, '')
     return
+  }
+  if (fromHistory) {
+    restoreUndoneNativeChatStagedFiles(currentDraftScope(scopeKey), { text, pastedTextFiles })
   }
   updateNativeChatComposerDraft(scopeKey, { text, document, pastedTextFiles }, 'deferred')
 }

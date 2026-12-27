@@ -332,7 +332,7 @@ export default function SortableTab({
               agent={tabAgent}
               shell={shellForIcon}
               identityDetail={identityDetail}
-              {...(fork && { description: fork.describeSource, showWhenUnclipped: true })}
+              description={fork?.describeSource}
               icon={
                 <TabLeadingIcon spec={{ ...leadingIcon, showUnreadActivity: false }} isActive />
               }
