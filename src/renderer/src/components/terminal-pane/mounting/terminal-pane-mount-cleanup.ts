@@ -1,4 +1,3 @@
-import { notifyEarlyPasteNotSent } from '../input/terminal-input-not-sent-notice'
 import { getTerminalNoticeLifetime } from '@/store/terminals/retirement/terminal-notice-lifetime'
 import { captureNotificationTransportOwner } from '@/attention/notification-subject-owner'
 import type { PaneManager } from '@/lib/pane-manager/pane-manager'
@@ -116,9 +115,6 @@ export function cleanupTerminalPaneMount(args: {
     ) {
       transport.detach?.({ preserveExitObserver: false })
     } else {
-      if (tabStillExists && transport.earlyPaste?.isOpen()) {
-        notifyEarlyPasteNotSent(tabId)
-      }
       transport.destroy?.()
     }
   }

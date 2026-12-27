@@ -167,6 +167,7 @@ export async function createWebRuntimeSessionTerminalResult(
         args.agentSessionKind === 'resume' ? agentResumeHostAuthorityCapability(agent) : undefined
       const created = await runRemoteAgentSessionLaunch<{
         terminal: CreatedAgentTerminalIdentity
+        adopted?: true
       }>({
         environmentId,
         ...(hostAuthority ? { hostAuthority } : {}),
@@ -204,7 +205,11 @@ export async function createWebRuntimeSessionTerminalResult(
       createdLeafId = legacyAlreadyPlacedInGroup
         ? created.terminal.leafId
         : createdTerminalLeafId(created.terminal)
-      publishCreatedTerminalSelectionTabId(selection, createdTabId, createdLeafId)
+      publishCreatedTerminalSelectionTabId(
+        selection,
+        createdTabId,
+        created.adopted ? undefined : createdLeafId
+      )
       if (args.targetGroupId && createdTabId && !legacyAlreadyPlacedInGroup) {
         await callEnvironment({
           method: 'session.tabs.move',

@@ -263,10 +263,10 @@ async function connectMainStartedPane(
     if (!result || !answer || answer.state !== 'attached') {
       await abandon()
       if (answer && answer.state !== 'attached') {
-        onPaneAttachMiss(session, answer, () => reattachMainStartedPane(session))
+        onPaneAttachMiss(session, answer, () => reattachMainStartedPane(session, restarted))
       } else if (paneOwnerRefusal) {
         armPaneOwnerRetry(session, outputCallbacks.generation, () =>
-          reattachMainStartedPane(session)
+          reattachMainStartedPane(session, restarted)
         )
       }
       return false
@@ -315,7 +315,9 @@ async function connectMainStartedPane(
     const message = errorMessage(error)
     if (isCurrent() && isPaneOwnerRefusal(message)) {
       session.reportError(message)
-      armPaneOwnerRetry(session, outputCallbacks.generation, () => reattachMainStartedPane(session))
+      armPaneOwnerRetry(session, outputCallbacks.generation, () =>
+        reattachMainStartedPane(session, restarted)
+      )
       return false
     }
     throw error

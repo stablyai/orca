@@ -2,106 +2,91 @@ import {
   normalizeTerminalPasteLineEndings,
   wrapTerminalBracketedPasteText
 } from '#shared/terminal/input/terminal-bracketed-paste-text'
+import {
+  isTerminalInputTooLarge,
+  iterateTerminalInputChunks
+} from '#shared/terminal/input/terminal-input'
 import type { TerminalInputKind } from '#shared/terminal/input/terminal-input-kind'
 import { isRemoteRuntimePtyId } from '#shared/remote-runtime/remote-runtime-pty-id'
-import { subscribeToPtyData } from '../../pty-transport/delivery/pty-data-sidecar-subscriptions'
-import { PTY_PRECONNECT_INPUT_MAX_CODE_UNITS } from '../../pty-transport/input/pty-preconnect-input-buffer'
+import { getRemoteRuntimeTerminalHandle } from '@/runtime/hosted-terminals/identity/remote-runtime-pty-owner'
+import { writePtyOrHoldDuringRelease } from '@/runtime/window-ownership/pty-ownership-release-hold'
 import type { PtyCallbacks, PtyTransport } from '../../pty-transport/pty-transport-types'
+import { createStartingShell, type StartingShellDeps } from './early-paste-starting-shell'
+import { TERMINAL_PASTE_DIRECT_MAX_BYTES } from './terminal-paste-limits'
 
-/** Runs from the moment the queue opens, so a paste made late in a slow startup gets all of it. */
-const EARLY_PASTE_LIMIT_MS = 10_000
-// zsh and bash print OSC 133;A, then build the prompt (a slow git status, say), then turn paste mode on.
-const PASTE_MODE_WAIT_MS = 2_000
-const PASTE_MODE_ON = '\x1b[?2004h'
-const PASTE_MODE_OFF = '\x1b[?2004l'
-const PROMPT_SIGNALS = ['\x1b[?1034h', '\x1b]133;A']
 const QUEUE_CLEARING_KEYS = new Set(['\x03', '\x1a', '\x1c'])
 
-type HeldInput = { data: string; paste?: { forceMarkers: boolean; needsShell: boolean } }
+type HeldInput = {
+  data: string
+  paste?: { forceMarkers: boolean; needsShell: boolean }
+  /** Part of a large paste, sent with backpressure as at a ready prompt. */
+  isChunk?: true
+}
 
 export type EarlyPasteQueue = {
-  isOpen: () => boolean
-  /** Undefined when the paste must go out now, false when the queue has no room for it. */
-  hold: (text: string, options: { opens: boolean; forceMarkers: boolean }) => boolean | undefined
+  /** False when the paste must take its usual path now. */
+  hold: (text: string, options: { opens: boolean; forceMarkers: boolean }) => boolean
   /** Until a call with `isNew`, the shell counts as already running and opens no queue. */
   shellStarted: (ptyId: string | null, isNew: boolean | undefined) => void
   shellExited: () => void
 }
 
-type EarlyPasteDeps = {
-  terminal: {
-    modes: { bracketedPasteMode: boolean }
-    buffer: { active: { cursorX: number } }
-  }
+type EarlyPasteDeps = StartingShellDeps & {
   isWindowsHost: () => boolean
-  takeStartedOnServer: () => boolean
-  whenReplayParsed: () => Promise<unknown>
-  onNotSent: () => void
+  onRefused: () => void
+  /** Held input was dropped: the pane did not get the terminal it was made for. */
+  onReplaced: () => void
+  /** The host slept this terminal, so the one it wakes into may take its input. */
+  followsWake: (handle: string) => boolean
 }
 
-function encodeHeldInput({ data, paste }: HeldInput, markers: boolean): string {
-  if (!paste) {
-    return data
+function toWrites(input: HeldInput, markers: boolean): HeldInput[] {
+  if (!input.paste) {
+    return [input]
   }
-  return markers || paste.forceMarkers
-    ? wrapTerminalBracketedPasteText(data)
-    : normalizeTerminalPasteLineEndings(data)
+  const data =
+    markers || input.paste.forceMarkers
+      ? wrapTerminalBracketedPasteText(input.data)
+      : normalizeTerminalPasteLineEndings(input.data)
+  return isTerminalInputTooLarge(data, TERMINAL_PASTE_DIRECT_MAX_BYTES)
+    ? Array.from(iterateTerminalInputChunks(data), (chunk) => ({ data: chunk, isChunk: true }))
+    : [{ data }]
 }
 
-/** False when the queue has no room for it. */
-function pushHeldInput(held: HeldInput[], input: HeldInput): boolean {
-  const heldLength = held.reduce((total, { data }) => total + data.length, 0)
-  const fits = heldLength + input.data.length <= PTY_PRECONNECT_INPUT_MAX_CODE_UNITS
-  if (fits) {
-    held.push(input)
-  }
-  return fits
-}
+/** Ids of one remote terminal can differ in form, its handle does not. */
+const terminalOf = (ptyId: string): string => getRemoteRuntimeTerminalHandle(ptyId) ?? ptyId
 
-/** Reads from a shell's output when it takes a paste, and whether with markers. */
-function createShellReadiness(onReady: (markers: boolean) => void) {
-  let ready = false
-  let outputTail = ''
-  let pasteModeTimer: ReturnType<typeof setTimeout> | undefined
-  const stopWaiting = (): void => {
-    clearTimeout(pasteModeTimer)
-    pasteModeTimer = undefined
-  }
-  const setReady = (): void => {
-    ready = true
-    stopWaiting()
-  }
-  const markReady = (markers: boolean): void => {
-    setReady()
-    onReady(markers)
-  }
+/** The terminal held input was made for: a remote host can bind another one than the pane asked for. */
+function createInputOwner(inner: PtyTransport, followsWake: EarlyPasteDeps['followsWake']) {
+  let asked: string | null = null
+  /** Null when any terminal the transport binds may take the input. */
+  let owner: string | null = null
   return {
-    isReady: () => ready,
-    /** The prompt is there, its paste mode may still come. */
-    isWaitingForPasteMode: () => pasteModeTimer !== undefined,
-    setReady,
-    forget: () => {
-      stopWaiting()
-      ready = false
-      outputTail = ''
+    ask(ptyId = ''): void {
+      asked = getRemoteRuntimeTerminalHandle(ptyId)
+      owner ??= asked
     },
-    observe: (data: string) => {
-      if (ready) {
-        return
-      }
-      const output = outputTail + data
-      outputTail = output.slice(1 - PASTE_MODE_ON.length)
-      const offAt = output.lastIndexOf(PASTE_MODE_OFF)
-      if (output.lastIndexOf(PASTE_MODE_ON) > offAt) {
-        markReady(true)
-        return
-      }
-      if (offAt !== -1) {
-        // The shell now runs a command, such as an agent that turns paste mode on itself.
-        stopWaiting()
-      }
-      if (PROMPT_SIGNALS.some((signal) => output.lastIndexOf(signal) > offAt)) {
-        pasteModeTimer ??= setTimeout(() => markReady(false), PASTE_MODE_WAIT_MS)
+    claim(ptyId: string | null): void {
+      owner = ptyId ? terminalOf(ptyId) : asked
+    },
+    isReplaced(): boolean {
+      const ptyId = inner.getPtyId()
+      return Boolean(owner && ptyId && terminalOf(ptyId) !== owner && !followsWake(owner))
+    },
+    /** Before the bind the transport can keep no input: what starts next is another shell. */
+    isUnkept: (): boolean => !owner && !inner.getPtyId() && !inner.isHoldingInput?.()
+  }
+}
+
+/** The local transport drops its queued writes on detach, so go past that queue. */
+function writeBeforeDetach(inner: PtyTransport, inputs: HeldInput[]): void {
+  const ptyId = inner.getPtyId()
+  for (const input of inputs) {
+    for (const chunk of iterateTerminalInputChunks(input.data)) {
+      if (ptyId && !isRemoteRuntimePtyId(ptyId)) {
+        writePtyOrHoldDuringRelease(ptyId, chunk, 'driving')
+      } else {
+        inner.sendInput(chunk, 'driving')
       }
     }
   }
@@ -109,154 +94,154 @@ function createShellReadiness(onReady: (markers: boolean) => void) {
 
 /** Queues a paste made before the shell says if it supports paste markers, and all input after it. */
 export function withEarlyPasteQueue(inner: PtyTransport, deps: EarlyPasteDeps): PtyTransport {
-  const held: HeldInput[] = []
-  let fresh = false
-  /** The user was told that the next paste goes out as is. */
-  let warned = false
-  /** Output from before the window attached was painted, without its prompt signals. */
-  let restored = false
-  /** False while an attach paints the screen, undefined before the first one. */
-  let painted: boolean | undefined
+  let held: HeldInput[] = []
+  const owner = createInputOwner(inner, deps.followsWake)
+  let sending = false
   let attachCount = 0
-  let limitTimer: ReturnType<typeof setTimeout> | undefined
-  let stopWatching: (() => void) | undefined
   let connecting: Promise<unknown> = Promise.resolve()
-  const isOpen = (): boolean => held.length > 0
+  const isOpen = (): boolean => sending || held.length > 0
+  const release = (markers: boolean): void => {
+    shell.ready = true
+    held = held.flatMap((input) => toWrites(input, markers))
+    shell.stopWaiting()
+    void flush()
+  }
+  const shell = createStartingShell(deps, release)
 
   const takeHeld = (): HeldInput[] => {
-    clearTimeout(limitTimer)
-    stopWatching?.()
-    stopWatching = undefined
-    return held.splice(0)
+    const taken = held
+    held = []
+    sending = false
+    shell.stopWaiting()
+    return taken
   }
-  const flush = (markers: boolean): void => {
-    for (const input of takeHeld()) {
-      inner.sendInput(encodeHeldInput(input, markers), 'driving')
+  const dropIf = (lost: boolean): void => {
+    if (lost && takeHeld().length > 0) {
+      deps.onReplaced()
     }
   }
-  const shell = createShellReadiness(flush)
-  const giveUp = (): void => {
-    if (shell.isWaitingForPasteMode()) {
-      limitTimer = setTimeout(giveUp, PASTE_MODE_WAIT_MS)
+  /** Stops at a refused write: the rest stays in order for the next attach, key or detach. */
+  const flush = async (): Promise<void> => {
+    if (shell.waiting || sending) {
       return
     }
-    takeHeld()
-    warned = true
-    deps.onNotSent()
-  }
-  const forgetShell = (): void => {
-    shell.forget()
-    fresh = warned = restored = false
-  }
-  const reset = (): void => {
-    takeHeld()
-    deps.takeStartedOnServer()
-    forgetShell()
-  }
-  /** Main does not pass on a prompt signal sent before the window attached: text before the cursor stands in for it. */
-  const noteShellState = (): void => {
-    fresh ||= deps.takeStartedOnServer()
-    if (restored && deps.terminal.buffer.active.cursorX > 0) {
-      shell.setReady()
+    dropIf(owner.isReplaced())
+    const batch = held
+    sending = batch.length > 0
+    let accepted = true
+    while (accepted && batch === held && batch.length > 0) {
+      const [input] = batch.splice(0, 1)
+      accepted =
+        input.isChunk && inner.sendInputAccepted
+          ? await inner.sendInputAccepted(input.data, 'driving')
+          : inner.sendInput(input.data, 'driving')
+      if (!accepted) {
+        // shortcut: a refused chunk may already be written, so a retry can repeat it; stop the paste instead if a caller ever re-attaches a live transport.
+        batch.unshift(input)
+      }
+    }
+    if (batch === held) {
+      sending = false
+      if (!accepted) {
+        // With no terminal it is lost: kept, it would run late in the next one.
+        if (!inner.isConnected() && !inner.isHoldingInput?.()) {
+          held = []
+        }
+        deps.onRefused()
+      }
     }
   }
-  /** Undefined when the input must go out now. */
-  const holdTyped = (data: string, inputKind: TerminalInputKind): boolean | undefined => {
-    if (!isOpen() || inputKind !== 'driving') {
-      return undefined
+  const push = (input: HeldInput): void => {
+    held.push(...(shell.waiting ? [input] : toWrites(input, shell.pasteMode())))
+    void flush()
+  }
+  /** False when the input must go out now. */
+  const holdTyped = (data: string, inputKind: TerminalInputKind): boolean => {
+    if (inputKind !== 'driving') {
+      return false
     }
-    if (QUEUE_CLEARING_KEYS.has(data)) {
+    dropIf(owner.isReplaced())
+    if (!sending && held.length > 0 && QUEUE_CLEARING_KEYS.has(data)) {
       takeHeld()
-      return undefined
     }
-    return pushHeldInput(held, { data })
-  }
-  /** Main sends a hidden pane no output, so it would miss the signal. */
-  const watchHiddenOutput = (ptyId: string | null): void => {
-    if (ptyId && !isRemoteRuntimePtyId(ptyId)) {
-      stopWatching ??= subscribeToPtyData(ptyId, shell.observe)
+    if (!isOpen()) {
+      shell.noteTyped(data)
+      return false
     }
+    push({ data })
+    return true
   }
   /** The restored screen shows the paste mode of a shell that gives no new signal. */
-  const flushWhenAttached = async (): Promise<void> => {
+  const releaseWhenAttached = async (): Promise<void> => {
     const attach = ++attachCount
     await connecting
     // The caller reports a fresh shell right after its connect settles.
     await new Promise((resolve) => setTimeout(resolve, 0))
-    await deps.whenReplayParsed()
-    if (attach !== attachCount) {
+    await deps.whenOutputParsed()
+    if (attach !== attachCount || !inner.isConnected()) {
       return
     }
-    painted = true
-    noteShellState()
-    const waitsForShell =
-      !shell.isReady() &&
-      !deps.terminal.modes.bracketedPasteMode &&
-      held.some(({ paste }) => paste?.needsShell)
-    if (isOpen() && !waitsForShell && inner.isConnected()) {
-      flush(deps.terminal.modes.bracketedPasteMode)
+    shell.painted = true
+    shell.noteState()
+    if (!shell.waiting) {
+      void flush()
+    } else if (!shell.ready && !shell.pasteMode() && held.some(({ paste }) => paste?.needsShell)) {
+      shell.armLimit()
+    } else {
+      release(shell.pasteMode())
     }
   }
-  const observed = (callbacks: PtyCallbacks): PtyCallbacks => ({
-    ...callbacks,
-    onData: (data, meta) => {
-      shell.observe(data)
-      callbacks.onData?.(data, meta)
-    },
-    onReplayData: (data, meta) => {
-      restored = true
-      shell.observe(data)
-      callbacks.onReplayData?.(data, meta)
-    },
-    onConnect: () => {
-      callbacks.onConnect?.()
-      painted = false
-      void flushWhenAttached()
-    }
-  })
+  const observed = (callbacks: PtyCallbacks): PtyCallbacks =>
+    shell.observed(callbacks, releaseWhenAttached)
+  const reset = (): void => {
+    takeHeld()
+    deps.takeStartedOnServer()
+    shell.forget()
+  }
 
   const earlyPaste: EarlyPasteQueue = {
-    isOpen,
     hold(text, { opens, forceMarkers }) {
+      dropIf(owner.isReplaced())
       const needsShell = /[\r\n]/.test(text) && !forceMarkers
       const opening = !isOpen()
+      const ptyId = inner.getPtyId()
       if (opening) {
-        noteShellState()
-        const ptyId = inner.getPtyId()
+        shell.noteState()
         const holding = inner.isHoldingInput?.() === true
         const attaching =
           ptyId !== null &&
-          (painted === false || (!inner.isConnected() && (!holding || painted === undefined)))
+          (shell.painted === false ||
+            (!inner.isConnected() && (!holding || shell.painted === undefined)))
         const shellUnknown =
           needsShell &&
-          !shell.isReady() &&
-          !deps.terminal.modes.bracketedPasteMode &&
-          (ptyId === null ? holding : fresh)
-        // cmd.exe never says it is ready, so a paste at its prompt would be lost.
-        if (!opens || warned || !(attaching || shellUnknown) || deps.isWindowsHost()) {
-          return undefined
+          !shell.ready &&
+          !shell.pasteMode() &&
+          (ptyId === null ? holding : shell.fresh)
+        // cmd.exe never says it is ready, so a paste at its prompt would wait for nothing.
+        if (!opens || !(attaching || shellUnknown) || deps.isWindowsHost()) {
+          return false
         }
       }
-      const fits = pushHeldInput(held, { data: text, paste: { forceMarkers, needsShell } })
-      if (opening && fits) {
-        watchHiddenOutput(inner.getPtyId())
-        clearTimeout(limitTimer)
-        limitTimer = setTimeout(giveUp, EARLY_PASTE_LIMIT_MS)
+      if (isTerminalInputTooLarge(text)) {
+        return false
       }
-      return fits
+      if (opening) {
+        owner.claim(ptyId)
+        shell.waiting = true
+        shell.watchHiddenOutput(ptyId)
+        shell.armLimit()
+      }
+      push({ data: text, paste: { forceMarkers, needsShell } })
+      return true
     },
     shellStarted(ptyId, isNew) {
       if (!ptyId || !isNew) {
         return
       }
-      fresh = true
-      if (shell.isReady()) {
-        return
-      }
-      watchHiddenOutput(ptyId)
-      if (!isOpen()) {
-        clearTimeout(limitTimer)
-        limitTimer = setTimeout(takeHeld, EARLY_PASTE_LIMIT_MS)
+      shell.fresh = true
+      if (!shell.ready) {
+        shell.watchHiddenOutput(ptyId)
+        shell.armLimit()
       }
     },
     shellExited: reset
@@ -266,30 +251,29 @@ export function withEarlyPasteQueue(inner: PtyTransport, deps: EarlyPasteDeps): 
     ...inner,
     earlyPaste,
     async connect(options) {
-      // A restart can replace the shell without reporting its exit.
-      if (painted !== undefined) {
-        takeHeld()
-      }
-      forgetShell()
+      shell.forget()
+      owner.ask(options.sessionId)
       const connected = Promise.resolve(
         inner.connect({ ...options, callbacks: observed(options.callbacks) })
       )
+      dropIf(owner.isUnkept())
       connecting = connected.catch(() => {})
-      const result = await connected
+      const result = await connected.finally(() => dropIf(owner.isUnkept()))
       if (typeof result === 'object') {
-        restored ||= Boolean(result.snapshot)
         shell.observe(`${result.snapshotPrefixAnsi ?? ''}${result.snapshot ?? ''}`)
       }
       return result
     },
-    attach: (options) => inner.attach({ ...options, callbacks: observed(options.callbacks) }),
-    sendInput: (data, inputKind) => holdTyped(data, inputKind) ?? inner.sendInput(data, inputKind),
+    attach(options) {
+      owner.ask(options.existingPtyId)
+      inner.attach({ ...options, callbacks: observed(options.callbacks) })
+    },
+    sendInput: (data, inputKind) => holdTyped(data, inputKind) || inner.sendInput(data, inputKind),
     ...(inner.sendInputAccepted
       ? {
           sendInputAccepted: async (data, inputKind, options) =>
-            holdTyped(data, inputKind) ??
-            inner.sendInputAccepted?.(data, inputKind, options) ??
-            false
+            holdTyped(data, inputKind) ||
+            (inner.sendInputAccepted?.(data, inputKind, options) ?? false)
         }
       : {}),
     ...(inner.setOutputPaused
@@ -305,9 +289,11 @@ export function withEarlyPasteQueue(inner: PtyTransport, deps: EarlyPasteDeps): 
       inner.disconnect()
     },
     detach(options) {
-      if (isOpen()) {
-        deps.onNotSent()
-      }
+      dropIf(owner.isReplaced())
+      writeBeforeDetach(
+        inner,
+        takeHeld().flatMap((entry) => toWrites(entry, shell.pasteMode()))
+      )
       reset()
       inner.detach?.(options)
     },

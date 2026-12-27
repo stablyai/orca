@@ -1,0 +1,128 @@
+import { isRemoteRuntimePtyId } from '#shared/remote-runtime/remote-runtime-pty-id'
+import { subscribeToPtyData } from '../../pty-transport/delivery/pty-data-sidecar-subscriptions'
+import type { PtyCallbacks } from '../../pty-transport/pty-transport-types'
+
+/** After this, held input goes out as it would have without the queue. */
+const EARLY_PASTE_LIMIT_MS = 10_000
+// Paste mode can come just after the text: a split prompt write, or a TUI's first frame.
+const PROMPT_SETTLE_MS = 200
+const PASTE_MODE_ON = '\x1b[?2004h'
+const PASTE_MODE_OFF = '\x1b[?2004l'
+
+export type StartingShellDeps = {
+  terminal: {
+    modes: { bracketedPasteMode: boolean }
+    buffer: { active: { cursorX: number } }
+  }
+  takeStartedOnServer: () => boolean
+  whenOutputParsed: () => Promise<unknown>
+}
+
+type StartingShellState = {
+  fresh: boolean
+  ready: boolean
+  /** True while input is held until this shell is ready. */
+  waiting: boolean
+  /** False while an attach paints the screen, undefined before it. */
+  painted?: boolean
+}
+
+/** Tells when a starting shell can take a paste, from its output and its cursor line. */
+export function createStartingShell(deps: StartingShellDeps, onReady: (markers: boolean) => void) {
+  let outputTail = ''
+  /** The tty echoes keys typed before the prompt, which moves the cursor too. */
+  let typedColumns = 0
+  let limitTimer: ReturnType<typeof setTimeout> | undefined
+  let settleTimer: ReturnType<typeof setTimeout> | undefined
+  let stopWatching: (() => void) | undefined
+  const pasteMode = (): boolean => deps.terminal.modes.bracketedPasteMode
+  // shortcut: any text counts, so a paste at "loading..." or a theme's early prompt goes out unmarked.
+  const isPromptVisible = (): boolean =>
+    shell.painted === true && deps.terminal.buffer.active.cursorX > typedColumns
+
+  const initial: StartingShellState = { fresh: false, ready: false, waiting: false }
+  const shell = {
+    ...initial,
+    pasteMode,
+    noteState(): void {
+      if (!shell.fresh && deps.takeStartedOnServer()) {
+        shell.fresh = true
+        shell.armLimit()
+      }
+      shell.ready ||= isPromptVisible()
+    },
+    noteTyped(data: string): void {
+      shell.ready ||= isPromptVisible()
+      typedColumns = /[\r\n]/.test(data) ? 0 : typedColumns + data.length
+    },
+    observe(data: string): void {
+      if (shell.ready) {
+        return
+      }
+      const output = outputTail + data
+      outputTail = output.slice(1 - PASTE_MODE_ON.length)
+      // Off last means the shell runs a command, such as an agent that turns paste mode on itself.
+      if (output.lastIndexOf(PASTE_MODE_ON) > output.lastIndexOf(PASTE_MODE_OFF)) {
+        onReady(true)
+      }
+    },
+    armLimit(): void {
+      clearTimeout(limitTimer)
+      limitTimer = setTimeout(() => onReady(pasteMode()), EARLY_PASTE_LIMIT_MS)
+    },
+    /** dash, ksh and tcsh say nothing at their prompt: text before the cursor stands in for it. */
+    async watchForPrompt(): Promise<void> {
+      if (!shell.waiting) {
+        return
+      }
+      await deps.whenOutputParsed()
+      if (shell.waiting && isPromptVisible()) {
+        settleTimer ??= setTimeout(() => {
+          settleTimer = undefined
+          if (isPromptVisible()) {
+            onReady(pasteMode())
+          }
+        }, PROMPT_SETTLE_MS)
+      }
+    },
+    observed: (callbacks: PtyCallbacks, onAttached: () => Promise<void>): PtyCallbacks => ({
+      ...callbacks,
+      onData: (data, meta) => {
+        shell.observe(data)
+        callbacks.onData?.(data, meta)
+        void shell.watchForPrompt()
+      },
+      onReplayData: (data, meta) => {
+        shell.observe(data)
+        callbacks.onReplayData?.(data, meta)
+        void shell.watchForPrompt()
+      },
+      onConnect: () => {
+        callbacks.onConnect?.()
+        shell.painted = false
+        void onAttached()
+      }
+    }),
+    /** Main sends a hidden pane no output, so it would miss the signal. */
+    watchHiddenOutput(ptyId: string | null): void {
+      stopWatching?.()
+      stopWatching =
+        ptyId && !isRemoteRuntimePtyId(ptyId) ? subscribeToPtyData(ptyId, shell.observe) : undefined
+    },
+    stopWaiting(): void {
+      clearTimeout(limitTimer)
+      clearTimeout(settleTimer)
+      settleTimer = undefined
+      stopWatching?.()
+      stopWatching = undefined
+      shell.waiting = false
+    },
+    forget(): void {
+      shell.fresh = shell.ready = false
+      outputTail = ''
+      typedColumns = 0
+      shell.painted = undefined
+    }
+  }
+  return shell
+}

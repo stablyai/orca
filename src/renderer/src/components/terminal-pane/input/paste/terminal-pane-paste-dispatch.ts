@@ -79,22 +79,16 @@ export async function pasteTextIntoTerminalPane({
   canContinue,
   planOptions
 }: PasteTextIntoTerminalPaneArgs): Promise<TerminalPasteExecutionResult> {
-  const early = inputKind === 'driving' ? transport?.earlyPaste : undefined
-  const held = early?.hold(text, {
-    opens: source !== 'programmatic',
-    forceMarkers:
-      planOptions?.forceBracketedPaste === true ||
-      (planOptions?.forceBracketedPasteForMultiline === true && /[\r\n]/.test(text))
-  })
-  if (held !== undefined) {
-    return {
-      ...(held
-        ? { status: 'pasted' as const }
-        : { status: 'rejected' as const, reason: 'pty-writer-unavailable' as const }),
-      chunksWritten: 0,
-      diagnostic: `early paste: ${held ? 'held' : 'full'}`,
-      durationMs: 0
-    }
+  const held =
+    inputKind === 'driving' &&
+    transport?.earlyPaste?.hold(text, {
+      opens: source !== 'programmatic',
+      forceMarkers:
+        planOptions?.forceBracketedPaste === true ||
+        (planOptions?.forceBracketedPasteForMultiline === true && /[\r\n]/.test(text))
+    })
+  if (held) {
+    return { status: 'pasted', chunksWritten: 0, diagnostic: 'early paste: held', durationMs: 0 }
   }
   const plan = await planTerminalPasteWithYield({
     text,

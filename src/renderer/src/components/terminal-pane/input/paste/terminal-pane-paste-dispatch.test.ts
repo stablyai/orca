@@ -92,9 +92,9 @@ describe('pasteTextIntoTerminalPane chunked bracketed paste', () => {
 const PASTE_MODE_ON = '\x1b[?2004h'
 const PROMPT_MARK = '\x1b]133;A\x07'
 
-function createStartingPane({ fresh = true, connected = true } = {}) {
+function createStartingPane({ fresh = true, connected = true, asked = PTY_ID, bound = true } = {}) {
   const sent: string[] = []
-  const state = { connected, onNotSent: vi.fn() }
+  const state = { connected, refusing: false, holding: !bound, ptyId: bound ? asked : null }
   const terminal = {
     modes: { bracketedPasteMode: false },
     buffer: { active: { cursorX: 0 } },
@@ -111,20 +111,24 @@ function createStartingPane({ fresh = true, connected = true } = {}) {
       callbacks = options.callbacks
     },
     disconnect: () => {},
-    sendInput: (data) => sent.push(data) > 0,
+    sendInput: (data) => !state.refusing && sent.push(data) > 0,
+    sendInputAccepted: async (data) => !state.refusing && sent.push(data) > 0,
     sendInputImmediate: () => true,
     resize: () => true,
     isConnected: () => state.connected,
-    getPtyId: () => PTY_ID
+    isHoldingInput: () => state.holding,
+    getPtyId: () => state.ptyId
   }
   const transport = withEarlyPasteQueue(inner, {
     terminal,
     isWindowsHost: () => false,
     takeStartedOnServer: () => false,
-    whenReplayParsed: async () => {},
-    onNotSent: state.onNotSent
+    whenOutputParsed: async () => {},
+    onRefused: () => {},
+    onReplaced: () => {},
+    followsWake: () => false
   })
-  transport.attach({ existingPtyId: PTY_ID, callbacks: {} })
+  transport.attach({ existingPtyId: asked, callbacks: {} })
   if (fresh) {
     transport.earlyPaste?.shellStarted(PTY_ID, true)
   }
@@ -133,8 +137,11 @@ function createStartingPane({ fresh = true, connected = true } = {}) {
     state,
     terminal,
     print: (data: string) => callbacks.onData?.(data),
-    restore: (data: string) => callbacks.onReplayData?.(data),
-    attached: () => callbacks.onConnect?.(),
+    attached: async () => {
+      callbacks.onConnect?.()
+      await vi.advanceTimersByTimeAsync(1)
+    },
+    detach: () => transport.detach?.(),
     restart: async () => {
       await transport.connect({ url: '', callbacks: {} })
       transport.earlyPaste?.shellStarted(PTY_ID, true)
@@ -165,7 +172,9 @@ describe('a paste made before the shell is ready', () => {
 
   it('waits while the first prompt is being printed, then goes out in order with paste markers', async () => {
     const pane = createStartingPane()
+    await pane.attached()
     pane.type('a')
+    pane.terminal.buffer.active.cursorX = 1
     await pane.paste('echo one\necho two\n')
     pane.type('b')
     pane.type('\r')
@@ -198,8 +207,7 @@ describe('a paste made before the shell is ready', () => {
 
     pane.state.connected = true
     pane.terminal.modes.bracketedPasteMode = true
-    pane.attached()
-    await vi.advanceTimersByTimeAsync(1)
+    await pane.attached()
     expect(pane.sent).toEqual(['\x1b[200~echo demo\r\x1b[201~'])
   })
 
@@ -207,7 +215,7 @@ describe('a paste made before the shell is ready', () => {
     const pane = createStartingPane({ fresh: false, connected: false })
     await pane.paste('echo demo\n')
     pane.state.connected = true
-    pane.attached()
+    await pane.attached()
     await vi.advanceTimersByTimeAsync(3000)
     expect(pane.sent).toEqual([])
 
@@ -224,18 +232,47 @@ describe('a paste made before the shell is ready', () => {
     expect(pane.sent).toEqual(['\x03'])
   })
 
-  it('is dropped with a message when the shell stays silent, and a second paste goes out as is', async () => {
+  it('goes out in order as is when the shell stays silent, and a second paste does not wait', async () => {
     const pane = createStartingPane()
     await pane.paste('echo demo\n')
     pane.type('x')
     await vi.advanceTimersByTimeAsync(9_900)
-    expect(pane.state.onNotSent).not.toHaveBeenCalled()
-    await vi.advanceTimersByTimeAsync(200)
-    expect(pane.state.onNotSent).toHaveBeenCalledOnce()
     expect(pane.sent).toEqual([])
+    await vi.advanceTimersByTimeAsync(200)
+    await pane.paste('echo again\n')
+    expect(pane.sent).toEqual(['echo demo\r', 'x', 'echo again\r'])
+  })
 
+  it('goes out before the pane lets go of its terminal', async () => {
+    const pane = createStartingPane()
     await pane.paste('echo demo\n')
-    expect(pane.sent).toEqual(['echo demo\r'])
+    pane.type('x')
+    pane.detach()
+    expect(pane.sent).toEqual(['echo demo\r', 'x'])
+  })
+
+  it('keeps what a refused write left, in order, for the next attach', async () => {
+    const pane = createStartingPane()
+    await pane.paste('echo demo\n')
+    pane.type('x')
+    pane.state.refusing = true
+    pane.print(PASTE_MODE_ON)
+    pane.type('y')
+    expect(pane.sent).toEqual([])
+    pane.state.refusing = false
+    await pane.attached()
+    expect(pane.sent).toEqual(['\x1b[200~echo demo\r\x1b[201~', 'x', 'y'])
+  })
+
+  it('sends a paste over 1 MiB whole and in chunks, before the keys typed after it', async () => {
+    const pane = createStartingPane()
+    await pane.paste(`${'a'.repeat(1_100_000)}\n`)
+    pane.type('x')
+    pane.print(PASTE_MODE_ON)
+    pane.type('y')
+    await vi.advanceTimersByTimeAsync(1)
+    expect(Math.max(...pane.sent.map((data) => data.length))).toBe(16_384)
+    expect(pane.sent.join('')).toBe(`\x1b[200~${'a'.repeat(1_100_000)}\r\x1b[201~xy`)
   })
 
   it('waits again after a restart that never reported the old shell as gone', async () => {
@@ -248,11 +285,31 @@ describe('a paste made before the shell is ready', () => {
     expect(pane.sent).toEqual(['\x1b[200~echo demo\r\x1b[201~'])
   })
 
-  it('is not held at a restored prompt whose signal came before the window attached', async () => {
+  it.each([
+    ['another terminal', PTY_ID, 'remote:env-1:pty-2'],
+    ['a fresh shell that reuses the id', 'pty-1', 'pty-1']
+  ])('made before the bind never runs in %s', async (_name, asked, started) => {
+    const pane = createStartingPane({ fresh: false, connected: false, asked, bound: false })
+    await pane.paste('cd build\nrm -rf *\n')
+    pane.type('x')
+    pane.state.holding = false
+    await pane.restart()
+    Object.assign(pane.state, { connected: true, ptyId: started })
+    await pane.attached()
+    pane.print(PASTE_MODE_ON)
+    expect(pane.sent).toEqual([])
+  })
+
+  it('does not swallow keys at a pane that lost its terminal, or replay them later', async () => {
     const pane = createStartingPane()
-    pane.restore('demo$ ')
-    pane.terminal.buffer.active.cursorX = 6
+    await pane.attached()
     await pane.paste('echo demo\n')
-    expect(pane.sent).toEqual(['echo demo\r'])
+    Object.assign(pane.state, { connected: false, ptyId: null, refusing: true })
+    await vi.advanceTimersByTimeAsync(10_100)
+    expect(pane.type('x')).toBe(false)
+
+    Object.assign(pane.state, { connected: true, ptyId: PTY_ID, refusing: false })
+    await pane.attached()
+    expect(pane.sent).toEqual([])
   })
 })

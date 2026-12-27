@@ -16,9 +16,9 @@ import type { ConnectPanePtySession } from '../connect-pane-pty-session'
 import type { ManagedPane } from '@/lib/pane-manager/pane-manager-types'
 import type { PaneSessionBase } from '../pane-session-field-groups'
 import type { PaneConnectionContext } from '../pane-connection-context'
-import { takePaneStartedOnServer } from '@/store/terminals/tabs/creation/pane-start-owner'
+import { takePaneStartedOnServer } from '@/runtime/hosted-terminals/creation/pane-started-on-server'
 import { withEarlyPasteQueue } from '../../input/paste/early-paste-queue'
-import { notifyEarlyPasteNotSent } from '../../input/terminal-input-not-sent-notice'
+import { isHostSleptTerminal } from '../../pty-transport/remote-runtime/attachment/host-slept-terminals'
 import { resolveTerminalInputHostPlatform } from '../../input/terminal-input-host-platform'
 import { waitForTerminalOutputParsed } from '@/lib/pane-manager/terminal-output/pane-terminal-output-scheduler'
 import { getShortcutPlatform } from '@/lib/keyboard/shortcut-platform'
@@ -57,7 +57,10 @@ function withLegacyRelayBridge(
 
 type PaneTransportBootstrapSession = PaneTransportOptionsSession &
   PaneConnectionContext &
-  Pick<ConnectPanePtySession, 'predictiveEcho' | 'replayWriteQueue'>
+  Pick<
+    ConnectPanePtySession,
+    'predictiveEcho' | 'replayWriteQueue' | 'requestRecoveryForUndeliverableInput'
+  >
 
 export function installPaneTransport(session: PaneTransportBootstrapSession): void {
   session.terminalTheme = session.pane.terminal.options.theme
@@ -102,11 +105,16 @@ export function installPaneTransport(session: PaneTransportBootstrapSession): vo
         transport
       }) === 'win32',
     takeStartedOnServer: () => takePaneStartedOnServer(session.pane.leafId),
-    whenReplayParsed: async () => {
+    whenOutputParsed: async () => {
       await session.replayWriteQueue
       await waitForTerminalOutputParsed(session.pane.terminal)
     },
-    onNotSent: () => notifyEarlyPasteNotSent(session.deps.tabId)
+    onRefused: () => session.requestRecoveryForUndeliverableInput(),
+    onReplaced: () => session.transportOptions.onTypingDiscardedBeforeBind?.(),
+    // As the transport's own hold: startup work, such as an agent resume, must not get it.
+    followsWake: (handle) =>
+      session.transportOptions.releasePreconnectInput?.() === true &&
+      isHostSleptTerminal(session.runtimeEnvironmentId ?? '', handle)
   })
   installPanePredictiveEcho(session)
 }
