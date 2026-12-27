@@ -96,7 +96,7 @@ export class AgentWorkersPart implements AgentWorkers {
 
   forgetSetupCompletion(ptyId: string): void {
     this.setupCompletionTokenByPtyId.delete(ptyId)
-    this.setupTerminals.forget(ptyId)
+    this.setupTerminals.stopWatching(ptyId)
   }
 
   isSetupTerminalRunning(handle: string): boolean {

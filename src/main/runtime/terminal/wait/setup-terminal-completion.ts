@@ -17,7 +17,7 @@ export type SetupTerminalCompletionHost = {
 
 /** Whether the setup command Orca typed into a terminal is still running, and when it ends. */
 export class SetupTerminalCompletion {
-  /** Kept until the terminal goes, so a late or repeated wait still gets the answer. */
+  /** Kept until the terminal's record goes, so a late or repeated wait still gets the answer. */
   private readonly exitCodes = new Map<string, number>()
   private readonly watches = new Map<string, () => void>()
 
@@ -25,18 +25,23 @@ export class SetupTerminalCompletion {
 
   /** Records the exit code when setup prints it, before later output pushes it out of the replay. */
   watch(ptyId: string, completionToken: string): void {
-    this.forget(ptyId)
+    this.stopWatching(ptyId)
+    this.forgetResult(ptyId)
     const scanner = createSetupCompletionScanner(completionToken, (exitCode) => {
-      this.forget(ptyId)
+      this.stopWatching(ptyId)
       this.exitCodes.set(ptyId, exitCode)
     })
     this.watches.set(ptyId, this.host.subscribeToTerminalData(ptyId, scanner.scan))
     scanner.scan(this.host.readRecentOutput(ptyId) ?? '')
   }
 
-  forget(ptyId: string): void {
+  /** The process ended; a result it already printed stays readable while its pane is open. */
+  stopWatching(ptyId: string): void {
     this.watches.get(ptyId)?.()
     this.watches.delete(ptyId)
+  }
+
+  forgetResult(ptyId: string): void {
     this.exitCodes.delete(ptyId)
   }
 
@@ -71,9 +76,11 @@ export class SetupTerminalCompletion {
     }
     const exitCode = this.exitCodes.get(ptyId)
     // The terminal ended first: its own exit code says nothing about setup.
-    return exitCode === undefined
-      ? { handle, condition: 'setup', satisfied: false, status: 'exited', exitCode: null }
-      : { handle, condition: 'setup', satisfied: true, status: 'running', exitCode }
+    if (exitCode === undefined) {
+      return { handle, condition: 'setup', satisfied: false, status: 'exited', exitCode: null }
+    }
+    const status = this.host.readRecordedExitCode(ptyId) === null ? 'running' : 'exited'
+    return { handle, condition: 'setup', satisfied: true, status, exitCode }
   }
 
   /** Whether the setup Orca typed into this terminal is still running: its completion token is known

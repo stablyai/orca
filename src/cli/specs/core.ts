@@ -201,7 +201,7 @@ export const CORE_COMMAND_SPECS: CommandSpec[] = [
     allowedFlags: [...GLOBAL_FLAGS, 'terminal', 'for', 'timeout-ms'],
     notes: [
       'exit waits until the process of the terminal itself ends. A command typed into a shell can finish while the shell stays open, so read the terminal to see that. tui-idle waits until an agent CLI such as Claude Code or Codex stops working and shows its prompt.',
-      'setup waits until the setup script in a Setup terminal ends and reports its exit code; the command fails if setup did. The terminal is result.setupReceipt.terminalHandle from `orca worktree create --json` (with --activate, find it with `orca terminal list`). Orca tracks setup started by `orca worktree create` or an agent launch, until Orca restarts.',
+      'setup waits until the setup script in a Setup terminal ends and reports its exit code; the command fails if setup did. The terminal is result.setupReceipt.terminalHandle from `orca worktree create --json` (with --activate or --run-hooks, find it with `orca terminal list`). Orca tracks setup started by `orca worktree create` or an agent launch, until Orca restarts.',
       'Always pass --timeout-ms. A timeout means the condition has not been met yet, not that the terminal failed.'
     ],
     examples: [

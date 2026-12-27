@@ -119,7 +119,7 @@ export class PtyPruningPart implements PtyPruning {
 
   /** A pruned PTY may never have reported an exit, so this also does what its exit would have. */
   private dropDisconnectedPtyRecord(ptyId: string): void {
-    const { records, ptyHost, screens, input, output, tabs, mail, usageLimits } = this.deps
+    const { records, ptyHost, screens, input, output, tabs, mail, usageLimits, workers } = this.deps
     // A lost remote host proves nothing: its process may still run and return.
     const processDeathCertified =
       records.ptysById.get(ptyId)?.connectionId === null ||
@@ -136,6 +136,7 @@ export class PtyPruningPart implements PtyPruning {
     screens.trustDialogStatus.forget(ptyId)
     records.terminalRunFacts.delete(ptyId)
     this.forgetProcess(ptyId)
+    workers.setupTerminals.forgetResult(ptyId)
     records.terminalHandleRetirement.retireIncarnation(ptyId)
     records.terminalWaiters.rejectPty(ptyId, 'terminal_handle_stale')
     mail.orchestrationMailboxNotifications.forgetReleasedPointerPty(ptyId)
