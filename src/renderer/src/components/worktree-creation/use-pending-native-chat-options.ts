@@ -227,6 +227,7 @@ export function usePendingNativeChatOptions(
   const surface = useMemo<SessionOptionsSurface>(
     () => ({
       getSnapshot: () => snapshot,
+      admits: (id) => snapshot.some((option) => option.id === id && option.settable),
       demandModelCatalog: () => setDemand((count) => count + 1),
       setOption: async (id, value) => {
         const store = useAppStore.getState()
