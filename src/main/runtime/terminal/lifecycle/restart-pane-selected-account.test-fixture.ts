@@ -1,3 +1,4 @@
+import { recordCodexPaneAccount } from '../../../codex/configuration/homes/codex-pane-account-registry'
 import { vi } from 'vitest'
 import * as sessionFileListing from '../../../codex/history/rollouts/codex-session-file-listing'
 import { mkdir, symlink, writeFile } from 'node:fs/promises'
@@ -161,7 +162,7 @@ export async function addAccountC(dataDir: string, settings: GlobalSettings) {
   return home
 }
 
-export async function loseParentPath(
+export async function prepareParentPath(
   env: {
     saved: () => { providerSession: { transcriptPath?: string } }
     stoppedAndWaited: string[]
@@ -175,7 +176,7 @@ export async function loseParentPath(
       '00000000-0000-4000-8000-000000000999'
     )
     await writeFile(session.transcriptPath, '{"type":"session_meta"}\n')
-  } else {
+  } else if (mode === 'pathless') {
     delete session.transcriptPath
   }
   const original = sessionFileListing.listCodexSessionRolloutFilesIncrementally
@@ -187,4 +188,37 @@ export async function loseParentPath(
     }
   )
   return listedBeforeStop
+}
+
+export const recoveryCases = [
+  ['saved', 'known'],
+  ['pathless', 'known'],
+  ['/review', 'known'],
+  ['pathless', 'unrecorded'],
+  ['/review', 'unrecorded'],
+  ['pathless', 'removed'],
+  ['/review', 'removed'],
+  ['pathless', 'spent'],
+  ['saved', 'spent']
+] as const
+
+export async function recoveryHome(
+  dataDir: string,
+  settings: GlobalSettings,
+  ptyId: string,
+  owner: string,
+  homeA: string
+) {
+  if (owner === 'known') {
+    return homeA
+  }
+  const homeC = await addAccountC(dataDir, settings)
+  if (owner === 'unrecorded') {
+    recordCodexPaneAccount(ptyId, { selectionKey: 'host', accountId: 'acc-a' })
+  } else if (owner === 'removed') {
+    settings.codexManagedAccounts = settings.codexManagedAccounts!.filter((a) => a.id !== 'acc-a')
+  } else {
+    settings.accountCooldowns = { codex: { 'acc-a': Date.now() + 60000 } }
+  }
+  return homeC
 }

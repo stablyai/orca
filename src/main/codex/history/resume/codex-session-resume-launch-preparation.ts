@@ -97,7 +97,6 @@ export function createCodexSessionResumeLaunchPreparation(deps: {
     const systemHomePath = getSystemCodexHomePath()
     const trustedHomes = trustedCodexResumeHomes(runtimeHome, systemHomePath)
     const automaticSwitching = initialSettings.automaticAccountSwitching === true
-    const canMove = (old?: string) => automaticSwitching && !(args.accountRestart?.homeRoute && old)
     const sharingEnabled = isCodexHistorySharedAcrossAccounts(initialSettings)
     const preserveSourceHome = args.useSelectedAccount === false
     const effectiveUseSelectedAccount =
@@ -146,13 +145,15 @@ export function createCodexSessionResumeLaunchPreparation(deps: {
       sharedRuntimeCodexHomePath: getOrcaManagedCodexHomePath(),
       resolveVerifiedResumeHome: async (sessionSource) => {
         const posixRestart = process.platform !== 'win32' ? args.accountRestart : undefined
-        const originalOwner = posixRestart && transcriptPath ? undefined : args.accountRestart
+        const originalOwner = args.accountRestart
         const originalHomes =
           originalOwner?.homeRoute === 'real-home'
             ? [systemHomePath]
             : originalOwner?.homeRoute
               ? runtimeHome.getRetainedHostCodexHookHomePaths([originalOwner.ptyId])
-              : [sessionSource.homePath]
+              : !posixRestart && transcriptPath
+                ? [sessionSource.homePath]
+                : []
         const oldHome = originalHomes[0] ?? sessionSource.homePath
         const fallbackPath =
           args.accountRestart && !transcriptPath
@@ -180,7 +181,7 @@ export function createCodexSessionResumeLaunchPreparation(deps: {
           if (!(await resolveWriterLockDirs(destinationHomes, true).catch(() => null))) {
             throw new Error(CODEX_WINDOWS_RESTART_UNAVAILABLE)
           }
-          await args.accountRestart.stop(fallbackPath, canMove(originalHomes[0]))
+          await args.accountRestart.stop(fallbackPath)
           // The existing probe watchdog bounds the wait after the PTY stop.
           const writerDirs = await resolveWriterLockDirs(
             [...originalHomes, ...destinationHomes],
@@ -226,7 +227,10 @@ export function createCodexSessionResumeLaunchPreparation(deps: {
           if (current !== selectedAccountCodexHome) {
             throw new Error(CODEX_WINDOWS_RESTART_UNAVAILABLE)
           }
-          await posixRestart.stop(fallbackPath, canMove(originalHomes[0]))
+          await posixRestart.stop(
+            fallbackPath,
+            () => automaticSwitching && (!originalHomes.length || isHomeBlocked(oldHome))
+          )
         }
         let migrated = { useRealCodexHome: false }
         try {

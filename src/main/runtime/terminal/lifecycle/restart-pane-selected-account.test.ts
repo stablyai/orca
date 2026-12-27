@@ -52,7 +52,9 @@ import {
   PANE_KEY,
   TAB_ID,
   THREAD_ID,
-  loseParentPath,
+  prepareParentPath,
+  recoveryHome,
+  recoveryCases,
   codexSession,
   codexSpawnDeps,
   codexAccountHomes,
@@ -453,34 +455,32 @@ describe('main restarting a Codex pane after a manual account switch', () => {
     for (const mode of ['pathless', '/review']) {
       posix.each([false, true])(`resumes on B (${mode}, ${p}, auto %s)`, async (automatic) => {
         const env = await startOn(p, automatic)
-        const searches = await loseParentPath(env, mode)
+        const searches = await prepareParentPath(env, mode)
         await expectMoved(env)
         expect(searches).toEqual([true])
       })
-      posix.each(['known', 'unrecorded', 'removed'])(
-        `recovers if B hits its limit during stop (%s, ${mode}, ${p})`,
-        async (owner) => {
-          const env = await startOn(p, true)
-          const searches = await loseParentPath(env, mode)
-          const home = owner === 'known' ? env.homeA : await addAccountC(dataDir, env.settings)
-          if (owner === 'unrecorded') {
-            recordCodexPaneAccount(OLD_PTY, { selectionKey: 'host', accountId: 'acc-a' })
-          } else if (owner === 'removed') {
-            env.settings.codexManagedAccounts = env.settings.codexManagedAccounts!.filter(
-              (a) => a.id !== 'acc-a'
-            )
-          }
-          const controller = env.runtime.parts.ptyHost.ptyController!
-          const stop = controller.stopAndWait!
-          controller.stopAndWait = async (id) => {
-            env.settings.accountCooldowns = { codex: { 'acc-b': Date.now() + 60000 } }
-            return stop(id)
-          }
-          await expectMoved(env, home, owner === 'known' ? true : undefined)
-          expect(searches).toEqual([true])
-        }
-      )
     }
+    posix.each(recoveryCases)(
+      `recovers if B hits its limit during stop (%s, %s, ${p})`,
+      async (mode, owner) => {
+        const env = await startOn(p, true)
+        const searches = await prepareParentPath(env, mode)
+        const home = await recoveryHome(dataDir, env.settings, OLD_PTY, owner, env.homeA)
+        const controller = env.runtime.parts.ptyHost.ptyController!
+        const stop = controller.stopAndWait!
+        controller.stopAndWait = async (id) => {
+          if (mode === 'saved' && owner === 'known') {
+            env.selectA()
+          }
+          env.settings.accountCooldowns = {
+            codex: { ...env.settings.accountCooldowns?.codex, 'acc-b': Date.now() + 60000 }
+          }
+          return stop(id)
+        }
+        await expectMoved(env, home, owner === 'known' ? true : undefined)
+        expect(searches).toEqual(mode === 'saved' ? [] : [true])
+      }
+    )
     posix.each([false, true])(
       `moves archived conversation from same home to B (${p}, auto %s)`,
       async (automatic) => {
@@ -513,7 +513,7 @@ describe('main restarting a Codex pane after a manual account switch', () => {
     posix(`keeps A if the parent is missing after /review (${p})`, async () => {
       const env = await startOn(p, true)
       await rm(env.saved().providerSession.transcriptPath!)
-      const searches = await loseParentPath(env, '/review')
+      const searches = await prepareParentPath(env, '/review')
       expect(await env.applyRestart()).toMatchObject(keptReply)
       expect([env.stoppedAndWaited, env.launches()]).toEqual([[], 0])
       expect(searches).toContain(true)
@@ -537,25 +537,16 @@ describe('main restarting a Codex pane after a manual account switch', () => {
       await expectMoved(env, home)
       expect(env.accountAtStop()).toBe(target === 'A' ? 'acc-a' : 'acc-c')
     })
-    posix.each(['pathless', 'recovery'])(`selects A during stop (%s, ${p})`, async (mode) => {
+    posix(`keeps B if A is selected during a pathless stop (${p})`, async () => {
       const env = await startOn(p, true)
-      if (mode === 'pathless') {
-        delete env.saved().providerSession.transcriptPath
-      }
+      delete env.saved().providerSession.transcriptPath
       const controller = env.runtime.parts.ptyHost.ptyController!
       const stop = controller.stopAndWait!
       controller.stopAndWait = async (id) => {
         env.selectA()
-        if (mode === 'recovery') {
-          env.settings.accountCooldowns = { codex: { 'acc-b': Date.now() + 60000 } }
-        }
         return stop(id)
       }
-      await expectMoved(
-        env,
-        mode === 'recovery' ? env.homeA : env.homeB,
-        mode === 'recovery' ? true : undefined
-      )
+      await expectMoved(env)
     })
     posix(`returns readable code and starts no second Codex on failed start (${p})`, async () => {
       const env = await startOn(p, false)
@@ -728,6 +719,15 @@ describe('Windows Codex account-switch Restart through layout.apply', () => {
       expect(telemetry).toHaveBeenCalledWith('codex_restart_result', { result: 'moved' })
     }
   )
+
+  it('keeps /review running without a recorded Windows home even with a held writer lock', async () => {
+    const env = await switchingPane(true)
+    await prepareParentPath(env, '/review')
+    recordCodexPaneAccount(OLD_PTY, { selectionKey: 'host', accountId: 'acc-a' })
+    vi.spyOn(writerLocks, 'startCodexThreadLockProbe').mockResolvedValue({ answer: 'held' })
+    expect(await env.applyRestart()).toMatchObject(kept)
+    expect([env.stoppedAndWaited, env.launches()]).toEqual([[], 0])
+  })
 
   it.each(['stale', 'changed conversation', 'idle', 'automatic'])(
     'keeps the terminal for both presses on %s refusal',

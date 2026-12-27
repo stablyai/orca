@@ -73,7 +73,7 @@ export type PrepareCodexSessionResume = (args: {
     homeRoute?: CodexPaneHomeRoute
     pinDestination?: boolean
     allowIdlePreStopCheck?: boolean
-    stop: (fallbackPath?: string, useNext?: boolean) => Promise<void>
+    stop: (fallbackPath?: string, canMove?: () => boolean) => Promise<void>
   }
 }) => Promise<CodexSessionResumePreparation | null>
 

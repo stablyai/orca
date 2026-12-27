@@ -102,7 +102,7 @@ export async function prepareWindowsCodexAccountRestart(args: {
     throw new Error(CODEX_WINDOWS_RESTART_KEPT_RUNNING)
   }
   let fallbackSession = providerSession
-  let useNextAccount = false
+  let canMove: (() => boolean) | undefined
   const prepareHome = (
     useSelectedAccount: boolean,
     accountRestart?: PrepareCodexResumeHomeArgs['accountRestart']
@@ -123,9 +123,9 @@ export async function prepareWindowsCodexAccountRestart(args: {
     homeRoute: owner.record?.homeRoute,
     pinDestination: args.pinDestination,
     allowIdlePreStopCheck: windowsFallbackLockProvenPtyIds.has(args.replacesPtyId),
-    stop: async (fallbackPath, useNext = false) => {
+    stop: async (fallbackPath, canMoveOnFailure) => {
+      canMove = canMoveOnFailure
       if (fallbackPath) {
-        useNextAccount = useNext
         fallbackSession = { ...providerSession, transcriptPath: fallbackPath }
       }
       if (!owner.isCurrent()) {
@@ -137,6 +137,7 @@ export async function prepareWindowsCodexAccountRestart(args: {
     }
   })
   const fallbackOldSession = async () => {
+    const useNextAccount = canMove?.() ?? false
     const fallback = prepareHome(useNextAccount)
     const fallbackResolved = fallback ? await fallback.preparation : null
     if (!fallback || fallbackResolved?.outcome !== 'resume') {
