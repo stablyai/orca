@@ -1,7 +1,7 @@
 import { resolve, relative, isAbsolute, sep, dirname } from 'node:path'
 import { statSync, type Stats } from 'node:fs'
 import { stat } from 'node:fs/promises'
-import { lstatBigInt } from '../asar-transparent-fs'
+import { lstatBigInt, realpath } from '../asar-transparent-fs'
 import { realpathAcrossWslDriveMount } from '../../wsl/filesystem/wsl-unc-drive-fs-path'
 import { isWslUncPath } from '#shared/file-access/wsl-paths'
 import { isDefinitiveAbsence } from '../../../shared/errors/definitive-filesystem-absence'
@@ -85,13 +85,28 @@ function isWindowsCaseVariant(pathA: string, pathB: string): boolean {
   )
 }
 
+/** Windows reports an unknown file id as 0 or as an unsigned -1, which Node reads as signed. */
+function isKnownWindowsFileId(ino: bigint): boolean {
+  return ino !== 0n && BigInt.asUintN(64, ino) !== 0xffff_ffff_ffff_ffffn
+}
+
 /** lstat, because delete and rename act on the entry itself: a link to the root is not the root. */
 async function isSameDirectoryEntry(pathA: string, pathB: string): Promise<boolean> {
   try {
     const [statA, statB] = await Promise.all([lstatBigInt(pathA), lstatBigInt(pathB)])
-    return (
-      statA.dev !== 0n && statA.ino !== 0n && statA.dev === statB.dev && statA.ino === statB.ino
-    )
+    if (
+      !statA.isDirectory() ||
+      !statB.isDirectory() ||
+      statA.dev === 0n ||
+      !isKnownWindowsFileId(statA.ino) ||
+      statA.dev !== statB.dev ||
+      statA.ino !== statB.ino
+    ) {
+      return false
+    }
+    // ReFS and network shares can truncate or repeat a file id.
+    const [canonicalA, canonicalB] = await Promise.all([realpath(pathA), realpath(pathB)])
+    return canonicalA === canonicalB
   } catch {
     return false
   }

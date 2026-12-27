@@ -115,25 +115,39 @@ describe('isDescendantOrEqualToAnyAsync Set lookup equivalence', () => {
 
   it('allows a Windows root in another letter case only when both spellings are one directory entry', async () => {
     const wslRecased = WSL_WT1.replace('wt-1', 'WT-1')
-    const identities = new Map([
+    type Entry = { dev: bigint; ino: bigint; link?: true; canonical?: string }
+    const entries = new Map<string, Entry>([
       ['C:\\Work\\Repo', { dev: 7n, ino: 9007199254740992n }],
-      ['c:\\work\\repo', { dev: 7n, ino: 9007199254740992n }],
+      ['c:\\work\\repo', { dev: 7n, ino: 9007199254740992n, canonical: 'C:\\Work\\Repo' }],
       // A sibling in a case-sensitive folder; as a plain number its id rounds to the root's.
       ['C:\\Work\\REPO', { dev: 7n, ino: 9007199254740993n }],
       ['D:\\Repo', { dev: 8n, ino: 0n }],
-      ['d:\\repo', { dev: 8n, ino: 0n }],
+      ['d:\\repo', { dev: 8n, ino: 0n, canonical: 'D:\\Repo' }],
+      // Node reads the invalid file id 0xffffffffffffffff as -1.
+      ['E:\\Repo', { dev: 8n, ino: -1n }],
+      ['e:\\repo', { dev: 8n, ino: -1n, canonical: 'E:\\Repo' }],
+      ['F:\\Link', { dev: 8n, ino: 2n, link: true }],
+      ['f:\\link', { dev: 8n, ino: 2n, link: true, canonical: 'F:\\Link' }],
+      // Distinct siblings on a volume that repeats a file id.
+      ['G:\\Repo', { dev: 8n, ino: 3n }],
+      ['G:\\repo', { dev: 8n, ino: 3n }],
       [WSL_WT1, { dev: 9n, ino: 1n }],
-      [wslRecased, { dev: 9n, ino: 1n }]
+      [wslRecased, { dev: 9n, ino: 1n, canonical: WSL_WT1 }]
     ])
+    const readEntry = (target: string): Entry => {
+      const entry = entries.get(target)
+      if (!entry) {
+        throw new Error('ENOENT')
+      }
+      return entry
+    }
     vi.doMock('../asar-transparent-fs', async (importOriginal) => ({
       ...(await importOriginal<typeof ArchiveFsModule>()),
       lstatBigInt: async (target: string) => {
-        const identity = identities.get(target)
-        if (!identity) {
-          throw new Error('ENOENT')
-        }
-        return identity
-      }
+        const { dev, ino, link } = readEntry(target)
+        return { dev, ino, isDirectory: () => !link }
+      },
+      realpath: async (target: string) => readEntry(target).canonical ?? target
     }))
     const { isDescendantOrEqualToAnyAsync } = await loadContainmentWith(win32Path)
 
@@ -142,6 +156,9 @@ describe('isDescendantOrEqualToAnyAsync Set lookup equivalence', () => {
       ['C:\\Work\\REPO', ['C:\\Work\\Repo'], false],
       ['C:\\WORK\\repo', ['C:\\Work\\Repo'], false],
       ['d:\\repo', ['D:\\Repo'], false],
+      ['e:\\repo', ['E:\\Repo'], false],
+      ['f:\\link', ['F:\\Link'], false],
+      ['G:\\repo', ['G:\\Repo'], false],
       [wslRecased, [WSL_WT1], false]
     ]
     for (const [target, roots, expected] of cases) {
