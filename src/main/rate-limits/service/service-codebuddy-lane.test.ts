@@ -349,4 +349,26 @@ describe('codebuddy in shared refresh plans', () => {
       service.lifecycle.stop()
     }
   })
+
+  it('lets an explicit shared refresh retry a rejected login', async () => {
+    writeCredential('ONE')
+    httpFetch.mockResolvedValueOnce(new Response('denied', { status: 401 }))
+    const service = createService()
+    try {
+      await service.codebuddy.fetch()
+      expect(service.readings.current.codebuddy?.usageMetadata?.failureKind).toBe('stale-token')
+
+      // The shared refresh-all path must stay able to unlock the rejected credential digest.
+      httpFetch.mockResolvedValueOnce(okResponse(42))
+      await service.polling.fetchAll({ force: true, explicit: true })
+      await vi.waitFor(() =>
+        expect(service.readings.current.codebuddy).toMatchObject({
+          status: 'ok',
+          extraUsage: { unit: 'credits', balance: 42 }
+        })
+      )
+    } finally {
+      service.lifecycle.stop()
+    }
+  })
 })
