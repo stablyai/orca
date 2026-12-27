@@ -189,7 +189,7 @@ export function enqueueNativeChatPtySend(
     settled,
     outcome,
     bodyStarted: () => bodyStarted,
-    enterSent: () => enterSent,
+    enterSent: () => enterSent || result === 'submitted',
     finished: () => finished
   }
   state.handles.add(handle)
