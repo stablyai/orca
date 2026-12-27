@@ -109,6 +109,19 @@ describe('codebuddy enterprise meter failures', () => {
     expect(reading.extraUsage).toBeUndefined()
   })
 
+  it('never publishes a zero balance when a meter rejection uses a string business code', async () => {
+    httpFetch.mockResolvedValue(
+      new Response(
+        JSON.stringify({ code: '5001', msg: 'quota exceeded', data: { TotalCredits: 0 } }),
+        { status: 200 }
+      )
+    )
+    const reading = await fetchCodebuddyRateLimits({ authDir: authDirWith(TOKEN) })
+    expect(reading.status).toBe('error')
+    expect(reading.error).toBe('quota exceeded')
+    expect(reading.extraUsage).toBeUndefined()
+  })
+
   it('treats the backend naming an empty enterprise id as proof of a personal account', async () => {
     httpFetch.mockResolvedValueOnce(personalSummaryResponse())
     httpFetch.mockResolvedValueOnce(

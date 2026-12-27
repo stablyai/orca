@@ -22,12 +22,19 @@ export type CodebuddyEnvelope =
   | { kind: 'rejected'; code: number; message: string }
   | { kind: 'unparseable' }
 
-/** Splits `{code, msg, data}`; `code !== 0` is a business rejection carrying the backend message. */
+/** Splits `{code, msg, data}`; a numeric (or numeric-string) `code !== 0` is a business rejection carrying the backend message. */
 export function parseCodebuddyEnvelope(payload: unknown): CodebuddyEnvelope {
   if (!isPlainRecord(payload)) {
     return { kind: 'unparseable' }
   }
-  const code = typeof payload.code === 'number' ? payload.code : 0
+  // The backend also sends string codes ("5001"); defaulting them to 0 would publish their data as success.
+  const rawCode = payload.code
+  const code =
+    typeof rawCode === 'number'
+      ? rawCode
+      : typeof rawCode === 'string' && rawCode.trim() !== '' && Number.isFinite(Number(rawCode))
+        ? Number(rawCode)
+        : 0
   if (code !== 0) {
     const raw = payload.msg ?? payload.message
     const message =

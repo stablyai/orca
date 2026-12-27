@@ -73,6 +73,26 @@ describe('parseCodebuddyEnvelope', () => {
       message: 'CodeBuddy did not return usage data'
     })
   })
+
+  it('rejects a numeric-string business code instead of publishing its data', () => {
+    expect(
+      parseCodebuddyEnvelope({ code: '5001', msg: 'quota exceeded', data: { TotalCredits: 0 } })
+    ).toEqual({ kind: 'rejected', code: 5001, message: 'quota exceeded' })
+  })
+
+  it('keeps a numeric-string zero code working', () => {
+    expect(parseCodebuddyEnvelope({ code: '0', data: { a: 1 } })).toEqual({
+      kind: 'ok',
+      data: { a: 1 }
+    })
+  })
+
+  it('leaves a non-numeric code unjudged rather than inventing a rejection', () => {
+    expect(parseCodebuddyEnvelope({ code: 'OK', data: { a: 1 } })).toEqual({
+      kind: 'ok',
+      data: { a: 1 }
+    })
+  })
 })
 
 describe('parseCodebuddyPersonalSummary', () => {
