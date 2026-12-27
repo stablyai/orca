@@ -18,6 +18,7 @@ export function CommitNotices({
   pushRecovery,
   pushFailureFix,
   recoveryAgent,
+  openAiSettings,
   remoteActionError,
   createPrIntentNotice,
   generateError
@@ -49,6 +50,7 @@ export function CommitNotices({
           hasDetails={hasCommitFailureDetails}
           fix={commitFailureFix}
           agent={recoveryAgent}
+          openAiSettings={openAiSettings}
         />
       ) : null}
       {pushRecovery ? (
@@ -64,6 +66,7 @@ export function CommitNotices({
           hasDetails={pushRecovery.hasDetails}
           fix={pushFailureFix}
           agent={recoveryAgent}
+          openAiSettings={openAiSettings}
         />
       ) : null}
       {remoteActionError && isPullPolicyRemoteActionError(remoteActionError) ? (
@@ -98,7 +101,7 @@ export function CommitNotices({
             <button
               type="button"
               className="text-left font-medium text-foreground underline decoration-border underline-offset-2 hover:decoration-foreground"
-              onClick={() => recoveryAgent.openSettings()}
+              onClick={() => openAiSettings()}
             >
               {t(
                 'auto.components.right.sidebar.SourceControl.473f18758e',

@@ -110,6 +110,7 @@ export function SourceControlCommitSurface({
         pushRecovery,
         pushFailureFix: model.pushFailureFix,
         recoveryAgent: model.recoveryAgent,
+        openAiSettings: model.openSourceControlAiSettings,
         remoteActionError:
           pushRecovery || hideTwinsSyncStop ? null : (remoteActionError?.message ?? null),
         createPrIntentNotice,

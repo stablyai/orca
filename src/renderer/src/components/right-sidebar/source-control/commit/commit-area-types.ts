@@ -62,7 +62,6 @@ export type RecoveryAgent = {
     actionId: SourceControlLaunchActionId,
     recipe: SourceControlActionRecipe
   ) => void | Promise<void>
-  openSettings: () => void
 }
 
 export type CommitNoticesProps = {
@@ -71,6 +70,7 @@ export type CommitNoticesProps = {
   pushRecovery: SourceControlPushRecovery | null
   pushFailureFix: FailureFix
   recoveryAgent: RecoveryAgent
+  openAiSettings: () => void
   remoteActionError: string | null
   createPrIntentNotice: CreatePrIntentNotice | null
   generateError: string | null

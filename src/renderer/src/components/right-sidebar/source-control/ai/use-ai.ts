@@ -231,8 +231,7 @@ export function useSourceControlAi({
       repoId: activeRepo?.id,
       launchPlatform: activeSourceControlLaunchPlatform,
       getRecipe: getLaunchActionRecipe,
-      saveDefault: saveLaunchActionDefault,
-      openSettings: openSourceControlAiSettings
+      saveDefault: saveLaunchActionDefault
     },
     resolveConflictsPrompt,
     getLaunchActionRecipe,

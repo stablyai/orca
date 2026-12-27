@@ -32,6 +32,7 @@ type SourceControlRecoveryNoticeProps = ErrorMessage & {
   recoveryKind: SourceControlRecoveryKind
   fix: FailureFix
   agent: RecoveryAgent
+  openAiSettings: () => void
 }
 
 type RecoveryDialogState = {
@@ -157,7 +158,8 @@ export function SourceControlRecoveryNotice({
   detailText,
   hasDetails,
   fix,
-  agent
+  agent,
+  openAiSettings
 }: SourceControlRecoveryNoticeProps): React.JSX.Element {
   const worktreeKey = getRecoveryDialogKey(recoveryKind, agent.worktreeId)
   const [dialogState, setDialogState] = useState<RecoveryDialogState>({
@@ -214,7 +216,7 @@ export function SourceControlRecoveryNotice({
     savedCommandInputTemplate: recipe.commandInputTemplate ?? null,
     savedAgentArgs: recipe.agentArgs ?? null,
     onSaveAgentDefault: agent.saveDefault,
-    onOpenSettings: agent.openSettings,
+    onOpenSettings: openAiSettings,
     onFixWithDefaultAgent: handleFixWithAI,
     onPromptDelivered: handlePromptDelivered
   }

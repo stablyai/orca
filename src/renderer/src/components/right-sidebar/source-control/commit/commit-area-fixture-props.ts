@@ -40,9 +40,9 @@ export const IDLE_COMMIT_AREA = {
       worktreeId: 'fixture-workspace',
       groupId: null,
       getRecipe: () => ({}),
-      saveDefault: () => {},
-      openSettings: () => {}
+      saveDefault: () => {}
     },
+    openAiSettings: () => {},
     remoteActionError: null,
     createPrIntentNotice: null,
     generateError: null
