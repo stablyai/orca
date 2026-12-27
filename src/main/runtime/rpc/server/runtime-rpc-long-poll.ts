@@ -9,8 +9,8 @@ export const LONG_POLLS_PER_CONNECTION_CAP = 512
 // Agent waits reread their chat's journal on every change, so they keep a bounded pool.
 export const AGENT_WAIT_LONG_POLL_CAP = 16
 
-// A held 'wait' is an idle in-memory waiter: no host-wide cap. agent-wait has its own pool and skips local keepalives.
-export type RuntimeLongPollClass = 'wait' | 'agent-wait'
+// Only agent waits have a host-wide pool and skip local keepalives.
+export type RuntimeLongPollClass = 'wait' | 'worker-result' | 'agent-wait'
 
 // One long-poll classifier owns admission, abort and keepalive.
 export function classifyRuntimeLongPoll(request: RpcRequest): RuntimeLongPollClass | null {
@@ -59,7 +59,10 @@ export function classifyRuntimeLongPoll(request: RpcRequest): RuntimeLongPollCla
   if (request.method === 'browser.clientHost.attach') {
     return 'wait'
   }
-  if (request.method === 'terminal.wait' || isWorkerResultRead(request.method, request.params)) {
+  if (isWorkerResultRead(request.method, request.params)) {
+    return 'worker-result'
+  }
+  if (request.method === 'terminal.wait') {
     return 'wait'
   }
   if (request.method === 'agent.wait') {

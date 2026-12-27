@@ -21,7 +21,12 @@ export class LongPollAdmission {
       this.agentWaits += 1
     } else if (longPoll && connection) {
       const held = this.heldByConnection.get(connection) ?? 0
-      if (held >= LONG_POLLS_PER_CONNECTION_CAP) {
+      // Waiting for results must leave room to start the next worker on this connection.
+      const limit =
+        longPoll === 'worker-result'
+          ? LONG_POLLS_PER_CONNECTION_CAP - 1
+          : LONG_POLLS_PER_CONNECTION_CAP
+      if (held >= limit) {
         return 'long-poll capacity reached; retry with backoff'
       }
       this.heldByConnection.set(connection, held + 1)
