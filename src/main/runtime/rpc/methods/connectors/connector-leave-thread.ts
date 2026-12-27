@@ -20,11 +20,9 @@ import {
 import { chatPaneKey } from '../../../../external-conversations/external-conversation-chat'
 import {
   isKnownLarkGroupThread,
-  isTeamsChannelThread,
   isTelegramGroupThread,
   parseDiscordGuildThread
 } from '../../../../external-conversations/external-conversation-leave-eligibility'
-import { findLink } from '../../../../external-conversations/external-conversation-links'
 import { readThreadMute } from '../../../../external-conversations/external-conversation-link-writes'
 import type { ConversationKey } from '../../../../external-conversations/external-conversation-types'
 import { defineMethod } from '../../core'
@@ -89,7 +87,7 @@ export const CONNECTOR_LEAVE_THREAD_METHOD = defineMethod({
           : key.source === 'lark'
             ? isKnownLarkGroupThread(key, runtime.larkHost?.stateStore)
             : key.source === 'teams'
-              ? isTeamsChannelThread(findLink(store, key)?.link)
+              ? typeof thread === 'object' && thread?.teamsChannel === true
               : key.source === 'telegram' && isTelegramGroupThread(key)
     if (!allowedThread || !thread || thread === 'not_bot' || thread.botId !== bot.id) {
       throw new ConnectorActError('not_a_thread', NOT_A_THREAD)

@@ -20,7 +20,10 @@ import type { RequestDelivery } from './connector-deliveries'
 import { ThreadMuteUnconfirmedError } from './connector-thread-mute-saves'
 import { refused, type Delivery } from '../external-conversations/external-conversation-types'
 import { isBotItemAskChoicePostId } from '../bots/items/bot-item-question-origin-card'
-import { parseDiscordGuildThread } from '../external-conversations/external-conversation-leave-eligibility'
+import {
+  isTeamsChannelPlace,
+  parseDiscordGuildThread
+} from '../external-conversations/external-conversation-leave-eligibility'
 
 /** What a request to a bot's thread does: a muted thread silences a known-unmentioned request; a
  *  current explicit mention unmutes and goes on. */
@@ -141,6 +144,9 @@ export function handleThreadMute(
     return null
   }
   if (key.source === 'discord' && !parseDiscordGuildThread(key)) {
+    return null
+  }
+  if (key.source === 'teams' && !isTeamsChannelPlace(delivery.asker?.place)) {
     return null
   }
   const parsed = isSlack ? parseSlackPlace(key.externalId) : null

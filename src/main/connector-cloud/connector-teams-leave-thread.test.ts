@@ -15,14 +15,17 @@ import { CONNECTOR_LEAVE_THREAD_METHOD } from '../runtime/rpc/methods/connectors
 import { handleThreadMute } from './connector-thread-mute'
 import { threadMuteSaves } from './connector-thread-mute-saves'
 
-const journal = vi.hoisted((): { items: unknown[] } => ({ items: [] }))
+const journal = vi.hoisted((): { items: unknown[]; submissions: unknown[] } => ({
+  items: [],
+  submissions: []
+}))
 vi.mock('../bots/chats/bot-session-tabs', () => ({
   botOfSession: () => ({ id: 'bot1', name: 'Kestrel' })
 }))
 vi.mock('../bots/chats/bot-chat-session', () => ({
   requireStructuredHost: async () => ({
     journalReads: async () => ({
-      operationWindow: async () => ({ snapshot: { items: journal.items, submissions: [] } })
+      operationWindow: async () => ({ snapshot: journal })
     })
   })
 }))
@@ -33,6 +36,21 @@ const KEY: ConversationKey = {
   externalId: 'pQ3kX0mZr8uB1cVwYt5nLs7aDf2gHj4KqWe6RxTyUiO'
 }
 const TURN = 5000
+const RUN = {
+  runId: 'r1',
+  automation: {
+    id: 'a1',
+    name: 'Quiet hours',
+    enabled: true,
+    nextRunAt: 0,
+    updatedAt: 0,
+    dtstart: 0,
+    rrule: '',
+    workspaceId: null
+  },
+  trigger: 'scheduled',
+  instructionsLength: 0
+}
 const askedIn = (kind: ConnectorAsker['place']['kind']): ConnectorAsker => ({
   userId: '33333333-3333-4333-8333-333333333333',
   role: 'member',
@@ -49,8 +67,12 @@ afterEach(async () => {
   rmSync(testState.dir, { recursive: true, force: true })
 })
 
-/** A Teams chat whose first message was `asker`'s, while a turn asked for the same way runs. */
-async function chat(asker: ConnectorAsker | null, features = ['teams'], typedInOrca = false) {
+/** A Teams chat whose first message was `asker`'s, while a turn asked for `via` one of the ways runs. */
+async function chat(
+  asker: ConnectorAsker | null,
+  features = ['teams'],
+  via: 'teams' | 'orca' | 'automation' = 'teams'
+) {
   const store = createStore()
   const group = store.createProjectGroup({
     name: 'Bots',
@@ -84,19 +106,31 @@ async function chat(asker: ConnectorAsker | null, features = ['teams'], typedInO
     mirror.opened(findLink(store, KEY), asker, true)
   }
   await store.flushPendingOrThrowAsync()
-  const message = typedInOrca
-    ? { kind: 'message', role: 'user', text: 'leave this chat' }
-    : {
-        kind: 'message',
-        role: 'user',
-        text: 'please stop following',
-        origin: 'connector',
-        asker,
-        connectorConversation: KEY,
-        ...leaveEligibleBatch({ ...KEY, bot }, asker ?? undefined)
-      }
+  const said = { kind: 'message', role: 'user', text: 'please stop following' }
+  const messages = {
+    teams: {
+      ...said,
+      origin: 'connector',
+      asker,
+      connectorConversation: KEY,
+      ...leaveEligibleBatch({ ...KEY, bot }, asker ?? undefined)
+    },
+    orca: said,
+    automation: { ...said, origin: 'automation-run', automationRun: RUN }
+  }
+  journal.submissions =
+    via === 'orca'
+      ? [
+          {
+            clientMessageId: 'c1',
+            providerItemId: 'u1',
+            origin: 'client',
+            source: { kind: 'user' }
+          }
+        ]
+      : []
   journal.items = [
-    { itemId: 'u1', revision: 1, sequence: 1, observedAt: 1, body: message },
+    { itemId: 'u1', revision: 1, sequence: 1, observedAt: 1, body: messages[via] },
     {
       itemId: 't1',
       revision: 1,
@@ -130,7 +164,32 @@ async function chat(asker: ConnectorAsker | null, features = ['teams'], typedInO
   return { store, leave, cloud }
 }
 
-it.each(['channel', 'private_channel'] as const)(
+/** What the mute makes of a message there; null when it goes on to the assistant. */
+const hears = (store: ReturnType<typeof createStore>, asker: ConnectorAsker, mentioned: boolean) =>
+  handleThreadMute(
+    {
+      read: (key) => readThreadMute(store, key),
+      write: threadMuteSaves(store),
+      queued: async (_key, work) => {
+        await work?.()
+        return undefined
+      },
+      waiting: new Map(),
+      mentionsKnown: () => true
+    },
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the mute reads only these delivery fields.
+    {
+      kind: 'send',
+      deliveryId: 'd1',
+      conversation: KEY,
+      text: 'and now?',
+      asker,
+      ...(mentioned ? { mentioned: true } : {})
+    } as unknown as Parameters<typeof handleThreadMute>[1],
+    async (handled) => await handled()
+  )
+
+it.each(['channel', 'public_channel', 'private_channel'] as const)(
   'leaves a thread in a %s, confirms it, and comes back on a mention',
   async (kind) => {
     const { store, leave, cloud } = await chat(askedIn(kind))
@@ -152,44 +211,43 @@ it.each(['channel', 'private_channel'] as const)(
     expect(posted[0]).toMatchObject({ conversation: KEY, turnId: TURN })
 
     const deliver = async (mentioned: boolean) =>
-      await handleThreadMute(
-        {
-          read: (key) => readThreadMute(store, key),
-          write: threadMuteSaves(store),
-          queued: async (_key, work) => {
-            await work?.()
-            return undefined
-          },
-          waiting: new Map(),
-          mentionsKnown: () => true
-        },
-        // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the mute reads only these delivery fields.
-        {
-          kind: 'send',
-          deliveryId: 'd1',
-          conversation: KEY,
-          text: 'and now?',
-          asker: askedIn(kind),
-          ...(mentioned ? { mentioned: true } : {})
-        } as unknown as Parameters<typeof handleThreadMute>[1],
-        async (handled) => await handled()
-      )?.decided
+      await hears(store, askedIn(kind), mentioned)?.decided
     await expect(deliver(false)).resolves.toEqual({ outcome: 'accepted' })
     await expect(deliver(true)).resolves.toBe('send')
     expect(readThreadMute(store, KEY)).toMatchObject({ muted: false })
   }
 )
 
-it.each([
-  ['asked for there', askedIn('direct_message'), false],
-  ['typed in Orca', askedIn('direct_message'), true],
-  ['where nothing says what it is', null, true]
-] as const)('never leaves a direct message: %s', async (_name, asker, typedInOrca) => {
-  const { store, leave } = await chat(asker, ['teams'], typedInOrca)
+const WAYS = ['teams', 'orca', 'automation'] as const
+
+it.each(WAYS)('leaves a channel’s thread when asked by way of %s', async (via) => {
+  const { store, leave } = await chat(askedIn('public_channel'), ['teams'], via)
+  await expect(leave()).resolves.toEqual({ ok: true })
+  expect(readThreadMute(store, KEY)).toMatchObject({ muted: true })
+})
+
+it.each(
+  WAYS.flatMap((via) => [
+    [via, 'direct_message'] as const,
+    [via, 'group_message'] as const,
+    [via, null] as const
+  ])
+)('by way of %s, never leaves where there is no channel: %s', async (via, kind) => {
+  const { store, leave } = await chat(kind && askedIn(kind), ['teams'], via)
   await expect(leave()).rejects.toMatchObject({ code: 'not_a_thread' })
   // Nothing is saved, so no "Left this thread" is owed.
   expect(readThreadMute(store, KEY)).toEqual({ botId: 'bot1', muted: false })
 })
+
+it.each(['direct_message', 'group_message'] as const)(
+  'passes every message of a %s on, whatever is saved',
+  async (kind) => {
+    const { store } = await chat(askedIn(kind))
+    await threadMuteSaves(store)(KEY, true)
+    expect(readThreadMute(store, KEY)).toMatchObject({ muted: true })
+    expect(hears(store, askedIn(kind), false)).toBeNull()
+  }
+)
 
 it('stays when the cloud does not offer Teams', async () => {
   const { store, leave } = await chat(askedIn('channel'), [
