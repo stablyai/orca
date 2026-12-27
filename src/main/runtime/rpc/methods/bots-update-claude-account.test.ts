@@ -70,10 +70,18 @@ describe('bots.update claudeAccountId', () => {
         }
       ]
     })
-    store.saveBot(RANGER)
-    await store.flushPendingOrThrowAsync()
     const botsRoot = await mkdtemp(join(tmpdir(), 'orca-bot-pin-'))
     roots.push(botsRoot)
+    const group = store.createProjectGroup({
+      name: 'Bots',
+      parentPath: botsRoot,
+      createdFrom: 'manual'
+    })
+    // Renamed apart from its bot, as a workspace can be.
+    const home = store.createFolderWorkspace({ projectGroupId: group.id, name: 'Review queue' })
+    const ranger = { ...RANGER, folderWorkspaceId: home.id }
+    store.saveBot(ranger)
+    await store.flushPendingOrThrowAsync()
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: an update reads only these controller dependencies.
     const bots = new BotController({
       filesystem: localBotHomeFilesystem,
@@ -94,8 +102,20 @@ describe('bots.update claudeAccountId', () => {
       'disk is full'
     )
     // Nothing starts on an account whose save failed, and a retry still counts the launch change.
-    expect(store.getBots().find((bot) => bot.id === 'bot-1')).toEqual(RANGER)
+    expect(store.getBots().find((bot) => bot.id === 'bot-1')).toEqual(ranger)
     expect(pinOnDisk()).toBeUndefined()
+
+    const homeName = () => store.getFolderWorkspaces().find((entry) => entry.id === home.id)?.name
+    const renamed = { name: 'scout', claudeAccountId: 'work' }
+    vi.spyOn(store, 'flushPendingOrThrowAsync').mockRejectedValueOnce(new Error('disk is full'))
+    await expect(bots.update('bot-1', renamed)).rejects.toThrow('disk is full')
+    expect(homeName()).toBe('Review queue')
+    vi.spyOn(store, 'flushPendingOrThrowAsync').mockImplementationOnce(async () => {
+      store.updateFolderWorkspace(home.id, { name: 'Renamed meanwhile' })
+      throw new Error('disk is full')
+    })
+    await expect(bots.update('bot-1', renamed)).rejects.toThrow('disk is full')
+    expect(homeName()).toBe('Renamed meanwhile')
 
     const pin = () => updateBot({ botId: 'bot-1', updates: { claudeAccountId: 'work' } }, context)
     await pin()

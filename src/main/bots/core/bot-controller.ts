@@ -259,6 +259,9 @@ export class BotController {
         }
       }
       await writeHome(next)
+      const workspaceName = () =>
+        store.getFolderWorkspaces().find((entry) => entry.id === bot.folderWorkspaceId)?.name
+      const priorWorkspaceName = workspaceName()
       if (next.name !== bot.name) {
         store.updateFolderWorkspace(bot.folderWorkspaceId, { name: next.name })
       }
@@ -267,8 +270,9 @@ export class BotController {
         // A crash inside the save debounce would put its chats back on the account it was moved off.
         await persistBotStoreOrUndo(store, async () => {
           store.saveBot(stored)
-          if (next.name !== bot.name) {
-            store.updateFolderWorkspace(bot.folderWorkspaceId, { name: bot.name })
+          // Only its own rename: the workspace can also be renamed apart from its bot.
+          if (next.name !== bot.name && workspaceName() === next.name) {
+            store.updateFolderWorkspace(bot.folderWorkspaceId, { name: priorWorkspaceName })
           }
           await writeHome(bot).catch(() => undefined)
         })
