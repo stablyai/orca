@@ -165,7 +165,12 @@ function discardUnauthorizedActions(
     if (
       !entry ||
       (!hasHostAccess &&
-        !extensionHasPermission(entry.rules.extension, 'declarativeNetRequest', runtime.session))
+        !extensionHasPermission(
+          entry.rules.extension,
+          'declarativeNetRequest',
+          runtime.session,
+          true
+        ))
     ) {
       state.allowByExtension.delete(extensionId)
     }
