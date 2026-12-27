@@ -1,3 +1,4 @@
+import { restoreOpenCodeTerminalProfile } from '../../pty/opencode-terminal-profile'
 import { rememberPtyCellSize } from '../../pty/resize-native-pty'
 import type { FileHandle, open } from 'node:fs/promises'
 import { resolve } from 'node:path'
@@ -240,6 +241,7 @@ export function adoptHandoverSessionRecord(params: {
       console.warn(`[daemon] Handover output hydration failed for ${record.sessionId}:`, err)
       session = new Session(baseOpts)
     }
+    restoreOpenCodeTerminalProfile(session, record.openCodeProfileId)
     session.launchNote.current = record.launchNote ?? null
     access.sessions.set(record.sessionId, session)
     return 'adopted'

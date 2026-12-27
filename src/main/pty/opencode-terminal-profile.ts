@@ -8,10 +8,13 @@ const profiles = new WeakMap<object, string>()
 export function recordOpenCodeTerminalProfile(owner: object, env?: Record<string, string>): void {
   const home = env?.ORCA_DATA_ACCOUNT_DATA_HOME
   if (home && env.ORCA_DATA_ACCOUNT_PROVIDER === 'opencode' && home === env.XDG_DATA_HOME) {
-    const id = basename(dirname(home))
-    if (z.uuid().safeParse(id).success) {
-      profiles.set(owner, id.toLowerCase())
-    }
+    restoreOpenCodeTerminalProfile(owner, basename(dirname(home)))
+  }
+}
+
+export function restoreOpenCodeTerminalProfile(owner: object, id?: string): void {
+  if (id && z.uuid().safeParse(id).success) {
+    profiles.set(owner, id.toLowerCase())
   }
 }
 
