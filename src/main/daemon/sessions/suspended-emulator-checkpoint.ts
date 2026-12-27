@@ -1,4 +1,4 @@
-import { mayBeCappedPartialEscapeTail } from '../../../shared/terminal/protocol/escape/terminal-partial-escape-tail'
+import { mayBeCappedPartialEscapeTail } from '#shared/terminal/protocol/escape/terminal-partial-escape-tail'
 import { HeadlessEmulator, type HeadlessEmulatorOptions } from '../emulation/headless-emulator'
 import type { HeadlessEmulatorExtraSuspendState } from '../emulation/headless-emulator-suspend-state'
 import { projectTerminalVisibleLines } from '../emulation/terminal-screen-projection'
