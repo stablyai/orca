@@ -26,7 +26,12 @@ import type {
   TelegramAnswerProgress,
   TelegramFinishedSlot
 } from './telegram-answer-progress'
-import { answerKeyOf, endsWithoutWords, silentAnswerNotice } from './telegram-silent-answers'
+import {
+  answerKeyOf,
+  endsWithoutWords,
+  silentAnswerNotice,
+  silentRequestOf
+} from './telegram-silent-answers'
 
 export { TelegramAnswerProgress, type TelegramFinishedSlot } from './telegram-answer-progress'
 
@@ -209,6 +214,7 @@ async function drainAnswer(
   try {
     const botName = p.getBot()?.name ?? 'Orca'
     const notice = progress.posted ? null : await silentAnswerNotice(p, group)
+    const silentFor = await silentRequestOf(p, first)
     const sentence =
       progress.posted || leaveLineOutdated({ source: 'telegram', externalId }, first)
         ? null
@@ -238,13 +244,13 @@ async function drainAnswer(
         replyToMessageId,
         durationSec,
         ...(notice ? { explicitReply: 'if_present' as const } : {}),
-        disableNotification: fill.silentFor ? true : undefined,
+        disableNotification: silentFor ? true : undefined,
         fromChunk: progress.chunksSent,
         onSent: async (messageId) => {
-          const noted = fill.silentFor
+          const noted = silentFor
             ? p.stateStore.saveAnswerProgress(
                 p.telegramBotId,
-                answerKeyOf(first, fill.silentFor),
+                answerKeyOf(first, silentFor),
                 { chunksSent: 0, posted: false, silentMessageId: messageId },
                 p.now()
               )

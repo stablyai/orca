@@ -83,6 +83,24 @@ export async function silentAnswerNotice(
   }
 }
 
+/** The request a post may be silent for: only one still to end, as its end is what rings for it. */
+export async function silentRequestOf(
+  p: Outbox,
+  post: JournalConnectorReplyRow
+): Promise<string | undefined> {
+  const silentFor = post.fill?.silentFor
+  if (!silentFor) {
+    return undefined
+  }
+  const keys = [{ account: post.account, deliveryId: silentFor }]
+  const [request] = await p.journal.read(undefined, { keys }).catch(() => [])
+  return request && !isSettled(p, request) ? silentFor : undefined
+}
+
+/** Its end was handled already; only its row is still to go. */
+const isSettled = (p: Outbox, row: JournalConnectorReplyRow): boolean =>
+  row.fill !== undefined && p.progress.get(answerKeyOf(row, row.fill.answerDeliveryId)).posted
+
 /** A cut request may wait hours for its usage limit, so it doesn't count. When unsure, none: ring. */
 async function hasAnotherOpenRequest(
   p: Outbox,
@@ -97,8 +115,7 @@ async function hasAnotherOpenRequest(
       row.conversation.externalId === conversation.externalId &&
       !ending.has(row.deliveryId) &&
       !isLocalDirectDeliveryId(row.deliveryId) &&
-      // Its end was handled already; only its row is still to go.
-      !(row.fill && p.progress.get(answerKeyOf(row, row.fill.answerDeliveryId)).posted) &&
+      !isSettled(p, row) &&
       (!row.cut || row.claimMessageId !== undefined)
   )
 }

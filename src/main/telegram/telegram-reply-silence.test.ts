@@ -87,7 +87,7 @@ async function telegramChat() {
     try {
       migrateJournalDomainSchema(db)
       const journal: ConnectorReplyJournal = {
-        read: async () => readJournalConnectorReplies(db),
+        read: async (...query) => readJournalConnectorReplies(db, ...query),
         readOwed: async (...page) => readOwedJournalConnectorReplies(db, ...page),
         fillOutcomes: async (fills) => fillJournalConnectorReplies(db, fills, NOW) > 0,
         enqueueFilled: async (row) => enqueueFilledJournalConnectorReply(db, row),
@@ -152,10 +152,9 @@ async function telegramChat() {
             prose,
             filledAt: NOW
           })
-          db.prepare('UPDATE journal_connector_replies SET outcome=? WHERE delivery_id=?').run(
-            outcome,
-            request
-          )
+          db.prepare(
+            'UPDATE journal_connector_replies SET outcome=?, answer_delivery_id=delivery_id, prose=?, filled_at=? WHERE delivery_id=?'
+          ).run(outcome, prose, NOW, request)
         }
       })
       await drain()
@@ -185,7 +184,10 @@ it('keeps an interim reply silent, and the final answer audible, across a failed
   const { fake, run, posts } = await telegramChat()
   const replyId = 'same-reply'
   fake.injectNextError(TOKEN, 'sendMessage', SERVER_ERROR)
-  await run(({ interim }) => interim('Halfway there', { replyId }))
+  await run(({ asks, interim }) => {
+    asks(7)
+    return interim('Halfway there', { replyId })
+  })
   // That note lives in memory only, so a restarted Orca has none.
   connectorPostAttempts.attempted(INTERIM.paneKey, replyId)()
   await run(async ({ interim, end }) => {
@@ -202,7 +204,8 @@ it('keeps an interim reply silent, and the final answer audible, across a failed
 
 it('rings once, quoting the last silent post, when a turn ends with no words', async () => {
   const { run, posts } = await telegramChat()
-  await run(async ({ interim, drain }) => {
+  await run(async ({ asks, interim, drain }) => {
+    asks(7)
     await interim('Looking')
     await drain()
     await interim('Here is the answer')
@@ -227,7 +230,8 @@ it('rings once, quoting the last silent post, when a turn ends with no words', a
 it('holds the notice until the silent post is sent, and drops it when that post is refused', async () => {
   const waited = await telegramChat()
   waited.fake.injectNextError(TOKEN, 'sendMessage', SERVER_ERROR)
-  await waited.run(async ({ interim, end }) => {
+  await waited.run(async ({ asks, interim, end }) => {
+    asks(7)
     await interim('Here is the answer')
     await end('quiet')
   })
@@ -240,7 +244,8 @@ it('holds the notice until the silent post is sent, and drops it when that post 
 
   const refused = await telegramChat()
   refused.fake.injectNextError(TOKEN, 'sendMessage', REFUSED)
-  await refused.run(async ({ interim, end }) => {
+  await refused.run(async ({ asks, interim, end }) => {
+    asks(7)
     await interim('Here is the answer')
     await end('quiet')
   })
@@ -250,7 +255,8 @@ it('holds the notice until the silent post is sent, and drops it when that post 
 
 it('points at a long silent post whose last part Telegram refused', async () => {
   const { fake, run, posts } = await telegramChat()
-  await run(async ({ interim, end, stateStore }) => {
+  await run(async ({ asks, interim, end, stateStore }) => {
+    asks(7)
     const save = stateStore.saveAnswerProgress.bind(stateStore)
     let refused = false
     stateStore.saveAnswerProgress = async (...progress) => {
@@ -273,7 +279,8 @@ it('points at a long silent post whose last part Telegram refused', async () => 
 it('points at the silent answer when the turn ends empty, and says there was none only without one', async () => {
   const { fake, run, posts } = await telegramChat()
   fake.injectNextError(TOKEN, 'sendMessage', SERVER_ERROR)
-  await run(async ({ interim, end }) => {
+  await run(async ({ asks, interim, end }) => {
+    asks(7)
     await interim('Here is the answer')
     await end('no_answer')
   })
@@ -289,6 +296,7 @@ it('points at the silent answer when the turn ends empty, and says there was non
 it('stays quiet for a turn whose silent posts belong to another request, were followed by a ring, or whose answer is still to come', async () => {
   const { run, posts } = await telegramChat()
   await run(async ({ asks, interim, end, drain }) => {
+    asks(7)
     await end('quiet', '', `tg:${BOT_ID}:500001:5`)
     await interim('For request 7')
     await end('quiet', '', `tg:${BOT_ID}:500001:6`)
@@ -297,6 +305,7 @@ it('stays quiet for a turn whose silent posts belong to another request, were fo
     await drain()
     await end('quiet')
     const taken = `tg:${BOT_ID}:500001:8`
+    asks(8)
     await interim('Still checking', { provenRequest: taken })
     await drain()
     asks(9)
@@ -354,6 +363,7 @@ it('rings at once when only another conversation has a request open, and never t
   const topic = { source: 'telegram', externalId: `telegram:${BOT_ID}:-1009:topic:3` }
   await run(async ({ asks, interim, end, turnEnds, drain }) => {
     asks(20, topic)
+    asks(9)
     await interim('Here is the answer', { provenRequest: requestOf(9) })
     await end('unattributed', '', requestOf(9))
     await drain()
@@ -385,7 +395,8 @@ it('waits to hand on a silent answer that is still being retried', async () => {
 
 it('still rings for a silent answer posted below a card whose send settles later', async () => {
   const { run, posts } = await telegramChat()
-  await run(async ({ interim, end, stateStore, drain }) => {
+  await run(async ({ asks, interim, end, stateStore, drain }) => {
+    asks(7)
     await interim('Here is the answer')
     await drain()
     const cardAbove = 1
@@ -471,4 +482,15 @@ it('rings at once when the other request is already settled, or the hand-on cann
     stateStore.flush = flush
   })
   expect(unsaved.posts().slice(1)).toEqual([[NOTICE, 'rings', quoting(expect.any(Number))]])
+})
+
+it('rings for a post stored after its request was settled, since no turn end can point at it', async () => {
+  const { run, posts } = await telegramChat()
+  await run(async ({ asks, interim, turnEnds, drain }) => {
+    asks(9)
+    await turnEnds(9, 'NO_REPLY')
+    await drain()
+    await interim('Here is the answer', { provenRequest: requestOf(9) })
+  })
+  expect(posts()).toEqual([['Here is the answer', 'rings']])
 })
