@@ -171,6 +171,12 @@ export function CreateStep({
             {...nameError.props}
             value={createName}
             onChange={(e) => onNameChange(e.target.value)}
+            onKeyDown={(e) => {
+              if (e.key === 'Enter' && !e.nativeEvent.isComposing) {
+                e.preventDefault()
+                submit()
+              }
+            }}
             placeholder={t('auto.components.sidebar.AddRepoCreateStep.0ae45b8238', 'my-project')}
             className="h-11 text-sm font-mono"
             disabled={isCreating}

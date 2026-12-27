@@ -9,7 +9,10 @@ import {
 import { useTranslate, type Translate } from '@/i18n/use-translate'
 import { cn } from '@/lib/class-names'
 import { syncSshConfigTargetsPassively } from '@/runtime/hosts/ssh/ssh-config-passive-sync'
-import type { ExecutionHostId } from '../../../../../../shared/execution-host/execution-host'
+import {
+  LOCAL_EXECUTION_HOST_ID,
+  type ExecutionHostId
+} from '../../../../../../shared/execution-host/execution-host'
 import { errorMessage } from '../../../../../../shared/errors/error-message'
 import type { AddRemoteHostMode } from '../../host-admission/ssh/AddRemoteHostDialog'
 import type {
@@ -79,6 +82,8 @@ export function AddProjectMenuOpenContent({
   const t = useTranslate()
   const [hostSubOpen, setHostSubOpen] = useState(false)
   const browseItemRef = useRef<HTMLDivElement>(null)
+  // Radix refocuses the trigger in a timeout after closing, which would take focus from the dialog's first field.
+  const yieldCloseFocusRef = useRef(false)
   const hostSelection = useAddRepoHostSelection({
     isOpen: true,
     setStep: NOOP_SET_STEP,
@@ -96,6 +101,8 @@ export function AddProjectMenuOpenContent({
       if (!targetHostId) {
         return
       }
+      // A local folder opens the native picker, so there the trigger keeps focus.
+      yieldCloseFocusRef.current = action !== 'browse' || targetHostId !== LOCAL_EXECUTION_HOST_ID
       onCloseMenu()
       onBeforeLaunchAction?.()
       // Why: the menu is already closed, so a native picker failure needs a visible error.
@@ -123,7 +130,12 @@ export function AddProjectMenuOpenContent({
       className="w-60 max-w-[calc(100vw-16px)]"
       data-add-project-menu=""
       data-workspace-board-preserve-open={preserveWorkspaceBoardOpen ? '' : undefined}
-      onCloseAutoFocus={onCloseAutoFocus}
+      onCloseAutoFocus={(event) => {
+        onCloseAutoFocus?.(event)
+        if (yieldCloseFocusRef.current) {
+          event.preventDefault()
+        }
+      }}
       onOpenAutoFocus={(event) => {
         event.preventDefault()
         if (autoFocusFirstItem) {
@@ -156,6 +168,7 @@ export function AddProjectMenuOpenContent({
           subOpen={hostSubOpen}
           onSubOpenChange={setHostSubOpen}
           onOpenRemoteHostDialog={(mode) => {
+            yieldCloseFocusRef.current = true
             onBeforeLaunchAction?.()
             onOpenRemoteHostDialog(mode)
           }}
