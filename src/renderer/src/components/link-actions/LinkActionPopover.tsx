@@ -6,6 +6,7 @@ import { Button } from '@/components/ui/button'
 import { Popover, PopoverAnchor, PopoverContent } from '@/components/ui/popover'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { useClipboardTextCopyFeedback } from '@/hooks/clipboard/use-clipboard-text-copy-feedback'
+import { beginAsyncClipboardCopy, copyClipboardText } from '@/lib/clipboard/copy-clipboard-text'
 import { useTranslate } from '@/i18n/use-translate'
 import { BROWSER_TERMINAL_LINK_ACTIONS_SETTINGS_TARGET_ID } from '@/components/settings/navigation/settings-navigation-types'
 import type { LinkAction, LinkActionRequest } from './link-action-request'
@@ -67,12 +68,33 @@ export function LinkActionPopover<TRequest extends LinkActionRequest>({
   const copyableDestination = canCopyDestination
     ? (request?.copyValue ?? request?.destination ?? '')
     : ''
+  const copiedMessage = isFilePath
+    ? t(
+        'auto.components.terminal.pane.TerminalLinkActionPopover.copiedFilePath',
+        'Copied file path'
+      )
+    : t('auto.components.terminal.pane.TerminalLinkActionPopover.copiedLink', 'Copied link')
+  const copyFailedMessage = isFilePath
+    ? t(
+        'auto.components.terminal.pane.TerminalLinkActionPopover.copyFilePathFailed',
+        'Failed to copy file path'
+      )
+    : t(
+        'auto.components.terminal.pane.TerminalLinkActionPopover.copyLinkFailed',
+        'Failed to copy link'
+      )
+
   const {
     copyText,
     status: copyStatus,
     feedbackId
-  } = useClipboardTextCopyFeedback(copyableDestination)
-  const copyInFlightRef = useRef(false)
+  } = useClipboardTextCopyFeedback(copyableDestination, {
+    writeText: async (text) => {
+      const isCurrent = beginAsyncClipboardCopy()
+      const value = (await request?.pendingCopyValue) ?? text
+      return isCurrent() && copyClipboardText({ text: value, failureMessage: copyFailedMessage })
+    }
+  })
   const contentRef = useRef<HTMLDivElement>(null)
   const dismissOnOutsidePointerDown = useEffectEvent((event: PointerEvent): void => {
     if (!request || (event.target instanceof Node && contentRef.current?.contains(event.target))) {
@@ -119,36 +141,10 @@ export function LinkActionPopover<TRequest extends LinkActionRequest>({
           )
         : t('auto.components.terminal.pane.TerminalLinkActionPopover.copyLink', 'Copy link')
 
-  const copiedMessage = isFilePath
-    ? t(
-        'auto.components.terminal.pane.TerminalLinkActionPopover.copiedFilePath',
-        'Copied file path'
-      )
-    : t('auto.components.terminal.pane.TerminalLinkActionPopover.copiedLink', 'Copied link')
-  const copyFailedMessage = isFilePath
-    ? t(
-        'auto.components.terminal.pane.TerminalLinkActionPopover.copyFilePathFailed',
-        'Failed to copy file path'
-      )
-    : t(
-        'auto.components.terminal.pane.TerminalLinkActionPopover.copyLinkFailed',
-        'Failed to copy link'
-      )
-
   const copyDestination = async (): Promise<void> => {
-    if (copyInFlightRef.current) {
-      return
-    }
     const origin = contentRef.current
-    copyInFlightRef.current = true
-    try {
-      if (!(await copyText())) {
-        toast.error(copyFailedMessage)
-      } else if (!origin?.isConnected || origin !== contentRef.current) {
-        toast.success(copiedMessage)
-      }
-    } finally {
-      copyInFlightRef.current = false
+    if ((await copyText()) && (!origin?.isConnected || origin !== contentRef.current)) {
+      toast.success(copiedMessage)
     }
   }
 

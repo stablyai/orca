@@ -7,7 +7,7 @@ import { AGENT_JOURNAL_THREAD_SCOPE } from '../../../../shared/agent-session/jou
 import type { AgentSessionJournalIdentity } from '../../../../shared/agent-session/journal/agent-session-journal-identity'
 import { claudeProviderHandle } from '../../../../shared/agent-session/lifecycle/provider-handles/agent-session-provider-handle-encoding'
 import { journalLifecycleItemMutation } from '../../agent-session-journal/writing/journal-lifecycle-mutation'
-import { readTestJournalItems } from '../../agent-session-journal/journal-observation.test-support'
+import { readTestJournalItems } from '../../agent-session-journal/chat-reads/journal-observation.test-support'
 import { createTrackedJournalOpener } from '../../agent-session-journal/store-lifecycle/journal-host-database-test-support'
 import { createDeferredStructuredAgentSessionEventSink } from '../journal-ingress/structured-agent-session-event-sink'
 import { testEventSinkLogging } from '../host/testing/structured-agent-session-logger.test-fixture'

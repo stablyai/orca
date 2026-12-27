@@ -37,6 +37,18 @@ export type AiVaultSessionTitleCache = {
   set(title: CachedAiVaultSessionTitle): void
 }
 
+function cachedSessionTitle(
+  request: AiVaultSessionTitleRequest,
+  cache?: AiVaultSessionTitleCache
+): AiVaultSessionTitle | null {
+  const cached = cache?.get(request)
+  if (!cached) {
+    return null
+  }
+  const { transcriptPath: _transcriptPath, ...title } = cached
+  return title
+}
+
 async function readOneTitle(
   request: AiVaultSessionTitleRequest,
   signal: AbortSignal | undefined,
@@ -127,8 +139,11 @@ async function readOneTitle(
       }
     }
     const stats = await wslGatedLstat(transcriptPath, 'scan', signal)
-    if (!stats.isFile() || signal?.aborted) {
+    if (signal?.aborted) {
       return null
+    }
+    if (!stats.isFile()) {
+      return cachedSessionTitle(request, cache)
     }
     // Raw lstat matches scanner keys for providers without sidecar content dependencies: Claude, Codex, and Antigravity.
     const candidate = {
@@ -184,7 +199,8 @@ async function readOneTitle(
     cache?.set(title.kind ? title : { ...title, transcriptPath })
     return title
   } catch {
-    return null
+    // Fall back to a warm History title if the transcript path disappears or fails to read after access checks.
+    return signal?.aborted ? null : cachedSessionTitle(request, cache)
   }
 }
 

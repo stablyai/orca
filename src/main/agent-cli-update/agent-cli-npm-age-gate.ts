@@ -7,7 +7,7 @@ import { AGENT_CLI_PRODUCT_NAMES } from '../../shared/agent-launch/installation/
 import { englishTranslate } from '../../shared/i18n/english-translate'
 import { stripAnsiEscapeSequences } from '../../shared/terminal/protocol/escape/ansi-escape-sequences'
 import { getRuntimeDesktopSurface } from '../runtime/construction/runtime-desktop-surface'
-import { resolveWindowsCommand } from '../windows/windows-command-paths'
+import { resolveWindowsCommandAsync } from '../windows/windows-command-paths'
 
 // Read only after npm refused a release for its date, so a slow npm delays that failure view by at most this.
 const NPM_CONFIG_READ_MS = 5_000
@@ -146,7 +146,7 @@ async function readNpmConfig(
   try {
     const result = await runProcess({
       // A bare name finds only npm.exe on Windows; installs ship npm.cmd.
-      program: resolveWindowsCommand('npm', env),
+      program: await resolveWindowsCommandAsync('npm', env),
       args: ['config', 'get', key],
       cwd,
       env,

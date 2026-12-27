@@ -1,3 +1,4 @@
+import type { RpcMethodName } from '../../../../../shared/rpc-contract/rpc-params-catalog.generated'
 import type { RuntimeStatus } from '../../../../../shared/remote-runtime/session-graph/runtime-session-contracts'
 import { RUNTIME_CONNECTION_CHANGED_MESSAGE } from '../../../web/runtime/client/web-runtime-request-registry'
 import { assertFileMutationOwnershipCapability } from '../../../../../shared/file-write/file-mutation-ownership'
@@ -66,7 +67,7 @@ export function isRuntimeConnectionChangedError(error: unknown): boolean {
 }
 
 export type RuntimeFileMutationPlan<TResult> =
-  | { method?: string; params: unknown }
+  | { method?: RpcMethodName; params: unknown }
   | { result: TResult }
 
 /**
@@ -76,7 +77,7 @@ export type RuntimeFileMutationPlan<TResult> =
  */
 export async function callRuntimeFileMutationWithCapabilities<TResult>(
   target: RuntimeFileMutationTarget,
-  method: string,
+  method: RpcMethodName,
   plan: (capabilities: readonly string[]) => Promise<RuntimeFileMutationPlan<TResult>>,
   timeoutMs: number,
   expectedEnvironmentPairingRevision?: number,
@@ -109,7 +110,7 @@ export async function callRuntimeFileMutationWithCapabilities<TResult>(
 
 export async function callRuntimeFileMutation<TResult>(
   target: RuntimeFileMutationTarget,
-  method: string,
+  method: RpcMethodName,
   params: unknown,
   timeoutMs: number,
   expectedEnvironmentPairingRevision?: number,
@@ -161,7 +162,7 @@ export function createRuntimeImportSessionGuard(
 // Async so a stale session rejects rather than throws: cleanup's `.catch(() => {})` must see it.
 export async function callRuntimeFileImportMutation<TResult>(
   session: RuntimeFileImportSession,
-  method: string,
+  method: RpcMethodName,
   params: unknown,
   timeoutMs: number,
   /** Cleanup nobody asked for: it must never wake a host Orca stopped idle. */

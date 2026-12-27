@@ -53,7 +53,7 @@ export const NATIVE_CHAT_APPEARANCE_ROOT_CLASS = 'native-chat-appearance bg-chat
 export function nativeChatTranscriptOuterClass(inSheet = false): string {
   // The end keeps room for the worker chip floating over it (0 without one).
   return inSheet
-    ? 'overflow-x-clip px-4 py-3'
+    ? 'overflow-x-clip px-4 pt-4 pb-6'
     : 'native-chat-transcript-inset overflow-x-clip pt-10 pb-[calc(var(--spacing)*8+var(--native-chat-worker-chip-room,0px))]'
 }
 export const NATIVE_CHAT_TRANSCRIPT_COLUMN_CLASS =
@@ -71,7 +71,6 @@ export type NativeChatAppearanceStyle = CSSProperties &
     '--chat-prose-line-height': string
     '--chat-code-font-size': string
     '--chat-content-max-width': string
-    '--chat-inline-code-ratio': string
     '--chat-estimated-line-height': number
     '--chat-estimated-chars-per-line': number
     '--chat-estimated-spacing-scale': number
@@ -213,16 +212,19 @@ function applyTerminalChatColors(
   Object.assign(style, {
     '--chat-canvas-mix': '0%',
     '--chat-faint-mix': `${CHAT_FAINT_MIX[mode]}%`,
-    '--chat-user-mix': light ? '4%' : '7%',
+    '--chat-user-mix': light ? '6%' : '10%',
     '--chat-user-border-mix': light ? '7%' : '6%',
     '--chat-code-mix': light ? '2%' : '3.5%',
     '--chat-code-base': light ? 'var(--chat-canvas)' : 'transparent',
     '--chat-inline-code-mix': light ? '4%' : '6%',
     '--chat-inline-code-base': light ? 'var(--chat-canvas)' : 'transparent',
     '--chat-inline-code-border-mix': light ? '9%' : '8%',
-    '--chat-composer-mix': light ? '0%' : '4%',
+    '--chat-inline-code-fill-mix': light ? '6%' : '10%',
+    // The sentence is in the terminal font too, so code needs no size correction.
+    '--chat-inline-code-size': '1em',
+    '--chat-composer-mix': light ? '0%' : '8%',
     '--chat-composer-base': light ? 'var(--chat-canvas)' : 'transparent',
-    '--chat-composer-border-mix': light ? '11%' : '9%',
+    '--chat-composer-border-mix': light ? '14%' : '15%',
     '--question-card-border-mix': light ? '14%' : '16%',
     '--question-option-border-mix': light ? '16%' : '12%'
   })
@@ -265,7 +267,6 @@ export function nativeChatAppearanceStyle(
     '--chat-prose-line-height': `${proseLineHeightPx}px`,
     '--chat-code-font-size': `${codeFontSize}px`,
     '--chat-content-max-width': width === 'full' ? '100%' : width === 'wide' ? '60rem' : '46rem',
-    '--chat-inline-code-ratio': `${codeFontSize / fontSize}em`,
     '--chat-estimated-line-height':
       ((22 * fontSize) / DEFAULT_NATIVE_CHAT_FONT_SIZE) * (proseLineHeightPx / lineHeightPx),
     '--chat-estimated-chars-per-line': Math.max(
@@ -312,7 +313,7 @@ export function nativeChatAppearanceStyle(
   }
   const bodyMix = matching ? 100 : nativeChatContrastMix(appearance.contrast, light)
   style['--chat-foreground-mix'] = `${bodyMix}%`
-  // The lift hover, in-progress and the user bubble brighten to; chat bold text stays body-colored.
+  // Hover, in-progress text, user bubbles and bold assistant text share this contrast boost.
   style['--chat-strong-mix'] = `${Math.min(100, bodyMix + 10)}%`
   return style
 }

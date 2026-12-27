@@ -1,3 +1,7 @@
+import type { JournalLifecycleIdentityMutationInput } from '../../../native-chat/agent-session-journal/writing/journal-lifecycle-mutation'
+import type { CodexHistoryHelper, RestoredHelperReplies } from './codex-history-helper-import'
+import { isDeepStrictEqual } from 'node:util'
+import { JOURNAL_TOOL_OUTPUT_CAP_BYTES } from '../../../native-chat/agent-session-journal/output/journal-tool-output-cap'
 import type {
   AgentJournalItemBody,
   AgentJournalRenderItem,
@@ -15,9 +19,12 @@ export function savedTurnFacts(
     : {
         ...(body.outcome
           ? {
-              status: { success: 'completed', failure: 'failed', cancellation: 'interrupted' }[
-                body.outcome
-              ]
+              status: {
+                success: 'completed',
+                failure: 'failed',
+                cancellation: 'interrupted',
+                superseded: undefined
+              }[body.outcome]
             }
           : body.state === 'interrupted'
             ? { status: 'interrupted' }
@@ -106,5 +113,67 @@ export function withSavedTurnTiming(
   }
   if (saved.state === 'interrupted') {
     body.state = saved.state
+  }
+}
+
+// Live command identities omit the turn. Only equivalent completed calls can share a new row.
+export function trackHelperCommands(
+  helper: CodexHistoryHelper,
+  reads: RestoredHelperReplies['reads']
+) {
+  const imported = new Map<string, number>()
+  type Command = Extract<JournalLifecycleIdentityMutationInput, { kind: 'item' }>
+  const seen = new Map<string, AgentJournalItemBody | null>()
+  const lengths = new Map<string, number>()
+  let ambiguous = false,
+    repeated = false
+  return {
+    add(key: string, item: Command, command: boolean) {
+      const { body, identity } = item
+      if (identity.provider === 'codex' && body.kind === 'message') {
+        const { turnId, ordinal } = identity
+        imported.set(turnId, Math.max(imported.get(turnId) ?? -1, ordinal))
+      }
+      let metadata: AgentJournalItemBody | null = null
+      if (
+        command &&
+        body.kind === 'tool-call' &&
+        body.state !== 'running' &&
+        body.output &&
+        !body.output.truncated &&
+        body.output.byteLength <= JOURNAL_TOOL_OUTPUT_CAP_BYTES
+      ) {
+        metadata = {
+          ...body,
+          output: undefined,
+          durationMs: undefined,
+          codexHelperTurnId: undefined
+        }
+        if (body.exitCode != null) {
+          lengths.set(key, body.output.head.length)
+        }
+      }
+      if (seen.has(key)) {
+        repeated = true
+        ambiguous ||= !metadata || !isDeepStrictEqual(seen.get(key), metadata)
+      } else {
+        seen.set(key, metadata)
+      }
+    },
+    validate() {
+      // Discover descendants even if the parent ultimately needs snapshot recovery.
+      if (ambiguous || (repeated && helper.unorderedCommand)) {
+        throw new Error('ambiguous-helper-identity')
+      }
+      if (repeated) {
+        helper.onReusedCommand?.(helper.order, {
+          commands: lengths,
+          replies: new Map(),
+          imported,
+          saved: helper.replySlots,
+          reads
+        })
+      }
+    }
   }
 }

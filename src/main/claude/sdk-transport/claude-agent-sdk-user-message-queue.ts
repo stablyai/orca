@@ -120,12 +120,14 @@ export function createClaudeUserMessageQueue(): ClaudeUserMessageQueue {
   const writeEach: ClaudeUserMessageQueue['writeEach'] = async (write, unwritten) => {
     const frames = drain()
     for (;;) {
-      const next = await frames.next()
+      let next: IteratorResult<SDKUserMessage> | null = await frames.next()
       if (next.done) {
         return
       }
       try {
         await write(next.value)
+        // Avoid holding the last message and its images while waiting for another.
+        next = null
       } catch (error) {
         const cause = error instanceof Error ? error : new Error(String(error))
         const entry = inFlight

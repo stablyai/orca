@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 import { createHash } from 'node:crypto'
-import { execFileSync, fork } from 'node:child_process'
+import { execFileSync, fork, spawn } from 'node:child_process'
 import { existsSync, mkdtempSync, openSync, readFileSync, writeFileSync } from 'node:fs'
 import net from 'node:net'
 import { tmpdir } from 'node:os'
@@ -14,6 +14,7 @@ import {
 } from './macos-computer-helper-owner-loss-metrics.mjs'
 import {
   benchmarkTrialNeedsCleanup,
+  buildBenchmarkArtifacts,
   parseBenchmarkTrialResult,
   processIdentityIsCurrent,
   signalProcessIdentity,
@@ -27,6 +28,7 @@ const INTERNAL_ENV = 'ORCA_COMPUTER_HELPER_OWNER_BENCH_INTERNAL'
 const EXPECTATION_ENV = 'ORCA_COMPUTER_HELPER_OWNER_BENCH_EXPECTATION'
 const HELPER_RECORD_PATH_ENV = 'ORCA_COMPUTER_HELPER_OWNER_BENCH_HELPER_RECORD_PATH'
 const RESULT_PATH_ENV = 'ORCA_COMPUTER_HELPER_OWNER_BENCH_RESULT_PATH'
+const BUN_RUNTIME_ENV = 'ORCA_COMPUTER_HELPER_OWNER_BENCH_BUN_RUNTIME'
 const ACTIVE_REQUEST_COUNT = 100_000
 const DEFAULT_TRIALS = 3
 const OWNER_HOLD_MS = 31_000
@@ -94,15 +96,16 @@ async function stopProcess(identity) {
 
 function startSidecar() {
   const errors = []
-  const child = fork(sidecarPath, [], {
-    stdio: ['ignore', 'pipe', 'pipe', 'ipc'],
-    env: {
-      ...process.env,
-      ELECTRON_RUN_AS_NODE: '1',
-      ORCA_COMPUTER_SIDECAR: '1',
-      ORCA_COMPUTER_MACOS_HELPER_APP_PATH: helperAppPath
-    }
-  })
+  const bunRuntime = process.env[BUN_RUNTIME_ENV]
+  const stdio = ['ignore', 'pipe', 'pipe', 'ipc']
+  const env = {
+    ...process.env,
+    ORCA_COMPUTER_SIDECAR: '1',
+    ORCA_COMPUTER_MACOS_HELPER_APP_PATH: helperAppPath
+  }
+  const child = bunRuntime
+    ? spawn(bunRuntime, ['--orca-internal-child', 'computer-sidecar'], { stdio, env })
+    : fork(sidecarPath, [], { stdio, env: { ...env, ELECTRON_RUN_AS_NODE: '1' } })
   child.on('error', (error) => errors.push(error.stack ?? error.message))
   child.stderr?.on('data', (chunk) => errors.push(String(chunk)))
   return { child, errors }
@@ -388,11 +391,11 @@ async function runInternalTrial(expectation) {
 }
 
 function parseArgs(argv) {
-  const options = { expect: '', trials: DEFAULT_TRIALS, output: '' }
+  const options = { expect: '', trials: DEFAULT_TRIALS, output: '', 'bun-runtime': '' }
   for (let index = 0; index < argv.length; index += 1) {
     const arg = argv[index]
     const value = argv[index + 1]
-    if (arg === '--expect' || arg === '--trials' || arg === '--output') {
+    if (['--expect', '--trials', '--output', '--bun-runtime'].includes(arg)) {
       if (!value) {
         throw new Error(`Missing value for ${arg}`)
       }
@@ -420,30 +423,11 @@ function electronPath() {
   )
 }
 
-function buildArtifacts() {
-  execFileSync(
-    'pnpm',
-    [
-      'exec',
-      'electron-vite',
-      'build',
-      '--config',
-      'config/electron-vite-target.config.cts',
-      '--ignoreConfigWarning'
-    ],
-    { cwd: repoRoot, stdio: 'inherit', env: { ...process.env, ORCA_ELECTRON_VITE_TARGET: 'main' } }
-  )
-  execFileSync('pnpm', ['build:computer-macos'], {
-    cwd: repoRoot,
-    stdio: 'inherit'
-  })
-}
-
 function artifactSha256(artifactPath) {
   return createHash('sha256').update(readFileSync(artifactPath)).digest('hex')
 }
 
-function runTrial(executable, expectation) {
+function runTrial(executable, expectation, bunRuntime) {
   let launcherDir
   let trialTempDir
   let helperRecordPath
@@ -482,6 +466,7 @@ function runTrial(executable, expectation) {
       TMPDIR: trialTempDir,
       [INTERNAL_ENV]: '1',
       [EXPECTATION_ENV]: expectation,
+      [BUN_RUNTIME_ENV]: bunRuntime,
       [HELPER_RECORD_PATH_ENV]: helperRecordPath,
       [RESULT_PATH_ENV]: resultPath
     }
@@ -531,7 +516,7 @@ function runTrial(executable, expectation) {
   return parsedResult
 }
 
-function runBenchmark() {
+async function runBenchmark() {
   if (process.platform !== 'darwin') {
     throw new Error('The computer-use helper owner benchmark is macOS-only')
   }
@@ -543,12 +528,15 @@ function runBenchmark() {
   if (dirty) {
     throw new Error('Commit or stash changes before running the provenance-bound benchmark')
   }
-  buildArtifacts()
+  await buildBenchmarkArtifacts(repoRoot)
   if (!existsSync(sidecarPath) || !existsSync(helperPath)) {
     throw new Error('Fresh production sidecar/helper build did not produce the expected artifacts')
   }
   const executable = electronPath()
-  const results = Array.from({ length: options.trials }, () => runTrial(executable, options.expect))
+  const bunRuntime = options['bun-runtime'] ? path.resolve(options['bun-runtime']) : ''
+  const results = Array.from({ length: options.trials }, () =>
+    runTrial(executable, options.expect, bunRuntime)
+  )
   const rssBytes = results.map((result) => result.connectedRssBytes)
   const cpuMilliseconds = results.map((result) => result.connectedCpuMilliseconds)
   const activeRequestTotals = results.map((result) => result.activeRequests.totalMs)
@@ -564,7 +552,7 @@ function runBenchmark() {
       encoding: 'utf8'
     }).trim(),
     artifacts: {
-      sidecarSha256: artifactSha256(sidecarPath),
+      sidecarSha256: artifactSha256(bunRuntime || sidecarPath),
       helperSha256: artifactSha256(helperPath)
     },
     sources: {
@@ -574,6 +562,7 @@ function runBenchmark() {
       trialCleanupSha256: artifactSha256(trialCleanupPath)
     },
     expectation: options.expect,
+    sidecarHost: bunRuntime ? 'bun-aot' : 'electron',
     trials: options.trials,
     ownerHoldMs: OWNER_HOLD_MS,
     activeRequestCount: ACTIVE_REQUEST_COUNT,
@@ -618,5 +607,5 @@ if (process.env[INTERNAL_ENV] === '1') {
     app.quit()
   }
 } else {
-  runBenchmark()
+  await runBenchmark()
 }

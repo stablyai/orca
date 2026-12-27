@@ -1,4 +1,5 @@
 import type { AiVaultScanIssue } from '../../../../shared/ai-vault/contracts/ai-vault-types'
+import { errorMessage } from '../../../../shared/errors/error-message'
 import { isSqliteAvailable } from '../../../sqlite/sync-database'
 import { AiVaultScanIssueError } from '../../parsing/session-scan-issues'
 import { throwIfAiVaultScanCancelled } from '../../scan-lifecycle/ai-vault-scan-cancellation'
@@ -20,10 +21,7 @@ import {
 } from './session-scanner-antigravity-summaries-cross-scan-cache'
 import type { AntigravitySummaryBatchReader } from './session-scanner-antigravity-summaries-lookup'
 
-export {
-  createAntigravitySummaryWorkspaceLookup,
-  type AntigravitySummaryBatchReader
-} from './session-scanner-antigravity-summaries-lookup'
+export { createAntigravitySummaryWorkspaceLookup } from './session-scanner-antigravity-summaries-lookup'
 
 const SUMMARY_IPC_CHUNK = 2_000
 // Worker caches at most 12 handles (GUEST_HANDLE_CACHE_LIMIT); cap close tracking so fleet scans send O(1) closes.
@@ -49,7 +47,7 @@ const PERMANENT_CORRUPT_SQLITE_RE =
   /file is not a database|database disk image is malformed|SQLITE_NOTADB|SQLITE_CORRUPT/i
 
 function isPermanentCorruptSqliteError(error: unknown): boolean {
-  const message = error instanceof Error ? error.message : String(error)
+  const message = errorMessage(error)
   return PERMANENT_CORRUPT_SQLITE_RE.test(message)
 }
 
@@ -68,6 +66,8 @@ export function createAntigravitySummaryWorkspaceSession(options?: {
   sawPreparingReader: () => boolean
   sawTransientFailure: (dbPath: string) => boolean
   sawTitleTransientFailure: (dbPath: string) => boolean
+  /** One stat per database and session, shared by every read. */
+  probeDb: (dbPath: string) => Promise<SummaryDbProbe | null>
   dispose: () => void
 } {
   const signal = options?.signal
@@ -89,14 +89,14 @@ export function createAntigravitySummaryWorkspaceSession(options?: {
     transientFailureDbs.add(dbPath)
   }
 
-  function probeDb(dbPath: string, isWsl: boolean): Promise<SummaryDbProbe | null> {
+  function probeDb(dbPath: string): Promise<SummaryDbProbe | null> {
     const existing = probeCache.get(dbPath)
     if (existing) {
       return existing
     }
     const pending = (async (): Promise<SummaryDbProbe | null> => {
       throwIfAiVaultScanCancelled(signal)
-      if (disposed || (!isWsl && !isSqliteAvailable())) {
+      if (disposed || (!openCodeWslPath(dbPath) && !isSqliteAvailable())) {
         return null
       }
       return probeAntigravitySummaryDb({
@@ -123,7 +123,7 @@ export function createAntigravitySummaryWorkspaceSession(options?: {
       return new Map()
     }
     const wsl = openCodeWslPath(dbPath)
-    const probe = await probeDb(dbPath, Boolean(wsl))
+    const probe = await probeDb(dbPath)
     const cacheKey = summaryCrossScanCacheKey(which, dbPath)
     if (!probe) {
       deleteCachedSummaryDb(cacheKey)
@@ -192,6 +192,7 @@ export function createAntigravitySummaryWorkspaceSession(options?: {
     sawPreparingReader: () => preparingReader,
     sawTransientFailure: (dbPath: string) => transientFailureDbs.has(dbPath),
     sawTitleTransientFailure: (dbPath: string) => transientTitleFailureDbs.has(dbPath),
+    probeDb,
     dispose() {
       disposed = true
       probeCache.clear()

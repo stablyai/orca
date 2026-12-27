@@ -29,7 +29,7 @@ export async function readRestPRCheckObservation(
   if (!headSha) {
     return null
   }
-  await acquire()
+  await acquire(undefined, noCache ? 'work' : 'refresh')
   try {
     const runs = await readRestPRCheckRuns(ownerRepo, headSha, ghOptions, Boolean(noCache))
     const checks = runs.map(mapRestCheckRun)

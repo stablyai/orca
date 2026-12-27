@@ -20,7 +20,8 @@ export function compactAgentStatusLine(args: {
   state: AgentRowState
   presentation: ProgramStatusPresentation
   now: number
-  labels: { stopping: string; monitoring: string }
+  /** Without `noUpdate` the silence line reads in English, as mobile shows it. */
+  labels: { stopping: string; monitoring: string; noUpdate?: typeof agentNoUpdateLabel }
   lastAssistantMessage?: string
 }): string | null {
   const { entry, state, presentation } = args
@@ -34,7 +35,7 @@ export function compactAgentStatusLine(args: {
   }
   // Silence proves only time without updates; do not infer what the pane is doing.
   if (state === 'unverifiable') {
-    return agentNoUpdateLabel(entry, args.now)
+    return (args.labels.noUpdate ?? agentNoUpdateLabel)(entry, args.now)
   }
   const stopping = agentStopDisplayStatus({
     working: state === 'working',

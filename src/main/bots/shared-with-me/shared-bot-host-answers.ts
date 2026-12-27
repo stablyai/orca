@@ -1,6 +1,6 @@
 // What a shared agent's host answers the window, as the window reads it: the host's own answer named
 // for the host it asked, or why the host gave none.
-import { SHARED_BOT_HOST_ERRORS } from '../../../shared/bots/shared-bot-hosts'
+import { SHARED_BOT_HOST_ERRORS } from '../../../shared/bots/shared-with-me/shared-bot-hosts'
 import type { RuntimeRpcResponse } from '../../../shared/remote-runtime/rpc/runtime-rpc-envelope'
 import type { RpcResponse } from '../../../shared/remote-runtime/rpc/rpc-response-shape'
 import { translateMain } from '../../i18n/main-i18n'

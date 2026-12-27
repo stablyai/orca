@@ -2,7 +2,6 @@ import type { Nodes as HastNodes, Root } from 'hast'
 import { isPierreHighlightsReady } from '@/lib/syntax-highlighting/pierre-highlights-loader'
 import { yieldToEventLoop } from '../../../../../../shared/concurrency/event-loop-yield'
 import { isClipboardTextByteLengthOverLimit } from '../../../../../../shared/clipboard/clipboard-text'
-import '../search/markdown-preview-search'
 import {
   findTextMatchRanges,
   isTextSearchQueryTooLarge as isMarkdownPreviewSearchQueryTooLarge
@@ -30,6 +29,10 @@ import {
 
 // The DOM search groups consecutive text nodes by their innermost block container; the worker
 // must count occurrences the same way, or document-only reveal targets the wrong range.
+function hasMermaidLabel(classes: string): boolean {
+  return classes.includes('language-mermaid') || /^language-mermaid(?:,|$)/i.test(classes)
+}
+
 const WORKER_BLOCK_TAGS = new Set([
   'p',
   'li',
@@ -49,7 +52,6 @@ const WORKER_BLOCK_TAGS = new Set([
   'summary',
   'div'
 ])
-
 function groupWorkerSearchValues(tree: HastNodes, values: string[]): void {
   const frames: { parts: string[] }[] = [{ parts: [] }]
   const push = (text: string): void => {
@@ -63,7 +65,7 @@ function groupWorkerSearchValues(tree: HastNodes, values: string[]): void {
       (node.tagName === 'math' ||
         node.tagName === 'svg' ||
         (node.tagName === 'code' &&
-          node.properties.className?.toString().includes('language-mermaid')))
+          hasMermaidLabel(node.properties.className?.toString() ?? '')))
     ) {
       return
     }
@@ -253,7 +255,7 @@ export class MarkdownPreviewDocumentEngine {
       const values = this.searchableText(blockIndex)
       let occurrence = 0
       for (const value of values) {
-        for (const _range of findTextMatchRanges(value, query)) {
+        for (const _range of findTextMatchRanges(value, query, { foldFinalSigma: true })) {
           if (matches.length >= MARKDOWN_PREVIEW_MAX_SEARCH_MATCHES) {
             return { matches, truncated: true }
           }

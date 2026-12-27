@@ -951,6 +951,7 @@ jobs:
     outputs:
       tag_object: ${{ steps.draft.outputs.tag_object }}
       release_sha: ${{ steps.draft.outputs.release_sha }}
+      javascript_source_sha: ${{ steps.shared-js.outputs.supported == 'true' && steps.draft.outputs.release_sha || '' }}
       windows_arm64_source_tag: ${{ steps.draft.outputs.windows_arm64_source_tag }}
       windows_arm64_version: ${{ steps.draft.outputs.windows_arm64_version }}
     steps:
@@ -962,6 +963,16 @@ jobs:
             /package.json
             /config/scripts/release/publication/
           sparse-checkout-cone-mode: false
+
+      # Match release-javascript.yml's official build support check on the exact tag.
+      - name: Check shared JavaScript support for Mac preparation
+        id: shared-js
+        run: |
+          node <<'NODE' >> "$GITHUB_OUTPUT"
+          const { scripts } = require('./package.json')
+          const supported = Boolean(scripts['build:release:javascript'] && scripts['build:release:host'])
+          console.log('supported=' + supported)
+          NODE
 
       - name: Restore draft-release scripts from the workflow ref
         env:
@@ -1449,7 +1460,7 @@ jobs:
             ~\AppData\Local\electron-builder\Cache
           key: electron-builder-${{ matrix.platform }}-${{ steps.eb-versions.outputs.versions }}
           restore-keys: |
-            electron-builder-${{ matrix.platform }}-
+            electron-builder-${{ matrix.platform }}-electron
 
       - name: Cache electron-builder downloads (Linux)
         if: "!startsWith(matrix.platform, 'win')"
@@ -2330,7 +2341,7 @@ jobs:
             ~\AppData\Local\electron-builder\Cache
           key: electron-builder-win-${{ steps.eb-versions.outputs.versions }}
           restore-keys: |
-            electron-builder-win-
+            electron-builder-win-electron
 
       - name: Install dependencies for repack and verification
         if: steps.rerun-gate.outputs.run_signing == 'true'
@@ -3011,15 +3022,6 @@ jobs:
           }
           Add-Content -Path $env:GITHUB_OUTPUT -Value ("r2_upload_ok=" + ($(if ($uploadOk) { 'true' } else { 'false' })))
 
-      # Preserve today's GitHub Actions cache behavior if R2 upload was skipped or failed.
-      - name: Save SignPath-signed Windows PE cache (GitHub Actions fallback)
-        if: steps.rerun-gate.outputs.run_signing == 'true' && steps.rebuild-nsis-signed.outcome == 'success' && steps.stage-inner.outputs.needs_inner_signing == 'true' && steps.upload-r2-pe-cache.outputs.r2_upload_ok != 'true'
-        continue-on-error: true
-        uses: actions/cache/save@v5
-        with:
-          path: ~\AppData\Local\orca-signpath-pe-cache
-          key: signpath-signed-pe-v1-${{ github.run_id }}-${{ github.run_attempt }}
-
       # SignPath's windows-inner-binaries-zip requires **/*.node (min-matches="1"), so installer-only zips
       # cannot use it. Submit each arch's orca-windows-setup.exe to github-actions-windows-installer in parallel
       # with one combined Slack notification (3 total approvals).
@@ -3178,6 +3180,20 @@ jobs:
           } | ConvertTo-Json -Depth 5
 
           Invoke-RestMethod -Method Post -Uri $env:SLACK_WEBHOOK_URL -ContentType 'application/json' -Body $payload
+
+      # Save during installer approval and keep the fallback even if a submission failed.
+      - name: Save SignPath-signed Windows PE cache (GitHub Actions fallback)
+        if: >-
+          ${{ !cancelled() &&
+          steps.rerun-gate.outputs.run_signing == 'true' &&
+          steps.rebuild-nsis-signed.outcome == 'success' &&
+          steps.stage-inner.outputs.needs_inner_signing == 'true' &&
+          steps.upload-r2-pe-cache.outputs.r2_upload_ok != 'true' }}
+        continue-on-error: true
+        uses: actions/cache/save@v5
+        with:
+          path: ~\AppData\Local\orca-signpath-pe-cache
+          key: signpath-signed-pe-v1-${{ github.run_id }}-${{ github.run_attempt }}
 
       - name: Download signed Windows installers from SignPath
         if: steps.rerun-gate.outputs.run_signing == 'true' && (steps.rerun-gate.outputs.sign_x64 != 'true' || steps.submit-signing-request.outcome == 'success') && (steps.rerun-gate.outputs.sign_arm64 != 'true' || steps.submit-signing-request-arm64.outcome == 'success')
@@ -3553,29 +3569,39 @@ jobs:
           TAG: ${{ needs.cut.outputs.tag }}
         run: node config/scripts/release/publication/assert-github-release-is-draft.mjs "${{ needs.cut.outputs.tag }}"
 
-  build-mac:
+  # The isolated build waits for the parent bundle before download or signing.
+  prepare-mac:
     needs:
       - cut
       - create-release
-      - release-javascript
     if: >-
-      !cancelled() &&
+      !cancelled() && github.run_attempt == 1 &&
       needs.cut.result == 'success' &&
       needs.cut.outputs.should_release == 'true' &&
-      needs.create-release.result == 'success' &&
-      needs.release-javascript.result == 'success'
+      needs.create-release.result == 'success'
     # Keep release-mac-build isolated from SignPath's Windows signing workflow.
     runs-on: ubuntu-latest
     permissions:
       actions: write
       contents: read
+    env:
+      RELEASE_MAC_BUILD_PREPARE_ATTEMPT: ${{ github.run_attempt }}
+      RELEASE_MAC_BUILD_TIMEOUT_MINUTES: '135'
+      RELEASE_MAC_BUILD_JAVASCRIPT_SOURCE_SHA: ${{ needs.create-release.outputs.javascript_source_sha }}
     outputs:
       run_id: ${{ steps.dispatch.outputs.run_id }}
       workflow_sha: ${{ steps.dispatch.outputs.workflow_sha }}
       run_attempt: ${{ steps.dispatch.outputs.run_attempt }}
       wait_deadline_ms: ${{ steps.dispatch.outputs.wait_deadline_ms }}
-    steps:
+    steps: &dispatch_mac
+      - name: Confirm the prepared Mac build matches the JavaScript producer
+        if: env.REUSE_MAC_BUILD == 'true'
+        env:
+          PREPARED_SHA: ${{ needs.create-release.outputs.javascript_source_sha }}
+        run: test "$PREPARED_SHA" = "$RELEASE_MAC_BUILD_JAVASCRIPT_SOURCE_SHA"
+
       - name: Checkout
+        if: env.REUSE_MAC_BUILD != 'true'
         uses: actions/checkout@v6
         with:
           filter: blob:none
@@ -3586,22 +3612,69 @@ jobs:
           persist-credentials: false
 
       - name: Setup Node.js
+        if: env.REUSE_MAC_BUILD != 'true'
         id: setup-node
         uses: actions/setup-node@v6
         with:
           node-version-file: package.json
           package-manager-cache: false
 
+      # Only spend Mac minutes on the overlap once the producer has a runner.
+      - name: Check for a running JavaScript build
+        if: env.RELEASE_MAC_BUILD_PREPARE_ATTEMPT != '' && !github.event.repository.private
+        id: producer
+        continue-on-error: true
+        uses: actions/github-script@v8
+        with:
+          retries: 2
+          script: |
+            const jobs = await github.paginate(github.rest.actions.listJobsForWorkflowRun, {
+              ...context.repo, run_id: context.runId, filter: 'latest', per_page: 100
+            })
+            return jobs.some(job =>
+              job.name === 'release-javascript / bundle' && job.status === 'in_progress' && job.runner_id > 0
+            )
+
       - name: Run isolated macOS release build
+        if: >-
+          env.REUSE_MAC_BUILD != 'true' &&
+          (env.RELEASE_MAC_BUILD_PREPARE_ATTEMPT == '' || steps.producer.outputs.result == 'true')
         id: dispatch
         run: node config/scripts/release/operations/run-release-mac-build-workflow.mjs dispatch
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           RELEASE_MAC_BUILD_REF: ${{ github.ref_name }}
           RELEASE_MAC_BUILD_RELEASE_RUN_ID: ${{ github.run_id }}
-          RELEASE_MAC_BUILD_JAVASCRIPT_SOURCE_SHA: ${{ needs.release-javascript.outputs.supported == 'true' && needs.release-javascript.outputs.source_sha || '' }}
           RELEASE_MAC_BUILD_TAG: ${{ needs.cut.outputs.tag }}
           RELEASE_MAC_BUILD_WORKFLOW: release-mac-build.yml
+
+  # On a failed-jobs retry, the original child may already have stopped on a failed bundle.
+  build-mac:
+    needs:
+      - cut
+      - create-release
+      - prepare-mac
+      - release-javascript
+    if: >-
+      !cancelled() &&
+      needs.cut.result == 'success' &&
+      needs.cut.outputs.should_release == 'true' &&
+      needs.create-release.result == 'success' &&
+      needs.release-javascript.result == 'success' &&
+      (github.run_attempt != 1 || needs.prepare-mac.result == 'success')
+    runs-on: ubuntu-latest
+    permissions:
+      actions: write
+      contents: read
+    env:
+      REUSE_MAC_BUILD: ${{ github.run_attempt == 1 && needs.prepare-mac.outputs.run_id != '' }}
+      RELEASE_MAC_BUILD_JAVASCRIPT_SOURCE_SHA: ${{ needs.release-javascript.outputs.supported == 'true' && needs.release-javascript.outputs.source_sha || '' }}
+    outputs:
+      run_id: ${{ github.run_attempt == 1 && needs.prepare-mac.outputs.run_id || steps.dispatch.outputs.run_id }}
+      workflow_sha: ${{ github.run_attempt == 1 && needs.prepare-mac.outputs.workflow_sha || steps.dispatch.outputs.workflow_sha }}
+      run_attempt: ${{ github.run_attempt == 1 && needs.prepare-mac.outputs.run_attempt || steps.dispatch.outputs.run_attempt }}
+      wait_deadline_ms: ${{ github.run_attempt == 1 && needs.prepare-mac.outputs.wait_deadline_ms || steps.dispatch.outputs.wait_deadline_ms }}
+    steps: *dispatch_mac
 
   verify-mac-build:
     needs:
@@ -3615,8 +3688,8 @@ jobs:
       needs.cut.outputs.should_release == 'true' &&
       needs.build-mac.result == 'success'
     runs-on: ubuntu-latest
-    # Outlast the 110m dispatch deadline so the script, not the runner, reports a late build.
-    timeout-minutes: 120
+    # Early dispatch allows 135m including the JavaScript gate and runner queue.
+    timeout-minutes: 145
     permissions:
       actions: read
       contents: read

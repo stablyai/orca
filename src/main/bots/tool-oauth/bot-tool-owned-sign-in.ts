@@ -4,18 +4,22 @@ import { hostname } from 'node:os'
 import type { BotOwnTool, BotToolServer } from '../../../shared/bot-tools'
 import {
   botToolSignInFailureWords,
-  type BotToolSignInFailure,
+  type BotToolSignInFailed,
   type BotToolSignInProgress
 } from '../../../shared/bot-tool-sign-in'
-import { newBotToolCredentialId } from '../bot-tool-credentials'
-import { readBotToolCredentialsReader } from '../bot-tool-credentials-async'
-import { botOwnTool, readBotToolServers, type BotToolNewCredential } from '../bot-tools-file'
-import type { BotToolsHome } from '../bot-tools-host'
+import { newBotToolCredentialId } from '../tools/bot-tool-credentials'
+import { readBotToolCredentialsReader } from '../tools/bot-tool-credentials-async'
+import { botOwnTool, readBotToolServers, type BotToolNewCredential } from '../tools/bot-tools-file'
+import type { BotToolsHome } from '../tools/bot-tools-host'
 import type { RpcCallerIdentity } from '../../runtime/rpc/callers/rpc-caller-identity'
 import { discoverBotToolAuth } from './bot-tool-oauth-discovery'
 import { adoptLostBotToolSignIn, lostBotToolLogin } from './bot-tool-lost-login'
 import { BotToolSignInError, discoveryOptions, type BotToolOAuthKey } from './bot-tool-oauth'
-import { botToolSignInProgress, connectBotToolSignIn } from './bot-tool-sign-in-flows'
+import {
+  botToolSignInProgress,
+  connectBotToolSignIn,
+  finishServedBotToolSignIn
+} from './bot-tool-sign-in-flows'
 
 /**
  * A new tool as it should be added: an address that needs a sign-in gets a credential id Orca signs
@@ -28,7 +32,9 @@ export async function classifyAddedBotTool(
 ): Promise<{ server: BotToolServer; signIn?: ReadonlyMap<string, BotToolNewCredential> }> {
   const sorted = await sortAddedBotTool(server, signal)
   if ('failure' in sorted) {
-    throw new Error(botToolSignInMessage(sorted.failure))
+    throw new Error(
+      botToolSignInMessage({ code: sorted.failure, privateOrigin: sorted.privateOrigin })
+    )
   }
   return sorted
 }
@@ -39,7 +45,7 @@ export async function sortAddedBotTool(
   signal?: AbortSignal
 ): Promise<
   | { server: BotToolServer; signIn?: ReadonlyMap<string, BotToolNewCredential> }
-  | { failure: 'unsupported' | 'unavailable' }
+  | { failure: 'unsupported' | 'unavailable'; privateOrigin?: string }
 > {
   if (!('url' in server) || server.credential || Object.keys(server.headers ?? {}).length > 0) {
     return { server }
@@ -56,7 +62,9 @@ export async function sortAddedBotTool(
       signIn: new Map([[id, { url: server.url, signIn: true }]])
     }
   }
-  return { failure: need.kind }
+  return need.kind === 'unavailable'
+    ? { failure: need.kind, privateOrigin: need.privateOrigin }
+    : { failure: need.kind }
 }
 
 /** Adds `given` to the bot, as Orca's own sign-in tool when its address needs a sign-in. */
@@ -67,7 +75,7 @@ export async function addSortedBotTool(
 ): Promise<BotOwnTool> {
   const { server, signIn } = await classifyAddedBotTool(given, signal)
   // The host reaches Claude's stream client; boot MCP list paths only classify.
-  const { addBotTool } = await import('../bot-tools-host')
+  const { addBotTool } = await import('../tools/bot-tools-host')
   await addBotTool(cli, server, signIn)
   return botOwnTool(server, cli.folder)
 }
@@ -106,34 +114,40 @@ export async function ownedSignInKey(
 }
 
 /** The host's words for a failure, for the CLI and any client that shows the host's message. */
-export function botToolSignInMessage(code: BotToolSignInFailure): string {
-  return botToolSignInFailureWords(code, hostname())
+export function botToolSignInMessage(failure: BotToolSignInFailed): string {
+  return botToolSignInFailureWords(failure, hostname())
 }
 
 /** What an Orca from before `bots.tools.signIn.*` is told for a tool Orca signs in to: no CLI sign-in instead. */
-export const BOT_TOOL_SIGN_IN_NEEDS_UPDATE = 'Update Orca on this device to sign in to this app.'
+const BOT_TOOL_SIGN_IN_NEEDS_UPDATE = 'Update Orca on this device to sign in to this app.'
 
 /**
- * Connect for a tool Orca signs in to; null for any other tool. The browser opens on this computer,
- * so only a caller here (its desktop window or CLI) can use it; another device signs in through
- * `bots.tools.signIn.*`, so one calling this is an older Orca.
+ * Connect for a tool Orca signs in to, or with `finish` (the address its browser ended on, for a
+ * browser that couldn't reach this computer) its `--finish`; null for any other tool. The browser
+ * opens on this computer, so only a caller here (its desktop window or CLI) can use it; another
+ * device signs in through `bots.tools.signIn.*`, so one calling this is an older Orca.
  */
 export async function connectOwnedBotTool(
   folder: string,
   name: string,
-  { caller, signal }: { caller?: RpcCallerIdentity; signal?: AbortSignal }
-): Promise<{ attemptId: string; authorizationOrigin: string } | null> {
+  { caller, signal }: { caller?: RpcCallerIdentity; signal?: AbortSignal },
+  finish?: string
+): Promise<{ attemptId: string; authorizationOrigin: string } | { finished: string } | null> {
   try {
-    const key = await ownedSignInKey(folder, name, { signal })
+    const key = await ownedSignInKey(folder, name, finish === undefined ? { signal } : undefined)
     if (!key) {
       return null
     }
     if (caller?.kind !== 'local-cli' && caller?.kind !== 'desktop') {
       throw new Error(BOT_TOOL_SIGN_IN_NEEDS_UPDATE)
     }
-    return await connectBotToolSignIn(key)
+    if (finish === undefined) {
+      return await connectBotToolSignIn(key)
+    }
+    await finishServedBotToolSignIn(key, finish)
+    return { finished: name }
   } catch (error) {
-    throw error instanceof BotToolSignInError ? new Error(botToolSignInMessage(error.code)) : error
+    throw error instanceof BotToolSignInError ? new Error(botToolSignInMessage(error)) : error
   }
 }
 

@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import type React from 'react'
-import { getPinchZoomFactor, getWheelDeltaPixels } from './image-viewer-zoom'
+import { getPinchZoomFactor, getWheelDeltaPixels } from '@/lib/editor/view-state/image-viewer-zoom'
 import {
   type PanZoomInsets,
   type PanZoomPoint,
@@ -16,6 +16,7 @@ export type PanZoomCursor = 'zoom-in' | 'zoom-out' | 'grab' | 'grabbing'
 
 export type PanZoomViewport = {
   canvas: HTMLDivElement | null
+  viewport: PanZoomSize | null
   setCanvas: (canvas: HTMLDivElement | null) => void
   canvasHandlers: Pick<
     React.HTMLAttributes<HTMLDivElement>,

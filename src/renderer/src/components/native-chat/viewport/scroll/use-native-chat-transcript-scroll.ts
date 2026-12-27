@@ -3,7 +3,7 @@ import { useNativeChatReaderReturn } from './use-native-chat-reader-return'
 import { useNativeChatTranscriptResize } from './use-native-chat-transcript-resize'
 import { useNativeChatForwardedScroll } from './use-native-chat-forwarded-scroll'
 
-import { useCallback, useLayoutEffect, useRef, useState } from 'react'
+import { useCallback, useEffectEvent, useLayoutEffect, useRef, useState } from 'react'
 import type { UIEventHandler } from 'react'
 import {
   distanceFromBottom,
@@ -29,6 +29,7 @@ export function useNativeChatTranscriptScroll({
   isWorking,
   showsTailRow,
   isVisible,
+  turnToggleRevision,
   alignToViewportTop,
   isAlignPending,
   scrollToEnd,
@@ -38,6 +39,7 @@ export function useNativeChatTranscriptScroll({
   reconcileReaderScroll,
   onLeaveEnd,
   onReturnToEnd,
+  onToggleResumesFollowing,
   transcriptKey
 }: NativeChatTranscriptScrollOptions): NativeChatTranscriptScroll {
   const [showJumpState, setShowJumpState] = useState({ key: transcriptKey, value: false })
@@ -194,6 +196,12 @@ export function useNativeChatTranscriptScroll({
     [clearForwardedScroll, onReturnToEnd, scrollToEndWhenMeasurable, setShowJump]
   )
 
+  const repinIfFollowing = useCallback(() => {
+    if (followingRef.current) {
+      scrollToEndWhenMeasurable()
+    }
+  }, [scrollToEndWhenMeasurable])
+
   const scrollMessageToTop = useCallback(
     (element: HTMLElement, edge?: NativeChatAlignEdge, inset?: number) => {
       clearForwardedScroll()
@@ -262,6 +270,20 @@ export function useNativeChatTranscriptScroll({
     transcriptKey
   ])
 
+  // Toggling a turn can leave the reader at the end without a scroll event to resume following.
+  const notifyToggleResumesFollowing = useEffectEvent(() => onToggleResumesFollowing?.())
+  useLayoutEffect(() => {
+    const element = scrollRef.current
+    if (
+      !followingRef.current &&
+      hasMeasurableViewport(element) &&
+      isNearBottom(geometryOf(element), NATIVE_CHAT_FOLLOW_REARM_PX)
+    ) {
+      followingRef.current = true
+      notifyToggleResumesFollowing()
+    }
+  }, [turnToggleRevision, scrollRef])
+
   useNativeChatTranscriptResize({
     scrollRef,
     contentRef,
@@ -278,6 +300,7 @@ export function useNativeChatTranscriptScroll({
     onScroll,
     scrollToBottom,
     readerAtEnd: readerReturn.readerAtEnd,
+    repinIfFollowing,
     scrollMessageToTop,
     readerLeavesEnd,
     isFollowingEnd: readerReturn.isFollowingEnd,

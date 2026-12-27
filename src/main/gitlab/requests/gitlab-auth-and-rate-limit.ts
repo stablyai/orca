@@ -4,11 +4,13 @@ import type {
   GitLabRateLimitSnapshot,
   GitLabViewer
 } from '../../../shared/gitlab/gitlab-types'
+import { errorMessage } from '../../../shared/errors/error-message'
+import { resolveAuthorizedGlabHost } from '../projects/glab-host-trust'
 import { acquire, glabApiWithHeaders, release } from './glab-request-admission'
 import { glabExecFileAsync } from '../../git/command-runner/hosted-cli/glab-exec-file'
 import {
   parseGlabAuthStatusHosts,
-  rememberGlabHostSubfolders,
+  rememberGlabHostWebLocations,
   rememberGlabKnownHosts
 } from '../projects/gitlab-known-host-probe'
 
@@ -60,7 +62,7 @@ export async function diagnoseAuth(): Promise<GitLabAuthDiagnostic> {
     const hosts = parseGlabAuthStatusHosts(output)
     // Advance provider cache identity after auth refresh so stale negative results cannot persist.
     rememberGlabKnownHosts(hosts)
-    rememberGlabHostSubfolders(output)
+    rememberGlabHostWebLocations(output)
     return {
       glabAvailable: true,
       authenticated:
@@ -71,7 +73,7 @@ export async function diagnoseAuth(): Promise<GitLabAuthDiagnostic> {
       error: null
     }
   } catch (error) {
-    const message = error instanceof Error ? error.message : String(error)
+    const message = errorMessage(error)
     return {
       glabAvailable: !/ENOENT|not found|spawn/i.test(message),
       authenticated: false,
@@ -130,16 +132,6 @@ function parseGitLabRateLimitSnapshot(
   }
 }
 
-/** @internal — test-only */
-export function _resetGitLabRateLimitCache(): void {
-  gitLabRateLimitCache.clear()
-}
-
-/** @internal — test-only */
-export function _getGitLabRateLimitCacheSize(): number {
-  return gitLabRateLimitCache.size
-}
-
 function pruneGitLabRateLimitCache(now = Date.now()): void {
   for (const [cacheKey, snapshot] of gitLabRateLimitCache) {
     if (now - snapshot.fetchedAt >= GITLAB_RATE_LIMIT_CACHE_TTL_MS) {
@@ -170,7 +162,11 @@ export async function getRateLimit(options?: {
   force?: boolean
   host?: string | null
 }): Promise<GetGitLabRateLimitResult> {
-  const host = options?.host?.trim() || null
+  const requestedHost = options?.host?.trim() || null
+  const host = requestedHost ? await resolveAuthorizedGlabHost(requestedHost) : null
+  if (requestedHost && !host) {
+    return { ok: false, error: `GitLab host "${requestedHost}" is not configured in glab.` }
+  }
   const cacheKey = host ?? 'default'
   pruneGitLabRateLimitCache()
   const cached = gitLabRateLimitCache.get(cacheKey)
@@ -187,7 +183,7 @@ export async function getRateLimit(options?: {
     rememberGitLabRateLimitSnapshot(cacheKey, snapshot)
     return { ok: true, snapshot }
   } catch (err) {
-    const message = err instanceof Error ? err.message : String(err)
+    const message = errorMessage(err)
     return { ok: false, error: message }
   } finally {
     release()

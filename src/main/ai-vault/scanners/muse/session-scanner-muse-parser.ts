@@ -39,7 +39,7 @@ const MUSE_SESSION_PAYLOAD_FIELDS = new Set(['event'])
 const MUSE_EVENT_FIELDS = new Set(['kind', 'prompt', 'text', 'usage', 'model'])
 
 // Keep numeric ordering for intent matching. Only calendar dates belong on the timeline.
-function museOrderingMs(value: unknown): number | null {
+export function museOrderingMs(value: unknown): number | null {
   if (typeof value === 'number' && Number.isFinite(value) && value >= 1e14) {
     return Math.floor(value / 1000)
   }

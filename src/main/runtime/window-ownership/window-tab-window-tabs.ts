@@ -1,4 +1,4 @@
-// What a tab window shows, for its title and the Window menu (T2b): its tabs in strip order and the one in front.
+// What a tab window shows, for its title and the Window menu: its tabs in strip order and the one in front.
 
 import {
   workspaceIdentityOf,

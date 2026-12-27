@@ -73,10 +73,13 @@ export function resolveLegacyRelayCliCaller(
   const db = runtime.getOrchestrationDb()
   const own = (row: DispatchContextRow | undefined) =>
     row?.assignee_handle === handle && samePane(row.assignee_pane_key, paneKey) ? row : undefined
-  const active = own(db.getActiveDispatchForIdentity(handle, paneKey))
+  const active = own(db.dispatchLookup.getActiveDispatchForIdentity(handle, paneKey))
   const replayed =
-    replay && db.getMutationReceipt(replay.fingerprint, replay.requestId)?.state === 'completed'
-  const dispatch = active ?? (replayed ? own(db.getLatestDispatchForTerminal(handle)) : undefined)
+    replay &&
+    db.mutationReceipts.getMutationReceipt(replay.fingerprint, replay.requestId)?.state ===
+      'completed'
+  const dispatch =
+    active ?? (replayed ? own(db.dispatchLookup.getLatestDispatchForTerminal(handle)) : undefined)
   const replayDispatch = replay
     ? own(settledLegacyDispatch(db, handle, paneKey, replay.requestId))
     : undefined
@@ -102,9 +105,9 @@ function settledLegacyDispatch(
   paneKey: string,
   requestId: string
 ): DispatchContextRow | undefined {
-  const adoption = db.getLegacyAdoption()
+  const adoption = db.legacyPrincipals.getLegacyAdoption()
   const principal = adoption
-    ? db.resolveLegacyCompatibilityPrincipalByIdentity({
+    ? db.legacyCandidates.resolveLegacyCompatibilityPrincipalByIdentity({
         runId: adoption.adopted_run_id,
         role: 'worker',
         paneKey
@@ -114,8 +117,8 @@ function settledLegacyDispatch(
   return principal?.status === 'settled' &&
     principal.terminal_handle === handle &&
     principal.dispatch_id &&
-    db.getLegacyOperationReceipt(principal.id, `invocation:${requestId}`)
-    ? db.getDispatchContextById(principal.dispatch_id)
+    db.legacyWorkerCompletions.getLegacyOperationReceipt(principal.id, `invocation:${requestId}`)
+    ? db.dispatches.getDispatchContextById(principal.dispatch_id)
     : undefined
 }
 
@@ -126,19 +129,23 @@ function resolveCoordinatedRun(
   paneKey: string,
   targetId: string
 ): RunRow | undefined {
-  const bound = db.getCurrentRunForPane(paneKey)
+  const bound = db.runs.getCurrentRunForPane(paneKey)
   if (bound) {
     return bound.coordinator_handle === handle ? bound : undefined
   }
-  const adopted = db.getLegacyAdoption()?.adopted_run_id
-  const principal = adopted ? db.getLegacyCoordinatorPrincipal(adopted) : undefined
+  const adopted = db.legacyPrincipals.getLegacyAdoption()?.adopted_run_id
+  const principal = adopted ? db.legacyPrincipals.getLegacyCoordinatorPrincipal(adopted) : undefined
   return adopted &&
     principal?.status === 'committed' &&
     principal.terminal_handle === handle &&
     samePane(principal.pane_key, paneKey) &&
     principalHostTargetId(principal.host_scope) === targetId &&
-    db.resolveLegacyCoordinatorCandidate({ runId: adopted, terminalHandle: handle, paneKey })
-    ? db.getRun(adopted)
+    db.legacyCandidates.resolveLegacyCoordinatorCandidate({
+      runId: adopted,
+      terminalHandle: handle,
+      paneKey
+    })
+    ? db.runs.getRun(adopted)
     : undefined
 }
 
@@ -197,7 +204,7 @@ function isPartyDispatch(
   if (dispatchId === caller.dispatch?.id || dispatchId === caller.replayDispatch?.id) {
     return true
   }
-  const named = db.getDispatchContextById(dispatchId)
+  const named = db.dispatches.getDispatchContextById(dispatchId)
   return Boolean(
     caller.run &&
     named?.run_id === caller.run.id &&
@@ -224,13 +231,13 @@ function isAllowedRecipient(
     return true
   }
   for (const dispatch of [caller.dispatch, caller.replayDispatch]) {
-    const coordinator = dispatch ? db.getRun(dispatch.run_id)?.coordinator_handle : undefined
+    const coordinator = dispatch ? db.runs.getRun(dispatch.run_id)?.coordinator_handle : undefined
     if (
       dispatch &&
       (to === `run:${dispatch.run_id}` ||
         (dispatch.creator_handle && to === dispatch.creator_handle) ||
         (coordinator && to === coordinator) ||
-        db.isLegacyCoordinatorDeliveryTarget(dispatch.run_id, to))
+        db.legacyCandidates.isLegacyCoordinatorDeliveryTarget(dispatch.run_id, to))
     ) {
       return true
     }
@@ -238,7 +245,7 @@ function isAllowedRecipient(
   if (to.startsWith('dispatch:')) {
     return isPartyDispatch(db, caller, to.slice('dispatch:'.length), livePane)
   }
-  const worker = caller.run ? db.getActiveDispatchForIdentity(to) : undefined
+  const worker = caller.run ? db.dispatchLookup.getActiveDispatchForIdentity(to) : undefined
   return Boolean(worker && isPartyDispatch(db, caller, worker.id, livePane))
 }
 
@@ -262,7 +269,7 @@ export function assertLegacyRelayCliScope(
   }
   if (method === 'orchestration.reply') {
     const id = stringParam(params, 'id') ?? ''
-    const original = db.getMessageById(id)
+    const original = db.inbox.getMessageById(id)
     if (!original || (!exactReplay && !ownedAddresses(caller).has(original.to_handle))) {
       throw outside(`message '${id}'`)
     }

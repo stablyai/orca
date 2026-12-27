@@ -1,11 +1,16 @@
 import { withTimeout } from '../../../shared/concurrency/promise-timeout-fallback'
 import type { ManagedProviderProcess } from '../../provider-process/managed-provider-process'
-import { PROVIDER_RELAY_SPAWN_UNPROVEN } from '../protocol/daemon-errors'
+import { ProviderRelayError } from '../protocol/provider-relay-error'
 import type { ProviderRelaySpawnResult } from '../protocol/daemon-provider-relay-protocol'
 import type { ProviderRelay } from './provider-relay'
 import { closeRelayForRemoval } from './provider-relay-close-state'
 
-export function observeProviderRelaySpawn({ child }: ManagedProviderProcess) {
+const SHARED_CONTAINED_AGENTS: ReadonlySet<string> = new Set(['codex-shared'])
+
+export function observeProviderRelaySpawn(
+  { child }: ManagedProviderProcess,
+  ownsJob?: () => Promise<boolean>
+) {
   const failure: { error?: Error & { code?: unknown } } = {}
   const onError = (error: Error & { code?: unknown }): void => void (failure.error ??= error)
   child.on('error', onError)
@@ -24,11 +29,23 @@ export function observeProviderRelaySpawn({ child }: ManagedProviderProcess) {
     child.off('error', onError)
     if (!acceptsWork() || (fenced && (started === false || child.pid === undefined))) {
       if (fenced && !(await closeRelayForRemoval(relay, undefined, false)).closed) {
-        throw new Error(PROVIDER_RELAY_SPAWN_UNPROVEN)
+        throw new ProviderRelayError('relay_spawn_unproven')
       }
       return publish({ refused: 'unavailable' })
     }
     if (child.pid !== undefined) {
+      const agent = relay.info().agent
+      if (
+        agent &&
+        SHARED_CONTAINED_AGENTS.has(agent) &&
+        ownsJob &&
+        (!(await ownsJob()) || !acceptsWork())
+      ) {
+        if (!(await closeRelayForRemoval(relay, undefined, false)).closed) {
+          throw new ProviderRelayError('relay_spawn_unproven')
+        }
+        return publish({ refused: 'unavailable' })
+      }
       return publish({ relayId: relay.relayId, pid: child.pid })
     }
     const { error } = failure

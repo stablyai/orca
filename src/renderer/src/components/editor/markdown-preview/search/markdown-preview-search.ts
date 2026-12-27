@@ -36,7 +36,9 @@ export type MarkdownPreviewSearchInstance = DomTextSearchInstance
 const BLOCK_GROUP_SELECTOR =
   'p, li, h1, h2, h3, h4, h5, h6, pre, blockquote, td, th, dd, dt, figcaption, summary, div'
 
+const PREVIEW_SCOPE: DomTextSearchScope = { matchOptions: { foldFinalSigma: true } }
 const DOCUMENT_ONLY_SCOPE: DomTextSearchScope = {
+  ...PREVIEW_SCOPE,
   rejectElement: (element) =>
     element.closest(
       '.markdown-annotation-controls,[data-orca-export-hide],.code-block-copy-btn,.mermaid-block,.katex-mathml'
@@ -59,7 +61,7 @@ export function applyMarkdownPreviewSearchHighlights(
 ): Range[] {
   const scope: DomTextSearchScope = options.documentOnly
     ? DOCUMENT_ONLY_SCOPE
-    : { blockGroupSelector: BLOCK_GROUP_SELECTOR }
+    : { matchOptions: { foldFinalSigma: true }, blockGroupSelector: BLOCK_GROUP_SELECTOR }
   const ranges = findDomTextSearchRanges(root, query, scope)
   previewHighlights.setMatches(instanceId, ranges)
   return ranges

@@ -57,6 +57,9 @@ export function equalMobileNativeChatRowContent(
     if (key === 'message') {
       return sameMessage(a.message, b.message)
     }
+    if (key === 'turnEffects') {
+      return sameSequence(a.turnEffects, b.turnEffects, sameMessage)
+    }
     if (key === 'workRun') {
       return sameSequence(a.workRun, b.workRun, sameMessage)
     }
