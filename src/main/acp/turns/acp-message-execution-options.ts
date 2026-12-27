@@ -17,10 +17,6 @@ import {
   ompHasUnknownBackgroundWork
 } from '../session/acp-child-relay-open-work'
 import type { AcpStructuredSession } from '../session/acp-structured-session-contract'
-import {
-  neverThrowingStructuredAgentSessionLogger,
-  type StructuredAgentSessionLogger
-} from '../../native-chat/agent-session-wire/host/structured-agent-session-logger'
 import type { AcpListedChatModel } from '../acp-dialects/acp-dialect'
 import { acpEffortOption } from '../options/acp-select-choices'
 import {
@@ -97,11 +93,8 @@ export async function prepareAcpMessageOptions(
   modelCommand?: (value: string) => Promise<void>,
   /** Recycles the child once when a degraded process rejects a model as unknown. */
   staleModel?: AcpStaleModelRecycle,
-  dispatch: {
-    /** Nobody picked options for a chat app's message, so an effort the model lacks is left out. */
-    leavesOutRefusedEffort?: boolean
-    logger?: StructuredAgentSessionLogger
-  } = {}
+  /** Nobody picked options for a chat app's message, so an effort the model lacks is left out. */
+  leavesOutRefusedEffort = false
 ): Promise<{ applied: boolean; confirmedModel?: string }> {
   if (session.turns?.steerCancel.is('recycling')) {
     return { applied: true }
@@ -123,7 +116,7 @@ export async function prepareAcpMessageOptions(
       confirmsListedEffortAtSend(session.spec.agent) &&
       session.options.refusesEffort(value)
     ) {
-      if (dispatch.leavesOutRefusedEffort) {
+      if (leavesOutRefusedEffort) {
         continue
       }
       const detail = `the selected model has no ${value} reasoning effort. Choose another effort and send again`
@@ -213,23 +206,10 @@ export async function prepareAcpMessageOptions(
           : key === 'model' && session.spec.dialect.unknownModelOption?.(error)
             ? agentSessionFailureFact('modelUnavailable', { modelConfirmedGone: true })
             : undefined
-        const refusal = withProviderDiagnostic(
+        throw withProviderDiagnostic(
           new AgentSessionOptionRejectedError(error, 'optionRejected', rejection),
           providerDiagnostic(detail, rejection?.kind === 'modelUnavailable' ? 'log' : 'person')
         )
-        // Dispatch returns only the rejection fact. Its detail is a displayed model name.
-        if (rejection?.kind === 'modelUnavailable' && dispatch.logger) {
-          neverThrowingStructuredAgentSessionLogger(dispatch.logger).warn(
-            'ACP agent rejected the selected model',
-            {
-              scope: 'acp-model-option',
-              sessionId: session.sessionId,
-              agent: session.spec.agent,
-              error: refusal
-            }
-          )
-        }
-        throw refusal
       }
       throw new AgentSessionOptionRejectedError(error)
     }

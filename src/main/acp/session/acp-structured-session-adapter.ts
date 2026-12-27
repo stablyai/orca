@@ -152,7 +152,7 @@ export class AcpStructuredSessionAdapter implements SessionAdapter {
         input.admitFreshInput
           ? this.children.staleModels.forSend(input, fallback, this.deps.freshlyListsModel)
           : undefined,
-        { leavesOutRefusedEffort: input.body.origin === 'connector', logger: this.deps.logger }
+        input.body.origin === 'connector'
       )
       if (!prepared.applied) {
         return rejectedAcpDispatch(session)
