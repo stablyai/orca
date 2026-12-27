@@ -30,7 +30,7 @@ const BOLD = new RegExp(
 // and end with a letter or digit, so quoted globs (`"*.ts" or "test*"`) stay text. An address is matched
 // first and whole, so nothing inside it is read as italics; nor is a bracketed file name (`src/[_draft_].ts`).
 const PUNCTUATED_ITALIC = new RegExp(
-  String.raw`:\/\/(?:[^\s<>"“”„«»「」『』《》【】（），。、；！？…—–]|[—–](?![*_]))*|(?<=^|[\s(["'“‘«„—–…（「『《【，。、：；！？])([*_])(?<![\w\\/][[(][*_])(?=[\p{L}\p{N}])((?:(?!\1)[^"“”„'‘’«»「」『』《》]|(?<=\p{L})['’](?=\p{L})|(?=\1)(?<=[\p{L}\p{N}])_(?=[\p{L}\p{N}]))+)(?<=[\p{L}\p{N}])\1(?=$|[\s)\]"'”’»“—–\-.,!?:;…）」』》】，。、：；！？])`,
+  String.raw`:\/\/(?:[^\s<>"\u201C\u201D\u201E\u00AB\u00BB\u300C\u300D\u300E\u300F\u300A\u300B\u3010\u3011\uFF08\uFF09\uFF0C\u3002\u3001\uFF1B\uFF01\uFF1F\u2026\u2014\u2013]|[\u2014\u2013](?![*_]))*|(?<=^|[\s(["'\u201C\u2018\u00AB\u201E\u2014\u2013\u2026\uFF08\u300C\u300E\u300A\u3010\uFF0C\u3002\u3001\uFF1A\uFF1B\uFF01\uFF1F])([*_])(?<![\w\\/][[(][*_])(?=[\p{L}\p{N}])((?:(?!\1)[^"\u201C\u201D\u201E'\u2018\u2019\u00AB\u00BB\u300C\u300D\u300E\u300F\u300A\u300B]|(?<=\p{L})['\u2019](?=\p{L})|(?=\1)(?<=[\p{L}\p{N}])_(?=[\p{L}\p{N}]))+)(?<=[\p{L}\p{N}])\1(?=$|[\s)\]"'\u201D\u2019\u00BB\u201C\u2014\u2013\-.,!?:;\u2026\uFF09\u300D\u300F\u300B\u3011\uFF0C\u3002\u3001\uFF1A\uFF1B\uFF01\uFF1F])`,
   'gu'
 )
 
