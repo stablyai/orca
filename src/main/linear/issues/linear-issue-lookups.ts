@@ -193,6 +193,11 @@ export async function searchIssues(
   attributeFilter?: LinearIssueAttributeFilter
 ): Promise<LinearIssue[]> {
   const filter = buildLinearListIssueFilter({ filter: 'all', attributeFilter })
+  if (filter && workspaceId === 'all') {
+    throw new Error(
+      'Linear attribute filters require a concrete workspace; "all" workspaces is not supported.'
+    )
+  }
   const entries = await getClients(workspaceId)
   if (entries.length === 0) {
     return []
