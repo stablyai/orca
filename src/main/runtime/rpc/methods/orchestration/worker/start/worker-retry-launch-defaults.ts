@@ -8,6 +8,7 @@ import { getRemoteRunLink } from '../../../../../orchestration/db/remote-owned/r
 import { remoteServerName } from '../../../../../orchestration/federation/remote-owned/remote-owned-reads'
 import { OrchestrationError } from '../../../../../orchestration/orchestration-error'
 import {
+  hadCopilotContextForFreshStart,
   parseRetriedWorkerLaunchOptions,
   type RecordedWorkerLaunchOptions
 } from './launch/recorded-worker-launch-options'
@@ -106,7 +107,11 @@ export async function withRetryWorkerLaunchDefaults<
   }
   const agent = params.agent ?? prior.agent
   const sameAgent = matchesRetriedAgent(runtime, Boolean(params.on), agent, prior)
-  if (sameAgent && prior.hadCopilotContext && !params.copilotContext) {
+  if (
+    sameAgent &&
+    !params.copilotContext &&
+    hadCopilotContextForFreshStart(db, priorWorker, prior)
+  ) {
     warn?.(
       'This fresh retry uses the saved Copilot context. Repeat --extra-agent-args with --context to override it.'
     )

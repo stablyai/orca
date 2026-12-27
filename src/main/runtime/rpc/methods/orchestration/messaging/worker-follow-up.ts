@@ -42,7 +42,7 @@ export type WorkerFollowUpPlan =
 
 export type WorkerFollowUpOutcome =
   | { kind: 'steer'; dispatchId: string }
-  | { kind: 'started'; receipt: Record<string, unknown> }
+  | { kind: 'started'; receipt: Record<string, unknown>; contextWarning?: string }
 
 export type FollowUpContext = Pick<
   RpcContext,
@@ -167,14 +167,14 @@ export async function startWorkerFollowUp(args: {
       db.terminalArchives.retainWorkerTerminalResource(started.dispatchId, keptOpen)
     }
   }
+  const contextWarning =
+    started.delivery === 'started_fresh' && hadCopilotContext
+      ? 'This fresh follow-up uses the saved Copilot context. The previous worker’s context override does not carry over.'
+      : undefined
   return {
     kind: 'started',
-    receipt: withWorkerStartWarning(
-      started,
-      started.delivery === 'started_fresh' && hadCopilotContext
-        ? 'This fresh follow-up uses the saved Copilot context. The previous worker’s context override does not carry over.'
-        : undefined
-    )
+    receipt: withWorkerStartWarning(started, contextWarning),
+    contextWarning: args.takesMailOf ? contextWarning : undefined
   }
 }
 

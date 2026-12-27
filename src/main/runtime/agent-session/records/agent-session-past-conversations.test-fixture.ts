@@ -14,6 +14,7 @@ export const NOW = 1_700_000_000_000
 export const HOMES = {
   claude: { variable: 'CLAUDE_CONFIG_DIR', path: '/home/dev/.claude-work' },
   codex: { variable: 'CODEX_HOME', path: '/home/dev/.codex-work' },
+  copilot: { variable: 'COPILOT_HOME', path: '/home/dev/.copilot-work' },
   gemini: { variable: 'GEMINI_CLI_HOME', path: '/home/dev/.gemini-work' },
   pi: { variable: 'PI_CODING_AGENT_DIR', path: '/home/dev/.pi-work' }
 } as const

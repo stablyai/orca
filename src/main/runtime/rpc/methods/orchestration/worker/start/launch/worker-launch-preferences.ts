@@ -22,7 +22,7 @@ export type OrchestrationWorkerLaunchSelection = {
 export type OrchestrationWorkerLaunchReceipt = {
   requested: OrchestrationWorkerLaunchSelection
   effective: (OrchestrationWorkerLaunchSelection & { savedArguments?: string[] }) | null
-  /** Where a reused worker's model and effort were read; absent for a launch and on older hosts. */
+  /** Where a reused worker's launch settings were read; absent for a launch and on older hosts. */
   effectiveSource?: 'session' | 'unavailable'
 }
 
@@ -68,10 +68,14 @@ export function reusedWorkerLaunchReceipt(
     ? structuredWorkerSession({ sessionId: party.orcaSessionId })
     : undefined
   const running = session?.kind === 'here' ? session.record : undefined
+  const agent = receipt.effective?.agent ?? (isTuiAgent(liveAgent) ? liveAgent : null)
   return {
     ...receipt,
     effective: {
-      agent: receipt.effective?.agent ?? (isTuiAgent(liveAgent) ? liveAgent : null),
+      agent,
+      ...(agent === 'copilot' && running?.provider === 'copilot' && running.copilotContext
+        ? { copilotContext: running.copilotContext }
+        : {}),
       model: running?.options?.model ?? null,
       effort: running?.options?.effort ?? null
     },

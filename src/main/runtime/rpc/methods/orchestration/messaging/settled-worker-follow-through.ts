@@ -166,7 +166,12 @@ async function continueUnreadMail(
       worker?.last_error ?? worker?.state ?? 'unknown'
     )
   }
-  passHeldWorkerMail(runtime, db, followUpId)
+  passHeldWorkerMail(
+    runtime,
+    db,
+    followUpId,
+    outcome?.kind === 'started' ? outcome.contextWarning : undefined
+  )
 }
 
 /** Whether a follow-up took over its worker: ready or already reported, failed, or still starting. */
@@ -186,7 +191,8 @@ function custodyOf(
 export function passHeldWorkerMail(
   runtime: OrcaRuntimeService,
   db: OrchestrationDb,
-  followUpId: string
+  followUpId: string,
+  contextWarning?: string
 ): void {
   // The follow-up's claim and the moves below re-address mail a chat may still hold as a card: the
   // lineage's mailboxes are the only ones whose cards can go stale.
@@ -203,7 +209,9 @@ export function passHeldWorkerMail(
   if (custody === 'starting') {
     runtime.withdrawStaleChatMail(lineageMailboxes)
     // A start still waiting on its agent settles later, in the background: pass the mail on then.
-    afterWorkerStartWait(followUpId, 'held-mail', () => passHeldWorkerMail(runtime, db, followUpId))
+    afterWorkerStartWait(followUpId, 'held-mail', () =>
+      passHeldWorkerMail(runtime, db, followUpId, contextWarning)
+    )
     return
   }
   const worker = db.workerDispatches.getWorkerDispatch(followUpId)
@@ -246,6 +254,25 @@ export function passHeldWorkerMail(
   }
   if (custody === 'reported') {
     continueUnreadWorkerMail(runtime, db, followUpId)
+  }
+  const dispatch =
+    contextWarning &&
+    (custody !== 'failed' || worker?.state === 'start_unknown') &&
+    db.dispatches.getDispatchContextById(followUpId)
+  if (dispatch) {
+    escalateWorkerFailure(
+      db,
+      dispatch,
+      {
+        notice: true,
+        id: `msg_followup_context_${followUpId}`,
+        from: `dispatch:${followUpId}`,
+        mailbox: () => dispatchReportMailbox(db, dispatch),
+        describe: () => ({ subject: 'Copilot follow-up context', body: contextWarning }),
+        payload: { dispatchId: followUpId }
+      },
+      (handle, type) => runtime.notifyMessageArrived(handle, type)
+    )
   }
 }
 

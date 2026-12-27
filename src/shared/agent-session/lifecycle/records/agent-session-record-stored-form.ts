@@ -101,6 +101,7 @@ export function decodePersistedAgentSessionRecord<L extends PersistedAgentSessio
     lastTurn,
     instructionsKey,
     openedInstructionsKey,
+    copilotContext,
     botContextKeys: rawContextKeys,
     pastConversations: _savedInOwnRows,
     asyncQuestionsSkippedThrough: skipped,
@@ -112,11 +113,16 @@ export function decodePersistedAgentSessionRecord<L extends PersistedAgentSessio
     typeof reopenedAt === 'number' && Number.isFinite(reopenedAt) && reopenedAt > 0
   const validKey = isKey(instructionsKey)
   const validOpenedKey = isKey(openedInstructionsKey)
+  // Only founding sets a tier. Older writers kept it even across a switch away and back.
+  const staleTier =
+    copilotContext !== undefined &&
+    (record.provider !== 'copilot' || record.providerSwitchedAtFence !== undefined)
   const botContextKeys = decodeBotContextKeys(rawContextKeys)
   const lease = normalizeLegacyHandoffLease(record.lease)
   return {
     record: {
       ...rest,
+      ...(copilotContext && !staleTier ? { copilotContext } : {}),
       ...(validSleep ? { sleptAt } : {}),
       ...(validReopen ? { reopenedAt } : {}),
       ...(validKey ? { instructionsKey } : {}),
@@ -128,6 +134,7 @@ export function decodePersistedAgentSessionRecord<L extends PersistedAgentSessio
       lease: { ...lease, deathEvidence: decodeDeathEvidence(lease.deathEvidence) }
     },
     normalized:
+      staleTier ||
       leaseCarriesLegacyHandoffValues(record.lease) ||
       (sleptAt !== undefined && !validSleep) ||
       (reopenedAt !== undefined && !validReopen) ||

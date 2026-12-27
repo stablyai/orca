@@ -2,6 +2,13 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import { setStructuredAgentSessionHost } from '../../../../../native-chat/agent-session-wire/host/structured-agent-session-registry'
 import type { QueuedMessageTestRig } from '../../../../../native-chat/agent-session-wire/host/testing/structured-agent-session-queued-message-rig.test-fixture'
 import { createRootDispatch } from '../../../../orchestration/db/root-dispatch-test-fixture'
+import { getFollowUpDispatch } from '../../../../orchestration/db/dispatch-context/worker-follow-up-lineage'
+import {
+  createWorkerReleaseFixture,
+  deferred,
+  isStartReceipt
+} from '../worker/release/worker-release.test-fixture'
+import { afterWorkerStartWait } from '../worker/start/readiness/worker-start-waits'
 import { observeWorkerEnd } from '../../../../orchestration/workers/lifecycle/worker-exit-observation'
 import { reportFailedWorkerStart } from '../../../../orchestration/workers/turn-stops/failed-worker-start-report'
 import {
@@ -46,7 +53,7 @@ describe('worker-mail silent-drop delivery guarantees', () => {
     return dispatch
   }
   const queueMail = (
-    s: Setup,
+    s: Pick<Setup, 'db' | 'activeRunId'>,
     id: string,
     subject: string,
     type: 'status' | 'heartbeat' | 'handoff' | 'question' = 'status',
@@ -82,6 +89,306 @@ describe('worker-mail silent-drop delivery guarantees', () => {
     needle: string,
     subject = 'Queued mail has not reached the worker'
   ) => bouncesFor(s, subject).some((m) => m.body.includes(needle))
+  type WorkerFixture = ReturnType<typeof createWorkerReleaseFixture>
+  const failStart = ({ runtime }: WorkerFixture, failedStage?: string) => {
+    if (failedStage === 'terminal_create') {
+      vi.mocked(runtime.parts.launches.createTerminal).mockRejectedValueOnce(
+        new Error('No terminal')
+      )
+    } else if (failedStage === 'agent_readiness') {
+      vi.mocked(runtime.parts.input.waitForTerminal).mockResolvedValueOnce({
+        handle: 'term_worker',
+        condition: 'tui-idle',
+        satisfied: false,
+        status: 'exited',
+        exitCode: 1
+      })
+    } else if (failedStage === 'dispatch_input') {
+      vi.mocked(runtime.parts.input.sendTerminalAgentPrompt).mockRejectedValueOnce(
+        new Error('Brief refused')
+      )
+    }
+  }
+  const startCopilot = async (fixture: WorkerFixture, tier?: string) => {
+    const { runtime, call } = fixture
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: terminal preflight only reads settings here.
+    vi.spyOn(runtime.parts.host, 'requireStore').mockReturnValue({
+      getSettings: () => ({ agentDefaultSurface: 'terminal' })
+    } as never)
+    vi.spyOn(runtime.parts.catalog, 'resolveTerminalWorkspaceLaunchScope').mockResolvedValue({
+      id: 'repo::worktree',
+      path: '/worktree',
+      repo: null,
+      folderWorkspace: null,
+      connectionId: null
+    })
+    const started = await call('orchestration.workerStart', {
+      spec: 'Original task',
+      from: 'term_coord',
+      agent: 'copilot',
+      copilotContext: tier
+    })
+    if (!isStartReceipt(started)) {
+      throw new Error('Expected a Copilot worker receipt')
+    }
+    vi.mocked(runtime.parts.agents.isTerminalRunningAgent).mockResolvedValue(false)
+    const { dispatchId } = started
+    const sendAgain = () =>
+      call('orchestration.send', {
+        from: 'term_coord',
+        to: `dispatch:${dispatchId}`,
+        subject: 'Continue',
+        body: 'Continue the work'
+      })
+    return { ...started, sendAgain }
+  }
+
+  it.each([
+    { end: 'terminal_create' },
+    { end: 'agent_readiness' },
+    { end: 'dispatch_input' },
+    { end: 'crashed' },
+    { end: 'crashed', retry: true },
+    { end: 'stopped', retry: true },
+    { end: 'crashed', retry: true, omit: true }
+  ])(
+    'remembers the original Copilot context after $end (retry $retry, omitted $omit)',
+    async ({ end, retry, omit }) => {
+      const fixture = createWorkerReleaseFixture()
+      const { db, runtime } = fixture
+      try {
+        failStart(fixture, end)
+        const { dispatchId, state, sendAgain } = await startCopilot(
+          fixture,
+          omit ? undefined : 'long_context'
+        )
+        if (end === 'crashed') {
+          expect(state).toBe('ready')
+          db.dispatchCompletion.failDispatch(dispatchId, 'crash', { workerProcessExited: true })
+        } else if (end === 'stopped') {
+          db.workerStops.beginWorkerStop(dispatchId, runtime.getRuntimeId())
+          db.workerStops.settleWorkerStop(dispatchId)
+        } else {
+          expect(db.workerDispatches.getWorkerDispatch(dispatchId)).toMatchObject({
+            state: 'failed',
+            stage: end
+          })
+        }
+        if (retry) {
+          failStart(fixture, 'dispatch_input')
+          const failure = await sendAgain()
+          expect(failure).toMatchObject({ state: 'failed', stage: 'dispatch_input' })
+          if (omit) {
+            expect(failure).not.toHaveProperty('warning')
+          } else {
+            expect(failure).toHaveProperty('warning', expect.any(String))
+          }
+        }
+        const receipt = await sendAgain()
+        expect(receipt).toMatchObject({ state: 'ready', delivery: 'started_fresh' })
+        if (omit) {
+          expect(receipt).not.toHaveProperty('warning')
+        } else {
+          expect(receipt).toMatchObject({ warning: expect.any(String) })
+        }
+      } finally {
+        db.close()
+      }
+    }
+  )
+
+  it.each([
+    { stage: 'terminal_create' },
+    { stage: 'agent_readiness' },
+    { stage: 'dispatch_input' },
+    { stage: 'pending_exit' },
+    { stage: 'pending_stop' },
+    { stage: 'pending_stop', send: true },
+    { stage: 'pending_stop', omit: true }
+  ])(
+    'warns on fresh send and recovery after $stage (send $send, omitted $omit)',
+    async ({ stage, send, omit }) => {
+      const fixture = createWorkerReleaseFixture()
+      const { db, runtime, activeRunId, call } = fixture
+      try {
+        const { dispatchId, sendAgain } = await startCopilot(
+          fixture,
+          omit ? undefined : 'long_context'
+        )
+        db.workerReports.settleWorkerReport({
+          taskId: db.dispatches.getDispatchContextById(dispatchId)!.task_id,
+          dispatchId,
+          outcome: 'succeeded',
+          result: 'done'
+        })
+        const pending = stage.startsWith('pending') ? deferred<never>() : null
+        if (pending) {
+          vi.mocked(runtime.parts.input.waitForTerminal)
+            .mockRejectedValueOnce(new Error('timeout'))
+            .mockReturnValueOnce(pending.promise)
+        } else {
+          failStart(fixture, stage)
+        }
+        const first = await sendAgain()
+        const followUp = getFollowUpDispatch(db, dispatchId)!
+        expect(first).toMatchObject({
+          delivery: 'started_fresh',
+          state: pending ? 'starting' : 'failed',
+          stage: pending ? 'awaiting_agent' : stage
+        })
+        if (pending) {
+          const ended = new Promise<void>((resolve) =>
+            afterWorkerStartWait(followUp.id, 'test', resolve)
+          )
+          if (stage === 'pending_stop') {
+            db.workerStops.beginWorkerStop(followUp.id, runtime.getRuntimeId())
+            db.workerStops.settleWorkerStop(followUp.id)
+          }
+          pending.reject(new Error('terminal_exited'))
+          await ended
+          expect(db.workerDispatches.getWorkerDispatch(followUp.id)?.state).toBe(
+            stage === 'pending_stop' ? 'stopped' : 'failed'
+          )
+        }
+        const retry = send
+          ? await sendAgain()
+          : await call('orchestration.workerStart', {
+              from: 'term_coord',
+              task: followUp.task_id,
+              retryOf: followUp.id
+            })
+        expect(retry).toMatchObject({ state: 'ready' })
+        expect(retry).not.toHaveProperty('launch.requested.copilotContext')
+        for (const receipt of [first, retry]) {
+          if (omit) {
+            expect(receipt).not.toHaveProperty('warning')
+          } else {
+            expect.soft(receipt).toHaveProperty('warning', expect.any(String))
+          }
+        }
+        expect(
+          db.inbox.getAllMessages(`run:${activeRunId}`).filter((m) => m.type === 'status')
+        ).toHaveLength(0)
+      } finally {
+        db.close()
+      }
+    }
+  )
+
+  it.each([
+    { tier: undefined },
+    { tier: 'long_context', unknown: true },
+    { tier: 'long_context', unknown: true, direct: true },
+    { tier: 'long_context' },
+    { tier: 'long_context', failedStage: 'terminal_create' },
+    { tier: 'long_context', failedStage: 'agent_readiness' },
+    { tier: 'long_context', failedStage: 'dispatch_input' },
+    { tier: 'long_context', failedStage: 'terminal_create', direct: true, crashAfterReady: true },
+    { tier: 'long_context', failedStage: 'agent_readiness', direct: true },
+    { tier: 'long_context', failedStage: 'dispatch_input', direct: true }
+  ])(
+    'continues unread mail once and reports only a lost Copilot context ($tier, failed $failedStage, direct $direct, uncertain $unknown)',
+    async ({ tier, failedStage, direct, unknown, crashAfterReady }) => {
+      const fixture = createWorkerReleaseFixture()
+      const { db, runtime, activeRunId } = fixture
+      try {
+        const { dispatchId, state, sendAgain } = await startCopilot(fixture, tier)
+        expect(state).toBe('ready')
+        const queued = queueMail(fixture, dispatchId, 'Continue this work')
+        const finish = (id: string) =>
+          db.workerReports.settleWorkerReport({
+            taskId: db.dispatches.getDispatchContextById(id)!.task_id,
+            dispatchId: id,
+            outcome: 'succeeded',
+            result: 'done'
+          })
+        finish(dispatchId)
+        failStart(fixture, failedStage)
+        // Losing the coordinator wake must not lose the notice or reopen settled mail.
+        vi.mocked(runtime.parts.mail.notifyMessageArrived).mockImplementation((handle, type) => {
+          if (handle === `run:${activeRunId}` && type === 'status') {
+            throw new Error('Coordinator offline')
+          }
+        })
+        const notices = () =>
+          db.inbox.getAllMessages(`run:${activeRunId}`).filter((m) => m.type === 'status')
+        const resume = async (id: string) => {
+          continueAllUnreadWorkerMail(runtime, db)
+          await vi.waitFor(() =>
+            expect(db.dispatches.getDispatchContextById(id)?.follow_up_mail_at).toBeNull()
+          )
+          return getFollowUpDispatch(db, id)!
+        }
+        if (unknown) {
+          vi.mocked(runtime.parts.input.sendTerminalAgentPrompt).mockRejectedValueOnce(
+            Object.assign(new Error('Delivery unknown'), { code: 'operation_unknown' })
+          )
+          if (direct) {
+            expect(await sendAgain()).toMatchObject({
+              state: 'outcome_unknown',
+              warning: expect.any(String)
+            })
+          } else {
+            await resume(dispatchId)
+          }
+          const attempt = getFollowUpDispatch(db, dispatchId)!
+          expect(db.workerDispatches.getWorkerDispatch(attempt.id)?.state).toBe('start_unknown')
+          expect(db.inbox.getMessageById(queued.id)).toMatchObject({
+            to_handle: `dispatch:${attempt.id}`,
+            read: 0
+          })
+          expect(notices()).toHaveLength(direct ? 0 : 1)
+          return
+        }
+        let next = await resume(dispatchId)
+        if (failedStage) {
+          expect(db.workerDispatches.getWorkerDispatch(next.id)).toMatchObject({
+            state: 'failed',
+            stage: failedStage
+          })
+          expect(db.inbox.getMessageById(queued.id)).toMatchObject({
+            to_handle: `dispatch:${next.id}`,
+            read: 0
+          })
+          expect(notices()).toHaveLength(0)
+          if (direct) {
+            expect(await sendAgain()).toMatchObject({
+              state: 'ready',
+              delivery: 'started_fresh',
+              warning: expect.any(String)
+            })
+            next = getFollowUpDispatch(db, next.id)!
+          } else {
+            next = await resume(next.id)
+          }
+        }
+        expect(db.workerDispatches.getWorkerDispatch(next.id)?.state).toBe('ready')
+        expect(db.inbox.getMessageById(queued.id)).toMatchObject({
+          to_handle: `dispatch:${next.id}`,
+          read: 0
+        })
+        continueAllUnreadWorkerMail(runtime, db)
+        expect(notices()).toHaveLength(tier && !direct ? 1 : 0)
+        if (tier && !direct) {
+          expect(notices()[0].from_handle).toBe(`dispatch:${next.id}`)
+          expect(JSON.parse(notices()[0].payload!)).toEqual({ dispatchId: next.id })
+        }
+        if (direct) {
+          db.inbox.markAsRead([queued.id], { kind: 'orca' })
+          if (crashAfterReady) {
+            db.dispatchCompletion.failDispatch(next.id, 'crash', { workerProcessExited: true })
+          } else {
+            finish(next.id)
+          }
+          const later = await sendAgain()
+          expect(later).toMatchObject({ state: 'ready', delivery: 'started_fresh' })
+          expect(later).not.toHaveProperty('warning')
+        }
+      } finally {
+        db.close()
+      }
+    }
+  )
   it('refuses not-read/unreachable targets, allows relayed peer replies, and queues transient holds', async () => {
     const s = harness.setup()
     const notRead = s.db.dispatches.createDispatchContext({

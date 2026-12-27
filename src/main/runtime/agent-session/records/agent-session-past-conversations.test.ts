@@ -143,6 +143,45 @@ const opened = (...ids: string[]) =>
   listed(...ids.map(claudeRow)).map((row) => `${row.sessionId}:${row.structuredSession?.sessionId}`)
 
 describe('past conversations of a chat', () => {
+  it('keeps a provider switch made by an older writer that carried the Copilot tier', async () => {
+    const store = await storeOf(
+      releasedChat('worker-chat', 'copilot', ['cp-1'], { copilotContext: 'long_context' }),
+      releasedChat('switched-back', 'copilot', ['cp-2'], { providerSwitchedAtFence: 2 }),
+      releasedChat('bad-tier', 'codex', [])
+    )
+    await switchTo(store, 'worker-chat', 'codex')
+    await closeTestAgentSessionRecordStores()
+    // Older writers spread the unknown field into the switched record.
+    await withTestAgentSessionDatabase(dir, (db) => {
+      const setTier = db.prepare(
+        "UPDATE agent_session_records SET record_json = json_set(record_json, '$.copilotContext', ?) WHERE session_id = ?"
+      )
+      setTier.run('long_context', 'worker-chat')
+      setTier.run('long_context', 'switched-back')
+      setTier.run('--yolo', 'bad-tier')
+    })
+    const upgraded = await openStore()
+    expect(upgraded.isSessionUnreadable('bad-tier')).toBe(true)
+    expect(upgraded.requireWritableRecord('switched-back')).not.toHaveProperty('copilotContext')
+    const record = upgraded.requireWritableRecord('worker-chat')
+    expect(record.provider).toBe('codex')
+    expect(record.pastConversations).toEqual([{ provider: 'copilot', nativeId: 'cp-1' }])
+    expect(record).not.toHaveProperty('copilotContext')
+    await upgraded.updateRecord('worker-chat', {
+      kind: 'commit-provider-switch',
+      commit: {
+        provider: 'copilot',
+        accountHome: HOMES.copilot,
+        restorePrevious: true,
+        now: NOW + 1
+      }
+    })
+    const restored = (await restarted()).requireWritableRecord('worker-chat')
+    expect(restored.provider).toBe('copilot')
+    expect(restored.providerHandleChain.at(-1)?.handle.nativeId).toBe('cp-1')
+    expect(restored).not.toHaveProperty('copilotContext')
+  })
+
   it('keeps the Copilot worker tier after clear and restart, while using current deny rules', async () => {
     const store = await openStore()
     const params = hostTestAttachParams(null, {

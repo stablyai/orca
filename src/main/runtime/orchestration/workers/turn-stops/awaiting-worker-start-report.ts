@@ -1,11 +1,11 @@
-import type { RuntimeTerminalWaitBlockedReason } from '../../../../../shared/terminal/runtime/runtime-terminal-contracts'
+import type {
+  RuntimeTerminalRowMetadata,
+  RuntimeTerminalWaitBlockedReason
+} from '../../../../../shared/terminal/runtime/runtime-terminal-contracts'
 import type { OrcaRuntimeService } from '../../../orca-runtime'
 import type { OrchestrationDb } from '../../db/orchestration-db'
 import type { WorkerDispatchRow } from '../../db/orchestration-records'
-import {
-  buildSoftWrappedLogicalLines,
-  redactWorkerTerminalView
-} from '../../terminal-authority/views/worker-terminal-redaction'
+import { redactWorkerTerminalView } from '../../terminal-authority/views/worker-terminal-redaction'
 import { observeWorker } from './worker-presence-report'
 import {
   chatStartBeforeBrief,
@@ -39,7 +39,80 @@ const BLOCKED_SCREENS: Record<RuntimeTerminalWaitBlockedReason, string> = {
   'agent-unexpected-composer-text': 'unexpected text in its composer'
 }
 
-const COPILOT_CONTEXT_ARG = /--context['"]?(?:\s+|=)['"]?(?:default|long_context)\b/
+// Diagnostics name Copilot too. Look for an argument or a flag before treating one as another echo.
+const COPILOT_LAUNCH =
+  /(?:['"]copilot(?:\.exe)?['"]|(?<!['"])\bcopilot(?:\.exe)?['"]?)\s+(?:['"]|--)|['"]--|--context|--secret-env-vars\b/i
+
+// A cut-off command can lose even the space before the first operand at a wrap.
+const COPILOT_COMMAND_PREFIX = /(?:^|[>$%#]\s*)copilot(?!\s*:)|[/\\]copilot(?:\.exe)?[ \t]+\S/i
+
+function hasCopilotLaunch(rows: string[]): boolean {
+  return COPILOT_LAUNCH.test(rows.join('')) || COPILOT_LAUNCH.test(rows.join('\n'))
+}
+
+// Orca quotes each argument and inserts the pair last, or immediately before the quoted --.
+function afterCopilotLaunch(rows: string[], metadata?: RuntimeTerminalRowMetadata[]): number {
+  let prefix = ''
+  const start =
+    rows.findIndex((row) => {
+      prefix += row
+      return /(['"])--context\1\s*\1(?:default|long_context)\1\s*$/.test(prefix)
+    }) + 1
+  if (!start || metadata?.[start]?.wrapped || /['"]--['"]/.test(prefix)) {
+    return rows.length
+  }
+  const rest = rows.slice(start)
+  const continuation = /^\s*(?:-|['"](?!copilot['"]\s))/i.test(rest.join(''))
+  return continuation || hasCopilotLaunch(rest) ? rows.length : start
+}
+
+// Match whole diagnostic lines. A generic "error:" prefix can also precede a copied command.
+function isCopilotDiagnostic(line: string): boolean {
+  const message = line.replace(/^(?:copilot\s*:\s*)?(?:error:\s*)?/i, '')
+  const context = /^--context (?:default|long_context) (.+)$/.exec(message)
+  if (context) {
+    return (
+      /^requires Copilot (?:Pro\+?|Business|Enterprise)[.!]?$/.test(context[1]) ||
+      /^is (?:not supported|unsupported|invalid)(?: (?:by|for) (?:this model|[a-z][a-z.-]*-\d[\d.]*(?:-mini|-nano|-pro|-codex)?))?[.!]?$/.test(
+        context[1]
+      )
+    )
+  }
+  return (
+    /^(?:the term )?(['"`]?)copilot\1 is not recognized(?: as (?:the|a) name of a cmdlet(?:, function, script file, or (?:operable|executable) program)?)?\.?$/i.test(
+      message
+    ) ||
+    /^option ['"]--context <[a-z-]+>['"] argument ['"](?:default|long_context)['"] is invalid(?:\. Allowed choices are (?:default|long_context)(?:, (?:default|long_context))*)?\.?$/i.test(
+      message
+    ) ||
+    /^(?:unknown|unrecognized|invalid) option (?:['"]--[a-z0-9-]+['"]|--context)$/i.test(message) ||
+    /^option ['"]--[a-z-]+(?: (?:[a-z]|<[a-z-]+>))?['"] cannot be used with option ['"]--[a-z-]+['"]$/.test(
+      message
+    ) ||
+    /^model [a-z][a-z.-]*-\d[\w.-]* does not support --context (?:default|long_context)[.!]?$/.test(
+      message
+    ) ||
+    /^(?:ready|(?:please )?sign in with \/login(?: to use (?:GitHub )?Copilot)?|(?:later: )?copilot --continue)[.!]?$/i.test(
+      message
+    )
+  )
+}
+
+// With partial wrap metadata, try the longest complete diagnostic within the 15-row screen.
+function copilotDiagnostics(rows: string[], outputStart: number): string | undefined {
+  const diagnostics: string[] = []
+  for (let start = 0; start < rows.length; start++) {
+    for (let end = rows.length; end > start; end--) {
+      const line = rows.slice(start, end).join('').trim()
+      if (isCopilotDiagnostic(line) || (start >= outputStart && end === start + 1 && line)) {
+        diagnostics.push(line)
+        start = end - 1
+        break
+      }
+    }
+  }
+  return diagnostics.join('\n') || undefined
+}
 
 /** The worker's last screen lines for a report, with any capability redacted; undefined when unreadable. */
 export function readWorkerStartScreen(
@@ -52,28 +125,15 @@ export function readWorkerStartScreen(
     .then((view) => {
       const { tail, draft } = redactWorkerTerminalView(view)
       if (redactCopilotEcho) {
-        for (const line of buildSoftWrappedLogicalLines(tail, view.tailRows)) {
-          if (COPILOT_CONTEXT_ARG.test(line.text)) {
-            if (!view.tailRows || view.tailRows.length !== tail.length) {
-              return undefined
-            }
-            // Unmarked wraps can leave saved arguments on rows before the flag.
-            tail.fill('', line.startRow === line.endRow ? 0 : line.startRow, line.endRow + 1)
-          }
+        const rows = tail.map((row, i) => (view.tailRows?.[i]?.trailingSpaces ? `${row} ` : row))
+        if (hasCopilotLaunch(rows) || COPILOT_COMMAND_PREFIX.test(rows.join(''))) {
+          return copilotDiagnostics(rows, afterCopilotLaunch(rows, view.tailRows))
         }
-        // Check each possible end of an unmarked echo before joining the next diagnostic.
-        let joined = ''
-        for (const row of tail) {
-          // Terminal rows may omit the space between the flag and its value.
-          if (/--context['"]?$/.test(joined) && !/^(?:=|['"]\s)/.test(row)) {
-            joined += ' '
-          }
-          joined += row
-          if (COPILOT_CONTEXT_ARG.test(joined)) {
-            return undefined
-          }
-        }
-        if (draft && COPILOT_CONTEXT_ARG.test(draft)) {
+        if (
+          draft &&
+          (COPILOT_LAUNCH.test(draft) || COPILOT_COMMAND_PREFIX.test(draft)) &&
+          !isCopilotDiagnostic(draft)
+        ) {
           return tail.join('\n')
         }
       }

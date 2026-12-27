@@ -23,6 +23,7 @@ import {
 } from '../../../../../orchestration/terminal-authority/structured-sessions/structured-worker-authority'
 import { refuseUnsettledWorkerTerminalRelease } from '../../../../../orchestration/db/worker-terminal/worker-terminal-transfer'
 import { earlierWork, parseStartOptions } from './worker-earlier-work'
+import { hadCopilotContextForFreshStart } from '../start/launch/recorded-worker-launch-options'
 import {
   reopenWorkerChat,
   reopenWorkerTerminal,
@@ -89,6 +90,7 @@ export async function chooseWorkerFollowUpPlacement(
     )
   }
   const options = parseStartOptions(worker.start_options)
+  options.hadCopilotContext = hadCopilotContextForFreshStart(db, worker, options)
   const resource = found && (releaseInProgress(found) ? await settledRelease(db, found) : found)
   assertWorkerFollowUpUnclaimed(db, latest.id)
   if (resource && chat) {

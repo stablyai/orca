@@ -77,7 +77,7 @@ it.each<Case>([
     expected: 'ask'
   },
   {
-    name: 'a fresh Copilot follow-up that warns about the lost tier and keeps Ask',
+    name: 'a refused fresh Copilot follow-up keeps Ask and warns about the context reset',
     worker: 'copilot',
     copilotContext: 'long_context',
     saved: 'ask',
@@ -446,7 +446,7 @@ it.each<Case>([
       })
       if (scenario.copilotContext && followUp.kind === 'started') {
         expect(followUp.receipt.launch).not.toHaveProperty('requested.copilotContext')
-        expect(followUp.receipt.warning).toEqual(expect.any(String))
+        expect(followUp.receipt).toMatchObject({ state: 'failed', warning: expect.any(String) })
       }
     }
     const again =

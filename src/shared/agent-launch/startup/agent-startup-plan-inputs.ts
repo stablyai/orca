@@ -10,7 +10,12 @@ import {
   tokenizeStartupCommand,
   type AgentStartupShell
 } from './tui-agent-startup-shell'
-import { renderMergedAgentArgs, withCopilotWorkerContext } from './automation-extra-agent-args'
+import {
+  CopilotCommandConflict,
+  renderMergedAgentArgs,
+  withCopilotWorkerContext
+} from './automation-extra-agent-args'
+import { structuredAgentCommandPlan } from './tui-agent-launch-command-override'
 import type { CopilotContext } from '../permissions/copilot-launch-option-names'
 import { terminalSessionOptionInputs } from './tui-agent-launch-command'
 import { resolveLocalWindowsAgentStartupShell } from '../../shell/launch/windows-terminal-shell'
@@ -88,8 +93,16 @@ export function resolveAgentStartupPlanInputs(args: {
   })
   if (agent === 'copilot' && args.copilotContext) {
     const saved = tokenizeStartupCommand(options.agentArgs ?? '', quotingShell)
-    const command = tokenizeStartupCommand(settings.agentCmdOverrides?.copilot ?? '', quotingShell)
-    if (!saved.ok || !command.ok) {
+    const configured = settings.agentCmdOverrides?.copilot?.trim() ?? ''
+    const command = tokenizeStartupCommand(configured, quotingShell)
+    if (
+      !command.ok ||
+      (configured && !structuredAgentCommandPlan(configured, platform)) ||
+      command.spans.some((span) => span.divergesFromShell || span.shellExpands)
+    ) {
+      throw new CopilotCommandConflict('Check the saved GitHub Copilot Command for shell syntax.')
+    }
+    if (!saved.ok) {
       throw new Error('Cannot apply --context to invalid Copilot Arguments.')
     }
     const merged = renderMergedAgentArgs(

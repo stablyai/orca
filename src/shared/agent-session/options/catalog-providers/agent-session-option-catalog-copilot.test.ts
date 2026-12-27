@@ -9,6 +9,30 @@ import { resolveAgentStartupPlanInputs } from '../../../agent-launch/startup/age
 import { buildAgentStartupPlan } from '../../../agent-launch/startup/tui-agent-startup'
 
 describe('COPILOT_LAUNCH_OPTION_CATALOG', () => {
+  it('never appends a worker tier to another command in the saved Copilot launch', () => {
+    const launch = (copilot: string, copilotContext?: 'long_context') =>
+      buildAgentStartupPlan({
+        ...resolveAgentStartupPlanInputs({
+          agent: 'copilot',
+          settings: { agentCmdOverrides: { copilot }, agentPermissionDefault: 'own' },
+          platform: 'darwin',
+          isRemote: false,
+          shell: 'posix',
+          copilotContext
+        }),
+        prompt: '',
+        allowEmptyPromptLaunch: true
+      })?.launchCommand
+    expect(launch('copilot; printf done')).toBe('copilot; printf done')
+    expect(launch('copilot --no-color', 'long_context')).toBe(
+      "copilot --no-color '--context' 'long_context'"
+    )
+    expect(() => launch('copilot; printf done', 'long_context')).toThrow(/Copilot Command/)
+    expect(() => launch('copilot --no-color && printf done', 'long_context')).toThrow(
+      /Copilot Command/
+    )
+  })
+
   it('overrides only the worker context without splitting a deny rule or changing later launches', () => {
     for (const shell of ['posix', 'powershell', 'cmd'] as const) {
       const launch = (saved: string, copilotContext?: 'default' | 'long_context') => {

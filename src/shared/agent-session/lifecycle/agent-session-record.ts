@@ -346,8 +346,7 @@ export function isPersistedAgentSessionObservationRecord(
       isAgentSessionConversationCommandRecord(record.conversationCommand)) &&
     hasValidOptionalConversationNamingFields(record) &&
     (record.copilotContext === undefined ||
-      (record.provider === 'copilot' &&
-        COPILOT_CONTEXT_TIERS.some((tier) => tier === record.copilotContext))) &&
+      COPILOT_CONTEXT_TIERS.some((tier) => tier === record.copilotContext)) &&
     (record.launchArgs === undefined || isAgentSessionLaunchArgs(record.launchArgs)) &&
     hasValidOptionalProviderSwitchFields(record) &&
     !Object.hasOwn(record, 'launchEnv') &&

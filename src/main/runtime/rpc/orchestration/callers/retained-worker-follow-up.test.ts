@@ -261,6 +261,26 @@ describe('follow-up custody for retained worker chats', () => {
     })
   })
 
+  it('reports the reused Copilot chat tier without recording a new context request', async () => {
+    visible.add(SESSION_Y)
+    h.records.set(SESSION_Y, {
+      ...h.records.get(SESSION_Y)!,
+      provider: 'copilot',
+      providerHandleChain: [],
+      accountHome: { variable: 'COPILOT_HOME', path: '/home/user/.copilot' },
+      copilotContext: 'long_context'
+    })
+    const receipt = resultOf(await send())
+    expect(receipt.delivery).toBe('follow_up')
+    expect(receipt.launch).toEqual({
+      requested: { agent: null, model: null, effort: null },
+      effective: { agent: 'copilot', model: null, effort: null, copilotContext: 'long_context' },
+      effectiveSource: 'session'
+    })
+    const worker = h.db.workerDispatches.getWorkerDispatch(String(receipt.dispatchId))
+    expect(JSON.parse(worker!.start_options).launch).toEqual(receipt.launch)
+  })
+
   it('stores a competing send on the follow-up that published the tab first', async () => {
     const entered = Promise.withResolvers<void>()
     const workspace = Promise.withResolvers<typeof worktree>()
