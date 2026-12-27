@@ -121,7 +121,7 @@ export class TerminalSplits {
     this.host.getNotifier()?.splitTerminal(leaf.tabId, leaf.paneRuntimeId, {
       direction,
       command: opts.command,
-      ...(opts.terminalImageViewerSupported !== undefined ? { env: opts.env } : {}),
+      ...(opts.env ? { env: opts.env } : {}),
       worktreeId: leaf.worktreeId,
       sourceLeafId: leaf.leafId,
       telemetrySource: opts.telemetrySource,
