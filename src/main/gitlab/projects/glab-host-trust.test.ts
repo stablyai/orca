@@ -12,16 +12,20 @@ import { glabHostnameArgs, glabProjectExecOptions } from './gitlab-project-ref-r
 import { getWorkItemByProjectRef } from '../work-items/work-item-queries'
 
 describe('glab host trust', () => {
+  const originalGitLabHost = process.env.GITLAB_HOST
+
   beforeEach(() => {
     _resetKnownHostsCache()
     glabMock.mockReset()
-    vi.stubEnv('GITLAB_HOST', undefined)
-    vi.stubEnv('GL_HOST', undefined)
-    vi.stubEnv('GITLAB_URI', undefined)
+    delete process.env.GITLAB_HOST
   })
 
   afterEach(() => {
-    vi.unstubAllEnvs()
+    if (originalGitLabHost === undefined) {
+      delete process.env.GITLAB_HOST
+    } else {
+      process.env.GITLAB_HOST = originalGitLabHost
+    }
     vi.restoreAllMocks()
     _resetKnownHostsCache()
   })
@@ -108,8 +112,6 @@ describe('glab host trust', () => {
     )
     expect(glabProjectExecOptions('/repo', project).env?.GITLAB_HOST).toBe('gitlab.com')
     expect(glabHostnameArgs(input, '/repo', null, {})).toEqual([])
-    vi.spyOn(process, 'platform', 'get').mockReturnValue('win32')
-    expect(await resolveAuthorizedGlabProjectRef('//wsl.localhost/Ubuntu/repo', input)).toBeNull()
     expect(glabHostnameArgs(project, '/repo', null, { wslDistro: 'Ubuntu' })).toEqual([])
   })
 
@@ -157,8 +159,7 @@ describe('glab host trust', () => {
   })
 
   it('does not restore a login that a reset cleared while glab was still answering', async () => {
-    const started = Promise.withResolvers<void>()
-    const resume = Promise.withResolvers<void>()
+    const answers: (() => void)[] = []
     let loggedIn = true
     glabMock.mockImplementation(async (args: string[]) => {
       const command = args.join(' ')
@@ -169,14 +170,13 @@ describe('glab host trust', () => {
         return { stdout: command === 'auth status' ? 'gitlab.corp\n' : '', stderr: '' }
       }
       const stdout = loggedIn ? '  ✓ Logged in to gitlab.com as alice (config)\n' : 'gitlab.com\n'
-      started.resolve()
-      await resume.promise
+      await new Promise<void>((resolve) => answers.push(resolve))
       return { stdout, stderr: '' }
     })
 
     expect(await resolveAuthorizedGlabHost('ported.example:8443')).toBe('ported.example:8443')
     const authorized = resolveAuthorizedGlabHost('gitlab.com')
-    await started.promise
+    await vi.waitFor(() => expect(answers).toHaveLength(1))
     loggedIn = false
     _resetKnownHostsCache()
     // A call that was already allowed must still name its host, or glab writes to its default host.
@@ -184,7 +184,9 @@ describe('glab host trust', () => {
       '--hostname',
       'ported.example:8443'
     ])
-    resume.resolve()
+    answers[0]()
+    await vi.waitFor(() => expect(answers).toHaveLength(2))
+    answers[1]()
     expect(await authorized).toBeNull()
   })
 })

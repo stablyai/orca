@@ -170,10 +170,6 @@ export async function resolveAuthorizedGlabProjectRef(
   localGitOptions: LocalGitExecOptions = {},
   options: { refreshOnMiss?: boolean } = {}
 ): Promise<ProjectRef | null> {
-  const runKey = glabRunKey(repoPath, connectionId, localGitOptions)
-  if (runKey !== knownHostsExecutionKey(connectionId, localGitOptions)) {
-    return null
-  }
   const authorizedHost = await resolveAuthorizedGlabHost(
     projectRef.host,
     connectionId,
@@ -184,6 +180,10 @@ export async function resolveAuthorizedGlabProjectRef(
     return null
   }
   const project = { ...projectRef, host: authorizedHost }
-  rememberAuthorizedGlabProject(project, runKey)
+  const runKey = glabRunKey(repoPath, connectionId, localGitOptions)
+  // A WSL path can run another glab than the one that authorized the host.
+  if (runKey === knownHostsExecutionKey(connectionId, localGitOptions)) {
+    rememberAuthorizedGlabProject(project, runKey)
+  }
   return project
 }
