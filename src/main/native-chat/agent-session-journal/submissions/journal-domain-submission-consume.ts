@@ -128,6 +128,11 @@ function cardPauseDisposition(
   return savedSwitch.owes ? 'held' : 'ready'
 }
 
+type QueueMailLookup = (
+  from: AgentMessageSource,
+  laterMail: boolean
+) => QueuedMessageOwed | 'pending' | undefined
+
 /** Current ordered cards and exact edit holds are selected on one snapshot, a bounded page at a time. */
 export function nextJournalDomainQueueCard(
   db: Database.Database,
@@ -135,9 +140,24 @@ export function nextJournalDomainQueueCard(
   selection: JournalDomainQueueSelection,
   pauseHead?: SqliteRow
 ): JournalDomainQueuePick {
-  const missing =
-    (selection.mail?.length ?? 0) > 1 ? new Map<string, AgentMessageSource>() : undefined
-  const pick = scanQueueCards(db, target, selection, pauseHead, missing)
+  const answers = selection.mail?.length ? new Map(selection.mail) : undefined
+  const missing = answers && answers.size > 1 ? new Map<string, AgentMessageSource>() : undefined
+  const lookup: QueueMailLookup = (from, laterMail) => {
+    if (!answers) {
+      return undefined
+    }
+    const key = journalMailSenderKey(from)
+    const answer = answers.get(key)
+    if (answer === undefined && laterMail && missing) {
+      // Double the known prefix on each retry instead of rescanning it once per held card.
+      missing.set(key, from)
+      if (missing.size < answers.size) {
+        return 'pending'
+      }
+    }
+    return answer
+  }
+  const pick = scanQueueCards(db, target, selection, pauseHead, lookup)
   // A later card or barrier cannot decide the pick until the earlier mail has answers.
   return missing?.size ? { kind: 'needs-custody', source: [...missing.values()] } : pick
 }
@@ -147,10 +167,9 @@ function scanQueueCards(
   target: JournalDomainSubmissionTarget,
   selection: JournalDomainQueueSelection,
   pauseHead: SqliteRow | undefined,
-  missing: Map<string, AgentMessageSource> | undefined
+  lookup: QueueMailLookup
 ): JournalDomainQueuePick {
   const { steer, automatic } = selection
-  const answers = selection.mail?.length ? new Map(selection.mail) : undefined
   let after: { position: number; messageId: string } | undefined
   let pastUnavailableMail = false
   /** A Task goes unread only with the whole orchestration record, so no later card is worth asking. */
@@ -294,19 +313,12 @@ function scanQueueCards(
         if (pastUnreadableTask) {
           continue
         }
-        if (!answers) {
-          return { kind: 'needs-custody', source: from }
+        const answer = lookup(from, mail !== null && pastUnavailableMail)
+        if (answer === 'pending') {
+          continue
         }
-        const key = journalMailSenderKey(from)
-        owed = answers.get(key)
+        owed = answer
         if (owed === undefined) {
-          // Double the known prefix on each retry instead of rescanning it once per held card.
-          if (mail && pastUnavailableMail && missing) {
-            missing.set(key, from)
-            if (missing.size < answers.size) {
-              continue
-            }
-          }
           return { kind: 'needs-custody', source: from }
         }
         if (owed === 'unavailable') {
