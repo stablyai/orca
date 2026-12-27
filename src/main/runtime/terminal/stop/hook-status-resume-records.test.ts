@@ -185,3 +185,59 @@ it('keeps a live report naming another launch off the held launch settings', () 
   expect(withoutSaved).toMatchObject({ type: 'sleep', records: [{ paneKey }] })
   expect(withoutSaved).not.toHaveProperty('records.0.launchConfig')
 })
+
+/** A pane whose saved record is `saved`, then a window's copy of it arriving through `layout.apply`. */
+async function savedAfterWindowCopy(saved: object, sent: object) {
+  const { runtime, store } = setupLayoutOwnerRuntime()
+  const terminal = await runtime.parts.launches.createTerminal(`id:${WORKTREE_ID}`, {})
+  const pane =
+    storeOf(runtime)!.getWorkspaceSession('local').terminalLayoutsByTabId[terminal.tabId!]!
+  const key = `${terminal.tabId}:${pane.activeLeafId}`
+  const base = {
+    ...session.sleepingAgentSessionsByPaneKey[paneKey],
+    paneKey: key,
+    tabId: terminal.tabId!,
+    worktreeId: WORKTREE_ID
+  }
+  store.parts.sessionSnapshots.setWorkspaceSession({
+    ...store.getWorkspaceSession(),
+    sleepingAgentSessionsByPaneKey: { [key]: { ...base, ...saved } }
+  })
+  const before = store.getWorkspaceSession()
+  const { launchConfig: _settings, ...bare } = base
+  const reply = await runtime.parts.layout.splitWorkspaces.applyClient(
+    {
+      type: 'sleep',
+      workspace: WORKTREE_ID,
+      tabId: terminal.tabId!,
+      paneKeys: [key],
+      records: [{ ...bare, capturedAt: 9, updatedAt: 9, ...sent }],
+      recordOnly: true
+    },
+    undefined,
+    undefined
+  )
+  expect(reply.ok).toBe(true)
+  const after = store.getWorkspaceSession()
+  return { record: after.sleepingAgentSessionsByPaneKey?.[key], unwritten: after === before }
+}
+
+const asleep = { origin: 'worktree-sleep' as const, restoreOnTabOpenOnly: true }
+
+it("keeps a sleep's saved settings when a window's late copy has none", async () => {
+  const { record, unwritten } = await savedAfterWindowCopy(asleep, {})
+  expect(record).toMatchObject({ ...asleep, capturedAt: 1, launchConfig: fullAccess })
+  expect(unwritten).toBe(true)
+})
+
+it("keeps a running agent's saved settings through a window's copy that has none", async () => {
+  const { record } = await savedAfterWindowCopy({}, {})
+  expect(record).toMatchObject({ origin: 'live', capturedAt: 9, launchConfig: fullAccess })
+})
+
+it('lets a window replace the record with another conversation', async () => {
+  const providerSession = { key: 'session_id', id: 'session-b' }
+  const { record } = await savedAfterWindowCopy(asleep, { providerSession })
+  expect(record).toMatchObject({ origin: 'live', providerSession })
+  expect(record).not.toHaveProperty('launchConfig')
+})

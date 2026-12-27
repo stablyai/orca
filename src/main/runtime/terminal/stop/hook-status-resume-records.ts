@@ -91,6 +91,24 @@ function keepsSleepSnapshot(
   )
 }
 
+/** A window's copy of a record that lacks the settings saved for the same conversation knows less
+ *  than main: it never replaces a sleep's snapshot, and any other copy keeps the saved settings. */
+export function admittedClientResumeRecord(
+  saved: SleepingAgentSessionRecord | undefined,
+  sent: SleepingAgentSessionRecord
+): SleepingAgentSessionRecord | null {
+  const launchConfig = sent.launchConfig
+    ? undefined
+    : recordLaunchConfigForStatus(saved, {
+        agentType: sent.agent,
+        providerSession: sent.providerSession
+      })
+  if (!saved || !launchConfig) {
+    return sent
+  }
+  return isPaneSleepRecord(saved) && !isPaneSleepRecord(sent) ? null : { ...sent, launchConfig }
+}
+
 /** A hook row as the window's status entry reads it; null for rows that are not a pane's status. */
 export function resumeStatusFromHookRow(
   row: AgentStatusIpcPayload,
