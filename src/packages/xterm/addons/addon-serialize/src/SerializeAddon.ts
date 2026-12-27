@@ -14,8 +14,9 @@ import { UnderlineStyle } from 'common/buffer/Constants';
 
 type OscLinkData = { id?: string; uri: string };
 type OscLinkedCell = { extended?: { urlId?: number } };
-type TerminalWithOscLinks = Terminal & {
+type TerminalWithCursorState = Terminal & {
   _core?: {
+    buffer?: { savedCurAttrData?: IAttributeData };
     _inputHandler?: { _curAttrData?: IAttributeData & OscLinkedCell };
     _oscLinkService?: { getLinkData: (linkId: number) => OscLinkData | undefined };
   };
@@ -29,7 +30,7 @@ function getOscLinkOpenSequence(terminal: Terminal, linkId: number): string {
   if (!linkId) {
     return '';
   }
-  const data = (terminal as TerminalWithOscLinks)._core?._oscLinkService?.getLinkData(linkId);
+  const data = (terminal as TerminalWithCursorState)._core?._oscLinkService?.getLinkData(linkId);
   if (!data) {
     return '';
   }
@@ -38,7 +39,7 @@ function getOscLinkOpenSequence(terminal: Terminal, linkId: number): string {
 }
 
 function getActiveOscLinkSequence(terminal: Terminal): string {
-  const attrs = (terminal as TerminalWithOscLinks)._core?._inputHandler?._curAttrData;
+  const attrs = (terminal as TerminalWithCursorState)._core?._inputHandler?._curAttrData;
   return attrs ? getOscLinkOpenSequence(terminal, getOscLinkId(attrs)) : '';
 }
 
@@ -635,12 +636,18 @@ class StringSerializeHandler extends BaseSerializeHandler {
     // HACK: Internal API access since it's awkward to expose this in the API and serialize will
     // likely be the only consumer
     const curAttrData: IAttributeData = (this._terminal as any)._core._inputHandler._curAttrData;
-    const sgrSeq = this._diffStyle(curAttrData, this._cursorStyle);
-    if (sgrSeq.length > 0) {
-      content += `\u001b[${sgrSeq.join(';')}m`;
-    }
+    return content + this.serializeStyle(curAttrData, this._cursorStyle);
+  }
 
-    return content;
+  public serializeStyle(attrs: IAttributeData, from: IBufferCell = this._defaultCell): string {
+    // Orca: an open link masks the SGR underline with a dashed line until the link closes.
+    if (getOscLinkId(attrs) && attrs.getUnderlineStyle() !== UnderlineStyle.NONE) {
+      attrs = attrs.clone();
+      attrs.extended.urlId = 0;
+      attrs.updateExtended();
+    }
+    const sgr = this._diffStyle(attrs, from);
+    return sgr.length ? `\u001b[${sgr.join(';')}m` : '';
   }
 }
 
@@ -649,6 +656,28 @@ export class SerializeAddon implements ITerminalAddon, ISerializeApi {
 
   public activate(terminal: Terminal): void {
     this._terminal = terminal;
+  }
+
+  // Orca: replay DECSC with the saved attributes, then return to the live pen.
+  public serializeCursorSave(): string {
+    if (!this._terminal) {
+      throw new Error('Cannot use addon until it has been loaded');
+    }
+    const core = (this._terminal as TerminalWithCursorState)._core;
+    const saved = core?.buffer?.savedCurAttrData;
+    const live = core?._inputHandler?._curAttrData;
+    if (!saved || !live || (saved.isAttributeDefault() && live.isAttributeDefault())) {
+      return '\u001b7';
+    }
+    const handler = new StringSerializeHandler(this._terminal.buffer.active, this._terminal);
+    const savedStyle = handler.serializeStyle(saved);
+    const liveStyle = handler.serializeStyle(live);
+    const save = savedStyle === liveStyle ? '\u001b7' : `\u001b[0m${savedStyle}\u001b7\u001b[0m${liveStyle}`;
+    // DECRC only retains a link that was open at save time. Never reopen a closed link.
+    if (getOscLinkId(live) && getOscLinkId(live) !== getOscLinkId(saved)) {
+      return `\u001b]8;;\u001b\\${save}${getActiveOscLinkSequence(this._terminal)}`;
+    }
+    return save;
   }
 
   private _serializeBufferByScrollback(terminal: Terminal, buffer: IBuffer, scrollback?: number): string {

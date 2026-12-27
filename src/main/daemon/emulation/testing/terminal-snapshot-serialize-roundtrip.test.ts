@@ -186,6 +186,26 @@ describe('pending-wrap cursor after replay (STA-16354)', () => {
     })
   }
 
+  it('keeps a style saved at home separate from the live style', async () => {
+    const restored = await replayWithSavedCursor('\x1b[1;32m\x1b7\x1b[0m\x1b[3;1H\x1b[31mLOG')
+    await write(restored, '!\x1b8PASS')
+    const saved = cellAt(restored, 0, 0)
+    const live = cellAt(restored, 2, 3)
+    expect(saved.getFgColor()).toBe(2)
+    expect(saved.isBold()).toBeTruthy()
+    expect(live.getFgColor()).toBe(1)
+    expect(live.isBold()).toBeFalsy()
+  })
+
+  it('restores the saved underline without bringing back a closed link', async () => {
+    const link = '\x1b]8;;https://example.test/\x1b\\'
+    const restored = await replayWithSavedCursor(
+      `\x1b[2;1H\x1b[4:3m${link}\x1b7\x1b]8;;\x1b\\\x1b[0m\x1b[3;1H`
+    )
+    await write(restored, '\x1b8A')
+    expect(cellAt(restored, 1, 0).getUnderlineStyle()).toBe(3)
+  })
+
   it('keeps the live color out of a cursor saved with default colors', async () => {
     const restored = await replayWithSavedCursor('\x1b[?7l\x1b7\x1b[3;1H\x1b[41mSTATUS')
     await write(restored, '!\x1b8hello')
