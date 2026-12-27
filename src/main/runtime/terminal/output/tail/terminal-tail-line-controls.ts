@@ -226,7 +226,7 @@ export function applyTerminalLineControls(line: string): {
       }
       if (parsed.final === 'K') {
         const mode = parsed.firstParam ?? 0
-        if (mode === 0) {
+        if (mode === 0 && cursor < chars.length) {
           chars.length = cursor > 0 && isLowSurrogate(codeAt(chars, cursor)) ? cursor - 1 : cursor
         } else if (mode === 1) {
           const deleteCount = Math.min(cursor + 1, chars.length)
@@ -252,7 +252,6 @@ export function applyTerminalLineControls(line: string): {
   return { text: chars.join(''), cursorColumn: cursor, hadControl: true }
 }
 
-// ESC[K past the end grows `chars` with holes; read them as 0.
 function codeAt(chars: string[], index: number): number {
   return chars[index]?.charCodeAt(0) ?? 0
 }

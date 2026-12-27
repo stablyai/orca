@@ -36,7 +36,7 @@ export async function decideHostServer(target: SshTarget): Promise<HostServerOnC
   )
 }
 
-/** Rechecks a host another desktop's update held during this connect, until the fence clears. */
+/** Rechecks a host another update held during this connect, until the fence clears or that update is finished. */
 export function recheckWhenManagedFenceClears(target: SshTarget, environmentId: string): void {
   void Promise.all([
     import('../../ssh/host-server/managed-server-fence-recheck'),
