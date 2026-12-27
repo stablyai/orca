@@ -254,10 +254,15 @@ export async function listIssues(
   }
   const entries = await getChosenClients(workspaceId, options?.signal)
   if (entries.length === 0) {
-    return listClaudeLinearIssues(filter, effectiveLimit, {
-      attributeFilter,
-      teamIds: options?.teamId ? [options.teamId] : options?.teamIds
-    })
+    return listClaudeLinearIssues(
+      { workspaceId, signal: options?.signal },
+      filter,
+      effectiveLimit,
+      {
+        attributeFilter,
+        teamIds: options?.teamId ? [options.teamId] : options?.teamIds
+      }
+    )
   }
 
   return readListIssuePages(

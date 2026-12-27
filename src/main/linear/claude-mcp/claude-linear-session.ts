@@ -6,7 +6,11 @@ import type { LinearWorkspace } from '#shared/linear/workspace-types'
 import { waitForPromiseWithSignal } from '#shared/concurrency/abort-signal-reason'
 import { acquire, release } from '../requests/linear-request-concurrency'
 import { claudeLinearInvocation } from './claude-linear-invocation'
-import { parseClaudeLinearViewer, unwrapMcpToolResult } from './claude-linear-output'
+import {
+  CLAUDE_LINEAR_VIEWER_ARGS,
+  parseClaudeLinearViewer,
+  unwrapMcpToolResult
+} from './claude-linear-output'
 
 const READ_TOOLS = ['GetCurrentUser', 'ListIssues', 'RetrieveEntities', 'SearchEntities'] as const
 /** Not every Linear MCP server has these; a view that needs a missing one says so. */
@@ -152,9 +156,9 @@ async function openSession(): Promise<ClaudeLinearSession> {
       }
     }
     const me = await waitForPromiseWithSignal(
-      sendTool({ connection, toolNames }, 'GetCurrentUser', {
-        select: { displayName: true, email: true, organization: true }
-      }).then(unwrapMcpToolResult),
+      sendTool({ connection, toolNames }, 'GetCurrentUser', CLAUDE_LINEAR_VIEWER_ARGS).then(
+        unwrapMcpToolResult
+      ),
       AbortSignal.timeout(CALL_TIMEOUT_MS)
     ).catch((error: unknown) => {
       throw readFailure('GetCurrentUser', error)
@@ -243,19 +247,31 @@ export async function firstReply<T>(
 ): Promise<T> {
   const replies: Promise<T>[] = []
   for (;;) {
-    replies.push((await send()).reply)
+    const last = replies.length === CALL_ATTEMPTS_MAX - 1
+    let startFailure: unknown
+    const sending = send()
+    replies.push(sending.then(({ reply }) => reply))
     const first = Promise.any(replies).then((value) => ({ value }))
-    const last = replies.length === CALL_ATTEMPTS_MAX
+    // Raced from here, because an earlier reply can arrive while a fresh process still starts.
+    const silence = sending.then(
+      () => delay(last ? CALL_TIMEOUT_MS : silenceMs, null, { ref: false }),
+      async (error: unknown) => {
+        startFailure = error
+        await delay(silenceMs, null, { ref: false })
+        throw error
+      }
+    )
     try {
-      const won = await (last
-        ? waitForPromiseWithSignal(first, AbortSignal.timeout(CALL_TIMEOUT_MS))
-        : Promise.race([first, delay(silenceMs, null)]))
+      const won = await Promise.race([first, silence])
       if (won) {
         return won.value
       }
+      if (last) {
+        throw new Error('Claude Code did not answer')
+      }
     } catch (error) {
       const failure: unknown = error instanceof AggregateError ? error.errors.at(-1) : error
-      if (last || isFinal(failure)) {
+      if (last || failure === startFailure || isFinal(failure)) {
         throw failure
       }
     }
@@ -282,6 +298,10 @@ async function callToolOnLiveSession(
       used = await currentSession()
       if (used.viewer.workspace.id !== viewer.workspace.id) {
         throw claudeLinearError('linear.claudeOtherWorkspace')
+      }
+      // The read may already hold rows, or a user id, from the account it started with.
+      if (used.viewer.id !== viewer.id) {
+        throw claudeLinearError('linear.claudeFailed')
       }
       sent = true
       return { reply: sendTool(used, tool, args).then(unwrapMcpToolResult) }

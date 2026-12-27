@@ -262,7 +262,7 @@ export async function getIssueComments(
 ): Promise<LinearComment[]> {
   const entry = (await getChosenClients(workspaceId))[0]
   if (!entry) {
-    return getClaudeLinearComments(issueId)
+    return getClaudeLinearComments({ workspaceId }, issueId)
   }
 
   await acquire()

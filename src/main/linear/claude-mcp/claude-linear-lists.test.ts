@@ -96,6 +96,47 @@ describe('a Linear read that hangs in Claude Code', () => {
   })
 })
 
+describe('a Linear read whose repeat needs a fresh Claude Code process', () => {
+  it('takes the first reply when it arrives before that process is ready', async () => {
+    for (const restart of [
+      () => new Promise<never>(() => {}),
+      () => Promise.reject(new Error('did not start'))
+    ]) {
+      let answer = (_value: string): void => {}
+      const slow = new Promise<string>((resolve) => (answer = resolve))
+      let sent = 0
+      const read = firstReply(
+        async () => {
+          sent += 1
+          if (sent > 1) {
+            setTimeout(answer, 5, 'issues')
+            return restart()
+          }
+          return { reply: slow }
+        },
+        () => false,
+        50
+      )
+      expect(await read).toBe('issues')
+      expect(sent).toBe(2)
+    }
+  })
+
+  it('fails at once when Claude Code does not start for the first try', async () => {
+    let sent = 0
+    const read = firstReply(
+      async () => {
+        sent += 1
+        throw new Error('did not start')
+      },
+      () => false,
+      1
+    )
+    await expect(read).rejects.toThrow('did not start')
+    expect(sent).toBe(1)
+  })
+})
+
 describe('filtering Linear issues through Claude Code', () => {
   const issue = (id: string, teamId: string, status: string, labelIds: string[] = []) => {
     const [parsed] = parseClaudeLinearIssue(

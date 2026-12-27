@@ -7,7 +7,17 @@ import {
   type LinearIssue
 } from '#shared/linear/issue-types'
 import { CLAUDE_LINEAR_ERRORS, claudeLinearError } from '#shared/linear/claude-linear-errors'
-import type { LinearCollectionResult, LinearWorkspace } from '#shared/linear/workspace-types'
+import type {
+  LinearCollectionResult,
+  LinearWorkspace,
+  LinearWorkspaceSelection
+} from '#shared/linear/workspace-types'
+import { LINEAR_COMMENTS_CAP } from '#shared/linear/agent-access'
+import {
+  throwIfSignalAborted,
+  waitForPromiseWithSignal
+} from '#shared/concurrency/abort-signal-reason'
+import { asPlainRecord } from '#shared/validation/plain-record'
 import { taskProviderFailure } from '#shared/work-items/task-provider-failure'
 import { replaceCredentialMetadataFile } from '../../credentials/credential-file-io'
 import { ensureOrcaUserDir, orcaUserDir } from '../../credentials/orca-user-directory'
@@ -21,9 +31,10 @@ import {
   type ClaudeLinearIssueFilter
 } from './claude-linear-issue-filter'
 import {
-  parseClaudeLinearComments,
+  parseClaudeLinearComment,
   parseClaudeLinearIssue,
-  parseClaudeLinearPage
+  parseClaudeLinearPage,
+  records
 } from './claude-linear-output'
 import { readClaudeLinearPages } from './claude-linear-pages'
 import type { ClaudeLinearCall } from './claude-linear-session'
@@ -75,22 +86,34 @@ export async function claudeLinearWorkspace(): Promise<LinearWorkspace | null> {
   }
 }
 
-/** `unused` when Claude is not the source, so callers keep their not-connected answer. */
+export type ClaudeLinearScope = {
+  workspaceId: LinearWorkspaceSelection | null | undefined
+  signal?: AbortSignal
+}
+
+/** `unused` when Claude is not the source or reads another workspace, as for a key without that workspace. */
 export async function readThroughClaude<T>(
+  { workspaceId, signal }: ClaudeLinearScope,
   unused: T,
   read: (call: ClaudeLinearCall, workspace: LinearWorkspace, userId: string) => Promise<T>
 ): Promise<T> {
   const workspace = await claudeLinearWorkspace()
-  if (!workspace) {
+  if (!workspace || (workspaceId && workspaceId !== 'all' && workspaceId !== workspace.id)) {
     return unused
   }
+  throwIfSignalAborted(signal)
   const { withClaudeLinear } = await import('./claude-linear-session')
-  return withClaudeLinear((call, viewer) => {
+  const reading = withClaudeLinear(async (call, viewer) => {
     if (viewer.workspace.id !== workspace.id) {
       throw claudeLinearError('linear.claudeOtherWorkspace')
     }
-    return read(call, workspace, viewer.id)
+    const callUntilAborted: ClaudeLinearCall = async (tool, args) => {
+      throwIfSignalAborted(signal)
+      return call(tool, args)
+    }
+    return read(callUntilAborted, workspace, viewer.id)
   })
+  return waitForPromiseWithSignal(reading, signal)
 }
 
 /** Why a change was refused when no key or login may send it. */
@@ -101,11 +124,13 @@ export async function linearWriteUnavailable(): Promise<{ ok: false; error: stri
 }
 
 export function listClaudeLinearIssues(
+  scope: ClaudeLinearScope,
   filter: LinearListFilter,
   limit: number,
   attributes?: ClaudeLinearIssueAttributes
 ): Promise<LinearCollectionResult<LinearIssue>> {
   return readThroughClaude<LinearCollectionResult<LinearIssue>>(
+    scope,
     { items: [] },
     async (call, workspace, userId) => {
       const view =
@@ -152,14 +177,10 @@ export function readClaudeLinearIssuePages(
 }
 
 export function getClaudeLinearIssue(
-  id: string,
-  workspaceId?: string | null
+  scope: ClaudeLinearScope,
+  id: string
 ): Promise<LinearIssue | null> {
-  return readThroughClaude<LinearIssue | null>(null, async (call, workspace) => {
-    // An issue key such as ENG-1 can exist in this workspace too.
-    if (workspaceId && workspaceId !== 'all' && workspaceId !== workspace.id) {
-      return null
-    }
+  return readThroughClaude<LinearIssue | null>(scope, null, async (call, workspace) => {
     const { items } = parseClaudeLinearPage(
       await call('RetrieveEntities', {
         entities: [{ type: 'Issue', id }],
@@ -180,9 +201,13 @@ export function getClaudeLinearIssue(
   })
 }
 
-export function searchClaudeLinearIssues(query: string, limit: number): Promise<LinearIssue[]> {
+export function searchClaudeLinearIssues(
+  scope: ClaudeLinearScope,
+  query: string,
+  limit: number
+): Promise<LinearIssue[]> {
   const term = query.trim().slice(0, 200)
-  return readThroughClaude<LinearIssue[]>([], async (call, workspace) =>
+  return readThroughClaude<LinearIssue[]>(scope, [], async (call, workspace) =>
     term
       ? parseClaudeLinearPage(
           await call('SearchEntities', {
@@ -197,21 +222,33 @@ export function searchClaudeLinearIssues(query: string, limit: number): Promise<
   )
 }
 
-/** The first 100 comments only. */
-export function getClaudeLinearComments(issueId: string): Promise<LinearComment[]> {
-  return readThroughClaude<LinearComment[]>([], async (call) =>
-    parseClaudeLinearComments(
-      await call('RetrieveEntities', {
-        entities: [{ type: 'Issue', id: issueId }],
-        selectByType: {
-          Issue: {
-            comments: {
-              limit: 100,
-              select: { body: true, createdAt: true, author: true, authorName: true }
+export function getClaudeLinearComments(
+  scope: ClaudeLinearScope,
+  issueId: string
+): Promise<LinearComment[]> {
+  return readThroughClaude<LinearComment[]>(scope, [], async (call) => {
+    const { items } = await readClaudeLinearPages(
+      async (tool, { skip, limit }) => {
+        const reply = await call(tool, {
+          entities: [{ type: 'Issue', id: issueId }],
+          selectByType: {
+            Issue: {
+              comments: {
+                offset: skip,
+                limit,
+                select: { body: true, createdAt: true, author: true, authorName: true }
+              }
             }
           }
-        }
-      })
+        })
+        return records(asPlainRecord(reply)?.entities)[0]?.comments
+      },
+      'RetrieveEntities',
+      {},
+      'items',
+      (comment) => [comment, ...records(comment.replies)].flatMap(parseClaudeLinearComment),
+      LINEAR_COMMENTS_CAP
     )
-  )
+    return items.sort((a, b) => a.createdAt.localeCompare(b.createdAt))
+  })
 }

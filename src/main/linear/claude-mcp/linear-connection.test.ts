@@ -3,16 +3,19 @@ import { join } from 'node:path'
 import { beforeEach, expect, it, vi } from 'vitest'
 import { orcaUserDir } from '../../credentials/orca-user-directory'
 import { asLinearAgent } from '../accounts/linear-connection-choice'
-import { listTeams } from '../teams/linear-team-queries'
-import { addIssueComment } from '../issues/linear-issue-comments'
+import { getTeamStates, listTeams } from '../teams/linear-team-queries'
+import { addIssueComment, getIssueComments } from '../issues/linear-issue-comments'
 import { createIssue, updateIssue } from '../issues/linear-issue-mutations'
-import { createProject } from '../projects/linear-project-queries'
+import { searchIssues } from '../issues/linear-issue-lookups'
+import { listIssues } from '../issues/linear-issue-listing'
+import { createProject, listProjects } from '../projects/linear-project-queries'
 import {
   chooseConnection,
   connectViaClaude,
   disconnect,
   getStatus,
-  refuseKeyUnderClaude
+  refuseKeyUnderClaude,
+  testConnection
 } from './linear-connection'
 
 const account = vi.hoisted(() => ({
@@ -34,16 +37,25 @@ vi.mock('../accounts/linear-account-client', () => ({
       ? { connected: true, viewer: null, workspaces: [{ id: 'key-org' }] }
       : { connected: false, viewer: null, workspaces: [] }
 }))
-const claude = vi.hoisted(() => ({ calls: vi.fn(), works: true }))
+const claude = vi.hoisted(() => ({
+  calls: vi.fn(),
+  works: true,
+  starting: Promise.resolve(),
+  answer: async (_tool: string, _args: Record<string, unknown>): Promise<unknown> => ({})
+}))
+const signedInAs = (organizationId: string) => async () => ({
+  user: { id: 'user-1', organization: { id: organizationId, name: 'Example' } }
+})
 vi.mock('./claude-linear-session', () => ({
   renewClaudeLinearSession: () => undefined,
   closeClaudeLinearSession: () => undefined,
   withClaudeLinear: async (read: (...args: unknown[]) => unknown) => {
     claude.calls()
+    await claude.starting
     if (!claude.works) {
       throw new Error('Claude Code is not installed on this host.')
     }
-    return read(async () => ({ teams: [] }), {
+    return read(claude.answer, {
       id: 'user-1',
       workspace: {
         id: 'claude-org',
@@ -64,6 +76,7 @@ beforeEach(async () => {
   vi.clearAllMocks()
   account.hasKey = false
   claude.works = true
+  claude.answer = async () => ({ teams: [] })
   account.getClients.mockImplementation(async () => {
     throw new Error('read with the key')
   })
@@ -141,4 +154,72 @@ it('stops instead of guessing when the saved choice cannot be read', async () =>
   })
   writeFileSync(file('linear-connection.json'), '{}')
   await expect(listTeams()).rejects.toThrow('not valid')
+})
+
+it('reads nothing for a workspace other than the one Claude reads', async () => {
+  await chooseConnection('claude')
+  expect(await listTeams('other-org')).toEqual([])
+  expect(await getTeamStates('team-1', 'other-org')).toEqual([])
+  expect(await searchIssues('ferns', 20, 'other-org')).toEqual([])
+  expect(await listIssues('all', 20, 'other-org')).toEqual({ items: [] })
+  expect(await listProjects('', 20, 'other-org')).toEqual({ items: [] })
+  expect(await getIssueComments('issue-1', 'other-org')).toEqual([])
+  expect(claude.calls).not.toHaveBeenCalled()
+  await listTeams('claude-org')
+  expect(claude.calls).toHaveBeenCalledOnce()
+})
+
+it('stops waiting for Claude when the caller gives up', async () => {
+  await chooseConnection('claude')
+  claude.answer = () => new Promise(() => {})
+  const caller = new AbortController()
+  const list = listIssues('all', 20, 'claude-org', { signal: caller.signal })
+  setTimeout(() => caller.abort(new Error('gave up')), 5)
+  await expect(list).rejects.toThrow('gave up')
+})
+
+it('reads every page of comments, with replies in order', async () => {
+  await chooseConnection('claude')
+  const at = (minute: number) => new Date(Date.UTC(2026, 0, 1, 0, minute)).toISOString()
+  // Newest first, as Linear may send them.
+  const threads = Array.from({ length: 120 }, (_, n) => ({
+    id: `c${120 - n}`,
+    createdAt: at((120 - n) * 2),
+    replies: n === 0 ? [{ id: 'reply', createdAt: at(3) }] : []
+  }))
+  claude.answer = async (_tool, args) => {
+    const { offset, limit } = JSON.parse(JSON.stringify(args)).selectByType.Issue.comments
+    const items = threads.slice(offset, offset + limit)
+    const page = { offset, hasMore: offset + limit < threads.length }
+    return { entities: [{ comments: { page, items } }] }
+  }
+  const ids = (await getIssueComments('issue-1', 'claude-org')).map(({ id }) => id)
+  expect(ids).toHaveLength(121)
+  expect(ids.slice(0, 3)).toEqual(['c1', 'reply', 'c2'])
+  claude.answer = async () => ({ entities: [] })
+  await expect(getIssueComments('issue-1', 'claude-org')).rejects.toThrow('Could not read')
+})
+
+it('tests the connection with a live read and keeps the saved workspace', async () => {
+  await chooseConnection('claude')
+  claude.answer = signedInAs('claude-org')
+  expect(await testConnection()).toMatchObject({ ok: true })
+  claude.answer = async () => {
+    throw new Error('signed out')
+  }
+  expect(await testConnection()).toMatchObject({ ok: false, error: 'signed out' })
+  claude.answer = signedInAs('other-org')
+  expect(await testConnection()).toMatchObject({ ok: false })
+  expect(await shown()).toEqual(['claude-org'])
+})
+
+it('stays disconnected when a check of Claude ends after the disconnect', async () => {
+  await chooseConnection('claude')
+  let started = (): void => {}
+  claude.starting = new Promise((resolve) => (started = resolve))
+  const connecting = connectViaClaude()
+  await disconnect()
+  started()
+  expect(await connecting).toMatchObject({ ok: false })
+  expect(await shown()).toEqual([])
 })

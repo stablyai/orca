@@ -83,7 +83,7 @@ export async function listProjects(
     },
     force,
     signal,
-    () => listClaudeLinearProjects(trimmed, cap)
+    (scope) => listClaudeLinearProjects(scope, trimmed, cap)
   )
 }
 
@@ -168,7 +168,7 @@ export async function getProject(
   // Chosen before sharing a request, so a read started on the other connection is never joined.
   const entry = (await getChosenClients(concreteWorkspaceId, signal))[0]
   if (!entry) {
-    return getClaudeLinearProject(projectId)
+    return getClaudeLinearProject({ workspaceId: concreteWorkspaceId, signal }, projectId)
   }
   const key = `getProject:${concreteWorkspaceId}:${projectId}`
   return coalesce(

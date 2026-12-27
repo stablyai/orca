@@ -69,7 +69,7 @@ export async function listCustomViews(
     },
     force,
     undefined,
-    () => listClaudeLinearViews(model, first)
+    (scope) => listClaudeLinearViews(scope, model, first)
   )
 }
 
@@ -87,7 +87,7 @@ export async function getCustomView(
   // Chosen before sharing a request, so a read started on the other connection is never joined.
   const entry = (await getChosenClients(concreteWorkspaceId))[0]
   if (!entry) {
-    return getClaudeLinearView(id, model)
+    return getClaudeLinearView({ workspaceId: concreteWorkspaceId }, id, model)
   }
   const key = `getCustomView:${concreteWorkspaceId}:${model}:${id}`
   return coalesce(
@@ -144,7 +144,7 @@ export async function listCustomViewIssues(
       })
     },
     force,
-    () => listClaudeLinearViewIssues({ type: 'CustomView', id }, first)
+    (scope) => listClaudeLinearViewIssues(scope, { type: 'CustomView', id }, first)
   )
 }
 
@@ -179,6 +179,6 @@ export async function listCustomViewProjects(
       }
     },
     force,
-    () => listClaudeLinearViewProjects(id, first)
+    (scope) => listClaudeLinearViewProjects(scope, id, first)
   )
 }

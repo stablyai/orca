@@ -82,6 +82,10 @@ export function unwrapMcpToolResult(result: unknown): Record<string, unknown> {
   return parsed
 }
 
+export const CLAUDE_LINEAR_VIEWER_ARGS = {
+  select: { displayName: true, email: true, organization: true }
+}
+
 export function parseClaudeLinearViewer(result: unknown): {
   id: string
   workspace: LinearWorkspace
@@ -214,29 +218,19 @@ export function parseClaudeLinearPage<T>(
   }
 }
 
-export function parseClaudeLinearComments(result: unknown): LinearComment[] {
-  const [issue] = records(asPlainRecord(result)?.entities)
-  const comments = asPlainRecord(issue?.comments)?.items
-  if (!Array.isArray(comments)) {
-    throw claudeLinearError('linear.claudeFailed')
-  }
-  return records(comments)
-    .flatMap((comment) => [comment, ...records(comment.replies)])
-    .flatMap((row): LinearComment[] => {
-      const id = text(row.id)
-      const createdAt = timestamp(row.createdAt)
-      // `authorName` is set only for comments from outside the workspace.
-      const author = text(asPlainRecord(row.author)?.name) ?? text(row.authorName)
-      return id && createdAt
-        ? [
-            {
-              id,
-              createdAt,
-              body: text(row.body) ?? '',
-              ...(author ? { user: { displayName: author } } : {})
-            }
-          ]
-        : []
-    })
-    .sort((a, b) => a.createdAt.localeCompare(b.createdAt))
+export function parseClaudeLinearComment(row: Record<string, unknown>): LinearComment[] {
+  const id = text(row.id)
+  const createdAt = timestamp(row.createdAt)
+  // `authorName` is set only for comments from outside the workspace.
+  const author = text(asPlainRecord(row.author)?.name) ?? text(row.authorName)
+  return id && createdAt
+    ? [
+        {
+          id,
+          createdAt,
+          body: text(row.body) ?? '',
+          ...(author ? { user: { displayName: author } } : {})
+        }
+      ]
+    : []
 }

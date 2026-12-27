@@ -18,13 +18,14 @@ import { registerLinearTeamHandlers } from './team-handlers'
 
 export function registerLinearHandlers(ipc: IpcHandleRegistrar): void {
   ipc.handle('linear:connect', async (_event, args: LinearConnectArgs) => {
-    if (args && 'viaClaude' in args) {
+    const { viaClaude, apiKey } = { viaClaude: undefined, apiKey: undefined, ...args }
+    if (viaClaude === true) {
       return connectViaClaude()
     }
-    if (typeof args?.apiKey !== 'string' || !args.apiKey.trim()) {
+    if (typeof apiKey !== 'string' || !apiKey.trim()) {
       return { ok: false, error: 'Invalid API key' }
     }
-    const result = (await refuseKeyUnderClaude()) ?? (await connect(args.apiKey.trim()))
+    const result = (await refuseKeyUnderClaude()) ?? (await connect(apiKey.trim()))
     if (result.ok) {
       _resetPreflightCache()
     }

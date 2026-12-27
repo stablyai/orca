@@ -7,6 +7,7 @@ import { acquire, release } from '../requests/linear-request-concurrency'
 import { clearToken } from '../accounts/linear-token-store'
 import { isAuthError, type LinearClientForWorkspace } from '../accounts/linear-account-client'
 import { getChosenClients } from '../accounts/linear-connection-choice'
+import type { ClaudeLinearScope } from '../claude-mcp/claude-linear-source'
 import {
   coalesce,
   normalizeConcreteWorkspaceId,
@@ -23,11 +24,11 @@ export async function readCollection<T>(
   ) => Promise<LinearCollectionResult<T>>,
   force = false,
   signal?: AbortSignal,
-  viaClaude?: () => Promise<LinearCollectionResult<T>>
+  viaClaude?: (scope: ClaudeLinearScope) => Promise<LinearCollectionResult<T>>
 ): Promise<LinearCollectionResult<T>> {
   const entries = await getChosenClients(workspaceId, signal)
   if (entries.length === 0) {
-    return viaClaude ? viaClaude() : { items: [] }
+    return viaClaude ? viaClaude({ workspaceId, signal }) : { items: [] }
   }
   // Resolve mutable default/all selections before sharing an in-flight request.
   const scopedKey = JSON.stringify([
@@ -87,7 +88,7 @@ export async function readConcreteCollection<T>(
   workspaceId: LinearConcreteWorkspaceId,
   load: (entry: LinearClientForWorkspace) => Promise<LinearCollectionResult<T>>,
   force = false,
-  viaClaude?: () => Promise<LinearCollectionResult<T>>
+  viaClaude?: (scope: ClaudeLinearScope) => Promise<LinearCollectionResult<T>>
 ): Promise<LinearCollectionResult<T>> {
   const concreteWorkspaceId = normalizeConcreteWorkspaceId(workspaceId)
   return readCollection(key, concreteWorkspaceId, load, force, undefined, viaClaude)

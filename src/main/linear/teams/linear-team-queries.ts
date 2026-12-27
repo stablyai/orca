@@ -12,6 +12,7 @@ import { acquire, release } from '../requests/linear-request-concurrency'
 import { clearToken } from '../accounts/linear-token-store'
 import { getClients, isAuthError } from '../accounts/linear-account-client'
 import { getChosenClients } from '../accounts/linear-connection-choice'
+import type { ClaudeLinearScope } from '../claude-mcp/claude-linear-source'
 import {
   getClaudeLinearTeamLabels,
   getClaudeLinearTeamMembers,
@@ -30,7 +31,7 @@ export async function listTeams(
 ): Promise<LinearTeam[]> {
   const entries = await getChosenClients(workspaceId)
   if (entries.length === 0) {
-    return listClaudeLinearTeams()
+    return listClaudeLinearTeams({ workspaceId })
   }
 
   const results = await Promise.all(
@@ -126,11 +127,11 @@ async function readTeamResource<T>(
   fetchAll: (team: LinearTeamHandle, signal?: AbortSignal) => Promise<T[]>,
   fallbackWarning?: string,
   signal?: AbortSignal,
-  viaClaude?: (teamId: string) => Promise<T[]>
+  viaClaude?: (scope: ClaudeLinearScope, teamId: string) => Promise<T[]>
 ): Promise<T[]> {
   const entry = (await (viaClaude ? getChosenClients : getClients)(workspaceId, signal))[0]
   if (!entry) {
-    return viaClaude ? viaClaude(teamId) : []
+    return viaClaude ? viaClaude({ workspaceId, signal }, teamId) : []
   }
 
   await acquire(signal)

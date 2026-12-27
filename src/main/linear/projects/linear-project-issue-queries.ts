@@ -82,6 +82,6 @@ export async function listProjectIssues(
       })
     },
     force,
-    () => listClaudeLinearViewIssues({ type: 'Project', projectId: id }, first)
+    (scope) => listClaudeLinearViewIssues(scope, { type: 'Project', projectId: id }, first)
   )
 }

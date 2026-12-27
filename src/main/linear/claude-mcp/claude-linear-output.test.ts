@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import {
-  parseClaudeLinearComments,
+  parseClaudeLinearComment,
   parseClaudeLinearIssue,
   parseClaudeLinearPage,
   parseClaudeLinearViewer,
@@ -106,7 +106,7 @@ describe('Linear MCP output read through Claude Code', () => {
     expect(parsed[0].assignee).toBeUndefined()
   })
 
-  it('lists comments and replies oldest first, with whoever wrote them', () => {
+  it('names whoever wrote a comment and drops one without a time', () => {
     const at = (day: number) => `2026-01-0${day}T00:00:00.000Z`
     const items = [
       { id: 'c3', createdAt: at(3), body: 'Done', author: null, authorName: 'Alex' },
@@ -115,20 +115,20 @@ describe('Linear MCP output read through Claude Code', () => {
         createdAt: at(1),
         body: 'Which plants?',
         author: { id: 'user-1', type: 'User', name: 'Sam Example' },
-        authorName: null,
-        replies: [{ id: 'c2', createdAt: at(2), body: 'The ferns' }]
+        authorName: null
       },
+      { id: 'c2', createdAt: at(2), body: 'The ferns' },
       { id: 'c4', createdAt: 'soon', body: 'dropped' }
     ]
-    expect(parseClaudeLinearComments({ entities: [{ comments: { items } }] })).toEqual([
+    expect(items.flatMap(parseClaudeLinearComment)).toEqual([
+      { id: 'c3', createdAt: at(3), body: 'Done', user: { displayName: 'Alex' } },
       {
         id: 'c1',
         createdAt: at(1),
         body: 'Which plants?',
         user: { displayName: 'Sam Example' }
       },
-      { id: 'c2', createdAt: at(2), body: 'The ferns' },
-      { id: 'c3', createdAt: at(3), body: 'Done', user: { displayName: 'Alex' } }
+      { id: 'c2', createdAt: at(2), body: 'The ferns' }
     ])
   })
 
@@ -137,7 +137,6 @@ describe('Linear MCP output read through Claude Code', () => {
     expect(issuesIn({ issues: [] }).items).toEqual([])
     expect(() => issuesIn({ items: [row] })).toThrow(failure)
     expect(() => issuesIn({ issues: [{}] })).toThrow(failure)
-    expect(() => parseClaudeLinearComments({ entities: [] })).toThrow(failure)
     expect(() => parseClaudeLinearViewer({ user: { id: 'user-1' } })).toThrow(failure)
   })
 

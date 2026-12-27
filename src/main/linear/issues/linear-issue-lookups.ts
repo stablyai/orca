@@ -63,7 +63,7 @@ async function readIssueWithSignal(
 ): Promise<LinearIssue | null> {
   const entries = await getChosenClients(workspaceId, signal)
   if (entries.length === 0) {
-    return getClaudeLinearIssue(id, workspaceId)
+    return getClaudeLinearIssue({ workspaceId, signal }, id)
   }
 
   for (const entry of entries) {
@@ -193,7 +193,7 @@ export async function searchIssues(
 ): Promise<LinearIssue[]> {
   const entries = await getChosenClients(workspaceId)
   if (entries.length === 0) {
-    return searchClaudeLinearIssues(query, limit)
+    return searchClaudeLinearIssues({ workspaceId }, query, limit)
   }
 
   const results = await Promise.allSettled(

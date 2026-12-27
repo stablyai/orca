@@ -1,5 +1,9 @@
 import { afterAll, expect, it, vi } from 'vitest'
-import { closeClaudeLinearSession, withClaudeLinear } from './claude-linear-session'
+import {
+  closeClaudeLinearSession,
+  renewClaudeLinearSession,
+  withClaudeLinear
+} from './claude-linear-session'
 
 const READS = [
   'GetCurrentUser',
@@ -15,9 +19,10 @@ const READS = [
 ]
 const WRITES = ['UpdateIssue', 'CreateIssue', 'PostComment', 'CreateProject', 'DeleteIssue']
 
-const claude = vi.hoisted((): { ask: unknown; called: string[] } => ({
+const claude = vi.hoisted((): { ask: unknown; called: string[]; userId: string } => ({
   ask: undefined,
-  called: []
+  called: [],
+  userId: 'user-1'
 }))
 vi.mock('../../credentials/orca-user-directory', () => ({
   orcaUserDir: () => '',
@@ -43,7 +48,7 @@ vi.mock('../../claude/claude-stream-json-connection', () => ({
         callTool: async (name: string) => {
           claude.called.push(name)
           const organization = { id: 'org-1', name: 'Example' }
-          return { structuredContent: { user: { id: 'user-1', organization } } }
+          return { structuredContent: { user: { id: claude.userId, organization } } }
         }
       }
     }
@@ -67,4 +72,19 @@ it('can run only tools that read, even when Linear offers more', async () => {
   for (const tool of [...WRITES, 'BulkUpdateIssue']) {
     expect(await ask(tool)).toMatchObject({ behavior: 'deny' })
   }
+})
+
+it('stops a read when a new process is signed in as another user', async () => {
+  await withClaudeLinear(async (call, { id }) => {
+    expect(id).toBe('user-1')
+    claude.userId = 'user-2'
+    renewClaudeLinearSession()
+    claude.called = []
+    await expect(call('ListIssues', {})).rejects.toThrow('Could not read')
+    expect(claude.called).toEqual(['mcp__Linear__GetCurrentUser'])
+  })
+  await withClaudeLinear(async (call, { id }) => {
+    expect(id).toBe('user-2')
+    await call('ListIssues', {})
+  })
 })
