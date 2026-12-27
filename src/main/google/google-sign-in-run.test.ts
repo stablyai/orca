@@ -362,6 +362,23 @@ describe('read-only Gmail authorization', () => {
     expect(await readGoogleAccount('reader@gmail.com')).toEqual(before)
   })
 
+  it('keeps existing permissions when switching away from read-only Gmail gets partial consent', async () => {
+    await saveGrantedAccount(
+      'reader@gmail.com',
+      'gmail-readonly',
+      ['https://www.googleapis.com/auth/calendar.events'],
+      ['calendar']
+    )
+    const before = await readGoogleAccount('reader@gmail.com')
+    await expect(
+      signIn('reader@gmail.com', 'reader@gmail.com', {
+        choices: ['gmail', 'calendar'],
+        scope: 'openid email https://www.googleapis.com/auth/gmail.modify'
+      })
+    ).rejects.toMatchObject({ data: { hostCopy: { code: 'googleExistingGrantAtRisk' } } })
+    expect(await readGoogleAccount('reader@gmail.com')).toEqual(before)
+  })
+
   it('protects a saved read-only account chosen during an older phone sign-in', async () => {
     await saveGrantedAccount('reader@gmail.com', 'gmail-readonly')
     const before = await readGoogleAccount('reader@gmail.com')

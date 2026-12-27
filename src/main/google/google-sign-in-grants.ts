@@ -35,9 +35,10 @@ export function googleSignInChoices(args: {
     !args.gmailExplicit && previousChoices.includes('gmail-readonly')
       ? asked.filter((choice) => choice !== 'gmail')
       : asked
+  const newGranted = grantedGoogleChoices(grantedScopes)
   const choices = googleChoicesForSignIn(
     googleChoicesForSignIn(requested, previousChoices),
-    grantedGoogleChoices(grantedScopes)
+    newGranted
   )
   const askedGmail = asked.find((choice) => choice === 'gmail' || choice === 'gmail-readonly')
   const savedGmail = previousChoices.length
@@ -47,24 +48,18 @@ export function googleSignInChoices(args: {
     args.implicitDefault &&
     askedGmail !== savedGmail &&
     (askedGmail === 'gmail-readonly' || savedGmail === 'gmail-readonly')
-  if (
-    (askedGmail === 'gmail-readonly' || (!retry && choices.includes('gmail-readonly'))) &&
-    !args.scope
-  ) {
+  const readOnly = askedGmail === 'gmail-readonly' || (!retry && choices.includes('gmail-readonly'))
+  if (readOnly && !args.scope) {
     throw new HostCopyError('googleReadOnlyGrantUnconfirmed')
   }
-  if (
-    (askedGmail === 'gmail-readonly' || (!retry && choices.includes('gmail-readonly'))) &&
-    hasGmailWriteScope(grantedScopes)
-  ) {
+  if (readOnly && hasGmailWriteScope(grantedScopes)) {
     throw new HostCopyError('googleReadOnlyGrantTooBroad')
   }
-  if (previous && (retry || choices.includes('gmail-readonly'))) {
+  if (previous && (readOnly || savedGmail === 'gmail-readonly')) {
     const oldScopes = new Set(previous.grantedScopes)
     const newScopes = new Set(grantedScopes)
     const requestedScopes = new Set(googleSignInScopes(asked))
     const oldGranted = grantedGoogleChoices(previous.grantedScopes)
-    const newGranted = grantedGoogleChoices(grantedScopes)
     const losesGmail =
       oldGranted.some((choice) => choice === 'gmail' || choice === 'gmail-readonly') &&
       !newGranted.some((choice) => choice === 'gmail' || choice === 'gmail-readonly')
