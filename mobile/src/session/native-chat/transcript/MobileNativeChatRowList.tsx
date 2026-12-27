@@ -1,6 +1,7 @@
 import {
   useCallback,
   useLayoutEffect,
+  useMemo,
   useRef,
   useState,
   type ComponentProps,
@@ -8,6 +9,7 @@ import {
 } from 'react'
 import { FlatList, Platform } from 'react-native'
 import type { LegacyComposedGesture } from 'react-native-gesture-handler'
+import { createMobileNativeChatListJump } from './viewport/mobile-native-chat-list-jump'
 import { MobileNativeChatPinchZoom } from './viewport/mobile-native-chat-pinch-zoom'
 import type { MobileNativeChatRowKeys } from './projection/mobile-native-chat-row-keys'
 import { MobileNativeChatPageList } from './viewport/MobileNativeChatPageList'
@@ -83,12 +85,36 @@ function MobileNativeChatRows(props: Props): ReactElement {
   const { tail, rowKeys, rows, renderItem, contentContainerStyle, onScroll, footer } = props
   const { header, emptyStateView } = props
   const [visibility] = useState(createMobileNativeChatRowVisibilityStore)
+  const nativeList = useRef<FlatList<ChatRow> | null>(null)
+  const attach = tail.listProps.ref
+  const attachList = useCallback(
+    (list: FlatList<ChatRow> | null) => {
+      nativeList.current = list
+      attach(list)
+    },
+    [attach]
+  )
+  const jump = useMemo(() => createMobileNativeChatListJump(), [rowKeys.scope])
+  const item = Platform.OS === 'web' ? undefined : props.itemJump
+  const index = item ? rows.findIndex((row) => rowKeys.keyOf(row) === item.rowKey) : -1
+  useLayoutEffect(() => jump.cancel, [jump])
+  useLayoutEffect(() => {
+    if (!item || index < 0 || !nativeList.current) {
+      jump.cancel()
+      return
+    }
+    if (jump.needsScroll({ rowKey: item.rowKey, index, complete: item.complete })) {
+      tail.releaseFollow()
+      nativeList.current.scrollToIndex({ index, animated: false })
+    }
+  }, [index, item, jump, tail.releaseFollow])
   const listRef = useRef({ rows, keyOf: rowKeys.keyOf })
   useLayoutEffect(() => {
     listRef.current = { rows, keyOf: rowKeys.keyOf }
   }, [rows, rowKeys.keyOf])
   const onViewableItemsChanged = useCallback<OnViewableItemsChanged>(
     ({ viewableItems }) => {
+      jump.visible(viewableItems)
       const next = new Set<string>()
       let minIndex = Number.POSITIVE_INFINITY
       let maxIndex = -1
@@ -124,7 +150,7 @@ function MobileNativeChatRows(props: Props): ReactElement {
       }
       visibility.setVisible(next)
     },
-    [visibility]
+    [jump, visibility]
   )
   if (Platform.OS === 'web') {
     const { roots, runs, resolveRow, layoutKey, onNearTop, itemJump } = props
@@ -151,7 +177,16 @@ function MobileNativeChatRows(props: Props): ReactElement {
     <MobileNativeChatRowVisibilityContext value={visibility}>
       <MobileNativeChatPinchZoom gesture={props.pinchGesture}>
         <FlatList
-          {...tail.listProps}
+          ref={attachList}
+          onScrollToIndexFailed={({ index: failed, averageItemLength }) => {
+            const list = nativeList.current
+            if (
+              list &&
+              jump.unmeasured(failed, () => list.scrollToIndex({ index: failed, animated: false }))
+            ) {
+              list.scrollToOffset({ offset: averageItemLength * failed, animated: false })
+            }
+          }}
           data={rows}
           keyExtractor={rowKeys.keyOf}
           renderItem={renderItem}
