@@ -29,9 +29,12 @@ function jsonBytes(value: unknown): number {
 /** Preview rows, keeping those whose exact `{ runs, nextCursor }` reply fits `maxBytes`; the cursor resumes at the cut. */
 export function previewAutomationRunsPage(
   page: AutomationRunsPage,
-  maxBytes: number
+  maxBytes: number,
+  omitOutput = false
 ): AutomationRunsPage {
-  const runs = page.runs.map(previewAutomationRun)
+  const runs = page.runs.map((run) =>
+    omitOutput && run.outputSnapshot ? { ...run, outputSnapshot: null } : previewAutomationRun(run)
+  )
   let rowBytes = 0
   for (let count = 0; count < runs.length; count += 1) {
     rowBytes += jsonBytes(runs[count]) + (count > 0 ? 1 : 0)
