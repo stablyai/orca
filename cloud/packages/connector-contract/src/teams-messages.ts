@@ -33,7 +33,7 @@ export const ConnectorBotTeamsSetupResponseSchema = z.object({
 // - upload: the company takes no handed-in apps; a Teams admin has to upload its file.
 // - published: nobody has added it to a team or chat yet.
 // - installed: it is in at least one.
-// - declined: an admin declined it or removed the request; Microsoft gives no reason.
+// - declined: an admin declined it or removed the request. Never sent; kept for the Orcas that read it.
 // - blocked: an admin blocked or removed it after it was published.
 // - broken: its identity in the company is gone or no longer trusts Orca; setting up again fixes it.
 // - failed: Microsoft didn't answer while it was made; setting up again goes on from there.
@@ -67,6 +67,13 @@ export const ConnectorBotTeamsResponseSchema = z.object({
   companies: z.array(ConnectorBotTeamsCompanySchema)
 })
 
+// DELETE `${bots}/<bot id>/teams/<company id>`: 204, or this when something is left that only the
+// company's admin can delete, with the page where they do.
+export const ConnectorBotTeamsRemoveResponseSchema = z.object({
+  adminUrl: z.string().url().optional()
+})
+
+export type ConnectorBotTeamsRemoveResponse = z.infer<typeof ConnectorBotTeamsRemoveResponseSchema>
 export type ConnectorBotTeamsSetupResponse = z.infer<typeof ConnectorBotTeamsSetupResponseSchema>
 export type ConnectorBotTeamsState = (typeof CONNECTOR_BOT_TEAMS_STATES)[number]
 export type ConnectorBotTeamsCompany = z.infer<typeof ConnectorBotTeamsCompanySchema>

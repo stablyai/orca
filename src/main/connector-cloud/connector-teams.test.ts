@@ -351,6 +351,24 @@ describe('Teams on this computer', () => {
   })
 })
 
+it('removes a company on any success, and passes on what only its admin can delete', async () => {
+  fake.features = ['teams']
+  const adminUrl = 'https://admin.example/identity'
+  for (const [reply, value] of [
+    [{ status: 200, body: { adminUrl, newer: true } }, { adminUrl }],
+    [{ status: 200, body: {} }, undefined],
+    [{ status: 200, body: { adminUrl: 'not a url' } }, undefined],
+    [{ status: 200, body: ['newer'] }, undefined],
+    [{ status: 204 }, undefined]
+  ] as const) {
+    bot = savedBot({ teamsCompanies: [company(ACME, 'installed', 5)] })
+    fake.forced.set(`${STATE_PATH}/${ACME}`, reply)
+    const removed = await call('bots.teams.disconnect', { botId: 'scout', companyId: ACME })
+    expect(removed).toEqual({ ok: true, value })
+    expect(bot.teamsCompanies).toEqual([])
+  }
+})
+
 describe('a Teams setup’s sign-in', () => {
   const SETUP = `${STATE_PATH}/setup`
   const REDEEM = `${CONNECTOR_PATHS.teams}/connect/redeem`

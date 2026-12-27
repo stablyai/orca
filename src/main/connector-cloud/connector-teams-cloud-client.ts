@@ -1,7 +1,7 @@
 // A bot's Teams routes on Orca Cloud, for the signed-in Orca account.
-import { z } from 'zod'
 import {
   BOT_TEAMS_OFF,
+  ConnectorBotTeamsRemoveResponse,
   ConnectorBotTeamsResponse,
   ConnectorBotTeamsSetupResponse
 } from '#shared/connector-bot-teams-contract'
@@ -35,8 +35,7 @@ export function teamsCloudClient(cloud: Pick<ConnectorCloud, 'call'>) {
         await cloud.call(
           `${botTeams(botId)}/${encodeURIComponent(companyId)}`,
           undefined,
-          // 204 today; the contract leaves the answer open, so a later body is no failure.
-          z.unknown(),
+          ConnectorBotTeamsRemoveResponse,
           { method: 'DELETE' }
         )
       )

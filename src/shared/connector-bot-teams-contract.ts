@@ -50,3 +50,9 @@ export const ConnectorBotTeamsSetupResponse = lazyZodSchema(() =>
   })
 )
 export type ConnectorBotTeamsSetupResponse = z.infer<typeof ConnectorBotTeamsSetupResponse>
+
+// Any success means it was removed: a 204, or an answer this build can't read, only names no page.
+export const ConnectorBotTeamsRemoveResponse = lazyZodSchema(() =>
+  z.object({ adminUrl: z.string().url().optional().catch(undefined) }).catch({})
+)
+export type ConnectorBotTeamsRemoveResponse = z.infer<typeof ConnectorBotTeamsRemoveResponse>

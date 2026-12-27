@@ -3,6 +3,7 @@ import { BOT_SLACK_DESKTOP_ERRORS, type BotSlackResult } from '#shared/connector
 import { botTeamsCompanies, teamsMembersOf } from '#shared/bot-types'
 import {
   BOT_TEAMS_OFF,
+  type ConnectorBotTeamsRemoveResponse,
   type ConnectorBotTeamsSetupResponse
 } from '#shared/connector-bot-teams-contract'
 import { CONNECTOR_CLOUD_TEAMS_FEATURE } from '#shared/connector-cloud-features'
@@ -124,17 +125,25 @@ export const BOT_TEAMS_METHODS = [
     callers: { phone: 'refused', teammate: 'accountWide' },
     params: BotTeamsCompany,
     handler: ({ botId, companyId }, context) => {
-      const forget = async (accountChanged: () => boolean): Promise<BotSlackResult<undefined>> => {
+      const forget = async (
+        accountChanged: () => boolean,
+        left?: ConnectorBotTeamsRemoveResponse
+      ): Promise<BotSlackResult<ConnectorBotTeamsRemoveResponse | undefined>> => {
         const change = { remove: companyId }
         const saved = await recordTeams(context.runtime, botId, change, accountChanged)
-        return saved ? { ok: true, value: undefined } : notSaved(accountChanged)
+        return saved
+          ? { ok: true, value: left?.adminUrl ? left : undefined }
+          : notSaved(accountChanged)
       }
       return withTeams(
         context,
         async (client, accountChanged) => {
           const removed = await client.removeTeams(botId, companyId)
+          if (removed.ok) {
+            return forget(accountChanged, removed.value)
+          }
           // Gone from the cloud already: only this computer still lists it.
-          return removed.ok || removed.error === 'not_connected' ? forget(accountChanged) : removed
+          return removed.error === 'not_connected' ? forget(accountChanged) : removed
         },
         // Switched off again: what was saved must still come off this computer.
         async (accountChanged) => {
