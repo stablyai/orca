@@ -193,7 +193,7 @@
 :is(.markdown-annotation-block, .markdown-annotation-list-block)
   :is(.markdown-annotation-block, .markdown-annotation-list-block):not(
     .has-review-notes,
-    .is-adding-note
+    :has(> .markdown-annotation-controls > div > .markdown-annotation-composer)
   ) {
   grid-template-columns: minmax(0, 1fr) 0px;
 }
@@ -209,6 +209,15 @@
   cursor: pointer;
 }
 
+.markdown-preview:focus [data-annotation-focused] > :not(.markdown-annotation-controls) {
+  outline: 2px solid var(--ring);
+  outline-offset: 2px;
+}
+
+.markdown-preview:focus
+  [data-annotation-focused]
+  > .markdown-annotation-controls
+  > .markdown-annotation-add,
 .markdown-annotation-block:hover > .markdown-annotation-controls > .markdown-annotation-add,
 .markdown-annotation-block:focus-within > .markdown-annotation-controls > .markdown-annotation-add,
 .markdown-annotation-list-block:hover > .markdown-annotation-controls > .markdown-annotation-add,
@@ -273,7 +282,7 @@
   gap: 8px;
 }
 
-.markdown-annotation-composer + .markdown-annotation-note-stack {
+div:has(> .markdown-annotation-composer) + .markdown-annotation-note-stack {
   margin-top: 8px;
 }
 

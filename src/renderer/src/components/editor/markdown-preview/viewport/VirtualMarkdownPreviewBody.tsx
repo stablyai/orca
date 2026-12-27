@@ -44,6 +44,7 @@ import {
   type VirtualMarkdownPreviewNavigation
 } from './use-markdown-preview-navigation'
 
+import type { MarkdownPreviewBlockFocus } from '../review/use-markdown-preview-block-focus'
 import type { MarkdownPreviewDocumentClient } from '../document-worker/markdown-preview-document-client'
 
 const RenderedBlock = memo(function RenderedBlock({
@@ -72,7 +73,8 @@ export function VirtualMarkdownPreviewBody({
   searchInstance,
   scrollCacheKey,
   scrollMarks,
-  activeAnnotationBlockKey
+  activeAnnotationBlockKey,
+  blockFocus
 }: {
   inert: boolean
   revision: number
@@ -89,6 +91,7 @@ export function VirtualMarkdownPreviewBody({
   scrollCacheKey: string
   scrollMarks: ProgrammaticScrollMarks
   activeAnnotationBlockKey: string | null
+  blockFocus: MarkdownPreviewBlockFocus
 }) {
   const t = useTranslate()
   const [rendered, setRendered] = useState<{
@@ -99,15 +102,19 @@ export function VirtualMarkdownPreviewBody({
   const [anchor, setAnchor] = useState<PreviewReveal | null>(null)
   const virtualBodyRef = useRef<HTMLDivElement>(null)
   const activeMatch = matches[activeMatchIndex]
-  const annotationLine = Number(activeAnnotationBlockKey?.split(':')[1]?.split('-')[0])
-  const pinnedAnnotationIndex = Number.isInteger(annotationLine)
-    ? document.blocks.findIndex(
-        (block) =>
-          block.sourceLine !== null &&
-          block.sourceLine <= annotationLine &&
-          (block.sourceEndLine ?? block.sourceLine) >= annotationLine
-      )
-    : -1
+  // Sibling HTML blocks can share source lines but live in different virtual rows.
+  const [composerIndex, setComposerIndex] = useState(-1)
+  useLayoutEffect(() => {
+    const row = activeAnnotationBlockKey
+      ? virtualBodyRef.current
+          ?.querySelector('.is-adding-note')
+          ?.closest<HTMLElement>('[data-preview-block-index]')
+      : null
+    setComposerIndex(Number(row?.dataset.previewBlockIndex ?? -1))
+  }, [activeAnnotationBlockKey])
+  const pinnedIndex =
+    activeAnnotationBlockKey && composerIndex >= 0 ? composerIndex : blockFocus.index
+  const pinnedAnnotationIndex = document.blocks[pinnedIndex] ? pinnedIndex : -1
   const getItemKey = useCallback(
     (index: number) => markdownPreviewScrollAnchorKey(document.blocks[index]),
     [document]
@@ -165,6 +172,11 @@ export function VirtualMarkdownPreviewBody({
     }
   }, [client, indicesKey])
   const viewportReady = rendered?.client === client && rendered.indicesKey === indicesKey
+  useLayoutEffect(() => {
+    if (viewportReady && !inert && blockFocus.index >= 0) {
+      blockFocus.onRowsReady()
+    }
+  }, [viewportReady, inert, rendered, blockFocus])
   useMarkdownPreviewScrollAnchor({
     blocks: document.blocks,
     rootRef,

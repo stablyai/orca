@@ -56,6 +56,12 @@ function getMarkdownAnnotationSelectionTarget(
 }
 
 export function previewHasAnnotationBlockKey(root: HTMLElement, blockKey: string): boolean {
+  if (
+    root.querySelector('[data-annotation-draft-key]')?.getAttribute('data-annotation-draft-key') ===
+    blockKey
+  ) {
+    return true
+  }
   // Compare attributes to avoid CSS.escape, which some test environments lack.
   for (const block of root.querySelectorAll('[data-annotation-block-key]')) {
     if (block.getAttribute('data-annotation-block-key') === blockKey) {
@@ -83,6 +89,7 @@ export function resolveMarkdownPreviewAddReviewNoteKey(options: {
   activeAnnotationBlockKey: string | null
   root: HTMLElement
   selection: Selection | null
+  openFocusedBlock?: () => MarkdownPreviewAddReviewNoteKeyResult
 }): MarkdownPreviewAddReviewNoteKeyResult {
   const {
     event,
@@ -103,30 +110,22 @@ export function resolveMarkdownPreviewAddReviewNoteKey(options: {
     return { action: 'ignore' }
   }
 
-  if (activeAnnotationBlockKey) {
-    // Content renumbering can leave a stale key; only mounted composers should consume the chord.
-    if (previewHasAnnotationBlockKey(root, activeAnnotationBlockKey)) {
-      return { action: 'consume' }
-    }
-    // Clear stale keys without letting held chords open a replacement composer.
-    if (event.repeat) {
-      return { action: 'clear-stale-and-ignore' }
-    }
+  // Content renumbering can leave a stale key; only mounted composers should consume the chord.
+  if (activeAnnotationBlockKey && previewHasAnnotationBlockKey(root, activeAnnotationBlockKey)) {
+    return { action: 'consume' }
+  }
+
+  if (!event.repeat) {
     const target = getMarkdownAnnotationSelectionTarget(root, selection)
     if (target) {
       return { action: 'open', ...target }
     }
-    return { action: 'clear-stale-and-ignore' }
+    if ((!selection || selection.isCollapsed) && options.openFocusedBlock) {
+      const focused = options.openFocusedBlock()
+      if (focused.action !== 'ignore') {
+        return focused
+      }
+    }
   }
-
-  // Why: ignore OS key-repeat so a held chord cannot thrash open without a draft.
-  if (event.repeat) {
-    return { action: 'ignore' }
-  }
-
-  const target = getMarkdownAnnotationSelectionTarget(root, selection)
-  if (target) {
-    return { action: 'open', ...target }
-  }
-  return { action: 'ignore' }
+  return activeAnnotationBlockKey ? { action: 'clear-stale-and-ignore' } : { action: 'ignore' }
 }
