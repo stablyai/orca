@@ -2,7 +2,7 @@
 
 import type { NewerDaemonReopenResult } from '../../../../shared/terminal/daemon/newer-daemon-hold'
 import type { PublishedWorkspaceLayout } from '../../../../shared/workspace-layout/published-layout/workspace-layout-published'
-import { wslBridgeOfflineRefusal } from '../../../../shared/remote-runtime/wsl-hosts/wsl-distro-not-running-refusal'
+import { wslBridgeOfflineRefusal } from '#shared/remote-runtime/wsl-hosts/wsl-distro-not-running-refusal'
 import type { RestoredPane } from './restored-pane-start'
 
 /** The pane is 'held' in the layouts main publishes: the status a paired desktop's banner shows. */

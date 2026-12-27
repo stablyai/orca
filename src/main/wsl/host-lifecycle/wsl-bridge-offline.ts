@@ -26,7 +26,7 @@ import {
   getRepoExecutionHostId,
   LOCAL_EXECUTION_HOST_ID
 } from '../../../shared/execution-host/execution-host'
-import { createListenerSet } from '../../../shared/collections/listener-set'
+import { createListenerSet } from '#shared/collections/listener-set'
 
 let offline = false
 const backOnline = createListenerSet()

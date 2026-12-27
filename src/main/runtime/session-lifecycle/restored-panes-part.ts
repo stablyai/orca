@@ -1,5 +1,6 @@
 import { makePaneKey } from '#shared/workspace-layout/stable-pane-id'
 import { errorMessage } from '#shared/errors/error-message'
+import { parseWslDistroHold } from '#shared/remote-runtime/wsl-hosts/wsl-distro-stopped-hold'
 import type { NewerDaemonReopenResult } from '#shared/terminal/daemon/newer-daemon-hold'
 import { reopenNewerDaemonTerminals } from '../../daemon/providers/routing/daemon-newer-protocol-hold'
 import type { WindowLayoutCommand } from '../terminal/layout/runtime-layout-apply'
@@ -106,7 +107,12 @@ export class RestoredPanesPart implements RestoredPanes {
     for (const pane of panesRefusedOffline(snapshot.map((entry) => entry.layout))) {
       // A layout command's ruling, as a refused new tab counts as spent for this run.
       this.ensureRestoredPaneStarted(pane, { automatic: true, byLayoutCommand: true }).catch(
-        (error: unknown) => console.warn('[terminal] a pane stayed closed:', errorMessage(error))
+        (error: unknown) => {
+          // A stopped distro's pane is expected to stay closed: it shows the Start card.
+          if (!parseWslDistroHold(errorMessage(error))) {
+            console.warn('[terminal] a pane stayed closed:', errorMessage(error))
+          }
+        }
       )
     }
   }
