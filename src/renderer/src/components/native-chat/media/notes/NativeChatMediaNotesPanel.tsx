@@ -305,7 +305,8 @@ function NoteEditor({
       field.closest('[data-note-editor]')?.scrollIntoView({ block: 'nearest' })
     }
   }, [note.id])
-  const canCommit = adding ? editor.draftText.trim() !== '' : editor.hasUnadded
+  // An unchanged note just closes.
+  const canCommit = editor.draftText.trim() !== ''
   // Undo brings the note back, with its words as they were typed.
   const discard = (): void => {
     if (adding) {

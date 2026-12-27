@@ -116,6 +116,17 @@ test('@golden half-typed image notes survive every way out of a note and reach t
   await button('Save note').click()
   await expect(row(1, 'First changed')).toBeVisible()
 
+  // Opened only to read, a note closes unchanged with the check mark or Enter.
+  const reading = viewer.getByRole('textbox', { name: 'Note 1', exact: true })
+  await row(1, 'First changed').click()
+  await button('Save note').click()
+  await expect(reading).toBeHidden()
+  await row(1, 'First changed').click()
+  await expect(reading).toBeFocused()
+  await page.keyboard.press('Enter')
+  await expect(reading).toBeHidden()
+  await expect(row(1, 'First changed')).toBeVisible()
+
   // A saved note's trash, and Undo brings it back with the words just typed.
   await row(2, 'Second').click()
   await page.keyboard.type(' edited')
