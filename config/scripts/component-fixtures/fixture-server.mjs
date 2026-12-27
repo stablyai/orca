@@ -6,6 +6,7 @@ import path from 'node:path'
 import { setTimeout as delay } from 'node:timers/promises'
 import { chromium } from 'playwright-core'
 import { createServer as createViteServer } from 'vite'
+import { assertMacGuiLaunchAllowed } from '../gui-launch/macos-gui-launch-preflight.mjs'
 import { createFixturePageRunner } from './fixture-page-runner.mjs'
 import {
   fixtureCacheDir,
@@ -215,6 +216,7 @@ async function exitAfterBrowser(code) {
 }
 
 async function main() {
+  assertMacGuiLaunchAllowed()
   await mkdir(fixtureCacheDir, { recursive: true })
   // One server per checkout: held until this process exits, so a successor cannot start
   // until this one, crashed or not, is gone.

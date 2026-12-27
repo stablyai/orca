@@ -55,7 +55,7 @@ export function installPaneTitleObservation(session: PaneTitleObservationSession
       rawTitle: decision.rawTitle
     })
     // Stale expiry updates display without feeding completion; silence mid-task is not observed idle.
-    if (!meta?.staleWorkingTitleClear && session.syncAgentTaskCompleteTrackingEnabled()) {
+    if (!meta?.staleWorkingTitleClear && session.bellCompletionArbitration.syncTrackingEnabled()) {
       const activeHookStatus = useAppStore.getState().agentStatusByPaneKey.get(session.cacheKey)
       if (!session.shouldSuppressTitleCompletionForFreshHook(decision.rawTitle, activeHookStatus)) {
         // Hooks retain active-turn authority while display titles change; stale idle frames cannot precede hook done.
