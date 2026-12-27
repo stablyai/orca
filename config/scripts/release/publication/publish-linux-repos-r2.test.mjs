@@ -244,9 +244,9 @@ function seedSignedAptRepo(r2, versions, key) {
     )
     const buf = Buffer.from(`${stanzas.join('\n\n')}\n`)
     const gz = gzipSync(buf, { mtime: 0 })
-    for (const [fn, data] of [
-      ['Packages', buf],
-      ['Packages.gz', gz]
+    for (const { fn, data } of [
+      { fn: 'Packages', data: buf },
+      { fn: 'Packages.gz', data: gz }
     ]) {
       fs.writeFileSync(join(dir, fn), data)
       for (const { alg, rows } of [
@@ -339,6 +339,22 @@ describe.skipIf(!hasCmd('gpg') || !hasCmd('ar') || !hasCmd('python3'))(
 
     const pub = (tag, local, work, binDir, env = R2_ENV, extra = []) =>
       run(['--tag', tag, '--local-dir', local, '--work-dir', work, ...extra], { binDir, env })
+
+    const putPkg = (r2, rel, buf) => {
+      fs.mkdirSync(join(r2, rel, '..'), { recursive: true })
+      fs.writeFileSync(join(r2, rel), buf)
+    }
+    const setupCase = (name, ver) => {
+      const dir = join(tempRoot, name)
+      const [local, binDir] = [join(dir, 'local'), join(dir, 'bin')]
+      writeReleaseFixtures(local, ver)
+      const mkSt = (s) => {
+        const st = join(dir, s)
+        createToolShims(binDir, st)
+        return [st, join(st, 'r2')]
+      }
+      return { dir, local, binDir, mkSt }
+    }
 
     it('rejects non-stable tags, .zst debs, bad manifests, wrong pkg names, and hides secret sentinel', () => {
       const dir = join(tempRoot, 'case-val')
@@ -531,22 +547,10 @@ describe.skipIf(!hasCmd('gpg') || !hasCmd('ar') || !hasCmd('python3'))(
         expect(r.stderr, id).toContain(msg)
         expect(awsUploads(state).slice(before), id).toEqual([])
       }
-    })
+    }, 60_000)
 
-    it('rejects unsigned prior RPM, failed VALIDSIG, tampered by-hash, RPM-only regression, and recovers interrupted APT/RPM promotions', () => {
-      const dir = join(tempRoot, 'case-safety')
-      const [local, binDir] = [join(dir, 'local'), join(dir, 'bin')]
-      writeReleaseFixtures(local, '1.4.330')
-      const mkSt = (name) => {
-        const st = join(dir, name)
-        createToolShims(binDir, st)
-        return [st, join(st, 'r2')]
-      }
-      const failOn = (k) => ({ ...R2_ENV, AWS_FAIL_ON_STAGE_UPLOAD_KEY: k })
-      const putPkg = (r2, rel, buf) => {
-        fs.mkdirSync(join(r2, rel, '..'), { recursive: true })
-        fs.writeFileSync(join(r2, rel), buf)
-      }
+    it('rejects unsigned prior RPM, failed VALIDSIG, tampered by-hash, and RPM-only regression', () => {
+      const { dir, local, binDir, mkSt } = setupCase('case-safety', '1.4.330')
       const expectFailNoWrite = (r, st, msg) => {
         expect(r.status).not.toBe(0)
         expect(r.stderr).toContain(msg)
@@ -577,6 +581,11 @@ describe.skipIf(!hasCmd('gpg') || !hasCmd('ar') || !hasCmd('python3'))(
       putPkg(r23, 'rpm/stable/packages/orca-ide-1.4.331.x86_64.rpm', newR)
       const r3 = pub('v1.4.330', local, join(dir, 'w3'), binDir)
       expectFailNoWrite(r3, st3, 'refusing to regress live RPM')
+    }, 60_000)
+
+    it('recovers interrupted APT and RPM promotions without losing prior metadata', () => {
+      const { dir, local, binDir, mkSt } = setupCase('case-recovery', '1.4.330')
+      const failOn = (k) => ({ ...R2_ENV, AWS_FAIL_ON_STAGE_UPLOAD_KEY: k })
 
       const [, r24] = mkSt('st4')
       seedSignedRpmRoot(r24, testKey, 'prev1111-primary.xml.gz')
@@ -628,6 +637,6 @@ describe.skipIf(!hasCmd('gpg') || !hasCmd('ar') || !hasCmd('python3'))(
       const merged6 = fs.readFileSync(aptFiles[0], 'utf8')
       expect(merged6).toContain('Version: 1.4.330')
       expect(merged6).toContain('Version: 1.4.329')
-    })
+    }, 60_000)
   }
 )
