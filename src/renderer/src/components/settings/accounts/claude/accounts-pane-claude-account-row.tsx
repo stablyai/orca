@@ -8,7 +8,11 @@ import {
 } from '../../../provider-accounts/provider-account-visibility'
 import { renameTargetFor, type AccountsPaneSectionModel } from '../accounts-pane-types'
 import { canOfferClaudeSignInLink } from './claude-sign-in-link-menu'
-import { ClaudeSignInAgain, reauthenticateClaudeAccount } from './claude-sign-in-again'
+import {
+  ClaudeSignInAgain,
+  claudeAccountNeedsSignIn,
+  reauthenticateClaudeAccount
+} from './claude-sign-in-again'
 import { claudeAccountRowCopy } from './claude-account-row-copy'
 import { AccountNameInlineEdit } from '../account-name-inline-edit'
 import { AccountRowMoreMenu } from '../account-row-more-menu'
@@ -58,20 +62,20 @@ export function renderClaudeAccountRow(
     setRenameTarget((current) =>
       current?.provider === 'claude' && current.id === account.id ? null : current
     )
-  const reading = account.needsSignIn
+  const needsSignIn = claudeAccountNeedsSignIn(account, model)
+  const reading = needsSignIn
     ? null
     : getObservedAccountUsage(claudeAccountUsage, { accountId: account.id, ...accountRuntimeView })
   const plan = getObservedAccountPlan(claudeAccountUsage, account.id, accountRuntimeView)
   const copy = claudeAccountRowCopy({
-    account,
+    account: needsSignIn ? { ...account, needsSignIn } : account,
     plan,
     scopeRuntimeLabel: accountRuntime.label,
     isRemoteScope: isRemoteAccountScope,
     t,
     intlLocale
   })
-  const needsSignIn = account.needsSignIn === true
-  const selectAccount = needsSignIn
+  const selectAccount = account.needsSignIn
     ? undefined
     : () => {
         void runClaudeAccountAction(
@@ -130,7 +134,7 @@ export function renderClaudeAccountRow(
         </>
       }
       usage={
-        account.needsSignIn ? undefined : (
+        needsSignIn ? undefined : (
           <AccountCardUsage
             provider="claude"
             reading={reading}

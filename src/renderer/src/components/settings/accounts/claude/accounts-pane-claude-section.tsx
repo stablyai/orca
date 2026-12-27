@@ -17,7 +17,11 @@ import { AccountCard, AccountCardPlaceholder, AccountNameNote } from '../account
 import { getProviderAccountRuntime } from '../../../provider-accounts/provider-account-visibility'
 import { SignInStepsButton } from '../account-problem'
 import { systemDefaultLabel } from '../system-default-label'
-import { ClaudeSignInAgain, claudeSystemDefaultProblem } from './claude-sign-in-again'
+import {
+  ClaudeSignInAgain,
+  claudeAccountNeedsSignIn,
+  claudeSystemDefaultProblem
+} from './claude-sign-in-again'
 import { AccountUsageDetails, AccountUsageSummary } from '../account-card-usage'
 import { getClaudeAccountRuntimeLabel, joinAccountDetails } from '../scope/accounts-pane-runtime'
 import { getObservedAccountPlan } from '@/lib/provider-accounts/observed-account-plans'
@@ -132,7 +136,7 @@ function ClaudeAccounts({
       current={summary.current}
       limits={systemProblem ? null : summary.limits}
       signInAgain={
-        accountInUse?.needsSignIn ? (
+        accountInUse && claudeAccountNeedsSignIn(accountInUse, model) ? (
           <ClaudeSignInAgain account={accountInUse} model={model} t={t} />
         ) : (
           systemSignIn
