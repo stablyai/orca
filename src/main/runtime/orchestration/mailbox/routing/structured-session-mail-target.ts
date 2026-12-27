@@ -10,6 +10,7 @@ import { isStructuredWorkerHandle } from '../../../../../shared/orchestration/wo
 import { errorMessage } from '../../../../../shared/errors/error-message'
 
 import type { OrchestrationDb } from '../../db/orchestration-db'
+import type { RunRow } from '../../db/orchestration-records'
 import { dispatchReadsMail } from '../../db/dispatch-mailbox-selection'
 import { currentRunCoordinatorOrcaSessionId } from '../../db/runs/run-coordinator-orca-session'
 import type { StructuredPointerTarget } from '../structured-pointer/structured-mailbox-pointer-delivery'
@@ -91,6 +92,31 @@ function isReleasedStructuredWorker(
     isStructuredWorkerHandle(handle) &&
     db?.workerTerminals.getWorkerTerminalResourceByHandle(handle)?.release_state === 'released'
   )
+}
+
+/** A released worker may still coordinate through its chat. Only a known absence rules out delivery. */
+export function runMailboxHasNoReader(db: OrchestrationDb, run: RunRow): boolean {
+  const handle = run.coordinator_handle
+  if (
+    run.home_database === 'remote' ||
+    (handle ? !isReleasedStructuredWorker(handle, db) : run.coordinator_pane_key !== null)
+  ) {
+    return false
+  }
+  const sessionId = currentRunCoordinatorOrcaSessionId(run)
+  if (!sessionId) {
+    return true
+  }
+  const store = readAgentSessionRecordStore()
+  if (!store) {
+    return false
+  }
+  const record = store.getRecord(sessionId)
+  if (!record) {
+    return !store.isSessionUnreadable?.(sessionId)
+  }
+  const reach = structuredSessionMailReach(store, record, db)
+  return reach.kind === 'ended' && reach.reason === 'closed'
 }
 
 /** Every structured-owned mailbox: Run, session address, Dispatch and direct worker handle. Only a

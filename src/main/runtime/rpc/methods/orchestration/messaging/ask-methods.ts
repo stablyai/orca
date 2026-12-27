@@ -1,4 +1,5 @@
 import { dropReaderlessRunQuestions } from '../../../../orchestration/db/questions/readerless-run-questions'
+import { runMailboxHasNoReader } from '../../../../orchestration/mailbox/routing/structured-session-mail-target'
 import { deletedCoordinatorChat } from './deleted-coordinator-chat'
 import { defineOrchestrationMethod } from '../access/orchestration-method-access'
 import { OrchestrationError } from '../../../../orchestration/orchestration-error'
@@ -181,6 +182,18 @@ export const ORCHESTRATION_ASK_METHODS = [
         }
         // An explicit Run or coordinator target still reaches the Run; otherwise the asker's creator.
         const to = params.to && params.to !== reportTo ? `run:${run.id}` : reportTo
+        if (
+          !workingDispatch &&
+          to === `run:${run.id}` &&
+          !runtime.hasMessageWaiterFor(to, 'question') &&
+          runMailboxHasNoReader(db, run)
+        ) {
+          throw new OrchestrationError(
+            'recipient_unreachable',
+            `No coordinator can read your question in Run ${run.id}. No question was sent. If another agent sent you more work, ask it with orca orchestration reply --id <message_id> --body '<question>' using that message's ID.`,
+            { effectsApplied: false }
+          )
+        }
         const created = db.questions.createQuestion({
           runId: run.id,
           dispatchId: askingDispatch.id,
