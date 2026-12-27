@@ -320,7 +320,9 @@ export async function activateBackendRuntime(
   })
 
   await new ServeReadinessPublisher().publish(readiness, servePublishMode(host.options))
-  await markProfileServedByOrcaServe(runtimeUserDataPath)
+  if (host.startedByOrcaServe) {
+    await markProfileServedByOrcaServe(runtimeUserDataPath)
+  }
   // Background chat-journal maintenance, CI-line watches and runtime release reclaim start once this host is serving.
   chatJournal.serving(runtime)
   await startOrcadManagedRuntimeReleases(runtime)
