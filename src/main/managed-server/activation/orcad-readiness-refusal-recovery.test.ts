@@ -7,6 +7,7 @@ import type * as InstallLockModule from '../install/remote-install-lock'
 import { RemoteInstallLockBusyError } from '../install/remote-install-lock'
 import type { OrcadHostTransport } from '../install/orcad-host-transport'
 import { FakeOrcadHost, NEW, OLD } from './orcad-activation-host-test-harness'
+import { finishAnsweringOrcadUpdate } from './orcad-answering-update-finish'
 import { recoverInterruptedOrcadActivation } from './orcad-activation-recovery'
 import { serializeOrcadActivationTransaction } from './orcad-activation-transaction'
 import {
@@ -193,4 +194,66 @@ it('keeps a slow start that becomes ready during the wait', async () => {
   })
   expect(recovered).toMatchObject({ resolution: 'committed', activeVersion: HUNG })
   expect([...host.alive]).toEqual([HUNG])
+})
+
+it('finishes an answering update without stopping or starting a server', async () => {
+  const host = interruptedStart()
+  host.hung.clear()
+  expect(await finishAnsweringOrcadUpdate(slot)).toBe(true)
+  expect(host.activeVersion()).toBe(HUNG)
+  expect([host.journal, host.fence]).toEqual([null, false])
+  expect([...host.alive]).toEqual([HUNG])
+  expect(host.commands.filter((command) => /kill -(TERM|KILL)|nohup/u.test(command))).toEqual([])
+})
+
+it.each([
+  ['another desktop holds the lock', (host: FakeOrcadHost) => (host.fenceFresh = true)],
+  ['the new server is not ready', (host: FakeOrcadHost) => host.hung.add(HUNG)],
+  ['the old server still runs', (host: FakeOrcadHost) => host.alive.add(OLD)],
+  [
+    'the new server stopped before the lock was taken',
+    (host: FakeOrcadHost) => {
+      const acquire = host.acquireFence.bind(host)
+      host.acquireFence = (options) => {
+        host.alive.clear()
+        return acquire(options)
+      }
+    }
+  ]
+])('leaves an unfinished update alone when %s', async (_name, arrange) => {
+  const host = interruptedStart()
+  host.hung.clear()
+  arrange(host)
+  expect(await finishAnsweringOrcadUpdate(slot)).toBe(false)
+  expect([host.activeVersion(), host.fence]).toEqual([OLD, true])
+  expect(host.journal).toContain('snapshot-captured')
+})
+
+it('still finishes after the link drops at any step of finishing', async () => {
+  const arrange = (): FakeOrcadHost => {
+    const host = interruptedStart()
+    host.hung.clear()
+    return host
+  }
+  const whole = arrange()
+  await finishAnsweringOrcadUpdate(slot)
+  expect(whole.mutations).toBeGreaterThan(2)
+  for (let step = 1; step <= whole.mutations; step += 1) {
+    for (const mode of ['before', 'after'] as const) {
+      const host = arrange()
+      host.crashAt = step
+      host.crashMode = mode
+      await finishAnsweringOrcadUpdate(slot).catch(() => {})
+      // The journal goes only once the record names the new server.
+      expect(host.journal !== null || host.activeVersion() === HUNG).toBe(true)
+      host.fenceFresh = false
+      await finishAnsweringOrcadUpdate(slot)
+      expect([host.activeVersion(), host.journal, host.fence, ...host.alive]).toEqual([
+        HUNG,
+        null,
+        false,
+        HUNG
+      ])
+    }
+  }
 })

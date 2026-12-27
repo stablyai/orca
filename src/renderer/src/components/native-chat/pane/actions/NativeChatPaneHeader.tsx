@@ -1,4 +1,4 @@
-import { MessageSquarePlus, PanelRight } from 'lucide-react'
+import { PanelRight } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { useTranslate } from '@/i18n/use-translate'
@@ -23,7 +23,6 @@ import { hostlessChatsAreLocal } from '@/lib/workspace/ownership/recorded-worksp
 import { useBotHomeRuleApplies } from '@/lib/bot-host-status'
 import { NativeChatSettingsButton } from '../../appearance/NativeChatSettingsButton'
 import type { NativeChatStructuredViewProps } from '../../native-chat-view-types'
-import type { NativeChatHandOff } from './use-native-chat-hand-off'
 import { NativeChatModSoundButton } from '../../mod-panes/theme/sound/NativeChatModSoundButton'
 import { useNativeChatModPanesContext } from '../../mod-panes/native-chat-mod-panes-context'
 
@@ -31,16 +30,13 @@ const HEADER_STYLE: React.CSSProperties & Record<'--orca-pane-title-bg', string>
   '--orca-pane-title-bg': 'var(--chat-canvas)'
 }
 
-export type NativeChatHeaderHandOff = { open: () => void; disabled: boolean }
-
 export function NativeChatPaneHeader({
   tabId,
   worktreeId,
   groupId,
   nativeChat,
   focused,
-  colorScheme,
-  handOff
+  colorScheme
 }: {
   tabId: string
   worktreeId: string
@@ -48,7 +44,6 @@ export function NativeChatPaneHeader({
   nativeChat: NativeChatTabSession
   focused: boolean
   colorScheme: React.CSSProperties['colorScheme']
-  handOff?: NativeChatHeaderHandOff
 }): React.JSX.Element {
   const t = useTranslate()
   const actions = useStructuredChatPaneActions(tabId, worktreeId, groupId)
@@ -76,10 +71,6 @@ export function NativeChatPaneHeader({
   )
   const documentDark = useDocumentDarkTheme()
   const light = colorScheme ? colorScheme === 'light' : !documentDark
-  const handOffLabel = t(
-    'components.agentSessionContinuation.handOffToAnotherAgent',
-    'Hand Off to Agent'
-  )
   const modPanes = useNativeChatModPanesContext()
   const modPanesLabel = modPanes?.hidden
     ? t('components.native-chat.modPanes.show', 'Show plugin panes')
@@ -109,28 +100,6 @@ export function NativeChatPaneHeader({
         <BotHomeBanner bot={bot} note={homeNote} opensPage={sharedHost === null} />
       ) : null}
       <div className="pane-title-actions ml-auto flex shrink-0 items-center gap-0">
-        {handOff && focused ? (
-          <Tooltip>
-            <TooltipTrigger asChild>
-              <Button
-                type="button"
-                variant="pane-title"
-                size="icon-xs"
-                aria-label={handOffLabel}
-                disabled={handOff.disabled}
-                onClick={(event) => {
-                  event.stopPropagation()
-                  handOff.open()
-                }}
-              >
-                <MessageSquarePlus className="size-3" />
-              </Button>
-            </TooltipTrigger>
-            <TooltipContent side="bottom" sideOffset={4}>
-              {handOffLabel}
-            </TooltipContent>
-          </Tooltip>
-        ) : null}
         <NativeChatModSoundButton />
         {modPanes && modPanes.roster.panes.length > 0 ? (
           <Tooltip>
@@ -187,8 +156,7 @@ export function nativeChatPaneHeader(
     | 'contextMenuActions'
   >,
   worktreeId: string | null,
-  colorScheme: React.CSSProperties['colorScheme'],
-  handOff?: NativeChatHandOff
+  colorScheme: React.CSSProperties['colorScheme']
 ): React.JSX.Element | null {
   return view.isVisible && worktreeId && view.groupId && !view.contextMenuActions ? (
     <NativeChatPaneHeader
@@ -198,11 +166,6 @@ export function nativeChatPaneHeader(
       nativeChat={{ sessionId: view.sessionId, agent: view.agent }}
       focused={view.isFocusedGroup}
       colorScheme={colorScheme}
-      handOff={
-        handOff?.available
-          ? { open: handOff.open, disabled: handOff.preparing || handOff.dialog !== null }
-          : undefined
-      }
     />
   ) : null
 }
