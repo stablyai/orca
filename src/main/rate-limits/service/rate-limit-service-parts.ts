@@ -3,7 +3,6 @@ import type { ClaudeUsageProxySettings } from '../providers/claude/claude-settin
 import { AccountUsageRequests } from './account-usage-requests'
 import { ActiveReadings } from './active-readings'
 import { AntigravityUsage } from './antigravity-usage'
-import { ClaudeResetGrantUse } from './claude-reset-grant-use'
 import { ClaudeUsageAccount } from './claude-usage-account'
 import { ClaudeUsageCycle } from './claude-usage-cycle'
 import { CodexResetCreditUse } from './codex-reset-credit-use'
@@ -181,10 +180,6 @@ export function createRateLimitServiceParts(host: {
     enablement: new ProviderEnablement({ ...shared, antigravity, queue, plan, polling }),
     selectedAccounts: new SelectedAccountRefresh(accountDeps),
     codexReset: new CodexResetCreditUse(accountDeps),
-    claudeReset: new ClaudeResetGrantUse({
-      ...accountDeps,
-      currentReading: () => accountRequests.reading('claude')
-    }),
     liveClaude: new LiveClaudeUsage({ ...shared, inactiveClaude }),
     runtimeTargetUsage: new RuntimeTargetUsageReader({
       providerUsageAbortSignal: (provider) => gate.signal(provider),

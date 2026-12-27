@@ -22,7 +22,7 @@ export function useHostRuntimeEffects(
     | 'runtimeTargetSelection'
     | 'workspaceIdentityState'
     | 'asyncComposerState'
-    | 'providerRuntimeSync'
+    | 'setupHookCheck'
   >
 ) {
   const {
@@ -43,7 +43,7 @@ export function useHostRuntimeEffects(
     runtimeEnvironmentId
   } = groups.workspaceIdentityState
   const { selectedRepoConnectionIdRef } = groups.asyncComposerState
-  const { commitHookCheckIfCurrent, loadHookCheckForRepo } = groups.providerRuntimeSync
+  const { commitHookCheckIfCurrent, loadHookCheckForRepo } = groups.setupHookCheck
 
   // `disabledTuiAgents` is here to ask a host that reported no agents again.
   useEffect(() => {

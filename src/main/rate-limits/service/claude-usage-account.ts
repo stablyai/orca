@@ -83,7 +83,6 @@ export class ClaudeUsageAccount {
   lastCheckedAt: number | null = null
   // Capture account attribution once per cycle instead of rerunning auth preparation on every post.
   login: ClaudeLogin | null = null
-  resetInFlight = false
   private abortController = new AbortController()
 
   constructor(
@@ -186,7 +185,6 @@ export class ClaudeUsageAccount {
       fresh,
       before,
       current,
-      claudeResetInFlight: this.resetInFlight,
       now: Date.now(),
       applyStalePolicy: (next, prev) => applyStalePolicy(next, prev)
     })
