@@ -8869,7 +8869,8 @@
         "useAddRepoLocalFolderFlow": {
           "7ab10e4974": "使用服务器路径从远程运行时添加项目",
           "skippedBatchFolders": "已跳过部分文件夹",
-          "skippedBatchFoldersDescription": "请单独添加已跳过的文件夹，以便逐个查看或确认"
+          "skippedBatchFoldersDescription": "请单独添加已跳过的文件夹，以便逐个查看或确认",
+          "stoppedByHostChange": "由于您选择了其他主机，未添加“{{folder}}”。"
         },
         "useAddRepoNestedImportFlow": {
           "680cac2c82": "{{value0}} 失败",
@@ -30766,6 +30767,7 @@
       "pausedWhy": "Orca 不再从 Windows 打开 WSL 项目，且移到 WSL 主机目前处于暂停状态。你可以从 Orca 中移除此项目。你的文件会保留在原处。",
       "drivePausedWhy": "Orca 不再通过 WSL 打开 Windows 驱动器上的项目，且在驱动器路径打开目前处于暂停状态。你可以从 Orca 中移除此项目。你的文件会保留在原处。",
       "wayBack": "若要暂时从 Windows 打开 WSL 项目，请在设置中关闭 WSL 主机，然后重启 Orca。",
+      "wayBackDisconnects": "这也会断开您的 WSL 主机及其项目的连接。每次重启后，请自行连接主机以使用其项目。",
       "restart": "重启 Orca",
       "openSettings": "打开 WSL 主机设置",
       "driveNoPathWhy": "Orca 不再通过 WSL 打开 Windows 驱动器上的项目，而此项目没有 Orca 可以打开的 Windows 驱动器路径。你可以将其从 Orca 中移除。你的文件会保留在原处。",
@@ -34724,6 +34726,7 @@
       "actions": "{{name}} 操作",
       "reconnecting": "正在重新连接…",
       "credentialsUnreadable": "无法读取凭据",
+      "credentialsUnreadableOwner": "无法读取 {{host}} 上已保存的凭据。所有者需要在该电脑上重新设置。",
       "failedToStart": "启动失败"
     },
     "errors": {
@@ -35364,6 +35367,7 @@
         "tryItDm": "私信 {{name}}",
         "tryItGroup": "或在 {{name}} 所在的任意群组中 @ 提及",
         "doneNote": "目前只有你能向 {{name}} 提问。你可以随时前往“连接器”添加用户。",
+        "doneNoteTeammate": "目前只有你能在此向 {{name}} 提问。所有者可以在“连接器”中添加用户。",
         "hostAwakeLocal": "{{name}} 会在 {{host}} 处于唤醒状态时监听。凭据加密保存在本机。",
         "hostAwakeServer": "{{name}} 会在 {{host}} 运行时监听。凭据加密保存在 {{host}} 上。",
         "openService": "在 {{service}} 中打开",
@@ -35806,6 +35810,7 @@
     "warning": "仅用于智能体和终端。源代码管理、工作树和分支保留在 Windows 条目中。在 Windows 中所做的编辑会在刷新时显示。在大型文件夹中，搜索和快速打开可能较慢或超时。智能体在那里自行运行的 Git 可能会报告错误的换行符更改，并且速度较慢。"
   },
   "wslDriveUnc": {
+    "opensThroughWsl": "Orca 目前会再次通过 WSL 打开此项目。",
     "chatsBusy": "此项目中的部分聊天正在工作。请等待其完成或将其停止，然后重试。",
     "label": "位置",
     "description": "Orca 目前通过 WSL 打开此项目，请改为在 {{drivePath}} 打开：Git 将在 Windows 上运行，在这里会快得多，终端和智能体仍留在 {{distro}} 中",

@@ -40,6 +40,7 @@ import {
   trackAntigravityFeedbackTool
 } from './antigravity-event-rules'
 
+/** Whether a same-conversation TUI report changes nothing, so the pane's row stays as it is. */
 function keepsSameAntigravityConversation(
   status: AgentHookEventPayload | undefined,
   conversationId: string,
@@ -48,23 +49,14 @@ function keepsSameAntigravityConversation(
   if (status?.source !== 'antigravity' || status.providerSession?.id !== conversationId) {
     return false
   }
-  const ownerProcess = status.agentPresence?.process
-  if (status.agentPresence?.ended === true) {
-    // Suppress late callbacks from the already-ended process while admitting a resumed replacement.
-    return (
-      ownerProcess !== undefined &&
-      incomingProcess !== undefined &&
-      isSameAgentProcess(ownerProcess, incomingProcess)
-    )
-  }
-  if (status.providerSessionOnly !== true) {
+  const owner = status.agentPresence
+  if (status.providerSessionOnly !== true && owner?.ended !== true) {
     return true
   }
-  // Keep a dismissed live row hidden when the same live process or a process-less fallback redraws at idle.
-  return (
-    incomingProcess === undefined ||
-    (ownerProcess !== undefined && isSameAgentProcess(ownerProcess, incomingProcess))
-  )
+  // An ended or dismissed row returns only for a replacement process; without one, only if ended.
+  return incomingProcess
+    ? owner?.process !== undefined && isSameAgentProcess(owner.process, incomingProcess)
+    : owner?.ended !== true
 }
 
 /** The TUI opened another conversation at idle: a session boundary, not finished work. */

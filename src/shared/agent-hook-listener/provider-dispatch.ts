@@ -65,7 +65,7 @@ export function normalizeProviderEvent(input: {
   opensTurn?: boolean
   /** First-record transcript classification from readPaneSessionContext for Antigravity hooks. */
   antigravityTranscriptOrigin?: AntigravityTranscriptOrigin
-  /** Committed pane rows from the relay, used when the per-provider view lags canonical state. */
+  /** Committed pane rows from the legacy WSL relay, used when the per-provider view lags canonical state. */
   bindingStatusByPaneKey?: ReadonlyMap<string, AgentHookEventPayload>
   /** Host-visible process identity for the incoming hook, when reported. */
   incomingProcess?: AgentProcessIdentity
