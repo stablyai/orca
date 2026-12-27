@@ -134,6 +134,104 @@ it.each([
   ])
 })
 
+type CarriedCase = [
+  name: string,
+  /** The effort Codex reported at opening, which the last turn also ran unless `last` says otherwise. */
+  opened: string,
+  listed: ReturnType<typeof row> | null,
+  /** What each message in turn sends. */
+  runs: (string | undefined)[],
+  /** `from` is the model before; `saves` is what a chat without a pick keeps, if not what ran last. */
+  history?: { from?: string; last?: string | null; saves?: null }
+]
+
+it.each<CarriedCase>([
+  [
+    'persistent becomes the default',
+    'persistent',
+    row([...LEVELS, 'ultra'], 'low'),
+    ['low', 'low']
+  ],
+  ['max becomes the default, not the nearest level', 'max', row(LEVELS_TO_XHIGH, 'low'), ['low']],
+  [
+    'a level below every listed one becomes the default',
+    'minimal',
+    row(LEVELS, 'medium'),
+    ['medium']
+  ],
+  ['no known default sends none', 'persistent', row(LEVELS), [undefined, undefined]],
+  [
+    'no known default can later send the opening effort, unsaved',
+    'low',
+    row(LEVELS),
+    [undefined, 'low'],
+    { last: 'persistent', saves: null }
+  ],
+  [
+    'an effort only reported at opening becomes the default, unsaved',
+    'persistent',
+    row(LEVELS, 'medium'),
+    ['medium'],
+    { last: null, saves: null }
+  ],
+  ['a listed effort is kept', 'high', row(LEVELS, 'medium'), ['high']],
+  ['an unlisted model keeps the effort', 'persistent', null, ['persistent']],
+  ['reasoning off is kept', 'none', row(LEVELS, 'medium'), ['none']],
+  ['the same model keeps it', 'persistent', row(LEVELS, 'medium'), ['persistent'], { from: MODEL }]
+])('a message without an effort: %s', async (_name, opened, listed, runs, history = {}) => {
+  const { from = 'earlier-model', last = opened, saves = runs.at(-1) } = history
+  const { host, sent } = await codexHost(listed, { model: MODEL }, opened)
+  const session: CodexTurnHost = {
+    ...host,
+    reportedOptions: { model: from, effort: opened },
+    appliedTurnOptions: { model: from, ...(last ? { effort: last } : {}) }
+  }
+  const picked = last ?? opened
+  const unpicked: Record<string, string> = { model: MODEL }
+  let chats: AgentSessionRecord[] = [unpicked, { ...unpicked, effort: picked }].map((options) => ({
+    ...agentSessionRecordFixture(),
+    options
+  }))
+  for (const effort of runs) {
+    const executionOptions = { model: MODEL }
+    const turnOptions = compileCodexMessageOptions(
+      captureCodexMessageCompilerInputs(session),
+      executionOptions
+    )
+    expect(turnOptions).toEqual({ model: MODEL })
+    const outcome = await dispatchCodexTurn(
+      session,
+      {
+        sessionId: chats[0].sessionId,
+        clientMessageId: 'message',
+        body: { kind: 'message', role: 'user', blocks: [{ type: 'text', text: 'go' }] },
+        executionOptions,
+        turnOptions
+      },
+      1000
+    )
+    // Codex echoed the message, so the next one does not wait for this turn to open.
+    session.dispatchEchoes.settle('message')
+    expect(sent.at(-1)?.params).not.toHaveProperty('effort')
+    expect(sent.at(-1)?.params?.collaborationMode).toMatchObject({
+      settings: { model: MODEL, reasoning_effort: effort ?? null }
+    })
+    expect(session.appliedTurnOptions?.effort).toBe(saves === null ? undefined : effort)
+    chats = chats.map((record) =>
+      recordAgentSessionRanOptions(record, {
+        sessionId: record.sessionId,
+        fence: record.lease.runtimeFence,
+        model: MODEL,
+        options: 'ranOptions' in outcome ? { ...outcome.ranOptions } : {},
+        models: undefined,
+        now: 3_000
+      })
+    )
+  }
+  expect(sent).toHaveLength(runs.length)
+  expect(chats.map(({ options }) => options?.effort)).toEqual([saves ?? undefined, picked])
+})
+
 it('installs the model default for work that starts without a turn, and remembers the pick', async () => {
   const saved = { model: MODEL, effort: 'minimal' }
   const { host, sent } = await codexHost(row(LEVELS, 'medium'), saved)
