@@ -13,7 +13,10 @@ import {
   BotTelegramStartPairing
 } from '../../../../../../shared/rpc-contract/bots-connector-setup-params'
 import { SHARE_SCOPED } from '#shared/bots/sharing/bot-share-rpc-methods'
-import { viewedAnswer } from '../../../../../bots/team-share/bot-share-connector-views'
+import {
+  botShareLocalConnectorAnswer,
+  viewedAnswer
+} from '../../../../../bots/team-share/bot-share-connector-views'
 import { botShareScopeOf, holdToSharedAgent } from '../../../../../bots/team-share/bot-share-chats'
 import { botShareScopedView } from '../../../../../bots/team-share/bot-share-scoped-view'
 import { createLocalConnectorRpc } from '../../../../../connector-cloud/local-connector-host-rpc'
@@ -58,7 +61,8 @@ const telegramRpc = createLocalConnectorRpc<RpcContext, TelegramHostService, Tel
     isEnabled: telegramConnectorOn,
     getHost: (ctx) => ctx.runtime.telegramHost,
     getLifecycle: (ctx) => ctx.runtime.telegramHostLifecycle,
-    mayOverwriteCredentials: (ctx) => !botShareScopeOf(ctx),
+    isTeammate: (ctx) => botShareScopeOf(ctx) !== null,
+    teammateAnswer: botShareLocalConnectorAnswer,
     overwriteCredentials: (filePath, cred) =>
       new TelegramCredentialStore(filePath).overwriteWithBot(cred)
   }
@@ -241,7 +245,8 @@ export const BOT_TELEGRAM_METHODS = [
           telegramBotId,
           credential: h.getCredential(telegramBotId),
           poller: h.getPollerDiagnostics(telegramBotId),
-          orcaVersion: resolveOrcaVersion()
+          orcaVersion: resolveOrcaVersion(),
+          withErrorText: botShareScopeOf(ctx) === null
         })
         return ok(diagnosticsJson(bundle))
       })

@@ -189,8 +189,10 @@ export function useBotConnectorState(bot: Bot): {
     catalog: catalog.filter(
       (connector) =>
         (connector.id !== 'webhooks' || webhooks !== null) &&
-        (connector.id !== 'telegram' || accountAvailable(connector)) &&
-        (connector.id !== 'lark' || accountAvailable(connector))
+        ((connector.id !== 'telegram' && connector.id !== 'lark') ||
+          accountAvailable(connector) ||
+          // A teammate keeps the row of one whose state can't be read.
+          (Boolean(bot.shareViewer) && connectorAdded(bot, connector.id)))
     ),
     available: (connector) =>
       connector.id === 'webhooks'

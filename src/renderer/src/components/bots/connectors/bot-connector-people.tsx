@@ -189,7 +189,7 @@ export function BotPeopleChips({
         ) : null}
       </li>
       {shown.map((member) => (
-        <li key={member.id} className={REMOVABLE_CHIP_CLASSES}>
+        <li key={member.id} className={onRemove ? REMOVABLE_CHIP_CLASSES : CHIP_CLASSES}>
           <span className="size-5.5 shrink-0">
             <BotMemberAvatar
               member={member}

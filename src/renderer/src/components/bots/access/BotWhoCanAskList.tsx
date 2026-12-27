@@ -356,7 +356,7 @@ export function BotWhoCanAskList({
           </p>
         ) : save.kind === 'failed' ? (
           <BotWhoCanAskSaveFailed className="mt-2" message={save.message} retry={save.retry} />
-        ) : capped && listed.length > 0 ? (
+        ) : canChange && capped && listed.length > 0 ? (
           <p className="mt-2 text-xs text-muted-foreground">
             {t('bots.whoCanAsk.cap', '{{count}} people is the most here.', { count: cap })}
           </p>
@@ -364,7 +364,7 @@ export function BotWhoCanAskList({
         {compact && listed.length > 0 ? <BotAccessWarningLine bot={bot} others={others} /> : null}
       </BotConnectorSection>
       {compact ? (
-        service.outsiders ? null : (
+        service.outsiders || !canChange ? null : (
           <p className="mt-2 text-xs text-muted-foreground">{service.notYet}</p>
         )
       ) : (
@@ -378,7 +378,7 @@ export function BotWhoCanAskList({
               approvers={approvers}
             />
           ) : null}
-          {service.outsiders === null ? (
+          {canChange && service.outsiders === null ? (
             <p className="mt-2.5 text-xs text-muted-foreground">{service.notYet}</p>
           ) : null}
         </>

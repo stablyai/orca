@@ -24,6 +24,7 @@ import {
 import { CONNECTOR_SOURCES } from '#shared/connectors/external-conversation-link'
 import { startLarkQrSession } from '../../lark/lark-setup-service'
 import type * as larkRegister from '../../lark/lark-register-client'
+import { beginLarkRegistration } from '../../lark/lark-register-client'
 import { startTelegramPairing } from '../../telegram/telegram-setup-service'
 import { DECLARED_RPC_CALLERS } from '../../runtime/rpc/callers/declared-rpc-callers.generated'
 import { withInMemorySessions } from '../../runtime/construction/test-context/in-memory-session-store-fixture'
@@ -309,7 +310,7 @@ function twoLinkedAgents(): void {
     botId,
     region: 'lark',
     appSecret: 'SECRET',
-    pairingCode: 'SECRET',
+    pairingCode: '482913',
     wsState: 'failed',
     wsFailureReason: 'other',
     wsFailureDetail: 'SECRET SDK words',
@@ -323,13 +324,15 @@ function twoLinkedAgents(): void {
     getCredential: () => ({ botToken: '7001:SECRET', ownerUserId: '9', canJoinGroups: true }),
     getPollerDiagnostics: () => ({
       pollState: 'failed',
-      lastError: 'https://api.telegram.org/bot7001001:SECRETSECRETSECRETSECRETSECRETSEC/getMe',
-      transitions: [],
+      lastError: 'CANTOPEN: /Users/SECRET/orca.db',
+      transitions: [{ at: 1, from: 'connected', to: 'failed', reason: 'SECRET proxy' }],
       apiErrors: [{ at: 1, method: 'getMe', httpStatus: 401, kind: 'unauthorized', url: 'SECRET' }]
     })
   })
   Reflect.set(runtime, 'larkHost', {
-    listAppStates: async () => [lark('cli_shared', LINKED.id), lark('cli_other', OTHER.id)]
+    listAppStates: async () => [lark('cli_shared', LINKED.id), lark('cli_other', OTHER.id)],
+    credentialStore: { getApp: async () => ({ botId: LINKED.id, ownerOpenId: 'ou_1' }) },
+    router: { clearPairingCode: () => {} }
   })
 }
 
@@ -355,13 +358,28 @@ it('reads the shared agent’s Telegram and Lark links alone, with no key, code 
   expect(telegram).toMatchObject({
     value: { bots: [{ telegramBotId: '7001', pollState: 'connected', ownerName: 'Maya' }] }
   })
-  expect(lark).toMatchObject({ value: { apps: [{ appId: 'cli_shared', wsState: 'failed' }] } })
+  // With the pairing code: a teammate may finish the setup.
+  expect(lark).toMatchObject({
+    value: { apps: [{ appId: 'cli_shared', wsState: 'failed', pairingCode: '482913' }] }
+  })
   const exports = [
     await call(TEAMMATE, 'bots.telegram.exportDiagnostics', { telegramBotId: '7001' }),
     await call(TEAMMATE, 'bots.lark.exportDiagnostics', { appId: 'cli_shared' })
   ]
   expect(exports).toMatchObject([{ ok: true }, { ok: true }])
-  const seen = JSON.stringify([telegram, lark, exports, await call(TEAMMATE, 'bots.list', {})])
+  expect(JSON.stringify(exports[0])).toContain('unauthorized')
+  const paired = await call(TEAMMATE, 'bots.lark.completePairing', { appId: 'cli_shared' })
+  expect(paired).toMatchObject({ value: { paired: true, app: { appId: 'cli_shared' } } })
+  vi.mocked(beginLarkRegistration).mockRejectedValueOnce(new Error('SECRET proxy refused'))
+  const failed = await call(TEAMMATE, 'bots.lark.startQr', { botId: LINKED.id, region: 'lark' })
+  expect(failed).toEqual({ ok: false, error: 'connect_failed' })
+  const seen = JSON.stringify([
+    telegram,
+    lark,
+    exports,
+    paired,
+    await call(TEAMMATE, 'bots.list', {})
+  ])
   expect(seen).not.toContain('SECRET')
   expect(seen).not.toMatch(/7002|cli_other|owners-other-agent/)
 })

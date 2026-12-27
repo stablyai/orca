@@ -3,7 +3,7 @@
 import { useRef, useState, type ReactNode } from 'react'
 import { Image, View, type HostInstance } from 'react-native'
 import { Eye, UserMinus, UserPlus, UserRound, Users, X, type LucideIcon } from 'lucide-react-native'
-import type { BotMember } from '../../../../src/shared/bot-types'
+import type { Bot, BotMember } from '../../../../src/shared/bot-types'
 import { botMemberAvatarUrl } from '../../../../src/shared/bots/avatars/bot-member-avatar-url'
 import { connectorAskerInitials } from '../../../../src/shared/connectors/connector-message-asker-view'
 import { accessRequestPerson } from '../../../../src/shared/bots/access/bot-access-request'
@@ -89,9 +89,18 @@ export function MobileWhoCanAskMemberFace({ member }: { member: BotMember }) {
   )
 }
 
-/** The "You" row's face, on a connector's own page. */
-export function MobileWhoCanAskOwnerFace() {
-  return <MobilePersonFace id="" name="" mark={UserRound} />
+/** The owner, first among who can ask: You, or by name to a teammate. */
+export function MobileWhoCanAskOwnerRow({ bot }: { bot: Pick<Bot, 'shareViewer'> }) {
+  const t = useMobileTranslation()
+  const owner = t('bots.settings.owner', 'Owner')
+  const name = bot.shareViewer ? bot.shareViewer.ownerName : t('bots.settings.you', 'You')
+  return (
+    <ListRow
+      leading={<MobilePersonFace id="" name="" mark={UserRound} />}
+      title={name || owner}
+      value={name ? owner : undefined}
+    />
+  )
 }
 
 type RowAction = {

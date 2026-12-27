@@ -300,6 +300,10 @@ export async function disconnectTelegramBot(
   botId: string,
   telegramBotId: string
 ): Promise<void> {
-  await host.detachBot(telegramBotId)
+  // Set up again on another bot, it works there; only the old link here goes.
+  const owner = host.getCredential(telegramBotId)?.botId
+  if (owner === undefined || owner === botId) {
+    await host.detachBot(telegramBotId)
+  }
   await updateBot(botId, (saved) => telegramUnlinkEdit(saved, telegramBotId))
 }

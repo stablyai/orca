@@ -15,7 +15,7 @@ import { mobileBotAccessCopy } from '../access/mobile-bot-access-copy'
 import type { PhoneBot } from '../core/host-bots-operations'
 import type { MobileBotAccessDecisionContent } from '../access/MobileBotAccessDecision'
 import {
-  MobileWhoCanAskOwnerFace,
+  MobileWhoCanAskOwnerRow,
   MobileWhoCanAskPersonRow,
   MobileWhoCanAskRequestRow,
   MobileWhoCanAskReview,
@@ -96,11 +96,7 @@ export function useConnectorPeople(props: {
         title={t('bots.settings.whoCanAskName', 'Who can ask {{name}}', { name: bot.name })}
         separatorInset={WHO_FACE_INSET}
       >
-        <ListRow
-          leading={<MobileWhoCanAskOwnerFace />}
-          title={t('bots.settings.you', 'You')}
-          value={t('bots.settings.owner', 'Owner')}
-        />
+        <MobileWhoCanAskOwnerRow bot={bot} />
         {props.people.map((member) => (
           <MobileWhoCanAskPersonRow
             key={`${member.id}:${member.workspaceId ?? ''}`}

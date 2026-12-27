@@ -34568,6 +34568,7 @@
       "actions": "Acciones de {{name}}",
       "reconnecting": "Reconectando…",
       "credentialsUnreadable": "No se pudieron leer las credenciales",
+      "credentialsUnreadableOwner": "No se pudieron leer las credenciales guardadas en {{host}}. El propietario tiene que configurarlo de nuevo en ese equipo.",
       "failedToStart": "Error al iniciar"
     },
     "webhooks": {
@@ -36077,6 +36078,7 @@
         "tryItDm": "Envía un mensaje directo a {{name}}",
         "tryItGroup": "o menciónalo en cualquier grupo donde esté {{name}}",
         "doneNote": "Por ahora, solo tú puedes hacerle preguntas a {{name}}. Puedes agregar personas en Conectores en cualquier momento.",
+        "doneNoteTeammate": "Por ahora, solo tú puedes hacerle preguntas a {{name}} aquí. El propietario puede agregar personas en Conectores.",
         "hostAwakeLocal": "{{name}} escucha mientras {{host}} está despierto. Las credenciales permanecen cifradas en este equipo.",
         "hostAwakeServer": "{{name}} escucha mientras {{host}} está en ejecución. Las credenciales permanecen cifradas en {{host}}.",
         "openService": "Abrir en {{service}}",

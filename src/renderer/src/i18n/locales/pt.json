@@ -35535,6 +35535,7 @@
       "actions": "Ações de {{name}}",
       "reconnecting": "Reconectando…",
       "credentialsUnreadable": "Não foi possível ler as credenciais",
+      "credentialsUnreadableOwner": "Não foi possível ler as credenciais salvas em {{host}}. O proprietário precisa configurar novamente nesse computador.",
       "failedToStart": "Falha ao iniciar"
     },
     "lookSteps": {
@@ -35974,6 +35975,7 @@
         "tryItDm": "Envie uma mensagem direta para {{name}}",
         "tryItGroup": "ou mencione em qualquer grupo em que {{name}} esteja",
         "doneNote": "Por enquanto, só você pode fazer perguntas a {{name}}. Adicione pessoas a qualquer momento em Conectores.",
+        "doneNoteTeammate": "Por enquanto, só você pode fazer perguntas a {{name}} aqui. O proprietário pode adicionar pessoas em Conectores.",
         "hostAwakeLocal": "{{name}} escuta enquanto {{host}} estiver ativo. As credenciais permanecem criptografadas neste computador.",
         "hostAwakeServer": "{{name}} escuta enquanto {{host}} estiver em execução. As credenciais permanecem criptografadas em {{host}}.",
         "openService": "Abrir no {{service}}",

@@ -33935,6 +33935,7 @@
       "actions": "{{name}} 작업",
       "reconnecting": "다시 연결 중…",
       "credentialsUnreadable": "자격 증명을 읽을 수 없음",
+      "credentialsUnreadableOwner": "{{host}}에 저장된 자격 증명을 읽을 수 없습니다. 소유자가 해당 컴퓨터에서 다시 설정해야 합니다.",
       "failedToStart": "시작하지 못함"
     },
     "webhooks": {
@@ -35439,6 +35440,7 @@
         "tryItDm": "{{name}}에 다이렉트 메시지 보내기",
         "tryItGroup": "또는 {{name}}이(가) 있는 그룹에서 멘션하기",
         "doneNote": "현재 {{name}}에 질문할 수 있는 사람은 나뿐입니다. 커넥터에서 언제든지 사람을 추가할 수 있습니다.",
+        "doneNoteTeammate": "현재 여기에서 {{name}}에 질문할 수 있는 사람은 나뿐입니다. 소유자가 커넥터에서 사람을 추가할 수 있습니다.",
         "hostAwakeLocal": "{{name}}은(는) {{host}}이(가) 깨어 있는 동안 수신 대기합니다. 자격 증명은 이 컴퓨터에 암호화되어 저장됩니다.",
         "hostAwakeServer": "{{name}}은(는) {{host}}이(가) 실행 중인 동안 수신 대기합니다. 자격 증명은 {{host}}에 암호화되어 저장됩니다.",
         "openService": "{{service}}에서 열기",

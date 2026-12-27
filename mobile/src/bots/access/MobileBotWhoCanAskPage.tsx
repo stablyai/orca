@@ -35,6 +35,7 @@ import type { WhoCanAskConnector } from '../connectors/who-can-ask-connectors'
 import { MobileAccessFixConfirm, MobileBotWhoCanAskEnd } from './MobileBotWhoCanAsk'
 import {
   MobileWhoCanAskAddRow,
+  MobileWhoCanAskOwnerRow,
   MobileWhoCanAskPersonRow,
   MobileWhoCanAskRequestRow,
   MobileWhoCanAskReview,
@@ -300,9 +301,19 @@ export function MobileBotWhoCanAskPage(props: {
             ))}
           </SettingsSection>
         ) : null}
+        {canChange ? null : (
+          <>
+            <ListGroup separatorInset={WHO_FACE_INSET}>
+              <MobileWhoCanAskOwnerRow bot={bot} />
+            </ListGroup>
+            {shown.some((entry) => entry.listed.length > 0) ? null : (
+              <SettingsNote>{t('bots.whoCanAsk.ownerOnly', 'Only the owner can ask')}</SettingsNote>
+            )}
+          </>
+        )}
         {shown
-          // One an older computer can't add to is only its people: with none, the update row says it.
-          .filter((entry) => !entry.needsUpdate || entry.listed.length > 0)
+          // One a teammate, or an older computer, can't add to is only its people.
+          .filter((entry) => (canChange && !entry.needsUpdate) || entry.listed.length > 0)
           .map((connector) => (
             <ConnectorPeople
               key={connector.key}

@@ -14,7 +14,10 @@ import type { ConnectorLinearState } from '../../../shared/connector-bot-linear-
 import type { ConnectorGitHubState } from '../../../shared/connector-bot-github-contract'
 import type { ConnectorDiscordState } from '../../../shared/connector-bot-discord-contract'
 import type { ConnectorTelegramState } from '#shared/connector-bot-telegram-contract'
-import type { ConnectorLarkState } from '#shared/connector-bot-lark-contract'
+import type {
+  ConnectorLarkAppStatus,
+  ConnectorLarkState
+} from '#shared/connector-bot-lark-contract'
 import type { ConnectorBotTeamsCompany } from '#shared/connector-bot-teams-contract'
 import type {
   GoogleAccountView,
@@ -172,34 +175,59 @@ export function botShareTelegramState(
   }
 }
 
-/** Without the pairing code, which makes whoever sends it the app's owner. */
+/** With the pairing code: a teammate may finish a setup as the owner does. */
+const larkApp = (app: ConnectorLarkAppStatus): ConnectorLarkAppStatus => ({
+  appId: app.appId,
+  region: app.region,
+  botId: app.botId,
+  botName: app.botName,
+  botOpenId: app.botOpenId,
+  tenantName: app.tenantName,
+  ownerOpenId: app.ownerOpenId,
+  ownerName: app.ownerName,
+  groupMsgStatus: app.groupMsgStatus,
+  appEnabled: app.appEnabled,
+  canSendReplies: app.canSendReplies,
+  overQuota: app.overQuota,
+  wsState: app.wsState,
+  wsFailureReason: app.wsFailureReason,
+  // Orca's own words, naming the malformed setting; any other detail is the SDK's.
+  wsFailureDetail: app.wsFailureReason === 'config_error' ? app.wsFailureDetail : undefined,
+  pairingCode: app.pairingCode,
+  lastInboundMessageAt: app.lastInboundMessageAt
+})
+
 export function botShareLarkState(
   state: ConnectorLarkState,
   sharedBotId: string
 ): ConnectorLarkState {
-  return {
-    apps: state.apps
-      .filter((app) => app.botId === sharedBotId)
-      .map((app) => ({
-        appId: app.appId,
-        region: app.region,
-        botId: app.botId,
-        botName: app.botName,
-        botOpenId: app.botOpenId,
-        tenantName: app.tenantName,
-        ownerOpenId: app.ownerOpenId,
-        ownerName: app.ownerName,
-        groupMsgStatus: app.groupMsgStatus,
-        appEnabled: app.appEnabled,
-        canSendReplies: app.canSendReplies,
-        overQuota: app.overQuota,
-        wsState: app.wsState,
-        wsFailureReason: app.wsFailureReason,
-        // Orca's own words, naming the malformed setting; any other detail is the SDK's.
-        wsFailureDetail: app.wsFailureReason === 'config_error' ? app.wsFailureDetail : undefined,
-        lastInboundMessageAt: app.lastInboundMessageAt
-      }))
+  return { apps: state.apps.filter((app) => app.botId === sharedBotId).map(larkApp) }
+}
+
+/** An error passes as a code; other words are the host's, Telegram's or the SDK's own. */
+const errorCode = (error: string): string => (/^[a-z0-9_]+$/.test(error) ? error : 'connect_failed')
+
+/** A Telegram or Lark call's answer, with its Lark app seen as in the state and no raw error text. */
+export function botShareLocalConnectorAnswer<T>(
+  answer: { ok: true; value: T } | { ok: false; error: string }
+): { ok: true; value: T } | { ok: false; error: string } {
+  if (!answer.ok) {
+    return { ok: false, error: errorCode(answer.error) }
   }
+  if (typeof answer.value !== 'object' || answer.value === null) {
+    return answer
+  }
+  const value: T & { app?: ConnectorLarkAppStatus; error?: string; message?: string } = {
+    ...answer.value
+  }
+  delete value.message
+  if (value.app) {
+    value.app = larkApp(value.app)
+  }
+  if (value.error !== undefined) {
+    value.error = errorCode(value.error)
+  }
+  return { ok: true, value }
 }
 
 export type TeamsState = { companies: ConnectorBotTeamsCompany[] }

@@ -23,7 +23,9 @@ export function createLocalConnectorRpc<TContext, TService, TCred>(config: {
   getHost: (ctx: TContext) => TService | null
   getLifecycle: (ctx: TContext) => LocalConnectorHostHandle<TService> | null | undefined
   /** Overwriting unreadable credentials drops every agent's, so a teammate may not. */
-  mayOverwriteCredentials: (ctx: TContext) => boolean
+  isTeammate: (ctx: TContext) => boolean
+  /** What a teammate reads of any answer. */
+  teammateAnswer: <T>(answer: RpcResult<T>) => RpcResult<T>
   overwriteCredentials: (filePath: string, cred: TCred) => Promise<unknown>
 }) {
   const ensure = async (
@@ -50,6 +52,9 @@ export function createLocalConnectorRpc<TContext, TService, TCred>(config: {
     error: res.status === 'failed' ? res.reason : config.offError
   })
 
+  const answerFor = <T>(ctx: TContext, answer: RpcResult<T>): RpcResult<T> =>
+    config.isTeammate(ctx) ? config.teammateAnswer(answer) : answer
+
   return {
     readState: async <T>(
       ctx: TContext,
@@ -75,7 +80,7 @@ export function createLocalConnectorRpc<TContext, TService, TCred>(config: {
       run: (host: TService) => Promise<RpcResult<T>>
     ): Promise<RpcResult<T>> => {
       const res = await ensure(ctx)
-      return res.status === 'ready' ? run(res.host) : toError(res)
+      return res.status === 'ready' ? answerFor(ctx, await run(res.host)) : toError(res)
     },
 
     withSetupHost: async <T>(
@@ -87,12 +92,12 @@ export function createLocalConnectorRpc<TContext, TService, TCred>(config: {
     ): Promise<RpcResult<T>> => {
       const res = await ensure(ctx)
       if (res.status === 'ready') {
-        return run(res.host)
+        return answerFor(ctx, await run(res.host))
       }
       if (
         res.status !== 'failed' ||
         res.reason !== LOCAL_CONNECTOR_CREDENTIALS_UNREADABLE ||
-        !config.mayOverwriteCredentials(ctx)
+        config.isTeammate(ctx)
       ) {
         return toError(res)
       }

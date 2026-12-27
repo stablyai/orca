@@ -12,6 +12,7 @@ import {
 import type { LarkHostService } from '../../../../../lark/lark-host-service'
 import { larkConnectorOn } from '../../../../../lark/lark-switch'
 import { botShareScopeOf } from '../../../../../bots/team-share/bot-share-chats'
+import { botShareLocalConnectorAnswer } from '../../../../../bots/team-share/bot-share-connector-views'
 import type { RpcContext } from '../../../core'
 
 export const ok = <T>(value: T): ConnectorLarkResult<T> => ({ ok: true, value })
@@ -30,7 +31,8 @@ export const larkRpc = createLocalConnectorRpc<RpcContext, LarkHostService, Lark
     isEnabled: larkConnectorOn,
     getHost: (ctx) => ctx.runtime.larkHost,
     getLifecycle: (ctx) => ctx.runtime.larkHostLifecycle,
-    mayOverwriteCredentials: (ctx) => !botShareScopeOf(ctx),
+    isTeammate: (ctx) => botShareScopeOf(ctx) !== null,
+    teammateAnswer: botShareLocalConnectorAnswer,
     overwriteCredentials: (filePath, cred) =>
       new LarkCredentialStore(filePath).overwriteWithApp(cred)
   }
