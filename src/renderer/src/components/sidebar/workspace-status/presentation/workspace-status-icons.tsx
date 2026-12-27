@@ -59,7 +59,6 @@ export function ConductorProgressIcon({ className }: { className?: string }): Re
       cx: 6,
       cy: 6,
       r: 4.9,
-      fill: 'var(--background)',
       stroke: 'currentColor',
       strokeWidth: 1.45
     }),
