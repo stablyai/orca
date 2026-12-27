@@ -3,7 +3,7 @@ import { dirname, isAbsolute, join } from 'node:path'
 import {
   installSiblingRequire,
   ORCA_APP_RESOURCES_PATH_ENV
-} from '../../../shared/runtime/install-sibling-require'
+} from '#shared/runtime/install-sibling-require'
 
 const conptyDllCache = new Map<string, Promise<string | undefined>>()
 const requireFromWire = installSiblingRequire(__filename)

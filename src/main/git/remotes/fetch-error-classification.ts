@@ -11,6 +11,7 @@ const TRANSIENT_FETCH_ERROR_PATTERNS = [
   'network error',
   'network is unreachable',
   'could not resolve host',
+  'could not resolve proxy',
   'temporary failure in name resolution',
   'connection refused',
   'no route to host',

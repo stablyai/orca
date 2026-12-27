@@ -7,6 +7,8 @@ import {
   readSettledConfirmedRunningWslDistros,
   type WslRunningDistrosRead
 } from '../../../wsl/discovery/wsl-background-distro-gate'
+import { errorMessage } from '#shared/errors/error-message'
+import type { WslHostFailureReason } from '#shared/remote-runtime/wsl-hosts/wsl-host-failure-reason'
 import { wslHostAddFailureReason } from '../../../wsl/host-lifecycle/wsl-host-failure-note'
 import { wslHostFailureReason } from '../../../wsl/host-lifecycle/wsl-host-failure-reason'
 import { wslMoveJournalKey } from '../../../../shared/wsl-move/wsl-move-cutover'
@@ -73,11 +75,42 @@ export async function prepareWslMoveHost(
     } else {
       const added = await deps.add(distro)
       if (!added.ok) {
-        return { failed: wslHostAddFailureReason(added) }
+        const reason = wslHostAddFailureReason(added)
+        // The other refusals stand until the user changes something.
+        const tried = added.kind === 'failed' || added.kind === 'deferred'
+        return stillWanted() ? setupReadiness(reason, tried ? added.message : undefined) : 'failed'
       }
     }
   } catch (error) {
-    return { failed: wslHostFailureReason(error) }
+    const leftAlone =
+      !stillWanted() || (await deps.removalPending(distro)) || (await deps.keptDisconnected(distro))
+    return leftAlone ? 'failed' : setupReadiness(wslHostFailureReason(error), errorMessage(error))
   }
-  return deps.isHostReady(distro) ? 'ready' : { failed: 'no_answer' }
+  // Tried again and counted like a failed set-up: nothing else wakes the move.
+  return deps.isHostReady(distro)
+    ? 'ready'
+    : { failed: 'no_answer', setupError: 'The WSL host connected but did not become ready.' }
+}
+
+/** Ended by the user or a quit, or only a change by the user can help. */
+const NOT_TRIED_AGAIN: ReadonlySet<WslHostFailureReason> = new Set([
+  'interrupted',
+  'switched_off',
+  'no_host',
+  'distro_missing'
+])
+
+function setupReadiness(
+  reason: WslHostFailureReason,
+  setupError: string | undefined
+): WslMoveHostReadiness {
+  if (reason === 'distro_stopped') {
+    return 'not-running'
+  }
+  if (reason === 'wsl_not_ready') {
+    return 'unverifiable'
+  }
+  return setupError === undefined || NOT_TRIED_AGAIN.has(reason)
+    ? { failed: reason }
+    : { failed: reason, setupError }
 }

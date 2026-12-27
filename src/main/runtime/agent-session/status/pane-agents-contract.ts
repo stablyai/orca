@@ -131,6 +131,10 @@ export type PaneAgents = {
     title: string | null | undefined,
     observedAt: number
   ): void
+  checkTerminalAgentPresence(
+    handle: string,
+    exitedSince: number
+  ): Promise<'live' | 'unverifiable' | 'exited' | null>
   isTerminalRunningAgent(
     handle: string,
     options?: RuntimeTerminalAgentPresenceOptions
