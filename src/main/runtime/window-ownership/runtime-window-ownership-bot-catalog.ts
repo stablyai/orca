@@ -32,7 +32,7 @@ export function collectLocalBotIdsByHome(
   botGroups: readonly CatalogBotGroupRef[] = []
 ): Map<WorkspaceIdentity, string> {
   const existingBotIdsByHome = new Map<WorkspaceIdentity, string>()
-  for (const bot of store?.getBots?.() ?? []) {
+  for (const bot of store?.getBots() ?? []) {
     const homeIdentity = workspaceIdentityOf(
       LOCAL_EXECUTION_HOST_ID,
       folderWorkspaceKey(bot.folderWorkspaceId)
@@ -76,7 +76,7 @@ export function collectLocalBotGroupHomes(
   if (botsProjectGroupIds.size === 0) {
     return homes
   }
-  const knownBotFolderIds = new Set((store.getBots?.() ?? []).map((bot) => bot.folderWorkspaceId))
+  const knownBotFolderIds = new Set(store.getBots().map((bot) => bot.folderWorkspaceId))
   for (const folder of store.getFolderWorkspaces()) {
     if (
       !folder.isArchived &&
@@ -105,7 +105,7 @@ export function hasCatalogBot(
   if (hostId === LOCAL_EXECUTION_HOST_ID) {
     if (
       store
-        ?.getBots?.()
+        ?.getBots()
         .some(
           (bot) =>
             bot.id === botId && folderWorkspaceKey(bot.folderWorkspaceId) === homeWorkspaceKey
@@ -135,9 +135,7 @@ export function isCatalogBotHome(
   if (!botsEnabled || hostId !== LOCAL_EXECUTION_HOST_ID) {
     return false
   }
-  if (
-    store?.getBots?.().some((bot) => folderWorkspaceKey(bot.folderWorkspaceId) === workspaceKey)
-  ) {
+  if (store?.getBots().some((bot) => folderWorkspaceKey(bot.folderWorkspaceId) === workspaceKey)) {
     return true
   }
   return resolveBotGroups(botGroups).some(

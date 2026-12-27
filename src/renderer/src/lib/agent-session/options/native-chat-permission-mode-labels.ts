@@ -48,6 +48,12 @@ export function nativeChatPermissionModeDescription(
 ): string {
   switch (mode) {
     case 'ask':
+      if (agent === 'minimax-code') {
+        return t(
+          'components.native-chat.composer.permissionAskMiniMaxDescription',
+          'Edits project files without asking; asks before other edits and riskier commands'
+        )
+      }
       if (agent !== 'claude') {
         return t(
           'components.native-chat.composer.permissionAskSharedDescription',

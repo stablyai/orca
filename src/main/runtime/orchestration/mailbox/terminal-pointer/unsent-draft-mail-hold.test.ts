@@ -50,7 +50,7 @@ async function claudeWithMail() {
   let sequence = 0
   const paint = async (screen: string): Promise<void> => {
     runtime.parts.ingestion.onPtyData(PTY_ID, screen, ++sequence)
-    await runtime.serializeMainTerminalBuffer(PTY_ID)
+    await runtime.parts.screens.serializeMainTerminalBuffer(PTY_ID)
   }
   write.mockImplementation((_ptyId: string, data: string) => {
     if (isMailboxPointer(data)) {

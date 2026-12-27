@@ -213,9 +213,17 @@ async function expandSiteInclude(pattern: string, baseDir: string): Promise<stri
 // Delegate Include/Match/wildcard resolution to OpenSSH rather than duplicate its rules.
 export async function resolveWithSshG(
   host: string,
-  signal?: AbortSignal
+  { username, signal }: { username?: string; signal?: AbortSignal } = {}
 ): Promise<SshResolvedConfig | null> {
-  return runSshG(await sshGArgsForHost(host), signal)
+  const args = await sshGArgsForHost(host)
+  if (username) {
+    const result = await launchSshG(['-l', username, ...args], signal)
+    // OpenSSH refuses some usernames ssh2 accepts, such as `jo(e)`; only a refusal gets the host-only answer.
+    if (!result?.code || result.timedOut || signal?.aborted) {
+      return parseSshGResult(result)
+    }
+  }
+  return runSshG(args, signal)
 }
 
 /** `ssh` with `-G` among `args`: prints the resolved config and exits, never connecting. */
@@ -223,6 +231,14 @@ export async function runSshG(
   args: string[],
   signal?: AbortSignal
 ): Promise<SshResolvedConfig | null> {
+  return parseSshGResult(await launchSshG(args, signal))
+}
+
+function parseSshGResult(result: ProcessResult | null): SshResolvedConfig | null {
+  return result?.code === 0 && !result.timedOut ? parseSshGOutput(result.stdout) : null
+}
+
+async function launchSshG(args: string[], signal?: AbortSignal): Promise<ProcessResult | null> {
   // -- prevents option injection; process-host hides console windows and bounds this probe (#10488).
   try {
     const env = createWindowsAppPathSnapshot(process.env)
@@ -238,13 +254,7 @@ export async function runSshG(
       timeoutMs: SSH_G_TIMEOUT_MS,
       signal
     }
-    const result = await (process.platform === 'win32'
-      ? runProbeOnWindowsWorker(probe)
-      : runProcess(probe))
-    if (result.code !== 0 || result.timedOut) {
-      return null
-    }
-    return parseSshGOutput(result.stdout)
+    return await (process.platform === 'win32' ? runProbeOnWindowsWorker(probe) : runProcess(probe))
   } catch {
     return null
   }
