@@ -6,11 +6,13 @@ import { runWslProcess } from '../wsl/execution/wsl-runner'
 import {
   assertWslFailureWasNotStop,
   mayStartPreflightWsl,
+  notePreflightWslWorked,
   rethrowWslRefusal,
   type WslRunFailure
 } from './preflight-wsl-stop-check'
 
 const WSL_AGENT_DETECTION_TIMEOUT_MS = 10000
+const DETECTION_RUN = 'agent-detection'
 const WSL_AGENT_DETECTION_PREFIX = '__ORCA_AGENT_PATH__'
 
 export type WslPreflightTarget = {
@@ -59,13 +61,14 @@ export async function detectWslCommandsOnPath(
     })
     // Timeout/nonzero results may contain partial stdout, not a complete inventory.
     if (!result.timedOut && result.code === 0) {
+      notePreflightWslWorked(wslTarget, DETECTION_RUN)
       return parseWslDetectedCommands(result.stdout)
     }
     failure = result
   } catch (error) {
     rethrowWslRefusal(error)
   }
-  await assertWslFailureWasNotStop(wslTarget, startedAt, failure)
+  await assertWslFailureWasNotStop(wslTarget, { command: DETECTION_RUN, startedAt }, failure)
   return new Set()
 }
 

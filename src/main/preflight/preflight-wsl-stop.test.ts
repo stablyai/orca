@@ -144,3 +144,22 @@ it('still starts a stopped distro for the user', async () => {
 
   expect(result).toMatchObject({ value: new Set(['claude']) })
 })
+
+// Without a limit every re-ask took the silent tool for another stop: 358 starts in ten minutes.
+it('answers for a running distro whose git always fails silently', async () => {
+  const context = { wslDistro: 'Silent' }
+  wsl.listed = ['Silent']
+  wsl.answer = (script) =>
+    isPathProbe(script)
+      ? answerPathProbe(script)
+      : { code: script.includes('git') ? 1 : 0, stdout: '', stderr: '' }
+
+  for (let check = 0; check < 3; check += 1) {
+    _resetPreflightCache()
+    expect(await settle(runPreflightCheck(false, context))).toMatchObject({
+      value: { git: { installed: false }, gh: { installed: true, authenticated: true } }
+    })
+  }
+  // One PATH read, then five commands per check.
+  expect(wsl.started).toHaveLength(16)
+})

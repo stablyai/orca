@@ -14,7 +14,12 @@ import { buildLocalPreflightEnv } from './preflight-local-env'
 import { withWindowsDiscoveryPath } from '../pty/environment/windows-app-path'
 import { withConfiguredProxyEnv } from '../network/configured-proxy-child-env'
 import { runPreflightCommandInWsl } from './preflight-wsl-command'
-import { assertWslFailureWasNotStop, rethrowWslRefusal } from './preflight-wsl-stop-check'
+import {
+  assertWslFailureWasNotStop,
+  notePreflightWslWorked,
+  preflightWslBudgetMs,
+  rethrowWslRefusal
+} from './preflight-wsl-stop-check'
 import type { WslPreflightTarget } from './preflight-wsl-agent-detection'
 
 const execFileAsync = promisify(execFile)
@@ -108,13 +113,20 @@ export async function execCommandInWslOrThrow(
   command: string
 ): Promise<PreflightCommandResult> {
   const startedAt = performance.now()
-  const commandPromise = runPreflightCommandInWsl(target, command, PREFLIGHT_COMMAND_TIMEOUT_MS)
+  const timeoutMs = preflightWslBudgetMs(target, PREFLIGHT_COMMAND_TIMEOUT_MS)
+  const commandPromise = runPreflightCommandInWsl(target, command, timeoutMs)
   // Diagnostic label only; runPreflightCommandInWsl owns process invocation.
   try {
-    return await withPreflightTimeout('wsl command', commandPromise)
+    const result = await withPreflightTimeout('wsl command', commandPromise, timeoutMs)
+    notePreflightWslWorked(target, command)
+    return result
   } catch (error) {
     rethrowWslRefusal(error)
-    await assertWslFailureWasNotStop(target, startedAt, error instanceof Error ? error : {})
+    await assertWslFailureWasNotStop(
+      target,
+      { command, startedAt },
+      error instanceof Error ? error : {}
+    )
     throw error
   }
 }
