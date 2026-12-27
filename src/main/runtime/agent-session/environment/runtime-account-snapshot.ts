@@ -8,11 +8,14 @@ export type RuntimeAccountsStreamSnapshot = {
   usageRevision: number
 }
 
-export function readStreamDataAccountsSnapshot(): Pick<AccountsSnapshot, 'opencode' | 'devin'> {
-  const snapshot: Pick<AccountsSnapshot, 'opencode' | 'devin'> = {}
+export function readStreamDataAccountsSnapshot(): Pick<
+  AccountsSnapshot,
+  'opencode' | 'devin' | 'muse'
+> {
+  const snapshot: Pick<AccountsSnapshot, 'opencode' | 'devin' | 'muse'> = {}
   if (hasAppEnvironment()) {
     const service = getManagedDataAccountService()
-    for (const provider of ['opencode', 'devin'] as const) {
+    for (const provider of ['opencode', 'devin', 'muse'] as const) {
       try {
         snapshot[provider] = service.list(provider)
       } catch {
@@ -25,7 +28,7 @@ export function readStreamDataAccountsSnapshot(): Pick<AccountsSnapshot, 'openco
 
 export async function readRuntimeAccountsSnapshot(
   services: RuntimeAccountServices,
-  dataAccounts: () => Pick<AccountsSnapshot, 'opencode' | 'devin'>
+  dataAccounts: () => Pick<AccountsSnapshot, 'opencode' | 'devin' | 'muse'>
 ): Promise<RuntimeAccountsStreamSnapshot> {
   const { claudeAccounts, codexAccounts, rateLimits } = services
   let revision = 0
