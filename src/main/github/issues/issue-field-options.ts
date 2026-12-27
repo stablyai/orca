@@ -70,8 +70,6 @@ export async function listLabels(
       .trim()
       .split('\n')
       .filter((l) => l.length > 0)
-  } catch {
-    return []
   } finally {
     release()
   }
