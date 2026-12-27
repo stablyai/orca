@@ -6,6 +6,8 @@ const NUMERIC_COLLATION: Intl.CollatorOptions = { numeric: true }
 const PLAIN_NUMBER = /^[+-]?(?:\d+(?:\.\d*)?|\.\d+)(?:e[+-]?\d+)?$/i
 // `1,200.50`. A leading 0 (`0,750`) means the comma is a decimal point.
 const GROUPED_NUMBER = /^[+-]?(?:[1-9]\d{0,2}(?:,\d{3})+|\d+)(?:\.\d+)?$/
+// Amounts that sorted by value before units could also follow: `-$5`, `12%`.
+const FORMATTED_NUMBER = /^[+-]?[$€£¥]?[+-]?[\d.,]+%?$/
 // How spreadsheets write amounts: `-$5`, `$-5`, `1 250,50 €`, `(75.00)`, `12 %`, `EUR 9`.
 const UNIT = String.raw`[\p{Sc}%]|zł|kr|Kč|CHF|EUR|GBP|USD`
 const SPACE = '[ \\u00a0\\u2009\\u202f]'
@@ -92,6 +94,15 @@ function compareNumericColumn(
     return parsed[index] === null && csvNumber(swapCsvSeparators(cell)) !== null
   })
   const cells = decimalComma ? written.map(swapCsvSeparators) : written
+  // Beside `(961)` or `99 €`, `2.050` may be 2050 or 2.05 until a cell such as `5.25` settles it.
+  const unclearPoint =
+    !decimalComma &&
+    amounts.some(
+      ({ bracketed, unit }, index) =>
+        bracketed || (unit && !FORMATTED_NUMBER.test((rows[index]![column] ?? '').trim()))
+    ) &&
+    written.some((cell) => /^-?[1-9]\d{0,2}\.\d{3}$/.test(cell)) &&
+    !written.some((cell) => /,\d{3}\.|^-?0?\.\d|^-?0\.|^-?\d+\.(?:\d{1,2}|\d{4,})$/.test(cell))
   const values = cells.map((cell, index) => {
     // In a file separated by semicolons, `1,500` alone could be 1500 or 1.5.
     const ambiguous = delimiter === ';' && !decimalComma && cell.includes(',')
@@ -109,6 +120,7 @@ function compareNumericColumn(
   if (
     // Amounts in different units don't compare by number.
     units.size > 1 ||
+    unclearPoint ||
     // `(5)` is a negative amount only beside others; a column of nothing else holds notes or labels.
     !amounts.some(({ text, bracketed }) => /\d/.test(text) && !bracketed) ||
     !values.some((value) => typeof value === 'number') ||
