@@ -21,8 +21,10 @@ import {
 import { buildClaudeUsageProjectionIntegrity } from './transcript-projection-integrity'
 import { isValidDeferredTokenMax, serializeDeferredTokenMaxima } from './deferred-token-maxima'
 
-/** Bump when a change to projected rows needs saved files reparsed (v4: Fast turns told apart). */
-export const CLAUDE_USAGE_PROJECTION_VERSION = 4
+/** Bump when a change to projected rows needs saved files reparsed (v5: tokens per model). */
+export const CLAUDE_USAGE_PROJECTION_VERSION = 5
+/** v4 rows only lack that split, so a file is read again only once it grows. Drop on the next bump. */
+export const CLAUDE_USAGE_UNSPLIT_PROJECTION_VERSION = 4
 
 function retainEncounterOrder(
   order: Map<string, string[]>,
@@ -87,9 +89,21 @@ function maxTurnTokens(
   }
 }
 
+export function getClaudeUsageProjectionTimeZoneKey(): string {
+  const year = new Date().getFullYear()
+  // Intl cannot name every TZ setting that Date honors, so include the offsets.
+  return [
+    Intl.DateTimeFormat().resolvedOptions().timeZone,
+    process.env.TZ,
+    new Date(year, 0, 1).getTimezoneOffset(),
+    new Date(year, 6, 1).getTimezoneOffset()
+  ].join('|')
+}
+
 export async function projectClaudeUsageScanFile(
   read: ClaudeUsageScanFile,
   worktreeLookup: Map<string, ClaudeUsageWorktreeRef>,
+  timeZone: string,
   claimKey: (key: string) => boolean,
   previous?: ClaudeUsagePersistedFile,
   deferredMaxima?: ReadonlyMap<string, ClaudeUsageTokenTotals>
@@ -182,6 +196,7 @@ export async function projectClaudeUsageScanFile(
       ? { appliedDeferredMaxima: serializeDeferredTokenMaxima(deferredMaxima) }
       : {}),
     projectionVersion: CLAUDE_USAGE_PROJECTION_VERSION,
+    projectionTimeZone: timeZone,
     parseResumeState: read.checkpoint
       ? {
           ...read.checkpoint,

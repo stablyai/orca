@@ -6,7 +6,10 @@ import {
   resolveEarlyPaneSpawnReservationKey
 } from '../pane/spawn-pane-coordinates'
 import { consumeExitedPaneOperation } from '../pane/adopt-stable'
-import { codexReattachedHomeRouteField, snapshotCodexPaneHomeRoutes } from '../host-env/codex-home'
+import {
+  codexReattachedHomeRouteField,
+  snapshotCodexPaneHomeRoutes
+} from '../../../pty/host-env/codex-home'
 import { allocatePtyLifecycleSequence } from '../../../pty/host-env/types'
 import { resolveStablePaneOwner } from '../pane/stable-owner'
 import { getAppPtyId } from '../../../providers/pty/registry'
@@ -72,7 +75,7 @@ export async function beginPtySpawn(
     paneKey &&
     args.sessionId
   ) {
-    const replacement = ctx.deps.runtime?.pendingPaneReplacement?.(
+    const replacement = ctx.deps.runtime?.parts.restarts.pendingPaneReplacement(
       args.worktreeId,
       paneKey,
       args.sessionId

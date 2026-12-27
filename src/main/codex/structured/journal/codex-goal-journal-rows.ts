@@ -32,6 +32,10 @@ export function isCodexGoalFrameMethod(method: string): boolean {
   return method === GOAL_UPDATED_METHOD || method === GOAL_CLEARED_METHOD
 }
 
+export function isCodexGoalActive(method: string, payload: unknown): boolean {
+  return method === GOAL_UPDATED_METHOD && goalRecord(payload)?.status === 'active'
+}
+
 export function codexGoalRowText(method: string, payload: unknown): string | null {
   if (method === GOAL_CLEARED_METHOD) {
     return 'Goal cleared'

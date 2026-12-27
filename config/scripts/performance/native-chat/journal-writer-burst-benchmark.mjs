@@ -58,15 +58,25 @@ async function bundleArm(name, ref) {
   rmSync(out, { recursive: true, force: true })
   mkdirSync(out, { recursive: true })
   const source = mkdtempSync(join(tmpdir(), `journal-burst-${name}-`))
-  execFileSync('sh', ['-c', `git -C '${root}' archive '${ref}' src | tar -x -C '${source}'`])
-  const gapSource = join(source, journal, 'sql-reader/journal-sql-reader-wal-gap.ts')
-  const hasGapHelper = existsSync(gapSource)
+  execFileSync('sh', [
+    '-c',
+    `git -C '${root}' archive '${ref}' src package.json | tar -x -C '${source}'`
+  ])
+  // Older refs keep the helper directly in the journal directory.
+  const gapSource = ['sql-reader/journal-sql-reader-wal-gap.ts', 'journal-sql-reader-wal-gap.ts']
+    .map((path) => join(source, journal, path))
+    .find((path) => existsSync(path))
+  if (gapReaders && !gapSource) {
+    console.error(
+      `warning: arm ${name} (${ref}) has no WAL gap helper; its readers skip --gap waits`
+    )
+  }
   await build({
     entryPoints: {
       owner: join(source, journal, 'journal-sql-owner.ts'),
       schema: join(source, journal, 'database/journal-domain-database.ts'),
       'journal-sql-worker-entry': join(source, journal, 'journal-sql-worker-entry.ts'),
-      ...(hasGapHelper ? { 'reader-wal-gap': gapSource } : {})
+      ...(gapSource ? { 'reader-wal-gap': gapSource } : {})
     },
     outdir: out,
     bundle: true,
@@ -84,7 +94,7 @@ async function bundleArm(name, ref) {
     JournalSqlOwner: require('./owner.js').JournalSqlOwner,
     openJournalDomainDatabase: require('./schema.js').openJournalDomainDatabase,
     workerPath: join(out, 'journal-sql-worker-entry.js'),
-    gapHelperPath: hasGapHelper ? join(out, 'reader-wal-gap.js') : null
+    gapHelperPath: gapSource ? join(out, 'reader-wal-gap.js') : null
   }
 }
 

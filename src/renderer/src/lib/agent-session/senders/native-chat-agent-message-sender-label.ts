@@ -40,6 +40,7 @@ import { useBotForWorkspace } from '@/lib/bots/workspaces/bot-workspace'
 import type { Bot } from '../../../../../shared/bot-types'
 import { normalizeExecutionHostId } from '../../../../../shared/execution-host/execution-host'
 import { useCrossHostSenderBot } from './use-cross-host-sender-bot'
+import { subscribeToNothing } from '#shared/collections/subscribe-to-nothing'
 
 export function systemSenderDisplayLabel(address: string, t: Translate = translate): string | null {
   const { own, suffix } = pairedLabelParts(address)
@@ -212,7 +213,6 @@ function useAgentMessageSenderChat(
   return useLeasedSenderSelector(NO_ROWS, select)
 }
 
-const subscribeToNothing = (): (() => void) => () => {}
 const sameHostBotIndex = createSameHostBotIndexCache<Bot>()
 
 function useSameHostFallbackBot(

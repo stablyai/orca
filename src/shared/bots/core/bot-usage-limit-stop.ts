@@ -72,6 +72,7 @@ export type BotRowLimit = { place: string | null; stop: NamedUsageLimitStop }
 /** Lines about live work or the owner, which a stop never covers; a past activity or a wait can be. */
 const LIVE_LINES: ReadonlySet<BotRowLine['kind']> = new Set([
   'paused',
+  'permissionNeeded',
   'reading',
   'replying',
   'needYouElsewhere',

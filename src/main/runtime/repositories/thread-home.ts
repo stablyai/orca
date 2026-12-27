@@ -69,7 +69,7 @@ async function allocate(
     store.getProjectGroups().find((group) => isThreadHomeGroup(group, path)) ??
     store.createProjectGroup({ name: 'Home', parentPath: path, createdFrom: 'thread-home' })
   const workspace = store
-    .getFolderWorkspaces?.()
+    .getFolderWorkspaces()
     .find(
       (row) =>
         row.projectGroupId === group.id &&

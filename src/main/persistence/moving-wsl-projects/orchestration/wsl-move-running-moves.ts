@@ -7,12 +7,22 @@ import {
   wslMoveJournalKey
 } from '../../../../shared/wsl-move/wsl-move-cutover'
 import { scanWslMoveCutovers } from '../cutover-recovery/wsl-move-cutover-journal'
+import {
+  isWslMoveCwdFenced,
+  isWslMoveWorkspaceBlocked,
+  wslMoveProjectRefForWorkspace
+} from '../quiescence/wsl-move-scope-guard'
 
 export type RunningWslMove = {
   controller: AbortController
   commitRequested: boolean
   /** The cutover this run journals; unset for a run that only settles an earlier one. */
   migrationId?: string
+  /** The workspaces it takes, once prepared. */
+  workspaceKeys?: ReadonlySet<string>
+  /** Resolves once the run is over: put back, or committed with the windows reloading. */
+  ended: Promise<void>
+  end: () => void
 }
 
 const runningMoves = new Map<string, RunningWslMove>()
@@ -26,7 +36,14 @@ export function claimWslMoveRun(distro: string): RunningWslMove | null {
   if (runningMoves.has(key) || undoRuns.has(key)) {
     return null
   }
-  const running: RunningWslMove = { controller: new AbortController(), commitRequested: false }
+  let end!: () => void
+  const ended = new Promise<void>((resolve) => (end = resolve))
+  const running: RunningWslMove = {
+    controller: new AbortController(),
+    commitRequested: false,
+    ended,
+    end
+  }
   runningMoves.set(key, running)
   return running
 }
@@ -45,6 +62,28 @@ export function releaseWslMoveRun(distro: string, running: RunningWslMove): void
   if (runningMoves.get(key) === running) {
     runningMoves.delete(key)
   }
+  running.end()
+}
+
+/** The end of the run whose fence holds this workspace or folder; null when no run here will lift it. */
+export function endOfWslMoveHolding(
+  store: Parameters<typeof isWslMoveWorkspaceBlocked>[0],
+  workspaceId: string | undefined,
+  cwd: string | undefined
+): Promise<void> | null {
+  const runs = [...runningMoves.values()]
+  if (runs.length === 0) {
+    return null
+  }
+  const projectOf = (id: string): string => JSON.stringify(wslMoveProjectRefForWorkspace(id))
+  const taking =
+    workspaceId && isWslMoveWorkspaceBlocked(store, workspaceId)
+      ? runs.find((run) =>
+          [...(run.workspaceKeys ?? [])].some((key) => projectOf(key) === projectOf(workspaceId))
+        )
+      : undefined
+  // A folder names no project, so any run may be the one that holds it; the caller asks again after.
+  return (taking ?? (cwd && isWslMoveCwdFenced(cwd) ? runs[0] : undefined))?.ended ?? null
 }
 
 /** True while this process runs a move of the distro, through its desktop rewrite. */

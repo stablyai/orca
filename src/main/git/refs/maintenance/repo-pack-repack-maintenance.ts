@@ -14,7 +14,8 @@ import {
   probeRepoPackIndexDirectoryCached,
   readRepoPackDirectoryStamp
 } from './repo-pack-index-state'
-import { isMissingObjectError, type PackRepackFacts } from './repo-pack-repack-policy'
+import { readLateRepackFinish } from './repo-pack-repack-late-finish'
+import { repackFailureCause, type PackRepackFacts } from './repo-pack-repack-policy'
 import {
   hasActiveGcPid,
   hasActiveMaintenanceLock,
@@ -35,6 +36,7 @@ import {
   refreshPromisorMultiPackIndex,
   runAdmittedGeometricRepack
 } from './repo-pack-repack-promisor-midx'
+import { reclaimOrphanedMaintenanceLock } from './orphaned-maintenance-lock'
 
 // Consolidate fragmented packfiles once MIDX alone leaves directory scans growing unboundedly.
 export const PACK_REPACK_THRESHOLD = 128
@@ -179,7 +181,10 @@ export async function repackRepoPacks(
     if (await hasActiveGcPid(commonDir)) {
       return blocked('deferred', 'gc_pid')
     }
-    if (await hasActiveMaintenanceLock(commonDir)) {
+    if (!deferred() && (await reclaimOrphanedMaintenanceLock(commonDir))) {
+      span.setAttribute('git.orphaned_maintenance_lock_removed', true)
+    }
+    if (await hasActiveMaintenanceLock(commonDir, facts)) {
       return blocked('deferred', 'maintenance_lock')
     }
     const stamp = await readRepoPackDirectoryStamp(store.directory)
@@ -254,11 +259,11 @@ export async function repackRepoPacks(
       }
     })
     if (runResult.status === 'refused') {
-      return (await hasActiveMaintenanceLock(commonDir))
-        ? blocked('deferred', 'maintenance_lock')
-        : outcome('deferred')
+      const lockHeld = await hasActiveMaintenanceLock(commonDir, facts)
+      return lockHeld ? blocked('deferred', 'maintenance_lock') : outcome('deferred')
     }
     if (runResult.status === 'detached') {
+      facts.lateFinish = readLateRepackFinish(runResult.finished, store, probe, isPromisorRepo)
       return outcome(runResult.deadline ? 'failed' : 'deferred')
     }
     // Mark promisor MIDX coverage potentially incomplete immediately after writer exit so cancellations cannot drop the repair.
@@ -308,6 +313,6 @@ export async function repackRepoPacks(
       return outcome('deferred')
     }
     span.setAttribute('git.pack_repack_error', String(error))
-    return isMissingObjectError(error) ? blocked('failed', 'missing_object') : outcome('failed')
+    return blocked('failed', repackFailureCause(error))
   }
 }

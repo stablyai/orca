@@ -57,8 +57,9 @@ import {
   reserveGroupMailTurn,
   type GroupPeerScope
 } from './bot-group-peer-requests'
-import { groupAnswerTurn, saveGroupPeerAnswer } from './bot-group-peer-answer'
+import { groupAnswerTurn, saveGroupPeerAnswer, type GroupAnswerTurn } from './bot-group-peer-answer'
 import { noteGroupTurnMailed } from './bot-group-mention-handoffs'
+import type { GroupTurnOperation } from './bot-group-turn-operation'
 import { botGroupRoomChat } from './bot-group-automation-run'
 import { nameBotGroupMemberChats } from './bot-group-member-chat-names'
 import type { BotChatLookup } from '../../runtime/integrations/automations/runtime-automation-target'
@@ -311,11 +312,16 @@ export class BotGroupRuntime {
     scope ? assertGroupPeerScope(this, scope) : undefined
   reserveMailTurn = (input: Parameters<StructuredMailboxPointerHost['send']>[0]) =>
     reserveGroupMailTurn(this, input)
-  captureLiveOperation = (sessionId: string) => liveGroupOperation(this, sessionId)
+  captureLiveOperation = async (sessionId: string) =>
+    (await liveGroupOperation(this, sessionId))?.operationId ?? null
   answerTurn = (sessionId: string, text: string) => groupAnswerTurn(this, sessionId, text)
-  noteMailed = (operationId: string | undefined, botId: string) =>
-    noteGroupTurnMailed(this, operationId, botId)
-  saveAnswer = (operationId: string, text: string) => saveGroupPeerAnswer(this, operationId, text)
+  noteMailed = (sent: GroupTurnOperation | null | undefined, botId: string, messageId: string) => {
+    noteGroupTurnMailed(this, sent, botId)
+    if (sent) {
+      this.store.bindPeerMail(messageId, sent.operationId)
+    }
+  }
+  saveAnswer = (turn: GroupAnswerTurn, text: string) => saveGroupPeerAnswer(this, turn, text)
   recordWorker = (operation: string | null, dispatchId: string) =>
     recordGroupWorker(this, operation, dispatchId)
 }

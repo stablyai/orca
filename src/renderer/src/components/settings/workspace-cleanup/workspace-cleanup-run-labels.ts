@@ -94,6 +94,8 @@ export function formatCleanupKeepCause(
       return t('components.settings.workspaceCleanup.keep.ignoredFiles', 'Ignored files')
     case 'git-unknown':
       return t('components.settings.workspaceCleanup.keep.gitUnknown', "Couldn't read Git status")
+    case 'wsl-stopped':
+      return t('components.settings.workspaceCleanup.keep.wslStopped', "WSL distro isn't running")
     case 'archive-unavailable':
       return t(
         'components.settings.workspaceCleanup.keep.archiveUnavailable',

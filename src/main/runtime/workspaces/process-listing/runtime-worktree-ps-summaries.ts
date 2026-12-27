@@ -21,10 +21,7 @@ import { knownHostInstallationId } from '../../hosts/platform-probe/host-descrip
 import { getCanonicalUserDataPath } from '../../../persistence/loading-store/user-data-path'
 import { runtimeVisibleFolderWorkspaces } from '../catalog/runtime-visible-catalog'
 import type { ResolvedWorktree } from '../catalog/runtime-worktree-path-identity'
-import {
-  LOCAL_EXECUTION_HOST_ID,
-  type ExecutionHostId
-} from '../../../../shared/execution-host/execution-host'
+import { LOCAL_EXECUTION_HOST_ID } from '../../../../shared/execution-host/execution-host'
 import { isLocalOnlyWorktreeMetaId } from '../../../../shared/worktree/metadata/local-only-worktree-meta-ids'
 import type { WorktreeMeta } from '../../../../shared/worktree/meta-types'
 import { folderWorkspacePsSummary, sortStampSummaryFields } from './folder-workspace-ps-summary'
@@ -52,37 +49,21 @@ export function buildRuntimeWorktreePsSummaries(args: {
 }): Map<string, RuntimeWorktreePsSummary> {
   const summaries = new Map<string, RuntimeWorktreePsSummary>()
   const botOf = botOwnerLookup(args.store, args.resolvedWorktrees)
-  const metaByHost = new Map<ExecutionHostId, Record<string, WorktreeMeta>>()
   // A same-id twin on another host has its own metadata; an unhosted row keeps the id-keyed read.
   const readMeta = (worktree: ResolvedWorktree): WorktreeMeta | undefined => {
     const hostId = worktree.identity?.executionHostId ?? worktree.hostId
     if (!hostId) {
-      return (
-        args.store?.getWorktreeMeta?.(worktree.id) ?? args.store?.getAllWorktreeMeta()[worktree.id]
-      )
+      return args.store?.getWorktreeMeta(worktree.id)
     }
-    if (args.store?.peekWorktreeMetaForHost) {
-      if (hostId !== LOCAL_EXECUTION_HOST_ID && isLocalOnlyWorktreeMetaId(worktree.id)) {
-        return undefined
-      }
-      return args.store.peekWorktreeMetaForHost(worktree.id, hostId)
+    if (hostId !== LOCAL_EXECUTION_HOST_ID && isLocalOnlyWorktreeMetaId(worktree.id)) {
+      return undefined
     }
-    if (!args.store?.getAllWorktreeMetaForHost) {
-      return (
-        args.store?.getWorktreeMeta?.(worktree.id) ?? args.store?.getAllWorktreeMeta()[worktree.id]
-      )
-    }
-    let hostMeta = metaByHost.get(hostId)
-    if (!hostMeta) {
-      hostMeta = args.store.getAllWorktreeMetaForHost(hostId)
-      metaByHost.set(hostId, hostMeta)
-    }
-    return hostMeta[worktree.id]
+    return args.store?.peekWorktreeMetaForHost(worktree.id, hostId)
   }
-  const ghCache = args.store?.getGitHubCache?.()
+  const ghCache = args.store?.getGitHubCache()
   const prCache = ghCache && hasOwnEntries(ghCache.pr) ? ghCache.pr : null
-  const crossStoreLineage = args.store?.getAllCrossStoreWorkspaceLineage?.() ?? {}
-  const workspaceLineage = args.store?.getAllWorkspaceLineage?.()
+  const crossStoreLineage = args.store?.getAllCrossStoreWorkspaceLineage() ?? {}
+  const workspaceLineage = args.store?.getAllWorkspaceLineage()
   const resolvedWorktrees =
     args.worktreeId === undefined
       ? args.resolvedWorktrees

@@ -1,6 +1,7 @@
 // What a Share dialog lists of a bot: every part it could share, ticked or not, and which source
 // automation each shared one came from.
 import { readFile } from 'node:fs/promises'
+import { parse } from 'yaml'
 import { textLineCount } from '../../../shared/bots/sharing/bot-text-scan'
 import type {
   BotShareAvailable,
@@ -58,9 +59,9 @@ export async function availableParts(
   }
 }
 
-/** The description line of a shared SKILL.md, as the value rebuilt it. */
+/** The description of a shared SKILL.md, as the value rebuilt it. */
 function sharedDescription(text: string | undefined): string | undefined {
-  return text ? /^description: (.*)$/m.exec(text.split('\n---\n')[0] ?? '')?.[1] : undefined
+  return text ? parse(text.split('\n---\n')[0] ?? '')?.description : undefined
 }
 
 /** The automation each shared schedule and event suggestion came from, by its index in bot.json: names

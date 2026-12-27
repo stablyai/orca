@@ -1,4 +1,5 @@
 import { defineFixture } from '../../../component-fixtures/component-fixture'
+import { automationRunFailure } from '../../../../../shared/automations/history/automation-run-failure-copy'
 import { AutomationDetail } from './AutomationDetail'
 import { stubBots } from '../../../component-fixtures/fixture-bots'
 import {
@@ -142,6 +143,51 @@ export const foldedRun = defineFixture({
       ]
     })
 })
+
+function renderSkipped() {
+  const skipped = { dispatchedAt: null, startedAt: null }
+  return renderDetail({
+    automation: { ...automation, lastRunAt: NOW - 6 * HOUR },
+    runs: [
+      makeRun({
+        ...skipped,
+        id: 'run-7',
+        status: 'skipped_unavailable',
+        ...automationRunFailure('wslBridgeOffline', {
+          distro: 'Ubuntu',
+          command: 'wsl --set-version Ubuntu 2'
+        }),
+        scheduledFor: NOW - 6 * HOUR,
+        createdAt: NOW - 6 * HOUR
+      }),
+      makeRun({
+        ...skipped,
+        id: 'run-6',
+        status: 'skipped_unavailable',
+        ...automationRunFailure('wslDistroStopped', { distro: 'Ubuntu' }),
+        scheduledFor: NOW - 30 * HOUR,
+        createdAt: NOW - 30 * HOUR
+      }),
+      makeRun({
+        ...skipped,
+        id: 'run-5',
+        status: 'skipped_missed',
+        ...automationRunFailure('missedGraceWindow'),
+        scheduledFor: NOW - 54 * HOUR,
+        createdAt: NOW - 54 * HOUR
+      }),
+      makeRun({
+        id: 'run-4',
+        scheduledFor: NOW - 78 * HOUR,
+        createdAt: NOW - 78 * HOUR,
+        dispatchedAt: NOW - 78 * HOUR
+      })
+    ]
+  })
+}
+
+export const skippedWide = defineFixture({ width: 1200, render: renderSkipped })
+export const skippedNarrow = defineFixture({ width: 400, render: renderSkipped })
 
 export const paused = defineFixture({
   width: 720,

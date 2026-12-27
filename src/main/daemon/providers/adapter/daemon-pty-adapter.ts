@@ -167,6 +167,8 @@ export class DaemonPtyAdapter implements IPtyProvider {
     this.parts.inspection.confirmForegroundProcess(id)
   confirmShellForeground = (id: string): Promise<boolean> =>
     this.parts.inspection.confirmShellForeground(id)
+  confirmMouseTrackingStale = (id: string): Promise<boolean> =>
+    this.parts.inspection.confirmMouseTrackingStale(id)
 
   // Which terminals there are
   hasPty = (id: string): boolean => this.parts.sessions.active.has(id)
@@ -221,6 +223,7 @@ export class DaemonPtyAdapter implements IPtyProvider {
   // The daemon itself
   setColorQueryReplyColors = (colors: TerminalOscColorQueryReplyColors): void =>
     this.parts.connection.setColorQueryReplyColors(colors)
+  syncDeviceThemes = (deviceId?: string): void => this.parts.connection.syncDeviceThemes(deviceId)
   terminalLimit = (update?: TerminalLimitUpdate) => this.parts.queries.terminalLimit(update)
   getAsyncIoHealth = () => this.parts.queries.getAsyncIoHealth()
   getFullDiskAccessStatus = () => this.parts.queries.getFullDiskAccessStatus()

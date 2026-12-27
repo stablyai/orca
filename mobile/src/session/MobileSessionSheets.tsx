@@ -168,7 +168,6 @@ export const MobileSessionSheets = memo(function MobileSessionSheets({
         onCreateTerminal={(shell) =>
           void handleCreateTerminal(undefined, shell ? { shell } : undefined)
         }
-        // A blank tab opens with its address field focused, so there's no URL to ask for first.
         onCreateBrowser={() =>
           void handleCreateBrowser(undefined, browserProfile.profileId ?? undefined)
         }
