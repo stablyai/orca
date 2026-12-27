@@ -111,11 +111,20 @@ function getPowerShellEncodedCommand(
     return { encodedCommand, startupCommandDeliveredInShellArgs: true }
   }
 
+  const encodedEnvCommand = encodePowerShellCommand(
+    `${startupScript}${POWERSHELL_RUN_STARTUP_COMMAND_FROM_ENV}`
+  )
+  // An environment variable cannot hold a NUL.
+  if (
+    startupCommand.includes('\0') ||
+    encodedEnvCommand.length > POWERSHELL_ENCODED_COMMAND_ARG_MAX_CHARS
+  ) {
+    return { encodedCommand: encodePowerShellCommand(bootstrap) }
+  }
+
   // Typing a long command crashes PSReadLine (#31540).
   return {
-    encodedCommand: encodePowerShellCommand(
-      `${startupScript}${POWERSHELL_RUN_STARTUP_COMMAND_FROM_ENV}`
-    ),
+    encodedCommand: encodedEnvCommand,
     startupCommandDeliveredInShellArgs: true,
     spawnEnv: { [POWERSHELL_STARTUP_COMMAND_ENV]: startupCommand }
   }
