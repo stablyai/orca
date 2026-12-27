@@ -259,6 +259,7 @@ export function createCloseFileAction(
               [wtRecent]: [
                 {
                   ...(snap as ClosedEditorTabSnapshot),
+                  closedAt: Date.now(),
                   reopenId: fileId,
                   ...(position ? { position } : {})
                 },

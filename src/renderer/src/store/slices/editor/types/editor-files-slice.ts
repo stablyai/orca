@@ -165,7 +165,8 @@ export type EditorFilesSlice = {
   closeAllFiles: () => void
   /** Most recently closed editor tabs per worktree (for Cmd/Ctrl+Shift+T). */
   recentlyClosedEditorTabsByWorktree: Record<string, ClosedEditorTabSnapshot[]>
-  reopenClosedEditorTab: (worktreeId: string) => boolean
+  /** Reopens the newest, or the one given. */
+  reopenClosedEditorTab: (worktreeId: string, closed?: ClosedEditorTabSnapshot) => boolean
   /** Activation uses the file's workspace unless a target is supplied; global selection
    *  moves only when that workspace is active. */
   setActiveFile: (

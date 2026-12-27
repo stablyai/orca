@@ -232,6 +232,7 @@ export function applyOpenFileToState(
           [placementId]: [
             {
               ...(snap as ClosedEditorTabSnapshot),
+              closedAt: Date.now(),
               reopenId: replacedPreview.id,
               ...(position ? { position } : {})
             },

@@ -13,6 +13,9 @@ import { useNativeChatQuickCommandsMenu } from '../../native-chat/pane/actions/u
 import { focusStripActionsReturnTarget } from './strip-actions-return-focus'
 import { isGroupFocusedInStore } from './is-group-focused-in-store'
 import { TabWindowMenuItems } from '../../tab-bar/pane-actions/TabWindowMenuItems'
+import { RecentlyClosedTabsMenu } from './RecentlyClosedTabsMenu'
+import { useRecentlyClosedTabs } from './use-recently-closed-tabs'
+import { FLOATING_TERMINAL_WORKTREE_ID } from '#shared/workspace/identity/floating-workspace-id'
 import { useTabWindowMenuModel } from '../../tab-bar/pane-actions/tab-window-menu-model'
 
 type TabGroupPaneActionsMenuProps = {
@@ -44,18 +47,28 @@ function PaneActionsMenuBody({
   const hasWindowItems =
     windowModel !== null && (windowModel.canMoveToNewWindow || windowModel.destinations.length > 0)
   const hasQuickCommands = Boolean(quickCommandsMenu)
+  const closedTabs = useRecentlyClosedTabs(worktreeId)
+  const hasClosedTabsMenu = closedTabs.length > 0 || worktreeId !== FLOATING_TERMINAL_WORKTREE_ID
   return (
     <>
       {quickCommandsMenu}
-      {windowModel && hasWindowItems ? (
+      {hasClosedTabsMenu ? (
         <>
           {hasQuickCommands ? <DropdownMenuSeparator /> : null}
+          <RecentlyClosedTabsMenu worktreeId={worktreeId} tabs={closedTabs} />
+        </>
+      ) : null}
+      {windowModel && hasWindowItems ? (
+        <>
+          {hasQuickCommands || hasClosedTabsMenu ? <DropdownMenuSeparator /> : null}
           <TabWindowMenuItems model={windowModel} menuKind="dropdown" />
         </>
       ) : null}
       {onCloseGroup ? (
         <>
-          {hasQuickCommands || hasWindowItems ? <DropdownMenuSeparator /> : null}
+          {hasQuickCommands || hasClosedTabsMenu || hasWindowItems ? (
+            <DropdownMenuSeparator />
+          ) : null}
           <DropdownMenuItem variant="destructive" onSelect={() => onCloseGroup()}>
             <X className="size-4" />
             {t('auto.components.tab.group.TabGroupPanel.closePaneColumn', 'Close split pane')}

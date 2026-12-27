@@ -1,6 +1,7 @@
 import type { StateCreator } from 'zustand'
 import type { AppState } from '../../types'
 import type { ClosedChatTabSnapshot } from './recently-closed-chat-tabs'
+import type { RecentlyClosedTab } from './recently-closed-tab-list'
 
 export type RecentlyClosedTabKind = 'terminal' | 'browser' | 'editor' | 'chat'
 
@@ -38,6 +39,13 @@ export type RecentlyClosedTabsSlice = {
   recordClosedChatTab: (worktreeId: string, chat: ClosedChatTabSnapshot) => void
   /** Takes the chat off the list when the newest closed tab is one. */
   takeClosedChatTab: (worktreeId: string) => ClosedChatTabSnapshot | null
+  /** Forgets one chat, however far back, so the shortcut's order stays right for the rest. */
+  dropClosedChatTab: (worktreeId: string, sessionId: string) => void
+  /** Reopens one tab from anywhere in the list. Chats go through their host instead. */
+  reopenListedClosedTab: (
+    worktreeId: string,
+    tab: Exclude<RecentlyClosedTab, { kind: 'chat' }>
+  ) => void
   /** A server reopens its own tabs: drops the newest from this order, or all once it has none left. */
   dropServerClosedTabKinds: (worktreeId: string, dropped: 'newest' | 'all') => void
   /** A chat comes back as its snapshot: only its host can show it, so the caller opens it. */
@@ -91,6 +99,55 @@ export const createRecentlyClosedTabsSlice: StateCreator<
       }
     }
     return null
+  },
+
+  dropClosedChatTab: (worktreeId, sessionId) =>
+    set((s) => {
+      const chats = s.recentlyClosedChatTabsByWorktree[worktreeId] ?? []
+      let chatIndex = 0
+      return {
+        recentlyClosedChatTabsByWorktree: {
+          ...s.recentlyClosedChatTabsByWorktree,
+          [worktreeId]: chats.filter((chat) => chat.sessionId !== sessionId)
+        },
+        recentlyClosedTabKindsByWorktree: {
+          ...s.recentlyClosedTabKindsByWorktree,
+          [worktreeId]: (s.recentlyClosedTabKindsByWorktree[worktreeId] ?? []).filter(
+            (kind) => kind !== 'chat' || chats[chatIndex++]?.sessionId !== sessionId
+          )
+        }
+      }
+    }),
+
+  reopenListedClosedTab: (worktreeId, tab) => {
+    const state = get()
+    const stack: readonly RecentlyClosedTab['closed'][] =
+      (tab.kind === 'terminal'
+        ? state.recentlyClosedTerminalTabsByWorktree
+        : tab.kind === 'browser'
+          ? state.recentlyClosedBrowserTabsByWorktree
+          : state.recentlyClosedEditorTabsByWorktree
+      )[worktreeId] ?? []
+    const index = stack.indexOf(tab.closed)
+    if (index === -1) {
+      return
+    }
+    let kindIndex = 0
+    set((s) => ({
+      recentlyClosedTabKindsByWorktree: {
+        ...s.recentlyClosedTabKindsByWorktree,
+        [worktreeId]: (s.recentlyClosedTabKindsByWorktree[worktreeId] ?? []).filter(
+          (kind) => kind !== tab.kind || kindIndex++ !== index
+        )
+      }
+    }))
+    if (tab.kind === 'terminal') {
+      state.reopenClosedTerminalTab(worktreeId, tab.closed)
+    } else if (tab.kind === 'browser') {
+      state.reopenClosedBrowserTab(worktreeId, tab.closed.workspace.id)
+    } else {
+      state.reopenClosedEditorTab(worktreeId, tab.closed)
+    }
   },
 
   dropServerClosedTabKinds: (worktreeId, dropped) =>

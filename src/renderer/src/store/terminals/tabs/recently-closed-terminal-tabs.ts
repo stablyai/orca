@@ -9,6 +9,10 @@ import {
 
 /** Reopen user-closed terminals as fresh shells at original cwd, never old PTYs, scrollback or agent sessions (Ghostty semantics). */
 export type ClosedTerminalTabSnapshot = {
+  /** The closed tab's id; a reopened tab gets a new one. */
+  tabId: string
+  title: string
+  closedAt: number
   startupCwd?: string
   shellOverride?: string
   customTitle?: string
@@ -46,7 +50,8 @@ export function remapClosedTerminalTabSnapshotCwds(
 export type RecentlyClosedTerminalTabsSlice = {
   /** Newest-first snapshots of user-closed terminal tabs, per worktree. */
   recentlyClosedTerminalTabsByWorktree: Record<string, ClosedTerminalTabSnapshot[]>
-  reopenClosedTerminalTab: (worktreeId: string) => boolean
+  /** Reopens the newest, or the one given. */
+  reopenClosedTerminalTab: (worktreeId: string, closed?: ClosedTerminalTabSnapshot) => boolean
 }
 
 export const createRecentlyClosedTerminalTabsSlice: StateCreator<
@@ -57,7 +62,7 @@ export const createRecentlyClosedTerminalTabsSlice: StateCreator<
 > = (set, get) => ({
   recentlyClosedTerminalTabsByWorktree: {},
 
-  reopenClosedTerminalTab: (worktreeId) => {
+  reopenClosedTerminalTab: (worktreeId, closed) => {
     // Skip local reopen for runtime-owned terminals: phantom shells race host snapshots; dispatcher falls through to browser/editor. Direct import avoids store cycle. Local/SSH are supported; remote terminal reopen remains deferred.
     const owner = runtimeEnvironmentIdForWorkspaceOwner(get(), { workspaceId: worktreeId })
     // Why: a twin's reopen would spawn a local shell for a tab that may have lived on the other host.
@@ -68,14 +73,14 @@ export const createRecentlyClosedTerminalTabsSlice: StateCreator<
     let snapshot: ClosedTerminalTabSnapshot | undefined
     set((s) => {
       const stack = s.recentlyClosedTerminalTabsByWorktree[worktreeId] ?? []
-      snapshot = stack[0]
+      snapshot = closed ? stack.find((entry) => entry === closed) : stack[0]
       if (!snapshot) {
         return s
       }
       return {
         recentlyClosedTerminalTabsByWorktree: {
           ...s.recentlyClosedTerminalTabsByWorktree,
-          [worktreeId]: stack.slice(1)
+          [worktreeId]: stack.filter((entry) => entry !== snapshot)
         }
       }
     })

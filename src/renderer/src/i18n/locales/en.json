@@ -36968,5 +36968,9 @@
       "recordsUnreadable": "Orca couldn’t read this repository’s worktree records at {{path}}. Make sure the folder is reachable, then check again.",
       "failed": "Orca couldn’t check whether this project has workspaces inside WSL."
     }
+  },
+  "recentlyClosedTabs": {
+    "title": "Recently Closed",
+    "sessionHistory": "Session History…"
   }
 }

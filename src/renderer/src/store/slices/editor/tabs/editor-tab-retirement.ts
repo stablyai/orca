@@ -64,6 +64,7 @@ export function editorTabsRetirement(
       let history = state.recentlyClosedEditorTabsByWorktree
       let kinds = state.recentlyClosedTabKindsByWorktree
       const counts = new Map<string, number>()
+      const closedAt = Date.now()
       // Push right to left so the leftmost tab is newest: pre-close positions only rebuild the order
       // when reopen restores left to right, as close-all does.
       const rightToLeft = closed.toSorted(
@@ -81,7 +82,7 @@ export function editorTabsRetirement(
           history = { ...history }
         }
         history[tab.worktreeId] = [
-          { ...snapshot, reopenId: id, ...(position ? { position } : {}) },
+          { ...snapshot, closedAt, reopenId: id, ...(position ? { position } : {}) },
           ...(history[tab.worktreeId] ?? [])
         ].slice(0, MAX_RECENT_CLOSED_EDITOR_TABS)
         counts.set(tab.worktreeId, (counts.get(tab.worktreeId) ?? 0) + 1)

@@ -1,10 +1,13 @@
 import { isViewEntry } from '@/store/slices/ui/workspace-navigation-history'
+import { toast } from 'sonner'
 import { useAppStore } from '@/store'
+import { structuredSessionOpenFeedbackText } from '@/lib/agent-session/open/structured-session-open-feedback-text'
 import { activateAndRevealWorkspace } from '@/lib/workspace/activation/worktree-activation'
 import { runtimeEnvironmentIdForWorkspaceOwner } from '@/lib/workspace/ownership/resolve-owner'
 import { afterPendingWorkspaceAsks } from '@/runtime/workspace-layout/intents/layout-owner-pending-tabs'
 import { withTimeout } from '../../../../../shared/concurrency/promise-timeout-fallback'
 import type { ClosedChatTabSnapshot } from '@/store/slices/tabs/recently-closed-chat-tabs'
+import type { RecentlyClosedTab } from '@/store/slices/tabs/recently-closed-tab-list'
 
 /** A close or host that never answers must not leave the shortcut dead. */
 const PENDING_ASK_WAIT_MS = 5_000
@@ -38,6 +41,35 @@ export function reopenClosedWorkspaceTab(activeWorktreeId: string | null): void 
       ? closing.then(() => reopenNewest(worktreeId, reveal))
       : reopenNewest(worktreeId, reveal)
   }
+  takeReopenTurn(reopen)
+}
+
+export function reopenPickedClosedTab(worktreeId: string, tab: RecentlyClosedTab): void {
+  if (tab.kind === 'chat') {
+    reopenPickedClosedChat(worktreeId, tab.closed)
+    return
+  }
+  takeReopenTurn(() => {
+    useAppStore.getState().reopenListedClosedTab(worktreeId, tab)
+  })
+}
+
+/** Keeps the chat listed until it is back or gone. */
+function reopenPickedClosedChat(worktreeId: string, chat: ClosedChatTabSnapshot): void {
+  takeReopenTurn(async () => {
+    await pendingAsks(worktreeId, 'open')
+    const { reopenClosedChatTab } = await import('./reopen-closed-chat-tab')
+    const outcome = await reopenClosedChatTab(worktreeId, chat)
+    if (outcome === 'gone') {
+      toast.error(structuredSessionOpenFeedbackText.gone())
+    }
+    if (outcome === 'gone' || outcome === 'opened') {
+      useAppStore.getState().dropClosedChatTab(worktreeId, chat.sessionId)
+    }
+  })
+}
+
+function takeReopenTurn(reopen: () => Promise<void> | void): void {
   const running = reopening ? reopening.then(reopen) : reopen()
   if (!running) {
     return

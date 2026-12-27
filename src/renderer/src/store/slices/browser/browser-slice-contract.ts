@@ -84,6 +84,7 @@ export type SetBrowserPageUrlOptions = {
 }
 
 export type ClosedBrowserWorkspaceSnapshot = {
+  closedAt: number
   workspace: BrowserWorkspace
   pages: BrowserPage[]
   position?: RecentlyClosedTabPosition

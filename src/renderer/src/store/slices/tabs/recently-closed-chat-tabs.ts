@@ -9,6 +9,7 @@ import {
   executionHostIdForStructuredTarget,
   structuredAgentSessionTargetForTab
 } from '@/runtime/native-chat/session-ownership/structured-agent-session-owner'
+import { readStructuredChatTabName } from '@/runtime/native-chat/naming/structured-chat-tab-name'
 import { isTabClosePending } from '@/runtime/workspace-layout/intents/layout-owner-pending-tabs'
 import type { AppState } from '../../types'
 import type { RecentlyClosedTabPosition } from './recently-closed-tab-position'
@@ -17,6 +18,8 @@ import type { RecentlyClosedTabPosition } from './recently-closed-tab-position'
 export type ClosedChatTabSnapshot = {
   sessionId: string
   executionHostId: ExecutionHostId
+  title: string
+  closedAt: number
   agent?: AgentType
   color?: string
   position?: RecentlyClosedTabPosition
@@ -47,6 +50,8 @@ export function closedChatRecording(
   const chat: ClosedChatTabSnapshot = {
     sessionId,
     executionHostId: executionHostIdForStructuredTarget(target),
+    title: readStructuredChatTabName(tab, get()),
+    closedAt: Date.now(),
     ...(tab.agentSessionAgent ? { agent: tab.agentSessionAgent } : {}),
     ...(tab.color ? { color: tab.color } : {}),
     ...(position ? { position } : {})

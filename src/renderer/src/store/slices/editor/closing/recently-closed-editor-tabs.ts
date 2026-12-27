@@ -33,19 +33,21 @@ export function createRecentlyClosedEditorTabs(
   get: AppStoreGet
 ): Pick<EditorSlice, 'reopenClosedEditorTab' | 'closeAllFiles'> {
   return {
-    reopenClosedEditorTab: (worktreeId) => {
+    reopenClosedEditorTab: (worktreeId, closed) => {
       const stack = get().recentlyClosedEditorTabsByWorktree[worktreeId] ?? []
-      const next = stack[0]
+      const next = closed ? stack.find((entry) => entry === closed) : stack[0]
       if (!next) {
         return false
       }
       set((s) => ({
         recentlyClosedEditorTabsByWorktree: {
           ...s.recentlyClosedEditorTabsByWorktree,
-          [worktreeId]: (s.recentlyClosedEditorTabsByWorktree[worktreeId] ?? []).slice(1)
+          [worktreeId]: (s.recentlyClosedEditorTabsByWorktree[worktreeId] ?? []).filter(
+            (entry) => entry !== next
+          )
         }
       }))
-      const { position, reopenId, ...file } = next
+      const { position, reopenId, closedAt: _closedAt, ...file } = next
       const groups = get().groupsByWorktree[worktreeId] ?? []
       // A collapsed split's indices describe a group that no longer exists; reopen where an untargeted open would.
       const placement =
@@ -190,6 +192,7 @@ export function createRecentlyClosedEditorTabs(
           ).filter((file) => !kept.has(file.id))
           let nextRecentClosed = s.recentlyClosedEditorTabsByWorktree[activeWorktreeId] ?? []
           let capturedCloseCount = 0
+          const closedAt = Date.now()
           // Share one position index or per-file tab/group rescans make close-all cubic.
           const positionIndex = createRecentlyClosedTabPositionIndex(records, activeWorktreeId)
           for (const f of [...capturedFiles].toReversed()) {
@@ -202,6 +205,7 @@ export function createRecentlyClosedEditorTabs(
             nextRecentClosed = [
               {
                 ...(snap as ClosedEditorTabSnapshot),
+                closedAt,
                 reopenId: f.id,
                 ...(position ? { position } : {})
               },

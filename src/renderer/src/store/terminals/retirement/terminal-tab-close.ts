@@ -6,6 +6,8 @@ import type { TerminalTab } from '../../../../../shared/workspace-layout/termina
 import { withoutSleepingSessionsOfTab } from './sleeping-session-tab-retirement'
 import { sweepRetiredTerminalTabState } from './retired-terminal-tab-state-sweep'
 import { getRecentlyClosedTabPosition } from '../../slices/tabs/recently-closed-tab-position'
+import { resolveTerminalTabTitle } from '#shared/workspace-layout/tab-groups/tab-title-resolution'
+import { readLiveTerminalTabTitle } from '../../keyed-subscriptions/live-tab-title-store'
 import { pushClosedTerminalTabSnapshot } from '../tabs/recently-closed-terminal-tabs'
 import { pushRecentlyClosedTabKind } from '../../slices/tabs/recently-closed-tabs'
 // Use store-free registry to avoid reentering slice creation through terminal-parked-tab-watchers.
@@ -136,6 +138,13 @@ export function createTerminalTabCloseActions(
             closedTab &&
             closedWorktreeId
               ? {
+                  tabId,
+                  title: resolveTerminalTabTitle(
+                    { ...closedTab, title: readLiveTerminalTabTitle(tabId, closedTab.title) },
+                    s.settings?.tabAutoGenerateTitle === true,
+                    closedTab.title
+                  ),
+                  closedAt: Date.now(),
                   ...(closedTab.startupCwd ? { startupCwd: closedTab.startupCwd } : {}),
                   ...(closedTab.shellOverride ? { shellOverride: closedTab.shellOverride } : {}),
                   ...(closedTab.customTitle ? { customTitle: closedTab.customTitle } : {}),
