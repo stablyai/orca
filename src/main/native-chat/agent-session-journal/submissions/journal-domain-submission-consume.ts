@@ -276,7 +276,7 @@ function scanQueueCards(
       // An owed Task is its assignee's only open Dispatch, so the turn it joins owes no other report.
       const task = isOrchestrationMessage(card.body.from) && !mail
       // Other unattended turns and runs whose result posts elsewhere wait for turn end.
-      const boundaryEligible =
+      const boundaryCard =
         (card.body.origin === 'automation-run'
           ? card.body.automationRun?.sharesTurn === true && card.body.from === undefined
           : task || journalDomainAdmittedPersonal(card)) &&
@@ -284,9 +284,9 @@ function scanQueueCards(
         !card.body.command &&
         !pastQueueBarrier &&
         !pastHeldCard &&
-        !pastUnavailableMail &&
         !pick &&
         selection.cardJoinsTurn?.(card) !== false
+      const boundaryEligible = boundaryCard && !pastUnavailableMail
       const joinsByBoundary = boundaryEligible && selection.queueBoundary === 'drain'
       const joins =
         card.deliveryMode === 'steer' ||
@@ -298,7 +298,7 @@ function scanQueueCards(
       if (steer && (card.body.command || !joins)) {
         pastQueueBarrier = true
         // Mail may answer what the running turn waits for, so a Task holds none back.
-        if (boundaryEligible && !task && selection.queueBoundary !== undefined) {
+        if (boundaryCard && !task && selection.queueBoundary !== undefined) {
           pastBoundaryQueuedCard = true
         }
         continue

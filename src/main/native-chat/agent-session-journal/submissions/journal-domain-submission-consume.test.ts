@@ -208,6 +208,71 @@ it('hands later owed mail over while an earlier mail card stays unavailable', ()
   }
 })
 
+it('keeps later mail behind a queued personal follow-up at a model-step boundary after held mail', () => {
+  const db = new Database(':memory:')
+  try {
+    migrateJournalDomainSchema(db)
+    db.prepare(
+      "INSERT INTO journal_chat_state(session_id,workspace_id,epoch) VALUES('chat','workspace','epoch')"
+    ).run()
+    const insert = db.prepare(`INSERT INTO journal_queue_cards(session_id,epoch,message_id,revision,
+      state,position,payload_json) VALUES('chat','epoch',?,1,'waiting',?,?)`)
+    const mail = (messageId: string): AgentMessageSource => ({
+      kind: 'agent',
+      senders: [],
+      orchestration: {
+        message: 'mail-notice',
+        mailbox: 'run:r1',
+        dispatchId: null,
+        messages: [{ messageId, runId: 'r1', from: 'peer', urgent: true }]
+      }
+    })
+    const card = (messageId: string, position: number, from?: AgentMessageSource) =>
+      insert.run(
+        messageId,
+        position,
+        JSON.stringify({ holdReason: null, deliveryMode: 'queue', body: { text: messageId, from } })
+      )
+    const m1 = mail('m1')
+    const m2 = mail('m2')
+    const m3 = mail('m3')
+    const escalation = mail('m4')
+    card('held-1', 1, m1)
+    card('held-2', 2, m2)
+    card('held-3', 3, m3)
+    card('person', 4)
+    card('escalation', 5, escalation)
+
+    const pick = (queueBoundary: 'hold' | 'drain', answers: JournalMailCustody) =>
+      nextJournalDomainQueueCard(
+        db,
+        { sessionId: 'chat', epoch: 'epoch' },
+        {
+          reopenFloor: null,
+          now: 0,
+          steer: true,
+          automatic: true,
+          mailJoinsTurn: true,
+          queueBoundary,
+          mail: answers
+        }
+      )
+
+    const partial = answerJournalMail([m1, m2], () => 'unavailable')
+    expect(pick('hold', partial)).toEqual({ kind: 'needs-custody', source: [m3] })
+    expect(pick('drain', partial)).toEqual({ kind: 'needs-custody', source: [m3] })
+
+    const allHeld = [
+      ...answerJournalMail([m1, m2, m3], () => 'unavailable'),
+      [journalMailSenderKey(escalation), 'owed'] as const
+    ]
+    expect(pick('hold', allHeld)).toEqual({ kind: 'selected', card: null })
+    expect(pick('drain', allHeld)).toEqual({ kind: 'selected', card: null })
+  } finally {
+    db.close()
+  }
+})
+
 it('keeps a stored card whose orchestration kind a newer build wrote behind a released failure', () => {
   const held = (message: string) =>
     queuedBefore(
