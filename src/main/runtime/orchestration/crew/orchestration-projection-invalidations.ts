@@ -83,12 +83,16 @@ export function projectionDirtyKeys(db: OrchestrationDb): string[] {
     .flatMap((row) => (typeof row.key === 'string' ? [row.key] : []))
 }
 
-export function trackProjectionKey(db: OrchestrationDb, key: string, retained: boolean): void {
+export function trackProjectionKeys(
+  db: OrchestrationDb,
+  keys: readonly string[],
+  retained: boolean
+): void {
   db.db
     .prepare(
       retained
-        ? `INSERT OR IGNORE INTO temp.${table}_tracked VALUES (?)`
-        : `DELETE FROM temp.${table}_tracked WHERE key = ?`
+        ? `INSERT OR IGNORE INTO temp.${table}_tracked SELECT value FROM json_each(?)`
+        : `DELETE FROM temp.${table}_tracked WHERE key IN (SELECT value FROM json_each(?))`
     )
-    .run(key)
+    .run(JSON.stringify(keys))
 }

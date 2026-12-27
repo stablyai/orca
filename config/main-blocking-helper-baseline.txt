@@ -1055,7 +1055,7 @@
 2 src/main/runtime/orchestration/crew/crew-recipient-inputs.ts
 5 src/main/runtime/orchestration/crew/crew-source-inputs.ts
 1 src/main/runtime/orchestration/crew/orchestration-projection-debt.ts # scoped revision and the existing TEMP debt share a read
-7 src/main/runtime/orchestration/crew/orchestration-projection-facts.ts
+6 src/main/runtime/orchestration/crew/orchestration-projection-facts.ts
 1 src/main/runtime/orchestration/crew/orchestration-reply-inputs.ts
 1 src/main/runtime/orchestration/crew/presentation-dispatch-index.ts
 4 src/main/runtime/orchestration/crew/runtime-agent-orchestration-projection.ts

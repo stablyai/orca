@@ -1,6 +1,9 @@
 import { restoredSessionContexts } from './visible-session-dispatch-lineage'
 import type { OrchestrationTerminalCandidates } from './orchestration-terminal-candidates'
-import { composeOrchestrationDispatch } from './orchestration-dispatch-context'
+import {
+  composeOrchestrationDispatch,
+  resolveDispatchParties
+} from './orchestration-dispatch-context'
 import {
   orchestrationProjectionFacts,
   type OrchestrationProjectionFacts,
@@ -97,15 +100,18 @@ export class RuntimeAgentOrchestrationProjection {
         [this.deps.terminalBindingRevision?.(), this.deps.mainSurfacesRevision?.()],
         scope.records,
         scope.resolve,
-        (row, paneKey) =>
-          composeOrchestrationDispatch(
+        (row, paneKey) => {
+          const run = row.legacy === null ? undefined : row
+          return resolveDispatchParties(
             deps,
             row,
-            row.assignee_handle ?? '',
-            source.view,
-            { paneKey, deferAttention: true },
+            row,
+            run,
+            run?.coordinator_handle,
+            { handle: row.assignee_handle ?? '', paneKey },
             scope
-          )
+          ).parent.paneKey
+        }
       )
     )
   }

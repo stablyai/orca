@@ -1,18 +1,17 @@
 import { chatPaneKeySessionId } from '#shared/agent-session/view/chat-pane-address'
 import type { AgentStatusOrchestrationContext } from '#shared/agent-status/contracts/agent-status-types'
-import type { DispatchContextRow } from '../db/orchestration-records'
+import type { SettledAssignment } from '../db/dispatch-context/dispatch-lookup'
 import type { AgentSessionRecordReader } from '../addressing/session-lineage/structured-session-lineage'
 import type { OrchestrationProjectionFacts } from './orchestration-projection-facts'
 
 type Contexts = Record<string, AgentStatusOrchestrationContext>
-type Project = (row: DispatchContextRow, pane: string) => AgentStatusOrchestrationContext
+type ParentPaneOf = (row: SettledAssignment, pane: string) => string | undefined
 type Snapshot = {
   inputs: readonly unknown[]
-  contexts: Contexts | undefined
   /** Workers under a terminal, which can rebind without a dispatch or conversation write. */
-  terminals: ReadonlyMap<string, DispatchContextRow>
+  terminals: ReadonlyMap<string, SettledAssignment>
   terminalRevisions: readonly unknown[]
-  presented: Contexts | undefined
+  presented: Contexts
 }
 
 const snapshots = new WeakMap<OrchestrationProjectionFacts, Snapshot>()
@@ -25,7 +24,7 @@ export function restoredSessionContexts(
   terminalRevisions: readonly unknown[],
   records: AgentSessionRecordReader | null,
   resolve: (id: string) => string,
-  project: Project
+  parentPaneOf: ParentPaneOf
 ): Contexts | undefined {
   if (!records?.listVisibleSessionIds || !records.listClearedFrom) {
     return undefined
@@ -43,22 +42,22 @@ export function restoredSessionContexts(
       readHistory(
         facts,
         inputs,
+        terminalRevisions,
         ids.filter((id) => !presented.has(id)),
         resolve,
-        project
+        parentPaneOf
       )
     )
     snapshots.set(facts, snapshot)
-  }
-  if (
+  } else if (
     snapshot.terminals.size > 0 &&
     (terminalRevisions[0] === undefined ||
       !sameInputs(snapshot.terminalRevisions, terminalRevisions))
   ) {
-    snapshot.presented = withTerminalParents(snapshot, project)
+    snapshot.presented = withTerminalParents(snapshot, parentPaneOf)
     snapshot.terminalRevisions = terminalRevisions
   }
-  return snapshot.presented
+  return Object.keys(snapshot.presented).length ? snapshot.presented : undefined
 }
 
 /** The open chats, and the chats a /clear continued into each. */
@@ -75,59 +74,78 @@ function visibleLineage(
   return [...ids]
 }
 
+const factKey = (id: string): string => `restored-session:${id}`
+
 function readHistory(
   facts: OrchestrationProjectionFacts,
   inputs: readonly unknown[],
+  terminalRevisions: readonly unknown[],
   ids: readonly string[],
   resolve: (id: string) => string,
-  project: Project
+  parentPaneOf: ParentPaneOf
 ): Snapshot {
-  const rows = facts.view.dispatchLookup.latestSettledAssignments(ids)
-  // Hears of each chat's next assignment; kept facts make rereading after a tab change cheap.
+  const missing = ids.filter((id) => !facts.has(factKey(id)))
+  const read = new Map<string | null, SettledAssignment>(
+    missing.length === 0
+      ? []
+      : facts.view.dispatchLookup
+          .latestSettledAssignments(missing)
+          .map((row) => [row.assignee_orca_session_id, row])
+  )
+  const latest = new Map<string, SettledAssignment>()
   for (const id of ids) {
-    facts.memo(`restored-session:${id}`, [`session:${id}`], () => id)
-  }
-  const latest = new Map<string, (typeof rows)[number]>()
-  for (const row of rows) {
-    if (!row.assignee_orca_session_id) {
+    // The session key also hears of the chat's next assignment.
+    const row = facts.memo(factKey(id), [`session:${id}`], () => read.get(id), rowDependencies)
+    if (!row) {
       continue
     }
-    const pane = resolve(row.assignee_orca_session_id)
+    const pane = resolve(id)
     if ((latest.get(pane)?.presentation_order ?? -Infinity) < row.presentation_order) {
       latest.set(pane, row)
     }
   }
-  let contexts: Contexts | undefined
-  const terminals = new Map<string, DispatchContextRow>()
+  const presented: Contexts = {}
+  const terminals = new Map<string, SettledAssignment>()
   for (const [pane, row] of latest) {
-    const display = project(row, pane)
-    if (!display.parentPaneKey || !chatPaneKeySessionId(display.parentPaneKey)) {
+    const parent = parentPaneOf(row, pane)
+    if (!parent || !chatPaneKeySessionId(parent)) {
       terminals.set(pane, row)
-    } else if (display.parentPaneKey !== pane) {
-      contexts ??= {}
-      contexts[pane] = nestingOnly(display, display.parentPaneKey)
     }
+    nest(presented, pane, row, parent)
   }
-  return { inputs, contexts, terminals, terminalRevisions: [], presented: contexts }
+  return { inputs, terminals, terminalRevisions, presented }
+}
+
+function rowDependencies(row: SettledAssignment | undefined): string[] {
+  return row
+    ? [
+        `task:${row.task_id}`,
+        `run:${row.run_id}`,
+        ...(row.created_by_terminal_handle ? [`handle:${row.created_by_terminal_handle}`] : [])
+      ]
+    : []
 }
 
 function withTerminalParents(
-  { contexts, terminals }: Snapshot,
-  project: Project
-): Contexts | undefined {
-  const result = { ...contexts }
+  { presented, terminals }: Snapshot,
+  parentPaneOf: ParentPaneOf
+): Contexts {
+  const contexts = { ...presented }
   for (const [pane, row] of terminals) {
-    const display = project(row, pane)
-    if (display.parentPaneKey && display.parentPaneKey !== pane) {
-      result[pane] = nestingOnly(display, display.parentPaneKey)
-    }
+    nest(contexts, pane, row, parentPaneOf(row, pane))
   }
-  return Object.keys(result).length ? result : undefined
+  return contexts
 }
 
-function nestingOnly(
-  { taskId, dispatchId, dispatchStatus }: AgentStatusOrchestrationContext,
-  restoredParentPaneKey: string
-): AgentStatusOrchestrationContext {
-  return { taskId, dispatchId, dispatchStatus, restoredParentPaneKey }
+function nest(
+  contexts: Contexts,
+  pane: string,
+  { task_id: taskId, id: dispatchId, status: dispatchStatus }: SettledAssignment,
+  restoredParentPaneKey: string | undefined
+): void {
+  if (restoredParentPaneKey && restoredParentPaneKey !== pane) {
+    contexts[pane] = { taskId, dispatchId, dispatchStatus, restoredParentPaneKey }
+  } else {
+    delete contexts[pane]
+  }
 }

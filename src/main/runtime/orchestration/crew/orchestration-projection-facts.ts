@@ -6,7 +6,7 @@ import {
 import {
   installProjectionInvalidations,
   projectionDirtyKeys,
-  trackProjectionKey
+  trackProjectionKeys
 } from './orchestration-projection-invalidations'
 import {
   projectionNeedsRebuild,
@@ -33,6 +33,8 @@ export class OrchestrationProjectionFacts {
   private readonly dependencies = new Map<string, Set<string>>()
   private readonly owned = new Map<FactOwner, Set<string>>()
   private owner: FactOwner | undefined
+  /** Keys a history reread will track together; one write per key costs more than the reads. */
+  private untracked: string[] | undefined
   private version: string | undefined
   private revision: number | undefined
   private cold = true
@@ -133,9 +135,13 @@ export class OrchestrationProjectionFacts {
   rereadHistory<T>(read: () => T): T {
     const previous = this.owned.get(historicalOwner)
     this.owned.delete(historicalOwner)
+    this.untracked = []
     try {
       return this.withHistoricalReads(read)
     } finally {
+      const untracked = this.untracked
+      this.untracked = undefined
+      this.track(untracked, true)
       const current = this.owned.get(historicalOwner)
       for (const key of previous ?? []) {
         if (!current?.has(key)) {
@@ -202,8 +208,8 @@ export class OrchestrationProjectionFacts {
       this.facts.set(key, fact)
       for (const dependency of dependencies) {
         const keys = this.dependencies.get(dependency) ?? new Set()
-        if (keys.size === 0 && !this.transient) {
-          trackProjectionKey(this.orchestration, dependency, true)
+        if (keys.size === 0) {
+          this.track([dependency], true)
         }
         keys.add(key)
         this.dependencies.set(dependency, keys)
@@ -215,6 +221,18 @@ export class OrchestrationProjectionFacts {
     this.owned.set(this.owner, keys)
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: each concrete domain key is written by one typed read function.
     return fact.value as T
+  }
+
+  has(key: string): boolean {
+    return this.facts.has(key)
+  }
+
+  private track(keys: readonly string[], retained: boolean): void {
+    if (retained && this.untracked) {
+      this.untracked.push(...keys)
+    } else if (!this.transient && keys.length > 0) {
+      trackProjectionKeys(this.orchestration, keys, retained)
+    }
   }
 
   private forget(key: string): void {
@@ -230,9 +248,7 @@ export class OrchestrationProjectionFacts {
       keys?.delete(key)
       if (keys?.size === 0) {
         this.dependencies.delete(dependency)
-        if (!this.transient) {
-          trackProjectionKey(this.orchestration, dependency, false)
-        }
+        this.track([dependency], false)
       }
     }
     this.facts.delete(key)
