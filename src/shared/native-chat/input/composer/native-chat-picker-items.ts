@@ -60,10 +60,7 @@ export type NativeChatSkillDiscoverySnapshot = {
 export function classifyPickerCommands(
   commands: readonly Commands.SlashCommandSuggestion[],
   skills: readonly DiscoveredSkill[],
-  options: {
-    reportMayListSkills: boolean
-    isSendCommand: (name: string) => boolean
-  }
+  options: { reportMayListSkills: boolean; isSendCommand: (name: string) => boolean }
 ): readonly Commands.SlashCommandSuggestion[] {
   const skillDescriptions = options.reportMayListSkills
     ? new Set(
