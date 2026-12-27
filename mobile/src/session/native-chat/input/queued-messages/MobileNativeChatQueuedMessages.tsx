@@ -29,7 +29,7 @@ import type { QueueBatchControl } from '../../../../../../src/shared/agent-sessi
 import type { MobileQueuedMessageEdit } from './use-mobile-structured-queued-message-controls'
 import type { MobileQueuedMessageInlineEditor } from './mobile-queued-message-edit-draft'
 import { MobileQueuedMessageCardRow, useQueuedCommandStopSheet } from './MobileQueuedMessageCardRow'
-import { MobileQueuedCardHeader } from './MobileQueuedCardHeader'
+import { MobileQueuedCardHeader, queuedCountLabel } from './MobileQueuedCardHeader'
 import { MobileQueuedMessageScrollList } from './MobileQueuedMessageScrollList'
 import { useQueuedRowShow } from './mobile-queued-row-frame'
 import { queuedMessageStylesSheet } from './mobile-native-chat-queued-message-styles'
@@ -134,6 +134,8 @@ export function MobileNativeChatQueuedMessages({
   const { busyIds, run } = actions ?? ownActions
   const commandStop = useQueuedCommandStopSheet(cards, { busyIds, run }, t)
   const [menuFor, setMenuFor] = useState<string | null>(null)
+  // The messages Delete all asked about, kept after closing so the sheet can slide away.
+  const [clearAsk, setClearAsk] = useState<{ ids: string[]; open: boolean } | null>(null)
   // Folded by default above a prompt card, open above the composer; a choice holds until that changes.
   const abovePrompt = useContext(MobileNativeChatQueueAbovePromptContext)
   const [openChoice, setOpenChoice] = useState<{ open: boolean; abovePrompt: boolean } | null>(null)
@@ -189,6 +191,9 @@ export function MobileNativeChatQueuedMessages({
     if (openChoice !== null) {
       setOpenChoice(null)
     }
+    if (clearAsk !== null) {
+      setClearAsk(null)
+    }
     return null
   }
   const toggleExpanded = (messageId: string) =>
@@ -228,6 +233,13 @@ export function MobileNativeChatQueuedMessages({
   const pausedActionStyle = [styles.headerAction, { gap: spacing.xxs, paddingHorizontal: 0 }]
   // At a limit the host marks the queue instead of pausing it; only its own list may be deleted.
   const offersDeleteAll = pause ? clearIds.length > 0 : cards[0]?.limitHeld && heldIds?.length
+  // A changed list closes the question, so a confirm never deletes a message it did not count.
+  const askingClear = Boolean(
+    clearAsk?.open && offersDeleteAll && clearAsk.ids.join('\u0000') === clearIds.join('\u0000')
+  )
+  if (clearAsk?.open && !askingClear) {
+    setClearAsk({ ...clearAsk, open: false })
+  }
   const deleteAll =
     onClearAll && offersDeleteAll ? (
       <MobilePendingButton
@@ -238,7 +250,7 @@ export function MobileNativeChatQueuedMessages({
         spinnerColor={colors.textPrimary}
         pending={busyIds.get(QUEUE_KEY) === 'deleteAll'}
         disabled={clearBusy}
-        onPress={clearAll}
+        onPress={() => setClearAsk({ ids: clearIds, open: true })}
       />
     ) : null
   // A paused queue keeps a header for Resume and Clear all; an offline one offers Clear all in each menu.
@@ -358,6 +370,20 @@ export function MobileNativeChatQueuedMessages({
         ) : null}
       </MobileNativeChatQueueFrame>
       {commandStop.sheet}
+      <ActionSheetModal
+        visible={askingClear}
+        title={queuedCountLabel(clearAsk?.ids.length ?? 0, t)}
+        actions={[
+          {
+            label: t('chat.queuedMessages.deleteAll', 'Delete all'),
+            icon: Trash2,
+            destructive: true,
+            disabled: !askingClear || clearBusy,
+            onPress: clearAll
+          }
+        ]}
+        onClose={() => setClearAsk(clearAsk && { ...clearAsk, open: false })}
+      />
       <ActionSheetModal
         visible={menuCard !== undefined}
         title={menuCard?.line}

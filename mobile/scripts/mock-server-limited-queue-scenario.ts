@@ -12,6 +12,7 @@ export type MockLimitedQueue = {
   queued: { id: string; text: string; mail?: boolean }[]
   /** Every queue request the page sent, with the message ids it named. */
   seen: { method: string; ids: string[] }[]
+  queuePause?: { reason: 'stopped' } | null
   publish?: () => void
 }
 
@@ -139,7 +140,8 @@ export function handleMockLimitedQueueRequest(
     case 'agentSession.subscribe':
       limited.publish = () => {
         const batch = { cursor, items: [], removedItemIds: [], submissions: [] }
-        stream({ ...chat, type: 'batch', batch, queuedMessages: queue(limited) })
+        const { queuePause = null } = limited
+        stream({ ...chat, queuePause, type: 'batch', batch, queuedMessages: queue(limited) })
       }
       stream({
         ...chat,

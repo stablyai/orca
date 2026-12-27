@@ -100,6 +100,29 @@ const limitedQueueScenario = (width) => {
         await refusal(() => text('Send now').click())
         expect(`Send now in the menu of ${id}`, limited.seen, [{ method: 'Send now', ids: [id] }])
       }
+      const openDeleteAll = async () => {
+        limited.seen.length = 0
+        await button('Delete all').click()
+        await text('3 queued messages').waitFor()
+        await settle()
+      }
+      const closedWithoutDeleting = async (step) => {
+        await text('3 queued messages').waitFor({ state: 'hidden' })
+        await settle()
+        expect(`Deleted by ${step}`, limited.seen, [])
+      }
+      const confirmDeleteAll = async (queue) => {
+        await openDeleteAll()
+        expect(`Deleted before the confirm, ${queue}`, limited.seen, [])
+        await text('Delete all').click()
+        await text('Test one').waitFor({ state: 'detached' })
+        await text('3 queued messages').waitFor({ state: 'hidden' })
+        await settle()
+        const deleted = limited.seen.flatMap(({ ids }) => ids).toSorted()
+        expect(`Delete all deleted, ${queue}`, deleted, ['one', 'three', 'two'])
+        const left = limited.queued.map(({ id }) => id)
+        expect(`Left in the queue, ${queue}`, left, ['mail'])
+      }
       const measure = async (name, target = button(name)) => {
         const { x, y, width: w, height } = await target.first().boundingBox()
         log(`Position of ${name}`, JSON.stringify([x, y, w, height].map(Math.round)))
@@ -136,17 +159,22 @@ const limitedQueueScenario = (width) => {
       await sendNow(0, 'one')
       await sendNow(1, 'mail')
 
-      limited.seen.length = 0
-      await button('Delete all').click()
-      await button('Delete all').waitFor({ state: 'detached' })
-      await settle()
-      const deleted = limited.seen.flatMap(({ ids }) => ids).toSorted()
-      expect('Delete all deleted', deleted, ['one', 'three', 'two'])
-      expect(
-        'Left in the queue',
-        limited.queued.map(({ id }) => id),
-        ['mail']
-      )
+      const mixed = limited.queued
+      await openDeleteAll()
+      await page.mouse.click(width / 2, 200)
+      await closedWithoutDeleting('closing the sheet')
+      const focused = await page.evaluate(() => document.activeElement?.ariaLabel ?? null)
+      log('Focus after closing the sheet', focused)
+      await openDeleteAll()
+      await show([...mixed, { id: 'late', text: 'Arrived late' }])
+      await closedWithoutDeleting('a message that arrived while the sheet was open')
+      await show(mixed)
+      await confirmDeleteAll('at the limit')
+      limited.queuePause = { reason: 'stopped' }
+      await show(mixed)
+      await button('Resume').waitFor()
+      await confirmDeleteAll('paused')
+      limited.queuePause = null
 
       await show(mine)
       await refusal(() => button('Send all').click())
