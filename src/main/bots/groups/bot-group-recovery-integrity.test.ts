@@ -118,7 +118,11 @@ it('reads an unreadable chat once more, then places its room by when its turns e
   }))
   store.append({ ...post, id: 'release', groupId: 'release', turns })
   store.append({ ...post, id: 'aside', groupId: 'release', turns: [] })
-  const endedAt = { release: 30, early: 10, copy: 20 }
+  const endedAt = new Map([
+    ['release', 30],
+    ['early', 10],
+    ['copy', 20]
+  ])
   const unreadable = new Set(['early', 'json'])
   lastTurns.mockImplementation(async (sessionId) => {
     const id = sessionId.replace('bot-group-member-', '')
@@ -128,7 +132,7 @@ it('reads an unreadable chat once more, then places its room by when its turns e
     const { snapshot } = await ended(id)
     const [end] = snapshot.items
     if (end?.body.kind === 'turn') {
-      end.body.completedAt = endedAt[id as keyof typeof endedAt]
+      end.body.completedAt = endedAt.get(id)
     }
     return { snapshot }
   })
