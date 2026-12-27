@@ -106,6 +106,7 @@ export const GOOGLE_FILES_COMMAND_SPECS: CommandSpec[] = [
     notes: [
       AS_OWNER,
       'Headings, lists and tables are kept as Markdown. Pending suggestions show inline as [+added+] and [-removed-]; don’t suggest them again.',
+      'Headers and footers come last, as [Header] and [Footer]. Replacing text changes them too; comments can only quote the body.',
       CONTENT
     ],
     examples: ['orca docs read https://docs.google.com/document/d/1AbC…/edit']

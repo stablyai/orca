@@ -193,7 +193,18 @@ export function renderDocument(doc: GoogleDocument): { text: string; suggestions
         ...lines.slice(1).map((line) => `    ${line}`)
       ].join('\n')
     })
-    const text = [body, ...notes].join('\n\n')
+    // `docs replace` edits these too, so what it matches has to be readable here.
+    const edges = [
+      ['Header', tab.documentTab?.headers] as const,
+      ['Footer', tab.documentTab?.footers] as const
+    ].flatMap(([label, group]) => {
+      const texts = Object.values(group ?? {}).map(({ content }) =>
+        render(content).join('\n').trim()
+      )
+      // The first or even pages may have one of their own, often the same.
+      return [...new Set(texts)].filter(Boolean).map((text) => `[${label}]\n${text}`)
+    })
+    const text = [body, ...notes, ...edges].join('\n\n')
     const title = tab.tabProperties?.title
     return tabs.length > 1 && title ? `=== Tab: ${title} ===\n${text}` : text
   })
