@@ -35,6 +35,10 @@ import type {
 import { NativeChatImageRowProvider } from './NativeChatImageReferencePill'
 import { syncSideChatPill, withSideChatPillsAsText } from './native-chat-side-chat-node'
 import { nativeChatPromptExtensions } from './native-chat-prompt-extensions'
+import { bindPromptPillDrag } from './native-chat-prompt-pill-drag'
+import { discardRemovedImageReferences, ImageOrderStep } from './native-chat-image-history'
+import { reorderNativeChatImages } from '@/store/native-chat/attachments/native-chat-pending-attachment-cache'
+import { mountedEditorView } from './native-chat-mounted-editor-view'
 import { createNativeChatPromptInput } from './native-chat-prompt-input-adapter'
 
 import { useNativeChatComposerMount } from '@/store/native-chat/mounted-composers/native-chat-composer-mount'
@@ -156,7 +160,20 @@ function NativePromptEditor({
         )
     },
     onTransaction: ({ editor: current, transaction, appendedTransactions }, history) => {
+      const [step] = transaction.steps
+      if (scopeKey && step instanceof ImageOrderStep) {
+        reorderNativeChatImages(scopeKey, step.after)
+        return
+      }
       textPositions.apply([transaction, ...appendedTransactions])
+      const historyChange = isHistoryTransaction(transaction)
+      if (scopeKey && historyChange) {
+        // A separate, unrecorded transaction maps both history branches past the removed chips.
+        const cleanup = discardRemovedImageReferences(current.state, transaction.before, scopeKey)
+        if (cleanup) {
+          current.view.dispatch(cleanup.setMeta('preventUpdate', true))
+        }
+      }
       if (
         !transaction.getMeta('preventUpdate') &&
         (transaction.docChanged || transaction.selectionSet)
@@ -177,7 +194,7 @@ function NativePromptEditor({
           promptText(current.state.doc),
           withSideChatPillsAsText(current.getJSON()),
           pastedTextFiles,
-          isHistoryTransaction(transaction)
+          historyChange
         )
       }
     },
@@ -248,6 +265,10 @@ function NativePromptEditor({
   }, [editor, scopeKey, historyPaths])
 
   useLayoutEffect(() => syncEditorEditable(editor, !disabled), [disabled, editor])
+  useLayoutEffect(() => {
+    const view = mountedEditorView(editor)
+    return view ? bindPromptPillDrag(view) : undefined
+  }, [editor, scopeKey])
   useLayoutEffect(
     () =>
       !isNativeChatComposerEditorDisposed(editor) ? syncSideChatPill(editor, sideChat) : undefined,
@@ -275,7 +296,7 @@ function NativePromptEditor({
           {...events}
           onCompositionStartCapture={claimSelection}
           data-disabled={disabled || undefined}
-          className="data-[disabled]:cursor-not-allowed data-[disabled]:opacity-50"
+          className="relative has-[[data-drop-cursor]]:caret-transparent data-[disabled]:cursor-not-allowed data-[disabled]:opacity-50"
         />
       </NativeChatImageRowProvider>
     </NativeChatPastedTextScopeProvider>

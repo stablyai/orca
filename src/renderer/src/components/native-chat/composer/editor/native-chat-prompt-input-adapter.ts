@@ -6,6 +6,7 @@ import type { RefObject } from 'react'
 import type { NativeChatComposerDraft } from '@/store/native-chat/drafts/native-chat-composer-draft-storage'
 import { readNativeChatDraftSnapshot } from '@/store/native-chat/drafts/native-chat-draft-views'
 import { insertAgentReferences } from './native-chat-agent-reference'
+import { removePromptImages } from './native-chat-image-history'
 import { isNativeChatComposerEditorDisposed } from './native-chat-composer-editor-owner'
 import {
   attachmentOrder,
@@ -21,7 +22,6 @@ import {
   fileReferenceContent,
   insertPromptMention,
   NativeChatFileReference,
-  NativeChatImageReference,
   pastePromptContent,
   promptText,
   promptTextOffset,
@@ -273,21 +273,9 @@ export function createNativeChatPromptInput({
       }
     }),
     removeImageReferences: whenLive((attachmentId) => {
-      const { tr } = editor.state
-      editor.state.doc.descendants((node, position) => {
-        if (
-          node.type.name === NativeChatImageReference.name &&
-          node.attrs.attachmentId === attachmentId
-        ) {
-          // With the space inserted after it, so no gap is left where it sat.
-          const from = tr.mapping.map(position)
-          const to = from + node.nodeSize
-          tr.delete(from, tr.doc.textBetween(to, to + 1) === ' ' ? to + 1 : to)
-        }
-      })
-      // Undo must not bring back a chip whose image is gone.
-      if (tr.docChanged) {
-        editor.view.dispatch(tr.setMeta('addToHistory', false))
+      const tr = removePromptImages(editor.state, (id) => id === attachmentId)
+      if (tr) {
+        editor.view.dispatch(tr)
       }
     }),
     stagePastedText: whenLive((token) => {

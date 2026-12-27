@@ -292,6 +292,7 @@ function NativeChatImageThumbnail({
     !converting &&
     !isAgentInlineImagePath(attachment.pendingName)
   const KindIcon = isFile ? FileText : ImageIcon
+  const draggable = Boolean(notesScopeKey && onRemove && !isFile)
 
   return (
     <>
@@ -301,6 +302,9 @@ function NativeChatImageThumbnail({
       >
         <button
           type="button"
+          data-composer-image={draggable ? attachment.id : undefined}
+          data-image-number={number}
+          draggable={draggable}
           aria-label={numberedLabel(
             number,
             isPending
@@ -322,10 +326,21 @@ function NativeChatImageThumbnail({
                 : label
           }
           {...imageExport.buttonProps}
+          onDragStart={(event) => {
+            if (draggable && !event.defaultPrevented) {
+              // The thumbnail follows above the drop caret, even for a full-resolution export.
+              const rect = event.currentTarget.getBoundingClientRect()
+              event.dataTransfer.setDragImage(
+                event.currentTarget,
+                event.clientX - rect.left,
+                rect.height + 4
+              )
+            }
+          }}
           onClick={() =>
             canRetryUpload ? retryNativeChatStagedUpload(attachment.path) : setIsOpen(true)
           }
-          className={`relative flex size-full items-center justify-center overflow-hidden rounded-md border bg-chat-canvas transition-colors hover:border-ring focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring${uploadFailed ? ' border-destructive/70' : ' border-border'}`}
+          className={`relative flex size-full items-center justify-center overflow-hidden rounded-md border bg-chat-canvas transition-colors hover:border-ring focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring data-composer-image:cursor-grab data-dragging:opacity-40 data-drag-pair:ring-1 data-drag-pair:ring-theme-accent${uploadFailed ? ' border-destructive/70' : ' border-border'}`}
         >
           {isFile ? (
             <span className="flex w-full min-w-0 items-center gap-2 px-2 text-xs">
