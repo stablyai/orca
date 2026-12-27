@@ -1,0 +1,23 @@
+diff --git a/src/main/wsl/discovery/wsl-home-probe.ts b/src/main/wsl/discovery/wsl-home-probe.ts
+index e92f358038..baa29e861f 100644
+--- a/src/main/wsl/discovery/wsl-home-probe.ts
++++ b/src/main/wsl/discovery/wsl-home-probe.ts
+@@ -1,4 +1,5 @@
+ /** Async distro home probes (`$HOME` via the distro's /bin/sh), cached as Windows UNC paths once they answer. */
++import { appendFileSync } from 'node:fs'
+ import { buildWslExecArgs } from '../../../shared/shell/wsl/wsl-login-shell-command'
+ import { toWindowsWslPath } from '../../../shared/file-access/wsl-paths'
+ import { runWslExe } from '../execution/wsl-exe-process'
+@@ -19,6 +20,12 @@ export const wslHomeProbeCache = new Map<string, Promise<string | null>>()
+ 
+ /** Share asynchronous distro-home probes; only successful homes enter the lifetime cache. */
+ export async function getWslHomeAsync(distro: string): Promise<string | null> {
++  if (process.env.QA_TRACE) {
++    appendFileSync(
++      process.env.QA_TRACE,
++      `${JSON.stringify({ t: Date.now(), k: 'home probe', a: distro, s: String(new Error('home').stack) })}\n`
++    )
++  }
+   const cachedHome = getCachedWslHome(distro)
+   if (cachedHome !== undefined) {
+     return cachedHome
