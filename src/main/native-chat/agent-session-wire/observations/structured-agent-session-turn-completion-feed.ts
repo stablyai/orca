@@ -62,7 +62,7 @@ type SessionBaseline = CompletionFeedCursor & {
   held: (RequestMark & { heard: Set<string> }) | null
   // Usage-limit cut held for an automatic switch; kept until the next turn starts so accepting the continuation does not expose the old failed turn.
   switchHeld?: (RequestMark & { cut: HostUsageLimitCut }) | null
-  /** The reply the last alert carried; a different one is still news, even from an earlier turn. */
+  /** The reply last told to every subscriber; a different one is still news, even from an earlier turn. */
   announcedReplyId: string | null
   prompts: ReadonlySet<string>
   asksOnlyQuestions: boolean
@@ -248,6 +248,9 @@ export class StructuredAgentSessionTurnCompletionFeed {
       // A held end goes only to those who hear held ends, and not to them again once announced.
       this.subscribers.broadcast({ type: 'completion', completion }, audience, held ?? heard)
       if (!held && !restatesPrompt) {
+        if (!state.quiet) {
+          baseline.announcedReplyId = state.lastAssistantItemId ?? null
+        }
         baseline.promptHolds.clearOwed()
         baseline.promptHolds.prune(prompts)
         return
@@ -320,24 +323,21 @@ export class StructuredAgentSessionTurnCompletionFeed {
       return { completion, held: baseline.held.heard }
     }
     baseline.settled = settledMark(request)
-    if (!request.outcome) {
-      return null
-    }
-    const completion = this.completionOf(
-      sessionId,
-      session,
-      state,
-      request.id,
-      request.outcome,
-      baseline
-    )
-    if (!state.quiet) {
-      baseline.announcedReplyId = state.lastAssistantItemId ?? null
-    }
-    return {
-      completion,
-      ...(baseline.held && sameMark(baseline.held, request) ? { heard: baseline.held.heard } : {})
-    }
+    return request.outcome
+      ? {
+          completion: this.completionOf(
+            sessionId,
+            session,
+            state,
+            request.id,
+            request.outcome,
+            baseline
+          ),
+          ...(baseline.held && sameMark(baseline.held, request)
+            ? { heard: baseline.held.heard }
+            : {})
+        }
+      : null
   }
 
   private completionOf(
