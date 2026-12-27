@@ -21,7 +21,11 @@ export const WSL_MOVE_STOPPED_REASON_VALUES = [
   'move_state_unreadable',
   'move_state_newer',
   /** Their file was damaged, so Orca parked the distro as if the user had declined. */
-  'move_state_lost'
+  'move_state_lost',
+  /** A move the user started failed, and Orca may never try that distro itself. */
+  'user_move_failed',
+  /** A Windows-drive project that can't be opened at its drive path. */
+  'drive_not_convertible'
 ] as const
 
 /** Why a move leaves a project here that has no other way back. */
@@ -52,6 +56,31 @@ export const WSL_BRIDGE_HOLD_REASON_VALUES = [
   'failures_unreadable'
 ] as const
 
+/**
+ * Why this install's bridge stays on, holds and phones aside, in the order the launch decides it.
+ * Telemetry sends the first that applies.
+ */
+export const WSL_BRIDGE_STAYS_ON_REASON_VALUES = [
+  /** A launch variable closes the WSL hosts gate, stops automatic moves, or is a QA "off". */
+  'launch_variable',
+  'policy_block',
+  /** The policy says `bridgeOffline: false`. */
+  'policy_bridge_on',
+  /** No released, packaged build. */
+  'dev_build',
+  /** The desktop backend owns the store and runs no move orchestrator. */
+  'backend_owner',
+  'server_mode',
+  'hosts_setting_off',
+  /** The policy's own value for automatic moves, or one downloaded this run, leaves it out. */
+  'policy_auto_move',
+  /** The code's rollout of automatic moves doesn't reach this install. */
+  'auto_moves_unreached',
+  /** Nothing else keeps it on: the bridge offline rollout doesn't reach this install. */
+  'rollout_percent'
+] as const
+
+export type WslBridgeStaysOnReason = (typeof WSL_BRIDGE_STAYS_ON_REASON_VALUES)[number]
 export type WslMoveStoppedReason = (typeof WSL_MOVE_STOPPED_REASON_VALUES)[number]
 export type WslMoveLeftReason = (typeof WSL_MOVE_LEFT_REASON_VALUES)[number]
 export type WslBridgeHoldReason = (typeof WSL_BRIDGE_HOLD_REASON_VALUES)[number]

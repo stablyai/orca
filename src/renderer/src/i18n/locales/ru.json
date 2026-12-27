@@ -5153,7 +5153,8 @@
         }
       },
       "workspacePorts": {
-        "targetUnavailable": "Порты рабочего пространства недоступны для этого хоста выполнения."
+        "targetUnavailable": "Порты рабочего пространства недоступны для этого хоста выполнения.",
+        "managementUnsupported": "Подключённая среда выполнения пока не поддерживает управление портами рабочего пространства."
       }
     },
     "hooks": {
@@ -8018,52 +8019,9 @@
             "rateLimitResetsUnsupportedAntigravity_few": "Доступно сбросов: {{count}} · активируйте в Antigravity",
             "rateLimitResetsUnsupportedAntigravity_many": "Доступно сбросов: {{count}} · активируйте в Antigravity",
             "rateLimitResetsUnsupportedAntigravity_other": "Доступно сбросов: {{count}} · активируйте в Antigravity",
-            "resetClaudeLimitTitle": "Сбросить лимит Claude?",
-            "claudeUseSingleKindTooltip": "Будет использован один сброс ({{kind}}). Доступно: {{count}}",
-            "claudeResetKindSessionTitle": "Сброс 5-часового лимита",
-            "claudeResetKindWeeklyTitle": "Сброс недельного лимита",
-            "claudeResetKindFableTitle": "Сброс для Fable",
-            "claudeResetKindFullTitle": "Полный сброс",
-            "claudeResetKindSession_one": "5-часовой лимит",
-            "claudeResetKindSession_few": "5-часовой лимит",
-            "claudeResetKindSession_many": "5-часовой лимит",
-            "claudeResetKindSession_other": "5-часовой лимит",
-            "claudeResetKindWeekly_one": "недельный лимит",
-            "claudeResetKindWeekly_few": "недельный лимит",
-            "claudeResetKindWeekly_many": "недельный лимит",
-            "claudeResetKindWeekly_other": "недельный лимит",
-            "claudeResetKindFable_one": "лимит Fable",
-            "claudeResetKindFable_few": "лимит Fable",
-            "claudeResetKindFable_many": "лимит Fable",
-            "claudeResetKindFable_other": "лимит Fable",
-            "claudeResetKindFull_one": "все лимиты",
-            "claudeResetKindFull_few": "все лимиты",
-            "claudeResetKindFull_many": "все лимиты",
-            "claudeResetKindFull_other": "все лимиты",
-            "claudeResetEffectSession": "сразу восстановит 5-часовой лимит",
-            "claudeResetEffectWeekly": "сразу восстановит недельный лимит",
-            "claudeResetEffectFable": "восстановит часть недельного лимита, израсходованную Fable",
-            "claudeResetEffectFull": "сразу восстановит 5-часовой и недельный лимиты",
-            "claudeResetOptionLeft": "Осталось: {{count}}",
-            "claudeResetOptionLeftUntil": "Осталось: {{count}} · использовать до {{date}}",
-            "claudeConfirmHostReset": "Будет использован один сброс ({{kind}}) для учётной записи {{account}} на сервере {{host}}. Это {{effect}}.",
-            "claudeConfirmHostResetCount": "Будет использован один сброс ({{kind}}) для учётной записи {{account}} на сервере {{host}}. Доступно: {{count}}. Это {{effect}}.",
-            "claudeConfirmAccountReset": "Будет использован один сброс ({{kind}}) для учётной записи {{account}}. Это {{effect}}.",
-            "claudeConfirmAccountResetCount": "Будет использован один сброс ({{kind}}) для учётной записи {{account}}. Доступно: {{count}}. Это {{effect}}.",
-            "claudeConfirmActiveReset": "Будет использован один сброс ({{kind}}) для текущей учётной записи. Это {{effect}}.",
-            "claudeConfirmActiveResetCount": "Будет использован один сброс ({{kind}}) для текущей учётной записи. Доступно: {{count}}. Это {{effect}}.",
             "resetMinuteSuffix": " мин",
             "resetHourSuffix": " ч",
             "resetDaySuffix": " дн.",
-            "claudeRetryResetTooltip": "Сброс не завершён. Повторная попытка не расходует дополнительный сброс.",
-            "claudeUseMultiKindTooltip_one": "Будет использован один сброс. Доступно: {{count}}",
-            "claudeUseMultiKindTooltip_few": "Будет использован один сброс. Доступно: {{count}}",
-            "claudeUseMultiKindTooltip_many": "Будет использован один сброс. Доступно: {{count}}",
-            "claudeUseMultiKindTooltip_other": "Будет использован один сброс. Доступно: {{count}}",
-            "claudeLimitResetsAvailable_one": "Доступно сбросов лимита: {{count}}",
-            "claudeLimitResetsAvailable_few": "Доступно сбросов лимита: {{count}}",
-            "claudeLimitResetsAvailable_many": "Доступно сбросов лимита: {{count}}",
-            "claudeLimitResetsAvailable_other": "Доступно сбросов лимита: {{count}}",
             "mistralVibeUsageMenu": "Использование Mistral Vibe"
           },
           "StatusBarUsageEmptyCta": {
@@ -9099,6 +9057,7 @@
           "placementsChecked_many": "Проверено {{count}} мест установки."
         },
         "SkillInstallTargetFields": {
+          "wslHost": "Хост {{distro}}",
           "8e6a972229": "На этом компьютере нет известных рабочих пространств.",
           "7a366323e7": "Папка",
           "d628c416a2": "Рабочее дерево Git",
@@ -9465,6 +9424,7 @@
           "incomplete": "Установка не завершена."
         },
         "managedRemoval": {
+          "hostOwns": "Этим навыком теперь управляет хост {{distro}}. Удалите его там.",
           "removed": "Удалено: {{removed}}.",
           "removedPreserved_one": "Удалено: {{removed}} · {{count}} изменённый навык сохранён.",
           "removedPreserved_other": "Удалено: {{removed}} · {{count}} изменённого навыка сохранено.",
@@ -10537,7 +10497,8 @@
         "useAddRepoLocalFolderFlow": {
           "7ab10e4974": "Укажите путь на удалённом компьютере для добавления проекта с него.",
           "skippedBatchFolders": "Некоторые папки пропущены",
-          "skippedBatchFoldersDescription": "Добавьте пропущенные папки по отдельности для проверки или подтверждения."
+          "skippedBatchFoldersDescription": "Добавьте пропущенные папки по отдельности для проверки или подтверждения.",
+          "stoppedByHostChange": "Папка «{{folder}}» не добавлена, так как вы выбрали другой хост."
         },
         "useAddRepoNestedImportFlow": {
           "680cac2c82": "С ошибкой: {{value0}}",
@@ -24608,6 +24569,7 @@
         "uploadTooLarge": "Файл {{name}} слишком большой (макс. {{limit}})",
         "uploadMissing": "Не удалось найти {{name}}",
         "uploadUnreadable": "Не удаётся прочитать {{name}}",
+        "uploadWslOffline": "Не удаётся прикрепить {{name}}: Orca больше не открывает его проект в {{distro}} из Windows. Сначала скопируйте файл в папку Windows.",
         "uploadOldHost": "{{host}} не может принимать файлы. Обновите Orca на этом сервере.",
         "uploadMoreNotAttached": "Ещё не прикреплено файлов: {{count}}",
         "mcpSkillConnecting": "Подключение… Навыки появятся, когда сервер будет готов.",
@@ -25252,6 +25214,7 @@
         "unresolved": "Не удалось найти {{value0}} в этом рабочем пространстве",
         "folderUnavailable": "Этот компьютер не может открыть папку {{value0}}",
         "orcaBrowserFailed": "Не удалось открыть {{value0}} в браузере Orca",
+        "movedProjectFile": "Не удаётся открыть {{file}} здесь: проект {{project}} перенесён в {{distro}}. Откройте файл там из проекта.",
         "movedProjectUnavailable": "Проект {{project}} перенесён в {{distro}}, но Orca не может его там найти."
       },
       "contextUsage": {
@@ -29030,6 +28993,9 @@
     }
   },
   "rendererRecovery": {
+    "restart": "Перезапустить Orca",
+    "restartDetail": "Если повторная попытка не поможет, перезапустите Orca. При этом закроются все окна Orca.",
+    "restartFailed": "Не удалось перезапустить Orca. Повторите попытку или закройте и снова откройте Orca.",
     "reload": "Перезагрузить",
     "copyCommands": "Копировать команды",
     "quit": "Выход",
@@ -29432,7 +29398,7 @@
       "failedDescription": "Включите её в настройках."
     },
     "codexRestart": {
-      "sharedWindowsHistory": "Orca не может безопасно перезапустить Codex с общей историей в Windows. Нажмите «Перезапустить» ещё раз или откройте новую панель Codex с выбранной учётной записью.",
+      "sharedWindowsHistory": "Orca не может безопасно перезапустить Codex с выбранной учётной записью. Нажмите «Перезапустить» ещё раз или откройте новую панель Codex.",
       "title": "Учётная запись Codex изменена",
       "keepOld": "Оставить",
       "cancel": "Отмена",
@@ -31346,6 +31312,7 @@
     "leaveDefault": "WSL нельзя выбрать снова; вместо этого вы можете добавлять проекты на их хосте WSL. Проекты, использующие значение по умолчанию, также перестанут использовать WSL."
   },
   "wslDriveUnc": {
+    "opensThroughWsl": "Пока Orca снова открывает этот проект через WSL.",
     "chatsBusy": "Некоторые чаты в этом проекте работают. Дождитесь завершения или остановите их, затем повторите попытку.",
     "label": "Расположение",
     "description": "Orca открывает этот проект через WSL. Откройте его по пути {{drivePath}}: Git будет работать в Windows, что здесь намного быстрее, а терминалы и агенты останутся в {{distro}}.",
@@ -31950,6 +31917,7 @@
       "pausedWhy": "Orca больше не открывает проекты WSL из Windows, а перенос на хосты WSL сейчас приостановлен. Вы можете удалить этот проект из Orca. Ваши файлы останутся на месте.",
       "drivePausedWhy": "Orca больше не открывает проекты на дисках Windows через WSL, а открытие по пути на диске сейчас приостановлено. Вы можете удалить этот проект из Orca. Ваши файлы останутся на месте.",
       "wayBack": "Чтобы пока открывать проекты WSL из Windows, выключите хосты WSL в настройках, затем перезапустите Orca.",
+      "wayBackDisconnects": "При этом также отключатся ваши хосты WSL и их проекты. После каждого перезапуска подключайте хост вручную, чтобы работать с его проектами.",
       "restart": "Перезапустить Orca",
       "openSettings": "Открыть настройки хостов WSL",
       "driveNoPathWhy": "Orca больше не открывает проекты на дисках Windows через WSL, а у этого проекта нет пути на диске Windows, который Orca может открыть. Вы можете удалить его из Orca. Ваши файлы останутся на месте.",
@@ -32495,9 +32463,7 @@
       "missing": "Сохранённое устройство больше не найдено на этом компьютере. Выберите другое.",
       "unavailable": "Среда выполнения сохранённого устройства недоступна. Выберите другое устройство или установите нужную среду.",
       "askPrompt": "Выберите устройство для запуска.",
-      "firstUse": "Выберите первое устройство. Orca запомнит успешный выбор на этом компьютере.",
-      "missingOnServer": "Сохранённого устройства больше нет на сервере «{{host}}». Выберите другое устройство.",
-      "firstUseOnServer": "Выберите первое устройство. Orca запомнит устройства, которые удалось открыть на сервере «{{host}}»."
+      "missingOnServer": "Сохранённого устройства больше нет на сервере «{{host}}». Выберите другое устройство."
     },
     "errors": {
       "disabled": "Мобильный эмулятор отключён в настройках.",
@@ -32539,7 +32505,9 @@
       "listDevicesFailed": "Не удалось получить список устройств эмулятора.",
       "noDevices": "Устройства эмулятора не найдены. Добавьте симулятор iOS в Xcode или виртуальное устройство Android в Android Studio.",
       "startFailed": "Не удалось запустить эмулятор. Убедитесь, что Xcode (iOS) или Android Studio (Android) настроены, затем попробуйте другое устройство.",
-      "shutdownFailed": "Не удалось выключить эмулятор. Повторите попытку или остановите его через менеджер эмуляторов."
+      "shutdownFailed": "Не удалось выключить эмулятор. Повторите попытку или остановите его через менеджер эмуляторов.",
+      "retry": "Повторить",
+      "loading": "Загрузка…"
     },
     "settings": {
       "availabilityCheckFailed": "Не удалось проверить доступность эмулятора."
@@ -35001,7 +34969,9 @@
         "description": "{{repos}} · вход выполнен как @{{login}}",
         "unlinked": "Войдите через GitHub, чтобы привязать вашу учётную запись GitHub.",
         "notInstalled": "Вход выполнен как @{{login}}. Установите приложение Orca в репозитории, в которых оно может работать.",
+        "removeLastNote": "Люди больше не смогут обращаться к нему на GitHub, а список его пользователей GitHub будет очищен. Вернуть GitHub может только владелец.",
         "removeNote": "Люди больше не смогут обращаться к нему на GitHub, а список его пользователей GitHub будет очищен. Приложение Orca останется установленным.",
+        "removeOrgNote": "Люди в {{org}} больше не смогут обращаться к нему на GitHub, а список его пользователей GitHub там будет очищен. Приложение Orca останется там установленным.",
         "removeConfirm": "Удалить",
         "finishSetup": "Завершить настройку",
         "orgDescription": "{{repos}} · вход выполнен как @{{login}}",
@@ -35149,6 +35119,7 @@
       "actions": "Действия: {{name}}",
       "reconnecting": "Повторное подключение…",
       "credentialsUnreadable": "Не удалось прочитать учётные данные",
+      "credentialsUnreadableOwner": "Не удалось прочитать сохранённые учётные данные на {{host}}. Владельцу нужно выполнить настройку заново на этом компьютере.",
       "failedToStart": "Не удалось запустить"
     },
     "settingsView": {
@@ -36423,6 +36394,7 @@
         "installedBy": "Кто установил: {{name}}",
         "yourDefaultHere": "Ваш выбор по умолчанию здесь: {{name}}",
         "removeSharedNote": "Участники сервера {{server}} больше не смогут обращаться к боту {{name}}. Orca сбросит список пользователей и ролей Discord с доступом к боту здесь. Ваша учётная запись останется подключённой к серверу {{server}}. Если ни один другой компьютер не использует это подключение, отключите его в разделе «Настройки» → «Discord».",
+        "removeTeammateNote": "Участники сервера {{server}} больше не смогут обращаться к боту {{name}}. Orca сбросит список пользователей и ролей Discord с доступом к боту здесь.",
         "removeLastNote": "Участники сервера {{server}} больше не смогут обращаться к боту {{name}}. Orca сбросит список пользователей и ролей Discord с доступом к боту здесь и отключит сервер {{server}} от вашей учётной записи. Приложение Orca останется в Discord, если его использует другая учётная запись Orca.",
         "removeConfirm": "Удалить",
         "disconnectRetryHint": "{{error}} Попробуйте снова отключить сервер {{server}} в разделе «Настройки › Discord».",
@@ -36611,6 +36583,7 @@
         "tryItDm": "Напишите в личные сообщения {{name}}",
         "tryItGroup": "или упомяните в любой группе, где есть {{name}}",
         "doneNote": "Пока обращаться к боту {{name}} можете только вы. Добавить других пользователей можно в разделе «Интеграции».",
+        "doneNoteTeammate": "Пока обращаться к боту {{name}} здесь можете только вы. Владелец может добавить других пользователей в разделе «Интеграции».",
         "hostAwakeLocal": "Бот {{name}} слушает, пока {{host}} не спит. Учётные данные хранятся в зашифрованном виде на этом компьютере.",
         "hostAwakeServer": "Бот {{name}} слушает, пока работает {{host}}. Учётные данные хранятся в зашифрованном виде на сервере {{host}}.",
         "openService": "Открыть в {{service}}",
@@ -36914,6 +36887,10 @@
       "activity": "Посмотреть активность",
       "loadFailed": "Не удалось загрузить вопросы, ждущие вашего решения.",
       "hiddenByHost": "Фильтр «Серверы» скрывает {{name}}."
+    },
+    "offlineSkills": {
+      "inWsl": "Навыки не загружены из офлайн-проектов WSL: {{projects}}. Чтобы использовать их, скопируйте их папки навыков в собственные навыки {{bot}} в его настройках.",
+      "onDrive": "Навыки не загружены из офлайн-проектов на диске Windows: {{projects}}. Посмотрите на боковой панели, как открыть каждый проект, а затем начните новый чат."
     },
     "chatAgentSwitch": {
       "thisChatOnly": "Только этот чат",
@@ -38017,6 +37994,9 @@
     "orcaAccountCertificateFailed": "Orca не удалось проверить сертификат сервера входа ({{code}}). Проверьте настройки сети или прокси.",
     "orcaAccountOrgPolicyInvalid": "На этом устройстве задана недопустимая политика организации ({{error}}). Обратитесь к ИТ-администратору.",
     "orcaAccountOrgNotApproved": "Это устройство управляется вашей организацией. Войдите с учётной записью одобренной организации.",
+    "claudeLoginAlreadyUsed": "Вы вошли как {{login}}, который уже используется другой учётной записью Claude. Войдите снова как {{account}}.",
+    "claudeLoginMismatch": "Вы вошли как {{login}}, а не {{account}}. Войдите снова как {{account}} или добавьте учётную запись, в которую вы вошли, как новую.",
+    "claudeAccountAlreadyAdded": "Эта учётная запись Claude уже добавлена.",
     "gitAmInProgress": "Завершите или отмените выполняемый git am перед коммитом.",
     "noMergeInProgress": "Слияние не выполняется.",
     "rebaseStateChanged": "Состояние rebase изменилось во время проверки.",
@@ -38045,7 +38025,17 @@
     "googleReadinessUnreachable": "Не удалось связаться с Google.",
     "claudeUnrenderableContent": "Claude отправил содержимое, которое Orca пока не может отобразить",
     "commandNotStarted": "Команда ещё не запущена.",
-    "piDialogTooLarge": "Pi запросил слишком большое диалоговое окно или превысил лимит открытых окон, поэтому Orca отменил его."
+    "piDialogTooLarge": "Pi запросил слишком большое диалоговое окно или превысил лимит открытых окон, поэтому Orca отменил его.",
+    "workspacePortInvalidTarget": "Недопустимый процесс или порт.",
+    "workspacePortCannotStopSelf": "Orca не может остановить собственный процесс.",
+    "workspacePortOwnershipTimeout": "Время проверки владельца порта истекло. Просканируйте заново и повторите попытку.",
+    "workspacePortNotListening": "Порт больше не прослушивается.",
+    "workspacePortLocalOwnedOnly": "Здесь можно останавливать только локальные процессы, принадлежащие рабочему пространству.",
+    "workspacePortOwnershipChanged": "Владелец рабочего пространства изменился. Просканируйте заново перед остановкой процесса.",
+    "workspacePortStopFailed": "Не удалось остановить процесс.",
+    "workspacePortHostMismatch": "Этот порт найден на другом хосте, не на том, где работает рабочее пространство. Сначала просканируйте заново.",
+    "workspacePortSshStopUnsupported": "Остановка процессов на SSH-хосте пока не поддерживается.",
+    "workspacePortNotOnServer": "Это рабочее пространство не работает на этом сервере."
   },
   "ports": {
     "relayedForwards": {
@@ -38265,7 +38255,8 @@
       "pathTooLong": "Новый путь окажется слишком длинным для Windows: {{path}}.",
       "targetNotOnDrive": "Новые рабочие пространства этого проекта не создаются на диске Windows. Сначала измените папку в настройках проекта.",
       "noFreeFolder": "Orca не нашла свободного имени папки для него.",
-      "checkFailed": "Orca не удалось завершить проверку."
+      "checkFailed": "Orca не удалось завершить проверку.",
+      "checkFailedGit": "Orca не удалось завершить проверку. Сообщение Git: {{detail}}"
     },
     "closeChatsFirst": "Сначала закройте эти чаты: {{names}}.",
     "untitledChat": "Чат без названия",
@@ -38292,7 +38283,8 @@
       "newFolderGone": "По пути {{path}} не осталось новой папки.",
       "switchBack": "Чтобы продолжить работу с {{branch}} в старой папке, выполните там «git switch {{branch}}», когда эта ветка перестанет использоваться в других папках.",
       "branchOnWindowsGit": "Orca отменила перенос, но не смогла вернуть {{branch}} в {{path}}, потому что тем временем была изменена папка.",
-      "noBranchOnWindowsGit": "Orca не удалось полностью отменить перенос {{path}}, потому что тем временем была изменена папка."
+      "noBranchOnWindowsGit": "Orca не удалось полностью отменить перенос {{path}}, потому что тем временем была изменена папка.",
+      "keptNewFolder": "Orca отменила перенос {{path}}, но сохранила новую папку, потому что файлы в ней были добавлены, изменены или использовались."
     },
     "first": {
       "distroMissing": "Orca не может найти {{distro}}, поэтому не может перенести эти рабочие пространства: {{paths}}. Сделайте {{distro}} снова доступным. Если он исчез окончательно, выберите Windows в настройке «Среда выполнения проекта» выше.",

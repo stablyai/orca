@@ -4499,7 +4499,8 @@
         }
       },
       "workspacePorts": {
-        "targetUnavailable": "Les ports de l'espace de travail sont indisponibles pour cet hôte d'exécution."
+        "targetUnavailable": "Les ports de l'espace de travail sont indisponibles pour cet hôte d'exécution.",
+        "managementUnsupported": "L’environnement d’exécution connecté ne prend pas encore en charge la gestion des ports d’espace de travail."
       }
     },
     "hooks": {
@@ -7325,45 +7326,8 @@
             "a95969101f_other": "{{value0}} crédits",
             "rateLimitResetsUnsupportedAntigravity_one": "{{count}} réinitialisation disponible · à réclamer dans Antigravity",
             "rateLimitResetsUnsupportedAntigravity_other": "{{count}} réinitialisations disponibles · à réclamer dans Antigravity",
-            "resetClaudeLimitTitle": "Réinitialiser la limite Claude ?",
-            "claudeUseSingleKindTooltip": "Utilise 1 des {{count}} {{kind}}",
-            "claudeResetKindSessionTitle": "Réinitialisation de 5 h",
-            "claudeResetKindWeeklyTitle": "Réinitialisation hebdomadaire",
-            "claudeResetKindFableTitle": "Réinitialisation Fable",
-            "claudeResetKindFullTitle": "Réinitialisation complète",
-            "claudeResetKindSession_one": "réinitialisation de 5 h",
-            "claudeResetKindSession_other": "réinitialisations de 5 h",
-            "claudeResetKindWeekly_one": "réinitialisation hebdomadaire",
-            "claudeResetKindWeekly_other": "réinitialisations hebdomadaires",
-            "claudeResetKindFable_one": "réinitialisation Fable",
-            "claudeResetKindFable_other": "réinitialisations Fable",
-            "claudeResetKindFull_one": "réinitialisation complète",
-            "claudeResetKindFull_other": "réinitialisations complètes",
-            "claudeResetEffectSession": "recharge sa limite de 5 h maintenant",
-            "claudeResetEffectWeekly": "recharge sa limite hebdomadaire maintenant",
-            "claudeResetEffectFable": "restitue ce que Fable a utilisé à sa limite hebdomadaire",
-            "claudeResetEffectFull": "recharge ses limites de 5 h et hebdomadaire maintenant",
-            "claudeResetOptionLeft": "{{count}} restantes",
-            "claudeResetOptionLeftUntil": "{{count}} restantes · à utiliser avant le {{date}}",
-            "claudeConfirmHostReset": "Cette action utilise une {{kind}} pour {{account}} sur {{host}} et {{effect}}.",
-            "claudeConfirmHostResetCount": "Cette action utilise 1 des {{count}} {{kind}} pour {{account}} sur {{host}} et {{effect}}.",
-            "claudeConfirmAccountReset": "Cette action utilise une {{kind}} pour {{account}} et {{effect}}.",
-            "claudeConfirmAccountResetCount": "Cette action utilise 1 des {{count}} {{kind}} pour {{account}} et {{effect}}.",
-            "claudeConfirmActiveReset": "Cette action utilise une {{kind}} pour le compte actif et {{effect}}.",
-            "claudeConfirmActiveResetCount": "Cette action utilise 1 des {{count}} {{kind}} pour le compte actif et {{effect}}.",
-            "claudeRetryResetTooltip": "La réinitialisation n’a pas abouti. Réessayer ne consommera pas de deuxième réinitialisation.",
-            "claudeUseMultiKindTooltip_one": "Utilise 1 réinitialisation sur {{count}}",
-            "claudeUseMultiKindTooltip_other": "Utilise 1 réinitialisation sur {{count}}",
-            "claudeLimitResetsAvailable_one": "{{count}} réinitialisation disponible",
-            "claudeLimitResetsAvailable_other": "{{count}} réinitialisations disponibles",
             "useResetTooltip_many": "Utilise 1 réinitialisation sur {{count}}",
             "rateLimitResetsUnsupportedAntigravity_many": "{{count}} réinitialisations disponibles · à réclamer dans Antigravity",
-            "claudeResetKindSession_many": "réinitialisations de 5 h",
-            "claudeResetKindWeekly_many": "réinitialisations hebdomadaires",
-            "claudeResetKindFable_many": "réinitialisations Fable",
-            "claudeResetKindFull_many": "réinitialisations complètes",
-            "claudeUseMultiKindTooltip_many": "Utilise 1 réinitialisation sur {{count}}",
-            "claudeLimitResetsAvailable_many": "{{count}} réinitialisations disponibles",
             "mistralVibeUsageMenu": "Utilisation de Mistral Vibe"
           },
           "StatusBarUsageEmptyCta": {
@@ -8367,6 +8331,7 @@
           "placementsChecked_many": "{{count}} emplacements vérifiés."
         },
         "SkillInstallTargetFields": {
+          "wslHost": "Hôte {{distro}}",
           "8e6a972229": "Aucun espace de travail connu sur cette machine.",
           "7a366323e7": "Dossier",
           "d628c416a2": "Worktree Git",
@@ -8715,6 +8680,7 @@
           "incomplete": "L’installation n’a pas abouti."
         },
         "managedRemoval": {
+          "hostOwns": "L’hôte {{distro}} gère désormais cette compétence. Supprimez-la depuis cet hôte.",
           "removed": "Supprimés : {{removed}}.",
           "removedPreserved_one": "Supprimés : {{removed}} · {{count}} skill modifié conservé.",
           "removedPreserved_other": "Supprimés : {{removed}} · {{count}} skills modifiés conservés.",
@@ -9742,7 +9708,8 @@
         "useAddRepoLocalFolderFlow": {
           "7ab10e4974": "Utilisez un chemin d'hôte pour ajouter des projets depuis un hôte distant.",
           "skippedBatchFolders": "Certains dossiers ont été ignorés",
-          "skippedBatchFoldersDescription": "Ajoutez les dossiers ignorés un par un pour les examiner ou les confirmer."
+          "skippedBatchFoldersDescription": "Ajoutez les dossiers ignorés un par un pour les examiner ou les confirmer.",
+          "stoppedByHostChange": "« {{folder}} » n’a pas été ajouté, car vous avez choisi un autre hôte."
         },
         "useAddRepoNestedImportFlow": {
           "680cac2c82": "{{value0}} a échoué",
@@ -23454,6 +23421,7 @@
         "uploadTooLarge": "{{name}} est trop volumineux (max. {{limit}})",
         "uploadMissing": "{{name}} est introuvable",
         "uploadUnreadable": "Impossible de lire {{name}}",
+        "uploadWslOffline": "Impossible de joindre {{name}} : Orca n'ouvre plus son projet dans {{distro}} depuis Windows. Copiez d'abord le fichier dans un dossier Windows.",
         "uploadOldHost": "{{host}} ne peut pas recevoir de fichiers. Mettez Orca à jour sur cet hôte.",
         "uploadMoreNotAttached": "{{count}} autres fichiers n’ont pas été joints",
         "mcpSkillConnecting": "Connexion… ses compétences apparaîtront dès qu’il sera prêt.",
@@ -24149,6 +24117,7 @@
         "unresolved": "Impossible de résoudre {{value0}} dans cet espace de travail",
         "folderUnavailable": "Cet ordinateur ne peut pas ouvrir le dossier {{value0}}",
         "orcaBrowserFailed": "Impossible d’ouvrir {{value0}} dans le navigateur Orca",
+        "movedProjectFile": "Impossible d'ouvrir {{file}} ici : {{project}} a été déplacé vers {{distro}}. Ouvrez le fichier depuis le projet à cet endroit.",
         "movedProjectUnavailable": "{{project}} a été déplacé vers {{distro}}, mais Orca ne le trouve pas à cet endroit."
       },
       "contextUsage": {
@@ -28498,6 +28467,9 @@
     }
   },
   "rendererRecovery": {
+    "restart": "Redémarrer Orca",
+    "restartDetail": "Si le problème persiste, redémarrez Orca. Toutes les fenêtres d’Orca se fermeront.",
+    "restartFailed": "Orca n’a pas pu redémarrer. Réessayez ou quittez Orca et ouvrez-le à nouveau.",
     "reload": "Recharger",
     "copyCommands": "Copier les commandes",
     "quit": "Quitter",
@@ -29228,7 +29200,7 @@
   },
   "terminal": {
     "codexRestart": {
-      "sharedWindowsHistory": "Orca ne peut pas redémarrer Codex en toute sécurité sous Windows lorsque l’historique est partagé. Réessayez l’action « Redémarrer » ou ouvrez un nouveau volet Codex avec le compte sélectionné.",
+      "sharedWindowsHistory": "Orca ne peut pas redémarrer Codex en toute sécurité avec le compte sélectionné. Réessayez l’action « Redémarrer » ou ouvrez un nouveau volet Codex.",
       "title": "Compte Codex changé",
       "keepOld": "Garder l’ancien",
       "cancel": "Annuler",
@@ -30686,6 +30658,7 @@
     "leaveDefault": "WSL ne peut plus être sélectionné ; vous pouvez plutôt ajouter des projets sur leur hôte WSL. Les projets utilisant le paramètre par défaut quittent également WSL."
   },
   "wslDriveUnc": {
+    "opensThroughWsl": "Pour l’instant, Orca ouvre à nouveau ce projet via WSL.",
     "chatsBusy": "Certains chats de ce projet sont en cours. Laissez-les finir ou arrêtez-les, puis réessayez.",
     "label": "Emplacement",
     "description": "Orca ouvre ce projet via WSL. Ouvrez-le plutôt à {{drivePath}} : Git s'exécute sous Windows, ce qui est bien plus rapide ici, et les terminaux et les agents restent dans {{distro}}.",
@@ -31454,6 +31427,7 @@
       "pausedWhy": "Orca n’ouvre plus les projets WSL depuis Windows, et les déplacements vers les hôtes WSL sont en pause pour le moment. Vous pouvez retirer ce projet d’Orca. Vos fichiers restent où ils sont.",
       "drivePausedWhy": "Orca n’ouvre plus les projets situés sur un lecteur Windows via WSL, et leur ouverture à leur chemin de lecteur est en pause pour le moment. Vous pouvez retirer ce projet d’Orca. Vos fichiers restent où ils sont.",
       "wayBack": "Pour ouvrir les projets WSL depuis Windows pour l’instant, désactivez les hôtes WSL dans les Paramètres, puis redémarrez Orca.",
+      "wayBackDisconnects": "Cela déconnecte aussi vos hôtes WSL et leurs projets. Après chaque redémarrage, connectez vous-même un hôte pour utiliser ses projets.",
       "restart": "Redémarrer Orca",
       "openSettings": "Ouvrir les paramètres des hôtes WSL",
       "driveNoPathWhy": "Orca n’ouvre plus les projets situés sur un lecteur Windows via WSL, et celui-ci n’a aucun chemin de lecteur Windows qu’Orca puisse ouvrir. Vous pouvez le retirer d’Orca. Vos fichiers restent où ils sont.",
@@ -31983,7 +31957,9 @@
       "listDevicesFailed": "Impossible de lister les appareils d’émulation.",
       "noDevices": "Aucun appareil d’émulation trouvé. Ajoutez un simulateur iOS dans Xcode ou un appareil virtuel Android dans Android Studio.",
       "startFailed": "Impossible de démarrer l’émulateur. Vérifiez que Xcode (iOS) ou Android Studio (Android) est configuré, puis essayez un autre appareil.",
-      "shutdownFailed": "Impossible d’arrêter l’émulateur. Réessayez ou arrêtez-le depuis votre gestionnaire d’émulateurs."
+      "shutdownFailed": "Impossible d’arrêter l’émulateur. Réessayez ou arrêtez-le depuis votre gestionnaire d’émulateurs.",
+      "retry": "Réessayer",
+      "loading": "Chargement…"
     },
     "settings": {
       "availabilityCheckFailed": "Impossible de vérifier la disponibilité de l’émulateur."
@@ -32001,9 +31977,7 @@
       "missing": "L’appareil enregistré ne se trouve plus sur cet ordinateur. Choisissez un autre appareil.",
       "unavailable": "L’environnement d’exécution de l’appareil enregistré est indisponible. Choisissez un autre appareil ou installez son environnement d’exécution.",
       "askPrompt": "Choisissez un appareil à ouvrir.",
-      "firstUse": "Choisissez votre premier appareil. Orca mémorisera les sélections réussies sur cet ordinateur.",
-      "missingOnServer": "L’appareil enregistré n’est plus sur {{host}}. Choisissez un autre appareil.",
-      "firstUseOnServer": "Choisissez votre premier appareil. Orca mémorisera les sélections réussies sur {{host}}."
+      "missingOnServer": "L’appareil enregistré n’est plus sur {{host}}. Choisissez un autre appareil."
     },
     "menu": {
       "chooseDevice": "Choisir un appareil d’émulateur…"
@@ -34121,6 +34095,7 @@
       "actions": "Actions pour {{name}}",
       "reconnecting": "Reconnexion…",
       "credentialsUnreadable": "Impossible de lire les identifiants",
+      "credentialsUnreadableOwner": "Impossible de lire les identifiants enregistrés sur {{host}}. Le propriétaire doit refaire la configuration sur cet ordinateur.",
       "failedToStart": "Échec du démarrage"
     },
     "webhooks": {
@@ -35284,7 +35259,9 @@
         "description": "{{repos}} · connecté en tant que @{{login}}",
         "unlinked": "Connectez-vous avec GitHub pour associer votre compte GitHub.",
         "notInstalled": "Connecté en tant que @{{login}}. Installez l’app Orca sur les dépôts auxquels le bot doit avoir accès.",
+        "removeLastNote": "Plus personne ne pourra solliciter le bot sur GitHub et ses accès GitHub seront retirés. Seul le propriétaire peut rétablir GitHub.",
         "removeNote": "Les utilisateurs ne pourront plus solliciter le bot sur GitHub et les accès correspondants seront retirés. L’app Orca reste installée.",
+        "removeOrgNote": "Les personnes de {{org}} ne pourront plus solliciter le bot sur GitHub et ses accès GitHub y seront retirés. L’app Orca y reste installée.",
         "removeConfirm": "Retirer",
         "finishSetup": "Terminer la configuration",
         "orgDescription": "{{repos}} · connecté en tant que @{{login}}",
@@ -35927,6 +35904,7 @@
         "installedBy": "installé par {{name}}",
         "yourDefaultHere": "Votre choix par défaut ici : {{name}}",
         "removeSharedNote": "Les personnes sur {{server}} ne pourront plus solliciter {{name}}, et ses personnes et rôles Discord ici sont effacés. Votre compte reste connecté sur {{server}} ; déconnectez-le dans Paramètres › Discord si aucun autre ordinateur ne l’utilise.",
+        "removeTeammateNote": "Les personnes sur {{server}} ne pourront plus solliciter {{name}}, et ses personnes et rôles Discord ici sont effacés.",
         "removeLastNote": "Les personnes sur {{server}} ne pourront plus solliciter {{name}}, et ses personnes et rôles Discord ici sont effacés. Orca déconnecte {{server}} de votre compte et reste sur Discord si un autre compte Orca l’utilise encore.",
         "removeConfirm": "Retirer",
         "disconnectRetryHint": "{{error}} Vous pouvez réessayer de déconnecter {{server}} dans Paramètres › Discord.",
@@ -36100,6 +36078,7 @@
         "tryItDm": "Envoyer un message privé à {{name}}",
         "tryItGroup": "ou mentionner dans n’importe quel groupe où se trouve {{name}}",
         "doneNote": "Pour l’instant, vous seul pouvez solliciter {{name}}. Ajoutez des personnes à tout moment dans Connecteurs.",
+        "doneNoteTeammate": "Pour l’instant, vous seul pouvez solliciter {{name}} ici. Le propriétaire peut ajouter des personnes dans Connecteurs.",
         "hostAwakeLocal": "{{name}} écoute tant que {{host}} est éveillé. Les identifiants restent chiffrés sur cet ordinateur.",
         "hostAwakeServer": "{{name}} écoute tant que {{host}} est en cours d’exécution. Les identifiants restent chiffrés sur {{host}}.",
         "openService": "Ouvrir dans {{service}}",
@@ -36442,6 +36421,10 @@
       "unavailable": "Aucune décision en attente disponible.",
       "activity": "Afficher l’activité",
       "loadFailed": "Impossible de charger les décisions en attente."
+    },
+    "offlineSkills": {
+      "inWsl": "Skills non chargées depuis des projets WSL hors ligne : {{projects}}. Pour les utiliser, copiez leurs dossiers de skills dans les skills propres à {{bot}} dans ses paramètres.",
+      "onDrive": "Skills non chargées depuis des projets hors ligne sur un lecteur Windows : {{projects}}. Consultez chaque projet dans la barre latérale pour savoir comment l’ouvrir, puis démarrez un nouveau chat."
     },
     "chatAgentSwitch": {
       "thisChatOnly": "Ce chat uniquement",
@@ -37350,6 +37333,9 @@
     "orcaAccountCertificateFailed": "Orca n’a pas pu vérifier le certificat du serveur de connexion ({{code}}). Vérifiez les paramètres réseau ou ceux du proxy.",
     "orcaAccountOrgPolicyInvalid": "Cet appareil dispose d'une politique d'organisation invalide ({{error}}). Contactez votre administrateur informatique.",
     "orcaAccountOrgNotApproved": "Cet appareil est géré par votre organisation. Connectez-vous avec un compte appartenant à une organisation approuvée.",
+    "claudeLoginAlreadyUsed": "Vous vous êtes connecté en tant que {{login}}, déjà utilisé par un autre compte Claude. Reconnectez-vous en tant que {{account}}.",
+    "claudeLoginMismatch": "Vous vous êtes connecté en tant que {{login}}, et non {{account}}. Reconnectez-vous en tant que {{account}}, ou ajoutez-le comme nouveau compte.",
+    "claudeAccountAlreadyAdded": "Ce compte Claude est déjà ajouté.",
     "gitAmInProgress": "Terminez ou annulez le git am en cours avant de commiter.",
     "noMergeInProgress": "Aucune fusion n'est en cours.",
     "rebaseStateChanged": "L'état du rebase a changé pendant la vérification.",
@@ -37378,7 +37364,17 @@
     "googleReadinessUnreachable": "Impossible de joindre Google.",
     "claudeUnrenderableContent": "Claude a envoyé du contenu qu'Orca ne peut pas encore afficher",
     "commandNotStarted": "La commande n'a pas encore démarré.",
-    "piDialogTooLarge": "Pi a demandé une boîte de dialogue trop grande ou dépassant la limite de boîtes de dialogue ouvertes ; Orca l'a donc annulée."
+    "piDialogTooLarge": "Pi a demandé une boîte de dialogue trop grande ou dépassant la limite de boîtes de dialogue ouvertes ; Orca l'a donc annulée.",
+    "workspacePortInvalidTarget": "Processus ou port non valide.",
+    "workspacePortCannotStopSelf": "Orca ne peut pas arrêter son propre processus.",
+    "workspacePortOwnershipTimeout": "La vérification de la propriété du port a expiré. Relancez l’analyse et réessayez.",
+    "workspacePortNotListening": "Le port n’écoute plus.",
+    "workspacePortLocalOwnedOnly": "Seuls les processus locaux propres à l’espace de travail peuvent être arrêtés ici.",
+    "workspacePortOwnershipChanged": "La propriété de l’espace de travail a changé. Relancez l’analyse avant d’arrêter le processus.",
+    "workspacePortStopFailed": "Impossible d’arrêter le processus.",
+    "workspacePortHostMismatch": "Ce port a été trouvé sur un autre hôte que celui où l’espace de travail s’exécute. Relancez d’abord l’analyse.",
+    "workspacePortSshStopUnsupported": "L’arrêt des processus sur un hôte SSH n’est pas encore pris en charge.",
+    "workspacePortNotOnServer": "Cet espace de travail ne s’exécute pas sur ce serveur."
   },
   "ports": {
     "relayedForwards": {
@@ -37593,7 +37589,8 @@
       "pathTooLong": "Le nouveau chemin serait trop long pour Windows : {{path}}.",
       "targetNotOnDrive": "Les nouveaux espaces de travail de ce projet ne vont pas sur un lecteur Windows. Changez d’abord le dossier dans les paramètres du projet.",
       "noFreeFolder": "Orca n’a trouvé aucun nom de dossier disponible.",
-      "checkFailed": "Orca n’a pas pu terminer la vérification."
+      "checkFailed": "Orca n’a pas pu terminer la vérification.",
+      "checkFailedGit": "Orca n’a pas pu terminer la vérification. Message de Git : {{detail}}"
     },
     "closeChatsFirst": "Fermez d’abord ces chats : {{names}}.",
     "untitledChat": "Chat sans titre",
