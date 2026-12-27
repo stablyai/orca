@@ -218,8 +218,15 @@ export function GoogleSetupConnectedCard({
   const signIn = useGoogleSignIn(botTarget(bot), `setup-ready:${run.id}`)
   const google = host.status === 'ready' ? host.google : null
   const account = googleSetupAccount(run, google?.accounts ?? [])
-  const rows = account ? googleReadinessRows(account).filter((row) => row.key !== 'contacts') : []
-  const ready = account ? googleReadyChoices(account) : (run.services ?? [])
+  const disconnected = google !== null && account?.status !== 'connected'
+  const email = account?.email ?? run.account
+  const choices = account ? googleAccountChoices(account) : []
+  const canReconnect = account?.status === 'reconnect' && choices.length > 0
+  const rows =
+    account?.status === 'connected'
+      ? googleReadinessRows(account).filter((row) => row.key !== 'contacts')
+      : []
+  const ready = account ? googleReadyChoices(account) : google ? [] : (run.services ?? [])
   const app = account ? googleAccountApp(account, google?.client ?? null) : null
   const admin = useGoogleAdminCopy(app?.clientId ?? null)
   const fix = account
@@ -234,13 +241,25 @@ export function GoogleSetupConnectedCard({
   const problems = rows.filter((row) => row.readiness.state !== 'ready')
   const [adding, setAdding] = useState(false)
   return (
-    <GoogleSetupCardFrame heading={t('bots.googleSetup.connected.heading', 'Google connected')}>
+    <GoogleSetupCardFrame
+      heading={
+        disconnected
+          ? t('bots.google.title', 'Google')
+          : t('bots.googleSetup.connected.heading', 'Google connected')
+      }
+    >
       <div className="mt-0.5 text-sm font-medium text-foreground">
-        {account?.email ?? run.account}
+        {disconnected
+          ? email
+            ? t('bots.googleSetup.blocker.signedOut', 'The sign-in for {{email}} ended.', { email })
+            : t('bots.google.bot.nothingYet', 'Nothing yet. Connect Google first.')
+          : email}
       </div>
       <div className="mt-2 flex flex-wrap items-center gap-2.5 text-sm text-foreground">
         {/* Every service set up, with a label beside only the ones that need something. */}
-        <GoogleLogoStack logos={googleChoiceLogos(run.services?.length ? run.services : ready)} />
+        {disconnected ? null : (
+          <GoogleLogoStack logos={googleChoiceLogos(run.services?.length ? run.services : ready)} />
+        )}
         {ready.length > 0 ? (
           <span>
             {t('bots.googleSetup.connected.canUse', '{{bot}} can use {{services}}.', {
@@ -275,18 +294,34 @@ export function GoogleSetupConnectedCard({
         })}
       </div>
       {admin.statusRegion}
+      {signIn.state.kind === 'failed' ? (
+        <p role="alert" className="mt-2 text-xs text-destructive">
+          {signIn.state.error}
+        </p>
+      ) : null}
       {signIn.state.kind === 'waiting' ? (
         <div className="mt-2">
           <GoogleSignInWaiting state={signIn.state} onCancel={signIn.cancel} />
         </div>
       ) : null}
       <div className="mt-2 flex items-center gap-1.5 text-xs text-muted-foreground">
-        {account ? (
+        {canReconnect ? (
+          <Button
+            variant="link"
+            size="inlineText"
+            disabled={signIn.state.kind === 'waiting'}
+            onClick={() => void signIn.connect(choices, account.email)}
+          >
+            {t('bots.google.reconnect', 'Reconnect')}
+          </Button>
+        ) : account?.status === 'connected' ? (
           <Button variant="link" size="inlineText" onClick={() => setAdding(true)}>
             {t('bots.googleSetup.connected.add', 'Add a service')}
           </Button>
         ) : null}
-        {account && run.kind === 'work' ? <span aria-hidden>·</span> : null}
+        {(canReconnect || account?.status === 'connected') && run.kind === 'work' ? (
+          <span aria-hidden>·</span>
+        ) : null}
         {run.kind === 'work' ? (
           <Button
             variant="link"
@@ -297,12 +332,12 @@ export function GoogleSetupConnectedCard({
           </Button>
         ) : null}
       </div>
-      {account ? (
+      {account?.status === 'connected' ? (
         <GoogleAddServiceDialog
           target={botTarget(bot)}
           open={adding}
           onOpenChange={setAdding}
-          have={googleAccountChoices(account)}
+          have={choices}
           projectId={app?.projectId ?? undefined}
           account={account.email}
           onSignIn={(services) => {

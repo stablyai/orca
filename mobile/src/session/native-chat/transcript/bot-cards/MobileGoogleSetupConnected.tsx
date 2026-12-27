@@ -56,9 +56,11 @@ export function MobileGoogleSetupConnected({
   const { run, client, fontScale } = scope
   const [readState, setReadState] = useState<{
     runId: string
+    runAccount: string | null
     client: RpcClient
     services: GoogleServiceChoice[]
     email: string | null
+    disconnected: boolean
   } | null>(null)
   const runAccount = run.account?.trim() || null
   useEffect(() => {
@@ -69,16 +71,19 @@ export function MobileGoogleSetupConnected({
     void googleStatusRead
       .request(client, {})
       .then((response) => {
-        const accounts = googleStatusRead.interpret(response).accounts ?? []
-        const read = googleSetupAccount({ account: runAccount ?? undefined }, accounts)
-        if (live && read) {
-          setReadState({
-            runId: run.id,
-            client,
-            services: googleReadyChoices(read),
-            email: read.email?.trim() || null
-          })
+        const accounts = googleStatusRead.interpret(response).accounts
+        if (!live || !accounts) {
+          return
         }
+        const read = googleSetupAccount({ account: runAccount ?? undefined }, accounts)
+        setReadState({
+          runId: run.id,
+          runAccount,
+          client,
+          services: read ? googleReadyChoices(read) : [],
+          email: read?.email?.trim() || null,
+          disconnected: !read || read.status === 'reconnect'
+        })
       })
       // Unread, it names what was chosen, as the computer's card does.
       .catch(() => {})
@@ -87,11 +92,17 @@ export function MobileGoogleSetupConnected({
     }
   }, [client, runAccount, run.id])
   const current =
-    readState && readState.runId === run.id && readState.client === client ? readState : null
+    readState?.runId === run.id &&
+    readState.runAccount === runAccount &&
+    readState.client === client
+      ? readState
+      : null
   const ready = current ? current.services : (run.services ?? [])
   const account = runAccount || current?.email || null
   const services = ready.length > 0 ? googleServicesList(t, locale, ready) : null
-  const label = t('chat.botCards.google.connected.heading', 'Google connected')
+  const label = current?.disconnected
+    ? t('bots.google.headline.ended', 'Google access ended.')
+    : t('chat.botCards.google.connected.heading', 'Google connected')
   const detail = [account, services].filter(Boolean).join(' · ') || null
   return (
     <MobileNativeChatSettledLine

@@ -51,9 +51,13 @@ export function googleSetupAnsweredServices(run: GoogleSetupRun): GoogleServiceC
 /** The choices an account can use now: it has each one's services and every one of them is ready. A
  *  service this build doesn't know counts for none. */
 export function googleReadyChoices(account: {
+  status?: string
   services: readonly { service: string; state: string }[]
   choices?: readonly GoogleServiceChoice[]
 }): GoogleServiceChoice[] {
+  if (account.status === 'reconnect') {
+    return []
+  }
   return googleAccountServiceChoices(account).filter((choice) => {
     const entries = account.services.filter((entry) =>
       GOOGLE_CHOICE_SERVICES[choice].some((service) => service === entry.service)
