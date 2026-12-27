@@ -3,8 +3,9 @@
  * daily WSL event reads it: an empty file per CLI whose time is the answer, as the event is often
  * sent at launch, before this run has used either.
  */
-import { stat, writeFile } from 'node:fs/promises'
+import { stat, utimes, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
+import { isDefinitiveAbsence } from '#shared/errors/definitive-filesystem-absence'
 import { getOrcaUserDataPath } from '../../../codex/configuration/homes/codex-home-path-resolution'
 
 type HostedCli = 'gh' | 'glab'
@@ -21,12 +22,22 @@ export function noteDefaultWslCliUsed(cli: HostedCli, now = Date.now()): void {
     return
   }
   notedAt.set(cli, now)
-  void writeFile(markerPath(cli), '').catch(() => {})
+  const path = markerPath(cli)
+  const time = new Date(now)
+  // Emptying an empty file needn't change its time.
+  void writeFile(path, '')
+    .then(() => utimes(path, time, time))
+    // Not noted, so the next use tries again.
+    .catch(() => notedAt.delete(cli))
 }
 
-export function wasDefaultWslCliUsedLately(cli: HostedCli, now = Date.now()): Promise<boolean> {
+/** Undefined when the file can't be read: a wrong "no" would count this install as done with it. */
+export function wasDefaultWslCliUsedLately(
+  cli: HostedCli,
+  now = Date.now()
+): Promise<boolean | undefined> {
   return stat(markerPath(cli)).then(
     ({ mtimeMs }) => now - mtimeMs < RECENT_MS,
-    () => false
+    (error: unknown) => (isDefinitiveAbsence(error) ? false : undefined)
   )
 }
