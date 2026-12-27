@@ -185,7 +185,7 @@ function listItemBlocks(
   ) {
     return null
   }
-  return readItemBlocks(lines, startIndex, width, item.text, followsQuote)
+  return readItemBlocks(lines, startIndex, width, item.text, followsQuote, false)
 }
 
 // Lines indented to `width` after `startIndex` join `first` as blocks; the after-list read starts here too.
@@ -194,11 +194,12 @@ function readItemBlocks(
   startIndex: number,
   width: number,
   first: string,
-  followsQuote: (line: number) => boolean
+  followsQuote: (line: number) => boolean,
+  belowHtml: boolean
 ): { source: ListBlockLine[]; nextIndex: number } | null {
   const body: ListBlockLine[] = [first]
   let fence = openingFence(first)
-  let hasBlocks = fence !== null || (!first && followsQuote(startIndex + 1))
+  let hasBlocks = fence !== null || (!first && (followsQuote(startIndex + 1) || belowHtml))
   let paragraphOpen = Boolean(first.trim()) && !fence && !isBlockStart(first)
   let table = false
   let index = startIndex + 1
@@ -285,6 +286,16 @@ function joinWrappedLines(lines: string[], startIndex: number, item: ParsedListI
   return index
 }
 
+// Whether an HTML line stands above `index` with no blank line between, so the item it is in cannot take a line left of its text.
+function followsHtmlLine(lines: string[], index: number, start: number): boolean {
+  for (let above = index - 1; above >= start && lines[above]!.trim(); above -= 1) {
+    if (HTML_BLOCK_OPEN.test(lines[above]!.trimStart())) {
+      return true
+    }
+  }
+  return false
+}
+
 // Parse contiguous list run with stack: indent can drop several levels and caller needs end index to resume block parsing.
 export function parseListTree(
   lines: string[],
@@ -301,6 +312,7 @@ export function parseListTree(
   const stack: ListLevel[] = [root]
   let index = startIndex
   let topColumn = Infinity
+  let readFrom = startIndex
   while (index < lines.length) {
     let next = index
     while (next < lines.length && !(lines[next] ?? '').trim()) {
@@ -308,8 +320,13 @@ export function parseListTree(
     }
     const line = lines[next] ?? ''
     const item = parseListLine(line)
+    const belowHtml =
+      next === index &&
+      (!item || item.indent < stack.at(-1)!.column) &&
+      followsHtmlLine(lines, index, readFrom)
     // Fences and other paragraph interruptions can follow a nested list without a blank line.
     const followsList =
+      belowHtml ||
       next !== index ||
       followsQuote(next) ||
       openingFence(line.trimStart()) ||
@@ -323,13 +340,14 @@ export function parseListTree(
     // This reader nests a sub-list short of the owner's content too, but CommonMark does not.
     const afterList =
       owner.item && (stack[depth + 1]?.indent ?? -1) >= owner.column
-        ? readItemBlocks(lines, next - 1, owner.column, '', followsQuote)
+        ? readItemBlocks(lines, next - 1, owner.column, '', followsQuote, belowHtml)
         : null
     if (afterList) {
       stack.length = depth + 1
       owner.children.push({
         blocksAfterList: next > index ? afterList.source : afterList.source.slice(1)
       })
+      readFrom = next
       index = afterList.nextIndex
       continue
     }
@@ -339,7 +357,11 @@ export function parseListTree(
     }
     item.blankBefore = next > index
     index = next
-    while (stack.length > 1 && item.indent <= stack[stack.length - 1]!.indent) {
+    readFrom = next
+    // An HTML line has no text for a shorter marker to nest under.
+    const endsLevel = ({ indent, column }: ListLevel) =>
+      item.indent <= indent || (belowHtml && item.indent < column)
+    while (stack.length > 1 && endsLevel(stack.at(-1)!)) {
       stack.pop()
     }
     const column = markerContentColumn(line) ?? Infinity

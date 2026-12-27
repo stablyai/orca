@@ -192,7 +192,9 @@ it.each([
   '1. a\n   - b\n     <!-- c -->\n   - d\n2. e',
   '- [ ] a\n  <details>\n  t\n  </details>\n- [x] b',
   '- a\n\n  <!-- c -->\noutside',
-  '- step\n  <!-- c -->\nTitle\n===\n\ntext'
+  '- step\n  <!-- c -->\nTitle\n===\n\ntext',
+  '1. Install\n   - Run it\n\n     <!-- note -->\n   **Tip:** restart.\n\n   More\n   - Check it\n2. Done',
+  '- a\n  <details>\n - b\n- c'
 ])('saves %j so CommonMark reads the same list items', (markdown) => {
   expect(reference.render(currentMarkdown(load(markdown).scope))).toBe(reference.render(markdown))
 })
