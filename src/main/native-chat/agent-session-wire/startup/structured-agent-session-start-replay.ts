@@ -87,10 +87,15 @@ export function structuredAgentSessionStartReplay(
         })
         pending = undefined
       }
-      if (typeof result === 'object' && !result.ok && result.replayOnce !== undefined) {
-        if (!result.retry && !result.aborted && !result.expired) {
-          log(result.replayOnce, { decision: 'exitUnproven' }, result.replayReason)
-        }
+      if (
+        typeof result === 'object' &&
+        !result.ok &&
+        result.replayOnce !== undefined &&
+        !result.retry &&
+        !result.aborted &&
+        !result.expired
+      ) {
+        log(result.replayOnce, { decision: 'exitUnproven' }, result.replayReason)
       }
       return result
     },

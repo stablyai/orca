@@ -1,9 +1,7 @@
 import type { Root } from 'mdast'
 import { useMemo, useRef } from 'react'
-import {
-  linkGitHubReferences,
-  type GitHubRepoReference
-} from '../../../../../src/shared/github/markdown/github-reference-links'
+import { linkGitHubReferences } from '../../../../../src/shared/github/markdown/github-reference-links'
+import type { MobileMarkdownLinks } from '../links/mobile-markdown-links-context'
 import {
   linkNativeChatFilePaths,
   type FileLinkExists
@@ -20,7 +18,10 @@ import {
   drawMobileMarkdownBotMentions,
   drawMobileMarkdownSlackMentions
 } from './mobile-markdown-mentions'
-import type { SlackPeople } from '../../../../../src/shared/connectors/slack-message-markup'
+import {
+  showSlackCodeEscapes,
+  type SlackPeople
+} from '../../../../../src/shared/connectors/slack-message-markup'
 import { showSlackMentionTokens } from '../../../../../src/shared/connectors/slack-mention-tokens'
 
 const NO_DIRECTIVES: NativeChatVisualDirective[] = []
@@ -85,12 +86,13 @@ function writeSettledTree(key: string, root: Root, chars: number): void {
 }
 
 /** Chat links drawn into the tree: host-confirmed file paths and `#123` refs; with
- *  `slackMentions`, a Slack message's drawn mentions; with `slackPeople`, Slack's mention tokens. */
+ *  `slackMentions`, a Slack message's drawn mentions and code; with `slackPeople`, Slack's mention
+ *  tokens. */
 export type MobileMarkdownTreeLinks = {
   fileLinkExists: FileLinkExists | undefined
   /** The folder name relative paths resolve from. */
   fileLinkRootName?: string
-  githubRepo: GitHubRepoReference | null | undefined
+  githubRepo: MobileMarkdownLinks['githubRepo'] | undefined
   slackMentions?: boolean
   slackPeople?: SlackPeople | null
 }
@@ -129,6 +131,7 @@ export function useMobileMarkdownTree(
       drawMobileMarkdownBotMentions(tree)
       if (slackMentions) {
         drawMobileMarkdownSlackMentions(tree)
+        showSlackCodeEscapes(tree)
       } else if (slackPeople) {
         showSlackMentionTokens(tree, slackPeople, mentionNode)
       }
@@ -137,7 +140,7 @@ export function useMobileMarkdownTree(
         linkNativeChatFilePaths(tree, fileLinkExists, false, fileLinkRootName)
       }
       if (githubRepo) {
-        linkGitHubReferences(tree, githubRepo)
+        linkGitHubReferences(tree, githubRepo === 'qualified-only' ? null : githubRepo)
       }
     },
     [fileLinkExists, fileLinkRootName, githubRepo, slackMentions, slackPeople]

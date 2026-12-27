@@ -17,6 +17,7 @@ import type {
   ElectronSidecarPage,
   ElectronSidecarTabRegistry
 } from './electron-sidecar-tab-registry'
+import { isPlainRecord } from '../../../../shared/validation/plain-record'
 
 const READY_TIMEOUT_MS = 30_000
 const MAX_PRE_READY_BUFFERED_EVENTS = 64
@@ -39,10 +40,6 @@ export type SidecarScreencastStreamOptions = {
   sendBinary: RpcBinarySender
   emit?: (event: BrowserScreencastResult) => void
   pairedDeviceId?: string
-}
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === 'object' && value !== null && !Array.isArray(value)
 }
 
 /** Proxies browser.screencast from orcad to the installed Electron sidecar over a dedicated local stream socket. */
@@ -133,7 +130,7 @@ export async function proxyElectronSidecarScreencast(input: {
 
   const emitRewritten = (raw: Record<string, unknown>): void => {
     const rewrittenRaw = tabs.rewriteResult(raw)
-    if (!isRecord(rewrittenRaw)) {
+    if (!isPlainRecord(rewrittenRaw)) {
       return
     }
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: sidecar screencast events conform to BrowserScreencastResult and only have page/subscription IDs rewritten.
@@ -189,7 +186,7 @@ export async function proxyElectronSidecarScreencast(input: {
           }
           const sidecarReady = parsedReady.data
           const rewrittenRaw = tabs.rewriteResult(sidecarReady)
-          const rewrittenReady = isRecord(rewrittenRaw) ? rewrittenRaw : sidecarReady
+          const rewrittenReady = isPlainRecord(rewrittenRaw) ? rewrittenRaw : sidecarReady
           if (sidecarReady.frameAck === true) {
             const sidecarSubId = sidecarReady.subscriptionId
             releaseFrameCredit = registerBrowserScreencastFrameCredit(
@@ -211,7 +208,7 @@ export async function proxyElectronSidecarScreencast(input: {
             browserPageId: targetPage.publicPageId,
             format: sidecarReady.format
           } as BrowserScreencastStartResult['ready'])
-          if (isRecord(rewrittenReady.tab)) {
+          if (isPlainRecord(rewrittenReady.tab)) {
             try {
               onReadyTab?.(rewrittenReady.tab)
             } catch {}
@@ -240,7 +237,7 @@ export async function proxyElectronSidecarScreencast(input: {
           rejectReady(error)
         } else if (!(
           error instanceof BrowserError &&
-          isRecord(error.data) &&
+          isPlainRecord(error.data) &&
           error.data.reason === 'transport'
         )) {
           emitRewritten({ type: 'error', message: error.message })

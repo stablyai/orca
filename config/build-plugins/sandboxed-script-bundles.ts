@@ -32,6 +32,7 @@ const GUEST_PRELOADS = [
     fileName: 'browser-system-dialogs-preload.js'
   },
   { entry: 'src/preload/doc-preview-link.ts', fileName: 'doc-preview-link-preload.js' },
+  { entry: 'src/preload/pet-window.ts', fileName: 'pet-window-preload.js' },
   { entry: 'src/preload/plugin-frame-guest.ts', fileName: 'plugin-frame-guest-preload.js' }
 ]
 
@@ -84,14 +85,6 @@ async function bundleScript(
     }
   }
   throw new Error(`The ${fileName} build produced no script`)
-}
-
-export function bundleBrowserExtensionWorkerShim(): Promise<BundledScript> {
-  return bundleScript(WORKER_SHIM.entry, WORKER_SHIM.fileName)
-}
-
-export function bundleBrowserExtensionContentScript(): Promise<BundledScript> {
-  return bundleScript(CONTENT_SCRIPT.entry, CONTENT_SCRIPT.fileName)
 }
 
 /** Independent builds prevent sandboxed scripts from acquiring shared main-process chunks. */

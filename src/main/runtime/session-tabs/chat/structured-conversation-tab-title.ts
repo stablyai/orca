@@ -44,17 +44,43 @@ export function titleStructuredConversationTabs(
 /** Apply a saved-session title change with one snapshot fence per workspace. */
 export function retitleStructuredConversationTabs(
   snapshot: RuntimeMobileSessionTabsSnapshot,
-  names: ReadonlyMap<string, string | null>,
+  names: ReadonlyMap<string, string | null> | ((id: string) => string | null | undefined),
   forked: StructuredConversationForked
 ): RuntimeMobileSessionTabsSnapshot | null {
   let changed = false
   const tabs = snapshot.tabs.map((tab) => {
-    if (tab.type !== 'agent-session' || !names.has(tab.sessionId)) {
+    if (tab.type !== 'agent-session') {
       return tab
     }
-    const next = titledTab(tab, names.get(tab.sessionId), forked)
+    const name = typeof names === 'function' ? names(tab.sessionId) : names.get(tab.sessionId)
+    if (name === undefined) {
+      return tab
+    }
+    const next = titledTab(tab, name, forked)
     changed ||= next !== tab
     return next
   })
   return changed ? { ...snapshot, tabs, snapshotVersion: snapshot.snapshotVersion + 1 } : null
+}
+
+/** Older forks can display their source's name. Resolve both from current records at publication. */
+export function retitleConversationsAndForks(
+  snapshot: RuntimeMobileSessionTabsSnapshot,
+  ids: ReadonlySet<string>,
+  nameFor: (id: string) => string | null
+): RuntimeMobileSessionTabsSnapshot | null {
+  const store = getStructuredAgentSessionHost()?.deps?.store
+  return retitleStructuredConversationTabs(
+    snapshot,
+    (id) => {
+      if (!ids.has(id)) {
+        const source = store?.getConversation(id)?.forkedFrom?.sessionId
+        if (!source || !ids.has(source)) {
+          return undefined
+        }
+      }
+      return nameFor(id)
+    },
+    structuredConversationForked
+  )
 }

@@ -1,5 +1,5 @@
 import { dirname, join, posix, win32 } from 'node:path'
-import { extractString } from '../../../../shared/text/trimmed-string'
+import { extractString } from '#shared/text/trimmed-string'
 import { readJsonObjectIfExists } from '../../discovery/session-json-file'
 import { normalizeTitleText } from '../../parsing/session-scanner-text-normalization'
 

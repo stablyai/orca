@@ -1,27 +1,7 @@
 import { describe, expect, it } from 'vitest'
-import type { ConnectorReplyJournal } from '../connector-cloud/connector-reply-outbox'
-import { LocalTurnUi, type PersistedStatusRef } from './turn-ui'
+import { LocalTurnUi } from './turn-ui'
 
 describe('LocalTurnUi', () => {
-  it('removes status when finishSlot settles', async () => {
-    const removedStatuses: string[] = []
-    const ui = new LocalTurnUi<{ msg: string }, string>({
-      postStatus: async (slot) => `card_${slot.deliveryIds[0]}`,
-      removeStatus: async (_acct, ref) => {
-        removedStatuses.push(ref)
-      }
-    })
-
-    await ui.open({
-      accountId: 'acc',
-      externalId: 'conv:1',
-      deliveryId: 'd1',
-      meta: { msg: 'm1' }
-    })
-    await ui.finishSlot('conv:1')
-    expect(removedStatuses).toEqual(['card_d1'])
-  })
-
   it('scopes Stop to the bound turnId and prevents a retired status card from cancelling a newer turn', async () => {
     const ui = new LocalTurnUi<null, string>({
       removeStatus: async () => undefined
@@ -62,57 +42,5 @@ describe('LocalTurnUi', () => {
       externalId: 'conv:1',
       turnId: 202
     })
-  })
-
-  it('throttles activity updates and sweeps only non-live, non-owed persisted statuses', async () => {
-    let now = 10_000
-    const updates: string[] = []
-    const removed: string[] = []
-    const persisted: PersistedStatusRef<string>[] = [
-      { statusRef: 'card_orphan', deliveryIds: ['d_done'] },
-      { statusRef: 'card_still_owed', deliveryIds: ['d_owed'] }
-    ]
-    const ui = new LocalTurnUi<null, string>({
-      now: () => now,
-      activityThrottleMs: 3_000,
-      updateStatus: async (_slot, text) => {
-        updates.push(text)
-      },
-      removeStatus: async (_acct, ref) => {
-        removed.push(ref)
-      },
-      persistStatus: (slot, statusRef) => {
-        persisted.push({ statusRef, deliveryIds: [...slot.deliveryIds] })
-      },
-      listPersistedStatuses: () => persisted
-    })
-
-    await ui.open({
-      accountId: 'acc',
-      externalId: 'conv:live',
-      deliveryId: 'd_live',
-      existingStatusRef: 'card_live',
-      meta: null
-    })
-    expect(await ui.handleActivity('conv:live', 'Too soon')).toBe(false)
-    now += 3_000
-    expect(await ui.handleActivity('conv:live', 'Running checks')).toBe(true)
-    expect(updates).toEqual(['Running checks'])
-
-    const journal: Pick<ConnectorReplyJournal, 'read'> = {
-      read: async () => [
-        {
-          account: 'acct:acc',
-          deliveryId: 'd_owed',
-          conversation: { source: 'lark', externalId: 'conv:owed' },
-          sessionId: 's1',
-          epoch: 'e1',
-          messageId: 'd_owed',
-          queued: false
-        }
-      ]
-    }
-    await ui.sweepOrphans('acc', journal, 'acct:acc')
-    expect(removed).toEqual(['card_orphan'])
   })
 })

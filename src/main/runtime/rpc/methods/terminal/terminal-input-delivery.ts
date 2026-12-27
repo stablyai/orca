@@ -15,6 +15,7 @@ import {
   isTerminalInputTooLargeWithYield
 } from '../../../../../shared/terminal/input/terminal-input'
 import { isPersonTypedTerminalInput } from '../../../../../shared/terminal/input/terminal-untyped-input'
+import { errorMessage } from '../../../../../shared/errors/error-message'
 import { isDesktopBrowserBridgeHostEnabled } from '../../../desktop-browser-bridge/desktop-browser-bridge-host-state'
 import { noteDesktopBrowserBridgeInputRequester } from '../../../desktop-browser-bridge/desktop-browser-bridge-requester'
 import { getActiveRpcDesktopBridgeRequester } from '../../callers/active-call'
@@ -120,7 +121,7 @@ export function resolveMobileFloorClientId(
 export type TerminalStreamInputOutcome = 'delivered' | 'rejected' | 'failed' | 'paused'
 
 function isTerminalStreamInputRejection(error: unknown): boolean {
-  const message = error instanceof Error ? error.message : String(error)
+  const message = errorMessage(error)
   return message.includes('terminal_not_writable') || message.includes('terminal_handle_stale')
 }
 
@@ -220,7 +221,7 @@ export async function commitMobileInputFloorClaim(
 export function getTerminalSendGuardRefusedReason(
   error: unknown
 ): 'no-agent' | 'permission' | 'approval-unseen' | undefined {
-  const message = error instanceof Error ? error.message : String(error)
+  const message = errorMessage(error)
   if (message.includes('terminal_guard_permission')) {
     return 'permission'
   }
@@ -234,7 +235,7 @@ export function getTerminalSendGuardRefusedReason(
 }
 
 export function isTerminalSendGuardNotWritable(error: unknown): boolean {
-  const message = error instanceof Error ? error.message : String(error)
+  const message = errorMessage(error)
   return message.includes('terminal_guard_not_writable')
 }
 

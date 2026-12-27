@@ -3,23 +3,24 @@ import { Server } from 'lucide-react-native'
 import {
   botCreateOfferAgent,
   type BotCreateOfferAgent
-} from '../../../../../../src/shared/bots/bot-create-offer-view'
+} from '../../../../../../src/shared/bots/create/bot-create-offer-view'
 import type {
   BotOfferDestination,
   BotProposal
-} from '../../../../../../src/shared/bots/bot-proposal'
-import { botInitial } from '../../../../../../src/shared/bots/bot-avatar-fallback'
+} from '../../../../../../src/shared/bots/create/bot-proposal'
+import { botInitial } from '../../../../../../src/shared/bots/avatars/bot-avatar-fallback'
 import { BOTS_REMOTE_OFFER_ACCEPT_RUNTIME_CAPABILITY } from '../../../../../../src/shared/bot-runtime-capabilities'
-import { MobileBotAvatar } from '../../../../bots/MobileBotAvatar'
-import { botAgentLabel } from '../../../../bots/mobile-bot-sheet-copy'
+import { MobileBotAvatar } from '../../../../bots/avatars/MobileBotAvatar'
+import { botAgentLabel } from '../../../../bots/core/mobile-bot-sheet-copy'
 import { useMobileTranslation } from '../../../../i18n/use-mobile-translation'
 import { useRouteCapability } from '../../../../worktree/execution-hosts/use-route-capability'
 import { MobileAgentIcon } from '../../../../components/icons/MobileAgentIcon'
-import { spacing, typography } from '../../../../theme/mobile-theme'
+import { spacing } from '../../../../theme/mobile-theme'
 import { themedStyleSheet, useThemedStyles } from '../../../../theme/themed-styles'
 import { useMobileColors } from '../../../../theme/use-mobile-color-scheme'
-import { scaledType } from '../messages/mobile-native-chat-message-styles'
-import { BOT_CARD_AVATAR_SIZE, MobileBotCardFrame, MobileBotCardMeta } from './MobileBotCardFrame'
+import { chatMetaType } from '../messages/mobile-native-chat-message-styles'
+import { CHAT_CARD_ICON, CHAT_CARD_INSET } from '../kit/mobile-native-chat-card-layout'
+import { MobileNativeChatCard, mobileNativeChatSavedForLater } from '../kit/MobileNativeChatCard'
 import { mobileNativeChatSessionOptionSay } from '../../input/session-options/native-chat-session-option-copy'
 import { mobileBotCreateOfferSay } from './mobile-bot-card-copy'
 
@@ -34,7 +35,7 @@ export function MobileBotOfferRunMetadata({
 }): React.JSX.Element | null {
   const styles = useThemedStyles(stylesSheet)
   const colors = useMobileColors()
-  const text = [styles.runText, scaledType(typography.metaSize, fontScale, 4)]
+  const text = [styles.runText, chatMetaType(fontScale)]
   const separator = (
     <Text aria-hidden style={[text, styles.separator]}>
       ·
@@ -46,14 +47,14 @@ export function MobileBotOfferRunMetadata({
         {host ? (
           <View style={styles.runPart}>
             {separator}
-            <Server size={12} color={colors.textMuted} />
+            <Server size={14} color={colors.textMuted} />
             <Text style={text}>{host}</Text>
           </View>
         ) : null}
         {runs ? (
           <View accessible accessibilityLabel={runs.label} style={styles.runPart}>
             {separator}
-            <MobileAgentIcon agentId={runs.agent} size={12} />
+            <MobileAgentIcon agentId={runs.agent} size={14} />
             <Text style={text}>{runs.text}</Text>
           </View>
         ) : null}
@@ -71,6 +72,7 @@ export function MobileRemoteBotOfferCard({
   destination: BotOfferDestination
   fontScale: number
 }): React.JSX.Element {
+  const styles = useThemedStyles(stylesSheet)
   const t = useMobileTranslation()
   const canAccept = useRouteCapability(BOTS_REMOTE_OFFER_ACCEPT_RUNTIME_CAPABILITY)
   const runs = botCreateOfferAgent(
@@ -83,35 +85,35 @@ export function MobileRemoteBotOfferCard({
     mobileNativeChatSessionOptionSay(t)
   )
   return (
-    <MobileBotCardFrame
-      avatar={
+    <MobileNativeChatCard
+      icon={
         <MobileBotAvatar
           avatar={{ kind: 'text', text: botInitial(proposal.name) }}
-          size={BOT_CARD_AVATAR_SIZE}
+          size={CHAT_CARD_ICON}
         />
       }
-      heading={t('chat.botCards.offer.heading', 'New bot')}
       title={proposal.name}
-      meta={
-        <>
-          <MobileBotOfferRunMetadata host={destination.label} runs={runs} fontScale={fontScale} />
-          <MobileBotCardMeta fontScale={fontScale} lines={3}>
-            {canAccept
-              ? t('chat.botCards.offer.respondOnDesktop', 'Open this chat on desktop to respond.')
-              : t(
-                  'chat.botCards.offer.updateAndRespondOnDesktop',
-                  'Update the proposing server and open this chat on desktop.'
-                )}
-          </MobileBotCardMeta>
-        </>
+      text={
+        canAccept
+          ? t('chat.botCards.offer.respondOnDesktop', 'Open this chat on desktop to respond.')
+          : t(
+              'chat.botCards.offer.updateAndRespondOnDesktop',
+              'Update the proposing server and open this chat on desktop.'
+            )
       }
+      later={{ label: mobileNativeChatSavedForLater(t, proposal.name) }}
       fontScale={fontScale}
-    />
+    >
+      <View style={styles.onCard}>
+        <MobileBotOfferRunMetadata host={destination.label} runs={runs} fontScale={fontScale} />
+      </View>
+    </MobileNativeChatCard>
   )
 }
 
 const stylesSheet = themedStyleSheet((colors) => ({
-  clip: { overflow: 'hidden' },
+  onCard: { marginTop: spacing.xs, marginBottom: spacing.xs, paddingHorizontal: CHAT_CARD_INSET },
+  clip: { flexShrink: 1, overflow: 'hidden' },
   runMetadata: { flexDirection: 'row', flexWrap: 'wrap', marginLeft: -spacing.md },
   runPart: { maxWidth: '100%', flexDirection: 'row', alignItems: 'center', gap: spacing.xs },
   runText: { flexShrink: 1, color: colors.textMuted },

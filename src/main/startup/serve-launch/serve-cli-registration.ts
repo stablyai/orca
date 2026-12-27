@@ -3,6 +3,7 @@ import { openAppImageRuntimeIdentity } from '../../updater/linux-package/appimag
 import { prepareAppImageCopyForServe } from '../../cli/appimage/appimage-serve-preparation'
 import { CliInstaller } from '../../cli/cli-installer'
 import { installLinuxBareOrcaDispatcher } from '../../cli/launchers/linux-bare-orca-dispatcher'
+import { errorMessage } from '../../../shared/errors/error-message'
 
 /** Headless serve has no renderer to run the normal cli:install flow, so it registers here. */
 export async function registerCliForHeadlessServe(): Promise<void> {
@@ -40,10 +41,7 @@ export async function registerCliForHeadlessServe(): Promise<void> {
       `[serve] orca CLI install: ${cliStatus.state}${cliStatus.commandPath ? ` (${cliStatus.commandPath})` : ''}`
     )
   } catch (error) {
-    console.warn(
-      '[serve] orca CLI install skipped:',
-      error instanceof Error ? error.message : String(error)
-    )
+    console.warn('[serve] orca CLI install skipped:', errorMessage(error))
   }
   // Linux installs orca-ide; Claude Team invokes bare orca, requiring a best-effort user-local dispatcher.
   if (process.platform === 'linux' && app.isPackaged && process.resourcesPath) {
@@ -57,10 +55,7 @@ export async function registerCliForHeadlessServe(): Promise<void> {
           `${dispatcher.target ? ` -> ${dispatcher.target}` : ''}`
       )
     } catch (error) {
-      console.warn(
-        '[serve] bare orca dispatcher install skipped:',
-        error instanceof Error ? error.message : String(error)
-      )
+      console.warn('[serve] bare orca dispatcher install skipped:', errorMessage(error))
     }
   }
 }

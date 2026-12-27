@@ -1,6 +1,6 @@
 import type { Store } from '../persistence/loading-store/store'
 import { filePreviewForPath, isDocumentPreview } from '../../shared/file-preview/file-preview-kind'
-import { resolveLocalFileRequestPath } from '../ipc/filesystem/access/local-file-access-resolution'
+import { resolveLocalFileRequestPath } from '../filesystem/access/local-file-access-resolution'
 import { openLocalRegularFile } from '../filesystem/local-file-io/local-regular-file-read'
 import { guardWslUncPathAccess } from '../wsl/filesystem/wsl-unc-access-gate'
 import type { LocalPreviewTarget, PreviewGrant } from './preview-grant-registry'
@@ -13,7 +13,7 @@ export function openLocalPreviewGrantFile(
   grant: Pick<PreviewGrant, 'preview' | 'mimeType'>,
   target: LocalPreviewTarget,
   store: Store
-): ReturnType<typeof openLocalRegularFile> {
+): Promise<Awaited<ReturnType<typeof openLocalRegularFile>> & { filePath: string }> {
   return guardWslUncPathAccess(target.filePath, async () => {
     const filePath = await resolveLocalFileRequestPath(target.filePath, target.access, store)
     if (
@@ -22,6 +22,6 @@ export function openLocalPreviewGrantFile(
     ) {
       throw new Error('Preview is no longer available')
     }
-    return openLocalRegularFile(filePath)
+    return { ...(await openLocalRegularFile(filePath)), filePath }
   })
 }

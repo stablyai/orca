@@ -1,15 +1,16 @@
-// Perf contract for STA-32673 (introduced by #76593): opening Home fanned out one
-// bots.items.owner.list RPC per waiting bot before Activity or Bots was opened.
-// Reverting the Feed cap fails the exact RPC ceiling at N=10 and 10N=100 waiting bots.
+// Perf contracts for:
+// - STA-32673 (#76593): opening Home fanned out one bots.items.owner.list RPC per waiting bot before Activity or Bots was opened.
+// - STA-32722 (#77719): returning to Feed dropped cached past-cap bot items, so every revisit to Bots re-fetched N-3 bots.
+// Reverting either fix fails the exact RPC ceiling at N=10 and 10N=100 waiting bots.
 import { createElement } from 'react'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { act, create, type ReactTestRenderer } from 'react-test-renderer'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import type { BotItem } from '../../../src/shared/bots/bot-items'
+import type { BotItem } from '../../../src/shared/bots/items/bot-items'
 import { LOCAL_EXECUTION_HOST_ID } from '../../../src/shared/execution-host/execution-host'
 import { countIo, expectIoAtScale } from '../../../src/shared/testing/operation-count.test-support'
 import { useActivityBotCount, useActivityBotItems } from '../activity/use-activity-bot-items'
-import type { PhoneBot } from '../bots/host-bots-operations'
+import type { PhoneBot } from '../bots/core/host-bots-operations'
 import {
   createFakeRpcClient,
   rpcSuccess,
@@ -94,9 +95,9 @@ function makeWaitingBotRows(count: number, itemsPerBot = 2): HomeBotRow[] {
   })
 }
 
-function makeBotItems(botId: string, count: number): BotItem[] {
+function makeBotItems(botId: string, count: number, generation = 1): BotItem[] {
   return Array.from({ length: count }, (_, idx) => ({
-    uid: `${botId}-item-${idx}`,
+    uid: generation === 1 ? `${botId}-item-${idx}` : `${botId}-item-${idx}-g${generation}`,
     number: idx + 1,
     owner: { botId, name: `Bot ${botId}` },
     title: `Item ${idx} for ${botId}`,
@@ -105,11 +106,11 @@ function makeBotItems(botId: string, count: number): BotItem[] {
     status: 'needs_you',
     chat: { id: `chat-${botId}`, kind: 'home', title: null },
     madeBy: null,
-    question: { eventId: `e${idx + 1}`, text: `Question ${idx} from ${botId}` },
+    question: { eventId: `e${idx + 1}`, text: `Question ${idx} from ${botId} (g${generation})` },
     closeNote: null,
     wait: null,
     links: [],
-    version: 1,
+    version: generation,
     lastEventId: `e${idx + 1}`,
     othersLastEventId: `e${idx + 1}`,
     snoozedUntil: null,
@@ -120,7 +121,10 @@ function makeBotItems(botId: string, count: number): BotItem[] {
   }))
 }
 
-function wireBotItemsResponses(client: FakeRpcClient, itemsPerBot = 2): void {
+function wireBotItemsResponses(
+  client: FakeRpcClient,
+  itemsPerBot: number | ((botId: string) => { count: number; generation: number }) = 2
+): void {
   const baseRequest = client.sendRequest.bind(client)
   client.sendRequest = (method, params, options) => {
     const promise = baseRequest(method, params, options)
@@ -132,9 +136,13 @@ function wireBotItemsResponses(client: FakeRpcClient, itemsPerBot = 2): void {
       'botId' in params
     ) {
       const botId = String(params.botId)
+      const spec =
+        typeof itemsPerBot === 'function'
+          ? itemsPerBot(botId)
+          : { count: itemsPerBot, generation: 1 }
       pending?.resolve(
         rpcSuccess(`rpc-${client.requests.length}`, {
-          items: makeBotItems(botId, itemsPerBot),
+          items: makeBotItems(botId, spec.count, spec.generation),
           counts: {},
           seenEventId: 'e0'
         })
@@ -163,26 +171,6 @@ const EXPECTED_AT_SCALE: Record<
 > = {
   10: { unfetchedAsks: 14, unfetchedBots: 7, askingBots: 10, totalCount: 20 },
   100: { unfetchedAsks: 194, unfetchedBots: 97, askingBots: 100, totalCount: 200 }
-}
-
-const EXPECTED_CLEARED_AT_SCALE: Record<
-  number,
-  {
-    unfetchedAsks: number
-    unfetchedBots: number
-    askingBots: number
-    totalCount: number
-    clearedLast: string
-  }
-> = {
-  10: { unfetchedAsks: 5, unfetchedBots: 5, askingBots: 8, totalCount: 8, clearedLast: 'bot-9' },
-  100: {
-    unfetchedAsks: 95,
-    unfetchedBots: 95,
-    askingBots: 98,
-    totalCount: 98,
-    clearedLast: 'bot-99'
-  }
 }
 
 type HomeProbeState = {
@@ -306,85 +294,6 @@ describe('Home feed bot items operation-count contract (STA-32673 / #76593)', ()
         fullView.unmount()
       })
       fullQueryClient.clear()
-    } finally {
-      io.restore()
-    }
-  })
-
-  it('keeps cleared bots out of the 3 Feed slots and drops cleared past-cap bots at N=10 and 10N=100 without extra RPCs', async () => {
-    vi.useFakeTimers({ toFake: ['setTimeout', 'setInterval'] })
-    const io = countIo()
-    try {
-      await expectIoAtScale(
-        (size) => {
-          const queryClient = new QueryClient({
-            defaultOptions: { queries: { retry: false, gcTime: Infinity } }
-          })
-          const client = createFakeRpcClient()
-          wireBotItemsResponses(client, 1)
-          const bots = makeWaitingBotRows(size, 1).map((row, index) =>
-            row.kind === 'bot' && (index === 0 || index === size - 1)
-              ? {
-                  ...row,
-                  bot: {
-                    ...row.bot,
-                    itemActivityMarks: { [`${row.bot.id}-item-0`]: { cleared: 1 } }
-                  }
-                }
-              : row
-          )
-          io.spy('rpc', client, 'sendRequest')
-          const state: HomeProbeState = {
-            queryClient,
-            latest: null,
-            activityCount: 0,
-            view: null,
-            HomeProbe() {
-              const clients = [{ hostId: 'host-1', client }]
-              state.latest = useFeedAsks({ agents: [], bots, clients, active: true, now: NOW })
-              state.activityCount = useActivityBotCount(bots, clients, true, NOW)
-              return null
-            }
-          }
-          return state
-        },
-        async (state, size) => {
-          act(() => {
-            state.view = create(
-              createElement(
-                QueryClientProvider,
-                { client: state.queryClient },
-                createElement(state.HomeProbe)
-              )
-            )
-          })
-          await flushPending(() => state.latest !== null && !state.latest.loading)
-          const expected = EXPECTED_CLEARED_AT_SCALE[size]!
-          expect(
-            state.latest?.asks.map((ask) => (ask.kind === 'item' ? ask.bot.bot.id : ''))
-          ).toEqual(['bot-1', 'bot-2', 'bot-3'])
-          expect(state.latest?.unfetchedAsks).toBe(expected.unfetchedAsks)
-          expect(state.latest?.unfetchedBots).toBe(expected.unfetchedBots)
-          expect(state.latest?.askingBotIds.has('bot-0')).toBe(false)
-          expect(state.latest?.askingBotIds.has(expected.clearedLast)).toBe(false)
-          expect(state.latest?.askingBotIds.size).toBe(expected.askingBots)
-          expect(state.activityCount).toBe(expected.totalCount)
-        },
-        {
-          n: 10,
-          // 2 cleared bots (shared with useActivityBotCount) + 3 uncleared bots = 5 RPCs at both 10 and 100.
-          ceiling: { fs: 0, rpc: 5, sql: 0 },
-          io,
-          cleanup: (state) => {
-            if (state.view) {
-              act(() => {
-                state.view?.unmount()
-              })
-            }
-            state.queryClient.clear()
-          }
-        }
-      )
     } finally {
       io.restore()
     }

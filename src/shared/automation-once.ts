@@ -4,6 +4,12 @@ import {
   type AutomationRun
 } from './automations/history/automation-run'
 import type { Automation } from './automations/automation-definition'
+import {
+  claimsTheRun,
+  isRetryableStartFailure,
+  MAX_START_ATTEMPTS,
+  startRetryBackoff
+} from './automations/scheduling/automation-start-retry'
 import { groupedBy } from './collections/grouped-by'
 
 /** Absent `by`: it runs only if an event comes, and ends unrun WAIT_EXPIRY_MS after it was made. */
@@ -33,33 +39,11 @@ export function waitRunsAt(
     : once?.by
 }
 
-/** Bounded exponential backoff for retrying one-time waits whose agent transiently failed to start. */
-export const ONCE_START_RETRY_DELAYS_MS: readonly number[] = [
-  2 * 60_000,
-  5 * 60_000,
-  15 * 60_000,
-  30 * 60_000
-]
-
-/** Maximum total start attempts (initial attempt + retries) for a one-time wait before stopping. */
-export const ONCE_MAX_START_ATTEMPTS = ONCE_START_RETRY_DELAYS_MS.length + 1
-
-function isRetryableStartFailure(
-  run: Pick<AutomationRun, 'status' | 'retryableStartFailure'>
-): boolean {
-  return run.status === 'dispatch_failed' && run.retryableStartFailure === true
-}
-
 /** Whether an existing run on a run-once wait never claimed its run and must not dedupe a retry. */
 export function onceRunAllowsRetryRow(
   run: Pick<AutomationRun, 'status' | 'retryableStartFailure'>
 ): boolean {
   return run.status === 'skipped_unavailable' || isRetryableStartFailure(run)
-}
-
-/** A refused, missed, or transiently failed-before-start occurrence never starts the agent, so it doesn't spend the one run. */
-function claimsTheRun(run: Pick<AutomationRun, 'status' | 'retryableStartFailure'>): boolean {
-  return !run.status.startsWith('skipped_') && !isRetryableStartFailure(run)
 }
 
 /** Whether a one-time wait already recorded at least one retryable pre-start failure. */
@@ -85,7 +69,7 @@ export function onceClaimed(
       retryableFailures += 1
     }
   }
-  return retryableFailures >= ONCE_MAX_START_ATTEMPTS
+  return retryableFailures >= MAX_START_ATTEMPTS
 }
 
 export type OnceStartRetryState =
@@ -128,28 +112,11 @@ export function onceStartRetryState(
       failed.push(run)
     }
   }
-  if (failed.length === 0) {
-    return { kind: 'none' }
+  const backoff = startRetryBackoff(failed, now)
+  if (backoff.kind !== 'retry') {
+    return backoff
   }
-  if (failed.length >= ONCE_MAX_START_ATTEMPTS) {
-    return { kind: 'exhausted' }
-  }
-  const failAt = (r: (typeof runs)[number]) =>
-    Math.max(r.createdAt, r.startedAt ?? 0, r.dispatchedAt ?? 0, r.launchedAt ?? 0)
-  let latest = failed[0]!
-  let latestAt = failAt(latest)
-  for (let i = 1; i < failed.length; i++) {
-    const candidate = failed[i]!
-    const candidateAt = failAt(candidate)
-    if (candidateAt >= latestAt) {
-      latest = candidate
-      latestAt = candidateAt
-    }
-  }
-  const nextAt = latestAt + ONCE_START_RETRY_DELAYS_MS[failed.length - 1]!
-  if (now < nextAt) {
-    return { kind: 'waiting', nextAt }
-  }
+  const { latest } = backoff
   return {
     kind: 'retry',
     trigger: latest.trigger === 'event' ? 'event' : 'scheduled',
@@ -177,7 +144,7 @@ export function onceRunFinished(
   if (claimed.length > 0) {
     return claimed.every((run) => isFinalAutomationRunStatus(run.status))
   }
-  return retryableFailures >= ONCE_MAX_START_ATTEMPTS
+  return retryableFailures >= MAX_START_ATTEMPTS
 }
 
 /** How a wait's run ends it: on its event, or at its deadline. Run now ends nothing. Its Wait over

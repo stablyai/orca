@@ -1,0 +1,94 @@
+import * as z from 'zod'
+import { CLIENT_WRITE_REFUSED } from '../../../../src/shared/rpc-contract/client-writes/client-write-params'
+import { randomV4Uuid } from '../../platform/random-v4-uuid'
+import { isLogicalClientCutoverError } from '../connection/logical-client-cutover-error'
+import type { RpcClient } from './rpc-client-contract'
+import { waitForRpcClientReconnected } from './rpc-client-reconnect-wait'
+import { isRpcDeliveryUnknown } from './rpc-delivery-ambiguity'
+import { bindDeferredRpcOperation, defineRpcOperation } from './rpc-operation'
+import { rpcResultVariant } from './rpc-operation-result-reader'
+import type { SendRequestOptions } from './unvalidated-rpc-request-port'
+import type { RpcResponse } from './rpc-wire-types'
+
+// Longer than a tunnel or a locked phone, and inside the 20 minutes a host keeps an answer.
+const RECONNECT_WAIT_MS = 15 * 60_000
+const MAX_ASKS = 3
+
+// The write's own operation reads the answer.
+const clientWriteAnswerRead = bindDeferredRpcOperation(
+  defineRpcOperation({
+    name: 'client-write.answer',
+    method: 'clientWrite.answer',
+    acceptance: 'require-result-or-throw-message',
+    barrier: 'after-caller-barrier',
+    read: rpcResultVariant('client-write-answer', z.unknown())
+  })
+)
+
+/** The host may have done it: the reply was lost, or the connection moved while it was out. */
+export function isWriteUnconfirmed(error: unknown): boolean {
+  return isRpcDeliveryUnknown(error) || isLogicalClientCutoverError(error)
+}
+
+/** Only the host's own mark: an older host or a relay can fail the question while the write went through. */
+function isWriteRefusal(data: unknown): boolean {
+  return (
+    typeof data === 'object' &&
+    data !== null &&
+    CLIENT_WRITE_REFUSED in data &&
+    data[CLIENT_WRITE_REFUSED] === true
+  )
+}
+
+/** `recovered`: the host told it after the reply was lost, maybe minutes after the tap. */
+export type RememberedReply = { reply: RpcResponse; recovered: boolean }
+
+/**
+ * Sends a write once. After a lost reply it asks the host for that write's answer, which never writes
+ * again. A refusal comes back as the reply; it rejects with the lost reply when the host cannot say,
+ * as an older or restarted one can't.
+ */
+export async function sendRememberedWrite(
+  client: RpcClient,
+  write: {
+    method: string
+    repo?: string
+    options?: SendRequestOptions
+    /** Shorter where the wait keeps a sheet open that can't be closed. */
+    reconnectWaitMs?: number
+  },
+  send: (host: RpcClient, clientWriteId: string) => Promise<RpcResponse>
+): Promise<RememberedReply> {
+  // Fixed before the write: a client that routes by repo forgets its servers when the connection drops.
+  const host = client.requestRoute?.({ repo: write.repo }).client ?? client
+  const clientWriteId = randomV4Uuid()
+  try {
+    return { reply: await send(host, clientWriteId), recovered: false }
+  } catch (lost) {
+    if (!isWriteUnconfirmed(lost)) {
+      throw lost
+    }
+    for (let asks = 0; asks < MAX_ASKS; asks += 1) {
+      if (!(await waitForRpcClientReconnected(host, write.reconnectWaitMs ?? RECONNECT_WAIT_MS))) {
+        break
+      }
+      try {
+        const answer = await clientWriteAnswerRead.request(
+          host,
+          { method: write.method, clientWriteId },
+          write.options
+        )
+        if (answer.ok || isWriteRefusal(answer.error.data)) {
+          return { reply: answer, recovered: true }
+        }
+        break
+      } catch (error) {
+        // Timed out on a live connection: the write still runs, and asking again would only wait longer.
+        if (host.getState() === 'connected' && !isLogicalClientCutoverError(error)) {
+          break
+        }
+      }
+    }
+    throw lost
+  }
+}

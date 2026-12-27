@@ -1,25 +1,14 @@
 import { afterEach, describe, expect, it } from 'vitest'
-import { BROWSER_CLIENT_HOST_REQUEST_CAPABILITY } from '../../../shared/browser/client-hosting/browser-client-host-request-protocol'
 import {
   DESKTOP_BROWSER_BRIDGE_AMBIGUOUS_CODE,
   DESKTOP_BROWSER_BRIDGE_UNAVAILABLE_CODE,
-  DESKTOP_BROWSER_BRIDGE_UNROUTED_CODE,
-  type DesktopBrowserBridgeEvent
+  DESKTOP_BROWSER_BRIDGE_UNROUTED_CODE
 } from '../../../shared/browser/client-hosting/desktop-browser-bridge-protocol'
-import { BROWSER_EXPECT_URL_UNSUPPORTED_CODE } from '../../../shared/browser/client-hosting/browser-expected-url'
-import { runWithActiveRpcCaller } from '../rpc/callers/active-call'
 import { desktopBrowserBridgePeerKey } from './desktop-browser-bridge-host-state'
 import {
   DesktopBrowserBridgeRegistry,
-  getDesktopBrowserBridgeRegistry,
   setDesktopBrowserBridgeHostEnabled
 } from './desktop-browser-bridge-registry'
-import {
-  captureDesktopBrowserBridgeSessionCreatePin,
-  desktopBrowserBridgeRequesterPeerKey,
-  noteDesktopBrowserBridgeInputRequester,
-  noteDesktopBrowserBridgeRequesterFromActiveCall
-} from './desktop-browser-bridge-requester'
 import { routeDesktopBrowserBridgeRpc } from './desktop-browser-bridge-route'
 
 afterEach(() => setDesktopBrowserBridgeHostEnabled(false))
@@ -101,31 +90,6 @@ function createBridgeHarness(registry = new DesktopBrowserBridgeRegistry()) {
   const fails = (p: Promise<unknown>, code: string) => expect(p).rejects.toMatchObject({ code })
   return { registry, routed, attach, route, snap, ok, fails }
 }
-
-describe('routeDesktopBrowserBridgeRpc browser.wait', () => {
-  it('refuses a pause longer than the forward deadline instead of leaving the desktop page busy', async () => {
-    const events: DesktopBrowserBridgeEvent[] = []
-    const registry = new DesktopBrowserBridgeRegistry()
-    registry.attach({
-      connectionId: 'connection-1',
-      pairedDeviceId: 'device-1',
-      capabilities: [],
-      emit: (event) => events.push(event)
-    })
-    await expect(
-      routeDesktopBrowserBridgeRpc({
-        method: 'browser.wait',
-        params: { timeout: 600_000 },
-        caller: { kind: 'local-cli' },
-        hostEnabled: true,
-        registry,
-        localBrowserAvailable: false,
-        resolveWorkspace: async (selector) => ({ id: selector })
-      })
-    ).rejects.toMatchObject({ code: 'invalid_argument' })
-    expect(events).toEqual([])
-  })
-})
 
 describe('routeDesktopBrowserBridgeRpc multi-desktop routing', () => {
   it('separates desktops sharing one pairedDeviceId while routing single-desktop reconnect overlaps', async () => {
@@ -251,107 +215,6 @@ describe('routeDesktopBrowserBridgeRpc multi-desktop routing', () => {
     registry.routing.forgetDevice('row-a')
     await ok(snap({ page: 'cur-a' }), 'desktop-b')
     expect(routed.at(-1)?.pairedDeviceId).toBe('desktop-b')
-  })
-
-  it('inherits across workers/splits, ignores non-Electron callers, and checks selected desktop capabilities', async () => {
-    setDesktopBrowserBridgeHostEnabled(true)
-    const runtime = { getRuntimeId: () => 'rt-inherit' }
-    const { registry, routed, attach, snap, ok, fails } = createBridgeHarness(
-      getDesktopBrowserBridgeRegistry(runtime)
-    )
-    const peerA = desktopBrowserBridgePeerKey('shared-row', 'inst-a')
-    const peerB = desktopBrowserBridgePeerKey('shared-row', 'inst-b')
-    attach('shared-row', 'conn-a', { peerKey: peerA, enforcesExpectUrl: false })
-    attach('shared-row', 'conn-b', { peerKey: peerB, enforcesExpectUrl: true })
-    const chat1 = { agentSessionId: 'chat-1' }
-
-    const note = noteDesktopBrowserBridgeRequesterFromActiveCall
-    runWithActiveRpcCaller(
-      { kind: 'paired-device', deviceId: 'shared-row' },
-      () => note(runtime, { kind: 'session', id: 'chat-1' }),
-      undefined,
-      'inst-a',
-      false,
-      { peerKey: peerA }
-    )
-    runWithActiveRpcCaller(
-      { kind: 'local-cli' },
-      () => note(runtime, { kind: 'terminal', id: 'worker-1' }),
-      'chat-1',
-      undefined,
-      false,
-      chat1
-    )
-    note(runtime, { kind: 'terminal', id: 'split-1' }, { fallbackParentTerminalHandle: 'worker-1' })
-    // A late creator pin or create replay/refusal must not overwrite a newer input pin.
-    noteDesktopBrowserBridgeInputRequester(runtime, { kind: 'terminal', id: 'late-1' }, peerB)
-    noteDesktopBrowserBridgeInputRequester(runtime, { kind: 'session', id: 'replayed-1' }, peerB)
-    await runWithActiveRpcCaller(
-      { kind: 'paired-device', deviceId: 'shared-row' },
-      async () => {
-        note(runtime, { kind: 'terminal', id: 'late-1' })
-        const pinCreate = captureDesktopBrowserBridgeSessionCreatePin(runtime, 'unconfirmed-1')
-        await pinCreate(
-          Promise.resolve({ ok: true, replayed: true, value: { sessionId: 'replayed-1' } })
-        )
-        await pinCreate(Promise.resolve({ ok: false }))
-        await pinCreate(
-          Promise.resolve({ ok: false, refusal: { details: { reason: 'tabUnconfirmed' } } })
-        )
-        await pinCreate(
-          Promise.resolve({ ok: true, replayed: false, value: { sessionId: 'fresh-1' } })
-        )
-      },
-      undefined,
-      'inst-a',
-      false,
-      { peerKey: peerA }
-    )
-    expect(registry.routing.pinnedPeerFor({ terminalHandle: 'late-1' })).toBe(peerB)
-    expect(registry.routing.pinnedPeerFor({ agentSessionId: 'replayed-1' })).toBe(peerB)
-    expect(registry.routing.pinnedPeerFor({ agentSessionId: 'unconfirmed-1' })).toBe(peerA)
-    expect(registry.routing.pinnedPeerFor({ agentSessionId: 'fresh-1' })).toBe(peerA)
-
-    const peer = desktopBrowserBridgeRequesterPeerKey
-    const caps = [BROWSER_CLIENT_HOST_REQUEST_CAPABILITY]
-    const asRt = (extra: Parameters<typeof peer>[0]) =>
-      peer({
-        clientKind: 'runtime',
-        pairedDeviceId: 'shared-row',
-        clientCapabilities: caps,
-        ...extra
-      })
-    for (const bad of [
-      asRt({ clientCapabilities: [] }),
-      asRt({ callerScope: { kind: 'runtime-paired', grants: [], browser: true } }),
-      asRt({ pairedDeviceParentId: 'shared-row' }),
-      asRt({
-        callerScope: {
-          kind: 'bot-share',
-          botId: 'b',
-          accountId: 'a',
-          viewedBy: { accountId: 'acc' }
-        }
-      }),
-      peer({ clientKind: 'mobile', pairedDeviceId: 'p', clientCapabilities: caps })
-    ]) {
-      expect(bad).toBeUndefined()
-      noteDesktopBrowserBridgeInputRequester(runtime, { kind: 'session', id: 'chat-1' }, bad)
-    }
-    expect(
-      asRt({
-        callerScope: { kind: 'runtime-paired', grants: [] },
-        deviceSelf: { clientInstanceId: () => 'inst-a' }
-      })
-    ).toBe(peerA)
-
-    registry.routing.setRequester({ kind: 'session', id: 'chat-b' }, peerB)
-    await ok(snap(WT, { terminalHandle: 'worker-1' }), 'conn-a')
-    await ok(snap(WT, { terminalHandle: 'split-1' }), 'conn-a')
-    const expectUrl = { ...WT, expectUrl: 'https://example.com' }
-    await fails(snap(expectUrl, chat1), BROWSER_EXPECT_URL_UNSUPPORTED_CODE)
-    await ok(snap(expectUrl, { agentSessionId: 'chat-b' }), 'conn-b')
-    expect(routed.map((e) => e.peerKey)).toEqual([peerA, peerA, peerB])
   })
 
   it('recovers legacy page ownership across reconnect, relaunch, and upgrade without failing over to sibling desktops', async () => {

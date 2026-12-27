@@ -22,7 +22,7 @@ function projectRuntimeDistro(
 }
 
 function addProjectRuntimeDistros(store: RuntimeStore, repos: Repo[], add: (d: unknown) => void) {
-  if (typeof store.getProjects !== 'function' || typeof store.getSettings !== 'function') {
+  if (typeof store.getSettings !== 'function') {
     return
   }
   // One catalog copy and one settings read per pass, not one per repo (STA-25106).
@@ -74,7 +74,7 @@ export function readWslDistrosUsedByProjects(store: RuntimeStore): ReadonlySet<s
   }
   addProjectRuntimeDistros(store, repos, add)
   // A folder workspace (no repo) under \\wsl.localhost\<distro> is just as much a reader.
-  for (const folder of store.getFolderWorkspaces?.() ?? []) {
+  for (const folder of store.getFolderWorkspaces()) {
     if (!folder.connectionId) {
       add(parseWslUncPath(folder.folderPath)?.distro)
     }

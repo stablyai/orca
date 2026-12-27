@@ -15,6 +15,7 @@ import {
 } from '../../ssh/file-transfer/sftp/sftp-stream-late-error'
 import { isSftpHandshakeCorruption } from '../../ssh/file-transfer/sftp/sftp-handshake-corruption'
 import { explainRemoteInstallWriteFailure, localTreeBytes } from './remote-install-out-of-space'
+import { errorMessage } from '../../../shared/errors/error-message'
 
 type RemoteInstallTransferOptions = {
   signal?: AbortSignal
@@ -162,7 +163,7 @@ async function transferOnce(
       sftpUnavailableGeneration.set(conn, connectGeneration(conn))
     }
     console.warn(
-      `[ssh] SFTP ${reason === 'sftp-unavailable' ? 'is unavailable' : 'cannot see the install path'} (${error instanceof Error ? error.message : String(error)}); streaming ${remotePath} over exec stdin`
+      `[ssh] SFTP ${reason === 'sftp-unavailable' ? 'is unavailable' : 'cannot see the install path'} (${errorMessage(error)}); streaming ${remotePath} over exec stdin`
     )
   }
   await execStdinTransfer()
