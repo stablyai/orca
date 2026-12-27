@@ -157,6 +157,8 @@ export type AiVaultSession = {
   queuedMessageCount: number
   // Task transcript count doubles as zero-turn recovery evidence; zero for agents without child transcripts.
   subagentTranscriptCount: number
+  /** Claude only: older account copies of this conversation left out of the list. */
+  accountCopyCount?: number
   resumeCommand: string
   /** Set by resume preparation, never by a scan: replaces the agent's default command, not a user override. */
   installedAgentCommand?: string

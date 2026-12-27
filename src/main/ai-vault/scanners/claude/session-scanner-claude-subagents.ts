@@ -20,6 +20,7 @@ import { WslTranscriptFsError } from '../../../native-chat/transcript-filesystem
 import { recordSessionScanIssue, scanIssueTextFromError } from '../../parsing/session-scan-issues'
 import { sessionIdFromFileName, sessionSortTime } from '../../parsing/session-scanner-accumulator'
 import { parseClaudeSessionFile } from './session-scanner-primary-parsers'
+import { withoutClaudeAccountCopyFacts } from '../../listing/claude-account-copy-collapse'
 import {
   isSubagentTranscriptFileName,
   subagentTranscriptsDirFor,
@@ -144,7 +145,7 @@ async function parseSubagentTranscript(args: {
     }
     const meta = await readSubagentMeta(args.filePath)
     return {
-      ...session,
+      ...withoutClaudeAccountCopyFacts(session),
       // Prefer the parent-assigned Task name over the raw prompt fallback.
       title: meta.description ?? session.title,
       subagent: {

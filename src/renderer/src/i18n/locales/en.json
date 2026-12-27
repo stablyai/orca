@@ -28227,6 +28227,8 @@
     "searchHitSourceHost": "Found on {{value0}}",
     "antigravityIdeToCli": "IDE → CLI",
     "antigravity2ToCli": "2.0 → CLI",
+    "accountCopies_one": "{{count}} earlier account copy",
+    "accountCopies_other": "{{count}} earlier account copies",
     "antigravityChatToCli": "Chat → CLI",
     "continueInCli": "Continue in CLI",
     "continueInCliNewTab": "Continue in CLI tab",

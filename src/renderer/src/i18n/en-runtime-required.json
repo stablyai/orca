@@ -88,6 +88,8 @@
     "searchModels": "Search models"
   },
   "aiVault": {
+    "accountCopies_one": "{{count}} earlier account copy",
+    "accountCopies_other": "{{count}} earlier account copies",
     "childSessions_one": "{{count}} child session",
     "childSessions_other": "{{count}} child sessions",
     "messageCount_one": "{{count}} message",
