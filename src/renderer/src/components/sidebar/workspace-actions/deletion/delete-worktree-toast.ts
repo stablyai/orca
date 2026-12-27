@@ -5,6 +5,7 @@ import {
   isLockedWorktreeRemovalError,
   isProvenLivePtyRemovalError,
   isStructuredSessionForceDeleteReason,
+  isUncheckedWorktreeRemovalRefusal,
   type WorktreeForceDeleteReason,
   type WorktreeRemovalTarget
 } from '../../../../../../shared/worktree/removal/removal'
@@ -33,6 +34,13 @@ export function getSubmoduleRemovalRefusalCopy(t: Translate = translate): string
   return t(
     'auto.components.sidebar.delete.worktree.toast.submodules',
     'This workspace contains submodules, so Git deletes it only with Force Delete. Force Delete also permanently removes anything in those submodules that was never pushed: commits, local branches and stashes.'
+  )
+}
+
+export function getUncheckedRemovalRefusalCopy(t: Translate = translate): string {
+  return t(
+    'auto.components.sidebar.delete.worktree.toast.unchecked',
+    "Orca couldn't check this workspace for uncommitted changes or submodules. Force Delete permanently removes everything in its folder, including uncommitted changes and submodule work that was never pushed."
   )
 }
 
@@ -127,7 +135,9 @@ export function getDeleteWorktreeToastCopy(
           'Failed to delete workspace {{value0}}',
           { value0: worktreeName }
         ),
-        description: getSubmoduleRemovalRefusalCopy(),
+        description: isUncheckedWorktreeRemovalRefusal(error)
+          ? getUncheckedRemovalRefusalCopy()
+          : getSubmoduleRemovalRefusalCopy(),
         isDestructive: false
       }
     }

@@ -3,10 +3,10 @@
 
 import { readFile } from 'node:fs/promises'
 import { join } from 'node:path'
-import { getAppEnvironment } from '../../../../shared/app-lifecycle/app-environment'
-import type { TerminalAgent } from '../../../../shared/agent-status/identity/terminal-agent'
-import type { TuiAgent } from '../../../../shared/agent-launch/catalog/tui-agent'
-import { isTuiAgent } from '../../../../shared/agent-launch/catalog/tui-agent-config'
+import { getAppEnvironment } from '#shared/app-lifecycle/app-environment'
+import type { TerminalAgent } from '#shared/agent-status/identity/terminal-agent'
+import type { TuiAgent } from '#shared/agent-launch/catalog/tui-agent'
+import { isTuiAgent } from '#shared/agent-launch/catalog/tui-agent-config'
 import { readsTrustedScreen } from '../../agent-state-rules/agent-state-rules-engine'
 import type { TerminalCommandPaintRecord } from '../input/terminal-command-paint-record'
 import {

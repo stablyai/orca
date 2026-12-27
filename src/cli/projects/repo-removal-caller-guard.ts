@@ -5,9 +5,9 @@ import {
   getRepoSshConnectionId,
   parseExecutionHostId,
   type ExecutionHostId
-} from '../../shared/execution-host/execution-host'
-import type { Repo } from '../../shared/repository/repo-types'
-import { splitWorktreeId } from '../../shared/worktree/id'
+} from '#shared/execution-host/execution-host'
+import type { Repo } from '#shared/repository/repo-types'
+import { splitWorktreeId } from '#shared/worktree/id'
 import { RuntimeClientError } from '../runtime/connection/types'
 import {
   resolveLocalRuntimeCaller,

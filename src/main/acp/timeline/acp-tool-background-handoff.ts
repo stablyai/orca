@@ -1,7 +1,7 @@
 // Tracks ACP tool calls handed off to background tasks (either in-turn or at turn end).
 
-import { BoundedMap } from '../../../shared/collections/bounded-map'
-import type { AgentJournalToolCallItem } from '../../../shared/agent-session/journal/agent-session-journal-types'
+import { BoundedMap } from '#shared/collections/bounded-map'
+import type { AgentJournalToolCallItem } from '#shared/agent-session/journal/agent-session-journal-types'
 import type {
   ProviderTimelineEvent,
   ProviderTimelineJoin

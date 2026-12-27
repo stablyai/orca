@@ -7,7 +7,7 @@ import {
   normalizeRuntimePathSeparators
 } from '../../../../shared/file-access/cross-platform-path'
 import { resolveCreatePathAlias } from '../../../workspaces/creation/worktree-create-in-flight'
-import { withoutWin32Namespace } from '../../../runtime/repositories/win32-namespaced-project-path'
+import { withoutWin32Namespace } from '../../../filesystem/win32-namespaced-project-path'
 import { hasErrorCode, isFileMissing } from '../../../../shared/errors/errno-code'
 
 export type ClaimedCloneTarget = {
@@ -32,7 +32,7 @@ function cloneSourcePath(url: string): { path: string; windows: boolean } {
   if (/^[A-Za-z]:[\\/]/.test(url) || url.startsWith('\\\\')) {
     return { path: url.replace(/\.git[\\/]*$/, ''), windows: true }
   }
-  const source = url.replace(/\.git\/?$/, '')
+  const source = url.replace(/\.git\/*$/, '')
   const scpPath = !source.includes('://')
     ? source.match(/^(?:[^@/:]+@)?(?:\[[^\]]+\]|[^:/\s]+):(.+)$/)?.[1]
     : undefined

@@ -1,6 +1,6 @@
 import { afterEach, expect, it, vi } from 'vitest'
-import type { AgentChildWorkEvidence } from '../../../../../shared/agent-status/child-work/agent-status-child-work-evidence'
-import type { AgentChildWorkView } from '../../../../../shared/agent-status/child-work/agent-status-child-work-view'
+import type { AgentChildWorkEvidence } from '#shared/agent-status/child-work/agent-status-child-work-evidence'
+import type { AgentChildWorkView } from '#shared/agent-status/child-work/agent-status-child-work-view'
 import { childRecord } from '../../recovery/testing/structured-agent-session-restart-resume.test-fixture'
 import {
   createQueuedMessageTestRig,
@@ -12,8 +12,8 @@ import {
   HOST_TEST_THREAD as THREAD,
   hostTestOperationId
 } from './structured-agent-session-host-test-data.test-fixture'
-import { AGENT_JOURNAL_THREAD_SCOPE } from '../../../../../shared/agent-session/journal/agent-session-journal-types'
-import { agentJournalSubmissionKey } from '../../../../../shared/agent-session/journal/agent-session-journal-item-key'
+import { AGENT_JOURNAL_THREAD_SCOPE } from '#shared/agent-session/journal/agent-session-journal-types'
+import { agentJournalSubmissionKey } from '#shared/agent-session/journal/agent-session-journal-item-key'
 import { room, setup } from '../../../../bots/groups/bot-group-recovery.test-fixture'
 import { STRUCTURED_AGENT_SESSION_CANCEL_METHOD } from '../../../../runtime/rpc/methods/structured-agent-session-cancel-method'
 import { setStructuredAgentSessionHost } from '../structured-agent-session-registry'
@@ -245,7 +245,7 @@ it('fences a commands-only Stop and never escalates unlisted work to agent evict
     commandsOnly: true
   } as const
   const stop = (fence: number | null, op = hostTestOperationId()) =>
-    current.host.cancel(QUEUED_RIG_CALLER, {
+    current.host.mutations.cancel(QUEUED_RIG_CALLER, {
       ...fields,
       envelope: {
         ...current.envelope(fields, 'agentSession.cancel', op),

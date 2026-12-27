@@ -2,7 +2,7 @@
 // singleton threads, parse each contested page's path and timestamp once on cold passes, and
 // skip re-folding unchanged cached session arrays on repeat projections.
 import { expect, test } from 'vitest'
-import type { AiVaultSession } from '../../../shared/ai-vault/contracts/ai-vault-types'
+import type { AiVaultSession } from '#shared/ai-vault/contracts/ai-vault-types'
 import { mergeCodexPaginatedSessionRows } from './codex-paginated-session-rows'
 
 type ReadCounts = { filePath: number; updatedAt: number }

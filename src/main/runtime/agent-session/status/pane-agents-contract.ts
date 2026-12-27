@@ -130,6 +130,10 @@ export type PaneAgents = {
     title: string | null | undefined,
     observedAt: number
   ): void
+  checkTerminalAgentPresence(
+    handle: string,
+    exitedSince: number
+  ): Promise<'live' | 'unverifiable' | 'exited' | null>
   isTerminalRunningAgent(
     handle: string,
     options?: RuntimeTerminalAgentPresenceOptions
@@ -203,6 +207,5 @@ export const PANE_AGENTS_API = [
   'readAgentStatusOfPanes',
   'readCommandMarkForeground',
   'readLaunchedAgentForeground',
-  'readPaneAgentIdentity',
   'restoreReattachedAgentStatus'
 ] as const

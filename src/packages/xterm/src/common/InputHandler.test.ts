@@ -962,6 +962,15 @@ describe('InputHandler', () => {
         assert.equal(inputHandler2.curAttrData.fg & 0xFFFFFF, 50 << 16 | 100 << 8 | 150);
         assert.equal(inputHandler.curAttrData.fg, inputHandler2.curAttrData.fg);
       });
+      // Orca: the form in Vim's term.txt, without a color space field.
+      it('CSI 38:2:50:100:150 m', async () => {
+        inputHandler.curAttrData.fg = 0xFFFFFFFF;
+        inputHandler2.curAttrData.fg = 0xFFFFFFFF;
+        await inputHandler2.parseP('\x1b[38;2;50;100;150m');
+        await inputHandler.parseP('\x1b[38:2:50:100:150m');
+        assert.equal(inputHandler2.curAttrData.fg & 0xFFFFFF, 50 << 16 | 100 << 8 | 150);
+        assert.equal(inputHandler.curAttrData.fg, inputHandler2.curAttrData.fg);
+      });
       it('CSI 38:2::50:100: m', async () => {
         inputHandler.curAttrData.fg = 0xFFFFFFFF;
         inputHandler2.curAttrData.fg = 0xFFFFFFFF;
@@ -1577,6 +1586,11 @@ describe('InputHandler', () => {
       await inputHandler.parseP('\x1b[3H\x1b[2Mn');
       assert.deepEqual(getLines(bufferService), ['0', '1', 'n', 'm', '', '', '6', '7', '8', '9']);
     });
+  });
+  it('retains the last character of a full chunk after an unmatched high surrogate', async () => {
+    await inputHandler.parseP('\ud800');
+    await inputHandler.parseP('\r'.repeat(4095) + '!');
+    assert.equal(getLines(bufferService)[0], '!');
   });
   it('should parse big chunks in smaller subchunks', async () => {
     // max single chunk size is hardcoded as 131072
@@ -2658,6 +2672,18 @@ describe('InputHandler', () => {
       coreService.onData(data => { console.log(data); });
 
       inputHandler = new TestInputHandler(bufferService, new MockCharsetService(), coreService, new MockLogService(), optionsService, new MockOscLinkService(), new MockMouseStateService(), new MockUnicodeService());
+    });
+
+    // Orca: the failed chunk has already printed its prefix when the handler chain resumes.
+    it('starts the next chunk at ground after a resumed handler throws', async () => {
+      inputHandler.registerCsiHandler({ final: 'm' }, () => { throw new Error('handler'); });
+      inputHandler.registerCsiHandler({ final: 'm' }, () => Promise.resolve(false));
+      const chunk = 'A\x1b[0m';
+      const result = await inputHandler.parse(chunk);
+      assert.strictEqual(result, false);
+      assert.throws(() => inputHandler.parse(chunk, false), /handler/);
+      await inputHandler.parseP('BC');
+      assert.deepEqual(getLines(bufferService, 1), ['ABC']);
     });
 
     it('async CUP with CPR check', async () => {

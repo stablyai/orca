@@ -73,7 +73,7 @@ export function requireStructuredSessionHost(
     assertBotGroupSessionAccess(ctx.runtime, sessionId)
   }
   const host = requireStructuredHost(ctx)
-  requireStructuredAgentAudience(ctx, host.sessionAgent(sessionId) ?? '')
+  requireStructuredAgentAudience(ctx, host.reads.sessionAgent(sessionId) ?? '')
   return host
 }
 
@@ -89,7 +89,7 @@ export function installedStructuredSessionHost(
   if (!host) {
     return null
   }
-  requireStructuredAgentAudience(ctx, host.sessionAgent(sessionId) ?? '')
+  requireStructuredAgentAudience(ctx, host.reads.sessionAgent(sessionId) ?? '')
   return host
 }
 

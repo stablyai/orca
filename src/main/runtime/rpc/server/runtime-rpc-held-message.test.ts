@@ -7,13 +7,13 @@ import { join } from 'node:path'
 import nacl from 'tweetnacl'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { z } from 'zod'
-import type { Bot } from '../../../../shared/bot-types'
+import type { Bot } from '#shared/bot-types'
 import {
   sealBotTeamShareHeldMessage,
   type BotTeamShareHeldMessage
-} from '../../../../shared/bots/sharing/bot-team-share-seal'
-import { NODE_PAIRED_E2EE_PRIMITIVES } from '../../../../shared/remote-runtime/e2ee/node/paired-e2ee-node-primitives'
-import { folderWorkspaceKey } from '../../../../shared/workspace/identity/workspace-scope'
+} from '#shared/bots/sharing/bot-team-share-seal'
+import { NODE_PAIRED_E2EE_PRIMITIVES } from '#shared/remote-runtime/e2ee/node/paired-e2ee-node-primitives'
+import { folderWorkspaceKey } from '#shared/workspace/identity/workspace-scope'
 import { setStructuredAgentSessionHost } from '../../../native-chat/agent-session-wire/host/structured-agent-session-registry'
 import type { StructuredAgentSessionHost } from '../../../native-chat/agent-session-wire/host/structured-agent-session-host'
 import type { PhoneAccountAccess } from '../../../phone-account-access/phone-account-access'
@@ -113,7 +113,7 @@ beforeEach(async () => {
           })
         }
       },
-      sessionAgent: () => 'claude',
+      reads: { sessionAgent: () => 'claude' },
       historyItem: async () => null,
       send: async (_caller: unknown, params: (typeof sends)[number]) => {
         sends.push(params)
