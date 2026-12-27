@@ -116,11 +116,11 @@
       "keepClassic": "Klassisch behalten",
       "keepPrFocused": "PR-fokussiert behalten",
       "gotIt": "Verstanden",
-      "minimalLaterToast": "Karten lassen sich jederzeit unter Arbeitsbereichsoptionen › Kartenanzeige anpassen",
+      "minimalLaterToast": "Karten lassen sich jederzeit unter Arbeitsbereichsoptionen › Kartendarstellung anpassen",
       "keptTitleMinimal": "Minimal-Karten sind aktiv",
       "keptTitleDisplay": "Karten jederzeit anpassen",
-      "keptBodyWithStyle": "Ändere hier jederzeit den Kartenstil oder die Kartenanzeige.",
-      "keptBodyDisplayOnly": "Wähle hier aus, was unter „Kartenanzeige“ erscheint."
+      "keptBodyWithStyle": "Ändere hier jederzeit den Kartenstil oder die Kartendarstellung.",
+      "keptBodyDisplayOnly": "Wähle hier aus, was unter „Kartendarstellung“ erscheint."
     },
     "revealFiltered": {
       "title": "Ausgeblendeten Arbeitsbereich anzeigen?",
@@ -153,7 +153,7 @@
     "loadingActivity": "Aktivität wird geladen…",
     "loadingBots": "Bots werden geladen…",
     "startupWorktreeRefresh": {
-      "loading": "Arbeitsbereiche werden gesucht…"
+      "loading": "Arbeitsbereiche werden geladen…"
     },
     "createProject": {
       "errors": {
@@ -533,7 +533,7 @@
         "canceled": "Download abgebrochen.",
         "failed": "Der Download konnte nicht abgeschlossen werden."
       },
-      "hostPaneOfflineTitle": "Dieses Gerät ist nicht mehr verbunden",
+      "hostPaneOfflineTitle": "Das Gerät ist nicht mehr verbunden",
       "hostPaneNamedTitle": "Anzeige auf {{device}}",
       "hostPaneTitle": "Anzeige auf einem anderen Gerät",
       "hostPaneOfflineDescription": "Diese Seite bleibt aufgelistet und kann von hier aus geschlossen werden. Sie wird wieder angezeigt, sobald das Gerät erneut verbunden ist.",
@@ -545,7 +545,7 @@
       "hostRowNamed": "Auf {{device}} bereitgestellt",
       "hostRow": "Auf einem anderen Gerät bereitgestellt",
       "teammatePaneTitle": "Auf dem Computer von {{name}} geöffnet",
-      "teammatePaneDescription": "Die Browser-Tabs von {{name}} werden auf dem eigenen Computer angezeigt."
+      "teammatePaneDescription": "Die Browser-Tabs von {{name}} werden dort angezeigt."
     },
     "navigation": {
       "back": "Zurück",
@@ -561,7 +561,7 @@
     "deviceMove": {
       "toThisComputer": "Auf diesem Computer öffnen",
       "toHost": "Auf {{host}} öffnen",
-      "tooltip": "Öffnet diese Adresse in einem neuen Tab auf der anderen Seite und schließt diesen. Eventuell musst du dich erneut anmelden.",
+      "tooltip": "Öffnet diese Adresse auf dem anderen Gerät in einem neuen Tab und schließt den aktuellen Tab. Eventuell musst du dich erneut anmelden.",
       "failedToThisComputer": "Diese Seite konnte auf diesem Computer nicht geöffnet werden."
     },
     "sshRoute": {
@@ -624,7 +624,7 @@
         "pending": "Checks ausstehend",
         "canceled": "Checks abgebrochen"
       },
-      "runningElsewhere": "{{count}} laufen in anderen Arbeitsbereichen"
+      "runningElsewhere": "{{count}} in anderen Arbeitsbereichen aktiv"
     },
     "managedProfile": {
       "createFailed": "Das Browser-Profil dieses Arbeitsbereichs konnte nicht erstellt werden. Diesen Tab schließen und einen neuen öffnen, um es erneut zu versuchen."
@@ -1163,7 +1163,7 @@
     "retrying": "Wird erneut versucht…",
     "logsNotYetAvailable": "Die Protokollausgabe ist noch nicht verfügbar.",
     "logsLoadErrorDetails": "Die Protokolle konnten nicht geladen werden. Zum erneuten Versuch „Aktualisieren“ verwenden.",
-    "logsLoadErrorSidebar": "Die Protokolle konnten nicht geladen werden. „Vollständige Details anzeigen“ öffnen und dann zum erneuten Versuch „Aktualisieren“ verwenden.",
+    "logsLoadErrorSidebar": "Die Protokolle konnten nicht geladen werden. „Alle Details anzeigen“ öffnen und dann zum erneuten Versuch „Aktualisieren“ verwenden.",
     "logsEmpty": "Es wurde keine Protokollausgabe zurückgegeben.",
     "logsNotRequested": "Es wurde kein Protokollauszug angefordert. Pro Check werden höchstens fünf Auszüge fehlgeschlagener Jobs geladen.",
     "noLogExcerpt": "Es ist kein Protokollauszug verfügbar.",
@@ -3418,7 +3418,7 @@
         "targetHost": "Bindungen auf Host",
         "checkShort": "Prüfen",
         "emptyState": "Noch keine Secrets",
-        "hostUnsupported": "Aktualisiere Orca auf {{host}}, um dort Geheimnisse zu verwalten."
+        "hostUnsupported": "Aktualisiere Orca auf {{host}}, um dort Secrets zu verwalten."
       },
       "hub": {
         "general": "Allgemein",
@@ -3550,11 +3550,11 @@
         "daemonKeptRunning": "Der Orca-Server dieses Hosts wurde neu gestartet, aber sein Terminal-Daemon lief weiter, weil beim Stoppen noch ein Terminal geöffnet war. Terminals haben daher möglicherweise weiterhin keinen Zugriff auf das lokale Netzwerk.",
         "stoppedButDidNotStart": "Der Orca-Server dieses Hosts wurde gestoppt, startete aber nicht erneut ({{outcome}}). Neu verbinden, um ihn zu starten.",
         "restartedEndedSshSession": "Der Orca-Server dieses Hosts wurde neu gestartet, seine Terminals gehören aber noch zu einer beendeten SSH-Sitzung: Entweder lief der Terminal-Daemon weiter oder diese Verbindung öffnet für jeden Befehl eine neue SSH-Sitzung. Aktiviere die Wiederverwendung von SSH-Verbindungen für diesen Host, falls sie aus ist, und starte dann erneut neu.",
-        "clearedButDidNotStartDetail": "Die Sperre wurde entfernt, aber der Orca-Server dieses Hosts konnte nicht gestartet werden: {{detail}}",
-        "clearedButDidNotStartOutcome": "Die Sperre wurde entfernt, aber der Orca-Server dieses Hosts startete nicht ({{outcome}}). Neu verbinden, um ihn zu starten.",
-        "noStaleLockRecovery": "Der Orca-Server dieses Hosts unterstützt keine Wiederherstellung veralteter Sperren.",
-        "predatesRecovery": "Der Orca-Server dieses Hosts ist älter als die Wiederherstellung veralteter Sperren.",
-        "serverTooOld": "Der Orca-Server dieses Hosts ist zu alt, als dass Orca die Sperre von hier aus entfernen könnte.",
+        "clearedButDidNotStartDetail": "Die Sperre wurde aufgehoben, aber der Orca-Server dieses Hosts konnte nicht gestartet werden: {{detail}}",
+        "clearedButDidNotStartOutcome": "Die Sperre wurde aufgehoben, aber der Orca-Server dieses Hosts startete nicht ({{outcome}}). Neu verbinden, um ihn zu starten.",
+        "noStaleLockRecovery": "Der Orca-Server dieses Hosts kann veraltete Sperren nicht aufheben.",
+        "predatesRecovery": "Der Orca-Server dieses Hosts ist zu alt, um veraltete Sperren aufzuheben.",
+        "serverTooOld": "Der Orca-Server dieses Hosts ist zu alt, als dass Orca die Sperre von hier aus aufheben könnte.",
         "unreadableAnswer": "Der Orca-Server dieses Hosts hat auf die Prüfung veralteter Sperren keine für Orca verständliche Antwort geliefert."
       }
     },
@@ -4586,7 +4586,7 @@
         "vmChecksFailed": "Umgebungsprüfungen fehlgeschlagen"
       },
       "duplicatePairedServers": {
-        "ambiguousSameServer": "{{value0}} und {{value1}} sind derselbe, zweimal gekoppelte Server. Einen davon unter Einstellungen > Entfernte Orca-Server entfernen."
+        "ambiguousSameServer": "{{value0}} und {{value1}} sind derselbe, zweimal gekoppelte Server. Einen davon unter Einstellungen > Remote-Hosts > Entfernte Orca-Server entfernen."
       },
       "bundled": {
         "skill": {
@@ -7755,7 +7755,7 @@
             "9afc97f9a3": "Arbeitsbereich gelöscht",
             "792a214457": "Löschen",
             "a998501630": "Erzwingen",
-            "9155381019": "Partiell",
+            "9155381019": "Sparse",
             "f39d291997": "Auswählen",
             "16988df079": "Keine Dateien gefunden.",
             "d3f9c69ddc": "Zoomen",
@@ -8508,7 +8508,7 @@
         "SparseCheckoutPresetSelect": {
           "c4ac80151d": "Vorlage erstellen",
           "16223dde6a": "Vorlagen laden",
-          "a683a4bc8e": "Voreinstellungen erneut laden"
+          "a683a4bc8e": "Vorlagen erneut laden"
         }
       },
       "source": {
@@ -8931,7 +8931,7 @@
           "statusPartial": "Teilweise entfernt — einige Dateien liegen noch unter einem versteckten Namen auf dem Datenträger",
           "statusFailed": "Fehlgeschlagen — nichts geändert",
           "statusDeleted": "Gelöscht",
-          "confirmHost": "Auf {{host}}.",
+          "confirmHost": "Speicherort: {{host}}.",
           "confirmPermanent": "Dies kann nicht rückgängig gemacht werden.",
           "failed": "Skills konnten nicht gelöscht werden",
           "hostUnavailable": "Der ausgewählte Rechner konnte nicht erreicht werden. Aktualisieren und erneut versuchen.",
@@ -8957,7 +8957,7 @@
           "other": "Ein anderer Skill verwendet diesen Namen",
           "replace": "Ersetzen",
           "replacedWithBackup": "Ersetzt · Die eigene Kopie wurde als Sicherung gespeichert",
-          "sharedNotCurrent": "Die geteilte Kopie stammt nicht von Orca",
+          "sharedNotCurrent": "Die gemeinsame Kopie ist nicht die von Orca",
           "unwritable": "Orca kann nicht in diesen Ordner schreiben",
           "unreadable": "Orca kann nicht alle Dateien lesen",
           "update": "Aktualisieren",
@@ -8965,7 +8965,7 @@
           "write": "Installieren",
           "keepLink": "Verknüpfung, keine Änderung",
           "repair": "Reparieren",
-          "sharedFolder": "Geteilter Ordner",
+          "sharedFolder": "Gemeinsamer Ordner",
           "updateSkipped": "Aktualisierung übersprungen: {{value0}}",
           "updateAvailable": "Aktualisierung verfügbar",
           "repairAvailable": "Reparatur verfügbar",
@@ -9002,8 +9002,8 @@
           "preservedTitle": "Deine Änderungen an {{value0}} wurden separat gespeichert",
           "preservedDescription": "Orca hat den Skill aktualisiert und deine Änderungen in {{value0}} gespeichert.",
           "preservedBackupOnly": "Orca hat deine Änderungen in {{value0}} gespeichert.",
-          "uncertainTitle": "Orca konnte das Skill-Update auf {{value0}} nicht bestätigen",
-          "uncertainDescriptionKept": "Orca hat die Skills auf {{value0}} möglicherweise aktualisiert, konnte das Ergebnis aber nicht bestätigen. Wenn du während des Updates einen Skill bearbeitet hast, befindet sich deine Kopie in {{value1}} oder noch im Skills-Ordner."
+          "uncertainTitle": "Orca konnte das Skill-Update nicht bestätigen ({{value0}})",
+          "uncertainDescriptionKept": "{{value0}}: Orca hat die Skills möglicherweise aktualisiert, konnte das Ergebnis aber nicht bestätigen. Wenn du während des Updates einen Skill bearbeitet hast, befindet sich deine Kopie in {{value1}} oder noch im Skills-Ordner."
         },
         "SkillBackupPathLine": {
           "movedTo": "Alte Kopie verschoben nach:",
@@ -9011,12 +9011,12 @@
           "showFolder": "Ordner anzeigen"
         },
         "skillBackupRefusal": {
-          "inPlaceReason": "Sicherung nicht möglich: Es liegt auf einem anderen Laufwerk.",
-          "tryAgain": "Verschiebe es aus dem Skills-Ordner und versuche es dann erneut.",
+          "inPlaceReason": "Sicherung nicht möglich: Diese Kopie liegt auf einem anderen Laufwerk.",
+          "tryAgain": "Verschiebe sie aus dem Skills-Ordner und versuche es dann erneut.",
           "leftoverReason": "Die übrig gebliebene Kopie kann nicht gesichert werden: Sie liegt auf einem anderen Laufwerk.",
           "movedAsideReason": "Die alte Kopie konnte nicht gesichert werden: Sie liegt auf einem anderen Laufwerk.",
-          "keepIt": "Verschiebe es aus dem Skills-Ordner, um es zu behalten.",
-          "noReminder": "Verschiebe es aus dem Skills-Ordner. Orca erinnert dich nicht daran.",
+          "keepIt": "Verschiebe sie aus dem Skills-Ordner, um sie zu behalten.",
+          "noReminder": "Verschiebe sie aus dem Skills-Ordner. Orca erinnert dich nicht daran.",
           "copyPathFor": "Pfad für {{value0}} kopieren",
           "copyFailed": "Der Pfad konnte nicht kopiert werden."
         }
@@ -9640,8 +9640,8 @@
           "a88c92d0e3": "{{value0}}/{{value1}} ist bereits vorhanden.",
           "6f09f58541": "Arbeitsbereich löschen",
           "0777de5970": "Primärer Worktree (ursprüngliches Klonverzeichnis)",
-          "0f33af979b": "Teil-Checkout. Dateien außerhalb dieser Pfade befinden sich nicht auf dem Datenträger.",
-          "4f964d5e8c": "Teil-Checkout",
+          "0f33af979b": "Sparse-Checkout. Dateien außerhalb dieser Pfade befinden sich nicht auf dem Datenträger.",
+          "4f964d5e8c": "Sparse",
           "7d517f82e2": "Primär",
           "691ccfd622": "Wird gelöscht…",
           "deleteFailed": "Löschen fehlgeschlagen",
@@ -10271,7 +10271,7 @@
           "identityFileFromConfigHint": "Absichtlich leer gelassen: Orca verwendet alle Schlüssel, die ~/.ssh/config für {{value0}} auflöst. Einen Pfad eingeben, um nur diesen Schlüssel zu verwenden.",
           "sshConfigPickerRetry": "Erneut versuchen",
           "sshConfigPickerResolving": "Wird gelesen…",
-          "pairingHelpShareComputer": "Diesen Link auf dem anderen Computer unter Einstellungen → Entfernte Orca-Server → Diesen Computer freigeben erstellen.",
+          "pairingHelpShareComputer": "Diesen Link auf dem anderen Computer unter Einstellungen → Remote-Hosts → Entfernte Orca-Server → Diesen Computer freigeben erstellen.",
           "sshImportSynced_one": "{{count}} Host zu Orca hinzugefügt.",
           "sshImportSynced_other": "{{count}} Hosts zu Orca hinzugefügt.",
           "sshConfigPickerInvalidResponse": "Ungültige Host-Antwort aus der SSH-Konfiguration",
@@ -10452,8 +10452,8 @@
           "paused": "WSL-Hosts sind in diesem Build pausiert. Deine gespeicherten Hosts und ihre Projekte funktionieren weiter; das Hinzufügen von Hosts und das Verschieben von Projekten dorthin ist pausiert.",
           "pausedShort": "Das Hinzufügen von WSL-Distributionen ist in diesem Build pausiert.",
           "notConnected": "Nicht verbunden",
-          "turnedOffInServers": "WSL-Hosts sind unter Einstellungen → Entfernte Orca-Server deaktiviert",
-          "turnedOffShortInServers": "Unter Einstellungen → Entfernte Orca-Server deaktiviert"
+          "turnedOffInServers": "WSL-Hosts sind unter Einstellungen → Remote-Hosts → Entfernte Orca-Server deaktiviert",
+          "turnedOffShortInServers": "Unter Einstellungen → Remote-Hosts → Entfernte Orca-Server deaktiviert"
         },
         "wslHostRemoval": {
           "keptForOthers": "Aus diesem Orca entfernt. Der Host läuft für {{value0}} weiter.",
@@ -14744,8 +14744,8 @@
         },
         "providerAccountScope": {
           "remoteServer": "Entfernter Server: {{value0}}",
-          "remoteServerCredentialsDefaultHost": "Zugangsdaten und Kontoprüfungen für diesen Anbieter werden von diesem entfernten Server verwaltet. Um einen anderen Host zu verwenden, ändere den Standard-Host unter Einstellungen > Entfernte Orca-Server.",
-          "localCredentialsDefaultHost": "Zugangsdaten und Kontoprüfungen für diesen Anbieter werden von diesem Desktop-Client verwaltet. Um einen Server zu verwenden, ändere den Standard-Host unter Einstellungen > Entfernte Orca-Server."
+          "remoteServerCredentialsDefaultHost": "Zugangsdaten und Kontoprüfungen für diesen Anbieter werden von diesem entfernten Server verwaltet. Um einen anderen Host zu verwenden, ändere den Standard-Host unter Einstellungen > Remote-Hosts > Entfernte Orca-Server.",
+          "localCredentialsDefaultHost": "Zugangsdaten und Kontoprüfungen für diesen Anbieter werden von diesem Desktop-Client verwaltet. Um einen Server zu verwenden, ändere den Standard-Host unter Einstellungen > Remote-Hosts > Entfernte Orca-Server."
         },
         "settingOwnership": {
           "clientDefault": "Client-Standard",
@@ -15947,7 +15947,7 @@
             "worktreeMetadata": "Worktree-Details",
             "worktreeLineage": "Worktree-Verlauf",
             "workspaceLineage": "Arbeitsbereichsverlauf",
-            "sparsePreset": "Sparse-Checkout-Voreinstellungen",
+            "sparsePreset": "Sparse-Checkout-Vorlagen",
             "retiredWorktreeName": "ausgemusterte Worktree-Namen",
             "automation": "Automatisierungen",
             "automationRun": "Automatisierungsdurchläufe",
@@ -15988,11 +15988,11 @@
           "failureDetails": "Details",
           "cause": {
             "unsupportedHost": "Orca hat keinen Server-Build für dieses System",
-            "artifactsUnavailable": "Dieser Orca-Build enthält keinen Server",
+            "artifactsUnavailable": "dieser Orca-Build enthält keinen Server",
             "libcUnidentified": "Orca konnte die Systembibliotheken des Hosts nicht erkennen",
-            "runtimeSelfTest": "Der Selbsttest der Server-Laufzeitumgebung ist fehlgeschlagen",
+            "runtimeSelfTest": "der Selbsttest der Server-Laufzeitumgebung ist fehlgeschlagen",
             "securitySoftware": "Sicherheitssoftware hat die Server-Laufzeitumgebung verändert",
-            "nativePreflight": "Auf dem Host fehlen Systembibliotheken, die der Server benötigt"
+            "nativePreflight": "auf dem Host fehlen Systembibliotheken, die der Server benötigt"
           },
           "updateDeferredLater": "Führt den Orca-Server aus; er wird bei einer späteren Verbindung aktualisiert.",
           "updateFailedPrevious": "Führt die vorherige Version des Orca-Servers aus; das Update ist fehlgeschlagen.",
@@ -16001,7 +16001,7 @@
           "unsupportedUnknown": "Dieser Host wird von dieser Orca-Version nicht unterstützt. Eine ältere Orca-Version installieren, um ihn weiter zu verwenden.",
           "tunnelUnsupported": "Dieser Host wird von dieser Orca-Version nicht unterstützt: Sein SSH-Server erlaubt keine Portweiterleitung, und Orca konnte seinen Server auch nicht über die SSH-Sitzung erreichen. Eine ältere Orca-Version installieren, um ihn weiter zu verwenden.",
           "setupRetry": "Orca konnte seinen Server auf diesem Host nicht starten. Erneut verbinden.",
-          "moveHeld": "Orca hat die Verschiebung der Projekte dieses Hosts auf dessen Orca-Server angehalten, weil die Kopie des Servers nicht bestätigt werden konnte. Nichts ist verloren: Der Host behält seine Projekte und bleibt gesperrt, bis die Verschiebung abgeschlossen ist. Zum Fortsetzen erneut verbinden. Falls der Server nicht wieder verfügbar wird, ihn unter „Einstellungen > Orca auf SSH-Hosts“ stoppen oder vergessen.",
+          "moveHeld": "Orca hat die Verschiebung der Projekte dieses Hosts auf dessen Orca-Server angehalten, weil die Kopie des Servers nicht bestätigt werden konnte. Nichts ist verloren: Der Host behält seine Projekte und bleibt gesperrt, bis die Verschiebung abgeschlossen ist. Zum Fortsetzen erneut verbinden. Falls der Server nicht wieder verfügbar wird, ihn unter „Einstellungen > Remote-Hosts > Entfernte Orca-Server“ stoppen oder vergessen.",
           "olderTerminalsBridged": "Orca ist auf diesem Host noch nicht eingerichtet: In seinen Projekten laufen noch Terminals, die von einer älteren Orca-Version gestartet wurden. Sie funktionieren hier weiterhin. Diese schließen oder auf dem Host beenden und anschließend erneut verbinden.",
           "olderTerminalsUncounted": "Auf diesem Host laufen noch Terminals, die von einer älteren Orca-Version gestartet wurden und nicht von selbst enden. Diese in jener Orca-Version schließen oder auf dem Host beenden und anschließend erneut verbinden.",
           "olderTerminalsUnverifiable": "Orca konnte nicht bestätigen, dass die von einer älteren Orca-Version gestarteten Terminals beendet wurden. Zum erneuten Versuch wieder verbinden.",
@@ -16189,7 +16189,7 @@
           "submit": "Erneut koppeln",
           "success": "Erneut mit {{name}} gekoppelt",
           "failed": "Erneute Kopplung fehlgeschlagen",
-          "descriptionShareComputer": "{{name}} akzeptiert diesen Computer nicht mehr. Auf {{name}} „Einstellungen → Entfernte Orca-Server → Diesen Computer freigeben“ öffnen, einen Link für eine weitere Orca-Instanz erstellen und hier einfügen.",
+          "descriptionShareComputer": "{{name}} akzeptiert diesen Computer nicht mehr. Auf {{name}} „Einstellungen → Remote-Hosts → Entfernte Orca-Server → Diesen Computer freigeben“ öffnen, einen Link für eine weitere Orca-Instanz erstellen und hier einfügen.",
           "accessLinkHelp": "Führe auf einem Server ohne Bildschirm dort `orca pair` aus, um einen Link zu erhalten."
         },
         "usageCredentialHost": {
@@ -16398,9 +16398,9 @@
           "attentionBusy": "Handlungsbedarf · Eine andere Skill-Installation wird hier noch abgeschlossen",
           "attentionUnreadable": "Handlungsbedarf · Orca kann nicht alle Dateien in dieser Kopie lesen",
           "attentionOther": "Handlungsbedarf · Ein anderer Skill verwendet bereits diesen Namen",
-          "attentionSharedNotCurrent": "Handlungsbedarf · Die von diesem Ordner verwendete gemeinsame Kopie stammt nicht von Orca",
-          "resultUpdateSkippedPlaces": "{{result}} · Aktualisierung an {{places}} Stellen übersprungen: {{reason}}",
-          "resultUpdateSkippedAgent": "{{result}} · Aktualisierung bei {{agent}} übersprungen: {{reason}}",
+          "attentionSharedNotCurrent": "Handlungsbedarf · Die von diesem Ordner verwendete gemeinsame Kopie ist nicht die von Orca",
+          "resultUpdateSkippedPlaces": "{{result}} · Aktualisierung übersprungen (an {{places}} Stellen): {{reason}}",
+          "resultUpdateSkippedAgent": "{{result}} · Aktualisierung übersprungen ({{agent}}): {{reason}}",
           "attentionDiffersFromOrca": "Handlungsbedarf · Diese Kopie weicht von Orcas Kopie ab",
           "replaceMovesCopyToBackup": "Beim Ersetzen wird die aktuelle Kopie einschließlich zusätzlicher Dateien in eine Sicherungskopie verschoben.",
           "replaceMovesCopyToFolder": "Beim Ersetzen wird die aktuelle Kopie einschließlich zusätzlicher Dateien nach {{folder}} verschoben.",
@@ -17010,11 +17010,11 @@
         "settingLabels": {
           "claudeCodeThemeSync": "Claude Code an Terminal-Design anpassen",
           "editorFontFamily": "Editor-Schriftart",
-          "primarySelectionMiddleClickPaste": "Auswahl per Mittelklick einfügen",
-          "terminalBackgroundOpacity": "Hintergrund-Deckkraft",
+          "primarySelectionMiddleClickPaste": "Auswahl mit Mittelklick einfügen",
+          "terminalBackgroundOpacity": "Hintergrunddeckkraft",
           "terminalBoldBrightColors": "Fettschrift in hellen Farben",
-          "terminalColorOverrides": "Farbüberschreibungen",
-          "terminalColorOverridesLight": "Farbüberschreibungen (Hell)",
+          "terminalColorOverrides": "Farbanpassungen",
+          "terminalColorOverridesLight": "Farbanpassungen (Hell)",
           "terminalCursorBlink": "Blinkender Cursor",
           "terminalCursorOpacity": "Cursor-Deckkraft",
           "terminalCursorStyle": "Cursor-Stil",
@@ -22992,7 +22992,7 @@
       },
       "forgeCredentialTarget": {
         "unknownHost": "Der Computer, auf dem sich dieses Repository befindet, ist noch nicht bekannt. Erneut verbinden und noch einmal versuchen.",
-        "thisComputer": "dieser Computer"
+        "thisComputer": "diesem Computer"
       },
       "remoteTerminal": {
         "connectionClosed": "Verbindung zur entfernten Laufzeitumgebung geschlossen.",
@@ -23001,7 +23001,7 @@
         "streamStopped": "Der Remote-Terminal-Stream reagiert nicht mehr."
       },
       "jira": {
-        "currentSprintNeedsUpdate": "Aktualisiere den entfernten Orca-Server, um voreingestellte Issues nach dem aktuellen Sprint zu filtern.",
+        "currentSprintNeedsUpdate": "Aktualisiere den entfernten Orca-Server, um Issues in voreingestellten Ansichten nach dem aktuellen Sprint zu filtern.",
         "transitionFieldsNeedsUpdate": "Aktualisiere den entfernten Orca-Server, um erforderliche Übergangsfelder zu übermitteln, oder schließe den Übergang in Jira ab."
       },
       "runtimeGitSyncClient": {
@@ -23162,7 +23162,7 @@
       },
       "integrations": {
         "capabilities": {
-          "startWorkspaceFromIssue": "Aus einem beliebigen GitHub-Issue oder Pull Request einen Arbeitsbereich starten, dessen Titel und Kontext bereits ausgefüllt sind",
+          "startWorkspaceFromIssue": "Einen Arbeitsbereich aus einem beliebigen GitHub-Issue oder Pull Request starten; Titel und Kontext werden übernommen",
           "browseIssues": "GitHub-Issues und Pull Requests in der Ansicht „Aufgaben“ durchsuchen, ohne Orca zu verlassen",
           "reviewStatus": "Issue-Status, Review-Status und CI-Checks für jeden Worktree anzeigen",
           "managePullRequests": "Pull Requests lesen, kommentieren und mergen, ohne Orca zu verlassen"
@@ -26635,7 +26635,7 @@
           "offDetail": "Aktiviere eine Regel, um Arbeitsbereiche nach Zeitplan zu entfernen.",
           "running": "Was deine Regeln erfassen, wird entfernt…",
           "title": "Automatische Bereinigung",
-          "on": "An",
+          "on": "Ein",
           "off": "Aus",
           "runningButton": "Läuft…",
           "runNow": "Regeln jetzt ausführen"
@@ -26730,7 +26730,7 @@
           "unread": "Das Orca-Konto von {{host}} kann nicht gelesen werden. Aktualisiere {{host}} oder verbinde dich erneut.",
           "signInThere": "Führe `orca auth login` auf {{host}} aus, um es anzumelden.",
           "wslConnecting": "Verbindung zu {{host}} wird hergestellt…",
-          "wslNotConnected": "Verbinde {{host}} unter Einstellungen → Entfernte Orca-Server, um dessen Orca-Konto anzuzeigen oder anzumelden."
+          "wslNotConnected": "Verbinde {{host}} unter Einstellungen → Remote-Hosts → Entfernte Orca-Server, um dessen Orca-Konto anzuzeigen oder anzumelden."
         }
       },
       "hostScope": {
@@ -26985,7 +26985,7 @@
         "bannerFinishedShort": "Schließt in {{countdown}}",
         "bannerFinishedStatus": "Worker abgeschlossen · schließt bald",
         "boundRunning": "Schließt mit {{worker}}",
-        "boundFinished": "{{worker}} abgeschlossen · Schließt in {{countdown}}",
+        "boundFinished": "{{worker}} abgeschlossen · schließt in {{countdown}}",
         "boundFinishedShort": "{{worker}} · schließt in {{countdown}}",
         "boundFallbackName": "Worker"
       }
@@ -27430,7 +27430,7 @@
       "demoHit6Age": "1 Mon.",
       "readyToast": "Sitzungssuche ist bereit",
       "readyToastOpen": "Öffnen",
-      "changeInSettings": "Jederzeit unter <link>Einstellungen → Suche in Agentensitzungen</link> ändern oder deaktivieren.",
+      "changeInSettings": "Jederzeit unter <link>Einstellungen → Datenschutz und Sicherheit → Suche in Agentensitzungen</link> ändern oder deaktivieren.",
       "title": "Alle Agentensitzungen durchsuchen",
       "description": "Frühere Unterhaltungen anhand ihres Inhalts finden und dort weitermachen, wo der Agent aufgehört hat.",
       "cta": "Sitzungssuche aktivieren"
@@ -27497,7 +27497,7 @@
       "activity": "Aktivität",
       "activityAdded": "<b>{{bot}}</b> hat dieses Element hinzugefügt",
       "activityWorker": "Worker gestartet: <b>{{name}}</b>",
-      "activityMoved": "<b>{{who}}</b> hat den Status auf <b>{{status}}</b> gesetzt",
+      "activityMoved": "<b>{{who}}</b> · Verschoben in den Status <b>{{status}}</b>",
       "answering": "Antwort auf:",
       "addComment": "Kommentar hinzufügen…",
       "now": "jetzt",
@@ -27592,7 +27592,7 @@
       "pending": "Wird gepullt…"
     },
     "summaryOnly": {
-      "viewOnProvider": "Detaillierte Prüfungen und Kommentare findest du auf {{provider}}."
+      "viewOnProvider": "Detaillierte Checks und Kommentare findest du auf {{provider}}."
     }
   },
   "sourceControl": {
@@ -27922,9 +27922,9 @@
     },
     "projectSecrets": {
       "checkFailedTitle": "Erforderliche Secrets konnten auf diesem Host nicht geprüft werden",
-      "missingTitle": "{{count}} erforderliche(s) Secret(s) nicht gebunden",
-      "failedTitle": "{{count}} erforderliche(s) Secret(s) konnten nicht aufgelöst werden",
-      "attentionTitle": "{{count}} erforderliche(s) Secret(s) erfordern Aufmerksamkeit",
+      "missingTitle": "Erforderliche Secrets nicht gebunden: {{count}}",
+      "failedTitle": "Erforderliche Secrets konnten nicht aufgelöst werden: {{count}}",
+      "attentionTitle": "Erforderliche Secrets mit Handlungsbedarf: {{count}}",
       "configure": "Konfigurieren"
     }
   },
@@ -27957,11 +27957,11 @@
   },
   "notifications": {
     "agentStatus": {
-      "needsInput": "Eingabe erforderlich",
-      "working": "Arbeitet",
-      "stopped": "Gestoppt",
-      "failed": "Fehlgeschlagen",
-      "finished": "Abgeschlossen"
+      "needsInput": "benötigt Eingabe",
+      "working": "arbeitet",
+      "stopped": "wurde gestoppt",
+      "failed": "ist fehlgeschlagen",
+      "finished": "ist fertig"
     },
     "bell": {
       "attentionRequested": "Aufmerksamkeit angefordert",
@@ -28334,7 +28334,7 @@
     },
     "sleep": {
       "title": "Terminal im Ruhezustand",
-      "resumeThis": "Dieses Terminal aufwecken"
+      "resumeThis": "Dieses Terminal fortsetzen"
     },
     "quick": {
       "runHere": "Sofort im aktuellen Terminal ausführen.",
@@ -28349,12 +28349,12 @@
       "back": "Zurück zu {{path}}",
       "retry": "Erneut versuchen",
       "startingDistro": "{{distro}} wird gestartet…",
-      "sparseStatus": "Partieller Checkout",
-      "scopeDetails": "Zum Umfang des partiellen Checkouts",
-      "scopeExplanation": "Die Ordnerauswahl ändert die Anzeige, nicht die Auswahl der ausgecheckten Dateien. Der Repository-Stamm umfasst die ausgecheckten Dateien im Stammverzeichnis und in übergeordneten Ordnern.",
+      "sparseStatus": "Sparse-Checkout",
+      "scopeDetails": "Zum Umfang des Sparse-Checkouts",
+      "scopeExplanation": "Die Ordnerauswahl ändert die Anzeige, nicht die Auswahl der ausgecheckten Dateien. „Repository-Stammverzeichnis“ umfasst die ausgecheckten Dateien im Stammverzeichnis und in übergeordneten Ordnern.",
       "folderLoadError": "Dieser Ordner konnte nicht geladen werden:",
       "emptyFolder": "Keine Dateien in diesem Ordner",
-      "combinedSearchExplanation": "Die Suche erfasst vorhandene Dateien."
+      "combinedSearchExplanation": "Die Suche erfasst Dateien auf dem Datenträger."
     },
     "trashFailed": {
       "titleRecycleBin": "„{{name}}“ konnte nicht in den Papierkorb verschoben werden. Endgültig löschen?",
@@ -28394,21 +28394,21 @@
     "directories": "Verzeichnisse",
     "coneHelp": "Git behält auch Dateien im Repository-Stamm und in den übergeordneten Ordnern dieser Verzeichnisse bei.",
     "cancel": "Abbrechen",
-    "save": "Voreinstellung speichern",
-    "new": "Neue Voreinstellung für partiellen Checkout",
-    "edit": "Voreinstellung für partiellen Checkout bearbeiten",
-    "saveFailed": "Die Voreinstellung konnte nicht gespeichert werden. Erneut versuchen.",
+    "save": "Vorlage speichern",
+    "new": "Neue Sparse-Vorlage",
+    "edit": "Sparse-Vorlage bearbeiten",
+    "saveFailed": "Die Vorlage konnte nicht gespeichert werden. Versuche es erneut.",
     "nameRequired": "Ein Name ist erforderlich.",
     "nameTooLong": "Der Name darf höchstens 80 Zeichen lang sein.",
-    "nameExists": "Eine Voreinstellung namens „{{name}}“ ist bereits vorhanden.",
-    "loading": "Voreinstellungen werden geladen…",
+    "nameExists": "Eine Vorlage namens „{{name}}“ ist bereits vorhanden.",
+    "loading": "Vorlagen werden geladen…",
     "details": "Was wird ausgecheckt?",
     "pathInstructions": "Ordner aus dem Repository auswählen oder einen beliebigen Pfad relativ zum Repository eingeben.",
-    "retryLoad": "Voreinstellungen erneut laden",
+    "retryLoad": "Vorlagen erneut laden",
     "fullCheckout": "Vollständiger Checkout",
-    "checkoutPreset": "Checkout-Voreinstellung",
-    "search": "Voreinstellung suchen…",
-    "noMatches": "Keine passenden Voreinstellungen.",
+    "checkoutPreset": "Checkout-Vorlage",
+    "search": "Vorlage suchen…",
+    "noMatches": "Keine passenden Vorlagen.",
     "allFiles": "Alle Repository-Dateien",
     "editNamed": "{{name}} bearbeiten",
     "addPath": "Ordner hinzufügen",
@@ -28422,7 +28422,7 @@
     "noDirectories": "Noch keine Ordner hinzugefügt.",
     "removePath": "{{name}} entfernen",
     "addTypedPathCode": "<path/> hinzufügen",
-    "updateServerToRemove": "Aktualisiere Orca auf dem Server dieses Projekts, um seine Voreinstellungen zu entfernen.",
+    "updateServerToRemove": "Aktualisiere Orca auf dem Server dieses Projekts, um seine Vorlagen zu entfernen.",
     "fullShort": "Vollständig"
   },
   "accounts": {
@@ -30612,7 +30612,7 @@
       "alreadyPairedManagedDeployment": "Dieser Server ist bereits als „{{name}}“ gekoppelt. Orca betreibt diesen Server für dich auf einem SSH-Host; seine Kopplung kann hier nicht ersetzt oder entfernt werden. Zur Stilllegung `orca environment stop --environment <name> --yes` ausführen oder Einstellungen > Orca auf SSH-Hosts verwenden; falls der Host nicht mehr vorhanden ist, `orca environment forget --environment <name> --yes` ausführen.",
       "alreadyPairedSshAccessChangePending": "Dieser Server ist bereits als „{{name}}“ gekoppelt. Die Änderung des SSH-Zugriffs für diesen Server wurde nicht abgeschlossen. Unter Einstellungen > Entfernte Orca-Server > SSH-Zugriff für gekoppelte Server erneut versuchen oder abbrechen, bevor die Kopplung ersetzt oder der Server entfernt wird.",
       "alreadyPairedSshAccessLinked": "Dieser Server ist bereits als „{{name}}“ gekoppelt. Die Verknüpfung des SSH-Zugriffs für diesen Server unter Einstellungen > Entfernte Orca-Server > SSH-Zugriff für gekoppelte Server aufheben, bevor die Kopplung ersetzt oder der Server entfernt wird.",
-      "alreadyPairedAddAgain": "Dieser Server ist bereits als „{{name}}“ gekoppelt. Zum Aktualisieren seiner Verbindung unter Einstellungen > Entfernte Orca-Server erneut hinzufügen.",
+      "alreadyPairedAddAgain": "Dieser Server ist bereits als „{{name}}“ gekoppelt. Zum Aktualisieren seiner Verbindung unter Einstellungen > Remote-Hosts > Entfernte Orca-Server erneut hinzufügen.",
       "alreadyPairedUnreadable": "Dieser Server ist bereits als „{{name}}“ gekoppelt, dessen gespeicherte Einstellungen diese Orca-Version nicht lesen kann.",
       "nameTaken": "Ein Server namens „{{name}}“ ist bereits vorhanden.",
       "idNeedsNewerOrca": "Ein Server mit dieser ID ist bereits in einem Format vorhanden, das eine neuere Orca-Version erfordert.",
@@ -32321,7 +32321,7 @@
       "pasteHint": "Bild mit {{shortcut}} einfügen",
       "changePicture": "Bild ändern",
       "hostNeedsServer": "Orca-Server erforderlich",
-      "hostNeedsServerHint": "Richte unter Einstellungen → Entfernte Orca-Server einen Orca-Server auf {{host}} ein, um Bots auszuführen.",
+      "hostNeedsServerHint": "Richte unter Einstellungen → Remote-Hosts → Entfernte Orca-Server einen Orca-Server auf {{host}} ein, um Bots auszuführen.",
       "hostAs": "als {{account}}",
       "hostReconnect": "Erneut verbinden",
       "hostReconnecting": "Wird erneut verbunden…",
@@ -34898,7 +34898,7 @@
       "removePerson": "{{name}} entfernen",
       "resendInvite": "Einladung erneut senden",
       "suggestions": "Vorschläge",
-      "thisComputer": "dieser Computer",
+      "thisComputer": "diesen Computer",
       "title": "{{name}} teilen",
       "you": "{{name}} (du)",
       "declined": "Abgelehnt",
