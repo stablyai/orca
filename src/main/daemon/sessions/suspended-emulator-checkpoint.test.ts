@@ -11,6 +11,31 @@ function emitChunk(plane: SessionOutputPlane, data: string, seq: { n: number }):
 }
 
 describe('idle emulator checkpoint suspension', () => {
+  it('keeps a split C1 sequence on the live owner until it can be transferred intact', () => {
+    const options = { cols: 16, rows: 4, idleSuspendMs: null }
+    const live = new SessionOutputPlane(options)
+    const seq = { n: 0 }
+    let adopted: SessionOutputPlane | undefined
+    try {
+      emitChunk(live, 'abc\x9b3', seq)
+      expect(live.exportHandoverState()).toBeNull()
+      emitChunk(live, '1mX', seq)
+      const record = live.exportHandoverState()
+      if (!record) {
+        throw new Error('Missing handover checkpoint after C1 completion')
+      }
+      adopted = new SessionOutputPlane({
+        ...options,
+        handoverState: hydrateOutputPlaneHandoverState(record)
+      })
+      emitChunk(adopted, 'Y', seq)
+      expect(adopted.getSnapshot()?.snapshotAnsi).toContain('abc\x1b[31mXY')
+    } finally {
+      live.disposeEmulator()
+      adopted?.disposeEmulator()
+    }
+  })
+
   it('completes a split SGR on handover without repeating its embedded line feed', () => {
     const options = { cols: 80, rows: 4, scrollback: 50, idleSuspendMs: null }
     const live = new SessionOutputPlane(options)

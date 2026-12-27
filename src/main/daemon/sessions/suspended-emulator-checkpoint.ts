@@ -87,8 +87,13 @@ export function projectResidentVisibleProjection(
 
 export function captureSuspendedEmulatorCheckpoint(
   emulator: HeadlessEmulator
-): SuspendedEmulatorCheckpoint {
+): SuspendedEmulatorCheckpoint | null {
   const snapshot = emulator.getSnapshot()
+  const extraState = emulator.captureExtraSuspendState()
+  // A standalone C1 opener can leave the parser waiting without a replayable ESC tail.
+  if (extraState.parserPending && !snapshot.pendingEscapeTailAnsi?.startsWith('\x1b')) {
+    return null
+  }
   const visibleProjection: BaseVisibleProjectionSnapshot = {
     cols: snapshot.cols,
     rows: snapshot.rows,
@@ -97,10 +102,7 @@ export function captureSuspendedEmulatorCheckpoint(
     lastTitle: snapshot.lastTitle,
     visibleProjection: projectTerminalVisibleLines(emulator, { clipToGrid: true })
   }
-  const payload: CompressedCheckpointPayload = {
-    snapshot,
-    extraState: emulator.captureExtraSuspendState()
-  }
+  const payload: CompressedCheckpointPayload = { snapshot, extraState }
   const rawBytes = Buffer.from(JSON.stringify(payload), 'utf8')
   const compressed = lz4CompressBlock(rawBytes)
   return {
