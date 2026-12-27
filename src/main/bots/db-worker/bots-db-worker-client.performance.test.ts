@@ -155,7 +155,7 @@ describe('BotsDbWorkerClient WAL reader & off-thread botItemCommentMail contract
     expect(readerControls.spawned).toBe(0)
     const gate = Promise.withResolvers<void>()
     readerGates.push(gate.promise)
-    const busy = items.newestNumber()
+    const busy = items.comment(uid, 'Busy', AGENT)
     const first = list()
     await busy
     expect((await list()).items[0]?.uid).toBe(uid)
@@ -168,7 +168,7 @@ describe('BotsDbWorkerClient WAL reader & off-thread botItemCommentMail contract
     await burst()
     expect(writerControls.spawned).toBe(1)
     expect(readerControls.spawned).toBe(1)
-    await Promise.all([items.newestNumber(), list()])
+    await Promise.all([items.comment(uid, 'Busy', AGENT), list()])
     readerControls.crashesOn = () => true
     expect((await list()).items[0]?.uid).toBe(uid)
     await burst()
@@ -214,18 +214,10 @@ describe('BotsDbWorkerClient WAL reader & off-thread botItemCommentMail contract
       const releaseWriter = Promise.withResolvers<void>()
       writerGates.push(releaseWriter.promise)
       let writesFinished = 0
-      const pendingWrites: Promise<unknown>[] = [
-        items.comment(uid, 'Blocked head write', AGENT).then(() => {
-          writesFinished += 1
-        })
-      ]
-      for (let i = 0; i < queuedWrites; i += 1) {
-        pendingWrites.push(
-          items.comment(uid, `Queued write ${i}`, AGENT).then(() => {
-            writesFinished += 1
-          })
-        )
-      }
+      const pendingWrites = Array.from({ length: queuedWrites + 1 }, async (_, i) => {
+        await items.comment(uid, `Write ${i}`, AGENT)
+        writesFinished++
+      })
 
       const [shown, listed, viewed] = await Promise.all([
         items.ownerShowRows(showQuery(uid)),
@@ -258,7 +250,7 @@ describe('BotsDbWorkerClient WAL reader & off-thread botItemCommentMail contract
     const { client, readerControls, readerGates } = createSplitClient()
     const { uid } = await client.items(path).add(itemInput('Abortable read'), AGENT)
 
-    const busy = client.items(path).newestNumber()
+    const busy = client.items(path).comment(uid, 'Busy', AGENT)
     const releaseFirst = Promise.withResolvers<void>()
     readerGates.push(releaseFirst.promise)
     const first = client.call('items', path, 'ownerShowRows', [showQuery(uid)])
@@ -303,7 +295,8 @@ describe('BotsDbWorkerClient WAL reader & off-thread botItemCommentMail contract
       }
       const { uid } = seed.add(itemInput('Open'), AGENT)
       seed.dispose()
-      const items = createSplitClient().client.items(path)
+      const { client, readerControls } = createSplitClient()
+      const items = client.items(path)
       await items.newestNumber()
       const prepare = vi.spyOn(SyncDatabase.prototype, 'prepare')
       const bots = Array.from({ length: n }, (_, i) => `bot-${i + 1}`)
@@ -315,6 +308,15 @@ describe('BotsDbWorkerClient WAL reader & off-thread botItemCommentMail contract
         ).length
       }
       await counts()
+      // #87572: an ordered badge or event read started a cold worker for concurrent Activity lists.
+      const activity = async () => {
+        const { items: rows } = await items.list(LIST_WORKING)
+        return items.viewRows([rows[0]!.uid], true)
+      }
+      for (const read of [() => items.needsYou(bots, 1234), () => items.latestEventId('bot-1')]) {
+        await Promise.all([read(), activity(), activity()])
+        expect(readerControls.spawned).toBe(0)
+      }
       await items.comment(uid, 'Working', AGENT)
       expect.soft(await counts()).toBe(0)
       await items.set(uid, { status: 'needs_you', comment: 'Review?' }, AGENT)
@@ -347,8 +349,8 @@ describe('BotsDbWorkerClient WAL reader & off-thread botItemCommentMail contract
       const path = join(tempDir('bots-replace-'), 'items.sqlite')
       const { client, readerOps } = createSplitClient()
       const items = client.items(path)
-      await items.add(itemInput('Old'), AGENT)
-      await Promise.all([items.newestNumber(), items.list(LIST_WORKING)])
+      const old = await items.add(itemInput('Old'), AGENT)
+      await Promise.all([items.comment(old.uid, 'Busy', AGENT), items.list(LIST_WORKING)])
       for (const suffix of ['', '-wal', '-shm']) {
         renameSync(`${path}${suffix}`, `${path}.old${suffix}`)
       }
@@ -369,7 +371,8 @@ describe('BotsDbWorkerClient WAL reader & off-thread botItemCommentMail contract
     cleanups.push(() => client.dispose())
     const items = client.items(join(tempDir('bots-spawn-'), 'items.sqlite'))
     const { uid } = await items.add(itemInput('Fallback'), AGENT)
-    const [, listed] = await Promise.all([items.newestNumber(), items.list(LIST_WORKING)])
+    const write = items.comment(uid, 'Busy', AGENT)
+    const [, listed] = await Promise.all([write, items.list(LIST_WORKING)])
     expect(listed.items[0]?.uid).toBe(uid)
     expect(attempts).toBe(1)
   })
@@ -406,44 +409,30 @@ describe('BotsDbWorkerClient WAL reader & off-thread botItemCommentMail contract
 
   it('initializes on the writer and only admits current file-backed stores', async () => {
     const coldPath = join(tempDir('bots-wal-cold-'), 'bot-items.sqlite')
-    {
-      const { client, counts } = createSplitClient()
-      const items = client.items(coldPath)
-      expect((await items.list(LIST_WORKING)).items).toEqual([])
-      expect((await items.list(LIST_WORKING)).items).toEqual([])
-      expect(counts()).toEqual({ writerCalls: 2, readerCalls: 0 })
-    }
-
-    for (const pragma of [
-      'PRAGMA journal_mode = DELETE',
-      `PRAGMA user_version = ${BOT_ITEMS_MIGRATIONS.length - 1}`
-    ]) {
-      const path = join(tempDir('bots-wal-fallback-'), 'bot-items.sqlite')
-      BotItemsStore.open(path).dispose()
-      const raw = new SyncDatabase(path)
-      raw.exec(pragma)
-      raw.close()
-
+    for (const [pragma, migrated] of [
+      [null, false],
+      ['PRAGMA journal_mode = DELETE', true],
+      [`PRAGMA user_version = ${BOT_ITEMS_MIGRATIONS.length - 1}`, true],
+      [`PRAGMA user_version = ${BOT_ITEMS_MIGRATIONS.length + 5}`, false]
+    ] as const) {
+      const path = pragma ? join(tempDir('bots-wal-fallback-'), 'bot-items.sqlite') : coldPath
+      if (pragma) {
+        BotItemsStore.open(path).dispose()
+        const raw = new SyncDatabase(path)
+        raw.exec(pragma)
+        raw.close()
+      }
       const { client, counts } = createSplitClient()
       const items = client.items(path)
-      await items.list(LIST_WORKING)
+      expect((await items.list(LIST_WORKING)).items).toEqual([])
       expect(counts()).toEqual({ writerCalls: 1, readerCalls: 0 })
-      await Promise.all([items.newestNumber(), items.list(LIST_WORKING)])
-      expect(counts()).toEqual({ writerCalls: 2, readerCalls: 1 })
-    }
-
-    const newerPath = join(tempDir('bots-wal-newer-'), 'bot-items.sqlite')
-    {
-      BotItemsStore.open(newerPath).dispose()
-      const raw = new SyncDatabase(newerPath)
-      raw.exec(`PRAGMA user_version = ${BOT_ITEMS_MIGRATIONS.length + 5}`)
-      raw.close()
-
-      const { client, counts } = createSplitClient()
-      const items = client.items(newerPath)
-      await items.list(LIST_WORKING)
-      await Promise.all([items.list(LIST_WORKING), items.list(LIST_WORKING)])
-      expect(counts()).toEqual({ writerCalls: 3, readerCalls: 0 })
+      if (migrated) {
+        await Promise.all([items.add(itemInput('Busy'), AGENT), items.list(LIST_WORKING)])
+        expect(counts()).toEqual({ writerCalls: 2, readerCalls: 1 })
+      } else {
+        await Promise.all([items.list(LIST_WORKING), items.list(LIST_WORKING)])
+        expect(counts()).toEqual({ writerCalls: 3, readerCalls: 0 })
+      }
     }
 
     {
@@ -580,27 +569,28 @@ describe('BotsDbWorkerClient WAL reader & off-thread botItemCommentMail contract
         return new Map()
       })
 
+      const show = () =>
+        ownerShowBotItem(deps, remoteStore, showQuery(uid), {
+          orchestrationDb: () => join(dir, 'orchestration.db'),
+          orchestrationReader: readerClient
+        })
+
       // 1. Common case (no unanswered owner comment): 0 main-thread calls, 0 reader calls.
       const mainPrepare = vi.spyOn(orchDb.db, 'prepare')
-      const noOwner = await ownerShowBotItem(deps, remoteStore, showQuery(uid), {
-        orchestrationDb: () => join(dir, 'orchestration.db'),
-        orchestrationReader: readerClient
-      })
+      const noOwner = await show()
       expect(noOwner.commentMail).toBeUndefined()
       expect(mainPrepare).not.toHaveBeenCalled()
       expect(readerRequests).toBe(0)
 
       // 2. Unanswered owner comment: 0 main-thread calls, 1 indexed worker lookup (unread then read).
       itemsStore.ownerComment(uid, 'Please check this', OWNER)
-      const ownerCommentEventId = botItemEventId(itemsStore.get(uid)!.lastEventId)
-      const mailId = `${BOT_ITEM_MAIL_ID_PREFIX}${ownerCommentEventId}`
+      const eventId = botItemEventId(itemsStore.get(uid)!.lastEventId)
+      const delivery = { eventId, sessionId: 'chat-1' }
+      const mailId = `${BOT_ITEM_MAIL_ID_PREFIX}${eventId}`
       insertMsg.run(mailId, 'orca_session_id:chat-1', bigPayload)
 
       const protoPrepare = vi.spyOn(SyncDatabase.prototype, 'prepare')
-      const unreadResult = await ownerShowBotItem(deps, remoteStore, showQuery(uid), {
-        orchestrationDb: () => join(dir, 'orchestration.db'),
-        orchestrationReader: readerClient
-      })
+      const unreadResult = await show()
       const workerSqls = protoPrepare.mock.calls
         .map(([sql]) => String(sql).trim())
         .filter((sql) => sql.includes('FROM messages'))
@@ -609,10 +599,7 @@ describe('BotsDbWorkerClient WAL reader & off-thread botItemCommentMail contract
       expect(mainPrepare).not.toHaveBeenCalled()
       expect(readerRequests).toBe(1)
       expect(workerSqls).toEqual(['SELECT to_handle, read FROM messages WHERE id = ?'])
-      expect(unreadResult.commentMail).toEqual({
-        eventId: ownerCommentEventId,
-        sessionId: 'chat-1'
-      })
+      expect(unreadResult.commentMail).toEqual(delivery)
 
       const plan = orchDb.db
         .prepare('EXPLAIN QUERY PLAN SELECT to_handle, read FROM messages WHERE id = ?')
@@ -624,25 +611,15 @@ describe('BotsDbWorkerClient WAL reader & off-thread botItemCommentMail contract
       orchDb.db.prepare('UPDATE messages SET read = 1 WHERE id = ?').run(mailId)
       mainPrepare.mockClear()
       readerRequests = 0
-      const readResult = await ownerShowBotItem(deps, remoteStore, showQuery(uid), {
-        orchestrationDb: () => join(dir, 'orchestration.db'),
-        orchestrationReader: readerClient
-      })
+      const readResult = await show()
       expect(mainPrepare).not.toHaveBeenCalled()
       expect(readerRequests).toBe(1)
-      expect(readResult.commentMail).toEqual({
-        eventId: ownerCommentEventId,
-        sessionId: 'chat-1',
-        read: true
-      })
+      expect(readResult.commentMail).toEqual({ ...delivery, read: true })
 
       // 3. Runs in parallel with botItemViewsFromRows (starts before readLinkedWorkers finishes).
       readerRequests = 0
       releaseLinkedWorkers = Promise.withResolvers<void>()
-      const inParallel = ownerShowBotItem(deps, remoteStore, showQuery(uid), {
-        orchestrationDb: () => join(dir, 'orchestration.db'),
-        orchestrationReader: readerClient
-      })
+      const inParallel = show()
       await nextLoopTurn()
       await nextLoopTurn()
       expect(linkedWorkersStarted).toBe(true)
@@ -660,58 +637,40 @@ describe('BotsDbWorkerClient WAL reader & off-thread botItemCommentMail contract
     const { uid } = itemsStore.add(itemInput('Stalled mail item'), AGENT)
     itemsStore.ownerComment(uid, 'Still waiting?', OWNER)
 
-    let aborted = false
+    const orchestrationDb = () => join(dir, 'orchestration.db')
+    let pending: AbortSignal | undefined
     const stalledReader: Pick<OrchestrationReaderClient, 'readFile'> = {
-      readFile: (_conn, _read, _args, signal) =>
-        new Promise((_resolve, reject) => {
-          signal?.addEventListener(
-            'abort',
-            () => {
-              aborted = true
-              reject(new Error('aborted'))
-            },
-            { once: true }
-          )
-        })
+      readFile: (_conn, _read, _args, signal) => {
+        pending = signal
+        return new Promise((_, reject) => signal?.addEventListener('abort', reject, { once: true }))
+      }
     }
     const { deps, remoteStore } = makeShowFixture(itemsStore)
 
     const timersBefore = vi.getTimerCount()
     const shownPromise = ownerShowBotItem(deps, remoteStore, showQuery(uid), {
-      orchestrationDb: () => join(dir, 'orchestration.db'),
+      orchestrationDb,
       orchestrationReader: stalledReader
     })
 
     await vi.advanceTimersByTimeAsync(OWNER_DETAIL_DEADLINE_MS - 1)
-    expect(aborted).toBe(false)
+    expect(pending?.aborted).toBe(false)
     await vi.advanceTimersByTimeAsync(1)
 
     const shown = await shownPromise
-    expect(aborted).toBe(true)
+    expect(pending?.aborted).toBe(true)
     expect(shown.item?.uid).toBe(uid)
     expect(shown.events.length).toBeGreaterThan(0)
     expect(shown.commentMail).toBeUndefined()
     expect(vi.getTimerCount()).toBe(timersBefore)
 
-    const errored = await readBotItemCommentMail(
-      shown.recent,
-      () => join(dir, 'orchestration.db'),
-      OWNER_DETAIL_DEADLINE_MS,
-      {
-        readFile: () => Promise.reject(new Error('sqlite busy'))
-      }
-    )
+    const lookup = (readFile: OrchestrationReaderClient['readFile']) =>
+      readBotItemCommentMail(shown.recent, orchestrationDb, OWNER_DETAIL_DEADLINE_MS, { readFile })
+    const errored = await lookup(() => Promise.reject(new Error('sqlite busy')))
     expect(errored).toBeUndefined()
     expect(vi.getTimerCount()).toBe(timersBefore)
 
-    const hit = await readBotItemCommentMail(
-      shown.recent,
-      () => join(dir, 'orchestration.db'),
-      OWNER_DETAIL_DEADLINE_MS,
-      {
-        readFile: async () => ({ to_handle: 'orca_session_id:chat-1', read: 1 })
-      }
-    )
+    const hit = await lookup(async () => ({ to_handle: 'orca_session_id:chat-1', read: 1 }))
     expect(hit).toEqual({
       eventId: botItemEventId(itemsStore.get(uid)!.lastEventId),
       sessionId: 'chat-1',

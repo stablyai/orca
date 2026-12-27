@@ -5,7 +5,7 @@ import type { Bot } from '../../../shared/bot-types'
 import type { BotNeedsYouCounts } from '../../../shared/bots/core/bot-change-scope'
 import { botItemStaleDays } from '../../../shared/bots/bot-item-groups'
 
-export const BOT_ITEMS_OPS = [
+const BOT_ITEMS_READ_OPS = [
   'get',
   'getStatus',
   'byNumber',
@@ -23,9 +23,6 @@ export const BOT_ITEMS_OPS = [
   'slackIntentsDirtyPage',
   'slackIntentsOpen',
   'slackIntentsForItem',
-  'ackSlackIntent',
-  'retireSlackIntents',
-  'reconcileSlackIntents',
   'linkedDispatchRefs',
   'workingDispatchItemUids',
   'list',
@@ -38,6 +35,20 @@ export const BOT_ITEMS_OPS = [
   'showRows',
   'ownerShowRows',
   'closes',
+  'nextWaitingCheckBackAt',
+  'usageLimitWaitUids',
+  'ownerCommentByRequest',
+  'latestEventId',
+  'owedMail',
+  'owedCommentAttachmentUploads',
+  'commentAttachmentUploads',
+  'prWatchByPr'
+] as const
+
+const BOT_ITEMS_WRITE_OPS = [
+  'ackSlackIntent',
+  'retireSlackIntents',
+  'reconcileSlackIntents',
   'add',
   'set',
   'comment',
@@ -47,27 +58,28 @@ export const BOT_ITEMS_OPS = [
   'linkStartedWorker',
   'usageLimitWait',
   'waitEnded',
-  'nextWaitingCheckBackAt',
   'waitingCheckBacks',
-  'usageLimitWaitUids',
   'orcaComment',
   'ownerComment',
-  'ownerCommentByRequest',
   'ownerStatus',
   'ownerSnooze',
-  'latestEventId',
-  'owedMail',
-  'owedCommentAttachmentUploads',
-  'commentAttachmentUploads',
   'markMailSent',
-  'prWatchByPr',
   'prWatchArm',
   'prWatchUpdate',
   'prWatchMarkTerminal',
   'prWatchSync',
   'prWatchForgetBot',
   'forgetBot'
+] as const
+
+export const BOT_ITEMS_OPS = [
+  ...BOT_ITEMS_READ_OPS,
+  ...BOT_ITEMS_WRITE_OPS
 ] as const satisfies readonly (keyof BotItemsStore)[]
+
+export function isBotItemsWriteOp(op: string): boolean {
+  return BOT_ITEMS_WRITE_OPS.some((entry) => entry === op)
+}
 
 export type BotItemsOp = (typeof BOT_ITEMS_OPS)[number]
 

@@ -15,6 +15,7 @@ import { BotItemError } from '../items/bot-item-error'
 import {
   BOT_ITEMS_OPS,
   isBotItemsReadOnlyOp,
+  isBotItemsWriteOp,
   type BotItemsCallWrap,
   type BotItemsRemote
 } from '../items/bot-items-ops'
@@ -87,7 +88,7 @@ export class BotsDbWorkerClient {
     BotsDbWorkerRequest,
     BotsDbWorkerResponse
   > | null
-  private writerNonDisplayInFlight = 0
+  private writerWriteInFlight = 0
   private readerReady = false
   private readonly writerOpenedInodes = new Map<string, string>()
   private readSlackIntentsEnabled?: () => boolean
@@ -128,19 +129,20 @@ export class BotsDbWorkerClient {
       ...(typeof slackIntentsEnabled === 'boolean' ? { slackIntentsEnabled } : {})
     })
     const display = store === 'items' && isBotItemsReadOnlyOp(op)
+    const writerWrite = store !== 'items' || isBotItemsWriteOp(op)
     const inodeKey = display ? this.writerOpenedInodes.get(path) : undefined
     if (!this.readQueue?.isWarm) {
       this.readerReady = false
     }
-    if (!display) {
-      this.writerNonDisplayInFlight++
+    if (writerWrite) {
+      this.writerWriteInFlight++
     }
     let response: BotsDbWorkerResponse | undefined
     try {
       if (
         this.readQueue &&
         inodeKey &&
-        (this.writerNonDisplayInFlight > 0 || this.queue.isRetiring || this.readerReady)
+        (this.writerWriteInFlight > 0 || this.queue.isRetiring || this.readerReady)
       ) {
         try {
           const read = await this.readQueue.dispatch(
@@ -186,8 +188,8 @@ export class BotsDbWorkerClient {
       }
       throw error instanceof BotItemError ? error : unavailable(message)
     } finally {
-      if (!display) {
-        this.writerNonDisplayInFlight--
+      if (writerWrite) {
+        this.writerWriteInFlight--
       }
     }
     if (response.ok) {
@@ -210,7 +212,7 @@ export class BotsDbWorkerClient {
     inodeKey: string | undefined,
     pending: readonly PendingWaitingAsk[]
   ): void {
-    this.writerNonDisplayInFlight++
+    this.writerWriteInFlight++
     void this.queue
       .dispatch(
         (id) => ({
@@ -225,7 +227,7 @@ export class BotsDbWorkerClient {
       )
       .catch(() => {})
       .finally(() => {
-        this.writerNonDisplayInFlight--
+        this.writerWriteInFlight--
       })
   }
 
