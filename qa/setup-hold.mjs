@@ -58,7 +58,7 @@ const cases = {
     verdict('the second try works: the host is ready', /ready/.test(b.l.at(-1)?.host ?? ''), { firstFailed: a.hit, ready: b.hit, seen: b.l.map((v) => [v.s, v.host]) }); verdict('the second try works: the projects never come online and nothing is saved', flags.every((v) => v.flag === true) && !/qarun/.test(saved(tag)), { flags: [...new Set(flags.map((v) => v.flag))], saved: saved(tag) }) },
   // ready in this run, then its server is gone for good: still offline
   async dropped(tag, w) {
-    if (/kept/.test(inD(D, `ls ${R}`))) mended();     await N.prepare(tag, w); await host(tag, w); await offlineWithUser(tag, paths(w)[0]); const a = await look('at the start', 120000, (v) => /ready/.test(v.host)); if (a.hit === null) throw new Error('SETUP: the host is not ready'); broken(); const b = await look('dropped', 300000, (v) => v.flag !== true); await q.shot('dropped')
+    if (/kept/.test(inD(D, `ls ${R}`))) mended();     await N.prepare(tag, w); await host(tag, w); await N.again('start offline, distro runs, user there', tag, HERE); log('user there ' + J(await presence(true))); const a = await look('at the start', 120000, (v) => /ready/.test(v.host)); if (a.hit === null) throw new Error('SETUP: the host is not ready'); broken(); const b = await look('dropped', 300000, (v) => v.flag !== true); await q.shot('dropped')
     verdict('a host that was ready and dropped: stays offline for 5 min, nothing saved', b.hit === null && b.l.some((v) => !/ready/.test(v.host)) && !/qarun/.test(saved(tag)), { seen: b.l.map((v) => [v.s, v.flag, v.host]), saved: saved(tag) }); mended() },
   // a distro of version 1: offline, the conversion is offered, a click on Move and a restart change nothing
   async wsl1(tag, w) {
