@@ -22,6 +22,7 @@ import {
   telegramUnlinkEdit
 } from './telegram-link-record'
 import * as initialPhoto from './telegram-initial-photo'
+import { applyInitialTelegramText } from './telegram-initial-text'
 import type { TelegramPairingClient, TelegramPairingClientResult } from './telegram-pairing-client'
 
 export { listTelegramCandidatePeople } from './telegram-people-directory'
@@ -152,6 +153,12 @@ async function runPairingPoll(
       finished.bot.telegramBotId,
       session.existedBeforeConnect ?? false
     )
+    if (!session.existedBeforeConnect && !session.replaceTelegramBotId) {
+      const { apiBaseUrl, fetchFn } = p
+      void applyInitialTelegramText(
+        new TelegramBotApiClient({ token: input.token, apiBaseUrl, fetchFn })
+      )
+    }
     return finished
   }
   if (finished.status === 'webhook_conflict') {

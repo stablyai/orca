@@ -104,7 +104,7 @@ export async function createExistingWorktreeWorkerTerminal(args: {
     )
   }
   const list = homeTabListOf(args.person, args.worktreeId, args.runtime.bots.list())
-  const terminal = await args.runtime.createTerminal(`id:${args.worktreeId}`, {
+  const terminal = await args.runtime.parts.launches.createTerminal(`id:${args.worktreeId}`, {
     ...(list !== 'host' ? { holder: list } : {}),
     // Resolve ids through agent config; cursor alone opens the desktop app, its CLI is cursor-agent.
     startupAgent: args.agent,
@@ -220,7 +220,7 @@ export function monitorWorkerSetup(args: {
     return
   }
   // Why: setup is intentionally non-gating, but command completion remains durable evidence.
-  void args.runtime
+  void args.runtime.parts.workspaceCreation
     .waitForSetupTerminalCompletion(setupTerminal.id)
     .then((completion) => {
       const setupState = completion.exitCode === 0 ? 'succeeded' : 'failed'

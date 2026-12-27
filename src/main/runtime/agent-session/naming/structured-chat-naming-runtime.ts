@@ -210,7 +210,7 @@ export function structuredChatNamingDeps(
       const result = await generateConversationNameFromContext(
         { firstPrompt },
         settings.params,
-        target,
+        { ...target, laneId: record.sessionId },
         shouldExecute
       )
       if (result.success) {

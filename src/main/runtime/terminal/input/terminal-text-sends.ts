@@ -71,7 +71,7 @@ export class TerminalTextSends {
       payload,
       this.withInputGuards(
         {
-          ...options,
+          ...(options.finishOnceTyping ? { ...options, signal: undefined } : options),
           afterWrite: async (id, data) => {
             written += Buffer.byteLength(data, 'utf8')
             await options.afterWrite?.(id, data)

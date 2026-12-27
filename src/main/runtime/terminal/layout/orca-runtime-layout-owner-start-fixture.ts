@@ -31,7 +31,7 @@ export class ProvisioningRuntime extends OrcaRuntimeService {
   }
   /** The host window closed and the runtime fell back to serving without one. */
   closeHostWindow() {
-    this.graphLifecycle.headlessFallback.restore()
+    this.parts.graph.graphLifecycle.headlessFallback.restore()
   }
   writesMainRowsOf(worktreeId: string) {
     return this.parts.tabs.mainWritesSessionRows(worktreeId)
@@ -178,11 +178,11 @@ export async function setupTerminals(
       return { id, path, connectionId: null, repo: REPO, folderWorkspace: null }
     })
   })
-  const terminals: Awaited<ReturnType<typeof runtime.createTerminal>>[] = []
+  const terminals: Awaited<ReturnType<typeof runtime.parts.launches.createTerminal>>[] = []
   const worktreeOfTab = new Map<string, string>()
   for (const id of worktreeIds) {
     for (let index = 0; index < count; index += 1) {
-      const terminal = await runtime.createTerminal(`id:${id}`, {})
+      const terminal = await runtime.parts.launches.createTerminal(`id:${id}`, {})
       terminals.push(terminal)
       worktreeOfTab.set(terminal.tabId!, id)
     }
@@ -196,7 +196,7 @@ export async function setupTerminals(
   }
   // The desktop window shows each of `tabIds` in its worktree (the user clicked it).
   const showInWindow = async (...tabIds: string[]) => {
-    runtime.attachWindow(1)
+    runtime.parts.graph.attachWindow(1)
     const views = tabIds.map((tabId) => {
       const id = worktreeOfTab.get(tabId)!
       const group = groupOf(id)
@@ -210,7 +210,7 @@ export async function setupTerminals(
         }
       ]
     })
-    await runtime.syncWindowGraph(1, {
+    await runtime.parts.graph.syncWindowGraph(1, {
       tabs: [],
       leaves: [],
       viewByWorkspace: Object.fromEntries(views)
