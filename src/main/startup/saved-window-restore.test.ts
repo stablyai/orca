@@ -2,7 +2,7 @@ import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { expect, it, vi } from 'vitest'
-import { WSL_MOVE_CUTOVER_PHASES } from '../../shared/wsl-move/wsl-move-cutover'
+import { WSL_MOVE_CUTOVER_PHASES } from '#shared/wsl-move/wsl-move-cutover'
 import { wslMoveCutoverFixture } from '../persistence/__fixtures__/wsl-mover/wsl-move-cutover-fixture'
 import { writeWslMoveCutover } from '../persistence/moving-wsl-projects/cutover-recovery/wsl-move-cutover-journal'
 
