@@ -1076,7 +1076,13 @@
       "waitingTitle": "Nicht gespeicherter Text aus {{project}} wartet auf {{host}}",
       "opensWhenBack": "Er wird automatisch geöffnet, sobald {{host}} wieder da ist.",
       "openHere": "Hier öffnen",
-      "openHereFailed": "Einige Dateien konnten hier nicht geöffnet werden. Der Text bleibt erhalten."
+      "openHereFailed": "Einige Dateien konnten hier nicht geöffnet werden. Der Text bleibt erhalten.",
+      "keptTitle": "{{workspace}} wird gerade nicht aufgelistet",
+      "keptUntilListed": "Dein nicht gespeicherter Text in {{files}} bleibt erhalten und ist wieder da, sobald der Arbeitsbereich wieder aufgelistet wird.",
+      "onlyInWindow": "Kopiere deinen nicht gespeicherten Text in {{files}}, bevor du dieses Fenster schließt",
+      "copyText": "Text kopieren",
+      "copied": "Kopiert",
+      "copyFailed": "Der Text konnte nicht kopiert werden"
     },
     "richMarkdown": {
       "tooLarge": "Die Datei überschreitet die Grenze von {{limit}} für die visuelle Bearbeitung. Stattdessen wird der Quelltextmodus angezeigt.",
@@ -4393,7 +4399,7 @@
         "wslDefault": "WSL-Standard"
       },
       "sidebarWorktreeActivation": {
-        "wakeEphemeralVmFailed": "Arbeitsbereich mit temporärer VM konnte nicht aufgeweckt werden"
+        "wakeEphemeralVmFailed": "VM konnte nicht aufgeweckt werden"
       },
       "ephemeralVmWorkspaceTarget": {
         "projectRootRegistrationFailed": "Das vom Rezept erstellte Projektstammverzeichnis konnte nicht in der Laufzeitumgebung registriert werden.",
@@ -16035,6 +16041,7 @@
           "unsavedEditsAfterRestart": "Deine nicht gespeicherten Änderungen in den verschobenen Projekten erscheinen nach einem Neustart von Orca.",
           "launchSessionEnded": "Terminals auf diesem Mac haben möglicherweise den Zugriff auf das lokale Netzwerk verloren, weil die SSH-Sitzung beendet wurde, die den Orca-Server dieses Hosts gestartet hat. Den Orca-Server neu starten, um den Zugriff wiederherzustellen.",
           "behindRolledBack": "Führt eine ältere Version des Orca-Servers als diese App aus; das letzte Update wurde zurückgesetzt. Über „Server aktualisieren“ erneut versuchen.",
+          "behindStartFailed": "Führt eine ältere Version des Orca-Servers als diese App aus; die neue konnte zweimal nicht starten. Über „Server aktualisieren“ erneut versuchen.",
           "behindNoTemplate": "Führt eine Version des Orca-Servers aus, die diese App nicht aktualisieren kann; dieser Build enthält keinen Server für diesen Host.",
           "behindMigrating": "Führt den Orca-Server aus, der nach Abschluss der Projektverschiebung aktualisiert wird.",
           "behindCheckFailed": "Führt den Orca-Server aus; Orca konnte nicht prüfen, ob seine Version älter als die dieser App ist.",
@@ -16550,7 +16557,8 @@
           "installs": "Installationen",
           "hashCopied": "Inhalts-Hash kopiert",
           "hashCopyFailed": "Der Hash konnte nicht kopiert werden.",
-          "readme": "README auf {{value0}} lesen"
+          "readme": "README auf {{value0}} lesen",
+          "webPage": "Auf orca.dev ansehen"
         },
         "PluginDetailPage": {
           "back": "Plugins",
@@ -23595,7 +23603,7 @@
         "changedInChat": "In diesem Chat geändert · {{when}}",
         "changedAt": "Geändert · {{when}}",
         "automaticSwitchMoved": "Gewechselt zu {{account}}",
-        "automaticSwitchOnwardMoved": "{{from}} ist nicht angemeldet. Gewechselt zu {{to}}",
+        "automaticSwitchOnwardMoved": "{{from}} ist abgemeldet. Gewechselt zu {{to}}",
         "permissionNextMessage": "{{mode}} gilt ab deiner nächsten Nachricht. Stoppe diese Antwort, um den Modus sofort anzuwenden.",
         "permissionOwnNextMessage": "Die Einstellungen von {{agent}} gelten ab deiner nächsten Nachricht. Stoppe diese Antwort, um sie sofort anzuwenden.",
         "codexModelRerouted": "Codex hat das Modell gewechselt: {{from}} → {{to}}."
@@ -24025,6 +24033,7 @@
         "copied": "Kopiert",
         "copy": "Nachricht kopieren"
       },
+      "scrollMessageToTop": "Diese Nachricht ganz nach oben scrollen",
       "loadingEarlier": "Wird geladen…",
       "loadEarlier": "Frühere Nachrichten laden",
       "loadEarlierFailed": "Frühere Nachrichten konnten nicht geladen werden.",
@@ -25155,10 +25164,10 @@
         "signedInNextAccount": "Angemeldet. Deine nächste Nachricht verwendet das Konto „{{nextAccount}}“.",
         "notSent": "Nicht gesendet: {{agent}} ist nicht angemeldet.",
         "notSignedIn": "{{agent}} ist nicht angemeldet.",
-        "notSignedInOnAccount": "{{agent}} ist nicht mit dem Konto „{{account}}“ angemeldet.",
-        "notSignedInNextAccount": "{{agent}} ist nicht mit dem Konto „{{account}}“ angemeldet. Deine nächste Nachricht verwendet das Konto „{{nextAccount}}“.",
+        "notSignedInOnAccount": "{{account}} ist abgemeldet.",
+        "notSignedInNextAccount": "{{account}} ist abgemeldet. Deine nächste Nachricht verwendet das Konto „{{nextAccount}}“.",
         "notSignedInOnHost": "{{agent}} ist auf {{host}} nicht angemeldet.",
-        "switchedAccountNotSignedIn": "Orca hat diesen Chat auf das Konto „{{account}}“ umgestellt. Das Konto ist nicht angemeldet.",
+        "switchedAccountNotSignedIn": "Orca hat diesen Chat auf das Konto „{{account}}“ umgestellt. Das Konto ist abgemeldet.",
         "opensAntigravitySettings": "Öffnet Einstellungen → Konten bei KI-Anbietern → Antigravity",
         "signIn": "Anmelden",
         "signsInClaudeAccount": "Meldet dieses Claude-Konto an",
@@ -25528,16 +25537,14 @@
         "replyingToYouName": "Antwort auf <name>deine Nachricht</name>"
       },
       "notes": {
-        "add": "Hinzufügen",
-        "addNote": "Notiz hinzufügen",
+        "saveNote": "Notiz speichern",
+        "keep": "Behalten",
+        "discardAll": "Notizen verwerfen?",
         "annotate": "Kommentieren",
         "annotateUnavailable": "Auf diesem Bild können keine Notizen gezeichnet werden.",
         "atTime": "bei {{time}}",
-        "copyToRecover": "Kopiere die Notizen, füge sie an einem sicheren Ort ein und wähle dann zum Schließen „Verwerfen“.",
         "captureFailed": "Dieses Bild konnte nicht erfasst werden. Setze die Markierung erneut.",
-        "clear": "Leeren",
         "close": "Schließen",
-        "closeEditor": "Editor schließen",
         "copied": "Als PNG kopiert",
         "copy": "Bild kopieren",
         "discard": "Verwerfen",
@@ -25545,8 +25552,6 @@
         "done": "Fertig",
         "download": "Herunterladen",
         "editNote": "Notiz {{number}} bearbeiten: {{text}}",
-        "emptyBox": "Ziehen, um einen Bereich zu markieren",
-        "emptyPin": "Klicken, um eine Stelle zu markieren",
         "fit": "Einpassen",
         "frameLimit": "Höchstens 8 Videobilder pro Nachricht. Schließe zuerst, um diese Notizen hinzuzufügen, oder füge die Notiz zu einem Zeitpunkt hinzu, der schon Notizen hat.",
         "hide": "Notizen ausblenden",
@@ -25557,12 +25562,9 @@
         "markUnadded": "Notiz {{number}}, noch nicht hinzugefügt",
         "mediaLabel": "Medium. Klicke, um eine Stelle zu markieren, oder ziehe, um einen Bereich zu umrahmen; Enter markiert die Mitte.",
         "newNote": "Neue Notiz",
-        "notAdded": "Notiz {{number}} ist noch nicht hinzugefügt.",
-        "notSaved": "Deine Änderung an Notiz {{number}} ist nicht gespeichert.",
         "noteNumber": "Notiz {{number}}",
         "placeholder": "Notiz hinzufügen",
         "play": "Abspielen",
-        "remove": "Entfernen",
         "removeNote": "Notiz {{number}} entfernen",
         "removed_one": "{{count}} entfernt",
         "removed_other": "{{count}} entfernt",
@@ -25592,9 +25594,7 @@
         "backToChat": "Zurück zum Chat",
         "saveAndReturn": "Speichern und zum Chat",
         "unsavedChanges": "Ungespeicherte Änderungen",
-        "draftOnly": "Notizen werden im Entwurf gespeichert. Es wird nichts gesendet.",
         "savedToDraft": "Videonotizen im Entwurf gespeichert",
-        "closeAdds": "Wird beim Schließen zu deiner Nachricht hinzugefügt",
         "closeAndAdd": "Schließen und Notizen zur Nachricht hinzufügen",
         "openInEditor": "Im Editor öffnen",
         "pause": "Pause",
@@ -28111,6 +28111,21 @@
     }
   },
   "aiVault": {
+    "sessionType": "Sitzungstyp",
+    "allSessions": "Alle Sitzungen",
+    "mainSessions": "Hauptsitzungen",
+    "subagentSessions": "Unteragenten",
+    "childSessions_one": "{{count}} untergeordnete Sitzung",
+    "childSessions_other": "{{count}} untergeordnete Sitzungen",
+    "currentWorkspaceHint": "(aktuell)",
+    "taskAssigned": "Aufgabe zugewiesen",
+    "prompt": "Prompt",
+    "noMainSessions": "Keine Hauptsitzungen in dieser Liste",
+    "noSubagents": "Keine Unteragenten in dieser Liste",
+    "showAllSessions": "Alle Sitzungen anzeigen",
+    "includesOrcaWorkers": "Enthält Orca-Worker",
+    "orcaWorker": "Orca-Worker",
+    "codexSubagent": "Unteragent",
     "antigravityReferenceDescription": "Setzt die Unterhaltung in einer neuen Antigravity-CLI-Unterhaltung mit diesem Transkript als Referenz fort.",
     "searchHitSourceHost": "Auf {{value0}} gefunden",
     "messageCount_one": "{{count}} Nachricht",
@@ -28780,8 +28795,8 @@
       "notSignedIn": "Das Kontingent von {{agent}} ist erschöpft. Deine anderen Konten müssen erneut angemeldet werden, bevor Orca wechseln kann.",
       "couldNotCheck": "Die anderen {{agent}}-Konten konnten nicht geprüft werden. Dieser Chat bleibt daher beim aktuellen Konto.",
       "historyCannotMove": "Das Kontingent von {{agent}} ist erschöpft, aber dieser Chat kann nicht auf einem anderen Konto fortgesetzt werden. Starte einen neuen Chat, um eines zu nutzen.",
-      "onwardMoved": "Bei {{from}} bist du nicht angemeldet. Zu {{to}} gewechselt.",
-      "onwardStopped": "Bei {{from}} bist du nicht angemeldet, und kein anderes {{agent}}-Konto ist bereit. Melde dich bei {{from}} an, um fortzufahren.",
+      "onwardMoved": "{{from}} ist abgemeldet. Zu {{to}} gewechselt.",
+      "onwardStopped": "{{from}} ist abgemeldet, und kein anderes {{agent}}-Konto ist bereit. Melde dich bei {{from}} an, um fortzufahren.",
       "staysOnProfile": "Dieser Chat bleibt bei {{from}}. Neue Chats verwenden {{to}}."
     },
     "automaticSwitch": {
@@ -31848,6 +31863,15 @@
       "handOver": "Übergeben",
       "menu": "An Bot übergeben…"
     },
+    "sendTask": {
+      "menu": "An Bot senden…",
+      "title": "In einem neuen Chat an Bot senden",
+      "note": "Was soll er tun?",
+      "send": "Senden",
+      "moreWorkspaceActions": "Weitere Aktionen für den Arbeitsbereich",
+      "notSent": "Das konnte nicht an {{bot}} gesendet werden. Versuche es erneut.",
+      "unavailable": "{{bot}} kann das gerade nicht übernehmen. Wähle einen anderen Bot."
+    },
     "palette": {
       "description": "Bots, Chats, Terminals, Arbeitsbereiche, Aufgaben, Einstellungen und Aktionen suchen",
       "scopedPlaceholder": "Bots suchen…",
@@ -33888,7 +33912,6 @@
       "whoAnswers": "Wer standardmäßig antwortet",
       "peerAsked": "{{from}} hat {{to}} gefragt",
       "peerTold": "{{from}} hat {{to}} Bescheid gegeben",
-      "peerFollowedUp": "{{bot}} hat nachgehakt",
       "peerReadItems": "{{bot}} hat ein Update zu seinen Elementen gelesen",
       "handoffsPaused": "Nach {{count}} Übergaben pausiert. Antworte, um fortzufahren.",
       "peerReplyRead": "{{reader}} hat die Antwort von {{peer}} gelesen",

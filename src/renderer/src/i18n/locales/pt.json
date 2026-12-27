@@ -469,7 +469,13 @@
       "waitingTitle": "Há texto não salvo de {{project}} aguardando {{host}}",
       "opensWhenBack": "Ele será aberto automaticamente quando {{host}} voltar.",
       "openHere": "Abrir aqui",
-      "openHereFailed": "Não foi possível abrir alguns arquivos aqui. O texto continua guardado."
+      "openHereFailed": "Não foi possível abrir alguns arquivos aqui. O texto continua guardado.",
+      "keptTitle": "{{workspace}} não está na lista no momento",
+      "keptUntilListed": "Seu texto não salvo em {{files}} foi mantido e voltará quando ele aparecer na lista novamente.",
+      "onlyInWindow": "Copie seu texto não salvo em {{files}} antes de fechar esta janela",
+      "copyText": "Copiar texto",
+      "copied": "Copiado",
+      "copyFailed": "Não foi possível copiar o texto"
     },
     "richMarkdown": {
       "tooLarge": "O arquivo é maior que o limite de {{limit}} para edição avançada. Exibindo o modo de código-fonte.",
@@ -5626,7 +5632,7 @@
         "wslDefault": "Padrão do WSL"
       },
       "sidebarWorktreeActivation": {
-        "wakeEphemeralVmFailed": "Falha ao ativar o espaço de trabalho de VM efêmera"
+        "wakeEphemeralVmFailed": "Falha ao despertar a VM"
       },
       "ephemeralVmWorkspaceTarget": {
         "projectRootRegistrationFailed": "Falha ao registrar no runtime a raiz do projeto criada pela receita.",
@@ -12396,6 +12402,7 @@
           "linkedProjectsNoAutomations": "O servidor Orca deste host já tinha {{paths}}, então este computador agora usa a cópia do servidor. As abas deste computador nesse host não foram movidas, e os worktrees que ele criou lá aparecem como worktrees externos.",
           "launchSessionEnded": "Os terminais neste Mac podem ter perdido o acesso à rede local porque a sessão SSH que iniciou o servidor Orca deste host foi encerrada. Reinicie o servidor Orca para restaurá-lo.",
           "behindRolledBack": "Executa uma versão do servidor Orca anterior à deste aplicativo; a última atualização foi revertida. Use Atualizar servidor para tentar novamente.",
+          "behindStartFailed": "Executa uma versão do servidor Orca anterior à deste aplicativo; a nova falhou ao iniciar duas vezes. Use Atualizar servidor para tentar novamente.",
           "behindNoTemplate": "Executa uma versão do servidor Orca que este aplicativo não consegue atualizar; esta compilação não tem um servidor para este host.",
           "behindMigrating": "Executa o servidor Orca, que será atualizado após a movimentação dos projetos terminar.",
           "behindCheckFailed": "Executa o servidor Orca; o Orca não conseguiu verificar se a versão está desatualizada em relação a este aplicativo.",
@@ -13097,7 +13104,8 @@
           "installs": "Instalações",
           "hashCopied": "Hash de conteúdo copiado",
           "hashCopyFailed": "Não foi possível copiar o hash.",
-          "readme": "Ler o README no {{value0}}"
+          "readme": "Ler o README no {{value0}}",
+          "webPage": "Ver no orca.dev"
         },
         "PluginFilterPopover": {
           "kind": "Categoria",
@@ -15902,7 +15910,7 @@
           }
         },
         "WorktreeCardPorts": {
-          "3240f320d7": "Portas em Tempo Real",
+          "3240f320d7": "Portas em tempo real",
           "2f854442ff": "Parar Processo",
           "c8067a829a": "Copiar {{value0}}",
           "33bc7d7495": "Abrir no Navegador",
@@ -24498,7 +24506,7 @@
         "changedInChat": "Alterado neste chat · {{when}}",
         "changedAt": "Alterado · {{when}}",
         "automaticSwitchMoved": "Alternado para {{account}}",
-        "automaticSwitchOnwardMoved": "{{from}} não está conectado. Alternado para {{to}}",
+        "automaticSwitchOnwardMoved": "{{from}} está desconectado. Alternado para {{to}}",
         "permissionNextMessage": "{{mode}} se aplica a partir da sua próxima mensagem. Interrompa esta resposta para aplicar agora.",
         "permissionOwnNextMessage": "As configurações de {{agent}} se aplicam a partir da sua próxima mensagem. Interrompa esta resposta para aplicá-las agora.",
         "codexModelRerouted": "O Codex trocou de modelo: {{from}} → {{to}}."
@@ -24930,6 +24938,7 @@
         "copied": "Copiado",
         "copy": "Copiar mensagem"
       },
+      "scrollMessageToTop": "Rolar esta mensagem para o topo",
       "loadingEarlier": "Carregando…",
       "loadEarlier": "Carregar mensagens anteriores",
       "loadEarlierFailed": "Não foi possível carregar as mensagens anteriores.",
@@ -26242,9 +26251,10 @@
         "signedIn": "Login feito. Envie novamente.",
         "notSent": "Não enviada: o {{agent}} não está conectado à conta.",
         "notSignedIn": "O {{agent}} não está conectado à conta.",
-        "notSignedInOnAccount": "O {{agent}} não está conectado à conta “{{account}}”.",
+        "notSignedInOnAccount": "{{account}} está desconectado.",
+        "notSignedInNextAccount": "{{account}} está desconectado. Sua próxima mensagem usará a conta {{nextAccount}}.",
         "notSignedInOnHost": "O {{agent}} não está conectado em {{host}}.",
-        "switchedAccountNotSignedIn": "O Orca mudou a conta deste chat para “{{account}}”, que não está conectada.",
+        "switchedAccountNotSignedIn": "O Orca mudou a conta deste chat para “{{account}}”, que está desconectada.",
         "opensAntigravitySettings": "Abre Configurações → Contas → Antigravity",
         "signIn": "Entrar",
         "signsInClaudeAccount": "Faz login nesta conta do Claude",
@@ -26700,16 +26710,14 @@
       },
       "tookOver": "Assumiu {{workspace}}",
       "notes": {
-        "add": "Adicionar",
-        "addNote": "Adicionar nota",
+        "saveNote": "Salvar nota",
+        "keep": "Manter",
+        "discardAll": "Descartar suas notas?",
         "annotate": "Anotar",
         "annotateUnavailable": "Não é possível desenhar notas nesta imagem.",
         "atTime": "em {{time}}",
-        "copyToRecover": "Copie as notas, cole-as em um local seguro e selecione “Descartar” para fechar.",
         "captureFailed": "Não foi possível capturar este quadro. Marque de novo para tentar outra vez.",
-        "clear": "Limpar",
         "close": "Fechar",
-        "closeEditor": "Fechar editor",
         "copied": "Copiada como PNG",
         "copy": "Copiar imagem",
         "discard": "Descartar",
@@ -26717,8 +26725,6 @@
         "done": "Concluído",
         "download": "Baixar",
         "editNote": "Editar nota {{number}}: {{text}}",
-        "emptyBox": "Arraste para enquadrar uma área",
-        "emptyPin": "Clique para marcar um ponto",
         "fit": "Ajustar",
         "frameLimit": "Até 8 quadros de vídeo por mensagem. Feche primeiro para adicionar estas notas ou adicione esta nota em um momento que já tenha notas.",
         "hide": "Ocultar notas",
@@ -26729,12 +26735,9 @@
         "markUnadded": "Nota {{number}}, ainda não adicionada",
         "mediaLabel": "Mídia. Clique para marcar um ponto ou arraste para enquadrar uma área; Enter marca o centro.",
         "newNote": "Nova nota",
-        "notAdded": "A nota {{number}} ainda não foi adicionada.",
-        "notSaved": "Sua alteração na nota {{number}} não foi salva.",
         "noteNumber": "Nota {{number}}",
         "placeholder": "Adicione uma nota",
         "play": "Reproduzir",
-        "remove": "Remover",
         "removeNote": "Remover nota {{number}}",
         "removed_many": "{{count}} removidas",
         "removed_one": "{{count}} removida",
@@ -26766,9 +26769,7 @@
         "backToChat": "Voltar ao chat",
         "saveAndReturn": "Salvar e voltar ao chat",
         "unsavedChanges": "Alterações não salvas",
-        "draftOnly": "As notas vão para o rascunho. Nada será enviado.",
         "savedToDraft": "Notas do vídeo salvas no rascunho",
-        "closeAdds": "Adicionadas à sua mensagem ao fechar",
         "closeAndAdd": "Fechar e adicionar as notas à mensagem",
         "openInEditor": "Abrir no editor",
         "pause": "Pausar",
@@ -29173,8 +29174,8 @@
       "notSignedIn": "{{agent}} ficou sem uso disponível. Suas outras contas precisam fazer login novamente antes que o Orca possa alternar.",
       "couldNotCheck": "Não foi possível verificar as outras contas de {{agent}}, então este chat permanece nesta conta.",
       "historyCannotMove": "{{agent}} ficou sem uso disponível, mas este chat não pode continuar em outra conta. Inicie um novo chat para usar outra conta.",
-      "onwardMoved": "{{from}} não está conectado. Alternado para {{to}}.",
-      "onwardStopped": "{{from}} não está conectado e nenhuma outra conta de {{agent}} está pronta. Entre em {{from}} para continuar.",
+      "onwardMoved": "{{from}} está desconectado. Alternado para {{to}}.",
+      "onwardStopped": "{{from}} está desconectado e nenhuma outra conta de {{agent}} está pronta. Entre em {{from}} para continuar.",
       "staysOnProfile": "Este chat permanece em {{from}}. Novos chats usam {{to}}."
     },
     "automaticSwitch": {
@@ -33951,7 +33952,6 @@
       "whoAnswers": "Quem responde por padrão",
       "peerAsked": "{{from}} perguntou a {{to}}",
       "peerTold": "{{from}} disse a {{to}}",
-      "peerFollowedUp": "{{bot}} deu seguimento",
       "peerReplyRead": "{{reader}} leu a resposta de {{peer}}",
       "deleteTitle": "Excluir {{name}}?",
       "deleteDescription": "Os bots dele não são excluídos.",
@@ -35333,6 +35333,15 @@
       "moveTo": "Mover para {{bot}}",
       "handOver": "Passar adiante",
       "menu": "Passar para bot…"
+    },
+    "sendTask": {
+      "menu": "Enviar para um bot…",
+      "title": "Enviar para um bot em um novo chat",
+      "note": "O que ele deve fazer?",
+      "send": "Enviar",
+      "moreWorkspaceActions": "Mais ações do espaço de trabalho",
+      "notSent": "Não foi possível enviar isso para {{bot}}. Tente novamente.",
+      "unavailable": "{{bot}} não pode assumir isso agora. Escolha outro bot."
     },
     "settingsPage": {
       "paused": "Pausado",
@@ -37203,5 +37212,111 @@
   "resetUndo": {
     "message": "{{setting}}: valor padrão restaurado",
     "undo": "Desfazer"
+  },
+  "wslDriveWorktreeMove": {
+    "filesAndMore": "{{names}} e mais {{more}}",
+    "card": {
+      "text": "{{count}} espaços de trabalho deste projeto estão dentro de {{distro}}, onde o Git para Windows não consegue usá-los. O Orca pode recriá-los na sua unidade do Windows e mudar este projeto para o Git para Windows. As pastas antigas continuam no disco; o Orca não exclui nada nelas.",
+      "togetherOnly": "Todos precisam se mover juntos, e estes ainda não podem:",
+      "move": "Mover para o Windows…",
+      "checkAgain": "Verificar novamente",
+      "distroStopped": "{{distro}} não está em execução, então o Orca não consegue verificar os espaços de trabalho deste projeto que estão nela.",
+      "distroUnknown": "O Orca não consegue dizer se {{distro}} está em execução, então não verificou os espaços de trabalho deste projeto que estão nela.",
+      "recordsUnreadable": "O Orca não conseguiu ler os registros de worktrees deste repositório, então não consegue mover nada.",
+      "text_one": "Um espaço de trabalho deste projeto está dentro de {{distro}}, onde o Git para Windows não consegue usá-lo. O Orca pode recriá-lo na sua unidade do Windows e mudar este projeto para o Git para Windows. A pasta antiga continua no disco; o Orca não exclui nada nela.",
+      "text_other": "{{count}} espaços de trabalho deste projeto estão dentro de {{distro}}, onde o Git para Windows não consegue usá-los. O Orca pode recriá-los na sua unidade do Windows e mudar este projeto para o Git para Windows. As pastas antigas continuam no disco; o Orca não exclui nada nelas.",
+      "text_many": "{{count}} espaços de trabalho deste projeto estão dentro de {{distro}}, onde o Git para Windows não consegue usá-los. O Orca pode recriá-los na sua unidade do Windows e mudar este projeto para o Git para Windows. As pastas antigas continuam no disco; o Orca não exclui nada nelas.",
+      "notYet": "Ainda não dá para mover:",
+      "gitTooOld": "Este projeto tem espaços de trabalho dentro da distro WSL. Para movê-los para a sua unidade do Windows, o Orca precisa do Git para Windows 2.33 ou posterior, e este computador tem a versão {{version}}. Atualize o Git para Windows e verifique novamente."
+    },
+    "failed": "O Orca não conseguiu mover estes espaços de trabalho.",
+    "confirm": {
+      "title": "Mover {{count}} espaços de trabalho para o Windows?",
+      "what": "O Orca recria estes espaços de trabalho nas pastas novas, muda este projeto para o Git para Windows e então reinicia.",
+      "noBranch": "Sem branch, em {{commit}}",
+      "from": "De: {{path}}",
+      "to": "Para: {{path}}",
+      "ignoredFiles": "Estes arquivos ignorados não são copiados e existem apenas na pasta antiga:",
+      "together": "Eles se movem juntos: se um não puder ser recriado, todos voltam às pastas antigas e o projeto continua no Git do WSL.",
+      "oldFolders": "As pastas antigas continuam em {{distro}}, e o Orca não exclui nada nelas. As branches então ficam apenas nas pastas novas.",
+      "terminals": "Os terminais destes espaços de trabalho são fechados e tudo o que estiver rodando neles para. As abas deles reabrem nas pastas novas.",
+      "wslGit": "O Git nos terminais do WSL não consegue usar as pastas novas.",
+      "nested": "Estes checkouts estão dentro de uma pasta antiga e ficam lá: {{paths}}",
+      "closedChats": "{{count}} chats fechados continuam no histórico, mas talvez você não consiga continuá-los na nova pasta: {{names}}",
+      "chatsUnreadable": "O Orca não conseguiu ler todos os chats salvos. Chats fechados continuam no histórico, mas talvez você não consiga continuá-los na nova pasta.",
+      "unsettled": "O Git parou no meio do caminho. O Orca reinicia e então conclui a movimentação ou devolve todos os espaços de trabalho para o lugar.",
+      "move": "Mover e reiniciar",
+      "moving": "Movendo…",
+      "restarting": "Reiniciando…",
+      "title_one": "Mover um espaço de trabalho para o Windows?",
+      "title_other": "Mover {{count}} espaços de trabalho para o Windows?",
+      "title_many": "Mover {{count}} espaços de trabalho para o Windows?",
+      "closedChats_one": "Um chat fechado continua no histórico, mas talvez você não consiga continuá-lo na nova pasta: {{names}}",
+      "closedChats_other": "{{count}} chats fechados continuam no histórico, mas talvez você não consiga continuá-los na nova pasta: {{names}}",
+      "closedChats_many": "{{count}} chats fechados continuam no histórico, mas talvez você não consiga continuá-los na nova pasta: {{names}}"
+    },
+    "notice": {
+      "copied": "Caminho copiado",
+      "copyFailed": "Não foi possível copiar o caminho",
+      "moved": "{{count}} espaços de trabalho agora estão na sua unidade do Windows, e este projeto usa o Git para Windows.",
+      "oldFolders": "As pastas antigas continuam em {{distro}}. As branches agora ficam apenas nas pastas novas.",
+      "ignoredFilesEnv": "Alguns arquivos ignorados existem apenas nas pastas antigas. Copie os que você precisa, como .env.",
+      "ignoredFiles": "Alguns arquivos ignorados existem apenas nas pastas antigas. Copie os que você precisa.",
+      "onlyThere": "Apenas na pasta antiga:",
+      "copyOldPath": "Copiar caminho antigo",
+      "dismiss": "Descartar",
+      "moved_one": "Um espaço de trabalho agora está na sua unidade do Windows, e este projeto usa o Git para Windows.",
+      "moved_other": "{{count}} espaços de trabalho agora estão na sua unidade do Windows, e este projeto usa o Git para Windows.",
+      "moved_many": "{{count}} espaços de trabalho agora estão na sua unidade do Windows, e este projeto usa o Git para Windows."
+    },
+    "blocker": {
+      "uncommittedChanges": "Tem alterações sem commit. Faça commit ou stash delas primeiro.",
+      "operationInProgress": "Há uma operação {{operation}} em andamento. Termine-a ou cancele-a primeiro.",
+      "hiddenChanges": "O Git está configurado para ignorar alterações em {{path}}, então o Orca não consegue saber se ele mudou.",
+      "unsavedCommits": "O último commit dele não está em nenhuma branch. Crie uma branch para ele primeiro.",
+      "noCommit": "Ainda não tem nenhum commit.",
+      "locked": "Bloqueado com git worktree lock. Desbloqueie primeiro.",
+      "worktreeInside": "Outro espaço de trabalho está dentro da pasta dele: {{path}}.",
+      "folderMissing": "A pasta dele não existe mais.",
+      "folderUnreadable": "O Orca não conseguiu ler a pasta dele.",
+      "otherRepo": "A pasta dele pertence a outro repositório.",
+      "submodules": "Usa submódulos, que o Orca ainda não consegue mover. Remova este espaço de trabalho para continuar.",
+      "lfs": "Usa Git LFS, que o Orca ainda não consegue mover. Remova este espaço de trabalho para continuar.",
+      "contentFilter": "Usa um filtro de conteúdo do Git, que o Orca ainda não consegue mover. Remova este espaço de trabalho para continuar.",
+      "sparseCheckout": "Usa sparse checkout, que o Orca ainda não consegue mover. Remova este espaço de trabalho para continuar.",
+      "worktreeConfig": "Tem configurações próprias do Git, que o Orca ainda não consegue mover. Remova este espaço de trabalho para continuar.",
+      "nameNotAllowed": "O Windows não permite este nome de arquivo: {{path}}.",
+      "namesDifferByCase": "O Windows não consegue manter os dois: {{first}} e {{second}} só diferem em maiúsculas e minúsculas.",
+      "symlinks": "O Git para Windows não consegue criar links simbólicos neste computador: {{path}}.",
+      "executableFile": "{{path}} está marcado como executável. O Windows não consegue manter isso, então o Git o mostraria como alterado. Para movê-lo mesmo assim, desative core.fileMode neste repositório e verifique novamente.",
+      "pathTooLong": "O novo caminho ficaria longo demais para o Windows: {{path}}.",
+      "targetNotOnDrive": "Os novos espaços de trabalho deste projeto não vão para uma unidade do Windows. Altere a pasta nas configurações do projeto primeiro.",
+      "noFreeFolder": "O Orca não encontrou nenhum nome de pasta disponível.",
+      "checkFailed": "O Orca não conseguiu concluir a verificação."
+    },
+    "closeChatsFirst": "Feche estes chats primeiro: {{names}}.",
+    "untitledChat": "Chat sem título",
+    "result": {
+      "changed": "Algo mudou desde a verificação, então nada foi movido.",
+      "agentOpen": "Um agente está em execução ou em suspensão em um destes espaços de trabalho. Feche-o primeiro.",
+      "pauseFailed": "O Orca não conseguiu fechar os terminais, então nada foi movido.",
+      "savedDataConflict": "O Orca tem dados salvos diferentes para a pasta antiga e a nova de {{path}}, então nada foi movido.",
+      "movePending": "Uma movimentação anterior termina quando o Orca for reiniciado.",
+      "gitTooOld": "Este Git para Windows é antigo demais para mover espaços de trabalho. Atualize-o para a versão 2.33 ou posterior.",
+      "incomplete": "O Git recriou {{path}}, mas os arquivos dele diferem do commit.",
+      "gitRefused": "O Git não conseguiu recriar {{path}}. Mensagem do Git: {{detail}}",
+      "changedOne": "{{path}} mudou desde a verificação.",
+      "nothingMoved": "Nada foi movido.",
+      "wentBack": "Nenhum espaço de trabalho foi movido; o projeto continua no Git do WSL.",
+      "closeChatsIn": "Feche estes chats primeiro em {{folders}}: {{names}}.",
+      "agentOpenIn": "Um agente está em execução ou em suspensão em {{folders}}. Feche-o primeiro."
+    },
+    "left": {
+      "branch": "O Orca desfez a movimentação, mas não conseguiu devolver {{branch}} a {{path}} porque uma pasta foi alterada nesse meio-tempo. O projeto continua no Git do WSL.",
+      "noBranch": "O Orca não conseguiu desfazer por completo a movimentação de {{path}} porque uma pasta foi alterada nesse meio-tempo. O projeto continua no Git do WSL.",
+      "newFolder": "A pasta nova ainda existe: {{path}}. Para removê-la, primeiro faça commit ou copie dela o que precisar e depois execute “git worktree remove” com o Git para Windows.",
+      "newFolderGone": "Nenhuma pasta nova sobrou em {{path}}.",
+      "switchBack": "Para continuar com {{branch}} na pasta antiga, execute “git switch {{branch}}” lá quando nenhuma outra pasta estiver usando-a."
+    }
   }
 }

@@ -1,9 +1,9 @@
 import { randomBytes } from 'node:crypto'
 import { chmod, lstat, mkdir, type FileHandle } from 'node:fs/promises'
 import { basename, dirname, join } from 'node:path'
-import { isDefinitiveAbsence } from '../../../shared/errors/definitive-filesystem-absence'
-import { errnoCodeOrUnknown } from '../../../shared/errors/errno-code'
-import { isSafeOwnedDirectory } from '../../../shared/secure-storage/owned-private-directory'
+import { isDefinitiveAbsence } from '#shared/errors/definitive-filesystem-absence'
+import { errnoCodeOrUnknown } from '#shared/errors/errno-code'
+import { isSafeOwnedDirectory } from '#shared/secure-storage/owned-private-directory'
 import type { AntigravityNativeCredential } from './native-credential-codec'
 
 export const ANTIGRAVITY_CREDENTIAL_CONFLICT =

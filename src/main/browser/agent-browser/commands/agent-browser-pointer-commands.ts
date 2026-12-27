@@ -28,7 +28,7 @@ import {
 } from '../../guest-lifecycle/input/browser-streamed-clipboard-rpc'
 import type { AgentBrowserCommandExecutor } from '../command-queue/agent-browser-command-executor'
 import { waitForPagePaint, focusPageForPress } from './agent-browser-page-input'
-import { errorMessage } from '../../../../shared/errors/error-message'
+import { errorMessage } from '#shared/errors/error-message'
 
 type CdpPointerEventParams = {
   type: 'mouseMoved' | 'mousePressed' | 'mouseReleased' | 'mouseWheel'

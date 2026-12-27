@@ -1,7 +1,7 @@
 // Host-owned SQLite queue of pending Slack card intents, updated atomically inside every item
 // transaction and reconciled across downgraded-build writes on recovery.
-import { botItemQuestionShape } from '../../../shared/bots/items/bot-item-ask'
-import type { ConnectorItemAskTerminalReason } from '../../../shared/connector-item-ask-contract'
+import { botItemQuestionShape } from '#shared/bots/items/bot-item-ask'
+import type { ConnectorItemAskTerminalReason } from '#shared/connector-item-ask-contract'
 import type { SqliteRow } from '../../sqlite/sqlite-statement'
 import type SyncDatabase from '../../sqlite/sync-database'
 import { pairWaitingAsk } from './bot-item-waiting-ask-keep'
