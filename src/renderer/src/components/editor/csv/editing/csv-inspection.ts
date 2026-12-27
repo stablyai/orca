@@ -4,7 +4,22 @@ import { uiCollator } from '@/i18n/ui-intl-formatters'
 
 const NUMERIC_COLLATION: Intl.CollatorOptions = { numeric: true }
 const PLAIN_NUMBER = /^[+-]?(?:\d+(?:\.\d*)?|\.\d+)(?:e[+-]?\d+)?$/i
+// `$1,200.50`, `-$5`, `$-5`, `12%`. A leading 0 (`0,750`) means the comma is a decimal point.
+const FORMATTED_NUMBER = /^([+-]?)([$€£¥]?)([+-]?)((?:[1-9]\d{0,2}(?:,\d{3})+|\d+)(?:\.\d+)?)(%?)$/
 export type CsvInspectionSort = { column: number; direction: 'ascending' | 'descending' }
+
+function csvNumber(cell: string): { value: number; unit: string } | null {
+  if (PLAIN_NUMBER.test(cell)) {
+    return { value: Number(cell), unit: '' }
+  }
+  const [, sign, currency, innerSign, digits, percent] = FORMATTED_NUMBER.exec(cell) ?? []
+  return digits && !(sign && innerSign)
+    ? {
+        value: Number(`${sign}${innerSign}${digits.replaceAll(',', '')}`),
+        unit: currency + percent
+      }
+    : null
+}
 
 // Why: numeric collation compares digit runs, so 1.5 sorts before 1.25 and -5 before -10.
 // Other cells with digits (versions, dates) keep the whole column in collation order.
@@ -13,11 +28,18 @@ function compareNumericColumn(
   column: number,
   collator: Intl.Collator
 ): ((a: number, b: number) => number) | null {
+  const units = new Set<string>()
   const values = rows.map((row, index) => {
     const cell = index === 0 ? '' : (row[column] ?? '').trim()
-    return PLAIN_NUMBER.test(cell) ? Number(cell) : cell
+    const number = csvNumber(cell)
+    if (number?.unit) {
+      units.add(number.unit)
+    }
+    return number ? number.value : cell
   })
   if (
+    // Amounts in different units don't compare by number.
+    units.size > 1 ||
     !values.some((value) => typeof value === 'number') ||
     values.some((value) => typeof value === 'string' && /\d/.test(value))
   ) {
