@@ -141,6 +141,11 @@ it('reads an unreadable chat once more, then places its room by when its turns e
     expect(store.message('copy')?.turns[0]!.reply).toBe('Ready')
     expect(answers().every(({ reply }) => reply === undefined)).toBe(true)
     unreadable.delete('early')
+    // A save that failed meanwhile asks this run for a retry.
+    await resumeBotGroupReplies(groups, () => true, false)
+  })
+  sleep.mockImplementationOnce(async () => {
+    expect(answers().filter(({ reply }) => reply)).toHaveLength(2)
   })
   await resumeBotGroupReplies(groups, () => true)
   expect(answers().flatMap(({ reply, operationId }) => (reply ? [operationId] : []))).toEqual([
@@ -148,7 +153,7 @@ it('reads an unreadable chat once more, then places its room by when its turns e
     'release'
   ])
   expect(store.message('json')?.turns[0]!.reply).toBeUndefined()
-  expect(sleep).toHaveBeenCalledTimes(1)
+  expect(sleep).toHaveBeenCalledTimes(2)
 })
 
 it('reoffers the same item mailbox through six busy membership scans and a rehold', async () => {

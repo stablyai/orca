@@ -122,7 +122,9 @@ export async function resumeBotGroupReplies(
             () => drainReplies(groups)
           )
         }
-        drain.retry ||= await drainReplies(groups)
+        // Always drains: a save may have asked for a retry meanwhile.
+        const failed = await drainReplies(groups)
+        drain.retry ||= failed
       } catch (error) {
         if (!isGroupStorageBusy(error)) {
           throw error

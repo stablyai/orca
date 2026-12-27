@@ -28,39 +28,34 @@ export async function noteLostGroupEnds(
   isCurrent: () => boolean,
   saveNoted: () => Promise<unknown>
 ): Promise<void> {
-  const lost: LostEnd[] = []
-  const unread: LostEndSeat[] = []
+  const chats: { seat: LostEndSeat; ends: LostEnd[] | void }[] = []
   for (const group of groups.store.list()) {
     for (const member of groups.pendingHomes.has(group.id) ? [] : seats(group)) {
       if (!isCurrent()) {
         return
       }
       const seat = { groupId: group.id, ...member }
-      const ends = await lostEnds(groups, seat).catch(console.warn)
-      if (ends) {
-        lost.push(...ends)
-      } else {
-        unread.push(seat)
-      }
+      chats.push({ seat, ends: await lostEnds(groups, seat).catch(console.warn) })
     }
   }
-  const waits = ({ groupId }: LostEnd) => unread.some((seat) => seat.groupId === groupId)
+  const unread = new Set(chats.flatMap(({ seat, ends }) => (ends ? [] : [seat.groupId])))
   note(
     groups,
-    lost.filter((end) => !waits(end))
+    chats.flatMap(({ seat, ends }) => (ends && !unread.has(seat.groupId) ? ends : []))
   )
-  if (!unread.length) {
+  if (!unread.size) {
     return
   }
   await saveNoted()
   await sleep(SECOND_READ_MS, undefined, { ref: false })
-  const held = lost.filter(waits)
-  for (const seat of unread) {
+  const held: LostEnd[] = []
+  for (const { seat, ends } of chats.filter(({ seat }) => unread.has(seat.groupId))) {
     if (!isCurrent()) {
       return
     }
+    // All of the room's chats: an answer may have been saved meanwhile.
     // One unreadable member keeps no other's answer; the next start looks again.
-    held.push(...((await lostEnds(groups, seat).catch(console.warn)) ?? []))
+    held.push(...((await lostEnds(groups, seat).catch(console.warn)) ?? ends ?? []))
   }
   note(groups, held)
 }
