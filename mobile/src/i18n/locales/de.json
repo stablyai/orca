@@ -134,7 +134,7 @@
       "showDetails": "Details anzeigen",
       "loading": "Agentensitzungen werden geladen…",
       "showAllAgents": "Alle Agenten anzeigen",
-      "needsNewerOrca": "Der Verlauf der Agentensitzungen erfordert eine neuere Version.",
+      "needsNewerOrca": "Der Agentenverlauf erfordert eine neuere Version.",
       "missingResumeId": "Dieser Sitzung fehlt eine ID zum Fortsetzen.",
       "noSearchResults": "Keine Sitzungen entsprechen der Suche.",
       "noSessions": "Keine Agentensitzungen",
@@ -145,7 +145,7 @@
       "sessionQueued": "Agentensitzung eingereiht.",
       "skipped_one": "{{count}} Transkript übersprungen",
       "skipped_other": "{{count}} Transkripte übersprungen",
-      "title": "Verlauf der Agentensitzungen",
+      "title": "Agentenverlauf",
       "unknownHostPlatform": "Die Host-Plattform konnte nicht ermittelt werden.",
       "waitingForHost": "Warten auf Host…",
       "workspace": "Arbeitsbereich"
@@ -171,12 +171,12 @@
       "waitingForHost": "Warten auf Host…"
     },
     "worktreeNavigationActions": {
-      "agentSessionHistory": "Verlauf der Agentensitzungen",
+      "agentSessionHistory": "Agentenverlauf",
       "sourceControl": "Quellcodeverwaltung"
     },
     "resume": {
       "hostConnectionChanged": "Die Host-Verbindung hat sich geändert. Fortsetzen erneut versuchen.",
-      "metadataFailed": "Arbeitsbereich-Metadaten konnten nicht geladen werden."
+      "metadataFailed": "Arbeitsbereichsmetadaten konnten nicht geladen werden."
     },
     "interrupted": {
       "failed": "Die unterbrochenen Chats konnten nicht fortgesetzt werden.",
@@ -210,7 +210,7 @@
       "fullTranscript": "Vollständiges Protokoll",
       "noContext": "Es ist kein Sitzungskontext verfügbar, um in einer neuen Sitzung fortzufahren.",
       "launchFailed": "Neue Sitzung konnte nicht gestartet werden.",
-      "promptCopied": "Prompt kopiert. Den Agenten öffnen, um ihn einzufügen."
+      "promptCopied": "Prompt kopiert. Zum Einfügen den Agenten öffnen."
     }
   },
   "app": {
@@ -1772,7 +1772,7 @@
       "openOnComputer": "Dieser Dateityp hat auf dem Smartphone keine Vorschau. Öffne {{name}} auf deinem Computer.",
       "hostUpdateFeature": "Anhang-Vorschauen erfordern eine neuere Version.",
       "loading": "Anhang wird geladen…",
-      "markdownTruncated": "Zeige die ersten {{loaded}} von {{total}}. Tippe für den Rest auf „Quelle“.",
+      "markdownTruncated": "Die ersten {{loaded}} von {{total}} werden angezeigt. Tippe für den Rest auf „Quelltext“.",
       "changed": "Der Anhang wurde während des Ladens geändert."
     },
     "agentSession": {
@@ -2769,7 +2769,7 @@
       "hostOfflineDetail": "Prüfen, ob der Computer wach ist, Orca läuft und du angemeldet bist",
       "labelWithHint": "{{label}} – {{hint}}",
       "pairingInvalid": "Kopplung ungültig – erneut mit dem Computer koppeln",
-      "relayAccessRefreshDetail": "Verbinde dich einmal im selben Netzwerk wie {{host}}, um den Relay-Zugriff zu erneuern. Wenn Relay weiterhin ablehnt, kopple erneut",
+      "relayAccessRefreshDetail": "Verbinde dich einmal im selben Netzwerk wie {{host}}, um den Relay-Zugriff zu erneuern, oder kopple erneut",
       "rePairDetail": "Erneut mit dem Computer koppeln",
       "reconnecting": "Verbindung wird wiederhergestellt…",
       "relayAccessRefused": "Relay hat den Zugriff für {{host}} verweigert",
@@ -2966,7 +2966,7 @@
       "pathLanDirect": "LAN/direkt",
       "pathTailscaleDirect": "Tailscale/direkt",
       "relayCredentialRefused": "Relay hat die Relay-Anmeldedaten dieses Geräts abgelehnt (Schließcode {{code}}).",
-      "relayCredentialRefusedNextStep": "Verbinde dich einmal im Netzwerk des Desktops, um den Relay-Zugriff zu aktualisieren, oder kopple erneut.",
+      "relayCredentialRefusedNextStep": "Verbinde dich einmal im Netzwerk des Desktops, um den Relay-Zugriff zu erneuern, oder kopple erneut.",
       "relayDialBeforeCell": "Die Relay-Verbindung schlug fehl, bevor die Zelle geantwortet hat.",
       "relayDialClosedNextStep": "Lass Orca geöffnet, während die Relay-Wiederherstellung es erneut versucht.",
       "relayDialClosedRetry": "Relay hat die Verbindung mit Code {{code}} geschlossen; die Wiederherstellung versucht es erneut.",
@@ -3104,7 +3104,7 @@
     },
     "fileExplorerRowActions": {
       "copyName": "Namen kopieren",
-      "copyRelativePath": "Relativen Pfad kopieren",
+      "copyRelativePath": "Pfad kopieren",
       "newFile": "Neue Datei",
       "newFolder": "Neuer Ordner",
       "rename": "Umbenennen",
@@ -3145,14 +3145,14 @@
       "keepBothCopies": "Speichert jede als Kopie",
       "skip": "Überspringen",
       "skipAll": "Alle überspringen",
-      "uploaded_one": "{{count}} Datei nach {{folder}} hochgeladen",
-      "uploaded_other": "{{count}} Dateien nach {{folder}} hochgeladen",
+      "uploaded_one": "{{count}} Datei hochgeladen · Jetzt in {{folder}}",
+      "uploaded_other": "{{count}} Dateien hochgeladen · Jetzt in {{folder}}",
       "clashTitleSeveral_one": "{{count}} Datei ist bereits in {{folder}}",
       "clashTitleSeveral_other": "{{count}} Dateien sind bereits in {{folder}}",
       "lost_one": "{{count}} Datei wurde nicht hochgeladen, das Telefon hat sie verworfen. Wähle sie erneut aus.",
       "lost_other": "{{count}} Dateien wurden nicht hochgeladen, das Telefon hat sie verworfen. Wähle sie erneut aus.",
       "nameTaken": "Name vergeben · Zum Auswählen tippen",
-      "workspaceRoot": "den Stammordner des Arbeitsbereichs",
+      "workspaceRoot": "dem Stammordner des Arbeitsbereichs",
       "lost": "{{count}} Dateien wurden nicht hochgeladen, das Telefon hat sie verworfen. Wähle sie erneut aus.",
       "uploaded": "{{count}} Dateien nach {{folder}} hochgeladen",
       "clashTitleSeveral": "{{count}} Dateien sind bereits in {{folder}}",
@@ -3755,7 +3755,7 @@
   "navigation": {
     "hostStackScreens": {
       "accounts": "Konten",
-      "agentSessionHistory": "Verlauf der Agentensitzungen",
+      "agentSessionHistory": "Agentenverlauf",
       "changes": "Änderungen",
       "host": "Host",
       "pullRequest": "Pull Request",
@@ -3784,13 +3784,13 @@
     },
     "groupProjects_one": "Gruppe · {{count}} Projekt",
     "groupProjects_other": "Gruppe · {{count}} Projekte",
-    "groupSetupSkipped": "Setup wurde nicht ausgeführt, weil das Setup dieser Gruppe auf diesem Computer noch nicht freigegeben ist.",
+    "groupSetupSkipped": "Die Einrichtung dieser Gruppe wurde nicht ausgeführt, weil sie auf diesem Computer noch nicht freigegeben ist.",
     "groupCreateUnconfirmed": "Der Computer hat nicht gemeldet, welchen Arbeitsbereich er erstellt hat. Prüfe deine Arbeitsbereiche, bevor du einen weiteren erstellst.",
     "errors": {
       "connectBeforeCreate": "Verbinde {{repo}}, bevor du einen Arbeitsbereich erstellst.",
       "sshConnectFailed": "Verbindung zum SSH-Repository fehlgeschlagen.",
       "sshStateReadFailed": "Status der SSH-Verbindung konnte nicht gelesen werden.",
-      "chooseSetupScript": "Wähle aus, ob das Setup-Skript ausgeführt werden soll.",
+      "chooseSetupScript": "Wähle aus, ob das Einrichtungsskript ausgeführt werden soll.",
       "projectUnavailableOnHost": "Das Projekt dieses Eintrags ist auf diesem Host nicht verfügbar.",
       "searchFailed": "Suche fehlgeschlagen",
       "selectedAgentDisabled": "Der ausgewählte Agent ist deaktiviert. Wähle vor dem Erstellen einen aktivierten Agenten aus."
@@ -5187,7 +5187,7 @@
       "continueInChat": "In neuem Chat fortsetzen",
       "failed": "Fortsetzen im Chat nicht möglich. {{detail}}",
       "failedAfterClose": "Fortsetzen im Chat nicht möglich. {{detail}} Die Unterhaltung findest du im Agentenverlauf.",
-      "otherJob": "In diesem Terminal läuft {{process}}. Beende es und setze dann im Chat fort.",
+      "otherJob": "In diesem Terminal läuft {{process}}. Beende den Prozess und setze die Unterhaltung dann im Chat fort.",
       "terminalChanged": "Dieses Terminal hat sich geändert, während Orca es geprüft hat. Versuche es erneut.",
       "tryAgain": "Versuche es erneut.",
       "unavailable": "{{agent}}-Chats sind auf diesem Computer nicht verfügbar.",
@@ -5202,7 +5202,7 @@
       "lockDirectionPad": "D-Pad-Position sperren",
       "shortcuts": "Tastenkürzel",
       "history": "Verlauf",
-      "modifierHint": "Doppelt tippen zum Sperren. Lange drücken für Tastenkürzel.",
+      "modifierHint": "Doppelt tippen, damit die Taste aktiv bleibt. Lange drücken für Tastenkürzel.",
       "showKeyboard": "Tastatur anzeigen",
       "interrupt": "Unterbrechen",
       "clearScreen": "Bildschirm leeren",
@@ -5241,7 +5241,7 @@
       "openFailedWithGuidance": "{{agentName}} konnte nicht in einer neuen CLI geöffnet werden. {{guidance}}",
       "reconnectCheckTabs": "Verbinde dich erneut und prüfe offene Tabs auf dem Host vor einem erneuten Versuch.",
       "runtimeIncompatible": "Öffne den Chat in einem nativen Arbeitsbereich auf seinem Host und versuche es erneut.",
-      "runtimeRepairRequired": "Prüfe die Projekt-Laufzeiteinstellungen auf dem Host, stelle die native Windows-Ausführung für diesen Chat wieder her und versuche es erneut.",
+      "runtimeRepairRequired": "Prüfe auf dem Host die Einstellungen unter „Projektlaufzeitumgebung“, stelle die native Windows-Ausführung für diesen Chat wieder her und versuche es erneut.",
       "sourceUnavailable": "Prüfe, ob der Chat ein gespeichertes Gespräch hat, kontrolliere Befehl und Einstellungen des Agenten auf dem Host und versuche es erneut."
     },
     "terminal": {
@@ -5518,7 +5518,7 @@
       "publishToOrigin": "Diesen Branch auf origin veröffentlichen.",
       "pullCommits_one": "{{count}} Commit pullen.",
       "pullCommits_other": "{{count}} Commits pullen.",
-      "pushAndCreatePr": "Pushen & PR erstellen",
+      "pushAndCreatePr": "Pushen und PR erstellen",
       "pushCommits_one": "{{count}} Commit pushen.",
       "pushCommits_other": "{{count}} Commits pushen.",
       "pushLinkedReview": "Änderungen auf den verknüpften Review-Branch pushen.",
@@ -5949,24 +5949,24 @@
       "commandTemplateEmptyPullRequest": "Die Befehlsvorlage für Pull-Request-Details ist leer.",
       "commandTemplateEmptyBranchName": "Die Befehlsvorlage für Branch-Namen ist leer.",
       "commandTemplateEmptyChatName": "Die Befehlsvorlage für Chat-Namen ist leer.",
-      "sourceControlAgentUnsupported": "Für diese Aktion unter Einstellungen -> Git -> KI für die Quellcodeverwaltung einen unterstützten Agenten auswählen. Unterstützte Agenten: {{agents}} oder „Benutzerdefinierter Befehl“.",
-      "chatNameAgentUnsupported": "Für diese Aktion unter Einstellungen -> Chat -> Chat-Namen einen unterstützten Agenten für Chat-Namen auswählen. Unterstützte Agenten: {{agents}} oder „Benutzerdefinierter Befehl“.",
-      "sourceControlCustomCommandEmpty": "Der benutzerdefinierte Befehl ist leer. Unter Einstellungen -> Git -> KI für die Quellcodeverwaltung einen hinzufügen.",
-      "chatNameCustomCommandEmpty": "Der benutzerdefinierte Befehl ist leer. Unter Einstellungen -> Chat -> Chat-Namen einen hinzufügen.",
+      "sourceControlAgentUnsupported": "Für diese Aktion unter Einstellungen -> Git und Review -> KI-Standardeinstellungen der Quellcodeverwaltung einen unterstützten Agenten auswählen. Unterstützte Agenten: {{agents}} oder „Benutzerdefinierter Befehl“.",
+      "chatNameAgentUnsupported": "Für diese Aktion unter Einstellungen -> Chat und Sprache -> Chat-Oberfläche -> Chat-Namen einen unterstützten Agenten für Chat-Namen auswählen. Unterstützte Agenten: {{agents}} oder „Benutzerdefinierter Befehl“.",
+      "sourceControlCustomCommandEmpty": "Der benutzerdefinierte Befehl ist leer. Unter Einstellungen -> Git und Review -> KI-Standardeinstellungen der Quellcodeverwaltung einen hinzufügen.",
+      "chatNameCustomCommandEmpty": "Der benutzerdefinierte Befehl ist leer. Unter Einstellungen -> Chat und Sprache -> Chat-Oberfläche -> Chat-Namen einen hinzufügen.",
       "agentCannotGenerateCommitMessage": "Agent „{{agent}}“ unterstützt keine Commit-Nachrichten über die KI für die Quellcodeverwaltung. Unterstützte Agenten: {{agents}} oder „Benutzerdefinierter Befehl“.",
       "agentCannotGeneratePullRequest": "Agent „{{agent}}“ unterstützt keine Pull-Request-Details über die KI für die Quellcodeverwaltung. Unterstützte Agenten: {{agents}} oder „Benutzerdefinierter Befehl“.",
       "agentCannotGenerateBranchName": "Agent „{{agent}}“ unterstützt keine Branch-Namen über die KI für die Quellcodeverwaltung. Unterstützte Agenten: {{agents}} oder „Benutzerdefinierter Befehl“.",
       "agentCannotGenerateChatName": "Agent „{{agent}}“ unterstützt keine Chat-Namen. Unterstützte Agenten: {{agents}} oder „Benutzerdefinierter Befehl“.",
       "noModelForAgent": "Für {{label}} ist kein Modell verfügbar.",
-      "planCustomCommandEmpty": "Der benutzerdefinierte Befehl ist leer. Unter Einstellungen → Git → KI-Commit-Nachrichten einen hinzufügen.",
+      "planCustomCommandEmpty": "Der benutzerdefinierte Befehl ist leer. Unter Einstellungen → Git und Review → KI-Standardeinstellungen der Quellcodeverwaltung einen hinzufügen.",
       "planAgentUnsupported": "Agent „{{agent}}“ unterstützt keine KI-generierten Commit-Nachrichten.",
       "planModelUnavailable": "Modell „{{model}}“ ist für {{label}} nicht verfügbar.",
       "planModelWithoutThinking": "Modell „{{model}}“ unterstützt keine Einstellung des Denkaufwands.",
       "planThinkingLevelInvalid": "Die Denkstufe „{{level}}“ ist für {{model}} nicht gültig.",
       "commandTemplateEmptyDictationCleanup": "Die Befehlsvorlage für die Diktatnachbearbeitung ist leer.",
       "claudeCliCannotRunToolFree": "Claude Code braucht ein Update.",
-      "dictationCleanupAgentUnsupported": "Unter Einstellungen -> Spracheingabe -> Nachbearbeitung einen unterstützten Agenten für die KI-Nachbearbeitung auswählen. Unterstützte Agenten: {{agents}} oder Benutzerdefinierter Befehl.",
-      "agentCannotGenerateDictationCleanup": "Agent „{{agent}}“ unterstützt keine Diktatnachbearbeitung. Unterstützte Agenten: {{agents}} oder Benutzerdefinierter Befehl.",
+      "dictationCleanupAgentUnsupported": "Unter Einstellungen -> Chat und Sprache -> Spracheingabe -> Nachbearbeitung einen unterstützten Agenten für die KI-Nachbearbeitung auswählen. Unterstützte Agenten: {{agents}} oder „Benutzerdefinierter Befehl“.",
+      "agentCannotGenerateDictationCleanup": "Agent „{{agent}}“ unterstützt keine Diktatnachbearbeitung. Unterstützte Agenten: {{agents}} oder „Benutzerdefinierter Befehl“.",
       "agentAccountPrepareFailed": "Das ausgewählte Agent-Konto konnte nicht für die Generierung von Commit-Nachrichten vorbereitet werden.",
       "branchNameEmptyAfterSanitization": "Der generierte Branch-Name war nach der Bereinigung leer.",
       "dictationReturnedNoText": "{{agent}} hat keinen Text zurückgegeben."
@@ -6035,7 +6035,7 @@
       "checksFailing_one": "{{count}} Check fehlgeschlagen",
       "checksFailing_other": "{{count}} Checks fehlgeschlagen",
       "mergeWhenReady": "Mergen, sobald möglich",
-      "pushAndCreateReview": "Pushen & {{review}} erstellen",
+      "pushAndCreateReview": "Pushen und {{review}} erstellen",
       "createReview": "{{review}} erstellen",
       "merge": "Mergen",
       "checksRunning_one": "{{count}} Check läuft noch",
@@ -6082,7 +6082,7 @@
     },
     "createReviewFailure": {
       "baseAndTitleRequired": "Basis-Branch und Titel sind erforderlich.",
-      "withDetail": "Erstellen von {{shortLabel}} fehlgeschlagen: {{detail}}"
+      "withDetail": "{{shortLabel}} konnte nicht erstellt werden: {{detail}}"
     }
   },
   "tasks": {
@@ -6662,7 +6662,7 @@
     },
     "github": {
       "needsNewerOrca": "Zum Bearbeiten von GitHub-Elementen ist eine neuere Version nötig.",
-      "repositoryServer": "dem Server, auf dem dieses Repository läuft"
+      "repositoryServer": "dem Server mit diesem Repository"
     },
     "trackerAccount": {
       "destinationChanged": "Der Computer, der dieses Konto speichert, hat sich geändert. Öffne die Einrichtung erneut, um das neue Ziel zu bestätigen.",
@@ -6919,7 +6919,7 @@
       "checkHost": "Prüfen, ob der Computer wach ist und Orca läuft",
       "empty": "Keine Arbeitsbereiche",
       "tapPlusToStart": "Auf + tippen, um einen zu starten",
-      "loadFailed": "Arbeitsbereiche von diesem Host konnten nicht geladen werden.",
+      "loadFailed": "Arbeitsbereiche konnten nicht geladen werden",
       "pairingRefused": "Kopplung abgelehnt",
       "pairAgain": "Über Orca auf dem Computer erneut koppeln.",
       "clearFilters": "Filter zurücksetzen",
@@ -7014,8 +7014,8 @@
       "allOutcomes": "Alle Ergebnisse",
       "couldNotStart": "Start nicht möglich",
       "deleteRetained": "„{{name}}“ und die gespeicherten Ausführungen löschen?",
-      "couldNotVerifyTheOriginalAgentPaneReconnectAndTryAgain": "Das ursprüngliche Agentenfenster konnte nicht überprüft werden. Verbinde dich erneut und versuche es noch einmal.",
-      "theOriginalAgentPaneIsNoLongerAvailableToOpenSavedOutputRemainsHere": "Das ursprüngliche Agentenfenster kann nicht mehr geöffnet werden. Gespeicherte Ausgaben bleiben hier.",
+      "couldNotVerifyTheOriginalAgentPaneReconnectAndTryAgain": "Der ursprüngliche Bereich des Agenten konnte nicht überprüft werden. Verbinde dich erneut und versuche es noch einmal.",
+      "theOriginalAgentPaneIsNoLongerAvailableToOpenSavedOutputRemainsHere": "Der ursprüngliche Bereich des Agenten kann nicht mehr geöffnet werden. Gespeicherte Ausgaben bleiben hier.",
       "allRuns": "Alle Ausführungen",
       "scheduledFor": "Geplant für",
       "openAgent": "Agenten öffnen",
@@ -7234,8 +7234,8 @@
       "addDraft": "Ändere die Automatisierung „{{name}}“ so, dass sie auch ausgeführt wird, wenn ",
       "nextRun": "Läuft bei Ereignissen"
     },
-    "eventsWontFire": "Läuft nur nach Zeitplan: braucht den {{connectors}}-Connector",
-    "wontFire": "Läuft nicht: braucht den {{connectors}}-Connector"
+    "eventsWontFire": "Läuft nur nach Zeitplan: braucht den Konnektor {{connectors}}",
+    "wontFire": "Läuft nicht: braucht den Konnektor {{connectors}}"
   },
   "auto": {
     "components": {
@@ -7597,7 +7597,7 @@
       "offlineSeenJustNow": "Offline · gerade eben gesehen",
       "seenAgo": "Zuletzt vor {{ago}} gesehen",
       "seenJustNow": "Gerade eben gesehen",
-      "clearAll": "Alle leeren",
+      "clearAll": "Alle entfernen",
       "idle": "Inaktiv",
       "results": "Ergebnisse",
       "needYouCount_one": "{{count}} benötigt dich",
@@ -8770,7 +8770,7 @@
       "resume": "Fortsetzen",
       "pause": "Pausieren",
       "more": "Weitere Aktionen",
-      "orphanedNote": "Das Orca von {{bot}} führt diese Automatisierung nicht mehr, daher werden Aufrufe nicht ausgeführt.",
+      "orphanedNote": "Das Orca von {{bot}} listet diese Automatisierung nicht mehr auf, daher werden Aufrufe nicht ausgeführt.",
       "url": "URL",
       "copy": "Kopieren",
       "copyUrl": "URL kopieren",
@@ -8808,7 +8808,7 @@
         "addTitle": "Signatur-Secret hinzufügen",
         "sender": "Absender",
         "modeGenerate": "Orca erzeugt eins",
-        "modePaste": "Das des Absenders einfügen",
+        "modePaste": "Secret einfügen",
         "generateNote": "Orca erzeugt dieses Secret. Als Nächstes kopierst du es in {{sender}}.",
         "paste": "{{sender}}-Secret",
         "save": "Speichern",
@@ -8927,8 +8927,8 @@
       "retryFailed": "Erneuter Versuch nicht möglich. Versuche es gleich noch einmal.",
       "failed": "Einrichtung konnte nicht abgeschlossen werden",
       "tryAgain": "Erneut versuchen",
-      "reading": "Lerne dein Setup kennen…",
-      "read": "Lerne dein Setup kennen",
+      "reading": "Dein Bot lernt deine Arbeitsumgebung kennen…",
+      "read": "Dein Bot lernt deine Arbeitsumgebung kennen",
       "namesMore": "{{names}} und {{count}} weitere",
       "projectsReading": "Projekte: Ich sehe mir an, was du in Orca hast…",
       "projectsDone": "Deine Projekte angesehen",
@@ -9002,6 +9002,7 @@
       "changesHeading": "Änderungen",
       "homeChatContinuesOn": "Home-Chat läuft mit {{agent}} weiter",
       "newChatsUse": "Neue Chats und Automatisierungen nutzen {{agent}}",
+      "groupsSwitchToo": "Gruppen wechseln ebenfalls",
       "staysSameHeading": "Bleibt gleich",
       "keptItems": "Home-Chat-Verlauf, Gedächtnis, Skills und Tools",
       "otherChatsKeep": "Andere Chats behalten ihren Agenten"
@@ -9048,7 +9049,7 @@
         "step1Copy": "Kopiere den Link unten und öffne ihn in deinem Browser.",
         "openAgain": "Seite erneut öffnen",
         "finish": "Fertig",
-        "pasteLanded": "Füge nach der Anmeldung die Adresse ein, auf der du gelandet bist.",
+        "pasteLanded": "Füge nach der Anmeldung die Adresse der Seite ein, auf der du gelandet bist.",
         "copyLink": "Link kopieren",
         "copyFailed": "Der Link konnte nicht kopiert werden.",
         "pasteInBrowser": "Füge ihn in deinen Browser ein, um dich anzumelden.",
@@ -9064,7 +9065,7 @@
       },
       "none": "Keine",
       "from": "{{count}} von {{agent}}",
-      "more": "{{count}} weitere von {{agent}}",
+      "more": "Weitere von {{agent}}: {{count}}",
       "title": "Werkzeuge",
       "readOnly": "Hier nur lesbar. Ändere sie in {{agent}}.",
       "fromYours": "{{count}} aus deinem {{agent}}",
@@ -9131,25 +9132,25 @@
       "agents": "Seine {{n}} Agenten laufen weiter und arbeiten für den Bot.",
       "newBot": "Neuer Bot…",
       "newBotNote": "Einen für diesen Arbeitsbereich einrichten",
-      "hasIt": "Hat es jetzt",
+      "hasIt": "Hat ihn jetzt",
       "goal": "Was soll er damit tun?",
       "optional": "(optional)",
       "goalPlaceholder": "z. B. bis Freitag mergen",
       "moveNote": "{{owner}} hat diesen Arbeitsbereich jetzt. Beim Übergeben wird er mit seinen Agenten zu {{bot}} verschoben.",
       "moveTo": "Zu {{bot}} verschieben",
       "handOver": "Übergeben",
-      "newBotOrigin": "Von {{name}}. Er übernimmt den Arbeitsbereich, wenn du ihn erstellst.",
-      "putBack": "{{reason}} {{name}} ist geblieben, wo es war.",
-      "movedSince": "{{reason}} {{name}} bleibt, wo du es hingeschoben hast.",
-      "leftMoved": "{{reason}} {{name}} ist jetzt unter {{bot}}; verschiebe es über sein Menü zurück."
+      "newBotOrigin": "Von {{name}}. Der neue Bot übernimmt den Arbeitsbereich bei seiner Erstellung.",
+      "putBack": "{{reason}} Der Arbeitsbereich {{name}} ist an seinem bisherigen Ort geblieben.",
+      "movedSince": "{{reason}} Der Arbeitsbereich {{name}} bleibt dort, wohin du ihn verschoben hast.",
+      "leftMoved": "{{reason}} Der Arbeitsbereich {{name}} steht jetzt unter {{bot}}. Verschiebe ihn über sein Menü zurück."
     },
     "import": {
       "oldBot": "Alter Bot",
-      "importedAs": "bereits importiert als {{bot}}",
+      "importedAs": "Bereits importiert als {{bot}}",
       "defaultProfile": "Standardprofil",
       "profile": "Profil",
       "agent": "Agent",
-      "rowDetail": "{{app}} {{kind}}",
+      "rowDetail": "{{app}}-{{kind}}",
       "bringOver": "Übernehmen",
       "otherApp": "Andere App…",
       "noneFoundNote": "Keine Bots in OpenClaw (~/.openclaw), Hermes (~/.hermes) oder OpenBot gefunden.",
@@ -9165,7 +9166,7 @@
       "nameAnother": "Neuen Bot benennen",
       "update": "{{bot}} aktualisieren",
       "updateDraft": "Übernimm alles Neue von {{name}} aus {{app}}.",
-      "keysStay": "Schlüssel und Logins bleiben zurück",
+      "keysStay": "Schlüssel und Anmeldedaten bleiben zurück",
       "lookingOn": "Suche auf {{host}}…",
       "foundOn": "{{count}} auf {{host}} gefunden",
       "copyAgain": "Erneut kopieren",
@@ -9338,9 +9339,9 @@
       "toolNameTakenByAgent": "Dein {{agent}} hat bereits ein Tool namens {{name}}, das dieser Bot ebenfalls bekommt. Wähle mit --name einen anderen Namen.",
       "toolNameTakenByCodexStdio": "Codex hat bereits ein Tool namens {{name}}. Benenne das Tool {{name}} dieses Bots um.",
       "toolNotUpdated": "Das Tool wurde nicht aktualisiert.",
-      "toolSignInAddressIncomplete": "Füge die vollständige Adresse ein, auf der die Anmeldeseite geendet hat.",
-      "toolSignInAddressWrong": "Das ist nicht die Adresse, auf der diese Anmeldung endet. Starte sie mit Verbinden neu, melde dich an und füge dann die Adresse aus deinem Browser ein.",
-      "toolSignInEnded": "Die Anmeldung war bereits beendet oder abgelaufen. Starte sie mit Verbinden neu.",
+      "toolSignInAddressIncomplete": "Füge die vollständige Adresse der Seite ein, auf der du gelandet bist.",
+      "toolSignInAddressWrong": "Das ist nicht die Adresse, auf der diese Anmeldung endet. Beginne die Anmeldung noch einmal, melde dich an und füge dann die Adresse der Seite ein, auf der du gelandet bist.",
+      "toolSignInEnded": "Die Anmeldung war bereits beendet oder abgelaufen. Beginne die Anmeldung noch einmal.",
       "toolNotFound": "Dieser Bot hat kein Tool namens {{name}}.",
       "toolNeedsNoSignIn": "{{name}} verwendet seine gespeicherten Werte und braucht keine Anmeldung.",
       "toolSignInAgentUnsupported": "Orca meldet {{name}} nur für Claude Code und Codex an. Füge es stattdessen mit seinen Anmeldewerten hinzu.",
@@ -9357,7 +9358,7 @@
       "groupBotGone": "Ein ausgewählter Bot ist nicht mehr verfügbar.",
       "groupLocalOnly": "Gruppen unterstützen derzeit nur Bots auf diesem lokalen Host.",
       "groupChanged": "Die Gruppe hat sich geändert. Öffne diesen Dialog erneut und versuche es noch einmal.",
-      "groupReplierGone": "Wähle unter Antworten im Raum ein aktuelles Mitglied.",
+      "groupReplierGone": "Wähle unter „Antworten:“ ein aktuelles Mitglied.",
       "groupEmptyBeforeThread": "Alle Bots haben diese Gruppe verlassen. Füge einen Bot hinzu, bevor du einen Thread startest.",
       "groupNeedsLocalBot": "Diese Gruppe braucht mindestens einen Bot auf diesem Computer.",
       "groupNameTaken": "{{name}} ist bereits in dieser Gruppe. Mitglieder brauchen unterschiedliche Namen, damit Erwähnungen eindeutig bleiben.",
@@ -9702,10 +9703,10 @@
       "needsUpdate": "Um Personen aus {{services}} hinzuzufügen"
     },
     "usageLimit": {
-      "continuesAt": "Fortsetzung um {{time}}",
+      "continuesAt": "Geht weiter · {{time}}",
       "reachedTitle": "Nutzungslimit erreicht",
       "resetsDetail": "Wird zurückgesetzt: {{time}}",
-      "continues": "Fortsetzung um {{time}}",
+      "continues": "Geht weiter · {{time}}",
       "hitLimit": "Limit erreicht · Reset {{time}}"
     },
     "new": {
@@ -10124,7 +10125,7 @@
         "pickSubtitle": "Wähle die Repositorys, in denen er arbeiten kann",
         "ipAllowList": "Die IP-Allowlist deiner Organisation blockiert Orca. Aktiviere in den Einstellungen deiner GitHub-Organisation unter IP allow list die Option „Enable IP allow list configuration for installed GitHub Apps“."
       },
-      "allRepositoriesShort": "alle Repositorys",
+      "allRepositoriesShort": "Alle Repositorys",
       "ghSignedOut": {
         "line": "gh ist auf {{host}} abgemeldet. Führe dort gh auth login aus.",
         "copy": "{{text}} kopieren"

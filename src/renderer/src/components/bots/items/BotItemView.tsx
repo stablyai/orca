@@ -13,6 +13,7 @@ import { useBotItemViewFileContext, useBotItemWebLinkSource } from './links/bot-
 import { runtimeTargetEnvironmentId } from '@/runtime/rpc/targets/runtime-client-target'
 import type { Bot } from '../../../../../shared/bot-types'
 import type { BotItem } from '../../../../../shared/bots/items/bot-items'
+import { botItemEarlyQuestion } from '#shared/bots/items/bot-item-question-view'
 import { useBotItemQuestionSteps } from './questions/use-bot-item-question-steps'
 import { botItemOtherDraftsScope } from './questions/bot-item-other-drafts'
 import type { BotItemHeldAnswer } from '../../../../../shared/bots/items/bot-item-held-answers'
@@ -188,13 +189,18 @@ export function BotItemBody(
   useEffect(() => void startTransition(() => setActivityMounted(true)), [])
   const activityShown = view.eventsRead && activityMounted
   const activityFailed = view.failed && !view.eventsRead
-  // The skeleton takes only the room left in the pane, so it never makes the page scroll.
-  const activityLoading = !activityShown && !activityFailed && !deleted
+  const activityReading = !activityShown && !activityFailed && !deleted
+  // Until then its open question shows alone, from the item itself: its list row holds it whole.
+  const early = activityReading && !view.failed ? botItemEarlyQuestion(item) : null
+  // With no question, the skeleton takes only the room left in the pane, so it never makes the page scroll.
+  const activityLoading = activityReading && !early
   const follow = useBotTranscriptFollow({
     itemCount: view.events.length + pending.shown.length,
     isWorking: false,
     isVisible: true,
-    preserveReaderOnViewportResize: true
+    preserveReaderOnViewportResize: true,
+    // The rest landing above the question is placed by the scroll to it; the anchor would move it twice.
+    disableReaderAnchor: early !== null
   })
   const { scrollRef, contentRef, scrollerProps, showJump, jumpToLatest, leaveEnd } = follow
   // From the comment box or a quick reply: shown at once, then sent to the host.
@@ -211,9 +217,10 @@ export function BotItemBody(
     }),
     [fileLinkContext, runtimeContext]
   )
+  const events = early ?? view.events
   // `waitingLine`: the question the comment box names, until a reply is on its way.
   const { steps, sent, quick, fromBox, answerNone, answerWaiting, waitingLine, replyMark } =
-    useBotItemQuestionSteps(viewBot, item, view.events, sendLatest, pending.shown, view.eventsRead)
+    useBotItemQuestionSteps(viewBot, item, events, sendLatest, pending.shown, view.eventsRead)
   const quickReplies = useMemo(
     () =>
       deleted
@@ -366,19 +373,19 @@ export function BotItemBody(
                               </Button>
                             ) : null}
                             {/* From the list's row, the Activity shows once read: never a false "No comments". */}
-                            {activityShown ? (
+                            {activityReading ? <BotItemActivityLoading /> : null}
+                            {activityShown || early ? (
                               <BotItemBotNamesContext value={botNames}>
                                 <BotItemActivityList
                                   bot={bot}
-                                  item={item}
-                                  events={view.events}
+                                  item={early ? { ...item, links: [] } : item}
+                                  events={events}
+                                  early={early !== null}
                                   pending={pending}
                                   quickReplies={quickReplies}
                                   onWindowDrawn={follow.repinIfFollowing}
                                 />
                               </BotItemBotNamesContext>
-                            ) : activityLoading ? (
-                              <BotItemActivityLoading />
                             ) : activityFailed ? (
                               <BotItemReadFailed part="activity" onRetry={view.retry} />
                             ) : null}

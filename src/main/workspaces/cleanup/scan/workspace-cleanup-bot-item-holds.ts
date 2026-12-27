@@ -99,7 +99,7 @@ export function collectWorktreeBotItemsCleanupQuery(args: {
       dispatches.add(id)
     }
     const hostId = summary.executionHostId ?? summary.hostId ?? getRepoExecutionHostId(repo)
-    const meta = store.peekWorktreeMetaForHost?.(summary.worktreeId, hostId)
+    const meta = store.peekWorktreeMetaForHost(summary.worktreeId, hostId)
     if (meta?.automationProvenance) {
       automations.add(meta.automationProvenance.automationId)
     }
