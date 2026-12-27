@@ -1,6 +1,6 @@
 import { ORCA_SESSION_ADDRESS_PREFIX } from '../../../../../shared/agent-session/identity/orca-session-address-prefix'
 import { z } from 'zod'
-import { isRuntimePathAbsolute } from '../../../../../shared/file-access/cross-platform-path'
+import { isRuntimePathAbsolute } from '#shared/file-access/cross-platform-path'
 import type { OrchestrationMethodAccessDeclaration } from '../../../rpc/methods/orchestration/access/orchestration-method-access'
 import { lazyZodSchema } from '../../../../../shared/schema/lazy-zod-schema'
 import { stripAnsiEscapeSequences } from '../../../../../shared/terminal/protocol/escape/ansi-escape-sequences'
