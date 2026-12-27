@@ -22,6 +22,8 @@ export type AcpInFlightTurn = {
   /** Buffered: a steer answered before the active prompt yields, or an active prompt answered while
    *  its reply still streams ahead of a steer. */
   settled?: { ok: true; result: PromptResponse } | { ok: false; error: unknown }
+  /** An earlier group member's answer, which ends the turn if the agent refuses those after it. */
+  spare?: AcpInFlightTurn['settled']
 }
 
 export type AcpTurnSettlementSink = {

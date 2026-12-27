@@ -19,7 +19,7 @@ import {
 import type { AcpStructuredOptions } from '../../options/acp-structured-options'
 import { launchRelayedAcpAgent, type AcpRelayedProcess } from '../../process/acp-kept-agent'
 import { keptAcpLaunchPermission } from '../../process/acp-kept-launch-permission'
-import { acpSpecRelays } from '../../process/acp-relay-work-markers'
+import { acpSpecReattaches } from '../../process/acp-relay-work-markers'
 import type { AcpStructuredConnection } from '../../process/acp-structured-connection'
 import type { AcpStructuredPrompts } from '../../requests/acp-structured-prompts'
 import { withAcpUrlElicitation } from '../../requests/acp-url-elicitation'
@@ -91,7 +91,8 @@ export async function spawnAcpStructuredConnection(input: {
           throw error
         })
       // Relay candidates need their cwd for routing. Direct-only launches can wait for admission.
-      const processCwd = admit && !acpSpecRelays(deps.spec) ? undefined : await resolveProcessCwd()
+      const processCwd =
+        admit && !acpSpecReattaches(deps.spec) ? undefined : await resolveProcessCwd()
       const preflighted =
         admit || input.sharedServers || assertRestart
           ? undefined

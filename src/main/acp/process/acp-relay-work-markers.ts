@@ -7,27 +7,28 @@ import {
 } from '../../provider-relay/app-provider-relays'
 import { ACP_SESSION_UPDATE_METHODS } from './acp-session-update-fields'
 
+type AcpRelaySpec = Pick<
+  AcpLaunchSpec,
+  'privateTempDirectory' | 'signIn' | 'launchAccount' | 'sharedServer'
+>
+
 /**
  * These launch as today: a private temp folder is the launch's own and goes at its exit; a sign-in
  * link is read from stderr as it arrives, which a relay only sends at exit; an agent whose launches
- * record an account must be seen to exit before an account switch writes its login; concurrent
- * prompt steering overlaps wire prompts, which single-prompt relay floors do not adopt.
+ * record an account must be seen to exit before an account switch writes its login.
+ */
+export function acpSpecReattaches(spec: AcpRelaySpec): boolean {
+  return !spec.privateTempDirectory && !spec.signIn && !spec.launchAccount && !spec.sharedServer
+}
+
+/**
+ * Concurrent prompt steering overlaps wire prompts, which single-prompt relay floors do not adopt,
+ * so it starts no relay; one kept from a build that relayed the agent still reattaches.
  */
 export function acpSpecRelays(
-  spec: Pick<
-    AcpLaunchSpec,
-    'privateTempDirectory' | 'signIn' | 'launchAccount' | 'sharedServer'
-  > & {
-    dialect?: Pick<AcpDialect, 'promptSteers'>
-  }
+  spec: AcpRelaySpec & { dialect?: Pick<AcpDialect, 'promptSteers'> }
 ): boolean {
-  return (
-    !spec.privateTempDirectory &&
-    !spec.signIn &&
-    !spec.launchAccount &&
-    !spec.sharedServer &&
-    !spec.dialect?.promptSteers
-  )
+  return acpSpecReattaches(spec) && !spec.dialect?.promptSteers
 }
 
 /** Recorded with each ACP relay, per agent, so a build can stop relaying one and still end its relay. */
@@ -36,9 +37,9 @@ const acpRelayAgent = (agent: string): string => `acp:${agent}`
 // Distinct tag for env-granted full-access relays so older builds retire them on rollback instead of reusing under Ask.
 const acpEnvGrantRelayAgent = (agent: string): string => `acp-env-grant:${agent}`
 
-/** Each ACP agent this build relays reattaches; called as its adapter is registered. */
+/** Each ACP agent this or an earlier build relays reattaches; called as its adapter is registered. */
 export function registerAcpRelayAgent(spec: AcpLaunchSpec): void {
-  if (acpSpecRelays(spec)) {
+  if (acpSpecReattaches(spec)) {
     // An agent that ended while Orca was closed opens once, to show its unread output; its chats
     // may be kept, so an open never settles their run as gone before the reattach.
     const options = { opensEnded: true, provider: spec.agent }

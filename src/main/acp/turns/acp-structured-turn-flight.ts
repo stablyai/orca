@@ -212,8 +212,10 @@ export class AcpTurnFlight {
       this.onSteerAnswer(entry, { ok: true, result })
     } else if (this.active && entry === (this.joined.at(-1) ?? this.active)) {
       this.answerActive(result)
+    } else {
+      // A steer already released into the active turn, or one Stop settled.
+      entry.spare = { ok: true, result }
     }
-    // Otherwise a steer already released into the active turn, or one Stop settled: no-op.
   }
 
   private answerActive(result: PromptResponse, forcedCancel?: AcpPromptCancel): void {
@@ -241,6 +243,17 @@ export class AcpTurnFlight {
     const { active } = this
     // Only the answer that ends the active turn counts: the last steer released into it, if any.
     if (!active || entry !== (this.joined.at(-1) ?? active)) {
+      entry.spare = { ok: false, error }
+      this.dropRefusedJoin(entry, error)
+      return
+    }
+    if (this.dropRefusedJoin(entry, error)) {
+      const last = this.joined.at(-1) ?? active
+      if (last.spare?.ok) {
+        this.answerActive(last.spare.result)
+      } else if (last.spare) {
+        this.onError(last, last.spare.error)
+      }
       return
     }
     const loss =
@@ -248,6 +261,19 @@ export class AcpTurnFlight {
         ? settleAcpActiveAgentFailure(this.ctx.deps, this.ctx.sink, active.send, error)
         : failAcpTurnKeepingSend(this.ctx, active, error)
     this.finish(active, loss)
+  }
+
+  /** An agent that answers its prompts together refuses one steer alone; the rest still run. */
+  private dropRefusedJoin(entry: AcpInFlightTurn, error: unknown): boolean {
+    const refused =
+      error instanceof AcpAgentError &&
+      this.ctx.deps.dialect?.steerReadEndsPrompt === true &&
+      !this.ctx.deps.lane.translator.sessionLost(error) &&
+      this.joined.includes(entry)
+    if (refused) {
+      this.joined = this.joined.filter((joined) => joined !== entry)
+    }
+    return refused
   }
 
   private onSteerError(entry: AcpInFlightTurn, error: unknown): void {

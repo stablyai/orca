@@ -170,6 +170,15 @@ export async function createAgyHarness({
             )
           : []
       ),
+    failedEndings: () =>
+      steps.filter(
+        (step) =>
+          step.kind === 'settlement' &&
+          step.resolution.kind === 'timeline-settlement' &&
+          step.resolution.ending !== undefined &&
+          'outcome' in step.resolution.ending.end &&
+          step.resolution.ending.end.outcome === 'failure'
+      ).length,
     /** Each assistant message's latest text, in first-written order, with its turn. */
     replies: () => {
       lane.flush()
