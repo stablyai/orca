@@ -1,5 +1,5 @@
 import { translate } from '@/i18n/i18n'
-import type { StaleWorktreeBase } from '../../../../../../shared/worktree/base-refs/stale-worktree-base'
+import type { StaleWorktreeBase } from '#shared/worktree/base-refs/stale-worktree-base'
 
 export type StaleBaseCardCopy = {
   title: string
@@ -66,7 +66,8 @@ export function staleBaseFailedCopy(stale: StaleWorktreeBase): StaleBaseCardCopy
           'Choose another base branch next time.'
         )
       }
-    // A newer host may name a cause this app does not know.
+    // `default`: a newer host may name a cause this app does not know.
+    case 'other':
     default:
       return stale.reason
         ? { title, impact, gitOutput: stale.reason }

@@ -18,7 +18,7 @@ import {
   type LocalWorktreeCheckout,
   type LocalWorktreeCheckoutArgs
 } from '../../../workspaces/creation/worktree-create-checkout'
-import type { StaleWorktreeBase } from '../../../../shared/worktree/base-refs/stale-worktree-base'
+import type { StaleWorktreeBase } from '#shared/worktree/base-refs/stale-worktree-base'
 import { runtimePathExists } from '../catalog/runtime-worktree-filesystem'
 
 export type RuntimeLocalBaseRefRefresh = {

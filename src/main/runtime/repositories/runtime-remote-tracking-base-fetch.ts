@@ -1,13 +1,10 @@
 import { GIT_FETCH_SKIP_AUTO_MAINTENANCE_CONFIG_ARGS } from '../../../shared/git/fetch/git-fetch-auto-maintenance'
 import { gitExecFileAsync } from '../../git/command-runner/git-exec-file'
 import type { GitExecOptions } from '../../git/command-runner/git-exec-options'
-import { GitCommandTimeoutError } from '../../../shared/git/commands/git-command-timeout'
+import { GitCommandTimeoutError } from '#shared/git/commands/git-command-timeout'
 import { withRepositoryGitCause } from '../../git/repository-git-cause'
-import {
-  gitFetchFailureReason,
-  isExecKilledError
-} from '../../../shared/git/remotes/git-remote-error'
-import type { StaleWorktreeBase } from '../../../shared/worktree/base-refs/stale-worktree-base'
+import { gitFetchFailureReason, isExecKilledError } from '#shared/git/remotes/git-remote-error'
+import type { StaleWorktreeBase } from '#shared/worktree/base-refs/stale-worktree-base'
 import type { RemoteFetchResult, RemoteTrackingBase } from './runtime-remote-fetch-controller'
 
 export type RemoteFetchFailure = { cause: 'auth' | 'network' | 'timeout' | 'other'; reason: string }
@@ -44,7 +41,8 @@ function fetchFailureAdvice(failure: RemoteFetchFailure | undefined, remote: str
       return 'Check your network connection.'
     case 'timeout':
       return `The fetch timed out. Check your network connection and Git credentials for ${remote}.`
-    default:
+    case 'other':
+    case undefined:
       return failure?.reason
         ? `Git said: ${failure.reason}`
         : `Check your network connection and Git credentials for ${remote}.`

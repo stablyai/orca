@@ -16,11 +16,11 @@ import {
   staleBaseRetryLabels,
   staleBaseUpdatedCopy
 } from './stale-base-fetch-copy'
-import type { RuntimeClientTarget } from '../../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
+import type { RuntimeClientTarget } from '#shared/remote-runtime/host-catalog/runtime-client-target'
 import type {
   StaleWorktreeBase,
   StaleWorktreeBaseRetryResult
-} from '../../../../../../shared/worktree/base-refs/stale-worktree-base'
+} from '#shared/worktree/base-refs/stale-worktree-base'
 
 type StaleBaseToastContext = {
   worktreeId: string

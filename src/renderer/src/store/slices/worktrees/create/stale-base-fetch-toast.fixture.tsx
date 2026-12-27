@@ -1,5 +1,5 @@
 import { defineFixture } from '../../../../component-fixtures/component-fixture'
-import type { StaleWorktreeBase } from '../../../../../../shared/worktree/base-refs/stale-worktree-base'
+import type { StaleWorktreeBase } from '#shared/worktree/base-refs/stale-worktree-base'
 import { StaleBaseFetchCard } from './stale-base-fetch-card'
 import {
   staleBaseFailedCopy,

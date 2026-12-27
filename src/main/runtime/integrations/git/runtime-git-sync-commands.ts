@@ -24,7 +24,7 @@ import type {
   LocalBaseBranchSyncResult,
   LocalBaseBranchUndoResult
 } from '../../../../shared/worktree/base-refs/local-base-branch-sync'
-import type { StaleWorktreeBaseRetryResult } from '../../../../shared/worktree/base-refs/stale-worktree-base'
+import type { StaleWorktreeBaseRetryResult } from '#shared/worktree/base-refs/stale-worktree-base'
 import type {
   LocalBaseBranchSyncScope,
   LocalBaseBranchSyncStatus

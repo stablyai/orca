@@ -1,4 +1,4 @@
-import { fastForwardCheckedOutLocalBaseBranch } from '../../../../shared/worktree/base-refs/local-base-branch-fast-forward'
+import { fastForwardCheckedOutLocalBaseBranch } from '#shared/worktree/base-refs/local-base-branch-fast-forward'
 import { runWithGitReadCacheInvalidation } from '../../source-control/git-read-cache-invalidation'
 import type { GitWorktreeExecOptions } from '../worktree-operation-options'
 import { localBaseBranchGit } from './worktree-base-refresh'

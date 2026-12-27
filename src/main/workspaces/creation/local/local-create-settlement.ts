@@ -1,7 +1,7 @@
 import { probeLocalExactCommitRef } from '../../../git/worktrees/creation/worktree-base-ref-probe'
 import type { RemoteFetchResult } from '../../../runtime/repositories/runtime-remote-fetch-controller'
 import { staleRemoteTrackingBase } from '../../../runtime/repositories/runtime-remote-tracking-base-fetch'
-import type { StaleWorktreeBase } from '../../../../shared/worktree/base-refs/stale-worktree-base'
+import type { StaleWorktreeBase } from '#shared/worktree/base-refs/stale-worktree-base'
 import { canCheckoutExistingLocalBranch } from '../worktree-create-branch'
 import {
   findLocalFallbackBase,

@@ -1,5 +1,5 @@
 import type { CreateWorktreeResult } from '../../../../shared/worktree/create-types'
-import type { StaleWorktreeBase } from '../../../../shared/worktree/base-refs/stale-worktree-base'
+import type { StaleWorktreeBase } from '#shared/worktree/base-refs/stale-worktree-base'
 import type { Worktree } from '../../../../shared/worktree/types'
 import type { LocalWorktreeCheckout } from '../worktree-create-checkout'
 import type { MaterializedTaskFolder } from '../worktree-create-task-folder'

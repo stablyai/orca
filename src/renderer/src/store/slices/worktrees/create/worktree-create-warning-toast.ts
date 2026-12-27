@@ -1,5 +1,5 @@
 import { toast } from 'sonner'
-import type { CreateWorktreeResult } from '../../../../../../shared/worktree/create-types'
+import type { CreateWorktreeResult } from '#shared/worktree/create-types'
 import { localizeWslDistroHoldText } from '@/runtime/hosts/wsl/wsl-distro-hold-copy'
 
 /** The host's create warning; a held terminal reads in the user's language, naming its distro. */
