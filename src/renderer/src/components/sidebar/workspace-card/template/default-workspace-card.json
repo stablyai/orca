@@ -62,7 +62,7 @@
                 "grow": true,
                 "align": "center",
                 "gap": "md",
-                "marker": "=!place.deleteQuickAction ? null : vars.newStyle ? 'delete-covers-status' : 'delete-covers-end'"
+                "marker": "=!(place.deleteQuickAction || place.newTabQuickAction) ? null : vars.newStyle ? 'delete-covers-status' : 'delete-covers-end'"
               },
               "children": [
                 { "el": "LineProject", "when": "place.compactLine" },
@@ -190,7 +190,8 @@
               },
               "children": [{ "el": "PrimaryStar" }]
             },
-            { "el": "DeleteQuickAction", "when": "place.deleteQuickAction" }
+            { "el": "DeleteQuickAction", "when": "place.deleteQuickAction" },
+            { "el": "NewTabQuickAction", "when": "place.newTabQuickAction" }
           ]
         },
         { "el": "LineProjectName", "when": "place.compactLine" },

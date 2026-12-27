@@ -45,6 +45,7 @@ export function useTabBarCreateMenuController({
   onNewSimulatorTab,
   onNewFileTab,
   onOpenFileTab,
+  onBeforeCreateTab,
   queueNewActiveTerminalFocusAfterNewTabMenuClose,
   queueTerminalTabFocusAfterNewTabMenuClose,
   queueFocusAfterNewTabMenuClose
@@ -74,6 +75,7 @@ export function useTabBarCreateMenuController({
   onNewSimulatorTab?: (options?: { chooseDevice?: boolean }) => void
   onNewFileTab?: () => void
   onOpenFileTab?: () => void
+  onBeforeCreateTab?: () => boolean
 } & Pick<
   TabBarCreateMenuShell,
   | 'queueNewActiveTerminalFocusAfterNewTabMenuClose'
@@ -203,9 +205,10 @@ export function useTabBarCreateMenuController({
   const pluginCreateMenu = usePluginNewFileMenuOptions(
     baseCreateMenuOptions,
     handleBaseSelectCreateMenuOption,
-    resolvedGroupId
+    resolvedGroupId,
+    onBeforeCreateTab
   )
-  const launchAgentRow = useTabAgentMenuLaunch({
+  const rawLaunchAgentRow = useTabAgentMenuLaunch({
     worktreeId,
     groupId: resolvedGroupId,
     launchSource: 'tab_bar_quick_launch',
@@ -214,6 +217,15 @@ export function useTabBarCreateMenuController({
     onFocusChat: (tabId) =>
       queueFocusAfterNewTabMenuClose(() => requestNativeChatComposerFocus(tabId), true)
   })
+  const launchAgentRow: typeof rawLaunchAgentRow = useCallback(
+    (row, draft, pickerEntry) => {
+      if (onBeforeCreateTab && !onBeforeCreateTab()) {
+        return false
+      }
+      return rawLaunchAgentRow(row, draft, pickerEntry)
+    },
+    [onBeforeCreateTab, rawLaunchAgentRow]
+  )
   const launchAgentFromNewTabEntry = (option: TabAgentLaunchOption) => {
     if (option.row) {
       return option.setup

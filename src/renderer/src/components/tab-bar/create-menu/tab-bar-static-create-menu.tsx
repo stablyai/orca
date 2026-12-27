@@ -43,6 +43,8 @@ export type TabBarStaticCreateMenuActions = Pick<
 > & {
   /** Which + menu this is; the floating panel leads with Markdown and keeps its own layout. */
   newTabMenuSurface?: NewTabMenuSurface
+  /** Optional pre-creation gate (e.g. sidebar menu activating an inactive workspace first). */
+  onBeforeCreateTab?: () => boolean
 }
 
 export function TabBarStaticCreateMenu({
@@ -73,6 +75,7 @@ export function TabBarStaticCreateMenu({
   const t = useTranslate()
   const {
     newTabMenuSurface = 'tab-bar',
+    onBeforeCreateTab,
     onNewTerminalTab,
     onNewTerminalWithShell,
     onNewBrowserTab,
@@ -147,6 +150,9 @@ export function TabBarStaticCreateMenu({
               />
             ),
             run: () => {
+              if (onBeforeCreateTab && !onBeforeCreateTab()) {
+                return
+              }
               void useAppStore.getState().openNewPluginFileInActiveWorkspace(newFile, groupId)
             }
           }))
