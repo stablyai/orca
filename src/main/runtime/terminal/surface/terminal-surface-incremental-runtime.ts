@@ -3,10 +3,10 @@
 import {
   LOCAL_EXECUTION_HOST_ID,
   parseExecutionHostId
-} from '../../../../shared/execution-host/execution-host'
-import type { WorkspaceSessionPartitionId } from '../../../../shared/workspace-session/teammate-homes-session-partition'
-import type { LoadedWorkspaceLayoutRead } from '../../../../shared/workspace-layout/persistence/workspace-layout-load-types'
-import type { WorkspaceLayout } from '../../../../shared/workspace-layout/workspace-layout-model'
+} from '#shared/execution-host/execution-host'
+import type { WorkspaceSessionPartitionId } from '#shared/workspace-session/teammate-homes-session-partition'
+import type { LoadedWorkspaceLayoutRead } from '#shared/workspace-layout/persistence/workspace-layout-load-types'
+import type { WorkspaceLayout } from '#shared/workspace-layout/workspace-layout-model'
 import type { ProjectedWorkspaceEntry } from './projected-workspaces-by-worktree'
 import { sameSpillTerminalSignature, spillKeyOf } from './terminal-surface-spill'
 export { applyRouteChanges } from './terminal-surface-routing'

@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
-import { TerminalStreamOpcode } from '../../../../../shared/terminal/stream/terminal-stream-protocol'
+import { TerminalStreamOpcode } from '#shared/terminal/stream/terminal-stream-protocol'
 import { HeadlessEmulator } from '../../../../daemon/emulation/headless-emulator'
 import {
   _resetHiddenRendererPtyDeliveryGateForTest,

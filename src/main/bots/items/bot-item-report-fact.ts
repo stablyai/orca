@@ -5,8 +5,8 @@ import {
   orchestrationMailNotice
 } from '#shared/agent-session/journal/agent-session-message-source'
 import { parseBotItemMailUids } from '#shared/bots/items/bot-item-owner'
-import { isOpenBotItemStatus } from '../../../shared/bots/items/bot-items'
-import { withTimeout } from '../../../shared/concurrency/promise-timeout-fallback'
+import { isOpenBotItemStatus } from '#shared/bots/items/bot-items'
+import { withTimeout } from '#shared/concurrency/promise-timeout-fallback'
 import type { StructuredMailReportItem } from '../../runtime/orchestration/mailbox/structured-pointer/structured-mailbox-pointer-host-contract'
 import type { OrchestrationDb } from '../../runtime/orchestration/db/orchestration-db'
 import { currentCompletionReportDispatchId } from '../../runtime/orchestration/workers/reports/report-follow-up-action'

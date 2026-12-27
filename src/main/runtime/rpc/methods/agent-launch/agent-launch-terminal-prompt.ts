@@ -10,7 +10,7 @@ import {
   type TerminalReadinessCreation,
   type LaunchedAgentReadinessRuntime
 } from '../../../terminal/wait/launched-agent-composer-readiness'
-import type { OrcaRuntimeService } from '../../../orca-runtime'
+import type { TerminalInputPart } from '../../../terminal/input/terminal-input-part'
 import {
   waitForAgentPromptDelay,
   assertAgentPromptRequestActive
@@ -29,8 +29,9 @@ const BLOCKED_RECHECK_MS = 1_000
 const PRE_PASTE_KEY_SETTLE_MS = 100
 
 export type TerminalPromptRuntime = LaunchedAgentReadinessRuntime &
-  LaunchedAgentWriteGuardRuntime &
-  Pick<OrcaRuntimeService, 'sendTerminalAgentPrompt'>
+  LaunchedAgentWriteGuardRuntime & {
+    parts: { input: Pick<TerminalInputPart, 'sendTerminalAgentPrompt'> }
+  }
 
 type ReadinessClock = { now: () => number; sleep: (ms: number) => Promise<void> }
 
@@ -64,7 +65,7 @@ async function waitThroughBlockingPrompts(
           terminalCreation
         )
       : // A reused pane was not freshly launched: its composer marker may be long gone.
-        await runtime.waitForTerminal(handle, {
+        await runtime.parts.input.waitForTerminal(handle, {
           condition: 'tui-idle',
           timeoutMs,
           ...(signal ? { signal } : {})
@@ -179,7 +180,7 @@ export async function deliverTerminalAgentLaunchPrompt(args: {
     if (assertContinuation && (!created?.ptyId || !created.incarnationId)) {
       return false
     }
-    const sent = await args.runtime.sendTerminalAgentPrompt(args.handle, args.text, {
+    const sent = await args.runtime.parts.input.sendTerminalAgentPrompt(args.handle, args.text, {
       inputKind: 'launch',
       ...(assertContinuation && {
         expectedBinding: { ptyId: created!.ptyId!, processIncarnation: created!.incarnationId! },

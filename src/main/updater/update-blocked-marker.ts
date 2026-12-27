@@ -1,7 +1,7 @@
 import { readFile, unlink } from 'node:fs/promises'
 import { homedir } from 'node:os'
 import { join, win32 } from 'node:path'
-import { windowsLocalAppDataRoot } from '../../shared/remote-runtime/serve-supervisor/serve-bundle-coordination'
+import { windowsLocalAppDataRoot } from '#shared/remote-runtime/serve-supervisor/serve-bundle-coordination'
 import { recordUpdaterLifecycle } from './updater-lifecycle-diagnostics'
 
 /** Written by config/nsis/orca-process-check.nsh when a silent install gives up. */

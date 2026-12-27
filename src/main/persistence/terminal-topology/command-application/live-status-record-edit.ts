@@ -1,17 +1,17 @@
-import type { WorkspaceSessionPartitionId } from '../../../../shared/workspace-session/teammate-homes-session-partition'
-import type { WorkspaceSessionState } from '../../../../shared/workspace-session/workspace-session-state-types'
+import type { WorkspaceSessionPartitionId } from '#shared/workspace-session/teammate-homes-session-partition'
+import type { WorkspaceSessionState } from '#shared/workspace-session/workspace-session-state-types'
 import { repeatsSleptReport } from '#shared/workspace-layout/commands/workspace-layout-process-commands'
-import { parsePaneKey } from '../../../../shared/workspace-layout/stable-pane-id'
-import { layoutContainsLeafId } from '../../../../shared/workspace-layout/terminal-topology/terminal-pane-tree'
+import { parsePaneKey } from '#shared/workspace-layout/stable-pane-id'
+import { layoutContainsLeafId } from '#shared/workspace-layout/terminal-topology/terminal-pane-tree'
 import {
   sameJson,
   sameJsonExcluding
-} from '../../../../shared/workspace-layout/persistence/workspace-layout-load-report'
+} from '#shared/workspace-layout/persistence/workspace-layout-load-report'
 import type {
   LayoutApplyOutcome,
   LayoutCommand,
   LayoutContext
-} from '../../../../shared/workspace-layout/workspace-layout-command-types'
+} from '#shared/workspace-layout/workspace-layout-command-types'
 import type { BatchableDurableProfileStateMutation } from '../../loading-store/store-runtime-state'
 import type { SessionSnapshotOperations } from '../../loading-store/workspace-sessions/session-snapshot-operations'
 
