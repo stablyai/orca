@@ -36182,7 +36182,7 @@
     "project": {
       "title": "{{name}} projesini Windows'da çalıştır",
       "why": "{{name}} bir Windows sürücüsünde ama {{distro}} içinde çalışıyor. Orca bu desteği sonlandırıyor; bunun yerine Windows'da çalıştırın (önerilir). Ajanlar için Windows'da yeniden oturum açmanız gerekebilir.",
-      "whyMixed": "Orca, {{name}} projesinin Git'ini zaten Windows'ta çalıştırıyor ancak ajanlarını ve terminallerini {{distro}} içinde başlatıyor. Orca bu karışımı desteklemeyi sonlandırıyor. Bunları da Windows'ta çalıştırın (önerilir) veya projeyi {{distro}} içine klonlayıp orada tutun. Windows'ta ajanlarınızda yeniden oturum açmanız gerekebilir.",
+      "whyMixed": "Orca, {{name}} projesinin Git'ini zaten Windows'ta çalıştırıyor ancak ajanlarını ve terminallerini {{distro}} içinde başlatıyor. Orca bu karışımı desteklemeyi sonlandırıyor. Bunları da Windows'ta çalıştırın (önerilir) veya orada tutmak için projeyi {{distro}} içine klonlayın. Windows'ta ajanlarınızda yeniden oturum açmanız gerekebilir.",
       "ownTerminal": "Kendiniz bir {{distro}} terminali açabilirsiniz.",
       "cloneOffer": "{{distro}} içinde çalışmaya devam etmek için repository'yi oraya klonlayın. Commit edilmemiş çalışmalar kopyalanmaz.",
       "cloneLater": "{{distro}} içinde çalışmaya devam etmek için Ayarlar bölümünden WSL ana makinesi olarak ekleyin ve repository'yi oraya klonlayın. Commit edilmemiş çalışmalar kopyalanmaz.",
