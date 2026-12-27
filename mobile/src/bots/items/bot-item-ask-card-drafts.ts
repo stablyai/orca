@@ -9,6 +9,7 @@ import {
 } from '../../../../src/shared/bots/items/bot-items'
 import type { PendingNativeChatImage } from '../../session/native-chat/composer/attachments/mobile-native-chat-image-attachment'
 import {
+  mobileNativeChatAskFilesUnder,
   mobileNativeChatAskImagesUnder,
   retireMobileNativeChatAskFilesUnder
 } from '../../session/native-chat/input/prompts/mobile-native-chat-ask-file-scopes'
@@ -99,14 +100,15 @@ export function saveBotItemAskCardDraft(
   const kept = Object.fromEntries(
     Object.entries(questions).filter(([, { picks, other }]) => picks.length > 0 || other)
   )
-  if (Object.keys(kept).length === 0 && botItemAskPhotos(itemKey, askId).length === 0) {
+  const photos = mobileNativeChatAskFilesUnder(`${botItemAskPhotosScope(itemKey, askId)}:`)
+  if (Object.keys(kept).length === 0 && photos.length === 0) {
     dropDraft(itemKey)
     return
   }
   writeDraft(itemKey, askId, kept)
 }
 
-/** A card with photos is kept though nothing is picked or typed, so they go when its ask is over. */
+/** A card is kept once a photo is being attached, though nothing is picked or typed, so it goes when its ask is over. */
 export function keepBotItemAskCard(itemKey: string, askId: string): void {
   writeDraft(itemKey, askId, readBotItemAskCardDraft(itemKey, askId) ?? {})
 }

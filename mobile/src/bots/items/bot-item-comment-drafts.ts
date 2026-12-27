@@ -36,9 +36,10 @@ export function useBotItemCommentDraftEmpty(key: string): boolean {
   return useSyncExternalStore(subscribe, () => !botItemCommentDrafts.get(key)?.trim())
 }
 
-/** Keyed by host too: two hosts can hold the same item ids. */
-export function botItemCommentDraftKey(hostId: string, uid: string): string {
-  return `${hostId}\0${uid}`
+/** Where an item's unsent words and photos are kept. `hostKey` names the paired and execution host:
+ *  two can hold the same item ids. */
+export function botItemCommentDraftKey(hostKey: string, uid: string): string {
+  return `${hostKey}\0${uid}`
 }
 
 /** Sets an item's draft, in its box when one shows. */

@@ -90,7 +90,7 @@ export function usePhoneBotItemPendingComments({
           ? t('bots.items.ask.replaced', 'The agent asked a new question. Read it, then reply.')
           : errorMessage(error)
       ),
-    returnText: phoneBotItemReturnText(key, draftKey, uid),
+    returnText: phoneBotItemReturnText(key, draftKey),
     // The host has a question the page hasn't read: the page open now (maybe not the one this was
     // sent from, after Back and the item again) reads it, so its box stops naming the old one.
     refresh: () => rereadBotItemViews(key),

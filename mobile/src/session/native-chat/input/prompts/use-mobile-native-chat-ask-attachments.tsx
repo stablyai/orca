@@ -1,7 +1,8 @@
-import { useCallback, useState } from 'react'
+import { useCallback, useState, useSyncExternalStore } from 'react'
 import type { RpcClient } from '../../../../transport/rpc/rpc-client-contract'
 import {
   botDraftImagesPicking,
+  subscribeBotDraftImagesPicking,
   useBotDraftImages
 } from '../../../../bots/core/use-bot-draft-images'
 import { MobileNativeChatComposerAttachments } from '../../composer/attachments/MobileNativeChatComposerAttachments'
@@ -14,18 +15,21 @@ import {
   closeMobileNativeChatEditInputs,
   mobileNativeChatDraftInputScopes,
   readMobileNativeChatDraftInputs,
+  subscribeMobileNativeChatDraftInputs,
   useMobileNativeChatDraftInputs
 } from '../../composer/drafts/mobile-native-chat-draft-inputs'
 
 export type MobileNativeChatAskAttachTo = {
-  client: RpcClient
-  sessionId: string
+  /** Null while the host takes none: what is attached stays, and holds Send until removed. */
+  client: RpcClient | null
+  sessionId: string | null
   /** The prompt occurrence, so each question's files stay with it while the card is folded. */
   scope: string
   /** Each question's identity, where the prompt can drop one while the card is open. */
   questionKeys?: readonly string[]
   /** The answer goes where only images can. */
   photosOnly?: boolean
+  onAttach?: () => void
 }
 
 const NO_SCOPE = 'question-files:none'
@@ -52,6 +56,17 @@ function draftKey(
   return attachTo
     ? mobileNativeChatAskFilesKey(attachTo.scope, attachTo.questionKeys?.[question] ?? question)
     : NO_SCOPE
+}
+
+type HeldFiles = { count: number; uploading: boolean }
+
+function heldFiles(key: string): HeldFiles {
+  const { images, files, pending = 0 } = readMobileNativeChatDraftInputs(key)
+  const held = [...images, ...files]
+  return {
+    count: held.length,
+    uploading: pending > 0 || botDraftImagesPicking(key) || held.some(({ path }) => !path)
+  }
 }
 
 /** The step on screen's photos and files, uploaded as the composer's are, with its two controls. */
@@ -97,19 +112,25 @@ export function useMobileNativeChatAskAttachments(
     [attachTo]
   )
   // Every step's files, not only the one on screen: a step left mid-upload holds the answer too.
-  const uploadingAnywhere = useCallback((): boolean => {
-    for (let at = 0; at < questionCount; at += 1) {
-      const held = readMobileNativeChatDraftInputs(draftKey(attachTo, at))
-      if (
-        (held.pending ?? 0) > 0 ||
-        botDraftImagesPicking(draftKey(attachTo, at)) ||
-        [...held.images, ...held.files].some(({ path }) => !path)
-      ) {
-        return true
-      }
-    }
-    return false
-  }, [attachTo, questionCount])
+  const steps = JSON.stringify(
+    attachTo ? Array.from({ length: questionCount }, (_, at) => draftKey(attachTo, at)) : []
+  )
+  const watchSteps = useCallback(
+    (listener: () => void) => {
+      const stops = (JSON.parse(steps) as string[]).flatMap((step) => [
+        subscribeMobileNativeChatDraftInputs(step, listener),
+        subscribeBotDraftImagesPicking(step, listener)
+      ])
+      return () => stops.forEach((stop) => stop())
+    },
+    [steps]
+  )
+  const readSteps = (): HeldFiles[] => (JSON.parse(steps) as string[]).map(heldFiles)
+  const held = JSON.parse(
+    useSyncExternalStore(watchSteps, () => JSON.stringify(readSteps()))
+  ) as HeldFiles[]
+  const holds = (files: HeldFiles[]): boolean =>
+    files.some(({ count, uploading }) => uploading || (count > 0 && !attachTo?.client))
   const clear = useCallback(
     () => attachTo && retireMobileNativeChatAskFiles(attachTo, questionCount),
     [attachTo, questionCount]
@@ -120,6 +141,7 @@ export function useMobileNativeChatAskAttachments(
   const uploading = photos.uploading || files.files.some((file) => !file.path) || filesPicking > 0
   const attachPhotos = (): void => {
     setNotice(null)
+    attachTo.onAttach?.()
     void photos.attach()
   }
   const attachFiles = (): void => {
@@ -127,21 +149,23 @@ export function useMobileNativeChatAskAttachments(
     void files.attachFiles()
   }
   return {
-    /** The step on screen's. */
-    photoCount: photos.images.length,
     uploading,
     pathsFor,
-    uploadingAnywhere,
+    /** On every step; `holdsSend` as rendered, `holdsSendNow` for a tap before the next render. */
+    count: held.reduce((sum, { count }) => sum + count, 0),
+    holdsSend: holds(held),
+    holdsSendNow: () => holds(readSteps()),
     clear,
     notice,
-    button: (disabled: boolean) => (
-      <MobileNativeChatAskAttachButton
-        onPhotos={attachPhotos}
-        onFiles={attachTo.photosOnly ? undefined : attachFiles}
-        uploading={uploading}
-        disabled={disabled || photos.images.length + files.files.length >= max}
-      />
-    ),
+    button: (disabled: boolean) =>
+      attachTo.client && (
+        <MobileNativeChatAskAttachButton
+          onPhotos={attachPhotos}
+          onFiles={attachTo.photosOnly ? undefined : attachFiles}
+          uploading={uploading}
+          disabled={disabled || photos.images.length + files.files.length >= max}
+        />
+      ),
     strip: (disabled: boolean) => (
       <MobileNativeChatComposerAttachments
         images={photos.images}

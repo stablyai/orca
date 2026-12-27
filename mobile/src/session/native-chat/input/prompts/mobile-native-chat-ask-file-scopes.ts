@@ -2,7 +2,6 @@ import type { PendingNativeChatImage } from '../../composer/attachments/mobile-n
 import {
   closeMobileNativeChatEditInputs,
   mobileNativeChatDraftDestinationScopes,
-  mobileNativeChatDraftInputScopes,
   readMobileNativeChatDraftInputs
 } from '../../composer/drafts/mobile-native-chat-draft-inputs'
 
@@ -13,11 +12,17 @@ export function mobileNativeChatAskFilesKey(scope: string, question: string | nu
   return `${PREFIX}${scope}:${question}`
 }
 
-/** The images of each question whose scope starts with `prefix`. */
-export function mobileNativeChatAskImagesUnder(prefix: string): PendingNativeChatImage[] {
-  return mobileNativeChatDraftInputScopes().flatMap((key) =>
-    key.startsWith(`${PREFIX}${prefix}`) ? [...readMobileNativeChatDraftInputs(key).images] : []
+/** Each question ever attached to whose scope starts with `prefix`, one still being picked for too. */
+export function mobileNativeChatAskFilesUnder(prefix: string): string[] {
+  return mobileNativeChatDraftDestinationScopes().filter((key) =>
+    key.startsWith(`${PREFIX}${prefix}`)
   )
+}
+
+export function mobileNativeChatAskImagesUnder(prefix: string): PendingNativeChatImage[] {
+  return mobileNativeChatAskFilesUnder(prefix).flatMap((key) => [
+    ...readMobileNativeChatDraftInputs(key).images
+  ])
 }
 
 /** Drops the files of each prompt whose scope starts with `prefix`, where `over` says so of the rest. */
@@ -26,8 +31,8 @@ export function retireMobileNativeChatAskFilesUnder(
   over: (rest: string) => boolean
 ): void {
   const start = `${PREFIX}${prefix}`
-  for (const key of mobileNativeChatDraftDestinationScopes()) {
-    if (key.startsWith(start) && over(key.slice(start.length, key.lastIndexOf(':')))) {
+  for (const key of mobileNativeChatAskFilesUnder(prefix)) {
+    if (over(key.slice(start.length, key.lastIndexOf(':')))) {
       closeMobileNativeChatEditInputs(key)
     }
   }

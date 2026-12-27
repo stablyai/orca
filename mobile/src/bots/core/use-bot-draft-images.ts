@@ -65,7 +65,7 @@ export function botDraftImagesPicking(draftKey: string): boolean {
   return (picking.get(draftKey) ?? 0) > 0
 }
 
-function subscribe(draftKey: string, listener: () => void): () => void {
+export function subscribeBotDraftImagesPicking(draftKey: string, listener: () => void): () => void {
   const set = listeners.get(draftKey) ?? new Set()
   set.add(listener)
   listeners.set(draftKey, set)
@@ -111,7 +111,7 @@ export function useBotDraftImages({
   const picker = useMediaPicker()
   const images = useMobileNativeChatDraftInputs(draftKey, 'images')
   const picks = useSyncExternalStore(
-    (listener) => subscribe(draftKey, listener),
+    (listener) => subscribeBotDraftImagesPicking(draftKey, listener),
     () => picking.get(draftKey) ?? 0
   )
   const ids = () => read(draftKey).map(({ id }) => id)

@@ -16,21 +16,20 @@ import { botItemCommentDrafts, returnBotItemCommentDraft } from './bot-item-comm
 import { readPhoneBotItemHeldAnswers } from './use-phone-bot-item-question-steps'
 
 /** A replaced question's reply, dropped: what its ask's held answers don't keep goes to the item's
- *  comment box (`draftKey`, its photos under `photosKey`), a card's answers too, so none is lost.
- *  `key`: the item on its host. */
-export function phoneBotItemReturnText(key: string, draftKey: string, photosKey: string) {
+ *  comment box (`draftKey`), a card's answers and photos too, so none is lost. `key`: the item on its host. */
+export function phoneBotItemReturnText(key: string, draftKey: string) {
   return (text: string, { intent, paths }: BotItemPendingComment): void => {
     const held = intent ? readPhoneBotItemHeldAnswers(key, intent.askId) : ''
-    const words = botItemRefusedReplyText(intent, text, held)
     // Words that rode along number their own photos, not the comment's: they go back alone.
     const returned = intent?.rideAlongText === undefined ? paths : []
+    const words = botItemRefusedReplyText(intent, text, held, returned.length > 0)
     const keptImages = new Set(
       intent
         ? readBotItemHeldAnswers(intent.shape, held).flatMap((answer) => answer?.images ?? [])
         : []
     )
     const picked = intent ? botItemAskPhotos(key, intent.askId) : []
-    let count = readMobileNativeChatDraftInputs(photosKey).images.length
+    let count = readMobileNativeChatDraftInputs(draftKey).images.length
     const positions = returned.map((path) => (keptImages.has(path) ? null : (count += 1)))
     const images = returned
       .filter((path) => !keptImages.has(path))
@@ -43,7 +42,7 @@ export function phoneBotItemReturnText(key: string, draftKey: string, photosKey:
       putBackBotItemReplyTarget(sessionBotItemReplyTargets, key)
     }
     if (images.length > 0) {
-      addMobileNativeChatDraftImages(mobileNativeChatDraftDestination(photosKey), images)
+      addMobileNativeChatDraftImages(mobileNativeChatDraftDestination(draftKey), images)
     }
     returnBotItemCommentDraft(draftKey, remapSentImagePromptMarkers(words, positions))
   }

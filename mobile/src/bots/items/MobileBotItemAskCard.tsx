@@ -199,8 +199,8 @@ export function useMobileBotItemAskSlot({
     answering: { askId: string; skipped: readonly number[] },
     paths: readonly string[]
   ) => void
-  /** Where the answers' photos upload; null when the item's comments take none. */
-  attachTo: Pick<MobileNativeChatAskAttachTo, 'client' | 'sessionId'> | null
+  /** Where the answers' photos upload; no client when the item's comments take none. */
+  attachTo: Pick<MobileNativeChatAskAttachTo, 'client' | 'sessionId'>
   commentScope?: string | null
   hasDraft?: boolean
 }): {
@@ -256,25 +256,24 @@ export function useMobileBotItemAskSlot({
     }
   }, [itemKey, hostItem, hostEvents])
   const [step, setStep] = useState(0)
-  const [overLimit, setOverLimit] = useState<{ askId: string; notice: string } | null>(null)
+  const [overLimit, setOverLimit] = useState<{
+    askId: string
+    photos: number
+    notice: string
+  } | null>(null)
   const photos = useMobileNativeChatAskAttachments(
-    ask && attachTo
+    ask
       ? {
           ...attachTo,
           scope: botItemAskPhotosScope(itemKey, ask.askId),
           questionKeys: ask.open.map(String),
-          photosOnly: true
+          photosOnly: true,
+          onAttach: () => keepBotItemAskCard(itemKey, ask.askId)
         }
       : null,
     step,
     ask?.open.length ?? 0
   )
-  const photoCount = photos?.photoCount ?? 0
-  useEffect(() => {
-    if (key && photoCount > 0) {
-      keepBotItemAskCard(itemKey, key)
-    }
-  }, [itemKey, key, photoCount])
   const fold = (): void => setFolded(key)
   if (!ask) {
     return { card: null, askOpen, askShown, strip: null, fold }
@@ -317,7 +316,11 @@ export function useMobileBotItemAskSlot({
           // The host refuses a comment past its limits, and every Retry with it: the card keeps its picks.
           const over = botItemCommentOverLimit(comment)
           if (over) {
-            setOverLimit({ askId: ask.askId, notice: botItemHeldAnswersLimitNotice(t, over) })
+            setOverLimit({
+              askId: ask.askId,
+              photos: comment.paths.length,
+              notice: botItemHeldAnswersLimitNotice(t, over)
+            })
             return false
           }
           setOverLimit(null)
@@ -326,7 +329,11 @@ export function useMobileBotItemAskSlot({
         }}
         // Sent photos stay until the host's read ends the ask, as the picks do: a failed reply gives them back.
         files={photos && { ...photos, clear: () => {} }}
-        notice={overLimit?.askId === ask.askId ? overLimit.notice : null}
+        notice={
+          overLimit?.askId === ask.askId && overLimit.photos === photos?.count
+            ? overLimit.notice
+            : null
+        }
         onStepChange={setStep}
         onCollapse={fold}
         autoFocus={askShown}

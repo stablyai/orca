@@ -208,7 +208,7 @@ export function MobileNativeChatAsk({
   const answerCount = (s = selections) => prompt.questions.filter((_, i) => isAnswered(i, s)).length
 
   const submit = async (sel: number[][]): Promise<void> => {
-    if (answerCount(sel) === 0 || busy() || askFiles?.uploadingAnywhere()) {
+    if (answerCount(sel) === 0 || busy() || askFiles?.holdsSendNow()) {
       return
     }
     setBusyControl('confirm')
@@ -279,7 +279,7 @@ export function MobileNativeChatAsk({
     submitting ||
     confirmBlocked ||
     (confirmSkips && isLast) ||
-    askFiles?.uploading === true ||
+    (isLast ? askFiles?.holdsSend : askFiles?.uploading) === true ||
     micLive
   // Send and Return only move on: leaving is Cancel's, so an empty Return never cancels.
   const confirm = (): void => {
