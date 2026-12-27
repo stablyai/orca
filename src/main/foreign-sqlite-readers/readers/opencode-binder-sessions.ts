@@ -2,7 +2,7 @@ import { statSync } from 'node:fs'
 import { readOpenCodeDatabase } from '../../ai-vault/scanners/opencode/sqlite/session-scanner-opencode-sqlite-open'
 import { columnExists, tableExists } from '../../opencode-usage/schema-helpers'
 import type { BinderSessionRow, OpenCodeSessionCursor } from '../opencode-binder-sessions-result'
-import { isPlainRecord } from '../../../shared/validation/plain-record'
+import { isPlainRecord } from '#shared/validation/plain-record'
 
 /** Composite cursor pagination preserves same-millisecond rows; unknown schemas or absent stores return empty. */
 export function readOpenCodeBinderSessions(

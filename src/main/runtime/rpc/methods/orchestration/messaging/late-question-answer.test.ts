@@ -29,8 +29,8 @@ async function askingWorker() {
     ...fixture,
     dispatchId,
     questionId,
-    answer: () =>
-      fixture.call('orchestration.reply', { from: 'term_coord', id: questionId, body: ANSWER }),
+    answer: (body = ANSWER) =>
+      fixture.call('orchestration.reply', { from: 'term_coord', id: questionId, body }),
     finish: (outcome: 'succeeded' | 'failed' = 'succeeded') =>
       fixture.call('orchestration.send', {
         from: 'term_worker',
@@ -69,6 +69,50 @@ it.each(['after', 'before'] as const)(
       expect(
         db.db.prepare('SELECT COUNT(*) AS n FROM messages WHERE body = ?').get(ANSWER)
       ).toEqual({ n: 1 })
+    } finally {
+      db.close()
+    }
+  }
+)
+
+it.each(['working', 'reported', 'stopping', 'failed'] as const)(
+  'takes a different second reply only while its worker can still read it: %s',
+  async (state) => {
+    const LATER = 'Use slot B.'
+    const { db, runtime, dispatchId, questionId, answer, finish } = await askingWorker()
+    const stored = () =>
+      db.db.prepare('SELECT thread_id, reply_to FROM messages WHERE body = ?').all(LATER)
+    try {
+      await answer()
+      if (state === 'reported') {
+        // Read, so only the later reply can continue the worker.
+        db.inbox.markAsRead(
+          db.inbox.getUnreadMessages(`dispatch:${dispatchId}`).map((m) => m.id),
+          { kind: 'orca' }
+        )
+        await finish()
+      } else if (state === 'failed') {
+        await finish('failed')
+      } else if (state === 'stopping') {
+        db.workerStops.beginWorkerStop(dispatchId, runtime.getRuntimeId())
+      }
+      if (state === 'failed' || state === 'stopping') {
+        await expect(answer(LATER)).rejects.toMatchObject({ code: 'answer_conflict' })
+        expect(stored()).toEqual([])
+        return
+      }
+
+      await answer(LATER)
+      await answer(LATER)
+      expect(stored()).toEqual([{ thread_id: questionId, reply_to: questionId }])
+      expect(db.questions.getQuestion(questionId)?.answer_body).toBe(ANSWER)
+      if (state === 'reported') {
+        await vi.waitFor(() => expect(getFollowUpDispatch(db, dispatchId)).toBeDefined())
+      }
+      const reader = getFollowUpDispatch(db, dispatchId)?.id ?? dispatchId
+      expect(db.inbox.getUnreadMessages(`dispatch:${reader}`).map(({ body }) => body)).toContain(
+        LATER
+      )
     } finally {
       db.close()
     }

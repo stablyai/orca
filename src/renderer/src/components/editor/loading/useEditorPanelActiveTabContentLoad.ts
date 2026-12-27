@@ -29,6 +29,7 @@ const ACTIVE_TAB_LOAD = { wakeWslDistro: true }
 type GitStatusByWorktree = ReturnType<typeof useAppStore.getState>['gitStatusByWorktree']
 
 type UseEditorPanelActiveTabContentLoadParams = {
+  offlineRefusalsForgotten: number
   activeFile: OpenFile | null
   selectedConflictReviewFile: OpenFile | null
   isVisible: boolean
@@ -45,6 +46,7 @@ type UseEditorPanelActiveTabContentLoadParams = {
 }
 
 export function useEditorPanelActiveTabContentLoad({
+  offlineRefusalsForgotten,
   activeFile,
   selectedConflictReviewFile,
   isVisible,
@@ -190,6 +192,7 @@ export function useEditorPanelActiveTabContentLoad({
     encodingKey,
     overviewViewsKey,
     selectedDiff?.encodingKey,
-    hasSelectedDiff
+    hasSelectedDiff,
+    offlineRefusalsForgotten
   ])
 }

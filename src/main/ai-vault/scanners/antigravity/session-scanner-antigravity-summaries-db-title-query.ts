@@ -1,4 +1,4 @@
-import { extractString } from '../../../../shared/text/trimmed-string'
+import { extractString } from '#shared/text/trimmed-string'
 import { asRecord } from '../../parsing/session-record-fields'
 import { normalizeExplicitTitleText } from '../../parsing/session-scanner-text-normalization'
 import {

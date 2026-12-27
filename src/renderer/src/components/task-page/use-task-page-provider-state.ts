@@ -1,5 +1,6 @@
 import type { TaskPageGroups } from './task-page-groups'
 import { useRef, useState, useEffect, useMemo } from 'react'
+import { useTranslate } from '@/i18n/use-translate'
 import { resolveVisibleTaskProvider } from '../../../../shared/work-items/task-providers'
 import type {
   GitLabTaskFilter,
@@ -16,6 +17,7 @@ import { useTaskSearchDebouncedApply } from './use-task-search-debounced-apply'
 export function useTaskPageProviderState(
   groups: Pick<TaskPageGroups, 'taskPage' | 'repoScope' | 'listOptions' | 'sourceState'>
 ) {
+  const t = useTranslate()
   const { settings, pageData } = groups.taskPage
   const { selectedRepos } = groups.repoScope
   const { visibleTaskProviders } = groups.listOptions
@@ -88,12 +90,15 @@ export function useTaskPageProviderState(
   const [gitlabTodosError, setGitlabTodosError] = useState<string | null>(null)
   const gitlabEmptyState = useMemo(
     () =>
-      getRepoBackedTaskEmptyState({
-        provider: 'gitlab',
-        selectedRepoCount: selectedRepos.length,
-        gitlabView
-      }),
-    [gitlabView, selectedRepos.length]
+      getRepoBackedTaskEmptyState(
+        {
+          provider: 'gitlab',
+          selectedRepoCount: selectedRepos.length,
+          gitlabView
+        },
+        t
+      ),
+    [gitlabView, selectedRepos.length, t]
   )
   const gitlabFilterIsValid =
     gitlabView === 'issues'

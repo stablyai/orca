@@ -92,9 +92,7 @@ export async function markWorktreeCheckoutArchived(
 }
 
 async function flushArchiveChange(store: RuntimeStore): Promise<void> {
-  await (store.flushPendingOrThrowAsync
-    ? store.flushPendingOrThrowAsync({ drainToStableGeneration: false })
-    : store.flushOrThrow?.())
+  await store.flushPendingOrThrowAsync({ drainToStableGeneration: false })
 }
 
 /** Archive marks the row before Git deletes; a plain delete drops a leftover mark so its row is purged. */
