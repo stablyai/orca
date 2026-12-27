@@ -6982,7 +6982,7 @@
             "wslUsageNotShown": "El uso de WSL aún no se muestra",
             "title": "Usage",
             "openDetails": "Open usage details",
-            "notSignedIn": "not signed in",
+            "notSignedIn": "Sin iniciar sesión",
             "allAgents": "todos los agentes",
             "usageDetails": "Detalles e historial de uso",
             "loadingUsage": "Loading usage…",
@@ -7694,7 +7694,7 @@
           "checking": "Comprobando las skills de Orca instaladas…",
           "none": "No se encontraron skills de Orca instaladas.",
           "success": "Todas las skills de Orca instaladas están actualizadas.",
-          "checkNow": "Comprobar ahora",
+          "checkNow": "Volver a comprobar",
           "close": "Cerrar",
           "progressAria": "Actualizando skills",
           "errorTitle": "La actualización no terminó",
@@ -7731,7 +7731,7 @@
           "installed": "Instalado",
           "details": "Detalles",
           "needsAttention": "Revisar skill",
-          "checking": "Comprobando...",
+          "checking": "Comprobando…",
           "checkFailed": "Verificación fallida",
           "updateServer": "Actualiza Orca en el servidor",
           "connectHost": "Conecta el host SSH"
@@ -9915,7 +9915,7 @@
         "AgentSkillSetupPanel": {
           "5289300939": "No instalado",
           "9fcebceb2a": "Instalado",
-          "68a468752e": "Comprobando...",
+          "68a468752e": "Comprobando…",
           "c689392435": "Volver a comprobar",
           "installLabel": "Instalar",
           "updateLabel": "Actualizar",
@@ -10104,18 +10104,18 @@
           "67d9a53f47": "Gestionar perfiles",
           "112f70adc4": "Última importación desde {{value0}}",
           "af8c83ed61": "Importa cookies de Chrome, Edge u otros navegadores para que los agentes puedan reutilizar tus inicios de sesión.",
-          "68ea76eb71": "Instala el skill Browser Use para que los agentes puedan operar el navegador de Orca.",
+          "68ea76eb71": "Instala la habilidad Browser Use para que los agentes puedan controlar el navegador de Orca.",
           "96b91c6349": "Deja que los agentes de programación controlen este navegador con tus inicios de sesión.",
           "2ccfc9cff8": "Importar",
           "0462565413": "Reimportar",
           "finishSteps": "Permite que los agentes de programación usen este navegador con tus sesiones iniciadas. Completa los pasos siguientes.",
           "b3e79d1c51": "Importar cookies del navegador",
           "507fdae102": "Uso del navegador por agentes",
-          "4451b3c0a6": "Instalar skill Browser Use"
+          "4451b3c0a6": "Instalar habilidad Browser Use"
         },
         "BrowserUseSkillStep": {
           "0871b6998d": "Permite a los agentes navegar y verificar páginas en el navegador de Orca.",
-          "459e24eebc": "Skill Browser Use"
+          "459e24eebc": "Habilidad Browser Use"
         },
         "CliSection": {
           "8671e406f0": "Cancelar",
@@ -10607,7 +10607,7 @@
           "f9af91ea26": "Muestra Nuevo emulador móvil y permite que los agentes se conecten al emulador activo.",
           "bc39d0f115": "Configura la compatibilidad con el emulador móvil para Orca y agentes de codificación.",
           "a4f1c82d90": "Desactivado",
-          "b5e2d93e01": "Comprobando...",
+          "b5e2d93e01": "Comprobando…",
           "c6f3ea4f12": "Listo",
           "d704fb5023": "Necesita configuración",
           "06b06429c6": "Comprobando la compatibilidad con el SDK de Android y el simulador de iOS.",
@@ -10853,7 +10853,7 @@
           "7e4427b4a2": "para cambiar.",
           "b113344b6a": "Editar",
           "f828e1de19": "- compartido con tu equipo",
-          "673a7fd10e": "Comprobando...",
+          "673a7fd10e": "Comprobando…",
           "5426ecbdcb": "Los scripts locales no se ejecutarán",
           "95a0411b3e": "plantilla",
           "175daba180": "Ejemplo",
@@ -10889,7 +10889,7 @@
           "4611b78617": "fuente de comando",
           "c5a55a2d2e": "avanzado",
           "0ce113fd7b": "Los scripts locales están guardados, pero el origen de scripts está configurado solo en orca.yaml.",
-          "7f78e5eea6": "Los scripts locales están guardados. Orca sigue revisando orca.yaml antes de poder recomendar qué origen de scripts usar.",
+          "7f78e5eea6": "Los scripts locales están guardados. Orca sigue comprobando orca.yaml antes de poder recomendar qué origen de scripts usar.",
           "2b6356e744": "Guardado",
           "81057d5f71": "Guardando...",
           "da37d6f10e": "Copiar",
@@ -12329,9 +12329,9 @@
               "e5a784bc54": "instalar",
               "9d97446873": "agent",
               "a2d489263e": "skill",
-              "a7e82445fa": "Instala el skill Browser Use para que los agentes puedan controlar el navegador de Orca.",
+              "a7e82445fa": "Instala la habilidad Browser Use para que los agentes puedan controlar el navegador de Orca.",
               "9e2bfa1405": "Importar cookies del navegador",
-              "e72d500ca5": "Instalar skill Browser Use"
+              "e72d500ca5": "Instalar habilidad Browser Use"
             }
           }
         },
@@ -14153,10 +14153,10 @@
               "install": {
                 "cta": {
                   "skillLabel": "Habilidad del agente:",
-                  "checking": "Verificando...",
+                  "checking": "Comprobando…",
                   "installed": "Instalado",
                   "notInstalled": "No instalado",
-                  "recheck": "Reverificar",
+                  "recheck": "Volver a comprobar",
                   "copyFailed": "Error al copiar el comando.",
                   "copyCommand": "Copiar comando"
                 }
@@ -18437,7 +18437,7 @@
             "6f0aed26b8": "Instala la CLI de Orca y el skill de orquestación para que los agentes puedan coordinarse a través de Orca.",
             "05d7aabc20": "No instalado",
             "630c0ac8c8": "Instalado",
-            "dfd021ce46": "Comprobando...",
+            "dfd021ce46": "Comprobando…",
             "543f325a14": "Habilitar orquestación"
           },
           "FloatingTerminalPanel": {
@@ -18523,7 +18523,7 @@
           },
           "BrowserUseSkillSetupCard": {
             "cbc45022d4": "Permite a los agentes navegar y verificar páginas en el navegador de Orca.",
-            "d5bb1cd4ba": "Skill Browser Use"
+            "d5bb1cd4ba": "Habilidad Browser Use"
           },
           "EditorAnimatedVisual": {
             "7a763daf2f": "itálico",
@@ -21897,7 +21897,7 @@
         "showPackage": "Mostrar paquete",
         "download": "Descargar",
         "downloadManually": "Descargar manualmente",
-        "checking": "Comprobando...",
+        "checking": "Comprobando…",
         "53c4b8e148": "Ningún agente de autenticación utilizable respondió a la solicitud de instalación con privilegios.",
         "aa57fa4f80": "Comando copiado. Cierra Orca, ejecútalo en un terminal del sistema para instalar {{value0}} y vuelve a abrir Orca.",
         "b7e7c5bc95": "Orca comprueba el archivo descargado con los metadatos de la versión en el momento en que crea este comando. El paquete del sistema en sí no tiene verificación de firma, y Orca no puede responder por el archivo después de ese punto."
@@ -27908,7 +27908,7 @@
       "signInEllipsis": "Iniciar sesión…",
       "loadFailed": "No se pudieron cargar las cuentas de agy",
       "loading": "Cargando cuentas…",
-      "notSignedIn": "Sin sesión iniciada",
+      "notSignedIn": "Sin iniciar sesión",
       "runAgy": "Ejecuta agy en este host para iniciar sesión",
       "signInHelp": "Ayuda para iniciar sesión",
       "currentLogin": "Inicio de sesión actual de agy",
