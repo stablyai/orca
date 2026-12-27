@@ -1,5 +1,5 @@
 import type { JournalQueuePicks } from './submissions/journal-domain-submission-consume'
-import type { AgentMessageSource } from '../../../shared/agent-session/journal/agent-session-message-source'
+import type { JournalMailQuery } from './writing/journal-writer-host-facts'
 import type { AgentJournalMessageItem } from '../../../shared/agent-session/journal/agent-session-journal-types'
 import type { StructuredMessageSteeringInputs } from '../../../shared/agent-session/options/codex-message-compiler'
 import type { StructuredAgentSessionTargetSelection } from '../../../shared/agent-session/requests/structured-agent-session-send-mutation'
@@ -49,7 +49,7 @@ export type JournalAutomaticSubmissionFacts = {
 
 export type JournalAutomaticSubmissionResult =
   | { kind: 'waiting' }
-  | { kind: 'needs-custody'; source: AgentMessageSource }
+  | { kind: 'needs-custody'; source: JournalMailQuery }
   | { kind: 'needs-owed-work' }
   | { kind: 'withdrawn'; messageId: string }
   /** The claim would take a card the host's guard has not passed, or refused. */

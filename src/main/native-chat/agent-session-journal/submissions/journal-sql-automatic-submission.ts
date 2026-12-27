@@ -6,7 +6,7 @@ import type {
   JournalAutomaticSelection,
   JournalAutomaticSubmissionResult
 } from '../journal-automatic-submission'
-import { journalMailSenderKey } from '../writing/journal-writer-host-facts'
+import { answerJournalMail } from '../writing/journal-writer-host-facts'
 import type { JournalWriterCommand } from '../writing/journal-writer-command'
 import type { JournalSqlOwner } from '../journal-sql-owner'
 import type { SqlJournalAppends } from '../store/journal-sql-appends'
@@ -112,7 +112,7 @@ export async function writeJournalAutomaticSubmission(
         ...command.facts!,
         mail: [
           ...(command.facts?.mail ?? []),
-          [journalMailSenderKey(result.source), owed?.(result.source) ?? 'unavailable']
+          ...answerJournalMail(result.source, (from) => owed?.(from) ?? 'unavailable')
         ]
       }
     }

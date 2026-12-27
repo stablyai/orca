@@ -2,7 +2,11 @@ import type { JournalReopenFloor } from '../queued-messages/queued-message-pause
 import { QUEUE_CARD_SENDER_KIND_SQL } from '../database/journal-submission-window-indexes'
 import type { SqliteRow } from '../../../sqlite/sqlite-statement'
 import type Database from '../../../sqlite/sync-database'
-import { journalMailSenderKey, type JournalMailCustody } from '../writing/journal-writer-host-facts'
+import {
+  journalMailSenderKey,
+  type JournalMailCustody,
+  type JournalMailQuery
+} from '../writing/journal-writer-host-facts'
 import type { AgentMessageSource } from '../../../../shared/agent-session/journal/agent-session-message-source'
 import type { QueuedMessageOwed } from '../queued-messages/queued-message-consume-error'
 import {
@@ -72,12 +76,12 @@ const FROM_KIND = QUEUE_CARD_SENDER_KIND_SQL
 
 export type JournalDomainQueuePick =
   | { kind: 'selected'; card: QueuedMessageRow | null; owed?: QueuedMessageOwed }
-  | { kind: 'needs-custody'; source: AgentMessageSource }
+  | { kind: 'needs-custody'; source: JournalMailQuery }
   /** A card picked for another agent comes next: the host says whether the chat owes work. */
   | { kind: 'needs-owed-work' }
 
-/** A read's pick; `custody` names the sender to answer before the same read can pick. */
-export type JournalQueuePickAnswer = { card: QueuedMessageRow | null; custody?: AgentMessageSource }
+/** A read's pick; `custody` names the senders to answer before the same read can pick. */
+export type JournalQueuePickAnswer = { card: QueuedMessageRow | null; custody?: JournalMailQuery }
 
 export function journalQueuePickAnswer(pick: JournalDomainQueuePick): JournalQueuePickAnswer {
   return pick.kind === 'needs-custody'
@@ -131,7 +135,22 @@ export function nextJournalDomainQueueCard(
   selection: JournalDomainQueueSelection,
   pauseHead?: SqliteRow
 ): JournalDomainQueuePick {
+  const missing =
+    (selection.mail?.length ?? 0) > 1 ? new Map<string, AgentMessageSource>() : undefined
+  const pick = scanQueueCards(db, target, selection, pauseHead, missing)
+  // A later card or barrier cannot decide the pick until the earlier mail has answers.
+  return missing?.size ? { kind: 'needs-custody', source: [...missing.values()] } : pick
+}
+
+function scanQueueCards(
+  db: Database.Database,
+  target: JournalDomainSubmissionTarget,
+  selection: JournalDomainQueueSelection,
+  pauseHead: SqliteRow | undefined,
+  missing: Map<string, AgentMessageSource> | undefined
+): JournalDomainQueuePick {
   const { steer, automatic } = selection
+  const answers = selection.mail?.length ? new Map(selection.mail) : undefined
   let after: { position: number; messageId: string } | undefined
   let pastUnavailableMail = false
   /** A Task goes unread only with the whole orchestration record, so no later card is worth asking. */
@@ -275,12 +294,22 @@ export function nextJournalDomainQueueCard(
         if (pastUnreadableTask) {
           continue
         }
-        owed = selection.mail?.find(([sender]) => sender === journalMailSenderKey(from))?.[1]
+        if (!answers) {
+          return { kind: 'needs-custody', source: from }
+        }
+        const key = journalMailSenderKey(from)
+        owed = answers.get(key)
         if (owed === undefined) {
+          // Double the known prefix on each retry instead of rescanning it once per held card.
+          if (mail && pastUnavailableMail && missing) {
+            missing.set(key, from)
+            if (missing.size < answers.size) {
+              continue
+            }
+          }
           return { kind: 'needs-custody', source: from }
         }
         if (owed === 'unavailable') {
-          // Why: a held card stays queued, but later mail still asks its own custody.
           pastUnavailableMail = true
           pastUnreadableTask ||= !mail
           continue

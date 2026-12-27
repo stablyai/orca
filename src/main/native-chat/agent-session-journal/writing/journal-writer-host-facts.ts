@@ -15,6 +15,7 @@ import type {
 import type { JournalAutomaticSubmissionFacts } from '../journal-automatic-submission'
 
 export type JournalMailCustody = readonly (readonly [string, QueuedMessageOwed])[]
+export type JournalMailQuery = AgentMessageSource | AgentMessageSource[]
 
 export type JournalWriterStoreEffect = Extract<JournalWriterEffect, { kind: 'store' }>
 
@@ -69,4 +70,20 @@ export class JournalHostFactsNeededError extends Error {
 
 export function journalMailSenderKey(from: AgentMessageSource): string {
   return JSON.stringify(from)
+}
+
+/** Stop at the first card the queue can hand over or withdraw, even when it asked ahead. */
+export function answerJournalMail(
+  query: JournalMailQuery,
+  owed: (source: AgentMessageSource) => QueuedMessageOwed
+): [string, QueuedMessageOwed][] {
+  const answers: [string, QueuedMessageOwed][] = []
+  for (const source of Array.isArray(query) ? query : [query]) {
+    const answer = owed(source)
+    answers.push([journalMailSenderKey(source), answer])
+    if (answer !== 'unavailable') {
+      break
+    }
+  }
+  return answers
 }

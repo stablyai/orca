@@ -13,7 +13,7 @@ import type { JournalCurrentWorkAuthority } from '../status/journal-observer-rea
 import type { JournalLatestStop } from '../context-epochs/journal-stop-turn-end'
 import type { AgentMessageSource } from '../../../../shared/agent-session/journal/agent-session-message-source'
 import type { QueuedMessageOwed } from '../queued-messages/queued-message-consume-error'
-import type { JournalMailCustody } from '../writing/journal-writer-host-facts'
+import type { JournalMailCustody, JournalMailQuery } from '../writing/journal-writer-host-facts'
 import type { AgentJournalMessageItem } from '../../../../shared/agent-session/journal/agent-session-journal-types'
 import type { AgentSessionExecutionOptions } from '../../../../shared/agent-session/options/protocol/agent-session-execution-options'
 import type { StructuredAgentSessionTargetSelection } from '../../../../shared/agent-session/requests/structured-agent-session-send-mutation'
@@ -32,7 +32,7 @@ import type {
   JournalDomainEditLeaseOperation,
   JournalDomainEditLeaseOutcome
 } from '../queued-messages/journal-domain-edit-leases'
-import { journalMailSenderKey } from '../writing/journal-writer-host-facts'
+import { answerJournalMail } from '../writing/journal-writer-host-facts'
 import type { JournalOperationReceipt } from '../writing/journal-row-writer'
 import { SqlQueuedMessageEditLeases } from '../queued-messages/journal-sql-edit-leases'
 import type { JournalReturnedCard } from '../queued-messages/journal-domain-queue-reads'
@@ -121,7 +121,7 @@ export class SqlJournalQueuedMessages {
   /** Runs a card pick, answering custody only for the cards it reaches: none while nothing can go. */
   async pickWithCustody<T>(
     pick: (facts: JournalSqlQueueFacts) => Promise<T>,
-    unanswered: (answer: T) => AgentMessageSource | undefined
+    unanswered: (answer: T) => JournalMailQuery | undefined
   ): Promise<T> {
     const mail: [string, QueuedMessageOwed][] = []
     for (;;) {
@@ -130,7 +130,7 @@ export class SqlJournalQueuedMessages {
       if (!source) {
         return answer
       }
-      mail.push([journalMailSenderKey(source), this.messageOwed?.(source) ?? 'owed'])
+      mail.push(...answerJournalMail(source, (from) => this.messageOwed?.(from) ?? 'owed'))
     }
   }
 

@@ -3,7 +3,11 @@ import Database from '../../../sqlite/sync-database'
 import type { AgentMessageSource } from '../../../../shared/agent-session/journal/agent-session-message-source'
 import { migrateJournalDomainSchema } from '../database/journal-domain-schema'
 import { queuedBefore } from '../queued-messages/queued-message-pause'
-import { journalMailSenderKey } from '../writing/journal-writer-host-facts'
+import {
+  answerJournalMail,
+  journalMailSenderKey,
+  type JournalMailCustody
+} from '../writing/journal-writer-host-facts'
 import { nextJournalDomainQueueCard } from './journal-domain-submission-consume'
 
 it('keeps a delayed steer out of a replacement turn and releases it when idle', () => {
@@ -154,7 +158,7 @@ it('hands later owed mail over while an earlier mail card stays unavailable', ()
         messages: [{ messageId, runId: 'r1', from: 'peer' }]
       }
     })
-    const card = (messageId: string, position: number, from: AgentMessageSource) =>
+    const card = (messageId: string, position: number, from?: AgentMessageSource) =>
       insert.run(
         messageId,
         position,
@@ -164,7 +168,7 @@ it('hands later owed mail over while an earlier mail card stays unavailable', ()
     const later = mail('m2')
     card('held', 1, first)
     card('later', 2, later)
-    const next = (answers?: [string, 'unavailable' | 'owed'][]) =>
+    const next = (answers?: JournalMailCustody) =>
       nextJournalDomainQueueCard(
         db,
         { sessionId: 'chat', epoch: 'epoch' },
@@ -181,6 +185,24 @@ it('hands later owed mail over while an earlier mail card stays unavailable', ()
         [journalMailSenderKey(later), 'owed']
       ])
     ).toMatchObject({ card: { messageId: 'later' }, owed: 'owed' })
+
+    card('also-held', 3, mail('m3'))
+    card('ready', 4, mail('m4'))
+    card('person', 5)
+    const held = answerJournalMail([first, later], () => 'unavailable')
+    const query = next(held)
+    if (query.kind !== 'needs-custody') {
+      throw new Error('Mail before the person still needs a custody decision')
+    }
+    const answers = answerJournalMail(query.source, ({ orchestration }) =>
+      orchestration?.message === 'mail-notice' && orchestration.messages[0]?.messageId === 'm4'
+        ? 'owed'
+        : 'unavailable'
+    )
+    expect(next([...held, ...answers])).toMatchObject({
+      card: { messageId: 'ready' },
+      owed: 'owed'
+    })
   } finally {
     db.close()
   }
