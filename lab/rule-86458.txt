@@ -10,3 +10,4 @@ PASS in every update: every shell keeps its process number, is reached again and
 CONTROL at the end of one round: kill -9 of the daemon must give a marker, or "no marker" above means nothing.
 Added before any run: the first daemon's own signature must show that it is the published or the own build, and that the published one has no
   run file. kill -9 of the published daemon must leave no marker and keep Bun on.
+Head tested: 4942ff8c00f (only the proof scripts differ from d53866d5333; no product code).
