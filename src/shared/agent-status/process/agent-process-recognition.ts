@@ -3,7 +3,7 @@ import {
   isTuiAgent,
   TUI_AGENT_CONFIG
 } from '../../agent-launch/catalog/tui-agent-config'
-import { getAgentExecutableIdentityProbe } from '../../agent-launch/catalog/agent-executable-identity'
+import { getAgentExecutableStaticIdentity } from '../../agent-launch/catalog/agent-executable-identity'
 import { isShellProcess } from './shell-process-detection'
 import { EXACT_NODE_ENTRYPOINT_IDENTITIES } from './agent-node-entrypoint-identities'
 import { NODE_PACKAGE_SCRIPT_ENTRYPOINTS } from './agent-node-package-entrypoints'
@@ -203,7 +203,7 @@ export type AgentForegroundMatchOptions = {
 
 /** Agents whose generic executable names require host-verified foreground process identity. */
 export function requiresVerifiedForegroundAgent(agent: TerminalAgent | null | undefined): boolean {
-  return Boolean(agent && isTuiAgent(agent) && getAgentExecutableIdentityProbe(agent) !== null)
+  return Boolean(agent && isTuiAgent(agent) && getAgentExecutableStaticIdentity(agent) !== null)
 }
 
 /** Before writing to `agent`: its expectedProcess, or a name it is recognized by (dsh-TUI 0.19 runs as `dsh-tui`, not `dsh`); agents requiring executable verification (e.g. `step`) never pass on bare process name alone. */

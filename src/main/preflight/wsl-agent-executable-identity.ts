@@ -1,14 +1,23 @@
-import type { TuiAgent } from '../../shared/agent-launch/catalog/tui-agent'
-import type { AgentExecutableIdentityProbe } from '../../shared/agent-launch/catalog/agent-executable-identity'
-import { buildPosixCommandPathLookupScript } from '../../shared/shell/command-resolution/posix-command-path-lookup'
-import { buildPosixFallbackPathPrelude } from '../../shared/shell/command-resolution/posix-version-manager-bin-dirs'
-import { quotePosixShell } from '../../shared/shell/launch/shell-argument-quoting'
+import type { TuiAgent } from '#shared/agent-launch/catalog/tui-agent'
+import {
+  isScriptWrapperRuntime,
+  normalizeCommandBasename
+} from '#shared/agent-launch/catalog/agent-executable-identity'
 import type { WslPreflightTarget } from './preflight-wsl-agent-detection'
 import { runPreflightScriptInWsl } from './preflight-wsl-command'
+import {
+  buildWslExecutableVerificationScript,
+  mergeWslLookupEnv,
+  pickWslLookupEnv,
+  type WslExecutableVerificationRequest,
+  type WslScriptRuntime,
+  type WslScriptToken
+} from './wsl-agent-executable-identity-script'
 
 const WSL_IDENTITY_PROBE_TIMEOUT_MS = 8_000
 const WSL_IDENTITY_CACHE_TTL_MS = 60_000
 const MAX_WSL_IDENTITY_CACHE_ENTRIES = 64
+const ENV_ASSIGNMENT_RE = /^[A-Za-z_][A-Za-z0-9_]*=/
 
 type WslIdentityCacheEntry = { expiresAt: number; verified: boolean }
 
@@ -21,51 +30,103 @@ export type WslIdentityProbeHomeExpansion = {
   args?: readonly boolean[]
 }
 
-function quoteWslArg(arg: string, expandHome: boolean): string {
-  return expandHome && arg.startsWith('~/')
-    ? `"$HOME/"${quotePosixShell(arg.slice(2))}`
-    : quotePosixShell(arg)
+function tokenSpec(token: string, expandHome: boolean): WslScriptToken {
+  return { text: token, expandHome: expandHome && token.startsWith('~/') }
 }
 
-export function buildWslIdentityProbeScript(
+function runtimeSpec(
+  scriptToken: string,
+  scriptExpandHome: boolean,
+  runtimeArgs: readonly string[],
+  argExpand: (index: number) => boolean,
+  argOffset: number
+): WslScriptRuntime {
+  return {
+    script: tokenSpec(scriptToken, scriptExpandHome),
+    runtimeArgs: runtimeArgs.map((token, offset) =>
+      tokenSpec(token, token.startsWith('~/') && argExpand(argOffset + offset))
+    )
+  }
+}
+
+export function buildWslStaticIdentityScript(
+  agent: TuiAgent,
   command: string,
-  args: readonly string[],
+  wrapperPrefixArgs: readonly string[],
   extraEnv?: Record<string, string>,
   homeExpansion?: WslIdentityProbeHomeExpansion
 ): string {
-  const expandHome =
+  const argExpand = (index: number): boolean => homeExpansion?.args?.[index] === true
+  const expandCommandHome =
     command.startsWith('~/') && (homeExpansion?.command === undefined || homeExpansion.command)
-  const lookup = buildPosixCommandPathLookupScript(
-    expandHome
-      ? { kind: 'shell-variable', name: '_orca_probe_cmd' }
-      : { kind: 'literal', value: command },
-    { skipWindowsMountDirs: true }
-  )
-  // Export override env vars before PATH lookup so `PATH=/opt/step/bin step` resolves from the override PATH.
-  const envExports = extraEnv
-    ? Object.entries(extraEnv)
-        .filter(([key]) => /^[A-Za-z_][A-Za-z0-9_]*$/.test(key))
-        .map(([key, value]) => `export ${key}=${quotePosixShell(value)}`)
-    : []
-  const quotedArgs = args
-    .map((arg, index) =>
-      quoteWslArg(
-        arg,
-        homeExpansion?.args === undefined
-          ? arg.startsWith('~/')
-          : homeExpansion.args[index] === true
-      )
-    )
-    .join(' ')
-  const execLine = `exec "$resolved"${quotedArgs ? ` ${quotedArgs}` : ''}`
-  return [
-    buildPosixFallbackPathPrelude(),
-    ...envExports,
-    ...(expandHome ? [`_orca_probe_cmd="$HOME/"${quotePosixShell(command.slice(2))}`] : []),
-    lookup,
-    'if [ -z "$resolved" ]; then exit 127; fi',
-    execLine
-  ].join('\n')
+  const outer = tokenSpec(command, expandCommandHome)
+  const outerEnv = pickWslLookupEnv(extraEnv)
+  const outerBase = normalizeCommandBasename(command)
+  let request: WslExecutableVerificationRequest = { kind: 'invalid' }
+
+  if (wrapperPrefixArgs.length === 0) {
+    if (outerBase !== 'env' && !isScriptWrapperRuntime(command)) {
+      request = { kind: 'direct', agent, outer, outerEnv }
+    }
+  } else if (outerBase === 'env') {
+    const assignments: Record<string, string> = {}
+    let index = 0
+    while (index < wrapperPrefixArgs.length && ENV_ASSIGNMENT_RE.test(wrapperPrefixArgs[index])) {
+      const assignment = wrapperPrefixArgs[index]
+      const equals = assignment.indexOf('=')
+      assignments[assignment.slice(0, equals)] = assignment.slice(equals + 1)
+      index += 1
+    }
+    const innerCommand = wrapperPrefixArgs[index]
+    if (innerCommand && !innerCommand.startsWith('-')) {
+      const innerRest = wrapperPrefixArgs.slice(index + 1)
+      const innerEnv = mergeWslLookupEnv(outerEnv, pickWslLookupEnv(assignments))
+      const inner = tokenSpec(innerCommand, innerCommand.startsWith('~/') && argExpand(index))
+      if (isScriptWrapperRuntime(innerCommand)) {
+        const scriptToken = innerRest.at(-1)
+        if (scriptToken) {
+          const runtimeArgs = innerRest.slice(0, -1)
+          request = {
+            kind: 'env',
+            agent,
+            outer,
+            outerEnv,
+            inner,
+            innerEnv,
+            script: runtimeSpec(
+              scriptToken,
+              scriptToken.startsWith('~/') && argExpand(index + innerRest.length),
+              runtimeArgs,
+              argExpand,
+              index + 1
+            )
+          }
+        }
+      } else if (innerRest.length === 0) {
+        request = { kind: 'env', agent, outer, outerEnv, inner, innerEnv }
+      }
+    }
+  } else if (isScriptWrapperRuntime(command)) {
+    const scriptToken = wrapperPrefixArgs.at(-1)
+    if (scriptToken) {
+      const runtimeArgs = wrapperPrefixArgs.slice(0, -1)
+      request = {
+        kind: 'runtime',
+        agent,
+        outer,
+        outerEnv,
+        script: runtimeSpec(
+          scriptToken,
+          scriptToken.startsWith('~/') && argExpand(wrapperPrefixArgs.length - 1),
+          runtimeArgs,
+          argExpand,
+          0
+        )
+      }
+    }
+  }
+
+  return buildWslExecutableVerificationScript(request, { emitPaths: false })
 }
 
 function setBoundedCache(key: string, value: WslIdentityCacheEntry): void {
@@ -82,17 +143,21 @@ function setBoundedCache(key: string, value: WslIdentityCacheEntry): void {
 
 export async function probeWslAgentExecutableIdentity(
   agent: TuiAgent,
-  probe: AgentExecutableIdentityProbe,
   wslTarget: WslPreflightTarget,
   command: string,
-  args: readonly string[],
-  envKey: string,
+  wrapperPrefixArgs: readonly string[],
   extraEnv?: Record<string, string>,
   homeExpansion?: WslIdentityProbeHomeExpansion
 ): Promise<boolean> {
   const generation = wslInvalidationGeneration
-  const expansionKey = homeExpansion ? JSON.stringify(homeExpansion) : ''
-  const cacheKey = `wsl:${wslTarget.distro ?? ''}:${agent}:${command}:${JSON.stringify(args)}:${envKey}:${expansionKey}`
+  const script = buildWslStaticIdentityScript(
+    agent,
+    command,
+    wrapperPrefixArgs,
+    extraEnv,
+    homeExpansion
+  )
+  const cacheKey = `wsl:${wslTarget.distro ?? ''}:${agent}:${script}`
   const cached = wslIdentityCache.get(cacheKey)
   if (cached && cached.expiresAt > Date.now()) {
     return cached.verified
@@ -104,16 +169,11 @@ export async function probeWslAgentExecutableIdentity(
   }
   const run = (async () => {
     try {
-      const result = await runPreflightScriptInWsl(
-        wslTarget,
-        buildWslIdentityProbeScript(command, args, extraEnv, homeExpansion),
-        WSL_IDENTITY_PROBE_TIMEOUT_MS
-      )
-      if (result.timedOut) {
+      const result = await runPreflightScriptInWsl(wslTarget, script, WSL_IDENTITY_PROBE_TIMEOUT_MS)
+      if (result.timedOut || result.outputTruncated) {
         return false
       }
-      const verified =
-        result.code === 0 && probe.matchesOutput(`${result.stdout}\n${result.stderr}`)
+      const verified = result.code === 0
       // Never cache negative misses when the WSL login environment failed to resolve.
       const cacheable = verified || result.environmentResolved === true
       if (cacheable && generation === wslInvalidationGeneration) {

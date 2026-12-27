@@ -16,7 +16,7 @@ import type { TuiAgent } from '../../shared/agent-launch/catalog/tui-agent'
 import type { TuiAgentDetectionRuntime } from '../../shared/agent-launch/catalog/tui-agent-config-types'
 import { extractExecutableToken } from '../../shared/agent-launch/installation/managed-agent-command-token'
 import { isTuiAgent } from '../../shared/agent-launch/catalog/tui-agent-config'
-import { getAgentExecutableIdentityProbe } from '../../shared/agent-launch/catalog/agent-executable-identity'
+import { getAgentExecutableStaticIdentity } from '#shared/agent-launch/catalog/agent-executable-identity'
 import { verifyDetectedAgentExecutable } from './agent-executable-identity'
 import { readInstalledManagedAgents } from './managed-agent-detection'
 
@@ -151,7 +151,7 @@ async function verifyIdentityProbedAgents(
 ): Promise<TuiAgent[]> {
   const supported = commands.filter((command) => !isDetectionUnsupportedInRuntime(command, runtime))
   const identityAgents = [...new Set(supported.map((command) => command.id))].filter(
-    (id) => getAgentExecutableIdentityProbe(id) !== null
+    (id) => getAgentExecutableStaticIdentity(id) !== null
   )
   if (identityAgents.length === 0) {
     return detected

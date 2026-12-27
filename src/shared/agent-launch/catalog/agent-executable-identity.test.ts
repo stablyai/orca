@@ -1,54 +1,8 @@
 import { describe, expect, it } from 'vitest'
 import {
-  isStepCodeHelpOutput,
   parseAgentIdentityOverrideCommand,
   resolveWrapperProbePrefixArgs
 } from './agent-executable-identity'
-
-const STEP_CODE_HELP = `\u001b[1mstep\u001b[22m - AI coding assistant with read, bash, edit, write tools
-
-Usage:
-  step [options] [--] [@files...] [messages...]
-
-Commands:
-  step auth <command>            Print credentials or check provider readiness
-  step login                     Sign in with the Step account (OAuth)
-
-Configuration:
-  ~/.stepcode/config.toml        Settings: models, compaction, permissions, search, MCP servers
-
-Options:
-  --provider <name>              Provider name (default: step)
-`
-
-const SMALLSTEP_HELP = `NAME
-  step -- plumbing for distributed systems
-
-USAGE
-  step <command> [arguments]
-
-COMMANDS
-  ca       initialize and manage a certificate authority
-  crypto   useful cryptographic plumbing
-`
-
-const GENERIC_PI_HELP = `pi - AI coding assistant with read, bash, edit, write tools
-
-Usage:
-  pi [options] [--] [@files...] [messages...]
-
-Options:
-  --provider <name>              Provider name (default: google)
-`
-
-describe('isStepCodeHelpOutput', () => {
-  it('accepts Step Code help output and rejects Smallstep and generic Pi help output', () => {
-    expect(isStepCodeHelpOutput(STEP_CODE_HELP)).toBe(true)
-    expect(isStepCodeHelpOutput(SMALLSTEP_HELP)).toBe(false)
-    expect(isStepCodeHelpOutput(GENERIC_PI_HELP)).toBe(false)
-    expect(isStepCodeHelpOutput('')).toBe(false)
-  })
-})
 
 describe('parseAgentIdentityOverrideCommand', () => {
   it('parses quoted paths, Windows PowerShell call operators, env assignments, and args before --', () => {

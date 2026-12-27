@@ -1,48 +1,23 @@
-import { readFile, readlink, realpath, stat } from 'node:fs/promises'
+import { open, readFile, readlink } from 'node:fs/promises'
 import path from 'node:path'
 import { runProcess } from '@orca/process-host'
-import type { TuiAgent } from '../../../shared/agent-launch/catalog/tui-agent'
+import { tokenizeCommandLine } from '#shared/agent-status/process/agent-command-line-entrypoint'
 import {
-  getAgentExecutableIdentityProbe,
-  resolveWrapperProbePrefixArgs
-} from '../../../shared/agent-launch/catalog/agent-executable-identity'
-import { collectRuntimeEnvFileArguments } from '../../../shared/agent-launch/catalog/agent-runtime-env-files'
-import { tokenizeCommandLine } from '../../../shared/agent-status/process/agent-command-line-entrypoint'
-import { readLibprocProcessFilePath } from '../../../shared/process-observation/darwin/libproc-addon'
-import { runPsInProcess } from '../../../shared/process-observation/darwin/libproc-process-table'
-import { LSOF_NONBLOCKING_ARGS } from '../../../shared/process-observation/lsof-nonblocking-args'
-import { psLocaleEnvironment } from '../../../shared/process-observation/tables/ps-locale-environment'
-import { parseLinuxProcStatStartTime } from '../../../shared/process-observation/tables/process-table-snapshot-reader'
-import { runCliFsReadsAsync } from '../../../shared/shell/command-resolution/cli-fs-reads'
-import { cliRuntimePathPairing } from '../../../shared/shell/command-resolution/node-cli-command-resolution'
-import { parseDarwinExecutablePath } from '../../../shared/terminal/pty/native-process/shell-process-readiness'
+  readLibprocProcessFilePath,
+  readLibprocProcessArgv
+} from '#shared/process-observation/darwin/libproc-addon'
+import { runPsInProcess } from '#shared/process-observation/darwin/libproc-process-table'
+import { LSOF_NONBLOCKING_ARGS } from '#shared/process-observation/lsof-nonblocking-args'
+import { psLocaleEnvironment } from '#shared/process-observation/tables/ps-locale-environment'
+import { parseLinuxProcStatStartTime } from '#shared/process-observation/tables/process-table-snapshot-reader'
+import { parseDarwinExecutablePath } from '#shared/terminal/pty/native-process/shell-process-readiness'
 import { readWindowsProcessCreationTime } from '../../windows/windows-process-table'
 
-const FOREGROUND_PROBE_TIMEOUT_MS = 8_000
-const FOREGROUND_PROBE_MAX_OUTPUT_BYTES = 32_768
 const FOREGROUND_INSPECT_TIMEOUT_MS = 3_000
-
-export const SCRIPT_WRAPPER_RUNTIMES = new Set(['node', 'nodejs', 'bun', 'tsx', 'ts-node'])
-
-export function normalizeExecutableBasename(token: string): string {
-  const base = token.split(/[\\/]/).pop() ?? token
-  return base.toLowerCase().replace(/\.(?:exe|cmd|bat|ps1)$/i, '')
-}
+const MAX_LINUX_CMDLINE_BYTES = 1024 * 1024
 
 export function normalizeProcessStartToken(value: string | null | undefined): string {
   return value ? value.trim().replace(/\s+/g, ' ') : ''
-}
-
-export async function readFileIdentityStamp(filePath: string): Promise<string | null> {
-  try {
-    const canonical = await realpath(filePath)
-    const stats = await stat(canonical)
-    return stats.isFile()
-      ? `${canonical}:${stats.dev}:${stats.ino}:${stats.size}:${stats.mtimeMs}:${stats.ctimeMs}:${stats.mode}`
-      : null
-  } catch {
-    return null
-  }
 }
 
 export async function readProcessExecutablePath(
@@ -122,131 +97,62 @@ export async function readProcessStartToken(
   return null
 }
 
+async function readLinuxProcessArgv(pid: number): Promise<readonly string[] | null> {
+  let handle: Awaited<ReturnType<typeof open>> | null = null
+  try {
+    handle = await open(`/proc/${pid}/cmdline`, 'r')
+    const raw = Buffer.allocUnsafe(MAX_LINUX_CMDLINE_BYTES + 1)
+    let total = 0
+    for (;;) {
+      const { bytesRead } = await handle.read(raw, total, raw.length - total, null)
+      if (bytesRead === 0) {
+        break
+      }
+      total += bytesRead
+      if (total > MAX_LINUX_CMDLINE_BYTES) {
+        return null
+      }
+    }
+    if (total === 0 || raw[total - 1] !== 0) {
+      return null
+    }
+    const end = total - 1
+    const tokens: string[] = []
+    let start = 0
+    for (let index = 0; index < end; index += 1) {
+      if (raw[index] === 0) {
+        tokens.push(raw.subarray(start, index).toString('utf8'))
+        start = index + 1
+      }
+    }
+    tokens.push(raw.subarray(start, end).toString('utf8'))
+    return tokens[0] ? tokens : null
+  } catch {
+    return null
+  } finally {
+    await handle?.close().catch(() => {})
+  }
+}
+
+/** Exact NUL-delimited OS argv for one POSIX process; null when unavailable or imprecise. */
+export async function readProcessArgv(
+  pid: number,
+  platform: NodeJS.Platform
+): Promise<readonly string[] | null> {
+  if (!Number.isSafeInteger(pid) || pid <= 0) {
+    return null
+  }
+  if (platform === 'linux') {
+    return readLinuxProcessArgv(pid)
+  }
+  if (platform === 'darwin') {
+    const argv = await readLibprocProcessArgv(pid)
+    return argv && argv[0] ? argv : null
+  }
+  return null
+}
+
 export function splitForegroundCommandTokens(command: string, platform: NodeJS.Platform): string[] {
   const tokens = tokenizeCommandLine(command)
   return platform === 'win32' && tokens[0] === '&' ? tokens.slice(1) : tokens
-}
-
-function readErrorCode(error: unknown): string | undefined {
-  if (typeof error !== 'object' || error === null || !('code' in error)) {
-    return undefined
-  }
-  return typeof error.code === 'string' ? error.code : undefined
-}
-
-async function readPathDependencyStamp(filePath: string): Promise<string | null> {
-  try {
-    const canonical = await realpath(filePath)
-    const stats = await stat(canonical)
-    return stats.isFile()
-      ? `${filePath}|${canonical}:${stats.dev}:${stats.ino}:${stats.size}:${stats.mtimeMs}:${stats.ctimeMs}:${stats.mode}`
-      : `${filePath}|${canonical}:${stats.dev}:${stats.ino}:${stats.mtimeMs}:${stats.ctimeMs}:non-file`
-  } catch (error) {
-    return readErrorCode(error) === 'ENOENT' ? `missing:${filePath}` : null
-  }
-}
-
-export async function resolveForegroundScriptProbeTarget(args: {
-  pid: number
-  command: string
-  executablePath: string
-  platform: NodeJS.Platform
-  readCwd?: (pid: number) => Promise<string | null>
-}): Promise<{
-  prefixArgs: string[]
-  scriptStamp: string
-  envFileStamps: string[] | null
-} | null> {
-  const wrapperPrefix = resolveWrapperProbePrefixArgs(
-    args.executablePath,
-    splitForegroundCommandTokens(args.command, args.platform).slice(1)
-  )
-  const scriptToken = wrapperPrefix?.at(-1)
-  if (!wrapperPrefix || !scriptToken) {
-    return null
-  }
-  const pathApi = args.platform === 'win32' ? path.win32 : path.posix
-  let cwd: string | null | undefined
-  const getCwd = async (): Promise<string | null> => {
-    if (cwd === undefined) {
-      cwd = await (args.readCwd ? args.readCwd(args.pid) : readProcessCwd(args.pid, args.platform))
-    }
-    return cwd
-  }
-  const resolvePath = async (token: string): Promise<string | null> => {
-    if (pathApi.isAbsolute(token)) {
-      return token
-    }
-    const processCwd = await getCwd()
-    return processCwd ? pathApi.resolve(processCwd, token) : null
-  }
-  const scriptPath = await resolvePath(scriptToken)
-  if (!scriptPath) {
-    return null
-  }
-  const scriptStamp = await readFileIdentityStamp(scriptPath)
-  if (!scriptStamp) {
-    return null
-  }
-  const prefixArgs = [...wrapperPrefix]
-  prefixArgs[prefixArgs.length - 1] = scriptPath
-  const envFileArgs = collectRuntimeEnvFileArguments(prefixArgs.slice(0, -1))
-  let envFileStamps: string[] | null = null
-  if (envFileArgs !== null) {
-    const stamps: string[] = []
-    let allStampable = true
-    for (const entry of envFileArgs) {
-      const envFilePath = await resolvePath(entry.path)
-      const stamp = envFilePath ? await readPathDependencyStamp(envFilePath) : null
-      if (!envFilePath || !stamp) {
-        allStampable = false
-        break
-      }
-      stamps.push(stamp)
-      if (entry.inline) {
-        const original = prefixArgs[entry.argIndex]
-        const equals = original.indexOf('=')
-        prefixArgs[entry.argIndex] = `${original.slice(0, equals + 1)}${envFilePath}`
-      } else {
-        prefixArgs[entry.argIndex] = envFilePath
-      }
-    }
-    if (allStampable) {
-      envFileStamps = stamps
-    }
-  }
-  return { prefixArgs, scriptStamp, envFileStamps }
-}
-
-export async function runForegroundIdentityProbe(args: {
-  agent: TuiAgent
-  executablePath: string
-  probeArgs: readonly string[]
-}): Promise<boolean | null> {
-  const probe = getAgentExecutableIdentityProbe(args.agent)
-  if (!probe) {
-    return true
-  }
-  try {
-    const env = await runCliFsReadsAsync(
-      cliRuntimePathPairing(args.executablePath, { ...process.env })
-    )
-    const result = await runProcess(
-      {
-        program: args.executablePath,
-        args: args.probeArgs,
-        env,
-        terminationBarrier: true,
-        timeoutMs: FOREGROUND_PROBE_TIMEOUT_MS,
-        maxOutputBytes: FOREGROUND_PROBE_MAX_OUTPUT_BYTES
-      },
-      'head'
-    )
-    if (result.timedOut) {
-      return null
-    }
-    return result.code === 0 && probe.matchesOutput(`${result.stdout}\n${result.stderr}`)
-  } catch {
-    return null
-  }
 }

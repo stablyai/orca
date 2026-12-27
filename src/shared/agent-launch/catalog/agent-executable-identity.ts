@@ -1,13 +1,14 @@
 import type { TuiAgent } from './tui-agent'
 import { parseAgentCommand } from '../startup/agent-command-plan'
 import { tokenizeCustomCommandTemplate } from '../../source-control/ai/generation/commit-message-prompt'
-import { stripAnsiEscapeSequences } from '../../terminal/protocol/escape/ansi-escape-sequences'
 
-export type AgentExecutableIdentityProbe = {
-  /** Arguments passed to a resolved executable to verify its identity without starting a session. */
-  readonly args: readonly string[]
-  /** Return true only when stdout/stderr proves the executable is this agent. */
-  readonly matchesOutput: (output: string) => boolean
+export type AgentExecutableStaticIdentity = {
+  /** Any occurrence rejects the file even when CLI and identity markers are present. */
+  readonly rejectMarkers: readonly string[]
+  /** At least one marker must appear in the file. */
+  readonly cliMarkers: readonly string[]
+  /** At least one marker must appear in the file alongside a CLI marker. */
+  readonly identityMarkers: readonly string[]
 }
 
 export type AgentIdentityHomeExpansion = {
@@ -19,14 +20,10 @@ export type ParsedAgentIdentityOverride = {
   command: string
   prefixArgs: string[]
   env?: Record<string, string>
-  /** Marks tilde paths whose leading ~ is shell-expanded at launch. Present only when a probed token starts with ~. */
+  /** Marks tilde paths whose leading ~ is shell-expanded at launch. Present only when a configured token starts with ~. */
   homeExpansion?: AgentIdentityHomeExpansion
 }
 
-const SMALLSTEP_HELP_MARKER = /\bplumbing for distributed systems\b/i
-const STEP_CODE_CLI_MARKER = /\bAI coding assistant\b|\bstep\s+auth\s+<command>/i
-const STEP_CODE_IDENTITY_MARKER =
-  /\.stepcode(?:\/|\\)config\.toml\b|\bSTEP_CODING_AGENT_DIR\b|\bSign in with the Step account\b|--provider\b[^\n]*\(default:\s*step\)/i
 const CONTROL_CHAR_PATTERN = /[\0\r\n]/
 const ENV_ASSIGNMENT_PATTERN = /^[A-Za-z_][A-Za-z0-9_]*=/
 const SCRIPT_WRAPPER_RUNTIMES = new Set(['node', 'nodejs', 'bun', 'tsx', 'ts-node'])
@@ -62,29 +59,28 @@ const SAFE_RUNTIME_VALUE_FLAGS = new Set([
   '--env-file-if-exists'
 ])
 
-/** Distinguish StepFun Step Code from Smallstep's `step` CLI and unrelated agents sharing the Pi help template. */
-export function isStepCodeHelpOutput(output: string): boolean {
-  const clean = stripAnsiEscapeSequences(output)
-  if (!clean || SMALLSTEP_HELP_MARKER.test(clean)) {
-    return false
+/** Read-only file markers that verify identity without spawning the candidate executable. */
+const AGENT_EXECUTABLE_STATIC_IDENTITIES: Partial<Record<TuiAgent, AgentExecutableStaticIdentity>> =
+  {
+    step: {
+      rejectMarkers: ['plumbing for distributed systems'],
+      cliMarkers: ['AI coding assistant', 'step auth <command>'],
+      identityMarkers: [
+        '.stepcode/config.toml',
+        '.stepcode\\config.toml',
+        'STEP_CODING_AGENT_DIR',
+        'Sign in with the Step account'
+      ]
+    }
   }
-  return STEP_CODE_CLI_MARKER.test(clean) && STEP_CODE_IDENTITY_MARKER.test(clean)
-}
 
-const AGENT_EXECUTABLE_IDENTITY_PROBES: Partial<Record<TuiAgent, AgentExecutableIdentityProbe>> = {
-  step: {
-    args: ['--help'],
-    matchesOutput: isStepCodeHelpOutput
-  }
-}
-
-export function getAgentExecutableIdentityProbe(
+export function getAgentExecutableStaticIdentity(
   agent: TuiAgent
-): AgentExecutableIdentityProbe | null {
-  return AGENT_EXECUTABLE_IDENTITY_PROBES[agent] ?? null
+): AgentExecutableStaticIdentity | null {
+  return AGENT_EXECUTABLE_STATIC_IDENTITIES[agent] ?? null
 }
 
-/** Parse a configured command override into a safe binary and optional prefix args for identity probing. */
+/** Parse a configured command override into a safe binary and optional prefix args for identity verification. */
 export function parseAgentIdentityOverrideCommand(
   override: string | undefined,
   platform: NodeJS.Platform
@@ -189,9 +185,17 @@ function resolveHomeExpansion(
   }
 }
 
-function normalizeCommandBasename(command: string): string {
+export function normalizeCommandBasename(command: string): string {
   const base = command.split(/[\\/]/).pop() ?? command
   return base.toLowerCase().replace(/\.(?:exe|cmd|bat|ps1)$/i, '')
+}
+
+export function isScriptWrapperRuntime(command: string): boolean {
+  return SCRIPT_WRAPPER_RUNTIMES.has(normalizeCommandBasename(command))
+}
+
+export function isShellBinary(command: string): boolean {
+  return SHELL_BINARIES.has(normalizeCommandBasename(command))
 }
 
 function resolveScriptRuntimePrefixArgs(
@@ -233,7 +237,7 @@ function resolveScriptRuntimePrefixArgs(
   return null
 }
 
-/** Return safe wrapper prefix args for probing (e.g. `node --no-warnings /path/to/step.js`); reject shells and eval flags. */
+/** Return safe wrapper prefix args for static identity checks (e.g. `node --no-warnings /path/to/step.js`); reject shells and eval flags. */
 export function resolveWrapperProbePrefixArgs(
   command: string,
   prefixArgs: readonly string[]

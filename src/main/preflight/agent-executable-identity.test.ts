@@ -1,8 +1,9 @@
-import { chmod, mkdtemp, readFile, rm, symlink, unlink, writeFile } from 'node:fs/promises'
+import { chmod, mkdir, mkdtemp, readFile, rm, symlink, unlink, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
 import { _resetAgentExecutableIdentityCache } from './agent-executable-identity'
+import { verifyLocalExecutableStaticIdentity } from './agent-executable-static-identity'
 import { detectInstalledAgents } from './installed-agent-detection'
 
 const STEP_CODE_LINES = [
@@ -20,6 +21,7 @@ const SMALLSTEP_LINES = [
 const originalPath = process.env.PATH
 const originalWinPath = process.env.Path
 const tempDirs: string[] = []
+const SCAN_CHUNK_BYTES = 256 * 1024
 
 async function createTempDir(): Promise<string> {
   const dir = await mkdtemp(path.join(tmpdir(), 'orca-step-identity-'))
@@ -52,6 +54,13 @@ async function writeFakeCli(
 async function readRunCount(logPath: string): Promise<number> {
   const raw = await readFile(logPath, 'utf8').catch(() => '')
   return raw.split(/\r?\n/).filter(Boolean).length
+}
+
+async function writeStaticCandidate(content: string): Promise<string> {
+  const dir = await createTempDir()
+  const filePath = path.join(dir, 'step-file')
+  await writeFile(filePath, content, 'utf8')
+  return filePath
 }
 
 function setTestPath(dirs: readonly string[]): void {
@@ -141,16 +150,13 @@ describe('Step Code executable identity verification', () => {
     await writeFakeCli(dir, 'step', SMALLSTEP_LINES)
     await expect(detectInstalledAgents(undefined, { onlyTuiAgent: 'step' })).resolves.toEqual([])
 
-    await writeFakeCli(dir, 'step', [
-      ...STEP_CODE_LINES,
-      '  --provider <name>              Provider name (default: step)'
-    ])
+    await writeFakeCli(dir, 'step', STEP_CODE_LINES)
     await expect(detectInstalledAgents(undefined, { onlyTuiAgent: 'step' })).resolves.toEqual([
       'step'
     ])
   })
 
-  it('retains cache hits for unchanged direct executables and absolute-path wrappers', async () => {
+  it('verifies direct executables and absolute-path wrappers statically without executing candidates', async () => {
     const dir = await createTempDir()
     const directLog = path.join(dir, 'direct.log')
     const wrapperLog = path.join(dir, 'wrapper.log')
@@ -174,7 +180,7 @@ describe('Step Code executable identity verification', () => {
     await expect(
       detectInstalledAgents(undefined, { onlyTuiAgent: 'step', agentCmdOverrides: directOverride })
     ).resolves.toEqual(['step'])
-    await expect(readRunCount(directLog)).resolves.toBe(1)
+    await expect(readRunCount(directLog)).resolves.toBe(0)
 
     const wrapperOverride = { step: `"${process.execPath}" --no-warnings "${scriptPath}"` }
     await expect(
@@ -183,11 +189,11 @@ describe('Step Code executable identity verification', () => {
     await expect(
       detectInstalledAgents(undefined, { onlyTuiAgent: 'step', agentCmdOverrides: wrapperOverride })
     ).resolves.toEqual(['step'])
-    await expect(readRunCount(wrapperLog)).resolves.toBe(1)
+    await expect(readRunCount(wrapperLog)).resolves.toBe(0)
   })
 
   it.skipIf(process.platform === 'win32')(
-    'tracks inner env wrapper executables, PATH overrides, symlink changes, and bypasses cache when unstampable',
+    'tracks inner env wrapper executables, PATH overrides, symlink changes, and rejects unresolved inner wrappers',
     async () => {
       const binDir = await createTempDir()
       const altStepDir = await createTempDir()
@@ -237,23 +243,41 @@ describe('Step Code executable identity verification', () => {
         })
       ).resolves.toEqual([])
 
-      // When an env wrapper's inner dependency cannot be resolved/stamped, probe fresh without caching.
-      const bypassLog = path.join(fakeEnvDir, 'bypass.log')
-      const fakeEnvPath = await writeFakeCli(fakeEnvDir, 'env', STEP_CODE_LINES, bypassLog)
-      const unstampableOverride = { step: `"${fakeEnvPath}" FOO=bar missing-inner-step` }
+      // An env wrapper whose inner executable cannot be resolved is rejected and never falls back to the env binary.
+      const envLog = path.join(fakeEnvDir, 'env.log')
+      const fakeEnvPath = await writeFakeCli(fakeEnvDir, 'env', STEP_CODE_LINES, envLog)
+      const unresolvableInner = { step: `"${fakeEnvPath}" FOO=bar missing-inner-step` }
       await expect(
         detectInstalledAgents(undefined, {
           onlyTuiAgent: 'step',
-          agentCmdOverrides: unstampableOverride
+          agentCmdOverrides: unresolvableInner
         })
-      ).resolves.toEqual(['step'])
+      ).resolves.toEqual([])
       await expect(
         detectInstalledAgents(undefined, {
           onlyTuiAgent: 'step',
-          agentCmdOverrides: unstampableOverride
+          agentCmdOverrides: unresolvableInner
+        })
+      ).resolves.toEqual([])
+      await expect(readRunCount(envLog)).resolves.toBe(0)
+    }
+  )
+
+  it.skipIf(process.platform === 'win32')(
+    'proves no candidate process runs during passive detection',
+    async () => {
+      const dir = await createTempDir()
+      const logPath = path.join(dir, 'probe.log')
+      await writeFakeCli(dir, 'step', STEP_CODE_LINES, logPath)
+      setTestPath([dir])
+
+      await expect(
+        detectInstalledAgents(undefined, {
+          onlyTuiAgent: 'step',
+          agentCmdOverrides: { step: 'STEP_CODING_AGENT_DIR=/tmp/step-code-override step' }
         })
       ).resolves.toEqual(['step'])
-      await expect(readRunCount(bypassLog)).resolves.toBe(2)
+      await expect(readRunCount(logPath)).resolves.toBe(0)
     }
   )
 
@@ -304,6 +328,58 @@ describe('Step Code executable identity verification', () => {
           agentCmdOverrides: wrappedOverride
         })
       ).resolves.toEqual(['step'])
+
+      const optionalOverride = {
+        step: `"${process.execPath}" --env-file-if-exists "${path.join(dir, 'optional-missing.env')}" "${scriptPath}"`
+      }
+      await expect(
+        detectInstalledAgents(undefined, {
+          onlyTuiAgent: 'step',
+          agentCmdOverrides: optionalOverride
+        })
+      ).resolves.toEqual(['step'])
     }
   )
+
+  it('accepts markers split across scan chunks and rejects late Smallstep markers and generic Pi files', async () => {
+    const splitMarkers = await writeStaticCandidate(
+      `${'a'.repeat(SCAN_CHUNK_BYTES - 5)}AI coding assistant${'b'.repeat(SCAN_CHUNK_BYTES)}~/.stepcode/config.toml`
+    )
+    await expect(
+      verifyLocalExecutableStaticIdentity({ agent: 'step', executablePath: splitMarkers, env: {} })
+    ).resolves.toBe(true)
+
+    const lateSmallstep = await writeStaticCandidate(
+      `${STEP_CODE_LINES.join('\n')}${'x'.repeat(SCAN_CHUNK_BYTES * 2)}plumbing for distributed systems`
+    )
+    await expect(
+      verifyLocalExecutableStaticIdentity({ agent: 'step', executablePath: lateSmallstep, env: {} })
+    ).resolves.toBe(false)
+
+    const genericPi = await writeStaticCandidate(
+      [
+        'pi - AI coding assistant with read, bash, edit, write tools',
+        '  --provider <name>              Provider name (default: step)'
+      ].join('\n')
+    )
+    await expect(
+      verifyLocalExecutableStaticIdentity({ agent: 'step', executablePath: genericPi, env: {} })
+    ).resolves.toBe(false)
+  })
+
+  it('resolves relative script paths literally without re-expanding a quoted tilde', async () => {
+    const dir = await createTempDir()
+    const literalDir = path.join(dir, '~')
+    await mkdir(literalDir)
+    await writeFile(path.join(literalDir, 'step.mjs'), STEP_CODE_LINES.join('\n'), 'utf8')
+    await expect(
+      verifyLocalExecutableStaticIdentity({
+        agent: 'step',
+        executablePath: process.execPath,
+        wrapperPrefixArgs: ['~/step.mjs'],
+        env: {},
+        cwd: dir
+      })
+    ).resolves.toBe(true)
+  })
 })

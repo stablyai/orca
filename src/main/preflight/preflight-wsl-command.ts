@@ -7,7 +7,8 @@ export type PreflightWslCommandResult = { stdout: string; stderr: string }
 export function runPreflightScriptInWsl(
   target: WslPreflightTarget,
   script: string,
-  timeoutMs: number
+  timeoutMs: number,
+  options: { cwd?: string; maxOutputBytes?: number } = {}
 ): Promise<WslResult> {
   // Use cached login PATH without shell startup banners.
   return runWslProcess({
@@ -15,7 +16,9 @@ export function runPreflightScriptInWsl(
     loginPath: 'preferred',
     script,
     shell: 'sh',
-    timeoutMs
+    timeoutMs,
+    ...(options.cwd ? { cwd: options.cwd } : {}),
+    ...(options.maxOutputBytes ? { maxOutputBytes: options.maxOutputBytes } : {})
   })
 }
 
