@@ -1587,6 +1587,11 @@ describe('InputHandler', () => {
       assert.deepEqual(getLines(bufferService), ['0', '1', 'n', 'm', '', '', '6', '7', '8', '9']);
     });
   });
+  it('retains the last character of a full chunk after an unmatched high surrogate', async () => {
+    await inputHandler.parseP('\ud800');
+    await inputHandler.parseP('\r'.repeat(4095) + '!');
+    assert.equal(getLines(bufferService)[0], '!');
+  });
   it('should parse big chunks in smaller subchunks', async () => {
     // max single chunk size is hardcoded as 131072
     const calls: any[] = [];
