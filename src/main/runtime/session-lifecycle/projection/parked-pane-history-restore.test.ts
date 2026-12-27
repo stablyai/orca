@@ -574,7 +574,7 @@ describe('parked terminal history restoration through the terminal host', () => 
     const start = (leafId: string) =>
       runtime.parts.restoredPanes.ensureRestoredPaneStarted({ worktreeId: wt, tabId, leafId })
     const restart = async () => {
-      const reply = await runtime.applyLayoutCommand({
+      const reply = await runtime.parts.layout.applyLayoutCommand({
         type: 'restartPane',
         workspace: wt,
         tabId,
