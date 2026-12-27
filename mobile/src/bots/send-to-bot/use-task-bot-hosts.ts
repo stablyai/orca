@@ -3,8 +3,11 @@ import { useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { hostConnectionEpoch } from '../../query/host-status-query'
 import { BOTS_MOBILE_RUNTIME_CAPABILITY } from '../../../../src/shared/bot-runtime-capabilities'
 import type { ConnectionPresentationModel as Model } from '../../tasks/screen-state/use-mobile-tasks-connection-presentation'
-import { scopeRpcClientToExecutionHost } from '../../worktree/execution-hosts/execution-host-scoped-rpc-client'
-import { useReachableServerClients } from '../../worktree/execution-hosts/use-reachable-server-clients'
+import {
+  relaysToServers,
+  scopeRpcClientToExecutionHost
+} from '../../worktree/execution-hosts/execution-host-scoped-rpc-client'
+import { useRelayHosts } from '../../worktree/execution-hosts/relay-hosts-feed'
 import { readListedHostBots, subscribeHostBots } from '../core/host-bot-store'
 import { hostBotsKey } from '../core/host-bots-read'
 import { readTaskBotsOnce, type TaskBotHost, type TaskReads } from './task-bot-hosts'
@@ -17,7 +20,8 @@ export function useTaskBotHosts(
   const localBots = hostCapabilities.includes(BOTS_MOBILE_RUNTIME_CAPABILITY)
   const connected = connState === 'connected'
   const epoch = client && hostConnectionEpoch(client)
-  const { servers } = useReachableServerClients(client, hostCapabilities, active)
+  const relays = client !== null && relaysToServers(client, hostCapabilities)
+  const servers = useRelayHosts(active && relays ? client : null, hostCapabilities)
   const last = useRef(servers)
   const [available, publish] = useState<boolean>()
   const reads = useRef<TaskReads>(new Map())

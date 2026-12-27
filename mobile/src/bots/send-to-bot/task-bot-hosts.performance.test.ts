@@ -266,6 +266,7 @@ for (const size of [10, 100]) {
       Object.defineProperty(bot, 'paused', { get: () => (reads++, false), configurable: true })
     }
     for (const phase of ['relay', 'label']) {
+      const sorts = vi.spyOn(Array.prototype, 'sort').mockClear()
       map.mockClear()
       hooks.mockClear()
       sheets = reads = churn = 0
@@ -278,6 +279,8 @@ for (const size of [10, 100]) {
         expect(page.root().findAllByProps({ title: label })).toHaveLength(1)
       }
       expect.soft([sheets, map.mock.contexts.filter(hostArray).length], phase).toEqual([0, 0])
+      const routeIds = (a: unknown) => Array.isArray(a) && String(a[0]).startsWith('runtime:')
+      expect.soft(sorts.mock.contexts.filter(routeIds).length, phase).toBe(0)
       const others = hooks.mock.calls.filter((c) => c[2] !== 'runtime:0')
       expect.soft([others.length, reads, churn], phase).toEqual([0, 0, 0])
     }
