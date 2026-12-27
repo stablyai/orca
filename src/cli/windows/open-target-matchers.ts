@@ -14,6 +14,7 @@ import type {
 } from '../../shared/window-ownership/window-claims'
 import type { RuntimeWorktreeRecord } from '../../shared/worktree/catalog/runtime-worktree-contracts'
 import { RuntimeClientError } from '../runtime/connection/types'
+import type { ShownWorktree } from '#shared/rpc-contract/workspaces/worktree-rpc-results'
 
 export function normalizePathKey(rawPath: string): string {
   const normalized = path.resolve(rawPath).replace(/[/\\]+$/, '')
@@ -44,7 +45,7 @@ export function toProjectClaim(repo: Repo): ProjectWindowClaim {
   return { kind: 'project', hostId: getRepoExecutionHostId(repo), repoId: repo.id }
 }
 
-export function toWorkspaceClaim(worktree: RuntimeWorktreeRecord): WorkspaceWindowClaim {
+export function toWorkspaceClaim(worktree: ShownWorktree): WorkspaceWindowClaim {
   const hostId = normalizeExecutionHostId(worktree.hostId) ?? LOCAL_EXECUTION_HOST_ID
   return {
     kind: 'workspace',

@@ -2,6 +2,11 @@ import type { CommandHandler } from '../dispatch/dispatch'
 import { printResult } from '../output/command-result-output'
 import { getOptionalPositiveIntegerFlag, getOptionalStringFlag } from '../arguments/flags'
 import { getBrowserCommandTarget } from './browser-command-target'
+import {
+  readConsoleEntries,
+  readInterceptedRequests,
+  readNetworkEntries
+} from './browser-older-host-replies'
 
 export const BROWSER_CAPTURE_HANDLERS: Record<string, CommandHandler> = {
   'intercept enable': async ({ flags, client, cwd, json }) => {
@@ -30,7 +35,9 @@ export const BROWSER_CAPTURE_HANDLERS: Record<string, CommandHandler> = {
       if (v.requests.length === 0) {
         return 'No paused requests'
       }
-      return v.requests.map((r) => `[${r.id}] ${r.method} ${r.url} (${r.resourceType})`).join('\n')
+      return readInterceptedRequests(v)
+        .map((r) => `[${r.id}] ${r.method} ${r.url} (${r.resourceType})`)
+        .join('\n')
     })
   },
   'capture start': async ({ flags, client, cwd, json }) => {
@@ -52,10 +59,11 @@ export const BROWSER_CAPTURE_HANDLERS: Record<string, CommandHandler> = {
     Object.assign(params, await getBrowserCommandTarget(flags, cwd, client))
     const result = await client.call('browser.console', params)
     printResult(result, json, (v) => {
-      if (v.entries.length === 0) {
+      const entries = readConsoleEntries(v, limit)
+      if (entries.length === 0) {
         return 'No console entries'
       }
-      return v.entries.map((e) => `[${e.level}] ${e.text}`).join('\n')
+      return entries.map((e) => `[${e.level}] ${e.text}`).join('\n')
     })
   },
   network: async ({ flags, client, cwd, json }) => {
@@ -67,10 +75,11 @@ export const BROWSER_CAPTURE_HANDLERS: Record<string, CommandHandler> = {
     Object.assign(params, await getBrowserCommandTarget(flags, cwd, client))
     const result = await client.call('browser.network', params)
     printResult(result, json, (v) => {
-      if (v.entries.length === 0) {
+      const entries = readNetworkEntries(v, limit)
+      if (entries.length === 0) {
         return 'No network entries'
       }
-      return v.entries
+      return entries
         .map(
           (e) => `${e.status ?? '-'} ${e.method} ${e.url}${e.mimeType ? ` (${e.mimeType})` : ''}`
         )
