@@ -4,7 +4,11 @@ import path from 'node:path'
 import { getAppEnvironment } from '../../../shared/app-lifecycle/app-environment'
 import type { GlobalSettings } from '../../../shared/settings/global-settings-types'
 import type { FloatingTerminalCwdRequest } from '../../../shared/ui-chrome/ui-chrome-types'
-import { blockedWslDistroForPath } from '../../wsl/filesystem/wsl-path-blocked-distro'
+import {
+  blockedWslDistroForPath,
+  runAsWslUserAct,
+  wslDistroForPath
+} from '../../wsl/filesystem/wsl-unc-access-gate'
 import type { Store } from '../../persistence/loading-store/store'
 import { resolveFloatingWorkspacePath } from '../../persistence/restoring-sessions/floating-workspace-normalization'
 
@@ -129,7 +133,7 @@ export async function resolveFloatingTerminalCwd(
   }
 
   const cwd = resolveFloatingWorkspaceInput(configuredPath)
-  // Restores ask too: a stopped distro's folder is taken as saved, and what uses it checks the distro.
+  // Restores ask too: a stopped distro's folder is taken as saved; a terminal start and every read check it later.
   const canonicalCwd = (await blockedWslDistroForPath(cwd))
     ? cwd
     : await canonicalizeAccessibleDirectory(cwd)
@@ -143,6 +147,25 @@ export async function resolveFloatingTerminalCwd(
   }
 
   return args?.requireTrusted === true ? ensureDefaultFloatingWorkspacePath() : cwd
+}
+
+/**
+ * The floating folder a new terminal starts in. One saved in a distro was handed out unchecked while
+ * that distro was stopped, so it is checked here, where the terminal starts the distro anyway.
+ */
+export async function checkedFloatingTerminalStartCwd(
+  settings: FloatingWorkspaceSettings,
+  cwd: string,
+  userAct: boolean
+): Promise<string> {
+  const configuredPath = settings.floatingTerminalCwd?.trim()
+  const distro = wslDistroForPath(cwd)
+  if (!distro || !configuredPath || resolveFloatingWorkspaceInput(configuredPath) !== cwd) {
+    return cwd
+  }
+  const check = () =>
+    resolveFloatingTerminalCwd({ getSettings: () => settings }, { path: configuredPath })
+  return userAct ? runAsWslUserAct(distro, check) : check()
 }
 
 export async function trustFloatingWorkspaceDirectory(
