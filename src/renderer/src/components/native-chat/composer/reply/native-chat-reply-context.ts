@@ -82,9 +82,12 @@ function markNativeChatRevealedMessage(
   if (latestReveal.get(root) !== request) {
     return
   }
-  const row = root.querySelector<HTMLElement>(
-    `[data-native-chat-message-id="${CSS.escape(messageId)}"]`
-  )
+  // The list's wrapper carries the same id; the innermost row is the one that draws the outline.
+  const row = [
+    ...root.querySelectorAll<HTMLElement>(
+      `[data-native-chat-message-id="${CSS.escape(messageId)}"]`
+    )
+  ].at(-1)
   if (!row) {
     if (frame < LANDING_FRAMES) {
       requestAnimationFrame(() =>
@@ -106,6 +109,14 @@ function markNativeChatRevealedMessage(
     row,
     setTimeout(() => row.removeAttribute('data-native-chat-reply-landed'), LANDED_MS)
   )
+}
+
+/** Drops a landing still waiting for its row, so it can't take focus from a newer navigation. */
+export function cancelNativeChatLanding(from: Element | null): void {
+  const root = from?.closest('[data-native-chat-root]')
+  if (root) {
+    latestReveal.delete(root)
+  }
 }
 
 /** Outlines a message the transcript is jumping to, as a reply strip's jump does. */

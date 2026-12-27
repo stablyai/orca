@@ -21,7 +21,10 @@ import { nativeChatRailJumpStep, useNativeChatHistoryJump } from './use-native-c
 import { useNativeChatRailJumpLanding } from './use-native-chat-rail-jump-landing'
 import { useNativeChatBotLinkJump } from './use-native-chat-bot-link-jump'
 import { nativeChatQuotedJumpStep, useNativeChatShowQuoted } from './use-native-chat-quoted-jump'
-import { landNativeChatMessage } from '../../composer/reply/native-chat-reply-context'
+import {
+  cancelNativeChatLanding,
+  landNativeChatMessage
+} from '../../composer/reply/native-chat-reply-context'
 import { useNativeChatMessageReveal } from './use-native-chat-message-reveal'
 import { useNativeChatReadingPosition } from './use-native-chat-reading-position'
 import type { NativeChatAlignEdge } from '../virtualization/use-native-chat-viewport-align'
@@ -195,7 +198,8 @@ export function useNativeChatNavigation({
   const beginNavigation = useCallback(() => {
     abortHistoryJump()
     cancelRailJump()
-  }, [abortHistoryJump, cancelRailJump])
+    cancelNativeChatLanding(scrollRef.current)
+  }, [abortHistoryJump, cancelRailJump, scrollRef])
   // Abort paging navigation before any new jump so late history cannot pull the reader back.
   const selectRailItem = useCallback(
     (item: Pick<NativeChatRailItem, 'id' | 'slotIndex'>) => {
