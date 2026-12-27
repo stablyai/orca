@@ -65,7 +65,7 @@ export class PaneRestartCommands {
               pty.launchEvidence?.kind === 'held' &&
               recordLaunchConfigForStatus(this.host.getSavedRecord(pty), {
                 agentType: session.agent,
-                providerSession
+                providerSession: providerSession ?? undefined
               })) ||
             pty.launchConfig
         })
