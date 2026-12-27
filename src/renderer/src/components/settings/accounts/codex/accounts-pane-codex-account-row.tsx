@@ -126,7 +126,7 @@ export function renderCodexAccountRow(
       paused={isPaused}
       editing={isEditing}
       renaming={isRenaming}
-      detail={copy.detail}
+      facts={copy.facts}
       problem={problem}
       info={
         <>

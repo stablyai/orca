@@ -202,7 +202,7 @@ function ClaudeAccounts({
               <AccountCard
                 label={systemIdentity}
                 selecting={claudeAction === 'select:system'}
-                info={summary.systemUsage && <AccountUsageDetails limits={summary.systemUsage} />}
+                info={<AccountUsageDetails limits={summary.systemUsage} />}
                 usage={<AccountUsageSummary limits={summary.systemUsage} provider="claude" />}
                 title={systemDefaultEmail ?? systemLabel}
                 tags={systemDefaultEmail ? <AccountNameNote>{systemLabel}</AccountNameNote> : null}

@@ -86,7 +86,7 @@ export function SettingsRow({
 type SettingsSwitchRowProps = {
   label: React.ReactNode
   description?: React.ReactNode
-  /** Id of a description shown somewhere else, such as a tooltip. */
+  /** Id of a description that is not shown under the label. */
   describedBy?: string
   labelAccessory?: React.ReactNode
   note?: React.ReactNode

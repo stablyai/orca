@@ -11,7 +11,7 @@ import { AccountSignInTransition } from './sign-in/AccountSignInTransition'
 import { AccountUsageSummary } from './account-card-usage'
 import { ProviderName, useAccountFilter } from './account-filter'
 import { PROVIDER_ROW_REVEAL_CLASS } from './account-row-reveal'
-import { ProviderRowName } from './provider-row-summary'
+import { ProviderRowName, measureProviderActions } from './provider-row-summary'
 export { useAccountFilter }
 
 export const ProviderDirectory = createContext<{
@@ -25,6 +25,14 @@ export const ProviderDirectory = createContext<{
   signIn: (id: string) => ReactNode
   revealAddition: (id: string) => void
 } | null>(null)
+
+/** The narrowest rows give the buttons a line under the name; they stay in view there, so it is never blank. */
+const PROVIDER_ACTIONS_OWN_LINE_CLASS =
+  '@max-[340px]/providers:static @max-[340px]/providers:h-auto @max-[340px]/providers:has-[>span:not(:empty)]:min-h-8 @max-[340px]/providers:has-[>span:not(:empty)]:pb-2 @max-[340px]/providers:[&>span]:pointer-events-auto! @max-[340px]/providers:[&>span]:opacity-100!'
+
+/** "Sign in again" is a long word in many languages, so its line comes sooner. */
+const PROVIDER_SIGN_IN_OWN_LINE_CLASS =
+  '@max-[460px]/providers:static @max-[460px]/providers:h-auto @max-[460px]/providers:flex-wrap @max-[460px]/providers:pb-2 @max-[460px]/providers:[&>span]:pointer-events-auto! @max-[460px]/providers:[&>span]:opacity-100!'
 
 export function AccountProvider({
   id,
@@ -104,7 +112,7 @@ export function AccountProvider({
           <AccountUsageSummary limits={limits} />
         </span>
       )}
-      <span className="col-start-2 row-start-1 flex w-7 justify-end justify-self-end pr-1.5 @max-[250px]/providers:-mr-3 @min-[596px]/providers:col-start-3">
+      <span className="col-start-2 row-start-1 flex w-7 justify-end justify-self-end pr-1.5 @min-[596px]/providers:col-start-3">
         {!searching && (
           <ChevronDown className="size-4 text-muted-foreground motion-safe:transition-transform motion-safe:duration-200 group-data-[state=open]:rotate-180" />
         )}
@@ -141,13 +149,16 @@ export function AccountProvider({
               )}
               <div
                 data-provider-actions
+                ref={measureProviderActions}
                 className={cn(
-                  'absolute right-8 top-3 flex h-8 items-center gap-1 [&>span:empty]:hidden @max-[250px]/providers:right-5 @max-[250px]/providers:gap-0 @min-[596px]/providers:top-1/2 @min-[596px]/providers:-translate-y-1/2',
+                  'absolute right-8 top-3 flex h-8 items-center gap-1 [&>span:empty]:hidden @min-[596px]/providers:top-1/2 @min-[596px]/providers:-translate-y-1/2',
                   usage
                     ? '@min-[596px]/providers:right-65'
                     : !open && signInAgain
                       ? '@min-[596px]/providers:right-13'
-                      : ''
+                      : '',
+                  PROVIDER_ACTIONS_OWN_LINE_CLASS,
+                  !open && signInAgain && PROVIDER_SIGN_IN_OWN_LINE_CLASS
                 )}
               >
                 <span className={PROVIDER_ROW_REVEAL_CLASS}>{refreshAction}</span>

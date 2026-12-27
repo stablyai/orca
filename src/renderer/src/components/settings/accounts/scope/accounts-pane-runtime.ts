@@ -141,7 +141,14 @@ export function joinAccountDetails(parts: readonly (string | null | undefined)[]
   return parts.filter(Boolean).join(' · ')
 }
 
-/** The line under an account's address: who it belongs to and its plan. */
-export function accountDetailLine(parts: readonly (string | null | undefined)[]): string {
-  return parts.filter(Boolean).join(' | ')
+/** What stands under an account's address: who it belongs to and its plan, each said once. */
+export function accountFacts(parts: readonly (string | null | undefined)[]): string[] {
+  const facts = new Map<string, string>()
+  for (const part of parts) {
+    const key = part?.trim().toLowerCase()
+    if (part && key && !facts.has(key)) {
+      facts.set(key, part)
+    }
+  }
+  return [...facts.values()]
 }

@@ -66,6 +66,8 @@ export function renderClaudeAccountRow(
   const reading = needsSignIn
     ? null
     : getObservedAccountUsage(claudeAccountUsage, { accountId: account.id, ...accountRuntimeView })
+  const unreadAccountId =
+    !isRemoteAccountScope && accountRuntimeView.runtime === 'host' ? account.id : undefined
   const plan = getObservedAccountPlan(claudeAccountUsage, account.id, accountRuntimeView)
   const copy = claudeAccountRowCopy({
     account: needsSignIn ? { ...account, needsSignIn } : account,
@@ -75,7 +77,8 @@ export function renderClaudeAccountRow(
     t,
     intlLocale
   })
-  const selectAccount = account.needsSignIn
+  // The host refuses a login it can't sign in, so neither Switch nor Reapply is offered.
+  const selectAccount = needsSignIn
     ? undefined
     : () => {
         void runClaudeAccountAction(
@@ -124,13 +127,13 @@ export function renderClaudeAccountRow(
       paused={isPaused}
       editing={isEditing}
       renaming={isRenaming}
-      detail={copy.detail}
-      fullDetail={copy.fullDetail}
+      facts={copy.facts}
+      fullFacts={copy.fullFacts}
       problem={copy.problem}
       info={
         <>
           {copy.lastSignedIn && <div className="text-muted-foreground">{copy.lastSignedIn}</div>}
-          <AccountUsageDetails limits={reading} />
+          <AccountUsageDetails limits={reading} unreadAccountId={unreadAccountId} />
         </>
       }
       usage={
@@ -141,11 +144,7 @@ export function renderClaudeAccountRow(
             isRefreshing={usageActions?.refreshingClaude === true}
             onRefresh={usageActions?.refreshClaude}
             refreshDisabled={accountRuntimeUnavailable}
-            unreadAccountId={
-              !isRemoteAccountScope && accountRuntimeView.runtime === 'host'
-                ? account.id
-                : undefined
-            }
+            unreadAccountId={unreadAccountId}
             t={t}
           />
         )

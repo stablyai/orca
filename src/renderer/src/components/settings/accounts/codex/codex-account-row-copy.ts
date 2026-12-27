@@ -4,7 +4,7 @@ import { getManagedAccountPrimaryLabel } from '../../../../../../shared/agent-ac
 import type { Translate } from '@/i18n/use-translate'
 import { getProviderAccountRuntime } from '../../../provider-accounts/provider-account-visibility'
 import {
-  accountDetailLine,
+  accountFacts,
   formatLastSignedIn,
   getCodexAccountRuntimeLabel,
   joinAccountDetails
@@ -42,7 +42,7 @@ export function codexAccountRowCopy({
   ])
   return {
     name,
-    detail: accountDetailLine([namedEmail, detail, plan]),
+    facts: accountFacts([namedEmail, detail, plan]),
     identity,
     menuLabel: account.displayName || isWsl || detail ? identity : name,
     runtimeLabel,

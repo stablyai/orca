@@ -9,7 +9,7 @@ import type { AccountProblem } from '../account-problem'
 import { getProviderAccountRuntime } from '../../../provider-accounts/provider-account-visibility'
 import {
   formatLastSignedIn,
-  accountDetailLine,
+  accountFacts,
   getClaudeAccountRuntimeLabel,
   joinAccountDetails
 } from '../scope/accounts-pane-runtime'
@@ -65,8 +65,8 @@ export function claudeAccountRowCopy({
   ])
   return {
     name,
-    detail: accountDetailLine([namedEmail, shownOrganization, plan]),
-    fullDetail: accountDetailLine([namedEmail, organization, plan]),
+    facts: accountFacts([namedEmail, shownOrganization, plan]),
+    fullFacts: accountFacts([namedEmail, organization, plan]),
     problem,
     identity,
     menuLabel: account.displayName || isWsl || organization ? identity : name,

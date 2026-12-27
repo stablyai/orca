@@ -9,6 +9,7 @@ import { LoadingSpinner } from '../../ui/LoadingSpinner'
 import { Popover, PopoverContent, PopoverTrigger } from '../../ui/popover'
 import { returnFocusToCard } from './account-card-focus'
 import { AccountTextTooltip } from './account-cut-text'
+import { AccountFactsLine, useCutLine } from './account-facts-line'
 import { AccountProblemText, type AccountProblem } from './account-problem'
 import { ACCOUNT_ROW_REVEAL_CLASS } from './account-row-reveal'
 import { PausedAccountMark } from './paused-account-mark'
@@ -48,8 +49,9 @@ export function AccountCard({
   editing = false,
   renaming = false,
   problem,
+  facts,
+  fullFacts = facts,
   detail,
-  fullDetail,
   notes,
   info,
   usage,
@@ -69,9 +71,12 @@ export function AccountCard({
   editing?: boolean
   renaming?: boolean
   problem?: AccountProblem | null
+  /** Who the account belongs to and its plan, on one line under its name. */
+  facts?: readonly string[]
+  /** What that line shows on hover when it leaves something out. */
+  fullFacts?: readonly string[]
+  /** A sentence under the name, such as what a switch does; it wraps and is never cut. */
   detail?: ReactNode
-  /** What `detail` shows on hover when it leaves something out. */
-  fullDetail?: string
   /** Facts about the account shown only on hover or focus of its name. */
   notes?: readonly (string | null | undefined)[]
   info?: ReactNode
@@ -85,12 +90,12 @@ export function AccountCard({
 }): React.JSX.Element {
   const t = useTranslate()
   const [nameCut, measureName] = useNativeChatClippedLine(false)
-  const [detailCut, measureDetail] = useNativeChatClippedLine(false)
+  const [factsCut, measureFacts] = useCutLine()
   const plainTitle = typeof title === 'string' ? title : null
   const identity = label ?? plainTitle ?? ''
   const currentText = t('accounts.directory.active', 'Active')
   const switchText = t('accounts.directory.switch', 'Switch')
-  const detailHover = typeof detail === 'string' ? (fullDetail ?? detail) : null
+  const allFacts = fullFacts?.join(' | ') || null
   const pausedInUse =
     active && paused ? t('accounts.pause.inUse', 'In use, paused from automatic switching') : null
   const hover = editing
@@ -99,7 +104,7 @@ export function AccountCard({
         nameCut ? plainTitle : null,
         ...(notes ?? []),
         pausedInUse,
-        detailCut ? detailHover : null
+        factsCut ? allFacts : null
       ])
   const rowMenu =
     menu ??
@@ -107,12 +112,13 @@ export function AccountCard({
       <AccountRowMoreMenu accountLabel={identity} reapply={{ disabled: !!selecting, onSelect }} />
     ) : null)
   const name = (
-    <span className="flex min-w-0 max-w-full items-center gap-x-1.5 @max-[320px]:flex-wrap">
+    <span className="flex min-w-0 max-w-full flex-wrap items-center gap-x-1.5 gap-y-0.5">
       <span
         ref={editing ? undefined : measureName}
         className={cn(
-          'min-w-0 text-sm font-medium',
-          !editing && 'truncate',
+          'text-sm font-medium',
+          // Keeps eight or more letters: with less room, the tags go under the name first.
+          editing ? 'min-w-0' : 'max-w-max min-w-0 flex-[1_1_8rem] truncate',
           renaming && 'opacity-60'
         )}
       >
@@ -135,7 +141,7 @@ export function AccountCard({
       data-settings-row=""
       data-current={active || undefined}
       data-paused={paused || undefined}
-      data-detail={detail ? '' : undefined}
+      data-detail={detail || facts?.length ? '' : undefined}
       className="group/account-card @container relative min-w-0 py-2 pl-6"
     >
       {orderHandle ?? (paused && !active ? <PausedAccountMark /> : null)}
@@ -201,32 +207,35 @@ export function AccountCard({
               </div>
             </AccountTextTooltip>
           )}
-          {!detail ? null : typeof detail === 'string' ? (
-            <AccountTextTooltip text={detailCut || detailHover !== detail ? detailHover : null}>
-              <span
-                ref={measureDetail}
-                className="block min-w-0 max-w-full truncate text-xs text-muted-foreground @max-[460px]:col-span-full @max-[460px]:-mt-1 @max-[460px]:mb-1"
-              >
-                {detail}
-              </span>
-            </AccountTextTooltip>
-          ) : (
+          {facts?.length ? (
+            <AccountFactsLine
+              facts={facts}
+              hover={factsCut || allFacts !== facts.join(' | ') ? allFacts : null}
+              measure={measureFacts}
+            />
+          ) : null}
+          {detail ? (
             <div className="min-w-0 text-xs text-muted-foreground [overflow-wrap:anywhere] @max-[460px]:col-span-full">
               {detail}
             </div>
-          )}
+          ) : null}
         </div>
         <div
           className={cn(
             'flex shrink-0 items-center gap-2 empty:hidden @max-[460px]:col-start-2 @max-[460px]:row-start-1',
-            '@max-[320px]:col-span-full @max-[320px]:col-start-1 @max-[320px]:row-start-auto',
-            // The narrowest rows keep the whole line for the name; Switch comes over its end.
-            !action &&
-              'can-hover:@max-[320px]:absolute can-hover:@max-[320px]:top-2 can-hover:@max-[320px]:right-10 can-hover:@max-[320px]:z-10'
+            // In the narrowest rows the button goes under the name, in view, before the name is cut away.
+            action
+              ? '@max-[400px]:col-span-full @max-[400px]:col-start-1 @max-[400px]:row-start-auto'
+              : '@max-[320px]:col-span-full @max-[320px]:col-start-1 @max-[320px]:row-start-auto'
           )}
         >
           {showSwitch ? (
-            <span className={cn('rounded-md @max-[320px]:bg-card', ACCOUNT_ROW_REVEAL_CLASS)}>
+            <span
+              className={cn(
+                ACCOUNT_ROW_REVEAL_CLASS,
+                '@max-[320px]:pointer-events-auto! @max-[320px]:opacity-100!'
+              )}
+            >
               <Button
                 type="button"
                 variant="outline"
