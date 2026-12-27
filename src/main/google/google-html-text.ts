@@ -116,7 +116,7 @@ function readTextRuns(html: string): TextRun[] {
       }
       continue
     }
-    const startsLine = !slash && midLine && tagName !== 'li' && BLOCK_END.test(tagName)
+    const startsLine: boolean = !slash && midLine && tagName !== 'li' && BLOCK_END.test(tagName)
     const tagText = startsLine ? '\n' : tagToText(tagName, Boolean(slash))
     text += tagText
     midLine &&= !tagText
