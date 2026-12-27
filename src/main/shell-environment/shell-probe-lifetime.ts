@@ -28,12 +28,15 @@ export function spawnShellProbe(
   return child
 }
 
+/** With no program on its pipes, a shell's 'close' follows its exit well within this. */
+const CLOSE_AFTER_EXIT_MS = 50
+
 export type ShellProbeLifetime = {
   /** SIGKILL the probe and everything its rc started, even once the shell itself has exited. */
   kill: () => void
   /** The probe is settled: stop guarding it at owner exit, so daemons its rc started live on. */
   release: () => void
-  /** Neither the probe nor its pipes keep this process running. */
+  /** Once the shell has exited, neither it nor its pipes keep this process running. */
   unref: () => void
 }
 
@@ -53,13 +56,6 @@ function groupExists(pid: number | undefined): boolean {
 export function bindShellProbeLifetime(
   child: ChildProcess | WorkerThreadChildProcess
 ): ShellProbeLifetime {
-  const unref = (): void => {
-    for (const handle of [child, child.stdin, child.stdout, child.stderr]) {
-      if (handle && 'unref' in handle && typeof handle.unref === 'function') {
-        handle.unref()
-      }
-    }
-  }
   let groupGone = false
   const kill = (): void => {
     if ('discardOutput' in child || process.platform === 'win32') {
@@ -86,8 +82,19 @@ export function bindShellProbeLifetime(
         kill()
       },
       release: () => {},
-      unref
+      unref: () => {}
     }
+  }
+  let unrefTimer: ReturnType<typeof setTimeout> | undefined
+  // An owner that ends before 'close' kills the group, and with it programs that hold no pipe.
+  const unrefUnlessClosed = (): void => {
+    unrefTimer = setTimeout(() => {
+      for (const handle of [child, child.stdin, child.stdout, child.stderr]) {
+        if (handle && 'unref' in handle && typeof handle.unref === 'function') {
+          handle.unref()
+        }
+      }
+    }, CLOSE_AFTER_EXIT_MS)
   }
   if (process.platform !== 'win32') {
     child.once('exit', () => {
@@ -95,7 +102,20 @@ export function bindShellProbeLifetime(
     })
   }
   process.once('exit', kill)
-  return { kill, release: () => process.off('exit', kill), unref }
+  return {
+    kill,
+    release: () => {
+      clearTimeout(unrefTimer)
+      process.off('exit', kill)
+    },
+    unref: () => {
+      if (child.exitCode !== null || child.signalCode !== null) {
+        unrefUnlessClosed()
+      } else {
+        child.once('exit', unrefUnlessClosed)
+      }
+    }
+  }
 }
 
 /** Shell PATH order first, then Orca's own entries the shell lacks, so nothing reachable before goes missing. */
