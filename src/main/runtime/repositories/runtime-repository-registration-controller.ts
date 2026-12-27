@@ -54,7 +54,7 @@ export class RuntimeRepositoryRegistrationController {
     }
     const admitted = await admitProjectFolder(store, path)
     if (admitted.saved) {
-      return this.reuseExisting(store, admitted.saved, false, executionHostId)
+      return this.reuseExisting(store, admitted.saved, false, executionHostId, options?.hidden)
     }
     path = admitted.folder
     await refuseWindowsDriveProject(path, { kind, allowWindowsDrive: options?.allowWindowsDrive })

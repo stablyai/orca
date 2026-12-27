@@ -32,6 +32,8 @@ export async function addLocalRepoFromPath(
   options?: { preserveExistingKind?: boolean; keepFolderKind?: boolean; hidden?: boolean }
 ): Promise<{ repo: Repo; alreadyExisted: boolean } | { error: string }> {
   const repoKind = kind === 'folder' ? 'folder' : 'git'
+  const relist = (repo: Repo): Repo =>
+    (options?.hidden ? null : relistHiddenProject(store, repo)) ?? repo
   let admitted: ProjectFolderAdmission
   try {
     admitted = await admitProjectFolder(store, withoutWin32Namespace(requestedPath))
@@ -39,7 +41,7 @@ export async function addLocalRepoFromPath(
     return { error: errorMessage(error) }
   }
   if (admitted.saved) {
-    return { repo: admitted.saved, alreadyExisted: true }
+    return { repo: relist(admitted.saved), alreadyExisted: true }
   }
   const path = admitted.folder
   if (repoKind === 'git') {
@@ -59,8 +61,7 @@ export async function addLocalRepoFromPath(
   const pathKey = normalizeRuntimePathForComparison(path)
   const reopen = repoKind === 'folder' && !options?.preserveExistingKind
   const reuse = async (existingRepo: Repo) => {
-    const relisted = options?.hidden ? null : relistHiddenProject(store, existingRepo)
-    const repo = relisted ?? existingRepo
+    const repo = relist(existingRepo)
     return {
       repo: reopen ? await reopenProjectAsFolder(store, repo) : repo,
       alreadyExisted: true
