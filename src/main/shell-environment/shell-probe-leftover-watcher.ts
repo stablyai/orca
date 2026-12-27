@@ -4,13 +4,13 @@ import { spawnProcess } from '@orca/process-host'
 // Reads the pipes on, so a write doesn't end the program, until they close or the limit ends the group.
 const WATCHER_SOURCE = `
 const { Socket } = require('node:net')
-const [group, limitMs] = process.argv.slice(1).map(Number)
+const [group, limitMs, pipes] = process.argv.slice(1).map(Number)
 setTimeout(() => {
   try { if (group) process.kill(-group, 'SIGKILL') } catch {}
   process.exit()
 }, limitMs)
-let open = 2
-for (const fd of [3, 4]) {
+let open = pipes
+for (let fd = 3; fd < 3 + pipes; fd++) {
   new Socket({ fd, readable: true }).on('error', () => {}).on('close', () => --open || process.exit()).resume()
 }`
 
@@ -23,23 +23,33 @@ export function watchShellProbeLeftovers(
   group: number | null,
   limitMs: number
 ): boolean {
-  if (!child.stdout || !child.stderr) {
+  // A program can hold just one pipe; the other is then destroyed, and spawn refuses it.
+  const pipes = [child.stdout, child.stderr].flatMap((pipe) =>
+    pipe && !pipe.destroyed ? [pipe] : []
+  )
+  if (pipes.length === 0) {
     return false
   }
-  const watcher = spawnProcess({
-    program: process.execPath,
-    args: ['-e', WATCHER_SOURCE, String(group ?? 0), String(Math.max(0, Math.round(limitMs)))],
-    detached: true,
-    // None of the owner's own pipes: its caller waits for those to close.
-    stdio: ['ignore', 'ignore', 'ignore', child.stdout, child.stderr]
-  })
-  watcher.on('error', () => {})
-  if (!watcher.pid) {
+  const args = [group ?? 0, Math.max(0, Math.round(limitMs)), pipes.length].map(String)
+  try {
+    const watcher = spawnProcess({
+      program: process.execPath,
+      args: ['-e', WATCHER_SOURCE, ...args],
+      detached: true,
+      // None of the owner's own pipes: its caller waits for those to close.
+      stdio: ['ignore', 'ignore', 'ignore', ...pipes]
+    })
+    watcher.on('error', () => {})
+    if (!watcher.pid) {
+      return false
+    }
+    watcher.unref()
+  } catch {
     return false
   }
-  watcher.unref()
   // The watcher holds its own copies; closing ours settles the probe.
-  child.stdout.destroy()
-  child.stderr.destroy()
+  for (const pipe of pipes) {
+    pipe.destroy()
+  }
   return true
 }
