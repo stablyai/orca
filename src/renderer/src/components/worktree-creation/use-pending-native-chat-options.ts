@@ -224,9 +224,11 @@ export function usePendingNativeChatOptions(
     [entry?.chatInputHandedOff, launchSeed, picks, state]
   )
   const creationId = entry?.creationId
+  const creating = entry?.status === 'creating'
   const surface = useMemo<SessionOptionsSurface>(
     () => ({
       getSnapshot: () => snapshot,
+      admits: (id) => creating && snapshot.some((option) => option.id === id && option.settable),
       demandModelCatalog: () => setDemand((count) => count + 1),
       setOption: async (id, value) => {
         const store = useAppStore.getState()
@@ -267,7 +269,7 @@ export function usePendingNativeChatOptions(
       invokeAction: async () => ({ snapshot }),
       subscribe: () => () => {}
     }),
-    [agent, creationId, launchSeed, picks, snapshot, target]
+    [agent, creating, creationId, launchSeed, picks, snapshot, target]
   )
   const harnessSwitch = usePendingNativeChatHarnessSwitch(entry, target, worktreeId)
   return { surface, snapshot, harnessSwitch }
