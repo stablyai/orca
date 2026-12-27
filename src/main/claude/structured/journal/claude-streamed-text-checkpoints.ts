@@ -151,6 +151,7 @@ export function createClaudeStreamedTextCheckpoints(
       const text = coalescer.snapshot(key)?.text ?? latestText.get(key)
       if (text !== undefined && tracker.lengths.get(key) !== text.length) {
         persist(key, text, true)
+        coalescer.markFlushed(key)
       } else {
         unsaved.delete(key)
       }

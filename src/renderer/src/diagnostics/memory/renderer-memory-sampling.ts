@@ -4,10 +4,15 @@ import type { RendererProcessMemory } from '../../../../shared/crash-reporting/r
 import {
   getBrowserWebviewMemoryProfile,
   type BrowserWebviewMemoryProfile
-} from '../../components/browser-pane/host-guest/webview-registry'
+} from '@/lib/browser/guest/webview-registry'
 import { recordRendererCrashBreadcrumb } from '../crash-reporting/crash-breadcrumb-recorder'
 import { compactBreadcrumbData, toMegabytes } from '../crash-reporting/crash-breadcrumb-data'
 import { collectRendererMemoryProfileCounts } from './renderer-memory-profile'
+import {
+  resetRendererInputStallSampling,
+  startRendererInputStallSampling
+} from './renderer-input-stall-sampling'
+import { isFiniteNumber } from '#shared/validation/finite-number'
 
 const BYTES_PER_KILOBYTE = 1024
 // Why: one detailed breadcrumb per threshold names what grew before an OOM.
@@ -49,6 +54,7 @@ function accumulateLongTasks(entries: PerformanceEntry[]): void {
 }
 
 export function startRendererLongTaskSampling(): void {
+  startRendererInputStallSampling(() => rendererSurface)
   if (
     longTaskObserver ||
     typeof PerformanceObserver === 'undefined' ||
@@ -68,6 +74,7 @@ export function setRendererMemorySamplingSurface(surface: RendererSurface): void
 export function resetRendererMemorySampling(): void {
   longTaskObserver?.disconnect()
   longTaskObserver = null
+  resetRendererInputStallSampling()
   longTasks = { longTaskMs: 0, longTaskCount: 0, longestTaskMs: 0 }
   emittedHighwaterRatios.clear()
   emittedPrivateHighwaterMarks.clear()
@@ -174,8 +181,7 @@ function recordRendererMemoryHighwater(
   const used = memory.usedJSHeapSize
   const limit = memory.jsHeapSizeLimit
   // Reject NaN before comparisons or it spuriously crosses both one-shot thresholds.
-  const ratio =
-    isFiniteHeapBytes(used) && isFiniteHeapBytes(limit) && limit > 0 ? used / limit : null
+  const ratio = isFiniteNumber(used) && isFiniteNumber(limit) && limit > 0 ? used / limit : null
   const privateMB =
     footprint === null ? null : (toMegabytes(footprint.privateKB * BYTES_PER_KILOBYTE) ?? null)
   let crossedThreshold = false
@@ -238,10 +244,6 @@ function recordRendererMemoryHighwater(
       })
     }
   }
-}
-
-function isFiniteHeapBytes(value: number | undefined): value is number {
-  return typeof value === 'number' && Number.isFinite(value)
 }
 
 function getPerformanceMemory(): BrowserPerformanceMemory | undefined {

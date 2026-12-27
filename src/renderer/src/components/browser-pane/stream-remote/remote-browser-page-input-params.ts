@@ -24,6 +24,7 @@ export type RemoteBrowserKeyboardProxyHandlers = {
 export type RemoteBrowserPageInputParams = {
   busy: boolean
   pickerAvailable: boolean
+  onGrabToggle?: () => void
   /** A page tool (the element picker) owns the pointer: right presses go to the page. */
   pagePointerOwned: boolean
   /** When the host reports page menus, right presses go to the page and its menu opens from the host's report. */

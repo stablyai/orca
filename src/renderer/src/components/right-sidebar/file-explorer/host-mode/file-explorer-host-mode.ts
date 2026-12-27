@@ -1,20 +1,19 @@
 import { joinPath } from '@/lib/path'
 import { isWebClientLocation } from '@/app-shell/platform/web-client-location'
-import { normalizeRelativePath } from '../../../../../../shared/file-access/cross-platform-path'
+import { normalizeRelativePath } from '#shared/file-access/cross-platform-path'
 import { isRemoteFileBrowserFilterQueryTooLarge } from '../../../sidebar/host-path-browser/remote-file-browser-entry-actions'
-import type { DirEntry } from '../../../../../../shared/file-listing/directory-entry'
+import type { DirEntry } from '#shared/file-listing/directory-entry'
 import {
   filterHostBrowseEntries,
   type HostBrowseEntryResolution,
   type HostDirectoryListing
-} from '../../../../../../shared/file-listing/host-directory-browse'
-import type { RuntimeTerminalPathResolution } from '../../../../../../shared/terminal/runtime-terminal-file-path'
+} from '#shared/file-listing/host-directory-browse'
 import { browseRuntimeServerDirectory } from '@/runtime/files/reads/runtime-server-directory-browser'
 import { callRuntimeRpc } from '@/runtime/rpc/calls/runtime-rpc-call'
 import { toRuntimeWorktreeSelector } from '@/runtime/rpc/targets/runtime-worktree-selector'
-import { hostAbsentRefusal } from '../../../terminal-pane/host-files/host-file-refusal'
-import type { FileExplorerOperationOwner } from '../tree/file-explorer-types'
-import type { ExecutionHostId } from '../../../../../../shared/execution-host/execution-host'
+import { hostAbsentRefusal } from '@/lib/files/open/host-file-refusal'
+import type { FileExplorerOperationOwner } from '@/lib/files/explorer/file-explorer-types'
+import type { ExecutionHostId } from '#shared/execution-host/execution-host'
 
 export type HostBrowseSource =
   | { kind: 'local' }
@@ -79,10 +78,13 @@ export async function fetchHostDirectoryListing(
   const query = isRemoteFileBrowserFilterQueryTooLarge(filter.query) ? '' : filter.query.trim()
   const last = more?.entries.at(-1)
   const next = await browseRuntimeServerDirectory(source.environmentId, dirPath, {
-    limit: HOST_BROWSE_PAGE_SIZE,
-    ...(last ? { after: { name: last.name, isDirectory: last.isDirectory } } : {}),
-    ...(query ? { query } : {}),
-    ...(filter.showDotfiles ? {} : { hideDotfiles: true })
+    wake: true,
+    page: {
+      limit: HOST_BROWSE_PAGE_SIZE,
+      ...(last ? { after: { name: last.name, isDirectory: last.isDirectory } } : {}),
+      ...(query ? { query } : {}),
+      ...(filter.showDotfiles ? {} : { hideDotfiles: true })
+    }
   })
   // Why: a host swapped for an older build between pages answers with the whole folder.
   if (!more || next.hasMore === undefined) {
@@ -159,7 +161,7 @@ export function filterForListing(
 
 async function listsAsDirectory(environmentId: string, path: string): Promise<boolean> {
   try {
-    await browseRuntimeServerDirectory(environmentId, path, { limit: 1 })
+    await browseRuntimeServerDirectory(environmentId, path, { wake: true, page: { limit: 1 } })
     return true
   } catch {
     return false
@@ -181,7 +183,7 @@ export async function resolveHostEntry(
       workspaceRoot: workspace.worktreePath
     })
   }
-  const resolved = await callRuntimeRpc<RuntimeTerminalPathResolution>(
+  const resolved = await callRuntimeRpc(
     { kind: 'environment', environmentId: source.environmentId },
     'files.resolveTerminalPath',
     { worktree: toRuntimeWorktreeSelector(workspace.worktreeId), pathText: entryPath }

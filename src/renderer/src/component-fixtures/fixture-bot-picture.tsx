@@ -1,5 +1,5 @@
 // The bot picture picker as fixtures frame it: a sample bot, upload and image-agent stubs, New bot and
-// Settings around the picker, and the steps that walk it to its Generate face.
+// Settings around the picker, and the steps that open its description field.
 import { stubBots } from './fixture-bots'
 import type { Bot } from '../../../shared/bot-types'
 import type {
@@ -9,10 +9,10 @@ import type {
 } from '../../../shared/avatar-generation/avatar-generation-contract'
 import { useAppStore } from '@/store'
 import { useBotPictureSetting } from '@/components/settings/bots/use-bot-picture-setting'
-import { BotPictureButton } from '@/components/bots/BotPictureButton'
-import { NewBotDialog } from '@/components/bots/NewBotDialog'
-import { resetAvatarRequestsForTests } from '@/components/bots/avatar-generation-requests'
-import { refreshAvatarCapability } from '@/components/bots/avatar-generation-capability-store'
+import { BotPictureButton } from '@/components/bots/avatars/BotPictureButton'
+import { NewBotDialog } from '@/components/bots/create/NewBotDialog'
+import { resetAvatarRequestsForTests } from '@/components/bots/avatars/avatar-generation-requests'
+import { refreshAvatarCapability } from '@/components/bots/avatars/avatar-generation-capability-store'
 
 export const perf: Bot = {
   id: 'perf',
@@ -67,6 +67,7 @@ export async function artPng(size = 512): Promise<File> {
 
 const NO_IMAGE_AGENTS: AvatarGenerationApi = {
   capability: async () => ({ agents: [] }),
+  antigravitySignIn: async () => 'ready',
   generate: async () => ({ ok: false, error: 'unavailable' }),
   cancel: async () => {}
 }
@@ -178,7 +179,10 @@ export function stubGeneration(
     | 'signed-out'
     | 'late-failure'
     | 'late-image',
-  options?: { remembered?: AvatarImageAgent }
+  options?: {
+    remembered?: AvatarImageAgent
+    antigravitySignIn?: AvatarGenerationApi['antigravitySignIn']
+  }
 ): () => void {
   return () => {
     // Fixtures share one page: a run left going by the one before would show here.
@@ -190,6 +194,7 @@ export function stubGeneration(
     }))
     const api: AvatarGenerationApi = {
       capability: async () => capability,
+      antigravitySignIn: options?.antigravitySignIn ?? (async () => 'ready'),
       generate: async ({ agent }) => {
         if (result === 'running') {
           return new Promise(() => {})
@@ -216,16 +221,15 @@ export function stubGeneration(
   }
 }
 
-export function carousel(): HTMLElement {
-  return document.querySelector<HTMLElement>('[aria-roledescription="carousel"]')!
+/** Uses the generated picture that waits. */
+export async function pressUse(): Promise<void> {
+  ;[...document.querySelectorAll<HTMLButtonElement>('button')]
+    .find((button) => button.textContent === 'Use')
+    ?.click()
+  await settle()
 }
 
-export async function step(key: 'ArrowLeft' | 'ArrowRight'): Promise<void> {
-  carousel().dispatchEvent(new KeyboardEvent('keydown', { key, bubbles: true }))
-  await settle(80)
-}
-
-/** The description field, once Generate is the current face and the field has folded open. */
+/** The description field, once Generate is pressed and the field has folded open. */
 export function shownField(): HTMLTextAreaElement | null {
   const box = document.querySelector<HTMLTextAreaElement>(
     'textarea[aria-label="Picture description"]'
@@ -233,18 +237,21 @@ export function shownField(): HTMLTextAreaElement | null {
   return box && !box.closest('[aria-hidden="true"]') ? box : null
 }
 
-// The Generate face sits just before mascot 1: step left until its description field shows.
+/** Presses the action row's Generate; the rows cross-fade over 300 ms. */
+export async function pressGenerate(): Promise<void> {
+  document
+    .querySelector<HTMLButtonElement>('button[aria-pressed="false"]:has(.lucide-sparkles)')
+    ?.click()
+  await settle(400)
+}
+
 export async function openGenerate(
   frame: HTMLElement,
   description?: string,
   { submit = true }: { submit?: boolean } = {}
 ): Promise<void> {
   await openPicture(frame)
-  for (let tries = 0; tries < 25 && !shownField(); tries += 1) {
-    await step('ArrowLeft')
-  }
-  // The rows cross-fade over 300 ms.
-  await settle(400)
+  await pressGenerate()
   if (description === undefined) {
     return
   }
@@ -268,9 +275,4 @@ export const READY: AvatarGenerationCapability = {
     { agent: 'grok', status: 'ready' },
     { agent: 'antigravity', status: 'ready' }
   ]
-}
-
-export async function openGenerateAgainBox(): Promise<void> {
-  document.querySelector<HTMLButtonElement>('button[aria-label="Edit description"]')?.click()
-  await settle(400)
 }

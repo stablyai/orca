@@ -9,7 +9,7 @@ import {
   filterHostBrowseEntries,
   type HostDirectoryListing,
   type HostDirectoryPageRequest
-} from '../../../../shared/file-listing/host-directory-browse'
+} from '#shared/file-listing/host-directory-browse'
 
 function resolveServerBrowsePath(pathValue: string): string {
   const value = pathValue.trim() === '' ? '~' : pathValue
@@ -87,7 +87,7 @@ export async function browseServerDirectory(
   if (!page) {
     return listing
   }
-  const { dirEntryPageAfter } = await import('../../../../shared/file-listing/file-dir-page')
+  const { dirEntryPageAfter } = await import('#shared/file-listing/file-dir-page')
   const matching = filterHostBrowseEntries(mapped, page.query ?? '', page.hideDotfiles === true)
   return { ...listing, ...dirEntryPageAfter(matching, page.after, page.limit) }
 }
@@ -113,7 +113,7 @@ export class RuntimeServerEnvironmentCommands {
     const { hasGitMarker, markGitRepoEntries } = await import('./browse-git-repo-marker')
     const [marked, isGitRepo] = await Promise.all([
       markGitRepoEntries(listing.resolvedPath, listing.entries),
-      hasGitMarker(listing.resolvedPath)
+      hasGitMarker(listing.resolvedPath, { followSymlink: true })
     ])
     return { ...listing, entries: marked, isGitRepo }
   }

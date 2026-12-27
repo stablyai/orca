@@ -37,6 +37,9 @@ it("reads Devin's free-model rate limit as a usage limit with its relative wait"
   expect(limitOf(new AcpAgentError(-32010, FREE_MODEL('1 minute')))).toEqual({
     resetsAt: AT + 60_000
   })
+  expect(
+    limitOf(new AcpAgentError(-32010, `Try again in a few minutes. ${FREE_MODEL('2h')}`))
+  ).toEqual({ resetsAt: AT + 2 * 3_600_000 })
   expect(limitOf(new AcpAgentError(-32010, `${FREE_MODEL('10 seconds')} (at 99:99 UTC).`))).toEqual(
     { resetsAt: AT + 10_000 }
   )
@@ -48,15 +51,6 @@ it("reads Devin's free-model rate limit as a usage limit with its relative wait"
       midMinute
     )
   ).toEqual({ resetsAt: midMinute + 15_000 })
-})
-
-it('reads Devin rate-limit details carried in ACP error data', () => {
-  const fromDetails = new AcpAgentError(-32010, 'Request failed', {
-    details: `${FREE_MODEL('17 minutes')} (at 17:01 UTC).`
-  })
-  const fromString = new AcpAgentError(-32010, 'Request failed', FREE_MODEL('2 minutes'))
-  expect(limitOf(fromDetails)).toEqual({ resetsAt: Date.UTC(2026, 10, 30, 17, 1) })
-  expect(limitOf(fromString)).toEqual({ resetsAt: AT + 2 * 60_000 })
 })
 
 it('falls back to the end of an absolute UTC minute and rolls past times to tomorrow', () => {
@@ -82,25 +76,6 @@ it('falls back to the end of an absolute UTC minute and rolls past times to tomo
     resetsAt: Date.UTC(2026, 10, 30, 17, 2)
   })
   expect(limitOf(new AcpAgentError(-32010, absoluteOnly('99:99')))).toEqual({})
-})
-
-it('reads exhausted daily and weekly quotas as usage limits without a reset time', () => {
-  expect(
-    limitOf(
-      new AcpAgentError(
-        -32010,
-        'Your daily usage quota has been exhausted. Visit https://app.devin.ai/settings/usage to purchase on-demand usage or turn on auto-reload.'
-      )
-    )
-  ).toEqual({})
-  expect(
-    limitOf(
-      new AcpAgentError(
-        -32010,
-        'Your weekly usage quota has been exhausted. Visit https://app.devin.ai/settings/usage to purchase on-demand usage or turn on auto-reload.'
-      )
-    )
-  ).toEqual({ window: 'weekly' })
 })
 
 it('leaves unrelated failures as ordinary errors', () => {

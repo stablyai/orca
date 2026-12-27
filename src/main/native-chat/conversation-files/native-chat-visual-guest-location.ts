@@ -2,7 +2,10 @@ import { basename, dirname } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { isNativeChatVisualFileName } from '../../../shared/native-chat/visuals/native-chat-visual-directive'
 import { parseDocPreviewUrl } from '../../../shared/document-preview/doc-preview-scheme'
-import { getDocPreviewGrant } from '../../browser/document-preview/doc-preview-grant-registry'
+import {
+  getDocPreviewGrant,
+  type DocPreviewGrant
+} from '../../browser/document-preview/doc-preview-grant-registry'
 
 /** Presentation identity only; existing file/grant policies still own every read. */
 export function isNativeChatVisualGuestLocation(url: string, scratchRoot: string): boolean {
@@ -25,7 +28,15 @@ export function isNativeChatVisualGuestLocation(url: string, scratchRoot: string
   }
   const target = parseDocPreviewUrl(url)
   const grant = target && getDocPreviewGrant(target.grantId)
-  if (!target || !grant || grant.owner.kind !== 'runtime' || grant.owner.fileAccess) {
+  return (
+    !!target &&
+    !!grant &&
+    isNativeChatVisualPreview(grant, target.relativePath || grant.entryRelativePath)
+  )
+}
+
+export function isNativeChatVisualPreview(grant: DocPreviewGrant, relativePath: string): boolean {
+  if (grant.owner.kind !== 'runtime' || grant.owner.fileAccess) {
     return false
   }
   const root = grant.owner.worktreeRoot
@@ -34,6 +45,6 @@ export function isNativeChatVisualGuestLocation(url: string, scratchRoot: string
     grant.owner.worktreeSelector === `path:${root}` &&
     grant.requestBase === root &&
     grant.root === root &&
-    isNativeChatVisualFileName(target.relativePath || grant.entryRelativePath)
+    isNativeChatVisualFileName(relativePath)
   )
 }

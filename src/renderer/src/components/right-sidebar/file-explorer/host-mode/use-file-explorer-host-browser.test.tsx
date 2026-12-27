@@ -3,14 +3,14 @@
 import { act } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import type { HostDirectoryListing } from '../../../../../../shared/file-listing/host-directory-browse'
+import type { HostDirectoryListing } from '#shared/file-listing/host-directory-browse'
 import type * as HostModeModule from './file-explorer-host-mode'
 import type { HostBrowseSource } from './file-explorer-host-mode'
 import {
   useFileExplorerHostBrowser,
   type FileExplorerHostBrowser
 } from './use-file-explorer-host-browser'
-import { HostFileRefusal } from '../../../terminal-pane/host-files/host-file-refusal'
+import { HostFileRefusal } from '@/lib/files/open/host-file-refusal'
 
 const { fetchListingMock, resolveEntryMock, openHostFileMock } = vi.hoisted(() => ({
   fetchListingMock: vi.fn(),
@@ -26,7 +26,7 @@ vi.mock('./file-explorer-host-mode', async (importOriginal) => ({
 vi.mock('./file-explorer-host-open', () => ({ openHostFile: openHostFileMock }))
 const { toastErrorMock } = vi.hoisted(() => ({ toastErrorMock: vi.fn() }))
 vi.mock('sonner', () => ({ toast: { error: toastErrorMock } }))
-vi.mock('../../../terminal-pane/host-files/host-file-refusal', () => ({
+vi.mock('@/lib/files/open/host-file-refusal', () => ({
   HostFileRefusal: class HostFileRefusal extends Error {}
 }))
 

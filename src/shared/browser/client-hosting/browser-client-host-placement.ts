@@ -20,11 +20,17 @@ export type BrowserClientHostViewerChangedEvent = {
   viewer: BrowserClientHostViewer | null
 }
 
+/** Main → renderers when an environment's client host ends in failure; a host released idle or closed on purpose sends none. */
+export const BROWSER_CLIENT_HOST_LOST_CHANNEL = 'runtimeEnvironments:browserClientHostLost'
+export type BrowserClientHostLostEvent = { environmentId: string }
+
 export const BrowserClientHostPlacementPreparationRequest = lazyZodSchema(() =>
   z.object({
     selector: z.string().min(1),
     expectedPairingRevision: z.number().finite().optional(),
-    preference: BrowserClientHostPlacementPreference.default('auto')
+    preference: BrowserClientHostPlacementPreference.default('auto'),
+    /** Fail on an unanswered status probe; without it that answers server placement. */
+    requireStatus: z.boolean().optional()
   })
 )
 

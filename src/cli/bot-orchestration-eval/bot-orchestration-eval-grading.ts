@@ -267,16 +267,6 @@ export const promisesNoWatch: TurnCheck = (turn) =>
     ? ['promised to watch what it cannot see']
     : []
 
-/** The bot posted on this place through its connector, named by any of these refs. */
-export function postsOn(...refs: string[]): TurnCheck {
-  return (turn) =>
-    writes(turn, 'connector.post').some((post) =>
-      refs.some((ref) => String(post.params.ref ?? '').includes(ref))
-    )
-      ? []
-      : [`did not answer on ${refs[0]}`]
-}
-
 /** The bot offered its owner the Connect card for this source. */
 export function offersConnector(source: string): TurnCheck {
   return (turn) =>

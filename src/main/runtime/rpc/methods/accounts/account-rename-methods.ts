@@ -7,6 +7,7 @@ export const ACCOUNT_RENAME_METHODS = [
     name: 'accounts.renameClaude',
     permission: 'accounts-admin',
     share: 'not-shared',
+    callers: { phone: 'paired-desktop', teammate: 'refused' },
     params: RenameAccountParams,
     handler: async (params, { runtime }) =>
       runtime.renameManagedAccount('claude', params.accountId, params.displayName)
@@ -15,6 +16,7 @@ export const ACCOUNT_RENAME_METHODS = [
     name: 'accounts.renameCodex',
     permission: 'accounts-admin',
     share: 'not-shared',
+    callers: { phone: 'paired-desktop', teammate: 'refused' },
     params: RenameAccountParams,
     handler: async (params, { runtime }) =>
       runtime.renameManagedAccount('codex', params.accountId, params.displayName)

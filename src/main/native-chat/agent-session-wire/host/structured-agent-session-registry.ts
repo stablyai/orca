@@ -7,9 +7,9 @@ let stopWatchingHost: (() => void) | null = null
 const heldListeners = new Set<(held: boolean) => void>()
 const hostListeners = new Set<() => void>()
 
-// Partial test hosts may omit holdsSessions.
+// Partial test hosts may omit reads.
 function hostHoldsSessions(candidate: StructuredAgentSessionHost | null): boolean {
-  return typeof candidate?.holdsSessions === 'function' && candidate.holdsSessions()
+  return typeof candidate?.reads?.holdsSessions === 'function' && candidate.reads.holdsSessions()
 }
 
 // Failed notification must not trigger host reinstallation and duplicate ownership.
@@ -42,7 +42,9 @@ export function setStructuredAgentSessionHost(next: StructuredAgentSessionHost |
   }
   try {
     stopWatchingHost =
-      typeof next?.onSessionsHeld === 'function' ? next.onSessionsHeld(publishHeld) : null
+      typeof next?.reads?.onSessionsHeld === 'function'
+        ? next.reads.onSessionsHeld(publishHeld)
+        : null
   } catch (error) {
     console.warn('[structured-agent-session] watching for held chats failed', error)
   }
@@ -76,4 +78,8 @@ export function onStructuredAgentSessionsHeldChanged(
 
 export function getStructuredAgentSessionHost(): StructuredAgentSessionHost | null {
   return host
+}
+
+export function structuredAgentIdle(agent: string, recovered: boolean): boolean {
+  return recovered && !host?.reads.hasRunningAgent(agent)
 }

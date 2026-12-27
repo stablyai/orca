@@ -3,13 +3,10 @@ import { toast } from 'sonner'
 import { translate } from '@/i18n/i18n'
 import { extractIpcErrorMessage } from '@/runtime/errors/ipc-error'
 import { isMissingRuntimePathError } from '@/runtime/files/metadata/runtime-file-metadata-client'
-import { HostFileRefusal } from '../../../terminal-pane/host-files/host-file-refusal'
-import type { DirEntry } from '../../../../../../shared/file-listing/directory-entry'
-import type { HostDirectoryListing } from '../../../../../../shared/file-listing/host-directory-browse'
-import {
-  joinHostBrowsePath,
-  parentHostBrowsePath
-} from '../../../../../../shared/file-access/host-browse-paths'
+import { HostFileRefusal } from '@/lib/files/open/host-file-refusal'
+import type { DirEntry } from '#shared/file-listing/directory-entry'
+import type { HostDirectoryListing } from '#shared/file-listing/host-directory-browse'
+import { joinHostBrowsePath, parentHostBrowsePath } from '#shared/file-access/host-browse-paths'
 import {
   fetchHostDirectoryListing,
   filterForListing,

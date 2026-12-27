@@ -5,10 +5,13 @@ import { useTranslate } from '@/i18n/use-translate'
 
 export function SlackSetupPrepare({
   update,
+  ownApproval,
   onContinue,
   onClose
 }: {
   update: boolean
+  /** The bot Slack wants approved by itself, though Orca is allowed. */
+  ownApproval?: string
   onContinue: () => void
   onClose: () => void
 }): React.JSX.Element {
@@ -16,6 +19,9 @@ export function SlackSetupPrepare({
   return (
     <div className="space-y-4">
       <p className="text-sm">
+        {ownApproval
+          ? `${t('bots.slack.orca.ownApproval', 'Slack wants {{name}} approved separately.', { name: ownApproval })} `
+          : null}
         {t(
           'bots.slack.setup.prepare',
           'Continue to set up this bot’s Slack app, then approve it in Slack.'

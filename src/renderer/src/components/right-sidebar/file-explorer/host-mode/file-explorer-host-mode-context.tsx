@@ -45,7 +45,6 @@ export function FileExplorerHostAwareToolbar(
   return (
     <FileExplorerToolbar
       {...props}
-      canRefresh={props.canRefresh && !hostMode.active}
       canCollapseAll={props.canCollapseAll && !hostMode.active}
       // Why: the overlay hides the search; the toggle opens it, which leaves Host mode first.
       searchOpen={props.searchOpen && !hostMode.active}

@@ -2,11 +2,11 @@ import { ipcMain } from 'electron'
 import type { IpcHandleRegistrar } from '../lazy-ipc-handle-group'
 import { realpath, stat } from '../../filesystem/asar-transparent-fs'
 import { isAbsolute } from 'node:path'
-import { relativePathInsideRoot } from '../../../shared/file-access/cross-platform-path'
+import { relativePathInsideRoot } from '#shared/file-access/cross-platform-path'
 import type {
   HostBrowseEntryResolution,
   HostDirectoryListing
-} from '../../../shared/file-listing/host-directory-browse'
+} from '#shared/file-listing/host-directory-browse'
 import { browseServerDirectory } from '../../runtime/files/server-browse/runtime-server-environment-commands'
 
 async function canonicalRelativePath(

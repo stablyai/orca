@@ -8,6 +8,7 @@ import {
   type AgentSessionOwnerProbe
 } from '../../../../shared/agent-session/lifecycle/leases/agent-session-lease-adjudication'
 import type { AgentSessionRecord } from '../../../../shared/agent-session/lifecycle/agent-session-record'
+import { errorMessage } from '../../../../shared/errors/error-message'
 import { PROVIDER_SUPERVISOR_MAX_STOP_MS } from '../../../provider-process/provider-process-supervisor'
 import type { AgentSessionRecordStore } from '../../../runtime/agent-session/records/agent-session-record-store'
 
@@ -72,7 +73,7 @@ export async function resolveStructuredSessionRecovery(
         }))
     return 'resolved'
   } catch (error) {
-    const code = error instanceof Error ? error.message : String(error)
+    const code = errorMessage(error)
     if (UNRESOLVED_REFUSALS.has(code)) {
       // Changed ownership needs a fresh resolution attempt.
       return 'unresolved'

@@ -4,9 +4,9 @@ import type { Readable, Writable } from 'node:stream'
 import { relayBundleCandidates } from '../../../wsl/execution/relay-bundle-paths'
 import { withWslGuestLauncherRevision } from '../../../wsl/execution/wsl-guest-launcher-revision'
 import {
-  orcadPosixNodeRuntimeGlobs,
-  orcadPosixStandaloneBinaryGlobs
-} from '../../../managed-server/install/orcad-node-runtime-globs'
+  buildPosixGuestRelayExecLines,
+  WSL_GUEST_RUN_SCRIPT_PROBE_NAME
+} from '../../../wsl/execution/wsl-guest-runtime-exec'
 import {
   WSL_BROWSER_NETWORK_RELAY_BUNDLE_NAME,
   WSL_BROWSER_NETWORK_RELAY_NO_NODE_EXIT_CODE,
@@ -65,31 +65,16 @@ function relayDir(homeDir: string, version: string): string {
 
 /** launch.sh finds its own directory, so one script serves every host's relay home. */
 export function buildBrowserNetworkRelayLaunchScript(version: string): string {
-  // A host may have no system node; fall back to orcad's pinned Node or standalone Bun binary.
-  const [orcadRuntime, orcadMachineRuntimes] = orcadPosixNodeRuntimeGlobs()
-  const [standaloneSlots, machineStandaloneSlots] = orcadPosixStandaloneBinaryGlobs()
   return [
     '#!/bin/sh',
-    'd="${0%/*}"',
+    // Escape `*` so naive comment strippers do not treat the POSIX suffix trim as a block comment.
+    'd="${0%/\x2a}"',
     `v="$(cat "$d/${WSL_BROWSER_NETWORK_RELAY_VERSION_FILE}" 2>/dev/null || true)"`,
-    `[ "$v" = '${version}' ] || exit ${WSL_BROWSER_NETWORK_RELAY_STALE_EXIT_CODE}`,
-    'n=""',
-    `for c in "$(command -v node 2>/dev/null || true)" "$HOME/.nvm/versions/node"/*/bin/node /usr/local/bin/node /usr/bin/node "$HOME/.local/bin/node" ${orcadRuntime} ${orcadMachineRuntimes}; do`,
-    '  [ -n "$c" ] && [ -x "$c" ] || continue',
-    `  if "$c" -e 'process.exit(Number(process.versions.node.split(".")[0])>=18?0:1)' 2>/dev/null; then`,
-    '    n="$c"',
-    '    break',
-    '  fi',
-    'done',
-    `if [ -n "$n" ]; then exec "$n" "$d/${WSL_BROWSER_NETWORK_RELAY_BUNDLE_NAME}"; fi`,
-    'unset BUN_OPTIONS',
-    `for c in ${standaloneSlots} ${machineStandaloneSlots}; do`,
-    '  [ -n "$c" ] && [ -x "$c" ] || continue',
-    `  if BUN_BE_BUN=1 "$c" --config=/dev/null --no-env-file -e 'process.exit(Number(process.versions.node.split(".")[0])>=18?0:1)' 2>/dev/null; then`,
-    `    exec env BUN_BE_BUN=1 "$c" --config=/dev/null --no-env-file "$d/${WSL_BROWSER_NETWORK_RELAY_BUNDLE_NAME}"`,
-    '  fi',
-    'done',
-    `exit ${WSL_BROWSER_NETWORK_RELAY_NO_NODE_EXIT_CODE}`,
+    `[ "$v" = '${version}' ] && [ -f "$d/${WSL_GUEST_RUN_SCRIPT_PROBE_NAME}" ] || exit ${WSL_BROWSER_NETWORK_RELAY_STALE_EXIT_CODE}`,
+    ...buildPosixGuestRelayExecLines(
+      WSL_BROWSER_NETWORK_RELAY_BUNDLE_NAME,
+      WSL_BROWSER_NETWORK_RELAY_NO_NODE_EXIT_CODE
+    ),
     ''
   ].join('\n')
 }
@@ -118,6 +103,8 @@ export function buildBrowserNetworkRelayInstallScript(
     'ORCA_EOF_LAUNCH',
     'mv "$d/launch.$$.tmp" "$d/launch.sh"',
     'chmod 700 "$d/launch.sh"',
+    `printf ';\\n' > "$d/probe.$$.tmp"`,
+    `mv "$d/probe.$$.tmp" "$d/${WSL_GUEST_RUN_SCRIPT_PROBE_NAME}"`,
     `printf '%s' '${version}' > "$d/${WSL_BROWSER_NETWORK_RELAY_VERSION_FILE}"`,
     ''
   ].join('\n')

@@ -15,6 +15,6 @@ export function isTailnetIPv4Address(address: string): boolean {
     return false
   }
 
-  // Prefer Tailnet 100.64.0.0/10 for phone pairing because LAN routes fail across networks.
+  // 100.64.0.0/10: Tailscale's range, shared with Twingate, WARP and carrier NAT.
   return octets[0] === 100 && octets[1] >= 64 && octets[1] <= 127
 }

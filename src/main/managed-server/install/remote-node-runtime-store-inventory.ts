@@ -36,8 +36,21 @@ export type RuntimeStoreInventory = {
   dirNames: string[]
 }
 
-export function runtimeStoreInventoryCommand(host: RemoteHostPlatform, remoteHome: string): string {
+export type RuntimeStoreInventoryOptions = {
+  currentPins?: readonly string[]
+  /** Skip host-wide process checks when every verified runtime is already pinned or referenced and no tombstones exist. */
+  skipProcessesWhenNoCandidates?: boolean
+}
+
+export function runtimeStoreInventoryCommand(
+  host: RemoteHostPlatform,
+  remoteHome: string,
+  options?: RuntimeStoreInventoryOptions
+): string {
   const root = joinRemotePath(host, remoteHome, RELAY_REMOTE_DIR)
+  const skipIdleProcs = options?.skipProcessesWhenNoCandidates === true
+  const validPins = (options?.currentPins ?? []).filter((pin) => SHA256.test(pin))
+  const pinsValue = validPins.length > 0 ? ` ${validPins.join(' ')} ` : ' '
 
   const refPrefix = RUNTIME_REF_NODE_PREFIX
   return [
@@ -46,6 +59,9 @@ export function runtimeStoreInventoryCommand(host: RemoteHostPlatform, remoteHom
     `[ -d "$rt" ] || { printf '%s\\n' ${INVENTORY_OK}; exit 0; }`,
     `[ -r "$root" ] && [ -x "$root" ] || { printf '%s\\n' ${REFS_ERR}; exit 0; }`,
     'n=0',
+    ...(skipIdleProcs
+      ? [`pins=${quotePosixShell(pinsValue)}`, 'refs=" "', 'need_proc=0', 'prev=""']
+      : ['need_proc=1']),
     // Newer clients' unrecognized install directories may still reference runtimes.
     'for d in "$root"/* "$root"/.[!.]*; do',
     '  [ -d "$d" ] || continue',
@@ -58,31 +74,66 @@ export function runtimeStoreInventoryCommand(host: RemoteHostPlatform, remoteHom
     `  if [ -e "$d"/${ORCAD_NODE_RUNTIME_MARKER_FILENAME} ]; then`,
     `    sha=$(cat "$d"/${ORCAD_NODE_RUNTIME_MARKER_FILENAME}) || { printf '%s\\n' ${REFS_ERR}; exit 0; }`,
     `    printf 'REF %s\\n' "$sha"`,
+    ...(skipIdleProcs ? ['    refs="$refs$sha "'] : []),
     '  fi',
     `  for f in "$d"/${refPrefix}*; do`,
     '    [ -e "$f" ] || continue',
-    `    printf 'REF %s\\n' "\${f##*/${refPrefix}}"`,
+    `    ref_sha=\${f##*/${refPrefix}}`,
+    `    printf 'REF %s\\n' "$ref_sha"`,
+    ...(skipIdleProcs ? ['    refs="$refs$ref_sha "'] : []),
     '  done',
     'done',
     `for e in "$rt"/${ORCAD_NODE_RUNTIME_DIR_PREFIX}* "$rt"/${RUNTIME_STORE_TOMBSTONE_PREFIX}${ORCAD_NODE_RUNTIME_DIR_PREFIX}*; do`,
-    `  [ -d "$e" ] && printf 'ENTRY %s\\n' "\${e##*/}"`,
+    '  [ -d "$e" ] || continue',
+    '  ename=${e##*/}',
+    `  printf 'ENTRY %s\\n' "$ename"`,
+    ...(skipIdleProcs
+      ? [`  case "$ename" in ${RUNTIME_STORE_TOMBSTONE_PREFIX}*) need_proc=1;; esac`]
+      : []),
     'done',
     `set -- "$rt"/${ORCAD_NODE_RUNTIME_DIR_PREFIX}*/.verified`,
     'if [ -e "$1" ]; then',
     `  order=$(ls -1t -- "$@") || { printf '%s\\n' ${REFS_ERR}; exit 0; }`,
-    `  printf '%s\\n' "$order" | while IFS= read -r v; do v=\${v%/.verified}; printf 'VERIFIED %s\\n' "\${v##*/}"; done`,
+    // Avoid subshell pipeline so `need_proc` and `prev` updates survive the loop; disable globbing on `$order`.
+    "  old_ifs=$IFS; IFS='\n'; set -f",
+    '  for v in $order; do',
+    '    v=${v%/.verified}',
+    '    vname=${v##*/}',
+    `    printf 'VERIFIED %s\\n' "$vname"`,
+    ...(skipIdleProcs
+      ? [
+          `    vsha=\${vname#${ORCAD_NODE_RUNTIME_DIR_PREFIX}}`,
+          '    case "$pins" in',
+          '      *" $vsha "*) ;;',
+          '      *)',
+          '        if [ -z "$prev" ]; then',
+          '          prev=$vsha',
+          '        else',
+          '          case "$refs" in *" $vsha "*) ;; *) need_proc=1;; esac',
+          '        fi',
+          '        ;;',
+          '    esac'
+        ]
+      : []),
+    '  done',
+    '  set +f; IFS=$old_ifs',
     'fi',
     // Processes only add holds; match runtime-relative paths to allow alternate symlinked-home spellings.
-    'if ps_out=$(ps -e -o args= 2>/dev/null); then',
-    "  printf 'PROCESS_CHECK ps\\n'",
-    `  printf '%s\\n' "$ps_out" | grep -F -- /${ORCAD_RUNTIMES_DIRNAME}/ | sed 's/^/HOLD /'`,
-    'fi',
-    'if [ -n "$(readlink /proc/self/exe 2>/dev/null)" ]; then',
-    "  printf 'PROCESS_CHECK proc\\n'",
-    '  for p in /proc/[0-9]*/exe; do',
-    '    t=$(readlink "$p" 2>/dev/null) || continue',
-    `    case "$t" in */${ORCAD_RUNTIMES_DIRNAME}/*) printf 'HOLD %s\\n' "$t";; esac`,
-    '  done',
+    'if [ "$need_proc" = 1 ]; then',
+    '  if ps_out=$(ps -e -o args= 2>/dev/null); then',
+    "    printf 'PROCESS_CHECK ps\\n'",
+    `    printf '%s\\n' "$ps_out" | grep -F -- /${ORCAD_RUNTIMES_DIRNAME}/ | sed 's/^/HOLD /'`,
+    '  fi',
+    '  if [ -n "$(find /proc/self/ -maxdepth 1 -name exe -printf \'%l\\n\' 2>/dev/null)" ]; then',
+    "    printf 'PROCESS_CHECK proc\\n'",
+    `    find /proc -maxdepth 2 -mindepth 2 -name exe -printf '%l\\n' 2>/dev/null | grep -F -- /${ORCAD_RUNTIMES_DIRNAME}/ | sed 's/^/HOLD /'`,
+    '  elif [ -n "$(readlink /proc/self/exe 2>/dev/null)" ]; then',
+    "    printf 'PROCESS_CHECK proc\\n'",
+    '    for p in /proc/[0-9]*/exe; do',
+    '      t=$(readlink "$p" 2>/dev/null) || continue',
+    `      case "$t" in */${ORCAD_RUNTIMES_DIRNAME}/*) printf 'HOLD %s\\n' "$t";; esac`,
+    '    done',
+    '  fi',
     'fi',
     `printf '%s\\n' ${INVENTORY_OK}`
   ].join('\n')

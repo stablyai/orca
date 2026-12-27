@@ -1,19 +1,22 @@
 import { join } from 'node:path'
 import { parse as parseJsonc, type ParseError } from 'jsonc-parser'
 import type { SFTPWrapper } from 'ssh2'
-import { buildManagedCommandHook } from '../agent-hooks/installation/configuration/hook-config-schema'
+import {
+  buildManagedCommandHook,
+  type HooksConfig
+} from '../agent-hooks/installation/configuration/hook-config-schema'
 import {
   createManagedCommandMatcher,
   hookDefinitionHasManagedCommand,
   removeManagedCommands
 } from '../agent-hooks/installation/commands/managed-hook-command-matching'
 import {
-  isPlainObject,
   parseHooksJsonText,
   readHooksJsonWithRaw,
   type HooksJsonSnapshot
 } from '../agent-hooks/installation/configuration/hooks-json-read'
 import { readTextFileRemote } from '../agent-hooks/installation/remote/hook-text-files-remote'
+import { isPlainRecord } from '../../shared/validation/plain-record'
 
 // SessionStart clears prompt/tool caches on resume before the next user prompt.
 export const DROID_EVENTS = [
@@ -54,10 +57,10 @@ export function nextDroidHookEvents(
   command: string | null,
   file: 'settings' | 'hooks'
 ): DroidHookEvents | null {
-  if (!isPlainObject(events) && command === null) {
+  if (!isPlainRecord(events) && command === null) {
     return null
   }
-  const current: DroidHookEvents = isPlainObject(events) ? events : {}
+  const current: DroidHookEvents = isPlainRecord(events) ? events : {}
   const isManagedCommand = createManagedCommandMatcher(scriptFileName)
   const next: DroidHookEvents = { ...current }
   for (const [eventName, definitions] of Object.entries(current)) {
@@ -85,7 +88,7 @@ export function nextDroidHookEvents(
 }
 
 export function hasManagedDroidHooks(events: unknown, scriptFileName: string): boolean {
-  if (!isPlainObject(events)) {
+  if (!isPlainRecord(events)) {
     return false
   }
   const isManagedCommand = createManagedCommandMatcher(scriptFileName)
@@ -99,8 +102,11 @@ export function hasManagedDroidHooks(events: unknown, scriptFileName: string): b
 }
 
 // Droid parses the hooks file as JSONC and ignores it on any parse error or read failure.
-function parseDroidHooksFile(path: string, raw: string | null): DroidHooksFile {
-  const json = raw === null ? null : parseHooksJsonText(raw)
+function parseDroidHooksFile(
+  path: string,
+  raw: string | null,
+  json: HooksConfig | null
+): DroidHooksFile {
   if (json) {
     return { path, events: json, editable: true, raw }
   }
@@ -108,7 +114,7 @@ function parseDroidHooksFile(path: string, raw: string | null): DroidHooksFile {
   const parsed: unknown = raw === null ? undefined : parseJsonc(raw.replace(/^\uFEFF/, ''), errors)
   return {
     path,
-    events: errors.length === 0 && isPlainObject(parsed) ? parsed : {},
+    events: errors.length === 0 && isPlainRecord(parsed) ? parsed : {},
     editable: false,
     raw
   }
@@ -124,13 +130,13 @@ export function readDroidHooksFile(factoryDir: string): DroidHooksFile {
   const path = join(factoryDir, 'hooks.json')
   const current = readHooksJsonWithRaw(path)
   if (!isAbsent(current)) {
-    return parseDroidHooksFile(path, current.raw)
+    return parseDroidHooksFile(path, current.raw, current.config)
   }
   const legacyPath = join(factoryDir, 'hooks', 'hooks.json')
   const legacy = readHooksJsonWithRaw(legacyPath)
   return isAbsent(legacy)
     ? { path, events: {}, editable: true, raw: null }
-    : parseDroidHooksFile(legacyPath, legacy.raw)
+    : parseDroidHooksFile(legacyPath, legacy.raw, legacy.config)
 }
 
 // Null means the file is absent. Like a local read failure, an unreadable file is left untouched.
@@ -140,9 +146,9 @@ async function readRemoteHooksFile(
 ): Promise<DroidHooksFile | null> {
   try {
     const body = await readTextFileRemote(sftp, path)
-    return body === null ? null : parseDroidHooksFile(path, body)
+    return body === null ? null : parseDroidHooksFile(path, body, parseHooksJsonText(body))
   } catch {
-    return parseDroidHooksFile(path, null)
+    return parseDroidHooksFile(path, null, null)
   }
 }
 

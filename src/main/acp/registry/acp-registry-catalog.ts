@@ -1,6 +1,7 @@
 // The official ACP Registry: which agents publish builds, and where each host's build lives.
 
 import { z } from 'zod'
+import { throwIfSignalAborted } from '../../../shared/concurrency/abort-signal-reason'
 import { lazyZodSchema } from '../../../shared/schema/lazy-zod-schema'
 import { getMainHttpClient } from '../../network/http-client'
 import { hourlyLookup } from '../../node-runtime/managed-runtime-latest-release'
@@ -54,6 +55,7 @@ export async function acpRegistryAgent(
   signal?: AbortSignal
 ): Promise<AcpRegistryAgent | null> {
   await registry.refresh(signal).catch((error: unknown) => {
+    throwIfSignalAborted(signal)
     if (!registry.latest()) {
       throw error
     }

@@ -13,6 +13,7 @@ type WorkspaceKanbanCardProps = {
   // Virtualization breaks DOM-index ordering; drop math needs the full lane position.
   laneIndex: number
   repo: Repo | undefined
+  showProjectNameBadge?: boolean
   isActive: boolean
   isSelected: boolean
   selectedWorktrees?: readonly Worktree[]
@@ -30,6 +31,7 @@ function WorkspaceKanbanCard({
   worktree,
   laneIndex,
   repo,
+  showProjectNameBadge,
   isActive,
   isSelected,
   selectedWorktrees,
@@ -67,6 +69,7 @@ function WorkspaceKanbanCard({
       <WorktreeCard
         worktree={worktree}
         repo={repo}
+        showProjectNameBadge={showProjectNameBadge}
         isActive={isActive}
         isMultiSelected={isSelected}
         selectedWorktrees={contextWorktrees}

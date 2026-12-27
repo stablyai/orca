@@ -1,4 +1,5 @@
-import { ScrollView, Text, View } from 'react-native'
+import { ActivityIndicator, ScrollView, Text, View } from 'react-native'
+import { CircleCheck } from 'lucide-react-native'
 import {
   getPRCommentGroupRoot,
   type PRCommentGroup
@@ -8,13 +9,14 @@ import { spacing, type } from '../../../../theme/mobile-theme'
 import { themedStyleSheet, useThemedStyles } from '../../../../theme/themed-styles'
 import { useMobileTranslation } from '../../../../i18n/use-mobile-translation'
 import { openExternalLink } from '../../../../platform/external-links/external-link'
-import { useKeyboardOcclusion } from '../../../../platform/keyboard/keyboard-occlusion'
+import { useWindowBottomKeyboardHeight } from '../../../../platform/keyboard/use-window-bottom-keyboard-height'
 import { isResolvableComment } from './pr-comment-actions'
 import { MobileStateView } from '../../../../components/feedback/MobileStateView'
 import { PrMarkdown } from '../PrMarkdown'
 import { PRCommentComposer } from './PRCommentComposer'
+import { useOwnPostsInView } from './use-own-posts-in-view'
 import { PrCommentAvatar } from './PrCommentAvatar'
-import { PrMiniButton } from '../PrMiniButton'
+import { NavBarButton } from '../../../../components/nav-bar/NavBarButton'
 import { PrThreadCode } from './PrThreadCode'
 import {
   PR_COMMENT_AVATAR,
@@ -55,7 +57,8 @@ export function PrThreadScreen({
 }) {
   const styles = useThemedStyles(stylesSheet)
   const t = useMobileTranslation()
-  const keyboardHeight = useKeyboardOcclusion()
+  const keyboardHeight = useWindowBottomKeyboardHeight(bottomInset)
+  const { scrollRef, rowRef } = useOwnPostsInView(actions?.postedIds)
   if (!thread) {
     return (
       <ScreenFrame
@@ -73,11 +76,13 @@ export function PrThreadScreen({
     )
   }
   const root = getPRCommentGroupRoot(thread)
+  const hunk = root.side === 'LEFT' ? root.originalDiffHunk : root.diffHunk
   const replies = thread.kind === 'thread' ? thread.replies : []
   const messages = [root, ...replies]
   const location = prCommentLocation(root)
   const filePath = root.path
   const canResolve = actions !== undefined && isResolvableComment(root)
+  const resolveBusy = Boolean(canResolve && root.threadId && actions.isResolveBusy(root.threadId))
   return (
     <ScreenFrame
       title={
@@ -100,19 +105,22 @@ export function PrThreadScreen({
       backLabel={backLabel ?? t('pullRequest.screens.backToComments', 'Back to comments')}
       trailing={
         canResolve ? (
-          <PrMiniButton
-            label={
+          <NavBarButton
+            icon={resolveBusy ? ResolvingIcon : CircleCheck}
+            active={root.isResolved === true}
+            accessibilityLabel={
               root.isResolved
                 ? t('pullRequest.commentCard.unresolve', 'Unresolve')
                 : t('pullRequest.commentCard.resolve', 'Resolve')
             }
             onPress={() => void actions.toggleResolve(root)}
-            busy={root.threadId ? actions.isResolveBusy(root.threadId) : false}
+            disabled={resolveBusy}
+            busy={resolveBusy}
           />
         ) : undefined
       }
       footer={
-        actions && thread.kind === 'thread' ? (
+        actions && actions.provider !== 'gitlab' && thread.kind === 'thread' ? (
           <View
             style={[
               styles.composerBar,
@@ -135,6 +143,7 @@ export function PrThreadScreen({
       }
     >
       <ScrollView
+        ref={scrollRef}
         contentContainerStyle={styles.content}
         keyboardShouldPersistTaps="handled"
         automaticallyAdjustKeyboardInsets
@@ -151,11 +160,11 @@ export function PrThreadScreen({
             }
           />
         ) : null}
-        {root.diffHunk && root.line ? (
-          <PrThreadCode lines={threadDiffLines(root.diffHunk, root.line, root.startLine)} />
+        {hunk && root.line ? (
+          <PrThreadCode lines={threadDiffLines(hunk, root.line, root.startLine, root.side)} />
         ) : null}
         {messages.map((comment) => (
-          <View key={comment.id} style={styles.message}>
+          <View key={comment.id} ref={rowRef(comment.id)} style={styles.message}>
             <View style={styles.head}>
               <PrCommentAvatar login={comment.author} size={PR_COMMENT_AVATAR} />
               <View style={styles.byline}>
@@ -176,6 +185,10 @@ export function PrThreadScreen({
       </ScrollView>
     </ScreenFrame>
   )
+}
+
+function ResolvingIcon({ color }: { color?: string }) {
+  return <ActivityIndicator size="small" color={color} />
 }
 
 const stylesSheet = themedStyleSheet((colors) => ({

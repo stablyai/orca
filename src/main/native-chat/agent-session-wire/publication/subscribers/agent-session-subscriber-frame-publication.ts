@@ -7,12 +7,15 @@ import {
   subscriberCommandsChanged
 } from './agent-session-subscriber-frame-fields'
 import {
-  publishSubscriberSnapshot,
+  deliverToSubscriber,
   type SubscriberDeliveryPort
 } from './agent-session-subscriber-catch-up'
-import type { SqlAgentSessionJournal as AgentSessionJournal } from '../../../agent-session-journal/journal-sql-store'
+import type { SqlAgentSessionJournal as AgentSessionJournal } from '../../../agent-session-journal/store/journal-sql-store'
 import { emptyAgentSessionBatch } from './agent-session-empty-batch'
-import { SubscriberFrameSuperseded } from './agent-session-subscriber-frame-capture'
+import {
+  followSubscriberFrame,
+  SubscriberFrameSuperseded
+} from './agent-session-subscriber-frame-capture'
 import { forgetEndedTurnRows } from './agent-session-subscriber-live-text'
 import type { SubscriberLanes } from './agent-session-subscriber-lane-runners'
 import type { Subscriber, AgentSessionSubscribersHooks } from './agent-session-subscribe-input'
@@ -101,13 +104,20 @@ export function createSubscriberFramePublication({
       }
     },
 
-    snapshot(sessionId: string, journal: AgentSessionJournal, fence: number): void {
+    rebaseFence(sessionId: string, journal: AgentSessionJournal, fence: number): void {
       const hostNow = now()
       const port = deliveryPort(sessionId, journal)
       for (const subscriber of subscribers(sessionId)) {
         enqueue(subscriber, async () => {
-          await publishSubscriberSnapshot(port, subscriber, journal, fence, hostNow)
-          await sendLiveTail(subscriber, journal, fence)
+          subscriber.fence = fence
+          if (subscriber.owedSnapshotFence !== undefined) {
+            subscriber.owedSnapshotFence = fence
+          }
+          subscriber.workView = undefined
+          await followSubscriberFrame(
+            deliverToSubscriber(port, { subscriber, journal, hostNow, emitCheckpoint: true }),
+            () => sendLiveTail(subscriber, journal, fence)
+          )
         })
       }
       readHooks().onJournalPublished?.(sessionId, journal)

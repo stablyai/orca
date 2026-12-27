@@ -31,7 +31,10 @@ const state = {
 }
 
 vi.mock('@/store', () => ({
-  useAppStore: (selector: (s: typeof state) => unknown) => selector(state)
+  useAppStore: Object.assign((selector: (s: typeof state) => unknown) => selector(state), {
+    getState: () => state,
+    subscribe: () => () => {}
+  })
 }))
 vi.mock('@/store/workspaces/selection/use-selected-worktree', () => ({
   useActiveWorktree: () => ({ id: 'wt-1', repoId: 'repo-1', path: '/home/allen/codes' })

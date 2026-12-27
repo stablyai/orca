@@ -62,10 +62,12 @@ it('a title change beside a Host tab stays keyed and writes what the whole rebui
   const whole = buildWorkspaceSessionPatch(state, UNIFIED_FIELDS, createUnifiedTabSessionCache())
 
   expect(keyed, 'the title write stays on the keyed path').not.toBeNull()
-  expect(keyed?.unifiedTabs?.[worktree.id]).toEqual(whole.unifiedTabs?.[worktree.id])
-  expect(keyed?.tabGroups?.[worktree.id]).toEqual(whole.tabGroups?.[worktree.id])
-  expect(keyed?.tabGroupLayouts?.[worktree.id]).toEqual(whole.tabGroupLayouts?.[worktree.id])
-  expect(keyed?.activeGroupIdByWorktree?.[worktree.id]).toBe(
+  expect(keyed?.entries?.unifiedTabs?.[worktree.id]).toEqual(whole.unifiedTabs?.[worktree.id])
+  expect(keyed?.entries?.tabGroups?.[worktree.id]).toEqual(whole.tabGroups?.[worktree.id])
+  expect(keyed?.entries?.tabGroupLayouts?.[worktree.id]).toEqual(
+    whole.tabGroupLayouts?.[worktree.id]
+  )
+  expect(keyed?.entries?.activeGroupIdByWorktree?.[worktree.id]).toBe(
     whole.activeGroupIdByWorktree?.[worktree.id]
   )
   // Equal to the keyed write above, and typed: the written tabs and groups hold no Host chrome.

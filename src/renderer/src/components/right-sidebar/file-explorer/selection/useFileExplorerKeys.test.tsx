@@ -6,15 +6,20 @@ import { expect, it, vi } from 'vitest'
 
 const h: { keydown?: (event: KeyboardEvent) => void } = vi.hoisted(() => ({}))
 
-vi.mock('@/store/index', () => ({
-  useAppStore: (selector: (state: Record<string, unknown>) => unknown) =>
-    selector({
-      rightSidebarOpen: true,
-      rightSidebarTab: 'explorer',
-      rightSidebarExplorerView: 'files',
-      keybindings: undefined
-    })
-}))
+vi.mock('@/store/index', () => {
+  const state: Record<string, unknown> = {
+    rightSidebarOpen: true,
+    rightSidebarTab: 'explorer',
+    rightSidebarExplorerView: 'files',
+    keybindings: undefined
+  }
+  return {
+    useAppStore: Object.assign(
+      (selector: (value: Record<string, unknown>) => unknown) => selector(state),
+      { getState: () => state, subscribe: () => () => {} }
+    )
+  }
+})
 vi.mock('@/lib/keyboard/app-keyboard-router', () => ({
   addAppKeyListener: (_type: string, listener: (event: KeyboardEvent) => void) => {
     h.keydown = listener

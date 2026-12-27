@@ -1,8 +1,9 @@
 /** Transport stamps proven scope; unstamped calls are local desktop/owner CLI. Non-owner methods require an explicitly granted permission. */
 import { MOBILE_RPC_METHOD_ALLOWLIST } from '../server/runtime-rpc-mobile-method-allowlist'
 import { teammateMethodClass } from '../../../bots/team-share/teammate-rules'
+import { PHONE_CHAT_METHODS } from './phone-chat-methods'
 import type { RpcMethodPermission, RuntimeDeviceGrant } from './rpc-method-permission'
-import type { RpcMethodShare } from '../../../../shared/bots/bot-share-rpc-methods'
+import type { RpcMethodShare } from '../../../../shared/bots/sharing/bot-share-rpc-methods'
 
 export type RpcCallerScope =
   | { kind: 'owner' }
@@ -23,8 +24,10 @@ export type BotShareCallerScope = {
   botId: string
   accountId: string
   /** Their Orca works in the agent's workspaces (`bots.share-workspaces.v1`): every method as
-   *  teammate-method-classes.json classifies it, each list kept to the agent's workspaces. */
+   *  `teammateMethodClass` classifies it, each list kept to the agent's workspaces. */
   workspaceTier?: true
+  /** A phone that accepted with its own sign-in: only PHONE_CHAT_METHODS, whatever it claims. */
+  chatOnly?: true
   /** A view of this teammate's workspace (teammate-view-caller.ts): calls land in their list, but
    *  the viewer acts: the host's own window, or another teammate's connection. */
   viewedBy?: 'owner' | { accountId: string }
@@ -69,9 +72,10 @@ export function denyRpcMethodForCaller(
   }
   if (scope.kind === 'bot-share') {
     // The workspace tier admits by its one table; a chats-only teammate by each method's share rule.
-    const allowed = scope.workspaceTier
+    const shared = scope.workspaceTier
       ? teammateMethodClass(methodName) !== 'refused'
       : share !== undefined && share !== 'not-shared'
+    const allowed = shared && (!scope.chatOnly || PHONE_CHAT_METHODS.has(methodName))
     return allowed ? null : `Method '${methodName}' is not available to a shared agent's teammates`
   }
   if (scope.kind === 'owner' || permission === undefined) {

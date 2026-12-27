@@ -29,7 +29,7 @@ vi.mock('@/store', () => {
   return { useAppStore }
 })
 const { ownerKind } = vi.hoisted(() => ({ ownerKind: { current: 'local' } }))
-vi.mock('../navigation/file-explorer-operation-owner', () => ({
+vi.mock('@/lib/files/explorer/file-explorer-operation-owner', () => ({
   getFileExplorerOperationOwnerFromState: (state: FakeState) =>
     !state || ownerKind.current === 'unresolved'
       ? { kind: 'unresolved' }

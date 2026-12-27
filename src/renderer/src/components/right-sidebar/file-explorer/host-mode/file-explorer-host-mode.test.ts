@@ -1,10 +1,7 @@
-import { mkdir, mkdtemp, realpath, rm, writeFile } from 'node:fs/promises'
-import { tmpdir } from 'node:os'
-import { join } from 'node:path'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
-import { browseServerDirectory } from '../../../../../../main/runtime/files/server-browse/runtime-server-environment-commands'
 import type * as DirectoryBrowserModule from '@/runtime/files/reads/runtime-server-directory-browser'
-import type { DirEntryCursor } from '../../../../../../shared/file-listing/file-dir-page'
+import { dirEntryPageAfter, type DirEntryCursor } from '#shared/file-listing/file-dir-page'
+import { sortDirEntries } from '#shared/file-listing/file-name-sort'
 import {
   fetchHostDirectoryListing,
   filterHostEntries,
@@ -22,7 +19,7 @@ const { browseRuntimeDir, realBrowse, callRuntimeRpc, hostAbsentRefusal } = vi.h
   callRuntimeRpc: vi.fn(),
   hostAbsentRefusal: vi.fn()
 }))
-vi.mock('../../../terminal-pane/host-files/host-file-refusal', () => ({ hostAbsentRefusal }))
+vi.mock('@/lib/files/open/host-file-refusal', () => ({ hostAbsentRefusal }))
 vi.mock('@/runtime/files/reads/runtime-server-directory-browser', async (importOriginal) => {
   realBrowse.mockImplementation(
     (await importOriginal<typeof DirectoryBrowserModule>()).browseRuntimeServerDirectory
@@ -177,33 +174,32 @@ describe('Host paging over files.browseServerDir', () => {
   })
 
   it('keeps one row per name when an entry changes type between pages', async () => {
-    const dir = await realpath(await mkdtemp(join(tmpdir(), 'orca-host-pages-')))
-    try {
-      await mkdir(join(dir, 'target'))
-      for (const name of ['a', 'm', 'z']) {
-        await writeFile(join(dir, name), '')
-      }
-      // Why: a host answering in pages of 1, then 10, puts `target/` alone on the first page.
-      callRuntimeRpc.mockImplementation(
-        (_target: unknown, _method: string, params: { path: string; after?: DirEntryCursor }) =>
-          browseServerDirectory(params.path, { ...params, limit: params.after ? 10 : 1 })
-      )
-      const first = await fetchHostDirectoryListing(runtime, dir, all)
-      expect(first.entries.map((e) => `${e.name}${e.isDirectory ? '/' : ''}`)).toEqual(['target/'])
-      await rm(join(dir, 'target'), { recursive: true })
-      await writeFile(join(dir, 'target'), '')
-
-      const both = await fetchHostDirectoryListing(runtime, dir, all, first)
-
-      expect(both.entries.map((e) => `${e.name}${e.isDirectory ? '/' : ''}`)).toEqual([
-        'a',
-        'm',
-        'target',
-        'z'
+    const folder = (targetIsDirectory: boolean) =>
+      sortDirEntries([
+        ...['a', 'm', 'z'].map((name) => ({ name, isDirectory: false, isSymlink: false })),
+        { name: 'target', isDirectory: targetIsDirectory, isSymlink: false }
       ])
-    } finally {
-      await rm(dir, { recursive: true, force: true })
-    }
+    let entries = folder(true)
+    // Why: a host answering in pages of 1, then 10, puts `target/` alone on the first page.
+    callRuntimeRpc.mockImplementation(
+      async (_target: unknown, _method: string, params: { after?: DirEntryCursor }) => ({
+        resolvedPath: '/big',
+        pathFlavor: 'posix',
+        ...dirEntryPageAfter(entries, params.after, params.after ? 10 : 1)
+      })
+    )
+    const first = await fetchHostDirectoryListing(runtime, '/big', all)
+    expect(first.entries.map((e) => `${e.name}${e.isDirectory ? '/' : ''}`)).toEqual(['target/'])
+    entries = folder(false)
+
+    const both = await fetchHostDirectoryListing(runtime, '/big', all, first)
+
+    expect(both.entries.map((e) => `${e.name}${e.isDirectory ? '/' : ''}`)).toEqual([
+      'a',
+      'm',
+      'target',
+      'z'
+    ])
   })
 })
 
@@ -366,7 +362,10 @@ describe('resolveHostEntry outside the workspace', () => {
       realPath: '/home/allen/linkdir',
       workspaceRelativePath: null
     })
-    expect(browseRuntimeDir).toHaveBeenCalledWith('env-1', '/home/allen/linkdir', { limit: 1 })
+    expect(browseRuntimeDir).toHaveBeenCalledWith('env-1', '/home/allen/linkdir', {
+      wake: true,
+      page: { limit: 1 }
+    })
     expect(hostAbsentRefusal).not.toHaveBeenCalled()
 
     const refusal = new Error('refused')

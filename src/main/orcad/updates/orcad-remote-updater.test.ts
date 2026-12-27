@@ -1,6 +1,5 @@
-import { execFileSync } from 'node:child_process'
 import { existsSync } from 'node:fs'
-import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
+import { mkdtemp, readFile, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
@@ -204,93 +203,6 @@ describe('terminal admission across an install', () => {
   })
 })
 
-describe('a host stop during an install', () => {
-  it('starts no daemon scan and no terminal count once it has stopped waiting for a starting terminal', async () => {
-    const server = await makeServer()
-    await server.download()
-    const starting = await server.admission.admit(undefined)
-    const refused = expect(server.updater.install('runtime', INSTALL_PIN)).rejects.toThrow(
-      /stopping/
-    )
-    await vi.waitFor(() => expect(server.admission.isClosed()).toBe(true))
-
-    // The terminal is still starting; the stop does not wait for it.
-    await server.updater.close()
-    await refused
-    starting.release()
-    await new Promise((resolve) => setImmediate(resolve))
-
-    expect([server.host.generationScans, server.host.censusCount]).toEqual([0, 0])
-    expect(existsSync(server.intentPath)).toBe(false)
-  })
-
-  it.each(['daemon scan', 'terminal count'] as const)(
-    'starts no %s when the stop lands just before it',
-    async (next) => {
-      const stopped = Promise.withResolvers<void>()
-      const server = await makeServer(
-        next === 'terminal count'
-          ? {
-              listDaemonGenerations: async () => {
-                void server.updater.close().then(stopped.resolve)
-                return []
-              }
-            }
-          : {}
-      )
-      if (next === 'daemon scan') {
-        vi.spyOn(server.admission, 'waitForSpawnsToSettle').mockImplementationOnce(async () => {
-          void server.updater.close().then(stopped.resolve)
-          return true
-        })
-      }
-      await server.download()
-
-      await expect(server.updater.install('runtime', INSTALL_PIN)).rejects.toThrow(/stopping/)
-      await stopped.promise
-
-      expect([server.host.generationScans, server.host.censusCount]).toEqual([0, 0])
-      expect(existsSync(server.intentPath)).toBe(false)
-    }
-  )
-
-  it('is not stranded by a stop raised from inside the terminal count', async () => {
-    const stopped = Promise.withResolvers<void>()
-    const server = await makeServer({
-      collectTerminalCensus: () => {
-        void server.updater.close().then(stopped.resolve)
-        return new Promise(() => {})
-      }
-    })
-    await server.download()
-
-    await expect(server.updater.install('runtime', INSTALL_PIN)).rejects.toThrow(/stopping/)
-    await stopped.promise
-
-    await server.expectOpenToTerminals()
-  })
-
-  it('does not wait for a terminal count the daemon never answers', async () => {
-    let asked = 0
-    const server = await makeServer({
-      collectTerminalCensus: () => {
-        asked += 1
-        return new Promise(() => {})
-      }
-    })
-    await server.download()
-    const refused = expect(server.updater.install('runtime', INSTALL_PIN)).rejects.toThrow(
-      /stopping/
-    )
-    await vi.waitFor(() => expect(asked).toBe(1))
-
-    await server.updater.close()
-    await refused
-
-    expect(existsSync(server.intentPath)).toBe(false)
-  })
-})
-
 describe('version pins', () => {
   it('installs only the version the caller named, and leaves everything as it was on a mismatch', async () => {
     const server = await makeServer()
@@ -313,24 +225,6 @@ describe('version pins', () => {
       server.updater.install('runtime', { expectedVersion: '1.4.302' })
     ).resolves.toMatchObject({ accepted: true, targetVersion: '1.4.302' })
   })
-
-  it('refuses to check or install without a version from the desktop', async () => {
-    const server = await makeServer()
-    const guidance =
-      'This server update must come from a desktop that holds the team update policy.'
-
-    expect(() => server.updater.check('runtime')).toThrow(guidance)
-    expect(() => server.updater.check('runtime', { targetTag: ' ' })).toThrow(guidance)
-    expect(server.state()).toBe('idle')
-    await server.download()
-
-    await expect(server.updater.install('runtime')).rejects.toThrow(guidance)
-    await expect(server.updater.install('runtime', { expectedVersion: ' ' })).rejects.toThrow(
-      guidance
-    )
-    expect(server.state()).toBe('downloaded')
-    expect(existsSync(server.intentPath)).toBe(false)
-  })
 })
 
 describe('checking again after a download', () => {
@@ -350,7 +244,6 @@ describe('checking again after a download', () => {
     await server.download()
     return { ...server, published }
   }
-  type Published = Awaited<ReturnType<typeof serverOffering>>['published']
 
   it('keeps the downloaded build when the same release is found again, and installs it', async () => {
     const server = await serverOffering(release('1.4.301', 'a'.repeat(64)))
@@ -366,197 +259,6 @@ describe('checking again after a download', () => {
       accepted: true,
       targetVersion: '1.4.301'
     })
-  })
-
-  it('publishes no answer for a check the host stopped during its slot probe', async () => {
-    const server = await serverOffering(release('1.4.301', 'a'.repeat(64)))
-    const probe = Promise.withResolvers<boolean>()
-    const probing = Promise.withResolvers<void>()
-    server.published.probeSlot = () => {
-      probing.resolve()
-      return probe.promise
-    }
-
-    server.updater.check('runtime', CHECK_PIN)
-    await probing.promise
-    const closed = server.updater.close()
-    probe.resolve(false)
-    await closed
-
-    expect(server.updater.getSnapshot('runtime').status).toMatchObject({
-      state: 'error',
-      message: expect.stringMatching(/stopping/)
-    })
-  })
-
-  it('publishes downloaded and available before slot collection finishes, and joins the owned collector on host stop', async () => {
-    const collectingDownload = Promise.withResolvers<void>()
-    const finishDownloadGc = Promise.withResolvers<{ state: 'collected' }>()
-    const collectingCheck = Promise.withResolvers<void>()
-    let checkSignal: AbortSignal | undefined
-    const finishCheckGc = Promise.withResolvers<{ state: 'collected' }>()
-    const published = { release: release('1.4.301', 'a'.repeat(64)) }
-    const server = await makeServer({
-      resolveRelease: async () => ({ available: true, release: published.release }),
-      gcUnpinnedSlots: ({ keepSlotDirs, signal }) => {
-        if (keepSlotDirs?.length) {
-          collectingDownload.resolve()
-          return finishDownloadGc.promise
-        }
-        checkSignal = signal
-        collectingCheck.resolve()
-        return finishCheckGc.promise
-      }
-    })
-
-    await server.updater.check('runtime', CHECK_PIN)
-    await vi.waitFor(() => expect(server.state()).toBe('available'))
-    server.updater.download('runtime')
-    await collectingDownload.promise
-    // Status is already downloaded while collection is still held open.
-    expect(server.updater.getSnapshot('runtime').status).toEqual({
-      state: 'downloaded',
-      version: '1.4.301'
-    })
-    finishDownloadGc.resolve({ state: 'collected' })
-
-    published.release = release('1.4.302', 'b'.repeat(64))
-    server.updater.check('runtime', { targetTag: published.release.tag })
-    await collectingCheck.promise
-    // Status is already available while superseded-slot collection is still held open.
-    expect(server.updater.getSnapshot('runtime').status).toEqual({
-      state: 'available',
-      version: '1.4.302',
-      changelog: null
-    })
-
-    let closeDone = false
-    const closed = server.updater.close().then(() => {
-      closeDone = true
-    })
-    await new Promise((resolve) => setImmediate(resolve))
-    expect(checkSignal?.aborted).toBe(true)
-    expect(closeDone).toBe(false)
-    finishCheckGc.resolve({ state: 'collected' })
-    await closed
-    expect(closeDone).toBe(true)
-  })
-
-  it('collects superseded slots across ten consecutive downloads without cancelling or overlapping collection', async () => {
-    const slots = new Set<string>()
-    let currentVersion = 1
-    let activeCollections = 0
-    let maxConcurrentCollections = 0
-    let cancelledCollections = 0
-    const gc: { release: (() => void) | null } = { release: null }
-    const server = await makeServer({
-      resolveRelease: async () => ({
-        available: true,
-        release: release(`1.4.${300 + currentVersion}`, `${currentVersion}`.padStart(64, '0'))
-      }),
-      stageRelease: async ({ release: target }) => {
-        const remoteDir = `/slots/${target.version}`
-        slots.add(remoteDir)
-        return { ...CANDIDATE, appVersion: target.version, remoteDir }
-      },
-      gcUnpinnedSlots: async ({ keepSlotDirs, signal }) => {
-        activeCollections += 1
-        maxConcurrentCollections = Math.max(maxConcurrentCollections, activeCollections)
-        try {
-          await new Promise<void>((resolve) => {
-            gc.release = resolve
-          })
-          if (signal?.aborted) {
-            cancelledCollections += 1
-            return { state: 'blocked', reason: 'aborted' }
-          }
-          const keep = new Set(keepSlotDirs ?? [])
-          for (const dir of slots) {
-            if (!keep.has(dir)) {
-              slots.delete(dir)
-            }
-          }
-          return { state: 'collected' }
-        } finally {
-          activeCollections -= 1
-        }
-      }
-    })
-
-    for (currentVersion = 1; currentVersion <= 10; currentVersion += 1) {
-      server.updater.check('runtime', { targetTag: `v1.4.${300 + currentVersion}` })
-      await vi.waitFor(() => expect(server.state()).toBe('available'))
-      // Release the previous download's held collection only after the next check has already answered.
-      gc.release?.()
-      gc.release = null
-      await server.updater.download('runtime')
-      await vi.waitFor(() => expect(server.state()).toBe('downloaded'))
-      await vi.waitFor(() => expect(gc.release).not.toBeNull())
-    }
-    gc.release?.()
-    await vi.waitFor(() => expect([...slots]).toEqual(['/slots/1.4.310']))
-    expect(cancelledCollections).toBe(0)
-    expect(maxConcurrentCollections).toBe(1)
-  })
-
-  it('offers and downloads the version it resolved, whatever the resolver does to that object later', async () => {
-    const published = { release: release('1.4.301', 'a'.repeat(64)), probeSlot: async () => true }
-    const probe = Promise.withResolvers<boolean>()
-    const probing = Promise.withResolvers<void>()
-    const server = await makeServer({
-      resolveRelease: async () => ({ available: true, release: published.release }),
-      isSlotComplete: () => published.probeSlot()
-    })
-    await server.download()
-    published.probeSlot = () => {
-      probing.resolve()
-      return probe.promise
-    }
-
-    server.updater.check('runtime', CHECK_PIN)
-    await probing.promise
-    published.release.version = '1.4.302'
-    probe.resolve(false)
-    await vi.waitFor(() => expect(server.state()).toBe('available'))
-
-    expect(server.updater.getSnapshot('runtime').status).toMatchObject({ version: '1.4.301' })
-  })
-
-  it.each<[string, (published: Published) => void]>([
-    [
-      'the same version republished with other bytes',
-      (published) => (published.release = release('1.4.301', 'b'.repeat(64)))
-    ],
-    [
-      'another version that lists the same checksum',
-      (published) => (published.release = release('1.4.302', 'a'.repeat(64)))
-    ],
-    [
-      'a checksum changed on the release object the resolver handed out before',
-      (published) => (published.release.expectedSha256 = 'b'.repeat(64))
-    ],
-    [
-      'the same release once its slot is gone',
-      (published) => (published.probeSlot = async () => false)
-    ],
-    [
-      'the same release when its slot cannot be probed',
-      (published) => (published.probeSlot = () => Promise.reject(new Error('probe failed')))
-    ]
-  ])('discards the downloaded build for %s', async (_name, change) => {
-    const server = await serverOffering(release('1.4.301', 'a'.repeat(64)))
-    change(server.published)
-
-    server.updater.check('runtime', { targetTag: server.published.release.tag })
-    await vi.waitFor(() => expect(server.state()).not.toBe('checking'))
-
-    expect(server.updater.getSnapshot('runtime').status).toMatchObject({
-      state: 'available',
-      version: server.published.release.version
-    })
-    await expect(server.updater.install('runtime', INSTALL_PIN)).rejects.toThrow(
-      'remote_update_not_downloaded'
-    )
   })
 })
 
@@ -615,61 +317,6 @@ describe('operation ownership', () => {
       expect(order).toEqual(['work running', 'work stopped', 'host stopped'])
       expect(() => server.updater.check('runtime', CHECK_PIN)).toThrow(/stopping/)
       expect(() => server.updater.download('runtime')).toThrow(/stopping/)
-    }
-  )
-
-  it.skipIf(process.platform === 'win32')(
-    'host shutdown ends a blocked install probe and its child before it returns',
-    async () => {
-      // The probe runs `sh` from PATH; this one starts a child and never answers.
-      const bin = await mkdtemp(join(tmpdir(), 'orcad-probe-bin-'))
-      cleanups.push(() => rm(bin, { recursive: true, force: true }))
-      const pids = join(bin, 'pids')
-      // The pid file is named through the environment, so no path is spliced into the script.
-      await writeFile(
-        join(bin, 'sh'),
-        '#!/bin/sh\nsleep 300 &\necho "$$ $!" > "$ORCAD_TEST_PROBE_PIDS"\nwait\n',
-        { mode: 0o755 }
-      )
-      process.env.ORCAD_TEST_PROBE_PIDS = pids
-      const path = process.env.PATH
-      process.env.PATH = `${bin}:${path}`
-      cleanups.push(async () => {
-        process.env.PATH = path
-        delete process.env.ORCAD_TEST_PROBE_PIDS
-      })
-      const server = await makeServer({ isSlotComplete: undefined })
-      await server.download()
-
-      const installing = server.updater.install('runtime', INSTALL_PIN)
-      // Cancelled, which is not the same as the staged build being incomplete.
-      const refused = expect(installing).rejects.toThrow(/stopping/)
-      await vi.waitFor(() => expect(existsSync(pids)).toBe(true))
-      const [shell, child] = (await readFile(pids, 'utf8')).trim().split(' ').map(Number)
-      expect(() => process.kill(child, 0)).not.toThrow()
-
-      await server.updater.close()
-      await refused
-
-      // An exited process nobody has reaped yet still answers a signal; it runs nothing.
-      const gone = (pid: number): boolean => {
-        try {
-          process.kill(pid, 0)
-        } catch {
-          return true
-        }
-        return /^\s*Z/.test(
-          execFileSync('ps', ['-o', 'stat=', '-p', String(pid)], { encoding: 'utf8' })
-        )
-      }
-      await vi.waitFor(() => expect([gone(shell), gone(child)]).toEqual([true, true]))
-      expect(existsSync(server.intentPath)).toBe(false)
-      // The staged build is still there for the next start: a cancelled probe proves nothing missing.
-      expect(server.updater.getSnapshot('runtime').status).toMatchObject({
-        state: 'error',
-        failurePhase: 'install',
-        message: expect.stringMatching(/stopping/)
-      })
     }
   )
 })

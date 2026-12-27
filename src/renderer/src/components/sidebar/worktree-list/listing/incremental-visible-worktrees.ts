@@ -6,7 +6,11 @@ import { getWorktreeHostIdentity } from '../../../../../../shared/worktree/host-
 import type { WorktreeWithInlineLineage } from '../../../../../../shared/worktree/lineage/workspace-lineage-graph'
 import type { WorktreeLineage } from '../../../../../../shared/worktree/lineage-types'
 import type { Worktree } from '../../../../../../shared/worktree/types'
-import { computeVisibleWorktrees, type VisibleWorktreeOptions } from './compute-visible-worktrees'
+import {
+  computeVisibleWorktrees,
+  type VisibleWorktreeOptions
+} from '@/lib/workspace/sidebar-visibility/compute-visible-worktrees'
+import { haveSameVisibleOptions } from './visible-worktree-options-equality'
 import { countRepoStats } from './incremental-stamp-sort-delta'
 
 export type IncrementalVisibleWorktreesState = {
@@ -20,48 +24,6 @@ export type IncrementalVisibleWorktreesState = {
 }
 
 type WorktreeReplacement = { prev: Worktree; next: Worktree }
-
-function sameOptionalStringList(
-  a: readonly string[] | undefined,
-  b: readonly string[] | undefined
-): boolean {
-  return (
-    a === b ||
-    (a !== undefined && b !== undefined && a.length === b.length && a.every((v, i) => v === b[i]))
-  )
-}
-
-function haveSameVisibleOptions(a: VisibleWorktreeOptions, b: VisibleWorktreeOptions): boolean {
-  return (
-    a.filterRepoIds === b.filterRepoIds &&
-    a.showSleepingWorkspaces === b.showSleepingWorkspaces &&
-    a.tabsByWorktree === b.tabsByWorktree &&
-    a.ptyIdsByTabId === b.ptyIdsByTabId &&
-    a.browserTabsByWorktree === b.browserTabsByWorktree &&
-    a.worktreeIdsWithLiveAgent === b.worktreeIdsWithLiveAgent &&
-    a.worktreeIdsWithStructuredChat === b.worktreeIdsWithStructuredChat &&
-    a.sleepingSweepExemptWorktreeIds === b.sleepingSweepExemptWorktreeIds &&
-    a.botListedWorktreeIdentities === b.botListedWorktreeIdentities &&
-    a.hideDefaultBranchWorkspace === b.hideDefaultBranchWorkspace &&
-    a.hideAutomationGeneratedWorkspaces === b.hideAutomationGeneratedWorkspaces &&
-    a.hideCliCreatedWorkspaces === b.hideCliCreatedWorkspaces &&
-    a.hideDetachedHeadWorkspaces === b.hideDetachedHeadWorkspaces &&
-    a.hideWorkspacesFromOtherDevices === b.hideWorkspacesFromOtherDevices &&
-    a.pairedDeviceIdsByEnvironment === b.pairedDeviceIdsByEnvironment &&
-    a.alwaysShowDefaultBranchWorkspace === b.alwaysShowDefaultBranchWorkspace &&
-    a.repoMap === b.repoMap &&
-    a.hiddenProjects === b.hiddenProjects &&
-    a.workspaceHostScope === b.workspaceHostScope &&
-    a.visibleWorkspaceHostIds === b.visibleWorkspaceHostIds &&
-    a.defaultHostId === b.defaultHostId &&
-    a.worktreeLineageById === b.worktreeLineageById &&
-    a.lineageParentIdentities === b.lineageParentIdentities &&
-    a.injectLineageAncestors === b.injectLineageAncestors &&
-    a.preserveLineageParentOrder === b.preserveLineageParentOrder &&
-    a.sortedByHostIdentity === b.sortedByHostIdentity &&
-    sameOptionalStringList(a.forcedVisibleWorktreeIds, b.forcedVisibleWorktreeIds)
-  )
-}
 
 function haveSameVisibilityFields(a: Worktree, b: Worktree, checkBranchAndHead: boolean): boolean {
   return (

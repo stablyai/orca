@@ -41,6 +41,8 @@ class RuntimeKeyboardTest(unittest.TestCase):
         self.assertEqual(runtime.parse_hotkey_spec("ctrl++"), ("ctrl+plus", True, "+"))
         self.assertEqual(runtime.parse_hotkey_spec("ctrl+shift++"), ("ctrl+shift+plus", True, "+"))
         self.assertEqual(runtime.parse_hotkey_spec("shift + +"), ("shift+plus", True, "+"))
+        self.assertEqual(runtime.parse_hotkey_spec("CmdOrCtrl+,"), ("ctrl+comma", True, ","))
+        self.assertEqual(runtime.parse_hotkey_spec("ctrl+shift+/"), ("ctrl+shift+slash", True, "/"))
         self.assertEqual(runtime.parse_hotkey_spec(" space "), ("space", False, "space"))
         self.assertEqual(runtime.key_name(" + "), "+")
         self.assertEqual(runtime.key_name(" space "), "space")

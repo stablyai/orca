@@ -2,88 +2,23 @@
 // so a write's cost does not grow with the number of workspaces.
 
 import type { RuntimeMobileSessionTabsSnapshot } from '../../../../shared/remote-runtime/session-graph/runtime-session-contracts'
-import { WORKTREE_METADATA_DOMAINS } from '../../../persistence/profile-save-domains'
+import { recordLayoutFallback } from '../../../../shared/workspace-layout/layout-fallback-counters'
 import { withMainRowFacts } from '../../session-tabs/layout/main-session-tab-rows'
 import { mobileSnapshotUnchanged } from '../../session-tabs/publication/mobile-session-snapshot-equality'
 import type { MainTerminalSurfacesHost } from './main-terminal-surfaces-host'
 import type { TerminalSurfaceIndex } from './terminal-surface-index'
 import { isMainLayoutCacheOracleEnabled } from './layout-cache-oracle-gate'
 import { verifyMainOwnedSessionRowsState } from './terminal-surface-oracle'
+import {
+  createMainRowExternalChangeReader,
+  hasLiveBrowserGuest,
+  type ExternalRowChangeDeps
+} from './main-owned-session-row-external-changes'
+
+export { createMainRowExternalChangeReader, type ExternalRowChangeDeps }
 
 function sameInputs(left: readonly unknown[], right: readonly unknown[]): boolean {
   return left.length === right.length && left.every((input, index) => input === right[index])
-}
-
-type ExternalRowCursor = { globalToken: string; viewCursor: number; heldCursor: number }
-
-export type ExternalRowChangeDeps = {
-  store: () => {
-    onStateWritten?: (listener: (domains?: readonly string[]) => void) => () => void
-  } | null
-  viewReports: {
-    readonly changeCursor: number
-    changedWorkspacesSince: (cursor: number) => ReadonlySet<string> | null
-  }
-  heldRows: {
-    readonly changeCursor: number
-    changedWorktreesSince: (cursor: number) => ReadonlySet<string> | null
-  }
-  hasHostWindow: () => boolean
-  rendererGeneration: () => string | null
-}
-
-const WORKTREE_METADATA_DOMAIN_SET: ReadonlySet<string> = new Set(WORKTREE_METADATA_DOMAINS)
-
-/** Tracks per-worktree external row input changes (view reports + held rows) and global window/meta invalidations. */
-export function createMainRowExternalChangeReader(
-  deps: ExternalRowChangeDeps
-): (since: unknown) => { cursor: unknown; dirty: ReadonlySet<string> | null } | undefined {
-  let worktreeMetaVersion = 0
-  let watchedStore: unknown = null
-  let stopWatching: (() => void) | null = null
-  return (since: unknown) => {
-    const store = deps.store()
-    if (store && !store.onStateWritten) {
-      return undefined
-    }
-    if (store !== watchedStore) {
-      stopWatching?.()
-      stopWatching =
-        store?.onStateWritten?.((domains) => {
-          if (
-            domains === undefined ||
-            domains.some((domain) => WORKTREE_METADATA_DOMAIN_SET.has(domain))
-          ) {
-            worktreeMetaVersion++
-          }
-        }) ?? null
-      watchedStore = store
-      worktreeMetaVersion++
-    }
-    const globalToken = `${deps.hasHostWindow() ? 1 : 0}:${deps.rendererGeneration() ?? ''}:${worktreeMetaVersion}`
-    const cursor: ExternalRowCursor = {
-      globalToken,
-      viewCursor: deps.viewReports.changeCursor,
-      heldCursor: deps.heldRows.changeCursor
-    }
-    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: opaque cursor created by this reader.
-    const prev = since as ExternalRowCursor | undefined
-    if (!prev || prev.globalToken !== globalToken) {
-      return { cursor, dirty: null }
-    }
-    const viewDirty = deps.viewReports.changedWorkspacesSince(prev.viewCursor)
-    const heldDirty = deps.heldRows.changedWorktreesSince(prev.heldCursor)
-    if (!viewDirty || !heldDirty) {
-      return { cursor, dirty: null }
-    }
-    const dirty =
-      viewDirty.size === 0
-        ? heldDirty
-        : heldDirty.size === 0
-          ? viewDirty
-          : new Set([...viewDirty, ...heldDirty])
-    return { cursor, dirty }
-  }
 }
 
 export class MainOwnedSessionRows {
@@ -129,32 +64,54 @@ export class MainOwnedSessionRows {
         : null
     const external = !targetOnly ? this.host.externalRowChanges?.(this.externalCursor) : undefined
     const sameWorktrees = surfaces.worktreeIds === this.checkedWorktrees
-    // Forget removed workspaces whenever the owned set was rebuilt (size alone misses replacements).
-    if (!sameWorktrees) {
-      for (const gone of this.rowsFrom.keys()) {
-        if (!surfaces.worktreeIds.has(gone)) {
-          this.rowsFrom.delete(gone)
-          this.browserWorktrees.delete(gone)
-          // Its last tab closed, so main holds no layout for it: no closed row may stay listed.
-          if (this.write(gone, held.get(gone), emptyRows(gone))) {
-            anyChanged = true
-          }
-        }
-      }
-      this.checkedWorktrees = surfaces.worktreeIds
-      this.allSeeded = false
-    }
     const incrementalWorktrees =
-      !targetOnly && changedOnly && sameWorktrees
+      this.allSeeded && (!targetOnly ? changedOnly : !sameWorktrees)
         ? this.index.changedWorktreesSince(this.checkedRevision)
         : null
+    // Forget removed workspaces whenever the owned set was rebuilt (size alone misses replacements).
+    if (!sameWorktrees) {
+      if (incrementalWorktrees !== null) {
+        for (const gone of incrementalWorktrees) {
+          if (!surfaces.worktreeIds.has(gone)) {
+            this.rowsFrom.delete(gone)
+            this.browserWorktrees.delete(gone)
+            if (this.write(gone, held.get(gone), emptyRows(gone))) {
+              anyChanged = true
+            }
+          }
+        }
+        this.checkedWorktrees = surfaces.worktreeIds
+      } else {
+        for (const gone of this.rowsFrom.keys()) {
+          if (!surfaces.worktreeIds.has(gone)) {
+            this.rowsFrom.delete(gone)
+            this.browserWorktrees.delete(gone)
+            // Its last tab closed, so main holds no layout for it: no closed row may stay listed.
+            if (this.write(gone, held.get(gone), emptyRows(gone))) {
+              anyChanged = true
+            }
+          }
+        }
+        this.checkedWorktrees = surfaces.worktreeIds
+        this.allSeeded = false
+      }
+    }
     if (!targetOnly) {
       this.checkedRevision = this.index.revisionNow()
     }
     const externalDirty = external?.dirty ?? null
+    const canIncremental =
+      !targetOnly &&
+      changedOnly &&
+      this.allSeeded &&
+      incrementalWorktrees !== null &&
+      externalDirty !== null
+    if (!targetOnly && !canIncremental) {
+      recordLayoutFallback('session_rows.full_refresh')
+    }
     const candidates: Iterable<string> =
       targetOnly ??
-      (changedOnly && sameWorktrees && this.allSeeded && incrementalWorktrees && externalDirty
+      (canIncremental
         ? externalDirty.size === 0 && this.browserWorktrees.size === 0
           ? incrementalWorktrees
           : new Set([...incrementalWorktrees, ...externalDirty, ...this.browserWorktrees])
@@ -196,16 +153,15 @@ export class MainOwnedSessionRows {
           previous,
           projected,
           report,
-          // When `shown` is absent, `projected` is already main's order projection for `report?.view`.
-          shown === undefined ? (projected ?? undefined) : undefined
+          // `withMainTabOrder` reads only group order, activeGroupId, and tabGroupLayout, none of which depend on `shown`.
+          projected ?? undefined
         )
       ) {
         anyChanged = true
       }
       const nextHeld = held.get(worktreeId)
-      const hasBrowserRows =
-        (this.index.lastOwnedProjectionOf(worktreeId)?.workspace.browserTabs?.length ?? 0) > 0 ||
-        (nextHeld?.tabs.some((tab) => tab.type === 'browser') ?? false)
+      // Only workspaces with live browser guests/runtime pages can change title/loading outside layout writes.
+      const hasBrowserRows = hasLiveBrowserGuest(this.host, worktreeId, nextHeld)
       if (hasBrowserRows) {
         this.browserWorktrees.add(worktreeId)
       } else {
@@ -229,14 +185,23 @@ export class MainOwnedSessionRows {
       (import.meta.env.MODE === 'e2e' || import.meta.env.MODE === 'test') &&
       isMainLayoutCacheOracleEnabled()
     ) {
+      // Only check workspaces local main owns (or just stopped owning): unowned paired-server
+      // workspaces keep window-graph rows outside MainOwnedSessionRows.
       const targets = targetOnly
-        ? new Set(targetOnly)
+        ? new Set(
+            targetOnly.filter(
+              (worktreeId) =>
+                surfaces.worktreeIds.has(worktreeId) || Boolean(previouslyOwned?.has(worktreeId))
+            )
+          )
         : new Set([...surfaces.worktreeIds, ...(previouslyOwned ?? [])])
-      this.verifyTargets(
-        surfaces,
-        targets,
-        targetOnly ? 'refresh-subset' : changedOnly ? 'refresh-changed' : 'refresh-all'
-      )
+      if (targets.size > 0) {
+        this.verifyTargets(
+          surfaces,
+          targets,
+          targetOnly ? 'refresh-subset' : changedOnly ? 'refresh-changed' : 'refresh-all'
+        )
+      }
     }
     return anyChanged
   }

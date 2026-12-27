@@ -1,4 +1,4 @@
-import { lock } from 'proper-lockfile'
+import { lock } from '../../../shared/filesystem/file-lock'
 import { runKeyedSerializedOperation } from '../../../shared/concurrency/keyed-serialized-operations'
 
 // Defer held locks to Claude; keep the long stale window's refresh timer within setTimeout range.

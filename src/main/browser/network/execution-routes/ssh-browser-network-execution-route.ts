@@ -15,7 +15,6 @@ import {
   type SystemSshDynamicForwardProcess
 } from '../../../ssh/system-transport/forwarding/system-ssh-dynamic-forward-process'
 import { BrowserNetworkDeferredSocket } from './browser-network-deferred-socket'
-import './browser-network-execution-route'
 import { browserNetworkExecutionHostKey } from '../../../../shared/browser/client-hosting/browser-network-execution-host'
 import type {
   BrowserNetworkExecutionRoute,
@@ -36,6 +35,7 @@ import {
   isSshBrowserNetworkRouteBaseCurrent,
   type SshBrowserNetworkRouteBase
 } from './ssh-browser-network-route-base'
+import { toError } from '#shared/errors/to-error'
 
 export type SshBrowserNetworkExecutionRouteDependencies = {
   connectionManager: Pick<SshConnectionManager, 'getConnection'>
@@ -168,7 +168,7 @@ function createSsh2ExecutionRoute(
         const socket = new BrowserNetworkDeferredSocket()
         forwardOut(target).then(
           (channel) => socket.attach(channel),
-          (error: unknown) => socket.fail(asError(error))
+          (error: unknown) => socket.fail(toError(error))
         )
         return socket
       },
@@ -255,8 +255,4 @@ function defaultStartDynamicForward(
     { ...connection.getSystemSshBuildArgsOptions(), logChannelFailures: true },
     signal
   )
-}
-
-function asError(error: unknown): Error {
-  return error instanceof Error ? error : new Error(String(error))
 }

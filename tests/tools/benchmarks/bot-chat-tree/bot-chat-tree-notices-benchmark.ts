@@ -14,12 +14,15 @@ import { seedTestAgentSessionRecordStore } from '../../../../src/main/runtime/ag
 import { conversationRecordReader } from '../../../../src/main/runtime/orchestration/addressing/session-lineage/structured-session-lineage'
 import { OrchestrationDb } from '../../../../src/main/runtime/orchestration/db/orchestration-db'
 import Database from '../../../../src/main/sqlite/sync-database'
-import { readBotChatTree, type BotChatTreeHost } from '../../../../src/main/bots/bot-chat-tree-host'
-import { readBotChatInputs } from '../../../../src/main/bots/bot-chat-tree-base'
-import { createBotChatTreeIndex } from '../../../../src/main/bots/bot-chat-tree-index'
-import type { BotChangeScope } from '../../../../src/shared/bots/bot-change-scope'
-import { BotLookAroundStore } from '../../../../src/main/bots/bot-look-around-store'
-import { makeTestBot } from '../../../../src/main/bots/bot.test-fixture'
+import {
+  readBotChatTree,
+  type BotChatTreeHost
+} from '../../../../src/main/bots/chat-tree/bot-chat-tree-host'
+import { readBotChatInputs } from '../../../../src/main/bots/chat-tree/bot-chat-tree-base'
+import { createBotChatTreeIndex } from '../../../../src/main/bots/chat-tree/bot-chat-tree-index'
+import type { BotChangeScope } from '../../../../src/shared/bots/core/bot-change-scope'
+import { BotLookAroundStore } from '../../../../src/main/bots/look-around/bot-look-around-store'
+import { makeTestBot } from '../../../../src/main/bots/core/bot.test-fixture'
 
 const BOTS = Number(process.env.BENCH_BOTS ?? 20)
 const CHATS = Number(process.env.BENCH_CHATS ?? 500)

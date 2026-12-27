@@ -3,7 +3,7 @@
 import { act } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import type { DirEntry } from '../../../../../../shared/file-listing/directory-entry'
+import type { DirEntry } from '#shared/file-listing/directory-entry'
 import { FileExplorerHostList } from './FileExplorerHostList'
 import { shouldIgnoreFileExplorerKeyTarget } from '../selection/useFileExplorerKeys'
 import type { FileExplorerHostMode } from './use-file-explorer-host-mode'
