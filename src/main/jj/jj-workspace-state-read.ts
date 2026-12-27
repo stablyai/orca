@@ -1,15 +1,16 @@
-import type { CheckoutVcsClassification } from '../../shared/jj/checkout-vcs-classification'
+import type { CheckoutVcsClassification } from '#shared/jj/checkout-vcs-classification'
 import type {
   JjRefreshResult,
   JjSnapshotRead,
   JjWorkspaceState
-} from '../../shared/jj/jj-workspace-state'
-import { waitForPromiseWithSignal } from '../../shared/concurrency/abort-signal-reason'
+} from '#shared/jj/jj-workspace-state'
+import { waitForPromiseWithSignal } from '#shared/concurrency/abort-signal-reason'
 import { createAbortError } from '../git/command-runner/process-capture/abort-error'
 import { extractExecError } from '../git/command-runner/process-capture/exec-error'
 import { classifyCheckoutVcs, type CheckoutGitExecFile } from './jj-checkout-classifier'
 import { isJjOperationDivergedError, jjExecFileAsync, type JjExecFile } from './jj-exec-file'
 import { readJjWorkspaceSnapshot } from './jj-workspace-snapshot-read'
+import { errorMessage } from '#shared/errors/error-message'
 
 // One bound for the whole request; each jj process also has its own shorter timeout.
 const JJ_REQUEST_BUDGET_MS = 45_000
@@ -70,7 +71,7 @@ async function readSnapshot(
     return {
       status: 'error',
       reason: isJjOperationDivergedError(stderr) ? 'operation-diverged' : 'read-failed',
-      message: (stderr.trim() || (err instanceof Error ? err.message : String(err))).slice(0, 500)
+      message: (stderr.trim() || errorMessage(err)).slice(0, 500)
     }
   }
 }
@@ -182,10 +183,7 @@ async function runRefresh(
     refreshWarning = snapshotWarning(stderr)
   } catch (err) {
     const { stderr } = extractExecError(err)
-    const message = (stderr.trim() || (err instanceof Error ? err.message : String(err))).slice(
-      0,
-      500
-    )
+    const message = (stderr.trim() || errorMessage(err)).slice(0, 500)
     // Never retried: a snapshot that timed out may still have been recorded.
     return { kind: 'jj', workspaceName, read: { status: 'error', reason: 'read-failed', message } }
   }

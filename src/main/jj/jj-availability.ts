@@ -1,6 +1,6 @@
 import { access } from 'node:fs/promises'
 import { isMissingCommandBinaryError } from '../git/command-runner/process-capture/exec-error'
-import { isSupportedJjVersion, parseJjVersion, type JjVersion } from '../../shared/jj/jj-version'
+import { isSupportedJjVersion, parseJjVersion, type JjVersion } from '#shared/jj/jj-version'
 import type { JjExecFile, JjExecOptions } from './jj-exec-file'
 
 export type JjAvailability =

@@ -137,8 +137,6 @@ export const FILESYSTEM_GIT_REMOTE_CHANNELS = [
 
 export const FILESYSTEM_GIT_DIFF_CHANNELS = ['git:branchDiff', 'git:commitDiff'] as const
 
-export const FILESYSTEM_JJ_CHANNELS = ['jj:workspaceState', 'jj:refreshWorkspace'] as const
-
 export const FILESYSTEM_GIT_INDEX_CHANNELS = [
   'git:stage',
   'git:resolveConflict',
@@ -163,7 +161,7 @@ export const FILESYSTEM_GIT_PR_GENERATION_CHANNELS = [
 
 export const FILESYSTEM_GIT_URL_CHANNELS = ['git:remoteFileUrl', 'git:remoteCommitUrl'] as const
 
-/** All 53 local/WSL Git and jj invoke channels owned by the desktop backend. */
+/** All 51 local/WSL Git invoke channels owned by the desktop backend. */
 export const BACKEND_GIT_IPC_INVOKE_CHANNELS = [
   ...FILESYSTEM_GIT_STATUS_CHANNELS,
   ...FILESYSTEM_GIT_HISTORY_CHANNELS,
@@ -173,7 +171,6 @@ export const BACKEND_GIT_IPC_INVOKE_CHANNELS = [
   ...FILESYSTEM_GIT_COMMIT_CHANNELS,
   ...FILESYSTEM_GIT_REMOTE_CHANNELS,
   ...FILESYSTEM_GIT_DIFF_CHANNELS,
-  ...FILESYSTEM_JJ_CHANNELS,
   ...FILESYSTEM_GIT_INDEX_CHANNELS,
   ...FILESYSTEM_GIT_COMMIT_GENERATION_CHANNELS,
   ...FILESYSTEM_GIT_MODEL_DISCOVERY_CHANNELS,

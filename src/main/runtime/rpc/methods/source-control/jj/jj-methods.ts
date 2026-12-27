@@ -1,5 +1,5 @@
 import { defineMethod } from '../../../core'
-import { JjWorkspaceParams } from '../../../../../../shared/rpc-contract/source-control/jj-params'
+import { JjWorkspaceParams } from '#shared/rpc-contract/source-control/jj-params'
 
 export const JJ_METHODS = [
   defineMethod({

@@ -3,10 +3,10 @@ import { isAbsolute, join, resolve } from 'node:path'
 import type {
   CheckoutVcsClassification,
   UnresolvedCheckoutVcsReason
-} from '../../shared/jj/checkout-vcs-classification'
-import { isWslUncPath } from '../../shared/file-access/wsl-paths'
-import { formatJjVersion } from '../../shared/jj/jj-version'
-import { JJ_WORKSPACE_LIST_TEMPLATE, parseJjWorkspaceList } from '../../shared/jj/jj-workspace-list'
+} from '#shared/jj/checkout-vcs-classification'
+import { isWslUncPath } from '#shared/file-access/wsl-paths'
+import { formatJjVersion } from '#shared/jj/jj-version'
+import { JJ_WORKSPACE_LIST_TEMPLATE, parseJjWorkspaceList } from '#shared/jj/jj-workspace-list'
 import { extractExecError } from '../git/command-runner/process-capture/exec-error'
 import { probeJjAvailability, type JjAvailability } from './jj-availability'
 import {
@@ -17,6 +17,7 @@ import {
   type JjExecFile,
   type JjExecOptions
 } from './jj-exec-file'
+import { errorMessage } from '#shared/errors/error-message'
 
 /** Git runner passed in by the caller, which keeps this module importable from the Git runner itself. */
 export type CheckoutGitExecFile = (
@@ -88,7 +89,7 @@ function unresolved(
 
 function unresolvedFromFailure(err: unknown): CheckoutVcsClassification {
   const { stderr } = extractExecError(err)
-  const detail = (stderr.trim() || (err instanceof Error ? err.message : String(err))).slice(0, 500)
+  const detail = (stderr.trim() || errorMessage(err)).slice(0, 500)
   return unresolved(
     isJjOperationDivergedError(stderr) ? 'operation-diverged' : 'probe-failed',
     detail

@@ -1,4 +1,4 @@
-import type { JjRefreshResult, JjWorkspaceState } from '../../../../shared/jj/jj-workspace-state'
+import type { JjRefreshResult, JjWorkspaceState } from '#shared/jj/jj-workspace-state'
 import { jjWritesEnabled } from '../../../jj/jj-write-authorization'
 import { gitExecFileAsync } from '../../../git/command-runner/git-exec-file'
 import {

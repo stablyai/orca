@@ -14,7 +14,7 @@ import {
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { isSupportedJjVersion, parseJjVersion } from '../../shared/jj/jj-version'
+import { isSupportedJjVersion, parseJjVersion } from '#shared/jj/jj-version'
 import { gitExecFileAsync } from '../git/command-runner/git-exec-file'
 import { classifyCheckoutVcs as classifyCheckoutVcsWith } from './jj-checkout-classifier'
 import type { JjExecFile } from './jj-exec-file'

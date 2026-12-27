@@ -6,7 +6,7 @@ import {
   parseJjSnapshotChanges,
   parseJjSnapshotCommits,
   type JjWorkspaceSnapshot
-} from '../../shared/jj/jj-workspace-snapshot'
+} from '#shared/jj/jj-workspace-snapshot'
 import {
   isJjOperationId,
   jjExecFileAsync,

@@ -11,8 +11,7 @@ import {
   FILESYSTEM_GIT_REBASE_CHANNELS,
   FILESYSTEM_GIT_REMOTE_CHANNELS,
   FILESYSTEM_GIT_STATUS_CHANNELS,
-  FILESYSTEM_GIT_URL_CHANNELS,
-  FILESYSTEM_JJ_CHANNELS
+  FILESYSTEM_GIT_URL_CHANNELS
 } from '#shared/backend/backend-filesystem-ipc-channels'
 import type { IpcHandleRegistrar } from '../../lazy-ipc-handle-group'
 import type { FilesystemHandlerContext } from '../filesystem-handler-context'
@@ -26,7 +25,7 @@ export type LazyFilesystemIpcGroupRegistrar = (
   load: (ipc: IpcHandleRegistrar) => Promise<void>
 ) => void
 
-/** Clears and lazily registers all 13 Git IPC channel groups and the jj group on Electron `ipcMain` or the backend registrar. */
+/** Clears and lazily registers all 13 Git IPC channel groups on Electron `ipcMain` or the backend registrar. */
 export function registerFilesystemGitHandlersOn(
   context: FilesystemHandlerContext,
   registrar: FilesystemIpcRegistrar,
@@ -74,10 +73,6 @@ export function registerFilesystemGitHandlersOn(
   registerGroup(FILESYSTEM_GIT_DIFF_CHANNELS, async (ipc) => {
     const { registerFilesystemGitDiffHandlers } = await import('./filesystem-git-diff-handlers')
     registerFilesystemGitDiffHandlers(context, ipc)
-  })
-  registerGroup(FILESYSTEM_JJ_CHANNELS, async (ipc) => {
-    const { registerFilesystemJjHandlers } = await import('./filesystem-jj-handlers')
-    registerFilesystemJjHandlers(context, ipc)
   })
   registerGroup(FILESYSTEM_GIT_INDEX_CHANNELS, async (ipc) => {
     const { registerFilesystemGitIndexHandlers } = await import('./filesystem-git-index-handlers')
