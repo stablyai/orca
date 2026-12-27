@@ -57,6 +57,16 @@ describe('claudeSavedPermissionSummary', () => {
     expect(claudeSavedPermissionSummary([EDITS_THIS_SESSION])).toBeNull()
     expect(claudeSavedPermissionSummary([])).toBeNull()
   })
+
+  it('is null when the card would cut off where the rule is saved', () => {
+    const longRule: PermissionUpdate = {
+      ...NPM_TEST_RULE,
+      rules: [{ toolName: 'Bash', ruleContent: 'x'.repeat(1100) }]
+    }
+    expect(claudeSavedPermissionSummary([longRule])).toBeNull()
+    const { options } = claudeApprovalItem(bashPrompt([longRule]))
+    expect(options.map((option) => option.id)).toEqual(['allow', 'allowForSession', 'deny'])
+  })
 })
 
 describe('Claude approval cards: Always allow', () => {

@@ -1,4 +1,5 @@
 import type { PermissionUpdate } from '@anthropic-ai/claude-agent-sdk'
+import { MAX_JOURNAL_PROMPT_OPTION_BYTES } from '../../../native-chat/agent-session-journal/item-lifecycle/journal-prompt-body-bounds'
 
 /** The settings files Claude writes a suggestion to; any other destination ends with the session.
  *  User settings are not named by path: a launch with its own CLAUDE_CONFIG_DIR keeps them there. */
@@ -33,8 +34,8 @@ function describeSuggestion(suggestion: PermissionUpdate): string {
 }
 
 /** What "Always allow" saves, file by file, then what it changes for this session only (the reply
- *  sends every suggestion). Null when Claude suggested nothing that outlives the session, so the
- *  card offers no such choice. */
+ *  sends every suggestion). Null when Claude suggested nothing that outlives the session, or when
+ *  the text would be cut on the card, so the card offers no such choice. */
 export function claudeSavedPermissionSummary(
   suggestions: readonly PermissionUpdate[]
 ): string | null {
@@ -55,5 +56,6 @@ export function claudeSavedPermissionSummary(
   if (sessionOnly.length > 0) {
     lines.push(`Also for this session: ${sessionOnly.join('; ')}`)
   }
-  return lines.join('\n')
+  const summary = lines.join('\n')
+  return Buffer.byteLength(summary, 'utf8') <= MAX_JOURNAL_PROMPT_OPTION_BYTES ? summary : null
 }
