@@ -1,8 +1,8 @@
 // A background command's log, as Claude writes it: `<…>/tasks/<taskId>.output`.
 
 const TASK_ID = /^[A-Za-z0-9_-]{1,128}$/
-// Not `//host/share`: opening one makes Windows contact that host.
-const ABSOLUTE = /^(?:\/(?!\/)|[A-Za-z]:[\\/])/
+// Not `//host/share` or `/\host/share`: opening one makes Windows contact that host.
+const ABSOLUTE = /^(?:\/(?![\\/])|[A-Za-z]:[\\/])/
 const LAUNCH_MARKER = 'Output is being written to: '
 
 /** Most of a log a reader gets; a longer one gives its end. */

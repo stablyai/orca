@@ -79,13 +79,20 @@ function CommandLog({
   chat: NativeChatCommandLogChat
 }): React.JSX.Element | null {
   const t = useTranslate()
-  const output = useBackgroundTaskOutput(taskId, running, chat.sessionId, chat.target)
+  const { output, unavailable } = useBackgroundTaskOutput(
+    taskId,
+    running,
+    chat.sessionId,
+    chat.target
+  )
   if (output?.text) {
     return <WorkerDockCommandOutput text={output.text} truncated={output.truncated} />
   }
-  return running ? (
+  return unavailable || running ? (
     <p className="py-1 text-xs">
-      {t('components.native-chat.workerDock.commandOutputPending', 'No output yet.')}
+      {unavailable
+        ? t('components.native-chat.workerDock.commandOutputMissing', 'Output unavailable')
+        : t('components.native-chat.workerDock.commandOutputPending', 'No output yet.')}
     </p>
   ) : null
 }
@@ -116,8 +123,7 @@ export function NativeChatBackgroundTaskRun({
   const panelOutput = commandOutput ?? settledSentence
   const isWorking = row.dotState === 'working'
   // The details dialog, which shows the command itself, reads no log.
-  const mayHaveLog =
-    showsCommand && isCommand && commandOutput === null && (isWorking || outputFile !== null)
+  const mayHaveLog = showsCommand && isCommand && commandOutput === null
   const logChat = useContext(NativeChatCommandLogChatContext)
   const log = mayHaveLog ? logChat : null
   const hasPanelText = panelOutput !== null || outputFile !== null

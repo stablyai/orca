@@ -18,15 +18,22 @@ function isFinalRefusal(error: unknown): boolean {
   )
 }
 
+export type BackgroundTaskOutputRead = {
+  /** Null while nothing has been read. */
+  output: BackgroundTaskOutputText | null
+  /** No later read can bring the log: the host can't serve it, or the command ended without one. */
+  unavailable: boolean
+}
+
 /** The end of a background command's log, read again every second while it runs and once more when
- *  it ends, so the finished log is whole. Null while nothing has been read. */
+ *  it ends, so the finished log is whole. */
 export function useBackgroundTaskOutput(
   taskId: string,
   running: boolean,
   sessionId: string,
   target: RuntimeClientTarget
-): BackgroundTaskOutputText | null {
-  const [output, setOutput] = useState<BackgroundTaskOutputText | null>(null)
+): BackgroundTaskOutputRead {
+  const [log, setLog] = useState<BackgroundTaskOutputRead>({ output: null, unavailable: false })
   useEffect(() => {
     if (!isBackgroundTaskOutputId(taskId)) {
       return undefined
@@ -52,11 +59,19 @@ export function useBackgroundTaskOutput(
             // A log that went away keeps what was read of it.
             if (!stopped && next.status === 'read') {
               revision = next.revision
-              setOutput({ text: next.text, truncated: next.truncated })
+              setLog({
+                output: { text: next.text, truncated: next.truncated },
+                unavailable: false
+              })
+            } else if (!stopped && next.status === 'missing' && !running) {
+              setLog((held) => ({ ...held, unavailable: true }))
             }
           },
           (error: unknown) => {
             refused = isFinalRefusal(error)
+            if (!stopped && (refused || !running)) {
+              setLog((held) => ({ ...held, unavailable: true }))
+            }
           }
         )
         .finally(() => {
@@ -75,5 +90,5 @@ export function useBackgroundTaskOutput(
       stop?.()
     }
   }, [running, sessionId, target, taskId])
-  return output
+  return log
 }

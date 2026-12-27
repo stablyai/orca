@@ -45,6 +45,14 @@ describe('backgroundTaskOutputPath', () => {
     )
   })
 
+  it('takes no path another call printed while the launch is not found', async () => {
+    const source = journal(
+      row({ state: 'working', parentToolUseId: 'toolu_1' }),
+      call(launched('/tmp/other/tasks/b1.output'), 'toolu_2')
+    )
+    expect(await backgroundTaskOutputPath(source, 'chat-7', 'b1')).toBeNull()
+  })
+
   it('finds a command that timed out into the background, which has no task row', async () => {
     const printed = 'Output is being written to: //host/share/\nbuilding\n'
     const moved =
@@ -73,7 +81,9 @@ describe('backgroundTaskOutputPath', () => {
   it('refuses a path that names another file or another computer', async () => {
     const other = journal(row({ state: 'done', outputFile: '/home/someone/.ssh/id_rsa' }))
     expect(await backgroundTaskOutputPath(other, 'chat-5', 'b1')).toBeNull()
-    const remote = journal(call(launched('//host/share/tasks/b1.output')))
-    expect(await backgroundTaskOutputPath(remote, 'chat-6', 'b1')).toBeNull()
+    for (const path of ['//host/share/tasks/b1.output', '/\\host/share/tasks/b1.output']) {
+      const remote = journal(call(launched(path)))
+      expect(await backgroundTaskOutputPath(remote, `chat-6 ${path}`, 'b1')).toBeNull()
+    }
   })
 })

@@ -64,7 +64,7 @@ export async function backgroundTaskOutputPath(
     if (found !== undefined && Date.now() - found < MISS_MS) {
       return null
     }
-    path = await scanForPath(source.history, sessionId, taskId)
+    path = await scanForPath(source.history, sessionId, taskId, row)
   }
   remember(key, path ?? Date.now())
   return path
@@ -89,9 +89,11 @@ function finishedPath(task: NativeChatBackgroundTaskBlock | null, taskId: string
 async function scanForPath(
   history: JournalSource['history'],
   sessionId: string,
-  taskId: string
+  taskId: string,
+  row: NativeChatBackgroundTaskBlock | null
 ): Promise<string | null> {
-  let task: NativeChatBackgroundTaskBlock | null = null
+  let task = row
+  let passedTask = false
   let pagesPastTask = 0
   let cursor: AgentJournalCursor | undefined
   for (let page = 0; page < MAX_PAGES; page++) {
@@ -114,18 +116,22 @@ async function scanForPath(
           launches.set(body.callId, path)
         }
       }
-      task ??= taskBlock(item, taskId)
+      const block = taskBlock(item, taskId)
+      task ??= block
+      passedTask ||= block !== null
     }
-    // A command moved to the background after it started has no row; its oldest mention launched it.
+    // A row names the call that launched it, so another call that prints a path is never taken. A
+    // command moved to the background after it started has no row; its oldest mention launched it.
     const path =
       finishedPath(task, taskId) ??
-      launches.get(task?.parentToolUseId) ??
-      [...launches.values()].at(-1)
+      (task?.parentToolUseId === undefined
+        ? [...launches.values()].at(-1)
+        : launches.get(task.parentToolUseId))
     if (path !== undefined) {
       return path
     }
     if (
-      (task !== null && ++pagesPastTask > LAUNCH_PAGES) ||
+      (passedTask && ++pagesPastTask > LAUNCH_PAGES) ||
       !result.page.hasOlder ||
       !result.page.window.oldest
     ) {

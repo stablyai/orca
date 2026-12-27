@@ -25560,7 +25560,8 @@
         "doneCount": "{{count}} done",
         "workflowAgentCount": "{{done}}/{{total}} agents",
         "commandOutputEnd": "Showing the end of the log.",
-        "commandOutput": "Output"
+        "commandOutput": "Output",
+        "commandOutputMissing": "Output unavailable"
       },
       "webhookSetup": {
         "heading": "Set up a webhook",

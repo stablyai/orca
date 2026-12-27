@@ -9,6 +9,15 @@ import { stripAnsiEscapeSequences } from '#shared/terminal/protocol/escape/ansi-
 
 const MISSING: AgentSessionBackgroundTaskOutput = { status: 'missing' }
 
+/** A progress bar redraws its line after a carriage return; only the last drawing shows. */
+function lastDrawing(line: string): string {
+  let end = line.length
+  while (end > 0 && line[end - 1] === '\r') {
+    end--
+  }
+  return line.slice(line.lastIndexOf('\r', end - 1) + 1)
+}
+
 /** The end of one background task's log, and never any other file: the name is checked before and
  *  after links resolve, and the final component is opened without following a link. */
 export async function readBackgroundTaskOutput(
@@ -52,8 +61,7 @@ export async function readBackgroundTaskOutput(
           ? text.slice(lineEnd + 1)
           : text.replace(/^\uFFFD+/, '')
     }
-    // A progress bar redraws its line after a carriage return; only the last drawing shows.
-    const drawn = stripAnsiEscapeSequences(text).replace(/[^\r\n]*\r(?=[^\r\n])/g, '')
+    const drawn = stripAnsiEscapeSequences(text).split('\n').map(lastDrawing).join('\n')
     return { status: 'read', revision, text: drawn, truncated }
   } catch {
     return MISSING
