@@ -5270,9 +5270,9 @@
             "state": {
               "a80132573b": "GitHub todavía está calculando el estado de merge de este pull request",
               "f958920f3a": "Verificando",
-              "9bd983ce8f": "GitHub dice que este PR se puede fusionar, pero las comprobaciones siguen en ejecución",
+              "9bd983ce8f": "GitHub dice que este PR se puede fusionar, pero los checks siguen en ejecución",
               "4e2507176b": "Checks pendientes",
-              "1432ecff30": "GitHub dice que este PR se puede fusionar, pero algunas comprobaciones fallaron",
+              "1432ecff30": "GitHub dice que este PR se puede fusionar, pero algunos checks fallaron",
               "87fa36ac83": "Checks fallidos",
               "1766eb46ba": "GitHub informa que este pull request está bloqueado",
               "bf5e4c6c92": "Bloqueado",
@@ -5302,7 +5302,7 @@
               "4ab19a62ef": "Activar fusión automática",
               "8f6cb3772f": "Fusionar este pull request automáticamente cuando se cumplan los requisitos",
               "def355ff38": "Se puede fusionar",
-              "e42c5bae67": "GitHub dice que este PR se puede fusionar y las comprobaciones se completaron correctamente",
+              "e42c5bae67": "GitHub dice que este PR se puede fusionar y los checks se completaron correctamente",
               "cbf0113af6": "GitHub dice que este PR se puede fusionar",
               "autoMergeOn": "Fusión automática activada",
               "viewerMergeDenied": "Tu cuenta de GitHub no puede fusionar pull requests en este repositorio"
