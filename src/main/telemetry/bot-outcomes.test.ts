@@ -162,6 +162,7 @@ async function runCleanupFailPass(tmp: string, botRule: boolean, hasBot: boolean
     { onClientEvent: (fn: (e: unknown) => void) => (onEvs.add(fn), () => void onEvs.delete(fn)) },
     {
       parts: {
+        commands: { hostPRCache: null },
         events: { notifyWorkspaceCleanupRunFinished: () => {} },
         overview: { getWorktreePs: onScan }
       }

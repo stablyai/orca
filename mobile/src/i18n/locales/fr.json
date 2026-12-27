@@ -2595,6 +2595,7 @@
         "permissionFullAccess": "Accès complet",
         "permissionAskDescription": "Demande avant les modifications et commandes que vos réglages n'autorisent pas",
         "permissionAskSharedDescription": "Demande avant les modifications ou commandes qui ne sont pas déjà autorisées",
+        "permissionAskMiniMaxDescription": "Modifie les fichiers du projet sans demander ; demande avant les autres modifications et les commandes plus risquées",
         "permissionAcceptEditsAntigravityDescription": "Approuve les modifications de fichiers ; demande pour le reste",
         "permissionAcceptEditsDescription": "Approuve les modifications et commandes de fichiers ; demande pour le reste",
         "permissionAutoDescription": "Examine les demandes d’approbation pour vous",
@@ -9384,6 +9385,9 @@
       "anyFallback": "À chaque événement",
       "lark": {
         "message": "À chaque message Feishu / Lark"
+      },
+      "telegram": {
+        "message": "À chaque message Telegram"
       }
     },
     "chatStartFailed": "Impossible de démarrer le chat",
