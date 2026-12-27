@@ -1,4 +1,5 @@
 import type {
+  AutomaticAccountSwitchAttemptProps,
   AutomaticAccountSwitchCooldownRoom,
   AutomaticAccountSwitchReason
 } from '../../../shared/telemetry/schemas/telemetry-automatic-account-switch-event-schemas'
@@ -202,6 +203,7 @@ export type AutomaticAccountSwitchSkip = {
 
 export type AutomaticAccountSwitchResult =
   | (AutomaticAccountSwitchCut & {
+      reread?: AutomaticAccountSwitchAttemptProps['reread']
       movedFrom?: string
       movedTo?: string
       onwardCause?: AutomaticSwitchOnwardCause
@@ -211,6 +213,7 @@ export type AutomaticAccountSwitchResult =
       skippedReasons?: readonly AutomaticAccountSwitchSkip[]
     })
   | {
+      reread?: AutomaticAccountSwitchAttemptProps['reread']
       reasons: readonly AutomaticAccountSwitchSkip[]
       cooldownRoom?: AutomaticAccountSwitchCooldownRoom
       /** Not decided this attempt (agy was busy): the sweep tries them again. Never also in `reasons`. */
@@ -262,7 +265,10 @@ export type AutomaticSwitchTerminalAdapter = {
     pane: AutomaticSwitchTerminalPane,
     ptyId: string
   ): Promise<string | undefined>
-  paneStillMoves?(pane: AutomaticSwitchTerminalPane): boolean | Promise<boolean>
+  paneStillMoves?(
+    pane: AutomaticSwitchTerminalPane,
+    move?: 'initial' | 'retry'
+  ): boolean | Promise<boolean | 'foreground_unknown' | 'foreground_other'>
   noteRestarted?(
     ptyId: string,
     accountId: string | null | undefined,

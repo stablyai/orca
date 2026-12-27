@@ -193,12 +193,6 @@ export class TerminalOutputPart implements TerminalOutput {
     return this.outputSequences.of(ptyId)
   }
 
-  getProviderSnapshotLead(ptyId: string, snapshotSequence: number): number {
-    return this.outputSequences.reconciled().has(ptyId)
-      ? Math.max(0, snapshotSequence - this.outputSequences.of(ptyId))
-      : 0
-  }
-
   subscribeToTerminalData(
     ptyId: string,
     listener: (data: string, meta?: RuntimeTerminalDataMeta) => void

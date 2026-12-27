@@ -8,9 +8,6 @@ import type {
 import type { WorktreeCardPrDisplay } from '@/lib/workspace/references/worktree-card-pr-display'
 import type { WorktreeCardDetailsHoverControl } from '../details/worktree-card-details-hover-state'
 import type { WorkspaceReferenceDetailsMap } from '@/lib/workspace/references/workspace-reference-details'
-import type { Repo } from '../../../../../../shared/repository/repo-types'
-import type { RuntimeClientTarget } from '../../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
-import type { WorkspacePort } from '../../../../../../shared/workspace/ports/workspace-ports'
 import type { Bot } from '../../../../../../shared/bot-types'
 import type { AutoNameFailure } from '../identity/use-auto-name-failure'
 
@@ -69,18 +66,19 @@ export type WorktreeCardMetaBadgesRootProps = WorktreeCardMetaBadgesProps &
 
 export type WorktreeCardDetailsHoverProps = WorktreeCardMetaBadgesProps & {
   workspace?: Worktree
-  repo?: Repo
   onManageLinks?: (event: React.MouseEvent) => void
   children: React.ReactElement
   branchName?: string
   workspaceTitle?: string
+  /** Lines between the title and the branch. */
+  identityNotes?: readonly string[]
   /** The name a rename starts from, when the title shows something else. */
   renameFrom?: string
+  identityOrder?: 'workspace-first' | 'branch-first'
   workspaceTitleRenameDisabled?: boolean
   /** Its own section under the identity; shown in whichever card the row has. */
   autoNameFailure?: AutoNameFailure | null
-  ports?: readonly WorkspacePort[]
-  portTarget?: RuntimeClientTarget | null
+  detailsAfter?: React.ReactNode
   openDelay?: number
   closeDelay?: number
   onRenameWorkspaceTitle?: (displayName: string) => Promise<void> | void
@@ -91,6 +89,7 @@ export type WorktreeCardDetailsHoverProps = WorktreeCardMetaBadgesProps & {
   onOpenIssueInBrowser?: (url: string) => void
   onOpenLinearIssueInOrca?: (event: React.MouseEvent) => void
   onOpenReviewInOrca?: (event: React.MouseEvent, review?: WorktreeCardPrDisplay) => void
+  onOpenReviewInBrowser?: (url: string) => void
   onUnlinkReview?: (item?: WorkspaceAttachment) => void
   onOpenAutomation?: (event: React.MouseEvent) => void
   onOpenAutomationRun?: (event: React.MouseEvent) => void

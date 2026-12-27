@@ -116,7 +116,8 @@ export class AutomaticSwitchLimitReachedDeduper {
     skip?: Pick<AutomaticAccountSwitchSkip, 'reason'> & {
       room?: AutomaticAccountSwitchCooldownRoom
     },
-    threw = false
+    threw = false,
+    reread?: AutomaticAccountSwitchResult['reread']
   ): void {
     const limit = this.seen.get(`chat:${id}:${cut.turnItemId}`)
     const provider = toAutomaticSwitchTelemetryProvider(limit?.provider)
@@ -166,6 +167,7 @@ export class AutomaticSwitchLimitReachedDeduper {
     }
     trackAutomaticAccountSwitchAttempt({
       ...common,
+      ...(reread && { reread }),
       outcome,
       ...(reason !== 'moved' && { reason }),
       ...(skipReason && { skip_reason: skipReason }),
@@ -196,16 +198,10 @@ export class AutomaticSwitchLimitReachedDeduper {
       }
       if (didMove) {
         const hop = moved?.handledHops ? moved.handledHops.get(key) : moved?.hop
-        this.attempt(c.id, c.cut, now(), 'moved', hop)
+        this.attempt(c.id, c.cut, now(), 'moved', hop, undefined, false, result?.reread)
       } else if (skip && skip.reason !== 'stays-on-profile') {
-        this.attempt(
-          c.id,
-          c.cut,
-          now(),
-          skip.timedOut ? 'timeout' : limit?.late ? 'host_spent' : skip.reason,
-          skip.hop,
-          skip
-        )
+        const reason = skip.timedOut ? 'timeout' : limit?.late ? 'host_spent' : skip.reason
+        this.attempt(c.id, c.cut, now(), reason, skip.hop, skip, false, result?.reread)
       } else if (typeof stopped === 'object') {
         const reason = stopped.external.has(c.id) ? 'external_login' : 'source_unknown'
         this.attempt(c.id, c.cut, now(), reason)

@@ -32,7 +32,7 @@ export async function refreshCodexRuntimeUserHooksExclusively(
   configPreparation?: CodexLaunchConfigPreparation
 ): Promise<AgentHookInstallStatus> {
   const effects = await runCodexHookPassEffectsOffMain(
-    { mode: 'refresh', runtimeHomePath },
+    { mode: 'refresh', runtimeHomePath, launch: !!configPreparation },
     configPreparation
   )
   return finishCodexHookPass(runtimeHomePath, effects, getStatus, onComplete)

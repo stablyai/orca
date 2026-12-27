@@ -1,4 +1,10 @@
-import { mergeAttributes, type PasteRuleFinder, type PasteRuleMatch } from '@tiptap/core'
+import {
+  mergeAttributes,
+  type JSONContent,
+  type MarkdownRendererHelpers,
+  type PasteRuleFinder,
+  type PasteRuleMatch
+} from '@tiptap/core'
 import Link from '@tiptap/extension-link'
 import { Plugin, PluginKey } from '@tiptap/pm/state'
 import { find as findLinks } from 'linkifyjs'
@@ -7,6 +13,7 @@ import {
   splitAtProseUrlTerminators
 } from '../../../../../../shared/text/prose-url-boundary'
 import { encodeMarkdownLinkDestination } from '../../markdown/source-scanning/markdown-link-destination'
+import { isBulkFormattingFollowUp } from '../clipboard/rich-markdown-bulk-edit'
 
 function isFileUri(href: unknown): href is string {
   return typeof href === 'string' && /^file:/i.test(href.trim())
@@ -47,6 +54,30 @@ function findBetweenProseTerminators(find: PasteRuleFinder): PasteRuleFinder {
   }
 }
 
+export function renderRichMarkdownLink(
+  node: JSONContent,
+  helpers: Pick<MarkdownRendererHelpers, 'renderChildren'>
+): string {
+  const href = encodeMarkdownLinkDestination(node.attrs?.href ?? '')
+  const title = node.attrs?.title?.replace(/["\\]/g, '\\$&')
+  return `[${helpers.renderChildren(node)}](${href}${title ? ` "${title}"` : ''})`
+}
+
+// Autolink has already seen the pasted text, and the paste rule links its URLs.
+function skipAutolinkAfterBulkPaste(plugin: Plugin): Plugin {
+  const append = plugin.spec.appendTransaction
+  if (!append) {
+    return plugin
+  }
+  return new Plugin({
+    ...plugin.spec,
+    appendTransaction: (transactions, oldState, state) =>
+      isBulkFormattingFollowUp(transactions)
+        ? null
+        : append.call(plugin, transactions, oldState, state)
+  })
+}
+
 export const RichMarkdownLink = Link.extend({
   // @tiptap/markdown marks parsed text nodes only, so an image or inline HTML in a link lost its target.
   parseMarkdown: (token, helpers) => {
@@ -60,19 +91,7 @@ export const RichMarkdownLink = Link.extend({
       )
     return helpers.applyMark('link', content, attrs)
   },
-  renderMarkdown: (node, helpers, context) =>
-    Link.config.renderMarkdown?.(
-      {
-        ...node,
-        attrs: {
-          ...node.attrs,
-          href: encodeMarkdownLinkDestination(node.attrs?.href ?? ''),
-          title: node.attrs?.title?.replace(/["\\]/g, '\\$&')
-        }
-      },
-      helpers,
-      context
-    ) ?? '',
+  renderMarkdown: renderRichMarkdownLink,
   addOptions() {
     return {
       ...this.parent!(),
@@ -85,7 +104,7 @@ export const RichMarkdownLink = Link.extend({
     const { editor, type } = this
     const { defaultProtocol } = this.options
     return [
-      ...(this.parent?.() ?? []),
+      ...(this.parent?.() ?? []).map(skipAutolinkAfterBulkPaste),
       new Plugin({
         key: new PluginKey('richMarkdownLinkSelectionOnPaste'),
         props: {

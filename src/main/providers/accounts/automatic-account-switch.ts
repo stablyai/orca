@@ -27,6 +27,7 @@ import {
 } from './account-recovery-history'
 import { recordManagedSourceCooldowns } from './automatic-switch-source-recording'
 import { claudeRecoveryLogin } from './next-account-sign-in'
+import { logNoAccountOnce } from './next-account-skip-log'
 import {
   MANAGED_ACCOUNT_LANES,
   provenManagedSwitchCooldown,
@@ -67,7 +68,10 @@ type Deps = {
   lane: ManagedAccountLane
   settings: () => AccountSwitchSettings
   saveState: (patch: AccountSwitchStatePatch) => void
-  rateLimits: Pick<RateLimitService, 'cachedAccountUsage'> | null
+  rateLimits:
+    | (Pick<RateLimitService, 'cachedAccountUsage'> &
+        Partial<Pick<RateLimitService, 'readOtherAccounts'>>)
+    | null
   hasRecoveredAfter?: (key: string, since: number, now: number) => boolean
   markSignedOut?: (accountId: string, signedOutAt: number) => Promise<void> | void
   launchEnv: () => NodeJS.ProcessEnv
@@ -201,34 +205,60 @@ export async function switchAccountAfterLimit(
       active && router && !('managedHomePath' in active)
         ? (await bound(claudeRecoveryLogin(router, launchEnv)(active))).covered
         : false
-    const result = await bound(
-      late.search(affected, {
-        provider,
-        settings: deps.settings(),
-        observations: deps.rateLimits?.cachedAccountUsage(provider, true),
-        cooldowns: settings.accountCooldowns?.[provider],
-        launchEnv,
-        activeAccount: { id, home: launch.path, coveredBySystemDefault: covered },
-        skipHistoryCheck: true,
-        recordsRenewed: true,
-        now,
-        assertCurrent
-      })
-    )
-    if (!preparing() || deps.now() >= deadlineAt) {
-      return stop?.(deps.now() >= deadlineAt ? 'timeout' : 'person_or_newer_work')
+    const search = () =>
+      bound(
+        late.search(affected, {
+          provider,
+          settings: deps.settings(),
+          observations: deps.rateLimits?.cachedAccountUsage(provider, true),
+          cooldowns: settings.accountCooldowns?.[provider],
+          launchEnv,
+          activeAccount: { id, home: launch.path, coveredBySystemDefault: covered },
+          skipHistoryCheck: true,
+          recordsRenewed: true,
+          now: deps.now(),
+          assertCurrent
+        })
+      )
+    let result = await search()
+    let reread: AutomaticAccountSwitchResult['reread']
+    const wait = Math.min(10_000, deadlineAt - deps.now())
+    assertCurrent()
+    const pending =
+      !onward &&
+      result.unread &&
+      wait > 0 &&
+      deps.rateLimits?.readOtherAccounts?.(provider, result.unread)
+    if (pending) {
+      const settled = pending.catch(() => {})
+      const read = await withTimeoutResult(settled, wait)
+      // A usage update can clear guessed cooldowns during the read. Recheck all other settings.
+      const { accountCooldowns, accountFallbackCooldowns } = deps.settings()
+      settings = { ...settings, accountCooldowns, accountFallbackCooldowns }
+      assertCurrent()
+      result = await search()
+      assertCurrent()
+      reread = !read.ok
+        ? 'timeout'
+        : result.next && 'candidate' in result.next
+          ? 'helped'
+          : 'no_help'
     }
     if (!result.next) {
-      return result
+      if (result.last) {
+        logNoAccountOnce(provider, result.last)
+      }
+      return { reasons: result.reasons, ...(reread && { reread }) }
     }
     const { next, batch } = result
+    logNoAccountOnce(provider, next)
     trigger = batch[0]
     const charges = batch.map(late.forCommit)
     const handledIds = batch.map((entry) =>
       onward && id !== null ? automaticSwitchOutMarker(cutIdOf(entry), id) : late.marker(entry)
     )
     if ('reason' in next) {
-      const res = reasonResult(next.reason)
+      const res = { ...reasonResult(next.reason), ...(reread && { reread }) }
       return next.cooldownRoom ? { ...res, cooldownRoom: next.cooldownRoom } : res
     }
     return await commitAtCut(trigger, async () => {
@@ -259,6 +289,7 @@ export async function switchAccountAfterLimit(
         }
         return {
           ...trigger,
+          ...(reread && { reread }),
           ...(onwardFrom ? { movedFrom: onwardFrom } : {}),
           movedTo: next.candidate.label,
           ...(onwardHop !== undefined ? { hop: onwardHop } : {}),

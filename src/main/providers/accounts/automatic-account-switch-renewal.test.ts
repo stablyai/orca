@@ -10,6 +10,7 @@ import {
   PANE_KEY
 } from '../../runtime/terminal/recovery/terminal-usage-limit.test-fixture'
 import { usageLimitFromBlockers } from '#shared/agent-session/failures/agent-session-usage-limit'
+import { fetchCodexRateLimits } from '../../rate-limits/providers/codex/codex-fetcher'
 import { standingRefusals } from './account-refusals'
 import {
   getObservedAccountUsage,
@@ -27,6 +28,15 @@ import * as resume from '../../codex/history/resume/codex-resume-account-eligibi
 import { HOST_TEST_SESSION as SESSION } from '../../native-chat/agent-session-wire/host/testing/structured-agent-session-host-test-data.test-fixture'
 import { eventually } from '../../native-chat/agent-session-wire/host/testing/structured-agent-session-queued-message-rig-provider.test-fixture'
 import { createRenewalRig, HOUR, NOW } from './automatic-switch-renewal.test-fixture'
+
+vi.mock('../../rate-limits/providers/codex/codex-fetcher', () => ({
+  fetchCodexRateLimits: vi.fn(async () => null)
+}))
+vi.mock('../../rate-limits/providers/claude/claude-managed-account-usage', () => ({
+  fetchInactiveClaudeAccountUsage: async () => {
+    throw new Error('offline')
+  }
+}))
 
 const tracked = vi.hoisted((): { event: string; props: Record<string, unknown> }[] => [])
 vi.mock('../../telemetry/client', async (original) => ({
@@ -51,6 +61,22 @@ afterEach(async () => {
   installClaudeProfileRouter(undefined)
   tracked.length = 0
   vi.restoreAllMocks()
+})
+
+it('continues after a full reading taken after the refusal goes stale', async () => {
+  const key = 'v1:m:b:all'
+  const t = await start('codex', ['a', 'b'], 'a', { [key]: NOW + 5 * DAY })
+  t.updateSettings({ accountFallbackCooldowns: { codex: { [key]: NOW + 5 * HOUR } } })
+  t.readInactive('b', 100, NOW + 5 * DAY, NOW + 1)
+  t.setClock(NOW + 2 * DAY)
+  vi.mocked(fetchCodexRateLimits).mockResolvedValueOnce(
+    makeReading('codex', 'b', { weekly: [10, NOW + 5 * DAY], updatedAt: t.now() })
+  )
+  await t.stop(SESSION, t.now() + HOUR, t.now() - 1)
+  t.enable()
+  await t.sweep()
+  expect(t.moves).toEqual(['b'])
+  await eventually(() => expect(t.sends()).toBe(1))
 })
 
 const markOnB = (provider: Provider, weekly = provider === 'claude') =>
@@ -92,9 +118,10 @@ it.each([
     const threads = [t.thread(), t.thread('session-b')]
     const b = { accountId: 'b', runtime: 'host', wslDistro: null } as const
     const readB = () => getObservedAccountUsage(t.rateLimits.cachedAccountUsage(provider, true), b)
-    expect(readB()).not.toBeNull()
+    const before = readB()
+    expect(before).not.toBeNull()
     await t.sweep()
-    expect(readB()).toBeNull()
+    expect(readB()).toEqual(before)
     await eventually(() => expect([t.sends(), t.sends('session-b')]).toEqual([1, 1]))
     await t.sweep()
     expect([t.sends(), t.sends('session-b')]).toEqual([1, 1])
@@ -158,7 +185,13 @@ it.each([
       hop: 0
     }
     const reason = 'all-cooling-down'
-    const skip = { outcome: 'skipped', reason, skip_reason: reason, cooldown_room: room }
+    const skip = {
+      outcome: 'skipped',
+      reason,
+      skip_reason: reason,
+      cooldown_room: room,
+      reread: 'no_help'
+    }
     expect(attempts.map((e) => e.props)).toEqual([{ ...origin, ...skip }])
   }
 )
@@ -624,7 +657,7 @@ it.each([
 )
 
 it.each(['codex', 'claude'] as const)(
-  'continues a %s terminal after selection evicts the reading that cleared a guess',
+  'continues a %s terminal after selection keeps the reading that cleared a guess',
   async (provider) => {
     const key = 'v1:m:b:all'
     const guessed = { [key]: NOW + 4 * HOUR }
@@ -686,7 +719,13 @@ it.each(['codex', 'claude'] as const)(
     t.refuse(false)
     const outcome = await stop()
     expect(t.active()).toBe('b')
-    expect(t.rateLimits.cachedAccountUsage(provider, true).size).toBe(0)
+    expect(
+      getObservedAccountUsage(t.rateLimits.cachedAccountUsage(provider, true), {
+        accountId: 'b',
+        runtime: 'host',
+        wslDistro: null
+      })?.weekly?.usedPercent
+    ).toBe(99)
     expect(outcome).toEqual({ outcome: 'moved', continued: true })
     expect(t.marks()?.[key]).toBeUndefined()
     expect(t.settings().accountFallbackCooldowns?.[provider]?.[key]).toBeUndefined()

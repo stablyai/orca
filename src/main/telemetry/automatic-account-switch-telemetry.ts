@@ -116,6 +116,7 @@ export function trackAutomaticAccountSwitchAttemptResult(args: {
       provider,
       surface: args.surface,
       outcome: 'moved',
+      ...(result?.reread && { reread: result.reread }),
       onward: Boolean(result.onward || (result.hop !== undefined && result.hop > 0)),
       hop: clampAutomaticSwitchHop(result.hop),
       runtime: args.runtime
@@ -129,6 +130,7 @@ export function trackAutomaticAccountSwitchAttemptResult(args: {
       provider,
       surface: args.surface,
       outcome: 'skipped',
+      ...(result?.reread && { reread: result.reread }),
       skip_reason: firstSkip.reason,
       ...(firstSkip.reason === 'all-cooling-down' && result?.cooldownRoom
         ? { cooldown_room: result.cooldownRoom }
@@ -181,7 +183,7 @@ export function trackAutomaticAccountSwitchContinued(args: {
   surface: AutomaticAccountSwitchSurface
   hop: number | undefined
   result: AutomaticAccountSwitchContinuedResult
-  reason?: 'person_or_newer_work' | 'continue_failed'
+  reason?: 'person_or_newer_work' | 'continue_failed' | 'foreground_unknown' | 'foreground_other'
   recoverMs?: number
 }): void {
   const provider = toAutomaticSwitchTelemetryProvider(args.provider)
@@ -208,7 +210,9 @@ export function trackAutomaticAccountSwitchContinued(args: {
 export function trackTerminalSwitchContinued(
   provider: string,
   result: AutomaticAccountSwitchResult | undefined,
-  outcome: { outcome: 'moved'; continued: boolean } | { outcome: 'unmoved' | 'superseded' },
+  outcome:
+    | { outcome: 'moved'; continued: boolean }
+    | { outcome: 'unmoved' | 'superseded'; reason?: 'foreground_unknown' | 'foreground_other' },
   recoverMs: number
 ): void {
   const movedResult = result && !('reasons' in result) ? result : undefined
@@ -221,6 +225,7 @@ export function trackTerminalSwitchContinued(
     surface: 'terminal',
     hop: movedResult?.hop ?? 0,
     result: continued ? 'turn_started' : 'not_continued',
+    ...(outcome.outcome === 'unmoved' && outcome.reason && { reason: outcome.reason }),
     ...(continued ? { recoverMs } : {})
   })
 }

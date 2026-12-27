@@ -1,6 +1,6 @@
 import { standingRefusals } from './account-refusals'
 import { recoverySubject } from './automatic-switch-adapter'
-import { isFableModel, resolveNextHostAccountLogged } from './next-account-resolution'
+import { isFableModel, resolveNextHostAccount } from './next-account-resolution'
 import type { AutomaticAccountSwitchRequest } from './automatic-account-switch'
 import { filterManagedSwitchCuts } from './automatic-switch-onward-cuts'
 import { effectiveCutCooldownResetAt } from '#shared/agent-accounts/account-cooldown-codec'
@@ -48,7 +48,7 @@ export function lateManagedSwitch(
   // An exhausted model or a tried account rules out a destination only for that chat.
   async function search(
     cuts: Cut[],
-    input: Omit<Parameters<typeof resolveNextHostAccountLogged>[0], 'affectedChats'>
+    input: Omit<Parameters<typeof resolveNextHostAccount>[0], 'affectedChats'>
   ) {
     const groups = () =>
       Map.groupBy(cuts, (c) => {
@@ -59,6 +59,8 @@ export function lateManagedSwitch(
       ? [...groups().values()].sort((a, b) => Number(!!a[0].hostSpent) - Number(!!b[0].hostSpent))
       : [cuts]
     const reasons: AutomaticAccountSwitchSkip[] = []
+    const unread = new Set<string>()
+    let last
     for (const batch of batches) {
       const lists = batch.map((c) =>
         standingRefusals(
@@ -70,7 +72,7 @@ export function lateManagedSwitch(
         )
       )
       const pick = (mode: 'some' | 'every') =>
-        resolveNextHostAccountLogged({
+        resolveNextHostAccount({
           ...input,
           affectedChats: batch.map(recoverySubject),
           skipIds: batch[0].hostSpent ? new Set(tried(batch[0])) : undefined,
@@ -81,13 +83,15 @@ export function lateManagedSwitch(
         next = await pick('every')
       }
       if ('candidate' in next || batches.length === 1) {
-        return { next, batch }
+        return { next, batch, unread: 'reason' in next && next.unread }
       }
+      last = next
+      next.unread?.forEach((id) => unread.add(id))
       for (const cut of batch) {
         reasons.push({ cut, reason: next.reason })
       }
     }
-    return { reasons }
+    return { reasons, unread: unread.size ? unread : undefined, last }
   }
   return {
     filter: (after: number, at: number, count: number) =>

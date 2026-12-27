@@ -1,9 +1,11 @@
+import type { AccountChangeOptions } from '../../rate-limits/service/selected-account-refresh'
 import type {
   ClaudeManagedAccount,
   ClaudeManagedAccountSummary,
   ClaudeRateLimitAccountsState
 } from '../../../shared/agent-accounts/managed-account-types'
 import type { GlobalSettings } from '../../../shared/settings/global-settings-types'
+import { defaultProviderAccountOrder } from '#shared/agent-accounts/provider-account-order'
 import {
   normalizeManagedAccountDisplayName,
   withManagedAccountDisplayName
@@ -69,7 +71,7 @@ export type ClaudeAccountUsage = Pick<
   RateLimitService,
   'evictInactiveClaudeCache' | 'refreshForClaudeAccountChange'
 > &
-  Partial<Pick<RateLimitService, 'deleteAccountReadings'>>
+  Partial<Pick<RateLimitService, 'deleteAccountReadings' | 'inactiveReading'>>
 
 export class ClaudeAccountSelection {
   constructor(
@@ -93,8 +95,8 @@ export class ClaudeAccountSelection {
     }
     const settings = this.store.getSettings()
     const selection = normalizeClaudeRuntimeSelection(settings)
-    const accounts = settings.claudeManagedAccounts
-      .map((account): ClaudeManagedAccountSummary => {
+    const accounts = defaultProviderAccountOrder(
+      settings.claudeManagedAccounts.map((account): ClaudeManagedAccountSummary => {
         try {
           return this.summarize(account, mode)
         } catch (error) {
@@ -102,7 +104,7 @@ export class ClaudeAccountSelection {
           return { ...this.savedSummary(account), needsSignIn: true }
         }
       })
-      .sort((a, b) => b.updatedAt - a.updatedAt)
+    )
     const { router } = this.runtimeAuth
     const userConfigDir = router.userConfigDir()
     const observed =
@@ -251,6 +253,10 @@ export class ClaudeAccountSelection {
       effectiveTarget,
       beforeCommit ? 'automatic' : 'person'
     )
+    const incoming =
+      beforeCommit && accountId
+        ? this.rateLimits.inactiveReading?.('claude', this.requireAccount(accountId))
+        : null
     await this.applySelection(previous, effectiveTarget, {
       activeClaudeManagedAccountId:
         effectiveTarget?.runtime === 'wsl' ? nextSelection.host : accountId,
@@ -260,7 +266,7 @@ export class ClaudeAccountSelection {
     this.refreshUsage(
       outgoingAccountId ?? hostSystemDefaultUsageId('claude', effectiveTarget),
       effectiveTarget,
-      beforeCommit ? { skipFetch: true } : undefined
+      beforeCommit ? { skipFetch: true, incoming } : undefined
     )
     return this.list()
   }
@@ -269,7 +275,7 @@ export class ClaudeAccountSelection {
   refreshUsage(
     outgoingAccountId: string | null | undefined,
     target: ClaudeAccountSelectionTarget | undefined,
-    options?: { skipFetch?: boolean }
+    options?: AccountChangeOptions
   ): void {
     void this.rateLimits
       .refreshForClaudeAccountChange(outgoingAccountId ?? undefined, target, options)

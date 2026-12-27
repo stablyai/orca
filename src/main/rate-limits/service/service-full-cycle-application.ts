@@ -151,8 +151,6 @@ export class FullUsageCycle {
       shouldApplyClaude && !isIdenticalClaudeObservation(readings.current.claude, nextClaude)
     if (shouldApplyClaude) {
       backoff.trackWatched('claude', freshClaude)
-    }
-    if (claudeChanged) {
       const dir = prepared.claudeAuthPreparation?.configDir
       this.deps.claude.rememberReadingSource(claudeTarget, dir, claudeProvenance)
     }
