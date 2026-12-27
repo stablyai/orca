@@ -115,6 +115,37 @@ describe("another agent's mail after a failed turn", () => {
     )
     expect(await rig.handoff(followUp)).toBeUndefined()
   })
+
+  it('runs on the model picked since it queued, while the person’s follow-up keeps its own', async () => {
+    rig = await createQueuedMessageTestRig()
+    const pickModel = (model: string, effort: string) =>
+      rig.store.replaceSessionOptions({
+        sessionId: SESSION,
+        fence: rig.store.requireWritableRecord(SESSION).lease.runtimeFence,
+        options: { model, effort },
+        now: HOST_TEST_NOW
+      })
+    await pickModel('limited-model', 'low')
+    const { working, followUp } = await personQueued()
+    const { queued } = await mail()
+    expect(queued).toBeDefined()
+    await pickModel('picked-model', 'high')
+    await providerTurn(working, 'completed')
+    for (const card of [followUp, queued!]) {
+      await eventually(async () => expect((await rig.handoff(card))?.handedOverAt).toBeDefined())
+      const sent = await rig.handoffId(card)
+      await rig.settleAccepted(sent, sent)
+      await providerTurn(sent, 'completed')
+    }
+    expect((await rig.handoff(followUp))?.options).toMatchObject({
+      model: 'limited-model',
+      effort: 'low'
+    })
+    expect((await rig.handoff(queued!))?.options).toMatchObject({
+      model: 'picked-model',
+      effort: 'high'
+    })
+  })
 })
 
 async function received(id: string) {

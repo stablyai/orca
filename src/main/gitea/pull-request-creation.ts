@@ -14,10 +14,8 @@ import {
   requestHostedReviewJson
 } from '../source-control/hosted-review-api-request'
 import { hostedReviewCreateErrorText } from '../source-control/hosted-review-create-error-text'
-import {
-  getHostedReviewLocalGitOptions,
-  type HostedReviewExecutionOptions
-} from '../source-control/hosted-review-git-options'
+import type { ForgeReviewCreationOptions } from '../source-control/forge-provider'
+import { getHostedReviewLocalGitOptions } from '../source-control/hosted-review-git-options'
 import { readHostedPullRequestTemplate } from '../source-control/pull-request-template'
 import {
   getGiteaAuthConfig,
@@ -107,7 +105,7 @@ async function findExistingPullRequest(
   repoPath: string,
   head: string,
   connectionId?: string | null,
-  options: HostedReviewExecutionOptions = {}
+  options: ForgeReviewCreationOptions = {}
 ): Promise<{ number: number; url: string } | null> {
   // A create attempt may already have mutated the remote; discard pre-POST listings.
   const repo = await getGiteaRepoRef(
@@ -126,7 +124,7 @@ export async function createGiteaPullRequest(
   repoPath: string,
   input: CreateHostedReviewInput,
   executionHostId: ExecutionHostId,
-  options: HostedReviewExecutionOptions = {}
+  options: ForgeReviewCreationOptions = {}
 ): Promise<CreateHostedReviewResult> {
   if (input.provider !== 'gitea') {
     return {

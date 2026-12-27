@@ -5,9 +5,9 @@ import type { AppState } from '@/store/types'
 import { makeWorktree } from '@/store/slices/worktrees/worktree.test-fixture'
 import { makeFolderWorkspace } from '@/store/folder-workspaces/folder-workspace.test-fixture'
 import { activateAndRevealWorkspaceWithOutcome } from '@/lib/workspace/activation/worktree-activation'
-import { getSpeculativeStructuredAgentSessionReadOwner } from '@/components/native-chat/session/structured/read/structured-agent-session-read-owner'
-import { resetStructuredAgentSessionReadOwnersForTests } from '@/components/native-chat/session/structured/read/structured-agent-session-read-owner-registry'
-import type { startStructuredAgentSessionReadTransport } from '@/components/native-chat/session/structured/read/structured-agent-session-read-transport'
+import { getSpeculativeStructuredAgentSessionReadOwner } from '@/runtime/native-chat/session-read/structured-agent-session-read-owner'
+import { resetStructuredAgentSessionReadOwnersForTests } from '@/runtime/native-chat/session-read/structured-agent-session-read-owner-registry'
+import type { startStructuredAgentSessionReadTransport } from '@/runtime/native-chat/session-read/structured-agent-session-read-transport'
 import type { AgentSessionSubscribeEvent } from '../../../../shared/agent-session/agent-session-wire'
 import type { RuntimeClientTarget } from '../../../../shared/remote-runtime/host-catalog/runtime-client-target'
 import { folderWorkspaceKey } from '../../../../shared/workspace/identity/workspace-scope'
@@ -23,24 +23,21 @@ const transportMock = vi.hoisted((): { current: TransportOptions | null; starts:
   starts: 0
 }))
 
-vi.mock(
-  '@/components/native-chat/session/structured/read/structured-agent-session-read-transport',
-  () => ({
-    startStructuredAgentSessionReadTransport: (options: TransportOptions) => {
-      transportMock.current = options
-      transportMock.starts += 1
-      return {
-        flush: () => {},
-        dispose: () => {
-          if (transportMock.current === options) {
-            transportMock.current = null
-          }
-        },
-        captureHistoryReadGuard: () => () => false
-      }
+vi.mock('@/runtime/native-chat/session-read/structured-agent-session-read-transport', () => ({
+  startStructuredAgentSessionReadTransport: (options: TransportOptions) => {
+    transportMock.current = options
+    transportMock.starts += 1
+    return {
+      flush: () => {},
+      dispose: () => {
+        if (transportMock.current === options) {
+          transportMock.current = null
+        }
+      },
+      captureHistoryReadGuard: () => () => false
     }
-  })
-)
+  }
+}))
 
 const LOCAL_TARGET: RuntimeClientTarget = { kind: 'local' }
 const REAL_OWNER_EFFECTS = {
@@ -141,7 +138,11 @@ describe('open-timing renderer rules', () => {
     })
     setVisibility('visible')
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: tests only exercise the telemetryCountOpen preload method.
-    window.api = { telemetryCountOpen: (count) => sent.push(count) } as unknown as Window['api']
+    window.api = {
+      telemetryCountOpen: (
+        count: Parameters<NonNullable<Window['api']['telemetryCountOpen']>>[0]
+      ) => sent.push(count)
+    } as unknown as Window['api']
   })
 
   afterEach(() => {

@@ -13,7 +13,7 @@ import { QuestionContextOverlay } from './NativeChatQuestionContextOverlay'
 import { NativeChatQuestionAttachmentChips } from './NativeChatQuestionAttachments'
 import type { AskAnswerSelection } from '../../../../../shared/native-chat/input/questions/native-chat-ask-answer'
 import { usePromptCardColumn } from './NativeChatPromptCollapse'
-import { useNativeChatPromptCardFocus } from './use-native-chat-prompt-card-focus'
+import { useNativeChatPromptCardFocus } from '@/lib/text-input/focus/use-native-chat-prompt-card-focus'
 import { useNativeChatQuestionAutoAdvance } from './use-native-chat-question-auto-advance'
 import { useNativeChatQuestionKeys } from './use-native-chat-question-keys'
 import { useNativeChatQuestionStepHeight } from './use-native-chat-question-step-height'
@@ -283,6 +283,7 @@ export function NativeChatQuestionCard({
     <NativeChatQuestionAnswerField
       step={index}
       multiline={freeTextInput?.multiline === true}
+      singleLine={freeTextInput !== undefined && freeTextInput.multiline !== true}
       compact={typedOnly}
       inline={inlineAnswerSubmit}
       value={otherText[index] ?? ''}

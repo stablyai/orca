@@ -6,7 +6,7 @@ import { getWorktreeGitOwnerTarget } from '../../source-control/sync/worktree-gi
 import {
   createFileExplorerWorktreeSnapshots,
   fileExplorerWorktreeSnapshotKey
-} from './file-explorer-worktree-snapshots'
+} from '@/lib/files/explorer/file-explorer-worktree-snapshots'
 
 const EMPTY_IGNORED_PATHS: readonly string[] = []
 export const FILE_EXPLORER_IGNORED_QUERY_DEBOUNCE_MS = 300

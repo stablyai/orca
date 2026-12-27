@@ -54,13 +54,17 @@ export async function readWorkers(
     const read = reads.get(latest.id)
     const durable = prefetched.workerDispatches.get(latest.id)
     const federated = prefetched.federatedDispatches.get(latest.id)
+    const resting = read?.state === 'working' && !sessionWorkerIsWorking(read)
+    // As in the chat tree, an open ask takes precedence over the background wait.
+    const waitsOnBackground = resting && Boolean(read.backgroundWait) && !read.pendingQuestion
     workers.set(dispatchId, {
       dispatchId: latest.id,
       taskId: latest.task_id,
       title: read?.title ?? latest.task_id,
       agent: read?.agent ?? null,
       state: read?.state ?? 'unverifiable',
-      idle: read ? read.state === 'working' && !sessionWorkerIsWorking(read) : false,
+      idle: resting && !waitsOnBackground,
+      waitsOnBackground,
       ...(read?.progressNote
         ? { progressNote: read.progressNote, progressUpdatedAt: read.progressUpdatedAt ?? null }
         : {}),

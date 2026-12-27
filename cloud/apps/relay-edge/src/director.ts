@@ -136,9 +136,13 @@ async function assign(request: Request, ctx: DirectorContext): Promise<Response>
   const frontDoor = directorFrontDoorFor(ctx.config, claims.relayHostId, ctx.country)
   const cellUrl = frontDoor?.url ?? ctx.config.edgeUrl
   const hint = directorLocationHint(frontDoor, body.data.preferredRegion)
+  // As the legacy director's `switchable`: the shipped desktop sends `reconnect` without
+  // `regionCorrection` only once its control is lost or drained, and adopts the answer at once. Its
+  // hourly refresh and its initial open send both.
+  const switchable = body.data.reconnect === true && body.data.regionCorrection === undefined
   let answer: DirectorAssignAnswer
   try {
-    answer = await ctx.host(claims.relayHostId, hint).directorAssign({ userId: claims.userId, relayHostId: claims.relayHostId, cellUrl })
+    answer = await ctx.host(claims.relayHostId, hint).directorAssign({ userId: claims.userId, relayHostId: claims.relayHostId, cellUrl, switchable })
   } catch {
     return fail(503, 'assignment_temporarily_unavailable', RETRY_AFTER_S)
   }

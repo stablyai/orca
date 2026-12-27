@@ -64,7 +64,8 @@ export class DecorationManager extends Disposable {
   public createActiveDecoration(result: ISearchResult, options: ISearchDecorationOptions): IMultiHighlight | undefined {
     const decorations = this._createResultDecorations(result, options, true);
     if (decorations) {
-      return { decorations, match: result, dispose() { dispose(decorations); } };
+      // Orca: the marker follows its line when old output is trimmed; the found row does not.
+      return { decorations, get match() { return { ...result, row: decorations[0].marker.line }; }, dispose() { dispose(decorations); } };
     }
     return undefined;
   }

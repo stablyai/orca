@@ -7,6 +7,8 @@ import type { WslOrcadConnection } from './wsl-orcad-connection-types'
 import type { WslOrcadConnectionManager } from './wsl-orcad-connection'
 import type { WslOrcadConnectionStatus } from './wsl-orcad-connection-status'
 import type { WslLivenessEvidence, WslLivenessTrigger } from './wsl-orcad-liveness-verdict'
+import { defaultWslOrcadEnvironmentId } from './wsl-orcad-environment-id'
+import { getManagedOrcadCrashLoopBrake } from '../../managed-server/lifecycle/orcad-managed-crash-loop'
 import { WslOrcadReconnectBackoff } from './wsl-orcad-reconnect-backoff'
 import { wslDistroHolderKey } from '../discovery/wsl-distro-holder-record'
 import type { WslOrcadWatch } from './wsl-orcad-watch'
@@ -83,6 +85,8 @@ export type Supervised = {
   cancelDeferral: (() => void) | null
   /** A launch check that can never clear by itself: no background launch until the user or a state change. */
   launchRefusal: Error | null
+  /** When the first bridge orcad's port refused since the last ready was opened. */
+  refusedBridgeOpenedAt: number | null
 }
 
 /** The distro's supervised entry, created on first use. */
@@ -124,7 +128,8 @@ function newSupervised(
     lastBeatMs: nowMs,
     lastExitMs: null,
     cancelDeferral: null,
-    launchRefusal: null
+    launchRefusal: null,
+    refusedBridgeOpenedAt: null
   }
 }
 
@@ -134,6 +139,9 @@ export function admitSupervisedConnect(entry: Supervised, background: boolean): 
     throw entry.launchRefusal
   }
   entry.launchRefusal = null
+  if (!background) {
+    entry.refusedBridgeOpenedAt = null
+  }
 }
 
 /**
@@ -195,25 +203,37 @@ export function deferSupervisedUntilRunning(
     : (deps.deferUntilRunning(entry.distro, `wsl-orcad-liveness:${entry.key}`, verify) ?? null)
 }
 
+/** A stopped distro ends every process in it, so its server's exit is no crash of that server. */
+export function forgetExitsWithDistro(entry: Supervised): void {
+  getManagedOrcadCrashLoopBrake().forget(defaultWslOrcadEnvironmentId(entry.distro))
+}
+
 /**
  * A confirmed stop: publish it once (holder and watch exit together), retire the listener, and
- * stay down, even with visible work, until the user or a running distro.
+ * stay down, even with visible work, until the user or (with `verify`) a running distro.
  */
 export async function retireStoppedSupervised(
   entry: Supervised,
   deps: Pick<WslOrcadLivenessDependencies, 'manager' | 'wasIdleStopped' | 'deferUntilRunning'>,
   publish: (status: WslOrcadConnectionStatus) => void,
-  verify: () => unknown
+  verify: (() => unknown) | null
 ): Promise<void> {
   disarmSupervised(entry)
   entry.launchRefusal = null
+  forgetExitsWithDistro(entry)
   if (entry.state !== 'distro-stopped') {
     publish({ state: 'distro-stopped', terminals: 'exited', recovering: false })
+  }
+  if (verify) {
+    // Seen stopped: whatever starts it later is not the bridge refused before.
+    forgetExplainedRefusals(entry)
   }
   // Read before the retire: a connect starting during it must make the deferred verify a no-op.
   const { generation } = entry
   await deps.manager.retireListener(entry.distro)
-  deferSupervisedUntilRunning(entry, deps, () => entry.generation === generation && verify())
+  if (verify) {
+    deferSupervisedUntilRunning(entry, deps, () => entry.generation === generation && verify())
+  }
 }
 
 // Covers the exit settle and the re-read after it, with room for a slow running-list read.
@@ -248,4 +268,40 @@ export function noteSupervisedExit(entry: Supervised, trigger: Trigger, nowMs: n
       entry.wakeWait()
     }
   }
+}
+
+/** Orcad's port refused a desktop socket; true when nothing else is already deciding why. */
+export function noteSupervisedRefusal(entry: Supervised, openedAt: number): boolean {
+  entry.refusedBridgeOpenedAt ??= openedAt
+  // Unwatched, a connect, a recovery or a scheduled verify already decides.
+  if (entry.watch === null) {
+    return false
+  }
+  // The running check may have read before this refusal; a pending exit re-reads anyway.
+  if (entry.busy && (entry.pending === null || entry.pending === 'heartbeat')) {
+    entry.pending = { source: 'verify' }
+  }
+  return !entry.busy
+}
+
+/** A verdict explained the refusals so far; one that came during its check still has a check pending. */
+function forgetExplainedRefusals(entry: Supervised): void {
+  if (entry.pending === null) {
+    entry.refusedBridgeOpenedAt = null
+  }
+}
+
+export function noteSupervisedLive(entry: Supervised): void {
+  entry.verifyStreak = 0
+  forgetRefusalOnceOrcadProven(entry)
+  forgetExplainedRefusals(entry)
+}
+
+export function noteSupervisedReady(entry: Supervised, nowMs: number, proven: boolean): void {
+  entry.state = 'ready'
+  if (proven) {
+    entry.refusedBridgeOpenedAt = null
+  }
+  entry.verifyStreak = 0
+  entry.backoff.noteReady(nowMs)
 }

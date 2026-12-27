@@ -37,13 +37,13 @@ export function createOrchestrationRpcHarness() {
     dbOpen = true
     runtime = new OrcaRuntimeService(store)
     runtime.setOrchestrationDb(db)
-    vi.spyOn(runtime, 'getTerminalPaneKey').mockImplementation((handle) =>
+    vi.spyOn(runtime.parts.records, 'getTerminalPaneKey').mockImplementation((handle) =>
       handle === 'term_coord' ? coordinatorPaneKey : null
     )
-    vi.spyOn(runtime, 'getLiveTerminalPaneKey').mockImplementation((handle) =>
+    vi.spyOn(runtime.parts.records, 'getLiveTerminalPaneKey').mockImplementation((handle) =>
       runtime.getTerminalPaneKey(handle)
     )
-    vi.spyOn(runtime, 'getTerminalProcessIncarnation').mockImplementation((handle) =>
+    vi.spyOn(runtime.parts.records, 'getTerminalProcessIncarnation').mockImplementation((handle) =>
       handle.startsWith('term_') ? `runtime_test:${handle}:1` : null
     )
     if (withBoundRun) {

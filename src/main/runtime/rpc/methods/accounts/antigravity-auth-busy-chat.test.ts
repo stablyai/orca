@@ -230,7 +230,7 @@ async function openAntigravityRpcHarness(options: HarnessOptions) {
       children.push(child)
       return child
     },
-    onDispatchSettledLate: (settlement) => getHost?.().settleLateDispatch(settlement),
+    onDispatchSettledLate: (settlement) => getHost?.().mutations.settleLateDispatch(settlement),
     onEvent: (event) => getHost?.().handleAdapterEvent(event)
   })
   const registry = new StructuredAgentRegistry([

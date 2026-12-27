@@ -35,6 +35,8 @@ export class SearchAddon extends Disposable implements ITerminalAddon, ISearchAp
   private _highlightLimit: number;
   private _highlightTimeout = this._register(new MutableDisposable<IDisposable>());
   private _lineCache = this._register(new MutableDisposable<SearchLineCache>());
+  private _selectionChangedByUser = false;
+  private _selectionAfterFind = '';
 
   // Component instances
   private _state = new SearchState();
@@ -64,6 +66,7 @@ export class SearchAddon extends Disposable implements ITerminalAddon, ISearchAp
     this._decorationManager = new DecorationManager(terminal);
     this._register(this._terminal.onWriteParsed(() => this._updateMatches()));
     this._register(this._terminal.onResize(() => this._updateMatches()));
+    this._register(this._terminal.onSelectionChange(() => this._selectionChangedByUser = true));
     this._register(toDisposable(() => this.clearDecorations()));
   }
 
@@ -72,10 +75,37 @@ export class SearchAddon extends Disposable implements ITerminalAddon, ISearchAp
     if (this._state.cachedSearchTerm && this._state.lastSearchOptions?.decorations) {
       this._highlightTimeout.value = disposableTimeout(() => {
         const term = this._state.cachedSearchTerm;
+        const searchOptions = this._state.lastSearchOptions;
+        if (!term || !searchOptions?.decorations) {
+          return;
+        }
+        // Orca: output must not replace a selection the user made or cleared since the last find.
+        if (this._selectionChangedByUser || this._selectionShape() !== this._selectionAfterFind) {
+          this._refreshHighlights(term, searchOptions);
+          return;
+        }
         this._state.clearCachedTerm();
-        this.findPrevious(term!, { ...this._state.lastSearchOptions, incremental: true }, { noScroll: true });
+        this.findPrevious(term, { ...searchOptions, incremental: true }, { noScroll: true });
       }, 200);
     }
+  }
+
+  private _selectionShape(): string {
+    const terminal = this._terminal;
+    const range = terminal?.getSelectionPosition();
+    return terminal && range ? `${range.start.x},${(range.end.y - range.start.y) * terminal.cols + range.end.x - range.start.x}` : '';
+  }
+
+  private _refreshHighlights(term: string, searchOptions: ISearchOptions): void {
+    const previousMatch = this._resultTracker.selectedDecoration?.match;
+    this._state.clearCachedTerm();
+    this._highlightAllMatches(term, searchOptions);
+    const activeMatch = previousMatch && this._resultTracker.findResultIndex(previousMatch) !== -1 ? previousMatch : this._resultTracker.searchResults[0];
+    if (activeMatch && searchOptions.decorations) {
+      this._resultTracker.selectedDecoration = this._decorationManager?.createActiveDecoration(activeMatch, searchOptions.decorations);
+    }
+    this._fireResults(searchOptions);
+    this._state.cachedSearchTerm = term;
   }
 
   public clearDecorations(retainCachedSearchTerm?: boolean): void {
@@ -112,6 +142,8 @@ export class SearchAddon extends Disposable implements ITerminalAddon, ISearchAp
     }
 
     const found = this._findNextAndSelect(term, searchOptions, internalSearchOptions);
+    this._selectionChangedByUser = false;
+    this._selectionAfterFind = this._selectionShape();
     this._fireResults(searchOptions);
     this._state.cachedSearchTerm = term;
 
@@ -193,6 +225,8 @@ export class SearchAddon extends Disposable implements ITerminalAddon, ISearchAp
     }
 
     const found = this._findPreviousAndSelect(term, searchOptions, internalSearchOptions);
+    this._selectionChangedByUser = false;
+    this._selectionAfterFind = this._selectionShape();
     this._fireResults(searchOptions);
     this._state.cachedSearchTerm = term;
 

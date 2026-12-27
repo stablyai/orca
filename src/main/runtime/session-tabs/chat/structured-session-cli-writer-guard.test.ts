@@ -124,7 +124,7 @@ async function expectWorkerTaskOpen(promise: Promise<unknown>) {
   }
 }
 
-describe('assertStructuredAdoptionTerminalWritersExited active worker guard', () => {
+describe('assertAdoptionWritersExited active worker guard', () => {
   it('refuses adoption while a closing, source, or matching pane holds an active local Dispatch and admits once settled', async () => {
     const {
       db: orchestrationDb,
@@ -146,13 +146,13 @@ describe('assertStructuredAdoptionTerminalWritersExited active worker guard', ()
     const dispatchId = createLocalActiveWorker(orchestrationDb, handle)
 
     await expectWorkerTaskOpen(
-      runtime.assertStructuredAdoptionTerminalWritersExited('antigravity', SESSION_ID, [
+      runtime.parts.chatHost.cliWriterGuard.assertAdoptionWritersExited('antigravity', SESSION_ID, [
         SIBLING_PANE,
         WORKER_PANE
       ])
     )
     await expectWorkerTaskOpen(
-      runtime.assertStructuredAdoptionTerminalWritersExited(
+      runtime.parts.chatHost.cliWriterGuard.assertAdoptionWritersExited(
         'antigravity',
         SESSION_ID,
         undefined,
@@ -160,12 +160,12 @@ describe('assertStructuredAdoptionTerminalWritersExited active worker guard', ()
       )
     )
     await expectWorkerTaskOpen(
-      runtime.assertStructuredAdoptionTerminalWritersExited('antigravity', SESSION_ID)
+      runtime.parts.chatHost.cliWriterGuard.assertAdoptionWritersExited('antigravity', SESSION_ID)
     )
 
     orchestrationDb.dispatchCompletion.completeDispatch(dispatchId)
     await expect(
-      runtime.assertStructuredAdoptionTerminalWritersExited('antigravity', SESSION_ID, [
+      runtime.parts.chatHost.cliWriterGuard.assertAdoptionWritersExited('antigravity', SESSION_ID, [
         WORKER_PANE
       ])
     ).resolves.toBeUndefined()
@@ -179,18 +179,22 @@ describe('assertStructuredAdoptionTerminalWritersExited active worker guard', ()
     }
     createRemoteActiveWorker(active.db, active.handle, WORKER_PANE, activeIncarnation)
     await expectWorkerTaskOpen(
-      active.runtime.assertStructuredAdoptionTerminalWritersExited('antigravity', SESSION_ID, [
-        WORKER_PANE
-      ])
+      active.runtime.parts.chatHost.cliWriterGuard.assertAdoptionWritersExited(
+        'antigravity',
+        SESSION_ID,
+        [WORKER_PANE]
+      )
     )
     active.db.close()
 
     const respawned = setupRuntimeWithWorkerPty('inc-worker-2')
     createRemoteActiveWorker(respawned.db, respawned.handle, WORKER_PANE, activeIncarnation)
     await expect(
-      respawned.runtime.assertStructuredAdoptionTerminalWritersExited('antigravity', SESSION_ID, [
-        WORKER_PANE
-      ])
+      respawned.runtime.parts.chatHost.cliWriterGuard.assertAdoptionWritersExited(
+        'antigravity',
+        SESSION_ID,
+        [WORKER_PANE]
+      )
     ).resolves.toBeUndefined()
   })
 })

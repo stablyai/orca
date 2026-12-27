@@ -28,6 +28,7 @@ import { MENU_SHADOW } from '../../ui/theme/ui-theme'
 const FADE_TOP_HEIGHT = 36
 const BUTTON_SIZE = 44
 const LEADING_SLIDE_MS = 220
+const LIGHT_RIM = 'inset 0px 1px 0px #ffffff, inset 0px 0px 0px 1px rgba(255, 255, 255, 0.9)'
 
 function transparentColor(color: string): string {
   if (color.startsWith('#')) {
@@ -364,7 +365,7 @@ const stylesSheet = themedStyleSheet((colors, scheme) => ({
     borderWidth: StyleSheet.hairlineWidth,
     borderColor: colors.composerBorder
   },
-  // A white inner edge lit from above over the menu tier's lift; dark keeps the rim, drops the shadow.
+  // Compiling the layered blur shaders can block Android's first frame on return to Feed.
   prominent:
     scheme === 'dark'
       ? {
@@ -373,7 +374,7 @@ const stylesSheet = themedStyleSheet((colors, scheme) => ({
         }
       : {
           borderColor: 'rgba(0, 0, 0, 0.06)',
-          boxShadow: `inset 0px 1px 0px #ffffff, inset 0px 0px 0px 1px rgba(255, 255, 255, 0.9), ${MENU_SHADOW}`
+          boxShadow: Platform.OS === 'android' ? LIGHT_RIM : `${LIGHT_RIM}, ${MENU_SHADOW}`
         },
   buttonEmphasis: {
     backgroundColor: colors.createActionFill,

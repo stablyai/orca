@@ -72,4 +72,17 @@ describe('findOrphanedOrcaSshForward', () => {
       expect(findOrphanedOrcaSshForward([duplicatedPair], forwardArgs(target), platform)).toBeNull()
     }
   })
+
+  it('recovers a managed tunnel started before its login stopped asking for credentials', () => {
+    const tunnelArgs = buildSystemSshPortForwardArgs(target, 4100, 'localhost', 4100, {
+      logChannelFailures: true,
+      nonInteractive: true,
+      skipSecurityKeys: true
+    })
+    for (const platform of PLATFORMS) {
+      const askingTunnel = parentlessSsh(PRE_KEEPALIVE_ARGS, platform)
+
+      expect(findOrphanedOrcaSshForward([askingTunnel], tunnelArgs, platform)).toBe(askingTunnel)
+    }
+  })
 })

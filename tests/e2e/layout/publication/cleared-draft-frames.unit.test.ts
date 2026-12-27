@@ -96,6 +96,7 @@ function openWindow(stored: WorkspaceSessionState, firstShare: WorkspaceShare = 
   const store: ReturnType<WorkspaceLayoutStreamDeps['store']> = {
     getWorkspaceSession: () => session,
     getWorkspaceSessionHostIds: () => [LOCAL_EXECUTION_HOST_ID],
+    getAllWorkspaceSessionPartitionIds: () => [LOCAL_EXECUTION_HOST_ID],
     onWorkspaceSessionWritten: (listener) => {
       written = () => listener(LOCAL_EXECUTION_HOST_ID, new Set([WORKSPACE]))
       return () => {}

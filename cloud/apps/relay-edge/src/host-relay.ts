@@ -126,6 +126,7 @@ export class HostRelay extends DurableObject<Env> {
     }))
     const frontDoor = new FrontDoorHold(storage, env, database)
     const placement = (this.placement = new DirectorPlacement(storage, env, {
+      sockets,
       database,
       userIndex,
       frontDoor,

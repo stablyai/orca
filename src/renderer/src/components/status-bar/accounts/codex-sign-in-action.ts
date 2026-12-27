@@ -8,6 +8,7 @@ import {
   resolveCodexRestartPromptAccountLabel
 } from '@/lib/agent-session/accounts/codex/codex-session-restart'
 import { getRuntimeSentenceLabel } from '@/lib/provider-accounts/account-runtime-label'
+import { beginSignInAttempt } from '@/lib/provider-accounts/sign-in-retry-toast'
 import { getCodexStatusActiveId } from './status-bar-codex-accounts'
 import {
   getCodexStatusRuntimeLabel,
@@ -50,6 +51,7 @@ export async function signInCodexAccount(
   if (isSwitching || reauthenticatingAccountId !== null) {
     return
   }
+  beginSignInAttempt('codex')
   const previousActiveAccountId = getCodexStatusActiveId(accountState, target)
   // Why: the result can land after the user moved to another runtime, so the toast names its own.
   const runtimeLabel = getRuntimeSentenceLabel({
