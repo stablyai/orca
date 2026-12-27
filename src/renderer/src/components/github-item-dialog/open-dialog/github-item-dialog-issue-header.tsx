@@ -188,20 +188,20 @@ export function GitHubItemDialogIssueHeader({
               menu={
                 issueAttachedWorkspace || hasReachableBot ? (
                   <>
+                    {issueAttachedWorkspace ? (
+                      <DropdownMenuItem onSelect={() => onUse(workItem)}>
+                        <Plus className="size-4" />
+                        {t('auto.components.GitHubItemDialog.36182aa57f', 'Start new workspace')}
+                      </DropdownMenuItem>
+                    ) : null}
                     {hasReachableBot ? (
                       <SendToBotMenuItem target={githubSendTarget(workItem, 'detail')} />
                     ) : null}
                     {issueAttachedWorkspace ? (
-                      <>
-                        <DropdownMenuItem onSelect={() => onUse(workItem)}>
-                          <Plus className="size-4" />
-                          {t('auto.components.GitHubItemDialog.36182aa57f', 'Start new workspace')}
-                        </DropdownMenuItem>
-                        <DropdownMenuItem onSelect={() => openAppHttpLink(workItem.url)}>
-                          <ExternalLink className="size-4" />
-                          {t('auto.components.GitHubItemDialog.3fdf777817', 'Open on GitHub')}
-                        </DropdownMenuItem>
-                      </>
+                      <DropdownMenuItem onSelect={() => openAppHttpLink(workItem.url)}>
+                        <ExternalLink className="size-4" />
+                        {t('auto.components.GitHubItemDialog.3fdf777817', 'Open on GitHub')}
+                      </DropdownMenuItem>
                     ) : null}
                   </>
                 ) : null
