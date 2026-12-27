@@ -153,11 +153,60 @@ function formatRuntimeUnavailableError(message: string, error: RuntimeClientErro
 // Streaming commands print one JSON object per line with --json, so their failure is one line too.
 const JSON_LINES_COMMANDS = new Set(['plugin dev watch'])
 
+const ORCHESTRATION_PAYLOAD_FLAGS = new Set([
+  '--answer',
+  '--body',
+  '--message',
+  '--note',
+  '--payload',
+  '--prompt',
+  '--question',
+  '--spec',
+  '--subject',
+  '--text'
+])
+
+function summarizeOrchestrationCommand(data: unknown): unknown {
+  if (
+    !data ||
+    typeof data !== 'object' ||
+    !('originalCommand' in data) ||
+    !Array.isArray(data.originalCommand) ||
+    !data.originalCommand.every((arg) => typeof arg === 'string')
+  ) {
+    return data
+  }
+
+  // Only redact the diagnostic copy. Recovery still carries the exact keyed retry command.
+  const originalCommand = [...data.originalCommand]
+  for (let index = 0; index < originalCommand.length; index += 1) {
+    const arg = originalCommand[index]
+    const equals = arg.indexOf('=')
+    const flag = equals === -1 ? arg : arg.slice(0, equals)
+    if (!ORCHESTRATION_PAYLOAD_FLAGS.has(flag)) {
+      continue
+    }
+    if (equals !== -1) {
+      originalCommand[index] = `${flag}=<${arg.length - equals - 1} chars>`
+    } else {
+      const next = originalCommand[index + 1]
+      if (next !== undefined && !next.startsWith('--')) {
+        index += 1
+        originalCommand[index] = `<${next.length} chars>`
+      }
+    }
+  }
+  return { ...data, originalCommand }
+}
+
 export function reportCliError(error: unknown, json: boolean, context: CliErrorContext = {}): void {
   const selector = contextRecovery(error, context)
   const concise = context.conciseOrchestration
   if (json) {
     const response = cliErrorJsonResponse(error, context, selector)
+    if (context.commandPath?.[0] === 'orchestration') {
+      response.error.data = summarizeOrchestrationCommand(response.error.data)
+    }
     console.log(
       concise
         ? JSON.stringify({ ok: false, error: response.error })
