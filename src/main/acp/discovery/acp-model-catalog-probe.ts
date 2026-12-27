@@ -263,7 +263,28 @@ export function createAcpModelCatalogProbe(
               assertStructuredAgentResolutionCurrent(operation)
               result = { ...(await listInSession(undefined)), attemptedModels: [launchedModel] }
             }
-            models = result.models
+            const { effortListing } = listing
+            models = await discoveryPolicy.applyLazyCommandConfigModelEfforts(
+              result.models,
+              effortListing &&
+                (async () =>
+                  effortListing.parse(
+                    withoutLeadingTerminalEscapes(
+                      await (deps.runListing ?? runAgentModelCatalogListing)(
+                        {
+                          command,
+                          args: [...prefixArgs, ...effortListing.args],
+                          cwd: workspace || cwd,
+                          env,
+                          envToDelete
+                        },
+                        { site: `${spec.agent}-model-effort-probe`, signal: gate.signal }
+                      )
+                    )
+                  )),
+              configInput
+            )
+            current()
             attemptedModels = result.attemptedModels
             configured = result.configured
           } else {

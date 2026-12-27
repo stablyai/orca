@@ -21,6 +21,10 @@ import {
 import { openCodeModelConfigFiles } from '../opencode/model-launch/opencode-model-config-files'
 
 import { agentSessionSetupFor } from '#shared/agent-session/lifecycle/launch/agent-session-setup-commands'
+import {
+  OMP_MODEL_LIST_ARGS,
+  parseOmpModelEfforts
+} from '#shared/agent-session/options/model-catalog/omp-model-list-probe'
 import { readEnvironmentVariable } from '#shared/shell/launch/environment-overlay'
 import {
   loadGrokSkillRoots,
@@ -196,7 +200,8 @@ const OMP_LAUNCH_SPEC: AcpLaunchSpec = {
     listingNamesConfiguredModel: true,
     argsInSessionFolder: (folder, args) => [...args, '--session-dir', folder],
     // Earlier releases answer session/new while provider discovery still runs.
-    waitsForEveryProvider: (version) => hasReachedAppVersion(version, '19.3.0')
+    waitsForEveryProvider: (version) => hasReachedAppVersion(version, '19.3.0'),
+    effortListing: { args: OMP_MODEL_LIST_ARGS, parse: parseOmpModelEfforts }
   },
   // Custom providers live in models.yml; enabledModels and disabledProviders in config.yml.
   // The account binding always sets PI_CODING_AGENT_DIR.
