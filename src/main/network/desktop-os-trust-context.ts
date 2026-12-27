@@ -15,16 +15,16 @@ function readSystemCa(): Promise<string[]> {
         const { X509Certificate } = require('node:crypto')
         const { getCACertificates } = require('node:tls')
         const { parentPort } = require('node:worker_threads')
-        // A cross-signed root without its parent breaks chains the bundled list verifies.
-        const isSelfIssued = (pem) => {
+        // Cross-signed or expired copies of a root break chains its current copy verifies.
+        const isCurrentRoot = (pem) => {
           try {
-            const { subject, issuer } = new X509Certificate(pem)
-            return subject === issuer
+            const { subject, issuer, validTo } = new X509Certificate(pem)
+            return subject === issuer && Date.parse(validTo) > Date.now()
           } catch {
             return false
           }
         }
-        parentPort.postMessage(getCACertificates('system').filter(isSelfIssued))
+        parentPort.postMessage(getCACertificates('system').filter(isCurrentRoot))
       `,
       { eval: true, name: 'orca-system-ca' }
     )
