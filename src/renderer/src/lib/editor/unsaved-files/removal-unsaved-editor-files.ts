@@ -8,9 +8,9 @@ import type { WorktreePurgeTarget } from '@/store/slices/worktrees/teardown/work
 import { worktreePurgeClosedFileIds } from '@/store/slices/worktrees/teardown/worktree-purge-closed-files'
 import { canAutoSaveOpenFile } from '@/lib/editor/autosave/editor-autosave'
 import { flushClosingEditorBuffers } from '@/store/slices/editor/buffers/editor-pending-flush'
-import { editorTabModelUri, isCodeViewTab } from '../queue/editor-code-view-tab'
+import { editorTabModelUri, isCodeViewTab } from '@/lib/editor/monaco/editor-code-view-tab'
 import { editorModelRegistry } from '@/lib/editor/monaco/editor-model-registry'
-import { getModelText } from '../../model-lifetime/buffer-text/monaco-model-file-text'
+import { getModelText } from '@/lib/editor/monaco/monaco-model-file-text'
 
 /** Prompt once per writable dirty record only when every view of it is closing. */
 export function lastViewUnsavedFiles(state: AppState, closedIds: ReadonlySet<string>): OpenFile[] {

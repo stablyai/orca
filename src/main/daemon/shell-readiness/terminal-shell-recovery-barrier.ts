@@ -66,6 +66,10 @@ export class TerminalShellRecoveryBarrier {
     this.scanAndRelease(emission)
   }
 
+  get hasHeldOutput(): boolean {
+    return this.pending
+  }
+
   /** The barrier scans every byte before any consumer, so this is the host's view of ?1004. */
   get focusReportingArming(): number | null {
     return this.scanner.focusReportingArming
