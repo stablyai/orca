@@ -7,8 +7,8 @@ import type { OrcaRuntimeService } from '../../../../orca-runtime'
 import { runtimeChatHost } from '../../../../../external-conversations/external-conversation-chat'
 import type { ActingSender } from './bot-recipient'
 import type { SendBotRequestArgs } from './bot-request-send-args'
-import { offersReplyHint } from '../../../../../../shared/orchestration/mailbox/background-wake-sender'
-import { isStablePaneId } from '../../../../../../shared/workspace-layout/stable-pane-id'
+import { offersReplyHint } from '#shared/orchestration/mailbox/background-wake-sender'
+import { isStablePaneId } from '#shared/workspace-layout/stable-pane-id'
 import { selfNamedSenderName } from '../../../../../../shared/orchestration/mailbox/sender-address-name'
 
 /** The record this host wrote for a request; null for mail that isn't one. */

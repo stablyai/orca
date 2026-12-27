@@ -4,7 +4,7 @@ import type { OrcaRuntimeService } from '../../runtime/orca-runtime'
 import { chatHoldsAgentMail } from './bot-chat-mail-hold'
 import type { BotRequestCommandOrigin } from '../requests/bot-request-origin'
 import { BOT_REQUEST_UNREAD_NOTE } from '../requests/bot-request-pending-view'
-import { quotePosixDoubleQuotedUnlessPlain } from '../../../shared/shell/launch/shell-argument-quoting'
+import { quotePosixDoubleQuotedUnlessPlain } from '#shared/shell/launch/shell-argument-quoting'
 import { localOrchestrationCliCommand } from '../../runtime/orchestration/workers/launch/orchestration-cli-command'
 import { botRequestSentNext, type BotRequestRecord } from '../requests/bot-request-view'
 
