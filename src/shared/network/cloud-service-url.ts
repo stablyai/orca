@@ -29,9 +29,11 @@ export function cleanCloudServiceOrigin(
   allowLoopbackHttp: boolean
 ): string | null {
   const cleaned = cleanCloudServiceUrl(value, allowLoopbackHttp)
-  if (!cleaned) {
+  if (!cleaned || value === undefined) {
     return null
   }
+  // Check the original spelling: cleaning drops one trailing slash, so `https://host//` would hide its path.
+  const original = new URL(value.trim())
   const parsed = new URL(cleaned)
-  return parsed.pathname === '/' && !parsed.search && !parsed.hash ? parsed.origin : null
+  return original.pathname === '/' && !original.search && !original.hash ? parsed.origin : null
 }
