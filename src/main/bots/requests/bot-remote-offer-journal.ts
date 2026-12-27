@@ -1,7 +1,7 @@
 import { createHash, randomUUID } from 'node:crypto'
-import type { Bot } from '../../../shared/bot-types'
-import { withAcceptedOffer } from '../../../shared/bots/create/bot-proposal'
-import { serializeOrcadMigrationValue } from '../../../shared/orcad-migration/orcad-migration-manifest'
+import type { Bot } from '#shared/bot-types'
+import { withAcceptedOffer } from '#shared/bots/create/bot-proposal'
+import { serializeOrcadMigrationValue } from '#shared/orcad-migration/orcad-migration-manifest'
 import {
   botOfferSourceKey,
   type BotOfferDestinationState,
@@ -10,7 +10,7 @@ import {
   type BotRemoteOfferCreateParams,
   type BotRemoteOfferReceipt,
   type BotRemoteOfferReservation
-} from '../../../shared/rpc-contract/bot-remote-offer-params'
+} from '#shared/rpc-contract/bot-remote-offer-params'
 import type { BotStore } from '../core/bot-controller-store'
 
 export function botOfferCreateDigest(create: BotRemoteOfferCreateParams): string {

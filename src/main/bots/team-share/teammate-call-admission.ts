@@ -12,7 +12,7 @@ import {
   writesHostTabList,
   writesNamedTabList
 } from './teammate-rules'
-import { botLinearWorkspaces, botSlackApps } from '../../../shared/bot-types'
+import { botLinearWorkspaces, botSlackApps } from '#shared/bot-types'
 import { botOfSession } from '../chats/bot-session-tabs'
 import { webhookAgentOf } from '../../runtime/rpc/methods/bots/composio/composio-ingress'
 import {
@@ -24,7 +24,7 @@ import { withWireWorkspaces } from './teammate-wire-workspaces'
 import { withTeammateForwards } from './teammate-emulator-forwards'
 
 import { z } from 'zod'
-import { lazyZodSchema } from '../../../shared/schema/lazy-zod-schema'
+import { lazyZodSchema } from '#shared/schema/lazy-zod-schema'
 
 type Admitted = { method: RpcMethod | RpcStreamingMethod; params: unknown }
 

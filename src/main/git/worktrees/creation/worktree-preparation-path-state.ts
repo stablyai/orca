@@ -1,5 +1,5 @@
 import { lstat } from 'node:fs/promises'
-import { resolveWorktreeHostPath } from '../../../../shared/git/metadata/git-metadata-path'
+import { resolveWorktreeHostPath } from '#shared/git/metadata/git-metadata-path'
 import { toHostFilesystemPath } from '../../../filesystem/host-tree-removal'
 import { getErrorCode, type GitWorktreeExecOptions } from '../worktree-operation-options'
 
