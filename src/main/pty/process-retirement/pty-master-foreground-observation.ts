@@ -6,6 +6,7 @@ import {
 import { recognizeAgentProcessFromCommandLine } from '../../../shared/agent-status/process/agent-process-recognition'
 import { selectForegroundProcessCandidate } from '../../../shared/agent-status/process/foreground-process-selection'
 import { resolveOuterWrapperForegroundProcess } from '../../../shared/agent-status/process/foreground-wrapper-agent'
+import { resolveVerifiedTtyGroupForegroundAgent } from '../../providers/foreground/foreground-agent-identity'
 import {
   unreadableArgvName,
   type ProcessTableRow
@@ -175,20 +176,18 @@ export async function observePtyForeground(
     }
     const root = rows.find((row) => row.pid === proc.pid)
     const before = group ?? root?.tpgid
-    const fallbackAfter =
-      group === undefined
-        ? await readTerminalPs(
-            ['-p', String(proc.pid), '-o', 'tpgid=,tty='],
-            Math.max(1, deadlineMs - Date.now())
-          )
-        : null
-    const match = fallbackAfter?.trim().match(/^(\d+)\s+(\S+)$/)
-    const after =
-      group === undefined
-        ? match && normalizePtyTty(match[2]) === normalizePtyTty(tty)
-          ? Number(match[1])
-          : null
-        : await readPtyForegroundGroupLive(proc)
+    const readGroupAfter = async (): Promise<number | null | undefined> => {
+      if (group !== undefined) {
+        return await readPtyForegroundGroupLive(proc)
+      }
+      const fallbackAfter = await readTerminalPs(
+        ['-p', String(proc.pid), '-o', 'tpgid=,tty='],
+        Math.max(1, deadlineMs - Date.now())
+      )
+      const match = fallbackAfter?.trim().match(/^(\d+)\s+(\S+)$/)
+      return match && normalizePtyTty(match[2]) === normalizePtyTty(tty) ? Number(match[1]) : null
+    }
+    const after = await readGroupAfter()
     if (!alive() || Date.now() > deadlineMs) {
       return unknown('session_changed')
     }
@@ -206,11 +205,34 @@ export async function observePtyForeground(
       return observeKiroRelayedForeground(front[0].pid, tty, owns, deadlineMs)
     }
     const sample = resolvePtyForegroundMembers(rows, before)
+    const verifiedForegroundAgent =
+      sample.verdict === 'observed'
+        ? await resolveVerifiedTtyGroupForegroundAgent(rows, before, { deadlineMs })
+        : null
+    if (!alive() || Date.now() > deadlineMs) {
+      return unknown('session_changed')
+    }
+    if (sample.verdict === 'observed') {
+      const confirmedGroup = await readGroupAfter()
+      if (!alive() || Date.now() > deadlineMs) {
+        return unknown('session_changed')
+      }
+      if (!confirmedGroup) {
+        return unknown('foreground_group_unavailable')
+      }
+      if (confirmedGroup !== before) {
+        continue
+      }
+    }
     return {
       ...sample,
       source: group === undefined ? 'posix-process-table' : 'pty-master',
       ...(sample.verdict === 'observed'
-        ? { tty: normalizePtyTty(tty) ?? tty, foregroundPgid: before }
+        ? {
+            tty: normalizePtyTty(tty) ?? tty,
+            foregroundPgid: before,
+            ...(verifiedForegroundAgent !== null ? { verifiedForegroundAgent } : {})
+          }
         : {})
     }
   }

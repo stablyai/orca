@@ -148,6 +148,9 @@ export class StartupPromptsPart implements StartupPrompts {
     return {
       getPtyId: (handle) => records.getLivePtyForHandle(handle)?.pty.ptyId ?? null,
       getForegroundProcess: (ptyId) => ptyHost.ptyController!.getForegroundProcess(ptyId),
+      ...(ptyHost.ptyController?.inspectProcess
+        ? { inspectProcess: (ptyId: string) => ptyHost.ptyController!.inspectProcess!(ptyId) }
+        : {}),
       hasChildProcesses: (ptyId) =>
         ptyHost.ptyController!.hasChildProcesses?.(ptyId) ?? Promise.resolve(false),
       subscribeToData: (ptyId, listener) => output.subscribeToTerminalData(ptyId, listener),

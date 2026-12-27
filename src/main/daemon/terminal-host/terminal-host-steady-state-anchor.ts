@@ -1,4 +1,7 @@
-import { recognizeAgentProcess } from '../../../shared/agent-status/process/agent-process-recognition'
+import {
+  recognizeAgentProcess,
+  requiresVerifiedForegroundAgent
+} from '../../../shared/agent-status/process/agent-process-recognition'
 import type { RemoteForegroundEvidence } from '../../../shared/terminal/pty/foreground/foreground-process-evidence'
 import { getCheapProcessTableSnapshot } from '../../../shared/process-observation/tables/cheap-process-table-snapshot-reader'
 import { buildPaneProcessFingerprint } from '../../providers/foreground/posix-pane-fingerprint'
@@ -44,10 +47,14 @@ export async function rememberSteadyStateAnchor(
   if (
     evidence.verdict !== 'live' ||
     evidence.processName === null ||
-    !recognizeAgentProcess(evidence.processName) ||
     evidence.fence.platform !== 'posix' ||
     !evidence.fence.process
   ) {
+    return
+  }
+  const recognized = recognizeAgentProcess(evidence.processName)
+  // Agents requiring executable verification must never reuse unverified steady-state anchors.
+  if (!recognized || requiresVerifiedForegroundAgent(recognized.agent)) {
     return
   }
   const foregroundGroup = evidence.fence.foregroundPgid

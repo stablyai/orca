@@ -9,6 +9,7 @@ export const OP_READ_TABLE = 1
 export const OP_READ_CWD = 2
 export const OP_READ_PATH = 3
 export const OP_PING = 4
+export const OP_READ_ARGV = 5
 
 export const STATUS_OK = 0
 export const STATUS_NOT_FOUND = 1
@@ -77,7 +78,7 @@ export function encodePingRequest(reqId: number): Buffer {
 
 export function encodeReadPathRequest(
   reqId: number,
-  op: typeof OP_READ_CWD | typeof OP_READ_PATH,
+  op: typeof OP_READ_CWD | typeof OP_READ_PATH | typeof OP_READ_ARGV,
   pid: number
 ): Buffer {
   if (!Number.isInteger(pid) || pid <= 0 || pid > 0x7fffffff) {
@@ -86,6 +87,10 @@ export function encodeReadPathRequest(
   const body = Buffer.allocUnsafe(4)
   body.writeInt32BE(pid, 0)
   return buildFrame(op, reqId, body)
+}
+
+export function encodeReadArgvRequest(reqId: number, pid: number): Buffer {
+  return encodeReadPathRequest(reqId, OP_READ_ARGV, pid)
 }
 
 export function encodeReadTableRequest(reqId: number, query: LibprocQuery): Buffer {
@@ -183,6 +188,26 @@ export function decodePathBody(body: Buffer): string {
     throw new ProcessQueryError('error', 'Malformed process-query path response length')
   }
   return body.subarray(4, 4 + len).toString('utf8')
+}
+
+export function decodeArgvBody(body: Buffer): readonly string[] {
+  const len = body.length >= 4 ? body.readUInt32BE(0) : -1
+  if (len < 2 || 4 + len !== body.length || body.at(-1) !== 0) {
+    throw new ProcessQueryError('error', 'Malformed process-query argv response')
+  }
+  const argv: string[] = []
+  let start = 4
+  for (let i = 4; i < body.length; i += 1) {
+    if (body[i] !== 0) {
+      continue
+    }
+    argv.push(body.subarray(start, i).toString('utf8'))
+    start = i + 1
+  }
+  if (start !== body.length || (argv[0] ?? '').length === 0) {
+    throw new ProcessQueryError('error', 'Malformed process-query argv response')
+  }
+  return argv
 }
 
 export function decodeTableBody(body: Buffer): LibprocProcessRow[] {

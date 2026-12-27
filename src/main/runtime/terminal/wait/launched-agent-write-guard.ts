@@ -1,5 +1,6 @@
 import type { TuiAgent } from '../../../../shared/agent-launch/catalog/tui-agent'
 import { isTuiAgent } from '../../../../shared/agent-launch/catalog/tui-agent-config'
+import { requiresVerifiedForegroundAgent } from '#shared/agent-status/process/agent-process-recognition'
 import type { OrcaRuntimeService } from '../../orca-runtime'
 import type { LaunchedAgentForeground } from './launched-agent-foreground-verdict'
 
@@ -28,13 +29,14 @@ export type LaunchedAgentWriteGuard = {
 }
 
 /** Require fresh agent foreground before the first prompt write; ready signals can be shell prompts.
- * Reuse that proof for Enter until terminal output signals shell return, preserving paste timing. */
+ * Non-verified agents reuse that proof for Enter until terminal output signals shell return; verified-only agents re-prove each write. */
 export function createLaunchedAgentWriteGuard(
   runtime: LaunchedAgentWriteGuardRuntime,
   agent: TuiAgent,
   { unprovableHost = 'refuse' }: { unprovableHost?: UnprovableHostPolicy } = {}
 ): LaunchedAgentWriteGuard {
   let disposed = false
+  const requiresFreshProof = requiresVerifiedForegroundAgent(agent)
   let current: {
     ptyId: string
     identity: unknown
@@ -62,6 +64,7 @@ export function createLaunchedAgentWriteGuard(
         ? identity.incarnationId
         : undefined
     if (
+      !requiresFreshProof &&
       current?.ptyId === ptyId &&
       current.identity === identity &&
       current.incarnation === incarnation &&
@@ -106,12 +109,16 @@ export function createLaunchedAgentWriteGuard(
         throw new Error('request_aborted')
       }
       if (foreground === 'agent') {
+        if (requiresFreshProof && watch.shellMayHaveReturned) {
+          throw new Error('agent_not_in_foreground')
+        }
         watch.proven = true
         return
       }
       clearWatch()
       if (
         foreground === 'shell' ||
+        requiresFreshProof ||
         unprovableHost === 'refuse' ||
         runtime.launchedAgentHostProvesAgent?.(ptyId) !== false ||
         (unprovableHost === 'write-if-shell-provable' &&
@@ -129,13 +136,13 @@ export function createLaunchedAgentWriteGuard(
   return { beforeWrite, dispose }
 }
 
-/** Fresh worker launches and woken agents share prompt-write guards; an agent already running has no start to guard. */
+/** Fresh worker launches and woken agents share prompt-write guards; an agent already running has no start to guard, except verified-only agents that must stay proven. */
 export function createWorkerBriefWriteGuard(
   runtime: LaunchedAgentWriteGuardRuntime,
   agent: string | null | undefined,
   freshLaunch: boolean
 ): LaunchedAgentWriteGuard | null {
-  return freshLaunch && isTuiAgent(agent)
+  return isTuiAgent(agent) && (freshLaunch || requiresVerifiedForegroundAgent(agent))
     ? createLaunchedAgentWriteGuard(runtime, agent, { unprovableHost: 'write-unless-shell' })
     : null
 }

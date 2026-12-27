@@ -1,8 +1,10 @@
+import type { TerminalAgent } from '#shared/agent-status/identity/terminal-agent'
 import {
-  GENERIC_PROCESS_NAME_AGENTS,
-  recognizeAgentProcess
+  recognizeAgentProcess,
+  requiresVerifiedForegroundAgent
 } from '#shared/agent-status/process/agent-process-recognition'
 import type { AgentMailDeps } from './agent-mail-contract'
+import { settledPromptPresenceOptions } from './routing/settled-prompt-presence'
 
 /** Whether a terminal's foreground process is an agent that takes a framed prompt; notes that agent if so. */
 export async function isRunningSettledPromptAgent(
@@ -23,14 +25,21 @@ export async function isRunningSettledPromptAgent(
       agent = recognizeAgentProcess(foregroundProcess)?.agent
     }
     // Why every agent: unframed keystrokes can open Pi's `#` completion or answer a trust menu; Dispatch already frames them all.
-    // A generic process name alone could be an ordinary tool, so those agents need title or hook evidence.
-    const proof = agent && GENERIC_PROCESS_NAME_AGENTS.has(agent) ? null : foregroundProcess
-    const presence = { retryForegroundWrappers: false, foregroundProcess: proof }
-    if (agent === undefined || !(await agents.isTerminalRunningAgent(handle, presence))) {
+    // A generic process name alone could be an ordinary tool; agents with executable probes verify inside terminalAgentPresence.
+    let observedAgent: TerminalAgent | undefined
+    const presence = settledPromptPresenceOptions(agent, foregroundProcess, (observed) => {
+      observedAgent = observed
+    })
+    if (!(await agents.isTerminalRunningAgent(handle, presence))) {
       return false
     }
-    pty.foregroundAgent = agent
-    input.releaseScreenIdle(ptyId, agent)
+    const resolvedAgent =
+      agent && requiresVerifiedForegroundAgent(agent) ? observedAgent : (agent ?? observedAgent)
+    if (!resolvedAgent) {
+      return false
+    }
+    pty.foregroundAgent = resolvedAgent
+    input.releaseScreenIdle(ptyId, resolvedAgent)
     return true
   } catch {
     return false

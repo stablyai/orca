@@ -66,6 +66,8 @@ export type LibprocAddon = {
   /** PROC_PIDVNODEPATHINFO and proc_pidpath can block on a dead network mount. */
   readProcessCwd?: (pid: number) => Promise<string | null>
   readProcessPath?: (pid: number) => Promise<string | null>
+  /** Exact argv for one pid, helper only; never flattened display text. */
+  readProcessArgv?: (pid: number) => Promise<readonly string[] | null>
 }
 
 export type LibprocReaderMode = 'helper' | 'addon' | 'off'
@@ -218,6 +220,16 @@ function createHelperBackedAddon(): LibprocAddon {
         }
         throw error
       }
+    },
+    readProcessArgv: async (pid) => {
+      if (helperUnavailable) {
+        return null
+      }
+      try {
+        return await client.readProcessArgv(pid)
+      } catch {
+        return null
+      }
     }
   }
 }
@@ -248,6 +260,22 @@ export function loadLibprocAddon(): LibprocAddon | null {
 const MAX_OUTSTANDING_PATH_READS = 2
 const PATH_READ_TIMEOUT_MS = 250
 let outstandingPathReads = 0
+
+/** Exact argv for one pid via the out-of-process helper; null on stall, unavailable/legacy reader or bad response. */
+export async function readLibprocProcessArgv(pid: number): Promise<readonly string[] | null> {
+  if (!Number.isInteger(pid) || pid <= 0 || pid > 0x7fffffff) {
+    return null
+  }
+  const addon = loadLibprocAddon()
+  if (!addon || addon.isOutOfProcessHelper !== true || !addon.readProcessArgv) {
+    return null
+  }
+  try {
+    return await addon.readProcessArgv(pid)
+  } catch {
+    return null
+  }
+}
 
 /**
  * cwd or executable path via the macOS reader:

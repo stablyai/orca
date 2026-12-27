@@ -5,6 +5,7 @@ import { assemblePtySpawnLaunchOptions } from '../spawn/spawn-options-assembly'
 import { seedPtySpawnSize } from '../spawn/spawn-size-seed'
 import { assemblePtySpawnEnvDeletions } from '../spawn/spawn-env-deletions'
 import { prepareAntigravityAccountForSpawnOptions } from '../../../antigravity/accounts/native-account-launch'
+import { attachOnlyViewOf } from '../pane/attach-only-view'
 import type { PtyIpcSpawnState } from './spawn-state'
 
 /** Carries deletions to provider-owned environments, including persistent older daemons. */
@@ -40,6 +41,9 @@ export async function buildPtyIpcSpawnOptions(
     isNewSession: ctx.ownsNewIncarnation,
     codexRuntime: ctx.codexSelectionTarget.runtime,
     expectedWslDistro: ctx.expectedWslDistro,
+    attachOnlyView: attachOnlyViewOf(args) === true,
+    wslBackgroundRead: args.wslPassiveRestore === true,
+    agentCommand: ctx.effectiveLaunchConfig?.agentCommand ?? args.launchConfig?.agentCommand,
     requestedAgentTeamsPath: ctx.requestedAgentTeamsPath,
     selectedCodexHomePath: ctx.selectedCodexHomePath,
     shellOverride: ctx.effectiveShellOverride,
@@ -65,6 +69,25 @@ export async function buildPtyIpcSpawnOptions(
     ctx.deps.runtime?.parts.crew.claudeTeamLeads.shareLeadMcpEnv(launch.env)
   }
   ctx.launchCommand = launch.launchCommand
+  if (launch.stepLaunchVerified) {
+    if (launch.launchCommand !== undefined) {
+      ctx.args.command = launch.launchCommand
+    }
+    if (launch.launchConfigAgentCommand !== undefined) {
+      if (ctx.effectiveLaunchConfig) {
+        ctx.effectiveLaunchConfig = {
+          ...ctx.effectiveLaunchConfig,
+          agentCommand: launch.launchConfigAgentCommand
+        }
+      }
+      if (args.launchConfig) {
+        ctx.args.launchConfig = {
+          ...args.launchConfig,
+          agentCommand: launch.launchConfigAgentCommand
+        }
+      }
+    }
+  }
   ctx.terminalMcp = launch.terminalMcp
   ctx.antigravityAccountNotice = ctx.preAdoptedStablePane
     ? undefined
