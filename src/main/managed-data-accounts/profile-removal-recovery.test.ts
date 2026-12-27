@@ -22,6 +22,10 @@ vi.mock('node:fs', async (importOriginal) => ({
   ...(await importOriginal<typeof fileSystem>())
 }))
 
+const cli = vi.hoisted(() => ({ find: vi.fn(), run: vi.fn() }))
+vi.mock('../command-path/command-path-resolver', () => ({ resolveCommandOnLocalPath: cli.find }))
+vi.mock('@orca/process-host', () => ({ runProcess: cli.run }))
+
 let root: string
 let storage: string
 
@@ -66,32 +70,38 @@ async function finishStartup(service: ManagedDataAccountService) {
 
 it('skips an incompatible login and requires every previous provider if the model is unknown', () => {
   const service = new ManagedDataAccountService(storage)
-  const { id, providerRoot, metadataPath } = interruptedRemoval('opencode')
-  const accounts = ['other', 'fake'].map((label) => ({
-    id: randomUUID(),
-    label,
-    integrations: [label],
-    createdAt: 1
-  }))
-  const [b, c] = accounts
-  mkdirSync(join(providerRoot, c!.id))
-  writeFileSync(metadataPath, JSON.stringify({ accounts, activeAccountId: b!.id }))
-  const home = {
-    kind: 'opencode' as const,
-    locator: {
-      kind: 'managed' as const,
-      managedProfileId: id,
-      requiredIntegrations: ['fake', 'other']
-    }
-  }
-  expect(replacementOpenCodeHome({}, 'fake/m', home, service).locator).toEqual({
-    kind: 'managed',
-    managedProfileId: c!.id
-  })
-  expect(replacementOpenCodeHome({}, undefined, home, service).locator.kind).toBe('unmanaged')
-  writeFileSync(metadataPath, JSON.stringify({ accounts: [b], activeAccountId: b!.id }))
-  expect(replacementOpenCodeHome({}, 'fake/m', home, service).locator.kind).toBe('unmanaged')
+  const { id, providerRoot, metadataPath, before } = interruptedRemoval('opencode')
+  const login = (key: string) => ({ ...before.accounts[0]!, id: randomUUID(), integrations: [key] })
+  const [b, c] = [login('other'), login('fake')] as const
+  mkdirSync(join(providerRoot, c.id))
+  writeFileSync(metadataPath, JSON.stringify({ accounts: [b, c], activeAccountId: b.id }))
+  const requiredIntegrations = ['fake', 'other']
+  const locator = { kind: 'managed' as const, managedProfileId: id, requiredIntegrations }
+  const pick = (model?: string) =>
+    replacementOpenCodeHome({}, model, { kind: 'opencode', locator }, service).locator
+  expect(pick('fake/m')).toEqual({ kind: 'managed', managedProfileId: c.id })
+  expect(pick().kind).toBe('unmanaged')
+  writeFileSync(metadataPath, JSON.stringify({ accounts: [b], activeAccountId: b.id }))
+  expect(pick('fake/m').kind).toBe('unmanaged')
 })
+
+it.each(['damaged', 'missing command', 'reused PID', 'live'])(
+  'blocks removal only for a confirmed service that survives stop (%s)',
+  async (state) => {
+    const { id, metadataPath, before, directory } = interruptedRemoval('opencode')
+    writeFileSync(metadataPath, JSON.stringify(before))
+    const dir = join(directory, 'state', 'opencode')
+    mkdirSync(dir, { recursive: true })
+    const url = 'http://localhost:4096'
+    const file = JSON.stringify({ pid: process.pid, url })
+    writeFileSync(join(dir, 'service.json'), state === 'damaged' ? '{' : file)
+    cli.find.mockResolvedValue(state === 'missing command' ? null : 'opencode')
+    cli.run.mockResolvedValue({ code: 0, stdout: state === 'reused PID' ? 'stopped' : url })
+    const removal = new ManagedDataAccountService(storage).remove('opencode', id)
+    await (state === 'live' ? expect(removal).rejects.toThrow('Close it') : removal)
+    expect(existsSync(directory)).toBe(state === 'live')
+  }
+)
 
 it.each(['EPERM', 'EBUSY'])(
   'keeps the login and selection when quarantine fails with %s',

@@ -325,6 +325,7 @@ export class ManagedDataAccountService {
     const directory = join(await realpath(this.root), 'opencode', id)
     const profile = this.profileEnvironment('opencode', directory)
     const file = join(profile.XDG_STATE_HOME, 'opencode', 'service.json')
+    let confirmedPid: number | undefined
     try {
       const path = await realpath(file)
       const program =
@@ -332,7 +333,7 @@ export class ManagedDataAccountService {
         installedManagedAgentCommand('opencode2') ??
         (await resolveCommandOnLocalPath('opencode'))
       if (path !== file || !program) {
-        throw new Error(OPEN_CODE_FILES_IN_USE)
+        return
       }
       const registration = await readFile(file, 'utf8')
       const { pid, url } = JSON.parse(registration)
@@ -346,16 +347,14 @@ export class ManagedDataAccountService {
       const status = await service('status', 5000)
       const verified = status.code === 0 && url !== 'stopped' && status.stdout.trim() === url
       if (verified && registration === (await readFile(file, 'utf8'))) {
+        confirmedPid = pid
         await service('stop', 25000)
       }
-      if (isProcessAlive(pid)) {
-        throw new Error('OpenCode service did not stop')
-      }
-    } catch (error) {
-      const absent = error instanceof Error && 'path' in error && error.path === file
-      if (!absent || !isFileMissing(error)) {
-        throw new Error(OPEN_CODE_FILES_IN_USE)
-      }
+    } catch {
+      // A stale registration or missing CLI is not evidence that the folder is in use.
+    }
+    if (confirmedPid && isProcessAlive(confirmedPid)) {
+      throw new Error(OPEN_CODE_FILES_IN_USE)
     }
   }
 
