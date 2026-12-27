@@ -39,8 +39,17 @@ export async function credentialFileExists(path: string): Promise<boolean> {
   try {
     await stat(path)
     return true
+  } catch {
+    return false
+  }
+}
+
+export async function credentialFileIsAbsent(path: string): Promise<boolean> {
+  try {
+    await stat(path)
+    return false
   } catch (error) {
-    return !isDefinitiveAbsence(error)
+    return isDefinitiveAbsence(error)
   }
 }
 

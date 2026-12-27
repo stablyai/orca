@@ -1,5 +1,5 @@
 import {
-  credentialFileExists,
+  credentialFileIsAbsent,
   inCredentialFileOrder,
   stageCredentialFile
 } from '../../credentials/credential-file-io'
@@ -167,7 +167,7 @@ export function createEncryptedAntigravityAccountStore(
   return {
     async read() {
       return inCredentialFileOrder(`${path}.mutation`, async () => {
-        if (!(await credentialFileExists(path))) {
+        if (await credentialFileIsAbsent(path)) {
           return { accounts: [], selectedAccountId: null }
         }
         const secrets = getSecretStore()
