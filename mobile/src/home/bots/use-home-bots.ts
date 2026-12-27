@@ -2,10 +2,21 @@ import { useEffect, useLayoutEffect, useMemo, useRef, useSyncExternalStore } fro
 import {
   hashKey,
   useQueries,
+  useQueryClient,
   type QueryObserverResult,
   type QueryState
 } from '@tanstack/react-query'
 import { HOST_LIST_TARGET, NO_HOST_LIST_INPUT } from '../../host-screen/catalog/host-list-queries'
+import { hostQueryKey } from '../../query/host-query-key'
+import {
+  hostQueryPersistenceOf,
+  type HostQueryPersist
+} from '../../query/host-query-persistence'
+import {
+  keptBotsFenceVersion,
+  keptBotsRevoked,
+  subscribeKeptBotsFence
+} from '../../bots/hosts/kept-server-bot-listings'
 import { useDirectPairingInstallations } from '../../host-descriptors/direct-pairing-installations'
 import { useKeptByKey } from '../../hooks/use-kept-by-key'
 import { hostObserverOptions } from '../../query/host-query'
@@ -62,6 +73,8 @@ export function useHomeBots(args: {
 }) {
   const { homeHosts, hosts, hostStates, unreachableHosts, worktreeInfo, now, subscribed } = args
   const t = useMobileTranslation()
+  const queryClient = useQueryClient()
+  const revocation = useSyncExternalStore(subscribeKeptBotsFence, keptBotsFenceVersion)
   const queries = useMemo(
     () =>
       homeHosts.map((host) => ({
@@ -125,6 +138,10 @@ export function useHomeBots(args: {
     const byHost: Record<string, HomeComputerBots | undefined> = {}
     const current = new Set<string>()
     homeHosts.forEach(({ hostId, client }, at) => {
+      // The kept-bot fence already dropped this computer. Its saved home list must not stand in.
+      if (keptBotsRevoked(hostId)) {
+        return
+      }
       const read = results[at]
       byHost[hostId] = read
       if (
@@ -137,7 +154,21 @@ export function useHomeBots(args: {
       }
     })
     return { rawReads: byHost, fresh: current }
-  }, [homeHosts, results, hostStates])
+  }, [homeHosts, results, hostStates, revocation])
+  useEffect(() => {
+    for (const { hostId } of homeHosts) {
+      if (!keptBotsRevoked(hostId) || !homeBotsQuery.persist) {
+        continue
+      }
+      const key = hostQueryKey(hostId, homeBotsQuery.family, HOST_LIST_TARGET, NO_HOST_LIST_INPUT)
+      hostQueryPersistenceOf(queryClient, hostId)?.evict(
+        key,
+        // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: evict only removes the stored record; it does not read the data.
+        homeBotsQuery.persist as HostQueryPersist<unknown>
+      )
+      queryClient.removeQueries({ queryKey: key })
+    }
+  }, [homeHosts, queryClient, revocation])
   const hostIds = useMemo(() => hosts.map((host) => host.id), [hosts])
   const records = useSyncExternalStore(subscribeKeptHomeComputers, keptHomeComputers)
   // Each computer's device copy is read once per generation; a dropped record is read again.

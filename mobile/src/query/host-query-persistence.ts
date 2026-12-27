@@ -3,6 +3,7 @@ import {
   type PersistedQuery
 } from '@tanstack/query-persist-client-core'
 import { hashKey, type Query, type QueryClient } from '@tanstack/react-query'
+import { keptBotsRevoked } from '../bots/hosts/kept-server-bot-listings'
 import type * as z from 'zod'
 import {
   createOrcaQueryStorage,
@@ -206,10 +207,18 @@ export function createHostQueryPersistence(
         .then(() =>
           persisterFor(family, persist).retrieveQuery(queryHash, (record) => {
             try {
+              const pairedHostId = queryKey[1]
               if (
                 !stopped &&
                 guard.isCurrent() &&
-                queryClient.getQueryData(queryKey) === undefined
+                queryClient.getQueryData(queryKey) === undefined &&
+                // A revoked computer's kept bots are already fenced. Do not put its saved
+                // home list back, including a restore that was already in flight.
+                !(
+                  family === 'bots.home' &&
+                  typeof pairedHostId === 'string' &&
+                  keptBotsRevoked(pairedHostId)
+                )
               ) {
                 const { data, dataUpdatedAt } = record.state
                 settledAt.set(queryHash, dataUpdatedAt)

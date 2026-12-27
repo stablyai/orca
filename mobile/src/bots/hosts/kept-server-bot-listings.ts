@@ -61,6 +61,7 @@ const generations = new Map<string, number>()
 // Paired hosts that definitely revoked this phone: their kept bots go until it is accepted again.
 const revokedHosts = new Set<string>()
 const fenceListeners = createListenerSet()
+let fenceVersion = 0
 
 export function keptBotsGeneration(pairedHostId: string): number {
   return generations.get(pairedHostId) ?? 0
@@ -79,7 +80,13 @@ export function keptBotsUsable(pairedHostId: string, generation: number): boolea
 /** Changes when a paired host's kept bots are forgotten or revoked, for screens holding copies. */
 export const subscribeKeptBotsFence = fenceListeners.subscribe
 
+/** A number that moves with the fence, so a screen can redraw when a host is revoked. */
+export function keptBotsFenceVersion(): number {
+  return fenceVersion
+}
+
 function dropHost(pairedHostId: string): void {
+  fenceVersion += 1
   const prefix = `${pairedHostId}\n`
   for (const key of [...stored.keys(), ...pending.keys(), ...timers.keys()]) {
     if (key.startsWith(prefix)) {
