@@ -358,6 +358,24 @@ async function setup(o: PaneRestartOptions) {
   }
 }
 
+it.each([
+  ['claude', 'older', NOW - 500],
+  ['codex', 'older', NOW - 500],
+  ['claude', 'newer', NOW - 2000],
+  ['codex', 'newer', NOW - 2000]
+] as const)(
+  'blocks a refilled %s account only for a %s terminal stop',
+  async (provider, stop, at) => {
+    const h = await setup({ provider, host: 'b', spent: [], accounts: ['a'] })
+    const receipt = `renewed:${at}:v1:m:a:all:${NOW + 24 * HOUR}`
+    h.setSettings({ automaticAccountSwitchHandledCuts: { [provider]: [receipt] } })
+    await h.stop(0)
+    expect(h.noteOffHostLimit).toHaveBeenCalled()
+    const marks = h.settings().accountCooldowns?.[provider] ?? {}
+    expect('v1:m:a:all' in marks).toBe(stop === 'newer')
+  }
+)
+
 const staggerTwo = async (
   h: Awaited<ReturnType<typeof setup>>,
   gate: PromiseWithResolvers<void>
