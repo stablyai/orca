@@ -17,7 +17,10 @@ import type {
   AgentSessionTurnRetryReason
 } from '../../../../../../shared/agent-session/agent-session-wire'
 import type { NativeChatLiveLine } from '../../../../../../shared/native-chat/transcript/row-content/native-chat-live-line'
-import { nativeChatReasoningDisclosureKey } from '../../../../../../shared/native-chat/transcript/row-content/native-chat-reasoning-row'
+import {
+  nativeChatReasoningDisclosureKey,
+  type NativeChatLiveReasoning
+} from '../../../../../../shared/native-chat/transcript/row-content/native-chat-reasoning-row'
 import { NativeChatCompactionRow } from '../notices/NativeChatCompactionRow'
 import { describeNativeChatRetryStatus } from '../../../../../../shared/native-chat/transcript/turns/native-chat-retry-status'
 import {
@@ -202,6 +205,9 @@ function localizedRetryStatus(
   }
 }
 
+const pauseWords = ({ earlier = [], markdown }: NativeChatLiveReasoning): string =>
+  [...earlier, markdown].join('\n\n')
+
 /** Keep the clock in the turn bar; this tail shows activity or discloses open reasoning. */
 export function NativeChatTurnActivityLine({
   line,
@@ -339,7 +345,7 @@ export function NativeChatTurnActivityLine({
               <NativeChatSaveFallbackContext.Provider value={context?.savesAsRepliesGrow ?? false}>
                 <NativeChatReasoningBody
                   rowKey={disclosureKey}
-                  markdown={reasoning.markdown}
+                  markdown={open ? pauseWords(reasoning) : ''}
                   streaming
                   growing
                   savedRevision={reasoning.message.journalRevision}
