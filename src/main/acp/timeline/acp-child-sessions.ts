@@ -31,6 +31,23 @@ const textKey = (item: ProviderTimelineTextItem): string => ('id' in item ? item
 
 const sessionSchema = lazyZodSchema(() => z.object({ sessionId: z.string() }))
 
+function scopeAnnouncedChildUpdate(
+  childId: string,
+  update: SessionNotification['update']
+): SessionNotification['update'] {
+  if (update.sessionUpdate === 'tool_call' || update.sessionUpdate === 'tool_call_update') {
+    return { ...update, toolCallId: `${childId}:${update.toolCallId}` }
+  }
+  if (
+    (update.sessionUpdate === 'agent_message_chunk' ||
+      update.sessionUpdate === 'agent_thought_chunk') &&
+    update.messageId
+  ) {
+    return { ...update, messageId: `${childId}:${update.messageId}` }
+  }
+  return update
+}
+
 export class AcpChildSessions {
   /** ACP has no message end; a child's text closes at the next message on its channel, or when it ends. */
   private readonly openText = new Map<string, ProviderTimelineTextItem>()
@@ -112,81 +129,109 @@ export class AcpChildSessions {
   ): ProviderTimelineEvent[] | undefined {
     const subagentUpdate = parseAcpSubagentUpdate(method, params)
     if (subagentUpdate) {
-      if (loading || subagentUpdate.replay) {
-        return []
-      }
-      const { outerSessionId, childSessionId, label, state, error, tool } = subagentUpdate
-      if (childSessionId === this.rootSessionId || childSessionId === outerSessionId) {
-        return []
-      }
-      const parentAgentId =
-        outerSessionId === this.rootSessionId
-          ? undefined
-          : this.subagents.has(outerSessionId)
-            ? outerSessionId
-            : null
-      // Never guess parentage for an unannounced parent session (RFD #1992).
-      if (parentAgentId === null) {
-        return []
-      }
-      this.acpAnnounced.set(childSessionId, parentAgentId)
-      const restarted = state === 'working' && this.subagents.isEnded(childSessionId)
-      const events = this.report(
-        {
-          rootSessionId: this.rootSessionId,
-          agentId: childSessionId,
-          ...(parentAgentId ? { parentAgentId } : {}),
-          ...(label ? { label } : {}),
-          ...(state ? { state } : {}),
-          ...(restarted ? { started: true as const } : {}),
-          ...(error ? { error } : {})
-        },
-        turn,
-        at
-      )
-      if (tool && (!state || acpSubagentOutcome(state) === undefined)) {
-        this.subagents.toolCalled(
-          childSessionId,
-          tool.callKey,
-          { name: tool.name, input: undefined },
-          at
-        )
-      }
-      return events
+      return this.handleSubagentUpdate(subagentUpdate, loading, turn, at)
     }
     const session = sessionSchema.safeParse(params)
     if (session.success && session.data.sessionId !== this.rootSessionId) {
-      const id = session.data.sessionId
-      const child = acpNotificationEnvelopeSchema.safeParse(params)
-      if (loading || !this.subagents.has(id) || !child.success || child.data._meta?.isReplay) {
-        return []
-      }
-      if (this.acpAnnounced.has(id)) {
-        const parsed = readAcpSessionEvent(params)
-        if (parsed?.kind === 'known') {
-          const parentAgentId = this.acpAnnounced.get(id)
-          return this.frame(
-            { ...parsed.notification, sessionId: this.rootSessionId },
-            {
-              agentId: id,
-              producerKind: 'agent',
-              ...(parentAgentId ? { parentAgentId } : {})
-            },
-            at
-          )
-        }
-      }
-      // A child that notifies on its own session supplies only its outcome.
-      const state = this.dialect.subagentSessionEnd?.(method, params)
-      if (state) {
-        this.activeCalls.clearChild(id)
-      }
-      return state ? this.subagents.reconcile(id, state, this.rootSessionId, at) : []
+      return this.handleChildSessionNotification(
+        method,
+        params,
+        session.data.sessionId,
+        loading,
+        at
+      )
     }
     if (extension?.disposition !== 'map' || !extension.child) {
       return undefined
     }
     return extension.replay || loading ? [] : this.report(extension.child, turn, at)
+  }
+
+  private handleSubagentUpdate(
+    subagentUpdate: NonNullable<ReturnType<typeof parseAcpSubagentUpdate>>,
+    loading: boolean,
+    turn: string | undefined,
+    at: number
+  ): ProviderTimelineEvent[] {
+    if (loading || subagentUpdate.replay) {
+      return []
+    }
+    const { outerSessionId, childSessionId, label, state, error, tool } = subagentUpdate
+    if (childSessionId === this.rootSessionId || childSessionId === outerSessionId) {
+      return []
+    }
+    const parentAgentId =
+      outerSessionId === this.rootSessionId
+        ? undefined
+        : this.subagents.has(outerSessionId)
+          ? outerSessionId
+          : null
+    // Never guess parentage for an unannounced parent session (RFD #1992).
+    if (parentAgentId === null) {
+      return []
+    }
+    this.acpAnnounced.set(childSessionId, parentAgentId)
+    const restarted = state === 'working' && this.subagents.isEnded(childSessionId)
+    const events = this.report(
+      {
+        rootSessionId: this.rootSessionId,
+        agentId: childSessionId,
+        ...(parentAgentId ? { parentAgentId } : {}),
+        ...(label ? { label } : {}),
+        ...(state ? { state } : {}),
+        ...(restarted ? { started: true as const } : {}),
+        ...(error ? { error } : {})
+      },
+      turn,
+      at
+    )
+    if (tool && (!state || acpSubagentOutcome(state) === undefined)) {
+      this.subagents.toolCalled(
+        childSessionId,
+        tool.callKey,
+        { name: tool.name, input: undefined },
+        at
+      )
+    }
+    return events
+  }
+
+  private handleChildSessionNotification(
+    method: string,
+    params: unknown,
+    id: string,
+    loading: boolean,
+    at: number
+  ): ProviderTimelineEvent[] {
+    const child = acpNotificationEnvelopeSchema.safeParse(params)
+    if (loading || !this.subagents.has(id) || !child.success || child.data._meta?.isReplay) {
+      return []
+    }
+    if (this.acpAnnounced.has(id)) {
+      const parsed = readAcpSessionEvent(params)
+      if (parsed?.kind === 'known') {
+        const parentAgentId = this.acpAnnounced.get(id)
+        return this.frame(
+          {
+            ...parsed.notification,
+            sessionId: this.rootSessionId,
+            update: scopeAnnouncedChildUpdate(id, parsed.notification.update)
+          },
+          {
+            agentId: id,
+            producerKind: 'agent',
+            ...(parentAgentId ? { parentAgentId } : {})
+          },
+          at
+        )
+      }
+    }
+    // A child that notifies on its own session supplies only its outcome.
+    const state = this.dialect.subagentSessionEnd?.(method, params)
+    if (state) {
+      this.activeCalls.clearChild(id)
+    }
+    return state ? this.subagents.reconcile(id, state, this.rootSessionId, at) : []
   }
 
   private report(
@@ -207,13 +252,13 @@ export class AcpChildSessions {
       child.state === 'completed' && latest?.final
         ? sliceAtCodeUnitLimit(latest.text, AGENT_CHILD_WORK_LAST_MESSAGE_MAX_LENGTH)
         : undefined
-    // Plain frames for a known child carry no lifecycle or metadata, so they publish no evidence.
+    // Plain frames for a known child carry no lifecycle, so they publish no evidence.
     const events =
       child.updateOnly ||
       (known &&
         child.state === undefined &&
         child.tokens === undefined &&
-        child.label === undefined)
+        (child.update !== undefined || child.label === undefined))
         ? []
         : subagents.translate(
             [

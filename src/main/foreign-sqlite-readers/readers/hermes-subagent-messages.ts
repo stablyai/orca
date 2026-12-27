@@ -11,7 +11,8 @@ import type {
 
 const MAX_MESSAGES_PER_CHILD = 64
 const MESSAGE_TEXT_LIMIT = 16 * 1024
-const TOOL_CALLS_JSON_LIMIT = 64 * 1024
+const TOOL_CALLS_SQL_LIMIT = 2 * 1024 * 1024
+const TOOL_INPUT_LIMIT = 8 * 1024
 const FALLBACK_LABEL_LIMIT = 120
 const CONTENT_JSON_PREFIX = '\u0000json:'
 
@@ -19,6 +20,7 @@ const MULTIMODAL_CHECK = `substr(CAST(m.content AS BLOB), 1, 6) = x'006a736f6e3a
 const MULTIMODAL_PARTS = 'CAST(substr(CAST(m.content AS BLOB), 7) AS TEXT)'
 const MULTIMODAL_STRIPPED = `char(0) || 'json:' || (SELECT json_group_array(CASE WHEN p.type = 'object' AND json_extract(p.value, '$.type') = 'image_url' THEN json_object('type', 'image_url') ELSE p.value END) FROM json_each(${MULTIMODAL_PARTS}) p)`
 const MULTIMODAL_ARRAY = `CASE WHEN ${MULTIMODAL_CHECK} AND json_valid(${MULTIMODAL_PARTS}) THEN json_type(${MULTIMODAL_PARTS}) = 'array' ELSE 0 END`
+const SQL_TOOL_ERROR = `CASE WHEN m.role = 'tool' AND json_valid(m.content) AND json_type(m.content) = 'object' AND (json_extract(m.content, '$.success') = 0 OR (json_type(json_extract(m.content, '$.error')) = 'text' AND length(json_extract(m.content, '$.error')) > 0)) THEN 1 ELSE 0 END`
 
 type ChildMessageRow = {
   id: number
@@ -27,6 +29,7 @@ type ChildMessageRow = {
   content: string | null
   tool_calls: string | null
   tool_call_id: string | null
+  tool_error: number
   reasoning: string | null
 }
 
@@ -62,6 +65,50 @@ function extractText(content: unknown): string {
   return parts.join('\n')
 }
 
+function boundToolInput(rawArgs: unknown): unknown {
+  if (typeof rawArgs === 'string') {
+    if (rawArgs.length <= TOOL_INPUT_LIMIT) {
+      return parseJsonObject(rawArgs) ?? rawArgs
+    }
+    const parsed = parseJsonObject(rawArgs)
+    if (!parsed) {
+      return sliceAtCodeUnitLimit(rawArgs, TOOL_INPUT_LIMIT)
+    }
+    return boundObjectValues(parsed)
+  }
+  const record = asRecord(rawArgs)
+  return record ? boundObjectValues(record) : rawArgs
+}
+
+function boundObjectValues(record: Record<string, unknown>): Record<string, unknown> {
+  const out: Record<string, unknown> = {}
+  let budget = TOOL_INPUT_LIMIT
+  for (const [key, value] of Object.entries(record)) {
+    if (budget <= 0) {
+      break
+    }
+    if (typeof value === 'string') {
+      const clipped = sliceAtCodeUnitLimit(value, Math.min(budget, 2048))
+      out[key] = clipped
+      budget -= clipped.length
+    } else if (typeof value === 'number' || typeof value === 'boolean' || value === null) {
+      out[key] = value
+      budget -= 16
+    } else {
+      const serialized = JSON.stringify(value) ?? ''
+      if (serialized.length <= Math.min(budget, 1024)) {
+        out[key] = value
+        budget -= serialized.length
+      } else {
+        const clipped = sliceAtCodeUnitLimit(serialized, Math.min(budget, 1024))
+        out[key] = clipped
+        budget -= clipped.length
+      }
+    }
+  }
+  return out
+}
+
 function parseToolCalls(raw: string | null, rowId: number): HermesSubagentToolCallDelta[] {
   if (!raw) {
     return []
@@ -84,11 +131,7 @@ function parseToolCalls(raw: string | null, rowId: number): HermesSubagentToolCa
     }
     const id =
       typeof record?.id === 'string' && record.id ? record.id : `hermes-call-${rowId}-${index}`
-    const input =
-      typeof fn.arguments === 'string'
-        ? (parseJsonObject(fn.arguments) ?? fn.arguments)
-        : fn.arguments
-    calls.push({ id, name: fn.name, input })
+    calls.push({ id, name: fn.name, input: boundToolInput(fn.arguments) })
   })
   return calls
 }
@@ -112,7 +155,7 @@ function messageSelectSql(schema: HermesSchema): string {
       ? `COALESCE(${reasoningCols.join(', ')})`
       : (reasoningCols[0] ?? 'NULL')
   const toolCallsCol = has('tool_calls')
-    ? `CASE WHEN length(CAST(m.tool_calls AS BLOB)) <= ${TOOL_CALLS_JSON_LIMIT} THEN m.tool_calls ELSE NULL END AS tool_calls`
+    ? `CASE WHEN length(CAST(m.tool_calls AS BLOB)) <= ${TOOL_CALLS_SQL_LIMIT} THEN m.tool_calls ELSE NULL END AS tool_calls`
     : 'NULL AS tool_calls'
   return [
     'm.id',
@@ -121,6 +164,7 @@ function messageSelectSql(schema: HermesSchema): string {
     `CASE WHEN ${MULTIMODAL_ARRAY} THEN ${MULTIMODAL_STRIPPED} ELSE substr(m.content, 1, ${MESSAGE_TEXT_LIMIT}) END AS content`,
     toolCallsCol,
     has('tool_call_id') ? 'm.tool_call_id' : 'NULL AS tool_call_id',
+    `${SQL_TOOL_ERROR} AS tool_error`,
     reasoningCols.length > 0
       ? `substr(${reasoning}, 1, ${MESSAGE_TEXT_LIMIT}) AS reasoning`
       : 'NULL AS reasoning'
@@ -165,10 +209,15 @@ export function prepareHermesChildMessageQuery(
   schema: HermesSchema
 ): SqliteStatement {
   const select = messageSelectSql(schema)
-  const activeFilter = schema.messages.has('active') ? 'AND m.active = 1' : ''
+  // Retain compacted archived entries (active=0, compacted=1); only active=0, compacted=0 are removed.
+  const visibilityFilter = schema.messages.has('active')
+    ? schema.messages.has('compacted')
+      ? 'AND (m.active = 1 OR m.compacted = 1)'
+      : 'AND m.active = 1'
+    : ''
   return db.prepare(
     `SELECT ${select} FROM messages m
-     WHERE m.session_id = ? AND m.id > ? AND m.role IN ('user', 'assistant', 'tool') ${activeFilter}
+     WHERE m.session_id = ? AND m.id > ? AND m.role IN ('user', 'assistant', 'tool') ${visibilityFilter}
      ORDER BY m.id ASC LIMIT ?`
   )
 }
@@ -223,13 +272,14 @@ export function readHermesChildMessages(
         continue
       }
       if (role === 'tool') {
+        const isError = row.tool_error === 1 || looksLikeToolError(text)
         messages.push({
           id: row.id,
           segmentId,
           role,
           ...(text ? { text } : {}),
           ...(row.tool_call_id ? { toolCallId: row.tool_call_id } : {}),
-          ...(looksLikeToolError(text) ? { toolError: true } : {})
+          ...(isError ? { toolError: true } : {})
         })
         continue
       }

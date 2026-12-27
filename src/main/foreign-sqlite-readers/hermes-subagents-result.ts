@@ -26,6 +26,7 @@ export type HermesSubagentSnapshot = {
   id: string
   parentId?: string
   segmentIds: string[]
+  startedAt: number
   state: NativeChatSubagentState
   label?: string
   error?: string
@@ -48,6 +49,8 @@ export type HermesSubagentsQuery = {
   skipTerminalIds?: readonly string[]
   /** On initial attach seed, skip reading message bodies for already-terminal subagents. */
   seed?: boolean
+  /** Epoch seconds when the observer attached; terminal children started at/after this are not historical. */
+  seedBeforeSec?: number
 }
 
 function parseSubagentState(value: unknown): NativeChatSubagentState | undefined {
@@ -121,6 +124,8 @@ function parseChild(value: unknown): HermesSubagentSnapshot | null {
     typeof value.id !== 'string' ||
     !value.id ||
     !state ||
+    typeof value.startedAt !== 'number' ||
+    !Number.isFinite(value.startedAt) ||
     typeof value.tokens !== 'number' ||
     !Number.isFinite(value.tokens) ||
     typeof value.hasMoreMessages !== 'boolean' ||
@@ -156,6 +161,7 @@ function parseChild(value: unknown): HermesSubagentSnapshot | null {
     id: value.id,
     ...(typeof value.parentId === 'string' && value.parentId ? { parentId: value.parentId } : {}),
     segmentIds,
+    startedAt: value.startedAt,
     state,
     ...(typeof value.label === 'string' && value.label ? { label: value.label } : {}),
     ...(typeof value.error === 'string' && value.error ? { error: value.error } : {}),

@@ -125,7 +125,7 @@ describe('ACP RFD #1992 subagent_update support', () => {
     expect(childEvents).toEqual([
       {
         type: 'text.delta',
-        item: { id: 'message:["m-1","assistant"]' },
+        item: { id: 'message:["child-1:m-1","assistant"]' },
         channel: 'assistant',
         text: 'Auth audit clean.',
         join: { thread: 'root-1', scope: { kind: 'thread' } },

@@ -86,6 +86,7 @@ class HermesChildSessionObserver implements AcpChildSessionObserver {
   private readonly idleStaleCutoffMs: number
   private readonly env: Readonly<Record<string, string>>
   private readonly explicitDbPath?: string
+  private readonly attachedAtSec: number
   private readonly roster: HermesChildRoster
   private readonly openDelegateCalls = new Set<string>()
   private readonly pendingEmits: Record<string, unknown>[] = []
@@ -128,6 +129,7 @@ class HermesChildSessionObserver implements AcpChildSessionObserver {
     this.idleStaleCutoffMs = options.idleStaleCutoffMs ?? IDLE_STALE_CUTOFF_MS
     this.env = input.launch.env
     this.explicitDbPath = options.dbPath
+    this.attachedAtSec = Math.floor(this.now() / 1000)
     this.roster = new HermesChildRoster(this.providerSessionId, (payload) => this.enqueue(payload))
     if (this.needsSeed) {
       this.seedPromise = this.seed()
@@ -393,7 +395,8 @@ class HermesChildSessionObserver implements AcpChildSessionObserver {
         dbPath,
         parentSessionId: this.providerSessionId,
         messageCursors: {},
-        seed: true
+        seed: true,
+        seedBeforeSec: this.attachedAtSec
       })
       if (this.disposed || this.nativeSubagentsActive) {
         return
@@ -405,10 +408,10 @@ class HermesChildSessionObserver implements AcpChildSessionObserver {
       if (result.status !== 'ok') {
         return
       }
-      const suppressHistorical = !this.liveDelegateSeen
       let hasRunning = false
       for (const child of result.children) {
-        this.roster.applySnapshot(child, suppressHistorical)
+        const isHistorical = !this.liveDelegateSeen && child.startedAt < this.attachedAtSec
+        this.roster.applySnapshot(child, isHistorical)
         if (!isTerminalHermesChildState(child.state)) {
           hasRunning = true
         }
@@ -453,7 +456,7 @@ class HermesChildSessionObserver implements AcpChildSessionObserver {
           parentSessionId: this.providerSessionId,
           messageCursors: { ...this.roster.messageCursors },
           skipTerminalIds: this.roster.drainedTerminalIds(),
-          ...(seedPass ? { seed: true } : {})
+          ...(seedPass ? { seed: true, seedBeforeSec: this.attachedAtSec } : {})
         })
         if (this.disposed || this.nativeSubagentsActive) {
           return
@@ -479,7 +482,8 @@ class HermesChildSessionObserver implements AcpChildSessionObserver {
         const presentIds = new Set<string>()
         for (const child of result.children) {
           presentIds.add(child.id)
-          if (this.roster.applySnapshot(child, seedPass)) {
+          const isHistorical = seedPass && child.startedAt < this.attachedAtSec
+          if (this.roster.applySnapshot(child, isHistorical)) {
             changed = true
           }
         }

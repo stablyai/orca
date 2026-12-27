@@ -165,8 +165,12 @@ function collectSubagents(
   rootSessionIds: ReadonlySet<string>
 ): LogicalChild[] {
   const select = selectColumns(schema)
+  // Prioritize live children first, then newest completed children, so old history never crowds out active work.
+  const endedOrder = schema.sessions.has('ended_at')
+    ? 'CASE WHEN ended_at IS NULL THEN 0 ELSE 1 END ASC, '
+    : ''
   const byParent = db.prepare(
-    `SELECT ${select} FROM sessions WHERE parent_session_id = ? ORDER BY started_at ASC, id ASC`
+    `SELECT ${select} FROM sessions WHERE parent_session_id = ? ORDER BY ${endedOrder}started_at DESC, id DESC`
   )
   const children: LogicalChild[] = []
   const byLogicalId = new Map<string, LogicalChild>()
@@ -249,6 +253,7 @@ function collectSubagents(
       child.segments.sort(compareSegments)
     }
   }
+  children.sort((left, right) => compareSegments(left.segments[0]!, right.segments[0]!))
   return children
 }
 
@@ -437,12 +442,17 @@ export function readHermesSubagents(query: HermesSubagentsQuery): HermesSubagent
 
     const snapshots: HermesSubagentSnapshot[] = logicalChildren.map((child) => {
       const tip = child.segments.at(-1)!
+      const startedAt = child.segments[0]!.started_at
       const segmentIds = child.segments.map((seg) => seg.id)
       const resumable = child.subagentId ? resumableById.get(child.subagentId) : undefined
       const resumableDoc = resumable?.record_json ? parseJsonObject(resumable.record_json) : null
       const delegation = child.subagentId ? delegationById.get(child.subagentId) : undefined
       const { state, error } = resolveChildState(tip, resumable, resumableDoc, delegation)
       const isTerminal = state !== 'working' && state !== 'idle'
+      const isHistoricalOnSeed =
+        query.seed === true &&
+        isTerminal &&
+        (query.seedBeforeSec === undefined || startedAt < query.seedBeforeSec)
       const emptyMessages: HermesSubagentMessageDelta[] = []
       let drained: {
         messages: HermesSubagentMessageDelta[]
@@ -450,7 +460,7 @@ export function readHermesSubagents(query: HermesSubagentsQuery): HermesSubagent
         hasMoreMessages: boolean
         firstUserText?: string
       }
-      if (isTerminal && query.seed === true) {
+      if (isHistoricalOnSeed) {
         drained = {
           messages: emptyMessages,
           nextCursors: readMaxMessageCursors(maxCursorStmt, segmentIds),
@@ -472,6 +482,7 @@ export function readHermesSubagents(query: HermesSubagentsQuery): HermesSubagent
         id: child.id,
         ...(child.parentId ? { parentId: child.parentId } : {}),
         segmentIds,
+        startedAt,
         state,
         ...(label ? { label } : {}),
         ...(error ? { error } : {}),
