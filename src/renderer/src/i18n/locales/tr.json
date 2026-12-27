@@ -27184,7 +27184,8 @@
         "adoptedTitle": "Çalışan terminal hizmeti yeniden başlatılsın mı?",
         "adoptedDescription": "Orca mevcut bir terminal hizmetine bağlandı. Hizmeti yeniden başlatmak, açık sekmesi olmayanlar da dahil olmak üzere bu hizmete bağlı tüm terminalleri ve ajanları sonlandırır. Kaydedilmemiş çalışmalar kaybolur.",
         "killAllSessionsDescription": "Açık sekmesi olmayanlar dahil her terminal oturumunu ve ajanlarını sonlandırır. Kaydedilmemiş çalışmalar kaybolur.",
-        "someSessionsUnchecked": "Bazı oturumlar kontrol edilemedi."
+        "someSessionsUnchecked": "Bazı oturumlar kontrol edilemedi.",
+        "restartDescription": "Yeniden başlatmak, açık terminallerinizde çalışan her şeyi (ajanlar dahil) sonlandırır. Kaydedilmemiş çalışmalar kaybolur. Uzak ana bilgisayarlardaki terminaller etkilenmez."
       }
     },
     "sidebar": {
@@ -28434,6 +28435,12 @@
       "runHere": "Geçerli terminalde hemen çalıştır.",
       "insertHere": "Geçerli terminale ekle ve Enter tuşuna basılmasını bekle.",
       "newTabRun": "Sekme çubuğu bu komutu her zaman yeni bir terminalde çalıştırır."
+    },
+    "unkeptTerminalsBanner": {
+      "title": "Orca kapanınca yeni terminaller de sonlanır.",
+      "body": "Bu bilgisayardaki terminal hizmeti bunları çalışır durumda tutamıyor. Düzeltmek için hizmeti yeniden başlatın. Yeniden başlatmak açık terminallerinizi ve ajanlarınızı da sonlandırır.",
+      "restart": "Hizmeti yeniden başlat",
+      "dismiss": "Kapat"
     }
   },
   "fileExplorer": {
