@@ -2595,7 +2595,6 @@
       "src/renderer/src/components/sidebar/worktree-list/drag/project-group-header-drag-commit.performance.test.ts": 79,
       "src/renderer/src/components/sidebar/worktree-list/listing/new-external-worktrees-inbox-rollback.test.ts": 672,
       "src/renderer/src/components/status-bar/accounts/codex-switcher-open-submenu.performance.test.tsx": 23493,
-      "src/renderer/src/components/status-bar/accounts/use-claude-reset-action.test.tsx": 698,
       "src/renderer/src/components/status-bar/accounts/use-codex-reset-action.test.tsx": 1432,
       "src/renderer/src/components/status-bar/host-connections/runtime-host-resources.test.ts": 42,
       "src/renderer/src/components/status-bar/resources/popover/resource-owner-split.test.ts": 34,

@@ -10,7 +10,7 @@ import type { PageInputSession } from './external-chromium-page-input'
 
 // The helper shares its route definitions across tabs. Only roll back this enable's additions.
 export class ExternalChromiumIntercepts {
-  private readonly installed = new InstalledRoutes()
+  private readonly installed = new InstalledRoutes('all-tabs')
   private readonly pending = new Set<string>()
   // Rule definitions are shared, but the helper activates interception on the current target.
   private last?: { targetId: string; patterns: Set<string> }
