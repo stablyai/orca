@@ -1,5 +1,5 @@
 /**
- * The window's slept-pane bindings for an automatic move (D3a): only the window knows them, and a
+ * The window's slept-pane bindings for an automatic move: only the window knows them, and a
  * move without them misses those panes' history. Main asks; the window answers by request id.
  */
 import { randomUUID } from 'node:crypto'

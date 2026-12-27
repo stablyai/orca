@@ -21,13 +21,14 @@ import { useForceReconnect } from '../../transport/connection/host-client-hooks'
 import { connectionRetryAction } from '../../transport/connection/connection-retry-action'
 import { useMobileTranslation, useMobileUiLocale } from '../../i18n/use-mobile-translation'
 import { useThemedStyles } from '../../theme/themed-styles'
-import { MOBILE_BRIDGE_MAX_FRAME_BYTES } from '../../../../src/shared/mobile-bridge/mobile-bridge-frame-bytes'
 import { useMobileCopyFeedback } from '../../platform/clipboard/use-mobile-copy-feedback'
 import { triggerError } from '../../platform/haptics/haptics'
 import { chatTextAttachmentName } from '../../../../src/shared/native-chat/attachments/native-chat-text-attachment-references'
 import { createAttachmentTextPreviewHook } from '../../../../src/shared/attachment-text/use-attachment-text-preview'
 import type { AttachmentTextRead } from '../../../../src/shared/attachment-text/attachment-text-source'
 import { useMobileMarkdownFileLinkOpener } from '../markdown/use-mobile-markdown-file-link-opener'
+import { useMobileMarkdownPreviewLinks } from '../markdown/mobile-markdown-preview-file-links'
+import { MobileMarkdownLinksContext } from '../../components/markdown/links/mobile-markdown-links-context'
 import { formatPreviewByteLength } from '../preview/mobile-file-preview-response'
 import { MobileFilePreviewSourceText } from '../preview/MobileFilePreviewSourceText'
 import { MobileHtmlPreview } from '../preview/documents/MobileHtmlPreview'
@@ -40,7 +41,10 @@ import { filePreviewStylesSheet } from '../preview/mobile-file-preview-styles'
 import { spacing } from '../../theme/mobile-theme'
 import type { MobileFilePreviewRouteParams } from '../preview/mobile-file-preview-route'
 import { AttachmentTextScrollView } from './AttachmentTextScrollView'
-import { formatAttachmentPreviewError } from './MobileChatAttachmentPreview'
+import {
+  exceedsAttachmentClipboardFrame,
+  formatAttachmentPreviewError
+} from './MobileChatAttachmentPreview'
 import { useRetryOnReadyResource } from '../preview/use-mobile-file-preview-load'
 import {
   TEXT_ATTACHMENT_HOST_UPDATE_ERROR,
@@ -164,6 +168,12 @@ export function MobileChatAttachmentDocumentPreview({
     pushPreviewRoute: router.push,
     onOpenFailed: showToast
   })
+  const markdownLinks = useMobileMarkdownPreviewLinks(
+    client,
+    linkParams,
+    clientState === 'connected',
+    state.status === 'ready' ? state.content : ''
+  )
   const retry = useCallback(() => setAttempt((count) => count + 1), [])
   const forceReconnect = useForceReconnect()
   const reconnect = useMemo(
@@ -187,10 +197,7 @@ export function MobileChatAttachmentDocumentPreview({
     if (state.status !== 'ready' || state.truncated || state.content.length === 0) {
       return
     }
-    if (
-      new TextEncoder().encode(JSON.stringify({ value: state.content })).length + 4096 >
-      MOBILE_BRIDGE_MAX_FRAME_BYTES
-    ) {
+    if (exceedsAttachmentClipboardFrame(state.content)) {
       triggerError()
       showToast(
         t(
@@ -279,11 +286,14 @@ export function MobileChatAttachmentDocumentPreview({
             )}
           </Text>
         ) : null}
-        <MobileMarkdown
-          content={withFrontMatterAsCode(state.content)}
-          textScale={MOBILE_MARKDOWN_DOCUMENT_SCALE}
-          onOpenFile={openFile}
-        />
+        <MobileMarkdownLinksContext value={markdownLinks}>
+          <MobileMarkdown
+            content={withFrontMatterAsCode(state.content)}
+            textScale={MOBILE_MARKDOWN_DOCUMENT_SCALE}
+            onOpenFile={openFile}
+            authoredFileLinksOnly={params.confined === '1'}
+          />
+        </MobileMarkdownLinksContext>
       </ScrollView>
     )
   }

@@ -10,12 +10,15 @@ import type {
   ConnectorConversation,
   ConnectorTurnFor
 } from '../../shared/connectors/connector-cloud-contract'
+import type { ConnectorSource } from '../../shared/connectors/external-conversation-link'
 import type { ConnectorResult } from './connector-cloud-request'
 import type { ConnectorTransport } from './connector-machine'
 import { postWithRetries } from './connector-replies'
 
 export type ConnectorActionRequest = {
   botId: string
+  /** Sent only to a cloud advertising `actions.source`, scoping resolution strictly to this app. */
+  source?: ConnectorSource
   verb: ConnectorActionVerb
   ref?: string
   args: ConnectorActionArgs

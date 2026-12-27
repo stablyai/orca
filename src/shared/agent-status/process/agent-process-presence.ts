@@ -6,7 +6,7 @@ export type AgentProcessIdentity = {
   pid: number
   platform: 'darwin' | 'linux' | 'win32'
   startTime: string
-  /** Linux PID namespace (`pid:[inode]`) where `pid` was captured, when known. */
+  /** Linux PID namespace (`pid:[inode]`) the hook reported `pid` from; never recorded. */
   pidNamespace?: string
 }
 
@@ -61,16 +61,9 @@ export function readAgentProcessIdentity(value: unknown): AgentProcessIdentity |
     return undefined
   }
   const pidNamespace = 'pidNamespace' in value ? value.pidNamespace : undefined
-  if (
-    pidNamespace !== undefined &&
-    (platform !== 'linux' ||
-      typeof pidNamespace !== 'string' ||
-      pidNamespace.length > 64 ||
-      !/^pid:\[\d+\]$/.test(pidNamespace))
-  ) {
-    return undefined
-  }
-  return pidNamespace ? { pid, platform, startTime, pidNamespace } : { pid, platform, startTime }
+  return typeof pidNamespace === 'string' && /^pid:\[\d{1,20}\]$/.test(pidNamespace)
+    ? { pid, platform, startTime, pidNamespace }
+    : { pid, platform, startTime }
 }
 
 // Only installed Claude and Antigravity commands capture the agent process before the managed shell.
@@ -137,16 +130,7 @@ export function readAgentPaneRootBinding(value: unknown): string | undefined {
 }
 
 export function isSameAgentProcess(a: AgentProcessIdentity, b: AgentProcessIdentity): boolean {
-  return (
-    a.pid === b.pid &&
-    a.platform === b.platform &&
-    a.startTime === b.startTime &&
-    // An identity recorded before hooks reported their PID namespace has none; treat that as
-    // unknown so the same live process keeps matching after a managed-hook refresh.
-    (a.pidNamespace === undefined ||
-      b.pidNamespace === undefined ||
-      a.pidNamespace === b.pidNamespace)
-  )
+  return a.pid === b.pid && a.platform === b.platform && a.startTime === b.startTime
 }
 
 /** A hook without a process identity can only be told apart from the owner by its provider. */

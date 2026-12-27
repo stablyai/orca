@@ -5,9 +5,12 @@ import { getLocalProjectWorktreeGitOptions } from '../../../workspaces/execution
 import { runAsWslUserAct, wslDistrosForPath } from '../../../wsl/filesystem/wsl-unc-access-gate'
 import { refreshWslMappedDriveForUserAct } from '../../../wsl/filesystem/wsl-mapped-drive-share'
 import { listDetectedWorktreesForCapturedRepo } from './detected-provider-listing'
-import { findExactRepoOwner, isCapturedRepoCurrent } from './worktree-host-ownership'
+import {
+  findExactRepoOwner,
+  isCapturedRepoCurrent
+} from '../../../workspaces/catalog/worktree-host-ownership'
 
-/** A clicked Retry is a user act (E9): the scan may start the repo's stopped distro. Callers re-list after. */
+/** A clicked Retry is a user act: the scan may start the repo's stopped distro. Callers re-list after. */
 export async function scanWorktreesStartingWslDistro(store: Store, repoId: string): Promise<void> {
   const repo = findExactRepoOwner(store, repoId)
   if (!repo || isFolderRepo(repo) || getRepoDialableSshTargetId(repo)) {

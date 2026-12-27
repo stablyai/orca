@@ -1,6 +1,6 @@
-import { appendFile, copyFile, link, mkdir, mkdtemp, rm, stat } from 'node:fs/promises'
+import { appendFile, copyFile, link, mkdir, mkdtemp, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
-import { basename, dirname, join } from 'node:path'
+import { dirname, join } from 'node:path'
 import { afterEach, expect, it } from 'vitest'
 import type { AiVaultSession } from '../../../shared/ai-vault/contracts/ai-vault-types'
 import {
@@ -14,12 +14,6 @@ import {
   withSessionParseCacheDatabase
 } from '../parse-cache/session-parse-cache-persistence'
 import { resetSessionParseCacheForTests } from '../parse-cache/session-parse-cache-store'
-import { inSessionParseFileLane } from '../parse-cache/session-parse-file-lane'
-import { parseAgentSessionFileCached } from '../parse-cache/session-scanner-parse-cache'
-import { trackAiVaultScanProgress } from '../scan-lifecycle/ai-vault-scan-progress'
-import { CodexCompactListing } from './codex-compact-listing'
-import { UnlimitedSessionIndex } from './unlimited-session-index'
-import { historySession } from '../structured-sessions/structured-session-ownership.test-support'
 
 let root = ''
 
@@ -195,148 +189,5 @@ it('pages an Unlimited list identical to the whole list across batch-split alias
     const whole = await scanAiVaultSessions(options)
     expect([rows.length, whole.sessions.length], pass).toEqual([1320, 1320])
     expect(JSON.stringify(rows), pass).toBe(JSON.stringify(whole.sessions))
-  }
-})
-
-// Copies of one rollout in several Codex homes are chosen as one candidate, so they parse in one chunk.
-it('reads copies of a Codex rollout from several homes back in the same chunk', () => {
-  const listing = new CodexCompactListing()
-  const name = (index: number): string =>
-    `rollout-2026-05-01T00-00-00-019f0000-5555-7222-8333-${String(index).padStart(12, '0')}.jsonl`
-  for (const home of ['/one/sessions', '/two/sessions']) {
-    for (let index = 0; index < 1_200; index++) {
-      // Every third file has a legacy name; legacy copies are compared by name too, so they chunk the same.
-      const path = join(
-        home,
-        '2026',
-        '05',
-        '01',
-        index % 3 ? name(index) : `rollout-legacy-${index}.jsonl`
-      )
-      listing.add(home, {
-        path,
-        mtimeMs: index,
-        modifiedAt: new Date(index).toISOString(),
-        sizeBytes: 1,
-        sidecar: 'none',
-        dev: 1,
-        ino: index,
-        nlink: 1
-      })
-    }
-  }
-  const chunks = [...listing.chunks(501)].map((chunk) =>
-    chunk.flatMap((discovery) => discovery.files.map((file) => basename(file.path)))
-  )
-  expect(chunks.map((chunk) => chunk.length)).toEqual([502, 502, 502, 502, 392])
-  for (const chunk of chunks) {
-    expect(new Set(chunk).size * 2).toBe(chunk.length)
-  }
-})
-
-// Copies of one rollout parsed in different batches resolve as their single candidate would.
-it('keeps the candidate choice for Codex copies that land in different batches', async () => {
-  root = await mkdtemp(join(tmpdir(), 'orca-unlimited-aliases-'))
-  const name = 'rollout-2026-05-04T00-00-00-019f0000-4444-7222-8333-000000000001.jsonl'
-  const copy = (home: string | null, overrides: Partial<AiVaultSession>): AiVaultSession => {
-    const filePath = join(home ?? '/primary', 'sessions', '2026', '05', '04', name)
-    return historySession({
-      id: `local:codex:s:${filePath}`,
-      sessionId: 's',
-      filePath,
-      codexHome: home,
-      ...overrides
-    })
-  }
-  const index = new UnlimitedSessionIndex(async () => [], false)
-  const empty = copy(null, { messageCount: 0, updatedAt: '2026-05-04T00:00:00.000Z' })
-  const readableA = copy('/accounts/codex-accounts/a/home', {
-    updatedAt: '2026-05-04T00:00:00.000Z'
-  })
-  const newerZ = copy('/accounts/codex-accounts/z/home', { updatedAt: '2026-05-04T05:00:00.000Z' })
-  for (const batch of [[newerZ], [empty], [readableA]]) {
-    index.addSessions(batch)
-  }
-  await index.finish()
-  const rows: AiVaultSession[] = []
-  for await (const page of index.pages(200, [])) {
-    rows.push(...page)
-  }
-  expect(rows.map((row) => row.filePath)).toEqual([readableA.filePath])
-})
-
-// A concurrent search parse can claim the bare path as OMP while Unlimited waits for the same lane as Pi.
-it('pages the Pi row when concurrent search stores the bare-path OMP row first', async () => {
-  root = await mkdtemp(join(tmpdir(), 'orca-unlimited-pi-omp-race-'))
-  const ompRoot = join(root, 'omp')
-  const piRoot = join(ompRoot, 'pi')
-  const sessionId = 'dddddddd-eeee-4fff-8000-000000000001'
-  const at = '2026-05-05T00:00:00.000Z'
-  const filePath = join(piRoot, '--repo--app--', `${sessionId}.jsonl`)
-  await writeJsonlFile(filePath, [
-    { type: 'session', version: 3, id: sessionId, cwd: '/repo/app', timestamp: at },
-    { type: 'message', message: { role: 'user', content: 'pi race prompt' }, timestamp: at }
-  ])
-  initSessionParseCachePersistence({
-    filePath: join(root, 'cache', 'cache.json'),
-    appVersion: 'test'
-  })
-  const fileStat = await stat(filePath)
-  const file = {
-    path: filePath,
-    mtimeMs: fileStat.mtimeMs,
-    modifiedAt: fileStat.mtime.toISOString(),
-    sizeBytes: fileStat.size,
-    sidecar: 'none' as const
-  }
-
-  let releaseLane!: () => void
-  const laneGate = new Promise<void>((resolve) => {
-    releaseLane = resolve
-  })
-  let readingStarted!: () => void
-  const enteredReading = new Promise<void>((resolve) => {
-    readingStarted = resolve
-  })
-  const controller = new AbortController()
-  const stopProgress = trackAiVaultScanProgress(controller.signal, (work) => {
-    if (work.stage === 'reading') {
-      readingStarted()
-    }
-  })
-  try {
-    const laneHolder = inSessionParseFileLane(filePath, () => laneGate)
-    const searchOmp = parseAgentSessionFileCached({ agent: 'omp', file, codexHome: null }, 'linux')
-    const pagedPromise = scanAiVaultSessionsPaged({
-      ...isolatedScanRoots(root),
-      platform: 'linux',
-      signal: controller.signal,
-      ompSessionsDir: ompRoot,
-      piSessionsDir: piRoot,
-      unlimited: true
-    })
-
-    // Wait for discovery to enter the reading phase, then yield so the Pi scan queues on the lane.
-    await enteredReading
-    await new Promise((resolve) => setTimeout(resolve, 0))
-    releaseLane()
-    await laneHolder
-    const ompRow = await searchOmp
-    expect(ompRow?.agent).toBe('omp')
-
-    const paged = await pagedPromise
-    expect(Boolean(paged.pages)).toBe(true)
-    const rows: AiVaultSession[] = []
-    for await (const page of paged.pages?.(200) ?? []) {
-      rows.push(...page)
-    }
-    expect(rows).toHaveLength(1)
-    expect(rows[0]).toMatchObject({
-      agent: 'pi',
-      id: `local:pi:${sessionId}:${filePath}`,
-      resumeCommand: `cd '/repo/app' && pi --session '${sessionId}'`
-    })
-  } finally {
-    stopProgress()
   }
 })

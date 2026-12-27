@@ -22,7 +22,8 @@ export class ClaudeAgentTeamsTmuxDispatcher {
     command: string,
     args: string[],
     envPane: string,
-    api: AgentTeamsTerminalApi
+    api: AgentTeamsTerminalApi,
+    signal?: AbortSignal
   ): Promise<string> {
     switch (command) {
       case '-V':
@@ -41,10 +42,10 @@ export class ClaudeAgentTeamsTmuxDispatcher {
         return this.displayMessage(team, args, envPane)
       case 'split-window':
       case 'splitw':
-        return await this.splitWindow(team, args, envPane, api)
+        return await this.splitWindow(team, args, envPane, api, signal)
       case 'respawn-pane':
       case 'respawnp':
-        return await this.respawnPane(team, args, envPane, api)
+        return await this.respawnPane(team, args, envPane, api, signal)
       case 'select-layout':
         return this.selectLayout(team, args, envPane)
       case 'resize-pane':
@@ -128,7 +129,8 @@ export class ClaudeAgentTeamsTmuxDispatcher {
     team: AgentTeam,
     args: string[],
     envPane: string,
-    api: AgentTeamsTerminalApi
+    api: AgentTeamsTerminalApi,
+    signal?: AbortSignal
   ): Promise<string> {
     const parsed = parseTmuxArgs(
       args,
@@ -139,7 +141,8 @@ export class ClaudeAgentTeamsTmuxDispatcher {
     const pane = await createSplitPane(team, api, targetPane, {
       horizontal: parsed.flags.has('-h'),
       command: tmuxPaneCommand(parsed.positional, process.platform) || undefined,
-      extraEnv: parseTmuxEnvOverrides(parsed.values.get('-e'))
+      extraEnv: parseTmuxEnvOverrides(parsed.values.get('-e')),
+      signal
     })
     if (!parsed.flags.has('-P')) {
       return ''
@@ -153,7 +156,8 @@ export class ClaudeAgentTeamsTmuxDispatcher {
     team: AgentTeam,
     args: string[],
     envPane: string,
-    api: AgentTeamsTerminalApi
+    api: AgentTeamsTerminalApi,
+    signal?: AbortSignal
   ): Promise<string> {
     const parsed = parseTmuxArgs(args, ['-c', '-e', '-t'], ['-k'])
     const pane = this.resolvePane(team, tmuxValue(parsed, '-t') ?? envPane)
@@ -169,7 +173,8 @@ export class ClaudeAgentTeamsTmuxDispatcher {
     }
     await respawnTeamPane(team, api, pane, {
       command,
-      extraEnv: parseTmuxEnvOverrides(parsed.values.get('-e'))
+      extraEnv: parseTmuxEnvOverrides(parsed.values.get('-e')),
+      signal
     })
     return ''
   }

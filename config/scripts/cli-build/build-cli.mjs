@@ -1,8 +1,9 @@
 import { availableParallelism } from 'node:os'
 import { createRequire } from 'node:module'
-import { dirname, join } from 'node:path'
+import { dirname, join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { runProcess } from '@orca/process-host'
+import { relativizeSharedImports } from './relative-shared-imports.mjs'
 import { describeProcessFailure } from '../tool-invocation/process-failure-message.mjs'
 import { isDirectInvocation } from '../tool-invocation/script-entry-detection.mjs'
 import { supportsTsrs } from '../typecheck/project-execution/tsrs-typecheck-compiler.mjs'
@@ -49,6 +50,7 @@ export async function buildCli({
     if (result.code !== 0) {
       throw new Error(`CLI compilation failed: ${describeProcessFailure(result)}`)
     }
+    relativizeSharedImports(resolve(root, outDir))
     return
   }
   const selection = selectTypecheckCompiler('bun', {
@@ -77,6 +79,7 @@ export async function buildCli({
   if (result.code !== 0) {
     throw new Error(`CLI emission failed: ${describeProcessFailure(result)}`)
   }
+  relativizeSharedImports(resolve(root, outDir))
 }
 
 if (isDirectInvocation(import.meta.url, process.argv[1])) {

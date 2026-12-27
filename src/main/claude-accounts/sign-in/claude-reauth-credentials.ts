@@ -8,29 +8,27 @@ import {
   WINDOWS_RM_RETRY_DELAY_MS
 } from '../../../shared/file-write/windows-transient-lock-removal'
 import { parseJsonWithoutByteOrderMark } from '../../../shared/text/byte-order-mark'
-import { resolveLoginShellEnvironment } from '../../startup/shell-environment/login-shell-environment'
+import { resolveLoginShellEnvironment } from '../../shell-environment/login-shell-environment'
 import { runWslClaudeStagingScript } from '../profiles/wsl/claude-profile-wsl-router'
 import type { ClaudeAccountFolder } from '../runtime-auth-service'
 import {
-  decodeKeychainPasswordText,
-  deleteClaudeKeychainCredentials,
-  readActiveClaudeKeychainCredentialsStrict,
+  deleteActiveClaudeKeychainCredentials,
   readClaudeKeychainCredentialsAllSpellings,
+  snapshotClaudeKeychainCredentials,
   writeActiveClaudeKeychainCredentials
 } from '../runtime-auth/keychain'
+import { isPlainRecord } from '../../../shared/validation/plain-record'
 
 const CREDENTIALS_FILE = '.credentials.json'
 const MISSING_CREDENTIALS_ERROR =
   'Claude login completed, but Orca could not find the new credentials.'
 
-export const isPlainRecord = (v: unknown): v is Record<string, unknown> =>
-  typeof v === 'object' && v !== null && !Array.isArray(v)
-
 /** Preserve sibling keys (e.g. `mcpOAuth`) on same-account re-auth; replace wholesale on mismatch. */
 function mergeCredentials(
   existingSources: readonly (string | null)[],
   freshRaw: string,
-  preserve: boolean
+  preserve: boolean,
+  aliases: readonly string[] = []
 ): string {
   if (!preserve) {
     return freshRaw
@@ -41,18 +39,29 @@ function mergeCredentials(
       return freshRaw
     }
     const merged: Record<string, unknown> = {}
-    for (const source of existingSources) {
+    let mcpOAuth: Record<string, unknown> | undefined
+    const sources = [...aliases, ...existingSources]
+    for (const [index, source] of sources.entries()) {
       if (!source) {
         continue
       }
       try {
         const parsed: unknown = parseJsonWithoutByteOrderMark(source)
         if (isPlainRecord(parsed)) {
-          Object.assign(merged, parsed)
+          // A stale alias may supply a missing MCP token but must never select the Claude login.
+          if (index >= aliases.length) {
+            Object.assign(merged, parsed)
+          }
+          if (aliases.length && isPlainRecord(parsed.mcpOAuth)) {
+            mcpOAuth = { ...mcpOAuth, ...parsed.mcpOAuth }
+          }
         }
       } catch {
         // Ignore unparseable prior store entries and keep the remaining valid keys.
       }
+    }
+    if (mcpOAuth && (fresh.mcpOAuth === undefined || isPlainRecord(fresh.mcpOAuth))) {
+      return JSON.stringify({ ...merged, ...fresh, mcpOAuth: { ...mcpOAuth, ...fresh.mcpOAuth } })
     }
     return Object.keys(merged).length > 0 ? JSON.stringify({ ...merged, ...fresh }) : freshRaw
   } catch {
@@ -116,22 +125,26 @@ async function transferDarwinCredentials(
   if (!stagingKc && !stagingFileRaw) {
     return null
   }
-  const prevKc = await readActiveClaudeKeychainCredentialsStrict(realDir)
-    .then((v) => ({ ok: true as const, value: v ? decodeKeychainPasswordText(v) : null }))
-    .catch(() => ({ ok: false as const, value: null }))
-  if (!prevKc.ok) {
+  const { entries: previous, active: prevKc } = await snapshotClaudeKeychainCredentials(
+    realDir
+  ).catch(() => {
     throw new Error('Could not read the existing macOS Keychain login before updating it.')
-  }
+  })
+  const aliases = [...previous]
+    .filter(([dir]) => dir !== realDir)
+    .map(([, value]) => value)
+    .toReversed()
   const prevFileRaw = prevCreds?.toString('utf8') ?? null
-  let kcTouched = false
+  const touched = new Set<string>()
   let fileTouched = false
   const restoreBoth = async (): Promise<void> => {
     const ops: Promise<unknown>[] = []
-    if (kcTouched) {
+    for (const dir of touched) {
+      const value = previous.get(dir)
       ops.push(
-        prevKc.value
-          ? writeActiveClaudeKeychainCredentials(realDir, prevKc.value)
-          : deleteClaudeKeychainCredentials(realDir)
+        value
+          ? writeActiveClaudeKeychainCredentials(dir, value)
+          : deleteActiveClaudeKeychainCredentials(dir)
       )
     }
     if (fileTouched) {
@@ -145,26 +158,20 @@ async function transferDarwinCredentials(
   }
   try {
     if (stagingKc) {
-      const mergedKc = mergeCredentials([prevFileRaw, prevKc.value], stagingKc, preserveExisting)
-      const mergedFile = stagingFileRaw
-        ? mergeCredentials([prevKc.value, prevFileRaw], stagingFileRaw, preserveExisting)
-        : null
-      await writeActiveClaudeKeychainCredentials(realDir, mergedKc, () => {
-        kcTouched = true
-      })
-      await deleteClaudeKeychainCredentials(realDir, undefined, true)
-      fileTouched = true
-      await restoreSecretFile(realCredsPath, mergedFile ? Buffer.from(mergedFile, 'utf8') : null)
-    } else {
-      const mergedFile = mergeCredentials(
-        [prevKc.value, prevFileRaw],
-        stagingFileRaw!,
-        preserveExisting
-      )
-      fileTouched = true
-      await writeSecretFileAtomically(realCredsPath, Buffer.from(mergedFile, 'utf8'))
-      kcTouched = true
-      await deleteClaudeKeychainCredentials(realDir)
+      const mergedKc = mergeCredentials([prevFileRaw, prevKc], stagingKc, preserveExisting, aliases)
+      await writeActiveClaudeKeychainCredentials(realDir, mergedKc, () => touched.add(realDir))
+    }
+    const mergedFile = stagingFileRaw
+      ? mergeCredentials([prevKc, prevFileRaw], stagingFileRaw, preserveExisting, aliases)
+      : null
+    fileTouched = true
+    await restoreSecretFile(realCredsPath, mergedFile ? Buffer.from(mergedFile, 'utf8') : null)
+    for (const dir of previous.keys()) {
+      if (stagingKc && dir === realDir) {
+        continue
+      }
+      touched.add(dir)
+      await deleteActiveClaudeKeychainCredentials(dir)
     }
   } catch (error) {
     await restoreBoth()

@@ -2,12 +2,13 @@ import { useSyncExternalStore } from 'react'
 import type { parse as ParseDomain } from 'tldts'
 import { translate } from '@/i18n/i18n'
 import type { Translate } from '@/i18n/use-translate'
-import { classifySchemeLessLocalDevAddress } from '../../../../../shared/browser/navigation/browser-url'
 import {
-  IPV4_PATTERN,
-  isPrivateIpv4
-} from '../../../../../shared/browser/navigation/http-default-local-host'
+  classifySchemeLessLocalDevAddress,
+  LOCAL_DOMAIN_PATTERN
+} from '../../../../../shared/browser/navigation/browser-url'
+import { IPV4_PATTERN } from '../../../../../shared/browser/navigation/http-default-local-host'
 import { parseLocalFileUrl } from '../../../../../shared/file-links/html-file-url'
+import { createListenerSet } from '../../../../../shared/collections/listener-set'
 
 const HOST_FILE_EXTENSIONS = new Set([
   'css',
@@ -74,32 +75,16 @@ let parseDomainFn: typeof ParseDomain | null = null
 let parseDomainLoadPromise: Promise<boolean> | null = null
 let parserStatus: ListedDomainParserStatus = 'idle'
 let parserFailedAt = 0
-const parserReadyListeners = new Set<() => void>()
-
-function notifyParserListeners(): void {
-  for (const listener of parserReadyListeners) {
-    listener()
-  }
-}
-
-function subscribeListedDomainParser(listener: () => void): () => void {
-  parserReadyListeners.add(listener)
-  return () => parserReadyListeners.delete(listener)
-}
+const parserReadyListeners = createListenerSet()
 
 function getListedDomainParserStatus(): ListedDomainParserStatus {
   return parserStatus
 }
 
-/** Synchronous check for whether the ICANN public-suffix parser has loaded. */
-export function isListedDomainParserLoaded(): boolean {
-  return parseDomainFn !== null
-}
-
 /** Triggers a re-render once the lazily loaded ICANN public-suffix parser resolves or fails. */
 export function useListedDomainParserReady(): ListedDomainParserStatus {
   return useSyncExternalStore(
-    subscribeListedDomainParser,
+    parserReadyListeners.subscribe,
     getListedDomainParserStatus,
     getListedDomainParserStatus
   )
@@ -119,14 +104,14 @@ export function ensureListedDomainParserLoaded(): Promise<boolean> {
       .then((mod) => {
         parseDomainFn = mod.parse
         parserStatus = 'loaded'
-        notifyParserListeners()
+        parserReadyListeners.notify()
         return true
       })
       .catch(() => {
         parseDomainLoadPromise = null
         parserFailedAt = Date.now()
         parserStatus = 'failed'
-        notifyParserListeners()
+        parserReadyListeners.notify()
         return false
       })
   }
@@ -146,6 +131,30 @@ function isListedDomain(host: string): boolean {
     validateHostname: false
   })
   return parsed.domain !== null && parsed.isIcann === true
+}
+
+export function needsLocalDomainFileCheck(query: string): boolean {
+  // Bare DNS names and host:port already navigate without a file index.
+  return (
+    LOCAL_DOMAIN_PATTERN.test(query) &&
+    !DOMAIN_PATTERN.test(query.replace(/:\d+$/, '')) &&
+    classifySchemeLessLocalDevAddress(query, true) !== null
+  )
+}
+
+export function isLocalDomainFilePathCandidate(query: string): boolean {
+  const trimmed = query.trim()
+  const slashIndex = trimmed.indexOf('/')
+  if (slashIndex <= 0 || /[?#]/.test(trimmed)) {
+    return false
+  }
+  const authority = trimmed.slice(0, slashIndex)
+  if (authority.includes(':') || authority.endsWith('.')) {
+    return false
+  }
+  return (
+    LOCAL_DOMAIN_PATTERN.test(trimmed) && classifySchemeLessLocalDevAddress(trimmed, true) !== null
+  )
 }
 
 function splitHostCandidate(
@@ -227,7 +236,7 @@ export function getHostClassificationReadiness(
     HTTP_SCHEME_PATTERN.test(query) ||
     FILE_SCHEME_PATTERN.test(query) ||
     SCHEME_WITH_SLASHES_PATTERN.test(query) ||
-    classifySchemeLessLocalDevAddress(query)
+    classifySchemeLessLocalDevAddress(query, !options.requireListedDomain)
   ) {
     return 'ready'
   }
@@ -263,7 +272,7 @@ export function classifyExplicitUrl(
   if (SCHEME_WITH_SLASHES_PATTERN.test(query)) {
     return invalidUrl(t)
   }
-  if (classifySchemeLessLocalDevAddress(query)) {
+  if (classifySchemeLessLocalDevAddress(query, true)) {
     return null
   }
   if (needsListedDomainLookup(query)) {
@@ -289,12 +298,12 @@ export function classifyHostUrl(
   options: HostUrlClassificationOptions = {},
   t?: Translate
 ): HostUrlClassification | null {
+  const localDevUrl = classifySchemeLessLocalDevAddress(query, !options.requireListedDomain)
+  if (localDevUrl) {
+    return { kind: 'host-url', url: localDevUrl.href }
+  }
   const candidate = splitHostCandidate(query, options.requireListedDomain)
   if (!candidate) {
-    const localDevUrl = classifySchemeLessLocalDevAddress(query)
-    if (localDevUrl?.hostname) {
-      return { kind: 'host-url', url: localDevUrl.href }
-    }
     return BRACKETED_IPV6_ATTEMPT_PATTERN.test(query) ? invalidUrl(t) : null
   }
   if (candidate.port !== null && !/^\d+$/.test(candidate.port)) {
@@ -302,11 +311,7 @@ export function classifyHostUrl(
     return null
   }
   try {
-    const scheme =
-      candidate.host.toLowerCase() === 'localhost' || isPrivateIpv4(candidate.host)
-        ? 'http'
-        : 'https'
-    const url = new URL(`${scheme}://${query}`)
+    const url = new URL(`https://${query}`)
     return url.hostname ? { kind: 'host-url', url: url.href } : invalidUrl(t)
   } catch {
     return invalidUrl(t)

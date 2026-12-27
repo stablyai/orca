@@ -24,6 +24,7 @@ import type {
   AntigravityTargetUsageRead,
   ClaudeRateLimitResetResult,
   CodexRateLimitResetResult,
+  HeldTargetUsageLogins,
   RateLimitRuntimeTarget,
   RateLimitState,
   RuntimeTargetUsageProvider,
@@ -81,6 +82,8 @@ export type RateLimitsApi = {
   consumeCodexResetCredit: () => Promise<CodexRateLimitResetResult>
   useClaudeResetGrant: (request: UseClaudeResetGrantRequest) => Promise<ClaudeRateLimitResetResult>
   refreshClaudeForTarget: (target: RateLimitRuntimeTarget) => Promise<RateLimitState>
+  /** True on web where refreshClaudeForTarget already runs active and inactive Claude on the server. */
+  claudeTargetRefreshIncludesInactive?: boolean
   fetchInactiveClaudeAccounts: (nativeChatPreview?: boolean, force?: boolean) => Promise<void>
   fetchInactiveCodexAccounts: (force?: boolean) => Promise<void>
   fetchInactiveAntigravityAccounts: (force?: boolean) => Promise<void>
@@ -96,7 +99,8 @@ export type RateLimitsApi = {
   readUsageForRuntimeTarget: (
     target: RateLimitRuntimeTarget,
     providers: TargetUsageReadProvider[],
-    explicit?: boolean
+    explicit?: boolean,
+    heldLogins?: HeldTargetUsageLogins
   ) => Promise<RuntimeTargetUsageRead | null>
   /** Null when this client cannot read another runtime's Antigravity CLI (web). */
   readAntigravityUsageForTarget: (

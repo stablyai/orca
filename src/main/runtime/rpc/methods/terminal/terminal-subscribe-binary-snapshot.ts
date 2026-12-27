@@ -80,7 +80,7 @@ async function publishSnapshot(
   const hydratedFromRenderer =
     state.canSeedHeadlessFromRenderer &&
     needsRenderer() &&
-    (await runtime.maybeHydrateHeadlessFromRenderer?.(ptyId)) === true
+    (await runtime.parts.screens.maybeHydrateHeadlessFromRenderer(ptyId)) === true
   if (state.closed) {
     return
   }
@@ -89,7 +89,7 @@ async function publishSnapshot(
   // Share metadata with publication; re-read displayMode is omitted here and budgeted at its widest.
   const scrollbackFrame = { kind: 'scrollback' } as const
   let serialized = await serializeBudgetedMobileSnapshot(
-    runtime,
+    runtime.parts.screens,
     ptyId,
     mobileSnapshotByteBudget(params.snapshotByteBudget, state.streamId, scrollbackFrame)
   )
@@ -101,14 +101,16 @@ async function publishSnapshot(
     needsRenderer() && !hydratedFromRenderer && serialized?.source !== 'renderer'
   let rendererReady =
     needsRendererScreen &&
-    (await runtime.serializeRendererTerminalBuffer(ptyId, { scrollbackRows: 0 })) !== null
+    (await runtime.parts.screens.serializeRendererTerminalBuffer(ptyId, { scrollbackRows: 0 })) !==
+      null
   if (state.closed) {
     return
   }
   const mountRequested =
     needsRendererScreen &&
     !rendererReady &&
-    (rendererMountRequestedBeforePty || runtime.requestRendererTerminalTabMount(params.terminal))
+    (rendererMountRequestedBeforePty ||
+      runtime.parts.screens.rendererTerminalSerializer.requestTabMount(params.terminal))
   if (mountRequested) {
     const rendererReadyPromise = startRendererMountWait(args, state)
     let deadlineTimer: ReturnType<typeof setTimeout> | null = null
@@ -157,7 +159,7 @@ async function publishSnapshot(
           const seq = item.meta?.seq
           return output && typeof seq === 'number' ? [{ data: output.data, seq }] : []
         })
-        runtime.replaceHeadlessTerminalFromRendererSnapshotForRecovery(
+        runtime.parts.screens.headlessTerminalRecovery.replaceFromRendererSnapshot(
           ptyId,
           stableRendererSnapshot,
           trailingOutput
@@ -175,7 +177,7 @@ async function publishSnapshot(
       read = await runtime.readTerminal(params.terminal)
     }
     serialized = await serializeBudgetedMobileSnapshot(
-      runtime,
+      runtime.parts.screens,
       ptyId,
       mobileSnapshotByteBudget(params.snapshotByteBudget, state.streamId, {
         kind: 'scrollback',
@@ -194,7 +196,7 @@ async function publishSnapshot(
   }
   const size = runtime.getTerminalSize(ptyId)
   state.displayMode = runtime.getMobileDisplayMode(ptyId)
-  // Layout seq is the mobile stale-event high-water; undefined is fail-open (docs/mobile-terminal-layout-state-machine.md).
+  // Layout seq is the mobile stale-event high-water; undefined is fail-open.
   const layoutSeq = runtime.getLayout(ptyId)?.seq
   // Only output offsets cover buffered bytes; layout versions use a separate domain.
   let snapshotOutputSeq = serialized?.seq

@@ -7,6 +7,7 @@ import type { GitHubImageUploadAddress } from './github-image-upload'
 export type GitHubMarkdownSourceComposerProps = {
   imageUploadAddress?: GitHubImageUploadAddress | (() => GitHubImageUploadAddress)
   onImageUploadPendingChange?: (pending: boolean) => void
+  errorId?: string
   value: string
   onChange: (value: string) => void
   placeholder: string
@@ -17,6 +18,10 @@ export type GitHubMarkdownSourceComposerProps = {
   onSubmitShortcut?: () => void
 }
 
+export function editorErrorAttributes(errorId?: string): Record<string, string> {
+  return errorId ? { 'aria-invalid': 'true', 'aria-describedby': errorId } : {}
+}
+
 export const GITHUB_MARKDOWN_COMPOSER_FRAME_CLASS_NAME =
   'github-markdown-composer relative overflow-hidden rounded-md border border-input bg-background shadow-xs'
 
@@ -24,6 +29,7 @@ export const GITHUB_MARKDOWN_COMPOSER_FRAME_CLASS_NAME =
 export function GitHubMarkdownSourceComposer({
   imageUploadAddress,
   onImageUploadPendingChange,
+  errorId,
   value,
   onChange,
   placeholder,
@@ -39,6 +45,8 @@ export function GitHubMarkdownSourceComposer({
       className={cn(GITHUB_MARKDOWN_COMPOSER_FRAME_CLASS_NAME, disabled && 'opacity-60', className)}
     >
       <GitHubImageTextarea
+        aria-invalid={errorId ? true : undefined}
+        aria-describedby={errorId}
         className={cn(
           'block max-h-[360px] w-full resize-y bg-transparent px-3 py-2 font-mono text-sm outline-none scrollbar-sleek',
           minHeightClassName

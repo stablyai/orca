@@ -21,8 +21,6 @@ import {
 import {
   useNativeChatWindowRange,
   measureNativeChatRowElement,
-  mermaidDiagramCountChanged,
-  rowWidthChanged,
   syncVirtualizerKeptRowSizesOnSwap,
   useNativeChatKeptRowSizesEffects,
   useNativeChatKeptRowSizesState
@@ -68,7 +66,7 @@ export function useNativeChatTranscriptWindow({
   })
   const readerTakeoverFrameRef = useRef<number | null>(null)
   // Keep measured offsets through content-only growth to preserve the end anchor; rebuild only on structural changes.
-  const { keySlots, itemKeys, estimateSize } = useNativeChatItemLayout(slots)
+  const { keySlots, itemKeys, newKeys, estimateSize } = useNativeChatItemLayout(slots)
   const getItemKey = useCallback((index: number) => itemKeys[index] ?? index, [itemKeys])
   const windowRange = useNativeChatWindowRange(
     slots.length,
@@ -147,7 +145,7 @@ export function useNativeChatTranscriptWindow({
   }, [])
   useEffect(() => finishReaderTakeover, [finishReaderTakeover])
 
-  useNativeChatRetiredMeasurements({ itemKeys, virtualizer, transcriptKey })
+  useNativeChatRetiredMeasurements(itemKeys, virtualizer, transcriptKey)
 
   const {
     alignToViewportTop,
@@ -175,23 +173,18 @@ export function useNativeChatTranscriptWindow({
     endAlign
   })
 
-  // Compensate rows above the reader, excluding visible/first jump-target measurements, unseen scroll writes and backward-reader scrolling (except a diagram swapping with its source or a row reflowing at a new width); preserve landed jumps.
+  // Compensate any resize of a row entirely above the reader, in either scroll direction, except unseen scroll writes and a jump target's first measurement; preserve landed jumps.
   virtualizer.shouldAdjustScrollPositionOnItemSizeChange = (item, _delta, instance) => {
     const offset = instance.scrollOffset ?? 0
-    if (hasUnseenScrollWrite(offset, scrollRef.current)) {
+    // Private in virtual-core 3.20; a held correction is the virtualizer's own, not an unseen write.
+    if (hasUnseenScrollWrite(offset, scrollRef.current, instance['_holdOffset'])) {
       return false
     }
     if (pinsEndGrowth(item.index, instance.measurementsCache)) {
       return true
     }
     return (
-      !(item.index === revealIndex && !instance.itemSizeCache.has(item.key)) &&
-      item.end <= offset &&
-      (instance.scrollDirection !== 'backward' ||
-        !instance.itemSizeCache.has(item.key) ||
-        isAlignHeld() ||
-        mermaidDiagramCountChanged(instance, item.key) ||
-        rowWidthChanged(instance, item.key))
+      !(item.index === revealIndex && !instance.itemSizeCache.has(item.key)) && item.end <= offset
     )
   }
 
@@ -304,6 +297,7 @@ export function useNativeChatTranscriptWindow({
   }, [])
 
   return {
+    newKeys,
     virtualItems,
     totalSize: virtualizer.getTotalSize(),
     scrollMargin,

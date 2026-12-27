@@ -1,13 +1,17 @@
 // When a session is already open in a paired/share twin of the target folder workspace,
 // switch to that row and focus its existing tab rather than opening a duplicate tab id.
-import { requestNativeChatComposerFocus } from '@/components/native-chat/composer/focus/native-chat-composer-focus-intent'
+import { requestNativeChatComposerFocus } from '@/lib/text-input/focus/native-chat-composer-focus-intent'
 import { ownWorkspaceEntries } from '@/lib/workspace/ownership/own-workspace-entries'
 import { useAppStore } from '@/store'
 import { rawFolderWorkspaceIdOf } from '../../../../../shared/workspace/identity/shared-folder-workspace-id'
 import { parseWorkspaceKey } from '../../../../../shared/workspace/identity/workspace-scope'
 
 /** Switches to and focuses `sessionId` if it is already open in a paired/share twin of `targetWorkspaceId`. */
-export function focusOpenSessionInTwinRow(targetWorkspaceId: string, sessionId: string): boolean {
+export function focusOpenSessionInTwinRow(
+  targetWorkspaceId: string,
+  sessionId: string,
+  options?: { checkOnly: boolean }
+): boolean {
   const targetScope = parseWorkspaceKey(targetWorkspaceId)
   if (targetScope?.type !== 'folder') {
     return false
@@ -33,6 +37,9 @@ export function focusOpenSessionInTwinRow(targetWorkspaceId: string, sessionId: 
     const existing = findSession(tabs)
     if (!existing) {
       continue
+    }
+    if (options?.checkOnly) {
+      return true
     }
     state.setActiveView('terminal')
     state.setActiveWorktree(worktreeId, existing.executionHostId ?? undefined)

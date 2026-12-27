@@ -34,20 +34,24 @@ async function phoneRowsAfterRotate(
       onResize = listener
       return () => {}
     },
-    isTerminalAlternateScreen: () => false,
     getPtyOutputSequence: () => outputSeq,
-    // A provider or renderer capture answers after an IPC round trip.
-    serializeTerminalBuffer: async () => {
-      await serializing
-      const snapshot = model.getSnapshot({ scrollbackRows: 1000 })
-      return {
-        data: snapshot.rehydrateSequences + snapshot.snapshotAnsi,
-        scrollbackAnsi: snapshot.scrollbackAnsi,
-        pendingEscapeTailAnsi: snapshot.pendingEscapeTailAnsi,
-        cols: snapshot.cols,
-        rows: snapshot.rows,
-        seq: outputSeq,
-        source: 'headless'
+    parts: {
+      screens: {
+        isTerminalAlternateScreen: () => false,
+        // A provider or renderer capture answers after an IPC round trip.
+        serializeTerminalBuffer: async () => {
+          await serializing
+          const snapshot = model.getSnapshot({ scrollbackRows: 1000 })
+          return {
+            data: snapshot.rehydrateSequences + snapshot.snapshotAnsi,
+            scrollbackAnsi: snapshot.scrollbackAnsi,
+            pendingEscapeTailAnsi: snapshot.pendingEscapeTailAnsi,
+            cols: snapshot.cols,
+            rows: snapshot.rows,
+            seq: outputSeq,
+            source: 'headless'
+          }
+        }
       }
     }
   }

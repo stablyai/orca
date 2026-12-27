@@ -32,10 +32,13 @@ const createGate = vi.hoisted(
     looseDirectory: false
   })
 )
-const removeGate = vi.hoisted((): { hold: Promise<void> | null; entered: boolean } => ({
-  hold: null,
-  entered: false
-}))
+const removeGate = vi.hoisted(
+  (): { hold: Promise<void> | null; entered: boolean; failAfterRemove: boolean } => ({
+    hold: null,
+    entered: false,
+    failAfterRemove: false
+  })
+)
 vi.mock('node:fs/promises', async (importOriginal) => {
   const actual = await importOriginal<typeof FsPromises>()
   return {
@@ -66,7 +69,12 @@ vi.mock('node:fs/promises', async (importOriginal) => {
       }
       removeGate.entered = true
       await removeGate.hold
-      return actual.rm(...args)
+      const result = await actual.rm(...args)
+      if (removeGate.failAfterRemove) {
+        removeGate.failAfterRemove = false
+        throw new Error('staged_save_cleanup_failed')
+      }
+      return result
     }
   }
 })
@@ -84,6 +92,7 @@ beforeEach(() => {
   createGate.looseDirectory = false
   removeGate.hold = null
   removeGate.entered = false
+  removeGate.failAfterRemove = false
 })
 afterEach(() => {
   vi.useRealTimers()
@@ -110,7 +119,7 @@ const PID = 4242
 const ownDir = () => join(staging, String(PID))
 const temps = () => (existsSync(ownDir()) ? readdirSync(ownDir()) : [])
 
-// E7: a 5 MB lockfile opened from a remote host could be edited but not saved (720 KB cap).
+// A 5 MB lockfile opened from a remote host could be edited but not saved (720 KB cap).
 describe('a staged save', () => {
   void '"node_modules/pkg": { "version": "1.0.0" },\n'.repeat(120_000)
 

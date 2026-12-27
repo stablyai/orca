@@ -9,7 +9,10 @@ import {
   type AgentProcessIdentity,
   type AgentProcessPresence
 } from '../../agent-status/process/agent-process-presence'
-import { readHostHookAgentProcess } from '../../agent-status/process/linux-pid-namespace'
+import {
+  pendingHostPidNamespaceRead,
+  readHostVisibleProcess
+} from '../../agent-status/process/linux-pid-namespace'
 import { sameAgentStatusTerminalOwner } from '../../agent-status/identity/agent-status-terminal-owner'
 import {
   hookProcessKey,
@@ -84,6 +87,25 @@ export function readHookProcessVerdict(
   return readHookProcessEvidence(state, previous, hook)?.verdict
 }
 
+/** Whether this host could not tell if a local hook comes from the pane's own agent, as opposed to
+ *  reading that it does not. Windows hooks can lack a process identity (the `.cmd` form, or an
+ *  unrecognized launcher). A pane whose owner has a live process needs no guess. */
+export function isHookRootEvidenceUnavailable(
+  state: HookListenerState,
+  paneKey: string,
+  hook: Pick<AgentHookEventPayload, 'agentPresence'>
+): boolean {
+  const previous = state.lastStatusByPaneKey.get(paneKey)
+  const owner = recordedOwner(previous)
+  if (owner?.process && !owner.ended) {
+    return false
+  }
+  const sender = hook.agentPresence?.process
+  return sender
+    ? readHookProcessEvidence(state, previous, { paneKey, process: sender })?.unavailable === true
+    : process.platform === 'win32'
+}
+
 /** Refuse before provider folds: the retired owner's own late hook, a process the execution host
  *  proved is nested under, competing with or foreign to the pane's agent, or any unproved process
  *  replacing a suspended owner. */
@@ -152,10 +174,7 @@ function readHookPaneOwner(
     envelope,
     previous,
     owner: recordedOwner(previous),
-    sender: {
-      agent: source,
-      process: readHostHookAgentProcess(source, envelope.record.agentProcess)
-    }
+    sender: { agent: source, process: readHookAgentProcess(source, envelope.record.agentProcess) }
   }
 }
 
@@ -223,6 +242,12 @@ export function checkHookOwnerPresence(
   check: (paneKey: string) => Promise<unknown>,
   acquisition?: HookRootAcquisition
 ): Promise<unknown> | undefined {
+  const namespaceRead = pendingHostPidNamespaceRead()
+  if (namespaceRead) {
+    return namespaceRead.then(() =>
+      checkHookOwnerPresence(state, source, body, env, check, acquisition)
+    )
+  }
   const hook = readHookPaneOwner(state, source, body, env)
   if (!hook) {
     return undefined
@@ -248,7 +273,7 @@ function checkHookOwner(
 ): Promise<unknown> | undefined {
   const { envelope, sender } = hook
   const acquire = (): Promise<unknown> | undefined => {
-    const process = sender.process
+    const process = readHostVisibleProcess(sender.process)
     // The challenge may have retired the owner; read the row it left.
     const previous = readLocalHookOwnerRow(
       state.lastStatusByPaneKey,
@@ -277,15 +302,8 @@ function checkHookOwner(
       }
     )
   }
-  // A suspended owner may have resumed without emitting another hook. Decide with the reported
-  // identity: a foreign-namespace sender is filtered from `sender`, but still differs from the owner.
-  const reportedSender = {
-    agent: sender.agent,
-    process: readHookAgentProcess(source, envelope.record.agentProcess)
-  }
-  if (
-    hasOtherAgentProcessOwner(hook.owner && { ...hook.owner, suspended: undefined }, reportedSender)
-  ) {
+  // A suspended owner may have resumed without emitting another hook.
+  if (hasOtherAgentProcessOwner(hook.owner && { ...hook.owner, suspended: undefined }, sender)) {
     return check(envelope.paneKey).then(acquire)
   }
   return acquire()
@@ -299,16 +317,10 @@ export function isOwnerProviderGuestHook(
   env: string
 ): boolean {
   const hook = readHookPaneOwner(state, source, body, env)
-  // Compare the reported identity, so a sender from another PID namespace is still a guest.
-  const sender = hook && {
-    agent: hook.sender.agent,
-    process: readHookAgentProcess(source, hook.envelope.record.agentProcess)
-  }
   return Boolean(
     hook &&
-    sender &&
     hook.owner?.agent === source &&
-    hasOtherAgentProcessOwner(hook.owner, sender) &&
+    hasOtherAgentProcessOwner(hook.owner, hook.sender) &&
     // A proved root replaces the owner's fallback rather than speaking as its guest.
     readHookProcessVerdict(state, hook.previous, {
       paneKey: hook.envelope.paneKey,

@@ -1,7 +1,10 @@
 import type { AppState } from '@/store/types'
 import type { OpenFile } from '@/store/slices/editor/types/open-file'
 import { editorBufferIdOfView } from '@/store/slices/editor/buffers/editor-buffer-views'
-import { canAutoSaveOpenFile, isAutosaveSuspendedForFile } from './editor-autosave'
+import {
+  canAutoSaveOpenFile,
+  isAutosaveSuspendedForFile
+} from '@/lib/editor/autosave/editor-autosave'
 
 export type EditorAutoSaveDue = { file: OpenFile; draft: string }
 
@@ -26,7 +29,7 @@ export function editorAutoSaveDueRecords(
       file.isDirty &&
       draft !== undefined &&
       // Why: suspension holds until the user picks a side via the banner (or saves manually).
-      !isAutosaveSuspendedForFile(file) &&
+      !isAutosaveSuspendedForFile(file, state) &&
       !isHeld(state, file)
     ) {
       due.set(key, { file, draft })

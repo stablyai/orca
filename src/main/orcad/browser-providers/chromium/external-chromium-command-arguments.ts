@@ -1,11 +1,22 @@
 import { resolveCallerPassthroughPaths } from '../../../browser/agent-browser/protocol/agent-browser-passthrough-paths'
+import {
+  agentBrowserOfflineCommand,
+  type AgentBrowserOfflineState
+} from '../../../browser/agent-browser/protocol/agent-browser-offline'
 import { agentBrowserCookieSetArguments } from '../../../browser/agent-browser/protocol/agent-browser-cookie-set-arguments'
+import { toInterceptList } from '../../../browser/agent-browser/protocol/agent-browser-intercept'
 import { agentBrowserSetMediaArguments } from '../../../browser/agent-browser/protocol/agent-browser-set-media-arguments'
 import { agentBrowserWaitArguments } from '../../../browser/agent-browser/protocol/agent-browser-wait-arguments'
 import {
   assertAgentBrowserPassthroughStaysOnPage,
   splitAgentBrowserCommandLine
 } from '../../../browser/agent-browser/protocol/agent-browser-passthrough-arguments'
+import {
+  toBrowserConsoleResult,
+  toBrowserNetworkLogResult,
+  type AgentBrowserConsoleOutput,
+  type AgentBrowserNetworkOutput
+} from '../../../browser/agent-browser/observation/agent-browser-log-entries'
 
 export function externalChromiumWaitCommand(
   params: Record<string, unknown>
@@ -25,7 +36,8 @@ export function externalChromiumWaitCommand(
 
 export function externalChromiumCommandArguments(
   method: string,
-  params: Record<string, unknown>
+  params: Record<string, unknown>,
+  offline: AgentBrowserOfflineState = false
 ): string[] | null {
   const text = (key: string): string => String(params[key] ?? '')
   const optional = (key: string): string[] => (params[key] == null ? [] : [String(params[key])])
@@ -69,7 +81,7 @@ export function externalChromiumCommandArguments(
     case 'browserSetDevice':
       return ['set', 'device', text('name')]
     case 'browserSetOffline':
-      return ['set', 'offline', ...optional('state')]
+      return agentBrowserOfflineCommand(params.state, offline)
     case 'browserSetHeaders':
       return ['set', 'headers', text('headers')]
     case 'browserSetCredentials':
@@ -134,8 +146,6 @@ export function externalChromiumCommandArguments(
       return ['set', 'viewport', text('width'), text('height')]
     case 'browserCookieSet':
       return agentBrowserCookieSetArguments(params)
-    case 'browserInterceptEnable':
-      return ['network', 'route', (params.patterns as string[] | undefined)?.[0] ?? '**/*']
     default:
       return null
   }
@@ -146,7 +156,18 @@ export function normalizeExternalChromiumCommandResult(
   params: Record<string, unknown>,
   result: unknown
 ): unknown {
+  const limit = typeof params.limit === 'number' ? params.limit : undefined
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: read only after `network requests` and `console`, which reply in these shapes.
+  const log = result as AgentBrowserNetworkOutput & AgentBrowserConsoleOutput
   switch (method) {
+    case 'browserNetworkLog':
+      return toBrowserNetworkLogResult(log, limit)
+    case 'browserConsoleLog':
+      return toBrowserConsoleResult(log, limit)
+    case 'browserInterceptList':
+      return toInterceptList(result)
+    case 'browserInterceptDisable':
+      return { disabled: true }
     case 'browserClick':
       return { clicked: String(params.element) }
     case 'browserScroll':

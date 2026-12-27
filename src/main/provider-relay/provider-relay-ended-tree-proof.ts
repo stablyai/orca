@@ -10,6 +10,10 @@ import {
   monotonicNow
 } from '../../shared/concurrency/deadline-settle-notifier'
 import { loadLibprocAddon } from '../../shared/process-observation/darwin/libproc-addon'
+import {
+  readFreshNativeTable,
+  registerNativeRequest
+} from '../../shared/process-observation/darwin/libproc-native-reads'
 import { ORCAD_WSL_HOST_ENV } from '../../shared/remote-runtime/serve-supervisor/orcad-server-launch-env'
 import { inspectProcessSignal } from '../daemon/endpoint/identity/daemon-process-inspection'
 import { readProcessStartTimeMs } from '../runtime/agent-session/ownership/agent-session-process-identity-probe'
@@ -125,8 +129,20 @@ async function verifyPidNamespace(daemon: DaemonEndpointIdentity, platform: 'lin
         Math.abs(startedAtMs - daemon.startedAtMs) <= 1_500
       )
     }
-    const rows = await loadLibprocAddon()?.readProcessTable({ command: false, pids: [daemon.pid] })
-    const row = rows?.find((entry) => entry.pid === daemon.pid)
+    const addon = loadLibprocAddon()
+    if (!addon) {
+      return false
+    }
+    const rows = await readFreshNativeTable(
+      addon,
+      { command: false, pids: [daemon.pid] },
+      registerNativeRequest(),
+      monotonicNow() + 2_000
+    )
+    if (!Array.isArray(rows)) {
+      return false
+    }
+    const row = rows.find((entry) => entry.pid === daemon.pid)
     if (!row) {
       return false
     }

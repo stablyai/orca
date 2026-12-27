@@ -161,6 +161,9 @@ export function attachRuntimeWorktreeAgentRows(args: {
       ...(conversationName ? { conversationName } : {}),
       ...(conversationName && forked(source.tabId) ? { conversationForked: true as const } : {}),
       lastAssistantMessage: source.lastAssistantMessage,
+      ...(source.botLatestRequest !== undefined
+        ? { botLatestRequest: source.botLatestRequest }
+        : {}),
       toolName: source.toolName,
       toolInput: source.toolInput,
       interrupted: source.interrupted,

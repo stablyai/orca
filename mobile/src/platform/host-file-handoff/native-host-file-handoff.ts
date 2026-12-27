@@ -26,9 +26,9 @@ import { useHostClient } from '../../transport/connection/host-client-hooks'
 import { discardUnreturnedMediaFile, freshCacheFolder } from '../media-picking/native-media-device'
 import type { RpcClient } from '../../transport/rpc/rpc-client-contract'
 import { recomputeOn } from '../../hooks/recompute-on'
+import { clientToken } from '../../transport/rpc/rpc-client-token'
 import {
   clearCachedHandoff,
-  clientToken,
   findReusableCacheEntry,
   setCachedHandoff
 } from './native-host-file-handoff-cache'

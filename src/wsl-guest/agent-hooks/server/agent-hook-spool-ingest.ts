@@ -4,7 +4,6 @@ import {
 } from '../status/agent-hook-event-admission'
 import { admitRelayOpenCodeTui } from './agent-hook-request'
 import { checkHookOwnerPresence } from '../../../shared/agent-hook-listener/presence/agent-hook-owner-presence'
-import { primeHostLinuxPidNamespace } from '../../../shared/agent-status/process/linux-pid-namespace'
 import type { HookRootEvidenceReader } from '../../../shared/agent-hook-listener/presence/hook-process-root-evidence'
 import { normalizeHookPayload } from '../../../shared/agent-hook-listener/normalization/normalize-hook-payload'
 import type { HookListenerState } from '../../../shared/agent-hook-listener/listener-state'
@@ -34,6 +33,7 @@ import {
   withPrefetchedAntigravityTranscriptReads,
   type PrefetchedAntigravityTranscriptReads
 } from '../../../shared/agent-hook-listener/providers/antigravity/antigravity-transcript-prefetch-scope'
+import { errorMessage } from '../../../shared/errors/error-message'
 
 const MAX_SPOOL_BACKLOG = 1024
 const CLAUDE_TOOL_HOOK_EVENTS = new Set([
@@ -264,8 +264,6 @@ export async function drainRelayHookSpool(
   hostOf: (record: SpoolRecord) => RelayHookSpoolHost,
   backlog?: RelaySpoolBacklog
 ): Promise<void> {
-  // Replayed hooks classify foreign-namespace processes, so this host's namespace must be known first.
-  await primeHostLinuxPidNamespace()
   backlog?.reset()
   // Why: records replay in order before the listener binds; one answer allowance covers them all.
   const answerBy = hookRootAnswerDeadline()
@@ -279,8 +277,6 @@ export async function drainRelayHookSpool(
     })
   } catch (err) {
     // Keep the listener starting on downstream failure; the intact spool can retry next restart.
-    process.stderr.write(
-      `[relay-hook-server] spool replay failed: ${err instanceof Error ? err.message : String(err)}\n`
-    )
+    process.stderr.write(`[relay-hook-server] spool replay failed: ${errorMessage(err)}\n`)
   }
 }

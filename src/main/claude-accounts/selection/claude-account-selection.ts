@@ -4,11 +4,14 @@ import type {
   ClaudeRateLimitAccountsState
 } from '../../../shared/agent-accounts/managed-account-types'
 import type { GlobalSettings } from '../../../shared/settings/global-settings-types'
+import { defaultProviderAccountOrder } from '#shared/agent-accounts/provider-account-order'
 import {
   normalizeManagedAccountDisplayName,
   withManagedAccountDisplayName
 } from '../../../shared/agent-accounts/managed-account-display-names'
 import type { RateLimitService } from '../../rate-limits/service/rate-limit-service'
+import { clearUnsharedClaudeHomeHolds } from '../../rate-limits/providers/claude/claude-usage-holds'
+import type { DefaultLogin, SelectionRouter } from './claude-listing-logins'
 import { claudeStateFile, readClaudeFolderLogin } from '../sign-in/claude-account-folder'
 import { invalidateClaudeLoginRenewalChecks } from '../runtime-auth/claude-login-renewal-due'
 import { savedWslClaudeAccountHome } from '../profiles/wsl/claude-profile-wsl-paths'
@@ -60,14 +63,7 @@ export type ClaudeAccountRuntime = Pick<
   ClaudeRuntimeAuthService,
   'syncForCurrentSelection' | 'publishAll' | 'removeAccountFolder' | 'prepareAccountFolder'
 > & {
-  router: Pick<
-    ClaudeRuntimeAuthService['router'],
-    | 'accountHome'
-    | 'userConfigDir'
-    | 'systemDefaultHome'
-    | 'copiedLoginIntoSystemDefault'
-    | 'coveredBySystemDefault'
-  >
+  router: SelectionRouter
 }
 
 export type ClaudeAccountUsage = Pick<
@@ -92,14 +88,14 @@ export class ClaudeAccountSelection {
     (outcome) => this.selectionApplied(outcome)
   )
 
-  list(mode?: 'folders'): ClaudeRateLimitAccountsState {
+  list(mode?: 'folders', prefetched?: DefaultLogin): ClaudeRateLimitAccountsState {
     if (!mode) {
       this.pruneSelection()
     }
     const settings = this.store.getSettings()
     const selection = normalizeClaudeRuntimeSelection(settings)
-    const accounts = settings.claudeManagedAccounts
-      .map((account): ClaudeManagedAccountSummary => {
+    const accounts = defaultProviderAccountOrder(
+      settings.claudeManagedAccounts.map((account): ClaudeManagedAccountSummary => {
         try {
           return this.summarize(account, mode)
         } catch (error) {
@@ -107,19 +103,25 @@ export class ClaudeAccountSelection {
           return { ...this.savedSummary(account), needsSignIn: true }
         }
       })
-      .sort((a, b) => b.updatedAt - a.updatedAt)
+    )
     const { router } = this.runtimeAuth
     const userConfigDir = router.userConfigDir()
-    const login =
-      !mode && accounts.length ? readClaudeFolderLogin(claudeStateFile(userConfigDir), 5_000) : null
+    const observed =
+      !accounts.length && prefetched?.configDir === userConfigDir ? prefetched : undefined
+    const login = mode
+      ? null
+      : observed
+        ? observed.login
+        : readClaudeFolderLogin(claudeStateFile(userConfigDir), 5_000)
+    const copied = login && (observed?.copied ?? router.copiedLoginIntoSystemDefault())
     return {
       accounts,
       activeAccountId: selection.host,
-      activeAccountIdsByRuntime: selection,
+      activeAccountIdsByRuntime: { host: selection.host, wsl: selection.wsl },
       ...(accounts.length && { systemDefaultHome: router.systemDefaultHome() }),
       ...(login && { systemDefaultEmail: login.email }),
       ...(login?.organizationUuid && { systemDefaultOrganizationUuid: login.organizationUuid }),
-      ...(login && router.copiedLoginIntoSystemDefault() && { systemDefaultMayBeCopied: true })
+      ...(copied && { systemDefaultMayBeCopied: true })
     }
   }
 
@@ -177,22 +179,25 @@ export class ClaudeAccountSelection {
       console.warn('[claude-accounts] Could not delete the account folder:', error)
       throw new Error(CLAUDE_ACCOUNT_FOLDER_IN_USE_MESSAGE)
     }
-    const remaining = this.store.getSettings()
-    const names = withManagedAccountDisplayName(
-      remaining.managedAccountDisplayNames,
-      'claude',
-      accountId,
-      null
-    )
+    const { claudeManagedAccounts, managedAccountDisplayNames: display } = this.store.getSettings()
+    const accounts = claudeManagedAccounts.filter((entry) => entry.id !== accountId)
+    const names = withManagedAccountDisplayName(display, 'claude', accountId, null)
     this.rateLimits.deleteAccountReadings?.('claude', accountId)
     this.saveSettings({
-      claudeManagedAccounts: remaining.claudeManagedAccounts.filter(
-        (entry) => entry.id !== accountId
-      ),
+      claudeManagedAccounts: accounts,
       ...(names ? { managedAccountDisplayNames: names } : {})
     })
-    await this.runtimeAuth.syncForCurrentSelection(target)
     this.rateLimits.evictInactiveClaudeCache(accountId)
+    const { router } = this.runtimeAuth
+    const toH = (a: ClaudeManagedAccount) => ({
+      configDir:
+        a.managedAuthRuntime === 'wsl' ? savedWslClaudeAccountHome(a) : router.accountHome(a.id),
+      runtime: a.managedAuthRuntime,
+      wslDistro: a.wslDistro
+    })
+    const sys = target.runtime === 'wsl' ? [] : [router.systemDefaultHome(), router.userConfigDir()]
+    clearUnsharedClaudeHomeHolds(account, accounts, toH, sys)
+    await this.runtimeAuth.syncForCurrentSelection(target)
     this.refreshUsage(wasSelected ? accountId : undefined, target)
     this.rateLimits.deleteAccountReadings?.('claude', accountId)
     return this.list()
@@ -244,7 +249,8 @@ export class ClaudeAccountSelection {
     const nextSelection = setSelectedClaudeAccountIdForTarget(
       normalizeClaudeRuntimeSelection(previous),
       accountId,
-      effectiveTarget
+      effectiveTarget,
+      beforeCommit ? 'automatic' : 'person'
     )
     await this.applySelection(previous, effectiveTarget, {
       activeClaudeManagedAccountId:

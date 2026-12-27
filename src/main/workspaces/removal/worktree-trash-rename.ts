@@ -96,9 +96,6 @@ export async function renameDirectoryToWorktreeTrash(
   if (stats.isSymbolicLink() || !stats.isDirectory()) {
     throw new Error(`Refusing to delete unregistered worktree path: ${worktreePath}`)
   }
-  if (isWorktreeTrashPath(worktreePath)) {
-    return worktreePath
-  }
   if (verify && !(await verifyCheckoutIdentity(worktreePath, worktreePath, verify))) {
     return null
   }

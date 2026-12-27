@@ -1,6 +1,7 @@
 import fs from 'node:fs'
 import files from 'node:fs/promises'
 import { syncBuiltinESMExports } from 'node:module'
+import { setImmediate as nextLoopTurn } from 'node:timers/promises'
 import { expect, vi } from 'vitest'
 
 export type IoKind = 'fs' | 'rpc' | 'sql'
@@ -42,6 +43,7 @@ export function countIo() {
   }
   active = true
   const spies: { mockRestore: () => void }[] = []
+  const inFlight = new Set<Promise<unknown>>()
   const spy = <T extends object>(kind: IoKind, target: T, ...methods: readonly string[]) => {
     for (const method of methods) {
       const orig: unknown = Reflect.get(target, method)
@@ -53,6 +55,11 @@ export function countIo() {
       const wrapped = function (this: unknown, ...args: never[]) {
         totals[kind] += 1
         const out = fn.apply(this, args)
+        if (out instanceof Promise) {
+          inFlight.add(out)
+          const done = () => inFlight.delete(out)
+          out.then(done, done)
+        }
         if (kind === 'fs' && isRecursiveReaddir(method, args)) {
           if (Array.isArray(out) && out.length > 1) {
             totals.fs += out.length - 1
@@ -87,6 +94,16 @@ export function countIo() {
     }),
     wrap: wrapIo,
     spy,
+    /** Waits out spied calls in flight, any calls their answers start, and `alongside` work. */
+    settled: async (alongside?: () => Promise<unknown>): Promise<void> => {
+      let before: number
+      do {
+        before = totals.fs + totals.rpc + totals.sql
+        await Promise.allSettled(inFlight)
+        await alongside?.()
+        await nextLoopTurn()
+      } while (inFlight.size > 0 || totals.fs + totals.rpc + totals.sql !== before)
+    },
     restore: () => {
       for (const s of spies.splice(0)) {
         s.mockRestore()

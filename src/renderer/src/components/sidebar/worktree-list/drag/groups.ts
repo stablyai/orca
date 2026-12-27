@@ -32,7 +32,7 @@ export function getDragGroupSectionKey(groupKey: string): string {
 }
 
 /** Group members are host identities: same-id copies on two machines are separate cards to reorder.
- * Rows nested under a folder workspace group by their folder's lane, as getWorktreeDragIndexes keys
+ * Rows nested under a folder workspace group by their folder's lane, as getWorktreeDragGroupKeys keys
  * them; every other row groups under the header above it. */
 export function getWorktreeDragGroups(rows: HostSectionRow[]): WorktreeDragGroup[] {
   const groups: WorktreeDragGroup[] = []
@@ -131,31 +131,13 @@ export function hasSidebarDragDropTarget(
   return false
 }
 
-export function getWorktreeDragIndexes(rows: readonly HostSectionRow[]): {
-  groupKeyByRowKey: Map<string, string>
-  groupIndexByRowKey: Map<string, number>
-} {
+export function getWorktreeDragGroupKeys(rows: readonly HostSectionRow[]): Map<string, string> {
   const groupKeyByRowKey = new Map<string, string>()
-  const groupIndexByRowKey = new Map<string, number>()
-  let groupIndexes: Map<string, number> | undefined
   let hostHeaderKey: string | null = null
-  let lastSectionKey: string | undefined
-  let lastSectionCount = 0
   let naturalWorktreeKeys: Set<string> | undefined
-  for (let i = 0; i < rows.length; i += 1) {
-    const row = rows[i]
+  for (const row of rows) {
     if (row.type === 'host-header') {
       hostHeaderKey = row.key
-      continue
-    }
-    if (row.type === 'header') {
-      const headerKey = hostScopedDragGroupKey(row.key, hostHeaderKey)
-      if (lastSectionKey !== undefined && lastSectionKey !== headerKey) {
-        ;(groupIndexes ??= new Map()).set(lastSectionKey, lastSectionCount)
-      }
-      lastSectionKey = headerKey
-      lastSectionCount = 0
-      groupIndexes?.set(headerKey, 0)
       continue
     }
     if (row.type !== 'item') {
@@ -167,17 +149,10 @@ export function getWorktreeDragIndexes(rows: readonly HostSectionRow[]): {
         continue
       }
     }
-    const sectionKey = hostScopedDragGroupKey(row.sectionKey || ALL_GROUP_KEY, hostHeaderKey)
-    if (sectionKey !== lastSectionKey) {
-      if (lastSectionKey !== undefined) {
-        ;(groupIndexes ??= new Map()).set(lastSectionKey, lastSectionCount)
-      }
-      lastSectionKey = sectionKey
-      lastSectionCount = groupIndexes?.get(sectionKey) ?? 0
-    }
-    groupKeyByRowKey.set(row.rowKey, sectionKey)
-    groupIndexByRowKey.set(row.rowKey, lastSectionCount)
-    lastSectionCount += 1
+    groupKeyByRowKey.set(
+      row.rowKey,
+      hostScopedDragGroupKey(row.sectionKey || ALL_GROUP_KEY, hostHeaderKey)
+    )
   }
-  return { groupKeyByRowKey, groupIndexByRowKey }
+  return groupKeyByRowKey
 }

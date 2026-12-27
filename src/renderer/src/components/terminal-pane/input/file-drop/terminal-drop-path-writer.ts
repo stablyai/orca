@@ -1,9 +1,11 @@
 import type { PaneManager } from '@/lib/pane-manager/pane-manager'
 import { separateImagePasteFromFollowingText } from '../../../../../../shared/terminal/input/image-paste-following-text'
 import { hasControlByte } from '../../../../../../shared/shell/launch/startup-command-submission'
-import { shellEscapePath } from '../../../../../../shared/shell/launch/shell-path-quoting'
+import {
+  shellEscapePath,
+  type TerminalTargetShell
+} from '../../../../../../shared/shell/launch/shell-path-quoting'
 import type { PtyTransport } from '../../pty-transport/pty-transport-types'
-import '../paste/terminal-bracketed-paste'
 import { wrapTerminalBracketedPasteText } from '../../../../../../shared/terminal/input/terminal-bracketed-paste-text'
 import {
   canPasteImageDropPathRaw,
@@ -14,7 +16,6 @@ import {
   type CapturedTerminalDropTarget,
   getCurrentTerminalDropTransport
 } from './terminal-drop-target'
-import type { TerminalTargetShell } from './terminal-drop-shell'
 import { TERMINAL_PASTE_OPERATION_TIMEOUT_MS } from '../paste/terminal-paste-limits'
 import { runTerminalPasteOperationWithTimeout } from '../paste/terminal-paste-operation-timeout'
 import { writeTerminalPastePtyInput } from '../paste/terminal-pty-paste-writer'
@@ -75,7 +76,7 @@ export async function writeTerminalDropPathsToCapturedTarget({
   // Windows shells have no common control escape. Stripping a byte can name a different file.
   const pending = paths
     .map((path, index) => ({ path, index }))
-    .filter(({ path }) => targetShell !== 'windows' || !hasControlByte(path))
+    .filter(({ path }) => targetShell === 'posix' || !hasControlByte(path))
   const writtenIndices: number[] = []
   function result(
     targetCurrent: boolean,

@@ -1,5 +1,7 @@
-import { Copy, ExternalLink, Loader2, MoreHorizontal, Trash2 } from 'lucide-react'
+import { ExternalLink, Loader2, MoreHorizontal, Trash2 } from 'lucide-react'
+import { toast } from 'sonner'
 import type { ArtifactListItem } from '../../../../shared/artifacts/artifacts'
+import { CopyTextButton } from '@/components/clipboard/CopyTextButton'
 import { Button } from '@/components/ui/button'
 import {
   DropdownMenu,
@@ -9,7 +11,7 @@ import {
 } from '@/components/ui/dropdown-menu'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { useTranslate } from '@/i18n/use-translate'
-import { copyArtifactLink, openArtifactInBrowser } from './artifact-link-actions'
+import { openArtifactInBrowser } from './artifact-link-actions'
 
 type ArtifactActionsProps = {
   /** This artifact is being deleted: the menu button shows a spinner. */
@@ -32,10 +34,16 @@ export function ArtifactActions({
       className="flex shrink-0 items-center gap-2"
       aria-label={t('auto.components.artifacts.actions', 'Artifact actions')}
     >
-      <Button size="sm" onClick={() => void copyArtifactLink(item.shareUrl)}>
-        <Copy />
-        {t('auto.components.artifacts.copyLink', 'Copy link')}
-      </Button>
+      <CopyTextButton
+        text={item.shareUrl}
+        onCopyError={() =>
+          toast.error(t('auto.components.artifacts.copyFailed', 'Could not copy artifact link'))
+        }
+        variant="default"
+        size="sm"
+        showLabel
+        label={t('auto.components.artifacts.copyLink', 'Copy link')}
+      />
       <Tooltip>
         <TooltipTrigger asChild>
           <Button

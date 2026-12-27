@@ -28,7 +28,7 @@ export function isBackgroundRuntimeCall(tagged: boolean | undefined, params: unk
 // keep the host from ever idling. For this long after, a catch-up read of that host with no gesture
 // on it is background; a person's own read, and any write, stays use. The window is a heuristic: long
 // enough for the burst, short enough that a person's next read soon counts again. The host is awake
-// (it admitted the stream), so a background read never needs to wake it (E9).
+// (it admitted the stream), so a background read never needs to wake it.
 export const RELAYED_CATCH_UP_READ_MS = 15_000
 const catchUpUntil = new Map<string, number>()
 

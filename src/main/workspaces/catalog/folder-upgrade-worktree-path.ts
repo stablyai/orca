@@ -18,7 +18,7 @@ export function setFolderUpgradeBridgeOfflineCheck(check: (path: string) => bool
   bridgeOfflinePath = check
 }
 
-/** An offline bridge project (slice 10) can't be re-read over 9P; keep the recorded upgrade. */
+/** An offline bridge project can't be re-read over 9P; keep the recorded upgrade. */
 export function folderUpgradeBridgeOffline(repo: {
   path: string
   wslBridgeOffline?: boolean
@@ -37,8 +37,8 @@ function stillNamesRegisteredCheckout(repo: Repo, gitRoot: string): boolean {
     return true
   }
   try {
-    // A symlink may have been retargeted since the upgrade.
-    return areWorktreePathsEqual(realpathSync(repo.path), realpathSync(gitRoot))
+    // A symlink may have been retargeted; .native canonicalizes casing like the async realpath.
+    return areWorktreePathsEqual(realpathSync.native(repo.path), realpathSync.native(gitRoot))
   } catch {
     return false
   }

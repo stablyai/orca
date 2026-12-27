@@ -11,6 +11,7 @@ import {
 import type { RpcResponse } from '../../../runtime/rpc/core'
 import { stringFlag } from './legacy-relay-cli-args'
 import type { LegacyRelayCliCall, LegacyRelayCliCaller } from './legacy-relay-cli-caller'
+import { isPlainRecord } from '../../../../shared/validation/plain-record'
 
 export type CliResult = {
   stdout: string
@@ -22,10 +23,6 @@ type PostOutput =
   | { kind: 'legacy_check_ack'; terminal: string; messageIds: string[]; types?: string[] }
   | { kind: 'legacy_question_ack'; terminal: string; questionId: string; answerMessageId: string }
 
-export function isRecord(value: unknown): value is Record<string, unknown> {
-  return Boolean(value) && typeof value === 'object' && !Array.isArray(value)
-}
-
 function formatError(response: Extract<RpcResponse, { ok: false }>, json: boolean): CliResult {
   return json
     ? { stdout: `${JSON.stringify(response, null, 2)}\n`, stderr: '', exitCode: 1 }
@@ -34,13 +31,16 @@ function formatError(response: Extract<RpcResponse, { ok: false }>, json: boolea
 
 function exitCodeFor(method: string, result: Record<string, unknown>): number {
   const lifecycle = result.lifecycle
-  if (isRecord(lifecycle) && lifecycle.action === 'rejected') {
+  if (isPlainRecord(lifecycle) && lifecycle.action === 'rejected') {
     return 1
   }
   if (method !== 'orchestration.ask') {
     return 0
   }
-  if (isRecord(result.legacyCompatibility) && result.legacyCompatibility.resumeRequired === true) {
+  if (
+    isPlainRecord(result.legacyCompatibility) &&
+    result.legacyCompatibility.resumeRequired === true
+  ) {
     return 75
   }
   return result.timedOut === true || result.cancelled === true ? 1 : 0
@@ -56,7 +56,7 @@ export function formatLegacyRelayCliResult(
   if (!response.ok) {
     return formatError(response, json)
   }
-  const result = isRecord(response.result) ? response.result : {}
+  const result = isPlainRecord(response.result) ? response.result : {}
   const exitCode = exitCodeFor(call.method, result)
   const postOutput = legacyPostOutput(call, result, caller, flags)
   const finish = (stdout: string, stderr = ''): CliResult => ({
@@ -84,7 +84,7 @@ export function formatLegacyRelayCliResult(
 
 function formatAsk(result: Record<string, unknown>): [string, string] {
   const question = String(result.messageId ?? 'unknown')
-  const compatibility = isRecord(result.legacyCompatibility) ? result.legacyCompatibility : {}
+  const compatibility = isPlainRecord(result.legacyCompatibility) ? result.legacyCompatibility : {}
   if (compatibility.resumeRequired === true && typeof compatibility.resumeCommand === 'string') {
     return [`Question ${question} committed.\nResume with: ${compatibility.resumeCommand}\n`, '']
   }
@@ -107,7 +107,9 @@ function legacyPostOutput(
   caller: LegacyRelayCliCaller,
   flags: Map<string, string | boolean>
 ): PostOutput | undefined {
-  const compatibility = isRecord(result.legacyCompatibility) ? result.legacyCompatibility : null
+  const compatibility = isPlainRecord(result.legacyCompatibility)
+    ? result.legacyCompatibility
+    : null
   if (!compatibility) {
     return undefined
   }
@@ -133,7 +135,7 @@ function legacyPostOutput(
   if (
     call.method === 'orchestration.ask' &&
     typeof result.answer === 'string' &&
-    isRecord(ack) &&
+    isPlainRecord(ack) &&
     typeof ack.questionId === 'string' &&
     typeof ack.answerMessageId === 'string'
   ) {

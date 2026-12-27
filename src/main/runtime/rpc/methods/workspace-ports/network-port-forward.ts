@@ -44,6 +44,7 @@ export function createNetworkPortForwardMethods(
       name: 'network.portForward',
       permission: 'host-admin',
       share: 'not-shared',
+      callers: { phone: 'refused', teammate: { class: 'own', hostWindow: 'none' } },
       params: NetworkPortForwardAttachParams,
       handler: async (_params, context, emit) => {
         const {

@@ -4,7 +4,8 @@ import { join } from 'node:path'
 import {
   AVATAR_IMAGE_AGENTS,
   type AvatarGenerationCapability,
-  type AvatarImageAgent
+  type AvatarImageAgent,
+  type AvatarImageAgentStatus
 } from '../../shared/avatar-generation/avatar-generation-contract'
 import { resolveGrokHomeDir } from '../../shared/agent-hook-listener/providers/grok/grok-session-paths'
 import { withCliCommandLookupPass } from '../../shared/shell/command-resolution/node-cli-command-async-resolution'
@@ -14,10 +15,9 @@ import {
   spawnSourceControlAgent
 } from '../text-generation/execution/source-control-agent-launch'
 import { killSourceControlAgentProcess } from '../text-generation/execution/source-control-agent-termination'
-
 const PROBE_TIMEOUT_MS = 10_000
 
-type AgentProbe = 'ready' | 'signed-out' | 'unavailable'
+type AgentProbe = AvatarImageAgentStatus['status'] | 'unavailable'
 
 /** stdout of a quick, prompt-free CLI call, or null when it can't run or fails. */
 async function quickOutput(
@@ -99,9 +99,9 @@ export type AvatarAgentEnv = (
   agent: AvatarImageAgent
 ) => Promise<NodeJS.ProcessEnv | undefined | null>
 
-// agy has no sign-in status command; a signed-out run says so itself, and that shows as signed out.
+/** Only that agy runs: whether it is signed in is asked later, by `antigravityAvatarSignIn`. */
 async function probeAntigravity(env: NodeJS.ProcessEnv | undefined): Promise<AgentProbe> {
-  return (await quickOutput('agy', ['--version'], env)) === null ? 'unavailable' : 'ready'
+  return (await quickOutput('agy', ['--version'], env)) === null ? 'unavailable' : 'checking'
 }
 
 const AGENT_PROBES: Record<

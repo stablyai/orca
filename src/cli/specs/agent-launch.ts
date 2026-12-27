@@ -5,6 +5,10 @@ export const AGENT_LAUNCH_COMMAND_SPECS: CommandSpec[] = [
   {
     path: ['agent', 'launch'],
     summary: 'Start an agent in an existing workspace, as a chat or a terminal',
+    rootHelp: {
+      section: 'Agents',
+      summary: 'Start an agent in a worktree, as a chat or terminal per your settings'
+    },
     usage:
       'orca agent launch --agent <id> [--worktree <selector>] [--prompt <text>] [--model <id>] [--effort <level>] [--surface chat|terminal] [--focus] [--retry-launch <operationId>] [--json]',
     allowedFlags: [
@@ -35,6 +39,10 @@ export const AGENT_LAUNCH_COMMAND_SPECS: CommandSpec[] = [
   {
     path: ['agent', 'installed'],
     summary: 'List the agent CLIs installed on this host, with the IDs --agent takes',
+    rootHelp: {
+      section: 'Agents',
+      summary: 'List agent CLIs installed on this host, with their --agent IDs'
+    },
     usage: 'orca agent installed [--worktree <selector>] [--json]',
     allowedFlags: [...GLOBAL_FLAGS, 'worktree'],
     notes: [
@@ -47,6 +55,10 @@ export const AGENT_LAUNCH_COMMAND_SPECS: CommandSpec[] = [
   {
     path: ['agent', 'models'],
     summary: 'List the provider model IDs installed agents can use at launch',
+    rootHelp: {
+      section: 'Agents',
+      summary: 'List provider model IDs for --model in agent launch and worker-start'
+    },
     usage: 'orca agent models [--agent <id>] [--worktree <selector>] [--json]',
     allowedFlags: [...GLOBAL_FLAGS, 'agent', 'worktree'],
     notes: [

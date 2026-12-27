@@ -44,7 +44,8 @@ export const longDeleteError = defineFixture({
         identity: candidate.worktreeId,
         searchText: 'feature_invoice_export ledger',
         presets: new Set(['all', 'merged']),
-        reason: 'merged'
+        reason: 'merged',
+        locked: false
       }}
       now={0}
       selected={false}

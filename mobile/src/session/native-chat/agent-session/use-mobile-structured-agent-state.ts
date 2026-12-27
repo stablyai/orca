@@ -38,6 +38,7 @@ import {
   type OlderPagePhase
 } from '../transcript/ingestion/use-mobile-older-page-loader'
 import { mobileStructuredAgentSessionWorking } from './mobile-structured-agent-session-working'
+import { mobileLiveTextViewer } from './mobile-live-text-viewer'
 import {
   reduceStructuredChatState,
   noteChatTranscript,
@@ -191,6 +192,7 @@ export function useMobileStructuredAgentState(
       textAppend: hold.cached
         ? (hold.cached.textAppend ?? undefined)
         : hold.capabilities!.then((caps) => caps.textAppend),
+      liveTextViewer: mobileLiveTextViewer(client, sessionId, hold),
       ...(showsPromptSuggestions
         ? {
             promptSuggestions: hold.cached

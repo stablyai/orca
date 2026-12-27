@@ -1,4 +1,3 @@
-import { EmptyPanelMenuFocus, useEmptyPanelMenuFocus } from './focus/empty-panel-menu-focus'
 import { renderFloatingTerminalPanelSurface } from './FloatingTerminalPanelSurface'
 import type { FloatingTerminalPanelProps } from './state/floating-terminal-panel-types'
 import { useFloatingTerminalPanelController } from './use-floating-terminal-panel-controller'
@@ -16,10 +15,5 @@ export function FloatingTerminalPanel(props: FloatingTerminalPanelProps): React.
   const needsGuestPaint = useBrowserGuestPaintRetention(
     useWorktreeBrowserPageIds(FLOATING_TERMINAL_WORKTREE_ID, !props.open)
   )
-  const owner = useEmptyPanelMenuFocus(props.open)
-  return (
-    <EmptyPanelMenuFocus value={surface.surface.kind === 'empty' ? owner : null}>
-      {renderFloatingTerminalPanelSurface(surface, t, needsGuestPaint)}
-    </EmptyPanelMenuFocus>
-  )
+  return renderFloatingTerminalPanelSurface(surface, t, needsGuestPaint)
 }

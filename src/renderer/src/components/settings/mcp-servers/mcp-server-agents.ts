@@ -6,8 +6,7 @@ import {
   MCP_FILE_AGENTS,
   MCP_SERVER_AGENTS,
   normalizeMcpAgentId,
-  type McpFileAgent,
-  type McpServer
+  type McpFileAgent
 } from '../../../../../shared/mcp-servers/mcp-servers'
 import { useDetectedAgents } from '@/lib/agent-session/launch/inventory/useDetectedAgents'
 import { useRuntimeHostStatusViewSelector } from '@/store/slices/runtime-status/views/use-runtime-status-view'
@@ -33,11 +32,6 @@ export function useMcpServerAgents(target: RuntimeClientTarget): TuiAgent[] | nu
     const normalized = new Set(detectedIds.map(normalizeMcpAgentId))
     return DELIVERED_MCP_AGENTS.filter((agent) => normalized.has(agent))
   }, [detectedIds])
-}
-
-/** The agents a server is on for, out of `agents`. */
-export function mcpServerAgentsOn(server: McpServer, agents: readonly string[]): string[] {
-  return agents.filter((agent) => !server.agentsOff.includes(normalizeMcpAgentId(agent)))
 }
 
 export function isMcpFileAgent(agent: string): agent is McpFileAgent {

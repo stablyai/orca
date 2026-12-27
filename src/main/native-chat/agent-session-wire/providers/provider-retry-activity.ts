@@ -1,6 +1,7 @@
 import type {
   AgentSessionTurnRetryActivity,
-  AgentSessionTurnRetryKind
+  AgentSessionTurnRetryKind,
+  AgentSessionTurnRetryReason
 } from '../../../../shared/agent-session/agent-session-wire'
 import { formatNativeChatRetryLabel } from '../../../../shared/native-chat/transcript/turns/native-chat-retry-status'
 import { sliceAtCodeUnitLimit } from '../../../../shared/text/surrogate-safe-text-slice'
@@ -33,6 +34,7 @@ export type ProviderRetryActivityInput = {
   maxAttempts?: unknown
   delayMs?: unknown
   observedAt?: number
+  reason?: AgentSessionTurnRetryReason
   rawMessage?: unknown
   serverOverloaded?: boolean
   connectionError?: boolean
@@ -158,6 +160,7 @@ export function mapProviderRetryTurnActivity(
     ...(attempt !== undefined ? { attempt } : {}),
     ...(maxAttempts !== undefined ? { maxAttempts } : {}),
     ...(retryAt !== undefined ? { retryAt } : {}),
+    ...(input.reason !== undefined ? { reason: input.reason } : {}),
     ...(rawMessage !== undefined ? { rawMessage } : {})
   }
   return {

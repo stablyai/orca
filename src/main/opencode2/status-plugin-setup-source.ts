@@ -4,7 +4,7 @@ import { getLegacyOpenCodeTuiSource } from '../opencode/status-hooks/plugin-sour
 
 export function getOpenCode2ModuleSource(pluginID: string, expectedAgent: string): string[] {
   return [
-    `const ORCA_TUI_PLUGIN_ENTRY = new URL("./${openCodeTuiPluginDirName(`${pluginID}.js`)}/tui.js", import.meta.url);`,
+    `const ORCA_TUI_PLUGIN_ENTRY = new URL(new URL(import.meta.url).pathname.endsWith("/server.js") ? "./tui.js" : "./${openCodeTuiPluginDirName(`${pluginID}.js`)}/tui.js", import.meta.url);`,
     `const ORCA_STATUS_AGENT = "${expectedAgent}";`,
     ...getLegacyOpenCodeTuiSource(),
     ...getOpenCode2SetupSource()
@@ -71,11 +71,15 @@ async function tuiReportsPaneLifecycle() {
 }
 
 async function setupOpenCode2Status(ctx) {
+  const noop = async () => {};
+  const hasPane = Boolean(process.env.ORCA_PANE_KEY);
+  if (!hasPane && !hasManagedDataAccountXdg()) return noop;
   // Shell tools inherit managed-account XDG; restore host roots even when status reporting is skipped.
   const shellRegistration = await registerManagedDataAccountShellXdgHook(ctx?.shell);
   const disposeShell = async () => {
     try { await shellRegistration?.dispose?.(); } catch {}
   };
+  if (!hasPane || (process.env.ORCA_OPENCODE_AGENT && process.env.ORCA_OPENCODE_AGENT !== ORCA_STATUS_AGENT)) return disposeShell;
   if (isOpenCode2TuiContext(ctx)) {
     reportingOpenCodeMajor = 2;
     const disposeTui = await setupOpenCode2Tui(ctx);

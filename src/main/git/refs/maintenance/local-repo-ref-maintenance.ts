@@ -22,13 +22,13 @@ import {
   maintainRepoPackIndex
 } from './repo-pack-index-maintenance'
 import { isGitAutoMaintenanceDisabled, withoutLegacyGitConfigEnv } from './repo-pack-repack-guards'
-export { isGitAutoMaintenanceDisabled } from './repo-pack-repack-guards'
 import { isMappedDriveClassificationVerified } from './repo-pack-repack-store'
 import {
   PACK_REPACK_THRESHOLD,
   PACK_REPACK_SEVERE_THRESHOLD,
   repackRepoPacks
 } from './repo-pack-repack-maintenance'
+import { attemptRepoPackRepack } from './repo-pack-repack-policy'
 import { readPackStoreCount } from './repo-pack-index-state'
 import { gitExecFileAsync } from '../../command-runner/git-exec-file'
 import { localGitRuntimeDistro } from '../../command-runner/host-routing/local-git-runtime-route'
@@ -40,7 +40,7 @@ import { readRepoCommonDirFromGit } from '../../worktrees/catalog/worktree-list-
 
 // Maintain native/WSL repos locally; SSH maintenance belongs on its execution host.
 
-export type RepoMaintenanceActivityProbe = () => boolean
+type RepoMaintenanceActivityProbe = () => boolean
 export type RepoMaintenanceRepoAgentBusyProbe = (repoPath: string, repoKey: string) => boolean
 
 const REPO_BUSY_PROBE_MAX = 64
@@ -160,7 +160,7 @@ function gitCommonDirForMainProcess(commonDir: string, wslDistro: string | undef
   return (isWindowsAbsolutePathLike(refs) ? win32 : posix).dirname(refs)
 }
 
-export type LocalRepoRefMaintenanceTargetArgs = {
+type LocalRepoRefMaintenanceTargetArgs = {
   /** `${runtimeKey}::${gitCommonDir}` -- already scoped to the execution host. */
   readonly key: string
   readonly repoPath: string
@@ -175,7 +175,7 @@ export function armLocalRepoRefMaintenance(args: LocalRepoRefMaintenanceTargetAr
   getLocalRepoRefMaintenance().arm(createLocalRepoRefMaintenanceTarget(args))
 }
 
-export function createLocalRepoRefMaintenanceTarget(
+function createLocalRepoRefMaintenanceTarget(
   args: LocalRepoRefMaintenanceTargetArgs
 ): RepoRefMaintenanceTarget {
   // Match command routing priority: native UNC cwd > explicit hint > project runtime router.
@@ -208,39 +208,41 @@ export function createLocalRepoRefMaintenanceTarget(
     await assertWslUncPathRunning(args.repoPath, effectiveWslDistro)
     // Gate on the shared common dir so small stores skip every repack Git probe; errors fall through to report.
     const resolved = await resolveCommonDir(signal)
-    if (resolved) {
-      const count = await readPackStoreCount(
-        gitCommonDirForMainProcess(resolved, effectiveWslDistro),
-        PACK_REPACK_THRESHOLD,
-        signal,
-        'eligible'
-      ).catch(() => undefined)
-      if (
-        count !== undefined &&
-        count < (severeOnly ? PACK_REPACK_SEVERE_THRESHOLD : PACK_REPACK_THRESHOLD)
-      ) {
-        const outcome = count < PACK_REPACK_THRESHOLD ? 'below_threshold' : 'below_severe_threshold'
-        span.setAttribute('git.pack_repack_outcome', outcome)
-        return outcome
-      }
+    const count = resolved
+      ? await readPackStoreCount(
+          gitCommonDirForMainProcess(resolved, effectiveWslDistro),
+          PACK_REPACK_THRESHOLD,
+          signal,
+          'eligible'
+        ).catch(() => undefined)
+      : undefined
+    if (
+      count !== undefined &&
+      count < (severeOnly ? PACK_REPACK_SEVERE_THRESHOLD : PACK_REPACK_THRESHOLD)
+    ) {
+      const outcome = count < PACK_REPACK_THRESHOLD ? 'below_threshold' : 'below_severe_threshold'
+      span.setAttribute('git.pack_repack_outcome', outcome)
+      return outcome
     }
-    const liveWslDistro = resolveWslAccessDistro()
-    return repackRepoPacks({
-      repoPath: args.repoPath,
-      ...(liveWslDistro ? { wslDistro: liveWslDistro } : {}),
-      signal,
-      span,
-      canWrite,
-      ...(severeOnly ? { severeOnly: true } : {}),
-      onActiveWriter: (termination) => {
-        const trackedTermination = termination.finally(() => {
-          if (activePackRepackTermination === trackedTermination) {
-            activePackRepackTermination = null
-          }
-        })
-        activePackRepackTermination = trackedTermination
-      }
-    })
+    return attemptRepoPackRepack(args.key, count, (options) =>
+      repackRepoPacks({
+        repoPath: args.repoPath,
+        wslDistro: resolveWslAccessDistro(),
+        signal,
+        span,
+        canWrite,
+        severeOnly,
+        ...options,
+        onActiveWriter: (termination) => {
+          const trackedTermination = termination.finally(() => {
+            if (activePackRepackTermination === trackedTermination) {
+              activePackRepackTermination = null
+            }
+          })
+          activePackRepackTermination = trackedTermination
+        }
+      })
+    )
   }
   return {
     key: args.key,
@@ -251,7 +253,7 @@ export function createLocalRepoRefMaintenanceTarget(
       return resolved ? refsDirectoryForMainProcess(resolved, effectiveWslDistro) : undefined
     },
     async isOptedOut(signal: AbortSignal) {
-      // E9: require a fresh, successful drive classification before checking stopped-distro refusal or running Git.
+      // Require a fresh, successful drive classification before checking stopped-distro refusal or running Git.
       if (!(await isMappedDriveClassificationVerified(args.repoPath))) {
         throw new Error('Mapped drive classification is not verified')
       }

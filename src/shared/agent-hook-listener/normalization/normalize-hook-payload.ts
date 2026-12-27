@@ -1,15 +1,18 @@
-import { readHookAgentPresenceContext } from '../../agent-status/process/linux-pid-namespace'
+import { readHookAgentProcess } from '../../agent-status/process/agent-process-presence'
+import { readHostVisibleProcess } from '../../agent-status/process/linux-pid-namespace'
 import { isInheritedHookStatus } from '../presence/agent-hook-presence-transition'
 import { readHookProcessAdmission } from '../presence/agent-hook-owner-presence'
-import { normalizeAgentStatusPayload } from '../../agent-status/contracts/agent-status-types'
 import type { AgentMainAgentStatus } from '../../agent-status/lifecycle/main-agent-status'
 import type { AgentHookSource } from '../transport/agent-hook-relay'
 import {
-  canAcceptClaudeCompactCompletion,
-  isClaudeCompactCompletionConsumed,
-  markClaudeCompactCompletionConsumed
+  admitLocalClaudeCompactCompletion,
+  readClaudeCompactTrigger
 } from '../providers/claude/lifecycle/claude-compact-completion'
-import { isProcessExitSessionEnd, isUserEndedSessionEnd, parseHookEnvelope } from '../hook-envelope'
+import {
+  buildProcessExitSessionEndEvent,
+  isProcessExitSessionEnd,
+  parseHookEnvelope
+} from '../hook-envelope'
 import { readFirstString } from '../interactive-tool'
 import type { AgentHookEventPayload } from '../listener-event'
 import { normalizeClaudePromptId, normalizeGrokPromptId } from '../listener-limits'
@@ -28,9 +31,12 @@ import { claudeRowHasUnlistedLiveWork } from '../providers/claude/lifecycle/clau
 import { readString } from '../tool-input-preview'
 import { readClaudeBatchSettledRequests } from '../claude-settled-permission-requests'
 import { hasSeparateHookSessionAdmission, readPaneSessionContext } from '../pane-provider-session'
+import { withMuseLiveEffort } from '../providers/muse/muse-live-effort'
 import { routeJcodeHelperHook } from '../providers/jcode/jcode-helper-permission-wait'
 import { readTurnlessPost } from './turnless-post-placeholder'
 import { orderClaudeHook } from '../providers/claude/lifecycle/claude-prompt-turn-order'
+import { createClaudeClearSessionContext } from '../providers/claude/lifecycle/claude-clear-session'
+
 /** Canonical transport-agnostic normalization entry shared by main and relay listeners. */
 
 export function normalizeHookPayload(
@@ -129,22 +135,13 @@ export function normalizeHookPayload(
       : source === 'grok'
         ? normalizeGrokPromptId(hookPayloadRecord.promptId ?? hookPayloadRecord.prompt_id)
         : undefined
-  const compactTrigger =
-    source === 'claude' &&
-    (eventName === 'PreCompact' || eventName === 'PostCompact') &&
-    (hookPayloadRecord.trigger === 'manual' || hookPayloadRecord.trigger === 'auto')
-      ? hookPayloadRecord.trigger
-      : undefined
-  // Reject malformed Claude compacts without suppressing other providers' normalizers.
-  if (
-    source === 'claude' &&
-    (eventName === 'PreCompact' || eventName === 'PostCompact') &&
-    compactTrigger === undefined
-  ) {
+  const compactTrigger = readClaudeCompactTrigger(source, eventName, hookPayloadRecord)
+  if (compactTrigger === null) {
     return null
   }
   const previousStatus = state.lastStatusByPaneKey.get(paneKey)
-  const proc = readHookAgentPresenceContext(source, record.agentProcess)
+  const reportedProcess = readHookAgentProcess(source, record.agentProcess)
+  const agentProcess = readHostVisibleProcess(reportedProcess)
   const admissionStatus =
     hasSeparateHookSessionAdmission(source) && options.bindingStatusByPaneKey
       ? options.bindingStatusByPaneKey.get(paneKey)
@@ -153,8 +150,19 @@ export function normalizeHookPayload(
   const processAdmission = readHookProcessAdmission(
     state,
     options.bindingStatusByPaneKey ?? state.lastStatusByPaneKey,
-    { paneKey, worktreeId, process: proc.hostProcess }
+    { paneKey, worktreeId, process: agentProcess }
   )
+  const claudeClear = createClaudeClearSessionContext({
+    state,
+    source,
+    paneKey,
+    eventName,
+    hookPayload: hookPayloadRecord,
+    continuesOwnerSession: sessions.continuesOwnerSession === true,
+    previousStatus,
+    sessionId: providerSession?.id,
+    isReplay: options.isReplay === true
+  })
   if (
     processAdmission.refused ||
     isInheritedHookStatus(
@@ -164,8 +172,8 @@ export function normalizeHookPayload(
         connectionId: null,
         providerSession: providerSession ?? undefined,
         statusAdmissionSession,
-        // Not recorded when from a foreign PID namespace, but still identifies its sender.
-        agentPresence: proc.reportedPresence,
+        ...claudeClear.markers,
+        agentPresence: reportedProcess ? { agent: source, process: reportedProcess } : undefined,
         payload: { agentType: source, state: 'working', prompt: '' }
       },
       admissionStatus,
@@ -174,62 +182,40 @@ export function normalizeHookPayload(
   ) {
     return null
   }
+  claudeClear.observeEnd()
   // Only manual PostCompact clears a turn; auto compaction must not consume its ownership slot.
-  const isCompactCompletion =
-    source === 'claude' && eventName === 'PostCompact' && compactTrigger === 'manual'
-  if (isCompactCompletion) {
-    // Relay restarts/evictions lose ownership evidence; defer the guard to client ingest, which owns pane retirement and hydrated rows.
-    if (options.deferCompactOwnershipToClient !== true) {
-      if (
-        isClaudeCompactCompletionConsumed(
-          state.claudeConsumedCompactPromptIdByPaneKey,
-          paneKey,
-          providerPromptId
-        ) ||
-        !canAcceptClaudeCompactCompletion(previousStatus, {
-          source,
-          connectionId: null,
-          providerPromptId,
-          providerSession: providerSession ?? undefined
-        })
-      ) {
-        return null
-      }
-      markClaudeCompactCompletionConsumed(
-        state.claudeConsumedCompactPromptIdByPaneKey,
-        paneKey,
-        providerPromptId
-      )
-    }
-    // Compacts have no prompt; retain the summarized turn's label.
-    if (previousStatus?.payload.prompt && !state.lastPromptByPaneKey.has(paneKey)) {
-      state.lastPromptByPaneKey.set(paneKey, previousStatus.payload.prompt)
-    }
+  if (
+    !admitLocalClaudeCompactCompletion(
+      state,
+      source,
+      eventName,
+      compactTrigger,
+      paneKey,
+      previousStatus,
+      providerPromptId,
+      providerSession ?? undefined,
+      options.deferCompactOwnershipToClient === true
+    )
+  ) {
+    return null
   }
 
-  const agentPresence = proc.hostProcess
-    ? { agent: source, process: proc.hostProcess, sessionOwner: true as const }
+  const agentPresence = agentProcess
+    ? { agent: source, process: agentProcess, sessionOwner: true as const }
     : undefined
   if (agentPresence && isProcessExitSessionEnd(eventName, hookPayloadRecord)) {
-    const payload =
-      previousStatus?.payload ??
-      normalizeAgentStatusPayload({ state: 'done', prompt: '', agentType: source })
-    if (!payload) {
-      return null
-    }
-    return {
+    return buildProcessExitSessionEndEvent({
+      eventName,
+      hookPayload: hookPayloadRecord,
       paneKey,
       source,
       launchToken,
       tabId,
       worktreeId,
-      connectionId: null,
       providerSession: providerSession ?? undefined,
-      hookEventName: 'SessionEnd',
-      agentPresence: { ...agentPresence, ended: true as const },
-      endedByUser: isUserEndedSessionEnd(eventName, hookPayloadRecord) || undefined,
-      payload
-    }
+      agentPresence,
+      previousPayload: previousStatus?.payload
+    })
   }
 
   // Only admitted events may advance turn identity.
@@ -260,6 +246,7 @@ export function normalizeHookPayload(
   if (!transportPayload) {
     return null
   }
+  claudeClear.recordEmission()
   const grokActiveTurn = source === 'grok' ? state.grokActiveTurnByPaneKey.get(paneKey) : undefined
   const claudeBatchSettledRequests =
     source === 'claude' && eventName === 'PostToolBatch'
@@ -307,8 +294,16 @@ export function normalizeHookPayload(
         }
       : {}),
     ...(claudeBatchSettledRequests ? { claudeSettledRequests: claudeBatchSettledRequests } : {}),
-    ...(providerSession ? { providerSession } : {}),
+    ...(providerSession
+      ? {
+          providerSession:
+            source === 'muse'
+              ? withMuseLiveEffort(state, paneKey, providerSession)
+              : providerSession
+        }
+      : {}),
     ...(statusAdmissionSession ? { statusAdmissionSession } : {}),
+    ...claudeClear.markers,
     ...turnlessPost.markers,
     ...dispatched.hostTurnSignals,
     ...turnOrder.hostTurnSignals,

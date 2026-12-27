@@ -2,6 +2,7 @@ import { execFile } from 'node:child_process'
 import dgram from 'node:dgram'
 import { ipcMain, shell, systemPreferences } from 'electron'
 import type { IpcHandleRegistrar } from '../lazy-ipc-handle-group'
+import { isDesktopCoreOwnerBackend } from '../../../shared/backend/desktop-core-owner-switch'
 import { getMacosFullDiskAccessStatus } from '../../macos-permissions/macos-full-disk-access-status'
 import { getRunningTerminalHostsFullDiskAccessStatus } from '../../daemon/permissions/daemon-full-disk-access-status'
 import { testLocalNetworkConnection } from './local-network-connection-test'
@@ -156,7 +157,7 @@ async function getPermissionState(id: DeveloperPermissionId): Promise<DeveloperP
     case 'full-disk-access': {
       const [status, terminalHostStatus] = await Promise.all([
         getMacosFullDiskAccessStatus(),
-        process.platform === 'darwin'
+        process.platform === 'darwin' && !isDesktopCoreOwnerBackend()
           ? getRunningTerminalHostsFullDiskAccessStatus()
           : Promise.resolve(undefined)
       ])

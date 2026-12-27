@@ -11,6 +11,13 @@ export function nativeChatOptionsWithoutModel(
   return (catalog?.unknownModelOptions ?? []).filter((option) => !option.apply.composedIntoModel)
 }
 
+/** Controls drawn for a model-less agent whose catalog lists no models and opts in to showing them. */
+export function nativeChatListlessModellessOptions(
+  catalog: AgentSessionOptionCatalog | null
+): CatalogOption[] {
+  return catalog?.exposesOptionsWithoutModel ? nativeChatOptionsWithoutModel(catalog) : []
+}
+
 /** Moves the slot values the first reported model offers onto it, keeping their source, then drops the slot. */
 export function adoptNativeChatValuesWithoutModel(
   record: NativeChatSessionOptionRecord,

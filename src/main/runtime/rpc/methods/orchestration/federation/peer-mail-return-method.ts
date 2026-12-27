@@ -18,6 +18,7 @@ export const ORCHESTRATION_PEER_MAIL_RETURN_METHOD = defineOrchestrationMethod({
   access: { kind: 'localOnly', targets: {} },
   permission: 'workspace',
   share: 'not-shared',
+  callers: { phone: 'refused', teammate: { class: 'own', hostWindow: 'none' } },
   params: PeerMailReturnParams,
   handler: (params, ctx) => {
     const peerFingerprint = requireRuntimePairing(ctx)
@@ -27,7 +28,7 @@ export const ORCHESTRATION_PEER_MAIL_RETURN_METHOD = defineOrchestrationMethod({
     const gone = new Set<string>()
     let returned = false
     for (const item of params.items) {
-      const conversation = db.getPeerMailConversation(item.conversationId)
+      const conversation = db.peerMail.getPeerMailConversation(item.conversationId)
       // Only this Orca's conversation with that computer, under the pairing it calls with now.
       if (
         conversation?.role !== 'home' ||
