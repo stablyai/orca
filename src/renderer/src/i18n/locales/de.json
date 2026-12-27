@@ -32854,7 +32854,12 @@
       },
       "cancel": {
         "confirmMany": "{{count}} abbrechen",
-        "keep": "Beibehalten"
+        "keep": "Beibehalten",
+        "title": "Element {{number}} abbrechen?",
+        "question": "Damit brichst du das gesamte Element einschließlich der offenen Frage ab.",
+        "unknown": "Ein verknüpfter Worker läuft möglicherweise noch.",
+        "running_one": "{{count}} Worker läuft. Ein Abbruch kann ihn stoppen.",
+        "running_other": "{{count}} Worker laufen. Ein Abbruch kann sie stoppen."
       },
       "chat": {
         "added": "{{items}} hinzugefügt",
@@ -32972,7 +32977,9 @@
         "moveTo": "Verschieben nach"
       },
       "row": {
-        "cancel": "Abbrechen",
+        "cancel": "Element abbrechen",
+        "dismiss": "Verwerfen",
+        "dismissQuestion": "Frage verwerfen und in „In Bearbeitung“ verschieben",
         "done": "Als erledigt markieren",
         "more": "Mehr",
         "select": "{{title}} auswählen",

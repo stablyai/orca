@@ -33480,7 +33480,13 @@
       },
       "cancel": {
         "confirmMany": "Annuler {{count}}",
-        "keep": "Conserver"
+        "keep": "Conserver",
+        "title": "Annuler l’élément {{number}} ?",
+        "question": "L’annulation concerne tout l’élément, y compris la question en attente.",
+        "unknown": "Un worker lié est peut-être encore en cours d’exécution.",
+        "running_one": "{{count}} worker est en cours d’exécution. L’annulation risque de l’arrêter.",
+        "running_other": "{{count}} workers sont en cours d’exécution. L’annulation risque de les arrêter.",
+        "running_many": "{{count}} workers sont en cours d’exécution. L’annulation risque de les arrêter."
       },
       "chat": {
         "added": "A ajouté {{items}}",
@@ -33577,7 +33583,9 @@
       },
       "homeChat": "Home Chat",
       "row": {
-        "cancel": "Annuler",
+        "cancel": "Annuler l’élément",
+        "dismiss": "Ignorer",
+        "dismissQuestion": "Ignorer la question et déplacer vers « En cours »",
         "done": "Marquer comme terminé",
         "more": "Plus",
         "select": "Sélectionner {{title}}",

@@ -34654,7 +34654,12 @@
       },
       "cancel": {
         "confirmMany": "Cancel {{count}}",
-        "keep": "Keep"
+        "keep": "Keep",
+        "title": "Cancel item {{number}}?",
+        "question": "This cancels the entire item, including the open question.",
+        "unknown": "A linked worker may still be running.",
+        "running_one": "{{count}} worker is running. Canceling may stop it.",
+        "running_other": "{{count}} workers are running. Canceling may stop them."
       },
       "chat": {
         "added": "Added {{items}}",
@@ -34772,7 +34777,9 @@
         "moveTo": "Move to"
       },
       "row": {
-        "cancel": "Cancel",
+        "cancel": "Cancel item",
+        "dismiss": "Dismiss",
+        "dismissQuestion": "Dismiss question and move to In progress",
         "done": "Done",
         "more": "More",
         "select": "Select {{title}}",

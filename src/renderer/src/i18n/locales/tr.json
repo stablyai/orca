@@ -32454,7 +32454,9 @@
       },
       "loading": "Öğeler yükleniyor…",
       "row": {
-        "cancel": "İptal et",
+        "cancel": "Öğeyi iptal et",
+        "dismiss": "Kapat",
+        "dismissQuestion": "Soruyu kapat ve Devam ediyor bölümüne taşı",
         "done": "Tamam",
         "more": "Daha fazla",
         "select": "{{title}} öğesini seç",
@@ -32512,7 +32514,12 @@
       "readMoreClosedFailed": "Daha fazla kapalı öğe okunamadı",
       "cancel": {
         "confirmMany": "{{count}} öğeyi iptal et",
-        "keep": "Tut"
+        "keep": "Tut",
+        "title": "{{number}} numaralı öğe iptal edilsin mi?",
+        "question": "Açık soru dahil tüm öğe iptal edilir.",
+        "unknown": "Bağlı bir çalışan hâlâ çalışıyor olabilir.",
+        "running_one": "{{count}} çalışan etkin. İptal işlemi çalışmayı durdurabilir.",
+        "running_other": "{{count}} çalışan etkin. İptal işlemi çalışmayı durdurabilir."
       },
       "chatFallback": "Sohbet",
       "empty": {

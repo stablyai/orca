@@ -5,10 +5,12 @@ import { useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { toast } from 'sonner'
 import { Button } from '@/components/ui/button'
 import { useTranslate } from '@/i18n/use-translate'
+import { isSameBot, type BotRef } from '@/lib/bot-hosts'
 import { useLatestHandler } from '@/lib/use-latest-handler'
 import type { Bot } from '../../../../../../shared/bot-types'
 import {
   formatBotItemNumber,
+  isBotItemLive,
   type BotItem,
   type BotItemStatus
 } from '../../../../../../shared/bots/items/bot-items'
@@ -35,6 +37,7 @@ import { botItemGroupName } from '../../../../../../shared/bots/items/bot-item-s
 import { botItemsByBot, setBotItemsStatus } from './use-bot-items'
 import { useBotItemSnoozing, type BotItemSnoozing } from '../status/BotItemSnooze'
 import { BotItemRowsWindow } from './BotItemRowsWindow'
+import { BotItemCancelConfirm } from '../status/BotItemCancelConfirm'
 import { BotItemStaleCancelConfirm } from '../status/BotItemStaleCancelConfirm'
 import { useBotItemGroupBack } from './use-bot-item-group-back'
 import { BotItemGroupPaging, useBotItemGroupPaging } from './BotItemGroupPaging'
@@ -45,6 +48,8 @@ import {
   type BotItemsViewport
 } from './bot-items-viewport'
 import { listOwner, type BotItemsListMembers, type ListOwner } from './bot-items-list-owner'
+
+const rowStatus = { dismiss: 'working', done: 'done', cancel: 'canceled' } as const
 
 const foldId = (id: BotItemGroupId): BotPanelFoldId => `items-${id}`
 
@@ -157,11 +162,47 @@ export function BotItemsList(props: BotItemsListProps): React.JSX.Element {
 
   const notes = useBotItemStatusNotes((items, to, note) => void move(items, to, note))
 
+  const [moving, setMoving] = useState<ReadonlySet<string>>(new Set())
+  const moveRow = async (item: BotItem, to: BotItemStatus) => {
+    setMoving((previous) => new Set(previous).add(item.uid))
+    try {
+      await move([item], to)
+    } finally {
+      setMoving((previous) => {
+        const next = new Set(previous)
+        next.delete(item.uid)
+        return next
+      })
+    }
+  }
+
+  // Worker activity can change without a new item version or a repaint of the memoized row.
+  const [canceling, setCanceling] = useState<{ item: BotItem; bot: BotRef } | null>(null)
+  const current = (item: BotItem) =>
+    ordered.find(
+      (entry) =>
+        entry.uid === item.uid &&
+        entry.version === item.version &&
+        entry.lastEventId === item.lastEventId
+    )
+  const target = canceling && !props.offline ? current(canceling.item) : null
+  if (canceling && (!target || !isSameBot(canceling.bot, botOf(target)))) {
+    setCanceling(null)
+  }
+
   const act = useLatestHandler((item: BotItem, action: BotItemRowAction): void => {
     if (action.kind === 'open') {
       onOpen(item)
+      return
+    }
+    const latest = props.offline ? null : current(item)
+    if (!latest || moving.has(latest.uid)) {
+      return
+    }
+    if (action.kind === 'cancel' && (latest.status === 'needs_you' || isBotItemLive(latest))) {
+      setCanceling({ item: latest, bot: botOf(latest) })
     } else {
-      void move([item], action.kind === 'done' ? 'done' : 'canceled')
+      void moveRow(latest, rowStatus[action.kind])
     }
   })
 
@@ -187,6 +228,7 @@ export function BotItemsList(props: BotItemsListProps): React.JSX.Element {
           {...props}
           owner={owner}
           selected={selected}
+          moving={moving}
           onSelect={select}
           onAction={act}
           snoozing={snoozing}
@@ -204,6 +246,16 @@ export function BotItemsList(props: BotItemsListProps): React.JSX.Element {
           botOf={botOf}
           onMove={(to) => notes.move(selectedItems, to)}
           onClear={() => setSelected(new Set())}
+        />
+      ) : null}
+      {target ? (
+        <BotItemCancelConfirm
+          item={target}
+          onKeep={() => setCanceling(null)}
+          onConfirm={() => {
+            setCanceling(null)
+            void moveRow(target, 'canceled')
+          }}
         />
       ) : null}
       {notes.dialog}
@@ -228,6 +280,7 @@ function BotItemGroup({
   now,
   focusUid,
   selected,
+  moving,
   onSelect,
   onAction,
   snoozing,
@@ -246,6 +299,7 @@ function BotItemGroup({
   listRef: React.RefObject<HTMLDivElement | null>
   owner: ListOwner
   selected: ReadonlySet<string>
+  moving: ReadonlySet<string>
   onSelect: (item: BotItem, on: boolean, range: boolean) => void
   onAction: (item: BotItem, action: BotItemRowAction) => void
   snoozing: BotItemSnoozing
@@ -333,6 +387,7 @@ function BotItemGroup({
       snoozing={snoozing}
       unseen={isBotItemUnseen(item, owner.seenOf(item))}
       selected={selected.has(item.uid)}
+      moving={moving.has(item.uid)}
       selecting={selected.size > 0}
       now={now}
       onSelect={onSelect}
