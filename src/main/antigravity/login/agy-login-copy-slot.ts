@@ -34,6 +34,7 @@ export async function resolveAgyCopySlot(input: {
   keyringBypassed: boolean
   env: NodeJS.ProcessEnv
   platform?: NodeJS.Platform
+  signal?: AbortSignal
 }): Promise<{ slot: AntigravityActiveSlot; needsFlag: boolean }> {
   const { userHome, keyringBypassed, env } = input
   const platform = input.platform ?? process.platform
@@ -60,7 +61,7 @@ export async function resolveAgyCopySlot(input: {
   const keyringState =
     (await readAntigravityKeyringFallback(userHome)) === 'active'
       ? 'unavailable'
-      : await readAntigravityLinuxCredential({ slot: 'legacy' }).then(
+      : await readAntigravityLinuxCredential({ slot: 'legacy', signal: input.signal }).then(
           (cred) => (cred === null ? 'unavailable' : 'present'),
           (error: unknown) => (isLinuxSecretToolMissingError(error) ? 'unavailable' : 'unreadable')
         )

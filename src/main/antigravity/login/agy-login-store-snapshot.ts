@@ -17,7 +17,6 @@ import { parseAntigravityNativeCredential } from '../credentials/native-credenti
 import {
   ANTIGRAVITY_LOGIN_FILES,
   antigravityTokenFileForSlot,
-  resolveActiveAntigravitySlot,
   type AntigravityCredentialSlot
 } from '../credentials/native-credential-slot'
 import { AGY_HOST_SELECTION } from '../accounts/agy-account-selection'
@@ -128,9 +127,12 @@ export async function readAgyLoginStoreSnapshot(
   options?: { signal?: AbortSignal }
 ): Promise<AgyLoginStoreSnapshot> {
   const keyringBypassed = await agyKeyringBypassed()
-  const slot = store.keychain
-    ? await resolveActiveAntigravitySlot({ userHome: store.home, keyringBypassed })
-    : (await resolveAgyCopySlot({ userHome: store.home, keyringBypassed, env: process.env })).slot
+  const { slot } = await resolveAgyCopySlot({
+    userHome: store.home,
+    keyringBypassed,
+    env: process.env,
+    signal: options?.signal
+  })
   if (slot === 'unreadable') {
     return UNREADABLE
   }
