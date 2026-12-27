@@ -1,12 +1,6 @@
 import { suppressDeniedDaemonExtensions } from '../../../agent-hooks/installation/agent-hook-host-settings'
 import type { PtyCellSize } from '../../../../shared/terminal/pty/pty-cell-size'
 import { withClaudeAgentViewPlugin } from '../../../../shared/agent-hook-listener/providers/claude/view/claude-agent-view-launch'
-import { resolveStartupShell } from '../../../../shared/agent-launch/startup/tui-agent-startup-shell'
-import {
-  resolveAvailableWindowsTerminalShell,
-  resolveLocalWindowsAgentStartupShell
-} from '../../../../shared/shell/launch/windows-terminal-shell'
-import { resolveEffectiveWindowsTerminalShellAsync } from '../../../pty/shell-startup/git-bash'
 import type { GlobalSettings } from '../../../../shared/settings/global-settings-types'
 import { isTuiAgent } from '../../../../shared/agent-launch/catalog/tui-agent-config'
 import { withCodexStartupImageCommand } from '../../../../shared/agent-launch/startup/codex-startup-image-command'
@@ -30,6 +24,8 @@ import { withClaudeForkResumeFallback } from './claude-fork-resume-fallback'
 import { withClaudeOwnFolderResume } from './claude-own-folder-resume'
 import { FLOATING_TERMINAL_WORKTREE_ID } from '../../../../shared/workspace/identity/floating-workspace-id'
 import type { PtySpawnIpcArgs } from '../ipc/spawn-types'
+import { resolvePtySpawnLaunchShell } from './spawn-launch-shell'
+import { verifyStepAgentLaunch } from './step-agent-launch-verification'
 
 type TrustInput = Parameters<typeof applyAgentWorkspaceTrustToSpawn>[0]
 
@@ -64,6 +60,9 @@ export type PtySpawnLaunchOptionsInput = {
   isNewSession: boolean
   codexRuntime: CodexAccountSelectionTarget['runtime']
   expectedWslDistro: string | null
+  attachOnlyView?: boolean
+  wslBackgroundRead?: boolean
+  agentCommand?: string
   requestedAgentTeamsPath: string | undefined
   selectedCodexHomePath: string | null
   shellOverride: string | undefined
@@ -84,6 +83,8 @@ export async function assemblePtySpawnLaunchOptions(input: PtySpawnLaunchOptions
   spawnOptions: PtySpawnOptions
   env: Record<string, string> | undefined
   launchCommand: string | undefined
+  stepLaunchVerified: boolean
+  launchConfigAgentCommand?: string
   /** What the host's MCP server list gave the pane; null when it was left as main leaves it. */
   terminalMcp: TerminalMcpPaneLaunch | null
   /** Run again right before the provider starts it: a team rule can arrive while it waits. */
@@ -93,27 +94,15 @@ export async function assemblePtySpawnLaunchOptions(input: PtySpawnLaunchOptions
   const connectionId = args.connectionId ?? undefined
   const launchAgent = isTuiAgent(args.launchAgent) ? args.launchAgent : undefined
   const isLocalHostShell = !connectionId && input.codexRuntime !== 'wsl'
-  const shouldResolveLocalGitBash = isLocalHostShell && input.expectedWslDistro === null
-  const resolveLocalShell = (shell: string | undefined) =>
-    process.platform === 'win32' && input.gitBashAvailable !== undefined
-      ? (resolveAvailableWindowsTerminalShell(shell, input.gitBashAvailable) ?? shell)
-      : resolveEffectiveWindowsTerminalShellAsync(shell)
-  const effectiveShellOverride =
-    shouldResolveLocalGitBash && input.shellOverride !== undefined
-      ? await resolveLocalShell(input.shellOverride)
-      : input.shellOverride
-  const effectiveWindowsShell = shouldResolveLocalGitBash
-    ? (effectiveShellOverride ??
-      (await resolveLocalShell(input.getSettings?.()?.terminalWindowsShell)))
-    : (input.shellOverride ?? input.getSettings?.()?.terminalWindowsShell)
-  const shell = resolveStartupShell(
-    input.codexRuntime === 'wsl' ? 'linux' : process.platform,
-    resolveLocalWindowsAgentStartupShell({
-      platform: process.platform,
-      isRemote: !isLocalHostShell,
-      terminalWindowsShell: effectiveWindowsShell
+  const { shell, effectiveShellOverride, shouldResolveLocalGitBash } =
+    await resolvePtySpawnLaunchShell({
+      connectionId,
+      codexRuntime: input.codexRuntime,
+      expectedWslDistro: input.expectedWslDistro,
+      shellOverride: input.shellOverride,
+      ...(input.gitBashAvailable !== undefined ? { gitBashAvailable: input.gitBashAvailable } : {}),
+      terminalWindowsShell: input.getSettings?.()?.terminalWindowsShell
     })
-  )
   const openCodeLaunch = await prepareOpenCodePtyLaunch({
     command: input.launchCommand,
     agent: launchAgent,
@@ -172,7 +161,7 @@ export async function assemblePtySpawnLaunchOptions(input: PtySpawnLaunchOptions
     isRoot: !connectionId && input.codexRuntime !== 'wsl' && process.getuid?.() === 0,
     env: [env, process.env]
   })
-  const launchCommand = rootLaunch?.command ?? viewedCommand
+  let launchCommand = rootLaunch?.command ?? viewedCommand
   promoteAgentTeamsShimPath(env, input.requestedAgentTeamsPath)
   const startupIngress = getStartupTerminalIngressIntent(args)
   const spawnOptions: PtySpawnOptions = {
@@ -282,5 +271,37 @@ export async function assemblePtySpawnLaunchOptions(input: PtySpawnLaunchOptions
     // Project variables gave the options their own copy; the launch keeps this one.
     applyTeamRules({ ...spawnOptions, env })
   }
-  return { spawnOptions, env, launchCommand, terminalMcp: mcp.pane, applyTeamRules }
+  const verification = await verifyStepAgentLaunch({
+    agent: launchAgent,
+    providerCommand: spawnOptions.command,
+    launchCommand,
+    agentCommand: input.agentCommand ?? input.args.launchConfig?.agentCommand,
+    shell,
+    spawnEnv: spawnOptions.env,
+    envToDelete: spawnOptions.envToDelete ?? input.envToDelete,
+    cwd: input.cwd,
+    connectionId,
+    preAdoptedStablePane: input.preAdoptedStablePane,
+    attachOnlyView: input.attachOnlyView === true,
+    isWsl: !connectionId && (input.codexRuntime === 'wsl' || input.expectedWslDistro !== null),
+    wslDistro: input.expectedWslDistro ?? undefined,
+    wslBackgroundRead: input.wslBackgroundRead === true
+  })
+  if (verification) {
+    spawnOptions.command = verification.command
+    if (verification.launchCommand !== undefined) {
+      launchCommand = verification.launchCommand
+    }
+  }
+  return {
+    spawnOptions,
+    env,
+    launchCommand,
+    stepLaunchVerified: verification !== null,
+    ...(verification?.agentCommand !== undefined
+      ? { launchConfigAgentCommand: verification.agentCommand }
+      : {}),
+    terminalMcp: mcp.pane,
+    applyTeamRules
+  }
 }

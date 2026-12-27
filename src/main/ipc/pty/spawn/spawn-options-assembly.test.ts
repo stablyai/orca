@@ -1,8 +1,13 @@
+import { chmod, mkdtemp, realpath, rm, writeFile } from 'node:fs/promises'
+import { tmpdir } from 'node:os'
+import path from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import * as gitBash from '../../../pty/shell-startup/git-bash'
 import { assemblePtySpawnLaunchOptions } from './spawn-options-assembly'
 import { FLOATING_TERMINAL_WORKTREE_ID } from '../../../../shared/workspace/identity/floating-workspace-id'
 import { setAgentFullAccessPolicy } from '../../../../shared/agent-launch/permissions/agent-full-access-policy'
+import { quoteStartupArg } from '#shared/agent-launch/startup/tui-agent-startup-shell'
+import type { SleepingAgentLaunchConfig } from '#shared/agent-session/lifecycle/agent-session-resume'
 
 const assemble = (overrides: Partial<Parameters<typeof assemblePtySpawnLaunchOptions>[0]> = {}) =>
   assemblePtySpawnLaunchOptions({
@@ -93,5 +98,71 @@ describe('a team that blocks full access', () => {
       launchCommand: 'goose'
     })
     expect(spawnOptions.envToDelete?.includes('GOOSE_MODE')).toBe(dropped)
+  })
+})
+
+describe.skipIf(process.platform === 'win32')('Step launch verification in spawn assembly', () => {
+  it('pins provider command, launchCommand, and agentCommand without mutating input', async () => {
+    const dir = await realpath(await mkdtemp(path.join(tmpdir(), 'orca-step-assembly-')))
+    try {
+      const stepPath = path.join(dir, 'step')
+      await writeFile(
+        stepPath,
+        "#!/bin/sh\n: <<'__M__'\nAI coding assistant\n~/.stepcode/config.toml\n__M__\n",
+        'utf8'
+      )
+      await chmod(stepPath, 0o755)
+      const env = { PATH: dir, HOME: dir }
+      const launchConfig: SleepingAgentLaunchConfig = {
+        agentCommand: 'step --model step-5',
+        agentArgs: '',
+        agentEnv: {}
+      }
+      const launch = await assemble({
+        args: { cols: 80, rows: 24, launchAgent: 'step', launchConfig },
+        env,
+        launchCommand: "step -- 'hello world'",
+        cwd: dir,
+        agentCommand: launchConfig.agentCommand
+      })
+      const pinned = quoteStartupArg(stepPath, 'posix')
+      expect(launch.spawnOptions.command).toBe(`${pinned} -- 'hello world'`)
+      expect(launch.launchCommand).toBe(launch.spawnOptions.command)
+      expect(launch.launchConfigAgentCommand).toBe(`${pinned} --model step-5`)
+      expect(launch.stepLaunchVerified).toBe(true)
+      expect(launchConfig.agentCommand).toBe('step --model step-5')
+
+      const withSession = await assemble({
+        args: { cols: 80, rows: 24, launchAgent: 'step', launchConfig },
+        env,
+        launchCommand: "step -- 'hello world'",
+        cwd: dir,
+        sessionId: 'caller-session'
+      })
+      expect(withSession.stepLaunchVerified).toBe(true)
+      expect(withSession.spawnOptions.command).toBe(`${pinned} -- 'hello world'`)
+      expect(withSession.spawnOptions.sessionId).toBe('caller-session')
+
+      const skip = await assemble({
+        args: { cols: 80, rows: 24, launchAgent: 'step', launchConfig },
+        env,
+        launchCommand: "step -- 'hello world'",
+        cwd: dir,
+        attachOnlyView: true
+      })
+      expect(skip.stepLaunchVerified).toBe(false)
+      expect(skip.spawnOptions.command).toBe("step -- 'hello world'")
+
+      const adopted = await assemble({
+        args: { cols: 80, rows: 24, launchAgent: 'step', launchConfig },
+        env,
+        launchCommand: "step -- 'hello world'",
+        cwd: dir,
+        preAdoptedStablePane: true
+      })
+      expect(adopted.stepLaunchVerified).toBe(false)
+    } finally {
+      await rm(dir, { recursive: true, force: true })
+    }
   })
 })

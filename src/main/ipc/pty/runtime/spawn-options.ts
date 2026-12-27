@@ -68,6 +68,8 @@ export async function buildRuntimePtySpawnOptions(
     isNewSession: ctx.ownsNewIncarnation,
     codexRuntime: ctx.codexSelectionTarget.runtime,
     expectedWslDistro: ctx.expectedWslDistro,
+    wslBackgroundRead: isRuntimeWslBackgroundStart(ctx),
+    agentCommand: args.launchConfig?.agentCommand,
     requestedAgentTeamsPath: ctx.requestedAgentTeamsPath,
     selectedCodexHomePath: ctx.selectedCodexHomePath,
     shellOverride: ctx.daemonShellOverride,
@@ -88,6 +90,17 @@ export async function buildRuntimePtySpawnOptions(
     ctx.deps.runtime?.claudeTeamLeads.shareLeadMcpEnv(launch.env)
   }
   ctx.launchCommand = launch.launchCommand
+  if (launch.stepLaunchVerified) {
+    if (launch.launchCommand !== undefined) {
+      ctx.args.command = launch.launchCommand
+    }
+    if (launch.launchConfigAgentCommand !== undefined && args.launchConfig) {
+      ctx.args.launchConfig = {
+        ...args.launchConfig,
+        agentCommand: launch.launchConfigAgentCommand
+      }
+    }
+  }
   ctx.terminalMcp = launch.terminalMcp
   ctx.antigravityAccountNotice = ctx.preAdoptedStablePane
     ? undefined
