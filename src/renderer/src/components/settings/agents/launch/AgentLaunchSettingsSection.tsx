@@ -1,3 +1,5 @@
+import { AgentLaunchArgumentsChanged } from '@/components/agent/launch-settings/use-agent-launch-field-write'
+import { normalizeTuiAgentArgsRecord } from '#shared/agent-launch/choices/tui-agent-launch-defaults'
 import { useAppStateValue } from '@/store/retained-views/app-state-view'
 import { useChatSettingsOwnPermissions } from '@/runtime/native-chat/host-capabilities/structured-agent-session-host-capability'
 import { toast } from 'sonner'
@@ -166,12 +168,17 @@ function LocalAgentLaunchSettings({
         } catch (error) {
           if (mutation.expectedModel !== undefined || mutation.expectedUserArgs !== undefined) {
             let conflict: ReturnType<typeof launchChoiceConflict> = null
+            let latestArgs = ''
             await refresh((fresh) => {
               conflict = launchChoiceConflict(
                 mutation,
                 fresh.agentLaunchChoices,
                 fresh.agentDefaultArgs
               )
+              if (conflict === 'arguments') {
+                latestArgs =
+                  normalizeTuiAgentArgsRecord(fresh.agentDefaultArgs)[mutation.agent] ?? ''
+              }
             }).catch(failed(mutation.agent))
             if (conflict) {
               toast.error(
@@ -185,7 +192,7 @@ function LocalAgentLaunchSettings({
                       'The model changed. Choose the reasoning effort again.'
                     )
               )
-              throw error
+              throw conflict === 'arguments' ? new AgentLaunchArgumentsChanged(latestArgs) : error
             }
           }
           failed(mutation.agent)(error)

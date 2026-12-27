@@ -1,3 +1,4 @@
+import { AgentLaunchArgumentsChanged } from '@/components/agent/launch-settings/use-agent-launch-field-write'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import {
   launchChoiceConflict,
@@ -37,6 +38,34 @@ type ReadState =
       nativeChatPermissionsSupported: boolean
       chatOwnSupported: boolean
     }
+
+async function readHostChoiceConflict(
+  owner: AgentLaunchSettingsOwner,
+  mutation: AgentLaunchSettingsMutation,
+  signal: AbortSignal
+) {
+  if (
+    signal.aborted ||
+    mutation.type !== 'launch-choices' ||
+    (mutation.expectedModel === undefined && mutation.expectedUserArgs === undefined)
+  ) {
+    return null
+  }
+  const settings = await fetchHostAgentLaunchSettings(owner, signal).catch(() => null)
+  if (signal.aborted || !settings?.agentChoices) {
+    return null
+  }
+  const { defaults, userArgs } = settings.agentChoices
+  const conflict = launchChoiceConflict(mutation, defaults, userArgs)
+  if (!conflict) {
+    return null
+  }
+  const error =
+    conflict === 'arguments'
+      ? new AgentLaunchArgumentsChanged(userArgs[mutation.agent] ?? '')
+      : new Error('agent_launch_settings_conflict')
+  return { settings, conflict, error }
+}
 
 export function HostAgentLaunchSettings({
   environmentId,
@@ -131,26 +160,11 @@ export function HostAgentLaunchSettings({
         acknowledged?.(latest.settings, settings)
       }
     } catch {
-      if (
-        !controller.signal.aborted &&
-        mutation.type === 'launch-choices' &&
-        (mutation.expectedModel !== undefined || mutation.expectedUserArgs !== undefined)
-      ) {
-        const settings = await fetchHostAgentLaunchSettings(owner, controller.signal).catch(
-          () => null
-        )
-        if (!controller.signal.aborted && settings?.agentChoices) {
-          const conflict = launchChoiceConflict(
-            mutation,
-            settings.agentChoices.defaults,
-            settings.agentChoices.userArgs
-          )
-          if (conflict) {
-            setRead({ ...latest, settings })
-            setSaveFailure(conflict)
-            throw new Error('agent_launch_settings_conflict')
-          }
-        }
+      const refreshed = await readHostChoiceConflict(owner, mutation, controller.signal)
+      if (!controller.signal.aborted && refreshed) {
+        setRead({ ...latest, settings: refreshed.settings })
+        setSaveFailure(refreshed.conflict)
+        throw refreshed.error
       }
       if (!controller.signal.aborted) {
         setSaveFailure('save')

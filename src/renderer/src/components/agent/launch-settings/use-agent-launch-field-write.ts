@@ -1,5 +1,12 @@
 import { useRef, useState } from 'react'
 
+// Only a confirmed conflict can establish a new baseline for an explicit retry.
+export class AgentLaunchArgumentsChanged extends Error {
+  constructor(readonly latest: string) {
+    super('agent_launch_arguments_changed')
+  }
+}
+
 export function useAgentLaunchFieldWrite(): {
   pending: boolean
   write: (value: string, save: () => void | Promise<void>, onSaved?: () => void) => void
