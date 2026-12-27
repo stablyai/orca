@@ -1,10 +1,25 @@
 import type { ExecutionHostId } from '#shared/execution-host/execution-host'
 import type { DetectedWorktreeListResult } from '#shared/worktree/types'
 import { runAsAutomaticDeselection } from '@/store/workspaces/selection/active-worktree-deselection-intent'
-import { selectWorktreesByRepo } from '@/store/workspaces/catalog/workspace-record-fields'
+import { getRepoIdFromWorktreeId } from '#shared/worktree/id'
+import {
+  selectDetectedWorktreesByRepo,
+  selectWorktreesByRepo
+} from '@/store/workspaces/catalog/workspace-record-fields'
 import type { AppState, AppStoreSet } from '../../../types'
 
 type KeptWorktrees = Pick<DetectedWorktreeListResult, 'keptWorktreeIds' | 'keptWorktreeIdsByHost'>
+
+/** It may exist, but nothing can be opened, saved or shown there until it is listed again. Without `hostId`, on any host. */
+export function isKeptWorktree(
+  state: Pick<AppState, 'detectedWorktreesByRepo'>,
+  worktreeId: string,
+  hostId?: ExecutionHostId
+): boolean {
+  const listing = selectDetectedWorktreesByRepo(state)[getRepoIdFromWorktreeId(worktreeId)]
+  const kept = hostId ? listing?.keptWorktreeIdsByHost?.[hostId] : listing?.keptWorktreeIds
+  return kept?.includes(worktreeId) === true
+}
 
 /** The kept ids of all hosts, after `hostId` now names `ids`. */
 export function replaceKeptWorktreeIdsOfHost(

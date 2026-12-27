@@ -3,8 +3,8 @@
  * opens a bridge project and a stopped distro's host never turns ready, so a replacement made while
  * Orca was closed would go unseen. Reads the registry only; never connects or boots anything.
  */
-import { wslMoveJournalKey } from '../../../../shared/wsl-move/wsl-move-cutover'
-import type { WslMoveOrchestratorRecord } from '../../../../shared/wsl-move/wsl-move-orchestrator-types'
+import { wslMoveJournalKey } from '#shared/wsl-move/wsl-move-cutover'
+import type { WslMoveOrchestratorRecord } from '#shared/wsl-move/wsl-move-orchestrator-types'
 import {
   applyWslMovedDistroVerdict,
   type WslMovedDistroVerdict

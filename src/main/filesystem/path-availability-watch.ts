@@ -1,8 +1,8 @@
 import { watch, type FSWatcher, type Stats } from 'node:fs'
 import { stat } from 'node:fs/promises'
 import { basename, dirname } from 'node:path'
-import { isDefinitiveAbsence } from '../../shared/errors/definitive-filesystem-absence'
-import { watchedDirectoryDeletionCheck } from '../../shared/file-watch/windows-deleted-directory-watch'
+import { isDefinitiveAbsence } from '#shared/errors/definitive-filesystem-absence'
+import { watchedDirectoryDeletionCheck } from '#shared/file-watch/windows-deleted-directory-watch'
 import {
   BACKGROUND_WORKTREE_FS_PRIORITY,
   withBackgroundWorktreeFsSlot

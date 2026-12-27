@@ -825,8 +825,8 @@
       "toggleOption": "切换{{value0}}",
       "ultra": "极致",
       "persistent": "持续",
-      "xhigh": "极高",
-      "xhighShort": "极高"
+      "xhigh": "Extra high",
+      "xhighShort": "XHigh"
     },
     "sessionOptionPickers": {
       "dispatchUnconfirmed": "已发送给智能体 — 尚未确认",
@@ -7158,7 +7158,6 @@
           "schedule": {
             "label": {
               "086a5a9fe2": "无效日程",
-              "ba20c92073": "自定义日程",
               "a95afb7483": "每小时 :{{minute}}",
               "280ccd2701": "每天 {{time}}",
               "3f1422adc1": "工作日 {{time}}",
@@ -8561,6 +8560,7 @@
       "sent": "已发送“{{answer}}”",
       "answer": "回答…",
       "changed": "你的回答发送前内容已变更。请再确认一次。",
+      "outsideSandbox": "在沙盒外运行",
       "alreadySent": "已经发送了。",
       "questionWithCount": "{{question}} · {{count}} 个问题"
     },

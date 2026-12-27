@@ -1,24 +1,24 @@
-import { isRootAgentJournalItem } from '../../../shared/agent-session/journal/agent-session-journal-producer'
-import type { AgentJournalCursor } from '../../../shared/agent-session/journal/agent-session-journal-identity'
+import { isRootAgentJournalItem } from '#shared/agent-session/journal/agent-session-journal-producer'
+import type { AgentJournalCursor } from '#shared/agent-session/journal/agent-session-journal-identity'
 import type {
   AgentJournalSnapshot,
   AgentJournalTurnLifecycle
-} from '../../../shared/agent-session/journal/agent-session-journal-types'
+} from '#shared/agent-session/journal/agent-session-journal-types'
 import {
   readAgentJournalTurn,
   readAgentJournalTurnOutcome
-} from '../../../shared/agent-session/lifecycle/records/agent-session-turn-record'
+} from '#shared/agent-session/lifecycle/records/agent-session-turn-record'
 import {
   structuredAgentSessionTurnFailureDetail,
   structuredAgentSessionTurnFailureLine
-} from '../../../shared/agent-session/requests/structured-agent-session-turn-failure'
-import { structuredAgentSessionTurnReply } from '../../../shared/agent-session/requests/structured-agent-session-turn-reply'
+} from '#shared/agent-session/requests/structured-agent-session-turn-failure'
+import { structuredAgentSessionTurnReply } from '#shared/agent-session/requests/structured-agent-session-turn-reply'
 import {
   hasBackgroundWorkSince,
   type LiveBackgroundWorkListener,
   type LiveBackgroundWorkSummary
-} from '../../../shared/agent-status/child-work/agent-background-work'
-import type { AgentJournalTurnOutcome } from '../../../shared/agent-status/lifecycle/agent-turn-outcome'
+} from '#shared/agent-status/child-work/agent-background-work'
+import type { AgentJournalTurnOutcome } from '#shared/agent-status/lifecycle/agent-turn-outcome'
 import { awakeNow } from '../../power/awake-clock'
 import { awakeClock, type BackgroundRunPower } from '../automations/bot-background-run'
 

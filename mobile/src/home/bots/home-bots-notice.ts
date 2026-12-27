@@ -92,7 +92,9 @@ export function homeBotsNotice(
     (only === 'update' || only === 'off') &&
     reasons.every((entry) => entry.reason === only)
   ) {
-    return emptyNotice(only, reasons, t)
+    return only === 'update'
+      ? { kind: 'update', entries: distinct(reasons) }
+      : offNotice(reasons, t)
   }
   const failures = reasons.filter(({ reason }) => reason === 'failed' || reason === 'discovery')
   if (empty && failures.length === reasons.length) {
@@ -131,6 +133,21 @@ export function homeBotsNotice(
     })
   }
   const updates = distinct(reasons.filter((entry) => entry.reason === 'update'))
+  const off = quiet.filter((entry) => entry.reason === 'off')
+  // Not `listable`: an offline computer's kept empty list sets it too.
+  const lists = bots.computers.some(
+    (entry) => entry.mode !== 'offline' && entry.answer.kind === 'bots' && entry.answer.enabled
+  )
+  if (empty && !lists && off.length > 0 && quiet.length === reasons.length) {
+    const notice = offNotice(off, t)
+    const awayLines = lines.filter(
+      ({ key }) => key.startsWith('unreachable') || key === 'on-demand'
+    )
+    return {
+      ...notice,
+      message: [notice.message, ...awayLines.map(({ text }) => text)].join('\n\n')
+    }
+  }
   return { kind: 'lines', lines, failures, updates }
 }
 
@@ -170,16 +187,12 @@ export function homeBotsUpdateTarget(entry: HomeBotsUnavailable) {
     : { serverName: entry.label }
 }
 
-function emptyNotice(
-  reason: 'update' | 'off',
+function offNotice(
   entries: readonly HomeBotsUnavailable[],
   t: Translate
-): HomeBotsNotice {
+): Extract<HomeBotsNotice, { kind: 'empty' }> {
   // Two computers that share a name are still two.
   const one = new Set(entries.map((entry) => entry.key)).size === 1 ? entries[0] : undefined
-  if (reason === 'update') {
-    return { kind: 'update', entries: distinct(entries) }
-  }
   if (!one) {
     return {
       kind: 'empty',

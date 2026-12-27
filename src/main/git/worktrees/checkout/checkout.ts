@@ -1,6 +1,6 @@
 import { snapshotLocalBranchMetadata } from '../../refs/snapshot/branch-ref-snapshot'
-import type { RuntimeGitLocalBranches } from '../../../../shared/worktree/catalog/runtime-worktree-contracts'
-import type { BranchSwitchCreation } from '../../../../shared/git/branch-switch-target'
+import type { RuntimeGitLocalBranches } from '#shared/worktree/catalog/runtime-worktree-contracts'
+import type { BranchSwitchCreation } from '#shared/git/branch-switch-target'
 
 import {
   type GitRuntimeOptions,
@@ -27,15 +27,22 @@ export async function checkoutBranch(
   creation?: BranchSwitchCreation
 ): Promise<{ skippedPaths: string[] }> {
   assertValidBranchName(branch)
-  // Why --no-overwrite-ignore: the switch guard reads status, which never lists ignored files (a local `.env`).
+  // Status omits ignored files and can miss same-size edits on WSL drive checkouts with minimal stat checks.
+  const switchArgs = [
+    '-c',
+    'core.checkStat=default',
+    '-c',
+    'core.trustctime=true',
+    'checkout',
+    '--no-overwrite-ignore'
+  ]
   const args =
     creation?.kind === 'new'
       ? ['checkout', '--no-track', '-b', branch, '--']
       : creation?.kind === 'remote'
-        ? ['checkout', '--no-overwrite-ignore', '--track', '-b', branch, creation.startPoint, '--']
+        ? [...switchArgs, '--track', '-b', branch, creation.startPoint, '--']
         : [
-            'checkout',
-            '--no-overwrite-ignore',
+            ...switchArgs,
             ...(options.detached ? ['--detach', `${branch}^{commit}`] : [branch]),
             '--'
           ]

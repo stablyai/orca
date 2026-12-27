@@ -1,13 +1,13 @@
-import { getRepoExecutionHostId } from '../../../shared/execution-host/execution-host'
-import { isFreshNonDoneAgentStatus } from '../../../shared/agent-status/contracts/agent-status-freshness'
-import { getTuiAgentRestSignal } from '../../../shared/agent-status/title/tui-agent-rest-signal'
-import type { Automation } from '../../../shared/automations/automation-definition'
-import type { AutomationRun } from '../../../shared/automations/history/automation-run'
-import { automationRunFailure } from '../../../shared/automations/history/automation-run-failure-copy'
+import { getRepoExecutionHostId } from '#shared/execution-host/execution-host'
+import { isFreshNonDoneAgentStatus } from '#shared/agent-status/contracts/agent-status-freshness'
+import { getTuiAgentRestSignal } from '#shared/agent-status/title/tui-agent-rest-signal'
+import type { Automation } from '#shared/automations/automation-definition'
+import type { AutomationRun } from '#shared/automations/history/automation-run'
+import { automationRunFailure } from '#shared/automations/history/automation-run-failure-copy'
 import {
   findReusableAutomationRun,
   type ReusableAutomationRun
-} from '../../../shared/automations/history/automation-session-reuse'
+} from '#shared/automations/history/automation-session-reuse'
 import { readCodexPaneAccount } from '../../codex/configuration/homes/codex-pane-account-registry'
 import { isStaleCodexPaneRecord } from '../../codex/configuration/homes/codex-stale-pane-accounts'
 import type { OrcaRuntimeService } from '../../runtime/orca-runtime'
@@ -27,7 +27,7 @@ async function probeUnreportedPaneIdle(
   signal: AbortSignal
 ): Promise<'idle' | 'busy' | 'fallback'> {
   try {
-    const wait = await runtime.waitForTerminal(session.handle, {
+    const wait = await runtime.parts.input.waitForTerminal(session.handle, {
       condition: 'tui-idle',
       timeoutMs: UNREPORTED_IDLE_PROBE_TIMEOUT_MS,
       signal

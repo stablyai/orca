@@ -4,14 +4,10 @@ import {
   isCloudEventTrigger,
   type AutomationCloudEventTrigger,
   type AutomationEventTrigger
-} from '../../shared/automation-event-triggers'
-import { rulePeople, withTriggerNames } from '../../shared/automation-trigger-filters'
-import {
-  needsCiFinished,
-  needsGitHub2,
-  needsWorkflows
-} from '../../shared/automation-github-triggers'
-import { botLinearWorkspaces, botSlackApps, type Bot } from '../../shared/bot-types'
+} from '#shared/automation-event-triggers'
+import { rulePeople, withTriggerNames } from '#shared/automation-trigger-filters'
+import { needsCiFinished, needsGitHub2, needsWorkflows } from '#shared/automation-github-triggers'
+import { botLinearWorkspaces, botSlackApps, type Bot } from '#shared/bot-types'
 import type { BotsCloudClient } from '../connector-cloud/bots-cloud-client'
 
 type Person = { id: string; name: string }

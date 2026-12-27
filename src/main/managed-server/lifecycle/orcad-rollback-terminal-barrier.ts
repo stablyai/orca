@@ -5,7 +5,7 @@ import {
 } from './orcad-managed-remote-stop'
 import { settleOrcadDecommissionStop } from './orcad-decommission-stop'
 import type { OrcadSlotOptions } from '../activation/orcad-recovery-slot'
-import type { OrcadManagedStopRequest } from '../../../shared/remote-runtime/orcad-lifecycle/orcad-stop-request'
+import type { OrcadManagedStopRequest } from '#shared/remote-runtime/orcad-lifecycle/orcad-stop-request'
 
 type OrcadRollbackBarrier =
   | { state: 'retired' }
