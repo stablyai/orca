@@ -41,6 +41,7 @@ import {
   LOCAL_ENVIRONMENT,
   refuseLocalManagementSelector
 } from './hosts/local-environment-selector'
+import { CLI_GLOBAL_FLAGS } from '#shared/cli/cli-argument-boundary'
 import {
   closeAdmittedEnvironmentStore,
   useInlineEnvironmentStoreForCli
@@ -94,20 +95,16 @@ export async function runCliMain(
     COMMAND_SPECS,
     parseArgs(commandArgv, COMMAND_PATHS, COMMAND_SPECS)
   )
-  const helpPath = resolveHelpPath(parsed)
+  const helpPath = resolveHelpPath(parsed) ?? (parsed.commandPath.length === 0 ? [] : null)
   if (helpPath !== null) {
     printHelp(COMMAND_SPECS, helpPath)
-    if (
-      helpPath.length > 0 &&
-      !findCommandSpec(COMMAND_SPECS, helpPath) &&
-      !isCommandGroup(COMMAND_SPECS, helpPath)
-    ) {
+    const invalid =
+      helpPath.length === 0
+        ? [...parsed.flags.keys()].some((flag) => !CLI_GLOBAL_FLAGS.includes(flag))
+        : !findCommandSpec(COMMAND_SPECS, helpPath) && !isCommandGroup(COMMAND_SPECS, helpPath)
+    if (invalid) {
       process.exitCode = 1
     }
-    return
-  }
-  if (parsed.commandPath.length === 0) {
-    printHelp(COMMAND_SPECS, [])
     return
   }
   if (
