@@ -1,11 +1,11 @@
-import { useEffect, useState } from 'react'
+import { useState } from 'react'
 import { AddWslHostFormPanel } from './AddWslHostFormPanel'
 import { canAddWslDistro, wslHostAddRequest } from './wsl-host-distro-model'
 import { useWslDistroList } from './use-wsl-distro-list'
 import { useWslHostServerFilesMissing } from '../../../../runtime/hosts/wsl/use-wsl-hosts-enabled'
 import { readIpcErrorDetail } from '@/runtime/errors/ipc-error'
 import { wslHostAddRefusalMessage } from '@/runtime/hosts/wsl/wsl-host-failure-text'
-import { wslHostAddProgressMessage } from './add-wsl-host-progress-text'
+import { useWslHostAddProgressText } from '@/runtime/hosts/wsl/use-wsl-host-add-progress-text'
 import { addWslHostDistro } from '@/runtime/hosts/wsl/add-wsl-host-distro'
 import { WslHostSetAsideDialog } from '../../../wsl-host-set-aside/WslHostSetAsideDialog'
 import type { WslHostAddResult } from '#shared/remote-runtime/wsl-hosts/wsl-host-types'
@@ -35,7 +35,7 @@ export function AddWslHostDialogBody({
   const [addingDistro, setAddingDistro] = useState<string | null>(null)
   const [leftoverDistro, setLeftoverDistro] = useState<string | null>(null)
   const [confirmingSetAside, setConfirmingSetAside] = useState(false)
-  const [wait, setWait] = useState<string | null>(null)
+  const wait = useWslHostAddProgressText(adding ? addingDistro : null)
   // Keep an addable pick or the sole addable distro; never silently choose among several.
   const addable = distros.filter(canAddWslDistro)
   const selectedDistro = addable.some((distro) => distro.name === chosenDistro)
@@ -48,19 +48,6 @@ export function AddWslHostDialogBody({
     setConfirmingSetAside(false)
   }
 
-  // Main names what a long Add waits for (e.g. another install's lock) instead of a bare spinner.
-  // Every window hears every Add's progress; only this dialog's distro may change its text.
-  useEffect(() => {
-    if (!adding || addingDistro === null) {
-      return
-    }
-    return window.api.runtimeEnvironments?.wslHosts?.onAddProgress?.((progress) => {
-      if (progress.distro.toLowerCase() === addingDistro.toLowerCase()) {
-        setWait(wslHostAddProgressMessage(progress))
-      }
-    })
-  }, [adding, addingDistro])
-
   const add = async (setAsideLeftovers = false): Promise<void> => {
     const selected = distros.find((distro) => distro.name === selectedDistro)
     if (!selected || !canAddWslDistro(selected)) {
@@ -69,7 +56,6 @@ export function AddWslHostDialogBody({
     setError(null)
     setRefusal(null)
     setLeftoverDistro(null)
-    setWait(null)
     setAddingDistro(selected.name)
     onAddingChange(true)
     await runWithFinally(
@@ -108,7 +94,7 @@ export function AddWslHostDialogBody({
         error={error ?? list.error}
         refusal={error ? refusal : null}
         adding={adding}
-        addingDetail={adding ? wait : null}
+        addingDetail={wait}
         serverFilesMissing={serverFilesMissing}
         onSelectDistro={(name) => {
           setChosenDistro(name)
