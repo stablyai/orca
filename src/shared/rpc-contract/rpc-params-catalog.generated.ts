@@ -553,10 +553,11 @@ import {
   FileSaveCommit,
   FileUploadCommit
 } from './filesystem/files-staged-save-params'
-import { FileOpen, FileWatch, WorktreeSelector } from './filesystem/files-target-params'
+import { FileOpen, FileRead, FileWatch, WorktreeSelector } from './filesystem/files-target-params'
 import {
   TerminalArtifactFile,
   TerminalArtifactFileChunk,
+  TerminalArtifactFileRead,
   TerminalArtifactFileWrite
 } from './filesystem/files-terminal-artifact-params'
 import { BindableAccounts, ValidateAccountBinding } from './github/github-account-binding-params'
@@ -1211,6 +1212,7 @@ import {
   TerminalResizeForClient,
   TerminalSubscribe
 } from './terminal/terminal-stream-params'
+import { TerminalSubmitInput } from './terminal/terminal-submit-input-params'
 import {
   AgentTeamsPrepareLaunch,
   AgentTeamsTmuxCompat,
@@ -1949,14 +1951,14 @@ export const RPC_PARAMS_BY_METHOD = {
   'files.open': FileOpenTab,
   'files.openDiff': FileOpenDiff,
   'files.pathsExist': FilePathsExist,
-  'files.read': FileOpen,
+  'files.read': FileRead,
   'files.readChatImage': ChatImageRead,
   'files.readChunk': FileReadChunk,
   'files.readDir': FileDirRead,
   'files.readDocPreview': DocPreviewFileRead,
   'files.readDocPreviewChunk': DocPreviewFileReadChunk,
   'files.readPreview': FileOpen,
-  'files.readTerminalArtifact': TerminalArtifactFile,
+  'files.readTerminalArtifact': TerminalArtifactFileRead,
   'files.readTerminalArtifactChunk': TerminalArtifactFileChunk,
   'files.readTerminalArtifactPreview': TerminalArtifactFile,
   'files.rename': FileRename,
@@ -2637,6 +2639,7 @@ export const RPC_PARAMS_BY_METHOD = {
   'terminal.split': TerminalSplit,
   'terminal.stop': TerminalCloseAll,
   'terminal.stopExact': TerminalStopExact,
+  'terminal.submitInput': TerminalSubmitInput,
   'terminal.subscribe': TerminalSubscribe,
   'terminal.subscribeClaudeAgentViews': null,
   'terminal.unsubscribe': TerminalUnsubscribe,

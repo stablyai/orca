@@ -14,7 +14,7 @@ import {
   isWindowsRemoteHost,
   type RemoteHostPlatform
 } from '../../ssh/remote-host/ssh-remote-platform'
-import { quotePosixShell } from '../../../shared/shell/launch/shell-argument-quoting'
+import { quotePosixShell } from '#shared/shell/launch/shell-argument-quoting'
 
 const DIAGNOSIS_TIMEOUT_MS = 15_000
 const SSH_FX_FAILURE = 4

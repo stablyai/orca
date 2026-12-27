@@ -1,4 +1,4 @@
-import { jsonProperty } from '../../shared/json-stream/json-value-property'
+import { jsonProperty } from '#shared/json-stream/json-value-property'
 import { relayAckFlags, type ProviderRelayAckFlags } from './relayed-provider-cut-keys'
 
 /** The provider's view of its open streamed items, used to replay each one whole after a crash. */

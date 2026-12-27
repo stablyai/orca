@@ -3,15 +3,15 @@ import {
   PLUGIN_MARKETPLACE_FILENAME,
   pluginMarketplaceSchema,
   type PluginMarketplace
-} from '../../../shared/plugins/catalog/plugin-marketplace'
+} from '#shared/plugins/catalog/plugin-marketplace'
 import {
   PLUGIN_CATALOG_FILENAME,
   pluginCatalogSchema,
   pluginCatalogVersionError
-} from '../../../shared/plugins/catalog/plugin-catalog'
-import { formatPluginSchemaIssues } from '../../../shared/plugins/manifest/plugin-schema-issues'
-import { parseJsonWithoutByteOrderMark } from '../../../shared/text/byte-order-mark'
-import { errorMessage } from '../../../shared/errors/error-message'
+} from '#shared/plugins/catalog/plugin-catalog'
+import { formatPluginSchemaIssues } from '#shared/plugins/manifest/plugin-schema-issues'
+import { parseJsonWithoutByteOrderMark } from '#shared/text/byte-order-mark'
+import { errorMessage } from '#shared/errors/error-message'
 import { gitExecFileAsyncBuffer } from '../../git/command-runner/git-exec-file'
 import { isMaxBufferOverflowError } from '../../git/command-runner/process-capture/max-buffer-overflow'
 import {

@@ -26,7 +26,7 @@ import { buildSystemSshPortForwardArgs } from '../../ssh/system-transport/forwar
 import { reserveLocalForwardPort } from '../../ssh/system-transport/forwarding/system-ssh-forward-port-reservation'
 import { cancelMuxedLocalForward } from '../../ssh/system-transport/forwarding/system-ssh-muxed-forward-cancel'
 import type { SystemSshBuildArgsOptions } from '../../ssh/system-transport/system-ssh-args'
-import { errorMessage } from '../../../shared/errors/error-message'
+import { errorMessage } from '#shared/errors/error-message'
 
 type OrcadManagedTunnelTransportDependencies = {
   forwards: SshPortForwardProvider[]

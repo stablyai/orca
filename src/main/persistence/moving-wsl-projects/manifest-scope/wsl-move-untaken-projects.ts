@@ -4,7 +4,7 @@ import {
   isWslMoveCutoverFinished,
   wslMoveJournalKey,
   type WslMoveCutover
-} from '../../../../shared/wsl-move/wsl-move-cutover'
+} from '#shared/wsl-move/wsl-move-cutover'
 import {
   listWslMoveCutoverChain,
   scanWslMoveCutovers

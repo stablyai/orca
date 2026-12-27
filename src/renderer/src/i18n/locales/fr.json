@@ -68,6 +68,7 @@
       "runningElsewhere": "{{count}} en cours d’exécution dans d’autres espaces de travail"
     },
     "loadFailure": {
+      "addressNotConfirmed": "Orca n’a pas pu confirmer que le serveur a ouvert cette adresse.",
       "connectionNotSecure": "La connexion n'est pas sécurisée",
       "cantReachHost": "Impossible d'accéder à {{value0}}",
       "cantLoadPage": "Impossible de charger cette page",
@@ -133,6 +134,8 @@
       "details": "Détails",
       "noBrowserTitle": "Impossible d’ouvrir cet onglet ici",
       "noBrowserBody": "Ce serveur n’a pas de navigateur.",
+      "connectionLostTitle": "Connexion à cette page perdue",
+      "connectionLostBody": "Réessayez lorsque le serveur sera de nouveau connecté.",
       "download": {
         "started": "Téléchargement de {{filename}}…",
         "completed": "Téléchargé {{filename}}",
@@ -10363,7 +10366,6 @@
           "c34fb1098d": "Onglets de terminal fermés et arrêt demandé.",
           "d9657ac204": "Arrêt de la session de terminal demandé.",
           "e8f25bd903": "Impossible de terminer le nettoyage des terminaux.",
-          "01d6b7c64e": "Les terminaux ouverts et les agents redémarreront. Les terminaux sur les hôtes distants ne sont pas affectés.",
           "922548bc66": "Redémarrer le service du terminal ?",
           "confirmRestart": "Redémarrer",
           "busyRestarting": "Redémarrage…",
@@ -27208,7 +27210,8 @@
         "adoptedTitle": "Redémarrer le service du terminal en cours d’exécution ?",
         "adoptedDescription": "Orca s’est connecté à un service de terminal existant. Le redémarrage de ce service fermera ses terminaux et arrêtera ses agents, y compris ceux sans onglet ouvert. Tout travail non enregistré sera perdu.",
         "killAllSessionsDescription": "Termine chaque session de terminal et ses agents, y compris ceux sans onglet ouvert. Le travail non enregistré est perdu.",
-        "someSessionsUnchecked": "Certaines sessions n’ont pas pu être vérifiées."
+        "someSessionsUnchecked": "Certaines sessions n’ont pas pu être vérifiées.",
+        "restartDescription": "Le redémarrage arrête tous les processus en cours dans vos terminaux ouverts, y compris les agents. Tout travail non enregistré sera perdu. Les terminaux sur les hôtes distants ne sont pas affectés."
       }
     },
     "sidebar": {
@@ -27755,7 +27758,11 @@
         "distroListUnavailable": "Windows n’a pas fourni à Orca la liste des distributions WSL installées. Réessayez dans un instant.",
         "wsl1": "{{distro}} utilise WSL 1, qu'Orca ne prend plus en charge. Convertissez-la en WSL 2 dans un terminal Windows avec : {{command}}",
         "notRegistered": "{{distro}} n'est pas une distro WSL installée. Exécutez {{command}} dans un terminal Windows pour voir celles qui sont installées, ou réinstallez-la et réessayez.",
-        "sshManaged": "{{distro}} exécute déjà le serveur Orca de « {{server}} », auquel cet ordinateur accède via SSH. Supprimez d'abord ce serveur ; son déplacement vers un hôte WSL n'est pas encore pris en charge."
+        "sshManaged": "{{distro}} exécute déjà le serveur Orca de « {{server}} », auquel cet ordinateur accède via SSH. Supprimez d'abord ce serveur ; son déplacement vers un hôte WSL n'est pas encore pris en charge.",
+        "nodeDownload": "Orca n’a pas pu télécharger Node.js pour l’hôte {{distro}}. Vérifiez votre réseau ou votre proxy, ou configurez un miroir de téléchargement Node.js.",
+        "nodeDownloadMirrorTried": "Orca n’a pas pu télécharger Node.js pour l’hôte {{distro}}, y compris depuis votre miroir de téléchargement Node.js. Vérifiez votre réseau ou votre proxy, ainsi que le paramètre du miroir.",
+        "diskFull": "{{distro}} n’a pas assez d’espace disque libre pour le serveur d’Orca. Libérez de l’espace dans {{distro}}, puis réessayez.",
+        "nodeDownloadNoMirror": "Orca n’a pas pu télécharger Node.js pour l’hôte {{distro}}. Vérifiez votre réseau ou votre proxy, puis réessayez."
       },
       "statusDetails": {
         "runningListUnavailable": "Windows n'a pas indiqué si la distro est en cours d'exécution.",
@@ -27776,6 +27783,8 @@
         "installLockWaitGivesUp_other": "En attente de la fin d’une autre installation d’Orca dans cette distribution. Sinon, Orca cesse d’attendre dans environ {{count}} minutes.",
         "installLockWaitGivesUp_many": "En attente de la fin d’une autre installation d’Orca dans cette distribution. Sinon, Orca cesse d’attendre dans environ {{count}} minutes.",
         "installLockWaitHolderGone": "L’autre installation d’Orca dans cette distribution s’est arrêtée. Orca prend le relais dans quelques secondes.",
+        "downloadingNode": "Téléchargement de Node.js, dont le serveur d’Orca a besoin. Cela peut prendre plusieurs minutes sur une connexion lente.",
+        "downloadingNodeSized": "Téléchargement de Node.js ({{mb}} Mo), dont le serveur d’Orca a besoin. Cela peut prendre plusieurs minutes sur une connexion lente.",
         "setAsideServerRunning": "Un serveur Orca est toujours en cours d’exécution dans {{distro}} (processus {{pid}}). Fermez Orca partout ailleurs où il est connecté à {{distro}}. Si le serveur continue de s’exécuter, arrêtez-le avec `kill {{pid}}` dans {{distro}}. Cela ferme aussi ses terminaux et agents ouverts. Réessayez ensuite.",
         "setAsidePortHere": "Un programme dans {{distro}} utilise le port {{port}}. Fermez-le, puis réessayez.",
         "setAsidePortOtherDistro": "Un programme dans une autre distribution WSL utilise le port {{port}}. Fermez-le, puis réessayez.",
@@ -29412,6 +29421,12 @@
       "runHere": "Exécuter immédiatement dans le terminal actuel.",
       "insertHere": "Insérer dans le terminal actuel et attendre que vous appuyiez sur Entrée.",
       "newTabRun": "Depuis la barre d’onglets, cette commande s’exécute toujours dans un nouveau terminal."
+    },
+    "unkeptTerminalsBanner": {
+      "title": "Les nouveaux terminaux se ferment quand vous quittez Orca",
+      "body": "Le service du terminal de cet ordinateur ne peut pas les garder en cours d’exécution. Redémarrez-le pour résoudre ce problème. Le redémarrage ferme aussi vos terminaux ouverts et vos agents.",
+      "restart": "Redémarrer le service",
+      "dismiss": "Ignorer"
     }
   },
   "fileSearch": {
@@ -31405,6 +31420,11 @@
       "checkAgain": "Vérifier à nouveau"
     },
     "offline": {
+      "addOnHost": "Ajouter sur l’hôte {{distro}}…",
+      "workspaceRestart": "Les hôtes WSL sont désactivés. Redémarrez Orca pour rouvrir cet espace de travail depuis Windows. Vos fichiers restent où ils sont.",
+      "workspaceFinishRemoval": "Orca n’a pas pu terminer la suppression de l’hôte {{distro}}. Supprimez-le à nouveau dans les paramètres des hôtes WSL, et vous pourrez y ajouter ce dossier. Ses onglets et discussions restent dans cette entrée.",
+      "workspaceAddOnHost": "Vous pouvez aussi ajouter ce dossier sur l’hôte {{distro}}. Ses onglets et discussions restent dans cette entrée.",
+      "workspaceWsl1": "{{distro}} utilise WSL 1, qui ne peut pas exécuter d’hôte Orca. Convertissez-la avec {{command}} pour pouvoir ajouter ce dossier sur son hôte. Ses onglets et discussions restent dans cette entrée.",
       "title": "Hors ligne : ouvert depuis Windows dans {{distro}}",
       "driveTitle": "Hors ligne : ouvert via {{distro}}",
       "why": "Orca n’ouvre plus les projets WSL depuis Windows. Déplacez ce projet vers l’hôte {{distro}} pour continuer à l’utiliser, ou retirez-le d’Orca. Vos fichiers restent où ils sont.",
@@ -33061,6 +33081,7 @@
         "retry": "Réessayer",
         "chooseAnother": "Choisir un autre ordinateur",
         "title": "Configuration de la distribution {{distro}} comme hôte",
+        "subtitleDownloading": "Vos fichiers Windows et les autres distributions ne sont pas modifiés.",
         "subtitle": "Environ une minute la première fois. Vos fichiers Windows et les autres distributions ne sont pas modifiés.",
         "cancel": "Annuler",
         "failedGeneric": "Le serveur d’Orca n’a pas démarré dans la distribution. Les détails indiquent ce qui l’en a empêché.",
