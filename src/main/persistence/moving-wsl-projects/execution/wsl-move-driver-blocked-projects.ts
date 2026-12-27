@@ -2,16 +2,16 @@
  * When a distro's projects can't all be exported, which ones to leave on this computer so the rest
  * can move. Reads only: each check is one more export, made only after the full one failed.
  */
-import type { Automation } from '../../../../shared/automations/automation-definition'
-import type { AutomationRun } from '../../../../shared/automations/history/automation-run'
-import { getAutomationRunRepoId } from '../../../../shared/automations/history/automation-run-identity'
-import { parseWorkspaceKey } from '../../../../shared/workspace/identity/workspace-scope'
-import { LOCAL_EXECUTION_HOST_ID } from '../../../../shared/execution-host/execution-host'
+import type { Automation } from '#shared/automations/automation-definition'
+import type { AutomationRun } from '#shared/automations/history/automation-run'
+import { getAutomationRunRepoId } from '#shared/automations/history/automation-run-identity'
+import { parseWorkspaceKey } from '#shared/workspace/identity/workspace-scope'
+import { LOCAL_EXECUTION_HOST_ID } from '#shared/execution-host/execution-host'
 import {
   getExecutionHostIdFromWorktreeHostIdentity,
   isWorktreeHostIdentity
-} from '../../../../shared/worktree/host-qualified-identity'
-import { getRepoIdFromWorktreeId } from '../../../../shared/worktree/id'
+} from '#shared/worktree/host-qualified-identity'
+import { getRepoIdFromWorktreeId } from '#shared/worktree/id'
 import { unqualifyOrcadMigrationOwnerKey } from '../../migrating-orcad-catalog/source/catalog/orcad-source-scope'
 import { wslMoveRowKey, type WslMoveRowRef } from '../cutover-recovery/wsl-move-retained-source'
 import type { WslMoveScope, WslMoveScopeRefusal } from '../manifest-scope/wsl-move-scope'

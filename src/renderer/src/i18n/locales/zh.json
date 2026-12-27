@@ -27086,7 +27086,11 @@
         "distroListUnavailable": "Windows 没有向 Orca 提供已安装的 WSL 发行版列表。请稍后重试。",
         "wsl1": "{{distro}} 使用 WSL 1，Orca 已不再支持。请在 Windows 终端中使用以下命令将其转换为 WSL 2：{{command}}",
         "notRegistered": "{{distro}} 不是已安装的 WSL 发行版。请在 Windows 终端中运行 {{command}} 查看已安装的发行版，或重新安装它后重试",
-        "sshManaged": "{{distro}} 已在为“{{server}}”运行 Orca 服务器，此电脑通过 SSH 访问该服务器。请先移除该服务器；暂不支持将其迁移为 WSL 主机"
+        "sshManaged": "{{distro}} 已在为“{{server}}”运行 Orca 服务器，此电脑通过 SSH 访问该服务器。请先移除该服务器；暂不支持将其迁移为 WSL 主机",
+        "nodeDownload": "Orca 无法为 {{distro}} 主机下载 Node.js。请检查网络或代理，或设置 Node.js 下载镜像。",
+        "nodeDownloadMirrorTried": "Orca 无法为 {{distro}} 主机下载 Node.js，使用你设置的 Node.js 下载镜像也同样失败。请检查网络或代理以及镜像设置。",
+        "diskFull": "{{distro}} 没有足够的可用磁盘空间供 Orca 服务器使用。请释放 {{distro}} 中的空间，然后重试。",
+        "nodeDownloadNoMirror": "Orca 无法为 {{distro}} 主机下载 Node.js。请检查网络或代理，然后重试。"
       },
       "statusDetails": {
         "runningListUnavailable": "Windows 未报告该发行版是否正在运行",
@@ -27104,6 +27108,8 @@
         "restartGaveUp_one": "尝试 {{count}} 次后仍无法重启 {{distro}} 中的 Orca 服务器",
         "installLockWait_one": "正在等待此发行版中的另一个 Orca 安装完成。如果未完成，Orca 将在约 {{count}} 分钟后接管。",
         "installLockWaitGivesUp_one": "正在等待此发行版中的另一个 Orca 安装完成。如果未完成，Orca 将在约 {{count}} 分钟后停止等待。",
+        "downloadingNode": "正在下载 Orca 服务器所需的 Node.js。网络较慢时可能需要几分钟。",
+        "downloadingNodeSized": "正在下载 Orca 服务器所需的 Node.js（{{mb}} MB）。网络较慢时可能需要几分钟。",
         "setAsideServerRunning": "{{distro}} 中仍有一个 Orca 服务器在运行（进程 {{pid}}）。请关闭其他所有连接到 {{distro}} 的 Orca。如果服务器仍在运行，请在 {{distro}} 中使用 `kill {{pid}}` 将其停止。这也会结束其打开的终端和代理。然后重试。",
         "setAsidePortHere": "{{distro}} 中的某个程序正在使用端口 {{port}}。请将其关闭，然后重试。",
         "setAsidePortOtherDistro": "另一个 WSL 发行版中的某个程序正在使用端口 {{port}}。请将其关闭，然后重试。",
@@ -30448,7 +30454,8 @@
       "skippedOnWindows": "修复未处理这些项目。它们位于 WSL 内，或位于 WSL 以另一个路径挂载的驱动器上：{{paths}}",
       "doneExceptSome": "部分工作树链接已修复",
       "notRepairedUnreadable": "以下项目无法修复：{{list}}。如果 Orca 无法访问某个文件夹，请连接其驱动器或检查其权限，然后再次选择“修复”。",
-      "notRepaired": "以下项目无法修复：{{list}}。"
+      "notRepaired": "以下项目无法修复：{{list}}。",
+      "otherHost": "修复仅适用于此电脑上的项目。此项目已关联到另一台主机。"
     },
     "title": "将项目移到 {{distro}} 主机",
     "loading": "正在检查 {{distro}} 中的项目…",
@@ -32208,6 +32215,7 @@
         "retry": "重试",
         "chooseAnother": "选择其他电脑",
         "title": "正在将 {{distro}} 设置为主机",
+        "subtitleDownloading": "你的 Windows 文件和其他发行版不会受到影响。",
         "subtitle": "首次大约需要一分钟。你的 Windows 文件和其他发行版不会受到影响",
         "cancel": "取消",
         "failedGeneric": "Orca 服务器未能在发行版中启动。请查看详情了解原因",

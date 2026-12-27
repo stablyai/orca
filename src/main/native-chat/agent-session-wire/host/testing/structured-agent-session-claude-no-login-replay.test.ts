@@ -9,7 +9,7 @@ import {
   CLAUDE_STRUCTURED_BASE_OPTIONS,
   type ClaudeStructuredLaunch
 } from '../../../../claude/structured/launch/claude-structured-launch-resolution'
-import { activeProviderContext } from '../../../../../shared/agent-session/conversation-context/agent-session-provider-context'
+import { activeProviderContext } from '#shared/agent-session/conversation-context/agent-session-provider-context'
 import { readTestJournalSnapshot } from '../../../agent-session-journal/chat-reads/journal-observation.test-support'
 import { withObservedProviderExit } from '../../startup/structured-agent-session-failure-text'
 import {
