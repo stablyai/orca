@@ -1,3 +1,4 @@
+import type { Worktree } from '#shared/worktree/types'
 import React, { useCallback, useMemo } from 'react'
 import { toast } from 'sonner'
 import * as VisuallyHidden from 'radix-ui/visually-hidden'
@@ -31,6 +32,7 @@ import { useJiraIssueCommentSubmission } from './use-jira-issue-comment-submissi
 import { appStoreActions } from '@/store/actions'
 type JiraIssueWorkspaceProps = {
   issue: JiraIssue | null
+  workspaces?: readonly Worktree[]
   onUse: (issue: JiraIssue) => void
   onClose: () => void
   sourceContext?: TaskSourceContext | null
@@ -38,6 +40,7 @@ type JiraIssueWorkspaceProps = {
 
 export default function JiraIssueWorkspace({
   issue,
+  workspaces,
   onUse,
   onClose,
   sourceContext
@@ -230,6 +233,7 @@ export default function JiraIssueWorkspace({
             />
 
             <JiraIssueWorkspaceContent
+              workspaces={workspaces}
               displayed={displayed}
               imageTarget={owner}
               titleDraft={titleDraft}

@@ -39,7 +39,7 @@ export function useTaskPageJiraListProjection(
   const { selectedJiraSiteId } = groups.accountScope
   const { accountBackedTaskSourceHostId, jiraTaskSourceContext, jiraTaskSourceScopeKey } =
     groups.sourceHosts
-  const { jiraCacheSnapshot } = groups.jiraDetail
+  const { jiraCacheSnapshot, selectedJiraIssue, jiraDetailSourceContext } = groups.jiraDetail
   const { linearAttachmentWorkspaces } = groups.linearAttachments
   const { jiraHasWorkspace, appliedJiraSearch } = groups.jiraSearch
   const { jiraProjectStatusOrder, jiraOrderBy, jiraOrderDirection, jiraPrioritiesBySite } =
@@ -66,6 +66,18 @@ export function useTaskPageJiraListProjection(
         jiraTaskSourceContext
       ),
     [jiraIssueAttachmentIndex, jiraTaskSourceContext]
+  )
+  // A detail opened from a workspace can belong to a different host than the current list.
+  const jiraDetailWorkspaces = useMemo(
+    () =>
+      selectedJiraIssue
+        ? findJiraIssueWorkspaceAttachmentsInIndex(
+            jiraIssueAttachmentIndex,
+            selectedJiraIssue,
+            jiraDetailSourceContext
+          )
+        : [],
+    [jiraIssueAttachmentIndex, selectedJiraIssue, jiraDetailSourceContext]
   )
   const linkedJiraIssueRefs = useMemo(
     () =>
@@ -135,6 +147,7 @@ export function useTaskPageJiraListProjection(
       displayedJiraStatusOrder,
       sortedJiraIssues,
       getJiraIssueWorkspaces,
+      jiraDetailWorkspaces,
       linkedJiraIssueRefs,
       linkedJiraIssueRefsSignature
     }

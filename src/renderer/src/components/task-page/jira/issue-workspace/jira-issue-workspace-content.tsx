@@ -1,3 +1,5 @@
+import type { Worktree } from '#shared/worktree/types'
+import { JiraWorkspaceActivity } from './JiraWorkspaceActivity'
 import { useCommentField } from '@/components/diff-comments/use-comment-field'
 import { useId } from 'react'
 import type { LucideIcon } from 'lucide-react'
@@ -20,6 +22,7 @@ export type JiraIssueWorkspaceAction = {
 
 export function JiraIssueWorkspaceContent({
   displayed,
+  workspaces,
   imageTarget,
   titleDraft,
   setTitleDraft,
@@ -36,6 +39,7 @@ export function JiraIssueWorkspaceContent({
   actionItems
 }: {
   displayed: JiraIssue
+  workspaces?: readonly Worktree[]
   imageTarget: RuntimeClientTarget
   titleDraft: string
   setTitleDraft: (value: string) => void
@@ -141,6 +145,8 @@ export function JiraIssueWorkspaceContent({
             </p>
           )}
         </section>
+
+        {workspaces?.length ? <JiraWorkspaceActivity workspaces={workspaces} /> : null}
 
         <section className="px-4 py-4">
           <div className="mb-3 flex items-center justify-between gap-3">
