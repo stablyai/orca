@@ -7,14 +7,13 @@ import { SettingsGroup } from '../section-layout/SettingsGroup'
 import { isWebClientLocation } from '@/app-shell/platform/web-client-location'
 import { SettingsHostBadge, settingsHostSentenceName } from '../host-scope/SettingsHostBadge'
 import { useIsNarrowerThan } from '../../rail-page/use-is-narrower-than'
-import { AddAccountMenu } from './add-account-menu'
+import { useAddAccount } from './add-account'
 import type { useAutomaticAccountSwitching } from './providers/AutomaticAccountSwitchingSetting'
 import { AccountSwitchingBehavior, ProviderSettings } from './account-switching-behavior'
 import { AccountQuery } from './account-filter'
 import { ProviderDirectory } from './account-provider'
 import { AccountRowActionButton } from './provider-account-list'
 import { appStoreActions } from '@/store/actions'
-import { HostAccountSignInPrompt } from './sign-in/HostAccountSignInPrompt'
 import { CodexLoginLinkNotice } from './codex/CodexLoginLinkNotice'
 import type { AccountsPaneSectionModel } from './accounts-pane-types'
 
@@ -27,7 +26,11 @@ function revealHeader(group: HTMLElement | null, focus: boolean) {
     if (focus) {
       header.focus({ preventScroll: true })
     }
-    header.scrollIntoView({ block: 'nearest' })
+    const scroll = () => {
+      header.scrollIntoView({ block: 'nearest' })
+      group.querySelector('[data-account-sign-in]')?.scrollIntoView({ block: 'nearest' })
+    }
+    scroll()
     const transitions = group.parentElement
       ?.getAnimations({ subtree: true })
       .filter(
@@ -41,7 +44,7 @@ function revealHeader(group: HTMLElement | null, focus: boolean) {
     const active = document.activeElement
     void Promise.allSettled(transitions.map((animation) => animation.finished)).then(() => {
       if (document.activeElement === active && header.isConnected) {
-        header.scrollIntoView({ block: 'nearest' })
+        scroll()
       }
     })
   })
@@ -90,6 +93,10 @@ export function AccountDirectory({
     }
     reveal(id)
   }
+  const codex = useAddAccount(model, 'codex', revealAddition)
+  const claude = useAddAccount(model, 'claude', revealAddition)
+  const signIn = (id: string) =>
+    id === 'accounts-codex' ? codex.row : id === 'accounts-claude' ? claude.row : null
   const controls = (id: string) => {
     const provider =
       id === 'accounts-codex'
@@ -104,9 +111,7 @@ export function AccountDirectory({
     }
     return (
       <>
-        {provider !== 'antigravity' && (
-          <AddAccountMenu provider={provider} model={model} reveal={revealAddition} />
-        )}
+        {provider === 'codex' ? codex.button : provider === 'claude' ? claude.button : null}
         <ProviderSettings provider={provider} model={model} />
       </>
     )
@@ -161,22 +166,9 @@ export function AccountDirectory({
       </div>
       {location}
       <AccountSwitchingBehavior model={model} automaticSwitching={automaticSwitching} />
-      {model.isRemoteAccountScope ? (
-        <>
-          <HostAccountSignInPrompt
-            owner={model.accountOwner}
-            provider="claude"
-            hostLabel={model.accountRuntimeSentenceLabel}
-          />
-          <HostAccountSignInPrompt
-            owner={model.accountOwner}
-            provider="codex"
-            hostLabel={model.accountRuntimeSentenceLabel}
-          />
-        </>
-      ) : (
-        <CodexLoginLinkNotice />
-      )}
+      {codex.otherHostPrompt}
+      {claude.otherHostPrompt}
+      {!model.isRemoteAccountScope && !codex.pending && <CodexLoginLinkNotice />}
       {!searchingSettings && (
         <div className="flex items-center gap-2">
           <div className="flex h-8 min-w-0 flex-1 items-center gap-2 rounded-md border border-border bg-input/30 pl-2.5 pr-1 text-muted-foreground focus-within:ring-2 focus-within:ring-ring/50">
@@ -219,7 +211,9 @@ export function AccountDirectory({
         </div>
       )}
       <AccountQuery value={filter}>
-        <ProviderDirectory value={{ expanded, reveal, all, searchingSettings, controls }}>
+        <ProviderDirectory
+          value={{ expanded, reveal, revealAddition, all, searchingSettings, controls, signIn }}
+        >
           <SettingsGroup bodyRef={body} className="not-has-[[data-provider-result]]:hidden">
             {children}
             {!filter && !searchingSettings && (

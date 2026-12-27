@@ -10,7 +10,7 @@ import { dashboardBotMetadata } from './dashboard-snapshot-bot'
 import type {
   ActiveDashboardWorkspace,
   buildDashboardHostLabelLookup
-} from './dashboard-snapshot-workspaces'
+} from '@/store/slices/agent-status/projection/dashboard-snapshot-workspaces'
 import { translateWorkspaceBoardStatusLabel } from '@/components/sidebar/workspace-status/presentation/workspace-board-status-label'
 
 export function buildDashboardSnapshotFilterOptions(

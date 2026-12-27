@@ -1,4 +1,4 @@
-import { ChevronDown, Filter, Search, X } from 'lucide-react'
+import { ChevronDown, ListFilter, Search, X } from 'lucide-react'
 import { useMemo } from 'react'
 import { Button } from '@/components/ui/button'
 import {
@@ -53,28 +53,13 @@ type AgentDashboardToolbarProps = {
   filterControl?: React.ReactNode
 }
 
-export function AgentDashboardToolbar({
+function useDashboardBotFilter({
   cards,
   filterOptions,
-  filteredCount,
-  query,
-  onQueryChange,
   filters,
-  onFiltersChange,
-  searchInputRef,
-  filterControl
-}: AgentDashboardToolbarProps): React.JSX.Element {
+  onFiltersChange
+}: Pick<AgentDashboardToolbarProps, 'cards' | 'filterOptions' | 'filters' | 'onFiltersChange'>) {
   const t = useTranslate()
-  const isMac = navigator.userAgent.includes('Mac')
-  const projects = useMemo(
-    () => projectOptions(cards, filterOptions?.projects),
-    [cards, filterOptions?.projects]
-  )
-  const statuses = useMemo(
-    () => workspaceStatusOptions(cards, filterOptions?.workspaceStatuses, t),
-    [cards, filterOptions?.workspaceStatuses, t]
-  )
-  const reviewCounts = useMemo(() => reviewCountsByState(cards), [cards])
   const { bots, labelBot } = useMemo(() => {
     const options = new Map<string, DashboardCardBot>()
     for (const { bot } of cards) {
@@ -101,6 +86,59 @@ export function AgentDashboardToolbar({
       onFiltersChange({ ...filters, bot })
     }
   }
+  const botMenu = (
+    <>
+      <DropdownMenuLabel>
+        {t('dashboardPopout.filters.botActivity', 'Bot activity')}
+      </DropdownMenuLabel>
+      <DropdownMenuRadioGroup
+        value={typeof selectedBot === 'string' ? selectedBot : selectedBot.key}
+        onValueChange={selectBot}
+      >
+        <DropdownMenuRadioItem value="all">
+          {t('dashboardPopout.filters.allActivity', 'All activity')}
+        </DropdownMenuRadioItem>
+        <DropdownMenuRadioItem value="bots">{allBotsLabel}</DropdownMenuRadioItem>
+        {[...bots.values()].map((bot) => (
+          <DropdownMenuRadioItem key={bot.key} value={bot.key}>
+            <span className="min-w-0 wrap-anywhere whitespace-normal">{labelBot(bot)}</span>
+          </DropdownMenuRadioItem>
+        ))}
+      </DropdownMenuRadioGroup>
+      <DropdownMenuSeparator />
+    </>
+  )
+  return { botMenu, botLabel, selectBot }
+}
+
+export function AgentDashboardToolbar({
+  cards,
+  filterOptions,
+  filteredCount,
+  query,
+  onQueryChange,
+  filters,
+  onFiltersChange,
+  searchInputRef,
+  filterControl
+}: AgentDashboardToolbarProps): React.JSX.Element {
+  const t = useTranslate()
+  const isMac = navigator.userAgent.includes('Mac')
+  const projects = useMemo(
+    () => projectOptions(cards, filterOptions?.projects),
+    [cards, filterOptions?.projects]
+  )
+  const statuses = useMemo(
+    () => workspaceStatusOptions(cards, filterOptions?.workspaceStatuses, t),
+    [cards, filterOptions?.workspaceStatuses, t]
+  )
+  const reviewCounts = useMemo(() => reviewCountsByState(cards), [cards])
+  const { botMenu, botLabel, selectBot } = useDashboardBotFilter({
+    cards,
+    filterOptions,
+    filters,
+    onFiltersChange
+  })
   const activeCount = activeDashboardFilterCount(filters)
   const toggleProject = (id: string): void =>
     onFiltersChange({ ...filters, projects: toggleDashboardFilter(filters.projects, id) })
@@ -174,7 +212,7 @@ export function AgentDashboardToolbar({
                   activeCount > 0 && 'border-foreground/25'
                 )}
               >
-                <Filter className="size-3" />
+                <ListFilter className="size-3" />
                 {t('dashboardPopout.filters.label', 'Filter')}
                 {activeCount > 0 ? (
                   <span className="rounded-full bg-foreground px-1.5 py-px text-[10px] leading-none text-background">
@@ -185,24 +223,7 @@ export function AgentDashboardToolbar({
               </Button>
             </DropdownMenuTrigger>
             <DropdownMenuContent align="end" className="w-64" sideOffset={6}>
-              <DropdownMenuLabel>
-                {t('dashboardPopout.filters.botActivity', 'Bot activity')}
-              </DropdownMenuLabel>
-              <DropdownMenuRadioGroup
-                value={typeof selectedBot === 'string' ? selectedBot : selectedBot.key}
-                onValueChange={selectBot}
-              >
-                <DropdownMenuRadioItem value="all">
-                  {t('dashboardPopout.filters.allActivity', 'All activity')}
-                </DropdownMenuRadioItem>
-                <DropdownMenuRadioItem value="bots">{allBotsLabel}</DropdownMenuRadioItem>
-                {[...bots.values()].map((bot) => (
-                  <DropdownMenuRadioItem key={bot.key} value={bot.key}>
-                    <span className="min-w-0 wrap-anywhere whitespace-normal">{labelBot(bot)}</span>
-                  </DropdownMenuRadioItem>
-                ))}
-              </DropdownMenuRadioGroup>
-              <DropdownMenuSeparator />
+              {botMenu}
               <DropdownMenuLabel>
                 {t('dashboardPopout.filters.project', 'Project')}
               </DropdownMenuLabel>

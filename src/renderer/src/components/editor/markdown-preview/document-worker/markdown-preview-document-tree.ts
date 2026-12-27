@@ -1,3 +1,4 @@
+import { getDiffContentSignature } from '../../diff/sections/diff-content-signature'
 import type { Root, RootContent, Nodes } from 'hast'
 import {
   countMarkdownPreviewNodes,
@@ -33,6 +34,26 @@ function assertDocumentBudget(tree: MarkdownRoot | Root): void {
     MARKDOWN_PREVIEW_DOCUMENT_MAX_NODES
   ) {
     throw new Error('Document exceeds the preview complexity limit.')
+  }
+}
+
+function prepareMarkdownPreviewBlocks(tree: Root): void {
+  let expanded = false
+  const children: RootContent[] = []
+  for (const node of tree.children) {
+    if (node.type === 'element' && node.tagName === 'table') {
+      const parts = splitMarkdownPreviewTable(node)
+      expanded ||= parts.length !== 1 || parts[0] !== node
+      for (let i = 0; i < parts.length; i += 1) {
+        children.push(parts[i]!)
+      }
+    } else if (node.type !== 'text' || node.value.trim().length > 0) {
+      children.push(node)
+    }
+  }
+  tree.children = children
+  if (expanded) {
+    assertDocumentBudget(tree)
   }
 }
 
@@ -131,21 +152,21 @@ export function parseMarkdownPreviewDocument(content: string): {
   }
   const tree = normalizeMarkdownPreviewTree(transformed, containsHtml)
   assertDocumentBudget(tree)
-  tree.children = tree.children.filter(
-    (node) => node.type !== 'text' || node.value.trim().length > 0
-  )
-  tree.children = tree.children.flatMap(splitMarkdownPreviewTable)
-  assertDocumentBudget(tree)
+  prepareMarkdownPreviewBlocks(tree)
   const headings: MarkdownTocItem[] = []
   const blocks = tree.children.map((node, index) => {
     const anchors: string[] = []
     collectAnchors(node, anchors, headings)
-    const textLength = getMarkdownPreviewTreeText(node).length
+    const text = getMarkdownPreviewTreeText(node)
+    const start = node.position?.start.offset
+    const end = node.position?.end.offset
+    const source = start === undefined || end === undefined ? text : content.slice(start, end)
     return {
       index,
       anchors,
       sourceColumn: node.position?.start.column,
-      estimate: Math.min(1200, Math.max(40, Math.ceil(textLength / 90) * 24 + 32)),
+      contentSignature: source ? `${source.length}:${getDiffContentSignature(source)}` : undefined,
+      estimate: Math.min(1200, Math.max(40, Math.ceil(text.length / 90) * 24 + 32)),
       ...sourceBounds(node)
     }
   })

@@ -9,7 +9,7 @@ export async function getRuntimeDefaultCreateProjectParent(
   timeoutMs: number
 ): Promise<string> {
   try {
-    const result = await callRuntimeRpc<{ parentPath: string }>(
+    const result = await callRuntimeRpc(
       { kind: 'environment', environmentId },
       'repo.defaultCreateParent',
       undefined,

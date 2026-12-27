@@ -1,6 +1,6 @@
 // Bounded, cancellable, non-promoting cold usage-limit wait hold for workspace cleanup.
 // Runs ONLY for workspaces that have already passed all cheaper checks and would otherwise be removed.
-import { access } from 'node:fs/promises'
+import { lstat } from 'node:fs/promises'
 import type { Repo } from '../../../shared/repository/repo-types'
 import { LOCAL_EXECUTION_HOST_ID } from '../../../shared/execution-host/execution-host'
 import type { RuntimeStore } from '../../runtime/construction/runtime-store-contract'
@@ -72,10 +72,10 @@ export function resolveCandidateChatWslDistros(
   return [...distros]
 }
 
-async function isExistingFile(candidate: string): Promise<boolean> {
+async function databaseHoldsChats(databasePath: string, signal?: AbortSignal): Promise<boolean> {
   try {
-    await access(candidate)
-    return true
+    // Not following a link: a missing target then fails the read below, which holds the workspace.
+    await lstat(databasePath)
   } catch (error) {
     const code = error && typeof error === 'object' && 'code' in error ? error.code : undefined
     if (code === 'ENOENT' || code === 'ENOTDIR') {
@@ -83,15 +83,20 @@ async function isExistingFile(candidate: string): Promise<boolean> {
     }
     throw error
   }
+  const { getOrcaJournalSqliteClient } =
+    await import('../../ai-vault/scanners/orca-journal/session-scanner-orca-journal-worker')
+  return (await getOrcaJournalSqliteClient()).holdsChats(databasePath, signal)
 }
 
-/** Returns false only when both chat DB paths are absent (ENOENT/ENOTDIR); real FS errors rethrow to fail closed. */
-export async function checkPersistedChatDatabaseExists(stateDirectory: string): Promise<boolean> {
-  const [domain, legacy] = await Promise.all([
-    isExistingFile(journalDomainDatabasePath(stateDirectory)),
-    isExistingFile(journalDatabasePath(stateDirectory))
-  ])
-  return domain || legacy
+/** False only when neither chat DB holds a chat; one that can't be read rejects, to fail closed. */
+export async function checkPersistedChatsExist(
+  stateDirectory: string,
+  signal?: AbortSignal
+): Promise<boolean> {
+  return (
+    (await databaseHoldsChats(journalDomainDatabasePath(stateDirectory), signal)) ||
+    (await databaseHoldsChats(journalDatabasePath(stateDirectory), signal))
+  )
 }
 
 /**
@@ -105,15 +110,16 @@ export function createBotUsageLimitHoldChecker(args: {
   maxColdReads?: number
   getHost?: () => BotUsageLimitHoldHost | null
   getHostRefusal?: () => unknown
-  hasPersistedChatDb?: () => Promise<boolean>
+  hasPersistedChats?: () => Promise<boolean>
 }): BotUsageLimitHoldChecker {
   const maxColdReads = args.maxColdReads ?? MAX_CLEANUP_COLD_USAGE_LIMIT_READS
   const getHost = args.getHost ?? (() => getStructuredAgentSessionHost())
   const getHostRefusal = args.getHostRefusal ?? structuredAgentSessionHostRefusal
-  const hasPersistedChatDb =
-    args.hasPersistedChatDb ?? (() => checkPersistedChatDatabaseExists(getProfileUserDataPath()))
+  const hasPersistedChats =
+    args.hasPersistedChats ??
+    (() => checkPersistedChatsExist(getProfileUserDataPath(), args.signal))
   let coldReads = 0
-  let persistedChatDbKnown: boolean | 'unreadable' | null = null
+  let persistedChatsKnown: boolean | 'unreadable' | null = null
   const openChatIndex = createOpenWorkspaceChatIndex(args.signal)
 
   return {
@@ -128,14 +134,20 @@ export function createBotUsageLimitHoldChecker(args: {
         if (getHostRefusal() !== null) {
           return 'unverified'
         }
-        if (persistedChatDbKnown === null) {
+        if (persistedChatsKnown === null) {
           try {
-            persistedChatDbKnown = await hasPersistedChatDb()
+            persistedChatsKnown = await hasPersistedChats()
           } catch {
-            persistedChatDbKnown = 'unreadable'
+            persistedChatsKnown = 'unreadable'
           }
         }
-        return persistedChatDbKnown === false ? 'none' : 'unverified'
+        // The probe can take seconds: a chat host that started or was refused meanwhile overrides it.
+        return persistedChatsKnown === false &&
+          !args.signal?.aborted &&
+          getHost() === null &&
+          getHostRefusal() === null
+          ? 'none'
+          : 'unverified'
       }
       const recordStore = host.deps.store
       const openSessionIds = new Set<string>()

@@ -1,24 +1,17 @@
 import { afterEach, expect, vi } from 'vitest'
-import type { RpcAnyMethodDeclaration } from '../../core'
 
-const unusedDefaultRpcMethods = vi.hoisted(() => {
-  const methods: RpcAnyMethodDeclaration[] = []
-  const consumption = { count: 0 }
-  methods[Symbol.iterator] = (): ArrayIterator<RpcAnyMethodDeclaration> => {
-    consumption.count += 1
+const loadAllRpcMethods = vi.hoisted(() =>
+  vi.fn(() => {
     throw new Error('Explicit-registry tests must not consume the default RPC manifest')
-  }
-  return { methods, consumption }
-})
+  })
+)
 
-vi.mock('../../methods/rpc-method-registry', () => ({
-  ALL_RPC_METHODS: unusedDefaultRpcMethods.methods
-}))
+vi.mock('../../methods/rpc-method-registry', () => ({ loadAllRpcMethods }))
 
 afterEach(() => {
   try {
-    expect(unusedDefaultRpcMethods.consumption.count).toBe(0)
+    expect(loadAllRpcMethods).not.toHaveBeenCalled()
   } finally {
-    unusedDefaultRpcMethods.consumption.count = 0
+    loadAllRpcMethods.mockClear()
   }
 })

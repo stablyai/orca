@@ -26,6 +26,8 @@ export function collectWorkspacePaneFacts(
       continue
     }
     held?.tabIds.add(tab.entityId)
+    // Only a tab's sole pane inherits the tab name. Split panes keep independent titles.
+    const manualTitle = tab.panes.root?.type === 'leaf' ? tab.customTitle?.trim() : undefined
     for (const leafId of collectLayoutLeafIdsInOrder(tab.panes.root)) {
       const leaf = workspace.leaves?.[leafId] ?? {}
       if (leaf.ptyId) {
@@ -36,6 +38,7 @@ export function collectWorkspacePaneFacts(
         {
           binding: bindingOf(leaf),
           sleeping: leaf.sleeping !== undefined,
+          ...(manualTitle ? { manualTitle } : {}),
           ...(leaf.incarnationId ? { incarnationId: leaf.incarnationId } : {})
         }
       ])

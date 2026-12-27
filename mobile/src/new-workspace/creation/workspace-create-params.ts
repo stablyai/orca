@@ -6,16 +6,13 @@ import type {
 import type { GitPushTarget as WorkspaceCreateGitPushTarget } from '../../../../src/shared/worktree/types'
 import type { RpcSendParams } from '../../../../src/shared/rpc-contract/rpc-send-params'
 import {
+  buildGitLabWorkspaceSource,
   buildJiraWorkspaceSource,
   getWorkspaceSourceName
 } from '../../../../src/shared/new-workspace/workspace-source'
 import { resolveWorkspaceCreateName } from '../../../../src/shared/workspace/naming/workspace-name'
+import { hostRepoId } from '../../tasks/repositories/twin-repo-ids'
 import type { WorkspaceAgentChoice } from './workspace-agent-selection'
-
-export type WorkspaceCreateHostedStartPoint = {
-  baseBranch: string
-  pushTarget?: WorkspaceCreateGitPushTarget
-}
 
 type WorkspaceCreateGitHubItem = {
   provider: 'github'
@@ -91,7 +88,6 @@ export function buildTaskWorkspaceCreateParams(args: {
   branchNameOverride?: string
   pushTarget?: WorkspaceCreateGitPushTarget
   sparseCheckout?: WorkspaceCreateSparseCheckout
-  hostedStartPoint?: WorkspaceCreateHostedStartPoint
   nameIsAutoManaged?: boolean
 }): WorkspaceCreateParams {
   const {
@@ -106,14 +102,11 @@ export function buildTaskWorkspaceCreateParams(args: {
     branchNameOverride,
     pushTarget,
     sparseCheckout,
-    hostedStartPoint,
     nameIsAutoManaged = true
   } = args
   const shouldLaunchAgent = agent !== 'blank'
   const createdWithAgent = shouldLaunchAgent ? (agent as TuiAgent) : undefined
   const comment = note?.trim()
-  const selectedBaseBranch = baseBranch || hostedStartPoint?.baseBranch
-  const selectedPushTarget = pushTarget ?? hostedStartPoint?.pushTarget
   // Retain provenance so the host distinguishes deliberate names from generated titles.
   const sourceName =
     item.provider === 'linear'
@@ -138,10 +131,10 @@ export function buildTaskWorkspaceCreateParams(args: {
     activate: true,
     ...(shouldLaunchAgent ? { startupDraft: item.source.url } : {}),
     ...(createdWithAgent ? { createdWithAgent } : {}),
-    ...(selectedBaseBranch ? { baseBranch: selectedBaseBranch } : {}),
+    ...(baseBranch ? { baseBranch } : {}),
     ...(compareBaseRef ? { compareBaseRef } : {}),
     ...(branchNameOverride ? { branchNameOverride } : {}),
-    ...(selectedPushTarget ? { pushTarget: selectedPushTarget } : {}),
+    ...(pushTarget ? { pushTarget } : {}),
     ...(sparseCheckout ? { sparseCheckout } : {}),
     ...(comment ? { comment } : {})
   }
@@ -160,15 +153,26 @@ export function buildTaskWorkspaceCreateParams(args: {
   }
 
   if (item.provider === 'gitlab') {
-    const fallback = `${item.source.type}-${item.source.number}`
+    const { type, number, title, url, repoId } = item.source
+    const fallback = `${type}-${number}`
     return {
-      repo: `id:${item.source.repoId}`,
+      repo: `id:${repoId}`,
       name: resolveWorkspaceCreateName({ draft: workspaceName, fallback }),
       ...displayName,
       ...common,
-      ...(item.source.type === 'issue'
-        ? { linkedGitLabIssue: item.source.number }
-        : { linkedGitLabMR: item.source.number })
+      ...(type === 'issue' ? { linkedGitLabIssue: number } : { linkedGitLabMR: number }),
+      // The number alone names no project. Hosts reject an item with a blank title or URL.
+      ...(type === 'issue' && title.trim() && url?.trim()
+        ? {
+            linkedWorkItem: buildGitLabWorkspaceSource({
+              type,
+              number,
+              title,
+              url,
+              repoId: hostRepoId(repoId)
+            })
+          }
+        : {})
     }
   }
 

@@ -3,6 +3,7 @@ import type {
   ProviderRateLimits,
   UsageRateLimitFailureKind
 } from '../../../../shared/agent-usage/rate-limits/rate-limit-types'
+import { errorMessage } from '../../../../shared/errors/error-message'
 import { ghExecFileAsync } from '../../../git/command-runner/hosted-cli/gh-exec-file'
 import {
   normalizeGitHubHost,
@@ -11,22 +12,25 @@ import {
   type CopilotCliCacheReading,
   type CopilotCliLogin
 } from './copilot-cli-config'
+import { copilotProvenanceKey, forgetGhMismatch, noteGhMismatch } from './copilot-account-status'
 import {
   copilotUserResponseSchema,
-  formatCopilotPlanType,
   mapCopilotUserToRateLimits,
   type CopilotUserResponse
 } from './copilot-usage-mapping'
 
 const GH_COPILOT_USER_TIMEOUT_MS = 8_000
-const lastObservedGhMismatch = new Map<string, string>()
-
-function copilotProvenanceKey(host: string, login: string): string {
-  return `${host}:${login.toLowerCase()}`
-}
 
 const NO_LOGIN_MESSAGE =
   'No GitHub Copilot CLI sign-in found on this computer — run `copilot login` in a terminal.'
+
+/** Failures that mean `gh` is not set up, a supported state rather than a failed refresh. */
+const GH_SETUP_HINTS: Partial<Record<UsageRateLimitFailureKind, string>> = {
+  'missing-credentials':
+    "Showing Copilot CLI's cached usage. Sign in with `gh auth login` to refresh.",
+  'cli-unavailable':
+    "Showing Copilot CLI's cached usage. Install GitHub CLI and sign in to refresh."
+}
 
 type GhCopilotRead =
   | { status: 'ok'; response: CopilotUserResponse; login: string }
@@ -72,7 +76,7 @@ async function fetchCopilotUserViaGh(host: string, signal?: AbortSignal): Promis
     }
     return { status: 'ok', response: parsed.data, login: parsed.data.login }
   } catch (error) {
-    const message = error instanceof Error ? error.message : String(error)
+    const message = errorMessage(error)
     return { status: 'error', message, failureKind: classifyGhFailure(message) }
   }
 }
@@ -108,6 +112,34 @@ function unavailableReading(args: {
             account: { id: args.login, email: null }
           }
         : {})
+    }
+  }
+}
+
+/** Says why an ok CLI-cache reading cannot refresh; a cached reading without quota keeps its own reason. */
+function cachedReading(args: {
+  cliCache: CopilotCliCacheReading
+  login: string
+  host: string
+  hint: string
+  refreshNeedsGhSetup: boolean
+}): ProviderRateLimits {
+  const cached = mapCopilotUserToRateLimits({
+    response: args.cliCache.response,
+    login: args.login,
+    host: args.host,
+    credentialSource: 'cli-cache',
+    updatedAt: args.cliCache.retrievedAtMs || Date.now()
+  })
+  if (cached.status !== 'ok') {
+    return cached
+  }
+  return {
+    ...cached,
+    error: args.hint,
+    usageMetadata: {
+      ...cached.usageMetadata,
+      ...(args.refreshNeedsGhSetup ? { refreshNeedsGhSetup: true } : {})
     }
   }
 }
@@ -158,7 +190,7 @@ export async function resolveCopilotUsage(
   if (ghResult.status === 'ok') {
     if (ghResult.login.toLowerCase() === expectedLogin.toLowerCase()) {
       if (trackMismatch) {
-        lastObservedGhMismatch.delete(provenanceKey)
+        forgetGhMismatch(provenanceKey)
       }
       const rateLimits = mapCopilotUserToRateLimits({
         response: ghResult.response,
@@ -181,16 +213,16 @@ export async function resolveCopilotUsage(
       }
     }
     if (trackMismatch) {
-      lastObservedGhMismatch.set(provenanceKey, ghResult.login)
+      noteGhMismatch(provenanceKey, ghResult.login)
     }
     // Never show another GitHub account's quota when `gh` and Copilot CLI differ (#47203).
     if (cliCache) {
-      const rateLimits = mapCopilotUserToRateLimits({
-        response: cliCache.response,
+      const rateLimits = cachedReading({
+        cliCache,
         login: expectedLogin,
         host,
-        credentialSource: 'cli-cache',
-        updatedAt: cliCache.retrievedAtMs || Date.now()
+        hint: `Showing Copilot CLI's cached usage for @${expectedLogin}. GitHub CLI is signed in as @${ghResult.login}.`,
+        refreshNeedsGhSetup: true
       })
       return {
         configured: true,
@@ -228,19 +260,17 @@ export async function resolveCopilotUsage(
   }
 
   // `gh` is unavailable or failed: fall back to Copilot CLI's own fresh cached snapshot for the same login.
-  if (
-    trackMismatch &&
-    (ghResult.failureKind === 'missing-credentials' || ghResult.failureKind === 'cli-unavailable')
-  ) {
-    lastObservedGhMismatch.delete(provenanceKey)
+  const ghSetupHint = GH_SETUP_HINTS[ghResult.failureKind]
+  if (trackMismatch && ghSetupHint) {
+    forgetGhMismatch(provenanceKey)
   }
   if (cliCache) {
-    const rateLimits = mapCopilotUserToRateLimits({
-      response: cliCache.response,
+    const rateLimits = cachedReading({
+      cliCache,
       login: expectedLogin,
       host,
-      credentialSource: 'cli-cache',
-      updatedAt: cliCache.retrievedAtMs || Date.now()
+      hint: ghSetupHint ?? "GitHub CLI could not refresh Copilot CLI's cached usage.",
+      refreshNeedsGhSetup: ghSetupHint !== undefined
     })
     return {
       configured: true,
@@ -276,36 +306,6 @@ export async function resolveCopilotUsage(
       mismatchLogin: null,
       error: hint
     }
-  }
-}
-
-/** Local-only account status read for Settings so opening Accounts never double-spawns `gh`. */
-export async function getCopilotAccountStatus(): Promise<CopilotAccountStatus> {
-  const cliLogin = await readCopilotCliLogin()
-  const host = normalizeGitHubHost(cliLogin?.host)
-  const cliCache = await readCopilotCliUserCache(cliLogin?.login ?? null, {
-    expectedHost: cliLogin ? host : null
-  })
-  const login = cliLogin?.login ?? cliCache?.response.login ?? null
-  if (!login) {
-    return {
-      signedIn: false,
-      login: null,
-      host: null,
-      planType: null,
-      source: null,
-      mismatchLogin: null,
-      error: null
-    }
-  }
-  return {
-    signedIn: true,
-    login,
-    host,
-    planType: formatCopilotPlanType(cliCache?.response),
-    source: cliCache ? 'cli-cache' : 'config',
-    mismatchLogin: lastObservedGhMismatch.get(copilotProvenanceKey(host, login)) ?? null,
-    error: null
   }
 }
 

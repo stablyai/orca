@@ -93,17 +93,9 @@ export function glossaryRules(locale) {
   }))
 }
 
-export const LOCALIZABLE_GENERIC_TERMS = new Set(
-  GENERIC_TERM_FAMILIES.flatMap((family) => family.terms)
-)
-
 const RENDERINGS_BY_TERM = new Map(
   GENERIC_TERM_FAMILIES.flatMap((family) => family.terms.map((term) => [term, family.renderings]))
 )
-
-export function isLocalizableGenericTerm(term) {
-  return LOCALIZABLE_GENERIC_TERMS.has(term)
-}
 
 export function isCanonicalGenericRendering(term, locale, form) {
   return RENDERINGS_BY_TERM.get(term)?.[locale]?.includes(form) ?? false

@@ -35,7 +35,7 @@ import {
   normalizeClaudeStatusRuntimeTarget,
   resolveClaudeStatusAccountState
 } from './status-bar-claude-accounts'
-import { handleRunningClaudeSessionsAfterSwitch } from '@/lib/provider-accounts/claude-account-switch-sessions'
+import { handleRunningClaudeSessionsAfterSwitchLazily } from '@/lib/provider-accounts/claude-account-switch-prompt'
 import { AccountRuntimeToggle } from '../composition/StatusBarAccountControls'
 import { InlineUsageSignInAction } from '../usage/InlineProviderUsage'
 import { isClaudeAccountNotChecked, renderClaudeRowUsage } from './AccountUsageGauge'
@@ -174,7 +174,7 @@ export function ClaudeSwitcherForOwner({
           }
           const nextActiveAccountId = getClaudeStatusActiveId(next, target)
           if (runningSessions || (!chatAction && previousActiveAccountId !== nextActiveAccountId)) {
-            void handleRunningClaudeSessionsAfterSwitch({
+            handleRunningClaudeSessionsAfterSwitchLazily({
               owner: runtimeTarget,
               target,
               before: { state: accountState, accountId: previousActiveAccountId ?? null },
@@ -294,6 +294,12 @@ export function ClaudeSwitcherForOwner({
       label={target.label}
       detail={target.detail ?? target.hint}
       active={target.active}
+      paused={
+        owner.wslHostDistro === null &&
+        target.runtimeTarget.runtime === 'host' &&
+        target.id !== null &&
+        ownerUsage.pausedAccounts?.claude?.has(target.id)
+      }
       key={`${selectedGroup?.key}:${target.id ?? 'system'}`}
       aria-description={
         !signInId &&

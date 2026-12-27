@@ -5,13 +5,13 @@ import { agentRowFields } from '@/components/sidebar/workspace-card/activity/wor
 import {
   DASHBOARD_BUCKET_ORDER,
   type DashboardBucket
-} from '../../../../../shared/agent-status/presentation/dashboard-snapshot'
+} from '#shared/agent-status/presentation/dashboard-snapshot'
 import type { DashboardBotLineage } from '../snapshot/dashboard-bot-lineage'
 import { dashboardBotKey, resolveDashboardRowOwner } from '../snapshot/dashboard-snapshot-bot'
 import {
   collectActiveDashboardWorkspaces,
   type ActiveDashboardWorkspace
-} from '../snapshot/dashboard-snapshot-workspaces'
+} from '@/store/slices/agent-status/projection/dashboard-snapshot-workspaces'
 import {
   EMPTY_COUNTS,
   type DashboardCounts

@@ -5,6 +5,7 @@ import {
   findSoftWrappedTerminalHttpLinkAtBufferPosition
 } from '../../../../../../shared/terminal/links/terminal-link-buffer-hit-testing'
 import { terminalLogicalLinkHasOscLink } from '../../../../../../shared/terminal/links/terminal-osc-link-cells'
+import { findTableCellFileLinksOnRow } from './terminal-table-cell-file-links'
 import { openDetectedFilePath } from './terminal-file-open-routing'
 import { getTerminalFileContext } from '../../host-files/terminal-file-path-mapping'
 import type { TerminalFileContext } from '../../host-files/terminal-file-path-mapping'
@@ -12,15 +13,15 @@ import { beginLinkOpenRequest as reserveDetectedFilePathOpenTurn } from '@/lib/l
 import {
   fileLinkTargetExists,
   mayCheckFileLinkTargetUnprompted,
-  repoRootFileLinkHost,
   resolveFileLinkTarget
 } from './terminal-file-link-target'
+import { repoRootFileLinkHost } from './terminal-file-link-repo-root'
 import type { FileLinkHost, FileLinkTarget } from './terminal-file-link-target'
 import { createTerminalPathExistenceBatch } from './terminal-path-existence-batch'
 import { isWindowsFileLinkHost } from '../../../../../../shared/file-links/file-uri-path'
 import { runtimeTargetEnvironmentId } from '@/runtime/rpc/targets/runtime-client-target'
 import { getRuntimeEnvironmentRevision } from '@/runtime/rpc/environment-revisions/runtime-environment-revision'
-import type { FileOpenFailure } from './terminal-file-open-failure'
+import type { FileOpenFailure } from '@/lib/files/open/terminal-file-open-failure'
 import type { IBufferLine } from '@xterm/xterm'
 
 type FileLinkHitTestDeps = {
@@ -62,11 +63,12 @@ export function openFilePathLinkAtBufferPosition(
     homePath: deps.terminalHomePath,
     homeOnHost: true
   }
+  const windowsHost = isWindowsFileLinkHost(deps.startupCwd, deps.worktreePath)
   const readings = findTerminalFileLinksAtBufferPosition(
     buffer,
     position,
     terminalColumns,
-    isWindowsFileLinkHost(deps.startupCwd, deps.worktreePath)
+    windowsHost
   )
   // Why: a URL's own fragments parse as paths, but a ',' or ';' path glued on (CSV) stays a file, as before.
   if (
@@ -75,11 +77,16 @@ export function openFilePathLinkAtBufferPosition(
   ) {
     return false
   }
-  const repoRootHost = readings.repoRootGuesses.length > 0 ? repoRootFileLinkHost(host) : null
+  // Why the cache: hovering the row asked which folders hold `.git`; a click cannot wait for it.
+  const repoRootHost =
+    readings.repoRootGuesses.length > 0 ? repoRootFileLinkHost(host, deps.pathExistsCache) : null
+  const tableCellLinks = findTableCellFileLinksOnRow(buffer, position.y, windowsHost)
+    .filter(({ range }) => position.x >= range.start.x && position.x <= range.end.x)
+    .map(({ parsed, logicalLine }) => ({ ...parsed, logicalLine }))
   const links: ClickedFileLink[] = []
   for (const [parsed, guess, resolveHost] of [
     ...readings.links.map((link) => [link, false, host] as const),
-    ...readings.guesses.map((link) => [link, true, host] as const),
+    ...[...readings.guesses, ...tableCellLinks].map((link) => [link, true, host] as const),
     ...(repoRootHost
       ? readings.repoRootGuesses.map((link) => [link, true, repoRootHost] as const)
       : [])
@@ -93,6 +100,14 @@ export function openFilePathLinkAtBufferPosition(
     if (
       !target ||
       (guess && cachedExists !== true && !mayCheckFileLinkTargetUnprompted(target, host))
+    ) {
+      continue
+    }
+    // Why: hovering checks these joins; one it has not confirmed must not change what a click does.
+    if (
+      tableCellLinks.some((link) => link === parsed) &&
+      cachedExists !== true &&
+      !target.isKnownWorktreeRoot
     ) {
       continue
     }
@@ -110,8 +125,18 @@ export function openFilePathLinkAtBufferPosition(
     })
   }
 
-  // Why: only a written path or a confirmed guess takes the click; prose beside a path stays ordinary text.
-  if (!links.some((link) => !link.guess || link.cachedExists === true)) {
+  // Why: only a written path, a confirmed guess, or an unspaced `$` guess without an OSC 8 link takes the click; prose beside a path stays ordinary text.
+  if (
+    !links.some(
+      (link) =>
+        !link.guess ||
+        link.cachedExists === true ||
+        (link.cachedExists !== false &&
+          !link.hasOscLink &&
+          link.pathText.includes('$') &&
+          !/\s/.test(link.pathText))
+    )
+  ) {
     return false
   }
   // Why: a failure names the path the user sees, never a guess.

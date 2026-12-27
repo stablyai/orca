@@ -11,15 +11,16 @@ import {
 } from '../../../terminal/wait/antigravity-permission-prompt'
 import { reportWorkerApprovalClosed } from '../turn-stops/worker-turn-stop-report'
 import type {
-  WorkerApprovalDecision,
+  WorkerApprovalAnswerDecision,
   WorkerApprovalPayload
 } from '../../../../../shared/orchestration/approvals/worker-approval-payload'
 import type { RuntimeTerminalRowMetadata } from '../../../../../shared/terminal/runtime/runtime-terminal-contracts'
 import { firstWithin } from './first-within'
-import type {
-  TerminalWorkerApprovalAnswer,
-  TerminalWorkerApprovalCloseHow,
-  TerminalWorkerApprovalHoldsDeps
+import {
+  terminalOptionMissing,
+  type TerminalWorkerApprovalAnswer,
+  type TerminalWorkerApprovalCloseHow,
+  type TerminalWorkerApprovalHoldsDeps
 } from './terminal-worker-approval-hold'
 import { TERMINAL_APPROVAL_ID_PREFIX } from './worker-approval-report'
 import { antigravityApprovalPayload as holdPayload } from './worker-approval'
@@ -162,7 +163,7 @@ export class AntigravityTerminalApprovalHolds {
   async answer(input: {
     dispatchId: string
     approvalId: string
-    decision: WorkerApprovalDecision
+    decision: WorkerApprovalAnswerDecision
     message: string
   }): Promise<TerminalWorkerApprovalAnswer> {
     const { dispatchId, approvalId, decision } = input
@@ -179,13 +180,12 @@ export class AntigravityTerminalApprovalHolds {
       this.close(hold, WORKER_ENDED)
       return notOpen
     }
+    if (decision === 'allowForSession') {
+      return terminalOptionMissing(approvalId, decision)
+    }
     const option = hold.prompt[decision]
     if (!option) {
-      return {
-        ok: false,
-        code: 'approval_option_missing',
-        message: `Approval ${approvalId} offers no way to ${decision === 'deny' ? 'refuse' : 'allow'} just this request. A person must answer it in the worker's terminal.`
-      }
+      return terminalOptionMissing(approvalId, decision)
     }
     const before = await firstWithin(this.deps.setTimer, () => this.readScreen(hold.paneKey))
     if (hold.state !== 'open' || !this.stillBound(hold)) {

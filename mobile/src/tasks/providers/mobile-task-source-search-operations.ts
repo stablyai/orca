@@ -5,6 +5,7 @@ import { bindDeferredRpcOperation, defineRpcOperation } from '../../transport/rp
 import { rpcResultVariant } from '../../transport/rpc/rpc-operation-result-reader'
 import { githubPrRepoSlugSchema } from '../../source-control/review/github-operations/github-pr-read-reply-schema'
 import {
+  taskGitHubWorkItemListBatchSchema,
   taskGitHubWorkItemListSchema,
   taskGitLabWorkItemListSchema,
   taskLinearIssueListSchema,
@@ -18,6 +19,16 @@ export const githubWorkItemSearchRead = bindDeferredRpcOperation(
     acceptance: 'require-result-or-throw-message',
     barrier: 'after-caller-barrier',
     read: rpcResultVariant('github-work-items', taskGitHubWorkItemListSchema)
+  })
+)
+
+export const githubWorkItemSearchBatchRead = bindDeferredRpcOperation(
+  defineRpcOperation({
+    name: 'github.work-item-search-batch',
+    method: 'github.listWorkItemsBatch',
+    acceptance: 'require-result-or-throw-message',
+    barrier: 'after-caller-barrier',
+    read: rpcResultVariant('github-work-items-batch', taskGitHubWorkItemListBatchSchema)
   })
 )
 
@@ -54,7 +65,7 @@ export const linearAssignedIssueListRead = bindDeferredRpcOperation(
   })
 )
 
-// Cache repo slug refusal as no slug; inspect method_not_found to retire the probe for the whole host.
+// Skip refused repo slug reads so transient/stopped-WSL refusals retry; inspect method_not_found to retire the probe host-wide.
 export const githubRepoSlugRead = bindDeferredRpcOperation(
   defineRpcOperation({
     name: 'github.repo-slug-or-skip',

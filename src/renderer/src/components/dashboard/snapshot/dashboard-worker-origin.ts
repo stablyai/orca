@@ -1,10 +1,10 @@
-import type { WorktreeWithLineage } from '@/store/slices/worktrees/listing/worktree-slice-types'
+import type { WorktreeWithLineage } from '#shared/rpc-contract/workspaces/worktree-rpc-results'
 import type { AppState } from '@/store/types'
-import { parseOrcaSessionAddress } from '../../../../../shared/agent-session/identity/orca-session-address'
+import { parseOrcaSessionAddress } from '#shared/agent-session/identity/orca-session-address'
 import {
   lineageInstanceIdOfRow,
   workspaceKeyOfRow
-} from '../../../../../shared/worktree/lineage/lineage-row-identity'
+} from '#shared/worktree/lineage/lineage-row-identity'
 
 /** A workspace records the task that created it even after its dispatch history expires. */
 export function dashboardWorkerOrigin(

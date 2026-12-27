@@ -14,17 +14,9 @@ import {
   requestStructuredAgentSessionMutation,
   type StructuredAgentSessionMutationCallResult
 } from './mobile-structured-agent-session-rpc'
-import { actionableStructuredPrompts } from '../input/prompts/mobile-structured-actionable-prompt'
 import { awaitingCurrentRequestsAuthority } from '../../../../../src/shared/agent-session/requests/agent-session-current-requests'
 
 type PromptIdentity = { itemId: string; expectedRevision: number }
-
-export function pendingStructuredPromptIdentity(
-  state: Pick<StructuredAgentSessionState, 'items' | 'currentRequests' | 'actionablePromptIds'>
-): PromptIdentity | undefined {
-  const [prompt] = actionableStructuredPrompts(state)
-  return prompt ? { itemId: prompt.itemId, expectedRevision: prompt.revision } : undefined
-}
 
 export async function requestMobileStructuredAgentSessionCancel(args: {
   client: RpcClient | null

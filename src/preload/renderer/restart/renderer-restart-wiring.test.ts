@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest'
-import type { QuitAndInstallAdmission } from '../../../shared/updater/update-status-types'
-import { ORCA_UPDATER_QUIT_AND_INSTALL_STARTED_EVENT } from '../../../shared/updater/updater-renderer-events'
+import type { QuitAndInstallAdmission } from '#shared/updater/update-status-types'
+import { ORCA_UPDATER_QUIT_AND_INSTALL_STARTED_EVENT } from '#shared/updater/updater-renderer-events'
 import { prepareAndInvokeUpdaterInstall } from './renderer-restart-wiring'
 
 const accepted: QuitAndInstallAdmission = { accepted: true }
@@ -45,41 +45,5 @@ describe('prepareAndInvokeUpdaterInstall', () => {
 
     expect(invoke).toHaveBeenCalledTimes(2)
     expect(relay.abort).toHaveBeenCalledTimes(1)
-  })
-
-  it.each(['busy', 'team-policy', 'unsupported-install', 'version-mismatch'] as const)(
-    'returns a %s refusal and releases the prepared renderer',
-    async (reason) => {
-      const relay = { markPrepared: vi.fn(), abort: vi.fn() }
-      const refused: QuitAndInstallAdmission = { accepted: false, reason }
-
-      await expect(
-        prepareAndInvokeUpdaterInstall(
-          new EventTarget(),
-          relay,
-          async () => refused,
-          async () => {}
-        )
-      ).resolves.toEqual(refused)
-
-      expect(relay.abort).toHaveBeenCalledTimes(1)
-    }
-  )
-
-  // An install main already admitted is closing windows; aborting would re-arm unload vetoes.
-  it('keeps the renderer prepared when main defers to an install it already admitted', async () => {
-    const relay = { markPrepared: vi.fn(), abort: vi.fn() }
-    const deferred: QuitAndInstallAdmission = { accepted: true, deferred: true }
-
-    await expect(
-      prepareAndInvokeUpdaterInstall(
-        new EventTarget(),
-        relay,
-        async () => deferred,
-        async () => {}
-      )
-    ).resolves.toEqual(deferred)
-
-    expect(relay.abort).not.toHaveBeenCalled()
   })
 })

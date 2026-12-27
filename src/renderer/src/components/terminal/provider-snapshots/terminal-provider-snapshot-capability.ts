@@ -1,6 +1,5 @@
 import { publishTerminalProviderCapabilityChange } from './terminal-provider-capability-revision'
 import {
-  clearTerminalProviderGoneSessions,
   pruneTerminalProviderGoneSessions,
   terminalProviderSessionIsGone
 } from './terminal-provider-gone-sessions'
@@ -76,7 +75,7 @@ export async function resolveSnapshotCapabilityBatch(
   }
 }
 
-export async function synchronizeTerminalProviderSnapshotCapabilities(
+async function synchronizeTerminalProviderSnapshotCapabilities(
   livePtyIds: readonly string[],
   resolveCapabilities?: SnapshotCapabilityResolver,
   observedAtMs?: number
@@ -289,21 +288,4 @@ export function terminalProviderHasAuthoritativeSnapshot(ptyId: string): boolean
 
 export function terminalProviderAllowsParking(ptyId: string): boolean {
   return authoritativeSnapshotByPtyId.get(ptyId) === true || terminalProviderSessionIsGone(ptyId)
-}
-
-export function clearTerminalProviderSnapshotCapabilities(): void {
-  const capabilityChanged =
-    clearTerminalProviderGoneSessions() ||
-    [...authoritativeSnapshotByPtyId.values()].some((authoritative) => authoritative)
-  authoritativeSnapshotByPtyId.clear()
-  unknownCapabilityRetryAtByPtyId.clear()
-  unknownCapabilityAttemptsByPtyId.clear()
-  lastSynchronizedLivePtyIds = null
-  lastSynchronizedLivePtyIdSet = new Set()
-  earliestUnknownCapabilityRetryAtMs = Number.POSITIVE_INFINITY
-  synchronizationGeneration += 1
-  capabilityEpoch += 1
-  if (capabilityChanged) {
-    publishTerminalProviderCapabilityChange()
-  }
 }

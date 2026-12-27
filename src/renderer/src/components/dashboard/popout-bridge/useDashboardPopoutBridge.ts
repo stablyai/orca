@@ -52,6 +52,7 @@ type DashboardSnapshotWatchState = Omit<DashboardSnapshotState, 'runtimeStatusBy
     Pick<
       AppState,
       | 'worktreeLineageById'
+      | 'pendingSidebarParents'
       | 'crossStoreLineageByStoreKey'
       | 'ownLineageInstallationId'
       | 'workspaceLineageByChildKey'
@@ -90,6 +91,7 @@ export function dashboardSnapshotInputsChanged(
     state.folderWorkspaces !== previousState.folderWorkspaces ||
     state.projectGroups !== previousState.projectGroups ||
     state.worktreeLineageById !== previousState.worktreeLineageById ||
+    state.pendingSidebarParents !== previousState.pendingSidebarParents ||
     state.crossStoreLineageByStoreKey !== previousState.crossStoreLineageByStoreKey ||
     state.ownLineageInstallationId !== previousState.ownLineageInstallationId ||
     state.workspaceLineageByChildKey !== previousState.workspaceLineageByChildKey ||

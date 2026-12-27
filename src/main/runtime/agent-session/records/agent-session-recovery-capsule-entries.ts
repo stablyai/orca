@@ -278,6 +278,7 @@ function abandonedBy(
   ]
   const sessions = [...state.entries, ...state.failed].filter(({ marker }) => removed(marker))
   return {
+    removed: sessions.map(({ marker }) => marker),
     count: new Set(sessions.map(({ marker }) => marker.sessionId)).size,
     abandoned
   }
@@ -287,6 +288,10 @@ function abandonedBy(
  *  continued is removed too, but its work goes on. */
 export type AbandonedOffer = { marker: AgentSessionResumeMarker; unconfirmed?: true }
 
-export type RecoveryDismissal = { count: number; abandoned: AbandonedOffer[] }
+export type RecoveryDismissal = {
+  removed?: AgentSessionResumeMarker[]
+  count: number
+  abandoned: AbandonedOffer[]
+}
 
 export const NO_RECOVERY_DISMISSAL: RecoveryDismissal = { count: 0, abandoned: [] }

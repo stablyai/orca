@@ -9,15 +9,17 @@ import { useTranslate } from '@/i18n/use-translate'
 import { openAppHttpLink } from '@/lib/browser/navigation/app-http-link-open'
 import { cn } from '@/lib/class-names'
 import type { LarkRegion } from '../../../../../shared/connector-bot-lark-contract'
-import { AttentionDot } from '../AttentionDot'
-import { BotHowToAsk, HOW_TO_ASK_ESCAPED } from '../BotHowToAsk'
-import { formatQrCountdown } from '../connector-qr-countdown'
-import { ConnectorQrStep } from '../ConnectorQrStep'
+import { AttentionDot } from '../needs-you/AttentionDot'
+import { BotHowToAsk, HOW_TO_ASK_ESCAPED } from '../connectors/BotHowToAsk'
+import { formatQrCountdown } from '../connectors/connector-qr-countdown'
+import { ConnectorQrStep } from '../connectors/ConnectorQrStep'
 import {
   LARK_SETUP_ERR,
   larkAdminApprovalUrl,
   larkAppDisplayName,
+  larkEndpointSettingReason,
   larkRegionSupportsQr,
+  type LarkSetupError,
   type LarkSetupStep
 } from './lark-setup-step'
 
@@ -30,32 +32,97 @@ export type LarkStepCommon = {
 }
 
 export function LarkErrorAlert(p: {
-  error: string | null
+  id?: string
+  error: LarkSetupError | null
   service: string
+  hostLabel: string
+  manual?: boolean
 }): React.JSX.Element | null {
   const t = useTranslate()
   if (!p.error) {
     return null
   }
-  return (
-    <p role="alert" className="text-sm text-destructive">
-      {p.error === LARK_SETUP_ERR.invalidCredentials
+  const duplicateWhere =
+    p.error === LARK_SETUP_ERR.appAlreadyLinked
+      ? 'local'
+      : typeof p.error === 'object' && p.error.code === LARK_SETUP_ERR.appAlreadyLinked
+        ? p.error.where
+        : null
+  const settingReason = larkEndpointSettingReason(p.error)
+  const message = settingReason
+    ? t(
+        'bots.lark.error.invalidEndpointSetting',
+        '{{reason}} Correct or remove this environment variable on {{host}}, then restart Orca.',
+        { reason: settingReason, host: p.hostLabel }
+      )
+    : duplicateWhere === 'local'
+      ? t(
+          'bots.lark.error.appAlreadyLinkedLocal',
+          'This {{service}} app is already connected on this computer. Disconnect it first, or use a separate app.',
+          { service: p.service }
+        )
+      : duplicateWhere === 'unknown'
         ? t(
-            'bots.lark.error.invalidCredentials',
-            'Those credentials were not accepted by {{service}}. Check the App ID, App Secret, and region.',
-            p
+            'bots.lark.error.appAlreadyLinked',
+            'This {{service}} app is already connected on another computer. Disconnect it there, or use a separate app.',
+            { service: p.service }
           )
-        : p.error === LARK_SETUP_ERR.denied
+        : duplicateWhere !== null
           ? t(
-              'bots.lark.error.denied',
-              'Sign-in was cancelled in {{service}}. Scan again or set up manually.',
-              p
+              'bots.lark.error.appAlreadyLinkedHost',
+              'This {{service}} app is already connected on {{host}}. Disconnect it there, or use a separate app.',
+              { service: p.service, host: duplicateWhere.host }
             )
-          : t(
-              'bots.lark.error.generic',
-              'Could not connect to {{service}}. Try again or set up manually.',
-              p
-            )}
+          : p.error === LARK_SETUP_ERR.invalidCredentials
+            ? t(
+                'bots.lark.error.invalidCredentials',
+                'Those credentials were not accepted by {{service}}. Check the App ID, App Secret, and region.',
+                p
+              )
+            : p.error === LARK_SETUP_ERR.denied
+              ? t(
+                  'bots.lark.error.denied',
+                  'Sign-in was cancelled in {{service}}. Scan again or set up manually.',
+                  p
+                )
+              : typeof p.error === 'object' && p.error.code === LARK_SETUP_ERR.apiRefused
+                ? t(
+                    'bots.lark.error.apiRefused',
+                    '{{service}} refused the connection: {{reason}}',
+                    { service: p.service, reason: p.error.detail }
+                  )
+                : p.error === LARK_SETUP_ERR.platformPolicy
+                  ? t(
+                      'bots.lark.error.platformPolicy',
+                      '{{service}} blocked this app (platform policy).',
+                      p
+                    )
+                  : p.error === LARK_SETUP_ERR.botFeatureDisabled
+                    ? t(
+                        'bots.lark.error.botFeatureDisabled',
+                        'Turn on the bot feature for this app in the {{service}} developer console.',
+                        p
+                      )
+                    : p.error === LARK_SETUP_ERR.network
+                      ? t(
+                          'bots.lark.error.network',
+                          "Couldn't reach {{service}} (network or proxy).",
+                          p
+                        )
+                      : p.manual
+                        ? t(
+                            'bots.lark.error.manualGeneric',
+                            'Could not connect to {{service}}. Try again.',
+                            p
+                          )
+                        : t(
+                            'bots.lark.error.generic',
+                            'Could not connect to {{service}}. Try again or set up manually.',
+                            p
+                          )
+  return (
+    <p id={p.id} role="alert" className="text-sm text-destructive">
+      {message}
     </p>
   )
 }
@@ -136,11 +203,11 @@ export function LarkRegionAndQrSteps(
   const manualLabel = t('bots.lark.setup.manualShort', 'Set up manually')
   const showQrLabel = t('bots.lark.setup.showQr', 'Show QR code')
   if (p.step.kind === 'qr') {
-    const qrUrl = p.step.session.verificationUriComplete
+    const qrUrl = p.step.session?.verificationUriComplete ?? null
     // "Expired" only once it is: a link with time left still works.
-    const expired = p.step.expired || p.remainingMs <= 0
+    const expired = p.step.expired || (p.step.session !== null && p.remainingMs <= 0)
     const dead = expired || p.step.error !== null
-    const countdown = dead ? null : formatQrCountdown(p.remainingMs)
+    const countdown = dead || !p.step.session ? null : formatQrCountdown(p.remainingMs)
     const retry = (
       <Button type="button" variant="link" size="inlineText" disabled={p.busy} onClick={p.onShowQr}>
         {t('bots.lark.setup.getNewCode', 'Get a new code')}
@@ -181,7 +248,7 @@ export function LarkRegionAndQrSteps(
         )}
         status={status}
         alternative={{ label: manualLabel, onClick: p.onManual }}
-        activeLink={dead ? '' : qrUrl}
+        activeLink={dead ? '' : (qrUrl ?? '')}
         openLabel={t('bots.lark.setup.openInBrowser', 'Open in browser')}
         onOpenLink={openAppHttpLink}
         copyLabel={t('bots.lark.setup.copyLink', 'Copy link')}
@@ -198,7 +265,7 @@ export function LarkRegionAndQrSteps(
         </p>
         <RegionPicker region={p.step.region} onPick={p.onPickRegion} />
       </div>
-      <LarkErrorAlert error={p.step.error} service={p.service} />
+      <LarkErrorAlert error={p.step.error} service={p.service} hostLabel={p.hostLabel} />
       <DialogFooter className="items-center">
         {canQr && (
           <Button variant="link-muted" size="inlineText" className="mr-auto" onClick={p.onManual}>
@@ -264,7 +331,7 @@ export function LarkPendingAdminStep(
           label={t('bots.lark.setup.copyAdminLink', 'Copy admin approval link')}
         />
       </div>
-      <LarkErrorAlert error={p.step.error} service={p.service} />
+      <LarkErrorAlert error={p.step.error} service={p.service} hostLabel={p.hostLabel} />
       <DialogFooter>
         <Button variant="ghost" disabled={p.busy} onClick={p.onCheckAgain}>
           {p.busy && <Loader2 className="size-3.5 animate-spin" />}
@@ -313,7 +380,7 @@ export function LarkPendingEnableStep(
         text={larkAdminApprovalUrl(p.step.region, p.step.app.appId)}
         label={t('bots.lark.setup.copyAdminLink', 'Copy admin approval link')}
       />
-      <LarkErrorAlert error={p.step.error} service={p.service} />
+      <LarkErrorAlert error={p.step.error} service={p.service} hostLabel={p.hostLabel} />
       <DialogFooter>
         <Button variant="ghost" onClick={p.onClose}>
           {t('bots.discord.setup.close', 'Close')}

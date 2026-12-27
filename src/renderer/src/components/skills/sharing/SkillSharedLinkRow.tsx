@@ -1,6 +1,7 @@
 import { useState } from 'react'
-import { ChevronRight, Clipboard, Link2Off, Loader2, MoreHorizontal, Trash2 } from 'lucide-react'
+import { ChevronRight, Link2Off, Loader2, MoreHorizontal, Trash2 } from 'lucide-react'
 import { toast } from 'sonner'
+import { CopyTextButton } from '@/components/clipboard/CopyTextButton'
 import { Button } from '@/components/ui/button'
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/components/ui/collapsible'
 import {
@@ -105,13 +106,6 @@ export function SkillSharedLinkRow({
     }
   }
 
-  const copy = async (): Promise<void> => {
-    await copyLinkText(
-      share.url,
-      t('auto.components.settings.shareSkills.linkCopied', 'Share link copied')
-    )
-  }
-
   return (
     <li>
       <Collapsible className="group/link" onOpenChange={(open) => open && load()}>
@@ -123,28 +117,19 @@ export function SkillSharedLinkRow({
                 {share.url}
               </span>
             </span>
-            <span className="shrink-0 text-[11px] text-muted-foreground">
-              {createdLabel(share.createdAt, t, intlLocale)}
-            </span>
+            {confirming ? null : (
+              <span className="shrink-0 text-[11px] text-muted-foreground">
+                {createdLabel(share.createdAt, t, intlLocale)}
+              </span>
+            )}
             <ChevronRight className="size-3.5 shrink-0 text-muted-foreground transition-transform group-data-[state=open]/link:rotate-90" />
           </CollapsibleTrigger>
-          <Tooltip>
-            <TooltipTrigger asChild>
-              <Button
-                type="button"
-                size="icon-sm"
-                variant="ghost"
-                className="shrink-0"
-                onClick={() => void copy()}
-                aria-label={t('auto.components.settings.shareSkills.copyLink', 'Copy link')}
-              >
-                <Clipboard />
-              </Button>
-            </TooltipTrigger>
-            <TooltipContent side="top" sideOffset={4}>
-              {t('auto.components.settings.shareSkills.copyLink', 'Copy link')}
-            </TooltipContent>
-          </Tooltip>
+          <CopyTextButton
+            size="icon-sm"
+            text={share.url}
+            writeText={copyLinkText}
+            label={t('auto.components.settings.shareSkills.copyLink', 'Copy link')}
+          />
           {confirming ? (
             <Button
               type="button"
@@ -159,7 +144,10 @@ export function SkillSharedLinkRow({
               {busy || deleting ? <Loader2 className="animate-spin" /> : null}
               {confirming === 'revoke'
                 ? t('auto.components.settings.shareSkills.confirmUnshare', 'Confirm unshare')
-                : t('common.delete', 'Delete')}
+                : t(
+                    'auto.components.skills.SkillSharedLinkRow.deleteWithLinks',
+                    'Delete with all links'
+                  )}
             </Button>
           ) : (
             <>

@@ -1,6 +1,6 @@
 import { chmod, stat } from 'node:fs/promises'
 import type * as pty from 'node-pty'
-import { usesNodePtySpawnHelper } from '../../orcad/native-runtime/node-pty-spawn-helper'
+import { usesNodePtySpawnHelper } from '../node-pty-spawn-helper'
 import { getNodePtySpawnHelperCandidates } from '../../providers/local-pty/local-pty-executable-spawn'
 import { spawnWithSystemConptyFallback } from '../../windows/bundled-conpty-fallback'
 import { RustPtyHostClient, type RustPtySpawnOptions } from './rust-pty-host-client'
@@ -10,6 +10,7 @@ import {
   type DetachedRustPtyHostOptions,
   type RustPtyHostEndpoint
 } from './rust-pty-host-endpoint'
+import { errorMessage } from '../../../shared/errors/error-message'
 
 let ensureSpawnHelperPromise: Promise<void> | null = null
 
@@ -62,6 +63,7 @@ export async function connectCandidateRustPtyHost(params: {
   binaryPath: string
   detachedRuntimeDir: string | null
   wrapLaunch?: DetachedRustPtyHostOptions['wrapLaunch']
+  retireOrphanedHost?: DetachedRustPtyHostOptions['retireOrphanedHost']
   skipPrivateFallback: boolean
   onClosed: (client: RustPtyHostClient) => void
 }): Promise<RustPtyHostClient | null> {
@@ -76,16 +78,28 @@ export async function connectCandidateRustPtyHost(params: {
     return client
   }
   const endpoint = resolveDetachedRustPtyHostEndpoint(params.detachedRuntimeDir)
-  try {
+  const connectDetached = async (): Promise<RustPtyHostClient> => {
     await ensureDetachedRustPtyHostServer(endpoint, params.binaryPath, {
       wrapLaunch: params.wrapLaunch
     })
-    client = await RustPtyHostClient.connectDetached({
+    return RustPtyHostClient.connectDetached({
       endpoint,
       binaryPath: params.binaryPath,
       claimController: false,
+      // Match HOST_READY_TIMEOUT_MS on cold start so Gatekeeper/Defender scans don't downgrade to a private host.
+      timeoutMs: 8_000,
       onClosed: handleClosed
     })
+  }
+  try {
+    const connected = await connectDetached()
+    client = connected
+    if (
+      connected.hostPid !== null &&
+      (await params.retireOrphanedHost?.(connected.hostPid, () => connected.shutdown()))
+    ) {
+      client = await connectDetached()
+    }
     return client
   } catch (error) {
     if (params.skipPrivateFallback) {
@@ -94,7 +108,7 @@ export async function connectCandidateRustPtyHost(params: {
     if (!(error instanceof Error) || !error.message.includes('controller_already_connected')) {
       console.warn(
         '[rust-pty-host] Detached host unavailable; falling back to private Rust host:',
-        error instanceof Error ? error.message : String(error)
+        errorMessage(error)
       )
     }
     client = new RustPtyHostClient(params.binaryPath, handleClosed)
@@ -121,6 +135,7 @@ export function shouldRetryClaimHelloError(error: unknown): boolean {
 export async function adoptDetachedRustPtyHost(params: {
   endpoint: RustPtyHostEndpoint
   binaryPath?: string
+  handoverId?: string
   claimController: boolean
   startBuffered: boolean
   onClosed: (client: RustPtyHostClient) => void
@@ -132,6 +147,7 @@ export async function adoptDetachedRustPtyHost(params: {
       endpoint: params.endpoint,
       binaryPath: params.binaryPath,
       claimController: params.claimController,
+      handoverId: params.handoverId,
       startBuffered: params.startBuffered,
       onClosed: () => {
         if (client) {

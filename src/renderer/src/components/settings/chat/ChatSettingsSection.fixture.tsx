@@ -5,7 +5,7 @@ import { ChatSettingsSection } from './ChatSettingsSection'
 import { getChatPermissionSearchEntry } from './chat-permission-search'
 import type { SettingsSearchEntry } from '../search/settings-search'
 import { ActiveSettingsSectionProvider } from '../section-layout/SettingsSection'
-import { LOCAL_SETTINGS_HOST_SCOPE } from '../host-scope/settings-host-scope'
+import { LOCAL_SETTINGS_HOST_SCOPE } from '@/runtime/hosts/selection/settings-host-scope'
 import { getAgentCatalog } from '@/lib/agent-catalog/agent-catalog'
 import {
   forgetHostStructuredAgents,

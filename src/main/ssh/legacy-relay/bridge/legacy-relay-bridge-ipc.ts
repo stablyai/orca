@@ -8,15 +8,11 @@ import { lazyZodSchema } from '../../../../shared/schema/lazy-zod-schema'
 import { LEGACY_RELAY_BRIDGE_CHANNELS as CHANNELS } from '../../../../shared/remote-runtime/relay/legacy-relay-bridge-contract'
 import type { OrcaRuntimeService } from '../../../runtime/orca-runtime'
 import {
-  attachLegacyRelayPane,
-  closeLegacyRelayPane,
-  detachLegacyRelayPane,
   isLegacyRelayBridgedPty,
-  legacyRelayBridgedPanes,
-  resizeLegacyRelayPane,
-  setLegacyRelayOutputPaused,
-  writeLegacyRelayPane
-} from './legacy-relay-bridge-registry'
+  loadedLegacyRelayBridge,
+  loadLegacyRelayBridge,
+  setLegacyRelayOutputPaused
+} from './legacy-relay-bridge-loaded'
 import { LegacyRelayReattachRepaint } from './legacy-relay-reattach-repaint'
 
 const PtyIdSchema = lazyZodSchema(() => z.string().min(1).max(4096))
@@ -42,7 +38,7 @@ const ResizeArgsSchema = lazyZodSchema(() =>
 
 // Viewers attach here, so each reattach asks the program to redraw over the raw replay tail.
 const reattachRepaint = new LegacyRelayReattachRepaint(
-  resizeLegacyRelayPane,
+  (ptyId, cols, rows) => loadedLegacyRelayBridge()?.resizeLegacyRelayPane(ptyId, cols, rows),
   isLegacyRelayBridgedPty
 )
 
@@ -61,12 +57,16 @@ export function registerLegacyRelayBridgeIpc(args: {
   ]) {
     ipcMain.removeAllListeners(channel)
   }
-  ipcMain.handle(CHANNELS.listPanes, () => legacyRelayBridgedPanes())
+  ipcMain.handle(
+    CHANNELS.listPanes,
+    () => loadedLegacyRelayBridge()?.legacyRelayBridgedPanes() ?? []
+  )
   ipcMain.handle(CHANNELS.attach, async (_event, payload: unknown) => {
     const args = AttachArgsSchema.safeParse(payload)
     if (!args.success) {
       return { status: 'not-bridged' }
     }
+    const { attachLegacyRelayPane } = await loadLegacyRelayBridge()
     const result = await attachLegacyRelayPane(args.data.ptyId, args.data.replayInStream === true)
     if (result.status === 'attached') {
       reattachRepaint.afterReattach(args.data.ptyId)
@@ -81,20 +81,25 @@ export function registerLegacyRelayBridgeIpc(args: {
       return { status: 'not-bridged' }
     }
     // A deliberate close, as the kill routes record, so its exit reads as an operator close.
-    runtime?.()?.markPtyStopRequested(args.data.ptyId)
+    runtime?.()?.markPtyStopRequested(args.data.ptyId, 'operator')
     reattachRepaint.forget(args.data.ptyId)
+    const { closeLegacyRelayPane } = await loadLegacyRelayBridge()
     return closeLegacyRelayPane(args.data.ptyId)
   })
   ipcMain.on(CHANNELS.write, (_event, payload: unknown) => {
     const args = WriteArgsSchema.safeParse(payload)
     if (args.success) {
-      writeLegacyRelayPane(args.data.ptyId, args.data.data)
+      loadedLegacyRelayBridge()?.writeLegacyRelayPane(args.data.ptyId, args.data.data)
     }
   })
   ipcMain.on(CHANNELS.resize, (_event, payload: unknown) => {
     const args = ResizeArgsSchema.safeParse(payload)
     if (args.success) {
-      resizeLegacyRelayPane(args.data.ptyId, args.data.cols, args.data.rows)
+      loadedLegacyRelayBridge()?.resizeLegacyRelayPane(
+        args.data.ptyId,
+        args.data.cols,
+        args.data.rows
+      )
       reattachRepaint.noteResize(args.data.ptyId, args.data.cols, args.data.rows)
     }
   })
@@ -107,7 +112,7 @@ export function registerLegacyRelayBridgeIpc(args: {
   ipcMain.on(CHANNELS.detach, (_event, payload: unknown) => {
     const args = DetachArgsSchema.safeParse(payload)
     if (args.success) {
-      detachLegacyRelayPane(args.data.ptyId, args.data.acquisitionId)
+      loadedLegacyRelayBridge()?.detachLegacyRelayPane(args.data.ptyId, args.data.acquisitionId)
     }
   })
 }

@@ -16,4 +16,6 @@ export type DesktopPairingNotification =
       scope: DeviceScope
       source: DesktopPairingConnectionSource
       pairedAt: number
+      /** A phone signed in to this computer's account opened it, with no code. */
+      viaAccount?: true
     }

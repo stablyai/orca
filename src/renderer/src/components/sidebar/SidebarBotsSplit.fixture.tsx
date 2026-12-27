@@ -9,7 +9,7 @@ import {
   worktreeWorkspaceKey
 } from '../../../../shared/workspace/identity/workspace-scope'
 import { ConfirmationDialogProvider } from '../dismiss/confirmation/confirmation-dialog'
-import { SidebarBotsSection } from '../bots/SidebarBotsSection'
+import { SidebarBotsSection } from '../bots/sidebar/SidebarBotsSection'
 import { SidebarBotsSplit, SidebarProjectsListSlot } from './SidebarBotsSplit'
 import { SidebarContentViewport } from './SidebarContentViewport'
 import SidebarHeader from './chrome/SidebarHeader'
@@ -188,7 +188,11 @@ function OnboardingSidebarFrame(): React.JSX.Element {
 function onboarding({ skipped, width = 300 }: { skipped: boolean; width?: number }) {
   return defineFixture({
     width,
-    store: { settings: { ...getDefaultSettings('/home/me'), botsEnabled: !skipped } },
+    store: {
+      persistedUIReady: true,
+      onboardingSettled: false,
+      settings: { ...getDefaultSettings('/home/me'), botsEnabled: !skipped }
+    },
     setup: () => stubBots([]),
     render: () => (
       <ConfirmationDialogProvider>

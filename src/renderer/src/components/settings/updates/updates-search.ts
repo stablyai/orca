@@ -3,7 +3,7 @@ import { createLocalizedCatalog } from '@/i18n/localized-catalog'
 import type { OrcaCloudTeamPolicy } from '../../../../../shared/orca-profiles/orca-cloud-team-policy'
 import { resolveAutomaticUpdateMode } from '../../../../../shared/updater/automatic-update-mode'
 import type { SettingsSearchEntry } from '../search/settings-search'
-import { translateSearchKeyword } from '../search/settings-search-keywords'
+import { searchKeywords } from '../search/settings-search-keywords'
 import { getAutomaticUpdatesSettingCopy } from './automatic-updates-copy'
 import { getUpdateDelayDescription, getUpdateDelayTitle } from './update-delay-copy'
 
@@ -36,48 +36,42 @@ export const getCheckForUpdatesSearchEntry = createLocalizedCatalog((): Settings
     'auto.components.settings.GeneralUpdateSettingsSection.ceb579abaf',
     'Check for app updates and install a newer Orca version.'
   ),
-  keywords: [
-    ...translateSearchKeyword('settings.general.search.keywords.about', 'about'),
-    ...translateSearchKeyword('auto.components.settings.general.search.f89a94773c', 'update'),
-    ...translateSearchKeyword('auto.components.settings.general.search.9e86ccd05c', 'version'),
-    ...translateSearchKeyword(
-      'auto.components.settings.general.search.c9d8c1ce66',
-      'release notes'
-    ),
-    ...translateSearchKeyword('auto.components.settings.general.search.e49e739a59', 'download')
-  ]
+  keywords: searchKeywords([
+    ['settings.general.search.keywords.about', 'about'],
+    ['auto.components.settings.general.search.f89a94773c', 'update'],
+    ['auto.components.settings.general.search.9e86ccd05c', 'version'],
+    ['auto.components.settings.general.search.c9d8c1ce66', 'release notes'],
+    ['auto.components.settings.general.search.e49e739a59', 'download']
+  ])
 }))
 
 export const getAutomaticUpdatesSearchEntry = createLocalizedCatalog((): SettingsSearchEntry => ({
   ...getAutomaticUpdatesSettingCopy(),
-  keywords: [
-    ...translateSearchKeyword('auto.components.settings.general.search.f89a94773c', 'update'),
-    ...translateSearchKeyword('components.settings.workspaceCleanup.search.automatic', 'automatic'),
-    ...translateSearchKeyword('components.settings.nativeChat.behaviorTitle', 'Behavior'),
-    ...translateSearchKeyword('auto.components.settings.agents.search.60393e1b17', 'disable'),
-    ...translateSearchKeyword('settings.automaticUpdates.modeOff', 'Off'),
-    ...translateSearchKeyword('components.settings.workspaceCleanup.search.manual', 'manual'),
-    ...translateSearchKeyword('settings.automaticUpdates.modeNotify', 'Check'),
-    ...translateSearchKeyword('settings.automaticUpdates.modeAuto', 'Install')
-  ]
+  keywords: searchKeywords([
+    ['auto.components.settings.general.search.f89a94773c', 'update'],
+    ['components.settings.workspaceCleanup.search.automatic', 'automatic'],
+    ['components.settings.nativeChat.behaviorTitle', 'Behavior'],
+    ['auto.components.settings.agents.search.60393e1b17', 'disable'],
+    ['settings.automaticUpdates.modeOff', 'Off'],
+    ['components.settings.workspaceCleanup.search.manual', 'manual'],
+    ['settings.automaticUpdates.modeNotify', 'Check'],
+    ['settings.automaticUpdates.modeAuto', 'Install']
+  ])
 }))
 
 export const getUpdateDelaySearchEntry = createLocalizedCatalog((): SettingsSearchEntry => ({
   title: getUpdateDelayTitle(),
   description: getUpdateDelayDescription(),
-  keywords: [
-    ...translateSearchKeyword('auto.components.settings.general.search.f89a94773c', 'update'),
-    ...translateSearchKeyword('settings.updateDelay.keywordDelay', 'delay'),
-    ...translateSearchKeyword('settings.updateDelay.keywordCooldown', 'cooldown'),
-    ...translateSearchKeyword('settings.updateDelay.keywordDefer', 'defer'),
-    ...translateSearchKeyword('components.settings.voice.cleanup.consent.waitLabel', 'Wait'),
-    ...translateSearchKeyword(
-      'auto.components.settings.ReleaseChannelSection.stableLabel',
-      'Stable'
-    ),
-    ...translateSearchKeyword('settings.updateDelay.keywordSecurity', 'security'),
-    ...translateSearchKeyword('settings.updateDelay.keywordSupplyChain', 'supply chain')
-  ]
+  keywords: searchKeywords([
+    ['auto.components.settings.general.search.f89a94773c', 'update'],
+    ['settings.updateDelay.keywordDelay', 'delay'],
+    ['settings.updateDelay.keywordCooldown', 'cooldown'],
+    ['settings.updateDelay.keywordDefer', 'defer'],
+    ['components.settings.voice.cleanup.consent.waitLabel', 'Wait'],
+    ['auto.components.settings.ReleaseChannelSection.stableLabel', 'Stable'],
+    ['settings.updateDelay.keywordSecurity', 'security'],
+    ['settings.updateDelay.keywordSupplyChain', 'supply chain']
+  ])
 }))
 
 export const getRemoteServerUpdatesSearchEntry = createLocalizedCatalog(
@@ -90,14 +84,11 @@ export const getRemoteServerUpdatesSearchEntry = createLocalizedCatalog(
       'auto.components.settings.GeneralRemoteServerUpdates.description',
       'Check and update paired Orca servers from this client.'
     ),
-    keywords: [
-      ...translateSearchKeyword(
-        'auto.components.settings.AccountsPane.accountScopeRemoteServerUnnamed',
-        'Remote server'
-      ),
-      ...translateSearchKeyword('settings.about.servers.updateAll', 'Update all'),
-      ...translateSearchKeyword('auto.components.settings.mobile.pane.search.5e8fda4d7f', 'paired'),
-      ...translateSearchKeyword('auto.components.settings.general.search.9e86ccd05c', 'version')
-    ]
+    keywords: searchKeywords([
+      ['auto.components.settings.AccountsPane.accountScopeRemoteServerUnnamed', 'Remote server'],
+      ['settings.about.servers.updateAll', 'Update all'],
+      ['auto.components.settings.mobile.pane.search.5e8fda4d7f', 'paired'],
+      ['auto.components.settings.general.search.9e86ccd05c', 'version']
+    ])
   })
 )

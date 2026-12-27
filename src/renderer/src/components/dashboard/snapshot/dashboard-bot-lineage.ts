@@ -1,10 +1,10 @@
 import { useEffect, useMemo, useState } from 'react'
-import { chatTreeRead } from '@/components/bots/use-bot-chat-tree'
+import { chatTreeRead } from '@/components/bots/chat-tree/use-bot-chat-tree'
 import { botRefKey } from '@/lib/bot-hosts'
 import { onBotsChanged } from '@/lib/bots-changed-window-event'
-import { chatPaneKey } from '../../../../../shared/agent-session/view/chat-pane-address'
-import type { Bot } from '../../../../../shared/bot-types'
-import { canonicalExecutionHostId } from '../../../../../shared/execution-host/execution-host'
+import { chatPaneKey } from '#shared/agent-session/view/chat-pane-address'
+import type { Bot } from '#shared/bot-types'
+import { canonicalExecutionHostId } from '#shared/execution-host/execution-host'
 import { dashboardWorkerSessions, watchLegacyWorkerSessions } from './dashboard-worker-sessions'
 
 type BotOwners = ReadonlyMap<string, Bot | null>
@@ -123,7 +123,13 @@ export function watchDashboardBotLineage(
   if (watchedBots.length) {
     // Reads by other surfaces can disambiguate a worker without the sidebar fetching every Bot.
     if (watchedBots.length < bots.length) {
-      stop.push(chatTreeRead.subscribePending(refresh))
+      const watchedKeys = new Set(watchedBots.map(botRefKey))
+      for (const bot of bots) {
+        const key = botRefKey(bot)
+        if (!watchedKeys.has(key)) {
+          stop.push(chatTreeRead.subscribePending(key, refresh))
+        }
+      }
     }
     refresh()
   } else {

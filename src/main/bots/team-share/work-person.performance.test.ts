@@ -39,10 +39,10 @@ it('classes any number of chats, Dispatches and workspaces in three statements',
   const taskIds: string[] = []
   const dispatchIds: string[] = []
   for (let i = 0; i < count; i += 1) {
-    const task = db.createTask({ runId: 'run_legacy_local', spec: `w${i}` })
+    const task = db.tasks.createTask({ runId: 'run_legacy_local', spec: `w${i}` })
     taskIds.push(task.id)
     dispatchIds.push(
-      db.createDispatchContext({
+      db.dispatches.createDispatchContext({
         taskId: task.id,
         assigneeHandle: `term-${i}`,
         creator: { kind: 'system', starter: 'account:acct-alice' },
@@ -52,6 +52,7 @@ it('classes any number of chats, Dispatches and workspaces in three statements',
   }
   const sources = {
     getOrchestrationDb: () => db,
+    getExistingOrchestrationDb: () => db,
     listAutomationRuns: () => [],
     showAutomation: () => {
       throw new Error('gone')

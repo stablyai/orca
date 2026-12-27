@@ -1,27 +1,27 @@
-import { botOfFolders } from '@/components/bots/use-worktree-bot'
+import { botOfFolders } from '@/components/bots/workspaces/use-worktree-bot'
 import { botRefKey } from '@/lib/bot-hosts'
 import { isExecutionHostAliasForWorktree } from '@/lib/workspace/ownership/worktree-execution-host-alias'
 import { getTranslatedExecutionHostLabel } from '@/runtime/hosts/display/execution-host-label'
 import { getAgentPaneExecutionHost } from '@/store/slices/agent-status/pane-authority/agent-pane-execution-host'
-import type { DashboardAgentRow } from '../rows/dashboard-agent-row'
-import type { Bot } from '../../../../../shared/bot-types'
-import { resolveWorkspaceAgent } from '../../../../../shared/bots/workspace-agent-resolution'
+import type { DashboardAgentRow } from '@/lib/agent-status/presentation/dashboard-agent-row'
+import type { Bot } from '#shared/bot-types'
+import { resolveWorkspaceAgent } from '#shared/bots/work/workspace-agent-resolution'
 import {
   getRepoExecutionHostId,
   getWorktreeExecutionHostId
-} from '../../../../../shared/execution-host/execution-host'
-import { getWorktreeHostIdentity } from '../../../../../shared/worktree/host-qualified-identity'
-import type { DashboardCardBot } from '../../../../../shared/agent-status/presentation/dashboard-snapshot'
+} from '#shared/execution-host/execution-host'
+import { getWorktreeHostIdentity } from '#shared/worktree/host-qualified-identity'
+import type { DashboardCardBot } from '#shared/agent-status/presentation/dashboard-snapshot'
 import type { Translate } from '@/i18n/use-translate'
 import type { DashboardSnapshotInput, DashboardSnapshotState } from './build-dashboard-snapshot'
 import type { DashboardBotLineage } from './dashboard-bot-lineage'
 import type {
   ActiveDashboardWorkspace,
   buildDashboardHostLabelLookup
-} from './dashboard-snapshot-workspaces'
+} from '@/store/slices/agent-status/projection/dashboard-snapshot-workspaces'
 import { boundedLabel } from './dashboard-card-labels'
-import { chatPaneKey } from '../../../../../shared/agent-session/view/chat-pane-address'
-import { getOrcaDispatchTaskId } from '../../../../../shared/agent-status/presentation/agent-row-primary-text'
+import { chatPaneKey } from '#shared/agent-session/view/chat-pane-address'
+import { getOrcaDispatchTaskId } from '#shared/agent-status/presentation/agent-row-primary-text'
 import { dashboardWorkerOrigin } from './dashboard-worker-origin'
 
 export function resolveDashboardSnapshotBot(
@@ -86,6 +86,24 @@ export function resolveDashboardRowBot(
   return bot
 }
 
+function hasBotParent(
+  lineage: DashboardBotLineage | undefined,
+  id: string,
+  workspaceHost: ReturnType<typeof getWorktreeExecutionHostId>,
+  stampedHost: ReturnType<typeof getWorktreeExecutionHostId> | undefined
+): boolean {
+  if (!lineage) {
+    return false
+  }
+  // A stale tab stamp can disagree with the pane's actual host.
+  return (
+    lineage.parents.has(botRefKey({ hostId: stampedHost ?? workspaceHost, id })) ||
+    (stampedHost !== undefined &&
+      stampedHost !== workspaceHost &&
+      lineage.parents.has(botRefKey({ hostId: workspaceHost, id })))
+  )
+}
+
 /** null skips a duplicate workspace. Only a proven Bot owner can hide a row. */
 export function resolveDashboardRowOwner(
   state: Parameters<typeof getAgentPaneExecutionHost>[0] &
@@ -98,7 +116,7 @@ export function resolveDashboardRowOwner(
   if (!twins && !botLineage) {
     return 'workspace'
   }
-  const context = botLineage ? row.entry.orchestration : undefined
+  const context = row.entry.orchestration
   const workspaceHost = getWorktreeExecutionHostId(workspace.worktree, workspace.repo ?? undefined)
   const taskId =
     botLineage && !context && row.entry.prompt ? getOrcaDispatchTaskId(row.entry.prompt) : null
@@ -109,12 +127,7 @@ export function resolveDashboardRowOwner(
     !twins &&
     !context &&
     !taskId &&
-    !botLineage?.parents.has(
-      botRefKey({ hostId: stampedHost ?? workspaceHost, id: row.paneKey })
-    ) &&
-    (stampedHost === undefined ||
-      stampedHost === workspaceHost ||
-      !botLineage?.parents.has(botRefKey({ hostId: workspaceHost, id: row.paneKey })))
+    !hasBotParent(botLineage, row.paneKey, workspaceHost, stampedHost)
   ) {
     return 'workspace'
   }

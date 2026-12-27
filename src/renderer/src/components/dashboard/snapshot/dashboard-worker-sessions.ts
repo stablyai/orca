@@ -2,21 +2,21 @@ import { botRefKey, callBotRpc, type BotRef } from '@/lib/bot-hosts'
 import { isSharedBotHost } from '@/runtime/hosts/shared-bot-hosts/shared-bot-host-catalog'
 import { useAppStore } from '@/store/index'
 import { selectWorkspaceByHostTarget } from '@/store/workspaces/selection/workspace-host-target'
-import { chatPaneKeySessionId } from '../../../../../shared/agent-session/view/chat-pane-address'
-import { getOrcaDispatchTaskId } from '../../../../../shared/agent-status/presentation/agent-row-primary-text'
-import type { BotChatTreeChat, BotChatTreeRead } from '../../../../../shared/bots/bot-chat-tree'
-import { BoundedMap } from '../../../../../shared/collections/bounded-map'
-import { PrioritySemaphore } from '../../../../../shared/concurrency/priority-semaphore'
+import { chatPaneKeySessionId } from '#shared/agent-session/view/chat-pane-address'
+import { getOrcaDispatchTaskId } from '#shared/agent-status/presentation/agent-row-primary-text'
+import type { BotChatTreeChat, BotChatTreeRead } from '#shared/bots/chat-tree/bot-chat-tree'
+import { BoundedMap } from '#shared/collections/bounded-map'
+import { PrioritySemaphore } from '#shared/concurrency/priority-semaphore'
 import {
   ORCHESTRATION_SESSION_WORKERS_METHOD,
   type OrchestrationSessionWorkersResult
-} from '../../../../../shared/orchestration-session-workers'
-import { sessionIdFromStructuredWorkerIncarnation } from '../../../../../shared/orchestration/workers/structured-worker-incarnation'
+} from '#shared/orchestration-session-workers'
+import { sessionIdFromStructuredWorkerIncarnation } from '#shared/orchestration/workers/structured-worker-incarnation'
 import {
   isRecoverableRemoteRuntimeConnectionError,
   toRemoteRuntimeClientErrorLike
-} from '../../../../../shared/remote-runtime/remote-runtime-client-error-classification'
-import { hostWorktreeTarget } from '../../../../../shared/worktree/host-qualified-identity'
+} from '#shared/remote-runtime/remote-runtime-client-error-classification'
+import { hostWorktreeTarget } from '#shared/worktree/host-qualified-identity'
 import { dashboardWorkerOrigin } from './dashboard-worker-origin'
 
 type RunWorker = {

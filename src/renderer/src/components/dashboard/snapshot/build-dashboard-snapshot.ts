@@ -1,42 +1,35 @@
 import type { StructuredChatTabNames } from '@/runtime/native-chat/naming/structured-chat-tab-name'
 import type { AppState } from '@/store/types'
-import type { Bot } from '../../../../../shared/bot-types'
-import type { FolderWorkspace } from '../../../../../shared/folder-workspaces/folder-workspace-types'
+import type { Bot } from '#shared/bot-types'
+import type { FolderWorkspace } from '#shared/folder-workspaces/folder-workspace-types'
 import {
   DASHBOARD_MAX_MAP_WORKSPACES,
-  type DashboardCard,
   type DashboardSnapshot,
   type DashboardWorkspace
 } from '../../../../../shared/agent-status/presentation/dashboard-snapshot'
-import type { RepoIcon } from '../../../../../shared/repository/appearance/repo-icon'
 import type { DashboardCardTerminalInputState } from './dashboard-card-terminal-input'
 import { readDashboardClientHost } from './dashboard-client-host'
-import { selectTerminalLayoutsForWorktree } from '../../sidebar/workspace-card/activity/worktree-agent-row-selectors'
-import { selectRuntimePaneTitlesForWorktree } from '../../sidebar/workspace-card/activity/worktree-card-status-inputs'
-import {
-  resolveDashboardCardContext,
-  type DashboardCardContextState
-} from './dashboard-card-context'
+import type { DashboardCardContext, DashboardCardContextState } from './dashboard-card-context'
 import {
   buildDashboardHostLabelLookup,
   collectActiveDashboardWorkspaces,
   dashboardCardMapWorkspaceMetadata,
   type ActiveDashboardWorkspace
-} from './dashboard-snapshot-workspaces'
+} from '@/store/slices/agent-status/projection/dashboard-snapshot-workspaces'
 import { boundedLabel } from './dashboard-card-labels'
-import { buildDashboardSnapshotCard } from './dashboard-snapshot-card'
-import { resolveDashboardRowBot, resolveDashboardSnapshotBot } from './dashboard-snapshot-bot'
 import type { DashboardBotLineage } from './dashboard-bot-lineage'
 import { buildDashboardSnapshotFilterOptions } from './dashboard-snapshot-filter-options'
-import { groupSubagentsByParentPaneKey } from './dashboard-subagent-cards'
 import type { Translate } from '@/i18n/use-translate'
-import { structuralValuesEqualIgnoringUndefined as equal } from '../../../../../shared/collections/structural-value-equality'
 import {
+  applyRebuiltWorkspaces,
   dashboardSnapshotReuseInputs,
-  updateDashboardSnapshotReuse,
-  type DashboardSnapshotReuse,
-  type DashboardWorkspaceBuild
+  dirtyDashboardWorktrees,
+  layOutDashboardCards,
+  rememberFullDashboardBuild,
+  reusableChangedKeys,
+  type DashboardSnapshotReuse
 } from './dashboard-snapshot-reuse'
+import { buildDashboardWorkspace, type DashboardWorkspaceInputs } from './dashboard-workspace-build'
 
 /** Keep builder inputs as a Pick so tests need only construct the store slices read here. */
 export type DashboardSnapshotState = Pick<
@@ -74,6 +67,95 @@ export type DashboardSnapshotInput = DashboardSnapshotState & {
   botLineage?: DashboardBotLineage
 }
 
+function dashboardMapWorkspace(
+  workspace: ActiveDashboardWorkspace,
+  context: DashboardCardContext | undefined,
+  clientPlatform: NodeJS.Platform
+): DashboardWorkspace {
+  const { worktree } = workspace
+  return {
+    repoId: workspace.projectId,
+    worktreeId: worktree.id,
+    repoName: boundedLabel(workspace.projectName),
+    worktreeName: boundedLabel(worktree.displayName),
+    ...(worktree.parentWorktreeId ? { parentWorktreeId: worktree.parentWorktreeId } : {}),
+    ...dashboardCardMapWorkspaceMetadata(workspace, null, undefined, clientPlatform),
+    workspaceStatusId: context?.workspaceStatus.id,
+    workspaceStatusLabel: context?.workspaceStatus.label,
+    workspaceStatusColor: context?.workspaceStatus.color,
+    hasReview: context?.hasReview,
+    review: context?.review
+  }
+}
+
+type DashboardSnapshotContent = Pick<
+  DashboardSnapshot,
+  'cards' | 'repoIconsByRepoId' | 'filterOptions' | 'workspaces'
+>
+
+function buildAllWorkspaces(
+  inputs: DashboardWorkspaceInputs,
+  includeFilterOptions: boolean,
+  reuse: DashboardSnapshotReuse | undefined
+): DashboardSnapshotContent {
+  const { state, includeCardDetails, clientHost } = inputs
+  reuse?.shownTabTitles.clear()
+  const activeWorktrees = collectActiveDashboardWorkspaces(state, includeCardDetails)
+  const workspacesById = inputs.botHostLabels
+    ? Map.groupBy(activeWorktrees, (workspace) => workspace.worktree.id)
+    : undefined
+  const filterOptions = includeFilterOptions
+    ? buildDashboardSnapshotFilterOptions(state, activeWorktrees, inputs.botHostLabels, inputs.t)
+    : undefined
+  const built = new Map(
+    activeWorktrees.map((workspace) => [
+      workspace,
+      buildDashboardWorkspace(workspace, inputs, workspacesById?.get(workspace.worktree.id))
+    ])
+  )
+  const layout = layOutDashboardCards(built)
+  if (reuse) {
+    rememberFullDashboardBuild(reuse, activeWorktrees, built)
+    reuse.filterOptions = filterOptions
+  }
+  const workspaces = includeCardDetails
+    ? [...built]
+        .slice(0, DASHBOARD_MAX_MAP_WORKSPACES)
+        .map(([workspace, { context }]) =>
+          dashboardMapWorkspace(workspace, context, clientHost.platform)
+        )
+    : undefined
+  return { ...layout, filterOptions, ...(workspaces ? { workspaces } : {}) }
+}
+
+function rebuildChangedWorkspaces(
+  inputs: DashboardWorkspaceInputs,
+  changedKeys: ReadonlySet<string>,
+  reuse: DashboardSnapshotReuse,
+  snapshot: DashboardSnapshot
+): DashboardSnapshotContent {
+  const { projection } = inputs.state.agentStatusByPaneKey
+  const built = new Map(
+    [...dirtyDashboardWorktrees(reuse, projection, changedKeys)]
+      .flatMap((worktreeId) => reuse.workspacesById.get(worktreeId) ?? [])
+      .map((workspace) => [
+        workspace,
+        buildDashboardWorkspace(
+          workspace,
+          inputs,
+          reuse.workspacesById.get(workspace.worktree.id),
+          reuse.workspaces.get(workspace),
+          changedKeys
+        )
+      ])
+  )
+  return {
+    ...applyRebuiltWorkspaces(reuse, snapshot, built),
+    filterOptions: reuse.filterOptions,
+    ...(snapshot.workspaces ? { workspaces: snapshot.workspaces } : {})
+  }
+}
+
 /** Reuse sidebar row/index derivation for serializable cards; fold terminal-less subagents into their spawning card. */
 export function buildDashboardSnapshot(
   state: DashboardSnapshotInput,
@@ -85,10 +167,10 @@ export function buildDashboardSnapshot(
   } = {},
   t?: Translate
 ): DashboardSnapshot {
-  const reuse = options.reuse
-  const projection = state.agentStatusByPaneKey.projection
+  const { reuse } = options
+  const { projection } = state.agentStatusByPaneKey
   const clientHost = readDashboardClientHost()
-  const inputs = [
+  const reuseInputs = [
     ...dashboardSnapshotReuseInputs(state),
     options.includeCardDetails,
     options.includeFilterOptions,
@@ -97,175 +179,32 @@ export function buildDashboardSnapshot(
     clientHost.userAgent,
     clientHost.osRelease
   ]
-  const statusOnly =
-    reuse !== undefined &&
-    reuse.projection === projection &&
-    inputs.length === reuse.inputs.length &&
-    inputs.every((value, index) => value === reuse.inputs[index])
-  const changed = statusOnly ? projection.changesSince(reuse.cursor) : null
-  const dirtyWorktrees = changed ? new Set<string>() : null
-  for (const key of changed ?? []) {
-    for (const worktreeId of reuse?.owners.get(key) ?? []) {
-      dirtyWorktrees!.add(worktreeId)
-    }
-    const worktreeId = projection.rowWorktree(key)
-    if (worktreeId) {
-      dirtyWorktrees!.add(worktreeId)
-    }
+  const inputs: DashboardWorkspaceInputs = {
+    state,
+    includeCardDetails: options.includeCardDetails !== false,
+    clientHost,
+    shownTabTitles: reuse?.shownTabTitles,
+    botHostLabels:
+      options.includeCardDetails !== false && state.botCatalog?.length
+        ? buildDashboardHostLabelLookup(state)
+        : null,
+    t
   }
-  const cards: DashboardCard[] = []
-  const workspaces: DashboardWorkspace[] | undefined =
-    options.includeCardDetails === false ? undefined : []
-  const repoIconsByRepoId: Record<string, RepoIcon | null> = {}
-  const includeCardDetails = options.includeCardDetails !== false
-  const showIdle = state.settings?.experimentalAgentDashboardShowIdle === true
-  const activeWorktrees =
-    dirtyWorktrees && reuse
-      ? reuse.activeWorktrees
-      : collectActiveDashboardWorkspaces(state, includeCardDetails)
-  const nextWorkspaces = new Map<ActiveDashboardWorkspace, DashboardWorkspaceBuild>()
-  const rebuildWorkspaces =
-    dirtyWorktrees && reuse
-      ? Array.from(dirtyWorktrees).flatMap((id) => reuse.workspacesById.get(id) ?? [])
-      : activeWorktrees
-  const botHostLabels =
-    includeCardDetails && state.botCatalog?.length ? buildDashboardHostLabelLookup(state) : null
-  const filterOptions =
-    dirtyWorktrees && reuse
-      ? reuse.filterOptions
-      : options.includeFilterOptions === false
-        ? undefined
-        : buildDashboardSnapshotFilterOptions(state, activeWorktrees, botHostLabels, t)
-  const workspacesById = reuse?.workspacesById ?? new Map<string, ActiveDashboardWorkspace[]>()
-  if (!dirtyWorktrees && (reuse || botHostLabels)) {
-    workspacesById.clear()
-    for (const workspace of activeWorktrees) {
-      const occurrences = workspacesById.get(workspace.worktree.id) ?? []
-      occurrences.push(workspace)
-      workspacesById.set(workspace.worktree.id, occurrences)
-    }
-  }
-
-  for (const workspace of rebuildWorkspaces) {
-    const { repo, worktree } = workspace
-    const worktreeId = worktree.id
-    const previous = dirtyWorktrees ? reuse?.workspaces.get(workspace) : undefined
-    const bot = previous
-      ? previous.bot
-      : botHostLabels
-        ? resolveDashboardSnapshotBot(state, workspace, botHostLabels, t)
-        : undefined
-    const sameIdWorkspaces = botHostLabels ? workspacesById.get(worktreeId) : undefined
-    const twins = sameIdWorkspaces && sameIdWorkspaces.length > 1 ? sameIdWorkspaces : undefined
-    const firstCard = cards.length
-    const nextRows: DashboardWorkspaceBuild['rows'] = new Map()
-    const terminalLayoutsByTabId = selectTerminalLayoutsForWorktree(state, worktreeId)
-    const paneTitlesByTabId = selectRuntimePaneTitlesForWorktree(state, worktreeId)
-
-    const rows = state.agentStatusByPaneKey.projection.list(worktreeId)
-    const subagentsByParentPaneKey = includeCardDetails
-      ? groupSubagentsByParentPaneKey(rows)
-      : undefined
-    const context = previous
-      ? previous.context
-      : includeCardDetails
-        ? resolveDashboardCardContext(state, repo, worktree, t)
-        : undefined
-    if (!previous && workspaces && workspaces.length < DASHBOARD_MAX_MAP_WORKSPACES) {
-      const hostMetadata = dashboardCardMapWorkspaceMetadata(
-        workspace,
-        null,
-        undefined,
-        clientHost.platform
-      )
-      workspaces.push({
-        repoId: workspace.projectId,
-        worktreeId,
-        repoName: boundedLabel(workspace.projectName),
-        worktreeName: boundedLabel(worktree.displayName),
-        ...(worktree.parentWorktreeId ? { parentWorktreeId: worktree.parentWorktreeId } : {}),
-        ...hostMetadata,
-        workspaceStatusId: context?.workspaceStatus.id,
-        workspaceStatusLabel: context?.workspaceStatus.label,
-        workspaceStatusColor: context?.workspaceStatus.color,
-        hasReview: context?.hasReview,
-        review: context?.review
-      })
-    }
-
-    for (const row of rows) {
-      // Child rows have no pane of their own; the board lists top-level agents.
-      if (row.rowSource === 'subagent') {
-        continue
-      }
-      const prior = previous?.rows.get(row.paneKey)
-      const status = state.agentStatusByPaneKey.get(row.paneKey)
-      const activationStatus = row.activationPaneKey
-        ? state.agentStatusByPaneKey.get(row.activationPaneKey)
-        : undefined
-      const rowBot = resolveDashboardRowBot(state, workspace, row, twins, bot, botHostLabels, t)
-      if (rowBot === null) {
-        continue
-      }
-      const children = subagentsByParentPaneKey?.get(row.paneKey)
-      if (
-        prior &&
-        prior.row === row &&
-        prior.status === status &&
-        prior.activationStatus === activationStatus &&
-        prior.card.bot?.key === rowBot?.key &&
-        prior.card.bot?.hiddenByDefault === rowBot?.hiddenByDefault &&
-        !changed?.has(row.paneKey) &&
-        !changed?.has(row.activationPaneKey ?? '') &&
-        equal(children, prior.card.subagents)
-      ) {
-        cards.push(prior.card)
-        repoIconsByRepoId[workspace.projectId] = workspace.repoIcon
-        nextRows.set(row.paneKey, prior)
-        continue
-      }
-      const card = buildDashboardSnapshotCard({
-        state,
-        workspace,
-        row,
-        includeCardDetails,
-        context,
-        subagents: children,
-        clientHost,
-        terminalLayoutsByTabId,
-        paneTitlesByTabId
-      })
-      if (rowBot) {
-        card.bot = rowBot
-      }
-      repoIconsByRepoId[workspace.projectId] = workspace.repoIcon
-      cards.push(card)
-      nextRows.set(row.paneKey, { row, status, activationStatus, card })
-    }
-    nextWorkspaces.set(workspace, {
-      start: previous?.start ?? firstCard,
-      cards: cards.slice(firstCard),
-      rows: nextRows,
-      context,
-      bot
-    })
-  }
-
+  const changedKeys = reuse ? reusableChangedKeys(reuse, reuseInputs, projection) : null
+  const content =
+    reuse?.snapshot && changedKeys
+      ? rebuildChangedWorkspaces(inputs, changedKeys, reuse, reuse.snapshot)
+      : buildAllWorkspaces(inputs, options.includeFilterOptions !== false, reuse)
   const snapshot: DashboardSnapshot = {
     generatedAt: now,
-    cards,
-    ...(workspaces
-      ? { workspaces: (dirtyWorktrees ? reuse?.snapshot?.workspaces : undefined) ?? workspaces }
-      : {}),
-    showIdle,
-    filterOptions,
-    repoIconsByRepoId
+    ...content,
+    showIdle: state.settings?.experimentalAgentDashboardShowIdle === true
   }
   if (reuse) {
-    reuse.inputs = inputs
+    reuse.inputs = reuseInputs
     reuse.projection = projection
     reuse.cursor = projection.changeCursor()
-    updateDashboardSnapshotReuse(reuse, snapshot, activeWorktrees, nextWorkspaces, dirtyWorktrees)
+    reuse.snapshot = snapshot
   }
   return snapshot
 }
