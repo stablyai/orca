@@ -109,12 +109,16 @@ rl.on('line', (line) => {
           sessionId: msg.params?.sessionId || 'muse-s1',
           model: { modelId: 'muse-opus' },
           reasoningEffort: 'medium',
-          approvalMode: { effectiveMode: 'onRequest' }
+          approvalMode: { effectiveMode: scenario === 'resumed-allow-all' ? 'allowAll' : 'onRequest' }
         },
         viewCursor: 'cur-resumed-1'
       });
       return;
     }
+    case 'session/setApprovalMode':
+      send({ method: 'item/completed', params: { sessionId: 'muse-s1', item: { itemId: 'approval-mode', kind: 'systemNotice', text: 'approval-mode:' + msg.params.mode } } });
+      reply(msg.id, { ok: true });
+      return;
     case 'subagent/list':
       reply(msg.id, { subagents: [] });
       return;

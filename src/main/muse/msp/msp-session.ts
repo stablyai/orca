@@ -225,6 +225,10 @@ export class MuseMspSession {
     }
     void this.refreshCommands().catch(() => undefined)
     if (!newConversation) {
+      // session/resume restores Muse's saved mode, which can allow more than this launch.
+      if (this.launch.approvalMode && this.currentPermissionMode !== this.launch.permissionMode) {
+        await this.applyPermissionMode(this.launch.permissionMode, options.signal)
+      }
       void hydrateMuseSubagents({
         connection: this.connection,
         mspSessionId: sessionSnapshot.sessionId,

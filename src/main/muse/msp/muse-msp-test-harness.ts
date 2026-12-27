@@ -15,7 +15,7 @@ import { MuseMspSessionAdapter } from './msp-session-adapter'
 export { FAKE_MUSE_SERVER_SCRIPT }
 
 export function createFakeMuseHarness(
-  scenario: 'core' | 'questions' | 'approvals' | 'subagents' | 'controls',
+  scenario: 'core' | 'questions' | 'approvals' | 'subagents' | 'controls' | 'resumed-allow-all',
   overrides: Partial<MuseMspResolvedLaunch> = {}
 ) {
   const transitions: StructuredAgentSessionTransition[] = []

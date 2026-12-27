@@ -169,6 +169,31 @@ describe('MuseMspSessionAdapter over real stdio MSP JSON-RPC', () => {
     }
   })
 
+  it('returns a chat Muse resumes with full access to Ask before its first turn', async () => {
+    const h = createFakeMuseHarness('resumed-allow-all', { resumeSessionId: 'muse-s1' })
+    try {
+      const acq = await h.adapter.acquire({
+        identity: IDENTITY,
+        fence: 2,
+        spawnToken: 'spawn-resume-ask',
+        permissionMode: 'ask',
+        events: h.events
+      })
+      await h.adapter.open!({
+        sessionId: IDENTITY.sessionId,
+        fence: 2,
+        acquisitionGeneration: acq.acquisitionGeneration,
+        signal: AbortSignal.timeout(5_000)
+      })
+      expect(h.adapter.runningPermissionMode(IDENTITY.sessionId)).toBe('ask')
+      await waitUntil(() =>
+        serializedTransitions(h.transitions).includes('approval-mode:onRequest')
+      )
+    } finally {
+      await h.adapter.closeAll()
+    }
+  })
+
   it('disarms userInput auto-resolution with userInput/engaged, answers single+multi-select questions, and cancels on dismiss', async () => {
     const h = createFakeMuseHarness('questions')
     try {
