@@ -49,7 +49,8 @@ export async function blockedWslDistroForExec(
 
 /** Throws WslDistroStoppedError/WslDistroUnverifiableError when `blockedWslDistroForExec` refuses. */
 export async function assertWslDistroRunningForExec(
-  distro: string | null | undefined
+  distro: string | null | undefined,
+  options: { fresh?: boolean } = {}
 ): Promise<void> {
   const target = await resolveWslExecDistro(distro)
   if (target === UNRESOLVED_WSL_DEFAULT) {
@@ -59,7 +60,7 @@ export async function assertWslDistroRunningForExec(
     return
   }
   if (target) {
-    await assertWslUncPathRunning('', target)
+    await assertWslUncPathRunning('', target, options)
   }
 }
 
