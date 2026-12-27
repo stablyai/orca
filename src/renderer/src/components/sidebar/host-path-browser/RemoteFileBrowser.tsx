@@ -115,25 +115,24 @@ export function RemoteFileBrowser({
   )
 
   const loadDir = useCallback(
-    async (dirPath: string) => {
+    async (dirPath: string, openExistingParent = false) => {
       const gen = ++genRef.current
       setLoading(true)
       setError(null)
       await runWithFinally(
         async () => {
           try {
-            const { listing: result, fromHome } = await fetchExistingBrowseListing(
-              dirPath,
-              fetchListing
-            )
+            const { listing: result, listedPath } = openExistingParent
+              ? await fetchExistingBrowseListing(dirPath, fetchListing)
+              : { listing: await fetchListing(dirPath), listedPath: dirPath }
             if (gen !== genRef.current) {
               return
             }
             setResolvedPath(result.resolvedPath)
             setEntries(result.entries)
             setPathFlavor(result.pathFlavor)
-            // Bare ~ or a fallback to home resolves the home anchor; ~/sub must not replace it.
-            if (fromHome) {
+            // Only bare ~ resolves the home anchor; ~/sub must not replace it.
+            if (listedPath === '~') {
               homePathRef.current = result.resolvedPath
             }
           } catch (err) {
@@ -166,7 +165,8 @@ export function RemoteFileBrowser({
   )
 
   useEffect(() => {
-    loadDir(initialPath)
+    // A suggested folder may not exist on the host yet.
+    loadDir(initialPath, true)
   }, [loadDir, initialPath])
 
   const navigateInto = useCallback(

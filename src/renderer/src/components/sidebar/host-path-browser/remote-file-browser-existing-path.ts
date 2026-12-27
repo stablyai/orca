@@ -1,81 +1,48 @@
-import {
-  isDrivePath,
-  parentHostBrowsePath
-} from '../../../../../shared/file-access/host-browse-paths'
-import type { FilesystemPathFlavor } from '../../../../../shared/file-access/filesystem-path-flavor'
-import type { BrowseResult } from './use-remote-file-browser-listing'
+import { isDrivePath, parentHostBrowsePath } from '#shared/file-access/host-browse-paths'
+import type { BrowseResult, FetchListing } from './use-remote-file-browser-listing'
 
-type FetchBrowseListing = (path: string) => Promise<BrowseResult>
+// Each step can be a remote round trip, so a deep missing path jumps to home.
+const MAX_PARENT_ATTEMPTS = 3
 
-// Remote browsers fail with Node errno text or the SSH shell's missing-directory wording.
-function isMissingBrowseDirectoryError(error: unknown): boolean {
-  const message = error instanceof Error ? error.message.toLowerCase() : String(error).toLowerCase()
-  return (
-    message.includes('enoent: no such file or directory') ||
-    message.includes('enotdir') ||
-    message.includes('no such file') ||
-    message.includes('not a directory') ||
-    message.includes("can't cd") ||
-    message.includes('cannot cd') ||
-    message.includes('cannot find path') ||
-    message.includes('does not exist')
-  )
+// Node, POSIX ls and PowerShell, in that order.
+const MISSING_DIRECTORY_ERROR = /ENOENT:|no such file|cannot find (?:path|drive)/i
+
+function parentBrowsePath(path: string): string {
+  // Windows hosts accept ~\ paths, which host-browse-paths treats as posix.
+  return path.startsWith('~\\')
+    ? path.replace(/[\\/]+[^\\/]*[\\/]*$/, '')
+    : parentHostBrowsePath(path, isDrivePath(path) ? 'win32' : 'posix')
 }
 
-// Remote browsers accept Windows home-relative ~\ paths, which host-browse-paths treats as posix.
-function parentBrowseFallbackPath(path: string, pathFlavor: FilesystemPathFlavor): string {
-  if (path === '~') {
-    return path
-  }
-  if (path.startsWith('~\\')) {
-    const trimmed = path.replace(/[\\/]+$/, '')
-    const sepIndex = Math.max(trimmed.lastIndexOf('\\'), trimmed.lastIndexOf('/'))
-    if (sepIndex <= 1) {
-      return '~'
+function fallbackBrowsePaths(dirPath: string): string[] {
+  const paths: string[] = []
+  let path = dirPath
+  while (path !== '~' && paths.length < MAX_PARENT_ATTEMPTS) {
+    const parent = parentBrowsePath(path)
+    if (parent === path) {
+      break
     }
-    return trimmed.slice(0, sepIndex).replace(/[\\/]+$/, '') || '~'
+    paths.push(parent)
+    path = parent
   }
-  return parentHostBrowsePath(path, pathFlavor)
+  return path === '~' ? paths : [...paths, '~']
 }
 
-/** Opens the requested folder, or its nearest existing parent/home when that folder is missing. */
+/** Lists the folder or, when it is missing, its nearest existing parent or home. */
 export async function fetchExistingBrowseListing(
   dirPath: string,
-  fetchListing: FetchBrowseListing
-): Promise<{ listing: BrowseResult; fromHome: boolean }> {
-  try {
-    return { listing: await fetchListing(dirPath), fromHome: dirPath === '~' }
-  } catch (error) {
-    if (!isMissingBrowseDirectoryError(error)) {
-      throw error
-    }
-    const tried = new Set([dirPath])
-    const pathFlavor: FilesystemPathFlavor = isDrivePath(dirPath) ? 'win32' : 'posix'
-    let path = dirPath
-    for (;;) {
-      const parent = parentBrowseFallbackPath(path, pathFlavor)
-      if (parent === path || tried.has(parent)) {
-        break
+  fetchListing: FetchListing
+): Promise<{ listing: BrowseResult; listedPath: string }> {
+  let missingError: unknown
+  for (const listedPath of [dirPath, ...fallbackBrowsePaths(dirPath)]) {
+    try {
+      return { listing: await fetchListing(listedPath), listedPath }
+    } catch (error) {
+      if (!MISSING_DIRECTORY_ERROR.test(String(error))) {
+        throw error
       }
-      tried.add(parent)
-      path = parent
-      try {
-        return { listing: await fetchListing(parent), fromHome: parent === '~' }
-      } catch (parentError) {
-        if (!isMissingBrowseDirectoryError(parentError)) {
-          throw parentError
-        }
-      }
+      missingError ??= error
     }
-    if (!tried.has('~')) {
-      try {
-        return { listing: await fetchListing('~'), fromHome: true }
-      } catch (homeError) {
-        if (!isMissingBrowseDirectoryError(homeError)) {
-          throw homeError
-        }
-      }
-    }
-    throw error
   }
+  throw missingError
 }
