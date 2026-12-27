@@ -1,11 +1,11 @@
 import { useStore } from 'zustand'
 import { useShallow } from '@/store/shallow'
 import { createStore } from 'zustand/vanilla'
-import type { PythonEnvironment } from '../../../../../shared/editor/notebooks/notebook-kernel-types'
+import type { PythonEnvironment } from '#shared/editor/notebooks/notebook-kernel-types'
 import type { CommittedDisplays } from './ipynb-display-updates'
 import type { LiveOutputs } from './ipynb-kernel-outputs'
 import { createNonSecureContextUuid } from '#shared/identifiers/non-secure-context-uuid'
-import { isPlainRecord } from '../../../../../shared/validation/plain-record'
+import { isPlainRecord } from '#shared/validation/plain-record'
 
 export type QueuedCell = { key: string; code: string }
 
@@ -137,14 +137,16 @@ export function removeSession({ kernelId, filePath }: NotebookBinding): void {
 /** Moves a renamed notebook's session and chosen Python to its new path. */
 export function renameNotebookSession(from: string, to: string): void {
   const { sessions, environments } = store.getState()
-  const { [from]: moved, ...rest } = sessions
-  if (!moved || from === to || Object.hasOwn(sessions, to)) {
+  if (from === to || Object.hasOwn(sessions, to)) {
     return
   }
-  moved.binding.filePath = to
-  store.setState({ sessions: { ...rest, [to]: moved } })
-  const { [from]: environment, ...others } = environments
-  if (environment) {
+  if (sessions[from]) {
+    const { [from]: moved, ...rest } = sessions
+    moved.binding.filePath = to
+    store.setState({ sessions: { ...rest, [to]: moved } })
+  }
+  if (environments[from]) {
+    const { [from]: environment, ...others } = environments
     store.setState({ environments: { ...others, [to]: environment } })
     saveEnvironments()
   }
