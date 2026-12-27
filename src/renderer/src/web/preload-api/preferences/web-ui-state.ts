@@ -1,4 +1,8 @@
 import { persistedUIValuesEqual } from '../../../../../shared/collections/persisted-ui-equality'
+import {
+  DEFAULT_AGENTS_READ_FILTER,
+  normalizeThreadReadFilter
+} from '../../../../../shared/agent-status/presentation/agents-view-thread-filters'
 import { normalizeAgentActivityDisplayMode } from '../../../../../shared/agent-status/presentation/agent-activity-display-mode'
 import {
   normalizeWorktreeCardProperties,
@@ -101,7 +105,9 @@ export function mergeHostWebUIState(
     agentsCompactMode: local.agentsCompactMode,
     agentsShowSearch: local.agentsShowSearch,
     agentsReadFilter: local.agentsReadFilter,
+    _agentsReadFilterDefaultedToUnread: local._agentsReadFilterDefaultedToUnread,
     agentsGroupBy: local.agentsGroupBy,
+    agentsCollapsedGroups: local.agentsCollapsedGroups,
     activityInboxStatusFilter: local.activityInboxStatusFilter,
     activityClearedAtByPaneKey: local.activityClearedAtByPaneKey,
     manuallyUnreadTurnsByPaneKey: local.manuallyUnreadTurnsByPaneKey,
@@ -183,17 +189,23 @@ export function readLocalWebUIState<T>(
       storedSettings.compactWorktreeCards ? 'Compact' : 'Default'
     )
   }
-  const project: ProjectLocalWebUIState = (stored) =>
-    mergeWebUIState(
+  const project: ProjectLocalWebUIState = (stored) => {
+    const migrated = stored._agentsReadFilterDefaultedToUnread === true
+    return mergeWebUIState(
       { ...base, projectGroupMembershipOverrides: readPlacements(stored) },
       {
         ...stored,
+        agentsReadFilter: migrated
+          ? normalizeThreadReadFilter(stored.agentsReadFilter)
+          : DEFAULT_AGENTS_READ_FILTER,
+        _agentsReadFilterDefaultedToUnread: true,
         rightSidebarOpen:
           typeof stored.rightSidebarOpen === 'boolean'
             ? stored.rightSidebarOpen
             : storedSettings.rightSidebarOpenByDefault
       }
     )
+  }
   return read ? read(project) : project(readJson<Partial<PersistedUIState>>(UI_STORAGE_KEY, {}))
 }
 

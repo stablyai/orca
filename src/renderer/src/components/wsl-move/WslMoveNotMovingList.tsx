@@ -3,6 +3,8 @@ import { useTranslate } from '@/i18n/use-translate'
 import { Button } from '@/components/ui/button'
 import type { WslMoveLeftOutProject } from './wsl-move-left-out-project'
 import { WslMoveLeftOutProjectActions } from './WslMoveLeftOutProjectActions'
+import { WslMoveOutsideFolderList } from './WslMoveOutsideFolderList'
+import type { WslMoveOutsideFolders } from '../../../../shared/wsl-move/wsl-move-repo-folders'
 import { runWslWorktreeRepairClick } from './wsl-worktree-repair-feedback'
 
 export type WslMoveNotMovingLine = {
@@ -10,6 +12,8 @@ export type WslMoveNotMovingLine = {
   why: string
   /** The saved state that can't move, one line each. */
   details?: readonly string[]
+  /** The folders outside the distro that keep it here. */
+  outside?: WslMoveOutsideFolders & { repoId: string }
   /** Set only for a refusal "Repair" can fix (wslMoveRefusalRepairable). */
   repairRepoId?: string
   /** Set when the user can give the project a place of its own on the host. */
@@ -59,6 +63,9 @@ export function WslMoveNotMovingList({
                   <li key={detail}>{detail}</li>
                 ))}
               </ul>
+            ) : null}
+            {entry.outside ? (
+              <WslMoveOutsideFolderList outside={entry.outside} distro={distro} />
             ) : null}
             {entry.repairRepoId && onRepair && confirming !== entry.repairRepoId ? (
               <Button

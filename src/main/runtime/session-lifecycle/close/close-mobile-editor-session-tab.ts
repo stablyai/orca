@@ -65,7 +65,8 @@ async function closeEditorRowInMainLayout(
     return null
   }
   const isDirty =
-    !force && isDirtyEditorTab(host.getWorkspaceSessionForWorktree(worktreeId), worktreeId, tab)
+    !force &&
+    isDirtyEditorTab(host.sessions.getWorkspaceSessionForWorktree(worktreeId), worktreeId, tab)
   const reply = await ops.applyLayoutCommand({
     type: 'closeTabs',
     workspace: worktreeId,

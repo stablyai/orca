@@ -2,7 +2,7 @@ import type { Session } from 'electron'
 import type {
   BrowserSitePermissionDecision,
   BrowserSitePermissionKey
-} from '../../../../shared/browser/site-settings/browser-site-permission'
+} from '#shared/browser/site-settings/browser-site-permission'
 import {
   getBrowserSitePermissionDecision,
   setBrowserSitePermissionDecisions

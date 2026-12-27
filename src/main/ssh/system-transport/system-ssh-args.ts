@@ -8,6 +8,8 @@ export type SystemSshBuildArgsOptions = {
   suppressOrcaControlMaster?: boolean
   gssapiOnly?: boolean
   nonInteractive?: boolean
+  /** OpenSSH asks for a FIDO PIN and touch even under BatchMode. OpenSSH older than 8.2 rejects this option. */
+  skipSecurityKeys?: boolean
   /** Keeps OpenSSH's channel-open failures on stderr even under a quieter configured LogLevel. */
   logChannelFailures?: boolean
   /** Only proven absence of a matching Host/Match block permits stored endpoint overrides; unknown keeps the alias authoritative. */
@@ -34,6 +36,9 @@ export function buildSshArgs(target: SshTarget, options?: SystemSshBuildArgsOpti
     args.push('-F', options.configFile)
   }
   args.push('-o', options?.gssapiOnly || options?.nonInteractive ? 'BatchMode=yes' : 'BatchMode=no')
+  if (options?.skipSecurityKeys) {
+    args.push('-o', 'SecurityKeyProvider=none')
+  }
   if (options?.logChannelFailures) {
     // Why INFO: OpenSSH logs a refused forward channel at that level, below ERROR/QUIET.
     args.push('-o', 'LogLevel=INFO')
@@ -90,6 +95,10 @@ export function appendSshTargetDestinationArgs(
   // An unclaimed alias may inherit wildcard routing; restore its saved endpoint only on proven absence of a claiming block.
   if (useConfigHost && options?.aliasClaimedByConfig === false) {
     appendUnclaimedAliasEndpoint(args, target)
+  }
+
+  if (!useConfigHost && !loopbackRoute && target.hostPinned) {
+    appendStoredHostname(args, target)
   }
 
   if (!useConfigHost && !loopbackRoute && target.port !== 22) {
@@ -270,17 +279,21 @@ function hasEnabledControlPersist(value: string | undefined): boolean {
   )
 }
 
+function appendStoredHostname(args: string[], target: SshTarget): void {
+  const storedHost = target.host.trim()
+  if (!storedHost || !target.configHost || storedHost === target.configHost) {
+    return
+  }
+  // ssh percent-expands Hostname: an IPv6 zone's % is literal, but keep %h/%% that older imports stored unexpanded.
+  const hostname = storedHost.includes(':')
+    ? storedHost.replaceAll('%', '%%')
+    : storedHost.replace(/%[h%]?/g, (token) => (token === '%' ? '%%' : token))
+  args.push('-o', `Hostname=${hostname}`)
+}
+
 /** Restore only Hostname/Port/User; matching still uses the original alias, preserving wildcard proxies and identities. */
 function appendUnclaimedAliasEndpoint(args: string[], target: SshTarget): void {
-  const alias = target.configHost
-  const storedHost = target.host.trim()
-  if (storedHost && alias && storedHost !== alias) {
-    // ssh percent-expands Hostname; escape a literal % (IPv6 zone) but keep %h/%% that older imports stored unexpanded.
-    args.push(
-      '-o',
-      `Hostname=${storedHost.replace(/%[h%]?/g, (token) => (token === '%' ? '%%' : token))}`
-    )
-  }
+  appendStoredHostname(args, target)
   if (target.port && target.port !== 22) {
     args.push('-p', String(target.port))
   }
@@ -319,4 +332,9 @@ export function isOpenSshConfigBackedTarget(
   }
   // Legacy aliases differ from host; manual configHost=host still needs explicit port/identity args.
   return Boolean(target.configHost && target.configHost !== target.host)
+}
+
+/** The username `ssh -G` must be given; a config-backed host takes it from its config entry. */
+export function explicitSshUsername(target: SshTarget): string | undefined {
+  return isOpenSshConfigBackedTarget(target) ? undefined : target.username
 }

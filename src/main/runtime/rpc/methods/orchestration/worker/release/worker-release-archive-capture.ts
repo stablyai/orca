@@ -24,14 +24,18 @@ export function captureWorkerReleaseArchive(
   }
 ): { captured: WorkerOutputArchiveCapture } | { receipt: WorkerReleaseReceipt } {
   const { db, resource, dispatchId, ...capture } = args
-  captureWorkerResumeSession(capture.runtime, db, resource, capture.attachedAtMs)
+  captureWorkerResumeSession(capture.workers, db, resource, capture.attachedAtMs)
   try {
     return { captured: captureWorkerOutputReference(capture) }
   } catch (error) {
     if (!capture.structuredWorker || !isUnverifiableSessionRefusal(error)) {
       throw error
     }
-    const unknown = db.markWorkerTerminalReleaseUnknown(resource.id, error.message, dispatchId)
+    const unknown = db.terminalArchives.markWorkerTerminalReleaseUnknown(
+      resource.id,
+      error.message,
+      dispatchId
+    )
     if (!unknownWriteApplied(unknown, dispatchId)) {
       return { receipt: receiptForUnchangedRelease(dispatchId, unknown) }
     }

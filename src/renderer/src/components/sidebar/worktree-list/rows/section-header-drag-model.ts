@@ -70,13 +70,13 @@ export function sectionHeaderDragModel({
   const groupBucket =
     groupId === undefined ? undefined : headerDrag.projectGroupHeaderBucketByGroupId.get(groupId)
   const isGroupDraggable = Boolean(
-    headerDrag.canReorderProjectGroupHeaders &&
     groupId &&
     groupBucket &&
     (windowsAcceptDrops ||
-      (rootSiblingCount ??
-        headerDrag.sidebarProjectGroupHeaderIdsByBucket.get(groupBucket)?.length ??
-        0) > 1)
+      (headerDrag.canReorderProjectGroupHeaders &&
+        (rootSiblingCount ??
+          headerDrag.sidebarProjectGroupHeaderIdsByBucket.get(groupBucket)?.length ??
+          0) > 1))
   )
 
   const dragging = headerDrag.repoDrag.state.draggingRepo

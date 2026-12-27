@@ -1,7 +1,4 @@
-import type {
-  GitHubReaction,
-  GitHubReactionContent
-} from '../../../shared/github/comments/comment-types'
+import type { GitHubReaction, GitHubReactionContent } from '#shared/github/comments/comment-types'
 
 type GitHubGraphQLReactionContent =
   | 'THUMBS_UP'

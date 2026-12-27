@@ -14,7 +14,7 @@ import {
   clipboardImageCopyErrorDescription,
   imageCopyFailedMessage
 } from '@/lib/clipboard/images/clipboard-image-copy'
-import { IMAGE_VIEWER_ZOOM_STEP } from '../viewer-viewport/image-viewer-zoom'
+import { IMAGE_VIEWER_ZOOM_STEP } from '@/lib/editor/view-state/image-viewer-zoom'
 import { imageClipboardPngDataUrl } from './image-png-export'
 import type { PanZoomSize } from '../../../../../shared/document-preview/pan-zoom-view'
 import { PanZoomImageSurface } from './PanZoomImageSurface'

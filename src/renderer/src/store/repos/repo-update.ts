@@ -150,7 +150,7 @@ export function createRepoUpdateActions(
                   ...(ownerHasExplicitHost ? { hostId: ownerHostId } : {})
                 })
               : (
-                  await callRuntimeRpc<{ repo: Repo }>(
+                  await callRuntimeRpc(
                     target,
                     'repo.update',
                     { repo: projectId, updates: repoUpdateForRuntimeRpc(sanitizedUpdates) },

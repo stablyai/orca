@@ -21,9 +21,13 @@ import {
 import { findTaskFolderGitMemberForPath } from '../../../shared/project/task-folder/task-folder-git-member-path'
 import type { Worktree } from '../../../shared/worktree/types'
 import type { RuntimeFileCommandHost } from './file-command-host'
+import { hasDiffAtPath, readTrackedDiffPath } from './tracked-diff-path'
 import type { RuntimeNavigationTarget } from '../../../shared/remote-runtime/session-graph/runtime-navigation'
-import { joinWorktreeRelativePath } from './paths/runtime-relative-paths'
-import { isENOENT } from '../../filesystem/local-file-io/filesystem-path-containment'
+import { joinWorktreeRelativePath } from '../../filesystem/runtime-relative-paths'
+import {
+  isENOENT,
+  isPathAbsentError
+} from '../../filesystem/local-file-io/filesystem-path-containment'
 import {
   requireRuntimeFileProvider,
   requireRuntimeReadFileProvider,
@@ -40,7 +44,7 @@ import { assertRuntimeReadWslDistroRunning } from '../integrations/git/runtime-w
 
 type RuntimeFileAccessHost = Pick<
   RuntimeFileCommandHost,
-  'requireStore' | 'resolveRuntimeFileTarget' | 'openFile' | 'openDiff'
+  'requireStore' | 'resolveRuntimeFileTarget' | 'resolveRuntimeGitTarget' | 'openFile' | 'openDiff'
 >
 
 // Keep existing anchor-relative callers working while accepting member-qualified task paths.
@@ -115,26 +119,38 @@ export class RuntimeFileAccess {
 
   async openMobileDiff(
     worktreeSelector: string,
-    relativePath: string,
+    requestedPath: string,
     staged: boolean,
     navigation?: RuntimeNavigationTarget,
     oldPath?: string,
-    allowTaskFolderMembers = false
+    allowTaskFolderMembers = false,
+    matchTrackedLetterCase = false
   ): Promise<RuntimeFileOpenResult> {
     const target = await this.host.resolveRuntimeFileTarget(worktreeSelector)
     const { worktree } = target
-    if (!isSafeMobileRelativePath(relativePath)) {
+    if (!isSafeMobileRelativePath(requestedPath)) {
       throw new Error('invalid_relative_path')
     }
     if (oldPath !== undefined && !isSafeMobileRelativePath(oldPath)) {
       throw new Error('invalid_relative_path')
     }
+    // A staged read finds the tracked spelling itself, and only when both sides are missing.
+    const relativePath =
+      matchTrackedLetterCase && !staged
+        ? await readTrackedDiffPath(
+            this.host,
+            worktreeSelector,
+            editorFilePath(worktree, requestedPath, allowTaskFolderMembers),
+            requestedPath
+          )
+        : requestedPath
     const kind = isMobileBinaryPath(relativePath)
       ? 'binary'
       : isMobileMarkdownPath(relativePath)
         ? 'markdown'
         : 'text'
     const filePath = editorFilePath(worktree, relativePath, allowTaskFolderMembers)
+    await this.assertDiffTargetExists(worktreeSelector, filePath, relativePath, target)
     await this.host.openDiff(
       worktree.id,
       filePath,
@@ -145,6 +161,25 @@ export class RuntimeFileAccess {
       ...(oldPath ? ([oldPath] as const) : [])
     )
     return { worktree: worktree.id, relativePath, kind, opened: true }
+  }
+
+  // A deleted file still has a diff, so only a path Git reports no change for is missing.
+  private async assertDiffTargetExists(
+    worktreeSelector: string,
+    filePath: string,
+    relativePath: string,
+    target: { executionHostId: ExecutionHostId }
+  ): Promise<void> {
+    try {
+      await requireRuntimeFileProvider(target, this.host).stat(filePath)
+    } catch (error) {
+      if (
+        isPathAbsentError(error) &&
+        !(await hasDiffAtPath(this.host, worktreeSelector, filePath, relativePath))
+      ) {
+        throw new Error(`ENOENT: no such file or directory, open '${filePath}'`)
+      }
+    }
   }
 
   async listRuntimeMarkdownDocuments(worktreeSelector: string): Promise<MarkdownDocument[]> {

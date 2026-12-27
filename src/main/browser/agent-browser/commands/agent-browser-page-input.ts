@@ -14,7 +14,7 @@ export async function waitForPagePaint(
   await waitForGuestFirstPaint(
     wc,
     (method, params, sessionId) => sendGuestCdpCommand(wc, method, params, sessionId),
-    () => browserManager.holdPaintForCapture(webContentsId)
+    () => browserManager.paintHolds.holdPaintForCapture(webContentsId)
   )
 }
 
@@ -33,5 +33,5 @@ export async function focusPageForPress(
     }
     return () => {}
   }
-  return await browserManager.guardUserFocusForAgentInput(webContentsId)
+  return await browserManager.control.guardUserFocusForAgentInput(webContentsId)
 }

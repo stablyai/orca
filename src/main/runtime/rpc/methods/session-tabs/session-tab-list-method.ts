@@ -10,6 +10,7 @@ export const SESSION_TAB_LIST_METHOD = defineMethod({
   name: 'session.tabs.list',
   permission: 'workspace',
   share: 'not-shared',
+  callers: { phone: 'execution-host', teammate: { class: 'scoped', hostWindow: 'none' } },
   params: SessionTabListRead,
   handler: async (
     params,

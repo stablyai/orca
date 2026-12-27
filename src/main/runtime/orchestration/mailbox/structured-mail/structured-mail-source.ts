@@ -63,7 +63,7 @@ export function structuredMailMessage(input: {
     const formatting = {
       cliCommand: input.cliCommand,
       followUp: input.followUp,
-      peerMail: input.db
+      senderRecords: input.db
     }
     const formatted = formatMessageBannerWithContent(input.message, formatting)
     const whole = [{ type: 'text' as const, text: formatted.text }]

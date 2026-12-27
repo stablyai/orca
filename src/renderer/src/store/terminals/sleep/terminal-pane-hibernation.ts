@@ -1,3 +1,4 @@
+import type { ExactTerminalStopResult } from '../../../../../shared/rpc-contract/terminal/terminal-rpc-results'
 import {
   replaceRecordEntries,
   replaceTabBuckets
@@ -146,19 +147,9 @@ export function createTerminalPaneHibernationActions(
           rollbackTargetShutdownState()
           throw new Error('missing_runtime_for_exact_terminal_stop')
         }
-        let stopResult: {
-          stoppedPtyIds?: string[]
-          livePtyIds?: string[]
-          postStopVerified?: boolean
-          postStopFailure?: string
-        }
+        let stopResult: ExactTerminalStopResult
         try {
-          stopResult = await callRuntimeRpc<{
-            stoppedPtyIds?: string[]
-            livePtyIds?: string[]
-            postStopVerified?: boolean
-            postStopFailure?: string
-          }>(
+          stopResult = await callRuntimeRpc(
             { kind: 'environment', environmentId: runtimeEnvironmentId },
             'terminal.stopExact',
             {

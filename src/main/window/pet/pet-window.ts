@@ -34,7 +34,12 @@ export type PetWindowOptions = {
   onUnusable: () => void
 }
 
-type OpenPetWindow = { window: BaseWindow; view: WebContentsView; sprite: Size | null }
+type OpenPetWindow = {
+  window: BaseWindow
+  view: WebContentsView
+  sprite: Size | null
+  dragged: boolean
+}
 
 /**
  * The pet's own always-on-top window. A BaseWindow, not a BrowserWindow: main treats every
@@ -92,6 +97,7 @@ export class PetWindow {
     if (!this.open?.sprite) {
       return
     }
+    this.open.dragged = true
     const pointer = screen.getCursorScreenPoint()
     this.anchor = petWindowAnchorOf({
       ...windowSize(this.open.sprite),
@@ -101,8 +107,10 @@ export class PetWindow {
     this.place()
   }
 
+  /** Also called after a plain click, which must not replace the anchor with its clamped position. */
   endDrag(): void {
-    if (this.open?.sprite && this.anchor) {
+    if (this.open?.sprite && this.open.dragged && this.anchor) {
+      this.open.dragged = false
       const { x, y } = this.open.window.getBounds()
       this.anchor = petWindowAnchorOf({ ...windowSize(this.open.sprite), x, y })
       this.options.saveAnchor(this.anchor)
@@ -173,7 +181,7 @@ export class PetWindow {
     view.setBackgroundColor('#00000000')
     window.contentView.addChildView(view)
     const contents = view.webContents
-    const open: OpenPetWindow = { window, view, sprite: null }
+    const open: OpenPetWindow = { window, view, sprite: null, dragged: false }
     this.open = open
 
     installPrivilegedWindowNavigationPolicy(contents)

@@ -1,6 +1,6 @@
 import { useMemo, useRef, useState } from 'react'
 import { FlatList, StyleSheet, Text, View } from 'react-native'
-import type { BotChatTreeWorker } from '../../../../src/shared/bots/bot-chat-tree'
+import type { BotChatTreeWorker } from '../../../../src/shared/bots/chat-tree/bot-chat-tree'
 import type { BotItemLinkRow } from '../../../../src/shared/bots/items/bot-item-link-rows'
 import {
   BOT_ITEM_LINK_KINDS,

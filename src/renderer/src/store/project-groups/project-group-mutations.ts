@@ -29,6 +29,9 @@ import { ipcOrRuntimeTargetForHostId } from '../../runtime/rpc/targets/runtime-c
 import { getRepoExecutionHostId } from '../../../../shared/execution-host/execution-host'
 import type { ProjectRemovalFailure, RepoSlice } from '../repos/repo-state'
 import { createProjectMove } from './project-move'
+import { forgetRemovedWorkspaceContent } from '../slices/worktrees/teardown/removed-workspace-kept-content'
+import { selectFolderWorkspaces } from '../workspaces/catalog/workspace-record-fields'
+import { folderWorkspaceKey } from '../../../../shared/workspace/identity/workspace-scope'
 import { applyProjectGroupDeleteCascade } from './project-group-removal-state'
 import { adoptFromEndpoint } from '../host-catalog/endpoint-catalog-adoption'
 
@@ -122,6 +125,15 @@ export function createProjectGroupMutationActions(
         const cascade = applyProjectGroupDeleteCascade(before, groupId, ownerHostId)
         const kept = new Set(cascade.projectGroups)
         set(cascade)
+        if (target.kind === 'environment') {
+          const left = new Set(selectFolderWorkspaces(get()))
+          forgetRemovedWorkspaceContent(
+            target.environmentId,
+            selectFolderWorkspaces(before).flatMap((row) =>
+              left.has(row) ? [] : [folderWorkspaceKey(row.id)]
+            )
+          )
+        }
         await writeMemberships(
           withoutDeletedGroups(before.projectGroups.filter((group) => !kept.has(group)))
         ).catch(console.error)

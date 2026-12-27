@@ -36,7 +36,7 @@ export const INHERITED_ORCA_IDENTITY_ENV_KEYS: readonly string[] = [
   // Shared Antigravity server exports these to child shells; strip so nested providers cannot inherit them.
   'ANTIGRAVITY_CONVERSATION_ID',
   'ANTIGRAVITY_APP_DATA_DIR',
-  // A pane's workspace scope (terminal-workspace-scope.ts).
+  // A pane's workspace scope (terminal-spawn-inputs.ts).
   'ORCA_WORKSPACE_ID',
   'ORCA_PROJECT_GROUP_ID',
   'ORCA_WORKSPACE_ROOT',

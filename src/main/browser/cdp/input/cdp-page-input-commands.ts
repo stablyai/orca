@@ -2,6 +2,7 @@ import type { WebSocket } from 'ws'
 import type { WebContents } from 'electron'
 import type { CdpClientResponseWriter } from '../transport/cdp-client-response-writer'
 import type { CdpDebuggerChannel } from '../debugger/cdp-debugger-channel'
+import { commitGuestMouseEvent } from '../debugger/guest-cdp-command'
 import type { CdpDomFocusReplay } from './cdp-dom-focus-replay'
 import {
   enablePageFocusEmulation,
@@ -144,12 +145,17 @@ export class CdpPageInputCommands {
     }
     // Emulate page focus while the pane guards and restores user focus.
     await enablePageFocusEmulation(this.sendRoot)
-    const release = await this.guardFocus()
-    try {
-      return await send()
-    } finally {
-      release()
+    const sendGuarded = async (deliver: () => Promise<unknown>): Promise<unknown> => {
+      const release = await this.guardFocus()
+      try {
+        return await deliver()
+      } finally {
+        release()
+      }
     }
+    return method === 'Input.dispatchMouseEvent' && !sessionId
+      ? await commitGuestMouseEvent(this.webContents, params, sendGuarded)
+      : await sendGuarded(send)
   }
 
   private reply(client: WebSocket, clientId: number, result: Promise<unknown>): void {

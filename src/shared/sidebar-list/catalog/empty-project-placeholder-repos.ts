@@ -28,6 +28,7 @@ export function getEmptyProjectPlaceholderRepoIds(args: {
   worktreesByRepo: Readonly<Record<string, readonly Worktree[] | undefined>>
   visibleWorktrees: readonly Worktree[]
   filterRepoIds: readonly string[]
+  sweepsSleepingMainWorktrees: boolean
   /** Over every loaded repo row: a filter id with no listed copy is ignored, as the row filter does. */
   hiddenProjects: HiddenProjects
   /** Repos whose checkout a VM create in progress has not adopted; its pending row stands for them. */
@@ -40,9 +41,16 @@ export function getEmptyProjectPlaceholderRepoIds(args: {
   const listedFilterIds = withoutHiddenFilterRepoIds(args.filterRepoIds, args.hiddenProjects)
   const filterSet = listedFilterIds.length > 0 ? new Set(listedFilterIds) : null
   let visibleRepoIds: Set<string> | undefined
-  const placeholderRepoIds = new PlaceholderIds()
   const byId = new Map(args.repos.map((repo) => [repo.id, repo]))
   const repoOf = byId.size < args.repos.length ? createHostScopedRepoOf(args.repos, byId) : null
+  const placeholderRepoIds = repoOf ? new PlaceholderIds() : new Set<string>()
+  function include(repo: Repo): void {
+    if (placeholderRepoIds instanceof PlaceholderIds) {
+      placeholderRepoIds.include(repo)
+    } else {
+      placeholderRepoIds.add(repo.id)
+    }
+  }
   const visibleOwners = repoOf ? new Set(args.visibleWorktrees.map(repoOf)) : null
   const occupied = new Map<string, Set<Repo | undefined>>()
   for (let i = 0; i < args.repos.length; i += 1) {
@@ -54,23 +62,28 @@ export function getEmptyProjectPlaceholderRepoIds(args: {
     ) {
       continue
     }
-    const hasNoWorktrees = (args.worktreesByRepo[repo.id]?.length ?? 0) === 0
+    const repoWorktrees = args.worktreesByRepo[repo.id] ?? []
+    const hasNoWorktrees = repoWorktrees.length === 0
     if (repoOf && !hasNoWorktrees) {
       let owners = occupied.get(repo.id)
       if (!owners) {
-        owners = new Set(args.worktreesByRepo[repo.id]?.map(repoOf))
+        owners = new Set(repoWorktrees.map(repoOf))
         occupied.set(repo.id, owners)
       }
       if (!owners.has(repo)) {
-        placeholderRepoIds.include(repo)
+        include(repo)
       }
     }
     if (hasNoWorktrees) {
-      placeholderRepoIds.include(repo)
+      include(repo)
       continue
     }
-    // Workspace filters must not change persisted Project Group membership (#8865).
-    if (repo.projectGroupId != null) {
+    // Workspace filters must not change persisted Project Group membership (#8865). An unused bare
+    // store has no row, so the header stands in unless the filters would hide that row (#16553).
+    if (
+      repo.projectGroupId != null ||
+      (!args.sweepsSleepingMainWorktrees && repoWorktrees.some((worktree) => worktree.isBare))
+    ) {
       if (!visibleRepoIds) {
         visibleRepoIds = new Set<string>()
         for (let j = 0; j < args.visibleWorktrees.length; j += 1) {
@@ -78,7 +91,7 @@ export function getEmptyProjectPlaceholderRepoIds(args: {
         }
       }
       if (visibleOwners ? !visibleOwners.has(repo) : !visibleRepoIds.has(repo.id)) {
-        placeholderRepoIds.include(repo)
+        include(repo)
       }
     }
   }

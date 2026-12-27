@@ -112,7 +112,7 @@ export function stopBotShare(shareId: string, bot?: BotRef): Promise<boolean> {
           shareId,
           botId: bot.id
         })
-      : callRuntimeRpc<SkillCloudOperation<boolean>>(ownBotHost().target, 'bots.share.stop', {
+      : callRuntimeRpc(ownBotHost().target, 'bots.share.stop', {
           shareId
         })
   )
@@ -126,11 +126,7 @@ export function listBotShares(bot?: BotRef): Promise<BotOwnedShare[]> {
       ? callBotRpc<SkillCloudOperation<BotOwnedShare[]>>(bot, 'bots.share.status', {
           botId: bot.id
         })
-      : callRuntimeRpc<SkillCloudOperation<BotOwnedShare[]>>(
-          ownBotHost().target,
-          'bots.share.status',
-          {}
-        )
+      : callRuntimeRpc(ownBotHost().target, 'bots.share.status', {})
   )
 }
 
@@ -153,10 +149,9 @@ export async function reviewBotShare(
   versionId?: string,
   hostId: ExecutionHostId = ownBotHost().hostId
 ): Promise<BotShareReview | null> {
-  const result = await callRuntimeRpc<{ review: BotShareReview | null }>(
-    botHostTarget(hostId),
-    'bots.share.review',
-    { shareId, versionId }
-  )
+  const result = await callRuntimeRpc(botHostTarget(hostId), 'bots.share.review', {
+    shareId,
+    versionId
+  })
   return result.review
 }

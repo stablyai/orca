@@ -1,6 +1,7 @@
 import process from 'node:process'
 import {
   ORCA_INTERNAL_CHILD_FLAG,
+  PROVIDER_SUPERVISOR_ENTRY,
   resolveOrcaInternalChildName
 } from '../../../src/shared/runtime/orcad-internal-child'
 import { enableZodJitlessForBunAot } from '../../../src/shared/schema/lazy-zod-schema'
@@ -12,6 +13,12 @@ excludeReservedMemoryFromCoreDumps()
 enableZodJitlessForBunAot()
 
 async function bootDaemon(): Promise<void> {
+  if (process.argv[2] === PROVIDER_SUPERVISOR_ENTRY) {
+    const { superviseProvider } =
+      await import('../../../src/main/provider-process/provider-supervisor-entry')
+    superviseProvider()
+    return
+  }
   if (process.argv[2] === '--identity') {
     // The app checks this before it installs a download.
     process.stdout.write(`${__ORCA_DAEMON_VERSION__} ${process.platform}-${process.arch}\n`)

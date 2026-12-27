@@ -90,6 +90,7 @@ it('rolls back a failed in-flight placement before WSL copies the profile', asyn
       isDestroyed: () => false,
       reload: () => {},
       allowUnload: () => () => {},
+      onPageLeft: () => () => {},
       onLoadedOrGone: () => () => {}
     }
   ])
