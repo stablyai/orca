@@ -100,6 +100,7 @@ async function switchModelsAt(page: Page, level: string): Promise<void> {
     const watching = page.evaluate(readSpots, LEVEL_COUNTS[model])
     await page.locator(`[cmdk-item][data-value="${model}"]`).click()
     const samples = await watching
+    expect(samples.length, 'enough frames to catch a 180ms slide').toBeGreaterThan(10)
     await settle(page, level)
     samples.push(...(await page.evaluate(readSpots, null)))
     for (const [spot, value] of Object.entries(before)) {
@@ -118,9 +119,13 @@ async function stopCentre(page: Page, level: string): Promise<[number, number]> 
 }
 
 test('Effort slider and Fast stay put when switching between models', async ({
+  electronApp,
   orcaPage: page,
   stub
 }) => {
+  // A hidden window otherwise paints about once a second, too rarely to see a slide.
+  const appWindow = await electronApp.browserWindow(page)
+  await appWindow.evaluate((win) => win.webContents.setBackgroundThrottling(false))
   await page.evaluate(async (wrapperPath) => {
     const state = window.__store!.getState()
     await state.updateSettings({
