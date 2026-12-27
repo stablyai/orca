@@ -204,10 +204,11 @@ export async function unmarkArchiveIfCheckoutRemains(
   }
 }
 
+const MOVE_ASIDE =
+  'Move the folder aside. For a linked checkout, use git worktree move. If it holds the archived branch, switch to a new branch there before restoring.'
+
 function unverifiedCheckout(path: string): Error {
-  return new Error(
-    `Orca could not verify the checkout at ${path}. Move it away and restore again. For a linked checkout, use git worktree move.`
-  )
+  return new Error(`Orca could not verify the checkout at ${path}. ${MOVE_ASIDE}`)
 }
 
 const WSL_RESTORE_STAT = "LC_ALL=C TZ=UTC stat -c '%F#%d:%i:%w' --"
@@ -304,7 +305,7 @@ export async function recreateArchivedCheckout(
     if (await isLocalRuntimeWorktreePathMissing(atPath.path, gitOptions)) {
       // A moved checkout can still own the registration's index and detached HEAD.
       throw new Error(
-        `Git still lists a checkout at ${path}. If you moved it, run git worktree repair in its new folder. If it was deleted and no work needs recovery, run git worktree remove with that path from the main checkout. Then restore again.`
+        `Git still lists a checkout at ${path}. If you moved it, run git worktree repair in its new folder and switch to a new branch there if it holds the archived branch. If it was deleted and there is nothing to recover, run git worktree remove with that path from the main checkout. If locked, check why. Only if safe, run git worktree unlock with that path and retry removal. Then restore again.`
       )
     }
     if (atPath.prunable) {
@@ -346,9 +347,7 @@ export async function recreateArchivedCheckout(
       gitExecOptions(path, gitOptions)
     )
     if (stdout.trim()) {
-      throw new Error(
-        `The checkout at ${path} is incomplete or changed. Move it away and restore again. For a linked checkout, use git worktree move.`
-      )
+      throw new Error(`The checkout at ${path} is incomplete or changed. ${MOVE_ASIDE}`)
     }
     if (guard) {
       await verify(guard.root, guard.gitdir, true)
