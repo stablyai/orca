@@ -19,7 +19,10 @@ it('ends on the last pick when the choice is flipped faster than it saves', asyn
   })
   useAppStore.setState({ repos: [repo] })
   const { result } = renderHook(() =>
-    useSetupAgentStartupPolicy(useAppStore((state) => state.repos[0]))
+    useSetupAgentStartupPolicy({
+      repoId: 'r',
+      selectedRepo: useAppStore((state) => state.repos[0])
+    })
   )
 
   act(() => result.current.changePolicy('wait-for-setup'))
