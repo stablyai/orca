@@ -1,8 +1,12 @@
 // `orca drive read`: any Drive file as text where Orca can make it (Docs as Markdown, Sheets tab by
 // tab, Slides as text, PDFs read off the main thread), paged, or the file itself to save.
+import { isUtf8 } from 'node:buffer'
 import type { DriveDownload, DriveReadView } from '../../shared/google/google-files-types'
 import { sheetTable, splitA1 } from '../../shared/google/sheets-a1'
-import { decodeTextWithByteOrderMark } from '../../shared/text/byte-order-mark'
+import {
+  decodeTextWithByteOrderMark,
+  hasUtf16ByteOrderMark
+} from '../../shared/text/byte-order-mark'
 import { pageOfText } from '../../shared/tool-output-limits'
 import { decodeLegacyGitDiffText } from '../git/source-control/diffs/git-diff-text-encoding'
 import { GoogleToolError, type GoogleApi, type GoogleDownloadLimits } from './google-api-client'
@@ -116,9 +120,11 @@ async function fileText(
   if (TEXT_TYPES.test(file.mimeType) || STRUCTURED_TEXT_TYPES.test(file.mimeType)) {
     const { data } = await bytes(mediaUrl(file.id))
     const text = await decodeFileText(data)
+    // Valid text may hold a \ufffd of its own.
+    const isDamaged = text.includes('\ufffd') && !isUtf8(data) && !hasUtf16ByteOrderMark(data)
     return {
       text,
-      source: text.includes('\ufffd')
+      source: isDamaged
         ? `${file.mimeType}, with characters Orca can't read shown as \ufffd; --download saves the original`
         : file.mimeType
     }
