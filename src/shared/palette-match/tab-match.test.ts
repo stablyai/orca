@@ -42,7 +42,9 @@ describe('tab titles with an acronym', () => {
     ['server', 'MCPServer.ts', 'exact-visible', 3, 9],
     ['serber', 'MCPServer.ts', 'fuzzy-evidence', 3, 9],
     ['état', 'MCPE\u0301tat.ts', 'exact-visible', 3, 8],
-    ['urks', 'Fix URLs', 'fuzzy-evidence', 4, 8]
+    ['urks', 'Fix URLs', 'fuzzy-evidence', 4, 8],
+    ['oath', 'Fix OAuth login', 'fuzzy-evidence', 4, 9],
+    ['oauth', 'OAuthClient.ts', 'exact-visible', 0, 5]
   ])('matches %s against %s', (query, title, qualityClass, start, end) => {
     expect(match(query, NO_PATHS, title)).toMatchObject({
       qualityClass,
