@@ -4048,7 +4048,7 @@
       },
       "FirstLaunchBanner": {
         "b9e1b966c7": "Descartar aviso",
-        "94cc673726": "Entendido",
+        "94cc673726": "Entiendo",
         "fc5cc29955": "Optar por no participar",
         "d1deebb050": "Política de privacidad",
         "958d2cc31b": "Los recuentos anónimos de las funciones que usas nos ayudan a priorizar qué crear. Sin contenido de archivos, prompts, salida de terminal ni nada que te identifique. Puedes cambiarlo en cualquier momento en Ajustes -> Privacidad y telemetría.",
@@ -6299,7 +6299,7 @@
             "chatNotOverSsh": "Chat no disponible por SSH",
             "chatNotOnHost": "Chat no disponible en este host",
             "chatNotInWsl": "Chat no disponible en WSL",
-            "chatUnavailableAfterSelection": "No se pudo iniciar un chat de {{value0}}.",
+            "chatUnavailableAfterSelection": "No se pudo iniciar un chat {{value0}}.",
             "chatCheckFailed": "No se pudo verificar la disponibilidad del chat",
             "cliTag": "(CLI)",
             "agentsLoading": "Cargando agentes",
@@ -23667,7 +23667,7 @@
         "argumentHint": "[búsqueda]",
         "workspaceUnavailable": "El espacio de trabajo de este chat aún no se ha cargado. Vuelve a probar /resume en un momento.",
         "replace": "Reemplazar",
-        "replaceDescription": "Reanudar «{{title}}» aquí detendrá lo que {{agent}} está haciendo en este chat.",
+        "replaceDescription": "Reanudar “{{title}}” aquí detendrá lo que {{agent}} está haciendo en este chat.",
         "replaceTitle": "¿Reemplazar este chat?"
       },
       "claudeSignIn": {
@@ -23676,7 +23676,7 @@
       "hostPermission": {
         "checkAgain": "Verificar de nuevo",
         "unverified": "Orca no pudo confirmar los permisos del host para {{value0}}.",
-        "launchRefused": "Orca no inició un chat de {{value0}}",
+        "launchRefused": "Orca no inició un chat {{value0}}",
         "outdatedHost": "Este host ejecuta un Orca antiguo que ignora los permisos de chat, por lo que {{value0}} se ejecutaría aquí sin preguntar. Actualiza Orca en este host para usar {{value1}}.",
         "checking": "Comprobando los permisos de chat de este host…"
       },
