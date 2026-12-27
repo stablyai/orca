@@ -279,7 +279,10 @@ export function extractTerminalFileLinkReadings(
     ].map(withLine),
     repoRootGuesses: [
       ...repoRootPaths,
-      ...detectGitSinglePathLinks(text),
+      ...detectGitSinglePathLinks(text).filter(
+        ({ startIndex, endIndex }) =>
+          !remote.some(([start, end]) => start < endIndex && end > startIndex)
+      ),
       ...detectGitBraceRenameLinks(text)
     ].map(withLine)
   }

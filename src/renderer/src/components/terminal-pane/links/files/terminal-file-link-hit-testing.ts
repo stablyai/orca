@@ -15,7 +15,7 @@ import {
   mayCheckFileLinkTargetUnprompted,
   resolveFileLinkTarget
 } from './terminal-file-link-target'
-import { repoRootFileLinkHost } from './terminal-file-link-repo-root'
+import { isRepoRootFileLinkHostKnown, repoRootFileLinkHost } from './terminal-file-link-repo-root'
 import type { FileLinkHost, FileLinkTarget } from './terminal-file-link-target'
 import { createTerminalPathExistenceBatch } from './terminal-path-existence-batch'
 import { isWindowsFileLinkHost } from '../../../../../../shared/file-links/file-uri-path'
@@ -81,6 +81,9 @@ export function openFilePathLinkAtBufferPosition(
   // Why the cache: hovering the row asked which folders hold `.git`; a click cannot wait for it.
   const repoRootHost =
     readings.repoRootGuesses.length > 0 ? repoRootFileLinkHost(host, deps.pathExistsCache) : null
+  // Why known only: before the hover's answer, a nested repository still reads as the workspace root.
+  const prefersRepoRoot =
+    repoRootHost !== null && isRepoRootFileLinkHostKnown(host, deps.pathExistsCache)
   const tableCellLinks = findTableCellFileLinksOnRow(buffer, position.y, windowsHost)
     .filter(({ range }) => position.x >= range.start.x && position.x <= range.end.x)
     .map(({ parsed, logicalLine }) => ({ ...parsed, logicalLine }))
@@ -117,7 +120,7 @@ export function openFilePathLinkAtBufferPosition(
       pathText: parsed.pathText,
       cachedExists,
       guess,
-      fromRepoRoot: resolveHost === repoRootHost,
+      fromRepoRoot: prefersRepoRoot && resolveHost === repoRootHost,
       hasOscLink: terminalLogicalLinkHasOscLink(
         buffer,
         parsed.logicalLine,
