@@ -114,9 +114,10 @@ function getPowerShellEncodedCommand(
   const encodedEnvCommand = encodePowerShellCommand(
     `${startupScript}${POWERSHELL_RUN_STARTUP_COMMAND_FROM_ENV}`
   )
-  // An environment variable cannot hold a NUL.
+  // An environment variable cannot hold a NUL, and the terminal host rejects unpaired surrogates in its JSON.
   if (
     startupCommand.includes('\0') ||
+    !startupCommand.isWellFormed() ||
     encodedEnvCommand.length > POWERSHELL_ENCODED_COMMAND_ARG_MAX_CHARS
   ) {
     return { encodedCommand: encodePowerShellCommand(bootstrap) }
