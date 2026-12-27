@@ -35,6 +35,7 @@ import { NativeChatBotNeedsYouCards } from '../../bot-items/NativeChatBotNeedsYo
 
 /** Memoize shared context so unchanged rows keep their props during transcript updates. */
 export type NativeChatTranscriptRowContext = {
+  renderGroupReconnect?: (id: string) => React.JSX.Element | null
   turnBot?: BotChatIdentity | null
   agentName?: string
   /** The agent's English name as its host writes it, for matching host words. */
@@ -143,6 +144,7 @@ export const NativeChatTranscriptRow = memo(function NativeChatTranscriptRow({
   } = slot
   // Rows drawn from the slot's own list: a note cluster's or a fold's members.
   const members = itemNotes ?? updates ?? [message]
+  const reconnect = context.renderGroupReconnect?.(message.id)
   const deliveryNotice = context.deliveryNotices?.get(message.id)
   const predecessors = context.taskListPredecessors.get(message.id)
   const expanded = turnKey ? context.expandedTurnIds.has(turnKey) : undefined
@@ -202,7 +204,9 @@ export const NativeChatTranscriptRow = memo(function NativeChatTranscriptRow({
       {newRowsMarker?.place === 'above-row' ? marker : null}
       {/* A turn with no user bubble carries its bar above its first row. */}
       {slot.statusAbove ? statusRow : null}
-      {!slot.drawsMessage ? null : updates ? (
+      {!slot.drawsMessage ? null : reconnect ? (
+        reconnect
+      ) : updates ? (
         <NativeChatBotUpdateFold
           updates={updates}
           foldKey={slot.botUpdateKey}
