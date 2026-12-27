@@ -78,7 +78,7 @@ jobs:
         with:
           persist-credentials: false
       - name: What a deletion leaves when a file is held
-        run: node qa/moveaside.mjs
+        run: ./qa/cold.ps1
   stopexit:
     name: stop-exit
     if: contains(github.event.head_commit.message, '[stop-exit]')
