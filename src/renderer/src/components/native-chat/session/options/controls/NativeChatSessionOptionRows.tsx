@@ -167,7 +167,7 @@ function OptionRow(props: {
         disabled={off}
         onPressedChange={onSet}
       >
-        <Zap className="size-3" />
+        <Zap className={cn('size-3', !gone && descriptor.kind.currentValue && 'fill-current')} />
         {say('fast')}
       </Toggle>
     ) : speed && descriptor.kind.type === 'select' ? (

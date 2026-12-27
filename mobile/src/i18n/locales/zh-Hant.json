@@ -825,8 +825,8 @@
       "toggleOption": "切換{{value0}}",
       "ultra": "極致",
       "persistent": "持續",
-      "xhigh": "極高",
-      "xhighShort": "極高"
+      "xhigh": "Extra high",
+      "xhighShort": "XHigh"
     },
     "sessionOptionPickers": {
       "dispatchUnconfirmed": "已傳送給代理程式 — 尚未確認",
@@ -7157,7 +7157,6 @@
           "schedule": {
             "label": {
               "086a5a9fe2": "排程無效",
-              "ba20c92073": "自訂排程",
               "a95afb7483": "每小時 :{{minute}}",
               "280ccd2701": "每日 {{time}}",
               "3f1422adc1": "工作日 {{time}}",
@@ -8605,6 +8604,7 @@
       "sent": "已傳送「{{answer}}」",
       "answer": "回答…",
       "changed": "你的回答送出前內容已變更。請再確認一次。",
+      "outsideSandbox": "在沙箱外執行",
       "alreadySent": "已經送出了。",
       "questionWithCount": "{{question}} · {{count}} 個問題"
     },
@@ -9925,6 +9925,7 @@
     "whoCanAsk": {
       "cap": "此處最多 {{count}} 人。",
       "addPeople": "新增人員",
+      "ownerOnly": "只有擁有者可以提問",
       "addFailed": "無法新增 {{names}}。",
       "fullBot": "未新增任何人：新增 {{names}} 將超過每個 bot 最多 {{count}} 人的上限。",
       "fullWorkspace": "未新增任何人：新增 {{names}} 將超過此工作區最多 {{count}} 人的上限。",

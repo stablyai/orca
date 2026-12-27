@@ -217,7 +217,7 @@ export const TERMINAL_SEND_METHODS = [
         let acceptedPromptCheckpoint: { send: RuntimeTerminalSend } | undefined
         try {
           result = useSettledAgentPrompt
-            ? await runtime.sendTerminalAgentPrompt(params.terminal, params.text!, {
+            ? await runtime.parts.input.sendTerminalAgentPrompt(params.terminal, params.text!, {
                 inputKind: 'driving',
                 inputSource,
                 beforeWrite,
@@ -236,7 +236,7 @@ export const TERMINAL_SEND_METHODS = [
                     }
                   : {})
               })
-            : await runtime.sendTerminal(
+            : await runtime.parts.input.sendTerminal(
                 params.terminal,
                 {
                   text: params.text,
@@ -253,6 +253,9 @@ export const TERMINAL_SEND_METHODS = [
                     ? { requireWriteSettlement: true as const }
                     : {}),
                   ...(params.enter === true ? { waitForLaunchComposer: true as const } : {}),
+                  ...(params.submitsPrompt || params.requireAgentStatus === 'sendable'
+                    ? { submitsPrompt: true as const }
+                    : {}),
                   ...(params.clientWriteId ? { finishOnceTyping: true as const } : {}),
                   ...(reserveWrite ? { reserveWrite } : {}),
                   ...(afterWrite ? { afterWrite } : {})

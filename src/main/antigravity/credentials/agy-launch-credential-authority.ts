@@ -6,7 +6,7 @@
 
 import { open, realpath as realpathAsync } from 'node:fs/promises'
 import { isAbsolute, posix, win32 } from 'node:path'
-import { getAppEnvironment } from '../../../shared/app-lifecycle/app-environment'
+import { getAppEnvironment } from '#shared/app-lifecycle/app-environment'
 import {
   antigravityStoreFollowsKeychainLock,
   antigravityUsesFileStoreAsync,

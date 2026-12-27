@@ -9,7 +9,7 @@ import {
   throwIfWslStopTripped,
   withWslStopTripwire
 } from '../../../wsl/filesystem/wsl-stop-tripwire-scope'
-import type { GitAdmissionTier } from '../../../../shared/rpc-contract/source-control/git-admission-tier-params'
+import type { GitAdmissionTier } from '#shared/rpc-contract/source-control/git-admission-tier-params'
 
 type RoutableGitOptions = {
   cwd: string

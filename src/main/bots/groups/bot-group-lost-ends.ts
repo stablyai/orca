@@ -1,6 +1,8 @@
 // Ends a crash kept from being saved, found in each member's own last turns.
+import { setTimeout as sleep } from 'node:timers/promises'
 import {
   botGroupRoomMembers,
+  botGroupTurnEndFields,
   botGroupWokenOperation,
   type BotGroup
 } from '#shared/bots/groups/bot-group'
@@ -14,35 +16,58 @@ import { botGroupRoomTakesOver } from './bot-group-follow-up-delivery'
 import type { BotGroupRuntime } from './bot-group-runtime'
 
 const LAST_TURNS = 6
+const SECOND_READ_MS = 2_000
 
 type LostEnd = Omit<BotGroupReplyIntent, 'after' | 'reply'>
+type LostEndSeat = Pick<LostEnd, 'groupId' | 'threadId' | 'sessionId'>
 
-/** Notes each such end as its own call would have, oldest first; the reply recovery saves them. */
+/** Notes each such end as its own call would have, oldest first; the reply recovery saves them.
+ *  A room with an unreadable chat waits for a second read; `saveNoted` saves the others before it. */
 export async function noteLostGroupEnds(
   groups: BotGroupRuntime,
-  isCurrent: () => boolean
+  isCurrent: () => boolean,
+  saveNoted: () => Promise<unknown>
 ): Promise<void> {
-  const lost: LostEnd[] = []
+  const chats: { seat: LostEndSeat; ends: LostEnd[] | void }[] = []
   for (const group of groups.store.list()) {
-    for (const seat of groups.pendingHomes.has(group.id) ? [] : seats(group)) {
+    for (const member of groups.pendingHomes.has(group.id) ? [] : seats(group)) {
       if (!isCurrent()) {
         return
       }
-      // One unreadable member keeps no other's answer; the next start looks again.
-      const ends = await lostEnds(groups, { groupId: group.id, ...seat }).catch(console.warn)
-      lost.push(...(ends ?? []))
+      const seat = { groupId: group.id, ...member }
+      chats.push({ seat, ends: await lostEnds(groups, seat).catch(console.warn) })
     }
   }
-  for (const end of lost.toSorted((left, right) => left.endedAt - right.endedAt)) {
+  const unread = new Set(chats.flatMap(({ seat, ends }) => (ends ? [] : [seat.groupId])))
+  note(
+    groups,
+    chats.flatMap(({ seat, ends }) => (ends && !unread.has(seat.groupId) ? ends : []))
+  )
+  if (!unread.size) {
+    return
+  }
+  await saveNoted()
+  await sleep(SECOND_READ_MS, undefined, { ref: false })
+  const held: LostEnd[] = []
+  for (const { seat, ends } of chats.filter(({ seat }) => unread.has(seat.groupId))) {
+    if (!isCurrent()) {
+      return
+    }
+    // All of the room's chats: an answer may have been saved meanwhile.
+    // One unreadable member keeps no other's answer; the next start looks again.
+    held.push(...((await lostEnds(groups, seat).catch(console.warn)) ?? ends ?? []))
+  }
+  note(groups, held)
+}
+
+function note(groups: BotGroupRuntime, ends: LostEnd[]): void {
+  for (const end of ends.toSorted((left, right) => left.endedAt - right.endedAt)) {
     const after = groups.store.roomMessages(end.groupId, end.threadId, 1)[0]?.sequence ?? 0
     groups.store.reserveReplyIntent({ ...end, after, reply: groups.store.reserveReplyOrder() })
   }
 }
 
-async function lostEnds(
-  groups: BotGroupRuntime,
-  seat: Pick<LostEnd, 'groupId' | 'threadId' | 'sessionId'>
-): Promise<LostEnd[]> {
+async function lostEnds(groups: BotGroupRuntime, seat: LostEndSeat): Promise<LostEnd[]> {
   const host = await requireStructuredHost(groups.runtime, { refuseDuringShutdown: true })
   const reads = await host.journalReads(seat.sessionId)
   const { snapshot } = await reads.operationWindow({
@@ -54,7 +79,8 @@ async function lostEnds(
   const lines = groups.store.roomMessages(seat.groupId, seat.threadId, 40)
   const since = lines.find(({ turns }) => turns.some(({ placed }) => placed))?.createdAt
   let savesEnds = false
-  return snapshot.items.flatMap(({ itemId, body, observedAt }) => {
+  return snapshot.items.flatMap((item) => {
+    const { itemId, body, observedAt } = item
     if (body.kind !== 'turn' || body.state === 'running') {
       return []
     }
@@ -72,7 +98,9 @@ async function lostEnds(
         !turn.error &&
         !turn.revoked
       : savesEnds && ownTurnOpener(snapshot, itemId) !== null
-    return lost ? [{ ...seat, turnId: body.turnId, endedAt: observedAt }] : []
+    // Its row's own time is when it started.
+    const { endedAt = observedAt } = botGroupTurnEndFields(item)
+    return lost ? [{ ...seat, turnId: body.turnId, endedAt }] : []
   })
 }
 

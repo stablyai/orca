@@ -17,6 +17,7 @@ import {
   bunAotRuntimeBundledPath,
   bunAotRuntimeDownloadUrl,
   bunAotRuntimeInstallPath,
+  canDownloadBunAotRuntime,
   resolveAvailableBunAotBinary,
   resolveBunAotTarget
 } from './bun-aot-runtime-download'
@@ -44,6 +45,9 @@ const NOT_INSTALLED_RESET = {
   stalledSeconds: 0,
   bundled: false
 }
+
+/** Settings hides the row. */
+const UNSUPPORTED = { state: 'unsupported' as const, supported: false, binaryPath: null }
 
 export type BunAotRolloutUiState = {
   enrolledByRollout: boolean
@@ -154,6 +158,10 @@ export class BunAotRuntimeManager {
       return this.current
     }
     const available = await this.resolveBinary()
+    if (!available && !canDownloadBunAotRuntime()) {
+      this.current = this.nextStatus({ ...NOT_INSTALLED_RESET, ...UNSUPPORTED })
+      return this.current
+    }
     if (!available && this.current.state === 'error') {
       // Preserve a failed automatic/manual install error so Settings can display recovery UI.
       const updatedError = this.nextStatus({})
@@ -240,6 +248,9 @@ export class BunAotRuntimeManager {
           bundled: available.bundled,
           error: null
         })
+      }
+      if (!canDownloadBunAotRuntime()) {
+        return this.publish(UNSUPPORTED)
       }
       await runManagedBunAotDownload({
         url: bunAotRuntimeDownloadUrl(this.appVersion, target.platform, target.arch),
