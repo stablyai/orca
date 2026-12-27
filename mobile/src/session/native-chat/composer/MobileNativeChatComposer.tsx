@@ -7,7 +7,7 @@ import {
   useMobileComposerFocus
 } from './drafts/mobile-native-chat-draft-inputs'
 import { MobileNativeChatComposerAllocation } from './field/MobileNativeChatComposerAllocation'
-import { useRef } from 'react'
+import { useRef, useState } from 'react'
 import { Keyboard, View, type HostInstance, type TextInputInstance } from 'react-native'
 import Animated from 'react-native-reanimated'
 import { useMobileTranslation } from '../../../i18n/use-mobile-translation'
@@ -53,6 +53,8 @@ const NO_FILES: PendingNativeChatFile[] = []
 
 /** What a chat's composer sends through, which the chat view hands down from its route. */
 export type MobileNativeChatSendProps = Pick<Props, 'onSend' | 'sendFollowUp'>
+
+const FOLDED_MODE_ROW = { display: 'none' } as const
 
 export function MobileNativeChatComposer({
   roomReplies,
@@ -260,6 +262,18 @@ export function MobileNativeChatComposer({
   // Idle and empty, the composer is one pill; focus, a draft, an attachment, or an open picker keeps it whole.
   const collapsed = composerIdle && !focused && !dictationFailed && pickerState[0] == null
   const collapse = useMobileNativeChatComposerCollapse(collapsed)
+  // The mode row reads a staged agent's models as it mounts. Once opened for that agent, folding hides the row, so
+  // opening it again reads nothing; a new agent, chat or connection drops it until the next open.
+  const stagedAgent = sessionOptions?.harnessSwitchContext?.connected
+    ? sessionOptions.harnessSwitch?.pendingSwitch?.agent
+    : undefined
+  const stagedRow = stagedAgent ? `${sendSurfaceId}\n${stagedAgent}` : null
+  const [openedStagedRow, setOpenedStagedRow] = useState<string | null>(null)
+  const showsModeRow = !collapsed || (stagedRow !== null && stagedRow === openedStagedRow)
+  const nextStagedRow = showsModeRow ? stagedRow : null
+  if (openedStagedRow !== nextStagedRow) {
+    setOpenedStagedRow(nextStagedRow)
+  }
   const fieldPlaceholder =
     goal.placeholder ?? placeholder ?? t('chat.composer.askAnything', 'Ask anything')
   const followUp = goal.sendFollowUp(sendFollowUp)
@@ -359,9 +373,9 @@ export function MobileNativeChatComposer({
                   plan={modes.plan}
                   onGoal={modes.onGoal}
                 />
-                {collapsed ? null : (
+                {showsModeRow ? (
                   <MobileNativeChatComposerModeRow
-                    fade={collapse.fade}
+                    fade={collapsed ? FOLDED_MODE_ROW : collapse.fade}
                     {...{ roomReplies, sessionOptions, focused, fieldRef }}
                     title={tuiAgentDisplayName(agent ?? '') ?? undefined}
                     context={modes.context}
@@ -369,7 +383,7 @@ export function MobileNativeChatComposer({
                     picker={pickerState}
                     goalChip={goal.chip}
                   />
-                )}
+                ) : null}
               </MobileNativeChatDictationLeading>
               {editSession ? mic : null}
               {editSession ? (
