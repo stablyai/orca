@@ -1,8 +1,9 @@
 import { BrowserPageEmulation } from '#shared/rpc-contract/browser/browser-params'
 import { BrowserError } from '../../../browser/browser-error'
 import { PageEmulation } from '../../../browser/cdp/commands/browser-page-emulation'
+import { unconfirmedAgentBrowserReply } from '../../../browser/agent-browser/protocol/agent-browser-offline'
 import { agentBrowserSetMediaArguments } from '../../../browser/agent-browser/protocol/agent-browser-set-media-arguments'
-import { attachExternalChromiumPageCdp } from './external-chromium-page-cdp'
+import { attachExternalChromiumPageCdp, PageCdpDisconnected } from './external-chromium-page-cdp'
 import type {
   AgentBrowserTab,
   ExternalChromiumBrowserSession
@@ -51,8 +52,7 @@ export class ExternalChromiumPageEmulation {
       this.agentMedia.delete(tabId)
     }
     if (legacy && (!targetId || this.agentMedia.has(tabId))) {
-      this.agentMedia.set(tabId, targetId ?? owner)
-      return browser.run(legacy.args)
+      return this.setAgentMedia(browser, tab, legacy.args)
     }
     if (override.kind === 'media' && this.agentMedia.has(tabId)) {
       throw new BrowserError(
@@ -66,34 +66,56 @@ export class ExternalChromiumPageEmulation {
         'This browser cannot emulate settings for a single page.'
       )
     }
-    if (!page) {
-      const forget = (): void => {
-        if (this.pages.get(tabId)?.page === page) {
-          this.pages.delete(tabId)
+    try {
+      if (!page) {
+        const forget = (): void => {
+          if (this.pages.get(tabId)?.page === page) {
+            this.pages.delete(tabId)
+          }
         }
-      }
-      let attached
-      try {
-        attached = await attachExternalChromiumPageCdp(browser, browser, tabId, {
+        const attached = await attachExternalChromiumPageCdp(browser, browser, tabId, {
           tab,
           onClose: forget
         })
-      } catch (error) {
-        if (legacy) {
-          const active = (await browser.readTabs()).find((candidate) => candidate.active)
-          if (active?.tabId === tabId && active.targetId === targetId) {
-            this.agentMedia.set(tabId, targetId)
-            return browser.run(legacy.args)
-          }
-        }
-        throw error
+        page = new PageEmulation(attached.send, () => {
+          forget()
+          attached.close()
+        })
+        this.pages.set(tabId, { targetId, page })
       }
-      page = new PageEmulation(attached.send, () => {
-        forget()
-        attached.close()
-      })
-      this.pages.set(tabId, { targetId, page })
+      return await page.set(override)
+    } catch (error) {
+      // A live session may still apply the write or own another override.
+      if (legacy && (!page || error instanceof PageCdpDisconnected)) {
+        const active = (await browser.readTabs()).find((candidate) => candidate.active)
+        if (active?.tabId === tabId && active.targetId === targetId) {
+          return this.setAgentMedia(browser, tab, legacy.args)
+        }
+      }
+      throw error
     }
-    return page.set(override)
+  }
+
+  private async setAgentMedia(
+    browser: ExternalChromiumBrowserSession,
+    tab: AgentBrowserTab,
+    args: string[]
+  ) {
+    let dispatched = false
+    const owner = tab.targetId ?? this.agentMedia.get(tab.tabId)
+    try {
+      const result = await browser.run(args, {
+        onDispatch: () => {
+          dispatched = true
+        }
+      })
+      this.agentMedia.set(tab.tabId, owner)
+      return result
+    } catch (error) {
+      if (dispatched && unconfirmedAgentBrowserReply(error)) {
+        this.agentMedia.set(tab.tabId, owner)
+      }
+      throw error
+    }
   }
 }

@@ -20,6 +20,12 @@ const CdpReply = lazyZodSchema(() =>
 )
 const AttachedSession = lazyZodSchema(() => z.object({ sessionId: z.string() }))
 
+export class PageCdpDisconnected extends BrowserError {
+  constructor() {
+    super('browser_error', 'Browser DevTools connection closed.')
+  }
+}
+
 export type ExternalChromiumPageCdpOptions = {
   timeoutMs?: number
   tab?: AgentBrowserTab
@@ -180,7 +186,7 @@ function openSocket(url: string, deadline: number | undefined): Promise<WebSocke
       }
       settled = true
       clearTimeout(timer)
-      reject(new BrowserError('browser_error', 'Browser DevTools connection closed.'))
+      reject(new PageCdpDisconnected())
     })
   })
 }
@@ -227,9 +233,7 @@ function cdpCaller(
       waiter?.resolve(reply.result)
     }
   })
-  socket.on('close', () =>
-    failAll(new BrowserError('browser_error', 'Browser DevTools connection closed.'))
-  )
+  socket.on('close', () => failAll(new PageCdpDisconnected()))
   const call = (
     method: string,
     params?: Record<string, unknown>,
@@ -238,7 +242,7 @@ function cdpCaller(
     new Promise((resolve, reject) => {
       if (socket.readyState !== WebSocket.OPEN) {
         failed = true
-        reject(new BrowserError('browser_error', 'Browser DevTools connection closed.'))
+        reject(new PageCdpDisconnected())
         return
       }
       let timeoutMs: number
@@ -271,7 +275,9 @@ function cdpCaller(
           const waiter = pending.get(id)
           pending.delete(id)
           waiter?.reject(
-            new BrowserError('browser_error', `Browser DevTools send failed: ${error.message}`)
+            socket.readyState === WebSocket.OPEN
+              ? new BrowserError('browser_error', `Browser DevTools send failed: ${error.message}`)
+              : new PageCdpDisconnected()
           )
         }
       })
