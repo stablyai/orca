@@ -20800,7 +20800,6 @@
               "280ccd2701": "Todos los días a las {{time}}",
               "3f1422adc1": "Días laborables a las {{time}}",
               "cc71e252ba": "Cada {{day}} a las {{time}}",
-              "ba20c92073": "Programación personalizada",
               "086a5a9fe2": "Programación no válida"
             }
           },
@@ -31515,6 +31514,12 @@
     }
   },
   "automations": {
+    "schedule": {
+      "everyMinutes": "Cada {{minutes}} minutos",
+      "everyHours": "Cada {{hours}} horas",
+      "days": "{{days}} a las {{time}}",
+      "monthly": "El día {{day}} de cada mes a las {{time}}"
+    },
     "runFailures": {
       "botProviderErrorNotSaved": "El turno del bot falló, pero esta ejecución no guardó el error del proveedor. El chat original puede contener más detalles.",
       "providerDetail": "Error: {{detail}}",

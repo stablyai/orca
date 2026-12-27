@@ -7207,6 +7207,12 @@
     }
   },
   "automations": {
+    "schedule": {
+      "everyMinutes": "Каждые {{minutes}} мин.",
+      "everyHours": "Каждые {{hours}} ч.",
+      "days": "{{days}} в {{time}}",
+      "monthly": "Каждый месяц {{day}}-го числа в {{time}}"
+    },
     "mobile": {
       "wslBridgeOffline": "Проекты {{distro}}, открытые из Windows, в офлайне. На компьютере перенесите их на хост {{distro}} или удалите из Orca. Если {{distro}} использует WSL 1, сначала преобразуйте его там: {{command}}",
       "wslBridgeOfflineDrive": "Проекты на дисках Windows, открытые через {{distro}}, в офлайне. На компьютере откройте их по пути на диске Windows или удалите из Orca.",
@@ -7495,7 +7501,6 @@
           "schedule": {
             "label": {
               "086a5a9fe2": "Некорректное расписание",
-              "ba20c92073": "Своё расписание",
               "a95afb7483": "Каждый час в :{{minute}}",
               "280ccd2701": "Ежедневно в {{time}}",
               "3f1422adc1": "По будням в {{time}}",

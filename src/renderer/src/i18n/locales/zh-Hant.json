@@ -21622,7 +21622,6 @@
           "schedule": {
             "label": {
               "086a5a9fe2": "排程無效",
-              "ba20c92073": "自訂排程",
               "a95afb7483": "每小時 :{{minute}}",
               "280ccd2701": "每日 {{time}}",
               "3f1422adc1": "工作日 {{time}}",
@@ -30874,6 +30873,12 @@
     }
   },
   "automations": {
+    "schedule": {
+      "everyMinutes": "每 {{minutes}} 分鐘",
+      "everyHours": "每 {{hours}} 小時",
+      "days": "{{days}} {{time}}",
+      "monthly": "每月 {{day}} 日 {{time}}"
+    },
     "externalManagers": {
       "onThisComputer": "這部電腦上的 {{providerLabel}}",
       "cliNotOnPath": "找到 {{providerLabel}} 工作，但 PATH 中找不到 {{provider}} CLI。"

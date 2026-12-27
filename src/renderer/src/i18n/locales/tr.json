@@ -21623,7 +21623,6 @@
           "schedule": {
             "label": {
               "086a5a9fe2": "Geçersiz zamanlama",
-              "ba20c92073": "Özel zamanlama",
               "a95afb7483": "Saat başı :{{minute}}'de",
               "280ccd2701": "Her gün {{time}}'de",
               "3f1422adc1": "Hafta içi {{time}}'de",
@@ -30777,6 +30776,12 @@
     }
   },
   "automations": {
+    "schedule": {
+      "everyMinutes": "Her {{minutes}} dakikada bir",
+      "everyHours": "Her {{hours}} saatte bir",
+      "days": "{{days}} {{time}}",
+      "monthly": "Her ayın {{day}}. günü {{time}}"
+    },
     "runFailures": {
       "botProviderErrorNotSaved": "Botun turu başarısız oldu ancak bu çalıştırmada sağlayıcının hatası kaydedilmedi. Asıl sohbette daha fazla ayrıntı olabilir.",
       "providerDetail": "Hata: {{detail}}",

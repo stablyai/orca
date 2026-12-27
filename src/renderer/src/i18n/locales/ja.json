@@ -20480,7 +20480,6 @@
               "280ccd2701": "毎日 {{time}}",
               "3f1422adc1": "平日 {{time}}",
               "cc71e252ba": "毎週{{day}} {{time}}",
-              "ba20c92073": "カスタムスケジュール",
               "086a5a9fe2": "無効なスケジュール"
             }
           },
@@ -30905,6 +30904,12 @@
     }
   },
   "automations": {
+    "schedule": {
+      "everyMinutes": "{{minutes}} 分ごと",
+      "everyHours": "{{hours}} 時間ごと",
+      "days": "{{days}} {{time}}",
+      "monthly": "毎月 {{day}} 日 {{time}}"
+    },
     "runFailures": {
       "botProviderErrorNotSaved": "ボットのターンは失敗しましたが、この実行ではプロバイダーのエラーが保存されませんでした。元のチャットに詳細が残っている可能性があります。",
       "providerDetail": "エラー: {{detail}}",

@@ -21441,7 +21441,6 @@
           "schedule": {
             "label": {
               "086a5a9fe2": "Planification invalide",
-              "ba20c92073": "Planification personnalisée",
               "a95afb7483": "Toutes les heures à :{{minute}}",
               "280ccd2701": "Chaque jour à {{time}}",
               "3f1422adc1": "En semaine à {{time}}",
@@ -31515,6 +31514,12 @@
     }
   },
   "automations": {
+    "schedule": {
+      "everyMinutes": "Toutes les {{minutes}} minutes",
+      "everyHours": "Toutes les {{hours}} heures",
+      "days": "{{days}} à {{time}}",
+      "monthly": "Le {{day}} de chaque mois à {{time}}"
+    },
     "runFailures": {
       "botProviderErrorNotSaved": "Le tour du bot a échoué, mais cette exécution n’a pas enregistré l’erreur du fournisseur. Le Chat d’origine peut contenir plus de détails.",
       "providerDetail": "Erreur : {{detail}}",

@@ -21637,7 +21637,6 @@
           "schedule": {
             "label": {
               "086a5a9fe2": "Invalid schedule",
-              "ba20c92073": "Custom schedule",
               "a95afb7483": "Hourly at :{{minute}}",
               "280ccd2701": "Daily at {{time}}",
               "3f1422adc1": "Weekdays at {{time}}",
@@ -30963,6 +30962,12 @@
     "surfaceTerminal": "Terminal"
   },
   "automations": {
+    "schedule": {
+      "everyMinutes": "Every {{minutes}} minutes",
+      "everyHours": "Every {{hours}} hours",
+      "days": "{{days}} at {{time}}",
+      "monthly": "Monthly on day {{day}} at {{time}}"
+    },
     "externalManagers": {
       "onThisComputer": "{{providerLabel}} on this computer",
       "cliNotOnPath": "{{providerLabel}} jobs were found, but the {{provider}} CLI is not on PATH."

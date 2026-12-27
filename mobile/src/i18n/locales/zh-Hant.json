@@ -6873,6 +6873,12 @@
     }
   },
   "automations": {
+    "schedule": {
+      "everyMinutes": "每 {{minutes}} 分鐘",
+      "everyHours": "每 {{hours}} 小時",
+      "days": "{{days}} {{time}}",
+      "monthly": "每月 {{day}} 日 {{time}}"
+    },
     "mobile": {
       "wslBridgeOffline": "從 Windows 開啟的 {{distro}} 專案已離線。請在電腦上將它們移到 {{distro}} 主機，或從 Orca 中移除。如果 {{distro}} 使用 WSL 1，請先在電腦上轉換：{{command}}",
       "wslBridgeOfflineDrive": "透過 {{distro}} 開啟的 Windows 磁碟機專案已離線。請在電腦上以其 Windows 磁碟機路徑開啟，或從 Orca 中移除。",
@@ -7157,7 +7163,6 @@
           "schedule": {
             "label": {
               "086a5a9fe2": "排程無效",
-              "ba20c92073": "自訂排程",
               "a95afb7483": "每小時 :{{minute}}",
               "280ccd2701": "每日 {{time}}",
               "3f1422adc1": "工作日 {{time}}",

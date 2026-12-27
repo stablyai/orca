@@ -6877,6 +6877,12 @@
     }
   },
   "automations": {
+    "schedule": {
+      "everyMinutes": "Her {{minutes}} dakikada bir",
+      "everyHours": "Her {{hours}} saatte bir",
+      "days": "{{days}} {{time}}",
+      "monthly": "Her ayın {{day}}. günü {{time}}"
+    },
     "mobile": {
       "wslBridgeOffline": "{{distro}} içinde Windows'tan açılan projeler çevrimdışı. Bilgisayarınızda bunları {{distro}} ana bilgisayarına taşıyın veya Orca'dan kaldırın. {{distro}} WSL 1 kullanıyorsa önce onu bilgisayarınızda dönüştürün: {{command}}",
       "wslBridgeOfflineDrive": "{{distro}} üzerinden açılan Windows sürücüsü projeleri çevrimdışı. Bilgisayarınızda bunları Windows sürücü yolundan açın veya Orca'dan kaldırın.",
@@ -7161,7 +7167,6 @@
           "schedule": {
             "label": {
               "086a5a9fe2": "Geçersiz zamanlama",
-              "ba20c92073": "Özel zamanlama",
               "a95afb7483": "Saat başı :{{minute}}'de",
               "280ccd2701": "Her gün {{time}}'de",
               "3f1422adc1": "Hafta içi {{time}}'de",

@@ -20484,7 +20484,6 @@
               "280ccd2701": "매일 {{time}}",
               "3f1422adc1": "평일 {{time}}",
               "cc71e252ba": "매주 {{day}} {{time}}",
-              "ba20c92073": "사용자 지정 일정",
               "086a5a9fe2": "잘못된 일정"
             }
           },
@@ -30924,6 +30923,12 @@
     }
   },
   "automations": {
+    "schedule": {
+      "everyMinutes": "{{minutes}}분마다",
+      "everyHours": "{{hours}}시간마다",
+      "days": "{{days}} {{time}}",
+      "monthly": "매월 {{day}}일 {{time}}"
+    },
     "runFailures": {
       "botProviderErrorNotSaved": "봇의 턴이 실패했지만 이번 실행에는 공급자의 오류가 저장되지 않았습니다. 원래 채팅에 더 자세한 내용이 있을 수 있습니다.",
       "providerDetail": "오류: {{detail}}",

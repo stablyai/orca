@@ -21623,7 +21623,6 @@
           "schedule": {
             "label": {
               "086a5a9fe2": "Ungültiger Zeitplan",
-              "ba20c92073": "Benutzerdefinierter Zeitplan",
               "a95afb7483": "Stündlich um :{{minute}}",
               "280ccd2701": "Täglich um {{time}}",
               "3f1422adc1": "Montags bis freitags um {{time}}",
@@ -30885,6 +30884,12 @@
     }
   },
   "automations": {
+    "schedule": {
+      "everyMinutes": "Alle {{minutes}} Minuten",
+      "everyHours": "Alle {{hours}} Stunden",
+      "days": "{{days}} um {{time}}",
+      "monthly": "Monatlich am {{day}}. um {{time}}"
+    },
     "runFailures": {
       "botProviderErrorNotSaved": "Der Durchgang des Bots ist fehlgeschlagen, aber diese Ausführung hat den Fehler des Anbieters nicht gespeichert. Der ursprüngliche Chat enthält möglicherweise weitere Details.",
       "providerDetail": "Fehler: {{detail}}",

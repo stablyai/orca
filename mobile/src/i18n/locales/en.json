@@ -9593,6 +9593,12 @@
     }
   },
   "automations": {
+    "schedule": {
+      "everyMinutes": "Every {{minutes}} minutes",
+      "everyHours": "Every {{hours}} hours",
+      "days": "{{days}} {{time}}",
+      "monthly": "Monthly on day {{day}}, {{time}}"
+    },
     "mobile": {
       "wslBridgeOffline": "Projects in {{distro}} opened from Windows are offline. On your computer, move them to the {{distro}} host, or remove them from Orca. If {{distro}} uses WSL 1, convert it there first: {{command}}",
       "wslBridgeOfflineDrive": "Windows-drive projects opened through {{distro}} are offline. On your computer, open them at their Windows drive path, or remove them from Orca.",
@@ -9877,7 +9883,6 @@
           "schedule": {
             "label": {
               "086a5a9fe2": "Invalid schedule",
-              "ba20c92073": "Custom schedule",
               "a95afb7483": "Hourly at :{{minute}}",
               "280ccd2701": "Daily {{time}}",
               "3f1422adc1": "Weekdays {{time}}",
