@@ -10,6 +10,8 @@ import { callStructuredAgentSession } from '@/runtime/native-chat/requests/struc
 import { runtimeEnvironmentSupportsCapability } from '@/runtime/rpc/compatibility/runtime-capability-proof'
 import { selectExecutionHostDisplayLabel } from '@/runtime/hosts/display/execution-host-display-label'
 import { useAppStore } from '@/store'
+import { useRuntimeHostStatusSelector } from '@/store/slices/runtime-status/views/use-runtime-status-view'
+import { lastVerifiedRuntimeStatus } from '#shared/remote-runtime/host-status/runtime-host-status'
 import {
   parseRoutableExecutionHostId,
   type ExecutionHostId
@@ -26,6 +28,16 @@ export type OrcaChatMoveTarget = {
   sessionId: string
   /** The pairing that listed the chat (Session History's row). */
   pairingRevision?: number
+}
+
+/** False once a paired host's verified status lacks move, so its rows don't offer it. */
+export function useOrcaChatMoveHostSupported(hostId: ExecutionHostId): boolean {
+  const host = parseRoutableExecutionHostId(hostId)
+  const environmentId = host?.kind === 'runtime' ? host.environmentId : null
+  return useRuntimeHostStatusSelector(environmentId, (entry) => {
+    const capabilities = environmentId ? lastVerifiedRuntimeStatus(entry)?.capabilities : null
+    return capabilities ? capabilities.includes(AGENT_SESSION_MOVE_RUNTIME_CAPABILITY) : true
+  })
 }
 
 /** Moves the chat into `workspaceId` on its host and says how it went. True once moved. */

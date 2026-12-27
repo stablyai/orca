@@ -40,6 +40,7 @@ import { AiVaultSearchEvidence } from '../search/AiVaultSearchEvidence'
 import { useAiVaultSessionDisplayTitle } from './use-ai-vault-session-display-title'
 import { ForkMarkedName } from '@/components/native-chat/fork/ForkMarkedName'
 import type { AiVaultOriginalPaneTarget } from '../session-actions/ai-vault-original-pane'
+import { useOrcaChatMoveHostSupported } from '@/lib/agent-session/chat-move/orca-chat-move'
 
 export function VaultSessionRow({
   session,
@@ -144,8 +145,11 @@ export function VaultSessionRow({
   const [moveOpen, setMoveOpen] = useState(false)
   // A group room's chats carry the room's messages where they are, so they don't move; only
   // Claude and Codex resume by id from another folder.
+  // A paired host that predates move would only answer with an update notice.
+  const moveHostSupported = useOrcaChatMoveHostSupported(session.executionHostId)
   const movableChat =
     session.structuredSession &&
+    moveHostSupported &&
     (session.agent === 'claude' || session.agent === 'codex') &&
     !isBotGroupMemberSession(session.structuredSession.sessionId)
       ? session.structuredSession
