@@ -1,5 +1,6 @@
 import { mkdir, symlink, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
+import { WRITER_LOCKS } from '../../../codex/history/shared-store/codex-thread-writer-locks'
 import type { GlobalSettings } from '#shared/settings/global-settings-types'
 import {
   noCodexResumeLaunch,
@@ -50,7 +51,7 @@ export function codexSpawnDeps(settings: GlobalSettings, homeA: string, homeB: s
 }
 
 /** Codex homes A and B share one sessions dir; the pane runs a thread from A while B is selected. */
-export async function codexAccountHomes(dataDir: string, repoPath: string) {
+export async function codexAccountHomes(dataDir: string, repoPath: string, move: boolean) {
   const sharedSessions = join(dataDir, 'shared-sessions')
   const homeA = join(dataDir, 'codex-account-a')
   const homeB = join(dataDir, 'codex-account-b')
@@ -65,6 +66,14 @@ export async function codexAccountHomes(dataDir: string, repoPath: string) {
     join(sharedSessions, '2026', '12', '16', rolloutName),
     `${JSON.stringify({ type: 'session_meta', payload: { id: THREAD_ID, cwd: repoPath } })}\n`
   )
+  if (move) {
+    const locks = join(dataDir, 'shared-locks')
+    await Promise.all([
+      mkdir(locks, { recursive: true }),
+      mkdir(join(dataDir, 'home', '.codex'), { recursive: true })
+    ])
+    await Promise.all([homeA, homeB].map((h) => symlink(locks, join(h, WRITER_LOCKS), linkType)))
+  }
   return { homeA, homeB, rolloutPathA: join(homeA, 'sessions', '2026', '12', '16', rolloutName) }
 }
 

@@ -4,7 +4,7 @@ import { localProvider, setLocalPtyProvider } from '../../../providers/pty/regis
 import { shutdownProviderAndDetectExit } from '../../../ipc/pty/provider/shutdown-detect'
 import { installPtyRuntimeController } from '../../../ipc/pty/runtime/controller'
 import { applyCommandToSession } from '../../../persistence/terminal-topology/pane-admission/terminal-pane-admission'
-import { mkdir, mkdtemp, rename, rm, symlink } from 'node:fs/promises'
+import { mkdir, mkdtemp, rename, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { basename, join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
@@ -173,19 +173,8 @@ async function runningCodexPane(
   await mkdir(repoPath, { recursive: true })
   const folder = storeFolderWorkspace({ id: 'ws', projectGroupId: 'group', folderPath: repoPath })
   const worktreeId = 'folder:ws'
-  const { homeA, homeB, rolloutPathA } = await codexAccountHomes(dataDir, repoPath)
   const move = options?.move
-  if (move) {
-    const locks = join(dataDir, 'shared-locks')
-    const link = realPlatform === 'win32' ? 'junction' : 'dir'
-    await Promise.all([
-      mkdir(locks, { recursive: true }),
-      mkdir(join(dataDir, 'home', '.codex'), { recursive: true })
-    ])
-    await Promise.all(
-      [homeA, homeB].map((h) => symlink(locks, join(h, writerLocks.WRITER_LOCKS), link))
-    )
-  }
+  const { homeA, homeB, rolloutPathA } = await codexAccountHomes(dataDir, repoPath, Boolean(move))
   const settings: GlobalSettings = {
     ...getDefaultSettings(dataDir),
     automaticAccountSwitching: move?.automaticAccountSwitching ?? false,
@@ -468,10 +457,14 @@ describe('main restarting a Codex pane after a manual account switch', () => {
     Object.defineProperty(process, 'platform', { configurable: true, value: p })
     return env
   }
-  const expectMoved = async (env: Awaited<ReturnType<typeof switchingPane>>, home = env.homeB) => {
+  const expectMoved = async (
+    env: Awaited<ReturnType<typeof switchingPane>>,
+    home = env.homeB,
+    keptOldAccount?: true
+  ) => {
     expect(await env.applyRestart()).toMatchObject({
       ok: true,
-      result: { ptyId: 'pty-new', keptOldAccount: undefined }
+      result: { ptyId: 'pty-new', keptOldAccount }
     })
     expect([env.stoppedAndWaited, env.killed, env.launches()]).toEqual([[OLD_PTY], [], 1])
     expect(env.spawned).toMatchObject({ codexHome: home, afterOldExit: true })
@@ -554,16 +547,21 @@ describe('main restarting a Codex pane after a manual account switch', () => {
       await expectMoved(env, home)
       expect(env.accountAtStop()).toBe(target === 'A' ? 'acc-a' : 'acc-c')
     })
-    posix(`uses the latest selection after exit without a saved path (${p})`, async () => {
+    posix.each(['pathless', 'recovery'])(`selects A during stop (%s, ${p})`, async (mode) => {
       const env = await startOn(p, true)
-      delete env.saved().providerSession.transcriptPath
+      if (mode === 'pathless') {
+        delete env.saved().providerSession.transcriptPath
+      }
       const controller = env.runtime.parts.ptyHost.ptyController!
       const stop = controller.stopAndWait!
       controller.stopAndWait = async (id) => {
         env.selectA()
+        if (mode === 'recovery') {
+          env.settings.accountCooldowns = { codex: { 'acc-b': Date.now() + 60000 } }
+        }
         return stop(id)
       }
-      await expectMoved(env, env.homeA)
+      await expectMoved(env, env.homeA, mode === 'recovery' ? true : undefined)
     })
     posix(`returns readable code and starts no second Codex on failed start (${p})`, async () => {
       const env = await startOn(p, false)
