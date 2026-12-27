@@ -2,14 +2,11 @@
 import type { Bot } from '../../../../../../shared/bot-types'
 import type { BotItem } from '../../../../../../shared/bots/items/bot-items'
 import type { BotNeedView } from '../../needs-you/use-bot-now'
-import { botSidebarEntryKey } from '../../hosts/bot-sidebar-entry-keys'
 
 /** A group's members' items in one list: each row acts on its own bot and shows its face. */
 export type BotItemsListMembers = {
   /** Where the list keeps its folds. */
   foldKey: string
-  /** Where it remembers how far its groups are open: its sidebar entry's key. */
-  pagingKey: string
   botOf: (item: BotItem) => Bot
   /** Each bot's seen mark, for its rows' dots. */
   seenOf: (item: BotItem) => string
@@ -42,7 +39,6 @@ export function listOwner(
   }
   return {
     foldKey: bot.id,
-    pagingKey: botSidebarEntryKey(bot),
     botOf: () => bot,
     seenOf: () => seenEventId,
     needBot: bot,

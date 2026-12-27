@@ -71,6 +71,7 @@ import { BotItemPane } from '../items/BotItemPane'
 import { hasPendingBotItemOpenRequest, useBotItemOpenRequest } from '../items/opening/bot-item-open'
 import { botItemWalkReturnRow } from '../../../../../shared/bots/items/bot-item-walk'
 import { useBotItems } from '../items/list/use-bot-items'
+import { botItemsListKey } from '../items/list/bot-item-group-paging-memory'
 import { useBotItemsFilter } from '../items/list/use-bot-items-filter'
 import { useBotItemsHeldView } from '../items/list/use-bot-items-held-view'
 import { useBotItemsSeenMark, useMarkBotItemsOpened } from '../items/list/use-bot-items-seen-mark'
@@ -384,6 +385,8 @@ function BotActivityTab({
         <BotItemsSection
           bot={bot}
           list={isHeld ? { ...list, loadMoreClosed: null } : list}
+          listKey={botItemsListKey(bot, botItemsWhoseOfPick(shownPick, bot), filter)}
+          asksRead={activityRead.read !== null}
           seenEventId={seenAtOpen}
           filter={filter}
           onFilter={setFilter}

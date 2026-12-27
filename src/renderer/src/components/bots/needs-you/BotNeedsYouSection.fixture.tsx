@@ -17,7 +17,7 @@ import { BotNeedsYouSection } from './BotNeedsYouSection'
 import type { BotNeedView } from './use-bot-now'
 
 const now = Date.now()
-const PAGING = { shown: 5, showMore: () => {}, resetPreview: () => {} }
+const PAGING = { shown: 5, showMore: async () => {}, resetPreview: () => {} }
 const min = 60_000
 
 function approval(id: string, title: string, tool?: [string, string]): BotWorkerRow {

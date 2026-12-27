@@ -53,6 +53,10 @@ type BotItemsListProps = {
   /** The bot whose items these are, or a group's members. */
   bot: Bot | BotItemsListMembers
   groups: BotItemGroups
+  /** `botItemsListKey`: another list starts its groups over, each as far open as it was left. */
+  listKey?: string
+  /** The groups and asks are read, not still loading. */
+  ready?: boolean
   /** One bot's seen mark; a group's list reads its members'. */
   seenEventId: string
   /** Closed items on the host, past what is loaded; Show more reads them. */
@@ -181,7 +185,7 @@ export function BotItemsList(props: BotItemsListProps): React.JSX.Element {
     >
       {BOT_ITEM_GROUP_IDS.map((id) => (
         <BotItemGroup
-          key={id}
+          key={`${props.listKey}\n${id}`}
           id={id}
           {...props}
           owner={owner}
@@ -222,6 +226,8 @@ function BotItemGroup({
   allClear,
   owner,
   groups,
+  listKey = '',
+  ready = true,
   closedTotal,
   onMoreClosed,
   now,
@@ -271,11 +277,12 @@ function BotItemGroup({
   const activeAsks = searching ? NO_ASKS : asks
   const askRows = needsYou ? activeAsks.needs.length + activeAsks.stoppedForSignIn.length : 0
   const paging = useBotItemGroupPaging({
-    panelKey: owner.pagingKey,
-    id,
-    revealTo: focusIndex < 0 ? 0 : askRows + focusIndex + 1,
+    memoryKey: `${listKey}\n${id}`,
+    // A search lists every match; where one is says nothing of the group's own rows.
+    revealTo: searching || focusIndex < 0 ? 0 : askRows + focusIndex + 1,
     loaded: askRows + items.length,
     total: askRows + total,
+    settled: ready && !offline && !searching,
     onReadMore: !searching && closed ? onMoreClosed : null,
     folded: !savedOpen
   })
@@ -405,9 +412,10 @@ function BotItemGroup({
           />
           {!searching ? (
             <BotItemGroupPaging
+              name={botItemGroupName(id, t)}
               more={total - listed}
               moreReady={paging.moreReady}
-              onMore={() => paging.showMore()}
+              onMore={() => void paging.showMore()}
               onFewer={
                 listed > shownRowCount(total, BOT_ITEM_GROUP_ROWS) ? paging.resetPreview : null
               }

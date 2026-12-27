@@ -43,7 +43,7 @@ import { loadedBotItemWalkList, useBotItemWalk } from '../items/use-bot-item-wal
 import { useGroupOpenItemOwner } from '../items/bot-item-cold-restore'
 import { useBotItemBackFocus } from '../items/use-bot-item-back-focus'
 import { useBotGroupItems } from './use-bot-group-items'
-import { botSidebarEntryKey } from '../hosts/bot-sidebar-entry-keys'
+import { botItemsListKey } from '../items/list/bot-item-group-paging-memory'
 import { useBotGroupItemsScope } from './use-bot-group-items-scope'
 import type { BotNeedView } from '../needs-you/use-bot-now'
 import { useRightSidebarGutterResize } from '@/components/right-sidebar/layout/right-sidebar-gutter-resize'
@@ -379,7 +379,6 @@ export function BotGroupItemsPanel({ group }: { group: BotGroup }): React.JSX.El
               }
               bot={{
                 foldKey: walkKey,
-                pagingKey: botSidebarEntryKey(group),
                 botOf: merged.botOf,
                 seenOf: merged.seenOf,
                 needBot: merged.needBot,
@@ -387,6 +386,8 @@ export function BotGroupItemsPanel({ group }: { group: BotGroup }): React.JSX.El
                 placed
               }}
               groups={merged.list.groups}
+              listKey={botItemsListKey(group, shownScope, shownFilter)}
+              ready={merged.ready}
               seenEventId=""
               closedTotal={merged.list.closedTotal}
               onMoreClosed={isHeld ? null : merged.list.loadMoreClosed}

@@ -334,9 +334,10 @@ export function BotNeedsYouSection({
         </div>
       </NeedsYouRowCommit>
       <BotItemGroupPaging
+        name={botItemGroupName('needs_you', t)}
         more={fold.hidden}
         moreReady
-        onMore={() => paging.showMore(fold.visible.length)}
+        onMore={() => void paging.showMore(fold.visible.length)}
         onFewer={fold.stepped ? paging.resetPreview : null}
       />
     </div>

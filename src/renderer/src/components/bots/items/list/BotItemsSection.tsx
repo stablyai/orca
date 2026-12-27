@@ -34,6 +34,8 @@ const NO_GROUPS: BotItemGroups = {
 export function BotItemsSection({
   bot,
   list,
+  listKey,
+  asksRead,
   seenEventId,
   filter,
   onFilter,
@@ -51,6 +53,9 @@ export function BotItemsSection({
 }: {
   bot: Bot
   list: BotItemsShownList
+  listKey: string
+  /** Orca's asks are read, so Needs you's count is whole. */
+  asksRead: boolean
   /** Null until the first read says where the seen mark was. */
   seenEventId: string | null
   filter: BotItemFilter
@@ -176,6 +181,8 @@ export function BotItemsSection({
         allClear={allClear ? <BotItemsAllClear /> : null}
         bot={bot}
         groups={groups}
+        listKey={listKey}
+        ready={read !== null && asksRead}
         seenEventId={seenEventId ?? ''}
         closedTotal={list.closedTotal}
         onMoreClosed={list.loadMoreClosed}
