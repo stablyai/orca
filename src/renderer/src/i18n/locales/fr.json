@@ -18119,7 +18119,6 @@
             "agentSessionQueued": "Session {{value0}} en file d'attente",
             "sessionHistory": "Historique des sessions d'agent",
             "agents": "Agents",
-            "resumePastSessions": "Reprendre les sessions passées",
             "refreshSessionHistory": "Actualiser l'historique des sessions",
             "searchSessions": "Rechercher des sessions",
             "clearSearch": "Effacer la recherche",
@@ -18188,11 +18187,6 @@
             "daysAgo": "il y a {{value0}} j",
             "monthsAgo": "il y a {{value0}} mois",
             "yearsAgo": "il y a {{value0}} an(s)",
-            "userRole": "Vous",
-            "agentRole": "Agent",
-            "toolRole": "Outil",
-            "systemRole": "Système",
-            "sessionRole": "Session",
             "worktree": "Worktree",
             "prompt": "Prompt",
             "firstPrompt": "Premier prompt",
@@ -18220,7 +18214,6 @@
           },
           "AiVaultSessionRow": {
             "noPreviewAvailable": "Aucun aperçu de conversation disponible",
-            "recoverableBadge": "Non enregistré",
             "dragToResume": "Glissez pour reprendre dans un nouvel onglet",
             "resumeInNewTab": "Reprendre dans un nouvel onglet",
             "toggleSessionDetails": "Détails de la session {{value0}}",
@@ -18231,7 +18224,6 @@
             "revealArtifactsFolder": "Révéler le dossier des artefacts",
             "copySessionId": "Copier l'ID de session",
             "copyLogPath": "Copier le chemin du log",
-            "messageCount": "{{value0}} msg",
             "hideDetails": "Masquer les détails",
             "showDetails": "Afficher les détails",
             "moreSessionActions": "Autres actions de session",
@@ -18243,8 +18235,6 @@
             "sessionRole": "Session",
             "jumpToOriginalPane": "Aller au volet d'origine",
             "jumpToWorktree": "Aller au worktree",
-            "subagentCountSingular": "1 sous-agent",
-            "subagentCountPlural": "{{value0}} sous-agents",
             "delete": "Supprimer",
             "deleteReasonNonLocalHost": "Seules les sessions de cet appareil peuvent être supprimées.",
             "deleteReasonHostUpdateRequired": "Mettez à jour {{value0}} pour supprimer ses sessions depuis ici.",
@@ -18305,7 +18295,6 @@
           },
           "AiVaultSessionSubagents": {
             "subagentsCount": "Sous-agents ({{value0}})",
-            "messageCount": "{{value0}} msg",
             "viewLog": "Afficher le log"
           },
           "aiVaultSessionLogOpen": {
@@ -27958,16 +27947,6 @@
     "threadsSplit": {
       "resize": "Redimensionner la section des fils"
     },
-    "hoverCard": {
-      "pullRequest": "Pull request {{reference}}",
-      "mergeRequest": "Merge request {{reference}}",
-      "issue": "Issue {{reference}}",
-      "startedByAutomation": "Lancé par une automatisation",
-      "startedBy": "Lancé par {{name}}",
-      "madeWithCli": "Créé avec la CLI Orca",
-      "stopPort": "Arrêter",
-      "stopNamedPort": "Arrêter {{name}}"
-    },
     "workspaceDelete": {
       "startFailed": "Impossible de lancer la suppression",
       "startFailedDetail": "Rien n'a été supprimé. Réessayez."
@@ -28442,7 +28421,6 @@
   "sessionSearch": {
     "panel": {
       "loadMore": "Charger plus de matchs",
-      "indexedHistory": "Historique indexé",
       "hostsSkipped": "Non recherché : {{value0}}",
       "sortRelevance": "Le plus pertinent",
       "sortNewest": "Le plus récent",
@@ -28545,6 +28523,9 @@
     }
   },
   "aiVault": {
+    "messageCount_many": "{{count}} messages",
+    "messageCount_one": "{{count}} message",
+    "messageCount_other": "{{count}} messages",
     "subagents": {
       "loading": "Chargement des sous-agents…",
       "loadError": "Impossible de charger tous les sous-agents.",
@@ -32180,6 +32161,7 @@
       "hideBotWorkspaces": "Masquer les espaces de travail des bots",
       "hideBotWorkspacesAria": "Lister les espaces de travail d’un bot, créés ou repris, uniquement sous le bot et non dans leur projet",
       "madeBy": "Créé par {{name}}",
+      "botHeader": "Bot",
       "moveToProject": "Déplacer vers le projet",
       "heading": "Espaces de travail · {{total}}"
     },

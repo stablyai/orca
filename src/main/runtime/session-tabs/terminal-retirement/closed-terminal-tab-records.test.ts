@@ -35,7 +35,10 @@ async function setupPublishedTab(count = 2) {
 // #40683: these closes used to publish a frame with no evidence, which clients read as a possible blip.
 it('records a tab closed from a phone on the frame that drops it, and keeps the record', async () => {
   const { runtime, list, tabId, recordOf } = await setupPublishedTab()
-  await runtime.closeMobileSessionTab(SELECTOR, tabId, { reason: 'user', person: 'owner' })
+  await runtime.parts.tabClose.closeMobileSessionTab(SELECTOR, tabId, {
+    reason: 'user',
+    person: 'owner'
+  })
 
   const closed = await list()
   expect(closed.tabs).toHaveLength(1)
@@ -57,7 +60,10 @@ it.each([
   'replays a saved $saved close after a host restart as $sent',
   async ({ saved, sent }) => {
     const { runtime, list, tabId, recordOf } = await setupPublishedTab()
-    await runtime.closeMobileSessionTab(SELECTOR, tabId, { reason: 'user', person: 'owner' })
+    await runtime.parts.tabClose.closeMobileSessionTab(SELECTOR, tabId, {
+      reason: 'user',
+      person: 'owner'
+    })
     const session = runtime.parts.sessions.getWorkspaceSessionForWorktree(WORKTREE_ID)
     const tombstone = session?.closedTerminalTabTombstonesByTabId?.[tabId]
     if (!session || !tombstone) {
@@ -101,7 +107,7 @@ const closers = {
       recordClose: reason
     }),
   'renderer intent': (runtime: Runtime, tabId: string, reason: 'user' | 'cleanup') =>
-    runtime.closeTerminalSurfaceFromRenderer({
+    runtime.parts.tabClose.closeTerminalSurfaceFromRenderer({
       worktreeId: WORKTREE_ID,
       target: { kind: 'tab', tabId },
       reason
@@ -144,7 +150,10 @@ it.each([
 
 it('keeps a user close when the exit is recorded after it', async () => {
   const { runtime, list, tabId, ptyId, recordOf } = await setupPublishedTab()
-  await runtime.closeMobileSessionTab(SELECTOR, tabId, { reason: 'user', person: 'owner' })
+  await runtime.parts.tabClose.closeMobileSessionTab(SELECTOR, tabId, {
+    reason: 'user',
+    person: 'owner'
+  })
   await runtime.onPtyExit(ptyId, 0)
   await closers['layout command'](runtime, tabId, 'pty-exit')
 
@@ -163,7 +172,10 @@ it.each([
   const { runtime, terminals } = await setupTerminals(2)
   const list = () => runtime.listMobileSessionTabs(SELECTOR)
   const close = (tabId: string) =>
-    runtime.closeMobileSessionTab(SELECTOR, tabId, { reason: 'user', person: 'owner' })
+    runtime.parts.tabClose.closeMobileSessionTab(SELECTOR, tabId, {
+      reason: 'user',
+      person: 'owner'
+    })
   await close(terminals[0]!.tabId!)
   const [last] = (await list()).tabs
   if (last?.type !== 'terminal' || !last.ptyId) {
@@ -178,7 +190,7 @@ it.each([
 
 it('does not take an older saved close for the reason a list is empty after a host restart', async () => {
   const { runtime, terminals } = await setupTerminals(2)
-  await runtime.closeMobileSessionTab(SELECTOR, terminals[0]!.tabId!, {
+  await runtime.parts.tabClose.closeMobileSessionTab(SELECTOR, terminals[0]!.tabId!, {
     reason: 'user',
     person: 'owner'
   })

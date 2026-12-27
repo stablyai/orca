@@ -17461,7 +17461,6 @@
             "openWorkspaceBeforeResuming": "Abre un espacio de trabajo antes de reanudar una sesión.",
             "agentSessionQueued": "Sesión de {{value0}} en cola",
             "sessionHistory": "Historial de sesiones de agentes",
-            "resumePastSessions": "Reanudar sesiones anteriores",
             "refreshSessionHistory": "Actualizar historial de sesiones",
             "searchSessions": "Buscar sesiones",
             "clearSearch": "Limpiar búsqueda",
@@ -17528,11 +17527,6 @@
             "yearsAgo": "hace {{value0}}a",
             "latestTurns": "Últimos turnos",
             "noPreviewAvailable": "No hay vista previa de conversación disponible",
-            "userRole": "Tú",
-            "agentRole": "Agente",
-            "toolRole": "Herramienta",
-            "systemRole": "Sistema",
-            "sessionRole": "Sesión",
             "worktree": "Worktree",
             "conversationNotSaved": "Conversación no guardada",
             "recoverableEmptyOpenLogHint": "Abre el registro para recuperarlos.",
@@ -17570,7 +17564,6 @@
             "revealArtifactsFolder": "Mostrar carpeta de artefactos",
             "copySessionId": "Copiar ID de sesión",
             "copyLogPath": "Copiar ruta de registro",
-            "messageCount": "{{value0}} mens.",
             "toggleSessionDetails": "Detalles de sesión de {{value0}}",
             "hideDetails": "Ocultar detalles",
             "showDetails": "Mostrar detalles",
@@ -17585,9 +17578,6 @@
             "sessionRole": "Sesión",
             "jumpToOriginalPane": "Saltar al panel original",
             "jumpToWorktree": "Saltar al worktree",
-            "recoverableBadge": "No guardada",
-            "subagentCountSingular": "1 subagente",
-            "subagentCountPlural": "{{value0}} subagentes",
             "delete": "Eliminar",
             "deleteReasonNonLocalHost": "Solo se pueden eliminar las sesiones de este dispositivo.",
             "deleteReasonHostUpdateRequired": "Actualiza {{value0}} para eliminar sus sesiones desde aquí.",
@@ -17648,7 +17638,6 @@
           },
           "AiVaultSessionSubagents": {
             "subagentsCount": "Subagentes ({{value0}})",
-            "messageCount": "{{value0}} msgs",
             "viewLog": "Ver registro"
           },
           "aiVaultSessionLogOpen": {
@@ -28555,16 +28544,6 @@
     "threadsSplit": {
       "resize": "Ajustar la altura de la sección de hilos"
     },
-    "hoverCard": {
-      "pullRequest": "Pull request {{reference}}",
-      "mergeRequest": "Merge request {{reference}}",
-      "issue": "Issue {{reference}}",
-      "startedByAutomation": "Iniciado por una automatización",
-      "startedBy": "Iniciado por {{name}}",
-      "madeWithCli": "Creado con la CLI de Orca",
-      "stopPort": "Detener",
-      "stopNamedPort": "Detener {{name}}"
-    },
     "workspaceDelete": {
       "startFailed": "No se pudo iniciar la eliminación",
       "startFailedDetail": "No se eliminó nada. Inténtalo de nuevo."
@@ -28595,7 +28574,6 @@
     "panel": {
       "retry": "Probar de nuevo",
       "loadMore": "Cargar más coincidencias",
-      "indexedHistory": "Historial indexado",
       "hostsSkipped": "Sin buscar: {{value0}}",
       "sortRelevance": "Más relevantes",
       "sortNewest": "Más recientes",
@@ -29276,6 +29254,9 @@
     }
   },
   "aiVault": {
+    "messageCount_many": "{{count}} mensajes",
+    "messageCount_one": "{{count}} mensaje",
+    "messageCount_other": "{{count}} mensajes",
     "antigravityReferenceDescription": "Continúa en una nueva conversación de la CLI de Antigravity usando esta transcripción como referencia.",
     "searchHitSourceHost": "Encontrada en {{value0}}",
     "antigravityIdeToCli": "IDE → CLI",
@@ -32180,6 +32161,7 @@
       "hideBotWorkspaces": "Ocultar espacios de trabajo de bots",
       "hideBotWorkspacesAria": "Mostrar los espacios de trabajo de un bot, creados o asumidos por él, solo bajo el bot y no en su proyecto",
       "madeBy": "Creado por {{name}}",
+      "botHeader": "Bot",
       "moveToProject": "Mover al proyecto",
       "heading": "Espacios de trabajo · {{total}}"
     },

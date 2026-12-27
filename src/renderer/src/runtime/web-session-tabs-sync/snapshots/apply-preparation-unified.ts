@@ -124,6 +124,7 @@ export function prepareWebSessionTabsSnapshotUnified(base: BrowserPreparation) {
     mirroredBrowserTabs,
     mergedBrowserWorkspaceToMirrored,
     currentUnifiedTabs,
+    displacedEditorTabIds,
     mirroredEditorTabs,
     mirroredAgentTabs,
     nextBrowserTabs,
@@ -206,12 +207,18 @@ export function prepareWebSessionTabsSnapshotUnified(base: BrowserPreparation) {
       : null) ??
     mirroredEditorTabs[0]?.file.id ??
     null
-  const currentVisibleUnifiedTabId = resolveMergedVisibleUnifiedTabId(
-    resolveWebSessionVisibleTabId(state, worktreeId, nextUnifiedTabs ?? []),
-    () => resolveWebSessionVisibleTabId(state, worktreeId),
-    mergedBrowserUnifiedTabIds,
-    validUnifiedTabIds
-  )
+  const displacedVisibleTabId =
+    displacedEditorTabIds.size > 0
+      ? displacedEditorTabIds.get(resolveWebSessionVisibleTabId(state, worktreeId) ?? '')
+      : undefined
+  const currentVisibleUnifiedTabId =
+    displacedVisibleTabId ??
+    resolveMergedVisibleUnifiedTabId(
+      resolveWebSessionVisibleTabId(state, worktreeId, nextUnifiedTabs ?? []),
+      () => resolveWebSessionVisibleTabId(state, worktreeId),
+      mergedBrowserUnifiedTabIds,
+      validUnifiedTabIds
+    )
   const currentVisibleStructuredTabId =
     currentVisibleUnifiedTabId &&
     nextUnifiedTabs?.find(
