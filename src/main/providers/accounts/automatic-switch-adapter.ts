@@ -166,6 +166,7 @@ export type AutomaticAccountSwitchCut = {
   sourceProof?: AutomaticAccountSwitchSourceProof
   /** A follower may move the selected account only while its own quota hold still applies. */
   spentHost?: () => boolean
+  childWorkActive?: boolean
   /** Set when hopping onward from a switched-to account that failed on continue. */
   onward?: {
     accountId: string

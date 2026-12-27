@@ -124,7 +124,8 @@ export class AutomaticSwitchLimitReachedDeduper {
       return
     }
     const previous = limit.last
-    if (!this.reportLimit(limit) || (decision === 'not_eligible' && previous)) {
+    const initial = decision === 'not_eligible' || decision === 'person_or_newer_work'
+    if (!this.reportLimit(limit) || (initial && previous)) {
       return
     }
     const reason =
@@ -132,7 +133,11 @@ export class AutomaticSwitchLimitReachedDeduper {
     const skipReason =
       skip && skip.reason !== 'stays-on-profile'
         ? skip.reason
-        : reason === 'external_login' || reason === 'source_unknown' || reason === 'not_eligible'
+        : reason === 'external_login' ||
+            reason === 'source_unknown' ||
+            reason === 'not_eligible' ||
+            reason === 'chain_limit' ||
+            reason === 'child_work_active'
           ? reason
           : undefined
     const outcome =
@@ -195,6 +200,8 @@ export class AutomaticSwitchLimitReachedDeduper {
       } else if (skip && skip.reason !== 'stays-on-profile') {
         const reason = skip.timedOut ? 'timeout' : skip.reason
         this.attempt(c.id, c.cut, now(), reason, skip.hop, skip, false, result?.reread)
+      } else if (c.childWorkActive) {
+        this.attempt(c.id, c.cut, now(), 'child_work_active')
       } else if (typeof stopped === 'object') {
         const reason = stopped.external.has(c.id) ? 'external_login' : 'source_unknown'
         this.attempt(c.id, c.cut, now(), reason)
