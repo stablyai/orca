@@ -99,3 +99,18 @@ describe('interrupted managed account removal recovery', () => {
     }
   )
 })
+
+it('only moves a chat after both its registration and profile are verifiably gone', async () => {
+  const service = new ManagedDataAccountService(storage)
+  const { id, metadataPath, directory, before } = interruptedRemoval('opencode')
+  expect(service.openCodeProfileStatus(id)).toBe('unknown')
+  rmSync(directory, { recursive: true })
+  writeFileSync(metadataPath, '{')
+  expect(service.openCodeProfileStatus(id)).toBe('unknown')
+  rmSync(metadataPath)
+  expect(service.openCodeProfileStatus(id)).toBe('unknown')
+  writeFileSync(metadataPath, JSON.stringify(before))
+  expect(service.openCodeProfileStatus(id.toUpperCase())).toBe('present')
+  writeFileSync(metadataPath, JSON.stringify({ accounts: [], activeAccountId: null }))
+  expect(service.openCodeProfileStatus(id)).toBe('removed')
+})

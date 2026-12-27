@@ -1,3 +1,4 @@
+import { stopOpenCodeChats } from '../../opencode/accounts/opencode-account-removal'
 import { randomUUID } from 'node:crypto'
 import type { MemorySnapshot, StatsSummary } from '#shared/diagnostics/process-stats-types'
 import {
@@ -66,6 +67,7 @@ export class RuntimeHostPart implements RuntimeHost {
           `Close terminal ${title ? `“${title}” (${handle})` : handle} before removing this OpenCode account.`
         )
       }
+      await stopOpenCodeChats(accountId)
     }
   )
   readonly machineName = new RuntimeMachineName(() => this.store?.getSettings?.().machineName)

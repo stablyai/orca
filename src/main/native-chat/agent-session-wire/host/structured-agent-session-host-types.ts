@@ -211,7 +211,10 @@ export type StructuredAgentSessionHostDeps = {
   resolveLaunchEnv?: (
     provider: AgentSessionRecord['provider']
   ) => Promise<Record<string, string> | undefined> | Record<string, string> | undefined
-  /** The account `agent` launches under in this chat's location, for a queued cross-agent send. */
+  openCodeProfileStatus?: (
+    record: AgentSessionRecord
+  ) => 'present' | 'removed' | 'unknown' | undefined
+  /** Resolve the target login on this chat's host, including a replacement for a removed profile. */
   resolveSwitchAccountHome?: accounts.SwitchAccountHomeResolver
   /** Release gate for send-bound agent selections; production uses the shared gate. */
   isProviderSwitchReleased?: () => boolean

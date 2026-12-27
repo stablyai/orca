@@ -46,7 +46,7 @@ export class ManagedDataAccountProfileRemoval {
         throw new Error('Managed account not found.')
       }
       this.discardBackup(rollbackPath)
-      await this.cleanup(pendingDirectory)
+      await this.cleanup(pendingDirectory, provider === 'opencode')
       return state
     }
     if (existsSync(rollbackPath)) {
@@ -78,7 +78,7 @@ export class ManagedDataAccountProfileRemoval {
     this.discardBackup(rollbackPath)
     changed()
     // Partial filesystem cleanup cannot safely roll back a committed registry removal.
-    await this.cleanup(pendingDirectory)
+    await this.cleanup(pendingDirectory, provider === 'opencode')
     return next
   }
 
@@ -148,7 +148,7 @@ export class ManagedDataAccountProfileRemoval {
     }
   }
 
-  private async cleanup(directory: string): Promise<void> {
+  private async cleanup(directory: string, reportFailure = false): Promise<void> {
     if (!existsSync(directory)) {
       return
     }
@@ -157,6 +157,11 @@ export class ManagedDataAccountProfileRemoval {
       this.assertOwned(directory)
       await this.removeDirectory(directory)
     } catch {
+      if (reportFailure) {
+        throw new Error(
+          'OpenCode account removed, but its files could not be deleted. Retry removal to finish cleanup.'
+        )
+      }
       console.warn(
         '[managed-data-accounts] Account removed; private directory cleanup is deferred.'
       )

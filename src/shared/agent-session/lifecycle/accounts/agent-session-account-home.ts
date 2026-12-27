@@ -31,7 +31,8 @@ export type AgentSessionAccountHome =
 export type SwitchAccountHomeResolver = (
   agent: StructuredAgentId,
   record: AgentSessionRecord,
-  permissionMode?: string
+  permissionMode?: string,
+  model?: string
 ) => Promise<AgentSessionAccountHome>
 
 export function isLegacyAgentSessionAccountHome(

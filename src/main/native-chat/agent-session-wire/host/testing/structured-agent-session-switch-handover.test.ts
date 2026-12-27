@@ -1,4 +1,9 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
+import { acpStructuredAgentDefinition } from '../../../../acp/session/acp-structured-agent-definitions'
+import { acpLaunchSpecFor } from '../../../../agent-acp/acp-launch-registry'
+import { CODEX_STRUCTURED_AGENT } from '../../../../codex/structured/launch/codex-structured-agent-definition'
+import { stopOpenCodeChats } from '../../../../opencode/accounts/opencode-account-removal'
+import { structuredAgentsDeclaringNothing } from '../../providers/testing/structured-agent-session-adapter-router.test-fixture'
 import { AGENT_JOURNAL_THREAD_SCOPE } from '../../../../../shared/agent-session/journal/agent-session-journal-types'
 import { AGENT_SESSION_HARNESS_SWITCHED_PRESENTATION } from '../../../../../shared/agent-session/lifecycle/provider-switch/agent-session-provider-switch'
 import { AgentSessionAcquisitionRefusal } from '../../providers/structured-agent-session-adapter-errors'
@@ -339,3 +344,72 @@ async function sendAllWithRun0Failing(current: QueuedMessageTestRig): Promise<vo
   })
   expect(sentAll).toMatchObject({ ok: true, value: { clientMessageId } })
 }
+
+describe('OpenCode account removal', () => {
+  const id = '7c701342-5a86-4fb3-b1c8-2724337cdcec'
+  const system = { kind: 'opencode', locator: { kind: 'unmanaged' } } as const
+  async function openChat() {
+    const current = await createRig({
+      attach: {
+        provider: 'opencode',
+        agent: 'opencode',
+        providerHandle: undefined,
+        accountHome: { kind: 'opencode', locator: { kind: 'managed', managedProfileId: id } }
+      },
+      hostDeps: {
+        agents: structuredAgentsDeclaringNothing([
+          acpStructuredAgentDefinition(acpLaunchSpecFor('opencode')!),
+          CODEX_STRUCTURED_AGENT
+        ]),
+        resolveSwitchAccountHome: async (agent) => (agent === 'codex' ? codexHome : system)
+      }
+    })
+    const remove = async () => {
+      await stopOpenCodeChats(id, current.host)
+      current.host.deps.openCodeProfileStatus = (record) =>
+        'locator' in record.accountHome && record.accountHome.locator.kind === 'managed'
+          ? 'removed'
+          : undefined
+    }
+    return { current, remove }
+  }
+
+  it('lets a resting worker take its next task with its conversation on the new login', async () => {
+    const { current, remove } = await openChat()
+    const first = current.send('Remember the blue folder')
+    await first.result
+    await eventually(() => expect(current.dispatch.mock.calls).toHaveLength(1))
+    await current.settleAccepted(first.id, 'first')
+    await remove()
+    current.host.deps.hasOpenDispatch = () => true
+    await current.workingSend({
+      internal: true,
+      fence: current.store.getRecord(SESSION)!.lease.runtimeFence
+    })
+    expect(current.store.getRecord(SESSION)?.accountHome).toEqual(system)
+    expect(await listDividers(current)).toHaveLength(0)
+    expect(dispatchedText(current.dispatch.mock.calls[1]!)).toContain('Remember the blue folder')
+  })
+
+  it('keeps a chosen default agent when removal interrupts the previous agent', async () => {
+    const { current, remove } = await openChat()
+    await current.workingSend()
+    await remove()
+    expect(current.store.getRecord(SESSION)?.lease.claimStatus).toBe('released')
+    current.host.deps.resolveDefaultTargetSelection = () => ({ agent: 'codex' })
+    await current.workingSend({ fence: current.store.getRecord(SESSION)!.lease.runtimeFence })
+    expect(current.store.getRecord(SESSION)?.accountHome).toEqual(codexHome)
+  })
+
+  it('stops a running answer before allowing the account files to be deleted', async () => {
+    const { current, remove } = await openChat()
+    await current.workingSend()
+    await remove()
+    expect(current.store.getRecord(SESSION)?.lease).toMatchObject({
+      ownerProcess: null,
+      claimStatus: 'released'
+    })
+    await current.workingSend({ fence: current.store.getRecord(SESSION)!.lease.runtimeFence })
+    expect(current.store.getRecord(SESSION)?.accountHome).toEqual(system)
+  })
+})

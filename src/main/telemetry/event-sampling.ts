@@ -141,6 +141,10 @@ export function telemetryEventSampleRate(
   now: number,
   savedTelemetry: () => TelemetrySettings | undefined
 ): 0.1 | 0.01 | 0.001 | 0 | 1 {
+  if (name === 'opencode_account_removed_continued') {
+    const saved = savedTelemetry()?.openCodeContinuations
+    return saved?.day === utcDayNumber(now) && saved.count >= 20 ? 0 : 1
+  }
   if (name === 'native_chat_message_sent') {
     const client = chatClient(props)
     let day = chatMessageSentDay.get(client)
@@ -209,6 +213,16 @@ export function noteTelemetryEventQueued(
   now: number,
   store: Store
 ): void {
+  if (name === 'opencode_account_removed_continued') {
+    const telemetry = store.getSettings().telemetry
+    if (telemetry) {
+      const day = utcDayNumber(now)
+      const saved = telemetry.openCodeContinuations
+      const count = saved?.day === day ? saved.count + 1 : 1
+      store.updateSettings({ telemetry: { ...telemetry, openCodeContinuations: { day, count } } })
+    }
+    return
+  }
   if (name === 'agent_hook_unattributed') {
     unattributedHookReasonsSeen.add(stringProp(props, 'reason') ?? '')
     return

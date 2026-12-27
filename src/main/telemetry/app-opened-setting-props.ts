@@ -1,8 +1,18 @@
+import { getManagedDataAccountService } from '../managed-data-accounts/service'
 import { resolveDesktopBunAotRuntimePath } from '../../shared/runtime/desktop-bun-aot-runtime'
 import type { GlobalSettings } from '../../shared/settings/global-settings-types'
 import { isHealthSampled } from './event-sampling'
 import { pendingAgentHookBirthProof } from '../agent-hooks/installation/agent-hook-birth-proof'
 import { agentHookProfile, agentHookState, agentHookSurface } from './agent-hook-telemetry'
+
+function savedOpenCodeAccounts() {
+  try {
+    const count = getManagedDataAccountService().list('opencode').accounts.length
+    return count === 0 ? '0' : count === 1 ? '1' : '2+'
+  } catch {
+    return 'unreadable'
+  }
+}
 
 /** Setting states main stamps on app_opened: one row per session gives adoption without an extra event. */
 export function appOpenedSettingProps(settings: GlobalSettings) {
@@ -11,6 +21,7 @@ export function appOpenedSettingProps(settings: GlobalSettings) {
   return {
     agent_dashboard_enabled: settings.experimentalAgentDashboardPopout === true,
     bun_aot_runtime_enabled: resolveDesktopBunAotRuntimePath() !== null,
+    opencode_saved_accounts: savedOpenCodeAccounts(),
     automatic_account_switching: settings.automaticAccountSwitching === true,
     app_rail_enabled: appRail,
     activity_center_enabled: appRail && settings.experimentalActivityCenter === true,

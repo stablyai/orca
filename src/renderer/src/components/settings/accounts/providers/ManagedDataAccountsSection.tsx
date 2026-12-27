@@ -284,9 +284,27 @@ export function ManagedDataAccountsSection({
                   </p>
                 )}
                 <p>
-                  {t(
-                    'accounts.managedData.removeDescription',
-                    'Stop agents using this profile first. Removal deletes its saved credentials and conversation data. Your system login stays unchanged.'
+                  {provider === 'opencode' ? (
+                    <>
+                      {t(
+                        'accounts.managedData.removeOpenCode',
+                        'Running OpenCode chats on this account stop. Your chats stay and continue on another login.'
+                      )}
+                      {accounts.length === 1 && (
+                        <>
+                          {' '}
+                          {t(
+                            'accounts.managedData.systemHistory',
+                            "OpenCode then saves them in this computer's own history."
+                          )}
+                        </>
+                      )}
+                    </>
+                  ) : (
+                    t(
+                      'accounts.managedData.removeDescription',
+                      'Stop agents using this profile first. Removal deletes its saved credentials and conversation data. Your system login stays unchanged.'
+                    )
                   )}
                 </p>
               </div>

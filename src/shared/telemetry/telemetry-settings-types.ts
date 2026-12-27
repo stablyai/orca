@@ -62,6 +62,7 @@ export type TelemetrySettings = {
   chatMessageSentDays?: Partial<Record<'desktop' | 'mobile' | 'switch', number>>
   /** UTC day of the last reported long-running agent hook; caps reports at once every two days. */
   agentHookRanLongDay?: number
+  openCodeContinuations?: { day: number; count: number }
   /** Picker accepts counted for one UTC day, sent as daily rows once that day ends. */
   pickerAccepts?: {
     day: number

@@ -21,6 +21,7 @@ const MAX_INLINE_AUTH_BYTES = 64 * 1024
 type InlineAuthBaseline = { value: string; selections: Set<string> }
 
 export class ManagedDataAccountService {
+  private removingOpenCodeId?: string
   private pending: Promise<unknown> = Promise.resolve()
   private readonly listeners = new Set<() => void>()
   private readonly inlineAuthBaselines = new Map<string, InlineAuthBaseline>()
@@ -56,6 +57,29 @@ export class ManagedDataAccountService {
       return { accounts: [], activeAccountId: null }
     }
     return this.readState(path)
+  }
+
+  openCodeProfileStatus(id: string): 'present' | 'removed' | 'unknown' {
+    const key = id.toLowerCase()
+    if (this.removingOpenCodeId === key) {
+      return 'unknown'
+    }
+    try {
+      const accounts = this.readState(join(this.root, 'opencode', 'accounts.json')).accounts
+      if (accounts.some((account) => account.id.toLowerCase() === key)) {
+        return 'present'
+      }
+    } catch {
+      return 'unknown'
+    }
+    try {
+      this.assertOwned(join(this.root, 'opencode', key))
+      return 'unknown'
+    } catch (error) {
+      return error instanceof Error && 'code' in error && error.code === 'ENOENT'
+        ? 'removed'
+        : 'unknown'
+    }
   }
 
   add(
@@ -142,16 +166,24 @@ export class ManagedDataAccountService {
     beforeRemoval?: (id: string) => Promise<void>
   ): Promise<ManagedDataAccountsState> {
     return this.mutate(async () => {
-      if (beforeRemoval) {
-        await beforeRemoval(accountId.toLowerCase())
+      const state = this.list(provider)
+      if (provider === 'opencode' && state.accounts.some((account) => account.id === accountId)) {
+        this.removingOpenCodeId = accountId.toLowerCase()
       }
-      return this.profileRemoval.remove(
-        provider,
-        accountId,
-        this.list(provider),
-        (next) => this.writeState(provider, next),
-        () => this.notifyChanged()
-      )
+      try {
+        if (this.removingOpenCodeId) {
+          await beforeRemoval?.(this.removingOpenCodeId)
+        }
+        return await this.profileRemoval.remove(
+          provider,
+          accountId,
+          state,
+          (next) => this.writeState(provider, next),
+          () => this.notifyChanged()
+        )
+      } finally {
+        this.removingOpenCodeId = undefined
+      }
     })
   }
 
@@ -229,6 +261,9 @@ export class ManagedDataAccountService {
     accountId: string,
     state = this.list(provider)
   ): Record<string, string> {
+    if (provider === 'opencode' && this.removingOpenCodeId === accountId.toLowerCase()) {
+      throw new Error('OpenCode account removal in progress. Try again.')
+    }
     const { directory } = this.requireAccount(provider, accountId, state)
     return {
       XDG_DATA_HOME: join(directory, 'data'),

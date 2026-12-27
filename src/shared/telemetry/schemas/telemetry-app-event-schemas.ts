@@ -49,6 +49,7 @@ export const appOpenedSchema = lazyZodSchema(() =>
       activity_bar_position: activityBarPositionSchema.optional(),
       agent_dashboard_enabled: z.boolean().optional(),
       bun_aot_runtime_enabled: z.boolean().optional(),
+      opencode_saved_accounts: z.enum(['0', '1', '2+', 'unreadable']).optional(),
       automatic_account_switching: z.boolean().optional(),
       signing_provider: signingProviderSchema.optional(),
       // App rail adoption at launch, whichever way a profile turned it on.
@@ -88,6 +89,23 @@ export const mainWindowLaunchFailedSchema = lazyZodSchema(() =>
 
 export const appEventSchemas = {
   app_opened: appOpenedSchema,
+  opencode_account_removed_continued: lazyZodSchema(() =>
+    z
+      .object({
+        result: z.enum([
+          'answered',
+          'no_account',
+          'sign_in_failed',
+          'start_failed',
+          'context_missing',
+          'turn_failed',
+          'cancelled',
+          'unconfirmed'
+        ]),
+        destination: z.enum(['saved', 'system'])
+      })
+      .strict()
+  ),
   main_window_launch_failed: mainWindowLaunchFailedSchema,
   open_performance_summary: openPerformanceSummarySchema
 } as const

@@ -21,6 +21,7 @@ type SwitchAttempt = {
   sessionId: string
   messageId: string
   target: string
+  destination?: 'saved' | 'system'
   /** The journal holds the message, so a later refusal or throw is not its end. */
   recorded?: boolean
   /** The submission handed to an agent for this message; no turn counts before it. */
@@ -37,7 +38,59 @@ let attempt: SwitchAttempt | null = null
 /** Seeded once from settings, then the only word on whether today's first attempt was taken. */
 let claimedDay: number | undefined
 
+const continuations = new Map<string, SwitchAttempt>()
+
+export function watchOpenCodeContinuation(record: AgentSessionRecord, messageId: string): void {
+  try {
+    if (!isTelemetryEnabled() || !('locator' in record.accountHome)) {
+      return
+    }
+    const { sessionId, provider: target } = record
+    const previous = continuations.get(sessionId)
+    if (previous) {
+      finish(previous, 'unconfirmed')
+    }
+    const oldest = continuations.size >= 20 && continuations.values().next().value
+    if (oldest) {
+      finish(oldest, 'unconfirmed')
+    }
+    continuations.set(sessionId, {
+      sessionId,
+      messageId,
+      target,
+      destination: record.accountHome.locator.kind === 'managed' ? 'saved' : 'system'
+    })
+  } catch {
+    // Observing a turn must never delay it.
+  }
+}
+
 function finish(ended: SwitchAttempt, result: SwitchResult): void {
+  if (ended.destination) {
+    if (continuations.get(ended.sessionId) !== ended) {
+      return
+    }
+    continuations.delete(ended.sessionId)
+    const outcome =
+      result === 'success'
+        ? 'answered'
+        : result === 'no_account' && ended.destination === 'saved'
+          ? 'sign_in_failed'
+          : result === 'not_admitted' || result === 'switch_refused'
+            ? 'start_failed'
+            : result === 'wrong_agent' || result === 'usage_limit' || result === 'no_reply'
+              ? 'turn_failed'
+              : result
+    try {
+      track('opencode_account_removed_continued', {
+        result: outcome,
+        destination: ended.destination
+      })
+    } catch {
+      // As for agent switches, telemetry is best effort.
+    }
+    return
+  }
   if (attempt !== ended) {
     return
   }
@@ -122,6 +175,15 @@ export function noteChatSwitchHandover(
   { clientMessageId, queuedMessageId }: { clientMessageId: string; queuedMessageId?: string },
   contextMissing: boolean
 ): void {
+  const recovery = continuations.get(sessionId)
+  if (recovery) {
+    if (clientMessageId === recovery.messageId) {
+      recovery.submissionId = clientMessageId
+      recovery.contextMissing = contextMissing
+    } else {
+      recovery.contested ||= !recovery.turnItemId
+    }
+  }
   if (attempt?.sessionId !== sessionId) {
     return
   }
@@ -140,11 +202,28 @@ export function observeChatSwitch(
   commit: JournalWriterCommit | undefined,
   provider: () => string | undefined
 ): void {
-  const current = attempt
-  if (current?.sessionId !== sessionId || !commit) {
+  if (!commit) {
     return
   }
+  if (attempt?.sessionId === sessionId) {
+    observeAttempt(attempt, journal, commit, provider)
+  }
+  const recovery = continuations.get(sessionId)
+  if (recovery) {
+    observeAttempt(recovery, journal, commit, provider)
+  }
+}
+
+function observeAttempt(
+  current: SwitchAttempt,
+  journal: AgentSessionJournal,
+  commit: JournalWriterCommit,
+  provider: () => string | undefined
+): void {
   if (commit.publication?.resetPrompts || commit.forkInstalled) {
+    if (current.destination) {
+      return finish(current, 'cancelled')
+    }
     attempt = null
     return
   }
@@ -155,7 +234,10 @@ export function observeChatSwitch(
     const ownItem = itemKey.agentJournalSubmissionKey(submissionId ?? messageId)
     current.recorded ||= !!card || items.some((item) => item.itemId === ownItem)
     const dispatch = promptDispatches?.find(
-      (row) => (row.queuedMessageId ?? row.clientMessageId) === messageId
+      (row) =>
+        (current.destination
+          ? row.clientMessageId
+          : (row.queuedMessageId ?? row.clientMessageId)) === messageId
     )
     if (card?.state === 'withdrawn') {
       return finish(current, 'cancelled')
