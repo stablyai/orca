@@ -132,6 +132,9 @@ const STRUCTURED_RUNTIME_PASSTHROUGH_CODES: ReadonlySet<string> = new Set([
   // Its start failed before an agent ran, so there is no output to read.
   'worker_never_started',
   'worker_identity_changed',
+  // An agent's note or question for its owner.
+  'activity_off',
+  'owner_message_not_found',
   'cursor_invalid',
   'cursor_dispatch_mismatch',
   'source_changed',
