@@ -21,15 +21,18 @@ const LABEL = String.raw`((?:\\.|[^[\]\\])+)`
 const LINK_LABEL = String.raw`\[!\[${LABEL}\]${IMAGE_DESTINATION}\]\(|!?\[${LABEL}\]\(`
 // CommonMark flanking: a literal `src/** ` or `f(**kwargs)` must not pair with a later marker.
 const SAME_LINE_BOLD = String.raw`(?:(?!\\?(?:\s\*\*\S|[([{]\*\*[\p{L}\p{N}_]))(?:\\[^\n\v]|[^\\\n\v]))+?(?<!\s)`
-const SAME_LINE_ITALIC = String.raw`(?:\\[^\n\v]|[^*\\\s])(?:\\[^\n\v]|[^*\\\n\v])*?(?<!\s)(?!(?<=[([{])\*+[\p{L}\p{N}_])`
+// Italic may hold whole bold runs: `*italic with **bold** inside*`.
+const SAME_LINE_ITALIC = String.raw`(?:\\[^\n\v]|[^*\\\s])(?:\\[^\n\v]|[^*\\\n\v]|\*\*(?![\s*])(?:\\[^\n\v]|[^*\\\n\v])+?(?<!\s)\*\*(?!\*))*?(?<!\s)(?!(?<=[([{])\*+[\p{L}\p{N}_])`
 // Across a wrap the rule is strict; on one line `**Note:**text` still closes.
 const WRAPPED_OPENER = String.raw`(?:(?<=(?:^|(?!\*)[\s\p{P}\p{S}])\*{1,3})|(?![\p{P}\p{S}]))`
 const WRAPPED_CLOSER = String.raw`(?<!\s)(?!(?<=[\p{P}\p{S}])\*{1,3}[^\s\p{P}\p{S}])`
 const WRAPPED_BOLD = String.raw`${WRAPPED_OPENER}(?:(?!\\?(?:\s\*\*\S|(?!\\)[\p{P}\p{S}]\*\*[^\s\p{P}\p{S}]))(?:\\.|[^\\]))+?${WRAPPED_CLOSER}`
 const WRAPPED_ITALIC = String.raw`(?<!(?<!\\)\*\*)${WRAPPED_OPENER}(?:\\.|[^*\\\s])(?:\\.|[^*\\])*?${WRAPPED_CLOSER}(?!\*\*)`
-const EMPHASIS = String.raw`(?!${GLOB_DOUBLE_STAR_PATTERN})\*\*(?!\s)((?:${SAME_LINE_BOLD}|${WRAPPED_BOLD})(?!${GLOB_DOUBLE_STAR_PATTERN})(?=\*\*))\*\*|(?<![\p{L}\p{M}\p{N}_])__(?!\s)((?:\\.|(?!__)[^\\])+?)(?<!\s)__(?!_*[\p{L}\p{M}\p{N}])|(?:(?<!(?<!\\)\*)|(?=\*[\p{L}\p{M}\p{N}]))\*((?:${SAME_LINE_ITALIC}|${WRAPPED_ITALIC})(?!${GLOB_DOUBLE_STAR_PATTERN}))\*|(?<![\p{L}\p{M}\p{N}_])_((?:\\.|[^_\\\s])(?:\\.|[^_\\])*?)(?<!\s)_(?!_*[\p{L}\p{M}\p{N}])`
+const EMPHASIS = String.raw`(?!${GLOB_DOUBLE_STAR_PATTERN})\*\*(?!\s)((?:${SAME_LINE_BOLD}|${WRAPPED_BOLD})(?!${GLOB_DOUBLE_STAR_PATTERN})(?=\*\*(?!\*)))\*\*|(?<![\p{L}\p{M}\p{N}_])__(?!\s)((?:\\.|(?!__(?!_))[^\\])+?)(?<!\s)__(?!_*[\p{L}\p{M}\p{N}])(?!_)|(?:(?<!(?<!\\)\*)|(?=\*[\p{L}\p{M}\p{N}]))\*((?:${SAME_LINE_ITALIC}|${WRAPPED_ITALIC})(?!${GLOB_DOUBLE_STAR_PATTERN}))\*|(?<![\p{L}\p{M}\p{N}_])_((?:\\.|[^_\\\s])(?:\\.|[^_\\])*?)(?<!\s)_(?!_*[\p{L}\p{M}\p{N}])`
 const LABEL_INLINE = new RegExp(`${ESCAPE_OR_BACKTICKS.source}|${EMPHASIS}`, 'gsu')
 const INLINE = new RegExp(`${LABEL_INLINE.source}|${LINK_LABEL}`, 'gsu')
+// Why a copy: a shared pattern would lose its place in the caller's loop.
+const NESTED_INLINE = new RegExp(LABEL_INLINE)
 
 /** Decodes escapes in styled text, leaving code spans inside it as written. */
 function decodeInlineText(inner: string): string {
@@ -67,7 +70,12 @@ function endsInsideCode(
 }
 
 /** One line's inline marks: the text without them, and where each style goes. */
-function inline(line: string, offset: number, marks = INLINE): { text: string; spans: Span[] } {
+function inline(
+  line: string,
+  offset: number,
+  marks = INLINE,
+  nested = false
+): { text: string; spans: Span[] } {
   const codeEnds = codeSpanEnds(line)
   let text = ''
   const spans: Span[] = []
@@ -114,6 +122,10 @@ function inline(line: string, offset: number, marks = INLINE): { text: string; s
       continue
     }
     const start = offset + text.length
+    if (ticks !== undefined && nested) {
+      text += line.slice(match.index, last)
+      continue
+    }
     if (ticks !== undefined) {
       // Code spans keep backslashes literally; other inline text uses Markdown escapes.
       const code = line.slice(match.index + ticks.length, last - ticks.length).replaceAll('\n', ' ')
@@ -130,13 +142,16 @@ function inline(line: string, offset: number, marks = INLINE): { text: string; s
       spans.push(...label.spans, { start, end: offset + text.length, link: url })
       continue
     }
-    text += decodeInlineText(bold1 ?? bold2 ?? italic1 ?? italic2 ?? '')
+    // Bold holds italic and italic holds bold (`***both***`, `**bold with *italic* inside**`).
+    const isBold = bold1 !== undefined || bold2 !== undefined
+    const inner = bold1 ?? bold2 ?? italic1 ?? italic2 ?? ''
+    // Why one level: two styles need no more, and deeper marker runs would rescan the line each time.
+    const styled = nested
+      ? { text: decodeInlineText(inner), spans: [] }
+      : inline(inner, start, NESTED_INLINE, true)
+    text += styled.text
     const end = offset + text.length
-    spans.push(
-      bold1 !== undefined || bold2 !== undefined
-        ? { start, end, bold: true }
-        : { start, end, italic: true }
-    )
+    spans.push(isBold ? { start, end, bold: true } : { start, end, italic: true }, ...styled.spans)
   }
   return { text: text + line.slice(last), spans }
 }

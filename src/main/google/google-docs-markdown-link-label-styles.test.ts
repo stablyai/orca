@@ -33,3 +33,28 @@ it('writes an image as a link on its alt text, and a linked image as its outer l
   })
   expect((await markdownToDocText('Wow\\![Docs](https://example.com)')).text).toBe('Wow!Docs')
 })
+
+it('styles bold and italic together without writing the inner markers', async () => {
+  expect(
+    await markdownToDocText('***Important:*** read **_this_** and **bold *italic* text**')
+  ).toMatchObject({
+    text: 'Important: read this and bold italic text',
+    spans: [
+      { start: 0, end: 10, bold: true },
+      { start: 0, end: 10, italic: true },
+      { start: 16, end: 20, bold: true },
+      { start: 16, end: 20, italic: true },
+      { start: 25, end: 41, bold: true },
+      { start: 30, end: 36, italic: true }
+    ]
+  })
+  expect(await markdownToDocText('*italic **bold** text* and ___both___')).toMatchObject({
+    text: 'italic bold text and both',
+    spans: [
+      { start: 0, end: 16, italic: true },
+      { start: 7, end: 11, bold: true },
+      { start: 21, end: 25, bold: true },
+      { start: 21, end: 25, italic: true }
+    ]
+  })
+})
