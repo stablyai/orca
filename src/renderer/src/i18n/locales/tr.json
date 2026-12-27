@@ -23907,7 +23907,6 @@
         "copied": "Kopyalandı",
         "copy": "Mesajı kopyala"
       },
-      "scrollMessageToTop": "Bu mesajı yukarı kaydır",
       "loadingEarlier": "Yükleniyor…",
       "loadEarlier": "Önceki mesajları yükle",
       "loadingEarlierMessages": "Önceki mesajlar yükleniyor…",
@@ -35639,6 +35638,7 @@
     "loading": "Yükleniyor…",
     "choose": "Seç…",
     "automaticHelp": "Oturumlar arasında desteklenen CLI’ları güncelle",
+    "automaticOnceChosen": "Otomatik güncellemek için Ayarlar’da “{{mode}}” seçeneğini yeniden seçin: {{clis}}",
     "veto": "{{host}} üzerinde otomatik güncelleme kullanılamıyor",
     "saved": "Kaydedildi",
     "unchanged": "Değişmedi",
