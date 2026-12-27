@@ -37,10 +37,11 @@ class AppMatchTest(unittest.TestCase):
     def test_an_app_name_beats_a_window_title_that_mentions_it(self):
         service = node("budget-sync", 5)
         browser = node("Example Browser", 10, ["Notes release - Example Browser", "Old budget copy", "Player"])
+        notes_gtk = node("python3", 20)
         notes = node("Notes", 20, ["shopping list"])
         sheets = node("Sheets", 30, ["Budget"])
         player = node("Player", 40)
-        apps = [service, browser, notes, sheets, player]
+        apps = [service, browser, notes_gtk, notes, sheets, player]
 
         with patch.multiple(
             runtime,
@@ -62,6 +63,7 @@ class AppMatchTest(unittest.TestCase):
             # An action stays on the app its snapshot showed; a restarted app has a new pid.
             self.assertIs(runtime.find_app("notes", 10), browser)
             self.assertIs(runtime.find_app("notes", 99), notes)
+            self.assertIs(runtime.find_app("notes", 20), notes)
 
 
 if __name__ == "__main__":

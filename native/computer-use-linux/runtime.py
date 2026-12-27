@@ -510,10 +510,15 @@ def require_idle_keyboard():
 
 
 def listed_app(pid):
-    """The app with this pid, without asking any app: the bus knows the pid even while the app hangs."""
+    """The app with this pid. An app, which may hang, is asked only when several entries share the pid."""
     if not pid:
         return None
-    return next((app for _, app in children(desktop_root()) if pid_of(app) == pid), None)
+    apps = [app for _, app in children(desktop_root()) if pid_of(app) == pid]
+    if len(apps) < 2:
+        return apps[0] if apps else None
+    # Why: a Qt app with the GTK theme is listed twice, first as a GTK app without windows.
+    read = BudgetedReader(BETTER_MATCH_BUDGET_SECONDS).read
+    return next((app for app in apps if windows_for(app, read)), apps[0])
 
 
 def match_app(query):
