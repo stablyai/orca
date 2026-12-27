@@ -55,11 +55,13 @@ export async function newWorkspace(project, name, button) {
   await root.locator('[data-workspace-name-input="true"]').fill(name); await root.getByRole('button', { name: button, exact: true }).click()
   await row(name).waitFor({ timeout: 90000 })
 }
+export const active = () => p().locator('[data-testid="sortable-tab"][data-active="true"]:visible').first()
+const pane = async () => p().locator(`.terminal-pane-root[data-terminal-tab-id="${await active().getAttribute('data-tab-id')}"]`).first()
 export const term = () => p().locator('.terminal-pane-root:visible .xterm:visible').first()
 export async function newTerminal() { const n = await tabs().count(); await p().keyboard.press('Control+t'); await until('new terminal tab', async () => (await tabs().count()) > n); await term().waitFor(); await sleep(1500) }
 export const tabs = () => p().locator('[data-testid="sortable-tab"]:visible')
-export async function type(text, enter = true) { await term().click(); await p().keyboard.type(text, { delay: 4 }); if (enter) await p().keyboard.press('Enter') }
-export const screen = async () => (await p().locator('.terminal-pane-root:visible .xterm-rows:visible').first().innerText()).replaceAll('\u00a0', ' ')
+export async function type(text, enter = true) { await (await pane()).locator('.xterm').first().click(); await p().keyboard.type(text, { delay: 4 }); if (enter) await p().keyboard.press('Enter') }
+export const screen = async () => (await (await pane()).locator('.xterm-rows').first().innerText()).replaceAll('\u00a0', ' ')
 export const see = (re, ms = 20000) => until(`${re} on the terminal`, async () => { const s = await screen(); return re.test(s) ? s : null }, ms)
 let seq = 0
 /** Types a command, and needs both the drawn output and a file the shell wrote on the host. */
