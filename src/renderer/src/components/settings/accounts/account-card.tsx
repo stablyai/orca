@@ -15,6 +15,8 @@ import { ACCOUNT_ROW_REVEAL_CLASS } from './account-row-reveal'
 import { PausedAccountMark } from './paused-account-mark'
 import { joinAccountDetails } from './scope/accounts-pane-runtime'
 
+const NO_FACTS: readonly string[] = []
+
 /** A small tag after an account card's name, such as the runtime it belongs to. */
 export function AccountCardTag({ children }: { children: ReactNode }): React.JSX.Element {
   return (
@@ -49,7 +51,8 @@ export function AccountCard({
   editing = false,
   renaming = false,
   problem,
-  facts,
+  facts = NO_FACTS,
+  email,
   fullFacts = facts,
   detail,
   notes,
@@ -73,6 +76,8 @@ export function AccountCard({
   problem?: AccountProblem | null
   /** Who the account belongs to and its plan, on one line under its name. */
   facts?: readonly string[]
+  /** The email of an account shown by another name; it ends that line and is cut first. */
+  email?: string | null
   /** What that line shows on hover when it leaves something out. */
   fullFacts?: readonly string[]
   /** A sentence under the name, such as what a switch does; it wraps and is never cut. */
@@ -95,7 +100,8 @@ export function AccountCard({
   const identity = label ?? plainTitle ?? ''
   const currentText = t('accounts.directory.active', 'Active')
   const switchText = t('accounts.directory.switch', 'Switch')
-  const allFacts = fullFacts?.join(' | ') || null
+  const withEmail = email ? [email] : []
+  const allFacts = [...fullFacts, ...withEmail].join(' | ') || null
   const pausedInUse =
     active && paused ? t('accounts.pause.inUse', 'In use, paused from automatic switching') : null
   const hover = editing
@@ -141,7 +147,7 @@ export function AccountCard({
       data-settings-row=""
       data-current={active || undefined}
       data-paused={paused || undefined}
-      data-detail={detail || facts?.length ? '' : undefined}
+      data-detail={detail || facts.length || email ? '' : undefined}
       className="group/account-card @container relative min-w-0 py-2 pl-6"
     >
       {orderHandle ?? (paused && !active ? <PausedAccountMark /> : null)}
@@ -207,10 +213,11 @@ export function AccountCard({
               </div>
             </AccountTextTooltip>
           )}
-          {facts?.length ? (
+          {facts.length || email ? (
             <AccountFactsLine
               facts={facts}
-              hover={factsCut || allFacts !== facts.join(' | ') ? allFacts : null}
+              email={email}
+              hover={factsCut || fullFacts.join() !== facts.join() ? allFacts : null}
               measure={measureFacts}
             />
           ) : null}

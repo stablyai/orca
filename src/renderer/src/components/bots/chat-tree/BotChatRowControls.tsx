@@ -38,13 +38,14 @@ export function useBotChatPress(
 export function botChatTrailingText(
   t: Translate,
   trailing: BotSidebarChatTrailing | null,
-  intlLocale: string
+  intlLocale: string,
+  now: number
 ): string | null {
   return !trailing
     ? null
     : trailing.kind === 'summary'
       ? chatFoldSummary(t, trailing.counts)
-      : formatUiShortTimeAgo(trailing.at, intlLocale)
+      : formatUiShortTimeAgo(trailing.at, intlLocale, now)
 }
 
 /** Hides what a row's ⋯ replaces, on exactly the hover, focus and open that show the ⋯. The ⋯ and

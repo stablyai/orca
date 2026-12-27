@@ -1,6 +1,5 @@
 // Outbound Telegram delivery (HTML chunking, reply.md, inline buttons) and callback helpers.
 import { redactPostText } from '#shared/connectors/connector-post-redaction'
-import { sliceAtCodeUnitLimit } from '../../shared/text/surrogate-safe-text-slice'
 import type { ExternalConversationHost } from '../external-conversations/external-conversation-host'
 import type { ExternalConversationSeam } from '../external-conversations/external-conversation-seam'
 import type { ConnectorPromptCards } from '../external-conversations/connector-prompt-cards'
@@ -15,6 +14,7 @@ import {
 } from './telegram-addressing'
 import { TelegramApiError, type TelegramMessage } from './telegram-api-types'
 import {
+  cutTelegramPrompt,
   promptWithStatus,
   retireTelegramPrompts,
   type PendingTelegramPrompt
@@ -123,10 +123,7 @@ export async function resolveTelegramCallback(params: {
             .catch(() => null)
         : null
     const expected = open
-      ? sliceAtCodeUnitLimit(
-          open.header ? `${open.header}\n\n${open.text}` : open.text,
-          TELEGRAM_MAX_MESSAGE_CHARS
-        )
+      ? cutTelegramPrompt(open.header ? `${open.header}\n\n${open.text}` : open.text)
       : null
     const status =
       expected && shown.trim() === expected.trim() ? 'Reply in this chat to answer.' : closed
