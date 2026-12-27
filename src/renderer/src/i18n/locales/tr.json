@@ -34953,7 +34953,10 @@
         "appNotEnabledDetail": "Doğrudan mesajların veya <code>@{{name}}</code> etiketlemelerinin çalışması için {{org}} içindeki bir kuruluş yöneticisinin {{name}} adlı botu etkinleştirmesi gerekir.",
         "cantSendReplies": "Yanıt gönderilemiyor",
         "cantSendRepliesDetail": "“Send messages as an app” izni etkinleştirilip değişiklikler yayımlanana kadar {{name}} botu {{service}} üzerinden yanıt veremez.",
-        "openPermissions": "{{service}} izinlerini aç"
+        "openPermissions": "{{service}} izinlerini aç",
+        "planLimitReached": "{{service}} plan sınırına ulaşıldı",
+        "planLimitDetail": "Şirketinizin {{service}} planında bu ay için uygulama kullanım hakkı kalmadı.",
+        "openAdmin": "{{service}} yönetim panelini aç"
       }
     },
     "toolOauth": {

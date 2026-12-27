@@ -35308,7 +35308,10 @@
         "appNotEnabledDetail": "Ein Organisations-Admin in {{org}} muss {{name}} aktivieren, bevor Direktnachrichten oder <code>@{{name}}</code>-Erwähnungen funktionieren.",
         "cantSendReplies": "Antworten können nicht gesendet werden",
         "cantSendRepliesDetail": "{{name}} kann in {{service}} erst antworten, wenn „Send messages as an app“ aktiviert und die Änderung veröffentlicht wurde.",
-        "openPermissions": "Berechtigungen für {{service}} öffnen"
+        "openPermissions": "Berechtigungen für {{service}} öffnen",
+        "planLimitReached": "Limit des {{service}}-Tarifs erreicht",
+        "planLimitDetail": "Im {{service}}-Tarif deines Unternehmens ist die App-Nutzung für diesen Monat aufgebraucht.",
+        "openAdmin": "{{service}}-Verwaltung öffnen"
       }
     },
     "toolOauth": {
