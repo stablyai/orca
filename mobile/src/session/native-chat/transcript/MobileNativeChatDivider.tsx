@@ -16,6 +16,7 @@ import {
   getNativeChatMessageDay,
   getNativeChatMessageTimeFormatter
 } from '../../../../../src/shared/native-chat/transcript/messages/native-chat-message-time'
+import { MobileNativeChatBreathing } from './messages/MobileNativeChatBreathing'
 import { chatMetaType, TURN_LINE_HEIGHT } from './messages/mobile-native-chat-message-styles'
 import type { NativeChatNoticeLook } from '../../../../../src/shared/native-chat/transcript/notices/native-chat-notice'
 
@@ -113,10 +114,10 @@ export function MobileNativeChatCompactionMarker({
   )
   const words = (
     <View style={styles.markerLabel}>
-      <View style={styles.markerGlyph}>
+      <MobileNativeChatBreathing active={running} style={styles.markerGlyph}>
         {strut}
         <Icon size={DIVIDER_GLYPH * fontScale} color={color} strokeWidth={2} />
-      </View>
+      </MobileNativeChatBreathing>
       <Text
         ref={shimmer.ref}
         style={[{ color, flexShrink: 1 }, type, shimmer.style]}
