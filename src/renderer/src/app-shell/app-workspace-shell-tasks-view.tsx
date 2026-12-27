@@ -1,5 +1,5 @@
 import { Suspense, useState, type ReactNode } from 'react'
-import type { TopLevelView } from '../../../shared/ui-chrome/ui-chrome-types'
+import type { TopLevelView } from '#shared/ui-chrome/ui-chrome-types'
 import { RecoverableRenderErrorBoundary } from '@/components/error-boundaries/RecoverableRenderErrorBoundary'
 import { useTranslate } from '@/i18n/use-translate'
 import { OverlayAllowedContext } from '@/lib/overlay-allowed-context'
