@@ -133,7 +133,7 @@ async function recoverTurn(
   }
   const { handle } = created
   // The prompt writer fences on the raw PTY incarnation. Orchestration prefixes it with the PTY id.
-  const expectedBinding = runtime.getTerminalPromptRequestBinding(handle)
+  const expectedBinding = runtime.parts.input.getTerminalPromptRequestBinding(handle)
   if (
     expectedBinding.ptyId !== started.id ||
     (created.incarnationId && created.incarnationId !== expectedBinding.processIncarnation)
@@ -166,7 +166,7 @@ async function recoverTurn(
     return
   }
   await sendRestartContinuePrompt(
-    runtime,
+    runtime.parts.input,
     handle,
     AGENT_SESSION_RESTART_CONTINUATION_MESSAGE,
     `reboot:${paneKey}:${row.receivedAt}`,

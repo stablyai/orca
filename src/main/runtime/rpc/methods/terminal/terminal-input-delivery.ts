@@ -150,7 +150,7 @@ export async function sendTerminalStreamInput(
     if (ptyId && clientId && getTerminalInputSequenceLedger(runtime).isClosing(ptyId, clientId)) {
       return 'rejected'
     }
-    const result = await runtime.sendTerminal(args.terminal, action, {
+    const result = await runtime.parts.input.sendTerminal(args.terminal, action, {
       inputKind: 'driving',
       inputSource,
       arrivedAt: args.arrivedAt,

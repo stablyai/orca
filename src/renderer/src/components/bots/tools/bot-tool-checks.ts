@@ -5,7 +5,7 @@ import { useEffect, useMemo, useState, useSyncExternalStore } from 'react'
 import { readBots } from '@/lib/bot-catalog-snapshot'
 import { useBots } from '@/lib/bot-catalog'
 import { isSameBot, type BotRef } from '@/lib/bot-hosts'
-import type { BotOwnTool, BotToolProblem, BotTools } from '../../../../../shared/bot-tools'
+import type { BotToolProblem, BotTools, ListedBotOwnTool } from '#shared/bot-tools'
 import { errorMessage } from '../../../../../shared/errors/error-message'
 import { subscribe, toolsRevision } from '@/lib/bots/settings/bot-tools-revision'
 import {
@@ -55,9 +55,9 @@ const LOADING: BotToolsView = { status: 'loading' }
  */
 export type BotToolsCheck = 'check' | 'apps' | 'finished' | 'none'
 
-const ownTools = (tools: BotTools): BotOwnTool[] => ('own' in tools ? tools.own : [])
+const ownTools = (tools: BotTools): ListedBotOwnTool[] => ('own' in tools ? tools.own : [])
 
-const unconfirmed = (tools: readonly BotOwnTool[], detail?: string): Problems =>
+const unconfirmed = (tools: readonly ListedBotOwnTool[], detail?: string): Problems =>
   Object.fromEntries(
     tools.map((tool) => [
       tool.name,
