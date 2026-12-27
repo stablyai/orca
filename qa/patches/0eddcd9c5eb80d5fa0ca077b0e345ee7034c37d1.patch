@@ -1,0 +1,14 @@
+diff --git a/src/main/ipc/pty/spawn/spawn-operation.ts b/src/main/ipc/pty/spawn/spawn-operation.ts
+index 488c901a31..7618815e48 100644
+--- a/src/main/ipc/pty/spawn/spawn-operation.ts
++++ b/src/main/ipc/pty/spawn/spawn-operation.ts
+@@ -59,6 +59,9 @@ export async function runPtySpawn<State extends PtySpawnOperationState>(
+ ): Promise<PtySpawnOutcome> {
+   const endStart = trackPtyStart(adapter.state.args)
+   try {
++    if (process.env.QA_SLOW_PTY) {
++      await new Promise((done) => setTimeout(done, Number(process.env.QA_SLOW_PTY)))
++    }
+     return await runTrackedPtySpawn(adapter)
+   } finally {
+     endStart()

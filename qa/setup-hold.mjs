@@ -157,3 +157,4 @@ const cases = {
   async newuserbroken(tag, w) { await otherUser(tag, w, true) },
 }
 export async function run(...names) { app(); let i = 0; for (const n of names) { const id = `${++i}${Date.now().toString(36).slice(-4)}`; log(`##### ${n}`); try { await cases[n]('sh' + id, 's' + id) } catch (e) { log(`CASE ${n} THREW ${e.stack}`); await q.shot(`threw-${n}`).catch(() => '') } finally { q.hold(D); await route(null, null).catch(() => ''); await q.killApp().catch(() => '') } } process.exit(0) }
+export { HERE, broken, down, host, look, mended, onlyProject, online, other, saved, up }
