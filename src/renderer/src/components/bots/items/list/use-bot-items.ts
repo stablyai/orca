@@ -52,7 +52,15 @@ export type BotItemsRead = BotItemsListRead
 const ITEMS_MIN_READ_GAP_MS = 500
 const ITEMS_REVALIDATE_ON_RETURN_MS = 30_000
 
-const documentHidden = (): boolean => document.visibilityState !== 'visible'
+function pauseWhenHidden(canPause: boolean, defer: () => void) {
+  return () => {
+    if (!canPause || typeof document === 'undefined' || document.visibilityState === 'visible') {
+      return false
+    }
+    defer()
+    return true
+  }
+}
 
 const ITEMS_KINDS: readonly BotChangeKind[] = ['items', 'workers']
 
@@ -101,14 +109,9 @@ const itemsRead: BotHostRead<BotItemsRead> = createBotHostRead<BotItemsRead>(
         show,
         live,
         waiting,
-        pause: () => {
-          const canPause = ask.whole ? ask.background && !ask.pageUnmoved : !ask.more
-          if (!canPause || typeof document === 'undefined' || !documentHidden()) {
-            return false
-          }
+        pause: pauseWhenHidden(ask.whole ? ask.background && !ask.pageUnmoved : !ask.more, () =>
           itemsRead.noteMissed(bot, null)
-          return true
-        },
+        ),
         pageUnmoved: ask.pageUnmoved
       }),
     compactForKeep: compactBotItemsForKeep,
@@ -262,7 +265,9 @@ export function useBotChatItems(
         show: land,
         live: () => live,
         pageUnmoved: !staleCheck,
-        pause: staleCheck ? documentHidden : undefined
+        pause: pauseWhenHidden(!ask.more && (!ask.whole || staleCheck), () => {
+          deferred = 'whole'
+        })
       })
         .then((value) => {
           if (live) {
