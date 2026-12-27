@@ -121,3 +121,46 @@ it('rechecks a scoped alias after a late pre-retarget parent read and trusts a f
   await event({ kind: 'create', absolutePath: `${parent}/old/unrelated` })
   expect(result.current.dirCache[alias]).toBe(verified)
 })
+
+it('finishes a running full refresh when a closed root link changes during its root read', async () => {
+  const busy = '/repo/busy'
+  const rootListing = listed(
+    { name: 'busy', isDirectory: true, isSymlink: false },
+    { name: 'link', isDirectory: true, isSymlink: true, symlinkTargetName: 'busy' }
+  )
+  let contents = 'before'
+  const read = vi
+    .spyOn(listing, 'readFileExplorerDirectory')
+    .mockImplementation(async (_id, _root, path) =>
+      path === root ? rootListing : listed({ name: contents, isDirectory: false, isSymlink: false })
+    )
+  const expanded = new Set([busy])
+  const { result } = renderHook(() => useFileExplorerTree(root, expanded))
+  await act(async () => {
+    await result.current.refreshTree()
+  })
+  contents = 'after'
+  const pending = Promise.withResolvers<listing.FileExplorerDirectoryListing>()
+  read.mockImplementationOnce(() => pending.promise)
+  let queuedFullRefresh = false
+  await act(async () => {
+    const refresh = result.current.refreshTree()
+    processFileExplorerFsPayload({
+      ...result.current,
+      currentWorktreePath: root,
+      worktreeId: 'links',
+      expanded,
+      cache: result.current.dirCache,
+      setSelectedPath: () => {},
+      payload: { worktreePath: root, events: [{ kind: 'update', absolutePath: '/repo/link' }] },
+      refreshDir: () => {},
+      refreshTree: () => {
+        queuedFullRefresh = true
+      }
+    })
+    pending.resolve(rootListing)
+    expect(await refresh).toBe('refreshed')
+  })
+  expect(result.current.dirCache[busy].children[0]?.name).toBe('after')
+  expect(queuedFullRefresh).toBe(true)
+})

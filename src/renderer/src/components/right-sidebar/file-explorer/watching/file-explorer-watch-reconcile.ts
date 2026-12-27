@@ -143,7 +143,12 @@ function addLinkedFolderReads(
         }
         // A pre-retarget listing could otherwise publish a fresh row with the old hint.
         if (isDirLoadOutstanding?.(parent)) {
-          args.invalidateDirLoads?.(new Set([parent]), 'exact')
+          if (normalizeRuntimePathForComparison(parent) === rootKey) {
+            // Superseding the root read would abort a running full refresh before its open folders.
+            full = true
+          } else {
+            args.invalidateDirLoads?.(new Set([parent]), 'exact')
+          }
         }
         linked = true
         dirs.add(parent)
