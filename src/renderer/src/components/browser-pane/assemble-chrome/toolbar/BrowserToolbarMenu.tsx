@@ -311,7 +311,9 @@ export function BrowserToolbarMenu({
               {
                 value0: result.summary.importedCookies,
                 value1: browser?.label ?? browserFamily,
-                value2: browserProfile
+                value2: browserProfile,
+                count: result.summary.importedCookies,
+                defaultValue_one: 'Imported {{value0}} cookie from {{value1}} ({{value2}}).'
               }
             )
           : t(
@@ -319,7 +321,9 @@ export function BrowserToolbarMenu({
               'Imported {{value0}} cookies from {{value1}}.',
               {
                 value0: result.summary.importedCookies,
-                value1: browser?.label ?? browserFamily
+                value1: browser?.label ?? browserFamily,
+                count: result.summary.importedCookies,
+                defaultValue_one: 'Imported {{value0}} cookie from {{value1}}.'
               }
             ),
         result
@@ -334,11 +338,10 @@ export function BrowserToolbarMenu({
     if (result.ok) {
       emitBrowserCookieImportToast(
         result.summary,
-        t(
-          'auto.components.browser.pane.BrowserToolbarMenu.53bbe3dab4',
-          'Imported {{value0}} cookies from file.',
-          { value0: result.summary.importedCookies }
-        ),
+        t('browser.import.fileImported', 'Imported {{count}} cookies from file.', {
+          count: result.summary.importedCookies,
+          defaultValue_one: 'Imported {{count}} cookie from file.'
+        }),
         result
       )
     } else if (result.reason !== 'canceled') {

@@ -1,3 +1,4 @@
+import { AUTOMATION_RUN_OWNER_NOTICE_SENDER } from '../../../shared/orchestration/mailbox/background-wake-sender'
 import type { AgentSessionStatusSummary } from '../../../shared/agent-session/agent-session-wire'
 import {
   formatOrcaSessionAddress,
@@ -12,12 +13,16 @@ import type { Bot } from '../../../shared/bot-types'
 import { ellipsizeCodeUnits } from '../../../shared/text/surrogate-safe-text-slice'
 import type { OrchestrationDb } from '../../runtime/orchestration/db/orchestration-db'
 import {
+  orchestrationDbClassLoading,
+  whenOrchestrationDbClassLoads
+} from '../../runtime/orchestration/db/orchestration-db-class'
+import {
   replaceWrappedDispatchCapabilities,
   stringifyRedactedPayload
 } from '../../runtime/orchestration/terminal-authority/views/worker-terminal-redaction'
 import { WORKER_MODEL_WAIT_MS } from '../../runtime/orchestration/workers/turn-stops/worker-model-wait-report'
 
-export const AUTOMATION_RUN_OWNER_NOTICE_SENDER = 'orca:automations'
+export { AUTOMATION_RUN_OWNER_NOTICE_SENDER }
 export const AUTOMATION_RUN_QUIET_MS = WORKER_MODEL_WAIT_MS
 
 const NOTICE_WHAT_MAX_CHARS = 160
@@ -65,6 +70,14 @@ export function resolveAutomationRunNoticeRecipient(
     return homeChatId
   }
   return null
+}
+
+/** Notices write the owner's mail synchronously; on a profile that never loaded the database code,
+ *  the first one would fail and wait for the next status change. */
+export function ownerNoticeDatabaseLoading(
+  ...args: Parameters<typeof resolveAutomationRunNoticeRecipient>
+): Promise<unknown> | null {
+  return resolveAutomationRunNoticeRecipient(...args) ? orchestrationDbClassLoading() : null
 }
 
 function cleanNoticeText(value: string | undefined): string | undefined {
@@ -122,10 +135,10 @@ function sendNotice(
     if (!db) {
       return 'failed'
     }
-    if (db.getMessageById(notice.id)) {
+    if (db.inbox.getMessageById(notice.id)) {
       return 'duplicate'
     }
-    const message = db.insertMessage({
+    const message = db.messages.insertMessage({
       id: notice.id,
       from: AUTOMATION_RUN_OWNER_NOTICE_SENDER,
       to: formatOrcaSessionAddress(recipientSessionId),
@@ -243,27 +256,29 @@ export function createRuntimeTerminalBlockedNotifier(
   },
   listAutomations: () => readonly Pick<Automation, 'id' | 'name' | 'bot'>[]
 ) {
-  return (run: AutomationRun, blockedReason: string, error: string): void => {
-    try {
-      const automation = listAutomations().find((entry) => entry.id === run.automationId)
-      const recipient = resolveAutomationRunNoticeRecipient(
-        run,
-        automation,
-        runtime.bots?.list() ?? []
-      )
-      if (!recipient) {
-        return
+  return (run: AutomationRun, blockedReason: string, error: string): void =>
+    // A profile's first notice can come before the database code loads; nothing retries this one.
+    whenOrchestrationDbClassLoads(() => {
+      try {
+        const automation = listAutomations().find((entry) => entry.id === run.automationId)
+        const recipient = resolveAutomationRunNoticeRecipient(
+          run,
+          automation,
+          runtime.bots?.list() ?? []
+        )
+        if (!recipient) {
+          return
+        }
+        notifyAutomationRunTerminalBlocked(
+          runtimeNoticeDeps(runtime),
+          recipient,
+          run,
+          automation?.name ?? run.title,
+          blockedReason,
+          error
+        )
+      } catch (notifyError) {
+        console.warn('[automations] failed to notify terminal blocked run', run.id, notifyError)
       }
-      notifyAutomationRunTerminalBlocked(
-        runtimeNoticeDeps(runtime),
-        recipient,
-        run,
-        automation?.name ?? run.title,
-        blockedReason,
-        error
-      )
-    } catch (notifyError) {
-      console.warn('[automations] failed to notify terminal blocked run', run.id, notifyError)
-    }
-  }
+    })
 }

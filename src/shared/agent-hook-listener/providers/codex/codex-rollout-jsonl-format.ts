@@ -1,4 +1,5 @@
 import { constants } from 'node:fs'
+import { countTrailingIncompleteUtf8Bytes } from '../../../text/utf8-byte-limits'
 
 export const TRANSCRIPT_READ_MAX_BYTES = 1024 * 1024
 export const TRANSCRIPT_LINE_MAX_BYTES = 256 * 1024
@@ -8,6 +9,7 @@ export type JsonlCursor = {
   filePath?: string
   offset: number
   carry: string
+  pendingUtf8?: Buffer
   /** Bytes up to the next newline finish a line that is skipped: oversized, or its start was never read. */
   discardingLine?: boolean
 }
@@ -120,20 +122,23 @@ export function applyJsonlCursorBytes(
   }
   const carry = read.from === read.offset ? read.carry : ''
   const discardingLine = read.from === read.offset && !!read.discardingLine
-  if (read.failed) {
-    cursor.offset = read.from
-    cursor.carry = carry
-    cursor.discardingLine = discardingLine
-    return undefined
+  if (read.from !== read.offset) {
+    cursor.pendingUtf8 = undefined
   }
-  if (read.bytes.length === 0) {
+  if (read.failed || read.bytes.length === 0) {
     cursor.offset = read.from
     cursor.carry = carry
     cursor.discardingLine = discardingLine
-    return []
+    return read.failed ? undefined : []
   }
   const skippedPrefix = read.start !== read.from || discardingLine
-  const content = `${skippedPrefix ? '' : carry}${read.bytes.toString('utf8')}`
+  // Keep up to three bytes off the next read budget so a full window still completes this line.
+  const bytes =
+    !skippedPrefix && cursor.pendingUtf8
+      ? Buffer.concat([cursor.pendingUtf8, read.bytes])
+      : read.bytes
+  const pending = countTrailingIncompleteUtf8Bytes(bytes)
+  const content = `${skippedPrefix ? '' : carry}${bytes.toString('utf8', 0, bytes.length - pending)}`
   const lines = content.split('\n')
   cursor.offset = read.start + read.bytes.length
   const tail = lines.pop() ?? ''
@@ -141,6 +146,8 @@ export function applyJsonlCursorBytes(
     (skippedPrefix && lines.length === 0) ||
     Buffer.byteLength(tail, 'utf8') > TRANSCRIPT_LINE_MAX_BYTES
   cursor.carry = cursor.discardingLine ? '' : tail
+  cursor.pendingUtf8 =
+    !cursor.discardingLine && pending ? Buffer.from(bytes.subarray(-pending)) : undefined
   if (skippedPrefix) {
     lines.shift()
   }

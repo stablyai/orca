@@ -70,6 +70,8 @@ export type InitialTerminalOptions = {
    *  default agent chat instead of a bare shell. */
   seedUserDefaultSurface?: boolean
   initialCwd?: string
+  /** Names the Setup tab this seeding opens. */
+  onSetupTabCreated?: (tabId: string) => void
   /** The host a create targeted: a same-path twin on another host cannot make the owner ambiguous. */
   executionHostId?: ExecutionHostId
 }

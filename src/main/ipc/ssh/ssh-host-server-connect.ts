@@ -18,8 +18,8 @@ import {
   isSshHostKeptForBridgedTerminals,
   setSshHostServerStatus
 } from '../../ssh/host-server/ssh-host-server-status'
-import { connectionManager } from './ssh-ipc-context'
-import { broadcastSshState, getPublicSshState } from './ssh-renderer-broadcast'
+import { connectionManager } from '../../ssh/application/ssh-application-context'
+import { broadcastSshState, getPublicSshState } from '../../ssh/application/ssh-renderer-broadcast'
 import { isAuthError } from '../../ssh/connection/reconnect/ssh-reconnect-error-classification'
 import { isSshSessionStartFailure } from '../../ssh/connection/ssh-session-start-failure'
 import { describeSshConnectFailure } from '../../ssh/connection/ssh-connect-failure-next-step'
@@ -77,7 +77,7 @@ export function publishManagedServerConnect(
   update?: SshManagedServerUpdateNote,
   serving?: SshManagedServerServingNote,
   linked?: SshManagedServerLinkedProject[],
-  automationsLeftDisabled?: number
+  automationsLeftDisabled?: string[]
 ): SshConnectionState {
   const managedServer = {
     kind: 'managed' as const,

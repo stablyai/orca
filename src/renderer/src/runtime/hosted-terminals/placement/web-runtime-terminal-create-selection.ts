@@ -1,6 +1,7 @@
 import type { AppState } from '@/store/types'
 import { subscribeAppStoreKeys } from '@/store/use-app-store-keys'
 import { useAppStore } from '../../../store/index'
+import { clearPendingFrameDrawnFollow } from '../../web-session-tabs-sync/frame-drawn/frame-drawn-follow-intent'
 
 const SEAM_CREATE_SELECTION_FIELDS = [
   'activeWorktreeId',
@@ -34,14 +35,6 @@ const latestTokenByWorktree = new Map<string, number>()
 const emptyGroupBatchByWorktree = new Map<string, EmptyGroupCreateBatch>()
 const waitersByWorktree = new Map<string, Set<() => void>>()
 let nextCreateSelectionToken = 0
-
-function createDeferred(): Deferred {
-  let resolve!: () => void
-  const promise = new Promise<void>((res) => {
-    resolve = res
-  })
-  return { promise, resolve }
-}
 
 function notifySelectionChanged(worktreeId: string): void {
   const waiters = waitersByWorktree.get(worktreeId)
@@ -108,6 +101,7 @@ function disposeEmptyGroupBatch(batch: EmptyGroupCreateBatch): void {
 }
 
 export function captureTerminalCreateSelection(worktreeId: string): TerminalCreateSelection {
+  clearPendingFrameDrawnFollow(worktreeId)
   const { groupId, tabId, key } = selectionParts(useAppStore.getState(), worktreeId)
   const token = ++nextCreateSelectionToken
   latestTokenByWorktree.set(worktreeId, token)
@@ -143,7 +137,7 @@ export function captureTerminalCreateSelection(worktreeId: string): TerminalCrea
     emptyGroupBatchByWorktree.set(worktreeId, created)
     batch = created
   }
-  batch.pendingIds.set(token, createDeferred())
+  batch.pendingIds.set(token, Promise.withResolvers<void>())
   return { key, token, worktreeId, emptyGroupBatch: batch }
 }
 
@@ -251,7 +245,7 @@ export async function waitForEarlierEmptyGroupBatchIds(
     if (earlier.length === 0) {
       return !batch.userNavigated
     }
-    const invalidated = createDeferred()
+    const invalidated = Promise.withResolvers<void>()
     const waiters = waitersByWorktree.get(worktreeId) ?? new Set<() => void>()
     waiters.add(invalidated.resolve)
     waitersByWorktree.set(worktreeId, waiters)

@@ -10,9 +10,12 @@ import {
   closeBotSession,
   requireStructuredHost,
   startBotSession
-} from '../../../../../bots/bot-chat-session'
-import { showBotSessionTab } from '../../../../../bots/bot-session-tab-show'
-import { botRequestChatTitle, type BotRequestRecord } from '../../../../../bots/bot-request-view'
+} from '../../../../../bots/chats/bot-chat-session'
+import { showBotSessionTab } from '../../../../../bots/chats/bot-session-tab-show'
+import {
+  botRequestChatTitle,
+  type BotRequestRecord
+} from '../../../../../bots/requests/bot-request-view'
 import { teammateTabListKey } from '../../../../../bots/team-share/teammate-rules'
 import { OrchestrationError } from '../../../../orchestration/orchestration-error'
 import type { OrcaRuntimeService } from '../../../../orca-runtime'
@@ -38,7 +41,7 @@ async function requestConversation(
   const title = botRequestChatTitle(record, from, bot.id, subject)
   await (
     await requireStructuredHost(runtime)
-  )
+  ).mutations
     .setUserConversationName(sessionId, title, 'rename')
     .catch((error: unknown) => console.warn('[bots] could not name a request conversation', error))
   return sessionId
@@ -68,7 +71,7 @@ export async function admitInNewChat(
     throw error
   }
   const close = () =>
-    closeBotSession(runtime, sessionId).catch((error: unknown) =>
+    closeBotSession(runtime, sessionId, 'bot-request-refused').catch((error: unknown) =>
       console.warn('[bots] could not close an unused request conversation', error)
     )
   let admitted: { sent: boolean; receipt: unknown }

@@ -275,10 +275,15 @@ export function useSourceControlHostedReviewCreation({
     ]
   )
 
+  const clearCreatePrIntentNotice = useCallback(
+    () => setCreatePrIntentNotice(operationStore, null),
+    [operationStore]
+  )
   const { handleCreatePullRequest: generateThenCreatePullRequest } =
     useGenerateBeforeCreatePullRequest({
       aiGenerationEnabled: prAiGenerationEnabled,
       canCreate: hostedReviewCreation?.canCreate === true,
+      clearCreateError: clearCreatePrIntentNotice,
       createPullRequest,
       fields: { base: prBase, title: prTitle, body: prBody, draft: prDraft },
       fieldRevisions: prFieldRevisions,

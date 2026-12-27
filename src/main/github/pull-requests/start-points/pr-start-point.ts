@@ -4,6 +4,7 @@ import type { GhAccountBinding } from '../../../../shared/github/accounts/accoun
 import type { GitHubPrStartPoint, GitPushTarget } from '../../../../shared/worktree/types'
 import { localCompareBase } from '../../../git/remotes/compare-base-ref-fetch'
 import { isMissingRemoteRefGitError } from '../../../../shared/git/refs/git-missing-remote-ref'
+import { gitFetchFailureReason } from '#shared/git/remotes/git-remote-error'
 import { isTransientReviewHeadFetchError } from '../../../git/remotes/fetch-error-classification'
 import { getPullRequestPushTarget } from '../../client/lookup/pull-request-push-target'
 import {
@@ -11,6 +12,7 @@ import {
   reviewHeadRemoteRefComponent
 } from '../../../../shared/worktree/hosted-review/review-head-tracking-ref'
 import { reviewStartPointFailure } from '../../../../shared/worktree/hosted-review/review-start-point-failure-copy'
+import { errorMessage } from '../../../../shared/errors/error-message'
 
 type GitExec = (args: string[]) => Promise<{ stdout: string; stderr: string }>
 
@@ -82,7 +84,8 @@ export async function resolveGitHubPrStartPoint(
           'pr',
           args.connectionId ?? null,
           args.localGitOptions ?? {},
-          args.issueSourcePreference
+          args.issueSourcePreference,
+          { includeChecksSummary: false, omitMergeSettings: true }
         )
         if (!item || item.type !== 'pr') {
           return reviewStartPointFailure('github.prNotFound', { number: args.prNumber })
@@ -155,7 +158,7 @@ export async function resolveGitHubPrStartPoint(
           }
           return { baseBranch: sha, ...(compareBaseRef ? { compareBaseRef } : {}) }
         } catch (error) {
-          const message = error instanceof Error ? error.message : String(error)
+          const message = errorMessage(error)
           // Reuse durable heads only for transient transport failures; deleted/auth/stale-relay errors stay actionable.
           if (isTransientReviewHeadFetchError(error)) {
             const localSha = await resolveDurableHeadSha(await resolveSoftKeepLocalRef())
@@ -165,7 +168,7 @@ export async function resolveGitHubPrStartPoint(
                 {
                   remote,
                   prNumber: args.prNumber,
-                  error: message.split('\n')[0]
+                  error: gitFetchFailureReason(message)
                 }
               )
               const compareBaseRef = await localCompareBase(args.gitExec, remote, baseRefName)
@@ -174,7 +177,7 @@ export async function resolveGitHubPrStartPoint(
           }
           return reviewStartPointFailure('fetchFailed', {
             ref: pullRef,
-            detail: message.split('\n')[0]
+            detail: gitFetchFailureReason(message)
           })
         }
       }
@@ -199,7 +202,7 @@ export async function resolveGitHubPrStartPoint(
       try {
         compareBaseRef = await args.fetchRemoteTrackingRef(remote, headRefName, baseRefName)
       } catch (error) {
-        const message = error instanceof Error ? error.message : String(error)
+        const message = errorMessage(error)
         // Missing fork metadata can mimic a same-repo branch; only missing-ref errors allow pull-head fallback.
         if (isMissingRemoteRefGitError(error)) {
           const result = await fetchPullRequestHeadSha()
@@ -218,7 +221,7 @@ export async function resolveGitHubPrStartPoint(
         }
         return reviewStartPointFailure('fetchFailed', {
           ref: `${remote}/${headRefName}`,
-          detail: message.split('\n')[0]
+          detail: gitFetchFailureReason(message)
         })
       }
 

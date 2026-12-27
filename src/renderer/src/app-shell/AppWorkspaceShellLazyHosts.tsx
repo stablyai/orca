@@ -1,8 +1,11 @@
-import { memo, Suspense, useEffect, useRef, useState } from 'react'
+import { memo, Suspense, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { lazyWithRetry as lazy } from '@/app-shell/startup/lazy-with-retry'
 import { Button } from '@/components/ui/button'
 import { RightSidebar } from '@/components/right-sidebar/right-sidebar-preload'
-import { useRightSidebarActivityItems } from '@/components/right-sidebar/activity-bar/use-right-sidebar-activity-items'
+import {
+  useRightSidebarActivityBot,
+  useRightSidebarActivityItems
+} from '@/components/right-sidebar/activity-bar/use-right-sidebar-activity-items'
 import { useRightSidebarTabSelection } from '@/components/right-sidebar/activity-bar/use-right-sidebar-tab-routing'
 import { preloadRightSidebarPanel } from '@/components/right-sidebar/right-sidebar-panel-loaders'
 import { useSharedBotPendingBot } from '@/lib/shared-bot-pending-open'
@@ -16,10 +19,12 @@ import { SidebarToggleIcon } from '@/components/icons/SidebarToggleIcon'
 import { keepPaneFocusPressProps } from '@/lib/overlay-interaction/focus-keeping-press'
 import { useBotShareReceiveRequest } from '@/components/bots/sharing/bot-share-receive-open'
 import { useHandToBotRequest } from '@/components/bots/hand-to-bot/hand-to-bot-open'
+import { useSendTaskToBotRequest } from '@/components/bots/send-to-bot/send-task-to-bot-open'
 import { SlackSetupMount } from '@/components/bots/slack/SlackSetupMount'
 import { DiscordSetupMount } from '@/components/bots/discord/DiscordSetupMount'
 import { TelegramSetupMount } from '@/components/bots/telegram/TelegramSetupMount'
-import { SharedBotPendingPage } from '@/components/bots/SharedBotPendingPage'
+import { SharedBotPendingPage } from '@/components/bots/sharing/SharedBotPendingPage'
+import { LazyBotNowProbe } from '@/components/bots/needs-you/LazyBotNowProbe'
 import {
   clampRightSidebarPanelWidth,
   computeMaxRightSidebarPanelWidth,
@@ -36,10 +41,16 @@ import {
   RightSidebarPanelLoadingState
 } from '@/components/right-sidebar/RightSidebarPanelLoadingState'
 import type { AppChromeLayout } from './chrome/use-app-chrome-layout'
+import { useGitHubInstallMountWanted } from '@/lib/bot-github-install-presence'
 
 const HandToBotFlow = lazy(() =>
   import('../components/bots/hand-to-bot/HandToBotFlow').then((module) => ({
     default: module.HandToBotFlow
+  }))
+)
+const SendTaskToBotFlow = lazy(() =>
+  import('../components/bots/send-to-bot/SendTaskToBotFlow').then((module) => ({
+    default: module.SendTaskToBotFlow
   }))
 )
 const BotTemplatesDialog = lazy(() => import('../components/bots/templates/BotTemplatesDialog'))
@@ -81,6 +92,15 @@ function HandToBotMount(): React.JSX.Element | null {
   ) : null
 }
 
+function SendTaskToBotMount(): React.JSX.Element | null {
+  const request = useSendTaskToBotRequest()
+  return request ? (
+    <Suspense fallback={null}>
+      <SendTaskToBotFlow key={request.key} request={request} />
+    </Suspense>
+  ) : null
+}
+
 /** Share the exact eager pending page and loading cue with fixtures so cold shared-bot opens never cover the page with a blank layer. */
 export function SharedBotPendingPageHost(): React.JSX.Element | null {
   return <SharedBotPendingPage />
@@ -101,7 +121,8 @@ export function RightSidebarLoadingFallback({
 }): React.JSX.Element {
   const t = useTranslate()
   const savedWidth = useAppStoreKey('rightSidebarWidth')
-  const items = useRightSidebarActivityItems({ rightSidebarOpen: true })
+  const bot = useRightSidebarActivityBot(true)
+  const items = useRightSidebarActivityItems({ rightSidebarOpen: true, bot })
   const { effectiveTab } = useRightSidebarTabSelection(items)
   const pendingBot = useSharedBotPendingBot()
   const creatingWorktree = useAppStoreFields(
@@ -109,12 +130,13 @@ export function RightSidebarLoadingFallback({
     selectWorktreeCreationSurfaceShown
   )
   const panel = pendingBot ? 'bot-chats' : creatingWorktree ? null : effectiveTab
+  const hasWorkspace = useAppStoreKey('activeWorktreeId', (id) => id !== null)
   const isFolderWorkspace = items.activeFolderWorkspaceKey !== null
   useEffect(() => {
-    if (panel && !onRetry) {
+    if (panel && !onRetry && (panel !== 'explorer' || hasWorkspace)) {
       preloadRightSidebarPanel(panel, isFolderWorkspace)
     }
-  }, [isFolderWorkspace, onRetry, panel])
+  }, [hasWorkspace, isFolderWorkspace, onRetry, panel])
   const activityBarPosition = useAppStoreKey('activityBarPosition')
   const setRightSidebarWidth = appStoreActions.setRightSidebarWidth
   const toggleRightSidebar = appStoreActions.toggleRightSidebar
@@ -220,6 +242,8 @@ export function RightSidebarLoadingFallback({
       {activityBarPosition === 'side' ? (
         <div className="flex flex-col items-center w-10 min-w-[40px] bg-app-canvas side-activity-bar-windows-inset" />
       ) : null}
+      {/* Keeps the bot's reads and published Needs you count going while the sidebar chunk loads. */}
+      {bot ? <LazyBotNowProbe bot={bot} /> : null}
     </div>
   )
 }
@@ -240,12 +264,12 @@ export function RightSidebarLazyHost({
   )
   const [isFallbackResizing, setIsFallbackResizing] = useState(false)
 
-  useEffect(() => {
-    if (status !== 'loading') {
+  useLayoutEffect(() => {
+    if (status !== 'loading' || !layout.rightSidebarOpen) {
       return
     }
     let active = true
-    void RightSidebar.load().then(
+    void RightSidebar.load(() => active).then(
       () => {
         if (active) {
           setStatus('ready')
@@ -260,7 +284,7 @@ export function RightSidebarLazyHost({
     return () => {
       active = false
     }
-  }, [status])
+  }, [layout.rightSidebarOpen, status])
 
   if (status !== 'ready' || isFallbackResizing) {
     return layout.rightSidebarOpen ? (
@@ -288,12 +312,19 @@ export const BotDialogMounts = memo(function BotDialogMounts(): React.JSX.Elemen
       <BotShareReceiveMount />
       <BotTemplatesMount />
       <HandToBotMount />
+      <SendTaskToBotMount />
       <SlackSetupMount />
       <DiscordSetupMount />
       <TelegramSetupMount />
-      <Suspense fallback={null}>
-        <GitHubInstallMount />
-      </Suspense>
+      <GitHubInstallMountGate />
     </>
   )
 })
+
+function GitHubInstallMountGate(): React.JSX.Element | null {
+  return useGitHubInstallMountWanted() ? (
+    <Suspense fallback={null}>
+      <GitHubInstallMount />
+    </Suspense>
+  ) : null
+}

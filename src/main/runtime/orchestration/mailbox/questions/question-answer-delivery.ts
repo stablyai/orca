@@ -20,14 +20,22 @@ function questionAnswerWaitHandle(question: { dispatch_id: string; message_id: s
   return `${questionAnswerWaitPrefix(question.dispatch_id)}${question.message_id}`
 }
 
-/** A waiting ask takes its own answer; otherwise the answer is Dispatch mail that wakes the worker. */
+/** A waiting ask takes its own answer; otherwise the answer is Dispatch mail that wakes the worker.
+ *  True when a waiter took it: the ask, or a `check --wait` on the Dispatch mailbox. */
 export function deliverQuestionAnswer(
-  runtime: Pick<OrcaRuntimeService, 'notifyMessageWaiters' | 'notifyMessageArrived'>,
+  runtime: Pick<
+    OrcaRuntimeService,
+    'notifyMessageWaiters' | 'notifyMessageArrived' | 'hasMessageWaiterFor'
+  >,
   question: { message_id: string; dispatch_id: string }
-): void {
-  if (!runtime.notifyMessageWaiters(questionAnswerWaitHandle(question))) {
-    runtime.notifyMessageArrived(`dispatch:${question.dispatch_id}`, 'status')
+): boolean {
+  if (runtime.notifyMessageWaiters(questionAnswerWaitHandle(question))) {
+    return true
   }
+  const dispatchMailbox = `dispatch:${question.dispatch_id}`
+  const dispatchWaiting = runtime.hasMessageWaiterFor(dispatchMailbox, 'status')
+  runtime.notifyMessageArrived(dispatchMailbox, 'status')
+  return dispatchWaiting
 }
 
 const ASKED_QUESTION_NEXT = 'End your turn; Orca wakes you with the answer.'
@@ -103,7 +111,7 @@ export async function waitForQuestionAnswer(args: {
       if (current.answer_message_id) {
         args.runtime
           .getOrchestrationDb()
-          .markAsReadAndDelivered([current.answer_message_id], { kind: 'orca' })
+          .inbox.markAsReadAndDelivered([current.answer_message_id], { kind: 'orca' })
       }
       return {
         answer: current.answer_body,
@@ -120,7 +128,7 @@ export async function waitForQuestionAnswer(args: {
     // for a late answer.
     const notice = current.told ? unreadNotice(args.runtime, current) : undefined
     if (current.told && notice) {
-      args.runtime.getOrchestrationDb().markAsReadAndDelivered([notice.id], { kind: 'orca' })
+      args.runtime.getOrchestrationDb().inbox.markAsReadAndDelivered([notice.id], { kind: 'orca' })
       return {
         ...unanswered,
         notice: notice.body,

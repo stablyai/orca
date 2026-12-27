@@ -35,12 +35,13 @@ import { structuredWorkerHostScope } from '../../../orchestration/terminal-autho
 import {
   BOT_ITEM_READ_METHOD_NAMES,
   BOT_ITEM_WRITE_METHOD_NAMES
-} from '../../../../../shared/bots/bot-items'
+} from '../../../../../shared/bots/items/bot-items'
 import { CONNECTOR_POST_METHOD_NAMES } from '../../../../../shared/connector-action-contract'
 import type { RpcRequest } from '../../core'
 import { BACKGROUND_WAKE_SENDER } from '../../../../../shared/orchestration/mailbox/background-wake-sender'
 import { isOwnBackgroundWakeSend } from '../../../orchestration/mailbox/senders/own-background-wake'
 import type { OrchestrationCallerField } from '../../methods/orchestration/access/orchestration-method-access'
+import { orchestrationDbClassLoading } from '../../../orchestration/db/orchestration-db-class'
 
 export type OrchestrationRequestRoute = {
   /** Set only by the paired WebSocket route: the request came from another host's client. */
@@ -111,6 +112,11 @@ export async function resolveOrchestrationSessionCaller(
   /** The method's declared caller field (its access declaration), if it reads one. */
   callerField: OrchestrationCallerField | undefined
 ): Promise<ResolvedOrchestrationRequest> {
+  // Automation and bot writes resolve their session here, even before orchestration was ever used.
+  const loading = orchestrationDbClassLoading()
+  if (loading) {
+    await loading
+  }
   const evidence = request.orchestrationCompatibilityEvidence
   if (evidence?.agentSessionId === undefined) {
     return {

@@ -1,22 +1,35 @@
 import type { StatementResultingChanges } from 'node:sqlite'
 import { SqliteIntegerReader } from './sqlite-integer-reader'
-import type { SqliteBindings, SqliteRow, SqliteStatement } from './sqlite-statement'
+import {
+  bindingBytes,
+  type SqliteBindings,
+  type SqliteRow,
+  type SqliteStatement
+} from './sqlite-statement'
 import { enterSyncCall, exitSyncCall } from '../diagnostics/main-sync-calls'
 
 // SQLite retains bound text/blob values until rebinding or statement finalization.
 const LARGE_BINDING_BYTES = 64 * 1024
 
 function hasLargeBinding(parameters: SqliteBindings): boolean {
-  let bytes = 0
+  let textUnits = 0
+  let blobBytes = 0
   for (let i = 0; i < parameters.length; i += 1) {
     const value = parameters[i]
-    bytes +=
-      typeof value === 'string' ? value.length : ArrayBuffer.isView(value) ? value.byteLength : 0
-    if (bytes > LARGE_BINDING_BYTES) {
+    if (typeof value === 'string') {
+      textUnits += value.length
+    } else if (ArrayBuffer.isView(value)) {
+      blobBytes += value.byteLength
+    }
+    if (blobBytes + textUnits > LARGE_BINDING_BYTES) {
       return true
     }
   }
-  return false
+  // Each UTF-16 unit takes at most three UTF-8 bytes. Measure only ambiguous bindings.
+  return (
+    blobBytes + 3 * textUnits > LARGE_BINDING_BYTES &&
+    bindingBytes(parameters) > LARGE_BINDING_BYTES
+  )
 }
 
 function isFinalizedStateError(error: unknown): boolean {
@@ -59,7 +72,8 @@ export class NodeSqliteStatement implements SqliteStatement {
     /** Database and SQL named in main-thread stall reports. */
     private readonly database = '',
     private readonly sql = '',
-    readBigInts = false
+    readBigInts = false,
+    private readonly onActivity?: () => void
   ) {
     this.integers = new SqliteIntegerReader(readBigInts)
     this.statement = this.prepareStatement()
@@ -77,6 +91,7 @@ export class NodeSqliteStatement implements SqliteStatement {
   }
 
   all(...parameters: SqliteBindings): SqliteRow[] {
+    this.onActivity?.()
     const call = enterSyncCall(this.database, this.sql)
     let rows: SqliteRow[]
     let ephemeral: SqliteStatement | undefined
@@ -99,6 +114,7 @@ export class NodeSqliteStatement implements SqliteStatement {
   }
 
   get(...parameters: SqliteBindings): SqliteRow | undefined {
+    this.onActivity?.()
     const call = enterSyncCall(this.database, this.sql)
     let row: SqliteRow | undefined
     let ephemeral: SqliteStatement | undefined
@@ -116,6 +132,7 @@ export class NodeSqliteStatement implements SqliteStatement {
   }
 
   run(...parameters: SqliteBindings): StatementResultingChanges {
+    this.onActivity?.()
     const call = enterSyncCall(this.database, this.sql)
     let ephemeral: SqliteStatement | undefined
     try {
@@ -131,6 +148,7 @@ export class NodeSqliteStatement implements SqliteStatement {
   }
 
   *iterate(...parameters: SqliteBindings): IterableIterator<SqliteRow> {
+    this.onActivity?.()
     let rows: IterableIterator<SqliteRow> | undefined
     let ephemeral: SqliteStatement | undefined
     let borrowed: SqliteStatement | undefined

@@ -7,13 +7,10 @@ import {
   isENOENT
 } from '../../filesystem/local-file-io/filesystem-path-containment'
 import { realFolderUnderRoot } from '../../filesystem/real-folder-under-root'
+import { isPlainRecord } from '../../../shared/validation/plain-record'
 
 const SENSITIVE_SEGMENTS = new Set(['.git', '.ssh'])
 const ALLOWED_EDIT_TOOLS = new Set(['write_file', 'patch'])
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === 'object' && value !== null && !Array.isArray(value)
-}
 
 /** Collects every file path an ACP single-file edit permission request touches; fails closed on unknown shapes. */
 function collectEditTargetPaths(request: RequestPermissionRequest): string[] | null {
@@ -23,13 +20,13 @@ function collectEditTargetPaths(request: RequestPermissionRequest): string[] | n
   }
   const rawInput = toolCall.rawInput
   if (
-    !isRecord(rawInput) ||
+    !isPlainRecord(rawInput) ||
     typeof rawInput.tool !== 'string' ||
     !ALLOWED_EDIT_TOOLS.has(rawInput.tool)
   ) {
     return null
   }
-  const args = isRecord(rawInput.arguments) ? rawInput.arguments : null
+  const args = isPlainRecord(rawInput.arguments) ? rawInput.arguments : null
   if (!args || 'patch' in args || 'paths' in args) {
     return null
   }

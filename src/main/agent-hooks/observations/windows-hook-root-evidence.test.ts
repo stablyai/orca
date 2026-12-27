@@ -3,8 +3,21 @@ import { createWindowsHookRootEvidenceReader } from './windows-hook-root-evidenc
 import { previewHookPresence } from '../../../shared/agent-hook-listener/presence/agent-hook-presence-transition'
 import type { AgentHookEventPayload } from '../../../shared/agent-hook-listener/listener-event'
 
+const consolePids = vi.hoisted(() => ({ current: new Set([100, 200, 300]) }))
+
 vi.mock('../../windows/windows-process-table', () => ({
   readWindowsProcessIdentityTable: async () => [
+    // Git Bash: launcher, its real bash, the exec'd interactive bash, and the fork that started the agent.
+    { pid: 500, ppid: 1, name: 'bash.exe', creationTimeMs: 5000 },
+    { pid: 510, ppid: 500, name: 'bash.exe', creationTimeMs: 5100 },
+    { pid: 520, ppid: 510, name: 'bash.exe', creationTimeMs: 5200 },
+    { pid: 530, ppid: 520, name: 'bash.exe', creationTimeMs: 5300 },
+    { pid: 540, ppid: 530, name: 'claude.exe', creationTimeMs: 5400 },
+    { pid: 550, ppid: 540, name: 'claude.exe', creationTimeMs: 5500 },
+    { pid: 560, ppid: 540, name: 'bash.exe', creationTimeMs: 5600 },
+    { pid: 570, ppid: 560, name: 'claude.exe', creationTimeMs: 5700 },
+    { pid: 580, ppid: 520, name: 'codex.exe', creationTimeMs: 5800 },
+    { pid: 591, ppid: 590, name: 'claude.exe', creationTimeMs: 5910 },
     { pid: 100, ppid: 1, name: 'pwsh.exe', creationTimeMs: 1000 },
     { pid: 200, ppid: 100, name: 'claude.exe', creationTimeMs: 2000 },
     { pid: 300, ppid: 200, name: 'claude.exe', creationTimeMs: 3000 },
@@ -13,7 +26,7 @@ vi.mock('../../windows/windows-process-table', () => ({
   readWindowsProcessIdentityTableFresh: async () => []
 }))
 vi.mock('../../providers/foreground/windows/console-attached-processes', () => ({
-  readWindowsConsoleAttachedProcessIds: async () => new Set([100, 200, 300])
+  readWindowsConsoleAttachedProcessIds: async () => consolePids.current
 }))
 
 it('binds an empty Windows owner slot to the pane child, never its nested agent or a reused PID', async () => {

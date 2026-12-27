@@ -12,6 +12,7 @@ import {
 import { useReduceMotion } from '../../platform/accessibility/use-reduced-motion'
 import { REDUCED_MOTION_FADE_MS, SETTLE_SPRING } from '../../components/motion/sheet-motion-values'
 import { useBackClaim } from '../../navigation/use-back-claim'
+import { useRouteShown } from '../../navigation/route-shown'
 import { SESSION_DOCK_MIN_MAIN_WIDTH } from '../session-panel-host'
 import { HOST_DOCK_MIN_WIDTH } from '../../storage/preferences'
 import { triggerEdgeBump } from '../../platform/haptics/haptics'
@@ -97,6 +98,18 @@ export function useMobileSessionSidebar(wideLayout: boolean) {
   }
   const close = () => settle(0)
   const toggle = () => settle(openRef.current ? 0 : 1)
+
+  // A page pushed over the open sidebar closes it unseen once it covers the session, so Back and
+  // anything that returns to the session land on the session, and the push is the tap's only motion.
+  const routeShown = useRouteShown()
+  useEffect(() => {
+    if (!routeShown && openRef.current && !docked) {
+      cancelAnimation(progress)
+      progress.value = 0
+      setOpen(false)
+      hide()
+    }
+  }, [routeShown])
 
   // While open, Back (Android Back, the iOS edge swipe) closes the sidebar before leaving the workspace.
   useBackClaim(

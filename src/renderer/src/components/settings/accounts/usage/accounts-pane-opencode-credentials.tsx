@@ -1,3 +1,4 @@
+import { useRequiredField } from '@/components/ui/field-error'
 import { useEffect, useRef, useState } from 'react'
 import { toast } from 'sonner'
 import { useTranslate } from '@/i18n/use-translate'
@@ -16,6 +17,7 @@ export function OpenCodeGoCredentials({ onSaved }: { onSaved: () => void }): Rea
   const [draft, setDraft] = useState('')
   const [credentialStatus, setCredentialStatus] = useState<CredentialStatus>('loading')
   const [busy, setBusy] = useState(false)
+  const draftField = useRequiredField(draft)
   const statusReadGeneration = useRef(0)
   const configured = credentialStatus === true
   useEffect(() => {
@@ -93,6 +95,7 @@ export function OpenCodeGoCredentials({ onSaved }: { onSaved: () => void }): Rea
         <Input
           id="opencode-go-api-key"
           type="password"
+          {...draftField.props}
           value={draft}
           disabled={busy}
           onChange={(event) => setDraft(event.target.value)}
@@ -105,8 +108,12 @@ export function OpenCodeGoCredentials({ onSaved }: { onSaved: () => void }): Rea
         />
         <Button
           size="xs"
-          disabled={busy || !draft.trim()}
-          onClick={() => void updateCredential(false)}
+          disabled={busy}
+          onClick={() => {
+            if (draftField.validate()) {
+              void updateCredential(false)
+            }
+          }}
         >
           {configured
             ? t('auto.components.settings.AccountsPane.f38b9cc4bd', 'Replace')
@@ -123,6 +130,7 @@ export function OpenCodeGoCredentials({ onSaved }: { onSaved: () => void }): Rea
           </Button>
         )}
       </div>
+      {draftField.hint}
       <p className="text-xs text-muted-foreground">
         {t(
           'auto.components.settings.AccountsPane.opencodeGo.apiKey.help',

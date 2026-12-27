@@ -6,7 +6,12 @@ import { themedStyleSheet, useThemedStyles } from '../../theme/themed-styles'
 import type { RpcClient } from '../../transport/rpc/rpc-client-contract'
 import type { ConnectionState } from '../../transport/connection/connection-state'
 import type { MobileGitHistoryItem } from './git-history-reply-schema'
-import { MobileCommitDetailPage } from './MobileCommitDetailPage'
+import {
+  commitFilesOpenKey,
+  commitUrlOpenKey,
+  MobileCommitDetailPage
+} from './MobileCommitDetailPage'
+import { noteUserOpen } from '../../query/user-open-intent'
 import type { MobileDiffFileTarget } from '../panel/use-mobile-source-control-openers'
 import { MobileGitHistoryList, type MobileGitHistoryListProps } from './MobileGitHistoryList'
 
@@ -31,20 +36,22 @@ export const MobileCommitsScreen = memo(function MobileCommitsScreen({
   // Only the pushed page covers the panel header; in today's Commits tab the panel already pads.
   // Each page pads under the status bar itself, so the commit's grouped grey reaches the top.
   const pushed = props.onBack !== undefined && !embedded
+  // Remount per tree so another worktree's commits never show while the new ones load.
+  const treeKey = `${props.hostId}\0${props.worktreeId}`
   const list = (open: OpenCommit) =>
     pushed ? (
       <SafeAreaView style={styles.fill} edges={['top']}>
-        <MobileGitHistoryList {...props} onOpenCommit={open} />
+        <MobileGitHistoryList key={treeKey} {...props} onOpenCommit={open} />
       </SafeAreaView>
     ) : (
-      <MobileGitHistoryList {...props} onOpenCommit={open} />
+      <MobileGitHistoryList key={treeKey} {...props} onOpenCommit={open} />
     )
   return onOpenCommit ? (
     list(onOpenCommit)
   ) : (
     // Remount per tree so another host's or worktree's open commit and pager slide never linger.
     <MobileCommitPageHost
-      key={`${props.hostId}\0${props.worktreeId}`}
+      key={treeKey}
       client={props.client}
       connState={props.connState}
       worktreeId={props.worktreeId}
@@ -92,14 +99,17 @@ export function MobileCommitPageHost({
   )
   const openCommit = useCallback(
     (next: MobileGitHistoryItem) => {
+      noteUserOpen(commitFilesOpenKey(worktreeId, next.id))
+      noteUserOpen(commitUrlOpenKey(worktreeId, next.id))
       setCommit(next)
       open('commit')
     },
-    [open]
+    [open, worktreeId]
   )
   const page =
     commitOpen && commit ? (
       <MobileCommitDetailPage
+        key={`${worktreeId}\0${commit.id}`}
         client={client}
         connState={connState}
         worktreeId={worktreeId}

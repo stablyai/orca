@@ -4,16 +4,14 @@ import { TUI_AGENT_CONFIG } from '../../../../../../shared/agent-launch/catalog/
 import { resolveDraftPasteReadyTimeoutMs } from '../../../../../../shared/agent-launch/startup/readiness/draft-paste-ready-timeout'
 import { resolvePasteReadySignal } from '../../../../../../shared/agent-launch/startup/readiness/draft-paste-ready-scanner'
 import { sendRuntimePtyInputVerified } from '@/runtime/hosted-terminals/input/runtime-terminal-verified-input'
-import '@/components/terminal-pane/input/paste/terminal-bracketed-paste'
-import '../../../../../../shared/terminal/input/terminal-bracketed-paste-text'
-import { runTerminalPtyInputTransaction } from '@/components/terminal-pane/input/paste/terminal-pty-input-transaction'
+import { runTerminalPtyInputTransaction } from '@/lib/terminal/input/terminal-pty-input-transaction'
 import { waitForAgentReady } from './agent-ready-wait'
 import { sendAgentDraftPasteContentNow } from './agent-draft-paste-content'
 import { agentDeliversDraftViaNativePrefill } from './agent-native-draft-prefill'
-import { waitForAgentDraftInputReady } from './agent-draft-readiness'
+import type { RemotePtyOwner } from '@/runtime/hosted-terminals/streams/runtime-terminal-data-subscription'
 import { shellReplacedAgentInPty } from './agent-exited-shell-check'
 import { evaluateLaunchDraftBeforePaste } from './agent-launch-draft-hook'
-import { remotePtyOwnerMachineForPtyId } from '@/components/terminal-pane/pty-transport/host-ownership/pty-owner-machine-platform'
+import { remotePtyOwnerMachineForPtyId } from '@/runtime/hosted-terminals/identity/pty-owner-machine-platform'
 import {
   resolvePasteIngestHostPlatform,
   waitForAgentPasteEnterDelay
@@ -21,6 +19,7 @@ import {
 import {
   waitForAgentDraftInputReadyOnTab,
   waitForAgentOnPty,
+  waitForDraftPty,
   withDeadline
 } from './agent-paste-draft-wait'
 
@@ -71,7 +70,7 @@ export async function pasteDraftWhenAgentReady(args: {
     return false
   }
   const readiness = await readinessResult
-  if (!readiness) {
+  if (!readiness || readiness.owner?.isCurrent() === false) {
     onTimeout?.()
     return false
   }
@@ -83,7 +82,7 @@ export async function pasteDraftWhenAgentReady(args: {
       agent && agent !== 'codex'
         ? await waitForAgentReady(tabId, agent, { timeoutMs: 1000 })
         : { ready: false }
-    if (!fallbackReady.ready) {
+    if (!fallbackReady.ready || readiness.owner?.isCurrent() === false) {
       onTimeout?.()
       return false
     }
@@ -100,6 +99,7 @@ export async function pasteDraftWhenAgentReady(args: {
 
   return await sendBracketedPasteToAgent({
     ptyId,
+    owner: readiness.owner,
     content,
     submit: submit === true,
     agent,
@@ -130,11 +130,15 @@ export async function pasteDraftToAgentPtyWhenReady(args: {
 
   const readySignal = resolvePasteReadySignal(agentConfig, submit === true)
   const budget = resolveDraftPasteReadyTimeoutMs(agent, timeoutMs)
-  const ready = await waitForAgentDraftInputReady(ptyId, budget, readySignal)
-  if (!ready) {
+  const readiness = await waitForDraftPty(ptyId, budget, readySignal)
+  if (!readiness || readiness.owner?.isCurrent() === false) {
+    onTimeout?.()
+    return false
+  }
+  if (!readiness.ready) {
     const fallbackReady =
       agent && agent !== 'codex' ? await waitForAgentOnPty(ptyId, agent, 1000) : false
-    if (!fallbackReady) {
+    if (!fallbackReady || readiness.owner?.isCurrent() === false) {
       onTimeout?.()
       return false
     }
@@ -146,6 +150,7 @@ export async function pasteDraftToAgentPtyWhenReady(args: {
 
   return await sendBracketedPasteToAgent({
     ptyId,
+    owner: readiness.owner,
     content,
     submit: submit === true,
     agent,
@@ -154,47 +159,34 @@ export async function pasteDraftToAgentPtyWhenReady(args: {
   })
 }
 
-export async function submitPromptToAgentPty(args: {
-  tabId: string
-  ptyId: string
-  content: string
-}): Promise<boolean> {
-  return await sendBracketedPasteToAgent({
-    ptyId: args.ptyId,
-    content: args.content,
-    submit: true,
-    inputKind: 'driving'
-  })
-}
-
-export async function sendBracketedPasteToRunningAgent(args: {
-  ptyId: string
-  content: string
-}): Promise<boolean> {
-  return await sendBracketedPasteToAgent({ ...args, submit: true, inputKind: 'driving' })
-}
-
 async function sendBracketedPasteToAgent(args: {
   ptyId: string
+  owner?: RemotePtyOwner
   content: string
   submit: boolean
   agent?: TuiAgent
   inputKind: TerminalInputKind
   beforePaste?: () => boolean | Promise<boolean>
 }): Promise<boolean> {
-  const { ptyId, agent, inputKind } = args
+  const { ptyId, agent, inputKind, owner } = args
+  const write = (data: string) => sendRuntimePtyInputVerified(ptyId, data, inputKind, { owner })
   const submitRetryDelayMs = agent ? TUI_AGENT_CONFIG[agent]?.submitRetryDelayMs : undefined
   try {
     // Keep paste, Enter and retry under one PTY lock or another paste could submit a half-written prompt.
     return await runTerminalPtyInputTransaction(ptyId, async () => {
-      if ((await args.beforePaste?.()) === false) {
+      if ((await args.beforePaste?.()) === false || owner?.isCurrent() === false) {
         return false
       }
       const evaluated = await evaluateLaunchDraftBeforePaste(args)
       if (!evaluated.allowed) {
         return false
       }
-      const pastedBytes = await sendAgentDraftPasteContentNow(ptyId, evaluated.text, inputKind)
+      const pastedBytes = await sendAgentDraftPasteContentNow(
+        ptyId,
+        evaluated.text,
+        inputKind,
+        owner ? write : undefined
+      )
       const pasted = pastedBytes !== null
       if (!pasted || !evaluated.submit) {
         return pasted
@@ -207,7 +199,7 @@ async function sendBracketedPasteToAgent(args: {
       if (evaluated.confirmSubmit && !(await evaluated.confirmSubmit())) {
         return pasted
       }
-      const submitted = await sendRuntimePtyInputVerified(ptyId, '\r', inputKind)
+      const submitted = await write('\r')
 
       if (submitRetryDelayMs !== undefined) {
         // Some composers render before accepting Enter; retry best-effort without downgrading the first submission verdict.
@@ -216,7 +208,7 @@ async function sendBracketedPasteToAgent(args: {
           return submitted
         }
         try {
-          await sendRuntimePtyInputVerified(ptyId, '\r', inputKind)
+          await write('\r')
         } catch {
           // Why: a rejected retry leaves the first Enter's verdict untouched.
         }

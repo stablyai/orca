@@ -1,12 +1,13 @@
-import type { BrowserSlice, BrowserSliceGet, BrowserSliceSet } from '../browser-slice-contract'
+import type { BrowserSlice } from '../browser-slice-contract'
 
 import { findWorkspace } from '../pages/browser-page-records'
 import { sendBrowserLayoutCommand } from '../tabs/browser-layout-owner-commands'
 import { reconcileBrowserProfileGuests } from './browser-profile-guest-reconciliation'
+import type { AppStoreGet, AppStoreSet } from '../../../types'
 
 export function createBrowserProfileSwitchActions(
-  set: BrowserSliceSet,
-  get: BrowserSliceGet
+  set: AppStoreSet,
+  get: AppStoreGet
 ): Pick<BrowserSlice, 'switchBrowserTabProfile'> {
   return {
     switchBrowserTabProfile: (workspaceId, profileId, sessionPartition) => {

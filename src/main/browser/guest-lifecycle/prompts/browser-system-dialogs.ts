@@ -52,7 +52,7 @@ export function unwatchBrowserSystemDialogs(browserSession: Session): void {
 export function listenForBrowserSystemDialogs(): void {
   ipcMain.on(BROWSER_AGENT_LEAD_QUERY_CHANNEL, (event) => {
     const guestId = event.sender.id
-    event.reply(BROWSER_AGENT_LEAD_CHANNEL, browserManager.isAgentLedGuest(guestId))
+    event.reply(BROWSER_AGENT_LEAD_CHANNEL, browserManager.control.isAgentLedGuest(guestId))
     event.reply(BROWSER_PRINTS_HERE_CHANNEL, !browserManager.isListedAsServerPage(guestId))
     let senderFrame: Electron.WebFrameMain | null = null
     try {
@@ -76,9 +76,9 @@ export function listenForBrowserSystemDialogs(): void {
   )
   ipcMain.on(BROWSER_PRINT_REFUSED_CHANNEL, (event) => {
     const frame = event.senderFrame ?? null
-    browserManager.reportHeldPrint(event.sender.id, frame, frame?.origin ?? '')
+    browserManager.control.reportHeldPrint(event.sender.id, frame, frame?.origin ?? '')
   })
-  browserManager.setAgentLeadListener((guestWebContentsId, led) => {
+  browserManager.control.setAgentLeadListener((guestWebContentsId, led) => {
     // SSH route popups follow their opener's lead.
     const routePopups = listBrowserRouteGuestPopups().filter(
       (popupId) => resolveBrowserRouteGuestPopupOpener(popupId) === guestWebContentsId

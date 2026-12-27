@@ -1,8 +1,9 @@
-import type { EnrichedAgentHookEventPayload } from '../server/server-types'
-import { toAgentStatusIpcPayload } from '../server/server-status-identity'
+import type { EnrichedAgentHookEventPayload } from '../server/rows/status-row-types'
+import { toAgentStatusIpcPayload } from '../server/rows/status-ipc-payload'
 import type { AgentStatusState } from '../../../shared/agent-status/contracts/agent-status-types'
 import type { AgentAwakeStatus } from '../../power/agent-awake-status-lease'
 import type { OrcaRuntimeService } from '../../runtime/orca-runtime'
+import type { TerminalLaunches } from '../../runtime/terminal/launch/terminal-launches-contract'
 import {
   ownerWindowShowsAgentPane,
   type OwnerWindowAgentStatusRuntime
@@ -11,12 +12,10 @@ import {
 export type AgentStatusWindowPushRuntime = Partial<
   Pick<
     OrcaRuntimeService,
-    | 'getLaunchStatementForPaneKey'
-    | 'getAgentStatusOrchestrationContextForPaneKey'
-    | 'getAgentStatusTerminalHandleForPaneKey'
+    'getAgentStatusOrchestrationContextForPaneKey' | 'getAgentStatusTerminalHandleForPaneKey'
   > &
     OwnerWindowAgentStatusRuntime
->
+> & { parts: { launches: Pick<TerminalLaunches, 'getLaunchStatementForPaneKey'> } }
 
 export type AgentStatusWindowPush = {
   kind: 'structured' | 'providerSessionOnly' | 'live'
@@ -58,7 +57,10 @@ export function buildAgentStatusWindowPush(
           }
         }
   }
-  const launchConfig = runtime?.getLaunchStatementForPaneKey?.(paneKey, payload.agentType)
+  const launchConfig = runtime?.parts.launches.getLaunchStatementForPaneKey(
+    paneKey,
+    payload.agentType
+  )
   const base = toAgentStatusIpcPayload(row)
   if (row.providerSessionOnly) {
     return row.agentPresence?.ended

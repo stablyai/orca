@@ -1,3 +1,4 @@
+import { previewWorkspaceHistory } from './app-rail-preview-history'
 import type { StateCreator } from 'zustand'
 import type { AppState } from '../../types'
 import type { GitHubWorkItem } from '../../../../../shared/github/work-items/work-item-types'
@@ -18,7 +19,7 @@ import type { WindowOwnershipSnapshot as OwnershipSnap } from '../../../../../sh
 import { isLiveWorkspaceHistoryEntry } from './workspace-navigation-live-entry'
 
 // Why: bound per-session history growth; 50 keeps goBack/goForward's linear scans cheap yet is never hit in normal use.
-const MAX_HISTORY = 50
+export const MAX_WORKSPACE_HISTORY = 50
 
 // Why: entries may be page sentinels, not just worktree IDs; names keep the "worktree" prefix for call-site stability.
 export type WorktreeNavHistorySimpleViewEntry = 'tasks' | 'automations' | 'artifacts' | 'skills'
@@ -113,7 +114,7 @@ function isTaskStackEntry(entry: WorktreeNavHistoryEntry): boolean {
   return entry === 'tasks' || (typeof entry === 'object' && entry.kind === 'task-detail')
 }
 
-function getHistoryEntryKey(entry: WorktreeNavHistoryEntry): string {
+export function getHistoryEntryKey(entry: WorktreeNavHistoryEntry): string {
   if (typeof entry === 'string') {
     return isSimpleViewEntry(entry) ? `view:${entry}` : `worktree:${entry}`
   }
@@ -148,14 +149,36 @@ function getHistoryEntryKey(entry: WorktreeNavHistoryEntry): string {
   return `view:task-detail:linear:${sourceScope}:${entry.issue.workspaceId ?? 'selected'}:${entry.issue.id}`
 }
 
+function isSameHistoryEntry(
+  a: WorktreeNavHistoryEntry | undefined,
+  b: WorktreeNavHistoryEntry
+): boolean {
+  // Skips building keys for workspaces: Back/Forward availability is checked on every store update.
+  if (typeof a !== 'object' || typeof b === 'string') {
+    return a === b
+  }
+  return getHistoryEntryKey(a) === getHistoryEntryKey(b)
+}
+
 type WorkspaceCatalog = Pick<AppState, 'folderWorkspaces' | 'worktreesByRepo'>
 
 export function isLiveEntry(
   entry: WorktreeNavHistoryEntry,
-  state: WorkspaceCatalog,
+  state: WorkspaceCatalog & Partial<Pick<AppState, 'settings'>>,
   snap?: OwnershipSnap
 ): boolean {
+  if (entry === 'skills') {
+    return state.settings?.skillsPageAvailable === true
+  }
   return isViewEntry(entry) || isLiveWorkspaceHistoryEntry(entry, state, snap)
+}
+
+// A duplicate returns the whole state, which would overwrite the activation's other changes.
+export function appendWorkspaceVisit(state: AppState, id: string): Partial<AppState> | null {
+  const next = appendHistoryEntry(state, id)
+  const preview = state.appRailPreview && previewWorkspaceHistory(state, id, appendHistoryEntry)
+  const patch = next === state ? null : next
+  return preview?.appRailPreview ? { ...patch, ...preview } : patch
 }
 
 export function appendHistoryEntry(
@@ -166,27 +189,18 @@ export function appendHistoryEntry(
     return s
   }
   // Why: de-dup only against the current entry so A -> B -> A stays a valid stack.
-  const current = s.worktreeNavHistory[s.worktreeNavHistoryIndex]
-  if (current !== undefined && getHistoryEntryKey(current) === getHistoryEntryKey(entry)) {
+  if (isSameHistoryEntry(s.worktreeNavHistory[s.worktreeNavHistoryIndex], entry)) {
     return s
   }
 
   // Truncate forward entries so appending starts a new branch.
-  const truncated = s.worktreeNavHistory.slice(0, s.worktreeNavHistoryIndex + 1)
-  truncated.push(entry)
-  let nextIndex = s.worktreeNavHistoryIndex + 1
-
-  // Why: shift index left by the eviction count so it still points at the just-appended entry.
-  if (truncated.length > MAX_HISTORY) {
-    const evict = truncated.length - MAX_HISTORY
-    truncated.splice(0, evict)
-    nextIndex = Math.max(0, nextIndex - evict)
-  }
-
-  return {
-    worktreeNavHistory: truncated,
-    worktreeNavHistoryIndex: nextIndex
-  }
+  const end = s.worktreeNavHistoryIndex + 1
+  const worktreeNavHistory = s.worktreeNavHistory.slice(
+    Math.max(0, end + 1 - MAX_WORKSPACE_HISTORY),
+    end
+  )
+  worktreeNavHistory.push(entry)
+  return { worktreeNavHistory, worktreeNavHistoryIndex: worktreeNavHistory.length - 1 }
 }
 
 /** The most recent still-existing workspace at or before the current history entry, skipping pages. */
@@ -204,12 +218,11 @@ export function findLastVisitedLiveWorkspaceId(
   return null
 }
 
-export function findPrevLiveWorktreeHistoryIndex(
-  state: AppState,
-  snap?: OwnershipSnap
-): number | null {
-  for (let i = state.worktreeNavHistoryIndex - 1; i >= 0; i--) {
-    if (isLiveEntry(state.worktreeNavHistory[i], state, snap)) {
+/** Nearest live entry in the `step` direction, skipping repeats of the current one left by a deleted entry between them. */
+function findLiveHistoryIndex(state: AppState, step: -1 | 1, snap?: OwnershipSnap): number | null {
+  const { worktreeNavHistory: history, worktreeNavHistoryIndex: cursor } = state
+  for (let i = cursor + step; i >= 0 && i < history.length; i += step) {
+    if (isLiveEntry(history[i], state, snap) && !isSameHistoryEntry(history[cursor], history[i])) {
       return i
     }
   }
@@ -223,18 +236,6 @@ export function findPrevLiveNonTaskStackHistoryIndex(
   for (let i = state.worktreeNavHistoryIndex - 1; i >= 0; i--) {
     const entry = state.worktreeNavHistory[i]
     if (!isTaskStackEntry(entry) && isLiveEntry(entry, state, snap)) {
-      return i
-    }
-  }
-  return null
-}
-
-export function findNextLiveWorktreeHistoryIndex(
-  state: AppState,
-  snap?: OwnershipSnap
-): number | null {
-  for (let i = state.worktreeNavHistoryIndex + 1; i < state.worktreeNavHistory.length; i++) {
-    if (isLiveEntry(state.worktreeNavHistory[i], state, snap)) {
       return i
     }
   }
@@ -262,11 +263,11 @@ export function rewindHistoryIndexPastView(
 }
 
 export function canGoBackWorktreeHistory(state: AppState, snap?: OwnershipSnap): boolean {
-  return findPrevLiveWorktreeHistoryIndex(state, snap) !== null
+  return findLiveHistoryIndex(state, -1, snap) !== null
 }
 
 export function canGoForwardWorktreeHistory(state: AppState, snap?: OwnershipSnap): boolean {
-  return findNextLiveWorktreeHistoryIndex(state, snap) !== null
+  return findLiveHistoryIndex(state, 1, snap) !== null
 }
 
 export const createWorktreeNavHistorySlice: StateCreator<
@@ -279,7 +280,7 @@ export const createWorktreeNavHistorySlice: StateCreator<
   worktreeNavHistoryIndex: -1,
   isNavigatingHistory: false,
 
-  recordWorktreeVisit: (worktreeId) => set((s) => appendHistoryEntry(s, worktreeId)),
+  recordWorktreeVisit: (id) => set((s) => appendWorkspaceVisit(s, id) ?? s),
   recordViewVisit: (entry) => set((s) => appendHistoryEntry(s, entry)),
   goBackWorktree: () => navigateToIndex(get, set, 'back'),
   goForwardWorktree: () => navigateToIndex(get, set, 'forward')
@@ -298,10 +299,7 @@ function navigateToIndex(
   if (atBound) {
     return
   }
-  const targetIndex =
-    direction === 'back'
-      ? findPrevLiveWorktreeHistoryIndex(state)
-      : findNextLiveWorktreeHistoryIndex(state)
+  const targetIndex = findLiveHistoryIndex(state, direction === 'back' ? -1 : 1)
   if (targetIndex === null) {
     return
   }
@@ -321,7 +319,7 @@ function navigateToIndex(
       }
       // Why: use setActiveView (not open*Page) so replay doesn't mutate previousViewBefore* or fire page-open side effects.
       viewActivator(targetEntry)
-      set({ worktreeNavHistoryIndex: targetIndex } as Partial<AppState>)
+      set({ worktreeNavHistoryIndex: targetIndex })
     } else {
       if (!activator) {
         // Why: warn (not a silent no-op) so a missing activator is diagnosable.
@@ -331,9 +329,9 @@ function navigateToIndex(
         return
       }
       // Why: `false` is the activator's only failure signal — advance the index only on success.
-      const result = activator(targetEntry)
-      if (result !== false) {
-        set({ worktreeNavHistoryIndex: targetIndex } as Partial<AppState>)
+      if (activator(targetEntry) !== false) {
+        const preview = previewWorkspaceHistory(get(), targetEntry, direction, targetIndex)
+        set({ worktreeNavHistoryIndex: targetIndex, ...preview })
       }
     }
   } finally {

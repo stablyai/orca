@@ -1,4 +1,4 @@
-import type { BrowserWindow } from 'electron'
+import { app, BrowserWindow } from 'electron'
 import { clampEditorFontZoomLevel } from '../../../shared/editor/editor-font-zoom'
 import type { KeybindingOverrides } from '../../../shared/keybindings/types'
 import { resolveNativeChatAppearanceSettings } from '../../../shared/native-chat/settings/native-chat-appearance-settings'
@@ -6,18 +6,13 @@ import {
   pickWindowChromeLayoutUIState,
   snapshotWindowChromeUIState
 } from '../../../shared/ui-chrome/window-chrome-ui-state'
-import {
-  MAIN_WINDOW_KEY,
-  type BotWindowClaim,
-  type WindowClaim
-} from '../../../shared/window-ownership/window-claims'
+import { MAIN_WINDOW_KEY, type WindowFolds } from '../../../shared/window-ownership/window-claims'
 import type {
   WindowBoundsRect,
   WindowDropPoint
 } from '../../../shared/window-ownership/window-ownership-contracts'
 import type { NativeSettingsProjection } from '../../core-desktop/native-settings-projection'
 import { translateMain } from '../../i18n/main-i18n'
-import type { OrcaRuntimeService } from '../../runtime/orca-runtime'
 import { openAppWindow } from '../app-window-factory'
 import { appWindowByKey, focusedFullWindow } from '../app-window-registry'
 import { resolveMainWindowZoomLevel } from '../secondary-window-zoom'
@@ -32,8 +27,23 @@ import {
   resolveInitialSecondaryWindowBounds,
   resolveInitialSecondaryWindowChromeUI
 } from './secondary-window-initial-bounds'
-import { seedMovedBotsFoldState } from './bot-fold-carryover-sync'
 import { installSecondaryWindowQuitCloseLifecycle } from './secondary-window-quit-close'
+import { watchBrowserWindowReadiness } from '../../browser/guest-lifecycle/browser-main-window-readiness'
+import { mainProcessState } from '../../startup/main-process-state'
+import { closingWindowQuitsApp } from '../../startup/quit/window-all-closed-quit-policy'
+
+function countOtherOpenBrowserWindows(window: BrowserWindow): number | null {
+  if (typeof BrowserWindow?.getAllWindows !== 'function') {
+    return null
+  }
+  let count = 0
+  for (const candidate of BrowserWindow.getAllWindows()) {
+    if (candidate !== window && !candidate.isDestroyed()) {
+      count += 1
+    }
+  }
+  return count
+}
 
 export function seedAndResolveNewSecondaryWindowBounds(params: {
   readonly kind: SecondaryAppWindowKind
@@ -41,24 +51,14 @@ export function seedAndResolveNewSecondaryWindowBounds(params: {
   readonly dropPoint?: WindowDropPoint
   readonly requestedBounds?: WindowBoundsRect | null
   readonly nativeSettings: NativeSettingsProjection | null
-  readonly claims?: readonly WindowClaim[]
-  readonly resolveBotSourceWindowKey?: (claim: BotWindowClaim) => string
+  /** What was folded where the claimed items came from. */
+  readonly folds?: WindowFolds
 }): WindowBoundsRect | null {
-  const { kind, windowKey, requestedBounds, nativeSettings, claims, resolveBotSourceWindowKey } =
-    params
-  const snapshotUI = nativeSettings
-    ? snapshotWindowChromeUIState(nativeSettings.getUI())
-    : { collapsedGroups: [], botChatFolds: {} }
-  const baseUI =
-    claims && claims.length > 0
-      ? seedMovedBotsFoldState({
-          baseUI: snapshotUI,
-          claims,
-          resolveBotSourceWindowKey,
-          nativeSettings,
-          windowUIStore: appWindowList.ui
-        })
-      : snapshotUI
+  const { kind, windowKey, requestedBounds, nativeSettings, folds } = params
+  const baseUI = {
+    ...(nativeSettings ? snapshotWindowChromeUIState(nativeSettings.getUI()) : {}),
+    ...(folds ?? { collapsedGroups: [], botChatFolds: {} })
+  }
   const sourceWindow = focusedFullWindow() ?? appWindowByKey(MAIN_WINDOW_KEY)
   // Filter state starts from main's values; only frame chrome inherits from a secondary source window.
   const sourceUI =
@@ -118,15 +118,24 @@ export function safeWindowBoundsOf(window: BrowserWindow): WindowBoundsRect | nu
 }
 
 export function createSecondaryFullWindowOpener(deps: {
-  readonly runtime: OrcaRuntimeService
+  readonly handleWindowClosing: (
+    windowKey: string,
+    bounds: WindowBoundsRect | null
+  ) => Promise<boolean>
   readonly nativeSettings: NativeSettingsProjection | null
   readonly isQuitting: () => boolean
   readonly onQuitAborted?: () => void
   readonly bypassCloseKeys: Set<string>
   readonly getKeybindings?: () => KeybindingOverrides | undefined
 }) {
-  const { runtime, nativeSettings, isQuitting, onQuitAborted, bypassCloseKeys, getKeybindings } =
-    deps
+  const {
+    handleWindowClosing,
+    nativeSettings,
+    isQuitting,
+    onQuitAborted,
+    bypassCloseKeys,
+    getKeybindings
+  } = deps
   const wiredCloseWindows = new WeakSet<BrowserWindow>()
   const closingInFlight = new Set<string>()
 
@@ -140,6 +149,7 @@ export function createSecondaryFullWindowOpener(deps: {
       isQuitting,
       onQuitAborted
     })
+    let pendingLastWindowQuit = false
     window.on('close', (event) => {
       if (bypassCloseKeys.has(windowKey)) {
         return
@@ -148,15 +158,38 @@ export function createSecondaryFullWindowOpener(deps: {
         quitClose.handleQuitClose(event)
         return
       }
-      // Prevent default so quiesce can flush drafts and confirm transfer before destroying the window (§6.1).
+      const otherOpenWindowCount = countOtherOpenBrowserWindows(window)
+      if (
+        !closingInFlight.has(windowKey) &&
+        otherOpenWindowCount !== null &&
+        closingWindowQuitsApp({
+          platform: process.platform,
+          isServeMode: mainProcessState.isServeMode,
+          hasOpenedMainWindow: mainProcessState.hasOpenedMainWindow,
+          otherOpenWindowCount
+        })
+      ) {
+        // Defer quit past this close event so before-quit freezes window-list.json while the pop-out is still open.
+        event.preventDefault()
+        if (!pendingLastWindowQuit) {
+          pendingLastWindowQuit = true
+          setImmediate(() => {
+            pendingLastWindowQuit = false
+            if (!window.isDestroyed() && !isQuitting()) {
+              app.quit()
+            }
+          })
+        }
+        return
+      }
+      // Prevent default so quiesce can flush drafts and confirm transfer before destroying the window.
       event.preventDefault()
       if (closingInFlight.has(windowKey)) {
         return
       }
       closingInFlight.add(windowKey)
       const bounds = safeWindowBoundsOf(window)
-      void runtime.windowOwnership
-        .handleWindowClosing(windowKey, bounds)
+      void handleWindowClosing(windowKey, bounds)
         .then((transferred) => {
           if (!transferred || window.isDestroyed()) {
             return
@@ -226,6 +259,7 @@ export function createSecondaryFullWindowOpener(deps: {
       getKeybindings
     })
     installCloseInterceptor(params.windowKey, win)
+    watchBrowserWindowReadiness(win)
     return win
   }
 }

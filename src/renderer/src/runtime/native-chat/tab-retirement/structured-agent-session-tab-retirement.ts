@@ -5,7 +5,7 @@ import { markStructuredAgentSessionLaunchCancelled } from '@/lib/agent-session/l
 import { forgetUnlistedCreatedChat } from '@/lib/agent-session/launch/pane/structured-agent-session-unlisted-created-chats'
 import { discardStructuredAgentSessionChatSends } from '@/lib/agent-session/launch/structured-agent-session-staged-prompt'
 import { cancelPendingBotThreadChatClose } from '@/lib/agent-session/open/bot-thread-open-lifecycle'
-import { stopStructuredAgentSessionSends } from '@/components/native-chat/session/structured/delivery/structured-agent-session-message-sender'
+import { stopStructuredAgentSessionSends } from '@/lib/agent-session/messaging/structured-delivery/structured-agent-session-message-sender'
 import {
   executionHostIdForStructuredTarget,
   structuredAgentSessionFocusOwner
@@ -113,7 +113,7 @@ export function beginStructuredAgentSessionTabClose(args: {
         args.tabId)
   )
   // Hold close intent until a host frame omits the chat; pre-close frames would otherwise reappend it.
-  recordWebSessionCloseIntent(intentOwner, args.worktreeId, hostTabId, Date.now())
+  recordWebSessionCloseIntent(intentOwner, args.worktreeId, hostTabId, Date.now(), args.sessionId)
   void retireStructuredAgentSessionTab({ ...args, hostTabId }).then((hostTabClosed) => {
     if (!hostTabClosed) {
       // The host may still have the chat: let its list show it again.

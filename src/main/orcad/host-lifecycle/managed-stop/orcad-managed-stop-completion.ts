@@ -15,11 +15,11 @@ import {
   type OrcadRecordedIdentity
 } from '../../instance-lock/orcad-process-start-time'
 import { getPsProcessIdentityAsync } from '../../../daemon/endpoint/identity/daemon-process-identity-query'
+import { inspectProcessSignal } from '../../../daemon/endpoint/identity/daemon-process-inspection'
 import {
-  hasErrorCode,
-  inspectProcessSignal
-} from '../../../daemon/endpoint/identity/daemon-process-inspection'
-import { persistOrcadCompletedStopReceipt } from './orcad-completed-stop-receipt'
+  persistOrcadCompletedStopReceipt,
+  pollOrcadStopDecision
+} from './orcad-completed-stop-receipt'
 import { readOrcadManagedStopDecision } from './orcad-managed-stop-decision'
 import { withdrawOrcadManagedStopRequest } from './orcad-managed-stop-cancellation'
 import {
@@ -32,6 +32,7 @@ import {
   ORCAD_STOP_COMPLETION_POLL_ATTEMPTS,
   ORCAD_STOP_COMPLETION_POLL_MS
 } from './orcad-stop-deadlines'
+import { isFileMissing } from '../../../../shared/errors/errno-code'
 
 type OrcadProcessProbe = (pid: number) => 'alive' | 'missing' | 'unverifiable'
 
@@ -124,7 +125,8 @@ export async function completeOrcadManagedStop(
     throw new Error('orcad_managed_stop_request_permissions_unconfirmed')
   }
   // A cancel between the first check and write had no request file to remove.
-  if (readOrcadManagedStopDecision(request) === 'canceled') {
+  let decision = readOrcadManagedStopDecision(request)
+  if (decision === 'canceled') {
     withdrawOrcadManagedStopRequest(request)
     return 'live'
   }
@@ -133,6 +135,11 @@ export async function completeOrcadManagedStop(
     verdict = await observeInstance(request.instance, recorded, options)
     if (verdict !== 'live') {
       return verdict === 'exited' ? completed() : verdict
+    }
+    // A refused stop leaves the server alive. Let the desktop reopen sends immediately.
+    decision ??= await pollOrcadStopDecision(request)
+    if (decision === 'canceled') {
+      return 'live'
     }
   }
   return 'live'
@@ -153,6 +160,6 @@ function existingRequestMatches(path: string, request: OrcadManagedStopRequest):
       orcadManagedStopRequestKey(request)
     )
   } catch (error) {
-    return hasErrorCode(error, 'ENOENT')
+    return isFileMissing(error)
   }
 }

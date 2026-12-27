@@ -1,5 +1,6 @@
 import type { PRCheckDetail } from '../../../shared/github/checks/check-types'
 import type { IssueInfo, PRInfo } from '../../../shared/github/pull-requests/pull-request-types'
+import { extractGitHubLabelData } from '../../../shared/github/work-items/label-colors'
 
 const conclusionMap: Record<string, PRCheckDetail['conclusion']> = {
   success: 'success',
@@ -119,7 +120,7 @@ export function mapIssueInfo(data: {
   state: string
   url?: string
   html_url?: string
-  labels?: { name: string }[]
+  labels?: { name: string; color?: string | null }[]
   body?: string | null
 }): IssueInfo {
   return {
@@ -127,7 +128,7 @@ export function mapIssueInfo(data: {
     title: data.title,
     state: data.state?.toLowerCase() === 'open' ? 'open' : 'closed',
     url: data.html_url ?? data.url ?? '',
-    labels: (data.labels || []).map((l) => l.name),
+    ...extractGitHubLabelData(data.labels),
     ...(typeof data.body === 'string' ? { description: data.body } : {})
   }
 }

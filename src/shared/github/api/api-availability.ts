@@ -31,9 +31,3 @@ export function classifyGitHubUnavailable(message: string): GitHubUnavailableKin
   }
   return null
 }
-
-/** True when the message indicates GitHub itself is unreachable/unavailable. */
-export function isGitHubUnavailableError(error: unknown): boolean {
-  const message = error instanceof Error ? error.message : String(error ?? '')
-  return classifyGitHubUnavailable(message) !== null
-}

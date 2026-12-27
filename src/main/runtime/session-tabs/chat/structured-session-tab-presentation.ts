@@ -79,7 +79,7 @@ export function windowlessStructuredSessionTabSaveEligible(
   session: WorkspaceSessionState | null,
   worktreeId: string
 ): boolean {
-  const current = getStructuredAgentSessionHost()?.getSessionTabId(sessionId)
+  const current = getStructuredAgentSessionHost()?.tabs.getSessionTabId(sessionId)
   if (isReopenedChatTabId(tabId)) {
     return current === tabId
   }

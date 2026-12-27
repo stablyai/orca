@@ -3,6 +3,7 @@ import {
   type LocalAccountRuntimeTarget
 } from '../../../shared/agent-accounts/local-account-runtime'
 import type { NetworkProxySettings } from '../../../shared/network/network-proxy'
+import { antigravityAccountUnconfirmedUsage } from '../../../shared/agent-usage/rate-limits/antigravity-unconfirmed-usage'
 import type {
   AntigravityAccountUsage,
   ProviderRateLimits,
@@ -12,7 +13,9 @@ import type {
   AntigravityAccountUsageRecorder,
   AntigravityRecorderSnapshot
 } from '../providers/antigravity/antigravity-account-usage'
-import { withStrictMacOSProbeRunner } from '../../antigravity/native-macos-credentials'
+import type { BeforeAntigravityUsageResult } from '../providers/antigravity/antigravity-usage-credential-gate'
+import { withStrictMacOSProbeRunner } from '../../antigravity/credentials/native-macos-credentials'
+import { antigravityCredentialSlotOf } from '../../antigravity/credentials/native-credential-slot'
 import { runProcessSpecOnPosixWorkerStrict } from '../../git/command-runner/process-capture/strict-posix-worker-run'
 import { hostShellEnvironment } from '../../runtime/agent-session/environment/structured-agent-shell-environment'
 
@@ -22,7 +25,7 @@ export type AntigravityFetchOptions = {
   force?: boolean
   allowDisabled?: boolean
   origin?: AntigravityUsageRefreshOrigin
-  /** Re-read after a mid-fetch login switch; a second switch waits for the next poll. */
+  /** Re-read after a mid-fetch login switch; a second switch settles as an error. */
   switchRetry?: boolean
 }
 export type AntigravitySwitchOptions = {
@@ -30,6 +33,15 @@ export type AntigravitySwitchOptions = {
   awaitFetch?: boolean
   skipFetch?: boolean
   origin?: AntigravityUsageRefreshOrigin
+}
+
+export function outgoingAntigravityAccountId(
+  options: AntigravitySwitchOptions | undefined,
+  previous: ProviderRateLimits | null
+): string | null {
+  return options?.outgoingAccountId !== undefined
+    ? options.outgoingAccountId
+    : (previous?.usageMetadata?.account?.id ?? null)
 }
 
 export function mergeAntigravityQueuedFetch(
@@ -64,6 +76,7 @@ export type AntigravityAccountRead = {
   target: RateLimitRuntimeTarget
   signal: AbortSignal
   isStillValid: () => boolean
+  accounts?: AntigravityAccountUsage[]
   login: AntigravityRecorderSnapshot['login']
   readDirect?: AntigravityRecorderSnapshot['readDirect']
   recorder: AntigravityAccountUsageRecorder
@@ -71,29 +84,78 @@ export type AntigravityAccountRead = {
   snapshotGen: number
 }
 
-export function beforeHostUsage(read: AntigravityAccountRead | null) {
+export function beforeUsage(
+  read: Pick<AntigravityAccountRead, 'readDirect' | 'isStillValid' | 'login' | 'recorder'> | null
+) {
   if (!read?.readDirect) {
     return undefined
   }
   const { readDirect, isStillValid } = read
-  return async () => {
+  return async (target: LocalAccountRuntimeTarget): Promise<BeforeAntigravityUsageResult> => {
     if (!isStillValid()) {
       return false
     }
     let direct
     try {
-      direct = await readDirect()
+      direct = await readDirect(target)
     } catch {
       return isStillValid()
     }
-    if (!isStillValid()) {
+    if (!isStillValid() || !direct) {
       return false
     }
-    if (direct) {
-      read.login = direct.login
-      read.recorder = direct.recorder
+    read.login = direct.login
+    read.recorder = direct.recorder
+    return direct.login?.kind === 'credential'
+      ? { proceed: true, activeSlot: antigravityCredentialSlotOf(direct.login.credential) }
+      : true
+  }
+}
+
+export async function finishAccountRead(
+  read: Pick<AntigravityAccountRead, 'accounts' | 'readDirect' | 'login' | 'recorder'>,
+  target: RateLimitRuntimeTarget,
+  limits: ProviderRateLimits,
+  signal: AbortSignal,
+  savedAccounts?: number
+) {
+  const { accounts, login, readDirect, recorder } = read
+  const mustVerify =
+    target.runtime === 'wsl' &&
+    readDirect !== undefined &&
+    (login !== null || limits.status === 'ok')
+  let finish: Awaited<ReturnType<AntigravityAccountUsageRecorder['finish']>> = null
+  try {
+    finish = login ? await recorder.finish(target, login, limits, signal) : null
+  } catch (error) {
+    if (!mustVerify && savedAccounts === undefined) {
+      throw error
     }
-    return true
+  }
+  if (finish || mustVerify) {
+    return finish ?? { switched: true, account: null, accounts: accounts ?? [] }
+  }
+  return savedAccounts !== undefined &&
+    limits.status === 'ok' &&
+    (savedAccounts > 0 || login !== null)
+    ? { switched: true, unconfirmed: true, account: null, accounts: accounts ?? [] }
+    : null
+}
+
+export async function readAntigravitySnapshotDecision(
+  target: RateLimitRuntimeTarget,
+  targetKey: string,
+  readSnapshot: () => Promise<AntigravityRecorderSnapshot | undefined>
+) {
+  const snapshot = (await readSnapshot().catch(() => undefined)) ?? null
+  const ok =
+    snapshot !== null &&
+    (snapshot.accounts.length === 0 ||
+      snapshot.login !== null ||
+      (target.runtime === 'wsl' && snapshot.readDirect !== undefined))
+  return {
+    snapshot,
+    unconfirmed: ok ? null : antigravityAccountUnconfirmedUsage(targetKey)
   }
 }
 
@@ -152,8 +214,11 @@ export function sameAntigravityAccountList(
 export function stampAttributedAntigravityReading(
   limits: ProviderRateLimits,
   target: RateLimitRuntimeTarget,
-  account: { id: string | null; email: string | null }
+  account: { id: string | null; email: string | null } | null
 ): ProviderRateLimits {
+  if (!account) {
+    return limits
+  }
   const baseProvenance =
     limits.usageMetadata?.authProvenance ?? localAccountRuntimeTargetKey(target)
   const authProvenance = account.id
@@ -181,11 +246,12 @@ export function stampAttributedAntigravityReading(
 }
 
 export function fetchAntigravityReadingForTarget(options: {
-  beforeHostUsage?: () => Promise<boolean | void>
+  beforeUsage?: (target: LocalAccountRuntimeTarget) => Promise<BeforeAntigravityUsageResult>
   signal: AbortSignal
   target: LocalAccountRuntimeTarget
   targetKey: string
   networkProxySettings?: NetworkProxySettings
+  refreshProxy?: boolean
   isStillValid: () => boolean
   origin?: AntigravityUsageRefreshOrigin
 }): Promise<ProviderRateLimits | null> {
@@ -198,9 +264,10 @@ export function fetchAntigravityReadingForTarget(options: {
       options.isStillValid()
         ? fetchAntigravityRateLimits({
             signal: options.signal,
-            beforeHostUsage: options.beforeHostUsage,
+            beforeUsage: options.beforeUsage,
             target: options.target,
             networkProxySettings: options.networkProxySettings,
+            refreshProxy: options.refreshProxy,
             ...(reducedDarwinHost
               ? {
                   resolveEnvironment: () => hostShellEnvironment(true),

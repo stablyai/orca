@@ -13,6 +13,8 @@ type SettingsPageDefinition = {
   titleDefault: string
   /** Existing section ids, in navigation order. The first visible one leads the page. */
   members: readonly string[]
+  /** Members opened from a row on the page instead of stacked on it. */
+  nested?: readonly string[]
 }
 
 export const SETTINGS_PAGE_GROUPS: readonly {
@@ -33,7 +35,15 @@ export const SETTINGS_PAGES: readonly SettingsPageDefinition[] = [
     group: 'top',
     titleKey: 'settings.pages.general',
     titleDefault: 'General',
-    members: ['general', 'advanced', 'experimental', 'dev']
+    members: ['general', 'advanced', 'dev'],
+    nested: ['advanced', 'dev']
+  },
+  {
+    id: 'appearance',
+    group: 'top',
+    titleKey: 'settings.pages.appearance',
+    titleDefault: 'Appearance',
+    members: ['appearance']
   },
   {
     id: 'plugins',
@@ -99,6 +109,13 @@ export const SETTINGS_PAGES: readonly SettingsPageDefinition[] = [
     members: ['share-skills', 'mcp-servers']
   },
   {
+    id: 'usage',
+    group: 'agents',
+    titleKey: 'auto.hooks.useSettingsNavigationMetadata.d72a58b5b9',
+    titleDefault: 'Stats & Usage',
+    members: ['stats']
+  },
+  {
     id: 'remote-hosts',
     group: 'connections',
     titleKey: 'settings.pages.remoteHosts',
@@ -148,13 +165,6 @@ export const SETTINGS_PAGES: readonly SettingsPageDefinition[] = [
     members: ['git']
   },
   {
-    id: 'appearance',
-    group: 'app',
-    titleKey: 'settings.pages.appearance',
-    titleDefault: 'Appearance',
-    members: ['appearance']
-  },
-  {
     id: 'notifications',
     group: 'app',
     titleKey: 'settings.pages.notifications',
@@ -176,11 +186,18 @@ export const SETTINGS_PAGES: readonly SettingsPageDefinition[] = [
     members: ['privacy', 'developer-permissions', 'session-history']
   },
   {
-    id: 'usage-accounts',
+    id: 'experimental',
+    group: 'app',
+    titleKey: 'auto.hooks.useSettingsNavigationMetadata.225071c560',
+    titleDefault: 'Experimental',
+    members: ['experimental']
+  },
+  {
+    id: 'orca-account',
     group: 'pinned',
-    titleKey: 'settings.pages.usageAccounts',
-    titleDefault: 'Usage & accounts',
-    members: ['orca-account', 'stats']
+    titleKey: 'auto.components.settings.orcaAccount.title',
+    titleDefault: 'Orca Account',
+    members: ['orca-account']
   }
 ]
 
@@ -192,6 +209,10 @@ export function getSettingsPageDefinition(sectionId: string): SettingsPageDefini
   return PAGE_BY_MEMBER.get(sectionId)
 }
 
+export function isNestedSettingsSection(sectionId: string): boolean {
+  return PAGE_BY_MEMBER.get(sectionId)?.nested?.includes(sectionId) ?? false
+}
+
 export type SettingsPageRow = {
   id: string
   group: SettingsPageGroupId
@@ -201,7 +222,7 @@ export type SettingsPageRow = {
   installStatus?: SettingsNavInstallStatus
   /** Visible member sections in navigation order; the first is where the row navigates. */
   members: readonly SettingsNavSection[]
-  /** Per-bot pages, listed under the Bots row. */
+  /** Per-bot pages, opened from the Bots page; they highlight the Bots row instead of listing under it. */
   children: readonly SettingsNavSection[]
 }
 

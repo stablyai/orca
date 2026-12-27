@@ -224,3 +224,19 @@ export const HostAccountSignInCodeParams = lazyZodSchema(() =>
       .regex(/^[^\s\p{Cc}]+$/u, 'That code has spaces or line breaks in it. Copy it again.')
   })
 )
+
+export const UsageLimitedAgentsParams = lazyZodSchema(() =>
+  z
+    .object({
+      provider: z.enum(['claude', 'codex', 'antigravity']),
+      accountId: z.string().min(1).nullable()
+    })
+    .strict()
+)
+
+export const ContinueLimitedAgentsParams = lazyZodSchema(() =>
+  UsageLimitedAgentsParams.extend({
+    switchedAt: z.number().int().positive(),
+    cutIds: z.array(z.string().min(1)).min(1)
+  })
+)

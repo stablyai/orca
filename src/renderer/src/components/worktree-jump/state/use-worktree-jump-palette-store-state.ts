@@ -1,4 +1,4 @@
-import { useMemo, useState, useSyncExternalStore } from 'react'
+import { useMemo, useSyncExternalStore } from 'react'
 import { useUiLanguageRevision } from '@/i18n/use-ui-language-revision'
 import { useShallow } from '@/store/shallow'
 import { useRuntimeStatusByEnvironmentId } from '@/store/slices/runtime-status/views/use-runtime-status-view'
@@ -8,6 +8,7 @@ import { readLiveRuntimePaneTitlesRecord } from '@/store/keyed-subscriptions/liv
 import type { AppState } from '@/store/types'
 import { useRunnablePluginCommands } from '@/lib/plugins/commands/plugin-command-board-alias'
 import { usePluginNewFiles } from '@/store/plugins/file-creation/plugin-new-files'
+import type { PaletteSettingsState } from './palette-settings-load'
 import type { SettingsNavSection } from '@/components/settings/navigation/settings-navigation-types'
 import { withoutUnlistedSessionWorkspaces } from '@/store/terminals/hydration/unlisted-session-workspaces'
 import { getIndexedReposById } from '@/store/repos/repository-catalog-index'
@@ -46,21 +47,23 @@ const NO_OPEN_FILES: AppState['openFiles'] = []
 export function useWorktreeJumpPaletteStoreState({
   visible,
   lingering,
+  includesSettings,
+  settingsState,
   paintReady
 }: {
   visible: boolean
   lingering: boolean
+  includesSettings: boolean
+  settingsState: PaletteSettingsState
   /** False for the opening frame: result sources stay empty so the input paints first. */
   paintReady: boolean
 }) {
   useUiLanguageRevision()
-  const [settingsState, setSettingsState] = useState<
-    SettingsNavSection[] | 'loading' | 'slow' | 'failed' | 'retrying'
-  >('loading')
   const settingsStatus = Array.isArray(settingsState) ? ('ready' as const) : settingsState
-  // A manual retry keeps the fallback list mounted, including its explicit selection.
-  const waitingForSettings = settingsStatus === 'loading' || settingsStatus === 'slow'
-  const resultsReady = paintReady && !waitingForSettings
+  const settingsUnavailable = settingsStatus === 'failed' || settingsStatus === 'timed-out'
+  const waitingForSettings = includesSettings && settingsStatus !== 'ready' && !settingsUnavailable
+  // Retry keeps explicit fallback choices available while the default is still being ranked.
+  const resultsReady = paintReady && (!waitingForSettings || settingsStatus === 'retrying')
 
   // Freeze age labels for one palette session; live status dots own their clock separately.
   // oxlint-disable-next-line react-hooks/exhaustive-deps, react/purity -- visibility intentionally starts a new session clock.
@@ -276,8 +279,9 @@ export function useWorktreeJumpPaletteStoreState({
     openNewTerminalTabInActiveWorkspace,
     settingsSections: Array.isArray(settingsState) ? settingsState : NO_SETTINGS_SECTIONS,
     settingsStatus,
+    includesSettings,
     waitingForSettings,
-    setSettingsState,
+    settingsUnavailable,
     statusInputsLingering: lingering
   }
 }

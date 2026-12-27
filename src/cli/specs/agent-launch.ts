@@ -5,6 +5,10 @@ export const AGENT_LAUNCH_COMMAND_SPECS: CommandSpec[] = [
   {
     path: ['agent', 'launch'],
     summary: 'Start an agent in an existing workspace, as a chat or a terminal',
+    rootHelp: {
+      section: 'Agents',
+      summary: 'Start an agent in a worktree, as a chat or terminal per your settings'
+    },
     usage:
       'orca agent launch --agent <id> [--worktree <selector>] [--prompt <text>] [--model <id>] [--effort <level>] [--surface chat|terminal] [--focus] [--retry-launch <operationId>] [--json]',
     allowedFlags: [
@@ -35,6 +39,10 @@ export const AGENT_LAUNCH_COMMAND_SPECS: CommandSpec[] = [
   {
     path: ['agent', 'installed'],
     summary: 'List the agent CLIs installed on this host, with the IDs --agent takes',
+    rootHelp: {
+      section: 'Agents',
+      summary: 'List agent CLIs installed on this host, with their --agent IDs'
+    },
     usage: 'orca agent installed [--worktree <selector>] [--json]',
     allowedFlags: [...GLOBAL_FLAGS, 'worktree'],
     notes: [
@@ -46,15 +54,21 @@ export const AGENT_LAUNCH_COMMAND_SPECS: CommandSpec[] = [
   },
   {
     path: ['agent', 'models'],
-    summary: 'List the provider model IDs an agent can use at launch',
-    usage: 'orca agent models --agent <id> [--worktree <selector>] [--json]',
+    summary: 'List the provider model IDs installed agents can use at launch',
+    rootHelp: {
+      section: 'Agents',
+      summary: 'List provider model IDs for --model in agent launch and worker-start'
+    },
+    usage: 'orca agent models [--agent <id>] [--worktree <selector>] [--json]',
     allowedFlags: [...GLOBAL_FLAGS, 'agent', 'worktree'],
     notes: [
-      'Use a listed model ID with --model in `orca agent launch` or `orca orchestration worker-start`. Find agent IDs with `orca agent installed`.',
+      'Omit --agent to list models across every installed agent that supports model listing, grouped by agent. Pass --agent <id> to query one agent (find IDs with `orca agent installed`).',
+      'Use a listed model ID with --model in `orca agent launch` or `orca orchestration worker-start`.',
       'Pass --worktree to read the catalog where that workspace runs agents. An Orca terminal uses its caller workspace by default. Other shells and explicitly selected remote servers use the connected host catalog.',
-      'On the first query, Orca waits for the provider to list models. Some providers open a temporary discovery session. JSON includes result.models[].id, the catalog origin and its timestamp.'
+      'On the first query, Orca waits for the provider to list models. Some providers open a temporary discovery session. With --agent, JSON includes result.models[].id, the catalog origin and its timestamp; without --agent, JSON returns an array of `{ agent, models }` entries.'
     ],
     examples: [
+      'orca agent models',
       'orca agent models --agent antigravity --json',
       'orca agent models --agent pi --worktree current'
     ]

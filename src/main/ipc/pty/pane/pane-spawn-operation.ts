@@ -19,7 +19,7 @@ export type AbsentPaneBinding = { ptyId: string; incarnationIds: readonly string
 export type PaneSpawnOperation = {
   mustExist: boolean
   absentOwner?: AbsentPaneBinding
-  /** The dead binding the fresh bind swaps out in one write (layout-owner build). */
+  /** The dead binding the fresh bind swaps out in one write. */
   replacedOwner?: ReplacedPaneOwner
   acquisition?: {
     key: string

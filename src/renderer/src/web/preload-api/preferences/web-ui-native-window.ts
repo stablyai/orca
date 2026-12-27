@@ -37,6 +37,9 @@ export function createWebUiNativeWindowApi() {
     onMaximizeChanged: () => noopUnsubscribe,
     isWindowActive: () => Promise.resolve(isWebWindowActive()),
     onWindowActiveChanged: onWebWindowActiveChanged,
+    // Explicit undefined keeps the web fallback proxy from spoofing a hidden native BrowserWindow (isWindowShown -> false).
+    isWindowShown: undefined,
+    onWindowShownChanged: undefined,
     requestClose: () => {},
     popupMenu: () => {},
     openSettings: () => {},

@@ -16,6 +16,9 @@ type AgentTurnRow = AgentMainAgentVerdictSource &
   Partial<
     Pick<
       AgentStatusEntry,
+      | 'stateStartedAt'
+      | 'turnEndedAt'
+      | 'turnEndDisposition'
       | 'agentType'
       | 'prompt'
       | 'toolName'
@@ -23,7 +26,7 @@ type AgentTurnRow = AgentMainAgentVerdictSource &
       | 'interactivePrompt'
       | 'lastAssistantMessage'
     >
-  >
+  > & { turnCompletedAt?: number }
 
 /** A terminal agent completion's agent fields, from the turn state attention decided on (`withApprovalTitle`). */
 export function agentTurnNotificationFields(
@@ -33,6 +36,7 @@ export function agentTurnNotificationFields(
 ): Pick<
   NotificationDispatchRequest,
   | 'agentState'
+  | 'agentAttentionAt'
   | 'agentType'
   | 'agentTurnOutcome'
   | 'agentPrompt'
@@ -45,8 +49,17 @@ export function agentTurnNotificationFields(
   const agentType = row ? row.agentType : turnState ? titleAgentType : null
   const outcome = row ? agentMainAgentVerdict(row) : null
   const pendingPrompt = row ? agentPendingPrompt(row) : undefined
+  // Consecutive stops can share a done state clock. Only a turn-end stamp identifies the finish.
+  let agentAttentionAt: number | undefined
+  if (row?.state === 'done' && turnState === 'done') {
+    agentAttentionAt =
+      row.turnCompletedAt ?? (row.turnEndDisposition === 'ambiguous' ? undefined : row.turnEndedAt)
+  } else if (row?.state === 'blocked' || row?.state === 'waiting') {
+    agentAttentionAt = row.stateStartedAt
+  }
   return {
     ...(turnState ? { agentState: turnState } : {}),
+    ...(agentAttentionAt ? { agentAttentionAt } : {}),
     ...(agentType ? { agentType } : {}),
     ...(outcome ? { agentTurnOutcome: outcome } : {}),
     ...(row?.prompt ? { agentPrompt: row.prompt } : {}),

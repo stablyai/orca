@@ -1,80 +1,26 @@
 // HTTP Open API routes for FakeLarkServer (auth, bot info, messages, reactions, files, chats).
 import type { IncomingMessage, ServerResponse } from 'node:http'
+import type { FakeLarkHttpState } from './fake-lark-http-types'
+import {
+  handleFakeHistoryHttp,
+  maybeRejectSendMessage,
+  maybeRejectUnknownTag,
+  rejectOversizedLarkUuid
+} from './fake-lark-messages'
 
-export type FakeLarkAppConfig = {
-  appId: string
-  appSecret: string
-  botOpenId: string
-  botName: string
-  activateStatus?: number
-  groupMsgMissing?: boolean
-  replyInThreadUnsupported?: boolean
-  recalledMessageIds?: string[]
-  reactionError?: { httpStatus: number; code: number; msg: string }
-  patchError?: { httpStatus: number; code: number; msg: string }
-  sendErrors?: { msgType?: string; httpStatus: number; code: number; msg: string }[]
-  chats?: { chatId: string; name: string; members: { openId: string; name: string }[] }[]
-}
+export type {
+  FakeLarkAppConfig,
+  FakeLarkEndpointOverride,
+  FakeLarkPushAck,
+  FakeLarkResource,
+  FakeLarkWsClientConfig,
+  RecordedMessageOp
+} from './fake-lark-http-types'
 
 /** Subset of official Lark emoji_type keys from /server-docs/im-v1/message-reaction/emojis-introduce. */
 const VALID_LARK_EMOJI_TYPES = new Set(
-  'OK THUMBSUP DONE SMILE THINKING GLANCE Typing Get OnIt CheckMark HEART'.split(' ')
+  'OK THUMBSUP ThumbsDown DONE SMILE THINKING GLANCE Typing Get OnIt CheckMark HEART'.split(' ')
 )
-
-export type RecordedMessageOp = {
-  kind: 'send' | 'reply' | 'patch' | 'delete'
-  messageId: string
-  targetId?: string
-  msgType?: string
-  content?: string
-  replyInThread?: boolean
-  uuid?: string
-}
-
-export type FakeLarkWsClientConfig = {
-  PingInterval: number
-  ReconnectCount: number
-  ReconnectInterval: number
-  ReconnectNonce: number
-}
-
-export type FakeLarkEndpointOverride =
-  | { httpStatus: number; body?: unknown }
-  | { code: number; msg?: string }
-
-export type FakeLarkPushAck = {
-  ackCode: number
-  ackData: unknown
-  latencyMs: number
-  bizRt?: string
-  seqId: bigint
-  logId: bigint
-  payloadEncoding?: string
-  payloadType?: string
-}
-
-export type FakeLarkResource = {
-  bytes: Buffer
-  contentType?: string
-  status?: number
-  headers?: Record<string, string>
-}
-
-export type FakeLarkHttpState = {
-  baseUrl: string
-  port: number
-  apps: Map<string, FakeLarkAppConfig>
-  tokens: Map<string, string>
-  ops: RecordedMessageOp[]
-  reactions: { messageId: string; emojiType: string }[]
-  uploads: { fileName: string; fileKey: string }[]
-  resources: Map<string, FakeLarkResource>
-  resourceRequests: { messageId: string; fileKey: string; type?: string }[]
-  nextMessageId: (prefix: string) => string
-  wsClientConfig: FakeLarkWsClientConfig
-  endpointOverrides: FakeLarkEndpointOverride[]
-  endpointCalls: { appId: string; locale?: string }[]
-}
 
 function sendJson(res: ServerResponse, status: number, payload: unknown): void {
   res.writeHead(status, { 'Content-Type': 'application/json' })
@@ -123,36 +69,32 @@ export function handleFakeLarkHttp(
       sendJson(res, 200, { code: 10014, msg: 'invalid credentials' })
       return
     }
-    sendJson(res, 200, {
+    return sendJson(res, 200, {
       code: 0,
       data: {
         URL: `ws://127.0.0.1:${state.port}/ws?device_id=dev_${appId}&service_id=1&app_id=${encodeURIComponent(appId)}`,
         ClientConfig: state.wsClientConfig
       }
     })
-    return
   }
   if (path === '/open-apis/auth/v3/tenant_access_token/internal' && req.method === 'POST') {
     const data = readFakeRecord(body)
     const appId = str(data.app_id) ?? ''
     const app = state.apps.get(appId)
     if (!app || app.appSecret !== data.app_secret) {
-      sendJson(res, 401, { code: 10014, msg: 'invalid app_secret' })
-      return
+      return sendJson(res, 401, { code: 10014, msg: 'invalid app_secret' })
     }
     const token = `tok_${appId}`
     state.tokens.set(token, appId)
-    sendJson(res, 200, { code: 0, tenant_access_token: token, expire: 7200 })
-    return
+    return sendJson(res, 200, { code: 0, tenant_access_token: token, expire: 7200 })
   }
   const appId = state.tokens.get((req.headers.authorization ?? '').replace(/^Bearer\s+/, ''))
   const app = appId ? state.apps.get(appId) : undefined
   if (!app) {
-    sendJson(res, 401, { code: 99991663, msg: 'invalid token' })
-    return
+    return sendJson(res, 401, { code: 99991663, msg: 'invalid token' })
   }
   if (path === '/open-apis/bot/v3/info') {
-    sendJson(res, 200, {
+    return sendJson(res, 200, {
       code: 0,
       bot: {
         open_id: app.botOpenId,
@@ -160,42 +102,79 @@ export function handleFakeLarkHttp(
         activate_status: app.activateStatus ?? 2
       }
     })
-    return
   }
   if (path === '/open-apis/im/v1/messages' && req.method === 'POST') {
     const data = readFakeRecord(body)
     const msgType = str(data.msg_type)
-    const errIdx = app.sendErrors?.findIndex((e) => !e.msgType || e.msgType === msgType) ?? -1
-    if (errIdx !== -1) {
-      const err = app.sendErrors!.splice(errIdx, 1)[0]!
-      sendJson(res, err.httpStatus, { code: err.code, msg: err.msg })
+    if (
+      rejectOversizedLarkUuid(str(data.uuid), res, sendJson) ||
+      maybeRejectSendMessage(app, msgType, res, sendJson) ||
+      maybeRejectUnknownTag(app, str(data.content), res, sendJson)
+    ) {
       return
     }
+    const uuid = str(data.uuid)
+    const duplicate = uuid ? state.ops.find((op) => op.kind === 'send' && op.uuid === uuid) : null
+    if (duplicate) {
+      return sendJson(res, 200, {
+        code: 0,
+        data: { message_id: duplicate.messageId, chat_id: data.receive_id }
+      })
+    }
+    const receiveIdType =
+      new URL(req.url ?? '/', state.baseUrl).searchParams.get('receive_id_type') ?? undefined
     const messageId = state.nextMessageId('om_out')
     state.ops.push({
       kind: 'send',
       messageId,
       targetId: str(data.receive_id),
-      msgType: str(data.msg_type),
+      receiveIdType,
+      msgType,
       content: str(data.content),
-      uuid: str(data.uuid)
+      uuid
     })
-    sendJson(res, 200, { code: 0, data: { message_id: messageId, chat_id: data.receive_id } })
-    return
+    return sendJson(res, 200, {
+      code: 0,
+      data: { message_id: messageId, chat_id: data.receive_id }
+    })
   }
   const replyMatch = /^\/open-apis\/im\/v1\/messages\/([^/]+)\/reply$/.exec(path)
   if (replyMatch && req.method === 'POST') {
     const data = readFakeRecord(body)
-    if (app.recalledMessageIds?.includes(replyMatch[1] ?? '')) {
-      sendJson(res, 400, { code: 230011, msg: 'The message was withdrawn.' })
+    if (
+      rejectOversizedLarkUuid(str(data.uuid), res, sendJson) ||
+      maybeRejectSendMessage(app, undefined, res, sendJson, false) ||
+      maybeRejectUnknownTag(app, str(data.content), res, sendJson)
+    ) {
       return
+    }
+    if (app.recalledMessageIds?.includes(replyMatch[1] ?? '')) {
+      return sendJson(res, 400, { code: 230011, msg: 'The message was withdrawn.' })
     }
     if (data.reply_in_thread === true && app.replyInThreadUnsupported) {
-      sendJson(res, 400, { code: 230072, msg: 'reply_in_thread not supported in this chat' })
-      return
+      return sendJson(res, 400, { code: 230072, msg: 'reply_in_thread not supported in this chat' })
+    }
+    const uuid = str(data.uuid)
+    const duplicate = uuid ? state.ops.find((op) => op.kind === 'reply' && op.uuid === uuid) : null
+    const fault = app.replyFaultsFor?.test(uuid ?? '') ? app.replyFaults?.shift() : undefined
+    if (fault === 'failed') {
+      return sendJson(res, 502, { msg: 'bad gateway' })
+    }
+    const answer = (payload: unknown): void => {
+      const status = fault === 'lost' ? 502 : 200
+      void Promise.resolve(fault).then(() => sendJson(res, status, payload))
+    }
+    if (duplicate) {
+      return answer({
+        code: 0,
+        data: {
+          message_id: duplicate.messageId,
+          root_id: replyMatch[1],
+          ...(duplicate.replyInThread ? { thread_id: `omt_${replyMatch[1]}` } : {})
+        }
+      })
     }
     const messageId = state.nextMessageId('om_reply')
-    const threadId = data.reply_in_thread === true ? `omt_${replyMatch[1]}` : undefined
     state.ops.push({
       kind: 'reply',
       messageId,
@@ -203,40 +182,46 @@ export function handleFakeLarkHttp(
       msgType: str(data.msg_type),
       content: str(data.content),
       replyInThread: data.reply_in_thread === true,
-      uuid: str(data.uuid)
+      uuid
     })
-    sendJson(res, 200, {
+    return answer({
       code: 0,
       data: {
         message_id: messageId,
         root_id: replyMatch[1],
-        ...(threadId ? { thread_id: threadId } : {})
+        ...(data.reply_in_thread === true ? { thread_id: `omt_${replyMatch[1]}` } : {})
       }
     })
-    return
   }
   const reactionMatch = /^\/open-apis\/im\/v1\/messages\/([^/]+)\/reactions$/.exec(path)
   if (reactionMatch && req.method === 'POST') {
     if (app.reactionError) {
-      sendJson(res, app.reactionError.httpStatus, {
-        code: app.reactionError.code,
-        msg: app.reactionError.msg
-      })
-      return
+      const { httpStatus, code, msg } = app.reactionError
+      return sendJson(res, httpStatus, { code, msg })
     }
     const data = readFakeRecord(body)
     const rt =
-      typeof data.reaction_type === 'object' && data.reaction_type !== null
-        ? data.reaction_type
-        : {}
+      typeof data.reaction_type === 'object' && data.reaction_type ? data.reaction_type : {}
     const emojiType = 'emoji_type' in rt && typeof rt.emoji_type === 'string' ? rt.emoji_type : ''
     if (!VALID_LARK_EMOJI_TYPES.has(emojiType)) {
-      sendJson(res, 400, { code: 231001, msg: 'reaction type is invalid.' })
-      return
+      return sendJson(res, 400, { code: 231001, msg: 'reaction type is invalid.' })
     }
     state.reactions.push({ messageId: reactionMatch[1]!, emojiType })
-    sendJson(res, 200, { code: 0, data: { reaction_id: `rx_${state.reactions.length}` } })
-    return
+    return sendJson(res, 200, { code: 0, data: { reaction_id: `rx_${state.reactions.length}` } })
+  }
+  const deleteReactionMatch = /^\/open-apis\/im\/v1\/messages\/([^/]+)\/reactions\/([^/]+)$/.exec(
+    path
+  )
+  if (deleteReactionMatch && req.method === 'DELETE') {
+    if (app.deleteReactionError) {
+      const { httpStatus, code, msg } = app.deleteReactionError
+      return sendJson(res, httpStatus, { code, msg })
+    }
+    state.deletedReactions.push({
+      messageId: decodeURIComponent(deleteReactionMatch[1]!),
+      reactionId: decodeURIComponent(deleteReactionMatch[2]!)
+    })
+    return sendJson(res, 200, { code: 0, data: {} })
   }
   const resourceMatch = /^\/open-apis\/im\/v1\/messages\/([^/]+)\/resources\/([^/]+)$/.exec(path)
   if (resourceMatch && req.method === 'GET') {
@@ -255,58 +240,68 @@ export function handleFakeLarkHttp(
     return void res.end(resource.bytes)
   }
   const msgMatch = /^\/open-apis\/im\/v1\/messages\/([^/]+)$/.exec(path)
-  if (msgMatch && (req.method === 'PATCH' || req.method === 'DELETE')) {
-    if (req.method === 'PATCH' && app.patchError) {
-      sendJson(res, app.patchError.httpStatus, {
-        code: app.patchError.code,
-        msg: app.patchError.msg
-      })
-      return
+  if (msgMatch && req.method === 'GET') {
+    const messageId = decodeURIComponent(msgMatch[1]!)
+    state.getMessageRequests.push({ appId: app.appId, messageId })
+    if (app.getMessageError) {
+      const { httpStatus, code, msg } = app.getMessageError
+      return sendJson(res, httpStatus, { code, msg })
     }
-    const data = req.method === 'PATCH' ? readFakeRecord(body) : {}
+    const items = app.messagesById?.[messageId] ?? []
+    return sendJson(res, 200, { code: 0, data: { items } })
+  }
+  if (msgMatch && ['PATCH', 'PUT', 'DELETE'].includes(req.method ?? '')) {
+    if (req.method === 'PATCH' && app.patchError) {
+      const { httpStatus, code, msg } = app.patchError
+      return sendJson(res, httpStatus, { code, msg })
+    }
+    const edits = req.method !== 'DELETE'
     state.ops.push({
-      kind: req.method === 'PATCH' ? 'patch' : 'delete',
+      kind: edits ? 'patch' : 'delete',
       messageId: msgMatch[1]!,
-      ...(req.method === 'PATCH' ? { content: str(data.content) } : {})
+      ...(edits ? { content: str(readFakeRecord(body).content) } : {})
     })
-    sendJson(res, 200, { code: 0 })
-    return
+    return sendJson(res, 200, { code: 0 })
   }
   if (path === '/open-apis/im/v1/files' && req.method === 'POST') {
+    const err = app.fileUploadErrors?.shift()
+    if (err) {
+      return sendJson(res, err.httpStatus, { code: err.code, msg: err.msg })
+    }
     const fileKey = `file_v2_${state.uploads.length + 1}`
     const nameMatch = /filename="([^"]+)"/.exec(body)
-    state.uploads.push({ fileName: nameMatch?.[1] ?? 'file', fileKey })
-    sendJson(res, 200, { code: 0, data: { file_key: fileKey } })
-    return
-  }
-  if (path === '/open-apis/im/v1/chats' && req.method === 'GET') {
-    sendJson(res, 200, {
-      code: 0,
-      data: {
-        items: (app.chats ?? []).map((c) => ({ chat_id: c.chatId, name: c.name })),
-        has_more: false
-      }
+    const typeMatch = /name="file_type"\r?\n\r?\n([^\r\n]+)/.exec(body)
+    state.uploads.push({
+      fileName: nameMatch?.[1] ?? 'file',
+      fileKey,
+      ...(typeMatch?.[1] ? { fileType: typeMatch[1] } : {})
     })
-    return
+    return sendJson(res, 200, { code: 0, data: { file_key: fileKey } })
   }
-  const membersMatch = /^\/open-apis\/im\/v1\/chats\/([^/]+)\/members$/.exec(path)
-  if (membersMatch && req.method === 'GET') {
-    const chat = (app.chats ?? []).find((c) => c.chatId === membersMatch[1])
-    sendJson(res, 200, {
-      code: 0,
-      data: {
-        items: (chat?.members ?? []).map((m) => ({ member_id: m.openId, name: m.name })),
-        has_more: false
-      }
-    })
-    return
-  }
-  if (path === '/open-apis/im/v1/messages' && req.method === 'GET') {
-    if (app.groupMsgMissing) {
-      sendJson(res, 403, { code: 99991672, msg: 'missing im:message.group_msg' })
-      return
+  if (path === '/open-apis/im/v1/images' && req.method === 'POST') {
+    const err = app.imageUploadErrors?.shift()
+    if (err) {
+      return sendJson(res, err.httpStatus, { code: err.code, msg: err.msg })
     }
-    sendJson(res, 200, { code: 0, data: { items: [], has_more: false } })
+    const imageKey = `img_v2_${state.imageUploads.length + 1}`
+    const nameMatch = /filename="([^"]+)"/.exec(body)
+    state.imageUploads.push({ fileName: nameMatch?.[1] ?? 'image', imageKey })
+    return sendJson(res, 200, { code: 0, data: { image_key: imageKey } })
+  }
+  if (
+    handleFakeHistoryHttp({
+      app,
+      path,
+      method: req.method,
+      body,
+      url: new URL(req.url ?? '/', state.baseUrl),
+      uploads: state.uploads,
+      listMessagesRequests: state.listMessagesRequests,
+      chatMemberRequests: state.chatMemberRequests,
+      res,
+      sendJson
+    })
+  ) {
     return
   }
   sendJson(res, 404, { code: 404, msg: `unhandled ${req.method} ${path}` })

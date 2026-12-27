@@ -12,7 +12,7 @@ import {
   type WslMappedDriveRead
 } from '../../../wsl/filesystem/wsl-mapped-drive-share'
 import { isLocalWslMoveRow } from '../quiescence/wsl-move-scope-guard'
-import { wslMoveRepoPaths } from './wsl-move-scope'
+import { wslMoveRepoPaths } from '../../../../shared/wsl-move/wsl-move-repo-folders'
 
 export type WslMoveDriveShares = {
   /** The letter's last known share; an unknown letter gets one bounded, cached lookup. */
@@ -27,6 +27,8 @@ export type WslMoveMappedDrivesRead = {
   unansweredDrives: WslMappedDrive[]
   /** Letters never classified (the lookup timed out): they may map anywhere, or nowhere. */
   unknownLetters: string[]
+  /** The unanswered and unknown letters whose lookup hasn't finished; the rest have no drive now. */
+  pendingLetters: string[]
 }
 
 const DRIVE_PATH = /^([A-Za-z]):[\\/]/
@@ -50,7 +52,7 @@ export function wslMoveDriveLettersInUse(rows: {
 
 type LetterRead =
   | { mapped: WslMappedDrive }
-  | { unanswered: WslMappedDrive }
+  | { unanswered: WslMappedDrive; pending: boolean }
   | 'unknown'
   | 'elsewhere'
 
@@ -67,10 +69,10 @@ async function readLetter(
     return 'elsewhere'
   }
   const read = await shares.readNow(letter).catch((): WslMappedDriveRead => 'unverifiable')
-  if (read === 'unverifiable') {
+  if (read === 'unverifiable' || read === 'disconnected') {
     // Last known in another distro: its projects aren't this move's to list.
     return wslMappedDriveMatches(known.share, distro, undefined)
-      ? { unanswered: { letter, share: known.share } }
+      ? { unanswered: { letter, share: known.share }, pending: read === 'unverifiable' }
       : 'elsewhere'
   }
   return wslMappedDriveMatches(read.share, distro, undefined)
@@ -94,6 +96,12 @@ export async function readWslMoveMappedDrives(
     unansweredDrives: reads.flatMap(({ read }) =>
       typeof read === 'object' && 'unanswered' in read ? [{ ...read.unanswered }] : []
     ),
-    unknownLetters: reads.filter(({ read }) => read === 'unknown').map(({ letter }) => letter)
+    unknownLetters: reads.filter(({ read }) => read === 'unknown').map(({ letter }) => letter),
+    pendingLetters: reads
+      .filter(
+        ({ read }) =>
+          read === 'unknown' || (typeof read === 'object' && 'unanswered' in read && read.pending)
+      )
+      .map(({ letter }) => letter)
   }
 }

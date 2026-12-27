@@ -4,9 +4,13 @@ const helperContents = new WeakSet<Electron.WebContents>()
 // Why: web-contents-created and browser-window-created fire inside the BrowserWindow constructor, before helperContents.add.
 let creatingHelperWindow = false
 
-/** Hidden windows Orca opens for its own work in a session: never tabs, popouts or the app window. */
+/** Windows Orca opens for its own work: never tabs, popouts or the app window. */
 export function isHiddenHelperContents(contents: Electron.WebContents): boolean {
   return creatingHelperWindow || helperContents.has(contents)
+}
+
+export function markHiddenHelperContents(contents: Electron.WebContents): void {
+  helperContents.add(contents)
 }
 
 export function openHiddenHelperWindow(session: Electron.Session): BrowserWindow {

@@ -3,7 +3,7 @@ import type {
   RuntimeMobileSessionTabsSnapshot
 } from '../../../../shared/remote-runtime/session-graph/runtime-session-contracts'
 import { botHomeSessionId, withBotHomePins } from '../../session-tabs/chat/bot-home-snapshot'
-import type { BotHomeOf } from '../../../../shared/bots/bot-home-of'
+import type { BotHomeOf } from '../../../../shared/bots/chats/bot-home-of'
 import { projectRuntimeMobileSessionTabs } from './runtime-mobile-session-projection'
 import type { RuntimeMobileSessionProjectionHost } from './runtime-mobile-session-projection-contract'
 

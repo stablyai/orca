@@ -3,14 +3,9 @@ title: Mobile companion
 description: Pair the Orca iOS or Android mobile app with your desktop or Remote Orca Server to monitor agents, chat, edit files, and review diffs.
 ---
 
-import { Callout, ImagePlaceholder } from '@/components/docs/prose'
+import { Callout } from '@/components/docs/prose'
 
 The Orca mobile companion is an iOS/Android app that pairs with your desktop Orca (or Remote Orca Server) and lets you monitor and control running agents — agent status, chat transcripts, recent terminal scrollback, terminal input, files, source control, and agent accounts. Pairing establishes persistent access to the selected host; the paired desktop remains the source of truth.
-
-<ImagePlaceholder
-  src="/docs/videos/orca-mobile.mp4"
-  caption="Orca Mobile — agent status, scrollback, and quick replies from your phone."
-/>
 
 <Callout title="Beta">
   The mobile companion is in beta. Install iOS from the [App
@@ -26,7 +21,7 @@ If you have the legacy Android app, install the new `dev.orca.app` separately; i
 - Use the **Agents** tab to see agents across connected desktops, mark them read, or clear them from the list. Activity status comes from each desktop.
 - See every worktree, its agent, and its current status (working / done / waiting on input). Mobile lists worktrees from every host you're connected to (local desktops and remote Orca servers) in a single view, so switching between them doesn't need a device change. A workspace on an SSH host shows that host's health on its row badge — the same wording the desktop uses — so a machine that dropped is visible at a glance.
 - See desktop project groups in the workspace list.
-- Browse the workspace's full file tree from mobile — including deeply nested paths — so you can jump into any file without waiting for the desktop. Video and music files play in previews on the phone.
+- Browse the workspace's full file tree from mobile — including deeply nested paths — so you can jump into any file without waiting for the desktop. Video and music files play in previews on the phone. On Android 10 or later, choose **Save video** from a workspace video's preview menu to copy it to the phone's gallery.
 - Open supported agent sessions in **Chat UI** (a chat-style transcript) or the raw terminal. Set the device default under Settings → Chat UI, or long-press a session tab to switch that tab only.
 - Hydrate recent terminal scrollback so you can read what an agent did or asked. After a terminal stream ends, the view accepts a fresh snapshot instead of staying stale. Markdown in chat-style views can render **Mermaid** diagrams when the message includes them, and native chat shows the same inline visuals and subagent rows as the desktop.
 - Select, copy, and paste text from the mobile terminal view — long-press to select, share-sheet to paste back into a reply.
@@ -47,6 +42,8 @@ If you have the legacy Android app, install the new `dev.orca.app` separately; i
 - Get push notifications when an agent finishes, mirroring [desktop notifications](/docs/notifications). The app also tells you when a newer mobile binary is available to install and links to that release.
 
 The mobile app is a companion to the desktop or server that owns your sessions. Some actions require a matching mobile build and an updated host.
+
+On Home, browse **Sessions** and **Workspaces** across paired computers, search from **Feed**, and pin favorite tabs. Open **Activity** to review events and filter for unread items. By default, **Activity** is the fourth tab. Open **More** to see **Usage** or customize the tab bar. These Home and Activity features require an updated mobile app as well as an updated desktop.
 
 ## Files and projects
 
@@ -100,6 +97,12 @@ When the desktop is unreachable, chat sends queue on the phone and send in order
 
 Phone dictation can run on the device on Android and on iPhone with iOS 26 or later, with the computer as fallback. The phone, desktop, and paired web client can dictate at the same time. A floating dictation pill lets you continue speaking as you move to another screen in the app. Update the mobile app as well as the desktop for these features.
 
+## Bots
+
+[Bots](/docs/bots) work in both the iOS and Android apps. On Home, open the **Bots** tab to see the bots on your paired computers, then tap one to open its chat. To create one, tap **New bot** and choose the computer it runs on. A bot keeps running on that computer, not on your phone.
+
+If you see **Update Orca on** followed by a computer's name, update Orca on that computer. If you see **Update Orca Mobile**, update the app on your phone.
+
 ## Quick Commands
 
 Quick Commands use the same saved list as desktop and sync both ways.
@@ -115,11 +118,13 @@ If the paired desktop is too old, the launcher is disabled until you update desk
 
 Tap the tab count in the session header to open the sidebar. It groups tabs by whether they need you, are working, or are idle; tap a tab to open it. The sidebar also provides **Source Control**, **Files**, **Checks**, and **New tab**.
 
-Tap the current tab title or long-press a sidebar tab for its actions, including **Close**, **Close Other Tabs**, **Close Tabs to the Left**, and **Close Tabs to the Right**. Bulk close skips dirty markdown tabs (mobile has no save prompt on close) and pinned tabs. For chat-capable agent tabs, the same sheet can switch between Chat UI and terminal; for a Pi terminal, choose **Continue in chat** to carry the conversation into a chat, or **Continue in terminal** from a Pi chat. See [Chat UI](/docs/agents/native-chat) for more on moving conversations between views.
+Tap the current tab title or long-press a sidebar tab for its actions, including **Close**, **Close Other Tabs**, **Close Tabs to the Left**, and **Close Tabs to the Right**. Bulk close skips dirty markdown tabs (mobile has no save prompt on close) and pinned tabs. For chat-capable agent tabs, the same sheet can switch between Chat UI and terminal; for a Pi terminal, choose **Resume in new chat** to carry the conversation into a chat, or **Open a copy in terminal** from a Pi chat. See [Chat UI](/docs/agents/native-chat) for more on moving conversations between views.
 
 ## Account switcher
 
 The mobile app exposes the same account switcher as the desktop status bar, including inline usage for inactive accounts. The accounts screen shows reset countdowns when a provider reports reset timestamps for its session or weekly window. Switching here switches on the paired desktop.
+
+When a Claude or Codex chat hits a usage limit, you can switch accounts from the chat's limit card and choose whether to continue automatically. Update the mobile app and its paired host to use these controls.
 
 When the active Codex account has earned **rate-limit reset** credits, the accounts screen shows how many are available (and when the next one expires) and a **Use reset** action. Confirming spends one credit for the current Codex target (host or WSL distro) and refreshes eligible rate-limit windows. As on the desktop, your computer keeps track of the attempt, so retrying after a flaky connection shows the real result and never spends a second credit. Outcomes include success, nothing eligible to reset, no credit left, or that a reset was already applied. See also [Usage & rate-limit tracking](/docs/agents/usage-tracking).
 
@@ -188,6 +193,12 @@ For Orca Relay and sign-in, allow outbound TCP port `443` from the desktop and p
 Allow WebSocket upgrades and long-lived connections to both `relay.onorca.dev` and the Relay cells. Cell assignments can change, so allow the cell hostname pattern as well as the director. Relay uses outbound connections; it does not need an inbound port or router port forwarding.
 
 For a direct LAN or Tailscale connection, allow the paired desktop's listening port instead. The default is `6768`, but a desktop using another port needs that port allowed. **Settings → Troubleshooting** shows the paired endpoint's port in its firewall advice.
+
+### Crash reports
+
+When Orca Mobile closes unexpectedly, or a screen fails to draw, it saves a report on the phone and asks whether to send it. Nothing is sent unless you tap **Send report**, and a crash that repeats on the same build is asked about once.
+
+A report holds the error's name and first line, its stack frames, the kind of screen that failed (never a host, workspace or file name), the app version, Android or iOS version and phone model. For a screen your desktop serves, it also holds the desktop's version. Paths, tokens and credentials are redacted before the report is saved, and an error message that might name one of your computers, such as a connection error, is left out. Redaction works by pattern and can miss a secret written in plain words, so check **Details**, which shows the exact text, before you send it. Reports go to `orca.dev` over HTTPS.
 
 ### Common issues
 

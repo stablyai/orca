@@ -49,7 +49,7 @@ export function isCaseInsensitiveRuntimeRoot(rootPath: string): boolean {
 
 export function normalizeRelativePath(path: string, rootPath?: string | null): string {
   if (rootPath && !isWindowsAbsolutePathLike(rootPath)) {
-    return path.replace(/^\/+/, '').replace(/\/+/g, '/')
+    return collapseRuntimePathSlashes(path.startsWith('/') ? path.replace(/^\/+/, '') : path)
   }
   return path.replace(/^[\\/]+/, '').replace(/[\\/]+/g, '/')
 }

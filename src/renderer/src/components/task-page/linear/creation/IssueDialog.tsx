@@ -1,5 +1,6 @@
+import type { TaskPageGroups } from '../../task-page-groups'
+import { useFieldError } from '@/components/ui/field-error'
 import { ImeInput } from '@/lib/text-input/ime/ime-text-field'
-import type { TaskPageComposerActionsModel } from '../../use-task-page-composer-actions'
 import { Dialog, DialogContent } from '@/components/ui/dialog'
 import { isScreenSubmitShortcut } from '@/lib/keyboard/screen-submit-shortcut'
 import { useTranslate } from '@/i18n/use-translate'
@@ -8,14 +9,14 @@ import { Button } from '@/components/ui/button'
 import { ChevronDown, Check, X, LoaderCircle } from 'lucide-react'
 import { TaskPageLinearIssueAttributes } from './IssueAttributes'
 export function TaskPageLinearIssueDialog({
-  model
+  groups
 }: {
-  model: TaskPageComposerActionsModel
+  groups: Pick<TaskPageGroups, 'taskPage' | 'linearTeams' | 'newLinearIssue' | 'linearIssueActions'>
 }): React.JSX.Element | null {
   const t = useTranslate()
+  const { submitShortcutLabel } = groups.taskPage
+  const { availableTeams } = groups.linearTeams
   const {
-    submitShortcutLabel,
-    availableTeams,
     newLinearIssueOpen,
     setNewLinearIssueOpen,
     newLinearIssueTitle,
@@ -25,9 +26,16 @@ export function TaskPageLinearIssueDialog({
     newLinearIssueTeamId,
     setNewLinearIssueTeamId,
     newLinearIssueSubmitting,
-    newLinearIssueTargetTeam,
-    handleCreateNewLinearIssue
-  } = model
+    newLinearIssueTargetTeam
+  } = groups.newLinearIssue
+  const { newLinearIssueTeamMismatch, handleCreateNewLinearIssue } = groups.linearIssueActions
+  const team = useFieldError(
+    newLinearIssueTeamMismatch &&
+      t(
+        'auto.components.TaskPage.1e1b2ad8f2',
+        'Select a team from the project workspace before filing this issue.'
+      )
+  )
   return (
     <Dialog
       open={newLinearIssueOpen}
@@ -57,9 +65,9 @@ export function TaskPageLinearIssueDialog({
               <Popover>
                 <PopoverTrigger asChild>
                   <Button
-                    variant="ghost"
+                    {...team.props}
+                    variant={newLinearIssueTeamMismatch ? 'ghost-destructive' : 'ghost'}
                     size="xs"
-                    className="h-7 gap-1 px-2 font-medium text-xs text-foreground hover:bg-muted"
                   >
                     {newLinearIssueTargetTeam?.key ??
                       t('auto.components.TaskPage.d7f16d0e32', 'Select Team')}
@@ -89,7 +97,10 @@ export function TaskPageLinearIssueDialog({
                 </PopoverContent>
               </Popover>
             ) : (
-              <span className="text-xs font-medium text-foreground">
+              <span
+                {...team.props}
+                className="text-xs font-medium text-foreground aria-invalid:text-destructive"
+              >
                 {newLinearIssueTargetTeam?.key ?? ''} — {newLinearIssueTargetTeam?.name ?? ''}
               </span>
             )}
@@ -106,6 +117,7 @@ export function TaskPageLinearIssueDialog({
         </div>
 
         <div className="flex flex-col px-6 py-4 gap-3">
+          {team.hint}
           <ImeInput
             autoFocus
             value={newLinearIssueTitle}
@@ -130,7 +142,7 @@ export function TaskPageLinearIssueDialog({
             className="w-full min-w-0 text-sm bg-transparent border-none outline-none focus:outline-none focus:ring-0 focus-visible:ring-0 p-0 placeholder:text-muted-foreground text-foreground resize-none max-h-60 overflow-y-auto scrollbar-sleek py-1"
           />
 
-          <TaskPageLinearIssueAttributes model={model} />
+          <TaskPageLinearIssueAttributes groups={groups} />
         </div>
 
         <div className="flex items-center justify-between border-t border-border/60 px-6 py-4 bg-muted/5">
@@ -153,7 +165,10 @@ export function TaskPageLinearIssueDialog({
               size="sm"
               onClick={() => void handleCreateNewLinearIssue()}
               disabled={
-                !newLinearIssueTargetTeam || !newLinearIssueTitle.trim() || newLinearIssueSubmitting
+                !newLinearIssueTargetTeam ||
+                newLinearIssueTeamMismatch ||
+                !newLinearIssueTitle.trim() ||
+                newLinearIssueSubmitting
               }
               className="text-xs h-8 bg-foreground text-background hover:bg-foreground/90 disabled:opacity-50"
             >

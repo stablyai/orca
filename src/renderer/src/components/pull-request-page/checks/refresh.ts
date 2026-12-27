@@ -79,7 +79,7 @@ export async function refreshPullRequestChecks(args: {
       args.onOwnerUpdated?.(observation.owner)
     }
     const nextChecks = await (args.runtimeHost
-      ? callRuntimeRpc<PRCheckDetail[]>(
+      ? callRuntimeRpc(
           { kind: 'environment', environmentId: args.runtimeHost.environmentId },
           'github.prChecks',
           {
@@ -87,7 +87,9 @@ export async function refreshPullRequestChecks(args: {
             prNumber: args.item.number,
             headSha: observation.owner?.headSha ?? args.headSha,
             prRepo: args.prRepo,
-            noCache: true
+            noCache: true,
+            // Refresh and rerun are user acts on the owning host too; older hosts drop it.
+            wakeWslDistro: true
           },
           { timeoutMs: 30_000, ...observation.rpcOptions }
         )

@@ -167,7 +167,7 @@ function createRuntimeClosePath(
       throw new Error(`Reconnect fixture unexpectedly fell back to renderer tab close: ${tabId}`)
     }
   } as never)
-  runtime.attachWindow(1)
+  runtime.parts.graph.attachWindow(1)
   const snapshot: RuntimeMobileSessionTabsSnapshot = {
     worktree: WORKTREE_ID,
     publicationEpoch: 'stale-remote-mirror',
@@ -185,7 +185,7 @@ function createRuntimeClosePath(
       isActive: index === 0
     }))
   }
-  runtime.syncWindowGraph(1, {
+  runtime.parts.graph.syncWindowGraph(1, {
     tabs: [
       {
         tabId: PARENT_TAB_ID,
@@ -212,17 +212,14 @@ function createRuntimeClosePath(
     if (!surfaces.every((surface) => acceptedTerminalIds.includes(surface.mobileTabId))) {
       throw new Error(`Runtime did not retain reconnect surfaces: ${JSON.stringify(accepted.tabs)}`)
     }
-    const internals = runtime as unknown as {
-      tabs: Map<string, unknown>
-      mobileSessionTabsByWorktree: Map<string, RuntimeMobileSessionTabsSnapshot>
-    }
-    const stored = internals.mobileSessionTabsByWorktree.get(WORKTREE_ID)
+    const { records, tabs } = runtime.parts
+    const stored = tabs.mobileSessionTabsByWorktree.get(WORKTREE_ID)
     const storedLeafCount =
       stored?.tabs.filter((tab) => tab.type === 'terminal' && tab.parentTabId === PARENT_TAB_ID)
         .length ?? 0
-    if (!internals.tabs.has(PARENT_TAB_ID) || storedLeafCount !== surfaces.length) {
+    if (!records.windowTabs.has(PARENT_TAB_ID) || storedLeafCount !== surfaces.length) {
       throw new Error(
-        `Runtime close precondition drifted: parent=${internals.tabs.has(PARENT_TAB_ID)} leaves=${storedLeafCount}`
+        `Runtime close precondition drifted: parent=${records.windowTabs.has(PARENT_TAB_ID)} leaves=${storedLeafCount}`
       )
     }
     return {

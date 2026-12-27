@@ -1,3 +1,5 @@
+import { parsePluginGitUrl, type ParsedPluginGitUrl } from '../installation/plugin-git-url'
+
 export type GitRepositoryIdentity = {
   host: string
   owner: string
@@ -6,77 +8,27 @@ export type GitRepositoryIdentity = {
   path: string
 }
 
-type ParsedGitUrl = {
-  protocol: 'https' | 'ssh'
-  username: string
-  host: string
-  port: string
-  rawPath: string
-  search: string
-  hash: string
-}
-
 // Why only these: a self-hosted server may serve `team/Plugin` and `team/plugin` as two repositories,
 // and may map different SSH users, protocols, leading `/` paths, or `.git` suffixes to distinct repos.
 const CASE_INSENSITIVE_GIT_HOSTS = new Set(['github.com', 'gitlab.com', 'bitbucket.org'])
 
-function parseGitUrlParts(url: string): ParsedGitUrl | null {
-  const trimmed = url.trim()
-  const scp = /^([^\s@/:]+)@([^\s:]+):(.+)$/.exec(trimmed)
-  if (scp) {
-    return {
-      protocol: 'ssh',
-      username: scp[1]!,
-      host: scp[2]!.toLowerCase(),
-      port: '',
-      rawPath: scp[3]!,
-      search: '',
-      hash: ''
-    }
-  }
-  try {
-    const parsed = new URL(trimmed)
-    if (parsed.protocol !== 'https:' && parsed.protocol !== 'ssh:') {
-      return null
-    }
-    return {
-      protocol: parsed.protocol === 'https:' ? 'https' : 'ssh',
-      username: parsed.username,
-      host: parsed.hostname.toLowerCase(),
-      port: parsed.port,
-      rawPath: parsed.pathname,
-      search: parsed.search,
-      hash: parsed.hash
-    }
-  } catch {
-    return null
-  }
-}
-
-/** Extracts the host and first owner segment from the HTTPS/SSH Git forms the
- * installer accepts. It is intentionally only a provenance parser. */
+/** Extracts the host and first owner segment from validated HTTPS/SSH plugin Git URLs. */
 export function parseGitRepositoryIdentity(url: string): GitRepositoryIdentity | null {
-  const parts = parseGitUrlParts(url)
-  return parts ? repositoryIdentity(parts.host, parts.rawPath) : null
+  const parts = parsePluginGitUrl(url)
+  return parts ? repositoryIdentity(parts) : null
 }
 
-function repositoryIdentity(host: string, repositoryPath: string): GitRepositoryIdentity | null {
-  const segments = repositoryPath
-    .replace(/^\/+|\/+$/g, '')
-    .split('/')
-    .filter(Boolean)
-  // Why: the scp form is not normalized, so `stablyai/../evil` would read as the official owner.
-  if (segments.length < 2 || segments.includes('..')) {
+function repositoryIdentity(parts: ParsedPluginGitUrl): GitRepositoryIdentity | null {
+  if (parts.segments.length < 2) {
     return null
   }
-  const repository = segments.at(-1)!.replace(/\.git$/i, '')
+  const repository = parts.segments.at(-1)!.replace(/\.git$/i, '')
   if (!repository) {
     return null
   }
-  const lowerHost = host.toLowerCase()
-  const exactPath = [...segments.slice(0, -1), repository].join('/')
-  const path = CASE_INSENSITIVE_GIT_HOSTS.has(lowerHost) ? exactPath.toLowerCase() : exactPath
-  return { host: lowerHost, owner: segments[0]!, repository, path }
+  const exactPath = [...parts.segments.slice(0, -1), repository].join('/')
+  const path = CASE_INSENSITIVE_GIT_HOSTS.has(parts.host) ? exactPath.toLowerCase() : exactPath
+  return { host: parts.host, owner: parts.segments[0]!, repository, path }
 }
 
 /** `host/owner` of a repository, with every GitLab subgroup (`gitlab.com/acme/tools`). */
@@ -87,43 +39,56 @@ export function gitRepositoryOwnerLabel(url: string): string | null {
     : null
 }
 
-function isCanonicalHostedGitAuth(parts: ParsedGitUrl): boolean {
+function isCanonicalHostedGitAuth(parts: ParsedPluginGitUrl): boolean {
   return (
     (parts.protocol === 'https' && parts.username === '') ||
     (parts.protocol === 'ssh' && parts.username === 'git')
   )
 }
 
+function normalizedHostedPort(parts: ParsedPluginGitUrl): string {
+  return parts.protocol === 'ssh' && parts.port === '22' ? '' : parts.port
+}
+
 /** Same repository regardless of URL spelling on known hosted forges; self-hosted servers preserve authority and path form. */
 export function isSameGitRepository(left: string, right: string): boolean {
-  const aParts = parseGitUrlParts(left)
-  const bParts = parseGitUrlParts(right)
-  const a = aParts ? repositoryIdentity(aParts.host, aParts.rawPath) : null
-  const b = bParts ? repositoryIdentity(bParts.host, bParts.rawPath) : null
-  if (!aParts || !bParts || !a || !b) {
-    return left.trim() === right.trim()
+  const aParts = parsePluginGitUrl(left)
+  const bParts = parsePluginGitUrl(right)
+  if (!aParts || !bParts) {
+    return false
   }
-  if (
-    a.host !== b.host ||
-    aParts.port !== bParts.port ||
-    aParts.search !== bParts.search ||
-    aParts.hash !== bParts.hash
-  ) {
+  const a = repositoryIdentity(aParts)
+  const b = repositoryIdentity(bParts)
+  if (!a || !b) {
+    return (
+      aParts.protocol === bParts.protocol &&
+      aParts.syntax === bParts.syntax &&
+      aParts.decodedUsername === bParts.decodedUsername &&
+      aParts.host === bParts.host &&
+      aParts.port === bParts.port &&
+      aParts.rawPath.replace(/\/+$/, '') === bParts.rawPath.replace(/\/+$/, '')
+    )
+  }
+  if (a.host !== b.host) {
     return false
   }
   if (CASE_INSENSITIVE_GIT_HOSTS.has(a.host)) {
+    if (normalizedHostedPort(aParts) !== normalizedHostedPort(bParts)) {
+      return false
+    }
     if (isCanonicalHostedGitAuth(aParts) && isCanonicalHostedGitAuth(bParts)) {
       return a.path === b.path
     }
     return (
       aParts.protocol === bParts.protocol &&
-      aParts.username === bParts.username &&
+      aParts.decodedUsername === bParts.decodedUsername &&
       a.path === b.path
     )
   }
   return (
     aParts.protocol === bParts.protocol &&
-    aParts.username === bParts.username &&
+    aParts.port === bParts.port &&
+    aParts.decodedUsername === bParts.decodedUsername &&
     aParts.rawPath.replace(/\/+$/, '') === bParts.rawPath.replace(/\/+$/, '')
   )
 }

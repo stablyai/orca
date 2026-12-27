@@ -16,6 +16,7 @@ import {
   githubReviewCommentReplyWrite,
   githubReviewThreadResolve
 } from '../item-detail/mobile-task-item-comment-operations'
+import { deleteDraftIfUnchanged } from '../item-detail/task-draft-rows'
 
 export function useMobileTasksProjectThreadReplyActions(
   model: ProjectWorkspaceCommentActionsModel
@@ -220,11 +221,7 @@ export function useMobileTasksProjectThreadReplyActions(
           line: comment.line,
           threadId: comment.threadId
         }
-        setItemReplyDrafts((current) => {
-          const next = { ...current }
-          delete next[key]
-          return next
-        })
+        setItemReplyDrafts((current) => deleteDraftIfUnchanged(current, key, body))
         patchOpenProjectRowDetail(row, (detail) => ({
           ...detail,
           comments: [...detail.comments, reply]

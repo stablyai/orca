@@ -11,6 +11,7 @@ import type { ProjectUpdateArgs } from '../../../../shared/project/project-types
 import type { WslDriveProjectPreview } from '../../../../shared/wsl-move/wsl-drive-project-types'
 import { SettingsRow } from '../settings/form-controls/SettingsFormControls'
 import { WslDriveProjectBlockers } from './WslDriveProjectBlockers'
+import { WslDriveConvertedWorktreeLinks } from './WslDriveConvertedWorktreeLinks'
 import {
   reportWslWorktreeRepair,
   reportWslWorktreeRepairThrew
@@ -33,6 +34,7 @@ export function WslDriveProjectGitRow({
   repoIds,
   repoPath,
   resolution,
+  runsWindowsGit,
   acceptsNewWork,
   updateProject
 }: {
@@ -41,6 +43,8 @@ export function WslDriveProjectGitRow({
   repoIds: readonly string[]
   repoPath: string
   resolution: ProjectExecutionRuntimeResolution
+  /** The saved preference runs Orca's Git on Windows, even while `resolution` needs its distro back. */
+  runsWindowsGit: boolean
   /** False in serve-only, after a live block or with the setting off: no new conversion. */
   acceptsNewWork: boolean
   updateProject: (
@@ -62,19 +66,27 @@ export function WslDriveProjectGitRow({
     void updateSettings({ wslDriveLegacyGitRepoIds: ids.filter((id) => !repoIds.includes(id)) })
   }
   if (!isWslDriveProject(resolution, repoPath)) {
-    return null
+    // Its distro is missing, but links on the Windows drive are still repairable without it.
+    return resolution.status === 'repair-required' &&
+      runsWindowsGit &&
+      isWindowsDrivePath(repoPath) ? (
+      <WslDriveConvertedWorktreeLinks key={projectId} projectId={projectId} />
+    ) : null
   }
   if (resolution.runtime.git === 'windows-host') {
     return (
-      <SettingsRow
-        label={t('wslDriveProject.label', 'Git')}
-        description={t(
-          'wslDriveProject.converted',
-          'Orca runs Git on Windows for this project. Terminals and agents still run in {{distro}}.',
-          { distro: resolution.runtime.distro }
-        )}
-        control={null}
-      />
+      <div className="space-y-2">
+        <SettingsRow
+          label={t('wslDriveProject.label', 'Git')}
+          description={t(
+            'wslDriveProject.converted',
+            'Orca runs Git on Windows for this project. Terminals and agents still run in {{distro}}.',
+            { distro: resolution.runtime.distro }
+          )}
+          control={null}
+        />
+        <WslDriveConvertedWorktreeLinks key={projectId} projectId={projectId} />
+      </div>
     )
   }
   // The converted state above always shows, since its preference still applies; the offer does not.
@@ -220,6 +232,10 @@ export function isWslDriveProject(
   return (
     resolution.status === 'resolved' &&
     resolution.runtime.kind === 'wsl' &&
-    /^[A-Za-z]:[\\/]/.test(repoPath)
+    isWindowsDrivePath(repoPath)
   )
+}
+
+function isWindowsDrivePath(path: string): boolean {
+  return /^[A-Za-z]:[\\/]/.test(path)
 }

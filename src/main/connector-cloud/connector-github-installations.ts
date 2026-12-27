@@ -32,6 +32,23 @@ export class ConnectorGitHubInstallations {
     }
   ) {}
 
+  /** Project both possible inventories before an asynchronous preview reads the account. */
+  snapshot<T>({
+    github,
+    project
+  }: {
+    github: boolean
+    project: (ids: readonly string[]) => T
+  }): (account: string | null) => T {
+    const known = github ? this.known : null
+    const without = project([])
+    if (!known?.ids.length) {
+      return () => without
+    }
+    const withInstalls = project(known.ids)
+    return (account) => (account === known.account ? withInstalls : without)
+  }
+
   /** For a hello: the signed-in account's installation ids, or none until the cloud has answered for it. */
   ids(): string[] {
     const account = this.deps.account()

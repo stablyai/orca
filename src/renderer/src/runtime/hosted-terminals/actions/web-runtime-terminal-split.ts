@@ -4,6 +4,7 @@ import type { RuntimeRpcResponse } from '../../../../../shared/remote-runtime/rp
 import type { RuntimeTerminalSplit } from '../../../../../shared/terminal/runtime/runtime-terminal-contracts'
 import { unwrapRuntimeRpcResult } from '../../rpc/calls/runtime-rpc-result'
 import { parseRemoteRuntimePtyId } from '../../../../../shared/remote-runtime/remote-runtime-pty-id'
+import { errorMessage } from '../../../../../shared/errors/error-message'
 import {
   captureRuntimeEnvironmentCall,
   captureWebSessionIntentOwner,
@@ -16,6 +17,7 @@ import {
   focusSplitWebRuntimeTerminalPane,
   type WebRuntimeSplitSource
 } from './web-runtime-split-focus'
+import { expectOwnSplitPane } from '../../workspace-layout/intents/layout-owner-pane-intents'
 
 const pendingWebRuntimeSplitMirrorTelemetry = new Map<string, Set<string>>()
 
@@ -51,6 +53,7 @@ export function splitWebRuntimeTerminal(
   const focusRequest = source
     ? beginWebRuntimeSplitFocusRequest(intentOwner, source.worktreeId)
     : null
+  const settleOwnSplit = source ? expectOwnSplitPane(source.tabId, source.leafId) : null
   void captureRuntimeEnvironmentCall(
     environmentId,
     intentOwner.pairingRevision
@@ -68,6 +71,7 @@ export function splitWebRuntimeTerminal(
         // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: terminal.split returns RuntimeTerminalSplit plus optional frameSeq from defineLayoutWriteMethod.
         response as RuntimeRpcResponse<{ split: RuntimeTerminalSplit; frameSeq?: number }>
       )
+      settleOwnSplit?.(result?.split?.leafId)
       await focusSplitWebRuntimeTerminalPane(
         intentOwner,
         focusTarget,
@@ -77,8 +81,9 @@ export function splitWebRuntimeTerminal(
       )
     })
     .catch((error) => {
+      settleOwnSplit?.()
       releasePendingMirrorSuppression()
-      const message = error instanceof Error ? error.message : String(error)
+      const message = errorMessage(error)
       // Report failed splits visibly or the requested pane silently never appears.
       toast.error(message)
       console.warn('[web-runtime-session] failed to split terminal:', message)

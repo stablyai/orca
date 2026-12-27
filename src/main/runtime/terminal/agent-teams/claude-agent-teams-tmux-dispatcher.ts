@@ -1,17 +1,17 @@
 import {
   parseTmuxArgs,
+  parseTmuxEnvOverrides,
   renderTmuxFormat,
   tmuxPaneCommand,
   tmuxSendKeysText,
   tmuxValue
 } from '../../../../shared/agent-launch/startup/claude-agent-teams-tmux-compat'
-import { describeUnconfirmedAgentStop } from '../../../../shared/terminal/pty/lifecycle/pty-liveness-verdict'
+import { formatContext, removeTeamPane } from './claude-agent-teams-pane-layout'
 import {
-  formatContext,
-  resolveSplitTarget,
-  splitTeammate,
-  updateMainVerticalAfterSplit
-} from './claude-agent-teams-pane-layout'
+  closeTeammatePane,
+  createSplitPane,
+  respawnTeamPane
+} from './claude-agent-teams-pane-lifecycle'
 import type { AgentTeam, AgentTeamsTerminalApi, TeamPane } from './claude-agent-teams-types'
 
 type ResolvedTarget = { type: 'pane'; pane: TeamPane } | { type: 'window' }
@@ -22,7 +22,8 @@ export class ClaudeAgentTeamsTmuxDispatcher {
     command: string,
     args: string[],
     envPane: string,
-    api: AgentTeamsTerminalApi
+    api: AgentTeamsTerminalApi,
+    signal?: AbortSignal
   ): Promise<string> {
     switch (command) {
       case '-V':
@@ -31,17 +32,20 @@ export class ClaudeAgentTeamsTmuxDispatcher {
       case 'show-options':
       case 'show-option':
       case 'show':
-        return this.showOptions(args)
+        return this.showOptions(team, args)
+      case 'list-clients':
+      case 'lsc':
+        return this.listClients(team, args)
       case 'display-message':
       case 'display':
       case 'displayp':
         return this.displayMessage(team, args, envPane)
       case 'split-window':
       case 'splitw':
-        return await this.splitWindow(team, args, envPane, api)
+        return await this.splitWindow(team, args, envPane, api, signal)
       case 'respawn-pane':
       case 'respawnp':
-        return await this.respawnPane(team, args, envPane, api)
+        return await this.respawnPane(team, args, envPane, api, signal)
       case 'select-layout':
         return this.selectLayout(team, args, envPane)
       case 'resize-pane':
@@ -82,13 +86,34 @@ export class ClaudeAgentTeamsTmuxDispatcher {
     }
   }
 
-  private showOptions(args: string[]): string {
-    const parsed = parseTmuxArgs(args, ['-t'], ['-g', '-q', '-s', '-v', '-w'])
+  private showOptions(team: AgentTeam, args: string[]): string {
+    const parsed = parseTmuxArgs(
+      args,
+      ['-t'],
+      ['-A', '-a', '-g', '-H', '-o', '-p', '-q', '-s', '-v', '-w']
+    )
     const optionName = parsed.positional.at(-1) ?? ''
-    if (optionName !== 'extended-keys') {
+    const value =
+      optionName === 'extended-keys'
+        ? 'on'
+        : optionName === 'default-shell'
+          ? team.defaultShell
+          : optionName === 'focus-events'
+            ? 'off'
+            : undefined
+    if (value === undefined) {
+      if (parsed.flags.has('-q')) {
+        return ''
+      }
       throw new Error(`unsupported option: ${optionName}`)
     }
-    return parsed.flags.has('-v') ? 'on\n' : 'extended-keys on\n'
+    return parsed.flags.has('-v') ? `${value}\n` : `${optionName} ${value}\n`
+  }
+
+  private listClients(team: AgentTeam, args: string[]): string {
+    const parsed = parseTmuxArgs(args, ['-F', '-t'], [])
+    const leader = this.resolvePane(team, team.leaderPane)
+    return `${renderTmuxFormat(tmuxValue(parsed, '-F'), formatContext(team, leader), `${team.sessionName}:`)}\n`
   }
 
   private displayMessage(team: AgentTeam, args: string[], envPane: string): string {
@@ -104,37 +129,25 @@ export class ClaudeAgentTeamsTmuxDispatcher {
     team: AgentTeam,
     args: string[],
     envPane: string,
-    api: AgentTeamsTerminalApi
+    api: AgentTeamsTerminalApi,
+    signal?: AbortSignal
   ): Promise<string> {
     const parsed = parseTmuxArgs(
       args,
-      ['-c', '-F', '-l', '-t'],
-      ['-P', '-b', '-d', '-f', '-h', '-v']
+      ['-c', '-e', '-F', '-l', '-p', '-t'],
+      ['-P', '-b', '-d', '-f', '-h', '-I', '-v', '-Z']
     )
     const targetPane = this.resolvePane(team, tmuxValue(parsed, '-t') ?? envPane)
-    const fakePaneId = `%${team.nextPaneNumber}`
-    team.nextPaneNumber += 1
-    const splitTarget = resolveSplitTarget(team, targetPane, parsed.flags.has('-h'))
-    const { direction } = splitTarget
-    const command = tmuxPaneCommand(parsed.positional, process.platform) || undefined
-    const target = { direction, command, fakePaneId }
-    const pane = await splitTeammate(team, api, splitTarget.pane.handle, target, (split) => {
-      const added: TeamPane = {
-        fakePaneId,
-        handle: split.handle,
-        index: team.paneOrder.length,
-        splitFromPane: splitTarget.pane.fakePaneId,
-        splitDirection: direction
-      }
-      team.panes.set(fakePaneId, added)
-      team.paneOrder.push(fakePaneId)
-      return added
+    const pane = await createSplitPane(team, api, targetPane, {
+      horizontal: parsed.flags.has('-h'),
+      command: tmuxPaneCommand(parsed.positional, process.platform) || undefined,
+      extraEnv: parseTmuxEnvOverrides(parsed.values.get('-e')),
+      signal
     })
-    updateMainVerticalAfterSplit(team, fakePaneId, splitTarget)
     if (!parsed.flags.has('-P')) {
       return ''
     }
-    return `${renderTmuxFormat(tmuxValue(parsed, '-F'), formatContext(team, pane), fakePaneId)}\n`
+    return `${renderTmuxFormat(tmuxValue(parsed, '-F'), formatContext(team, pane), pane.fakePaneId)}\n`
   }
 
   /** PTYs cannot swap programs: emulate Claude's cat-placeholder respawn by close/re-split.
@@ -143,7 +156,8 @@ export class ClaudeAgentTeamsTmuxDispatcher {
     team: AgentTeam,
     args: string[],
     envPane: string,
-    api: AgentTeamsTerminalApi
+    api: AgentTeamsTerminalApi,
+    signal?: AbortSignal
   ): Promise<string> {
     const parsed = parseTmuxArgs(args, ['-c', '-e', '-t'], ['-k'])
     const pane = this.resolvePane(team, tmuxValue(parsed, '-t') ?? envPane)
@@ -157,28 +171,11 @@ export class ClaudeAgentTeamsTmuxDispatcher {
     if (pane.respawnBlockedReason) {
       throw new Error(pane.respawnBlockedReason)
     }
-    const origin =
-      (pane.splitFromPane ? team.panes.get(pane.splitFromPane) : undefined) ??
-      team.panes.get(team.leaderPane)!
-    const previousHandle = pane.handle
-    const close = await api.closeTerminal(previousHandle)
-    if (!close.ptyKilled) {
-      pane.respawnBlockedReason = describeUnconfirmedAgentStop(close)
-      throw new Error(pane.respawnBlockedReason)
-    }
-    try {
-      const target = {
-        direction: pane.splitDirection ?? 'horizontal',
-        command,
-        fakePaneId: pane.fakePaneId
-      }
-      await splitTeammate(team, api, origin.handle, target, (split) => {
-        pane.handle = split.handle
-      })
-    } catch (error) {
-      this.removePane(team, pane)
-      throw error
-    }
+    await respawnTeamPane(team, api, pane, {
+      command,
+      extraEnv: parseTmuxEnvOverrides(parsed.values.get('-e')),
+      signal
+    })
     return ''
   }
 
@@ -262,26 +259,20 @@ export class ClaudeAgentTeamsTmuxDispatcher {
     envPane: string,
     api: AgentTeamsTerminalApi
   ): Promise<string> {
-    const parsed = parseTmuxArgs(args, ['-t'], [])
+    const parsed = parseTmuxArgs(args, ['-t'], ['-a'])
+    if (parsed.flags.has('-a')) {
+      throw new Error('unsupported flag: -a')
+    }
     const pane = this.resolvePane(team, tmuxValue(parsed, '-t') ?? envPane)
     if (pane.fakePaneId === team.leaderPane) {
       throw new Error('refusing to kill leader pane')
     }
-    const close = await api.closeTerminal(pane.handle)
-    if (!close.ptyKilled) {
-      throw new Error(describeUnconfirmedAgentStop(close))
+    const closed = await closeTeammatePane(api, pane, 'kill')
+    if (!closed.ok) {
+      throw new Error(closed.reason)
     }
-    this.removePane(team, pane)
+    removeTeamPane(team, pane.fakePaneId)
     return ''
-  }
-
-  private removePane(team: AgentTeam, pane: TeamPane): void {
-    team.panes.delete(pane.fakePaneId)
-    team.paneOrder = team.paneOrder.filter((id) => id !== pane.fakePaneId)
-    if (team.mainVertical?.lastColumnPane === pane.fakePaneId) {
-      team.mainVertical.lastColumnPane =
-        [...team.paneOrder].toReversed().find((id) => id !== team.leaderPane) ?? null
-    }
   }
 
   private async lastPane(

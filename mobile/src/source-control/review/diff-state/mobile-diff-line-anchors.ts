@@ -4,6 +4,9 @@ export function findMobileDiffLineAnchors(
   originalKeys: readonly string[],
   modifiedKeys: readonly string[]
 ): LineAnchor[] {
+  if (originalKeys.length === 0 || modifiedKeys.length === 0) {
+    return []
+  }
   const originalPositions = uniqueLinePositions(originalKeys)
   const modifiedPositions = uniqueLinePositions(modifiedKeys)
   const candidates: LineAnchor[] = []
