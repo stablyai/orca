@@ -138,7 +138,7 @@ export async function resolveRuntimeLocalWorktreeCreateBase(args: {
         baseFallback: { requestedRef: remoteTrackingBase.base, localRef: remoteTrackingBase.branch }
       }
     }
-    throw missingRemoteTrackingBaseError(refresh, baseBranch, remoteTrackingBase)
+    throw missingRemoteTrackingBaseError(refresh, baseBranch, remoteTrackingBase.remote)
   }
   if (!trackingRefPresentAfterRefresh) {
     throw new Error(`Base ref "${baseBranch}" was not found after fetching.`)
@@ -197,5 +197,5 @@ export async function applyDeferredTrackingBaseFallbackIfAbsent(args: {
       return true
     }
   }
-  throw missingRemoteTrackingBaseError(refresh, base.baseBranch, remoteTrackingBase)
+  throw missingRemoteTrackingBaseError(refresh, base.baseBranch, remoteTrackingBase.remote)
 }

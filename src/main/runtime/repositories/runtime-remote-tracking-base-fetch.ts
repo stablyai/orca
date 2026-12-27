@@ -54,16 +54,12 @@ function fetchFailureAdvice(failure: RemoteFetchFailure | undefined, remote: str
 export function missingRemoteTrackingBaseError(
   result: RemoteFetchResult,
   baseBranch: string,
-  { branch, remote }: RemoteTrackingBase
+  remote: string
 ): Error {
-  if (result.ok) {
-    return new Error(`Base ref "${baseBranch}" was not found after fetching.`)
-  }
-  if (result.errorKind === 'missing_remote_ref') {
-    return new Error(`"${remote}" has no branch "${branch}". Choose another base branch.`)
-  }
   return new Error(
-    `Could not refresh base ref "${baseBranch}" from "${remote}". ${fetchFailureAdvice(result.failure, remote)}`
+    result.ok || result.errorKind === 'missing_remote_ref'
+      ? `Base ref "${baseBranch}" was not found after fetching.`
+      : `Could not refresh base ref "${baseBranch}" from "${remote}". Check your network and try again.`
   )
 }
 
