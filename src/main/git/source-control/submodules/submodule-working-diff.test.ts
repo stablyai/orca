@@ -108,6 +108,23 @@ it('shows the checked-out commit, not a deletion, for a changed file outside the
   })
 })
 
+it('uses the child-relative rename source for the index and both sides of a gitlink move', async () => {
+  const source = { oldPath: 'vendor/working.txt' }
+  const path = 'vendor/moved.txt'
+  await git(child, ['mv', 'working.txt', 'moved.txt'])
+  const staged = { originalContent: 'working baseline\n', modifiedContent: 'working baseline\n' }
+  expect(await getDiff(parent, path, true, false, source)).toMatchObject(staged)
+
+  await commit(child, 'rename working.txt')
+  await writeFile(join(child, 'moved.txt'), 'local edit\n')
+  expect(await getDiff(parent, path, false, false, source)).toMatchObject({
+    originalContent: 'working baseline\n',
+    modifiedContent: 'local edit\n'
+  })
+  await git(parent, ['add', 'vendor'])
+  expect(await getDiff(parent, path, true, false, source)).toMatchObject(staged)
+})
+
 it('keeps a staged parent gitlink diff at its recorded commit', async () => {
   await git(parent, ['add', '--', 'vendor'])
   await writeFile(join(child, 'range.txt'), 'range local edit\n')

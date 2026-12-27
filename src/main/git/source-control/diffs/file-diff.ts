@@ -54,7 +54,7 @@ export async function getDiff(
     filePath,
     staged,
     compareAgainstHead,
-    staged ? (options.oldPath ?? null) : null,
+    options.oldPath ?? null,
     ...gitDiffReadOptionsKey(filePath, options)
   ])
   // Register before any await so concurrent reads also coalesce settled-cache lookup I/O.
@@ -192,6 +192,22 @@ async function readGitSide(
   return blob
 }
 
+function submoduleDiffOptions(
+  worktreePath: string,
+  submodulePath: string,
+  options: FileDiffOptions
+): FileDiffOptions {
+  if (!options.oldPath) {
+    return options
+  }
+  const prefix = `${submodulePath}/`
+  const oldPath = gitReportedPath(options.oldPath, worktreePath, options)
+  return {
+    ...options,
+    oldPath: oldPath.startsWith(prefix) ? oldPath.slice(prefix.length) : undefined
+  }
+}
+
 async function loadDiff(
   worktreePath: string,
   filePath: string,
@@ -220,6 +236,7 @@ async function loadDiff(
         )
       }
       const innerPath = normalizedFilePath.slice(matchedSubmodule.length + 1)
+      const innerOptions = submoduleDiffOptions(worktreePath, matchedSubmodule, options)
       const fromOid = staged
         ? await readGitlinkOidFromTree(worktreePath, 'HEAD', matchedSubmodule, options)
         : (await readGitlinkOidFromIndex(worktreePath, matchedSubmodule, options)) ||
@@ -236,17 +253,14 @@ async function loadDiff(
             fromOid,
             toOid,
             staged,
-            options,
+            innerOptions,
             compareAgainstHead
           )
         )
       }
       // The inner read stamps and caches against the submodule's own repo state.
       return notReusable(
-        await getDiff(submoduleWorktreePath, innerPath, staged, compareAgainstHead, {
-          ...options,
-          oldPath: undefined
-        })
+        await getDiff(submoduleWorktreePath, innerPath, staged, compareAgainstHead, innerOptions)
       )
     }
   }

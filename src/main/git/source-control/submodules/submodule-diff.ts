@@ -72,19 +72,24 @@ export async function buildSubmoduleInnerDiff(
   fromOid: string,
   toOid: string,
   staged: boolean,
-  options: GitDiffReadOptions,
+  options: GitDiffReadOptions & { oldPath?: string },
   compareAgainstHead: boolean
 ): Promise<GitDiffResult> {
-  const conversion = blobConversion(
-    submoduleWorktreePath,
-    innerPath,
-    options,
-    // The unstaged side is editable, so show the Git side as checkout would write it.
-    staged ? 'textconv' : 'checkout'
-  )
-  const readCommit = (oid: string): Promise<GitBlobReadResult> =>
-    readComparedBlobAtOidPath(submoduleWorktreePath, oid, innerPath, options, conversion)
-  const left = await readCommit(fromOid)
+  // The unstaged side is editable, so show the Git side as checkout would write it.
+  const mode = staged ? 'textconv' : 'checkout'
+  const leftPath = options.oldPath ?? innerPath
+  const conversion = blobConversion(submoduleWorktreePath, leftPath, options, mode)
+  const readCommit = (oid: string, filePath: string): Promise<GitBlobReadResult> =>
+    readComparedBlobAtOidPath(
+      submoduleWorktreePath,
+      oid,
+      filePath,
+      options,
+      filePath === leftPath
+        ? conversion
+        : blobConversion(submoduleWorktreePath, filePath, options, mode)
+    )
+  const left = await readCommit(fromOid, leftPath)
   if (!staged) {
     const working = await readSubmoduleWorkingSide(submoduleWorktreePath, innerPath, options)
     const isSparse =
@@ -94,7 +99,7 @@ export async function buildSubmoduleInnerDiff(
       (await isSkipWorktreePath(submoduleWorktreePath, innerPath, options))
     const result = await buildReadableBlobDiffResult(
       left,
-      isSparse ? await readCommit(toOid) : working,
+      isSparse ? await readCommit(toOid, innerPath) : working,
       innerPath,
       options.maxContentBytes,
       compareAgainstHead
@@ -104,7 +109,7 @@ export async function buildSubmoduleInnerDiff(
     }
     return result
   }
-  const right = await readCommit(toOid)
+  const right = await readCommit(toOid, innerPath)
   return buildBlobDiffResult(
     left,
     right,
