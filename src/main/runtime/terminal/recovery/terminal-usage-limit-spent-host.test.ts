@@ -236,7 +236,10 @@ async function setup(o: PaneRestartOptions) {
               null,
               order.map((accountId) => ({
                 accountId,
-                rateLimits: makeReading(provider, accountId, { weekly: [99, B_CD], updatedAt: NOW })
+                rateLimits: makeReading(provider, accountId, {
+                  weekly: [accountId === 'c' ? 100 : 99, B_CD],
+                  updatedAt: NOW
+                })
               }))
             ),
           cachedUsageRevision: () => 1,

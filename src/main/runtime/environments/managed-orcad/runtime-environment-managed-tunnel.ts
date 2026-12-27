@@ -198,6 +198,15 @@ async function prepareNetworkServerForCall(
   }
   const createDeps: Parameters<typeof redeployStoppedManagedOrcad>[1] = () => ({
     ...managedServerUpdateDeps(userDataPath),
+    ensureServing: (environmentId) => verifyOrcadManagedServing(userDataPath, environmentId),
+    stillConnected: (target, environmentId) => {
+      const status = getSshHostServerStatus(target.id)
+      return (
+        connectionManager?.getState(target.id)?.status === 'connected' &&
+        status?.kind === 'managed' &&
+        status.environmentId === environmentId
+      )
+    },
     target: () => {
       const targetId = getOrcadSshDeployment(environment)?.sshTargetId
       return targetId ? (getSshTargetRegistryStore()?.getTarget(targetId) ?? null) : null
