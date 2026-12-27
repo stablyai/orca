@@ -1,7 +1,9 @@
 import {
   isFinalAutomationRunStatus,
   type AutomationDispatchResult,
+  type AutomationPrecheckResult,
   type AutomationRun,
+  type AutomationRunDelivery,
   type AutomationRunOutputSnapshot
 } from '../../../shared/automations/history/automation-run'
 import type { AutomationRunFailureCodeFields } from '../../../shared/automations/history/automation-run-failure-copy'
@@ -14,6 +16,10 @@ export type AutomationRunCompletionObservation = {
   blockedReason?: string
   outputSnapshot?: AutomationRunOutputSnapshot | null
   error?: string | null
+  /** The artifact check's outcome when the observing path already ran it (bot deliveries). */
+  artifactCheckResult?: AutomationPrecheckResult | null
+  /** How the run's result delivery ended, when the surface has one. */
+  delivery?: AutomationRunDelivery | null
 } & AutomationRunFailureCodeFields
 
 export type AutomationRunTerminalObserver = {
@@ -202,7 +208,11 @@ export class AutomationRunCompletionWatcher {
       error: observation.error ?? null,
       errorCode: observation.errorCode ?? null,
       errorParams: observation.errorParams ?? null,
-      providerDetail: observation.providerDetail ?? null
+      providerDetail: observation.providerDetail ?? null,
+      ...(observation.artifactCheckResult !== undefined
+        ? { artifactCheckResult: observation.artifactCheckResult }
+        : {}),
+      ...(observation.delivery !== undefined ? { delivery: observation.delivery } : {})
     }
     await this.markDispatchResult(result, (accepted) => {
       if (

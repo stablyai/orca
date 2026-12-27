@@ -224,7 +224,8 @@ export const AUTOMATION_METHODS = [
       run: await context.runtime.redeliverAutomationRun(
         params.automationId,
         params.runId,
-        mutationOwner(params.automationId, params.expectedOwner, context)
+        mutationOwner(params.automationId, params.expectedOwner, context),
+        { confirmUnknown: params.confirmUnknown === true }
       )
     })
   }),

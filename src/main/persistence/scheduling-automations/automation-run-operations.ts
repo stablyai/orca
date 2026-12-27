@@ -122,6 +122,11 @@ export function updateAutomationRun(
     precheckResult: cm.normalizeAutomationPrecheckResult(
       Object.hasOwn(result, 'precheckResult') ? result.precheckResult : current.precheckResult
     ),
+    artifactCheckResult: cm.normalizeAutomationPrecheckResult(
+      Object.hasOwn(result, 'artifactCheckResult')
+        ? result.artifactCheckResult
+        : current.artifactCheckResult
+    ),
     usage: Object.hasOwn(result, 'usage') ? (result.usage ?? null) : (current.usage ?? null),
     // Its other fields (terminal references, usage) still update; its outcome is the cancel.
     error:

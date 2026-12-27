@@ -4,7 +4,10 @@ import type {
   Automation,
   AutomationBotTarget
 } from '../../shared/automations/automation-definition'
-import type { AutomationRun } from '../../shared/automations/history/automation-run'
+import type {
+  AutomationRun,
+  AutomationPrecheckResult
+} from '../../shared/automations/history/automation-run'
 import type { Bot } from '../../shared/bot-types'
 import type {
   ConnectorBotPostAnswer,
@@ -48,6 +51,9 @@ import {
 } from '../local-connectors/post-to-owner'
 import { orcaSignInServer } from './orca-sign-in-server'
 import { orcaCloudNeedsSignIn, type OrcaSignInServer } from '../../shared/bots/host-orca-sign-in'
+import { runAutomationArtifactCheck } from '../automations/dispatch/automation-artifact-check'
+import { resolveBotAutomationRunTarget } from '../automations/bot-run-target'
+import { automationRunFailure } from '../../shared/automations/history/automation-run-failure-copy'
 
 export type BotRunCompletion = Awaited<NonNullable<AutomationLaunch['completion']>>
 
@@ -85,6 +91,12 @@ export type BotRunDeliveryDependencies = BotOwnerNoticeDeps &
     postToOwner?(input: PostToOwnerInput): Promise<PostToOwnerResult>
     /** Live provider of the run's session; absent falls back to `bot.agent`. */
     sessionProvider?: (sessionId: string) => string | undefined
+    /** The automation's opt-in artifact check, run after the turn's output is captured and
+     *  before anything posts; null when the automation configured none. */
+    runArtifactCheck?: (
+      automationId: string,
+      runId: string
+    ) => Promise<AutomationPrecheckResult | null>
   }
 
 export type BotRunResult = {
@@ -154,10 +166,35 @@ export async function deliverBotRunResult(
   const outputSnapshot = message
     ? { format: 'plain_text' as const, content: message, capturedAt: Date.now(), truncated: false }
     : null
-  return postBotRunResult(deps, result, message, outputSnapshot, {
-    backgroundTimedOut: ended.backgroundTimedOut === true,
-    quiet
-  })
+  // The artifact check gates delivery: a failed check keeps the snapshot on the run and posts nothing.
+  const artifactCheck = deps.runArtifactCheck
+    ? await deps
+        .runArtifactCheck(automation.id, result.run.id)
+        .catch((error: unknown): AutomationPrecheckResult => ({
+          command: 'artifactCheck',
+          exitCode: null,
+          timedOut: false,
+          durationMs: 0,
+          stdout: '',
+          stderr: '',
+          stdoutTruncated: false,
+          stderrTruncated: false,
+          error: error instanceof Error ? error.message : String(error),
+          startedAt: Date.now(),
+          completedAt: Date.now()
+        }))
+    : undefined
+  return postBotRunResult(
+    deps,
+    result,
+    message,
+    outputSnapshot,
+    {
+      backgroundTimedOut: ended.backgroundTimedOut === true,
+      quiet
+    },
+    { artifactCheck: artifactCheck ?? undefined }
+  )
 }
 
 /** The posting dependencies a run result needs, shared by live delivery and redelivery. */
@@ -180,6 +217,30 @@ export function runtimeBotRunDeliveryDeps(runtime: OrcaRuntimeService): BotRunDe
     postToOwner: (input) => postToOwner(runtime, input),
     // The host delivers the run's own result: no request to verify.
     turnForOf: (sessionId) => botTurnFor(runtime, sessionId, 'host'),
+    runArtifactCheck: (automationId, runId) => {
+      const store = typeof runtime.requireStore === 'function' ? runtime.requireStore() : null
+      if (!store?.listAutomations || !store.listAutomationRuns) {
+        return Promise.resolve(null)
+      }
+      const listAutomations = store.listAutomations.bind(store)
+      const listAutomationRuns = store.listAutomationRuns.bind(store)
+      return runAutomationArtifactCheck(
+        { listAutomations, listAutomationRuns },
+        automationId,
+        runId,
+        (entry) =>
+          entry.bot
+            ? resolveBotAutomationRunTarget(
+                {
+                  getSettings: () => store.getSettings(),
+                  getBots: store.getBots?.bind(store),
+                  getFolderWorkspaces: () => store.getFolderWorkspaces?.() ?? []
+                },
+                entry.bot
+              )
+            : { ok: false, ...automationRunFailure('noDispatchHost') }
+      )
+    },
     sessionProvider: (id) =>
       getStructuredAgentSessionHost()?.deps.store.getConversation(id)?.provider,
     ...runtimeBotOwnerNotice(runtime)

@@ -18,7 +18,7 @@ import {
   type BotRunDeliveryDependencies,
   type BotRunResult
 } from './bot-run-results'
-import { redeliverBotRunResult } from './bot-run-result-post'
+import { redeliverBotRunResult } from './bot-run-result-redeliver'
 
 const NOTICE =
   "This run's message was answered together with another message, so its result wasn't posted."
@@ -422,6 +422,77 @@ describe('deliverBotRunResult status table', () => {
       state: 'sent',
       postId: 'run-1'
     })
+  })
+
+  it('keeps the snapshot and marks delivery unknown when the post throws', async () => {
+    const h = harness({
+      postAsBot: async () => {
+        throw new Error('socket hangup')
+      }
+    })
+    const completion = await deliverBotRunResult(h.deps, makeResult())
+    expect(completion.status).toBe('dispatch_failed')
+    expect(completion.outputSnapshot?.content).toBe('All green.')
+    expect(completion.delivery).toMatchObject({
+      target: 'channel',
+      state: 'unknown',
+      postId: 'run-1',
+      error: 'socket hangup'
+    })
+    expect(typeof completion.delivery?.at).toBe('number')
+  })
+
+  it('marks delivery failed only for a deterministic refusal', async () => {
+    const h = harness({
+      postAsBot: async () => ({ ok: false, status: 500, error: 'boom', retryAfterMs: null })
+    })
+    const completion = await deliverBotRunResult(h.deps, makeResult())
+    expect(completion.delivery?.state).toBe('failed')
+  })
+
+  const CHECK_RESULT = {
+    command: 'test -f report-2026-12-27.md',
+    exitCode: 1,
+    timedOut: false,
+    durationMs: 4,
+    stdout: '',
+    stderr: '',
+    stdoutTruncated: false,
+    stderrTruncated: false,
+    error: null,
+    startedAt: 1,
+    completedAt: 2
+  }
+
+  it('blocks delivery at the verify stage when the artifact check fails', async () => {
+    let posted = 0
+    const h = harness({
+      postAsBot: async () => {
+        posted += 1
+        return { ok: true, value: {} }
+      },
+      runArtifactCheck: async () => CHECK_RESULT
+    })
+    const completion = await deliverBotRunResult(h.deps, makeResult())
+    expect(completion.status).toBe('dispatch_failed')
+    expect(completion.error).toMatch(/Artifact check exited with code 1/)
+    expect(completion.outputSnapshot?.content).toBe('All green.')
+    expect(completion.artifactCheckResult).toEqual(CHECK_RESULT)
+    expect(completion.delivery).toMatchObject({
+      state: 'skipped',
+      detail: 'artifact_check_failed'
+    })
+    expect(posted).toBe(0)
+  })
+
+  it('delivers and records the check when the artifact check passes', async () => {
+    const h = harness({
+      runArtifactCheck: async () => ({ ...CHECK_RESULT, exitCode: 0 })
+    })
+    const completion = await deliverBotRunResult(h.deps, makeResult())
+    expect(completion.status).toBe('completed')
+    expect(completion.artifactCheckResult?.exitCode).toBe(0)
+    expect(completion.delivery?.state).toBe('sent')
   })
 
   it('sends Chat results with a valid run-derived operation id for idempotent retries', async () => {

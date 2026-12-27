@@ -10,14 +10,28 @@ import type { Bot } from '../../../shared/bot-types'
 import type { AutomationService } from '../automation-service'
 import type { OrcaRuntimeService } from '../../runtime/orca-runtime'
 import { runtimeBotRunDeliveryDeps } from '../../bots/bot-run-results'
-import { redeliverBotRunResult } from '../../bots/bot-run-result-post'
+import { redeliverBotRunResult } from '../../bots/bot-run-result-redeliver'
 
 export class AutomationRunRedeliveryError extends Error {}
 
-/** Only a bot run whose delivery was recorded as failed qualifies: anything else either has
- *  nothing to repost or cannot prove the first attempt did not land. */
-export function automationRunRedeliveryEligible(run: AutomationRun): boolean {
-  return run.delivery?.state === 'failed' && run.outputSnapshot?.content.trim() !== ''
+export type AutomationRunRedeliveryOptions = {
+  /** Required to repost a delivery recorded as 'unknown': the first attempt may already have
+   *  landed, so an operator must confirm after reconciling before it can go out again. */
+  confirmUnknown?: boolean
+}
+
+/** Only a bot run whose delivery was recorded as failed qualifies outright; 'unknown' needs the
+ *  operator's confirmation. Anything else either has nothing to repost or cannot prove the first
+ *  attempt did not land. */
+export function automationRunRedeliveryEligible(
+  run: AutomationRun,
+  options?: AutomationRunRedeliveryOptions
+): boolean {
+  const state = run.delivery?.state
+  return (
+    (state === 'failed' || (state === 'unknown' && options?.confirmUnknown === true)) &&
+    (run.outputSnapshot?.content.trim() ?? '') !== ''
+  )
 }
 
 export async function redeliverAutomationRunResult(
@@ -25,12 +39,18 @@ export async function redeliverAutomationRunResult(
   service: Pick<AutomationService, 'markDispatchResult'>,
   automation: Automation,
   run: AutomationRun,
-  bot: Bot
+  bot: Bot,
+  options?: AutomationRunRedeliveryOptions
 ): Promise<AutomationRun> {
   if (!automation.bot) {
     throw new AutomationRunRedeliveryError('Only bot automation runs deliver results.')
   }
-  if (run.delivery?.state !== 'failed') {
+  if (run.delivery?.state === 'unknown' && options?.confirmUnknown !== true) {
+    throw new AutomationRunRedeliveryError(
+      'This run’s delivery outcome is unknown; reconcile it, then redeliver with confirmation.'
+    )
+  }
+  if (run.delivery?.state !== 'failed' && run.delivery?.state !== 'unknown') {
     throw new AutomationRunRedeliveryError('This run has no recorded failed delivery to redeliver.')
   }
   if (!run.outputSnapshot?.content.trim()) {
@@ -50,7 +70,9 @@ export async function redeliverAutomationRunResult(
     delivery: completion.delivery ?? null,
     // A failed repost keeps its new reason; a sent one leaves the run's own error as history.
     error: completion.error ?? run.error,
-    outputSnapshot: completion.outputSnapshot ?? run.outputSnapshot
+    outputSnapshot: completion.outputSnapshot ?? run.outputSnapshot,
+    // The run's recorded verify outcome stands; a repost does not re-check the artifact.
+    artifactCheckResult: run.artifactCheckResult ?? null
   }
   return service.markDispatchResult(result)
 }

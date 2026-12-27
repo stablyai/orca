@@ -17,18 +17,14 @@ import { BOT_CHAT_ID_PREFIX } from '../../shared/bots/bot-chat-row'
 import type { RuntimeRpcSuccess } from '../../shared/remote-runtime/rpc/runtime-rpc-envelope'
 import { printResult } from '../output/command-result-output'
 import { formatLocalTime } from '../output/local-time'
-import { terminalSafeLine } from '../../shared/terminal/output/terminal-safe-text'
 import { ruleWarnings, type RuleWarnings } from './automation-rule-omissions'
 import { formatAutomationResultsTo } from './automation-results-to'
+import { formatAutomationRunWaitingDetail } from './automation-run-waiting-format'
 import {
-  formatAutomationRunWaiting,
-  formatAutomationRunWaitingDetail
-} from './automation-run-waiting-format'
-import { formatAutomationRunStageLines } from './automation-run-stage-format'
-
-/** A column field on one line: a line break leaves the indent after it, which would shift the next column. */
-const columnField = (value: string): string =>
-  terminalSafeLine(value).replaceAll(/\s+/g, ' ').trim()
+  columnField,
+  formatAutomationRunPrecheck,
+  formatAutomationRunStageLines
+} from './automation-run-stage-format'
 
 export type AutomationListPayload = RuleWarnings & {
   automations: Automation[]
@@ -163,6 +159,14 @@ export function formatAutomationList(result: AutomationListPayload): string {
     .join('\n\n')
 }
 
+function formatAutomationGate(
+  gate: { command: string; timeoutSeconds: number } | null | undefined
+): string {
+  return gate
+    ? `${gate.command} (timeout ${formatAutomationPrecheckTimeout(gate.timeoutSeconds)})`
+    : 'none'
+}
+
 export function formatAutomationShow(result: AutomationShowPayload): string {
   const automation = result.automation
   const runContext = automation.runContext ?? null
@@ -199,13 +203,8 @@ export function formatAutomationShow(result: AutomationShowPayload): string {
       (trigger) =>
         `on: ${quoteCliCommandArgument(formatAutomationEventTrigger(trigger))}  (when ${describeAutomationEventTrigger(trigger)})`
     ),
-    `precheck: ${
-      automation.precheck
-        ? `${automation.precheck.command} (timeout ${formatAutomationPrecheckTimeout(
-            automation.precheck.timeoutSeconds
-          )})`
-        : 'none'
-    }`,
+    `precheck: ${formatAutomationGate(automation.precheck)}`,
+    `artifactCheck: ${formatAutomationGate(automation.artifactCheck)}`,
     ...(hasAutomationSchedule(automation)
       ? [`nextRunAt: ${new Date(automation.nextRunAt).toISOString()}`]
       : []),
@@ -296,43 +295,13 @@ export function formatAutomationRun(
     ...(result.run.terminalSessionId ? [`terminalSessionId: ${result.run.terminalSessionId}`] : []),
     ...(result.run.terminalPaneKey ? [`terminalPaneKey: ${result.run.terminalPaneKey}`] : []),
     ...(result.run.terminalPtyId ? [`terminalPtyId: ${result.run.terminalPtyId}`] : []),
-    ...(result.run.precheckResult ? [`precheck: ${formatAutomationRunPrecheck(result.run)}`] : []),
+    ...(result.run.precheckResult
+      ? [`precheck: ${formatAutomationRunPrecheck(result.run.precheckResult)}`]
+      : []),
     ...formatAutomationRunStageLines(result.run),
     ...(result.run.error ? [`error: ${result.run.error}`] : []),
     formatAutomationRunFollowUp(result.run.automationId, target)
   ].join('\n')
 }
 
-function formatAutomationRunPrecheck(run: AutomationRun): string {
-  const result = run.precheckResult
-  if (!result) {
-    return 'none'
-  }
-  const outcome = result.timedOut
-    ? 'timed out'
-    : result.error
-      ? 'error'
-      : `exit ${result.exitCode ?? 'unknown'}`
-  const output = result.stderr.trim() || result.stdout.trim()
-  return output ? `${outcome}; ${output}` : outcome
-}
-
-export function formatAutomationRunsPage(result: {
-  runs: AutomationRun[]
-  nextCursor: string | null
-}): string {
-  const runs = formatAutomationRuns(result)
-  return result.nextCursor ? `${runs}\n\nNext page: --cursor ${result.nextCursor}` : runs
-}
-
-export function formatAutomationRuns(result: { runs: AutomationRun[] }): string {
-  if (result.runs.length === 0) {
-    return 'No automation runs found.'
-  }
-  return result.runs
-    .map((run) => {
-      const stages = formatAutomationRunStageLines(run)
-      return `${run.id}  ${run.automationId}  ${run.status}  ${run.trigger}  ${new Date(run.scheduledFor).toISOString()}\n${columnField(run.title)}${run.waiting ? `\n${formatAutomationRunWaiting(run.status, run.waiting)}` : ''}${run.precheckResult ? `\nprecheck: ${formatAutomationRunPrecheck(run)}` : ''}${stages.length > 0 ? `\n${stages[0]}` : ''}${run.error ? `\nerror: ${run.error}` : ''}`
-    })
-    .join('\n\n')
-}
+export { formatAutomationRuns, formatAutomationRunsPage } from './automation-run-stage-format'

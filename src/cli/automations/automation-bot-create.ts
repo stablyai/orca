@@ -26,7 +26,7 @@ import { RuntimeClientError } from '../runtime/connection/types'
 import { findBot } from '../bots/bot'
 import { applyBotAgentSetupEdit, type BotAgentSetupEdit } from '../bots/bot-agent-setup-edit'
 import { getEnabledFlag } from './automation-handler-flags'
-import { getPrecheckFlag } from './automation-precheck-flag'
+import { getArtifactCheckFlag, getPrecheckFlag } from './automation-precheck-flag'
 import { getTimezoneFlags } from './automation-timezone-flag'
 import { legacyPlaceOf } from '../../shared/connector-place-names'
 import { callerChat } from './automation-caller-chat'
@@ -289,6 +289,7 @@ export async function createBotAutomation(
     name: getRequiredStringFlag(flags, 'name'),
     prompt: getPromptFlag(flags),
     precheck: getPrecheckFlag(flags),
+    artifactCheck: getArtifactCheckFlag(flags),
     agentId: botAutomationSetup(target, bot).agent,
     bot: target,
     workspaceMode: 'existing',

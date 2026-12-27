@@ -15,7 +15,10 @@ const runMutation =
     const result = await client.call<{ run: AutomationRun }>(method, {
       automationId,
       runId,
-      ...(expectedOwner ? { expectedOwner } : {})
+      ...(expectedOwner ? { expectedOwner } : {}),
+      ...(method === 'automation.redeliverRun' && flags.get('confirm-unknown') === true
+        ? { confirmUnknown: true }
+        : {})
     })
     printResult(result, json, (value) => formatAutomationRuns({ runs: [value.run] }))
   }

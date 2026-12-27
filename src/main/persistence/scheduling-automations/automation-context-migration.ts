@@ -110,6 +110,10 @@ export function normalizeAutomationSessionReuse(automation: Automation): Automat
     ...rest,
     ...(hasExtraAgentArgs(extraAgentArgs) ? { extraAgentArgs } : {}),
     precheck: normalizeAutomationPrecheck(automation.precheck),
+    // Older records omit the opt-in check; a malformed one reads as none rather than a write.
+    ...(automation.artifactCheck !== undefined
+      ? { artifactCheck: normalizeAutomationPrecheck(automation.artifactCheck) }
+      : {}),
     setupDecision,
     ...automationSetupTrustHash(setupDecision, setupTrustHash),
     reuseSession: automation.workspaceMode === 'existing' && automation.reuseSession === true

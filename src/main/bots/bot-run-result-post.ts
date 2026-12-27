@@ -1,14 +1,17 @@
 // Posts a bot run's result where its target says and records how the delivery ended on the
 // completion; shared by the live turn's delivery and an explicit redelivery of a recorded run.
 import { CONNECTOR_CLIENT_LIMITS } from '../../shared/connectors/connector-cloud-contract'
-import type { AutomationBotResultsTo } from '../../shared/automations/automation-definition'
 import type {
   AutomationRun,
   AutomationRunDelivery,
   AutomationRunDeliveryState,
-  AutomationRunOutputSnapshot
+  AutomationRunOutputSnapshot,
+  AutomationPrecheckResult
 } from '../../shared/automations/history/automation-run'
-import type { ConversationKey } from '../external-conversations/external-conversation-types'
+import {
+  didAutomationPrecheckPass,
+  formatAutomationArtifactCheckFailure
+} from '../../shared/automations/launch/automation-precheck'
 import { missedItsThread } from '../automations/launch/automation-launch'
 import { automationRunOperationId } from '../automations/launch/automation-run-operation'
 import { automationResultNoteClientMessageId } from '../../shared/bots/bot-automation-result-note'
@@ -17,12 +20,7 @@ import { resultPlaceValue } from '../automations/bot-automation-place-refs'
 import * as resultNote from './bot-run-result-note'
 import { BOT_RUN_RESULT_COPY as COPY } from './bot-run-result-note'
 import { BOT_COULD_NOT_FINISH_COPY, notifyBotCouldNotFinish } from './bot-could-not-finish'
-import type {
-  BotRunCompletion,
-  BotRunDeliveryDependencies,
-  BotRunRedelivery,
-  BotRunResult
-} from './bot-run-results'
+import type { BotRunCompletion, BotRunDeliveryDependencies, BotRunResult } from './bot-run-results'
 
 /** The run context a result post needs; `ended` is only the live turn's, so a redelivery of a
  *  recorded run passes the same shape without it. */
@@ -93,6 +91,8 @@ function runDelivery(
         }
       : {}),
     ...(typeof resultsTo === 'object' ? { place: resultPlaceValue(resultsTo), resultsTo } : {}),
+    runsIn: target.runsIn,
+    letBotReact: target.letBotReact === true,
     ...extra
   }
 }
@@ -112,13 +112,16 @@ export async function postBotRunResult(
   message: string,
   outputSnapshot: AutomationRunOutputSnapshot | null,
   turn: { backgroundTimedOut?: boolean; quiet?: boolean },
-  options?: { notify?: boolean }
+  options?: { notify?: boolean; artifactCheck?: AutomationPrecheckResult }
 ): Promise<BotRunCompletion> {
   const { automation, bot, target } = post
   const run = post.run
+  const check = options?.artifactCheck
+  const checkFields = check ? { artifactCheckResult: check } : {}
   const completed: BotRunCompletion = {
     status: 'completed',
-    outputSnapshot
+    outputSnapshot,
+    ...checkFields
   }
   const done = (
     state: AutomationRunDeliveryState,
@@ -145,8 +148,66 @@ export async function postBotRunResult(
       }
     }
     return withDelivery(
-      { status: 'dispatch_failed', outputSnapshot, error },
+      { status: 'dispatch_failed', outputSnapshot, ...checkFields, error },
       runDelivery(run, target, post.sessionId, 'failed', { error })
+    )
+  }
+  // A thrown or timed-out post may already have landed: record 'unknown', never auto-repost.
+  const unknownNotDelivered = async (
+    error: unknown,
+    message?: string
+  ): Promise<BotRunCompletion> => {
+    const detail = message ?? (error instanceof Error ? error.message : String(error))
+    console.warn('[bots] run result post outcome is unknown', error)
+    if (options?.notify !== false) {
+      notifyBotCouldNotFinish(
+        deps,
+        bot,
+        automation,
+        {
+          title: BOT_COULD_NOT_FINISH_COPY.title(bot.name),
+          body: BOT_COULD_NOT_FINISH_COPY.notDelivered(automation.name)
+        },
+        post.sessionId
+      )
+      await resultNote
+        .leave(deps, post, 'couldNotFinish', detail)
+        .catch((noteError: unknown) =>
+          console.warn('[bots] could not note an unconfirmed result in its run', noteError)
+        )
+    }
+    return withDelivery(
+      { status: 'dispatch_failed', outputSnapshot, ...checkFields, error: detail },
+      runDelivery(run, target, post.sessionId, 'unknown', { error: detail })
+    )
+  }
+  // The opt-in artifact check ran after the turn's output was captured; a failure stops the run
+  // at the verify stage and nothing is delivered.
+  if (check && !didAutomationPrecheckPass(check)) {
+    const error = formatAutomationArtifactCheckFailure(check)
+    if (options?.notify !== false) {
+      notifyBotCouldNotFinish(
+        deps,
+        bot,
+        automation,
+        {
+          title: BOT_COULD_NOT_FINISH_COPY.title(bot.name),
+          body: BOT_COULD_NOT_FINISH_COPY.notDelivered(automation.name)
+        },
+        post.sessionId
+      )
+      await resultNote
+        .leave(deps, post, 'couldNotFinish', error)
+        .catch((noteError: unknown) =>
+          console.warn('[bots] could not note a failed artifact check in its run', noteError)
+        )
+    }
+    return withDelivery(
+      { status: 'dispatch_failed', outputSnapshot, ...checkFields, error },
+      runDelivery(run, target, post.sessionId, 'skipped', {
+        detail: 'artifact_check_failed',
+        error
+      })
     )
   }
   if (turn.backgroundTimedOut) {
@@ -166,30 +227,30 @@ export async function postBotRunResult(
   if (!message) {
     return failNotDelivered(COPY.emptyResult)
   }
-  if (resultsTo === 'thread') {
-    if (target.threadPost) {
-      const text = capAnswer(message, CONNECTOR_CLIENT_LIMITS.maxLastAssistantMessageBytes)
-      const posted = await deps.replyInThread(
-        target.threadPost,
-        `run-result:${run.id}`,
-        text,
-        await deps.turnForOf(post.sessionId)
-      )
-      if (!posted?.ok) {
-        return failNotDelivered(posted ? COPY.postFailed : COPY.cloudOff)
+  try {
+    if (resultsTo === 'thread') {
+      if (target.threadPost) {
+        const text = capAnswer(message, CONNECTOR_CLIENT_LIMITS.maxLastAssistantMessageBytes)
+        const posted = await deps.replyInThread(
+          target.threadPost,
+          `run-result:${run.id}`,
+          text,
+          await deps.turnForOf(post.sessionId)
+        )
+        if (!posted?.ok) {
+          return await failNotDelivered(posted ? COPY.postFailed : COPY.cloudOff)
+        }
+        await resultNote.noteNotices(deps.noteToRun, post, posted.value.notices)
+        return done('sent')
       }
-      await resultNote.noteNotices(deps.noteToRun, post, posted.value.notices)
-      return done('sent')
+      // The run's own conversation is the thread: its last message already answered there.
+      return done('not_required', { detail: 'own_thread' })
     }
-    // The run's own conversation is the thread: its last message already answered there.
-    return done('not_required', { detail: 'own_thread' })
-  }
-  if (resultNote.takesNote(target)) {
-    const noted = await resultNote.leave(deps, post, 'finished', message)
-    return noted.error ? failNotDelivered(noted.error, { skipNote: true }) : done('sent')
-  }
-  if (resultsTo === 'chat') {
-    try {
+    if (resultNote.takesNote(target)) {
+      const noted = await resultNote.leave(deps, post, 'finished', message)
+      return await (noted.error ? failNotDelivered(noted.error, { skipNote: true }) : done('sent'))
+    }
+    if (resultsTo === 'chat') {
       await deps.sendToChat(
         bot,
         deps.homeOf(bot, automation.bot),
@@ -198,117 +259,56 @@ export async function postBotRunResult(
         automationRunOperationId(run, 'run-result')
       )
       return done('sent')
-    } catch (error) {
-      console.warn('[bots] could not send a run result to the Chat', error)
-      return failNotDelivered(COPY.chatFailed)
     }
-  }
-  const text = capAnswer(message, CONNECTOR_CLIENT_LIMITS.maxLastAssistantMessageBytes)
-  const postId = run.id
-  if (resultsTo === 'owner') {
-    const posted = await deps.postToOwner?.({
-      botId: bot.id,
-      postId,
-      text,
-      sessionId: post.sessionId
-    })
-    return posted?.ok ? done('sent') : failNotDelivered(posted?.message || COPY.postFailed)
-  }
-  if (typeof resultsTo !== 'object') {
-    return failNotDelivered(COPY.postFailed)
-  }
-  // The ref where the host saved one; the id or key where it saved only that.
-  const place = resultPlaceValue(resultsTo)
-  // Said where the result shows, not only in run history afterwards.
-  if (deps.cloudSignedOut()) {
-    const error = COPY.signedOut(
-      'channel' in resultsTo ? 'Slack' : 'Linear',
-      deps.signInServer?.(),
-      bot.name
-    )
-    await deps
-      .noteToRun(post.sessionId, `result-not-posted:${run.id}`, error)
-      .catch((noteError: unknown) =>
-        console.warn('[bots] could not note an unposted result in its run', noteError)
+    const text = capAnswer(message, CONNECTOR_CLIENT_LIMITS.maxLastAssistantMessageBytes)
+    const postId = run.id
+    if (resultsTo === 'owner') {
+      const posted = await deps.postToOwner?.({
+        botId: bot.id,
+        postId,
+        text,
+        sessionId: post.sessionId
+      })
+      return await (posted?.ok
+        ? done('sent')
+        : failNotDelivered(posted?.message || COPY.postFailed))
+    }
+    if (typeof resultsTo !== 'object') {
+      return await failNotDelivered(COPY.postFailed)
+    }
+    // The ref where the host saved one; the id or key where it saved only that.
+    const place = resultPlaceValue(resultsTo)
+    // Said where the result shows, not only in run history afterwards.
+    if (deps.cloudSignedOut()) {
+      const error = COPY.signedOut(
+        'channel' in resultsTo ? 'Slack' : 'Linear',
+        deps.signInServer?.(),
+        bot.name
       )
-    return failNotDelivered(error)
+      await deps
+        .noteToRun(post.sessionId, `result-not-posted:${run.id}`, error)
+        .catch((noteError: unknown) =>
+          console.warn('[bots] could not note an unposted result in its run', noteError)
+        )
+      return await failNotDelivered(error)
+    }
+    const turnFor = 'channel' in resultsTo ? await deps.turnForOf(post.sessionId) : undefined
+    const posted = await deps.postAsBot(
+      bot,
+      resultsTo.ref
+        ? { postId, ref: resultsTo.ref, text, ...(turnFor ? { turnFor } : {}) }
+        : 'channel' in resultsTo
+          ? { postId, channelId: place, text, ...(turnFor ? { turnFor } : {}) }
+          : { postId, issue: place, text }
+    )
+    if (!posted?.ok) {
+      return await failNotDelivered(posted ? COPY.postFailed : COPY.cloudOff)
+    }
+    await resultNote.noteNotices(deps.noteToRun, post, posted.value?.notices)
+    return done('sent')
+  } catch (error) {
+    return unknownNotDelivered(error, resultsTo === 'chat' ? COPY.chatFailed : undefined)
   }
-  const turnFor = 'channel' in resultsTo ? await deps.turnForOf(post.sessionId) : undefined
-  const posted = await deps.postAsBot(
-    bot,
-    resultsTo.ref
-      ? { postId, ref: resultsTo.ref, text, ...(turnFor ? { turnFor } : {}) }
-      : 'channel' in resultsTo
-        ? { postId, channelId: place, text, ...(turnFor ? { turnFor } : {}) }
-        : { postId, issue: place, text }
-  )
-  if (!posted?.ok) {
-    return failNotDelivered(posted ? COPY.postFailed : COPY.cloudOff)
-  }
-  await resultNote.noteNotices(deps.noteToRun, post, posted.value?.notices)
-  return done('sent')
 }
 
-/** Re-posts a recorded run's result without rerunning its agent. Only runs whose delivery was
- *  recorded as failed (or never recorded on a bot run with an artifact) qualify; every post reuses
- *  the run's idempotency key, so a first attempt that secretly landed is not duplicated. */
-export async function redeliverBotRunResult(
-  deps: BotRunDeliveryDependencies,
-  redelivery: BotRunRedelivery
-): Promise<BotRunCompletion> {
-  const { automation, run, bot } = redelivery
-  const delivery = run.delivery
-  const message = run.outputSnapshot?.content.trim() ?? ''
-  if (!message) {
-    return {
-      status: 'dispatch_failed',
-      error: COPY.emptyResult,
-      delivery: {
-        target: delivery?.target ?? 'unknown',
-        state: 'failed',
-        at: Date.now(),
-        error: COPY.emptyResult
-      }
-    }
-  }
-  // The resolved object where one was recorded; the target's own kind otherwise.
-  const resultsTo: AutomationBotResultsTo =
-    typeof delivery?.resultsTo === 'object'
-      ? delivery.resultsTo
-      : delivery?.target === 'thread'
-        ? 'thread'
-        : delivery?.target === 'owner'
-          ? 'owner'
-          : delivery?.target === 'chat' || delivery?.target === 'note'
-            ? 'chat'
-            : (automation.bot?.resultsTo ?? 'chat')
-  const target = {
-    runsIn: automation.bot?.runsIn ?? 'new',
-    resultsTo,
-    letBotReact: automation.bot?.letBotReact === true,
-    ...(delivery?.threadPost
-      ? {
-          threadPost: {
-            // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the delivery record's source was written from a real ConversationKey.
-            source: delivery.threadPost.source as ConversationKey['source'],
-            externalId: delivery.threadPost.externalId
-          }
-        }
-      : {})
-  }
-  const sessionId = redelivery.sessionId ?? delivery?.sessionId ?? ''
-  return postBotRunResult(
-    deps,
-    {
-      automation,
-      run,
-      bot,
-      target,
-      sessionId
-    },
-    message,
-    run.outputSnapshot ?? null,
-    {},
-    { notify: false }
-  )
-}
+// redeliverBotRunResult lives in bot-run-result-redeliver.ts; it reuses postBotRunResult above.

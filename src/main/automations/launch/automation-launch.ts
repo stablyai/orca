@@ -4,6 +4,7 @@ import type {
 } from '../../../shared/automations/automation-definition'
 import type {
   AutomationDispatchResult,
+  AutomationPrecheckResult,
   AutomationPrecheckRunState,
   AutomationRun,
   AutomationRunDelivery,
@@ -47,6 +48,8 @@ export type AutomationLaunch = {
       retryableStartFailure?: true
       /** The precheck gate's outcome when the completion is the first place it is recorded. */
       precheckState?: AutomationPrecheckRunState | null
+      /** The artifact check's outcome when the completion is the first place it is recorded. */
+      artifactCheckResult?: AutomationPrecheckResult | null
       /** How the run's result delivery ended; absent when the surface has no delivery step. */
       delivery?: AutomationRunDelivery | null
     } & AutomationRunFailureCodeFields

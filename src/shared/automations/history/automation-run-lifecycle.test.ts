@@ -199,4 +199,79 @@ describe('the consecutive-failure breaker', () => {
       isAutomationRunFailuresMutedSkip({ status: 'skipped_unavailable', errorCode: 'other' })
     ).toBe(false)
   })
+
+  it('never lets a non-success run clear the streak: skips and other finals are neutral', () => {
+    const skips = [
+      { status: 'skipped_precheck' as const },
+      { status: 'skipped_unavailable' as const, errorCode: 'other' },
+      { status: 'skipped_missed' as const },
+      { status: 'skipped_needs_interactive_auth' as const }
+    ]
+    for (const skip of skips) {
+      // Newest-first: failures, then a skip, then older failures — still two in a row.
+      expect(consecutiveAutomationRunFailures([failed, skip, failed])).toBe(2)
+      // A skip newer than the failures does not reset them either.
+      expect(consecutiveAutomationRunFailures([skip, failed, failed])).toBe(2)
+    }
+    // Only a completed run breaks the streak, whatever its trigger.
+    expect(
+      consecutiveAutomationRunFailures([{ status: 'completed' as const }, failed, failed])
+    ).toBe(0)
+  })
+})
+
+describe('the artifact check verify stage', () => {
+  const CHECK_FAIL: AutomationPrecheckResult = {
+    ...SKIP_PRECHECK,
+    command: 'test -f report-2026-12-27.md',
+    exitCode: 1
+  }
+
+  it('fails the run at the verify stage and blocks delivery when the check fails', () => {
+    const previous = makeRun({ status: 'dispatched' })
+    const result: AutomationDispatchResult = {
+      runId: 'run-1',
+      status: 'dispatch_failed',
+      outputSnapshot: SNAPSHOT,
+      artifactCheckResult: CHECK_FAIL,
+      delivery: {
+        target: 'channel',
+        state: 'skipped',
+        at: NOW - 1_000,
+        detail: 'artifact_check_failed'
+      }
+    }
+    const next = makeRun({
+      status: 'dispatch_failed',
+      outputSnapshot: SNAPSHOT,
+      artifactCheckResult: CHECK_FAIL
+    })
+    const fields = automationRunLifecycleFields(previous, result, next, NOW)
+    expect(fields.verifyState).toBe('failed')
+    expect(fields.failureStage).toBe('verify')
+    expect(fields.artifact?.kind).toBe('output_snapshot')
+    expect(fields.delivery?.state).toBe('skipped')
+  })
+
+  it('marks a passed check verify passed and keeps an unverified artifact honest without one', () => {
+    const previous = makeRun({ status: 'dispatched' })
+    const passed: AutomationDispatchResult = {
+      runId: 'run-1',
+      status: 'completed',
+      outputSnapshot: SNAPSHOT,
+      artifactCheckResult: { ...CHECK_FAIL, exitCode: 0 }
+    }
+    const fields = automationRunLifecycleFields(
+      previous,
+      passed,
+      makeRun({
+        status: 'completed',
+        outputSnapshot: SNAPSHOT,
+        artifactCheckResult: { ...CHECK_FAIL, exitCode: 0 }
+      }),
+      NOW
+    )
+    expect(fields.verifyState).toBe('passed')
+    expect(fields.failureStage).toBeUndefined()
+  })
 })

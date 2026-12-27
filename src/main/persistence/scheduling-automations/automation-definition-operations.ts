@@ -117,6 +117,7 @@ export function createAutomation(
     name: input.name.trim() || 'Untitled automation',
     prompt: input.prompt,
     precheck: normalizeAutomationPrecheck(input.precheck),
+    artifactCheck: normalizeAutomationPrecheck(input.artifactCheck),
     agentId: input.agentId,
     ...(setup.surface ? { surface: setup.surface } : {}),
     ...(setup.launchPreferences !== undefined

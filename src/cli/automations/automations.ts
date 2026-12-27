@@ -51,7 +51,14 @@ import {
   getWorkspaceModeFlag
 } from './automation-handler-flags'
 import { getExtraAgentArgsFlag } from './automation-extra-agent-args-flag'
-import { getPrecheckFlag, readPrecheckFlags, resolvePrecheck } from './automation-precheck-flag'
+import {
+  getArtifactCheckFlag,
+  getPrecheckFlag,
+  readArtifactCheckFlags,
+  readPrecheckFlags,
+  resolveArtifactCheck,
+  resolvePrecheck
+} from './automation-precheck-flag'
 import { assertAutomationFieldsSupported } from './automation-host-support'
 import { assertAutomationSetupMode, getAutomationSetupFlag } from './automation-setup-flag'
 import { getTimezoneFlags } from './automation-timezone-flag'
@@ -147,6 +154,7 @@ export const AUTOMATION_HANDLERS: Record<string, CommandHandler> = {
       name: getRequiredStringFlag(flags, 'name'),
       prompt: getPromptFlag(flags),
       precheck: getPrecheckFlag(flags),
+      artifactCheck: getArtifactCheckFlag(flags),
       agentId: getProviderFlag(flags),
       extraAgentArgs: getExtraAgentArgsFlag(flags),
       ...(setupDecision !== undefined ? { setupDecision } : {}),
@@ -188,6 +196,7 @@ export const AUTOMATION_HANDLERS: Record<string, CommandHandler> = {
     const id = getRequiredStringFlag(flags, 'id')
     // Built before the owner read so a contradictory flag still fails without a runtime call.
     const precheckFlags = readPrecheckFlags(flags)
+    const artifactCheckFlags = readArtifactCheckFlags(flags)
     const updates = {
       name: getOptionalStringFlag(flags, 'name'),
       prompt: getOptionalPromptFlag(flags),
@@ -214,6 +223,7 @@ export const AUTOMATION_HANDLERS: Record<string, CommandHandler> = {
       id
     )
     const precheck = resolvePrecheck(precheckFlags, current.precheck)
+    const artifactCheck = resolveArtifactCheck(artifactCheckFlags, current.artifactCheck ?? null)
     assertAutomationSetupMode(
       setupDecision,
       updates.workspaceMode ?? (target.workspace ? 'existing' : current.workspaceMode)
@@ -235,6 +245,7 @@ export const AUTOMATION_HANDLERS: Record<string, CommandHandler> = {
       updates: {
         ...updates,
         ...(precheck !== undefined ? { precheck } : {}),
+        ...(artifactCheck !== undefined ? { artifactCheck } : {}),
         ...(bot ? { bot } : {})
       },
       ...callerChat()

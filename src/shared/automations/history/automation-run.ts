@@ -2,7 +2,7 @@ import type { SetupTrustMismatch } from '../../worktree/create-types'
 import type { TaskSourceContext, WorkspaceRunContext } from '../../work-items/task-source-context'
 import type { AutomationRunEvent } from '../../automation-event-triggers'
 import type { AutomationTriggeredBy } from '../../bots/bot-acts-for'
-import type { AutomationBotResultsTo } from '../../automation-bot-target'
+import type { AutomationBotResultsTo, AutomationBotRunsIn } from '../../automation-bot-target'
 import { AUTOMATION_RUN_FAILURE_COPY } from './automation-run-failure-copy'
 
 export type AutomationRunStatus =
@@ -157,11 +157,13 @@ export type AutomationRunArtifact = {
   capturedAt: number
 }
 
-/** Product layer has no business-artifact verifier yet: `unverified` is the honest state for a
- *  captured artifact; `passed`/`failed` are reserved for a future verify hook. */
+/** `unverified` is the honest state for a captured artifact when the automation configured no
+ *  artifact check; `passed`/`failed` come from that opt-in check's recorded result. */
 export type AutomationRunVerifyState = 'not_applicable' | 'unverified' | 'passed' | 'failed'
 
-export type AutomationRunDeliveryState = 'not_required' | 'sent' | 'failed' | 'skipped'
+/** 'failed' is a deterministic refusal (the post API answered no); 'unknown' is an exception or
+ *  timeout where the post may already have landed, so it must be reconciled before any repost. */
+export type AutomationRunDeliveryState = 'not_required' | 'sent' | 'failed' | 'unknown' | 'skipped'
 
 /** A bot run's result delivery, with the idempotency key it posted under so a later redelivery
  *  can reconcile instead of double-posting. `threadPost` keeps the conversation a 'thread'
@@ -181,6 +183,9 @@ export type AutomationRunDelivery = {
   /** The resolved resultsTo object for 'channel'/'linear' targets, so a redelivery posts to the
    *  same ref the first attempt used. Older hosts omit it. */
   resultsTo?: AutomationBotResultsTo
+  /** The routing the first attempt resolved, pinned so a redelivery does not follow a later edit. */
+  runsIn?: AutomationBotRunsIn
+  letBotReact?: boolean
   at: number
   error?: string | null
   /** Why nothing was sent when state is 'skipped' or 'not_required' (e.g. 'quiet'). */
@@ -265,6 +270,8 @@ export type AutomationRun = {
   artifact?: AutomationRunArtifact
   /** Artifact verification state; older hosts omit it. */
   verifyState?: AutomationRunVerifyState
+  /** The opt-in artifact check's command result; absent when the automation configured none. */
+  artifactCheckResult?: AutomationPrecheckResult | null
   /** Bot result delivery record; older hosts omit it. */
   delivery?: AutomationRunDelivery
   /** Stage a failed/skipped run stopped at; older hosts omit it. */
@@ -321,6 +328,7 @@ export type AutomationDispatchResult = Pick<
   setupSkippedReason?: AutomationRunSetupSkippedReason
   setupSkippedContent?: SetupTrustMismatch
   precheckState?: AutomationPrecheckRunState | null
+  artifactCheckResult?: AutomationPrecheckResult | null
   delivery?: AutomationRunDelivery | null
 }
 

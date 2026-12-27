@@ -24,6 +24,7 @@ import {
   type RestartCatchUp
 } from './dispatch/automation-restart-catch-up'
 import { createAutomationRunWriter, type CancellableRunWriter } from './run-history/run-writer'
+import { applyAutomationArtifactCheck } from './dispatch/automation-artifact-check'
 import { reportAutomationScheduleDrift } from './dispatch/schedule-drift-report'
 import {
   canDispatchTo,
@@ -204,6 +205,11 @@ export class AutomationService {
     result: AutomationDispatchResult,
     onAccepted?: (run: AutomationRun) => void
   ): Promise<AutomationRun> {
+    // Only a completed result can fail the verify stage; gating here keeps cancels and failures on
+    // the old write path with no extra tick before the run's final status lands.
+    if (result.status === 'completed') {
+      result = await applyAutomationArtifactCheck(this.store, this.resolveTarget, result)
+    }
     const { run, committed } = await this.runs.commitRun(result, onAccepted)
     if (!committed) {
       return run

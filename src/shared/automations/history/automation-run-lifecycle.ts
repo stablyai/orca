@@ -30,13 +30,20 @@ export function initialAutomationPrecheckState(
 
 /** The stage a final non-completed run stopped at, from what the run recorded. */
 export function automationRunFailureStage(
-  run: Pick<AutomationRun, 'status' | 'precheckState' | 'delivery' | 'phases' | 'trigger'>
+  run: Pick<
+    AutomationRun,
+    'status' | 'precheckState' | 'verifyState' | 'delivery' | 'phases' | 'trigger'
+  >
 ): AutomationRunFailureStage | undefined {
   if (run.status === 'completed') {
     return undefined
   }
   if (run.status === 'skipped_precheck' || run.precheckState === 'ran_fail') {
     return 'precheck'
+  }
+  // A failed artifact check stops the run before its result may be delivered.
+  if (run.verifyState === 'failed') {
+    return 'verify'
   }
   if (run.status === 'dispatch_failed') {
     // A delivery record means the run reached the delivery stage; its state may have been
@@ -105,16 +112,20 @@ export function automationRunLifecycleFields(
     mark('artifact', now, 'none')
   }
 
-  // Verify: reached only at a final status; today everything captured is 'unverified' because no
-  // business-artifact verifier exists yet.
+  // Verify: reached only at a final status. A recorded artifact check result decides; without
+  // one, a captured artifact stays 'unverified' because nothing proved the business artifact.
   let verifyState = previous?.verifyState
+  const checkResult = next.artifactCheckResult ?? undefined
   const wasFinal = previous !== undefined && isFinalAutomationRunStatus(previous.status)
-  if (isFinalAutomationRunStatus(next.status) && !wasFinal) {
-    verifyState = artifact?.kind === 'output_snapshot' ? 'unverified' : 'not_applicable'
-    mark('verify', now, verifyState)
-  } else if (isFinalAutomationRunStatus(next.status) && verifyState === undefined) {
-    verifyState = artifact?.kind === 'output_snapshot' ? 'unverified' : 'not_applicable'
-    mark('verify', now, verifyState)
+  if (isFinalAutomationRunStatus(next.status) && (!wasFinal || verifyState === undefined)) {
+    verifyState = checkResult
+      ? didAutomationPrecheckPass(checkResult)
+        ? 'passed'
+        : 'failed'
+      : artifact?.kind === 'output_snapshot'
+        ? 'unverified'
+        : 'not_applicable'
+    mark('verify', checkResult?.completedAt ?? now, verifyState)
   }
 
   // Delivery is a state, not an event: the mark tracks the latest record (a redelivery moves it).
@@ -127,6 +138,7 @@ export function automationRunLifecycleFields(
   const failureStage = automationRunFailureStage({
     status: next.status,
     precheckState,
+    verifyState,
     delivery,
     phases,
     trigger: next.trigger
@@ -156,21 +168,23 @@ export function isAutomationRunFailuresMutedSkip(
   return run.status === 'skipped_unavailable' && run.errorCode === 'consecutiveRunFailures'
 }
 
-/** Newest-first run list → how many dispatch_failed runs sit on top, ignoring the breaker's own
- *  folded skip rows so a muted automation stays muted until a real run succeeds. */
+/** Newest-first run list → how many dispatch_failed runs sit on top of the last success. Only a
+ *  completed run resets the streak: skips (precheck, unavailable, missed, muted) neither extend
+ *  nor clear it, so a muted automation stays muted until a run actually succeeds. */
 export function consecutiveAutomationRunFailures(
   runs: readonly Pick<AutomationRun, 'status' | 'errorCode'>[]
 ): number {
   let count = 0
   for (const run of runs) {
-    if (isAutomationRunFailuresMutedSkip(run)) {
+    if (isAutomationRunFailuresMutedSkip(run) || run.status === 'completed') {
+      if (run.status === 'completed') {
+        break
+      }
       continue
     }
     if (run.status === 'dispatch_failed') {
       count += 1
-      continue
     }
-    break
   }
   return count
 }

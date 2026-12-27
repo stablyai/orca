@@ -233,6 +233,9 @@ export async function runAutomationLaunch<Target extends RunTarget>(
             providerDetail: completion.providerDetail ?? null,
             ...(completion.notStarted ? { notStarted: true as const } : {}),
             ...(completion.retryableStartFailure ? { retryableStartFailure: true as const } : {}),
+            ...(completion.artifactCheckResult !== undefined
+              ? { artifactCheckResult: completion.artifactCheckResult }
+              : {}),
             ...(completion.delivery ? { delivery: completion.delivery } : {})
           }),
         (error) =>

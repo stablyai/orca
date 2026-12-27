@@ -31,6 +31,10 @@ export type AutomationPrecheck = {
   timeoutSeconds: number
 }
 
+/** Opt-in post-run check of the business artifact (e.g. today's report file exists), run after
+ *  the agent turn and before its result is delivered; same command/timeout shape as precheck. */
+export type AutomationArtifactCheck = AutomationPrecheck
+
 /** Who created an automation, when Orca knows it was not the person. Set by Orca, never by the
  *  creator; `name` is the plugin's name then, so the label survives the plugin's removal. */
 export type AutomationCreator = {
@@ -49,6 +53,8 @@ export type Automation = {
   name: string
   prompt: string
   precheck: AutomationPrecheck | null
+  /** Opt-in verify of the run's business artifact; absent or null means output stays 'unverified'. */
+  artifactCheck?: AutomationArtifactCheck | null
   agentId: TuiAgent
   surface?: 'chat' | 'terminal'
   launchSetup?: AutomationLaunchSetup
@@ -110,6 +116,7 @@ export type AutomationCreateInput = {
   name: string
   prompt: string
   precheck?: AutomationPrecheck | null
+  artifactCheck?: AutomationArtifactCheck | null
   agentId: TuiAgent
   launchSetupPatch?: AutomationLaunchSetupPatch
   /** Empty or whitespace means no extras. */
@@ -143,6 +150,7 @@ export type AutomationUpdateInput = { launchSetupPatch?: AutomationLaunchSetupPa
     | 'name'
     | 'prompt'
     | 'precheck'
+    | 'artifactCheck'
     | 'agentId'
     | 'extraAgentArgs'
     | 'runContext'

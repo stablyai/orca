@@ -20,6 +20,7 @@ import {
   type AutomationListResult
 } from '../../../../shared/automations/ownership/automation-list-scope'
 import type { AutomationService } from '../../../automations/automation-service'
+import type { AutomationRunRedeliveryOptions } from '../../../automations/run-history/automation-run-redelivery'
 import type { MoveRunChat } from '../../../automations/run-history/run-writer'
 import type { RuntimeAutomationController } from '../../integrations/automations/runtime-automation-controller'
 import type { RuntimeAutomationBatchUpdate } from '../../integrations/automations/runtime-automation-batch-update'
@@ -261,7 +262,8 @@ export abstract class OrcaRuntimeWithAutomationApiOperations extends OrcaRuntime
   redeliverAutomationRun(
     id: string,
     runId: string,
-    expectedOwner?: AutomationOwnerPrecondition
+    expectedOwner?: AutomationOwnerPrecondition,
+    options?: AutomationRunRedeliveryOptions
   ): Promise<AutomationRun> {
     return this.withAutomationProbePriority(async () => {
       const { redeliverAutomationRunResult } =
@@ -282,7 +284,8 @@ export abstract class OrcaRuntimeWithAutomationApiOperations extends OrcaRuntime
         throw new Error('This run has no bot to redeliver its result.')
       }
       // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: OrcaRuntimeService extends this operations chain, so `this` is one at runtime.
-      return redeliverAutomationRunResult(this as OrcaRuntimeService, service, automation, run, bot)
+      const runtime = this as OrcaRuntimeService
+      return redeliverAutomationRunResult(runtime, service, automation, run, bot, options)
     })
   }
 
