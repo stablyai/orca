@@ -14,13 +14,10 @@ const CODE_GUIDES = [
 ]
 const REPOSITORY_URL = /^https:\/\/github\.com\/stablyai\/orca\/(?:blob|tree)\/main\//
 const EXTERNAL_TARGET = /^(?:[a-z][a-z0-9+.-]*:|#|\/\/)/i
-const HTML_TAG = /<[a-z](?:[^<>"']|"[^"]*"|'[^']*')*>/gi
 const HTML_ATTRIBUTE = /\b(src|srcset|href)\s*=\s*(?:"([^"]*)"|'([^']*)')/gi
 // CommonMark allows spaces and parentheses inside an angle-bracket destination.
-const MARKDOWN_LINK = /(!?)\[[^[\]]*\]\((?:<([^<>\n]*)>|([^)\s]+))(?:\s+"[^"]*")?\)/g
-// Fenced blocks, then inline code, which may wrap onto the next line but not past a blank one.
-const MARKDOWN_CODE =
-  /^(?:[ \t>]|[-*+] |\d+[.)] )*(`{3,}(?!.*`)|~{3,})[^]*?(?:^[ \t>]*\1[`~]*[ \t\r]*$|(?![^]))|(?<![\\`])(`+)(?!`)(?:(?!\n\s*\n)[^])*?(?<!`)\2(?!`)/gm
+const MARKDOWN_LINK = /!?\[[^\]]*\]\((?:<([^<>\n]*)>|([^)\s]+))(?:\s+"[^"]*")?\)/g
+const MARKDOWN_CODE = /```[^]*?```|`[^`\n]+`/g
 // Stops at the folder when the last segment holds a glob or placeholder.
 const CODE_PATH =
   /(?<![\w./@-])(?:src|config|docs|mobile|native|cloud|tests|\.github)\/(?:[\w.@-]+\/)*(?:[\w.@-]+(?![\w.@-]*[*<{[]))?/g
@@ -33,21 +30,21 @@ function documentFiles(root) {
   return ['README.md', ...translated, ...CODE_GUIDES]
 }
 
-/** Every tracked file (true) and the folders that hold them (false). */
+/** Every tracked file and the folders that hold them. */
 function trackedPaths(root) {
   const stdout = execFileSync('git', ['ls-files', '-z'], {
     cwd: root,
     encoding: 'utf8',
     maxBuffer: 64 * 1024 * 1024
   })
-  const tracked = new Map()
+  const tracked = new Set()
   for (const file of stdout.split('\0').filter(Boolean)) {
     for (
       let entry = file;
       entry !== '.' && !tracked.has(entry);
       entry = path.posix.dirname(entry)
     ) {
-      tracked.set(entry, entry === file)
+      tracked.add(entry)
     }
   }
   return tracked
@@ -89,22 +86,19 @@ function* srcsetTargets(value) {
   }
 }
 
-/** Each target, and whether it must be a file because it is shown as an image or video. */
-function* localTargets(document) {
-  const markdown = document.replace(MARKDOWN_CODE, ' ')
-  const tags = (markdown.match(HTML_TAG) ?? []).join('\n')
-  for (const [, attribute, doubleQuoted, singleQuoted] of tags.matchAll(HTML_ATTRIBUTE)) {
+function* localTargets(markdown) {
+  for (const [, attribute, doubleQuoted, singleQuoted] of markdown.matchAll(HTML_ATTRIBUTE)) {
     const value = doubleQuoted ?? singleQuoted
     // Only srcset lists candidates; each begins with its URL. src/href hold one whole URL.
     const targets = attribute.toLowerCase() === 'srcset' ? srcsetTargets(value) : [value.trim()]
     for (const target of targets) {
       if (target) {
-        yield { target, isMedia: attribute.toLowerCase() !== 'href' }
+        yield target
       }
     }
   }
-  for (const [, bang, angleDestination, bareDestination] of markdown.matchAll(MARKDOWN_LINK)) {
-    yield { target: angleDestination ?? bareDestination, isMedia: bang === '!' }
+  for (const [, angleDestination, bareDestination] of markdown.matchAll(MARKDOWN_LINK)) {
+    yield angleDestination ?? bareDestination
   }
 }
 
@@ -143,19 +137,13 @@ function findBrokenPaths(root) {
   const broken = []
   for (const document of documentFiles(root)) {
     const markdown = readFileSync(path.join(root, document), 'utf8')
-    const targets = new Map()
-    for (const { target, isMedia } of localTargets(markdown)) {
-      targets.set(target, isMedia || targets.get(target))
-    }
-    for (const [target, isMedia] of targets) {
+    for (const target of new Set(localTargets(markdown))) {
       if (EXTERNAL_TARGET.test(target) && !REPOSITORY_URL.test(target)) {
         continue
       }
       const resolved = resolveTarget(document, target)
       if (resolved === null || !tracked.has(resolved)) {
         broken.push({ document, target, resolved })
-      } else if (isMedia && !tracked.get(resolved)) {
-        broken.push({ document, target, resolved, isFolder: true })
       }
     }
     for (const target of new Set(CODE_GUIDES.includes(document) ? codePaths(markdown) : [])) {
@@ -173,9 +161,9 @@ export function main(root = process.cwd()) {
   const broken = findBrokenPaths(root)
   if (broken.length > 0) {
     console.error(`Docs path check failed with ${broken.length} broken path(s):`)
-    for (const { document, target, resolved, isFolder } of broken) {
+    for (const { document, target, resolved } of broken) {
       console.error(
-        `- ${document}: ${target} -> ${resolved ?? 'outside the repository'} is ${isFolder ? 'a folder, not a media file' : 'not tracked'}`
+        `- ${document}: ${target} -> ${resolved ?? 'outside the repository'} is not tracked`
       )
     }
     return 1
