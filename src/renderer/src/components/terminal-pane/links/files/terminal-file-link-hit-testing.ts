@@ -45,6 +45,7 @@ type ClickedFileLink = FileLinkTarget & {
   hasOscLink: boolean
   /** Opens only once the host has found its file. */
   guess: boolean
+  fromRepoRoot: boolean
 }
 
 // Why: a slow probe from an earlier click must not open its file after a later click.
@@ -116,6 +117,7 @@ export function openFilePathLinkAtBufferPosition(
       pathText: parsed.pathText,
       cachedExists,
       guess,
+      fromRepoRoot: resolveHost === repoRootHost,
       hasOscLink: terminalLogicalLinkHasOscLink(
         buffer,
         parsed.logicalLine,
@@ -163,12 +165,10 @@ export function openFilePathLinkAtBufferPosition(
     (link, index) => links.findIndex((other) => other.cacheKey === link.cacheKey) === index
   )
   const best = longestPath(unique.filter(settled))
-  // Why longer only: a cached `foo.ts` must not win over an unchecked hard-wrapped `foo.ts.map`.
+  // Why better only: a cached `foo.ts` must not win over an unchecked hard-wrapped `foo.ts.map` or repo-root `foo.ts`.
   const toProbe = unique.filter(
     (link) =>
-      link.cachedExists === undefined &&
-      !settled(link) &&
-      (!best || link.pathText.length > best.pathText.length)
+      link.cachedExists === undefined && !settled(link) && (!best || isBetterReading(link, best))
   )
   // Why the visible path last: a click on a missing path still says so. An OSC 8 hyperlink there is xterm's to open.
   const visible = shown && !shown.hasOscLink && /[\\/]/.test(shown.pathText) ? shown : undefined
@@ -228,9 +228,15 @@ function shortestPath(links: ClickedFileLink[]): ClickedFileLink | undefined {
   )
 }
 
+/** The longer path; of two equal ones, git counted it from the repo root, not from the cwd. */
+function isBetterReading(link: ClickedFileLink, other: ClickedFileLink): boolean {
+  const longerBy = link.pathText.length - other.pathText.length
+  return longerBy > 0 || (longerBy === 0 && link.fromRepoRoot && !other.fromRepoRoot)
+}
+
 function longestPath(links: ClickedFileLink[]): ClickedFileLink | undefined {
   return links.reduce<ClickedFileLink | undefined>(
-    (best, link) => (!best || link.pathText.length > best.pathText.length ? link : best),
+    (best, link) => (!best || isBetterReading(link, best) ? link : best),
     undefined
   )
 }
