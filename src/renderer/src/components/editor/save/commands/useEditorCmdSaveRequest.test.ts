@@ -77,8 +77,20 @@ it('keeps the text on disk when the dirty tab has no draft', async () => {
   })
   await requestSave()
   unregisterFrame()
+  expect(disk.files.get(CSV)).toBe('name,qty\nkiwi,1\n')
+
+  // A frame that answers its flush without handing anything over (not ready, read-only) gets no '' written for it.
+  const unregisterSilentFrame = registerEditorFrameFlush(CSV, async () => true)
+  useAppStore.getState().markFileDirty(CSV, true)
+  await requestSave()
+  expect(disk.files.get(CSV)).toBe('name,qty\nkiwi,1\n')
+
+  // An empty draft is a hand-over and stays saveable.
+  useAppStore.getState().setEditorDraft(CSV, '')
+  await requestSave()
+  unregisterSilentFrame()
   hooks.unmount()
   detachController()
 
-  expect(disk.files.get(CSV)).toBe('name,qty\nkiwi,1\n')
+  expect(disk.files.get(CSV)).toBe('')
 })
