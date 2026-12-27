@@ -1,0 +1,58 @@
+// #85662: wsl.exe slow to start. The distro lists on Orca's own code in an Electron main process, then the built app
+import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { spawn } from 'node:child_process'
+import { join } from 'node:path'
+import * as q from './lib.mjs'
+const { log, sleep, js } = q, J = (x, n = 1500) => JSON.stringify(x)?.slice(0, n)
+const say = join(q.tmp, 'slow'), said = () => { try { return readFileSync(join(say, 'said.log'), 'utf8').trim().split('\n').map((l) => JSON.parse(l)) } catch { return [] } }, starts = () => { try { return readFileSync(join(say, 'starts.log'), 'utf8').trim().split('\n').map((l) => JSON.parse(l)) } catch { return [] } }
+const rules = (r) => { mkdirSync(say, { recursive: true }); for (const f of ['said.log', 'starts.log']) rmSync(join(say, f), { force: true }); writeFileSync(join(say, 'slow.json'), JSON.stringify(r)) }
+const has = (d) => q.running().split(',').includes(d), exe = () => join(q.root, 'node_modules/electron/dist/electron.exe')
+const isFix = () => existsSync(join(q.root, 'src/main/git/command-runner/process-capture/windows-worker-probe.ts'))
+async function stopped(d) { for (let k = 0; k < 4; k++) { q.wsl('--terminate', d); await sleep(6000); if (!has(d)) return true } return false }
+/** one question in a fresh Electron; `during` runs once it is asked */
+async function ask(what, { slow = [], hold = 0, during = null } = {}) {
+  rules(slow); const env = {}; for (const [k, v] of Object.entries(process.env)) if (!/^(ORCA_|NODE_OPTIONS$|WSL_UTF8$|WSLENV$)/i.test(k)) env[k] = v
+  const c = spawn(exe(), [join(q.root, 'out', 'qa-list')], { env: { ...env, ORCA_BACKGROUND_LAUNCH: '1', QA_SLOW_DIR: say, QA_WHAT: what, QA_HOLD: String(hold) }, stdio: ['ignore', 'pipe', 'pipe'], windowsHide: true }); let text = ''; for (const s of [c.stdout, c.stderr]) s.on('data', (d) => { text += d })
+  const over = new Promise((r) => c.on('exit', (code) => r(code))); const end = Date.now() + 100000; let did = false
+  while (Date.now() < end && c.exitCode === null && !said().some((x) => x.done || x.broke)) { if (!did && during && said().some((x) => x.asked)) { did = true; await during() } await sleep(50) }
+  await Promise.race([over, sleep(5000)]); if (c.exitCode === null) c.kill()
+  const s = said(), d = s.find((x) => x.done), st = starts(); log(`ASK ${what} ${J({ slow, hold })}: ${J(d ?? s)}\n${st.map((x) => J({ ...x, at: x.at - (s.find((y) => y.asked)?.at ?? x.at) })).join('\n')}`); if (!d) log('OUTPUT ' + text.slice(-900)); return { d, st, thread: st.find((x) => x.line.includes('--list'))?.thread }
+}
+const verdict = (t, ok, x) => log(`VERDICT ${ok === null ? 'NO RESULT' : ok ? 'PASS' : 'FAIL'} ${t} | ${J(x, 700)}`)
+const real = () => q.wsl('--list', '--quiet').split(/\r?\n/).map((s) => s.trim()).filter(Boolean).sort()
+export async function lists() {
+  log('build ' + q.sh(process.execPath, [join(q.here, 'slowlist/build.mjs'), q.root, join(q.root, 'out', 'qa-list')], 200000)); const fix = isFix(); log(`the PR's list worker is there: ${fix}; real distros ${J(real())}`)
+  q.hold('qarun'); q.hold('qastop')
+  for (const [what, match] of [['running', '--list --running'], ['installed', '--list --quiet']]) for (const ms of [0, 1500, 4000]) for (const k of [1, 2]) {
+    const { d, st, thread } = await ask(what, { slow: [{ match, ms }] }), was = st.some((x) => x.held === ms && x.line.includes(match)); const block = d?.longestMainBlockMs
+    verdict(`1 ${what} list, wsl.exe ${ms} ms slow, try ${k}: ${ms ? (fix ? 'the main thread stays free' : 'main blocks as expected') : 'baseline'}`, !d || !was ? null : ms === 0 ? true : fix ? block < 200 : block >= ms * 0.95, { longestMainBlockMs: block, ms: d?.ms, thread, answer: d?.answer ?? d?.error })
+  }
+  for (const [hold, n] of [[17000, 2], [4000, 3]]) for (const what of ['state', 'homes']) for (let k = 1; k <= n; k++) {
+    if (!has('qastop')) q.hold('qastop'); if (!has('qastop')) { verdict('2 setup', null, 'qastop does not run'); continue }
+    let off; const { d, st } = await ask(what, { slow: [{ match: 'QA-HOLD', ms: hold }], hold, during: async () => { await sleep(1000); spawn('wsl.exe', ['--terminate', 'qastop'], { windowsHide: true, stdio: 'ignore' }); off = Date.now(); await sleep(1500); log('stopped from outside, runs now: ' + has('qastop')) } })
+    const at0 = has('qastop'); await sleep(8000); const later = has('qastop'), named = st.filter((x) => /-d\S* ?.*qastop|--distribution qastop/i.test(x.line)).length, ans = what === 'state' ? d?.answer : d?.answer && { confirmed: d.answer.confirmed, qastop: d.answer.homes.some((h) => /qastop/i.test(h)) }
+    const inTime = st.some((x) => x.held === hold)
+    const t = `2 distro stopped 1 s after the question, worker held ${hold / 1000} s, ${what === 'state' ? 'running state' : 'background home folders'}, try ${k}`, x = { answer: ans ?? d?.error, ms: d?.ms, startedAgain: at0 || later, wslStartsNamingIt: named }
+    verdict(t, !d || !off || !inTime ? null : hold === 17000 ? (what === 'state' ? (fix ? ans === 'unverifiable' : true) : true) && !(at0 || later) : !(at0 || later), x)
+  }
+  for (let k = 1; k <= 2; k++) { const { d, st } = await ask('installed', { slow: [{ match: 'QA-HOLD', ms: 17000 }], hold: 17000 }), want = real(); verdict(`3 installed list behind 17 s, try ${k}: the real distros`, !d || !st.some((x) => x.held === 17000) ? null : J([...(d.answer ?? [])].sort()) === J(want), { answer: d?.answer, want, ms: d?.ms }) }
+  for (let k = 1; k <= 2; k++) { const off = await stopped('qastop'), { d } = await ask('home'); verdict(`4 home folder of the stopped distro on a user action, try ${k}`, !d || !off ? null : /qastop.*home.u$/i.test(String(d.answer)), { answer: d?.answer, ms: d?.ms, runsNow: has('qastop') }) }
+}
+const BAD = /No WSL distros found|not installed in WSL|distro is (not installed|unavailable|missing)|no longer an installed|isn.t installed any more|WSL is not (available|installed)|distro is missing/i
+export async function app() {
+  q.hold('qarun'); log(q.wsl('-d', 'qarun', '-u', 'u', '--', 'bash', '-c', 'mkdir -p /mnt/c/qaslow/p && cd /mnt/c/qaslow/p && git init -q -b main && echo x > a.txt && git add -A && git -c user.name=q -c user.email=q@example.invalid commit -qm x; ls'))
+  const main = join(q.root, 'out', 'main'), slow = join(q.here, 'slowlist/slow.cjs').replaceAll('\\', '/')
+  for (const f of ['index.js', 'worker-thread-child-process-entry.js']) { const p = join(main, f), s = readFileSync(p, 'utf8'); log(`${f}: ${s.length} bytes, begins ${J(s.slice(0, 90))}`); if (/^import[ {*"']/m.test(s.slice(0, 3000))) return verdict('5 setup', null, f + ' is an ES module'); writeFileSync(p, `"use strict";require(${JSON.stringify(slow)});\n${s}`) }
+  const env = { QA_SLOW_DIR: say }; rules([]); await q.step('start app', () => q.startApp('sl', env)); await q.step('settings', q.basics)
+  const id = await js(`await g().updateSettings({experimentalWslHosts:true});const r=await g().addRepoPath('C:\\\\qaslow\\\\p','git');await zz(2000);await g().updateProject('repo:'+r.id,{localWindowsRuntimePreference:{kind:'wsl',distro:'qarun'}});await zz(2500);return r.id`); log('project ' + J(id))
+  const LOOK = { project: `g().closeSettingsPage?.();g().openSettingsTarget({pane:'repo',repoId:${JSON.stringify(id)},hostId:'local',sectionId:'hosts'});g().openSettingsPage();for(let i=0;i<20;i++){await zz(250);const b=[...document.querySelectorAll('button')].find(b=>/^Hosts & runtime/.test(b.innerText.trim())&&b.getClientRects().length);if(b){b.click();break}if(document.querySelector('[aria-label="Project runtime"]'))break}return 1`, picker: `g().openSettingsPage();g().openSettingsTarget({pane:'servers',repoId:null,sectionId:'wsl-hosts'});for(let i=0;i<30;i++){await zz(250);const b=[...document.querySelectorAll('button')].find(b=>/^Add WSL distro$/.test(b.innerText.trim())&&b.getClientRects().length&&!b.disabled);if(b){b.click();return 'pressed'}}return 'no button'` }
+  const within = (p, ms) => Promise.race([p.catch((e) => 'ERR ' + e.message), sleep(ms).then(() => 'NO ANSWER')]), seen = () => within(js(`const d=[...document.querySelectorAll('[role=dialog]')].at(-1);const m=document.querySelector('[aria-label="Project runtime"]');let e=m;for(let i=0;i<9&&e?.parentElement&&e.innerText.length<500;i++)e=e.parentElement;return ((d??e??document.body).innerText).replace(/\\s*\\n+\\s*/g,' | ').slice(0,1200)`), 4000)
+  for (const [t, what] of [['baseline', 'project'], ['baseline', 'picker'], ['slow', 'project'], ['slow', 'picker']]) {
+    log('quit ' + await q.quitApp()); if (!has('qarun')) q.hold('qarun'); rules(t === 'slow' ? [{ match: '--list --quiet', ms: 17000 }] : []); await q.step(`start app, ${t} ${what}`, () => q.startApp('sl', env)); const open = within(js(LOOK[what]), 12000), l = []; let bad = [], n = 0, last = ''
+    const win = () => starts().filter((x) => x.line.includes('--list --quiet')), T0 = Date.now()
+    while (Date.now() - T0 < 32000) { const at = Date.now(), x = await seen(), inside = existsSync(join(say, 'starts.log')); l.push([at, x]); if (x !== last) { log(`${t} ${what} ${((at - T0) / 1000).toFixed(1)} s: ${x}`); await q.shot(`slow-${t}-${what}-${++n}`); last = x } if (BAD.test(x)) bad.push(((at - T0) / 1000).toFixed(1)); await sleep(700) }
+    log(`${what} opened: ${J(await open)}`); const w = win(); log('installed lists started ' + J(w.map((x) => ({ from: ((x.at - T0) / 1000).toFixed(1), held: x.held, thread: x.thread })))); const during = l.filter(([at]) => w.some((x) => x.held && at > x.at && at < x.at + x.took)).length
+    verdict(`5 ${what === 'picker' ? 'distro picker' : 'WSL project'}, ${t === 'slow' ? 'installed list 17 s late' : 'baseline'}: never "no distros" or "missing"`, t === 'slow' && !during ? null : !bad.length, { badAtSeconds: bad, looksDuringTheDelay: during, end: last.slice(0, 400) })
+  }
+}
+export async function run(which) { log(`app sha ${q.sh('git', ['-C', q.root, 'rev-parse', 'HEAD'])}`); try { await { lists, app }[which]() } catch (e) { log('CASE THREW ' + e.stack); await q.shot('threw').catch(() => '') } finally { if (which === 'app') try { await q.killApp() } catch {} process.exit(0) } }
