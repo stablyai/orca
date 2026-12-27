@@ -11,6 +11,8 @@
  */
 import { isPlainRecord } from '#shared/validation/plain-record'
 import type { MovedFolder } from '#shared/wsl-move/moved-folder-path'
+import type { WslDriveUncWorktreeLink } from '#shared/wsl-move/wsl-drive-unc-conversion-types'
+import { isWorktreeLinkList } from '../wsl-drive-unc-conversion-journal'
 import { createMigrationJournalDirectory } from '../../../persistence/migrating-orcad-catalog/cutover-journals/migration-journal-directory'
 
 const PHASES = ['prepared', 'checked-out', 'profile-rewritten', 'finished', 'left'] as const
@@ -48,6 +50,8 @@ export type DistroWorktreeMove = {
   worktrees: MovingDistroWorktree[]
   /** The project's other checkouts in the distro; saved state keeps naming them where they are. */
   stayed: string[]
+  /** Links of worktrees on the drive, rewritten for Git for Windows once the project is on it. */
+  driveLinks?: WslDriveUncWorktreeLink[]
   /** Folder projects and workspaces that go along, from the re-key; absent when there are none. */
   followed?: MovedFolder[]
   phase: (typeof PHASES)[number]
@@ -109,6 +113,7 @@ function parseMove(value: unknown): DistroWorktreeMove {
     !isText(value.distro) ||
     !Array.isArray(value.worktrees) ||
     !isTextList(value.stayed) ||
+    !(value.driveLinks === undefined || isWorktreeLinkList(value.driveLinks)) ||
     !(value.followed === undefined || Array.isArray(value.followed)) ||
     !isPairList(value.worktreeIds) ||
     !isTextList(value.rewrittenStores) ||
@@ -124,6 +129,7 @@ function parseMove(value: unknown): DistroWorktreeMove {
     distro: value.distro,
     worktrees: value.worktrees.map(parseWorktree),
     stayed: value.stayed,
+    ...(value.driveLinks === undefined ? {} : { driveLinks: value.driveLinks }),
     ...(value.followed === undefined ? {} : { followed: value.followed.map(parseFollowed) }),
     phase,
     worktreeIds: value.worktreeIds,
