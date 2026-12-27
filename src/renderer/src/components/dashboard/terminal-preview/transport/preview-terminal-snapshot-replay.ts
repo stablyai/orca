@@ -1,6 +1,9 @@
 import type { TerminalKittyKeyboardModeTracker } from '../../../../../../shared/terminal/protocol/input-modes/terminal-kitty-keyboard-mode-tracker'
 import { parseTerminalKittyKeyboardFlags } from '../../../../../../shared/terminal/protocol/input-modes/terminal-kitty-keyboard-flags'
-import { buildKittyKeyboardRestore } from '../../../../../../shared/terminal/protocol/input-modes/terminal-mode-reset-profiles'
+import {
+  ABORT_TRUNCATED_CONTROL_STRING,
+  buildKittyKeyboardRestore
+} from '../../../../../../shared/terminal/protocol/input-modes/terminal-mode-reset-profiles'
 import type {
   TerminalPreviewReplayChunk,
   TerminalPreviewSnapshot
@@ -9,6 +12,7 @@ import type {
 /** Restore proven kitty flags after kitty-free snapshot ANSI; remain synchronous so events cannot observe the temporary reset. */
 export function replayPreviewConnectionSnapshot(args: {
   snapshot: TerminalPreviewSnapshot
+  replaceExisting: boolean
   replay: TerminalPreviewReplayChunk[]
   kittyKeyboardModes: TerminalKittyKeyboardModeTracker
   /** Scans the chunk into the mirror and queues it for xterm. */
@@ -20,6 +24,10 @@ export function replayPreviewConnectionSnapshot(args: {
     parseTerminalKittyKeyboardFlags(snapshot.kittyKeyboardFlags) ??
     (kittyKeyboardModes.hasProvenBaseline ? kittyKeyboardModes.snapshotFlags : undefined)
   kittyKeyboardModes.resetForSnapshot()
+  if (args.replaceExisting) {
+    // terminal.reset() leaves the parser inside any unfinished control string.
+    args.write(ABORT_TRUNCATED_CONTROL_STRING, false)
+  }
   if (snapshot.scrollbackAnsi) {
     args.write(snapshot.scrollbackAnsi, false)
   }

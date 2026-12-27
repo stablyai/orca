@@ -42,7 +42,7 @@ export type StandaloneTerminalArgs = {
 export type StandaloneTerminal = {
   terminal: Terminal
   /** Scan live kitty pushes or apply replay idempotently; onDone releases backpressure on parse or discard. */
-  write: (chunk: string, options: { live: boolean; onDone?: () => void }) => void
+  write: (chunk: string, options: { live: boolean; onDone?: (discarded?: true) => void }) => void
   dispose: () => void
 }
 
@@ -150,22 +150,23 @@ export function openStandaloneTerminal(args: StandaloneTerminalArgs): Standalone
       }
       replayDepth++
       let settled = false
-      const finish = (): void => {
+      const finish = (discarded?: true): void => {
         if (!settled) {
           settled = true
           replayDepth--
-          onDone?.()
+          onDone?.(discarded)
         }
       }
-      finish.onWriteFailure = finish
+      const parsed = (): void => finish()
+      parsed.onWriteFailure = () => finish(true)
       try {
         if (chunk.length === 0) {
-          writeXtermParseBarrier(terminal, finish)
+          writeXtermParseBarrier(terminal, parsed)
         } else {
-          terminal.write(chunk, finish)
+          terminal.write(chunk, parsed)
         }
       } catch (error) {
-        finish()
+        finish(true)
         throw error
       }
     },

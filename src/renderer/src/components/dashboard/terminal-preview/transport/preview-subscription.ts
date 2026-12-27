@@ -12,7 +12,7 @@ export function subscribeToPreview(
   ptyId: string,
   view: {
     replay(connection: TerminalPreviewConnectResult, replace: boolean): void
-    write(data: string, done: () => void, live?: boolean): void
+    write(data: string, done: (discarded?: true) => void, live?: boolean): void
     resetGrid(): void
     unavailable(): void
   }
@@ -21,6 +21,7 @@ export function subscribeToPreview(
   let delivery = 0
   let refreshing = false
   let refreshAgain = false
+  let draining = false
   let initialized = false
   let retryTimer: ReturnType<typeof setTimeout> | undefined
   const pending: Data[] = []
@@ -32,15 +33,25 @@ export function subscribeToPreview(
 
   function writeLive(payload: Data): void {
     const source = delivery
-    view.write(
-      payload.data,
-      () => {
-        if (!disposed && source === delivery) {
-          void api.ack(ptyId, payload.bytes)
-        }
-      },
-      true
-    )
+    let acknowledged = false
+    try {
+      view.write(
+        payload.data,
+        (discarded) => {
+          if (!disposed && source === delivery) {
+            void api.ack(ptyId, payload.bytes, discarded)
+            acknowledged = true
+          }
+        },
+        true
+      )
+    } catch (error) {
+      // Keep a settled write from tearing down the shared transport.
+      if (!acknowledged) {
+        throw error
+      }
+      reportError(error)
+    }
   }
 
   async function refresh(): Promise<void> {
@@ -72,33 +83,60 @@ export function subscribeToPreview(
     }
     if (connection.resyncRequired || refreshAgain) {
       refreshAgain = false
-      // Drain replay before replacing the frame. Rate-limit repeated snapshot overflow.
-      view.write('', () => {
-        if (disposed || source !== delivery || retryTimer) {
-          return
-        }
-        if (connection.resyncRequired) {
-          retryTimer = setTimeout(() => {
-            retryTimer = undefined
+      refreshAfterDrain(connection.resyncRequired)
+    }
+  }
+
+  // A transport can reopen while the old parser still owns output and its acknowledgements.
+  function refreshAfterDrain(retry = false): void {
+    if (!initialized || refreshing) {
+      void refresh()
+      return
+    }
+    if (draining || retryTimer) {
+      return
+    }
+    const source = delivery
+    draining = true
+    function afterDrain(discarded?: true): void {
+      if (disposed || source !== delivery) {
+        return
+      }
+      draining = false
+      if (retry || discarded) {
+        retryTimer = setTimeout(() => {
+          retryTimer = undefined
+          if (discarded) {
+            refreshAfterDrain(retry)
+          } else {
             void refresh()
-          }, RESYNC_RETRY_DELAY_MS)
-        } else {
-          void refresh()
-        }
-      })
+          }
+        }, RESYNC_RETRY_DELAY_MS)
+      } else {
+        void refresh()
+      }
+    }
+    try {
+      view.write('', afterDrain)
+    } catch (error) {
+      if (source === delivery && draining) {
+        draining = false
+      }
+      reportError(error)
     }
   }
 
   const offDelivery = api.onDeliveryChanged?.((available) => {
     // A retired document owns all outstanding snapshot completions and output credits.
     delivery++
+    draining = false
     refreshing = false
     refreshAgain = false
     pending.length = 0
     cancelRetry()
     view.resetGrid()
     if (available && !disposed) {
-      void refresh()
+      refreshAfterDrain()
     }
   })
   const offData = api.onData((payload) => {
@@ -106,7 +144,7 @@ export function subscribeToPreview(
       return
     }
     if (payload.type === 'resync') {
-      void refresh()
+      refreshAfterDrain()
     } else if (initialized) {
       writeLive(payload)
     } else {

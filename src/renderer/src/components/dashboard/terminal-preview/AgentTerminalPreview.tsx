@@ -190,12 +190,23 @@ export function AgentTerminalPreview({
     }
     boxResizeObserver?.observe(container)
 
-    const writeReplayed = (chunk: string, onDone?: () => void, live = false): void => {
+    const writeReplayed = (
+      chunk: string,
+      onDone?: (discarded?: true) => void,
+      live = false
+    ): void => {
+      if (!standalone && !chunk) {
+        onDone?.()
+        return
+      }
       standalone?.write(chunk, {
         live,
-        onDone: () => {
-          boxFit.schedule()
-          onDone?.()
+        onDone: (discarded) => {
+          try {
+            boxFit.schedule()
+          } finally {
+            onDone?.(discarded)
+          }
         }
       })
     }
@@ -251,6 +262,7 @@ export function AgentTerminalPreview({
       }
       replayPreviewConnectionSnapshot({
         snapshot: snap,
+        replaceExisting,
         replay: connection.replay,
         kittyKeyboardModes,
         write: (chunk, live) => writeReplayed(chunk, undefined, live)
