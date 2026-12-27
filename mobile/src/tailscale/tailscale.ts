@@ -31,11 +31,21 @@ export function provideTailscale(module: NativeTailscale | null): void {
   snapshot = { mode, state: mode === 'on' || mode === 'pending' ? 'connecting' : 'off' }
 }
 
+export class TailscaleRouteError extends Error {}
+
 export function directSocketUrl(endpoint: string): string {
   if (!native || snapshot.mode !== 'on' || !isTailscaleEndpoint(endpoint)) {
     return endpoint
   }
-  return native.route(endpoint)
+  try {
+    const route = native.route(endpoint)
+    if (route) {
+      return route
+    }
+  } catch {
+    // Native errors can include the one-time route or the original endpoint.
+  }
+  throw new TailscaleRouteError('Tailscale route unavailable')
 }
 
 function publish(next: Snapshot): void {
@@ -67,6 +77,26 @@ function cancelPending(): number {
   return ++revision
 }
 
+function publishStatus(mode: Mode, state: Status, ip?: string): void {
+  const nextMode = state === 'connected' ? 'on' : mode
+  const pending = Date.now() < pendingUntil
+  let delay = nextMode === 'on' ? 30_000 : 0
+  if (state === 'connecting' || state === 'approval' || (state === 'login' && pending)) {
+    delay = pending ? 1500 : 10_000
+  }
+  if (foreground && delay > 0) {
+    timer = setTimeout(() => void refresh('status'), delay)
+  }
+  if (
+    snapshot.busy ||
+    snapshot.mode !== nextMode ||
+    snapshot.state !== state ||
+    snapshot.ip !== ip
+  ) {
+    publish({ mode: nextMode, state, ip })
+  }
+}
+
 async function refresh(action: 'resume' | 'status'): Promise<void> {
   const { mode } = snapshot
   if (!foreground || snapshot.busy || (mode !== 'on' && mode !== 'pending')) {
@@ -75,20 +105,12 @@ async function refresh(action: 'resume' | 'status'): Promise<void> {
   const current = cancelPending()
   try {
     const { state, ip } = await update(action)
-    if (current !== revision) {
-      return
-    }
-    publish({ mode: state === 'connected' ? 'on' : mode, state, ip })
-    if (
-      state === 'connecting' ||
-      state === 'approval' ||
-      (state === 'login' && Date.now() < pendingUntil)
-    ) {
-      timer = setTimeout(() => void refresh('status'), Date.now() < pendingUntil ? 1500 : 10000)
+    if (current === revision && foreground) {
+      publishStatus(mode, state, ip)
     }
   } catch {
-    if (current === revision) {
-      publish({ mode, state: 'error' })
+    if (current === revision && foreground) {
+      publishStatus(mode, 'error')
     }
   }
 }
@@ -141,10 +163,7 @@ export async function connectTailscale(
         return
       }
       if (state !== 'login' && state !== 'connecting') {
-        publish({ mode: state === 'connected' ? 'on' : mode, state, ip })
-        if (state === 'approval') {
-          void refresh('status')
-        }
+        publishStatus(mode, state, ip)
         return
       }
       if (Date.now() >= deadline) {

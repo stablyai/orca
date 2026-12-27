@@ -2,6 +2,7 @@ import { isTailscaleEndpoint } from '../../../../src/shared/remote-runtime/remot
 import type { ConnectOptions } from './direct-rpc-connect'
 import type { RpcClient } from './rpc-client-contract'
 import { DirectConnectionLog } from '../../diagnostics/connection/direct-connection-log'
+import { TailscaleRouteError } from '../../tailscale/tailscale'
 import { AUTH_REJECTED, RpcClientAuthenticationRetry } from './rpc-client-authentication-retry'
 import { RpcClientConnectionState } from './rpc-client-connection-state'
 import {
@@ -240,7 +241,18 @@ export class DirectRpcClient implements RpcClient {
       return
     }
     this.connectionState.publish('connecting')
-    this.socketSession = this.socketFactory.open()
+    try {
+      this.socketSession = this.socketFactory.open()
+    } catch (error) {
+      if (!(error instanceof TailscaleRouteError)) {
+        throw error
+      }
+      this.connectionLog.emit('warn', error.message)
+      this.connectionState.publish('reconnecting')
+      if (!this.intentionallyClosed && !this.socketSession) {
+        this.reconnect.schedule()
+      }
+    }
   }
 
   private handleAuthenticated(session: RpcClientSocketSession): void {
