@@ -98,13 +98,13 @@ function ClaudeAccounts({
   // System default belongs to the host home, never a WSL distro.
   const systemDefaultEmail =
     accountRuntime.runtime === 'host' ? claudeAccounts.systemDefaultEmail : undefined
-  const systemDefaultAuthWarning = summary.systemActive
-    ? getClaudeSystemDefaultAuthWarning({
-        runtime: accountRuntime.runtime,
-        systemDefaultNeedsSignIn: claudeAccounts.systemDefaultNeedsSignIn,
-        reading: summary.systemUsage
-      })
-    : null
+  // Known whether or not this row says so: a warning shows only where this login is in use.
+  const systemSignedOut = getClaudeSystemDefaultAuthWarning({
+    runtime: accountRuntime.runtime,
+    systemDefaultNeedsSignIn: claudeAccounts.systemDefaultNeedsSignIn,
+    reading: summary.systemUsage
+  })
+  const systemDefaultAuthWarning = summary.systemActive ? systemSignedOut : null
   const systemProblem = claudeSystemDefaultProblem(
     skipsWslLanes || shownLaneBlocked ? null : systemDefaultAuthWarning,
     accountRuntimeSentenceLabel,
@@ -127,7 +127,7 @@ function ClaudeAccounts({
   ])
   const canAdd =
     Boolean(systemDefaultEmail) &&
-    !systemProblem &&
+    !systemSignedOut &&
     !(summary.systemUsage && readingNeedsSignIn(summary.systemUsage)) &&
     !cliLoginIsSaved('claude', model)
   const systemSignIn = systemProblem && (
@@ -140,7 +140,6 @@ function ClaudeAccounts({
       id="accounts-claude"
       name={name}
       count={summary.count}
-      rotatingCount={summary.rotatingCount}
       current={summary.current}
       limits={systemProblem ? null : summary.limits}
       signInAgain={

@@ -84,6 +84,7 @@ export type WslUsageSnapshotInput = {
   bridgeOfflineState?: WslBridgeOfflineState
   bridgeStaysOnReason?: WslBridgeStaysOnReason | null
   bridgeHoldReasons?: WslBridgeHoldReason[]
+  servedByOrcaServe?: boolean
   moveState?: WslUsageMoveState
   /** Distros per legacy Codex auth drain outcome this run; null before any drain ran. */
   codexAuthDrain?: Record<LegacyWslAuthDrainOutcome, number> | null
@@ -218,6 +219,9 @@ export function buildWslUsageSnapshot(input: WslUsageSnapshotInput): WslUsageSna
     ...(input.bridgeHoldReasons?.length
       ? { wsl_bridge_hold_reasons: input.bridgeHoldReasons }
       : {}),
+    ...(input.servedByOrcaServe === undefined
+      ? {}
+      : { profile_served_by_orca_serve: input.servedByOrcaServe }),
     ...countWslBridgeProjects(
       projects.flatMap((project) => (project.bridge && project.distro ? [project] : [])),
       new Map(userDistros.flatMap((d) => (d.distro ? [[d.distro.toLowerCase(), d.version]] : []))),

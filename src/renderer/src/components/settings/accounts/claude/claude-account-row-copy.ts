@@ -65,8 +65,9 @@ export function claudeAccountRowCopy({
   ])
   return {
     name,
-    facts: accountFacts([namedEmail, shownOrganization, plan]),
-    fullFacts: accountFacts([namedEmail, organization, plan]),
+    facts: accountFacts([shownOrganization, plan]),
+    fullFacts: accountFacts([organization, plan]),
+    email: namedEmail,
     problem,
     identity,
     menuLabel: account.displayName || isWsl || organization ? identity : name,

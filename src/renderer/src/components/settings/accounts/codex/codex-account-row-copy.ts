@@ -42,7 +42,8 @@ export function codexAccountRowCopy({
   ])
   return {
     name,
-    facts: accountFacts([namedEmail, detail, plan]),
+    facts: accountFacts([detail, plan]),
+    email: namedEmail,
     identity,
     menuLabel: account.displayName || isWsl || detail ? identity : name,
     runtimeLabel,

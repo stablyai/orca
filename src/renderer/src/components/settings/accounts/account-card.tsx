@@ -16,6 +16,8 @@ import { ACCOUNT_ROW_REVEAL_CLASS } from './account-row-reveal'
 import { PausedAccountMark } from './paused-account-mark'
 import { joinAccountDetails } from './scope/accounts-pane-runtime'
 
+const NO_FACTS: readonly string[] = []
+
 /** A small tag after an account card's name, such as the runtime it belongs to. */
 export function AccountCardTag({ children }: { children: ReactNode }): React.JSX.Element {
   return (
@@ -45,7 +47,8 @@ export function AccountCard({
   editing = false,
   renaming = false,
   problem,
-  facts,
+  facts = NO_FACTS,
+  email,
   fullFacts = facts,
   detail,
   notes,
@@ -70,6 +73,8 @@ export function AccountCard({
   problem?: AccountProblem | null
   /** Who the account belongs to and its plan, on one line under its name. */
   facts?: readonly string[]
+  /** The email of an account shown by another name; it ends that line and is cut first. */
+  email?: string | null
   /** What that line shows on hover when it leaves something out. */
   fullFacts?: readonly string[]
   /** A sentence under the name, such as what a switch does; it wraps and is never cut. */
@@ -95,7 +100,8 @@ export function AccountCard({
   const identity = label ?? plainTitle ?? ''
   const currentText = t('accounts.directory.active', 'Active')
   const switchText = t('accounts.directory.switch', 'Switch')
-  const allFacts = fullFacts?.join(' | ') || null
+  const withEmail = email ? [email] : []
+  const allFacts = [...fullFacts, ...withEmail].join(' | ') || null
   const pausedInUse =
     active && paused ? t('accounts.pause.inUse', 'In use, paused from automatic switching') : null
   const hover = editing
@@ -141,14 +147,20 @@ export function AccountCard({
       data-settings-row=""
       data-current={active || undefined}
       data-paused={paused || undefined}
-      data-detail={detail || facts?.length ? '' : undefined}
+      data-detail={detail || facts.length || email ? '' : undefined}
       className="group/account-card @container relative min-w-0 py-2 pl-6"
     >
       {orderHandle ?? (paused && !active ? <PausedAccountMark /> : null)}
       <span role="status" className="sr-only">
         {active ? `${currentText} · ${identity}` : null}
       </span>
-      <div className="flex min-h-7.5 min-w-0 items-center gap-x-3 @max-[460px]:grid @max-[460px]:grid-cols-[minmax(0,1fr)_auto_auto] @max-[460px]:gap-y-1">
+      <div
+        className={cn(
+          'flex min-h-7.5 min-w-0 items-center gap-x-3 @max-[460px]:grid @max-[460px]:grid-cols-[minmax(0,1fr)_auto_auto] @max-[460px]:gap-y-1',
+          // The offer takes its own line before the name has to give way to it.
+          offer && '@min-[460px]:@max-[640px]:flex-wrap @min-[460px]:@max-[640px]:gap-y-1'
+        )}
+      >
         <div className="flex min-w-0 flex-1 flex-col items-start @max-[460px]:contents">
           {(info || problem) && !editing ? (
             <Popover>
@@ -207,10 +219,11 @@ export function AccountCard({
               </div>
             </AccountTextTooltip>
           )}
-          {facts?.length ? (
+          {facts.length || email ? (
             <AccountFactsLine
               facts={facts}
-              hover={factsCut || allFacts !== facts.join(' | ') ? allFacts : null}
+              email={email}
+              hover={factsCut || fullFacts.join() !== facts.join() ? allFacts : null}
               measure={measureFacts}
             />
           ) : null}
@@ -269,7 +282,7 @@ export function AccountCard({
           {action}
         </div>
         {offer && !action ? (
-          <div className="flex shrink-0 items-center @max-[460px]:col-span-full @max-[460px]:mb-1">
+          <div className="flex shrink-0 items-center @max-[460px]:col-span-full @max-[460px]:mb-1 @min-[460px]:@max-[640px]:order-last @min-[460px]:@max-[640px]:basis-full">
             {offer}
           </div>
         ) : null}

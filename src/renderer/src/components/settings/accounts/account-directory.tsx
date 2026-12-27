@@ -1,4 +1,4 @@
-import { useCallback, useRef, useState, type ReactNode } from 'react'
+import { useRef, useState, type ReactNode } from 'react'
 import { ChevronDown, RefreshCw, Search, X } from 'lucide-react'
 import { useTranslate } from '@/i18n/use-translate'
 import { ImeInput } from '@/lib/text-input/ime/ime-text-field'
@@ -7,6 +7,7 @@ import { SettingsGroup } from '../section-layout/SettingsGroup'
 import { isWebClientLocation } from '@/app-shell/platform/web-client-location'
 import { SettingsHostBadge, settingsHostSentenceName } from '../host-scope/SettingsHostBadge'
 import { useIsNarrowerThan } from '../../rail-page/use-is-narrower-than'
+import type { useRotatingAccounts } from './use-rotating-accounts'
 import { useAddAccount } from './add-account'
 import type { useAutomaticAccountSwitching } from './providers/AutomaticAccountSwitchingSetting'
 import { AccountSwitchingBehavior } from './account-switching-behavior'
@@ -56,24 +57,20 @@ export function AccountDirectory({
   model,
   children,
   location,
-  automaticSwitching
+  automaticSwitching,
+  rotates
 }: {
   model: AccountsPaneSectionModel
   children: ReactNode
   location?: ReactNode
   automaticSwitching: ReturnType<typeof useAutomaticAccountSwitching>
+  rotates: ReturnType<typeof useRotatingAccounts>
 }) {
   const t = useTranslate()
   const input = useRef<HTMLInputElement>(null)
   const [query, setQuery] = useState('')
   const [selection, select] = useState<string | null | undefined>()
   const [all, setAll] = useState(false)
-  const [rotating, setRotating] = useState<Readonly<Record<string, number>>>({})
-  const reportRotating = useCallback(
-    (id: string, count: number) =>
-      setRotating((known) => (known[id] === count ? known : { ...known, [id]: count })),
-    []
-  )
   const root = useRef<HTMLDivElement>(null)
   const body = useRef<HTMLDivElement>(null)
   const narrow = useIsNarrowerThan(root, 576)
@@ -109,10 +106,10 @@ export function AccountDirectory({
     id === 'accounts-codex' ? codex.button : id === 'accounts-claude' ? claude.button : null
   const signInNew = (provider: 'claude' | 'codex') =>
     provider === 'codex' ? codex.signInNew : claude.signInNew
-  const settings = (id: string, rotatingCount: number) => {
+  const settings = (id: string) => {
     const provider = AUTOMATIC_ACCOUNT_SWITCH_PROVIDERS.find((entry) => id === `accounts-${entry}`)
     return provider ? (
-      <ProviderSettings provider={provider} model={model} canRotate={rotatingCount > 1} />
+      <ProviderSettings provider={provider} model={model} canRotate={rotates(provider)} />
     ) : null
   }
   const searchingSettings = Boolean(model.searchQuery.trim())
@@ -167,7 +164,7 @@ export function AccountDirectory({
       <AccountSwitchingBehavior
         model={model}
         automaticSwitching={automaticSwitching}
-        rotates={(provider) => (rotating[`accounts-${provider}`] ?? 0) > 1}
+        rotates={rotates}
       />
       {codex.otherHostPrompt}
       {claude.otherHostPrompt}
@@ -222,7 +219,6 @@ export function AccountDirectory({
             all,
             searchingSettings,
             settings,
-            reportRotating,
             add,
             signInNew,
             signIn

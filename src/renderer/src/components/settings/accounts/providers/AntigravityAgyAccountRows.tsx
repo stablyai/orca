@@ -226,6 +226,9 @@ export function AntigravityAgyAccountRows({
           ]
         }
       : null
+    const alert = currentError ?? (expired ? signInAlert : null)
+    // Without a button to say it, the row itself says the login has expired.
+    const expiry = problem && !(signIn && !adc) ? problem.lines[0] : null
     cards.push(
       <AccountCard
         key="current"
@@ -233,19 +236,22 @@ export function AntigravityAgyAccountRows({
         active={!adc}
         problem={problem}
         detail={
-          currentError ??
-          (expired && signInAlert
-            ? signInAlert
-            : problem && !(signIn && !adc)
-              ? problem.lines[0]
-              : changed && !expired
-                ? changedNote
-                : email || expired
-                  ? t('accounts.antigravity.currentNotSaved', 'Current agy login · not saved')
-                  : t(
-                      'accounts.antigravity.noEmailNotSaved',
-                      "agy didn't report an email · not saved"
-                    ))
+          alert ? (
+            <span className="flex min-w-0 flex-wrap items-center gap-x-1.5">
+              {alert}
+              {expiry}
+            </span>
+          ) : (
+            (expiry ??
+            (changed && !expired
+              ? changedNote
+              : email || expired
+                ? t('accounts.antigravity.currentNotSaved', 'Current agy login · not saved')
+                : t(
+                    'accounts.antigravity.noEmailNotSaved',
+                    "agy didn't report an email · not saved"
+                  )))
+          )
         }
         action={
           problem ? (

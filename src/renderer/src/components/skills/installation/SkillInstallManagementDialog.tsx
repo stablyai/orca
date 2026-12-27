@@ -11,7 +11,10 @@ import type { SkillCloudPackageDetails } from '../../../../../shared/skills/shar
 import { notifyInstalledAgentSkillsChanged } from '@/hooks/skills/discovery/installed-agent-skill-discovery'
 import { skillInstallManagementCopy } from './skill-install-management-copy'
 import { useSkillInstallProgress } from './skill-install-progress-state'
-import { summarizeManagedSkillRemoval } from './skill-managed-removal-summary'
+import {
+  managedRemovalKeptForHost,
+  summarizeManagedSkillRemoval
+} from './skill-managed-removal-summary'
 import {
   groupManagedSkillInstalls,
   type SkillManagedInstallGroup
@@ -310,8 +313,12 @@ export function SkillInstallManagementDialog({
       if (summary.removed > 0) {
         notifyInstalledAgentSkillsChanged()
       }
-      if (summary.complete) {
+      const kept = operations.find((operation) => operation.status === 'kept-for-host')
+      if (summary.complete || kept) {
         await load()
+      }
+      if (kept?.status === 'kept-for-host') {
+        setError(managedRemovalKeptForHost(kept, t))
       }
     } catch (cause) {
       console.warn('[skills] managed removal failed:', cause)
