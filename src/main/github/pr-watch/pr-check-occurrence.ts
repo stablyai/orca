@@ -104,7 +104,11 @@ export function evaluatePRCheckOccurrence(
   }
   const changed = observed.some(({ context, state, runId }) => {
     const row = prior.get(context)
-    return !row || row.pendingSeen || row.lastState !== state || row.lastRunId !== runId
+    if (!row || row.pendingSeen || row.lastRunId !== runId) {
+      return true
+    }
+    // Why: older versions saved a skip as passed; reading it as neutral now is not a new result.
+    return row.lastState !== state && !(row.lastState === 'passed' && state === 'neutral')
   })
   return {
     result,
