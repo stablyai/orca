@@ -1,3 +1,4 @@
+// COMPAT(vibe-session-logs): AI Vault needs the original log until Vibe imports the session on resume.
 import { dirname } from 'node:path'
 import type { AiVaultSession } from '#shared/ai-vault/contracts/ai-vault-types'
 import type { NativeChatMessage } from '#shared/native-chat/native-chat-types'

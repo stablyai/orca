@@ -34,7 +34,7 @@ export async function readLegacyNames(root: string, stamp: string): Promise<stri
   }
 }
 
-// v1 has no change journal. Compare names once after a rename, loading only changed hash prefixes.
+// COMPAT(vibe-usage-v1): v1 has no change journal. Compare names after a rename, loading only changed hash prefixes.
 export function planLegacyMembership(db: SyncDatabase, names: string[], first: boolean) {
   const grouped = new Map<string, string[]>()
   for (const name of names) {

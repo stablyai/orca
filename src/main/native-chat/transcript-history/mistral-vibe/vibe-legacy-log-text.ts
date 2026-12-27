@@ -1,3 +1,4 @@
+// COMPAT(vibe-session-logs): Earlier messages.jsonl files can contain byte-order-marked UTF-16.
 const UTF32_BOMS = [
   [0xff, 0xfe, 0x00, 0x00],
   [0x00, 0x00, 0xfe, 0xff]

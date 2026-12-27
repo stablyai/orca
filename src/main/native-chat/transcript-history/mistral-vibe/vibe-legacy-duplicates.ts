@@ -1,3 +1,4 @@
+// COMPAT(vibe-session-logs): Vibe keeps the original log after importing it under a new session ID.
 import { createHash } from 'node:crypto'
 import { basename, dirname, join } from 'node:path'
 import { isWslUncPath } from '#shared/file-access/wsl-paths'

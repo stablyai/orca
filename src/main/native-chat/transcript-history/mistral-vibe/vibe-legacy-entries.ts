@@ -1,3 +1,4 @@
+// COMPAT(vibe-session-logs): Older logs link tool results to calls by ID across separate records.
 import { isVibeObject, type VibeObject } from './vibe-wire-values'
 
 const str = (value: unknown): string => (typeof value === 'string' ? value : '')

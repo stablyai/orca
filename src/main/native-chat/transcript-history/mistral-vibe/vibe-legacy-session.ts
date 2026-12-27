@@ -1,3 +1,4 @@
+// COMPAT(vibe-session-logs): Older Vibe sessions live in meta.json and messages.jsonl. Remove once all supported sessions have unified copies.
 import { basename, dirname, join } from 'node:path'
 import { NOT_PINNED_REGULAR_FILE } from '../../transcript-filesystem/process/pinned-regular-file'
 import {

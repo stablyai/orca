@@ -1,3 +1,4 @@
+// COMPAT(vibe-usage-v1): Older profiles store usage in orca-usage/v1. Remove once all events are in SQLite and no supported writer publishes v1 files.
 import { basename, dirname } from 'node:path'
 import type SyncDatabase from '../../sqlite/sync-database'
 import type { SqliteRow } from '../../sqlite/sqlite-statement'
