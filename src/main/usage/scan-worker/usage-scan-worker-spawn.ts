@@ -128,8 +128,8 @@ export function splitKiroUsageCacheFileViaWorker(
 }
 
 export async function stopUsageScanWorker(): Promise<void> {
-  const clients = [sharedClient, kiroClient]
+  const clients = [sharedClient, kiroClient].filter((client) => client !== null)
   sharedClient = null
   kiroClient = null
-  await Promise.all(clients.map((client) => client?.dispose()))
+  await Promise.all(clients.map((client) => client.dispose()))
 }
