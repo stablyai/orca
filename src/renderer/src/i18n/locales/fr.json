@@ -697,6 +697,8 @@
     "refreshingDetails": "Actualisation des détails de la vérification…"
   },
   "settings": {
+    "usageMeterPosition": "Déplacer les jauges d’utilisation et le bouton d’actualisation à droite de la barre d’état.",
+    "rightAlignUsageMeters": "Afficher les jauges d’utilisation à droite",
     "sidebarSections": {
       "title": "Sections de la barre latérale",
       "hide": "Masquer cette section",

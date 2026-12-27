@@ -81,6 +81,7 @@ const PORTABLE_SETTINGS = {
   ),
   appFontFamily: setting('appearance.fontFamily', text),
   reduceVisualEffects: setting('appearance.reduceVisualEffects', bool),
+  rightAlignUsageMeters: setting('appearance.rightAlignUsageMeters', bool),
   showTitlebarAppName: setting('appearance.showAppNameInTitleBar', bool),
   showTasksButton: setting('sidebar.showTasks', bool),
   showAutomationsButton: setting('sidebar.showAutomations', bool),

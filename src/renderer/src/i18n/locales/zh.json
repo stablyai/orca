@@ -40,6 +40,8 @@
     "refreshingDetails": "正在刷新检查详情…"
   },
   "settings": {
+    "usageMeterPosition": "将用量指示器和刷新按钮移到状态栏右侧。",
+    "rightAlignUsageMeters": "在右侧显示用量指示器",
     "pages": {
       "groups": {
         "agents": "智能体",

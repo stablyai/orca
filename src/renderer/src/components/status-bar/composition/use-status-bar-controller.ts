@@ -293,6 +293,7 @@ export function useStatusBarController(floatingTerminalOpen: boolean) {
     showResourceUsage,
     showSsh,
     statusBarItems,
+    rightAlignUsageMeters: settings?.rightAlignUsageMeters === true,
     statusBarUsageMode,
     toggleStatusBarItem,
     usageMachine,

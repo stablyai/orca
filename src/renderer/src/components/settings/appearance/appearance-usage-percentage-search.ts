@@ -18,6 +18,18 @@ export function resolveAppearanceAccordionDeepLink(
   return null
 }
 
+export const getUsageAlignmentEntry = createLocalizedCatalog(() => ({
+  title: translate('settings.rightAlignUsageMeters', 'Show usage meters on the right'),
+  description: translate(
+    'settings.usageMeterPosition',
+    'Move the usage meters and refresh button to the right side of the status bar.'
+  ),
+  keywords: searchKeywords([
+    ['auto.components.settings.appearance.search.00a028f25f', 'usage'],
+    ['auto.components.settings.appearance.search.896eb53fd4', 'status bar']
+  ])
+}))
+
 export const getUsagePercentageDisplayEntry = createLocalizedCatalog(() => ({
   title: translate(
     'auto.components.settings.appearance.search.usagePercentageDisplayTitle',

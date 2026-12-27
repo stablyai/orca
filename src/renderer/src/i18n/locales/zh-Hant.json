@@ -1160,6 +1160,8 @@
     "refreshingDetails": "正在重新整理檢查詳情…"
   },
   "settings": {
+    "usageMeterPosition": "將用量指示器與重新整理按鈕移到狀態列右側。",
+    "rightAlignUsageMeters": "在右側顯示用量指示器",
     "sidebarSections": {
       "title": "側邊欄區塊",
       "hide": "隱藏此區塊",

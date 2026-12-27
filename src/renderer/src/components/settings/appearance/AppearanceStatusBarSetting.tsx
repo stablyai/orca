@@ -2,7 +2,11 @@ import { useTranslate } from '@/i18n/use-translate'
 import { appStoreActions } from '@/store/actions'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { useAvailableStatusBarToggles } from '../../status-bar/composition/use-available-status-bar-toggles'
-import { SettingsRow, SettingsSegmentedControl } from '../form-controls/SettingsFormControls'
+import {
+  SettingsRow,
+  SettingsSegmentedControl,
+  SettingsSwitchRow
+} from '../form-controls/SettingsFormControls'
 import { matchesSettingsSearch, normalizeSettingsSearchQuery } from '../search/settings-search'
 import { SearchableSetting } from '../section-layout/SearchableSetting'
 import { SettingsGroupNestedRows } from '../section-layout/SettingsGroup'
@@ -11,6 +15,7 @@ import { StatusBarUsageFormatSetting } from './StatusBarUsageFormatSetting'
 import { getStatusBarToggles } from './appearance-status-bar-search'
 import { getStatusBarUsageFormatEntry } from './appearance-status-bar-usage-format-search'
 import {
+  getUsageAlignmentEntry,
   getUsagePercentageDisplayEntry,
   USAGE_PERCENTAGE_DISPLAY_SETTING_ID
 } from './appearance-usage-percentage-search'
@@ -26,6 +31,11 @@ export function AppearanceStatusBarSetting({
   const usagePercentageDisplay = useAppStoreKey('usagePercentageDisplay')
   const usageFormat = useAppStoreKey('statusBarUsageFormat')
   const visibleToggles = useAvailableStatusBarToggles(getStatusBarToggles())
+  const rightAlignUsageMeters = useAppStoreKey(
+    'settings',
+    (settings) => settings?.rightAlignUsageMeters === true
+  )
+  const alignmentEntry = getUsageAlignmentEntry()
   const percentageEntry = getUsagePercentageDisplayEntry()
   const usageFormatEntry = getStatusBarUsageFormatEntry()
   const title = t('auto.components.settings.AppearancePane.3a5d06686d', 'Status bar')
@@ -40,6 +50,7 @@ export function AppearanceStatusBarSetting({
     keywords
   })
   const controlMatches =
+    matchesSettingsSearch(searchQuery, alignmentEntry) ||
     matchesSettingsSearch(searchQuery, percentageEntry) ||
     matchesSettingsSearch(searchQuery, usageFormatEntry) ||
     visibleToggles.some((toggle) =>
@@ -92,6 +103,17 @@ export function AppearanceStatusBarSetting({
                     }
                   ]}
                 />
+              }
+            />
+          </SearchableSetting>
+
+          <SearchableSetting {...alignmentEntry}>
+            <SettingsSwitchRow
+              label={alignmentEntry.title}
+              description={alignmentEntry.description}
+              checked={rightAlignUsageMeters}
+              onChange={(checked) =>
+                void appStoreActions.updateSettings({ rightAlignUsageMeters: checked })
               }
             />
           </SearchableSetting>

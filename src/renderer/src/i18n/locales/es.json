@@ -40,6 +40,8 @@
     "refreshingDetails": "Actualizando los detalles de la comprobación…"
   },
   "settings": {
+    "usageMeterPosition": "Mueve los medidores de uso y el botón de actualización a la derecha de la barra de estado.",
+    "rightAlignUsageMeters": "Mostrar los medidores de uso a la derecha",
     "sidebarSections": {
       "title": "Secciones de la barra lateral",
       "hide": "Ocultar esta sección",
