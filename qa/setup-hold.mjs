@@ -1,6 +1,6 @@
 // #86586: with the projects offline until moved, a WSL host that can't be set up (nodejs.org out of reach) brings them back online, for this run and the next ones, until a set-up works
 import { spawnSync } from 'node:child_process'
-import { existsSync, readFileSync, rmSync } from 'node:fs'
+import { existsSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import * as q from './lib.mjs'
 import { app } from './repoint.mjs'
@@ -30,6 +30,14 @@ const inD = (d, c) => { const r = spawnSync('wsl.exe', ['-d', d, '-u', 'root', '
 /** twice a second: host state and offline flag, every change with its second; ends when `until` holds */
 async function look(t, ms, until = () => false) { const t0 = Date.now(), l = []; while (Date.now() - t0 < ms) { const v = await js(`return {flag:g().wslBridgeOffline??null,host:(await window.api.runtimeEnvironments.wslHosts.getStatuses()).map(x=>x.state+(x.detail?': '+String(x.detail).slice(0,160):'')).join()||'none'}`).catch(() => null), k = J(v); if (v && l.at(-1)?.k !== k) { l.push({ s: Math.round((Date.now() - t0) / 100) / 10, k, ...v }); log(`${t} +${l.at(-1).s} s ${k}`) } if (v && until(v)) return { hit: Math.round((Date.now() - t0) / 100) / 10, l }; await sleep(500) } return { hit: null, l } }
 const host = async (tag, w, d = D) => { log('add host ' + J(await q.addHost(d), 900)); const s = await js(`return (await window.api.runtimeEnvironments.wslHosts.getStatuses()).map(x=>x.distro+' '+x.state).join()`); if (!s.includes(`${d} ready`)) throw new Error('SETUP: no host ' + s); await openIt(paths(w)[0]); await q.leaveSettings().catch(() => '') }
+const conf = (user) => log(`default user ${user}: ` + inD(D, `id ${user} >/dev/null 2>&1 || useradd -m -s /bin/bash ${user}; sed -i 's/^default=.*/default=${user}/' /etc/wsl.conf; cat /etc/wsl.conf; stat -c '%U %a %n' /home/*`))
+async function otherUser(tag, w, bad) { const t = bad ? 'new default user, server broken' : 'new default user'; try {
+  await N.prepare(tag, w); await host(tag, w); const pinned = () => q.stateFiles(tag).filter((f) => /environments?[^\\/]*\.json$/i.test(f)).map((f) => [f, readFileSync(f, 'utf8')]).filter(([, x]) => /qarun/.test(x)); await step('quit', () => q.quitApp()); await q.killApp().catch(() => ''); await sleep(2000)
+  for (const [f, x] of pinned()) { const y = x.replace(/,\s*"linuxUser"\s*:\s*"[^"]*"/g, '').replace(/"linuxUser"\s*:\s*"[^"]*"\s*,/g, ''); log(`${f}: named account ${(x.match(/"linuxUser"\s*:\s*"[^"]*"/) || ['none'])[0]}, taken out ${x !== y}`); if (x !== y) writeFileSync(f, y) }
+  if (bad) broken(); else inD(D, 'pkill -9 -u u -f orca-remote'); conf('v'); await down(); await step('start offline, distro stopped', () => q.startApp(tag, OFFLINE)); await sleep(8000); log('user there ' + J(await presence(true))); await sleep(10000); if (!(await shown()).flag) throw new Error('SETUP: not offline'); q.hold(D); await sleep(3000); log('logs in as ' + q.wsl('-d', D, '--', 'whoami'))
+  const a = await look(t, 240000, (v) => bad ? v.flag !== true : /ready/.test(v.host) || v.flag !== true), c = bad ? { l: [] } : await look(`${t}, after it`, 120000, (v) => v.flag !== true), all = [...a.l, ...c.l], seen = { after: a.hit, seen: all.map((v) => [v.s, v.flag, v.host]), saved: saved(tag) }; await q.shot(t.replace(/\W+/g, '-'))
+  if (bad) { const f = a.l.find((v) => /failed/.test(v.host)); verdict(`${t}: the projects come online, not before the paired account failed too`, a.hit !== null && !!f && f.flag === true && /qarun/.test(saved(tag)), seen) } else { verdict(`${t}: the host is ready as u`, a.hit !== null && /ready/.test(a.l.at(-1).host), seen); verdict(`${t}: never online, nothing saved`, all.every((v) => v.flag === true) && !/qarun/.test(saved(tag)), seen) }
+  } finally { q.hold(D); conf('u'); if (bad) mended(); await down().catch(() => '') } }
 const cases = {
   // a saved host, broken since: the first failed connect at the start changes nothing, the second brings the projects online
   async saved(tag, w) {
@@ -72,6 +80,9 @@ const cases = {
     await N.prepare(tag, w); const [P, L] = paths(w)
     for (const at of [5000, 22000]) { const t = `stopped after ${at / 1000} s`; await offlineWithUser(tag, P); await route(NOWHERE, NOWHERE); const rm = await N.offlineMove(t), t0 = Date.now(); log('Move ' + rm); if (!/clicked/.test(rm)) throw new Error('SETUP: Move not clicked'); await sleep(Math.max(0, at - (Date.now() - t0))); log(`before the stop ${J(await shown())}`); log('terminate ' + q.wsl('--terminate', D)); const ran = []; for (const e = Date.now(); Date.now() - e < 420000; await sleep(1500)) if (up()) ran.push(Math.round((Date.now() - e) / 1000)); const x = await shown(); await q.shot(t.replace(/\W+/g, '-')); log(`${t}: ${J(x)}, ${states(tag)}, saved ${saved(tag)}, seen running at ${J(ran)} s`)
       verdict(`${t}: nothing starts the distro in 7 min`, ran.filter((s) => s > 3).length === 0, ran.slice(0, 20)); verdict(`${t}: it doesn't count, still offline and nothing saved`, x.flag === true && !/qarun/i.test(saved(tag)), { flag: x.flag, saved: saved(tag), toasts: x.toasts }); const z = await restart(`${t}, restart`, tag); verdict(`${t}: offline after a restart`, z.x.flag === true, z.x); await sleep(60000); verdict(`${t}: the restart starts nothing`, !up(), up()); q.hold(D); await route(null, null) }
-    log('user gone ' + J(await presence(false))); const m = await follow('distro runs again, network back', tag, 480000, () => onHost(L)); log(`moved by itself after ${m.hit} s; ${states(tag)}`) }
+    log('user gone ' + J(await presence(false))); const m = await follow('distro runs again, network back', tag, 480000, () => onHost(L)); log(`moved by itself after ${m.hit} s; ${states(tag)}`) },
+  // a saved host whose server belongs to u, while the distro now logs in as v: the try as the paired account counts, not the one before it
+  async newuser(tag, w) { await otherUser(tag, w, false) },
+  async newuserbroken(tag, w) { await otherUser(tag, w, true) },
 }
 export async function run(...names) { app(); let i = 0; for (const n of names) { const id = `${++i}${Date.now().toString(36).slice(-4)}`; log(`##### ${n}`); try { await cases[n]('sh' + id, 's' + id) } catch (e) { log(`CASE ${n} THREW ${e.stack}`); await q.shot(`threw-${n}`).catch(() => '') } finally { q.hold(D); await route(null, null).catch(() => ''); await q.killApp().catch(() => '') } } process.exit(0) }
