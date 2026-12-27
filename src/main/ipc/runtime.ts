@@ -1,5 +1,6 @@
 import type { RendererStatusPublication } from '../../shared/agent-status/renderer-status-publication'
 import { BrowserWindow, ipcMain } from 'electron'
+import { assertArtifactUpdateSender } from './renderer-requests/main-renderer-sender-trust'
 import type { OrcaRuntimeService } from '../runtime/orca-runtime'
 import type {
   RuntimeRendererSyncWindowGraph,
@@ -161,6 +162,7 @@ export function registerRuntimeHandlers(runtime: OrcaRuntimeService): void {
       if (event.senderFrame !== event.sender.mainFrame) {
         throw new Error('Runtime RPC call must originate from the current main frame')
       }
+      assertArtifactUpdateSender(event.sender, args.method)
       const senderWindow = windowOfSender(event.sender)
       const attribution = senderWindow
         ? {
@@ -207,6 +209,7 @@ export function registerRuntimeHandlers(runtime: OrcaRuntimeService): void {
       if (event.senderFrame !== event.sender.mainFrame) {
         throw new Error('Runtime subscription must originate from the current main frame')
       }
+      assertArtifactUpdateSender(event.sender, args.method)
       const senderSubscriptions = desktopSenders.subscriptionsFor(event.sender)
       const connectionId = desktopSenders.connectionIdFor(event.sender)
       const previous = senderSubscriptions.get(args.subscriptionId)

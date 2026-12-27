@@ -1,4 +1,5 @@
 import { worktreeSenderWindow } from './backend-worktree-visibility'
+import { assertArtifactUpdateSender } from '../renderer-requests/main-renderer-sender-trust'
 import { windowOfSender } from '../../window/app-window-registry'
 import { sendToAllFullWindows, sendToSenderWindow } from '../../window/app-window-routing'
 import { BrowserWindow, ipcMain, type WebContents } from 'electron'
@@ -110,6 +111,7 @@ export function createBackendRuntimeForwarder(
           if (event.senderFrame !== event.sender.mainFrame) {
             throw new Error('Runtime RPC call must originate from the current main frame')
           }
+          assertArtifactUpdateSender(event.sender, args.method)
           if (event.sender.isDestroyed()) {
             return backendRuntimeUnavailableResponse('desktop-ipc', disconnectedMessage)
           }
@@ -145,6 +147,7 @@ export function createBackendRuntimeForwarder(
           if (event.senderFrame !== event.sender.mainFrame) {
             throw new Error('Runtime subscription must originate from the current main frame')
           }
+          assertArtifactUpdateSender(event.sender, args.method)
           const sender = event.sender
           const { subscriptionId } = args
           const windowKey =

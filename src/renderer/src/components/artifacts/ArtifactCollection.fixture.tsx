@@ -58,6 +58,11 @@ function Scene({ deleteBusy = false }: { deleteBusy?: boolean }): React.JSX.Elem
         <ArtifactCollection
           artifacts={ARTIFACTS}
           deleteBusy={deleteBusy}
+          updateMenu={{
+            onOpenChange: () => {},
+            disabledReason: () => 'The saved local file is unavailable.',
+            select: () => {}
+          }}
           deletingSlugs={deleteBusy ? BUSY_SLUGS : NO_SLUGS}
           filterButtonRef={filterButtonRef}
           restoreFocus={() => {}}

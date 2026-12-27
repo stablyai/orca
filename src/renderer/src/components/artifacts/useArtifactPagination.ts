@@ -46,6 +46,7 @@ export function useArtifactPagination(
   nextCursor?: string
   loadArtifacts: () => Promise<void>
   loadMoreArtifacts: () => Promise<void>
+  replaceArtifact: (identity: string, item: ArtifactListItem) => void
   removeArtifact: (identity: string, slug: string) => void
   setError: React.Dispatch<React.SetStateAction<string | null>>
 } {
@@ -174,23 +175,34 @@ export function useArtifactPagination(
     }
   }, [accountIdentity, currentPage?.nextCursor, loading, refreshAuth])
 
-  const removeArtifact = useCallback((identity: string, slug: string): void => {
-    loadSequence.current += 1
-    loadingCursor.current = null
-    setLoading(false)
-    setLoadingMore(false)
-    setArtifactState((current) =>
-      current.identity === identity
-        ? {
-            ...current,
-            page: {
-              ...current.page,
-              artifacts: current.page.artifacts.filter((item) => item.artifact.slug !== slug)
+  const changeArtifact = useCallback(
+    (identity: string, slug: string, replacement?: ArtifactListItem): void => {
+      // Appends keep existing rows by slug. A refresh can overwrite an update, and
+      // either kind of request can bring back a deleted row.
+      if (!replacement || !loadingCursor.current) {
+        loadSequence.current += 1
+        loadingCursor.current = null
+        setLoading(false)
+        setLoadingMore(false)
+      }
+      setArtifactState((current) =>
+        current.identity === identity
+          ? {
+              ...current,
+              page: {
+                ...current.page,
+                artifacts: replacement
+                  ? current.page.artifacts.map((item) =>
+                      item.artifact.slug === slug ? replacement : item
+                    )
+                  : current.page.artifacts.filter((item) => item.artifact.slug !== slug)
+              }
             }
-          }
-        : current
-    )
-  }, [])
+          : current
+      )
+    },
+    []
+  )
 
   return {
     accountIdentity,
@@ -202,7 +214,8 @@ export function useArtifactPagination(
     nextCursor: currentPage?.nextCursor,
     loadArtifacts,
     loadMoreArtifacts,
-    removeArtifact,
+    replaceArtifact: (identity, item) => changeArtifact(identity, item.artifact.slug, item),
+    removeArtifact: changeArtifact,
     setError
   }
 }

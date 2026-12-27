@@ -3,6 +3,16 @@ import { hasFullTrustWindow, windowOfSender } from '../../window/app-window-regi
 
 export type FullTrustRendererSender = Pick<WebContents, 'id' | 'isDestroyed' | 'getType' | 'getURL'>
 
+/** Artifact row actions disclose a local source path and can publish the file. */
+export function assertArtifactUpdateSender(sender: FullTrustRendererSender, method: string): void {
+  if (
+    (method === 'artifacts.resolveUpdateSource' || method === 'artifacts.updateSelected') &&
+    !isFullTrustRendererSender(sender)
+  ) {
+    throw new Error('Artifact updates require an Orca desktop window.')
+  }
+}
+
 /** True for a renderer of any registered full-trust app window (main, workspace, project, tab). */
 export function isFullTrustRendererSender(sender: FullTrustRendererSender): boolean {
   if (sender.isDestroyed() || sender.getType() !== 'window') {

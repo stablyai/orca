@@ -5,6 +5,7 @@ import { afterEach, describe, expect, it } from 'vitest'
 import {
   captureArtifactShareLifecycle,
   clearArtifactShareRecords,
+  findArtifactUpdateSource,
   isArtifactShareLifecycleCurrent,
   saveArtifactShareRecord,
   type ArtifactShareScope
@@ -31,6 +32,37 @@ afterEach(async () => {
 })
 
 describe('artifact share record store', () => {
+  it('resolves only the unique current share in the selected account and organization', async () => {
+    const path = await userDataPath()
+    const profile = 'local-profile'
+    const target = { slug: 'first', shareUrl: 'https://example.invalid/a/first' }
+    const save = (key: string, slug = target.slug) =>
+      saveArtifactShareRecord(
+        profile,
+        path,
+        key,
+        {
+          ...scopeA,
+          ...target,
+          slug,
+          editToken: 'test-only'
+        },
+        () => {}
+      )
+    const lookup = (scope = scopeA, url = target.shareUrl) =>
+      findArtifactUpdateSource(profile, path, scope, { ...target, shareUrl: url })
+    await save('/one/report.html')
+    expect((await lookup())?.path).toBe('/one/report.html')
+    expect(await lookup(scopeA, 'https://example.invalid/a/other')).toBeNull()
+    expect(await lookup({ ...scopeA, cloudOrganizationId: 'other' })).toBeNull()
+    expect(await lookup({ ...scopeA, cloudUserId: 'other' })).toBeNull()
+    await save('/two/report.html')
+    expect(await lookup()).toBeNull()
+    await save('/one/report.html', 'second')
+    expect((await lookup())?.path).toBe('/two/report.html')
+    await save('/two/report.html', 'third')
+    expect(await lookup()).toBeNull()
+  })
   it('refuses to overwrite an unreadable existing record file', async () => {
     const path = await userDataPath()
     clearArtifactShareRecords('local-profile', path)

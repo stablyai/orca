@@ -1,8 +1,10 @@
 import type {
   ArtifactCloudOperation,
+  ArtifactListItem,
   ArtifactListPage,
   ArtifactPublishResult,
-  ArtifactPublishedLink
+  ArtifactPublishedLink,
+  ArtifactUpdateSource
 } from '../../artifacts/artifacts'
 
 export type ArtifactRpcResults = {
@@ -10,4 +12,6 @@ export type ArtifactRpcResults = {
   'artifacts.getPublishedLink': ArtifactCloudOperation<ArtifactPublishedLink | null>
   'artifacts.list': ArtifactCloudOperation<ArtifactListPage>
   'artifacts.publish': ArtifactCloudOperation<ArtifactPublishResult>
+  'artifacts.resolveUpdateSource': ArtifactCloudOperation<ArtifactUpdateSource | null>
+  'artifacts.updateSelected': ArtifactCloudOperation<ArtifactListItem>
 }
