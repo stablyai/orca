@@ -243,7 +243,7 @@ function collectDocumentTexts(doc: GoogleDocument, joinBodyParagraphs: boolean):
             found = undefined
             continue
           }
-          let appended = false
+          let lastRun = ''
           for (const part of element.paragraph.elements ?? []) {
             // An image, footnote or other non-text element breaks an exact text match.
             if (!part.textRun) {
@@ -268,9 +268,9 @@ function collectDocumentTexts(doc: GoogleDocument, joinBodyParagraphs: boolean):
             for (let i = 0; i < content.length; i++) {
               found.at.push((part.startIndex ?? 0) + i)
             }
-            appended = true
+            lastRun = content
           }
-          if (!joinBodyParagraphs || inCell || !appended || !found?.text.endsWith('\n')) {
+          if (!joinBodyParagraphs || inCell || !lastRun.endsWith('\n')) {
             found = undefined
           }
         }
