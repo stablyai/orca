@@ -3,8 +3,8 @@ import type { ParsedTerminalFileLink } from './terminal-links'
 const SUMMARY_PREFIXES = [' rename ', ' copy ']
 const SUMMARY_SIMILARITY = / \(\d+%\)$/
 const STAT_SUFFIX = /^ \| +(?:\d+(?: [+-]*)?|Bin(?: .*)?)$/
-// git diff --numstat uses the same {old => new} field, with counts in front and no stat bar.
-const NUMSTAT_RENAME_PREFIX = /^(-|\d+)\t(-|\d+)\t/
+// Why spaces: git separates `--numstat` fields with tabs, but a terminal only moves the cursor, so its rows hold blanks.
+const NUMSTAT_PREFIX = /^(?:-|\d+)[\t ]+(?:-|\d+)[\t ]+/
 
 // Why: git prints a stat or summary path field as `prefix{old => new}suffix` when both paths share
 // directories (diff.c pprint_rename); the field may contain spaces, so read it by the line's shape.
@@ -17,9 +17,9 @@ function readGitPathField(lineText: string): { start: number; field: string } | 
       ? { start: summaryPrefix.length, field: line.slice(summaryPrefix.length, similarity.index) }
       : null
   }
-  const numstat = NUMSTAT_RENAME_PREFIX.exec(line)
-  if (numstat && line.includes(' => ', numstat[0].length)) {
-    return { start: numstat[0].length, field: line.slice(numstat[0].length) }
+  const numstatPrefix = NUMSTAT_PREFIX.exec(line)?.[0]
+  if (numstatPrefix) {
+    return { start: numstatPrefix.length, field: line.slice(numstatPrefix.length) }
   }
   // Why: the path itself may contain ` | `; the stat counts after the last one never do.
   const bar = line.lastIndexOf(' | ')
