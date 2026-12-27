@@ -9,6 +9,7 @@ import type {
   SkillDiscoverySource,
   SkillSourceKind
 } from '../../../shared/skills/discovery/skills'
+import { claudeSyncedCopyKey, mergeClaudeSyncedCopies } from './claude-synced-skill-copies'
 import { buildSkillDiscoverySources, type SkillScanRoot } from './skill-discovery-sources'
 import { resolveRelocatedHomes } from './skill-relocated-home-roots'
 import {
@@ -100,7 +101,7 @@ function readLastKnownRootScan(key: string): ScannedSkill[] {
   return retained.skills
 }
 
-type ScannedSkill = DiscoveredSkill & { canonicalSkillFilePath: string }
+type ScannedSkill = DiscoveredSkill & { canonicalSkillFilePath: string; syncedCopyKey?: string }
 
 async function scanRoot(
   root: SkillScanRoot,
@@ -127,7 +128,7 @@ async function scanRoot(
         return null
       }
       const sourceKind = sourceKindForSkill(root, skillFilePath, { relative, sep })
-      return {
+      const skill = {
         id: stablePathId(canonicalSkillFilePath),
         name: summary.name ?? basename(directoryPath),
         ...(summary.bundledName ? { bundledName: summary.bundledName } : {}),
@@ -144,6 +145,7 @@ async function scanRoot(
         updatedAt: summary.updatedAt,
         canonicalSkillFilePath
       } satisfies ScannedSkill
+      return { ...skill, syncedCopyKey: claudeSyncedCopyKey(skill, summary.markdown) }
     })
   )
   return skills.filter((skill): skill is ScannedSkill => skill !== null)
@@ -185,11 +187,18 @@ async function scanRootShared(
   }
 }
 
-function mergeScannedSkill(seen: Map<string, DiscoveredSkill>, skill: ScannedSkill): void {
+function mergeScannedSkill(
+  seen: Map<string, DiscoveredSkill>,
+  copyKeyByPath: Map<string, string>,
+  skill: ScannedSkill
+): void {
   // Deduplicate canonical files but retain every contributing root for per-agent visibility.
   const existing = seen.get(skill.canonicalSkillFilePath)
   if (!existing) {
-    const { canonicalSkillFilePath, ...publicSkill } = skill
+    const { canonicalSkillFilePath, syncedCopyKey, ...publicSkill } = skill
+    if (syncedCopyKey) {
+      copyKeyByPath.set(canonicalSkillFilePath, syncedCopyKey)
+    }
     // Cached scan objects are shared; copy their arrays into each caller's result.
     seen.set(canonicalSkillFilePath, {
       ...publicSkill,
@@ -303,6 +312,7 @@ export async function discoverSkills(args: {
     .filter(Boolean)
   const expectedNames = normalizedNames?.length ? new Set(normalizedNames) : undefined
   const seen = new Map<string, DiscoveredSkill>()
+  const copyKeyByPath = new Map<string, string>()
   for (const { value } of scans) {
     for (const skill of value.skills) {
       if (args.sourceKinds?.length && !args.sourceKinds.includes(skill.sourceKind)) {
@@ -315,11 +325,13 @@ export async function discoverSkills(args: {
       ) {
         continue
       }
-      mergeScannedSkill(seen, skill)
+      mergeScannedSkill(seen, copyKeyByPath, skill)
     }
   }
   const skills = sortDiscoveredSkills(
-    (await withoutBundledSkillCompatibilityCopies(Array.from(seen.values()))).map((skill) => ({
+    (
+      await withoutBundledSkillCompatibilityCopies(mergeClaudeSyncedCopies(seen, copyKeyByPath))
+    ).map((skill) => ({
       ...skill,
       name: requestedBundledSkillName(skill.name, args.names)
     }))

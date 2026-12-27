@@ -13,6 +13,7 @@ import {
   applyWslClaudePluginManifestNames,
   discoverClaudePluginSkillSourcesInWsl
 } from './claude-plugin-skill-sources-wsl'
+import { MAX_MARKDOWN_BYTES } from './skill-discovery-summary'
 import type { SkillProviderRootOverrides } from '../providers/skill-provider-destinations'
 import {
   CLAUDE_SYNC_SCRATCH_DIRECTORY_NAMES,
@@ -21,7 +22,6 @@ import {
 import { skillFileMaxDepth } from '../../../shared/skills/discovery/skill-discovery-depth'
 import { bundledSkillNames } from '../../../shared/skills/bundled/bundled-skill-names'
 
-const MAX_MARKDOWN_BYTES = 256 * 1024
 const WSL_SCAN_TIMEOUT_MS = 10_000
 const WSL_SCAN_MAX_OUTPUT_BYTES = 128 * 1024 * 1024
 

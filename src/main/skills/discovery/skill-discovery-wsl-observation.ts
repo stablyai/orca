@@ -13,6 +13,8 @@ import {
   sourceLabelForSkill,
   stablePathId
 } from './skill-discovery-classification'
+import { claudeSyncedCopyKey, mergeClaudeSyncedCopies } from './claude-synced-skill-copies'
+import { MAX_MARKDOWN_BYTES } from './skill-discovery-summary'
 import type { SkillScanRoot } from './skill-discovery-sources'
 import { rootMayContainSourceKind } from './skill-discovery-source-filter'
 import { bundledSkillDiscoveryName } from './bundled-skill-discovery-name'
@@ -22,7 +24,7 @@ import {
 } from '../../../shared/skills/bundled/bundled-skill-names'
 
 export type WslSkillDiscoveryObservation = {
-  rows: { canonicalSkillFilePath: string; skill: DiscoveredSkill }[]
+  rows: { canonicalSkillFilePath: string; skill: DiscoveredSkill; syncedCopyKey?: string }[]
   sources: SkillDiscoverySource[]
   scannedAt: number
 }
@@ -46,7 +48,11 @@ export function readWslSkillDiscoveryObservation(
   // The script sends a linked file's text once; its other rows arrive empty and reuse it.
   const summaries = new Map<
     string,
-    { summary: ReturnType<typeof summarizeSkillMarkdown>; bundledName?: string }
+    {
+      summary: ReturnType<typeof summarizeSkillMarkdown>
+      bundledName?: string
+      markdown: string | null
+    }
   >()
   let index = 0
   while (index < fields.length && fields[index]) {
@@ -70,34 +76,41 @@ export function readWslSkillDiscoveryObservation(
     const encodedMarkdown = readProtocolField(fields, index++)
     let read = encodedMarkdown ? undefined : summaries.get(canonicalSkillFilePath)
     if (!read) {
-      const markdown = Buffer.from(encodedMarkdown, 'base64').toString('utf8')
+      const bytes = Buffer.from(encodedMarkdown, 'base64')
+      const markdown = bytes.toString('utf8')
       const summary = summarizeSkillMarkdown(markdown)
-      read = { summary, bundledName: bundledSkillDiscoveryName(summary.name, markdown) }
+      read = {
+        summary,
+        bundledName: bundledSkillDiscoveryName(summary.name, markdown),
+        markdown: bytes.length < MAX_MARKDOWN_BYTES ? markdown : null
+      }
       summaries.set(canonicalSkillFilePath, read)
     }
-    const { summary, bundledName } = read
+    const { summary, bundledName, markdown } = read
     const directoryPath = pathPosix.dirname(skillFilePath)
     const sourceKind = sourceKindForSkill(root, skillFilePath, pathPosix)
     const directoryName = pathPosix.basename(directoryPath)
+    const skill: DiscoveredSkill = {
+      id: stablePathId(canonicalSkillFilePath),
+      name: summary.name ?? directoryName,
+      ...(bundledName ? { bundledName } : {}),
+      description: summary.description,
+      // Copy shared root tags so later merges cannot mutate sibling skills/sources.
+      providers: [...root.providers],
+      sourceKind,
+      sourceLabel: sourceLabelForSkill(root, sourceKind),
+      ...(root.pluginName ? { pluginName: root.pluginName } : {}),
+      rootPath: root.path,
+      rootPaths: [root.path],
+      directoryPath,
+      skillFilePath,
+      installed: true,
+      updatedAt: Number.isFinite(updatedAtSeconds) ? updatedAtSeconds * 1000 : null
+    }
     rows.push({
       canonicalSkillFilePath,
-      skill: {
-        id: stablePathId(canonicalSkillFilePath),
-        name: summary.name ?? directoryName,
-        ...(bundledName ? { bundledName } : {}),
-        description: summary.description,
-        // Copy shared root tags so later merges cannot mutate sibling skills/sources.
-        providers: [...root.providers],
-        sourceKind,
-        sourceLabel: sourceLabelForSkill(root, sourceKind),
-        ...(root.pluginName ? { pluginName: root.pluginName } : {}),
-        rootPath: root.path,
-        rootPaths: [root.path],
-        directoryPath,
-        skillFilePath,
-        installed: true,
-        updatedAt: Number.isFinite(updatedAtSeconds) ? updatedAtSeconds * 1000 : null
-      }
+      skill,
+      syncedCopyKey: claudeSyncedCopyKey(skill, markdown)
     })
   }
 
@@ -127,7 +140,8 @@ export function projectWslSkillDiscovery(
     .filter(Boolean)
   const expectedNames = normalizedNames?.length ? new Set(normalizedNames) : undefined
   const skillsByCanonicalPath = new Map<string, DiscoveredSkill>()
-  for (const { canonicalSkillFilePath, skill } of observation.rows) {
+  const copyKeyByPath = new Map<string, string>()
+  for (const { canonicalSkillFilePath, skill, syncedCopyKey } of observation.rows) {
     if (sourceKinds?.length && !sourceKinds.includes(skill.sourceKind)) {
       continue
     }
@@ -164,6 +178,9 @@ export function projectWslSkillDiscovery(
       }
       continue
     }
+    if (syncedCopyKey) {
+      copyKeyByPath.set(canonicalSkillFilePath, syncedCopyKey)
+    }
     skillsByCanonicalPath.set(canonicalSkillFilePath, {
       ...skill,
       providers: [...skill.providers],
@@ -172,7 +189,7 @@ export function projectWslSkillDiscovery(
   }
   return {
     skills: sortDiscoveredSkills(
-      [...skillsByCanonicalPath.values()].map((skill) => ({
+      mergeClaudeSyncedCopies(skillsByCanonicalPath, copyKeyByPath).map((skill) => ({
         ...skill,
         name: requestedBundledSkillName(skill.name, names)
       }))

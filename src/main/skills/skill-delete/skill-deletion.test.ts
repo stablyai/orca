@@ -14,6 +14,7 @@ import { basename, join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { SkillDeleteRequest } from '../../../shared/skills/deletion/skill-delete-contract'
 import { deleteSkills } from './skill-deletion'
+import { discoverSkills } from '../discovery/skill-native-discovery'
 
 import {
   nativeSkillInstallFilesystem,
@@ -91,6 +92,38 @@ async function exists(path: string): Promise<boolean> {
 }
 
 describe('deleteSkills', () => {
+  it('lists identical synced copies as one skill and never deletes a differing copy with it', async () => {
+    const home = await mkdtemp(join(tmpdir(), 'orca-skill-delete-service-'))
+    roots.push(home)
+    const synced = join(home, '.claude', 'skills', 'synced')
+    for (const [account, body] of [
+      ['a', 'Same'],
+      ['b', 'Same'],
+      ['c', 'Edited']
+    ]) {
+      await mkdir(join(synced, account, 'pdf'), { recursive: true })
+      await writeFile(join(synced, account, 'pdf', 'SKILL.md'), `---\nname: pdf\n---\n${body}\n`)
+    }
+    const discover = () =>
+      discoverSkills({ homeDir: home, refresh: true, sourceKinds: ['home'], names: ['pdf'] })
+
+    const { skills } = await discover()
+    expect(skills).toHaveLength(2)
+    const copies = skills.flatMap((skill) => skill.copies ?? [])
+    expect(copies.map((copy) => copy.directoryPath).sort()).toEqual([
+      join(synced, 'a', 'pdf'),
+      join(synced, 'b', 'pdf')
+    ])
+
+    await run(home, join(home, 'state'), {
+      operationId: 'op',
+      skills: copies.map((copy) => ({ ...copy, name: 'pdf' }))
+    })
+    expect((await discover()).skills.map((skill) => skill.directoryPath)).toEqual([
+      join(synced, 'c', 'pdf')
+    ])
+  })
+
   it('finishes a delete journal startup kept before reusing its slot', async () => {
     const { home, stateDirectory, canonicalDirectory, file } = await fixture()
     const skillsRoot = join(home, '.agents', 'skills')
