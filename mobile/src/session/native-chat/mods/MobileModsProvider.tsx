@@ -9,6 +9,7 @@ import {
 } from '../../../../../src/shared/agent-session/mod-panes/agent-session-mod-panes'
 import { openModAsks } from '../../../../../src/shared/agent-session/mod-panes/answer-mod-ask'
 import { useWindowDimensions } from 'react-native'
+import { useAppActive } from '../../../hooks/use-now'
 import { useClipboardWriter } from '../../../platform/clipboard/clipboard'
 import { randomV4Uuid } from '../../../platform/random-v4-uuid'
 import { layout } from '../../../theme/mobile-theme'
@@ -220,6 +221,19 @@ export function MobileModsProvider({
       stop()
     }
   }, [source, sites, reader])
+  const appActive = useAppActive()
+  const wasActive = useRef(appActive)
+  // iOS stops a picture's motion in the background and leaves it stopped; a new drawing moves again.
+  useEffect(() => {
+    if (appActive && !wasActive.current) {
+      setRead((current) => ({
+        ...current,
+        mods: { ...current.mods, revisions: bumped(current.mods.revisions, null) }
+      }))
+      sites?.store.invalidate(null)
+    }
+    wasActive.current = appActive
+  }, [appActive, sites])
   const { roster, revisions, placed } = mods
   const panes = useMemo(
     () =>
