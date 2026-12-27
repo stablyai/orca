@@ -26,7 +26,10 @@ export async function pdfText(data: Uint8Array): Promise<{ text: string; pages: 
         const line = content.items
           .map((item) => ('str' in item ? `${item.str}${item.hasEOL ? '\n' : ''}` : ''))
           .join('')
-        const filledIn = filledInText(await page.getAnnotations().catch(() => []))
+        const filledIn = await page
+          .getAnnotations()
+          .then(filledInText)
+          .catch(() => '[What was filled in on this page could not be read]')
         const text = [line.trim(), filledIn].filter(Boolean).join('\n\n')
         pages.push(`--- page ${number} ---\n${text}`)
       } finally {

@@ -2,6 +2,8 @@
 import { z } from 'zod'
 import { lazyZodSchema } from '#shared/schema/lazy-zod-schema'
 
+const UNREADABLE = '(could not be read)'
+
 const AnnotationSchema = lazyZodSchema(() =>
   z.object({
     subtype: z.string(),
@@ -12,8 +14,8 @@ const AnnotationSchema = lazyZodSchema(() =>
     alternativeText: z.string().optional().catch(undefined),
     fieldValue: z
       .union([z.string(), z.array(z.string())])
-      .optional()
-      .catch(undefined),
+      .nullish()
+      .catch(UNREADABLE),
     buttonValue: z.string().optional().catch(undefined),
     checkBox: z.boolean().optional(),
     radioButton: z.boolean().optional(),
@@ -32,6 +34,9 @@ const typed = (text: string): string => text.trim().replace(/\r\n?|\n/g, '\n  ')
 function fieldText(field: Annotation): string {
   const { fieldValue, options } = field
   const values = (Array.isArray(fieldValue) ? fieldValue : [fieldValue ?? '']).filter(Boolean)
+  if (fieldValue === UNREADABLE) {
+    return UNREADABLE
+  }
   if (field.checkBox) {
     return values.length > 0 && values[0] !== 'Off' ? 'checked' : ''
   }
@@ -50,20 +55,22 @@ function fieldText(field: Annotation): string {
 
 /** The page's filled-in form fields and typed notes, one per line; empty when there are none. */
 export function filledInText(annotations: readonly unknown[]): string {
-  const lines = new Set<string>()
-  for (const entry of annotations) {
+  // One field can be drawn twice; two fields with the same label and answer are both kept.
+  const lines = new Map<string, string>()
+  for (const [index, entry] of annotations.entries()) {
     const { data } = AnnotationSchema.safeParse(entry)
     if (!data || data.hidden || data.noView) {
       continue
     }
     if (data.subtype === 'FreeText') {
-      lines.add(typed(data.contentsObj?.str ?? ''))
+      lines.set(`${index}`, typed(data.contentsObj?.str ?? ''))
     } else if (data.subtype === 'Widget') {
       const text = fieldText(data)
       const name = data.alternativeText?.trim() || data.fieldName
-      lines.add(text && name ? `${name}: ${text}` : text)
+      const line = text && name ? `${name}: ${text}` : text
+      lines.set(`${data.fieldName ?? index}\n${line}`, line)
     }
   }
-  lines.delete('')
-  return lines.size > 0 ? `[Filled in on this page]\n${[...lines].join('\n')}` : ''
+  const filled = [...lines.values()].filter(Boolean)
+  return filled.length > 0 ? `[Filled in on this page]\n${filled.join('\n')}` : ''
 }
