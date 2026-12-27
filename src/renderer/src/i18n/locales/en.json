@@ -35737,6 +35737,10 @@
       "unavailable": "No pending decisions available.",
       "activity": "View activity",
       "loadFailed": "Could not load pending decisions."
+    },
+    "offlineSkills": {
+      "inWsl": "Skills not loaded from offline WSL projects: {{projects}}. To use them, copy their skill folders into {{bot}}'s own skills in its settings.",
+      "onDrive": "Skills not loaded from offline projects on a Windows drive: {{projects}}. See each project in the sidebar for how to open it, then start a new chat."
     }
   },
   "plugins": {
