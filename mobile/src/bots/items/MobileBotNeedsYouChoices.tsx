@@ -20,7 +20,7 @@ import type { NeedsYouAnswer } from './needs-you-held-answers'
 export type RowAnswers = { title: string; disabled: boolean; answer: NeedsYouAnswer }
 
 export type Choice = {
-  key?: string
+  key: string
   label: string
   /** What picking it means, in the asker's words. */
   detail?: string
@@ -140,11 +140,11 @@ export function NeedsYouAnswerRows({
     choices.length > 0 ? t('chat.ask.other', 'Other…') : t('bots.needs.answer', 'Answer…')
   return (
     <View style={styles.answers}>
-      {choices.map((choice, index) => {
+      {choices.map((choice) => {
         const { shown, recommended } = nativeChatQuestionOptionLabel(choice.label)
         return (
           <Pressable
-            key={`${choice.key ?? index}:${choice.label}`}
+            key={choice.key}
             onPress={choice.onPress}
             disabled={disabled}
             accessibilityRole="button"
@@ -209,11 +209,11 @@ export function NeedsYouDecisionButtons({
   return (
     <View style={styles.actions}>
       <View style={[styles.buttons, !paired && styles.stacked]}>
-        {ordered.map((choice, index) => {
+        {ordered.map((choice) => {
           const primary = choice.role === 'primary'
           return (
             <Pressable
-              key={`${choice.key ?? index}:${choice.label}`}
+              key={choice.key}
               onPress={choice.onPress}
               hitSlop={BUTTON_HIT_SLOP}
               disabled={disabled}
@@ -258,7 +258,7 @@ export function NeedsYouDecisionButtons({
             align="end"
             groups={[
               more.map((choice) => ({
-                id: choice.key ?? choice.label,
+                id: choice.key,
                 label: choice.label,
                 destructive: choice.destructive,
                 onPress: choice.onPress
