@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import { readRuntimeFileContent } from './runtime-file-read-client'
 import { readFileInChunks } from './runtime-paged-file-read'
 import { streamDownloadedFile } from './runtime-remote-file-download'
@@ -19,9 +19,13 @@ import { getDiskBaselineSignature } from '#shared/file-write/disk-baseline-signa
 import { createCompatibleRuntimeStatusResponse } from '../../rpc/testing/runtime-compatibility-test-fixture'
 import {
   clearRecentRuntimeCompatibilityFailure,
+  clearRuntimeCompatibilityCache,
   markRuntimeEnvironmentCompatible,
   observedRuntimeEnvironmentRuntimeId
 } from '../../rpc/compatibility/runtime-compatibility-cache'
+import { provideFocusedHostEnvironmentId } from '../../rpc/calls/runtime-rpc-background-read'
+import { setRelayedWslHostStatusStore } from '../../hosts/relayed-wsl-hosts/relayed-wsl-host-catalog'
+import { setRelayedWslHosts } from '#shared/remote-runtime/relay/relayed-wsl-hosts'
 import { replaceRuntimeEnvironmentRevisions } from '../../rpc/environment-revisions/runtime-environment-revision'
 import { advanceRuntimeEnvironmentConnectionGeneration } from '@/store/slices/runtime-status/runtime-status-connection-generation'
 
@@ -440,5 +444,76 @@ describe('remote saves larger than one RPC request', () => {
     ).rejects.toThrow('pairing changed')
     expect(observedRuntimeEnvironmentRuntimeId('env-1')).toBeUndefined()
     expect(statusCalls).toBe(4)
+
+    // Gesture captured before await still relists a woken relayed idle host without setting personAsked.
+    const relayedId = 'relayed-wsl:machine-1:Ubuntu'
+    const listRelayedWslHosts = vi.fn().mockResolvedValue([])
+    const activation = { isActive: true }
+    const origNavigator = Object.getOwnPropertyDescriptor(globalThis, 'navigator')
+    const writeFlags: { wake?: boolean; personAsked?: boolean }[] = []
+    try {
+      Object.defineProperty(globalThis, 'navigator', {
+        configurable: true,
+        value: { userActivation: activation }
+      })
+      Object.assign(window.api.runtimeEnvironments, { listRelayedWslHosts })
+      provideFocusedHostEnvironmentId(() => relayedId)
+      setRelayedWslHostStatusStore({
+        statusIds: () => [],
+        answered: () => false,
+        publish: () => {},
+        clear: () => {},
+        machineConnected: () => true
+      })
+      setRelayedWslHosts(
+        [
+          {
+            environmentId: relayedId,
+            pairedEnvironmentId: 'machine-1',
+            pairedName: 'Win',
+            label: 'Ubuntu',
+            distro: 'Ubuntu',
+            relay: 'ready',
+            idle: true
+          }
+        ],
+        ['machine-1']
+      )
+      clearRuntimeCompatibilityCache(relayedId)
+      runtimeEnvironmentTransportCall.mockImplementation(
+        (request: RuntimeRpcRequest & { wake?: boolean; personAsked?: boolean }) => {
+          if (request.method === 'status.get') {
+            activation.isActive = false
+            return Promise.resolve(createCompatibleRuntimeStatusResponse('relayed-r1'))
+          }
+          writeFlags.push({ wake: request.wake, personAsked: request.personAsked })
+          return Promise.resolve(ok({ ok: true }))
+        }
+      )
+      await expect(
+        writeRuntimeFile(
+          {
+            target: { kind: 'environment', environmentId: relayedId },
+            worktreeId: 'wt-1',
+            worktreePath: '/remote/repo'
+          },
+          '/remote/repo/note.txt',
+          'woke',
+          undefined,
+          precondition
+        )
+      ).resolves.toEqual({ ok: true })
+      expect(writeFlags).toEqual([{ wake: true, personAsked: undefined }])
+      expect(listRelayedWslHosts).toHaveBeenCalledTimes(1)
+    } finally {
+      setRelayedWslHosts([], [])
+      setRelayedWslHostStatusStore(null)
+      provideFocusedHostEnvironmentId(() => null)
+      if (origNavigator) {
+        Object.defineProperty(globalThis, 'navigator', origNavigator)
+      } else {
+        Reflect.deleteProperty(globalThis, 'navigator')
+      }
+    }
   })
 })

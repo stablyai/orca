@@ -101,6 +101,8 @@ export async function callRuntimeFileMutationWithCapabilities<TResult>(
     target.environmentId,
     expectedEnvironmentPairingRevision
   )
+  // Captured before any await: a gesture that woke a relayed host may expire before the write runs.
+  const wake = hasRecentUserGestureFor(target.environmentId)
   let retriedChanged = false
   let retriedCapability = false
   for (;;) {
@@ -111,7 +113,7 @@ export async function callRuntimeFileMutationWithCapabilities<TResult>(
         (await ensureRuntimeEnvironmentCompatible(target.environmentId, {
           timeoutMs: 15_000,
           expectedEnvironmentPairingRevision: requestRevision,
-          wake: hasRecentUserGestureFor(target.environmentId)
+          wake
         })) ?? (await getRuntimeFileMutationStatus(target, requestRevision))
       const connectionGeneration = getRuntimeEnvironmentConnectionGeneration(target.environmentId)
       const planned: RuntimeFileMutationPlan<TResult> = !status.capabilities?.includes(
@@ -136,6 +138,8 @@ export async function callRuntimeFileMutationWithCapabilities<TResult>(
         timeoutMs,
         expectedEnvironmentPairingRevision: requestRevision,
         expectedEnvironmentRuntimeId: status.runtimeId,
+        wake,
+        personAsked: false,
         beforeSend: () => {
           if (
             getRuntimeEnvironmentConnectionGeneration(target.environmentId) !== connectionGeneration
