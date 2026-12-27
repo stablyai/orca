@@ -23,7 +23,7 @@ vi.mock('electron', () => ({
 vi.mock('../../wsl/host-lifecycle/wsl-host-service-instance', () => ({
   getWslHostService: () => ({ isConnected: async () => mocks.isConnected })
 }))
-vi.mock('../runtime-environments/requests/runtime-environment-transport-routing', () => ({
+vi.mock('../../runtime/environments/requests/runtime-environment-transport-routing', () => ({
   callRuntimeEnvironment: mocks.call
 }))
 

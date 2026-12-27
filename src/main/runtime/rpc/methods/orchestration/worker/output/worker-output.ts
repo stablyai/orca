@@ -37,7 +37,10 @@ export async function readExactWorkerOutput(args: {
   }
 
   const observedAfter = orchestrationTimestampToMs(args.attachedAt)
-  const session = args.runtime.getExactWorkerProviderSession(args.terminalHandle, observedAfter)
+  const session = args.runtime.parts.workers.getExactWorkerProviderSession(
+    args.terminalHandle,
+    observedAfter
+  )
   if (!session) {
     if (cursor?.source === 'transcript') {
       throw sourceChanged()
@@ -90,7 +93,7 @@ export async function readExactWorkerOutput(args: {
   if (cursor?.source === 'transcript' && cursor.sourceIdentity !== sourceIdentity) {
     throw sourceChanged()
   }
-  const sessionAfterRead = args.runtime.getExactWorkerProviderSession(
+  const sessionAfterRead = args.runtime.parts.workers.getExactWorkerProviderSession(
     args.terminalHandle,
     observedAfter
   )

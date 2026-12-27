@@ -415,16 +415,6 @@
     },
     "threadsSplit": {
       "resize": "İleti dizileri bölümünün yüksekliğini ayarla"
-    },
-    "hoverCard": {
-      "pullRequest": "Pull request {{reference}}",
-      "mergeRequest": "Merge request {{reference}}",
-      "issue": "Sorun {{reference}}",
-      "startedByAutomation": "Bir otomasyon tarafından başlatıldı",
-      "startedBy": "Başlatan: {{name}}",
-      "madeWithCli": "Orca CLI ile oluşturuldu",
-      "stopPort": "Durdur",
-      "stopNamedPort": "Durdur: {{name}}"
     }
   },
   "app": {
@@ -2191,6 +2181,12 @@
       }
     },
     "general": {
+      "ambiguousCharactersTitle": "Belirsiz karakterleri vurgula",
+      "ambiguousCharactersDescription": "Yaygın ASCII karakterlerine benzeyen harfleri, örneğin Türkçedeki noktasız ı harfini, kutu içine alır. Markdown hiçbir zaman kutu içine alınmaz.",
+      "ambiguousCharactersKeywordUnicode": "unicode",
+      "ambiguousCharactersKeywordAmbiguous": "belirsiz",
+      "ambiguousCharactersKeywordConfusable": "karıştırılabilir",
+      "ambiguousCharactersKeywordHighlight": "vurgula",
       "settingsFile": {
         "edit": "Dosyayı düzenle",
         "unreadable": "Orca bu dosyayı okuyamadığı için önceki ayarlarınızı kullanmaya devam ediyor.",
@@ -2474,7 +2470,7 @@
       "fileChangedOnDisk": "{{file}} diskte değişti.",
       "pictureCurrent": "Mevcut görsel",
       "agent": "Ajan",
-      "agentModelDescription": "Bot sohbetleri ve otomasyonlar için geçerlidir. Mevcut Ana sohbetler bir sonraki mesajda güncellenir.",
+      "agentModelDescription": "Bot sohbetleri ve otomasyonlar için geçerlidir. Mevcut Ana sohbetler ve gruplar bir sonraki mesajda güncellenir.",
       "permissions": "İzinler",
       "permissionsDescription": "Yeni sohbetlere ve mevcut Ana sohbetlere uygulanır.",
       "active": "Etkin",
@@ -18225,7 +18221,6 @@
             "agentSessionQueued": "{{value0}} oturumu kuyruğa alındı",
             "sessionHistory": "Ajan Oturum Geçmişi",
             "agents": "Ajanlar",
-            "resumePastSessions": "Geçmiş oturumlara devam et",
             "refreshSessionHistory": "Oturum Geçmişini Yenile",
             "searchSessions": "Oturumlarda ara",
             "clearSearch": "Aramayı temizle",
@@ -18293,11 +18288,6 @@
             "daysAgo": "{{value0}}g önce",
             "monthsAgo": "{{value0}}ay önce",
             "yearsAgo": "{{value0}}y önce",
-            "userRole": "Siz",
-            "agentRole": "Ajan",
-            "toolRole": "Araç",
-            "systemRole": "Sistem",
-            "sessionRole": "Oturum",
             "worktree": "Worktree",
             "prompt": "İstem",
             "firstPrompt": "İlk istem",
@@ -18322,7 +18312,6 @@
           },
           "AiVaultSessionRow": {
             "noPreviewAvailable": "Konuşma önizlemesi yok",
-            "recoverableBadge": "Kaydedilmedi",
             "dragToResume": "Yeni sekmede devam ettirmek için sürükleyin",
             "resumeInNewTab": "Yeni Sekmede Devam Ettir",
             "toggleSessionDetails": "{{value0}} oturum ayrıntıları",
@@ -18333,7 +18322,6 @@
             "revealArtifactsFolder": "Yapıt Klasörünü Göster",
             "copySessionId": "Oturum Kimliğini Kopyala",
             "copyLogPath": "Log Yolunu Kopyala",
-            "messageCount": "{{value0}} mesaj",
             "hideDetails": "Ayrıntıları Gizle",
             "showDetails": "Ayrıntıları Göster",
             "moreSessionActions": "Diğer Oturum İşlemleri",
@@ -18345,8 +18333,6 @@
             "sessionRole": "Oturum",
             "jumpToOriginalPane": "Orijinal Bölmeye Git",
             "jumpToWorktree": "Worktree'ye Git",
-            "subagentCountSingular": "1 alt ajan",
-            "subagentCountPlural": "{{value0}} alt ajan",
             "delete": "Sil",
             "deleteReasonNonLocalHost": "Yalnızca bu cihazdaki oturumlar silinebilir.",
             "deleteReasonHostUpdateRequired": "Oturumlarını buradan silmek için {{value0}} sürümünü güncelleyin.",
@@ -18407,7 +18393,6 @@
           },
           "AiVaultSessionSubagents": {
             "subagentsCount": "Alt ajanlar ({{value0}})",
-            "messageCount": "{{value0}} mesaj",
             "viewLog": "Logu Görüntüle"
           },
           "aiVaultSessionLogOpen": {
@@ -24954,7 +24939,10 @@
           "calendar": {
             "starting_soon": "Toplantı yakında başlıyor"
           },
-          "other": "Olay"
+          "other": "Olay",
+          "lark": {
+            "message": "Mesaj"
+          }
         },
         "afterThirtyDays": "30 gün sonra",
         "cancel": "İptal",
@@ -24976,7 +24964,8 @@
         "until": "{{time}} zamanına kadar",
         "updatedAutomation": "Otomasyon güncellendi",
         "waiting": "Bekliyor",
-        "waitsFor": "Şunu bekler"
+        "waitsFor": "Şunu bekler",
+        "lark": "Feishu / Lark"
       },
       "slackMirror": {
         "ownDm": "{{bot}} ile özel yazışmanıza da gönderilir",
@@ -27847,7 +27836,6 @@
   "sessionSearch": {
     "panel": {
       "loadMore": "Daha fazla eşleşme yükle",
-      "indexedHistory": "Dizinlenmiş geçmiş",
       "hostsSkipped": "Aranmadı: {{value0}}",
       "sortRelevance": "En alakalı",
       "sortNewest": "En yeni",
@@ -27943,6 +27931,8 @@
     }
   },
   "aiVault": {
+    "messageCount_one": "{{count}} mesaj",
+    "messageCount_other": "{{count}} mesaj",
     "antigravityReferenceDescription": "Bu konuşma dökümünü referans alarak yeni bir Antigravity CLI konuşmasında devam eder.",
     "searchHitSourceHost": "{{value0}} üzerinde bulundu",
     "antigravityIdeToCli": "IDE → CLI",
@@ -30594,7 +30584,11 @@
         "slackWorkspace_one": "bir Slack çalışma alanı",
         "slackWorkspace_other": "{{count}} Slack çalışma alanı",
         "linearWorkspace_one": "bir Linear çalışma alanı",
-        "linearWorkspace_other": "{{count}} Linear çalışma alanı"
+        "linearWorkspace_other": "{{count}} Linear çalışma alanı",
+        "larkGroup_one": "bir Feishu / Lark grubu",
+        "larkApp_one": "bir Feishu / Lark uygulaması",
+        "larkGroup_other": "{{count}} Feishu / Lark grubu",
+        "larkApp_other": "{{count}} Feishu / Lark uygulaması"
       },
       "newDraft": "Şu durumda çalışacak bir otomasyon kur: ",
       "addDraft": "“{{name}}” otomasyonunu şu durumda da çalışacak şekilde değiştir: ",
@@ -32505,7 +32499,8 @@
         "linearIssueMoved": "Bir Linear sorunu taşındığında",
         "webhookCall": "Botun webhook’u çağrıldığında",
         "gmailNewEmail": "Yeni bir e-posta geldiğinde",
-        "calendarStartingSoon": "Toplantı başlamadan önce"
+        "calendarStartingSoon": "Toplantı başlamadan önce",
+        "larkMessage": "Bir Feishu / Lark mesajı geldiğinde"
       },
       "google": {
         "minutesBefore": "{{count}} dakika önce",
@@ -33872,6 +33867,7 @@
       "hideBotWorkspaces": "Botların çalışma alanlarını gizle",
       "hideBotWorkspacesAria": "Botun oluşturduğu veya devraldığı çalışma alanlarını projelerinde gösterme; yalnızca botun altında listele",
       "madeBy": "Oluşturan: {{name}}",
+      "botHeader": "Bot",
       "moveToProject": "Projeye taşı",
       "heading": "Çalışma alanları · {{total}}"
     },
@@ -35073,7 +35069,7 @@
       "title": "{{name}}, {{agent}} ajanına geçirilsin mi?",
       "titleWithModel": "{{name}}, {{agent}} · {{model}} modeline geçirilsin mi?",
       "action": "{{agent}} ajanına geç",
-      "body": "Ana sohbet, yeni sohbetler ve otomasyonlar {{agent}} kullanacak. Diğer sohbetler ve Slack yazışmaları değişmeyecek."
+      "body": "Ana sohbet, yeni sohbetler ve otomasyonlar {{agent}} kullanacak. Gruplar da geçiş yapar. Diğer sohbetler ve Slack yazışmaları değişmeyecek."
     },
     "followUpsChangeNotice": {
       "title": "Yeni: botlar mesajları erken okur",

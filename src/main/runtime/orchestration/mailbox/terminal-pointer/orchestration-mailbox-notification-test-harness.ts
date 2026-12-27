@@ -169,7 +169,7 @@ export async function createRuntime(
   const requestRepaint = vi.fn(async (_ptyId: string) => true)
   const size = options.size
   const foregroundProcess = options.foregroundProcess
-  runtime.setOrchestrationDb(db)
+  runtime.parts.crew.setOrchestrationDb(db)
   runtime.setPtyController({
     write,
     writeWithSettlement: settledWriteStub(write),
@@ -189,7 +189,7 @@ export async function createRuntime(
     return { runtime, write, requestRepaint }
   }
   bindPaneFirst(runtime, { worktreeId: WORKTREE_ID, tabId: TAB_ID, leafId: LEAF_ID, ptyId: PTY_ID })
-  runtime.registerPty(
+  runtime.parts.registry.registerPty(
     PTY_ID,
     WORKTREE_ID,
     options.connectionId ?? null,
@@ -303,7 +303,7 @@ export async function driveToLiveIdle(runtime: OrcaRuntimeService): Promise<void
   await runtime.listTerminals()
   runtime.parts.ingestion.onPtyData(PTY_ID, '\x1b]0;Codex done\x07', 1)
   // Await the model's write chain so the chunk is parsed.
-  await runtime.serializeMainTerminalBuffer(PTY_ID)
+  await runtime.parts.screens.serializeMainTerminalBuffer(PTY_ID)
 }
 
 export function pointerCount(write: ReturnType<typeof vi.fn>): number {

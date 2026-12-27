@@ -56,9 +56,12 @@ export function shareListTitle(list: ShareList, t: ReturnType<typeof useMobileTr
 export function shareFlagPage(
   spot: BotShareFlagSpot,
   t: ReturnType<typeof useMobileTranslation>
-): SharePartPage | null {
+): SharePage | null {
   if (!spot.part) {
     return null
+  }
+  if (spot.part === 'note') {
+    return { kind: 'list', list: 'note' }
   }
   return {
     kind: 'part',
