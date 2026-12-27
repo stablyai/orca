@@ -15,12 +15,13 @@ export function StatusBarUsageMenuPanel({
   controller,
   providers,
   resetNow,
+  loading,
   onOpenUsageDetails
 }: {
   controller: StatusBarController
 } & Pick<
   React.ComponentProps<typeof UsageRosterPanel>,
-  'providers' | 'resetNow' | 'onOpenUsageDetails'
+  'providers' | 'resetNow' | 'loading' | 'onOpenUsageDetails'
 >): React.JSX.Element {
   const t = useTranslate()
   const {
@@ -48,6 +49,7 @@ export function StatusBarUsageMenuPanel({
       }
       providers={providers}
       resetNow={resetNow}
+      loading={loading}
       display={usagePercentageDisplay}
       machine={usageMachine}
       isRefreshing={isRefreshing || anyFetching}

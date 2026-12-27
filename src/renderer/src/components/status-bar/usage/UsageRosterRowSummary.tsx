@@ -23,10 +23,15 @@ import { UsageNoteInfo } from './UsageNoteInfo'
 export const USAGE_ROSTER_GRID_CLASS =
   'grid max-h-[min(400px,50vh)] overflow-x-hidden overflow-y-auto scrollbar-sleek grid-cols-[minmax(0,1fr)_max-content_max-content_max-content] gap-x-2 max-[480px]:grid-cols-[minmax(0,1fr)_0px_0px_max-content] *:col-span-full *:grid *:grid-cols-subgrid *:items-center *:gap-x-2 *:px-3.5 *:py-2'
 
+/** A row's limits: its middle columns, or a line under the name in a narrow window. */
+export const ROW_LIMITS_CLASS =
+  'col-span-2 grid grid-cols-subgrid text-xs max-[480px]:col-span-full max-[480px]:grid-cols-[minmax(0,1fr)_max-content] max-[480px]:gap-x-2 max-[480px]:pl-[30px] max-[480px]:**:data-usage-label:mr-auto max-[480px]:**:data-usage-label:text-left'
+
 /** Text that wraps inside the popover instead of widening it. */
 const WRAP_CLASS = 'w-0 min-w-full break-words'
 
-function getRowLimits(p: ProviderRateLimits, t?: Translate): UsageSection[] {
+/** The limits a row draws, at most two. */
+export function getRowLimits(p: ProviderRateLimits, t?: Translate): UsageSection[] {
   // Why 'all': the status bar's own number must be one of the two lines.
   const headline = getUsageHeadlineSection(p, t, 'all')
   return headline ? getHeadlineLimits(p, headline.window, t) : []
@@ -78,12 +83,7 @@ export function UsageRow({
         </span>
         {action}
       </div>
-      <div
-        className={cn(
-          'col-span-2 grid grid-cols-subgrid text-xs max-[480px]:col-span-full max-[480px]:grid-cols-[minmax(0,1fr)_max-content] max-[480px]:gap-x-2 max-[480px]:pl-[30px] max-[480px]:**:data-usage-label:mr-auto max-[480px]:**:data-usage-label:text-left',
-          pulseClass
-        )}
-      >
+      <div className={cn(ROW_LIMITS_CLASS, pulseClass)}>
         {limits.length > 0 ? (
           <UsageListContext value={display}>
             <UsageListTimeContext value={now}>

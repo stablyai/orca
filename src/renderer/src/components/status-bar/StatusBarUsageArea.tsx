@@ -36,6 +36,8 @@ import { UsageUnitLabel, usageChipShowsPercentage } from './usage/usage-unit-lab
 import { sortUsageRosterProviders } from './usage/usage-headline-sections'
 import { useResetExpiryClock } from './usage/useResetCountdownClock'
 import { usageResetTimes } from '../../../../shared/agent-usage/rate-limits/without-reset-windows'
+import { useWaitingUsageRows, withUnreadChipWidths } from './usage/usage-row-shape'
+import { UsageWaitingChip } from './usage/UsageRosterSkeleton'
 import { usageAfterReset } from '../../../../shared/agent-usage/display/usage-after-reset'
 import { getAccountOwnerKey } from './accounts/owner-account-rows'
 import { getUsageOwnerHostScope } from './usage/use-owner-usage-rate-limits'
@@ -169,16 +171,17 @@ function UsageArea({
 }): React.JSX.Element {
   const t = useTranslate()
   const intlLocale = useIntlLocale()
-  const [usageAreaRef, usageWidths] = useUsageRowWidths()
+  const [usageAreaRef, measuredWidths] = useUsageRowWidths()
   const {
+    answeredUsageProviders: readings,
     anyFetching,
     anyVisible,
     hasVisibleUsageMeters,
     isEmptyUsageState,
     isRefreshing,
     remoteOwner,
-    rosterProviders: readings,
     showEmptyUsageCta,
+    usageLoading,
     usageSurface,
     usagePercentageDisplay
   } = view
@@ -196,13 +199,20 @@ function UsageArea({
       percentage: [percentage, percentage, percentage]
     }
   })
+  const waiting = useWaitingUsageRows(rosterProviders, chipFacts, view)
+  const allChips = [...chipFacts, ...waiting.map((row) => row.chip)]
+  const usageWidths = measuredWidths && withUnreadChipWidths(measuredWidths, waiting)
   const usageLayout: UsageRowLayout = usageWidths
-    ? chooseUsageRowLayout(usageWidths, chipFacts)
+    ? chooseUsageRowLayout(usageWidths, allChips)
     : { level: 0, collapsed: [] }
   const usageCompact = USAGE_ROW_LEVELS[usageLayout.level]?.compact ?? false
   const shownProviders = rosterProviders.filter((p) => !usageLayout.collapsed.includes(p.provider))
   const hiddenProviders = rosterProviders.filter((p) => usageLayout.collapsed.includes(p.provider))
-  const showUnitLabel = shownProviders.some((p) => usageChipShowsPercentage(p, 'compact', t))
+  const shownWaiting = waiting.filter((row) => !usageLayout.collapsed.includes(row.provider))
+  const hiddenWaiting = waiting.filter((row) => usageLayout.collapsed.includes(row.provider))
+  const showUnitLabel =
+    shownProviders.some((p) => usageChipShowsPercentage(p, 'compact', t)) ||
+    shownWaiting.some((row) => row.chip.percentage[usageLayout.level])
   // Why: chips show errors as bare alerts, so the menu button carries their messages for keyboard users.
   const alertDescriptionId = useId()
   const alertDescription = rosterProviders
@@ -227,7 +237,7 @@ function UsageArea({
       data-usage-area=""
       className={cn(
         'relative flex flex-1 items-center overflow-clip [overflow-clip-margin:3px] text-[11px]',
-        hasVisibleUsageMeters ? 'min-w-16' : 'min-w-0'
+        usageSurface === 'menu' ? 'min-w-16' : 'min-w-0'
       )}
     >
       <div
@@ -278,7 +288,7 @@ function UsageArea({
                     </span>
                   ) : null}
                   {/* A picked machine with no usage still needs something to click. */}
-                  {rosterProviders.length === 0 ? (
+                  {allChips.length === 0 ? (
                     <span className="text-muted-foreground" title={remoteOwner?.label}>
                       {t('auto.components.status.bar.UsageRosterPanel.title', 'Usage')}
                     </span>
@@ -293,10 +303,19 @@ function UsageArea({
                       hostLabel={remoteOwner?.label}
                     />
                   ))}
-                  {hiddenProviders.length > 0 ? (
+                  {shownWaiting.map((row) => (
+                    <UsageWaitingChip
+                      key={row.provider}
+                      shape={row}
+                      width={usageWidths?.chips[row.provider]?.[usageLayout.level]}
+                      compactBar={usageCompact}
+                    />
+                  ))}
+                  {usageLayout.collapsed.length > 0 ? (
                     <UsageOverflowChip
                       hidden={hiddenProviders}
-                      providerCount={rosterProviders.length}
+                      waitingNames={hiddenWaiting.map((row) => row.name)}
+                      providerCount={allChips.length}
                       display={usagePercentageDisplay}
                       hostLabel={remoteOwner?.label}
                     />
@@ -364,6 +383,7 @@ function UsageArea({
                       providers={rosterProviders}
                       resetNow={now}
                       onOpenUsageDetails={onOpenDetails}
+                      loading={{ isLoading: usageLoading, waiting }}
                     />
                   ) : null}
                 </RecoverableRenderErrorBoundary>
@@ -399,7 +419,7 @@ function UsageArea({
       {!menu ? (
         <UsagePreviewDescription view={view} items={rosterProviders} mode="compact" now={now} />
       ) : null}
-      {hasVisibleUsageMeters ? (
+      {allChips.length > 0 ? (
         // Why: every chip in every form, never shown and never changed by the layout choice.
         <div
           aria-hidden="true"
@@ -431,7 +451,7 @@ function UsageArea({
           <span data-measure-more="" className="inline-flex">
             <UsageOverflowChip
               hidden={[]}
-              providerCount={rosterProviders.length}
+              providerCount={allChips.length}
               display={usagePercentageDisplay}
             />
           </span>

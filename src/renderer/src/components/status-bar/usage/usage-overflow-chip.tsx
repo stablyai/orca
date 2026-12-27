@@ -9,22 +9,26 @@ import { UsageReadingTooltip } from './UsageReadingTooltip'
 /** Stands in for the chips a narrow bar leaves out; its tooltip names them and the popover lists them. */
 export function UsageOverflowChip({
   hidden,
+  waitingNames,
   providerCount,
   display,
   hostLabel
 }: {
   hidden: readonly ProviderRateLimits[]
+  /** Left-out agents whose machine has not answered. */
+  waitingNames?: readonly string[]
   providerCount: number
   display: UsagePercentageDisplay
   hostLabel?: string
 }): React.JSX.Element {
   const t = useTranslate()
   const read = (): string => {
-    const names = hidden
-      .map((p) =>
+    const names = [
+      ...hidden.map((p) =>
         formatUsageChipTitle(p, getStatusBarUsageSections(p, 'compact', t)[0], display, t)
-      )
-      .join(', ')
+      ),
+      ...(waitingNames ?? [])
+    ].join(', ')
     return [
       t('auto.components.status.bar.StatusBar.hiddenUsageProviders', 'Also: {{value0}}', {
         value0: names
@@ -40,9 +44,15 @@ export function UsageOverflowChip({
       <span aria-hidden="true" className="invisible col-start-1 row-start-1">
         +{providerCount}
       </span>
-      <span className="col-start-1 row-start-1">+{Math.max(1, hidden.length)}</span>
+      <span className="col-start-1 row-start-1">
+        +{Math.max(1, hidden.length + (waitingNames?.length ?? 0))}
+      </span>
     </span>
   )
   // Why: the off-layout copy that reserves this chip's width hides nothing.
-  return hidden.length > 0 ? <UsageReadingTooltip read={read}>{chip}</UsageReadingTooltip> : chip
+  return hidden.length > 0 || waitingNames?.length ? (
+    <UsageReadingTooltip read={read}>{chip}</UsageReadingTooltip>
+  ) : (
+    chip
+  )
 }

@@ -3,6 +3,7 @@ import { ChevronRight } from 'lucide-react'
 import { DropdownMenuItem } from '@/components/ui/dropdown-menu'
 import { DropdownMenuLateItemsFocus } from '@/components/ui/dropdown-menu-late-items-focus'
 import { useTranslate } from '@/i18n/use-translate'
+import { cn } from '@/lib/class-names'
 import type { ProviderRateLimits } from '../../../../../shared/agent-usage/rate-limits/rate-limit-types'
 import type { UsagePercentageDisplay } from '../../../../../shared/agent-usage/display/usage-percentage-display'
 import { UsageProviderRefreshContext } from './UsageRefreshButton'
@@ -13,8 +14,11 @@ import type { UsageMachineView } from './use-usage-host-options'
 import { UsageMachineSwitcher } from './UsageMachineSwitcher'
 import { useResetCountdownClock } from './useResetCountdownClock'
 import { USAGE_ROSTER_GRID_CLASS, UsageRow, getRowResets } from './UsageRosterRowSummary'
+import { UsageRosterRest } from './UsageRosterSkeleton'
+import { useUsageRosterSwitch, type UsageRosterLoading } from './use-usage-roster-switch'
 
 type ProviderId = ProviderRateLimits['provider']
+const NOT_LOADING: UsageRosterLoading = { isLoading: false, waiting: [] }
 
 /** Render one usage row per provider; hosts can wrap rows with account controls or detail menus. */
 export function UsageRosterPanel({
@@ -32,6 +36,7 @@ export function UsageRosterPanel({
   onOpenUsageDetails,
   actionsAvailable = true,
   machine,
+  loading = NOT_LOADING,
   renderRow
 }: {
   /** As drawn: already sorted, and each limit at 0% once its reset passed. */
@@ -40,6 +45,7 @@ export function UsageRosterPanel({
   resetNow: number
   display: UsagePercentageDisplay
   machine?: UsageMachineView
+  loading?: UsageRosterLoading
   isRefreshing: boolean
   onRefresh: () => void
   isProviderRefreshing?: (provider: ProviderId) => boolean
@@ -79,6 +85,12 @@ export function UsageRosterPanel({
     [actionsAvailable, onRefreshProvider, isProviderRefreshing]
   )
 
+  const { bodyRef, beforeChange, waitingRows } = useUsageRosterSwitch({
+    loading,
+    order: providers.map((p) => p.provider),
+    machineKey: `${machine?.pickedHostId}|${machine?.shownHostId}`
+  })
+
   const showMachineSwitcher =
     machine !== undefined && (machine.hasOtherMachines || machine.pickedHostId !== null)
 
@@ -91,7 +103,7 @@ export function UsageRosterPanel({
             {t('auto.components.status.bar.UsageRosterPanel.title', 'Usage')}
           </span>
           {showMachineSwitcher && machine ? (
-            <UsageMachineSwitcher machine={machine} />
+            <UsageMachineSwitcher machine={machine} onBeforeChange={beforeChange} />
           ) : (
             <span className="truncate text-[11px]">
               · {t('auto.components.status.bar.UsageRosterPanel.allAgents', 'all agents')}
@@ -108,7 +120,18 @@ export function UsageRosterPanel({
         </div>
       </div>
       <div className="border-t border-border/70" />
-      <div className={USAGE_ROSTER_GRID_CLASS}>
+      {/* Outside the busy body, which may hold back what it contains. */}
+      <span role="status" className="sr-only">
+        {loading.isLoading
+          ? t('auto.components.status.bar.UsageRosterPanel.loadingUsage', 'Loading usage…')
+          : null}
+      </span>
+      <div
+        ref={bodyRef}
+        data-usage-roster-body=""
+        aria-busy={loading.isLoading}
+        className={cn(USAGE_ROSTER_GRID_CLASS, 'content-start [interpolate-size:allow-keywords]')}
+      >
         {providers.map((p) => {
           const hasAnyWindow = hasUsageData(p)
           const state = getUsageRosterRowState(p, hasAnyWindow, t, 'verbose')
@@ -159,6 +182,11 @@ export function UsageRosterPanel({
             </DropdownMenuItem>
           )
         })}
+        <UsageRosterRest
+          isLoading={loading.isLoading}
+          isEmpty={providers.length === 0}
+          rows={waitingRows}
+        />
       </div>
       <div className="border-t border-border/70" />
       <DropdownMenuItem
