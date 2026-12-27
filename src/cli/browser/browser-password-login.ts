@@ -75,10 +75,7 @@ export const BROWSER_PASSWORD_LOGIN_HANDLERS: Record<string, CommandHandler> = {
   'browser logins': async (context) => {
     assertDesktopRuntime(context)
     const target = await pageTarget(context)
-    const result = await context.client.call<BrowserPasswordAgentLoginsResult>(
-      'browser.passwordLogins',
-      target
-    )
+    const result = await context.client.call('browser.passwordLogins', target)
     printResult(result, context.json, formatLogins)
   },
   'browser login': async (context) => {
@@ -91,7 +88,7 @@ export const BROWSER_PASSWORD_LOGIN_HANDLERS: Record<string, CommandHandler> = {
     const target = await pageTarget(context)
     // A bot run's token lets Orca know which bot asks, for a login that allows that bot.
     const botToken = readInjectedBotToken()
-    const result = await context.client.call<BrowserPasswordAgentLoginResult>(
+    const result = await context.client.call(
       'browser.passwordLogin',
       {
         ...target,

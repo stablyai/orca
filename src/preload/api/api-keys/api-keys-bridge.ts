@@ -3,7 +3,7 @@ import type { ApiKeysApi } from './api-keys-api'
 
 export const apiKeysApi: ApiKeysApi = {
   getStatus: () => ipcRenderer.invoke('apiKeys:getStatus'),
-  list: () => ipcRenderer.invoke('apiKeys:list'),
+  list: () => ipcRenderer.invoke('apiKeys:listForSettings'),
   add: (args) => ipcRenderer.invoke('apiKeys:add', args),
   update: (args) => ipcRenderer.invoke('apiKeys:update', args),
   delete: (args) => ipcRenderer.invoke('apiKeys:delete', args),
