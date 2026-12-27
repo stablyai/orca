@@ -49,8 +49,10 @@ export type MobileNativeChatListHandle = {
   easeToEnd?: () => void
   /** Lists that pin a sent message to the top note which row is newest before the send. */
   expectSentRow?: () => void
-  /** Stop looking for a sent row after a failure or a send that keeps the reading position. */
+  /** Stop looking for a sent row after a failure. */
   forgetSentRow?: () => void
+  /** Cancel a pending pin or stop its glide at the current reading position. */
+  keepPlaceOnSend?: () => void
 }
 
 export type MobileNativeChatTailFollow = {

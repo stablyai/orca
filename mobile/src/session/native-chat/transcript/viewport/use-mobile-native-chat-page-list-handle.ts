@@ -24,6 +24,8 @@ export function useMobileNativeChatPageListHandle<
     scroller: () => S | null
     write: (s: S, to: number) => void
     sendPin: MobileNativeChatSendPin<S>
+    notePlace: (s: S) => void
+    onEndDistance: (fromEnd: number, byReader: boolean) => void
     latest: RefObject<MobileNativeChatCommittedWindow>
     setDrawn: Dispatch<SetStateAction<MobileNativeChatDrawn>>
     touching: RefObject<boolean>
@@ -31,7 +33,18 @@ export function useMobileNativeChatPageListHandle<
     unhold: () => void
   }
 ): void {
-  const { scroller, write, sendPin, latest, setDrawn, touching, isFollowing, unhold } = args
+  const {
+    scroller,
+    write,
+    sendPin,
+    notePlace,
+    onEndDistance,
+    latest,
+    setDrawn,
+    touching,
+    isFollowing,
+    unhold
+  } = args
   useImperativeHandle(ref, () => {
     const toEnd = (eased: boolean) => {
       sendPin.interrupt()
@@ -56,6 +69,16 @@ export function useMobileNativeChatPageListHandle<
       easeToEnd: () => toEnd(true),
       expectSentRow: () => sendPin.expect(),
       forgetSentRow: () => sendPin.forget(),
+      keepPlaceOnSend: () => {
+        sendPin.forget()
+        if (sendPin.interrupt()) {
+          const s = scroller()
+          if (s) {
+            onEndDistance(Math.max(0, -s.scrollTop), false)
+            notePlace(s)
+          }
+        }
+      },
       scrollToOffset: ({ offset }) => {
         const s = scroller()
         if (s) {
@@ -63,5 +86,16 @@ export function useMobileNativeChatPageListHandle<
         }
       }
     }
-  }, [isFollowing, latest, scroller, sendPin, setDrawn, touching, unhold, write])
+  }, [
+    isFollowing,
+    latest,
+    notePlace,
+    onEndDistance,
+    scroller,
+    sendPin,
+    setDrawn,
+    touching,
+    unhold,
+    write
+  ])
 }

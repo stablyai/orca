@@ -17,30 +17,27 @@ export function useMobileNativeChatSendWithPin(args: {
   chatChanged: () => void
 } {
   const { listRef, pinned, jumpToTail, shouldKeepPlace } = args
-  // Ignore completions from a previous chat or before the reader chose to stay put.
+  // Suppress jumps from a previous chat or before the reader chose to stay put.
   const [sends] = useState(() => ({ latest: 0, pinned: 0, ignoreThrough: 0 }))
   const sendWithPin = useCallback(
     async (send: () => Promise<boolean>) => {
       if (shouldKeepPlace()) {
         // An earlier queued send may still be waiting for a row or an acknowledgement.
         sends.ignoreThrough = sends.latest
-        listRef.current?.forgetSentRow?.()
+        listRef.current?.keepPlaceOnSend?.()
         return send()
       }
       const mine = (sends.latest += 1)
       listRef.current?.expectSentRow?.()
       const sent = await send()
-      if (mine <= sends.ignoreThrough) {
-        return sent
-      }
       if (sent) {
         // Not pinned, as when sent mid-reply without a row: it lands below the fold.
-        if (sends.pinned < mine) {
+        if (mine > sends.ignoreThrough && sends.pinned < mine) {
           jumpToTail()
         }
         return true
       }
-      if (sends.latest === mine) {
+      if (mine > sends.ignoreThrough && sends.latest === mine) {
         listRef.current?.forgetSentRow?.()
       }
       // Its echo was pinned already; no turn will come to release it.
@@ -56,6 +53,7 @@ export function useMobileNativeChatSendWithPin(args: {
   }, [sends])
   const chatChanged = useCallback(() => {
     sends.ignoreThrough = sends.latest
+    sends.pinned = 0
   }, [sends])
   return { sendWithPin, notePinned, chatChanged }
 }

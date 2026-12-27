@@ -252,6 +252,8 @@ export function MobileNativeChatPageList({
     scroller,
     write,
     sendPin,
+    notePlace,
+    onEndDistance,
     latest,
     setDrawn,
     touching,
