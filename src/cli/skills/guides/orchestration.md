@@ -53,10 +53,10 @@ For one Task's latest Dispatch, run
 every Task's ID and status in a Run, including undispatched ones, run
 `ORCA orchestration task-list --environment local --run <run_id>`.
 
-`<agent>` is an Orca agent id: one the user named, else the agent you are
-running as when the worker shares your execution host. Otherwise, such as a
-different SSH/WSL host or `--on`, ask the user. `worker-start` does not check
-that the CLI is installed; a missing one fails as an `agent_readiness` timeout.
+`<agent>` is the agent the user named, otherwise the one marked `default: true`
+by `ORCA agent installed --json`. Use `--worktree <selector>` for the target
+workspace and `--environment <server>` when checking a paired server. Ask if
+there is no installed default.
 
 - Start independent workers at the same time, up to about 4 at once, and
   start the rest as those return. Separate tool calls often run one after

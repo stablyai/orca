@@ -15,7 +15,16 @@ description: >-
 
 # Orca CLI
 
-`ORCA` is the executable your skill file told you to pick. Use it when Orca's own state matters; otherwise use plain shell tools. Add `--json` to commands, but not to `skills get`. For other flags run `ORCA <command> --help`, one command at a time; plain `ORCA --help` is very long. When a job matches a page in the list at the end, open it first.
+`ORCA` is the executable your skill file told you to pick. Use plain text for a quick look. Use `--json` for exact fields and filter it before printing, for example with `jq` or inside a script. Read `skills get` as text. For flags, run `ORCA <command> --help`; for workflows, open the matching reference below.
+
+| To find                             | Run                                                        |
+| ----------------------------------- | ---------------------------------------------------------- |
+| A bot's workers                     | `ORCA bot work list --bot <name>`                          |
+| Items waiting for the owner         | `ORCA bot item list --bot <name> --status needs-you`       |
+| One item or its new events          | `ORCA bot item show <n>` or add `--after <eventId>`        |
+| A workspace by name                 | `ORCA worktree show --worktree name:<name>`                |
+| A workspace linked to a PR or issue | `ORCA reference find <url>`                                |
+| A worker's recent output            | `ORCA orchestration worker-read --dispatch <id> --limit 3` |
 
 ## Hand off work
 
@@ -31,7 +40,7 @@ The first makes a new worktree, the second starts an agent in one that exists, t
 
 - Leave out `--base-branch` unless the user asks for stacked work, "branch from current" or a named base. Put branch context in the prompt.
 - Add `--model <id>` and `--effort <level>` only when the user named them; `--effort` needs `--model`.
-- When the user names no agent, use the one with `default: true` in `ORCA agent installed --json`. Add `--worktree <selector>` to `agent installed` to check where that workspace runs agents.
+- Use the agent the user named, otherwise the one marked `default: true` by `ORCA agent installed --json`. Add `--worktree <selector>` for the target workspace; ask if it lists no default.
 - The user's setting decides between a chat and a terminal. Pass `--surface chat|terminal` only when the user asked for one. `terminal create` is for shells, not agents.
 - Read `result.launch`: `outcome.kind` (`structured` is a chat, or `terminal`), `outcome.handle` (the agent's one handle), `receipt.detail` (why) and `prompt.outcome`. An older host gives only `result.agentTerminalHandle`: report it, say the prompt is unconfirmed, and do not launch again.
 - You are done when the prompt was delivered (`prompt.outcome` is `journaled` or `handed-to-terminal`, or `send` returned a message ID) and you have reported the worktree id and the handle. Do not wait for the other agent. Never use `task-create`, `dispatch --inject` or `check --wait` for a handoff.
@@ -50,7 +59,7 @@ ORCA agent read <orca_session_id:id> --json
 
 - Address a terminal agent by its handle (`launch.outcome.handle` or `terminal list`) and a chat by `orca_session_id:<id>`. A message to `dispatch:<id>`, even a `status`, can start a finished worker again. `$ORCA_TERMINAL_HANDLE` is your own terminal; never send to it.
 - Set `--type`: `question` when you want an answer, `dispatch` to give a task, `merge_ready`, or `handoff`. Without it the mail is a `status`, which asks for no answer.
-- Single-quote every text value (`--subject`, `--body`, `--prompt`, `--text`, `--command`, `--comment`), or the shell may run words in backticks. Keep subjects simple. Write an apostrophe as `'\''` in Bash, zsh or fish (in fish, double backslashes first), and double it in PowerShell, curly ones too. cmd.exe needs double quotes. For a message of several lines, or in PowerShell and cmd.exe with embedded quotes, a trailing backslash, `%` or `!`, write the message to a file with your file tool and pass `--body-file <path>`. `--prompt` has no file form: put such a brief in a file the new agent can read and name its path in the prompt. Never use heredocs (`<<`) or here-strings; they can hang the shell. On Windows send with `orca` or `orca.exe`, not `orca.cmd`.
+- Single-quote text flags in Bash, zsh and fish; double apostrophes first in fish and PowerShell. Use `--body-file` for multiline mail or Windows values with tricky quoting. For multiline prompts, point the agent to a brief file. See `orchestration` for shell-specific quoting.
 - If a send, reply or start fails, do only what the CLI prints, and leave the body file unchanged. Never retry on your own or with a new ID.
 - A receipt means the mail was stored, not read. For a terminal, the warning that it is "a live terminal-only mailbox" is expected: you need no Task or Run.
 - A reply comes to your own inbox, also from a paired server. Orca wakes you with it, or with a note naming the `check` command to run. To wait in this turn, run `ORCA orchestration check --wait --timeout-ms 60000 --json`. A timeout means no answer yet; do not send again. Never run another agent's `check`.

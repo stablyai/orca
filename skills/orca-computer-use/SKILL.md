@@ -46,8 +46,9 @@ ORCA skills get computer-use
 
 Run `skills get` as shown, without `--json`: `--json` packs the guide into one escaped line.
 If your tool cuts the middle out of the guide, read only the missing line range rather than
-loading the whole guide again. Prefer `--json` for other commands. Use the selected
-executable's `--help` for commands or flags the guide does not cover. A
+loading the whole guide again. For other commands, use plain text for a quick look; use
+`--json` for exact fields and filter it before printing. Use the selected executable's
+`--help` for commands or flags the guide does not cover. A
 `runtime_unavailable` error is usually transient while Orca is busy or restarting: wait a
 few seconds and retry the command. Before retrying a command that changes something, check
 whether it already took effect, and reuse any request ID the error names. `ORCA open` can
