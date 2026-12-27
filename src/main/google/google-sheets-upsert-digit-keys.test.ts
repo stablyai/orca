@@ -9,7 +9,7 @@ const WriteSchema = z.object({
   values: Rows.optional()
 })
 
-/** A tab that stores cells as Sheets documents: typed digits become numbers, `'` keeps text, null is skipped. */
+/** A tab that stores cells as Sheets documents: typed numbers lose their spelling, `'` keeps text, null is skipped. */
 function sheetApi(rows: string[][]): GoogleApi {
   const typed = (cell: Cell, stored = ''): string => {
     if (cell === null) {
@@ -19,7 +19,9 @@ function sheetApi(rows: string[][]): GoogleApi {
     if (text.startsWith("'")) {
       return text.slice(1)
     }
-    return /^\d+$/.test(text) ? String(Number(Number(text).toPrecision(15))) : text
+    return /^[+-]?\d+(?:\.\d+)?(?:e\d+)?$/.test(text)
+      ? String(Number(Number(text).toPrecision(15)))
+      : text
   }
   const parsed = <T>(value: T | null): T => {
     if (value === null) {
@@ -52,8 +54,8 @@ function sheetApi(rows: string[][]): GoogleApi {
   }
 }
 
-it.each(['007', '1234567890123456789', 1234567890123456])(
-  'updates one row on every run for the digit key %s instead of adding duplicates',
+it.each(['007', '1234567890123456789', 1234567890123456, '1.10', '+15551234567', '12345e7'])(
+  'updates one row on every run for the number-like key %s instead of adding duplicates',
   async (key) => {
     const rows = [['ID', 'Hours']]
     const api = sheetApi(rows)
