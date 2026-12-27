@@ -77,6 +77,15 @@ export function focusTerminalTabSurface(
       }
       const escapedTabId = cssAttributeString(tabId)
       const tabElement = document.querySelector(`[data-terminal-tab-id="${escapedTabId}"]`)
+      const focused = document.activeElement
+      if (
+        focusedWhileInert !== undefined &&
+        focused !== focusedWhileInert &&
+        focused !== document.body
+      ) {
+        // The user chose another field while the pane was starting.
+        return
+      }
       if (tabElement?.getAttribute('data-terminal-chat-view') === 'true') {
         // The chat over this terminal takes the focus in its composer instead.
         if (!options.onlyIfFocusUnclaimed || document.activeElement === document.body) {
@@ -96,18 +105,13 @@ export function focusTerminalTabSurface(
       const scoped =
         (!leafId ? document.querySelector<HTMLElement>(`${scopedSelector}:focus`) : null) ??
         document.querySelector<HTMLElement>(scopedSelector)
-      if (focusedWhileInert !== undefined) {
-        const focused = document.activeElement
-        const userMovedOn = focused !== focusedWhileInert && focused !== document.body
-        if (!scoped || userMovedOn) {
-          // While the pane was starting, its tab closed or the user chose another field.
-          return
-        }
+      if (focusedWhileInert !== undefined && !scoped) {
+        // Its tab closed while the pane was starting.
+        return
       }
       if (scoped) {
         // A fresh pane is inert until its terminal is ready, and at 120 Hz two frames can be too early.
         if (inertPaneFramesLeft > 0 && scoped.closest('.terminal-pane-root[inert]')) {
-          const focused = document.activeElement
           // Only a text field counts as the user moving on: a closing menu also moves the focus.
           if (focused !== focusedAtRequest && shouldPreserveEditableFocus(focused)) {
             return
