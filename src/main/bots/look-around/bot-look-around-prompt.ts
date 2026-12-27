@@ -61,36 +61,27 @@ export function lookAroundIdleItemFacts(items: readonly BotIdleItem[], agent?: B
 /** How every look's prompt opens; older looks are known by it. */
 export const LOOK_AROUND_PROMPT_OPENING = 'Look around: find what is waiting on your owner'
 
-/** Codex's Linux read-only sandbox also blocks the Orca CLI from reaching the runtime. */
-export function lookAroundSandboxEscalationRule(
-  platform: NodeJS.Platform,
-  cli: string,
-  laterCommand: string
-): string | undefined {
-  if (platform === 'win32') {
-    return windowsSandboxCliEscalationRule(cli, laterCommand)
-  }
-  if (platform === 'linux') {
-    return `On Linux, if a sandboxed shell reports that \`${cli}\` was denied permission to connect to Orca (EPERM) or to read Orca runtime metadata, the sandbox cannot reach Orca: re-run that command, and later \`${cli}\` commands including ${laterCommand}, with escalated permissions.`
-  }
-  return undefined
+/** Codex's POSIX sandbox blocks the CLI's connection to Orca. */
+function posixCodexSandboxEscalationRule(cli: string): string {
+  return `If a sandboxed \`${cli}\` command is blocked from connecting to Orca or reading Orca runtime metadata (EPERM or EACCES), the sandbox cannot reach Orca: re-run that command, and later \`${cli}\` commands including \`${cli} bot suggest\`, with escalated permissions.`
 }
 
 export function lookAroundPrompt(input: {
+  agent?: BotAgent
   focus: string
   history: ReturnType<typeof lookHistory>
   cliCommand?: string
   /** The run's own tool for saving a suggestion, when its agent gets one. */
   suggestTool?: string
-  platform?: NodeJS.Platform
 }): string {
   const cli = input.cliCommand ?? BOT_ORCA_CLI
   const suggestCommand = `\`${cli} bot suggest --title '...' --why '...' --ask '...' [--link <url>]\``
-  const sandboxRule = lookAroundSandboxEscalationRule(
-    input.platform ?? process.platform,
-    cli,
-    `\`${cli} bot suggest\``
-  )
+  const sandboxRule =
+    process.platform === 'win32'
+      ? windowsSandboxCliEscalationRule(cli, `\`${cli} bot suggest\``)
+      : input.agent === 'codex'
+        ? posixCodexSandboxEscalationRule(cli)
+        : null
   return [
     `${LOOK_AROUND_PROMPT_OPENING} and suggest up to ${SUGGESTION_LIMITS.perRun} next steps for their Suggestions list.`,
     '',
