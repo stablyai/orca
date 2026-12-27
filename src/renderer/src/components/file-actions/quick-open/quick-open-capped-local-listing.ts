@@ -93,12 +93,16 @@ export function useCappedListingHostSearch({
   excludePaths: string[]
 }): CappedListingHostSearch {
   const [answer, setAnswer] = useState({
+    searchId: 0,
     listingKey: '',
-    query: '',
     files: NO_MATCHES,
     truncated: false,
     failed: false
   })
+  const [search, setSearch] = useState({ id: 1, listingKey, query })
+  if (search.listingKey !== listingKey || search.query !== query) {
+    setSearch({ id: search.id + 1, listingKey, query })
+  }
 
   useEffect(() => {
     if (!query) {
@@ -115,7 +119,7 @@ export function useCappedListingHostSearch({
     }
     const settle = (result: { files: string[]; truncated: boolean; failed: boolean }): void => {
       if (!controller.signal.aborted) {
-        setAnswer({ listingKey, query, ...result })
+        setAnswer({ searchId: search.id, listingKey, ...result })
       }
     }
     const request = debounceRuntimeFileRequest(120, controller.signal, () =>
@@ -140,6 +144,7 @@ export function useCappedListingHostSearch({
       cancelRuntimeFileList(context, requestToken)
     }
   }, [
+    search.id,
     query,
     listingKey,
     worktreeId,
@@ -155,7 +160,7 @@ export function useCappedListingHostSearch({
     return { matches: NO_MATCHES, pending: false }
   }
   const sameListing = answer.listingKey === listingKey
-  const settled = sameListing && answer.query === query
+  const settled = sameListing && answer.searchId === search.id
   return {
     // The previous query's matches still exist, so they stay rankable until this query's arrive.
     matches: sameListing ? answer.files : NO_MATCHES,

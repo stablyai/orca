@@ -279,4 +279,21 @@ it('filters a complete remote list locally, still asks the host when cut by byte
   expect(bothFail.result.current.hostSearch?.matches).toEqual([])
   expect(bothFail.result.current.hostSearch?.pending).toBe(false)
   expect(bothFail.result.current.truncated).toBe(false)
+
+  // Clearing and retyping the same query starts a fresh pending search without the old failure.
+  bothFail.rerender({ query: '' })
+  searchError = null
+  bothFail.rerender({ query: 'bet' })
+  expect(bothFail.result.current.hostSearch?.pending).toBe(true)
+  expect(bothFail.result.current.hostSearch?.failed).toBeUndefined()
+  expect(bothFail.result.current.loadError).toBeNull()
+
+  await act(async () => {
+    await vi.advanceTimersByTimeAsync(200)
+  })
+  expect(searchQueries).toEqual(['bet', 'bet'])
+  expect(bothFail.result.current.hostSearch?.pending).toBe(false)
+  expect(bothFail.result.current.hostSearch?.failed).toBe(false)
+  expect(bothFail.result.current.hostSearch?.matches).toEqual(['src/beta.ts'])
+  expect(bothFail.result.current.loadError).toBeNull()
 })

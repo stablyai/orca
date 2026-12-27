@@ -61,6 +61,16 @@ type RuntimeFileListing = {
 
 const NO_LISTING: RuntimeFileListing = { requestKey: '', files: [], truncated: false }
 
+function resolveCappedHostSearch(
+  active: boolean,
+  isRemoteHost: boolean,
+  query: string | undefined
+): { query: string; skipped: boolean } {
+  const trimmed = active ? (query?.trim() ?? '') : ''
+  const skipped = isRemoteHost && isQuickOpenRemoteQueryTooLarge(trimmed)
+  return { query: skipped ? '' : trimmed, skipped }
+}
+
 export function useRuntimeFileListForWorktree({
   enabled,
   worktreeId,
@@ -134,15 +144,13 @@ export function useRuntimeFileListForWorktree({
   const capped = !usesRuntimePathSearch && cappedListing?.scope === scope ? whenCapped : undefined
   const hostNameFilter =
     capped === 'filter-on-host' ? cappedNameFilter(cappedListing, listingKey, query) : ''
-  const trimmedQuery = query?.trim() ?? ''
-  const hostSearchQuery =
-    enabled &&
-    capped === 'search-host' &&
-    !(isRemoteHost && isQuickOpenRemoteQueryTooLarge(trimmedQuery))
-      ? trimmedQuery
-      : ''
+  const cappedHostSearch = resolveCappedHostSearch(
+    enabled && capped === 'search-host',
+    isRemoteHost,
+    query
+  )
   const hostSearch = useCappedListingHostSearch({
-    query: hostSearchQuery,
+    query: cappedHostSearch.query,
     listingKey,
     worktreeId,
     worktreePath,
@@ -341,7 +349,7 @@ export function useRuntimeFileListForWorktree({
     refreshNonce
   ])
 
-  const visibleLoadError = hostSearchQuery && !hostSearch.failed ? null : loadError
+  const visibleLoadError = cappedHostSearch.query && !hostSearch.failed ? null : loadError
 
   return {
     files: currentListing.files,
@@ -351,6 +359,6 @@ export function useRuntimeFileListForWorktree({
     hostSearch,
     recentError: currentListing.recentError,
     operationOwner: listedOperationOwner,
-    querySkipped: enabled && usesRuntimePathSearch && remoteQueryTooLarge
+    querySkipped: (enabled && remoteQueryTooLarge) || cappedHostSearch.skipped
   }
 }
