@@ -194,7 +194,11 @@
         "distroListUnavailable": "Windows didn’t give Orca its list of installed WSL distros. Try again in a moment.",
         "wsl1": "{{distro}} runs WSL 1, which Orca no longer supports. Convert it to WSL 2 in a Windows terminal with: {{command}}",
         "notRegistered": "{{distro}} is not an installed WSL distro. Run {{command}} in a Windows terminal to see the installed ones, or reinstall it and try again.",
-        "sshManaged": "{{distro}} already runs the Orca server for “{{server}}”, which this computer reaches over SSH. Remove that server first; moving it to a WSL host isn’t supported yet."
+        "sshManaged": "{{distro}} already runs the Orca server for “{{server}}”, which this computer reaches over SSH. Remove that server first; moving it to a WSL host isn’t supported yet.",
+        "nodeDownload": "Orca couldn’t download Node.js for the {{distro}} host. Check your network or proxy, or set a Node.js download mirror.",
+        "nodeDownloadMirrorTried": "Orca couldn’t download Node.js for the {{distro}} host, including from your Node.js download mirror. Check your network or proxy, and the mirror setting.",
+        "diskFull": "{{distro}} doesn’t have enough free disk space for Orca’s server. Free up space in {{distro}}, then try again.",
+        "nodeDownloadNoMirror": "Orca couldn’t download Node.js for the {{distro}} host. Check your network or proxy, then try again."
       },
       "statusDetails": {
         "runningListUnavailable": "Windows didn’t report whether the distro is running.",
@@ -212,6 +216,8 @@
         "installLockWaitGivesUp_one": "Waiting for another Orca install in this distro to finish. If it doesn’t, Orca stops waiting in about {{count}} minute.",
         "installLockWaitGivesUp_other": "Waiting for another Orca install in this distro to finish. If it doesn’t, Orca stops waiting in about {{count}} minutes.",
         "installLockWaitHolderGone": "The other Orca install in this distro stopped. Orca takes over in a few seconds.",
+        "downloadingNode": "Downloading Node.js, which the Orca server needs. This can take several minutes on a slow connection.",
+        "downloadingNodeSized": "Downloading Node.js ({{mb}} MB), which the Orca server needs. This can take several minutes on a slow connection.",
         "setAsideServerRunning": "An Orca server is still running in {{distro}} (process {{pid}}). Close Orca anywhere else it’s connected to {{distro}}. If the server keeps running, stop it with `kill {{pid}}` in {{distro}}. That also ends its open terminals and agents. Then try again.",
         "setAsidePortHere": "A program in {{distro}} is using port {{port}}. Close it, then try again.",
         "setAsidePortOtherDistro": "A program in another WSL distro is using port {{port}}. Close it, then try again.",
@@ -29710,7 +29716,8 @@
       "skippedOnWindows": "Repair left these alone. They are inside WSL, or on a drive WSL had under another path: {{paths}}",
       "doneExceptSome": "Some worktree links were repaired",
       "notRepairedUnreadable": "These couldn’t be repaired: {{list}}. For a folder Orca can’t access, connect its drive or check its permissions, then choose Repair again.",
-      "notRepaired": "These couldn’t be repaired: {{list}}."
+      "notRepaired": "These couldn’t be repaired: {{list}}.",
+      "otherHost": "Repair works only for projects on this computer. This project is linked to another host."
     },
     "title": "Move projects to the {{distro}} host",
     "loading": "Checking the projects in {{distro}}…",
@@ -31768,6 +31775,7 @@
         "retry": "Retry",
         "chooseAnother": "Choose another computer",
         "title": "Setting up {{distro}} as a host",
+        "subtitleDownloading": "Your Windows files and other distros aren’t touched.",
         "subtitle": "About a minute the first time. Your Windows files and other distros aren’t touched.",
         "cancel": "Cancel",
         "failedGeneric": "Orca’s server didn’t start in the distro. Details say what stopped it.",

@@ -28,6 +28,7 @@ import {
 } from '../../../shared/execution-host/execution-host'
 
 let offline = false
+let tellBackOnline: (() => void) | null = null
 // While on from a rollout: whether Stage 2 still moves for this install. Stage 2 can widen once
 // mid-run (a download confirms a policy-decided Stage 2), so the latch is sticky: the first no turns
 // offline off for the rest of the run, and a later yes never turns it back on (fails safe).
@@ -42,15 +43,23 @@ export function noteWslBridgeOffline(
   on: boolean,
   whileAllowed: (() => boolean) | null = null
 ): void {
+  const lifted = offline && !on
   offline = on
   stillAllowed = on ? whileAllowed : null
+  if (lifted) {
+    tellBackOnline?.()
+  }
+}
+
+/** wsl-bridge-back-online's: kept out of here, as this module is in every worker that reads WSL paths. */
+export function setWslBridgeBackOnlineSignal(signal: () => void): void {
+  tellBackOnline = signal
 }
 
 /** This run's answer; always off away from Windows, where no bridge exists. */
 export function wslBridgeOffline(): boolean {
   if (offline && stillAllowed && !stillAllowed()) {
-    offline = false
-    stillAllowed = null
+    noteWslBridgeOffline(false)
   }
   return offline && process.platform === 'win32'
 }
