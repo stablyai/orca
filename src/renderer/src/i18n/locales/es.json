@@ -26,7 +26,7 @@
       "rootTitle": "Orca tuvo un error de renderizado.",
       "rootDescription": "La interfaz de la aplicación no pudo terminar de mostrarse. Vuelve a intentar cargarla, o reinicia Orca si el error persiste.",
       "webTitle": "Orca web tuvo un error de renderizado.",
-      "webDescription": "Vuelve a cargar el cliente web o vuelve a conectarte al servidor de Orca vinculado."
+      "webDescription": "Vuelve a cargar el cliente web o vuelve a conectarte al servidor de Orca emparejado."
     }
   },
   "githubChecks": {
@@ -2749,7 +2749,7 @@
         "browser": {
           "d175274b6d": "Nueva pestaña del navegador",
           "08fc23631d": "Navegador",
-          "remoteCookieImportUnavailable": "La importación manual de archivos de cookies no está disponible mientras un tiempo de ejecución remoto esté activo."
+          "remoteCookieImportUnavailable": "La importación manual de archivos de cookies no está disponible mientras un entorno de ejecución remoto esté activo."
         },
         "editor": {
           "dcb521ed29": "Este archivo está en conflicto, pero no hay una copia editable en el worktree.",
@@ -3753,7 +3753,7 @@
           "noSubscriptionApiKeyBilling": "Sin plan de suscripción: facturación por clave de API",
           "opencodeInvalidWorkspaceId": "Formato de ID de espacio de trabajo no válido",
           "opencodeNoAuthCookie": "No se encontró ninguna cookie de autenticación; pega la cabecera Cookie completa desde DevTools de opencode.ai",
-          "opencodeNoWorkspaceId": "No se encontró ningún ID de espacio de trabajo; define un ID de espacio de trabajo personalizado en los ajustes",
+          "opencodeNoWorkspaceId": "No se encontró ningún ID de espacio de trabajo; define un ID manual del espacio de trabajo en Ajustes",
           "opencodeNoWorkspaceIdShort": "No se encontró ningún ID de espacio de trabajo",
           "ptyTimeout": "Tiempo de espera de PTY agotado",
           "ptyUsageTimeout": "Tiempo de espera de PTY agotado: no se mostró el panel /usage",
@@ -3941,7 +3941,7 @@
         "724c440e72": "primeros pasos",
         "0505d0df29": "empezar con Orca",
         "ea0b1bc7b8": "guía de configuración",
-        "17005c73d4": "Abre la lista de configuración inicial para ver pasos de setup e hitos.",
+        "17005c73d4": "Abre la lista de configuración inicial para ver los pasos y los hitos.",
         "ded9e9032f": "Lista de configuración inicial",
         "5f32ac08f3": "Completa la lista de configuración inicial para los flujos de trabajo principales de Orca.",
         "8ac3de82f5": "Dictado local de voz a texto con modelos en el dispositivo.",
@@ -4492,8 +4492,8 @@
         "969a8bff66": "Proyecto",
         "23bb365554": "orca.yaml",
         "a239038146": "Error de conexión SSH",
-        "9a70e4859e": "Elige si quieres ejecutar el setup antes de crear este espacio de trabajo.",
-        "803b7fe72f": "Verificando configuración de setup...",
+        "9a70e4859e": "Elige si quieres ejecutar el script de configuración antes de crear este espacio de trabajo.",
+        "803b7fe72f": "Comprobando los ajustes del script de configuración…",
         "92e34f0311": "ajustes locales",
         "326a578923": "orca.yaml + local",
         "ac3748dcda": "Crear desde",
@@ -4511,7 +4511,7 @@
         "runOn": "Ejecutar en",
         "notePasteTooLarge": "El contenido pegado es demasiado grande para el campo de nota.",
         "createMultiple": "Crear más",
-        "waitForSetupBeforeAgent": "Esperar a que termine el setup antes de iniciar el agente",
+        "waitForSetupBeforeAgent": "Esperar a que termine la configuración antes de iniciar el agente",
         "destroyDisabled": "destroy deshabilitado",
         "destroyConfigured": "destroy configurado",
         "noDestroyConfigured": "sin destroy",
@@ -4844,7 +4844,7 @@
         "02f67c0d09": "Nuevo proyecto",
         "bdebffcbfe": "Crea un proyecto Linear para el equipo seleccionado.",
         "1361275ec3": "Nuevo proyecto Linear",
-        "7f3f7b4c18": "Descripción (opcional, markdown)",
+        "7f3f7b4c18": "Descripción (opcional, Markdown)",
         "d3d0998b7d": "Nuevo issue de GitHub",
         "6244a02f46": "Abrir en Linear",
         "606a85c774": "Abierto",
@@ -6121,7 +6121,7 @@
             "connectionLostBody": "Se perdió la conexión con el servidor. Orca está reintentando automáticamente y los terminales se reanudarán cuando vuelva.",
             "reattachingBody": "Orca está reconectando automáticamente este terminal a {{server}}.",
             "serverReplacedTitle": "Este host ejecuta un servidor Orca diferente",
-            "serverReplacedBody": "Orca se conecta al host con otro usuario SSH o su servidor se ha reinstalado, por lo que volver a conectar no puede restaurar este terminal. Olvida este servidor en Ajustes y conecta el host SSH para vincularlo con su servidor actual.",
+            "serverReplacedBody": "Orca se conecta al host con otro usuario SSH o su servidor se ha reinstalado, por lo que este terminal no se puede restaurar al volver a conectar. Olvida este servidor en Ajustes y conecta el host SSH para emparejar este equipo con el servidor actual del host.",
             "serverReplacedButton": "Abrir ajustes del servidor",
             "terminalNotFoundTitle": "Terminal no encontrado en {{server}}",
             "terminalNotFoundBody": "Orca volverá a conectarlo cuando regrese. Vuelve a conectar para intentarlo ahora."
@@ -6262,7 +6262,7 @@
             "paneColumnLabel": "Nueva división"
           },
           "useTabGroupCreationCommands": {
-            "duplicateBrowserTabFailed": "El entorno de ejecución vinculado no pudo duplicar la pestaña del navegador administrado."
+            "duplicateBrowserTabFailed": "El entorno de ejecución emparejado no pudo duplicar la pestaña del navegador administrado."
           }
         },
         "bar": {
@@ -7065,8 +7065,8 @@
             "checking_host": "Orca está comprobando si este host es accesible",
             "restoring_connection": "Orca está intentando restablecer la conexión.",
             "host_unreachable": "No se puede acceder a Orca en este host",
-            "runtime_unavailable": "El transporte SSH está conectado, pero el tiempo de ejecución de Orca no está disponible",
-            "runtime_unavailable_explanation": "Es posible que el host remoto todavía esté ejecutándose; sólo la conexión en tiempo de ejecución de Orca no está disponible.",
+            "runtime_unavailable": "El transporte SSH está conectado, pero el entorno de ejecución de Orca no está disponible",
+            "runtime_unavailable_explanation": "Es posible que el host remoto todavía esté ejecutándose; solo la conexión con el entorno de ejecución de Orca no está disponible.",
             "contact_note": "Es posible que el host todavía esté ejecutándose; sólo la conexión Orca no está disponible.",
             "last_connected": "Última conexión {{value0}}",
             "reconnect_attempt": "Intento {{value0}}",
@@ -7081,8 +7081,8 @@
             "repair": "Volver a emparejar…",
             "open_settings": "Abrir ajustes…",
             "server_replaced": "Servidor diferente",
-            "server_replaced_summary": "Este host ahora ejecuta un servidor Orca distinto al que estaba vinculado este equipo",
-            "server_replaced_explanation": "Orca se conecta al host con otro usuario SSH o su servidor se ha reinstalado. En Ajustes › Servidores Orca remotos, abre el menú ⋯ de este servidor y elige Olvidar…; después conecta el host SSH para vincularlo con su servidor actual."
+            "server_replaced_summary": "Este host ahora ejecuta un servidor Orca distinto de aquel con el que se emparejó este equipo",
+            "server_replaced_explanation": "Orca se conecta al host con otro usuario SSH o su servidor se ha reinstalado. En Ajustes › Servidores Orca remotos, abre el menú ⋯ de este servidor y elige «Olvidar…»; después conecta el host SSH para emparejar este equipo con el servidor actual del host."
           },
           "provider": {
             "extra": {
@@ -7392,7 +7392,7 @@
           "c79f073d4c": "Análisis de uso",
           "a58aba506f": "PRs creados",
           "1c96f433e2": "Tiempo trabajado por agentes",
-          "9dbec9e675": "Agents iniciados",
+          "9dbec9e675": "Agentes iniciados",
           "73ed07859c": "Inicia tu primer agente para empezar a rastrear",
           "1e696db2f6": "OpenCode",
           "7d26110cea": "Codex",
@@ -8164,7 +8164,7 @@
           "35831a7312": "Agregando..."
         },
         "AddRepoServerStartStep": {
-          "ae990c86a0": "Volver a opciones de agregado",
+          "ae990c86a0": "Volver a las opciones",
           "e1710bf831": "Abrir como carpeta",
           "8da4d1a5be": "Agregar proyecto Git",
           "ac66a3ed2d": "Explorar el sistema de archivos del host",
@@ -8454,17 +8454,17 @@
           "3933401d28": "Configurar",
           "31b8b01a45": "Ajustes",
           "4a98f907ae": "Reintentar",
-          "0a98169776": "Agrega un comando de setup para ejecutar cuando Orca cree nuevos worktrees.",
+          "0a98169776": "Agrega un comando de configuración para que se ejecute cuando Orca cree worktrees nuevos.",
           "aef6c0a213": "Guarda el comando detectado para ejecutarlo cada vez que Orca cree un worktree.",
           "0155fb9ed3": "No se pudo verificar el script de configuración de este repositorio en este momento.",
           "eefa756190": "Configurar manualmente",
           "ca4efcbc25": "Guardar",
-          "fdbc6cb064": "Script de setup detectado",
+          "fdbc6cb064": "Script de configuración detectado",
           "822ff300ad": "Descartar",
           "5bfd5c8779": "Descartar scripts de configuración",
           "ignoresSharedSetup": "Este repositorio ignora los scripts de configuración compartidos de <yaml>orca.yaml</yaml>. Añade un comando local o cambia la fuente en Ajustes.",
           "reviewSetupScript": "Revisar script de configuración",
-          "7275f674cc": "Setup detectado",
+          "7275f674cc": "Configuración detectada",
           "detectedFromSource": "Detectado en <file>{{source}}</file>",
           "foundSetupScriptIn": "Se encontró un script de configuración en <file>{{source}}</file>."
         },
@@ -9777,8 +9777,8 @@
           "b398b834c9": "Limpiar",
           "316ca4e610": "Olvidar cookie",
           "a122332371": "wrk_… (dejar en blanco para búsqueda automática)",
-          "dbdb0b0bd8": "Override de Workspace ID",
-          "d70a5287a4": "Override opcional de Workspace ID si falla la búsqueda automática.",
+          "dbdb0b0bd8": "ID manual del espacio de trabajo",
+          "d70a5287a4": "Opcional: introduce el ID del espacio de trabajo si falla la búsqueda automática.",
           "d5267cce63": "). La cookie de autenticación antigua por sí sola no es suficiente. La autenticación de OpenCode Go está basada en la web y se comparte entre las terminales de Windows y WSL.",
           "37b4b4a3f7": "__Host-console_session=…",
           "67e3c33670": "Cookie de sesión de OpenCode Go",
@@ -9906,7 +9906,7 @@
           "b3ad629640": "Úsalo para errores de descarga HTTP/2 con una VPN o proxy. Se aplica a todo el tráfico de Electron tras reiniciar.",
           "6627e75c92": "Explicar la compatibilidad HTTP/1.1",
           "e9506d3377": "Compatibilidad HTTP/1.1",
-          "8b7a8df299": "Workarounds de bajo nivel para troubleshooting de soporte.",
+          "8b7a8df299": "Soluciones provisionales de bajo nivel para que soporte diagnostique problemas.",
           "8d8d8ac599": "Compatibilidad",
           "network": "Red",
           "networkDescription": "Enrutamiento de red a nivel de aplicación para proxies y entornos corporativos."
@@ -9962,7 +9962,7 @@
         },
         "AppIconSelector": {
           "d5a112dc9b": "Icono siguiente",
-          "415fa76f64": "Icono de aplicación seleccionada",
+          "415fa76f64": "Icono de la aplicación seleccionado",
           "5f5142a62a": "Icono anterior"
         },
         "AppearancePane": {
@@ -9970,7 +9970,7 @@
           "61d842eca0": "Orca Mobile sigue en Toolbox al ocultarlo de la barra lateral.",
           "dc29f3cc0d": "Barra lateral",
           "ef89200c1f": "cuando no está en un panel de terminal.",
-          "fd89b5487c": "Luz",
+          "fd89b5487c": "Claro",
           "7d26ccabe8": "Oscuro",
           "fb0e0b4453": "Sistema",
           "932ff1fbff": "Tema",
@@ -9997,7 +9997,7 @@
           },
           "e0f9902e18": "Mostrar botón de Tareas",
           "7e958ee950": "Mostrar archivos ignorados por Git",
-          "173edfb768": "Zoom de la UI",
+          "173edfb768": "Zoom de la interfaz",
           "907888cd09": "Icono de la app",
           "8e374ce9a3": "Explorador de archivos",
           "3a5d06686d": "Barra de estado",
@@ -10042,7 +10042,7 @@
           "ee110e1830": "Sin ref base predeterminada"
         },
         "BrowserDefaultZoomSetting": {
-          "siteDefault": "Zoom para sitios que no has ampliado.",
+          "siteDefault": "Zoom para los sitios cuyo zoom no has cambiado.",
           "f3d989184e": "Zoom predeterminado"
         },
         "BrowserHomePageSetting": {
@@ -10121,7 +10121,7 @@
           "a4aafe46e3": "Ruta de destino:",
           "e8012c03a1": "Permite a los agentes usar comandos de espacio de trabajo, terminal y progreso de Orca.",
           "7f2747f7dd": "no está visible en PATH para este shell.",
-          "b0c310ab46": "Destino del launcher existente:",
+          "b0c310ab46": "Destino del lanzador existente:",
           "15eaad0d31": "Ruta del comando:",
           "5dae812f50": "Actualizar",
           "52e640f3a0": "Actualizar estado de la CLI",
@@ -10643,7 +10643,7 @@
           "5e2c7a1f84": "Conserva el tamaño del teléfono para evitar reorganizar el contenido o restaura el tamaño de escritorio. Usa Restaurar o Restaurar todo en el aviso para cambiarlo después.",
           "codeRefreshesAutomatically": "El código se actualiza automáticamente. Un código copiado funciona hasta 10 minutos.",
           "legacyEncryption": "Usa un cifrado anterior. Actualiza la app de Orca en este dispositivo.",
-          "olderPairingMethod": "Usa un método de vinculación antiguo. Actualiza la app de Orca en este teléfono.",
+          "olderPairingMethod": "Usa un método de emparejamiento antiguo. Actualiza la app de Orca en este teléfono.",
           "5f539ff331": "Teléfonos emparejados"
         },
         "MobileSettingsPane": {
@@ -11033,7 +11033,7 @@
           "6f6d5188ed": "Revocar {{value0}}",
           "434e4a6af6": "Enlace actual",
           "df142657a5": "Aún no se ha usado",
-          "olderPairingMethod": "Usa un método de vinculación antiguo. Actualiza Orca en el dispositivo que usa este enlace.",
+          "olderPairingMethod": "Usa un método de emparejamiento antiguo. Actualiza Orca en el dispositivo que usa este enlace.",
           "b18d1764ef": "Usado por última vez {{value0}}",
           "linkName": "Enlace · {{value0}}",
           "activeLinks": "Enlaces activos",
@@ -11076,7 +11076,7 @@
           "sshTunnelRequired": "Se requiere un túnel SSH",
           "serverWorkspaceWindowClosed": "Ventana del espacio de trabajo cerrada",
           "serverRuntimeUnavailable": "Orca no disponible",
-          "serverRuntimeUnavailableDescription": "El transporte SSH está conectado, pero el tiempo de ejecución de Orca no respondió. Es posible que el host todavía esté ejecutándose.",
+          "serverRuntimeUnavailableDescription": "El transporte SSH está conectado, pero el entorno de ejecución de Orca no respondió. Es posible que el host todavía esté ejecutándose.",
           "serverReconnecting": "Reconectando",
           "accessRevoked": "{{value0}} ya no acepta este equipo. Vuelve a emparejarlo con un nuevo enlace de acceso.",
           "managedAccessRevoked": "{{value0}} ya no acepta este equipo y Orca no pudo volver a emparejarse con él por SSH. Conéctate para intentarlo de nuevo.",
@@ -11084,7 +11084,7 @@
           "repair": "Volver a emparejar…",
           "serverAccessRevoked": "Acceso revocado",
           "pairedTwice": "Mismo servidor que {{value0}}, emparejado dos veces. Quita uno para poder editar sus proyectos.",
-          "serverReplaced": "{{value0}} no es el servidor Orca al que estaba vinculado este equipo: Orca se conecta al host con otro usuario SSH o su servidor se ha reinstalado. Abre aquí el menú ⋯ y elige Olvidar…; después conecta el host SSH para vincularlo con su servidor actual.",
+          "serverReplaced": "{{value0}} no es el servidor Orca con el que se emparejó este equipo: Orca se conecta al host con otro usuario SSH o su servidor se ha reinstalado. Abre aquí el menú ⋯ y elige «Olvidar…»; después conecta el host SSH para emparejar este equipo con el servidor actual del host.",
           "6f303a89a3": "Cambiar servidor",
           "4ae8a4a381": "Quitar servidor",
           "removeDefaultServerRowMenuDescription": "Este servidor es el host predeterminado para proyectos nuevos. Cambia el host predeterminado desde el menú ⋯ de un servidor antes de quitarlo. Las sesiones existentes del host se mantienen.",
@@ -11777,7 +11777,7 @@
             "421c6be25e": "ID",
             "be8b621bdc": "espacio de trabajo",
             "8dcbef1856": "opencode",
-            "38d22ff8d6": "Anulación opcional del ID del espacio de trabajo si falla la búsqueda automática.",
+            "38d22ff8d6": "Opcional: introduce el ID del espacio de trabajo si falla la búsqueda automática.",
             "9c4e40cf6b": "sesión",
             "61f7d1fcbe": "cookie",
             "b7c2cee442": "experimental",
@@ -11808,7 +11808,7 @@
             "bdbd1e668e": "Windows",
             "593720c17f": "ubicación",
             "b84a5b0c8a": "Consulta y añade cuentas en este dispositivo o en WSL.",
-            "f8374c3151": "Elige el punto de acceso internacional o de China y añade una cookie de sesión o clave de API.",
+            "f8374c3151": "Elige el endpoint internacional o de China y añade una cookie de sesión o clave de API.",
             "f4a8c2e1b7": "Uso de Grok (xAI)",
             "e3b7d1f9a2": "Inicio de sesión OAuth mediante Grok CLI (grok login) para el uso de créditos semanales.",
             "d2c6a0e8f1": "grok",
@@ -11829,7 +11829,7 @@
             "37020a02c2": "consola",
             "25591bf95b": "Pega el encabezado Cookie completo de opencode.ai, incluido __Host-console_session, para obtener el límite de velocidad.",
             "d16378a88f": "minimax",
-            "b2c4e7f1a8": "punto final",
+            "b2c4e7f1a8": "endpoint, punto de acceso, punto final",
             "3a9b6d2c4e": "clave API, clave de API",
             "5d8f1a3b7c": "porcelana",
             "7e2a4b8c1d": "exterior",
@@ -11953,7 +11953,7 @@
             "9f3becc4e8": "compartido",
             "34337ed5c7": "aislar",
             "9a84e65118": "descripción general de los agentes",
-            "runtime": "tiempo de ejecución",
+            "runtime": "entorno de ejecución, tiempo de ejecución",
             "agentLocation": "ubicación del agente",
             "installedAgentsWsl": "agentes instalados en wsl",
             "permission": "permiso",
@@ -12614,7 +12614,7 @@
             "ca86dd6e27": "diálogo",
             "9f8558233a": "confirmar",
             "7edf4f69e2": "automatización",
-            "84c67d0108": "borrar",
+            "84c67d0108": "eliminar, borrar",
             "df10666259": "worktree",
             "93f6ec5e70": "directorio",
             "9bde064915": "subcarpeta",
@@ -12644,8 +12644,8 @@
             "a51d23f4a1": "corrector ortográfico",
             "641358460a": "ortografía",
             "d755962089": "subrayado rojo",
-            "projectRuntime": "tiempo de ejecución del proyecto",
-            "runtime": "tiempo de ejecución",
+            "projectRuntime": "entorno de ejecución del proyecto, tiempo de ejecución del proyecto",
+            "runtime": "entorno de ejecución, tiempo de ejecución",
             "wsl": "wsl",
             "867dddea41": "fijado",
             "afa37a34e1": "cerrar",
@@ -12837,7 +12837,7 @@
               "6f728f1456": "tap del emulador",
               "f8b871d655": "CLI de agente",
               "2e0b45b2ba": "Usa comandos de la CLI de Orca para listar emuladores, conectarte a un emulador móvil, tocar la pantalla y escribir.",
-              "8ef0f08d36": "runtime",
+              "8ef0f08d36": "entorno de ejecución",
               "27397fe8e9": "herramientas de línea de comandos de Xcode",
               "7650063d17": "simctl",
               "3211e7acf9": "xcrun",
@@ -12966,7 +12966,7 @@
             "c638ae989d": "terminal",
             "d3f1c48677": "Notifica cuando un terminal en segundo plano emita un carácter de campana.",
             "193e1f107c": "tarea",
-            "dd9d3e5f0f": "idle",
+            "dd9d3e5f0f": "inactivo",
             "5f7472d3fb": "completado",
             "7fa07e9600": "agent",
             "10d83ef8dc": "Notifica cuando un agente de codificación pase de estar trabajando a estar inactivo.",
@@ -13129,7 +13129,7 @@
             "6cc5c65e64": "Anulaciones de generación de git específicas del proyecto.",
             "cc876ca5f2": "repositorio",
             "6469de5368": "proyecto",
-            "3067595d82": "borrar",
+            "3067595d82": "eliminar, borrar",
             "c86478c3d8": "Eliminar este proyecto de Orca.",
             "4b9a18a56d": "monorepo",
             "4e2529722c": "directorios",
@@ -13171,7 +13171,7 @@
             "copy": "copy",
             "clone": "clone",
             "apfs": "apfs",
-            "runtime": "tiempo de ejecución",
+            "runtime": "entorno de ejecución, tiempo de ejecución",
             "wsl": "wsl",
             "waitForSetupBeforeAgent": "esperar a que termine la configuración antes de iniciar el agente",
             "external": "externo",
@@ -13187,8 +13187,8 @@
             "execution": "ejecución",
             "windowsHost": "host de Windows, anfitrión de Windows",
             "distro": "distribución",
-            "agentRuntime": "tiempo de ejecución del agente",
-            "skillRuntime": "tiempo de ejecución de habilidades",
+            "agentRuntime": "entorno de ejecución del agente, tiempo de ejecución del agente",
+            "skillRuntime": "entorno de ejecución de habilidades, tiempo de ejecución de habilidades",
             "0fe07b9e90": "Icono de proyecto",
             "810b9f4106": "Script de configuración",
             "355868ac19": "Presets de sparse checkout",
@@ -13217,7 +13217,7 @@
               "d760866285": "cliente",
               "09568ccc65": "servidor",
               "ebd5369acf": "entorno",
-              "d198440ce3": "runtime",
+              "d198440ce3": "entorno de ejecución",
               "baec27aa8f": "Conecta este navegador a un servidor de Orca guardado.",
               "c6e5a03aa0": "dev box",
               "f1575f1e09": "cliente web",
@@ -14218,11 +14218,11 @@
           "relaySignInDetail": "Inicia la sesión de este escritorio en Orca y enruta el teléfono a través de los servidores de Orca. LAN no necesita una cuenta."
         },
         "MobilePairingSetupSection": {
-          "title": "Vincular un teléfono",
+          "title": "Emparejar un teléfono",
           "regenerate": "Regenerar",
           "generate": "Generar código QR",
           "refresh": "Actualizar interfaces de red",
-          "overview": "Genera un código QR, luego escanéalo en Orca Mobile en Pair Desktop.",
+          "overview": "Genera un código QR y luego escanéalo en Orca Mobile, en «Emparejar un equipo».",
           "step1Title": "Método de conexión",
           "step2Title": "Dirección de este equipo",
           "step2LocalDescription": "El teléfono debe poder alcanzar esta dirección por Tailscale o Wi‑Fi.",
@@ -14289,7 +14289,7 @@
           "livePaneOne": "1 panel activo",
           "livePanes": "{{value0}} paneles activos",
           "dca6780b3a": "Actualizar servidores remotos de Orca",
-          "refreshFailed": "No se pudieron comprobar los servidores vinculados."
+          "refreshFailed": "No se pudieron comprobar los servidores emparejados."
         },
         "RemoteServerUpdateStatus": {
           "checking": "Comprobando…",
@@ -16814,7 +16814,7 @@
                 "b062f55f29": "Cancelar",
                 "c1f6fc006a": "Responder",
                 "2ba0a32bdd": "bot",
-                "6cc6eace26": "Borrar",
+                "6cc6eace26": "Eliminar",
                 "03ca88f623": "Editar",
                 "d3923d18fe": "Ir al comentario",
                 "1abb17aac9": "Más",
@@ -18231,7 +18231,7 @@
           "androidHelp": {
             "guide": "Guía de instalación"
           },
-          "openAppAndScan": "Abre Orca Mobile, toca <strong>Emparejar escritorio</strong> y escanea el código."
+          "openAppAndScan": "Abre Orca Mobile, toca <strong>Emparejar un equipo</strong> y escanea el código."
         },
         "MobilePage": {
           "e17393c6a3": "Vista previa del teléfono",
@@ -19436,7 +19436,7 @@
           "de68b75bde": "Cerrar búsqueda",
           "f7bcecbe26": "Próximo partido",
           "32ae8d7d57": "Partido anterior",
-          "158c645829": "Buscar en el editor de markdowns enriquecido",
+          "158c645829": "Buscar en el editor de Markdown enriquecido",
           "98b89276f3": "Buscar en editor enriquecido",
           "a86958d508": "Sin resultados",
           "e8c147435f": "Ocultar reemplazo",
@@ -19444,7 +19444,7 @@
           "482b637099": "Distingue mayúsculas y minúsculas",
           "68d090241d": "Coincidir con toda la palabra",
           "fd97c7e585": "Reemplazar",
-          "44682b4159": "Reemplazar en el editor de markdown enriquecido",
+          "44682b4159": "Reemplazar en el editor de Markdown enriquecido",
           "c2884f5e95": "Reemplazar todo",
           "preservedRichContentReadOnly": "El contenido enriquecido conservado es de solo lectura en el modo enriquecido."
         },
@@ -21024,7 +21024,7 @@
         "runViewState": {
           "viewRun": "Ver ejecución",
           "runOpen": "La ejecución está abierta",
-          "terminalOnPairedServer": "El terminal de la ejecución está en el servidor vinculado.",
+          "terminalOnPairedServer": "El terminal de la ejecución está en el servidor emparejado.",
           "terminalUnavailable": "El terminal de la ejecución no está disponible.",
           "openWorkspace": "Abrir espacio de trabajo",
           "workspaceAvailable": "El espacio de trabajo está disponible.",
@@ -23859,8 +23859,8 @@
         "ran": "Se ejecutó {{command}}"
       },
       "runtime": {
-        "readError": "No se pudo leer el chat del agente desde el tiempo de ejecución remoto.",
-        "tooOld": "Este tiempo de ejecución remoto es demasiado antiguo para mostrar el historial de chat del agente. Actualízalo para verlo."
+        "readError": "No se pudo leer el chat del agente desde el entorno de ejecución remoto.",
+        "tooOld": "Este entorno de ejecución remoto es demasiado antiguo para mostrar el historial de chat del agente. Actualízalo para verlo."
       },
       "sessionOption": {
         "noLiveTerminal": "No hay ningún terminal activo disponible.",
@@ -24775,7 +24775,7 @@
         "pause": "Pausar",
         "noLength": "Las notas necesitan un vídeo de duración conocida.",
         "videoControls": "Controles de vídeo",
-        "videoNotLocal": "Las notas en fotogramas de vídeo funcionan con vídeos de espacios de trabajo en este equipo, no en hosts SSH ni servidores vinculados.",
+        "videoNotLocal": "Las notas en fotogramas de vídeo funcionan con vídeos de espacios de trabajo en este equipo, no en hosts SSH ni servidores emparejados.",
         "zoomWhileAnnotating": "Las notas van sobre el fotograma completo",
         "seekValue": "{{time}} de {{duration}}",
         "movedToFrame": "Mostrando el fotograma en {{time}}.",
@@ -25264,7 +25264,7 @@
         "usageLimitContinueToggleLabel": "Activar o desactivar la continuación de chats al restablecerse un límite de uso",
         "idleStopTitle": "Detener agentes inactivos tras",
         "idleStopCopy": "Libera memoria hasta que tu próximo mensaje reinicie el agente. Elige Nunca para los agentes que trabajan entre turnos.",
-        "idleStopSearchIdle": "idle",
+        "idleStopSearchIdle": "inactivo",
         "idleStopSearchTimeout": "tiempo de espera",
         "idleStopSearchKeepAlive": "mantener activo",
         "idleStopNever": "Nunca",
@@ -25440,10 +25440,10 @@
         },
         "models": {
           "teamLocalOnly": "Tu equipo desactivó los modelos de reconocimiento de voz en la nube y la corrección con IA.",
-          "retired": "Ya no se ofrece. Bórralo para liberar espacio.",
+          "retired": "Ya no se ofrece. Elimínalo para liberar espacio.",
           "sendsToOpenAi": "Envía tu audio a OpenAI.",
           "openAiCompatibleLabel": "Compatible con OpenAI",
-          "delete": "Borrar",
+          "delete": "Eliminar",
           "inUse": "En uso",
           "use": "Usar",
           "setUpCloud": "Configurar",
@@ -25991,8 +25991,8 @@
       },
       "mobile": {
         "remote": {
-          "localDescription": "El teléfono debe estar en la misma red o en Tailscale que {{host}}.",
-          "offline": "{{host}} está sin conexión. Vuelve a conectarte a {{host}} para vincular un teléfono.",
+          "localDescription": "El teléfono y {{host}} deben estar en la misma red local o de Tailscale.",
+          "offline": "{{host}} está sin conexión. Vuelve a conectarte a {{host}} para emparejar un teléfono.",
           "overview": "Tu teléfono se conecta directamente a {{host}}.",
           "pathGroup": "Cómo se conecta el teléfono a {{host}}",
           "relayDescription": "El teléfono puede usar datos móviles o cualquier Wi‑Fi. Usa la cuenta de Orca de {{host}}.",
@@ -26002,8 +26002,8 @@
           "signInHost": "Iniciar sesión en Orca en {{host}}",
           "signInWaiting": "Aprueba el inicio de sesión en tu navegador. Código de confirmación: {{code}}",
           "terminalFallback": "Hasta entonces, ejecuta esto en una terminal en {{host}}:",
-          "title": "Vincular un teléfono a {{host}}",
-          "updateRequired": "Actualiza Orca en {{host}} para vincular un teléfono desde aquí.",
+          "title": "Emparejar un teléfono con {{host}}",
+          "updateRequired": "Actualiza Orca en {{host}} para emparejar un teléfono desde aquí.",
           "useRelay": "Usar Relay"
         },
         "remoteHostDescription": "Controla terminales y agentes en {{host}} desde tu teléfono."
@@ -26235,9 +26235,9 @@
       "agentOptional": "Agente [Opcional]",
       "createDescription": "Elige el proyecto y el nombre del espacio de trabajo. Selecciona un agente si quieres iniciar uno.",
       "directSetup": {
-        "run": "Run setup",
-        "skip": "Skip setup",
-        "description": "Elige si quieres ejecutar el setup antes de crear este espacio de trabajo.",
+        "run": "Ejecutar configuración",
+        "skip": "Omitir configuración",
+        "description": "Elige si quieres ejecutar el script de configuración antes de crear este espacio de trabajo.",
         "cancel": "Cancelar",
         "retry": "Reintentar",
         "setupScript": "Script de configuración",
@@ -26406,7 +26406,7 @@
       "filesDropFailed": "No se pudieron soltar los archivos.",
       "filesUploadFailed": "No se pudieron subir los archivos.",
       "filesResolveDroppedFailed": "No se pudieron resolver los archivos soltados.",
-      "markdownOpenFailed": "No se pudo abrir el archivo markdown.",
+      "markdownOpenFailed": "No se pudo abrir el archivo Markdown.",
       "fileDuplicateFailed": "No se pudo duplicar '{{name}}'.",
       "fileCreateFailed": "No se pudo crear '{{name}}'.",
       "undoCreateKeptContent": "Se conservó el elemento '{{name}}' al deshacer porque se añadió contenido después de crearlo.",
@@ -28021,7 +28021,7 @@
       "unnamedAccount": "Cuenta de Claude",
       "systemDefaultNamed": "Predeterminado del sistema: {{value0}}",
       "systemDefaultMissingSignIn": "No se encontró ningún inicio de sesión de Claude para {{value0}}.",
-      "systemDefaultExpiredSignIn": "El inicio de sesión de Claude para {{value0}} necesita volver a iniciar sesión.",
+      "systemDefaultExpiredSignIn": "En {{value0}}, vuelve a iniciar sesión en Claude.",
       "systemDefaultSignInHelp": "Abre una nueva terminal en {{value0}}, ejecuta claude auth login y luego actualiza el uso.",
       "systemDefaultIsSaved": "Predeterminado del sistema ha iniciado sesión como {{value0}}, que también es una cuenta guardada. Puede que una versión anterior de Orca haya copiado ese inicio de sesión allí. Si no es tu propio inicio de sesión, selecciona Predeterminado del sistema y ejecuta claude /login.",
       "systemDefaultIsSavedDismiss": "Descartar",
@@ -28135,7 +28135,7 @@
     },
     "remoteCodexAddFailed": "No se pudo añadir una cuenta de Codex en {{value0}}.",
     "selection": {
-      "claudeRemoteWslDefaultUnavailable": "Volver a poner el carril WSL de este host en el valor predeterminado del sistema aún no está disponible desde aquí.",
+      "claudeRemoteWslDefaultUnavailable": "Todavía no se puede volver desde aquí a la cuenta predeterminada del sistema en el WSL de este host.",
       "claudeSwitchesHostOnly": "Solo cambia el host. WSL mantiene su cuenta de Claude actual.",
       "claudeWslLanesNotReset": "Las cuentas de Claude en WSL aún no se pueden restablecer desde aquí.",
       "codexSystemDefaultIncludingWsl": "Usar el inicio de sesión de Codex en {{value0}}, incluido WSL.",
@@ -28871,10 +28871,10 @@
       "dismiss": "Descartar"
     },
     "claudeOldTerminalBanner": {
-      "title": "Esta terminal se abrió antes de la actualización de cuentas de Claude de Orca, así que claude aquí usa el inicio de sesión de Predeterminado del sistema.",
+      "title": "Esta terminal se abrió antes de la actualización de cuentas de Claude de Orca, así que claude usa aquí la cuenta «Predeterminado del sistema».",
       "dialogTitle": "Por qué claude aquí no usa la cuenta seleccionada",
       "dialogDescription": "Ahora Orca guarda cada cuenta de Claude en su propia carpeta, y claude en una terminal nueva sigue la cuenta que selecciones.",
-      "dialogCause": "Las terminales abiertas antes de esta actualización no lo hacen, así que claude aquí inicia sesión con el inicio de sesión de Predeterminado del sistema. Abre una terminal nueva para usar la cuenta seleccionada."
+      "dialogCause": "Las terminales abiertas antes de esta actualización no lo hacen, así que claude usa aquí la cuenta «Predeterminado del sistema». Abre una terminal nueva para usar la cuenta seleccionada."
     },
     "fileDrop": {
       "copyUploadedPaths": "Copiar rutas",
@@ -29978,8 +29978,8 @@
       "labels": "Etiquetas: {{labels}}"
     },
     "attachments": {
-      "updateRuntime": "Actualiza el tiempo de ejecución remoto para cambiar los enlaces del espacio de trabajo",
-      "updateRuntimeSafely": "Actualiza el tiempo de ejecución remoto para cambiar de forma segura los enlaces del espacio de trabajo"
+      "updateRuntime": "Actualiza el entorno de ejecución remoto para cambiar los enlaces del espacio de trabajo",
+      "updateRuntimeSafely": "Actualiza el entorno de ejecución remoto para cambiar de forma segura los enlaces del espacio de trabajo"
     },
     "activity": {
       "active": "Activo",
