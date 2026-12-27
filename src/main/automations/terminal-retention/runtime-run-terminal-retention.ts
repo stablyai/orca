@@ -44,7 +44,10 @@ async function closeRunPane(
   finished = true,
   stillWanted?: () => boolean
 ): Promise<boolean | 'pending'> {
-  const close = await runtime.closeTerminal(handle, stillWanted ? { stillWanted } : {})
+  const close = await runtime.parts.tabClose.closeTerminal(
+    handle,
+    stillWanted ? { stillWanted } : {}
+  )
   if (close.ptyStopVerdict === undefined) {
     return true
   }

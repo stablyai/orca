@@ -44,7 +44,7 @@ export async function closeChatTab(
   const host = requireHost()
   if (
     options.person !== undefined &&
-    !(await runtime.closeChatTabs({ people: [options.person], sessionId })).hostList
+    !(await runtime.parts.tabClose.closeChatTabs({ people: [options.person], sessionId })).hostList
   ) {
     if (!keepRunning) {
       await host.close(sessionId, 'user-close')
