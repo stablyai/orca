@@ -13,6 +13,7 @@ import {
   splitAtProseUrlTerminators
 } from '../../../../../../shared/text/prose-url-boundary'
 import { encodeMarkdownLinkDestination } from '../../markdown/source-scanning/markdown-link-destination'
+import { isBulkFormattingFollowUp } from '../clipboard/rich-markdown-bulk-edit'
 
 function isFileUri(href: unknown): href is string {
   return typeof href === 'string' && /^file:/i.test(href.trim())
@@ -62,6 +63,21 @@ export function renderRichMarkdownLink(
   return `[${helpers.renderChildren(node)}](${href}${title ? ` "${title}"` : ''})`
 }
 
+// Autolink has already seen the pasted text, and the paste rule links its URLs.
+function skipAutolinkAfterBulkPaste(plugin: Plugin): Plugin {
+  const append = plugin.spec.appendTransaction
+  if (!append) {
+    return plugin
+  }
+  return new Plugin({
+    ...plugin.spec,
+    appendTransaction: (transactions, oldState, state) =>
+      isBulkFormattingFollowUp(transactions)
+        ? null
+        : append.call(plugin, transactions, oldState, state)
+  })
+}
+
 export const RichMarkdownLink = Link.extend({
   // @tiptap/markdown marks parsed text nodes only, so an image or inline HTML in a link lost its target.
   parseMarkdown: (token, helpers) => {
@@ -88,7 +104,7 @@ export const RichMarkdownLink = Link.extend({
     const { editor, type } = this
     const { defaultProtocol } = this.options
     return [
-      ...(this.parent?.() ?? []),
+      ...(this.parent?.() ?? []).map(skipAutolinkAfterBulkPaste),
       new Plugin({
         key: new PluginKey('richMarkdownLinkSelectionOnPaste'),
         props: {

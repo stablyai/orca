@@ -1,4 +1,5 @@
 // Direct 1:1 appId -> botId router, card callbacks, and manual owner pairing over shared admission.
+import { botLarkApps, type Bot } from '#shared/bot-types'
 import { LocalConnectorAdmission } from '../local-connectors/admission'
 import { localSenderRole, refusedText } from '../local-connectors/sender-role'
 import { UNSUPPORTED_ATTACHMENT_NOTICE } from '../external-conversations/connector-inbound-attachments'
@@ -18,6 +19,7 @@ import { findLarkPersonName } from './lark-identity-lookup'
 import { LarkPairingCodeBook } from './lark-pairing-codes'
 import { larkConnectionNow, larkRoleNow } from './lark-role-now'
 import type { LarkPendingPrompt, LarkRoutedMessage, LarkRouterDeps } from './lark-router-types'
+import type { LarkThreadRecord } from './lark-state-store'
 import { runSerializedByKey } from './lark-topic-turn'
 import type {
   LarkCardActionEvent,
@@ -37,6 +39,8 @@ export class LarkRouter {
   private readonly now: () => number
   private readonly admission: LocalConnectorAdmission
   private readonly topicQueues = new Map<string, Promise<void>>()
+  /** Group messages that mention no one of ours, while they are handled: one may start a run. */
+  private readonly starting = new Map<string, Promise<void>>()
   private readonly pairingCodes: LarkPairingCodeBook
   readonly promptCards = new ConnectorPromptCards<LarkPendingPrompt>(
     (card) => `${card.appId}:${card.openMessageId}`
@@ -112,7 +116,15 @@ export class LarkRouter {
         await this.routeAdmitted(app, asked, author, text, true, onQueued)
       }
     }
-    await this.inTopicOrder(event, run)
+    if (event.rootId || event.threadId || mentionsApp(app, event)) {
+      // A reply waits for the run its message may be starting; in a topic, its queue does that.
+      await this.inTopicOrder(event, async (onQueued) => {
+        await this.starting.get(`${app.appId}:${event.rootId}`)
+        await run(onQueued)
+      })
+      return
+    }
+    await runSerializedByKey(this.starting, `${app.appId}:${event.messageId}`, () => run())
   }
 
   private inTopicOrder(
@@ -131,7 +143,39 @@ export class LarkRouter {
       : run()
   }
 
+  /** The thread a group message continues; a run that failed to start leaves its thread to people. */
+  private openThreadOf(event: LarkInboundMessageEvent): LarkThreadRecord | null {
+    const thread = findLarkGroupThread(this.deps.stateStore, event)
+    return thread?.openedByRun &&
+      !this.deps.hasChat?.(larkConversationExternalId(thread.appId, thread.threadId))
+      ? null
+      : thread
+  }
+
   roleNow = (routed: LarkRoutedMessage) => larkRoleNow(this.deps, routed)
+
+  /** A person's new message, unless it's a reply or asks the bot through another of its apps. */
+  private async passOnUnasked(
+    app: LarkAppCredential,
+    bot: Bot,
+    event: LarkInboundMessageEvent,
+    text: string | null,
+    hasAttachments: boolean
+  ): Promise<void> {
+    const { onUnaskedMessage } = this.deps
+    // Each app sees other open_ids, so a mention of the bot's other app is told by its name.
+    const names = botLarkApps(bot).map((each) => each.botName)
+    if (
+      !onUnaskedMessage ||
+      (!text && !hasAttachments) ||
+      event.rootId ||
+      event.parentId ||
+      event.mentions.some(({ name }) => name && names.includes(name))
+    ) {
+      return
+    }
+    await onUnaskedMessage({ app, bot, event, text: text ?? '' })
+  }
 
   private async routeAdmitted(
     receivedBy: LarkAppCredential,
@@ -148,7 +192,7 @@ export class LarkRouter {
     }
     const { app, bot } = now
     const mentionedBot = mentionsApp(app, event)
-    const thread = isGroup ? findLarkGroupThread(this.deps.stateStore, event) : null
+    const thread = isGroup ? this.openThreadOf(event) : null
     const attachments =
       text === null ? listLarkMessageAttachments(event.msgType, event.content) : []
     const muteThreadId = isGroup ? (thread?.threadId ?? event.threadId ?? event.rootId) : undefined
@@ -183,6 +227,9 @@ export class LarkRouter {
       return
     }
     if (decision.kind !== 'admit') {
+      if (decision.kind === 'ignore' && !decision.muted && isGroup && !mentionedBot) {
+        await this.passOnUnasked(app, bot, event, text, attachments.length > 0)
+      }
       return
     }
     if (await this.deps.isMessageGone?.(event)) {

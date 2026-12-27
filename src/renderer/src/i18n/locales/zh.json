@@ -24078,7 +24078,10 @@
           "calendar": {
             "starting_soon": "会议即将开始"
           },
-          "other": "事件"
+          "other": "事件",
+          "lark": {
+            "message": "消息"
+          }
         },
         "afterThirtyDays": "已过 30 天",
         "cancel": "取消",
@@ -24100,7 +24103,8 @@
         "until": "截至 {{time}}",
         "updatedAutomation": "已更新自动化",
         "waiting": "等待中",
-        "waitsFor": "等待条件"
+        "waitsFor": "等待条件",
+        "lark": "飞书 / Lark"
       },
       "slackMirror": {
         "ownDm": "同时发布到你与 {{bot}} 的私信",
@@ -28526,10 +28530,12 @@
     },
     "automaticSwitch": {
       "saveFailed": "无法保存自动切换账户设置",
-      "title": "自动切换账户"
+      "title": "自动切换账户",
+      "codexSystemDefaultNote": "自动切换只会切换到保存在 Orca 中的账户。"
     },
     "automaticSwitchReason": {
       "noOtherAccount": "{{agent}} 用量已用尽。你只保存了一个 {{agent}} 账户，因此没有可切换的其他账户",
+      "noOtherCodexAccount": "{{agent}} 用量已用尽，且没有其他已保存的 {{agent}} 账户可切换。自动切换只会切换到保存在 Orca 中的账户，不会切换到“系统默认”。",
       "allCoolingDown": "所有已保存的 {{agent}} 账户用量均已用尽。任一账户重置后，此对话将继续",
       "allCoolingDownModel": "所有已保存的 {{agent}} 账户的 {{model}} 用量均已用尽。任一账户重置后，此对话将继续。",
       "allCoolingDownUnnamedModel": "所有已保存的 {{agent}} 账户的此模型用量均已用尽。任一账户重置后，此对话将继续。",
@@ -30933,7 +30939,11 @@
         "linearWorkspace_other": "{{count}} 个 Linear 工作区",
         "slackWorkspace_one": "一个 Slack 工作区",
         "githubAccount_one": "一个 GitHub 账户",
-        "linearWorkspace_one": "一个 Linear 工作区"
+        "linearWorkspace_one": "一个 Linear 工作区",
+        "larkGroup_one": "一个飞书 / Lark 群组",
+        "larkApp_one": "一个飞书 / Lark 应用",
+        "larkGroup_other": "{{count}} 个飞书 / Lark 群组",
+        "larkApp_other": "{{count}} 个飞书 / Lark 应用"
       },
       "newDraft": "设置一个自动化，在以下情况运行： ",
       "addDraft": "修改自动化“{{name}}”，让它在以下情况也运行： ",
@@ -33543,7 +33553,8 @@
         "linearIssueMoved": "Linear 议题状态变更时",
         "webhookCall": "其 Webhook 被调用时",
         "gmailNewEmail": "收到新邮件时",
-        "calendarStartingSoon": "会议开始前"
+        "calendarStartingSoon": "会议开始前",
+        "larkMessage": "收到飞书 / Lark 消息时"
       },
       "google": {
         "minutesBefore": "提前 {{count}} 分钟",

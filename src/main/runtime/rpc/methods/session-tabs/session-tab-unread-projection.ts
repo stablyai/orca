@@ -1,4 +1,3 @@
-import type { ActivityMarks } from '../../../../../shared/agent-status/activity-marks/activity-mark-patch'
 import type { AgentStatusIpcPayload } from '../../../../../shared/agent-status/contracts/agent-status-ipc-payload'
 import {
   agentAttentionTurnAt,
@@ -7,14 +6,13 @@ import {
 } from '../../../../../shared/agent-status/presentation/agent-turn-unread'
 import type { RuntimeMobileSessionTabsResult } from '../../../../../shared/remote-runtime/session-graph/runtime-session-contracts'
 import { sessionTabPaneKey } from '../../../../../shared/remote-runtime/session-graph/session-tab-pane-key'
-import type { AgentListVerdictMirror } from '../../../client/agent-list-verdict-mirror'
+import type { RuntimeEvents } from '../../../events/runtime-events-contract'
 import { withFallbackActivity } from '../../../workspaces/process-listing/runtime-worktree-agent-rows'
 
 type SessionTab = RuntimeMobileSessionTabsResult['tabs'][number]
 
 export type SessionTabUnreadRuntime = {
-  agentList?: Pick<AgentListVerdictMirror, 'read' | 'readFallbacks'>
-  readWindowlessMarks?: () => ActivityMarks | null
+  parts: { events: Pick<RuntimeEvents, 'agentList' | 'readWindowlessMarks'> }
   readAgentStatusOfPanes?: (paneKeys: readonly string[]) => AgentStatusIpcPayload[]
 }
 
@@ -30,9 +28,9 @@ function unreadSortAtResolver(
   if (clientKind !== 'mobile') {
     return null
   }
-  const publication = runtime.agentList?.read() ?? null
+  const publication = runtime.parts.events.agentList.read()
   if (publication) {
-    const fallbacks = runtime.agentList?.readFallbacks()
+    const fallbacks = runtime.parts.events.agentList.readFallbacks()
     let fallbackStatuses: Map<string, AgentStatusIpcPayload> | undefined
     return (tab) => {
       const paneKey = sessionTabPaneKey(tab)
@@ -62,7 +60,7 @@ function unreadSortAtResolver(
       return verdict.listed === true && verdict.unread ? verdict.sortAt : null
     }
   }
-  const marks = runtime.readWindowlessMarks?.() ?? null
+  const marks = runtime.parts.events.readWindowlessMarks()
   const paneKeys = marks ? snapshot.tabs.flatMap((tab) => sessionTabPaneKey(tab) ?? []) : []
   if (!marks || paneKeys.length === 0) {
     return null
