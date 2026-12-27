@@ -135,7 +135,7 @@ export function useWorktreeCardSecondaryDetails({
   const handleOpenReviewInOrca = useCallback(
     (e: React.MouseEvent, review: WorktreeCardPrDisplay | null = hoverReview) => {
       e.stopPropagation()
-      const item = githubReviewWorkItem(review, repo?.id)
+      const item = githubReviewWorkItem(review, repo)
       if (!item) {
         return
       }

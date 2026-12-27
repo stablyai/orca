@@ -1,4 +1,4 @@
-import { defineFixture } from '../../../../component-fixtures/component-fixture'
+import { defineFixture } from '@/component-fixtures/component-fixture'
 import { ChecksPanelReviewHeader } from './review-header'
 
 export const moreActions = defineFixture({

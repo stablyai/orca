@@ -43,7 +43,7 @@ export function useChecksPanelCheckAndReviewActions(
     [activeReview, activeWorktreeId]
   )
 
-  const reviewItem = githubReviewWorkItem(activeReview, repo?.id)
+  const reviewItem = githubReviewWorkItem(activeReview, repo)
   const handleOpenReviewInOrca = reviewItem
     ? () =>
         appStoreActions.openTaskPage({
