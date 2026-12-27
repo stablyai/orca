@@ -718,7 +718,11 @@
         "distroListUnavailable": "O Windows não forneceu ao Orca a lista de distribuições WSL instaladas. Tente novamente em instantes.",
         "wsl1": "{{distro}} usa WSL 1, que o Orca não suporta mais. Converta-a para WSL 2 em um terminal do Windows com: {{command}}",
         "notRegistered": "{{distro}} não é uma distribuição WSL instalada. Execute {{command}} em um terminal do Windows para ver as instaladas ou reinstale-a e tente novamente.",
-        "sshManaged": "{{distro}} já executa o servidor Orca de “{{server}}”, que este computador acessa por SSH. Remova esse servidor primeiro; ainda não há suporte para movê-lo para um host WSL."
+        "sshManaged": "{{distro}} já executa o servidor Orca de “{{server}}”, que este computador acessa por SSH. Remova esse servidor primeiro; ainda não há suporte para movê-lo para um host WSL.",
+        "nodeDownload": "O Orca não conseguiu baixar o Node.js para o host {{distro}}. Verifique sua rede ou proxy, ou defina um espelho de download do Node.js.",
+        "nodeDownloadMirrorTried": "O Orca não conseguiu baixar o Node.js para o host {{distro}}, nem mesmo pelo seu espelho de download do Node.js. Verifique sua rede ou proxy e a configuração do espelho.",
+        "diskFull": "{{distro}} não tem espaço livre em disco suficiente para o servidor do Orca. Libere espaço em {{distro}} e tente novamente.",
+        "nodeDownloadNoMirror": "O Orca não conseguiu baixar o Node.js para o host {{distro}}. Verifique sua rede ou proxy e tente novamente."
       },
       "statusDetails": {
         "runningListUnavailable": "O Windows não informou se a distribuição está em execução.",
@@ -739,6 +743,8 @@
         "installLockWaitGivesUp_other": "Aguardando outra instalação do Orca nesta distribuição terminar. Se não terminar, o Orca para de esperar em cerca de {{count}} minutos.",
         "installLockWaitGivesUp_many": "Aguardando outra instalação do Orca nesta distribuição terminar. Se não terminar, o Orca para de esperar em cerca de {{count}} minutos.",
         "installLockWaitHolderGone": "A outra instalação do Orca nesta distribuição parou. O Orca assume em alguns segundos.",
+        "downloadingNode": "Baixando o Node.js, de que o servidor do Orca precisa. Isso pode levar vários minutos em uma conexão lenta.",
+        "downloadingNodeSized": "Baixando o Node.js ({{mb}} MB), de que o servidor do Orca precisa. Isso pode levar vários minutos em uma conexão lenta.",
         "setAsideServerRunning": "Um servidor do Orca ainda está em execução em {{distro}} (processo {{pid}}). Feche o Orca em qualquer outro lugar em que ele esteja conectado a {{distro}}. Se o servidor continuar em execução, pare-o com `kill {{pid}}` em {{distro}}. Isso também encerra os terminais e agentes abertos dele. Depois, tente novamente.",
         "setAsidePortHere": "Um programa em {{distro}} está usando a porta {{port}}. Feche-o e tente novamente.",
         "setAsidePortOtherDistro": "Um programa em outra distribuição do WSL está usando a porta {{port}}. Feche-o e tente novamente.",
@@ -1577,6 +1583,7 @@
       "showMore": "Mostrar mais (a exibir: {{count}})"
     },
     "loadFailure": {
+      "addressNotConfirmed": "O Orca não conseguiu confirmar se o servidor abriu este endereço.",
       "connectionNotSecure": "A conexão não é segura",
       "cantReachHost": "Não é possível acessar {{value0}}",
       "cantLoadPage": "Não é possível carregar esta página",
@@ -1642,6 +1649,8 @@
       "details": "Detalhes",
       "noBrowserTitle": "Não é possível abrir esta aba aqui",
       "noBrowserBody": "Este servidor não tem navegador.",
+      "connectionLostTitle": "A conexão com esta página foi perdida",
+      "connectionLostBody": "Tente novamente quando o servidor estiver conectado de novo.",
       "download": {
         "started": "Baixando {{filename}}…",
         "completed": "{{filename}} baixado",
@@ -23128,7 +23137,6 @@
         "useDaemonActions": {
           "01af244097": "Cancelar",
           "1bbea41a77": "Encerrar todas as sessões de terminal?",
-          "01d6b7c64e": "Os terminais e agentes abertos serão reiniciados. Os terminais em hosts remotos não serão afetados.",
           "922548bc66": "Reiniciar o daemon do terminal?",
           "0e9da1b98e": "Daemon reiniciado.",
           "71a8d342b0": "Abas de terminal ausentes: {{value0}}/{{value1}}. Tentativas de fechamento com falha: {{value2}}. Solicitações exatas de encerramento de PTY aceitas: {{value3}}; falharam: {{value4}}.",
@@ -31047,7 +31055,12 @@
       "partial": "Alguns links de worktrees foram reparados, mas estes não: {{paths}}. Selecione “Reparar” novamente.",
       "done": "Links das worktrees reparados.",
       "failed": "O Orca não conseguiu reparar estas worktrees. Nada foi excluído. Confira-as com git worktree list e tente novamente.",
-      "skipped": "O reparo deixou estes intactos, porque estão dentro do WSL: {{paths}}"
+      "skipped": "O reparo deixou estes intactos, porque estão dentro do WSL: {{paths}}",
+      "skippedOnWindows": "O reparo deixou estes intactos. Eles estão dentro do WSL ou em uma unidade que o WSL tinha em outro caminho: {{paths}}",
+      "doneExceptSome": "Alguns links de worktrees foram reparados",
+      "notRepairedUnreadable": "Estes não puderam ser reparados: {{list}}. Para uma pasta que o Orca não consegue acessar, conecte a unidade ou verifique as permissões e selecione “Reparar” novamente.",
+      "notRepaired": "Estes não puderam ser reparados: {{list}}.",
+      "otherHost": "O reparo só funciona para projetos neste computador. Este projeto está vinculado a outro host."
     },
     "title": "Mover projetos para o host {{distro}}",
     "loading": "Verificando os projetos em {{distro}}…",
@@ -32924,6 +32937,7 @@
         "retry": "Tentar novamente",
         "chooseAnother": "Escolher outro computador",
         "title": "Configurando {{distro}} como host",
+        "subtitleDownloading": "Seus arquivos do Windows e outras distros não são alterados.",
         "subtitle": "Cerca de um minuto na primeira vez. Seus arquivos do Windows e as outras distros não são alterados.",
         "cancel": "Cancelar",
         "failedGeneric": "O servidor do Orca não iniciou na distro. Os detalhes mostram o que o impediu.",
@@ -36371,6 +36385,7 @@
       "worktreeFolder": "Novos espaços de trabalho para este projeto estão definidos para entrar no WSL. Escolha primeiro uma pasta em uma unidade do Windows nas configurações deste projeto.",
       "worktreeLinksUnreadable": "O Orca não conseguiu ler os registros de worktrees deste repositório em {{path}}, então não fez a conversão. Verifique se a pasta está acessível e tente novamente."
     },
+    "wslWorktreesOnWindows": "O Git para Windows não consegue ler estes espaços de trabalho, vinculados pelo Git do WSL: {{paths}}. Selecione “Reparar” para que apontem para caminhos do Windows. Se você ainda usa o Git no WSL, ele continua funcionando nos que estão na mesma unidade do projeto, mas não nos de outra unidade. A limpeza de worktrees do próprio Git do WSL pode removê-los depois.",
     "legacyDescription": "O Orca executa o Git para este projeto no Windows, exceto comandos do espaço de trabalho, que rodam em {{distro}}. Escolha um único Git para tudo; terminais e agentes permanecem em {{distro}}.",
     "useWslGit": "Usar Git do WSL"
   },
@@ -37500,7 +37515,12 @@
       "text_other": "{{count}} espaços de trabalho deste projeto estão dentro de {{distro}}, onde o Git para Windows não consegue usá-los. O Orca pode recriá-los na sua unidade do Windows e mudar este projeto para o Git para Windows. As pastas antigas continuam no disco; o Orca não exclui nada nelas.",
       "text_many": "{{count}} espaços de trabalho deste projeto estão dentro de {{distro}}, onde o Git para Windows não consegue usá-los. O Orca pode recriá-los na sua unidade do Windows e mudar este projeto para o Git para Windows. As pastas antigas continuam no disco; o Orca não exclui nada nelas.",
       "notYet": "Ainda não dá para mover:",
-      "gitTooOld": "Este projeto tem espaços de trabalho dentro da distro WSL. Para movê-los para a sua unidade do Windows, o Orca precisa do Git para Windows 2.33 ou posterior, e este computador tem a versão {{version}}. Atualize o Git para Windows e verifique novamente."
+      "gitTooOld": "Este projeto tem espaços de trabalho dentro da distro WSL. Para movê-los para a sua unidade do Windows, o Orca precisa do Git para Windows 2.33 ou posterior, e este computador tem a versão {{version}}. Atualize o Git para Windows e verifique novamente.",
+      "onWindowsGit_one": "Um espaço de trabalho deste projeto está dentro de {{distro}}, onde o Git para Windows não consegue usá-lo. O Orca pode recriá-lo na sua unidade do Windows. A pasta antiga continua no disco; o Orca não exclui nada nela.",
+      "onWindowsGit_other": "{{count}} espaços de trabalho deste projeto estão dentro de {{distro}}, onde o Git para Windows não consegue usá-los. O Orca pode recriá-los na sua unidade do Windows. As pastas antigas continuam no disco; o Orca não exclui nada nelas.",
+      "onWindowsGit_many": "{{count}} espaços de trabalho deste projeto estão dentro de {{distro}}, onde o Git para Windows não consegue usá-los. O Orca pode recriá-los na sua unidade do Windows. As pastas antigas continuam no disco; o Orca não exclui nada nelas.",
+      "driveBlocked": "O Git para Windows ainda não consegue assumir estes espaços de trabalho na sua unidade do Windows, então nada pode ser movido:",
+      "onDrive": "Estes espaços de trabalho já estão na sua unidade do Windows. Eles mudam para o Git para Windows com a movimentação: {{paths}}"
     },
     "failed": "O Orca não conseguiu mover estes espaços de trabalho.",
     "confirm": {
@@ -37526,6 +37546,9 @@
       "title_many": "Mover {{count}} espaços de trabalho para o Windows?",
       "closedChats_one": "Um chat fechado continua no histórico, mas talvez você não consiga continuá-lo na nova pasta: {{names}}",
       "closedChats_other": "{{count}} chats fechados continuam no histórico, mas talvez você não consiga continuá-los na nova pasta: {{names}}",
+      "whatOnWindowsGit": "O Orca recria estes espaços de trabalho nas pastas novas e então reinicia.",
+      "togetherOnWindowsGit": "Eles se movem juntos: se um não puder ser recriado, todos voltam às pastas antigas.",
+      "onDrive": "Estes espaços de trabalho ficam onde estão e mudam para o Git para Windows: {{paths}}. O Git nos terminais do WSL só continua funcionando nos que estão na mesma unidade do projeto.",
       "closedChats_many": "{{count}} chats fechados continuam no histórico, mas talvez você não consiga continuá-los na nova pasta: {{names}}"
     },
     "notice": {
@@ -37582,14 +37605,29 @@
       "nothingMoved": "Nada foi movido.",
       "wentBack": "Nenhum espaço de trabalho foi movido; o projeto continua no Git do WSL.",
       "closeChatsIn": "Feche estes chats primeiro em {{folders}}: {{names}}.",
-      "agentOpenIn": "Um agente está em execução ou em suspensão em {{folders}}. Feche-o primeiro."
+      "agentOpenIn": "Um agente está em execução ou em suspensão em {{folders}}. Feche-o primeiro.",
+      "noneMoved": "Nenhum espaço de trabalho foi movido."
     },
     "left": {
       "branch": "O Orca desfez a movimentação, mas não conseguiu devolver {{branch}} a {{path}} porque uma pasta foi alterada nesse meio-tempo. O projeto continua no Git do WSL.",
       "noBranch": "O Orca não conseguiu desfazer por completo a movimentação de {{path}} porque uma pasta foi alterada nesse meio-tempo. O projeto continua no Git do WSL.",
       "newFolder": "A pasta nova ainda existe: {{path}}. Para removê-la, primeiro faça commit ou copie dela o que precisar e depois execute “git worktree remove” com o Git para Windows.",
       "newFolderGone": "Nenhuma pasta nova sobrou em {{path}}.",
-      "switchBack": "Para continuar com {{branch}} na pasta antiga, execute “git switch {{branch}}” lá quando nenhuma outra pasta estiver usando-a."
+      "switchBack": "Para continuar com {{branch}} na pasta antiga, execute “git switch {{branch}}” lá quando nenhuma outra pasta estiver usando-a.",
+      "branchOnWindowsGit": "O Orca desfez a movimentação, mas não conseguiu devolver {{branch}} a {{path}} porque uma pasta foi alterada nesse meio-tempo.",
+      "noBranchOnWindowsGit": "O Orca não conseguiu desfazer por completo a movimentação de {{path}} porque uma pasta foi alterada nesse meio-tempo."
+    },
+    "first": {
+      "distroMissing": "O Orca não encontra {{distro}}, então não consegue mover estes espaços de trabalho: {{paths}}. Torne {{distro}} disponível novamente. Se ela se foi de vez, defina “Runtime do Projeto” acima como Windows.",
+      "paused": "A movimentação de espaços de trabalho para fora do WSL está pausada por enquanto. Nada foi alterado: {{paths}}",
+      "text": "Estes espaços de trabalho estão dentro de {{distro}}, onde o Git para Windows não consegue usá-los: {{paths}}",
+      "check": "Verificar se podem ser movidos"
+    },
+    "unknown": {
+      "folder": "Os novos espaços de trabalho deste projeto estão configurados para serem criados dentro do WSL. Primeiro escolha uma pasta em uma unidade do Windows em “Local da Worktree”.",
+      "gitMissing": "O Git para Windows não está instalado. Instale-o em git-scm.com e verifique novamente.",
+      "recordsUnreadable": "O Orca não conseguiu ler os registros de worktrees deste repositório em {{path}}. Confirme que a pasta está acessível e verifique novamente.",
+      "failed": "O Orca não conseguiu verificar se este projeto tem espaços de trabalho dentro do WSL."
     }
   }
 }

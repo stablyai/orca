@@ -27,15 +27,21 @@ export function planManagedOrcadAutoUpdate(input: {
   candidateVersion: string | null
   appVersion: string
   failedBefore: boolean
+  /** The host's rollback mark on this build came from failed starts, not from a rollback. */
+  markedByFailedStarts?: boolean
 }): ManagedOrcadAutoUpdatePlan {
   const { record, candidateVersion } = input
+  const stopped = record.active === null && record.previous !== null
   if (!candidateVersion) {
     return { action: 'skip', reason: 'no-template' }
   }
   if (record.active === candidateVersion) {
     return { action: 'skip', reason: 'current' }
   }
-  if (record.rolledBackFrom === candidateVersion) {
+  if (
+    record.rolledBackFrom === candidateVersion &&
+    !(stopped && input.markedByFailedStarts === true)
+  ) {
     return { action: 'skip', reason: 'rolled-back' }
   }
   const refusal = refuseOrcadHostDowngrade(record, candidateVersion, input.appVersion)
@@ -43,7 +49,7 @@ export function planManagedOrcadAutoUpdate(input: {
     return { action: 'skip', reason: refusal }
   }
   // A stopped host has no serving fallback; retry even after a prior failed attempt.
-  if (record.active === null && record.previous !== null) {
+  if (stopped) {
     return { action: 'update' }
   }
   return input.failedBefore ? { action: 'skip', reason: 'failed-before' } : { action: 'update' }
