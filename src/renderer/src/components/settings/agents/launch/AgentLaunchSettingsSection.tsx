@@ -155,17 +155,22 @@ function LocalAgentLaunchSettings({
     enqueue(async () => {
       const before = permissions()
       if (mutation.type === 'launch-choices') {
-        const refresh = () =>
-          appStoreActions.fetchSettings({ deferOwnerWorktreeVisibilityDefaults: true })
+        const refresh = (onLocalSettingsRead?: (settings: GlobalSettings) => void) =>
+          appStoreActions.fetchSettings({
+            deferOwnerWorktreeVisibilityDefaults: true,
+            onLocalSettingsRead
+          })
         try {
           await callRuntimeRpc(LOCAL_DETECTION_TARGET, 'settings.mutateAgentLaunch', mutation)
         } catch (error) {
           if (mutation.expectedModel !== undefined) {
-            await refresh().catch(failed(mutation.agent))
-            if (
-              (current().agentLaunchChoices?.[mutation.agent]?.model ?? null) !==
-              mutation.expectedModel
-            ) {
+            let modelChanged = false
+            await refresh((fresh) => {
+              modelChanged =
+                (fresh.agentLaunchChoices?.[mutation.agent]?.model ?? null) !==
+                mutation.expectedModel
+            }).catch(failed(mutation.agent))
+            if (modelChanged) {
               toast.error(
                 t(
                   'settings.agents.modelChanged',
