@@ -2,7 +2,15 @@
 import type { AgentJournalPlainStatusItem } from '#shared/agent-session/journal/agent-session-journal-types'
 import { AGENT_SESSION_TURN_NOTICE_PRESENTATION } from '#shared/agent-session/journal/agent-session-turn-notice'
 import { BoundedMap } from '#shared/collections/bounded-map'
-import { translateMain } from '../../i18n/main-i18n'
+import {
+  BOT_OFFLINE_SKILLS_FRAME_KIND,
+  botOfflineSkillsText,
+  type BotOfflineSkillsNotice
+} from '#shared/native-chat/transcript/notices/bot-offline-skills-notice'
+import {
+  boundPayload,
+  PROVIDER_FRAME_PAYLOAD_LIMITS
+} from '../../native-chat/agent-session-journal/item-lifecycle/journal-payload-bounds'
 import type { StructuredAgentSessionTurnContextPlan } from '../../native-chat/agent-session-wire/structured-agent-session-turn-context'
 
 /** `drive`: a Windows drive seen through WSL, which Orca can open at its drive path. */
@@ -18,27 +26,8 @@ export function offlineSkillsNote(
     return null
   }
   const named = (drive: boolean) =>
-    projects
-      .filter((project) => project.drive === drive)
-      .map((project) => project.name)
-      .join(', ')
-  const [inWsl, onDrive] = [named(false), named(true)]
-  const text = [
-    inWsl &&
-      translateMain(
-        'bots.offlineSkills.inWsl',
-        'Skills not loaded from offline WSL projects: {{projects}}. To use them, copy their skill folders into {{bot}}’s own skills in its settings.',
-        { projects: inWsl, bot }
-      ),
-    onDrive &&
-      translateMain(
-        'bots.offlineSkills.onDrive',
-        'Skills not loaded from offline projects on a Windows drive: {{projects}}. Open them at their drive path from the sidebar, then start a new chat.',
-        { projects: onDrive }
-      )
-  ]
-    .filter(Boolean)
-    .join('\n')
+    projects.filter((project) => project.drive === drive).map((project) => project.name)
+  const notice: BotOfflineSkillsNotice = { bot, inWsl: named(false), onDrive: named(true) }
   return {
     // A relaunch with the same projects lands on the row the chat already has.
     id: `offline-skills:${projects
@@ -47,9 +36,14 @@ export function offlineSkillsNote(
       .join(',')}`,
     body: {
       kind: 'status',
-      text,
+      text: botOfflineSkillsText(notice),
       tone: 'notice',
-      presentation: AGENT_SESSION_TURN_NOTICE_PRESENTATION
+      presentation: AGENT_SESSION_TURN_NOTICE_PRESENTATION,
+      providerFrame: {
+        provider: 'orca',
+        kind: BOT_OFFLINE_SKILLS_FRAME_KIND,
+        payload: boundPayload(JSON.stringify(notice), PROVIDER_FRAME_PAYLOAD_LIMITS)
+      }
     }
   }
 }
