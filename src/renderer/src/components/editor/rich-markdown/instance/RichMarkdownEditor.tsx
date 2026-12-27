@@ -273,7 +273,6 @@ export default function RichMarkdownEditor({
     fileId,
     filePath,
     externalSshTargetId,
-    flushPendingSerialization,
     isApplyingProgrammaticUpdateRef,
     lastCommittedMarkdownRef,
     onContentChangeRef,
