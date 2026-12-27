@@ -2,11 +2,7 @@ import type { ClaudeChatAccount } from '../../../claude/structured/launch/claude
 import type { AgentSessionRecord } from '../../../../shared/agent-session/lifecycle/agent-session-record'
 import type { AgentSessionJournalIdentity } from '../../../../shared/agent-session/journal/agent-session-journal-identity'
 import type { AgentChatPermissionChoice } from '../../../../shared/agent-launch/permissions/agent-chat-permission-mode'
-import {
-  pendingAccountMove,
-  provenAccountId,
-  validAccountId
-} from '../records/agent-session-account-move'
+import { chatAccountId, validAccountId } from '../records/agent-session-account-move'
 
 export type TargetAccount = {
   readonly accountId: string | null
@@ -48,7 +44,7 @@ export function structuredAgentAccountRoute(
   record: AgentSessionRecord,
   facts?: AccountFacts
 ): StructuredAccountRoute {
-  const proven = provenAccountId(record)
+  const own = chatAccountId(record)
   if (
     !facts ||
     !facts.hostCredentials ||
@@ -56,21 +52,17 @@ export function structuredAgentAccountRoute(
     record.location.wslDistro !== null ||
     facts.provider !== record.provider ||
     (record.provider !== 'claude' && record.provider !== 'codex') ||
-    proven === undefined
+    own === undefined
   ) {
     return { kind: 'existing' }
   }
   if (facts.live) {
     return facts.attempt ? { kind: 'unavailable' } : { kind: 'keep-child' }
   }
-  return routeKnownAccount(facts, proven, pendingAccountMove(record))
+  return routeKnownAccount(facts, own)
 }
 
-export function routeKnownAccount(
-  facts: AccountFacts,
-  proven: string | null,
-  move?: { accountId: string | null }
-): StructuredAccountRoute {
+export function routeKnownAccount(facts: AccountFacts, own: string | null): StructuredAccountRoute {
   const { selectedId, hostPick, availability, attempt } = facts
   const kept = hostPick?.id === selectedId && hostPick.by === 'person' && hostPick.keep
   if (!attempt && facts.provider === 'claude' && !kept) {
@@ -80,8 +72,7 @@ export function routeKnownAccount(
     hostPick === undefined
       ? facts.autoSwitch
       : hostPick?.by === 'automatic' && hostPick.id === selectedId && validAccountId(selectedId)
-  const keep = move && availability.get(move.accountId) !== 'removed' ? move.accountId : proven
-  const accountId = attempt ? attempt.accountId : automatic ? selectedId : keep
+  const accountId = attempt ? attempt.accountId : automatic ? selectedId : own
   const state = availability.get(accountId)
   if (validAccountId(accountId) && state === 'available') {
     return { kind: 'account', accountId }
