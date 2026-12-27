@@ -63,6 +63,23 @@ it('skips only a text of a kept worktree that the saved session holds', () => {
   useAppStore.setState({ editorDrafts: { '/away/a.txt': 'typed more' } })
   expect(filesToAskAboutOnClose(useAppStore.getState())).toHaveLength(1)
 
+  asked('dropped.txt', {}, 'other')
+  windowAcknowledgedSessionEntries.seed('local', {
+    openFilesByWorktree: {
+      [kept]: [
+        {
+          filePath: '/away/dropped.txt',
+          relativePath: 'dropped.txt',
+          worktreeId: kept,
+          language: 'plaintext',
+          dirtyDraftContent: 'typed'
+        }
+      ]
+    }
+  })
+  windowAcknowledgedSessionEntries.forgetEntries('local', { openFilesByWorktree: [kept] })
+  expect(filesToAskAboutOnClose(useAppStore.getState())).toHaveLength(1)
+
   expect(asked('older.txt', {}, 'typ')).toBe(1)
   expect(asked('diff.txt', { mode: 'diff', diffSource: 'unstaged' })).toBe(1)
   expect(asked('server.txt', { runtimeEnvironmentId: 'env' })).toBe(1)

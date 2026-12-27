@@ -40,6 +40,11 @@ function isInSavedSession(state: AppState, file: OpenFile): boolean {
   const files = isPlainRecord(saved) ? saved[file.worktreeId] : undefined
   if (
     Array.isArray(files) &&
+    !windowAcknowledgedSessionEntries.isUnkept(
+      'openFilesByWorktree',
+      LOCAL_EXECUTION_HOST_ID,
+      file.worktreeId
+    ) &&
     files.some(
       (entry) =>
         isPlainRecord(entry) &&

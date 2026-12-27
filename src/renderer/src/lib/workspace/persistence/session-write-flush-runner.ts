@@ -30,6 +30,8 @@ export type SessionWriteFlushRunnerDeps = {
     build: () => WorkspaceSessionKeyedWrite | null
   ) => PersistOutcome | null
   readonly onPersistError?: (error: unknown) => void
+  /** Fields main was sent but did not keep, as an unsaved text whose tab it did not hold yet. */
+  readonly unkeptFields?: () => readonly SessionRelevantField[]
   readonly isWriteHeld?: () => boolean
   readonly waitForWriteHold?: () => Promise<void>
   readonly debounceMs: number
@@ -185,7 +187,7 @@ export function createSessionWriteFlushRunner(deps: SessionWriteFlushRunnerDeps)
     if (disposed) {
       return false
     }
-    for (const field of skippedFields) {
+    for (const field of [...skippedFields, ...(deps.unkeptFields?.() ?? [])]) {
       markPending(field, 'whole')
     }
     if (pendingChangedFields.size === 0) {
@@ -195,7 +197,7 @@ export function createSessionWriteFlushRunner(deps: SessionWriteFlushRunnerDeps)
     flushPendingWrite()
     if (writing) {
       await inFlightWrite
-      return !lastWriteFailed && skippedFields.size === 0
+      return !lastWriteFailed && skippedFields.size === 0 && !deps.unkeptFields?.().length
     }
     return pendingChangedFields.size === 0
   }
