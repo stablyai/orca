@@ -227,7 +227,7 @@ export function buildPaletteFilterModel({
       .map((host) => [host.id, expandEquivalentExecutionHostIds(hostOptions, [host.id])] as const)
   )
 
-  // Folder rows already use their group's synthetic repo ID; expose the same ID in the picker.
+  // Keep repository IDs aligned with the sidebar; project grouping remains a row concern.
   const repositoryLabels = getRepoDisplayLabelsByPath([...repoById.values()])
   const listedRepoIds = new Set(withoutHiddenRepos(repos).map((repo) => repo.id))
   const repositories = [...repoById.values()]
@@ -240,6 +240,7 @@ export function buildPaletteFilterModel({
         count: worktreeCountByRepoId.get(repo.id) ?? 0
       })
     )
+  // Folder rows already use their group's synthetic repo ID; expose the same ID in the picker.
   for (const group of getDistinctProjectGroups(projectGroups)) {
     const id = folderWorkspaceRepoId(group.id)
     const count = worktreeCountByRepoId.get(id) ?? 0
