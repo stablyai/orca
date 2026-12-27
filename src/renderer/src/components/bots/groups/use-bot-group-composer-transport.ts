@@ -46,7 +46,7 @@ const NO_OPTIONS: NativeChatStructuredComposerTransport['optionsSurface'] = {
   invokeAction: async () => ({ snapshot: [] })
 }
 
-export function useBotGroupComposerTransport(props: {
+type GroupComposerProps = {
   roomId: string
   threadId: string | undefined
   group: BotGroup | undefined
@@ -58,61 +58,14 @@ export function useBotGroupComposerTransport(props: {
   onSent: (message: BotGroupMessage) => void
   onError: (error: string | null) => void
   onSubmitted?: () => void
-}) {
-  const { roomId, threadId, group, bots, chosen, onSent, onError, onSubmitted } = props
+}
+
+function useGroupPost({ bots, messages, previewRecipientId, onError, onSent }: GroupComposerProps) {
   const t = useTranslate()
   const followUps = useAppStoreKey('settings', (settings) =>
     settings ? (settings.botFollowUps ?? 'steer') : undefined
   )
-  const [pendingPost, setPendingPost] = useState<BotGroupPendingPost | null>(null)
   const unconfirmed = useRef<{ draft: string; request: BotGroupSmartSend } | null>(null)
-  const activeRef = useRef<PendingUploadControl | null>(null)
-  const suppressNextSyntheticErrorRef = useRef(false)
-
-  useEffect(() => {
-    return () => {
-      const active = activeRef.current
-      activeRef.current = null
-      unconfirmed.current = null
-      setPendingPost(null)
-      if (active) {
-        discardBotItemPendingUpload(active.id)
-        settlePendingDecision(active, 'discard')
-      }
-    }
-  }, [roomId, threadId])
-
-  const retryPendingPost = useCallback(() => {
-    settlePendingDecision(activeRef.current, 'retry')
-  }, [])
-
-  const discardPendingPost = useCallback(() => {
-    const active = activeRef.current
-    if (active && !settlePendingDecision(active, 'discard')) {
-      discardBotItemPendingUpload(active.id)
-    }
-  }, [])
-
-  const setPendingIfActive = (messageId: string, next: BotGroupPendingPost | null): void => {
-    if (activeRef.current?.id === messageId) {
-      setPendingPost(next)
-    }
-  }
-
-  const clearPending = (messageId: string): void => {
-    if (activeRef.current?.id === messageId) {
-      activeRef.current = null
-      setPendingPost(null)
-    }
-  }
-
-  const abortPending = (messageId: string): false => {
-    discardBotItemPendingUpload(messageId)
-    clearPending(messageId)
-    suppressNextSyntheticErrorRef.current = true
-    return false
-  }
-
   const postToGroup = async (
     sendGroup: BotGroup,
     sendThreadId: string | undefined,
@@ -135,14 +88,14 @@ export function useBotGroupComposerTransport(props: {
         desktop && unconfirmed.current?.draft === draft ? unconfirmed.current.request : null
       const plan =
         desktop && !retry
-          ? smartReplyPlan(sendGroup, bots, props.messages, text, Date.now(), images.length > 0)
+          ? smartReplyPlan(sendGroup, bots, messages, text, Date.now(), images.length > 0)
           : null
       let message: BotGroupMessage
       if (retry || plan) {
         const request = retry ?? {
           ...post,
           text,
-          expectedRecipient: props.previewRecipientId ?? plan?.pick?.id,
+          expectedRecipient: previewRecipientId ?? plan?.pick?.id,
           ...(images.length > 0 ? { images: [...images] } : {})
         }
         unconfirmed.current = { draft, request }
@@ -198,11 +151,66 @@ export function useBotGroupComposerTransport(props: {
     }
   }
 
+  return { postToGroup, unconfirmed }
+}
+
+export function useBotGroupComposerTransport(props: GroupComposerProps) {
+  const { roomId, threadId, group, bots, chosen, onError, onSubmitted } = props
+  const t = useTranslate()
+  const { postToGroup, unconfirmed } = useGroupPost(props)
+  const [pendingPost, setPendingPost] = useState<BotGroupPendingPost | null>(null)
+  const activeRef = useRef<PendingUploadControl | null>(null)
+  const suppressNextSyntheticErrorRef = useRef(false)
+
+  useEffect(() => {
+    return () => {
+      const active = activeRef.current
+      activeRef.current = null
+      unconfirmed.current = null
+      setPendingPost(null)
+      if (active) {
+        discardBotItemPendingUpload(active.id)
+        settlePendingDecision(active, 'discard')
+      }
+    }
+  }, [roomId, threadId, unconfirmed])
+
+  const retryPendingPost = useCallback(() => {
+    settlePendingDecision(activeRef.current, 'retry')
+  }, [])
+
+  const discardPendingPost = useCallback(() => {
+    const active = activeRef.current
+    if (active && !settlePendingDecision(active, 'discard')) {
+      discardBotItemPendingUpload(active.id)
+    }
+  }, [])
+
+  const setPendingIfActive = (messageId: string, next: BotGroupPendingPost | null): void => {
+    if (activeRef.current?.id === messageId) {
+      setPendingPost(next)
+    }
+  }
+
+  const clearPending = (messageId: string): void => {
+    if (activeRef.current?.id === messageId) {
+      activeRef.current = null
+      setPendingPost(null)
+    }
+  }
+
+  const abortPending = (messageId: string): false => {
+    discardBotItemPendingUpload(messageId)
+    clearPending(messageId)
+    suppressNextSyntheticErrorRef.current = true
+    return false
+  }
+
   /** Posts to the room and shows any refusal itself; the composer's send also mutes its follow-up error. */
   const post = async (
     text: string,
     images: string[] = [],
-    draft = JSON.stringify([group?.hostId, group?.id, threadId, text, images])
+    draft?: string
   ): Promise<BotGroupMessage | null> => {
     if (!group || activeRef.current !== null) {
       return null
@@ -210,7 +218,8 @@ export function useBotGroupComposerTransport(props: {
     const messageId = createBrowserUuid()
     activeRef.current = { id: messageId, decide: null }
     setPendingPost({ id: messageId, text, images })
-    const message = await postToGroup(group, threadId, messageId, text, images, draft)
+    const identity = draft ?? JSON.stringify([group.hostId, group.id, threadId, text, images])
+    const message = await postToGroup(group, threadId, messageId, text, images, identity)
     clearPending(messageId)
     return message
   }
