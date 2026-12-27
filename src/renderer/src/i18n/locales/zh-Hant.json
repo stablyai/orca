@@ -21622,7 +21622,6 @@
           "schedule": {
             "label": {
               "086a5a9fe2": "排程無效",
-              "ba20c92073": "自訂排程",
               "a95afb7483": "每小時 :{{minute}}",
               "280ccd2701": "每日 {{time}}",
               "3f1422adc1": "工作日 {{time}}",
@@ -36881,6 +36880,7 @@
       "copied": "已複製路徑",
       "copyFailed": "無法複製路徑",
       "moved": "{{count}} 個工作區現在位於你的 Windows 磁碟機上，且此專案使用 Git for Windows。",
+      "lineEndingsNotSet": "Orca 無法在此專案的儲存庫中設定 core.autocrlf，因此 WSL 終端機中的 Git 可能會將所有檔案顯示為已變更。若要修正，請在該儲存庫中執行 git config core.autocrlf true。",
       "oldFolders": "舊資料夾仍在 {{distro}} 中。現在只會在新資料夾中檢出這些分支。",
       "ignoredFilesEnv": "部分被忽略的檔案只存在於舊資料夾中。請複製你需要的檔案，例如 .env。",
       "ignoredFiles": "部分被忽略的檔案只存在於舊資料夾中。請複製你需要的檔案。",

@@ -239,9 +239,7 @@ it('lets saved state follow the branch, hides the old folder and frees the proje
     expect.objectContaining({ targetPath: TARGET, migrationId: 'm1' })
   )
   const { workspaceSession, worktreeMeta: meta, repos } = saved()
-  expect(workspaceSession.tabsByWorktree[newId]).toMatchObject([
-    { startupCwd: '/mnt/c/orca/app/feat/src' }
-  ])
+  expect(workspaceSession.tabsByWorktree[newId]).toMatchObject([{ startupCwd: `${TARGET}\\src` }])
   // Not in the journal's list: only Orca knew of the worktree inside.
   expect(Object.keys(meta).toSorted()).toEqual([newId, innerId].toSorted())
   expect(workspaceSession.openFilesByWorktree?.[innerId]?.[0]?.filePath).toBe(
@@ -324,6 +322,54 @@ it('shows the new folder also after a crash right behind the commit', async () =
   await nextStart((_id, ids) => ran.push(ids.get(oldId)))
   expect(ran).toEqual([newId, newId, newId, newId])
   expect(saved().repos[0]?.forgottenWorktreePaths).toEqual([OLD_SHARE, '/home/dev/feat'])
+})
+
+// The choice is only in the journal: a start that stopped before the write goes on with it.
+it.each([
+  ['writes', '', undefined, true],
+  ['tells it could not write', 'write', true, true],
+  ['tells it could not read', 'read', true, false]
+])('%s the line endings the user chose, also after a stop', async (_name, fails, notSet, tried) => {
+  const writes: unknown[] = []
+  const git = vi.fn(async (args: string[], cwd: string) => {
+    if (fails === 'read') {
+      throw new Error('timed out')
+    }
+    if (args.includes('--get') && args.includes('--local')) {
+      throw Object.assign(new Error('unset'), { code: 1 })
+    }
+    if (args.includes('--get')) {
+      return 'true\n'
+    }
+    // Only once saved state is on Git for Windows.
+    writes.push([cwd, args.join(' '), gitOfProject()])
+    if (fails === 'write') {
+      throw new Error('config is locked')
+    }
+    return ''
+  })
+  const start = () =>
+    finishDistroWorktreeMoves({
+      userDataPath,
+      profileUserDataPath: userDataPath,
+      profileId: 'p1',
+      git,
+      stores: []
+    })
+  writeDistroWorktreeMove(userDataPath, { ...move, lineEndings: 'asked' })
+  profile.failAfterCommit = true
+  await start()
+  expect(writes).toEqual([])
+  profile.failAfterCommit = false
+  await start()
+  await start()
+  expect(writes).toEqual(
+    tried ? [['C:\\app', 'config --local core.autocrlf true', 'windows-host']] : []
+  )
+  expect(
+    listDistroWorktreeMoveNotices(userDataPath, { profileId: 'p1', projectId: 'p' })
+  ).toMatchObject([{ kind: 'moved', ...(notSet && { lineEndingsNotSet: true }) }])
+  expect(journal()?.lineEndings).toBe(notSet && 'failed')
 })
 
 it('tells what a finished move left behind until it is dismissed, also after the next store', async () => {
@@ -666,8 +712,8 @@ it('takes folders inside along when Git made them again, with all that is saved 
     tabs.map(({ startupCwd }) => [owner, startupCwd])
   )
   expect(startsIn).toEqual([
-    [`r::${target}`, '/mnt/c/orca/app/feat/src'],
-    [`source::${inNew('src')}`, '/mnt/c/orca/app/feat/src/deep'],
+    [`r::${target}`, inNew('src')],
+    [`source::${inNew('src')}`, inNew('src\\deep')],
     ['folder:goes', inNew('src\\deep')],
     [owners[2], '/home/dev/feat/build/deep'],
     ['folder:stays', '/home/dev/feat/build/deep']
