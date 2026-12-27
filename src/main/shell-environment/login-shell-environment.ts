@@ -221,13 +221,13 @@ function spawnShellAndReadEnvironment(
 }
 
 /**
- * Reads variables from a non-interactive login shell, so an interactive file that is slow or starts
- * another shell can't lose them. POSIX only; null when the shell never answered.
+ * Reads variables without the interactive files or waiting for programs the profile left running.
+ * POSIX only; null when the shell never answered.
  */
-export async function readNonInteractiveLoginShellVariables(
+export async function readNonInteractiveShellVariables(
   shell: string,
   names: readonly string[],
-  options: { maxValueLength: number; timeoutMs: number }
+  options: { mode: '-c' | '-lc'; maxValueLength: number; timeoutMs: number }
 ): Promise<NodeJS.ProcessEnv | null> {
   const values = names.map(
     (name) => `printf '${name}='; printenv ${name} | head -c ${options.maxValueLength + 1}`
@@ -235,7 +235,7 @@ export async function readNonInteractiveLoginShellVariables(
   const command = `printf '\\0${START_MARKER}\\0'; ${values.join("; printf '\\0'; ")}; printf '\\0${END_MARKER}\\0'`
   try {
     return await spawnShellAndReadEnvironment(shell, process.env, () => {}, options.timeoutMs, [
-      '-lc',
+      options.mode,
       command
     ])
   } catch {

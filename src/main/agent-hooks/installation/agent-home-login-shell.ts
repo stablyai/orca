@@ -1,8 +1,6 @@
+import { basename } from 'node:path'
 import { userInfo } from 'node:os'
-import {
-  readNonInteractiveLoginShellVariables,
-  resolveLoginShellEnvironment
-} from '../../shell-environment/login-shell-environment'
+import { readNonInteractiveShellVariables } from '../../shell-environment/login-shell-environment'
 
 const AGENT_HOME_MAX_LENGTH = 4096
 const AGENT_HOME_PROBE_TIMEOUT_MS = 8_000
@@ -45,31 +43,22 @@ export async function adoptLoginShellAgentHomes(
   if (process.platform === 'win32') {
     return
   }
+  const names = AGENT_HOME_ENV_NAMES.filter((name) => !env[name])
+  if (names.length === 0) {
+    return
+  }
   const shell = resolveLoginShell()
-  const missing = () => AGENT_HOME_ENV_NAMES.filter((name) => !env[name])
-  const adopt = (shellEnv: NodeJS.ProcessEnv | null): void => {
-    for (const name of missing()) {
-      const value = normalizeAgentHome(shellEnv?.[name]?.split(/\r?\n/, 1)[0] ?? '')
-      if (value) {
-        env[name] = value
-      }
+  const shellName = basename(shell)
+  // Not interactive: a slow interactive file, or one that starts another shell, would lose the answer.
+  const shellEnv = await readNonInteractiveShellVariables(shell, names, {
+    mode: shellName === 'sh' || shellName === 'dash' ? '-c' : '-lc',
+    maxValueLength: AGENT_HOME_MAX_LENGTH,
+    timeoutMs: AGENT_HOME_PROBE_TIMEOUT_MS
+  })
+  for (const name of names) {
+    const value = normalizeAgentHome(shellEnv?.[name]?.split(/\r?\n/, 1)[0] ?? '')
+    if (value && !env[name]) {
+      env[name] = value
     }
-  }
-  if (missing().length > 0) {
-    // First, so a folder already in use never changes to one an interactive file sets.
-    adopt(
-      await readNonInteractiveLoginShellVariables(shell, missing(), {
-        maxValueLength: AGENT_HOME_MAX_LENGTH,
-        timeoutMs: AGENT_HOME_PROBE_TIMEOUT_MS
-      })
-    )
-  }
-  if (missing().length > 0) {
-    adopt(
-      await resolveLoginShellEnvironment({
-        shellOverride: shell,
-        timeoutMs: AGENT_HOME_PROBE_TIMEOUT_MS
-      })
-    )
   }
 }
