@@ -274,8 +274,10 @@ export function createUiTaskActions(set: AppStoreSet, get: AppStoreGet): Partial
         }
         return {
           activeView: state.previousViewBeforeTasks,
-          taskPageData: {},
-          githubTaskDrawerWorkItem: null,
+          // Esc and Close only reach here from the list; with an item open, the app rail is leaving and will return.
+          ...(hasOpenTaskItem(state.taskPageData)
+            ? {}
+            : { taskPageData: {}, githubTaskDrawerWorkItem: null }),
           worktreeNavHistoryIndex: nextHistoryIndex
         }
       })
