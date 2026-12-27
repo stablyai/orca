@@ -17,7 +17,8 @@ import type {
 } from '../../../../../shared/github/projects/project-result-types'
 import {
   githubProjectHost,
-  githubProjectIdentityKey
+  githubProjectIdentityKey,
+  type GitHubProjectIdentity
 } from '../../../../../shared/github/projects/project-identity'
 import type { ResolvedProjectSelection } from '../picker/project-picker-selection'
 import { listProjectViewsForRuntime } from '../picker/project-picker-runtime'
@@ -30,6 +31,14 @@ import {
 } from './project-visible-table-cache'
 import { useRepoSlugIndex } from '@/lib/workspace/catalog/repo-slug-index'
 import { appStoreActions } from '@/store/actions'
+
+export function projectViewQueryKey(
+  sourceScope: string,
+  project: GitHubProjectIdentity,
+  viewId: string
+): string {
+  return `${sourceScope}:${githubProjectIdentityKey(project)}:${viewId}`
+}
 
 export function useProjectViewTable(
   selectedRepoIds: ReadonlySet<string>,
@@ -104,7 +113,7 @@ export function useProjectViewTable(
   const projectIdentity = activeProject ? githubProjectIdentityKey(activeProject) : null
   const viewId = projectIdentity ? lastViewByProject[projectIdentity]?.viewId : undefined
   const currentProjectViewKey =
-    projectIdentity && viewId ? `${sourceScope}:${projectIdentity}:${viewId}` : null
+    activeProject && viewId ? projectViewQueryKey(sourceScope, activeProject, viewId) : null
   const currentAppliedOverride = currentProjectViewKey
     ? appliedQueryByView[currentProjectViewKey]
     : undefined
@@ -248,15 +257,19 @@ export function useProjectViewTable(
           }
         }
       })
-      await doFetch({
-        owner: activeProject.owner,
-        ownerType: activeProject.ownerType,
-        projectNumber: activeProject.number,
-        host: githubProjectHost(activeProject.host),
-        viewId: nextViewId
-      })
+      await doFetch(
+        {
+          owner: activeProject.owner,
+          ownerType: activeProject.ownerType,
+          projectNumber: activeProject.number,
+          host: githubProjectHost(activeProject.host),
+          viewId: nextViewId
+        },
+        false,
+        appliedQueryByView[projectViewQueryKey(sourceScope, activeProject, nextViewId)]
+      )
     },
-    [activeProject, doFetch, viewId]
+    [activeProject, appliedQueryByView, doFetch, sourceScope, viewId]
   )
 
   return {
