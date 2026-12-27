@@ -118,7 +118,7 @@ afterEach(() => {
   Reflect.deleteProperty(window, 'api')
 })
 
-it('filters a complete remote list locally and still asks the host when a list below the file limit is cut by bytes', async () => {
+it('filters a complete remote list locally, still asks the host when cut by bytes or failed, and keeps the error if both fail', async () => {
   vi.useFakeTimers()
   seedRemoteWorktree()
 
@@ -131,29 +131,38 @@ it('filters a complete remote list locally and still asks the host when a list b
   expect(byteCutFiles.length).toBeLessThan(QUICK_OPEN_LISTING_MAX_RESULTS)
 
   const missingFile = 'src/missing-past-byte-cap.ts'
-  let listedFiles: string[] = ['src/alpha.ts', 'src/beta.ts']
+  let listedFiles: string[] | Error = ['src/alpha.ts', 'src/beta.ts']
+  let searchError: Error | null = null
   const searchQueries: string[] = []
   let listCalls = 0
 
   runtimeCall.mockImplementation(({ method, params }: RpcRequest) => {
     if (method === 'files.listAll') {
       listCalls += 1
-      return Promise.resolve(ok(listedFiles))
+      return listedFiles instanceof Error
+        ? Promise.reject(listedFiles)
+        : Promise.resolve(ok(listedFiles))
     }
     if (method === 'files.searchPaths') {
       const rawQuery =
         typeof params === 'object' && params !== null && 'query' in params ? params.query : ''
       const query = String(rawQuery ?? '')
       searchQueries.push(query)
+      if (searchError) {
+        return Promise.reject(searchError)
+      }
+      const match =
+        query === 'missing-past-byte-cap'
+          ? { relativePath: missingFile, basename: 'missing-past-byte-cap.ts', kind: 'text' }
+          : query === 'bet'
+            ? { relativePath: 'src/beta.ts', basename: 'beta.ts', kind: 'text' }
+            : null
       return Promise.resolve(
         ok({
           worktree: WORKTREE_ID,
           rootPath: WORKTREE_PATH,
-          files:
-            query === 'missing-past-byte-cap'
-              ? [{ relativePath: missingFile, basename: 'missing-past-byte-cap.ts', kind: 'text' }]
-              : [],
-          totalCount: query === 'missing-past-byte-cap' ? 1 : 0,
+          files: match ? [match] : [],
+          totalCount: match ? 1 : 0,
           quickOpenSearchVersion: QUICK_OPEN_SEARCH_VERSION,
           truncated: false
         })
@@ -212,4 +221,62 @@ it('filters a complete remote list locally and still asks the host when a list b
   expect(searchQueries).toEqual(['missing-past-byte-cap'])
   expect(byteCut.result.current.hostSearch?.matches).toEqual([missingFile])
   expect(byteCut.result.current.hostSearch?.pending).toBe(false)
+  byteCut.unmount()
+
+  // 3. Failed remote list: shows the list error with nothing typed, but typed text still finds files via host search.
+  listedFiles = new Error('rg list timed out')
+  searchQueries.length = 0
+  const failedList = renderHook(
+    ({ query }) =>
+      useRuntimeFileListForWorktree({
+        enabled: true,
+        worktreeId: WORKTREE_ID,
+        query,
+        whenCapped: 'search-host'
+      }),
+    { initialProps: { query: '' } }
+  )
+  await act(async () => {
+    await vi.advanceTimersByTimeAsync(0)
+  })
+  expect(failedList.result.current.loadError).toBe('rg list timed out')
+
+  failedList.rerender({ query: 'bet' })
+  await act(async () => {
+    await vi.advanceTimersByTimeAsync(200)
+  })
+  expect(searchQueries).toEqual(['bet'])
+  expect(failedList.result.current.loadError).toBeNull()
+  expect(failedList.result.current.hostSearch?.matches).toEqual(['src/beta.ts'])
+  expect(failedList.result.current.hostSearch?.pending).toBe(false)
+
+  failedList.rerender({ query: '' })
+  expect(failedList.result.current.loadError).toBe('rg list timed out')
+  failedList.unmount()
+
+  // 4. Both list and host search fail: keep surfacing the list error.
+  searchError = new Error('search timed out')
+  searchQueries.length = 0
+  const bothFail = renderHook(
+    ({ query }) =>
+      useRuntimeFileListForWorktree({
+        enabled: true,
+        worktreeId: WORKTREE_ID,
+        query,
+        whenCapped: 'search-host'
+      }),
+    { initialProps: { query: '' } }
+  )
+  await act(async () => {
+    await vi.advanceTimersByTimeAsync(0)
+  })
+  bothFail.rerender({ query: 'bet' })
+  await act(async () => {
+    await vi.advanceTimersByTimeAsync(200)
+  })
+  expect(searchQueries).toEqual(['bet'])
+  expect(bothFail.result.current.loadError).toBe('rg list timed out')
+  expect(bothFail.result.current.hostSearch?.matches).toEqual([])
+  expect(bothFail.result.current.hostSearch?.pending).toBe(false)
+  expect(bothFail.result.current.truncated).toBe(false)
 })

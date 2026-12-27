@@ -135,13 +135,14 @@ export function useRuntimeFileListForWorktree({
   const hostNameFilter =
     capped === 'filter-on-host' ? cappedNameFilter(cappedListing, listingKey, query) : ''
   const trimmedQuery = query?.trim() ?? ''
+  const hostSearchQuery =
+    enabled &&
+    capped === 'search-host' &&
+    !(isRemoteHost && isQuickOpenRemoteQueryTooLarge(trimmedQuery))
+      ? trimmedQuery
+      : ''
   const hostSearch = useCappedListingHostSearch({
-    query:
-      enabled &&
-      capped === 'search-host' &&
-      !(isRemoteHost && isQuickOpenRemoteQueryTooLarge(trimmedQuery))
-        ? trimmedQuery
-        : '',
+    query: hostSearchQuery,
     listingKey,
     worktreeId,
     worktreePath,
@@ -182,6 +183,7 @@ export function useRuntimeFileListForWorktree({
 
     let cancelled = false
     setLoadError(null)
+    setCappedListing((prev) => (prev?.scope === scope ? prev : null))
 
     if (usesRuntimePathSearch && remoteQueryTooLarge) {
       setListing(NO_LISTING)
@@ -296,6 +298,10 @@ export function useRuntimeFileListForWorktree({
           setCappedListing((current) => current && { ...current, failedListingKey: listingKey })
         } else if (!cancelled) {
           setListing(NO_LISTING)
+          if (isRemoteHost && whenCapped === 'search-host') {
+            // Why: a failed remote list still falls back to host search once the user types.
+            setCappedListing((prev) => nextCappedLocalListing(prev, scope, true))
+          }
           // Main's typed refusals (WslDistroStoppedError: …) arrive with their class name; drop it too.
           setLoadError(readIpcErrorDetail(error) ?? errorMessage(error))
         }
@@ -331,14 +337,17 @@ export function useRuntimeFileListForWorktree({
     remoteQueryTooLarge,
     isRemoteHost,
     usesRuntimePathSearch,
+    whenCapped,
     refreshNonce
   ])
+
+  const visibleLoadError = hostSearchQuery && !hostSearch.failed ? null : loadError
 
   return {
     files: currentListing.files,
     loading: loading || connectionPending,
-    loadError,
-    truncated: hostSearch.truncated ?? currentListing.truncated,
+    loadError: visibleLoadError,
+    truncated: visibleLoadError ? false : (hostSearch.truncated ?? currentListing.truncated),
     hostSearch,
     recentError: currentListing.recentError,
     operationOwner: listedOperationOwner,

@@ -64,6 +64,8 @@ export type CappedListingHostSearch = {
   pending: boolean
   /** Undefined until this query's answer arrives. */
   truncated?: boolean
+  /** True when this query's host search failed. */
+  failed?: boolean
 }
 
 const NO_MATCHES: string[] = []
@@ -94,7 +96,8 @@ export function useCappedListingHostSearch({
     listingKey: '',
     query: '',
     files: NO_MATCHES,
-    truncated: false
+    truncated: false,
+    failed: false
   })
 
   useEffect(() => {
@@ -110,7 +113,7 @@ export function useCappedListingHostSearch({
       worktreePath,
       connectionId
     }
-    const settle = (result: { files: string[]; truncated: boolean }): void => {
+    const settle = (result: { files: string[]; truncated: boolean; failed: boolean }): void => {
       if (!controller.signal.aborted) {
         setAnswer({ listingKey, query, ...result })
       }
@@ -128,7 +131,10 @@ export function useCappedListingHostSearch({
       })
     )
     // Why: a failed host scan leaves the capped listing's own results, not an error.
-    void request.then(settle, () => settle({ files: NO_MATCHES, truncated: true }))
+    void request.then(
+      (result) => settle({ ...result, failed: false }),
+      () => settle({ files: NO_MATCHES, truncated: true, failed: true })
+    )
     return () => {
       controller.abort()
       cancelRuntimeFileList(context, requestToken)
@@ -154,6 +160,6 @@ export function useCappedListingHostSearch({
     // The previous query's matches still exist, so they stay rankable until this query's arrive.
     matches: sameListing ? answer.files : NO_MATCHES,
     pending: !settled,
-    ...(settled ? { truncated: answer.truncated } : {})
+    ...(settled ? { truncated: answer.truncated, failed: answer.failed } : {})
   }
 }
