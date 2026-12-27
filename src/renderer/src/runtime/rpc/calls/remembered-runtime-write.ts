@@ -8,6 +8,11 @@ import { RuntimeRpcCallError } from './runtime-rpc-result'
 
 // A dropped connection usually comes back within these; the form shows it as busy meanwhile.
 const ASK_DELAYS_MS = [0, 1_000, 3_000]
+// An unreadable reply to any call closes the shared connection, with this code for every call on it.
+const CONNECTION_LOST_CODES = new Set<unknown>([
+  'remote_runtime_unavailable',
+  'invalid_runtime_response'
+])
 
 /** The host may have done it, and could not be asked. */
 export class RuntimeWriteUnconfirmedError extends Error {
@@ -35,8 +40,10 @@ function errorData(error: unknown): object {
 function isReplyLost(error: unknown): boolean {
   const code = errorCode(error)
   const data = errorData(error)
-  const unsent = 'requestSent' in data && data.requestSent === false
-  return (code === 'remote_runtime_unavailable' || code === 'runtime_timeout') && !unsent
+  if ('requestSent' in data) {
+    return data.requestSent === true
+  }
+  return CONNECTION_LOST_CODES.has(code) || code === 'runtime_timeout'
 }
 
 /**
@@ -85,7 +92,7 @@ export async function callRememberedRuntimeWrite<TResult>(
           throw error
         }
         // A timeout means the write still runs; any other answer means this host can't say.
-        if (errorCode(error) !== 'remote_runtime_unavailable') {
+        if (!CONNECTION_LOST_CODES.has(errorCode(error))) {
           break
         }
       }

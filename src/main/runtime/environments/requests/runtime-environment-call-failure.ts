@@ -8,14 +8,16 @@ import type {
 import { runtimeEnvironmentManualDisconnectReason } from '../connectivity/runtime-environment-manual-disconnect'
 
 export function manuallyDisconnectedResponse(
-  environment: Awaited<ReturnType<typeof resolveEnvironment>>
+  environment: Awaited<ReturnType<typeof resolveEnvironment>>,
+  data?: { requestSent: true }
 ): RuntimeRpcResponse<never> {
   return {
     id: 'runtime.manualDisconnect',
     ok: false,
     error: {
       code: 'runtime_manually_disconnected',
-      message: runtimeEnvironmentManualDisconnectReason(environment.id)
+      message: runtimeEnvironmentManualDisconnectReason(environment.id),
+      ...(data ? { data } : {})
     },
     _meta: { runtimeId: environment.runtimeId }
   }

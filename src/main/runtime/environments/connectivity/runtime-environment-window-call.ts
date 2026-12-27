@@ -171,6 +171,6 @@ export async function callFromWindow(
       .catch(() => {})
   }
   return isRuntimeEnvironmentManuallyDisconnected(environment.id)
-    ? manuallyDisconnectedResponse(environment)
+    ? manuallyDisconnectedResponse(environment, { requestSent: true })
     : response
 }
