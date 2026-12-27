@@ -1,5 +1,5 @@
 // Skills › Manage installs › rows whose WSL distro wasn't running, so nothing was checked.
-import type { ManagedSkillInstall } from '../../../../../shared/skills/installation/skill-install-contract'
+import type { ManagedSkillInstall } from '#shared/skills/installation/skill-install-contract'
 import { defineFixture } from '../../../component-fixtures/component-fixture'
 import { SkillManagedInstallRow } from './SkillManagedInstallRow'
 import { groupManagedSkillInstalls } from './skill-managed-install-groups'
