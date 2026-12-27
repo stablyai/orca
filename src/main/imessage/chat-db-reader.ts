@@ -236,9 +236,6 @@ export function scan(
             accepted++
           }
         }
-        if (state.prepare('SELECT 1 FROM pending LIMIT 1 OFFSET 200').get()) {
-          throw new Error('IMESSAGE_OVERFLOW')
-        }
         if (through !== cursor) {
           state
             .prepare('UPDATE checkpoint SET cursor = ? WHERE generation = ?')
@@ -282,9 +279,17 @@ export function recoverPending(
 ): SelfRow[] {
   const { state, connection, target, path } = reader
   const secret = connectionKey(state, connection, target)
+  // Start at the last Stop. Give answers a slot ahead of waiting requests, then restore source order.
   const pending = state
-    .prepare(`SELECT o.source_id, o.key, r.digest FROM pending p JOIN observed o ON o.key=p.key
-    JOIN request r ON r.key=p.key ORDER BY o.source_id LIMIT 200`)
+    .prepare(`SELECT * FROM (
+      SELECT o.source_id, o.key, o.created, r.digest, c.stop FROM pending p
+      JOIN observed o ON o.key=p.key JOIN request r ON r.key=p.key
+      LEFT JOIN pending_control c ON c.key=p.key
+      WHERE o.source_id >= COALESCE((
+        SELECT max(s.source_id) FROM pending_control t JOIN observed s ON s.key=t.key WHERE t.stop=1
+      ), o.source_id)
+      ORDER BY c.stop DESC, o.source_id LIMIT 200
+    ) ORDER BY source_id`)
     .all()
   if (!pending.length) {
     return []
@@ -299,11 +304,21 @@ export function recoverPending(
     const rows: SelfRow[] = []
     for (const entry of pending) {
       const id = Number(entry.source_id)
-      const [row] = loadRows(source, target, id - 1, id, now - RECOVERY_MS, now, secret).rows
-      if (row && row.key === entry.key && digest(secret, row.text, row.photo) === entry.digest) {
+      // The discovery window has already been enforced for this exact message.
+      const [row] = loadRows(source, target, id - 1, id, Number(entry.created), now, secret).rows
+      if (
+        row &&
+        row.key === entry.key &&
+        row.created === entry.created &&
+        digest(secret, row.text, row.photo) === entry.digest
+      ) {
         rows.push(row)
       } else {
         state.prepare('DELETE FROM pending WHERE key=?').run(entry.key)
+        if (entry.stop) {
+          // Rebuild the ordered page without the invalid Stop before delivering anything newer.
+          return []
+        }
       }
     }
     return rows

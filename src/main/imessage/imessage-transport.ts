@@ -28,6 +28,7 @@ export type Command =
   | { kind: 'open'; setup?: Setup }
   | { kind: 'scan'; generation: string; signature: string; destinations?: string[] }
   | { kind: 'ack'; generation: string; keys: string[] }
+  | { kind: 'ackThroughStop'; generation: string; key: string }
   | { kind: 'reply'; generation: string; reply: Reply; destinations?: string[] }
   | { kind: 'pause'; generation: string; automatic: boolean }
   | { kind: 'resume'; generation: string; destinations?: string[] }

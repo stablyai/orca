@@ -81,6 +81,37 @@ it('cancels a paused chat on owner Stop and leaves the pause notice for the next
   await bridge.disconnect()
 })
 
+it('keeps Stop reachable past a full page and retains newer requests beyond discovery', async () => {
+  const { reader, add } = fixture()
+  disconnect(reader.state, reader.connection, reader.target)
+  let now = start
+  const call = workerCommands(
+    reader.state,
+    reader.path,
+    async () => {},
+    () => now
+  )
+  const { binding } = await call({ kind: 'open', setup: { ...reader.target, botId: 'scout' } })
+  if (!binding) {
+    throw new Error('binding')
+  }
+  const { generation } = binding
+  const scan = async () => (await call({ kind: 'scan', generation, signature: '[Scout]' })).rows
+  for (let i = 0; i < 200; i++) {
+    add(`waiting ${i}`, 0)
+  }
+  await scan()
+  await scan()
+  add('Stop', 0)
+  add('new', 0)
+  const rows = await scan()
+  expect(rows?.map((row) => row.text)).toEqual(['Stop', 'new'])
+  await call({ kind: 'ackThroughStop', generation, key: rows![0].key })
+  now += 3_600_001
+  add('old import', 0, start)
+  expect((await scan())?.map((row) => row.text)).toEqual(['new'])
+})
+
 it.each([
   [true, true],
   [false, true],
@@ -170,6 +201,9 @@ it.each([
           return { outcome: 'accepted' }
         },
         cancel: async () => {
+          if (!answerReady) {
+            return { outcome: 'refused', reason: 'agent_not_reachable' }
+          }
           cancelled = true
           return { outcome: 'accepted' }
         }
@@ -243,9 +277,12 @@ it.each([
     }
     await bridge.poll()
     expect(answers).toEqual([])
-    expect(cancelled).toBe(stop)
+    expect(cancelled).toBe(false)
+    expect(turns).toEqual(['question'])
     answerReady = true
+    messagesReady = stop
     await bridge.poll()
+    expect(cancelled).toBe(stop)
     expect(answers).toEqual(stop ? [] : ['deny'])
     expect(turns).toEqual(stop ? ['question', 'after stop'] : ['question'])
     messagesReady = true

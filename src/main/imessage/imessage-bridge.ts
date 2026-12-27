@@ -10,7 +10,8 @@ import type { OutboundFileItem } from '../local-connectors/outbound-files'
 import { sendIMessageFiles } from './imessage-bridge-files'
 import { isAsyncQuestionPrompt } from '../external-conversations/external-conversation-chat-prompts'
 import { imessagePlainText } from './imessage-plain-text'
-import { clipIMessage, IMessagePromptSlot, isIMessageStop } from './imessage-prompt'
+import { clipIMessage, IMessagePromptSlot } from './imessage-prompt'
+import { IMESSAGE_CHOICE, isIMessageStop } from './imessage-inbound-controls'
 import {
   drainLocalReplies,
   isLocalDirectDeliveryId,
@@ -19,8 +20,6 @@ import {
 } from '../external-conversations/local-connector-replies'
 import type { Binding, Transport } from './imessage-transport'
 import type { SelfRow } from './chat-db-reader'
-
-type Backlog = { keys: string[]; answerBlocked: boolean }
 
 type Seam = Pick<
   ExternalConversationSeam,
@@ -99,18 +98,16 @@ export function createIMessageBridge(binding: Binding, deps: BridgeDeps) {
     const text = clean.trim() ? clipIMessage(dedicated ? clean : `${signature()} ${clean}`) : ''
     return (await call({ kind: 'reply', generation, reply: { request, id, text } })).outcome
   }
-  async function deliver(row: SelfRow, blocked: Backlog): Promise<void> {
+  async function deliver(
+    row: SelfRow,
+    blocked: boolean
+  ): Promise<'stop-poll' | 'hold-messages' | void> {
     const bot = bound()
     if (!bot) {
       return
     }
     const sender = canonicalPeer(row.sender)
     if (!sender || (dedicated && row.fromMe)) {
-      return
-    }
-    const stopRequested = isIMessageStop(row.text)
-    if (blocked.answerBlocked && !stopRequested) {
-      blocked.keys.push(row.key)
       return
     }
     const decision = admission.evaluate(bot, owner, {
@@ -124,7 +121,7 @@ export function createIMessageBridge(binding: Binding, deps: BridgeDeps) {
     }
     const host = deps.host()
     const text = row.text
-    const control = /^([12]) ([A-F0-9]{6})$/i.exec(text)
+    const control = IMESSAGE_CHOICE.exec(text)
     const pending = prompts.current
     const open =
       pending &&
@@ -141,7 +138,7 @@ export function createIMessageBridge(binding: Binding, deps: BridgeDeps) {
     }
     const replyStamp = { account }
     const ownerStop =
-      stopRequested &&
+      isIMessageStop(text) &&
       (decision.kind === 'admit' ||
         ('noticeKind' in decision && decision.noticeKind === 'bot_paused'))
     if (ownerStop) {
@@ -149,7 +146,10 @@ export function createIMessageBridge(binding: Binding, deps: BridgeDeps) {
         decision.releaseNotice()
       }
       if (seam.linkedChat(key, botId)) {
-        await seam.cancel(host, key, row.key)
+        const result = await seam.cancel(host, key, row.key)
+        if (result.outcome === 'refused' && result.reason !== 'turn_not_running') {
+          return 'stop-poll'
+        }
       }
     } else if (decision.kind === 'notice') {
       // Dropped even when the notice fails; a notice held back by the send limit retries next message.
@@ -171,9 +171,7 @@ export function createIMessageBridge(binding: Binding, deps: BridgeDeps) {
           { deliveryId: row.key, asker, reply: replyStamp }
         )
         if (result.outcome === 'refused') {
-          blocked.answerBlocked = true
-          blocked.keys.push(row.key)
-          return
+          return 'stop-poll'
         }
         if (result.outcome === 'accepted') {
           prompts.settle(open.prompt.promptId)
@@ -181,9 +179,8 @@ export function createIMessageBridge(binding: Binding, deps: BridgeDeps) {
       }
     } else if (!open || !/^\s*>?\s*[12](?:\s+[a-z0-9]{4,8})?\s*$/i.test(text)) {
       // Prompt answers can unblock the chat, but ordinary requests must stay in order.
-      if (blocked.keys.length) {
-        blocked.keys.push(row.key)
-        return
+      if (blocked) {
+        return 'hold-messages'
       }
       const result = await deliverLocalMessage(seam, host, key, row.key, {
         agent: bot.agent,
@@ -198,22 +195,18 @@ export function createIMessageBridge(binding: Binding, deps: BridgeDeps) {
           result.reason === 'disk_full' ||
           result.reason === 'delivery_backlog_full'
         ) {
-          blocked.keys.push(row.key)
+          return 'hold-messages'
         }
         console.warn('[imessage] admission failed', result.outcome, result.reason)
         return
       }
     }
     if (active) {
-      await call({
-        kind: 'ack',
-        generation,
-        keys: ownerStop ? [...blocked.keys, row.key] : [row.key]
-      })
-      if (ownerStop) {
-        blocked.keys.length = 0
-        blocked.answerBlocked = false
-      }
+      await call(
+        ownerStop
+          ? { kind: 'ackThroughStop', generation, key: row.key }
+          : { kind: 'ack', generation, keys: [row.key] }
+      )
     }
   }
   let draining: Promise<void> | null = null
@@ -307,9 +300,15 @@ export function createIMessageBridge(binding: Binding, deps: BridgeDeps) {
       if (!rows) {
         return
       }
-      const blocked: Backlog = { keys: [], answerBlocked: false }
+      let blocked = false
       for (const row of rows) {
-        await deliver(row, blocked)
+        const result = await deliver(row, blocked)
+        if (result === 'stop-poll') {
+          break
+        }
+        if (result === 'hold-messages') {
+          blocked = true
+        }
       }
       await drain()
     }

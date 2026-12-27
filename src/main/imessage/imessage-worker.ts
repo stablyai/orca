@@ -152,6 +152,14 @@ export function workerCommands(
           throw error
         }
       }
+      case 'ackThroughStop':
+        state
+          .prepare(`DELETE FROM pending WHERE key IN (
+            SELECT p.key FROM pending p JOIN observed o ON o.key=p.key
+            WHERE o.source_id <= (SELECT source_id FROM observed WHERE key=?)
+          )`)
+          .run(command.key)
+        return {}
       case 'ack':
         state
           .prepare('DELETE FROM pending WHERE key IN (SELECT value FROM json_each(?))')

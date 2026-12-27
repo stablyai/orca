@@ -32,10 +32,6 @@ export function imessageChoice(prompt: ConnectorPrompt) {
 
 export type IMessageChoice = NonNullable<ReturnType<typeof imessageChoice>>
 
-export function isIMessageStop(text: string): boolean {
-  return /^stop$/i.test(text.trim())
-}
-
 /** Tracks the active iMessage prompt choice while preserving submitted async codes across approvals. */
 export class IMessagePromptSlot {
   current: IMessageChoice | null = null
