@@ -1,6 +1,6 @@
-import type { PRComment } from '../../../shared/github/comments/comment-types'
-import type { GitHubAssignableUser } from '../../../shared/github/pull-requests/pull-request-types'
-import type { GitHubWorkItem } from '../../../shared/github/work-items/work-item-types'
+import type { PRComment } from '#shared/github/comments/comment-types'
+import type { GitHubAssignableUser } from '#shared/github/pull-requests/pull-request-types'
+import type { GitHubWorkItem } from '#shared/github/work-items/work-item-types'
 import { ghExecFileAsync } from '../../git/command-runner/hosted-cli/gh-exec-file'
 import { extractExecError } from '../../git/command-runner/process-capture/exec-error'
 import {
@@ -10,7 +10,7 @@ import {
 } from '../repositories/github-repository-identity'
 
 import { githubHostExecOptions } from '../repositories/github-repository-host'
-import type { GitHubRepositoryIdentity as GitHubApiRepository } from '../../../shared/github/repositories/repository-identity'
+import type { GitHubRepositoryIdentity as GitHubApiRepository } from '#shared/github/repositories/repository-identity'
 import { noteRepositoryRateLimitSpend, repositoryRateLimitGuard } from '../api/rate-limit'
 
 const WORK_ITEM_PARTICIPANTS_QUERY = `query($owner: String!, $repo: String!, $number: Int!, $isPr: Boolean!) {

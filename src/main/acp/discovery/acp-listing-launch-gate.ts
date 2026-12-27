@@ -1,6 +1,6 @@
 import { acpSpawnWindowKey, type AcpLaunchGate } from '../launch/acp-launch-gate'
 import type { ProviderAcquisitionConnection } from '../../provider-process/provider-acquisition-starts'
-import type { AgentSessionAccountHome } from '../../../shared/agent-session/lifecycle/accounts/agent-session-account-home'
+import type { AgentSessionAccountHome } from '#shared/agent-session/lifecycle/accounts/agent-session-account-home'
 import { AgentModelCatalogListingStoppedError } from '../../native-chat/agent-model-catalog/agent-model-catalog-failures'
 
 /** Sign-in, account-type changes and runtime removal stop a listing's server before they change

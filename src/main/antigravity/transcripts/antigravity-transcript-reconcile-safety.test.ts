@@ -1,9 +1,9 @@
 import { afterEach, expect, it } from 'vitest'
-import { agentJournalItemKey } from '../../../shared/agent-session/journal/agent-session-journal-item-key'
+import { agentJournalItemKey } from '#shared/agent-session/journal/agent-session-journal-item-key'
 import {
   AGENT_JOURNAL_THREAD_SCOPE,
   type AgentJournalRenderItem
-} from '../../../shared/agent-session/journal/agent-session-journal-types'
+} from '#shared/agent-session/journal/agent-session-journal-types'
 import { parseAntigravitySessionContent } from '../../ai-vault/scanners/antigravity/session-scanner-antigravity-parser'
 import {
   cleanupAntigravityReconcileHarnesses,
