@@ -3,7 +3,7 @@ import type {
   PluginMarketplaceHostListing,
   PluginMarketplaceHostSourceState
 } from '../../../../../preload/api/plugins/plugin-host-api'
-import type { PluginHostListEntry } from '../../../../../shared/plugins/plugin-list-entry'
+import type { PluginHostListEntry } from '#shared/plugins/plugin-list-entry'
 import { buildPluginListEntries } from '../list/plugin-list-entries'
 import { pluginWebPageUrl } from './plugin-source-links'
 
