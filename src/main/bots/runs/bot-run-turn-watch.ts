@@ -90,15 +90,22 @@ async function readRunTurn(
   send: BotRunSend,
   signal: AbortSignal,
   waitForBackground: boolean,
-  capExpired: boolean
-): Promise<BotTurnEnd | { waitingSince: AgentJournalCursor | undefined } | null> {
+  capExpired: boolean,
+  undecidedIn: string | undefined
+): Promise<
+  BotTurnEnd | { waitingSince: AgentJournalCursor | undefined; undecidedIn?: string } | null
+> {
   const liveWork = () => host.reads?.readBackgroundWork?.(send.sessionId)
   // Work that ends during the journal read may open a follow-up turn that read missed.
   const liveBefore = waitForBackground ? liveWork() : undefined
   // Omit tool output so long chats do not decode tool payloads while keeping unsettled sends for soleInput.
   const observed = await observeStructuredSend(host, send, { withoutToolOutput: true }, { signal })
   const queued = observed.card !== null
-  const { items } = observed.journal
+  const { items, cursor } = observed.journal
+  if (undecidedIn !== undefined && undecidedIn !== cursor.epoch) {
+    // The chat was reset before the other message was placed, so nothing can place it now.
+    return unavailable('shared')
+  }
   const placed = structuredAgentSessionSendTurn(observed.journal, send)
   let sent: { itemId: string; turn: AgentJournalTurnLifecycle }
   switch (placed.kind) {
@@ -141,7 +148,9 @@ async function readRunTurn(
     return null
   }
   if (shared && outcome === 'success') {
-    return unavailable('shared')
+    return waitForBackground && !capExpired && !cut && placed.undecided
+      ? { waitingSince: undefined, undecidedIn: cursor.epoch }
+      : unavailable('shared')
   }
   if (!outcome) {
     return sent.turn.state === 'interrupted'
@@ -263,6 +272,7 @@ function watchSession(host: BotTurnHost, options?: WatchOptions): BotTurnWatch {
       watchChatClosingOnItsOwnTurn(send, abort.signal)
       let changes = 0
       let lastWorkSignature: string | undefined
+      let undecidedIn: string | undefined
       const journalChanged = createKeyedTrailingEdgeCoalescer(() => {
         changes += 1
         wake()
@@ -318,10 +328,12 @@ function watchSession(host: BotTurnHost, options?: WatchOptions): BotTurnWatch {
             send,
             abort.signal,
             waitForBackground,
-            bgWait.expired()
+            bgWait.expired(),
+            undecidedIn
           ).catch(() => unavailable('unread'))
           if (end && 'waitingSince' in end) {
             bgWait.arm(end.waitingSince)
+            undecidedIn = end.undecidedIn
           } else if (end && !ended) {
             return end
           }

@@ -388,6 +388,9 @@
     "refreshingDetails": "Atualizando detalhes da verificação…"
   },
   "aiVault": {
+    "messageCount_many": "{{count}} mensagens",
+    "messageCount_one": "{{count}} mensagem",
+    "messageCount_other": "{{count}} mensagens",
     "subagents": {
       "loading": "Carregando subagentes…",
       "loadError": "Não foi possível carregar todos os subagentes.",
@@ -954,16 +957,6 @@
     },
     "threadsSplit": {
       "resize": "Ajustar a altura da seção de threads"
-    },
-    "hoverCard": {
-      "pullRequest": "Pull request {{reference}}",
-      "mergeRequest": "Merge request {{reference}}",
-      "issue": "Issue {{reference}}",
-      "startedByAutomation": "Iniciado por uma automação",
-      "startedBy": "Iniciado por {{name}}",
-      "madeWithCli": "Criado com a CLI do Orca",
-      "stopPort": "Parar",
-      "stopNamedPort": "Parar {{name}}"
     }
   },
   "tray": {
@@ -1221,7 +1214,6 @@
   "sessionSearch": {
     "panel": {
       "loadMore": "Carregar mais resultados",
-      "indexedHistory": "Histórico indexado · melhores resultados",
       "hostsSkipped": "Não pesquisado: {{value0}}",
       "remoteDisabled": "A busca está desativada neste computador. Ative a indexação de transcrições nesse computador para pesquisar suas sessões.",
       "notReady": "O índice de busca ainda não está pronto. Tente novamente em breve.",
@@ -3098,6 +3090,12 @@
       }
     },
     "general": {
+      "ambiguousCharactersTitle": "Destacar caracteres ambíguos",
+      "ambiguousCharactersDescription": "Exibe uma caixa em volta de letras parecidas com caracteres ASCII comuns, como o i sem ponto do turco. O Markdown nunca é marcado.",
+      "ambiguousCharactersKeywordUnicode": "unicode",
+      "ambiguousCharactersKeywordAmbiguous": "ambíguo",
+      "ambiguousCharactersKeywordConfusable": "confundível",
+      "ambiguousCharactersKeywordHighlight": "destacar",
       "settingsFile": {
         "footer": "As preferências portáteis são salvas em <path />.",
         "edit": "Editar arquivo",
@@ -3640,7 +3638,7 @@
       "fileChangedOnDisk": "{{file}} alterado no disco.",
       "pictureCurrent": "Imagem atual",
       "agent": "Agente",
-      "agentModelDescription": "Aplica-se a chats de bots e automações. Chats existentes da Página Inicial são atualizados na próxima mensagem.",
+      "agentModelDescription": "Aplica-se a chats de bots e automações. Chats da Página Inicial e grupos existentes são atualizados na próxima mensagem.",
       "permissions": "Permissões",
       "permissionsDescription": "Aplica-se a novos chats e aos Home Chats existentes.",
       "active": "Ativo",
@@ -4925,6 +4923,20 @@
           "localBaseRefNotUpdatedDirty": "Alterações não confirmadas em {{value0}}.",
           "localBaseRefNotUpdatedNotFastForward": "Commits apenas locais em {{value0}}.",
           "localBaseRefNotUpdatedError": "Erro do Git.",
+          "staleBaseTitle": "Não foi possível buscar {{value0}}",
+          "staleBaseTimedOutTitle": "O tempo para buscar {{value0}} esgotou",
+          "staleBaseMissingTitle": "{{value0}} não existe mais",
+          "staleBaseImpact": "Este espaço de trabalho pode estar desatualizado.",
+          "staleBaseCheckNetwork": "Verifique sua conexão de rede.",
+          "staleBaseCheckCredentials": "Verifique suas credenciais do Git para {{value0}}.",
+          "staleBaseCheckNetworkAndCredentials": "Verifique sua rede e suas credenciais do Git.",
+          "staleBaseChooseAnother": "Escolha outra branch base na próxima vez.",
+          "staleBaseTryAgain": "Tentar novamente",
+          "staleBaseFetching": "Buscando…",
+          "staleBaseUpdated": "Atualizado para a versão mais recente de {{value0}}",
+          "staleBaseFetched": "{{value0}} buscada",
+          "staleBaseNotMoved": "Este espaço de trabalho não foi alterado.",
+          "staleBaseRebase": "Para atualizá-lo, faça rebase de {{value0}} no Controle de código-fonte.",
           "c6cf133786": "Este espaço de trabalho não está mais disponível.",
           "5366d13eec": "Espaço de trabalho excluído, branch mantida",
           "2e17f825d4": "Worktree excluída, branch mantida",
@@ -5613,7 +5625,7 @@
         "wslDefault": "Padrão do WSL"
       },
       "sidebarWorktreeActivation": {
-        "wakeEphemeralVmFailed": "Falha ao ativar o espaço de trabalho de VM efêmera"
+        "wakeEphemeralVmFailed": "Falha ao despertar a VM"
       },
       "ephemeralVmWorkspaceTarget": {
         "projectRootRegistrationFailed": "Falha ao registrar no runtime a raiz do projeto criada pela receita.",
@@ -13452,7 +13464,6 @@
             "476b77745b": "Alterar Ref Base",
             "ed34038d0d": "Atualizar comparação de branch",
             "a9bf7c171a": "Falha no Commit",
-            "011f9713fc": "Commit bloqueado",
             "cc199ccc5f": "Mais ações de commit e remote",
             "4d6e1fd7f3": "Mais ações",
             "37a81f29ad": "Gerando mensagem de commit. Clique para parar.",
@@ -13602,7 +13613,6 @@
               "9e5ccd00aa": "Contexto da falha de push indisponível",
               "054ead86b1": "Corrigir Falha de Push Com IA",
               "15b7f210d7": "Escolha o agente e edite a entrada completa do comando antes de iniciar.",
-              "011f9713fc": "Push bloqueado",
               "60bd988f0b": "Correção por IA",
               "03d238218c": "Detalhes",
               "a9bf7c171a": "Falha no Push",
@@ -14280,11 +14290,6 @@
             "daysAgo": "há {{value0}}d",
             "monthsAgo": "há {{value0}}me",
             "yearsAgo": "há {{value0}}a",
-            "userRole": "Você",
-            "agentRole": "Agente",
-            "toolRole": "Ferramenta",
-            "systemRole": "Sistema",
-            "sessionRole": "Sessão",
             "worktree": "Worktree",
             "prompt": "Prompt",
             "firstPrompt": "Primeiro prompt",
@@ -14475,7 +14480,6 @@
             "agentSessionQueued": "Sessão de {{value0}} na fila",
             "sessionHistory": "Histórico de Sessões de Agente",
             "agents": "Agentes",
-            "resumePastSessions": "Retomar sessões anteriores",
             "refreshSessionHistory": "Atualizar Histórico de Sessões",
             "searchSessions": "Buscar sessões",
             "clearSearch": "Limpar busca",
@@ -14504,7 +14508,6 @@
           },
           "AiVaultSessionRow": {
             "noPreviewAvailable": "Nenhuma pré-visualização de conversa disponível",
-            "recoverableBadge": "Não salva",
             "dragToResume": "Arraste para retomar em uma nova aba",
             "resumeInNewTab": "Retomar em Nova Aba",
             "toggleSessionDetails": "Detalhes da sessão {{value0}}",
@@ -14515,7 +14518,6 @@
             "revealArtifactsFolder": "Mostrar Pasta de Artefatos",
             "copySessionId": "Copiar ID da Sessão",
             "copyLogPath": "Copiar Caminho do Registro",
-            "messageCount": "{{value0}} msgs",
             "hideDetails": "Ocultar Detalhes",
             "showDetails": "Mostrar Detalhes",
             "moreSessionActions": "Mais Ações da Sessão",
@@ -14527,8 +14529,6 @@
             "sessionRole": "Sessão",
             "jumpToOriginalPane": "Ir para o Painel Original",
             "jumpToWorktree": "Ir para a Worktree",
-            "subagentCountSingular": "1 subagente",
-            "subagentCountPlural": "{{value0}} subagentes",
             "delete": "Excluir",
             "deleteReasonNonLocalHost": "Somente sessões neste dispositivo podem ser excluídas.",
             "deleteReasonHostUpdateRequired": "Atualize {{value0}} para excluir as sessões dele daqui.",
@@ -14940,7 +14940,6 @@
           },
           "AiVaultSessionSubagents": {
             "subagentsCount": "Subagentes ({{value0}})",
-            "messageCount": "{{value0}} msgs",
             "viewLog": "Ver Registro"
           },
           "aiVaultSessionLogOpen": {
@@ -15887,7 +15886,7 @@
           }
         },
         "WorktreeCardPorts": {
-          "3240f320d7": "Portas em Tempo Real",
+          "3240f320d7": "Portas em tempo real",
           "2f854442ff": "Parar Processo",
           "c8067a829a": "Copiar {{value0}}",
           "33bc7d7495": "Abrir no Navegador",
@@ -24605,6 +24604,7 @@
         "permissionAsk": "Pedir aprovação",
         "permissionAskDescription": "Pede aprovação antes de edições e comandos que suas configurações não permitem",
         "permissionAskSharedDescription": "Pede aprovação antes de edições ou comandos que ainda não tem permissão para realizar",
+        "permissionAskMiniMaxDescription": "Edita arquivos do projeto sem pedir aprovação; pede aprovação antes de outras edições e de comandos mais arriscados",
         "permissionAcceptEdits": "Aceitar edições",
         "permissionAcceptEditsDescription": "Aprova edições e comandos de arquivo; pede aprovação para o restante",
         "permissionAcceptEditsAntigravityDescription": "Aprova edições de arquivo; pede aprovação para o restante",
@@ -25200,8 +25200,13 @@
         "notDeliveredSendAgain": "Esta mensagem não foi entregue. Envie-a novamente para continuar.",
         "commandRefused": "Este comando não foi executado.",
         "commandRefusedTryAgain": "Este comando não foi executado. Tente novamente.",
+        "contextFull": "O contexto está cheio.",
+        "contextFullNotFreed": "O contexto está cheio, e a compactação não conseguiu liberar espaço suficiente. Inicie um novo chat ou reduza arquivos de instruções grandes, como CLAUDE.md.",
         "compactionFailed": "Falha na compactação.",
         "compactionFailedQuoted": "Falha na compactação: {{detail}}.",
+        "compactionTooFewMessages": "Falha na compactação: há poucas mensagens anteriores para compactar.",
+        "compactionNotEnoughFreed": "Falha na compactação: não foi possível liberar espaço suficiente.",
+        "compactionMediaTooLarge": "Falha na compactação: as imagens ou os arquivos anexados são grandes demais.",
         "compactionUnconfirmed": "A conclusão da compactação não foi confirmada.",
         "cancelUnconfirmed": "O cancelamento não foi confirmado.",
         "backgroundTaskNotStopped": "A tarefa em segundo plano não foi interrompida.",
@@ -26137,7 +26142,13 @@
           "calendar": {
             "starting_soon": "Reunião começando em breve"
           },
-          "other": "Evento"
+          "other": "Evento",
+          "lark": {
+            "message": "Mensagem"
+          },
+          "telegram": {
+            "message": "Mensagem"
+          }
         },
         "afterThirtyDays": "Após 30 dias",
         "cancel": "Cancelar",
@@ -26159,7 +26170,9 @@
         "until": "Até {{time}}",
         "updatedAutomation": "Automação atualizada",
         "waiting": "Aguardando",
-        "waitsFor": "Aguarda"
+        "waitsFor": "Aguarda",
+        "lark": "Feishu / Lark",
+        "telegram": "Telegram"
       },
       "slackMirror": {
         "ownDm": "Também publica na sua DM com {{bot}}",
@@ -26672,7 +26685,9 @@
       },
       "tookOver": "Assumiu {{workspace}}",
       "notes": {
-        "add": "Adicionar",
+        "saveNote": "Salvar nota",
+        "keep": "Manter",
+        "discardAll": "Descartar suas notas?",
         "addNote": "Adicionar nota",
         "annotate": "Anotar",
         "annotateUnavailable": "Não é possível desenhar notas nesta imagem.",
@@ -26681,7 +26696,6 @@
         "captureFailed": "Não foi possível capturar este quadro. Marque de novo para tentar outra vez.",
         "clear": "Limpar",
         "close": "Fechar",
-        "closeEditor": "Fechar editor",
         "copied": "Copiada como PNG",
         "copy": "Copiar imagem",
         "discard": "Descartar",
@@ -29137,6 +29151,7 @@
     },
     "automaticSwitchReason": {
       "noOtherAccount": "{{agent}} ficou sem uso disponível. Você só tem uma conta {{agent}} salva, portanto não há outra conta para alternar.",
+      "noOtherCodexAccount": "{{agent}} ficou sem uso disponível e não há outra conta {{agent}} salva para alternar. A troca automática só muda para contas salvas no Orca, não para “Padrão do sistema”.",
       "allCoolingDown": "Todas as contas {{agent}} salvas ficaram sem uso disponível. Este chat continuará assim que uma delas for redefinida.",
       "allCoolingDownModel": "Todas as contas {{agent}} salvas ficaram sem uso disponível do {{model}}. Este chat continuará assim que uma delas for redefinida.",
       "allCoolingDownUnnamedModel": "Todas as contas {{agent}} salvas ficaram sem uso disponível deste modelo. Este chat continuará assim que uma delas for redefinida.",
@@ -29150,7 +29165,8 @@
     },
     "automaticSwitch": {
       "saveFailed": "Não foi possível salvar a troca automática de contas",
-      "title": "Trocar de conta automaticamente"
+      "title": "Trocar de conta automaticamente",
+      "codexSystemDefaultNote": "A troca automática só muda para contas salvas no Orca."
     },
     "pause": {
       "pause": "Pausar conta na troca automática",
@@ -31312,12 +31328,25 @@
         "slackWorkspace_other": "{{count}} workspaces do Slack",
         "linearWorkspace_one": "um espaço de trabalho do Linear",
         "linearWorkspace_many": "{{count}} espaços de trabalho do Linear",
-        "linearWorkspace_other": "{{count}} espaços de trabalho do Linear"
+        "linearWorkspace_other": "{{count}} espaços de trabalho do Linear",
+        "larkGroup_one": "um grupo do Feishu / Lark",
+        "larkApp_one": "um app do Feishu / Lark",
+        "larkGroup_other": "{{count}} grupos do Feishu / Lark",
+        "larkApp_other": "{{count}} apps do Feishu / Lark",
+        "larkGroup_many": "{{count}} grupos do Feishu / Lark",
+        "larkApp_many": "{{count}} apps do Feishu / Lark",
+        "telegramGroup_one": "um grupo do Telegram",
+        "telegramBot_one": "um bot do Telegram",
+        "telegramGroup_other": "{{count}} grupos do Telegram",
+        "telegramBot_other": "{{count}} bots do Telegram",
+        "telegramGroup_many": "{{count}} grupos do Telegram",
+        "telegramBot_many": "{{count}} bots do Telegram"
       },
       "newDraft": "Configure uma automação que seja executada quando ",
       "addDraft": "Altere a automação “{{name}}” para que ela também seja executada quando ",
       "editDraft": "Altere a automação “{{name}}”: ",
-      "nextRun": "Executa em eventos"
+      "nextRun": "Executa em eventos",
+      "telegramTopic": "em um tópico de {{group}}"
     },
     "once": "Uma vez",
     "externalManagers": {
@@ -33592,7 +33621,9 @@
         "linearIssueMoved": "Quando uma issue do Linear for movida",
         "webhookCall": "Quando seu webhook for chamado",
         "gmailNewEmail": "Em um novo e-mail",
-        "calendarStartingSoon": "Antes de uma reunião começar"
+        "calendarStartingSoon": "Antes de uma reunião começar",
+        "larkMessage": "Em uma mensagem do Feishu / Lark",
+        "telegramMessage": "Em uma mensagem do Telegram"
       },
       "next": "Próximo",
       "openOnPage": "Abrir na página de Automações",
@@ -35167,6 +35198,7 @@
       "hideBotWorkspaces": "Ocultar espaços de trabalho do bot",
       "hideBotWorkspacesAria": "Listar os espaços de trabalho de um bot, criados ou assumidos por ele, apenas sob o bot, e não no projeto deles",
       "madeBy": "Criado por {{name}}",
+      "botHeader": "Bot",
       "moveToProject": "Mover para o projeto",
       "heading": "Espaços de trabalho · {{total}}"
     },
@@ -35786,7 +35818,10 @@
         "appNotEnabledDetail": "Um administrador da organização em {{org}} deve ativar {{name}} antes que mensagens diretas ou menções a <code>@{{name}}</code> funcionem.",
         "cantSendReplies": "Não é possível enviar respostas",
         "cantSendRepliesDetail": "{{name}} não poderá responder em {{service}} até que você ative a permissão “Send messages as an app” e publique a alteração.",
-        "openPermissions": "Abrir permissões de {{service}}"
+        "openPermissions": "Abrir permissões de {{service}}",
+        "planLimitReached": "Limite do plano do {{service}} atingido",
+        "planLimitDetail": "O plano do {{service}} da sua empresa não tem mais uso de apps disponível neste mês.",
+        "openAdmin": "Abrir a administração do {{service}}"
       }
     },
     "toolOauth": {
@@ -35914,7 +35949,7 @@
       "title": "Trocar {{name}} para {{agent}}?",
       "titleWithModel": "Trocar {{name}} para {{agent}} · {{model}}?",
       "action": "Trocar para {{agent}}",
-      "body": "O Home Chat, os novos chats e as automações usarão {{agent}}. Os outros chats e threads do Slack não mudarão."
+      "body": "O Home Chat, os novos chats e as automações usarão {{agent}}. Os grupos também mudam. Os outros chats e threads do Slack não mudarão."
     },
     "followUpsChangeNotice": {
       "title": "Novo: bots leem mais cedo",
@@ -36321,6 +36356,7 @@
     "loading": "Carregando…",
     "choose": "Escolher…",
     "automaticHelp": "Atualizar CLIs compatíveis entre sessões",
+    "automaticOnceChosen": "Selecione “{{mode}}” novamente em Configurações para atualizar automaticamente: {{clis}}",
     "veto": "Atualização automática indisponível em {{host}}",
     "saved": "Salvo",
     "unchanged": "Sem alterações",

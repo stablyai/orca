@@ -1383,7 +1383,7 @@
       "fileChangedOnDisk": "{{file}} 已在磁盘上更改",
       "pictureCurrent": "当前头像",
       "agent": "智能体",
-      "agentModelDescription": "适用于 bot 聊天和自动化。现有主聊天将在下一条消息时更新。",
+      "agentModelDescription": "适用于 bot 聊天和自动化。现有主聊天和群组将在下一条消息时更新。",
       "permissions": "权限",
       "permissionsDescription": "适用于新聊天和现有主聊天。",
       "active": "已启用",
@@ -2760,6 +2760,20 @@
           "localBaseRefNotUpdatedDirty": "{{value0}} 有未提交的更改",
           "localBaseRefNotUpdatedNotFastForward": "{{value0}} 有仅存在于本地的提交",
           "localBaseRefNotUpdatedError": "Git 错误",
+          "staleBaseTitle": "无法获取 {{value0}}",
+          "staleBaseTimedOutTitle": "获取 {{value0}} 超时",
+          "staleBaseMissingTitle": "{{value0}} 已不存在",
+          "staleBaseImpact": "此工作区可能不是最新的。",
+          "staleBaseCheckNetwork": "请检查网络连接。",
+          "staleBaseCheckCredentials": "请检查 {{value0}} 的 Git 凭据。",
+          "staleBaseCheckNetworkAndCredentials": "请检查网络和 Git 凭据。",
+          "staleBaseChooseAnother": "下次请选择其他基础分支。",
+          "staleBaseTryAgain": "重试",
+          "staleBaseFetching": "正在获取…",
+          "staleBaseUpdated": "已更新到最新的 {{value0}}",
+          "staleBaseFetched": "已获取 {{value0}}",
+          "staleBaseNotMoved": "此工作区未更改。",
+          "staleBaseRebase": "要更新它，请在源代码管理中从 {{value0}} 变基。",
           "localBaseRefShallowHistoryTitle": "本地 {{value0}} 未更新：浅克隆",
           "localBaseRefShallowHistoryNamed": "“{{value0}}”由 {{value1}} 创建，不受影响。Orca 无法同时更新你的本地 {{value2}} 分支：此克隆只包含较近的历史，Git 无法确认本地 {{value2}} 只是落后。要为之后每个新工作区解决此问题，请运行一次：",
           "localBaseRefShallowHistory": "你的工作区由 {{value0}} 创建，不受影响。Orca 无法同时更新你的本地 {{value1}} 分支：此克隆只包含较近的历史，Git 无法确认本地 {{value1}} 只是落后。要为之后每个新工作区解决此问题，请运行一次：",
@@ -3265,7 +3279,7 @@
         "wslDefault": "WSL"
       },
       "sidebarWorktreeActivation": {
-        "wakeEphemeralVmFailed": "唤醒临时虚拟机工作区失败"
+        "wakeEphemeralVmFailed": "无法唤醒虚拟机"
       },
       "ephemeralVmWorkspaceTarget": {
         "projectRootRegistrationFailed": "在运行时上注册环境模板创建的项目根目录失败",
@@ -16205,7 +16219,6 @@
             "476b77745b": "更改基础引用",
             "ed34038d0d": "刷新分支比较",
             "a9bf7c171a": "提交失败",
-            "011f9713fc": "提交被阻止",
             "cc199ccc5f": "更多提交和远程操作",
             "4d6e1fd7f3": "更多操作",
             "37a81f29ad": "正在生成提交信息，单击停止",
@@ -16355,14 +16368,11 @@
               "9e5ccd00aa": "推送失败上下文不可用",
               "054ead86b1": "使用 AI 修复推送失败",
               "15b7f210d7": "选择智能体并在启动前编辑完整命令输入",
-              "011f9713fc": "推送已阻止",
               "60bd988f0b": "AI 修复",
               "03d238218c": "详情",
               "a9bf7c171a": "推送失败",
               "834cb3f23d": "使用 AI 修复",
-              "783a808870": "关闭",
-              "kindLint": "Lint",
-              "kindHook": "钩子"
+              "783a808870": "关闭"
             },
             "97e7124eac": "无法刷新源代码管理，请重试！",
             "b8c2e1a904": "{{value0}} → {{value1}}",
@@ -17197,7 +17207,6 @@
             "openWorkspaceBeforeResuming": "恢复会话前请先打开一个工作区",
             "agentSessionQueued": "{{value0}} 会话已排队",
             "sessionHistory": "智能体会话历史",
-            "resumePastSessions": "恢复过往会话",
             "refreshSessionHistory": "刷新会话历史",
             "searchSessions": "搜索会话",
             "clearSearch": "清除搜索",
@@ -17263,11 +17272,6 @@
             "yearsAgo": "{{value0}} 年前",
             "latestTurns": "最近轮次",
             "noPreviewAvailable": "没有可用的对话预览",
-            "userRole": "你",
-            "agentRole": "智能体",
-            "toolRole": "工具",
-            "systemRole": "系统",
-            "sessionRole": "会话",
             "worktree": "工作树",
             "conversationNotSaved": "对话未保存",
             "recoverableEmptyOpenLogHint": "打开日志以恢复它们",
@@ -17302,7 +17306,6 @@
             "revealArtifactsFolder": "显示产物文件夹",
             "copySessionId": "复制会话 ID",
             "copyLogPath": "复制日志路径",
-            "messageCount": "{{value0}} 条消息",
             "toggleSessionDetails": "{{value0}} 会话详情",
             "hideDetails": "隐藏详情",
             "showDetails": "显示详情",
@@ -17317,9 +17320,6 @@
             "sessionRole": "会话",
             "jumpToOriginalPane": "跳转到原始窗格",
             "jumpToWorktree": "跳转到工作树",
-            "recoverableBadge": "未保存",
-            "subagentCountSingular": "1 个子智能体",
-            "subagentCountPlural": "{{value0}} 个子智能体",
             "delete": "删除",
             "deleteReasonNonLocalHost": "只能删除此设备上的会话",
             "deleteReasonHostUpdateRequired": "请更新 {{value0}}，以便从这里删除其会话",
@@ -17380,7 +17380,6 @@
           },
           "AiVaultSessionSubagents": {
             "subagentsCount": "子智能体({{value0}})",
-            "messageCount": "{{value0}} 条消息",
             "viewLog": "查看日志"
           },
           "aiVaultSessionLogOpen": {
@@ -22103,8 +22102,13 @@
         "notDeliveredSendAgain": "此消息未送达，请重新发送以继续",
         "commandRefused": "此命令未运行",
         "commandRefusedTryAgain": "此命令未运行，请重试",
+        "contextFull": "上下文已满",
+        "contextFullNotFreed": "上下文已满，压缩后仍无法释放足够的空间。请开始新的聊天，或缩短 CLAUDE.md 等较大的指令文件",
         "compactionFailed": "压缩失败",
         "compactionFailedQuoted": "压缩失败：{{detail}}",
+        "compactionTooFewMessages": "压缩失败：可压缩的先前消息太少",
+        "compactionNotEnoughFreed": "压缩失败：无法释放足够的空间",
+        "compactionMediaTooLarge": "压缩失败：附加的图片或文件过大",
         "compactionUnconfirmed": "未确认压缩是否完成",
         "cancelUnconfirmed": "未确认取消",
         "backgroundTaskNotStopped": "后台任务未停止",
@@ -22394,6 +22398,7 @@
         "permissionAsk": "请求批准",
         "permissionAskDescription": "在设置未允许的编辑和命令前询问",
         "permissionAskSharedDescription": "在执行尚未获准的编辑或命令前询问",
+        "permissionAskMiniMaxDescription": "直接编辑项目文件而不询问；在进行其他编辑和执行风险较高的命令前会询问",
         "permissionAcceptEdits": "接受编辑",
         "permissionAcceptEditsDescription": "批准文件编辑和文件命令，其余操作会询问",
         "permissionAcceptEditsAntigravityDescription": "批准文件编辑，其余操作会询问",
@@ -24089,7 +24094,13 @@
           "calendar": {
             "starting_soon": "会议即将开始"
           },
-          "other": "事件"
+          "other": "事件",
+          "lark": {
+            "message": "消息"
+          },
+          "telegram": {
+            "message": "消息"
+          }
         },
         "afterThirtyDays": "已过 30 天",
         "cancel": "取消",
@@ -24111,7 +24122,9 @@
         "until": "截至 {{time}}",
         "updatedAutomation": "已更新自动化",
         "waiting": "等待中",
-        "waitsFor": "等待条件"
+        "waitsFor": "等待条件",
+        "lark": "飞书 / Lark",
+        "telegram": "Telegram"
       },
       "slackMirror": {
         "ownDm": "同时发布到你与 {{bot}} 的私信",
@@ -24307,7 +24320,9 @@
       "htmlViewPreview": "预览",
       "htmlViewPreviewWaiting": "此代码块完成后即可预览",
       "notes": {
-        "add": "添加",
+        "saveNote": "保存备注",
+        "keep": "保留",
+        "discardAll": "丢弃备注？",
         "addNote": "添加备注",
         "annotate": "标注",
         "annotateUnavailable": "无法在这张图片上绘制备注。",
@@ -24316,7 +24331,6 @@
         "captureFailed": "无法截取此帧。请重新标记以重试。",
         "clear": "清除",
         "close": "关闭",
-        "closeEditor": "关闭编辑器",
         "copied": "已复制为 PNG",
         "copy": "复制图片",
         "discard": "丢弃",
@@ -27315,16 +27329,6 @@
     "threadsSplit": {
       "resize": "调整对话区域的高度"
     },
-    "hoverCard": {
-      "pullRequest": "PR {{reference}}",
-      "mergeRequest": "合并请求 {{reference}}",
-      "issue": "议题 {{reference}}",
-      "startedByAutomation": "由自动化启动",
-      "startedBy": "由 {{name}} 启动",
-      "madeWithCli": "使用 Orca CLI 创建",
-      "stopPort": "停止",
-      "stopNamedPort": "停止 {{name}}"
-    },
     "workspaceDelete": {
       "startFailed": "无法开始删除",
       "startFailedDetail": "未删除任何内容。请重试"
@@ -27992,7 +27996,6 @@
   "sessionSearch": {
     "panel": {
       "loadMore": "加载更多匹配项",
-      "indexedHistory": "已索引的历史记录 · 最佳匹配",
       "hostsSkipped": "未搜索：{{value0}}",
       "sortRelevance": "最相关",
       "sortNewest": "最新",
@@ -28088,6 +28091,8 @@
     }
   },
   "aiVault": {
+    "messageCount_one": "{{count}} 条消息",
+    "messageCount_other": "{{count}} 条消息",
     "subagents": {
       "loading": "正在加载子智能体…",
       "loadError": "无法加载所有子智能体",
@@ -28546,10 +28551,12 @@
     },
     "automaticSwitch": {
       "saveFailed": "无法保存自动切换账户设置",
-      "title": "自动切换账户"
+      "title": "自动切换账户",
+      "codexSystemDefaultNote": "自动切换只会切换到保存在 Orca 中的账户。"
     },
     "automaticSwitchReason": {
       "noOtherAccount": "{{agent}} 用量已用尽。你只保存了一个 {{agent}} 账户，因此没有可切换的其他账户",
+      "noOtherCodexAccount": "{{agent}} 用量已用尽，且没有其他已保存的 {{agent}} 账户可切换。自动切换只会切换到保存在 Orca 中的账户，不会切换到“系统默认”。",
       "allCoolingDown": "所有已保存的 {{agent}} 账户用量均已用尽。任一账户重置后，此对话将继续",
       "allCoolingDownModel": "所有已保存的 {{agent}} 账户的 {{model}} 用量均已用尽。任一账户重置后，此对话将继续。",
       "allCoolingDownUnnamedModel": "所有已保存的 {{agent}} 账户的此模型用量均已用尽。任一账户重置后，此对话将继续。",
@@ -30953,12 +30960,21 @@
         "linearWorkspace_other": "{{count}} 个 Linear 工作区",
         "slackWorkspace_one": "一个 Slack 工作区",
         "githubAccount_one": "一个 GitHub 账户",
-        "linearWorkspace_one": "一个 Linear 工作区"
+        "linearWorkspace_one": "一个 Linear 工作区",
+        "larkGroup_one": "一个飞书 / Lark 群组",
+        "larkApp_one": "一个飞书 / Lark 应用",
+        "larkGroup_other": "{{count}} 个飞书 / Lark 群组",
+        "larkApp_other": "{{count}} 个飞书 / Lark 应用",
+        "telegramGroup_one": "一个 Telegram 群组",
+        "telegramBot_one": "一个 Telegram 机器人",
+        "telegramGroup_other": "{{count}} 个 Telegram 群组",
+        "telegramBot_other": "{{count}} 个 Telegram 机器人"
       },
       "newDraft": "设置一个自动化，在以下情况运行： ",
       "addDraft": "修改自动化“{{name}}”，让它在以下情况也运行： ",
       "editDraft": "修改自动化“{{name}}”： ",
       "nextRun": "由事件触发运行",
+      "telegramTopic": "在 {{group}} 的话题中",
       "except": "{{people}} 除外",
       "project": "在项目 {{projects}} 中"
     },
@@ -33563,7 +33579,9 @@
         "linearIssueMoved": "Linear 议题状态变更时",
         "webhookCall": "其 Webhook 被调用时",
         "gmailNewEmail": "收到新邮件时",
-        "calendarStartingSoon": "会议开始前"
+        "calendarStartingSoon": "会议开始前",
+        "larkMessage": "收到飞书 / Lark 消息时",
+        "telegramMessage": "收到 Telegram 消息时"
       },
       "google": {
         "minutesBefore": "提前 {{count}} 分钟",
@@ -34643,6 +34661,7 @@
       "hideBotWorkspaces": "隐藏 bot 工作区",
       "hideBotWorkspacesAria": "bot 创建或接管的工作区只列在该 bot 下，不列在其所属项目中",
       "madeBy": "由 {{name}} 创建",
+      "botHeader": "Bot",
       "moveToProject": "移至项目",
       "heading": "工作区 · {{total}}"
     },
@@ -35424,7 +35443,10 @@
         "appNotEnabledDetail": "{{org}} 的管理员需要先启用 {{name}}，私聊或 <code>@{{name}}</code> 提及才能生效。",
         "cantSendReplies": "无法发送回复",
         "cantSendRepliesDetail": "启用“以应用的身份发消息”（Send messages as an app）权限并发布应用后，{{name}} 才能在 {{service}} 中回复。",
-        "openPermissions": "打开 {{service}} 权限设置"
+        "openPermissions": "打开 {{service}} 权限设置",
+        "planLimitReached": "已达到 {{service}} 套餐上限",
+        "planLimitDetail": "贵公司的 {{service}} 套餐本月已没有剩余的应用用量。",
+        "openAdmin": "打开 {{service}} 管理后台"
       }
     },
     "toolOauth": {
@@ -35546,7 +35568,7 @@
       "title": "将 {{name}} 切换到 {{agent}}？",
       "titleWithModel": "将 {{name}} 切换到 {{agent}} · {{model}}？",
       "action": "切换到 {{agent}}",
-      "body": "主聊天、新聊天和自动化将使用 {{agent}}。其他聊天和 Slack 话题不会改变。"
+      "body": "主聊天、新聊天和自动化将使用 {{agent}}。群组也会切换。其他聊天和 Slack 话题不会改变。"
     },
     "followUpsChangeNotice": {
       "title": "新变化：机器人会更早读取消息",
@@ -35953,6 +35975,7 @@
     "loading": "加载中…",
     "choose": "选择…",
     "automaticHelp": "在会话之间更新支持的 CLI",
+    "automaticOnceChosen": "在设置中重新选择“{{mode}}”即可自动更新：{{clis}}",
     "veto": "{{host}} 无法使用自动更新",
     "saved": "已保存",
     "unchanged": "未更改",

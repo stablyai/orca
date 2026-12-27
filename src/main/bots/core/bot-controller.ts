@@ -85,7 +85,7 @@ export type BotControllerDependencies = {
 }
 
 // A lost acknowledgment with no readable profile must not advertise either choice.
-const uncertainSpecialties = new WeakMap<RuntimeStore, Map<string, number>>()
+const uncertainSpecialties = new WeakMap<BotStore, Map<string, number>>()
 
 export class BotController {
   // One change at a time: two creates must never write the same home folder.
@@ -127,7 +127,7 @@ export class BotController {
 
   list(): Bot[] {
     const store = this.deps.getStore()
-    const bots = store?.getBots?.() ?? []
+    const bots = store?.getBots() ?? []
     const pending = this.pendingSpecialty
     const visible = pending && pending.store === store ? bots.map(pending.confirmed) : bots
     const uncertain = store && uncertainSpecialties.get(store)
@@ -214,7 +214,7 @@ export class BotController {
     origin: BotOrigin = {},
     checkpoint?: BotAllocationCheckpoint
   ): Promise<Bot> {
-    const name = freeBotName(store.getBotsIncludingPending?.() ?? store.getBots(), input.name)
+    const name = freeBotName(store.getBotsIncludingPending(), input.name)
     const draft = { ...newBotRecord({ ...input, name }, Date.now()), ...origin }
     const bot = { ...draft, ...(await allocateBotHome(this.deps, store, draft, input, checkpoint)) }
     const reply = input.importFrom?.reply?.trim()
@@ -260,7 +260,7 @@ export class BotController {
             ? await knownBotPicture(this.deps, home)
             : home.bot
       if (updates.name !== undefined) {
-        assertBotNameFree(store.getBotsIncludingPending?.() ?? store.getBots(), updates.name, botId)
+        assertBotNameFree(store.getBotsIncludingPending(), updates.name, botId)
       }
       const updated: Bot = { ...applyBotUpdates(bot, updates), updatedAt: Date.now() }
       // Any picture, color or outfit choice counts, even one that sets the same value again. Every other edit
@@ -291,11 +291,7 @@ export class BotController {
     })
   }
 
-  private async saveWithSharedSpecialty(
-    store: RuntimeStore & BotStore,
-    previous: Bot,
-    next: Bot
-  ): Promise<void> {
+  private async saveWithSharedSpecialty(store: BotStore, previous: Bot, next: Bot): Promise<void> {
     // Paired pulls can read during the disk write. Hide only this tentative choice.
     const tentative = (current: Bot) =>
       current.id === next.id &&

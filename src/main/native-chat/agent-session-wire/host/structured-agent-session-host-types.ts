@@ -289,6 +289,8 @@ export type StructuredAgentSessionHostDeps = {
    *  drop exactly the failures nobody sees in the UI. */
   logger: StructuredAgentSessionLogger
   onRequestFailure?: (failure: failures.StructuredAgentSessionRequestFailure) => void
+  /** A kept provider ended before it could be reattached, and its journal has settled. */
+  onKeptAgentGone?: (sessionId: string, fence: number, journal: AgentSessionJournal) => void
   /** A provider died on its own with no running or failed request to carry the news. */
   onIdleProviderDeath?: (death: failures.StructuredAgentSessionIdleDeath) => void
   /** A person's close ended a running provider; must not throw. */
