@@ -1,5 +1,5 @@
 import { createContext, useCallback, useContext, useSyncExternalStore } from 'react'
-import { NativeChatVisualOwnerContext } from '../../media/visuals/native-chat-visual-owner'
+import { NativeChatVisualOwnerContext } from '@/lib/agent-session/tab-identity/native-chat-visual-owner'
 
 const STORAGE_KEY = 'orca.nativeChat.messageReactions.v1'
 const ORDER_STORAGE_KEY = 'orca.nativeChat.messageReactions.order.v1'
@@ -27,12 +27,32 @@ function messageOrderKey(scopeKey: string, messageId: string): string {
   return `${scopeKey}\0${messageId}`
 }
 
-function readMessageOrder(): string[] {
+/** Reactions and their eviction order share one record, so a write keeps both or neither.
+ *  Records saved by the earlier two-key format are still read. */
+function readStoredRecord(raw: string | null): { reactions: unknown; order: string[] } {
+  let parsed: unknown = null
   try {
-    const parsed: unknown = JSON.parse(localStorage.getItem(ORDER_STORAGE_KEY) ?? '[]')
-    return isStringArray(parsed) ? parsed : []
+    parsed = raw ? JSON.parse(raw) : null
   } catch {
-    return []
+    parsed = null
+  }
+  if (
+    parsed &&
+    typeof parsed === 'object' &&
+    !Array.isArray(parsed) &&
+    (parsed as { version?: unknown }).version === 2
+  ) {
+    const record = parsed as { reactions?: unknown; order?: unknown }
+    return {
+      reactions: record.reactions ?? null,
+      order: isStringArray(record.order) ? record.order : []
+    }
+  }
+  try {
+    const order: unknown = JSON.parse(localStorage.getItem(ORDER_STORAGE_KEY) ?? '[]')
+    return { reactions: parsed, order: isStringArray(order) ? order : [] }
+  } catch {
+    return { reactions: parsed, order: [] }
   }
 }
 
@@ -124,16 +144,9 @@ function readStore(): StoredReactionMap {
   }
   lastObservedStorageRaw = raw
   snapshotCache.clear()
-  messageOrder = readMessageOrder()
-  if (!raw) {
-    cachedStore = new Map()
-    return cachedStore
-  }
-  try {
-    cachedStore = sanitizeStore(JSON.parse(raw))
-  } catch {
-    cachedStore = new Map()
-  }
+  const record = readStoredRecord(raw)
+  messageOrder = record.order
+  cachedStore = sanitizeStore(record.reactions)
   return cachedStore
 }
 
@@ -173,11 +186,13 @@ function writeStore(next: StoredReactionMap): void {
   try {
     if (serialized === null) {
       localStorage.removeItem(STORAGE_KEY)
-      localStorage.removeItem(ORDER_STORAGE_KEY)
     } else {
-      localStorage.setItem(STORAGE_KEY, serialized)
-      localStorage.setItem(ORDER_STORAGE_KEY, JSON.stringify(messageOrder))
+      localStorage.setItem(
+        STORAGE_KEY,
+        JSON.stringify({ version: 2, reactions: JSON.parse(serialized), order: messageOrder })
+      )
     }
+    localStorage.removeItem(ORDER_STORAGE_KEY)
   } catch {
     // Storage full or blocked: reactions still hold in memory for this session.
   }

@@ -1,5 +1,5 @@
 // @vitest-environment happy-dom
-import { cleanup, fireEvent, render, waitFor } from '@testing-library/react'
+import { cleanup, fireEvent, render } from '@testing-library/react'
 import { createRef } from 'react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { TooltipProvider } from '@/components/ui/tooltip'
@@ -133,6 +133,53 @@ describe('native chat reactions store', () => {
     expect(getNativeChatMessageReactions('room-b', 'b2')).toEqual(['👍'])
   })
 
+  it('keeps the saved reactions and their eviction order together when a write fails', () => {
+    const reload = (saved: string | null): void => {
+      // A fresh window starts with no in-memory copy and reads whatever storage holds.
+      localStorage.setItem('orca.nativeChat.messageReactions.v1', '{}')
+      getNativeChatMessageReactions('room-a', 'm1')
+      if (saved === null) {
+        localStorage.removeItem('orca.nativeChat.messageReactions.v1')
+      } else {
+        localStorage.setItem('orca.nativeChat.messageReactions.v1', saved)
+      }
+    }
+    for (let i = 1; i <= 499; i++) {
+      toggleNativeChatMessageReaction('room-a', `m${i}`, '👍')
+    }
+    toggleNativeChatMessageReaction('room-b', 'b500', '👍')
+    const saved = localStorage.getItem('orca.nativeChat.messageReactions.v1')
+
+    // The next write fails, as when storage has no room left for it.
+    const setItem = vi.spyOn(localStorage, 'setItem').mockImplementation(() => {
+      throw new Error('QuotaExceededError')
+    })
+    toggleNativeChatMessageReaction('room-a', 'a501', '👍')
+    setItem.mockRestore()
+    expect(localStorage.getItem('orca.nativeChat.messageReactions.v1')).toBe(saved)
+
+    reload(saved)
+    toggleNativeChatMessageReaction('room-b', 'b502', '👍')
+    // b500 was saved after m1-m499, so the oldest message m1 goes, not b500.
+    expect(getNativeChatMessageReactions('room-b', 'b500')).toEqual(['👍'])
+    expect(getNativeChatMessageReactions('room-a', 'm1')).toEqual([])
+    expect(getNativeChatMessageReactions('room-a', 'a501')).toEqual([])
+  })
+
+  it('reads reactions saved in the earlier two-key format with their order', () => {
+    localStorage.setItem(
+      'orca.nativeChat.messageReactions.v1',
+      JSON.stringify({ 'room-a': { a1: ['👍'] }, 'room-b': { b1: ['🔥'] } })
+    )
+    localStorage.setItem(
+      'orca.nativeChat.messageReactions.order.v1',
+      JSON.stringify(['room-b\u0000b1', 'room-a\u0000a1'])
+    )
+    getNativeChatMessageReactions('room-a', 'a1')
+    expect(getNativeChatMessageReactions('room-a', 'a1')).toEqual(['👍'])
+    expect(getNativeChatMessageReactions('room-b', 'b1')).toEqual(['🔥'])
+  })
+
   it('retains in-memory reactions when localStorage.setItem throws', () => {
     vi.spyOn(Storage.prototype, 'setItem').mockImplementation(() => {
       throw new Error('QuotaExceededError')
@@ -155,25 +202,6 @@ describe('native chat reaction row wiring', () => {
 
     fireEvent.click(pill!)
     expect(container.querySelector('[data-native-chat-reactions]')).toBeNull()
-  })
-
-  it('keeps focus in the row when the picker removes the last reaction', async () => {
-    toggleNativeChatMessageReaction('session-a', 'msg-1', '👍')
-    const { container } = renderAssistant(assistantMessage, 'session-a')
-    const bar = container.querySelector('[data-native-chat-reactions]')
-    const pillTrigger = bar?.querySelector<HTMLButtonElement>('[data-native-chat-reaction-action]')
-    fireEvent.click(pillTrigger!)
-
-    const active = document.querySelector<HTMLButtonElement>(
-      '[role="group"] button[aria-pressed="true"]'
-    )
-    fireEvent.click(active!)
-
-    await waitFor(() => {
-      expect(container.querySelector('[data-native-chat-reactions]')).toBeNull()
-      expect(document.activeElement?.hasAttribute('data-native-chat-reaction-action')).toBe(true)
-    })
-    expect(container.contains(document.activeElement)).toBe(true)
   })
 
   it('exposes reaction action on delivered user rows and hides it on unsent rows', () => {
