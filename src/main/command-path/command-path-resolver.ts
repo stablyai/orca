@@ -1,9 +1,11 @@
-import { access, constants as fsConstants, stat } from 'node:fs/promises'
+import { access, constants as fsConstants, realpath, stat } from 'node:fs/promises'
 import type { Stats } from 'node:fs'
 import { homedir } from 'node:os'
 import path from 'node:path'
 import {
   getExecutableNames,
+  isAntigravityIdeLauncher,
+  mayBeAntigravityIde,
   stripWindowsPathQuotes
 } from '#shared/shell/command-resolution/node-cli-command-resolution'
 import { isRunnableWindowsAppExecutionAlias } from '#shared/shell/command-resolution/windows-app-execution-alias'
@@ -194,6 +196,21 @@ async function isExecutableFile(candidate: string, isWin: boolean): Promise<bool
   }
 }
 
+/** An executable file that is not another program by a bare command's name. */
+async function isBareCommandFile(
+  command: string,
+  candidate: string,
+  platform: NodeJS.Platform
+): Promise<boolean> {
+  if (!(await isExecutableFile(candidate, platform === 'win32'))) {
+    return false
+  }
+  return !(
+    mayBeAntigravityIde(platform, command) &&
+    isAntigravityIdeLauncher(await realpath(candidate).catch(() => candidate))
+  )
+}
+
 export async function isCommandOnLocalPath(
   command: string,
   options: ResolveCommandOptions = {}
@@ -270,7 +287,7 @@ export async function findCommandsOnLocalPath(
             continue
           }
           seenCandidates.add(candidateKey)
-          if (await isExecutableFile(candidate, isWin)) {
+          if (await isBareCommandFile(command, candidate, platform)) {
             found.add(command)
             bareCommands.delete(command)
             if (bareCommands.size === 0) {
@@ -340,7 +357,8 @@ async function findLocalCommandPaths(
         continue
       }
       seen.add(candidateKey)
-      if (await isExecutableFile(candidate, isWin)) {
+      // A command with a separator never equals a bare name, so a chosen path is kept.
+      if (await isBareCommandFile(command, candidate, platform)) {
         found.push(candidate)
         if (stopAtFirst || found.length >= (options.maxResults ?? Infinity)) {
           return found
