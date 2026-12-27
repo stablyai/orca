@@ -615,6 +615,9 @@ describe('what the screens for Teams ask', () => {
       const mail = 'owner@other.example'
       for (const [body, error] of [
         [{ error: 'not_ready', message: `Waiting for ${mail}` }, 'not_ready'],
+        [{ error: 'unanswered' }, 'unanswered'],
+        // One that Orca doesn't know could be anybody's words.
+        [{ error: 'secret_proxy_7' }, 'connect_failed'],
         [{ error: `Failed for ${mail}`, message: `Failed for ${mail}` }, 'connect_failed'],
         [`<p>${mail}</p>`, expect.stringMatching(/^[a-z0-9_]+$/)]
       ] as const) {

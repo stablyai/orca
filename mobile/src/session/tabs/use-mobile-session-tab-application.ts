@@ -3,6 +3,7 @@ import {
   followTerminalRows,
   withReplacedTerminalHandles
 } from '../../terminal/session/pane-layout/mobile-terminal-pane-layout'
+import { dropClosedDocuments } from '../../files/session-documents/mobile-session-document-read-settlement'
 import { useOrphanedMarkdownDrafts } from '../../files/session-documents/use-orphaned-markdown-drafts'
 import {
   isRecoveringChatReturn,
@@ -143,13 +144,13 @@ export function useMobileSessionTabApplication(scope: MobileSessionTabApplicatio
           ...selectionClaims
         ])
       }
-      const previousTabsById = new Map(currentSessionTabs.map((tab) => [tab.id, tab]))
+      const nextTabsById = new Map(nextTabs.map((tab) => [tab.id, tab]))
       const changedFileTabIds: string[] = []
-      for (const tab of nextTabs) {
-        const previous = previousTabsById.get(tab.id)
+      for (const previous of currentSessionTabs) {
+        const tab = nextTabsById.get(previous.id)
         if (
-          tab.type === 'file' &&
-          previous?.type === 'file' &&
+          tab?.type === 'file' &&
+          previous.type === 'file' &&
           !mobileFileTabsReadSameDocument(previous, tab)
         ) {
           changedFileTabIds.push(tab.id)
@@ -163,6 +164,10 @@ export function useMobileSessionTabApplication(scope: MobileSessionTabApplicatio
           }
           return next
         })
+      }
+      if (fromHost && hostSnapshotAffirmsWorktreeContents(result)) {
+        s.documents.setFileDocs((prev) => dropClosedDocuments(prev, nextTabsById, 'file'))
+        s.documents.setMarkdownDocs((prev) => dropClosedDocuments(prev, nextTabsById, 'markdown'))
       }
       sessionTabsRef.current = nextTabs
       s.selection.initialSessionAutoCreateRef.current.sawSessionTabs ||= nextTabs.length > 0

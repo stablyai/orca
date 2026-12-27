@@ -64,7 +64,7 @@ export async function runTerminalJsonSubscription(args: TerminalSubscriptionArgs
   if (registration.released) {
     return
   }
-  const read = await runtime.readTerminal(params.terminal)
+  const read = await runtime.parts.queries.readTerminal(params.terminal)
   const serialized = await serializeBudgetedMobileSnapshot(runtime.parts.screens, ptyId)
   if (registration.released) {
     return

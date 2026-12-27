@@ -1,5 +1,7 @@
 // Mirror of cloud/packages/connector-contract/src/teams-messages.ts for the desktop side.
 import * as z from 'zod'
+import { BOT_SLACK_DESKTOP_ERRORS } from './connector-bot-slack-contract'
+import { CONNECT_ACCOUNT_CHANGED } from './connectors/connector-cloud-contract'
 import { lazyZodSchema } from './schema/lazy-zod-schema'
 import { salvagingArray } from './validation/zod-salvage'
 
@@ -8,6 +10,20 @@ export const TEAMS_ID_PATTERN = /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/
 
 /** The desktop's own code for a cloud that doesn't list Teams for this account, or has no Teams routes. */
 export const BOT_TEAMS_OFF = 'teams_off'
+
+/** The codes a Teams call can be refused with: the cloud's, and the desktop's own. */
+export const BOT_TEAMS_ERRORS = [
+  BOT_TEAMS_OFF,
+  ...Object.values(BOT_SLACK_DESKTOP_ERRORS),
+  CONNECT_ACCOUNT_CHANGED,
+  'invalid_request',
+  'not_connected',
+  'not_ready',
+  'rate_limited',
+  'teams_not_allowed',
+  'unanswered',
+  'unknown_bot'
+] as const
 
 /** What each state means is in the cloud contract. */
 export const BOT_TEAMS_STATES = [

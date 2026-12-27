@@ -15,6 +15,7 @@ import type * as BotToolsHost from '../tools/bot-tools-host'
 import type * as BotToolsFile from '../tools/bot-tools-file'
 import type * as setupHomes from '../../composio/composio-setup-homes'
 import { makeTestBot } from '../core/bot.test-fixture'
+import { applyBotUpdates } from '#shared/rpc-contract/bots-params'
 import { ownerWindowProbe } from './owner-window-probe.test-support'
 import {
   BOT_WAKE_CONNECTION_FIELDS,
@@ -25,6 +26,7 @@ import { CONNECTOR_SOURCES } from '#shared/connectors/external-conversation-link
 import { startLarkQrSession } from '../../lark/lark-setup-service'
 import type * as larkRegister from '../../lark/lark-register-client'
 import { beginLarkRegistration } from '../../lark/lark-register-client'
+import { LarkApiError } from '../../lark/lark-http-transport'
 import { startTelegramPairing } from '../../telegram/telegram-setup-service'
 import { DECLARED_RPC_CALLERS } from '../../runtime/rpc/callers/declared-rpc-callers.generated'
 import { withInMemorySessions } from '../../runtime/construction/test-context/in-memory-session-store-fixture'
@@ -402,10 +404,29 @@ it('reads the shared agent’s Telegram and Lark links alone, with no key or err
     await call(TEAMMATE, 'bots.list', {})
   ])
   expect(seen).not.toContain('SECRET')
-  expect(seen).not.toMatch(/7002|cli_other|owners-other-agent/)
+  // Quoted, as a clock reading may hold the same digits.
+  expect(seen).not.toMatch(/7002\\?"|cli_other|owners-other-agent/)
 })
 
-it('holds every Telegram, Lark and Teams call a teammate may make to the shared agent', async () => {
+it('answers a teammate’s Check again without Lark’s own words when Lark fails', async () => {
+  twoLinkedAgents()
+  const refused = { httpStatus: 500, code: 1, apiMessage: 'SECRET words', path: '/bot/v3/info' }
+  const probeAccess = vi.fn().mockRejectedValue(new LarkApiError(refused))
+  Reflect.set(runtime.larkHost!, 'getRestClient', () => ({ probeAccess }))
+  const answer = { ok: false, error: 'connect_failed' }
+  expect(await call(TEAMMATE, 'bots.lark.checkApproval', { appId: 'cli_shared' })).toEqual(answer)
+  // Orca's own code stays: the setup window stops asking on it.
+  probeAccess.mockRejectedValueOnce(new Error('not_connected'))
+  expect(await call(TEAMMATE, 'bots.lark.checkApproval', { appId: 'cli_shared' })).toEqual({
+    ok: false,
+    error: 'not_connected'
+  })
+  // A code nobody at Orca gave, too.
+  probeAccess.mockRejectedValue(new Error('secret_proxy_7'))
+  expect(await call(TEAMMATE, 'bots.lark.checkApproval', { appId: 'cli_shared' })).toEqual(answer)
+})
+
+it('holds every connector call a teammate may make to the shared agent', async () => {
   vi.mocked(runtime.bots.list).mockReturnValue([LINKED, OTHER])
   const pairingOf = async (bot: Bot): Promise<string> => {
     const pairingId = `pairing-${bot.id}`
@@ -430,6 +451,7 @@ it('holds every Telegram, Lark and Teams call a teammate may make to the shared 
   const manual = { region: 'lark', appSecret: 's', appId: 'cli_new' }
   // Every id each call takes: naming the other agent by any one of them is refused.
   const calls: Record<string, ((of: Ids) => object)[]> = {
+    'bots.connection.set': [(of) => ({ ...of.agent, source: 'linear', id: 'L1', on: false })],
     'bots.telegram.startPairing': [(of) => of.agent],
     'bots.telegram.pollPairing': [(of) => of.pairing],
     'bots.telegram.cancelPairing': [(of) => of.pairing],
@@ -468,7 +490,7 @@ it('holds every Telegram, Lark and Teams call a teammate may make to the shared 
     ]
   }
   const open = Object.entries(DECLARED_RPC_CALLERS).flatMap(([name, { teammate }]) =>
-    /^bots\.(telegram|lark|teams)\./.test(name) &&
+    /^bots\.(?:(?:telegram|lark|teams)\.|connection\.set$)/.test(name) &&
     typeof teammate === 'object' &&
     teammate.class !== 'filtered'
       ? [name]
@@ -482,6 +504,80 @@ it('holds every Telegram, Lark and Teams call a teammate may make to the shared 
       expect([method, await refusalOf(method, params(shared))]).toEqual([method, null])
     }
   }
+})
+
+const GUILD = '123456789012345678'
+const PLACED: Bot = {
+  ...LINKED,
+  github: { removedInstallationIds: ['9'] },
+  members: [
+    { id: 'U1', name: 'Sam', source: 'slack', workspaceId: 'T1' },
+    { id: 'l1', name: 'Lin', source: 'linear', workspaceId: 'L1' },
+    { id: 'g7', name: 'Git', source: 'github', workspaceId: '7' },
+    { id: 'g8', name: 'Hub', source: 'github', workspaceId: '8' },
+    { id: 'd1', name: 'Dis', source: 'discord', workspaceId: GUILD }
+  ]
+}
+const without = (...ids: string[]) => PLACED.members.filter((member) => !ids.includes(member.id))
+
+/** A teammate's changes sent at once, applied one after the other as the host saves them. */
+async function savedAfter(...changes: Record<string, unknown>[]): Promise<Bot> {
+  let saved = PLACED
+  vi.mocked(runtime.bots.list).mockReturnValue([PLACED, OTHER])
+  // The list arrives while the call waits for it.
+  let installed: string[] = []
+  const firstAnswer = async () => {
+    installed = ['7', '8', '9', '10']
+  }
+  runtime.connectorGitHubInstallations = fake({ ids: () => installed, firstAnswer })
+  vi.spyOn(runtime.bots, 'update').mockImplementation(async (_id, edit) => {
+    const change = typeof edit === 'function' ? edit(saved) : edit
+    saved = change ? applyBotUpdates(saved, change) : saved
+    return saved
+  })
+  await Promise.all(
+    changes.map((change) => call(TEAMMATE, 'bots.connection.set', { botId: PLACED.id, ...change }))
+  )
+  return saved
+}
+const off = (source: string, id: string) => ({ source, id, on: false })
+const github = (...ids: string[]) => ({ github: { removedInstallationIds: ids } })
+
+it('changes only the one place a teammate names, and its people', async () => {
+  const cases: [Record<string, unknown>, Partial<Bot>][] = [
+    [off('linear', 'L1'), { linear: null, linearWorkspaces: [], members: without('l1') }],
+    [off('discord', GUILD), { discordServers: [], members: without('d1') }],
+    [off('github', '7'), { ...github('9', '7'), members: without('g7') }],
+    [{ source: 'github', id: '9', on: true }, github()],
+    // Places it isn't in.
+    [off('linear', 'L2'), {}],
+    [off('github', '404'), {}]
+  ]
+  for (const [change, changed] of cases) {
+    expect(await savedAfter(change)).toEqual({ ...PLACED, ...changed })
+  }
+  await expect(savedAfter({ source: 'linear', id: 'L2', on: true })).rejects.toThrow()
+})
+
+it('keeps both GitHub orgs off when two people take off different ones at once', async () => {
+  const saved = await savedAfter(off('github', '7'), off('github', '8'))
+  expect(saved).toEqual({ ...PLACED, ...github('9', '7', '8'), members: without('g7', 'g8') })
+})
+
+it('takes GitHub off the agent with its last org, as for the owner, and only the owner brings it back', async () => {
+  const last = [off('github', '7'), off('github', '8'), off('github', '10')]
+  const gone = { ...PLACED, github: null, members: without('g7', 'g8') }
+  expect(await savedAfter(...last)).toEqual(gone)
+  expect(await savedAfter(...last, { source: 'github', id: '8', on: true })).toEqual(gone)
+})
+
+it('never answers a GitHub change as saved while the host has no list of orgs', async () => {
+  const update = vi.spyOn(runtime.bots, 'update')
+  runtime.connectorGitHubInstallations = fake({ ids: () => [], firstAnswer: async () => {} })
+  await expect(
+    call(TEAMMATE, 'bots.connection.set', { botId: AGENT.id, ...off('github', '7') })
+  ).rejects.toThrow('Something went wrong. Try again.')
+  expect(update).not.toHaveBeenCalled()
 })
 
 it('never lets a teammate overwrite unreadable credentials, which every agent shares', async () => {
