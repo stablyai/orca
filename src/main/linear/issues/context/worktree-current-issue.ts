@@ -1,4 +1,4 @@
-import { parseLinearIssueInput } from '../../../../shared/linear/links'
+import { parseLinearIssueInput } from '#shared/linear/links'
 import { getConnectedWorkspaces } from './issue-context-resolution'
 import { linearError } from './linear-access-errors'
 

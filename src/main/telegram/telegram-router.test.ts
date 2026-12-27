@@ -3,7 +3,6 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
 import { BotSchema, type Bot } from '../../shared/bot-types'
-import type { FakeTelegramServer } from './__tests__/fake-telegram-server'
 import type { TelegramMessage } from './telegram-api-types'
 import type { TelegramBotCredential } from './telegram-credential-store'
 import { buildTelegramStartInput } from './telegram-media'
@@ -57,11 +56,11 @@ const PIP_CRED: TelegramBotCredential = {
 
 describe('TelegramRouter', () => {
   const dirs: string[] = []
-  const servers: FakeTelegramServer[] = []
+  const stores: TelegramStateStore[] = []
 
   afterEach(async () => {
-    while (servers.length > 0) {
-      await servers.pop()!.close()
+    while (stores.length > 0) {
+      await stores.pop()!.flush()
     }
     for (const dir of dirs.splice(0)) {
       rmSync(dir, { recursive: true, force: true })
@@ -72,6 +71,7 @@ describe('TelegramRouter', () => {
     const dir = mkdtempSync(join(tmpdir(), 'telegram-router-'))
     dirs.push(dir)
     const stateStore = new TelegramStateStore(join(dir, 'state.json'))
+    stores.push(stateStore)
     const recentContext = new TelegramRecentContext()
     const migrations: [string, string][] = []
     const router = new TelegramRouter({
@@ -83,6 +83,24 @@ describe('TelegramRouter', () => {
     })
     return { router, stateStore, recentContext, migrations, nowRef }
   }
+
+  it('routes Stop but ignores prompt answers while the paired bot is paused', async () => {
+    const bots = [makeBot('bot-scout', 'Scout')]
+    const { router } = createRouter(bots)
+    const from = { id: 500001, is_bot: false, first_name: 'Maya' }
+    const answer = router.routeUpdate(SCOUT_CRED, {
+      update_id: 1,
+      callback_query: { id: 'answer', from, data: 'p:turn:0' }
+    })
+    bots[0] = { ...bots[0], paused: true }
+    expect(await answer).toEqual({ kind: 'ignore' })
+    expect(
+      await router.routeUpdate(SCOUT_CRED, {
+        update_id: 2,
+        callback_query: { id: 'cancel', from, data: 's:turn' }
+      })
+    ).toMatchObject({ kind: 'callback', action: 'stop', token: 'turn', role: 'owner' })
+  })
 
   it('enforces 1:1 bot isolation, Who can ask authorization, and 1/hr unauthorized notice cap', async () => {
     const scout = makeBot('bot-scout', 'Scout', [

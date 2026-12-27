@@ -72,7 +72,7 @@ export class TelegramRouter {
     const bot = this.deps.getBot(cred.botId)
     if (
       !bot ||
-      (bot.paused && (!update.message || !cred.ownerUserId)) ||
+      (bot.paused && (!cred.ownerUserId || (!update.message && !update.callback_query))) ||
       !(await claimTelegramUpdate(this.deps.stateStore, cred.telegramBotId, update, now))
     ) {
       return IGNORE
@@ -82,15 +82,23 @@ export class TelegramRouter {
       return this.routeUnclaimed(botRef, bot, update.message)
     }
     if (update.callback_query) {
+      const current = this.deps.getBot(cred.botId)
+      if (!current) {
+        return IGNORE
+      }
       const role =
         localSenderRole(
-          bot,
+          current,
           'telegram',
           botRef.telegramBotId,
           botRef.ownerUserId,
           String(update.callback_query.from.id)
         ) ?? 'unauthorized'
-      return parseTelegramCallbackDecision(botRef, bot, update.callback_query, role)
+      const decision = parseTelegramCallbackDecision(botRef, current, update.callback_query, role)
+      return (bot.paused || current.paused) &&
+        !(decision.kind === 'callback' && decision.action === 'stop')
+        ? IGNORE
+        : decision
     }
     return update.channel_post || !update.message
       ? IGNORE

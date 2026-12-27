@@ -11,7 +11,6 @@ import {
   folderWorkspaceKey,
   parseWorkspaceKey
 } from '../../shared/workspace/identity/workspace-scope'
-import type { RuntimeRepoList } from '../../shared/worktree/catalog/runtime-worktree-contracts'
 import { getOptionalStringFlag } from '../arguments/flags'
 import { resolveHostFlagTarget } from '../hosts/execution-host-flag'
 import { RuntimeClient } from '../runtime/client'
@@ -155,7 +154,9 @@ export async function resolveOpenNewWindowClaim(params: {
   }
 
   if (explicitProject) {
-    const { repos } = (await client.call<RuntimeRepoList>('repo.list')).result
+    const { repos } = (
+      await client.call<Extract<RpcResultByMethod['repo.list'], { repos: unknown }>>('repo.list')
+    ).result
     const matched = matchRepos(repos, explicitProject, cwd, hostFilter)
     if (matched.length === 0) {
       throw new RuntimeClientError('selector_not_found', `Project not found: ${explicitProject}`)
@@ -214,7 +215,7 @@ export async function resolveOpenNewWindowClaim(params: {
   }
 
   const [{ result: repoList }, { result: worktreeList }] = await Promise.all([
-    client.call<RuntimeRepoList>('repo.list'),
+    client.call<Extract<RpcResultByMethod['repo.list'], { repos: unknown }>>('repo.list'),
     client.call<RpcResultByMethod['worktree.list']>('worktree.list')
   ])
   const matchedRepos = matchRepos(repoList.repos, positionalTarget, cwd, hostFilter)

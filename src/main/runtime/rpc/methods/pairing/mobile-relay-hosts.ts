@@ -8,8 +8,8 @@ import {
   MOBILE_RELAY_HOSTS_LIST_METHOD,
   MOBILE_RELAY_HOSTS_UNWATCH_ROWS_METHOD,
   MobileRelayHostWorktreesParamsSchema
-} from '../../../../../shared/remote-runtime/relay/mobile-relay-hosts-contract'
-import { MOBILE_RELAY_HOST_ROWS_CHANGED_EVENT_RUNTIME_CAPABILITY } from '../../../../../shared/remote-runtime/relay/mobile-desktop-relay-contract'
+} from '#shared/remote-runtime/relay/mobile-relay-hosts-contract'
+import { MOBILE_RELAY_HOST_ROWS_CHANGED_EVENT_RUNTIME_CAPABILITY } from '#shared/remote-runtime/relay/mobile-desktop-relay-contract'
 import type { RelayPhoneReader } from '../../../mobile-desktop-relay/mobile-relay-host-rows-announcer'
 
 // Per relayed server, so a phone's re-read after one row changed hashes that row, not the whole server.
