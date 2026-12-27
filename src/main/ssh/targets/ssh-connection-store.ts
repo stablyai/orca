@@ -129,6 +129,7 @@ export class SshConnectionStore {
       typeof updates.identityFile === 'string' && updates.identityFile.trim().length > 0
     const nextUpdates = {
       ...updates,
+      ...(changed('host') ? { hostPinned: true as const } : {}),
       ...(resetsRuntime ? { remoteRuntimeResolution: undefined } : {}),
       ...(clearsIdentityFileNone ? { identityFileNone: undefined } : {}),
       ...(changed('identityFile') ? { identityFiles: undefined } : {})

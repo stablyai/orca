@@ -5,7 +5,7 @@
  * ever reaches an install Stage 2 moves for, where Stage 2 can actually move (main runs the move
  * orchestrator, WSL hosts on, automatic moves allowed), and goes off for the run if Stage 2 narrows
  * past it, so a user is never left with the bridge off and no automatic move (main also lifts it
- * while a phone holds those moves, wsl-bridge-offline-main-resolve). A backend core that
+ * while a phone holds those moves or a WSL host can't be set up, wsl-bridge-offline-main-resolve). A backend core that
  * owns the store runs no orchestrator: it takes main's answer, which stays off there. Deciding it
  * never touches a distro.
  */
@@ -19,16 +19,23 @@ import { wslMoveAutoMoveBucket, wslMoveAutoMovesBucket } from './wsl-move-auto-m
 /**
  * `rollout_in` / `rollout_out`: a percent rollout that does or doesn't reach this install.
  * `phone_hold`: it does, but a phone holds Orca's own moves.
+ * `setup_hold`: it does, but the WSL host of a distro with bridge projects can't be set up.
  */
-export type WslBridgeOfflineState = 'off' | 'on' | 'rollout_in' | 'rollout_out' | 'phone_hold'
+export type WslBridgeOfflineState =
+  | 'off'
+  | 'on'
+  | 'rollout_in'
+  | 'rollout_out'
+  | 'phone_hold'
+  | 'setup_hold'
 
 let launchPercent = 0
 let pendingPercent: number | null = null
-let heldByPhone = false
+let heldBy: 'phone_hold' | 'setup_hold' | null = null
 
 /** `qa`: a prerelease override, taken as is (QA must reach it without Stage 2). */
 export function noteWslBridgeOfflineAtLaunch(rollout: { qa: boolean } | { percent: number }): void {
-  heldByPhone = false
+  heldBy = null
   if ('qa' in rollout) {
     launchPercent = rollout.qa ? 100 : 0
     pendingPercent = null
@@ -81,7 +88,13 @@ export function resolveWslBridgeOfflineForStore(
 
 /** Online for this run after all: a phone holds the moves that would take the projects along. */
 export function holdWslBridgeOnlineForPhone(): void {
-  heldByPhone = true
+  heldBy = 'phone_hold'
+  noteWslBridgeOffline(false)
+}
+
+/** Online for this run after all: the host its projects would move to can't be set up. */
+export function holdWslBridgeOnlineForSetup(): void {
+  heldBy = 'setup_hold'
   noteWslBridgeOffline(false)
 }
 
@@ -97,8 +110,8 @@ export function wslBridgeOfflineState(): WslBridgeOfflineState {
   if (launchPercent <= 0) {
     return 'off'
   }
-  if (heldByPhone) {
-    return 'phone_hold'
+  if (heldBy) {
+    return heldBy
   }
   const offline = wslBridgeOffline()
   if (launchPercent >= 100 && offline) {
