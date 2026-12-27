@@ -104,13 +104,16 @@ function readCommand(raw: Record<string, unknown>): BoundedString {
 }
 
 function readUrl(raw: Record<string, unknown>): BoundedString {
-  const value =
-    typeof raw.url === 'string'
-      ? raw.url
-      : typeof raw.httpUrl === 'string'
-        ? raw.httpUrl
-        : undefined
-  return boundedString(value)
+  for (const candidate of [raw.url, raw.httpUrl, raw.serverUrl]) {
+    if (typeof candidate !== 'string') {
+      continue
+    }
+    const bounded = boundedString(candidate)
+    if (bounded.oversized || bounded.value) {
+      return bounded
+    }
+  }
+  return { oversized: false }
 }
 
 function boundedString(value: string | undefined): BoundedString {
@@ -130,16 +133,33 @@ function invalidServer(
   return { name, transport, status: 'invalid', env, issue, issueCode }
 }
 
+function readExplicitTransport(raw: Record<string, unknown>): string | undefined {
+  for (const candidate of [raw.type, raw.transport]) {
+    if (typeof candidate === 'string' && candidate.trim()) {
+      return candidate.trim()
+    }
+  }
+  return undefined
+}
+
 function resolveTransport(
   raw: Record<string, unknown>,
   command: string | undefined,
   url: string | undefined
 ): McpServerTransport {
-  const { type } = raw
+  const type = readExplicitTransport(raw)
   if (type === 'stdio' || type === 'local') {
     return 'stdio'
   }
-  if (type === 'http' || type === 'streamable-http' || type === 'sse' || type === 'remote' || url) {
+  if (
+    type === 'http' ||
+    type === 'streamable-http' ||
+    type === 'streamableHttp' ||
+    type === 'streamable_http' ||
+    type === 'sse' ||
+    type === 'remote' ||
+    url
+  ) {
     return 'http'
   }
   return command ? 'stdio' : 'unknown'
