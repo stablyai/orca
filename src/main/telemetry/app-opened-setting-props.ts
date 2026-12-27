@@ -1,3 +1,4 @@
+import { AUTOMATIC_ACCOUNT_SWITCH_PROVIDERS } from '#shared/agent-accounts/automatic-switch-providers'
 import { resolveDesktopBunAotRuntimePath } from '../../shared/runtime/desktop-bun-aot-runtime'
 import type { GlobalSettings } from '../../shared/settings/global-settings-types'
 import { isHealthSampled } from './event-sampling'
@@ -12,6 +13,9 @@ export function appOpenedSettingProps(settings: GlobalSettings) {
     agent_dashboard_enabled: settings.experimentalAgentDashboardPopout === true,
     bun_aot_runtime_enabled: resolveDesktopBunAotRuntimePath() !== null,
     automatic_account_switching: settings.automaticAccountSwitching === true,
+    automatic_account_switch_disabled_providers: AUTOMATIC_ACCOUNT_SWITCH_PROVIDERS.filter(
+      (p) => settings.automaticAccountSwitchingByProvider?.[p] === false
+    ),
     app_rail_enabled: appRail,
     activity_center_enabled: appRail && settings.experimentalActivityCenter === true,
     app_rail_auto_hide: appRail && settings.appRailAutoHide === true,

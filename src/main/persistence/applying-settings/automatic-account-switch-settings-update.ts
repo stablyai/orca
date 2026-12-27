@@ -1,6 +1,7 @@
 import type { GlobalSettings } from '../../../shared/settings/global-settings-types'
 import {
   AUTOMATIC_ACCOUNT_SWITCH_PROVIDERS,
+  type AutomaticAccountSwitchProvider,
   dismissAutomaticAccountSwitchCuts
 } from '../../../shared/settings/host-owned-settings'
 import {
@@ -96,15 +97,43 @@ export function applyAutomaticAccountSwitchSettingsUpdate(
     }
   }
   const legacyOptOut = requested.experimentalAccountSwitching === false
-  if (requested.automaticAccountSwitching === undefined && !legacyOptOut) {
-    return
+  if (requested.automaticAccountSwitching !== undefined || legacyOptOut) {
+    updates.automaticAccountSwitching =
+      !legacyOptOut && requested.automaticAccountSwitching === true
   }
-  const enabled = !legacyOptOut && requested.automaticAccountSwitching === true
-  updates.automaticAccountSwitching = enabled
-  if (current.automaticAccountSwitching === true && !enabled) {
+  const patch = requested.automaticAccountSwitchingByProvider
+  const disabled: AutomaticAccountSwitchProvider[] = []
+  if ('automaticAccountSwitchingByProvider' in updates) {
+    const next = { ...current.automaticAccountSwitchingByProvider }
+    let changed = false
+    for (const provider of AUTOMATIC_ACCOUNT_SWITCH_PROVIDERS) {
+      const enabled = patch?.[provider]
+      if (typeof enabled !== 'boolean' || enabled === (next[provider] !== false)) {
+        continue
+      }
+      if (enabled) {
+        delete next[provider]
+      } else {
+        next[provider] = false
+        disabled.push(provider)
+      }
+      changed = true
+    }
+    if (changed) {
+      updates.automaticAccountSwitchingByProvider = next
+    } else {
+      delete updates.automaticAccountSwitchingByProvider
+    }
+  }
+  const all =
+    current.automaticAccountSwitching === true && updates.automaticAccountSwitching === false
+  if (all || disabled.length) {
     Object.assign(
       updates,
-      dismissAutomaticAccountSwitchCuts(current, AUTOMATIC_ACCOUNT_SWITCH_PROVIDERS)
+      dismissAutomaticAccountSwitchCuts(
+        current,
+        all ? AUTOMATIC_ACCOUNT_SWITCH_PROVIDERS : disabled
+      )
     )
   }
 }
