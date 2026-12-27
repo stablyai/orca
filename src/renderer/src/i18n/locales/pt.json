@@ -23137,7 +23137,6 @@
         "useDaemonActions": {
           "01af244097": "Cancelar",
           "1bbea41a77": "Encerrar todas as sessões de terminal?",
-          "01d6b7c64e": "Os terminais e agentes abertos serão reiniciados. Os terminais em hosts remotos não serão afetados.",
           "922548bc66": "Reiniciar o daemon do terminal?",
           "0e9da1b98e": "Daemon reiniciado.",
           "71a8d342b0": "Abas de terminal ausentes: {{value0}}/{{value1}}. Tentativas de fechamento com falha: {{value2}}. Solicitações exatas de encerramento de PTY aceitas: {{value3}}; falharam: {{value4}}.",
@@ -31352,6 +31351,11 @@
       "checkAgain": "Verificar novamente"
     },
     "offline": {
+      "addOnHost": "Adicionar no host {{distro}}…",
+      "workspaceRestart": "Os hosts do WSL estão desativados. Reinicie o Orca para abrir este espaço de trabalho pelo Windows novamente. Seus arquivos continuam onde estão.",
+      "workspaceFinishRemoval": "O Orca não conseguiu concluir a remoção do host {{distro}}. Remova-o novamente nas configurações de hosts do WSL e você poderá adicionar esta pasta nele. As abas e os chats continuam nesta entrada.",
+      "workspaceAddOnHost": "Você também pode adicionar esta pasta no host {{distro}}. As abas e os chats continuam nesta entrada.",
+      "workspaceWsl1": "{{distro}} usa o WSL 1, que não consegue executar um host do Orca. Converta com {{command}} para poder adicionar esta pasta no host. As abas e os chats continuam nesta entrada.",
       "title": "Offline: aberto pelo Windows em {{distro}}",
       "driveTitle": "Offline: aberto pelo {{distro}}",
       "why": "O Orca não abre mais projetos do WSL pelo Windows. Mova este projeto para o host {{distro}} para continuar usando, ou remova-o do Orca. Seus arquivos continuam onde estão.",
