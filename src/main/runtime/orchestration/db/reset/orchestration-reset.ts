@@ -9,6 +9,14 @@ import {
 } from './removed-orchestration-work-read'
 import { OWE_REMOTE_RUN_CANCELS_SQL } from '../remote-owned/remote-run-links'
 
+// The owner's answers go with the mail: one its agent never read reopens its question for the owner.
+const REOPEN_UNREAD_ANSWERS_SQL = `
+    UPDATE owner_messages
+      SET state = 'open', answer_text = NULL, closed_at = NULL, closed_by = NULL,
+          updated_at = CAST((julianday('now') - 2440587.5) * 86400000 AS INTEGER)
+      WHERE state = 'answered' AND answer_mail_id IN (SELECT id FROM messages WHERE read = 0);
+    UPDATE owner_messages SET answer_mail_id = NULL WHERE answer_mail_id IS NOT NULL;`
+
 export class OrchestrationResetStore extends OrchestrationStore {
   /** Returns the removed-work watermark, read inside the transaction so the reply counts only this reset. */
   runResetTransaction(
@@ -68,6 +76,7 @@ export class OrchestrationResetStore extends OrchestrationStore {
     DELETE FROM worker_presence;
     DELETE FROM dispatch_contexts;
     DELETE FROM tasks;
+    ${REOPEN_UNREAD_ANSWERS_SQL}
     DELETE FROM messages;
     DELETE FROM message_dispatch_provenance;
     DELETE FROM redirected_mail_takes;
@@ -126,6 +135,7 @@ export class OrchestrationResetStore extends OrchestrationStore {
     DELETE FROM legacy_mail_receipts;
     DELETE FROM question_threads;
     DELETE FROM deliveries;
+    ${REOPEN_UNREAD_ANSWERS_SQL}
     DELETE FROM messages;
     DELETE FROM message_dispatch_provenance;
     DELETE FROM redirected_mail_takes;

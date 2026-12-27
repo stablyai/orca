@@ -9,42 +9,66 @@ import { runLifecycleWriteTransaction } from '../lifecycle-write-transaction-run
 import { offerMailAfterCommit } from '../messages/helper-mailbox-hand-back'
 import { isEquivalentPaneKey } from '../pane-key-match'
 
-const ANSWER_MAIL_PREFIX = 'msg_question_answer_'
-
+/** A fresh id per answer: an earlier answer's sends and claims never stand for a later one. */
 export function questionAnswerMailId(questionId: string): string {
-  return `${ANSWER_MAIL_PREFIX}${questionId}`
+  return `msg_question_answer_${questionId}_${Date.now().toString(36)}`
 }
 
 /** The launch that ended: by its token's hash, else by the process the restored receipt names. */
 export type EndedLaunch = { launchTokenHash: string } | { processIncarnation: string }
 
-type AnswerMailRow = {
+/** A question whose answer mail is still out, with the agent that asked. */
+export type AnsweredAsker = {
   id: string
   state: string
   read: number
+  mail_id: string
   pane_key: string | null
   orca_session_id: string | null
+  asker_incarnation: string | null
+  asker_launch_hash: string | null
+  asker_host: string | null
 }
 
-const ANSWER_MAIL_SQL = `SELECT q.id AS id, q.state AS state, m.read AS read, q.pane_key AS pane_key,
-    q.orca_session_id AS orca_session_id`
+const ASKER_SQL = `SELECT q.id AS id, q.state AS state, m.read AS read, m.id AS mail_id,
+    q.pane_key AS pane_key, q.orca_session_id AS orca_session_id,
+    q.asker_incarnation AS asker_incarnation, q.asker_launch_hash AS asker_launch_hash,
+    q.asker_host AS asker_host
+  FROM owner_messages q JOIN messages m ON m.id = q.answer_mail_id`
 
-/** Deletes each answer's mail; an unread answer's question, unless its agent removed it, reopens for
- *  the owner. Returns how many reopened. */
-function deleteAnswerMail(db: OrchestrationDb, rows: AnswerMailRow[]): number {
+function askersWhere(db: OrchestrationDb, where: string, ...args: string[]): AnsweredAsker[] {
+  const rows = db.db.prepare(`${ASKER_SQL} WHERE q.kind = 'question' AND ${where}`).all(...args)
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: ASKER_SQL names every field of AnsweredAsker.
+  return rows as AnsweredAsker[]
+}
+
+/** Takes each answer's mail out of every mailbox, kept as read so a Delivery that claimed it stays
+ *  whole; an unread answer's question, unless its agent removed it, reopens for the owner. Returns how
+ *  many reopened. */
+function retireAnswerMail(db: OrchestrationDb, rows: readonly AnsweredAsker[]): number {
   const now = Date.now()
   let reopened = 0
   for (const row of rows) {
-    db.db.prepare('DELETE FROM messages WHERE id = ?').run(questionAnswerMailId(row.id))
-    if (!row.read && row.state === 'answered') {
+    db.db
+      .prepare(
+        `UPDATE messages SET read = 1, pointer_enter_pending = 0, pointer_pty_id = NULL,
+           pointer_process_incarnation = NULL, body = ?
+         WHERE id = ?`
+      )
+      .run(`This answer to question ${row.id} was taken back.`, row.mail_id)
+    const reopen = !row.read && row.state === 'answered'
+    if (reopen) {
       db.db
         .prepare(
           `UPDATE owner_messages
-           SET state = 'open', answer_text = NULL, closed_at = NULL, closed_by = NULL, updated_at = ?
+           SET answer_mail_id = NULL, state = 'open', answer_text = NULL, closed_at = NULL,
+               closed_by = NULL, updated_at = ?
            WHERE id = ?`
         )
         .run(now, row.id)
       reopened += 1
+    } else {
+      db.db.prepare('UPDATE owner_messages SET answer_mail_id = NULL WHERE id = ?').run(row.id)
     }
   }
   return reopened
@@ -61,52 +85,62 @@ function announceReopened(db: OrchestrationDb, reopened: number): void {
 export function withdrawLaunchAnswers(db: OrchestrationDb, launch: EndedLaunch): number {
   // Without its token (an Orca restart forgot it) the launch is told by its terminal process, which only a
   // launched agent's question records together with a token hash.
-  const [asked, key] =
-    'launchTokenHash' in launch
-      ? ['q.asker_launch_hash = ?', launch.launchTokenHash]
-      : ['q.asker_incarnation = ? AND q.asker_launch_hash IS NOT NULL', launch.processIncarnation]
-  const reopened = runLifecycleWriteTransaction(db.db, 'withdraw_question_answers', () => {
-    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: ANSWER_MAIL_SQL names every field of AnswerMailRow.
-    const rows = db.db
-      .prepare(
-        `${ANSWER_MAIL_SQL}
-         FROM owner_messages q
-         JOIN messages m ON m.id = '${ANSWER_MAIL_PREFIX}' || q.id
-         WHERE q.kind = 'question' AND q.state IN ('answered', 'removed') AND ${asked}`
-      )
-      .all(key) as AnswerMailRow[]
-    return deleteAnswerMail(db, rows)
-  })
+  const reopened = runLifecycleWriteTransaction(db.db, 'withdraw_question_answers', () =>
+    retireAnswerMail(
+      db,
+      'launchTokenHash' in launch
+        ? askersWhere(db, 'q.asker_launch_hash = ?', launch.launchTokenHash)
+        : askersWhere(
+            db,
+            'q.asker_incarnation = ? AND q.asker_launch_hash IS NOT NULL',
+            launch.processIncarnation
+          )
+    )
+  )
+  announceReopened(db, reopened)
+  return reopened
+}
+
+/** Withdraws the unread answers of askers `gone` judges to have ended, which Orca missed while it was
+ *  down or failed to withdraw. Returns how many questions reopened. */
+export function withdrawAnswersOfGoneAskers(
+  db: OrchestrationDb,
+  gone: (asker: AnsweredAsker) => boolean
+): number {
+  const unread = "q.state = 'answered' AND m.read = 0"
+  if (!askersWhere(db, unread).some(gone)) {
+    return 0
+  }
+  const reopened = runLifecycleWriteTransaction(db.db, 'withdraw_question_answers', () =>
+    retireAnswerMail(db, askersWhere(db, unread).filter(gone))
+  )
   announceReopened(db, reopened)
   return reopened
 }
 
 /** Inside the write that gives a Run a new coordinator, or none: the Run mailbox's answers to anyone
- *  else go. */
+ *  else go, and so do a pane's answers to an earlier agent there. */
 export function withdrawRunAnswersFromOthers(
   db: OrchestrationDb,
   runId: string,
   coordinator: { paneKey: string | null; orcaSessionId: OrcaSessionId | null }
 ): void {
-  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: ANSWER_MAIL_SQL names every field of AnswerMailRow.
-  const rows = db.db
-    .prepare(
-      `${ANSWER_MAIL_SQL}
-       FROM messages m
-       JOIN owner_messages q ON q.id = substr(m.id, ${ANSWER_MAIL_PREFIX.length + 1})
-       WHERE m.to_handle = ? AND m.from_handle = '${QUESTION_MAIL_SENDER}'`
-    )
-    .all(`run:${runId}`) as AnswerMailRow[]
+  const rows = askersWhere(
+    db,
+    `m.to_handle = ? AND m.from_handle = '${QUESTION_MAIL_SENDER}'`,
+    `run:${runId}`
+  )
   const others = rows.filter(
     (row) =>
       !(coordinator.orcaSessionId && row.orca_session_id === coordinator.orcaSessionId) &&
       !(
         row.pane_key &&
         coordinator.paneKey &&
-        isEquivalentPaneKey(row.pane_key, coordinator.paneKey)
+        isEquivalentPaneKey(row.pane_key, coordinator.paneKey) &&
+        db.askerStillRuns?.(row) !== false
       )
   )
-  announceReopened(db, deleteAnswerMail(db, others))
+  announceReopened(db, retireAnswerMail(db, others))
 }
 
 /** Inside a settlement: a Dispatch's mailbox is finished, so its worker's unread answers move to the
@@ -141,12 +175,23 @@ export function keepAnswerMailWithAsker(db: OrchestrationDb, dispatchId: string)
 
 const owedWithdrawals = new WeakMap<OrchestrationDb, Map<string, EndedLaunch>>()
 
-/** Finishes withdrawals that failed; every check runs it before reading, so a failure cannot leak. */
+/** Finishes withdrawals that failed in this run of Orca; after a restart the sweep finds them. A failure
+ *  is logged and retried on the next check, never thrown into the reading agent's check. */
 export function withdrawOwedQuestionAnswers(db: OrchestrationDb): void {
   const owed = owedWithdrawals.get(db)
   for (const [key, launch] of owed ?? []) {
-    db.ownerQuestionAnswers.withdrawLaunch(launch)
-    owed?.delete(key)
+    try {
+      db.ownerQuestionAnswers.withdrawLaunch(launch)
+      owed?.delete(key)
+    } catch (error) {
+      // Runtime teardown can close the database before the last PTY exit is handled.
+      if (!(error instanceof Error && error.message.includes('database is not open'))) {
+        console.warn(
+          '[orchestration] failed to withdraw question answers; retrying on check',
+          error
+        )
+      }
+    }
   }
 }
 
@@ -168,12 +213,5 @@ export function takeBackUnreadAnswers(
   const owed = owedWithdrawals.get(db) ?? new Map<string, EndedLaunch>()
   owedWithdrawals.set(db, owed)
   owed.set(JSON.stringify(launch), launch)
-  try {
-    withdrawOwedQuestionAnswers(db)
-  } catch (error) {
-    // Runtime teardown can close the database before the last PTY exit is handled.
-    if (!(error instanceof Error && error.message.includes('database is not open'))) {
-      console.warn('[orchestration] failed to withdraw question answers; retrying on check', error)
-    }
-  }
+  withdrawOwedQuestionAnswers(db)
 }

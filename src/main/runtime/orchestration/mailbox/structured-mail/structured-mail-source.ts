@@ -15,6 +15,7 @@ import {
 } from '../formatting/message-formatting'
 import { structuredAgentSessionBlocksTooLarge } from '../../../../../shared/rpc-contract/structured-agent-session/structured-agent-session-message-params'
 import { botItemMailImageBlocks } from './bot-item-mail-images'
+import { answerMailForChat } from '../../db/owner-messages/owner-answer-reveal'
 import type { BotItemReportFact } from '../../../../../shared/bots/items/bot-item-report-hint'
 import type { BotItemOwner } from '../../../../../shared/bots/items/bot-item-owner'
 import {
@@ -38,7 +39,7 @@ export {
 /** One orchestration message as one chat message: the whole message, with who it is from.
  *  `whole` is false when it would exceed a chat message's limit; that one then points at `check`
  *  and stays unread there. */
-export function structuredMailMessage(input: {
+export function structuredMailMessage(given: {
   db: OrchestrationDb
   mailboxHandle: string
   dispatchId: string | null
@@ -59,6 +60,8 @@ export function structuredMailMessage(input: {
   provenanceCache?: StructuredMailProvenanceCache
   precomputedFrom?: StructuredMailSourceResult
 }): { body: AgentJournalMessageItem; whole: boolean } {
+  // The chat that asked the owner reads the answer its mail only announces.
+  const input = { ...given, message: answerMailForChat(given.db, given.message, given.sessionId) }
   const from = input.precomputedFrom ?? structuredMailSource({ ...input, batch: [input.message] })
   if (input.allowWhole !== false) {
     const formatting = {

@@ -31,6 +31,7 @@ export function createOwnerQuestionHarness() {
       verifyOrchestrationCompatibilityCaller: (proof?: OrchestrationCompatibilityEvidence) =>
         proof?.paneKey
           ? {
+              hostScope: { kind: 'local', hostId: 'local' },
               paneKey: proof.paneKey,
               terminalHandle: proof.terminalHandle ?? 'term_old',
               processIncarnation: liveProcesses[proof.paneKey],
@@ -97,12 +98,20 @@ export function createOwnerQuestionHarness() {
     Result.parse(await call('ownerMessages.add', { kind: 'question', title }, asAgentIn(paneKey)))
       .message
   const stored = (id: string) => db.ownerMessages.get(id)
+  // The answer mail still out to an agent; mail taken back stays only as read history.
   const answerMails = () =>
     db.db
       .prepare(
-        "SELECT to_handle, subject, body, payload FROM messages WHERE from_handle = 'orca:questions'"
+        "SELECT to_handle, subject, body, payload FROM messages WHERE from_handle = 'orca:questions' AND read = 0"
       )
       .all()
+  // The mail that carries a question's answer now, if any.
+  const mailIdOf = (id: string): string | null => {
+    const row = db.db
+      .prepare('SELECT answer_mail_id AS mailId FROM owner_messages WHERE id = ?')
+      .get(id)
+    return z.object({ mailId: z.string().nullable() }).parse(row).mailId
+  }
 
   return {
     db,
@@ -115,6 +124,7 @@ export function createOwnerQuestionHarness() {
     answer,
     ask,
     stored,
-    answerMails
+    answerMails,
+    mailIdOf
   }
 }

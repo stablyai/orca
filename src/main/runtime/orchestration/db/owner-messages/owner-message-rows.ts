@@ -29,6 +29,10 @@ export type OwnerMessageRow = {
   asker_incarnation: string | null
   /** The hash of the launch token that proved that agent; null when it had none. */
   asker_launch_hash: string | null
+  /** The execution host the asking terminal agent ran on; null for a chat. */
+  asker_host: string | null
+  /** The mail that carried the current answer; each answer gets its own. */
+  answer_mail_id: string | null
 }
 
 /** Who writes: a chat by its session, a terminal agent by its pane, process and launch. */
@@ -38,8 +42,10 @@ export type OwnerMessageAuthor = {
   orcaSessionId: string | null
   /** The terminal process behind the pane when it wrote; null for a chat with no terminal. */
   processIncarnation: string | null
-  /** The launch token's hash that proved this terminal agent; null for a chat or a hand-typed agent. */
+  /** The launch token's hash that proved this terminal agent; null for a chat. */
   launchTokenHash: string | null
+  /** The execution host of that terminal agent; null for a chat. */
+  askerHost: string | null
 }
 
 function parseReplies(json: string | null): OwnerQuestionReplies | null {

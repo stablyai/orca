@@ -11,12 +11,25 @@ const COLUMNS: readonly [name: string, definition: string][] = [
   ['updated_at', 'INTEGER NOT NULL DEFAULT 0'],
   ['revision', 'INTEGER NOT NULL DEFAULT 1'],
   ['asker_incarnation', 'TEXT'],
-  ['asker_launch_hash', 'TEXT']
+  ['asker_launch_hash', 'TEXT'],
+  ['asker_host', 'TEXT'],
+  ['answer_mail_id', 'TEXT']
 ]
+
+// A launch's end and an answer's mail find their questions without scanning every message.
+const INDEXES_SQL = `
+CREATE INDEX IF NOT EXISTS idx_owner_messages_asker_launch ON owner_messages(asker_launch_hash)
+  WHERE asker_launch_hash IS NOT NULL;
+CREATE INDEX IF NOT EXISTS idx_owner_messages_asker_incarnation ON owner_messages(asker_incarnation)
+  WHERE asker_incarnation IS NOT NULL;
+CREATE INDEX IF NOT EXISTS idx_owner_messages_answer_mail ON owner_messages(answer_mail_id)
+  WHERE answer_mail_id IS NOT NULL;
+`
 
 export function ensureOwnerQuestionColumns(db: Database.Database): void {
   const missing = COLUMNS.filter(([name]) => !hasColumn(db, 'owner_messages', name))
   if (missing.length === 0) {
+    db.exec(INDEXES_SQL)
     return
   }
   // One write, so an interrupted upgrade never leaves the states unset.
@@ -32,6 +45,7 @@ export function ensureOwnerQuestionColumns(db: Database.Database): void {
         WHEN kind = 'note' AND closed_by = 'owner' THEN 'read'
         ELSE 'removed' END, updated_at = COALESCE(closed_at, created_at)`)
     }
+    db.exec(INDEXES_SQL)
     db.exec('COMMIT')
   } catch (error) {
     db.exec('ROLLBACK')

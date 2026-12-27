@@ -4,7 +4,7 @@ import type { OrchestrationCompatibilityTerminalAuthority } from './orchestratio
 import { proveTerminalLaunch, type TerminalLaunchProofReaders } from './terminal-launch-proof'
 
 /** What an agent proved: its PTY process, and the hash of the launch token that proved its launch (null
- *  for a chat worker or a hand-typed agent, which have none). */
+ *  when it proved none, which no terminal asker is confirmed without). */
 export type AskingAgentIdentity = { processIncarnation: string; launchTokenHash: string | null }
 
 type AskingAgentReaders = TerminalLaunchProofReaders & {
@@ -29,7 +29,7 @@ export function confirmAskingAgent(
     return null
   }
   if (identity.launchTokenHash === null) {
-    return handle
+    return null
   }
   const proved = proveTerminalLaunch(read, terminal, identity.launchTokenHash, paneKey, {
     currentRuntimeLaunchSufficient: true

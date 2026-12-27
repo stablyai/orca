@@ -15,6 +15,7 @@ import { OrchestrationError } from '../../../orchestration/orchestration-error'
 import { defineMethod, InvalidArgumentError, notShared, type RpcContext } from '../../core'
 import { ownerOnly } from '../bots/access/caller-gates'
 import { authorOf } from './owner-message-author'
+import { askerHandleOf } from './owner-question-answer-delivery'
 import { OWNER_QUESTION_ANSWER_METHODS } from './owner-question-answer-method'
 
 const CALLERS = { phone: 'refused', teammate: 'refused' } as const
@@ -40,6 +41,19 @@ export const OWNER_MESSAGE_METHODS = [
         throw new OrchestrationError(
           'activity_off',
           `Your owner has Activity turned off, so nobody would see this ${kind}. Tell them in your reply instead.`,
+          { effectsApplied: false }
+        )
+      }
+      // An answer goes only to a launch Orca can confirm again: not to an agent typed into a shell, nor one
+      // on a computer Orca reaches through a bridge.
+      if (
+        kind === 'question' &&
+        author.processIncarnation !== null &&
+        !askerHandleOf(context.runtime, author)
+      ) {
+        throw new OrchestrationError(
+          'asker_unavailable',
+          'Orca cannot confirm this agent as the one it launched in this terminal, so it could never deliver the answer. Ask in your reply instead.',
           { effectsApplied: false }
         )
       }
@@ -88,7 +102,8 @@ export const OWNER_MESSAGE_METHODS = [
         .getOrchestrationDb()
         .ownerMessages.removeOwn(kind, id, authorOf(context), note)
       changed(context)
-      return { message }
+      // `id` is what an older CLI prints.
+      return { id: message.id, message }
     }
   }),
   defineMethod({
@@ -121,7 +136,12 @@ export const OWNER_MESSAGE_METHODS = [
       const db = context.runtime.getExistingOrchestrationDb()
       const message = db?.ownerMessages.get(id)
       // Setting aside a question the owner read in an older wording would skip the new one.
-      if (message?.state === 'open' && revision !== undefined && message.revision !== revision) {
+      if (
+        message?.kind === 'question' &&
+        message.state === 'open' &&
+        revision !== undefined &&
+        message.revision !== revision
+      ) {
         throw questionChanged(message)
       }
       if (db?.ownerMessages.closeByOwner(id)) {

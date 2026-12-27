@@ -1,0 +1,47 @@
+// A check's answer mail, read by the agent that asked: the notice the mailbox holds becomes the owner's
+// answer, for that agent alone and only as it proves itself on this read.
+import { QUESTION_MAIL_SENDER } from '#shared/owner-messages/owner-message'
+import { ownAnswerOf } from '../../../orchestration/db/owner-messages/owner-answer-reveal'
+import type { OrchestrationDb } from '../../../orchestration/db/orchestration-db'
+import { askingAgentOf } from './owner-message-author'
+import type { RpcContext } from '../../core'
+
+type ReceiptLike = { id?: unknown; from_handle?: unknown; from?: unknown; body?: unknown }
+
+const fromOrca = (message: ReceiptLike) =>
+  (message.from_handle ?? message.from) === QUESTION_MAIL_SENDER
+
+export function revealOwnAnswers<T>(
+  context: Pick<
+    RpcContext,
+    'runtime' | 'orchestrationCaller' | 'orchestrationCompatibilityEvidence'
+  >,
+  db: OrchestrationDb,
+  result: T
+): T {
+  if (typeof result !== 'object' || result === null || !('messages' in result)) {
+    return result
+  }
+  const { messages } = result
+  if (!Array.isArray(messages) || !messages.some(fromOrca)) {
+    return result
+  }
+  const reader = askingAgentOf(context)
+  if (!reader) {
+    return result
+  }
+  let formatted =
+    'formatted' in result && typeof result.formatted === 'string' ? result.formatted : undefined
+  const shown = messages.map((message: ReceiptLike) => {
+    const own =
+      fromOrca(message) && typeof message.id === 'string'
+        ? ownAnswerOf(db, message.id, reader)
+        : null
+    if (!own) {
+      return message
+    }
+    formatted = formatted?.replace(own.notice, own.body)
+    return { ...message, body: own.body }
+  })
+  return { ...result, messages: shown, ...(formatted === undefined ? {} : { formatted }) }
+}

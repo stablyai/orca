@@ -30,6 +30,8 @@ export function retireTerminalLaunchAuthority(
   // A restored receipt whose launch already finished retires nothing; an agent typed since is
   // the launchless mark's to prove.
   if (!pty || (!launch && (!receipt || finishedBefore))) {
+    // Its agent ended, perhaps while Orca was down: an answer it never read reopens for the owner.
+    takeBackUnreadAnswers(authority.openedDb, {}, receipt)
     authority.forgetRestoredAuthority(ptyId)
     daemonLaunchNotes.noticeLaunchlessMark(ptyId, confirmedExit)
     return

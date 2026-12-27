@@ -3,6 +3,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { OrcaRuntimeService } from '../../orca-runtime'
 import { OrchestrationDb } from '../../orchestration/db/orchestration-db'
 import { questionAnswerMailId } from '../../orchestration/db/owner-messages/owner-answer-withdrawal'
+import { questionAnswerNotice } from '../../orchestration/db/owner-messages/owner-answer-reveal'
+import type { OrchestrationCompatibilityEvidence } from '#shared/orchestration/orchestration-compatibility-evidence'
 import { getDefaultWorkspaceSession } from '#shared/orca-profiles/constants'
 import type { WorkspaceSessionState } from '#shared/workspace-session/workspace-session-state-types'
 import { withDurableRuntimeStore } from '../../construction/test-context/runtime-durable-store-fixture'
@@ -52,17 +54,20 @@ describe('an owner answer its asking agent never read', () => {
         paneKey: PANE,
         orcaSessionId: null,
         processIncarnation: 'pty-c:inc_1',
-        launchTokenHash: createHash('sha256').update(TOKEN).digest('hex')
+        launchTokenHash: createHash('sha256').update(TOKEN).digest('hex'),
+        askerHost: 'local'
       },
       { kind: 'question', title: 'Merge now?', body: '' }
     )
-    db.ownerQuestionAnswers.answer(question.id, 'Wait', 1)
+    const mailId = questionAnswerMailId(question.id)
+    db.ownerQuestionAnswers.answer(question.id, 'Wait', 1, mailId)
     db.messages.insertMessage({
-      id: questionAnswerMailId(question.id),
+      id: mailId,
       from: 'orca:questions',
       to: 'term_c',
       type: 'status',
       subject: 'Answer: Merge now?',
+      body: questionAnswerNotice(question.id),
       orcaAuthored: 'question-answer'
     })
     return question
@@ -88,9 +93,45 @@ describe('an owner answer its asking agent never read', () => {
     const check = ORCHESTRATION_CHECK_METHODS[0]
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: a terminal's check reads only the runtime from its context.
     const context = { runtime } as unknown as RpcContext
-    const read = await check.handler(check.params.parse({ terminal: 'term_c', all: true }), context)
+    const read = await check.handler(
+      check.params.parse({ terminal: 'term_c', peek: true }),
+      context
+    )
 
     expect(read).toMatchObject({ count: 0 })
     expect(db.ownerMessages.get(question.id)).toMatchObject({ state: 'open', answerText: null })
+  })
+
+  // Anyone holding the terminal's handle can run a check on its mailbox: a shell in the pane, a script,
+  // another agent. Only the launch that asked reads the answer.
+  it('shows the answer to the asking launch alone, never to another reader of its mailbox', async () => {
+    const question = answerAskedByThisLaunch()
+    const check = ORCHESTRATION_CHECK_METHODS[0]
+    const read = async (evidence?: OrchestrationCompatibilityEvidence) => {
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: a check reads only these context fields.
+      const context = {
+        runtime,
+        orchestrationCompatibilityEvidence: evidence
+      } as unknown as RpcContext
+      const results = []
+      for (const mode of [{ peek: true }, { all: true }]) {
+        const params = check.params.parse({ terminal: 'term_c', ...mode })
+        results.push(await check.handler(params, context))
+      }
+      return JSON.stringify(results)
+    }
+    const notice = JSON.stringify(questionAnswerNotice(question.id)).slice(1, -1)
+
+    for (const stranger of [
+      undefined,
+      { paneKey: PANE, terminalHandle: 'term_c', launchToken: 'guessed' }
+    ]) {
+      const seen = await read(stranger)
+      expect(seen).toContain(notice)
+      expect(seen).not.toContain('Wait')
+    }
+    const asker = await read({ paneKey: PANE, terminalHandle: 'term_c', launchToken: TOKEN })
+    expect(asker).toContain('Wait')
+    expect(asker).not.toContain(notice)
   })
 })

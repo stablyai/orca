@@ -20,17 +20,23 @@ export function questionNotFound(id: string): OrchestrationError {
 }
 
 export class OwnerQuestionAnswerStore extends OrchestrationStore {
-  /** A waiting question takes the answer; the same text for the same revision again is a no-op, any
-   *  other is refused. `first` says this call recorded it. */
-  answer(id: string, text: string, revision: number): { question: OwnerMessage; first: boolean } {
+  /** A waiting question takes the answer and the id of the mail that carries it; the same text for the
+   *  same revision again is a no-op, any other is refused. `first` says this call recorded it. */
+  answer(
+    id: string,
+    text: string,
+    revision: number,
+    mailId: string | null
+  ): { question: OwnerMessage; first: boolean } {
     const now = Date.now()
     const claimed = this.db
       .prepare(
         `UPDATE owner_messages
-         SET state = 'answered', answer_text = ?, updated_at = ?, closed_at = ?, closed_by = 'owner'
+         SET state = 'answered', answer_text = ?, answer_mail_id = ?, updated_at = ?, closed_at = ?,
+             closed_by = 'owner'
          WHERE id = ? AND kind = 'question' AND state = 'open' AND revision = ?`
       )
-      .run(text, now, now, id, revision)
+      .run(text, mailId, now, now, id, revision)
     const question = this.orchestration.ownerMessages.get(id)
     if (!question || question.kind !== 'question') {
       throw questionNotFound(id)

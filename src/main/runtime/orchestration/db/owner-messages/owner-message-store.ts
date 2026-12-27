@@ -62,8 +62,8 @@ export class OwnerMessageStore extends OrchestrationStore {
     this.db
       .prepare(
         `INSERT INTO owner_messages (id, kind, worktree_id, pane_key, orca_session_id, title, body,
-           ask_json, created_at, updated_at, asker_incarnation, asker_launch_hash)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+           ask_json, created_at, updated_at, asker_incarnation, asker_launch_hash, asker_host)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
       )
       .run(
         id,
@@ -77,7 +77,8 @@ export class OwnerMessageStore extends OrchestrationStore {
         now,
         now,
         author.processIncarnation,
-        author.launchTokenHash
+        author.launchTokenHash,
+        author.askerHost
       )
     return this.get(id)!
   }

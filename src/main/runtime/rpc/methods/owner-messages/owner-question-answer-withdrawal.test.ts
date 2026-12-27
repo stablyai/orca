@@ -1,5 +1,4 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { questionAnswerMailId } from '../../../orchestration/db/owner-messages/owner-answer-withdrawal'
 import { OrchestrationMailboxOwner } from '../../../orchestration/mailbox/routing/mailbox-owner'
 import { createOwnerQuestionHarness, PANE_A, PANE_B } from './owner-question-harness.test-fixture'
 
@@ -40,7 +39,7 @@ describe('an owner answer its asking agent never read', () => {
     })
     expect(reads).toBe(`run:${run.id}`)
     expect(db.inbox.getUnreadMessages(reads!).map((mail) => mail.id)).toEqual([
-      questionAnswerMailId(question.id)
+      h.mailIdOf(question.id)
     ])
     expect(h.notifyMessageArrived).toHaveBeenCalledWith(`run:${run.id}`, 'status')
 
@@ -58,7 +57,7 @@ describe('an owner answer its asking agent never read', () => {
     await h.answer(removed.id, 'No', owner)
     // The agent removes a question without having read its mail.
     await h.call('ownerMessages.remove', { kind: 'question', id: removed.id }, h.asAgentIn(PANE_A))
-    db.inbox.markAsRead([questionAnswerMailId(read.id)], {
+    db.inbox.markAsRead([h.mailIdOf(read.id)!], {
       kind: 'terminal',
       handle: 'term_live_a'
     })
@@ -68,7 +67,10 @@ describe('an owner answer its asking agent never read', () => {
     h.liveLaunches[PANE_A] = 'launch_a2'
 
     // Read answer mail goes too: the next agent's `check --all` selects by handle.
-    expect(db.inbox.getAllMessagesForHandle('term_live_a')).toEqual([])
+    expect(
+      db.inbox.getAllMessagesForHandle('term_live_a').every((mail) => /taken back/.test(mail.body))
+    ).toBe(true)
+    expect([unread, read, removed].map((q) => h.mailIdOf(q.id))).toEqual([null, null, null])
     expect(h.stored(unread.id)).toMatchObject({ state: 'open', answerText: null })
     expect(h.stored(read.id)).toMatchObject({ state: 'answered', answerText: 'Yes' })
     expect(h.stored(removed.id)).toMatchObject({ state: 'removed' })
@@ -121,7 +123,7 @@ describe('an owner answer its asking agent never read', () => {
     const own = db.inbox.getUnreadMessages('term_live_a', undefined, {
       excludeRunOwnedDirect: true
     })
-    expect(own.map((mail) => mail.id)).toEqual([questionAnswerMailId(question.id)])
+    expect(own.map((mail) => mail.id)).toEqual([h.mailIdOf(question.id)])
   })
 
   it('takes back a coordinator asker answers when another coordinator takes its Run', async () => {
@@ -134,7 +136,7 @@ describe('an owner answer its asking agent never read', () => {
     const read = await h.ask(PANE_A, 'Delete branch?')
     await h.answer(unread.id, 'Wait', h.context('owner'))
     await h.answer(read.id, 'Yes', h.context('owner'))
-    db.inbox.markAsRead([questionAnswerMailId(read.id)], {
+    db.inbox.markAsRead([h.mailIdOf(read.id)!], {
       kind: 'terminal',
       handle: 'term_live_a'
     })
@@ -152,7 +154,8 @@ describe('an owner answer its asking agent never read', () => {
       coordinatorPaneKey: PANE_B
     })
 
-    expect(db.inbox.getAllMessagesForHandle(`run:${run.id}`)).toEqual([])
+    expect(db.inbox.getUnreadMessages(`run:${run.id}`)).toEqual([])
+    expect(h.mailIdOf(read.id)).toBeNull()
     expect(h.stored(unread.id)).toMatchObject({ state: 'open', answerText: null })
     expect(h.stored(read.id)).toMatchObject({ state: 'answered' })
   })
@@ -171,7 +174,21 @@ describe('an owner answer its asking agent never read', () => {
     })
     db.runBindings.bindRun({ runId: next.id, ...seat })
 
-    expect(db.inbox.getAllMessagesForHandle(`run:${run.id}`)).toEqual([])
+    expect(db.inbox.getUnreadMessages(`run:${run.id}`)).toEqual([])
     expect(h.stored(question.id)).toMatchObject({ state: 'open', answerText: null })
+  })
+
+  it('reopens an unread answer when orchestration is reset, and keeps a read one', async () => {
+    const unread = await h.ask(PANE_A, 'Merge now?')
+    const read = await h.ask(PANE_A, 'Delete branch?')
+    await h.answer(unread.id, 'Wait', h.context('owner'))
+    await h.answer(read.id, 'Yes', h.context('owner'))
+    db.inbox.markAsRead([h.mailIdOf(read.id)!], { kind: 'terminal', handle: 'term_live_a' })
+
+    db.resets.resetMessages()
+
+    expect(h.stored(unread.id)).toMatchObject({ state: 'open', answerText: null })
+    expect(h.stored(read.id)).toMatchObject({ state: 'answered', answerText: 'Yes' })
+    expect(h.mailIdOf(read.id)).toBeNull()
   })
 })

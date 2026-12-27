@@ -25,6 +25,7 @@ import {
   sessionCallerOf
 } from '../../../../orchestration/addressing/orchestration-caller-identity'
 import { orchestrationCallerIdentity } from '../runs/run-scope'
+import { revealOwnAnswers } from '../../owner-messages/owner-question-answer-reveal'
 import { resolveWorkerReporterIdentity } from '../../../../orchestration/workers/reports/reminted-worker-reporter'
 import {
   callerHoldsDispatch,
@@ -91,13 +92,15 @@ export const ORCHESTRATION_CHECK_METHODS = [
         if (consumingCheck && params.ack && !params.wait) {
           runtime.withdrawStaleChatMail(checkedMailboxes(result))
         }
-        return withReportItems(
+        const read = withReportItems(
           runtime,
           db,
           consumingCheck && !(params.ack && !params.wait)
             ? result
             : withReplyFollowUps(runtime, db, reader, result)
         )
+        const asker = { runtime, orchestrationCaller, orchestrationCompatibilityEvidence }
+        return read.then((shown) => revealOwnAnswers(asker, db, shown))
       }
       // A known worker's stale handle that exact recovery refused must not fall back to a by-handle or
       // pane lookup, Run binding included: that could read its replaced Dispatch's mail, or a successor's

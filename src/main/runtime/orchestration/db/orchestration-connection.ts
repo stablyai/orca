@@ -3,6 +3,7 @@ import { SqliteIdleShrinkTimer } from '../../../sqlite/row-cache/sqlite-idle-shr
 import { revokeAgentSessionPublicationFences } from '../../agent-session/agent-session-publication-fence'
 import { CrewChanges } from '../crew/crew-changes'
 import type { MailHandBack } from './messages/helper-mailbox-hand-back'
+import type { AnsweredAsker } from './owner-messages/owner-answer-withdrawal'
 import type { WorkerDockSourcePresence } from './worker-dock-source-presence'
 import {
   installWorkerStatusNotice,
@@ -32,6 +33,8 @@ export abstract class OrchestrationConnection {
   runCoordinatorBoundListener: ((runId: string) => void) | undefined
   /** Told when questions reopened for the owner because their asker never read the answer. */
   ownerQuestionsReopenedListener: (() => void) | undefined
+  /** Whether the agent an owner's answer was mailed to still runs; unset, a pane's agent is kept. */
+  askerStillRuns: ((asker: AnsweredAsker) => boolean) | undefined
   /** Told which mailboxes mail was read from, after the consuming write commits. */
   mailReadListener: ((mailboxes: string[]) => void) | undefined
   /** Whether that listener wants reads now; false skips reading which mailboxes they came from. */

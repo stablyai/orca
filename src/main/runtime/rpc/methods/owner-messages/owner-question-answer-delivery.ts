@@ -12,6 +12,9 @@ import {
 } from '../../../orchestration/mailbox/routing/structured-session-mail-address'
 import { questionAnswerMailId } from '../../../orchestration/db/owner-messages/owner-answer-withdrawal'
 import { questionChanged } from '../../../orchestration/db/owner-messages/owner-question-answers'
+import { askingChatEnded } from '../../../orchestration/owner-answers/owner-answer-askers'
+import { questionAnswerNotice } from '../../../orchestration/db/owner-messages/owner-answer-reveal'
+import type { OwnerMessageAuthor } from '../../../orchestration/db/owner-messages/owner-message-store'
 import { resolveBareOrchestrationRecipient } from '../orchestration/messaging/recipient-routing'
 import type { OrchestrationDb } from '../../../orchestration/db/orchestration-db'
 import { OrchestrationError } from '../../../orchestration/orchestration-error'
@@ -30,28 +33,40 @@ function chatIsReachable(runtime: OrcaRuntimeService, sessionId: string): boolea
   )
 }
 
-/** The handle of the agent that asked, if it still runs and is still that agent: its terminal agent as
- *  proved when it asked, else its chat. */
-function askerHandle(runtime: OrcaRuntimeService, question: OwnerMessage): string {
-  const db = runtime.getOrchestrationDb()
-  const identity = db.ownerMessages.askerOf(question.id)
-  const terminal =
-    question.paneKey && identity.processIncarnation
-      ? runtime.parts.orchestration.orchestrationCallerVerifier.confirmAgent(
-          question.paneKey,
-          {
-            processIncarnation: identity.processIncarnation,
-            launchTokenHash: identity.launchTokenHash
-          },
-          (paneKey) => runtime.getTerminalHandleForPaneKey(paneKey)
-        )
-      : null
-  if (terminal) {
-    return terminal
+/** The handle of the agent that asked, if it still runs and is still that agent: a terminal agent by the
+ *  launch it proved when it asked, a chat by its Orca session. */
+export function askerHandleOf(
+  runtime: OrcaRuntimeService,
+  asker: Pick<
+    OwnerMessageAuthor,
+    'paneKey' | 'orcaSessionId' | 'processIncarnation' | 'launchTokenHash'
+  >
+): string | null {
+  if (asker.paneKey && asker.processIncarnation && asker.launchTokenHash) {
+    return runtime.parts.orchestration.orchestrationCallerVerifier.confirmAgent(
+      asker.paneKey,
+      { processIncarnation: asker.processIncarnation, launchTokenHash: asker.launchTokenHash },
+      (paneKey) => runtime.getTerminalHandleForPaneKey(paneKey)
+    )
   }
-  const sessionId = question.orcaSessionId
-  if (sessionId && isOrcaSessionId(sessionId) && chatIsReachable(runtime, sessionId)) {
-    return formatOrcaSessionAddress(sessionId)
+  const sessionId = asker.orcaSessionId
+  // A chat cleared since it asked is a new conversation, as a new launch in a pane is a new agent.
+  return sessionId &&
+    isOrcaSessionId(sessionId) &&
+    askingChatEnded(sessionId) === false &&
+    chatIsReachable(runtime, sessionId)
+    ? formatOrcaSessionAddress(sessionId)
+    : null
+}
+
+function askerHandle(runtime: OrcaRuntimeService, question: OwnerMessage): string {
+  const handle = askerHandleOf(runtime, {
+    ...runtime.getOrchestrationDb().ownerMessages.askerOf(question.id),
+    paneKey: question.paneKey,
+    orcaSessionId: question.orcaSessionId
+  })
+  if (handle) {
+    return handle
   }
   throw new OrchestrationError(
     'asker_unavailable',
@@ -85,17 +100,19 @@ export function answerQuestionAndMailAsker(
   // An asker that cannot hear leaves the question open; a settled one needs no recipient.
   const mailbox =
     existing.state === 'open' ? mailboxOf(runtime, db, askerHandle(runtime, existing)) : null
+  const mailId = mailbox ? questionAnswerMailId(existing.id) : null
   const answered = runLifecycleWriteTransaction(db.db, 'answer_question', () => {
-    const result = db.ownerQuestionAnswers.answer(existing.id, text, revision)
-    if (result.first && mailbox) {
+    const result = db.ownerQuestionAnswers.answer(existing.id, text, revision, mailId)
+    if (result.first && mailbox && mailId) {
       db.messages.insertMessage({
-        id: questionAnswerMailId(existing.id),
+        id: mailId,
         from: QUESTION_MAIL_SENDER,
         to: mailbox.to,
         runId: mailbox.runId,
         type: 'status',
         subject: `Answer: ${existing.title}`,
-        body: `${text}\n\nOnce you have recorded this answer, run \`orca question remove ${existing.id}\`.`,
+        // Never the answer itself: any reader of this mailbox sees the mail; the asker sees the answer.
+        body: questionAnswerNotice(existing.id),
         payload: JSON.stringify({ questionId: existing.id }),
         orcaAuthored: 'question-answer'
       })

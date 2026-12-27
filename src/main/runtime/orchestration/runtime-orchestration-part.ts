@@ -34,6 +34,10 @@ import type {
 import { OrchestrationSshAttachments } from './terminal-authority/orchestration-ssh-attachments'
 import { getWorkerTerminalAutoReleaseScheduler } from './terminal-authority/release/worker-terminal-auto-release-scheduler'
 import { retireOrchestrationAuthorityAbsentFromInventory } from './terminal-authority/runtime-restored-orchestration-authority-sweep'
+import {
+  takeBackAnswersAfterInventory,
+  type AskerReaders
+} from './owner-answers/owner-answer-askers'
 import { StartupWorkerAuthorityRestore } from './terminal-authority/startup-worker-authority-restore'
 import { readTerminalDispatchAuthority } from './terminal-authority/terminal-dispatch-authority'
 import { retireTerminalLaunchAuthority } from './terminal-authority/terminal-launch-authority-retirement'
@@ -82,6 +86,10 @@ export class RuntimeOrchestrationPart implements RuntimeOrchestration {
     sshTerminals: this.orchestrationSshAttachments.terminals,
     sshAttachments: this.orchestrationSshAttachments.attachments
   })
+  private readonly askerReaders: AskerReaders = {
+    confirmAgent: (...args) => this.orchestrationCallerVerifier.confirmAgent(...args),
+    handleForPane: (paneKey) => this.deps.records().getTerminalHandleForPaneKey(paneKey)
+  }
   private readonly agentReads: AgentOrchestrationReads
 
   constructor(private readonly deps: RuntimeOrchestrationDeps) {
@@ -235,10 +243,11 @@ export class RuntimeOrchestrationPart implements RuntimeOrchestration {
   retireAuthorityAbsentFromInventory(
     inventory: Parameters<RuntimeOrchestration['retireAuthorityAbsentFromInventory']>[0]
   ): void {
-    retireOrchestrationAuthorityAbsentFromInventory(
+    const retired = retireOrchestrationAuthorityAbsentFromInventory(
       this.restoredOrchestrationAuthorityByPtyId,
       inventory
     )
+    takeBackAnswersAfterInventory(this.openedDb, this.askerReaders, retired, inventory)
   }
 
   getTerminalOrchestrationCliTarget(handle: string): OrchestrationCliTarget {

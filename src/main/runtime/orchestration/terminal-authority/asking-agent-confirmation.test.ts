@@ -75,7 +75,7 @@ describe('the agent that asked, still running in its pane', () => {
     expect(confirm({ ...reattached, committedHash: LAUNCH, receiptForOtherPane: true })).toBe(null)
   })
 
-  it('judges an agent with no launch to prove (a chat worker, a hand-typed agent) by its process', () => {
-    expect(confirm({ processIncarnation: PROCESS, launchTokenHash: null }, null)).toBe('term_1')
+  it('never confirms by the process alone: a shell outlives its agent, and a chat is known by its session', () => {
+    expect(confirm({ processIncarnation: PROCESS, launchTokenHash: null }, null)).toBe(null)
   })
 })

@@ -1,5 +1,5 @@
-import { afterEach, beforeEach, describe, expect, it } from 'vitest'
-import { questionAnswerMailId } from '../../../orchestration/db/owner-messages/owner-answer-withdrawal'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { questionAnswerNotice } from '../../../orchestration/db/owner-messages/owner-answer-reveal'
 import { createOwnerQuestionHarness, PANE_A, PANE_B } from './owner-question-harness.test-fixture'
 
 describe('answering an agent question from Activity', () => {
@@ -87,7 +87,8 @@ describe('answering an agent question from Activity', () => {
         {
           to_handle: 'term_live_a',
           subject: 'Answer: Merge now?',
-          body: `Wait\n\nOnce you have recorded this answer, run \`orca question remove ${question.id}\`.`,
+          // Never the answer: anyone reading this mailbox sees the mail.
+          body: questionAnswerNotice(question.id),
           payload: JSON.stringify({ questionId: question.id })
         }
       ])
@@ -159,11 +160,8 @@ describe('answering an agent question from Activity', () => {
 
     it('leaves the question open when its answer mail cannot be stored', async () => {
       const question = await h.ask(PANE_A, 'Merge now?')
-      db.messages.insertMessage({
-        id: questionAnswerMailId(question.id),
-        from: 'term_x',
-        to: 'term_y',
-        subject: 'taken'
+      vi.spyOn(db.messages, 'insertMessage').mockImplementationOnce(() => {
+        throw new Error('disk full')
       })
 
       await refused(
