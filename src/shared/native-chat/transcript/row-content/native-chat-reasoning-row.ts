@@ -8,7 +8,12 @@ import { formatNativeChatDuration } from '../turns/native-chat-turn-status'
 import type { NativeChatMessage } from '../../native-chat-types'
 
 /** An open reasoning block and the text it has so far. */
-export type NativeChatLiveReasoning = { message: NativeChatMessage; markdown: string }
+export type NativeChatLiveReasoning = {
+  message: NativeChatMessage
+  markdown: string
+  /** Every row it stands for, where that can be more than `message`. */
+  rowIds?: readonly string[]
+}
 
 /** Newest content of the live working turn must be an open reasoning block. Only nativeChatLiveLine consumes it,
  * so the block row hides exactly while the disclosing line draws. */

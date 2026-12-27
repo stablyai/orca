@@ -15,7 +15,6 @@ import { useNativeChatQuestionReceipts } from './conversation/projection/use-nat
 import { useNativeChatTaskListPredecessors } from './tools/use-native-chat-task-list-predecessors'
 import { NativeChatDockedTaskList } from './tools/tasks/NativeChatDockedTaskList'
 import { useNativeChatTurnStatus } from './conversation/turns/use-native-chat-turn-status'
-import { useNativeChatTranscriptThinking } from './conversation/turns/use-native-chat-transcript-thinking'
 import { NativeChatLiveStepScope } from './conversation/turns/NativeChatLiveClock'
 import { NativeChatAwaitingInputRow } from './prompts/NativeChatAwaitingInputRow'
 import { NativeChatTurnActivityLine } from './messages/reasoning/NativeChatTurnActivityLine'
@@ -150,8 +149,7 @@ export function NativeChatMessageList({
     liveTurnKey,
     isWorking: turnWorking,
     workingStartedAt,
-    settledTurns,
-    thinking: useNativeChatTranscriptThinking(journalItems, latestTurn, subagentId !== null)
+    settledTurns
   })
   const {
     expandedTurnIds,
@@ -183,7 +181,7 @@ export function NativeChatMessageList({
   })
   const { measureContent, typography } = useNativeChatRowTypography(contentRef, isVisible)
   const transcript = useNativeChatTranscriptSlots({
-    session,
+    agentName: session.agent,
     transcriptKey,
     journalItems,
     hostClockOffsetMs: hostWork?.hostClockOffsetMs,

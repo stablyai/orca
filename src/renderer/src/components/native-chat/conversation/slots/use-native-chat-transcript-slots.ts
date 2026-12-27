@@ -5,15 +5,13 @@ import {
 } from '../../markdown/native-chat-markdown-image-sources'
 import { useContext, useDeferredValue, useMemo, useState } from 'react'
 import type { AgentSessionTurnRetryActivity } from '../../../../../../shared/agent-session/agent-session-wire'
-import { nativeChatLiveLine } from '../../../../../../shared/native-chat/transcript/row-content/native-chat-live-line'
-import { isNativeChatRowInLiveWorkingTurn } from '../../../../../../shared/native-chat/transcript/turns/native-chat-live-turn-membership'
-import { nativeChatLiveLineYields } from '#shared/native-chat/tools/native-chat-live-step'
+import type { NativeChatLiveLine } from '../../../../../../shared/native-chat/transcript/row-content/native-chat-live-line'
+import { useShallow } from '@/store/shallow'
 import {
-  NO_LIVE_TURN_ROWS,
-  useNativeChatLiveStep,
-  useNativeChatLiveTurnRows,
-  lineForStep
-} from './native-chat-transcript-tail-row'
+  nativeChatLiveLineYields,
+  nativeChatPauseReasoning
+} from '#shared/native-chat/tools/native-chat-live-step'
+import { useNativeChatLiveStep, useNativeChatLiveTail } from './native-chat-transcript-tail-row'
 import type { NativeChatTranscriptSlotsInput } from './native-chat-transcript-input'
 import { createNativeChatStreamedTranscript } from './native-chat-transcript-streamed-slots'
 import type { NativeChatMessage } from '../../../../../../shared/native-chat/native-chat-types'
@@ -41,21 +39,25 @@ import {
 
 /** Choose slots/activity together so reasoning shown by the activity line never also gets a transcript row. */
 
+const NO_ROWS: readonly NativeChatMessage[] = []
+const NO_THOUGHTS: readonly number[] = []
+const NO_THOUGHT_IDS: readonly string[] = []
+
 const ALWAYS_DRAW_USAGE_LIMIT = (): boolean => true
 
 export function useNativeChatTranscriptSlots(
   input: Omit<
     NativeChatTranscriptSlotsInput & Parameters<typeof useNativeChatLiveStep>[1],
-    'liveReasoningId' | 'workers' | 'usageLimitNoticeDraws' | 'heldUp'
+    'liveThoughtIds' | 'workers' | 'usageLimitNoticeDraws' | 'heldUp'
   > & {
     /** `messages` as of their last change other than a streaming reply's text, row for row. */
     structureMessages?: readonly NativeChatMessage[]
+    agentName?: string
     /** The live turn is over, and only drawn as working until it folds. */
     turnEnded: boolean
     line: {
       /** The row drawn under the transcript, if any. */
       tailRow: 'awaiting-input' | 'activity' | null
-      thinking: boolean
       stopping?: boolean
       activityText?: string | null
       retry?: AgentSessionTurnRetryActivity | null
@@ -64,8 +66,7 @@ export function useNativeChatTranscriptSlots(
     }
   }
 ) {
-  const { line, structureMessages } = input
-  const agentName = input.session.agent
+  const { line, structureMessages, agentName } = input
   const visualOwner = useContext(NativeChatVisualOwnerContext)
   const inSubagentSheet = useContext(NativeChatInSubagentSheet)
   const antigravityAuth = useNativeChatAntigravityAuth()
@@ -164,21 +165,13 @@ export function useNativeChatTranscriptSlots(
     forkOffer,
     timedRows
   } = input
-  const {
-    tailRow,
-    thinking,
-    stopping = false,
-    activityText,
-    retry = null,
-    waitingFor,
-    delivering
-  } = line
+  const { tailRow, stopping = false, activityText, retry = null, waitingFor, delivering } = line
   const working = isWorking || lifecycleWorking
   // Which rows are in the live turn is structure: found once per save, not per streamed frame.
   const structureRows = structureMessages?.length === messages.length ? structureMessages : messages
   const foldedRequestMail = useBotRequestFoldedMail(botChat ? structureRows : undefined)
   const resolvedAskMessageIds = useResolvedAskMessageIds(botChat, chatBot, structureRows)
-  const { liveTurnRows, liveTail } = useNativeChatLiveTurnRows(
+  const liveTail = useNativeChatLiveTail(
     structureRows,
     turnKeys,
     liveTurnKey,
@@ -186,58 +179,53 @@ export function useNativeChatTranscriptSlots(
     unresolvedRowIds
   )
   const liveStep = useNativeChatLiveStep(liveTail, {
-    ...input,
+    transcriptKey: input.transcriptKey,
+    liveTurnKey,
+    journalItems: input.journalItems,
+    hostClockOffsetMs: input.hostClockOffsetMs,
     heldUp: retry !== null || Boolean(activityText)
   })
-  const liveTurnMessages = liveTurnRows.length ? messages : liveTurnRows
-  const draws = tailRow === 'activity' && !nativeChatLiveLineYields(line, liveTail)
-  const liveReasoningMessages =
-    draws && thinking && !stopping && retry === null ? liveTurnMessages : NO_LIVE_TURN_ROWS
-  const openLine = useMemo(
-    () =>
-      !draws
-        ? null
-        : nativeChatLiveLine({
-            draws,
-            thinking,
-            stopping,
-            activityText,
-            retry,
-            waitingFor,
-            delivering,
-            messages: liveReasoningMessages,
-            inLiveWorkingTurn: (index) =>
-              isNativeChatRowInLiveWorkingTurn(
-                turnKeys[index],
-                liveTurnKey,
-                working,
-                unresolvedRowIds?.has(liveReasoningMessages[index]!.id)
-              )
-          }),
-    [
-      activityText,
-      retry,
-      waitingFor,
-      delivering,
-      draws,
-      liveReasoningMessages,
-      liveTurnKey,
-      stopping,
-      thinking,
-      turnKeys,
-      unresolvedRowIds,
-      working
-    ]
-  )
+  const { startedAt } = liveStep
+  const pause = liveTail.kind === 'quiet' ? liveTail.thoughts : NO_THOUGHTS
+  const thinking = pause.length > 0 && structureRows[pause.at(-1)!]!.state !== 'completed'
+  const draws = tailRow === 'activity' && !nativeChatLiveLineYields({ ...line, thinking }, liveTail)
+  // Their words can grow between saves; nothing else of the transcript is read here.
+  const thoughtRows = pause.length > 0 ? messages : NO_ROWS
   const [turnWatch] = useState(createNativeChatTurnWatch)
-  const stepLine = useMemo(
-    () => lineForStep(openLine, liveTail, liveStep.startedAt),
-    [openLine, liveTail, liveStep.startedAt]
-  )
+  const stepLine = useMemo<NativeChatLiveLine | null>(() => {
+    if (!draws) {
+      return null
+    }
+    // What stops or holds up the turn stands alone, except the headline of a thought still open.
+    const alone = stopping || retry !== null || (Boolean(activityText) && !thinking)
+    return {
+      thinking,
+      stopping,
+      activityText: activityText ?? null,
+      retry,
+      waitingFor: waitingFor ?? null,
+      ...(delivering ? { delivering } : {}),
+      startedAt,
+      reasoning: alone ? null : nativeChatPauseReasoning(pause.map((index) => thoughtRows[index]!))
+    }
+  }, [
+    activityText,
+    delivering,
+    draws,
+    pause,
+    retry,
+    startedAt,
+    stopping,
+    thinking,
+    thoughtRows,
+    waitingFor
+  ])
   // An ended turn held open until it folds keeps the line it last showed: its finished reply reads as quiet.
   const held = input.turnEnded ? turnWatch.read() : null
   const liveLine = !input.turnEnded ? stepLine : held && held.key === liveTurnKey ? held.line : null
-  const liveReasoningId = liveLine?.reasoning?.message.id ?? null
+  const liveThoughtIds = useShallow(
+    (shown: NativeChatLiveLine | null) => shown?.reasoning?.rowIds ?? NO_THOUGHT_IDS
+  )(liveLine)
   const [leavingTurns, setLeavingTurns] = useState(NO_LEAVING_TURNS)
   const buildInput = useMemo(
     () => ({
@@ -256,7 +244,7 @@ export function useNativeChatTranscriptSlots(
       queueSendsNext,
       lifecycleWorking,
       subagentHeads,
-      liveReasoningId,
+      liveThoughtIds,
       forkOffer,
       workers,
       leavingTurns,
@@ -288,7 +276,7 @@ export function useNativeChatTranscriptSlots(
       isWorking,
       queueSendsNext,
       lifecycleWorking,
-      liveReasoningId,
+      liveThoughtIds,
       liveTurnKey,
       openedPullRequests,
       partialTurnKey,

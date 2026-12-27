@@ -12,13 +12,11 @@ import {
   type NativeChatLiveTail
 } from '#shared/native-chat/tools/native-chat-live-step'
 import { isNativeChatRowInLiveWorkingTurn } from '#shared/native-chat/transcript/turns/native-chat-live-turn-membership'
-import { deriveNativeChatRowContent } from '#shared/native-chat/transcript/row-content/native-chat-row-content'
-import type { NativeChatLiveSession } from '../../session/terminal/read/native-chat-live-session-contract'
+import { agentJournalItemSubagentId } from '#shared/agent-session/journal/agent-session-journal-producer'
 import type { NativeChatLiveStep } from '../turns/NativeChatLiveClock'
 import {
   nativeChatLiveTurnAnswered,
-  nativeChatUnansweredPrompt,
-  type NativeChatLiveLine
+  nativeChatUnansweredPrompt
 } from '../../../../../../shared/native-chat/transcript/row-content/native-chat-live-line'
 import { structuredAgentLabel } from '@/lib/agent-session/launch/structured-agent-session-launch-label'
 import type { NativeChatDeliveryNotice } from '../../messages/rows/NativeChatMessageRow'
@@ -135,7 +133,7 @@ export function useNativeChatTranscriptTail(
     agent: AgentType
     turnStatuses: TurnStatuses
   }
-): ReturnType<typeof transcriptTailRow> & { thinking: boolean; turnBars: TurnStatuses } {
+): ReturnType<typeof transcriptTailRow> & { turnBars: TurnStatuses } {
   const { messages: rows, structureMessages, turnKeys } = input.shown
   const liveTurnAnswered = useNativeChatLiveTurnAnswered(
     structureMessages ?? rows,
@@ -155,55 +153,34 @@ export function useNativeChatTranscriptTail(
     () => (lineAlone ? { ...turnStatuses, active: WAITING_BAR } : turnStatuses),
     [lineAlone, turnStatuses]
   )
-  return { ...tail, waitingFor, thinking: turnStatuses.active?.thinking === true, turnBars }
+  return { ...tail, waitingFor, turnBars }
 }
 
-export const NO_LIVE_TURN_ROWS: readonly NativeChatMessage[] = []
-const NOT_WORKING: NativeChatLiveTail = { kind: 'quiet' }
+const NOT_WORKING: NativeChatLiveTail = { kind: 'quiet', thoughts: [] }
 
-/** The rows while any is in the live turn, and what that turn is doing at its end. Both read the saved
- *  rows, which hold while a reply's words grow, so a streamed frame reads none. */
-export function useNativeChatLiveTurnRows(
+/** What the live turn is doing at its end. It reads the saved rows, which hold while a reply's words
+ *  grow, so a streamed frame reads none. */
+export function useNativeChatLiveTail(
   structureRows: readonly NativeChatMessage[],
   turnKeys: readonly (string | undefined)[],
   liveTurnKey: string | undefined,
   working: boolean,
   unresolvedRowIds: ReadonlySet<string> | undefined
-): { liveTurnRows: readonly NativeChatMessage[]; liveTail: NativeChatLiveTail } {
-  return useMemo(() => {
-    const inLiveTurn = (index: number): boolean =>
-      isNativeChatRowInLiveWorkingTurn(
-        turnKeys[index],
-        liveTurnKey,
-        working,
-        unresolvedRowIds?.has(structureRows[index]!.id)
-      )
-    return {
-      liveTurnRows:
-        working && structureRows.some((_, index) => inLiveTurn(index))
-          ? structureRows
-          : NO_LIVE_TURN_ROWS,
-      liveTail: working ? nativeChatLiveTail(structureRows, inLiveTurn) : NOT_WORKING
-    }
-  }, [structureRows, turnKeys, liveTurnKey, working, unresolvedRowIds])
-}
-
-/** The line with its step's start, so it keeps counting while it outlives the step. It also stands for a
- *  thought until the next step, so "Thought for" never sits above "Thinking for". */
-export function lineForStep(
-  line: NativeChatLiveLine | null,
-  tail: NativeChatLiveTail,
-  startedAt: number | null
-): NativeChatLiveLine | null {
-  if (!line) {
-    return null
-  }
-  const thought = tail.kind === 'quiet' ? tail.endedThought : undefined
-  if (!thought || line.stopping || line.retry || line.activityText) {
-    return { ...line, startedAt }
-  }
-  const { markdown } = deriveNativeChatRowContent(thought.blocks)
-  return { ...line, startedAt, reasoning: markdown.trim() ? { message: thought, markdown } : null }
+): NativeChatLiveTail {
+  return useMemo(
+    () =>
+      working
+        ? nativeChatLiveTail(structureRows, (index) =>
+            isNativeChatRowInLiveWorkingTurn(
+              turnKeys[index],
+              liveTurnKey,
+              working,
+              unresolvedRowIds?.has(structureRows[index]!.id)
+            )
+          )
+        : NOT_WORKING,
+    [structureRows, turnKeys, liveTurnKey, working, unresolvedRowIds]
+  )
 }
 
 type SeenStep = { key: string; startedAt: number }
@@ -211,7 +188,6 @@ type SeenStep = { key: string; startedAt: number }
 type LiveStepSource = {
   transcriptKey: string
   liveTurnKey: string | undefined
-  session: Pick<NativeChatLiveSession, 'agent'>
   journalItems?: readonly AgentJournalRenderItem[]
   hostClockOffsetMs?: number
   /** A retry, compaction or other named activity takes the quiet line, whose clock starts after it. */
@@ -239,8 +215,11 @@ function seeStep(
   let hostStart: number | undefined
   if (tail.kind === 'running') {
     hostStart = journalItems?.findLast(
-      ({ itemId, body }) =>
-        body.kind === 'tool-call' && (body.callId ?? itemId) === tail.call.callId
+      (item) =>
+        item.body.kind === 'tool-call' &&
+        (item.body.callId ?? item.itemId) === tail.call.callId &&
+        // Agents number their calls on their own, so two can use one id.
+        agentJournalItemSubagentId(item) === tail.agentId
     )?.observedAt
   } else if (tail.kind === 'quiet' && seen?.key !== holdKey) {
     hostStart = tail.startedAt

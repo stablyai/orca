@@ -1,5 +1,7 @@
 // What a running turn is doing at its live end, read from its newest rows.
 
+import { agentJournalItemSubagentId } from '#shared/agent-session/journal/agent-session-journal-producer'
+import type { NativeChatLiveReasoning } from '../transcript/row-content/native-chat-reasoning-row'
 import { isAgentSessionReplyBoundary } from '../../agent-session/journal/agent-session-reply-boundary'
 import type {
   NativeChatBlock,
@@ -18,13 +20,14 @@ import {
 } from '../transcript/turns/native-chat-turn-status'
 import { openStatelessCalls, pairToolBlocks } from './native-chat-tool-pairs'
 
-/** `reply`: words that may still grow are the newest thing. `running`: a call is. `quiet`: neither,
- *  since the step `id` ended (absent before the turn's first output); `startedAt` is the host's time
- *  for that, when it sent one. `endedThought` is the newest thing, so the live line still stands for it. */
+/** `reply`: words that may still grow are the newest thing. `running`: a call is, of the subagent
+ *  `agentId` if any. `quiet`: neither, one pause since the step `id` ended or, with none before them,
+ *  since its first thought; `startedAt` is the host's time for that, when it sent one. `thoughts` are
+ *  that pause's rows, oldest first: the live line stands for them all. */
 export type NativeChatLiveTail =
   | { kind: 'reply' }
-  | { kind: 'running'; id: string; call: NativeChatToolCallBlock }
-  | { kind: 'quiet'; id?: string; startedAt?: number; endedThought?: NativeChatMessage }
+  | { kind: 'running'; id: string; call: NativeChatToolCallBlock; agentId: string | null }
+  | { kind: 'quiet'; id?: string; startedAt?: number; thoughts: readonly number[] }
 
 /** A transcript holds only whole messages; a journal's reply grows until its agent ends it. */
 function replyMayGrow(row: NativeChatMessage): boolean {
@@ -39,7 +42,8 @@ export function nativeChatLiveTail(
   inLiveTurn: (index: number) => boolean
 ): NativeChatLiveTail {
   let lastStep: { id: string; startedAt?: number } | undefined
-  let thought: NativeChatMessage | undefined
+  let agentId: string | null = null
+  const thoughts: number[] = []
   let newest = true
   // Only a call with no state of its own runs until its result arrives, here or in a later row.
   const unresolved: NativeChatBlock[] = []
@@ -71,9 +75,9 @@ export function nativeChatLiveTail(
       break
     }
     if (isNativeChatThought(row)) {
-      // An earlier thought ran until this one began.
-      lastStep ??= thought && { id: thought.id, startedAt: thought.timestamp ?? undefined }
-      thought ??= newest ? row : undefined
+      if (!lastStep) {
+        thoughts.unshift(index)
+      }
       newest = false
       continue
     }
@@ -91,7 +95,8 @@ export function nativeChatLiveTail(
       break
     }
     if (runningCall) {
-      return { kind: 'running', id: runningCall.callId ?? row.id, call: runningCall }
+      const id = runningCall.callId ?? row.id
+      return { kind: 'running', id, call: runningCall, agentId: agentJournalItemSubagentId(row) }
     }
     if (note?.startedAt) {
       note.startedAt = Math.max(note.startedAt, row.completedAt ?? 0)
@@ -100,6 +105,7 @@ export function nativeChatLiveTail(
       lastStep ??= { id: ('callId' in last && last.callId) || `${row.id}:${tools.length}` }
     }
     if (hasStatelessCall || row.unpairedToolResults) {
+      agentId = agentJournalItemSubagentId(row)
       unresolved.unshift(...(hasStatelessCall ? openStatelessCalls(row.blocks) : row.blocks))
     }
     if (hasText || hasImages) {
@@ -115,14 +121,35 @@ export function nativeChatLiveTail(
     ({ call, result }) => call && !result && call.name !== CODEX_ASYNC_QUESTION_TOOL
   )?.call
   if (open) {
-    return { kind: 'running', id: open.callId ?? lastStep!.id, call: open }
+    return { kind: 'running', id: open.callId ?? lastStep!.id, call: open, agentId }
   }
-  lastStep ??= thought && { id: thought.id, startedAt: thought.timestamp ?? undefined }
+  const first = rows[thoughts[0] ?? -1]
+  lastStep ??= first && { id: first.id, startedAt: first.timestamp ?? undefined }
+  return { kind: 'quiet', ...lastStep, thoughts }
+}
+
+/** One disclosure for a pause's thoughts, keyed by the first so it stays open as more arrive. */
+export function nativeChatPauseReasoning(
+  thoughts: readonly NativeChatMessage[]
+): NativeChatLiveReasoning | null {
+  const words = thoughts
+    .map((row) => deriveNativeChatRowContent(row.blocks).markdown)
+    .filter((markdown) => markdown.trim().length > 0)
+  const [message] = thoughts
+  if (!message || words.length === 0) {
+    return null
+  }
   return {
-    kind: 'quiet',
-    ...lastStep,
-    ...(thought?.state === 'completed' && { endedThought: thought })
+    // Any of their saves is a save of the whole.
+    message:
+      thoughts.length === 1 ? message : { ...message, journalRevision: sumRevisions(thoughts) },
+    markdown: words.join('\n\n'),
+    rowIds: thoughts.map(({ id }) => id)
   }
+}
+
+function sumRevisions(rows: readonly NativeChatMessage[]): number {
+  return rows.reduce((sum, { journalRevision = 0 }) => sum + journalRevision, 0)
 }
 
 /** Codex's own pause, as its host words it. */
@@ -131,18 +158,15 @@ function isWaitActivity(text: string): boolean {
 }
 
 /** Codex leaves an item's words up after it ends, and each item draws a row of its own: only what
- *  holds up the turn, or the headline of a thought still open, says anything more. */
-export function codexActivityStands(
-  activity: AgentSessionTurnActivity,
-  thinking: boolean
-): boolean {
-  const { retry, text } = activity
-  return (
-    retry !== undefined ||
-    text === NATIVE_CHAT_COMPACTING_ACTIVITY ||
-    isWaitActivity(text) ||
-    (thinking && text !== 'Thinking through the request')
-  )
+ *  holds up the turn says anything more, or, while a thought is open, its headline. */
+export function codexActivityStands({
+  retry,
+  text
+}: AgentSessionTurnActivity): boolean | 'while-thinking' {
+  if (retry || text === NATIVE_CHAT_COMPACTING_ACTIVITY || isWaitActivity(text)) {
+    return true
+  }
+  return text === 'Thinking through the request' ? false : 'while-thinking'
 }
 
 /** Nothing is drawn below a running call or a growing reply, except what stops or holds up the turn.
@@ -151,7 +175,7 @@ export function nativeChatLiveLineYields(
   line: Parameters<typeof describeNativeChatActiveTurnLabel>[0],
   tail: NativeChatLiveTail
 ): boolean {
-  if (tail.kind === 'quiet' || (tail.kind === 'reply' && line.thinking)) {
+  if (tail.kind === 'quiet') {
     return false
   }
   const label = describeNativeChatActiveTurnLabel(line)
