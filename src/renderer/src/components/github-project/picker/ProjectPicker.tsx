@@ -24,6 +24,7 @@ import {
 } from '../../../../../shared/github/projects/project-identity'
 import { filterGitHubProjectPickerProjects } from '../../../../../shared/github/projects/project-picker-filter'
 import { errorMessage } from '../../../../../shared/errors/error-message'
+import { readIpcErrorDetail } from '@/runtime/errors/ipc-error'
 import { ProjectPickerBrowse } from './ProjectPickerBrowse'
 import { ProjectViewPickStep } from './ProjectPickerPanels'
 import { parseProjectInput } from './project-picker-input'
@@ -79,10 +80,30 @@ export default function ProjectPicker({
   const [viewLoading, setViewLoading] = useState(false)
   // Only the newest view list may be shown.
   const viewRequestRef = useRef(0)
+  const pasteRequestRef = useRef(0)
+  const sourceTargetKey = sourceTarget.kind === 'environment' ? sourceTarget.environmentId : null
   const browseHost = getProjectPickerBrowseHost(activeProject ?? projectSettings.activeProject)
   const browse = useProjectPickerBrowse(sourceTarget, browseHost)
   const { loadBrowse } = browse
 
+  const cancelPendingPaste = useCallback(() => {
+    pasteRequestRef.current += 1
+    setPasteBusy(false)
+  }, [])
+
+  const resetPendingRequests = useCallback(() => {
+    viewRequestRef.current += 1
+    cancelPendingPaste()
+    setViewPickFor(null)
+  }, [cancelPendingPaste])
+
+  useEffect(() => {
+    void sourceTargetKey
+    return () => {
+      resetPendingRequests()
+      setPasteError(null)
+    }
+  }, [resetPendingRequests, sourceTargetKey])
   useEffect(() => {
     if (open && !viewPickFor) {
       void loadBrowse()
@@ -184,7 +205,7 @@ export default function ProjectPicker({
             translate(
               'auto.components.github.project.ProjectPicker.44b2c6326b',
               'Failed to load views: {{value0}}',
-              { value0: errorMessage(error) }
+              { value0: readIpcErrorDetail(error) ?? errorMessage(error) }
             )
           )
         }
@@ -198,7 +219,9 @@ export default function ProjectPicker({
   )
 
   const handlePaste = useCallback(async () => {
+    const request = ++pasteRequestRef.current
     if (isGitHubProjectRefInputTooLarge(pasteInput)) {
+      setPasteBusy(false)
       setPasteError(
         projectViewErrorMessage({
           type: 'validation_error',
@@ -211,6 +234,7 @@ export default function ProjectPicker({
     const input = pasteInput.trim()
     const parsed = parseProjectInput(input)
     if (!parsed) {
+      setPasteBusy(false)
       setPasteError(
         translate('projectViews.picker.pasteUnparseable', 'Expected a project URL or owner/number')
       )
@@ -222,7 +246,7 @@ export default function ProjectPicker({
       const result = await resolveProjectRefForRuntime(sourceTarget, input, parsed.host, {
         wake: true
       })
-      if (!mountedRef.current) {
+      if (!mountedRef.current || request !== pasteRequestRef.current) {
         return
       }
       if (!result.ok) {
@@ -238,8 +262,12 @@ export default function ProjectPicker({
         title: result.title,
         ...(result.viewNumber !== undefined ? { viewNumber: result.viewNumber } : {})
       })
+    } catch (error) {
+      if (mountedRef.current && request === pasteRequestRef.current) {
+        setPasteError(readIpcErrorDetail(error) ?? errorMessage(error))
+      }
     } finally {
-      if (mountedRef.current) {
+      if (mountedRef.current && request === pasteRequestRef.current) {
         setPasteBusy(false)
       }
     }
@@ -265,8 +293,7 @@ export default function ProjectPicker({
       onOpenChange={(next) => {
         setOpen(next)
         if (!next) {
-          viewRequestRef.current += 1
-          setViewPickFor(null)
+          resetPendingRequests()
         }
       }}
     >
@@ -286,10 +313,7 @@ export default function ProjectPicker({
             loading={viewLoading}
             views={viewList}
             onPick={(view) => commitSelection({ ...viewPickFor, viewId: view.id })}
-            onBack={() => {
-              viewRequestRef.current += 1
-              setViewPickFor(null)
-            }}
+            onBack={resetPendingRequests}
           />
         ) : (
           <ProjectPickerBrowse
@@ -299,13 +323,17 @@ export default function ProjectPicker({
             projectSettings={projectSettings}
             query={query}
             onQueryChange={setQuery}
-            onChooseProject={handleChooseProject}
+            onChooseProject={(choice) => {
+              cancelPendingPaste()
+              return handleChooseProject(choice)
+            }}
             onUpdateSettings={updateProjectSettings}
             pasteInput={pasteInput}
             pasteError={pasteError}
             pasteBusy={pasteBusy}
             canSubmitPasteInput={!pasteBusy && hasBoundedGitHubProjectRefInputText(pasteInput)}
             onPasteInputChange={(input, error) => {
+              cancelPendingPaste()
               setPasteInput(input)
               setPasteError(error)
             }}
