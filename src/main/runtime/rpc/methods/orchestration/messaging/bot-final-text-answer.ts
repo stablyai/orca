@@ -1,0 +1,77 @@
+/** A group room's question to a bot here that ended with no reply: its final text is the answer. */
+
+import type { MessageRow } from '../../../../orchestration/db/orchestration-records'
+import type { OrchestrationDb } from '../../../../orchestration/db/orchestration-db'
+import type { OrcaRuntimeService } from '../../../../orca-runtime'
+import { isQuietBotResult } from '#shared/bot-quiet-result'
+import { readAgentJournalTurnOutcome } from '#shared/agent-session/lifecycle/records/agent-session-turn-record'
+import { structuredAgentSessionTurnReply } from '#shared/agent-session/requests/structured-agent-session-turn-reply'
+import { requireStructuredHost } from '../../../../../bots/hosts/bot-structured-host'
+import { mailIdsOf } from '../../../../../bots/turns/bot-turn-window'
+import { generateId } from '../../../../orchestration/db/generated-id'
+import { notifyPeerMailQueued } from '../../../../orchestration/federation/peer-mail/peer-mail-waiters'
+import { botRequestRecord } from './bot-request-record'
+import { queueReplyToPeer } from './peer-mail-reply'
+
+/** The final text of the turn that took this question; null unless that turn succeeded and answered
+ *  nothing else, since its words could then be meant for someone outside the room. */
+export async function readFinalTextAnswer(
+  runtime: OrcaRuntimeService,
+  sessionId: string,
+  question: MessageRow
+): Promise<string | null> {
+  const operationId = question.whole_offer_operation_id
+  if (
+    !operationId ||
+    !botRequestRecord(runtime.getOrchestrationDb(), question.id)?.takesFinalText
+  ) {
+    return null
+  }
+  const reads = await (await requireStructuredHost(runtime)).journalReads(sessionId)
+  const { snapshot } = await reads.operationWindow({
+    operationIds: [operationId],
+    throughAnchoredTurns: true,
+    withoutToolOutput: true
+  })
+  for (const { itemId, body } of snapshot.items) {
+    if (body.kind !== 'turn' || readAgentJournalTurnOutcome(body) !== 'success') {
+      continue
+    }
+    const { turnItemId, messages } = await reads.turnAttribution(
+      body.turnId,
+      snapshot.cursor.sequence
+    )
+    const onlyThis = messages?.every((message) => {
+      const mailIds = mailIdsOf(message.body)
+      return mailIds.length > 0 && mailIds.every((id) => id === question.id)
+    })
+    if (turnItemId === itemId && messages?.length && onlyThis) {
+      const text = structuredAgentSessionTurnReply(snapshot.items, itemId).botProse.trim()
+      return text && !isQuietBotResult(text) ? text : null
+    }
+  }
+  return null
+}
+
+/** Queues it over the question's paired conversation; runs in the write that decides the question. */
+export function sendFinalTextAnswer(
+  runtime: OrcaRuntimeService,
+  db: OrchestrationDb,
+  question: MessageRow,
+  body: string
+): boolean {
+  const route = db.peerMail.getPeerMailMessage(question.id)
+  const conversation = route && db.peerMail.getPeerMailConversation(route.conversation_id)
+  if (conversation?.role !== 'peer') {
+    return false
+  }
+  queueReplyToPeer(runtime, db, question, {
+    conversationId: conversation.conversation_id,
+    id: generateId('msg'),
+    from: question.to_handle,
+    body,
+    finalText: true
+  })
+  queueMicrotask(() => notifyPeerMailQueued(db.db))
+  return true
+}

@@ -108,7 +108,9 @@ export const BotGroupRemoteAskSchema = lazyZodSchema(() =>
           kind: z.literal('answer'),
           text: z.string(),
           /** Shortened here; the whole answer is in this computer's mail. */
-          truncated: z.literal(true).optional()
+          truncated: z.literal(true).optional(),
+          /** The bot's final text, sent when it gave no reply; its own reply still replaces it. */
+          finalText: z.literal(true).optional()
         }),
         /** That computer told this one the bot won't answer. */
         z.object({ kind: z.literal('notice') })

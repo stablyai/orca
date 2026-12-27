@@ -189,6 +189,7 @@ export async function deliverPeerMail(
     replyTo?: string
     chat?: string
     homeOnceClosed?: true
+    takesFinalText?: true
     item?: string
     attachments?: readonly string[]
     sender: PeerMailSender
@@ -211,6 +212,7 @@ export async function deliverPeerMail(
       ...(message.replyTo ? { replyTo: message.replyTo } : {}),
       ...(message.chat ? { chat: message.chat } : {}),
       ...(message.homeOnceClosed ? { homeOnceClosed: true } : {}),
+      ...(message.takesFinalText ? { takesFinalText: true } : {}),
       ...(message.item ? { item: message.item } : {}),
       ...(message.attachments?.length ? { attachments: message.attachments } : {}),
       sender: message.sender,

@@ -1,5 +1,5 @@
-import { ZodError } from 'zod'
-import type { BotGroupMessage } from '../../../shared/bots/groups/bot-group'
+import { z, ZodError } from 'zod'
+import type { BotGroupMessage, BotGroupRemoteAsk } from '../../../shared/bots/groups/bot-group'
 import type { MessageRow } from '../../runtime/orchestration/db/orchestration-records'
 import { botGroupRoomMailAddress } from '../../../shared/bots/groups/bot-group-room-mail'
 import type { BotGroupRuntime } from './bot-group-runtime'
@@ -7,6 +7,10 @@ import { isRemoteAskInFlight } from './bot-group-remote'
 import { sliceAtCodeUnitLimit } from '../../../shared/text/surrogate-safe-text-slice'
 
 // How remote members' answers, which come back by mail, reach their posts and the room's readers.
+
+const BotAnswerPayload = z.object({
+  botAnswer: z.object({ finalText: z.string().optional() })
+})
 
 /** A remote answer kept on its post; the whole answer stays in this computer's mail. */
 const SAVED_ANSWER_MAX = 64_000
@@ -63,6 +67,10 @@ export function presentPageAnswers(messages: readonly BotGroupMessage[]): BotGro
   return messages.map((message) => shown.get(message.id) ?? message)
 }
 
+/** Final text only stands in until the bot's own reply comes. */
+const answered = ({ reply }: BotGroupRemoteAsk): boolean =>
+  reply?.kind === 'answer' && !reply.finalText
+
 /**
  * Copies answers that came back by mail onto their posts. Only mail the relay brought home on this
  * room's own conversation with that computer counts; the other computer threads its answer and its
@@ -73,9 +81,7 @@ export function collectRemoteAnswers(
   groups: BotGroupRuntime,
   messages: readonly BotGroupMessage[]
 ): BotGroupMessage[] {
-  const open = messages.filter((message) =>
-    message.remoteAsks?.some((ask) => ask.reply?.kind !== 'answer')
-  )
+  const open = messages.filter((message) => message.remoteAsks?.some((ask) => !answered(ask)))
   if (open.length === 0) {
     return [...messages]
   }
@@ -98,7 +104,8 @@ export function collectRemoteAnswers(
             environmentId,
             requestId
           )
-          entry = { rows, answer: rows.find((row) => isBotAnswer(row, requestId)) }
+          const answers = rows.filter((row) => isBotAnswer(row, requestId))
+          entry = { rows, answer: answers.find((row) => !isFinalText(row)) ?? answers[0] }
           askCache.set(key, entry)
         }
         return entry
@@ -106,7 +113,7 @@ export function collectRemoteAnswers(
       const candidateAddress = botGroupRoomMailAddress(candidate.groupId)
       const mayHaveRows = candidate.remoteAsks.some(
         (ask) =>
-          ask.reply?.kind !== 'answer' &&
+          !answered(ask) &&
           lookupAsk(candidateAddress, ask.environmentId, ask.requestId).rows.length > 0
       )
       if (!mayHaveRows) {
@@ -119,7 +126,7 @@ export function collectRemoteAnswers(
       const address = botGroupRoomMailAddress(current.groupId)
       let changed = false
       const remoteAsks = current.remoteAsks.map((ask) => {
-        if (ask.reply?.kind === 'answer') {
+        if (answered(ask)) {
           return ask
         }
         const { rows, answer } = lookupAsk(address, ask.environmentId, ask.requestId)
@@ -128,7 +135,8 @@ export function collectRemoteAnswers(
             read.push(row.id)
           }
         }
-        if (answer) {
+        const finalText = answer !== undefined && isFinalText(answer)
+        if (answer && !(finalText && ask.reply?.kind === 'answer')) {
           changed = true
           return {
             ...ask,
@@ -136,7 +144,8 @@ export function collectRemoteAnswers(
             reply: {
               kind: 'answer' as const,
               text: sliceAtCodeUnitLimit(answer.body, SAVED_ANSWER_MAX),
-              ...(answer.body.length > SAVED_ANSWER_MAX ? { truncated: true as const } : {})
+              ...(answer.body.length > SAVED_ANSWER_MAX ? { truncated: true as const } : {}),
+              ...(finalText ? { finalText: true as const } : {})
             }
           }
         }
@@ -176,6 +185,12 @@ export function isBotAnswer(row: Pick<MessageRow, 'payload'>, requestId: string)
   } catch {
     return false
   }
+}
+
+/** An answer its computer took from the bot's final text (`sendFinalTextAnswer`), not its reply. */
+function isFinalText(row: Pick<MessageRow, 'payload'>): boolean {
+  const payload: unknown = JSON.parse(row.payload ?? 'null')
+  return BotAnswerPayload.safeParse(payload).data?.botAnswer.finalText !== undefined
 }
 
 /** Where a room mail goes: onto its post; settled, when no post will ever take it (none, another

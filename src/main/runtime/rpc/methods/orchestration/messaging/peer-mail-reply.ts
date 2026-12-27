@@ -2,6 +2,7 @@ import type { OrcaRuntimeService } from '../../../../orca-runtime'
 import type { OrchestrationEntryCaller } from '../../../../orchestration/addressing/orchestration-caller-identity'
 import type { PeerMailMessageRow } from '../../../../orchestration/db/federation/peer-mail-store'
 import type { MessageRow } from '../../../../orchestration/db/orchestration-records'
+import type { OrchestrationDb } from '../../../../orchestration/db/orchestration-db'
 import { OrchestrationError } from '../../../../orchestration/orchestration-error'
 import {
   deliverPeerMail,
@@ -14,7 +15,7 @@ import {
 } from '../../../../orchestration/federation/peer-mail/peer-mail-delivery'
 import { notifyPeerMailQueued } from '../../../../orchestration/federation/peer-mail/peer-mail-waiters'
 import { recordReceiptBeforeNudge } from './mutation-replay-nudge'
-import { botAnswerOf } from './bot-request-outcome'
+import { botAnswerOf } from './bot-request-answer'
 import { runLifecycleWriteTransaction } from '../../../../orchestration/db/lifecycle-write-transaction-runner'
 import { clientEnvironmentParts } from '../../../../orchestration/federation/client-asks/client-ask-environment'
 import { clientReplyConversation } from '../../../../orchestration/federation/client-asks/client-reply-conversation'
@@ -24,6 +25,33 @@ import type { z } from 'zod'
 import { replySubject } from '../../../../../../shared/orchestration/mailbox/reply-subject'
 
 const NOTHING_SENT = { effectsApplied: false } as const
+
+/** Queues a reply for the paired Orca that asked, recording the answer it is; run inside a write. */
+export function queueReplyToPeer(
+  runtime: OrcaRuntimeService,
+  db: OrchestrationDb,
+  original: MessageRow,
+  reply: { conversationId: string; id: string; from: string; body: string; finalText?: true }
+): void {
+  // Refuses a group room's second answer, before anything is queued.
+  const { botAnswer } = botAnswerOf(db, original)
+  queuePeerMailReply(db, reply.conversationId, reply.id, {
+    senderLabel: peerMailSenderLabel(runtime, reply.from),
+    fromAddress: reply.from,
+    subject: replySubject(original.subject),
+    body: reply.body,
+    threadId: original.thread_id ?? original.id,
+    replyTo: original.id,
+    sender: peerMailSender(runtime, reply.from),
+    ...(botAnswer
+      ? {
+          botAnswer: reply.finalText
+            ? { ...botAnswer, view: { ...botAnswer.view, finalText: 'true' } }
+            : botAnswer
+        }
+      : {})
+  })
+}
 
 /** A reply to mail that came from another Orca goes back over that mail's conversation. */
 export async function replyOverPeerMail(args: {
@@ -60,19 +88,13 @@ export async function replyOverPeerMail(args: {
   }
 
   if (conversation.role === 'peer') {
-    const sender = peerMailSender(runtime, replier)
     // The answer's record and its queued reply commit together.
     runLifecycleWriteTransaction(db.db, 'peer_reply_with_answer', () => {
-      queuePeerMailReply(db, conversation.conversation_id, id, {
-        senderLabel,
-        fromAddress: replier,
-        subject,
-        body: params.body,
-        threadId,
-        replyTo: original.id,
-        sender,
-        // Refuses a group room's second answer, before the original is marked read.
-        ...botAnswerOf(db, original)
+      queueReplyToPeer(runtime, db, original, {
+        conversationId: conversation.conversation_id,
+        id,
+        from: replier,
+        body: params.body
       })
       db.inbox.markAsRead([original.id], { kind: 'reply' })
     })
