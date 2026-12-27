@@ -47,7 +47,8 @@ function escapeParagraphSegment(
     escapeFirstLine: boolean
     wrapOffset?: () => number
   },
-  overrideSafeOpeners?: Set<number>
+  overrideSafeOpeners?: Set<number>,
+  continuesItem?: (line: number) => boolean
 ): [string, number[]] {
   const allowLineBreaks = Boolean(item)
   let current = markdown
@@ -103,7 +104,14 @@ function escapeParagraphSegment(
         ) {
           ;[line, localOffset] = escapeLineStart(line)
         } else if (quote) {
-          ;[line, localOffset] = quote.escape(line, pass, sweep, safeOpeners, oldLineOffset)
+          ;[line, localOffset] = quote.escape(
+            line,
+            pass,
+            sweep,
+            safeOpeners,
+            oldLineOffset,
+            continuesItem?.(i / 2)
+          )
         } else if (
           pass === 0 &&
           (escapeBlockStarts || listCont) &&
@@ -197,7 +205,8 @@ export function escapeFenceLikeLines(
 export function escapeParagraphLines(
   markdown: string,
   escapeBlockStarts: boolean,
-  initialOffsets: number[] = []
+  initialOffsets: number[] = [],
+  itemLines?: Set<number> | null
 ): string {
   if (!markdown) {
     return markdown
@@ -223,13 +232,15 @@ export function escapeParagraphLines(
         ? new Set(takeWindow(wholeOpeners, openerState, sliceStart, end))
         : undefined
       const base = out.length
+      const firstLine = segStart / 2
       const [seg, offsets] = escapeParagraphSegment(
         slice,
         escapeBlockStarts,
         takeWindow(prevOffsets, prevState, sliceStart, end),
         pass === 3,
         undefined,
-        openers
+        openers,
+        (line) => itemLines?.has(firstLine + line) ?? false
       )
       out += seg
       if (!escapeBlockStarts) {
@@ -254,7 +265,15 @@ export function escapeParagraphLines(
       srcPos += tok.length + sep.length
     }
     if (segStart === 0) {
-      return escapeParagraphSegment(current, escapeBlockStarts, prevOffsets, pass === 3)[0]
+      return escapeParagraphSegment(
+        current,
+        escapeBlockStarts,
+        prevOffsets,
+        pass === 3,
+        undefined,
+        undefined,
+        (line) => itemLines?.has(line) ?? false
+      )[0]
     }
     if (segStart < tokens.length) {
       appendSegment(tokens.slice(segStart).join(''), segSrcStart)

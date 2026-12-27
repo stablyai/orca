@@ -248,7 +248,15 @@ it('preserves lazy quote paragraphs without pulling outside blocks into the quot
     ['> [foo]: /url\noutside', '> [foo]: /url\n\noutside'],
     ['> - ```\n>   code\noutside', '> - ```\n>   code\n>   ```\n\noutside'],
     ['> a\n#', '> a\n\n#'],
-    ['> a\n\noutside', '> a\n\noutside']
+    ['> a\n\noutside', '> a\n\noutside'],
+    // An item's second paragraph under a callout keeps its indent, not a spelled-out `&#32;`
+    ['> [!TIP]\n> 1. a\n>\n>    b\n> 2. c', '> [!TIP]\n> 1. a\n>\n>    b\n> 2. c'],
+    ['> Steps:\n> - a\n>   - b\n>\n>     c', '> Steps:\n> - a\n>   - b\n>\n>     c'],
+    ['>  1. a\n>\n>    outside\n> - b\n>   c', '>  1. a\n>\n>    outside\n> - b\n>   c'],
+    [
+      '> [!TIP]\n> - Setup\n>   - Pick a plan\n>\n>     | Plan | Price |\n>     | --- | --- |\n>     | Pro | 10 |\n>\n>     Then restart the app.\n> - Done',
+      '> [!TIP]\n> - Setup\n>   - Pick a plan\n>\n>     | Plan | Price |\n>     | --- | --- |\n>     | Pro | 10 |\n>\n>     Then restart the app.\n> - Done'
+    ]
   ] as const
   for (const [markdown, saved] of cases) {
     expect(currentMarkdown(load(markdown).scope), markdown).toBe(saved)

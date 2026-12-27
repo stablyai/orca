@@ -109,11 +109,16 @@ export function leadingIndentWidth(line: string): number {
 }
 
 /** The column the marker's content starts at, or null when the line has no marker followed by a space or tab. */
-function markerContentColumn(line: string): number | null {
+export function markerContentColumn(line: string): number | null {
   const marker = line.match(/^(\s*)((?:[-*+]|\d+[.)])[ \t]+)/)
   // A tab after the marker reaches the next tab stop: `-\t` puts the content at column 4, not 5.
   const stop = (column: number, char: string) => column + (char === '\t' ? 4 - (column % 4) : 1)
   return marker ? Array.from(marker[2]!).reduce(stop, indentationWidth(marker[1]!)) : null
+}
+
+/** Trims a quote's text but keeps a first marker's indent: the lines under it are measured from its column. */
+export function trimQuoteText(text: string): string {
+  return (text.match(/^ {1,3}(?=(?:[-*+]|\d+[.)])[ \t])/)?.[0] ?? '') + text.trim()
 }
 
 function removeIndentation(line: string, width: number): string {
