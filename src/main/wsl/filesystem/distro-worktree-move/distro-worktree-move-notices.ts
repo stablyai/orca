@@ -19,18 +19,21 @@ export function listDistroWorktreeMoveNotices(
         isDistroWorktreeMoveSettled(move) &&
         !move.noticeDismissed
     )
-    .map(({ phase, migrationId, distro, worktrees, lineEndings }) =>
+    .map(({ phase, migrationId, distro, worktrees, lineEndings, lineEndingsNotSetIn }) =>
       phase === 'left'
         ? {
             kind: 'not-given-back',
             migrationId,
             distro,
-            worktrees: worktrees.map(({ oldPath, targetPath, branch, hasNewFolder }) => ({
-              path: oldPath,
-              targetPath,
-              branch,
-              hasNewFolder: hasNewFolder === true
-            }))
+            worktrees: worktrees.map(
+              ({ oldPath, targetPath, branch, hasNewFolder, branchIsBack }) => ({
+                path: oldPath,
+                targetPath,
+                branch,
+                hasNewFolder: hasNewFolder === true,
+                ...(branchIsBack && { branchIsBack })
+              })
+            )
           }
         : {
             kind: 'moved',
@@ -41,7 +44,7 @@ export function listDistroWorktreeMoveNotices(
               targetPath,
               onlyInOldFolder
             })),
-            ...(lineEndings === 'failed' && { lineEndingsNotSet: true })
+            ...(lineEndings === 'failed' && { lineEndingsNotSet: true, lineEndingsNotSetIn })
           }
     )
 }

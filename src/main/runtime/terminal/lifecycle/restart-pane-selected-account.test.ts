@@ -12,14 +12,11 @@ import * as recordedOs from '#shared/agent-launch/startup/agent-resume-recorded-
 import { LOCAL_EXECUTION_HOST_ID } from '#shared/execution-host/execution-host'
 import { getAppEnvironment, setAppEnvironment } from '#shared/app-lifecycle/app-environment'
 import { isMovedPaneHistorySessionId } from '#shared/orcad-migration/orcad-migration-terminal-history'
-import { LAYOUT_CACHE_ORACLE_ENV } from '../../../../shared/workspace-layout/layout-cache-oracle-diff'
-import {
-  getDefaultSettings,
-  getDefaultWorkspaceSession
-} from '../../../../shared/orca-profiles/constants'
-import type { AgentStatusIpcPayload } from '../../../../shared/agent-status/contracts/agent-status-ipc-payload'
-import type { GlobalSettings } from '../../../../shared/settings/global-settings-types'
-import type { WorkspaceSessionState } from '../../../../shared/workspace-session/workspace-session-state-types'
+import { LAYOUT_CACHE_ORACLE_ENV } from '#shared/workspace-layout/layout-cache-oracle-diff'
+import { getDefaultSettings, getDefaultWorkspaceSession } from '#shared/orca-profiles/constants'
+import type { AgentStatusIpcPayload } from '#shared/agent-status/contracts/agent-status-ipc-payload'
+import type { GlobalSettings } from '#shared/settings/global-settings-types'
+import type { WorkspaceSessionState } from '#shared/workspace-session/workspace-session-state-types'
 import { TerminalKilledError } from '../../../daemon/providers/adapter/daemon-pty-lifecycle-errors'
 import { movedPaneHistorySessionId } from '../../../persistence/migrating-orcad-catalog/terminal-history/orcad-terminal-history-installer'
 import {
