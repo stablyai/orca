@@ -6,6 +6,7 @@ import { z } from 'zod'
 import { lazyZodSchema } from '../../../../shared/schema/lazy-zod-schema'
 import {
   AGENT_SESSION_RESUME_FAILURE_OUTCOMES,
+  MAX_RESUME_MARKER_ITEM_ID_LENGTH,
   parseAgentSessionResumeMarker,
   type AgentSessionResumeFailureOutcome,
   type AgentSessionResumeMarker
@@ -34,7 +35,7 @@ const failureSchema = lazyZodSchema(() =>
     reason: z.string().max(MAX_FAILURE_FIELD_LENGTH),
     details: z.unknown().optional(),
     latestPrompt: z.string().max(MAX_FAILURE_FIELD_LENGTH),
-    latestUserItemId: z.string().max(MAX_FAILURE_FIELD_LENGTH).nullable()
+    latestUserItemId: z.string().max(MAX_RESUME_MARKER_ITEM_ID_LENGTH).nullable()
   })
 )
 // Keep failures in a separate optional key: older builds reject new entry states but ignore unknown keys.
@@ -277,6 +278,7 @@ function abandonedBy(
   ]
   const sessions = [...state.entries, ...state.failed].filter(({ marker }) => removed(marker))
   return {
+    removed: sessions.map(({ marker }) => marker),
     count: new Set(sessions.map(({ marker }) => marker.sessionId)).size,
     abandoned
   }
@@ -286,6 +288,10 @@ function abandonedBy(
  *  continued is removed too, but its work goes on. */
 export type AbandonedOffer = { marker: AgentSessionResumeMarker; unconfirmed?: true }
 
-export type RecoveryDismissal = { count: number; abandoned: AbandonedOffer[] }
+export type RecoveryDismissal = {
+  removed?: AgentSessionResumeMarker[]
+  count: number
+  abandoned: AbandonedOffer[]
+}
 
 export const NO_RECOVERY_DISMISSAL: RecoveryDismissal = { count: 0, abandoned: [] }

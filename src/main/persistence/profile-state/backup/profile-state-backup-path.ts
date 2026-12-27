@@ -4,8 +4,8 @@ import { existsSync, readdirSync } from 'node:fs'
 import { readdir } from 'node:fs/promises'
 import { basename, dirname, join } from 'node:path'
 
-const BACKUP_ID_PATTERN =
-  /^([1-9]\d*)-([0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12})$/
+export const PROFILE_STATE_BACKUP_ID_PATTERN =
+  /^([1-9][0-9]*)-([0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12})$/
 
 export type ProfileStateDatabaseBackup = {
   id: string
@@ -75,7 +75,7 @@ function parseBackupEntries(
 }
 
 function parseBackupCreatedAt(id: string): number | undefined {
-  const match = BACKUP_ID_PATTERN.exec(id)
+  const match = PROFILE_STATE_BACKUP_ID_PATTERN.exec(id)
   const timestamp = match ? Number(match[1]) : 0
   return Number.isSafeInteger(timestamp) && timestamp > 0 ? timestamp : undefined
 }

@@ -1,9 +1,31 @@
 import type { DaemonRequestRouterOptions } from './daemon-request-router'
+import { errorMessage } from '../../../shared/errors/error-message'
 
 type ShutdownOptions = Pick<
   DaemonRequestRouterOptions,
   'connections' | 'admission' | 'host' | 'relays' | 'lifecycle' | 'log'
 >
+
+/** True when `clientId` is the sole authenticated client and no extra transports are attached. */
+export function isSoleConnectedDaemonClient(
+  connections: ShutdownOptions['connections'],
+  clientId: string
+): boolean {
+  const client = connections.get(clientId)
+  return client !== undefined && connections.size === 1 && connections.hasOnlyTransportsFor(client)
+}
+
+/** Live-handover admission fence: only the requesting client, no in-flight spawns, no relays. */
+export function daemonIdleExceptSessions(options: ShutdownOptions, clientId: string): boolean {
+  const client = options.connections.get(clientId)
+  return (
+    client !== undefined &&
+    client.streamSocket !== null &&
+    isSoleConnectedDaemonClient(options.connections, clientId) &&
+    options.admission.inFlight === 0 &&
+    options.relays.idle()
+  )
+}
 
 /** A daemon still owning any terminal or chat agent never retires on request. */
 export function answerShutdownIfIdle(
@@ -14,12 +36,8 @@ export function answerShutdownIfIdle(
   const client = options.connections.get(clientId)
   const retiring =
     client !== undefined &&
-    client.streamSocket !== null &&
-    options.connections.size === 1 &&
-    options.admission.inFlight === 0 &&
-    options.host.listSessions().length === 0 &&
-    options.relays.liveCount === 0 &&
-    options.connections.hasOnlyTransportsFor(client)
+    daemonIdleExceptSessions(options, clientId) &&
+    options.host.listSessions().length === 0
   if (retiring) {
     options.lifecycle.retireAfterIdleReply(clientId, requestId, client.controlSocket)
   }
@@ -44,7 +62,7 @@ export async function answerShutdown(
     if (failure) {
       const error: unknown = failure.reason
       options.log.log('shutdown-dispose-failed', {
-        error: error instanceof Error ? error.message : String(error)
+        error: errorMessage(error)
       })
     }
   }

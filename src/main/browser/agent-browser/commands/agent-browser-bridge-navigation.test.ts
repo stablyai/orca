@@ -1,4 +1,3 @@
-import type * as BrowserErrorTypes from '../../browser-error'
 import { describe, it, expect, vi, beforeEach } from 'vitest'
 
 const { execFileMock, webContentsFromIdMock, existsSyncMock, readFileSyncMock, stdinWrites } =
@@ -53,21 +52,17 @@ vi.mock('../../browser-error', () => ({
   }
 }))
 
-vi.mock('../../cdp/commands/cdp-bridge', async () => {
-  const { BrowserError } = await vi.importMock<typeof BrowserErrorTypes>('../../browser-error')
-  return { BrowserError }
-})
-
 import { AgentBrowserBridge } from '../agent-browser-bridge'
 
 import {
+  answerAgentBrowserCommands,
   mockBrowserManager,
   mockWebContents,
   overrideBridgeWebContentsLookup,
   resetAgentBrowserBridgeMocks
 } from '../testing/agent-browser-bridge-test-harness'
 
-overrideBridgeWebContentsLookup(AgentBrowserBridge.prototype, webContentsFromIdMock)
+overrideBridgeWebContentsLookup(webContentsFromIdMock)
 
 describe('AgentBrowserBridge', () => {
   let bridge: AgentBrowserBridge
@@ -141,6 +136,59 @@ describe('AgentBrowserBridge', () => {
     await expect(
       bridge.goto('https://example.com/', undefined, 'tab-1', { reportEffects: false })
     ).rejects.toThrow('ERR_CONNECTION_REFUSED (-102) loading https://example.com/')
+  })
+
+  it('rejects exec batch refs from another tab before a snapshot', async () => {
+    const wc1 = mockWebContents(100, 'https://a.example', 'A')
+    const wc2 = mockWebContents(200, 'https://b.example', 'B')
+    webContentsFromIdMock.mockImplementation((id: number) =>
+      id === 100 ? wc1 : id === 200 ? wc2 : null
+    )
+    answerAgentBrowserCommands(execFileMock, stdinWrites, (command, cb) => {
+      if (command[0] === 'snapshot') {
+        cb(null, JSON.stringify({ success: true, data: { snapshot: '- button "Save" [ref=e2]' } }))
+        return
+      }
+      if (command[0] === 'batch') {
+        cb(
+          null,
+          JSON.stringify([
+            { success: true, result: { snapshot: '- button "Next" [ref=e2]' } },
+            { success: true, result: {} }
+          ])
+        )
+        return
+      }
+      cb(null, JSON.stringify({ success: true, data: {} }))
+    })
+    const tabBridge = new AgentBrowserBridge(
+      mockBrowserManager(
+        new Map([
+          ['tab-1', 100],
+          ['tab-2', 200]
+        ])
+      )
+    )
+    tabBridge.setActiveTab(100)
+    await tabBridge.exec('snapshot')
+    await tabBridge.tabSwitch(1)
+
+    await expect(tabBridge.exec('batch "click @e2" "fill @e3 hello"')).rejects.toMatchObject({
+      code: 'browser_stale_ref'
+    })
+    await expect(tabBridge.exec('batch --bail "fill e3 hello"')).rejects.toMatchObject({
+      code: 'browser_stale_ref'
+    })
+    await expect(tabBridge.exec('batch "click @e2" "snapshot"')).rejects.toMatchObject({
+      code: 'browser_stale_ref'
+    })
+    await expect(tabBridge.exec('batch "snapshot\tx" "click @e2"')).rejects.toMatchObject({
+      code: 'browser_stale_ref'
+    })
+    await expect(tabBridge.exec('batch "snapshot" "click @e2"')).resolves.toEqual([
+      { success: true, result: { snapshot: '- button "Next" [ref=e2]' } },
+      { success: true, result: {} }
+    ])
   })
 
   // Electron resolves loadURL on the old page's beforeunload replaceState while the request is open.

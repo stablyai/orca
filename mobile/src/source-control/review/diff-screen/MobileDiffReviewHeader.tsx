@@ -13,6 +13,8 @@ type Props = {
   /** The current file's name, or null before a file is showing. */
   fileName: string | null
   subtitle: string
+  /** Before the subtitle, cut first when the line runs long. */
+  subtitleLead?: string
   onBack: () => void
   onOpenFiles: () => void
 }
@@ -21,6 +23,7 @@ export function MobileDiffReviewHeader({
   actions,
   fileName,
   subtitle,
+  subtitleLead,
   onBack,
   onOpenFiles
 }: Props) {
@@ -42,7 +45,9 @@ export function MobileDiffReviewHeader({
               center: (
                 <NavBarTitleButton
                   title={fileName}
+                  fileTitle
                   subtitle={subtitle}
+                  subtitleLead={subtitleLead}
                   onPress={onOpenFiles}
                   accessibilityLabel={t(
                     'components.diffReviewHeader.jumpToFile',

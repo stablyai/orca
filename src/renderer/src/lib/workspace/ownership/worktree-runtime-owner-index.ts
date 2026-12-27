@@ -3,7 +3,6 @@ import {
   resolveUniqueWorktreeOwnerEntry
 } from './workspace-catalog-owner-index'
 
-import './repo-owner-index'
 import type { FolderWorkspace } from '../../../../../shared/folder-workspaces/folder-workspace-types'
 import type { ProjectGroup } from '../../../../../shared/project/groups/project-group-types'
 import type { Worktree } from '../../../../../shared/worktree/types'
@@ -12,7 +11,10 @@ import {
   type ExecutionHostId
 } from '../../../../../shared/execution-host/execution-host'
 
-type WorktreeOwnerRecord = Pick<Worktree, 'id' | 'repoId' | 'hostId' | 'runtimeOwnerEnvironmentId'>
+type WorktreeOwnerRecord = Pick<
+  Worktree,
+  'id' | 'instanceId' | 'repoId' | 'hostId' | 'runtimeOwnerEnvironmentId'
+>
 type DetectedWorktreeListing = { worktrees: readonly WorktreeOwnerRecord[] }
 type FolderWorkspaceOwnerRecord = Pick<
   FolderWorkspace,
@@ -225,19 +227,19 @@ function getStableHostMatches(
  * Every detected publication of `worktreeId`, in catalog order. Rival repos may publish the same
  * id, so callers that fail closed on conflicts need all matches rather than one resolved owner.
  */
-export function findIndexedDetectedWorktrees(
-  detectedWorktreesByRepo: Record<string, DetectedWorktreeListing> | undefined,
+export function findIndexedDetectedWorktrees<W extends WorktreeOwnerRecord = WorktreeOwnerRecord>(
+  detectedWorktreesByRepo: Record<string, { worktrees: readonly W[] }> | undefined,
   worktreeId: string,
   executionHostId?: ExecutionHostId
-): readonly WorktreeOwnerRecord[] {
-  if (!detectedWorktreesByRepo) {
-    return NO_DETECTED_WORKTREES
-  }
-  const index = getDetectedWorktreeIndex(detectedWorktreesByRepo)
-  const entry = index.byId.get(worktreeId)
-  return entry
-    ? getStableHostMatches(index.matchResults, worktreeId, executionHostId, () => entry)
-    : NO_DETECTED_WORKTREES
+): readonly W[] {
+  const index = detectedWorktreesByRepo ? getDetectedWorktreeIndex(detectedWorktreesByRepo) : null
+  const entry = index?.byId.get(worktreeId)
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the index is built from and cached on this exact record, so its rows are the caller's W rows.
+  return (
+    entry && index
+      ? getStableHostMatches(index.matchResults, worktreeId, executionHostId, () => entry)
+      : NO_DETECTED_WORKTREES
+  ) as readonly W[]
 }
 
 export function hasIndexedDetectedWorktree(

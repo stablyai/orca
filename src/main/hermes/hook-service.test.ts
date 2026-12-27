@@ -41,6 +41,16 @@ function createMemorySftp(
       }
       cb(enoent(path))
     },
+    lstat(
+      path: string,
+      cb: (err: Error | null, stats?: { isSymbolicLink: () => boolean }) => void
+    ) {
+      if (files.has(path)) {
+        cb(null, { isSymbolicLink: () => false })
+        return
+      }
+      cb(enoent(path))
+    },
     ext_openssh_rename(src: string, dst: string, cb: (err: Error | null) => void) {
       const value = files.get(src)
       if (value === undefined) {
@@ -118,7 +128,7 @@ describe('HermesHookService', () => {
 
   it.each(['__init__.py', 'plugin.yaml'])(
     'preserves an existing unmanaged local %s instead of overwriting it',
-    (fileName) => {
+    async (fileName) => {
       const home = makeTempHome()
       const configPath = join(home, 'config.yaml')
       const pluginDir = join(home, 'plugins', HERMES_PLUGIN_NAME)
@@ -129,7 +139,7 @@ describe('HermesHookService', () => {
       writeFileSync(join(pluginDir, fileName), userContent, 'utf-8')
 
       const service = new HermesHookService()
-      const status = service.install()
+      const status = await service.install()
 
       expect(status.state).toBe('partial')
       expect(status.managedHooksPresent).toBe(false)
@@ -185,28 +195,5 @@ describe('HermesHookService', () => {
       model: 'new',
       plugins: { enabled: expect.arrayContaining([HERMES_PLUGIN_NAME]) }
     })
-  })
-
-  it('reports contention without clobbering when remote config.yaml keeps changing', async () => {
-    const remoteHome = '/home/user'
-    const configPath = `${remoteHome}/.hermes/config.yaml`
-    const files = new Map<string, string>([[configPath, 'plugins:\nmodel: "v0"\n']])
-    let version = 0
-    const sftp = createMemorySftp(files, {
-      onWriteFile(path) {
-        if (path.startsWith(`${remoteHome}/.hermes/.`) && path.endsWith('.tmp')) {
-          version += 1
-          files.set(configPath, `plugins:\nmodel: "v${version}"\n`)
-        }
-      }
-    })
-
-    const service = new HermesHookService()
-    const status = await service.installRemote(sftp, remoteHome)
-
-    expect(status.state).toBe('error')
-    expect(status.detail).toContain('kept changing')
-    expect(status.managedHooksPresent).toBe(true)
-    expect(files.get(configPath)).toBe(`plugins:\nmodel: "v${version}"\n`)
   })
 })

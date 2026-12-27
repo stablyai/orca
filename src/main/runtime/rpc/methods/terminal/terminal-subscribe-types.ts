@@ -1,4 +1,4 @@
-import type { RemoteTerminalViewer } from '../../../terminal/layout/terminal-view-presence'
+import type { RemoteTerminalViewer } from '../../../terminal/view/remote-terminal-viewers'
 import type { z } from 'zod'
 import type { RpcContext } from '../../core'
 import type { TerminalReplyQuerySequence } from '../../../../../shared/terminal/protocol/queries/terminal-reply-query-scan'
@@ -23,6 +23,7 @@ export type TerminalSubscriptionArgs = {
   // The authenticated device, whose departure ends this view; request ids are client-declared.
   viewer: RemoteTerminalViewer
   pairedDeviceId: string | undefined
+  getDesktopBridgeRequesterPeerKey?: () => string | undefined
   isMobile: boolean
   supportsDesktopViewportClaims: boolean
   supportsWriteUnavailable: boolean
@@ -46,6 +47,7 @@ export type TerminalSubscribeBinaryState = {
   pendingOutputOverflowed: boolean
   readonly pendingQuerySequences: TerminalReplyQuerySequence[]
   pendingQueryOverflowed: boolean
+  canSeedHeadlessFromRenderer?: boolean
   lateRendererReadyPromise: Promise<boolean> | null
   abortRendererMountWait: () => void
   outputBatcher: TerminalOutputBatcher

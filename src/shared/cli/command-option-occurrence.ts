@@ -3,7 +3,9 @@ function matchesOption(token: string, aliases: readonly string[]): boolean {
     (alias) =>
       token === alias ||
       (alias !== '--' && token.startsWith(`${alias}=`)) ||
-      (alias.startsWith('-') &&
+      // Only single-character short flags pack values directly (-mfoo); multi-letter Go flags (-mode, -model) never do.
+      (alias.length === 2 &&
+        alias.startsWith('-') &&
         !alias.startsWith('--') &&
         token.startsWith(alias) &&
         token.length > alias.length)

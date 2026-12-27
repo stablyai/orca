@@ -1,5 +1,6 @@
 import type { LegacyPaneKeyAliasEntry } from '../../../../shared/orca-profiles/persisted-state-types'
 import type { AutomationRun } from '../../../../shared/automations/history/automation-run'
+import type { AutomationRunsPatchInput } from '../../profile-state/automation-runs/profile-state-automation-runs-model'
 import type { ProfileStateDatabaseQuarantine } from '../../profile-state/recovery/profile-state-database-quarantine'
 import type { ProfileStateDomainPatch } from '../../profile-state/documents/profile-state-domain-patches'
 
@@ -67,21 +68,28 @@ export type AsyncProfileStateAuthority = Omit<
   ): Promise<void>
   writeSerializedAutomationRuns(
     replacements: readonly ProfileStateDomainReplacement[],
-    runs: readonly AutomationRun[]
-  ): Promise<void>
-  writeSerializedState(payload: Buffer): Promise<void>
-  /** Patched session domains are kept and updated in place of a whole payload. */
-  writeCompleteSerializedDomains(
-    replacements: readonly ProfileStateDomainReplacement[],
+    runs: readonly AutomationRun[],
     patches?: readonly ProfileStateDomainPatch[]
   ): Promise<void>
-  writeJsonExport(targetPath: string): Promise<number>
-  writeLatestJsonExport(dataFile: string): Promise<number | undefined>
+  writeAutomationRunsPatch(
+    replacements: readonly ProfileStateDomainReplacement[],
+    patch: AutomationRunsPatchInput,
+    patches?: readonly ProfileStateDomainPatch[]
+  ): Promise<void>
+  writeSerializedState(payload: Buffer): Promise<void>
+  /** Patched session and automation-run domains are kept and updated in place of whole payloads. */
+  writeCompleteSerializedDomains(
+    replacements: readonly ProfileStateDomainReplacement[],
+    patches?: readonly ProfileStateDomainPatch[],
+    automationRunsPatch?: AutomationRunsPatchInput
+  ): Promise<void>
   quarantineDatabase(
     quarantineRoot?: string,
     reason?: string
   ): Promise<ProfileStateDatabaseQuarantine>
   close(): Promise<void>
+  /** Hands ownership to an in-process SQLite authority when the worker bundle disappeared on disk. */
+  retireToSyncAuthority?: () => Promise<ProfileStateAuthority>
 }
 
 export type ProfileStatePersistenceAuthority = ProfileStateAuthority | AsyncProfileStateAuthority

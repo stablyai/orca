@@ -17,6 +17,9 @@ export type PluginHostPanel = {
    *  show `puzzle`, which is why it does not reuse `icon`. */
   iconPath?: ResolvedPluginPanelPathIcon
   tabKey: `plugin:${string}`
+  /** The html panel's manifest set `whenHidden: "keep"`. Absent when it did not, and on older
+   *  hosts, which close a hidden panel as before. */
+  retainWhenHidden?: true
 }
 
 /** pending awaits consent; idle defers worker startup; errored exhausted retries or failed startup. */

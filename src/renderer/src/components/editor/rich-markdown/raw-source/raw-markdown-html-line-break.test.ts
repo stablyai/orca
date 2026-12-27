@@ -61,3 +61,27 @@ describe('raw markdown <br> line breaks in the rich editor', () => {
     }
   })
 })
+
+// Marked looks ahead for a closing `_`, `*` or `~`, so one inside a placeholder ended emphasis opened before it.
+describe('raw markdown HTML placeholders and emphasis', () => {
+  it.each([
+    [
+      'Snapshots in __tests <img src="src/__tests__/a.png">\n',
+      'Snapshots in \\_\\_tests <img src="src/__tests__/a.png">'
+    ],
+    ['Use *only <span title="x*">y</span>\n', 'Use *only <span title="x*">y</span>'],
+    ['Takes ~5 min, see [[~/notes/setup]]\n', 'Takes ~5 min, see [[~/notes/setup]]'],
+    ['_a <img alt="x"> b <img src="c_.png">\n', '\\_a <img alt="x"> b <img src="c_.png">'],
+    [
+      '[_see <img src="src/__tests__/a.png">](https://u.test)\n',
+      '[\\_see <img src="src/__tests__/a.png">](https://u.test)'
+    ]
+  ])('keeps the tags and links in %j instead of saving a placeholder', (markdown, expected) => {
+    const editor = createEditor(markdown)
+    try {
+      expect(editor.getMarkdown()).toBe(expected)
+    } finally {
+      editor.destroy()
+    }
+  })
+})

@@ -59,6 +59,19 @@ function toSimulatorRow(device: EmulatorDevice): SimulatorDevice {
   }
 }
 
+/** Answered without probing: a disabled emulator must not start adb or simctl. */
+export function disabledEmulatorAvailability(): EmulatorAvailability {
+  return {
+    platform: platform(),
+    available: false,
+    devices: [],
+    simctl: { ok: false },
+    serveSim: { ok: false },
+    android: { sdkFound: false, message: '' },
+    ...emulatorCodedMessage('disabled')
+  }
+}
+
 export async function inspectEmulatorAvailability(
   bridge: EmulatorBridge
 ): Promise<EmulatorAvailability> {

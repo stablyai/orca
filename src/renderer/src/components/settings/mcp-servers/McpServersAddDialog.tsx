@@ -10,10 +10,10 @@ import { AppsCatalogFrame } from '@/components/bots/apps/AppsCatalogFrame'
 import { AppsAddedButton } from '@/components/bots/apps/BotAppsAdded'
 import { BotAppsChips } from '@/components/bots/apps/BotAppsChips'
 import { BotAppBrandLogo } from '@/components/bots/apps/BotAppBrandLogo'
-import { BotToolLogo } from '@/components/bots/apps/BotToolAppRow'
+import { BotToolLogo } from '@/components/bots/apps/BotToolLogo'
 import { BotAppOutcome, BotAppStepHeader } from '@/components/bots/apps/BotAppStepParts'
 import { BotAppUrlVariableForm } from '@/components/bots/apps/BotAppUrlVariableForm'
-import { botToolErrorMessage } from '@/components/bots/bot-tools-client'
+import { botToolErrorMessage } from '@/components/bots/tools/bot-tools-client'
 import type { RuntimeClientTarget } from '../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
 import type { BotToolServer } from '../../../../../shared/bot-tools'
 import {
@@ -235,7 +235,8 @@ export function McpServersAddDialog({
               void showMcpServerChangeToast(
                 target,
                 t('settings.mcpServers.toast.addedMany', '{{count}} servers added', {
-                  count: addedServers.length
+                  count: addedServers.length,
+                  defaultValue_one: '{{count}} server added'
                 })
               )
             }}

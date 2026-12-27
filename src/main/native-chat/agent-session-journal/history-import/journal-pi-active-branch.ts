@@ -6,7 +6,7 @@ import { timestampMs } from '../../../ai-vault/parsing/session-record-time'
 import { asRecord } from '../../../ai-vault/parsing/session-record-fields'
 
 import Database from '../../../sqlite/sync-database'
-import { decodeOmpTranscriptLine } from '../../transcript-decoding/transcript-line-decoders-omp'
+import { decodeOmpChatTranscriptLine } from '../../transcript-decoding/transcript-line-decoders-omp'
 
 function closePiImportDatabase(db: Database.Database | null): void {
   try {
@@ -220,7 +220,7 @@ export function decodePiSessionEntryLine(
   }
   return asRecord(record.message)?.role === 'system'
     ? null
-    : decodeOmpTranscriptLine(line, fallbackId)
+    : decodeOmpChatTranscriptLine(line, fallbackId)
 }
 
 function piSummaryMessage(

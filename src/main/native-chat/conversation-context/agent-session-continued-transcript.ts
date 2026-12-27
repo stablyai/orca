@@ -4,6 +4,78 @@ import { open, stat } from 'node:fs/promises'
 import { StringDecoder } from 'node:string_decoder'
 import type { AgentJournalRenderItem } from '../../../shared/agent-session/journal/agent-session-journal-types'
 import type { NativeChatMessage } from '../../../shared/native-chat/native-chat-types'
+import {
+  MAX_CONTINUATION_EXCERPTS,
+  type AgentSessionJournalReads,
+  type JournalContinuationContext,
+  type JournalContinuationExcerpt
+} from '../agent-session-journal/journal-reads'
+
+export function continuedTranscriptPayload(item: AgentJournalRenderItem) {
+  const { body } = item
+  return body.kind === 'diff' ? body.patch : body.kind === 'tool-call' ? body.output : undefined
+}
+
+export function withContinuedTranscriptHead(
+  item: AgentJournalRenderItem,
+  replace: (head: string) => string
+): AgentJournalRenderItem {
+  const { body } = item
+  if (body.kind === 'diff') {
+    return { ...item, body: { ...body, patch: { ...body.patch, head: replace(body.patch.head) } } }
+  }
+  if (body.kind === 'tool-call' && body.output) {
+    return {
+      ...item,
+      body: { ...body, output: { ...body.output, head: replace(body.output.head) } }
+    }
+  }
+  return item
+}
+
+export async function readMissingContinuedExcerpts(
+  context: JournalContinuationContext,
+  journal: Pick<AgentSessionJournalReads, 'continuationExcerpts'>,
+  signal?: AbortSignal
+): Promise<Map<number, string>> {
+  const missing: { part: JournalContinuationExcerpt; index: number; fallback: string }[] = []
+  // Older continued rows cannot displace the recent evidence in the handoff's tool budget.
+  const start = Math.max(0, context.continued.length - MAX_CONTINUATION_EXCERPTS)
+  for (let index = context.continued.length - 1; index >= start; index--) {
+    const part = context.continued[index]
+    const payload = continuedTranscriptPayload(context.items[part.index])
+    if (payload?.head === '') {
+      missing.push({
+        part: { itemId: part.itemId, revision: part.revision, field: part.field },
+        index,
+        // Projection already reports the byte count when the saved output itself was truncated.
+        fallback: payload.truncated ? '' : `… (${payload.byteLength} bytes)`
+      })
+    }
+  }
+  const excerpts = new Map<number, string>()
+  if (missing.length > 0) {
+    const result = await journal
+      .continuationExcerpts(
+        context.cursor.epoch,
+        missing.map(({ part }) => part),
+        signal
+      )
+      .catch((error: unknown) => {
+        signal?.throwIfAborted()
+        console.warn('[agent-session-journal] saved handoff excerpts could not be read', error)
+        return []
+      })
+    signal?.throwIfAborted()
+    missing.forEach(({ index, fallback }, position) => {
+      const excerpt = result[position] || fallback
+      if (excerpt) {
+        excerpts.set(index, excerpt)
+      }
+    })
+  }
+  return excerpts
+}
 
 /**
  * A tool output or patch too large to load arrives as an excerpt (its start and end); the
@@ -18,28 +90,30 @@ export class ContinuedTranscriptMarkers {
   )
 
   mark(item: AgentJournalRenderItem, index: number): AgentJournalRenderItem {
-    const { body } = item
-    const wrap = (head: string) =>
-      `\u0000orca-continued:${this.id}:${index}\u0001${head}\u0000orca-continued-end:${this.id}\u0001`
-    if (body.kind === 'diff') {
-      return { ...item, body: { ...body, patch: { ...body.patch, head: wrap(body.patch.head) } } }
-    }
-    if (body.kind === 'tool-call' && body.output) {
-      return {
-        ...item,
-        body: { ...body, output: { ...body.output, head: wrap(body.output.head) } }
-      }
-    }
-    return item
+    return withContinuedTranscriptHead(
+      item,
+      (head) =>
+        `\u0000orca-continued:${this.id}:${index}\u0001${head}\u0000orca-continued-end:${this.id}\u0001`
+    )
   }
 
-  /** The messages with each marked text back to its excerpt. */
-  excerpts(messages: readonly NativeChatMessage[]): NativeChatMessage[] {
+  /** The messages with each marked text back to its excerpt (or a spilled excerpt when empty). */
+  excerpts(
+    messages: readonly NativeChatMessage[],
+    fallbackExcerpts?: ReadonlyMap<number, string>
+  ): NativeChatMessage[] {
     return messages.map((message) => ({
       ...message,
       blocks: message.blocks.map((block) =>
         block.type === 'tool-result'
-          ? { ...block, output: block.output.replace(this.pattern, '$2') }
+          ? {
+              ...block,
+              output: block.output.replace(
+                this.pattern,
+                (_match, index: string, inline: string) =>
+                  inline || fallbackExcerpts?.get(Number(index)) || ''
+              )
+            }
           : block
       )
     }))
@@ -76,6 +150,62 @@ export type ContinuedText = { chunks: AsyncIterable<string>; empty: boolean }
 
 const READ_BYTES = 1024 * 1024
 const TRIM_SCAN_BYTES = 64 * 1024
+const EXCERPT_EDGE_BYTES = 1024
+
+/** Reads bounded head and tail excerpts from a spilled UTF-8 file without loading it whole. */
+export async function readContinuedFileExcerpt(
+  path: string,
+  maxEdgeBytes = EXCERPT_EDGE_BYTES
+): Promise<string> {
+  const handle = await open(path, 'r')
+  try {
+    const size = (await handle.stat()).size
+    if (size === 0) {
+      return ''
+    }
+    if (size <= maxEdgeBytes * 2) {
+      const whole = Buffer.allocUnsafe(size)
+      const { bytesRead } = await handle.read(whole, 0, size, 0)
+      return replaceLoneSurrogates(whole.subarray(0, bytesRead)).toString('utf8')
+    }
+    const headBuf = Buffer.allocUnsafe(maxEdgeBytes)
+    const { bytesRead: headRead } = await handle.read(headBuf, 0, maxEdgeBytes, 0)
+    const headBytes = trimIncompleteTrailingUtf8(headBuf.subarray(0, headRead))
+    const tailBuf = Buffer.allocUnsafe(maxEdgeBytes)
+    const { bytesRead: tailRead } = await handle.read(tailBuf, 0, maxEdgeBytes, size - maxEdgeBytes)
+    let skip = 0
+    while (skip < tailRead && (tailBuf[skip] & 0xc0) === 0x80) {
+      skip++
+    }
+    const tailBytes = tailBuf.subarray(skip, tailRead)
+    return `${replaceLoneSurrogates(headBytes).toString('utf8')}\n…\n${replaceLoneSurrogates(tailBytes).toString('utf8')}`
+  } finally {
+    await handle.close()
+  }
+}
+
+function trimIncompleteTrailingUtf8(bytes: Buffer): Buffer {
+  const len = bytes.length
+  if (len === 0) {
+    return bytes
+  }
+  let start = len - 1
+  while (start > 0 && len - start < 4 && (bytes[start] & 0xc0) === 0x80) {
+    start--
+  }
+  const lead = bytes[start]
+  const expected =
+    lead < 0x80
+      ? 1
+      : (lead & 0xe0) === 0xc0
+        ? 2
+        : (lead & 0xf0) === 0xe0
+          ? 3
+          : (lead & 0xf8) === 0xf0
+            ? 4
+            : 1
+  return len - start < expected ? bytes.subarray(0, start) : bytes
+}
 
 /**
  * A file of stored UTF-8 text, streamed one read at a time; `trimEnd` stops where trimEnd would.

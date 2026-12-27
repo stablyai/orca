@@ -11,14 +11,14 @@ import {
   Sparkles,
   type LucideIcon
 } from 'lucide-react-native'
-import type { BotMemoryHistoryView } from '../../../../src/shared/bots/bot-memory-history'
+import type { BotMemoryHistoryView } from '../../../../src/shared/bots/soul-memory/bot-memory-history'
 import {
   botMemoryHistoryAuthor,
   botMemoryHistoryKind,
   botMemoryHistoryLine,
   botMemoryHistorySummary,
   type BotMemoryHistoryKind
-} from '../../../../src/shared/bots/bot-memory-history-copy'
+} from '../../../../src/shared/bots/soul-memory/bot-memory-history-copy'
 import {
   LIST_LEADING_INSET,
   LIST_ROW_PADDING,
@@ -33,7 +33,7 @@ import { radii, spacing, typography } from '../../theme/mobile-theme'
 import { themedStyleSheet, useThemedStyles } from '../../theme/themed-styles'
 import { useMobileColors } from '../../theme/use-mobile-color-scheme'
 import type { RpcClient } from '../../transport/rpc/rpc-client-contract'
-import { MobileBotTextButton } from '../MobileBotTextButton'
+import { MobileBotTextButton } from '../core/MobileBotTextButton'
 import { botMemoryHistory, botMemoryUndo } from './bot-memory-operations'
 import type { MemoryActions } from './MobileBotMemory'
 
@@ -146,6 +146,8 @@ export function MobileBotMemoryHistory(props: {
   const [loaded, setLoaded] = useState<{ rows: BotMemoryHistoryView[]; now: Date } | null>(null)
   const [failed, setFailed] = useState(false)
   const [open, setOpen] = useState<string | null>(null)
+  // An Undo writes a row even when the file it reads back is byte for byte the same.
+  const [undone, setUndone] = useState(0)
   useEffect(() => {
     if (!client) {
       return
@@ -166,13 +168,14 @@ export function MobileBotMemoryHistory(props: {
     return () => {
       live = false
     }
-  }, [client, botId, version])
+  }, [client, botId, version, undone])
 
   const undo = (id: string) =>
     props.actions.run(async (rpc) => {
       const reply = botMemoryUndo.interpret(
         await botMemoryUndo.request(rpc, { botId, id }, { failWhenDisconnected: true })
       )
+      setUndone((count) => count + 1)
       if (!reply.undone) {
         props.actions.showToast(
           t(

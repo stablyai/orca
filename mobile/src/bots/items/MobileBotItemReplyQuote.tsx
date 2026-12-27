@@ -2,7 +2,8 @@
 import { Pressable, Text, View } from 'react-native'
 import { CornerDownRight } from 'lucide-react-native'
 import { useMobileTranslation } from '../../i18n/use-mobile-translation'
-import { pressedStyle, spacing, typography } from '../../theme/mobile-theme'
+import { sliceAtCodeUnitLimit } from '../../../../src/shared/text/surrogate-safe-text-slice'
+import { pressedStyle, spacing, type } from '../../theme/mobile-theme'
 import { themedStyleSheet, useThemedStyles } from '../../theme/themed-styles'
 import { useMobileColors } from '../../theme/use-mobile-color-scheme'
 
@@ -37,7 +38,7 @@ export function MobileBotItemReplyQuote({
       accessibilityLabel={t(
         'bots.items.activity.replyingTo',
         'Replying to: {{question}}. Go to the question',
-        { question: text.slice(0, 80) }
+        { question: sliceAtCodeUnitLimit(text, 80) }
       )}
       hitSlop={6}
     >
@@ -55,6 +56,6 @@ const stylesSheet = themedStyleSheet((colors) => ({
     gap: spacing.xs,
     marginBottom: spacing.xs
   },
-  text: { flexShrink: 1, fontSize: typography.metaSize, color: colors.textMuted },
+  text: { ...type.meta, flexShrink: 1, color: colors.textMuted },
   question: { color: colors.textSecondary, fontWeight: '500' }
 }))

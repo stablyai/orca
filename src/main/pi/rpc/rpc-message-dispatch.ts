@@ -1,3 +1,4 @@
+import { waitForPromiseWithSignal } from '../../../shared/concurrency/abort-signal-reason'
 import {
   agentSessionFailureFact,
   providerDiagnostic,
@@ -13,19 +14,10 @@ import type {
 import { AgentSessionOptionRejectedError } from '../../native-chat/agent-session-wire/options/structured-agent-session-option-error'
 import { applyPiRpcSessionOption } from './options/rpc-options'
 import { PiRpcPromptError, preparePiRpcPrompt, type PiRpcPrompt } from './prompts/rpc-prompt'
+import { piExitedBeforeDispatch } from './prompts/rpc-prompt-delivery'
 import type { PiRpcSession, PiRpcSessionDeps } from './rpc-session'
 
 type DispatchInput = Parameters<StructuredAgentSessionAdapter['dispatch']>[0]
-
-function exited(): AgentSessionDispatchOutcome {
-  return {
-    state: 'rejected',
-    ...agentSessionFailureWords(agentSessionFailureFact('providerExited'), {
-      agentName: 'Pi',
-      surface: 'rejection'
-    })
-  }
-}
 
 export async function dispatchPiRpcMessage(
   session: PiRpcSession,
@@ -53,8 +45,8 @@ export async function dispatchPiRpcMessage(
     }
   }
   input.signal?.throwIfAborted()
-  if (!isCurrent() || session.connection.closed) {
-    return exited()
+  if (!isCurrent() || session.rootExited || session.connection.closed) {
+    return piExitedBeforeDispatch()
   }
   input.onInputPreparation?.()
   // Pi refuses prompts during a requested compaction. Wait it out, then reapply this send's
@@ -72,13 +64,16 @@ export async function dispatchPiRpcMessage(
           session.selected,
           key,
           value,
-          { signal: input.signal },
+          {
+            signal: input.signal,
+            modelApplied: (model) => session.turns.usage.modelInForce(model)
+          },
           session.optionProof
         )
       } catch (error) {
         input.signal?.throwIfAborted()
-        if (session.connection.closed) {
-          return exited()
+        if (session.rootExited || session.connection.closed) {
+          return piExitedBeforeDispatch()
         }
         if (error instanceof JsonlRpcResponseError) {
           throw withProviderDiagnostic(
@@ -90,9 +85,12 @@ export async function dispatchPiRpcMessage(
       }
     }
   } while (session.turns.compaction.running)
+  if (session.backgroundCompaction) {
+    await waitForPromiseWithSignal(session.backgroundCompaction.beforeTurnOrCompact(), input.signal)
+  }
   input.signal?.throwIfAborted()
-  if (!isCurrent() || session.connection.closed) {
-    return exited()
+  if (!isCurrent() || session.rootExited || session.connection.closed) {
+    return piExitedBeforeDispatch()
   }
   return submitPiRpcPrompt(session, input, prompt)
 }
@@ -104,15 +102,24 @@ async function submitPiRpcPrompt(
   prompt: PiRpcPrompt
 ): Promise<AgentSessionDispatchOutcome> {
   let ranOptions: Record<string, string> = {}
+  const before = async () => {
+    await input.beforeDispatch?.()
+    input.onExecutionSnapshot?.()
+    ranOptions = Object.fromEntries(session.optionProof.current)
+  }
+  const { liveTurnId } = input
   const outcome = await session.submit(
     input.clientMessageId,
     input.requestedAt ?? Date.now(),
     { ...prompt },
-    async () => {
-      await input.beforeDispatch?.()
-      input.onExecutionSnapshot?.()
-      ranOptions = Object.fromEntries(session.optionProof.current)
-    }
+    liveTurnId === undefined
+      ? before
+      : Object.assign(before, {
+          canWrite: () =>
+            session.turns.working &&
+            !session.turns.settlingTurn &&
+            session.lane.openTurnId === liveTurnId
+        })
   )
   return outcome.state === 'accepted' || outcome.state === 'admitted'
     ? { ...outcome, ranOptions }

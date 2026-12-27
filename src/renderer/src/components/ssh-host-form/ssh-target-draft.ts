@@ -137,7 +137,7 @@ export function getSshTargetDraftConnectionFields(
   const host = parsed?.host ?? draft.host.trim()
   const configHost = draft.configHost.trim() || host
   const username = draft.username.trim() || parsed?.username || ''
-  const parsedPort = Number.parseInt(draft.port, 10)
+  const parsedPort = parsePort(draft.port.trim()) ?? Number.NaN
   const port =
     parsed?.invalidPort === true
       ? Number.NaN

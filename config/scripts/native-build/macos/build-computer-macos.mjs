@@ -62,6 +62,7 @@ function buildUniversalBinary() {
   rmSync(path.dirname(binaryPath), { recursive: true, force: true })
   mkdirSync(path.dirname(binaryPath), { recursive: true })
   run('lipo', ['-create', ...builtBinaries, '-output', binaryPath])
+  run('strip', ['-x', binaryPath])
 }
 
 function createHelperApp() {

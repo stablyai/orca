@@ -1,4 +1,5 @@
 import { useCallback, useMemo } from 'react'
+import { useHostUpdateToast } from '../../../../host-update-notice/HostUpdateNotice'
 import { useMobileTranslation } from '../../../../i18n/use-mobile-translation'
 import type { NativeChatMessage } from '../../../../../../src/shared/native-chat/native-chat-types'
 import type { NativeChatTurnJournal } from '../../../../../../src/shared/native-chat/transcript/turns/native-chat-turn-membership'
@@ -35,9 +36,11 @@ export function useMobileNativeChatRowRenderer({
   actionablePromptIds: readonly string[] | undefined
 }): ({ item, index }: { item: NativeChatMessage; index: number }) => React.JSX.Element {
   const t = useMobileTranslation()
-  const unsentNotices = useMemo(
-    () => mobileNativeChatUnsentNotices(turnJournal, agent, t),
-    [turnJournal, agent, t]
+  // Once per chat: a notice only a newer Orca fixes names the chat's computer.
+  const hostUpdateLine = useHostUpdateToast().message
+  const unsent = useMemo(
+    () => mobileNativeChatUnsentNotices(turnJournal, agent, t, hostUpdateLine),
+    [turnJournal, agent, t, hostUpdateLine]
   )
   const { resolveRow: resolveTurnRow, onToggleTurn } = turns
   const lookups = useMemo(
@@ -45,7 +48,8 @@ export function useMobileNativeChatRowRenderer({
       rowKeyOf,
       runOwners,
       taskListPredecessors,
-      unsentNotices,
+      unsentNotices: unsent.texts,
+      unsentHostUpdates: unsent.hostUpdates,
       receipts,
       actionablePromptIds,
       resolveTurnRow
@@ -54,7 +58,7 @@ export function useMobileNativeChatRowRenderer({
       rowKeyOf,
       runOwners,
       taskListPredecessors,
-      unsentNotices,
+      unsent,
       receipts,
       actionablePromptIds,
       resolveTurnRow

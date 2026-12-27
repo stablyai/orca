@@ -1,0 +1,212 @@
+import { createHash } from 'node:crypto'
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { afterEach, describe, expect, it } from 'vitest'
+import {
+  collectInnerSigningCacheKeys,
+  combineInnerSigningBatch,
+  peMatchesUnsignedSource,
+  pruneSignedPeCache
+} from './windows-inner-signing-batch.mjs'
+
+function makeSyntheticUnsignedPe(payloadText, { pe32Plus = true, extraTailBytes = 0 } = {}) {
+  const peOffset = 0x80
+  const optOffset = peOffset + 24
+  const headerSize = optOffset + (pe32Plus ? 240 : 224)
+  const payload = Buffer.from(payloadText, 'utf8')
+  const buf = Buffer.alloc(headerSize + payload.length + extraTailBytes)
+  buf[0] = 0x4d
+  buf[1] = 0x5a
+  buf.writeUInt32LE(peOffset, 0x3c)
+  buf.write('PE\0\0', peOffset, 'ascii')
+  buf.writeUInt16LE(pe32Plus ? 0x20b : 0x10b, optOffset)
+  buf.writeUInt32LE(16, optOffset + (pe32Plus ? 108 : 92))
+  payload.copy(buf, headerSize)
+  return buf
+}
+
+function makeSyntheticSignedPe(unsignedBuf, certBytes = Buffer.from('FAKE_PKCS7_CERT_DATA')) {
+  const peOffset = unsignedBuf.readUInt32LE(0x3c)
+  const optOffset = peOffset + 24
+  const isPe32Plus = unsignedBuf.readUInt16LE(optOffset) === 0x20b
+  const padLen = (8 - (unsignedBuf.length % 8)) % 8
+  const certOffset = unsignedBuf.length + padLen
+  const signed = Buffer.concat([unsignedBuf, Buffer.alloc(padLen), certBytes])
+  signed.writeUInt32LE(0x12345678, optOffset + 64) // updated PE CheckSum
+  const certDirOffset = optOffset + (isPe32Plus ? 144 : 128)
+  signed.writeUInt32LE(certOffset, certDirOffset)
+  signed.writeUInt32LE(certBytes.length, certDirOffset + 4)
+  return signed
+}
+
+function sha256(buf) {
+  return createHash('sha256').update(buf).digest('hex')
+}
+
+describe('windows-inner-signing-batch', () => {
+  let rootDir
+
+  afterEach(() => {
+    if (rootDir) {
+      rmSync(rootDir, { recursive: true, force: true })
+      rootDir = undefined
+    }
+  })
+
+  it('verifies Authenticode-signed PEs against their unsigned source and rejects tampered bytes', () => {
+    const unsigned = makeSyntheticUnsignedPe('hello-pe-body', { extraTailBytes: 1 })
+    const signed = makeSyntheticSignedPe(unsigned)
+    expect(peMatchesUnsignedSource(unsigned, signed)).toBe(true)
+
+    const tamperedBody = Buffer.from(signed)
+    tamperedBody[unsigned.length - 1] ^= 0xff
+    expect(peMatchesUnsignedSource(unsigned, tamperedBody)).toBe(false)
+
+    const tamperedPad = Buffer.from(signed)
+    tamperedPad[unsigned.length] = 0x01
+    expect(peMatchesUnsignedSource(unsigned, tamperedPad)).toBe(false)
+  })
+
+  it('caches Orca.exe and uninstaller, deduplicates remaining identical PEs, and prunes stale cache entries', () => {
+    rootDir = mkdtempSync(join(tmpdir(), 'orca-win-inner-batch-'))
+    const inputDir = join(rootDir, 'inner-in')
+    const outputDir = join(rootDir, 'combined-inner-stage')
+    const manifestPath = join(rootDir, 'inner-signing-manifest.json')
+    const listOutputDir = join(rootDir, 'lists')
+    const cacheDir = join(rootDir, 'pe-cache')
+    mkdirSync(cacheDir, { recursive: true })
+
+    const writeStageFile = (arch, relPath, content) => {
+      const fullPath = join(inputDir, arch, 'signing-stage', ...relPath.split('/'))
+      mkdirSync(join(fullPath, '..'), { recursive: true })
+      writeFileSync(fullPath, content)
+    }
+
+    const x64Orca = makeSyntheticUnsignedPe('x64-orca-binary')
+    const arm64Orca = makeSyntheticUnsignedPe('arm64-orca-binary')
+    const elevate = makeSyntheticUnsignedPe('shared-elevate-binary')
+    const rgX64 = makeSyntheticUnsignedPe('shared-rg-x64', { extraTailBytes: 5 })
+    const uninstaller = makeSyntheticUnsignedPe('identical-uninstaller')
+
+    // Pre-populate cache with valid signed Orca.exe (x64+arm64), rg.exe, a tampered elevate.exe, and a stale unused file.
+    const x64OrcaCacheFile = `${sha256(x64Orca)}.exe`
+    const arm64OrcaCacheFile = `${sha256(arm64Orca)}.exe`
+    writeFileSync(join(cacheDir, x64OrcaCacheFile), makeSyntheticSignedPe(x64Orca))
+    writeFileSync(join(cacheDir, arm64OrcaCacheFile), makeSyntheticSignedPe(arm64Orca))
+    const rgCacheFile = `${sha256(rgX64)}.exe`
+    writeFileSync(join(cacheDir, rgCacheFile), makeSyntheticSignedPe(rgX64))
+    const elevateCacheFile = `${sha256(elevate)}.exe`
+    const badElevate = makeSyntheticSignedPe(elevate)
+    badElevate[elevate.length - 2] ^= 0xff
+    writeFileSync(join(cacheDir, elevateCacheFile), badElevate)
+    writeFileSync(join(cacheDir, 'deadbeef.dll'), 'stale')
+
+    writeStageFile('x64', 'Orca.exe', x64Orca)
+    writeStageFile('x64', 'resources/elevate.exe', elevate)
+    writeStageFile('x64', 'resources/ripgrep/win32-x64/rg.exe', rgX64)
+    writeStageFile('x64', 'uninstaller/orca-uninstaller.exe', uninstaller)
+    writeFileSync(
+      join(inputDir, 'x64', 'inner-signing-list.txt'),
+      'Orca.exe\r\nresources\\elevate.exe\r\nresources\\ripgrep\\win32-x64\\rg.exe\r\n'
+    )
+
+    writeStageFile('arm64', 'Orca.exe', arm64Orca)
+    writeStageFile('arm64', 'resources/elevate.exe', elevate)
+    writeStageFile('arm64', 'resources/ripgrep/win32-x64/rg.exe', rgX64)
+    writeStageFile('arm64', 'uninstaller/orca-uninstaller.exe', uninstaller)
+    writeFileSync(
+      join(inputDir, 'arm64', 'inner-signing-list.txt'),
+      'Orca.exe\r\nresources\\elevate.exe\r\nresources\\ripgrep\\win32-x64\\rg.exe\r\n'
+    )
+
+    const keys = collectInnerSigningCacheKeys({ inputDir })
+    expect(keys).toEqual(
+      [
+        x64OrcaCacheFile,
+        arm64OrcaCacheFile,
+        elevateCacheFile,
+        rgCacheFile,
+        `${sha256(uninstaller)}.exe`
+      ].sort()
+    )
+
+    const result = combineInnerSigningBatch({
+      inputDir,
+      outputDir,
+      manifestPath,
+      listOutputDir,
+      cacheDir
+    })
+
+    // Orca.exe (x64+arm64) and rg.exe (x64+arm64) hit cache (4); tampered elevate.exe + uninstaller staged once and deduped across arches (2 unique, 2 deduped).
+    expect(result.needsSigning).toBe(true)
+    expect(result.cachedFiles).toBe(4)
+    expect(result.uniqueFiles).toBe(2)
+    expect(result.dedupedFiles).toBe(2)
+
+    expect(existsSync(join(outputDir, 'x64', 'Orca.exe'))).toBe(false)
+    expect(existsSync(join(outputDir, 'arm64', 'Orca.exe'))).toBe(false)
+    expect(existsSync(join(outputDir, 'x64', 'resources', 'ripgrep', 'win32-x64', 'rg.exe'))).toBe(
+      false
+    )
+    expect(existsSync(join(outputDir, 'x64', 'resources', 'elevate.exe'))).toBe(true)
+    expect(existsSync(join(outputDir, 'arm64', 'resources', 'elevate.exe'))).toBe(false)
+    expect(existsSync(join(outputDir, 'x64', 'uninstaller', 'orca-uninstaller.exe'))).toBe(true)
+    expect(existsSync(join(outputDir, 'arm64', 'uninstaller', 'orca-uninstaller.exe'))).toBe(false)
+    expect(existsSync(join(cacheDir, elevateCacheFile))).toBe(false)
+
+    const manifest = JSON.parse(readFileSync(manifestPath, 'utf8'))
+    expect(manifest.needsSigning).toBe(true)
+    expect(manifest.entries.x64['Orca.exe']).toEqual({
+      source: 'cache',
+      cacheFile: x64OrcaCacheFile
+    })
+    expect(manifest.entries.arm64['Orca.exe']).toEqual({
+      source: 'cache',
+      cacheFile: arm64OrcaCacheFile
+    })
+    expect(manifest.entries.x64['resources/ripgrep/win32-x64/rg.exe']).toEqual({
+      source: 'cache',
+      cacheFile: rgCacheFile
+    })
+    expect(manifest.entries.arm64['resources/elevate.exe']).toEqual({
+      source: 'signed',
+      stagedPath: 'x64/resources/elevate.exe',
+      cacheFile: elevateCacheFile
+    })
+    expect(manifest.entries.arm64['uninstaller/orca-uninstaller.exe']).toEqual({
+      source: 'signed',
+      stagedPath: 'x64/uninstaller/orca-uninstaller.exe',
+      cacheFile: `${sha256(uninstaller)}.exe`
+    })
+
+    const pruned = pruneSignedPeCache({ manifestPath, cacheDir })
+    expect(pruned).toEqual({ removedFiles: 1, keptFiles: 3 })
+    expect(existsSync(join(cacheDir, 'deadbeef.dll'))).toBe(false)
+    expect(existsSync(join(cacheDir, x64OrcaCacheFile))).toBe(true)
+    expect(existsSync(join(cacheDir, arm64OrcaCacheFile))).toBe(true)
+    expect(existsSync(join(cacheDir, rgCacheFile))).toBe(true)
+  })
+
+  it('rejects path traversal entries in inner-signing-list.txt', () => {
+    rootDir = mkdtempSync(join(tmpdir(), 'orca-win-inner-batch-'))
+    const inputDir = join(rootDir, 'inner-in')
+    mkdirSync(join(inputDir, 'x64', 'signing-stage', 'uninstaller'), { recursive: true })
+    writeFileSync(join(inputDir, 'x64', 'signing-stage', 'Orca.exe'), 'x64-orca')
+    writeFileSync(
+      join(inputDir, 'x64', 'signing-stage', 'uninstaller', 'orca-uninstaller.exe'),
+      'x64-uninstaller'
+    )
+    writeFileSync(join(inputDir, 'x64', 'inner-signing-list.txt'), 'Orca.exe\n..\\escape.exe\n')
+
+    expect(() =>
+      combineInnerSigningBatch({
+        inputDir,
+        outputDir: join(rootDir, 'out'),
+        manifestPath: join(rootDir, 'manifest.json'),
+        arches: ['x64']
+      })
+    ).toThrow(/Unsafe signing list path/)
+  })
+})

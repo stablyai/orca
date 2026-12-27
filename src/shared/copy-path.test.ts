@@ -71,4 +71,23 @@ describe('copyPath on Windows', () => {
       copyPath(source, path.join(root, 'alias', 'out'), { recursive: true })
     ).rejects.toMatchObject({ code: 'ERR_FS_CP_EINVAL' })
   })
+
+  it('refuses a junction source whose copy would land inside it below missing folders', async () => {
+    const source = path.join(root, 'src')
+    await symlink(source, path.join(root, 'alias'), 'junction')
+    setPlatform('win32')
+    let entries = 0
+    // Bound the walk so a regression fails fast instead of nesting copies until paths overflow.
+    const filter = (): boolean => {
+      if (++entries > 50) {
+        throw new Error('copied into itself')
+      }
+      return true
+    }
+    const options = { recursive: true, dereference: true, filter }
+    await expect(
+      copyPath(path.join(root, 'alias'), path.join(source, 'store', 'unpacked', 'copy'), options)
+    ).rejects.toMatchObject({ code: 'ERR_FS_CP_EINVAL' })
+    await expect(readdir(source)).resolves.not.toContain('store')
+  })
 })

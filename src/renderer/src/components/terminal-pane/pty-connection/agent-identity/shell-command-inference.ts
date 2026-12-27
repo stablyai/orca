@@ -1,5 +1,9 @@
 import { detectAgentStatusFromTitle as detectAgentStatusFromTitleDefault } from '../../../../../../shared/agent-status/title/agent-title-status'
 import { useAppStore } from '@/store/index'
+import {
+  readLiveRuntimePaneTitle,
+  readLiveTerminalTabTitle
+} from '@/store/keyed-subscriptions/live-tab-title-store'
 import type { AgentType } from '../../../../../../shared/agent-status/contracts/agent-status-types'
 import { AGENT_INTERRUPT_SETTLE_MS } from '../../../../../../shared/agent-status/lifecycle/agent-interrupt-intent'
 import { resolvePaneAgentOwner } from '../../../../../../shared/agent-status/identity/pane-agent-owner'
@@ -8,13 +12,54 @@ import { titleAfterInferredInterrupt } from '../../../../../../shared/workspace-
 import { MANUAL_AGENT_COMMAND_MAX_CHARS } from './agent-command-inference-limit'
 import {
   CURSOR_AGENT_REATTACH_HEADER,
-  terminalOwnsDomFocus,
   hasCursorAgentReattachPayloadScreenSignal
 } from '../reattach/cursor-agent-reattach-screen'
 
 import type { ConnectPanePtySession } from '../connect-pane-pty-session'
+import type { PaneSessionBase } from '../pane-session-field-groups'
 
-export function installShellCommandInference(session: ConnectPanePtySession): void {
+export type ShellCommandInference = {
+  reattachReplayPayloadHasCursorAgentSignal: boolean
+  observeAcceptedShellCommandInput: (data: string) => void
+  shellCommandInferenceSuspendedUntilCommandEnd: boolean
+  getAuthoritativePaneAgent: () => AgentType | undefined
+  getPaneScopedRendererOwner: () => AgentType | undefined
+  clearInferredInterruptWorkingTitle: () => void
+  titleOnlyInterruptTimer: ReturnType<typeof setTimeout> | null
+  clearTitleOnlyInterruptTimer: () => void
+  observeTitleOnlyInterrupt: () => void
+  clearReattachIdleAgentCursorResetTimer: () => void
+  getCurrentTerminalTitle: () => string | null
+  reattachReplayPayloadSignalGeneration: number
+  rememberReattachPayloadAgentSignal: (data: string, imageTitle?: string) => void
+  reattachReplayImageTitle?: string
+  isCursorAgentNativeTitle: (title: string) => boolean
+  hasLiveAgentReattachStatusOrTitleSignal: (imageTitle?: string) => boolean
+  hasLiveAgentReattachSignal: (imageTitle?: string) => boolean
+  shouldPreserveAgentReattachModes: (imageTitle?: string) => boolean
+}
+
+type ShellCommandInferenceSession = PaneSessionBase &
+  ShellCommandInference &
+  Pick<
+    ConnectPanePtySession,
+    | 'requestKnownWindowsShiftEnterReconfirmation'
+    | 'commandInferredPaneAgent'
+    | 'hasFreshPaneAgentSurface'
+    | 'resetPendingShellCommandLine'
+    | 'rememberCommandInferredPaneAgent'
+    | 'deletePendingShellCommandCharacter'
+    | 'deletePendingShellCommandWord'
+    | 'consumeShellCommandCsiSequence'
+    | 'appendPendingShellCommandInput'
+    | 'paneStartup'
+    | 'isFreshActivePaneAgentEntry'
+    | 'neutralTerminalTitle'
+    | 'manager'
+    | 'reattachIdleAgentCursorResetTimer'
+  >
+
+export function installShellCommandInference(session: ShellCommandInferenceSession): void {
   const detectAgentStatusFromTitle =
     session.deps.detectAgentStatusFromTitle ?? detectAgentStatusFromTitleDefault
   session.observeAcceptedShellCommandInput = (data: string): void => {
@@ -112,9 +157,21 @@ export function installShellCommandInference(session: ConnectPanePtySession): vo
       }) ?? undefined
     )
   }
+  // GPU veto needs current pane evidence: tab-shared/never-cleared launch seeds can describe siblings or dead agents. Use fresh active rows or command evidence; Pi/OMP titles retain their own guard (#7428).
+  session.getPaneScopedRendererOwner = (): AgentType | undefined => {
+    const entry = useAppStore.getState().agentStatusByPaneKey.get(session.cacheKey)
+    return (
+      session.commandInferredPaneAgent ??
+      (entry && session.isFreshActivePaneAgentEntry(entry) ? entry.agentType : undefined)
+    )
+  }
   session.clearInferredInterruptWorkingTitle = (): void => {
     const state = useAppStore.getState()
-    const currentTitle = state.runtimePaneTitlesByTabId?.[session.deps.tabId]?.[session.pane.id]
+    const currentTitle = readLiveRuntimePaneTitle(
+      state.runtimePaneTitlesByTabId,
+      session.deps.tabId,
+      session.pane.id
+    )
     const statusTitle = state.agentStatusByPaneKey.get(session.cacheKey)?.terminalTitle
     const neutralTitle = titleAfterInferredInterrupt(
       currentTitle ?? statusTitle,
@@ -125,7 +182,8 @@ export function installShellCommandInference(session: ConnectPanePtySession): vo
     }
     // After inferred interrupt, clear only stale working-title fallback; process tracking still decides whether the TUI lives.
     session.deps.setRuntimePaneTitle(session.deps.tabId, session.pane.id, neutralTitle, {
-      alsoTabTitle: session.manager.getActivePane()?.id === session.pane.id
+      alsoTabTitle: session.manager.getActivePane()?.id === session.pane.id,
+      syncRuntimeGraph: true
     })
   }
   session.titleOnlyInterruptTimer = null
@@ -140,10 +198,15 @@ export function installShellCommandInference(session: ConnectPanePtySession): vo
     if (state.agentStatusByPaneKey.get(session.cacheKey)) {
       return
     }
-    const runtimeTitle = state.runtimePaneTitlesByTabId?.[session.deps.tabId]?.[session.pane.id]
-    const tabTitle = (state.tabsByWorktree[session.deps.worktreeId] ?? []).find(
+    const runtimeTitle = readLiveRuntimePaneTitle(
+      state.runtimePaneTitlesByTabId,
+      session.deps.tabId,
+      session.pane.id
+    )
+    const tab = (state.tabsByWorktree[session.deps.worktreeId] ?? []).find(
       (entry) => entry.id === session.deps.tabId
-    )?.title
+    )
+    const tabTitle = tab ? readLiveTerminalTabTitle(tab.id, tab.title) : undefined
     const baselineTitle = runtimeTitle ?? tabTitle
     if (detectAgentStatusFromTitle(baselineTitle ?? '') !== 'working') {
       return
@@ -155,11 +218,17 @@ export function installShellCommandInference(session: ConnectPanePtySession): vo
         return
       }
       const currentState = useAppStore.getState()
-      const currentRuntimeTitle =
-        currentState.runtimePaneTitlesByTabId?.[session.deps.tabId]?.[session.pane.id]
-      const currentTabTitle = (currentState.tabsByWorktree[session.deps.worktreeId] ?? []).find(
+      const currentRuntimeTitle = readLiveRuntimePaneTitle(
+        currentState.runtimePaneTitlesByTabId,
+        session.deps.tabId,
+        session.pane.id
+      )
+      const currentTab = (currentState.tabsByWorktree[session.deps.worktreeId] ?? []).find(
         (entry) => entry.id === session.deps.tabId
-      )?.title
+      )
+      const currentTabTitle = currentTab
+        ? readLiveTerminalTabTitle(currentTab.id, currentTab.title)
+        : undefined
       const currentTitle = currentRuntimeTitle ?? currentTabTitle
       if (
         currentTitle === baselineTitle &&
@@ -179,28 +248,27 @@ export function installShellCommandInference(session: ConnectPanePtySession): vo
   }
   session.getCurrentTerminalTitle = (): string | null => {
     const state = useAppStore.getState()
-    const runtimeTitle = state.runtimePaneTitlesByTabId?.[session.deps.tabId]?.[session.pane.id]
-    const tabTitle = (state.tabsByWorktree[session.deps.worktreeId] ?? []).find(
+    const runtimeTitle = readLiveRuntimePaneTitle(
+      state.runtimePaneTitlesByTabId,
+      session.deps.tabId,
+      session.pane.id
+    )
+    const tab = (state.tabsByWorktree[session.deps.worktreeId] ?? []).find(
       (entry) => entry.id === session.deps.tabId
-    )?.title
+    )
+    const tabTitle = tab ? readLiveTerminalTabTitle(tab.id, tab.title) : undefined
     return runtimeTitle ?? tabTitle ?? null
   }
   session.reattachReplayPayloadHasCursorAgentSignal = false
   // Only the latest replay generation may judge post-parse agent-screen evidence.
   session.reattachReplayPayloadSignalGeneration = 0
-  session.rememberReattachPayloadAgentSignal = (
-    data: string,
-    opts: { fullScreenReplay: boolean; imageTitle?: string }
-  ): void => {
+  session.rememberReattachPayloadAgentSignal = (data: string, imageTitle?: string): void => {
     session.reattachReplayPayloadSignalGeneration += 1
     // Post-parse checks for this replay must judge the same title its reset did.
-    session.reattachReplayImageTitle = opts.imageTitle
+    session.reattachReplayImageTitle = imageTitle
     // Agent names in history are not liveness; require restored Cursor screen shape.
-    const signal = hasCursorAgentReattachPayloadScreenSignal(data)
-    // Incremental frames may add evidence; only authoritative full-screen repaint may clear it.
-    session.reattachReplayPayloadHasCursorAgentSignal = opts.fullScreenReplay
-      ? signal
-      : session.reattachReplayPayloadHasCursorAgentSignal || signal
+    session.reattachReplayPayloadHasCursorAgentSignal =
+      hasCursorAgentReattachPayloadScreenSignal(data)
   }
   session.isCursorAgentNativeTitle = (title: string): boolean => {
     return title.trim().toLowerCase() === CURSOR_AGENT_REATTACH_HEADER.toLowerCase()
@@ -225,11 +293,5 @@ export function installShellCommandInference(session: ConnectPanePtySession): vo
     // Why: ordinary shells can inherit stale ?25l/?1004h from replay bytes.
     // Preserve those modes only when reattach still looks agent-owned.
     return session.hasLiveAgentReattachSignal(imageTitle)
-  }
-  session.shouldSendFocusedAgentReattachFocusIn = (imageTitle?: string): boolean => {
-    return (
-      terminalOwnsDomFocus(session.pane.terminal) &&
-      session.shouldPreserveAgentReattachModes(imageTitle)
-    )
   }
 }

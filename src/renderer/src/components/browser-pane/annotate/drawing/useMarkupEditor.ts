@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { createNonSecureContextUuid as createBrowserUuid } from '../../../../../../shared/identifiers/non-secure-context-uuid'
+import type { MarkupDrawingSize } from '../capture/useMarkupMode'
 import { blitMarkupScene, renderCommittedLayer } from './markup-canvas-render'
 import { useMarkupKeyboardShortcuts, type PendingText } from './useMarkupKeyboardShortcuts'
 import { useMarkupPointerHandlers } from './useMarkupPointerHandlers'
@@ -29,11 +30,12 @@ type Size = { width: number; height: number; dpr: number }
 
 // Own document, tool, pending text and paint state; committed shapes support erasure without re-editing.
 export function useMarkupEditor(
+  capture: MarkupDrawingSize,
   busy: boolean,
   onCancel: () => void,
   /** Strokes of a reopened drawing (Undo after a discard). */
   initialShapes?: readonly MarkupShape[],
-  /** The page this drawing belongs to, for Esc ownership. */
+  /** The page this drawing belongs to; Undo/Redo and Esc act only for keys that resolve to it. */
   ownerPageId?: string
 ) {
   const rootRef = useRef<HTMLDivElement | null>(null)
@@ -75,6 +77,8 @@ export function useMarkupEditor(
     if (!root) {
       return undefined
     }
+    const canvas = canvasRef.current
+    const layer = committedLayerRef.current
     const measure = () => {
       const rect = root.getBoundingClientRect()
       const dpr = window.devicePixelRatio || 1
@@ -93,8 +97,21 @@ export function useMarkupEditor(
     return () => {
       observer.disconnect()
       window.removeEventListener('resize', measure)
+      if (layer) {
+        layer.width = 0
+        layer.height = 0
+      }
+      if (canvas) {
+        canvas.width = 0
+        canvas.height = 0
+      }
     }
   }, [])
+
+  const { cssWidth, cssHeight } = capture
+  const { dpr } = size
+  const scaleX = size.width / cssWidth
+  const scaleY = size.height / cssHeight
 
   // Re-rasterize only for ink/size changes, independent of in-progress pointer moves.
   useEffect(() => {
@@ -102,8 +119,8 @@ export function useMarkupEditor(
     if (!layer) {
       return
     }
-    renderCommittedLayer(layer, shapes, size.width, size.height, size.dpr)
-  }, [shapes, size])
+    renderCommittedLayer(layer, shapes, cssWidth, cssHeight, dpr)
+  }, [shapes, cssWidth, cssHeight, dpr])
 
   // Coalesce pointermove bursts into one cached blit per frame.
   useEffect(() => {
@@ -113,10 +130,12 @@ export function useMarkupEditor(
       return undefined
     }
     const handle = requestAnimationFrame(() => {
-      blitMarkupScene(canvas, layer, drawing, size.width, size.height, size.dpr)
+      // Skip copying an empty surface on every move of the first stroke.
+      const background = drawing && shapes.length === 0 ? null : layer
+      blitMarkupScene(canvas, background, drawing, cssWidth, cssHeight, dpr)
     })
     return () => cancelAnimationFrame(handle)
-  }, [shapes, drawing, size])
+  }, [shapes, drawing, cssWidth, cssHeight, dpr])
 
   // Why: focus the text input on mount — a placement click can beat autoFocus.
   useEffect(() => {
@@ -143,6 +162,9 @@ export function useMarkupEditor(
   useMarkupKeyboardShortcuts({ pendingText, setPendingText, undo, redo, onCancel, ownerPageId })
 
   const pointerHandlers = useMarkupPointerHandlers({
+    capture,
+    scaleX,
+    scaleY,
     busy,
     tool,
     color,
@@ -180,6 +202,8 @@ export function useMarkupEditor(
   const cancelPendingText = useCallback(() => setPendingText(null), [])
 
   return {
+    scaleX,
+    scaleY,
     rootRef,
     canvasRef,
     textInputRef,

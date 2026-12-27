@@ -39,11 +39,16 @@ export type AttachmentTextWindow = {
 }
 export const ATTACHMENT_TEXT_COPY_MAX_BYTES = 16 * 1024 * 1024
 
-export function attachmentTextBytes(contentBase64: string): Uint8Array {
+export function attachmentTextBytes(contentBase64: string): Uint8Array<ArrayBuffer> {
   if (!/^(?:[A-Za-z0-9+/]{4})*(?:[A-Za-z0-9+/]{2}==|[A-Za-z0-9+/]{3}=)?$/.test(contentBase64)) {
     throw new Error('Unreadable attachment reply. Try again.')
   }
-  return Uint8Array.from(atob(contentBase64), (char) => char.charCodeAt(0))
+  const binary = atob(contentBase64)
+  const bytes = new Uint8Array(binary.length)
+  for (let index = 0; index < binary.length; index += 1) {
+    bytes[index] = binary.charCodeAt(index)
+  }
+  return bytes
 }
 
 export class AttachmentTextSource {
@@ -165,26 +170,17 @@ export class AttachmentTextSource {
       this.blocks.set(index, segments)
     }
     this.rowCounts.set(index, segments.length)
-    this.rowWidths.set(
-      index,
-      Math.max(
-        0,
-        ...segments.map((row) =>
-          Array.from(row).reduce(
-            (units, character) =>
-              units +
-              (character === '\n'
-                ? 0
-                : character === '\t'
-                  ? 8
-                  : character.codePointAt(0)! > 127
-                    ? 2
-                    : 1),
-            0
-          )
-        )
-      )
-    )
+    let maxUnits = 0
+    for (const row of segments) {
+      let units = 0
+      for (let i = 0; i < row.length;) {
+        const code = row.codePointAt(i)!
+        units += code === 10 ? 0 : code === 9 ? 8 : code > 127 ? 2 : 1
+        i += code > 0xffff ? 2 : 1
+      }
+      maxUnits = Math.max(maxUnits, units)
+    }
+    this.rowWidths.set(index, maxUnits)
     const keep = this.demand ? this.windowBlocks(this.demand.window) : [index]
     for (const key of this.blocks.keys()) {
       if (!keep.includes(key)) {

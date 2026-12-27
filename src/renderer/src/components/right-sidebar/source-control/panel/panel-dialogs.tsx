@@ -16,11 +16,12 @@ export function SourceControlPanelDialogs({
     baseRefDialogOpen,
     baseRefOwnedByWorktree,
     cancelPendingDiscard,
+    canUsePrimaryBaseRef,
     commitGenerationDialogOpen,
+    commitMessageGeneration,
     confirmPendingDiscard,
     getLaunchActionRecipe,
     handleConfirmDiffCommentsClear,
-    handleGenerate,
     handleGeneratePullRequestFields,
     handleSaveCommitMessageGenerationDefaults,
     handleSavePullRequestGenerationDefaults,
@@ -29,6 +30,7 @@ export function SourceControlPanelDialogs({
     pendingDiffCommentsClearCount,
     pendingDiffCommentsClearDescription,
     pendingDiscard,
+    pickedBaseRefSavesToWorktree,
     pickerBaseRef,
     pullRequestGenerationDialogOpen,
     refreshBranchCompare,
@@ -37,6 +39,7 @@ export function SourceControlPanelDialogs({
     resolveConflictsPrompt,
     resolveConflictsRecoveryContext,
     resolvedPendingDiffCommentsClear,
+    reviewSetsBaseRef,
     saveLaunchActionDefault,
     setBaseRefDialogOpen,
     setCommitGenerationDialogOpen,
@@ -49,6 +52,7 @@ export function SourceControlPanelDialogs({
     updateRepo,
     updateWorktreeMeta
   } = model
+  const { handleGenerate } = commitMessageGeneration
 
   return (
     <SourceControlDialogLayer
@@ -66,8 +70,10 @@ export function SourceControlPanelDialogs({
       baseRefRepoId={activeRepo.id}
       baseRefHostId={model.scope?.executionHostId ?? undefined}
       pickerBaseRef={pickerBaseRef}
+      pickerBaseRefFromReview={reviewSetsBaseRef}
+      pickerBaseRefFromWorktree={baseRefOwnedByWorktree}
       onSelectBaseRef={(ref) => {
-        if (baseRefOwnedByWorktree && activeWorktreeId) {
+        if (pickedBaseRefSavesToWorktree && activeWorktreeId) {
           void updateWorktreeMeta(activeWorktreeId, { baseRef: ref })
         } else {
           void updateRepo(activeRepo.id, { worktreeBaseRef: ref })
@@ -75,15 +81,19 @@ export function SourceControlPanelDialogs({
         setBaseRefDialogOpen(false)
         window.setTimeout(() => void refreshBranchCompare(), 0)
       }}
-      onUsePrimaryBaseRef={() => {
-        if (baseRefOwnedByWorktree && activeWorktreeId) {
-          void updateWorktreeMeta(activeWorktreeId, { baseRef: undefined })
-        } else {
-          void updateRepo(activeRepo.id, { worktreeBaseRef: undefined })
-        }
-        setBaseRefDialogOpen(false)
-        window.setTimeout(() => void refreshBranchCompare(), 0)
-      }}
+      onUsePrimaryBaseRef={
+        canUsePrimaryBaseRef
+          ? () => {
+              if (baseRefOwnedByWorktree && activeWorktreeId) {
+                void updateWorktreeMeta(activeWorktreeId, { baseRef: undefined })
+              } else {
+                void updateRepo(activeRepo.id, { worktreeBaseRef: undefined })
+              }
+              setBaseRefDialogOpen(false)
+              window.setTimeout(() => void refreshBranchCompare(), 0)
+            }
+          : undefined
+      }
       sourceControlAiActionsVisible={sourceControlAiActionsVisible}
       resolveConflictsEditor={resolveConflictsEditor}
       resolveConflictsComposerOpen={resolveConflictsComposerOpen}

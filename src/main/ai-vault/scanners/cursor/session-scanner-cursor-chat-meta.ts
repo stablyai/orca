@@ -12,12 +12,16 @@ import type { AiVaultScanIssueText } from '../../../../shared/ai-vault/scanning/
 import { extractString } from '../../../../shared/text/trimmed-string'
 import { readJsonObjectIfExists } from '../../discovery/session-json-file'
 import { normalizeTitleText } from '../../parsing/session-scanner-text-normalization'
+import {
+  createCursorDesktopProjectResolver,
+  CURSOR_TRANSCRIPTS_DIR,
+  type CursorDesktopProjectRoots
+} from './session-scanner-cursor-desktop-projects'
 
 // Transcript paths cannot derive hashed metadata buckets; index the separate chats tree by chat ID.
 
 const CURSOR_CHATS_DIR = 'chats'
 const CURSOR_CHAT_META_FILE = 'meta.json'
-const CURSOR_TRANSCRIPTS_DIR = 'agent-transcripts'
 const CURSOR_PROJECTS_DIR = 'projects'
 // Bound retained indexes as custom and WSL homes change.
 const CURSOR_CHAT_META_INDEX_CACHE_MAX = 8
@@ -38,6 +42,7 @@ const cursorChatMetaIndexCache = new Map<string, Promise<CursorChatMetaIndexEntr
 
 type CursorChatMetaScan = {
   index: Map<string, Promise<Map<string, string>>>
+  resolveDesktopProject: ReturnType<typeof createCursorDesktopProjectResolver>
   // Chats roots this scan could not read, reported once by the scan owner.
   refusals: Map<string, AiVaultScanIssueText>
   // Refused metadata reads must remain unknown rather than validate cached enrichment.
@@ -47,11 +52,29 @@ type CursorChatMetaScan = {
 // Share index validation across discovery and parsing to avoid repeated directory reads and workspace stats.
 const scanScopedIndex = new AsyncLocalStorage<CursorChatMetaScan>()
 
-export function withCursorChatMetaScan<T>(fn: () => Promise<T>): Promise<T> {
+export function withCursorChatMetaScan<T>(
+  roots: CursorDesktopProjectRoots,
+  fn: () => Promise<T>
+): Promise<T> {
   return scanScopedIndex.run(
-    { index: new Map(), refusals: new Map(), refusedTranscripts: new Set() },
+    {
+      index: new Map(),
+      resolveDesktopProject: createCursorDesktopProjectResolver(roots),
+      refusals: new Map(),
+      refusedTranscripts: new Set()
+    },
     fn
   )
+}
+
+export async function readCursorDesktopProjectCwd(
+  transcriptPath: string,
+  signal?: AbortSignal
+): Promise<string | null> {
+  if (cursorChatMetaUnavailable(transcriptPath)) {
+    return null
+  }
+  return (await scanScopedIndex.getStore()?.resolveDesktopProject(transcriptPath, signal)) ?? null
 }
 
 /** Mark refused metadata unknown while retaining the transcript fold and resume point. */

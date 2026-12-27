@@ -1,6 +1,7 @@
 import type { PtyStartupReplyDelivery } from './pty-startup-reply-delivery'
 import {
   extractOnlyTerminalQueryReplies,
+  isOscColorQueryReply,
   needsCookedEchoSafeQueryReply
 } from '../../protocol/queries/terminal-query-reply'
 
@@ -8,7 +9,8 @@ import {
  * Keep CPR/DA/mixed payloads on the host’s ordered path so replies cannot splice into buffered startup commands; accepted writes retain caller order. */
 export function deliverTerminalQueryReplyPayload(
   data: string,
-  delivery: Pick<PtyStartupReplyDelivery, 'answer'>
+  delivery: Pick<PtyStartupReplyDelivery, 'answer'>,
+  suppressOscColorReplies = false
 ): boolean {
   const replies = extractOnlyTerminalQueryReplies(data)
   if (!replies || !replies.every(needsCookedEchoSafeQueryReply)) {
@@ -16,7 +18,8 @@ export function deliverTerminalQueryReplyPayload(
   }
   let accepted = false
   for (const reply of replies) {
-    accepted = delivery.answer(reply) || accepted
+    accepted =
+      (suppressOscColorReplies && isOscColorQueryReply(reply)) || delivery.answer(reply) || accepted
   }
   return accepted
 }

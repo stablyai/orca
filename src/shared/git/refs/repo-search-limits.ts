@@ -12,10 +12,6 @@ export function isRepoSearchRefsRequestLimit(value: unknown): value is number {
   return typeof value === 'number' && Number.isSafeInteger(value) && value > 0
 }
 
-export function isRepoSearchRefsLimit(value: unknown): value is number {
-  return isRepoSearchRefsRequestLimit(value) && value <= REPO_SEARCH_REFS_MAX_LIMIT
-}
-
 export function isRepoSearchRefsScanLimit(value: unknown): value is number {
   return isRepoSearchRefsRequestLimit(value) && value <= REPO_SEARCH_REFS_MAX_SCAN_LIMIT
 }

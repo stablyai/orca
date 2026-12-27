@@ -58,7 +58,7 @@ export async function callRuntimeDetectedWorktrees(
   const hostId = toRuntimeExecutionHostId(expectedEnvironmentId)
   const response = await callEnvelope<DetectedWorktreeListResult>(
     'worktree.detectedList',
-    { repo: repoId },
+    { repo: repoId, acceptRepoCatalogKind: true },
     15_000
   )
   if (response.ok) {

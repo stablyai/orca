@@ -4,19 +4,25 @@ import { BRIDGE_PROTOCOL_VERSION } from '../protocol/bridge-frame-fields'
 
 // Reuse init for same-screen pane updates: it already carries route and is reread on every ready, avoiding a new shell-to-page opcode.
 
-// The page clears a one-shot param only after applying it, naming the consumed value. A newer native tap survives the holder’s comparison (ruling 34).
+// The page clears a one-shot param only after applying it, naming the consumed value. A newer native tap survives the holder’s comparison.
 // Track no delivery: after a refused post, the next document’s ready receives the latest held route.
 export const BRIDGE_ROUTE_PARAM_CLEAR = 'route-param-clear'
 
 // A target the page opens inside its own document instead of the shell pushing a second one (page version 2).
 export const BRIDGE_OPEN_ROUTE_PARAM = 'open'
 
+// Marks an explicit user navigation into a session route so reclaimed-page remounts stay passive.
+export const BRIDGE_OPEN_INTENT_ROUTE_PARAM = 'openIntent'
+
 // Close the clearable-param set so the page can consume only shell-provided requests, not edit arbitrary native route state.
 export const BRIDGE_CLEARABLE_ROUTE_PARAMS = [
   'paneKey',
   'botItem',
   'homeDraft',
-  BRIDGE_OPEN_ROUTE_PARAM
+  'expectedBotRuntimeId',
+  'paneIntent',
+  BRIDGE_OPEN_ROUTE_PARAM,
+  BRIDGE_OPEN_INTENT_ROUTE_PARAM
 ] as const
 
 export type BridgeClearableRouteParam = (typeof BRIDGE_CLEARABLE_ROUTE_PARAMS)[number]

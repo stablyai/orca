@@ -1,5 +1,5 @@
 // Internal fleet evidence makes missing identity/clock explicit union arms; optional IPC fields previously silently lost binding or freshness.
-// Runtime resolves identity; wire AgentStatusIpcPayload stays unchanged (L-1, W1-14/RR-W-P1A).
+// Runtime resolves identity; wire AgentStatusIpcPayload stays unchanged.
 
 import type { AgentStatusIpcPayload } from '../../agent-status/contracts/agent-status-ipc-payload'
 import type { AgentStatusState, AgentType } from '../../agent-status/contracts/agent-status-types'
@@ -59,8 +59,7 @@ export type FleetAgentStatusEvidence = {
   /** Replay restamps delivery past transient-clear watermarks: use it for order, never staleness. */
   deliveredAt: number
   activity: FleetAgentActivity
-  /** Ephemeral: this runtime re-probed the row's recorded process then and found it live.
-   *  Never persisted and never a restamp of `clock`; only a stale at-rest/running row may use it. */
+  /** When this read's host last found the process behind a stale finished turn still running. */
   processConfirmedAt?: number
 }
 

@@ -66,7 +66,10 @@ async function agentLaunchIntent(
 
 async function validateReusedTerminal(
   intent: AgentLaunchIntent,
-  runtime: Pick<OrcaRuntimeService, 'showTerminal' | 'isTerminalRunningAgent'>
+  runtime: Pick<
+    OrcaRuntimeService,
+    'showTerminal' | 'isTerminalRunningAgent' | 'isTerminalLaunchStarting'
+  >
 ): Promise<void> {
   if (!intent.reuseTerminal) {
     return
@@ -78,7 +81,11 @@ async function validateReusedTerminal(
   if (terminal.worktreeId !== intent.target.worktree) {
     throw new Error('agent_launch_terminal_worktree_mismatch')
   }
-  if (!(await runtime.isTerminalRunningAgent(intent.reuseTerminal.handle))) {
+  const { handle } = intent.reuseTerminal
+  if (
+    !runtime.isTerminalLaunchStarting(handle, intent.agent) &&
+    !(await runtime.isTerminalRunningAgent(handle))
+  ) {
     throw new Error('agent_launch_terminal_not_running_agent')
   }
 }

@@ -13,6 +13,8 @@ export type GitMetadataPathOptions = {
   platform?: NodeJS.Platform
   /** Distro that wrote the pointer, for callers whose base path does not encode one. Windows-only. */
   wslDistro?: string
+  /** Optional guest-path translator (e.g. distro automount-aware WSL output translation). */
+  translateGuestPath?: (linuxPath: string) => string | null
 }
 
 /** Resolve gitdir/commondir pointers in the reader’s namespace; WSL /mnt/c would otherwise become nonexistent Win32 C:\mnt\c. Empty pointers return null. */
@@ -21,13 +23,23 @@ export function resolveGitMetadataPath(
   rawPath: string,
   options: GitMetadataPathOptions = {}
 ): string | null {
+  return resolveGitPathValue(basePath, rawPath.trim(), options)
+}
+
+/** Git config returns decoded path values where whitespace can be part of a directory name. */
+export function resolveGitPathValue(
+  basePath: string,
+  value: string,
+  options: GitMetadataPathOptions = {}
+): string | null {
   const platform = options.platform ?? process.platform
-  const value = rawPath.trim()
   if (!value) {
     return null
   }
   if (GUEST_ROOTED_PATH.test(value)) {
-    const translated = translateGuestPointer(value, basePath, platform, options.wslDistro)
+    const translated =
+      options.translateGuestPath?.(value) ??
+      translateGuestPointer(value, basePath, platform, options.wslDistro)
     if (translated) {
       return translated
     }

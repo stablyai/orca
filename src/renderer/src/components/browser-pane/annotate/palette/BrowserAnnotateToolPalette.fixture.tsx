@@ -6,9 +6,17 @@ import { defineFixture } from '../../../../component-fixtures/component-fixture'
 import { MarkupPaletteTools, type MarkupPaletteDensity } from './MarkupPaletteTools'
 import { BrowserAnnotatePaletteNotes } from './browser-annotate-palette-send'
 import { BrowserAnnotateToolPalette } from './BrowserAnnotateToolPalette'
-import { setAnnotatePalettePosition } from './annotate-palette-position-store'
+import {
+  ANNOTATE_PALETTE_POSITION_STORAGE_KEY,
+  LEGACY_ANNOTATE_PALETTE_POSITION_STORAGE_KEY,
+  reloadAnnotatePalettePosition,
+  setAnnotatePalettePosition
+} from './annotate-palette-position-store'
 import type { BrowserAnnotateTool } from './use-browser-annotate-tool-switch'
 import BrowserFind from '../../assemble-chrome/find/BrowserFind'
+import { LinkStatusBubble } from '../../assemble-chrome/feedback/browser-link-status-bubble'
+import { FloatingTerminalToggleButton } from '../../../floating-terminal/trigger/FloatingTerminalToggleButton'
+import { cn } from '@/lib/class-names'
 
 const noop = (): void => {}
 // Fit compaction steps one level every two frames; let it settle before the shot.
@@ -21,10 +29,14 @@ function PalettePage({
   picked = false,
   ratio = 0.5,
   y = 1,
+  legacyRaw,
   busy = false,
   hint = 'Click an element to add feedback for the agent.',
   waiting = false,
   findOpen = false,
+  linkStatusUrl = '',
+  showFloatingToggle = false,
+  heightClass = 'h-40',
   hintIsError = false
 }: {
   initialTool: BrowserAnnotateTool
@@ -33,32 +45,61 @@ function PalettePage({
   ratio?: number
   /** Vertical place as a fraction of the free travel (0 = top, 1 = the default bottom). */
   y?: number
+  /** Legacy localStorage value to migrate on mount instead of seeding a v2 position directly. */
+  legacyRaw?: string
   /** A loud, colourful page, to check the palette still stands out. */
   busy?: boolean
   hint?: string
   waiting?: boolean
   findOpen?: boolean
+  /** Shows a hovered-link status bubble at the bottom corner to verify clearance. */
+  linkStatusUrl?: string
+  /** Renders the floating workspace toggle button to verify keep-clear placement. */
+  showFloatingToggle?: boolean
+  heightClass?: string
   /** An error status, which stays shown on a compacted palette. */
   hintIsError?: boolean
 }): React.JSX.Element {
   const boundsRef = useRef<HTMLDivElement>(null)
   const webviewRef = useRef<Electron.WebviewTag | null>(null)
   const [tool, setTool] = useState(initialTool)
+  const [hoveredLink, setHoveredLink] = useState(linkStatusUrl)
   // Find really closes (Esc or its close button) and reopens from the header, as in the pane.
   const [findShown, setFindShown] = useState(findOpen)
   // The palette reads the app-wide saved position; seed it before the palette mounts.
-  useState(() => setAnnotatePalettePosition({ x: ratio, y }))
+  useState(() => {
+    if (legacyRaw !== undefined) {
+      window.localStorage.removeItem(ANNOTATE_PALETTE_POSITION_STORAGE_KEY)
+      window.localStorage.setItem(LEGACY_ANNOTATE_PALETTE_POSITION_STORAGE_KEY, legacyRaw)
+      reloadAnnotatePalettePosition()
+      return
+    }
+    setAnnotatePalettePosition({ x: ratio, y })
+  })
   const [drawSlot, setDrawSlot] = useState<HTMLElement | null>(null)
   const [drawDensity, setDrawDensity] = useState<MarkupPaletteDensity>('full')
+  const [sendOpen, setSendOpen] = useState(false)
+  const [drawPopup, setDrawPopup] = useState<{ side: 'top' | 'bottom'; offset: number }>({
+    side: 'top',
+    offset: 6
+  })
   return (
     <div
       ref={boundsRef}
-      className="relative h-40 overflow-hidden rounded-md border border-border bg-background"
+      className={cn(
+        'relative overflow-hidden rounded-md border border-border bg-background',
+        heightClass
+      )}
     >
       <div className="flex h-10 items-center gap-4 border-b border-border px-4 text-sm text-muted-foreground">
         <span className="font-semibold text-foreground">Acme</span>
         <span>Pricing</span>
-        <span>Docs</span>
+        <span
+          onMouseEnter={() => setHoveredLink('https://example.com/docs/browser-annotate-palette')}
+          onMouseLeave={() => setHoveredLink(linkStatusUrl)}
+        >
+          Docs
+        </span>
         <span>Blog</span>
         {findOpen ? (
           <button type="button" className="ml-auto" onClick={() => setFindShown(true)}>
@@ -98,16 +139,18 @@ function PalettePage({
         hintKeepsWhenCompact={waiting || hintIsError}
         annotateActions={
           notes > 0
-            ? (short) => (
+            ? (short, popupSide, tooltipOffset) => (
                 <BrowserAnnotatePaletteNotes
                   count={notes}
                   short={short}
+                  popupSide={popupSide}
+                  tooltipOffset={tooltipOffset}
                   onShowNotes={noop}
                   notesOpen={false}
-                  sendOpen={false}
-                  onSendOpenChange={noop}
+                  sendOpen={sendOpen}
+                  onSendOpenChange={setSendOpen}
                   sendDisabled={false}
-                  sendMenu={null}
+                  sendMenu={<div className="px-2 py-1 text-xs">Send to agent</div>}
                 />
               )
             : null
@@ -119,9 +162,22 @@ function PalettePage({
         onGrabScreenshot={noop}
         onDrawSlotChange={setDrawSlot}
         onDrawDensityChange={setDrawDensity}
+        onDrawPopupPlacementChange={setDrawPopup}
       />
+      {hoveredLink ? (
+        <LinkStatusBubble
+          browserPageId="sample-page"
+          target={{ url: hoveredLink, pointer: null }}
+        />
+      ) : null}
+      {showFloatingToggle ? <FloatingTerminalToggleButton open={false} onToggle={noop} /> : null}
       {tool === 'draw' && drawSlot && !waiting ? (
-        <DrawSlotContent slot={drawSlot} density={drawDensity} />
+        <DrawSlotContent
+          slot={drawSlot}
+          density={drawDensity}
+          popupSide={drawPopup.side}
+          tooltipOffset={drawPopup.offset}
+        />
       ) : null}
     </div>
   )
@@ -130,15 +186,21 @@ function PalettePage({
 /** Mirrors MarkupOverlay's palette controls, without a frozen screenshot behind them. */
 function DrawSlotContent({
   slot,
-  density
+  density,
+  popupSide,
+  tooltipOffset
 }: {
   slot: HTMLElement
   density: MarkupPaletteDensity
+  popupSide: 'top' | 'bottom'
+  tooltipOffset: number
 }): React.JSX.Element {
   return createPortal(
     <div className="flex min-w-0 flex-wrap items-center gap-1">
       <MarkupPaletteTools
         density={density}
+        popupSide={popupSide}
+        tooltipOffset={tooltipOffset}
         tool="pen"
         onToolChange={noop}
         color="#ef4444"
@@ -282,4 +344,34 @@ export const grabErrorCompact = defineFixture({
       hintIsError
     />
   )
+})
+
+export const legacyTopMigrated = defineFixture({
+  width: 900,
+  interact: settleFit,
+  render: () => <PalettePage initialTool="copy" legacyRaw={JSON.stringify({ x: 0.5, y: 0 })} />
+})
+
+export const narrowWithLinkStatus = defineFixture({
+  width: 320,
+  interact: settleFit,
+  render: () => (
+    <PalettePage
+      initialTool="copy"
+      picked
+      linkStatusUrl="https://example.com/docs/browser-annotate-palette"
+    />
+  )
+})
+
+export const withFloatingToggle = defineFixture({
+  width: 480,
+  interact: settleFit,
+  render: () => <PalettePage initialTool="copy" picked showFloatingToggle heightClass="h-56" />
+})
+
+export const shortPane = defineFixture({
+  width: 420,
+  interact: settleFit,
+  render: () => <PalettePage initialTool="copy" picked hint="" heightClass="h-20" />
 })

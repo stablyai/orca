@@ -1,11 +1,23 @@
 // Shared turn status/copy for desktop translations and direct mobile rendering; platforms own their clocks.
 
+import type { AgentSessionTurnRetryActivity } from '../../../agent-session/agent-session-wire'
 import type { AgentTurnOutcome } from '../../../agent-status/lifecycle/agent-turn-outcome'
+import { englishTranslate, type CopyTranslate } from '../../../i18n/english-translate'
+import { formatNativeChatDuration } from './native-chat-duration'
+
+export { formatNativeChatDuration }
+
+/** The host's turn activity while an agent compacts; clients draw it as the compaction row running. */
+export const NATIVE_CHAT_COMPACTING_ACTIVITY = 'Compacting the conversation'
 
 export const NATIVE_CHAT_TURN_STATUS_COPY = {
   thinking: 'Thinking',
   working: 'Working…',
   stopping: 'Stopping…',
+  compacting: 'Compacting context…',
+  waitingFor: 'Waiting for {{agent}}…',
+  /** The same line while the message is still on its way to the agent. */
+  sendingTo: 'Sending to {{agent}}…',
   /** The composer's placeholder while the chat reads Stopping, where the host queues sends. */
   queueAfterStop: 'Queue a message to run after the stop',
   /** The same where it does not: the host holds the send until the stop lands. */
@@ -21,39 +33,27 @@ export const NATIVE_CHAT_TURN_STATUS_COPY = {
 /** The composer's placeholder while the chat takes a message as usual. */
 export const NATIVE_CHAT_COMPOSER_PLACEHOLDER = 'Ask anything, @ to mention files, / for commands'
 
-/** Format turn time without exposing an ever-growing raw seconds count. */
-export function formatNativeChatDuration(seconds: number): string {
-  const totalSeconds = Number.isFinite(seconds) ? Math.max(0, Math.floor(seconds)) : 0
-  if (totalSeconds < 60) {
-    return `${totalSeconds}s`
-  }
-  const minutes = Math.floor(totalSeconds / 60)
-  const remainingSeconds = totalSeconds % 60
-  if (minutes < 60) {
-    return `${minutes}m ${remainingSeconds}s`
-  }
-  const hours = Math.floor(minutes / 60)
-  return `${hours}h ${minutes % 60}m ${remainingSeconds}s`
-}
-
 /** The turn bar's copy key and duration: the running clock, then the settled one.
  *  Desktop maps this onto `translate`; mobile formats it directly. */
-export function describeNativeChatTurnStatus({
-  workedSeconds,
-  elapsedSeconds,
-  verdict
-}: {
-  workedSeconds?: number | null
-  elapsedSeconds: number
-  /** User Stop/replacement means interrupted; failures mean failed. Crash/quit/eviction cuts use finished wording because a separate notice explains the stop. */
-  verdict?: AgentTurnOutcome
-}): {
+export function describeNativeChatTurnStatus(
+  {
+    workedSeconds,
+    elapsedSeconds,
+    verdict
+  }: {
+    workedSeconds?: number | null
+    elapsedSeconds: number
+    /** User Stop/replacement means interrupted; failures mean failed. Crash/quit/eviction cuts use finished wording because a separate notice explains the stop. */
+    verdict?: AgentTurnOutcome
+  },
+  t: CopyTranslate = englishTranslate
+): {
   key: 'workingFor' | 'workedFor' | 'interruptedAfter' | 'failedAfter'
   duration: string
 } {
   return workedSeconds != null
-    ? { key: settledTurnStatusKey(verdict), duration: formatNativeChatDuration(workedSeconds) }
-    : { key: 'workingFor', duration: formatNativeChatDuration(elapsedSeconds) }
+    ? { key: settledTurnStatusKey(verdict), duration: formatNativeChatDuration(workedSeconds, t) }
+    : { key: 'workingFor', duration: formatNativeChatDuration(elapsedSeconds, t) }
 }
 
 function settledTurnStatusKey(
@@ -78,6 +78,7 @@ function settledTurnStatusKey(
 export type NativeChatLiveTurnIndicator = {
   thinking: boolean
   activityText: string | null
+  retry?: AgentSessionTurnRetryActivity | null
   /** A person's Stop is ending the turn. */
   stopping?: boolean
   /** This client's own Stop request is in flight: only then does its Stop control hold. */
@@ -88,47 +89,50 @@ export type NativeChatLiveTurnIndicator = {
 }
 
 export type NativeChatActiveTurnLabel =
+  | { source: 'retry'; retry: AgentSessionTurnRetryActivity }
   | { source: 'activity'; text: string }
   | { source: 'status'; key: 'thinking' | 'working' | 'stopping' }
+  /** `delivering`: the agent has not taken the message yet, so the wait is not for its reply. */
+  | { source: 'waiting'; agentName: string; delivering?: true }
+  /** The agent is compacting its context: the line is drawn as the compaction row, running. */
+  | { source: 'compacting' }
 
-/** Label priority: Stop, live provider activity, reasoning. The turn bar owns the clock; share labels across desktop/mobile. */
+/** Label priority: Stop, provider retry, live provider activity, reasoning, the agent awaited. The turn bar owns the clock; share labels across desktop/mobile. */
 export function describeNativeChatActiveTurnLabel({
   activityText,
+  retry = null,
   thinking,
-  stopping = false
+  stopping = false,
+  waitingFor = null,
+  delivering = false
 }: {
   activityText?: string | null
+  retry?: AgentSessionTurnRetryActivity | null
   thinking: boolean
   stopping?: boolean
+  waitingFor?: string | null
+  /** The awaited agent has not taken the message yet. */
+  delivering?: boolean
 }): NativeChatActiveTurnLabel {
   if (stopping) {
     return { source: 'status', key: 'stopping' }
   }
+  if (retry) {
+    return { source: 'retry', retry }
+  }
   const text = activityText?.trim()
+  if (text === NATIVE_CHAT_COMPACTING_ACTIVITY) {
+    return { source: 'compacting' }
+  }
   if (text) {
     return { source: 'activity', text }
   }
-  return { source: 'status', key: thinking ? 'thinking' : 'working' }
-}
-
-/** The live tail line's label in English. For platforms without i18n (mobile). */
-export function formatNativeChatActiveTurnLabel(input: {
-  activityText?: string | null
-  thinking: boolean
-  stopping?: boolean
-}): string {
-  const label = describeNativeChatActiveTurnLabel(input)
-  return label.source === 'activity' ? label.text : NATIVE_CHAT_TURN_STATUS_COPY[label.key]
-}
-
-/** Resolve the turn bar's label in English. For platforms without i18n (mobile). */
-export function formatNativeChatTurnStatusLabel(input: {
-  workedSeconds?: number | null
-  elapsedSeconds: number
-  verdict?: AgentTurnOutcome
-}): string {
-  const { key, duration } = describeNativeChatTurnStatus(input)
-  return NATIVE_CHAT_TURN_STATUS_COPY[key].replaceAll('{{value0}}', duration)
+  if (thinking) {
+    return { source: 'status', key: 'thinking' }
+  }
+  return waitingFor
+    ? { source: 'waiting', agentName: waitingFor, ...(delivering ? { delivering: true } : {}) }
+    : { source: 'status', key: 'working' }
 }
 
 export type NativeChatTurnTiming = {

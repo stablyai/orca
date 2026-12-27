@@ -1,7 +1,7 @@
 import { throwIfSignalAborted } from '../../../../shared/concurrency/abort-signal-reason'
 import { join, resolve } from 'node:path'
-import { readFile } from 'node:fs/promises'
-import { lstat, readdir } from '../../../filesystem/asar-transparent-fs'
+import { lstat, lstatBigInt, readdir } from '../../../filesystem/asar-transparent-fs'
+import { readCheckoutMarkerFile } from '../../../filesystem/checkout-marker-file'
 import { removeHostCheckout } from '../../../filesystem/host-tree-removal'
 import { parseWslPath } from '../../../wsl/filesystem/unc-path-access'
 import { CLIENT_REMOVAL_HOME } from '../../../workspaces/removal/worktree-removal-home-guard'
@@ -109,9 +109,14 @@ export async function authorizeUnregisteredWindowsRemoval(
   repo: string,
   root: string,
   force: boolean,
-  options: RemoveWorktreeOptions
+  options: RemoveWorktreeOptions,
+  hasPersistedMetadata = false
 ): Promise<void> {
   if (!registered && usesNativeWindowsRemoval(root, options)) {
+    // Metadata-backed markerless folders use metadata-only + empty-rmdir cleanup without deleting files.
+    if (hasPersistedMetadata && (await readCheckoutMarkerState(root, options)).kind === 'absent') {
+      return
+    }
     await authorizeWindowsCheckout(
       repo,
       root,
@@ -252,13 +257,12 @@ async function authorizeWindowsCheckoutReads(
     throw new Error(ORPHANED_WORKTREE_DIRECTORY_MESSAGE)
   }
   const marker = join(root, '.git')
-  const admin = resolve(
-    root,
-    (await readFile(marker, 'utf8'))
-      .split(/\r?\n/, 1)[0]
-      .trim()
-      .replace(/^gitdir:\s*/i, '')
-  )
+  const pointer = await readCheckoutMarkerFile(marker, await lstatBigInt(marker))
+  // Match the orphan proof’s rejection of Unicode padding.
+  if (pointer.kind !== 'file' || pointer.gitdir !== pointer.gitdir.trim()) {
+    throw differentCheckoutAtPathError(root)
+  }
+  const admin = resolve(root, pointer.gitdir)
   checkStopped()
   try {
     await lstat(join(admin, 'locked'))
@@ -270,7 +274,7 @@ async function authorizeWindowsCheckoutReads(
       throw error
     }
   }
-  if (checkClean && !force) {
+  if (checkClean && (!force || (beforeTeardown && current && !options.discardSubmoduleWork))) {
     await assertWorktreeCleanForRemoval(root, force, options, admin)
     checkStopped()
     return authorizeWindowsCheckoutReads(repo, root, force, options, beforeTeardown, false)

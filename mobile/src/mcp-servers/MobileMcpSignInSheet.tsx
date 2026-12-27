@@ -2,8 +2,13 @@
 // that server. Closing the sheet ends the host's attempt with it.
 import { useMemo } from 'react'
 import { BottomDrawer } from '../components/bottom-drawer/BottomDrawer'
+import {
+  HostOfflineBanner,
+  useHostOfflineBanner
+} from '../components/host-connection/HostOfflineBanner'
 import { MobileBotToolSignInPage } from '../bots/tools/MobileBotToolSignInPage'
 import { usePhoneToolSignIn } from '../bots/tools/use-bot-tool-phone-sign-in'
+import { useClientState } from '../query/host-mutation'
 import type { RpcClient } from '../transport/rpc/rpc-client-contract'
 import { mcpServerSignInOps, type PhoneMcpServer } from './mcp-server-operations'
 import { mcpServerTitle } from './mcp-server-words'
@@ -33,6 +38,21 @@ function SignIn(props: Props & { server: McpSignInTarget }) {
   const { client, server } = props
   const title = mcpServerTitle(server)
   const owned = useMemo(() => mcpServerSignInOps(server.id), [server.id])
+  const clientState = useClientState(client)
+  const connState = props.online
+    ? 'connected'
+    : clientState === 'connected'
+      ? 'disconnected'
+      : clientState
+  const offlineBanner = useHostOfflineBanner({
+    client,
+    connState,
+    lastConnectedAt: client?.getLastConnectedAt() ?? null,
+    outage: !props.online && connState === 'disconnected',
+    forceReconnect: null,
+    hasData: true,
+    asOf: null
+  })
   const signIn = usePhoneToolSignIn({
     client,
     owned,
@@ -46,7 +66,16 @@ function SignIn(props: Props & { server: McpSignInTarget }) {
       hostName={props.hostName}
       signIn={signIn}
       disabled={!props.online}
-      banner={null}
+      banner={
+        offlineBanner ? (
+          <HostOfflineBanner
+            hostName={props.hostName}
+            offline={offlineBanner.offline}
+            asOf={null}
+            onRetry={offlineBanner.retry}
+          />
+        ) : null
+      }
       onClose={() => {
         signIn.cancel()
         props.onClose()
