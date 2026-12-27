@@ -58,7 +58,8 @@ export async function checkNotLarkWaking(
       host.stateStore.findThread(dest.appId, { threadId: dest.threadId }) ??
       host.stateStore.findThread(parsed.appId, { threadId: dest.threadId })
     if (known?.chatId) {
-      return known.chatId === parsed.containerId
+      return known.chatId === parsed.containerId ||
+        (wakingThread?.unopened && known.rootMessageId === wakingThread.rootMessageId)
         ? { ok: false, refusal: 'use_reply', message: USE_REPLY_REFUSAL }
         : null
     }
