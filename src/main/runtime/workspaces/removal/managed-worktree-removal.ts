@@ -247,6 +247,7 @@ export class ManagedWorktreeRemoval {
           registeredWorktree,
           prelistedWorktrees: canReusePrelisted ? registeredWorktrees : undefined,
           removedPushTarget,
+          removedCreatedBranch: removedMeta?.createdBranch,
           store,
           localOptions: localWorktreeGitOptions,
           hasLocalOptions: Object.keys(localWorktreeGitOptions).length > 0,

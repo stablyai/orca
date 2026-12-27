@@ -17,6 +17,7 @@ import {
 } from '../../../workspaces/removal/worktree-prunable-git-file'
 import { isWindowsAbsolutePathLike } from '../../../../shared/file-access/cross-platform-path'
 import { removeStaleLocalWorktreeRegistration } from '../../../workspaces/removal/local-worktree-removal-recovery'
+import { removeUnusedCreatedBranch } from '../../../workspaces/removal/unused-created-branch-removal'
 import { cleanupUnusedWorktreePushTargetRemote } from '../../../git/remotes/worktree-push-target-reconciliation'
 import { clearFailedWorktreeRemovalRecord } from '../../../workspaces/removal/worktree-removal-table'
 import { hasEffectiveArchiveScriptAsync } from '../../../workspace-hooks/archive-hook-config-lookup'
@@ -120,6 +121,13 @@ export async function tryRemoveRuntimeStaleWorktreeRegistration(args: {
   if (args.requireMissingCheckout) {
     await args.stopPtys(undefined, undefined, archiveSkipped)
   }
+  await removeUnusedCreatedBranch({
+    repoPath: args.repo.path,
+    worktree: args.registeredWorktree,
+    createdBranch: args.removedMeta?.createdBranch,
+    deleteBranch: args.deleteBranch,
+    gitOptions: args.localWorktreeGitOptions
+  })
   await cleanupUnusedWorktreePushTargetRemote(
     args.repo.path,
     args.removalTarget.id,

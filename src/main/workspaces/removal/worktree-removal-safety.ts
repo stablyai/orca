@@ -38,6 +38,7 @@ const ORCA_OWNED_PROVENANCE_META_KEYS = [
   'orcaCreatedAt',
   'orcaCreationSource',
   'orcaCreationWorkspaceLayout',
+  'createdBranch',
   'automationProvenance',
   'cliProvenance',
   'orchestrationProvenance',

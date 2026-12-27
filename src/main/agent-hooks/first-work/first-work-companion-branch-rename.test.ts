@@ -92,6 +92,7 @@ async function createTaskFolder(
     getCurrentDisplayName: () => undefined,
     canRenameOrcaCreatedBranch: () => true,
     setDisplayName: () => {},
+    renameCreatedBranch: () => {},
     setRenameError: () => {},
     resolveWorktreeIdForTab: () => undefined,
     onRenamed: (repoId) => notifiedRepoIds.push(repoId),

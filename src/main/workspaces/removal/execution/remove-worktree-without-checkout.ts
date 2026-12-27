@@ -13,6 +13,7 @@ import { removeStaleLocalWorktreeRegistration } from '../local-worktree-removal-
 import { verifyStaleRemoval } from '../registered-local-worktree-preflight'
 import { clearFailedWorktreeRemovalRecord } from '../worktree-removal-table'
 import { cleanupUnusedWorktreePushTargetRemote } from '../../../git/remotes/worktree-push-target-reconciliation'
+import { removeUnusedCreatedBranch } from '../unused-created-branch-removal'
 import { notifyWorktreesChanged } from '../../catalog/worktree-change-notifications'
 import { invalidateAuthorizedRootsCache } from '../../authorized-roots/registered-worktree-roots-cache'
 import type { RemoveWorktreeArgs, WorktreeRemovalContext } from './worktree-removal-request'
@@ -91,6 +92,13 @@ export async function removeWorktreeWithoutCheckout({
   if (args.requireMissingCheckout) {
     await stopSessions()
   }
+  await removeUnusedCreatedBranch({
+    repoPath: repo.path,
+    worktree: registeredWorktree,
+    createdBranch: removedMeta?.createdBranch,
+    deleteBranch,
+    gitOptions: localWorktreeGitOptions
+  })
   await cleanupUnusedWorktreePushTargetRemote(
     repo.path,
     args.worktreeId,

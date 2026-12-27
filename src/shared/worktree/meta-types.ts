@@ -102,6 +102,8 @@ export type WorktreeMeta = {
   baseRef?: string
   /** True when Orca checked out a pre-existing local branch that delete must not prune. */
   preserveBranchOnDelete?: boolean
+  /** Branch Orca created with the workspace; delete removes it when unused, even after a switch away. */
+  createdBranch?: string
   /** The user switched to or created the current branch in Orca, so first-work naming must not rename it. */
   branchNameIsUserChosen?: boolean
   /** See {@link Worktree.pushTarget}. Persisted so refreshed worktree lists keep the target. */

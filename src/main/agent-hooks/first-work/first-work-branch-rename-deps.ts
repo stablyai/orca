@@ -22,6 +22,8 @@ export type FirstWorkBranchRenameDeps = FirstWorkAttemptDeps &
     /** Require Orca creation provenance before renaming a branch. */
     canRenameOrcaCreatedBranch: (worktreeId: string) => boolean
     setDisplayName: (worktreeId: string, displayName: string) => void
+    /** Keeps the recorded creation branch on the renamed ref. */
+    renameCreatedBranch: (worktreeId: string, from: string, to: string) => void
     /** Multi-repo Task Folder checkouts; companions on the generated branch follow its rename. */
     getTaskFolder: (worktreeId: string) => FirstWorkTaskFolder | undefined
     setTaskFolderMembers: (worktreeId: string, members: TaskFolderMemberCheckout[]) => void

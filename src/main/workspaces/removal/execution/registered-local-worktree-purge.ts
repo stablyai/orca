@@ -33,7 +33,7 @@ export async function purgeRemovedLocalWorktree(input: {
   canonicalWorktreePath: string
   removalHostId: ExecutionHostId
   deleteBranch: boolean
-  cleanupPushTarget: () => Promise<void>
+  cleanupGitLeftovers: () => Promise<void>
   withStageSpans: boolean
 }): Promise<void> {
   const { context, args, repoId, canonicalWorktreePath, removalHostId, deleteBranch } = input
@@ -43,7 +43,7 @@ export async function purgeRemovedLocalWorktree(input: {
     deleteBranch,
     hostId: removalHostId
   })
-  await input.cleanupPushTarget()
+  await input.cleanupGitLeftovers()
   context.runtime.clearOptimisticReconcileToken(args.worktreeId)
   const purgeMetadata = () =>
     removeDeletedCheckoutMetadataAndTransientState(
