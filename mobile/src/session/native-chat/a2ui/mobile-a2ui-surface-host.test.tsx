@@ -9,6 +9,7 @@ import { getMobileA2uiEngine, releaseMobileA2uiSession } from './mobile-a2ui-eng
 import { isMobileA2uiLanguage } from './mobile-a2ui-language'
 import { mobileA2uiEnvelopeShim } from './mobile-a2ui-envelope-shim'
 import { MobileNativeChatA2uiContext } from './mobile-native-chat-a2ui-context'
+import { MobileNativeChatMessageOrderContext } from '../transcript/mobile-native-chat-message-order'
 import { MobileNativeChatMarkdownRowKeyContext } from '../transcript/viewport/mobile-native-chat-disclosure-store'
 
 const getImageSize = vi.hoisted(() => vi.fn())
@@ -161,22 +162,31 @@ type Gate = { sessionId: string; sendAction?: (line: string) => void }
 
 const mounted: ReactTestRenderer[] = []
 
-function chatTree(content: string, gate: Gate | null, rowKey?: string): ReactTestRenderer {
+function chatTree(
+  content: string,
+  gate: Gate | null,
+  rowKey?: string,
+  order?: number
+): ReactTestRenderer {
   let renderer: ReactTestRenderer | null = null
   act(() => {
     renderer = create(
       createElement(
-        MobileNativeChatMarkdownRowKeyContext.Provider,
-        { value: rowKey },
+        MobileNativeChatMessageOrderContext.Provider,
+        { value: order },
         createElement(
-          MobileNativeChatA2uiContext.Provider,
-          {
-            value:
-              gate === null
-                ? null
-                : { sessionId: gate.sessionId, sendAction: gate.sendAction ?? (() => {}) }
-          },
-          createElement(MobileMarkdown, { content })
+          MobileNativeChatMarkdownRowKeyContext.Provider,
+          { value: rowKey },
+          createElement(
+            MobileNativeChatA2uiContext.Provider,
+            {
+              value:
+                gate === null
+                  ? null
+                  : { sessionId: gate.sessionId, sendAction: gate.sendAction ?? (() => {}) }
+            },
+            createElement(MobileMarkdown, { content })
+          )
         )
       )
     )
@@ -241,6 +251,26 @@ describe('mobile a2ui surface host', () => {
     expect(rendersText(created, '2 items ready')).toBe(true)
     chatTree(UPDATE_SOURCE, gate)
     expect(rendersText(created, 'Order shipped — on its way')).toBe(true)
+  })
+
+  it('replays updates in transcript order when the rows mount out of sequence', () => {
+    const gate: Gate = { sessionId: 'mobile-order-session' }
+    const statusUpdate = (text: string): string =>
+      fence(
+        JSON.stringify({
+          version: '1.0',
+          updateComponents: {
+            surfaceId: 'order_summary',
+            components: [{ id: 'headline', component: 'Text', text }]
+          }
+        })
+      )
+    // Row B mounts first; in the transcript A precedes B, so B is the update that must win.
+    chatTree(statusUpdate('updated B'), gate, 'msg-b:text:0', 2)
+    chatTree(statusUpdate('updated A'), gate, 'msg-a:text:0', 1)
+    const created = chatTree(CREATE_SOURCE, gate, 'msg-c:text:0', 0)
+    expect(rendersText(created, 'updated B')).toBe(true)
+    expect(rendersText(created, 'updated A')).toBe(false)
   })
 
   it('feeds a later turn whose fence body matches an earlier turn\u2019s', () => {

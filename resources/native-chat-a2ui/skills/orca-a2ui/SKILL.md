@@ -95,6 +95,9 @@ draw, compose atoms.
 - Atoms fields take data-model bindings like basic fields: `{"@path": "/x"}`.
 - An atoms component takes `action: {"event": {...}}` like a Button does; the click comes back
   the same way, and `updateComponents` on a later turn redraws it.
+- **Client reach:** the desktop client draws atoms with the catalog's renderer. The mobile client
+  carries the basic catalog only, and a fence carrying atoms shows as code there. Compose atoms
+  when the visual earns it; keep basics-only when the surface must also draw on a phone.
 
 ```a2ui
 {

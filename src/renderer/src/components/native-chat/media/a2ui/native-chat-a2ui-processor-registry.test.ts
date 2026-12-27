@@ -9,6 +9,7 @@ import {
   releaseA2uiSession,
   setA2uiActionSender
 } from './native-chat-a2ui-processor-registry'
+import { recordA2uiAtomFence, registerA2uiAtomFrame } from './native-chat-a2ui-atom-surfaces'
 
 const BASIC_CATALOG = 'https://a2ui.org/specification/v1_0/catalogs/basic/catalog.json'
 
@@ -117,5 +118,43 @@ describe('a2ui processor registry release', () => {
     expect(processor.getSurfaces().get('order_summary')?.dataModel.get('/')).toEqual({
       orderId: 'ORD-B'
     })
+  })
+})
+
+describe('a2ui atom surface log', () => {
+  it('drops an absent-surface delete instead of buffering it for a later create', () => {
+    // The update waits held; the delete of the absent surface kills it, and the delete itself
+    // must not ride the create's replay and wipe the fresh surface.
+    recordA2uiAtomFence('absent-delete-session', [UPDATE_DATA_MODEL], 1)
+    recordA2uiAtomFence('absent-delete-session', [DELETE_SURFACE], 2)
+    recordA2uiAtomFence('absent-delete-session', [CREATE], 0)
+
+    const handle = { feed: vi.fn(), post: vi.fn() }
+    registerA2uiAtomFrame('absent-delete-session', 'order_summary', handle)
+    expect(handle.feed.mock.calls.map(([messages]) => messages)).toEqual([[CREATE]])
+    expect(handle.post).not.toHaveBeenCalled()
+  })
+
+  it('replays the ordered log to a live frame when an earlier row appends late', () => {
+    const handle = { feed: vi.fn(), post: vi.fn() }
+    registerA2uiAtomFrame('live-order-session', 'order_summary', handle)
+    recordA2uiAtomFence('live-order-session', [CREATE], 0)
+    // The frame posts the delta and, as the log's waiter, takes the full feed too.
+    expect(handle.post).toHaveBeenCalledTimes(1)
+    expect(handle.feed.mock.calls.map(([messages]) => messages)).toEqual([[CREATE]])
+
+    // B appends live (the frame posts the delta); A's row mounts later at an earlier order.
+    recordA2uiAtomFence('live-order-session', [updateDataModelWith('ORD-B')], 2)
+    expect(handle.post).toHaveBeenCalledTimes(2)
+    recordA2uiAtomFence('live-order-session', [updateDataModelWith('ORD-A')], 1)
+
+    // The append precedes what the frame applied: the whole ordered log replays, B last.
+    expect(handle.post).toHaveBeenCalledTimes(2)
+    expect(handle.feed).toHaveBeenCalledTimes(2)
+    expect(handle.feed.mock.calls[1]![0]).toEqual([
+      CREATE,
+      updateDataModelWith('ORD-A'),
+      updateDataModelWith('ORD-B')
+    ])
   })
 })

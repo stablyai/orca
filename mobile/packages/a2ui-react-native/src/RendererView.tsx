@@ -70,25 +70,16 @@ export function A2UIRendererView({
     if (last !== null && last.engine === activeEngine && last.hash === envelopeHash) return;
     lastAppliedRef.current = { engine: activeEngine, hash: envelopeHash };
 
-    if (surfaceId) {
-      // One surface selected: its own group, so a create of another surface in the batch cannot
-      // spend the shared exists flag and drop this surface's create.
-      var group = groupEnvelopesBySurface(envelopes).get(surfaceId) || [];
-      var nextGroup = keepCreatesAfterDelete(activeEngine, surfaceId, group);
-      if (nextGroup.length) {
-        activeEngine.applyEnvelopes(nextGroup);
-      }
-      return;
-    }
-
-    const grouped = groupEnvelopesBySurface(envelopes);
-    for (const [groupSurfaceId, group] of grouped) {
+    // Every group applies, whatever surfaceId selects: a create of another surface cannot spend
+    // this group's exists flag, and a selection switch must not strand an unapplied group
+    // behind the hash skip. surfaceId picks what renders, not what lands.
+    for (const [groupSurfaceId, group] of groupEnvelopesBySurface(envelopes)) {
       const nextGroup = keepCreatesAfterDelete(activeEngine, groupSurfaceId, group);
       if (nextGroup.length) {
         activeEngine.applyEnvelopes(nextGroup);
       }
     }
-  }, [activeEngine, envelopes, surfaceId]);
+  }, [activeEngine, envelopes]);
 
   return (
     <A2UIEngineProvider engine={activeEngine}>

@@ -33,6 +33,8 @@ type SurfaceLog = {
   frames: Set<A2uiAtomFrameHandle>
   /** Frames that registered against an empty log; the next append feeds them. */
   waiters: Set<A2uiAtomFrameHandle>
+  /** The highest transcript order the frames applied; an append below it replays the whole log. */
+  deliveredOrder: number
 }
 
 const sessions = new Map<string, Map<string, SurfaceLog>>()
@@ -74,7 +76,12 @@ function feedOrder(entries: Entry[]): A2uiWireMessage[] {
 function ensureLog(session: Map<string, SurfaceLog>, surfaceId: string): SurfaceLog {
   let log = session.get(surfaceId)
   if (log === undefined) {
-    log = { entries: [], frames: new Set(), waiters: new Set() }
+    log = {
+      entries: [],
+      frames: new Set(),
+      waiters: new Set(),
+      deliveredOrder: Number.NEGATIVE_INFINITY
+    }
     session.set(surfaceId, log)
   }
   return log
@@ -191,6 +198,10 @@ export function recordA2uiAtomFence(
     if (session.has(surfaceId) || extension) {
       ensureLog(session, surfaceId).entries.push(entry)
       push(entry)
+    } else if ('deleteSurface' in message) {
+      // A delete of an absent surface is a no-op: the held updates for it die with it, and the
+      // delete itself must not ride a later create's replay and wipe the fresh surface.
+      heldData.get(sessionId)?.delete(surfaceId)
     } else {
       let held = heldData.get(sessionId)
       if (held === undefined) {
@@ -210,9 +221,26 @@ export function recordA2uiAtomFence(
     if (log === undefined) {
       continue
     }
-    const forwarded = added.map((held) => held.message)
-    for (const frame of log.frames) {
-      frame.post(toolResult(forwarded))
+    // An append that precedes what the frames already applied would land its older value last —
+    // the whole ordered log replays instead, the feed a register gets.
+    const ahead = added.some(
+      (entry) => entry.order !== undefined && entry.order < log.deliveredOrder
+    )
+    if (ahead) {
+      const replay = feedOrder(log.entries)
+      for (const frame of log.frames) {
+        frame.feed(replay)
+      }
+    } else {
+      const forwarded = added.map((held) => held.message)
+      for (const frame of log.frames) {
+        frame.post(toolResult(forwarded))
+      }
+    }
+    for (const entry of log.entries) {
+      if (entry.order !== undefined && entry.order > log.deliveredOrder) {
+        log.deliveredOrder = entry.order
+      }
     }
     for (const waiter of log.waiters) {
       log.waiters.delete(waiter)

@@ -21,7 +21,6 @@ import type {
 import type { NativeChatMessage } from '../../../../../../src/shared/native-chat/native-chat-types'
 import type { MobileNativeChatRowKeys } from '../projection/mobile-native-chat-row-keys'
 import { MobileNativeChatPageScroll } from './MobileNativeChatPageScroll'
-import { publishMobileA2uiTranscriptOrder } from '../../a2ui/mobile-a2ui-transcript-order'
 import {
   mobileNativeChatRowBoxProps,
   type MobileNativeChatScrollNode
@@ -145,9 +144,6 @@ export function MobileNativeChatPageList({
     [heldRows, liveRows, rowKeys.keyOf, runs]
   )
   const keys = useMemo(() => rows.map(rowKeys.keyOf), [rows, rowKeys.keyOf])
-  useEffect(() => {
-    publishMobileA2uiTranscriptOrder(keys)
-  }, [keys])
   const indexOf = useMemo(() => {
     const index = new Map<string, number>()
     keys.forEach((key, at) => index.set(key, at))

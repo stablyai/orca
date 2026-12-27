@@ -60,14 +60,21 @@ export function messageHasA2uiExtensionComponent(message: A2uiWireMessage): bool
   return componentsOf(message).some(isA2uiExtensionComponent)
 }
 
-/** Every surface this fence's create messages name with at least one atoms component. */
+/** Every surface this fence's creates or updates name with at least one atoms component: a
+ *  create can start with basics and an updateComponents can add atoms later in the same fence. */
 export function a2uiExtensionSurfaceIds(messages: readonly A2uiWireMessage[]): Set<string> {
   const ids = new Set<string>()
   for (const message of messages) {
-    if (!('createSurface' in message) || !isRecord(message.createSurface)) {
+    const operation =
+      'createSurface' in message
+        ? message.createSurface
+        : 'updateComponents' in message
+          ? message.updateComponents
+          : undefined
+    if (!isRecord(operation)) {
       continue
     }
-    const { surfaceId, components } = message.createSurface
+    const { surfaceId, components } = operation
     if (
       typeof surfaceId === 'string' &&
       Array.isArray(components) &&

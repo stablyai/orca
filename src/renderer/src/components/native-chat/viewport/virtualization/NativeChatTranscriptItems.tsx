@@ -112,7 +112,13 @@ export function NativeChatTranscriptItems({
                           style={{ height: Math.max(0, item.start - previous.end) }}
                         />
                       )}
-                      <NativeChatMessageOrderContext.Provider value={item.index}>
+                      <NativeChatMessageOrderContext.Provider
+                        value={
+                          slot.kind === 'message'
+                            ? (slot.message.timestamp ?? undefined)
+                            : undefined
+                        }
+                      >
                         {/* A leaving row's negative top margin passes through to close the gap before it. */}
                         <div
                           data-index={item.index}

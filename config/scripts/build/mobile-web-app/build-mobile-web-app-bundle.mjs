@@ -58,6 +58,7 @@ import {
   isScriptOutput,
   sharedModulesToMerge
 } from './mobile-web-app-chunk-grouping.mjs'
+import { compileTailwind } from '../../static-analysis/renderer-styles/check-has-restyle-scope.mjs'
 
 const projectDir = fileURLToPath(new URL('../../../..', import.meta.url))
 const mobileDir = join(projectDir, 'mobile')
@@ -601,6 +602,16 @@ export function resolveMobileWebPageRoutes(routeKeys, declared = MOBILE_WEB_PAGE
   }))
 }
 
+// The compiled sheet for the page's stylesheet link: Tailwind's build of the catalog's global.css,
+// scanned over the mobile tree the way Metro's uniwind config compiles it for the native root.
+async function compileMobileWebCatalogStyles() {
+  const entry = join(mobileDir, 'src', 'global.css')
+  return compileTailwind(await readFile(entry, 'utf8'), {
+    base: dirname(entry),
+    scanBase: mobileDir
+  })
+}
+
 // Alternate appDir needs matching pageRoutes because real declarations name only the production tree.
 export async function buildMobileWebAppBundle({
   appDir,
@@ -614,19 +625,25 @@ export async function buildMobileWebAppBundle({
     protocolWindow,
     // scriptFacts: entryStaticBytes, entryStaticAssets, chunkCount and routeChunks, returned as they are.
     { script, sourceMaps, chunks, images, catalogChunks, routeKeys, catalogKeep, ...scriptFacts },
-    scrollbarStyle
+    scrollbarStyle,
+    catalogStyles
   ] = await Promise.all([
     readDesktopVersion(),
     readProtocolWindow(),
     bundleMobileWebApp({ appDir }),
-    readMobileWebScrollbarStyle(projectDir)
+    readMobileWebScrollbarStyle(projectDir),
+    compileMobileWebCatalogStyles()
   ])
   const catalogs = await readLocaleCatalogs(localeCatalogDir, catalogKeep)
   // Names already hash final bytes, so hashedAsset must reproduce them.
   const scriptAsset = hashedAsset(script, 'js')
+  // Rolldown carries no CSS loader: the catalog's className styling and theme tokens compile
+  // beside the bundle and the page links them, where Metro's uniwind config feeds the native root.
+  const cssAsset = hashedAsset(Buffer.from(catalogStyles, 'utf8'), 'css')
   const catalogChunkSet = new Set(catalogChunks)
   const written = [
     scriptAsset,
+    cssAsset,
     ...[...chunks, ...images].map((output) => ({
       ...hashedAsset(output.bytes, extname(output.name).slice(1)),
       // Shells that read catalogs from the host skip these; older shells download them as before.
@@ -641,6 +658,7 @@ export async function buildMobileWebAppBundle({
     '<meta name="viewport" content="width=device-width, initial-scale=1" />\n' +
     // Empty favicon prevents repeated unmanifested /favicon.ico requests/403s; WebView needs no tab icon asset.
     '<link rel="icon" href="data:," />\n' +
+    `<link rel="stylesheet" href="/${cssAsset.path}" />\n` +
     `<title>Orca</title>\n${MOBILE_WEB_APP_ROOT_RESET}\n${MOBILE_WEB_APP_NATIVE_PARITY_STYLE}\n<style id="orca-scrollbars">${scrollbarStyle}</style>\n</head>\n<body>\n<div id="root"></div>\n` +
     `<script type="module" src="/${scriptAsset.path}"></script>\n</body>\n</html>\n`
   const indexBytes = Buffer.from(html, 'utf8')

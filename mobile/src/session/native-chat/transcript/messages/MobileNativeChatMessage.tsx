@@ -44,6 +44,7 @@ import {
 import { MobileNativeChatAgentMessageCard } from '../agent-messages/MobileNativeChatAgentMessageCard'
 import { mobileAutomationRow } from '../MobileAutomationSavedRow'
 import { MobileNativeChatVisualContext } from '../../visual/mobile-native-chat-visual-context'
+import { MobileNativeChatMessageOrderContext } from '../mobile-native-chat-message-order'
 import { useMobileNativeChatFullMessage } from '../message-content/MobileNativeChatFullContent'
 import { useMobileTranslation } from '../../../../i18n/use-mobile-translation'
 import { MobileNativeChatAnswerProse } from '../message-content/MobileNativeChatAnswerProse'
@@ -254,7 +255,7 @@ function MobileNativeChatMessageImpl({
   // Paced prose calls this from its own renders too, so the key must not depend on earlier calls.
   const proseRow = (block: Chat.NativeChatBlock, key: number, text: string, revealing = false) => {
     const textKey = `${message.id}:text:${key}`
-    return Chat.isSubagentGroupBlock(block) ? (
+    const row = Chat.isSubagentGroupBlock(block) ? (
       <MobileNativeChatSubagentGroup
         key={`subagent-group:${block.groupId}`}
         block={block}
@@ -288,6 +289,13 @@ function MobileNativeChatMessageImpl({
           revealing={revealing}
         />
       </View>
+    )
+    // The message's timestamp is the transcript order the a2ui queues replay in: stable across
+    // the history prepends that shift every row index.
+    return (
+      <MobileNativeChatMessageOrderContext.Provider value={message.timestamp ?? undefined}>
+        {row}
+      </MobileNativeChatMessageOrderContext.Provider>
     )
   }
   const proseRows = (blocks: Chat.NativeChatBlock[]) =>

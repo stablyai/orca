@@ -42,10 +42,13 @@ export function useExtensions(
     'settings',
     (settings) => settings?.nativeChatA2uiSurfaces === true
   )
+  // Ownership selects the gate: a local session renders under the client's switch; an
+  // environment-owned session renders under the host's own gate — the switch that stored it
+  // writes there, and a local true must not override the host's explicit false.
   const a2uiExtension = useNativeChatA2uiMarkdownExtension(
     messageId,
     renderCodeBlock,
-    localEnabled || remoteEnabled === true
+    environmentId === null ? localEnabled : remoteEnabled === true
   )
   return { visualExtension, a2uiExtension }
 }

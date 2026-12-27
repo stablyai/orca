@@ -149,6 +149,78 @@ const ATOMS_SOURCE = [
   '```'
 ].join('\n')
 
+// The chat-following theme — no theme= parameter — so the frame tracks the chat's scheme and a
+// theme switch repaints it. A basic Button gives the frame's actions a click target; the second
+// message lands on the live surface through the session log.
+const CHAT_THEME_SURFACE = {
+  version: '1.0',
+  createSurface: {
+    surfaceId: 'deploy_status_77',
+    catalogId: BASIC_CATALOG,
+    components: [
+      {
+        id: 'root',
+        component: 'Column',
+        children: ['headline', 'stats', 'chart', 'confirm_btn', 'note']
+      },
+      { id: 'headline', component: 'heading', '@catalogId': ATOMS_CATALOG, text: 'Deploy status' },
+      { id: 'stats', component: 'Row', children: ['deploys', 'uptime'] },
+      {
+        id: 'deploys',
+        component: 'stat_card',
+        '@catalogId': ATOMS_CATALOG,
+        value: { '@path': '/deploys' },
+        label: 'Deploys today',
+        delta: '+12%',
+        is_up: true
+      },
+      {
+        id: 'uptime',
+        component: 'stat_card',
+        '@catalogId': ATOMS_CATALOG,
+        value: '99.98%',
+        label: 'Uptime'
+      },
+      {
+        id: 'chart',
+        component: 'progress_bar',
+        '@catalogId': ATOMS_CATALOG,
+        value: 75,
+        label: 'Rollout',
+        show_percent: true
+      },
+      {
+        id: 'confirm_btn',
+        component: 'Button',
+        child: 'confirm_label',
+        action: { event: { name: 'confirm_deploy', context: { surface: 'deploy_status_77' } } }
+      },
+      { id: 'confirm_label', component: 'Text', text: 'Confirm deploy' },
+      { id: 'note', component: 'Text', text: 'Basic Button and Text beside atoms components.' }
+    ],
+    dataModel: { deploys: '34' }
+  }
+}
+
+const CHAT_THEME_SOURCE = [
+  'The chat-following theme variant:',
+  '',
+  '```a2ui',
+  JSON.stringify(CHAT_THEME_SURFACE),
+  '```'
+].join('\n')
+
+const ATOMS_UPDATE_SOURCE = [
+  'A later turn moves the bound stat:',
+  '',
+  '```a2ui',
+  JSON.stringify({
+    version: '1.0',
+    updateDataModel: { surfaceId: 'deploy_status_77', path: '/deploys', value: '41' }
+  }),
+  '```'
+].join('\n')
+
 function FixtureRow({ children }: { children: ReactNode }): React.JSX.Element {
   return (
     <NativeChatVisualOwnerContext.Provider value={OWNER}>
@@ -240,4 +312,16 @@ export const atoms = defineFixture({
   setup: enableA2uiSurfaces,
   interact: waitForAtomFrame,
   render: () => <FixtureRow>{message(ATOMS_SOURCE, 'msg-atoms')}</FixtureRow>
+})
+
+export const atomsChatTheme = defineFixture({
+  width: 640,
+  setup: enableA2uiSurfaces,
+  interact: waitForAtomFrame,
+  render: () => (
+    <FixtureRow>
+      {message(CHAT_THEME_SOURCE, 'msg-atoms-chat-theme')}
+      {message(ATOMS_UPDATE_SOURCE, 'msg-atoms-chat-theme-update')}
+    </FixtureRow>
+  )
 })

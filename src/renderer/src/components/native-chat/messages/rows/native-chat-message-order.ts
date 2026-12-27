@@ -1,7 +1,9 @@
 import { createContext } from 'react'
 
 /**
- * The row's index in the transcript. Virtualization and stream completion mount rows out of
- * sequence, and the a2ui pending-update queues replay in transcript order, not mount order.
+ * The row message's timestamp: the transcript order the a2ui queues replay in. A slot index
+ * describes one revision of the slot array — history loading prepends and every retained index
+ * shifts under it — while a message's timestamp is stable for the message's life. Equal or
+ * missing ranks tie into mount order.
  */
 export const NativeChatMessageOrderContext = createContext<number | undefined>(undefined)

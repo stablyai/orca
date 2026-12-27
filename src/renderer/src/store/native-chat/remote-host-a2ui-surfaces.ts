@@ -20,8 +20,12 @@ const defaultReader: Reader = async (environmentId) => {
 }
 
 const values = new Map<string, boolean>()
+// Environments a client asked about: the reconnect refresh re-reads them even when the first
+// read failed and left no cached value behind.
+const watched = new Set<string>()
 const listeners = new Set<() => void>()
 let version = 0
+const READ_ATTEMPTS = 3
 
 const notify = (): void => {
   version += 1
@@ -50,11 +54,23 @@ export async function readHostA2uiSurfaces(
   environmentId: string,
   reader: Reader = defaultReader
 ): Promise<void> {
-  try {
-    const settings = await reader(environmentId)
-    values.set(environmentId, settings?.nativeChatA2uiSurfaces === true)
-    notify()
-  } catch {
-    // An unreachable host keeps the last known value; the gate falls back to the local switch.
+  watched.add(environmentId)
+  for (let attempt = 0; attempt < READ_ATTEMPTS; attempt += 1) {
+    try {
+      const settings = await reader(environmentId)
+      values.set(environmentId, settings?.nativeChatA2uiSurfaces === true)
+      notify()
+      return
+    } catch {
+      // An unreachable host keeps the last known value; the bounded retries cover a transient
+      // rejection, and the reconnect refresh covers a settingsChanged lost to a connection gap.
+    }
+  }
+}
+
+/** Re-reads the gates a client watches: the settingsChanged of a connection gap never queues. */
+export async function refreshHostA2uiSurfaces(environmentId: string): Promise<void> {
+  if (watched.has(environmentId)) {
+    await readHostA2uiSurfaces(environmentId)
   }
 }

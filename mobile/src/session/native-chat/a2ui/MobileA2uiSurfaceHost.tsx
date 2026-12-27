@@ -11,7 +11,6 @@ import { parseA2uiFenceSource } from '../../../../../src/shared/native-chat/a2ui
 import type { A2uiWireMessage } from '../../../../../src/shared/native-chat/a2ui/native-chat-a2ui-schemas'
 import { a2uiExtensionSurfaceIds } from '../../../../../src/shared/native-chat/a2ui/native-chat-a2ui-atoms'
 import { mobileA2uiEnvelopeShim } from './mobile-a2ui-envelope-shim'
-import { mobileA2uiTranscriptOrder } from './mobile-a2ui-transcript-order'
 import {
   claimFedSource,
   feedMobileA2uiEnvelopes,
@@ -19,6 +18,7 @@ import {
   replayPendingMobileA2uiEnvelopes
 } from './mobile-a2ui-engine-registry'
 import { MobileNativeChatA2uiContext } from './mobile-native-chat-a2ui-context'
+import { MobileNativeChatMessageOrderContext } from '../transcript/mobile-native-chat-message-order'
 import { MobileNativeChatMarkdownRowKeyContext } from '../transcript/viewport/mobile-native-chat-disclosure-store'
 
 /** The fence body's surfaces behind the session's live engine; no provider or a malformed body falls back to code. */
@@ -79,6 +79,8 @@ function MobileA2uiSurfaceEngine({
   // The transcript row the fence draws in: identical fences in different turns claim different
   // keys, while a remount of the same row still deduplicates (the desktop's messageId mirror).
   const rowKey = useContext(MobileNativeChatMarkdownRowKeyContext)
+  // The row's stable transcript order, so updates that mount out of sequence replay in sequence.
+  const order = useContext(MobileNativeChatMessageOrderContext)
   const engine = getMobileA2uiEngine(sessionId, onAction)
   const snapshot = useSyncExternalStore(engine.subscribe, engine.getSnapshot)
   const envelopes = useMemo(() => messages.flatMap(mobileA2uiEnvelopeShim), [messages])
@@ -101,9 +103,9 @@ function MobileA2uiSurfaceEngine({
     // Synchronous: basic-catalog messages need no RPC, and the feed's emit is what lands the
     // surface. The registry queues updates whose create fence is still out of view.
     if (claimFedSource(`${sessionId}|${rowKey ?? ''}|${occurrence}|${source}`)) {
-      feedMobileA2uiEnvelopes(sessionId, envelopes, mobileA2uiTranscriptOrder(rowKey))
+      feedMobileA2uiEnvelopes(sessionId, envelopes, order)
     }
-  }, [engine, envelopes, occurrence, rowKey, sessionId, source])
+  }, [engine, envelopes, occurrence, order, rowKey, sessionId, source])
 
   // A queued update lands when its surface appears: the create's emit changes the snapshot.
   useEffect(() => {
