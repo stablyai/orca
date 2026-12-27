@@ -21,6 +21,7 @@ export type TabLeadingIconSpec =
       showUnreadActivity: boolean
       progress?: number
       identity?: React.ReactNode
+      hideIdentity?: boolean
     }
   | {
       kind: 'browser'
@@ -63,7 +64,7 @@ export function TabLeadingIcon({
 }: {
   spec: TabLeadingIconSpec
   isActive: boolean
-}): React.JSX.Element {
+}): React.JSX.Element | null {
   if (spec.kind === 'terminal') {
     return (
       <TerminalTabLeadingIcon
@@ -74,6 +75,7 @@ export function TabLeadingIcon({
         isActive={isActive}
         progress={spec.progress}
         identity={spec.identity}
+        hideIdentity={spec.hideIdentity}
       />
     )
   }
