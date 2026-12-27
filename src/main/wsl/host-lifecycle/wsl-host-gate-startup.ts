@@ -2,6 +2,7 @@ import { readWslHostDeployments } from '../../../shared/remote-runtime/host-stor
 import { isWslHostsInternalGateOpen } from '../../../shared/remote-runtime/wsl-hosts/wsl-host-internal-gate'
 import {
   wslHostsPolicyAutoMove,
+  wslHostsPolicyAllowsBridgeOffline,
   wslHostsPolicyDecidesAutoMove,
   wslHostsPolicyMovedProjects,
   wslHostsPolicyState,
@@ -17,6 +18,7 @@ import {
 import { noteWslMoveAutoMoveAtLaunch, noteWslMoveAutoMoveLive } from './wsl-move-auto-move-policy'
 import { wslMoveAutoMoveQaOverride } from './wsl-move-auto-move-qa-override'
 import { noteWslBridgeOfflineAtLaunch } from './wsl-bridge-offline-rollout'
+import { wslBridgeOfflineQaOverride } from './wsl-bridge-offline-qa-override'
 import { noteWslMovedRowPurgeAtLaunch } from './wsl-moved-row-purge-rollout'
 
 /** A version a release carries: one with a channel, never a dev placeholder such as 0.0.0-dev. */
@@ -55,19 +57,25 @@ export async function configureWslHostsGateFromDisk(
   let autoMove: ReturnType<typeof wslHostsPolicyAutoMove> = false
   let fromCode = false
   let blocked = false
+  let bridgeOffline = false
   try {
     const policy = readPolicy()
     blocked = wslHostsPolicyState(policy) === 'block'
     const decides = wslHostsPolicyDecidesAutoMove(policy)
     autoMove = gateOpen && (decides || codeRollout) && wslHostsPolicyAutoMove(policy)
     fromCode = gateOpen && codeRollout && !decides
+    bridgeOffline = gateOpen && wslHostsPolicyAllowsBridgeOffline(policy)
   } catch {
     // Defensive only: readCachedWslHostsPolicy reads a missing, unreadable or malformed cache as
     // no policy, so the code's rollout applies to it; nothing here is expected to throw.
   }
   noteWslMoveAutoMoveAtLaunch(autoMove, fromCode)
-  // Unconditional: a closed gate, a block or a dev build still leaves the bridge offline.
-  noteWslBridgeOfflineAtLaunch()
+  // The bridge's end state, which can only turn off mid-run: the install's answer waits for the
+  // store (see wsl-bridge-offline-rollout). A prerelease QA override stands in for it, but, as Stage 2's QA,
+  // never past a closed gate or a block: a block is the fast way to bring the bridge back.
+  const qaOffline =
+    gateOpen && !blocked ? wslBridgeOfflineQaOverride(process.env, appVersion) : null
+  noteWslBridgeOfflineAtLaunch(qaOffline === null ? { allowed: bridgeOffline } : { qa: qaOffline })
   // Released builds only, as Stage 2's code rollout; a block or a closed gate keeps every row.
   noteWslMovedRowPurgeAtLaunch(
     gateOpen && !blocked && codeRollout ? WSL_MOVED_ROW_PURGE_DEFAULT_ROLLOUT_PERCENT : 0

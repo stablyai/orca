@@ -2867,6 +2867,7 @@
           "wslFilesystemBoundaryDescription": "이 프로젝트의 Git은 WSL 파일 시스템 브리지를 통해 Windows 드라이브에 연결되는 {{distro}}에서 실행됩니다. git은 {{distro}}에 저장된 복사본에 비해 약 20배 느릴 것으로 예상됩니다.",
           "wslMappedDriveBoundaryTitle": "{{name}}은(는) 드라이브 문자를 통해 열린 {{distro}} 자체 파일입니다",
           "wslMappedDriveBoundaryDescription": "{{drive}}는 네트워크 공유를 통해 {{distro}}에 매핑됩니다. 이 프로젝트의 Git은 {{gitDistro}}에서 /mnt/{{letter}}를 통해 실행되므로 느리며, 해당 드라이브가 거기에 마운트되어 있지 않으면 실패합니다.",
+          "wslMappedDriveBoundaryNoHost": "Git을 자체 경로에서 실행하려면 대신 \\\\wsl.localhost\\{{distro}}에서 추가하세요.",
           "moveProjectFailed": "프로젝트를 이동할 수 없습니다",
           "moveToGroupOtherHost": "프로젝트를 그룹으로 이동할 수 없습니다",
           "moveToGroupOtherHostDesc": "이 프로젝트가 실행되는 컴퓨터에 이 그룹이 없습니다. 프로젝트는 같은 컴퓨터에 저장된 그룹에만 추가할 수 있습니다.",
@@ -8873,7 +8874,8 @@
         "useAddRepoLocalFolderFlow": {
           "7ab10e4974": "원격 호스트에서 프로젝트를 추가하려면 호스트 경로를 사용하세요.",
           "skippedBatchFolders": "일부 폴더를 건너뛰었습니다",
-          "skippedBatchFoldersDescription": "건너뛴 폴더를 검토하거나 확인하려면 개별적으로 추가하세요."
+          "skippedBatchFoldersDescription": "건너뛴 폴더를 검토하거나 확인하려면 개별적으로 추가하세요.",
+          "stoppedByHostChange": "다른 호스트를 선택하여 “{{folder}}”이(가) 추가되지 않았습니다."
         },
         "useAddRepoNestedImportFlow": {
           "680cac2c82": "{{value0}} 실패",
@@ -30116,6 +30118,7 @@
     "leaveDefault": "WSL은 다시 선택할 수 없습니다. 대신 각 프로젝트를 WSL 호스트에 추가할 수 있습니다. 기본값을 사용하는 프로젝트도 WSL에서 제외됩니다."
   },
   "wslDriveUnc": {
+    "opensThroughWsl": "당분간 Orca가 이 프로젝트를 다시 WSL을 통해 엽니다.",
     "chatsBusy": "이 프로젝트의 일부 채팅이 작업 중입니다. 끝날 때까지 기다리거나 중지한 다음 다시 시도하세요.",
     "label": "위치",
     "description": "Orca가 이 프로젝트를 WSL을 통해 엽니다. 대신 {{drivePath}}에서 여세요. Git이 Windows에서 실행되어 훨씬 빠르고, 터미널과 에이전트는 {{distro}}에 그대로 남습니다.",
@@ -30836,6 +30839,7 @@
     },
     "offline": {
       "addOnHost": "{{distro}} 호스트에 추가…",
+      "workspaceRestart": "WSL 호스트가 꺼져 있습니다. Orca를 다시 시작하면 이 워크스페이스를 Windows에서 다시 열 수 있습니다. 파일은 그대로 남아 있습니다.",
       "workspaceFinishRemoval": "{{distro}} 호스트 제거를 완료하지 못했습니다. WSL 호스트 설정에서 다시 제거하면 이 폴더를 그 호스트에 추가할 수 있습니다. 탭과 채팅은 이 항목에 남습니다.",
       "workspaceAddOnHost": "이 폴더를 {{distro}} 호스트에 추가할 수도 있습니다. 탭과 채팅은 이 항목에 남습니다.",
       "workspaceWsl1": "{{distro}}은(는) WSL 1을 사용하므로 Orca 호스트를 실행할 수 없습니다. {{command}}로 변환하면 이 폴더를 해당 호스트에 추가할 수 있습니다. 탭과 채팅은 이 항목에 남습니다.",
@@ -30848,7 +30852,6 @@
       "wsl1": "{{distro}}은(는) WSL 1을 사용하므로 Orca 호스트를 실행할 수 없습니다. {{command}}로 변환한 다음 이 프로젝트를 해당 호스트로 옮기거나 Orca에서 제거하세요.",
       "copyCommand": "{{command}} 복사",
       "move": "{{distro}} 호스트로 이동…",
-      "turnOnAndMove": "WSL 호스트를 켜고 {{distro}} 호스트로 이동…",
       "openOnDrive": "{{drivePath}}에서 열기…",
       "remove": "Orca에서 제거…",
       "noLongerOpens": "Orca는 더 이상 Windows에서 WSL 프로젝트를 열지 않습니다. 파일은 그대로 남아 있습니다.",
@@ -30859,11 +30862,16 @@
       "hostRefusal": "{{distro}}이(가) 호스트 컴퓨터에서 오프라인인 동안 그곳의 Orca는 이 워크스페이스를 열 수 없습니다. 해당 컴퓨터의 Orca에서 제거하세요.",
       "workspaceTitle": "오프라인: {{distro}} 안",
       "workspaceWhy": "Orca는 더 이상 Windows에서 WSL 안의 폴더를 열지 않습니다. Orca에서 제거하거나(파일은 WSL에 남습니다) WSL 터미널에서 여세요.",
+      "folderRestartWhy": "WSL 호스트가 꺼져 있습니다. Orca를 다시 시작하면 이 폴더 워크스페이스를 Windows에서 다시 열 수 있습니다. Orca에서 제거할 수도 있습니다. 파일은 그대로 남아 있습니다.",
+      "restartWhy": "WSL 호스트가 꺼져 있습니다. Orca를 다시 시작하면 이 프로젝트를 Windows에서 다시 열 수 있습니다. Orca에서 제거할 수도 있습니다. 파일은 그대로 남아 있습니다.",
       "folderWsl1": "{{distro}}은(는) WSL 1을 사용하므로 Orca 호스트를 실행할 수 없습니다. {{command}}로 변환한 다음 이 폴더 워크스페이스를 해당 호스트로 옮기거나 Orca에서 제거하세요.",
       "folderPausedWhy": "Orca는 더 이상 Windows에서 WSL 폴더를 열지 않으며, 현재 WSL 호스트로의 이동이 일시 중지되었습니다. 이 폴더 워크스페이스는 Orca에서 제거할 수 있습니다. 파일은 그대로 남아 있습니다.",
       "folderDrivePausedWhy": "Orca는 더 이상 WSL을 통해 Windows 드라이브 폴더를 열지 않으며, 현재 드라이브 경로에서 열기가 일시 중지되었습니다. 이 폴더 작업 공간은 Orca에서 제거할 수 있습니다. 파일은 그대로 남아 있습니다.",
       "pausedWhy": "Orca는 더 이상 Windows에서 WSL 프로젝트를 열지 않으며, 현재 WSL 호스트로의 이동이 일시 중지되었습니다. 이 프로젝트는 Orca에서 제거할 수 있습니다. 파일은 그대로 남아 있습니다.",
       "drivePausedWhy": "Orca는 더 이상 WSL을 통해 Windows 드라이브 프로젝트를 열지 않으며, 현재 드라이브 경로에서 열기가 일시 중지되었습니다. 이 프로젝트는 Orca에서 제거할 수 있습니다. 파일은 그대로 남아 있습니다.",
+      "wayBack": "당분간 Windows에서 WSL 프로젝트를 열려면 설정에서 WSL 호스트를 끈 다음 Orca를 다시 시작하세요.",
+      "wayBackDisconnects": "이렇게 하면 WSL 호스트와 해당 프로젝트의 연결도 끊어집니다. 다시 시작할 때마다 호스트를 직접 연결해야 해당 프로젝트를 사용할 수 있습니다.",
+      "restart": "Orca 다시 시작",
       "openSettings": "WSL 호스트 설정 열기",
       "driveNoPathWhy": "Orca는 더 이상 WSL을 통해 Windows 드라이브 프로젝트를 열지 않으며, 이 프로젝트에는 Orca가 열 수 있는 Windows 드라이브 경로가 없습니다. Orca에서 제거할 수 있습니다. 파일은 그대로 남아 있습니다.",
       "folderDriveNoPathWhy": "Orca는 더 이상 WSL을 통해 Windows 드라이브 폴더를 열지 않으며, 이 폴더들에는 Orca가 열 수 있는 Windows 드라이브 경로가 없습니다. 이 폴더 작업 공간은 Orca에서 제거할 수 있습니다. 파일은 그대로 남아 있습니다.",
@@ -33954,6 +33962,7 @@
       "actions": "{{name}} 작업",
       "reconnecting": "다시 연결 중…",
       "credentialsUnreadable": "자격 증명을 읽을 수 없음",
+      "credentialsUnreadableOwner": "{{host}}에 저장된 자격 증명을 읽을 수 없습니다. 소유자가 해당 컴퓨터에서 다시 설정해야 합니다.",
       "failedToStart": "시작하지 못함"
     },
     "webhooks": {
@@ -35458,6 +35467,7 @@
         "tryItDm": "{{name}}에 다이렉트 메시지 보내기",
         "tryItGroup": "또는 {{name}}이(가) 있는 그룹에서 멘션하기",
         "doneNote": "현재 {{name}}에 질문할 수 있는 사람은 나뿐입니다. 커넥터에서 언제든지 사람을 추가할 수 있습니다.",
+        "doneNoteTeammate": "현재 여기에서 {{name}}에 질문할 수 있는 사람은 나뿐입니다. 소유자가 커넥터에서 사람을 추가할 수 있습니다.",
         "hostAwakeLocal": "{{name}}은(는) {{host}}이(가) 깨어 있는 동안 수신 대기합니다. 자격 증명은 이 컴퓨터에 암호화되어 저장됩니다.",
         "hostAwakeServer": "{{name}}은(는) {{host}}이(가) 실행 중인 동안 수신 대기합니다. 자격 증명은 {{host}}에 암호화되어 저장됩니다.",
         "openService": "{{service}}에서 열기",
@@ -36930,7 +36940,8 @@
       "newFolderGone": "{{path}}에 남아 있는 새 폴더가 없습니다.",
       "switchBack": "기존 폴더에서 {{branch}} 작업을 계속하려면 다른 폴더에서 사용하지 않게 된 뒤 그곳에서 “git switch {{branch}}”를 실행하세요.",
       "branchOnWindowsGit": "Orca가 이동을 되돌렸지만 그 사이 폴더가 변경되어 {{branch}}을(를) {{path}}에 되돌려 놓지 못했습니다.",
-      "noBranchOnWindowsGit": "Orca가 그 사이 폴더가 변경되어 {{path}}의 이동을 완전히 되돌리지 못했습니다."
+      "noBranchOnWindowsGit": "Orca가 그 사이 폴더가 변경되어 {{path}}의 이동을 완전히 되돌리지 못했습니다.",
+      "keptNewFolder": "Orca가 {{path}}의 이동을 되돌렸지만 새 폴더 안의 파일이 추가되거나 변경되었거나 사용 중이어서 새 폴더를 유지했습니다."
     },
     "first": {
       "distroMissing": "Orca가 {{distro}}을(를) 찾을 수 없어 이 워크스페이스를 이동할 수 없습니다: {{paths}}. {{distro}}을(를) 다시 사용할 수 있게 하세요. 완전히 사라졌다면 위의 ‘프로젝트 런타임’을 Windows로 설정하세요.",

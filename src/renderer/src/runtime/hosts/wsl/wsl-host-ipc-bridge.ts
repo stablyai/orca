@@ -8,10 +8,10 @@ import { parseExecutionHostId } from '../../../../../shared/execution-host/execu
 import { workspaceOwnerHostId } from '../../../lib/workspace/ownership/workspace-row-owner-host'
 import type { AppState } from '../../../store/types'
 import { useAppStore } from '../../../store/index'
+import { subscribeAppStoreKeys } from '@/store/use-app-store-keys'
 import { isAutomaticWorkspaceOpen } from '@/lib/workspace/activation/automatic-workspace-open'
 import { onWorkspaceActivation } from '@/lib/workspace/activation/workspace-activation-signal'
 import { selectFolderWorkspaces } from '@/store/workspaces/catalog/workspace-record-fields'
-import { isWindowsDesktopClient } from '@/lib/files/os-open/windows-path-access'
 
 /**
  * The WSL hosts with visible work: the active workspace's, and those of workspaces focused earlier
@@ -54,9 +54,6 @@ export function registerWslHostIpcBridge(unsubs: (() => void)[]): void {
   const api = window.api.runtimeEnvironments?.wslHosts
   // An older preload, or a partial test bridge, lacks the WSL host namespace.
   if (typeof api?.onStatusChanged !== 'function') {
-    // Offline is unconditional on Windows; a window with no WSL host surface (a block or a closed
-    // gate) can't ask main, and offers Remove only.
-    useAppStore.getState().setWslBridgeOffline(api === undefined && isWindowsDesktopClient())
     return
   }
   const apply = (status: WslHostStatus): void => useAppStore.getState().applyWslHostStatus(status)
@@ -87,14 +84,34 @@ export function registerWslHostIpcBridge(unsubs: (() => void)[]): void {
   unsubs.push(api.onStatusChanged(apply), () => {
     stopped = true
   })
-  void api
-    .getStatuses()
-    .then((statuses) => {
-      if (!stopped) {
-        statuses.forEach(apply)
+  const readStatuses = (): void =>
+    void api
+      .getStatuses()
+      .then((statuses) => {
+        if (!stopped) {
+          statuses.forEach(apply)
+        }
+      })
+      .catch((error) => console.error('Failed to read WSL host statuses:', error))
+  readStatuses()
+  let listed = useAppStore.getState().runtimeEnvironments
+  unsubs.push(
+    subscribeAppStoreKeys(['runtimeEnvironments'], () => {
+      const { runtimeEnvironments, wslHostStatuses } = useAppStore.getState()
+      const before = listed
+      listed = runtimeEnvironments
+      // A host back in the list lost its status with its entry, and main publishes only changes.
+      const returned = runtimeEnvironments.some(
+        (host) =>
+          isWslHostRuntimeEnvironment(host) &&
+          !wslHostStatuses[host.id] &&
+          !before.some(({ id }) => id === host.id)
+      )
+      if (returned) {
+        readStatuses()
       }
     })
-    .catch((error) => console.error('Failed to read WSL host statuses:', error))
+  )
 
   let reported = ''
   let inputs: readonly unknown[] = []

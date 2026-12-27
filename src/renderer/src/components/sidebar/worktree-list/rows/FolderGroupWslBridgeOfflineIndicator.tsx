@@ -76,16 +76,21 @@ export function FolderGroupWslBridgeOfflineIndicator({
                     '{{distro}} uses WSL 1, which can’t run an Orca host. Convert it with {{command}}, then move these folder workspaces to its host, or remove them from Orca.',
                     { distro, command: wslSetVersion2Command(distro) }
                   )
-                : step === 'none'
+                : step === 'restart'
                   ? t(
-                      'wslMove.offline.folderPausedWhy',
-                      'Orca no longer opens WSL folders from Windows, and moves to WSL hosts are paused for now. You can remove these folder workspaces from Orca. Your files stay where they are.'
+                      'wslMove.offline.folderRestartWhy',
+                      'WSL hosts are off. Restart Orca to open these folder workspaces from Windows again, or remove them from Orca. Your files stay where they are.'
                     )
-                  : t(
-                      'wslMove.offline.folderWhy',
-                      'Orca no longer opens WSL folders from Windows. Move these folder workspaces to the {{distro}} host to keep using them, or remove them from Orca. Your files stay where they are.',
-                      { distro }
-                    )
+                  : step === 'none'
+                    ? t(
+                        'wslMove.offline.folderPausedWhy',
+                        'Orca no longer opens WSL folders from Windows, and moves to WSL hosts are paused for now. You can remove these folder workspaces from Orca. Your files stay where they are.'
+                      )
+                    : t(
+                        'wslMove.offline.folderWhy',
+                        'Orca no longer opens WSL folders from Windows. Move these folder workspaces to the {{distro}} host to keep using them, or remove them from Orca. Your files stay where they are.',
+                        { distro }
+                      )
       }
       only={() => wslBridgeOfflineFolderGroupRows(useAppStore.getState(), group, distro)}
       onRemove={() => onDelete(group.id, label, hostId)}

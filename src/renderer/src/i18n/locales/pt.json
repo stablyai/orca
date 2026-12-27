@@ -5125,6 +5125,7 @@
           "wslFilesystemBoundaryDescription": "O Git deste projeto é executado em {{distro}}, que acessa unidades Windows pela ponte de sistema de arquivos do WSL. Espere que o git seja cerca de 20x mais lento do que seria em uma cópia armazenada dentro de {{distro}}.",
           "wslMappedDriveBoundaryTitle": "{{name}} são arquivos próprios de {{distro}}, abertos por meio de uma letra de unidade",
           "wslMappedDriveBoundaryDescription": "{{drive}} é mapeado para {{distro}} por meio de um compartilhamento de rede. O Git deste projeto é executado em {{gitDistro}} por /mnt/{{letter}}, o que é lento e falha se essa unidade não estiver montada lá.",
+          "wslMappedDriveBoundaryNoHost": "Adicione-o a partir de \\\\wsl.localhost\\{{distro}} para executar o Git em seu próprio caminho.",
           "moveProjectFailed": "Não foi possível mover o projeto",
           "moveToGroupOtherHost": "Não foi possível mover o projeto para o grupo",
           "moveToGroupOtherHostDesc": "O computador em que este projeto é executado não tem este grupo. Um projeto só pode entrar em grupos salvos no seu próprio computador.",
@@ -16478,7 +16479,8 @@
         "useAddRepoLocalFolderFlow": {
           "7ab10e4974": "Use um caminho de host para adicionar projetos de um host remoto.",
           "skippedBatchFolders": "Algumas pastas foram ignoradas",
-          "skippedBatchFoldersDescription": "Adicione as pastas ignoradas individualmente para revisá-las ou confirmá-las."
+          "skippedBatchFoldersDescription": "Adicione as pastas ignoradas individualmente para revisá-las ou confirmá-las.",
+          "stoppedByHostChange": "“{{folder}}” não foi adicionado porque você escolheu outro host."
         },
         "useAddRepoNestedImportFlow": {
           "680cac2c82": "{{value0}} falhou",
@@ -31360,6 +31362,7 @@
     },
     "offline": {
       "addOnHost": "Adicionar no host {{distro}}…",
+      "workspaceRestart": "Os hosts do WSL estão desativados. Reinicie o Orca para abrir este espaço de trabalho pelo Windows novamente. Seus arquivos continuam onde estão.",
       "workspaceFinishRemoval": "O Orca não conseguiu concluir a remoção do host {{distro}}. Remova-o novamente nas configurações de hosts do WSL e você poderá adicionar esta pasta nele. As abas e os chats continuam nesta entrada.",
       "workspaceAddOnHost": "Você também pode adicionar esta pasta no host {{distro}}. As abas e os chats continuam nesta entrada.",
       "workspaceWsl1": "{{distro}} usa o WSL 1, que não consegue executar um host do Orca. Converta com {{command}} para poder adicionar esta pasta no host. As abas e os chats continuam nesta entrada.",
@@ -31377,7 +31380,6 @@
       "workspaceMoveInSettings": "O Orca não abre mais pastas dentro do WSL a partir do Windows. Para continuar usando este espaço de trabalho, mova-o para sua unidade do Windows nas configurações do projeto, em “Runtime do projeto”. Você também pode abrir a pasta em um terminal WSL ou removê-la do Orca (os arquivos continuam no WSL).",
       "copyCommand": "Copiar {{command}}",
       "move": "Mover para o host {{distro}}…",
-      "turnOnAndMove": "Ativar hosts do WSL e mover para o host {{distro}}…",
       "openOnDrive": "Abrir em {{drivePath}}…",
       "remove": "Remover do Orca…",
       "noLongerOpens": "O Orca não abre mais projetos do WSL pelo Windows. Seus arquivos continuam onde estão.",
@@ -31388,11 +31390,16 @@
       "hostRefusal": "O Orca no computador host não consegue abrir este workspace enquanto {{distro}} estiver offline lá. Remova-o do Orca nesse computador.",
       "workspaceTitle": "Offline: em {{distro}}",
       "workspaceWhy": "O Orca não abre mais pastas dentro do WSL pelo Windows. Remova-o do Orca (os arquivos ficam no WSL) ou abra-o em um terminal WSL.",
+      "folderRestartWhy": "Os hosts do WSL estão desativados. Reinicie o Orca para abrir estes espaços de trabalho de pasta pelo Windows novamente, ou remova-os do Orca. Seus arquivos continuam onde estão.",
+      "restartWhy": "Os hosts do WSL estão desativados. Reinicie o Orca para abrir este projeto pelo Windows novamente, ou remova-o do Orca. Seus arquivos continuam onde estão.",
       "folderWsl1": "{{distro}} usa o WSL 1, que não consegue executar um host do Orca. Converta com {{command}} e depois mova estes espaços de trabalho de pasta para o host, ou remova-os do Orca.",
       "folderPausedWhy": "O Orca não abre mais pastas do WSL pelo Windows, e as movimentações para hosts do WSL estão pausadas no momento. Você pode remover estes espaços de trabalho de pasta do Orca. Seus arquivos continuam onde estão.",
       "folderDrivePausedWhy": "O Orca não abre mais pastas de unidades do Windows pelo WSL, e abri-las no caminho da unidade está pausado no momento. Você pode remover estes espaços de trabalho de pasta do Orca. Seus arquivos continuam onde estão.",
       "pausedWhy": "O Orca não abre mais projetos do WSL pelo Windows, e as movimentações para hosts do WSL estão pausadas no momento. Você pode remover este projeto do Orca. Seus arquivos continuam onde estão.",
       "drivePausedWhy": "O Orca não abre mais projetos de unidades do Windows pelo WSL, e abri-los no caminho da unidade está pausado no momento. Você pode remover este projeto do Orca. Seus arquivos continuam onde estão.",
+      "wayBack": "Para abrir projetos do WSL pelo Windows por enquanto, desative os hosts do WSL nas Configurações e depois reinicie o Orca.",
+      "wayBackDisconnects": "Isso também desconecta seus hosts do WSL e os projetos deles. Depois de cada reinicialização, conecte um host manualmente para usar os projetos dele.",
+      "restart": "Reiniciar o Orca",
       "openSettings": "Abrir configurações de hosts do WSL",
       "driveNoPathWhy": "O Orca não abre mais projetos de unidades do Windows pelo WSL, e este não tem um caminho de unidade do Windows que o Orca possa abrir. Você pode removê-lo do Orca. Seus arquivos continuam onde estão.",
       "folderDriveNoPathWhy": "O Orca não abre mais pastas de unidades do Windows pelo WSL, e estas não têm um caminho de unidade do Windows que o Orca possa abrir. Você pode remover estes espaços de trabalho de pasta do Orca. Seus arquivos continuam onde estão."
@@ -35558,6 +35565,7 @@
       "actions": "Ações de {{name}}",
       "reconnecting": "Reconectando…",
       "credentialsUnreadable": "Não foi possível ler as credenciais",
+      "credentialsUnreadableOwner": "Não foi possível ler as credenciais salvas em {{host}}. O proprietário precisa configurar novamente nesse computador.",
       "failedToStart": "Falha ao iniciar"
     },
     "lookSteps": {
@@ -35997,6 +36005,7 @@
         "tryItDm": "Envie uma mensagem direta para {{name}}",
         "tryItGroup": "ou mencione em qualquer grupo em que {{name}} esteja",
         "doneNote": "Por enquanto, só você pode fazer perguntas a {{name}}. Adicione pessoas a qualquer momento em Conectores.",
+        "doneNoteTeammate": "Por enquanto, só você pode fazer perguntas a {{name}} aqui. O proprietário pode adicionar pessoas em Conectores.",
         "hostAwakeLocal": "{{name}} escuta enquanto {{host}} estiver ativo. As credenciais permanecem criptografadas neste computador.",
         "hostAwakeServer": "{{name}} escuta enquanto {{host}} estiver em execução. As credenciais permanecem criptografadas em {{host}}.",
         "openService": "Abrir no {{service}}",
@@ -36442,6 +36451,7 @@
     "warning": "Somente para agentes e terminais. Controle de código-fonte, worktrees e branches ficam na entrada do Windows. Edições feitas pelo Windows aparecem ao atualizar. A busca e a abertura rápida podem ficar lentas ou expirar em pastas grandes. O Git que os agentes executam lá por conta própria pode relatar falsas alterações de fim de linha e ficar lento."
   },
   "wslDriveUnc": {
+    "opensThroughWsl": "Por enquanto, o Orca volta a abrir este projeto pelo WSL.",
     "chatsBusy": "Alguns chats deste projeto estão trabalhando. Deixe-os terminar ou pare-os e tente novamente.",
     "label": "Localização",
     "description": "Orca abre este projeto através da WSL. Em vez disso, abra-o em {{drivePath}}: o Git é executado no Windows, que é muito mais rápido aqui, e os terminais e agentes permanecem na {{distro}}.",

@@ -2867,6 +2867,7 @@
           "wslFilesystemBoundaryDescription": "此项目的 Git 在 {{distro}} 中运行，并通过 WSL 文件系统桥访问 Windows 驱动器，其速度预计比存储在 {{distro}} 内部的副本慢约 20 倍",
           "wslMappedDriveBoundaryTitle": "{{name}} 是通过盘符打开的 {{distro}} 自身文件",
           "wslMappedDriveBoundaryDescription": "{{drive}} 通过网络共享映射到 {{distro}}。此项目的 Git 在 {{gitDistro}} 中通过 /mnt/{{letter}} 运行，速度较慢，且如果该驱动器未挂载到此处则会失败。",
+          "wslMappedDriveBoundaryNoHost": "请改从 \\\\wsl.localhost\\{{distro}} 添加，以在其自身路径上运行 Git。",
           "moveToGroupOtherHost": "无法将项目移动到分组",
           "moveToGroupOtherHostDesc": "运行此项目的计算机上没有此分组，项目只能加入保存在其所在计算机上的分组",
           "pendingRemovalRefused": "服务器保留了你在其离线期间移除的项目",
@@ -8868,7 +8869,8 @@
         "useAddRepoLocalFolderFlow": {
           "7ab10e4974": "使用服务器路径从远程运行时添加项目",
           "skippedBatchFolders": "已跳过部分文件夹",
-          "skippedBatchFoldersDescription": "请单独添加已跳过的文件夹，以便逐个查看或确认"
+          "skippedBatchFoldersDescription": "请单独添加已跳过的文件夹，以便逐个查看或确认",
+          "stoppedByHostChange": "由于您选择了其他主机，未添加“{{folder}}”。"
         },
         "useAddRepoNestedImportFlow": {
           "680cac2c82": "{{value0}} 失败",
@@ -30734,6 +30736,7 @@
     },
     "offline": {
       "addOnHost": "添加到 {{distro}} 主机…",
+      "workspaceRestart": "WSL 主机已关闭。重启 Orca 即可再次从 Windows 打开此工作区。你的文件会保留在原处。",
       "workspaceFinishRemoval": "Orca 未能完成移除 {{distro}} 主机。请在 WSL 主机设置中再次移除，之后即可在该主机上添加此文件夹。其标签页和聊天会保留在此条目中。",
       "workspaceAddOnHost": "你也可以在 {{distro}} 主机上添加此文件夹。其标签页和聊天会保留在此条目中。",
       "workspaceWsl1": "{{distro}} 使用 WSL 1，无法运行 Orca 主机。用 {{command}} 转换后，即可在其主机上添加此文件夹。其标签页和聊天会保留在此条目中。",
@@ -30746,7 +30749,6 @@
       "wsl1": "{{distro}} 使用 WSL 1，无法运行 Orca 主机。请先用 {{command}} 转换，然后将此项目移到其主机，或将其从 Orca 中移除。",
       "copyCommand": "复制 {{command}}",
       "move": "移到 {{distro}} 主机…",
-      "turnOnAndMove": "打开 WSL 主机并移到 {{distro}} 主机…",
       "openOnDrive": "在 {{drivePath}} 打开…",
       "remove": "从 Orca 中移除…",
       "noLongerOpens": "Orca 不再从 Windows 打开 WSL 项目。你的文件会保留在原处。",
@@ -30757,11 +30759,16 @@
       "hostRefusal": "{{distro}} 在主机电脑上离线时，那里的 Orca 无法打开此工作区。请在那台电脑上将其从 Orca 中移除。",
       "workspaceTitle": "离线：位于 {{distro}} 中",
       "workspaceWhy": "Orca 不再从 Windows 打开 WSL 内的文件夹。请将其从 Orca 中移除（文件保留在 WSL 中），或从 WSL 终端打开。",
+      "folderRestartWhy": "WSL 主机已关闭。重启 Orca 即可再次从 Windows 打开这些文件夹工作区，或将其从 Orca 中移除。你的文件会保留在原处。",
+      "restartWhy": "WSL 主机已关闭。重启 Orca 即可再次从 Windows 打开此项目，或将其从 Orca 中移除。你的文件会保留在原处。",
       "folderWsl1": "{{distro}} 使用 WSL 1，无法运行 Orca 主机。请先用 {{command}} 转换，然后将这些文件夹工作区移到其主机，或从 Orca 中移除。",
       "folderPausedWhy": "Orca 不再从 Windows 打开 WSL 文件夹，且移到 WSL 主机目前处于暂停状态。你可以从 Orca 中移除这些文件夹工作区。你的文件会保留在原处。",
       "folderDrivePausedWhy": "Orca 不再通过 WSL 打开 Windows 驱动器上的文件夹，且在驱动器路径打开目前处于暂停状态。你可以从 Orca 中移除这些文件夹工作区。你的文件会保留在原处。",
       "pausedWhy": "Orca 不再从 Windows 打开 WSL 项目，且移到 WSL 主机目前处于暂停状态。你可以从 Orca 中移除此项目。你的文件会保留在原处。",
       "drivePausedWhy": "Orca 不再通过 WSL 打开 Windows 驱动器上的项目，且在驱动器路径打开目前处于暂停状态。你可以从 Orca 中移除此项目。你的文件会保留在原处。",
+      "wayBack": "若要暂时从 Windows 打开 WSL 项目，请在设置中关闭 WSL 主机，然后重启 Orca。",
+      "wayBackDisconnects": "这也会断开您的 WSL 主机及其项目的连接。每次重启后，请自行连接主机以使用其项目。",
+      "restart": "重启 Orca",
       "openSettings": "打开 WSL 主机设置",
       "driveNoPathWhy": "Orca 不再通过 WSL 打开 Windows 驱动器上的项目，而此项目没有 Orca 可以打开的 Windows 驱动器路径。你可以将其从 Orca 中移除。你的文件会保留在原处。",
       "folderDriveNoPathWhy": "Orca 不再通过 WSL 打开 Windows 驱动器上的文件夹，而这些文件夹没有 Orca 可以打开的 Windows 驱动器路径。你可以从 Orca 中移除这些文件夹工作区。你的文件会保留在原处。",
@@ -34719,6 +34726,7 @@
       "actions": "{{name}} 操作",
       "reconnecting": "正在重新连接…",
       "credentialsUnreadable": "无法读取凭据",
+      "credentialsUnreadableOwner": "无法读取 {{host}} 上已保存的凭据。所有者需要在该电脑上重新设置。",
       "failedToStart": "启动失败"
     },
     "errors": {
@@ -35359,6 +35367,7 @@
         "tryItDm": "私信 {{name}}",
         "tryItGroup": "或在 {{name}} 所在的任意群组中 @ 提及",
         "doneNote": "目前只有你能向 {{name}} 提问。你可以随时前往“连接器”添加用户。",
+        "doneNoteTeammate": "目前只有你能在此向 {{name}} 提问。所有者可以在“连接器”中添加用户。",
         "hostAwakeLocal": "{{name}} 会在 {{host}} 处于唤醒状态时监听。凭据加密保存在本机。",
         "hostAwakeServer": "{{name}} 会在 {{host}} 运行时监听。凭据加密保存在 {{host}} 上。",
         "openService": "在 {{service}} 中打开",
@@ -35801,6 +35810,7 @@
     "warning": "仅用于智能体和终端。源代码管理、工作树和分支保留在 Windows 条目中。在 Windows 中所做的编辑会在刷新时显示。在大型文件夹中，搜索和快速打开可能较慢或超时。智能体在那里自行运行的 Git 可能会报告错误的换行符更改，并且速度较慢。"
   },
   "wslDriveUnc": {
+    "opensThroughWsl": "Orca 目前会再次通过 WSL 打开此项目。",
     "chatsBusy": "此项目中的部分聊天正在工作。请等待其完成或将其停止，然后重试。",
     "label": "位置",
     "description": "Orca 目前通过 WSL 打开此项目，请改为在 {{drivePath}} 打开：Git 将在 Windows 上运行，在这里会快得多，终端和智能体仍留在 {{distro}} 中",
@@ -36941,7 +36951,8 @@
       "newFolderGone": "{{path}} 处已没有新文件夹",
       "switchBack": "要在旧文件夹中继续使用 {{branch}}，请在没有其他文件夹使用它时，在旧文件夹中运行“git switch {{branch}}”",
       "branchOnWindowsGit": "Orca 已撤销移动，但由于期间有文件夹被更改，无法将 {{branch}} 还原到 {{path}}",
-      "noBranchOnWindowsGit": "由于期间有文件夹被更改，Orca 无法完整撤销 {{path}} 的移动"
+      "noBranchOnWindowsGit": "由于期间有文件夹被更改，Orca 无法完整撤销 {{path}} 的移动",
+      "keptNewFolder": "Orca 已撤回 {{path}} 的移动，但保留了新文件夹，因为其中的文件已被添加、修改或正在使用"
     },
     "first": {
       "distroMissing": "Orca 找不到 {{distro}}，因此无法移动这些工作区：{{paths}}。请让 {{distro}} 再次可用。如果它已被永久移除，请在上方将“项目运行时”设为 Windows",

@@ -97,7 +97,13 @@ function warnMappedDriveBoundary(
     {
       // One toast per project: stacked adds each keep their own, so a click moves the one it names.
       id: `wsl-mapped-drive-boundary:${repo.id}`,
-      description,
+      description: move
+        ? description
+        : `${description} ${translate(
+            'auto.store.slices.repos.wslMappedDriveBoundaryNoHost',
+            'Add it from \\\\wsl.localhost\\{{distro}} instead to run Git on its own path.',
+            { distro: mapped.distro }
+          )}`,
       ...(move
         ? {
             duration: Number.POSITIVE_INFINITY,

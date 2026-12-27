@@ -1,5 +1,6 @@
 import { useTranslate } from '@/i18n/use-translate'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
+import { useWslHostsAcceptNewWork } from '@/runtime/hosts/wsl/use-wsl-hosts-enabled'
 import { isWslHostsSettingOn } from '../../../../shared/remote-runtime/wsl-hosts/wsl-hosts-setting'
 import { useWslBridgeDistroRegistry } from './wsl-bridge-distro-registry'
 import { wslBridgeOfflineNextStep, type WslBridgeOfflineNextStep } from './wsl-bridge-offline'
@@ -30,7 +31,7 @@ export function useWslBridgeOfflineStep(
   const registry = useWslBridgeDistroRegistry((s) => s.registry)
   const registryChecked = useWslBridgeDistroRegistry((s) => s.checked)
   const settingOn = useAppStoreKey('settings', (settings) => isWslHostsSettingOn(settings))
-  const gateAccepts = useAppStoreKey('wslHostsAcceptNewWork')
+  const acceptsNewWork = useWslHostsAcceptNewWork()
   const removalPending = useAppStoreKey('wslHostStatuses', (statuses) =>
     Object.values(statuses).some(
       (status) =>
@@ -50,7 +51,7 @@ export function useWslBridgeOfflineStep(
     registry,
     registryChecked,
     settingOn,
-    gateAccepts,
+    acceptsNewWork,
     cannotMove,
     removalPending,
     moving: dialogRuns || record?.state.kind === 'moving'
@@ -91,6 +92,7 @@ function wslBridgeOfflineWhy(
     case 'convert':
     case 'drivePath':
     case 'noDrivePath':
+    case 'restart':
     case 'none':
       return why(step)
   }

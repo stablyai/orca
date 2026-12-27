@@ -1,4 +1,4 @@
-// Where a phone hold reaches: Orca's own moves and the line in the preview.
+// Where a phone hold reaches: Orca's own moves, the line in the preview, and an offline bridge.
 import { afterEach, expect, it, vi } from 'vitest'
 import type { WslMoveDriverDeps } from '../../persistence/moving-wsl-projects/execution/wsl-move-driver-ports'
 import type { WslMoveOrchestratorPorts } from '../../persistence/moving-wsl-projects/orchestration/wsl-move-orchestrator-ports'
@@ -39,11 +39,20 @@ vi.mock('./wsl-move-handlers', () => ({
   }
 }))
 
+import {
+  noteWslBridgeOffline,
+  resetWslBridgeOfflineForTests,
+  wslBridgeOffline
+} from '../../wsl/host-lifecycle/wsl-bridge-offline'
 import { registerWslMoveWiring } from './wsl-move-driver-wiring'
+import type { PairedDevicesSource } from './wsl-move-phone-hold-online'
 import type { RelayedPhoneRegistry } from './wsl-move-relayed-phones'
 
+const platform = Object.getOwnPropertyDescriptor(process, 'platform')!
 afterEach(() => {
   vi.useRealTimers()
+  Object.defineProperty(process, 'platform', platform)
+  resetWslBridgeOfflineForTests()
 })
 
 const paired = { name: '', pairedAt: 0, lastSeenAt: 0 }
@@ -59,7 +68,7 @@ const registryOf = (devices: DeviceEntry[]): RelayedPhoneRegistry => ({
   getDevice: (id) => devices.find(({ deviceId }) => deviceId === id) ?? null,
   isReadable: () => true
 })
-const register = (pairedDevices: () => RelayedPhoneRegistry | null): void =>
+const register = (pairedDevices: PairedDevicesSource): void =>
   registerWslMoveWiring(
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the driver's ports read only this up front.
     { parts: {} } as never,
@@ -71,9 +80,26 @@ const register = (pairedDevices: () => RelayedPhoneRegistry | null): void =>
 it("holds Orca's own moves for a relayed phone, and warns in the dialog's preview", () => {
   vi.useFakeTimers({ toFake: ['Date'], now: 0 })
   const devices = [computer]
-  register(() => registryOf(devices))
+  register({ list: () => registryOf(devices), settled: () => true })
   const now = () => [seen.ports?.presence(), seen.dialogDeps?.().relayedPhonesLoseProjects?.()]
   expect(now()).toEqual(['away', false])
   devices.push(phone)
   expect(now()).toEqual(['relayed-phone', true])
+})
+
+// Every start asks before the pairing server has read its list.
+it.each([
+  ['lists such a phone', registryOf([computer, phone])],
+  ['could not be loaded', null]
+])('ends an offline run only once the device list %s', (_name, loaded) => {
+  vi.useFakeTimers({ toFake: ['Date'], now: 0 })
+  Object.defineProperty(process, 'platform', { value: 'win32' })
+  noteWslBridgeOffline(true)
+  let settled = false
+  register({ list: () => (settled ? loaded : null), settled: () => settled })
+  expect(seen.ports?.presence()).toBe('relayed-phone-unreadable')
+  expect(wslBridgeOffline()).toBe(true)
+  settled = true
+  seen.ports?.presence()
+  expect(wslBridgeOffline()).toBe(false)
 })

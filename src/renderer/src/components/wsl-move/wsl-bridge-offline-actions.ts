@@ -1,7 +1,6 @@
 import { useTranslate } from '@/i18n/use-translate'
+import { restartOrcaFromUi } from '@/lib/app-restart/restart-orca-from-ui'
 import { copyClipboardText } from '@/lib/clipboard/copy-clipboard-text'
-import { useAppStoreKey } from '@/store/use-app-store-keys'
-import { isWslHostsSettingOn } from '../../../../shared/remote-runtime/wsl-hosts/wsl-hosts-setting'
 import { wslSetVersion2Command } from '../../../../shared/remote-runtime/wsl-hosts/wsl-host-failure-copy'
 import type { WslBridgeOfflineProject } from './OfflineWslProject'
 import type { WslBridgeOfflineNextStep } from './wsl-bridge-offline'
@@ -11,7 +10,7 @@ import { moveWslBridgeDistro } from './wsl-bridge-move-distro'
 import { wslMoveSeeWhyNotLabel } from './wsl-move-scope-refusal-copy'
 
 export type WslBridgeOfflineAction = {
-  id: 'copy' | 'check' | 'move' | 'drive' | 'add' | 'settings'
+  id: 'copy' | 'check' | 'restart' | 'move' | 'drive' | 'add' | 'settings'
   label: string
   /** The distro's host is being set up. */
   disabled?: boolean
@@ -24,7 +23,6 @@ export function useWslBridgeOfflineActions(
   { distro, only, drive }: Pick<WslBridgeOfflineProject, 'distro' | 'only' | 'drive'>
 ): WslBridgeOfflineAction[] {
   const t = useTranslate()
-  const settingOn = useAppStoreKey('settings', (settings) => isWslHostsSettingOn(settings))
   const settingUp = useWslBridgeHostSetupRunning(distro)
   switch (step) {
     case 'convert': {
@@ -47,6 +45,14 @@ export function useWslBridgeOfflineActions(
         }
       ]
     }
+    case 'restart':
+      return [
+        {
+          id: 'restart',
+          label: t('wslMove.offline.restart', 'Restart Orca'),
+          run: () => restartOrcaFromUi(t)
+        }
+      ]
     case 'move':
     case 'cannotMove':
       return [
@@ -54,15 +60,9 @@ export function useWslBridgeOfflineActions(
           id: 'move',
           label: settingUp
             ? t('auto.components.sidebar.AddWslHostFormPanel.adding', 'Setting up…')
-            : step === 'cannotMove'
-              ? wslMoveSeeWhyNotLabel(t)
-              : settingOn
-                ? t('wslMove.offline.move', 'Move to {{distro}} host…', { distro })
-                : t(
-                    'wslMove.offline.turnOnAndMove',
-                    'Turn on WSL hosts and move to {{distro}} host…',
-                    { distro }
-                  ),
+            : step === 'move'
+              ? t('wslMove.offline.move', 'Move to {{distro}} host…', { distro })
+              : wslMoveSeeWhyNotLabel(t),
           disabled: settingUp,
           run: () => moveWslBridgeDistro(distro, only())
         }

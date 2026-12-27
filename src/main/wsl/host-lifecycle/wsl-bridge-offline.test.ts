@@ -25,6 +25,7 @@ const {
   runAsWslBridgeMove,
   setWslBridgeOfflineProjectRoots,
   WslBridgeOfflineError,
+  wslBridgeOffline,
   wslBridgeOfflineDistroOfPath,
   wslBridgeOfflineProjectRoots
 } = await import('./wsl-bridge-offline')
@@ -61,15 +62,27 @@ describe('the offline end state for leftover bridge projects', () => {
     resetWslBridgeOfflineForTests()
   })
 
+  it('can only turn off mid-run: once a read is off, a later yes never brings it back', () => {
+    let allowed = true
+    noteWslBridgeOffline(true, () => allowed)
+    expect(wslBridgeOffline()).toBe(true)
+    allowed = false
+    expect(wslBridgeOffline()).toBe(false)
+    allowed = true
+    expect(wslBridgeOffline()).toBe(false)
+  })
+
   it('retries what it refused without the user act that noticed offline had ended', async () => {
-    noteWslBridgeOffline(true)
+    let allowed = true
+    noteWslBridgeOffline(true, () => allowed)
     probe.mockResolvedValue('stopped')
     const retry = Promise.withResolvers<unknown>()
     const stopListening = onWslBridgeBackOnline(() =>
       retry.resolve(blockedWslDistroForPath(WORKTREE))
     )
+    allowed = false
     await runAsWslUserAct('Ubuntu', async () => {
-      noteWslBridgeOffline(false)
+      wslBridgeOffline()
       expect(await retry.promise).toMatchObject({ distro: 'Ubuntu' })
     })
     stopListening()

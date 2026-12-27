@@ -121,7 +121,7 @@ export type WslHostCapability = {
   acceptsNewWork?: boolean
   /** Stage 2 (the code's rollout, or a cached policy): bridge projects move on their own. Absent from older mains, so off. */
   autoMovesBridgeProjects?: boolean
-  /** The bridge's end state, on every Windows launch: local `\\wsl.localhost` projects are offline. */
+  /** The bridge's end state for this run: local `\\wsl.localhost` projects are offline. Absent from older mains, so off. */
   bridgeOffline?: boolean
 }
 

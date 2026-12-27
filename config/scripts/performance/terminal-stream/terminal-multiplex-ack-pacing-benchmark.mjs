@@ -66,6 +66,7 @@ async function run({
           return noop
         }
       },
+      queries: { readTerminal: async () => ({ tail: [], truncated: false }) },
       launches: {
         getPtyExecutionHostMetadata: () => ({}),
         getTerminalLaunchResult: () => undefined
@@ -99,7 +100,6 @@ async function run({
     unregisterRemoteDesktopViewer: async () => true,
     unregisterRemoteDesktopViewers: async () => true,
     getRemoteDesktopFitHold: () => ({ mode: 'desktop-fit', cols: 120, rows: 40 }),
-    readTerminal: async () => ({ tail: [], truncated: false }),
     getTerminalSize: () => ({ cols: 120, rows: 40 }),
     getMobileDisplayMode: () => 'auto',
     getLayout: () => ({ seq: 1 }),

@@ -12,6 +12,7 @@ import { useTranslate, type Translate } from '@/i18n/use-translate'
 import { openWslHostsSetting } from '@/runtime/hosts/wsl/use-wsl-hosts-enabled'
 import type { WslBridgeOfflineProject } from './OfflineWslProject'
 import { useWslBridgeOfflineStep } from './use-wsl-bridge-offline-step'
+import { useWslBridgeWayBack } from './use-wsl-bridge-way-back'
 import { useWslBridgeOfflineActions } from './wsl-bridge-offline-actions'
 import {
   refreshWslBridgeDistroRegistry,
@@ -34,8 +35,9 @@ export function wslBridgeOfflineTitle(
 
 /**
  * The offline project's menu around `children` as its trigger: the one step that brings it back
- * (see `WslBridgeOfflineNextStep`), and always Remove. It reads the WSL registry (never wsl.exe),
- * so it never starts the distro.
+ * (see `WslBridgeOfflineNextStep`), and always Remove. Every step but Restart also names the way
+ * back to Windows: WSL hosts off, then restart. It reads the WSL registry (never wsl.exe), so it
+ * never starts the distro.
  */
 export function WslBridgeOfflineMenu({
   project,
@@ -49,6 +51,7 @@ export function WslBridgeOfflineMenu({
   const t = useTranslate()
   const { step, why, moveStatus } = useWslBridgeOfflineStep(project)
   const actions = useWslBridgeOfflineActions(step, project)
+  const wayBack = useWslBridgeWayBack()
   useWslBridgeDistroRegistryWatch()
   return (
     <DropdownMenu onOpenChange={(open) => open && void refreshWslBridgeDistroRegistry()}>
@@ -71,6 +74,9 @@ export function WslBridgeOfflineMenu({
                 {moveStatus}
               </div>
             ) : null}
+            {step !== 'restart' ? (
+              <div className="text-xs font-normal text-muted-foreground">{wayBack}</div>
+            ) : null}
           </div>
         </DropdownMenuLabel>
         <DropdownMenuSeparator />
@@ -83,7 +89,7 @@ export function WslBridgeOfflineMenu({
             {action.label}
           </DropdownMenuItem>
         ))}
-        {step !== 'none' ? (
+        {step !== 'restart' ? (
           <DropdownMenuItem onSelect={openWslHostsSetting}>
             {t('wslMove.offline.openSettings', 'Open WSL hosts settings')}
           </DropdownMenuItem>

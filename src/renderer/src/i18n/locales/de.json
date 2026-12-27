@@ -4010,6 +4010,7 @@
           "wslFilesystemBoundaryDescription": "Git für dieses Projekt wird in {{distro}} ausgeführt, das über die WSL-Dateisystembrücke auf Windows-Laufwerke zugreift. Git ist dabei etwa 20-mal langsamer als bei einer in {{distro}} gespeicherten Kopie.",
           "wslMappedDriveBoundaryTitle": "{{name}} sind die eigenen Dateien von {{distro}}, geöffnet über einen Laufwerksbuchstaben",
           "wslMappedDriveBoundaryDescription": "{{drive}} ist über eine Netzwerkfreigabe mit {{distro}} verbunden. Git für dieses Projekt läuft in {{gitDistro}} über /mnt/{{letter}}, was langsam ist und fehlschlägt, wenn dieses Laufwerk dort nicht eingehängt ist.",
+          "wslMappedDriveBoundaryNoHost": "Füge es stattdessen über \\\\wsl.localhost\\{{distro}} hinzu, damit Git auf seinem eigenen Pfad läuft.",
           "moveProjectFailed": "Projekt konnte nicht verschoben werden",
           "moveToGroupOtherHost": "Projekt konnte nicht in die Gruppe verschoben werden",
           "moveToGroupOtherHostDesc": "Auf dem Computer, auf dem dieses Projekt ausgeführt wird, gibt es diese Gruppe nicht. Ein Projekt kann nur Gruppen zugeordnet werden, die auf demselben Computer gespeichert sind.",
@@ -10048,7 +10049,8 @@
         "useAddRepoLocalFolderFlow": {
           "7ab10e4974": "Einen Host-Pfad verwenden, um Projekte von einem entfernten Host hinzuzufügen.",
           "skippedBatchFolders": "Einige Ordner wurden übersprungen",
-          "skippedBatchFoldersDescription": "Übersprungene Ordner einzeln hinzufügen, um sie zu prüfen oder zu bestätigen."
+          "skippedBatchFoldersDescription": "Übersprungene Ordner einzeln hinzufügen, um sie zu prüfen oder zu bestätigen.",
+          "stoppedByHostChange": "„{{folder}}“ wurde nicht hinzugefügt, weil du einen anderen Host ausgewählt hast."
         },
         "useAddRepoNestedImportFlow": {
           "680cac2c82": "{{value0}} fehlgeschlagen",
@@ -29966,6 +29968,7 @@
     },
     "offline": {
       "addOnHost": "Auf Host {{distro}} hinzufügen…",
+      "workspaceRestart": "WSL-Hosts sind deaktiviert. Starte Orca neu, um diesen Arbeitsbereich wieder von Windows aus zu öffnen. Deine Dateien bleiben, wo sie sind.",
       "workspaceFinishRemoval": "Orca konnte den Host {{distro}} nicht vollständig entfernen. Entferne ihn in den WSL-Host-Einstellungen erneut, dann kannst du diesen Ordner dort hinzufügen. Seine Tabs und Chats bleiben bei diesem Eintrag.",
       "workspaceAddOnHost": "Du kannst diesen Ordner auch auf dem {{distro}}-Host hinzufügen. Seine Tabs und Chats bleiben bei diesem Eintrag.",
       "workspaceWsl1": "{{distro}} verwendet WSL 1 und kann keinen Orca-Host ausführen. Konvertiere es mit {{command}}, dann kannst du diesen Ordner auf seinem Host hinzufügen. Seine Tabs und Chats bleiben bei diesem Eintrag.",
@@ -29978,7 +29981,6 @@
       "wsl1": "{{distro}} verwendet WSL 1 und kann keinen Orca-Host ausführen. Konvertiere es mit {{command}} und verschiebe dieses Projekt dann auf seinen Host, oder entferne es aus Orca.",
       "copyCommand": "{{command}} kopieren",
       "move": "Auf Host {{distro}} verschieben…",
-      "turnOnAndMove": "WSL-Hosts aktivieren und auf Host {{distro}} verschieben…",
       "openOnDrive": "Unter {{drivePath}} öffnen…",
       "remove": "Aus Orca entfernen…",
       "noLongerOpens": "Orca öffnet WSL-Projekte nicht mehr von Windows aus. Deine Dateien bleiben, wo sie sind.",
@@ -29989,11 +29991,16 @@
       "hostRefusal": "Orca auf dem Host-Computer kann diesen Arbeitsbereich nicht öffnen, solange {{distro}} dort offline ist. Entferne den Arbeitsbereich dort aus Orca.",
       "workspaceTitle": "Offline: in {{distro}}",
       "workspaceWhy": "Orca öffnet Ordner in WSL nicht mehr von Windows aus. Entferne den Arbeitsbereich aus Orca (seine Dateien bleiben in WSL) oder öffne ihn in einem WSL-Terminal.",
+      "folderRestartWhy": "WSL-Hosts sind deaktiviert. Starte Orca neu, um diese Ordner-Workspaces wieder von Windows aus zu öffnen, oder entferne sie aus Orca. Deine Dateien bleiben, wo sie sind.",
+      "restartWhy": "WSL-Hosts sind deaktiviert. Starte Orca neu, um dieses Projekt wieder von Windows aus zu öffnen, oder entferne es aus Orca. Deine Dateien bleiben, wo sie sind.",
       "folderWsl1": "{{distro}} verwendet WSL 1 und kann keinen Orca-Host ausführen. Konvertiere es mit {{command}} und verschiebe diese Ordner-Arbeitsbereiche dann auf seinen Host, oder entferne sie aus Orca.",
       "folderPausedWhy": "Orca öffnet WSL-Ordner nicht mehr von Windows aus, und das Verschieben auf WSL-Hosts ist derzeit pausiert. Du kannst diese Ordner-Arbeitsbereiche aus Orca entfernen. Deine Dateien bleiben, wo sie sind.",
       "folderDrivePausedWhy": "Orca öffnet Ordner auf Windows-Laufwerken nicht mehr über WSL, und das Öffnen unter ihrem Laufwerkspfad ist derzeit pausiert. Du kannst diese Ordner-Arbeitsbereiche aus Orca entfernen. Deine Dateien bleiben, wo sie sind.",
       "pausedWhy": "Orca öffnet WSL-Projekte nicht mehr von Windows aus, und das Verschieben auf WSL-Hosts ist derzeit pausiert. Du kannst dieses Projekt aus Orca entfernen. Deine Dateien bleiben, wo sie sind.",
       "drivePausedWhy": "Orca öffnet Projekte auf Windows-Laufwerken nicht mehr über WSL, und das Öffnen unter ihrem Laufwerkspfad ist derzeit pausiert. Du kannst dieses Projekt aus Orca entfernen. Deine Dateien bleiben, wo sie sind.",
+      "wayBack": "Um WSL-Projekte vorerst von Windows aus zu öffnen, deaktiviere WSL-Hosts in den Einstellungen und starte Orca dann neu.",
+      "wayBackDisconnects": "Dadurch werden auch deine WSL-Hosts und ihre Projekte getrennt. Verbinde einen Host nach jedem Neustart selbst, um seine Projekte zu nutzen.",
+      "restart": "Orca neu starten",
       "openSettings": "WSL-Host-Einstellungen öffnen",
       "driveNoPathWhy": "Orca öffnet Projekte auf Windows-Laufwerken nicht mehr über WSL, und dieses hat keinen Windows-Laufwerkspfad, den Orca öffnen kann. Du kannst es aus Orca entfernen. Deine Dateien bleiben, wo sie sind.",
       "folderDriveNoPathWhy": "Orca öffnet Ordner auf Windows-Laufwerken nicht mehr über WSL, und diese haben keinen Windows-Laufwerkspfad, den Orca öffnen kann. Du kannst diese Ordner-Arbeitsbereiche aus Orca entfernen. Deine Dateien bleiben, wo sie sind.",
@@ -30625,6 +30632,7 @@
     "leaveDefault": "WSL kann nicht erneut ausgewählt werden; du kannst Projekte stattdessen auf ihrem WSL-Host hinzufügen. Projekte, die den Standard verwenden, verlassen ebenfalls WSL."
   },
   "wslDriveUnc": {
+    "opensThroughWsl": "Orca öffnet dieses Projekt vorerst wieder über WSL.",
     "chatsBusy": "Einige Chats in diesem Projekt arbeiten noch. Lass sie fertig werden oder stoppe sie und versuche es dann erneut.",
     "label": "Speicherort",
     "description": "Orca öffnet dieses Projekt über WSL. Öffne es stattdessen unter {{drivePath}}: Git läuft dann unter Windows, was hier deutlich schneller ist, und Terminals und Agenten bleiben in {{distro}}.",
@@ -33719,6 +33727,7 @@
       "actions": "Aktionen für {{name}}",
       "reconnecting": "Verbindung wird wiederhergestellt…",
       "credentialsUnreadable": "Anmeldedaten konnten nicht gelesen werden",
+      "credentialsUnreadableOwner": "Die gespeicherten Anmeldedaten auf {{host}} konnten nicht gelesen werden. Der Eigentümer muss die Verbindung auf diesem Computer erneut einrichten.",
       "failedToStart": "Start fehlgeschlagen"
     },
     "webhooks": {
@@ -35328,6 +35337,7 @@
         "tryItDm": "Direktnachricht an {{name}}",
         "tryItGroup": "oder in einer Gruppe erwähnen, in der {{name}} Mitglied ist",
         "doneNote": "Derzeit kannst nur du {{name}} etwas fragen. Füge unter „Konnektoren“ jederzeit weitere Personen hinzu.",
+        "doneNoteTeammate": "Derzeit kannst hier nur du {{name}} etwas fragen. Der Eigentümer kann unter „Konnektoren“ weitere Personen hinzufügen.",
         "hostAwakeLocal": "{{name}} lauscht, solange auf {{host}} kein Ruhezustand aktiv ist. Zugangsdaten bleiben verschlüsselt auf diesem Computer.",
         "hostAwakeServer": "{{name}} lauscht, solange {{host}} läuft. Zugangsdaten bleiben verschlüsselt auf {{host}}.",
         "openService": "In {{service}} öffnen",

@@ -34,7 +34,13 @@ const WslHostsPolicySchema = lazyZodSchema(() =>
     autoMoveStage2Hardened: z
       .union([z.boolean(), z.number().min(0).max(100)])
       .optional()
-      .catch(undefined)
+      .catch(undefined),
+    /**
+     * The bridge's end state: local `\\wsl.localhost` projects show offline (no terminals, agents,
+     * Git or file access through the bridge) with Move or Remove. Only `false` changes anything: it
+     * keeps the bridge on. Older builds, which staged it by percent, read `true` as everyone.
+     */
+    bridgeOffline: z.boolean().optional().catch(undefined)
   })
 )
 
@@ -90,4 +96,15 @@ export function wslHostsPolicyAutoMove(policy: WslHostsPolicy | null): WslHostsA
  *  move; the code's own default needs no download. A block decides it too (off). */
 export function wslHostsPolicyDecidesAutoMove(policy: WslHostsPolicy | null): boolean {
   return policy?.wslHosts === 'block' || policy?.autoMoveStage2Hardened !== undefined
+}
+
+/**
+ * Whether a policy lets the bridge go offline. A block doesn't: it turns Stage 2 off too, and
+ * offline never reaches an install Stage 2 doesn't move for. While the bridge code still ships, a
+ * block is the fast way to bring the bridge back.
+ * Revisit when #64268 and #64296 remove the bridge paths: then a block can no longer
+ * bring the bridge back, and turning offline off would only strand the leftover projects.
+ */
+export function wslHostsPolicyAllowsBridgeOffline(policy: WslHostsPolicy | null): boolean {
+  return policy?.wslHosts !== 'block' && policy?.bridgeOffline !== false
 }
