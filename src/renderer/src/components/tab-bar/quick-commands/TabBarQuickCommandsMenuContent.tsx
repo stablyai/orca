@@ -26,7 +26,7 @@ export function TabBarQuickCommandsMenuContent({
   triggerRef,
   focusBeforeOpenRef,
   interactedOutsideRef,
-  ranCommandRef,
+  commandOpenedTabRef,
   onCloseMenu,
   onRunAndClose,
   onAddCommand,
@@ -44,7 +44,7 @@ export function TabBarQuickCommandsMenuContent({
   triggerRef: React.RefObject<HTMLButtonElement | null>
   focusBeforeOpenRef: React.RefObject<HTMLElement | null>
   interactedOutsideRef: React.RefObject<boolean>
-  ranCommandRef: React.RefObject<boolean>
+  commandOpenedTabRef: React.RefObject<boolean>
   onCloseMenu: () => void
   onRunAndClose: (entry: HostedTerminalQuickCommand) => void
   onAddCommand: (hostId: TerminalQuickCommandHost['hostId']) => void
@@ -185,7 +185,7 @@ export function TabBarQuickCommandsMenuContent({
         const focusBeforeOpen = focusBeforeOpenRef.current
         focusBeforeOpenRef.current = null
         // Radix would hand focus back to the trigger, taking it from the tab the command just opened.
-        if (!isFocused || ranCommandRef.current) {
+        if (!isFocused || commandOpenedTabRef.current) {
           event.preventDefault()
           return
         }
