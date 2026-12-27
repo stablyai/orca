@@ -136,8 +136,8 @@ export async function closeProviderProcess(
     !tree?.forcedReapAttempted &&
     input.rootVerdict() === 'exited'
   ) {
-    if (tree?.verifySelfExit && (await tree.reap()) === 'live') {
-      return { root: 'exited', tree: 'live' }
+    if (tree?.verifySelfExit) {
+      await tree.reap()
     }
     return { root: 'exited', tree: tree ? tree.treeVerdict : null, selfExit: true }
   }

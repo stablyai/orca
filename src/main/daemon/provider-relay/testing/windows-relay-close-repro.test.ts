@@ -314,10 +314,27 @@ describe('Windows relay forced close when taskkill cannot report the tree termin
     }
   )
 
-  it('keeps the command identity when delete loses its shell during interrupt', async () => {
+  it('accepts a voluntary Codex exit and ends the job even when a command resists termination', async () => {
     const { host, relayId } = await spawnRelay('codex-app-server')
     osBoundary.exitOnStdinEnd = true
     osBoundary.outsideJob.add(SLEEP.pid)
+    osBoundary.unkillable.push(SLEEP.pid)
+    osBoundary.spawned!.stdin.prependOnceListener('finish', () => {
+      osBoundary.processTable = [SELF, SLEEP]
+    })
+    expect(await host.close(relayId, undefined)).toBe(true)
+    expect(osBoundary.terminated).toContain(SLEEP.pid)
+    expect(osBoundary.terminatedJobs).toBe(1)
+    await host.dispose()
+  })
+
+  it('reaps commands from both sides of the delete interrupt without touching a reused PID', async () => {
+    const { host, relayId } = await spawnRelay('codex-app-server')
+    osBoundary.exitOnStdinEnd = true
+    osBoundary.outsideJob.add(SLEEP.pid)
+    const shell = { ...BASH, pid: 9004, creationTimeMs: 1100 }
+    const second = { ...SLEEP, pid: 9005, ppid: shell.pid, creationTimeMs: 1101 }
+    osBoundary.outsideJob.add(second.pid)
     const reused = { ...BASH, ppid: 7000, creationTimeMs: 2001 }
     const socket = new PassThrough()
     socket.resume()
@@ -335,7 +352,7 @@ describe('Windows relay forced close when taskkill cannot report the tree termin
             return { data: [{ id: 'turn', status: 'inProgress' }] }
           }
           if (method === 'turn/interrupt') {
-            osBoundary.processTable = [SELF, ROOT, reused, SLEEP]
+            osBoundary.processTable = [SELF, ROOT, reused, SLEEP, shell, second]
           }
           return {}
         }
@@ -344,7 +361,7 @@ describe('Windows relay forced close when taskkill cannot report the tree termin
     await prepareCodexSessionDelete(session, undefined, undefined)
     expect(osBoundary.processTable).toContain(reused)
     osBoundary.spawned!.stdin.prependOnceListener('finish', () => {
-      osBoundary.processTable = osBoundary.processTable.filter((row) => row.pid !== ROOT.pid)
+      osBoundary.processTable = [SELF, reused, SLEEP, second]
     })
     expect(await host.close(relayId, undefined)).toBe(true)
     expect(osBoundary.processTable).toEqual([SELF, reused])

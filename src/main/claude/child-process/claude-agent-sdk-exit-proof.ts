@@ -119,7 +119,7 @@ export function createClaudeChildTreeReaper(
 
   function captureOnce(): Promise<void> {
     if (!snapshots) {
-      if (deps.captureBeforeEof && child.pid) {
+      if (deps.captureBeforeEof && child.pid && !forcedReapAttempted) {
         return windowsJudge.capture(child.pid)
       }
       return Promise.resolve()

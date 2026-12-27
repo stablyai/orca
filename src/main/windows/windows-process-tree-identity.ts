@@ -144,7 +144,10 @@ export function createWindowsProcessTreeJudge(input: {
     if (input.job?.wasTerminated() === true) {
       expansionLost = true
     }
-    const deadline = capturedBeforeEof ? performance.now() + WINDOWS_CLOSE_SNAPSHOT_MS : undefined
+    const deadline =
+      capturedBeforeEof && input.exited()
+        ? performance.now() + WINDOWS_CLOSE_SNAPSHOT_MS
+        : undefined
     const readRows = () =>
       deadline === undefined
         ? readIdentityTable()
@@ -210,23 +213,21 @@ export function createWindowsProcessTreeJudge(input: {
     let rawVerdict = verdictForWindowsProcessTreeRows(tree, rows, false, releaseBound)
     // TerminateProcess is asynchronous; wait briefly for killed processes to leave and reap later children.
     const verifyDeadline = deadline ?? performance.now() + input.forcedExitMs
-    const verifyDelay = capturedBeforeEof ? 10 : WINDOWS_TERMINATED_VERIFY_DELAY_MS
     while (rawVerdict === 'live') {
       const expanded = expandWindowsProcessTreeMembers(tree, rows, isProcessInJob, releaseBound)
       tree = expanded.snapshot
       const killedNow = !expanded.incomplete && terminatePendingMembers(tree)
       terminatedAny = killedNow || terminatedAny
       const remaining = verifyDeadline - performance.now()
-      // A shell can already be exiting when TerminateProcess declines its handle.
-      if ((!terminatedAny && !capturedBeforeEof) || remaining <= 0) {
+      if (!terminatedAny || remaining <= 0) {
         break
       }
       await new Promise<void>((resolve) => {
-        setTimeout(resolve, Math.min(verifyDelay, remaining)).unref?.()
+        setTimeout(resolve, Math.min(WINDOWS_TERMINATED_VERIFY_DELAY_MS, remaining)).unref?.()
       })
       rows = await readRows()
       if (!rows) {
-        return capturedBeforeEof ? rawVerdict : 'unverifiable'
+        return deadline === undefined ? 'unverifiable' : rawVerdict
       }
       releaseBound = late.readReleaseBound() ?? undefined
       rawVerdict = verdictForWindowsProcessTreeRows(tree, rows, false, releaseBound)
@@ -240,7 +241,16 @@ export function createWindowsProcessTreeJudge(input: {
   }
 
   const capture = async (rootPid: number) => {
-    if (input.rootExit && tree === undefined && !input.exited()) {
+    if (!input.rootExit || input.exited()) {
+      return
+    }
+    // Delete captures before interrupt. Keep those identities and add commands started before EOF.
+    if (tree && capturedBeforeEof) {
+      const rows = await withTimeout(readIdentityTable(), WINDOWS_CLOSE_SNAPSHOT_MS, null)
+      if (rows && !input.exited()) {
+        tree = expandWindowsProcessTreeMembers(tree, rows).snapshot
+      }
+    } else if (tree === undefined) {
       const snapshot = await withTimeout(
         late.snapshotBeforeKill(rootPid),
         WINDOWS_CLOSE_SNAPSHOT_MS,
