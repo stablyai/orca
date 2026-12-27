@@ -7,8 +7,8 @@ import { areStructurallyEqual } from '../../worktree/catalog/structural-equality
 import { MobileForkMarkedName } from '../fork/MobileForkMarkedName'
 import { mobileForkAccessibleName } from '../fork/mobile-fork-marked-name'
 import {
+  canWrapTabTitle,
   isForkedChatTab,
-  isPathTitle,
   type MobileSessionTabEntry,
   type MobileSessionTabRow
 } from './mobile-session-tab-rows'
@@ -37,6 +37,7 @@ const closeLabel = (title: string, t: Translate) =>
 // Keep the same button mounted when a split gains or loses its second pane.
 function TabRow(props: TabProps) {
   const { row, current, onPick, onCurrentLayout } = props
+  const wrapTitle = props.wrapTitle && canWrapTabTitle(row.title)
   if (props.pane) {
     return (
       <SidebarRow
@@ -47,14 +48,12 @@ function TabRow(props: TabProps) {
         onCurrentLayout={onCurrentLayout}
       >
         <CornerDownRight size={14} color={props.iconColor} strokeWidth={2} />
-        <SidebarRowText title={row.title} unread={false} wrapTitle={props.wrapTitle} />
+        <SidebarRowText title={row.title} unread={false} wrapTitle={wrapTitle} />
       </SidebarRow>
     )
   }
   const { t, closeRows } = props
   const forked = isForkedChatTab(row.tab)
-  // The fork mark turns the title into a React element before SidebarRowText can check the path.
-  const forkedPath = forked && isPathTitle(row.title)
   return (
     <SidebarRow
       accessibilityLabel={[
@@ -78,7 +77,7 @@ function TabRow(props: TabProps) {
       <SidebarRowText
         title={forked ? <MobileForkMarkedName name={row.title} /> : row.title}
         unread={row.unread}
-        wrapTitle={props.wrapTitle && row.group !== 'needs-you' && !forkedPath}
+        wrapTitle={wrapTitle && row.group !== 'needs-you'}
       >
         {/* Reserve the second line for a waiting agent’s question. */}
         {row.group === 'needs-you' ? <SidebarRowAsk row={row} /> : null}
@@ -130,11 +129,7 @@ function SplitRow({
         state={badgeState}
         mark={<Columns2 size={SIDEBAR_MARK_SIZE - 2} color={iconColor} strokeWidth={2} />}
       />
-      <SidebarRowText
-        title={splitTitle}
-        unread={entry.unread}
-        allowPathTitle={panes.length === 1}
-      />
+      <SidebarRowText title={splitTitle} unread={entry.unread} />
     </SidebarRow>
   )
 }
