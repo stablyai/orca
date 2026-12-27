@@ -5,6 +5,7 @@ import type { OrcaRuntimeService } from '../../runtime/orca-runtime'
 import type { FederatedDispatchRow } from '../../runtime/orchestration/db/orchestration-records'
 import { resolvePinnedFederatedServer } from '../../runtime/orchestration/legacy-remote-home/pinned-federated-server'
 import type { BotWorkWorker, BotWorkWorkspace } from './bot-work-types'
+import { botWorkWorkspaceName } from './bot-work-workspace-show'
 
 export type BotWorkRemoteRuntime = Pick<
   OrcaRuntimeService,
@@ -62,7 +63,7 @@ export async function readRemoteWorkspace(
       worktree: Pick<Worktree, 'displayName' | 'branch' | 'head'>
     }>('worktree.show', { worktree: `id:${pinned.worktreeId}` })
     return {
-      name: worktree.displayName || worktree.branch,
+      name: botWorkWorkspaceName(worktreeId, worktree),
       branch: worktree.branch || null,
       head: worktree.head,
       // The server's row isn't read here: no PR rather than a GitHub call of its own.

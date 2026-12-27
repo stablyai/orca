@@ -1,6 +1,7 @@
+import { removeDirectoryLink } from '../../filesystem/merged-directory-link'
 import { fileStatSignature } from '../../filesystem/file-stat-signature'
 import { readdirSync, statSync } from 'node:fs'
-import { lstat, readdir, rm, rmdir, stat, unlink } from 'node:fs/promises'
+import { lstat, readdir, rm, stat } from 'node:fs/promises'
 import { homedir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { z } from 'zod'
@@ -262,61 +263,92 @@ async function readObservedLogin(
  *  Keychain items it could not delete, which outlive the folder. */
 export async function removeClaudeAccountFolder(
   dataRoot: string,
-  accountId: string
+  accountId: string,
+  keepHistory: boolean
 ): Promise<string[]> {
   const { home } = describeClaudeProfile(dataRoot, accountId, {
     executionHostId: 'local',
     runtime: 'host'
   })
-  // Unknown spellings still name the plain one, so a failure is never reported as clean.
-  const deleteItems = (configDir: string): Promise<string[]> =>
-    deleteClaudeKeychainCredentials(configDir, homedir()).catch((error: unknown) => {
-      console.warn('[claude-accounts] Could not remove Keychain credentials:', error)
-      return [claudeKeychainService(configDir)]
-    })
-  const left = await deleteItems(home)
   const folder = dirname(home)
-  if (process.platform === 'darwin') {
-    for (const name of await readdirUnlessAbsent(folder)) {
-      if (name.startsWith('.reauth-')) {
-        left.push(...(await deleteItems(join(folder, name))))
+  const links = keepHistory ? [join(home, 'projects'), join(home, 'transcripts')] : []
+  let failure: unknown
+  const failed = (error: unknown) => {
+    failure ??= error
+  }
+  const left: string[] = []
+  // Unknown spellings still name the plain one, so a failure is never reported as clean.
+  const deleteItems = async (configDir: string): Promise<void> => {
+    left.push(
+      ...(await deleteClaudeKeychainCredentials(configDir, homedir()).catch((error: unknown) => {
+        console.warn('[claude-accounts] Could not remove Keychain credentials:', error)
+        return [claudeKeychainService(configDir)]
+      }))
+    )
+  }
+  await deleteItems(home)
+
+  async function removeSecrets(dir: string): Promise<void> {
+    if (dir !== home) {
+      await deleteItems(dir)
+    }
+    const entry = await lstat(dir).catch((error: unknown) => {
+      if (!isDefinitiveAbsence(error)) {
+        failed(error)
+      }
+    })
+    if (entry?.isDirectory()) {
+      for (const file of ['.credentials.json', '.claude.json', '.config.json', 'settings.json']) {
+        await remove(join(dir, file))
       }
     }
   }
-  await unlinkLinks(folder)
-  await rm(folder, { recursive: true, force: true })
-  return left
-}
 
-/** Only a missing folder lists nothing; any other failure throws before anything is deleted. */
-const readdirUnlessAbsent = (dir: string): Promise<string[]> =>
-  readdir(dir).catch((error: unknown) => (isDefinitiveAbsence(error) ? [] : Promise.reject(error)))
-
-// Unlink shared history before recursive deletion can follow Windows junctions.
-async function unlinkLinks(dir: string): Promise<void> {
-  for (const name of await readdirUnlessAbsent(dir)) {
-    const path = join(dir, name)
-    // Entries may vanish after listing; non-absence errors must abort before recursive rm.
-    let entry
+  // A running Claude reopens its transcript by path. Never descend into links, including junctions.
+  async function remove(path: string): Promise<boolean> {
     try {
-      entry = await lstat(path)
-    } catch (error) {
-      if (isDefinitiveAbsence(error)) {
-        continue
+      const entry = await lstat(path)
+      if (entry.isSymbolicLink()) {
+        if (links.includes(path)) {
+          return true
+        }
+        await removeDirectoryLink(path)
+        return false
       }
-      throw error
-    }
-    if (entry.isSymbolicLink()) {
-      try {
-        await unlink(path)
-      } catch (error) {
-        if (!isDefinitiveAbsence(error)) {
-          // A Windows directory link is removed as a directory.
-          await rmdir(path)
+      if (entry.isDirectory()) {
+        let kept = false
+        // Remove OAuth and MCP logins before a busy private directory can delay cleanup.
+        if (path === folder) {
+          await removeSecrets(home)
+        }
+        const names = await readdir(path)
+        if (path === folder) {
+          for (const name of names.filter((name) => name.startsWith('.reauth-'))) {
+            await removeSecrets(join(folder, name))
+          }
+        }
+        for (const name of names) {
+          if (await remove(join(path, name))) {
+            kept = true
+          }
+        }
+        if (kept) {
+          return true
         }
       }
-    } else if (entry.isDirectory()) {
-      await unlinkLinks(path)
+      await rm(path, { recursive: true, force: true })
+    } catch (error) {
+      if (!isDefinitiveAbsence(error)) {
+        failed(error)
+        return true
+      }
     }
+    return false
   }
+
+  await remove(folder)
+  if (failure) {
+    throw failure
+  }
+  return left
 }

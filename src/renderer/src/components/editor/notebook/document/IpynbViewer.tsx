@@ -211,7 +211,8 @@ export default function IpynbViewer({
     <div
       data-ipynb-viewport
       ref={setRootRef}
-      className="h-full min-h-0 overflow-auto bg-editor-surface scrollbar-editor"
+      tabIndex={-1}
+      className="h-full min-h-0 overflow-auto outline-none bg-editor-surface scrollbar-editor"
       style={{ fontSize }}
       onKeyDownCapture={handleNotebookKeyDownCapture}
       onBlur={(event) => {
@@ -304,12 +305,12 @@ export default function IpynbViewer({
                     kind={cell.kind}
                     canEdit={cell.editable}
                     canDelete={cell.deletable}
-                    canMoveUp={index > 0}
+                    index={index}
                     canMoveDown={index < notebook.cells.length - 1}
-                    onKindChange={(kind) => updateCellKind(index, kind)}
-                    onInsert={(offset, kind) => insertCell(index + offset, kind)}
-                    onMove={(direction) => moveCell(index, direction)}
-                    onDelete={() => deleteCell(index)}
+                    onKindChange={updateCellKind}
+                    onInsert={insertCell}
+                    onMove={moveCell}
+                    onDelete={deleteCell}
                   />
                 </section>
               )

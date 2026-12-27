@@ -60,7 +60,7 @@
 1 src/renderer/src/components/bots/google/use-google-host-label.ts:wildcard
 1 src/renderer/src/components/bots/google/use-google-setup-start.tsx:wildcard
 2 src/renderer/src/components/bots/hand-to-bot/HandToBotFlow.tsx:wildcard
-1 src/renderer/src/components/bots/items/bot-item-link-context.ts:wildcard
+1 src/renderer/src/components/bots/items/links/bot-item-link-context.ts:wildcard
 1 src/renderer/src/components/bots/slack/SlackSetupMount.tsx:wildcard
 1 src/renderer/src/components/bots/chats/use-bot-chat-composer-room.tsx:wildcard
 1 src/renderer/src/components/bots/chat-tree/use-bot-chat-tree.ts:wildcard
@@ -366,7 +366,7 @@
 1 src/renderer/src/components/status-bar/workspace-storage/manager/use-workspace-space-manager-bindings.ts:ptyIdsByTabId
 1 src/renderer/src/components/status-bar/workspace-storage/manager/use-workspace-space-manager-bindings.ts:runtimePaneTitlesByTabId
 1 src/renderer/src/components/status-bar/workspace-storage/manager/use-workspace-space-manager-bindings.ts:tabsByWorktree
-2 src/renderer/src/components/status-bar/workspace-storage/manager/use-workspace-space-manager-bindings.ts:wildcard
+1 src/renderer/src/components/status-bar/workspace-storage/manager/use-workspace-space-manager-bindings.ts:wildcard
 1 src/renderer/src/components/status-bar/workspace-storage/manager/use-workspace-space-manager-projection.ts:lastVisitedAtByWorktreeId
 1 src/renderer/src/components/tab-bar/browser-tabs/browser-tab-open-externally-item.tsx:wildcard
 1 src/renderer/src/components/tab-bar/create-entry/TabBarCreateEntry.tsx:wildcard

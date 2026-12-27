@@ -35,7 +35,7 @@ import {
   startDeferredProviderSync,
   WORKTREE_TRASH_SWEEP_FALLBACK_MS
 } from './desktop-core-deferred-maintenance'
-import { logStartupMilestone } from '../startup/diagnostics/startup-diagnostics'
+import { logStartupMilestone } from '../diagnostics/startup-diagnostics'
 import { repairDuplicatePtyPanesOnStart } from '../runtime/terminal/identity/moved-pane-owner-rekey'
 import { agentHookServer } from '../agent-hooks/server/agent-hook-server'
 import { installHookStatusSessionTabsRepublish } from '../agent-hooks/runtime/hook-status-session-tabs-republish'
@@ -234,8 +234,8 @@ export async function composeDesktopCore(
   }
   core.rendererCheckpoint = createRendererShutdownCheckpointService(
     store,
-    (session) => runtime.quitResumeRecordsFor(session),
-    (session, partition) => runtime.shutdownReconnectFactsFor(session, partition),
+    (session) => runtime.parts.resume.quitResumeRecordsFor(session),
+    (session, partition) => runtime.parts.resume.shutdownReconnectFactsFor(session, partition),
     {
       ownerOf: (workspace) => runtime.windowOwnership.ownerOf(workspace),
       shareOf: (windowKey, workspace) => runtime.windowOwnership.shareOf(windowKey, workspace),

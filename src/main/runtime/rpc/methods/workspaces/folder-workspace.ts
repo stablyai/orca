@@ -1,5 +1,6 @@
 import { isConsentDesktop } from '../host-management/agent-cli-consent-desktop'
 import { isThreadHomeRequestOrGroup } from '../../../../../shared/folder-workspaces/thread-home'
+import { resolveWorkspaceStatusInput } from '#shared/workspace/status/workspace-status-warning'
 import { defineMethod, type RpcContext } from '../../core'
 import { resolveRpcWorkspaceCreatorProvenance } from '../../callers/workspace-creator-context'
 import { terminalImageViewerSupported } from '../../../terminal/launch/terminal-image-viewer-env'
@@ -74,14 +75,22 @@ export const FOLDER_WORKSPACE_METHODS = [
     callers: { phone: 'refused', teammate: 'refused' },
     params: FolderWorkspaceUpdate,
     handler: async (params, context) => {
-      const { folderPath, isArchived } = params.updates
+      const { folderPath, isArchived, workspaceStatus } = params.updates
       if (folderPath !== undefined || isArchived !== undefined) {
         assertMobileCanChangeFolder(context, params.folderWorkspaceId)
       }
       return {
         folderWorkspace: await context.runtime.updateFolderWorkspace(
           params.folderWorkspaceId,
-          params.updates,
+          workspaceStatus === undefined
+            ? params.updates
+            : {
+                ...params.updates,
+                workspaceStatus: resolveWorkspaceStatusInput(
+                  workspaceStatus,
+                  () => context.runtime.getUIState().workspaceStatuses
+                )
+              },
           { requireUniqueId: params.requireUniqueId }
         )
       }

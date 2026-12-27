@@ -31,6 +31,34 @@ import {
   getClaudeWslSelectionKey
 } from '../../selection/runtime-selection'
 
+const LOGIN_REMAINS = 'login'
+const REMOVE_SAVED_PROFILE = `
+home="$1/home"
+if [ -L "$1" ] || [ -L "$home" ]; then
+  rm -rf -- "$1"
+  exit 0
+fi
+for dir in "$home" "$1"/.reauth-*; do
+  [ ! -L "$dir" ] && [ -d "$dir" ] || continue
+  rm -rf -- "$dir/.credentials.json" "$dir/.claude.json" "$dir/.config.json" "$dir/settings.json"
+done
+if [ ! -L "$home/projects" ] && [ ! -L "$home/transcripts" ]; then
+  rm -rf -- "$1"
+else
+  for entry in "$1"/* "$1"/.[!.]* "$1"/..?* "$home"/* "$home"/.[!.]* "$home"/..?*; do
+    [ "$entry" = "$home" ] && continue
+    case "$entry" in
+      "$home/projects"|"$home/transcripts") [ -L "$entry" ] && continue ;;
+    esac
+    rm -rf -- "$entry"
+  done
+fi
+for dir in "$home" "$1"/.reauth-*; do
+  [ ! -L "$dir" ] || continue
+  if [ -e "$dir/.credentials.json" ] || [ -L "$dir/.credentials.json" ]; then echo ${LOGIN_REMAINS}; break; fi
+done
+exit 0`
+
 /** Route each distro through guest-owned profiles, history links, and selection pointers. */
 export class ClaudeWslProfileRouter {
   private readonly setups = new Map<string, Promise<void>>()
@@ -239,7 +267,16 @@ export class ClaudeWslProfileRouter {
     if (folder === null) {
       return false
     }
-    await runGuest(distro, { script: 'rm -rf -- "$1"', args: [folder], loginPath: 'none' })
+    const saved = findClaudeAccount(this.args.getSettings(), accountId)
+    const result = await runGuest(
+      distro,
+      { script: saved ? REMOVE_SAVED_PROFILE : 'rm -rf -- "$1"', args: [folder], loginPath: 'none' },
+      undefined,
+      saved ? 'cleanup' : undefined
+    )
+    if (saved && result === LOGIN_REMAINS) {
+      throw new Error('The Claude login remains in the WSL account folder.')
+    }
     return true
   }
 

@@ -164,7 +164,7 @@ export const STRUCTURED_AGENT_SESSION_REVEAL_METHODS = [
         }
         if (
           caller?.kind === 'paired-device' &&
-          !(await ctx.runtime.clientTabNavigation.reopenChat(
+          !(await ctx.runtime.parts.tabEdits.clientTabNavigation.reopenChat(
             personList ?? revealed.workspaceId,
             revealed.sessionId,
             caller.deviceId

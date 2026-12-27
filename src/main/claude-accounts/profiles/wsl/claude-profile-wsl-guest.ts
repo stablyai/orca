@@ -30,10 +30,19 @@ export async function writePointer(
   })
 }
 
-export async function runGuest(distro: string, spec: WslSpec, timeoutMs = 15_000): Promise<string> {
+/** A `warnStderr` label logs what a successful step still wrote to stderr. */
+export async function runGuest(
+  distro: string,
+  spec: WslSpec,
+  timeoutMs = 15_000,
+  warnStderr?: string
+): Promise<string> {
   const result = await runWslProcess({ ...spec, distro, timeoutMs, maxOutputBytes: 256 * 1024 })
   if (result.code !== 0 || result.timedOut) {
     throw new Error(`WSL ${distro}: ${describeWslProcessFailure(result)}`)
+  }
+  if (warnStderr && result.stderr?.trim()) {
+    console.warn(`[claude-profile] WSL ${distro} ${warnStderr}: ${result.stderr.trim()}`)
   }
   return result.stdout.trim()
 }

@@ -220,6 +220,12 @@ export function configureLocalPtyProvider(args: {
       })
     },
     onData: (id, data, timestamp, sequenceChars, transformed) =>
-      runtime?.onPtyData(id, data, timestamp, sequenceChars ?? data.length, transformed)
+      runtime?.parts.ingestion.onPtyData(
+        id,
+        data,
+        timestamp,
+        sequenceChars ?? data.length,
+        transformed
+      )
   })
 }

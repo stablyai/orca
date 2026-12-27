@@ -23,8 +23,8 @@ import type { AgentSessionAttachmentStore } from '../../../../../native-chat/age
 import { getAgentSessionAttachmentStore } from '../../../../../native-chat/agent-session-attachments/agent-session-attachment-store-registry'
 import { receiveAttachmentUploadStream } from '../../../../../native-chat/agent-session-attachments/agent-session-attachment-upload-stream-receiver'
 import { AGENT_SESSION_ATTACHMENT_STREAM_METHOD } from '../../../../../../shared/agent-session/agent-session-attachment-upload-stream'
-import { ownerActor } from '../../bots-items-owner-person'
-import { resolveItem } from '../../bots-items-write-support'
+import { ownerActor } from '../../bots/items/owner-person'
+import { resolveItem } from '../../bots/items/write-support'
 
 async function requireStore(
   ctx: RpcContext
