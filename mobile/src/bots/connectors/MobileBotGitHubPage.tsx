@@ -15,7 +15,8 @@ import {
   GITHUB_BOT_MENTION,
   ghSignedOut,
   gitHubLinkedAccounts,
-  type ConnectorGitHubInstallation
+  type ConnectorGitHubInstallation,
+  type ConnectorGitHubState
 } from '../../../../src/shared/connector-bot-github-contract'
 import type { BotUpdateParams } from '../../../../src/shared/rpc-contract/bots-params'
 import { ListRow } from '../../components/list/ListGroup'
@@ -23,6 +24,7 @@ import { NavBarButton } from '../../components/nav-bar/NavBarButton'
 import { PullDownMenu } from '../../components/nav-bar/PullDownMenu'
 import { SheetHeader } from '../../components/nav-bar/SheetHeader'
 import { ConfirmContent } from '../../components/sheets/ConfirmModal'
+import type { Translate } from '../../i18n/mobile-i18n'
 import { useMobileTranslation } from '../../i18n/use-mobile-translation'
 import { useBackClaim } from '../../navigation/use-back-claim'
 import { openConnectorLink, GITHUB_LINK_HOSTS } from './connector-link'
@@ -42,6 +44,44 @@ import { connectorAccountErrorMessage } from './mobile-connector-account-copy'
 import type { PhoneGitHubView } from './use-phone-connector-account'
 import { MobileGhSignedOutLine } from './MobileGhSignedOutLine'
 import { GitHubAccountSection, GitHubRepositoriesSection } from './MobileBotGitHubSections'
+
+/** The owner's ways to give GitHub more: another org, or a linked login added or refreshed. */
+function accessMenu(props: {
+  state: ConnectorGitHubState
+  installation: ConnectorGitHubInstallation | null
+  disabled: boolean
+  addRepositories: () => void
+  signIn: () => void
+  t: Translate
+}) {
+  const { state, disabled, signIn, t } = props
+  const add = {
+    label: t('bots.connectors.addGitHubAccess', 'Add repositories or organizations'),
+    icon: Plus,
+    disabled,
+    onPress: props.addRepositories
+  }
+  const logins = [
+    {
+      label: t('bots.github.connection.addAnotherAccount', 'Add another account'),
+      icon: Plus,
+      disabled,
+      onPress: signIn
+    },
+    {
+      label: t('bots.github.connection.refresh', 'Refresh'),
+      icon: RefreshCw,
+      disabled,
+      onPress: signIn
+    }
+  ]
+  return [
+    // The org's page has its own Add row.
+    ...(props.installation ? [] : [add]),
+    // A cloud that links several logins lists them, and signs in again to add or refresh them.
+    ...(state.accounts ? logins : [])
+  ]
+}
 
 export function MobileBotGitHubPage(props: {
   client: RpcClient | null
@@ -215,37 +255,17 @@ export function MobileBotGitHubPage(props: {
       return report(result)
     })
   }
-  // A cloud that links several logins lists them, and signs in again to add or refresh them.
-  const signsIn = ready && state?.accounts !== undefined && !teammate
-  const menu = [
-    // The org's page has its own Add row.
-    ...(state && ready && !installation && !teammate
-      ? [
-          {
-            label: t('bots.connectors.addGitHubAccess', 'Add repositories or organizations'),
-            icon: Plus,
-            disabled: !props.online,
-            onPress: addRepositories
-          }
-        ]
-      : []),
-    ...(signsIn
-      ? [
-          {
-            label: t('bots.github.connection.addAnotherAccount', 'Add another account'),
-            icon: Plus,
-            disabled: !props.online,
-            onPress: () => props.onSetUp(true)
-          },
-          {
-            label: t('bots.github.connection.refresh', 'Refresh'),
-            icon: RefreshCw,
-            disabled: !props.online,
-            onPress: () => props.onSetUp(true)
-          }
-        ]
-      : [])
-  ]
+  const menu =
+    state && ready && !teammate
+      ? accessMenu({
+          state,
+          installation,
+          disabled: !props.online,
+          addRepositories,
+          signIn: () => props.onSetUp(true),
+          t
+        })
+      : []
   const accountMenu =
     account && !teammate
       ? [

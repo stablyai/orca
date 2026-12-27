@@ -94,6 +94,10 @@ function connectorGives(t: Translate, source: ConnectorOfferSource, bot: string)
   }
 }
 
+/** Linear and GitHub sign in as the owner, so a teammate can't connect them. */
+const signsInAsOwner = (bot: PhoneBot | null, source: ConnectorOfferSource): boolean =>
+  Boolean(bot?.shareViewer) && (source === 'linear' || source === 'github')
+
 const LIST: ConnectorPage = { kind: 'list' }
 
 /** Where the desktop card's Connect (or add access) goes on the phone: the source's setup page, or for a
@@ -147,9 +151,7 @@ export function MobileNativeChatConnectorOfferRow({
     github.view.status === 'ready' &&
     ghSignedOut(github.view.value)
   const panel = useBotPanelOpener(offer.botId)
-  // Linear and GitHub sign in as the owner.
-  const ownerOnly =
-    Boolean(bot?.shareViewer) && (offer.source === 'linear' || offer.source === 'github')
+  const ownerOnly = signsInAsOwner(bot, offer.source)
   const openSetup =
     panel && !ownerOnly ? () => panel.open({ settings: connectPage(offer.source, bot) }) : null
   const workspace = connectorOfferWorkspace(offer.source, offer.workspace)
