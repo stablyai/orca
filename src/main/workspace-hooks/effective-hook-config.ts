@@ -12,7 +12,7 @@ import type {
 } from '../../shared/workspace-setup/orca-yaml-hook-types'
 import type { WorkspaceHookOwner } from '../../shared/workspace-setup/hooks/workspace-hook-owner'
 import type { SetupDecision } from '../../shared/worktree/create-types'
-import type { SetupHooksCreateSource } from '../../shared/worktree/setup-hooks-create-source'
+import type { SetupHooksCreateSource } from '#shared/worktree/setup-hooks-create-source'
 import type { WorktreeDefaultTabsLaunch } from '../../shared/worktree/creation/launch-types'
 
 function getEffectiveHookScript(
