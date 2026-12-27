@@ -395,8 +395,8 @@ it('keeps a group reply with the question it is about, and a bare mention out of
   const externalId = 'telegram:100001001:-800:chain:50'
   h.ask(externalId, 'Which tools?')
   await vi.waitFor(() => expect(h.sent('Which tools?')).toHaveLength(1))
-  // Only a reply reaches the assistant here, so the card promises nothing about other messages.
-  expect(h.sent('Which tools?')[0]!.body.text).not.toContain('The next message')
+  // Only a reply reaches the assistant here, so the card asks for one.
+  expect(h.sent('Which tools?')[0]!.body.text).toContain('Reply to this message to answer.')
   const card = await lastSent()
 
   await say('@scout_a8f29c10fe_bot', 5_000, card)

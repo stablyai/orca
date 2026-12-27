@@ -374,7 +374,7 @@ describe('Lark prompt lifecycle', () => {
     const ask = (promptId: string) => askWords(fake, key.externalId, promptId, 'Which seeds?')
     ask('prompt_words')
     const card = () => server.ops.find((op) => op.content?.includes('Which seeds?'))
-    await vi.waitFor(() => expect(card()?.content).toContain('counts as the answer'))
+    await vi.waitFor(() => expect(card()?.content).toContain('Type your answer here.'))
     const say = (id: string, type: string, content: object, at: number | null = LATER) =>
       sayInLark(server, {
         message_id: id,
@@ -468,8 +468,8 @@ describe('Lark prompt lifecycle', () => {
       const externalId = larkConversationExternalId(APP_SCOUT, containerId)
       askWords(fake, externalId, text, text)
       await vi.waitFor(() => expect(card(text)).toBeDefined())
-      expect(card(text)!.content!.includes('counts as the answer')).toBe(chat !== plain)
-      expect(card(text)!.content!.includes('Reply to this message')).toBe(chat === plain)
+      expect(card(text)!.content!.includes('Type your answer here.')).toBe(chat !== plain)
+      expect(card(text)!.content!.includes('Reply to this message to answer.')).toBe(chat === plain)
 
       answer.mockClear()
       await say(chat, `om_old_${containerId}`, '2', { parent_id: 'om_closed_question' })
