@@ -177,6 +177,6 @@ function refusalFor(
     }
     linuxPaths.push(posix.normalize(linux.replace(/\\/g, '/')))
   }
-  // Windows folds the /mnt/<drive> UNC tail case-insensitively.
-  return linuxPaths.some((path) => isDrvfsLinuxPath(path.toLowerCase())) ? 'windows-drive' : null
+  // It has no drive path of its own to open at. Windows folds the /mnt/<drive> UNC tail case-insensitively.
+  return linuxPaths.some((path) => isDrvfsLinuxPath(path.toLowerCase())) ? 'mixed-locations' : null
 }
