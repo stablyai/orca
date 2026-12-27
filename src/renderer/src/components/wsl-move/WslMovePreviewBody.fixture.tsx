@@ -163,3 +163,28 @@ export const projectsWithOutsideFolders = defineFixture({
   store: LEFT_OUT_STORE,
   render: () => <PreviewLeavingProjects preview={PREVIEW_WITH_OUTSIDE_FOLDERS} />
 })
+
+export const projectWithWorktreesOnDrive = defineFixture({
+  width: DIALOG_CONTENT_WIDTH,
+  store: LEFT_OUT_STORE,
+  render: () => (
+    <PreviewLeavingProjects
+      preview={{
+        ...PREVIEW_WITH_OUTSIDE_FOLDERS,
+        refused: [
+          {
+            kind: 'repo',
+            id: 'docs',
+            reason: 'mixed-locations',
+            outsideFolders: {
+              folders: ['login', 'search', 'billing', 'emails', 'imports'].map(
+                (name) => `C:\\work\\docs-${name}`
+              )
+            },
+            hostPath: '/home/dev/docs'
+          }
+        ]
+      }}
+    />
+  )
+})
