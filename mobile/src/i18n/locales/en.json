@@ -610,6 +610,8 @@
   },
   "agentHistory": {
     "sessionHistoryList": {
+      "orcaWorker": "Orca worker",
+      "subagent": "Sub-agent",
       "messages_one": "{{count}} message",
       "messages_other": "{{count}} messages",
       "resumeSession": "Resume agent session",
@@ -636,6 +638,7 @@
       "showDetails": "Show details",
       "loading": "Loading agent sessions…",
       "showAllAgents": "Show all agents",
+      "showAllSessions": "Show all session types",
       "needsNewerOrca": "Agent history needs a newer version."
     },
     "resumeTarget": {
@@ -674,6 +677,10 @@
       "agents": "Agents"
     },
     "filterSheet": {
+      "sessionType": "Session type",
+      "allSessions": "All sessions",
+      "mainSessions": "Main sessions only",
+      "subagents": "Sub-agents only",
       "title": "Filter & sort",
       "activeLabel": "Filter & sort, {{count}} active",
       "reset": "Reset",
@@ -7024,7 +7031,10 @@
       "githubFallback": "On a GitHub event",
       "linearFallback": "On a Linear event",
       "webhookFallback": "When its webhook is called",
-      "anyFallback": "On an event"
+      "anyFallback": "On an event",
+      "lark": {
+        "message": "On a Feishu / Lark message"
+      }
     },
     "chatStartFailed": "Couldn’t start the chat",
     "newHomeChat": {

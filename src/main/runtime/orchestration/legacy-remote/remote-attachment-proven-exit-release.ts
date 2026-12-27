@@ -1,5 +1,8 @@
 import type { RemoteDispatchAttachmentRow } from '../db/orchestration-records'
-import type { WorkerTerminalReleaseRuntime } from '../terminal-authority/release/worker-terminal-release-runtime'
+import type {
+  BoundTerminalCloseRuntime,
+  WorkerObservationRuntime
+} from '../terminal-authority/release/worker-terminal-release-runtime'
 import {
   decideWorkerTerminalRelease,
   type WorkerTerminalResourceRow,
@@ -22,7 +25,7 @@ type RemoteReleaseReceipt = WorkerReleaseReceipt & { output?: unknown }
 
 /** Settle a remote attachment whose exact process is proven gone after host restart or exit (#49602). */
 export async function settleProvenExitedRemoteAttachmentRelease(args: {
-  runtime: WorkerTerminalReleaseRuntime
+  runtime: WorkerObservationRuntime & BoundTerminalCloseRuntime
   attachment: RemoteDispatchAttachmentRow
   resource: WorkerTerminalResourceRow | null
   expectedAttempt?: number
@@ -112,7 +115,7 @@ export async function settleProvenExitedRemoteAttachmentRelease(args: {
 
 /** Attempt proven-exit release on an active/stop_unknown attachment when Home already settled it. */
 export async function trySettleHomeSettledExitedRemoteAttachment(args: {
-  runtime: WorkerTerminalReleaseRuntime
+  runtime: WorkerObservationRuntime & BoundTerminalCloseRuntime
   attachment: RemoteDispatchAttachmentRow
   homeSettledState: 'abandoned' | 'stopped'
 }): Promise<RemoteReleaseReceipt | null> {
@@ -135,7 +138,7 @@ export async function trySettleHomeSettledExitedRemoteAttachment(args: {
 
 /** Re-read retained receipt after a proven-exit check did not settle (keep-open/transfer/release may have landed). */
 export function buildRetainedRemoteReleaseReceipt(args: {
-  runtime: WorkerTerminalReleaseRuntime
+  runtime: WorkerObservationRuntime
   dispatchId: string
   resource: WorkerTerminalResourceRow
   seenReason: WorkerTerminalRetainedReason
@@ -166,7 +169,7 @@ export function buildRetainedRemoteReleaseReceipt(args: {
 }
 
 export async function resolveRetainedRemoteAttachmentRelease(args: {
-  runtime: WorkerTerminalReleaseRuntime
+  runtime: WorkerObservationRuntime & BoundTerminalCloseRuntime
   attachment: RemoteDispatchAttachmentRow
   mode?: 'interactive' | 'recovery'
   resource: WorkerTerminalResourceRow | null
@@ -205,7 +208,7 @@ export async function resolveRetainedRemoteAttachmentRelease(args: {
 }
 
 export function remoteAttachmentLeaseIsCurrent(
-  runtime: WorkerTerminalReleaseRuntime,
+  runtime: WorkerObservationRuntime,
   attachment: RemoteDispatchAttachmentRow,
   observation: { exact: boolean; terminal: { handle: string } | null },
   resource: WorkerTerminalResourceRow

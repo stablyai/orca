@@ -336,7 +336,7 @@ async function runningCodexPane(
       }
     }
   })
-  runtime.registerPty(OLD_PTY, worktreeId, null, {
+  runtime.parts.registry.registerPty(OLD_PTY, worktreeId, null, {
     tabId: TAB_ID,
     leafId: LEAF_ID,
     incarnationId: options?.incarnationId ?? 'inc-old'
@@ -359,7 +359,7 @@ async function runningCodexPane(
       : (ptyId) => {
           killed.push(ptyId)
           hookRows.clear()
-          void runtime.onPtyExit(ptyId, -1)
+          void runtime.parts.exits.onPtyExit(ptyId, -1)
           return true
         },
     getForegroundProcess: async () => (move ? 'codex' : null),
@@ -369,7 +369,7 @@ async function runningCodexPane(
       : async (ptyId) => {
           stoppedAndWaited.push(ptyId)
           exited.add(ptyId)
-          await runtime.onPtyExit(ptyId, 0, 'inc-old', { hostExitConfirmed: true })
+          await runtime.parts.exits.onPtyExit(ptyId, 0, 'inc-old', { hostExitConfirmed: true })
           return true
         },
     spawn: async (spawnArgs) => {
@@ -387,7 +387,7 @@ async function runningCodexPane(
       spawned.command = ctx.launchCommand
       spawned.afterOldExit = exited.has(OLD_PTY)
       bindPane(id)
-      runtime.registerPty(id, worktreeId, null, {
+      runtime.parts.registry.registerPty(id, worktreeId, null, {
         tabId: TAB_ID,
         leafId: LEAF_ID,
         incarnationId: 'inc-new'
@@ -449,7 +449,7 @@ describe('main restarting a Codex pane after a manual account switch', () => {
         })
         adapter.onExit(
           (e) =>
-            void env.runtime.onPtyExit(e.id, e.code, e.incarnationId, {
+            void env.runtime.parts.exits.onPtyExit(e.id, e.code, e.incarnationId, {
               providerExitObserved: true
             })
         )

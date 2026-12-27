@@ -1,6 +1,7 @@
 // Group tool calls and finished thoughts into one collapsible run between prose rows; thinking before each call must not double the visible rows.
 
 import { isNativeChatAskCall } from '../../input/questions/native-chat-ask-row'
+import { isNativeChatThought } from '../row-content/native-chat-narration'
 import { deriveNativeChatRowContent } from '../row-content/native-chat-row-content'
 import { isStoppedBeforeStartBlock } from '../pending-sends/native-chat-stopped-before-start'
 import { pairToolBlocks } from '../../tools/native-chat-tool-pairs'
@@ -21,7 +22,7 @@ export function nativeChatWorkRunMember(
   if (hasReceipt) {
     return null
   }
-  if (message.role === 'reasoning') {
+  if (isNativeChatThought(message)) {
     // Live thinking stays separate; ended thoughts join runs, including textless thoughts that render nothing.
     return scopeIsWorking && message.state === 'running' ? null : 'thought'
   }

@@ -18,7 +18,12 @@ import { readClaudeControlResponses } from '../sdk-transport/claude-control-resp
 import { claudeStructuredLaunchArgs } from '../structured/launch/claude-structured-launch-args'
 import { AgentModelCatalogUnavailableError } from '../../native-chat/agent-model-catalog/agent-model-catalog-unavailable'
 import type { ClaudeLoginCheck } from '../../claude-accounts/runtime-auth/claude-login-renewal-due'
-import { skipWhileLoginRenewalDue } from './claude-listing-login-check'
+import {
+  claudeListingLogin,
+  claudeUsesOwnLogin,
+  holdListingWithoutOwnLogin,
+  skipWhileLoginRenewalDue
+} from './claude-listing-login-check'
 import { claudeConfigDirEnvPatch } from '../structured/launch/claude-config-dir-pin'
 import {
   envWithPathRelativeTo,
@@ -213,7 +218,11 @@ export function createClaudeModelCatalogProbe(
       ): Promise<AgentModelCatalogSuccess> => {
         assertStructuredAgentResolutionCurrent(runOperation)
         signal?.throwIfAborted()
-        await skipWhileLoginRenewalDue(env, signal)
+        const { env: listingEnv, deferred } = await claudeListingLogin(
+          env,
+          JSON.stringify([command, prefixArgs, args, listIn, configDir]),
+          signal
+        )
         const outcome = await runClaudeBackgroundAttempts({
           agentId: 'claude',
           run: (strictMcp) => {
@@ -238,7 +247,7 @@ export function createClaudeModelCatalogProbe(
                 site: 'claude-model-catalog-probe',
                 // The listing runs from the account folder; relative PATH entries still mean the chat's.
                 inheritedEnv: withOrcaClaudeChatEntrypoint(
-                  launchDirectory ? envWithPathRelativeTo(env, launchDirectory) : env,
+                  launchDirectory ? envWithPathRelativeTo(listingEnv, launchDirectory) : listingEnv,
                   process.platform
                 ),
                 signal,
@@ -262,6 +271,7 @@ export function createClaudeModelCatalogProbe(
                     }
                   }
                   if (
+                    !deferred &&
                     settled.size > previous &&
                     listedModels(replies.get('orca-model-discovery')).length > 0
                   ) {
@@ -279,9 +289,19 @@ export function createClaudeModelCatalogProbe(
           if (outcome.executableMissing) {
             throw new AgentModelCatalogUnavailableError({ reason: 'cliMissing' })
           }
+          if (deferred) {
+            signal?.throwIfAborted()
+            holdListingWithoutOwnLogin(deferred.launch)
+            throw deferred.error
+          }
           throw outcome
         }
-        return readClaudeCatalogObservation(readClaudeControlResponses(outcome), env, account)
+        const replies = readClaudeControlResponses(outcome)
+        if (deferred && !claudeUsesOwnLogin(replies.get('orca-signin-discovery'))) {
+          holdListingWithoutOwnLogin(deferred.launch)
+          throw deferred.error
+        }
+        return readClaudeCatalogObservation(replies, env, account)
       }
     }
   }

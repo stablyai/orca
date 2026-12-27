@@ -98,7 +98,9 @@ export function registerWorktreeMetadataHandlers(
       // Local optimistic state is current; notifying it would re-sort the sidebar (#209).
       if (args.updates.displayName !== undefined) {
         // Remote clients need rename pushes; per-click unread changes must remain event-free.
-        runtime.notifyWorktreesChangedForRemoteClients(getRepoIdFromWorktreeId(args.worktreeId))
+        runtime.parts.events.notifyWorktreesChangedForRemoteClients(
+          getRepoIdFromWorktreeId(args.worktreeId)
+        )
       }
       return meta
     }

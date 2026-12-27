@@ -241,7 +241,10 @@ export class ProjectCollectionOperations {
   private createProjectHostOperations(): ProjectHostPersistenceOperations {
     const { runtime, catalog, repos, scheduling } = this
     return new ProjectHostPersistenceOperations({
-      state: runtime.state,
+      // Load repairs read repos and then replace the state, so a captured one goes stale.
+      get state() {
+        return runtime.state
+      },
       gitUsernameCache: this.gitUsernameCache,
       bumpLocalWorktreeScanGeneration,
       hydrateRepo: (repo) => catalog.hydrateRepo(repo),

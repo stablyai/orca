@@ -13,10 +13,15 @@ import {
   type TerminalInputSessionBinding
 } from '../../../../../shared/terminal/input/terminal-ordered-input'
 import { defineMethod, type RpcContext } from '../../core'
+import { rememberClientWrite } from '../client-writes/client-write-answers'
 import { getTerminalInputSequenceLedger } from './terminal-input-sequence-ledger'
 import { writeUnverifiable } from '../../../../../shared/terminal/pty/lifecycle/pty-write-settlement'
 
 type SendParams = z.infer<typeof TerminalSend>
+type SendHandler = (
+  params: SendParams,
+  context: RpcContext
+) => Promise<{ send: RuntimeTerminalSend }>
 type BeforeWrite = (ptyId?: string) => void
 const refused = (handle: string) => ({ send: { handle, accepted: false, bytesWritten: 0 } })
 
@@ -56,8 +61,8 @@ export function withTerminalInputSequence(
     context: RpcContext,
     assertBinding?: BeforeWrite
   ) => Promise<{ send: RuntimeTerminalSend }>
-): (params: SendParams, context: RpcContext) => Promise<{ send: RuntimeTerminalSend }> {
-  return (params, context) => {
+): SendHandler {
+  const sendInSequence: SendHandler = (params, context) => {
     const { runtime, signal } = context
     const owner = mobileOwner(params, context)
     const ledger = getTerminalInputSequenceLedger(runtime)
@@ -156,4 +161,8 @@ export function withTerminalInputSequence(
           : refused(params.terminal)
       })
   }
+  return (params, context) =>
+    rememberClientWrite('terminal.send', params.clientWriteId, context, async () =>
+      sendInSequence(params, context)
+    )
 }

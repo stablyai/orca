@@ -9786,7 +9786,10 @@
       "githubFallback": "При событии GitHub",
       "linearFallback": "При событии Linear",
       "webhookFallback": "Когда вызван его вебхук",
-      "anyFallback": "При событии"
+      "anyFallback": "При событии",
+      "lark": {
+        "message": "При сообщении в Feishu / Lark"
+      }
     },
     "chatStartFailed": "Не удалось начать чат",
     "upNext": {
