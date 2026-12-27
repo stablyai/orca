@@ -8116,6 +8116,7 @@
       "sent": "Sent “{{answer}}”",
       "answer": "Answer…",
       "changed": "It changed before your answer went. Check it again.",
+      "outsideSandbox": "Runs outside the sandbox",
       "alreadySent": "It was already sent."
     },
     "chat": {
