@@ -24324,9 +24324,7 @@
       "notes": {
         "saveNote": "保存备注",
         "keep": "保留",
-        "discardAll": "丢弃 {{count}} 条备注？",
-        "discardAll_one": "丢弃 {{count}} 条备注？",
-        "discardAll_other": "丢弃 {{count}} 条备注？",
+        "discardAll": "丢弃备注？",
         "addNote": "添加备注",
         "annotate": "标注",
         "annotateUnavailable": "无法在这张图片上绘制备注。",

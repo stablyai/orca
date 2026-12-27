@@ -25633,9 +25633,7 @@
       "notes": {
         "saveNote": "Save note",
         "keep": "Keep",
-        "discardAll": "Discard {{count}} notes?",
-        "discardAll_one": "Discard {{count}} note?",
-        "discardAll_other": "Discard {{count}} notes?",
+        "discardAll": "Discard your notes?",
         "addNote": "Add note",
         "annotate": "Annotate",
         "annotateUnavailable": "Notes can’t be drawn on this image.",

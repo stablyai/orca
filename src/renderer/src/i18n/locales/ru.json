@@ -26450,11 +26450,7 @@
       "notes": {
         "saveNote": "Сохранить заметку",
         "keep": "Оставить",
-        "discardAll": "Удалить заметки ({{count}})?",
-        "discardAll_one": "Удалить {{count}} заметку?",
-        "discardAll_few": "Удалить {{count}} заметки?",
-        "discardAll_many": "Удалить {{count}} заметок?",
-        "discardAll_other": "Удалить {{count}} заметки?",
+        "discardAll": "Удалить заметки?",
         "addNote": "Добавить заметку",
         "annotate": "Отметить",
         "annotateUnavailable": "На этом изображении нельзя рисовать заметки.",

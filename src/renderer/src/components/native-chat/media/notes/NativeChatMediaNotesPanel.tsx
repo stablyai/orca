@@ -15,7 +15,6 @@ import {
   type NativeChatMediaNote,
   type NativeChatNoteTimeDigits
 } from './native-chat-media-notes'
-import { nativeChatNotesWithUnadded } from './native-chat-notes-copy'
 import type { NativeChatNotesEditor, NativeChatNotesStatus } from './use-native-chat-notes-editor'
 
 /** The note editor shows its length from here on. */
@@ -149,10 +148,7 @@ export function NativeChatMediaNotesPanel({
         >
           <span className="grow basis-40">
             {status?.kind === 'error' && status.asking
-              ? t('components.native-chat.notes.discardAll', 'Discard {{count}} notes?', {
-                  count: nativeChatNotesWithUnadded(editor).length,
-                  defaultValue_one: 'Discard {{count}} note?'
-                })
+              ? t('components.native-chat.notes.discardAll', 'Discard your notes?')
               : notesStatusText(t, status, count, videoContext === 'tab')}
           </span>
           {showUndo ? (

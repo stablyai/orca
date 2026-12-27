@@ -190,7 +190,7 @@ test('@golden half-typed image notes survive every way out of a note and reach t
   const discard = button('Discard')
   const keep = button('Keep')
   await discard.click(SLOW)
-  await expect(viewer.getByText('Discard 1 note?')).toBeVisible()
+  await expect(viewer.getByText('Discard your notes?')).toBeVisible()
   await expect(keep).toBeFocused()
   await page.keyboard.press('Escape')
   await expect(keep).toBeHidden()

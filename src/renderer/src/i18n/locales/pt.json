@@ -26687,10 +26687,7 @@
       "notes": {
         "saveNote": "Salvar nota",
         "keep": "Manter",
-        "discardAll": "Descartar {{count}} notas?",
-        "discardAll_one": "Descartar {{count}} nota?",
-        "discardAll_many": "Descartar {{count}} notas?",
-        "discardAll_other": "Descartar {{count}} notas?",
+        "discardAll": "Descartar suas notas?",
         "addNote": "Adicionar nota",
         "annotate": "Anotar",
         "annotateUnavailable": "Não é possível desenhar notas nesta imagem.",

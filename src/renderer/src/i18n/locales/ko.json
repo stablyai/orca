@@ -24375,9 +24375,7 @@
       "notes": {
         "saveNote": "메모 저장",
         "keep": "유지",
-        "discardAll": "메모 {{count}}개를 버릴까요?",
-        "discardAll_one": "메모 {{count}}개를 버릴까요?",
-        "discardAll_other": "메모 {{count}}개를 버릴까요?",
+        "discardAll": "메모를 버릴까요?",
         "addNote": "메모 추가",
         "annotate": "주석",
         "annotateUnavailable": "이 이미지에는 메모를 그릴 수 없습니다.",
