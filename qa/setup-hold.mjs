@@ -32,10 +32,11 @@ async function look(t, ms, until = () => false) { const t0 = Date.now(), l = [];
 const host = async (tag, w, d = D) => { log('add host ' + J(await q.addHost(d), 900)); const s = await js(`return (await window.api.runtimeEnvironments.wslHosts.getStatuses()).map(x=>x.distro+' '+x.state).join()`); if (!s.includes(`${d} ready`)) throw new Error('SETUP: no host ' + s); await openIt(paths(w)[0]); await q.leaveSettings().catch(() => '') }
 const conf = (user) => log(`default user ${user}: ` + inD(D, `id ${user} >/dev/null 2>&1 || useradd -m -s /bin/bash ${user}; sed -i 's/^default=.*/default=${user}/' /etc/wsl.conf; cat /etc/wsl.conf; stat -c '%U %a %n' /home/*`))
 const KEY = '/home/u/.orca/orca-e2ee-keypair.json'
-async function otherUser(tag, w, bad) { const t = bad ? 'new default user, server broken' : 'new default user'; try {
+async function otherUser(tag, w, bad, online = false) { const t = bad ? 'new default user, server broken' : 'new default user'; try {
   await N.prepare(tag, w); await host(tag, w); const pinned = () => q.stateFiles(tag).filter((f) => /\.json$/i.test(f)).map((f) => [f, readFileSync(f, 'utf8')]).filter(([, x]) => /qarun/.test(x) && /"linuxUser"/.test(x)); await step('quit', () => q.quitApp()); await q.killApp().catch(() => ''); await sleep(2000)
   for (const [f, x] of pinned()) { const y = x.replace(/,\s*"linuxUser"\s*:\s*"[^"]*"/g, '').replace(/"linuxUser"\s*:\s*"[^"]*"\s*,/g, ''); log(`${f}: named account ${(x.match(/"linuxUser"\s*:\s*"[^"]*"/) || ['none'])[0]}, taken out ${x !== y}`); if (x !== y) writeFileSync(f, y) }
   log('u: ' + inD(D, `pkill -9 -u u -f orca-remote; sleep 1; ${bad ? `mv -v ${KEY} ${KEY}.kept` : `ls -l ${KEY}`}`)); conf('v'); await down(); q.hold(D); await sleep(3000); log('logs in as ' + q.wsl('-d', D, '--', 'whoami'))
+  if (online) { await step('start, projects online, distro runs', () => q.startApp(tag, N.OFF)); await look(t, 30000); log(`${t}: ${J(await shown())}`); await N.usable(`${t}, projects online`, tag, w); return }
   await step('start offline, distro runs, user away', () => q.startApp(tag, OFFLINE))
   const a = await look(t, 420000, (v) => bad ? v.flag !== true : /ready/.test(v.host) || v.flag !== true); const L = paths(w)[1], c = bad ? { l: [] } : await look(`${t}, after it`, 120000, async (v) => v.flag !== true), all = [...a.l, ...c.l], seen = { after: a.hit, seen: all.map((v) => [v.s, v.flag, v.host]), saved: saved(tag), moved: await onHost(L).catch(String), accounts: pinned().map(([f, x]) => [f.split(/[\\/]/).at(-1), x.match(/"linuxUser"\s*:\s*"[^"]*"/)?.[0]]), state: states(tag) }; await q.shot(t.replace(/\W+/g, '-'))
   if (bad) { verdict(`${t}: the projects come online and the failure is saved`, a.hit !== null && /qarun/.test(saved(tag)), seen); await N.usable(t, tag, w) } else { verdict(`${t}: the host is ready as u`, a.hit !== null && /ready/.test(a.l.at(-1).host), seen); verdict(`${t}: never online, nothing saved`, all.every((v) => v.flag === true) && !/qarun/.test(saved(tag)), seen) }
@@ -125,6 +126,8 @@ const cases = {
     } finally { keep?.kill() } },
   // a saved host whose server belongs to u, while the distro now logs in as v: the try as the paired account counts, not the one before it
   async newuser(tag, w) { await otherUser(tag, w, false) },
+  // the same setup on a build without the rule, its projects never offline: what the new default user can reach
+  async newuseronline(tag, w) { await otherUser(tag, w, true, true) },
   async newuserbroken(tag, w) { await otherUser(tag, w, true) },
 }
 export async function run(...names) { app(); let i = 0; for (const n of names) { const id = `${++i}${Date.now().toString(36).slice(-4)}`; log(`##### ${n}`); try { await cases[n]('sh' + id, 's' + id) } catch (e) { log(`CASE ${n} THREW ${e.stack}`); await q.shot(`threw-${n}`).catch(() => '') } finally { q.hold(D); await route(null, null).catch(() => ''); await q.killApp().catch(() => '') } } process.exit(0) }
