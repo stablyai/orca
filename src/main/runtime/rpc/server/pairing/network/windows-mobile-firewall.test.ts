@@ -32,11 +32,31 @@ type MockFirewallRule = {
   applicationName?: string | null
 }
 
+type MockRsopRule = {
+  enabled: 'True' | 'False'
+  direction: 'Inbound' | 'Outbound'
+  profile: string
+  action: 'Allow' | 'Block'
+  protocol: string
+  localPort: string | string[]
+  remoteAddress: string | string[]
+}
+
+type MockRsopProfile = {
+  enabled?: 'True' | 'False' | 'NotConfigured'
+  allowInboundRules?: 'True' | 'False' | 'NotConfigured'
+  allowLocalFirewallRules?: 'True' | 'False' | 'NotConfigured'
+}
+
 function buildComMockPreamble(options: {
   rules: MockFirewallRule[]
   privateEnabled?: boolean
   blockAllInbound?: boolean
+  localPolicyModifyState?: number
   comError?: string
+  rsopProfile?: MockRsopProfile | null
+  rsopRules?: MockRsopRule[]
+  rsopError?: boolean
   localAddress?: string
   localPrefixLength?: number
   networkCategory?: string
@@ -46,7 +66,11 @@ function buildComMockPreamble(options: {
     rules,
     privateEnabled = true,
     blockAllInbound = false,
+    localPolicyModifyState = 0,
     comError,
+    rsopProfile = null,
+    rsopRules = [],
+    rsopError = false,
     localAddress,
     localPrefixLength = 24,
     networkCategory = 'Private',
@@ -54,8 +78,78 @@ function buildComMockPreamble(options: {
   } = options
 
   const rulesJsonBase64 = Buffer.from(JSON.stringify(rules), 'utf8').toString('base64')
+  const rsopRulesJsonBase64 = Buffer.from(JSON.stringify(rsopRules), 'utf8').toString('base64')
+  const rsopProfileJsonBase64 = rsopProfile
+    ? Buffer.from(JSON.stringify(rsopProfile), 'utf8').toString('base64')
+    : null
+
   const netSecurityStub = denyNetSecurity
-    ? `function Get-NetFirewallApplicationFilter { [CmdletBinding()] param($PolicyStore, $Program); Write-Error -Message 'Access is denied.' -Category PermissionDenied -ErrorId 'Windows System Error 5,Get-NetFirewallApplicationFilter' }`
+    ? `
+function Get-NetFirewallProfile {
+  [CmdletBinding()]
+  param($PolicyStore, $Name)
+  if ($PolicyStore -eq 'RSOP') {
+    ${
+      rsopError
+        ? `Write-Error -Message 'Access is denied.' -Category PermissionDenied -ErrorId 'Windows System Error 5,Get-NetFirewallProfile'; return`
+        : rsopProfileJsonBase64
+          ? `$p = [Text.Encoding]::UTF8.GetString([Convert]::FromBase64String('${rsopProfileJsonBase64}')) | ConvertFrom-Json
+             return [pscustomobject]@{
+               Enabled = if ($p.enabled) { $p.enabled } else { 'NotConfigured' }
+               AllowInboundRules = if ($p.allowInboundRules) { $p.allowInboundRules } else { 'NotConfigured' }
+               AllowLocalFirewallRules = if ($p.allowLocalFirewallRules) { $p.allowLocalFirewallRules } else { 'NotConfigured' }
+             }`
+          : `Write-Error -Message 'No MSFT_NetFirewallProfile objects found.' -Category ObjectNotFound -ErrorId 'CmdletizationQuery_NotFound_Name,Get-NetFirewallProfile'; return`
+    }
+  }
+  return [pscustomobject]@{ Enabled = $${privateEnabled}; AllowInboundRules = 'True'; AllowLocalFirewallRules = 'True' }
+}
+function Get-NetFirewallApplicationFilter {
+  [CmdletBinding()]
+  param($PolicyStore, $Program)
+  if ($PolicyStore -eq 'RSOP') {
+    ${
+      rsopError
+        ? `Write-Error -Message 'Access is denied.' -Category PermissionDenied -ErrorId 'Windows System Error 5,Get-NetFirewallApplicationFilter'; return`
+        : rsopRules.length > 0
+          ? `$rawRsop = [Text.Encoding]::UTF8.GetString([Convert]::FromBase64String('${rsopRulesJsonBase64}'))
+             $parsedRsop = @($rawRsop | ConvertFrom-Json)
+             return @($parsedRsop | ForEach-Object { $_ })`
+          : `Write-Error -Message 'No MSFT_NetApplicationFilter objects found.' -Category ObjectNotFound -ErrorId 'CmdletizationQuery_NotFound_AppPath,Get-NetFirewallApplicationFilter'; return`
+    }
+  }
+  Write-Error -Message 'Access is denied.' -Category PermissionDenied -ErrorId 'Windows System Error 5,Get-NetFirewallApplicationFilter'
+}
+function Get-NetFirewallRule {
+  [CmdletBinding()]
+  param([Parameter(ValueFromPipeline = $true)]$InputObject)
+  process {
+    [pscustomobject]@{
+      Enabled = $InputObject.enabled
+      Direction = $InputObject.direction
+      Profile = $InputObject.profile
+      Action = $InputObject.action
+      Protocol = $InputObject.protocol
+      LocalPort = $InputObject.localPort
+      RemoteAddress = $InputObject.remoteAddress
+    }
+  }
+}
+function Get-NetFirewallPortFilter {
+  [CmdletBinding()]
+  param([Parameter(ValueFromPipeline = $true)]$InputObject)
+  process {
+    [pscustomobject]@{ Protocol = $InputObject.Protocol; LocalPort = $InputObject.LocalPort }
+  }
+}
+function Get-NetFirewallAddressFilter {
+  [CmdletBinding()]
+  param([Parameter(ValueFromPipeline = $true)]$InputObject)
+  process {
+    [pscustomobject]@{ RemoteAddress = $InputObject.RemoteAddress }
+  }
+}
+`
     : ''
 
   const ipStub = localAddress
@@ -81,7 +175,10 @@ function Get-NetConnectionProfile { [pscustomobject]@{ NetworkCategory = '${netw
           ApplicationName = $item.applicationName
         }
       })
-      $fwMock = New-Object psobject -Property @{ Rules = $mockRules }
+      $fwMock = New-Object psobject -Property @{
+        Rules = $mockRules
+        LocalPolicyModifyState = ${localPolicyModifyState}
+      }
       $fwMock | Add-Member -MemberType ScriptMethod -Name FirewallEnabled -Value { param($p) if ($p -eq 2) { return $${privateEnabled} } return $true }
       $fwMock | Add-Member -MemberType ScriptMethod -Name BlockAllInboundTraffic -Value { param($p) if ($p -eq 2) { return $${blockAllInbound} } return $false }
       return $fwMock
@@ -426,6 +523,197 @@ describe.runIf(process.platform === 'win32')(
       const preamble = buildComMockPreamble({
         rules: [],
         comError: 'Firewall service is stopped'
+      })
+
+      const result = await inspectWindowsMobileFirewall(6768, undefined, {
+        platform: 'win32',
+        isPackaged: true,
+        executablePath: exePath,
+        runPowerShell: (script) => runPowerShellScript(`${preamble}\n${script}`)
+      })
+
+      expect(result).toEqual({
+        supported: true,
+        port: 6768,
+        ruleAllowed: false,
+        blockingRuleDetected: false,
+        privateFirewallEnabled: true,
+        networkCategory: 'unknown',
+        inspectionAvailable: false
+      })
+    })
+
+    it('fails closed to inspectionAvailable false when LocalPolicyModifyState is overridden by Group Policy', async () => {
+      const preamble = buildComMockPreamble({
+        rules: [
+          {
+            enabled: true,
+            direction: 1,
+            profiles: 2,
+            action: 1,
+            protocol: 6,
+            localPorts: '6768',
+            remoteAddresses: '*',
+            applicationName: exePath
+          }
+        ],
+        localPolicyModifyState: 1
+      })
+
+      const result = await inspectWindowsMobileFirewall(6768, undefined, {
+        platform: 'win32',
+        isPackaged: true,
+        executablePath: exePath,
+        runPowerShell: (script) => runPowerShellScript(`${preamble}\n${script}`)
+      })
+
+      expect(result).toEqual({
+        supported: true,
+        port: 6768,
+        ruleAllowed: false,
+        blockingRuleDetected: false,
+        privateFirewallEnabled: true,
+        networkCategory: 'unknown',
+        inspectionAvailable: false
+      })
+    })
+
+    it('ignores local Allow rules when RSOP Group Policy disables local firewall rule merging', async () => {
+      const preamble = buildComMockPreamble({
+        rules: [
+          {
+            enabled: true,
+            direction: 1,
+            profiles: 2,
+            action: 1,
+            protocol: 6,
+            localPorts: '6768',
+            remoteAddresses: '*',
+            applicationName: exePath
+          }
+        ],
+        rsopProfile: {
+          allowLocalFirewallRules: 'False'
+        }
+      })
+
+      const result = await inspectWindowsMobileFirewall(6768, undefined, {
+        platform: 'win32',
+        isPackaged: true,
+        executablePath: exePath,
+        runPowerShell: (script) => runPowerShellScript(`${preamble}\n${script}`)
+      })
+
+      expect(result).toEqual({
+        supported: true,
+        port: 6768,
+        ruleAllowed: false,
+        blockingRuleDetected: false,
+        privateFirewallEnabled: true,
+        networkCategory: 'unknown',
+        inspectionAvailable: true
+      })
+    })
+
+    it('detects GPO inbound Private Block rules from RSOP even when a local Allow rule exists', async () => {
+      const preamble = buildComMockPreamble({
+        rules: [
+          {
+            enabled: true,
+            direction: 1,
+            profiles: 2,
+            action: 1,
+            protocol: 6,
+            localPorts: '6768',
+            remoteAddresses: '*',
+            applicationName: exePath
+          }
+        ],
+        rsopRules: [
+          {
+            enabled: 'True',
+            direction: 'Inbound',
+            profile: 'Private',
+            action: 'Block',
+            protocol: 'TCP',
+            localPort: 'Any',
+            remoteAddress: 'Any'
+          }
+        ]
+      })
+
+      const result = await inspectWindowsMobileFirewall(6768, undefined, {
+        platform: 'win32',
+        isPackaged: true,
+        executablePath: exePath,
+        runPowerShell: (script) => runPowerShellScript(`${preamble}\n${script}`)
+      })
+
+      expect(result).toEqual({
+        supported: true,
+        port: 6768,
+        ruleAllowed: false,
+        blockingRuleDetected: true,
+        privateFirewallEnabled: true,
+        networkCategory: 'unknown',
+        inspectionAvailable: true
+      })
+    })
+
+    it('applies RSOP GPO profile overrides over local FirewallEnabled and AllowInboundRules', async () => {
+      const preamble = buildComMockPreamble({
+        rules: [
+          {
+            enabled: true,
+            direction: 1,
+            profiles: 2,
+            action: 1,
+            protocol: 6,
+            localPorts: '6768',
+            remoteAddresses: '*',
+            applicationName: exePath
+          }
+        ],
+        privateEnabled: false,
+        rsopProfile: {
+          enabled: 'True',
+          allowInboundRules: 'False'
+        }
+      })
+
+      const result = await inspectWindowsMobileFirewall(6768, undefined, {
+        platform: 'win32',
+        isPackaged: true,
+        executablePath: exePath,
+        runPowerShell: (script) => runPowerShellScript(`${preamble}\n${script}`)
+      })
+
+      expect(result).toEqual({
+        supported: true,
+        port: 6768,
+        ruleAllowed: false,
+        blockingRuleDetected: false,
+        privateFirewallEnabled: true,
+        networkCategory: 'unknown',
+        inspectionAvailable: true
+      })
+    })
+
+    it('fails closed to inspectionAvailable false when RSOP policy queries are denied', async () => {
+      const preamble = buildComMockPreamble({
+        rules: [
+          {
+            enabled: true,
+            direction: 1,
+            profiles: 2,
+            action: 1,
+            protocol: 6,
+            localPorts: '6768',
+            remoteAddresses: '*',
+            applicationName: exePath
+          }
+        ],
+        rsopError: true
       })
 
       const result = await inspectWindowsMobileFirewall(6768, undefined, {
