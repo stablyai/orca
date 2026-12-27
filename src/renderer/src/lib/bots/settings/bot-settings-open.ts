@@ -1,3 +1,4 @@
+import { isSameBot, type BotRef } from '@/lib/bot-hosts'
 import { useAppStore } from '@/store'
 import { openBotHome, readBots } from '@/lib/bot-catalog'
 import { routeBotOpen } from '@/lib/workspace/ownership/route-bot-open'
@@ -7,24 +8,38 @@ import {
   type BotSettingsHost,
   type BotSettingsPage,
   type BotSettingsPlace as BotSettingsViewPlace,
+  botSettingsKey,
   setBotSettingsPlace
 } from '@/lib/bots/settings/bot-settings-place'
 
 /** A subpage of the bot's settings, or Memory on its History; absent opens the root. */
 export type BotSettingsPlace = BotSettingsPage | 'memory-history'
 
-function viewPlace(botId: string, place: BotSettingsPlace | undefined): BotSettingsViewPlace {
+function viewPlace(botKey: string, place: BotSettingsPlace | undefined): BotSettingsViewPlace {
   if (place === 'memory-history') {
-    return { botId, page: 'memory', memoryTab: 'history' }
+    return { botKey, page: 'memory', memoryTab: 'history' }
   }
-  return { botId, page: place ?? null }
+  return { botKey, page: place ?? null }
+}
+
+/**
+ * The listed bot `target` names. A bare id, as a chat row has, means the bot on the active
+ * workspace's computer when two computers list it.
+ */
+export function findSettingsBot(target: BotRef | string): Bot | undefined {
+  if (typeof target !== 'string') {
+    return readBots().find((bot) => isSameBot(bot, target))
+  }
+  const matches = readBots().filter((bot) => bot.id === target)
+  const activeHostId = useAppStore.getState().activeWorkspaceExecutionHostId
+  return matches.find((bot) => bot.hostId === activeHostId) ?? matches[0]
 }
 
 /** The bot in Settings › Bots, its view at `place`. */
-export function openBotSettingsPage(botId: string, place?: BotSettingsPlace): void {
+export function openBotSettingsPage(botKey: string, place?: BotSettingsPlace): void {
   const { openSettingsTarget, openSettingsPage } = useAppStore.getState()
-  setBotSettingsPlace('page', viewPlace(botId, place))
-  openSettingsTarget({ pane: 'bots', repoId: null, sectionId: botId })
+  setBotSettingsPlace('page', viewPlace(botKey, place))
+  openSettingsTarget({ pane: 'bots', repoId: null, sectionId: botKey })
   openSettingsPage()
 }
 
@@ -33,7 +48,7 @@ function openBotSettingsPanel(bot: Bot, place: BotSettingsPlace | undefined): bo
   if (!openBotHome(bot)) {
     return false
   }
-  setBotSettingsPlace('panel', viewPlace(bot.id, place))
+  setBotSettingsPlace('panel', viewPlace(botSettingsKey(bot), place))
   const { setRightSidebarTab, setRightSidebarOpen } = useAppStore.getState()
   setRightSidebarTab('bot-activity')
   setRightSidebarOpen(true)
@@ -49,8 +64,8 @@ function linkHost(): BotSettingsHost {
  * The bot's settings at `place`, in the host the link was clicked in: Settings › Bots from Settings,
  * else the bot's panel, which switches to the bot's page first. Settings when its page can't open.
  */
-export function openBotSettings(botId: string, place?: BotSettingsPlace): void {
-  const bot = readBots().find((entry) => entry.id === botId)
+export function openBotSettings(target: BotRef | string, place?: BotSettingsPlace): void {
+  const bot = findSettingsBot(target)
   if (
     linkHost() !== 'page' &&
     bot &&
@@ -59,7 +74,10 @@ export function openBotSettings(botId: string, place?: BotSettingsPlace): void {
     return
   }
   if (linkHost() === 'page' || !bot || !openBotSettingsPanel(bot, place)) {
-    openBotSettingsPage(botId, place)
+    openBotSettingsPage(
+      bot ? botSettingsKey(bot) : typeof target === 'string' ? target : botSettingsKey(target),
+      place
+    )
   }
 }
 
