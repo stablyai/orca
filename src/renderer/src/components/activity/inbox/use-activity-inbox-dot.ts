@@ -1,3 +1,4 @@
+import { selectFolderWorkspaces } from '@/store/workspaces/catalog/workspace-record-fields'
 import { useState, useSyncExternalStore } from 'react'
 import { readRequests } from '@/lib/bot-access-requests'
 import { useAppStore } from '@/store'
@@ -123,7 +124,7 @@ export function useActivityInboxAttention(): ActivityInboxAttention {
       state.ptyIdsByTabId,
       botWorkspaceKey,
       state.folderWorkspaceCatalogByHost,
-      state.folderWorkspaces,
+      selectFolderWorkspaces(state),
       state.worktreeCatalogAuthorityByRepoHost
     )
   )

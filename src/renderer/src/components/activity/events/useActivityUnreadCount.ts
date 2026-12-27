@@ -1,3 +1,4 @@
+import { selectFolderWorkspaces } from '@/store/workspaces/catalog/workspace-record-fields'
 import { useState } from 'react'
 
 import { migrationUnsupportedToAgentStatusEntry } from '../../../../../shared/agent-status/presentation/migration-unsupported-agent-entry'
@@ -112,7 +113,7 @@ export function useActivityUnreadCount(): number {
       state.agentStatusByPaneKey.projection.rowOwnersRevision(),
       othersPaneKeys,
       state.folderWorkspaceCatalogByHost,
-      state.folderWorkspaces,
+      selectFolderWorkspaces(state),
       state.worktreeCatalogAuthorityByRepoHost
     )
   )
