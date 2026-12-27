@@ -1,25 +1,22 @@
 // A scan that leaves a workspace out proves no removal, so its unsaved texts stay saved until the window recovers them.
 
-import {
-  parseExecutionHostId,
-  type ExecutionHostId
-} from '../../../shared/execution-host/execution-host'
-import { normalizeWorkspaceSessionKeyToWorkspaceId } from '../../../shared/workspace/identity/workspace-scope'
+import { parseExecutionHostId, type ExecutionHostId } from '#shared/execution-host/execution-host'
+import { normalizeWorkspaceSessionKeyToWorkspaceId } from '#shared/workspace/identity/workspace-scope'
 import {
   holdsUnsavedText,
   unsavedDraftFiles
-} from '../../../shared/workspace-session/repeated-editor-files'
+} from '#shared/workspace-session/repeated-editor-files'
 import type {
   PersistedOpenFile,
   WorkspaceSessionState
-} from '../../../shared/workspace-session/workspace-session-state-types'
-import { editorTabShowsFile } from '../../../shared/workspace-layout/editor-tabs/workspace-layout-editor-tab-file'
-import { structuralValuesEqual } from '../../../shared/collections/structural-value-equality'
-import type { RecoveredText, ReopenedText } from '../../../shared/workspace-session/recovered-text'
-import type { PersistedState } from '../../../shared/orca-profiles/persisted-state-types'
-import type { Repo } from '../../../shared/repository/repo-types'
-import type { HostWorktreeTarget } from '../../../shared/worktree/host-qualified-identity'
-import { getRepoIdFromWorktreeId } from '../../../shared/worktree/id'
+} from '#shared/workspace-session/workspace-session-state-types'
+import { editorTabShowsFile } from '#shared/workspace-layout/editor-tabs/workspace-layout-editor-tab-file'
+import { structuralValuesEqual } from '#shared/collections/structural-value-equality'
+import type { RecoveredText, ReopenedText } from '#shared/workspace-session/recovered-text'
+import type { PersistedState } from '#shared/orca-profiles/persisted-state-types'
+import type { Repo } from '#shared/repository/repo-types'
+import type { HostWorktreeTarget } from '#shared/worktree/host-qualified-identity'
+import { getRepoIdFromWorktreeId } from '#shared/worktree/id'
 import { repairRestoredSessions } from './tab-terminal-pane-binding-repair'
 import { wasWorkspaceRemovedInOrca } from '../../workspaces/removal/workspaces-removed-in-orca'
 

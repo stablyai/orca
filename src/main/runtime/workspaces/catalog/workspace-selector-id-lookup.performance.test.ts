@@ -3,10 +3,10 @@
 // lookups at N=750 and N=7,500 while preserving ambiguity detection, host scoping, normalized
 // alias fallback, and SSH metadata fallback.
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import * as worktreeId from '../../../../shared/worktree/id'
-import type { ExecutionHostId } from '../../../../shared/execution-host/execution-host'
-import type { Repo } from '../../../../shared/repository/repo-types'
-import type { GitWorktreeInfo } from '../../../../shared/worktree/types'
+import * as worktreeId from '#shared/worktree/id'
+import type { ExecutionHostId } from '#shared/execution-host/execution-host'
+import type { Repo } from '#shared/repository/repo-types'
+import type { GitWorktreeInfo } from '#shared/worktree/types'
 import type { AgentBrowserBridge } from '../../../browser/agent-browser/agent-browser-bridge'
 import { RuntimeBrowserCommands } from '../../browser/commands/browser-commands'
 import { setRuntimeBrowserCommandsFactory } from '../../browser/installation/runtime-browser-commands-factory'
@@ -42,10 +42,10 @@ function makeCheckouts(count: number): GitWorktreeInfo[] {
   }))
 }
 
-function makeBridge(mouseWheel: ReturnType<typeof vi.fn>): AgentBrowserBridge {
+function makeBridge(): AgentBrowserBridge {
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: browserMouseWheel without a page id only queries tab/route state and dispatches mouseWheel.
   return {
-    mouseWheel,
+    mouseWheel: async (_dy: number, _dx: number | undefined, id: string) => id,
     getRegisteredTabs: () => [],
     getRegisteredPageWebContentsId: () => undefined,
     getActivePageId: () => undefined,
@@ -101,8 +101,7 @@ describe('warm-catalog explicit id selector performance contract', () => {
           setWorktreeMeta: (_id, patch) => makeWorktreeMeta(patch)
         })
       )
-      const mouseWheel = vi.fn().mockResolvedValue({ ok: true })
-      runtime.setAgentBrowserBridge(makeBridge(mouseWheel))
+      runtime.setAgentBrowserBridge(makeBridge())
       try {
         // Warm the real RuntimeResolvedWorktreeCache through a public catalog consumer.
         await runtime.readAgentWorkspaceSet('nonexistent-bot')
@@ -114,17 +113,10 @@ describe('warm-catalog explicit id selector performance contract', () => {
         const idNorms = vi.spyOn(worktreeId, 'worktreeIdentityKey')
         try {
           for (let i = 0; i < 5; i += 1) {
-            await runtime.browserMouseWheel({ worktree: `id:${targetId}`, dy: 24 })
+            expect(await runtime.browserMouseWheel({ worktree: `id:${targetId}`, dy: 24 })).toBe(
+              targetId
+            )
           }
-          expect(mouseWheel).toHaveBeenCalledTimes(5)
-          expect(mouseWheel).toHaveBeenLastCalledWith(
-            24,
-            undefined,
-            targetId,
-            undefined,
-            undefined,
-            undefined
-          )
           expect(idNorms.mock.calls.length).toBe(0)
 
           // First normalized-alias miss lazily indexes once; repeated alias lookups stay O(1) across all 3 resolution sites per RPC.

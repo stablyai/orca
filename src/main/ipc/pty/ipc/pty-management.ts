@@ -8,6 +8,7 @@ import {
 } from '../../../daemon/providers/lifecycle/daemon-provider-state'
 import { createDaemonRestartHandler } from './daemon-restart-confirmation'
 import {
+  getSeveredDaemon,
   parseSeveredDaemonIncarnation,
   readSeveredDaemonStatus,
   restartSeveredDaemon,
@@ -30,7 +31,7 @@ import type { MacDaemonTccAttributionHealth } from '../../../daemon/permissions/
 import type { DaemonEndpointIdentity } from '../../../daemon/protocol/daemon-hello-protocol'
 import { sameEndpointIdentity } from '../../../daemon/endpoint/identity/daemon-endpoint-incarnation'
 import type { DaemonSessionInfo } from '../../../daemon/protocol/daemon-session-info'
-import type { DaemonAsyncIoStatus } from '../../../../shared/terminal/daemon/daemon-async-io-health'
+import type { DaemonAsyncIoStatus } from '#shared/terminal/daemon/daemon-async-io-health'
 import {
   collectOwnerSessions,
   isConfirmedSession,
@@ -127,6 +128,7 @@ export type DaemonManagementHandlerOptions = {
   resetFolderAccess?: (
     identity: DaemonEndpointIdentity | null
   ) => Promise<DaemonFolderAccessResetResult>
+  awaitStartupLaunch?: () => Promise<void>
 }
 
 export function registerDaemonManagementHandlers(
@@ -150,6 +152,10 @@ export function registerDaemonManagementHandlers(
       ? health
       : { state: 'unverifiable' }
   })
+
+  ipc.handle('pty:management:unkeptTerminals', () => ({
+    unkept: isDaemonDegraded() && getSeveredDaemon() === null
+  }))
 
   // Live terminals may outlast deleted AppImage runtime files; offer verified restart recovery.
   ipc.handle('pty:management:severedDaemon', async () => ({
@@ -304,5 +310,5 @@ export function registerDaemonManagementHandlers(
     }
   )
 
-  ipc.handle('pty:management:restart', createDaemonRestartHandler())
+  ipc.handle('pty:management:restart', createDaemonRestartHandler(options.awaitStartupLaunch))
 }

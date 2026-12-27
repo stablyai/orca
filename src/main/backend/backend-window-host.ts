@@ -64,8 +64,9 @@ export function installBackendWindowHost(deps: BackendWindowHostDeps): BackendWi
   const { waitUntilReady, cancelWaiters, cancelAll } = createBackendWindowReadyWaiters({
     isDisposed: () => disposed,
     isLive,
-    hasLayoutSubscription: (key) => runtime.hasLayoutSubscription(key),
-    onLayoutSubscriptionReady: (listener) => runtime.onLayoutSubscriptionReady(listener)
+    hasLayoutSubscription: (key) => runtime.parts.layout.hasLayoutSubscription(key),
+    onLayoutSubscriptionReady: (listener) =>
+      runtime.parts.layout.onLayoutSubscriptionReady(listener)
   })
   const rehydrate = (
     rendererId: number,
@@ -94,7 +95,7 @@ export function installBackendWindowHost(deps: BackendWindowHostDeps): BackendWi
     getRendererId: (k) => table.get(k)?.rendererId ?? null,
     getWindowId: (k) => table.get(k)?.windowId ?? null,
     isFocused: (k) => table.get(k)?.focused === true,
-    isReady: (k) => isLive(k) && runtime.hasLayoutSubscription(k),
+    isReady: (k) => isLive(k) && runtime.parts.layout.hasLayoutSubscription(k),
     listRegisteredWindowKeys: () => [...table.keys()],
     getBounds: () => null,
     translateLabel: (k) => titles.translateLabel(k),
@@ -242,7 +243,7 @@ export function installBackendWindowHost(deps: BackendWindowHostDeps): BackendWi
       try {
         await own.finishRestore(new Set(req.args.registeredWindowKeys))
         for (const key of req.args.registeredWindowKeys) {
-          if (key !== MAIN_WINDOW_KEY && runtime.hasLayoutSubscription(key)) {
+          if (key !== MAIN_WINDOW_KEY && runtime.parts.layout.hasLayoutSubscription(key)) {
             own.syncWindowPtyHolders(key)
           }
         }

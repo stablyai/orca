@@ -4,7 +4,7 @@ import {
   MAIN_WINDOW_KEY,
   projectIdentityOf,
   WINDOW_OWNERSHIP_PAYLOAD_VERSION
-} from '../../shared/window-ownership/window-claims'
+} from '#shared/window-ownership/window-claims'
 
 const mocks = vi.hoisted(() => {
   const browserWindows: {
@@ -45,12 +45,12 @@ import {
   BACKEND_RUNTIME_CONTROL_NOTIFY_METHOD,
   BackendRuntimeControlInvokeParamsSchema,
   BackendRuntimeControlNotifyParamsSchema
-} from '../../shared/backend/backend-control-lane'
+} from '#shared/backend/backend-control-lane'
 import {
   BACKEND_RUNTIME_CORE_IPC_HOST_METHOD,
   BACKEND_RUNTIME_CORE_IPC_INVOKE_METHOD,
   BackendRuntimeCoreIpcInvokeParamsSchema
-} from '../../shared/backend/backend-runtime-contract'
+} from '#shared/backend/backend-runtime-contract'
 import { BACKEND_WINDOW_HOST_CORE_CHANNEL } from '#shared/backend/backend-window-host-contract'
 import { createBackendCoreIpcForwarder } from '../ipc/runtime-client/backend-core-ipc-forwarding'
 import { createBackendRuntimeForwarder } from '../ipc/runtime-client/backend-runtime-forwarding'

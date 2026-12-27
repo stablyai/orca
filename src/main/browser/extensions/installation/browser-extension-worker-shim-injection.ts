@@ -4,7 +4,7 @@ import {
   BROWSER_EXTENSION_LEGACY_WORKER_WRAPPER_FILE,
   BROWSER_EXTENSION_ORIGINAL_WORKER_FILE,
   BROWSER_EXTENSION_WORKER_SHIM_FILE
-} from '../../../../shared/browser/extensions/browser-extension-worker-api'
+} from '#shared/browser/extensions/browser-extension-worker-api'
 import { referencesParentDirectory } from './browser-extension-manifest'
 
 type Manifest = Record<string, unknown>

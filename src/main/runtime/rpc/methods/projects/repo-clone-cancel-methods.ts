@@ -1,9 +1,6 @@
 import { defineMethod, notShared } from '../../core'
 import { RepositoryCloneCancelled } from '../../../repositories/repository-clone-operations'
-import {
-  RepoCloneCancel,
-  RepoCloneCancellable
-} from '../../../../../shared/rpc-contract/projects/repo-params'
+import { RepoCloneCancel, RepoCloneCancellable } from '#shared/rpc-contract/projects/repo-params'
 import { projectRepoVisibilityForClient } from '../../workspace-client-views/repo-visibility-projection'
 
 export const REPO_CLONE_CANCEL_METHODS = [
