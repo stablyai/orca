@@ -71,6 +71,32 @@ describe('rich markdown round trip', () => {
     ).toBe('Before\n\n[\\[RFC\\] Auth \\[v2\\]: login](https://x.dev/12)\n\nAfter')
   })
 
+  it('keeps a file out of rich mode when a backtick in a definition label pairs past its colon', () => {
+    // The encoder drops this line, so a rich edit would delete it.
+    const markdown = 'Before\n\n[`a]: b`\n\nAfter'
+    expect(getMarkdownRichModeUnsupportedReason(markdown)).toBe('reference-links')
+  })
+
+  it('keeps paragraph text shaped like a link definition when another line is edited', () => {
+    // Linear descriptions have no rich-mode gate, so a dropped line is saved as deleted.
+    const markdown = 'Before\n[foo\\] `sample]: code`\nAfter'
+    expect(markdownAfterTextReplace(markdown, 'Before', 'Edited')).toContain('`sample]: code`')
+  })
+
+  it.each([
+    '## Before',
+    'Before\n===',
+    'Before\n\n---',
+    'Before\n\n```\ncode\n```',
+    '> # Before',
+    '- [ ] Before\n  more',
+    'Before\n\n<!-- note -->'
+  ])('keeps the line after an unused link definition below %j', (block) => {
+    // marked reads a kept definition's next line as its title and drops both.
+    const markdown = `${block}\n[docs]: https://x.dev\n(kept words)\n\nAfter`
+    expect(markdownAfterTextReplace(markdown, 'Before', 'Edited')).toContain('(kept words)')
+  })
+
   it('keeps a checklist example inside inline code as text', () => {
     // Why: the task-list tokenizer found `- [ ]` after the backtick and turned the code into a checkbox.
     const markdown = '`- [ ] Run tests` means pending.\n\n- [ ] Write docs'
@@ -498,6 +524,32 @@ describe('rich markdown links around inline HTML', () => {
     '<b>bold</b> next to [text](https://a.b)'
   ])('keeps the link in %j', (source) => {
     expect(roundTripMarkdown(source)).toBe(source)
+  })
+
+  // Rich mode opens these files, so an envelope left in a link target is saved into them.
+  it.each([
+    'Get [<kbd>Guide</kbd>](<My Guide.pdf>) here.',
+    'See [<b>bold</b>]([[Doc]]) here.',
+    'See [<b>bold</b>](a.md "[[Doc]]") here.'
+  ])('keeps the target of %j as written', (source) => {
+    expect(roundTripMarkdown(source)).toBe(source)
+    expect(getMarkdownRichModeUnsupportedReason(source)).toBeNull()
+  })
+
+  it.each([
+    ['[x]([[Doc]])', '[x]([[Doc]])'],
+    ['[x]([[a)b]])', '[x]([[a)b]])'],
+    ['[**b**](<guide.pdf>)', '[**b**](guide.pdf)'],
+    ['![a](<b.png> "[[Doc]]")', '![a](b.png "[[Doc]]")'],
+    ['https://a.b/c<br>next', '[https://a.b/c](https://a.b/c)<br>next'],
+    ['<https://a.b/[[Doc]]>', '[https://a.b/\\[\\[Doc\\]\\]](https://a.b/[[Doc]])'],
+    ['> [r]: <guide.pdf>\n\n[x][r]', '\n\n[x](guide.pdf)'],
+    ['> [r]: a.md "[[Doc]]"\n\n[x][r]', '\n\n[x](a.md "[[Doc]]")']
+  ])('saves the target of %j, not its envelope', (source, expected) => {
+    expect(getMarkdownRichModeUnsupportedReason(source)).toBeNull()
+    expect(markdownAfterTextReplace(`${source} Before`, 'Before', 'Edited')).toBe(
+      `${expected} Edited`
+    )
   })
 })
 
