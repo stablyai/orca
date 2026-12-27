@@ -31954,7 +31954,9 @@
       "listDevicesFailed": "No se pudieron enumerar los dispositivos emuladores.",
       "noDevices": "No se encontraron dispositivos emuladores. Añade un simulador de iOS en Xcode o un dispositivo virtual Android en Android Studio.",
       "startFailed": "No se pudo iniciar el emulador. Asegúrate de que Xcode (iOS) o Android Studio (Android) esté configurado y prueba con otro dispositivo.",
-      "shutdownFailed": "No se pudo apagar el emulador. Vuelve a intentarlo o detenlo desde tu gestor de emuladores."
+      "shutdownFailed": "No se pudo apagar el emulador. Vuelve a intentarlo o detenlo desde tu gestor de emuladores.",
+      "retry": "Reintentar",
+      "loading": "Cargando…"
     },
     "settings": {
       "availabilityCheckFailed": "No se pudo comprobar la disponibilidad del emulador."
@@ -31972,9 +31974,7 @@
       "missing": "El dispositivo guardado ya no está en este equipo. Elige otro dispositivo.",
       "unavailable": "El entorno de ejecución del dispositivo guardado no está disponible. Elige otro dispositivo o instala su entorno de ejecución.",
       "askPrompt": "Elige un dispositivo para abrir.",
-      "firstUse": "Elige tu primer dispositivo. Orca recordará las selecciones correctas en este equipo.",
-      "missingOnServer": "El dispositivo guardado ya no está en {{host}}. Elige otro dispositivo.",
-      "firstUseOnServer": "Elige tu primer dispositivo. Orca recordará las selecciones correctas en {{host}}."
+      "missingOnServer": "El dispositivo guardado ya no está en {{host}}. Elige otro dispositivo."
     },
     "menu": {
       "chooseDevice": "Elegir dispositivo del emulador…"

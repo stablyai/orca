@@ -31367,9 +31367,7 @@
       "missing": "The saved device is no longer on this computer. Choose another device.",
       "unavailable": "The saved device runtime is unavailable. Choose another device or install its runtime.",
       "askPrompt": "Choose a device to open.",
-      "firstUse": "Choose your first device. Orca will remember successful selections on this computer.",
-      "missingOnServer": "The saved device is no longer on {{host}}. Choose another device.",
-      "firstUseOnServer": "Choose your first device. Orca will remember successful selections on {{host}}."
+      "missingOnServer": "The saved device is no longer on {{host}}. Choose another device."
     },
     "clipboard": {
       "label": "Copy from Android to this computer",
@@ -31425,7 +31423,9 @@
       "listDevicesFailed": "Could not list emulator devices.",
       "noDevices": "No emulator devices found. Add an iOS Simulator in Xcode, or an Android Virtual Device in Android Studio.",
       "startFailed": "Could not start the emulator. Make sure Xcode (iOS) or Android Studio (Android) is set up, then try another device.",
-      "shutdownFailed": "Could not shut down the emulator. Try again, or stop it from your emulator manager."
+      "shutdownFailed": "Could not shut down the emulator. Try again, or stop it from your emulator manager.",
+      "retry": "Retry",
+      "loading": "Loading…"
     },
     "settings": {
       "availabilityCheckFailed": "Could not check emulator availability."
