@@ -200,6 +200,10 @@ export async function loadGitHistoryFromExecutor(
     }
   }
 
+  // A shortstat costs one diff per commit, so only a branch range page or an explicit request pays it.
+  const withStatistics =
+    !options.branchListOnly && (branchBase !== undefined || options.includeStatistics === true)
+
   let stdout: string
   try {
     const result = await git(
@@ -212,9 +216,7 @@ export async function loadGitHistoryFromExecutor(
         '-z',
         '--topo-order',
         '--decorate=full',
-        ...(branchBase && !options.branchListOnly
-          ? ['--shortstat', ...GIT_COMMITTED_DIFF_OPTIONS]
-          : []),
+        ...(withStatistics ? ['--shortstat', ...GIT_COMMITTED_DIFF_OPTIONS] : []),
         ...(skip > 0 ? [`--skip=${skip}`] : []),
         `-n${limit + 1}`,
         ...(refs === 'head' && !pinned ? historyRevisions : ['--stdin'])
