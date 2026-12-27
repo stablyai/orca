@@ -1,7 +1,11 @@
 import { getMainHttpClient, setMainHttpClient } from '../network/http-client'
 import { describe, expect, it } from 'vitest'
 import { LarkRestClient } from './lark-rest-client'
-import { LarkOwnerRouteRevoked, withLarkOutboundGuard } from './lark-outbound-guard'
+import {
+  captureLarkOutboundCheck,
+  LarkOwnerRouteRevoked,
+  withLarkOutboundGuard
+} from './lark-outbound-guard'
 
 // Catch a revoked owner leaking through asynchronous tenant-token lookup, without blocking another sender.
 describe('owner outbound transport boundary', () => {
@@ -56,6 +60,7 @@ describe('owner outbound transport boundary', () => {
     const entered = Promise.withResolvers<void>()
     let allowed = true
     let dispatched = false
+    let captured: (() => void) | undefined
     const previous = getMainHttpClient()
     setMainHttpClient({
       proxySession: () => null,
@@ -65,6 +70,7 @@ describe('owner outbound transport boundary', () => {
             JSON.stringify({ code: 0, tenant_access_token: 'fake', expire: 7200 })
           )
         }
+        captured = init?.beforeSend
         entered.resolve()
         await ready.promise
         init?.beforeSend?.()
@@ -91,6 +97,15 @@ describe('owner outbound transport boundary', () => {
       const blocked = expect(sending).rejects.toBeInstanceOf(LarkOwnerRouteRevoked)
       await entered.promise
       allowed = false
+      expect(captureLarkOutboundCheck()).not.toThrow()
+      expect(captured).toBeTypeOf('function')
+      expect(() => captured!()).toThrow(LarkOwnerRouteRevoked)
+      withLarkOutboundGuard(
+        () => true,
+        () => {
+          expect(() => captured!()).toThrow(LarkOwnerRouteRevoked)
+        }
+      )
       ready.resolve()
       await blocked
       expect(dispatched).toBe(false)

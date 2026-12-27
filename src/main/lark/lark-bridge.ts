@@ -134,7 +134,7 @@ export class LarkBridge {
 
   sendFiles = async (externalId: string, replyId: string, files: readonly OutboundFileItem[]) => {
     if (this.deps.conversationAllowed?.(externalId) === false) {
-      throw new Error('owner_dm_pairing_required')
+      return { sent: 0, failed: 'pairing_revoked' as const }
     }
     return withLarkOutboundGuard(
       () => this.outboundAllowed(externalId),

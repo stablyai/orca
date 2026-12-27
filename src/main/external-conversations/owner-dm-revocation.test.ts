@@ -1,3 +1,6 @@
+import { sendLocalFiles } from '../local-connectors/outbound-files'
+import { ConnectorActError } from '../runtime/rpc/methods/connectors/connector-act-error'
+import { LarkApiError } from '../lark/lark-rest-client'
 import { writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { describe, expect, it, vi } from 'vitest'
@@ -169,13 +172,21 @@ describe('owner DM pairing and reply integrity', () => {
       const sendSpy = vi
         .spyOn(LarkRestClient.prototype, 'sendMessage')
         .mockImplementation(async function (this: LarkRestClient, input) {
-          if (input.msgType === 'interactive' && !revokedOnInteractive) {
-            revokedOnInteractive = true
-            await s.svc.updateAppMetadata(LARK_APP_ID, { ownerOpenId: undefined })
-          } else if (input.msgType === 'text' && revokedOnInteractive) {
-            textFallbackStartedAfterRevoke = true
+          try {
+            return await origSend.call(this, input)
+          } catch (error) {
+            if (
+              input.msgType === 'interactive' &&
+              error instanceof LarkApiError &&
+              error.code === 230099
+            ) {
+              revokedOnInteractive = true
+              await s.svc.updateAppMetadata(LARK_APP_ID, { ownerOpenId: undefined })
+            } else if (input.msgType === 'text' && revokedOnInteractive) {
+              textFallbackStartedAfterRevoke = true
+            }
+            throw error
           }
-          return origSend.call(this, input)
         })
       await s.svc.bridge.drainReplies(LARK_APP_ID)
       sendSpy.mockRestore()
@@ -193,6 +204,8 @@ describe('owner DM pairing and reply integrity', () => {
           leakedFallbackTextSent: leakedText.length > 0
         })
       )
+      expect(revokedOnInteractive).toBe(true)
+      expect(textFallbackStartedAfterRevoke).toBe(true)
       expect(leakedText).toHaveLength(0)
     }
 
@@ -263,7 +276,7 @@ describe('owner DM pairing and reply integrity', () => {
       expect(uploadsAtRevoke).toBe(0)
       expect(sendsAtRevoke).toBe(0)
       expect(clientBefore === clientAfter).toBe(true)
-      expect(res).toEqual({ sent: 0, failed: 'permission' })
+      expect(res).toEqual({ sent: 0, failed: 'pairing_revoked' })
       expect(s.server.ops.filter((op) => op.kind === 'send')).toHaveLength(0)
     }
 
@@ -292,7 +305,7 @@ describe('owner DM pairing and reply integrity', () => {
         })
       )
       expect(sendsAtRevoke).toBe(0)
-      expect(res).toEqual({ sent: 0, failed: 'permission' })
+      expect(res).toEqual({ sent: 0, failed: 'pairing_revoked' })
       expect(s.server.ops.filter((op) => op.kind === 'send')).toHaveLength(0)
     }
 
@@ -300,19 +313,35 @@ describe('owner DM pairing and reply integrity', () => {
       const s = await bootScenario('6f_image_to_file_fallback', {
         imageUploadErrors: [{ httpStatus: 400, code: 234001, msg: 'invalid image format' }]
       })
+      let fileFallbackEntered = false
+      const originalFileUpload = LarkRestClient.prototype.uploadFile
+      const fallbackSpy = vi
+        .spyOn(LarkRestClient.prototype, 'uploadFile')
+        .mockImplementation(function (this: LarkRestClient, input) {
+          fileFallbackEntered = true
+          return originalFileUpload.call(this, input)
+        })
       let fileUploadsAtRevoke = -1
       const origUploadImg = LarkRestClient.prototype.uploadImage
       const imgSpy = vi
         .spyOn(LarkRestClient.prototype, 'uploadImage')
         .mockImplementation(async function (this: LarkRestClient, input) {
-          fileUploadsAtRevoke = s.server.uploads.length
-          await s.svc.updateAppMetadata(LARK_APP_ID, { ownerOpenId: undefined })
-          return origUploadImg.call(this, input)
+          try {
+            return await origUploadImg.call(this, input)
+          } catch (error) {
+            expect(error).toBeInstanceOf(LarkApiError)
+            expect((error as LarkApiError).code).toBe(234001)
+            fileUploadsAtRevoke = s.server.uploads.length
+            await s.svc.updateAppMetadata(LARK_APP_ID, { ownerOpenId: undefined })
+            throw error
+          }
         })
       const res = await s.svc.bridge.sendFiles(s.ownerExtId, 'reply_6f', [
         { path: imgFile, name: 'diagram.png', isImage: true }
       ])
       imgSpy.mockRestore()
+      fallbackSpy.mockRestore()
+      expect(fileFallbackEntered).toBe(true)
       console.log(
         'EVIDENCE_ITEM_6F_FILE_IMAGE_TO_FILE_FALLBACK',
         JSON.stringify({
@@ -325,7 +354,7 @@ describe('owner DM pairing and reply integrity', () => {
         })
       )
       expect(fileUploadsAtRevoke).toBe(0)
-      expect(res).toEqual({ sent: 0, failed: 'permission' })
+      expect(res).toEqual({ sent: 0, failed: 'pairing_revoked' })
       expect(s.server.uploads).toHaveLength(0)
       expect(s.server.ops.filter((op) => op.kind === 'send').map((o) => o.msgType)).toEqual([])
     }
@@ -337,7 +366,7 @@ describe('owner DM pairing and reply integrity', () => {
         s.svc.bridge.sendFiles(s.ownerExtId, 'reply_6g', [
           { path: docFile1, name: 'report1.txt', isImage: false }
         ])
-      ).rejects.toThrow('owner_dm_pairing_required')
+      ).resolves.toEqual({ sent: 0, failed: 'pairing_revoked' })
       expect(s.server.uploads).toHaveLength(0)
       expect(s.server.ops.filter((op) => op.kind === 'send')).toHaveLength(0)
       console.log('EVIDENCE_ITEM_6G_CONTROL_BEFORE_ENTRY', JSON.stringify({ blocked: true }))
@@ -445,6 +474,60 @@ describe('owner DM pairing and reply integrity', () => {
       )
       expect(sendsAtMentionRevoke).toBe(0)
       expect(leaked).toHaveLength(0)
+    }
+
+    {
+      const s = await bootScenario('pairing_refusal_copy')
+      const upload = LarkRestClient.prototype.uploadFile
+      let uploads = 0
+      const spy = vi
+        .spyOn(LarkRestClient.prototype, 'uploadFile')
+        .mockImplementation(async function (this: LarkRestClient, input) {
+          const result = await upload.call(this, input)
+          if (++uploads === 2) {
+            await s.svc.updateAppMetadata(LARK_APP_ID, { ownerOpenId: undefined })
+          }
+          return result
+        })
+      let posted = -1
+      const send = () =>
+        sendLocalFiles({
+          runtime: { larkHost: s.svc },
+          journal: s.h.replyJournal,
+          paneKey: `chat:${s.selected}`,
+          replyId: 'pairing_copy',
+          target: { key: { source: 'lark', externalId: s.ownerExtId }, turnId: 1 },
+          files: [
+            { path: docFile1, name: 'report1.txt' },
+            { path: docFile2, name: 'report2.txt' }
+          ],
+          onSent: async (count) => {
+            posted = count
+          }
+        })
+      const result = await send().catch((error: unknown) => error)
+      spy.mockRestore()
+      expect(result).toBeInstanceOf(ConnectorActError)
+      expect(result).toMatchObject({ code: 'connector_refused' })
+      expect((result as Error).message).toContain('owner pairing')
+      expect((result as Error).message).toContain('do not retry')
+      expect((result as Error).message).toContain('Already posted: report1.txt')
+      expect((result as Error).message).not.toContain('file permissions')
+      expect(posted).toBe(1)
+      expect(s.server.ops.filter((op) => op.kind === 'send')).toHaveLength(1)
+      await expect(send()).rejects.toMatchObject({ code: 'connector_refused' })
+      expect(posted).toBe(0)
+      expect(s.server.ops.filter((op) => op.kind === 'send')).toHaveLength(1)
+    }
+
+    {
+      const s = await bootScenario('real_file_permission', {
+        sendErrors: [{ msgType: 'file', httpStatus: 400, code: 99991668, msg: 'permission denied' }]
+      })
+      const delivery = s.svc.bridge.sendFiles(s.ownerExtId, 'permission_control', [
+        { path: docFile1, name: 'report1.txt', isImage: false }
+      ])
+      await expect(delivery).resolves.toEqual({ sent: 0, failed: 'permission' })
     }
   })
 })

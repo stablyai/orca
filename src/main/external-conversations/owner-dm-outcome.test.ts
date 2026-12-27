@@ -149,6 +149,8 @@ describe('owner DM pairing and reply integrity', () => {
       })
     )
 
+    expect(revokedDuringRow1).toBe(true)
+    expect(diskAfter.ownerOpenId).toBeUndefined()
     expect(sentOps).toHaveLength(0) // ZERO messages ever sent to Lark!
     expect(owedAfter).toHaveLength(0) // Row 2 WAS retired (journal.sent called)!
     expect(diskAfter.installationId).toBe(diskBefore.installationId)

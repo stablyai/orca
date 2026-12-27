@@ -45,11 +45,10 @@ export function isLarkDefinite4xx(err: unknown): boolean {
 }
 
 function classify(err: unknown, phase: 'upload' | 'send'): OutboundFileRefusalReason {
-  if (
-    err instanceof LarkOwnerRouteRevoked ||
-    isLarkPermissionPendingError(err) ||
-    isLarkAuthError(err)
-  ) {
+  if (err instanceof LarkOwnerRouteRevoked) {
+    return 'pairing_revoked'
+  }
+  if (isLarkPermissionPendingError(err) || isLarkAuthError(err)) {
     return 'permission'
   }
   if (isLarkQuotaExceededError(err)) {
