@@ -1,0 +1,54 @@
+name: test-only login shell on Linux
+
+on:
+  push:
+    branches: [test-only/wsl-windows-qa]
+
+permissions:
+  contents: read
+
+jobs:
+  loginshell:
+    if: contains(github.event.head_commit.message, '[loginshell-linux]')
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          path: qa
+          persist-credentials: false
+      - uses: actions/checkout@v6
+        with:
+          ref: 8cb1e544181e0003432ebcde8c9ec92d51d96519
+          path: orca
+          persist-credentials: false
+      - uses: ./orca/.github/actions/setup-pnpm
+        with:
+          package-json-file: orca/package.json
+      - uses: actions/setup-node@v6
+        with:
+          node-version-file: orca/package.json
+          package-manager-cache: false
+      - working-directory: orca
+        run: |
+          pnpm install --frozen-lockfile --ignore-scripts
+          pnpm rebuild esbuild
+          pnpm run --if-present build:packages
+          sudo apt-get install -y -q zsh > /dev/null
+          mkdir -p qa/login-shell-linux && cp ../qa/qa/login-shell-linux/probe.ts qa/login-shell-linux/
+          build() { node_modules/.bin/esbuild qa/login-shell-linux/probe.ts --bundle --platform=node --main-fields=module,main --external:electron --outfile=../$1.cjs --log-level=error; }
+          build main
+          for sha in 554f7b7c25de2231e88074c3ade1d35495c66b0d 460c825f617365433f2f4a15b1c2b78a61044b62; do
+            git fetch -q --depth 1 origin $sha
+            git checkout -q $sha -- src/main/shell-environment
+            build ${sha:0:8}
+          done
+      - name: Who ends the program a profile left running
+        run: |
+          bash --version | head -1; zsh --version; node --version
+          for v in main 554f7b7c 460c825f; do for s in /bin/bash /usr/bin/zsh; do
+            env -i PATH=/usr/bin:/bin HOME=/tmp TMPDIR=/tmp timeout -k 5 60 $(command -v node) $v.cjs $v $s capture < /dev/null
+          done; done
+          for s in /bin/bash /usr/bin/zsh; do env -i PATH=/usr/bin:/bin HOME=/tmp TMPDIR=/tmp timeout -k 5 60 $(command -v node) main.cjs main $s homes < /dev/null; done
+          echo 'with a terminal'
+          for v in main 460c825f; do env -i PATH=/usr/bin:/bin HOME=/tmp TMPDIR=/tmp timeout -k 5 60 script -qec "$(command -v node) $v.cjs $v /bin/bash capture" /dev/null; done
