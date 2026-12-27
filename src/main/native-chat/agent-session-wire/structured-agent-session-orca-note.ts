@@ -26,6 +26,7 @@ import {
 } from '../../providers/accounts/automatic-switch-reason'
 import type { StructuredAgentSessionHost } from './host/structured-agent-session-host'
 import { structuredAgentSessionConversationFence } from './host/structured-agent-session-provider-child'
+import { switchVerdictCutKey } from './recovery/structured-agent-session-switch-eligibility'
 import type { HostUsageLimitCut } from './recovery/structured-agent-session-usage-limit-chain'
 
 /** Writing the same id again revises the note in place. */
@@ -86,6 +87,7 @@ export function createAutomaticSwitchNoteWriter(
     string,
     { id: string; cut: HostUsageLimitCut; text: string; hop?: number }
   >()
+  const moves = new Map<string, { key: string; provider: string; send: () => Promise<boolean> }>()
   const noteKey = (id: string, cut: HostUsageLimitCut, hop?: number) =>
     hop !== undefined
       ? `${automaticSwitchCutIdentity(id, cut)}:${hop}`
@@ -117,7 +119,19 @@ export function createAutomaticSwitchNoteWriter(
     }
   }
   return {
+    writeMoved: async (id: string, cut: Parameters<typeof switchVerdictCutKey>[1]) => {
+      const move = moves.get(id)
+      if (move?.key === switchVerdictCutKey(id, cut)) {
+        moves.delete(id)
+        await move.send()
+      }
+    },
     flush: async (canWrite: () => boolean = () => true) => {
+      for (const id of moves.keys()) {
+        if (!isOpen(id)) {
+          moves.delete(id)
+        }
+      }
       for (const [key, entry] of noted) {
         if (!isOpen(entry.id)) {
           noted.delete(key)
@@ -133,7 +147,7 @@ export function createAutomaticSwitchNoteWriter(
     },
     writeResult: async (
       result: AutomaticAccountSwitchResult,
-      adapter: Pick<AutomaticSwitchAdapter, 'provider' | 'label'>,
+      adapter: Pick<AutomaticSwitchAdapter, 'provider' | 'label' | 'after'>,
       canWriteReason: (cut: AutomaticAccountSwitchCut) => boolean
     ): Promise<boolean> => {
       const { label } = adapter
@@ -146,11 +160,25 @@ export function createAutomaticSwitchNoteWriter(
             : result.movedTo
               ? automaticSwitchMovedToSentence(result.movedTo)
               : `Switched this host to the next ${label} account automatically.`
+        for (const [id, move] of moves) {
+          if (move.provider === adapter.provider) {
+            moves.delete(id)
+          }
+        }
         for (const cut of result.handled?.length ? result.handled : [result]) {
           if (isOpen(cut.id)) {
             const hop = result.handledHops
               ? result.handledHops.get(automaticSwitchCutIdentity(cut.id, cut.cut))
               : result.hop
+            if (adapter.provider === 'claude' || adapter.provider === 'codex') {
+              moves.set(cut.id, {
+                key: switchVerdictCutKey(cut.id, cut.cut),
+                provider: adapter.provider,
+                send: async () =>
+                  cut.cut.turnEndedAt > adapter.after() && write(cut.id, cut.cut, text, hop)
+              })
+              continue
+            }
             const key = noteKey(cut.id, cut.cut, hop)
             if (await write(cut.id, cut.cut, text, hop)) {
               pendingMoved.delete(key)

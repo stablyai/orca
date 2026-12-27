@@ -53,6 +53,43 @@ afterEach(async () => {
   vi.restoreAllMocks()
 })
 
+async function stopsOnDifferentAccounts() {
+  const t = await start('claude', ['a', 'b', 'c'], 'a', { 'v1:m:b:c.fableWeekly': UNTIL })
+  await t.attachOn('session-fable', 'a', 'claude-fable-5')
+  await t.attachOn('session-opus', 'c', 'claude-opus-4-8')
+  await t.stop('session-opus', UNTIL, NOW + 100, 'ordinaryWeekly')
+  await t.stop('session-fable', UNTIL, NOW + 102, 'fableWeekly')
+  t.enable()
+  return t
+}
+
+it('launches the first chat on C before the chat stopped on C switches back to A', async () => {
+  const t = await stopsOnDifferentAccounts()
+  await t.sweep()
+  await eventually(() => expect(t.sends('session-fable')).toBe(1))
+  await t.sweep()
+  await eventually(() => expect(t.sends('session-opus')).toBe(1))
+  expect(t.record('session-fable').launchedAccount?.accountId).toBe('c')
+  expect(t.record('session-opus').launchedAccount?.accountId).toBe('a')
+})
+
+it('keeps C selected after acceptance while the first chat is still launching', async () => {
+  const t = await stopsOnDifferentAccounts()
+  const release = t.holdNextStart()
+  try {
+    await t.sweep()
+    await eventually(() => expect(t.host.startingSessionIds()).toContain('session-fable'))
+    await t.sweep()
+    expect(t.active()).toBe('c')
+    expect(t.sends('session-opus')).toBe(0)
+  } finally {
+    release()
+  }
+  await eventually(() => expect(t.sends('session-fable')).toBe(1))
+  await t.sweep()
+  await eventually(() => expect(t.sends('session-opus')).toBe(1))
+})
+
 const markOnB = (provider: Provider, weekly = provider === 'claude') =>
   `v1:m:b:${!weekly ? 'all' : provider === 'claude' ? 'c.7d' : 'x.w.10080'}`
 

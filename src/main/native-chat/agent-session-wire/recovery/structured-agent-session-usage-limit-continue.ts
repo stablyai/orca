@@ -50,6 +50,7 @@ export class StructuredAgentSessionUsageLimitContinue {
   private disposed = false
   private readonly attempts = new Map<string, send.UsageLimitTrackedAttempt>()
   private readonly restarts = new Map<string, send.UsageLimitRestart>()
+  private readonly starts = new Map<string, send.UsageLimitStart>()
   private readonly cancelling = new Set<string>()
   private readonly holds: UsageLimitAccountHolds
   private readonly cold: UsageLimitColdCuts
@@ -110,6 +111,7 @@ export class StructuredAgentSessionUsageLimitContinue {
           cold: this.cold,
           attempts: this.attempts,
           restarts: this.restarts,
+          starts: this.starts,
           selected: this.selected,
           candidates,
           scopedIds,
@@ -192,6 +194,7 @@ export class StructuredAgentSessionUsageLimitContinue {
     this.cold.clear()
     this.attempts.clear()
     this.restarts.clear()
+    this.starts.clear()
     this.selected.retain(new Set())
     this.holds.clear()
     this.deps.accountSwitch?.clear()

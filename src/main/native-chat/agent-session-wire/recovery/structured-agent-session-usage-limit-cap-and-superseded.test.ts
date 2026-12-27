@@ -199,6 +199,7 @@ describe('superseded scheduled automation sessions', () => {
       cold,
       attempts: new Map(),
       restarts: new Map(),
+      starts: new Map(),
       candidates: [id],
       activeCut: (_id, read) => read,
       noteLimitedCut: () => {

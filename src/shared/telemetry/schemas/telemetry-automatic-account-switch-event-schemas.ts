@@ -38,7 +38,8 @@ export const AUTOMATIC_ACCOUNT_SWITCH_SKIP_REASONS = [
   'history-cannot-move',
   'external_login',
   'source_unknown',
-  'not_eligible'
+  'not_eligible',
+  'switch_pending'
 ] as const
 const switchReasons = [
   ...AUTOMATIC_ACCOUNT_SWITCH_SKIP_REASONS,

@@ -131,7 +131,10 @@ export class AutomaticSwitchLimitReachedDeduper {
     const skipReason =
       skip && skip.reason !== 'stays-on-profile'
         ? skip.reason
-        : reason === 'external_login' || reason === 'source_unknown' || reason === 'not_eligible'
+        : reason === 'external_login' ||
+            reason === 'source_unknown' ||
+            reason === 'not_eligible' ||
+            reason === 'switch_pending'
           ? reason
           : undefined
     const outcome =

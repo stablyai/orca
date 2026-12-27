@@ -112,6 +112,7 @@ export async function runUsageLimitContinueSweep(args: {
   cold: UsageLimitColdCuts
   attempts: Map<string, send.UsageLimitTrackedAttempt>
   restarts: Map<string, send.UsageLimitRestart>
+  starts: Map<string, send.UsageLimitStart>
   selected?: SelectedAccountChats
   candidates: Iterable<string>
   scopedIds?: ReadonlySet<string>
@@ -269,7 +270,9 @@ export async function runUsageLimitContinueSweep(args: {
       }
     }
   }
-  const movedAny = (await automatic?.apply()) === true
+  const starting = send.providersStarting(args, due)
+  const movedAny =
+    (await automatic?.apply(starting, (id) => resetContinue?.report(id, 'switch_pending'))) === true
   if (scopedIds) {
     for (const id of scopedIds) {
       if (deps.sessions.has(id)) {

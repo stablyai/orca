@@ -155,7 +155,7 @@ export function createAccountSwitchController(
         }
         return false
       },
-      apply: async () => {
+      apply: async (starting?: ReadonlySet<string>, onHeld?: (id: string) => void) => {
         await notes.flush(active)
         const released = new Set<string>()
         const deferredKeys = new Set<string>()
@@ -246,6 +246,19 @@ export function createAccountSwitchController(
             candidateKeys.forEach((key) => deferredKeys.add(key))
             continue
           }
+          if (starting?.has(provider)) {
+            const fits = candidates.filter(({ id, cut }, i) => {
+              if (isMovedBySwitch(id, cut)) {
+                return true
+              }
+              deferredKeys.add(candidateKeys[i])
+              limits.attempt(id, cut, now, 'switch_pending')
+              onHeld?.(id)
+              return false
+            })
+            record(fits, limits.batch(undefined, 'waiting', false, context.now))
+            continue
+          }
           let stopped: AutomaticSwitchStop | undefined
           const stop = (reason: AutomaticSwitchStop): undefined => {
             stopped ??= reason
@@ -301,5 +314,5 @@ export function createAccountSwitchController(
       }
     }
   }
-  return { ...verdicts, begin, limits }
+  return { ...verdicts, begin, limits, noteMoved: notes.writeMoved }
 }

@@ -15,6 +15,7 @@ import type { UsageLimitAccountHolds } from './structured-agent-session-usage-li
 import type { UsageLimitColdCuts } from './structured-agent-session-usage-limit-cold-cuts'
 import { usageLimitContinueMutation } from './structured-agent-session-usage-limit-continue-message'
 import {
+  cancelsCut,
   activeUsageLimitCut,
   type UsageLimitContinueAttempt
 } from './structured-agent-session-usage-limit-disposition'
@@ -32,6 +33,56 @@ const USAGE_LIMIT_RESTART_IDLE_MS = 5000
 const USAGE_LIMIT_RESTART_HOLD_MS = 10 * 60_000
 
 export type UsageLimitRestart = { at: number; idleSince?: number }
+
+export type UsageLimitStart = { at: number; launchFence?: number; cut: UsageLimitContinueSendCut }
+
+// Acceptance precedes launch. Keep the selection until the new child records its account.
+export function providersStarting(
+  {
+    deps,
+    starts,
+    scopedIds,
+    holds
+  }: {
+    deps: UsageLimitContinueDeps
+    starts: Map<string, UsageLimitStart>
+    scopedIds?: ReadonlySet<string>
+    holds: UsageLimitAccountHolds
+  },
+  due: UsageLimitDueEntry[]
+): Set<string> {
+  const now = deps.now()
+  const ready = new Set<string>()
+  for (const entry of due) {
+    if (entry.kind !== 'continue' || !holds.movesAccount(entry.id, entry.cut)) {
+      continue
+    }
+    const { id, cut } = entry
+    const record = deps.host.store.getRecord(id)
+    if (record?.provider === 'claude' || record?.provider === 'codex') {
+      ready.add(id)
+      if (starts.get(id)?.cut.turnItemId !== cut.turnItemId) {
+        starts.set(id, { at: now, launchFence: record.launchedAccount?.fence, cut })
+      }
+    }
+  }
+  const providers = new Set<string>()
+  for (const [id, start] of starts) {
+    const record = deps.host.store.getRecord(id)
+    const waiting = ready.has(id) || (scopedIds && !scopedIds.has(id)) || deps.agentBusy?.(id)
+    if (
+      !record ||
+      !waiting ||
+      record.launchedAccount?.fence !== start.launchFence ||
+      cancelsCut(record.usageLimitContinueCancel, start.cut)
+    ) {
+      starts.delete(id)
+    } else if (now - start.at < USAGE_LIMIT_RESTART_HOLD_MS) {
+      providers.add(record.provider)
+    }
+  }
+  return providers
+}
 
 export type UsageLimitContinueSendCut = HostUsageLimitCut & {
   resetsAt: number
@@ -70,6 +121,7 @@ export async function sendUsageLimitContinue(args: {
   cut: UsageLimitContinueSendCut
   selected?: () => boolean
   switched?: boolean
+  onStarting?: () => Promise<void>
   onAccepted?: () => void
   onTerminalFailure?: (reason: 'superseded' | 'failed') => Promise<void> | void
   onResetGate?: (outcome: ResetContinueGate) => void
@@ -161,6 +213,7 @@ export async function sendUsageLimitContinue(args: {
           supersededGate = gate
           throw new RestartContinuationSupersededError()
         }
+        await args.onStarting?.()
       }
     })
     if (result.ok) {
@@ -236,6 +289,7 @@ export function sendSwitchedUsageLimitContinue(args: {
       deps.host.store.getRecord(id)?.provider === 'antigravity' &&
       holds.isSwitchedMove(id, cut) &&
       (followMove(deps, id, cut, true) || deps.accountSwitch?.isMoved(id, switchCut) === true),
+    onStarting: async () => deps.accountSwitch?.noteMoved(id, switchCut),
     onAccepted: () => deps.accountSwitch?.confirmContinued(id, switchCut),
     onTerminalFailure: (r) => deps.accountSwitch?.failSwitched(id, switchCut, r)
   })

@@ -215,6 +215,7 @@ export async function createRenewalRig(
   const sent = (id: string) => dispatch.mock.calls.filter(([input]) => input.sessionId === id)
   return {
     host,
+    holdNextStart: rig.holdNextStart,
     adapter,
     rateLimits,
     targetHold,
@@ -251,10 +252,11 @@ export async function createRenewalRig(
         provider,
         makeReading(provider, active(), { weekly: [usedPercent, resetsAt], updatedAt: clock })
       ),
-    attachOn: async (sessionId: string, account: string) => {
+    attachOn: async (sessionId: string, account: string, model?: string) => {
       attachingOn = account
       const params = hostTestAttachParams(null, {
         accountHome: launchHome(),
+        ...(model && { options: { model } }),
         ...(provider === 'claude'
           ? {
               provider,
@@ -287,7 +289,7 @@ export async function createRenewalRig(
       id: string,
       resetsAt: number | 'signed-out' | undefined,
       at: number,
-      weekly = false,
+      weekly: boolean | 'ordinaryWeekly' | 'fableWeekly' = false,
       name = 'usage-limited',
       continued = false
     ) => {
@@ -299,7 +301,14 @@ export async function createRenewalRig(
       const failure =
         resetsAt === 'signed-out'
           ? agentSessionFailureFact('notSignedIn')
-          : makeLimitFailure(provider, resetsAt, weekly)
+          : typeof weekly === 'boolean'
+            ? makeLimitFailure(provider, resetsAt, weekly)
+            : agentSessionFailureFact('usageLimitReached', {
+                usageLimit: {
+                  resetsAt,
+                  blockers: [{ provider: 'claude', scope: weekly, resetsAt }]
+                }
+              })
       await appendFailedTurn(journal, turn, failure)
     },
     dispose: async () => {
