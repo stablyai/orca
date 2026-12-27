@@ -9996,7 +9996,10 @@
       "githubFallback": "发生 GitHub 事件时",
       "linearFallback": "发生 Linear 事件时",
       "webhookFallback": "其 Webhook 被调用时",
-      "anyFallback": "发生事件时"
+      "anyFallback": "发生事件时",
+      "lark": {
+        "message": "收到飞书 / Lark 消息时"
+      }
     },
     "chatStartFailed": "无法开始聊天",
     "chats": {

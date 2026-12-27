@@ -45,6 +45,7 @@ export function captureUntilDrawn(
 ): Promise<{ data: string } | null> {
   return new Promise((resolve, reject) => {
     let settled = false
+    let stopWaitingForLoad: (() => void) | undefined
     const finish = (settle: () => void): void => {
       if (settled) {
         return
@@ -52,6 +53,7 @@ export function captureUntilDrawn(
       settled = true
       clearTimeout(deadline)
       clearProbes()
+      stopWaitingForLoad?.()
       settle()
     }
     const checkAccess = (): boolean => {
@@ -116,7 +118,7 @@ export function captureUntilDrawn(
         return
       }
       if (webContents.isLoadingMainFrame()) {
-        runOnceLoadingStops(webContents, continueOnNewPage)
+        stopWaitingForLoad = runOnceLoadingStops(webContents, continueOnNewPage)
       } else if (clipped) {
         // The clip was measured on the page that is gone.
         onClipOutdated?.()

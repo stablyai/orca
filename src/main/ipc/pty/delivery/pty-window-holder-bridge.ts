@@ -1,5 +1,5 @@
 import type { HeldPtyInputSegment } from '../../../../shared/window-ownership/window-ownership-contracts'
-import type { PtyRendererDelivery } from '../session'
+import type { PtyRendererDelivery } from '../../../runtime/terminal/pty/pty-host-bindings'
 
 export type MainHeldPtyInputSegment = HeldPtyInputSegment & {
   readonly onSettled?: (accepted: boolean) => void

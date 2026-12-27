@@ -235,8 +235,4 @@ export function bindDeferredColdRestoreAndSnapshot(session: DeferredColdRestoreS
   )
   session.hiddenStartupRendererQueryPending = ''
   session.hiddenRendererStateDirty = false
-  session.rendererOrderedPtyId = null
-  session.rendererOrderedSeq = null
-  session.rendererChannelSeqPtyId = null
-  session.rendererChannelSeq = null
 }

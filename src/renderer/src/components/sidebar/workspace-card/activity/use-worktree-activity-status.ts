@@ -263,9 +263,6 @@ function resolveMemoizedStatus(
   return { inputs, status, titleStatus: heuristic }
 }
 
-export function useWorktreeActivityStatus(
-  worktreeId: string,
-  hostId?: ExecutionHostId
-): WorktreeStatus {
-  return useAppStore((state) => selectWorktreeActivityStatus(state, worktreeId, hostId))
+export function useWorktreeActivityStatus(worktreeId: string): WorktreeStatus {
+  return useAppStore((state) => selectWorktreeActivityStatus(state, worktreeId))
 }

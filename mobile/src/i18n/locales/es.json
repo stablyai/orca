@@ -9377,7 +9377,10 @@
       "githubFallback": "En un evento de GitHub",
       "linearFallback": "En un evento de Linear",
       "webhookFallback": "Cuando se llama a su webhook",
-      "anyFallback": "En un evento"
+      "anyFallback": "En un evento",
+      "lark": {
+        "message": "En un mensaje de Feishu / Lark"
+      }
     },
     "chatStartFailed": "No se pudo iniciar el chat",
     "chats": {

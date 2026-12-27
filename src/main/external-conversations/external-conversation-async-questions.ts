@@ -138,7 +138,7 @@ export async function readOpenAsyncQuestion(
     : null
 }
 
-/** Once per start, warms at-rest Slack/Discord open questions in the journal worker before hello snapshot. */
+/** Once per start, warms at-rest Slack, Discord and Teams open questions in the journal worker before hello snapshot. */
 export async function warmCloudAsyncQuestions(
   host: ExternalConversationHost,
   store: ExternalConversationLinkStore,
@@ -147,7 +147,7 @@ export async function warmCloudAsyncQuestions(
   let ids = [
     ...new Set(
       [...allLinks(store)].flatMap(({ link: l }) =>
-        l.source === 'slack' || l.source === 'discord' ? [l.sessionId] : []
+        l.source === 'slack' || l.source === 'discord' || l.source === 'teams' ? [l.sessionId] : []
       )
     )
   ]

@@ -62,7 +62,7 @@ describe('orchestration.brief RPC and CLI command', () => {
     const db = new OrchestrationDb(':memory:')
     openDbs.push(db)
     const runtime = new OrcaRuntimeService(null)
-    runtime.setOrchestrationDb(db)
+    runtime.parts.crew.setOrchestrationDb(db)
     const run = db.runs.createRun({
       objective: 'Brief test run',
       coordinatorHandle: 'term_coord',

@@ -77,6 +77,7 @@
       "showDetails": "顯示詳情",
       "loading": "正在載入代理程式工作階段…",
       "showAllAgents": "顯示所有代理程式",
+      "showAllSessions": "顯示所有工作階段類型",
       "needsNewerOrca": "代理程式歷史記錄需要較新版本的 Orca。",
       "missingResumeId": "此工作階段缺少恢復識別碼。",
       "noSearchResults": "沒有符合搜尋條件的工作階段。",
@@ -102,6 +103,8 @@
       "untitledSession": "未命名的工作階段"
     },
     "sessionHistoryList": {
+      "orcaWorker": "Orca 工作者",
+      "subagent": "子代理程式",
       "messages_one": "{{count}} 則訊息",
       "messages_other": "{{count}} 則訊息",
       "resumeSession": "恢復代理程式工作階段",
@@ -136,6 +139,10 @@
       "agents": "代理程式"
     },
     "filterSheet": {
+      "sessionType": "工作階段類型",
+      "allSessions": "所有工作階段",
+      "mainSessions": "僅限主要工作階段",
+      "subagents": "僅限子代理程式",
       "title": "篩選與排序",
       "activeLabel": "篩選與排序，{{count}} 個已啟用",
       "reset": "重設",
@@ -9332,7 +9339,10 @@
       "githubFallback": "發生 GitHub 事件時",
       "linearFallback": "發生 Linear 事件時",
       "webhookFallback": "當其 Webhook 被呼叫時",
-      "anyFallback": "發生事件時"
+      "anyFallback": "發生事件時",
+      "lark": {
+        "message": "收到 Feishu / Lark 訊息時"
+      }
     },
     "chatStartFailed": "無法開始聊天",
     "chats": {
