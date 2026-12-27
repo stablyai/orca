@@ -156,6 +156,7 @@ export class ProviderRelayHost {
         exited: () => managed.rootVerdict === 'exited',
         supervised: managed.supervised,
         windowsRootExit: managed.exitPromise,
+        captureBeforeEof: agent === 'codex-app-server',
         ...this.windowsJobs.adopt(relayId, job, managed, this.options.log),
         log: (event, details) => this.options.log(event, { relayId, ...details })
       }),
@@ -228,6 +229,12 @@ export class ProviderRelayHost {
     } finally {
       // An ended relay with nothing left to ack is done once a client has seen its outcome.
       this.removeIfFinished(relay)
+    }
+  }
+
+  async captureBeforeDelete(clientId: string, relayId: unknown): Promise<void> {
+    if (this.platform === 'win32') {
+      await this.requireAttached(clientId, relayId).captureBeforeDelete()
     }
   }
 

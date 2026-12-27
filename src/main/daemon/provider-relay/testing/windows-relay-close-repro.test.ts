@@ -5,6 +5,8 @@ import { join } from 'node:path'
 import { PassThrough } from 'node:stream'
 import type { ChildProcess } from 'node:child_process'
 import * as ProcessHost from '@orca/process-host'
+import { prepareCodexSessionDelete } from '../../../codex/structured/session-lifecycle/codex-structured-session-close'
+import type { CodexSession } from '../../../codex/structured/session-lifecycle/codex-structured-session-state'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
 type OsBoundary = {
@@ -34,7 +36,7 @@ type OsBoundary = {
   outsideJob: Set<number>
   /** Hook invoked when TerminateJobObject runs. */
   onTerminateJob: (() => void) | null
-  spawned: { kill: () => boolean } | null
+  spawned: { kill: () => boolean; stdin: PassThrough } | null
 }
 
 const osBoundary = vi.hoisted((): OsBoundary => ({
@@ -229,7 +231,9 @@ describe('Windows relay forced close when taskkill cannot report the tree termin
   // Git Bash starts its commands outside the job, so ending the job leaves this running.
   const SLEEP = { pid: 9_002, ppid: BASH.pid, name: 'sleep.exe', creationTimeMs: 1_002 }
 
-  async function spawnRelay(): Promise<{ host: ProviderRelayHost; relayId: string }> {
+  async function spawnRelay(
+    agent = 'claude'
+  ): Promise<{ host: ProviderRelayHost; relayId: string }> {
     const dir = await mkdtemp(join(tmpdir(), 'orca-win-relay-forced-'))
     tempDirs.push(dir)
     const host = new ProviderRelayHost({
@@ -259,7 +263,7 @@ describe('Windows relay forced close when taskkill cannot report the tree termin
       },
       'win32-forced-close',
       undefined,
-      'claude'
+      agent
     )
     if (!('relayId' in spawned)) {
       throw new Error('expected a relay')
@@ -286,6 +290,66 @@ describe('Windows relay forced close when taskkill cannot report the tree termin
       vi.useRealTimers()
     }
   }
+
+  it.each([true, false])(
+    'reaps only the escaped command on Codex close (EOF exit %s)',
+    async (graceful) => {
+      const { host, relayId } = await spawnRelay('codex-app-server')
+      osBoundary.exitOnStdinEnd = graceful
+      osBoundary.outsideJob.add(SLEEP.pid)
+      const other = { ...SLEEP, pid: 9003, ppid: 7000 }
+      osBoundary.processTable.push(other)
+      osBoundary.spawned!.stdin.prependOnceListener('finish', () => {
+        osBoundary.processTable = graceful ? [SELF, SLEEP, other] : [SELF, ROOT, SLEEP, other]
+      })
+      osBoundary.taskkill = () => {
+        osBoundary.processTable = [SELF, SLEEP, other]
+        return true
+      }
+      expect(
+        graceful ? await host.close(relayId, undefined) : await forceClose(host, relayId)
+      ).toBe(true)
+      expect(osBoundary.processTable).toEqual([SELF, other])
+      await host.dispose()
+    }
+  )
+
+  it('keeps the command identity when delete loses its shell during interrupt', async () => {
+    const { host, relayId } = await spawnRelay('codex-app-server')
+    osBoundary.exitOnStdinEnd = true
+    osBoundary.outsideJob.add(SLEEP.pid)
+    const reused = { ...BASH, ppid: 7000, creationTimeMs: 2001 }
+    const socket = new PassThrough()
+    socket.resume()
+    await host.attach('client', { socket }, relayId, 0)
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: delete reads only this thread and connection.
+    const session = {
+      threadId: 'chat',
+      connection: {
+        captureBeforeDelete: () => host.captureBeforeDelete('client', relayId),
+        request: async (method: string) => {
+          if (method === 'thread/loaded/list') {
+            return { data: ['chat'] }
+          }
+          if (method === 'thread/turns/list') {
+            return { data: [{ id: 'turn', status: 'inProgress' }] }
+          }
+          if (method === 'turn/interrupt') {
+            osBoundary.processTable = [SELF, ROOT, reused, SLEEP]
+          }
+          return {}
+        }
+      }
+    } as unknown as CodexSession
+    await prepareCodexSessionDelete(session, undefined, undefined)
+    expect(osBoundary.processTable).toContain(reused)
+    osBoundary.spawned!.stdin.prependOnceListener('finish', () => {
+      osBoundary.processTable = osBoundary.processTable.filter((row) => row.pid !== ROOT.pid)
+    })
+    expect(await host.close(relayId, undefined)).toBe(true)
+    expect(osBoundary.processTable).toEqual([SELF, reused])
+    await host.dispose()
+  })
 
   async function forceClosedRelay(): Promise<{
     host: ProviderRelayHost
