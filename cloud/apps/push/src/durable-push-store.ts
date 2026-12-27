@@ -115,8 +115,6 @@ export class DurablePushStore {
   async claim(canClaim?: () => boolean): Promise<QueuedPushDelivery | null> {
     return this.claims.transaction(async (tx) => {
       if (canClaim && !canClaim()) return null
-      // Share the previous revision’s exclusive claim key so it snapshots after our leases commit; drop one release after all workers upgrade.
-      if (!(await tx.tryLockSharedScope('push-worker-claim'))) return null
       return await this.queue.claim(tx, this.now())
     })
   }

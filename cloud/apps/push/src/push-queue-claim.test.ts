@@ -10,6 +10,7 @@ import {
   within
 } from './durable-push-store.test-fixture.js'
 import { SWEEP_INTERVAL_MS } from './push-queue-claim.js'
+import { registrationLockKey } from './push-queue-heads.js'
 import { REPAIR_REGISTRATIONS } from './push-queue-repair.js'
 import {
   claimByDueTime,
@@ -70,6 +71,58 @@ it('starts scans at the oldest waiting row, and sweeps the whole window once a s
   // phone-b was still waiting when the sweep read it, so the next scan has to reach back to it.
   expect((await store.claim())?.registrationId).toMatch(/phone-[ab]/)
   expect(starts).toEqual([300_000, 1000, 300_000, SWEEP_INTERVAL_MS + 600])
+})
+
+it.skipIf(!durablePushTestDatabaseUrl)(
+  'steps over phones that other claims hold, in one scan and locking no others',
+  async () => {
+    const { db, store, clock, advance } = await fixture({ poolMax: 6 })
+    for (const phone of ['a', 'b', 'c', 'd']) {
+      await store.accept('host', phone, notification(phone.charCodeAt(0)))
+      advance(1)
+    }
+    const first = pauseAfter(db)
+    const claims = [new DurablePushStore(first.wrapped, clock).claim()]
+    await first.atCandidate
+    const second = pauseAfter(db)
+    claims.push(new DurablePushStore(second.wrapped, clock).claim())
+    await second.atCandidate
+    try {
+      let scans = 0
+      const watched = watchQueries(db, (sql) => {
+        if (sql.startsWith(CANDIDATE_SQL)) scans++
+      })
+      const third = await within(new DurablePushStore(watched, clock).claim(), 2000)
+      expect(third?.registrationId).toBe('c')
+      expect(scans).toBe(1)
+      expect((await within(store.claim(), 2000))?.registrationId).toBe('d')
+    } finally {
+      first.release()
+      second.release()
+    }
+    expect((await Promise.all(claims)).map((claim) => claim?.registrationId)).toEqual(['a', 'b'])
+  }
+)
+
+it.skipIf(!durablePushTestDatabaseUrl)('locks only the phone it takes', async () => {
+  const { db, store, clock, advance } = await fixture()
+  for (const phone of ['a', 'b', 'c']) {
+    await store.accept('host', phone, notification(phone.charCodeAt(0)))
+    advance(1)
+  }
+  const paused = pauseAfter(db)
+  const claim = new DurablePushStore(paused.wrapped, clock).claim()
+  await paused.atCandidate
+  try {
+    await db.transaction(async (tx) => {
+      expect(await tx.tryLockScope(registrationLockKey('a'))).toBe(false)
+      expect(await tx.tryLockScope(registrationLockKey('b'))).toBe(true)
+      expect(await tx.tryLockScope(registrationLockKey('c'))).toBe(true)
+    })
+  } finally {
+    paused.release()
+  }
+  expect((await claim)?.registrationId).toBe('a')
 })
 
 it('repairs registrations left without a mark, a bounded slice at a time', async () => {
