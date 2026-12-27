@@ -276,7 +276,6 @@ export function buildNativeChatTranscript(
         status: status ?? undefined,
         statusAbove: bar?.above === true && status !== undefined,
         // Always written: a field some rows lack slows building every row.
-        // Always written: a field some rows lack slows building every row.
         leaving:
           !input.unfoldBotUpdates && leaving.rows.has(index)
             ? 'row'

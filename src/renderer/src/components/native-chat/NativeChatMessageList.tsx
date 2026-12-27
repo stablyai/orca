@@ -157,6 +157,9 @@ export function NativeChatMessageList({
       liveTurnKey,
       turnKeys,
       turnStatuses,
+      messages: rows,
+      turnDiffs,
+      openedPullRequests: openedPullRequests.byTurn,
       reading: historyRetention.reading
     })
   const displayWorking = working || holdingWork

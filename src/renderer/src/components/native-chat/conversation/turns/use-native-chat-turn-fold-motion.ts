@@ -11,6 +11,8 @@ import { useShallow } from '@/store/shallow'
 import { animateListFold } from '@/components/ui/list-fold-transition'
 import { useNativeChatExpandedTurns } from '../../messages/disclosure/use-native-chat-expanded-turns'
 import type { NativeChatTranscriptSlotsInput } from '../slots/native-chat-transcript-input'
+import { nativeChatSettledQuietTurns } from '../slots/native-chat-quiet-turn-rows'
+import { useNativeChatInBotChat } from '../../messages/rows/native-chat-bot-answer-context'
 
 // A queued turn can already own the activity line when its predecessor settles.
 function hasOpenWork(viewport: HTMLElement, key: string, liveTurnKey: string | undefined): boolean {
@@ -35,6 +37,9 @@ export function useNativeChatTurnFoldMotion({
   liveTurnKey,
   turnKeys,
   turnStatuses,
+  messages,
+  turnDiffs,
+  openedPullRequests,
   reading
 }: {
   scrollRef: RefObject<HTMLDivElement | null>
@@ -43,8 +48,15 @@ export function useNativeChatTurnFoldMotion({
   reading: boolean
 } & Pick<
   NativeChatTranscriptSlotsInput,
-  'liveTurnKey' | 'turnKeys' | 'turnStatuses' | 'isWorking'
+  | 'liveTurnKey'
+  | 'turnKeys'
+  | 'turnStatuses'
+  | 'isWorking'
+  | 'messages'
+  | 'turnDiffs'
+  | 'openedPullRequests'
 >) {
+  const botChat = useNativeChatInBotChat()
   const [expanded, toggle, expandTurn] = useNativeChatExpandedTurns(transcriptKey)
   // Find also expands turns, but its history hold must survive until navigation lands.
   const [turnToggleRevision, noteTurnToggle] = useReducer((value: number) => value + 1, 0)
@@ -76,11 +88,22 @@ export function useNativeChatTurnFoldMotion({
       keys?.filter((key) => turnStatuses.completedByTurn[key]?.workedSeconds != null) ?? []
   )(seen)
 
+  // A quiet turn has no bar to fold to: it fades out on its own.
+  const folding = useShallow((keys: readonly string[]) => {
+    if (keys.length === 0) {
+      return keys
+    }
+    const { turns: quiet } = nativeChatSettledQuietTurns(
+      { turnKeys, turnDiffs, openedPullRequests, turnStatuses, botChat },
+      messages
+    )
+    return keys.filter((key) => !expanded.has(key) && !quiet.has(key))
+  })(settled)
+
   // Hold visible turns open until the browser takes its snapshot. History opens already folded.
   const expandedTurnIds = useMemo(
-    () =>
-      settled.some((key) => !expanded.has(key)) ? new Set([...expanded, ...settled]) : expanded,
-    [expanded, settled]
+    () => (folding.length > 0 ? new Set([...expanded, ...folding]) : expanded),
+    [expanded, folding]
   )
   // Rows arriving during the snapshot must not restart the same transition.
   const onTurnsChanged = useEffectEvent((starting: string | undefined) => {
@@ -90,12 +113,13 @@ export function useNativeChatTurnFoldMotion({
       keys.push(starting)
     }
     const viewport = scrollRef.current
-    const folding = settled.filter((key) => !expanded.has(key))
     const keep = folding.filter(
       (key) => reading || (viewport && hasOpenWork(viewport, key, liveTurnKey))
     )
+    // A snapshot would freeze a quiet turn that is still fading out.
+    const quietFading = viewport?.querySelector('.native-chat-quiet-turn-leave') != null
     // Leave the browser's text selection and a detached reader's viewport alone.
-    animateTurnFold(reading || !folding.length ? null : viewport, () => {
+    animateTurnFold(reading || !folding.length || quietFading ? null : viewport, () => {
       for (const key of keep) {
         expandTurn(key)
       }
@@ -116,6 +140,6 @@ export function useNativeChatTurnFoldMotion({
     liveTurnKey !== undefined &&
     seen?.includes(liveTurnKey) === true &&
     !expanded.has(liveTurnKey) &&
-    (settled.includes(liveTurnKey) || turnStatuses.active?.workedSeconds === null)
+    (folding.includes(liveTurnKey) || turnStatuses.active?.workedSeconds === null)
   return { expandedTurnIds, expandTurn, onToggleExpandedTurn, turnToggleRevision, holdingWork }
 }
