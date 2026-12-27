@@ -24,8 +24,18 @@ export type DiscoveredSkill = {
   rootPaths?: string[]
   directoryPath: string
   skillFilePath: string
+  /** Every account's copy, this one included, when the row stands for several. */
+  copies?: DiscoveredSkillCopy[]
   installed: boolean
   updatedAt: number | null
+}
+
+export type DiscoveredSkillCopy = Pick<
+  DiscoveredSkill,
+  'id' | 'directoryPath' | 'skillFilePath' | 'updatedAt'
+> & {
+  /** Every file as listed; equal for all copies of the row. Deleting refuses the row when one differs. */
+  folderDigest?: string
 }
 
 export type SkillDiscoverySource = {
