@@ -1,11 +1,9 @@
 import {
   isWslDistroKnownUnregistered,
-  readWslDistroRegistrationsShared
+  readWslDistroRegistrationsShared,
+  type ReadWslDistroRegistrations
 } from '../../../wsl/discovery/wsl-distro-registration-check'
-import {
-  readWslDistroRegistrations,
-  type WslDistroRegistration
-} from '../../../wsl/discovery/wsl-distro-registry-id'
+import { readWslDistroRegistrations } from '../../../wsl/discovery/wsl-distro-registry-id'
 import {
   blockedWslDistroForPath,
   wslDistroForPath
@@ -20,11 +18,9 @@ import { noWslForMappedDrives } from '../../../wsl/filesystem/wsl-mapped-drive-v
 const REGISTRATIONS_MAX_AGE_MS = 60_000
 const RECHECK_MAX_AGE_MS = 1_000
 
-let lastRead: {
-  registrations: Promise<WslDistroRegistration[] | null>
-  /** On the monotonic clock; Infinity while the read runs. */
-  settledAt: number
-} | null = null
+/** `settledAt` is on the monotonic clock; Infinity while the read runs. */
+let lastRead: { registrations: ReturnType<ReadWslDistroRegistrations>; settledAt: number } | null =
+  null
 
 /** Whether any registered distro isn't known to run, so an unknown path could start one. */
 export async function mayStartStoppedDistro(): Promise<boolean> {
@@ -49,24 +45,24 @@ function readRegistrations() {
   })
 }
 
-function readRegistryNow(): Promise<WslDistroRegistration[] | null> {
-  const read: NonNullable<typeof lastRead> = {
-    registrations: readWslDistroRegistrations()
-      .catch(() => null)
-      .finally(() => {
-        read.settledAt = performance.now()
-      }),
-    settledAt: Number.POSITIVE_INFINITY
-  }
+function readRegistryNow(): ReturnType<ReadWslDistroRegistrations> {
+  const registrations = readWslDistroRegistrations().catch(() => null)
+  const read = { registrations, settledAt: Number.POSITIVE_INFINITY }
+  void registrations.then(() => {
+    read.settledAt = performance.now()
+  })
   lastRead = read
-  return read.registrations
+  return registrations
 }
 
-/** Never put in the shared cache: other readers would take a brief absence for a removed distro. */
-function recheckRegistrations(): Promise<WslDistroRegistration[] | null> {
-  return lastRead && performance.now() - lastRead.settledAt < RECHECK_MAX_AGE_MS
+/** Kept out of the shared cache: other readers would take a brief absence for a removed distro. */
+async function isRegisteredNow(distro: string): Promise<boolean> {
+  const registrations = await (lastRead &&
+  performance.now() - lastRead.settledAt < RECHECK_MAX_AGE_MS
     ? lastRead.registrations
-    : readRegistryNow()
+    : readRegistryNow())
+  const key = distro.trim().toLowerCase()
+  return registrations?.some((entry) => entry.distro.trim().toLowerCase() === key) === true
 }
 
 /** Windows gave no answer about the drive (after asking again), so it may be a distro's share. */
@@ -99,6 +95,6 @@ export async function distroKeptStopped(path: string): Promise<string | true | n
   const unregistered =
     (await isWslDistroKnownUnregistered(blocked.distro, readRegistrations)) &&
     // It may have been imported again since the cached read, and a look would start it.
-    (await isWslDistroKnownUnregistered(blocked.distro, recheckRegistrations))
+    !(await isRegisteredNow(blocked.distro))
   return unregistered ? null : blocked.distro
 }

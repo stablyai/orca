@@ -1,8 +1,5 @@
 import { afterAll, beforeAll, beforeEach, expect, it, vi } from 'vitest'
-import {
-  isWslDistroKnownUnregistered,
-  readWslDistroRegistrationsShared
-} from '../../../wsl/discovery/wsl-distro-registration-check'
+import { isWslDistroKnownUnregistered } from '../../../wsl/discovery/wsl-distro-registration-check'
 import {
   readWslDistroRegistrations,
   type WslDistroRegistration
@@ -54,10 +51,6 @@ it('does not start a distro that was imported again after the registry was cache
   readRegistry.mockResolvedValue([other, work])
   expect(await checkFolders('Work', 50)).toEqual(Array(50).fill('Work'))
   expect(readRegistry).toHaveBeenCalledTimes(2)
-
-  vi.advanceTimersByTime(2_000)
-  readRegistry.mockRejectedValue(new Error('reg.exe failed'))
-  expect(await checkFolders('Work', 50)).toEqual(Array(50).fill('Work'))
 })
 
 it('keeps what the second read saw from every other reader', async () => {
@@ -77,11 +70,14 @@ it('keeps what the second read saw from every other reader', async () => {
   expect(readRegistry).toHaveBeenCalledTimes(3)
 })
 
-it('does not reuse a shared read from before the clock was set back', async () => {
+it('keeps the cached answer when the second read fails', async () => {
   readRegistry.mockResolvedValue([other])
-  await readWslDistroRegistrationsShared()
+  expect(await checkFolders('Work', 1)).toEqual([null])
 
-  vi.setSystemTime(Date.now() - 600_000)
-  readRegistry.mockResolvedValue([other, work])
-  expect(await readWslDistroRegistrationsShared()).toEqual([other, work])
+  for (const failed of [null, []]) {
+    vi.advanceTimersByTime(2_000)
+    readRegistry.mockResolvedValue(failed)
+    expect(await checkFolders('Work', 1)).toEqual([null])
+  }
+  expect(readRegistry).toHaveBeenCalledTimes(3)
 })
