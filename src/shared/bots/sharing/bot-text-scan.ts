@@ -56,7 +56,10 @@ const KEY_BLOCK_END = /-----END [A-Z0-9 ]+-----/
 export const BOT_TEXT_LEFT_OUT = '[line left out: it looked like it held a secret]'
 
 function wordsOf(line: string): string {
-  return line.replace(/([a-z0-9])([A-Z])/g, '$1 $2').replace(/[_-]/g, ' ')
+  return line
+    .replace(/([a-z0-9])([A-Z])/g, '$1 $2')
+    .replace(/([A-Z]+)([A-Z][a-z])/g, '$1 $2')
+    .replace(/[_-]/g, ' ')
 }
 
 function hasKeyShape(line: string): boolean {

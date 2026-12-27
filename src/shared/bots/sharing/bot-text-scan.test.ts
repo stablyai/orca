@@ -41,6 +41,21 @@ describe('secret lines left out of bot text', () => {
     expect(text).toMatch(/Timezone is Eastern\.$/)
   })
 
+  it('redacts acronym-prefixed PascalCase secret labels', () => {
+    const { text, leftOut } = redactBotText(
+      [
+        'The JWTToken for staging is canary-jwt',
+        'HTTPPassword for the proxy: canary-http',
+        'DBCredentials: canary-creds',
+        'HTTPCookie=canary-cookie',
+        'HTMLParser for notes: v2'
+      ].join('\n')
+    )
+    expect(leftOut).toBe(4)
+    expect(text).not.toMatch(/canary/)
+    expect(text).toMatch(/HTMLParser for notes: v2$/)
+  })
+
   it('leaves out a key block whole, to the end when it never ends', () => {
     const block = [
       'Before.',
@@ -92,6 +107,12 @@ describe('flags on bot text', () => {
       ['secret', 2]
     ])
     expect(kindsOn('MCP at https://mcp.example.com/mcp?api%5fkey=abcd')).toEqual([['secret', 2]])
+    expect(kindsOn('MCP at https://mcp.example.com/mcp?JWTToken=abc123')).toEqual([['secret', 2]])
+    expect(kindsOn('MCP at https://api.example.com/mcp?DBPassword=abc123')).toEqual([['secret', 2]])
+    expect(kindsOn('MCP at https://api.example.com/mcp?APISecret=abc123')).toEqual([['secret', 2]])
+    expect(kindsOn('MCP at https://api.example.com/mcp?HTTPAuth=abc123')).toEqual([['secret', 2]])
+    expect(kindsOn('MCP at https://api.example.com/mcp?HTMLFormat=json')).toEqual([])
+    expect(kindsOn('MCP at https://api.example.com/mcp?JWTToken=')).toEqual([])
   })
 
   // Joined at run time, so no secret scanner takes this file for a leak.
