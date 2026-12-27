@@ -104,7 +104,7 @@ function streamInSpan(
     span?.setAttribute('git.queue_wait_ms', grant.queueWaitMs)
     span?.setAttribute('git.runs_in', gitRunsIn(resolved))
     const terminationState: { current: Promise<void> | null } = { current: null }
-    let preparedTimeoutMs = timeoutMs
+    let streamTimeoutMs = timeoutMs
     const stream = (command: ResolvedCommand): Promise<GitStreamResult> =>
       new Promise<GitStreamResult>((resolve, reject) => {
         if (options.signal?.aborted) {
@@ -140,7 +140,6 @@ function streamInSpan(
           reject(error)
           return
         }
-        const streamTimeoutMs = options.timeoutForAttempt?.() ?? preparedTimeoutMs
         const spawned = spawnGitStreamChild(command, args, spawnOptions)
         const { child } = spawned
         let stopping = false
@@ -259,26 +258,26 @@ function streamInSpan(
           finish(createAbortError())
         }
 
+        function onTimeout(): void {
+          stopChild()
+          finish(new GitCommandTimeoutError(timeoutMs as number))
+        }
+
         child.stdout?.on('data', onStdoutData)
         child.stderr?.on('data', onStderrData)
         child.on('error', onError)
         child.on('close', onClose)
         options.signal?.addEventListener('abort', onAbort, { once: true })
         if (streamTimeoutMs !== undefined && streamTimeoutMs > 0) {
-          timeoutTimer = setTimeout(() => {
-            stopChild()
-            finish(new GitCommandTimeoutError(timeoutMs ?? streamTimeoutMs))
-          }, streamTimeoutMs)
+          timeoutTimer = setTimeout(onTimeout, streamTimeoutMs)
         }
         if (options.signal?.aborted) {
           onAbort()
         }
       })
     try {
-      options.observeQueueWait?.(grant.queueWaitMs)
       if (process.platform === 'darwin' && !workerDisabled()) {
-        const readyTimeoutMs = options.timeoutForAttempt?.() ?? timeoutMs
-        const budgetMs = readyTimeoutMs !== undefined && readyTimeoutMs > 0 ? readyTimeoutMs : null
+        const budgetMs = timeoutMs !== undefined && timeoutMs > 0 ? timeoutMs : null
         const startedAt = performance.now()
         const readiness = await waitForSpawnWorkerReady(budgetMs, options.signal)
         if (readiness === 'aborted' || options.signal?.aborted) {
@@ -289,7 +288,7 @@ function streamInSpan(
           if (readiness === 'timed-out' || remaining <= 0) {
             throw new GitCommandTimeoutError(budgetMs)
           }
-          preparedTimeoutMs = remaining
+          streamTimeoutMs = remaining
         }
       }
       try {

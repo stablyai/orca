@@ -13,6 +13,7 @@ import { execFileCapture, execFileCaptureToTermination } from './process-capture
 import {
   pendingWslDirectGitReadEnvironment,
   directWslGitExitCode,
+  isMissingShowRef,
   isQuietGitControlFlowExit,
   disableDirectWslGitAfterSuccessfulFallback,
   invalidateMissingDirectWslGit,
@@ -126,6 +127,7 @@ async function gitExecFileAsyncUnlocked(
                 : nonInteractiveGitEnv(effectiveOptions.env),
               mode: 'default'
             }
+      options.timeoutForAttempt?.()
       const grant = options.admissionExempt
         ? { queueWaitMs: 0, release: () => {} }
         : await acquireGitAdmission({
@@ -219,6 +221,7 @@ async function gitExecFileAsyncUnlocked(
             // A WSL service failure says nothing about the direct git environment.
             !isTransientWslFailure(error) &&
             !isQuietGitControlFlowExit(error) &&
+            !(args[0] === 'show-ref' && args[1] === '--exists' && isMissingShowRef(error)) &&
             !options.signal?.aborted
           ) {
             await terminationState.current

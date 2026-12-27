@@ -116,6 +116,7 @@ async function admitted<T>(
   // Queue cold probes behind Git admission rather than spawning every checkout at once.
   const grant = await (deps.admit ?? acquireGitAdmission)(request)
   try {
+    // Admission reports a duration only. A join during its promise continuation can count that delay.
     queue.grantedAt = performance.now()
     queue.queueWaitMs = grant.queueWaitMs
     return await work()

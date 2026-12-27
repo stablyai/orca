@@ -43,8 +43,9 @@ export type GitExecOptions = {
   observeGitRuntime?: (runsIn: string) => void
   /** Scheduler priority for this child; status is the safe default. */
   admissionTier?: GitAdmissionTier
+  /** gitExecFileAsync only. Excludes scheduler waits from a shared deadline. */
   observeQueueWait?: (ms: number) => void
-  /** Recompute a shared budget after preparation and before each spawn. Throws on expiry. */
+  /** gitExecFileAsync only. Recompute the budget after preparation, before each spawn. */
   timeoutForAttempt?: () => number
   /** Keeps the repo's own core.fsmonitor on a background read; only once its daemon is known to run. */
   useConfiguredFsmonitor?: true
@@ -93,9 +94,6 @@ export type GitStreamOptions = {
   /** Overrides only the default read deadline in tests. */
   timeoutMsForTest?: number
   admissionTier?: GitAdmissionTier
-  observeQueueWait?: (ms: number) => void
-  /** Recompute a shared budget after preparation and before each spawn. Throws on expiry. */
-  timeoutForAttempt?: () => number
   /** See `GitExecOptions.useConfiguredFsmonitor`. */
   useConfiguredFsmonitor?: true
   /** Settle only once the child has exited, also after a cancel or an early stop. */

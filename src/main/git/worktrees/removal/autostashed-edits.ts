@@ -16,7 +16,9 @@ import { lstatBigInt } from '../../../filesystem/asar-transparent-fs'
 import { readCheckoutMarkerFile } from '../../../filesystem/checkout-marker-file'
 import { abortSignalWithTimeout } from '../../../lib/abort-signal-with-timeout'
 import { gitExecFileAsync } from '../../command-runner/git-exec-file'
-import { gitStreamStdout } from '../../command-runner/git-stream-stdout'
+import { DEFAULT_GIT_MAX_BUFFER } from '../../command-runner/git-exec-options'
+import { isMissingShowRef } from '../../command-runner/host-routing/git-command-resolution'
+import { routeLocalGitOptions } from '../../command-runner/host-routing/local-git-runtime-route'
 import {
   gitReadOptionsForWorktree,
   type GitRuntimeOptions
@@ -53,7 +55,7 @@ async function readAutostashCommits(
       signal,
       { kind: 'unresolved' } as const
     )
-    if (ref.kind === 'unresolved') {
+    if (ref.kind === 'unresolved' || (ref.kind === 'missing' && ref.directory)) {
       complete = false
     } else if (ref.kind === 'value') {
       commits.add(ref.value)
@@ -82,7 +84,7 @@ export async function listAutostashedEdits(
       }
       return remaining
     },
-    ...gitReadOptionsForWorktree(worktreePath, options),
+    ...routeLocalGitOptions(gitReadOptionsForWorktree(worktreePath, options)),
     admissionTier: options.admissionTier ?? 'background'
   } as const
   const paths = new Set<string>()
@@ -95,20 +97,12 @@ export async function listAutostashedEdits(
     const { commits, reftable } = markers
     let complete = markers.complete
     if (reftable) {
-      // The merge pointer is a root ref instead of a loose file.
-      const ref = await tryReadOrFallback(
-        () =>
-          gitExecFileAsync(
-            ['for-each-ref', '--include-root-refs', '--format=%(objectname)', 'MERGE_AUTOSTASH'],
-            execution
-          ),
-        options.signal,
-        null
-      )
-      if (!ref) {
+      execution.timeoutForAttempt()
+      const ref = await tryReadOrFallback(() => readMergeAutostash(execution), options.signal, null)
+      if (ref === null) {
         complete = false
-      } else if (ref.stdout.trim()) {
-        commits.add(ref.stdout.trim())
+      } else if (ref !== undefined) {
+        commits.add(ref)
       }
     }
     for (const commit of commits) {
@@ -137,19 +131,36 @@ export async function listAutostashedEdits(
   }
 }
 
+type StashExecution = ReturnType<typeof gitReadOptionsForWorktree> & {
+  observeQueueWait: (ms: number) => void
+  timeoutForAttempt: () => number
+}
+
+// The root ref can outlive MERGE_HEAD. Listing root refs walks every branch in a reftable.
+async function readMergeAutostash(execution: StashExecution): Promise<string | undefined> {
+  try {
+    await gitExecFileAsync(['show-ref', '--exists', 'MERGE_AUTOSTASH'], execution)
+  } catch (error) {
+    if (isMissingShowRef(error)) {
+      return undefined
+    }
+    throw error
+  }
+  const ref = await gitExecFileAsync(
+    ['show-ref', '--verify', '--hash', 'MERGE_AUTOSTASH'],
+    execution
+  )
+  return ref.stdout.trim()
+}
+
 async function listStashedPaths(
-  execution: ReturnType<typeof gitReadOptionsForWorktree> & {
-    observeQueueWait: (ms: number) => void
-    timeoutForAttempt: () => number
-  },
+  execution: StashExecution,
   commit: string,
   paths: Set<string>,
   limit: number
 ): Promise<boolean> {
-  let carry = ''
-  let listed = false
-  // -m compares with both HEAD and the index, including edits staged then undone on disk.
-  const result = await gitStreamStdout(
+  // Buffered Git reads isolate WSL login output. -m includes staged edits undone on disk.
+  const { stdout } = await gitExecFileAsync(
     [
       'diff-tree',
       '-m',
@@ -162,21 +173,19 @@ async function listStashedPaths(
       commit,
       '--'
     ],
-    {
-      ...execution,
-      onStdout: (chunk) => {
-        const records = (carry + chunk).split('\0')
-        carry = records.pop() ?? ''
-        for (const path of records) {
-          listed = true
-          paths.add(path)
-          if (paths.size >= limit) {
-            return true
-          }
-        }
-        return false
-      }
-    }
+    { ...execution, maxBuffer: DEFAULT_GIT_MAX_BUFFER }
   )
-  return listed && !result.stoppedEarly && !carry
+  // Each path can appear once per parent (HEAD and index).
+  const records = stdout.split('\0', limit * 2 + 1)
+  const end = records.pop()
+  for (const path of records) {
+    if (!path) {
+      return false
+    }
+    paths.add(path)
+    if (paths.size >= limit) {
+      return false
+    }
+  }
+  return records.length > 0 && end === ''
 }
