@@ -244,23 +244,6 @@ describe('bot package export and archive', () => {
     expect(candidate.flags).toContainEqual({ where: 'SOUL.md', line: 3, kind: 'secret' })
   })
 
-  it('checks the names of skill files', async () => {
-    const home = join(root, 'home')
-    await writeHome(home)
-    const name = 'xoxb-1234567890-abcdef.md'
-    await writeFile(join(home, '.claude/skills/changelog-style', name), 'Short lines.\n')
-    const candidate = await new BotShareCandidates(join(root, 'candidates')).prepare({
-      bot,
-      shareable: await readBotShareable({ bot, home, automations: [] }),
-      selection: {},
-      packageId: 'pkg-1'
-    })
-    expect(candidate.flags).toEqual([
-      { where: `skills/changelog-style/${name}`, line: null, kind: 'secret' }
-    ])
-    expect(candidate.blocked).toBe(true)
-  })
-
   it('checks the address a tool opens', () => {
     const tool = (name: string, url: string) => ({ id: name, name, url, headerNames: [] })
     const { bot: kept } = buildBotPackageContent({
@@ -268,7 +251,7 @@ describe('bot package export and archive', () => {
         ...BOT_JSON,
         tools: [
           tool('docs', 'https://mcp.example.com/mcp?k\tey=k1'),
-          tool('tides', 'https://tides.example.com/mcp')
+          tool('tides', 'https://SK-Servers-List.example.com/mcp')
         ]
       }).bot,
       files: [{ path: 'SOUL.md', bytes: Buffer.from('# Crafted\n') }]

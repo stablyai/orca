@@ -11,7 +11,6 @@ export type BotShareCandidateState = {
   /** The setup note on screen; it starts as the one the bot was last published with. */
   note: string
   setNote: (note: string) => void
-  latestNote: () => string
   /** The shown candidate was built from the picks on screen; false while a later pick builds, or
    *  after it failed, so Publish never sends a candidate for other picks. */
   committed: boolean
@@ -59,8 +58,6 @@ export function useBotShareCandidate(
   const [note, setNoteState] = useState(kept?.note ?? '')
   // A rebuild carries the note on screen, so its candidate digests as that publish would.
   const noteRef = useRef(note)
-  // A publish retry outlives the render it began in, so it reads the picks and note from here.
-  const latestSelection = useRef(selection)
   const noteEdited = useRef(kept?.note !== undefined)
   const changedPicks = useRef<BotShareSelection>(kept?.picks ?? {})
   const ticks = useRef<BotShareTicks>(kept?.ticks ?? new Map())
@@ -106,7 +103,6 @@ export function useBotShareCandidate(
       if (result.ok && result.value.last) {
         const { last, candidate } = result.value
         picked = applyTicks(last.selection, ticks.current, candidate.available)
-        latestSelection.current = picked
         setSelection(picked)
         if (!noteEdited.current) {
           setNote(last.setupNote)
@@ -159,13 +155,11 @@ export function useBotShareCandidate(
     change: Partial<BotShareSelection>,
     fresh?: { setupNote: string }
   ): Promise<BotShareCandidateSummary | null> => {
-    const next = { ...latestSelection.current, ...change }
+    const next = { ...selection, ...change }
     changedPicks.current = { ...changedPicks.current, ...change }
     if (built) {
-      const { available } = built.candidate
-      ticks.current = recordTicks(ticks.current, latestSelection.current, next, available)
+      ticks.current = recordTicks(ticks.current, selection, next, built.candidate.available)
     }
-    latestSelection.current = next
     setSelection(next)
     return fresh ? build(next, source, fresh.setupNote) : build(next, source, undefined, true)
   }
@@ -178,7 +172,6 @@ export function useBotShareCandidate(
       noteEdited.current = true
       setNote(next)
     },
-    latestNote: () => noteRef.current,
     committed:
       built !== null &&
       !building &&

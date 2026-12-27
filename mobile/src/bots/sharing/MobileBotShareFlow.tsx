@@ -1,6 +1,6 @@
 // Share bot as a page of the bot's Settings: the bot as the link shows it, then either its contents and
 // Publish link, or its live link and what Update link would send. The desktop's BotShareFlow.
-import { useMemo, useState, type ReactNode } from 'react'
+import { useMemo, useRef, useState, type ReactNode } from 'react'
 import { CloudOff, Link2, ShieldAlert } from 'lucide-react-native'
 import { BOT_SHARE_ERRORS } from '../../../../src/shared/bots/sharing/bot-share-errors'
 import { candidateFlagSpots } from '../../../../src/shared/bots/sharing/bot-share-flag-spots'
@@ -118,7 +118,7 @@ export function MobileBotShareFlow(props: ShareFlowProps) {
       published = await publishPhoneBotShare(client, {
         botId: bot.id,
         candidateId: shown.candidateId,
-        setupNote: state.latestNote(),
+        setupNote: state.note,
         ...(link ? { link: { shareId: link.shareId, expectedVersionId: link.versionId } } : {})
       })
     } catch (cause) {
@@ -175,15 +175,25 @@ export function MobileBotShareFlow(props: ShareFlowProps) {
     setPhase({ kind: 'done', updated: !first })
   }
 
+  // Two presses can arrive before the first one shows as busy.
+  const sending = useRef(false)
+  const press = async () => {
+    if (!sending.current) {
+      sending.current = true
+      await publish()
+      sending.current = false
+    }
+  }
+
   const ctx: ShareContext | null = candidate
     ? {
         client,
         botId: bot.id,
         candidate,
         selection: state.selection,
-        select: (change) => void state.select(change),
+        select: (change) => void (sending.current || state.select(change)),
         spots,
-        open,
+        open: (page) => void (sending.current || open(page)),
         note: state.note,
         setNote: state.setNote
       }
@@ -233,6 +243,7 @@ export function MobileBotShareFlow(props: ShareFlowProps) {
     }
 
     const done = phase.kind === 'done'
+    const busy = phase.kind === 'busy'
     return (
       <>
         <SheetHeader title={t('bots.share.title', 'Share bot')} onBack={props.onBack} />
@@ -332,7 +343,7 @@ export function MobileBotShareFlow(props: ShareFlowProps) {
                 />
               </SettingsSection>
             ) : null}
-            <ShareOverview ctx={ctx} online={props.online} first={Boolean(link)} />
+            <ShareOverview ctx={ctx} online={props.online && !busy} first={Boolean(link)} />
             {link ? (
               <SettingsNote>
                 {t(
@@ -356,7 +367,7 @@ export function MobileBotShareFlow(props: ShareFlowProps) {
           building={state.building}
           signIn={signIn}
           hostName={props.hostName}
-          onPublish={() => void publish()}
+          onPublish={() => void press()}
           onReload={() => {
             setError(null)
             reread()
