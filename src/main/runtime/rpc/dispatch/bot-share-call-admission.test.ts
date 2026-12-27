@@ -673,6 +673,7 @@ describe('the share guard', () => {
         'bots.chats',
         'bots.chats.own',
         'bots.chats.search',
+        'bots.connection.set',
         'bots.items.owner.comment',
         'bots.items.owner.list',
         'bots.items.owner.mark',
@@ -707,6 +708,9 @@ describe('the share guard', () => {
         'files.searchPaths',
         'files.stat',
         'files.watch',
+        'bots.teams.file',
+        'bots.teams.name',
+        'bots.teams.people',
         'bots.update'
       ].sort()
     )

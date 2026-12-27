@@ -3,6 +3,7 @@ import type { RuntimeTerminalWait } from '../../../../shared/terminal/runtime/ru
 import type { OrcaRuntimeService } from '../../orca-runtime'
 import type { TerminalInputPart } from '../input/terminal-input-part'
 import type { TerminalOutputPart } from '../output/terminal-output-part'
+import type { TerminalQueriesPart } from '../query/terminal-queries-part'
 import { hasAntigravityAnnouncementBanner } from './antigravity-readiness-screen'
 import type { LaunchedAgentForeground } from './launched-agent-foreground-verdict'
 
@@ -11,17 +12,19 @@ export const ANNOUNCEMENT_DISMISS_KEY = '\x1b'
 const POST_ESC_OUTPUT_WAIT_MS = 750
 const POST_ESC_REPAINT_SETTLE_MS = 150
 
-export type LaunchTuiIdleRuntime = Pick<OrcaRuntimeService, 'readTerminal'> &
-  Partial<Pick<OrcaRuntimeService, 'getTerminalPtyIdForHandle'>> & {
-    parts: {
-      input: Pick<TerminalInputPart, 'waitForTerminal' | 'sendTerminal'>
-      output: Pick<TerminalOutputPart, 'subscribeToTerminalData'>
-    }
-    readLaunchedAgentForeground?: (
-      ptyId: string,
-      agent: 'antigravity'
-    ) => Promise<LaunchedAgentForeground>
+export type LaunchTuiIdleRuntime = Partial<
+  Pick<OrcaRuntimeService, 'getTerminalPtyIdForHandle'>
+> & {
+  parts: {
+    input: Pick<TerminalInputPart, 'waitForTerminal' | 'sendTerminal'>
+    output: Pick<TerminalOutputPart, 'subscribeToTerminalData'>
+    queries: Pick<TerminalQueriesPart, 'readTerminal'>
   }
+  readLaunchedAgentForeground?: (
+    ptyId: string,
+    agent: 'antigravity'
+  ) => Promise<LaunchedAgentForeground>
+}
 
 /** Wait for fresh worker TUI readiness; if Antigravity stops on a dismissible startup announcement card, dismiss it with Esc and re-verify readiness. */
 export async function waitForLaunchTuiIdle(
@@ -75,7 +78,7 @@ export async function dismissAntigravityAnnouncementBanners(args: {
       return result
     }
     const screen = await Promise.resolve()
-      .then(() => runtime.readTerminal(handle, { screen: true }))
+      .then(() => runtime.parts.queries.readTerminal(handle, { screen: true }))
       .catch(() => null)
     if (!screen || screen.draft || !hasAntigravityAnnouncementBanner(screen.tail)) {
       return result
