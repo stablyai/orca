@@ -5,6 +5,12 @@ description: Edit code in Orca's Monaco editor with autosave, conflict detection
 
 Orca's code editor is Monaco — the same editor VS Code uses — with a few Orca-specific tweaks.
 
+## Can I install VS Code extensions?
+
+Orca's built-in editor can't install or run VS Code extensions. To use one, right-click a local worktree in the desktop app and choose **Open in → VS Code**. If VS Code is missing, add it under **Settings → General → Open in menu**. For an SSH worktree, see [Open a remote workspace in VS Code](/docs/ssh#open-a-remote-workspace-in-vs-code-cursor-or-zed).
+
+Within Orca, you can [jump to definitions](#multi-cursor-go-to-find), [see who last changed a line](#git-blame), and run your project's linter in a terminal pane. For themes and syntax highlighting, browse [Orca plugins](/docs/plugins/overview).
+
 ## Autosave
 
 Auto save is **off by default** (`editor.autoSave: false`). Save manually with `Cmd-S` (macOS) or `Ctrl-S` (Windows / Linux), or turn on **Settings → General → Auto save** to save edits automatically after a short pause (default `1000` ms, configurable via `editor.autoSaveDelayMs` in `~/.orca/settings.json`).
