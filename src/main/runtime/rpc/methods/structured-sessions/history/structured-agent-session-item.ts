@@ -5,7 +5,7 @@ import type { AgentSessionItemResult } from '../../../../../../shared/agent-sess
 import { ItemParams } from '../../../../../../shared/rpc-contract/structured-agent-session/structured-agent-session-params'
 import { shortenedAgentJournalItem } from '../../../../../native-chat/agent-session-wire/publication/history/agent-session-item-wire-form'
 import { JOURNAL_ITEM_DETAIL_MAX_BYTES } from '../../../../../native-chat/agent-session-journal/items/journal-item-detail-limit'
-import { isPinnedClaudeChat } from '../../../../../claude-accounts/profiles/routing/claude-account-pins'
+import { claudeChatPin } from '../../../../../claude-accounts/profiles/routing/claude-account-pins'
 import { defineMethod } from '../../../core'
 import { requireInstalledStructuredHost } from '../creation/structured-agent-session-gate'
 import { projectReceiptDeviceItem } from '../subscriptions/structured-agent-session-receipt-devices'
@@ -31,6 +31,7 @@ export const STRUCTURED_AGENT_SESSION_ITEM_METHODS = [
         item.body.failure?.kind === 'notSignedIn'
           ? await (await host.journalReads(params.sessionId)).itemLaunchAccount(params.itemId)
           : undefined
+      const pinnedAccountId = account && claudeChatPin(host.deps.store.getRecord(params.sessionId))
       // Null only for an item whose identifiers alone exceed a reply; the client keeps its head.
       return {
         item: shortenedAgentJournalItem(
@@ -40,9 +41,7 @@ export const STRUCTURED_AGENT_SESSION_ITEM_METHODS = [
         ...(account?.route === 'managed' && account.accountId
           ? {
               launchedAccountId: account.accountId,
-              ...(isPinnedClaudeChat(host.deps.store.getRecord(params.sessionId))
-                ? { accountPinned: true as const }
-                : {})
+              ...(pinnedAccountId ? { pinnedAccountId } : {})
             }
           : {})
       }

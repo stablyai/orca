@@ -36,10 +36,10 @@ export async function readStructuredAgentSessionItem(
   return result?.item ?? null
 }
 
-export type FailureLaunchedAccount = { accountId: string | null; pinned: boolean }
+export type FailureLaunchedAccount = { accountId: string | null; pinnedAccountId: string | null }
 
 /** The saved account a not-signed-in failure on this computer ran on, null when it isn't known, and
- *  whether the chat is pinned to an account. */
+ *  the account the chat is pinned to now, null when it follows the selection. */
 export async function readLocalFailureLaunchedAccount(
   sessionId: string,
   itemId: string
@@ -47,6 +47,6 @@ export async function readLocalFailureLaunchedAccount(
   const result = await callRuntimeRpc({ kind: 'local' }, 'agentSession.item', { sessionId, itemId })
   return {
     accountId: result?.launchedAccountId ?? null,
-    pinned: result?.accountPinned === true
+    pinnedAccountId: result?.pinnedAccountId ?? null
   }
 }

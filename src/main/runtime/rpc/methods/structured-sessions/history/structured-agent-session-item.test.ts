@@ -154,11 +154,15 @@ it("never sends the account id past this computer's own window", async () => {
   }
 })
 
-it("says when the chat is pinned, so its row names no next account, only to this computer's window", async () => {
+it("names the account the chat is pinned to now, only to this computer's window", async () => {
   launchedOn('acct-a', 1)
   const line = signedOutTurn('turn-1', 1)
-  expect(await read(line, DESKTOP_RPC_CALLER)).not.toHaveProperty('result.accountPinned')
-  installClaudeAccountPins((workspaceId) => (workspaceId === 'bot-home' ? 'acct-a' : null))
-  expect(await read(line, DESKTOP_RPC_CALLER)).toHaveProperty('result.accountPinned', true)
-  expect(await read(line, LOCAL_CLI_RPC_CALLER)).not.toHaveProperty('result.accountPinned')
+  const pinned = 'result.pinnedAccountId'
+  expect(await read(line, DESKTOP_RPC_CALLER)).not.toHaveProperty(pinned)
+  // The bot moved to another account after this turn failed.
+  installClaudeAccountPins((workspaceId) => (workspaceId === 'bot-home' ? 'acct-b' : null))
+  expect(await read(line, DESKTOP_RPC_CALLER)).toMatchObject({
+    result: { launchedAccountId: 'acct-a', pinnedAccountId: 'acct-b' }
+  })
+  expect(JSON.stringify(await read(line, LOCAL_CLI_RPC_CALLER))).not.toContain('acct-b')
 })
