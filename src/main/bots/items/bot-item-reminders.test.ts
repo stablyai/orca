@@ -25,6 +25,7 @@ it('recovers committed reminders once and only closes on evidence for that poste
   }
   let live = binding
   let mailIds: string[] | null = []
+  let observedAt = 1
   const wakes: string[] = []
   const host = {
     db: () => db,
@@ -33,7 +34,10 @@ it('recovers committed reminders once and only closes on evidence for that poste
     removed: () => live.createdAt !== binding.createdAt,
     current: async (uid: string, event: number) => store.getForReminder(uid, event),
     recipient: async () => () => ({ id: botId, name: 'TestBot', sessionId }),
-    turn: async () => mailIds && { id: 'turn', mailIds, exclusive: true },
+    turn: async () => {
+      await Promise.resolve()
+      return mailIds && { id: String(observedAt), observedAt, mailIds, exclusive: true }
+    },
     wake: (to: string) => {
       wakes.push(to)
     }
@@ -160,6 +164,10 @@ it('recovers committed reminders once and only closes on evidence for that poste
     await post('posted', sessionId)
     expect(db.db.prepare('SELECT * FROM item_reply_receipts').all()).toEqual([])
     mailIds.pop()
+    observedAt = Date.now() + 60_000
+    await post('posted', sessionId, 'another-turn')
+    expect(db.db.prepare('SELECT * FROM item_reply_receipts').all()).toEqual([])
+    observedAt = 1
     await post('posted', sessionId)
     await post('posted', sessionId)
     expect(db.db.prepare('SELECT message,reply FROM item_reply_receipts').all()).toEqual([
@@ -224,9 +232,22 @@ it('recovers committed reminders once and only closes on evidence for that poste
         ?.delivery
     ).toBe('origin_unknown')
     expect(wakes).toHaveLength(1)
+    mailIds = [String(row.id)]
+    const late = store.set(
+      uid,
+      { status: 'needs_you', comment: 'feedback before turn changed' },
+      actor,
+      21
+    )
+    observedAt = 22
     mailIds = []
-    const independent = store.set(uid, { status: 'needs_you', comment: 'new turn' }, actor, 22)
-    await queue.drain(1200022)
+    expect(await queue.drain(1200021)).toBeUndefined()
+    expect(
+      db.db.prepare('SELECT delivery FROM item_reminders WHERE event=?').get(late.eventId)?.delivery
+    ).toBe('origin_unknown')
+    expect(wakes).toHaveLength(1)
+    const independent = store.set(uid, { status: 'needs_you', comment: 'new turn' }, actor, 23)
+    await queue.drain(1200023)
     expect(
       db.db.prepare('SELECT delivery FROM item_reminders WHERE event=?').get(independent.eventId)
         ?.delivery

@@ -66,6 +66,7 @@ export const CONNECTOR_METHODS = [
     callers: { phone: 'refused', teammate: 'refused' },
     params: ConnectorReply,
     handler: async (params, context) => {
+      const requestedAt = Date.now()
       const { replyId, text, review, files } = params
       const paneKey = 'paneKey' in params ? params.paneKey : chatPaneKey(params.sessionId)
       const target = requireSeam(context.runtime).replyTarget(paneKey)
@@ -174,7 +175,8 @@ export const CONNECTOR_METHODS = [
                 target.bot.botId,
                 target.key.externalId,
                 replyId,
-                slackReplyBody({ conversation, text }).text
+                slackReplyBody({ conversation, text }).text,
+                requestedAt
               )
               .catch(() => undefined)
           : undefined

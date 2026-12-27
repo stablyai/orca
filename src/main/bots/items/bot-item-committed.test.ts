@@ -197,13 +197,18 @@ it('forwards committed bot and owner status records only to the scoped worker', 
     expect((await items.get(uid))?.status).toBe('working')
     let botsEnabled = true
     const wakes: string[] = []
+    let checked: (() => void) | undefined
     const native = {
       botId: actor.botId,
       enabled: () => areHostBotsEnabled({ botsEnabled }),
       db: () => mailbox,
       outbox: async () => items,
       resolve: host.threadOf,
-      current: (id: string, event: number) => items.getForReminder(id, event),
+      current: async (id: string, event: number) => {
+        const item = await items.getForReminder(id, event)
+        checked?.()
+        return item
+      },
       recipient: async () => () => ({ id: actor.botId, name: 'TestBot', sessionId: actor.chatId }),
       turn: async () => null,
       wake: (to: string) => {
@@ -226,24 +231,53 @@ it('forwards committed bot and owner status records only to the scoped worker', 
     expect(await items.pendingReminders(actor.botId)).toEqual([])
     const writing = block('native', 3)
     botsEnabled = false
-    const nativeId = await writing
+    const [nativeId, disabled] = await Promise.all([writing, block('disabled', 4)])
+    expect(activations).toEqual(['listener'])
     expect(await items.pendingReminders(actor.botId)).toMatchObject([{ eventId: nativeId }])
     await queue.drain(1200003)
     expect(wakes).toEqual([])
     botsEnabled = true
+    const resumed = await block('resumed', 5)
     paused = true
-    const due = await queue.drain(1200003)
+    let due = await queue.drain(1200005)
     expect(wakes).toEqual([])
     paused = false
     await Promise.all([queue.drain(due), queue.drain(due)])
     expect(wakes).toEqual([`orca_session_id:${actor.chatId}`])
     expect(
-      mailbox.db.prepare('SELECT event,delivery,verification FROM item_reminders').all()
-    ).toEqual([{ event: nativeId, delivery: 'wake_pending', verification: 'pending_verification' }])
+      mailbox.db
+        .prepare('SELECT event,delivery,verification FROM item_reminders ORDER BY event')
+        .all()
+    ).toEqual([
+      { event: nativeId, delivery: 'stale', verification: 'pending_verification' },
+      { event: resumed, delivery: 'wake_pending', verification: 'pending_verification' }
+    ])
     expect(mailbox.db.prepare('SELECT read FROM messages').all()).toEqual([{ read: 0 }])
-    expect(activations).toEqual([])
+    for (let i = 1; i <= 4; i++) {
+      due = await queue.drain(1200005 + i * 1000000)
+    }
+    expect(due).toBeUndefined()
+    const idle = new Promise<void>((resolve) => {
+      checked = resolve
+    })
+    queue.start(actor.botId, 'unrelated')
+    await idle
+    checked = undefined
+    expect(wakes).toHaveLength(5)
+    await items.set(uid, { status: 'working' }, actor)
+    await vi.waitFor(() => {
+      const row = mailbox.db.prepare('SELECT delivery_contract,read FROM messages').get()
+      expect(row).toEqual({ delivery_contract: 'audit_only', read: 0 })
+    })
+    expect(
+      mailbox.db
+        .prepare('SELECT delivery,verification FROM item_reminders WHERE event=?')
+        .get(resumed)
+    ).toEqual({ delivery: 'stale', verification: 'pending_verification' })
+    expect(wakes).toHaveLength(5)
+    queue.stop()
+    host.reminders = new ItemReminders(native)
     botsEnabled = false
-    const disabled = await block('disabled', 4)
     expect(activations).toEqual(['listener'])
     const switching = block('PRIVATE BLOCKER', 5)
     botsEnabled = true
@@ -251,13 +285,21 @@ it('forwards committed bot and owner status records only to the scoped worker', 
     expect(await items.pendingReminders(actor.botId)).toMatchObject([{ eventId: enabled }])
     expect(mailbox.db.prepare('SELECT event FROM item_reminders ORDER BY event').all()).toEqual([
       { event: nativeId },
+      { event: resumed },
       { event: enabled }
     ])
     expect(activations).toEqual(['listener', 'listener'])
     host.reminders = new ItemReminders({ ...native, botId: 'other-bot' })
     paused = true
-    await block('paused plugin', 7)
-    expect(activations).toHaveLength(2)
+    const pausedPlugin = block('paused plugin', 7)
+    paused = false
+    const activePlugin = block('active plugin', 8)
+    const [, activeId] = await Promise.all([pausedPlugin, activePlugin])
+    expect(activations).toHaveLength(3)
+    const pausing = block('pausing', 9)
+    paused = true
+    await pausing
+    expect(activations).toHaveLength(3)
     paused = false
     const needsYou = await items.set(
       uid,
@@ -284,12 +326,13 @@ it('forwards committed bot and owner status records only to the scoped worker', 
         slack: { teamId: slackTeamId, channelId: 'C123', threadTs: '123.456' }
       }
     })
-    expect(activations).toEqual(Array(4).fill('listener'))
+    expect(activations).toEqual(Array(5).fill('listener'))
     await vi.waitFor(async () => {
       const lines = (await readFile(records, 'utf8')).trim().split('\n')
       expect(lines.map((line) => JSON.parse(line))).toEqual([
         expected(disabled, 'waiting', 4),
         expected(waiting, 'waiting', 5),
+        expected(activeId, 'waiting', 8),
         expected(needsYou.eventId, 'needs_you', 10),
         expected(done.items[0]?.eventId ?? null, 'done', 20)
       ])

@@ -5,6 +5,10 @@ import type { OrchestrationDb } from '../../runtime/orchestration/db/orchestrati
 export class ItemReminderRetries {
   private readonly retries = new Map<string, { attempts: number; due: number; sessionId: string }>()
 
+  get pending() {
+    return this.retries.size > 0
+  }
+
   reset(sessionId?: string) {
     for (const [mail, retry] of this.retries) {
       if (!sessionId || retry.sessionId === sessionId) {

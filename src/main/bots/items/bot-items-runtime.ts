@@ -36,6 +36,7 @@ import { BotItemWriteRevisions } from './bot-item-write-revisions'
 
 export type BotItemsHostDeps = {
   workRuntime: BotWorkRuntime
+  afterWrite?: () => void
   /** The bots DB worker the store's SQL runs in. */
   db: Pick<BotsDbWorkerClient, 'items' | 'dispose'>
   bots: () => readonly Bot[]
@@ -113,7 +114,11 @@ export class BotItemsHost {
     const path = botItemsStoreFile(getProfileUserDataPath())
     let store = this.stores.get(path)
     if (!store) {
-      store = trackDispatchLinks((around) => this.deps.db.items(path, around), this.itemWrites)
+      store = trackDispatchLinks(
+        (around) => this.deps.db.items(path, around),
+        this.itemWrites,
+        this.deps.afterWrite
+      )
       this.stores.set(path, store)
     }
     if (startUsageLimitWaits) {

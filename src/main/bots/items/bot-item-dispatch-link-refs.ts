@@ -119,7 +119,8 @@ export type TrackedBotItems = {
 /** The store `open` makes, tracking newly linked Dispatch refs in memory without full-table reloads. */
 export function trackDispatchLinks(
   open: (around: BotItemsCallWrap) => BotItemsRemote,
-  writes?: BotItemWriteRevisions
+  writes?: BotItemWriteRevisions,
+  afterWrite?: () => void
 ): TrackedBotItems {
   let cached: Set<string> | null = null
   let inFlightLoad: Promise<ReadonlySet<string>> | null = null
@@ -146,7 +147,11 @@ export function trackDispatchLinks(
         recordDispatchRefs(extractAddedDispatchRefs(behavior, args))
       }
     }
-    return run()
+    const result = await run()
+    if (behavior !== 'neutral') {
+      afterWrite?.()
+    }
+    return result
   })
 
   return {

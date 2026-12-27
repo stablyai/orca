@@ -24,7 +24,9 @@ type Host = {
   recipient: (
     event: BotItemCommitted
   ) => Promise<() => { id: string; name: string; sessionId: string } | null>
-  turn: (sessionId: string) => Promise<{ id: string; mailIds: string[]; exclusive: boolean } | null>
+  turn: (
+    sessionId: string
+  ) => Promise<{ id: string; observedAt: number; mailIds: string[]; exclusive: boolean } | null>
   wake: (to: string) => void | Promise<void>
 }
 export type Reminder = BotItemCommitted & { binding: ItemThreadBinding; askHash?: string }
@@ -54,7 +56,13 @@ export class ItemReminders {
     return !this.stopped && this.host.enabled?.() !== false ? this.host.botId : null
   }
 
-  committed(event: BotItemCommitted, recovered = false) {
+  recheck() {
+    if (this.retries.pending) {
+      this.schedule?.request()
+    }
+  }
+
+  committed(event: BotItemCommitted, recovered = false, dispatchedAt = event.occurredAt) {
     if (this.stopped || event.botId !== this.host.botId) {
       return
     }
@@ -98,9 +106,13 @@ export class ItemReminders {
           if (this.stopped || db !== this.database().db) {
             return
           }
-          const echo = turn && prior.some((row) => turn.mailIds.includes(String(row.mail)))
+          // A later journal turn cannot establish who initiated this write.
+          if (!turn || !(turn.observedAt < Math.min(dispatchedAt, event.occurredAt))) {
+            return
+          }
+          const echo = prior.some((row) => turn.mailIds.includes(String(row.mail)))
           db.prepare('UPDATE item_reminders SET delivery=? WHERE mail=?').run(
-            !turn ? 'origin_unknown' : echo ? 'feedback' : 'waiting',
+            echo ? 'feedback' : 'waiting',
             mail
           )
         })
@@ -228,14 +240,15 @@ export class ItemReminders {
     botId: string,
     externalId: string,
     replyId: string,
-    text: string
+    text: string,
+    requestedAt: number
   ) {
     if (this.stopped || botId !== this.host.botId || !text.trim()) {
       return
     }
     const db = this.database()
     const turn = await this.host.turn(sessionId)
-    if (!turn?.exclusive || turn.mailIds.length !== 1) {
+    if (!turn?.exclusive || !(turn.observedAt < requestedAt) || turn.mailIds.length !== 1) {
       return
     }
     const mail = turn.mailIds[0]!

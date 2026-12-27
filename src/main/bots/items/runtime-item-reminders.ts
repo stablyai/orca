@@ -61,6 +61,7 @@ export function installItemReminders(runtime: OrcaRuntimeService) {
       const messages = turnMessages(rows, submissions, [turn])[0] ?? []
       return {
         id: turn.itemId,
+        observedAt: turn.observedAt,
         exclusive: messages.length === 1,
         mailIds: messages.flatMap((message) => mailIdsOf(message.body))
       }

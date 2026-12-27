@@ -46,13 +46,19 @@ function isItemErrorCode(code: string | undefined): code is BotItemErrorCode {
   return code === 'invalid_argument' || BOT_ITEM_ERROR_CODES.some((entry) => entry === code)
 }
 
+type ItemWrite = {
+  native: BotsDbWorkerRequest['reminderScope']
+  pluginBots: ReadonlySet<string>
+  dispatchedAt: number
+}
+
 export class BotsDbWorkerClient {
   private readonly queue: WorkerThreadRequestQueue<BotsDbWorkerRequest, BotsDbWorkerResponse>
   private readSlackIntentsEnabled?: () => boolean
 
   recoverReminders?: () => void
-  reminderScope?: (path: string) => BotsDbWorkerRequest['reminderScope']
-  onItemsCommitted?: (path: string, item: BotItemCommitted, nativeBotId: string | undefined) => void
+  prepareItemWrite?: (path: string) => ItemWrite | undefined
+  onItemsCommitted?: (path: string, item: BotItemCommitted, write: ItemWrite) => void
 
   constructor(
     factory: WorkerThreadFactory = spawnBotsDbWorker,
@@ -88,13 +94,14 @@ export class BotsDbWorkerClient {
   /** One store call in the worker; a store's refusal comes back as the same error. */
   async call(store: BotsDbStoreName, path: string, op: string, args: unknown[]): Promise<unknown> {
     const slackIntentsEnabled = store === 'items' ? this.readSlackIntentsEnabled?.() : undefined
-    let reminderScope: BotsDbWorkerRequest['reminderScope']
+    let write: ItemWrite | undefined
     let response: BotsDbWorkerResponse
     try {
-      reminderScope =
+      write =
         store === 'items' && ['add', 'set', 'close', 'ownerStatus', 'ownerComment'].includes(op)
-          ? this.reminderScope?.(path)
+          ? this.prepareItemWrite?.(path)
           : undefined
+      const reminderScope = write?.native
       response = await this.queue.dispatch(
         (id) => ({
           id,
@@ -108,7 +115,7 @@ export class BotsDbWorkerClient {
         this.timeoutMs
       )
     } catch (error) {
-      if (reminderScope?.threads.size) {
+      if (write?.native?.threads.size) {
         this.recoverReminders?.()
       }
       const message = errorMessage(error)
@@ -121,7 +128,9 @@ export class BotsDbWorkerClient {
     if (response.ok) {
       for (const item of response.committed ?? []) {
         try {
-          this.onItemsCommitted?.(path, item, reminderScope?.botId)
+          if (write) {
+            this.onItemsCommitted?.(path, item, write)
+          }
         } catch {
           console.warn('[bots] Could not publish committed item event')
         }

@@ -113,6 +113,7 @@ export function runtimeBotItems(runtime: {
         retireAnswered(Object.values(scope.itemUids).flat())
       }
     },
+    afterWrite: () => result.reminders?.recheck(),
     sendMail: runtime.sendMail
   })
   const stopMailNotices = onBotItemMail(
@@ -203,27 +204,34 @@ export function runtimeBotItems(runtime: {
     }
   })
   runtime.db.recoverReminders = () => result.reminders?.start()
-  runtime.db.reminderScope = (path) => {
-    if (!result.reminders || path !== botItemsStoreFile(getProfileUserDataPath())) {
+  runtime.db.prepareItemWrite = (path) => {
+    if (path !== botItemsStoreFile(getProfileUserDataPath())) {
       return
     }
-    const botId = result.reminders.activeBot()
-    if (!botId) {
-      return
-    }
-    const bot = runtime.bots().find(({ id }) => id === botId)
-    // Native-only still owns the write when no thread is eligible for mail.
+    const dispatchedAt = Date.now()
+    const bots = runtime.bots()
+    const botId = result.reminders?.activeBot()
+    const bot = bots.find((entry) => entry.id === botId)
     const threads = bot && !bot.paused ? threadsFor(bot) : undefined
-    return { botId, threads: threads ?? new Map() }
+    return {
+      dispatchedAt,
+      native: botId ? { botId, threads: threads ?? new Map() } : undefined,
+      pluginBots: new Set(bots.filter((b) => !b.paused && b.id !== botId).map((b) => b.id))
+    }
   }
-  runtime.db.onItemsCommitted = (path, event, nativeBotId) => {
+  runtime.db.onItemsCommitted = (path, event, write) => {
     if (path !== botItemsStoreFile(getProfileUserDataPath())) {
       return
     }
     try {
-      result.reminders?.committed(event)
+      result.reminders?.committed(event, false, write.dispatchedAt)
     } finally {
-      if (!event.reminder && publish && nativeBotId !== event.botId && interested?.() !== false) {
+      if (
+        !event.reminder &&
+        publish &&
+        write.pluginBots.has(event.botId) &&
+        interested?.() !== false
+      ) {
         const found = threadOf(event)
         const slack = found && slackPlaceOf(found.externalId)
         if (found && slack?.threadTs) {
@@ -251,7 +259,7 @@ export function runtimeBotItems(runtime: {
   host.dispose = () => {
     result.reminders?.stop()
     runtime.db.recoverReminders = undefined
-    runtime.db.reminderScope = undefined
+    runtime.db.prepareItemWrite = undefined
     runtime.db.onItemsCommitted = undefined
     stopMailNotices()
     disposePrRefreshPool(refreshPrState)
