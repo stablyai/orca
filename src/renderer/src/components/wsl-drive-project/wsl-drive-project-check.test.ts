@@ -9,12 +9,16 @@ const made = (...paths: string[]): WslDriveProjectBlocker => ({
   paths
 })
 const checkWorktreeMoves = vi.fn()
-const look = (blockers: WslDriveProjectBlocker[], plan?: DistroWorktreeMovePlan) => {
+const look = (
+  blockers: WslDriveProjectBlocker[],
+  plan?: DistroWorktreeMovePlan,
+  runsWindowsGit = true
+) => {
   checkWorktreeMoves.mockResolvedValue(plan)
   vi.stubGlobal('window', {
     api: { wslDriveProject: { preview: async () => ({ blockers }), checkWorktreeMoves } }
   })
-  return checkWslDriveProject('p', false)
+  return checkWslDriveProject('p', false, { target: 'windows', runsWindowsGit })
 }
 
 afterEach(() => {
@@ -32,6 +36,15 @@ it('keeps only the workspaces on a drive for Repair while the distro is stopped'
   const stopped = { outcome: 'distro-stopped', distro: 'Ubuntu' } as const
   expect(await look([made('/mnt/c/one', '/home/dev/two')], stopped)).toMatchObject({
     otherBlockers: [made('/mnt/c/one')],
+    worktreeMoves: stopped
+  })
+})
+
+// Repaired on its own, a workspace is lost to the WSL Git that Orca still runs there.
+it('never offers Repair on WSL Git beside workspaces that have to move', async () => {
+  const stopped = { outcome: 'distro-stopped', distro: 'Ubuntu' } as const
+  expect(await look([made('/mnt/c/one', '/home/dev/two')], stopped, false)).toMatchObject({
+    otherBlockers: [],
     worktreeMoves: stopped
   })
 })
