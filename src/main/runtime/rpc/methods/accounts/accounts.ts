@@ -1,3 +1,4 @@
+import { LOCAL_USAGE_READINGS_HOST_ID } from '#shared/agent-usage/rate-limits/usage-readings-types'
 import { usageLimitedAgents } from '../../../agent-session/installation/manual-switch-limited-agents'
 import { defineMethod, type RpcContext, notShared } from '../../core'
 import { ACCOUNT_SUBSCRIPTION_METHOD } from './account-subscription-method'
@@ -175,6 +176,27 @@ const ACCOUNT_METHOD_DEFINITIONS = [
     }
   }),
   ...DATA_ACCOUNT_METHODS,
+  defineMethod({
+    name: 'accounts.usageHistory',
+    ...notShared('workspace'),
+    callers: { phone: 'refused', teammate: 'refused' },
+    params: null,
+    handler: async (_, { runtime }) => {
+      const service = runtime.getUsageRateLimits()
+      if (!service) {
+        throw new Error('Usage unavailable')
+      }
+      const snapshot = await service.getUsageReadings(LOCAL_USAGE_READINGS_HOST_ID)
+      const cutoff = Math.floor(Date.now() / 1000) - 7 * 86400
+      for (const series of Object.values(snapshot.series)) {
+        const prior = series.points.findLastIndex(([time]) => time < cutoff)
+        if (prior > 0) {
+          series.points = series.points.slice(prior)
+        }
+      }
+      return snapshot
+    }
+  }),
   defineMethod({
     name: 'accounts.list',
     ...notShared('workspace'),

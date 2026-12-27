@@ -1,3 +1,4 @@
+import type { UsageReadingsSnapshot } from '../../agent-usage/rate-limits/usage-readings-types'
 import type {
   AntigravityAccountRenameResult,
   AntigravityAccountSelectResult,
@@ -44,6 +45,7 @@ export type AccountRpcResults = {
     outcome?: CodexRateLimitResetOutcome
     status?: 'rejectedBeforeProvider'
   }
+  'accounts.usageHistory': UsageReadingsSnapshot
   'accounts.list': AccountsSnapshot
   'accounts.listData': Pick<AccountsSnapshot, 'opencode' | 'devin'>
   'accounts.removeClaude': ClaudeRateLimitAccountsState

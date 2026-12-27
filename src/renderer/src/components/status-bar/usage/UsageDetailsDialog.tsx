@@ -173,7 +173,7 @@ export function UsageDetailsDialog({
 
   const chartState = useUsageDetailsChartState(
     open,
-    envId ?? LOCAL_USAGE_READINGS_HOST_ID,
+    owner ? (envId ?? LOCAL_USAGE_READINGS_HOST_ID) : null,
     wslHostDistro === null
   )
   const isRemote = envId !== null
@@ -298,7 +298,7 @@ export function UsageDetailsDialog({
       codexInfo,
       claudeInfo,
       display,
-      hostId: envId ?? LOCAL_USAGE_READINGS_HOST_ID,
+      hostId: LOCAL_USAGE_READINGS_HOST_ID,
       readings: chartState.readings,
       now,
       t
@@ -319,7 +319,6 @@ export function UsageDetailsDialog({
     claudeInfo,
     codexInfo,
     display,
-    envId,
     now,
     open,
     ownerUsage,
@@ -354,7 +353,21 @@ export function UsageDetailsDialog({
             display={display}
             view={chartState.view}
             readings={chartState.readings}
-            readingsHostId={envId ?? LOCAL_USAGE_READINGS_HOST_ID}
+            historyMessage={
+              owner && !chartState.history
+                ? t('auto.components.status.bar.UsageDetails.readingUsage', 'Reading usage…')
+                : chartState.history?.tooOld && ownerUsage.remoteOwner
+                  ? t('settings.pairedServerAccess.updateServer', 'Update Orca on {{server}}', {
+                      server: ownerUsage.remoteOwner.label
+                    })
+                  : !chartState.readings && (isRemote || !owner)
+                    ? t(
+                        'auto.components.status.bar.UsageRosterPanel.usageUnavailable',
+                        'Usage unavailable'
+                      )
+                    : undefined
+            }
+            historyLoading={!!owner && !chartState.history}
             now={now}
             canSignIn={canSignIn}
             onSignIn={onSignIn}

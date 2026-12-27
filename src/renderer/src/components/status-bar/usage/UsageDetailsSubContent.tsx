@@ -30,6 +30,8 @@ function AgentRingsRow({
   display,
   view,
   readings,
+  historyMessage,
+  historyLoading,
   readingsHostId,
   now,
   highlightedAccountId,
@@ -40,6 +42,8 @@ function AgentRingsRow({
   display: UsagePercentageDisplay
   view: UsageDetailsView
   readings: UsageReadingsSnapshot | null
+  historyMessage?: string
+  historyLoading?: boolean
   readingsHostId: string
   now: number
   highlightedAccountId: string | null
@@ -47,8 +51,8 @@ function AgentRingsRow({
 }): React.JSX.Element | null {
   const t = useTranslate()
 
-  if (!activePool) {
-    const loading = section.anyLoading
+  if (!activePool || historyMessage) {
+    const loading = historyMessage ? historyLoading === true : section.anyLoading
     const failed =
       !loading &&
       section.accounts.length > 0 &&
@@ -58,20 +62,24 @@ function AgentRingsRow({
       section.accounts.length > 0 &&
       section.accounts.every((a) => a.status === 'signedOut')
     const firstError = section.accounts.find((a) => a.errorMessage)?.errorMessage
-    const tip = failed
-      ? firstError ||
-        t('auto.components.status.bar.UsageRosterPanel.usageUnavailable', 'Usage unavailable')
-      : loading
+    const tip =
+      historyMessage ??
+      (failed
+        ? firstError ||
+          t('auto.components.status.bar.UsageRosterPanel.usageUnavailable', 'Usage unavailable')
+        : loading
+          ? t('auto.components.status.bar.UsageDetails.readingUsage', 'Reading usage…')
+          : signedOut
+            ? t('auto.components.status.bar.UsageDetails.notSignedIn', 'Not signed in')
+            : t(
+                'auto.components.status.bar.UsageDetails.notCheckedTooltip',
+                'Not checked · updates when the agent runs'
+              ))
+    const label =
+      historyMessage ??
+      (loading
         ? t('auto.components.status.bar.UsageDetails.readingUsage', 'Reading usage…')
-        : signedOut
-          ? t('auto.components.status.bar.UsageDetails.notSignedIn', 'Not signed in')
-          : t(
-              'auto.components.status.bar.UsageDetails.notCheckedTooltip',
-              'Not checked · updates when the agent runs'
-            )
-    const label = loading
-      ? t('auto.components.status.bar.UsageDetails.readingUsage', 'Reading usage…')
-      : t('auto.components.status.bar.UsageRosterPanel.usageUnavailable', 'Usage unavailable')
+        : t('auto.components.status.bar.UsageRosterPanel.usageUnavailable', 'Usage unavailable'))
     return (
       <div className="w-full">
         <div className="h-4" />
@@ -126,6 +134,8 @@ export function UsageDetailsSubContentView({
   display,
   view = 'ring',
   readings = null,
+  historyMessage,
+  historyLoading,
   readingsHostId = LOCAL_USAGE_READINGS_HOST_ID,
   now,
   canSignIn,
@@ -139,6 +149,8 @@ export function UsageDetailsSubContentView({
   display: UsagePercentageDisplay
   view?: UsageDetailsView
   readings?: UsageReadingsSnapshot | null
+  historyMessage?: string
+  historyLoading?: boolean
   readingsHostId?: string
   now: number
   canSignIn: (provider: ProviderId) => boolean
@@ -303,6 +315,8 @@ export function UsageDetailsSubContentView({
                             activePool={activePool}
                             display={display}
                             view={view}
+                            historyMessage={view === 'ring' ? undefined : historyMessage}
+                            historyLoading={historyLoading}
                             readings={readings}
                             readingsHostId={readingsHostId}
                             now={now}

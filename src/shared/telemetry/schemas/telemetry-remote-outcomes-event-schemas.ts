@@ -52,6 +52,9 @@ const STAGED_REPLY_KEYS = [
   'bot_item_staged_reply_capacity'
 ] as const
 const RENDERER_KEYS = [
+  'usage_history_ok',
+  'usage_history_host_too_old',
+  'usage_history_failed',
   'browser_ok',
   'browser_page_changed',
   'browser_page_missing',

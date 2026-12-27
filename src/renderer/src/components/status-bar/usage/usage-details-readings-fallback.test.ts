@@ -1,3 +1,4 @@
+import { historyForOwner } from './usage-details-history'
 import { describe, expect, it } from 'vitest'
 import type { ProviderRateLimits } from '#shared/agent-usage/rate-limits/rate-limit-types'
 import { createEmptyRateLimitState } from '#shared/agent-usage/rate-limits/rate-limit-state-factory'
@@ -194,4 +195,18 @@ describe('buildWindowElapsedTip', () => {
       outcome: null
     })
   })
+})
+
+it('rejects a late history reply from another machine even when both store local series', () => {
+  const reply: { owner: string; snapshot: UsageReadingsSnapshot } = {
+    owner: 'a',
+    snapshot: {
+      version: 1,
+      series: {
+        'local|claude|default|weekly': { windowMinutes: 10080, points: [[NOW_SEC, 77, null]] }
+      }
+    }
+  }
+  expect(historyForOwner(reply, 'b')).toBeNull()
+  expect(historyForOwner(reply, 'a')?.snapshot).toBe(reply.snapshot)
 })

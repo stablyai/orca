@@ -82,6 +82,7 @@ export async function fixture(shared: boolean) {
     await import('../../../orcad/account-launch/orcad-account-services')
   const orcad = (client: string | null, wsl = false) =>
     createOrcadAccountServices({
+      userDataPath: system,
       store: hostStore,
       setClaudeStatusLineListener: () => {},
       registerCleanup: () => {},

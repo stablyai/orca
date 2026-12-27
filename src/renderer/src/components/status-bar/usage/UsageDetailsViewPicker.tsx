@@ -1,3 +1,4 @@
+import { historyForOwner, readUsageHistory, type UsageHistory } from './usage-details-history'
 import React, { useEffect, useMemo, useState } from 'react'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { useIntlLocale, useTranslate } from '@/i18n/use-translate'
@@ -40,10 +41,11 @@ export function formatRefillDuration(ms: number): string {
 
 export function useUsageDetailsChartState(
   open: boolean,
-  readingsHostId: string,
+  readingsHostId: string | null,
   pausedEnabled = true
 ) {
-  const [readings, setReadings] = useState<UsageReadingsSnapshot | null>(null)
+  const [result, setResult] = useState<UsageHistory | null>(null)
+  const history = readingsHostId ? historyForOwner(result, readingsHostId) : null
   const view = useAppStoreKey('usageDetailsView')
   const setView = appStoreActions.setUsageDetailsView
   const pausedAccounts = useUsageDetailsPausedAccounts(
@@ -52,24 +54,28 @@ export function useUsageDetailsChartState(
   )
 
   useEffect(() => {
-    if (!open) {
+    if (open) {
+      appStoreActions.recordFeatureInteraction('usage-tracking')
+    }
+  }, [open])
+
+  useEffect(() => {
+    setResult(null)
+    if (!open || !readingsHostId) {
       return
     }
     let cancelled = false
-    void window.api.rateLimits
-      .getReadings?.(readingsHostId)
-      .then((snapshot) => {
-        if (!cancelled) {
-          setReadings(snapshot)
-        }
-      })
-      .catch(() => {})
+    void readUsageHistory(readingsHostId).then((next) => {
+      if (!cancelled) {
+        setResult(next)
+      }
+    })
     return () => {
       cancelled = true
     }
   }, [open, readingsHostId])
 
-  return { readings, view, setView, pausedAccounts }
+  return { readings: history?.snapshot ?? null, history, view, setView, pausedAccounts }
 }
 
 export function UsageDetailsWindowCell({

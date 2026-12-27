@@ -58,6 +58,7 @@ export const DECLARED_RPC_CALLERS: Readonly<Record<string, RpcMethodCallers>> = 
   'accounts.setHostLaunchEnv': { phone: 'refused', teammate: 'refused' },
   'accounts.subscribe': { phone: 'paired-desktop', teammate: 'refused', viewWindow: 'own-fact' },
   'accounts.unsubscribe': { phone: 'paired-desktop', teammate: 'refused' },
+  'accounts.usageHistory': { phone: 'refused', teammate: 'refused' },
   'accounts.usageLimitedAgents': { phone: 'paired-desktop', teammate: 'refused' },
   'accounts.useClaudeResetGrant': { phone: 'paired-desktop', teammate: 'refused' },
   'accounts.zcodePlanClearApiKey': { phone: 'refused', teammate: 'refused' },
