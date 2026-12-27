@@ -119,7 +119,7 @@ export async function listAvailableReleaseBuilds(
   channel: ReleaseChannel,
   options?: ReleaseBuildListOptions
 ): Promise<ReleaseBuild[]> {
-  return updater.listAvailableReleaseBuilds(channel, options)
+  return UPDATER_IN_BUILD ? updater.listAvailableReleaseBuilds(channel, options) : []
 }
 
 export function dismissNudge(): void {
