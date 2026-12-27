@@ -35,8 +35,9 @@ function eventKey(payload: OrcaPushPayload): string | null {
 }
 
 async function readEntries(): Promise<Entry[]> {
+  const stored = await AsyncStorage.getItem(STORAGE_KEY)
   try {
-    const raw: unknown = JSON.parse((await AsyncStorage.getItem(STORAGE_KEY)) ?? '[]')
+    const raw: unknown = JSON.parse(stored ?? '[]')
     if (!Array.isArray(raw)) {
       return []
     }
@@ -67,7 +68,12 @@ export async function rememberPushDismissals(payloads: readonly OrcaPushPayload[
     if (nativePushDismissal) {
       return nativePushDismissal.rememberAll(valid.map(({ payload }) => payload))
     }
-    const entries = new Map((await readEntries()).map((entry) => [entry.key, entry]))
+    // Never overwrite unread storage with only this batch on a transient read error.
+    const stored = await readEntries().catch(() => null)
+    if (!stored) {
+      return
+    }
+    const entries = new Map(stored.map((entry) => [entry.key, entry]))
     const expiresAt = Date.now() + RETENTION_MS
     for (const { key, payload } of valid) {
       const seq = Math.max(entries.get(key)?.seq ?? 0, payload.notificationSeq!)
@@ -82,9 +88,8 @@ async function readDismissal(payload: OrcaPushPayload, key: string): Promise<boo
   if (nativePushDismissal) {
     return nativePushDismissal.wasDismissed(payload)
   }
-  return (await readEntries()).some(
-    (entry) => entry.key === key && entry.seq >= payload.notificationSeq!
-  )
+  const entries = await readEntries().catch(() => [])
+  return entries.some((entry) => entry.key === key && entry.seq >= payload.notificationSeq!)
 }
 
 export async function wasPushDismissed(payload: OrcaPushPayload): Promise<boolean> {
