@@ -1,3 +1,5 @@
+import { normalizePromptField } from '../../../shared/agent-status/contracts/agent-status-field-normalization'
+import { namingMessageText } from '../../../shared/source-control/ai/naming/naming-message-text'
 import { getGitCurrentBranchName } from '../../../shared/git/refs/git-current-branch'
 import type { FirstWorkBranchRenameEvent } from './first-work-branch-rename-event'
 import { isFolderRepo } from '../../../shared/repository/repo-kind'
@@ -84,14 +86,28 @@ export async function maybeAutoRenameBranchOnFirstWork(
   ) {
     return
   }
-  const prompt = event.prompt?.trim()
-  if (!prompt) {
+  const prompt = namingMessageText(event.prompt ?? '')
+  if (!prompt && !event.readFullPrompt) {
     return
   }
-  const source: FirstWorkContextSource = async () => ({
-    kind: 'context',
-    context: { firstPrompt: prompt, assistantMessage: event.assistantMessage }
-  })
+  const source: FirstWorkContextSource = async () => {
+    const firstPrompt = event.readFullPrompt
+      ? normalizePromptField(namingMessageText(await event.readFullPrompt()))
+      : prompt
+    if (!firstPrompt) {
+      return {
+        kind: 'outcome',
+        outcome: { kind: 'ineligible', reason: 'first-message-unavailable' }
+      }
+    }
+    return {
+      kind: 'context',
+      context: {
+        firstPrompt,
+        assistantMessage: event.assistantMessage && namingMessageText(event.assistantMessage)
+      }
+    }
+  }
   await startFirstWorkAttempt(
     worktreeId,
     incarnation,
