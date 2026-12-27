@@ -131,7 +131,7 @@ const list = {
     } catch (e) { verdict(t, null, 'THREW ' + e.stack) } } },
   // the workspace in front is deleted; Orca opens the project's other one, inside the stopped distro with a file tab in front
   // the same project at an app start, three minutes without a click
-  async wakeidle(tag, w) { await cases.wakedelete(tag, w, true) },
+  async wakeidle(tag, w) { await list.wakedelete(tag, w, true) },
   async wakedelete(tag, w, idle = false) {
     const OFF = { ORCA_WSL_MOVE_AUTO: '0', ORCA_QA_WSL_BRIDGE_OFFLINE: 'off' }, C = `C:\\od${w}\\app`, two = `C:\\od${w}\\two`, U = `\\\\wsl.localhost\\${D}\\home\\u\\${w}\\side`; use(q.root); q.hold(D); await sleep(3000); log(inside(`mkdir -p ~/${w}`)); log(q.cmd(`mkdir ${C} & cd /d ${C} & echo base> a.txt & git init -q -b main & git add -A & git -c user.name=qa -c user.email=qa@example.invalid commit -qm base & git worktree add -b two ${two}`)); log(q.sh('git', ['-c', 'safe.directory=*', '-C', C, 'worktree', 'add', '-b', 'side', U]))
     await step('start app', () => q.startApp(tag, OFF)); await step('settings', q.basics); await js(`await g().updateSettings({worktreeVisibilityDefaults:{external:'show'}});await zz(1500);return 1`); const l = await js(`const r=await g().addRepoPath(A.p,'git');await zz(1500);await g().updateRepo(r.id,{externalWorktreeVisibility:'show'});await zz(1500);await g().fetchWorktrees(r.id).catch(()=>{});await zz(4000);return (g().worktreesByRepo[r.id]||[]).map(w=>[w.id,w.path])`, { p: C }); log('worktrees ' + J(l)); const side = l.find(([, p]) => /side$/.test(p)), b = l.find(([, p]) => /two$/.test(p)); if (!side || !b) throw new Error('SETUP: worktrees not listed')
