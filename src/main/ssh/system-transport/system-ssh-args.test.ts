@@ -50,3 +50,21 @@ it('keeps alias routing until the user edits the host or port', async () => {
   expect(buildSshArgs(edited).slice(-4)).toEqual(['-p', '22', '--', 'deploy@prod'])
   expect(resolveEffectiveSshEndpoint(edited, resolved).port).toBe(22)
 })
+
+it('preserves agent socket paths through OpenSSH option parsing', () => {
+  const target = {
+    id: 'dev',
+    label: 'dev',
+    host: 'dev',
+    port: 22,
+    username: 'me',
+    systemSshConnectionReuse: false
+  }
+  expect(buildSshArgs({ ...target, identityAgent: '#socket' })).toContain('IdentityAgent="#socket"')
+  expect(
+    buildSshArgs({ ...target, identityAgent: '~/Library/Group Containers/1Password/agent.sock' })
+  ).toContain('IdentityAgent="~/Library/Group Containers/1Password/agent.sock"')
+  expect(buildSshArgs({ ...target, identityAgent: String.raw`\\.\pipe\agent` })).toContain(
+    String.raw`IdentityAgent=\\.\pipe\agent`
+  )
+})

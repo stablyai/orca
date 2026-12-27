@@ -137,7 +137,7 @@ describe('messages queued while a worktree is created', () => {
 
   it('keep each picture reference on its own picture when joined into one message', () => {
     const image = (id: string) => ({ id, path: `/tmp/${id}.png` })
-    const batched = batchPendingChatMessages({
+    const pending: PendingWorktreeCreation = {
       creationId: 'creation-pictures',
       phase: 'creating',
       status: 'creating',
@@ -148,8 +148,7 @@ describe('messages queued while a worktree is created', () => {
       heldChatAttachments: [image('a')],
       queuedChatMessages: [
         { id: 'q1', text: 'B [Image #2] [Image #1]', attachments: [image('b'), image('c')] },
-        { id: 'q2', text: 'no picture [Image #1]' },
-        { id: 'q3', text: 'D [Image #1]', attachments: [image('d')] }
+        { id: 'q2', text: 'D [Image #1]', attachments: [image('d')] }
       ],
       request: {
         repoId: 'repo-1',
@@ -162,11 +161,22 @@ describe('messages queued while a worktree is created', () => {
         quickPrompt: '',
         quickTelemetry: null
       }
-    })
-    expect(batched?.heldChatMessage).toBe(
-      'A [Image #1]\n\nB [Image #3] [Image #2]\n\nno picture [Image #1]\n\nD [Image #4]'
-    )
+    }
+    const batched = batchPendingChatMessages(pending)
+    expect(batched?.heldChatMessage).toBe('A [Image #1]\n\nB [Image #3] [Image #2]\n\nD [Image #4]')
     expect(batched?.heldChatAttachments?.map(({ id }) => id)).toEqual(['a', 'b', 'c', 'd'])
+
+    const typedLast = {
+      ...pending,
+      queuedChatMessages: [{ id: 'q1', text: 'typed [Image #1]' }]
+    }
+    expect(batchPendingChatMessages(typedLast)).toBe(typedLast)
+    const typedFirst = {
+      ...pending,
+      heldChatMessage: 'typed [Image #1]',
+      heldChatAttachments: undefined
+    }
+    expect(batchPendingChatMessages(typedFirst)).toBe(typedFirst)
   })
 })
 
