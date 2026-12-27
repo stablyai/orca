@@ -20,7 +20,7 @@ import { botNeedsYouCount } from '../../../../../shared/bots/needs-you/bot-now'
 import { BotGroupItemsFilteredEmpty } from './BotGroupItemsFilteredEmpty'
 import { BotGroupPanelHeader } from './BotGroupPanelHeader'
 import { shareGroupAvatarUploads } from '../avatars/bot-avatar-image'
-import { useBotGroupMembers } from './use-bot-group-members'
+import { useBotGroupMemberResolution } from './use-bot-group-members'
 import { BotItemsFilterButton } from '../items/list/BotItemsFilter'
 import { renderBotGroupItemsAllClear } from '../items/list/BotItemsAllClear'
 import { BotItemsList } from '../items/list/BotItemsList'
@@ -58,7 +58,7 @@ export function BotGroupItemsPanel({ group }: { group: BotGroup }): React.JSX.El
       heldByWalk.set(walkKey, heldKey)
     }
   }, [walkKey, heldKey])
-  const members = useBotGroupMembers(group, heldKey)
+  const { members, unresolvedRemoteMembers } = useBotGroupMemberResolution(group, heldKey)
   const [scope, setScopeState] = useBotGroupItemsScope(group)
   const [botIds, setBotIds] = useState<readonly string[] | null>(null)
   const [needsYouOnly, setNeedsYouOnly] = useState(false)
@@ -257,6 +257,7 @@ export function BotGroupItemsPanel({ group }: { group: BotGroup }): React.JSX.El
     }
   }, [shownScope, groupChatIds, group.hostId, allGroups, botOf, needBot, needChatOf, itemOf, t])
   // Offline says so elsewhere; the line leads the folded sections rather than trailing them.
+  const hasUnresolvedRemotes = unresolvedRemoteMembers.length > 0
   const allClear =
     merged.ready &&
     rows &&
@@ -264,6 +265,7 @@ export function BotGroupItemsPanel({ group }: { group: BotGroup }): React.JSX.El
     !shownFilter.needsYou &&
     !asking &&
     !offline &&
+    !hasUnresolvedRemotes &&
     merged.list.groups.needs_you.length + merged.list.groups.working.length === 0
   const note = (): React.ReactNode => {
     if (members.length === 0) {
@@ -360,6 +362,20 @@ export function BotGroupItemsPanel({ group }: { group: BotGroup }): React.JSX.El
             }
           />
           <fieldset disabled={offline} className="contents">
+            {hasUnresolvedRemotes ? (
+              <div
+                data-bot-group-unresolved-remotes=""
+                className="rounded-md border border-border/60 bg-muted/40 px-2.5 py-1.5 text-xs text-muted-foreground"
+              >
+                {t(
+                  'bots.groups.items.remoteMembersUnavailable',
+                  'Remote members unavailable on this computer: {{names}}',
+                  {
+                    names: unresolvedRemoteMembers.map((member) => member.name).join(', ')
+                  }
+                )}
+              </div>
+            ) : null}
             {/* A member's kept rows show while its refresh failed: say so above them, with Retry. */}
             {merged.ready && merged.failedRetry ? (
               <BotItemsReadFailed stale onRetry={merged.failedRetry} />

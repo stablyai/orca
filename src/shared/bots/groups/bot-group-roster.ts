@@ -8,7 +8,7 @@ import {
 import type { BotGroup, BotGroupRemoteMember } from './bot-group-schema'
 import { botHostKey } from '../hosts/bot-host-key'
 
-type ListedBotRef = { id: string; hostId?: string }
+type ListedBotRef = { id: string; hostId?: string; chatSessionId?: string | null }
 
 /** A paired computer's member as the room saved it when it joined, for when that computer doesn't list it.
  *  `reachable` false: the room is on another computer, whose pairing this one can't address, so an
@@ -72,6 +72,40 @@ export function botGroupHostMemberBots<B extends ListedBotRef>(
   return group.members.flatMap((member) => listedBotOnHost(bots, hostId, member.botId) ?? [])
 }
 
+/**
+ * Resolves one saved remote member against the viewer's listed bots:
+ * - On the group's own computer (`hostId === 'local'`), `member.environmentId` names this
+ *   computer's pairing, so lookup is exact by `(runtime:<environmentId>, botId)`.
+ * - On another viewer (`hostId !== 'local'`), `member.environmentId` belongs to the owning
+ *   computer's namespace, so lookup matches any bot on another host by `(botId, chatSessionId)`.
+ */
+export function resolveRemoteMemberInCatalog<B extends ListedBotRef>(
+  group: { hostId?: string },
+  member: Pick<BotGroupRemoteMember, 'environmentId' | 'botId' | 'chatSessionId'>,
+  bots: readonly B[]
+): B | undefined {
+  const groupHostId = group.hostId ?? LOCAL_EXECUTION_HOST_ID
+  if (groupHostId === LOCAL_EXECUTION_HOST_ID) {
+    return listedBotOnHost(bots, toRuntimeExecutionHostId(member.environmentId), member.botId)
+  }
+  let match: B | undefined
+  for (const bot of bots) {
+    const botHostId = bot.hostId ?? LOCAL_EXECUTION_HOST_ID
+    if (
+      botHostId !== groupHostId &&
+      bot.id === member.botId &&
+      bot.chatSessionId &&
+      bot.chatSessionId === member.chatSessionId
+    ) {
+      if (botHostId === LOCAL_EXECUTION_HOST_ID) {
+        return bot
+      }
+      match ??= bot
+    }
+  }
+  return match
+}
+
 /** Every member's bot: the group's own host's first, then paired computers' ones, each matched by host
  *  and id; a paired computer's member its listing lacks (offline, unpaired) is drawn as the room saved it. */
 export function botGroupMemberBots<B extends ListedBotRef>(
@@ -82,14 +116,11 @@ export function botGroupMemberBots<B extends ListedBotRef>(
   if (remote.length === 0) {
     return botGroupHostMemberBots(group, bots)
   }
-  // Environment ids are the room's computer's own; only a room here names this computer's pairings.
   const here = (group.hostId ?? LOCAL_EXECUTION_HOST_ID) === LOCAL_EXECUTION_HOST_ID
   return [
     ...botGroupHostMemberBots(group, bots),
     ...remote.map((member) => {
-      const listed = here
-        ? listedBotOnHost(bots, toRuntimeExecutionHostId(member.environmentId), member.botId)
-        : undefined
+      const listed = resolveRemoteMemberInCatalog(group, member, bots)
       return listed ?? savedRemoteMemberBot(member, here)
     })
   ]

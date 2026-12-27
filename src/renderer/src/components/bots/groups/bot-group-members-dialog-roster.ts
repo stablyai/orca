@@ -68,7 +68,9 @@ export function withUnlistedMembers(bots: readonly Bot[], group: BotGroup | unde
 }
 
 /** The group's members by host-qualified key, local ones first as saved, then remote ones. */
-export function groupMemberKeys(group: BotGroup): string[] {
+export function groupMemberKeys(
+  group: Pick<BotGroup, 'members' | 'remoteMembers'> & { hostId?: ExecutionHostId }
+): string[] {
   return [
     ...group.members.map((member) => botRefKey({ hostId: group.hostId, id: member.botId })),
     ...(group.remoteMembers ?? []).map(remoteMemberRefKey)
