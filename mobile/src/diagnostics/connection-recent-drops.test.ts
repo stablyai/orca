@@ -1,5 +1,8 @@
 import { expect, it } from 'vitest'
-import { createConnectionLogStore } from './connection/connection-log-buffer'
+import {
+  createConnectionLogStore,
+  mergeConnectionHistory
+} from './connection/connection-log-buffer'
 import type { ConnectionLogEntry } from './connection/connection-log-types'
 import { verificationProbeLog } from './connection/direct-connection-log'
 import { buildConnectionDiagnosticsReport } from './connection-diagnostics-report'
@@ -33,10 +36,10 @@ it('keeps a connection before its close across a clock reset and log hydration',
   })
   store.append('host', event(60, 'socket-closed'))
   await store.hydrate('host')
+  const appEntries = [event(90, 'app-resumed')]
   const report = (count: number) =>
     buildConnectionDiagnosticsReport({
-      entries: store.get('host').slice(0, count),
-      appEntries: [event(90, 'app-resumed')],
+      entries: mergeConnectionHistory(store.get('host').slice(0, count), appEntries),
       hostName: 'Desktop',
       endpoint: 'ws://192.168.1.2',
       state: 'connected',
