@@ -38,13 +38,11 @@ export function teamPluginPolicySnapshot(): string | undefined {
     : undefined
 }
 
-type PendingApproval = PluginMarketplacePreviewIdentity &
-  Pick<PluginMarketplaceInstallPreview, 'contentHash' | 'consentFingerprint' | 'source'> & {
+type PendingApproval = Omit<PluginMarketplacePreviewIdentity, 'marketplaceCommit'> &
+  Pick<PluginMarketplaceInstallPreview, 'contentHash' | 'consentFingerprint'> & {
     required: () => boolean
     scanId: number
   }
-
-type RequiredPreview = PluginMarketplacePreviewIdentity & { source?: PendingApproval['source'] }
 
 export type WatchTeamPluginPolicyOptions = {
   /** Shared initial discovery promise so an immediate policy wake reuses it instead of queueing a second pass. */
@@ -191,7 +189,6 @@ export function watchTeamPluginPolicy(
             entry.consentFingerprint === approval.consentFingerprint &&
             entry.resolvedCommit === approval.resolvedCommit &&
             source?.sourceId === approval.marketplaceSourceId &&
-            source.marketplace.resolvedCommit === approval.marketplaceCommit &&
             source.plugin.url === approval.source.url &&
             source.plugin.ref === approval.source.ref &&
             source.plugin.path === approval.source.path
@@ -241,7 +238,7 @@ export function watchTeamPluginPolicy(
           return
         }
         const scopedInstaller: typeof installer = Object.create(installer)
-        scopedInstaller.install = async (preview: RequiredPreview, options) => {
+        scopedInstaller.install = async (preview, options) => {
           const allowed = () => stillAllowed() && options?.stillAllowed?.() !== false
           if (!allowed()) {
             throw new Error('Required plugin installation was superseded')
@@ -256,12 +253,11 @@ export function watchTeamPluginPolicy(
             isDeepStrictEqual(getActiveTeamProfileScope(), scope) &&
             pluginConsentRevision(store, pluginKey) === consentRevision
           // Data releases can share a fingerprint, even across repositories.
-          if (result.ok && !result.repositoryMoved && preview.source && required()) {
+          if (result.ok && !result.repositoryMoved && required()) {
             pendingApprovals.set(result.pluginKey, {
               ...result,
               source: { ...preview.source },
               marketplaceSourceId: preview.marketplaceSourceId,
-              marketplaceCommit: preview.marketplaceCommit,
               resolvedCommit: preview.resolvedCommit,
               scanId: plugins.getLatestEnqueuedScanId() + 1,
               required
