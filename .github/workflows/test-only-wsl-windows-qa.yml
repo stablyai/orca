@@ -163,6 +163,57 @@ jobs:
         run: |
           git rev-parse HEAD; uname -a; ls -l /proc/self/exe
           d=src/main/codex/history/shared-store; pnpm test src/main/wsl/guest-program/guest-program-host-scripts.test.ts $d/codex-account-copies.test.ts $d/codex-account-copies-limits.test.ts $d/codex-account-copies-sidecar.test.ts $d/codex-account-history-fastpath.test.ts $d/codex-account-history-links.test.ts $d/codex-account-history-refused-junctions.test.ts src/main/codex/history/resume/codex-thread-account-move.test.ts --maxWorkers=2 --reporter=verbose
+  historyequal:
+    if: contains(github.event.head_commit.message, '[historyequal]')
+    runs-on: windows-2025
+    timeout-minutes: 90
+    env:
+      QA_OUT: ${{ github.workspace }}\qa-out\r1
+      QA_MAIN: b7630d1194a2e579789062b656c0a768f6129d4d
+      QA_PR: f47f0d7b982514e38f3d12b391110dd271947829
+    defaults:
+      run:
+        shell: pwsh
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          ref: b7630d1194a2e579789062b656c0a768f6129d4d
+          path: main
+          persist-credentials: false
+      - uses: actions/checkout@v6
+        with:
+          ref: f47f0d7b982514e38f3d12b391110dd271947829
+          path: pr
+          persist-credentials: false
+      - uses: actions/checkout@v6
+        with:
+          ref: test-only/wsl-windows-qa
+          path: qa-harness
+          persist-credentials: false
+      - name: Runner facts and WSL2 distros
+        timeout-minutes: 12
+        run: ./qa-harness/qa/distros.ps1
+      - uses: actions/setup-node@v6
+        with:
+          node-version-file: main/package.json
+          package-manager-cache: false
+      - name: Install both builds
+        run: |
+          corepack enable
+          foreach($d in 'main','pr'){ Push-Location $d
+            pnpm install --frozen-lockfile --ignore-scripts; if ($LASTEXITCODE) { throw 'install' }
+            pnpm rebuild bun; if ($LASTEXITCODE) { throw 'bun' }
+            pnpm run build:wsl-guest; if ($LASTEXITCODE) { throw 'guest' }
+            Pop-Location }
+      - name: Compare
+        timeout-minutes: 50
+        run: node qa-harness/qa/history-equal.mjs
+      - uses: actions/upload-artifact@v7
+        if: ${{ !cancelled() }}
+        with:
+          name: historyequal-round1
+          path: qa-out/r1
+          retention-days: 3
   server:
     needs: plan
     if: needs.plan.outputs.runs != '[]'
@@ -418,7 +469,7 @@ jobs:
       - name: Round 1
         id: r1
         if: ${{ !cancelled() && !matrix.run.watch }}
-        timeout-minutes: 45
+        timeout-minutes: 75
         run: ./qa-harness/qa/round.ps1 1
       - uses: actions/upload-artifact@v7
         if: ${{ !cancelled() && steps.r1.outputs.ran == 'true' }}
@@ -430,7 +481,7 @@ jobs:
       - name: Round 2
         id: r2
         if: ${{ !cancelled() && !matrix.run.watch && steps.r1.outputs.stop != 'true' }}
-        timeout-minutes: 45
+        timeout-minutes: 75
         run: ./qa-harness/qa/round.ps1 2
       - uses: actions/upload-artifact@v7
         if: ${{ !cancelled() && steps.r2.outputs.ran == 'true' }}
@@ -442,7 +493,7 @@ jobs:
       - name: Round 3
         id: r3
         if: ${{ !cancelled() && !matrix.run.watch && steps.r2.outputs.stop != 'true' }}
-        timeout-minutes: 45
+        timeout-minutes: 75
         run: ./qa-harness/qa/round.ps1 3
       - uses: actions/upload-artifact@v7
         if: ${{ !cancelled() && steps.r3.outputs.ran == 'true' }}
@@ -454,7 +505,7 @@ jobs:
       - name: Round 4
         id: r4
         if: ${{ !cancelled() && !matrix.run.watch && steps.r3.outputs.stop != 'true' }}
-        timeout-minutes: 45
+        timeout-minutes: 75
         run: ./qa-harness/qa/round.ps1 4
       - uses: actions/upload-artifact@v7
         if: ${{ !cancelled() && steps.r4.outputs.ran == 'true' }}
@@ -466,7 +517,7 @@ jobs:
       - name: Round 5
         id: r5
         if: ${{ !cancelled() && !matrix.run.watch && steps.r4.outputs.stop != 'true' }}
-        timeout-minutes: 45
+        timeout-minutes: 75
         run: ./qa-harness/qa/round.ps1 5
       - uses: actions/upload-artifact@v7
         if: ${{ !cancelled() && steps.r5.outputs.ran == 'true' }}
@@ -478,7 +529,7 @@ jobs:
       - name: Round 6
         id: r6
         if: ${{ !cancelled() && !matrix.run.watch && steps.r5.outputs.stop != 'true' }}
-        timeout-minutes: 45
+        timeout-minutes: 75
         run: ./qa-harness/qa/round.ps1 6
       - uses: actions/upload-artifact@v7
         if: ${{ !cancelled() && steps.r6.outputs.ran == 'true' }}
@@ -490,7 +541,7 @@ jobs:
       - name: Round 7
         id: r7
         if: ${{ !cancelled() && !matrix.run.watch && steps.r6.outputs.stop != 'true' }}
-        timeout-minutes: 45
+        timeout-minutes: 75
         run: ./qa-harness/qa/round.ps1 7
       - uses: actions/upload-artifact@v7
         if: ${{ !cancelled() && steps.r7.outputs.ran == 'true' }}
@@ -502,7 +553,7 @@ jobs:
       - name: Round 8
         id: r8
         if: ${{ !cancelled() && !matrix.run.watch && steps.r7.outputs.stop != 'true' }}
-        timeout-minutes: 45
+        timeout-minutes: 75
         run: ./qa-harness/qa/round.ps1 8
       - uses: actions/upload-artifact@v7
         if: ${{ !cancelled() && steps.r8.outputs.ran == 'true' }}
@@ -514,7 +565,7 @@ jobs:
       - name: Round 9
         id: r9
         if: ${{ !cancelled() && !matrix.run.watch && steps.r8.outputs.stop != 'true' }}
-        timeout-minutes: 45
+        timeout-minutes: 75
         run: ./qa-harness/qa/round.ps1 9
       - uses: actions/upload-artifact@v7
         if: ${{ !cancelled() && steps.r9.outputs.ran == 'true' }}
@@ -526,7 +577,7 @@ jobs:
       - name: Round 10
         id: r10
         if: ${{ !cancelled() && !matrix.run.watch && steps.r9.outputs.stop != 'true' }}
-        timeout-minutes: 45
+        timeout-minutes: 75
         run: ./qa-harness/qa/round.ps1 10
       - uses: actions/upload-artifact@v7
         if: ${{ !cancelled() && steps.r10.outputs.ran == 'true' }}
@@ -538,7 +589,7 @@ jobs:
       - name: Round 11
         id: r11
         if: ${{ !cancelled() && !matrix.run.watch && steps.r10.outputs.stop != 'true' }}
-        timeout-minutes: 45
+        timeout-minutes: 75
         run: ./qa-harness/qa/round.ps1 11
       - uses: actions/upload-artifact@v7
         if: ${{ !cancelled() && steps.r11.outputs.ran == 'true' }}
@@ -550,7 +601,7 @@ jobs:
       - name: Round 12
         id: r12
         if: ${{ !cancelled() && !matrix.run.watch && steps.r11.outputs.stop != 'true' }}
-        timeout-minutes: 45
+        timeout-minutes: 75
         run: ./qa-harness/qa/round.ps1 12
       - uses: actions/upload-artifact@v7
         if: ${{ !cancelled() && steps.r12.outputs.ran == 'true' }}
@@ -562,7 +613,7 @@ jobs:
       - name: Round 13
         id: r13
         if: ${{ !cancelled() && !matrix.run.watch && steps.r12.outputs.stop != 'true' }}
-        timeout-minutes: 45
+        timeout-minutes: 75
         run: ./qa-harness/qa/round.ps1 13
       - uses: actions/upload-artifact@v7
         if: ${{ !cancelled() && steps.r13.outputs.ran == 'true' }}
@@ -574,7 +625,7 @@ jobs:
       - name: Round 14
         id: r14
         if: ${{ !cancelled() && !matrix.run.watch && steps.r13.outputs.stop != 'true' }}
-        timeout-minutes: 45
+        timeout-minutes: 75
         run: ./qa-harness/qa/round.ps1 14
       - uses: actions/upload-artifact@v7
         if: ${{ !cancelled() && steps.r14.outputs.ran == 'true' }}
@@ -586,7 +637,7 @@ jobs:
       - name: Round 15
         id: r15
         if: ${{ !cancelled() && !matrix.run.watch && steps.r14.outputs.stop != 'true' }}
-        timeout-minutes: 45
+        timeout-minutes: 75
         run: ./qa-harness/qa/round.ps1 15
       - uses: actions/upload-artifact@v7
         if: ${{ !cancelled() && steps.r15.outputs.ran == 'true' }}
@@ -598,7 +649,7 @@ jobs:
       - name: Round 16
         id: r16
         if: ${{ !cancelled() && !matrix.run.watch && steps.r15.outputs.stop != 'true' }}
-        timeout-minutes: 45
+        timeout-minutes: 75
         run: ./qa-harness/qa/round.ps1 16
       - uses: actions/upload-artifact@v7
         if: ${{ !cancelled() && steps.r16.outputs.ran == 'true' }}

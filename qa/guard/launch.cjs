@@ -36,6 +36,10 @@ function mine(procs, root, run, before) {
   const old = new Set(before.map((p) => `${p.pid}|${p.at}`)); const fresh = procs.filter((p) => !old.has(`${p.pid}|${p.at}`)); const out = fresh.filter((p) => (p.pid === root.pid && Math.abs(p.at - root.at) < 1500) || (p.cl || '').toLowerCase().includes(run.toLowerCase() + '\\'))
   for (let i = 0; i < out.length; i++) for (const p of fresh) if (p.ppid === out[i].pid && p.at >= out[i].at && !out.includes(p)) out.push(p)
   return out }
+/** This process and its own parents, by pid and start time. A parent never starts after its child, so a reused pid ends the chain. */
+function self(procs, pid) { const out = []; let p = procs.find((x) => x.pid === pid); while (p && !out.includes(p)) { out.push(p); const c = p; p = procs.find((x) => x.pid === c.ppid && x.pid !== c.pid && x.at > 0 && x.at <= c.at) } return out }
+/** Processes of an earlier run: they name a folder of the box, and are not this launcher or a parent of it. */
+function leftovers(procs, pid) { const me = self(procs, pid); return procs.filter((p) => !me.includes(p) && ['runs', 'src', 'guard\\preflight'].some((d) => (p.cl || '').toLowerCase().includes(`${Q}\\${d}\\`.toLowerCase()))) }
 /** What must be the same before and after. */
 function changed(a, b) { const no = []; if (JSON.stringify(a.owner) !== JSON.stringify(b.owner)) no.push("the owner's Orca"); if (a.lxss !== b.lxss) no.push('registered distros or the default'); if (a.wslconfig !== b.wslconfig) no.push('.wslconfig'); if (a.homes !== b.homes) no.push('the list of project folders'); for (const k of new Set([...Object.keys(a.registry), ...Object.keys(b.registry)])) if (!a.registry[k] || a.registry[k] !== b.registry[k]) no.push('registry ' + k); return no }
 /** Names and write times in the owner's folders. The owner's own programs write there too: something to look at, not a failure. */
@@ -44,7 +48,7 @@ function lookAt(a, b) { const out = []; for (const d of Object.keys(a)) { const 
 const PREFLIGHT = 'main: share refused, owner folder refused, owner folder promise refused, owner folder original-fs refused, program refused, foreign pipe refused, own pipe open, shell refused, app call refused; child: guarded, owner folder refused, program refused'
 /** Reads the guard's own log. Allowed distro calls can only name qamove1*, everything else is a refusal. */
 function readGuard(text) { const l = text.split('\n').filter(Boolean).map((x) => JSON.parse(x)); return { processes: l.filter((x) => x.k === 'guarded').length, profile: l.filter((x) => x.k === 'path' && x.why === 'userData').map((x) => x.what), refused: l.filter((x) => x.k === 'refused'), unguarded: l.filter((x) => x.k === 'child-unguarded').reduce((o, x) => { o[x.why] = (o[x.why] || 0) + 1; return o }, {}) } }
-module.exports = { refusals, appEnv, mine, changed, lookAt, readGuard, PREFLIGHT }
+module.exports = { refusals, appEnv, mine, self, leftovers, changed, lookAt, readGuard, PREFLIGHT }
 
 if (require.main === module) (async () => {
   const fs = require('fs'), cp = require('child_process'), crypto = require('crypto'), os = require('os'); const arg = (n) => process.argv.slice(2).find((x) => x.startsWith(`--${n}=`))?.slice(n.length + 3)
@@ -60,7 +64,7 @@ if (require.main === module) (async () => {
   const hash = (f) => { try { return crypto.createHash('sha256').update(fs.readFileSync(f)).digest('hex') } catch { return null } }, read = (f) => { try { return fs.readFileSync(f, 'utf8') } catch { return '' } }
   const want = JSON.parse(read(GUARD + '\\hashes.json') || '{}'), files = ['guard.cjs', 'guard-policy.cjs', 'watch-app.cjs', 'launch.cjs', 'preflight\\main.js', 'preflight\\package.json', 'machine.json']
   const before = procs(), base = facts(before)
-  const no = refusals({ userDataDir, runFolderExists: !!run && fs.existsSync(run), env: process.env, guardHashesOk: files.every((f) => want[f] && want[f] === hash(`${GUARD}\\${f}`)), stubsOk: ['gh', 'glab'].every((c) => want[c + '.exe'] && want[c + '.exe'] === hash(`${Q}\\stub-bin\\${c}.exe`)), sha, head: read(SRC + '\\.git\\HEAD').trim(), buildDone: /DONE\s*$/.test(read(Q + '\\build.log')) && fs.existsSync(SRC + '\\out\\main\\index.js'), freeMb: Number(ps('[int]((Get-CimInstance Win32_OperatingSystem).FreePhysicalMemory/1024)')), running: running(), owner: base.owner, mine: before.filter((p) => ['runs', 'src', 'guard\\preflight'].some((d) => (p.cl || '').toLowerCase().includes(`${Q}\\${d}`.toLowerCase()))).map((p) => `${p.name} ${p.pid}`), seconds })
+  const no = refusals({ userDataDir, runFolderExists: !!run && fs.existsSync(run), env: process.env, guardHashesOk: files.every((f) => want[f] && want[f] === hash(`${GUARD}\\${f}`)), stubsOk: ['gh', 'glab'].every((c) => want[c + '.exe'] && want[c + '.exe'] === hash(`${Q}\\stub-bin\\${c}.exe`)), sha, head: read(SRC + '\\.git\\HEAD').trim(), buildDone: /DONE\s*$/.test(read(Q + '\\build.log')) && fs.existsSync(SRC + '\\out\\main\\index.js'), freeMb: Number(ps('[int]((Get-CimInstance Win32_OperatingSystem).FreePhysicalMemory/1024)')), running: running(), owner: base.owner, mine: leftovers(before, process.pid).map((p) => `${p.name} ${p.pid}`), seconds })
   if (no.length) { for (const x of no) log('REFUSED ' + x); process.exit(1) } if (arg('check') !== undefined) { log('CHECK ONLY: would start'); process.exit(0) }
   for (const d of ['ud', 'home\\AppData\\Roaming', 'home\\AppData\\Local', 'home\\.claude', 'home\\.codex', 'tmp']) fs.mkdirSync(`${run}\\${d}`, { recursive: true }); if (M.autoRunFile) fs.writeFileSync(`${run}\\home\\${M.autoRunFile}`, '@rem\r\n'); fs.writeFileSync(run + '\\home\\.gitconfig', '[user]\n\tname = qa\n\temail = qa@example.invalid\n')
   const env = appEnv(process.env, run)
