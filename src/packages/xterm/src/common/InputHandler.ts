@@ -551,13 +551,12 @@ export class InputHandler extends Disposable implements IInputHandler {
   }
 
   public print(data: Uint32Array, start: number, end: number): void {
-    let next = this._printRun(data, start, end, false);
-    while (next !== undefined) {
-      next = this._printRun(data, next, end, true);
-    }
+    do {
+      start = this._printRun(data, start, end);
+    } while (start < end);
   }
 
-  private _printRun(data: Uint32Array, start: number, end: number, resumed: boolean): number | undefined {
+  private _printRun(data: Uint32Array, start: number, end: number): number {
     let code: number;
     let chWidth: number;
     const charset = this._charsetService.charset;
@@ -571,7 +570,7 @@ export class InputHandler extends Disposable implements IInputHandler {
     // Defensive check: bufferRow can be undefined if a resize occurred mid-write due to async
     // scheduling gaps in WriteBuffer. See https://github.com/xtermjs/xterm.js/issues/5597
     if (!bufferRow) {
-      return;
+      return end;
     }
 
     this._dirtyRowTracker.markDirty(this._activeBuffer.y);
@@ -616,9 +615,6 @@ export class InputHandler extends Disposable implements IInputHandler {
       const oldWidth = shouldJoin ? UnicodeService.extractWidth(precedingJoinState) : 0;
       precedingJoinState = currentInfo;
 
-      if (screenReaderMode && (!resumed || pos !== start)) {
-        this._onA11yChar.fire(stringFromCodePoint(code));
-      }
       const linkId = this._getCurrentLinkId();
       if (linkId) {
         this._oscLinkService.addLineToLink(linkId, this._activeBuffer.ybase + this._activeBuffer.y);
@@ -654,7 +650,7 @@ export class InputHandler extends Disposable implements IInputHandler {
           // row changed, get it again
           bufferRow = this._activeBuffer.lines.get(this._activeBuffer.ybase + this._activeBuffer.y);
           if (!bufferRow) {
-            return;
+            return end;
           }
           if (oldWidth > 0 && bufferRow instanceof BufferLine) {
             // Combining character widens 1 column to 2.
@@ -671,11 +667,19 @@ export class InputHandler extends Disposable implements IInputHandler {
         } else {
           this._activeBuffer.x = cols - 1;
           if (chWidth === 2) {
+            if (screenReaderMode) {
+              this._onA11yChar.fire(stringFromCodePoint(code));
+            }
             // FIXME: check for xterm behavior
             // What to do here? We got a wide char that does not fit into last cell
             continue;
           }
         }
+      }
+
+      // A wrap can reset the charset, so announce only after the final mapping.
+      if (screenReaderMode) {
+        this._onA11yChar.fire(stringFromCodePoint(code));
       }
 
       // insert combining char at last cursor position
@@ -742,7 +746,7 @@ export class InputHandler extends Disposable implements IInputHandler {
     }
 
     this._dirtyRowTracker.markDirty(this._activeBuffer.y);
-    return undefined;
+    return end;
   }
 
   /**
