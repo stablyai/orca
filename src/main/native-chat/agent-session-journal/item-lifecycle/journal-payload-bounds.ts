@@ -1,5 +1,5 @@
 import { createHash } from 'node:crypto'
-import { isPlainRecord } from '../../../../shared/validation/plain-record'
+import { isPlainRecord } from '#shared/validation/plain-record'
 import type {
   NativeChatBlock,
   NativeChatRole,
@@ -119,6 +119,17 @@ export function boundInlineText(
 
 const UNSERIALIZABLE_INPUT = '[unserializable input]'
 
+// A preview can end inside a JSON token, including before its first byte at a zero budget.
+function canStartToolInput(head: string, byteLength: number): boolean {
+  return (
+    head === '' ||
+    /^["[{0-9-]/.test(head) ||
+    ['null', 'true', 'false'].some(
+      (literal) => literal.length === byteLength && literal.startsWith(head)
+    )
+  )
+}
+
 /** Tool inputs are arbitrary JSON. Only recognize the complete preview emitted by boundToolInput. */
 export function isBoundedToolInput(input: unknown): boolean {
   if (!isPlainRecord(input) || input.truncated !== true || Object.keys(input).length !== 4) {
@@ -132,7 +143,8 @@ export function isBoundedToolInput(input: unknown): boolean {
     ? head === UNSERIALIZABLE_INPUT && digest === digestPayload('')
     : Number.isSafeInteger(byteLength) &&
         byteLength > Buffer.byteLength(head, 'utf8') &&
-        /^[0-9a-f]{64}$/.test(digest)
+        /^[0-9a-f]{64}$/.test(digest) &&
+        canStartToolInput(head, byteLength)
 }
 
 export function boundToolInput(input: unknown, limits: JournalPayloadLimits): unknown {

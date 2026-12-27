@@ -6,7 +6,7 @@ import {
   projectStructuredItemToNativeChat,
   projectStructuredItemsToNativeChat,
   stripBoundedTextMarker
-} from '../../../../../shared/agent-session/view/structured-agent-session-projection'
+} from '#shared/agent-session/view/structured-agent-session-projection'
 import type { AgentJournalRenderItem } from '../../../../../shared/agent-session/journal/agent-session-journal-types'
 import { isBoundedToolInput } from '../../../../native-chat/agent-session-journal/item-lifecycle/journal-payload-bounds'
 import {
@@ -40,15 +40,16 @@ function journalUnavailable(warning: string): boolean {
   )
 }
 
-// Check the original fields before projection joins prompts and page bounds clip off their markers.
+// Scan visible message blocks, but check prompt fields before projection joins them.
 function clippedJournalItem(item: AgentJournalRenderItem): boolean {
-  return (
-    (item.shortened === true || clippedBody(item.body)) &&
-    projectStructuredItemToNativeChat(item) !== null
-  )
-}
-
-function clippedBody(body: AgentJournalRenderItem['body']): boolean {
+  const message = projectStructuredItemToNativeChat(item)
+  if (!message) {
+    return false
+  }
+  if (item.shortened) {
+    return true
+  }
+  const { body } = item
   if (body.kind === 'tool-call') {
     return body.output?.truncated === true || isBoundedToolInput(body.input)
   }
@@ -64,7 +65,7 @@ function clippedBody(body: AgentJournalRenderItem['body']): boolean {
   if (body.kind !== 'message') {
     return false
   }
-  return body.blocks.some((block) => {
+  return message.blocks.some((block) => {
     if (block.type === 'text') {
       // Legacy imports keep assistant prose whole, including quoted markers.
       return body.role !== 'assistant' && marked(block.text)

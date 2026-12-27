@@ -12,6 +12,7 @@ import {
   boundLegacyImportBody,
   boundRunningToolOutput,
   boundToolInput,
+  isBoundedToolInput,
   JOURNAL_RUNNING_PREVIEW_LIMITS,
   journalPayload
 } from '../../../../../native-chat/agent-session-journal/item-lifecycle/journal-payload-bounds'
@@ -255,6 +256,57 @@ describe('structured worker journal tailing and cursor continuation', () => {
     expect(idle.clipping).toBeUndefined()
   })
 
+  it('keeps a completed four-field input that cannot be a JSON preview intact', async () => {
+    const input = { truncated: true, head: 'hello world', byteLength: 12, digest: 'a'.repeat(64) }
+    expect(Buffer.byteLength(JSON.stringify(input))).toBe(131)
+    installJournalHost({
+      items: [{ ...journalMessage(0), body: { ...tool, state: 'completed', input } }]
+    })
+    const tail = await readLive()
+    const idle = await readLive(tail.cursor)
+    expect(idle.transcript.messages).toEqual([])
+    for (const page of [tail, idle]) {
+      expect(page.contentComplete).toBe(true)
+      expect(page.clipping).toBeUndefined()
+    }
+  })
+
+  it('reports only visible clipping after removing a saved prompt reminder', async () => {
+    const reminder = boundInlineText(`<system-reminder>${rawInput.content}`, {
+      inlineHeadBytes: 32
+    }).text
+    for (const text of ['actual prompt', marked]) {
+      const blocks = [{ type: 'text', text } as const]
+      const item: AgentJournalRenderItem = {
+        ...journalMessage(0),
+        itemId: 'legacy:claude:session:prompt',
+        body: {
+          kind: 'message',
+          role: 'user',
+          blocks: [{ type: 'text', text: reminder }, ...blocks]
+        }
+      }
+      installJournalHost({ items: [item] })
+      const tail = await readLive()
+      expect(tail.transcript.messages[0].blocks).toEqual(blocks)
+      const idle = await readLive(tail.cursor)
+      expect(idle.transcript.messages).toEqual([])
+      for (const page of [tail, idle]) {
+        expect(page.contentComplete).toBe(text !== marked)
+        expect(page.clipping).toEqual(text === marked ? ['transcript_payload'] : undefined)
+      }
+    }
+  })
+
+  it('recognizes writer previews across JSON and UTF-8 boundaries', () => {
+    for (const value of [{ text: '界' }, ['a'], '😀', 'hello world', -12.34, true, false, null]) {
+      const size = Buffer.byteLength(JSON.stringify(value))
+      for (let inlineHeadBytes = 0; inlineHeadBytes < size; inlineHeadBytes++) {
+        expect(isBoundedToolInput(boundToolInput(value, { inlineHeadBytes }))).toBe(true)
+      }
+    }
+  })
+
   it('does not mistake ordinary tool input for a journal preview', async () => {
     const data = { truncated: true, head: 'hello', byteLength: 5, digest: 'a'.repeat(64) }
     const sentinel = { ...journalPayload(''), truncated: true }
@@ -264,6 +316,7 @@ describe('structured worker journal tailing and cursor continuation', () => {
       { ...sentinel, head: '[unserializable input]', digest: data.digest },
       { nested },
       [nested],
+      { ...data, head: 'not json', byteLength: 20014 },
       { truncated: true },
       data,
       { ...data, head: 'ééé', byteLength: 6 },
