@@ -83,7 +83,7 @@ export function prepareWslMoveOrchestratorHost(
       // Re-checked here: a block learned after the step began must still stop the add.
       add: () =>
         wslHostsAcceptNewWork()
-          ? service.add({ distro, startIfStopped: false })
+          ? service.add({ distro, startIfStopped: false, noBoot: true })
           : Promise.resolve(wslHostAddRefusal('disabled', 'newWorkPaused'))
     },
     distro,
