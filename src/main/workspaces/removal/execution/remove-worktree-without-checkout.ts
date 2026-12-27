@@ -56,7 +56,7 @@ export async function removeWorktreeWithoutCheckout({
     removalHostId,
     args.allowUnverifiedPtyStop
   )
-  const removalGate = await runtime.acquireFileWatcherRemoval(canonicalWorktreePath)
+  const removalGate = await runtime.parts.commands.acquireFileWatcherRemoval(canonicalWorktreePath)
   let removalCompleted = false
   let removalResult: RemoveWorktreeResult
   const stopSessions = () =>

@@ -38,6 +38,7 @@ const COLOCATED_TEST_STEMS = new Map([
 const SOURCE_ROOTS = ['src/', 'mobile/', 'tests/', 'config/']
 const TEST_FILE = /\.(?:test|spec|e2e|bench)\.[cm]?[jt]sx?$/
 const LOCALES = 'src/renderer/src/i18n/'
+const CLONE_RESULT_CACHE = 'config/scripts/static-analysis/clone-result-cache/'
 
 const MAIN_BLOCKING_GRAPH_INPUTS = [
   'src/main/',
@@ -164,7 +165,8 @@ export const VERIFY_CHECKS = [
       'src/shared/',
       LOCALES,
       'config/scripts/verify-localization-catalog',
-      'config/scripts/localization/catalog-validation/verify-localization-catalog'
+      'config/scripts/localization/catalog-validation/verify-localization-catalog',
+      CLONE_RESULT_CACHE
     ]
   },
   {
@@ -181,6 +183,8 @@ export const VERIFY_CHECKS = [
       'config/localization-coverage-allowlist.json',
       LOCALES,
       'config/scripts/localization/source-extraction/audit-localization-coverage',
+      'config/scripts/localization/source-extraction/cached-localization-candidates',
+      CLONE_RESULT_CACHE,
       'config/scripts/localization/source-extraction/localization-visible-object-keys',
       'config/scripts/localization/source-extraction/localization-ast-queries',
       'config/scripts/localization/source-extraction/localization-coded-copy-rules'
@@ -204,6 +208,8 @@ export const VERIFY_CHECKS = [
       'src/main/startup/',
       'src/shared/worktree/',
       'config/scripts/localization/source-extraction/audit-localization-coverage',
+      'config/scripts/localization/source-extraction/cached-localization-candidates',
+      CLONE_RESULT_CACHE,
       'config/scripts/localization/source-extraction/localization-visible-object-keys',
       'config/scripts/localization/source-extraction/localization-ast-queries',
       'config/scripts/localization/source-extraction/localization-coded-copy-rules',
@@ -254,6 +260,8 @@ export const VERIFY_CHECKS = [
       'config/mobile-localization-coverage-allowlist.json',
       'config/scripts/audit-localization-coverage',
       'config/scripts/localization/source-extraction/audit-localization-coverage',
+      'config/scripts/localization/source-extraction/cached-localization-candidates',
+      CLONE_RESULT_CACHE,
       'config/scripts/localization/source-extraction/localization-visible-object-keys',
       'config/scripts/localization/source-extraction/localization-ast-queries',
       'config/scripts/localization/source-extraction/localization-coded-copy-rules'
@@ -292,8 +300,10 @@ export const VERIFY_CHECKS = [
     args: ['config/scripts/ci/unit-selection/check-test-file-runners.mjs'],
     inputs: [
       'config/scripts/ci/unit-selection/dependency-graph/ci-unit-files.mjs',
+      'config/scripts/node-server/qualification/node-server-test-paths.mjs',
       'tests/playwright.config.ts',
-      'mobile/vitest.config.ts'
+      'mobile/vitest.config.ts',
+      CLONE_RESULT_CACHE
     ],
     matches: (files) =>
       files.some((file) => TEST_FILE.test(file) || /vitest[^/]*\.config/.test(file))
@@ -314,6 +324,7 @@ export const VERIFY_CHECKS = [
       'README.md',
       'docs/readme/',
       'docs/ARCHITECTURE.md',
+      'docs/GLOSSARY.md',
       '.github/CONTRIBUTING.md'
     ]
   },
@@ -333,21 +344,25 @@ export const VERIFY_CHECKS = [
   },
   {
     name: 'dead design-system classes',
-    oxlint: ['--config', 'config/oxlint-dead-classes.json', 'src/renderer'],
-    inputs: ['src/renderer/', 'config/oxlint-dead-classes.json']
+    oxlint: ['--config', 'config/oxlint-dead-classes.json'],
+    oxlintRoot: 'src/renderer',
+    // Each file is judged alone, against class names these define.
+    wholeTreeInputs: /\.css$|(?:^|\/)components\.json$|^config\/|package\.json$|^pnpm-/,
+    inputs: ['src/renderer/', 'config/oxlint-dead-classes.json', 'components.json'],
+    matches: (files) => files.some((file) => /^src\/.*\.css$/.test(file))
   }
 ]
 
-const TRANSLATION_USE = /\b(?:t|translate\w*)\(|useTranslation|i18n/
+const TRANSLATION_USE = /\b(?:t|translate\w*)\s*\(|useTranslation|i18n|searchKeywords/
 // Mirrors KEY_LITERAL_RE in verify-localization-extraction.mjs: quoted dotted literals keep keys referenced.
 const KEY_LITERAL = /['"`]([A-Za-z][\w-]*(?:\.[\w-]+)+)['"`]/g
-// A plain exported string may be a namespace that an unchanged consumer passes to useTranslation.
-const EXPORTED_STRING_CONSTANT =
-  /\bexport\s+(?:const|default)\b[^;]*?['"`]|^\s*const\s+\w+\s*(?::[^=\n]+)?=\s*['"`]/m
+// A plain string constant may be a namespace that an unchanged consumer passes to useTranslation.
+const STRING_CONSTANT = /^\s*(?:export\s+)?(?:const\s+[^=\n]+=|default\b)\s*['"`].*$/gm
 const SCRIPT_SOURCE = /\.[cm]?[jt]sx?$/
 
 function flattenCatalogKeys(value, prefix = '', keys = new Set()) {
   if (typeof value === 'string') {
+    keys.add(prefix)
     keys.add(prefix.replace(/_(?:zero|one|two|few|many|other)$/, ''))
   } else if (value && typeof value === 'object') {
     for (const [key, child] of Object.entries(value)) {
@@ -357,11 +372,11 @@ function flattenCatalogKeys(value, prefix = '', keys = new Set()) {
   return keys
 }
 
-// Why: extraction re-parses all of src/ (~1-2 min); a source that names no translation API and no
-// catalog key before or after cannot move its result. CI still runs it on every such change.
+// Why: extraction re-parses all of src/ (~30 CPU seconds); a source that names no translation API before or
+// after, and the same catalog keys and string constants in both, cannot move its result. CI still runs it.
 function translationEvidence(readVersions) {
   let catalogKeys
-  const namesCatalogKey = (text) => {
+  const catalogKeysNamed = (text) => {
     if (catalogKeys === undefined) {
       const english = readVersions(`${LOCALES}locales/en.json`)[0]
       try {
@@ -370,23 +385,25 @@ function translationEvidence(readVersions) {
         catalogKeys = null
       }
     }
-    return (
-      catalogKeys === null ||
-      [...text.matchAll(KEY_LITERAL)].some((match) => catalogKeys.has(match[1]))
-    )
+    const literals = [...text.matchAll(KEY_LITERAL)].map((match) => match[1])
+    return catalogKeys === null ? literals : literals.filter((key) => catalogKeys.has(key))
   }
   return {
     mayChangeExtractedKeys(file) {
       if (!file.startsWith('src/') || !SCRIPT_SOURCE.test(file) || !readVersions) {
         return true
       }
-      return readVersions(file).some(
-        (text) =>
-          text !== null &&
-          (TRANSLATION_USE.test(text) ||
-            EXPORTED_STRING_CONSTANT.test(text) ||
-            namesCatalogKey(text))
+      const versions = readVersions(file).map((text) => text ?? '')
+      if (versions.some((text) => TRANSLATION_USE.test(text))) {
+        return true
+      }
+      const [now, base] = versions.map((text) =>
+        JSON.stringify([
+          [...new Set(catalogKeysNamed(text))].sort(),
+          (text.match(STRING_CONSTANT) ?? []).map((line) => line.trim()).sort()
+        ])
       )
+      return now !== base
     }
   }
 }
@@ -451,6 +468,19 @@ const MAIN_BLOCKING_RATCHET_SCRIPTS = [
   'check-main-sync-fs-ratchet.mjs'
 ]
 
+const FILE_COUNT_RATCHETS = [
+  'check-layout-writer-ratchets.mjs',
+  'check-render-path-translate-ratchet.mjs'
+]
+const CLONE_CACHED_RATCHETS = [
+  ...FILE_COUNT_RATCHETS,
+  'check-mobile-react-compiler-hazard-ratchet.mjs',
+  'check-react-compiler-compat-ratchet.mjs',
+  'check-unused-export-ratchet.mjs',
+  'check-whole-hot-map-selector-ratchet.mjs',
+  'check-zod-prefer-lazy-ratchet.mjs'
+]
+
 // Shared analysis modules select every ratchet built on them.
 const RATCHET_SHARED_MODULES = {
   'config/scripts/static-analysis/process-boundaries/gated-call-use-collector.mjs': [
@@ -495,8 +525,16 @@ const RATCHET_SHARED_MODULES = {
     'check-mobile-react-compiler-hazard-ratchet.mjs',
     'check-react-compiler-compat-ratchet.mjs'
   ],
-  'config/scripts/static-analysis/clone-result-cache/clone-result-cache.mjs': [
-    'check-react-compiler-compat-ratchet.mjs'
+  'config/scripts/static-analysis/clone-result-cache/clone-result-cache.mjs': CLONE_CACHED_RATCHETS,
+  'config/scripts/static-analysis/clone-result-cache/analysis-signature.mjs': CLONE_CACHED_RATCHETS,
+  'config/scripts/static-analysis/clone-result-cache/cached-file-counts.mjs': FILE_COUNT_RATCHETS,
+  'config/scripts/static-analysis/structural-scan/indexed-file-scan.mjs': [
+    'check-whole-hot-map-selector-ratchet.mjs',
+    'check-zod-prefer-lazy-ratchet.mjs'
+  ],
+  'config/scripts/static-analysis/structural-scan/cached-oxlint-counts.mjs': [
+    'check-whole-hot-map-selector-ratchet.mjs',
+    'check-zod-prefer-lazy-ratchet.mjs'
   ],
   'config/scripts/static-analysis/ratchets/react-compiler/react-compiler-facts-cache.mjs': [
     'check-react-compiler-compat-ratchet.mjs'

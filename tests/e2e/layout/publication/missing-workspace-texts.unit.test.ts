@@ -16,7 +16,7 @@ import type { WorkspaceSessionState } from '../../../../src/shared/workspace-ses
 import { windowViewRecordOf } from '../../../../src/shared/workspace-layout/persistence/window-view-record'
 import { Store } from '../../../../src/main/persistence/loading-store/store'
 import { dropWorkspacesTheListingInvalidates } from '../../../../src/main/persistence/restoring-sessions/invalid-workspace-layout-purge'
-import { canForgetWaitingText } from '../../../../src/main/persistence/restoring-sessions/missing-workspace-unsaved-texts'
+import { forgettableWaitingTexts } from '../../../../src/main/persistence/restoring-sessions/missing-workspace-unsaved-texts'
 import { windowViewPatchForMain } from '../../../../src/main/persistence/window-save-view'
 import { getLocalWorktreeCatalogVersion } from '../../../../src/main/workspaces/catalog/local-worktree-scan-generation'
 import { WorkspaceLayoutStream } from '../../../../src/main/runtime/terminal/surface/workspace-layout-stream'
@@ -443,7 +443,7 @@ it('keeps a waiting text its own tab shows when that tab closes before main let 
   const forgetRecoveredTexts = vi
     .fn(async (texts: ReopenedText[]) => {
       const partitions = [{ session: store.getWorkspaceSession(), isFenced: false }]
-      const forgettable = texts.map((text) => canForgetWaitingText(partitions, text))
+      const forgettable = forgettableWaitingTexts(partitions, texts)
       store.parts.sessionSnapshots.retireRecoveredTexts(
         texts.filter((_, index) => forgettable[index]),
         LOCAL_EXECUTION_HOST_ID

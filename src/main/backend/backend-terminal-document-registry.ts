@@ -8,7 +8,8 @@ import type {
   BackendDocumentRetirement
 } from '../../shared/backend/backend-service-contract'
 import type { BackendStreamFrame } from '../../shared/backend/backend-terminal-port-contract'
-import type { PtyIpcSession, PtyRendererDelivery } from '../ipc/pty/session'
+import type { PtyIpcSession } from '../ipc/pty/session'
+import type { PtyRendererDelivery, PtyWebContents } from '../runtime/terminal/pty/pty-host-bindings'
 import type {
   PtyWindowDeliverySlot,
   MainHeldPtyInputSegment
@@ -51,7 +52,6 @@ export class BackendTerminalDocumentRegistry implements WindowOwnershipPtyPort {
       isFocused: () => false,
       isMinimized: () => false,
       isVisible: () => !isDestroyed(),
-      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: Holder listeners ignore the Electron-specific fluent return type of on/removeListener.
       webContents: Object.assign(events, {
         id: webContentsId,
         isDestroyed,
@@ -60,7 +60,7 @@ export class BackendTerminalDocumentRegistry implements WindowOwnershipPtyPort {
             throw new Error('Terminal document is unavailable.')
           }
         }
-      }) as unknown as PtyRendererDelivery['webContents']
+      })
     }
     const entry: Entry = { binding, events, retired: false, slot: holders.registerWindow(window) }
     this.bySender.set(webContentsId, entry)
@@ -107,10 +107,7 @@ export class BackendTerminalDocumentRegistry implements WindowOwnershipPtyPort {
     }
   }
 
-  sender(
-    id: number,
-    binding?: BackendDocumentBinding
-  ): PtyRendererDelivery['webContents'] | undefined {
+  sender(id: number, binding?: BackendDocumentBinding): PtyWebContents | undefined {
     const entry = this.bySender.get(id)
     if (binding && entry?.binding !== binding) {
       return undefined
@@ -118,13 +115,13 @@ export class BackendTerminalDocumentRegistry implements WindowOwnershipPtyPort {
     return entry?.slot.webContents
   }
 
-  windowKeyOfSender(sender: Electron.WebContents): string | null {
+  windowKeyOfSender(sender: PtyWebContents): string | null {
     const entry = this.bySender.get(sender.id)
     return entry?.slot.webContents === sender ? entry.binding.windowKey : null
   }
 
   resolveFullTrustWindowOfSender(
-    sender: Pick<Electron.WebContents, 'id' | 'isDestroyed'>
+    sender: Pick<PtyWebContents, 'id' | 'isDestroyed'>
   ): PtyRendererDelivery | null {
     const slot = this.bySender.get(sender.id)?.slot
     return slot?.webContents === sender ? slot.window : null
