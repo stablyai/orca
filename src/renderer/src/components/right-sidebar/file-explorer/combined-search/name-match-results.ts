@@ -4,6 +4,7 @@ import { compareFileNames } from '../../../../../../shared/file-listing/file-nam
 import {
   createFileNameFilterMatcher,
   isFileNameFilterQueryTooLarge,
+  lowerFileNameFilterText,
   prepareFileNameFilterPaths,
   splitFileNameFilterTokens
 } from '../../../../../../shared/file-listing/file-name-filter-tokens'
@@ -83,7 +84,8 @@ export function getNameMatchRanges(
   name: string,
   tokens: readonly string[]
 ): (readonly [number, number])[] {
-  const lower = name.toLowerCase()
+  // Fold ς like the matcher, so a σ token highlights a name whose Σ ends the word.
+  const lower = lowerFileNameFilterText(name)
   // Lowercasing can lengthen a name (İ), so its offsets must be mapped back onto `name`.
   const offsetsAlign = lower.length === name.length
   let folded: NormalizedText | undefined
