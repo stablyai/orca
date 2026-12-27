@@ -63,6 +63,11 @@ export function removeOverriddenAgentSessionArgs(
   if (modelId) {
     result = catalog.modelApply.removeAgentArgs?.(result) ?? result
   }
+  // Kiro's saved effort belongs to the saved model, so a model pick drops it, as in Chat.
+  if (agent === 'kiro' && modelId && values.effort === undefined) {
+    const effort = catalog.unknownModelOptions?.find((option) => option.id === 'effort')
+    result = effort?.apply.removeAgentArgs?.(result) ?? result
+  }
   for (const option of launchOptionsFor(catalog, modelId, values).options) {
     const value = values[option.id]
     if (value !== undefined && option.apply.removeAgentArgs) {
