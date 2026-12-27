@@ -13,6 +13,14 @@ const isProductSource = (file) => E2E_SPEC_RE.test(file) || !isTestFile(file)
 
 export const PR_E2E_SOURCE_ROUTES = [
   {
+    id: 'native-chat.image-notes',
+    specs: ['tests/e2e/golden-journeys/golden-chat-image-notes.spec.ts'],
+    // Covers typed notes surviving every way out of a note, and reaching the message box.
+    matches: (file) =>
+      isProductSource(file) &&
+      file.startsWith('src/renderer/src/components/native-chat/media/notes/')
+  },
+  {
     id: 'terminal.windows-wsl-launch-and-paste',
     specs: ['tests/e2e/golden-journeys/golden-tab-bar-agent-launch.spec.ts'],
     // Covers the IPC, daemon PTY, preload and renderer owners the WSL launch crosses.

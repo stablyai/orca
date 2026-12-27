@@ -64,11 +64,11 @@ export function useNativeChatNotesEditor(initial: {
     [notes, imageSrc]
   )
   const record = useCallback(
-    (before: readonly NativeChatMediaNote[] = snapshot.notes) => {
+    (before?: readonly NativeChatMediaNote[]) => {
       const entry =
-        before === snapshot.notes
-          ? snapshot
-          : { notes: [...before], imageSrc: before.length ? imageSrc : undefined }
+        before && before !== snapshot.notes
+          ? { notes: [...before], imageSrc: before.length ? imageSrc : undefined }
+          : snapshot
       setPast((current) => [...current.slice(1 - HISTORY_MAX), entry])
       setFuture([])
     },
