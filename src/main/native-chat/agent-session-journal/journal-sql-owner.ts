@@ -232,16 +232,11 @@ export class JournalSqlOwner {
     if (exitedHandle) {
       this.activeWorker = undefined
       this.workerReadySettled = false
-      this.workerReadOnly = false
     }
-    if (wasStopping && (!exitedHandle || code === 0)) {
-      if (exitedHandle && this.pending.size > 0) {
-        const error = ownerWorker.journalWriterExitedError(code)
-        for (const entry of this.pending.values()) {
-          entry.reject(error)
-        }
-        this.pending.clear()
-      }
+    if (
+      wasStopping &&
+      (!exitedHandle || (!this.closing && this.pending.size === 0 && code === 0))
+    ) {
       this.writeVolume?.flush()
       return
     }
