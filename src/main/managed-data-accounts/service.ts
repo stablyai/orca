@@ -162,16 +162,15 @@ export class ManagedDataAccountService {
   remove(
     provider: ManagedDataAccountProvider,
     accountId: string,
-    beforeRemoval?: (id: string) => Promise<void>
+    beforeRemoval?: (id: string, integrations: string[]) => Promise<void>
   ): Promise<ManagedDataAccountsState> {
     return this.mutate(async () => {
       const state = this.list(provider)
-      if (provider === 'opencode' && state.accounts.some((account) => account.id === accountId)) {
-        this.removingOpenCodeId = accountId.toLowerCase()
-      }
+      const account = state.accounts.find((entry) => entry.id === accountId)
       try {
-        if (this.removingOpenCodeId) {
-          await beforeRemoval?.(this.removingOpenCodeId)
+        if (provider === 'opencode' && account) {
+          this.removingOpenCodeId = account.id.toLowerCase()
+          await beforeRemoval?.(this.removingOpenCodeId, account.integrations)
         }
         return await this.profileRemoval.remove(
           provider,

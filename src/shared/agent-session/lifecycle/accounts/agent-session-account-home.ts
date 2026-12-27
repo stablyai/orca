@@ -14,7 +14,7 @@ export type LegacyAgentSessionAccountHome = {
 }
 
 export type OpenCodeAccountLocator =
-  | { kind: 'managed'; managedProfileId: string }
+  | { kind: 'managed'; managedProfileId: string; requiredIntegrations?: string[] }
   // The user's own environment, read at every launch.
   | { kind: 'unmanaged' }
 
@@ -200,7 +200,11 @@ export function isAgentSessionAccountHome(value: unknown): value is AgentSession
     return (
       'managedProfileId' in locator &&
       typeof locator.managedProfileId === 'string' &&
-      PROFILE_ID.test(locator.managedProfileId)
+      PROFILE_ID.test(locator.managedProfileId) &&
+      (!('requiredIntegrations' in locator) ||
+        (Array.isArray(locator.requiredIntegrations) &&
+          locator.requiredIntegrations.length <= 64 &&
+          locator.requiredIntegrations.every((id) => typeof id === 'string')))
     )
   }
   return locator.kind === 'unmanaged'

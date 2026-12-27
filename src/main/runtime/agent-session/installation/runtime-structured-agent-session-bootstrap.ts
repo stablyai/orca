@@ -194,7 +194,7 @@ export async function ensureRuntimeStructuredAgentSessionHost(
       openCodeProfileStatus,
       resolveSwitchAccountHome: async (agent, record, permissionMode, model) =>
         agent === record.provider
-          ? replacementOpenCodeHome(context.requireStore().getSettings(), model)
+          ? replacementOpenCodeHome(context.requireStore().getSettings(), model, record.accountHome)
           : context.resolveStructuredAgentSwitchAccountHome(agent, record, permissionMode),
       canSwitchAntigravityAccount: (record) =>
         hostAntigravityChatCanSwitchAccount(

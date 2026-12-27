@@ -107,6 +107,15 @@ export function ManagedDataAccountsSection({
     } catch (cause) {
       if (provider === 'opencode' && action === 'remove') {
         await refresh()
+        if (errorMessage(cause).includes("Another program is still using this account's files.")) {
+          setError(
+            t(
+              'accounts.managedData.removeFilesInUse',
+              "Another program is still using this account's files. Close it, then try again."
+            )
+          )
+          return
+        }
       }
       setError(errorMessage(cause))
     } finally {

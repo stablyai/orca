@@ -348,8 +348,13 @@ async function sendAllWithRun0Failing(current: QueuedMessageTestRig): Promise<vo
 describe('OpenCode account removal', () => {
   const id = '7c701342-5a86-4fb3-b1c8-2724337cdcec'
   const system = { kind: 'opencode', locator: { kind: 'unmanaged' } } as const
-  async function openChat() {
+  async function openChat(model?: string) {
     const current = await createRig({
+      reportsModel: model,
+      readOptions: async () => ({
+        models: model ? [{ id: model, label: 'Fake M', isDefault: true, efforts: [] }] : [],
+        current: { model }
+      }),
       attach: {
         provider: 'opencode',
         agent: 'opencode',
@@ -365,7 +370,7 @@ describe('OpenCode account removal', () => {
       }
     })
     const remove = async () => {
-      await stopOpenCodeChats(id, current.host)
+      await stopOpenCodeChats(id, ['fake'], current.host)
       current.host.deps.openCodeProfileStatus = (record) =>
         'locator' in record.accountHome && record.accountHome.locator.kind === 'managed'
           ? 'removed'
@@ -375,12 +380,14 @@ describe('OpenCode account removal', () => {
   }
 
   it('lets a resting worker take its next task with its conversation on the new login', async () => {
-    const { current, remove } = await openChat()
+    const { current, remove } = await openChat('fake/m')
     const first = current.send('Remember the blue folder')
     await first.result
     await eventually(() => expect(current.dispatch.mock.calls).toHaveLength(1))
     await current.settleAccepted(first.id, 'first')
+    expect(current.store.getRecord(SESSION)?.options?.model).toBeUndefined()
     await remove()
+    expect(current.store.getRecord(SESSION)?.options?.model).toBe('fake/m')
     current.host.deps.hasOpenDispatch = () => true
     await current.workingSend({
       internal: true,

@@ -26,16 +26,22 @@ export function openCodeProfileStatus(record: AgentSessionRecord) {
 
 export function replacementOpenCodeHome(
   settings: Pick<GlobalSettings, 'pausedAccounts' | 'accountCooldowns'>,
-  model?: string
+  model: string | undefined,
+  home: AgentSessionRecord['accountHome'],
+  service = getManagedDataAccountService()
 ): OpenCodeAgentSessionAccountHome {
-  const service = getManagedDataAccountService()
   const { accounts, activeAccountId } = service.list('opencode')
   const paused = readPausedAccountIds(settings, 'opencode')
   const integration = modelIntegration('opencode', model)
+  const required = integration
+    ? [integration]
+    : 'locator' in home && home.locator.kind === 'managed'
+      ? home.locator.requiredIntegrations
+      : undefined
   const now = Date.now()
   const eligible = accounts.filter(
     (account) =>
-      (!integration || account.integrations.includes(integration)) &&
+      required?.every((key) => account.integrations.includes(key)) &&
       !profileSkipReason(account, paused, settings.accountCooldowns?.opencode ?? {}, now)
   )
   const selected = eligible.find((account) => account.id === activeAccountId) ?? eligible[0]
@@ -48,6 +54,7 @@ export function replacementOpenCodeHome(
 
 export async function stopOpenCodeChats(
   id: string,
+  integrations: string[],
   host = getStructuredAgentSessionHost()
 ): Promise<void> {
   if (!host) {
@@ -58,7 +65,30 @@ export async function stopOpenCodeChats(
     (r.lease.ownerProcess ||
       r.lease.claimStatus !== 'released' ||
       host.reads.agentRunning(r.sessionId))
-  const matches = host.deps.store.listRecords().filter(active)
+  const chats = host.deps.store.listRecords().filter((r) => profileId(r) === id)
+  const matches = chats.filter(active)
+  const unpicked = chats.filter((r) => !r.options?.model)
+  const models = await Promise.all(
+    unpicked.map(async ({ sessionId, lease, provider }) => {
+      const live = host.reads.agentRunning(sessionId)
+        ? await host.deps.adapter
+            .readOptions?.({ sessionId, fence: lease.runtimeFence })
+            .catch(() => undefined)
+        : undefined
+      if (live?.current.model) {
+        return live.current.model
+      }
+      const saved = host.deps.modelCatalog?.snapshot({
+        agent: provider,
+        sessionId,
+        inSessionWorkspace: true,
+        savedOnly: true
+      })
+      return saved && saved.origin !== 'unknown'
+        ? saved.models.find((m) => m.isDefault)?.id
+        : undefined
+    })
+  )
   const failed = await stopStructuredChats(
     host,
     matches.map((r) => r.sessionId),
@@ -76,4 +106,29 @@ export async function stopOpenCodeChats(
       `Stop OpenCode chat “${blocked.conversationName || blocked.sessionId}” before removing this account.`
     )
   }
+  await Promise.all(
+    unpicked.map(async ({ sessionId }, index) => {
+      const current = host.deps.store.getRecord(sessionId)
+      if (!current || profileId(current) !== id || current.options?.model) {
+        return
+      }
+      const model = models[index]
+      await host.deps.store.updateRecord(
+        sessionId,
+        modelIntegration('opencode', model) && model
+          ? {
+              kind: 'ran-options',
+              args: {
+                sessionId,
+                fence: current.lease.runtimeFence,
+                model,
+                options: { model },
+                models: undefined,
+                now: Date.now()
+              }
+            }
+          : { kind: 'opencode-profile-removed', id, integrations }
+      )
+    })
+  )
 }

@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { randomUUID } from 'node:crypto'
-import type * as fileSystem from 'node:fs'
+import * as fileSystem from 'node:fs'
 import {
   existsSync,
   mkdirSync,
@@ -14,6 +14,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import type { ManagedDataAccountProvider } from '#shared/agent-accounts/managed-account-types'
 import { writeSecureFile } from '#shared/secure-storage/secure-file'
+import { replacementOpenCodeHome } from '../opencode/accounts/opencode-account-removal'
 import { checkOpenCodeTerminals } from '../pty/opencode-terminal-profile'
 import { ManagedDataAccountService } from './service'
 
@@ -62,6 +63,54 @@ function interruptedRemoval(
 async function finishStartup(service: ManagedDataAccountService) {
   await service.select('devin', null)
 }
+
+it('skips an incompatible login and requires every previous provider if the model is unknown', () => {
+  const service = new ManagedDataAccountService(storage)
+  const { id, providerRoot, metadataPath } = interruptedRemoval('opencode')
+  const accounts = ['other', 'fake'].map((label) => ({
+    id: randomUUID(),
+    label,
+    integrations: [label],
+    createdAt: 1
+  }))
+  const [b, c] = accounts
+  mkdirSync(join(providerRoot, c!.id))
+  writeFileSync(metadataPath, JSON.stringify({ accounts, activeAccountId: b!.id }))
+  const home = {
+    kind: 'opencode' as const,
+    locator: {
+      kind: 'managed' as const,
+      managedProfileId: id,
+      requiredIntegrations: ['fake', 'other']
+    }
+  }
+  expect(replacementOpenCodeHome({}, 'fake/m', home, service).locator).toEqual({
+    kind: 'managed',
+    managedProfileId: c!.id
+  })
+  expect(replacementOpenCodeHome({}, undefined, home, service).locator.kind).toBe('unmanaged')
+  writeFileSync(metadataPath, JSON.stringify({ accounts: [b], activeAccountId: b!.id }))
+  expect(replacementOpenCodeHome({}, 'fake/m', home, service).locator.kind).toBe('unmanaged')
+})
+
+it.each(['EPERM', 'EBUSY'])(
+  'keeps the login and selection when quarantine fails with %s',
+  async (code) => {
+    const { id, metadataPath, before, credentialsPath, directory } = interruptedRemoval('opencode')
+    writeFileSync(metadataPath, JSON.stringify(before))
+    const service = new ManagedDataAccountService(storage)
+    const rename = fileSystem.renameSync
+    vi.spyOn(fileSystem, 'renameSync').mockImplementation((from, to) => {
+      if (from === directory) {
+        throw Object.assign(new Error('locked'), { code, syscall: 'rename' })
+      }
+      rename(from, to)
+    })
+    await expect(service.remove('opencode', id)).rejects.toThrow('Close it, then try again.')
+    expect(service.list('opencode')).toEqual(before)
+    expect(existsSync(credentialsPath)).toBe(true)
+  }
+)
 
 it('keeps a saved login while a terminal uses it', async () => {
   const { id, metadataPath, before, credentialsPath } = interruptedRemoval('opencode')

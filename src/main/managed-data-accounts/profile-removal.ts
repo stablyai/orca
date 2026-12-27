@@ -2,6 +2,7 @@ import { existsSync, lstatSync, mkdirSync, readFileSync, renameSync, rmSync } fr
 import { readdir } from 'node:fs/promises'
 import { dirname, join } from 'node:path'
 import { z } from 'zod'
+import { hasErrorCode } from '#shared/errors/errno-code'
 import { removeHostTree } from '../filesystem/host-tree-removal'
 import type {
   ManagedDataAccountProvider,
@@ -71,6 +72,14 @@ export class ManagedDataAccountProfileRemoval {
           [error, rollbackError],
           'Account removal failed and its private metadata backup could not be restored; retry removal to recover.',
           { cause: error }
+        )
+      }
+      if (
+        provider === 'opencode' &&
+        (hasErrorCode(error, 'EPERM') || hasErrorCode(error, 'EBUSY'))
+      ) {
+        throw new Error(
+          "Another program is still using this account's files. Close it, then try again."
         )
       }
       throw error

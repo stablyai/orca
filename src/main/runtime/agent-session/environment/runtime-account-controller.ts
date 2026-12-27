@@ -1,5 +1,6 @@
 import type { ClaudeAccountSwitchRunningSessions } from '../../../../shared/agent-accounts/claude/claude-account-switch-settings'
 import { hasAppEnvironment } from '../../../../shared/app-lifecycle/app-environment'
+import { stopOpenCodeChats } from '../../../opencode/accounts/opencode-account-removal'
 import { getManagedDataAccountService } from '../../../managed-data-accounts/service'
 import type {
   ClaudeAccountSelectedHandler,
@@ -72,6 +73,10 @@ export class RuntimeAccountController {
   ) {}
 
   setServices(services: RuntimeAccountServices): void {
+    // Start the queued cleanup of quarantined profiles even when no account UI opens.
+    if (hasAppEnvironment()) {
+      getManagedDataAccountService()
+    }
     this.services = services
     this.onRateLimits.forEach((listener) => listener(services.rateLimits))
   }
@@ -172,7 +177,12 @@ export class RuntimeAccountController {
     return getManagedDataAccountService().remove(
       provider,
       accountId,
-      provider === 'opencode' ? this.beforeOpenCodeRemoval : undefined
+      provider === 'opencode'
+        ? async (id, integrations) => {
+            await this.beforeOpenCodeRemoval?.(id)
+            await stopOpenCodeChats(id, integrations)
+          }
+        : undefined
     )
   }
 

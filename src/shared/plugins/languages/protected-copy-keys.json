@@ -8,6 +8,7 @@
     "accounts.managedData.refresh",
     "accounts.managedData.remove",
     "accounts.managedData.removeDescription",
+    "accounts.managedData.removeFilesInUse",
     "accounts.managedData.removeOpenCode",
     "accounts.managedData.removeTitle",
     "accounts.managedData.system",

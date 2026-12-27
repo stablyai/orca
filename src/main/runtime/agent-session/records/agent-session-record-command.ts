@@ -90,6 +90,7 @@ export type AgentSessionRecordCommand =
   | { kind: 'launch-directory'; launchDirectory: string; now: number }
   | { kind: 'options'; args: AgentSessionOptionsReplacement }
   | { kind: 'pick-option'; args: AgentSessionOptionPick }
+  | { kind: 'opencode-profile-removed'; id: string; integrations: string[] }
   | { kind: 'ran-options'; args: AgentSessionRanOptions }
   | { kind: 'process'; args: WithoutRecord<typeof commitAgentSessionProcessIdentity> }
   | {
@@ -189,6 +190,23 @@ export function applyAgentSessionRecordCommand(
     case 'pick-option':
       next = pickAgentSessionOption(record, command.args)
       break
+    case 'opencode-profile-removed': {
+      const home = record.accountHome
+      next =
+        'locator' in home &&
+        home.locator.kind === 'managed' &&
+        home.locator.managedProfileId.toLowerCase() === command.id &&
+        !record.options?.model
+          ? {
+              ...record,
+              accountHome: {
+                ...home,
+                locator: { ...home.locator, requiredIntegrations: command.integrations }
+              }
+            }
+          : record
+      break
+    }
     case 'ran-options':
       next = recordAgentSessionRanOptions(record, command.args)
       break

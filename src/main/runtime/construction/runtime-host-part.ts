@@ -1,4 +1,3 @@
-import { stopOpenCodeChats } from '../../opencode/accounts/opencode-account-removal'
 import { randomUUID } from 'node:crypto'
 import type { MemorySnapshot, StatsSummary } from '#shared/diagnostics/process-stats-types'
 import {
@@ -59,7 +58,6 @@ export class RuntimeHostPart implements RuntimeHost {
           (leaf.paneTitle || windowTabs.get(leaf.tabId)?.title || leaf.title || leaf.lastOscTitle)
         )
       })
-      await stopOpenCodeChats(accountId)
     }
   )
   readonly machineName = new RuntimeMachineName(() => this.store?.getSettings?.().machineName)
