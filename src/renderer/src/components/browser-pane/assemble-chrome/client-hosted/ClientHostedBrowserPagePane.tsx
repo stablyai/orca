@@ -39,7 +39,7 @@ import { useWorkspaceDocPageFileDrop } from '../../navigate/browser-page-workspa
 import { isBlankBrowserUrl } from '@/lib/browser/palette/browser-palette-search'
 import { useBrowserPageReloadActions } from '../../navigate/use-browser-page-reload-actions'
 import { consumeBrowserPageDeferredNavigation } from '@/lib/browser/navigation/browser-page-deferred-navigation'
-import { toDisplayUrl } from '../../describe-page/browser-page-url-display'
+import { getBrowserPageAddress, toDisplayUrl } from '../../describe-page/browser-page-url-display'
 import { getBrowserDisplayTitle } from '../../../../../../shared/browser/browser-display-title'
 import type { ClientHostedBrowserPagePaneProps as Props } from '../../describe-page/browser-page-types'
 import { BROWSER_DEVTOOLS_DOCK_SPLIT_CLASS_NAME } from '@/lib/browser/guest/browser-page-viewport'
@@ -102,7 +102,7 @@ export function ClientHostedBrowserPagePane(props: Props) {
   const { addressBarValue, setAddressBarValue, setAddressBarValueFromPage, addressBarEditSession } =
     useBrowserAddressBarEditSession({
       pageId: browserTab.id,
-      url: browserTab.url,
+      url: getBrowserPageAddress(browserTab),
       addressBarInputRef,
       startAddressBarFocusGrab
     })

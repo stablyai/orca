@@ -187,6 +187,10 @@ export function isBotAddressed(msg: TelegramMessage, botId: string, username: st
   if (String(getRealReply(msg)?.from?.id ?? '') === botId) {
     return true
   }
+  // Somebody else's words address no one here.
+  if (msg.forward_origin) {
+    return false
+  }
   const text = msg.text ?? msg.caption ?? ''
   const target = `@${username.toLowerCase()}`
   const byEnt = (msg.entities ?? msg.caption_entities ?? []).some((e) => {
@@ -206,6 +210,9 @@ export function addressesOther(msg: TelegramMessage, botId: string, username: st
   const from = getRealReply(msg)?.from
   if (from && String(from.id) !== botId) {
     return true
+  }
+  if (msg.forward_origin) {
+    return false
   }
   const m = /^@([a-zA-Z0-9_]+)/.exec((msg.text ?? msg.caption ?? '').trimStart())
   return Boolean(m && m[1]!.toLowerCase() !== username.toLowerCase())

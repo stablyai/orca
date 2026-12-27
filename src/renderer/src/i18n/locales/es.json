@@ -3839,7 +3839,8 @@
         }
       },
       "workspacePorts": {
-        "targetUnavailable": "Los puertos del espacio de trabajo no están disponibles para este host de ejecución."
+        "targetUnavailable": "Los puertos del espacio de trabajo no están disponibles para este host de ejecución.",
+        "managementUnsupported": "El entorno de ejecución conectado aún no admite la gestión de puertos del espacio de trabajo."
       }
     },
     "hooks": {
@@ -6673,49 +6674,12 @@
             "useResetTooltip_other": "Usa 1 de {{count}} reinicios",
             "rateLimitResetsUnsupportedAntigravity_one": "{{count}} reinicio disponible · canjéalo en Antigravity",
             "rateLimitResetsUnsupportedAntigravity_other": "{{count}} reinicios disponibles · canjéalos en Antigravity",
-            "resetClaudeLimitTitle": "¿Reiniciar el límite de Claude?",
-            "claudeUseSingleKindTooltip": "Usa 1 de {{count}} {{kind}}",
-            "claudeResetKindSessionTitle": "Reinicio de 5 horas",
-            "claudeResetKindWeeklyTitle": "Reinicio semanal",
-            "claudeResetKindFableTitle": "Reinicio de Fable",
-            "claudeResetKindFullTitle": "Reinicio completo",
-            "claudeResetKindSession_one": "reinicio de 5 horas",
-            "claudeResetKindSession_other": "reinicios de 5 horas",
-            "claudeResetKindWeekly_one": "reinicio semanal",
-            "claudeResetKindWeekly_other": "reinicios semanales",
-            "claudeResetKindFable_one": "reinicio de Fable",
-            "claudeResetKindFable_other": "reinicios de Fable",
-            "claudeResetKindFull_one": "reinicio completo",
-            "claudeResetKindFull_other": "reinicios completos",
-            "claudeResetEffectSession": "repone su límite de 5 horas ahora",
-            "claudeResetEffectWeekly": "repone su límite semanal ahora",
-            "claudeResetEffectFable": "devuelve lo que usó Fable a su límite semanal",
-            "claudeResetEffectFull": "repone sus límites de 5 horas y semanal ahora",
-            "claudeResetOptionLeft": "Restantes: {{count}}",
-            "claudeResetOptionLeftUntil": "Restantes: {{count}} · usar antes del {{date}}",
-            "claudeConfirmHostReset": "Esto usa un {{kind}} para {{account}} en {{host}} y {{effect}}.",
-            "claudeConfirmHostResetCount": "Esto usa 1 de {{count}} {{kind}} para {{account}} en {{host}} y {{effect}}.",
-            "claudeConfirmAccountReset": "Esto usa un {{kind}} para {{account}} y {{effect}}.",
-            "claudeConfirmAccountResetCount": "Esto usa 1 de {{count}} {{kind}} para {{account}} y {{effect}}.",
-            "claudeConfirmActiveReset": "Esto usa un {{kind}} para la cuenta activa y {{effect}}.",
-            "claudeConfirmActiveResetCount": "Esto usa 1 de {{count}} {{kind}} para la cuenta activa y {{effect}}.",
             "copilotUsageMenu": "Uso de Copilot",
             "resetMinuteSuffix": "m",
             "resetHourSuffix": "h",
             "resetDaySuffix": "d",
-            "claudeRetryResetTooltip": "El reinicio no se completó. Al reintentar no se gastará un segundo reinicio",
-            "claudeUseMultiKindTooltip_one": "Usa 1 de {{count}} reinicio",
-            "claudeUseMultiKindTooltip_other": "Usa 1 de {{count}} reinicios",
-            "claudeLimitResetsAvailable_one": "{{count}} reinicio disponible",
-            "claudeLimitResetsAvailable_other": "{{count}} reinicios disponibles",
             "useResetTooltip_many": "Usa 1 de {{count}} reinicios",
             "rateLimitResetsUnsupportedAntigravity_many": "{{count}} reinicios disponibles · canjéalos en Antigravity",
-            "claudeResetKindSession_many": "reinicios de 5 horas",
-            "claudeResetKindWeekly_many": "reinicios semanales",
-            "claudeResetKindFable_many": "reinicios de Fable",
-            "claudeResetKindFull_many": "reinicios completos",
-            "claudeUseMultiKindTooltip_many": "Usa 1 de {{count}} reinicios",
-            "claudeLimitResetsAvailable_many": "{{count}} reinicios disponibles",
             "mistralVibeUsageMenu": "Uso de Mistral Vibe"
           },
           "StatusBarUsageEmptyCta": {
@@ -22797,6 +22761,7 @@
         "uploadTooLarge": "{{name}} es demasiado grande (máx. {{limit}})",
         "uploadMissing": "No se encuentra {{name}}",
         "uploadUnreadable": "No se puede leer {{name}}",
+        "uploadWslOffline": "No se puede adjuntar {{name}}: Orca ya no abre su proyecto en {{distro}} desde Windows. Copia primero el archivo a una carpeta de Windows.",
         "uploadOldHost": "{{host}} no puede recibir archivos. Actualiza Orca en ese host.",
         "uploadMoreNotAttached": "{{count}} archivos más no se adjuntaron",
         "mcpSkillConnecting": "Conectando… sus habilidades aparecerán cuando esté listo.",
@@ -23166,6 +23131,7 @@
         "unresolved": "No se pudo resolver {{value0}} en este espacio de trabajo",
         "folderUnavailable": "Este equipo no puede abrir la carpeta {{value0}}",
         "orcaBrowserFailed": "No se pudo abrir {{value0}} en el navegador de Orca",
+        "movedProjectFile": "No se puede abrir {{file}} aquí: {{project}} se movió a {{distro}}. Abre el archivo desde el proyecto allí.",
         "movedProjectUnavailable": "{{project}} se movió a {{distro}}, pero Orca no lo encuentra allí."
       },
       "contextUsage": {
@@ -28654,6 +28620,9 @@
     "workspaceChangeNotSaved": "No se pudo guardar el cambio. Inténtalo de nuevo."
   },
   "rendererRecovery": {
+    "restart": "Reiniciar Orca",
+    "restartDetail": "Si el problema persiste, reinicia Orca. Se cerrarán todas las ventanas de Orca.",
+    "restartFailed": "No se pudo reiniciar Orca. Inténtalo de nuevo o sal de Orca y vuelve a abrirlo.",
     "reload": "Recargar",
     "copyCommands": "Copiar comandos",
     "quit": "Salir",
@@ -28793,7 +28762,7 @@
   },
   "terminal": {
     "codexRestart": {
-      "sharedWindowsHistory": "Orca no puede reiniciar Codex de forma segura con el historial compartido en Windows. Vuelve a elegir «Reiniciar» o abre un nuevo panel de Codex con la cuenta seleccionada.",
+      "sharedWindowsHistory": "Orca no puede reiniciar Codex de forma segura con la cuenta seleccionada. Vuelve a elegir «Reiniciar» o abre un nuevo panel de Codex.",
       "title": "Cuenta de Codex cambiada",
       "keepOld": "Mantener anterior",
       "cancel": "Cancelar",
@@ -36453,6 +36422,10 @@
       "activity": "Ver actividad",
       "loadFailed": "No se pudieron cargar las decisiones pendientes."
     },
+    "offlineSkills": {
+      "inWsl": "No se cargaron habilidades de proyectos WSL sin conexión: {{projects}}. Para usarlas, copia sus carpetas de habilidades en las skills propias de {{bot}} en su configuración.",
+      "onDrive": "No se cargaron habilidades de proyectos sin conexión en una unidad de Windows: {{projects}}. Consulta cada proyecto en la barra lateral para ver cómo abrirlo y luego inicia un chat nuevo."
+    },
     "chatAgentSwitch": {
       "thisChatOnly": "Solo este chat",
       "defaultStays": "El agente predeterminado de {{name}} sigue siendo {{agent}}. Cámbialo en el Home Chat para modificarlo."
@@ -37360,6 +37333,9 @@
     "orcaAccountCertificateFailed": "Orca no pudo verificar el certificado del servidor de inicio de sesión ({{code}}). Revisa la configuración de red o del proxy.",
     "orcaAccountOrgPolicyInvalid": "Este dispositivo tiene una política de organización no válida ({{error}}). Ponte en contacto con tu administrador de TI.",
     "orcaAccountOrgNotApproved": "Este dispositivo está administrado por tu organización. Inicia sesión con una cuenta que pertenezca a una organización aprobada.",
+    "claudeLoginAlreadyUsed": "Has iniciado sesión como {{login}}, que ya usa otra cuenta de Claude. Vuelve a iniciar sesión como {{account}}.",
+    "claudeLoginMismatch": "Has iniciado sesión como {{login}}, no como {{account}}. Vuelve a iniciar sesión como {{account}} o añádela como una cuenta nueva.",
+    "claudeAccountAlreadyAdded": "Esta cuenta de Claude ya está añadida.",
     "gitAmInProgress": "Finaliza o cancela el git am en curso antes de hacer commit.",
     "noMergeInProgress": "No hay ninguna fusión en curso.",
     "rebaseStateChanged": "El estado del rebase cambió durante la comprobación.",
@@ -37388,7 +37364,17 @@
     "googleReadinessUnreachable": "No se pudo conectar con Google.",
     "claudeUnrenderableContent": "Claude envió contenido que Orca aún no puede mostrar",
     "commandNotStarted": "El comando aún no se ha iniciado.",
-    "piDialogTooLarge": "Pi solicitó un cuadro de diálogo demasiado grande o que superó el límite de cuadros de diálogo abiertos, por lo que Orca lo canceló."
+    "piDialogTooLarge": "Pi solicitó un cuadro de diálogo demasiado grande o que superó el límite de cuadros de diálogo abiertos, por lo que Orca lo canceló.",
+    "workspacePortInvalidTarget": "Proceso o puerto no válido.",
+    "workspacePortCannotStopSelf": "Orca no puede detener su propio proceso.",
+    "workspacePortOwnershipTimeout": "Se agotó el tiempo de verificación de la propiedad del puerto. Vuelve a analizar e inténtalo de nuevo.",
+    "workspacePortNotListening": "El puerto ya no está escuchando.",
+    "workspacePortLocalOwnedOnly": "Aquí solo se pueden detener procesos locales propios del espacio de trabajo.",
+    "workspacePortOwnershipChanged": "Cambió la propiedad del espacio de trabajo. Vuelve a analizar antes de detener el proceso.",
+    "workspacePortStopFailed": "No se pudo detener el proceso.",
+    "workspacePortHostMismatch": "Este puerto se encontró en un host distinto al que ejecuta el espacio de trabajo. Vuelve a analizar primero.",
+    "workspacePortSshStopUnsupported": "Todavía no se admite detener procesos en un host SSH.",
+    "workspacePortNotOnServer": "Este espacio de trabajo no se ejecuta en este servidor."
   },
   "ports": {
     "relayedForwards": {
