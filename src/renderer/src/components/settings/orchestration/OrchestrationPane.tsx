@@ -26,7 +26,7 @@ import { useTranslate } from '@/i18n/use-translate'
 import type { GlobalSettings } from '../../../../../shared/settings/global-settings-types'
 import { isPairedWebClientWindow } from '@/app-shell/chrome/desktop-window-chrome'
 import { OrchestrationHostWorkerSettings } from './OrchestrationHostWorkerSettings'
-import type { SettingsHostScope } from '../host-scope/settings-host-scope'
+import type { SettingsHostScope } from '@/runtime/hosts/selection/settings-host-scope'
 import { SettingsGroup } from '../section-layout/SettingsGroup'
 
 const EXAMPLE_ICONS = {

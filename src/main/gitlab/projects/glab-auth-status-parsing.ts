@@ -9,9 +9,9 @@ export function parseGlabAuthStatusHostHeader(line: string): string | undefined 
     : undefined
 }
 
-export type GlabHostWebLocation = { origin?: string; subfolder?: string }
+export type GlabHostWebLocation = { origin?: string; subfolder?: string; sshHost?: string }
 
-/** Maps each host block in the output to where its web UI is served. */
+/** Maps each host block in the output to where its web UI and SSH remotes are served. */
 export function parseGlabHostWebLocations(output: string): Map<string, GlabHostWebLocation> {
   const locations = new Map<string, GlabHostWebLocation>()
   let host: string | undefined
@@ -43,6 +43,21 @@ export function parseGlabHostWebLocations(output: string): Map<string, GlabHostW
     if (subfolder) {
       location.subfolder = subfolder
     }
+    // CI_SERVER_SHELL_SSH_PORT appends the SSH port, which remote hosts omit.
+    const sshHost = detail.match(/^(?:\u2713[\t ]+)?SSH Host:[\t ]+(\S+?)(?::\d+)?$/)?.[1]
+    if (sshHost) {
+      location.sshHost = sshHost.toLowerCase()
+    }
   }
   return locations
+}
+
+export function parseGlabAuthenticatedHosts(output: string): string[] {
+  const hosts = new Set<string>()
+  for (const match of stripAnsiEscapeSequences(output).matchAll(
+    /^[\t ]*(?:\u2713[\t ]+)?Logged in to ([a-zA-Z0-9.-]+(?::\d+)?)[\t ]+as[\t ]+[^\s(]+/gim
+  )) {
+    hosts.add(match[1].toLowerCase())
+  }
+  return Array.from(hosts)
 }

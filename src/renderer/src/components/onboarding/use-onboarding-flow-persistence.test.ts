@@ -2,7 +2,7 @@
 import { beforeEach, expect, it, vi } from 'vitest'
 import { createWebOnboardingApi } from '@/web/preload-api/app/web-onboarding-api'
 import { getDefaultOnboardingState } from '../../../../shared/onboarding/onboarding-defaults'
-import { markOnboardingProjectAdded } from './onboarding-project-checklist'
+import { markOnboardingProjectAdded } from '@/store/onboarding/onboarding-project-checklist'
 import { showOnboardingFromRenderer } from './show-onboarding-event'
 import { persistStep } from './use-onboarding-flow-persistence'
 

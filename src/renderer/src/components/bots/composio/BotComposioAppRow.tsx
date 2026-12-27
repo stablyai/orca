@@ -2,7 +2,7 @@
 // sign-in and anyone who can ask the bot can use the app, so the row has no people of its own.
 import React from 'react'
 import { toast } from 'sonner'
-import { useConfirmationDialog } from '@/components/dismiss/confirmation/confirmation-dialog-context'
+import { useConfirmationDialog } from '@/lib/confirmation/confirmation-dialog-context'
 import { useTranslate } from '@/i18n/use-translate'
 import type { Bot } from '../../../../../shared/bot-types'
 import type { ComposioConnection } from '../../../../../shared/composio/composio-apps'

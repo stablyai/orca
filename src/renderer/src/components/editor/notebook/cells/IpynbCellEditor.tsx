@@ -12,13 +12,13 @@ import { cn } from '@/lib/class-names'
 import { useEditorAutoFocusOwnerRef } from '../../commands/editor-command-owner-context'
 import { installMonacoEditorFindShortcut } from '../../commands/editor-shortcuts'
 import { syncContentUpdate } from '../../model-lifetime/buffer-text/monaco-content-sync'
-import { getModelText } from '../../model-lifetime/buffer-text/monaco-model-file-text'
+import { getModelText } from '@/lib/editor/monaco/monaco-model-file-text'
 import {
   IPYNB_CODE_CELL_PREVIEW_MAX_LINES,
   getIpynbCodeCellPreviewLines
 } from './ipynb-code-cell-lines'
 import { installIpynbSelectionScroll } from './ipynb-selection-scroll'
-import type { IpynbCell } from '../document/ipynb-parse'
+import type { IpynbCell } from '@/lib/editor/notebook/ipynb-parse'
 import type { IpynbEditingCell } from '../document/useIpynbEditingCell'
 import { MarkdownPreviewBody } from '../../markdown-preview/render-tree/MarkdownPreviewBody'
 import { IPYNB_MARKDOWN_CELL_COMPONENTS, IpynbCellAttachments } from './IpynbMarkdownImage'

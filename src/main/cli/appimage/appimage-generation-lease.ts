@@ -17,6 +17,7 @@ import {
   isAppImageCacheKey
 } from '../../../shared/desktop-distribution/appimage/appimage-cache-identity'
 import { hasErrorCode, isFileMissing } from '../../../shared/errors/errno-code'
+import { ORCA_APPIMAGE_GENERATION_ROOT_ENV } from './appimage-running-generation'
 
 const LEASE_DIRECTORY_NAME = 'leases'
 const LEASE_SUFFIX = '.json'
@@ -76,11 +77,16 @@ if (process.platform === 'linux') {
 
 /** The JIT daemon's own file is outside the copy whose resources it uses, so it names that copy's Node. */
 function ownExecPath(): string {
+  // A daemon outside the copy still starts its terminal hosts from it.
+  const boundRoot = process.env[ORCA_APPIMAGE_GENERATION_ROOT_ENV]
+  if (boundRoot) {
+    return join(boundRoot, 'orca-ide')
+  }
   const resourcesPath = isBunStandaloneRuntime() ? process.env[ORCA_APP_RESOURCES_PATH_ENV] : null
   return resourcesPath ? join(resourcesPath, ...APPIMAGE_NODE_RUNTIME_SEGMENTS) : process.execPath
 }
 
-/** Records a lease for this process when it runs from an extracted generation; Linux only. */
+/** Records a lease for this process when it runs from, or is bound to, an extracted generation; Linux only. */
 export async function leaseAppImageGenerationForCurrentProcess(
   options: {
     execPath?: string

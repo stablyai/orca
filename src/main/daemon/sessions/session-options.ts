@@ -11,6 +11,8 @@ export type SessionOptions = {
   incarnationId?: string
   /** Pre-populated VT checkpoint and output sequence for live daemon handover hydration. */
   handoverOutput?: OutputPlaneHandoverHydration
+  /** The shell outlived another daemon, so it may have sent OSC 133 marks this session never saw. */
+  shellMarkHistoryUnknown?: true
   cols: number
   rows: number
   terminalHandle?: string

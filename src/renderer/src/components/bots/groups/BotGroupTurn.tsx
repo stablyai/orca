@@ -9,7 +9,7 @@ import { Button } from '@/components/ui/button'
 import { NativeChatWorkingStatus } from '../../native-chat/conversation/turns/NativeChatWorkingStatus'
 import type { NativeChatTranscriptRowContext } from '../../native-chat/messages/rows/NativeChatTranscriptRow'
 import { NativeChatTranscriptRowStack } from '../../native-chat/viewport/virtualization/NativeChatTranscriptItems'
-import { desktopStructuredTranscript } from '../../native-chat/conversation/projection/structured-agent-session-message-projection'
+import { desktopStructuredTranscript } from '@/runtime/native-chat/session-read/structured-agent-session-message-projection'
 import { createBotGroupTurnSlots } from './bot-group-turn-slots'
 import { buildNativeChatTranscriptSlots } from '../../native-chat/conversation/slots/native-chat-transcript-slots'
 import { useNativeChatSubagentView } from '../../native-chat/subagents/use-native-chat-subagent-scope'
@@ -19,7 +19,7 @@ import {
   openNativeChatSubagent,
   useNativeChatOpenSubagent,
   type NativeChatSubagentView
-} from '../../native-chat/subagents/native-chat-open-subagent'
+} from '@/lib/agent-session/navigation/native-chat-open-subagent'
 import { useBotAvatarLook } from '../avatars/bot-avatar-image'
 import { botFallback } from '../../../../../shared/bots/avatars/bot-avatar-fallback'
 import {
@@ -49,6 +49,8 @@ import type { BotGroupRoomLinks } from './use-bot-group-room-links'
 import { type BotGroupTranscriptRows, useBotGroupTranscriptRows } from './bot-group-transcript-rows'
 import { botCodedText } from '../../../../../shared/bots/core/bot-failure-copy'
 import { isQuietBotGroupWake } from '../../../../../shared/bots/groups/bot-group-quiet-wake'
+import { botGroupNoReplyLabel } from './bot-group-no-reply-label'
+import { NativeChatHarnessSwitchedRow } from '../../native-chat/messages/notices/NativeChatHarnessSwitchedRow'
 import { BotGroupLimitLine } from './BotGroupLimitLine'
 import { BotGroupPeerRequestLine } from './BotGroupPeerRequestLine'
 const noItems: never[] = []
@@ -140,7 +142,7 @@ const BotGroupTurnContent = memo(function BotGroupTurnContent({
     () => ({ botId: turn.botId, botName: turn.botName }),
     [turn.botId, turn.botName]
   )
-  const { items, expanded, toggleExpanded } = useBotGroupTurnRows({
+  const { items, agentSwitch, expanded, toggleExpanded } = useBotGroupTurnRows({
     hostId,
     groupId,
     threadId,
@@ -319,16 +321,9 @@ const BotGroupTurnContent = memo(function BotGroupTurnContent({
     (!settledLifecycle || turn.continuedBy !== undefined) && !rejection && messages.length === 0
       ? botGroupSavedTurnNoReplyKind(turn)
       : null
-  const noReplyLabel =
-    noReplyKind === 'stopped'
-      ? t('components.native-chat.subagents.stoppedBeforeReply', 'Stopped before replying')
-      : noReplyKind === 'no-reply'
-        ? t('components.native-chat.subagents.noReply', 'Ended without a reply')
-        : noReplyKind === 'continued'
-          ? t('bots.groups.continuedInNextMessage', 'Continued with your next message')
-          : null
+  const noReplyLabel = botGroupNoReplyLabel(noReplyKind, t)
   if (quiet) {
-    return null
+    return agentSwitch && <NativeChatHarnessSwitchedRow look={agentSwitch} />
   }
   if (openerKeepsTurn && (!working || workingElsewhere)) {
     return line ? <BotGroupPeerRequestLine message={line} /> : null
@@ -341,6 +336,7 @@ const BotGroupTurnContent = memo(function BotGroupTurnContent({
       isVisible={isVisible}
     >
       {line ? <BotGroupPeerRequestLine message={line} /> : null}
+      {agentSwitch ? <NativeChatHarnessSwitchedRow look={agentSwitch} /> : null}
       <NativeChatLinkProviders links={{ onLinkClick, openFile }}>
         <section
           data-group-turn={turn.operationId}

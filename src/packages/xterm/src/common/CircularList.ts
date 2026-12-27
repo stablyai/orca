@@ -14,6 +14,8 @@ export interface IInsertEvent {
 export interface IDeleteEvent {
   index: number;
   amount: number;
+  // Orca: set when a reflow merged the rows into the row above instead of discarding them.
+  reflow?: boolean;
 }
 
 export interface ICircularList<T> {

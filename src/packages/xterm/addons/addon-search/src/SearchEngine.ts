@@ -37,6 +37,13 @@ const enum Constants {
   NON_WORD_CHARACTERS = ' ~!@#$%^&*()+`-=[]{}|\\;:"\',./<>?'
 }
 
+// Orca: İ (U+0130) is the one character whose toLowerCase() is longer (i + U+0307), which moved
+// every match after it off the buffer columns. Folding it to i keeps the lowercase line as long.
+function toLowerCaseSameLength(text: string): string {
+  const lower = text.toLowerCase();
+  return lower.length === text.length ? lower : text.replace(/\u0130/g, 'i').toLowerCase();
+}
+
 /**
  * Core search engine that handles finding text within terminal content.
  * This class is responsible for the actual search algorithms and position calculations.
@@ -187,7 +194,8 @@ export class SearchEngine {
     const prevSelectedPos = this._terminal.getSelectionPosition();
     this._terminal.clearSelection();
 
-    let startRow = this._terminal.buffer.active.baseY + this._terminal.rows - 1;
+    const lastRow = this._terminal.buffer.active.baseY + this._terminal.rows - 1;
+    let startRow = lastRow;
     const startCol = this._terminal.cols;
     const isReverseSearch = true;
 
@@ -225,9 +233,13 @@ export class SearchEngine {
         }
       }
     }
-    // If we hit the top and didn't search from the very bottom wrap back down
-    if (!result && startRow !== (this._terminal.buffer.active.baseY + this._terminal.rows - 1)) {
-      for (let y = (this._terminal.buffer.active.baseY + this._terminal.rows - 1); y >= startRow; y--) {
+    if (!result && prevSelectedPos) {
+      // Orca: wrap through the selection's whole line. Reverse search reads it only at its first row.
+      while (startRow > 0 && this._terminal.buffer.active.getLine(startRow)?.isWrapped) {
+        startRow--;
+      }
+      searchPosition.startCol = startCol;
+      for (let y = lastRow; y >= startRow; y--) {
         searchPosition.startRow = y;
         result = this._findInLine(term, searchPosition, searchOptions, isReverseSearch);
         if (result) {
@@ -321,8 +333,8 @@ export class SearchEngine {
     let searchTerm = term;
     let searchStringLine = stringLine;
     if (!searchOptions.regex) {
-      searchTerm = searchOptions.caseSensitive ? term : term.toLowerCase();
-      searchStringLine = searchOptions.caseSensitive ? stringLine : stringLine.toLowerCase();
+      searchTerm = searchOptions.caseSensitive ? term : toLowerCaseSameLength(term);
+      searchStringLine = searchOptions.caseSensitive ? stringLine : toLowerCaseSameLength(stringLine);
     }
 
     let resultIndex = -1;
@@ -379,13 +391,14 @@ export class SearchEngine {
         startRowOffset++;
       }
       let endRowOffset = startRowOffset;
-      while (endRowOffset < offsets.length - 1 && resultIndex + term.length >= offsets[endRowOffset + 1]) {
+      // Orca: a match ending exactly at a wrap ends before any padding.
+      while (endRowOffset < offsets.length - 1 && resultIndex + term.length > offsets[endRowOffset + 1]) {
         endRowOffset++;
       }
       const startColOffset = resultIndex - offsets[startRowOffset];
       const endColOffset = resultIndex + term.length - offsets[endRowOffset];
       const startColIndex = this._stringLengthToBufferSize(row + startRowOffset, startColOffset);
-      const endColIndex = this._stringLengthToBufferSize(row + endRowOffset, endColOffset);
+      const endColIndex = this._stringLengthToBufferSize(row + endRowOffset, endColOffset, true);
       const size = endColIndex - startColIndex + this._terminal.cols * (endRowOffset - startRowOffset);
 
       return {
@@ -397,7 +410,7 @@ export class SearchEngine {
     }
   }
 
-  private _stringLengthToBufferSize(row: number, offset: number): number {
+  private _stringLengthToBufferSize(row: number, offset: number, roundUp: boolean = false): number {
     const line = this._terminal.buffer.active.getLine(row);
     if (!line) {
       return 0;
@@ -410,6 +423,10 @@ export class SearchEngine {
       // Adjust the searchIndex to normalize emoji into single chars
       const char = cell.getChars();
       if (char.length > 1) {
+        // Orca: a match covers whole cells; an empty one (e before a combining accent) ends the scan.
+        if (offset - i < char.length) {
+          return roundUp ? i + Math.max(cell.getWidth(), 1) : i;
+        }
         offset -= char.length - 1;
       }
       // Adjust the searchIndex for empty characters following wide unicode
@@ -447,6 +464,7 @@ export class SearchEngine {
         }
       }
     }
-    return offset;
+    // Orca: resuming in wrap padding must not skip text on the next row.
+    return Math.min(offset, lineOffsets[rowsBack + 1] ?? offset);
   }
 }

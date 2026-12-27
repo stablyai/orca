@@ -5,14 +5,14 @@ import { getLegacyOpenCodeEnvKeysToDelete } from '../../../opencode/status-hooks
 import { LEGACY_TERMINAL_SHIM_REMOTE_ENV_KEYS } from '../../../pty/shell-startup/legacy-terminal-shim-dir'
 import { FIGTERM_SESSION_ENV_KEYS } from '../../../pty/shell-startup/figterm-session-env'
 import { PI_PROCESS_OWNER_ENV_KEYS } from '../../../pty/shell-startup/pi-process-owner-env'
-import { CODEX_HOME_ENV_KEYS } from '../host-env/codex-home'
+import { CODEX_HOME_ENV_KEYS } from '../../../pty/host-env/codex-home'
 import {
   mergePtyEnvDeletions,
   removeCodexHomeDeletionRequests,
   getInheritedAgentHookEnvKeysToDelete,
   getInheritedAgentSessionStampEnvKeysToDelete
-} from '../host-env/pi-agent'
-import { deleteRequestedEnvKeys } from '../host-env/path'
+} from '../../../pty/host-env/pi-agent'
+import { deleteRequestedEnvKeys } from '../../../pty/host-env/path'
 import {
   canonicalAgentSessionStampEnvKey,
   stripInheritedAgentSessionEnv

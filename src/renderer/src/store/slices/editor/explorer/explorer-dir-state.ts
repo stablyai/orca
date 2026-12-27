@@ -1,5 +1,5 @@
 import { isPathInsideOrEqual } from '../../../../../../shared/file-access/cross-platform-path'
-import type { TreeNode } from '@/components/right-sidebar/file-explorer/tree/file-explorer-types'
+import type { TreeNode } from '@/lib/files/explorer/file-explorer-types'
 import type { AppStoreGet, AppStoreSet } from '../../../types'
 
 export type PendingExplorerReveal = {

@@ -255,6 +255,7 @@ export function createAccountSwitchController(
               hostId: store.hostId,
               cuts: candidates,
               isCurrent,
+              hasRoom: (c) => isMovedBySwitch(c.id, c.cut),
               commitAtCut,
               stop
             })
@@ -272,13 +273,13 @@ export function createAccountSwitchController(
             (!!moved || attributionCurrent(cut.id))
           const wroteReasons =
             result && 'reasons' in result && active()
-              ? await notes.writeResult(result, adapter.label, canNote)
+              ? await notes.writeResult(result, adapter, canNote)
               : true
           if (moved) {
             skipped.delete(provider)
             record(candidates, report, moved)
             if (active()) {
-              await notes.writeResult(moved, adapter.label, canNote)
+              await notes.writeResult(moved, adapter, canNote)
             }
           } else {
             if (wroteReasons && adapter.idle() && (failed || adapter.after() === currentAfter)) {

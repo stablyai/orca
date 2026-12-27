@@ -3,7 +3,7 @@ import { useNativeChatViewGuard } from '../pane/ownership/native-chat-view-memor
 import { useNow } from '@/lib/window-activity/use-now'
 import { toast } from 'sonner'
 import { botTarget } from '@/lib/bot-hosts'
-import { useBotForChat } from '@/components/bots/workspaces/bot-workspace'
+import { useBotForChat } from '@/lib/bots/workspaces/bot-workspace'
 import { useBotActivity, useBotActivityRead } from '@/components/bots/work/use-bot-activity'
 import { botErrorMessage } from '@/components/bots/core/bot-presentation'
 import { botAutomationWhen } from '@/components/bots/automations/bot-automation-when'
@@ -23,7 +23,7 @@ import {
   type WaitRowState
 } from '../../../../../shared/automations/automation-chat-row'
 import { useNativeChatDisclosure } from '../messages/disclosure/native-chat-disclosure-store'
-import { useNativeChatVisualOwner } from '../media/visuals/native-chat-visual-owner'
+import { useNativeChatVisualOwner } from '@/lib/agent-session/tab-identity/native-chat-visual-owner'
 import { useAutomationRunWording } from './automation-run-wording'
 import { RUN_LINK_BUTTON } from './automation-run-link-button'
 import { NativeChatAutomationRowFrame, ROW_HEADING, ROW_NOTE } from './NativeChatAutomationRowFrame'

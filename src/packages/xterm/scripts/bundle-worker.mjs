@@ -2,7 +2,7 @@ import { join, resolve } from 'node:path'
 import { parentPort, workerData } from 'node:worker_threads'
 import webpack from 'webpack'
 
-const { stage, bundle } = workerData
+const { stage, bundle, define } = workerData
 const context = resolve(stage, bundle.context)
 
 // Mirrors upstream's webpack configs. Module numbers in the bundle hash the loader's path, so a
@@ -16,13 +16,16 @@ const config = {
     rules: [{ test: /\.js$/, use: ['source-map-loader'], enforce: 'pre', exclude: /node_modules/ }]
   },
   resolveLoader: { modules: [join(stage, 'node_modules')] },
+  externals: bundle.webpack?.externals,
   resolve: {
+    fallback: bundle.webpack?.fallback,
     modules: ['./node_modules'],
     extensions: ['.js'],
     alias: Object.fromEntries(
       (bundle.aliases ?? []).map((name) => [name, join(stage, 'out', name)])
     )
   },
+  plugins: [new webpack.DefinePlugin(define)],
   output: {
     path: resolve(stage, bundle.output, '..'),
     filename: `${bundle.output.split('/').at(-1)}.js`,
