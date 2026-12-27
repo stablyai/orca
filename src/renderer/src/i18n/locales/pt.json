@@ -37213,6 +37213,7 @@
       "recordsUnreadable": "O Orca não conseguiu ler os registros de worktrees deste repositório, então não consegue mover nada.",
       "text_one": "Um espaço de trabalho deste projeto está dentro de {{distro}}, onde o Git para Windows não consegue usá-lo. O Orca pode recriá-lo na sua unidade do Windows e mudar este projeto para o Git para Windows. A pasta antiga continua no disco; o Orca não exclui nada nela.",
       "text_other": "{{count}} espaços de trabalho deste projeto estão dentro de {{distro}}, onde o Git para Windows não consegue usá-los. O Orca pode recriá-los na sua unidade do Windows e mudar este projeto para o Git para Windows. As pastas antigas continuam no disco; o Orca não exclui nada nelas.",
+      "text_many": "{{count}} espaços de trabalho deste projeto estão dentro de {{distro}}, onde o Git para Windows não consegue usá-los. O Orca pode recriá-los na sua unidade do Windows e mudar este projeto para o Git para Windows. As pastas antigas continuam no disco; o Orca não exclui nada nelas.",
       "notYet": "Ainda não dá para mover:",
       "gitTooOld": "Este projeto tem espaços de trabalho dentro da distro WSL. Para movê-los para a sua unidade do Windows, o Orca precisa do Git para Windows 2.33 ou posterior, e este computador tem a versão {{version}}. Atualize o Git para Windows e verifique novamente."
     },
@@ -37237,8 +37238,10 @@
       "restarting": "Reiniciando…",
       "title_one": "Mover um espaço de trabalho para o Windows?",
       "title_other": "Mover {{count}} espaços de trabalho para o Windows?",
+      "title_many": "Mover {{count}} espaços de trabalho para o Windows?",
       "closedChats_one": "Um chat fechado continua no histórico, mas talvez você não consiga continuá-lo na nova pasta: {{names}}",
-      "closedChats_other": "{{count}} chats fechados continuam no histórico, mas talvez você não consiga continuá-los na nova pasta: {{names}}"
+      "closedChats_other": "{{count}} chats fechados continuam no histórico, mas talvez você não consiga continuá-los na nova pasta: {{names}}",
+      "closedChats_many": "{{count}} chats fechados continuam no histórico, mas talvez você não consiga continuá-los na nova pasta: {{names}}"
     },
     "notice": {
       "copied": "Caminho copiado",
@@ -37251,7 +37254,8 @@
       "copyOldPath": "Copiar caminho antigo",
       "dismiss": "Descartar",
       "moved_one": "Um espaço de trabalho agora está na sua unidade do Windows, e este projeto usa o Git para Windows.",
-      "moved_other": "{{count}} espaços de trabalho agora estão na sua unidade do Windows, e este projeto usa o Git para Windows."
+      "moved_other": "{{count}} espaços de trabalho agora estão na sua unidade do Windows, e este projeto usa o Git para Windows.",
+      "moved_many": "{{count}} espaços de trabalho agora estão na sua unidade do Windows, e este projeto usa o Git para Windows."
     },
     "blocker": {
       "uncommittedChanges": "Tem alterações sem commit. Faça commit ou stash delas primeiro.",
