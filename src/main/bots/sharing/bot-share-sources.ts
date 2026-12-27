@@ -2,7 +2,7 @@
 // and the ones that never go out.
 import { readdir, readFile, realpath } from 'node:fs/promises'
 import { basename, relative, sep } from 'node:path'
-import { isConnectorTrigger } from '../../../shared/automation-event-triggers'
+import { isConnectorTrigger, isLocalChatTrigger } from '../../../shared/automation-event-triggers'
 import { isGoogleTrigger } from '../../../shared/automation-google-triggers'
 import type { Automation } from '../../../shared/automations/automation-definition'
 import {
@@ -118,7 +118,13 @@ function readAutomations(
       })
       continue
     }
+    if (automation.on.every(isLocalChatTrigger)) {
+      leftOut.push({ kind: 'automation', name: automation.name, why: 'event' })
+    }
     for (const trigger of automation.on) {
+      if (isLocalChatTrigger(trigger)) {
+        continue
+      }
       if (!isConnectorTrigger(trigger) && !isGoogleTrigger(trigger)) {
         leftOut.push({ kind: 'automation', name: automation.name, why: 'webhook' })
         continue

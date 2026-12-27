@@ -21,7 +21,6 @@ export const mobileNativeChatNoticeStylesSheet = themedStyleSheet((colors) => ({
   },
   planTitle: {
     color: colors.textPrimary,
-    fontSize: typography.bodySize,
     fontWeight: '600'
   }
 }))
