@@ -4,7 +4,7 @@ import { workspaceOwnerKeys } from '@/lib/workspace/ownership/worktree-runtime-o
 import { parseExecutionHostId } from '#shared/execution-host/execution-host'
 import { getNativeChatStagedFilePaths } from '@/store/native-chat/drafts/native-chat-draft-attachment-staging'
 import { stagedInputPaths } from '@/store/native-chat/drafts/native-chat-staged-upload-queue'
-import { uploadLaunchPromptFiles } from './launch-prompt-attachments'
+import { launchPromptText, uploadLaunchPromptFiles } from './launch-prompt-attachments'
 import { formatNativeChatFileReference } from '../../../../shared/native-chat/input/composer/agent-image-paste'
 import { useTranslate } from '@/i18n/use-translate'
 import { runtimeEnvironmentIdOrLocalUnlessTwin } from '@/lib/workspace/ownership/worktree-runtime-owner'
@@ -101,11 +101,11 @@ export function AgentLaunchPromptComposer({
               .map(({ name, path }) => `${name}: ${formatNativeChatFileReference(path)}`)
               .join('\n')}`
           : text
-        const launch = ({ text }: { text: string }) => {
-          const result = onLaunch(text)
+        const input = { text: prompt, attachments }
+        const launch = (prepared: typeof input) => {
+          const result = onLaunch(launchPromptText(prepared))
           return result instanceof Promise ? result : result !== false
         }
-        const input = { text: prompt, attachments }
         if (!remote) {
           return launch(input)
         }
@@ -132,6 +132,7 @@ export function AgentLaunchPromptComposer({
       optionSnapshot: [],
       // A launch carries text: an attached image goes by its path, as for agents without image input.
       acceptsImages: false,
+      preserveImageReferences: true,
       ...(worktreeId ? { worktreeId } : {}),
       onError: reportComposerError,
       runtime: runtimeEnvironmentId ? 'remote' : 'local',
