@@ -173,7 +173,7 @@ describe('backend runtime-control lane over paired MessagePorts', () => {
     const arrivalOrder: string[] = []
     const mainWin = registerFullWindow(31, MAIN_WINDOW_KEY)
 
-    pair.coreIpc.registrar.handle('stats:summary', () => {
+    pair.coreIpc.registrar.handle('automations:snapshotWorkspaceName', () => {
       return new Promise<string>((resolve) => {
         releases.push(() => resolve('done'))
       })
@@ -203,7 +203,7 @@ describe('backend runtime-control lane over paired MessagePorts', () => {
 
     try {
       const heldOrdinary = Array.from({ length: 256 }, () =>
-        mocks.ipcHandles.get('stats:summary')!(mainWin.event)
+        mocks.ipcHandles.get('automations:snapshotWorkspaceName')!(mainWin.event)
       )
       await vi.waitFor(() => expect(releases).toHaveLength(256))
 
