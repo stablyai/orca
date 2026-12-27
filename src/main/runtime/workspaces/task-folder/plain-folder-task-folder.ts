@@ -7,6 +7,7 @@ import type {
 } from '../../../../shared/project/task-folder/task-folder-types'
 import { englishTranslate } from '../../../../shared/i18n/english-translate'
 import { getRuntimeDesktopSurface } from '../../construction/runtime-desktop-surface'
+import { recordedWorktreePath } from '../../../git/worktrees/catalog/worktree-list-from-records'
 import { copyCompanionIncludedFiles } from './task-folder-include-copy'
 import { addTaskFolderGitMember, runTaskFolderGit } from './task-folder-git'
 import type {
@@ -72,7 +73,7 @@ async function rollbackMaterialized(
           'remove',
           '--force',
           '--',
-          item.checkoutPath
+          await recordedWorktreePath(item.sourcePath, item.checkoutPath)
         ])
         if (item.createdBranch && !item.createdBranch.startsWith('-')) {
           await runTaskFolderGit(item.sourcePath, ['branch', '-D', '--', item.createdBranch]).catch(
