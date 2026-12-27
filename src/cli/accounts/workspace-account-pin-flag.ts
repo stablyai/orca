@@ -15,7 +15,6 @@ import {
   getWorktreeExecutionHostId,
   parseExecutionHostId
 } from '#shared/execution-host/execution-host'
-import type { Repo } from '#shared/repository/repo-types'
 
 /**
  * `--account` with `--agent claude|codex`: the saved account the workspace's sessions use from now
@@ -90,8 +89,7 @@ async function refuseSshWorkspaceAccountPin(
   const repo =
     record.hostId !== undefined || projectGroupIdFromRepoId(record.repoId) !== null
       ? undefined
-      : (await client.call<{ repo: Repo }>('repo.show', { repo: `id:${record.repoId}` })).result
-          .repo
+      : (await client.call('repo.show', { repo: `id:${record.repoId}` })).result.repo
   if (parseExecutionHostId(getWorktreeExecutionHostId(record, repo))?.kind === 'ssh') {
     throw new RuntimeClientError(
       'invalid_argument',
