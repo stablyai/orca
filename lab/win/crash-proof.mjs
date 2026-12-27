@@ -234,6 +234,43 @@ const cases = {
     await o.create()
     return { kind: o.kind, said, at }
   },
+  /** A restart asked for while the start-up launch of the daemon still runs, then the same without the delay. */
+  async earlyrestart(o) {
+    const { d } = await live(o, true, o.kind)
+    const version = L.appVersion()
+    need(
+      d.version === version && version === (o.published ? '1.4.324' : '1.4.325'),
+      `void: ${version} ${d.version}`
+    )
+    const out = { version, kind: o.kind }
+    for (const [name, ms] of [
+      ['delayed', '12000'],
+      ['control', '']
+    ]) {
+      await o.quit()
+      process.env.ORCA_E2E_DAEMON_INIT_DELAY_MS = ms
+      await o.open()
+      delete process.env.ORCA_E2E_DAEMON_INIT_DELAY_MS
+      if (!ms) {
+        await sleep(5000)
+      }
+      const seen = o.log.length
+      const first = await o.page.evaluate(() => window.api.pty.management.restart())
+      out[name] = {
+        first: first.reason ?? 'done',
+        afterOpenMs: Date.now() - o.openedAt,
+        error: /restart failed Error: [^\n]*/.exec(o.log.slice(seen))?.[0]
+      }
+      await sleep(ms ? 14000 : 0)
+      const said = []
+      need((await endInOrder(o, said)).success, 'no restart')
+      out[name].later = said[0]
+      await sleep(1000)
+      await o.create()
+    }
+    need(out.control.first !== 'failed', j(out))
+    return out
+  },
   /** Is the first restart refused right after a start on the published build too? */
   async restart324(o) {
     await live(o, true, o.kind)
@@ -312,7 +349,11 @@ const PUBLISHED = [
   'host324bun',
   'host324node',
   'restart324bun',
-  'restart324node'
+  'restart324node',
+  'empty324bun',
+  'empty324node',
+  'early324bun',
+  'early324node'
 ]
 for (const name of names) {
   const control = name === 'control',
@@ -321,7 +362,9 @@ for (const name of names) {
     ? 'hostlife'
     : name.startsWith('empty')
       ? 'restartempty'
-      : name.replace(/^(restart324)(bun|node)$|^(update)\d+$/, '$1$3')
+      : name.startsWith('early')
+        ? 'earlyrestart'
+        : name.replace(/^(restart324)(bun|node)$|^(update)\d+$/, '$1$3')
   const kind = name.endsWith('node') ? 'node' : 'bun'
   for (let round = 1; round <= (control ? 1 : 3); round++) {
     if (published) {
@@ -337,6 +380,7 @@ for (const name of names) {
     }
     const o = new Orca(newProfile(kind))
     o.kind = kind
+    o.published = published
     o.count = Number(/^update(\d+)$/.exec(name)?.[1] ?? 3)
     await check(`${name} ${round}`, async () => {
       if (!control) {
@@ -353,7 +397,7 @@ for (const name of names) {
         say('restart error', j(why.slice(i, i + 9), 2500))
       }
     })
-    if (/^(update|switch|restart|empty)/.test(name)) {
+    if (/^(update|switch|restart|empty|early)/.test(name)) {
       const out = join('C:\\wd3\\out', `${name}-${round}`)
       fs.mkdirSync(out, { recursive: true })
       fs.writeFileSync(join(out, 'app.log'), o.log)
