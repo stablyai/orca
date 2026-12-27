@@ -36950,7 +36950,7 @@
       "switchBack": "要在旧文件夹中继续使用 {{branch}}，请在没有其他文件夹使用它时，在旧文件夹中运行“git switch {{branch}}”",
       "branchOnWindowsGit": "Orca 已撤销移动，但由于期间有文件夹被更改，无法将 {{branch}} 还原到 {{path}}",
       "noBranchOnWindowsGit": "由于期间有文件夹被更改，Orca 无法完整撤销 {{path}} 的移动",
-      "keptNewFolder": "Orca 已撤回 {{path}} 的移动，但保留了新文件夹，因为其中的文件已被添加、修改或正在使用。"
+      "keptNewFolder": "Orca 已撤回 {{path}} 的移动，但保留了新文件夹，因为其中的文件已被添加、修改或正在使用"
     },
     "first": {
       "distroMissing": "Orca 找不到 {{distro}}，因此无法移动这些工作区：{{paths}}。请让 {{distro}} 再次可用。如果它已被永久移除，请在上方将“项目运行时”设为 Windows",
