@@ -48,6 +48,8 @@ import { useAccountsPaneRoster } from './use-accounts-pane-roster'
 import { useAccountsPaneUsageActions } from './use-accounts-pane-usage-actions'
 import { useAccountsPaneCodexStatus } from './use-accounts-pane-codex-status'
 import { CodexResetConfirmation } from '../../status-bar/accounts/CodexResetCredits'
+import { useManagedDataAccounts } from './use-managed-data-accounts'
+import { useRotatingAccounts } from './use-rotating-accounts'
 import { useAutomaticAccountSwitching } from './providers/AutomaticAccountSwitchingSetting'
 import { appStoreActions } from '@/store/actions'
 import type { AutomaticAccountSwitchProvider } from '#shared/agent-accounts/automatic-switch-providers'
@@ -307,6 +309,14 @@ export function AccountsPane({
   // A provider that is off has no priority or paused accounts to show, as with the main switch off.
   const isOff = (provider: AutomaticAccountSwitchProvider): boolean =>
     automaticSwitching?.providers?.isOff(provider) === true
+  const dataAccounts = useManagedDataAccounts(accountOwner)
+  const rotates = useRotatingAccounts({
+    owner: accountOwner,
+    claude: claudeAccounts,
+    codex: codexAccounts,
+    data: dataAccounts,
+    antigravityOff: isOff('antigravity')
+  })
   const pausedFor = (provider: AutomaticAccountSwitchProvider) =>
     isOff(provider) ? undefined : model.pausedAccounts
   const modelFor = (provider: 'claude' | 'codex'): AccountsPaneSectionModel =>
@@ -381,6 +391,7 @@ export function AccountsPane({
         key="opencode"
         provider="opencode"
         target={accountOwner}
+        data={dataAccounts}
         pausedAccounts={pausedFor('opencode')}
       />
     ) : null,
@@ -390,11 +401,18 @@ export function AccountsPane({
         key="devin"
         provider="devin"
         target={accountOwner}
+        data={dataAccounts}
         pausedAccounts={pausedFor('devin')}
       />
     ) : null,
     managedDataShown ? (
-      <ManagedDataAccountsSection key="muse" provider="muse" {...managedData} />
+      <ManagedDataAccountsSection
+        key="muse"
+        provider="muse"
+        target={accountOwner}
+        data={dataAccounts}
+        pausedAccounts={pausedFor('muse')}
+      />
     ) : null,
     ...renderAccountsUsageSections({
       searchQuery,
@@ -432,6 +450,7 @@ export function AccountsPane({
         model={model}
         location={location}
         automaticSwitching={automaticSwitching}
+        rotates={rotates}
       >
         {providerSections}
       </AccountDirectory>
