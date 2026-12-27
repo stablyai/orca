@@ -2,7 +2,10 @@ import type { NativeChatResolvedPathSink } from './use-native-chat-workspace-fil
 import { useCallback, useEffect, useLayoutEffect, useRef, type RefObject } from 'react'
 import { translate } from '@/i18n/i18n'
 import { NATIVE_FILE_DROP_MAX_PATHS } from '../../../../../../shared/file-import/native-file-drop'
-import { formatNativeChatFileReference } from '../../../../../../shared/native-chat/input/composer/agent-image-paste'
+import {
+  formatNativeChatFileReference,
+  quoteNativeChatFileReference
+} from '#shared/native-chat/input/composer/agent-image-paste'
 import type {
   AttachmentInsertion,
   NativeChatComposerInput
@@ -78,16 +81,17 @@ export function useNativeChatResolvedPathAttachments({
   }, [disabled])
 
   const insertFileReferences = useCallback(
-    (paths: string[]) => {
+    (paths: string[], staged = false) => {
       if (paths.length === 0) {
         return
       }
       const input = textareaRef.current
       if (input?.insertFileReferences) {
-        input.insertFileReferences(paths)
+        input.insertFileReferences(paths, staged)
         return
       }
-      const insertion = `${paths.map(formatNativeChatFileReference).join(' ')} `
+      const format = staged ? quoteNativeChatFileReference : formatNativeChatFileReference
+      const insertion = `${paths.map(format).join(' ')} `
       const caretAtInsert = input?.selectionStart ?? caret
       setDraft((prev) => {
         const before = prev.slice(0, caretAtInsert)
@@ -153,8 +157,14 @@ export function useNativeChatResolvedPathAttachments({
           }
           const filePaths: string[] = []
           const placements: AttachmentInsertion[] = []
+          let staged = false
           if (batch.operation) {
-            const collect = (paths: string[], points: AttachmentInsertion[] = []): void => {
+            const collect = (
+              paths: string[],
+              points: AttachmentInsertion[] = [],
+              pathsStaged = false
+            ): void => {
+              staged ||= pathsStaged
               filePaths.push(...paths)
               placements.push(...points)
             }
@@ -171,10 +181,10 @@ export function useNativeChatResolvedPathAttachments({
           }
           const insertion = placements[0] ?? batch.insertion
           if (insertion && filePaths.length) {
-            insertion.insert(filePaths, placements.length ? placements : undefined)
+            insertion.insert(filePaths, placements.length ? placements : undefined, staged)
             placements.forEach((p) => p.dispose())
           } else {
-            insertFileReferences(filePaths)
+            insertFileReferences(filePaths, staged)
           }
         }
         if (!intoScope) {
