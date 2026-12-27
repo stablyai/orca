@@ -37265,7 +37265,7 @@
       "submodules": "Usa submódulos, que o Orca ainda não consegue mover. Remova este espaço de trabalho para continuar.",
       "lfs": "Usa Git LFS, que o Orca ainda não consegue mover. Remova este espaço de trabalho para continuar.",
       "contentFilter": "Usa um filtro de conteúdo do Git, que o Orca ainda não consegue mover. Remova este espaço de trabalho para continuar.",
-      "sparseCheckout": "Usa checkout esparso, que o Orca ainda não consegue mover. Remova este espaço de trabalho para continuar.",
+      "sparseCheckout": "Usa sparse checkout, que o Orca ainda não consegue mover. Remova este espaço de trabalho para continuar.",
       "worktreeConfig": "Tem configurações próprias do Git, que o Orca ainda não consegue mover. Remova este espaço de trabalho para continuar.",
       "nameNotAllowed": "O Windows não permite este nome de arquivo: {{path}}.",
       "namesDifferByCase": "O Windows não consegue manter os dois: {{first}} e {{second}} só diferem em maiúsculas e minúsculas.",
@@ -37280,7 +37280,7 @@
     "untitledChat": "Chat sem título",
     "result": {
       "changed": "Algo mudou desde a verificação, então nada foi movido.",
-      "agentOpen": "Um agente está em execução ou em espera em um destes espaços de trabalho. Feche-o primeiro.",
+      "agentOpen": "Um agente está em execução ou em suspensão em um destes espaços de trabalho. Feche-o primeiro.",
       "pauseFailed": "O Orca não conseguiu fechar os terminais, então nada foi movido.",
       "savedDataConflict": "O Orca tem dados salvos diferentes para a pasta antiga e a nova de {{path}}, então nada foi movido.",
       "movePending": "Uma movimentação anterior termina quando o Orca for reiniciado.",
@@ -37291,7 +37291,7 @@
       "nothingMoved": "Nada foi movido.",
       "wentBack": "Nenhum espaço de trabalho foi movido; o projeto continua no Git do WSL.",
       "closeChatsIn": "Feche estes chats primeiro em {{folders}}: {{names}}.",
-      "agentOpenIn": "Um agente está em execução ou em espera em {{folders}}. Feche-o primeiro."
+      "agentOpenIn": "Um agente está em execução ou em suspensão em {{folders}}. Feche-o primeiro."
     },
     "left": {
       "branch": "O Orca desfez a movimentação, mas não conseguiu devolver {{branch}} a {{path}} porque uma pasta foi alterada nesse meio-tempo. O projeto continua no Git do WSL.",
