@@ -1,4 +1,4 @@
-import type { ComponentProps } from 'react'
+import { useRef, type ComponentProps } from 'react'
 import { useDeleteOrcaChat } from '@/lib/agent-session/chat-deletion/orca-chat-delete'
 import { isBotGroupMemberSession } from '#shared/bots/groups/bot-group'
 import { SortableTabCloseButton } from '../terminal-tabs/SortableTabCloseButton'
@@ -11,13 +11,21 @@ export function CloseOrDeleteChatButton({
   ...button
 }: ComponentProps<typeof SortableTabCloseButton> & { chat: ChatTabRef }): React.JSX.Element {
   const deleteChat = useDeleteOrcaChat()
+  // A paired host is checked before the dialog opens; a second click meanwhile would queue another.
+  const asking = useRef(false)
   const closeOrDelete = (): void => {
+    if (asking.current) {
+      return
+    }
     const hostId = readChatTabOwner(chat)
     if (!hostId || isBotGroupMemberSession(chat.sessionId)) {
       onClose()
       return
     }
-    void deleteChat({ hostId, sessionId: chat.sessionId }, onClose)
+    asking.current = true
+    void deleteChat({ hostId, sessionId: chat.sessionId }, onClose).finally(() => {
+      asking.current = false
+    })
   }
   return <SortableTabCloseButton {...button} onClose={closeOrDelete} />
 }
