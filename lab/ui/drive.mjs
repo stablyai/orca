@@ -70,7 +70,7 @@ fs.writeFileSync(
     settings: {
       uiLanguage: 'en',
       defaultTuiAgent: 'blank',
-      terminalGpuAcceleration: 'off',
+      terminalGpuAcceleration: process.env.FRAMES ?? 'off',
       sidebarSectionsIntro: 'dismissed',
       nativeChatProviders: { claude: true },
       telemetry: {
@@ -722,8 +722,6 @@ if (MODE.endsWith('-drop')) {
 if (process.env.FRAMES) {
   const { floodFrames } = await import('./frames.mjs')
   await row(G)
-  await api('window.api.settings.set(arg)', { terminalGpuAcceleration: process.env.FRAMES })
-  await sleep(1000)
   await ui.newTerminal()
   await step('flood frames: what the user really sees', async (n) => {
     n.arm = process.env.ARM

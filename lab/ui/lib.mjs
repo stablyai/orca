@@ -230,9 +230,8 @@ export async function start() {
             '--enable-unsafe-swiftshader',
             '--ignore-gpu-blocklist'
           ]
-        : ['--disable-gpu', '--disable-gpu-compositing']),
+        : ['--disable-gpu', '--disable-gpu-compositing', '--in-process-gpu']),
       '--disable-dev-shm-usage',
-      '--in-process-gpu',
       '--remote-debugging-port=0',
       '--password-store=basic'
     ],

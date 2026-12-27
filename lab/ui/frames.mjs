@@ -44,6 +44,12 @@ export async function floodFrames(page, n, ui, finished) {
   const c = await page.context().newCDPSession(page)
   const dir = `${OUT}/frames`
   fs.mkdirSync(dir)
+  n.webgl = await page.evaluate(() => {
+    const gl = document.createElement('canvas').getContext('webgl2')
+    const info = gl?.getExtension('WEBGL_debug_renderer_info')
+    return gl ? gl.getParameter(info ? info.UNMASKED_RENDERER_WEBGL : gl.RENDERER) : 'none'
+  })
+  await sleep(5000)
   Object.assign(n, await page.evaluate(SAMPLER))
   must(process.env.FRAMES === 'off' ? n.rows > 5 : n.canvases > 0 && n.rows === 0, 'wrong renderer')
   const index = []
