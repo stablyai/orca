@@ -5,6 +5,7 @@ import {
 } from '../../terminal/launch/wsl-host-agent-terminal-launch'
 import { readInstalledManagedAgents } from '../../../preflight/managed-agent-detection'
 import { repoIsRemote } from '#shared/agent-launch/startup/agent-launch-remote'
+import { isTuiAgentEnabled } from '#shared/agent-launch/catalog/tui-agent-selection'
 import type { Repo } from '#shared/repository/repo-types'
 import type { TuiAgent } from '#shared/agent-launch/catalog/tui-agent'
 import type { GlobalSettings } from '#shared/settings/global-settings-types'
@@ -29,11 +30,14 @@ export async function refuseWindowsOnlyCreateAgent<
   planned: Promise<T>,
   args: RuntimeManagedWorktreeCreateArgs,
   repo: Repo,
-  settings: Partial<Pick<GlobalSettings, 'agentCmdOverrides'>>
+  settings: Partial<Pick<GlobalSettings, 'agentCmdOverrides' | 'disabledTuiAgents'>>
 ): Promise<T> {
   const startup = await planned.catch(rethrowWorktreeCreateAgentRefusal)
   // An agent disabled on this host is absent here: nothing starts it.
-  const agent = startup.effectiveCreatedWithAgent
+  const later = args.agentStartedLater
+  const agent =
+    startup.effectiveCreatedWithAgent ??
+    (later && isTuiAgentEnabled(later, settings.disabledTuiAgents) ? later : undefined)
   if (!startup.effectiveStartup && agent && !args.promisedAgentChat) {
     await refuseAgentStartedLater(agent, repo, settings.agentCmdOverrides)
   }

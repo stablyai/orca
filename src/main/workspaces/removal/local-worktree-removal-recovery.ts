@@ -1,4 +1,5 @@
 import type { RemoveWorktreeResult } from '../../../shared/worktree/create-types'
+import { readGitCommandFailureText } from '#shared/git/commands/git-command-failure-text'
 import type { GitWorktreeInfo } from '../../../shared/worktree/types'
 import {
   assertWorktreeUnlockedForRemoval,
@@ -36,6 +37,8 @@ import { throwIfSignalAborted } from '../../../shared/concurrency/abort-signal-r
 type LocalPartialRemovalRecoveryArgs = {
   error: unknown
   force: boolean
+  /** Thrown instead of deleting a checkout Git had not begun to delete; null when the deletion is forced. */
+  leftoverRefusal: Error | null
   canonicalWorktreePath: string
   repoPath: string
   localWorktreeGitOptions: GitWorktreeExecOptions
@@ -56,6 +59,7 @@ type StaleLocalWorktreeRegistrationArgs = Omit<
   LocalPartialRemovalRecoveryArgs,
   | 'error'
   | 'force'
+  | 'leftoverRefusal'
   | 'closeWatcher'
   | 'signal'
   | 'beforeLeftoverDelete'
@@ -216,6 +220,10 @@ export async function recoverPartialLocalWorktreeRemoval(
     marker: await readCheckoutMarkerState(args.canonicalWorktreePath, args.localWorktreeGitOptions)
   }
   throwIfSignalAborted(args.signal)
+  // Git's record can vanish after Git refused, so a missing row alone doesn't prove that deleting had begun.
+  if (args.leftoverRefusal && leftover.marker.kind !== 'absent' && !gitBeganDeleting(args.error)) {
+    throw args.leftoverRefusal
+  }
   // Release watcher handles before recursively finishing Git’s partial removal; abort if closing fails.
   await args.closeWatcher(args.canonicalWorktreePath)
   throwIfSignalAborted(args.signal)
@@ -282,6 +290,14 @@ export async function recoverPartialLocalWorktreeRemoval(
       ...(args.verifiedMergedBranch ? { verifiedMergedBranch: args.verifiedMergedBranch } : {})
     }
   )
+}
+
+/** `git worktree remove` refuses with 128. It exits 255 and prints this only for a file it could not delete. */
+function gitBeganDeleting(error: unknown): boolean {
+  if (typeof error !== 'object' || error === null || !('code' in error) || error.code !== 255) {
+    return false
+  }
+  return /^error: failed to delete '/m.test(readGitCommandFailureText(error))
 }
 
 async function isRecoverablePartialRemovalFailure(

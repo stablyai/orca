@@ -1,13 +1,7 @@
 import type { ComposerGroups } from './composer-groups'
 import { useState, useRef, useEffect, useCallback } from 'react'
-import type {
-  OrcaHooks,
-  SetupAgentStartupPolicy
-} from '../../../../shared/workspace-setup/orca-yaml-hook-types'
 import type { WorkspaceCreateErrorDisplay } from '@/lib/workspace/creation/workspace-create-error-format'
 import { CONTEXTUAL_TOUR_ENABLE_AUTO_WORKSPACE_NAME_EVENT } from '@/lib/contextual-tours/contextual-tour-composer-events'
-import type { GitHubRepositoryIdentity } from '../../../../shared/github/repositories/repository-identity'
-import { getRepoSetupAgentStartupPolicy } from '../../../../shared/workspace-setup/repo-hook-settings-defaults'
 import { getJiraIssueKeyCasingSeedOptions } from '@/lib/work-items/jira/jira-issue-key-casing'
 import type {
   SmartGitHubPrStartPointSelection,
@@ -27,35 +21,10 @@ export function useComposerAsyncState(
   const { initialGitHubWorkItem, initialName, initialRepoId, newWorkspaceDraft, persistDraft } =
     groups.composerTargetStore
   const { selectedRepo, selectedRepoConnectionId } = groups.runtimeTargetSelection
-  const { agentPrompt, draftLinkedWorkItemSeed, initialLinkedWorkItemSeed, name, note, setName } =
+  const { draftLinkedWorkItemSeed, initialLinkedWorkItemSeed, name, note, setName } =
     groups.sourceContextState
 
-  const [yamlHooks, setYamlHooks] = useState<OrcaHooks | null>(null)
-
-  const [checkedHooksContextKey, setCheckedHooksContextKey] = useState<string | null>(null)
-
   const [setupDecision, setSetupDecision] = useState<'run' | 'skip' | null>(null)
-
-  const [setupAgentStartupPolicy, setSetupAgentStartupPolicy] = useState<SetupAgentStartupPolicy>(
-    () => getRepoSetupAgentStartupPolicy(selectedRepo)
-  )
-
-  const setupAgentStartupPolicyRef = useRef(setupAgentStartupPolicy)
-
-  useEffect(() => {
-    setupAgentStartupPolicyRef.current = setupAgentStartupPolicy
-  }, [setupAgentStartupPolicy])
-
-  const setupAgentStartupPolicySaveRef = useRef<{
-    repoId: string
-    policy: SetupAgentStartupPolicy
-    promise: Promise<boolean>
-  } | null>(null)
-
-  const setupAgentStartupPolicyDraftRef = useRef<{
-    repoId: string
-    policy: SetupAgentStartupPolicy
-  } | null>(null)
 
   const [creating, setCreating] = useState(false)
 
@@ -139,39 +108,17 @@ export function useComposerAsyncState(
 
   const composerRef = useRef<HTMLDivElement | null>(null)
 
-  const promptTextareaRef = useRef<HTMLTextAreaElement | null>(null)
-
-  const promptCaretFrameRef = useRef<number | null>(null)
-
   const nameInputRef = useRef<HTMLInputElement | null>(null)
-
-  // Keep the once-mounted drop listener fresh without resubscribing and reordering composerDropStack.
-  const agentPromptRef = useRef(agentPrompt)
 
   const selectedRepoConnectionIdRef = useRef(selectedRepoConnectionId)
 
-  // Why: compare the full host-aware identity before linking a pasted PR URL to this repo.
-  const [selectedRepoSlug, setSelectedRepoSlug] = useState<GitHubRepositoryIdentity | null>(null)
-
-  const selectedRepoPath = selectedRepo?.path
-
   useEffect(() => {
-    agentPromptRef.current = agentPrompt
     selectedRepoConnectionIdRef.current = selectedRepoConnectionId
-  }, [agentPrompt, selectedRepoConnectionId])
+  }, [selectedRepoConnectionId])
 
   return {
-    yamlHooks,
-    setYamlHooks,
-    checkedHooksContextKey,
-    setCheckedHooksContextKey,
     setupDecision,
     setSetupDecision,
-    setupAgentStartupPolicy,
-    setSetupAgentStartupPolicy,
-    setupAgentStartupPolicyRef,
-    setupAgentStartupPolicySaveRef,
-    setupAgentStartupPolicyDraftRef,
     creating,
     setCreating,
     createError,
@@ -195,13 +142,7 @@ export function useComposerAsyncState(
     noteRef,
     smartSourceSelectionRef,
     composerRef,
-    promptTextareaRef,
-    promptCaretFrameRef,
     nameInputRef,
-    agentPromptRef,
-    selectedRepoConnectionIdRef,
-    selectedRepoSlug,
-    setSelectedRepoSlug,
-    selectedRepoPath
+    selectedRepoConnectionIdRef
   }
 }

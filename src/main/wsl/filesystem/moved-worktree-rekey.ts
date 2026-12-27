@@ -1,6 +1,6 @@
 /** The profile state of worktrees that moved out of a distro to other folders. */
-import type { PersistedState } from '../../../shared/orca-profiles/persisted-state-types'
-import type { MovedFolders } from '../../../shared/wsl-move/moved-folder-path'
+import type { PersistedState } from '#shared/orca-profiles/persisted-state-types'
+import type { MovedFolders } from '#shared/wsl-move/moved-folder-path'
 import { movedFolderPathMap } from './rekey-path-map'
 import { rekeySavedState, type SavedStateRekey } from './saved-state-rekey'
 
@@ -9,7 +9,9 @@ export function rekeyMovedWorktrees(
   saved: PersistedState,
   scope: { repoIds: readonly string[]; folders: MovedFolders }
 ): SavedStateRekey {
-  return rekeySavedState(saved, { repoIds: scope.repoIds, folderWorkspaceIds: [] }, () =>
-    movedFolderPathMap(scope.folders)
+  const { repoIds, folders } = scope
+  const folderWorkspaceIds = folders.moved.flatMap(
+    ({ folderWorkspaceId }) => folderWorkspaceId ?? []
   )
+  return rekeySavedState(saved, { repoIds, folderWorkspaceIds }, () => movedFolderPathMap(folders))
 }

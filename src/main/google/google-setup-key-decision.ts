@@ -1,4 +1,4 @@
-import type { GoogleSetupRun } from '../../shared/google/google-setup-run'
+import type { GoogleSetupRun } from '#shared/google/google-setup-run'
 import type { GoogleSetupKeyDownloadDeps } from './google-setup-key-download'
 
 // A canceled relay can release its bytes while the original run is still being saved.

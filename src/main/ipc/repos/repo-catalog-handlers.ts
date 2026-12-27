@@ -38,6 +38,9 @@ import {
 import { listEnvironments } from '../../../shared/remote-runtime/host-store/runtime-environment-store'
 import { isGatedOffWslHost } from '../../wsl/host-lifecycle/wsl-host-gate'
 import { forgetRemovedProjectWorkspaces } from '../../runtime/workspace-layout/remote-server-removed-project'
+import type { WorkspaceLayouts } from '../../runtime/workspace-layout/workspace-layouts-contract'
+import { notifyWatchedWorktreeCatalogChanged } from '../../workspaces/catalog/watched-worktree-catalog-notification'
+import { reposReadByOtherGit } from '../../workspaces/execution-host/project-runtime-change'
 import { trackProjectMembersUpdate } from '../../telemetry/multi-repo-project-telemetry'
 
 let stopRefreshingOnFocus: (() => void) | null = null
@@ -45,10 +48,9 @@ let stopRefreshingOnFocus: (() => void) | null = null
 export function registerRepoCatalogHandlers(
   mainWindow: BrowserWindow | null,
   store: Store,
-  runtime: Pick<
-    OrcaRuntimeService,
-    'removeProject' | 'workspaceChatRecords' | 'remoteServerLayouts'
-  >,
+  runtime: Pick<OrcaRuntimeService, 'removeProject' | 'workspaceChatRecords'> & {
+    parts: { layout: Pick<WorkspaceLayouts, 'remoteServerLayouts'> }
+  },
   ipc: IpcHandleRegistrar
 ): void {
   // Enrichment deduplicates by callback identity; per-call closures accumulate broadcasts during slow sweeps.
@@ -110,10 +112,14 @@ export function registerRepoCatalogHandlers(
     const project = store.getProjects().find((entry) => entry.id === args.projectId)
     assertWslMoveReposWritable(store, project?.sourceRepoIds ?? [])
     const finishMembersTelemetry = trackProjectMembersUpdate(project)
+    const runtimeBefore = project?.localWindowsRuntimePreference
     const updated = store.updateProject(args.projectId, args.updates)
     if (updated) {
       finishMembersTelemetry(updated)
       notifyReposChanged(mainWindow)
+      for (const repoId of reposReadByOtherGit(runtimeBefore, updated)) {
+        notifyWatchedWorktreeCatalogChanged(mainWindow, repoId)
+      }
     }
     return updated
   })
@@ -183,10 +189,9 @@ export function registerRepoCatalogHandlers(
         host.environmentId,
         args.repoId
       )
-      if (runtime.remoteServerLayouts) {
-        await runtime.remoteServerLayouts.partitions.ready()
-        forgetRemovedProjectWorkspaces(runtime.remoteServerLayouts, host.environmentId, args.repoId)
-      }
+      const { remoteServerLayouts } = runtime.parts.layout
+      await remoteServerLayouts.partitions.ready()
+      forgetRemovedProjectWorkspaces(remoteServerLayouts, host.environmentId, args.repoId)
     }
     invalidateAuthorizedRootsCache()
     notifyReposChanged(mainWindow)

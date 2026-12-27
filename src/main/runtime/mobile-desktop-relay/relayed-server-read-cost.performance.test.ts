@@ -9,9 +9,9 @@ vi.mock('../hosts/platform-probe/host-descriptor', () => ({
 }))
 
 import { WORKTREE_CATALOG_METHODS } from '../rpc/methods/workspaces/worktree-catalog-methods'
-import { WorktreePsParams } from '../../../shared/rpc-contract/workspaces/worktree-params'
+import { WorktreePsParams } from '#shared/rpc-contract/workspaces/worktree-params'
 import type { RpcContext } from '../rpc/core'
-import type { RuntimeWorktreePsSummary } from '../../../shared/worktree/catalog/runtime-worktree-contracts'
+import type { RuntimeWorktreePsSummary } from '#shared/worktree/catalog/runtime-worktree-contracts'
 import { relayedServer } from './relayed-row-delta-server.test-fixture'
 
 const worktreePs = WORKTREE_CATALOG_METHODS.find((method) => method.name === 'worktree.ps')!
@@ -71,11 +71,15 @@ function server(count: number) {
   let version = 0
   const runtime = {
     // A fresh scan per call, as the real one builds its rows.
-    getWorktreePs: async () => ({
-      worktrees: Array.from({ length: count }, (_, index) => serverRow(index, version)),
-      totalCount: count,
-      truncated: false
-    }),
+    parts: {
+      overview: {
+        getWorktreePs: async () => ({
+          worktrees: Array.from({ length: count }, (_, index) => serverRow(index, version)),
+          totalCount: count,
+          truncated: false
+        })
+      }
+    },
     getRuntimeId: () => 'rt-server'
   }
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: worktree.ps reads only these.

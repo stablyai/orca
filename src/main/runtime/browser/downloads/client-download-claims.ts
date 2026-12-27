@@ -2,11 +2,11 @@
 // document started it). Claimed bytes go only to that feature (buffered for small secrets or
 // streamed straight to its sink), never to the workspace; anything unclaimed takes the ordinary path.
 
-import type { BrowserClientFileChannelWriteResult } from '../../../../shared/browser/client-hosting/browser-client-file-channel-protocol'
-import { withTimeout } from '../../../../shared/concurrency/promise-timeout-fallback'
+import type { BrowserClientFileChannelWriteResult } from '#shared/browser/client-hosting/browser-client-file-channel-protocol'
+import { withTimeout } from '#shared/concurrency/promise-timeout-fallback'
 
 import { BROWSER_CLIENT_DOWNLOAD_TRANSFER_IDLE_TIMEOUT_MS } from './browser-client-download-transfers'
-import { BoundedMap } from '../../../../shared/collections/bounded-map'
+import { BoundedMap } from '#shared/collections/bounded-map'
 
 export type ClientDownloadStart = {
   browserPageId: string

@@ -118,7 +118,7 @@ export function activateMultiplexStream(
       !stream.supportsDesktopViewportClaims
     ).catch(() => {})
   }
-  void runtime
+  void runtime.parts.input
     .waitForTerminal(request.terminal, {
       condition: 'exit',
       signal: stream.exitWaiterAbort.signal

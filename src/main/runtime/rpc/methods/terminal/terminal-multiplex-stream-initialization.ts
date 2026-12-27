@@ -96,7 +96,7 @@ export async function initializeMultiplexStream(
     unsubscribeFit: () => {},
     unsubscribeDriver: () => {},
     unregisterBinaryHandler: () => {},
-    releaseHeldScreen: runtime.holdHeadlessTerminalThroughExit(ptyId),
+    releaseHeldScreen: runtime.parts.screens.holdHeadlessTerminalThroughExit(ptyId),
     exitWaiterAbort: new AbortController()
   }
   streams.set(request.streamId, stream)
@@ -105,7 +105,8 @@ export async function initializeMultiplexStream(
   )
   onInstalled(stream)
 
-  const unsubscribeStreamData = runtime.subscribeToTerminalData(ptyId, (data, meta) => {
+  const { output } = runtime.parts
+  const unsubscribeStreamData = output.subscribeToTerminalData(ptyId, (data, meta) => {
     if (!isMultiplexStreamAttached(state, stream)) {
       return
     }

@@ -107,9 +107,8 @@ export class WorkspaceLayoutsPart implements WorkspaceLayouts {
   readonly getRemoteLayoutSnapshots = (
     environmentIds?: ReadonlySet<string>
   ): Record<string, RemoteLayoutSnapshot> =>
-    this.deps.host.store?.parts?.remoteLayoutSnapshots?.getRemoteLayoutSnapshots?.(
-      environmentIds
-    ) ?? {}
+    this.deps.host.store?.parts.remoteLayoutSnapshots?.getRemoteLayoutSnapshots?.(environmentIds) ??
+    {}
 
   markPaneLiveTitlesDirty(ref: string): void {
     this.deps.records.terminalIdentity.handleTouches.touchInstallPty(ref)
