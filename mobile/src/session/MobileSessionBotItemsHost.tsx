@@ -3,9 +3,19 @@ import { itemChatTarget } from '../bots/items/item-chat-target'
 import { openBotChatTab } from './bot-chat-tab-open'
 import { setMobileNativeChatDraftText } from './native-chat/composer/drafts/mobile-native-chat-draft-store'
 import { mobileNativeChatScopeKey } from './native-chat/conversation/mobile-native-chat-scope-key'
-import { useCallback, useContext, useEffect, useEffectEvent, useMemo, useRef } from 'react'
+import {
+  useCallback,
+  useContext,
+  useEffect,
+  useEffectEvent,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  type ComponentProps
+} from 'react'
 import { useSessionRouteRequest } from './use-session-route-request'
 import { loadMobileNativeChatDrafts } from './native-chat/composer/drafts/mobile-native-chat-draft-persistence'
+import { BotDraftBackContext } from '../bots/settings/use-bot-draft-back'
 import { MobileBotPanel } from '../bots/panel/MobileBotPanel'
 import {
   botItemsPageKey,
@@ -48,7 +58,9 @@ export function MobileSessionBotItemsHost({
 }: {
   controller: MobileSessionBotItemsHostController
 }) {
-  const { routeBot, itemsOnPhone } = controller.bot
+  const { routeBot, itemsOnPhone, openBotPanel } = controller.bot
+  const { itemReturn, botDraftBack, closeActivityItem } = controller.fileActions
+  const { canDockItems } = controller.screenLayout
   const { client, connState } = controller.connection
   const { showToast } = controller.feedback
   const { hostName: controllerHostName } = controller.hostDetails
@@ -121,10 +133,14 @@ export function MobileSessionBotItemsHost({
     openMobileSession,
     openMobileAutomations,
     nativeChatController,
+    openBotPanel,
+    canDockItems,
+    itemReturn,
+    closeActivityItem,
     pageKey
   }
   const actionsRef = useRef(latest)
-  useEffect(() => {
+  useLayoutEffect(() => {
     actionsRef.current = latest
   })
   // What acts on this session (a chat tab, a draft, a sign-in) leaves a pushed page first; docked, it shows beside.
@@ -266,11 +282,31 @@ export function MobileSessionBotItemsHost({
         : {})
     })
   }, [])
-  const onOpenItemChat = useCallback(
-    (item: Parameters<typeof itemChatTarget>[0], chatId?: string) => {
+  useEffect(() => {
+    if (canDockItems) {
+      actionsRef.current.itemReturn.endDockedItemChats()
+    }
+  }, [canDockItems])
+  const onOpenItemChat = useCallback<ComponentProps<typeof MobileBotPanel>['onOpenItemChat']>(
+    (item, chatId, from) => {
       const cur = actionsRef.current
       leaveBotItemsPage(cur.pageKey)
-      openBotChatTab(itemChatTarget(item, chatId), cur)
+      const back = from && {
+        only: 'only' in from && from.only === true,
+        reopen: () => actionsRef.current.openBotPanel(from)
+      }
+      openBotChatTab(
+        itemChatTarget(item, chatId),
+        cur,
+        back
+          ? (chat) => {
+              // The screen may have widened while opening, and Back would replace the docked editor.
+              if (back.only || !actionsRef.current.canDockItems) {
+                cur.itemReturn.rememberItemChat(chat, back)
+              }
+            }
+          : undefined
+      )
     },
     []
   )
@@ -311,11 +347,15 @@ export function MobileSessionBotItemsHost({
       return null
     }
     return ({ open, close, docked, shown }) => {
+      const onClose =
+        'item' in open && open.only
+          ? () => actionsRef.current.closeActivityItem(closePanel, close)
+          : close
       const panel = (
         <PhoneConnectTripContext.Provider value={connectTrips}>
           <MobileBotPanel
             open={open}
-            onClose={close}
+            onClose={onClose}
             docked={docked}
             shown={shown}
             routeBot={routeBot}
@@ -344,7 +384,9 @@ export function MobileSessionBotItemsHost({
         <MobileDictationLiveContext.Provider value={dictationLive}>
           <MobileNativeChatDictationPreviewContext.Provider value={chatDictationPreview}>
             <BotItemCommentMicContext.Provider value={mic}>
-              {panel}
+              <BotDraftBackContext.Provider value={docked ? botDraftBack : null}>
+                {panel}
+              </BotDraftBackContext.Provider>
             </BotItemCommentMicContext.Provider>
           </MobileNativeChatDictationPreviewContext.Provider>
         </MobileDictationLiveContext.Provider>
@@ -356,6 +398,8 @@ export function MobileSessionBotItemsHost({
     hostId,
     executionHost,
     connectTrips,
+    botDraftBack,
+    closePanel,
     client,
     online,
     hostName,
