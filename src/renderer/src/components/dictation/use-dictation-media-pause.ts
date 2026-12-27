@@ -1,10 +1,10 @@
 import { useCallback, useEffect, useRef } from 'react'
-import type { VoiceSettings } from '../../../../shared/speech/speech-types'
+import type { VoiceSettings } from '#shared/speech/speech-types'
 import {
   MEDIA_PAUSE_RESUME_DELAY_MAX_MS,
   MEDIA_PAUSE_START_DELAY_MAX_MS,
   mediaPauseDelayMs
-} from '../../../../shared/speech/dictation/dictation-media-pause'
+} from '#shared/speech/dictation/dictation-media-pause'
 import type { StopCaptureOptions } from './use-audio-capture-stop-tail'
 
 type MediaPauseSettings = Pick<

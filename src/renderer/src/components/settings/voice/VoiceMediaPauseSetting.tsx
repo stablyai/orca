@@ -1,9 +1,9 @@
-import type { VoiceSettings } from '../../../../../shared/speech/speech-types'
+import type { VoiceSettings } from '#shared/speech/speech-types'
 import {
   MEDIA_PAUSE_RESUME_DELAY_MAX_MS,
   MEDIA_PAUSE_START_DELAY_MAX_MS,
   mediaPauseDelayMs
-} from '../../../../../shared/speech/dictation/dictation-media-pause'
+} from '#shared/speech/dictation/dictation-media-pause'
 import { useTranslate } from '@/i18n/use-translate'
 import { NumberField, SettingsSwitchRow } from '../form-controls/SettingsFormControls'
 import { SettingsGroupNestedRows } from '../section-layout/SettingsGroup'

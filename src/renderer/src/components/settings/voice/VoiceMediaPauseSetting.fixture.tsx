@@ -1,5 +1,5 @@
 import { defineFixture } from '../../../component-fixtures/component-fixture'
-import { getDefaultVoiceSettings } from '../../../../../shared/orca-profiles/constants'
+import { getDefaultVoiceSettings } from '#shared/orca-profiles/constants'
 import { SettingsGroup } from '../section-layout/SettingsGroup'
 import { VoiceSilenceStopSetting } from './VoiceSilenceStopSetting'
 import { VoiceMediaPauseSetting } from './VoiceMediaPauseSetting'

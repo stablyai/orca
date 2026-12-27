@@ -2,8 +2,38 @@
 
 import { act, cleanup, render } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { createSystemMediaPause } from '../../../../main/speech/system-media-pause'
 import { useDictationMediaPause } from './use-dictation-media-pause'
+
+function createTestMediaPause(players: {
+  pausePlaying: () => Promise<string[]>
+  resume: (paused: readonly string[]) => Promise<void>
+}): { pause: () => Promise<boolean>; resume: () => Promise<void> } {
+  let paused: readonly string[] = []
+  let queue: Promise<unknown> = Promise.resolve()
+  const serialize = <T,>(operation: () => Promise<T>): Promise<T> => {
+    const next = queue.then(operation)
+    queue = next.catch(() => undefined)
+    return next
+  }
+  return {
+    pause: () =>
+      serialize(async () => {
+        if (paused.length > 0) {
+          return false
+        }
+        paused = await players.pausePlaying()
+        return paused.length > 0
+      }),
+    resume: () =>
+      serialize(async () => {
+        const resuming = paused
+        paused = []
+        if (resuming.length > 0) {
+          await players.resume(resuming)
+        }
+      })
+  }
+}
 
 type TestCapture = {
   start: () => Promise<void>
@@ -33,7 +63,7 @@ describe('useDictationMediaPause', () => {
       pausePlaying?: () => Promise<string[]>
     } = {}
   ): { current: () => HookResult; unmount: () => void } {
-    const mediaPause = createSystemMediaPause({
+    const mediaPause = createTestMediaPause({
       pausePlaying:
         options.pausePlaying ??
         (async () => {
