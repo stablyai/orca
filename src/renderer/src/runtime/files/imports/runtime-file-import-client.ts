@@ -125,9 +125,17 @@ export async function importExternalPathsToRuntime(
         { isDirectory: source.kind === 'directory' }
       )
       const destPath = joinPath(destinationDir, finalName)
-      const destRelativePath = joinRuntimeRelativePath(destinationArgs.relativePath, finalName)
+      const destRelativePath = joinRuntimeRelativePath(
+        destinationArgs.relativePath,
+        finalName,
+        context.worktreePath
+      )
       for (const entry of source.entries) {
-        const entryRelativePath = joinRuntimeRelativePath(destRelativePath, entry.relativePath)
+        const entryRelativePath = joinRuntimeRelativePath(
+          destRelativePath,
+          entry.relativePath,
+          context.worktreePath
+        )
         if (entry.kind === 'directory') {
           await callRuntimeFileImportMutation(
             importSession,

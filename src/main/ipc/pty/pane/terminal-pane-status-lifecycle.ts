@@ -68,10 +68,11 @@ export function bindTerminalPaneStatusLifecycle(
   store: Store | undefined
 ): void {
   agentHookServer.setTerminalPaneLifecycle({
-    retireSavedRecord: (paneKey, exitedAt) => runtime?.retireExitedPaneResume(paneKey, exitedAt),
-    agentExited: (paneKey) => runtime?.observeWorkerAgentExit(paneKey),
+    retireSavedRecord: (paneKey, exitedAt) =>
+      runtime?.parts.resume.retireExitedPaneResume(paneKey, exitedAt),
+    agentExited: (paneKey) => runtime?.parts.workers.observeWorkerAgentExit(paneKey),
     modelWaitElapsed: async (paneKey, wait) =>
-      (await runtime?.observeWorkerModelWait(paneKey, wait)) ?? false,
+      (await runtime?.parts.workers.observeWorkerModelWait(paneKey, wait)) ?? false,
     confirmProcessExit: async (paneKey, agent) => {
       if (!runtime) {
         return false
@@ -79,7 +80,7 @@ export function bindTerminalPaneStatusLifecycle(
       try {
         const launchOf = () => {
           const { ptyId } = resolvePanePty(runtime, paneKey)
-          return ptyId ? runtime.getLaunchStatementForPty(ptyId, agent) : null
+          return ptyId ? runtime.parts.launches.getLaunchStatementForPty(ptyId, agent) : null
         }
         // A typed agent holds no launch, and a shell without command marks (cmd.exe) says nothing
         // when it quits, so the proof stands on its own; a launch replaced meanwhile voids it.
@@ -106,7 +107,7 @@ export function bindTerminalPaneStatusLifecycle(
         if (!worktreeId) {
           return undefined
         }
-        return runtime?.getWorkspaceSessionForWorktree(worktreeId)
+        return runtime?.parts.sessions.getWorkspaceSessionForWorktree(worktreeId)
           ?.sleepingAgentSessionsByPaneKey?.[paneKey]
       } catch {
         return undefined

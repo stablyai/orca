@@ -45,7 +45,7 @@ async function sendBrief(
   const writes: string[] = []
   const { records, screens } = runtime.parts
   const feed = (chunk: string): void => {
-    runtime.onPtyData(PTY, chunk, Date.now())
+    runtime.parts.ingestion.onPtyData(PTY, chunk, Date.now())
   }
   runtime.setPtyController({
     write: (_ptyId: string, data: string) => {
@@ -59,7 +59,7 @@ async function sendBrief(
     getForegroundProcess: async () => 'claude',
     getSize: () => ({ cols: 100, rows: 30 })
   })
-  runtime.registerPty(PTY, 'wt-1')
+  runtime.parts.registry.registerPty(PTY, 'wt-1')
   const pty = records.ptysById.get(PTY)!
   pty.launchAgent = 'claude'
   records.issuePtyHandle(pty)
@@ -87,7 +87,7 @@ async function sendBrief(
   )
   await vi.advanceTimersByTimeAsync(60_000)
   const refusal = await send
-  await runtime.onPtyExit(PTY, 0)
+  await runtime.parts.exits.onPtyExit(PTY, 0)
   return { entered: writes.includes('\r'), refusal }
 }
 

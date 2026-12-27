@@ -1,4 +1,5 @@
 import {
+  defaultProviderAccountOrder,
   isCompleteProviderAccountOrder,
   normalizeProviderAccountOrder,
   ORDERED_ACCOUNT_PROVIDERS
@@ -48,7 +49,7 @@ export function applyProviderAccountOrderUpdate(
       // Preserve the visible newest-first order on existing profiles until the user makes a move.
       const previous = order[provider]
         ? normalizeProviderAccountOrder(accounts, order[provider])
-        : accounts.toSorted((a, b) => b.updatedAt - a.updatedAt)
+        : defaultProviderAccountOrder(accounts)
       const next = normalizeProviderAccountOrder<{ id: string }>(
         nextAccounts,
         previous.map(({ id }) => id)

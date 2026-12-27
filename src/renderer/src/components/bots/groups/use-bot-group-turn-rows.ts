@@ -1,5 +1,6 @@
-import { useCallback, useContext, useEffect, useRef, useState } from 'react'
+import { useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react'
 import { callBotRpc } from '@/lib/bot-hosts'
+import { splitBotGroupAgentSwitch } from '#shared/bots/groups/bot-group-agent-switch-line'
 import type { AgentJournalRenderItem } from '../../../../../shared/agent-session/journal/agent-session-journal-types'
 import type { ExecutionHostId } from '../../../../../shared/execution-host/execution-host'
 import {
@@ -43,8 +44,7 @@ export function useBotGroupTurnRows({
   operationId: string
   hasFrozenItems: boolean
   journalItems: AgentJournalRenderItem[]
-}): {
-  items: AgentJournalRenderItem[]
+}): ReturnType<typeof splitBotGroupAgentSwitch> & {
   expanded: boolean
   toggleExpanded: () => void
 } {
@@ -178,8 +178,10 @@ export function useBotGroupTurnRows({
   }, [expanded, fetched, operationId, writeExpanded])
 
   const loadedItems = fetched?.operationId === operationId ? fetched.items : NO_ITEMS
+  const rows = journalItems.length > 0 ? journalItems : loadedItems
+  const split = useMemo(() => splitBotGroupAgentSwitch(rows), [rows])
   return {
-    items: journalItems.length > 0 ? journalItems : loadedItems,
+    ...split,
     expanded,
     toggleExpanded
   }

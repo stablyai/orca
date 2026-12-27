@@ -182,7 +182,7 @@ export class RuntimeHostStatusOwner {
     this.complete(runtimeHostStatusFailure(code, message))
   }
 
-  dispose(): void {
+  dispose({ heldAtLaunch = false } = {}): void {
     if (this.disposed) {
       return
     }
@@ -194,7 +194,12 @@ export class RuntimeHostStatusOwner {
       'runtime_manually_disconnected',
       'Runtime environment was disconnected or replaced.'
     )
-    this.update({ retired: true, transport: 'disconnected', verification: 'blocked' })
+    this.update({
+      retired: true,
+      ...(heldAtLaunch ? { heldAtLaunch } : {}),
+      transport: 'disconnected',
+      verification: 'blocked'
+    })
     this.waiters.settle(this.response)
   }
 

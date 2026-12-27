@@ -11,7 +11,7 @@ import {
 import { RemoteRuntimeClientError } from '../../../shared/remote-runtime/remote-runtime-client-error'
 import type { MobileDesktopRelayHost, MobileDesktopRelayHosts } from './mobile-desktop-relay-hosts'
 import { getAppEnvironment } from '../../../shared/app-lifecycle/app-environment'
-import { pairedDesktopInstanceId } from '../../ipc/runtime-environments/connections/paired-desktop-instance-id'
+import { pairedDesktopInstanceId } from '../environments/connections/paired-desktop-instance-id'
 import { relayedPhoneKey, unavailable, type RelayedPhone } from './mobile-desktop-relay-link'
 import { RelayedAccessRefusal } from './relayed-access-refusal'
 

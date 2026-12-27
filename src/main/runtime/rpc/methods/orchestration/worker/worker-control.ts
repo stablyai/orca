@@ -5,7 +5,10 @@ import type { OrcaRuntimeService } from '../../../../orca-runtime'
 import type { OrchestrationDb } from '../../../../orchestration/db/orchestration-db'
 import type { OrchestrationWorkerReadResult } from '../../../../../../shared/orchestration/workers/orchestration-worker-output'
 import { workerAbandonWarning } from './worker-abandon-warning'
-import { exposeDispatchContext } from './observation/dispatch-context-exposure'
+import {
+  exposeDispatchContext,
+  readDispatchSuccessor
+} from './observation/dispatch-context-exposure'
 import { contextOnlyAbandonWarning } from '../../../../orchestration/workers/lifecycle/context-only-dispatch-release'
 import { OrchestrationError } from '../../../../orchestration/orchestration-error'
 import { defineOrchestrationMethod } from '../access/orchestration-method-access'
@@ -44,6 +47,7 @@ export const ORCHESTRATION_WORKER_CONTROL_METHODS = [
     name: 'orchestration.workerShow',
     access: { kind: 'reads', targets: { dispatch: 'dispatch' } },
     ...notShared('workspace'),
+    callers: { phone: 'refused', teammate: 'refused' },
     params: WorkerDispatchParams,
     handler: async (params, { runtime }) => {
       const db = runtime.getOrchestrationDb()
@@ -80,13 +84,15 @@ export const ORCHESTRATION_WORKER_CONTROL_METHODS = [
           'The runtime restarted before worker-stop reached a terminal receipt.'
         )
       }
+      const successor = await readDispatchSuccessor(db, params.dispatch)
       const observation = await inspectWorkerTerminal(runtime, db, params.dispatch)
+      // Both rows after the waits, so their states match.
+      const shownDispatch = db.dispatches.getDispatchContextById(params.dispatch) ?? dispatch
+      worker = db.workerDispatches.getWorkerDispatch(params.dispatch) ?? worker
       const resource = db.workerTerminals.getWorkerTerminalResourceByOwner(params.dispatch)
-      // Settling an interrupted start, or the wait above, can have closed the Dispatch.
-      const latest = db.dispatches.getDispatchContextById(params.dispatch) ?? dispatch
       return {
-        dispatch: exposeDispatchContext(latest),
-        worker: exposeWorker(worker, latest),
+        dispatch: { ...exposeDispatchContext(shownDispatch), ...successor },
+        worker: exposeWorker(worker, shownDispatch),
         ...projectWorkerShowCustody(runtime, db, params.dispatch, resource),
         terminal: observation.exact ? observation.terminal : null,
         observation: exposeObservation(observation),
@@ -99,6 +105,7 @@ export const ORCHESTRATION_WORKER_CONTROL_METHODS = [
     name: 'orchestration.workerRead',
     access: { kind: 'reads', targets: { dispatch: 'dispatch' } },
     ...notShared('workspace'),
+    callers: { phone: 'refused', teammate: 'refused' },
     params: WorkerReadParams,
     handler: async (params, { runtime }) => {
       const db = runtime.getOrchestrationDb()
@@ -140,6 +147,7 @@ export const ORCHESTRATION_WORKER_CONTROL_METHODS = [
     name: 'orchestration.workerAbandon',
     access: { kind: 'writes', targets: { dispatch: 'dispatch' } },
     ...notShared('workspace'),
+    callers: { phone: 'refused', teammate: 'refused' },
     params: WorkerDispatchParams,
     handler: (params, { runtime, orchestrationCaller, orchestrationCompatibilityEvidence }) => {
       const db = runtime.getOrchestrationDb()

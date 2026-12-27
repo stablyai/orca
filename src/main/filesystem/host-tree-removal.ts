@@ -4,7 +4,16 @@ import { getErrorCode } from '../git/worktrees/worktree-operation-options'
 import { parseGitdirMarkerPayload } from '../../shared/git/metadata/gitdir-marker-payload'
 import { differentCheckoutAtPathError } from '../../shared/worktree/removal/removal'
 import { join, win32 } from 'node:path'
-import { lstat, lstatBigInt, readUtf8File, readdir, rm, rmdir, unlink } from './asar-transparent-fs'
+import {
+  lstat,
+  lstatBigInt,
+  readUtf8File,
+  readdir,
+  rename,
+  rm,
+  rmdir,
+  unlink
+} from './asar-transparent-fs'
 import { isWindowsAbsolutePathLike } from '../../shared/file-access/cross-platform-path'
 import { isWslUncPath } from '../../shared/file-access/wsl-paths'
 import { removeTree } from '../../shared/file-write/windows-transient-lock-removal'
@@ -68,6 +77,19 @@ async function deleteHostChildren(root: string, names: readonly string[]): Promi
   if (failure) {
     throw failure.reason
   }
+}
+
+/** Windows empties a folder that is a process's working directory but cannot remove it; a same-name rename fails first. */
+async function assertRootNotHeldOnWindows(root: string): Promise<void> {
+  if (process.platform !== 'win32') {
+    return
+  }
+  await rename(root, root).catch((error: unknown) => {
+    // Files open inside the folder give EPERM; deleting those can still succeed.
+    if (getErrorCode(error) === 'EBUSY') {
+      throw error
+    }
+  })
 }
 
 function orNullIfMissing<T>(promise: Promise<T>): Promise<T | null> {
@@ -140,6 +162,7 @@ export async function removeHostCheckout(
               markerGone = !(await verifyBeforeChildDelete())
             }
             if (!markerGone) {
+              await assertRootNotHeldOnWindows(root)
               await deleteHostChildren(root, names)
               // Child promises settled; their internal Node sibling walks may still be running.
               markerGone = !(await authorize(false))

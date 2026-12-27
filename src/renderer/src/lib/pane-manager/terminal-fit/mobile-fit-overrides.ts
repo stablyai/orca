@@ -17,7 +17,7 @@ function fitBindingKey(tabId: string, paneId: number): string {
 }
 
 // Publish plain-map changes so panes can update lock overlays and safely refit affected terminals.
-type OverrideChangeEvent = {
+export type OverrideChangeEvent = {
   ptyId: string
   mode: FitHoldMode
   cols: number

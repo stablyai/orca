@@ -168,9 +168,13 @@ export async function savePairedHost(
       if (isPairedByCode) {
         return hosts
       }
-      for (const candidate of hosts) {
-        if (candidate.id !== stored.id && candidate.publicKeyB64 === stored.publicKeyB64) {
-          duplicateHostIds.add(candidate.id)
+      const sameComputer = hosts.filter(
+        ({ id, publicKeyB64 }) => id !== stored.id && publicKeyB64 === stored.publicKeyB64
+      )
+      for (const { id, openedBy } of sameComputer) {
+        // One of another origin is a leftover now, whose removal also closes its connection.
+        if (openedBy === stored.openedBy) {
+          duplicateHostIds.add(id)
         }
       }
       let next: StoredHostProfile[]
@@ -185,7 +189,7 @@ export async function savePairedHost(
       } else {
         next = [...hosts.filter(({ id }) => !duplicateHostIds.has(id)), stored]
       }
-      if (duplicateHostIds.size > 0) {
+      if (sameComputer.length > 0) {
         if (index === -1) {
           // Persist cleanup intent before publishing credentials so process death cannot orphan early token writes.
           await recordHostCredentialCleanupIntent(stored.id)
