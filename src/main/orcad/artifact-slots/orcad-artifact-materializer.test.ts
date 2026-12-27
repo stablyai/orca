@@ -158,6 +158,10 @@ function rewriteManifest(
 }
 
 describe('assembleOrcadArtifact', () => {
+  it('ships PDF character maps for remote Drive PDF reads', () => {
+    expect(orcadTemplateCommonFilenames(PAGE_ASSETS)).toContain('cmaps/Adobe-CNS1-0.bcmap')
+  })
+
   it('rejects a packaged native file that does not match its manifest', async () => {
     const fixture = createTemplate()
     write(

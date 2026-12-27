@@ -1,5 +1,8 @@
 /** Build, hash and install probe share this manifest; order determines the hash. Keep erasable-only TypeScript:
  * Node build scripts import via type stripping, which rejects enums, namespaces and parameter properties. */
+import { ORCAD_PDF_CMAP_ARTIFACTS } from './orcad-pdf-cmap-artifacts.js'
+export { ORCAD_PDF_CMAP_ARTIFACTS } from './orcad-pdf-cmap-artifacts.js'
+
 // Bun-era slots only: kept so a client can still launch one for rollback.
 export const ORCAD_BUN_RUNTIME_FILENAME = 'bun-runtime'
 export const ORCAD_WINDOWS_BUN_RUNTIME_FILENAME = 'bun-runtime.exe'
@@ -337,6 +340,7 @@ export const ORCAD_ARTIFACTS: readonly OrcadArtifact[] = [
   ...ORCAD_RIPGREP_LICENSE_ARTIFACTS.map((filename) => ({ filename })),
   ...ORCAD_NATIVE_CHAT_VISUALS_ARTIFACTS.map((filename) => ({ filename })),
   ...ORCAD_PLUGIN_AUTHORING_ARTIFACTS.map((filename) => ({ filename })),
+  ...ORCAD_PDF_CMAP_ARTIFACTS.map((filename) => ({ filename })),
   // Missing page suppresses mobileWeb.bundle.v1, leaving paired phones without a page.
   { filename: ORCAD_MOBILE_WEB_MANIFEST }
 ]

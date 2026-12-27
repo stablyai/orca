@@ -1,5 +1,6 @@
 /** Standalone Bun slot manifest helpers (zero Node.js, node-pty, or @parcel/watcher).
  * Keep erasable-only TypeScript with zero relative imports so Node build scripts can load via type stripping. */
+import { ORCAD_PDF_CMAP_ARTIFACTS } from './orcad-pdf-cmap-artifacts.js'
 
 /** Native executable binaries across POSIX and Windows (`.exe`) for format/arch verification. */
 export function isOrcadNativeBinaryArtifact(filename: string): boolean {
@@ -70,6 +71,7 @@ const STANDALONE_COMMON_FILES: readonly string[] = [
   'resources/plugins/types/orca-services.d.ts',
   'resources/plugins/types/orca-testing.d.ts',
   'resources/plugins/types/orca-worker.d.ts',
+  ...ORCAD_PDF_CMAP_ARTIFACTS,
   'out/mobile-web/manifest.json'
 ]
 

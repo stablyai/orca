@@ -30,12 +30,14 @@ function characterMapsUrl(): string {
   const checkout = resolveDevCheckoutRoot(layout)
   const directory = checkout
     ? join(checkout, 'node_modules', 'pdfjs-dist', 'cmaps')
-    : join(
-        dirname(resolveWorkerThreadEntryPath(layout, WORKER_FILENAME)),
-        '..',
-        'renderer',
-        'cmaps'
-      )
+    : !layout.isPackaged
+      ? join(dirname(resolveWorkerThreadEntryPath(layout, WORKER_FILENAME)), 'cmaps')
+      : join(
+          dirname(resolveWorkerThreadEntryPath(layout, WORKER_FILENAME)),
+          '..',
+          'renderer',
+          'cmaps'
+        )
   return `${directory}/`
 }
 

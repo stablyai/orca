@@ -53,6 +53,7 @@ import {
   ORCAD_WORKTREE_COW_CLONE_SLOT_FILE,
   ORCAD_SERVER_TARGET_FILENAME,
   ORCAD_VERSION_FILENAME,
+  ORCAD_PDF_CMAP_ARTIFACTS,
   orcadNodePtySlotFiles,
   orcadRipgrepArtifact
 } from '../../../../src/shared/remote-runtime/orcad-distribution/orcad-artifacts.ts'
@@ -250,6 +251,10 @@ cpSync(join(ROOT, 'resources', 'native-chat-visuals'), join(OUT_DIR, 'native-cha
 for (const artifact of ORCAD_PLUGIN_AUTHORING_ARTIFACTS) {
   mkdirSync(dirname(join(OUT_DIR, artifact)), { recursive: true })
   copyFileSync(join(ROOT, artifact), join(OUT_DIR, artifact))
+}
+for (const artifact of ORCAD_PDF_CMAP_ARTIFACTS) {
+  mkdirSync(dirname(join(OUT_DIR, artifact)), { recursive: true })
+  copyFileSync(join(ROOT, 'node_modules', 'pdfjs-dist', artifact), join(OUT_DIR, artifact))
 }
 for (const artifact of ORCAD_COMPUTER_USE_RUNTIME_ARTIFACTS) {
   mkdirSync(dirname(join(OUT_DIR, artifact)), { recursive: true })
