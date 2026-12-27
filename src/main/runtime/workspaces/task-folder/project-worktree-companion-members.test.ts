@@ -11,6 +11,8 @@ import {
   resolveProjectPrimaryMembersForWorktree,
   type ResolvedWorktreeMember
 } from './project-worktree-companion-members'
+import { removeCompanionCheckout } from './companion-checkout-removal'
+import { rollbackTaskFolderItems } from './task-folder-git'
 import { taskFolderAnchorBases } from './task-folder-remote-base'
 
 const tempDirs: string[] = []
@@ -397,5 +399,39 @@ describe('cleanupCompanionMembersForWorktree', () => {
     )
     expect(git(checkout, 'rev-parse', 'HEAD')).toBe(head)
     expect(git(other, 'branch', '--list', 'detached-*')).toBe('')
+  })
+
+  // On Windows a look into a worktree's folder starts the stopped distro that holds it.
+  it('removes a checkout under another spelling without looking into the other worktrees', async () => {
+    const { webPath, createWorkspace } = await createWorkspaces()
+    // Several: Git asks in the order the file system lists them, and one must come first.
+    const siblings = [...'abcdwxyz'].map((name) => path.join(webPath, '..', name))
+    siblings.forEach((sibling) => git(webPath, 'worktree', 'add', '--detach', sibling))
+    await createWorkspace('first')
+    const { checkout, companion } = await createWorkspace('spelled')
+    const { checkout: failed } = await createWorkspace('failed')
+    // Git takes a sibling for the checkout if it follows its link.
+    const leadSiblingsTo = async (target: string): Promise<void> => {
+      for (const sibling of siblings) {
+        await fs.rm(sibling, { recursive: true, force: true })
+        await fs.symlink(target, sibling, 'junction')
+      }
+    }
+    const respelled = (folder: string): string =>
+      `${path.dirname(folder)}${path.sep}${path.sep}${path.basename(folder)}`
+
+    await leadSiblingsTo(checkout)
+    await removeCompanionCheckout(
+      { ...companion, checkoutPath: respelled(checkout) },
+      'spelled',
+      {}
+    )
+    await expectRemoved(checkout)
+
+    await leadSiblingsTo(failed)
+    await rollbackTaskFolderItems([
+      { kind: 'git', sourcePath: webPath, checkoutPath: respelled(failed) }
+    ])
+    await expectRemoved(failed)
   })
 })

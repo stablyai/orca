@@ -14,6 +14,7 @@ import {
   isSparseCheckoutGitDir,
   readGitDirConfigFlag
 } from '../sparse-checkout/worktree-sparse-state'
+import { areWorktreePathsEqual } from './worktree-path-comparison'
 import {
   confirmedStoppedDistro,
   distroKeptStopped,
@@ -123,6 +124,26 @@ export async function distroWorktreeWorkMayStart(
   return distros.find((distro) => distro !== true) ?? distros[0] ?? null
 }
 
+/**
+ * The worktree's path as Git recorded it, else as given. Told any other spelling, Git looks into the
+ * folders of the repo's other worktrees to find it, which boots a stopped WSL distro.
+ */
+export async function recordedWorktreePath(
+  repoPath: string,
+  worktreePath: string
+): Promise<string> {
+  if (wslGitDistroForPath(repoPath)) {
+    return worktreePath
+  }
+  const directories = await readRecordDirectories(repoPath, {}).catch(() => null)
+  const matches = (directories ?? []).flatMap((entry) => {
+    const path =
+      entry.backlink && entry.worktreePath && listedPath(entry.backlink, entry.worktreePath)
+    return path && areWorktreePathsEqual(path, worktreePath) ? path : []
+  })
+  return matches.length === 1 ? matches[0] : worktreePath
+}
+
 /** The linked worktrees whose folder must not be looked at; null when the records can't be read. */
 async function readHeldRecords(
   repoPath: string,
@@ -172,6 +193,13 @@ function recordId(record: LinkedRecord): string {
   return record.gitDir.split(/[\\/]/).at(-1) ?? ''
 }
 
+/** Only a relative backlink (Git 2.48+) is resolved; Git lists an absolute one as written. */
+function listedPath(backlink: string, worktreePath: string): string {
+  return /^(?:[\\/]|[A-Za-z]:)/.test(backlink)
+    ? backlink.replace(/\/\.git$/, '')
+    : worktreePath.replaceAll('\\', '/')
+}
+
 async function readLinkedRecords(
   directories: readonly WorktreeAdminDirectory[]
 ): Promise<LinkedRecord[]> {
@@ -180,10 +208,7 @@ async function readLinkedRecords(
     if (!backlink || !worktreePath) {
       continue
     }
-    // Only a relative backlink (Git 2.48+) is resolved; Git lists an absolute one as written.
-    const path = /^(?:[\\/]|[A-Za-z]:)/.test(backlink)
-      ? backlink.replace(/\/\.git$/, '')
-      : worktreePath.replaceAll('\\', '/')
+    const path = listedPath(backlink, worktreePath)
     const blockedIn = await distroKeptStopped(path)
     records.push({ path, gitDir, ...(blockedIn ? { blockedIn } : {}) })
   }

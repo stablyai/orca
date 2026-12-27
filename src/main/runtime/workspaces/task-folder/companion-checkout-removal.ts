@@ -9,6 +9,7 @@ import {
 } from '../../../git/worktrees/removal/detached-worktree-head-preservation'
 import { REMOVAL_STAT_ARGS } from '../../../git/worktrees/removal/worktree-removal-preflight'
 import { readRepoCommonDirFromGit } from '../../../git/worktrees/catalog/worktree-list-reader'
+import { recordedWorktreePath } from '../../../git/worktrees/catalog/worktree-list-from-records'
 import { isQuietGitControlFlowExit } from '../../../git/command-runner/host-routing/git-command-resolution'
 import { localGitRuntimeDistro } from '../../../git/command-runner/host-routing/local-git-runtime-route'
 import { areWorktreePathsEqual } from '../../../git/worktrees/catalog/worktree-path-comparison'
@@ -31,7 +32,8 @@ export async function removeCompanionCheckout(
   const removeArgs = force
     ? ['worktree', 'remove', '--force']
     : [...REMOVAL_STAT_ARGS, 'worktree', 'remove']
-  await runTaskFolderGit(sourcePath, [...removeArgs, '--', checkoutPath])
+  const recordedPath = await recordedWorktreePath(sourcePath, checkoutPath)
+  await runTaskFolderGit(sourcePath, [...removeArgs, '--', recordedPath])
 }
 
 async function saveDetachedCommits(

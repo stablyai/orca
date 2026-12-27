@@ -11,6 +11,7 @@ import {
   persistWorktreeCreationBase,
   trackSameNameRemoteBase
 } from '../../../git/worktrees/creation/worktree-add'
+import { recordedWorktreePath } from '../../../git/worktrees/catalog/worktree-list-from-records'
 import { REMOVAL_STAT_ARGS } from '../../../git/worktrees/removal/worktree-removal-preflight'
 import { addMemberWorktreeOrUndo } from './task-folder-member-worktree-add'
 import { chosenRemoteDefaultBase, taskFolderBaseCandidates } from './task-folder-remote-base'
@@ -39,7 +40,7 @@ export async function rollbackTaskFolderItems(
           'remove',
           '--force',
           '--',
-          item.checkoutPath
+          await recordedWorktreePath(item.sourcePath, item.checkoutPath)
         ])
         if (item.createdBranch && !item.createdBranch.startsWith('-')) {
           await runTaskFolderGit(item.sourcePath, ['branch', '-D', '--', item.createdBranch]).catch(
