@@ -38,10 +38,11 @@ const PROVIDER_PATTERNS: ProviderPattern[] = [
 const URL_USERINFO = /(https?:\/\/)([^/@\s]+)@/g
 
 // Match whole multiline .env values, including Bearer tails, but skip empty values.
-// Quoted values may span lines; an unclosed or unquoted value stops at the line end.
-const ENV_QUOTED_VALUE = String.raw`"(?:\\[\s\S]|[^"\\])*"|'(?:\\[\s\S]|[^'\\])*'`
+// A quoted value spans lines only if its closing quote ends a line; otherwise stop at the line end.
+// Unrolled so plain text costs no regex stack per character.
+const ENV_QUOTED_VALUE = String.raw`"[^"\\]*(?:\\[\s\S][^"\\]*)*"|'[^'\\]*(?:\\[\s\S][^'\\]*)*'`
 const ENV_LINE = new RegExp(
-  `^[^\\S\\r\\n\\u2028\\u2029]*([A-Z_][A-Z0-9_]*)[^\\S\\r\\n\\u2028\\u2029]*=[^\\S\\r\\n\\u2028\\u2029]*(?:${ENV_QUOTED_VALUE}|\\S[^\\r\\n\\u2028\\u2029]*)`,
+  String.raw`^[^\S\r\n\u2028\u2029]*([A-Z_][A-Z0-9_]*)[^\S\r\n\u2028\u2029]*=[^\S\r\n\u2028\u2029]*(?:(?:${ENV_QUOTED_VALUE})[^\S\r\n\u2028\u2029]*(?=[\r\n\u2028\u2029]|(?![\s\S]))|\S.*)`,
   'my'
 )
 // Match the engine’s non-ASCII horizontal whitespace semantics (NBSP, BOM…) without crossing lines.
