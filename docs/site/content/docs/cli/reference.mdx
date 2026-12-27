@@ -355,7 +355,7 @@ orca chat continue-in-terminal --session <sessionId> --json
 
 Use `result.handle` with terminal commands. `result.providerSessionId` is the copy's provider ID when the host prepared the copy and confirmed its launch. It is `null` when the agent creates the fork at startup, as Claude and Codex do. A later conversation in the same terminal can have a different ID. If the handle is pending, find the tab by `result.tabId` in `orca terminal list --json`. Running the command again creates another copy.
 
-If the connection drops after sending the request, the CLI asks the same host for its answer once. If the outcome is still unknown, save `error.data.requestId` and run `orca chat continue-in-terminal --recover <requestId> --json` on the same host and pairing. This only reads the original result. It returns the tab ID, handle and confirmed provider ID when available. The host can forget the result on restart, after 20 minutes or under load. A missing result does not mean the terminal was never opened.
+If the connection drops after sending the request, the CLI asks the same host for its answer once. If the outcome is still unknown, save `error.data.requestId` and run `orca chat continue-in-terminal --recover <requestId> --json` on the same host and pairing. This only reads the original result. It returns the tab ID, handle and confirmed provider ID when available. The host can forget the result on restart, after 20 minutes or under load. If the host has no result or reports a failure after launch, check `orca terminal list` on that host before opening another copy.
 
 ## Files
 

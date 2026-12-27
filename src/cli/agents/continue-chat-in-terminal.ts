@@ -15,7 +15,11 @@ import { CLIENT_WRITE_REFUSED } from '#shared/rpc-contract/client-writes/client-
 import { lazyZodSchema } from '#shared/schema/lazy-zod-schema'
 import type { HandlerContext } from '../dispatch/dispatch'
 import { printResult } from '../output/command-result-output'
-import { isRequestUnsent, rewordClientError } from '../runtime/connection/client-error-recovery'
+import {
+  hasNoEffects,
+  isRequestUnsent,
+  rewordClientError
+} from '../runtime/connection/client-error-recovery'
 import { RuntimeClientError, RuntimeRpcFailureError } from '../runtime/connection/types'
 
 const ForkHostStatus = lazyZodSchema(() =>
@@ -98,7 +102,7 @@ export async function continueChatInTerminal(
       if (dispatched && !(error instanceof RuntimeRpcFailureError) && !isRequestUnsent(error)) {
         return readForkReceipt(client, params.clientMutationId, _meta.runtimeId)
       }
-      throw forkError(error)
+      throw forkError(error, dispatched ? params.clientMutationId : undefined)
     })
   await printFork(client, json, response, params.clientMutationId, {
     sourceSessionId: chat.orcaSessionId,
@@ -106,7 +110,7 @@ export async function continueChatInTerminal(
   })
 }
 
-function forkError(error: unknown): unknown {
+function forkError(error: unknown, requestId?: string): unknown {
   if (error instanceof RuntimeClientError) {
     if (error.code === 'chat_fork_source_unavailable') {
       return rewordClientError(
@@ -120,6 +124,26 @@ function forkError(error: unknown): unknown {
         error,
         'The chat and terminal must run on the same supported host and shell.',
         error.data
+      )
+    }
+    // A rejected write can still have launched a PTY before the handle or layout failed.
+    if (
+      requestId &&
+      !isRequestUnsent(error) &&
+      !hasNoEffects(error.data) &&
+      [
+        'client_disconnected',
+        'runtime_timeout',
+        'runtime_unavailable',
+        'runtime_error',
+        'terminal_handle_stale',
+        'terminal_create_identity_conflict'
+      ].includes(error.code)
+    ) {
+      return new RuntimeClientError(
+        'chat_fork_outcome_unknown',
+        `The host may have opened the terminal. Check \`orca terminal list\` on the same host before creating another copy. Request ID ${requestId}.`,
+        { requestId, cause: error.code }
       )
     }
   }
@@ -161,7 +185,7 @@ async function readForkReceipt(
       CLIENT_WRITE_REFUSED in data &&
       data[CLIENT_WRITE_REFUSED] === true
     ) {
-      throw forkError(error)
+      throw forkError(error, requestId)
     }
   }
   throw new RuntimeClientError(

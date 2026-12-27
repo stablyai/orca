@@ -12,6 +12,7 @@ type AnswersByRuntime = WeakMap<object, Map<string, Answer>>
 const shared: AnswersByRuntime = new WeakMap()
 // Bursts of terminal and automation activity must not displace one another or a lost commit receipt.
 const dedicated = new Map<string, { writes: AnswersByRuntime; refusals: AnswersByRuntime }>([
+  ['session.tabs.createTerminal', { writes: new WeakMap(), refusals: new WeakMap() }],
   ['terminal.send', { writes: new WeakMap(), refusals: new WeakMap() }],
   ['automation.runNow', { writes: new WeakMap(), refusals: new WeakMap() }],
   ['automation.rerun', { writes: new WeakMap(), refusals: new WeakMap() }]
@@ -57,7 +58,11 @@ export function rememberClientWrite<T>(
   // Only unresolved writes remain. Refuse before executing instead of forgetting an in-flight result.
   if (pool && answers.size >= MAX_ANSWERS) {
     // A phone can lose this refusal too. Keep it separately so no pending answer is evicted.
-    const result = Promise.reject<T>(new Error('Too many pending requests. Try again shortly.'))
+    const error = new Error('Too many pending requests. Try again shortly.')
+    if (method === 'session.tabs.createTerminal') {
+      Object.assign(error, { code: 'mutation_ledger_full', data: { effectsApplied: false } })
+    }
+    const result = Promise.reject<T>(error)
     if (!answers.has(key)) {
       answersOf(caller, pool.refusals, MAX_ANSWERS - 1).set(key, {
         result,
