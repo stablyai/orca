@@ -24,7 +24,10 @@ type TrackedChild = {
 export const isTerminalHermesChildState = (state: NativeChatSubagentState): boolean =>
   state !== 'working' && state !== 'idle'
 
-function messageToAcpUpdates(msg: HermesSubagentMessageDelta): Record<string, unknown>[] {
+function messageToAcpUpdates(
+  childId: string,
+  msg: HermesSubagentMessageDelta
+): Record<string, unknown>[] {
   const updates: Record<string, unknown>[] = []
   if (msg.role === 'assistant') {
     const messageId = `hermes-msg-${msg.segmentId}-${msg.id}`
@@ -45,7 +48,8 @@ function messageToAcpUpdates(msg: HermesSubagentMessageDelta): Record<string, un
     for (const call of msg.toolCalls ?? []) {
       updates.push({
         sessionUpdate: 'tool_call',
-        toolCallId: call.id,
+        // Namespace by child id so sequential provider call ids never collide in AcpToolTimeline.
+        toolCallId: `${childId}:${call.id}`,
         title: call.name,
         status: 'in_progress',
         ...(call.input !== undefined ? { rawInput: call.input } : {})
@@ -54,9 +58,10 @@ function messageToAcpUpdates(msg: HermesSubagentMessageDelta): Record<string, un
     return updates
   }
   if (msg.role === 'tool') {
+    const rawId = msg.toolCallId ?? `hermes-tool-${msg.segmentId}-${msg.id}`
     updates.push({
       sessionUpdate: 'tool_call_update',
-      toolCallId: msg.toolCallId ?? `hermes-tool-${msg.segmentId}-${msg.id}`,
+      toolCallId: `${childId}:${rawId}`,
       status: msg.toolError ? 'failed' : 'completed',
       ...(msg.text !== undefined ? { rawOutput: msg.text } : {})
     })
@@ -73,7 +78,8 @@ export class HermesChildRoster {
     private readonly enqueue: (payload: Record<string, unknown>) => void
   ) {}
 
-  applySnapshot(snapshot: HermesSubagentSnapshot, seedOnly: boolean): void {
+  /** Returns true if any tracked state, metadata, tokens, or messages changed. */
+  applySnapshot(snapshot: HermesSubagentSnapshot, seedOnly: boolean): boolean {
     for (const [segmentId, cursor] of Object.entries(snapshot.nextCursors)) {
       this.messageCursors[segmentId] = Math.max(this.messageCursors[segmentId] ?? 0, cursor)
     }
@@ -94,14 +100,14 @@ export class HermesChildRoster {
         startedReported: true,
         hasMoreMessages: false
       })
-      return
+      return false
     }
 
-    const restarted =
+    const wasTerminal =
       existing !== undefined &&
       existing.reportedState !== undefined &&
-      isTerminalHermesChildState(existing.reportedState) &&
-      snapshot.state === 'working'
+      isTerminalHermesChildState(existing.reportedState)
+    const restarted = wasTerminal && (snapshot.state === 'working' || snapshot.messages.length > 0)
 
     const child: TrackedChild = existing ?? {
       id: snapshot.id,
@@ -113,6 +119,14 @@ export class HermesChildRoster {
       startedReported: false,
       hasMoreMessages: snapshot.hasMoreMessages
     }
+    const prevChanged =
+      !existing ||
+      child.state !== snapshot.state ||
+      child.tokens !== snapshot.tokens ||
+      child.error !== snapshot.error ||
+      (snapshot.label !== undefined && child.label !== snapshot.label) ||
+      snapshot.messages.length > 0
+
     if (snapshot.parentId) {
       child.parentId = snapshot.parentId
     }
@@ -125,7 +139,7 @@ export class HermesChildRoster {
     child.hasMoreMessages = snapshot.hasMoreMessages
     this.tracked.set(snapshot.id, child)
 
-    const updates = snapshot.messages.flatMap(messageToAcpUpdates)
+    const updates = snapshot.messages.flatMap((msg) => messageToAcpUpdates(child.id, msg))
     const terminal = isTerminalHermesChildState(child.state)
 
     // Announce working before child frames so AcpChildSessions registers the child with its label.
@@ -144,8 +158,34 @@ export class HermesChildRoster {
     }
     // Hold terminal status until all child messages have drained so final replies attach cleanly.
     if (!terminal || !child.hasMoreMessages) {
-      this.enqueueStatus(child)
+      this.enqueueStatus(child, undefined, false, restarted)
     }
+    return prevChanged
+  }
+
+  /** Settle tracked active children whose rows vanished from state.db so polling never pins. */
+  reconcileMissing(presentIds: ReadonlySet<string>): boolean {
+    let changed = false
+    for (const child of this.tracked.values()) {
+      if (isTerminalHermesChildState(child.state) || presentIds.has(child.id)) {
+        continue
+      }
+      child.state = 'unverifiable'
+      child.hasMoreMessages = false
+      this.enqueueStatus(child)
+      changed = true
+    }
+    return changed
+  }
+
+  drainedTerminalIds(): string[] {
+    const ids: string[] = []
+    for (const child of this.tracked.values()) {
+      if (isTerminalHermesChildState(child.state) && !child.hasMoreMessages) {
+        ids.push(child.id)
+      }
+    }
+    return ids
   }
 
   hasActiveChildren(): boolean {
@@ -159,12 +199,16 @@ export class HermesChildRoster {
 
   clear(): void {
     this.tracked.clear()
+    for (const key of Object.keys(this.messageCursors)) {
+      delete this.messageCursors[key]
+    }
   }
 
   private enqueueStatus(
     child: TrackedChild,
     overrideState?: NativeChatSubagentState,
-    forceStarted = false
+    forceStarted = false,
+    forceEmit = false
   ): void {
     const state = overrideState ?? child.state
     const error = state === 'failed' ? child.error : undefined
@@ -173,7 +217,7 @@ export class HermesChildRoster {
       child.reportedLabel === child.label &&
       child.reportedError === error &&
       (child.tokens === 0 || child.reportedTokens === child.tokens)
-    if (unchanged && !forceStarted) {
+    if (unchanged && !forceStarted && !forceEmit) {
       return
     }
     const isStart = forceStarted || (!child.startedReported && state === 'working')

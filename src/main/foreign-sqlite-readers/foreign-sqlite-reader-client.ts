@@ -342,10 +342,7 @@ export class ForeignSqliteReaderClient {
     return this.hermesSubagents.read(
       key,
       (id) => ({ id, kind: 'hermesSubagents', ...query }),
-      whenAbsent<HermesSubagentsReadResult>(() => presence.sqliteDatabaseAbsent(query.dbPath), {
-        status: 'missing',
-        children: []
-      })
+      () => presence.probeHermesSubagents(query)
     )
   }
 }

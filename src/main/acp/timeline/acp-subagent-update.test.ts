@@ -187,7 +187,7 @@ describe('ACP RFD #1992 subagent_update support', () => {
         update: {
           sessionUpdate: 'subagent_update',
           sessionId: 'grandchild-1',
-          state: { state: 'idle' },
+          state: { state: 'idle', message: 'Upstream 503' },
           _meta: { hermes: { status: 'failed' } }
         }
       },
@@ -198,11 +198,12 @@ describe('ACP RFD #1992 subagent_update support', () => {
         type: 'ended',
         observedAt: 160,
         handle: { idKind: 'task_id', id: 'grandchild-1' },
-        outcome: 'failed'
+        outcome: 'failed',
+        lastMessage: 'Upstream 503'
       }
     ])
 
-    // Reused child restarts with a new runId.
+    // Reused child restarts with a new runId, and a label-only patch updates description.
     translator.notification(
       'session/update',
       {
@@ -226,6 +227,37 @@ describe('ACP RFD #1992 subagent_update support', () => {
         state: 'working'
       }
     })
+
+    translator.notification(
+      'session/update',
+      {
+        sessionId: 'root-1',
+        update: {
+          sessionUpdate: 'subagent_update',
+          sessionId: 'child-1',
+          title: 'Audit auth module (pass 2)'
+        }
+      },
+      175
+    )
+    expect(translator.subagents.drainEvidence()).toEqual([
+      {
+        type: 'live',
+        observedAt: 175,
+        child: {
+          handle: {
+            idKind: 'task_id',
+            id: 'child-1',
+            runId: restarted[0]?.type === 'live' ? restarted[0].child.handle.runId : undefined
+          },
+          kind: 'agent',
+          residency: 'background',
+          state: 'working',
+          description: 'Audit auth module (pass 2)',
+          stoppable: true
+        }
+      }
+    ])
 
     // Cancelled + error stopReasons and replay suppression.
     translator.notification(

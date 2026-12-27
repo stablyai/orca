@@ -207,9 +207,13 @@ export class AcpChildSessions {
       child.state === 'completed' && latest?.final
         ? sliceAtCodeUnitLimit(latest.text, AGENT_CHILD_WORK_LAST_MESSAGE_MAX_LENGTH)
         : undefined
-    // Plain frames for a known child carry no lifecycle, so they publish no evidence.
+    // Plain frames for a known child carry no lifecycle or metadata, so they publish no evidence.
     const events =
-      child.updateOnly || (known && child.state === undefined && child.tokens === undefined)
+      child.updateOnly ||
+      (known &&
+        child.state === undefined &&
+        child.tokens === undefined &&
+        child.label === undefined)
         ? []
         : subagents.translate(
             [

@@ -36,7 +36,7 @@ export type HermesSubagentSnapshot = {
 }
 
 export type HermesSubagentsReadResult = {
-  status: 'ok' | 'missing' | 'unreadable'
+  status: 'ok' | 'unchanged' | 'missing' | 'unreadable'
   children: HermesSubagentSnapshot[]
 }
 
@@ -44,6 +44,8 @@ export type HermesSubagentsQuery = {
   dbPath: string
   parentSessionId: string
   messageCursors: Readonly<Record<string, number>>
+  /** Already-drained terminal child IDs whose message history does not need re-querying. */
+  skipTerminalIds?: readonly string[]
   /** On initial attach seed, skip reading message bodies for already-terminal subagents. */
   seed?: boolean
 }
@@ -167,7 +169,10 @@ function parseChild(value: unknown): HermesSubagentSnapshot | null {
 export function parseHermesSubagentsReadResult(value: unknown): HermesSubagentsReadResult | null {
   if (
     !isRecord(value) ||
-    (value.status !== 'ok' && value.status !== 'missing' && value.status !== 'unreadable') ||
+    (value.status !== 'ok' &&
+      value.status !== 'unchanged' &&
+      value.status !== 'missing' &&
+      value.status !== 'unreadable') ||
     !Array.isArray(value.children)
   ) {
     return null

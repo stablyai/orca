@@ -3,6 +3,7 @@ import type { HermesSchema } from '../../ai-vault/scanners/hermes/hermes-state-d
 import { parseJsonObject } from '../../ai-vault/parsing/session-json-object'
 import { asRecord } from '../../ai-vault/parsing/session-record-fields'
 import type SyncDatabase from '../../sqlite/sync-database'
+import type { SqliteStatement } from '../../sqlite/sqlite-statement'
 import type {
   HermesSubagentMessageDelta,
   HermesSubagentToolCallDelta
@@ -10,6 +11,7 @@ import type {
 
 const MAX_MESSAGES_PER_CHILD = 64
 const MESSAGE_TEXT_LIMIT = 16 * 1024
+const TOOL_CALLS_JSON_LIMIT = 64 * 1024
 const FALLBACK_LABEL_LIMIT = 120
 const CONTENT_JSON_PREFIX = '\u0000json:'
 
@@ -109,12 +111,15 @@ function messageSelectSql(schema: HermesSchema): string {
     reasoningCols.length > 1
       ? `COALESCE(${reasoningCols.join(', ')})`
       : (reasoningCols[0] ?? 'NULL')
+  const toolCallsCol = has('tool_calls')
+    ? `CASE WHEN length(CAST(m.tool_calls AS BLOB)) <= ${TOOL_CALLS_JSON_LIMIT} THEN m.tool_calls ELSE NULL END AS tool_calls`
+    : 'NULL AS tool_calls'
   return [
     'm.id',
     'm.session_id',
     'm.role',
     `CASE WHEN ${MULTIMODAL_ARRAY} THEN ${MULTIMODAL_STRIPPED} ELSE substr(m.content, 1, ${MESSAGE_TEXT_LIMIT}) END AS content`,
-    has('tool_calls') ? 'm.tool_calls' : 'NULL AS tool_calls',
+    toolCallsCol,
     has('tool_call_id') ? 'm.tool_call_id' : 'NULL AS tool_call_id',
     reasoningCols.length > 0
       ? `substr(${reasoning}, 1, ${MESSAGE_TEXT_LIMIT}) AS reasoning`
@@ -134,15 +139,18 @@ export function fallbackLabelFromUserText(text: string | undefined): string | un
     return undefined
   }
   return line.length > FALLBACK_LABEL_LIMIT
-    ? `${sliceAtCodeUnitLimit(line, FALLBACK_LABEL_LIMIT - 1)}…`
+    ? `${sliceAtCodeUnitLimit(line, FALLBACK_LABEL_LIMIT - 1)}\u2026`
     : line
 }
 
+export function prepareMaxMessageCursorQuery(db: SyncDatabase): SqliteStatement {
+  return db.prepare('SELECT MAX(id) AS max_id FROM messages WHERE session_id = ?')
+}
+
 export function readMaxMessageCursors(
-  db: SyncDatabase,
+  stmt: SqliteStatement,
   segmentIds: readonly string[]
 ): Record<string, number> {
-  const stmt = db.prepare('SELECT MAX(id) AS max_id FROM messages WHERE session_id = ?')
   const cursors: Record<string, number> = {}
   for (const id of segmentIds) {
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: query projects max_id.
@@ -152,9 +160,21 @@ export function readMaxMessageCursors(
   return cursors
 }
 
-export function readHermesChildMessages(
+export function prepareHermesChildMessageQuery(
   db: SyncDatabase,
-  schema: HermesSchema,
+  schema: HermesSchema
+): SqliteStatement {
+  const select = messageSelectSql(schema)
+  const activeFilter = schema.messages.has('active') ? 'AND m.active = 1' : ''
+  return db.prepare(
+    `SELECT ${select} FROM messages m
+     WHERE m.session_id = ? AND m.id > ? AND m.role IN ('user', 'assistant', 'tool') ${activeFilter}
+     ORDER BY m.id ASC LIMIT ?`
+  )
+}
+
+export function readHermesChildMessages(
+  stmt: SqliteStatement,
   segmentIds: readonly string[],
   cursors: Readonly<Record<string, number>>
 ): {
@@ -163,13 +183,6 @@ export function readHermesChildMessages(
   hasMoreMessages: boolean
   firstUserText?: string
 } {
-  const select = messageSelectSql(schema)
-  const activeFilter = schema.messages.has('active') ? 'AND m.active = 1' : ''
-  const stmt = db.prepare(
-    `SELECT ${select} FROM messages m
-     WHERE m.session_id = ? AND m.id > ? AND m.role IN ('user', 'assistant', 'tool') ${activeFilter}
-     ORDER BY m.id ASC LIMIT ?`
-  )
   const messages: HermesSubagentMessageDelta[] = []
   const nextCursors: Record<string, number> = {}
   let hasMoreMessages = false

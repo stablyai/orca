@@ -213,11 +213,14 @@ describe('Hermes state.db subagent reader and observer', () => {
       translator.openPrompt('msg-1', 2000)
 
       let pollCount = 0
+      let parentTurnOpen = true
       const emittedEvents: unknown[] = []
       const observer = createHermesChildSessionObserver(
         {
           launch: { args: ['acp'], env: {} },
           providerSessionId: 'root-1',
+          deferred: true,
+          isParentTurnOpen: () => parentTurnOpen,
           emit: (method, params) => {
             emittedEvents.push(...translator.notification(method, params, 2100))
           },
@@ -234,7 +237,9 @@ describe('Hermes state.db subagent reader and observer', () => {
         }
       )
 
-      // Seed finishes: historical child is NOT emitted, observer stays dormant.
+      // Deferred attach seed records historical child without emitting; observer stays dormant.
+      await vi.advanceTimersByTimeAsync(0)
+      observer.start?.()
       await vi.advanceTimersByTimeAsync(5_000)
       expect(pollCount).toBe(1)
       expect(translator.subagents.drainEvidence()).toEqual([])
@@ -278,7 +283,7 @@ describe('Hermes state.db subagent reader and observer', () => {
         liveEvidence.some((e) => e.type === 'operation' && e.operation?.toolName === 'terminal')
       ).toBe(true)
 
-      // Complete child in DB and complete delegate_task -> immediate drain + settled reply.
+      // Complete child in DB and complete delegate_task -> immediate drain + settled reply + early stop.
       db.prepare(
         `INSERT INTO messages (session_id, role, content, timestamp)
          VALUES ('live-child', 'assistant', 'All 2 failures fixed.', 2080)`
@@ -305,9 +310,29 @@ describe('Hermes state.db subagent reader and observer', () => {
         lastMessage: 'All 2 failures fixed.'
       })
       expect(emittedEvents.length).toBeGreaterThan(0)
+      const pollsAfterSettle = pollCount
+      await vi.advanceTimersByTimeAsync(30_000)
+      expect(pollCount).toBe(pollsAfterSettle)
+
+      // Unclosed delegate_task + orphaned working child stops polling after idle cutoff once parent turn closes.
+      db.prepare(
+        `INSERT INTO sessions (id, source, parent_session_id, model_config, started_at)
+         VALUES ('orphan-child', 'subagent', 'root-1', ?, 3000)`
+      ).run(JSON.stringify({ _delegate_from: 'root-1', _subagent_id: 'sa-orphan' }))
+      observer.observeUpdate({
+        sessionUpdate: 'tool_call',
+        toolCallId: 'cancelled-del',
+        title: 'delegate_task',
+        status: 'in_progress'
+      })
+      parentTurnOpen = false
+      await vi.advanceTimersByTimeAsync(90_000)
+      const pollsAfterCutoff = pollCount
+      await vi.advanceTimersByTimeAsync(300_000)
+      expect(pollCount).toBe(pollsAfterCutoff)
       observer.dispose()
 
-      // Native subagent_update mutes a fresh observer before its initial debounce fires.
+      // Brand-new chat (deferred !== true) does 0 polls on startup, and native subagent_update mutes before debounce.
       let suppressedPolls = 0
       const emittedWhenNative: unknown[] = []
       const nativeObserver = createHermesChildSessionObserver(
@@ -326,8 +351,8 @@ describe('Hermes state.db subagent reader and observer', () => {
           }
         }
       )
-      await vi.advanceTimersByTimeAsync(0)
-      const pollsAfterSeed = suppressedPolls
+      await vi.advanceTimersByTimeAsync(5_000)
+      expect(suppressedPolls).toBe(0)
       nativeObserver.observeUpdate({
         sessionUpdate: 'tool_call',
         toolCallId: 'del-native',
@@ -340,7 +365,7 @@ describe('Hermes state.db subagent reader and observer', () => {
         state: { state: 'running' }
       })
       await vi.advanceTimersByTimeAsync(5_000)
-      expect(suppressedPolls).toBe(pollsAfterSeed)
+      expect(suppressedPolls).toBe(0)
       expect(emittedWhenNative).toEqual([])
       nativeObserver.dispose()
     } finally {

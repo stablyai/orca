@@ -17,6 +17,8 @@ import type {
 } from '../hermes-subagents-result'
 import {
   fallbackLabelFromUserText,
+  prepareHermesChildMessageQuery,
+  prepareMaxMessageCursorQuery,
   readHermesChildMessages,
   readMaxMessageCursors
 } from './hermes-subagent-messages'
@@ -60,7 +62,6 @@ type SubagentSessionRow = {
 type ResumableRow = {
   subagent_id: string
   state: string
-  stop_cause: string | null
   record_json: string | null
 }
 
@@ -132,20 +133,30 @@ function collectParentSessionIds(
     }
   }
   if (schema.hasStateMeta) {
-    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: query projects value column.
-    const stored = db
-      .prepare('SELECT value FROM state_meta WHERE key = ?')
-      .get(`${LOCAL_POLICY_PREFIX}${parentSessionId}`) as { value?: unknown } | undefined
-    const receipt = typeof stored?.value === 'string' ? parseJsonObject(stored.value) : null
-    if (Array.isArray(receipt?.lineage)) {
-      for (const id of receipt.lineage) {
-        if (typeof id === 'string' && id) {
-          ids.add(id)
+    try {
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: query projects value column.
+      const stored = db
+        .prepare('SELECT value FROM state_meta WHERE key = ?')
+        .get(`${LOCAL_POLICY_PREFIX}${parentSessionId}`) as { value?: unknown } | undefined
+      const receipt = typeof stored?.value === 'string' ? parseJsonObject(stored.value) : null
+      if (Array.isArray(receipt?.lineage)) {
+        for (const id of receipt.lineage) {
+          if (typeof id === 'string' && id) {
+            ids.add(id)
+          }
         }
       }
+    } catch {
+      // Ignore unreadable state_meta; direct parentSessionId and conversation segments remain valid.
     }
   }
   return ids
+}
+
+function compareSegments(left: SubagentSessionRow, right: SubagentSessionRow): number {
+  return (
+    left.started_at - right.started_at || (left.id < right.id ? -1 : left.id > right.id ? 1 : 0)
+  )
 }
 
 function collectSubagents(
@@ -161,7 +172,10 @@ function collectSubagents(
   const byLogicalId = new Map<string, LogicalChild>()
   const seenSessions = new Set<string>(rootSessionIds)
 
-  const registerLogical = (row: SubagentSessionRow, parentLogicalId?: string): LogicalChild => {
+  const registerLogical = (
+    row: SubagentSessionRow,
+    parentLogicalId?: string
+  ): LogicalChild | null => {
     const config = readModelConfig(row)
     const subagentId = stringField(config, '_subagent_id')
     const logicalId = subagentId ?? row.id
@@ -169,6 +183,9 @@ function collectSubagents(
     if (existing) {
       existing.segments.push(row)
       return existing
+    }
+    if (children.length >= MAX_CHILDREN) {
+      return null
     }
     const created: LogicalChild = {
       id: logicalId,
@@ -188,7 +205,7 @@ function collectSubagents(
     depth: number
   }[] = [...rootSessionIds].map((sessionId) => ({ sessionId, depth: 0 }))
 
-  while (queue.length > 0 && children.length < MAX_CHILDREN) {
+  while (queue.length > 0) {
     const current = queue.shift()!
     if (current.depth >= MAX_DEPTH) {
       continue
@@ -206,24 +223,30 @@ function collectSubagents(
           sessionRow: row,
           sessionId: row.id,
           owner: current.owner,
-          depth: current.depth + 1
+          // Compression rotations stay at the same delegation depth.
+          depth: current.depth
         })
         continue
       }
       if (!isDelegatedChild(row, current.sessionId)) {
         continue
       }
-      if (children.length >= MAX_CHILDREN) {
-        break
+      const logical = registerLogical(row, current.owner?.id)
+      if (!logical) {
+        continue
       }
       seenSessions.add(row.id)
-      const logical = registerLogical(row, current.owner?.id)
       queue.push({
         sessionRow: row,
         sessionId: row.id,
         owner: logical,
         depth: current.depth + 1
       })
+    }
+  }
+  for (const child of children) {
+    if (child.segments.length > 1) {
+      child.segments.sort(compareSegments)
     }
   }
   return children
@@ -234,18 +257,25 @@ function readResumableRows(
   subagentIds: readonly string[]
 ): Map<string, ResumableRow> {
   const result = new Map<string, ResumableRow>()
-  if (subagentIds.length === 0 || !tableExists(db, 'resumable_subagents')) {
+  if (subagentIds.length === 0) {
     return result
   }
-  const placeholders = subagentIds.map(() => '?').join(',')
-  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: query projects ResumableRow columns.
-  const rows = db
-    .prepare(
-      `SELECT subagent_id, state, stop_cause, record_json FROM resumable_subagents WHERE subagent_id IN (${placeholders})`
-    )
-    .all(...subagentIds) as ResumableRow[]
-  for (const row of rows) {
-    result.set(row.subagent_id, row)
+  try {
+    if (!tableExists(db, 'resumable_subagents')) {
+      return result
+    }
+    const placeholders = subagentIds.map(() => '?').join(',')
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: query projects ResumableRow columns.
+    const rows = db
+      .prepare(
+        `SELECT subagent_id, state, record_json FROM resumable_subagents WHERE subagent_id IN (${placeholders})`
+      )
+      .all(...subagentIds) as ResumableRow[]
+    for (const row of rows) {
+      result.set(row.subagent_id, row)
+    }
+  } catch {
+    // Optional table schema drift must not break core sessions/messages subagent reads.
   }
   return result
 }
@@ -255,40 +285,47 @@ function readDelegationOutcomes(
   rootSessionIds: ReadonlySet<string>
 ): Map<string, DelegationOutcome> {
   const outcomes = new Map<string, DelegationOutcome>()
-  if (rootSessionIds.size === 0 || !tableExists(db, 'async_delegations')) {
+  if (rootSessionIds.size === 0) {
     return outcomes
   }
-  const ids = [...rootSessionIds]
-  const placeholders = ids.map(() => '?').join(',')
-  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: query projects event_json/result_json.
-  const rows = db
-    .prepare(
-      `SELECT event_json, result_json FROM async_delegations
-       WHERE parent_session_id IN (${placeholders}) OR origin_session_id IN (${placeholders})
-       ORDER BY dispatched_at DESC LIMIT 32`
-    )
-    .all(...ids, ...ids) as { event_json?: string | null; result_json?: string | null }[]
+  try {
+    if (!tableExists(db, 'async_delegations')) {
+      return outcomes
+    }
+    const ids = [...rootSessionIds]
+    const placeholders = ids.map(() => '?').join(',')
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: query projects event_json/result_json.
+    const rows = db
+      .prepare(
+        `SELECT event_json, result_json FROM async_delegations
+         WHERE parent_session_id IN (${placeholders}) OR origin_session_id IN (${placeholders})
+         ORDER BY dispatched_at DESC LIMIT 32`
+      )
+      .all(...ids, ...ids) as { event_json?: string | null; result_json?: string | null }[]
 
-  const ingest = (raw: string | null | undefined): void => {
-    const parsed = raw ? parseJsonObject(raw) : null
-    const results = Array.isArray(parsed?.results) ? parsed.results : []
-    for (const item of results) {
-      const record = asRecord(item)
-      const sid = stringField(record, 'subagent_id')
-      if (!sid || outcomes.has(sid)) {
-        continue
-      }
-      const status = stringField(record, 'status')
-      const error = stringField(record, 'error')
-      if (status || error) {
-        outcomes.set(sid, { ...(status ? { status } : {}), ...(error ? { error } : {}) })
+    const ingest = (raw: string | null | undefined): void => {
+      const parsed = raw ? parseJsonObject(raw) : null
+      const results = Array.isArray(parsed?.results) ? parsed.results : []
+      for (const item of results) {
+        const record = asRecord(item)
+        const sid = stringField(record, 'subagent_id')
+        if (!sid || outcomes.has(sid)) {
+          continue
+        }
+        const status = stringField(record, 'status')
+        const error = stringField(record, 'error')
+        if (status || error) {
+          outcomes.set(sid, { ...(status ? { status } : {}), ...(error ? { error } : {}) })
+        }
       }
     }
-  }
 
-  for (const row of rows) {
-    ingest(row.result_json)
-    ingest(row.event_json)
+    for (const row of rows) {
+      ingest(row.result_json)
+      ingest(row.event_json)
+    }
+  } catch {
+    // Optional table schema drift must not break core sessions/messages subagent reads.
   }
   return outcomes
 }
@@ -356,6 +393,18 @@ function sumTokens(segments: readonly SubagentSessionRow[]): number {
   return Math.max(0, Math.trunc(total))
 }
 
+function hasUnreadMessages(
+  maxCursors: Readonly<Record<string, number>>,
+  seenCursors: Readonly<Record<string, number>>
+): boolean {
+  for (const [segmentId, maxId] of Object.entries(maxCursors)) {
+    if (maxId > (seenCursors[segmentId] ?? 0)) {
+      return true
+    }
+  }
+  return false
+}
+
 /** Open only in a worker: reads delegated Hermes subagents and incremental messages from state.db. */
 export function readHermesSubagents(query: HermesSubagentsQuery): HermesSubagentsReadResult {
   if (!existsSync(query.dbPath)) {
@@ -382,6 +431,9 @@ export function readHermesSubagents(query: HermesSubagentsQuery): HermesSubagent
     )
     const resumableById = readResumableRows(db, subagentIds)
     const delegationById = readDelegationOutcomes(db, rootIds)
+    const skipTerminalSet = new Set(query.skipTerminalIds ?? [])
+    const maxCursorStmt = prepareMaxMessageCursorQuery(db)
+    const messageStmt = prepareHermesChildMessageQuery(db, schema)
 
     const snapshots: HermesSubagentSnapshot[] = logicalChildren.map((child) => {
       const tip = child.segments.at(-1)!
@@ -390,16 +442,28 @@ export function readHermesSubagents(query: HermesSubagentsQuery): HermesSubagent
       const resumableDoc = resumable?.record_json ? parseJsonObject(resumable.record_json) : null
       const delegation = child.subagentId ? delegationById.get(child.subagentId) : undefined
       const { state, error } = resolveChildState(tip, resumable, resumableDoc, delegation)
-      const skipHistoricalBodies = query.seed === true && state !== 'working' && state !== 'idle'
+      const isTerminal = state !== 'working' && state !== 'idle'
       const emptyMessages: HermesSubagentMessageDelta[] = []
-      const drained = skipHistoricalBodies
-        ? {
-            messages: emptyMessages,
-            nextCursors: readMaxMessageCursors(db!, segmentIds),
-            hasMoreMessages: false,
-            firstUserText: undefined
-          }
-        : readHermesChildMessages(db!, schema, segmentIds, query.messageCursors)
+      let drained: {
+        messages: HermesSubagentMessageDelta[]
+        nextCursors: Record<string, number>
+        hasMoreMessages: boolean
+        firstUserText?: string
+      }
+      if (isTerminal && query.seed === true) {
+        drained = {
+          messages: emptyMessages,
+          nextCursors: readMaxMessageCursors(maxCursorStmt, segmentIds),
+          hasMoreMessages: false
+        }
+      } else if (isTerminal && skipTerminalSet.has(child.id)) {
+        const maxCursors = readMaxMessageCursors(maxCursorStmt, segmentIds)
+        drained = hasUnreadMessages(maxCursors, query.messageCursors)
+          ? readHermesChildMessages(messageStmt, segmentIds, query.messageCursors)
+          : { messages: emptyMessages, nextCursors: maxCursors, hasMoreMessages: false }
+      } else {
+        drained = readHermesChildMessages(messageStmt, segmentIds, query.messageCursors)
+      }
       const label =
         stringField(resumableDoc, 'goal') ??
         tip.title?.trim() ??

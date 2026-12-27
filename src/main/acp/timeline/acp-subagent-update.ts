@@ -101,7 +101,11 @@ function mapState(
   if (!stopReason && hermesStatus) {
     const mapped = HERMES_IDLE_STATUS.get(hermesStatus)
     if (mapped) {
-      return { state: mapped }
+      const error =
+        mapped === 'failed'
+          ? normalizeChildWorkText(state.message?.trim(), AGENT_CHILD_WORK_LAST_MESSAGE_MAX_LENGTH)
+          : undefined
+      return { state: mapped, ...(error ? { error } : {}) }
     }
   }
   return { state: 'idle' }
