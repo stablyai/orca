@@ -7,7 +7,8 @@ import type {
   BotLinearLink,
   BotSlackLink,
   BotTeamsLink,
-  BotTelegramLink
+  BotTelegramLink,
+  BotWakeConnectionField
 } from '../../../shared/bot-types'
 import { botShareUsable, type BotShare } from '../../../shared/bots/sharing/bot-team-shares'
 import {
@@ -141,23 +142,10 @@ export function botShareListedBots(
 
 /** Where the agent is connected and who may ask it there, as the owner's Connectors list reads it;
  *  field by field, without the account each link was made under. */
-function botShareConnectorFields(
-  bot: Bot
-): Pick<
-  Bot,
-  | 'members'
-  | 'slack'
-  | 'slackApps'
-  | 'linear'
-  | 'linearWorkspaces'
-  | 'github'
-  | 'discordServers'
-  | 'teamsCompanies'
-  | 'telegramBots'
-  | 'larkApps'
-  | 'google'
-  | 'googleAccounts'
-> {
+function botShareConnectorFields(bot: Bot): Pick<Bot, 'members' | 'google' | 'googleAccounts'> & {
+  // Every key is required, so a new connector's link is decided here or the build fails.
+  [Field in BotWakeConnectionField]: Bot[Field]
+} {
   const slackLink = (link: BotSlackLink) => ({ appId: link.appId, teamId: link.teamId })
   const linearLink = (link: BotLinearLink) => ({
     workspaceId: link.workspaceId,
@@ -195,18 +183,18 @@ function botShareConnectorFields(
       ...(member.kind !== undefined ? { kind: member.kind } : {})
     })),
     slack: bot.slack ? slackLink(bot.slack) : null,
-    ...(bot.slackApps ? { slackApps: bot.slackApps.map(slackLink) } : {}),
+    slackApps: bot.slackApps?.map(slackLink),
     linear: bot.linear ? linearLink(bot.linear) : null,
-    ...(bot.linearWorkspaces ? { linearWorkspaces: bot.linearWorkspaces.map(linearLink) } : {}),
+    linearWorkspaces: bot.linearWorkspaces?.map(linearLink),
     github: bot.github
       ? bot.github.removedInstallationIds
         ? { removedInstallationIds: [...bot.github.removedInstallationIds] }
         : {}
       : null,
-    ...(bot.discordServers ? { discordServers: bot.discordServers.map(discordLink) } : {}),
-    ...(bot.teamsCompanies ? { teamsCompanies: bot.teamsCompanies.map(teamsLink) } : {}),
-    ...(bot.telegramBots ? { telegramBots: bot.telegramBots.map(telegramLink) } : {}),
-    ...(bot.larkApps ? { larkApps: bot.larkApps.map(larkLink) } : {}),
+    discordServers: bot.discordServers?.map(discordLink),
+    teamsCompanies: bot.teamsCompanies?.map(teamsLink),
+    telegramBots: bot.telegramBots?.map(telegramLink),
+    larkApps: bot.larkApps?.map(larkLink),
     ...(bot.google !== undefined ? { google: bot.google } : {}),
     ...(bot.googleAccounts ? { googleAccounts: [...bot.googleAccounts] } : {})
   }

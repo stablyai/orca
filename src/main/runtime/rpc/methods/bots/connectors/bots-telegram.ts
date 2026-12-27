@@ -12,6 +12,9 @@ import {
   BotTelegramPeople,
   BotTelegramStartPairing
 } from '../../../../../../shared/rpc-contract/bots-connector-setup-params'
+import { SHARE_SCOPED } from '#shared/bots/sharing/bot-share-rpc-methods'
+import { viewedAnswer } from '../../../../../bots/team-share/bot-share-connector-views'
+import { botShareScopedView } from '../../../../../bots/team-share/bot-share-scoped-view'
 import { createLocalConnectorRpc } from '../../../../../connector-cloud/local-connector-host-rpc'
 import {
   TelegramCredentialStore,
@@ -62,11 +65,16 @@ export const BOT_TELEGRAM_METHODS = [
   defineMethod({
     name: 'bots.telegram.state',
     permission: 'accounts-admin',
-    share: 'not-shared',
-    callers: { phone: 'refused', teammate: 'accountWide' },
+    share: SHARE_SCOPED,
+    callers: { phone: 'refused', teammate: { class: 'filtered', hostWindow: 'none' } },
     params: null,
-    handler: (_p, ctx) =>
-      telegramRpc.readState(ctx, (host) => ({ bots: host.listBotStatuses() }), { bots: [] })
+    handler: async (_p, ctx) =>
+      viewedAnswer(
+        await telegramRpc.readState(ctx, (host) => ({ bots: host.listBotStatuses() }), {
+          bots: []
+        }),
+        botShareScopedView(ctx)?.['bots.telegram.state']
+      )
   }),
   defineMethod({
     name: 'bots.telegram.startPairing',

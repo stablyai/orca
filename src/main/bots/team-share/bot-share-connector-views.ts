@@ -13,6 +13,9 @@ import type {
 import type { ConnectorLinearState } from '../../../shared/connector-bot-linear-contract'
 import type { ConnectorGitHubState } from '../../../shared/connector-bot-github-contract'
 import type { ConnectorDiscordState } from '../../../shared/connector-bot-discord-contract'
+import type { ConnectorTelegramState } from '#shared/connector-bot-telegram-contract'
+import type { ConnectorLarkState } from '#shared/connector-bot-lark-contract'
+import type { ConnectorBotTeamsCompany } from '#shared/connector-bot-teams-contract'
 import type {
   GoogleAccountView,
   GoogleStatusView
@@ -142,6 +145,68 @@ export function botShareDiscordState(
         : {}),
       connectedAt: guild.connectedAt
     }))
+  }
+}
+
+/** Its owner there by name, as Slack's installer is; never Telegram's or Orca's error words. */
+export function botShareTelegramState(
+  state: ConnectorTelegramState,
+  sharedBotId: string
+): ConnectorTelegramState {
+  return {
+    bots: state.bots
+      .filter((bot) => bot.botId === sharedBotId)
+      .map((bot) => ({
+        telegramBotId: bot.telegramBotId,
+        botId: bot.botId,
+        botUsername: bot.botUsername,
+        botName: bot.botName,
+        ownerTelegramUserId: bot.ownerTelegramUserId,
+        ownerName: bot.ownerName,
+        ownerUsername: bot.ownerUsername,
+        canReadAllGroupMessages: bot.canReadAllGroupMessages,
+        canJoinGroups: bot.canJoinGroups,
+        hasTopicsEnabled: bot.hasTopicsEnabled,
+        pollState: bot.pollState
+      }))
+  }
+}
+
+/** Without the pairing code, which makes whoever sends it the app's owner. */
+export function botShareLarkState(
+  state: ConnectorLarkState,
+  sharedBotId: string
+): ConnectorLarkState {
+  return {
+    apps: state.apps
+      .filter((app) => app.botId === sharedBotId)
+      .map((app) => ({
+        appId: app.appId,
+        region: app.region,
+        botId: app.botId,
+        botName: app.botName,
+        botOpenId: app.botOpenId,
+        tenantName: app.tenantName,
+        ownerOpenId: app.ownerOpenId,
+        ownerName: app.ownerName,
+        groupMsgStatus: app.groupMsgStatus,
+        appEnabled: app.appEnabled,
+        canSendReplies: app.canSendReplies,
+        overQuota: app.overQuota,
+        wsState: app.wsState,
+        wsFailureReason: app.wsFailureReason,
+        // Orca's own words, naming the malformed setting; any other detail is the SDK's.
+        wsFailureDetail: app.wsFailureReason === 'config_error' ? app.wsFailureDetail : undefined,
+        lastInboundMessageAt: app.lastInboundMessageAt
+      }))
+  }
+}
+
+export type TeamsState = { companies: ConnectorBotTeamsCompany[] }
+
+export function botShareTeamsState(state: TeamsState): TeamsState {
+  return {
+    companies: state.companies.map(({ companyId, state, since }) => ({ companyId, state, since }))
   }
 }
 

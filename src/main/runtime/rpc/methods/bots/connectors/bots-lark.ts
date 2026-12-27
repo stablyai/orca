@@ -33,6 +33,9 @@ import {
   startLarkQrSession,
   toLarkAppStatus
 } from '../../../../../lark/lark-setup-service'
+import { SHARE_SCOPED } from '#shared/bots/sharing/bot-share-rpc-methods'
+import { viewedAnswer } from '../../../../../bots/team-share/bot-share-connector-views'
+import { botShareScopedView } from '../../../../../bots/team-share/bot-share-scoped-view'
 import { defineMethod } from '../../../core'
 import { fail, larkAppsLinkedWith, larkRpc, ok } from './lark-rpc'
 
@@ -40,14 +43,17 @@ export const BOT_LARK_METHODS = [
   defineMethod({
     name: 'bots.lark.state',
     permission: 'accounts-admin',
-    share: 'not-shared',
-    callers: { phone: 'refused', teammate: 'accountWide' },
+    share: SHARE_SCOPED,
+    callers: { phone: 'refused', teammate: { class: 'filtered', hostWindow: 'none' } },
     params: null,
-    handler: (_params, ctx): Promise<ConnectorLarkResult<ConnectorLarkState>> =>
-      larkRpc.readState(
-        ctx,
-        async (host) => ({ apps: (await host.listAppStates()).map(toLarkAppStatus) }),
-        { apps: [] }
+    handler: async (_params, ctx): Promise<ConnectorLarkResult<ConnectorLarkState>> =>
+      viewedAnswer(
+        await larkRpc.readState(
+          ctx,
+          async (host) => ({ apps: (await host.listAppStates()).map(toLarkAppStatus) }),
+          { apps: [] }
+        ),
+        botShareScopedView(ctx)?.['bots.lark.state']
       )
   }),
   defineMethod({
