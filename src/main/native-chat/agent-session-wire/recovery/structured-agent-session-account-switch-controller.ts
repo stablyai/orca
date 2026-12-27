@@ -9,6 +9,7 @@ import {
   cancelsCut,
   isUsageLimitChatOpen
 } from './structured-agent-session-usage-limit-disposition'
+import { modelFallbackBlocked } from '../../../providers/accounts/automatic-switch-onward'
 import { sameAccountHome } from './structured-agent-session-usage-limit-relaunch'
 import type {
   AutomaticAccountSwitchCut,
@@ -100,6 +101,7 @@ export function createAccountSwitchController(
       return (
         record !== undefined &&
         active() &&
+        !modelFallbackBlocked(cut, auto, context.now) &&
         !verdicts.cancelling(id, cut) &&
         (acquireCommit?.provider !== record.provider || !acquireCommit.signal?.aborted) &&
         live !== null &&
