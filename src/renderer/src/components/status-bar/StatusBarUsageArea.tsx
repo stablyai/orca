@@ -20,6 +20,7 @@ import {
   ProviderSegment,
   isUsageUrgent
 } from './usage/StatusBarProviderSegment'
+import { UsageMenuViewContext, useUsageMenuView } from './usage/usage-menu-view'
 import { UsageOverflowChip } from './usage/usage-overflow-chip'
 import { getUsageChipDescription } from './usage/UsageErrorAlert'
 import {
@@ -71,6 +72,7 @@ export function StatusBarUsageArea({
   menu?: StatusBarController
 }): React.JSX.Element {
   const t = useTranslate()
+  const menuView = useUsageMenuView()
   const [usageAreaRef, usageWidths] = useUsageRowWidths()
   const {
     anyFetching,
@@ -242,15 +244,17 @@ export function StatusBarUsageArea({
                   compact
                 >
                   {menu ? (
-                    <StatusBarUsageMenuPanel.WithFallback
-                      recoveryEnabled={false}
-                      fallback={
-                        <div className="flex h-9 items-center justify-center text-muted-foreground">
-                          <Loader2 className="size-4 animate-spin" />
-                        </div>
-                      }
-                      controller={menu}
-                    />
+                    <UsageMenuViewContext value={menuView}>
+                      <StatusBarUsageMenuPanel.WithFallback
+                        recoveryEnabled={false}
+                        fallback={
+                          <div className="flex h-9 items-center justify-center text-muted-foreground">
+                            <Loader2 className="size-4 animate-spin" />
+                          </div>
+                        }
+                        controller={menu}
+                      />
+                    </UsageMenuViewContext>
                   ) : null}
                 </RecoverableRenderErrorBoundary>
               </DropdownMenuContent>
