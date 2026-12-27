@@ -50,7 +50,7 @@ function availabilitySnapshot(
       resolve(agents)
     }
     const timer = setTimeout(() => settle(null), AVAILABILITY_WAIT_MS)
-    release = runtime.subscribeStructuredAgentAvailability((agents) =>
+    release = runtime.parts.chats.subscribeStructuredAgentAvailability((agents) =>
       settle(new Map(agents.map((entry) => [entry.agent, entry])))
     )
     // A snapshot already taken answers inside subscribe, before `release` was assigned.
