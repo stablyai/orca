@@ -13,6 +13,7 @@ export function getUiRelativeTimeFormatter(
   return cached.formatter
 }
 
+// Rolls days up into months and years so an old date reads "3 months ago", not "95 days ago".
 export function formatUiRelativeTime(diffMs: number, intlLocale?: string): string {
   const formatter = getUiRelativeTimeFormatter(intlLocale)
   const diffMinutes = Math.round(diffMs / 60_000)
@@ -23,16 +24,10 @@ export function formatUiRelativeTime(diffMs: number, intlLocale?: string): strin
   if (Math.abs(diffHours) < 24) {
     return formatter.format(diffHours, 'hour')
   }
-  return formatter.format(Math.round(diffHours / 24), 'day')
-}
-
-// Like formatUiRelativeTime, but rolls days up into months and years ("3 months ago").
-export function formatUiCoarseRelativeTime(diffMs: number, intlLocale?: string): string {
-  const diffDays = diffMs / 86_400_000
+  const diffDays = Math.round(diffHours / 24)
   if (Math.abs(diffDays) < 30) {
-    return formatUiRelativeTime(diffMs, intlLocale)
+    return formatter.format(diffDays, 'day')
   }
-  const formatter = getUiRelativeTimeFormatter(intlLocale)
   const diffMonths = Math.round(diffDays / 30)
   if (Math.abs(diffMonths) < 12) {
     return formatter.format(diffMonths, 'month')

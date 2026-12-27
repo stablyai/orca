@@ -77,7 +77,7 @@ export async function resolveWindowsWorkerStartupPrompt(args: {
   if (!isNativeWindows) {
     return undefined
   }
-  const cli = args.devMode ? 'orca-dev' : localOrchestrationCliCommand()
+  const cli = args.devMode ? 'orca-dev' : localOrchestrationCliCommand(hostPlatform)
   return buildWindowsDispatchBriefPointer(args.dispatchId, cli)
 }
 
@@ -122,9 +122,9 @@ async function isNativeWindowsTerminalLaunchTarget(args: {
   const parsedFolderKey = parseWorkspaceKey(args.resolvedWorktree.id)
   const folderWorkspace =
     parsedFolderKey?.type === 'folder'
-      ? (store.getFolderWorkspace?.(parsedFolderKey.folderWorkspaceId) ?? null)
-      : (store.getFolderWorkspace?.(args.resolvedWorktree.id) ?? null)
-  const repo = store.getRepo?.(args.resolvedWorktree.repoId) ?? null
+      ? (store.getFolderWorkspace(parsedFolderKey.folderWorkspaceId) ?? null)
+      : (store.getFolderWorkspace(args.resolvedWorktree.id) ?? null)
+  const repo = store.getRepo(args.resolvedWorktree.repoId) ?? null
   const worktreePath =
     folderWorkspace?.folderPath ??
     splitWorktreeIdForFilesystem(args.resolvedWorktree.id)?.worktreePath ??

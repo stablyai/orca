@@ -19,7 +19,7 @@ import {
   SettingsSwitchRow
 } from '../../form-controls/SettingsFormControls'
 import { SettingsHostScopeUnavailableNotice } from '../../host-scope/SettingsHostScopePicker'
-import type { SettingsHostScope } from '../../host-scope/settings-host-scope'
+import type { SettingsHostScope } from '@/runtime/hosts/selection/settings-host-scope'
 import {
   getHostSettingUnsupportedNote,
   getHostSettingUpdateFailedMessage,
@@ -28,6 +28,7 @@ import {
   type HostSettingsReply
 } from '../../host-scope/use-host-setting'
 import { SearchableSetting } from '../../section-layout/SearchableSetting'
+import { searchKeywords } from '../../search/settings-search-keywords'
 import { SettingsGroupSubsection } from '../../section-layout/SettingsGroup'
 import { TerminalSettingsPreview } from '../appearance/TerminalSettingsPreview'
 import { ThemePicker } from './TerminalThemePicker'
@@ -202,7 +203,15 @@ export function ServerTerminalThemeSection({
       <SearchableSetting
         id={TERMINAL_THEME_MODE_SETTING_ID}
         title={t('auto.components.settings.TerminalThemeSections.2318e07c68', 'Theme mode')}
-        keywords={['terminal', 'theme', 'dark', 'light']}
+        keywords={searchKeywords(
+          [
+            ['auto.components.settings.terminal.search.f66a7cf715', 'terminal'],
+            ['auto.components.settings.terminal.search.0ce176909a', 'theme'],
+            ['auto.components.settings.terminal.search.f785374072', 'dark'],
+            ['auto.components.settings.terminal.search.411229c636', 'light']
+          ],
+          t
+        )}
         forceVisible
       >
         <div className="space-y-2">
@@ -237,7 +246,19 @@ export function ServerTerminalThemeSection({
             'auto.components.settings.TerminalThemeSections.match_dark_mode',
             'Match dark mode'
           )}
-          keywords={['terminal', 'light mode', 'theme', 'match dark']}
+          keywords={searchKeywords(
+            [
+              ['auto.components.settings.terminal.search.f66a7cf715', 'terminal'],
+              ['auto.components.settings.terminal.search.da864e6cec', 'light mode'],
+              ['auto.components.settings.terminal.search.0ce176909a', 'theme'],
+              [
+                'auto.components.settings.terminal.search.match_dark_mode_title',
+                'Match dark mode',
+                { aliases: ['match dark'] }
+              ]
+            ],
+            t
+          )}
           forceVisible
         >
           <SettingsSwitchRow
@@ -285,7 +306,16 @@ export function ServerTerminalThemeSection({
           <SearchableSetting
             title={pickerTitle}
             description={pickerDescription}
-            keywords={['terminal', 'theme', 'dark', 'light', 'preview']}
+            keywords={searchKeywords(
+              [
+                ['auto.components.settings.terminal.search.f66a7cf715', 'terminal'],
+                ['auto.components.settings.terminal.search.0ce176909a', 'theme'],
+                ['auto.components.settings.terminal.search.f785374072', 'dark'],
+                ['auto.components.settings.terminal.search.411229c636', 'light'],
+                ['auto.components.settings.terminal.search.7718d70356', 'preview']
+              ],
+              t
+            )}
             forceVisible
           >
             <ThemePicker

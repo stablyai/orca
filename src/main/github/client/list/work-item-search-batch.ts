@@ -27,6 +27,8 @@ type Envelope = z.infer<typeof envelopeSchema>
 export type WorkItemSearchType = 'ISSUE' | 'ISSUE_ADVANCED'
 type SearchRequest = {
   search: string
+  /** Search answers a repository the account can't see with zero results; naming it rejects instead. */
+  repository?: { owner: string; repo: string }
   searchType?: WorkItemSearchType
   first: number
   after?: string
@@ -52,11 +54,30 @@ const MAX_BATCH_QUERY_CHARS = 12_000
 const pending = new Map<string, PendingSearch[]>()
 type SearchResponse<T> = { at: number; value: T }
 const inFlight: CoalescedProbes<SearchResponse<unknown>> = new Map()
+const countCarriers = new Map<string, { value: Promise<unknown>; noCache?: boolean }>()
 const responses = new BoundedMap<string, { at: number; value: unknown }>({
   maxEntries: 512,
   maxBytes: 16 * 1024 * 1024,
   sizeOf: (value, key) => Buffer.byteLength(key) + Buffer.byteLength(JSON.stringify(value))
 })
+
+let evictExpired: NodeJS.Timeout | undefined
+
+function rememberResponse(key: string, response: SearchResponse<unknown>): void {
+  if (!responses.set(key, response)) {
+    return
+  }
+  // Every response has expired one TTL after the last write.
+  if (evictExpired) {
+    evictExpired.refresh()
+    return
+  }
+  evictExpired = setTimeout(() => {
+    evictExpired = undefined
+    responses.clear()
+  }, WORK_ITEM_SEARCH_CACHE_MS)
+  evictExpired.unref()
+}
 
 function responseKey(
   scope: string,
@@ -82,6 +103,10 @@ function countFromResponse(value: unknown): { issueCount: number } | undefined {
   return undefined
 }
 
+function countKey(scope: string, search: string, searchType?: WorkItemSearchType): string {
+  return responseKey(scope, { search, searchType, first: 1, selection: 'issueCount' })
+}
+
 function rememberCount(
   scope: string,
   request: SearchRequest,
@@ -91,15 +116,10 @@ function rememberCount(
   if (!request.countSearch || !count) {
     return
   }
-  const key = responseKey(scope, {
-    search: request.countSearch,
-    searchType: request.searchType,
-    first: 1,
-    selection: 'issueCount'
-  })
+  const key = countKey(scope, request.countSearch, request.searchType)
   const previous = responses.get(key)
   if (!previous || previous.at <= response.at) {
-    responses.set(key, { at: response.at, value: count })
+    rememberResponse(key, { at: response.at, value: count })
   }
 }
 
@@ -107,7 +127,12 @@ export function requestWorkItemSearch<T>(request: SearchRequest): Promise<Search
   const environment = { ...(request.environment ?? request.options.env ?? process.env) }
   const scope = workItemSearchScope(request.options, environment)
   const key = responseKey(scope, request)
-  const cached = request.noCache || request.cacheResults === false ? undefined : responses.get(key)
+  const carrier = countCarriers.get(key)
+  // A forced list's count is fresher than a cached one.
+  const cached =
+    carrier?.noCache || request.noCache || request.cacheResults === false
+      ? undefined
+      : responses.get(key)
   if (cached && Date.now() - cached.at < WORK_ITEM_SEARCH_CACHE_MS) {
     rememberCount(scope, request, cached)
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: The cache key includes the complete selection; callers validate its response shape.
@@ -115,25 +140,47 @@ export function requestWorkItemSearch<T>(request: SearchRequest): Promise<Search
   }
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: Coalescing uses the complete selection key; callers validate the selected response.
   return runCoalescedProbe(inFlight, `${key}:${Boolean(request.noCache)}`, async (ownsKey) => {
-    const value = await new Promise<unknown>((resolve, reject) => {
-      const batchKey = `${scope}:${Boolean(request.noCache)}`
-      let queue = pending.get(batchKey)
-      if (!queue) {
-        queue = []
-        pending.set(batchKey, queue)
-        setTimeout(() => flushSearches(batchKey), 0)
-      }
-      queue.push({ request, environment, resolve, reject })
-    })
+    const carried = await carrier?.value.then(countFromResponse, () => undefined)
+    const value = carried ?? (await enqueueSearch(request, environment, scope))
     const response = { at: Date.now(), value }
-    if (!request.noCache && ownsKey()) {
-      if (request.cacheResults !== false) {
-        responses.set(key, response)
+    if (ownsKey()) {
+      if (!request.noCache && request.cacheResults !== false) {
+        rememberResponse(key, response)
       }
       rememberCount(scope, request, response)
     }
     return response
   }) as Promise<SearchResponse<T>>
+}
+
+function enqueueSearch(
+  request: SearchRequest,
+  environment: NodeJS.ProcessEnv,
+  scope: string
+): Promise<unknown> {
+  const value = new Promise<unknown>((resolve, reject) => {
+    const batchKey = `${scope}:${Boolean(request.noCache)}`
+    let queue = pending.get(batchKey)
+    if (!queue) {
+      queue = []
+      pending.set(batchKey, queue)
+      setTimeout(() => flushSearches(batchKey), 0)
+    }
+    queue.push({ request, environment, resolve, reject })
+  })
+  if (request.countSearch) {
+    // Count reads join the list already selecting their count, across noCache batches.
+    const carrierKey = countKey(scope, request.countSearch, request.searchType)
+    const carrier = { value, noCache: request.noCache }
+    countCarriers.set(carrierKey, carrier)
+    const forget = (): void => {
+      if (countCarriers.get(carrierKey) === carrier) {
+        countCarriers.delete(carrierKey)
+      }
+    }
+    value.then(forget, forget)
+  }
+  return value
 }
 
 function flushSearches(key: string): void {
@@ -183,7 +230,10 @@ function flushSearches(key: string): void {
 
 function searchSelection(request: SearchRequest, index: number): string {
   const after = request.after ? `, after: ${JSON.stringify(request.after)}` : ''
-  return `r${index}: search(type: ${request.searchType ?? 'ISSUE'}, query: ${JSON.stringify(request.search)}, first: ${request.first}${after}) { ${request.selection} }`
+  const repository = request.repository
+    ? ` o${index}: repository(owner: ${JSON.stringify(request.repository.owner)}, name: ${JSON.stringify(request.repository.repo)}) { id }`
+    : ''
+  return `r${index}: search(type: ${request.searchType ?? 'ISSUE'}, query: ${JSON.stringify(request.search)}, first: ${request.first}${after}) { ${request.selection} }${repository}`
 }
 
 async function executeSearches(batch: PendingSearch[]): Promise<void> {
@@ -196,12 +246,13 @@ async function executeSearches(batch: PendingSearch[]): Promise<void> {
     const selections = batch.map(({ request }, index) => searchSelection(request, index))
     const query = `query { ${selections.join('\n')} rateLimit { cost } }`
     // One response cache owns age; a gh cache hit would otherwise renew an older response.
-    const args = ['api', 'graphql', '-f', `query=${query}`]
+    const args = ['api', 'graphql', '-F', 'query=@-']
     let envelope: Envelope
     try {
       const { stdout } = await ghExecFileAsync(args, {
         ...options,
         env: batch[0].environment,
+        stdin: query,
         idempotent: true
       })
       envelope = envelopeSchema.parse(JSON.parse(stdout))
@@ -245,10 +296,14 @@ async function executeSearches(batch: PendingSearch[]): Promise<void> {
           reader.reject(new Error('GitHub search response missing count'))
         }
       }
-      if (errors?.length || value === undefined || value === null) {
+      const failures = [
+        ...(errors ?? []),
+        ...(envelope.errors?.filter(({ path }) => path?.[0] === `o${index}`) ?? [])
+      ]
+      if (failures.length || value === undefined || value === null) {
         entry.reject(
           new Error(
-            errors?.map((error) => error.message).join('; ') ||
+            failures.map((error) => error.message).join('; ') ||
               'GitHub search response missing data'
           )
         )

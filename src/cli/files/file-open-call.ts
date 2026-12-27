@@ -21,7 +21,10 @@ export async function callFileOpen(
   params: Record<string, unknown>
 ): Promise<RuntimeRpcSuccess<RuntimeFileOpenResult>> {
   try {
-    return await ctx.client.call<RuntimeFileOpenResult>(method, params)
+    return await ctx.client.call<RuntimeFileOpenResult>(method, {
+      ...params,
+      allowTaskFolderMembers: true
+    })
   } catch (error) {
     if (!isRendererUnavailable(error)) {
       throw error

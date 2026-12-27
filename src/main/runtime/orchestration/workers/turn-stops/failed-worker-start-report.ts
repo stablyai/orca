@@ -1,3 +1,5 @@
+import { stripAnsiEscapeSequences } from '../../../../../shared/terminal/protocol/escape/ansi-escape-sequences'
+import { toSafeDisplayLine } from '../../../../../shared/text/display-text-safety'
 import type { OrchestrationDb } from '../../db/orchestration-db'
 import type { DispatchContextRow, WorkerDispatchRow } from '../../db/orchestration-records'
 import { observeWorker } from './worker-presence-report'
@@ -51,7 +53,7 @@ export function failedWorkerStartHasOutput(
     reusesTerminal(worker) &&
     !dispatch?.assignee_handle &&
     !dispatch?.assignee_orca_session_id &&
-    !db.getFederatedDispatch(worker.dispatch_id)
+    !db.federatedDispatches.getFederatedDispatch(worker.dispatch_id)
   return Boolean(worker.agent_terminal_handle || dispatch?.assignee_handle) && !unboundReuse
 }
 
@@ -60,12 +62,16 @@ export function reportFailedWorkerStart(
   db: OrchestrationDb,
   worker: WorkerDispatchRow,
   notify: (handle: string, messageType: string) => void,
-  restartCutReason?: string
+  restartCutReason?: string,
+  options?: { warning?: string }
 ): WorkerDispatchRow {
-  const dispatch = db.getDispatchContextById(worker.dispatch_id)
+  const dispatch = db.dispatches.getDispatchContextById(worker.dispatch_id)
   if (!dispatch || worker.state !== (restartCutReason ? 'starting' : 'failed')) {
     return worker
   }
+  const warning = options?.warning
+    ? toSafeDisplayLine(stripAnsiEscapeSequences(options.warning)) || undefined
+    : undefined
   let result = worker
   observeWorker(
     db,
@@ -80,14 +86,15 @@ export function reportFailedWorkerStart(
         cause: restartCutReason ?? worker.last_error ?? undefined,
         lastOutput: undefined,
         leftover: describeLeftover(worker.residual_resources),
+        ...(warning ? { warning } : {}),
         ...(failedWorkerStartHasOutput(db, worker, dispatch) ? {} : { neverStarted: true })
       },
       settle: () => {
         if (restartCutReason) {
-          result = db.failWorkerStart(dispatch.id, worker.stage, restartCutReason)
+          result = db.workerDispatches.failWorkerStart(dispatch.id, worker.stage, restartCutReason)
         }
         const status = restartCutReason
-          ? db.getDispatchContextById(dispatch.id)?.status
+          ? db.dispatches.getDispatchContextById(dispatch.id)?.status
           : dispatch.status
         return status === 'failed' || status === 'circuit_broken' ? status : undefined
       }

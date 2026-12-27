@@ -1,4 +1,5 @@
 import { normalizeRuntimePathForComparison } from '../../../../shared/file-access/cross-platform-path'
+import type { LedgerRange } from '../rollouts/codex-session-ledger-cache'
 import {
   bufferSliceContains,
   forEachCodexSessionLedgerRecord
@@ -20,15 +21,32 @@ export type ProcessedHealThreads = {
   legacyMissingThreadIds: Set<string>
 }
 
+export function isProcessed(
+  processed: ProcessedHealThreads,
+  threadId: string,
+  auditRecordId: string | null
+): boolean {
+  return auditRecordId
+    ? processed.healedAuditRecords.has(`${threadId}\0${auditRecordId}`) ||
+        processed.missingAuditRecords.has(`${threadId}\0${auditRecordId}`)
+    : processed.legacyHealedThreadIds.has(threadId) ||
+        processed.legacyMissingThreadIds.has(threadId)
+}
+
 export async function readProcessedHealThreads(
   healLedgerPath: string,
   systemSessionsRoot: string,
-  healVersion: number
+  healVersion: number,
+  pending: Map<string, { auditRecordId: string | null }>,
+  previous?: ProcessedHealThreads,
+  range?: LedgerRange
 ): Promise<ProcessedHealThreads> {
-  const healedAuditRecords = new Set<string>()
-  const legacyHealedThreadIds = new Set<string>()
-  const missingAuditRecords = new Set<string>()
-  const legacyMissingThreadIds = new Set<string>()
+  const processed = previous ?? {
+    healedAuditRecords: new Set<string>(),
+    legacyHealedThreadIds: new Set<string>(),
+    missingAuditRecords: new Set<string>(),
+    legacyMissingThreadIds: new Set<string>()
+  }
   const expectedRoot = normalizeRuntimePathForComparison(systemSessionsRoot)
   const expectedRootBytes = Buffer.from(systemSessionsRoot, 'utf-8')
   const expectedVersionBytes = Buffer.from(String(healVersion), 'ascii')
@@ -39,16 +57,25 @@ export async function readProcessedHealThreads(
     auditRecordId: string | null
   ): void => {
     const threadId = rawThreadId.toLowerCase()
-    if (isHealed) {
-      if (auditRecordId !== null) {
-        healedAuditRecords.add(`${threadId}\0${auditRecordId}`)
-      } else {
-        legacyHealedThreadIds.add(threadId)
+    // Outcome IDs include empty strings, while the audit reader treats them as legacy.
+    const ids =
+      auditRecordId !== null
+        ? isHealed
+          ? processed.healedAuditRecords
+          : processed.missingAuditRecords
+        : isHealed
+          ? processed.legacyHealedThreadIds
+          : processed.legacyMissingThreadIds
+    const key = auditRecordId !== null ? `${threadId}\0${auditRecordId}` : threadId
+    const before = ids.size
+    ids.add(key)
+    const current = previous && pending.get(threadId)
+    if (current && ids.size !== before) {
+      if (!isProcessed(processed, threadId, current.auditRecordId)) {
+        // A processed predecessor changes insertion order among equal-stamp neighbors.
+        throw new Error('Replay required for superseded publication')
       }
-    } else if (auditRecordId !== null) {
-      missingAuditRecords.add(`${threadId}\0${auditRecordId}`)
-    } else {
-      legacyMissingThreadIds.add(threadId)
+      pending.delete(threadId)
     }
   }
 
@@ -79,6 +106,7 @@ export async function readProcessedHealThreads(
       }
     },
     {
+      range,
       shouldParseBuffer: (buf, start, end) =>
         bufferSliceContains(buf, start, end, HEALED_BYTES) ||
         bufferSliceContains(buf, start, end, MISSING_BYTES) ||
@@ -140,10 +168,5 @@ export async function readProcessedHealThreads(
       }
     }
   )
-  return {
-    healedAuditRecords,
-    legacyHealedThreadIds,
-    missingAuditRecords,
-    legacyMissingThreadIds
-  }
+  return processed
 }

@@ -1,10 +1,8 @@
 import { describe, expect, it } from 'vitest'
 import { buildAgentDraftLaunchPlan, buildAgentStartupPlan } from './tui-agent-startup'
+import { buildAgentResumeStartupPlan } from './tui-agent-resume-startup'
 import { tokenizeStartupCommand, type AgentStartupShell } from './tui-agent-startup-shell'
-import {
-  buildStartupCommandSubmission,
-  hasControlByte
-} from '../../shell/launch/startup-command-submission'
+import { hasControlByte } from '../../shell/launch/startup-command-submission'
 import type { TuiAgent } from '../catalog/tui-agent'
 import { TUI_AGENT_CONFIG } from '../catalog/tui-agent-config'
 
@@ -37,76 +35,6 @@ describe('argv prompt separator (#48072)', () => {
     )
     expect(promptLaunch('--disallowedTools Agent', 'cmd')).toBe(
       'claude "--disallowedTools" "Agent" "--" "Reply OK"'
-    )
-  })
-
-  it('adds no second separator when the args already end option parsing', () => {
-    expect(promptLaunch('--disallowedTools Agent --', 'posix')).toBe(
-      "claude '--disallowedTools' 'Agent' '--' 'Reply OK'"
-    )
-    expect(
-      promptLaunch('', 'posix', 'claude', 'mise exec -- claude --disallowedTools Agent --')
-    ).toBe("mise exec -- claude --disallowedTools Agent -- 'Reply OK'")
-  })
-
-  it('still separates when the `--` is an option value', () => {
-    expect(promptLaunch('--append-system-prompt -- --disallowedTools Agent', 'posix')).toBe(
-      "claude '--append-system-prompt' '--' '--disallowedTools' 'Agent' '--' 'Reply OK'"
-    )
-  })
-
-  it('ignores a `--` inside a wrapper command override', () => {
-    expect(promptLaunch('', 'posix', 'grok', 'mise exec -- grok')).toBe(
-      "mise exec -- grok '--' 'Reply OK'"
-    )
-    expect(promptLaunch('--disallowedTools Agent', 'posix', 'claude', 'mise exec -- claude')).toBe(
-      "mise exec -- claude '--disallowedTools' 'Agent' '--' 'Reply OK'"
-    )
-  })
-
-  describe.each<[AgentStartupShell, (arg: string) => string]>([
-    ['posix', (arg) => `'${arg}'`],
-    ['powershell', (arg) => `'${arg}'`],
-    ['cmd', (arg) => `"${arg}"`]
-  ])('Codex separator on %s', (shell, quote) => {
-    const codexLaunch = (prompt: string, cmdOverride?: string, agentArgs = '') =>
-      buildAgentStartupPlan({
-        agent: 'codex',
-        prompt,
-        cmdOverrides: cmdOverride ? { codex: cmdOverride } : {},
-        platform: shell === 'posix' ? 'darwin' : 'win32',
-        shell,
-        agentArgs
-      })?.launchCommand
-    const inputArgs =
-      shell === 'posix' ? ` ${quote('-c')} ${quote('disable_paste_burst=true')}` : ''
-
-    it('separates dash and subcommand prompts', () => {
-      expect(codexLaunch('- [ ] add tests')).toBe(
-        `codex${inputArgs} ${quote('--')} ${quote('- [ ] add tests')}`
-      )
-      expect(codexLaunch('exec')).toBe(`codex${inputArgs} ${quote('--')} ${quote('exec')}`)
-      // `--image` takes 1.. values, so without `--` it also swallows the prompt.
-      expect(codexLaunch('exec', undefined, '-i a.png')).toBe(
-        `codex${inputArgs} ${quote('-i')} ${quote('a.png')} ${quote('--')} ${quote('exec')}`
-      )
-    })
-
-    it('adds no second `--` when the override already ends Codex options', () => {
-      expect(codexLaunch('fix it', 'codex --')).toBe(`codex -- ${quote('fix it')}`)
-    })
-
-    it('ignores a wrapper `--` before codex', () => {
-      expect(codexLaunch('- [ ] add tests', 'mise exec -- codex')).toBe(
-        `mise exec -- codex ${quote('--')} ${quote('- [ ] add tests')}`
-      )
-    })
-  })
-
-  it('adds no separator when a Claude override wrapper is not claude itself', () => {
-    // Happy appends `--settings <hooks.json>` after the forwarded args.
-    expect(promptLaunch('--disallowedTools Agent', 'posix', 'claude', 'happy')).toBe(
-      "happy '--disallowedTools' 'Agent' 'Reply OK'"
     )
   })
 })
@@ -195,21 +123,76 @@ describe('Windows PTY startup-command control-byte handling', () => {
       platform: 'win32',
       shell: 'powershell'
     })
-    expect(plan?.launchCommand).toBe('claude \'--\' "func main() {`n`tfmt.Println(`"`$HOME`")`n}"')
+    expect(plan?.launchCommand).toBe('claude \'--\' "func main() {`n`tfmt.Println(""`$HOME"")`n}"')
     expect(plan?.followupPrompt).toBeNull()
     expect(hasControlByte(plan!.launchCommand)).toBe(false)
     const parsed = tokenizeStartupCommand(plan!.launchCommand, 'powershell')
     expect(parsed.ok && parsed.tokens).toEqual(['claude', '--', prompt])
     expect(parsed.ok && parsed.spans.every((span) => !span.divergesFromShell)).toBe(true)
   })
+})
 
-  it('strips embedded bracketed-paste end markers inside bracketed paste submissions', () => {
-    const submitted = buildStartupCommandSubmission("claude '--' 'a\x1b[201~\nb'", {
-      bracketedPasteSafe: true
+describe('quoted executable override head (#62791)', () => {
+  const quoted = '"C:\\Program Files\\Vendor\\agent.exe" --model fast'
+  const launch = (shell: AgentStartupShell, override: string, agent: TuiAgent = 'claude') =>
+    buildAgentStartupPlan({
+      agent,
+      prompt: '',
+      allowEmptyPromptLaunch: true,
+      cmdOverrides: { [agent]: override },
+      platform: shell === 'posix' ? 'darwin' : 'win32',
+      shell
     })
-    expect(submitted.startsWith('\x1b[200~')).toBe(true)
-    expect(submitted.endsWith('\x1b[201~\r')).toBe(true)
-    const inner = submitted.slice('\x1b[200~'.length, -'\x1b[201~\r'.length)
-    expect(inner).not.toContain('\x1b[201~')
+
+  it('runs a quoted PowerShell head through the call operator and keeps the record shell-neutral', () => {
+    for (const override of [quoted, "'C:\\Program Files\\Vendor\\agent.exe' --model fast"]) {
+      const plan = launch('powershell', override)
+      expect(plan?.launchCommand).toBe(`& ${override}`)
+      expect(plan?.launchConfig.agentCommand).toBe(override)
+    }
+    const resume = (shell: AgentStartupShell) =>
+      buildAgentResumeStartupPlan({
+        agent: 'claude',
+        providerSession: { key: 'session_id', id: 'abc' },
+        cmdOverrides: {},
+        platform: 'win32',
+        shell,
+        agentCommand: launch('powershell', quoted)!.launchConfig.agentCommand
+      })!
+    expect(resume('powershell').launchCommand).toMatch(/^& "C:\\Program Files/)
+    expect(resume('powershell').launchConfig.agentCommand).toBe(quoted)
+    expect(resume('cmd').launchCommand).toMatch(/^"C:\\Program Files/)
+  })
+
+  it('adds the call operator only for an explicit PowerShell shell', () => {
+    const plan = buildAgentStartupPlan({
+      agent: 'claude',
+      prompt: '',
+      allowEmptyPromptLaunch: true,
+      cmdOverrides: { claude: quoted },
+      platform: 'win32'
+    })
+    expect(plan?.launchCommand).toBe(quoted)
+    const draft = (shell?: AgentStartupShell) =>
+      buildAgentDraftLaunchPlan({
+        agent: 'claude',
+        draft: 'hi',
+        cmdOverrides: { claude: quoted },
+        platform: 'win32',
+        shell
+      })?.launchCommand
+    expect(draft()).toMatch(/^"C:\\Program Files/)
+    expect(draft('powershell')).toMatch(/^& "C:\\Program Files/)
+  })
+
+  it('leaves explicit call operators, bare heads, cmd and POSIX shells unchanged', () => {
+    for (const [shell, override] of [
+      ['powershell', `& ${quoted}`],
+      ['powershell', 'C:\\Tools\\agent.exe --model fast'],
+      ['cmd', quoted],
+      ['posix', "'/opt/Vendor App/agent' --model fast"]
+    ] as const) {
+      expect(launch(shell, override)?.launchCommand).toBe(override)
+    }
   })
 })

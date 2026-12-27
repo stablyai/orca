@@ -5,6 +5,7 @@ import {
   normalizeProxyUrl,
   type NetworkProxySettings
 } from '../../shared/network/network-proxy'
+import { noProxyRulesForChromium } from '../../shared/network/proxy-bypass-rules'
 import {
   separateElectronProxyCredentials,
   type ElectronProxyCredentials
@@ -26,7 +27,8 @@ export function buildProxyApplyTarget(
   credentials: ElectronProxyCredentials | null
 } {
   const { proxyRules, credentials } = separateElectronProxyCredentials(proxyUrl)
-  const bypassRules = normalizeProxyBypassRules(rawBypassRules)
+  const rules = normalizeProxyBypassRules(rawBypassRules)
+  const bypassRules = source === 'env' ? noProxyRulesForChromium(rules) : rules
   return {
     result: { source, proxyRules, ...(bypassRules ? { proxyBypassRules: bypassRules } : {}) },
     credentials

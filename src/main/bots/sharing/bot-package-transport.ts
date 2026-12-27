@@ -4,12 +4,12 @@ import { lazyZodSchema } from '../../../shared/schema/lazy-zod-schema'
 import { createHash } from 'node:crypto'
 import * as z from 'zod'
 import { MAX_BOT_AVATAR_BYTES } from '../../../shared/bot-avatar'
-import { hasUnsafeText, withoutUnsafeText } from '../../../shared/bots/bot-text-scan'
+import { hasUnsafeText, withoutUnsafeText } from '../../../shared/bots/sharing/bot-text-scan'
 import {
   BOT_PACKAGE_MAX_MANIFEST_BYTES,
   botPackagePartOf,
   botPackageRole
-} from '../../../shared/bots/bot-package'
+} from '../../../shared/bots/sharing/bot-package'
 import {
   SkillPackageFileSchema,
   rejectSkillPackagePathCollisions,

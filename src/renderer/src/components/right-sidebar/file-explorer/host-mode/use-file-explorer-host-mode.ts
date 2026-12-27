@@ -1,12 +1,17 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useShallow } from 'zustand/react/shallow'
-import { useAppStore } from '@/store'
+import { useAppStore } from '@/store/index'
+import { subscribeAppStoreKeys, useAppStoreFields } from '@/store/use-app-store-keys'
+import { workspaceOwnerKeys } from '@/lib/workspace/ownership/worktree-runtime-owner-state'
 import {
   getExecutionHostLabel,
   LOCAL_EXECUTION_HOST_ID
-} from '../../../../../../shared/execution-host/execution-host'
-import { selectExecutionHostDisplayLabel } from '@/runtime/hosts/display/execution-host-display-label'
-import { getFileExplorerOperationOwnerFromState } from '../navigation/file-explorer-operation-owner'
+} from '#shared/execution-host/execution-host'
+import {
+  EXECUTION_HOST_LABEL_FIELDS,
+  selectExecutionHostDisplayLabel
+} from '@/runtime/hosts/display/execution-host-display-label'
+import { getFileExplorerOperationOwnerFromState } from '@/lib/files/explorer/file-explorer-operation-owner'
 import {
   getHostBrowseSource,
   hasDesktopHostBrowseApi,
@@ -50,7 +55,8 @@ export function useFileExplorerHostMode({
   const [filterQuery, setFilterQuery] = useState('')
   // Why: every entry gets a fresh browsing session, so a later visit never reuses an old listing.
   const entryCounterRef = useRef(0)
-  const owner = useAppStore(
+  const owner = useAppStoreFields(
+    workspaceOwnerKeys,
     useShallow((s) => getFileExplorerOperationOwnerFromState(s, activeWorktreeId))
   )
   const source = useMemo(() => getHostBrowseSource(owner, hasDesktopHostBrowseApi()), [owner])
@@ -65,7 +71,7 @@ export function useFileExplorerHostMode({
   }
   const active = visit !== null
 
-  const hostLabel = useAppStore((s) =>
+  const hostLabel = useAppStoreFields(EXECUTION_HOST_LABEL_FIELDS, (s) =>
     source?.kind === 'runtime'
       ? selectExecutionHostDisplayLabel(s, source.executionHostId, {
           sshEnvironmentId: source.environmentId
@@ -106,14 +112,18 @@ export function useFileExplorerHostMode({
     if (!active || !activeWorktreeId) {
       return
     }
-    return useAppStore.subscribe((state, prev) => {
+    let prev = useAppStore.getState()
+    return subscribeAppStoreKeys(['fileSearchStateByWorktree', 'pendingExplorerReveal'], () => {
+      const state = useAppStore.getState()
       const next = state.fileSearchStateByWorktree[activeWorktreeId]
       const before = prev.fileSearchStateByWorktree[activeWorktreeId]
       const reveal = state.pendingExplorerReveal
+      const previousReveal = prev.pendingExplorerReveal
+      prev = state
       if (
         next?.seedRequestId !== before?.seedRequestId ||
         next?.focusRequestId !== before?.focusRequestId ||
-        (reveal !== prev.pendingExplorerReveal && reveal?.worktreeId === activeWorktreeId)
+        (reveal !== previousReveal && reveal?.worktreeId === activeWorktreeId)
       ) {
         exit()
       }

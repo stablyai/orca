@@ -16,7 +16,8 @@ Every plugin frame on desktop is an Electron `<webview>`:
 - **Partition**: `persist:orca-plugin-<key>`, `<key>` = first 16 hex chars of `sha256(publisher.id)`. One
   session, one renderer process and one storage area per plugin.
 - **Origin**: `orca-plugin-frame://<key>/<path>`, a privileged scheme (`standard`, `secure`,
-  `supportFetchAPI`, `stream`) handled on that partition's session. Paths resolve inside the plugin root with
+  `supportFetchAPI`, `stream`) handled on that partition's session. An all-digit `<key>` is written `n<key>`
+  in the host, which a standard scheme would otherwise parse as an invalid IPv4 address. Paths resolve inside the plugin root with
   the same containment and content-integrity checks as `readPanelEntry`; anything else is 404.
   `orca-plugin-frame://<key>/__orca/*` is reserved for files Orca ships.
 - **CSP** (response header on every HTML document):
@@ -34,7 +35,7 @@ Every plugin frame on desktop is an Electron `<webview>`:
     nowhere to go; preconnect hints go through it and are never resolved.
   - `<link rel="dns-prefetch">` resolves on the system resolver, outside webRequest and the proxy, so
     `will-attach-webview` pins the guest renderer's `--blink-settings=dnsPrefetchingEnabled=false`
-    (`PLUGIN_FRAME_GUEST_RENDERER_ARGUMENTS`), covering static, script-inserted and child-frame hints.
+    (`DNS_PREFETCH_DISABLED_ARGUMENT`), covering static, script-inserted and child-frame hints.
     `X-DNS-Prefetch-Control: off`, the matching `<meta>`
     and the app-wide `dns-prefetch-disable` switch were measured and do not stop it.
 - **Storage**: uninstalling a plugin clears its partition (`clearStorageData` and `clearCache`).

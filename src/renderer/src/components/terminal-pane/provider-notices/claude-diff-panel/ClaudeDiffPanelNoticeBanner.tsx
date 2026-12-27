@@ -1,10 +1,11 @@
 import { useEffect, useState } from 'react'
 import { Button } from '@/components/ui/button'
 import { useTranslate } from '@/i18n/use-translate'
-import { useAppStore } from '@/store/index'
+import { useAppStoreFields, useAppStoreKey } from '@/store/use-app-store-keys'
 import { makePaneKey } from '../../../../../../shared/workspace-layout/stable-pane-id'
 import { paneClaudeTarget } from '../../host-state/terminal-pane-claude-target'
 import { PaneTopWarningBanner } from '../../appearance/pane-top-banner/PaneTopWarningBanner'
+import { appStoreActions } from '@/store/actions'
 
 const RESIZE_RECHECK_MS = 300
 
@@ -72,10 +73,11 @@ export function ClaudeDiffPanelNoticeBanner({
 }): React.JSX.Element | null {
   const t = useTranslate()
   const paneKey = makePaneKey(tabId, leafId)
-  const seen = useAppStore((state) => state.claudeDiffPanelNoticeSeen)
-  const markSeen = useAppStore((state) => state.markClaudeDiffPanelNoticeSeen)
+  const seen = useAppStoreKey('claudeDiffPanelNoticeSeen')
+  const markSeen = appStoreActions.markClaudeDiffPanelNoticeSeen
   // Why either signal: a typed claude is seen by the process read, or by its hooks.
-  const claudeInPane = useAppStore(
+  const claudeInPane = useAppStoreFields(
+    ['paneForegroundAgentByPaneKey', 'agentStatusByPaneKey'],
     (state) =>
       state.paneForegroundAgentByPaneKey[paneKey]?.agent === 'claude' ||
       state.agentStatusByPaneKey.get(paneKey)?.agentType === 'claude'

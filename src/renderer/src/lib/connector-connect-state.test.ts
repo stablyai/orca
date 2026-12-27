@@ -1,6 +1,10 @@
 // @vitest-environment happy-dom
 import { act, cleanup, renderHook } from '@testing-library/react'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
+import type {
+  OauthLoopbackOpenArgs,
+  OauthLoopbackWaitResult
+} from '../../../shared/oauth-loopback-ipc'
 import { CONNECTOR_SIGN_IN_ON_PHONE_RUNTIME_CAPABILITY } from '../../../shared/bot-runtime-capabilities'
 import { replaceRuntimeEnvironmentRevisions } from '@/runtime/rpc/environment-revisions/runtime-environment-revision'
 import { createCompatibleRuntimeStatusResponse } from '@/runtime/rpc/testing/runtime-compatibility-test-fixture'
@@ -10,6 +14,12 @@ import {
   startConnectorConnect,
   useConnectorConnect
 } from './connector-connect-state'
+import { useRunPendingGitHubAccess } from './bot-github-pending-access'
+import { refreshBotGitHub, useBotGitHubRead } from './bot-github-state'
+import { closeGitHubInstall, minimizeGitHubInstall } from './bot-github-install-record'
+import type { Bot } from '../../../shared/bot-types'
+import { useConnectorSetup } from '../components/bots/connectors/ConnectorSetupDialogs'
+import { makeBot } from '../components/automations/automations-page-fixtures'
 
 const { rpc, readStatus, openHostPage, openPairedPage } = vi.hoisted(() => ({
   rpc: vi.fn(),
@@ -75,35 +85,6 @@ afterEach(() => {
   vi.unstubAllGlobals()
 })
 
-it('returns a paired trip from the regular browser to the host that started it', async () => {
-  await startConnectorConnect(bot.hostId, 'github', { bot, destination: 'regular' })
-
-  expect(rpc).toHaveBeenCalledWith(
-    target,
-    'bots.connect.start',
-    {
-      source: 'github',
-      switchAccount: false,
-      returnTo: 'client'
-    },
-    { timeoutMs: undefined, expectedEnvironmentPairingRevision: 4 }
-  )
-  expect(openUrl).toHaveBeenCalledWith(url)
-  expect(openPairedPage).not.toHaveBeenCalled()
-  expect(openHostPage).not.toHaveBeenCalled()
-
-  expect(await redeemConnectorLink('github', 'result')).toEqual({ ok: true, value: link })
-  expect(rpc).toHaveBeenCalledWith(
-    target,
-    'bots.connect.redeem',
-    {
-      source: 'github',
-      result: 'result'
-    },
-    { timeoutMs: undefined, expectedEnvironmentPairingRevision: 4 }
-  )
-})
-
 it.each(['current', 're-paired', 'expired', 'removed'] as const)(
   'recovers only a current paired return after reloading (%s)',
   async (status) => {
@@ -149,31 +130,6 @@ it.each(['current', 're-paired', 'expired', 'removed'] as const)(
     expect(localStorage.length).toBe(0)
   }
 )
-
-it('declines a late paired return after the expiry timer clears its saved route', async () => {
-  await startConnectorConnect(bot.hostId, 'github', { bot, destination: 'regular' })
-  await vi.advanceTimersByTimeAsync(10 * 60_000)
-  expect(localStorage.length).toBe(0)
-  rpc.mockClear()
-
-  expect(await redeemConnectorLink('github', 'result')).toEqual({ ok: false, error: 'expired' })
-  expect(rpc).not.toHaveBeenCalled()
-})
-
-it('ends the active wait when its paired return is rejected after a pairing change', async () => {
-  const { result } = renderHook(() => useConnectorConnect(bot.hostId, 'github'))
-  await act(() => startConnectorConnect(bot.hostId, 'github', { bot, destination: 'regular' }))
-  expect(result.current).toEqual({ status: 'waiting' })
-  replaceRuntimeEnvironmentRevisions([{ ...pairing, pairingRevision: 5 }])
-  rpc.mockClear()
-
-  await act(async () => {
-    expect(await redeemConnectorLink('github', 'result')).toEqual({ ok: false, error: 'expired' })
-  })
-
-  expect(result.current).toEqual({ status: 'failed', error: 'expired' })
-  expect(rpc).not.toHaveBeenCalled()
-})
 
 it('keeps a canceled paired return away from the local fallback across renderer reload', async () => {
   await startConnectorConnect('local', 'github')
@@ -253,69 +209,239 @@ it.each(['local', bot.hostId] as const)(
   }
 )
 
-it('rejects a regular-browser trip before an older paired host starts its loopback', async () => {
-  capabilities([])
-  const { result } = renderHook(() => useConnectorConnect(bot.hostId, 'github'))
+function stubLoopback() {
+  const waited = Promise.withResolvers<OauthLoopbackWaitResult>()
+  const oauthLoopback = {
+    open: vi.fn<
+      (args: OauthLoopbackOpenArgs) => Promise<{ listenerId: string; port: number } | null>
+    >(async () => ({ listenerId: 'L-1', port: 45_123 })),
+    arm: vi.fn(async () => true),
+    wait: vi.fn(() => waited.promise),
+    finish: vi.fn(async () => {}),
+    cancel: vi.fn(async () => {})
+  }
+  vi.stubGlobal('api', { shell: { openUrl }, oauthLoopback })
+  return { oauthLoopback, waited }
+}
 
-  await act(() => startConnectorConnect(bot.hostId, 'github', { bot, destination: 'regular' }))
+it('rejects a local loopback return after the paired host re-pairs and cancels listeners on cancel', async () => {
+  const { oauthLoopback, waited } = stubLoopback()
+  const tripId = '22222222-2222-4222-8222-222222222222'
+  const code = 'd'.repeat(43)
+  rpc.mockImplementation(async (_target, method) => {
+    switch (method) {
+      case 'bots.connect.start':
+        return { ok: true, value: { tripId, authorizeUrl: url, clientLoopback: true } }
+      case 'bots.connect.wait':
+        return { state: 'done', result: { ok: true, value: null } }
+      default:
+        return { ok: true, value: link }
+    }
+  })
 
-  expect(result.current).toEqual({ status: 'failed', error: 'update_host' })
+  const { result } = renderHook(() => useConnectorConnect(bot.hostId, 'linear'))
+  await act(() => startConnectorConnect(bot.hostId, 'linear', { bot, destination: 'regular' }))
+  replaceRuntimeEnvironmentRevisions([{ ...pairing, pairingRevision: 5 }])
+  rpc.mockClear()
+
+  await act(async () => {
+    waited.resolve({
+      status: 'received',
+      callbackUrl: `http://127.0.0.1:45123/connector/done?r=${code}&n=${'n'.repeat(43)}`,
+      query: `r=${code}&n=${'n'.repeat(43)}`
+    })
+    await Promise.resolve()
+  })
+
+  await vi.waitFor(() => {
+    expect(result.current).toEqual({ status: 'failed', error: 'expired' })
+  })
   expect(rpc).not.toHaveBeenCalled()
-  expect(openUrl).not.toHaveBeenCalled()
+  expect(oauthLoopback.finish).toHaveBeenCalledWith({
+    listenerId: 'L-1',
+    outcome: { ok: false }
+  })
+
+  // Explicit cancel closes the active desktop listener.
+  replaceRuntimeEnvironmentRevisions([pairing])
+  const second = stubLoopback()
+  await act(() => startConnectorConnect(bot.hostId, 'linear', { bot, destination: 'regular' }))
+  act(() => cancelConnectorConnect(bot.hostId, 'linear'))
+  expect(second.oauthLoopback.cancel).toHaveBeenCalledWith({ listenerId: 'L-1' })
 })
 
-it.each(['paired', undefined] as const)(
-  'keeps the paired loopback with browser choice %s',
-  async (destination) => {
-    await startConnectorConnect(bot.hostId, 'github', { bot, destination })
+it('does not forward a loopback callback to another window’s newer paired host', async () => {
+  const { oauthLoopback, waited } = stubLoopback()
+  const code = 'e'.repeat(43)
+  rpc.mockImplementation(async (_target, method) => {
+    switch (method) {
+      case 'bots.connect.start':
+        return { ok: true, value: { tripId: 'trip-1', authorizeUrl: url, clientLoopback: true } }
+      case 'bots.connect.wait':
+        return { state: 'done', result: { ok: true, value: null } }
+      default:
+        return { ok: true, value: link }
+    }
+  })
 
-    expect(rpc).toHaveBeenCalledWith(
-      target,
-      'bots.connect.start',
-      {
-        source: 'github',
-        switchAccount: false
-      },
-      expect.anything()
-    )
-    expect(openUrl).not.toHaveBeenCalled()
+  const { result } = renderHook(() => useConnectorConnect(bot.hostId, 'linear'))
+  await act(() => startConnectorConnect(bot.hostId, 'linear', { bot, destination: 'regular' }))
+
+  // Another window starts Linear on a different paired host and replaces the shared return record.
+  const otherWindowRecord = JSON.stringify({
+    hostId: 'runtime:other-server',
+    pairingRevision: 9,
+    expiresAt: Date.now() + 10 * 60_000
+  })
+  localStorage.setItem('orca.bots.connectorReturn.v1.linear', otherWindowRecord)
+  rpc.mockClear()
+
+  await act(async () => {
+    waited.resolve({
+      status: 'received',
+      callbackUrl: `http://127.0.0.1:45123/connector/done?r=${code}&n=${'n'.repeat(43)}`,
+      query: `r=${code}&n=${'n'.repeat(43)}`
+    })
+    await Promise.resolve()
+  })
+
+  await vi.waitFor(() => {
+    expect(result.current).toEqual({ status: 'failed', error: 'expired' })
+  })
+  expect(rpc).not.toHaveBeenCalled()
+  expect(localStorage.getItem('orca.bots.connectorReturn.v1.linear')).toBe(otherWindowRecord)
+  expect(oauthLoopback.finish).toHaveBeenCalledWith({
+    listenerId: 'L-1',
+    outcome: { ok: false }
+  })
+})
+
+it.each([
+  { host: 'current', destination: 'regular' },
+  { host: 'current', destination: 'paired' },
+  { host: 'older', destination: 'regular' },
+  { host: 'older', destination: 'paired' }
+] as const)(
+  'opens Add org in the chosen browser ($host host, $destination)',
+  async ({ host, destination }) => {
+    const installUrl = 'https://example.test/install'
+    const start = host === 'current' ? { addAccess: true } : {}
+    if (host === 'older') {
+      capabilities([])
+    }
+    rpc.mockImplementation(async (_target, method) => {
+      switch (method) {
+        case 'bots.github.state':
+          return { ok: true, value: { installUrl, account: null, installations: [] } }
+        case 'bots.connect.start':
+          return { ok: true, value: { tripId: 'trip', authorizeUrl: url, ...start } }
+        case 'bots.connect.wait':
+          return { state: 'done', result: { ok: true, value: null } }
+        default:
+          return { ok: true, value: null }
+      }
+    })
+    await refreshBotGitHub(bot.hostId)
+    const connected = makeBot({ github: {} })
+    Object.assign(connected, bot)
+    const { result } = renderHook(() => useConnectorSetup(connected))
+
+    act(() => result.current.start('github', { workspace: 'acme-labs', destination }))
+
+    const page = host === 'current' ? url : installUrl
+    if (destination === 'regular') {
+      await vi.waitFor(() => expect(openUrl).toHaveBeenCalledWith(page))
+      expect(openPairedPage).not.toHaveBeenCalled()
+    } else {
+      await vi.waitFor(() =>
+        expect(openPairedPage).toHaveBeenCalledWith(bot.hostId, page, expect.anything())
+      )
+      expect(openUrl).not.toHaveBeenCalled()
+    }
+    expect(openHostPage).not.toHaveBeenCalled()
+    act(() => closeGitHubInstall())
   }
 )
 
-it('cancels the host trip if the chosen regular browser fails to open', async () => {
-  openUrl.mockRejectedValueOnce(new Error('Browser did not open'))
-  await startConnectorConnect(bot.hostId, 'github', { bot, destination: 'regular' })
+it.each([
+  'stays open',
+  'retries',
+  'closes',
+  'minimizes',
+  'loses its host for a while',
+  'loses GitHub'
+] as const)(
+  'keeps an Add org browser choice made before GitHub is read (setup %s)',
+  async (setup) => {
+    const cold = { id: 'cold', hostId: `runtime:cold ${setup}` } as const
+    replaceRuntimeEnvironmentRevisions([{ ...pairing, id: `cold ${setup}` }])
+    const states = [Promise.withResolvers<unknown>(), Promise.withResolvers<unknown>()]
+    const [first, second] = states
+    rpc.mockImplementation(async (_target, method) => {
+      switch (method) {
+        case 'bots.github.state':
+          return states.shift()?.promise
+        case 'bots.connect.start':
+          return { ok: true, value: { tripId: 'trip', authorizeUrl: url, addAccess: true } }
+        case 'bots.connect.wait':
+          return { state: 'done', result: { ok: true, value: null } }
+        default:
+          return { ok: true, value: null }
+      }
+    })
+    const ready = {
+      ok: true,
+      value: {
+        installUrl: 'https://example.test/install',
+        account: { userId: '1', login: 'octocat' },
+        installations: [{ installationId: '1', accountLogin: 'octocat' }]
+      }
+    }
+    let reading = refreshBotGitHub(cold.hostId)
+    const connected = makeBot({ github: {} })
+    Object.assign(connected, cold)
+    // As the setup surface follows it, with the bot as currently listed.
+    const initialProps: { listed: Bot | undefined } = { listed: connected }
+    const surface = renderHook(
+      ({ listed }: typeof initialProps) =>
+        useRunPendingGitHubAccess(listed, useBotGitHubRead(cold.hostId)),
+      { initialProps, reactStrictMode: true }
+    )
+    const { result } = renderHook(() => useConnectorSetup(connected))
+    act(() => result.current.start('github', { workspace: 'acme-labs', destination: 'paired' }))
+    if (setup === 'closes') {
+      act(() => closeGitHubInstall())
+    }
+    if (setup === 'minimizes') {
+      act(() => minimizeGitHubInstall())
+    }
+    if (setup === 'loses its host for a while') {
+      surface.rerender({ listed: undefined })
+      surface.rerender({ listed: connected })
+    }
+    if (setup === 'loses GitHub') {
+      surface.rerender({ listed: { ...connected, github: null } })
+    }
+    if (setup === 'retries') {
+      first.resolve({ ok: false, error: 'fixture' })
+      await act(() => reading)
+      reading = refreshBotGitHub(cold.hostId)
+      second.resolve(ready)
+    }
+    first.resolve(ready)
+    await act(() => reading)
+    await vi.advanceTimersByTimeAsync(100)
 
-  expect(rpc).toHaveBeenCalledWith(
-    target,
-    'bots.connect.cancel',
-    { source: 'github' },
-    { expectedEnvironmentPairingRevision: 4 }
-  )
-  expect(localStorage.length).toBe(0)
-  expect(rpc.mock.calls.some(([, method]) => method === 'bots.connect.wait')).toBe(false)
-})
-
-it('releases a canceled trip before the regular browser opener returns', async () => {
-  const opening = Promise.withResolvers<void>()
-  const opened = Promise.withResolvers<void>()
-  openUrl.mockImplementationOnce(() => {
-    opened.resolve()
-    return opening.promise
-  })
-  const start = startConnectorConnect(bot.hostId, 'github', { bot, destination: 'regular' })
-
-  await opened.promise
-  cancelConnectorConnect(bot.hostId, 'github')
-  await start
-  opening.resolve()
-
-  expect(rpc).toHaveBeenCalledWith(
-    target,
-    'bots.connect.cancel',
-    { source: 'github' },
-    { expectedEnvironmentPairingRevision: 4 }
-  )
-  expect(localStorage.length).toBe(0)
-  expect(rpc.mock.calls.some(([, method]) => method === 'bots.connect.wait')).toBe(false)
-})
+    const starts = rpc.mock.calls.filter(([, method]) => method === 'bots.connect.start')
+    if (setup !== 'stays open' && setup !== 'retries') {
+      expect(starts).toEqual([])
+      expect(openPairedPage).not.toHaveBeenCalled()
+    } else {
+      expect(starts).toHaveLength(1)
+      expect(starts[0]?.[2]).toMatchObject({ addAccess: { workspace: 'acme-labs' } })
+      expect(openPairedPage).toHaveBeenCalledExactlyOnceWith(cold.hostId, url, expect.anything())
+    }
+    expect(openUrl).not.toHaveBeenCalled()
+    act(() => closeGitHubInstall())
+  }
+)

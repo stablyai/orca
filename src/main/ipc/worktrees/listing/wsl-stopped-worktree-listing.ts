@@ -7,19 +7,34 @@ import {
   WslDistroStoppedError,
   WslDistroUnverifiableError
 } from '../../../wsl/filesystem/wsl-unc-access-gate'
+import { OvertakenWorktreeRelist } from '../../../workspaces/catalog/overtaken-worktree-relist'
 import {
   holdWslStoppedWorktreeRescan,
+  releaseAllWslStoppedWorktreeRescans,
   releaseWslStoppedWorktreeRescan
 } from '../../../wsl/discovery/wsl-stopped-worktree-rescan-registry'
 
 export type WslDistroNotRunning = NonNullable<DetectedWorktreeListResult['wslDistroStopped']>
 
+let generation = 0
+export function captureWslRescanLifetime() {
+  const current = generation
+  return () => generation === current
+}
 let notifyRepoWorktreesChanged: ((repoId: string) => void) | null = null
+
+export const overtakenWorktreeRelist = new OvertakenWorktreeRelist((repoId) =>
+  notifyRepoWorktreesChanged?.(repoId)
+)
 
 export function setWslStoppedWorktreeRescanNotifier(
   notify: ((repoId: string) => void) | null
 ): void {
   notifyRepoWorktreesChanged = notify
+  if (!notify) {
+    generation++
+    releaseAllWslStoppedWorktreeRescans()
+  }
 }
 
 export function wslDistroNotRunningForScanFailure(error: unknown): WslDistroNotRunning | null {
@@ -34,8 +49,15 @@ export function wslDistroNotRunningForScanFailure(error: unknown): WslDistroNotR
 
 /** Re-list on a wake or a settled running read; never probes, and holds one pending re-scan per repo. */
 export function rescanWorktreesWhenWslDistroRuns(repoId: string, distro: string): void {
+  if (!notifyRepoWorktreesChanged) {
+    return
+  }
   const wanted = distro.trim().toLowerCase()
+  let cancelled = false
   const rescan = (): void => {
+    if (cancelled) {
+      return
+    }
     releaseWslStoppedWorktreeRescan(repoId, cancel)
     notifyRepoWorktreesChanged?.(repoId)
   }
@@ -46,6 +68,7 @@ export function rescanWorktreesWhenWslDistroRuns(repoId: string, distro: string)
     }
   })
   const cancel = (): void => {
+    cancelled = true
     cancelDeferred()
     unsubscribeNotes()
   }

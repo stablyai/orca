@@ -1,3 +1,4 @@
+import { BROWSER_FAMILY_LABELS } from '../../../shared/browser/browser-family-labels'
 import type {
   BrowserDataImportCategoryResults,
   BrowserDataImportRequest,
@@ -5,6 +6,10 @@ import type {
   BrowserExtensionsImportCategoryResult
 } from '../../../shared/browser/import/browser-data-import-types'
 import type { EncryptionKeyResult } from '../cookies/sources/chromium-encryption-key-contract'
+import {
+  isTeamBrowserCookieImportBlocked,
+  isTeamBrowserPasswordImportBlocked
+} from '../browser-team-policy'
 import { browserSessionRegistry } from '../sessions/profiles/browser-session-registry'
 import {
   detectInstalledBrowserByFamily,
@@ -12,6 +17,8 @@ import {
 } from '../cookies/sources/browser-cookie-detection'
 import { isSafeBrowserProfileDirectory } from '../cookies/sources/browser-cookie-source-profiles'
 import {
+  blockedCookiesCategoryResult,
+  blockedPasswordsCategoryResult,
   importCookiesCategory,
   importHistoryCategory,
   importPasswordsCategory
@@ -48,6 +55,36 @@ export async function importBrowserDataFromBrowser(
   }
   if (!browserSessionRegistry.getProfile(request.profileId)) {
     return { ok: false, reason: 'Session profile not found.' }
+  }
+  if (deps.signal?.aborted) {
+    return { ok: false, reason: 'Import was canceled.' }
+  }
+
+  const categories: BrowserDataImportCategoryResults = {}
+  const passwordsBlocked = passwords && isTeamBrowserPasswordImportBlocked()
+  const cookiesBlocked = cookies && isTeamBrowserCookieImportBlocked()
+  if (passwordsBlocked) {
+    categories.passwords = blockedPasswordsCategoryResult()
+  }
+  if (cookiesBlocked) {
+    categories.cookies = blockedCookiesCategoryResult()
+  }
+
+  const runPasswords = passwords && !passwordsBlocked
+  const runCookies = cookies && !cookiesBlocked
+  if (!runPasswords && !runCookies && !history && !extensions) {
+    const browserLabel =
+      request.browserFamily !== 'manual' &&
+      Object.hasOwn(BROWSER_FAMILY_LABELS, request.browserFamily)
+        ? BROWSER_FAMILY_LABELS[request.browserFamily]
+        : request.browserFamily
+    return {
+      ok: true,
+      browserFamily: request.browserFamily,
+      browserLabel,
+      ...(request.browserProfile ? { profileLabel: request.browserProfile } : {}),
+      categories
+    }
   }
 
   const flightKey = `${request.profileId}:${request.sshTargetId ?? 'local'}`
@@ -94,10 +131,8 @@ export async function importBrowserDataFromBrowser(
           }
         : undefined
 
-    const categories: BrowserDataImportCategoryResults = {}
-
     const passwordsAndCookies = (async () => {
-      if (passwords) {
+      if (runPasswords) {
         categories.passwords = await runIsolated(
           () => importPasswordsCategory(browser, request.profileId, getSharedKey, deps.signal),
           (error) => ({
@@ -111,7 +146,7 @@ export async function importBrowserDataFromBrowser(
           })
         )
       }
-      if (cookies) {
+      if (runCookies) {
         categories.cookies = await runIsolated(
           () =>
             importCookiesCategory(
@@ -120,7 +155,8 @@ export async function importBrowserDataFromBrowser(
               request.sshTargetId,
               deps.isRegisteredSshTarget,
               getSharedKey,
-              deps.signal
+              deps.signal,
+              request.sites
             ),
           (error) => ({ status: 'error', importedCookies: 0, skippedCookies: 0, error })
         )

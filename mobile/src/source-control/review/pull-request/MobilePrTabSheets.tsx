@@ -22,6 +22,7 @@ import { draftTextHash, workspaceDraftRowKey } from '../../../drafts/durable-dra
 import { useDurableDraftField } from '../../../drafts/durable-draft-fields'
 import { useWorkspaceExecutionHost } from '../../../navigation/workspace-execution-host'
 import { useThemedStyles } from '../../../theme/themed-styles'
+import { formatReviewNumber } from './mobile-gitlab-mr-adapter'
 
 // Sheets for the PR tab's decisions; one Modal swaps between them so iOS never stacks presentations.
 export function MobilePrTabSheets({ tab }: { tab: MobilePrTab }) {
@@ -61,6 +62,7 @@ export function MobilePrTabSheets({ tab }: { tab: MobilePrTab }) {
                 <MobileLinkPrForm
                   client={tab.client}
                   worktreeId={tab.worktreeId}
+                  provider={tab.provider}
                   onCancel={tab.closeSheet}
                   onSubmittingChange={(submitting) =>
                     setLinkingRequestId((current) =>
@@ -124,8 +126,14 @@ function PrMergeSheet({ tab, request }: { tab: MobilePrTab; request: PrTabSheetR
     return null
   }
   const pr = data.pr
+  const provider = data.provider ?? 'github'
   const base = pr.baseRefName ?? 'main'
-  const merge = presentPrMerge({ ...pr, state: tab.actions.resolveState(pr.state) }, method, t)
+  const merge = presentPrMerge(
+    { ...pr, state: tab.actions.resolveState(pr.state) },
+    method,
+    t,
+    provider
+  )
   const busy = tab.actions.isBusy({ kind: 'merge' })
   const run = async () => {
     // A click from an outgoing presentation sends nothing.
@@ -140,7 +148,11 @@ function PrMergeSheet({ tab, request }: { tab: MobilePrTab; request: PrTabSheetR
   return (
     <View>
       <SheetHeader
-        title={t('pullRequest.mergeSheet.title', 'Merge #{{number}}', { number: pr.number })}
+        title={
+          provider === 'gitlab'
+            ? t('pullRequest.mergeSheet.titleMr', 'Merge !{{number}}', { number: pr.number })
+            : t('pullRequest.mergeSheet.title', 'Merge #{{number}}', { number: pr.number })
+        }
         subtitle={t('pullRequest.mergeSheet.subtitle', 'Into {{base}}', { base })}
         trailing={{ label: t('common.cancel', 'Cancel'), onPress: tab.closeSheet }}
       />
@@ -248,7 +260,7 @@ function PrEditTextSheet({
             ? t('pullRequest.editSheet.title', 'Edit title')
             : t('pullRequest.editSheet.description', 'Edit description')
         }
-        subtitle={data ? `#${data.pr.number}` : undefined}
+        subtitle={data ? formatReviewNumber(data.provider ?? 'github', data.pr.number) : undefined}
         leading={{ label: t('common.cancel', 'Cancel'), onPress: cancel }}
         trailing={{
           label: t('common.save', 'Save'),
@@ -277,34 +289,59 @@ function PrEditTextSheet({
 
 function PrTabConfirm({ tab, t }: { tab: MobilePrTab; t: Translate }) {
   const number = tab.state.kind === 'ready' ? tab.state.data.pr.number : 0
+  const isGitLab = tab.state.kind === 'ready' && tab.state.data.provider === 'gitlab'
   const copy =
     tab.confirm === 'close'
       ? {
-          title: t('pullRequest.prActionsSection.closeConfirmTitle', 'Close pull request?'),
-          message: t(
-            'pullRequest.prActionsSection.closeConfirmMessage',
-            '#{{number}} will be closed without merging.',
-            { number }
-          ),
+          title: isGitLab
+            ? t('pullRequest.prActionsSection.closeMrConfirmTitle', 'Close merge request?')
+            : t('pullRequest.prActionsSection.closeConfirmTitle', 'Close pull request?'),
+          message: isGitLab
+            ? t(
+                'pullRequest.prActionsSection.closeMrConfirmMessage',
+                '!{{number}} will be closed without merging.',
+                { number }
+              )
+            : t(
+                'pullRequest.prActionsSection.closeConfirmMessage',
+                '#{{number}} will be closed without merging.',
+                { number }
+              ),
           confirmLabel: t('common.close', 'Close')
         }
       : tab.confirm === 'unlink'
         ? {
-            title: t('pullRequest.tab.unlinkConfirmTitle', 'Unlink pull request?'),
-            message: t(
-              'pullRequest.tab.unlinkConfirmMessage',
-              '#{{number}} stays open on GitHub; this workspace stops tracking it.',
-              { number }
-            ),
+            title: isGitLab
+              ? t('pullRequest.tab.unlinkMrConfirmTitle', 'Unlink merge request?')
+              : t('pullRequest.tab.unlinkConfirmTitle', 'Unlink pull request?'),
+            message: isGitLab
+              ? t(
+                  'pullRequest.tab.unlinkMrConfirmMessage',
+                  '!{{number}} stays open on GitLab; this workspace stops tracking it.',
+                  { number }
+                )
+              : t(
+                  'pullRequest.tab.unlinkConfirmMessage',
+                  '#{{number}} stays open on GitHub; this workspace stops tracking it.',
+                  { number }
+                ),
             confirmLabel: t('pullRequest.prActionsSection.unlinkButton', 'Unlink')
           }
         : {
-            title: t('pullRequest.prActionsSection.reopenConfirmTitle', 'Reopen pull request?'),
-            message: t(
-              'pullRequest.prActionsSection.reopenConfirmMessage',
-              '#{{number}} will be reopened.',
-              { number }
-            ),
+            title: isGitLab
+              ? t('pullRequest.prActionsSection.reopenMrConfirmTitle', 'Reopen merge request?')
+              : t('pullRequest.prActionsSection.reopenConfirmTitle', 'Reopen pull request?'),
+            message: isGitLab
+              ? t(
+                  'pullRequest.prActionsSection.reopenMrConfirmMessage',
+                  '!{{number}} will be reopened.',
+                  { number }
+                )
+              : t(
+                  'pullRequest.prActionsSection.reopenConfirmMessage',
+                  '#{{number}} will be reopened.',
+                  { number }
+                ),
             confirmLabel: t('pullRequest.prActionsSection.reopenButton', 'Reopen')
           }
   return (

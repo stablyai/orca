@@ -49,8 +49,10 @@ export function SparseCheckoutPresetDraftForm({
   const t = useTranslate()
   const id = useId()
   const [nameTouched, setNameTouched] = useState(false)
-  const visibleNameError = nameTouched || draft.name.length > 0 ? nameError : null
-  const directoryError = draft.directoriesText.length > 0 ? parsedDirectories?.error : null
+  const [attempted, setAttempted] = useState(false)
+  const visibleNameError = attempted || nameTouched || draft.name.length > 0 ? nameError : null
+  const directoryError =
+    attempted || draft.directoriesText.length > 0 ? parsedDirectories?.error : null
   // Why: chips must survive a preset whose saved paths no longer parse.
   const selectedDirectories = normalizeSparseDirectoryLines(draft.directoriesText)
   const setDirectories = (next: string[]): void => {
@@ -68,7 +70,10 @@ export function SparseCheckoutPresetDraftForm({
       onSubmit={(event) => {
         event.preventDefault()
         event.stopPropagation()
-        onSave()
+        setAttempted(true)
+        if (canSave && !nameError && parsedDirectories && !parsedDirectories.error) {
+          onSave()
+        }
       }}
     >
       <div className="space-y-3">
@@ -104,6 +109,7 @@ export function SparseCheckoutPresetDraftForm({
           <SparseDirectoryPicker
             rootPath={repoRootPath ?? ''}
             connectionId={repoConnectionId}
+            invalid={!!directoryError}
             selected={selectedDirectories}
             disabled={submitting}
             describedById={`${id}-help ${id}-directory-status`}

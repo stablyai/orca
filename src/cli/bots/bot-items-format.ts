@@ -1,12 +1,12 @@
 // `orca bot item`: one short line per write, one row per item, and an item with its activity.
-import { botItemReference } from '../../shared/bots/bot-item-references'
+import { botItemReference } from '../../shared/bots/items/bot-item-references'
 import { automationWaitLabel } from '../../shared/automations/automation-wait-label'
 import { itemWaitEndedText } from '../../shared/automations/item-wait-copy'
 import { itemWaitEnded, linkedWaitFacts } from '../../shared/automations/item-wait-events'
 import { sayAutomationRunEnglish } from '../../shared/automations/automation-run-row-copy'
 import { englishTranslate } from '../../shared/i18n/english-translate'
 import { formatLocalTime } from '../output/local-time'
-import { botItemEventAssignee } from '../../shared/bots/bot-item-schema'
+import { botItemEventAssignee } from '../../shared/bots/items/bot-item-schema'
 import {
   botItemCommentImages,
   BOT_ITEM_STATUSES,
@@ -15,7 +15,7 @@ import {
   type BotItemEvent,
   type BotItemLinkView,
   type BotItemStatus
-} from '../../shared/bots/bot-items'
+} from '../../shared/bots/items/bot-items'
 
 export type BotItemWriteView = {
   item: BotItem
@@ -187,7 +187,12 @@ function shownLinkLines(links: readonly BotItemLinkView[]): string[] {
 }
 
 function eventLine(event: BotItemEvent): string | null {
-  const who = event.actor.kind === 'bot' ? '' : event.actor.kind === 'owner' ? 'Owner: ' : 'Orca: '
+  const who =
+    event.actor.kind === 'bot'
+      ? ''
+      : event.actor.kind === 'owner'
+        ? `${event.actor.person?.name.replace(/\s+/g, ' ').trim() || 'Owner'}: `
+        : 'Orca: '
   const data = event.data
   const words = (() => {
     switch (event.kind) {

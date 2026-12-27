@@ -5,7 +5,7 @@ import type { Dirent } from 'node:fs'
 import { isAbsolute, join, resolve } from 'node:path'
 import type { DirEntry } from '../../../../shared/file-listing/directory-entry'
 import type { FilesystemPathFlavor } from '../../../../shared/file-access/filesystem-path-flavor'
-import type { HostDirectoryListing } from '../../../../shared/file-listing/host-directory-browse'
+import type { HostDirectoryListing } from '#shared/file-listing/host-directory-browse'
 
 function resolveServerBrowsePath(pathValue: string): string {
   const value = pathValue.trim() === '' ? '~' : pathValue
@@ -97,7 +97,7 @@ export class RuntimeServerEnvironmentCommands {
     const { hasGitMarker, markGitRepoEntries } = await import('./browse-git-repo-marker')
     const [marked, isGitRepo] = await Promise.all([
       markGitRepoEntries(listing.resolvedPath, listing.entries),
-      hasGitMarker(listing.resolvedPath)
+      hasGitMarker(listing.resolvedPath, { followSymlink: true })
     ])
     return { ...listing, entries: marked, isGitRepo }
   }

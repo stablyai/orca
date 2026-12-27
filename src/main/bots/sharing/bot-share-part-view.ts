@@ -3,11 +3,15 @@
 // nothing of it goes out.
 import { readFile } from 'node:fs/promises'
 import { join } from 'node:path'
-import type { BotShareCandidateSummary, BotSharePartFile } from '../../../shared/bots/bot-package'
-import { scanBotText } from '../../../shared/bots/bot-text-scan'
+import type {
+  BotShareCandidateSummary,
+  BotSharePartFile
+} from '../../../shared/bots/sharing/bot-package'
+import { scanBotText } from '../../../shared/bots/sharing/bot-text-scan'
 import { ownSkillFiles } from './bot-share-skills'
 import type { BotPackageContent } from './bot-package-content'
 import type { BotShareable } from './bot-share-sources'
+import { InvalidArgumentError } from '../../runtime/rpc/core'
 
 function textFile(path: string, homePath: string | null, text: string): BotSharePartFile {
   return {
@@ -111,5 +115,5 @@ export async function botSharePartFiles(
       return [textFile(tool.name, null, shared?.url ?? tool.url)]
     }
   }
-  throw new Error('This part is not in the bot anymore. Open Share bot again.')
+  throw new InvalidArgumentError('This part is not in the bot anymore. Open Share bot again.')
 }

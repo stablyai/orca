@@ -1,19 +1,18 @@
 import { joinPath } from '@/lib/path'
 import { isWebClientLocation } from '@/app-shell/platform/web-client-location'
-import { normalizeRelativePath } from '../../../../../../shared/file-access/cross-platform-path'
+import { normalizeRelativePath } from '#shared/file-access/cross-platform-path'
 import { filterEntries } from '../../../sidebar/host-path-browser/remote-file-browser-entry-actions'
-import type { DirEntry } from '../../../../../../shared/file-listing/directory-entry'
+import type { DirEntry } from '#shared/file-listing/directory-entry'
 import type {
   HostBrowseEntryResolution,
   HostDirectoryListing
-} from '../../../../../../shared/file-listing/host-directory-browse'
-import type { RuntimeTerminalPathResolution } from '../../../../../../shared/terminal/runtime-terminal-file-path'
+} from '#shared/file-listing/host-directory-browse'
 import { browseRuntimeServerDirectory } from '@/runtime/files/reads/runtime-server-directory-browser'
 import { callRuntimeRpc } from '@/runtime/rpc/calls/runtime-rpc-call'
 import { toRuntimeWorktreeSelector } from '@/runtime/rpc/targets/runtime-worktree-selector'
-import { hostAbsentRefusal } from '../../../terminal-pane/host-files/host-file-refusal'
-import type { FileExplorerOperationOwner } from '../tree/file-explorer-types'
-import type { ExecutionHostId } from '../../../../../../shared/execution-host/execution-host'
+import { hostAbsentRefusal } from '@/lib/files/open/host-file-refusal'
+import type { FileExplorerOperationOwner } from '@/lib/files/explorer/file-explorer-types'
+import type { ExecutionHostId } from '#shared/execution-host/execution-host'
 
 export type HostBrowseSource =
   | { kind: 'local' }
@@ -63,12 +62,12 @@ export async function fetchHostDirectoryListing(
 ): Promise<HostDirectoryListing> {
   return source.kind === 'local'
     ? requireDesktopFs().browseHostDir({ dirPath })
-    : browseRuntimeServerDirectory(source.environmentId, dirPath)
+    : browseRuntimeServerDirectory(source.environmentId, dirPath, { wake: true })
 }
 
 async function listsAsDirectory(environmentId: string, path: string): Promise<boolean> {
   try {
-    await browseRuntimeServerDirectory(environmentId, path)
+    await browseRuntimeServerDirectory(environmentId, path, { wake: true })
     return true
   } catch {
     return false
@@ -90,7 +89,7 @@ export async function resolveHostEntry(
       workspaceRoot: workspace.worktreePath
     })
   }
-  const resolved = await callRuntimeRpc<RuntimeTerminalPathResolution>(
+  const resolved = await callRuntimeRpc(
     { kind: 'environment', environmentId: source.environmentId },
     'files.resolveTerminalPath',
     { worktree: toRuntimeWorktreeSelector(workspace.worktreeId), pathText: entryPath }

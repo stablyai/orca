@@ -97,6 +97,11 @@ export async function runNestedRepoScanForIpc(
   event: IpcMainInvokeEvent,
   args: z.infer<typeof ProjectGroupScanNestedArgs>
 ): Promise<NestedRepoScanResult> {
+  const reportProgress =
+    typeof args.options === 'object' &&
+    args.options !== null &&
+    'reportProgress' in args.options &&
+    args.options.reportProgress === true
   const controller = args.scanId ? new AbortController() : undefined
   if (args.scanId && controller) {
     activeNestedRepoScans.get(args.scanId)?.abort()
@@ -107,14 +112,15 @@ export async function runNestedRepoScanForIpc(
     const scan = await scanNestedReposForIpc({
       ...args,
       signal: controller?.signal,
-      onProgress: args.scanId
-        ? (scan) => {
-            event.sender.send('projectGroups:scanNestedProgress', {
-              scanId: args.scanId,
-              scan
-            })
-          }
-        : undefined
+      onProgress:
+        args.scanId && reportProgress
+          ? (scan) => {
+              event.sender.send('projectGroups:scanNestedProgress', {
+                scanId: args.scanId,
+                scan
+              })
+            }
+          : undefined
     })
     rememberCompletedNestedRepoScan(
       args.scanId,

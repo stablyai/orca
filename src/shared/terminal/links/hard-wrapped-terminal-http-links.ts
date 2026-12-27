@@ -4,10 +4,13 @@ import {
 } from './terminal-http-link-limits'
 import { translateLineWithColumns, type WrappedLogicalLine } from './wrapped-terminal-link-ranges'
 import type { TerminalLinkBuffer } from './terminal-link-buffer'
+import { HTTP_URL_EXCLUDED_CHARS } from '../../text/prose-url-boundary'
 
 const HTTP_SCHEME_PATTERN = /https?:\/\//i
 const HTTP_SCHEME_START_PATTERN = /^https?:\/\//i
-const HTTP_FRAGMENT_PATTERN = /^[^\s"'!*(){}|\\^<>`│┃║╎╏┆┇┊┋]*/
+// Why: the URL scanner keeps balanced `(...)` in paths, so a row fragment must not stop at one.
+const FRAMED_HTTP_URL_EXCLUDED_CHARS = HTTP_URL_EXCLUDED_CHARS.replace('()', '')
+const HTTP_FRAGMENT_PATTERN = new RegExp(`^[^${FRAMED_HTTP_URL_EXCLUDED_CHARS}│┃║╎╏┆┇┊┋]*`)
 const VERTICAL_LAYOUT_FRAME_PATTERN = /[│┃║╎╏┆┇┊┋|]/
 const CLOSING_LAYOUT_FRAME_PATTERN = /[│┃║╎╏┆┇┊┋|]\s*$/
 const NON_LAYOUT_SUFFIX_PATTERN = /[^\s│┃║╎╏┆┇┊┋|]/
@@ -142,7 +145,11 @@ function buildCandidateFromStart(
     }
 
     const fragment = translated.text.slice(fragmentStart).match(HTTP_FRAGMENT_PATTERN)?.[0] ?? ''
-    if (!fragment || (rowY > startY && HTTP_SCHEME_START_PATTERN.test(fragment))) {
+    // Why: a continuation row that opens with `(` is a note under the URL, not more of it.
+    if (
+      !fragment ||
+      (rowY > startY && (fragment.startsWith('(') || HTTP_SCHEME_START_PATTERN.test(fragment)))
+    ) {
       break
     }
     const fragmentEnd = fragmentStart + fragment.length

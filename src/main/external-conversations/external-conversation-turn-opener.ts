@@ -1,13 +1,15 @@
 import { orchestrationMailNotice } from '../../shared/agent-session/journal/agent-session-message-source'
+import type { AgentJournalConnectorDelivery } from '../../shared/agent-session/journal/agent-journal-bot-message-fields'
 import type { AgentJournalRenderItem } from '../../shared/agent-session/journal/agent-session-journal-types'
 import {
   agentJournalTurnOpener,
   type AgentJournalTurnOpenerRows
 } from '../../shared/agent-session/journal/agent-session-journal-turn-opener'
+import { connectorReplyStampsOf } from '../../shared/agent-session/journal/journal-connector-reply-turn'
 import { isRootAgentJournalItem } from '../../shared/agent-session/journal/agent-session-journal-producer'
 import { readAgentJournalTurn } from '../../shared/agent-session/lifecycle/records/agent-session-turn-record'
 import type { AgentSessionJournalReads } from '../native-chat/agent-session-journal/journal-reads'
-import { readJournalTurnOpenerRows } from '../native-chat/agent-session-journal/journal-turn-opener-rows'
+import { readJournalTurnOpenerRows } from '../native-chat/agent-session-journal/items/journal-turn-opener-rows'
 import { readAutomationRunMessage } from '../../shared/automations/automation-run-message'
 import type { ExternalConversationLink } from '../../shared/connectors/external-conversation-link'
 
@@ -43,15 +45,23 @@ export function endedChatTurnOpener(
   return turn.userItemId ? agentJournalTurnOpener(journal, turn.userItemId) : null
 }
 
+/** `items` ready to resolve any of their turns' openers; null when their aliases can't be read. */
+export async function readEndedChatOpenerRows(
+  reads: () => Promise<Pick<AgentSessionJournalReads, 'canonicalItemIds'>>,
+  items: readonly AgentJournalRenderItem[]
+): Promise<AgentJournalTurnOpenerRows | null> {
+  return reads()
+    .then((journal) => readJournalTurnOpenerRows(journal, items))
+    .catch(() => null)
+}
+
 /** The ended turn's opener; undefined (unknown, never another turn's) when its aliases can't be read. */
 export async function readEndedChatTurnOpener(
   reads: () => Promise<Pick<AgentSessionJournalReads, 'canonicalItemIds'>>,
   items: readonly AgentJournalRenderItem[],
   turnId: string
 ): Promise<AgentJournalRenderItem | null | undefined> {
-  const rows = await reads()
-    .then((journal) => readJournalTurnOpenerRows(journal, items))
-    .catch(() => null)
+  const rows = await readEndedChatOpenerRows(reads, items)
   return rows ? endedChatTurnOpener(rows, turnId) : undefined
 }
 
@@ -124,6 +134,55 @@ export function opensConversationReport(
     return false
   }
   return isConversationReport(body) || claimsConversationReport(body, link)
+}
+
+/** The single connector delivery id a turn opener answers (direct delivery, report mail, or continuation). */
+export function openerAnswerDeliveryId(
+  body: AgentJournalRenderItem['body'] | undefined,
+  conversation: { source: string; externalId: string }
+): string | undefined {
+  if (body?.kind !== 'message') {
+    return undefined
+  }
+  const matching = [
+    ...(body.connectorDelivery ? [body.connectorDelivery] : []),
+    ...(body.connectorClaim?.origin ?? [])
+  ]
+    .filter(
+      (stamp) =>
+        stamp.conversation.source === conversation.source &&
+        stamp.conversation.externalId === conversation.externalId
+    )
+    .map((stamp) => stamp.deliveryId)
+  if (matching.length > 0) {
+    return new Set(matching).size === 1 ? matching[0] : undefined
+  }
+  if (claimsConversationReport(body, conversation)) {
+    return body.connectorClaim?.reportAnswerDeliveryId
+  }
+  if (!isConversationReport(body)) {
+    return undefined
+  }
+  const ids = (body.from?.senders ?? []).map((sender) => sender.answerDeliveryId)
+  return ids.length > 0 && ids[0] && ids.every((id) => id === ids[0]) ? ids[0] : undefined
+}
+
+/** The requests of one conversation among a turn's delivery stamps. */
+export function stampedRequests(
+  stamps: readonly AgentJournalConnectorDelivery[],
+  { source, externalId }: { source: string; externalId: string }
+): string[] {
+  return stamps
+    .filter((s) => s.conversation.source === source && s.conversation.externalId === externalId)
+    .flatMap((stamp) => [stamp.deliveryId, ...(stamp.carried ?? [])])
+}
+
+/** Whether `opener` is this conversation's own request, whose answer the reply outbox sends it. */
+export function opensRequest(
+  link: Pick<ExternalConversationLink, 'source' | 'externalId'>,
+  opener: AgentJournalRenderItem | null
+): boolean {
+  return !!opener && stampedRequests(connectorReplyStampsOf(opener, [opener]), link).length > 0
 }
 
 /** The latest turn's opening message, by position: the fallback when its id can't be resolved. */

@@ -5,14 +5,12 @@ import {
   CheckoutIdentityRefusal
 } from '../../../shared/worktree/removal/removal'
 import { areWorktreePathsEqual } from '../../git/worktrees/catalog/worktree-path-comparison'
-import {
-  formatWorktreeRemovalError,
-  isOrphanedWorktreeError
-} from '../../ipc/worktrees/paths/worktree-logic'
+import { formatWorktreeRemovalError, isOrphanedWorktreeError } from '../paths/worktree-logic'
 import { listWorktreesStrict } from '../../git/worktrees/catalog/worktree-listing'
 import {
   normalizeLocalBranchRef,
-  type GitWorktreeExecOptions
+  type GitWorktreeExecOptions,
+  type VerifiedMergedBranchHead
 } from '../../git/worktrees/worktree-operation-options'
 import {
   deleteBranchOfUnregisteredWorktree,
@@ -31,7 +29,7 @@ import {
 } from './worktree-removal-safety'
 import { removeHostTree } from '../../filesystem/host-tree-removal'
 import { parseWslPath } from '../../wsl/filesystem/unc-path-access'
-import { renameDirectoryToWorktreeTrash } from './worktree-trash'
+import { renameDirectoryToWorktreeTrash } from './worktree-trash-rename'
 import { assertRemainingMarkerBelongsToRepoWorktree } from './local-worktree-leftover-marker-proof'
 import { throwIfSignalAborted } from '../../../shared/concurrency/abort-signal-reason'
 
@@ -43,6 +41,7 @@ type LocalPartialRemovalRecoveryArgs = {
   localWorktreeGitOptions: GitWorktreeExecOptions
   registeredWorktree: Pick<GitWorktreeInfo, 'branch' | 'head' | 'locked' | 'lockReason'>
   deleteBranch: boolean
+  verifiedMergedBranch?: VerifiedMergedBranchHead
   closeWatcher: (worktreePath: string) => Promise<void>
   signal?: AbortSignal
   /** Rechecks the folder is still the accepted checkout immediately before its files are deleted. */
@@ -65,6 +64,7 @@ type StaleLocalWorktreeRegistrationArgs = Omit<
   | 'forbidAnyMarker'
 > & {
   force?: boolean
+  discardSubmoduleWork?: boolean
   requireMissingCheckout?: boolean
 }
 
@@ -157,7 +157,7 @@ export async function removeStaleLocalWorktreeRegistration(
   try {
     await removeMissingWorktreeRegistration(args.repoPath, args.canonicalWorktreePath, {
       ...args.localWorktreeGitOptions,
-      ...(args.force === true ? { force: true } : {}),
+      ...(args.force && args.discardSubmoduleWork ? { force: true } : {}),
       // Park the staged admin entry's actual detached HEAD before disposal so a failure rolls back the rename.
       beforeDisposeStaged: async (stagedDir) => {
         sawStagedHead = true
@@ -276,7 +276,11 @@ export async function recoverPartialLocalWorktreeRemoval(
     args.repoPath,
     args.canonicalWorktreePath,
     branchName ? { name: branchName, head } : null,
-    { ...args.localWorktreeGitOptions, deleteBranch: args.deleteBranch }
+    {
+      ...args.localWorktreeGitOptions,
+      deleteBranch: args.deleteBranch,
+      ...(args.verifiedMergedBranch ? { verifiedMergedBranch: args.verifiedMergedBranch } : {})
+    }
   )
 }
 

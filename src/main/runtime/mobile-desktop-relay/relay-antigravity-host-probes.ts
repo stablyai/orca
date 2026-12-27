@@ -1,3 +1,4 @@
+import type { RelayedClientAudience } from '../../../shared/remote-runtime/relay/relayed-client-audience'
 import { randomUUID } from 'node:crypto'
 import { z } from 'zod'
 import { lazyZodSchema } from '../../../shared/schema/lazy-zod-schema'
@@ -35,6 +36,8 @@ export type RelayAntigravityProbeArgs = {
   timeoutMs: number
   hosts?: Pick<MobileDesktopRelayHosts, 'call'>
   host?: MobileDesktopRelayHost
+  /** Who a refusal of a host call is worded for (the link's client). */
+  audience?: RelayedClientAudience
   capabilityCache?: RelayAntigravityCapabilityCache
   signal?: AbortSignal
   connectionSignal?: AbortSignal

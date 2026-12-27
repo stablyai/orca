@@ -18,7 +18,7 @@ function freeAfterAdd(record: WslMoveOrchestratorRecord | undefined): boolean {
   if (state.kind === 'parked') {
     return state.reason === 'declined' && state.cause !== 'not-asked'
   }
-  return state.kind !== 'distro-gone' && state.kind !== 'restore-offered'
+  return state.kind !== 'distro-gone' && state.kind !== 'distro-replaced'
 }
 
 export function wslAddHostSaysAutoMove(input: {

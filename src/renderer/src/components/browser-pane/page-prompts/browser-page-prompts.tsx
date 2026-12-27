@@ -9,7 +9,7 @@ import type {
 import {
   useConfirmationDialog,
   type ConfirmationDialogContextValue
-} from '@/components/dismiss/confirmation/confirmation-dialog-context'
+} from '@/lib/confirmation/confirmation-dialog-context'
 import {
   refreshBrowserWorkspaceOwner,
   resolveBrowserWorkspaceOwner,
@@ -17,7 +17,10 @@ import {
 } from '@/lib/browser/workspace/browser-workspace-source-resolution'
 import { useAppStore } from '@/store/index'
 import type { AppState } from '@/store/types'
-import { browserGuestActivity, onBrowserGuestActivity } from '../host-guest/browser-guest-activity'
+import {
+  browserGuestActivity,
+  onBrowserGuestActivity
+} from '@/lib/browser/guest/browser-guest-activity'
 import {
   clearHeldBrowserPagePrompts,
   moveHeldBrowserPagePromptWorktree,
@@ -105,6 +108,8 @@ function askWithHandlers(
   signal: AbortSignal
 ): Promise<unknown> {
   switch (request.kind) {
+    case 'cookie-import':
+      return handlers['cookie-import'].ask(confirm, request.details, signal)
     case 'external-app':
       return handlers['external-app'].ask(confirm, request.details, signal)
     case 'http-auth':

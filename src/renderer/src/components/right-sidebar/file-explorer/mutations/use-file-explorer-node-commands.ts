@@ -1,8 +1,7 @@
 import type React from 'react'
 import type { RefObject } from 'react'
 import { useCallback, useMemo } from 'react'
-import { useAppStore } from '@/store/index'
-import { createNewTerminalTab } from '@/components/terminal/tab-lifecycle/terminal-tab-create'
+import { createNewTerminalTab } from '@/lib/workspace/tabs/terminal-tab-create'
 import type { Repo } from '../../../../../../shared/repository/repo-types'
 import {
   buildAddProjectFromFolderModalData,
@@ -12,11 +11,12 @@ import type { FileExplorerRowProjection } from '../tree/file-explorer-row-projec
 import type { FileExplorerSelectionMode } from '../selection/file-explorer-selection'
 import { folderRelativePathToIncludeGlob } from '../content-search/file-search-include-pattern'
 import type { InlineInput } from './file-explorer-inline-input-row'
-import type { TreeNode } from '../tree/file-explorer-types'
+import type { TreeNode } from '@/lib/files/explorer/file-explorer-types'
 import { useFileDuplicate } from './useFileDuplicate'
 import { useFileExplorerKeys } from '../selection/useFileExplorerKeys'
 import type { OpenExplorerSearchOptions } from '../selection/file-explorer-search-shortcut'
 import type { LocalPathOpenOwner } from '@/lib/files/os-open/local-path-open-guard'
+import { appStoreActions } from '@/store/actions'
 
 type UseFileExplorerNodeCommandsParams = {
   activeWorktreeId: string | null
@@ -78,9 +78,9 @@ export function useFileExplorerNodeCommands({
   onOpenSearch,
   pathOwner
 }: UseFileExplorerNodeCommandsParams): UseFileExplorerNodeCommandsResult {
-  const collapseDirSubtree = useAppStore((s) => s.collapseDirSubtree)
-  const openModal = useAppStore((s) => s.openModal)
-  const showRightSidebarSearch = useAppStore((s) => s.showRightSidebarSearch)
+  const collapseDirSubtree = appStoreActions.collapseDirSubtree
+  const openModal = appStoreActions.openModal
+  const showRightSidebarSearch = appStoreActions.showRightSidebarSearch
 
   const selectedNodes = useMemo(
     () => rowProjection.getRowsByPaths(selectedPaths),
@@ -114,11 +114,11 @@ export function useFileExplorerNodeCommands({
     pathOwner
   })
 
-  // Delete the multi-selection only when the context-menu target belongs to it.
+  // Like the Delete key, skip rows behind an outside folder link; main refuses their writes.
   const handleContextMenuDelete = useCallback(
     (node: TreeNode) => {
       if (selectedPaths.has(node.path) && selectedNodes.length > 1) {
-        requestDeleteAll(selectedNodes)
+        requestDeleteAll(selectedNodes.filter((selected) => !selected.outsideProject))
       } else {
         requestDelete(node)
       }

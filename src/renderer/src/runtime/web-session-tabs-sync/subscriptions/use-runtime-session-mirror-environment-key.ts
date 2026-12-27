@@ -1,6 +1,6 @@
 import { useMemo } from 'react'
 import { useSharedBotHosts } from '@/runtime/hosts/shared-bot-hosts/shared-bot-host-catalog'
-import { shallow } from 'zustand/shallow'
+import { shallow } from '@/store/shallow'
 import { getReachableRuntimeSessionMirrorTargets } from '@/runtime/web-session-tabs-sync/subscriptions/runtime-session-mirror-targets'
 import { useAppStoreWithHostStatuses } from '@/store/slices/runtime-status/views/use-runtime-status-view'
 import type { RuntimeStatuses } from '@/store/slices/runtime-status/views/runtime-status-owner'

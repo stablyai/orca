@@ -1,32 +1,24 @@
-function normalizeGitPathForCompare(filePath: string): string {
-  return filePath.replace(/\\/g, '/').replace(/\/+$/, '')
-}
-
+// Compare in Git's path spelling; a POSIX backslash is part of a name.
 function createTrackedPathSpecMatcher(
-  trackedPaths: readonly string[]
+  trackedPaths: readonly string[],
+  toGitPath: (filePath: string) => string
 ): (filePath: string) => boolean {
-  // Normalize lazily so selecting a directory still stops at its first tracked descendant.
-  const normalizedTrackedPaths: string[] = []
   return (filePath) => {
-    const normalized = normalizeGitPathForCompare(filePath)
-    const descendantPrefix = `${normalized}/`
-    return trackedPaths.some((trackedPath, index) => {
-      const normalizedTracked = (normalizedTrackedPaths[index] ??=
-        normalizeGitPathForCompare(trackedPath))
-      return normalizedTracked === normalized || normalizedTracked.startsWith(descendantPrefix)
-    })
+    // Untracked directory selections can end in '/'; `git ls-files` paths never do.
+    const gitPath = toGitPath(filePath).replace(/\/+$/, '')
+    const descendantPrefix = `${gitPath}/`
+    return trackedPaths.some(
+      (trackedPath) => trackedPath === gitPath || trackedPath.startsWith(descendantPrefix)
+    )
   }
-}
-
-export function isTrackedPathSpec(filePath: string, trackedPaths: readonly string[]): boolean {
-  return createTrackedPathSpecMatcher(trackedPaths)(filePath)
 }
 
 export function partitionTrackedPathSpecs(
   filePaths: readonly string[],
-  trackedPathSpecs: readonly string[]
+  trackedPathSpecs: readonly string[],
+  toGitPath: (filePath: string) => string
 ): { trackedPaths: string[]; untrackedPaths: string[] } {
-  const isTracked = createTrackedPathSpecMatcher(trackedPathSpecs)
+  const isTracked = createTrackedPathSpecMatcher(trackedPathSpecs, toGitPath)
   const trackedPaths: string[] = []
   const untrackedPaths: string[] = []
   // Keep original spellings, duplicates and order: these arrays select restore versus clean.

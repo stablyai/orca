@@ -7,7 +7,7 @@ import { terminalSessionOptionInputs } from '../../../../../shared/agent-launch/
 import { resolveStartupShell } from '../../../../../shared/agent-launch/startup/tui-agent-startup-shell'
 import { useAppStore } from '@/store/index'
 import { resolveQuickCreateLinkedWorkItemPrompt } from '@/lib/work-items/linked-work-item-context'
-import type { ComposerModel } from '../composer-model'
+import type { ComposerGroups } from '../composer-groups'
 import { ensureAgentLaunchPreferences } from '@/runtime/agent-launch-settings/use-host-agent-launch-preferences'
 import type { GlobalSettings } from '../../../../../shared/settings/global-settings-types'
 import type { TuiAgent } from '../../../../../shared/agent-launch/catalog/tui-agent'
@@ -17,11 +17,13 @@ import type { WorktreeCreationRequest } from '@/lib/workspace/creation/pending-w
 import type { AgentStartupPlan } from '../../../../../shared/agent-launch/startup/tui-agent-startup'
 
 import { resolveAgentStartupPlanInputs } from '../../../../../shared/agent-launch/startup/agent-startup-plan-inputs'
-import '@/diagnostics/telemetry/telemetry'
 import { tuiAgentToAgentKind } from '../../../../../shared/agent-status/identity/agent-kind'
 import { getAgentLabel } from '@/lib/agent-catalog/agent-catalog'
 import { translate } from '@/i18n/i18n'
-import { requireExecutionHostPlatform } from '@/runtime/hosts/platform/execution-host-facts'
+import {
+  requireExecutionHostPlatform,
+  resolveExecutionHostAgentStartupShell
+} from '@/runtime/hosts/platform/execution-host-facts'
 import type { ExecutionHostPlatformFact } from '@/runtime/hosts/platform/execution-host-platform-fact'
 
 export type QuickComposerStartupInput = {
@@ -31,11 +33,20 @@ export type QuickComposerStartupInput = {
   settings: GlobalSettings | null | undefined
   /** Withheld fails an agent launch; a workspace created without an agent never reads it. */
   launchHost: ExecutionHostPlatformFact
-  shell: AgentStartupShell | null | undefined
   isRemote: boolean
   telemetrySource: WorktreeCreationRequest['telemetrySource']
   launchInputs?: WorktreeCreationRequest['launchInputs']
   route?: WorktreeCreationRequest['agentLaunchRoute']
+}
+
+/** Read when the command is built, not at render: Git Bash may have been found since. */
+function quickStartupShell(
+  input: Pick<QuickComposerStartupInput, 'launchHost' | 'settings'>
+): AgentStartupShell | undefined {
+  return resolveExecutionHostAgentStartupShell(
+    input.launchHost,
+    input.settings?.terminalWindowsShell
+  )
 }
 
 export type QuickComposerStartup = {
@@ -57,7 +68,7 @@ export function buildQuickComposerStartup(input: QuickComposerStartupInput): Qui
           agentArgs: input.launchInputs?.agentArgs,
           sessionOptions: input.launchInputs?.sessionOptions,
           platform: requireExecutionHostPlatform(input.launchHost),
-          shell: input.shell ?? undefined,
+          shell: quickStartupShell(input),
           isRemote: input.isRemote
         })
   const promptPlan = inputs
@@ -115,7 +126,7 @@ export function buildQuickComposerStartup(input: QuickComposerStartupInput): Qui
 export async function prepareQuickComposerStartup(
   input: Omit<QuickComposerStartupInput, 'prompt' | 'draftPrompt'> & {
     repoId: string
-    executionHostId: ComposerModel['selectedRepoExecutionHostId']
+    executionHostId: ComposerGroups['runtimeTargetSelection']['selectedRepoExecutionHostId']
     linkedWorkItem: Parameters<typeof resolveQuickCreateLinkedWorkItemPrompt>[0]
     note: string
     legacyLaunchInputs?: WorktreeCreationRequest['legacyLaunchInputs']
@@ -139,13 +150,24 @@ export async function prepareQuickComposerStartup(
         agentLaunchChoices: preferences?.agentLaunchChoices ?? input.settings.agentLaunchChoices
       }
     : input.settings
-  const legacy = (text?: string, delivery?: 'draft' | 'auto-submit') =>
+  const legacy = (
+    text?: string,
+    delivery?: 'draft' | 'auto-submit',
+    overrides?: {
+      agent?: TuiAgent | null
+      launchInputs?: WorktreeCreationRequest['launchInputs']
+    }
+  ) =>
     buildQuickComposerStartup({
       ...input,
+      agent: overrides?.agent !== undefined ? overrides.agent : input.agent,
       prompt: text ?? prompt,
       draftPrompt: text !== undefined ? (delivery === 'draft' ? text : null) : draftPrompt,
       settings,
-      launchInputs: input.legacyLaunchInputs ?? input.launchInputs
+      launchInputs:
+        overrides && 'launchInputs' in overrides
+          ? overrides.launchInputs
+          : (input.legacyLaunchInputs ?? input.launchInputs)
     })
   const host = parseExecutionHostId(input.executionHostId)
   const hostComposes =
@@ -167,7 +189,7 @@ export async function prepareQuickComposerStartup(
           sessionOptions: input.launchInputs?.sessionOptions,
           shell: resolveStartupShell(
             requireExecutionHostPlatform(input.launchHost),
-            input.shell ?? undefined
+            quickStartupShell(input)
           )
         }).sessionOptions
       : undefined

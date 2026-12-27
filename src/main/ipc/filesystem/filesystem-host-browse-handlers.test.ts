@@ -2,9 +2,9 @@ import { mkdir, mkdtemp, realpath, rm, symlink, writeFile } from 'node:fs/promis
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import type { HostDirectoryListing } from '../../../shared/file-listing/host-directory-browse'
+import type { HostDirectoryListing } from '#shared/file-listing/host-directory-browse'
 import type { Store } from '../../persistence/loading-store/store'
-import { isPathAllowed, resolveAuthorizedPath } from './access/filesystem-auth'
+import { isPathAllowed, resolveAuthorizedPath } from '../../filesystem/access/filesystem-auth'
 import {
   registerFilesystemHostBrowseHandlers,
   resolveHostBrowseEntry
@@ -21,9 +21,10 @@ vi.mock('electron', () => ({
   }
 }))
 
-// oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: allowed-root lookups read only these four accessors.
+// oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: allowed-root lookups read only these five accessors.
 const store = {
   getRepos: () => [],
+  getProjects: () => [],
   getProjectGroups: () => [],
   getFolderWorkspaces: () => [],
   getSettings: () => ({})

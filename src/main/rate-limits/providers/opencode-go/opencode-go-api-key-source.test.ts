@@ -1,54 +1,24 @@
-import { mkdtempSync, rmSync } from 'node:fs'
+import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { afterEach, beforeEach, expect, it, vi } from 'vitest'
+import { afterEach, expect, it } from 'vitest'
 import { resolveOpenCodeGoApiKey } from './opencode-go-api-key-source'
 
-const shell = vi.hoisted((): { cached: NodeJS.ProcessEnv } => ({ cached: {} }))
+let dir = ''
 
-vi.mock('../../../startup/shell-environment/login-shell-environment', async (importOriginal) => ({
-  ...(await importOriginal<object>()),
-  // Only a cache-only read answers, so waiting on a running capture hangs the test.
-  resolveLoginShellEnvironment: (options?: { cachedOnly?: boolean }) =>
-    options?.cachedOnly ? Promise.resolve(shell.cached) : new Promise(() => {})
-}))
-vi.mock('../../../managed-data-accounts/service', () => ({
-  getManagedDataAccountService: () => ({
-    restoreOriginalEnvironment: () => {},
-    launchEnvironment: () => ({})
-  })
-}))
-
-let root: string
-
-beforeEach(() => {
-  root = mkdtempSync(join(tmpdir(), 'orca-opencode-go-key-'))
-  vi.stubEnv('XDG_DATA_HOME', root)
-  vi.stubEnv('OPENCODE_API_KEY', undefined)
-  vi.stubEnv('OPENCODE_AUTH_CONTENT', undefined)
+afterEach(async () => {
+  await rm(dir, { recursive: true, force: true })
 })
 
-afterEach(() => {
-  vi.unstubAllEnvs()
-  rmSync(root, { recursive: true, force: true })
-})
+it('reads an OpenCode auth.json saved with a UTF-8 BOM', async () => {
+  dir = await mkdtemp(join(tmpdir(), 'opencode-auth-'))
+  await mkdir(join(dir, 'opencode'))
+  await writeFile(
+    join(dir, 'opencode', 'auth.json'),
+    '\uFEFF{"opencode-go":{"type":"api","key":"saved-go-key"}}'
+  )
 
-// #52298: a Finder- or systemd-started host has rc-file exports only in the login-shell capture.
-it('fills OPENCODE_API_KEY from the login shell when the process lacks it', async () => {
-  shell.cached = { OPENCODE_API_KEY: 'shell-key' }
-  await expect(resolveOpenCodeGoApiKey({ backend: 'v1' })).resolves.toEqual({
-    status: 'found',
-    key: 'shell-key',
-    tier: 'environment'
-  })
-  vi.stubEnv('OPENCODE_API_KEY', '  ')
-  await expect(resolveOpenCodeGoApiKey({ backend: 'v1' })).resolves.toMatchObject({
-    key: 'shell-key'
-  })
-  vi.stubEnv('OPENCODE_API_KEY', 'process-key')
-  await expect(resolveOpenCodeGoApiKey({ backend: 'v1' })).resolves.toEqual({
-    status: 'found',
-    key: 'process-key',
-    tier: 'environment'
-  })
+  expect(
+    await resolveOpenCodeGoApiKey({ backend: 'v1', environment: { XDG_DATA_HOME: dir } })
+  ).toEqual({ status: 'found', key: 'saved-go-key', tier: 'opencode-auth-file' })
 })

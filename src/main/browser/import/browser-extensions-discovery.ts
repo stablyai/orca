@@ -1,6 +1,10 @@
 import { readFile, realpath, stat } from 'node:fs/promises'
-import { isAbsolute, join, relative, resolve } from 'node:path'
+import { isAbsolute, join, relative, resolve, sep } from 'node:path'
 import { isChromeExtensionId } from '../../../shared/browser/extensions/browser-extension-url'
+import { parseJsonWithoutByteOrderMark } from '../../../shared/text/byte-order-mark'
+import { sliceAtCodeUnitLimit } from '../../../shared/text/surrogate-safe-text-slice'
+import { translateMain } from '../../i18n/main-i18n'
+import { isPlainRecord } from '../../../shared/validation/plain-record'
 
 // Chromium ExtensionManifest::Location enum values.
 const CHROME_LOCATION_UNPACKED = 4
@@ -16,17 +20,13 @@ const CHROME_WEB_STORE_UPDATE_HOST = 'clients2.google.com'
 function clampExtensionName(name: string): string {
   const trimmed = name.trim()
   return trimmed.length > MAX_EXTENSION_NAME_CHARS
-    ? `${trimmed.slice(0, MAX_EXTENSION_NAME_CHARS - 1)}…`
+    ? `${sliceAtCodeUnitLimit(trimmed, MAX_EXTENSION_NAME_CHARS - 1)}…`
     : trimmed
 }
 
 export type DiscoveredChromiumExtension =
   | { kind: 'installable'; id: string; name: string }
   | { kind: 'skipped'; id: string; name: string; reason: string }
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return value !== null && typeof value === 'object' && !Array.isArray(value)
-}
 
 async function readJsonObject(
   filePath: string,
@@ -37,8 +37,8 @@ async function readJsonObject(
     if (!info.isFile() || info.size > maxBytes) {
       return null
     }
-    const parsed: unknown = JSON.parse(await readFile(filePath, 'utf8'))
-    return isRecord(parsed) ? parsed : null
+    const parsed: unknown = parseJsonWithoutByteOrderMark(await readFile(filePath, 'utf8'))
+    return isPlainRecord(parsed) ? parsed : null
   } catch {
     return null
   }
@@ -51,14 +51,16 @@ export function isSafeRelativeSubpath(root: string, candidate: string): string |
   const resolvedRoot = resolve(root)
   const resolvedTarget = resolve(resolvedRoot, candidate)
   const rel = relative(resolvedRoot, resolvedTarget)
-  return rel && !rel.startsWith('..') && !isAbsolute(rel) ? resolvedTarget : null
+  return rel && !(rel === '..' || rel.startsWith(`..${sep}`)) && !isAbsolute(rel)
+    ? resolvedTarget
+    : null
 }
 
 async function isRealpathContained(root: string, candidate: string): Promise<boolean> {
   try {
     const [realRoot, realCandidate] = await Promise.all([realpath(root), realpath(candidate)])
     const rel = relative(realRoot, realCandidate)
-    return Boolean(rel) && !rel.startsWith('..') && !isAbsolute(rel)
+    return Boolean(rel) && !(rel === '..' || rel.startsWith(`..${sep}`)) && !isAbsolute(rel)
   } catch {
     return false
   }
@@ -99,10 +101,10 @@ async function resolveLocalizedExtensionName(
       continue
     }
     const direct = messages[rawKey]
-    const entry = isRecord(direct)
+    const entry = isPlainRecord(direct)
       ? direct
       : Object.entries(messages).find(([name]) => name.toLowerCase() === lowerKey)?.[1]
-    if (isRecord(entry) && typeof entry.message === 'string' && entry.message.trim()) {
+    if (isPlainRecord(entry) && typeof entry.message === 'string' && entry.message.trim()) {
       return clampExtensionName(entry.message)
     }
   }
@@ -144,13 +146,13 @@ export async function readExtensionSettingsMap(
       continue
     }
     foundFile = true
-    const extensions = isRecord(prefs.extensions) ? prefs.extensions : null
-    const settings = extensions && isRecord(extensions.settings) ? extensions.settings : null
+    const extensions = isPlainRecord(prefs.extensions) ? prefs.extensions : null
+    const settings = extensions && isPlainRecord(extensions.settings) ? extensions.settings : null
     if (!settings) {
       continue
     }
     for (const [id, entry] of Object.entries(settings)) {
-      if (isRecord(entry)) {
+      if (isPlainRecord(entry)) {
         const previous = merged[id]
         merged[id] = previous ? { ...previous, ...entry } : { ...entry }
       }
@@ -179,7 +181,7 @@ export async function classifyChromiumProfileExtensions(
       entry.was_installed_by_default === true ||
       entry.was_installed_by_oem === true
 
-    const manifest = isRecord(entry.manifest) ? entry.manifest : null
+    const manifest = isPlainRecord(entry.manifest) ? entry.manifest : null
     // Drop built-in browser components, command-line internals, themes, and apps silently.
     if (isInternalOrDefault || (manifest && ('theme' in manifest || 'app' in manifest))) {
       continue
@@ -196,7 +198,10 @@ export async function classifyChromiumProfileExtensions(
           kind: 'skipped',
           id,
           name: id,
-          reason: 'Only Chrome Web Store extensions can be imported'
+          reason: translateMain(
+            'browser.import.extensions.onlyChromeWebStore',
+            'Only Chrome Web Store extensions can be imported'
+          )
         })
       }
       continue
@@ -224,7 +229,10 @@ export async function classifyChromiumProfileExtensions(
         kind: 'skipped',
         id,
         name,
-        reason: 'Only Chrome Web Store extensions can be imported'
+        reason: translateMain(
+          'browser.import.extensions.onlyChromeWebStore',
+          'Only Chrome Web Store extensions can be imported'
+        )
       })
       continue
     }
@@ -234,7 +242,10 @@ export async function classifyChromiumProfileExtensions(
         kind: 'skipped',
         id,
         name,
-        reason: 'Manifest V2 extensions are no longer supported'
+        reason: translateMain(
+          'browser.import.extensions.manifestV2Unsupported',
+          'Manifest V2 extensions are no longer supported'
+        )
       })
       continue
     }

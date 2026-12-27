@@ -4,41 +4,23 @@ import { useTranslate, type Translate } from '@/i18n/use-translate'
 import { SearchableSetting } from '../section-layout/SearchableSetting'
 import { SettingsRow, SettingsSegmentedControl } from '../form-controls/SettingsFormControls'
 import { matchesSettingsSearch } from '../search/settings-search'
+import { getDefaultCompareBaseSearchEntry } from './git-search'
 
 type SourceControlCompareBasePolicy = 'repository-default' | 'branch-upstream'
 
-export const COMPARE_AGAINST_UPSTREAM_KEYWORDS = [
-  'compare base',
-  'default compare base',
-  'default branch',
-  'repository default',
-  'branch upstream',
-  'current branch',
-  'upstream',
-  'local changes',
-  'origin/master',
-  'committed changes',
-  'diff base',
-  'source control'
-]
-
 function getCompareAgainstUpstreamTitle(t: Translate = translate): string {
-  return t('auto.components.settings.GitPane.074f7aa0d6', 'Default compare base')
+  return t('auto.components.settings.GitPane.074f7aa0d6', 'Default comparison base')
 }
 
 function getCompareAgainstUpstreamDescription(t: Translate = translate): string {
   return t(
     'auto.components.settings.GitPane.compareAgainstUpstreamDescription',
-    "Choose which base Source Control uses by default for committed-change comparisons. Branch upstream follows the current branch automatically and falls back to the repository default branch when no upstream exists. You can still change the compare base per worktree from that worktree's Git panel. Pull Request and rebase targets don't change."
+    'Compare commits against the repository default or the branch’s upstream. If there’s no upstream, use the repository default. Override per worktree in Git. PR and rebase targets stay unchanged.'
   )
 }
 
-export function compareAgainstUpstreamMatchesSearch(searchQuery: string, t?: Translate): boolean {
-  return matchesSettingsSearch(searchQuery, {
-    title: getCompareAgainstUpstreamTitle(t),
-    description: getCompareAgainstUpstreamDescription(t),
-    keywords: COMPARE_AGAINST_UPSTREAM_KEYWORDS
-  })
+export function compareAgainstUpstreamMatchesSearch(searchQuery: string): boolean {
+  return matchesSettingsSearch(searchQuery, getDefaultCompareBaseSearchEntry())
 }
 
 export function CompareAgainstUpstreamSetting({
@@ -59,7 +41,7 @@ export function CompareAgainstUpstreamSetting({
     <SearchableSetting
       title={title}
       description={description}
-      keywords={COMPARE_AGAINST_UPSTREAM_KEYWORDS}
+      keywords={getDefaultCompareBaseSearchEntry().keywords}
       className="max-w-none"
     >
       <SettingsRow

@@ -14,6 +14,8 @@ export type NativeChatOrcaStopView = {
   /** The latest unresolved usage-limit cut in the journal, even while sending or temporarily blocked. */
   usageLimitCut?: NativeChatUsageLimitCut | null
   usageLimitTurnItemId: string | null
+  /** The failed cut another saved account may take over now; its turn line says so. */
+  usageLimitSwitchHold?: NativeChatUsageLimitCut | null
   /** The latest root turn when nothing was sent since (`latestNativeChatTurnItemIdSinceSend`). */
   currentTurnItemId?: string | null
   usageLimitAutoContinue?: NativeChatUsageLimitAutoContinueState | null
@@ -21,6 +23,8 @@ export type NativeChatOrcaStopView = {
   usageLimitAutoContinueUnavailable?: boolean
   /** When Continue past the usage limit applies; earlier than its reset after an account switch. */
   usageLimitContinueAt?: number
+  /** The queue's deadline, absent when an unanswered message may have cleared the limit. */
+  queueUsageLimitContinueAt?: number
   /** The account the chat moved to, itself out of quota until `usageLimitContinueAt`. */
   usageLimitLimitedAccount?: string
   onUsageLimitHandOffStarted?: () => void

@@ -14,7 +14,7 @@ const { browseRuntimeDir, callRuntimeRpc, hostAbsentRefusal } = vi.hoisted(() =>
   callRuntimeRpc: vi.fn(),
   hostAbsentRefusal: vi.fn()
 }))
-vi.mock('../../../terminal-pane/host-files/host-file-refusal', () => ({ hostAbsentRefusal }))
+vi.mock('@/lib/files/open/host-file-refusal', () => ({ hostAbsentRefusal }))
 vi.mock('@/runtime/files/reads/runtime-server-directory-browser', () => ({
   browseRuntimeServerDirectory: browseRuntimeDir
 }))
@@ -96,7 +96,7 @@ describe('fetchHostDirectoryListing', () => {
     browseRuntimeDir.mockResolvedValue(listing)
 
     await expect(fetchHostDirectoryListing(runtime, '/Data2/allen')).resolves.toBe(listing)
-    expect(browseRuntimeDir).toHaveBeenCalledWith('env-1', '/Data2/allen')
+    expect(browseRuntimeDir).toHaveBeenCalledWith('env-1', '/Data2/allen', { wake: true })
     expect(browseHostDir).not.toHaveBeenCalled()
   })
 })
@@ -260,7 +260,7 @@ describe('resolveHostEntry outside the workspace', () => {
       realPath: '/home/allen/linkdir',
       workspaceRelativePath: null
     })
-    expect(browseRuntimeDir).toHaveBeenCalledWith('env-1', '/home/allen/linkdir')
+    expect(browseRuntimeDir).toHaveBeenCalledWith('env-1', '/home/allen/linkdir', { wake: true })
     expect(hostAbsentRefusal).not.toHaveBeenCalled()
 
     const refusal = new Error('refused')

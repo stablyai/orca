@@ -15,7 +15,12 @@ import {
 } from './relay-control-failover'
 import { RelayObservedOpens } from './relay-observed-opens'
 import { RelayPreActivationOpens } from './relay-pre-activation-opens'
-import { openRacedControl, type ControlRaceLeg } from './relay-control-race'
+import {
+  CONTROL_RACE_DEGRADED_STAGGER_MS,
+  CONTROL_RACE_STAGGER_MS,
+  openRacedControl,
+  type ControlRaceLeg
+} from './relay-control-race'
 
 export class RelayControlOrigin {
   assignment: RelayAssignment
@@ -132,13 +137,15 @@ export class RelayControlOrigin {
 
   // A fresh connect (first dial after an assign, director recovery onto a new origin) races the
   // primary against the first alternate; a control won on the alternate stays there until rotation.
-  async open(): Promise<void> {
+  // degraded (recovery is backing off) waits longer before the second dial.
+  async open({ degraded = false }: { degraded?: boolean } = {}): Promise<void> {
     await this.transport.start()
     const { control, ack, dialUrl } = await openRacedControl({
       primaryUrl: this.cellUrl,
       alternateUrl: this.alternateCellUrls[0],
       isClosed: () => this.closed,
-      open: (url, leg) => this.openControl(undefined, url, leg)
+      open: (url, leg) => this.openControl(undefined, url, leg),
+      staggerMs: degraded ? CONTROL_RACE_DEGRADED_STAGGER_MS : CONTROL_RACE_STAGGER_MS
     })
     this.activate(control, ack, dialUrl)
   }

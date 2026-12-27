@@ -14,8 +14,9 @@ import type {
   RateLimitRuntimeTarget,
   RateLimitState
 } from '../../../../../shared/agent-usage/rate-limits/rate-limit-types'
-import { useAppStore } from '../../../store/index'
+import { useAppStoreFields } from '@/store/use-app-store-keys'
 import type { WslProviderState } from './wsl-owner-rate-limits'
+import { USAGE_PROVIDER_KEYS } from './owner-usage-rate-limits'
 
 const EXPIRY_SLACK_MS = 50
 
@@ -43,6 +44,16 @@ function isAntigravityDistroTarget(local: RateLimitState, distro: string): boole
   return provenance === prefix || Boolean(provenance?.startsWith(`${prefix}:`))
 }
 
+/** A push that only changes what Antigravity chats bill carries no new reading, so it is not the
+ *  poll tick the WSL lanes refresh on. */
+export function isChatBillingOnlyPush(before: RateLimitState, after: RateLimitState): boolean {
+  return (
+    before.antigravity?.usageMetadata?.chatBilledMethod !==
+      after.antigravity?.usageMetadata?.chatBilledMethod &&
+    USAGE_PROVIDER_KEYS.every((key) => before[key]?.updatedAt === after[key]?.updatedAt)
+  )
+}
+
 function useAntigravityEntry(key: string | null): WslAntigravityUsageEntry | null {
   const subscribe = useCallback(
     (listener: () => void) =>
@@ -63,7 +74,8 @@ export function useWslAntigravityOwnerUsage(
   accounts: AntigravityAccountUsage[]
   triggerRefresh: () => void
 } {
-  const enabled = useAppStore(
+  const enabled = useAppStoreFields(
+    ['statusBarVisible', 'settings', 'statusBarItems'],
     (s) =>
       active &&
       s.statusBarVisible !== false &&
@@ -100,8 +112,9 @@ export function useWslAntigravityOwnerUsage(
     if (local === lastLocalRef.current) {
       return
     }
+    const billingOnly = isChatBillingOnlyPush(lastLocalRef.current, local)
     lastLocalRef.current = local
-    if (distro && key && isOrcaWindowForegroundFocused()) {
+    if (distro && key && !billingOnly && isOrcaWindowForegroundFocused()) {
       void requestWslAntigravityOwnerUsage(distro)
     }
   }, [distro, key, local])

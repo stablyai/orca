@@ -10,7 +10,6 @@ import {
 import type { PtyTransport } from '../../pty-transport/pty-transport-types'
 import { resolveSplitCwd, type PaneCwdMap } from './resolve-split-cwd'
 import { recordCreatedTerminalPaneSplit } from './terminal-pane-split-completion'
-import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../../../../../../shared/workspace-layout/layout-owner-switch'
 import {
   splitPaneFirstSize,
   splitPaneInMain,
@@ -41,25 +40,25 @@ export function splitTerminalPaneWithInheritedCwd(args: SplitArgs): void {
     return
   }
   // Main starts the split and frames draw it; handle-less server-framed panes use their paired main.
-  if (ORCA_LAYOUT_OWNER_IS_MAIN) {
-    const request: SplitInMainRequest = {
-      worktreeId: args.worktreeId,
-      tabId: args.tabId,
-      sourceLeafId: args.pane.leafId,
-      direction: args.direction,
-      initialSize: splitPaneFirstSize(args.pane.terminal, args.direction),
-      telemetry: { source: args.source }
-    }
-    const asToday = (): void => splitLocally(args, () => splitCwd(args, ptyId))
-    // Local main reads the source's live cwd itself, so the split is not held behind a window lookup.
-    if (splitPaneInMain({ ...request, ...knownOrInheritedCwd(args) }, asToday)) {
-      return
-    }
-    const cwd = splitCwd(args, ptyId)
-    if (splitServerPane({ ...request, cwd: 'cwd' in cwd ? cwd.cwd : cwd.cwdPromise })) {
-      return
-    }
+
+  const request: SplitInMainRequest = {
+    worktreeId: args.worktreeId,
+    tabId: args.tabId,
+    sourceLeafId: args.pane.leafId,
+    direction: args.direction,
+    initialSize: splitPaneFirstSize(args.pane.terminal, args.direction),
+    telemetry: { source: args.source }
   }
+  const asToday = (): void => splitLocally(args, () => splitCwd(args, ptyId))
+  // Local main reads the source's live cwd itself, so the split is not held behind a window lookup.
+  if (splitPaneInMain({ ...request, ...knownOrInheritedCwd(args) }, asToday)) {
+    return
+  }
+  const cwd = splitCwd(args, ptyId)
+  if (splitServerPane({ ...request, cwd: 'cwd' in cwd ? cwd.cwd : cwd.cwdPromise })) {
+    return
+  }
+
   if (isHostTabPane(sourcePane)) {
     notifyHostTabSplitRefused(sourcePane)
     return

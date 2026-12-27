@@ -2,9 +2,9 @@
 import {
   BOT_SHARE_ERRORS,
   type BotShareErrorCode
-} from '../../../../src/shared/bots/bot-share-errors'
-import type { BotShareFlag } from '../../../../src/shared/bots/bot-package'
-import type { BotShareFlagSpot } from '../../../../src/shared/bots/bot-share-flag-spots'
+} from '../../../../src/shared/bots/sharing/bot-share-errors'
+import type { BotShareFlag } from '../../../../src/shared/bots/sharing/bot-package'
+import type { BotShareFlagSpot } from '../../../../src/shared/bots/sharing/bot-share-flag-spots'
 import { translate, type Translate } from '../../i18n/mobile-i18n'
 import { botShareErrorCode } from './bot-share-operations'
 
@@ -56,6 +56,18 @@ function copyFor(code: BotShareErrorCode): string {
       return translate('bots.share.signIn', 'Sign in to Orca to share.')
     case BOT_SHARE_ERRORS.reconnect:
       return translate('bots.share.reconnect', 'Sign in to Orca again to share.')
+    case BOT_SHARE_ERRORS.unreachable:
+      return translate(
+        'bots.share.error.unreachable',
+        "Couldn't reach Orca Cloud. Check your connection and try again."
+      )
+    case BOT_SHARE_ERRORS.newerSchema:
+      return translate('bots.share.error.newerSchema', 'Update Orca to open this shared bot.')
+    case BOT_SHARE_ERRORS.packageInvalid:
+      return translate(
+        'bots.share.error.packageInvalid',
+        "This shared bot couldn't be opened. Ask the person who shared it for a new link."
+      )
   }
 }
 

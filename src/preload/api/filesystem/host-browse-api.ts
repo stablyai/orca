@@ -1,7 +1,7 @@
 import type {
   HostBrowseEntryResolution,
   HostDirectoryListing
-} from '../../../shared/file-listing/host-directory-browse'
+} from '#shared/file-listing/host-directory-browse'
 
 export type HostBrowseFsApi = {
   /** Desktop-only names listing for the Explorer's Host mode; never widens path grants. */

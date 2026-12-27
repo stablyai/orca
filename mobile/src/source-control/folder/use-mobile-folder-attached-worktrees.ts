@@ -2,8 +2,8 @@ import { useContext, useMemo, useState } from 'react'
 import { replaceEqualDeep } from '@tanstack/react-query'
 import { MOBILE_RELAY_HOST_WORKTREE_DELTAS_RUNTIME_CAPABILITY } from '../../../../src/shared/remote-runtime/relay/mobile-desktop-relay-contract'
 import { useOptionalHostProtocolGates } from '../../components/host-connection/host-protocol-gates-context'
+import { useRelayWorkspacesPollInterval } from '../../host-screen/catalog/host-list-poll-interval'
 import {
-  HOST_LIST_POLL_MS,
   HOST_LIST_TARGET,
   hostServerWorkspacesQuery,
   hostWorktreeCatalogQuery,
@@ -84,13 +84,21 @@ export function useMobileFolderAttachedWorktrees(
     { subscribed }
   )
   const relays = client !== null && relaysToServers(client, desktopCapabilities)
+  const serversPollMs = useRelayWorkspacesPollInterval({
+    hostId,
+    client: relays ? host.client : null,
+    connected: state === 'connected',
+    paused: !subscribed,
+    hostStatusReadable: desktopGates?.statusReadable ?? false,
+    hostStatusPending: desktopGates?.statusPending ?? false,
+    hostCapabilities: desktopCapabilities
+  })
   const servers = useHostQuery(
     hostServerWorkspacesQuery,
     host,
     HOST_LIST_TARGET,
     { deltas: desktopCapabilities.includes(MOBILE_RELAY_HOST_WORKTREE_DELTAS_RUNTIME_CAPABILITY) },
-    // Execution hosts' notices are not relayed, so server rows keep the host list's poll.
-    { enabled: relays, subscribed, refetchInterval: HOST_LIST_POLL_MS }
+    { enabled: relays, subscribed, refetchInterval: serversPollMs }
   )
   const ownRows = catalog.data?.worktrees
   const serverRows = servers.data?.worktrees

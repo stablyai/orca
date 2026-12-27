@@ -162,9 +162,6 @@ function parseSelector(flags: Map<string, string | boolean>): ProfileStateRecove
   }
   for (const kind of ['repair', 'current-json', 'current-sqlite', 'latest-json'] as const) {
     if (flags.has(kind)) {
-      if (flags.get(kind) !== true) {
-        throw new RuntimeClientError('invalid_argument', `--${kind} does not take a value.`)
-      }
       return { kind }
     }
   }
