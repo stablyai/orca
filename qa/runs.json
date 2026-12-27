@@ -1,12 +1,12 @@
 [
     {
-        "name": "skill-lock-fix",
-        "sha": "86688e06799e2eed6891c7c850f2b4375de61841",
+        "name": "skill-agents-fix",
+        "sha": "0d0f1137c3adcddd52f8fd192c037e0813cf7650",
         "plain": true
     },
     {
-        "name": "skill-lock-main",
-        "sha": "1069f6bbe5267e74c8d8b1f556c75cf62bd4cf78",
+        "name": "skill-agents-main",
+        "sha": "3737e41a333031e72763ad3f5a70cea84860d4b9",
         "plain": true
     }
 ]
