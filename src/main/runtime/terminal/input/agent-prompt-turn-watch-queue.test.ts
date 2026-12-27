@@ -56,7 +56,7 @@ async function twoWatchedPrompts({
   )
   const send = (text: string, watchesTurn = true) => {
     const settled: { accepted?: boolean; stages?: string[] } = {}
-    void runtime
+    void runtime.parts.input
       .sendTerminalAgentPrompt(handle!, text, {
         inputKind: 'driving',
         ...(watchesTurn
