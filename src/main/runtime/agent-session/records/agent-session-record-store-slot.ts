@@ -243,12 +243,20 @@ function finishRetirement(slot: RecordStoreSlot): Promise<void> {
   return slot.retiring
 }
 
+/** Without following a link: one whose target is missing is unreadable, not empty. */
+function databaseEntryExists(path: string): boolean {
+  try {
+    return lstatSync(path, { throwIfNoEntry: false }) !== undefined
+  } catch {
+    // Unreadable is not absent.
+    return true
+  }
+}
+
 /** Whether this profile holds a structured chat: a record or tab in the journal database. */
 export function hasPersistedStructuredAgentSessionStore(
   stateDirectory: string,
-  // Not following a link: one whose target is missing is unreadable, not empty.
-  fileExists: (path: string) => boolean = (path) =>
-    lstatSync(path, { throwIfNoEntry: false }) !== undefined
+  fileExists: (path: string) => boolean = databaseEntryExists
 ): boolean {
   const currentPath = journalDomainDatabasePath(stateDirectory)
   const databasePath = fileExists(currentPath) ? currentPath : journalDatabasePath(stateDirectory)

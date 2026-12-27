@@ -7,7 +7,8 @@ import {
   mkdtempSync,
   readdirSync,
   readlinkSync,
-  rmSync
+  rmSync,
+  statSync
 } from 'node:fs'
 import { join } from 'node:path'
 import Database from '../../../sqlite/sync-database'
@@ -85,7 +86,8 @@ export async function initializeJournalDomainDatabase(stateDirectory: string): P
 
 /** SQLite would create an empty database where the link points, hiding every saved chat. */
 function refuseMissingLinkTarget(destination: string): void {
-  if (existsSync(destination)) {
+  // Unlike existsSync, this throws for a target it may not read, which is not a missing one.
+  if (statSync(destination, { throwIfNoEntry: false })) {
     return
   }
   if (lstatSync(destination, { throwIfNoEntry: false })?.isSymbolicLink()) {
