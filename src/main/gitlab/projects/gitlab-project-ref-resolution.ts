@@ -6,7 +6,7 @@ import {
   type SshRemoteEndpoint
 } from '../../git/remotes/ssh-alias-remote'
 import { readLocalGitConfigSignature } from '../../github/repositories/local-git-config-signature'
-import { isGlabConfiguredForRemoteHost } from './glab-remote-host-login'
+import { hasStoredGlabLogin, isGlabConfiguredForRemoteHost } from './glab-remote-host-login'
 import { resolveGitLabRemoteProjectPath } from './glab-remote-web-origin'
 import { resolveSshProject } from './glab-ssh-project-ref'
 import {
@@ -18,6 +18,7 @@ import {
 import { projectRefCache, rememberProjectRefCacheEntry } from './project-ref-cache'
 import { runProjectRefProbeOnce } from './project-ref-inflight'
 import {
+  getGlabConfiguredHosts,
   getGlabHostsForSshHost,
   getGlabHostWebLocation,
   getGlabPartialHosts,
@@ -180,6 +181,10 @@ async function resolveProjectRefForRemote(
         customPort ? confirmProject([project.host]) : publishProject(project)
       const known = parseGitLabProjectRef(stdout, knownHosts, sshHostname)
       if (known) {
+        // gitlab.com is always known; when glab defaults to another host, reads must name it too.
+        if (!connectionId && getGlabConfiguredHosts(connectionId, localGitOptions).length > 0) {
+          await hasStoredGlabLogin(known.host, connectionId, localGitOptions)
+        }
         return acceptProject(known)
       }
       // Like glab, a host with its own login wins over another host's ssh_host; `auth status` may omit it.

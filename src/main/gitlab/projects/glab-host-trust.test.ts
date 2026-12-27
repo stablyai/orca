@@ -81,4 +81,37 @@ describe('glab host trust', () => {
     process.env.GITLAB_HOST = 'https://env-only.example:8443'
     expect(await resolveAuthorizedGlabHost('env-only.example:8443')).toBe('env-only.example:8443')
   })
+
+  it('allows a stored login besides the default host, but never offers it an environment token', async () => {
+    let envToken = ''
+    const storedLogins = ['gitlab.com', 'ported.example:8443']
+    const contacted: string[] = []
+    glabMock.mockImplementation(async (args: string[]) => {
+      const command = args.join(' ')
+      if (command === 'config get host') {
+        return { stdout: 'gitlab.corp\n', stderr: '' }
+      }
+      if (command.startsWith('config get token')) {
+        return { stdout: `${envToken}\n`, stderr: '' }
+      }
+      const host = args[2]?.replace('--hostname=', '') ?? 'gitlab.corp'
+      contacted.push(host)
+      const login =
+        host === 'gitlab.corp' || storedLogins.includes(host)
+          ? `  ✓ Logged in to ${host} as alice (config)`
+          : '  ! No token found (checked config file, keyring, and environment variables).'
+      return { stdout: `${host}\n${login}\n`, stderr: '' }
+    })
+
+    envToken = 'corp-token'
+    expect(await resolveAuthorizedGlabHost('gitlab.com')).toBeNull()
+    expect(await resolveAuthorizedGlabHost('ported.example:8443')).toBeNull()
+    expect(contacted).toEqual(['gitlab.corp'])
+
+    _resetKnownHostsCache()
+    envToken = ''
+    expect(await resolveAuthorizedGlabHost('gitlab.com')).toBe('gitlab.com')
+    expect(await resolveAuthorizedGlabHost('ported.example:8443')).toBe('ported.example:8443')
+    expect(await resolveAuthorizedGlabHost('ported.example:9999')).toBeNull()
+  })
 })

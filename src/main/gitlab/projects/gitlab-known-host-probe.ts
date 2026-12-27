@@ -130,6 +130,20 @@ export function getGlabConfiguredHosts(
   return partial.length === 0 ? configured : Array.from(new Set([...configured, ...partial]))
 }
 
+/** Records a verified login that plain `auth status` omits because it prints only glab's default host. */
+export function rememberGlabConfiguredHost(
+  host: string,
+  connectionId?: string | null,
+  localGitOptions: LocalGitExecOptions = {}
+): void {
+  const key = knownHostsExecutionKey(connectionId, localGitOptions)
+  const configured = configuredHostsByExecutionContext.get(key) ?? []
+  configuredHostsByExecutionContext.set(
+    key,
+    Array.from(new Set([...configured, normalizeGitLabHost(host)]))
+  )
+}
+
 export function getGlabHostWebLocations(
   connectionId?: string | null,
   localGitOptions: LocalGitExecOptions = {}

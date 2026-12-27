@@ -6,6 +6,7 @@ import {
   refreshGlabKnownHosts,
   type LocalGitExecOptions
 } from './gitlab-known-host-probe'
+import { hasStoredGlabLogin } from './glab-remote-host-login'
 import { normalizeGitLabHost, type ProjectRef } from './project-ref-parser'
 
 const GLAB_DEFAULT_HOST_TIMEOUT_MS = 5_000
@@ -137,6 +138,14 @@ export async function resolveAuthorizedGlabHost(
 
   const defaultHost = await readGlabDefaultHost(connectionId, localGitOptions)
   if (defaultHost && defaultHost === normalizedHost) {
+    return normalizedHost
+  }
+
+  if (
+    await hasStoredGlabLogin(normalizedHost, connectionId, localGitOptions, {
+      ignoreCachedMiss: options.refreshOnMiss
+    })
+  ) {
     return normalizedHost
   }
 

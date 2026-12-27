@@ -7,8 +7,13 @@ const sshAliasedHosts = new Set<string>()
 export function rememberSshAliasedGlabHost(host: string): void {
   // glab may know a ported host only without its port; its ssh_host mapping pins the others.
   if (!/:\d+$/.test(host)) {
-    sshAliasedHosts.add(normalizeGitLabHost(host))
+    pinGlabHost(host)
   }
+}
+
+/** Names this exact glab login on every call, because glab would otherwise use its default host. */
+export function pinGlabHost(host: string): void {
+  sshAliasedHosts.add(normalizeGitLabHost(host))
 }
 
 export function isSshAliasedGlabHost(host: string): boolean {
