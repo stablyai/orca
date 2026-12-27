@@ -53,11 +53,12 @@ async function setRepoHidden(
 }
 
 export const REPO_HANDLERS: Record<string, CommandHandler> = {
-  'repo list': async ({ client, json }) => {
+  'repo list': async ({ flags, client, json }) => {
     const response = await client.call<RuntimeRepoList>('repo.list')
-    const result = json
-      ? { ...response.result, repos: response.result.repos.map(withoutEmbeddedIconData) }
-      : response.result
+    const result =
+      json && !flags.has('include-icons')
+        ? { ...response.result, repos: response.result.repos.map(withoutEmbeddedIconData) }
+        : response.result
     printResult({ ...response, result }, json, formatRepoList)
   },
   'repo add': async ({ flags, client, cwd, json }) => {

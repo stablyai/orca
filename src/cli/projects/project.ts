@@ -97,11 +97,12 @@ async function getOptionalSetupHostId(
 }
 
 export const PROJECT_HANDLERS: Record<string, CommandHandler> = {
-  'project list': async ({ client, json }) => {
+  'project list': async ({ flags, client, json }) => {
     const response = await client.call<{ projects: Project[] }>('project.list')
-    const result = json
-      ? { ...response.result, projects: response.result.projects.map(withoutEmbeddedIconData) }
-      : response.result
+    const result =
+      json && !flags.has('include-icons')
+        ? { ...response.result, projects: response.result.projects.map(withoutEmbeddedIconData) }
+        : response.result
     printResult({ ...response, result }, json, formatProjectList)
   },
   'project setups': async ({ flags, client, json }) => {
