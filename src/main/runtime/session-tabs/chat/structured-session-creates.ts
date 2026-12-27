@@ -4,6 +4,7 @@ import { agentSessionRefusalError } from '#shared/agent-session/failures/agent-s
 import type { StructuredAgentId } from '#shared/agent-session/lifecycle/provider-handles/agent-session-provider-handle'
 import { structuredLaunchSeedOptions } from '#shared/native-chat/input/session-options/native-chat-session-option-defaults'
 import type { Repo } from '#shared/repository/repo-types'
+import type { RuntimeRepoSelector } from '../../workspaces/catalog/runtime-repo-selector'
 import { isFloatingWorkspaceSelector } from '#shared/workspace/identity/floating-workspace-worktree'
 import { folderIdOfSelector } from '#shared/workspace/identity/workspace-scope'
 import type { AgentSessionAttachParams } from '../../../native-chat/agent-session-wire/acquisition/structured-agent-session-attach'
@@ -42,7 +43,7 @@ export type StructuredSessionCreatesHost = {
     readonly locations: StructuredSessionLocations
     requireStore(): RuntimeStore
     resolveFileTarget(selector: string): Promise<{ worktree: { path: string } }>
-    resolveRepo(selector: string): Promise<Repo>
+    resolveRepo(selector: RuntimeRepoSelector): Promise<Repo>
   }
   readonly accounts: {
     readonly homes: StructuredAgentAccountHomes
@@ -65,7 +66,7 @@ export class StructuredSessionCreates {
 
   /** A workspace, or a repo a workspace is about to be created in, which runs where the repo does. */
   async support(
-    place: string | { repo: string },
+    place: string | { repo: RuntimeRepoSelector },
     agent: StructuredAgentId,
     options?: StructuredAgentCreateSupportOptions
   ): ReturnType<typeof structuredAgentCreateSupportAt> {

@@ -1,8 +1,12 @@
+import { isDeepStrictEqual } from 'node:util'
 import { describe, expect, it } from 'vitest'
 import { computeAgentLaunchFingerprint } from '#shared/agent-launch/contracts/agent-launch-operation'
+import type { OrcaRuntimeService } from '../runtime/orca-runtime'
+import { resolveUnlaunchedIntent } from '../runtime/rpc/methods/agent-launch/agent-launch-intent-resolution'
 import {
   assertClaudeLaunchAccountAdmissible,
-  assertClaudeLaunchAccountUsable
+  assertClaudeLaunchAccountUsable,
+  CLAUDE_LAUNCH_ACCOUNT_TERMINAL_REFUSAL
 } from './agent-launch-claude-account'
 
 describe('assertClaudeLaunchAccountAdmissible', () => {
@@ -34,6 +38,35 @@ it('refuses --account on a host that does not manage Claude accounts', () => {
   expect(() => assertClaudeLaunchAccountUsable('work', null)).toThrow(
     expect.objectContaining({ code: 'capability_unsupported' })
   )
+})
+
+it('refuses --account before creating a worktree where no chat can start', async () => {
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: resolving a create-worktree launch reads only settings and chat support.
+  const runtime = {
+    requireStore: () => ({ getSettings: () => ({ nativeChatProviders: { claude: true } }) }),
+    // The same repo id can exist on two hosts; only the one the create names can't chat.
+    getStructuredAgentSessionCreateSupport: async (place: unknown) =>
+      isDeepStrictEqual(place, { repo: { selector: 'id:repo-1', hostId: 'ssh:box' } })
+        ? { supported: false, reason: 'remote' }
+        : { supported: true }
+  } as unknown as OrcaRuntimeService
+  const launch = {
+    agent: 'claude' as const,
+    target: {
+      kind: 'create-worktree' as const,
+      create: { repo: 'id:repo-1', repoHostId: 'ssh:box' as const, name: 'fix' }
+    }
+  }
+  await expect(
+    resolveUnlaunchedIntent({ ...launch, claudeAccountId: 'work' }, runtime, null)
+  ).rejects.toThrow(CLAUDE_LAUNCH_ACCOUNT_TERMINAL_REFUSAL)
+  const local = { ...launch.target, create: { repo: 'id:repo-1', name: 'fix' } }
+  const inFolder = { ...launch, target: local, claudeAccountId: 'work', cwd: 'packages/app' }
+  await expect(resolveUnlaunchedIntent(inFolder, runtime, null)).rejects.toThrow(
+    CLAUDE_LAUNCH_ACCOUNT_TERMINAL_REFUSAL
+  )
+  // Without an account the launch still falls back to a terminal once its worktree exists.
+  expect((await resolveUnlaunchedIntent(launch, runtime, null)).decidedMode.mode).toBe('structured')
 })
 
 it('never replays a launch for a retry that names another account, or none', () => {

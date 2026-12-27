@@ -12,6 +12,7 @@ import { assertTerminalLaunchAdmissible } from '../../../../agent-launch/agent-l
 import type { AgentLaunchParams } from '../../../../../shared/rpc-contract/agent-launch/agent-launch-params'
 import { resolveAgentLaunchModeOnHost } from '../../../../agent-launch/agent-launch-mode'
 import { assertTuiAgentLaunchEnabled } from '../../../../agent-launch/disabled-agent-launch-refusal'
+import { worktreeCreateRepoSelector } from '../workspaces/worktree-create-args'
 import { assertClaudeLaunchAccountUsable } from '../../../../agent-launch/agent-launch-claude-account'
 
 import type { EarlyAgentLaunchTab } from './agent-launch-tab-publication'
@@ -92,6 +93,26 @@ async function validateReusedTerminal(
   }
 }
 
+/** `--account` never runs in a terminal, so a repo whose host can't start chats says so before the
+ *  worktree exists. An unreadable repo keeps the preflight: the create reports what is wrong with it. */
+async function modeBeforeAccountWorktree(
+  { target }: Pick<AgentLaunchParams, 'target'>,
+  { agent, claudeAccountId, cwd }: Pick<AgentLaunchIntent, 'agent' | 'claudeAccountId' | 'cwd'>,
+  runtime: OrcaRuntimeService,
+  preflight: AgentLaunchModeReceipt
+): Promise<AgentLaunchModeReceipt> {
+  if (!claudeAccountId || target.kind !== 'create-worktree') {
+    return preflight
+  }
+  const place = { repoSelector: worktreeCreateRepoSelector(target.create) }
+  const mode = await resolveAgentLaunchModeOnHost(runtime, preflight, place, agent, undefined, {
+    phase: 'before-effects',
+    agent,
+    cwd
+  })
+  return mode.reason === 'structured_support_unknown' ? preflight : mode
+}
+
 /** Resolve and validate before creation so a throw proves failed rather than unknown in the ledger. */
 export async function resolveUnlaunchedIntent(
   params: AgentLaunchParams,
@@ -124,7 +145,7 @@ export async function resolveUnlaunchedIntent(
             cwd: intent.cwd
           }
         )
-      : preflight
+      : await modeBeforeAccountWorktree(params, intent, runtime, preflight)
   assertTerminalLaunchAdmissible(intent, decidedMode.mode)
   if (intent.claudeAccountId) {
     assertClaudeLaunchAccountUsable(intent.claudeAccountId)
