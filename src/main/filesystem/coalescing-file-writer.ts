@@ -89,7 +89,9 @@ export class CoalescingFileWriter<T> {
       const { wanted, generation } = this
       const attempt = ++this.attempts
       const landed = await this.commit(wanted).catch(() => false)
-      this.settleWaiters(generation, landed)
+      if (landed || generation === this.generation) {
+        this.settleWaiters(generation, landed)
+      }
       if (generation !== this.generation) {
         continue
       }
