@@ -42,6 +42,7 @@ import {
 import { idleClaudeJournalTurn } from '../structured/turns/claude-session-state-turn-over'
 import { isClaudeDeliveredTurnStart } from './claude-delivered-message'
 import { claudeTranscriptPrompt } from './claude-transcript-prompt'
+import { claudeInterruptedMessageId } from '../../native-chat/transcript-decoding/transcript-turn-markers'
 import { claudeTranscriptImportBatches } from './claude-transcript-import-batches'
 import { claudeTranscriptRowFrame } from './claude-local-command-reply'
 import {
@@ -142,7 +143,6 @@ export function createClaudeTranscriptImportPlan(input: {
   })
   /** The current turn's calls still waiting for a result. */
   const openCalls = new Set<string>()
-  let openCallsMessageId: string | null = null
   const idle = (observedAt = workAt) => {
     openCalls.clear()
     workAt = observedAt
@@ -194,14 +194,15 @@ export function createClaudeTranscriptImportPlan(input: {
           matchSource(source && !saved(agentJournalItemKey(own)) ? [source, own] : [own])
         }
         if (envelope) {
-          // Claude's next message proves nothing waits any more, even where a result was never saved.
+          // Either ends the turn, even where a call's result was never saved.
           if (
             mainChain &&
-            envelope.role === 'assistant' &&
-            envelope.messageId !== openCallsMessageId
+            (['end_turn', 'stop_sequence'].includes(
+              String(claudeRecord(row.message)?.stop_reason)
+            ) ||
+              claudeInterruptedMessageId(row) !== undefined)
           ) {
             openCalls.clear()
-            openCallsMessageId = envelope.messageId
           }
           for (const tool of claudeToolUses(envelope)) {
             matchSource([claudeToolIdentity(envelope.sessionId, tool.id)])

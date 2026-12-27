@@ -47,11 +47,18 @@ const row = (
 })
 const prompt = (uuid: string, parent: string | null, second: number, text: string) =>
   row(uuid, parent, second, { type: 'user', message: { role: 'user', content: text } })
-const reply = (uuid: string, parent: string, second: number, text: string, stop: string | null) =>
+const reply = (
+  uuid: string,
+  parent: string,
+  second: number,
+  text: string,
+  stop: string | null,
+  id = `msg-${uuid}`
+) =>
   row(uuid, parent, second, {
     type: 'assistant',
     message: {
-      id: `msg-${uuid}`,
+      id,
       role: 'assistant',
       content: [{ type: 'text', text }],
       stop_reason: stop
@@ -328,32 +335,64 @@ it('a peer delivery after a partial reply gets its own turn and does not complet
   ).not.toBe(relaunched.turnItemId)
 })
 
-it('a delivery that arrives while a call is open stays in that turn, which keeps its call and its end', async () => {
-  const relaunched = await relaunchAfter([
-    ...before,
-    asked,
-    row('call', 'u1', 4, {
+it('a delivery stays in the turn while a call is open, and opens its own once a final reply ended that turn', async () => {
+  const call = (id: string, parent: string, second: number) =>
+    row(id, parent, second, {
       type: 'assistant',
       message: {
-        id: 'msg-call',
+        id: `msg-${id}`,
         role: 'assistant',
-        content: [{ type: 'tool_use', id: 'toolu_1', name: 'Read', input: { file_path: 'a.ts' } }],
+        content: [{ type: 'tool_use', id: `toolu_${id}`, name: 'Read', input: {} }],
         stop_reason: 'tool_use'
       }
-    }),
-    { ...prompt('hidden', 'call', 5, 'hidden'), isMeta: true, turnOrigin: 'system' },
-    row('result', 'hidden', 6, {
+    })
+  const result = (id: string, parent: string, second: number) =>
+    row(`${id}-result`, parent, second, {
       type: 'user',
       message: {
         role: 'user',
-        content: [{ type: 'tool_result', tool_use_id: 'toolu_1', content: 'ok' }]
+        content: [{ type: 'tool_result', tool_use_id: `toolu_${id}`, content: 'ok' }]
       }
-    }),
-    reply('a2', 'result', 7, 'Answer after the call', 'end_turn')
+    })
+  const delivery = (parent: string, second: number) => ({
+    ...prompt('hidden', parent, second, 'hidden'),
+    isMeta: true,
+    turnOrigin: 'system'
+  })
+  const scopesOf = (relaunched: Awaited<ReturnType<typeof relaunchAfter>>) =>
+    [...relaunched.toolItems, ...relaunched.assistantItems].map((item) =>
+      item.turnScope?.kind === 'turn' ? item.turnScope.turnItemId : null
+    )
+
+  // The second call's own message and result say nothing about the first, still open.
+  const open = await relaunchAfter([
+    ...before,
+    asked,
+    call('c1', 'u1', 4),
+    call('c2', 'c1', 5),
+    result('c2', 'c2', 6),
+    delivery('c2-result', 7),
+    result('c1', 'hidden', 8),
+    reply('a2', 'c1-result', 9, 'Answer after both', 'end_turn')
   ])
-  expect(relaunched.state).toBe('completed')
-  expect(relaunched.turns).toHaveLength(1)
-  expect(
-    [...relaunched.toolItems, ...relaunched.assistantItems].map((item) => item.turnScope)
-  ).toEqual([1, 2, 3].map(() => ({ kind: 'turn', turnItemId: relaunched.turnItemId })))
+  expect(open.state).toBe('completed')
+  expect(open.turns).toHaveLength(1)
+  expect(new Set(scopesOf(open))).toEqual(new Set([open.turnItemId]))
+
+  // A final reply can reuse the message id of a call whose result was never saved.
+  const ended = await relaunchAfter(
+    [
+      ...before,
+      asked,
+      call('c1', 'u1', 4),
+      reply('a1', 'c1', 5, 'Earlier', 'end_turn', 'msg-c1'),
+      delivery('a1', 6),
+      reply('a2', 'hidden', 7, 'Later', 'end_turn')
+    ],
+    { savePartialReply: false }
+  )
+  expect(ended.state).toBe('completed')
+  expect(ended.turns).toHaveLength(2)
+  expect(scopesOf(ended).slice(0, 2)).toEqual([ended.turnItemId, ended.turnItemId])
+  expect(scopesOf(ended)[2]).toBe(ended.turns[1]!.itemId)
 })
