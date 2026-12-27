@@ -360,6 +360,7 @@ const SCRIPT_SOURCE = /\.[cm]?[jt]sx?$/
 
 function flattenCatalogKeys(value, prefix = '', keys = new Set()) {
   if (typeof value === 'string') {
+    keys.add(prefix)
     keys.add(prefix.replace(/_(?:zero|one|two|few|many|other)$/, ''))
   } else if (value && typeof value === 'object') {
     for (const [key, child] of Object.entries(value)) {
@@ -524,7 +525,7 @@ const RATCHET_SHARED_MODULES = {
   'config/scripts/static-analysis/clone-result-cache/clone-result-cache.mjs': CLONE_CACHED_RATCHETS,
   'config/scripts/static-analysis/clone-result-cache/analysis-signature.mjs': CLONE_CACHED_RATCHETS,
   'config/scripts/static-analysis/clone-result-cache/cached-file-counts.mjs': FILE_COUNT_RATCHETS,
-  'config/scripts/static-analysis/clone-result-cache/change-stamp.mjs': [
+  'config/scripts/static-analysis/structural-scan/indexed-file-scan.mjs': [
     'check-whole-hot-map-selector-ratchet.mjs',
     'check-zod-prefer-lazy-ratchet.mjs'
   ],
