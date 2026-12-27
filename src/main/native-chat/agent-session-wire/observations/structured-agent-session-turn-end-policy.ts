@@ -36,8 +36,8 @@ export type StructuredAgentSessionTurnEndPolicy = {
   quietEnd: (outcome: 'success' | 'failure', usageLimited?: boolean) => boolean
 }
 
-/** Whether its alert stays quiet: a turn that succeeded on a bot's quiet marker, or one that ended
- *  in a way its host keeps quiet (a look-around that already failed last time). */
+/** Whether its alert stays quiet: a turn that succeeded on a bot's quiet marker, a self-started
+ *  wake turn with no agent work, or one that ended in a way its host keeps quiet. */
 export function withHostTurnEnd(
   state: StructuredAgentSessionStatusState,
   quietEnd?: (outcome: 'success' | 'failure', usageLimited?: boolean) => boolean,
@@ -50,6 +50,8 @@ export function withHostTurnEnd(
       ? quietEnd?.('failure', usageLimited) === true
       : request?.kind === 'turn' &&
         request.outcome === 'success' &&
-        (state.quietAnswer === true || quietEnd?.('success') === true)
+        (state.quietAnswer === true ||
+          state.noWorkWakeTurn === true ||
+          quietEnd?.('success') === true)
   return quiet ? { ...state, quiet: true } : state
 }

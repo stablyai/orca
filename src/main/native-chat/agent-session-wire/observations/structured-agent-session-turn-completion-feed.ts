@@ -332,6 +332,7 @@ export class StructuredAgentSessionTurnCompletionFeed {
           }
         : {}),
       ...(state.turnFailure ? { failure: state.turnFailure } : {}),
+      ...(state.withoutAssistantMessage ? { withoutAssistantMessage: true as const } : {}),
       ...(state.quiet ? { quiet: true as const } : {})
     }
   }

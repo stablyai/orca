@@ -23,7 +23,9 @@ export type AgentSessionTurnCompletion = {
   asksOnlyQuestions?: true
   /** Why a failed request failed, typed, so its alert can say so. Absent from older hosts. */
   failure?: AgentSessionFailureFact
-  /** The turn's last words were a bot's quiet marker: it finished with nothing to tell anyone. */
+  /** The settled turn wrote no root assistant prose of its own, so alerts must not reuse an earlier turn's preview. */
+  withoutAssistantMessage?: true
+  /** The turn ended with nothing to announce (a bot's quiet marker, host quiet rule, or a no-work wake turn). */
   quiet?: true
 }
 

@@ -11,6 +11,10 @@ export type JournalStatusState = ReturnType<typeof projectStructuredAgentSession
   planWrite?: JournalWriterCommit['planWrite']
   /** The newest answer is a bot's quiet marker. */
   quietAnswer?: true
+  /** The settled turn wrote no root assistant prose of its own. */
+  withoutAssistantMessage?: true
+  /** The settled self-started wake turn held no agent work beyond its task notices. */
+  noWorkWakeTurn?: true
   /** Set by the host: the latest request ended in a way its host keeps quiet. */
   quiet?: true
 }

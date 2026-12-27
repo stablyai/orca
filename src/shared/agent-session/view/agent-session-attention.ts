@@ -212,7 +212,7 @@ export function agentSessionAttentionNews(
   if (!AGENT_JOURNAL_TURN_OUTCOMES.includes(outcome)) {
     return null
   }
-  // A bot that ended on its quiet marker, or a failure its host already told of, is no news.
+  // A quiet completion (bot quiet marker, host quiet rule, or no-work wake turn) is no news.
   if (quiet === true && awaitingUser !== true) {
     return null
   }
@@ -221,4 +221,14 @@ export function agentSessionAttentionNews(
     agentState: awaitingUser === true && outcome === 'success' ? 'blocked' : 'done',
     outcome
   }
+}
+
+/** Drop the session-wide preview when a settled turn wrote no root assistant prose of its own. */
+export function agentSessionAttentionAssistantMessage(
+  edge: AgentSessionAttentionEdge,
+  lastAssistantMessage: string | undefined
+): string | undefined {
+  return edge.type === 'completion' && edge.completion.withoutAssistantMessage
+    ? undefined
+    : lastAssistantMessage
 }
