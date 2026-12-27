@@ -6,7 +6,7 @@ import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
 import { cn } from '@/lib/class-names'
-import type { GiteaIssueUpdate, GiteaLabel, GiteaUser } from '../../../../shared/gitea/gitea-types'
+import type { GiteaIssueUpdate, GiteaLabel, GiteaUser } from '#shared/gitea/gitea-types'
 import type { GiteaIssueScope } from '@/store/slices/gitea/gitea'
 import { useTranslate } from '@/i18n/use-translate'
 

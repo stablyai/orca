@@ -5,14 +5,14 @@ import { scoped } from './gitea-pr-request-scope'
 import { DiffEditor } from '@monaco-editor/react'
 import { LoaderCircle } from 'lucide-react'
 import { Button } from '@/components/ui/button'
-import { detectLanguage } from '../../../../shared/editor-language/editor-language-detect'
+import { detectLanguage } from '#shared/editor-language/editor-language-detect'
 import { cn } from '@/lib/class-names'
 import { GiteaPrLineComments } from '@/components/gitea-item-dialog/gitea-pr-line-comments'
 import type {
   GiteaPRFile,
   GiteaPRFileContents,
   GiteaPRReviewComment
-} from '../../../../shared/gitea/gitea-types'
+} from '#shared/gitea/gitea-types'
 import type { GiteaIssueScope } from '@/store/slices/gitea/gitea'
 import { translate } from '@/i18n/i18n'
 import { useTranslate } from '@/i18n/use-translate'

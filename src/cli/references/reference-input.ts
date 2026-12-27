@@ -5,7 +5,7 @@ import {
   getWorkspaceReferenceIdentity,
   parseWorkspaceReferenceUrl
 } from '../../shared/workspace-attachments/workspace-reference-identity'
-import { isUnattributedSelfHostedUrl } from '../../shared/workspace-attachments/workspace-reference-attribution'
+import { isUnattributedSelfHostedUrl } from '#shared/workspace-attachments/workspace-reference-attribution'
 
 import type { HandlerContext } from '../dispatch/dispatch'
 import type { RuntimeClient } from '../runtime/client'

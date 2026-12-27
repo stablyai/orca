@@ -14,7 +14,7 @@ import type {
   SmartWorkspaceGiteaItem,
   SmartWorkspaceSourceRow
 } from '../../../../../shared/new-workspace/smart-workspace-source-results'
-import type { WorkspaceSourceSelectionKind } from '../../../../../shared/new-workspace/workspace-source'
+import type { WorkspaceSourceSelectionKind } from '#shared/new-workspace/workspace-source'
 
 export type RepoOption = ReturnType<typeof useAppStore.getState>['repos'][number]
 

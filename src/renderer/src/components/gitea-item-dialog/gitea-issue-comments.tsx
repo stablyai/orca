@@ -1,5 +1,5 @@
 import CommentMarkdown from '@/components/comment-markdown/CommentMarkdown'
-import type { GiteaComment } from '../../../../shared/gitea/gitea-types'
+import type { GiteaComment } from '#shared/gitea/gitea-types'
 import { useIntlLocale, useTranslate } from '@/i18n/use-translate'
 import { formatUiRelativeTimeFromDate } from '@/i18n/relative-time-format'
 import { GiteaReadFailed } from './gitea-read-failed'

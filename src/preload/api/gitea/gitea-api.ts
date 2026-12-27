@@ -1,8 +1,5 @@
-import type {
-  GiteaActionRunsResult,
-  GiteaJobLogResult
-} from '../../../shared/gitea/gitea-action-types'
-import type { TaskSourceContext } from '../../../shared/work-items/task-source-context'
+import type { GiteaActionRunsResult, GiteaJobLogResult } from '#shared/gitea/gitea-action-types'
+import type { TaskSourceContext } from '#shared/work-items/task-source-context'
 import type {
   GiteaComment,
   GiteaConnectionStatus,
@@ -24,7 +21,7 @@ import type {
   GiteaViewer,
   GiteaWorkItem,
   GiteaWorkItemFilter
-} from '../../../shared/gitea/gitea-types'
+} from '#shared/gitea/gitea-types'
 
 export type GiteaApi = {
   connect: (args: {

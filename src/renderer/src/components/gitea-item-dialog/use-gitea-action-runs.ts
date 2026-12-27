@@ -1,11 +1,8 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { errorMessage } from '../../../../shared/errors/error-message'
+import { errorMessage } from '#shared/errors/error-message'
 import { giteaApiFor } from '@/runtime/repository-gitea/gitea-owner-api'
 import type { GiteaIssueScope } from '@/store/slices/gitea/gitea'
-import type {
-  GiteaActionJob,
-  GiteaActionRunsResult
-} from '../../../../shared/gitea/gitea-action-types'
+import type { GiteaActionJob, GiteaActionRunsResult } from '#shared/gitea/gitea-action-types'
 import { runGiteaMutation } from './gitea-mutation'
 import { scoped } from './gitea-pr-request-scope'
 

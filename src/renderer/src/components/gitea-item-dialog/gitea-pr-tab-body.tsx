@@ -10,7 +10,7 @@ import type {
   GiteaPRCheck,
   GiteaPRFile,
   GiteaPRReviewComment
-} from '../../../../shared/gitea/gitea-types'
+} from '#shared/gitea/gitea-types'
 import type { GiteaIssueScope } from '@/store/slices/gitea/gitea'
 import { useTranslate } from '@/i18n/use-translate'
 

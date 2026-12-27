@@ -1,5 +1,5 @@
 import type { z } from 'zod'
-import type { Repo } from '../../../../shared/repository/repo-types'
+import type { Repo } from '#shared/repository/repo-types'
 import { listGiteaPullRequestFiles } from '../../../gitea/pull-request-files'
 import {
   submitGiteaPullRequestReview,
@@ -10,7 +10,7 @@ import {
   listGiteaActionRuns,
   rerunGiteaAction
 } from '../../../gitea/pipelines/gitea-action-runs'
-import { getRepoRoutingConnectionId } from '../../../../shared/execution-host/execution-host'
+import { getRepoRoutingConnectionId } from '#shared/execution-host/execution-host'
 import type {
   GiteaActionJobLog,
   GiteaActionRerun,
@@ -25,7 +25,7 @@ import type {
   GiteaUpdateIssue,
   GiteaUpdatePullRequest,
   GiteaWorkItemsList
-} from '../../../../shared/rpc-contract/source-control/gitea-params'
+} from '#shared/rpc-contract/source-control/gitea-params'
 import {
   addGiteaIssueComment,
   createGiteaIssue,

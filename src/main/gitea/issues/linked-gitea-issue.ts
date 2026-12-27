@@ -1,5 +1,5 @@
-import type { GiteaIssue } from '../../../shared/gitea/gitea-types'
-import type { WorkspaceLinkedItem } from '../../../shared/worktree/types'
+import type { GiteaIssue } from '#shared/gitea/gitea-types'
+import type { WorkspaceLinkedItem } from '#shared/worktree/types'
 import type { GiteaRepoRef } from '../repository-ref'
 import { resolveGiteaRepoTarget, type GiteaRepoTarget } from '../requests/gitea-repo-target'
 import { getGiteaIssue } from './gitea-issues'

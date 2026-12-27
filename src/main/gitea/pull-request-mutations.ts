@@ -3,7 +3,7 @@ import type {
   GiteaMutationResult,
   GiteaPullRequestUpdate,
   GiteaReviewEvent
-} from '../../shared/gitea/gitea-types'
+} from '#shared/gitea/gitea-types'
 import { encodedRepoPath, giteaRepoWrite } from './requests/gitea-request'
 import type { GiteaRepoRef } from './repository-ref'
 

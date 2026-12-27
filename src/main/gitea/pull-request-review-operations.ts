@@ -7,7 +7,7 @@ import type {
   GiteaPRFileStatus,
   GiteaPRReviewComment,
   GiteaPullRequestDetail
-} from '../../shared/gitea/gitea-types'
+} from '#shared/gitea/gitea-types'
 import {
   encodedRepoPath,
   giteaRepoGet,

@@ -2,7 +2,7 @@
 import { act, cleanup, renderHook, waitFor } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { GiteaWorkspaceSelection } from './GiteaIssueWorkspace'
-import type { GiteaComment } from '../../../../shared/gitea/gitea-types'
+import type { GiteaComment } from '#shared/gitea/gitea-types'
 import { useGiteaPrResources } from './use-gitea-pr-resources'
 
 const mocks = vi.hoisted(() => ({ error: vi.fn() }))

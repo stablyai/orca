@@ -15,7 +15,7 @@ import type {
   GiteaActionJob,
   GiteaActionRun,
   GiteaActionStatus
-} from '../../../../shared/gitea/gitea-action-types'
+} from '#shared/gitea/gitea-action-types'
 import { giteaStatusLabel } from './gitea-status-label'
 import type { GiteaJobLogState, useGiteaActionRuns } from './use-gitea-action-runs'
 

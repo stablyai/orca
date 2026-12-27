@@ -4,8 +4,8 @@ import type {
   GiteaConnectionStatus,
   GiteaIssueUpdate,
   GiteaMutationResult
-} from '../../../../../shared/gitea/gitea-types'
-import type { TaskSourceContext } from '../../../../../shared/work-items/task-source-context'
+} from '#shared/gitea/gitea-types'
+import type { TaskSourceContext } from '#shared/work-items/task-source-context'
 import { giteaApiFor } from '@/runtime/repository-gitea/gitea-owner-api'
 
 // Repo calls go to the host that owns the repo. Server connections belong to this client's own

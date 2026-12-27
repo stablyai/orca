@@ -3,7 +3,7 @@ import { mkdir, readFile, unlink, writeFile } from 'node:fs/promises'
 import { homedir } from 'node:os'
 import { join } from 'node:path'
 import { z } from 'zod'
-import { lazyZodSchema } from '../../../shared/schema/lazy-zod-schema'
+import { lazyZodSchema } from '#shared/schema/lazy-zod-schema'
 import { credentialFileExists, inCredentialFileOrder } from '../../credentials/credential-file-io'
 import {
   CredentialDecryptionError,
@@ -13,7 +13,7 @@ import { createIntegrationStateFileCache } from '../../credentials/integration-s
 import { createIntegrationTokenFileCache } from '../../credentials/integration-token-file-cache'
 import { normalizeGiteaApiBaseUrl as withApiV1Suffix } from '../auth-config'
 import { giteaApiBelongsToRepoHost, validateGiteaApiUrl } from '../requests/gitea-api-url'
-import type { GiteaServer } from '../../../shared/gitea/gitea-types'
+import type { GiteaServer } from '#shared/gitea/gitea-types'
 import type { GiteaRepoRef } from '../repository-ref'
 
 // Server metadata in one JSON file and one encrypted token per server, like Jira sites.

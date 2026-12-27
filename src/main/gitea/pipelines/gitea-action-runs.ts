@@ -4,9 +4,9 @@ import type {
   GiteaActionRunsResult,
   GiteaActionStatus,
   GiteaJobLogResult
-} from '../../../shared/gitea/gitea-action-types'
-import type { GiteaMutationResult } from '../../../shared/gitea/gitea-types'
-import { stripAnsiEscapeSequences } from '../../../shared/terminal/protocol/escape/ansi-escape-sequences'
+} from '#shared/gitea/gitea-action-types'
+import type { GiteaMutationResult } from '#shared/gitea/gitea-types'
+import { stripAnsiEscapeSequences } from '#shared/terminal/protocol/escape/ansi-escape-sequences'
 import { resolveGiteaRepoTarget, type GiteaRepoTarget } from '../requests/gitea-repo-target'
 import {
   encodedRepoPath,

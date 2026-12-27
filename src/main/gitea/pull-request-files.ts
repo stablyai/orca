@@ -1,5 +1,5 @@
 import { resolveGiteaRepoTarget, type GiteaRepoTarget } from './requests/gitea-repo-target'
-import type { GiteaPRFile, GiteaPRFileStatus } from '../../shared/gitea/gitea-types'
+import type { GiteaPRFile, GiteaPRFileStatus } from '#shared/gitea/gitea-types'
 import { encodedRepoPath, giteaRepoGetAllPages } from './requests/gitea-request'
 
 type RawGiteaPullFile = {

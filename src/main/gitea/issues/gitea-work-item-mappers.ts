@@ -4,7 +4,7 @@ import type {
   GiteaLabel,
   GiteaUser,
   GiteaWorkItem
-} from '../../../shared/gitea/gitea-types'
+} from '#shared/gitea/gitea-types'
 
 export type RawGiteaUser = {
   id?: number

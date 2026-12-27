@@ -16,7 +16,7 @@ import type {
   GiteaPullRequestDetail,
   GiteaPullRequestUpdate,
   GiteaReviewEvent
-} from '../../../../shared/gitea/gitea-types'
+} from '#shared/gitea/gitea-types'
 import { runGiteaMutation } from './gitea-mutation'
 import { scoped } from './gitea-pr-request-scope'
 

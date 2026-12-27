@@ -3,7 +3,7 @@ import { LoaderCircle, MessageSquarePlus, Send } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import CommentMarkdown from '@/components/comment-markdown/CommentMarkdown'
-import type { GiteaPRReviewComment } from '../../../../shared/gitea/gitea-types'
+import type { GiteaPRReviewComment } from '#shared/gitea/gitea-types'
 import { useTranslate } from '@/i18n/use-translate'
 
 type GiteaPrLineCommentsProps = {

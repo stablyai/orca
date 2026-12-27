@@ -8,7 +8,7 @@ import type {
   GiteaPRFile,
   GiteaPRReviewComment,
   GiteaPullRequestDetail
-} from '../../../../shared/gitea/gitea-types'
+} from '#shared/gitea/gitea-types'
 import type { GiteaWorkspaceSelection } from './GiteaIssueWorkspace'
 import { scoped } from './gitea-pr-request-scope'
 

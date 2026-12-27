@@ -25,7 +25,7 @@ import {
   GiteaUpdateIssue,
   GiteaUpdatePullRequest,
   GiteaWorkItemsList
-} from '../../../../../../shared/rpc-contract/source-control/gitea-params'
+} from '#shared/rpc-contract/source-control/gitea-params'
 
 export const GITEA_METHODS = [
   defineMethod({

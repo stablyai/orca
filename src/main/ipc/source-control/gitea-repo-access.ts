@@ -2,9 +2,9 @@ import { resolve } from 'node:path'
 import {
   getRepoExecutionHostId,
   getRepoRoutingConnectionId
-} from '../../../shared/execution-host/execution-host'
-import type { TaskSourceContext } from '../../../shared/work-items/task-source-context'
-import type { Repo } from '../../../shared/repository/repo-types'
+} from '#shared/execution-host/execution-host'
+import type { TaskSourceContext } from '#shared/work-items/task-source-context'
+import type { Repo } from '#shared/repository/repo-types'
 import type { Store } from '../../persistence/loading-store/store'
 import type { GiteaRepoTarget } from '../../gitea/requests/gitea-repo-target'
 import { getLocalProjectWorktreeGitOptions } from '../../workspaces/execution-host/project-runtime-git-options'

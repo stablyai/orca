@@ -28,7 +28,7 @@ import {
   GiteaPullRequestFileContents,
   GiteaSubmitPullRequestReview,
   GiteaUpdatePullRequest
-} from '../../../shared/rpc-contract/source-control/gitea-params'
+} from '#shared/rpc-contract/source-control/gitea-params'
 import type { Store } from '../../persistence/loading-store/store'
 import type { GiteaRepoSelectorArgs } from './gitea-repo-access'
 import { parseGiteaRepoArgs } from './gitea'

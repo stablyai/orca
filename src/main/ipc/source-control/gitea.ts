@@ -25,7 +25,7 @@ import {
   GiteaServerIdParams,
   GiteaUpdateIssue,
   GiteaWorkItemsList
-} from '../../../shared/rpc-contract/source-control/gitea-params'
+} from '#shared/rpc-contract/source-control/gitea-params'
 import type { Store } from '../../persistence/loading-store/store'
 import { _resetPreflightCache } from '../../preflight/agent-detection'
 import { registerGiteaPullRequestHandlers } from './gitea-pull-request-handlers'

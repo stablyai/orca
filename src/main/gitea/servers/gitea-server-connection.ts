@@ -3,7 +3,7 @@ import type {
   GiteaConnectionStatus,
   GiteaServer,
   GiteaViewer
-} from '../../../shared/gitea/gitea-types'
+} from '#shared/gitea/gitea-types'
 import {
   deleteToken,
   deriveGiteaWebBaseUrl,

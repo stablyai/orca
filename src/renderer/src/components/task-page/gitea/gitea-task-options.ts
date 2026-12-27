@@ -1,6 +1,6 @@
 import { createLocalizedCatalog } from '@/i18n/localized-catalog'
 import { translate } from '@/i18n/i18n'
-import type { GiteaWorkItem, GiteaWorkItemFilter } from '../../../../../shared/gitea/gitea-types'
+import type { GiteaWorkItem, GiteaWorkItemFilter } from '#shared/gitea/gitea-types'
 import type { GiteaTaskView } from './use-task-page-gitea-list'
 
 export const getGiteaTaskViews = createLocalizedCatalog(

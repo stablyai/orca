@@ -18,8 +18,8 @@ import type {
   GiteaPullRequestDetail,
   GiteaPullRequestUpdate,
   GiteaWorkItem
-} from '../../../../shared/gitea/gitea-types'
-import type { Repo } from '../../../../shared/repository/repo-types'
+} from '#shared/gitea/gitea-types'
+import type { Repo } from '#shared/repository/repo-types'
 import type { GiteaWorkspaceSelection } from './GiteaIssueWorkspace'
 import { scoped } from './gitea-pr-request-scope'
 import { translate } from '@/i18n/i18n'

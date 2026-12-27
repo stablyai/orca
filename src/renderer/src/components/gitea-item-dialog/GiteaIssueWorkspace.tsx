@@ -26,8 +26,8 @@ import type {
   GiteaLabel,
   GiteaUser,
   GiteaWorkItem
-} from '../../../../shared/gitea/gitea-types'
-import type { Repo } from '../../../../shared/repository/repo-types'
+} from '#shared/gitea/gitea-types'
+import type { Repo } from '#shared/repository/repo-types'
 import type { GiteaIssueScope } from '@/store/slices/gitea/gitea'
 import { GiteaIssueMetaControls } from './gitea-issue-meta-controls'
 import { GiteaIssueComments } from './gitea-issue-comments'

@@ -1,13 +1,13 @@
 import { useCallback } from 'react'
-import type { JiraIssue } from '../../../../../shared/jira/jira-types'
-import type { SmartWorkspaceGiteaItem } from '../../../../../shared/new-workspace/smart-workspace-source-results'
+import type { JiraIssue } from '#shared/jira/jira-types'
+import type { SmartWorkspaceGiteaItem } from '#shared/new-workspace/smart-workspace-source-results'
 import {
   buildGiteaWorkspaceSource,
   buildJiraWorkspaceSource,
   shouldApplyWorkspaceSourceAutoName
-} from '../../../../../shared/new-workspace/workspace-source'
-import type { TaskSourceContext } from '../../../../../shared/work-items/task-source-context'
-import { getLinkedWorkItemWorkspaceName } from '../../../../../shared/workspace/naming/workspace-name'
+} from '#shared/new-workspace/workspace-source'
+import type { TaskSourceContext } from '#shared/work-items/task-source-context'
+import { getLinkedWorkItemWorkspaceName } from '#shared/workspace/naming/workspace-name'
 import type { JiraIssueSelectOptions } from '@/lib/workspace/creation/smart-workspace-name-field-model'
 import { getJiraIssueKeyCasingSeedOptions } from '@/lib/work-items/jira/jira-issue-key-casing'
 import type { LinkedWorkItemSummary } from '@/lib/workspace/creation/new-workspace'

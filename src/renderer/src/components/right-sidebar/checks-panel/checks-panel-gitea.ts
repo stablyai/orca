@@ -1,6 +1,6 @@
-import type { GiteaComment, GiteaPRCheck } from '../../../../../shared/gitea/gitea-types'
-import type { PRCheckDetail } from '../../../../../shared/github/checks/check-types'
-import type { PRComment } from '../../../../../shared/github/comments/comment-types'
+import type { GiteaComment, GiteaPRCheck } from '#shared/gitea/gitea-types'
+import type { PRCheckDetail } from '#shared/github/checks/check-types'
+import type { PRComment } from '#shared/github/comments/comment-types'
 
 function giteaCheckConclusion(state: GiteaPRCheck['state']): PRCheckDetail['conclusion'] {
   switch (state) {

@@ -1,7 +1,7 @@
 import { ChevronDown, LoaderCircle } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
-import type { GiteaMergeMethod } from '../../../../shared/gitea/gitea-types'
+import type { GiteaMergeMethod } from '#shared/gitea/gitea-types'
 import { useTranslate } from '@/i18n/use-translate'
 import { giteaStatusLabel } from './gitea-status-label'
 

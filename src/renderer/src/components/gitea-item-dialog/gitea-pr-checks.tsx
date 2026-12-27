@@ -1,7 +1,7 @@
 import { openAppHttpLink } from '@/lib/browser/navigation/app-http-link-open'
 import { CheckCircle2, CircleAlert, CircleDot, CircleX, ExternalLink } from 'lucide-react'
 import { cn } from '@/lib/class-names'
-import type { GiteaPRCheck } from '../../../../shared/gitea/gitea-types'
+import type { GiteaPRCheck } from '#shared/gitea/gitea-types'
 import { useTranslate } from '@/i18n/use-translate'
 import { giteaStatusLabel } from './gitea-status-label'
 import type { GiteaIssueScope } from '@/store/slices/gitea/gitea'

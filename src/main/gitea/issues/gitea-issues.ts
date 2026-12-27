@@ -9,7 +9,7 @@ import type {
   GiteaUser,
   GiteaWorkItem,
   GiteaWorkItemFilter
-} from '../../../shared/gitea/gitea-types'
+} from '#shared/gitea/gitea-types'
 import type { GiteaRepoRef } from '../repository-ref'
 import {
   encodedRepoPath,

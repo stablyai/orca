@@ -1,11 +1,11 @@
 import { translate } from '@/i18n/i18n'
-import type { GiteaActionStatus } from '../../../../shared/gitea/gitea-action-types'
+import type { GiteaActionStatus } from '#shared/gitea/gitea-action-types'
 import type {
   GiteaMergeMethod,
   GiteaPRCheck,
   GiteaPRFileStatus,
   GiteaPullRequestDetail
-} from '../../../../shared/gitea/gitea-types'
+} from '#shared/gitea/gitea-types'
 
 export function giteaStatusLabel(
   status:
