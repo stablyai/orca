@@ -17,6 +17,8 @@ export type BotChatSearchChat = {
   title: string
   originLabel?: string
   preview?: string
+  origin?: BotChatTreeChat['origin']
+  closed?: boolean
 }
 
 export type BotChatSearchWorker = {
@@ -101,12 +103,18 @@ export async function matchBotChats(
     }
   }
 
+  // Home lists its rooms' workers, so its own word match must not hide one with the phrase.
+  const roomHasPhrase = chats.some(
+    ({ chatId }) => isBotGroupMemberSession(chatId) && phraseWorkers.has(chatId)
+  )
   const hasWords = botSearchTextMatcher(query, folds)
   const wordChats = new Set<string>()
   const wordWorkers = new Map<string, string[]>()
   const sliceUsed = (): boolean => performance.now() - sliceStart >= WORD_MATCH_SLICE_MS
   for (const chat of chats) {
-    if (phraseChats.has(chat.chatId) || phraseWorkers.has(chat.chatId)) {
+    const listsPhraseWorker =
+      phraseWorkers.has(chat.chatId) || (roomHasPhrase && chat.origin === 'home' && !chat.closed)
+    if (phraseChats.has(chat.chatId) || listsPhraseWorker) {
       continue
     }
     if (chatHit(chat, hasWords)) {
