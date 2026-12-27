@@ -9083,7 +9083,8 @@
         "useAddRepoLocalFolderFlow": {
           "7ab10e4974": "Usa una ruta del host para agregar proyectos desde un host remoto.",
           "skippedBatchFolders": "Se omitieron algunas carpetas",
-          "skippedBatchFoldersDescription": "Agrega las carpetas omitidas de forma individual para revisarlas o confirmarlas."
+          "skippedBatchFoldersDescription": "Agrega las carpetas omitidas de forma individual para revisarlas o confirmarlas.",
+          "stoppedByHostChange": "No se añadió «{{folder}}» porque elegiste otro host."
         },
         "useAddRepoNestedImportFlow": {
           "680cac2c82": "{{value0}} con error",

@@ -8872,7 +8872,8 @@
         "useAddRepoLocalFolderFlow": {
           "7ab10e4974": "ホスト上のパスを指定して、リモートホストからプロジェクトを追加します。",
           "skippedBatchFolders": "一部のフォルダーはスキップされました",
-          "skippedBatchFoldersDescription": "スキップされたフォルダーは個別に追加して確認または確定してください。"
+          "skippedBatchFoldersDescription": "スキップされたフォルダーは個別に追加して確認または確定してください。",
+          "stoppedByHostChange": "別のホストを選択したため、「{{folder}}」は追加されませんでした。"
         },
         "useAddRepoNestedImportFlow": {
           "680cac2c82": "{{value0}} 件失敗",
