@@ -208,6 +208,20 @@ function submoduleDiffOptions(
   }
 }
 
+/** An open tab outlives its rename: once the left side holds the new name, the old one is unrelated. */
+async function currentRenameOptions(
+  submoduleWorktreePath: string,
+  leftRev: string,
+  innerPath: string,
+  options: FileDiffOptions
+): Promise<FileDiffOptions> {
+  if (!options.oldPath) {
+    return options
+  }
+  const entry = await readDiffEntry(submoduleWorktreePath, leftRev, innerPath, options)
+  return entry && entry.type !== 'tree' ? { ...options, oldPath: undefined } : options
+}
+
 async function loadDiff(
   worktreePath: string,
   filePath: string,
@@ -253,14 +267,22 @@ async function loadDiff(
             fromOid,
             toOid,
             staged,
-            innerOptions,
+            await currentRenameOptions(submoduleWorktreePath, fromOid, innerPath, innerOptions),
             compareAgainstHead
           )
         )
       }
       // The inner read stamps and caches against the submodule's own repo state.
       return notReusable(
-        await getDiff(submoduleWorktreePath, innerPath, staged, compareAgainstHead, innerOptions)
+        await getDiff(
+          submoduleWorktreePath,
+          innerPath,
+          staged,
+          compareAgainstHead,
+          staged
+            ? await currentRenameOptions(submoduleWorktreePath, 'HEAD', innerPath, innerOptions)
+            : { ...innerOptions, oldPath: undefined }
+        )
       )
     }
   }
@@ -285,26 +307,12 @@ async function loadDiff(
   try {
     if (staged) {
       // HEAD and index blobs are independent; read them concurrently.
-      const readStagedHeadSide = async (stagedPath: string): Promise<GitBlobReadResult> => {
-        const source = await readHeadBlob(options.oldPath ?? stagedPath)
-        if (source.exists || options.oldPath === undefined) {
-          return source
-        }
-        // An open tab outlives its rename: once committed, HEAD holds only the new name.
-        const renamed = await readGitSide(
-          worktreePath,
-          'HEAD',
-          stagedPath,
-          options,
-          conversion,
-          staged
-        )
-        return renamed.exists ? renamed : source
-      }
       const readStagedSides = (
         stagedPath: string
-      ): Promise<[GitBlobReadResult, GitBlobReadResult]> =>
-        Promise.all([readStagedHeadSide(stagedPath), readIndexBlob(stagedPath)])
+      ): Promise<[GitBlobReadResult, GitBlobReadResult]> => {
+        const headPath = options.oldPath ?? stagedPath
+        return Promise.all([readHeadBlob(headPath), readIndexBlob(stagedPath)])
+      }
       blobs = await readStagedSides(filePath)
       // One missing side is a real add or delete; only a path Git spells differently misses both.
       if (blobs.every((blob) => !blob.exists && !blob.failed)) {

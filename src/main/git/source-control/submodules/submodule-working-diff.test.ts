@@ -127,12 +127,28 @@ it('uses the child-relative rename source for the index and both sides of a gitl
   // Tabs left open still name the old path after the parent records the rename.
   await commit(parent, 'record rename')
   expect(await getDiff(parent, path, true, false, source)).toMatchObject(staged)
+
+  // An unrelated file may then take the old name.
+  await writeFile(join(child, 'working.txt'), 'unrelated\n')
+  await git(child, ['add', 'working.txt'])
+  await commit(child, 'reuse working.txt')
+  await git(parent, ['add', 'vendor'])
+  await commit(parent, 'record reuse')
+  expect(await getDiff(parent, path, true, false, source)).toMatchObject(staged)
   await git(child, ['add', '.'])
   await commit(child, 'local edit')
-  expect(await getDiff(parent, path, false, false, source)).toMatchObject({
-    originalContent: 'working baseline\n',
-    modifiedContent: 'local edit\n'
-  })
+  const edited = { originalContent: 'working baseline\n', modifiedContent: 'local edit\n' }
+  expect(await getDiff(parent, path, false, false, source)).toMatchObject(edited)
+  await git(parent, ['add', 'vendor'])
+  expect(await getDiff(parent, path, true, false, source)).toMatchObject(edited)
+})
+
+it('does not show a deletion for a rename staged only in the child under a staged gitlink', async () => {
+  await git(child, ['mv', 'working.txt', 'moved.txt'])
+  await git(parent, ['add', 'vendor'])
+  expect(
+    await getDiff(parent, 'vendor/moved.txt', true, false, { oldPath: 'vendor/working.txt' })
+  ).toMatchObject({ originalContent: '', modifiedContent: '' })
 })
 
 it('keeps a staged parent gitlink diff at its recorded commit', async () => {

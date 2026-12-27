@@ -77,23 +77,19 @@ export async function buildSubmoduleInnerDiff(
 ): Promise<GitDiffResult> {
   // The unstaged side is editable, so show the Git side as checkout would write it.
   const mode = staged ? 'textconv' : 'checkout'
-  const leftPath = options.oldPath ?? innerPath
-  const conversion = blobConversion(submoduleWorktreePath, leftPath, options, mode)
+  const conversion = blobConversion(submoduleWorktreePath, innerPath, options, mode)
   const readCommit = (oid: string, filePath: string): Promise<GitBlobReadResult> =>
     readComparedBlobAtOidPath(
       submoduleWorktreePath,
       oid,
       filePath,
       options,
-      filePath === leftPath
+      filePath === innerPath
         ? conversion
         : blobConversion(submoduleWorktreePath, filePath, options, mode)
     )
-  const source = await readCommit(fromOid, leftPath)
-  // An open tab outlives its rename: once the parent records it, only the new name exists.
-  const left =
-    source.exists || leftPath === innerPath ? source : await readCommit(fromOid, innerPath)
   if (!staged) {
+    const left = await readCommit(fromOid, options.oldPath ?? innerPath)
     const working = await readSubmoduleWorkingSide(submoduleWorktreePath, innerPath, options)
     const isSparse =
       !working.exists &&
@@ -113,6 +109,8 @@ export async function buildSubmoduleInnerDiff(
     return result
   }
   const right = await readCommit(toOid, innerPath)
+  // A rename staged only in the child is on neither side here; its source alone would look deleted.
+  const left = await readCommit(fromOid, (right.exists && options.oldPath) || innerPath)
   return buildBlobDiffResult(
     left,
     right,
