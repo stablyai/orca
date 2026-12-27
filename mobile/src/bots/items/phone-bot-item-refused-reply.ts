@@ -18,8 +18,12 @@ export function phoneBotItemReturnText(key: string, draftKey: string) {
     if (words.trim() && !botItemCommentDrafts.get(draftKey)?.trim()) {
       putBackBotItemReplyTarget(sessionBotItemReplyTargets, key)
     }
+    const before = botItemCommentDrafts.get(draftKey) ?? ''
     returnBotItemCommentDraft(draftKey, words)
     // Sending the comment counted its command or skill; sending it again must not.
-    rememberReturnedNativeChatToken(draftKey, words, botItemCommentDrafts.get(draftKey) ?? '')
+    rememberReturnedNativeChatToken(draftKey, words, {
+      before,
+      after: botItemCommentDrafts.get(draftKey) ?? ''
+    })
   }
 }

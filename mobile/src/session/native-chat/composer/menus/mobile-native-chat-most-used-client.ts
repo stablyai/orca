@@ -41,7 +41,8 @@ type MostUsedState = {
   latest: MobileNativeChatMostUsedReply | null | undefined
   lastRequest: number
   lastAccepted: number
-  reading: Promise<void> | null
+  /** Joined only by reads on the same connection: a replaced one drops its calls. */
+  reading: { connection: number | undefined; done: Promise<void> } | null
 }
 const states = new WeakMap<RpcClient, MostUsedState>()
 
@@ -60,12 +61,22 @@ export function latestMobileNativeChatMostUsed(client: RpcClient): MostUsedState
 
 export function refreshMobileNativeChatMostUsed(client: RpcClient): Promise<void> {
   const state = stateOf(client)
-  state.reading ??= settle(state, () =>
-    captureRpcOperationSettlement(client, usesRead, undefined, LIVE_ONLY)
-  ).finally(() => {
-    state.reading = null
-  })
-  return state.reading
+  const connection = client.getGeneration?.()
+  if (state.reading && state.reading.connection === connection) {
+    return state.reading.done
+  }
+  const reading = {
+    connection,
+    done: settle(state, () =>
+      captureRpcOperationSettlement(client, usesRead, undefined, LIVE_ONLY)
+    ).finally(() => {
+      if (state.reading === reading) {
+        state.reading = null
+      }
+    })
+  }
+  state.reading = reading
+  return reading.done
 }
 
 export function recordMobileNativeChatUse(

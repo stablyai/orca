@@ -58,4 +58,19 @@ describe('the phone copy of the most used counts', () => {
     await read
     expect(latestMobileNativeChatMostUsed(client)).toEqual(reply(2))
   })
+
+  // Race: a read lost with its old connection must not stand in for one on the new connection.
+  it('reads again on a new connection while an older read is pending', async () => {
+    const { client, answers } = computer()
+    let connection = 1
+    client.getGeneration = () => connection
+    const lost = refreshMobileNativeChatMostUsed(client)
+    connection = 2
+    const read = refreshMobileNativeChatMostUsed(client)
+    answers[0]!.reject(new Error('closed'))
+    await lost
+    answers[1]!.resolve(ok(reply(1)))
+    await read
+    expect(latestMobileNativeChatMostUsed(client)).toEqual(reply(1))
+  })
 })

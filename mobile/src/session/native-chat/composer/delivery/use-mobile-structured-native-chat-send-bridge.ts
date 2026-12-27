@@ -12,10 +12,11 @@ import type { MobileNativeChatSendOrigin } from '../../transcript/sending/mobile
 import type { StructuredMobileSendAttachment } from './use-mobile-structured-send-with-outcome'
 import type { AgentJournalSkillRef } from '../../../../../../src/shared/agent-session/journal/agent-session-journal-types'
 import { returnMobileNativeChatDraftAttachments } from '../drafts/mobile-native-chat-draft-inputs'
+import { shownMobileNativeChatDraft } from '../drafts/mobile-native-chat-draft-table'
 import {
   readMobileNativeChatPickedSkills,
-  rememberReturnedMobileNativeChatUse,
-  restoreMobileNativeChatPickedSkills
+  restoreMobileNativeChatPickedSkills,
+  returnCountedMobileNativeChatText
 } from '../drafts/mobile-native-chat-draft-store'
 import {
   beginMobileNativeChatInFlightSend,
@@ -125,13 +126,17 @@ export function useMobileStructuredNativeChatSendBridge(args: {
               restoreRejectedDraft(origin, returnedText())
               restoreMobileNativeChatPickedSkills(origin.draftDestination, skills)
             }
+            const returnCounted = (giveBack: () => void) =>
+              returnCountedMobileNativeChatText(
+                origin.draftDestination,
+                queued ? '' : text,
+                giveBack,
+                shownMobileNativeChatDraft(origin.draftKey, origin.draftQuestion)
+              )
             if (outcome === 'unknown' && created.clientMessageId) {
               // Uncertain input stays an ordinary bubble until the journal records its id, else it returns to the composer.
               holdUnconfirmed(created.clientMessageId, () => {
-                handBack()
-                if (!queued) {
-                  rememberReturnedMobileNativeChatUse(origin.draftDestination, text)
-                }
+                returnCounted(handBack)
                 intent?.onHandBack?.()
                 onSendError(unconfirmedSendRestoredMessage())
                 settleMobileNativeChatInFlightSend(inFlightId)
@@ -143,8 +148,11 @@ export function useMobileStructuredNativeChatSendBridge(args: {
               if (queued) {
                 intent?.onHandBack?.()
               } else {
-                restoreRejectedDraft(origin, returnedText(), { preserveConversationCommands: true })
-                rememberReturnedMobileNativeChatUse(origin.draftDestination, text)
+                returnCounted(() =>
+                  restoreRejectedDraft(origin, returnedText(), {
+                    preserveConversationCommands: true
+                  })
+                )
               }
               settleMobileNativeChatInFlightSend(inFlightId)
               return outcome

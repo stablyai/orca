@@ -224,14 +224,20 @@ function retireTabText(scope: string): boolean {
   return changed
 }
 
-/** After a send with an unknown outcome returns its text: that send counted its command or skill. */
-export function rememberReturnedMobileNativeChatUse(
+/** Returns the text of a send with an unknown outcome: that send counted its command or skill.
+ *  `question` is the draft `giveBack` writes to, which the box may not be showing. */
+export function returnCountedMobileNativeChatText(
   destination: MobileNativeChatDraftDestination,
-  sent: string
+  sent: string,
+  giveBack: () => void,
+  question: MobileNativeChatDraftQuestion = null
 ): void {
   const { active, scope } = destination
+  const read = () => readMobileNativeChatDraft(scope, question)?.text ?? ''
+  const before = read()
+  giveBack()
   if (active) {
-    rememberReturnedNativeChatToken(scope, sent, readMobileNativeChatDraftText(scope))
+    rememberReturnedNativeChatToken(scope, sent, { before, after: read() })
   }
 }
 
@@ -254,10 +260,11 @@ export function returnMobileNativeChatInFlightSend(id: string): boolean {
     restoredFiles(files),
     text
   )
-  setMobileNativeChatDraftText(destination, (current) =>
-    appendReturnedDraftText(current, returnedText, { preserveConversationCommands: command })
+  returnCountedMobileNativeChatText(destination, text, () =>
+    setMobileNativeChatDraftText(destination, (current) =>
+      appendReturnedDraftText(current, returnedText, { preserveConversationCommands: command })
+    )
   )
-  rememberReturnedMobileNativeChatUse(destination, text)
   restoreMobileNativeChatPickedSkills(destination, skills)
   settleMobileNativeChatInFlightSend(id)
   return true

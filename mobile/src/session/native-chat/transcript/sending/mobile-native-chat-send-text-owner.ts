@@ -1,5 +1,6 @@
 import type { MobileNativeChatSendIntent } from '../../composer/delivery/mobile-native-chat-send'
-import { rememberReturnedMobileNativeChatUse } from '../../composer/drafts/mobile-native-chat-draft-store'
+import { returnCountedMobileNativeChatText } from '../../composer/drafts/mobile-native-chat-draft-store'
+import { shownMobileNativeChatDraft } from '../../composer/drafts/mobile-native-chat-draft-table'
 import type { MobileNativeChatSendOrigin } from './mobile-native-chat-pending-echo'
 
 type Restore = (
@@ -20,8 +21,12 @@ export function nativeChatSendTextOwner(
     /** Only for a send that may have landed; a refused one was never counted. */
     giveBack: (...[origin, text, options]: Parameters<Restore>) => {
       if (restore) {
-        restore(origin, text, options)
-        rememberReturnedMobileNativeChatUse(origin.draftDestination, text)
+        returnCountedMobileNativeChatText(
+          origin.draftDestination,
+          text,
+          () => restore(origin, text, options),
+          shownMobileNativeChatDraft(origin.draftKey, origin.draftQuestion)
+        )
       }
       intent?.onHandBack?.()
     }
