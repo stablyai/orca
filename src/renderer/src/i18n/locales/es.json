@@ -28985,7 +28985,7 @@
       "newTabRun": "La barra de pestañas siempre ejecuta este comando en una terminal nueva."
     },
     "unkeptTerminalsBanner": {
-      "title": "Los terminales nuevos terminan cuando se cierra Orca.",
+      "title": "Los terminales nuevos se cierran cuando sales de Orca",
       "body": "El servicio de terminal de este equipo no puede mantenerlos en ejecución. Reinícialo para solucionarlo. Reiniciar también cierra tus terminales abiertos y tus agentes.",
       "restart": "Reiniciar servicio",
       "dismiss": "Descartar"
