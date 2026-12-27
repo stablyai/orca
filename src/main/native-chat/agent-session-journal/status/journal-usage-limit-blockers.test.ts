@@ -18,7 +18,7 @@ import {
   type AgentSessionFailureFact
 } from '../../../../shared/agent-session/failures/agent-session-failure'
 import { queueUsageLimitApplies } from '../../../../renderer/src/components/native-chat/queue/structured-agent-session-queue-request'
-import { agentJournalSubmissionKey } from '../../../../shared/agent-session/journal/agent-session-journal-item-key'
+import { agentJournalSubmissionKey } from '#shared/agent-session/journal/agent-session-journal-item-key'
 import type {
   AgentJournalItemBody,
   AgentJournalSubmission

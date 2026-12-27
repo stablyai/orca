@@ -1,14 +1,14 @@
-import type { AgentSessionLatestTurn } from '../../../../../shared/agent-session/agent-session-wire'
+import type { AgentSessionLatestTurn } from '#shared/agent-session/agent-session-wire'
 import type {
   AgentJournalRenderItem,
   AgentJournalSubmission
-} from '../../../../../shared/agent-session/journal/agent-session-journal-types'
-import { isQueuedAgentJournalSubmission } from '../../../../../shared/agent-session/requests/agent-session-queued-submission'
-import type { AgentType } from '../../../../../shared/agent-status/contracts/agent-status-types'
+} from '#shared/agent-session/journal/agent-session-journal-types'
+import { isQueuedAgentJournalSubmission } from '#shared/agent-session/requests/agent-session-queued-submission'
+import type { AgentType } from '#shared/agent-status/contracts/agent-status-types'
 import {
   latestUnresolvedNativeChatUsageLimitCut,
   type NativeChatUsageLimitCut
-} from '../../../../../shared/native-chat/transcript/continuation/native-chat-usage-limit-cut'
+} from '#shared/native-chat/transcript/continuation/native-chat-usage-limit-cut'
 import type { StructuredAgentSessionHostCapabilityState } from '../../../../../shared/agent-session/capabilities/structured-agent-session-host-capability'
 import {
   structuredAgentSessionFollowUpsQueue,
