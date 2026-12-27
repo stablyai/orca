@@ -53,7 +53,11 @@ export type HostWorktreeInfo = {
   /** This connection's rows and folder records from its latest list read, for its bots' workers. */
   rows?: readonly Worktree[]
   botHomeWorktreeIds?: readonly string[]
-  wslWorkspaces?: readonly { hostId: ExecutionHostId; rows: readonly Worktree[] }[]
+  wslWorkspaces?: readonly {
+    hostId: ExecutionHostId
+    installationId?: string
+    rows: readonly Worktree[]
+  }[]
   workspaceLineage?: Readonly<Record<string, WorkspaceLineage>>
   /** This connection's unread rows, by worktree id. */
   unreadWorktreeIds?: readonly string[]

@@ -96,6 +96,7 @@ type MobileWorkspacePlanOptions = {
   showPinnedInGroups?: boolean
   repoHostIdByRepoId?: ReadonlyMap<string, ExecutionHostId>
   lineageStores?: Parameters<typeof getMobileWorkspaceLineageChildren>[1]
+  lineageScopeOf?: Parameters<typeof getMobileWorkspaceLineageChildren>[4]
 }
 
 export function buildMobileWorkspacePlan({
@@ -110,7 +111,8 @@ export function buildMobileWorkspacePlan({
   workspaceStatuses = DEFAULT_WORKSPACE_STATUSES,
   showPinnedInGroups = false,
   repoHostIdByRepoId = new Map(),
-  lineageStores
+  lineageStores,
+  lineageScopeOf
 }: MobileWorkspacePlanOptions) {
   const groupLabels = workspaceGroupLabels(t)
   const query = search.trim().toLowerCase()
@@ -121,7 +123,9 @@ export function buildMobileWorkspacePlan({
   const childrenByParentIdentity = getMobileWorkspaceLineageChildren(
     worktrees,
     lineageStores,
-    listedFilterIds
+    listedFilterIds,
+    undefined,
+    lineageScopeOf
   )
   const listRows = (rowFilters: FilterState, rowSearch = '') =>
     filterWorktrees(

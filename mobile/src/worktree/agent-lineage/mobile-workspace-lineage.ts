@@ -66,6 +66,11 @@ export type MobileLineageStores = {
   servers: readonly Pick<MobileRelayHost, 'hostId' | 'installationId'>[]
 }
 
+export type MobileLineageScope = {
+  key: string
+  stores: MobileLineageStores
+}
+
 type ResolutionRow<Row extends MobileLineageRow = MobileLineageRow> = {
   worktree: Row
   id: string
@@ -132,25 +137,57 @@ export function getMobileWorkspaceLineageChildren<Row extends MobileLineageRow>(
   stores?: MobileLineageStores,
   filterRepoIds: readonly string[] = [],
   /** A host's own folder record for a row that does not report its folder parent itself. */
-  folderRecordOf?: (row: Row) => WorkspaceLineageEdge | undefined
+  folderRecordOf?: (row: Row) => WorkspaceLineageEdge | undefined,
+  scopeOf?: (row: Row) => MobileLineageScope | undefined
 ): Map<string, Row[]> {
-  const rows = getResolutionRows(listed)
-  // The shared policy: worktree parent, then folder workspace, then another store. The phone trusts
-  // an older host's edge without instance ids and keeps its loops, as it always has.
-  const resolved = resolveLineageParentsByPolicy(rows, {
-    sameStoreParentOf: (row) => {
-      const parentId = row.worktree.parentWorktreeId
-      const parent = parentId
-        ? rows.get(getWorktreeRowIdentity({ worktreeId: parentId, hostId: row.worktree.hostId }))
-        : undefined
-      return parent && parent !== row && hasValidLineageParent(row.worktree, parent.worktree)
-        ? parent
-        : undefined
-    },
-    crossStoreLineage: getCrossStoreView(rows, stores),
-    folderRecordOf: (row) => readFolderEdge(row.worktree) ?? folderRecordOf?.(row.worktree),
-    keepSameStoreCycles: true
-  })
+  const resolve = (
+    group: readonly Row[],
+    groupStores: MobileLineageStores | undefined
+  ): Map<string, ResolutionRow<Row>> => {
+    const rows = getResolutionRows(group)
+    // The shared policy: worktree parent, then folder workspace, then another store. The phone trusts
+    // an older host's edge without instance ids, as it always has.
+    return resolveLineageParentsByPolicy(rows, {
+      sameStoreParentOf: (row) => {
+        const parentId = row.worktree.parentWorktreeId
+        const parent = parentId
+          ? rows.get(getWorktreeRowIdentity({ worktreeId: parentId, hostId: row.worktree.hostId }))
+          : undefined
+        return parent && parent !== row && hasValidLineageParent(row.worktree, parent.worktree)
+          ? parent
+          : undefined
+      },
+      crossStoreLineage: getCrossStoreView(rows, groupStores),
+      folderRecordOf: (row) => readFolderEdge(row.worktree) ?? folderRecordOf?.(row.worktree),
+      keepSameStoreCycles: true
+    })
+  }
+  const resolved = new Map<string, ResolutionRow<Row>>()
+  if (scopeOf) {
+    const groups = new Map<string, { rows: Row[]; stores: MobileLineageStores }>()
+    for (const row of listed) {
+      const scope = scopeOf(row)
+      const key = scope?.key ?? ''
+      const group = groups.get(key)
+      if (group) {
+        group.rows.push(row)
+      } else {
+        groups.set(key, {
+          rows: [row],
+          stores: scope?.stores ?? { ownInstallationId: undefined, servers: [] }
+        })
+      }
+    }
+    for (const group of groups.values()) {
+      for (const [child, parent] of resolve(group.rows, group.stores)) {
+        resolved.set(child, parent)
+      }
+    }
+  } else {
+    for (const [child, parent] of resolve(listed, stores)) {
+      resolved.set(child, parent)
+    }
+  }
   const parentByChild = new Map([...resolved].map(([child, parent]) => [child, parent.worktree]))
   const shown = (row: Row): boolean =>
     filterRepoIds.length === 0 || filterRepoIds.includes(row.repoId)
