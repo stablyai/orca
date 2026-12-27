@@ -14,7 +14,9 @@ import {
 import { readFolderSlots, rootOrder, unplacedRootKeys } from './bot-folder-ops'
 import {
   decodeStoredFolderKeys,
+  encodeRootSlots,
   encodeStoredFolderKeys,
+  restoreRootSlots,
   storedFolderKeyNamespace
 } from './bot-folder-storage-keys'
 
@@ -84,6 +86,7 @@ export function decodeFolderLayout(raw: string | null): {
   }
   const ids = new Set<string>()
   let hasInlineLinks = false
+  let rootSlots: string | undefined
   const candidates = value.folders.map((item: unknown): BotFolder => {
     if (!isRecord(item)) {
       throw invalid()
@@ -95,6 +98,7 @@ export function decodeFolderLayout(raw: string | null): {
     ids.add(id)
     const decoded = decodeStoredFolderKeys(item.keys)
     hasInlineLinks ||= decoded.hasInlineLinks
+    rootSlots ??= decoded.rootSlots
     return {
       id,
       name,
@@ -106,7 +110,8 @@ export function decodeFolderLayout(raw: string | null): {
   })
   const { folders, claimed } = sanitizeBotFolderMembership(candidates)
   const roots = folders.filter((folder) => !claimed.has(botFolderKey(folder.id)))
-  const loose = (Array.isArray(value.loose) ? value.loose : []).filter((key): key is string => {
+  const order = restoreRootSlots(Array.isArray(value.loose) ? value.loose : [], rootSlots, roots)
+  const loose = order.filter((key): key is string => {
     if (
       typeof key !== 'string' ||
       !key ||
@@ -165,6 +170,9 @@ export function serializeFolderLayout(layout: FolderLayout): string {
     return { ...folder, keys: encodeStoredFolderKeys(folder.keys) }
   })
   const loose = layout.loose.flatMap((key) => trailingSlots.get(key) ?? key)
+  if (trailingSlots.size) {
+    folders[0]!.keys.push(encodeRootSlots(loose, trailing))
+  }
   return JSON.stringify({ folders, loose })
 }
 

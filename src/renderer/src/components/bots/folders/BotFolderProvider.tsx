@@ -192,6 +192,12 @@ export function BotFolderProvider({
       manualOrder: manual || unfoldsHere ? order : undefined,
       edit: (action: FolderAction) => {
         revision.current++
+        if (action.kind === 'delete') {
+          // The displayed row omits separate pins and hidden subfolders.
+          const folder = layout.folders.find(({ id }) => id === action.folder.id)
+          setFolderAction(folder ? { ...action, folder } : null)
+          return
+        }
         setFolderAction(action)
       },
       move,

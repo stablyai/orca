@@ -6,7 +6,12 @@ import {
 } from '#shared/bots/folders/bot-folder-mirror'
 import { BOT_FOLDER_KEY } from './bot-folder-preference'
 import { readBotFolders, saveFolders, toggleBotFolder } from './bot-folder-storage'
-import { listBotFolders, readFolderLayout, serializeFolderLayout } from './bot-sidebar-folders'
+import {
+  listBotFolders,
+  readFolderLayout,
+  rootOrder,
+  serializeFolderLayout
+} from './bot-sidebar-folders'
 
 afterEach(() => {
   vi.unstubAllGlobals()
@@ -81,6 +86,71 @@ it('keeps the tree, manual slots and direct members after an older client saves 
       Reflect.deleteProperty(navigator, 'locks')
     }
   }
+})
+
+it('keeps root slots when a flat client moves a trailing child ahead of the first root', () => {
+  const layout = readFolderLayout(
+    JSON.stringify({
+      folders: [
+        { id: 'a', name: 'A', keys: [] },
+        { id: 'b', name: 'B', keys: ['folder:c'] },
+        { id: 'c', name: 'C', keys: ['local/bot'] }
+      ],
+      loose: ['local/loose', 'folder:b']
+    })
+  )
+  const {
+    folders: [a, b, c]
+  } = JSON.parse(serializeFolderLayout(layout))
+  // A flat reorder refills both trailing folder slots from the new folder list.
+  const restored = readFolderLayout(
+    JSON.stringify({
+      folders: [c, a, b],
+      loose: ['local/loose', 'folder:a', 'folder:b']
+    })
+  )
+  expect(rootOrder(restored)).toEqual(['folder:a', 'local/loose', 'folder:b'])
+})
+
+it('applies both clicks on the same rendered folder while its first save waits', async () => {
+  const lock = Promise.withResolvers<void>()
+  let queue = lock.promise
+  let mirrored: boolean | undefined
+  vi.stubGlobal('api', {
+    ui: {
+      set: async ({ botSidebarFolders }: { botSidebarFolders: BotFolderMirror }) => {
+        mirrored = botSidebarFolders.folders[0]?.folded
+      }
+    }
+  })
+  vi.stubGlobal('navigator', {
+    locks: {
+      request: (_: string, run: () => boolean) => {
+        const saved = queue.then(run)
+        queue = saved.then(() => {})
+        return saved
+      }
+    }
+  })
+  localStorage.setItem(
+    BOT_FOLDER_KEY,
+    JSON.stringify({
+      folders: [{ id: 'double', name: 'Double', keys: [], folded: false }]
+    })
+  )
+  const row = readBotFolders()[0]!
+  toggleBotFolder(row)
+  const first = mirrored
+  toggleBotFolder(row)
+  const second = mirrored
+  lock.resolve()
+  await queue
+  expect([first, second, readBotFolders()[0]?.folded, mirrored]).toEqual([
+    true,
+    false,
+    false,
+    false
+  ])
 })
 
 it('tells main the saved fold again when a new one could not be saved', async () => {

@@ -1,12 +1,15 @@
 import { committedTransaction, indexedDbConnection } from '@/app-shell/storage/indexeddb-connection'
 import { isWebClientLocation } from '@/app-shell/platform/web-client-location'
 import { botFolderFoldKey, botFolderMirrorOf } from '#shared/bots/folders/bot-folder-mirror'
-import { useEffect, useSyncExternalStore } from 'react'
+import { useEffect, useMemo, useSyncExternalStore } from 'react'
 import { toast } from 'sonner'
 import { translate } from '@/i18n/i18n'
 import { appStoreActions } from '@/store/actions'
 import { useAppStore } from '@/store'
-import { isSecondaryAppWindow } from '@/lib/workspace/ownership/window-ownership-client'
+import {
+  isMainWindow,
+  isSecondaryAppWindow
+} from '@/lib/workspace/ownership/window-ownership-client'
 import { botFolderKey } from '#shared/bots/folders/bot-folder-tree'
 import {
   botFolderPath,
@@ -52,13 +55,61 @@ function read(): Snapshot {
   }
 }
 
-let requested: string | undefined
-async function mirrorFolders(layout: FolderLayout): Promise<void> {
-  const set = window.api?.ui?.set
-  if (!set) {
+let pendingToggles = new Map<string, number>()
+const readPendingToggles = () => pendingToggles
+
+function countToggle(id: string, delta: 1 | -1): void {
+  const count = (pendingToggles.get(id) ?? 0) + delta
+  pendingToggles = new Map(pendingToggles)
+  if (count) {
+    pendingToggles.set(id, count)
+  } else {
+    pendingToggles.delete(id)
+  }
+}
+
+type InheritedFolds = (folders: readonly BotFolder[]) => ReadonlyMap<string, boolean>
+let inheritedFolds: InheritedFolds | undefined
+
+function withPendingFolds(
+  layout: FolderLayout,
+  toggles: ReadonlyMap<string, number>,
+  inherited?: ReadonlyMap<string, boolean>
+): FolderLayout {
+  if (!toggles.size && !inherited?.size) {
+    return layout
+  }
+  return {
+    ...layout,
+    folders: layout.folders.map((folder) => {
+      const clicks = toggles.get(folder.id)
+      const folded = clicks
+        ? folder.folded !== (clicks % 2 === 1)
+        : (inherited?.get(folder.id) ?? folder.folded)
+      return folded === folder.folded ? folder : { ...folder, folded }
+    })
+  }
+}
+
+// A move out of main can happen while a reveal still keeps its local path open.
+export function mirrorArrivingBotFolds(readFolds: InheritedFolds | undefined): void {
+  if (!readFolds && !inheritedFolds) {
     return
   }
-  const botSidebarFolders = botFolderMirrorOf(layout)
+  inheritedFolds = readFolds
+  void mirrorFolders()
+}
+
+let requested: string | undefined
+async function mirrorFolders(snapshot = read()): Promise<void> {
+  const set = window.api?.ui?.set
+  if (!set || snapshot === unavailable || !isMainWindow() || isWebClientLocation()) {
+    return
+  }
+  const { layout } = snapshot
+  const botSidebarFolders = botFolderMirrorOf(
+    withPendingFolds(layout, pendingToggles, inheritedFolds?.(layout.folders))
+  )
   const signature = JSON.stringify(botSidebarFolders)
   if (signature === requested) {
     return
@@ -79,6 +130,11 @@ export function useBotFolders(enabled: boolean): FolderLayout {
     enabled ? read : readEmpty,
     readEmpty
   )
+  const toggles = useSyncExternalStore(
+    enabled ? subscribeBotFolders : subscribeToNothing,
+    readPendingToggles,
+    readPendingToggles
+  )
   useEffect(() => {
     if (!enabled || snapshot === unavailable || snapshot !== read()) {
       return
@@ -92,11 +148,9 @@ export function useBotFolders(enabled: boolean): FolderLayout {
         return true
       })
     }
-    if (!isWebClientLocation()) {
-      void mirrorFolders(snapshot.layout)
-    }
+    void mirrorFolders(snapshot)
   }, [enabled, snapshot])
-  return snapshot.layout
+  return useMemo(() => withPendingFolds(snapshot.layout, toggles), [snapshot.layout, toggles])
 }
 
 let lockDatabase: ReturnType<typeof indexedDbConnection> | undefined
@@ -200,7 +254,7 @@ function advanceBotFolderFoldRevision(id: string): void {
 }
 
 /** Main's fold is part of the shared layout; every other window folds for itself. */
-export function toggleBotFolder({ id, folded }: BotFolder): void {
+export function toggleBotFolder({ id }: BotFolder): void {
   if (isSecondaryAppWindow()) {
     appStoreActions.toggleCollapsedGroup(botFolderFoldKey(id))
     return
@@ -210,16 +264,28 @@ export function toggleBotFolder({ id, folded }: BotFolder): void {
       ? {
           ...layout,
           folders: layout.folders.map((folder) =>
-            folder.id === id ? { ...folder, folded: !folded } : folder
+            folder.id === id ? { ...folder, folded: !folder.folded } : folder
           )
         }
       : layout
   // Saving waits for a lock; a move started right after this click must already find the fold.
-  const mirror = (layout: FolderLayout) => !isWebClientLocation() && void mirrorFolders(layout)
-  mirror(edit(read().layout))
-  void saveFolders(edit, { onWrite: () => advanceBotFolderFoldRevision(id) }).then(
-    (saved) => saved || mirror(read().layout)
-  )
+  countToggle(id, 1)
+  void mirrorFolders()
+  notifyBotFolders()
+  let written = false
+  void saveFolders(edit, {
+    onWrite: () => {
+      written = true
+      countToggle(id, -1)
+      advanceBotFolderFoldRevision(id)
+    }
+  }).then(() => {
+    if (!written) {
+      countToggle(id, -1)
+      notifyBotFolders()
+    }
+    void mirrorFolders()
+  })
 }
 
 function displayedFolderPath(folders: readonly BotFolder[], entryId: string): BotFolder[] {
@@ -265,6 +331,9 @@ export function startBotFolderReveal(
     if (found) {
       for (const { id } of displayedFolderPath(readBotFolders(), entryId)) {
         advanceBotFolderFoldRevision(id)
+      }
+      if (inheritedFolds) {
+        void mirrorFolders()
       }
     }
     resolve()

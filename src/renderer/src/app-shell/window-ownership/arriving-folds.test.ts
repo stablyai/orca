@@ -4,6 +4,7 @@ import { BOT_FOLDER_KEY } from '@/components/bots/folders/bot-folder-preference'
 import {
   readBotFolders,
   saveFolders,
+  startBotFolderReveal,
   toggleBotFolder
 } from '@/components/bots/folders/bot-folder-storage'
 import { moveToFolder } from '@/components/bots/folders/bot-sidebar-folders'
@@ -413,6 +414,52 @@ it.each(['found', 'cancelled'] as const)(
     )
   }
 )
+
+it('passes a deferred fold through main when the workspace moves on before reveal cancellation', () => {
+  const { arrival } = returnCrew()
+  const writes = queueFolderWrites()
+  let outgoing: string[] = []
+  window.api.ui.set = async ({ botSidebarFolders }) => {
+    if (botSidebarFolders) {
+      outgoing = botSidebarFolders.folders.flatMap(({ id, folded }) =>
+        folded ? [`bot-folder:${id}`] : []
+      )
+    }
+  }
+  const finish = startBotFolderReveal('local/crew', () => true)
+  applyOwnershipSnapshot(arrival)
+  writes.shift()!()
+  expect(foldedBotFolders()).toEqual([])
+  const onward = {
+    claims: [{ windowKey: 'win-3', claims: [claimOf(HOME)] }],
+    ownerByWorkspace: { [HOME]: 'win-3' },
+    ...from('main', outgoing)
+  }
+  applyOwnershipSnapshot(onward)
+  finish(false)
+  show('win-3', owned([]), [])
+  applyOwnershipSnapshot(onward)
+  expect(folds()).toEqual(['bot-folder:api', 'bot-folder:backend', 'bot-folder:team'])
+  expect(foldedBotFolders()).toEqual([])
+})
+
+it('does not combine a deferred fold with a second stay by one member of the original move', async () => {
+  const { layout, arrival } = returnCrew()
+  const second = 'local|folder:resident-home'
+  layout.folders[0]!.keys.push('local/resident')
+  localStorage.setItem(BOT_FOLDER_KEY, JSON.stringify(layout))
+  show('main', owned([HOME, second]), [])
+  const writes = queueFolderWrites()
+  const finish = startBotFolderReveal('local/crew', () => true)
+  applyOwnershipSnapshot(arrival)
+  writes.shift()!()
+  applyOwnershipSnapshot(owned([second]))
+  applyOwnershipSnapshot({ ...owned([]), ...from('win-2', []) })
+  finish(false)
+  await vi.waitFor(() => expect(writes).toHaveLength(1))
+  writes.shift()!()
+  expect(foldedBotFolders()).toEqual(['backend', 'api'])
+})
 
 it.each(['lock', 'write', 'success'] as const)(
   'retries an inherited fold with an interleaved explicit toggle: %s',

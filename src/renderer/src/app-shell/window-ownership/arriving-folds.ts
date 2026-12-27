@@ -8,6 +8,7 @@ import {
   setWindowOwnershipSnapshot
 } from '@/lib/workspace/ownership/window-ownership-client'
 import {
+  mirrorArrivingBotFolds,
   pendingBotFolderReveal,
   readBotFolderFoldRevision,
   readBotFolders,
@@ -76,7 +77,12 @@ function heldByBotFolder(folders: readonly BotFolder[]): Map<string, string[]> {
   return held
 }
 
-type ArrivingBotFold = { foldedBefore: boolean; folded?: boolean; revision: number }
+type ArrivingBotFold = {
+  foldedBefore: boolean
+  folded?: boolean
+  together?: ReadonlySet<string>
+  revision: number
+}
 type ArrivingBotFolds = ReadonlyMap<string, ArrivingBotFold>
 const pendingBotFolds = new Map<string, ArrivingBotFolds>()
 const waitingForReveal = new WeakSet<Promise<void>>()
@@ -104,22 +110,61 @@ function rememberBotFoldArrivals(
     if (!workspaces) {
       continue
     }
-    const takesFold = workspaces.every((workspace) => arrivals.has(workspace))
+    const together = workspaces.every((workspace) => arrivals.has(workspace))
+      ? new Set(workspaces)
+      : undefined
     const revision = readBotFolderFoldRevision(id)
     for (const workspace of workspaces) {
       const arrival = arrivals.get(workspace)
       if (arrival) {
         arrival.folders.set(id, {
           foldedBefore,
-          folded: takesFold ? arrival.collapsed.has(key) : undefined,
+          folded: together ? arrival.collapsed.has(key) : undefined,
+          together,
           revision
         })
       }
     }
   }
   for (const [workspace, arrival] of arrivals) {
-    pendingBotFolds.set(workspace, arrival.folders)
+    if (arrival.folders.size) {
+      pendingBotFolds.set(workspace, arrival.folders)
+    }
   }
+}
+
+function inheritedBotFolds(folders: readonly BotFolder[]): Map<string, boolean> {
+  const held = heldByBotFolder(folders)
+  const inherited = new Map<string, boolean>()
+  for (const { id, folded } of folders) {
+    const workspaces = held.get(botFolderFoldKey(id))
+    if (!workspaces) {
+      continue
+    }
+    const choices = workspaces.map((workspace) => pendingBotFolds.get(workspace)?.get(id))
+    const together = choices.find((choice) => choice?.together)?.together
+    const revision = readBotFolderFoldRevision(id)
+    // A new member can join a pending move, but a returning member has a new ownership interval.
+    if (
+      together &&
+      choices.every(
+        (choice, i) =>
+          choice?.foldedBefore === folded &&
+          choice.revision === revision &&
+          (choice.together ? choice.together === together : !together.has(workspaces[i]!))
+      )
+    ) {
+      inherited.set(
+        id,
+        choices.some((choice) => choice?.folded)
+      )
+    }
+  }
+  return inherited
+}
+
+function syncBotFoldMirror(): void {
+  mirrorArrivingBotFolds(pendingBotFolds.size ? inheritedBotFolds : undefined)
 }
 
 function savePendingBotFolds(): void {
@@ -135,27 +180,11 @@ function savePendingBotFolds(): void {
   let changed = false
   const waiting = new Set<string>()
   void saveFolders((layout) => {
-    const arrivals = new Map(pendingBotFolds)
-    handled = arrivals
-    const held = heldByBotFolder(layout.folders)
+    handled = new Map(pendingBotFolds)
+    const inherited = inheritedBotFolds(layout.folders)
     const folders = layout.folders.map((folder) => {
-      const choices = held
-        .get(botFolderFoldKey(folder.id))
-        ?.map((workspace) => arrivals.get(workspace)?.get(folder.id))
-      const revision = readBotFolderFoldRevision(folder.id)
-      if (
-        !choices?.every(
-          (choice) => choice?.foldedBefore === folder.folded && choice.revision === revision
-        )
-      ) {
-        return folder
-      }
-      const inherited = choices.flatMap((choice) => choice?.folded ?? [])
-      if (!inherited.length) {
-        return folder
-      }
-      const folded = inherited.includes(true)
-      if (folded === folder.folded) {
+      const folded = inherited.get(folder.id)
+      if (folded === undefined || folded === folder.folded) {
         return folder
       }
       const reveal = folded ? pendingBotFolderReveal(folder.id) : undefined
@@ -185,6 +214,7 @@ function savePendingBotFolds(): void {
       }
     }
     savingBotFolds = false
+    syncBotFoldMirror()
     if (botFoldSaveRequested) {
       botFoldSaveRequested = false
       savePendingBotFolds()
@@ -256,6 +286,7 @@ export function applyOwnershipSnapshot(next: WindowOwnershipSnapshot): void {
     }
     savePendingBotFolds()
   }
+  syncBotFoldMirror()
   if (leftFrom.size === 0) {
     return
   }
