@@ -31,7 +31,7 @@ import { botSessionCliCommand } from '../chats/bot-session-cli-command'
 import { botGroupRoomTitle } from './bot-group-member-chat-names'
 import { sendGroupTurnInMode } from './bot-group-follow-up-delivery'
 import { deliverRemoteAsks } from './bot-group-remote'
-import { collectRemoteAnswers, presentPageAnswers } from './bot-group-remote-answers'
+import { placeRemoteAnswers, presentPageAnswers } from './bot-group-remote-answers'
 import { remoteAsksFor } from './bot-group-remote-question'
 import { presentBotGroupPageMessage } from './bot-group-turn-rows'
 
@@ -292,10 +292,13 @@ export function readBotGroup(
   threadId?: string
 ) {
   const group = groups.store.room(groupId, threadId)
-  const messages = collectRemoteAnswers(
-    groups,
-    groups.store.roomMessages(groupId, threadId, 40, beforeSequence)
-  )
+  const read = () => groups.store.roomMessages(groupId, threadId, 40, beforeSequence)
+  const stored = read()
+  const { outdated } = placeRemoteAnswers(groups, stored)
+  const messages = outdated ? read() : stored
+  if (outdated) {
+    groups.changed(groupId)
+  }
   settleDeadGroupMailTurns(groups, messages)
   const page = presentPageAnswers(messages).map(presentBotGroupPageMessage)
   let start = page.length
