@@ -1,3 +1,4 @@
+import { readExecutableNames } from './host-process-index'
 import { collectSubtree, type ProcIndex, type ProcRow } from './process-index'
 import type { PtyRegistration } from './pty-registry'
 
@@ -18,6 +19,23 @@ export function claimProcessTree(
     rows.push(row)
   }
   return rows
+}
+
+/**
+ * On Linux a chat CLI's parent is Orca's reaper, which adopts jobs the CLI's commands leave behind,
+ * so the chat's tree starts there.
+ */
+export async function rootAgentTreesAtReapers<Root extends { pid: number }>(
+  index: ProcIndex,
+  roots: readonly Root[]
+): Promise<Root[]> {
+  const parentOf = (pid: number): ProcRow | undefined =>
+    index.byPid.get(index.byPid.get(pid)?.ppid ?? 0)
+  await readExecutableNames(roots.flatMap((root) => parentOf(root.pid) ?? []))
+  return roots.map((root) => {
+    const parent = parentOf(root.pid)
+    return parent?.name === 'orca-provider-exec' ? { ...root, pid: parent.pid } : root
+  })
 }
 
 /** Each local PTY's live process subtree; overlapping trees are attributed once, in registration order. */
