@@ -23,9 +23,13 @@ export function persistPortForwards(targetId: string, dropped?: ForwardMapping):
   })
 }
 
-/** Whether every saved forward has a live runtime entry. */
+/** Whether every saved forward has a runtime entry that still serves; a master takes its forwards along when it exits. */
 export function savedPortForwardsAllLive(targetId: string): boolean {
-  const live = new Set(portForwardManager!.listForwards(targetId).map(forwardKey))
+  const conn = connectionManager!.getConnection(targetId)
+  const serving = portForwardManager!
+    .listForwards(targetId)
+    .filter(({ id }) => conn !== undefined && portForwardManager!.isForwardServing(id, conn))
+  const live = new Set(serving.map(forwardKey))
   const saved = getSshTargetRegistryStore()!.getTarget(targetId)?.portForwards ?? []
   return saved.every((forward) => live.has(forwardKey(forward)))
 }

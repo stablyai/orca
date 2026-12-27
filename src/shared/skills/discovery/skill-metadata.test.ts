@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { summarizeSkillMarkdown } from './skill-metadata'
+import { declaredSkillMetadata, summarizeSkillMarkdown } from './skill-metadata'
 
 function skillDescription(quotedDescription: string): string | null {
   return summarizeSkillMarkdown(
@@ -34,5 +34,50 @@ describe('skill frontmatter', () => {
         description: 'Show a chart inline as an HTML page. Use when a visual helps.'
       })
     }
+  })
+
+  it('rejects a mismatched quoted key', () => {
+    expect(
+      declaredSkillMetadata(
+        ['---', `"name': misquoted`, 'description: Build docs', '---'].join('\n')
+      )
+    ).toBeNull()
+    expect(
+      summarizeSkillMarkdown(
+        ['---', `"name': misquoted`, 'description: Build docs', '---'].join('\n')
+      )
+    ).toEqual({ name: null, description: 'Build docs' })
+  })
+
+  it('does not read an indented nested mapping with a quoted key as a top-level description', () => {
+    expect(
+      declaredSkillMetadata(
+        ['---', 'name: nested-mapping', 'description:', '  "detail": text', '---'].join('\n')
+      )
+    ).toBeNull()
+  })
+
+  it('keeps an https URL in a description intact', () => {
+    expect(
+      declaredSkillMetadata(
+        ['---', 'name: url-inline', 'description: Read https://example.com/docs first', '---'].join(
+          '\n'
+        )
+      )
+    ).toEqual({ name: 'url-inline', description: 'Read https://example.com/docs first' })
+    expect(
+      declaredSkillMetadata(
+        [
+          '---',
+          'name: url-next-line',
+          'description:',
+          '  See https://example.com/docs for details',
+          '---'
+        ].join('\n')
+      )
+    ).toEqual({
+      name: 'url-next-line',
+      description: 'See https://example.com/docs for details'
+    })
   })
 })

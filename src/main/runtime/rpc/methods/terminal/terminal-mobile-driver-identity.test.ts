@@ -15,7 +15,7 @@ describe('mobile terminal driver identity boundary', () => {
       kill: () => true,
       getForegroundProcess: async () => 'bash'
     })
-    runtime.registerPty('pty-1', 'wt-1')
+    runtime.parts.registry.registerPty('pty-1', 'wt-1')
     const { records } = runtime.parts
     const handle = records.issuePtyHandle(records.ptysById.get('pty-1')!)
     const dispatcher = new RpcDispatcher({
@@ -58,7 +58,7 @@ describe('mobile terminal driver identity boundary', () => {
       expect(runtime.getDriver('pty-1')).toEqual({ kind: 'idle' })
     } finally {
       unsubscribe()
-      await runtime.onPtyExit('pty-1', 0)
+      await runtime.parts.exits.onPtyExit('pty-1', 0)
     }
   })
 
@@ -74,7 +74,7 @@ describe('mobile terminal driver identity boundary', () => {
       })
       expect(phone.runtime.getDriver('pty-1')).toEqual({ kind: 'idle' })
     } finally {
-      await phone.runtime.onPtyExit('pty-1', 0)
+      await phone.runtime.parts.exits.onPtyExit('pty-1', 0)
     }
   })
 
@@ -99,7 +99,7 @@ describe('mobile terminal driver identity boundary', () => {
         result: { send: { accepted: false } }
       })
     } finally {
-      await phone.runtime.onPtyExit('pty-1', 0)
+      await phone.runtime.parts.exits.onPtyExit('pty-1', 0)
     }
   })
 })
@@ -126,7 +126,7 @@ async function viewingPhone(disconnectsAfter: (data: string) => boolean = () => 
     kill: () => true,
     getForegroundProcess: async () => 'bash'
   })
-  runtime.registerPty('pty-1', 'wt-1')
+  runtime.parts.registry.registerPty('pty-1', 'wt-1')
   const { records } = runtime.parts
   const terminal = records.issuePtyHandle(records.ptysById.get('pty-1')!)
   const dispatcher = new RpcDispatcher({

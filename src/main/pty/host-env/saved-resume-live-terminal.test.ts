@@ -73,10 +73,13 @@ async function verdicts(other: OtherPane, rowPaneKey = OTHER, hooks?: AgentHookS
       null
     )
     expect(decision?.verdict).toBe('admitted')
-    runtime.rememberSavedTerminalLaunchResult('pty-other', savedResumeResult(decision))
+    runtime.parts.launches.rememberSavedTerminalLaunchResult(
+      'pty-other',
+      savedResumeResult(decision)
+    )
   }
   if (other.movedFrom) {
-    runtime.rememberSavedTerminalLaunchResult('pty-other', {
+    runtime.parts.launches.rememberSavedTerminalLaunchResult('pty-other', {
       savedResumeDecision: {
         agent: 'claude',
         providerSession: { key: 'session_id', id: other.movedFrom },

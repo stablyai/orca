@@ -5,18 +5,18 @@ import {
 import { runWithGitReadCacheInvalidation } from '../../source-control/git-read-cache-invalidation'
 import { lstat, readFile, realpath } from 'node:fs/promises'
 import { dirname, join } from 'node:path'
-import { waitForPromiseWithSignal } from '../../../../shared/concurrency/abort-signal-reason'
-import { runKeyedSerializedOperation } from '../../../../shared/concurrency/keyed-serialized-operations'
-import { parseGitdirMarkerPayload } from '../../../../shared/git/metadata/gitdir-marker-payload'
+import { waitForPromiseWithSignal } from '#shared/concurrency/abort-signal-reason'
+import { runKeyedSerializedOperation } from '#shared/concurrency/keyed-serialized-operations'
+import { parseGitdirMarkerPayload } from '#shared/git/metadata/gitdir-marker-payload'
 import { canonicalWorktreePath } from '../catalog/worktree-path-comparison'
 import {
   resolveGitMetadataPath,
   resolveWorktreeHostPath
-} from '../../../../shared/git/metadata/git-metadata-path'
-import { findLinkedWorktreeGitDirectory } from '../../../../shared/git/worktrees/git-worktree-admin'
+} from '#shared/git/metadata/git-metadata-path'
+import { findLinkedWorktreeGitDirectory } from '#shared/git/worktrees/git-worktree-admin'
 import { toHostFilesystemPath } from '../../../filesystem/host-tree-removal'
 import { gitExecFileAsync } from '../../command-runner/git-exec-file'
-import { getGitCurrentBranchName } from '../../../../shared/git/refs/git-current-branch'
+import { getGitCurrentBranchName } from '#shared/git/refs/git-current-branch'
 import {
   resolveWorktreeAddTimeoutMs,
   WORKTREE_REMOVAL_REGISTRATION_TIMEOUT_MS,
