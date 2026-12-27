@@ -1,6 +1,7 @@
 import { resolveBrowserWorkspaceOwner } from '@/lib/browser/workspace/browser-workspace-source-resolution'
 import { getResolvedExecutionHostIdForWorktree } from '@/lib/workspace/ownership/resolved-worktree-execution-host'
 import { useAppStore } from '@/store/index'
+import { subscribeAppStoreKeys } from '@/store/use-app-store-keys'
 import { dispatchWorkspaceTabCommand } from '@/lib/workspace/tabs/workspace-tab-commands'
 import { replayAppKeyDown } from '@/lib/keyboard/app-keyboard-router'
 import { activateTabNumberShortcut } from '@/lib/keyboard/tab-number-shortcuts'
@@ -23,17 +24,17 @@ function isCurrentWorkspaceSource(browserPageId: string, worktreeId: string): bo
   ) {
     return false
   }
-  // Main only knows the worktree ID. Do not let a later selection break a tie between hosts.
-  const { worktreesByRepo, repos, folderWorkspaces, projectGroups } = state
-  const owner = getResolvedExecutionHostIdForWorktree(
-    { worktreesByRepo, repos, folderWorkspaces, projectGroups },
-    worktreeId
-  )
-  return owner !== null && (state.activeWorkspaceExecutionHostId ?? owner) === owner
+  return getResolvedExecutionHostIdForWorktree(state, worktreeId) !== null
 }
 
 export function registerTabLifecycleIpcBridge(unsubs: (() => void)[]): void {
+  // Main knows the page and worktree but not its host. Only trust the selected copy if
+  // selection has been stable since dispatch. A same-millisecond switch is ambiguous.
+  let selectionChangedAt = 0
   unsubs.push(
+    subscribeAppStoreKeys(['activeWorktreeId', 'activeWorkspaceExecutionHostId'], () => {
+      selectionChangedAt = Date.now()
+    }),
     // Why: main hands back keys it took (a focused page's tab chords, chords a plugin claims) to run
     // through the same app shortcut owners a key pressed in Orca's own UI reaches.
     window.api.ui.onBrowserPageTabShortcut((input) => {
@@ -41,9 +42,11 @@ export function registerTabLifecycleIpcBridge(unsubs: (() => void)[]): void {
         return
       }
       const source = input.workspaceSource
-      if (source && !isCurrentWorkspaceSource(source.browserPageId, source.worktreeId)) {
-        return
-      }
+      // Unscoped or stale replays can still belong to a tab or plugin on the same chord.
+      const workspaceReplayBlocked =
+        !source ||
+        source.sentAt <= selectionChangedAt ||
+        !isCurrentWorkspaceSource(source.browserPageId, source.worktreeId)
       replayAppKeyDown(
         Object.assign(
           new KeyboardEvent('keydown', {
@@ -56,7 +59,7 @@ export function registerTabLifecycleIpcBridge(unsubs: (() => void)[]): void {
             cancelable: true
           }),
           // Why: keybinding matching reads this field, so a double-tap binding matches the replay too.
-          { doubleTapModifier: input.doubleTapModifier }
+          { doubleTapModifier: input.doubleTapModifier, workspaceReplayBlocked }
         )
       )
     })

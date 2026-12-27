@@ -106,7 +106,6 @@ function workspaceDeselectSource({ ctx, input, page, keybindings, action }: Gues
     !page ||
     action !== null ||
     keybindings?.['workspace.deselect'] === undefined ||
-    mayBeAltGraph(input) ||
     textInputOwnsComposition(input) ||
     shortcutProducesText(input, process.platform) ||
     !keybindingMatchesAction('workspace.deselect', input, process.platform, keybindings) ||
@@ -116,7 +115,7 @@ function workspaceDeselectSource({ ctx, input, page, keybindings, action }: Gues
   }
   const worktreeId = ctx.resolveWorktreeId?.(ctx.browserTabId)
   return worktreeId && worktreeId !== FLOATING_TERMINAL_WORKTREE_ID
-    ? { browserPageId: ctx.browserTabId, worktreeId }
+    ? { browserPageId: ctx.browserTabId, worktreeId, sentAt: Date.now() }
     : undefined
 }
 

@@ -12,6 +12,7 @@ export type ShortcutDispatchInput = {
   ctrlKey?: boolean
   shiftKey?: boolean
   doubleTapModifier?: PhysicalModifierToken
+  workspaceReplayBlocked?: boolean
   target: EventTarget | null
   defaultPrevented: boolean
   preventDefault: () => void

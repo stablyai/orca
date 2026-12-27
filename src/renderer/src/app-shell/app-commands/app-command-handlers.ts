@@ -242,6 +242,7 @@ export function createAppCommandHandlers(
       'workspace.deselect',
       () => {
         if (
+          input?.workspaceReplayBlocked ||
           floatingWorkspaceFocused ||
           !canDeselectWorkspace(useAppStore.getState()) ||
           hasVisibleOverlay({ ignoreDismissed: true })

@@ -284,7 +284,12 @@ export function useGlobalKeybindings(args: {
 
     const onSecondaryWindowKeyDown = (e: KeyboardEvent): void =>
       routeSecondaryWindowShortcut?.(e, doubleTapReader.readKeyDown(e), shortcutStateRef.current)
-    const onKeyDown = (e: KeyboardEvent & { doubleTapModifier?: PhysicalModifierToken }): void => {
+    const onKeyDown = (
+      e: KeyboardEvent & {
+        doubleTapModifier?: PhysicalModifierToken
+        workspaceReplayBlocked?: boolean
+      }
+    ): void => {
       const detected = doubleTapReader.readKeyDown(e)
       if (e.repeat) {
         return
@@ -295,6 +300,7 @@ export function useGlobalKeybindings(args: {
           isComposing: e.isComposing,
           altGraph: e.getModifierState('AltGraph'),
           doubleTapModifier: detected?.modifier ?? e.doubleTapModifier,
+          workspaceReplayBlocked: e.workspaceReplayBlocked,
           target: e.target,
           defaultPrevented: e.defaultPrevented,
           preventDefault: () => e.preventDefault()
