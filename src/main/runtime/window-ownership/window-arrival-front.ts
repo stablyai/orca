@@ -3,9 +3,9 @@ import {
   workspaceIdentityOf,
   type WindowClaim,
   type WindowWorkspaceRef
-} from '../../../shared/window-ownership/window-claims'
-import type { ClaimCause } from '../../../shared/window-ownership/window-ownership-contracts'
-import type { WorkspaceOwnerDiff } from '../../../shared/window-ownership/window-owner-resolution'
+} from '#shared/window-ownership/window-claims'
+import type { ClaimCause } from '#shared/window-ownership/window-ownership-contracts'
+import type { WorkspaceOwnerDiff } from '#shared/window-ownership/window-owner-resolution'
 import type { WindowOwnershipPorts } from './window-ownership-ports'
 import type { WindowOwnershipState } from './window-ownership-state'
 

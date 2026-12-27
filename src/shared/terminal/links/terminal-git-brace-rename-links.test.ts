@@ -32,3 +32,19 @@ it('pairs the rename braces when the names hold braces or arrows of their own', 
   expect(newPath('src/{v1}/a.ts => other/b}/c.ts')).toEqual([])
   expect(newPath('src/{c.ts => a => b.ts}')).toEqual([])
 })
+
+it('reads the path on git lines that name one file from the repo root', () => {
+  expect(renamed(' package.json               | 3 ++-')).toEqual([['package.json', 1, 13]])
+  expect(renamed(' docs/release plan.md | 12 ++++')).toEqual([['docs/release plan.md', 1, 21]])
+  expect(renamed('12      3       packages/web/app.ts')).toEqual([['packages/web/app.ts', 16, 35]])
+  expect(renamed(' create mode 100644 packages/web/cart.ts')).toEqual([
+    ['packages/web/cart.ts', 20, 40]
+  ])
+  expect(renamed(' mode change 100644 => 100755 bin/run')).toEqual([['bin/run', 30, 37]])
+  expect(renamed(' .../components/button.ts | 2 +-')).toEqual([])
+  expect(renamed('12\t3\tpackages/web/app.ts')).toEqual([['packages/web/app.ts', 5, 24]])
+  // `cksum`, `sum` and `wc -lc` rows name a file in the cwd.
+  expect(renamed('3915528286 1234 package.json')).toEqual([])
+  expect(renamed('12345 3 package.json')).toEqual([])
+  expect(renamed('123 4567 package.json')).toEqual([])
+})
