@@ -1,13 +1,48 @@
 import {
+  editorFileHoldKey,
+  pathMutationHoldKeys
+} from '@/components/editor/autosave/editor-autosave-holds'
+import {
   notifyEditorExternalFileChange,
+  requestEditorFileSave,
   requestEditorSaveQuiesce
 } from '@/lib/editor/autosave/editor-autosave'
+import { useAppStore } from '@/store'
 import type { RuntimeClientTarget } from '../../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
 
 export type GitPathMutationEditorScope = {
   worktreeId: string
   worktreePath: string
   repoTarget: RuntimeClientTarget | null
+}
+
+/** Stage what the user sees: an unsaved edit must reach disk before git add reads it. */
+export async function saveEditorsBeforeStage(
+  { worktreeId, worktreePath, repoTarget }: GitPathMutationEditorScope,
+  filePaths: readonly string[]
+): Promise<void> {
+  const state = useAppStore.getState()
+  const dirtyFiles = state.openFiles.filter((file) => file.isDirty)
+  if (dirtyFiles.length === 0) {
+    return
+  }
+  const runtimeEnvironmentId = repoTarget?.kind === 'environment' ? repoTarget.environmentId : null
+  // Same view match as autosave holds: every workspace's view of this physical file, not another host's.
+  const keys = new Set(
+    filePaths.flatMap((relativePath) => [
+      ...pathMutationHoldKeys(state, {
+        worktreeId,
+        worktreePath,
+        relativePath,
+        runtimeEnvironmentId
+      })
+    ])
+  )
+  await Promise.all(
+    dirtyFiles
+      .filter((file) => keys.has(editorFileHoldKey(state, file)))
+      .map((file) => requestEditorFileSave({ fileId: file.id }))
+  )
 }
 
 /**
