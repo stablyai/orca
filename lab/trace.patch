@@ -1,5 +1,5 @@
 diff --git i/lab/ui/drive.mjs w/lab/ui/drive.mjs
-index 538ad1fb06c..347d12d012b 100644
+index 538ad1fb06c..97f03787fcb 100644
 --- i/lab/ui/drive.mjs
 +++ w/lab/ui/drive.mjs
 @@ -1,5 +1,5 @@
@@ -17,7 +17,29 @@ index 538ad1fb06c..347d12d012b 100644
      const cpu = () => {
        const pid = hostState('h1').serverPid
        return hx('h1', `awk '{print ($14+$15)*10}' /proc/${pid}/stat`)
-@@ -768,14 +769,23 @@ if (MODE.endsWith('-ab')) {
+@@ -747,7 +748,7 @@ if (MODE.endsWith('-ab')) {
+     for (let i = 0; i < REPEATS; i++) {
+       const id = `f${i}x${Date.now().toString(36)}`
+       const t = Date.now()
+-      await p().evaluate(() => globalThis.__meter.start())
++      await p().evaluate((id) => globalThis.__meter.start(id), id)
+       await ui.type(`seq 1 1000000; echo x > /tmp/${id}; echo done-${id}-$((40+2))`)
+       let froze = false
+       try {
+@@ -757,7 +758,11 @@ if (MODE.endsWith('-ab')) {
+       }
+       const ms = Date.now() - t
+       await sleep(600)
+-      n.meters.push(await p().evaluate(() => globalThis.__meter.stop()))
++      const seen = await p().evaluate(() => globalThis.__meter.stop())
++      n.meters.push(seen)
++      n.slow ??= []
++      if ((seen.prompt < 0 || seen.prompt > 100 || seen.gap > 1000) && n.slow.length < 40)
++        n.slow.push({ at: i, seen, trace: await p().evaluate(() => [performance.now(), globalThis.__tail.slice(-160)]) })
+       const wrong = judge(await ui.screen(), id)
+       if (!froze) n.ms.push(ms)
+       if (froze || wrong) {
+@@ -768,17 +773,28 @@ if (MODE.endsWith('-ab')) {
            finishedOnHost: hx('h1', `test -e /tmp/${id} && echo yes || echo no`),
            tail: (await ui.screen()).trim().split('\n').slice(-4)
          }
@@ -37,26 +59,42 @@ index 538ad1fb06c..347d12d012b 100644
 -        log('BAD', b)
 +        log('BAD', { ...b, trace: b.trace.length })
          fs.writeFileSync(`${OUT}/bad.json`, JSON.stringify(n.bad, null, 1))
++        ;(n.counts ??= []).push(await p().evaluate(() => globalThis.__count))
          await ui.newTerminal()
          must((await meter(p())) === 'measuring', 'no meter')
 +    must((await tailTrace(p())) === 'traced', 'no trace')
        }
      }
      n.serverCpuMs = +cpu() - cpuBefore
++    n.count = await p().evaluate(() => globalThis.__count)
+     must(
+       n.meters.every((m) => m.gap > 0),
+       'a run was not measured'
 diff --git i/lab/ui/inside.mjs w/lab/ui/inside.mjs
-index 91652519a10..ce9fd3909e9 100644
+index 91652519a10..610b5732790 100644
 --- i/lab/ui/inside.mjs
 +++ w/lab/ui/inside.mjs
-@@ -244,6 +244,24 @@ export function inServer(container) {
+@@ -244,11 +244,40 @@ export function inServer(container) {
    )
  }
  
-+const TAILTRACE = `function () {
++const TAILTRACE = `function (stream) {
 +  const s = this, t = s.pane.terminal
++  const n = (globalThis.__count = { gaveUp: 0, pushed: 0, answered: 0, noStream: !stream })
 +  const log = (globalThis.__tail = [])
 +  const end = (d) => String(d).slice(-60)
 +  const add = (...a) => { log.push([Math.round(performance.now()), ...a]); if (log.length > 600) log.splice(0, 300) }
 +  const wrap = (o, k, f, after) => { const was = o?.[k]; if (typeof was !== 'function') { add('no', k); return } o[k] = function (...a) { f?.(...a); const r = was.apply(this, a); after?.(r, ...a); return r } }
++  if (stream) {
++    let info = stream.snapshotInfo
++    Object.defineProperty(stream, 'snapshotInfo', { configurable: true, enumerable: true, get: () => info, set: (v) => {
++      info = v
++      if (!v) return
++      const asked = typeof v.requestId === 'number'
++      n[v.unavailable ? 'gaveUp' : asked ? 'answered' : 'pushed']++
++      add('host image frame', { seq: v.seq, requestId: v.requestId, unavailable: v.unavailable })
++    } })
++  }
 +  const m = (x) => x && { seq: x.seq, raw: x.rawLength, dropped: x.droppedOutput, covered: x.coveredThroughSeq, bg: x.background }
 +  wrap(s, 'replayDataCallback', (d, x) => add('image arrives', x?.snapshotSeq ?? null, d.length, end(d)))
 +  wrap(s, 'applyMainBufferSnapshot', (x) => add('our repaint answered', x.seq ?? null, end(x.data)), (r) => Promise.resolve(r).then((v) => add('our repaint done', v ?? null)))
@@ -72,7 +110,28 @@ index 91652519a10..ce9fd3909e9 100644
  const METER = `function () {
    const s = this, t = s.pane.terminal, rows = t.element.querySelector('.xterm-rows')
    const m = (globalThis.__meter = { on: false })
-@@ -273,7 +291,7 @@ const METER = `function () {
+-  m.start = () => Object.assign(m, { on: true, images: 0, pushed: 0, asked: 0, back: 0, blank: 0, gap: 0, gapFed: 0, last: performance.now(), fed: 0, top: 0, seen: false })
+-  m.stop = () => { m.on = false; const { images, pushed, asked, back, blank, gap, gapFed } = m; return { images, pushed, asked, back, blank, gap: Math.round(gap), gapFed: Math.round(gapFed) } }
++  m.start = (id) => Object.assign(m, { on: true, id, markerAt: 0, promptAt: 0, images: 0, pushed: 0, asked: 0, back: 0, blank: 0, gap: 0, gapFed: 0, last: performance.now(), fed: 0, top: 0, seen: false })
++  m.stop = () => { m.on = false; const { images, pushed, asked, back, blank, gap, gapFed } = m; return { prompt: m.promptAt ? Math.round(m.promptAt - m.markerAt) : -1, images, pushed, asked, back, blank, gap: Math.round(gap), gapFed: Math.round(gapFed) } }
+   const wrap = (o, k, f) => { const was = o[k]; o[k] = function (...a) { if (m.on) f(...a); return was.apply(this, a) } }
+   wrap(t, 'write', (d) => { m.fed++; if (typeof d === 'string' && d.includes('\\x1b[3J')) m.images++ })
+   wrap(s, 'replayDataCallback', () => m.pushed++)
+@@ -260,10 +289,13 @@ const METER = `function () {
+     if (m.seen) { m.gap = Math.max(m.gap, g); if (m.fed > 1) m.gapFed = Math.max(m.gapFed, g) }
+     m.last = now; m.fed = 0
+   }).observe(rows, { childList: true, subtree: true, characterData: true })
++  const now = () => performance.now()
+   const tick = () => {
+     if (m.on) {
+       const lines = rows.innerText.split('\\n').map((l) => l.trim()).filter(Boolean)
+       if (!lines.length) m.blank++
++      const at = lines.lastIndexOf('done-' + m.id + '-42')
++      if (at >= 0) { m.markerAt ||= now(); if (!m.promptAt && lines.length > at + 1 && lines.at(-1).endsWith('$')) m.promptAt = now() }
+       const n = lines.findLast((l) => /^\\d+$/.test(l))
+       if (n && !lines.at(-1).includes('done-')) { m.seen = true; if (+n < m.top) m.back++; m.top = +n }
+     }
+@@ -273,7 +305,7 @@ const METER = `function () {
    return 'measuring'
  }`
  /** Counts painted images and still periods in the visible terminal. */
@@ -81,12 +140,12 @@ index 91652519a10..ce9fd3909e9 100644
    const c = await page.context().newCDPSession(page)
    const send = (m, a) => c.send(m, a)
    try {
-@@ -283,7 +301,7 @@ export async function meter(page) {
+@@ -283,7 +315,7 @@ export async function meter(page) {
      ).result.filter((x) => /^\d+$/.test(x.name))
      const got = await follow(send, list.at(-1).value.objectId)
      if (!got.session) throw new Error('no session to measure')
 -    const r = await call(send, got.session, METER)
-+    const r = await call(send, got.session, code)
++    const r = await call(send, got.session, code, got.stream ? { objectId: got.stream } : { value: null })
      if (r.exceptionDetails) throw new Error(JSON.stringify(r.exceptionDetails).slice(0, 400))
      return r.result.value
    } finally {
