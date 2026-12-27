@@ -18,6 +18,8 @@ export type AgentCatalogEntry = {
   faviconDomain?: string
   /** Homepage/install docs URL, sourced from the README agent badge list. */
   homepageUrl: string
+  /** Direct link to the CLI installation instructions, when available. */
+  cliInstallUrl?: string
 }
 
 export const getAgentCatalog = createLocalizedCatalog(buildAgentCatalogEntries)

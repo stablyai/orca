@@ -1,6 +1,7 @@
 import { useLayoutEffect, useRef, useState } from 'react'
-import { AlertTriangle, RefreshCw } from 'lucide-react'
+import { AlertTriangle, ExternalLink, RefreshCw } from 'lucide-react'
 import type { AgentCatalogEntry } from '@/lib/agent-catalog/agent-catalog'
+import { openAppHttpLinkFromAnchor } from '@/lib/browser/navigation/app-http-link-open'
 import { cn } from '@/lib/class-names'
 import { useTranslate } from '@/i18n/use-translate'
 import { Button } from '../../../ui/button'
@@ -39,9 +40,14 @@ export function AgentDetectionCatalog({
   const availableBody = useRef<HTMLDivElement>(null)
   const [hosts] = useState(() => new Map<TuiAgent, RowHost>())
   const [expandedByAgent, setExpandedByAgent] = useState<Partial<Record<TuiAgent, boolean>>>({})
+  const detectionReady = !detectionPending && !detectionFailed
+  const installedTitle = t('auto.components.settings.AgentsPane.02e0143be5', 'Installed')
+  const undetectedTitle = detectionReady
+    ? t('settings.agents.cliNotDetected', 'CLI not detected')
+    : t('auto.components.settings.agents.search.bb9ad95777', 'Agents')
   const sections = [
-    { agents: detectedAgents, installed: true },
-    { agents: undetectedAgents, installed: false }
+    { agents: detectedAgents, installed: true, title: installedTitle },
+    { agents: undetectedAgents, installed: false, title: undetectedTitle }
   ]
   const rows = sections.flatMap(({ agents, installed }) =>
     agents.map((agent) => ({ agent, row: getRowProps(agent, installed) }))
@@ -74,7 +80,7 @@ export function AgentDetectionCatalog({
   })
   return (
     <>
-      {detectedAgents.length === 0 && !detectionPending && !detectionFailed && (
+      {detectedAgents.length === 0 && detectionReady && (
         <div className="flex items-center justify-between gap-3 rounded-md border border-dashed border-border/50 px-3 py-3 text-sm text-muted-foreground">
           <span>
             {t(
@@ -94,34 +100,47 @@ export function AgentDetectionCatalog({
         tabIndex={-1}
         className="space-y-10 scroll-mt-8 outline-none"
       >
-        {sections.map(({ agents, installed }) => (
+        {sections.map(({ agents, installed, title }) => (
           <SettingsGroup
             key={installed ? 'installed' : 'available'}
             className={agents.length === 0 ? 'hidden' : undefined}
             title={
-              installed ? (
-                <span className="flex flex-wrap items-center gap-2">
-                  {t('auto.components.settings.AgentsPane.02e0143be5', 'Installed')}
-                  <SettingsBadge tone="accent">
-                    {agents.length}{' '}
-                    {t('auto.components.settings.AgentsPane.ed3e110e61', 'detected')}
-                  </SettingsBadge>
-                  {activeServerName ? (
-                    <SettingsBadge tone="muted">
-                      {t('auto.components.settings.AgentsPane.03e1a5081a', 'on {{value0}}', {
-                        value0: activeServerName
-                      })}
-                    </SettingsBadge>
-                  ) : null}
-                </span>
-              ) : (
-                <span className="flex flex-wrap items-center gap-2 text-muted-foreground">
-                  {t('auto.components.settings.AgentsPane.e8da2af684', 'Available to install')}
+              <span
+                className={cn(
+                  'flex flex-wrap items-center gap-2',
+                  !installed && 'text-muted-foreground'
+                )}
+              >
+                {title}
+                <SettingsBadge tone={installed ? 'accent' : 'muted'}>
+                  {installed ? (
+                    <>
+                      {agents.length}{' '}
+                      {t('auto.components.settings.AgentsPane.ed3e110e61', 'detected')}
+                    </>
+                  ) : (
+                    t('sidebar.agentSummary.agentCount', '{{count}} agents', {
+                      count: agents.length,
+                      defaultValue_one: '{{count}} agent'
+                    })
+                  )}
+                </SettingsBadge>
+                {activeServerName ? (
                   <SettingsBadge tone="muted">
-                    {agents.length} {t('auto.components.settings.AgentsPane.024bd95089', 'agents')}
+                    {t('auto.components.settings.AgentsPane.03e1a5081a', 'on {{value0}}', {
+                      value0: activeServerName
+                    })}
                   </SettingsBadge>
-                </span>
-              )
+                ) : null}
+              </span>
+            }
+            description={
+              !installed && detectionReady
+                ? t(
+                    'settings.agents.cliSetupHint',
+                    'Desktop apps may not include the command-line tool (CLI). Install the CLI on this host, then refresh. If it’s already installed, expand the row to enter its full path.'
+                  )
+                : undefined
             }
             action={
               installed ? (
@@ -154,11 +173,7 @@ export function AgentDetectionCatalog({
           >
             <SettingsGroupScrollRows
               rowCount={agents.length}
-              label={
-                installed
-                  ? t('auto.components.settings.AgentsPane.02e0143be5', 'Installed')
-                  : t('auto.components.settings.AgentsPane.e8da2af684', 'Available to install')
-              }
+              label={title}
               rowsRef={installed ? installedBody : availableBody}
             />
           </SettingsGroup>
@@ -170,6 +185,10 @@ export function AgentDetectionCatalog({
             registry={hosts}
             row={{
               ...row,
+              cliSetupGuide:
+                detectionReady && !row.isDetected && agent.cliInstallUrl ? (
+                  <CliSetupGuide label={row.label} url={agent.cliInstallUrl} />
+                ) : undefined,
               expanded: expandedByAgent[agent.id] ?? false,
               onExpandedChange: (expanded) =>
                 setExpandedByAgent((previous) => ({
@@ -209,6 +228,19 @@ export function AgentDetectionCatalog({
         </div>
       )}
     </>
+  )
+}
+
+function CliSetupGuide({ label, url }: { label: string; url: string }): React.JSX.Element {
+  const t = useTranslate()
+  return (
+    <Button asChild variant="ghost-inset" size="xs" className="-my-1.5 min-w-0 shrink">
+      <a href={url} target="_blank" rel="noopener noreferrer" onClick={openAppHttpLinkFromAnchor}>
+        <span className="sr-only">{label} </span>
+        <span className="truncate">{t('settings.agents.cliSetupGuide', 'CLI setup guide')}</span>
+        <ExternalLink className="size-3" />
+      </a>
+    </Button>
   )
 }
 
