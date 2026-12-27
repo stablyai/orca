@@ -232,7 +232,8 @@ export class ManagedWorktreeRemoval {
     const { localWorktreeGitOptions, registeredWorktrees } = await mods.listWorktreesOnRemovalRoute(
       route,
       repo!,
-      this.host.requireStore()
+      this.host.requireStore(),
+      removalTarget.path
     )
     const removedMeta = mods.resolveWorktreeRemovalMetadata(
       store,
@@ -327,7 +328,7 @@ export class ManagedWorktreeRemoval {
     const deleteBranch = options.deleteBranch ?? removedMeta?.preserveBranchOnDelete !== true
     const verifyRefusal = cleanup?.onRefusal(registeredWorktree, async () => {
       const { registeredWorktrees: rows, localWorktreeGitOptions: git } =
-        await mods.listWorktreesOnRemovalRoute(route, repo!, store)
+        await mods.listWorktreesOnRemovalRoute(route, repo!, store, removalTarget.path)
       // A locked worktree stays registered even when its directory has disappeared.
       const root = await mods.readCheckoutRootState(removalTarget.path, git)
       return root.kind === 'directory' ? rows : []
