@@ -1,24 +1,21 @@
 import type { RefObject } from 'react'
 import { useMemo } from 'react'
-import { workspaceOwnerKeys } from '@/lib/workspace/ownership/worktree-runtime-owner-state'
-import { useAppStoreFields } from '@/store/use-app-store-keys'
-import { runtimeEnvironmentIdOrLocalUnlessTwin } from '@/lib/workspace/ownership/worktree-runtime-owner'
 import type { RuntimeFileOperationArgs } from '@/runtime/files/runtime-file-client-types'
 import type { Repo } from '../../../../../../shared/repository/repo-types'
-import { isFolderRepo } from '../../../../../../shared/repository/repo-kind'
 import type { FileExplorerRowProjection } from './file-explorer-row-projection'
 import type { TreeNode } from '@/lib/files/explorer/file-explorer-types'
 import type {
   buildFolderStatusMap,
   buildStatusMap
 } from '../../../../../../shared/git/status/git-path-decoration'
-import { useWorktreeGitStatusMaps } from '@/lib/source-control/paths/use-worktree-git-status-maps'
 import { useFileDeletion } from '../mutations/useFileDeletion'
 import { useFileExplorerDragDrop } from '../mutations/useFileExplorerDragDrop'
 import { useFileExplorerHandlers } from '../mutations/useFileExplorerHandlers'
 import { useFileExplorerImport } from '../mutations/useFileExplorerImport'
 import type { useFileExplorerInlineInput } from '../mutations/useFileExplorerInlineInput'
 import { useFileExplorerNodeCommands } from '../mutations/use-file-explorer-node-commands'
+import { useFileExplorerPaste } from '../mutations/useFileExplorerPaste'
+import { useFileExplorerPaneStoreBindings } from './use-file-explorer-pane-store-bindings'
 import { useFileExplorerRowScrolling } from '../selection/use-file-explorer-row-scrolling'
 import { useFileExplorerLoadMore } from './use-file-explorer-load-more'
 import { useFileExplorerTreeLoadEffects } from './use-file-explorer-tree-load-effects'
@@ -28,7 +25,6 @@ import type { OpenExplorerSearchOptions } from '../selection/file-explorer-searc
 import type { useFileExplorerTree } from './useFileExplorerTree'
 import { runtimeTargetForOwnerEnvironment } from '@/runtime/rpc/targets/runtime-client-target'
 import type { LocalPathOpenOwner } from '@/lib/files/os-open/local-path-open-guard'
-import { appStoreActions } from '@/store/actions'
 
 type UseFileExplorerTreePaneStateParams = {
   scrollRef: RefObject<HTMLDivElement | null>
@@ -69,6 +65,7 @@ type UseFileExplorerTreePaneStateResult = {
   rowScrolling: ReturnType<typeof useFileExplorerRowScrolling>
   handlers: ReturnType<typeof useFileExplorerHandlers>
   nodeCommands: ReturnType<typeof useFileExplorerNodeCommands>
+  paste: ReturnType<typeof useFileExplorerPaste>
   fileDropOwnerRef: (root: HTMLElement | null) => void
 }
 
@@ -121,18 +118,15 @@ export function useFileExplorerTreePaneState({
     selectedPaths
   } = selection
 
-  const ownerRuntimeEnvironmentId = useAppStoreFields(workspaceOwnerKeys, (s) =>
-    runtimeEnvironmentIdOrLocalUnlessTwin(s, activeWorktreeId)
-  )
-  const toggleDir = appStoreActions.toggleDir
-  const openFile = appStoreActions.openFile
-  const makePreviewFilePermanent = appStoreActions.makePreviewFilePermanent
-  const showGitDecorations = !activeRepo || !isFolderRepo(activeRepo)
-  const { statusByRelativePath, folderStatusByRelativePath } = useWorktreeGitStatusMaps(
-    activeWorktreeId,
-    showGitDecorations
-  )
-  const closeFile = appStoreActions.closeFile
+  const {
+    ownerRuntimeEnvironmentId,
+    toggleDir,
+    openFile,
+    makePreviewFilePermanent,
+    statusByRelativePath,
+    folderStatusByRelativePath,
+    closeFile
+  } = useFileExplorerPaneStoreBindings(activeWorktreeId, activeRepo)
 
   const runtimeDownloadContext = useMemo(
     () =>
@@ -227,6 +221,16 @@ export function useFileExplorerTreePaneState({
     operationOwner: rootCache?.operationOwner
   })
 
+  const paste = useFileExplorerPaste({
+    worktreeId: activeWorktreeId,
+    worktreePath: visibleFilesWorktreePath,
+    displayRootPath,
+    selectedNode,
+    refreshDir,
+    setSelectedPath: setSingleSelectedPath,
+    operationOwner: rootCache?.operationOwner
+  })
+
   const rowScrolling = useFileExplorerRowScrolling({
     onRevealOutsideRoot,
     displayRootPath,
@@ -284,6 +288,7 @@ export function useFileExplorerTreePaneState({
     startRename: inlineInputState.startRename,
     requestDelete: deletion.requestDelete,
     requestDeleteAll: deletion.requestDeleteAll,
+    onPasteShortcut: paste.pasteFromClipboard,
     refreshDir,
     handleClick: handlers.handleClick,
     toggleDir,
@@ -304,6 +309,7 @@ export function useFileExplorerTreePaneState({
     rowScrolling,
     handlers,
     nodeCommands,
+    paste,
     fileDropOwnerRef
   }
 }
