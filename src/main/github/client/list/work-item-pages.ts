@@ -87,16 +87,19 @@ export async function listRecentWorkItems(
       githubPRStackExecutionScope(connectionId, localGitOptions)
     )
   } else {
-    prsError = classifyListPrsError(errorMessage(prsSettled.reason))
-    // Preserve a successful issue read; only fail when both sides failed.
-    if (issuesSettled.status === 'rejected') {
+    // Log the issue error before propagating the PR failure to the cross-repo aggregator.
+    if (issuesError) {
       console.warn(
         'listRecentWorkItems: both issue and PR sides failed; issuesError was classified:',
-        issuesError?.type,
-        issuesError?.message
+        issuesError.type,
+        issuesError.message
       )
+    }
+    // Without issue rows, a partial result would look like an empty success.
+    if (issues.length === 0) {
       throw prsSettled.reason
     }
+    prsError = classifyListPrsError(errorMessage(prsSettled.reason))
   }
 
   return {
