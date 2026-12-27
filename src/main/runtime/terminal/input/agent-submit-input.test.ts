@@ -2,6 +2,7 @@ import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, expect, it } from 'vitest'
+import type { AgentStatusIpcPayload } from '#shared/agent-status/contracts/agent-status-ipc-payload'
 import {
   createDatabase,
   createRuntime,
@@ -20,7 +21,11 @@ afterEach(() => {
 })
 
 /** A Claude pane whose own config folder moves submit from Enter to Ctrl+Enter. */
-async function claudePane(state: 'done' | 'blocked') {
+async function claudePane(
+  state: 'done' | 'blocked',
+  ended: Pick<AgentStatusIpcPayload, 'providerSessionOnly' | 'agentEnded'> = {},
+  presence: 'live' | 'exited' = 'live'
+) {
   const configDir = mkdtempSync(join(tmpdir(), 'orca-claude-config-'))
   temporaryDirectories.push(configDir)
   const bindings = { enter: 'chat:newline', 'ctrl+enter': 'chat:submit' }
@@ -31,6 +36,7 @@ async function claudePane(state: 'done' | 'blocked') {
   const { runtime, write } = await createRuntime(createDatabase('orca-submit-input-'), {
     launchAgent: 'claude',
     foregroundProcess: 'claude',
+    checkHookAgentPresence: async () => presence,
     getAgentStatusSnapshotForPane: () => [
       {
         paneKey: PANE_KEY,
@@ -38,6 +44,7 @@ async function claudePane(state: 'done' | 'blocked') {
         connectionId: null,
         prompt: '',
         state,
+        ...ended,
         receivedAt: 1,
         stateStartedAt: 1,
         providerSession: {
@@ -80,4 +87,17 @@ it('answers a dialog with Enter, which the prompt binding does not reach', async
     { inputKind: 'driving' }
   )
   expect(writes()).toEqual(['1', '\r'])
+})
+
+it.each([
+  ['reported its end', { providerSessionOnly: true, agentEnded: true }, 'live'],
+  ['was killed', {}, 'exited']
+] as const)('runs a shell command with Enter after Claude %s', async (_how, ended, presence) => {
+  const { runtime, writes } = await claudePane('done', ended, presence)
+  await runtime.parts.input.sendTerminal(
+    TERMINAL_HANDLE,
+    { text: 'npm test', enter: true },
+    { inputKind: 'driving' }
+  )
+  expect(writes()).toEqual(['npm test', '\r'])
 })

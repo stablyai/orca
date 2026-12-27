@@ -67,7 +67,7 @@ export class StartupPromptsPart implements StartupPrompts {
           records.ptysById.get(ptyId)?.connectionId
             ? agents.readCommandMarkForeground(ptyId, agent)
             : agents.readLaunchedAgentForeground(ptyId, agent),
-        readSubmitInput: (ptyId) => readAgentSubmitInput({ records, agents }, ptyId),
+        readSubmitInput: (ptyId) => readAgentSubmitInput(this.deps, ptyId),
         assertRewrittenAllowed: (text) =>
           records.terminalResumeScopes.assertRewrittenTextAllowed(text)
       },
