@@ -301,6 +301,30 @@ if (MODE.endsWith('-chat')) {
     },
     { fatal: true }
   )
+  const perRow = () =>
+    hx(
+      'h1',
+      `python3 - <<'EOF'
+import glob, os, re, sqlite3
+for f in glob.glob(os.path.expanduser('~/.*/**/agent-session-domain.db'), recursive=True):
+    c = sqlite3.connect(f)
+    c.row_factory = sqlite3.Row
+    for r in c.execute('select * from journal_items order by ordinal'):
+        cols = []
+        for k in r.keys():
+            s = [int(x) for x in re.findall(r'Step (\\d+): checking', str(r[k]))]
+            if s: cols.append('%s %d..%d n=%d different=%d' % (k, min(s), max(s), len(s), len(set(s))))
+        if cols: print(r['ordinal'], r['item_id'][-12:], r['kind'], r['message_role'], 'rev', r['revision'], '|', '; '.join(cols))
+EOF`,
+      { ok: false }
+    )
+  await step('chat: a whole answer with no switch (control)', async (n) => {
+    await say('count-up with no switch')
+    await sleep(75000)
+    n.look = await look()
+    must(n.look.last === 299, `last step ${n.look.last}`)
+    n.rows = perRow()
+  })
   for (const [name, target] of [
     ['to the new server', want],
     ['back to Node', 'node']
@@ -354,14 +378,15 @@ if (MODE.endsWith('-chat')) {
 import glob, os, re, sqlite3
 for f in glob.glob(os.path.expanduser('~/.*/**/agent-session-domain.db'), recursive=True):
     c = sqlite3.connect(f)
-    text = ' '.join(str(r) for r in c.execute('select * from journal_items'))
+    text = ' '.join(str(r) for r in c.execute('select payload_json from journal_items'))
     seen = [int(x) for x in re.findall(r'Step (\\d+): checking', text)]
     want = [i for i in range(1, 300) if i % 25]
     print('steps', len(seen), 'different', len(set(seen)), 'missing', [i for i in want if i not in seen][:10], 'per turn', min(seen.count(i) for i in want), max(seen.count(i) for i in want))
 EOF`,
         { ok: false }
       )
-      const turns = name === 'back to Node' ? 2 : 1
+      n.rows = perRow()
+      const turns = name === 'back to Node' ? 3 : 2
       must(n.journal.includes(`missing [] per turn ${turns} ${turns}`), n.journal)
       n.after = await look()
       n.requests = hx('h1', 'cut -c1-200 ~/stub.jsonl | tail -n 6', { ok: false })
@@ -608,7 +633,7 @@ for f in glob.glob(os.path.expanduser('~/.*/**/*'), recursive=True):
         if not os.path.isfile(f) or open(f, 'rb').read(15) != b'SQLite format 3': continue
         c = sqlite3.connect(f)
         if not c.execute("select 1 from sqlite_master where name='journal_items'").fetchone(): continue
-        rows = [str(r) for r in c.execute('select * from journal_items')]
+        rows = [str(r) for r in c.execute('select payload_json from journal_items')]
         print(os.path.basename(f), 'items', len(rows), 'prompt', sum('hello journal' in r for r in rows), 'answer', sum('Stub reply.' in r for r in rows))
     except Exception as e: print('skip', os.path.basename(f), e)
 EOF`,
