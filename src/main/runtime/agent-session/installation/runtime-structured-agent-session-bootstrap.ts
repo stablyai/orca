@@ -19,6 +19,7 @@ import { firstWorkRenameDeps } from '../../../agent-hooks/first-work/first-work-
 import { createStructuredChatNamingHandler } from '../../../native-chat/structured-chat-naming'
 import { structuredChatNamingDeps } from '../naming/structured-chat-naming-runtime'
 import { LOCAL_EXECUTION_HOST_ID } from '../../../../shared/execution-host/execution-host'
+import { botOfHomeWorkspace } from '../../../../shared/bots/workspaces/bot-homes'
 import { chatWorkerTurnStopReporter } from '../../orchestration/workers/turn-stops/chat-worker-turn-stops'
 import {
   isStructuredWorkerChat,
@@ -173,7 +174,12 @@ export async function ensureRuntimeStructuredAgentSessionHost(
         onTick: context.onIdleSweepTick
       },
       idleCompaction: {
-        enabled: () => context.requireStore().getSettings().nativeChatIdleCompaction !== false
+        enabled: () => context.requireStore().getSettings().nativeChatIdleCompaction !== false,
+        isBotChat: (record) =>
+          botOfHomeWorkspace(
+            context.requireStore().getBots?.() ?? [],
+            record.location.workspaceId
+          ) !== null && !isStructuredWorkerChat(context.openedDb(), record)
       },
       nativeChatVisuals: {
         isEnabled: () => context.requireStore().getSettings().nativeChatInlineVisuals !== false

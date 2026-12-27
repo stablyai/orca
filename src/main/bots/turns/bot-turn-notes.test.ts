@@ -2,11 +2,12 @@ import { BOT_WORK_CHOICE_DEFAULTS } from '#shared/bots/settings/bot-work-choices
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { afterEach, beforeEach, expect, it } from 'vitest'
+import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import type { AgentJournalMessageItem } from '../../../shared/agent-session/journal/agent-session-journal-types'
 import type { BotAgent } from '../../../shared/bot-types'
 import { OWNER_ACTS_FOR } from '../../../shared/bots/access/bot-acts-for'
 import { OrchestrationDb } from '../../runtime/orchestration/db/orchestration-db'
+import { BOT_IDLE_ITEM_GRACE_MS } from '../chats/bot-active-work'
 import { readBotActiveWork } from '../work/bot-active-work-read'
 import type { BotItemRecord } from '../items/bot-items-schema'
 import { botIdleItemsNote } from '../items/bot-idle-items-note'
@@ -167,39 +168,48 @@ async function turnText(
 }
 
 it('keeps a saved idle reminder through later comments, until the item goes In progress again', async () => {
-  const actor = { kind: 'bot' as const, botId: BOT, chatId: OWNER_CHAT }
-  const scope = { items: { kind: 'people' as const, accounts: null }, workers: false }
-  const [item] = items.list({
-    botId: BOT,
-    statuses: ['working'],
-    chatIds: [OWNER_CHAT],
-    limit: 1
-  }).items
-  const reminded = async (saved: string) => {
-    const { idle } = await readBotActiveWork(runtime(), BOT, scope)
-    return (
-      botIdleItemsNote(
-        new Map(),
-        OWNER_CHAT,
-        idle ?? [],
-        (chat) => chat,
-        saved,
-        'set Needs you'
-      ) !== null
-    )
-  }
-  // As saved by hosts that remembered only the item's newest event.
-  const savedNow = () => JSON.stringify([[item.number, `e${items.get(item.uid)?.lastEventId}`]])
-  const added = savedNow()
-  items.comment(item.uid, 'Still on it', actor)
-  expect(await reminded(added)).toBe(false)
+  vi.useFakeTimers()
+  try {
+    const actor = { kind: 'bot' as const, botId: BOT, chatId: OWNER_CHAT }
+    const scope = { items: { kind: 'people' as const, accounts: null }, workers: false }
+    const [item] = items.list({
+      botId: BOT,
+      statuses: ['working'],
+      chatIds: [OWNER_CHAT],
+      limit: 1
+    }).items
+    const reminded = async (saved: string) => {
+      const { idle } = await readBotActiveWork(runtime(), BOT, scope)
+      return (
+        botIdleItemsNote(
+          new Map(),
+          OWNER_CHAT,
+          idle ?? [],
+          (chat) => chat,
+          saved,
+          'set Needs you'
+        ) !== null
+      )
+    }
+    // As saved by hosts that remembered only the item's newest event.
+    const savedNow = () => JSON.stringify([[item.number, `e${items.get(item.uid)?.lastEventId}`]])
+    const added = savedNow()
+    items.comment(item.uid, 'Still on it', actor)
+    vi.advanceTimersByTime(BOT_IDLE_ITEM_GRACE_MS)
+    expect(await reminded(added)).toBe(false)
 
-  items.set(item.uid, { status: 'waiting', note: 'the deploy' }, actor)
-  items.set(item.uid, { status: 'working' }, actor)
-  expect(await reminded(added)).toBe(true)
-  const again = savedNow()
-  items.comment(item.uid, 'Deployed', actor)
-  expect(await reminded(again)).toBe(false)
+    items.set(item.uid, { status: 'waiting', note: 'the deploy' }, actor)
+    items.set(item.uid, { status: 'working' }, actor)
+    expect(await reminded(added)).toBe(false)
+    vi.advanceTimersByTime(BOT_IDLE_ITEM_GRACE_MS)
+    expect(await reminded(added)).toBe(true)
+    const again = savedNow()
+    items.comment(item.uid, 'Deployed', actor)
+    vi.advanceTimersByTime(BOT_IDLE_ITEM_GRACE_MS)
+    expect(await reminded(again)).toBe(false)
+  } finally {
+    vi.useRealTimers()
+  }
 })
 
 it("tells a teammate's turn who asks, and lists each person only their own items", async () => {

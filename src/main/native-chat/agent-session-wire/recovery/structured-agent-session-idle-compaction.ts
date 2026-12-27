@@ -1,5 +1,6 @@
 // Compact a long idle chat before its prompt cache expires, as Claude Code does in a terminal:
-// one-hour caches only, from 200k tokens, at 90% of the cache's life.
+// Claude one-hour caches from 200k tokens at 90% of cache life, and Antigravity bot Home/Side
+// chats (never workers) from 180k tokens after 10 minutes idle.
 
 import type { StructuredAgentSessionMutationContext } from '../operations/structured-agent-session-mutation-context'
 import type { StructuredAgentSessionHost } from '../host/structured-agent-session-host'
@@ -7,6 +8,11 @@ import { structuredAgentSessionConversationFence } from '../host/structured-agen
 import { retainedStructuredAgentSessionWork } from '../delivery/structured-agent-session-outgrown-retirement'
 import { structuredAgentSessionChildHasOpenWork } from '../termination/structured-agent-session-idle-sweep'
 import { agentSessionConversationCommandFields } from '../../../../shared/agent-session/conversation-context/agent-session-conversation-command'
+import {
+  contextTokensFromUsage,
+  type AgentSessionContextUsed
+} from '../../../../shared/agent-session/conversation-context/agent-session-context-usage'
+import type { AgentSessionRecord } from '../../../../shared/agent-session/lifecycle/agent-session-record'
 import { computeAgentSessionPayloadFingerprint } from '../../../../shared/agent-session/lifecycle/operations/agent-session-mutation-envelope'
 import { randomUUID } from 'node:crypto'
 import { agentSessionProviderHandleChainHead } from '../../../../shared/agent-session/lifecycle/provider-handles/agent-session-provider-handle'
@@ -14,6 +20,8 @@ import { createStructuredAgentSessionOperationId } from '../../../../shared/agen
 import { agentSessionAccountHomesEqual } from '../../../../shared/agent-session/lifecycle/accounts/agent-session-account-home'
 
 const ONE_HOUR_MS = 60 * 60_000
+export const ANTIGRAVITY_BOT_IDLE_COMPACTION_MIN_TOKENS = 180_000
+export const ANTIGRAVITY_BOT_IDLE_COMPACTION_IDLE_MS = 10 * 60_000
 // A timer that wakes late (after sleep) must still leave time to resume a stopped agent.
 const LATEST_START_BEFORE_EXPIRY_MS = 2 * 60_000
 const IDLE_COMPACTION_CALLER = { callerKey: 'trusted-local:idle-compaction' }
@@ -25,10 +33,38 @@ export type AgentSessionPromptCacheClock = {
   contextTokens: number
 }
 
+export type IdleCompactionTarget = {
+  provider?: AgentSessionRecord['provider']
+  isBotChat?: boolean
+}
+
+export function turnContextTokens(used: AgentSessionContextUsed | undefined): number | null {
+  if (used?.kind === 'estimate') {
+    return contextTokensFromUsage(used.usage)
+  }
+  if (used?.kind === 'report') {
+    return used.usedTokens
+  }
+  return null
+}
+
 export function idleCompactionDue(
-  clock: AgentSessionPromptCacheClock | null
-): { dueAt: number; expiresAt: number } | null {
-  if (!clock || clock.ttlMs !== ONE_HOUR_MS || clock.contextTokens < 200_000) {
+  clock: AgentSessionPromptCacheClock | null,
+  target?: IdleCompactionTarget
+): { dueAt: number; expiresAt: number | null } | null {
+  if (!clock) {
+    return null
+  }
+  if (target?.provider === 'antigravity') {
+    if (!target.isBotChat || clock.contextTokens < ANTIGRAVITY_BOT_IDLE_COMPACTION_MIN_TOKENS) {
+      return null
+    }
+    return {
+      dueAt: clock.requestedAt + ANTIGRAVITY_BOT_IDLE_COMPACTION_IDLE_MS,
+      expiresAt: null
+    }
+  }
+  if (clock.ttlMs !== ONE_HOUR_MS || clock.contextTokens < 200_000) {
     return null
   }
   return {
@@ -45,14 +81,19 @@ export function startStructuredAgentSessionIdleCompaction(
   let built: StructuredAgentSessionMutationContext | undefined
   const ctx = () => (built ??= hostContext())
   const timers = new Map<string, ReturnType<typeof setTimeout>>()
+  const armTokens = new Map<string, number>()
   // Agents started only to compact: let go once that compaction has run.
   const releaseAfter = new Map<string, 'sent' | 'running'>()
   let disposed = false
   const enabled = () => !disposed && ctx().deps.idleCompaction?.enabled() === true
-  const tooLate = (expiresAt: number) => ctx().now() > expiresAt - LATEST_START_BEFORE_EXPIRY_MS
+  const isBotChat = (record: AgentSessionRecord | null | undefined): boolean =>
+    record != null && ctx().deps.idleCompaction?.isBotChat?.(record) === true
+  const tooLate = (expiresAt: number | null) =>
+    expiresAt !== null && ctx().now() > expiresAt - LATEST_START_BEFORE_EXPIRY_MS
   const warn = (message: string, sessionId: string, error: unknown) =>
     ctx().deps.logger.warn(message, { scope: 'idle-compaction', sessionId, error })
   const cancel = (sessionId: string) => {
+    armTokens.set(sessionId, (armTokens.get(sessionId) ?? 0) + 1)
     clearTimeout(timers.get(sessionId))
     timers.delete(sessionId)
   }
@@ -76,6 +117,7 @@ export function startStructuredAgentSessionIdleCompaction(
     if (
       !record ||
       store.isSessionExplicitlyClosed(sessionId) ||
+      (record.provider === 'antigravity' && !isBotChat(record)) ||
       usageLimitAutoContinue?.isWorkspaceAsleep(
         record.location.workspaceId,
         record.location.executionHostId
@@ -106,7 +148,9 @@ export function startStructuredAgentSessionIdleCompaction(
       pending.length > 0 ||
       queued.length > 0 ||
       // Claude's own auto-compact is off: this person doesn't want compaction they didn't ask for.
-      (used?.kind === 'report' && used.autoCompactAtTokens === undefined)
+      (record.provider === 'claude' &&
+        used?.kind === 'report' &&
+        used.autoCompactAtTokens === undefined)
     ) {
       return false
     }
@@ -142,10 +186,13 @@ export function startStructuredAgentSessionIdleCompaction(
     }
   }
 
-  const arm = (sessionId: string, turnId: string) => {
-    const due = enabled()
-      ? idleCompactionDue(ctx().deps.adapter.promptCacheClock?.(sessionId) ?? null)
-      : null
+  const schedule = (
+    sessionId: string,
+    turnId: string,
+    clock: AgentSessionPromptCacheClock | null,
+    target: IdleCompactionTarget
+  ) => {
+    const due = enabled() ? idleCompactionDue(clock, target) : null
     if (!due || tooLate(due.expiresAt)) {
       return
     }
@@ -171,6 +218,58 @@ export function startStructuredAgentSessionIdleCompaction(
     const timer = setTimeout(() => void fire(), Math.max(0, due.dueAt - ctx().now()))
     timer.unref?.()
     timers.set(sessionId, timer)
+  }
+
+  const arm = (sessionId: string, turnId: string) => {
+    if (!enabled()) {
+      return
+    }
+    const record = ctx().deps.store.getRecord(sessionId)
+    const target: IdleCompactionTarget = {
+      provider: record?.provider,
+      isBotChat: isBotChat(record)
+    }
+    const adapterClock = ctx().deps.adapter.promptCacheClock?.(sessionId) ?? null
+    if (target.provider !== 'antigravity') {
+      schedule(sessionId, turnId, adapterClock, target)
+      return
+    }
+    if (!target.isBotChat) {
+      return
+    }
+    if (adapterClock) {
+      schedule(sessionId, turnId, adapterClock, target)
+      return
+    }
+    const token = (armTokens.get(sessionId) ?? 0) + 1
+    armTokens.set(sessionId, token)
+    void ctx()
+      .conversation(sessionId)
+      .then(({ journal }) => journal.reads.newestTurn())
+      .then((turn) => {
+        if (
+          disposed ||
+          armTokens.get(sessionId) !== token ||
+          !enabled() ||
+          turn?.turnId !== turnId ||
+          turn.state !== 'completed'
+        ) {
+          return
+        }
+        const contextTokens = turnContextTokens(turn.contextUsage?.used)
+        if (contextTokens === null) {
+          return
+        }
+        schedule(
+          sessionId,
+          turnId,
+          { requestedAt: turn.completedAt ?? ctx().now(), ttlMs: 0, contextTokens },
+          target
+        )
+      })
+      .catch((error: unknown) =>
+        warn('idle compaction could not read context usage', sessionId, error)
+      )
   }
 
   const unsubscribe = host.subscribeTurnCompletions({
@@ -210,6 +309,7 @@ export function startStructuredAgentSessionIdleCompaction(
       unsubscribe()
       timers.forEach((timer) => clearTimeout(timer))
       timers.clear()
+      armTokens.clear()
       releaseAfter.clear()
     }
   }

@@ -18,6 +18,8 @@ import { BOT_ORCA_CLI } from '../turns/bot-orca-cli-command'
 import { cleanBotWorkText } from '../work/bot-work-turn-note'
 
 export const BOT_ACTIVE_WORK = { rows: 12, chars: 1_500, titleChars: 60, prsPerItem: 3 } as const
+/** Grace window before an In progress item with no live worker/wait emits an idle-item note. */
+export const BOT_IDLE_ITEM_GRACE_MS = 10 * 60_000
 /** The key of the section that says nothing is live. */
 export const NOTHING_LIVE_KEY = '[]'
 export const NOTHING_LIVE = '[Orca: you have no live work now: no open items or running workers.]'
@@ -60,7 +62,11 @@ type ItemRead = Pick<
 export type BotItemInChat = { number: number; key: string; chatId: string }
 
 /** `since`: the event that put it In progress, 0 when it was added so. */
-export type BotIdleItemInChat = BotItemInChat & { uid: string; since: number }
+export type BotIdleItemInChat = BotItemInChat & {
+  uid: string
+  since: number
+  idleSinceAt?: number
+}
 
 /** A Needs you item, with its row as that chat's note lists it. */
 export type BotNeedsYouItem = BotItemInChat & { line: string }
@@ -68,6 +74,20 @@ export type BotNeedsYouItem = BotItemInChat & { line: string }
 /** In progress with no live worker and no wait linked: nothing will move it on. */
 const nothingRuns = (item: ItemRead): boolean =>
   item.status === 'working' && !botItemHasLiveWake(item)
+
+/** Latest moment the item had activity or a linked worker finished. */
+export function botItemIdleSinceAt(
+  item: Pick<BotItem, 'lastActivityAt' | 'snoozedUntil' | 'links'>,
+  now: number
+): number {
+  let latest = botItemActivityAt(item, now)
+  for (const link of item.links) {
+    if (link.kind === 'dispatch' && link.settledAt !== null && link.settledAt > latest) {
+      latest = link.settledAt
+    }
+  }
+  return latest
+}
 
 const title = (text: string | null, agent: BotAgent | undefined): string =>
   quotedFor(agent, sliceAtCodeUnitLimit(cleanBotWorkText(text ?? ''), BOT_ACTIVE_WORK.titleChars))
@@ -206,19 +226,24 @@ export function botActiveWorkSection(
     status: item.status,
     ...(staleAge(item) !== null ? { staleDays: staleAge(item)! } : {})
   })
-  const idle: BotIdleItemInChat[] = items.flatMap((item) =>
-    item.chat && nothingRuns(item)
+  const idle: BotIdleItemInChat[] = items.flatMap((item) => {
+    if (!item.chat || !nothingRuns(item)) {
+      return []
+    }
+    const idleSinceAt = botItemIdleSinceAt(item, now)
+    return now - idleSinceAt >= BOT_IDLE_ITEM_GRACE_MS
       ? [
           {
             uid: item.uid,
             number: item.number,
             key: item.lastEventId,
             chatId: item.chat.id,
-            since: statusEvents?.[item.uid] ?? 0
+            since: statusEvents?.[item.uid] ?? 0,
+            idleSinceAt
           }
         ]
       : []
-  )
+  })
   const idleLookItems: BotIdleItem[] = [
     ...items.filter((item) => item.chat && nothingRuns(item)),
     ...items

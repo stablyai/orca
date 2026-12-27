@@ -1,13 +1,21 @@
 // Passive-wake decision for owner item status writes: suppresses owed mail when Orca would only
 // tell the bot to stay silent, while preserving Activity rows and truthful `woke` outcomes.
+import type { AgentSessionRecord } from '../../../shared/agent-session/lifecycle/agent-session-record'
+import { BOT_ITEM_MAIL_SENDER } from '../../../shared/bots/items/bot-item-mail-sender'
 import {
   isLiveBotItemWorker,
   type BotItemLinkView,
   type BotItemStatus
 } from '../../../shared/bots/items/bot-items'
+import type { MessageRow } from '../../runtime/orchestration/db/orchestration-records'
 import { linkWords } from './bot-items-input'
-import type { BotItemLinkRecord, BotItemRecord } from './bot-items-schema'
+import type { BotItemEventRecord, BotItemLinkRecord, BotItemRecord } from './bot-items-schema'
 import type { BotItemOwnerStatusTarget } from './bot-items-view-rows'
+
+/** Defer passive ORCA:ITEMS status wakes on Bot Home Chats already idle past this threshold. */
+export const IDLE_BOT_HOME_PASSIVE_ITEM_MAIL_MS = 5 * 60_000
+
+const PASSIVE_ITEM_MAIL_KINDS = new Set<string>(['status', 'edited', 'linked'])
 
 export type BotItemOwnerStatusInput = {
   uids: readonly string[]
@@ -139,4 +147,92 @@ export async function readOwnerCloseInactiveWorkLinks(
     }
   }
   return Object.keys(inactive).length > 0 ? inactive : undefined
+}
+
+/** True when every mailed item change is a passive status/edit/link update with no comment, answer,
+ *  reassignment or attached images. */
+export function isPassiveBotItemMailChanges(
+  changes: readonly { event: Pick<BotItemEventRecord, 'kind'> }[],
+  hasImages = false,
+  hasAskedInConversation = false
+): boolean {
+  return (
+    !hasImages &&
+    !hasAskedInConversation &&
+    changes.length > 0 &&
+    changes.every(({ event }) => PASSIVE_ITEM_MAIL_KINDS.has(event.kind))
+  )
+}
+
+/** True when a persisted orchestration message row is a passive `ORCA:ITEMS (status)` notice. */
+export function isPassiveBotItemMailRow(
+  message: Pick<MessageRow, 'from_handle' | 'type' | 'payload'> | null | undefined
+): boolean {
+  if (!message || message.from_handle !== BOT_ITEM_MAIL_SENDER || message.type !== 'status') {
+    return false
+  }
+  if (!message.payload) {
+    return false
+  }
+  let parsed: unknown
+  try {
+    parsed = JSON.parse(message.payload)
+  } catch {
+    return false
+  }
+  if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
+    return false
+  }
+  if (
+    ('askedInConversation' in parsed && typeof parsed.askedInConversation === 'string') ||
+    ('images' in parsed && Array.isArray(parsed.images) && parsed.images.length > 0)
+  ) {
+    return false
+  }
+  const items: unknown = 'botItems' in parsed ? parsed.botItems : null
+  return (
+    Array.isArray(items) &&
+    items.length > 0 &&
+    items.every(
+      (entry) =>
+        entry !== null &&
+        typeof entry === 'object' &&
+        'kind' in entry &&
+        typeof entry.kind === 'string' &&
+        PASSIVE_ITEM_MAIL_KINDS.has(entry.kind)
+    )
+  )
+}
+
+/** True when a Bot Home Chat is not running a turn and has been idle longer than 5 minutes. */
+export function isBotHomeChatIdleForPassiveItemMail(
+  record: Pick<AgentSessionRecord, 'createdAt' | 'lastTurn'> | null | undefined,
+  now: number
+): boolean {
+  if (!record || record.lastTurn?.state === 'open') {
+    return false
+  }
+  const lastAt = record.lastTurn?.at ?? record.createdAt
+  return now - lastAt > IDLE_BOT_HOME_PASSIVE_ITEM_MAIL_MS
+}
+
+/** Defers a batch of purely passive `ORCA:ITEMS (status)` rows for an already-idle Bot Home Chat so
+ *  they batch onto the next real owner/agent message or turn instead of triggering a cold wake. */
+export function narrowIdleHomePassiveItemMail<T extends Pick<MessageRow, 'id' | 'from_handle'>>(
+  messages: T[],
+  loadMessage: (
+    id: string
+  ) => Pick<MessageRow, 'from_handle' | 'type' | 'payload'> | null | undefined,
+  isIdleHome: boolean
+): { messages: T[]; ended: string[]; held?: true } {
+  if (
+    !isIdleHome ||
+    messages.length === 0 ||
+    messages.some((message) => message.from_handle !== BOT_ITEM_MAIL_SENDER)
+  ) {
+    return { messages, ended: [] }
+  }
+  return messages.every((message) => isPassiveBotItemMailRow(loadMessage(message.id)))
+    ? { messages: [], ended: [], held: true }
+    : { messages, ended: [] }
 }

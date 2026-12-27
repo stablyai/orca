@@ -16,7 +16,17 @@ import type {
 } from '../../runtime/orchestration/mailbox/structured-pointer/structured-mailbox-pointer-host-contract'
 import type { OrcaRuntimeService } from '../../runtime/orca-runtime'
 import { botGroupRoomMembers, isBotGroupMemberSession } from '../../../shared/bots/groups/bot-group'
+import { botHomeOfSession } from '../../../shared/bots/chats/bot-home-of'
+import { BOT_ITEM_MAIL_SENDER } from '../../../shared/bots/items/bot-item-mail-sender'
+import { botOfHomeWorkspace } from '../../../shared/bots/workspaces/bot-homes'
 import { folderWorkspaceKey } from '../../../shared/workspace/identity/workspace-scope'
+import { ORCHESTRATION_DELIVERY_BATCH_LIMIT } from '../../runtime/orchestration/db/messages/mailbox-routing-page'
+import { createChatOrcaSessionIdResolver } from '../../runtime/orchestration/addressing/session-lineage/canonical-orca-session-id'
+import { readAgentSessionRecordStore } from '../../runtime/orchestration/addressing/session-lineage/structured-session-lineage'
+import {
+  isBotHomeChatIdleForPassiveItemMail,
+  narrowIdleHomePassiveItemMail
+} from '../items/bot-item-passive-wake'
 import { botGroupRuntimes } from './bot-group-runtime-registry'
 import { notifyLocalBotOwnershipGone } from '../../persistence/window-ownership-item-gone'
 import { BotGroupStore } from './bot-group-store'
@@ -122,7 +132,27 @@ export function botMailOwner(runtime: OrcaRuntimeService): StructuredMailOwner {
       isBotGroupMemberSession(input.sessionId) && runtimeBotGroups(runtime).reserveMailTurn(input),
     narrowBatch: (sessionId, messages, mailbox) => {
       if (!isBotGroupMemberSession(sessionId)) {
-        return { messages, ended: [] }
+        if (
+          messages.length === 0 ||
+          messages.length >= ORCHESTRATION_DELIVERY_BATCH_LIMIT ||
+          messages.some((message) => message.from_handle !== BOT_ITEM_MAIL_SENDER)
+        ) {
+          return { messages, ended: [] }
+        }
+        const store = readAgentSessionRecordStore()
+        const record = store?.getRecord(sessionId)
+        const bot = record
+          ? botOfHomeWorkspace(runtime.bots.list(), record.location.workspaceId)
+          : null
+        const isIdleHome =
+          bot !== null &&
+          botHomeOfSession(bot, sessionId, createChatOrcaSessionIdResolver()) !== null &&
+          isBotHomeChatIdleForPassiveItemMail(record, Date.now())
+        if (!isIdleHome) {
+          return { messages, ended: [] }
+        }
+        const db = runtime.parts.orchestration.getOrchestrationDb()
+        return narrowIdleHomePassiveItemMail(messages, (id) => db.inbox.getMessageById(id), true)
       }
       try {
         return narrowGroupMailBatch(runtimeBotGroups(runtime), sessionId, messages)

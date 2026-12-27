@@ -1,7 +1,7 @@
 // The notes a bot chat's turn carries beside its files, and the one on items nothing runs for.
 import type { AgentJournalMessageItem } from '../../../shared/agent-session/journal/agent-session-journal-types'
 import { parseBotItemEventId } from '#shared/bots/items/bot-items'
-import type { BotIdleItemInChat } from '../chats/bot-active-work'
+import { BOT_IDLE_ITEM_GRACE_MS, type BotIdleItemInChat } from '../chats/bot-active-work'
 
 const IDLE_MEMO_MAX = 500
 
@@ -55,9 +55,14 @@ export function botIdleItemsNote(
   sessionForChat: (chatId: string) => string | null,
   recordedIdle: string | null | undefined,
   /** Its last way out: how this bot asks its owner. */
-  askOwner: string
+  askOwner: string,
+  now = Date.now()
 ): BotTurnNote | null {
-  const own = idle.filter((item) => sessionForChat(item.chatId) === sessionId)
+  const own = idle.filter(
+    (item) =>
+      sessionForChat(item.chatId) === sessionId &&
+      (item.idleSinceAt === undefined || now - item.idleSinceAt >= BOT_IDLE_ITEM_GRACE_MS)
+  )
   const said = memo.get(sessionId) ?? parseIdleMemo(recordedIdle)
   const fresh = own
     .filter(({ number, since }) => (parseBotItemEventId(said.get(number) ?? '') ?? -1) < since)

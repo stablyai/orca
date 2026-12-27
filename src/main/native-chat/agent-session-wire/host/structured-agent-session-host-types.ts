@@ -230,7 +230,11 @@ export type StructuredAgentSessionHostDeps = {
   readDetachedJobs?: (agentPid: number) => Promise<ProviderDetachedJobs>
   idleSweep?: Pick<StructuredAgentSessionIdleSweepDeps, 'intervalMs' | 'idleMs' | 'onTick'>
   /** Read when a turn ends and again before compacting, so a settings change applies at once. */
-  idleCompaction?: { enabled: () => boolean }
+  idleCompaction?: {
+    enabled: () => boolean
+    /** Bot Home or Side chat; never a coding or supervised worker. */
+    isBotChat?: (record: AgentSessionRecord) => boolean
+  }
   usageLimitAutoContinue?: usageLimitAccounts.UsageLimitAccountSwitching & {
     isEnabled: () => boolean
     isAccountSwitchingEnabled?: () => boolean

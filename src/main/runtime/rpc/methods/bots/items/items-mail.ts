@@ -4,6 +4,7 @@
 // changes only show the passive chat note without waking the bot.
 import { botWorkChoiceTexts } from '#shared/bots/settings/bot-work-choice-texts'
 import type { Bot } from '../../../../../../shared/bot-types'
+import { botHomeOfSession } from '../../../../../../shared/bots/chats/bot-home-of'
 import { botItemEventId, type BotItemActor } from '../../../../../../shared/bots/items/bot-items'
 import { BOT_ITEM_MAIL_ID_PREFIX } from '../../../../../../shared/bots/items/bot-item-note-runs'
 import { nativeChatBotNoteAskedItems } from '../../../../../../shared/native-chat/transcript/bot-chat/native-chat-bot-chat-rows'
@@ -39,7 +40,12 @@ import {
   isBotItemChatQuestion,
   type BotItemChatQuestion
 } from '../../../../../bots/items/bot-items-input'
+import {
+  isBotHomeChatIdleForPassiveItemMail,
+  isPassiveBotItemMailChanges
+} from '../../../../../bots/items/bot-item-passive-wake'
 import { getStructuredAgentSessionHost } from '../../../../../native-chat/agent-session-wire/host/structured-agent-session-registry'
+import { readAgentSessionRecordStore } from '../../../../orchestration/addressing/session-lineage/structured-session-lineage'
 import { noteQuestionEdge } from '../../../../orchestration/db/messages/question-edges'
 import type { OrcaRuntimeService } from '../../../../orca-runtime'
 import { botChatTakingMail } from '../chats/chat-reach'
@@ -279,7 +285,16 @@ export async function sendBotItemMail(
       orcaAuthored: 'item-mail'
     })
     noteQuestionEdge({ kind: 'mail', ids: [id] })
-    runtime.parts.mail.notifyMessageArrived(to, 'status')
+    const deferWake =
+      isPassiveBotItemMailChanges(deliveredChanges, images.length > 0, Boolean(asker)) &&
+      botHomeOfSession(bot, sessionId, (chat) => runtime.botItems.chatRootOf(chat)) !== null &&
+      isBotHomeChatIdleForPassiveItemMail(
+        readAgentSessionRecordStore()?.getRecord(sessionId),
+        Date.now()
+      )
+    if (!deferWake) {
+      runtime.parts.mail.notifyMessageArrived(to, 'status')
+    }
   }
   // Only mailed asks show in the chat; comments and status moves stay in the item's Activity, and
   // Orca's own automated mail (e.g. 3-day check-backs) wakes the bot without an extra chat note card.
