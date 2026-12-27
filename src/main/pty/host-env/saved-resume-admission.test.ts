@@ -50,7 +50,8 @@ function restore(
     openAgentSessionRecordStore: async () => ({
       listConversations: () => listAgentSessionConversations(state),
       getVisibleSessionTabIndex: () => agentSessionVisibleTabIndex(state)
-    })
+    }),
+    parts: { chats: { mayRunInAnotherTerminal: async () => false } }
   }
   return {
     runtime,
