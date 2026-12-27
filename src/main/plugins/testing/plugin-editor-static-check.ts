@@ -92,7 +92,12 @@ function capFor(kind: FileKind, path: string): number {
 /** A URL path from `from`, decoded, as a plugin path; null when it leaves the plugin. */
 function pluginPathOf(from: string, reference: string): string | null {
   const [pathPart = ''] = reference.split(/[?#]/, 1)
-  const decoded = decodeURIComponent(pathPart)
+  let decoded: string
+  try {
+    decoded = decodeURIComponent(pathPart)
+  } catch {
+    return null
+  }
   const target = decoded.startsWith('/')
     ? posix.normalize(decoded.slice(1))
     : posix.join(posix.dirname(from), decoded)
@@ -208,7 +213,14 @@ export async function checkPluginEditorEntry(
         issue('editor_import', resolution.reason, at)
       } else if (resolution.kind === 'rewrite') {
         const [target = ''] = resolution.specifier.split(/[?#]/, 1)
-        await visit(posix.join(posix.dirname(path), decodeURIComponent(target)), at)
+        let decodedTarget: string
+        try {
+          decodedTarget = decodeURIComponent(target)
+        } catch {
+          issue('editor_import', `cannot import "${specifier}": invalid percent-encoding`, at)
+          continue
+        }
+        await visit(posix.join(posix.dirname(path), decodedTarget), at)
       }
     }
   }

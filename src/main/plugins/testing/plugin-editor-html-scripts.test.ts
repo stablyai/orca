@@ -1,5 +1,9 @@
+import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
-import { readHtmlScripts } from './plugin-editor-html-scripts'
+import { readHtmlScripts, resolveImportMapSpecifier } from './plugin-editor-html-scripts'
+import { checkPluginEditorEntry } from './plugin-editor-static-check'
 
 describe('readHtmlScripts', () => {
   it('ignores scripts and import maps inside HTML comments while keeping line numbers', () => {
@@ -62,5 +66,24 @@ describe('readHtmlScripts', () => {
       { src: './after-gt.js', module: true, line: 3, column: 1 }
     ])
     expect(parsed.inline).toEqual([{ text: 'console.log(1)', module: true, lineOffset: 1 }])
+  })
+
+  it('ignores Object.prototype keys in resolveImportMapSpecifier and reports malformed percent-encoding without throwing', async () => {
+    expect(resolveImportMapSpecifier({}, 'toString')).toBeNull()
+    expect(resolveImportMapSpecifier({}, 'constructor')).toBeNull()
+
+    const dir = mkdtempSync(join(tmpdir(), 'plugin-editor-check-'))
+    try {
+      writeFileSync(
+        join(dir, 'index.html'),
+        '<!doctype html><script type="module" src="./bad%ZZ.js"></script>'
+      )
+      const result = await checkPluginEditorEntry(dir, 'index.html')
+      expect(result.issues).toEqual(
+        expect.arrayContaining([expect.objectContaining({ code: 'editor_import' })])
+      )
+    } finally {
+      rmSync(dir, { recursive: true, force: true })
+    }
   })
 })

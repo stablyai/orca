@@ -147,8 +147,8 @@ export function readHtmlScripts(html: string): {
 
 /** The import map's target for a bare specifier: an exact key, else the longest `/` prefix. */
 export function resolveImportMapSpecifier(map: HtmlImportMap, specifier: string): string | null {
-  if (map[specifier] !== undefined) {
-    return map[specifier]
+  if (Object.hasOwn(map, specifier)) {
+    return map[specifier]!
   }
   const prefix = Object.keys(map)
     .filter((key) => key.endsWith('/') && specifier.startsWith(key))
