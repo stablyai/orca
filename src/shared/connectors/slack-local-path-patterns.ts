@@ -1,9 +1,9 @@
 // What Slack text redaction treats as a local path or a whole link reference.
 
 const SEGMENT = String.raw`[^\s\\/()<>\[\]{}\x60"'|*]+`
-// A spaced word belongs to a Windows profile name only before a backslash; a `:` in it starts another path.
+// A spaced word belongs to a Windows profile name only if capitalised or caseless and before a backslash; a `:` in it starts another path.
 const WINDOWS_NAME_WORD = String.raw`[^\s\\/:()<>\[\]{}\x60"'|*]+`
-const WINDOWS_OWNER = String.raw`${SEGMENT}(?:(?: \p{Lu}${WINDOWS_NAME_WORD}){0,2} (?![~$%])${WINDOWS_NAME_WORD}(?=\\))?`
+const WINDOWS_OWNER = String.raw`${SEGMENT}(?:(?<![,;:!?]|[^\\/ ]{2}\.)(?: \p{Lu}${WINDOWS_NAME_WORD}(?<![,;!?])){0,2} (?=[\p{Lu}\p{Lo}])${WINDOWS_NAME_WORD}(?=\\(?!\\*[()<>\[\]{}\x60"'|*])))?`
 // A root ends at a separator, the end, a non-word character, or a sentence's full stop.
 const END = String.raw`(?=[\\/]|$|[^\p{L}\p{N}_.-]|\.(?![\p{L}\p{N}_-]))`
 const FLAG_LOOKBEHIND = String.raw`(?<=(?:^|[\s"'\x60(\[{,;])-[A-Za-z][A-Za-z0-9_-]{0,15})`
