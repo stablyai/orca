@@ -37,6 +37,10 @@ export type JournalRequestStatus = {
   lastAssistantMessage?: string
   /** The newest answer is a bot's quiet marker. */
   quietAnswer?: true
+  /** The newest turn, running or settled, wrote no root assistant prose of its own. */
+  withoutAssistantMessage?: true
+  /** The row behind `lastAssistantMessage`; absent while the newest answer is a quiet marker. */
+  lastAssistantItemId?: string
   /** A bot's session: who sent its newest request, skipping Orca's own messages. */
   botLatestRequest?: StructuredAgentSessionBotRequest | null
 }
@@ -186,6 +190,12 @@ export function readJournalSqlRequestStatus(
         latestTurnOrdinal
       })
     : { assistant, quietAnswer: false }
+  const assistantScope = assistantRow?.item.turnScope
+  const withoutAssistantMessage =
+    latestTurnOrdinal !== undefined &&
+    (assistantScope?.kind === 'turn'
+      ? assistantScope.turnItemId !== latestTurnOrdinal.itemId
+      : !assistantRow || assistantRow.position.ordinal < latestTurnOrdinal.ordinal)
   // The prompt row, then every user row before it: the same rows newest first as the array read.
   function* newestUsers(newest: typeof firstPrompt) {
     if (newest) {
@@ -209,7 +219,11 @@ export function readJournalSqlRequestStatus(
       : {}),
     latestRequest,
     ...(lastAssistantMessage ? { lastAssistantMessage } : {}),
-    ...(resolved.quietAnswer ? { quietAnswer: true as const } : {})
+    ...(resolved.quietAnswer ? { quietAnswer: true as const } : {}),
+    ...(withoutAssistantMessage ? { withoutAssistantMessage: true as const } : {}),
+    ...(assistantRow && !resolved.quietAnswer
+      ? { lastAssistantItemId: assistantRow.item.itemId }
+      : {})
   }
 }
 
