@@ -284,6 +284,7 @@ const WINDOWS_BOUNDARY_PREFIXES = [
   'src/main/jcode/hook-service.ts',
   'src/main/native-chat/checkpoints/git-checkpoint-blocking-ancestor',
   'src/main/native-chat/checkpoints/git-checkpoint-restore-preflight',
+  'src/main/codex/configuration/homes/codex-windows-sandbox',
   'src/main/codex/hooks/',
   'src/main/daemon/executable-host/windows/',
   'src/main/daemon/provider-relay/provider-relay-host.ts',

@@ -37,7 +37,10 @@ it.runIf(process.platform === 'win32')(
     const systemHome = join(root, '.codex')
     mkdirSync(systemHome)
     const everyone = 'S-1-1-0'
-    await security.addon.grantAccessAsync(systemHome, everyone, 0x1200a9, { inheritable: true })
+    await security.addon.grantAccessAsync(systemHome, everyone, 0x1200a9, {
+      inheritable: true,
+      replace: true
+    })
     const homes = ['first', 'second'].map((name) => join(root, name))
     for (const home of homes) {
       mkdirSync(join(home, '.sandbox-secrets'), { recursive: true })
