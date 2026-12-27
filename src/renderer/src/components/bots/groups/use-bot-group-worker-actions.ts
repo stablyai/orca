@@ -52,14 +52,14 @@ function collectClearAllBatches(members: readonly BotGroupMemberWorkerData[]): {
   return { batches, ids }
 }
 
-/** Converts a mutation-adapter `null` failure into a rejection so group failure tracking and Retry catch it. */
+/** Converts a mutation-adapter `null` or still-running failure into a rejection so group failure tracking and Retry catch it. */
 export async function runProviderStop(
   stop: (taskId?: string) => Promise<AgentSessionCancelResult | null>,
   failureMessage: string,
   taskId?: string
 ): Promise<AgentSessionCancelResult> {
   const result = await stop(taskId)
-  if (result === null) {
+  if (result === null || result.stillRunning) {
     throw new Error(failureMessage)
   }
   return result

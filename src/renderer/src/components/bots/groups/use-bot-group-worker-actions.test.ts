@@ -53,22 +53,49 @@ describe('runProviderStop', () => {
     expect(stop).toHaveBeenCalledWith('task-1')
   })
 
-  it('preserves non-null cancel results', async () => {
+  it('throws when the shared mutation adapter reports the task is still running', async () => {
+    const stop = vi.fn(async () => ({ cancelled: false, stillRunning: true as const }))
+
+    await expect(runProviderStop(stop, "Can't stop now", 'task-still-running')).rejects.toThrow(
+      "Can't stop now"
+    )
+    expect(stop).toHaveBeenCalledWith('task-still-running')
+  })
+
+  it('preserves non-null cancel results when the task is no longer running', async () => {
     const stop = vi.fn(async () => ({ cancelled: true, turnId: 'background-tasks' }))
+    const alreadyDone = vi.fn(async () => ({ cancelled: false, turnId: 'background-tasks' }))
 
     await expect(runProviderStop(stop, "Can't stop now", 'task-2')).resolves.toEqual({
       cancelled: true,
+      turnId: 'background-tasks'
+    })
+    await expect(runProviderStop(alreadyDone, "Can't stop now", 'task-3')).resolves.toEqual({
+      cancelled: false,
       turnId: 'background-tasks'
     })
   })
 })
 
 describe('collectStopAllTasks', () => {
-  it('rejects null stop outcomes for both untargeted and targeted members while preserving successes', async () => {
+  it('rejects null and still-running stop outcomes for both untargeted and targeted members while preserving completed stops', async () => {
     const untargetedStop = vi.fn(async () => null)
-    const targetedStop = vi.fn(async (taskId?: string) =>
-      taskId === 'task-fail' ? null : { cancelled: true }
-    )
+    const untargetedStillRunning = vi.fn(async () => ({
+      cancelled: false,
+      stillRunning: true as const
+    }))
+    const targetedStop = vi.fn(async (taskId?: string) => {
+      if (taskId === 'task-fail') {
+        return null
+      }
+      if (taskId === 'task-still-running') {
+        return { cancelled: false, stillRunning: true as const }
+      }
+      if (taskId === 'task-already-ended') {
+        return { cancelled: false }
+      }
+      return { cancelled: true }
+    })
     const members = [
       makeMember({
         sessionId: 'member-untargeted',
@@ -76,26 +103,39 @@ describe('collectStopAllTasks', () => {
         stopBackgroundTask: untargetedStop
       }),
       makeMember({
+        sessionId: 'member-untargeted-still-running',
+        offersStopAll: true,
+        stopBackgroundTask: untargetedStillRunning
+      }),
+      makeMember({
         sessionId: 'member-targeted',
         offersStopAll: false,
         providerRows: [
           makeProviderRow('row-ok', 'task-ok'),
-          makeProviderRow('row-fail', 'task-fail')
+          makeProviderRow('row-ended', 'task-already-ended'),
+          makeProviderRow('row-fail', 'task-fail'),
+          makeProviderRow('row-still-running', 'task-still-running')
         ],
         stopBackgroundTask: targetedStop
       })
     ]
 
     const tasks = collectStopAllTasks(members, "Can't stop now")
-    expect(tasks).toHaveLength(3)
+    expect(tasks).toHaveLength(6)
 
     const results = await Promise.allSettled(tasks.map((run) => run()))
 
     expect(results[0]?.status).toBe('rejected')
-    expect(results[1]).toEqual({ status: 'fulfilled', value: { cancelled: true } })
-    expect(results[2]?.status).toBe('rejected')
+    expect(results[1]?.status).toBe('rejected')
+    expect(results[2]).toEqual({ status: 'fulfilled', value: { cancelled: true } })
+    expect(results[3]).toEqual({ status: 'fulfilled', value: { cancelled: false } })
+    expect(results[4]?.status).toBe('rejected')
+    expect(results[5]?.status).toBe('rejected')
     expect(untargetedStop).toHaveBeenCalledWith(undefined)
+    expect(untargetedStillRunning).toHaveBeenCalledWith(undefined)
     expect(targetedStop).toHaveBeenCalledWith('task-ok')
+    expect(targetedStop).toHaveBeenCalledWith('task-already-ended')
     expect(targetedStop).toHaveBeenCalledWith('task-fail')
+    expect(targetedStop).toHaveBeenCalledWith('task-still-running')
   })
 })
