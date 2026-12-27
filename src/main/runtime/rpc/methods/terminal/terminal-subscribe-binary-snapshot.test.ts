@@ -288,6 +288,17 @@ describe('phone terminal snapshot cut inside an escape', () => {
     expect(replies).toEqual([])
   })
 
+  it('keeps only the command ID when a clipboard payload starts after a split OSC ID', () => {
+    const ring = new TerminalPublishedOutputRing(3, () => ({ cols: 30, rows: 4 }))
+    const ledger = new TerminalStreamResumeLedger('phone', ring)
+    ledger.anchor(3, '\x1b]5')
+    const data = '2;c;Zml4dHVyZQ=='
+    const chunk = { data, rawLength: data.length, seq: 19, transformed: false }
+    ring.append(chunk)
+    const frames = [...ledger.outputFrames(data, chunk)]
+    expect(ledger.readGap(frames[0]!.displayLength, 19)?.before).toBe('\x1b]52;')
+  })
+
   it('keeps mounted history when a second disconnect cuts a filtered replay', () => {
     const ring = new TerminalPublishedOutputRing(3, () => ({ cols: 30, rows: 4 }))
     const ledger = new TerminalStreamResumeLedger('phone', ring)

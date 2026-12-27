@@ -5,7 +5,7 @@ export type RuntimeTerminalDataMeta = Readonly<{
   cwd?: string
 }>
 
-export type PublishedEscapeTail = Readonly<{ before: string; after: string }>
+export type PublishedEscapeTail = Readonly<{ before: string; after: string; beforeEsc?: number }>
 
 // Keep this hint out of queued chunk metadata. Growing escape prefixes may be several KiB each.
 export type TerminalDataListener = (

@@ -4,7 +4,6 @@ import {
   type TerminalOutputFrameChunk,
   type TerminalOutputMeta
 } from '../../terminal/terminal-output-frame-chunks'
-import { TERMINAL_OUTPUT_BATCH_MAX_BYTES } from '#shared/terminal/stream/terminal-multiplex-flow-control'
 import { compactResumeQueryPrefix } from '#shared/terminal/protocol/queries/terminal-reply-query-scan'
 import { ownRetainedString } from '#shared/text/own-retained-string'
 import { MAX_APPEARANCE_OSC_BODY_CHARS } from '#shared/terminal/protocol/queries/terminal-osc-appearance-query'
@@ -51,6 +50,20 @@ const C1 = /[\x80-\x9f]/
 // The phone holds the actual bytes. Suppressing a historical copy needs only its command ID.
 const CLIPBOARD: Pending = { state: '\x1b]', text: '\x1b]52;', length: 5 }
 
+// Only the first semicolon completes the OSC id. Check each earlier fragment at most once.
+function opensClipboard(pending: Pending | undefined, text: string): boolean {
+  const end = text.indexOf(';')
+  if (end === -1) {
+    return false
+  }
+  for (let part = pending; part; part = part.previous) {
+    if (part.text.includes(';')) {
+      return false
+    }
+  }
+  return compactResumeQueryPrefix(prefix(pending) + text.slice(0, end + 1)) === CLIPBOARD.text
+}
+
 function advance(pending: Pending | undefined, text: string, ascii: boolean): Pending | undefined {
   if (!pending && ascii && !text.includes('\x1b')) {
     return undefined
@@ -92,6 +105,9 @@ function advance(pending: Pending | undefined, text: string, ascii: boolean): Pe
   if (state === '\x1b') {
     return { text: state, length: 1, state }
   }
+  if (state === CLIPBOARD.state && opensClipboard(pending, text)) {
+    return CLIPBOARD
+  }
   const length = (pending?.length ?? 0) + text.length
   if (length > MAX_APPEARANCE_OSC_BODY_CHARS + 16) {
     const compact = ownRetainedString(compactResumeQueryPrefix(prefix(pending) + text))
@@ -106,7 +122,6 @@ const MAX_RESUME_POINTS = 4096
 type ResumePoint = PublishedOutputPoint & {
   units: number
   pending?: Pending
-  partial?: string
   continuation?: string
 }
 
@@ -136,7 +151,7 @@ export class TerminalStreamResumeLedger {
       // A snapshot or resume reply is drawn for the grid the PTY has now.
       this.addPoint(
         { seq, epoch: this.ring.epoch, size: this.ring.currentSize() },
-        undefined,
+        this.pending,
         continuation
       )
     }
@@ -179,22 +194,38 @@ export class TerminalStreamResumeLedger {
     }
     let offset = 0
     let simple = true
+    // Three bytes per UTF-16 unit rule out both ESC and C1.
+    let onlyThreeByteUnits = !this.pending
     for (const frame of iterateTerminalOutputFrameChunks(data, meta, 'text')) {
       yield frame
       this.units += frame.displayLength
-      // A C1 control begins with 0xc2 in UTF-8, and the decoders skip U+FEFF (0xef 0xbb 0xbf).
-      if (simple && frame.bytes.length !== frame.displayLength) {
-        simple = !frame.bytes.includes(0xc2) && !frame.bytes.includes(0xef)
+      if (this.shownSeq === null) {
+        continue
       }
-      if (this.shownSeq !== null && typeof frame.seq === 'number') {
+      offset += frame.displayLength
+      onlyThreeByteUnits &&= frame.bytes.length === frame.displayLength * 3
+      const noEsc: boolean =
+        onlyThreeByteUnits ||
+        (!this.pending &&
+          simple &&
+          !meta?.transformed &&
+          typeof frame.seq === 'number' &&
+          startSeq !== undefined &&
+          frame.seq - offset === startSeq &&
+          this.ring.hasNoEsc(startSeq, frame.seq))
+      // A C1 starts with 0xc2. U+FEFF (0xef 0xbb 0xbf) only matters inside an escape.
+      if (simple && !onlyThreeByteUnits && frame.bytes.length !== frame.displayLength) {
+        simple = !frame.bytes.includes(0xc2) && (noEsc || !frame.bytes.includes(0xef))
+      }
+      if (typeof frame.seq === 'number') {
         this.shownSeq = frame.seq
-        offset += frame.displayLength
-        if (frame.seq === meta?.seq) {
+        if (simple && noEsc) {
+          this.addOutputPoint(frame.seq)
+        } else if (frame.seq === meta?.seq) {
           this.capture(data, frame.seq, simple, meta.transformed)
           this.addOutputPoint(frame.seq)
         } else {
-          // Only a receipt inside a split batch needs the corresponding prefix.
-          this.addOutputPoint(frame.seq, data.slice(0, offset))
+          this.addOutputPoint(frame.seq, { text: data.slice(0, offset), simple })
         }
       }
     }
@@ -216,8 +247,7 @@ export class TerminalStreamResumeLedger {
     if (!output) {
       return null
     }
-    const pending = point.partial ? advance(point.pending, point.partial, false) : point.pending
-    const gap: TerminalResumeGap = { seq: point.seq, before: prefix(pending), output }
+    const gap: TerminalResumeGap = { seq: point.seq, before: prefix(point.pending), output }
     if (point.continuation) {
       gap.continuation = point.continuation
     }
@@ -285,7 +315,8 @@ export class TerminalStreamResumeLedger {
       ) {
         this.pending = !hint.after
           ? undefined
-          : hint.after.startsWith(CLIPBOARD.text)
+          : hint.after.startsWith(CLIPBOARD.text) ||
+              (hint.after.includes('5') && opensClipboard(undefined, hint.after))
             ? CLIPBOARD
             : { text: hint.after, length: hint.after.length }
         return
@@ -294,7 +325,11 @@ export class TerminalStreamResumeLedger {
     this.pending = advance(this.pending, data, simple)
   }
 
-  private addOutputPoint(seq: number, partial?: string, continuation?: string): void {
+  private addOutputPoint(
+    seq: number,
+    partial?: { text: string; simple: boolean },
+    continuation?: string
+  ): void {
     // Output after a reset lands on a screen that still shows text from before it, which no snapshot now matches.
     if (this.ring.epoch !== this.epoch) {
       this.shownSeq = null
@@ -303,11 +338,17 @@ export class TerminalStreamResumeLedger {
     }
     const point = this.ring.pointAt(seq)
     if (point) {
-      this.addPoint(point, partial, continuation)
+      // A split frame needs only its parser state. Keeping the slice can pin the entire batch.
+      const pending = partial ? advance(this.pending, partial.text, partial.simple) : this.pending
+      this.addPoint(point, pending, continuation)
     }
   }
 
-  private addPoint(point: PublishedOutputPoint, partial?: string, continuation?: string): void {
+  private addPoint(
+    point: PublishedOutputPoint,
+    pending: Pending | undefined,
+    continuation?: string
+  ): void {
     if (this.points.at(-1)?.units === this.units) {
       this.points.pop()
     }
@@ -317,16 +358,8 @@ export class TerminalStreamResumeLedger {
       size: point.size,
       units: this.units
     }
-    // Cap retained slices even if an unusually large published chunk lands in a batch.
-    if (partial && partial.length > 2 * TERMINAL_OUTPUT_BATCH_MAX_BYTES) {
-      next.pending = advance(this.pending, partial, false)
-    } else {
-      if (this.pending) {
-        next.pending = this.pending
-      }
-      if (partial) {
-        next.partial = partial
-      }
+    if (pending) {
+      next.pending = pending
     }
     if (continuation) {
       next.continuation = continuation

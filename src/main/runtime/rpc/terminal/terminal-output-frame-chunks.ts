@@ -35,17 +35,22 @@ export function fitsTerminalOutputFrameByLength(units: number): boolean {
 function terminalOutputFrameText(data: string, start: number): string {
   const text = data.slice(start, start + TERMINAL_STREAM_CHUNK_BYTES)
   // A cut surrogate pair cannot fit: the slice already has the maximum number of units.
-  if (
-    fitsTerminalOutputFrameByLength(text.length) ||
-    Buffer.byteLength(text, 'utf8') <= TERMINAL_STREAM_CHUNK_BYTES
-  ) {
+  if (fitsTerminalOutputFrameByLength(text.length)) {
     return text
+  }
+  const byteLength = Buffer.byteLength(text, 'utf8')
+  if (byteLength <= TERMINAL_STREAM_CHUNK_BYTES) {
+    return text
+  }
+  if (byteLength === text.length * MAX_UTF8_BYTES_PER_CODE_UNIT) {
+    return text.slice(0, Math.floor(TERMINAL_STREAM_CHUNK_BYTES / MAX_UTF8_BYTES_PER_CODE_UNIT))
   }
   // The full slice overflowed. Only measure the uncounted suffix at each probe.
   let limit = start + text.length - 1
   let end = start
   let remaining = TERMINAL_STREAM_CHUNK_BYTES
-  let probe = end + Math.ceil((limit - end) / 2)
+  // Estimate the first cut from the measured bytes, then bisect if the widths vary.
+  let probe = start + Math.floor((remaining * text.length) / byteLength)
   while (end < limit && remaining > 0) {
     // A probe between surrogates must include the whole pair or neither half.
     const next =

@@ -27,6 +27,8 @@ export class TerminalPublishedOutputRing {
   epoch = 0
   private lastTail: PublishedEscapeTail | undefined
   private lastStart = 0
+  private escFreeStart = 0
+  private escFreeEnd = 0
 
   private chunks: ((PublishedTerminalOutput & { size: TerminalSize }) | undefined)[] = []
   // Chunks before `head` are dropped; compacting only once they are half the array keeps append O(1).
@@ -63,6 +65,12 @@ export class TerminalPublishedOutputRing {
     this.endSeq = chunk.seq
     this.lastTail = escapeTail
     this.lastStart = chunk.seq - chunk.rawLength
+    if (escapeTail?.beforeEsc && !chunk.transformed && chunk.data.length === chunk.rawLength) {
+      if (this.escFreeEnd !== this.lastStart) {
+        this.escFreeStart = this.lastStart
+      }
+      this.escFreeEnd = this.lastStart + escapeTail.beforeEsc
+    }
     let head = this.head
     while (
       (this.units > RING_MAX_UNITS || this.chunks.length - head > RING_MAX_CHUNKS) &&
@@ -87,11 +95,17 @@ export class TerminalPublishedOutputRing {
   resetCoverage(seq = this.endSeq): void {
     this.epoch = nextCoverageEpoch++
     this.lastTail = undefined
+    this.escFreeStart = seq
+    this.escFreeEnd = seq
     this.chunks = []
     this.head = 0
     this.units = 0
     this.startSeq = seq
     this.endSeq = seq
+  }
+
+  hasNoEsc(start: number, end: number): boolean {
+    return this.escFreeStart <= start && end <= this.escFreeEnd
   }
 
   scannedTail(seq: number, length: number): PublishedEscapeTail | undefined {
