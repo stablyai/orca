@@ -9,8 +9,17 @@ it('keeps a saved Fast pick across chat models without billing it over an explic
   const saved = applyNativeChatSessionOptionSettingsMutation(undefined, {
     type: 'apply-picks',
     agent: 'codex',
+    explicitSpeed: true,
     picks: [{ modelId: 'a', optionId: 'serviceTier', value: 'priority' }]
   })
+  // A model switch on an older paired client also sent a synthetic Standard pick.
+  expect(
+    applyNativeChatSessionOptionSettingsMutation(saved, {
+      type: 'apply-picks',
+      agent: 'codex',
+      picks: [{ modelId: 'b', optionId: 'serviceTier', value: 'default' }]
+    })
+  ).toBeNull()
   const settings = { nativeChatSessionOptions: saved ?? undefined }
   const seed = structuredLaunchSeedOptions(settings, 'codex', 'chat')
   const chat = { agent: 'codex', seed }

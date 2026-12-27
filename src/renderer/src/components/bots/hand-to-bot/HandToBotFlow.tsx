@@ -45,8 +45,8 @@ import {
   filterByName
 } from '../groups/BotPickList'
 import { NewBotDialog } from '../create/NewBotDialog'
-import { openBotSession } from '../bot-session-open'
-import { botErrorMessage } from '../bot-presentation'
+import { openBotSession } from '../chats/bot-session-open'
+import { botErrorMessage } from '../core/bot-presentation'
 import { botOfFolders, selectFolderAncestors } from '../workspaces/use-worktree-bot'
 import { useBotPurposes } from '../create/use-bot-purposes'
 import { closeHandToBot, type HandToBotRequest } from './hand-to-bot-open'

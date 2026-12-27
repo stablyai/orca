@@ -1,6 +1,6 @@
 import { defaultFilter } from 'cmdk'
 import { modelPickerSections } from '../../../../shared/agent-session/options/model-catalog/legacy-agent-models'
-import { listedOptionDefault } from '../../../../shared/agent-session/options/model-catalog/structured-agent-session-discovered-model'
+import { listedOptionDefault } from '#shared/agent-session/options/model-catalog/structured-agent-session-discovered-model'
 import { savedModelLabel } from '../../../../shared/agent-session/options/model-catalog/model-id-label'
 import { nativeChatModelDuplicateNameDetails } from '../../../../shared/native-chat/input/session-options/native-chat-model-duplicate-names'
 import {
@@ -13,10 +13,10 @@ import {
   TEXT_ACTION_DEFAULT_MODEL,
   textActionArgumentsOwnEffort
 } from '../../../../shared/agent-launch/picker/agent-launch-picker-text-action'
-import { agentPickerLiveSpeed } from '../../../../shared/agent-launch/picker/agent-launch-picker-effective-choices'
+import { agentPickerLiveSpeed } from '#shared/agent-launch/picker/agent-launch-picker-effective-choices'
 import { withLaunchEffortDefault } from './agent-launch-setup-default-effort'
 import { translate } from '@/i18n/i18n'
-import { sayAgentSessionFailureTranslated } from '../native-chat/messages/notices/agent-session-failure-words-text'
+import { sayAgentSessionFailureTranslated } from '@/lib/agent-session/failure-text/agent-session-failure-words-text'
 import type { Translate } from '@/i18n/use-translate'
 import type {
   SessionOptionDescriptor,

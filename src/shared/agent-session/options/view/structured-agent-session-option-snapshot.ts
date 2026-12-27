@@ -18,7 +18,10 @@ import {
   catalogEffortLevels,
   effectiveAgentEffort
 } from '../reconciliation/structured-agent-session-effective-effort'
-import { effectiveServiceTier } from '../reconciliation/structured-agent-session-effective-tier'
+import {
+  effectiveServiceTier,
+  isFastServiceTier
+} from '../reconciliation/structured-agent-session-effective-tier'
 import { serviceTierOption } from '../model-catalog/structured-agent-session-discovered-model'
 import {
   structuredAgentSessionModelId,
@@ -91,19 +94,26 @@ function valuesUnderControls(
   values: Readonly<Record<string, TrackedNativeChatSessionOption>>,
   olderHost: boolean
 ): Readonly<Record<string, TrackedNativeChatSessionOption>> {
-  const tier = values.serviceTier?.value
+  const selected = values.serviceTier
+  const tier = selected?.value
   const control = controls.find((option) => option.id === 'serviceTier')
   if (
+    !selected ||
     typeof tier !== 'string' ||
     !control ||
-    values.serviceTier?.source === 'applied' ||
+    selected.source === 'applied' ||
     values.model?.source === 'default' ||
     (olderHost && tier === 'flex')
   ) {
     return values
   }
+  const fastServiceTier =
+    tier === 'fast' && control.kind.type === 'select'
+      ? control.kind.choices.find(isFastServiceTier)?.value
+      : undefined
   const effective = effectiveServiceTier({
     tier,
+    fastServiceTier,
     modelTiers: tierChoices(control),
     listedTiers: catalog.models.flatMap((model) => model.options.flatMap(tierChoices)),
     // The answer's tier is the agent's own report when no listed model offers it.
@@ -111,7 +121,13 @@ function valuesUnderControls(
   })
   return effective === tier
     ? values
-    : { ...values, serviceTier: { value: effective, source: 'default' } }
+    : {
+        ...values,
+        serviceTier: {
+          value: effective,
+          source: effective === fastServiceTier ? selected.source : 'default'
+        }
+      }
 }
 
 /** Current draft/catalog observations extend display authority without changing accepted input. */

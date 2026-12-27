@@ -3,11 +3,11 @@ import type {
   SelectionOutcome
 } from '../../../../../shared/agent-session/options/selection/structured-agent-session-selection-operations'
 import { firstFrameOptionState } from '../options/structured-agent-session-option-first-frame'
-import { structuredAgentSessionDescribedModel } from '../../../../../shared/agent-session/options/view/structured-agent-session-option-snapshot'
+import { structuredAgentSessionDescribedModel } from '#shared/agent-session/options/view/structured-agent-session-option-snapshot'
 import {
   codexChatSpeed,
   codexLaunchOptions
-} from '../../../../../shared/native-chat/input/session-options/codex-chat-speed'
+} from '#shared/native-chat/input/session-options/codex-chat-speed'
 import type { AgentSessionWriteFailure } from '../../../../../shared/agent-session/failures/agent-session-write-failure'
 import {
   STRUCTURED_LAUNCH_OPTION_IDS,

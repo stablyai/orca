@@ -24,7 +24,7 @@ import { installedPluginControls, type InstalledRowHandlers } from '../list/Plug
 import { PluginChips } from '../list/PluginChips'
 import type { PluginPagePreview } from '../state/use-plugin-catalog'
 import type { PluginLogsState } from '../state/use-plugin-logs'
-import { pluginPublisherNotice } from '../presentation/plugin-publisher-trust'
+import { pluginPublisherNotice } from '@/store/plugins/installation/plugin-publisher-trust'
 import { PluginNotOfficialWarning } from '../review/PluginNotOfficialWarning'
 import {
   pluginAuthor,

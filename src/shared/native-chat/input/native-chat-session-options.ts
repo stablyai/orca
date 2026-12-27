@@ -116,13 +116,27 @@ export type PersistedNativeChatSessionOptions = Partial<
     string,
     SavedSessionOptions & {
       interactive?: SavedSessionOptions & { serviceTier?: string; fastMode?: boolean }
+      interactiveByAccount?: Record<string, SavedSessionOptions>
     }
   >
 >
 
+/** Agents whose new interactive chats start on the last model and effort picked in a chat. */
+export const INTERACTIVE_PICK_AGENTS = ['codex', 'claude'] as const
+
+export function remembersInteractiveChatPicks(
+  agent: AgentType
+): agent is (typeof INTERACTIVE_PICK_AGENTS)[number] {
+  return INTERACTIVE_PICK_AGENTS.some((candidate) => candidate === agent)
+}
+
+// Older desktop clients also submit Standard when the user changes only the model.
+export const AGENT_SESSION_EXPLICIT_CODEX_SPEED_CAPABILITY = 'agent-session.explicit-codex-speed.v1'
+
 export type NativeChatSessionOptionSettingsMutation =
   | {
       type: 'apply-picks'
+      explicitSpeed?: true
       agent: AgentType
       picks: readonly {
         modelId: string
@@ -134,6 +148,15 @@ export type NativeChatSessionOptionSettingsMutation =
       sessionId?: string
     }
   | { type: 'clear-model-if-missing'; agent: AgentType; availableModelIds: readonly string[] }
+
+export function includesCodexSpeedPick(
+  mutation: Extract<NativeChatSessionOptionSettingsMutation, { type: 'apply-picks' }>
+): boolean {
+  return (
+    mutation.agent === 'codex' &&
+    mutation.picks.some(({ optionId }) => optionId === 'serviceTier' || optionId === 'fastMode')
+  )
+}
 
 /** The user's own CLI on the chat's host, too old for models on Orca's list. */
 export type SessionOptionsCliUpdate = {
@@ -152,8 +175,8 @@ export type SessionOptionsCliUpdate = {
   openFailure: () => void
 }
 
-/** Model defaults can apply to this chat without replacing a saved preference. */
-export type SessionOptionWriteOptions = { sessionOnly?: boolean }
+/** A model switch can need Standard without the owner having picked a new default speed. */
+export type SessionOptionWriteOptions = { implicitSpeed?: boolean }
 
 export type SessionOptionPickerWrite = (
   descriptor: SessionOptionDescriptor,

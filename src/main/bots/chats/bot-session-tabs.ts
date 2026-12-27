@@ -5,7 +5,7 @@ import { areHostBotsEnabled } from '../access/bot-team-policy'
 import type { GlobalSettings } from '../../../shared/settings/global-settings-types'
 import type { StructuredAgentSessionHost } from '../../native-chat/agent-session-wire/host/structured-agent-session-host'
 import { getStructuredAgentSessionHost } from '../../native-chat/agent-session-wire/host/structured-agent-session-registry'
-import type { BotController } from '../bot-controller'
+import type { BotController } from '../core/bot-controller'
 
 // Partial test hosts may omit deps; tab close already tolerates them.
 type SessionLookup = {
@@ -36,13 +36,13 @@ export function homeBotName(
   store:
     | {
         getSettings?: () => Partial<Pick<GlobalSettings, 'botsEnabled'>>
-        getBots?: () => readonly Pick<Bot, 'name' | 'folderWorkspaceId'>[]
+        getBots: () => readonly Pick<Bot, 'name' | 'folderWorkspaceId'>[]
       }
     | null
     | undefined,
   workspaceId: string
 ): string | null {
   return areHostBotsEnabled(store?.getSettings?.())
-    ? (botOfHomeWorkspace(store?.getBots?.() ?? [], workspaceId)?.name ?? null)
+    ? (botOfHomeWorkspace(store?.getBots() ?? [], workspaceId)?.name ?? null)
     : null
 }

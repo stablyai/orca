@@ -4,7 +4,7 @@ import type { AgentJournalMessageItem } from '../../../shared/agent-session/jour
 import type { AgentSessionBotContextKeys } from '../../../shared/agent-session/lifecycle/agent-session-record'
 import { botContextNoteOf } from '../../../shared/bots/turns/bot-context-note'
 import { folderWorkspaceKey } from '../../../shared/workspace/identity/workspace-scope'
-import { botSessionInstructions } from '../bot-session-instructions'
+import { botSessionInstructions } from '../chats/bot-session-instructions'
 import { createBotTurnContext } from './bot-turn-context'
 import { createBotTurnNotes } from './bot-turn-notes'
 import { TAKEN } from './bot-turn-rules.test-fixture'

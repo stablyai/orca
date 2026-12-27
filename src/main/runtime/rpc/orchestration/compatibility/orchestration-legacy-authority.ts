@@ -31,7 +31,7 @@ export function resolveAttestedLegacyPrincipal(args: {
   authority?: OrchestrationCompatibilityCallerAuthority
 }): LegacyCompatibilityPrincipalRow {
   const authority = args.authority ?? verifyAttestedLegacyCandidate(args)
-  return args.runtime.getOrchestrationDb().commitLegacyCompatibilityPrincipal({
+  return args.runtime.getOrchestrationDb().legacyPrincipals.commitLegacyCompatibilityPrincipal({
     runId: args.candidate.runId,
     dispatchId: args.candidate.dispatchId,
     role: args.candidate.role,
@@ -59,7 +59,7 @@ export function verifyAttestedLegacyCandidate(args: {
   if (
     args.candidate.role === 'worker' &&
     args.candidate.dispatchId &&
-    !args.runtime.getOrchestrationDb().isDispatchProcessCurrent({
+    !args.runtime.getOrchestrationDb().workerStops.isDispatchProcessCurrent({
       dispatchId: args.candidate.dispatchId,
       paneKey: authority.paneKey,
       processIncarnation: authority.processIncarnation
@@ -79,9 +79,9 @@ export class LegacyCompatibilityAuthority {
   ): DispatchContextRow | undefined {
     const db = this.runtime.getOrchestrationDb()
     const evidence = request.orchestrationCompatibilityEvidence
-    const adoptedRunId = db.getLegacyAdoption()?.adopted_run_id
+    const adoptedRunId = db.legacyPrincipals.getLegacyAdoption()?.adopted_run_id
     const existing = adoptedRunId
-      ? db.resolveLegacyCompatibilityPrincipalByIdentity({
+      ? db.legacyCandidates.resolveLegacyCompatibilityPrincipalByIdentity({
           runId: adoptedRunId,
           role: 'worker',
           terminalHandle: evidence?.terminalHandle,
@@ -94,7 +94,7 @@ export class LegacyCompatibilityAuthority {
         evidence,
         candidate: candidateFromPrincipal(existing)
       })
-      const settledDispatch = db.getDispatchContextById(existing.dispatch_id)
+      const settledDispatch = db.dispatches.getDispatchContextById(existing.dispatch_id)
       if (
         settledDispatch &&
         (!target.dispatchId || target.dispatchId === settledDispatch.id) &&
@@ -103,7 +103,7 @@ export class LegacyCompatibilityAuthority {
         return settledDispatch
       }
     }
-    const dispatch = db.resolveLegacyWorkerCandidate({
+    const dispatch = db.legacyCandidates.resolveLegacyWorkerCandidate({
       runId: adoptedRunId,
       terminalHandle: evidence?.terminalHandle ?? target.terminalHandle,
       paneKey: evidence?.paneKey,
@@ -111,7 +111,7 @@ export class LegacyCompatibilityAuthority {
       taskId: target.taskId
     })?.dispatch
     if (!dispatch && evidence) {
-      const retained = db.resolveLegacyWorkerCandidate({
+      const retained = db.legacyCandidates.resolveLegacyWorkerCandidate({
         runId: adoptedRunId,
         terminalHandle: target.terminalHandle,
         dispatchId: target.dispatchId,
@@ -130,8 +130,8 @@ export class LegacyCompatibilityAuthority {
   ): DispatchContextRow | undefined {
     const db = this.runtime.getOrchestrationDb()
     if (params.resume) {
-      const question = db.getQuestion(params.resume)
-      return question ? db.getDispatchContextById(question.dispatch_id) : undefined
+      const question = db.questions.getQuestion(params.resume)
+      return question ? db.dispatches.getDispatchContextById(question.dispatch_id) : undefined
     }
     return this.resolveWorkerDispatch(request, { terminalHandle: params.from })
   }
@@ -141,12 +141,12 @@ export class LegacyCompatibilityAuthority {
     terminalHandle?: string
   ): LegacyCompatibilityPrincipalRow | undefined {
     const db = this.runtime.getOrchestrationDb()
-    const adoption = db.getLegacyAdoption()
+    const adoption = db.legacyPrincipals.getLegacyAdoption()
     if (!adoption) {
       return undefined
     }
     const evidence = request.orchestrationCompatibilityEvidence
-    const existingWorker = db.resolveLegacyCompatibilityPrincipalByIdentity({
+    const existingWorker = db.legacyCandidates.resolveLegacyCompatibilityPrincipalByIdentity({
       runId: adoption.adopted_run_id,
       role: 'worker',
       terminalHandle: evidence?.terminalHandle,
@@ -160,7 +160,7 @@ export class LegacyCompatibilityAuthority {
       })
       return existingWorker
     }
-    const worker = db.resolveLegacyWorkerCandidate({
+    const worker = db.legacyCandidates.resolveLegacyWorkerCandidate({
       runId: adoption.adopted_run_id,
       terminalHandle: evidence?.terminalHandle ?? terminalHandle,
       paneKey: evidence?.paneKey
@@ -169,11 +169,11 @@ export class LegacyCompatibilityAuthority {
       return this.attestWorker(request, worker.dispatch)
     }
     if (evidence) {
-      const retained = db.resolveLegacyWorkerCandidate({
+      const retained = db.legacyCandidates.resolveLegacyWorkerCandidate({
         runId: adoption.adopted_run_id,
         terminalHandle
       })
-      const settled = db.resolveLegacyCompatibilityPrincipalByIdentity({
+      const settled = db.legacyCandidates.resolveLegacyCompatibilityPrincipalByIdentity({
         runId: adoption.adopted_run_id,
         role: 'worker',
         terminalHandle
@@ -205,7 +205,7 @@ export class LegacyCompatibilityAuthority {
     required = true
   ): LegacyCompatibilityPrincipalRow | undefined {
     const db = this.runtime.getOrchestrationDb()
-    const candidate = db.resolveLegacyCoordinatorCandidate({
+    const candidate = db.legacyCandidates.resolveLegacyCoordinatorCandidate({
       runId,
       terminalHandle: request.orchestrationCompatibilityEvidence?.terminalHandle,
       paneKey: request.orchestrationCompatibilityEvidence?.paneKey

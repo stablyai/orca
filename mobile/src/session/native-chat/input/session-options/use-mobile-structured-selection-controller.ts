@@ -20,12 +20,12 @@ export function useMobileStructuredSelectionController(args: {
       recomputeOn([sessionId], () => {
         let attached = true
         const controller = createStructuredSessionSelectionController(
-          (picks) => {
-            if (agent) {
-              void persistMobileStructuredOptionPicks({ client, agent, picks, sessionId })
-            }
-          },
-          () => attached
+          (picks) =>
+            agent
+              ? persistMobileStructuredOptionPicks({ client, agent, picks, sessionId })
+              : undefined,
+          () => attached,
+          agent ?? undefined
         )
         return {
           controller,

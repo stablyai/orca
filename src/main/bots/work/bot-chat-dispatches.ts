@@ -81,7 +81,7 @@ export class BotDispatchPlacement {
     let depth = fromDepth
     while (frontier.orcaSessionIds.length || frontier.paneKeys.length) {
       const next: Creators = { orcaSessionIds: [], paneKeys: [] }
-      for (const link of db.listDispatchLinksCreatedByAny(frontier)) {
+      for (const link of db.dispatches.listDispatchLinksCreatedByAny(frontier)) {
         if (rejectCollisions && this.collides(link)) {
           return false
         }
@@ -141,6 +141,22 @@ export class BotDispatchPlacement {
 
   has(dispatchId: string): boolean {
     return this.found.has(dispatchId)
+  }
+
+  /** Whether deleting these Dispatches changes this: it placed one, or a later one that reused the
+   *  worker of a deleted one and may now be that worker's first. */
+  losesTo(dispatchIds: ReadonlySet<string>, workerSessionIds: ReadonlySet<string>): boolean {
+    for (const [id, { dispatch }] of this.found) {
+      if (
+        dispatchIds.has(id) ||
+        (dispatch.reassigned &&
+          dispatch.workerSessionId &&
+          workerSessionIds.has(dispatch.workerSessionId))
+      ) {
+        return true
+      }
+    }
+    return false
   }
 
   dispatchIds(): Iterable<string> {

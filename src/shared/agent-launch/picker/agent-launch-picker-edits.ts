@@ -140,6 +140,25 @@ function composedChoices(draft: AgentPickerDraft, patch: AgentChoicePatch): Reco
   return options
 }
 
+function withCodexChatSpeed(
+  entry: AgentPickerEntry,
+  draft: AgentPickerDraft,
+  picked: AgentChoicePatch
+): AgentChoicePatch {
+  if (
+    entry.agent !== 'codex' ||
+    draft.surface !== 'chat' ||
+    entry.keptSetup ||
+    !picked.model ||
+    picked.options?.serviceTier !== undefined ||
+    picked.options?.fastMode !== undefined
+  ) {
+    return picked
+  }
+  const tier = codexChatSpeed(draft.choices.options)
+  return tier ? { ...picked, options: { ...tier, ...picked.options } } : picked
+}
+
 /** One accepted breakdown feeds the full launch draft and the captured own-source writer. */
 export function applyAgentPickerEdit(
   entry: AgentPickerEntry,
@@ -218,20 +237,11 @@ export function applyAgentPickerEdit(
       catalog?.unknownModelOptions ??
       [])
     : []
-  const tier = codexChatSpeed(draft.choices.options)
-  const keepSpeed =
-    entry.agent === 'codex' &&
-    draft.surface === 'chat' &&
-    !entry.keptSetup &&
-    picked.model &&
-    tier &&
-    picked.options?.serviceTier === undefined &&
-    picked.options?.fastMode === undefined
   const patch = withComposedParts(
     agentPickerModels(entry, draft.surface).find((row) => row.id === visible.choices.model),
     visible.choices,
     modelOptions,
-    keepSpeed ? { ...picked, options: { ...tier, ...picked.options } } : picked
+    withCodexChatSpeed(entry, draft, picked)
   )
   const keys = new Set(patchKeys(patch))
   const dependency = modelOptions.some(

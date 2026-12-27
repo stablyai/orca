@@ -13,10 +13,11 @@ import {
   getAgentSessionOptionCatalog,
   sessionOptionValueIsValid
 } from '../../../agent-session/options/agent-session-option-catalog'
-import type {
-  NativeChatSessionOptionSettingsMutation,
-  PersistedNativeChatSessionOptions,
-  SessionOptionValue
+import {
+  remembersInteractiveChatPicks,
+  type NativeChatSessionOptionSettingsMutation,
+  type PersistedNativeChatSessionOptions,
+  type SessionOptionValue
 } from '../native-chat-session-options'
 import { isAntigravityLeveledModel } from '../../../agent-session/options/catalog-providers/agent-session-option-catalog-antigravity'
 import { confirmsListedEffortAtSend } from '../../../agent-session/options/model-catalog/agent-model-catalog-ownership'
@@ -70,7 +71,33 @@ export function resolveStructuredLaunchSeedOptions(
   return narrowStructuredLaunchSeedOptions(resolveNativeChatSessionOptionDefaults(persisted, agent))
 }
 
-/** Codex speed is shared across interactive models. Effort still belongs to the remembered model. */
+type ClaudeSelection = Partial<
+  Pick<GlobalSettings, 'activeClaudeManagedAccountId' | 'activeClaudeManagedAccountIdsByRuntime'>
+>
+
+export function selectedClaudeAccount(settings: ClaudeSelection | null | undefined): string | null {
+  return (
+    settings?.activeClaudeManagedAccountIdsByRuntime?.host ??
+    settings?.activeClaudeManagedAccountId ??
+    null
+  )
+}
+
+function accountKey(id: string | null): string {
+  return id === null ? 'system' : `managed:${id}`
+}
+
+export function interactiveChatPicks(
+  settings: (ClaudeSelection & Pick<GlobalSettings, 'nativeChatSessionOptions'>) | null | undefined,
+  agent: AgentType
+) {
+  const saved = settings?.nativeChatSessionOptions?.[agent]
+  return agent === 'claude'
+    ? saved?.interactiveByAccount?.[accountKey(selectedClaudeAccount(settings))]
+    : saved?.interactive
+}
+
+/** A Settings model overrides the remembered model and effort. Codex speed is independent. */
 export function structuredLaunchSeedOptions(
   settings:
     | (Pick<
@@ -80,7 +107,8 @@ export function structuredLaunchSeedOptions(
         | 'agentLaunchChoices'
         | 'agentDefaultArgs'
       > &
-        NewChatPermissionSettings)
+        NewChatPermissionSettings &
+        ClaudeSelection)
     | null
     | undefined,
   agent: AgentType,
@@ -91,8 +119,13 @@ export function structuredLaunchSeedOptions(
       ? settings?.nativeChatSessionOptions?.codex?.interactive
       : undefined
   const remembered =
-    interactive && !settings?.agentLaunchChoices?.codex?.model
-      ? resolveStructuredLaunchSeedOptions({ codex: interactive }, agent)
+    source === 'chat' &&
+    remembersInteractiveChatPicks(agent) &&
+    !settings?.agentLaunchChoices?.[agent]?.model
+      ? resolveStructuredLaunchSeedOptions(
+          { [agent]: interactiveChatPicks(settings, agent) },
+          agent
+        )
       : undefined
   const choices = isTuiAgent(agent)
     ? resolveAgentChoiceLayers({
@@ -177,34 +210,64 @@ export function applyNativeChatSessionOptionPicks(args: {
   return persisted
 }
 
+/** Picks for a model chosen with its agent (a switch or a launch), which no in-chat option write reports. */
+export function chosenModelOptionPicks(
+  options: Readonly<Record<string, string>> | undefined
+): Extract<NativeChatSessionOptionSettingsMutation, { type: 'apply-picks' }>['picks'] {
+  const { model, effort } = options ?? {}
+  return model
+    ? [
+        { modelId: model, optionId: 'model', value: model },
+        ...(effort ? [{ modelId: model, optionId: 'effort', value: effort }] : [])
+      ]
+    : []
+}
+
+// Claude Code keeps these to one session, so one costly chat never sets the level of every later one.
+const CLAUDE_SESSION_ONLY_EFFORTS: readonly SessionOptionValue[] = ['max', 'ultracode']
+
 /** Applies user picks; null means the saved selection stays unchanged. */
 export function applyNativeChatSessionOptionSettingsMutation(
   persisted: PersistedNativeChatSessionOptions | null | undefined,
-  mutation: NativeChatSessionOptionSettingsMutation
+  mutation: NativeChatSessionOptionSettingsMutation,
+  claudeAccountId: string | null = null
 ): PersistedNativeChatSessionOptions | null {
   if (mutation.type === 'apply-picks') {
-    if (mutation.agent !== 'codex') {
+    const { agent } = mutation
+    if (!remembersInteractiveChatPicks(agent)) {
       return applyNativeChatSessionOptionPicks({
         persisted,
-        agent: mutation.agent,
+        agent,
         picks: mutation.picks
       })
     }
     const picks = mutation.picks.filter(
-      ({ optionId }) => optionId === 'model' || optionId === 'effort'
+      ({ optionId, value }) =>
+        optionId === 'model' ||
+        (optionId === 'effort' &&
+          !(agent === 'claude' && CLAUDE_SESSION_ONLY_EFFORTS.includes(value)))
     )
-    const speed = mutation.picks.findLast(
-      ({ optionId }) => optionId === 'serviceTier' || optionId === 'fastMode'
-    )
+    const speed =
+      agent === 'codex' &&
+      mutation.explicitSpeed &&
+      mutation.picks.findLast(
+        ({ optionId }) => optionId === 'serviceTier' || optionId === 'fastMode'
+      )
     if (!picks.length && !speed) {
       return null
     }
-    const codex = persisted?.codex
+    const saved = persisted?.[agent]
+    const key = accountKey(claudeAccountId)
+    const current = agent === 'claude' ? saved?.interactiveByAccount?.[key] : saved?.interactive
     const next = applyNativeChatSessionOptionPicks({
-      persisted: { codex: codex?.interactive },
-      agent: 'codex',
+      persisted: { [agent]: current },
+      agent,
       picks
     })
+    if (agent === 'claude') {
+      const interactiveByAccount = { ...saved?.interactiveByAccount, [key]: next[agent]! }
+      return { ...persisted, claude: { ...saved, interactiveByAccount } }
+    }
     const interactive = speed
       ? {
           ...next.codex,
@@ -212,7 +275,7 @@ export function applyNativeChatSessionOptionSettingsMutation(
           fastMode: typeof speed.value === 'boolean' ? speed.value : undefined
         }
       : next.codex
-    return { ...persisted, codex: { ...codex, interactive } }
+    return { ...persisted, codex: { ...saved, interactive } }
   }
   // Older clients still send catalog-based clearing; observations cannot change a saved pick.
   return null

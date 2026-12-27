@@ -5,6 +5,7 @@ import type { AgentSessionContinuationContextMode } from '../../../src/shared/ag
 import type { RpcClient } from '../transport/rpc/rpc-client-contract'
 import type { ConnectionState } from '../transport/connection/connection-state'
 import type { Worktree } from '../worktree/workspace-list/workspace-list-types'
+import type { MobileResumeOperationOwnership } from './use-mobile-resume-operation-ownership'
 import { interpretOrThrowRefusalMessage } from '../transport/rpc/rpc-refusal-message'
 import { useMobileTranslation } from '../i18n/use-mobile-translation'
 import { triggerError, triggerSelection } from '../platform/haptics/haptics'
@@ -46,7 +47,7 @@ export function useAgentHistoryHandoff(args: {
   client: RpcClient | null
   connState: ConnectionState
   worktrees: readonly Worktree[]
-  claimOwnership: () => () => void
+  claimOwnership: () => MobileResumeOperationOwnership
   /** Another resume or hand-off is running; this one waits for it. */
   isBusy: () => boolean
   setBusySessionId: (sessionId: string | null) => void
@@ -80,7 +81,7 @@ export function useAgentHistoryHandoff(args: {
         fail(t('agentHistory.panel.waitingForHost', 'Waiting for host...'))
         return
       }
-      const assertCurrentOwner = claimOwnership()
+      const { assertCurrentOwner } = claimOwnership()
       setBusySessionId(session.id)
       showMessage(null)
       setNotice(null)
@@ -171,7 +172,7 @@ export function useAgentHistoryHandoff(args: {
         fail(t('agentHistory.panel.waitingForHost', 'Waiting for host...'))
         return
       }
-      const assertCurrentOwner = claimOwnership()
+      const { assertCurrentOwner } = claimOwnership()
       setBusySessionId(picked.session.id)
       triggerSelection()
       try {

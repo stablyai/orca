@@ -4,7 +4,7 @@ import {
   type BotMemorySources,
   type BotMemoryAfter,
   gatherBotMemorySources
-} from '../../../../shared/bots/bot-memory-source'
+} from '../../../../shared/bots/turns/bot-memory-source'
 import { readJournalDomainBotMemorySources } from './journal-domain-bot-memory-sources'
 import { readJournalDomainTurnRanSince } from './journal-domain-send-and-prompt-reads'
 import type {

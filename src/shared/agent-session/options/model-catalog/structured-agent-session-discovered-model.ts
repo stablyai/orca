@@ -7,7 +7,10 @@ import type { AgentSessionOptionChoice } from '../../agent-session-wire'
 import type { AgentSessionOptionsResult } from '../protocol/agent-session-options-result'
 import type { AgentType } from '../../../agent-status/contracts/agent-status-types'
 import { usesModelSpecificAcpEfforts } from './agent-model-catalog-ownership'
-import { STANDARD_SERVICE_TIER } from '../reconciliation/structured-agent-session-effective-tier'
+import {
+  isFastServiceTier,
+  STANDARD_SERVICE_TIER
+} from '../reconciliation/structured-agent-session-effective-tier'
 import { unlistedModelLabel } from './model-id-label'
 
 export function structuredModelEfforts(
@@ -49,12 +52,7 @@ function fastModeOption(defaultValue: boolean): CatalogOption {
   }
 }
 
-/** The tier Codex names Fast, by label or id; the only one the single Fast toggle stands for. */
-export function isFastServiceTier(
-  tier: Pick<AgentSessionOptionChoice, 'label' | 'value'>
-): boolean {
-  return tier.label.toLowerCase() === 'fast' || tier.value.toLowerCase() === 'fast'
-}
+export { isFastServiceTier }
 
 export function listedOptionDefault(
   option: CatalogOption,

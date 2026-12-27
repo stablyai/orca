@@ -30,7 +30,7 @@ type WriteContext = {
     id: string,
     encoded: string,
     view: StructuredAgentSessionOptionState,
-    sessionOnly?: boolean
+    implicitSpeed?: boolean
   ) => Promise<SelectionOutcome> | null
   /** `queued` is true when it sends picks taken before the chat attached. */
   flush: (isCurrent: () => boolean, queued?: boolean) => void
@@ -102,7 +102,7 @@ export function structuredAgentSessionOptionAvailability(
 }
 
 export type StructuredAgentSessionOptionWriteOptions = {
-  sessionOnly?: boolean
+  implicitSpeed?: boolean
   requireConfirmed?: boolean
   onUnconfirmed?: () => void
 }
@@ -186,7 +186,7 @@ export function createStructuredAgentSessionOptionsWriteOwner(read: () => WriteC
         }
       }
       if (context.hold) {
-        const held = context.hold(id, encoded, view, options?.sessionOnly)
+        const held = context.hold(id, encoded, view, options?.implicitSpeed)
         // Held picks precede any presentation scope, so every refusal reports.
         void held?.then((outcome) => settled(outcome, outcome.kind === 'refused'))
         return held !== null
@@ -200,7 +200,7 @@ export function createStructuredAgentSessionOptionsWriteOwner(read: () => WriteC
       const operation = controller.issue(
         id,
         encoded,
-        options?.sessionOnly ? null : (pick?.modelId ?? null),
+        pick?.modelId ?? null,
         undefined,
         (operation) => {
           receipt = {
@@ -210,7 +210,10 @@ export function createStructuredAgentSessionOptionsWriteOwner(read: () => WriteC
             providerStarting: context.providerStarting
           }
         },
-        pick?.adoptModelAsLaunchDefault === false ? false : undefined
+        {
+          adoptsModel: pick?.adoptModelAsLaunchDefault === false ? false : undefined,
+          implicitSpeed: options?.implicitSpeed
+        }
       )
       context.flush(isCurrent)
       if (context.queues) {

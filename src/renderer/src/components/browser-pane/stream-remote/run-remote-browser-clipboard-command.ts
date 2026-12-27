@@ -1,6 +1,6 @@
 import { toast } from 'sonner'
 import { callRuntimeRpc } from '@/runtime/rpc/calls/runtime-rpc-call'
-import { SupersededClipboardWriteError } from '../../../../../shared/clipboard/clipboard-text'
+import { isSupersededClipboardWriteError } from '@/lib/clipboard/clipboard-write-failure'
 import {
   isStreamedBrowserClipboardKey,
   readStreamedBrowserClipboardText
@@ -71,7 +71,7 @@ export async function runRemoteClipboardCommand({
       : window.api.ui.writeClipboardText(text))
   } catch (error) {
     // Why: a newer copy superseded this write; the page keeps its text and the newer copy reports.
-    if (error instanceof SupersededClipboardWriteError) {
+    if (isSupersededClipboardWriteError(error)) {
       return null
     }
     throw error
@@ -99,7 +99,7 @@ export async function writeRemoteStreamedClipboardText(
     await window.api.ui.writeClipboardText(text).then(
       () => onCopied?.(text),
       (error) => {
-        if (!(error instanceof SupersededClipboardWriteError)) {
+        if (!isSupersededClipboardWriteError(error)) {
           toast.error(copyFailedGrabToastMessage())
         }
       }

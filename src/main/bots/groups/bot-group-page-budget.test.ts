@@ -5,7 +5,7 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { REMOTE_RUNTIME_MAX_OUTBOUND_JSON_BYTES } from '../../../shared/remote-runtime/remote-runtime-memory-limits'
 import { OrchestrationDb } from '../../runtime/orchestration/db/orchestration-db'
 import type { OrcaRuntimeService } from '../../runtime/orca-runtime'
-import { readBotGroup } from '../bot-group-delivery'
+import { readBotGroup } from './bot-group-delivery'
 import { runtimeBotGroups } from './bot-group-runtime'
 
 const PAGE_BUDGET = 1024 * 1024

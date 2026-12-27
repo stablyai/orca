@@ -109,7 +109,7 @@ export function liveHarnessPick(
       const row = live.find((candidate) => candidate.id === id)
       const speed = entry?.agent === 'codex' && (id === 'serviceTier' || id === 'fastMode')
       const unpicked = row?.valueSource === 'default' || row?.valueSource === 'unknown'
-      // Omission would inherit workspace Fast. Keep a synthesized Standard local to this chat.
+      // Omission would inherit workspace Fast. The bot needs this fallback, the owner's defaults don't.
       const fallback = speed && !speedPicked && modelPicked && value === 'default' && unpicked
       if (speed && !speedPicked && !fallback) {
         return []
@@ -122,7 +122,7 @@ export function liveHarnessPick(
         return []
       }
       const next = row.kind.type === 'boolean' ? value === 'true' : value
-      return [[row, next, fallback ? { sessionOnly: true } : undefined]]
+      return [[row, next, fallback ? { implicitSpeed: true } : undefined]]
     })
 }
 
@@ -238,7 +238,7 @@ export function buildHarnessSwitcherChatEntries(
   // A Default level can't be set on a running session, so its level stands in as the default.
   return listed.map((entry) => {
     if (entry.agent !== activeAgent) {
-      return entry
+      return entry.defaultSurface === 'chat' ? entry : { ...entry, defaultSurface: 'chat' }
     }
     const merged = mergeLiveActiveCatalog(entry, liveModel, liveOptions)
     // A running session with its own model list does not need defaults for a new chat.
@@ -254,6 +254,7 @@ export function buildHarnessSwitcherChatEntries(
     const options = liveEffort && { ...structured.options, effort: liveEffort }
     return {
       ...merged,
+      defaultSurface: 'chat',
       surfaces: entry.surfaces.includes('chat') ? entry.surfaces : ['chat', ...entry.surfaces],
       ...(useLive ? { structuredDefaultsPending: false, structuredDefaultsUnread: true } : {}),
       structured: options ? { ...structured, options } : structured

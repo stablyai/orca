@@ -1,5 +1,10 @@
 import type { AgentType } from '../../../../../../src/shared/agent-status/contracts/agent-status-types'
-import type { NativeChatSessionOptionSettingsMutation } from '../../../../../../src/shared/native-chat/input/native-chat-session-options'
+import { readRuntimeStatusProbe } from '../../../../transport/connection/runtime-status-probe'
+import {
+  AGENT_SESSION_EXPLICIT_CODEX_SPEED_CAPABILITY,
+  includesCodexSpeedPick,
+  type NativeChatSessionOptionSettingsMutation
+} from '../../../../../../src/shared/native-chat/input/native-chat-session-options'
 import type { StructuredSessionOptionPick } from '../../../../../../src/shared/agent-session/options/structured-agent-session-options'
 import type { RpcClient } from '../../../../transport/rpc/rpc-client-contract'
 import { nativeChatSessionOptionsWrite } from './mobile-native-chat-options-operations'
@@ -12,8 +17,15 @@ export function writeMobileNativeChatSessionOptions(
   if (mutation.type !== 'apply-picks' || !mutation.sessionId?.trim()) {
     return Promise.resolve()
   }
-  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the catalog names the five TUI agents and the two settable option shapes; the composer's own types are wider, and narrowing either here would change the bytes main put on the wire.
-  const params = mutation as Parameters<typeof nativeChatSessionOptionsWrite.request>[1]
+  const pick: NativeChatSessionOptionSettingsMutation =
+    includesCodexSpeedPick(mutation) &&
+    readRuntimeStatusProbe(client)?.capabilities?.includes(
+      AGENT_SESSION_EXPLICIT_CODEX_SPEED_CAPABILITY
+    )
+      ? { ...mutation, explicitSpeed: true }
+      : mutation
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the composer supplies a validated agent and option pair with wider static types.
+  const params = pick as Parameters<typeof nativeChatSessionOptionsWrite.request>[1]
   return nativeChatSessionOptionsWrite
     .request(client, params)
     .then(() => undefined)

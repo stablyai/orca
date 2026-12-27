@@ -1,3 +1,4 @@
+import { AGENT_SESSION_EXPLICIT_CODEX_SPEED_CAPABILITY } from '../../native-chat/input/native-chat-session-options'
 import { AGENT_SESSION_ATTENTION_RUNTIME_CAPABILITIES } from '../view/agent-session-attention-capabilities'
 import { AGENT_SESSION_ATTACHMENT_STREAM_CAPABILITY } from '../agent-session-attachment-upload-stream'
 import { AGENT_SESSION_BACKGROUND_TASK_FINISHED_RUNS_CAPABILITY } from '../background-tasks/agent-session-background-task-finished-runs-capability'
@@ -104,6 +105,9 @@ export const AGENT_SESSION_ITEM_DETAIL_RUNTIME_CAPABILITY = 'agent-session.item-
 // Probe before asking whether a send is recorded; older hosts answer only through the history pages a client loaded.
 export const AGENT_SESSION_SEND_RECORDED_RUNTIME_CAPABILITY =
   'agent-session.send-recorded.v1' as const
+// Strict older hosts reject `closeIfAbsent` on agentSession.sendRecorded.
+export const AGENT_SESSION_CLOSE_LOST_SEND_RUNTIME_CAPABILITY =
+  'agent-session.close-lost-send.v1' as const
 // The RPC is registered unconditionally; per-session rewind support is a separate check.
 export const AGENT_SESSION_REWIND_RUNTIME_CAPABILITY = 'agent-session.rewind.v1' as const
 // Why: the rewind UI relies on the next send settling an in-doubt rewind, even with the agent up.
@@ -202,6 +206,7 @@ export const AGENT_SESSION_PICKED_AGENT_COMMANDS_CAPABILITY =
 export const AGENT_SESSION_RUNTIME_CAPABILITIES = /* @__PURE__ */ (() =>
   [
     AGENT_SESSION_RESTORE_SOURCE_PANE_RUNTIME_CAPABILITY,
+    AGENT_SESSION_EXPLICIT_CODEX_SPEED_CAPABILITY,
     AGENT_SESSION_TEXT_ATTACHMENT_READ_CAPABILITY,
     ...AGENT_SESSION_STOP_RUNTIME_CAPABILITIES,
     ...AGENT_SESSION_CREATE_RUNTIME_CAPABILITIES,
@@ -247,6 +252,7 @@ export const AGENT_SESSION_RUNTIME_CAPABILITIES = /* @__PURE__ */ (() =>
     AGENT_SESSION_CONTINUATION_CONTEXT_RUNTIME_CAPABILITY,
     AGENT_SESSION_ITEM_DETAIL_RUNTIME_CAPABILITY,
     AGENT_SESSION_SEND_RECORDED_RUNTIME_CAPABILITY,
+    AGENT_SESSION_CLOSE_LOST_SEND_RUNTIME_CAPABILITY,
     AGENT_SESSION_BACKGROUND_TASK_STOP_CAPABILITY,
     AGENT_SESSION_QUESTION_ANSWERS_RUNTIME_CAPABILITY,
     AGENT_SESSION_QUESTION_ANSWER_ATTACHMENTS_RUNTIME_CAPABILITY,

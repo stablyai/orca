@@ -1,5 +1,5 @@
 import { appStoreActions } from '@/store/actions'
-import { codexChatSpeed } from '../../../../shared/native-chat/input/session-options/codex-chat-speed'
+import { codexChatSpeed } from '#shared/native-chat/input/session-options/codex-chat-speed'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { useAppStore } from '@/store'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
@@ -33,6 +33,7 @@ import {
   pendingCreationChatOptions,
   type PendingWorktreeCreation
 } from '@/lib/workspace/creation/pending-worktree-creation'
+import { rememberChosenModel } from '@/lib/agent-session/options/native-chat-session-option-settings-write'
 import { usePendingNativeChatHarnessSwitch } from './use-pending-native-chat-harness-switch'
 import type { SessionOptionsSurface } from '../../../../shared/native-chat/input/native-chat-session-options'
 
@@ -227,9 +228,11 @@ export function usePendingNativeChatOptions(
     [agent, entry?.chatInputHandedOff, launchSeed, picks, state]
   )
   const creationId = entry?.creationId
+  const creating = entry?.status === 'creating'
   const surface = useMemo<SessionOptionsSurface>(
     () => ({
       getSnapshot: () => snapshot,
+      admits: (id) => creating && snapshot.some((option) => option.id === id && option.settable),
       demandModelCatalog: () => setDemand((count) => count + 1),
       setOption: async (id, value) => {
         const store = useAppStore.getState()
@@ -261,13 +264,22 @@ export function usePendingNativeChatOptions(
               chatSessionOptions: pick
             })
           }
+          if (agent && target && (id === 'model' || id === 'effort')) {
+            const model = picks?.model ?? launchSeed?.model
+            rememberChosenModel(
+              target,
+              agent,
+              { ...(model ? { model } : {}), [id]: encoded },
+              current.creationId
+            )
+          }
         }
         return { snapshot }
       },
       invokeAction: async () => ({ snapshot }),
       subscribe: () => () => {}
     }),
-    [agent, creationId, launchSeed, snapshot]
+    [agent, creating, creationId, launchSeed, picks, snapshot, target]
   )
   const harnessSwitch = usePendingNativeChatHarnessSwitch(entry, target, worktreeId)
   return { surface, snapshot, harnessSwitch }
