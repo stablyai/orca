@@ -13,7 +13,7 @@ import {
   normalizeActivityInboxStatusFilter,
   normalizeActivityInboxView,
   normalizeThreadReadFilter
-} from '../../../../../shared/agent-status/presentation/agents-view-thread-filters'
+} from '#shared/agent-status/presentation/agents-view-thread-filters'
 import { preserveStringArrayIdentity } from './ui-slice-hydration-array-identity'
 import {
   normalizeHydratedVisibleWorkspaceHostIds,
