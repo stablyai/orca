@@ -1,4 +1,4 @@
-import type { WorkspaceSessionState } from '../../../../shared/workspace-session/workspace-session-state-types'
+import type { WorkspaceSessionState } from '#shared/workspace-session/workspace-session-state-types'
 import type { RetiredTerminalSurface } from '../../../runtime/terminal/surface/mobile-session-terminal-retirement'
 
 /** `taken`: the saved leaf names another terminal, or the session lacks its tab, so retirement refuses. */

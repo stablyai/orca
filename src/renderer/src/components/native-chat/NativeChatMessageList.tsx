@@ -33,7 +33,10 @@ import { useNativeChatTranscriptSlots } from './conversation/slots/use-native-ch
 import { useNativeChatTranscriptWindow } from './viewport/virtualization/use-native-chat-transcript-window'
 import { useNativeChatHistoryRetention } from './viewport/history/use-native-chat-history-retention'
 import { useNativeChatSubagentScope } from './subagents/use-native-chat-subagent-scope'
-import { useNativeChatTurnFoldMotion } from './conversation/turns/use-native-chat-turn-fold-motion'
+import {
+  useNativeChatSettledTurnFold,
+  useNativeChatTurnFoldMotion
+} from './conversation/turns/use-native-chat-turn-fold-motion'
 import type { NativeChatTranscriptSlot } from './conversation/slots/native-chat-transcript-slots'
 import {
   useNativeChatSideChatForkOffer,
@@ -92,7 +95,8 @@ export function NativeChatMessageList({
   const settledTurns = useNativeChatHeldSettledTurns(
     journalSettledTurns,
     journalItems,
-    journalSubmissions
+    journalSubmissions,
+    latestTurn
   )
   const scrollRef = useRef<HTMLDivElement | null>(null)
   const contentRef = useRef<HTMLDivElement | null>(null)
@@ -148,17 +152,23 @@ export function NativeChatMessageList({
     settledTurns,
     thinking: useNativeChatTranscriptThinking(journalItems, latestTurn, subagentId !== null)
   })
-  const { expandedTurnIds, expandTurn, onToggleExpandedTurn, turnToggleRevision, holdingWork } =
-    useNativeChatTurnFoldMotion({
-      scrollRef,
-      transcriptKey,
-      isVisible,
-      isWorking: turnWorking,
-      liveTurnKey,
-      turnKeys,
-      turnStatuses,
-      reading: historyRetention.reading
-    })
+  const {
+    expandedTurnIds,
+    expandTurn,
+    onToggleExpandedTurn,
+    turnToggleRevision,
+    holdingWork,
+    turnChange
+  } = useNativeChatTurnFoldMotion({
+    scrollRef,
+    transcriptKey,
+    isVisible,
+    isWorking: turnWorking,
+    liveTurnKey,
+    turnKeys,
+    turnStatuses,
+    reading: historyRetention.reading
+  })
   const displayWorking = working || holdingWork
   // Only unshown prompts need a waiting tail row; prompt cards explain their own wait.
   const { tailRow, waitingFor, delivering } = useNativeChatTranscriptTail(
@@ -180,7 +190,8 @@ export function NativeChatMessageList({
     liveLine,
     forkPoint,
     botChat,
-    unfoldedForFind
+    unfoldedForFind,
+    quietTurnKeys
   } = useNativeChatTranscriptSlots({
     timedRows,
     typography,
@@ -189,6 +200,7 @@ export function NativeChatMessageList({
     structureMessages,
     unresolvedRowIds: turnRows.unresolvedRowIds,
     turnKeys,
+    partialTurnKey: turnRows.partialTurnKey,
     liveTurnKey,
     receipts,
     turnStatuses,
@@ -210,6 +222,7 @@ export function NativeChatMessageList({
       delivering
     }
   })
+  useNativeChatSettledTurnFold(turnChange, quietTurnKeys)
   useNativeChatSideChatForkPointReport(forkPoint)
   // A message waiting behind the live turn draws after that turn's live activity, not inside it.
   const { slots, waitingSlots } = useMemo(

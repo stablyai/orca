@@ -7218,7 +7218,6 @@
           "schedule": {
             "label": {
               "086a5a9fe2": "Ungültiger Zeitplan",
-              "ba20c92073": "Benutzerdefinierter Zeitplan",
               "a95afb7483": "Stündlich um :{{minute}}",
               "280ccd2701": "Täglich um {{time}}",
               "3f1422adc1": "Montags bis freitags um {{time}}",

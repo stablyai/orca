@@ -8792,7 +8792,8 @@
               "unstoppedPtyLive": "此工作区仍有正在运行的终端，因此 Orca 在删除任何文件前已停止，强制删除会终止这些终端并丢弃其中未提交的工作，",
               "runningAgentSession": "Orca 无法确认此工作区中的智能体会话是否已全部关闭。如仍要删除此工作区，请选择“强制删除”。",
               "runningAgentSessionLive": "此工作区仍有正在运行且 Orca 无法关闭的智能体会话。“强制删除”会丢弃这些会话持有的所有工作。",
-              "submodules": "此工作区包含子模块，Git 只能通过强制删除来移除它，强制删除还会永久删除这些子模块中从未推送的内容：提交、本地分支和贮藏"
+              "submodules": "此工作区包含子模块，Git 只能通过强制删除来移除它，强制删除还会永久删除这些子模块中从未推送的内容：提交、本地分支和贮藏",
+              "unchecked": "Orca 无法检查此工作区是否有未提交的更改或子模块。强制删除会永久移除其文件夹中的所有内容，包括未提交的更改和从未推送的子模块工作。"
             },
             "failure": {
               "archive": {
@@ -8868,7 +8869,8 @@
         "useAddRepoLocalFolderFlow": {
           "7ab10e4974": "使用服务器路径从远程运行时添加项目",
           "skippedBatchFolders": "已跳过部分文件夹",
-          "skippedBatchFoldersDescription": "请单独添加已跳过的文件夹，以便逐个查看或确认"
+          "skippedBatchFoldersDescription": "请单独添加已跳过的文件夹，以便逐个查看或确认",
+          "stoppedByHostChange": "由于您选择了其他主机，未添加“{{folder}}”。"
         },
         "useAddRepoNestedImportFlow": {
           "680cac2c82": "{{value0}} 失败",
@@ -9487,7 +9489,6 @@
           "c34fb1098d": "终端标签页已关闭，关闭请求已发送",
           "d9657ac204": "终端会话关闭请求已发送",
           "e8f25bd903": "无法完成终端清理",
-          "01d6b7c64e": "终止每个正在运行的终端窗格并重新启动守护进程，窗格显示“进程已退出”并且可以立即重新打开，先前应用程序版本的旧协议会话将被保留，这无法撤销",
           "922548bc66": "重新启动终端守护进程？",
           "confirmRestart": "重启",
           "busyRestarting": "正在重启…",
@@ -20486,7 +20487,6 @@
               "280ccd2701": "每天 {{time}}",
               "3f1422adc1": "工作日 {{time}}",
               "cc71e252ba": "每{{day}} {{time}}",
-              "ba20c92073": "自定义日程",
               "086a5a9fe2": "无效日程"
             }
           },
@@ -26091,7 +26091,8 @@
         "adoptedTitle": "要重启正在运行的终端服务吗？",
         "adoptedDescription": "Orca 已连接到现有的终端服务。重启该服务会终止其所有终端和智能体，包括没有打开标签页的终端和智能体。未保存的工作将会丢失。",
         "killAllSessionsDescription": "结束所有终端会话及其智能体，包括没有打开标签页的会话。未保存的工作将会丢失",
-        "someSessionsUnchecked": "无法检查部分会话。"
+        "someSessionsUnchecked": "无法检查部分会话。",
+        "restartDescription": "重启会结束已打开终端中正在运行的所有内容，包括智能体。未保存的工作将会丢失。远程主机上的终端不会受到影响。"
       }
     },
     "ui": {
@@ -26352,6 +26353,7 @@
       "runningElsewhere": "{{count}} 个正在其他工作区中运行"
     },
     "loadFailure": {
+      "addressNotConfirmed": "Orca 无法确认服务器是否已打开此地址。",
       "connectionNotSecure": "连接不安全",
       "cantReachHost": "无法访问 {{value0}}",
       "cantLoadPage": "无法加载此页面",
@@ -26414,6 +26416,8 @@
       "details": "详细信息",
       "noBrowserTitle": "无法在此打开此标签页",
       "noBrowserBody": "此服务器没有浏览器。",
+      "connectionLostTitle": "与此页面的连接已断开",
+      "connectionLostBody": "服务器重新连接后，请重试。",
       "download": {
         "started": "正在下载 {{filename}}…",
         "completed": "已下载 {{filename}}",
@@ -27082,6 +27086,7 @@
       "addErrors": {
         "alreadyAdded": "{{distro}} 已是主机",
         "distroStopped": "读取列表后，{{distro}} 已停止。选择“启动并添加”以启动它",
+        "distroStoppedInSetUp": "{{distro}} 在 Orca 设置期间停止了。再次添加即可启动它。",
         "distroUnverifiable": "WSL 没有回应 {{distro}} 是否正在运行。请刷新列表，或从对话框添加，系统会按需启动它",
         "distroListUnavailable": "Windows 没有向 Orca 提供已安装的 WSL 发行版列表。请稍后重试。",
         "wsl1": "{{distro}} 使用 WSL 1，Orca 已不再支持。请在 Windows 终端中使用以下命令将其转换为 WSL 2：{{command}}",
@@ -28878,6 +28883,12 @@
       "runHere": "立即在当前终端中运行。",
       "insertHere": "插入当前终端，按 Enter 键后运行。",
       "newTabRun": "从标签栏执行此命令时，始终在新终端中运行。"
+    },
+    "unkeptTerminalsBanner": {
+      "title": "退出 Orca 时，新终端也会结束",
+      "body": "这台计算机上的终端服务无法让它们继续运行。重启服务即可修复。重启还会结束已打开的终端和智能体。",
+      "restart": "重启服务",
+      "dismiss": "关闭"
     }
   },
   "fileSearch": {
@@ -29036,7 +29047,8 @@
       "lockedWithReason": "已被 Git 锁定（{{reason}}）。请运行 git worktree unlock <worktree-path> 后重试。",
       "lockedNoReason": "已被 Git 锁定。请运行 git worktree unlock <worktree-path> 后重试。",
       "reason": {
-        "submodulesNoForce": "此工作区包含子模块。"
+        "submodulesNoForce": "此工作区包含子模块。",
+        "uncheckedNoForce": "Orca 无法检查此工作区是否有未提交的更改或子模块。"
       },
       "notCheckedCount": "{{count}} 个未检查",
       "notDeletedChildrenChanged": "工作区未删除：打开此对话框期间其子工作区发生了变化。请重试。",
@@ -30723,6 +30735,11 @@
       "checkAgain": "再次检查"
     },
     "offline": {
+      "addOnHost": "添加到 {{distro}} 主机…",
+      "workspaceRestart": "WSL 主机已关闭。重启 Orca 即可再次从 Windows 打开此工作区。你的文件会保留在原处。",
+      "workspaceFinishRemoval": "Orca 未能完成移除 {{distro}} 主机。请在 WSL 主机设置中再次移除，之后即可在该主机上添加此文件夹。其标签页和聊天会保留在此条目中。",
+      "workspaceAddOnHost": "你也可以在 {{distro}} 主机上添加此文件夹。其标签页和聊天会保留在此条目中。",
+      "workspaceWsl1": "{{distro}} 使用 WSL 1，无法运行 Orca 主机。用 {{command}} 转换后，即可在其主机上添加此文件夹。其标签页和聊天会保留在此条目中。",
       "title": "离线：在 {{distro}} 中从 Windows 打开",
       "driveTitle": "离线：通过 {{distro}} 打开",
       "why": "Orca 不再从 Windows 打开 WSL 项目。要继续使用，请将此项目移到 {{distro}} 主机，或将其从 Orca 中移除。你的文件会保留在原处。",
@@ -36872,6 +36889,7 @@
       "copied": "路径已复制",
       "copyFailed": "无法复制路径",
       "moved": "{{count}} 个工作区现已位于 Windows 驱动器上，此项目使用 Git for Windows",
+      "lineEndingsNotSet": "Orca 无法在此项目的仓库中设置 core.autocrlf，因此 WSL 终端中的 Git 可能会将所有文件显示为已更改。要解决此问题，请在该仓库中运行 git config core.autocrlf true。",
       "oldFolders": "旧文件夹仍在 {{distro}} 中。这些分支现在仅在新文件夹中检出",
       "ignoredFilesEnv": "部分被忽略的文件仅存在于旧文件夹中。请复制你需要的文件，例如 .env",
       "ignoredFiles": "部分被忽略的文件仅存在于旧文件夹中。请复制你需要的文件",

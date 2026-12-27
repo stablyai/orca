@@ -3,18 +3,18 @@
  * Reads only, and only while the distro runs: a stopped one is reported, never started.
  */
 import { join, win32 } from 'node:path'
-import { wslUncPathToLinux } from '../../../../shared/file-access/wsl-paths'
+import { wslUncPathToLinux } from '#shared/file-access/wsl-paths'
 import {
   getRepoExecutionHostId,
   LOCAL_EXECUTION_HOST_ID
-} from '../../../../shared/execution-host/execution-host'
-import type { Repo } from '../../../../shared/repository/repo-types'
-import { isFolderRepo } from '../../../../shared/repository/repo-kind'
+} from '#shared/execution-host/execution-host'
+import type { Repo } from '#shared/repository/repo-types'
+import { isFolderRepo } from '#shared/repository/repo-kind'
 import type {
   DistroWorktreeMoveBlocker,
   DistroWorktreeMoveCheck,
   DistroWorktreeMovePlan
-} from '../../../../shared/wsl-move/distro-worktree-move-types'
+} from '#shared/wsl-move/distro-worktree-move-types'
 import { gitVersionOlderThan } from '#shared/wsl-move/wsl-worktree-repair-types'
 import { splitWorktreeId } from '#shared/worktree/id'
 import {

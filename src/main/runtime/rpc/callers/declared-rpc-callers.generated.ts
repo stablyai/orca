@@ -2733,6 +2733,7 @@ export const DECLARED_RPC_CALLERS: Readonly<Record<string, RpcMethodCallers>> = 
   },
   'terminal.stop': { phone: 'refused', teammate: { class: 'scoped', hostWindow: 'none' } },
   'terminal.stopExact': { phone: 'refused', teammate: { class: 'scoped', hostWindow: 'none' } },
+  'terminal.submitInput': { phone: 'refused', teammate: { class: 'scoped', hostWindow: 'none' } },
   'terminal.subscribe': {
     phone: 'execution-host',
     teammate: { class: 'scoped', hostWindow: 'none' }
