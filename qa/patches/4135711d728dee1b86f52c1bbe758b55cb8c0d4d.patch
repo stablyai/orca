@@ -1,0 +1,166 @@
+diff --git a/src/main/shell-environment/login-shell-environment.test.ts b/src/main/shell-environment/login-shell-environment.test.ts
+index 748a1b88f7b763b1e43ea088ded6f99d987f3d4a..4baea3f0b9f0acaebb56b719fa761d56c0549b62 100644
+--- a/src/main/shell-environment/login-shell-environment.test.ts
++++ b/src/main/shell-environment/login-shell-environment.test.ts
+@@ -1,5 +1,7 @@
+ import type * as FsPromises from 'node:fs/promises'
+-import { stat } from 'node:fs/promises'
++import { mkdtemp, readFile, rm, stat, writeFile } from 'node:fs/promises'
++import { tmpdir } from 'node:os'
++import { join } from 'node:path'
+ import { afterEach, expect, it, vi } from 'vitest'
+ import { captureLoginShellEnvironment } from './login-shell-environment'
+ 
+@@ -42,3 +44,67 @@ it('drops only a missing drive-letter SSL_CERT_FILE from a Windows capture', asy
+     expect(await capture({ SSL_CERT_FILE: kept })).toEqual({ KEPT: 'yes', SSL_CERT_FILE: kept })
+   }
+ })
++
++it.runIf(process.platform !== 'win32')(
++  'captures the environment while a program the profile started still holds the output pipe',
++  async () => {
++    const home = await mkdtemp(join(tmpdir(), 'orca-login-shell-'))
++    let pid = Number.NaN
++    try {
++      // The program writes to the pipe after the capture, so closing the pipe would end it.
++      await writeFile(
++        join(home, '.bash_profile'),
++        '(trap "" HUP; sleep 1; echo late; echo alive > "$HOME/alive"; exec sleep 30) &\n' +
++          'echo $! > "$HOME/pid"\nexport FROM_PROFILE=yes\n'
++      )
++      const result = await captureLoginShellEnvironment({
++        shellOverride: '/bin/bash',
++        env: { HOME: home, PATH: '/usr/bin:/bin' },
++        timeoutMs: 10_000
++      })
++      pid = Number(await readFile(join(home, 'pid'), 'utf8'))
++
++      expect(result.status).toBe('captured')
++      expect(result.env.FROM_PROFILE).toBe('yes')
++      await vi.waitFor(
++        async () => expect(await readFile(join(home, 'alive'), 'utf8')).toBe('alive\n'),
++        {
++          timeout: 5_000
++        }
++      )
++      expect(() => process.kill(pid, 0)).not.toThrow()
++    } finally {
++      try {
++        process.kill(pid, 'SIGKILL')
++      } catch {
++        // Already gone, or never started.
++      }
++      await rm(home, { recursive: true, force: true })
++    }
++  },
++  20_000
++)
++
++it.runIf(process.platform !== 'win32')(
++  'rejects output that ends before the end marker instead of using part of the variables',
++  async () => {
++    const home = await mkdtemp(join(tmpdir(), 'orca-login-shell-'))
++    try {
++      const shell = join(home, 'cut-shell')
++      await writeFile(
++        shell,
++        "#!/bin/sh\nprintf '\\0__ORCA_LOGIN_SHELL_ENV_START__\\0A=1\\0B=2'\n",
++        {
++          mode: 0o755
++        }
++      )
++      const env = { HOME: home, PATH: '/usr/bin:/bin' }
++      expect(await captureLoginShellEnvironment({ shellOverride: shell, env })).toEqual({
++        status: 'fallback',
++        env
++      })
++    } finally {
++      await rm(home, { recursive: true, force: true })
++    }
++  }
++)
+diff --git a/src/main/shell-environment/login-shell-environment.ts b/src/main/shell-environment/login-shell-environment.ts
+index 7fd09480f7b9bba6dd50a50266f26f219fa213c6..c43026bc274aa36ad21c9761f5ae85f979c0a4dc 100644
+--- a/src/main/shell-environment/login-shell-environment.ts
++++ b/src/main/shell-environment/login-shell-environment.ts
+@@ -141,6 +141,13 @@ function parsePowerShellEnvironment(output: Buffer): NodeJS.ProcessEnv | null {
+   }
+ }
+ 
++/** A logout script can hang after the capture; ends only the shell, never what its rc started. */
++function endLingeringShell(child: ReturnType<typeof spawnShellProbe>, afterMs: number): void {
++  const timer = setTimeout(() => child.kill('SIGKILL'), afterMs)
++  timer.unref()
++  child.once('exit', () => clearTimeout(timer))
++}
++
+ function spawnShellAndReadEnvironment(
+   shell: string,
+   env: NodeJS.ProcessEnv,
+@@ -152,7 +159,8 @@ function spawnShellAndReadEnvironment(
+     return Promise.resolve(null)
+   }
+   return new Promise((resolve, reject) => {
+-    const chunks: Buffer[] = []
++    let output = Buffer.alloc(0)
++    let settled = false
+     const hadProbeMarker = env[PROBE_MARKER_ENV_VAR] !== undefined
+     const childEnv = hadProbeMarker ? env : { ...env, [PROBE_MARKER_ENV_VAR]: '1' }
+     const child = spawnShellProbe(shell, args, childEnv, shellProbeDetached())
+@@ -162,6 +170,12 @@ function spawnShellAndReadEnvironment(
+       lifetime.release()
+       resolve(value)
+     }
++    const finishCaptured = (parsed: NodeJS.ProcessEnv | null): void => {
++      if (parsed && !hadProbeMarker) {
++        delete parsed[PROBE_MARKER_ENV_VAR]
++      }
++      finish(parsed)
++    }
+     const timer = setTimeout(() => {
+       if (windowsDiscovery && !child.pid) {
+         reject(new Error('Shell launch expired'))
+@@ -172,7 +186,20 @@ function spawnShellAndReadEnvironment(
+       finish(null)
+     }, timeoutMs)
+     child.stdout?.on('error', () => finish(null))
+-    child.stdout?.on('data', (chunk: Buffer) => chunks.push(chunk))
++    child.stdout?.on('data', (chunk: Buffer) => {
++      // Still read once settled: a closed pipe would end programs the rc left running.
++      if (settled) {
++        return
++      }
++      output = Buffer.concat([output, chunk])
++      const parsed = process.platform === 'win32' ? null : parsePosixEnvironment(output)
++      if (parsed) {
++        settled = true
++        // Those programs hold the pipe open, so 'close' may never come.
++        finishCaptured(parsed)
++        endLingeringShell(child, timeoutMs)
++      }
++    })
+     child.on('error', (error) => {
+       if (windowsDiscovery?.abandoned(error)) {
+         reject(error)
+@@ -180,15 +207,13 @@ function spawnShellAndReadEnvironment(
+       finish(null)
+     })
+     child.on('close', () => {
+-      const output = Buffer.concat(chunks)
+-      const parsed =
+-        process.platform === 'win32'
+-          ? parsePowerShellEnvironment(output)
+-          : parsePosixEnvironment(output)
+-      if (parsed && !hadProbeMarker) {
+-        delete parsed[PROBE_MARKER_ENV_VAR]
++      if (!settled) {
++        finishCaptured(
++          process.platform === 'win32'
++            ? parsePowerShellEnvironment(output)
++            : parsePosixEnvironment(output)
++        )
+       }
+-      finish(parsed)
+     })
+   })
+ }
