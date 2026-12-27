@@ -145,9 +145,10 @@ function spawnShellAndReadEnvironment(
   shell: string,
   env: NodeJS.ProcessEnv,
   onTimeout: () => void,
-  timeoutMs = SPAWN_TIMEOUT_MS
+  timeoutMs = SPAWN_TIMEOUT_MS,
+  nonInteractiveArgs?: string[]
 ): Promise<NodeJS.ProcessEnv | null> {
-  const args = shellProbe(shell)
+  const args = nonInteractiveArgs ?? shellProbe(shell)
   if (!args) {
     return Promise.resolve(null)
   }
@@ -155,7 +156,9 @@ function spawnShellAndReadEnvironment(
     let output = Buffer.alloc(0)
     let settled = false
     const hadProbeMarker = env[PROBE_MARKER_ENV_VAR] !== undefined
-    const childEnv = hadProbeMarker ? env : { ...env, [PROBE_MARKER_ENV_VAR]: '1' }
+    // The marker asks interactive files to skip work; a profile that also obeys it could skip a value.
+    const childEnv =
+      hadProbeMarker || nonInteractiveArgs ? env : { ...env, [PROBE_MARKER_ENV_VAR]: '1' }
     const child = spawnShellProbe(shell, args, childEnv, shellProbeDetached())
     const lifetime = bindShellProbeLifetime(child)
     const settle = (value: NodeJS.ProcessEnv | null): void => {
@@ -215,6 +218,29 @@ function spawnShellAndReadEnvironment(
       )
     })
   })
+}
+
+/**
+ * Reads variables from a non-interactive login shell, so an interactive file that is slow or starts
+ * another shell can't lose them. POSIX only; null when the shell never answered.
+ */
+export async function readNonInteractiveLoginShellVariables(
+  shell: string,
+  names: readonly string[],
+  options: { maxValueLength: number; timeoutMs: number }
+): Promise<NodeJS.ProcessEnv | null> {
+  const values = names.map(
+    (name) => `printf '${name}='; printenv ${name} | head -c ${options.maxValueLength + 1}`
+  )
+  const command = `printf '\\0${START_MARKER}\\0'; ${values.join("; printf '\\0'; ")}; printf '\\0${END_MARKER}\\0'`
+  try {
+    return await spawnShellAndReadEnvironment(shell, process.env, () => {}, options.timeoutMs, [
+      '-lc',
+      command
+    ])
+  } catch {
+    return null
+  }
 }
 
 /** Conda's Git Bash activation can export a CA file that does not exist, which fails an agent's TLS (#84949). */
