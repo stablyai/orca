@@ -86,7 +86,7 @@ export async function applyAcpMessageOptions(
 export async function prepareAcpMessageOptions(
   ...args: Parameters<typeof prepareSelection>
 ): ReturnType<typeof prepareSelection> {
-  const [session, requested, setOption, isCurrent, signal] = args
+  const [session, requested, setOption, isCurrent, signal, ...rest] = args
   if (!session.spec.dialect.requiresExactSelection || session.turns?.steerCancel.is('recycling')) {
     return prepareSelection(...args)
   }
@@ -98,8 +98,23 @@ export async function prepareAcpMessageOptions(
   const previous = options.currentValues()
   const neededExplicitModel = options.needsExplicitModel
   const active = () => isCurrent() && !signal?.aborted && !options.writing
+  let switching = false
+  let unanswered = false
+  const write: typeof setOption = async (key, value) => {
+    const switches = key === 'model' && value !== previous.model
+    switching ||= switches
+    try {
+      return await setOption(key, value)
+    } catch (error) {
+      // Only the agent's own refusal proves a failed switch cannot still take effect.
+      unanswered ||=
+        switches &&
+        !(error instanceof AcpAgentError || error instanceof AgentSessionOptionRejectedError)
+      throw error
+    }
+  }
   try {
-    const prepared = await prepareSelection(...args)
+    const prepared = await prepareSelection(session, requested, write, isCurrent, signal, ...rest)
     if (prepared.confirmedModel) {
       options.needsExplicitModel = false
     }
@@ -107,7 +122,10 @@ export async function prepareAcpMessageOptions(
   } catch (error) {
     // Kiro exposes the effort menu only after the model switch, which persists across sends.
     const liveModel = options.currentModel()
-    if (error instanceof AgentSessionOptionRejectedError && liveModel !== previous.model) {
+    const rejected = error instanceof AgentSessionOptionRejectedError
+    // An interrupted or unanswered switch may have landed, or may still.
+    options.needsExplicitModel ||= unanswered || (!rejected && switching)
+    if (rejected && liveModel !== previous.model) {
       // Never overwrite a later choice or rely on a model write invalidated by a provider update.
       if (
         !previous.model ||
@@ -124,10 +142,11 @@ export async function prepareAcpMessageOptions(
           await setOption('effort', previous.effort)
         }
         assertAcpConfirmedModel(session, previous.model, previous.effort)
-        options.needsExplicitModel = neededExplicitModel
       } catch {
-        options.needsExplicitModel = true
+        // Only the model decides the guard: an unrestored effort still runs the old model.
       }
+      options.needsExplicitModel =
+        options.currentModel() === previous.model ? neededExplicitModel : true
     }
     throw error
   }
