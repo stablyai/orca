@@ -182,29 +182,31 @@ export const ORCHESTRATION_ASK_METHODS = [
         }
         // An explicit Run or coordinator target still reaches the Run; otherwise the asker's creator.
         const to = params.to && params.to !== reportTo ? `run:${run.id}` : reportTo
-        if (
+        const noReader =
           !workingDispatch &&
           to === `run:${run.id}` &&
           !runtime.hasMessageWaiterFor(to, 'question') &&
           runMailboxHasNoReader(db, run)
-        ) {
+        const created = noReader
+          ? null
+          : db.questions.createQuestion({
+              runId: run.id,
+              dispatchId: askingDispatch.id,
+              askerHandle: from,
+              question: params.question as string,
+              options,
+              to
+            })
+        // Even a refused ask may be the first to discover that earlier questions lost their reader.
+        dropReaderlessRunQuestions(db, run.id, deletedCoordinatorChat(run))
+        if (!created) {
           throw new OrchestrationError(
             'recipient_unreachable',
             `No coordinator can read your question in Run ${run.id}. No question was sent. If another agent sent you more work, ask it with orca orchestration reply --id <message_id> --body '<question>' using that message's ID.`,
             { effectsApplied: false }
           )
         }
-        const created = db.questions.createQuestion({
-          runId: run.id,
-          dispatchId: askingDispatch.id,
-          askerHandle: from,
-          question: params.question as string,
-          options,
-          to
-        })
         question = created.question
-        // No one coordinates the Run, or its chat was deleted: its worker is told at once.
-        dropReaderlessRunQuestions(db, run.id, deletedCoordinatorChat(run))
         runtime.notifyMessageArrived(to, created.message.type)
       }
 
