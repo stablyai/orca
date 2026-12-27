@@ -27,6 +27,7 @@ import {
   observeAgyDirectLoginGrant,
   type DirectLoginChangeOptions
 } from './agy-direct-login-revision'
+import { resolveAgyCopySlot } from './agy-login-copy-slot'
 import { lastAntigravityAgySignedOut, noteAgyLoginChanged } from '../chat/antigravity-chat-route'
 import { antigravityChatSignIn } from '../chat/antigravity-chat-account'
 import { forgetAntigravityHostAcpChecks } from '../acp/antigravity-host-acp'
@@ -127,7 +128,9 @@ export async function readAgyLoginStoreSnapshot(
   options?: { signal?: AbortSignal }
 ): Promise<AgyLoginStoreSnapshot> {
   const keyringBypassed = await agyKeyringBypassed()
-  const slot = await resolveActiveAntigravitySlot({ userHome: store.home, keyringBypassed })
+  const slot = store.keychain
+    ? await resolveActiveAntigravitySlot({ userHome: store.home, keyringBypassed })
+    : (await resolveAgyCopySlot({ userHome: store.home, keyringBypassed, env: process.env })).slot
   if (slot === 'unreadable') {
     return UNREADABLE
   }
