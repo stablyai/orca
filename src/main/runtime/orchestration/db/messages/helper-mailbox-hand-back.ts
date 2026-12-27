@@ -14,6 +14,9 @@ export const HELPER_MAIL_HAND_BACK_SQL = `SELECT id, type FROM messages
       AND type IN ('worker_done', 'escalation', 'status'))
     OR (type = 'question' AND delivery_contract = 'current_delivery'
       AND to_handle = 'dispatch:' || redirected_dispatch_id
+      AND (read = 0 OR EXISTS (
+        SELECT 1 FROM message_dispatch_provenance p JOIN dispatch_contexts d ON d.id = p.dispatch_id
+        WHERE p.message_id = messages.id AND d.status IN ('pending', 'dispatched')))
       AND NOT EXISTS (SELECT 1 FROM question_threads q WHERE q.message_id = messages.id)
       AND NOT EXISTS (SELECT 1 FROM messages r
         WHERE r.thread_id = coalesce(messages.thread_id, messages.id) AND r.reply_to = messages.id))
