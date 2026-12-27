@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { spawnProxyCommand } from './ssh-proxy-command'
+import { jumpHostSpawnArgs, spawnProxyCommand } from './ssh-proxy-command'
 
 async function proxyOutput(command: string, user: string): Promise<string> {
   const { process: child, sock } = spawnProxyCommand(
@@ -24,5 +24,22 @@ describe('spawnProxyCommand', () => {
     const output = await proxyOutput('echo user=%r end', 'a$$b$`c')
     expect(output).toContain('a$$b$`c')
     expect(output).not.toContain('echo user=')
+  })
+
+  it('brackets bare IPv6 target hosts in ProxyJump -W arguments without double-bracketing', () => {
+    expect(jumpHostSpawnArgs('bastion', '2001:db8::1', 22)).toEqual([
+      '-W',
+      '[2001:db8::1]:22',
+      '--',
+      'bastion'
+    ])
+    expect(jumpHostSpawnArgs('hop1,bastion', '[::1]', 2222)).toEqual([
+      '-W',
+      '[::1]:2222',
+      '-J',
+      'hop1',
+      '--',
+      'bastion'
+    ])
   })
 })

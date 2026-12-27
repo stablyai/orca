@@ -68,16 +68,17 @@ function getShellSpawnConfig(command: string): ShellSpawnConfig {
 }
 
 // Use the final hop with -W and pass preceding hops as its -J chain, matching OpenSSH.
-function jumpHostSpawnArgs(jumpHost: string, host: string, port: number): string[] {
+export function jumpHostSpawnArgs(jumpHost: string, host: string, port: number): string[] {
   const hops = jumpHost
     .split(',')
     .map((hop) => hop.trim())
     .filter(Boolean)
   const destination = hops.at(-1) ?? jumpHost
   const chain = hops.slice(0, -1)
+  const targetHost = host.includes(':') && !host.startsWith('[') ? `[${host}]` : host
   return [
     '-W',
-    `${host}:${port}`,
+    `${targetHost}:${port}`,
     ...(chain.length > 0 ? ['-J', chain.join(',')] : []),
     '--',
     destination
