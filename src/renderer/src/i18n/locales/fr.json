@@ -20447,7 +20447,8 @@
           "networkBlockedHostsOverflow": "{{hosts}} et {{count}} de plus",
           "networkBlockedNotice_one": "{{count}} requête vers {{hosts}} bloquée. Les aperçus ne chargent que les fichiers de l’espace de travail, donc une partie de cette page peut ne pas fonctionner.",
           "networkBlockedNotice_other": "{{count}} requêtes vers {{hosts}} bloquées. Les aperçus ne chargent que les fichiers de l’espace de travail, donc une partie de cette page peut ne pas fonctionner.",
-          "openInSystemBrowser": "Ouvrir dans le navigateur du système"
+          "networkBlockedNotice_many": "{{count}} requêtes vers {{hosts}} bloquées. Les aperçus ne chargent que les fichiers de l’espace de travail, donc une partie de cette page peut ne pas fonctionner.",
+          "openInSystemBrowser": "Ouvrir dans le navigateur système"
         },
         "LargeDiffLoadPrompt": {
           "a0af0198aa": "Les différences importantes ne sont pas rendues par défaut.",
@@ -25827,10 +25828,13 @@
         "lostTexts": {
           "chatDrafts_one": "{{count}} message de chat non envoyé sera supprimé.",
           "chatDrafts_other": "{{count}} messages de chat non envoyés seront supprimés.",
+          "chatDrafts_many": "{{count}} messages de chat non envoyés seront supprimés.",
           "savedTerminals_one": "Le texte enregistré de {{count}} terminal sera supprimé.",
           "savedTerminals_other": "Le texte enregistré de {{count}} terminaux sera supprimé.",
+          "savedTerminals_many": "Le texte enregistré de {{count}} terminaux sera supprimé.",
           "keptFiles_one": "Les modifications non enregistrées de {{count}} fichier, conservées depuis un espace de travail disparu, seront supprimées : {{files}}",
-          "keptFiles_other": "Les modifications non enregistrées de {{count}} fichiers, conservées depuis un espace de travail disparu, seront supprimées : {{files}}"
+          "keptFiles_other": "Les modifications non enregistrées de {{count}} fichiers, conservées depuis un espace de travail disparu, seront supprimées : {{files}}",
+          "keptFiles_many": "Les modifications non enregistrées de {{count}} fichiers, conservées depuis un espace de travail disparu, seront supprimées : {{files}}"
         }
       },
       "atRiskLocalFiles": {
@@ -27926,6 +27930,7 @@
       "existingAccept": "Ajouter sur l’hôte",
       "foldersNotAdded_one": "{{count}} dossier WSL n’a pas été ajouté",
       "foldersNotAdded_other": "{{count}} dossiers WSL n’ont pas été ajoutés",
+      "foldersNotAdded_many": "{{count}} dossiers WSL n’ont pas été ajoutés",
       "foldersNotAddedWhy": "Ajoutez-les un par un. Orca propose ensuite l’hôte pour chacun.",
       "hostOnlyExistingTitle": "Ajouter ce dossier sur l’hôte {{distro}}",
       "hostOnlyExistingWhy": "Orca n’ouvre plus les dossiers WSL depuis Windows.",
@@ -31230,7 +31235,7 @@
       "unsavedTextNotKept": "Rien n'a été déplacé, car le déplacement ne pouvait pas conserver les modifications non enregistrées des fichiers ci-dessous. Enregistrez ou annulez ces modifications, puis réessayez. Si un fichier n'est pas ouvert, rouvrez la vue des modifications où vous l'avez modifié, par exemple Toutes les modifications. Redémarrer Orca permet aussi de relancer le déplacement, mais peut supprimer ces modifications.",
       "windowNotSaved": "Rien n'a été déplacé, car une fenêtre Orca n'a pas pu sauvegarder à temps son texte non enregistré. Réessayez.",
       "windowNotPaused": "Rien n'a été déplacé, car Orca n'a pas pu mettre en pause sa fenêtre « {{window}} ». Réessayez. Si cela se reproduit, fermez d'abord cette fenêtre.",
-      "distroReplaced": "{{distro}} a été remplacée, restaurée ou réimportée depuis la dernière utilisation d’Orca, donc rien n’a été déplacé. Pour continuer avec elle telle qu’elle est maintenant, choisissez Déplacer vers l’hôte sur l’hôte {{distro}} dans les Paramètres.",
+      "distroReplaced": "{{distro}} a été remplacée, restaurée ou réimportée depuis qu’Orca l’a utilisée pour la dernière fois, donc rien n’a été déplacé. Pour continuer avec elle telle qu’elle est maintenant, choisissez Déplacer vers l’hôte sur l’hôte {{distro}} dans les Paramètres.",
       "distroUnverified": "Orca n’a pas pu vérifier avec Windows si {{distro}} est toujours la même distro, donc rien n’a été déplacé. Réessayez."
     },
     "step": {
@@ -31357,7 +31362,7 @@
       "earlierMoveWaitsForText": "Un déplacement précédent vers l'hôte {{distro}} attend des modifications non enregistrées. Enregistrez ou annulez vos modifications non enregistrées. Si un fichier n'est pas ouvert, rouvrez la vue des modifications où vous l'avez modifié, par exemple Toutes les modifications.",
       "unsavedTextNotKept": "Rien n'a été déplacé, car le déplacement ne pouvait pas conserver certaines modifications non enregistrées. Enregistrez ou annulez vos modifications non enregistrées. Si un fichier n'est pas ouvert, rouvrez la vue des modifications où vous l'avez modifié, par exemple Toutes les modifications.",
       "finishedEarlierMove": "Orca a terminé un déplacement antérieur vers l’hôte {{distro}}. Choisissez Revérifier pour déplacer maintenant les projets restants.",
-      "distroReplacedOrImported": "{{distro}} a été remplacée, restaurée ou réimportée depuis la dernière utilisation d’Orca. Si c’est la distro souhaitée, choisissez Déplacer vers l’hôte et vos projets y seront déplacés. Sinon, retirez l’hôte d’Orca. Rien n’est supprimé dans la distro.",
+      "distroReplacedOrImported": "{{distro}} a été remplacée, restaurée ou réimportée depuis qu’Orca l’a utilisée pour la dernière fois. Si c’est la distro souhaitée, choisissez Déplacer vers l’hôte et vos projets y seront déplacés. Sinon, retirez l’hôte d’Orca. Rien n’est supprimé dans la distro.",
       "autoLeftBehindNotice": "Certains projets {{distro}} restent sur cet ordinateur.",
       "autoMovedNoticeSkipped_one": "{{count}} projet est resté sur cet ordinateur car son dossier existe déjà en tant que projet sur l’hôte WSL. Supprimez la copie inutile. Pour conserver celle de cet ordinateur, supprimez d’abord le projet sur l’hôte {{distro}}, puis utilisez Déplacer des projets pour cet hôte dans les Paramètres.",
       "autoMovedNoticeSkipped_many": "{{count}} projets sont restés sur cet ordinateur car leur dossier existe déjà en tant que projet sur l’hôte WSL. Supprimez la copie inutile. Pour conserver celle de cet ordinateur, supprimez d’abord le projet sur l’hôte {{distro}}, puis utilisez Déplacer des projets pour cet hôte dans les Paramètres.",
@@ -31429,7 +31434,6 @@
       "wsl1CannotMove": "{{distro}} utilise WSL 1, qui ne peut pas exécuter d’hôte Orca. Convertissez-la avec {{command}}, puis rouvrez ce menu pour voir comment utiliser ce projet sur son hôte, ou retirez-le d’Orca.",
       "cannotMoveWhy": "Orca n’ouvre plus les projets WSL depuis Windows, et celui-ci ne peut pas être déplacé vers l’hôte {{distro}} en l’état. Voyez pourquoi et ce que vous pouvez faire, ou retirez-le d’Orca. Vos fichiers restent où ils sont.",
       "triesFailed": "Les dernières tentatives de déplacement de projets vers l’hôte {{distro}} ont échoué.",
-      "workspaceMoveWhy": "Orca n’ouvre plus les dossiers situés dans WSL depuis Windows. Pour continuer à utiliser cet espace de travail, déplacez-le vers votre lecteur Windows : dans les paramètres du projet, sous « Runtime du projet », choisissez « Utiliser Git pour Windows ». Vous pouvez aussi ouvrir le dossier dans un terminal WSL ou le retirer d’Orca (ses fichiers restent dans WSL).",
       "moveToDrive": "Déplacer vers votre lecteur Windows…"
     },
     "typingLock": {
