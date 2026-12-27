@@ -5,8 +5,8 @@ import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vite
 import { ensurePierreHighlightsLoaded } from '../syntax-highlighting/pierre-highlights-loader'
 import { highlightMarkdownCodeIndex } from './markdown-code-highlight'
 import {
-  appendCodeBlockRanges,
   clearOwnerCodeHighlightRanges,
+  resolveVisibleCodeBlockWindow,
   setOwnerCodeHighlightRanges
 } from './markdown-code-highlight-ranges'
 
@@ -29,6 +29,20 @@ class FakeStaticRange {
 
 class FakeHighlight extends Set<AbstractRange> {
   priority = 0
+}
+
+function makeRect(top: number, height: number): DOMRect {
+  return {
+    x: 0,
+    y: top,
+    top,
+    bottom: top + height,
+    left: 0,
+    right: 600,
+    width: 600,
+    height,
+    toJSON: () => ({})
+  }
 }
 
 function sliceStaticRange(range: StaticRange, container: HTMLElement): string {
@@ -134,10 +148,19 @@ describe('markdown-code-highlight-ranges', () => {
 
     const singleNodeCode = document.createElement('code')
     singleNodeCode.textContent = code
-    const singleBuckets = new Map<number, StaticRange[]>()
-    appendCodeBlockRanges(singleNodeCode, index!, singleBuckets)
+    const { entry: singleWindow } = resolveVisibleCodeBlockWindow({
+      element: singleNodeCode,
+      language: 'typescript',
+      code,
+      index: index!,
+      rect: makeRect(0, 60),
+      viewTop: 0,
+      viewBottom: 600,
+      cached: undefined,
+      sameSource: false
+    })
 
-    const singleSlices = Array.from(singleBuckets.values())
+    const singleSlices = Array.from(singleWindow.ranges.values())
       .flat()
       .map((range) => sliceStaticRange(range, singleNodeCode))
     const trimmedSlices = singleSlices.map((slice) => slice.trim())
@@ -160,14 +183,85 @@ describe('markdown-code-highlight-ranges', () => {
       document.createTextNode(code.slice(0, splitAt)),
       document.createTextNode(code.slice(splitAt))
     )
-    const splitBuckets = new Map<number, StaticRange[]>()
-    appendCodeBlockRanges(splitCode, index!, splitBuckets)
+    const { entry: splitWindow } = resolveVisibleCodeBlockWindow({
+      element: splitCode,
+      language: 'typescript',
+      code,
+      index: index!,
+      rect: makeRect(0, 60),
+      viewTop: 0,
+      viewBottom: 600,
+      cached: undefined,
+      sameSource: false
+    })
 
-    const splitSlices = Array.from(splitBuckets.values())
+    const splitSlices = Array.from(splitWindow.ranges.values())
       .flat()
       .map((range) => sliceStaticRange(range, splitCode))
 
     expect(splitSlices).toEqual(singleSlices)
+  })
+
+  it('windows tall code blocks to visible lines and reuses cached windows within hysteresis', () => {
+    const totalLines = 600
+    const lines = Array.from({ length: totalLines }, (_, i) => `const value${i} = ${i}`)
+    const code = lines.join('\n')
+    const index = highlightMarkdownCodeIndex('typescript', code)!
+    const codeEl = document.createElement('code')
+    codeEl.textContent = code
+
+    // 600 lines * 20px = 12,000px tall block; viewport shows lines ~200..230 (y: 4000..4600).
+    const first = resolveVisibleCodeBlockWindow({
+      element: codeEl,
+      language: 'typescript',
+      code,
+      index,
+      rect: makeRect(-4000, 12_000),
+      viewTop: 0,
+      viewBottom: 600,
+      cached: undefined,
+      sameSource: false
+    })
+
+    expect(first.reused).toBe(false)
+    expect(first.entry.startLine).toBeGreaterThan(100)
+    expect(first.entry.endLine).toBeLessThan(350)
+    const totalRanges = Array.from(first.entry.ranges.values()).reduce(
+      (sum, bucket) => sum + bucket.length,
+      0
+    )
+    expect(totalRanges).toBeGreaterThan(0)
+    expect(totalRanges).toBeLessThan(index.runStarts.length)
+
+    // Small 40px scroll stays within hysteresis and reuses the cached window without reallocating.
+    const smallScroll = resolveVisibleCodeBlockWindow({
+      element: codeEl,
+      language: 'typescript',
+      code,
+      index,
+      rect: makeRect(-4040, 12_000),
+      viewTop: 0,
+      viewBottom: 600,
+      cached: first.entry,
+      sameSource: true
+    })
+    expect(smallScroll.reused).toBe(true)
+    expect(smallScroll.entry).toBe(first.entry)
+
+    // Large scroll moves outside hysteresis and computes a new window.
+    const bigScroll = resolveVisibleCodeBlockWindow({
+      element: codeEl,
+      language: 'typescript',
+      code,
+      index,
+      rect: makeRect(-9000, 12_000),
+      viewTop: 0,
+      viewBottom: 600,
+      cached: first.entry,
+      sameSource: true
+    })
+    expect(bigScroll.reused).toBe(false)
+    expect(bigScroll.entry.startLine).toBeGreaterThan(first.entry.endLine)
   })
 
   it('shares highlight buckets incrementally across owners and cleans up empty buckets', () => {
@@ -181,10 +275,28 @@ describe('markdown-code-highlight-ranges', () => {
     const elB = document.createElement('code')
     elB.textContent = codeB
 
-    const bucketsA = new Map<number, StaticRange[]>()
-    const bucketsB = new Map<number, StaticRange[]>()
-    appendCodeBlockRanges(elA, indexA, bucketsA)
-    appendCodeBlockRanges(elB, indexB, bucketsB)
+    const bucketsA = resolveVisibleCodeBlockWindow({
+      element: elA,
+      language: 'typescript',
+      code: codeA,
+      index: indexA,
+      rect: makeRect(0, 20),
+      viewTop: 0,
+      viewBottom: 600,
+      cached: undefined,
+      sameSource: false
+    }).entry.ranges
+    const bucketsB = resolveVisibleCodeBlockWindow({
+      element: elB,
+      language: 'typescript',
+      code: codeB,
+      index: indexB,
+      rect: makeRect(0, 20),
+      viewTop: 0,
+      viewBottom: 600,
+      cached: undefined,
+      sameSource: false
+    }).entry.ranges
 
     const sharedStyleId = Array.from(bucketsA.keys()).find((id) => bucketsB.has(id))
     expect(sharedStyleId).toBeDefined()
@@ -208,10 +320,20 @@ describe('markdown-code-highlight-ranges', () => {
 
     // Updating owner A replaces only owner A's ranges and preserves owner B's ranges.
     const nextElA = document.createElement('code')
-    nextElA.textContent = 'const alpha = 1; const gamma = 3'
-    const nextIndexA = highlightMarkdownCodeIndex('typescript', nextElA.textContent)!
-    const nextBucketsA = new Map<number, StaticRange[]>()
-    appendCodeBlockRanges(nextElA, nextIndexA, nextBucketsA)
+    const nextCodeA = 'const alpha = 1; const gamma = 3'
+    nextElA.textContent = nextCodeA
+    const nextIndexA = highlightMarkdownCodeIndex('typescript', nextCodeA)!
+    const nextBucketsA = resolveVisibleCodeBlockWindow({
+      element: nextElA,
+      language: 'typescript',
+      code: nextCodeA,
+      index: nextIndexA,
+      rect: makeRect(0, 20),
+      viewTop: 0,
+      viewBottom: 600,
+      cached: undefined,
+      sameSource: false
+    }).entry.ranges
 
     setOwnerCodeHighlightRanges(ownerA, nextBucketsA)
     const nextOwnerACount = nextBucketsA.get(sharedStyleId!)?.length ?? 0
