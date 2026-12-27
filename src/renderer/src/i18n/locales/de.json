@@ -16019,6 +16019,7 @@
           "unsavedEditsAfterRestart": "Deine nicht gespeicherten Änderungen in den verschobenen Projekten erscheinen nach einem Neustart von Orca.",
           "launchSessionEnded": "Terminals auf diesem Mac haben möglicherweise den Zugriff auf das lokale Netzwerk verloren, weil die SSH-Sitzung beendet wurde, die den Orca-Server dieses Hosts gestartet hat. Den Orca-Server neu starten, um den Zugriff wiederherzustellen.",
           "behindRolledBack": "Führt eine ältere Version des Orca-Servers als diese App aus; das letzte Update wurde zurückgesetzt. Über „Server aktualisieren“ erneut versuchen.",
+          "behindStartFailed": "Führt eine ältere Version des Orca-Servers als diese App aus; die neue konnte zweimal nicht starten. Über „Server aktualisieren“ erneut versuchen.",
           "behindNoTemplate": "Führt eine Version des Orca-Servers aus, die diese App nicht aktualisieren kann; dieser Build enthält keinen Server für diesen Host.",
           "behindMigrating": "Führt den Orca-Server aus, der nach Abschluss der Projektverschiebung aktualisiert wird.",
           "behindCheckFailed": "Führt den Orca-Server aus; Orca konnte nicht prüfen, ob seine Version älter als die dieser App ist.",

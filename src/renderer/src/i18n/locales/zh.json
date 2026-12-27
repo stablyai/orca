@@ -15006,6 +15006,7 @@
           "reassurance": "在 {{host}} 上运行，通过你自己的 SSH 连接访问，你的代码和文件留在原处，只有 Orca 的项目、标签页和终端列表会移到 {{host}}",
           "launchSessionEnded": "启动此主机上 Orca 服务器的 SSH 会话已结束，因此这台 Mac 上的终端可能已失去本地网络访问权限，重启 Orca 服务器即可恢复",
           "behindRolledBack": "运行的 Orca 服务器比此应用旧，上次更新已回滚，请使用“更新服务器”重试",
+          "behindStartFailed": "运行的 Orca 服务器比此应用旧，新版本两次启动失败，请使用“更新服务器”重试",
           "behindNoTemplate": "运行的 Orca 服务器无法由此应用更新，此版本没有适用于此主机的服务器",
           "behindMigrating": "运行 Orca 服务器，它会在项目迁移完成后更新",
           "behindCheckFailed": "运行 Orca 服务器，Orca 无法检查它是否落后于此应用",
