@@ -20800,7 +20800,6 @@
               "280ccd2701": "Todos los días a las {{time}}",
               "3f1422adc1": "Días laborables a las {{time}}",
               "cc71e252ba": "Cada {{day}} a las {{time}}",
-              "ba20c92073": "Programación personalizada",
               "086a5a9fe2": "Programación no válida"
             }
           },
@@ -37557,6 +37556,7 @@
       "copied": "Ruta copiada",
       "copyFailed": "No se pudo copiar la ruta",
       "moved": "{{count}} espacios de trabajo están ahora en tu unidad de Windows y este proyecto usa Git para Windows.",
+      "lineEndingsNotSet": "Orca no pudo configurar core.autocrlf en el repositorio de este proyecto, por lo que Git en los terminales de WSL puede mostrar todos los archivos como modificados. Para solucionarlo, ejecuta allí git config core.autocrlf true.",
       "oldFolders": "Las carpetas anteriores siguen en {{distro}}. Las ramas se extraen ahora solo en las carpetas nuevas.",
       "ignoredFilesEnv": "Algunos archivos ignorados solo existen en las carpetas anteriores. Copia los que necesites, como .env.",
       "ignoredFiles": "Algunos archivos ignorados solo existen en las carpetas anteriores. Copia los que necesites.",
