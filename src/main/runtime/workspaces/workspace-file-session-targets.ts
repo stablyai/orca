@@ -115,10 +115,8 @@ export class RuntimeWorkspaceFileTargets {
   createWorkspacePathResolver(): (workspaceId: string) => Promise<string | null> {
     const store = this.host.getStore()
     const scopedReads = createScopedWorktreeReads()
-    const getRepoRegistrations = store?.getRepoRegistrations?.bind(store)
-    const hostLookup = getRepoRegistrations
-      ? createRepoExecutionHostLookup((repoId) => getRepoRegistrations(repoId))
-      : undefined
+    const hostLookup =
+      store && createRepoExecutionHostLookup((repoId) => store.getRepoRegistrations(repoId))
     let folderScopeOptions: { folderCatalog: FolderCatalog } | undefined
     let floatingPathPromise: Promise<string> | undefined
     const batch: RuntimeWorkspacePathBatch = {
@@ -250,15 +248,9 @@ export class RuntimeWorkspaceFileTargets {
     executionHostId: ExecutionHostId
   } {
     const store = this.host.requireStore()
-    const getRepoRegistrations = store.getRepoRegistrations?.bind(store)
-    const lookup: ExecutionHostOwnerLookup<LaunchHostRepo> | undefined =
-      repoLookup ??
-      (getRepoRegistrations
-        ? createRepoExecutionHostLookup((repoId) => getRepoRegistrations(repoId))
-        : undefined)
-    const routing = lookup
-      ? resolveWorktreeHostRouting([], worktree, lookup)
-      : resolveWorktreeHostRouting(store.getRepos(), worktree)
+    const lookup: ExecutionHostOwnerLookup<LaunchHostRepo> =
+      repoLookup ?? createRepoExecutionHostLookup((repoId) => store.getRepoRegistrations(repoId))
+    const routing = resolveWorktreeHostRouting([], worktree, lookup)
     if (routing.kind === 'ambiguous') {
       throw new Error('worktree_execution_host_unresolved')
     }

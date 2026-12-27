@@ -4460,6 +4460,7 @@
     },
     "header": {
       "backToWorktrees": "返回工作樹",
+      "backToChat": "返回對話",
       "moreActions": "更多工作階段操作",
       "reconnectToDesktop": "重新連線至電腦",
       "showSidebar": "顯示側邊欄",
@@ -8999,6 +9000,7 @@
       "changesHeading": "變更內容",
       "homeChatContinuesOn": "主聊天將繼續使用 {{agent}}",
       "newChatsUse": "新聊天和自動化將使用 {{agent}}",
+      "groupsSwitchToo": "群組也會切換",
       "staysSameHeading": "保持不變",
       "keptItems": "主聊天紀錄、記憶、技能和工具",
       "otherChatsKeep": "其他聊天保留各自原有的代理程式"

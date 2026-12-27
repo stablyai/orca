@@ -108,7 +108,7 @@ export class WorkspaceOverviewPart implements WorkspaceOverview {
       leaves: records.leaves.values(),
       ptysById,
       tabs: records.windowTabs,
-      session: host.store?.getWorkspaceSession?.(),
+      session: host.store?.getWorkspaceSession(),
       getPaneKey: (leaf) => records.makeRuntimePaneKey(leaf),
       paneOf: (pty) => records.paneOfPty(pty),
       getTitleDisplayClear: (ptyId) => records.terminalTitles.displayClear(ptyId),

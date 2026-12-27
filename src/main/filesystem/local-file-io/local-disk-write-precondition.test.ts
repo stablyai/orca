@@ -1,5 +1,5 @@
 import { execFile } from 'node:child_process'
-import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
+import { mkdtemp, readFile, rename, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { promisify } from 'node:util'
@@ -19,6 +19,22 @@ async function scratchFile(): Promise<string> {
   directories.push(dir)
   return join(dir, 'notes.md')
 }
+
+it('keeps a file replaced between the baseline check and the text write', async () => {
+  const path = await scratchFile()
+  await writeFile(path, 'old')
+  await writeFile(`${path}.new`, 'new')
+
+  const result = await writeLocalTextFileWithDiskPrecondition(
+    path,
+    'draft',
+    { expectedSignature: getDiskBaselineSignature('old') },
+    () => rename(`${path}.new`, path)
+  )
+
+  expect(result).toEqual({ ok: false, diskConflict: 'changed' })
+  expect(await readFile(path, 'utf8')).toBe('new')
+})
 
 const SAVE_IN_CHILD = `
   import { getDiskBaselineSignature } from '../../../shared/file-write/disk-baseline-signature'

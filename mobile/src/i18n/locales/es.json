@@ -4637,6 +4637,7 @@
     },
     "header": {
       "backToWorktrees": "Volver a los worktrees",
+      "backToChat": "Volver al chat",
       "moreActions": "Más acciones de la sesión",
       "reconnectToDesktop": "Volver a conectar con el escritorio",
       "showSidebar": "Mostrar barra lateral",
@@ -9166,6 +9167,7 @@
       "changesHeading": "Cambios",
       "homeChatContinuesOn": "El chat principal continúa en {{agent}}",
       "newChatsUse": "Los nuevos chats y automatizaciones usan {{agent}}",
+      "groupsSwitchToo": "Los grupos también cambian",
       "staysSameHeading": "Sin cambios",
       "keptItems": "Historial del chat principal, memoria, habilidades y herramientas",
       "otherChatsKeep": "Los demás chats mantienen su agente"

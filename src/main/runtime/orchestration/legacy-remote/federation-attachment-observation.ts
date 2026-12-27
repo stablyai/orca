@@ -1,12 +1,12 @@
 import type { RuntimeTerminalInteractiveWait } from '../../../../shared/terminal/runtime/runtime-terminal-contracts'
-import type { WorkerTerminalReleaseRuntime } from '../terminal-authority/release/worker-terminal-release-runtime'
+import type { WorkerObservationRuntime } from '../terminal-authority/release/worker-terminal-release-runtime'
 import { OrchestrationError } from '../orchestration-error'
 import { parseWorkerTerminalHostScope } from '../../../../shared/orchestration/workers/worker-terminal-host-scope'
 import type { RemoteDispatchAttachmentRow } from '../db/orchestration-records'
 import { orchestrationTimestampToMs } from '../../rpc/methods/orchestration/worker/output/worker-output'
 
 export function requireHomeAttachment(
-  runtime: WorkerTerminalReleaseRuntime,
+  runtime: WorkerObservationRuntime,
   dispatchId: string,
   callerFingerprint: string | undefined
 ): RemoteDispatchAttachmentRow {
@@ -23,10 +23,10 @@ export function requireHomeAttachment(
 }
 
 export async function inspectRemoteAttachment(
-  runtime: WorkerTerminalReleaseRuntime,
+  runtime: WorkerObservationRuntime,
   dispatchId: string
 ): Promise<{
-  terminal: Awaited<ReturnType<WorkerTerminalReleaseRuntime['showTerminal']>> | null
+  terminal: Awaited<ReturnType<WorkerObservationRuntime['showTerminal']>> | null
   exact: boolean
   status: 'unattached' | 'missing' | 'identity_changed' | 'live' | 'exited' | 'unverifiable'
   /** Set with `unverifiable`; names what we lost contact with. */
@@ -89,7 +89,7 @@ export async function inspectRemoteAttachment(
 
 /** The fleet and show verdict: the terminal's, upgraded to `exited` only on this host's proof. */
 export async function observeRemoteAttachmentLiveness(
-  runtime: WorkerTerminalReleaseRuntime,
+  runtime: WorkerObservationRuntime,
   dispatchId: string
 ): Promise<Awaited<ReturnType<typeof inspectRemoteAttachment>>> {
   const observation = await inspectRemoteAttachment(runtime, dispatchId)

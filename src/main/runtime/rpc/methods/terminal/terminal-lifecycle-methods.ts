@@ -31,6 +31,7 @@ export const TERMINAL_LIFECYCLE_METHODS = [
   defineMethod({
     name: 'terminal.wait',
     ...notShared('workspace'),
+    callers: { phone: 'execution-host', teammate: { class: 'scoped', hostWindow: 'none' } },
     params: TerminalWait,
     handler: async (params, { runtime, signal }) => ({
       wait: await runtime.waitForTerminal(params.terminal, {
@@ -44,6 +45,10 @@ export const TERMINAL_LIFECYCLE_METHODS = [
     name: 'terminal.create',
     requires: terminalCreateFeatureRequirement,
     ...notShared('workspace'),
+    callers: {
+      phone: 'execution-host',
+      teammate: { class: 'scoped', hostWindow: 'none', homeTabs: 'ownWorkspace' }
+    },
     params: TerminalCreateParams,
     handler: async (params, context) => {
       const { runtime, pairedDeviceId, clientId, clientKind } = context
@@ -149,7 +154,7 @@ export const TERMINAL_LIFECYCLE_METHODS = [
         context.caller?.kind === 'local-cli' &&
         !terminal.isReattach
       ) {
-        runtime.sidebarFacts?.sortStamps.noteTerminalStarted(
+        runtime.parts.sidebar.sidebarFacts?.sortStamps.noteTerminalStarted(
           terminal.worktreeId,
           terminal.executionHostId
         )
@@ -165,6 +170,7 @@ export const TERMINAL_LIFECYCLE_METHODS = [
   defineLayoutWriteMethod({
     name: 'terminal.split',
     ...notShared('workspace'),
+    callers: { phone: 'refused', teammate: { class: 'scoped', hostWindow: 'namedTerminal' } },
     params: TerminalSplit,
     handler: async (params, context) => {
       const { runtime, caller } = context
@@ -209,6 +215,7 @@ export const TERMINAL_LIFECYCLE_METHODS = [
   defineMethod({
     name: 'terminal.resizeForClient',
     ...notShared('workspace'),
+    callers: { phone: 'refused', teammate: { class: 'scoped', hostWindow: 'none' } },
     params: TerminalResizeForClient,
     handler: async (params, { runtime, pairedDeviceId }) => {
       // Reject stale handles before resize can reach the wrong PTY (#7718).
@@ -234,6 +241,7 @@ export const TERMINAL_LIFECYCLE_METHODS = [
   defineLayoutWriteMethod({
     name: 'terminal.focus',
     ...notShared('workspace'),
+    callers: { phone: 'execution-host', teammate: { class: 'scoped', hostWindow: 'none' } },
     params: TerminalFocus,
     handler: async (params, { runtime, clientKind }) => ({
       focus: await runtime.terminalFocus.focus(params.terminal, {
@@ -247,6 +255,7 @@ export const TERMINAL_LIFECYCLE_METHODS = [
     // Keep reveal separate from host-side focus: only the desktop showing a remote pane can reveal it (#24688).
     name: 'terminal.reveal',
     ...notShared('workspace'),
+    callers: { phone: 'refused', teammate: { class: 'scoped', hostWindow: 'always' } },
     params: TerminalReveal,
     handler: async (params, { runtime, clientKind }) => {
       // Local callers may move this window; paired callers need explicit host-navigation intent through focus.
@@ -269,6 +278,7 @@ export const TERMINAL_LIFECYCLE_METHODS = [
   defineLayoutWriteMethod({
     name: 'terminal.close',
     ...notShared('workspace'),
+    callers: { phone: 'execution-host', teammate: { class: 'scoped', hostWindow: 'none' } },
     params: TerminalHandle,
     handler: async (params, context) => ({
       close: await withTerminalCloseAttribution(
@@ -276,13 +286,14 @@ export const TERMINAL_LIFECYCLE_METHODS = [
         context,
         'terminal',
         params.terminal,
-        () => context.runtime.closeTerminal(params.terminal)
+        () => context.runtime.parts.tabClose.closeTerminal(params.terminal)
       )
     })
   }),
   defineLayoutWriteMethod({
     name: 'terminal.closeTab',
     ...notShared('workspace'),
+    callers: { phone: 'execution-host', teammate: { class: 'scoped', hostWindow: 'none' } },
     params: TerminalHandle,
     handler: async (params, context) => ({
       close: await withTerminalCloseAttribution(
@@ -290,7 +301,7 @@ export const TERMINAL_LIFECYCLE_METHODS = [
         context,
         'terminal-tab',
         params.terminal,
-        () => context.runtime.closeTerminalTab(params.terminal)
+        () => context.runtime.parts.tabClose.closeTerminalTab(params.terminal)
       )
     })
   }),

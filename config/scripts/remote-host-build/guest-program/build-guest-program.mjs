@@ -61,6 +61,8 @@ run(
     '--define',
     'process.env.NODE_ENV="production"',
     '--define',
+    '__ORCA_BUN_AOT__=true',
+    '--define',
     `__ORCA_GUEST_HELPERS_VERSION__=${JSON.stringify(values['app-version'])}`,
     // The hook relay's module graph names these but never loads them.
     ...['electron', 'node-pty'].flatMap((name) => ['--external', name]),

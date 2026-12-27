@@ -9,15 +9,15 @@ import { refreshGitBashBeforeCreate } from './refresh-git-bash-before-create'
 
 const newTabShell = (): string | undefined =>
   resolveCreatedTabShellOverride(undefined, 'git-bash', false, null, false, undefined)
-const searchDisk = vi.fn(async () => true)
+const searchDisk = vi.fn(async () => ({ ok: true, result: true }))
 
 beforeEach(() => {
   searchDisk.mockClear()
   vi.spyOn(navigator, 'userAgent', 'get').mockReturnValue('Windows NT 10.0')
   Object.assign(window, {
     api: {
-      gitBash: { isAvailable: searchDisk },
       runtime: {
+        call: searchDisk,
         getStatus: () => new Promise(() => {})
       }
     }

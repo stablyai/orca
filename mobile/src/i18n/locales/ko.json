@@ -4516,6 +4516,7 @@
     },
     "header": {
       "backToWorktrees": "워크트리로 돌아가기",
+      "backToChat": "채팅으로 돌아가기",
       "moreActions": "세션 작업 더 보기",
       "reconnectToDesktop": "데스크톱에 다시 연결",
       "showSidebar": "사이드바 표시",
@@ -9503,6 +9504,7 @@
       "changesHeading": "변경되는 항목",
       "homeChatContinuesOn": "홈 채팅은 {{agent}}에서 계속됩니다",
       "newChatsUse": "새 채팅 및 자동화는 {{agent}}을(를) 사용합니다",
+      "groupsSwitchToo": "그룹도 함께 전환됩니다",
       "staysSameHeading": "유지되는 항목",
       "keptItems": "홈 채팅 기록, 메모리, 스킬 및 도구",
       "otherChatsKeep": "다른 채팅은 기존 에이전트를 유지합니다"

@@ -78,7 +78,7 @@ describe('Deferred mail Enter composer ownership verification (STA-23136)', () =
     try {
       await runtime.listTerminals()
       let seq = 1
-      runtime.onPtyData(PTY_ID, agyComposer(), seq)
+      runtime.parts.ingestion.onPtyData(PTY_ID, agyComposer(), seq)
       await runtime.serializeMainTerminalBuffer(PTY_ID)
       await vi.advanceTimersByTimeAsync(4_000)
 
@@ -91,13 +91,13 @@ describe('Deferred mail Enter composer ownership verification (STA-23136)', () =
       expect(enterCount(write)).toBe(0)
 
       // Open a permission prompt before Enter fires so the flight defers.
-      runtime.onPtyData(PTY_ID, promptFrame(), ++seq)
+      runtime.parts.ingestion.onPtyData(PTY_ID, promptFrame(), ++seq)
       await vi.advanceTimersByTimeAsync(1_000)
       expect(enterCount(write)).toBe(0)
 
       // Prompt clears and the user replaces the composer with their own draft, then pauses > 1.5 s.
       runtime.terminalRunFacts.recordInput(PTY_ID, 'driving', 'please refactor auth')
-      runtime.onPtyData(PTY_ID, agyComposer('please refactor auth'), ++seq)
+      runtime.parts.ingestion.onPtyData(PTY_ID, agyComposer('please refactor auth'), ++seq)
       await runtime.serializeMainTerminalBuffer(PTY_ID)
       await vi.advanceTimersByTimeAsync(10_000)
 
@@ -115,13 +115,13 @@ describe('Deferred mail Enter composer ownership verification (STA-23136)', () =
       // Once the user submits/clears their draft, the armed recheck stages and submits the unread mail cleanly.
       write.mockImplementation((_ptyId: string, data: string) => {
         if (isMailboxPointer(data)) {
-          runtime.onPtyData(PTY_ID, agyComposer(data.trim()), ++seq)
+          runtime.parts.ingestion.onPtyData(PTY_ID, agyComposer(data.trim()), ++seq)
         } else if (data === '\r') {
-          runtime.onPtyData(PTY_ID, agyComposer(), ++seq)
+          runtime.parts.ingestion.onPtyData(PTY_ID, agyComposer(), ++seq)
         }
         return true
       })
-      runtime.onPtyData(PTY_ID, agyComposer(), ++seq)
+      runtime.parts.ingestion.onPtyData(PTY_ID, agyComposer(), ++seq)
       await runtime.serializeMainTerminalBuffer(PTY_ID)
       await vi.advanceTimersByTimeAsync(4_000)
 
@@ -144,7 +144,7 @@ describe('Deferred mail Enter composer ownership verification (STA-23136)', () =
     try {
       await runtime.listTerminals()
       let seq = 1
-      runtime.onPtyData(PTY_ID, agyComposer(), seq)
+      runtime.parts.ingestion.onPtyData(PTY_ID, agyComposer(), seq)
       await runtime.serializeMainTerminalBuffer(PTY_ID)
       await vi.advanceTimersByTimeAsync(4_000)
 
@@ -156,12 +156,12 @@ describe('Deferred mail Enter composer ownership verification (STA-23136)', () =
       expect(pointerCount(write)).toBe(1)
       expect(enterCount(write)).toBe(0)
 
-      runtime.onPtyData(PTY_ID, promptFrame(), ++seq)
+      runtime.parts.ingestion.onPtyData(PTY_ID, promptFrame(), ++seq)
       await vi.advanceTimersByTimeAsync(1_000)
       expect(enterCount(write)).toBe(0)
 
       // Prompt clears to an EMPTY composer (staged pointer was lost).
-      runtime.onPtyData(PTY_ID, agyComposer(), ++seq)
+      runtime.parts.ingestion.onPtyData(PTY_ID, agyComposer(), ++seq)
       await runtime.serializeMainTerminalBuffer(PTY_ID)
 
       // The 2 s recheck must NOT press Enter or stamp delivered_at for flight #1; instead it
@@ -197,7 +197,7 @@ describe('Deferred mail Enter composer ownership verification (STA-23136)', () =
     try {
       await runtime.listTerminals()
       let seq = 1
-      runtime.onPtyData(PTY_ID, agyComposer(), seq)
+      runtime.parts.ingestion.onPtyData(PTY_ID, agyComposer(), seq)
       await runtime.serializeMainTerminalBuffer(PTY_ID)
       await vi.advanceTimersByTimeAsync(4_000)
 
@@ -209,12 +209,12 @@ describe('Deferred mail Enter composer ownership verification (STA-23136)', () =
       expect(pointerCount(write)).toBe(1)
       expect(enterCount(write)).toBe(0)
 
-      runtime.onPtyData(PTY_ID, promptFrame(), ++seq)
+      runtime.parts.ingestion.onPtyData(PTY_ID, promptFrame(), ++seq)
       await vi.advanceTimersByTimeAsync(1_000)
       expect(enterCount(write)).toBe(0)
 
       db.inbox.markAsRead([message.id], { kind: 'terminal', handle: TERMINAL_HANDLE })
-      runtime.onPtyData(PTY_ID, agyComposer(), ++seq)
+      runtime.parts.ingestion.onPtyData(PTY_ID, agyComposer(), ++seq)
       await runtime.serializeMainTerminalBuffer(PTY_ID)
       await vi.advanceTimersByTimeAsync(6_000)
 
@@ -241,7 +241,7 @@ describe('Deferred mail Enter composer ownership verification (STA-23136)', () =
     try {
       await runtime.listTerminals()
       let seq = 1
-      runtime.onPtyData(PTY_ID, agyComposer(), seq)
+      runtime.parts.ingestion.onPtyData(PTY_ID, agyComposer(), seq)
       await runtime.serializeMainTerminalBuffer(PTY_ID)
       await vi.advanceTimersByTimeAsync(4_000)
 
@@ -251,7 +251,7 @@ describe('Deferred mail Enter composer ownership verification (STA-23136)', () =
       await vi.advanceTimersByTimeAsync(100)
       const staged = stagedPointerText(write)
 
-      runtime.onPtyData(PTY_ID, promptFrame(), ++seq)
+      runtime.parts.ingestion.onPtyData(PTY_ID, promptFrame(), ++seq)
       await vi.advanceTimersByTimeAsync(1_000)
       expect(enterCount(write)).toBe(0)
 
@@ -275,7 +275,7 @@ describe('Deferred mail Enter composer ownership verification (STA-23136)', () =
         }
       )
 
-      runtime.onPtyData(PTY_ID, agyComposer(staged), ++seq)
+      runtime.parts.ingestion.onPtyData(PTY_ID, agyComposer(staged), ++seq)
       await runtime.serializeMainTerminalBuffer(PTY_ID)
 
       // First deferred resume sees the mid-await keystroke and re-defers instead of pressing Enter.

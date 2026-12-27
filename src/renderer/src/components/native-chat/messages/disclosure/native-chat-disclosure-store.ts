@@ -17,6 +17,7 @@ import {
   type NativeChatViewTab,
   useNativeChatViewState
 } from '../../pane/ownership/native-chat-view-memory'
+import { subscribeToNothing } from '#shared/collections/subscribe-to-nothing'
 
 export type NativeChatDisclosureStore = {
   deferToolRunMount?: boolean
@@ -65,8 +66,6 @@ function observeDisclosures(tab: NativeChatViewTab, slot: string) {
   }
   return { read: (key: string) => read()?.get(key), subscribe }
 }
-
-const noSubscription = () => () => {}
 
 /** `memoryKey` names the transcript within its chat tab, so a released chat view returns with its disclosures. */
 export function useNativeChatDisclosures(
@@ -141,7 +140,7 @@ export function useNativeChatDisclosure(
     local.key === key && local.initialOpen === initialOpen ? local.open : initialOpen
   const read = () => (isStored ? store.read(key) : undefined)
   const saved = useSyncExternalStore(
-    isStored && store.subscribe ? store.subscribe : noSubscription,
+    isStored && store.subscribe ? store.subscribe : subscribeToNothing,
     read,
     read
   )
