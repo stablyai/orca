@@ -21,17 +21,25 @@ function csvNumber(cell: string): { value: number; unit: string } | null {
     : null
 }
 
-/** Two amounts by size, sign ignored. Decimals compare digit by digit: .1 is more than .09. */
-function compareMagnitudes(a: string, b: string, collator: Intl.Collator): number {
-  const [[wholeA, partA = ''], [wholeB, partB = '']] = [a, b].map((cell) =>
-    cell.replace(/[-+$€£¥,%\s]/g, '').split('.')
-  )
-  const length = Math.max(partA.length, partB.length)
-  const [decimalsA, decimalsB] = [partA.padEnd(length, '0'), partB.padEnd(length, '0')]
-  return (
-    collator.compare(wholeA, wholeB) ||
-    (decimalsA === decimalsB ? 0 : decimalsA < decimalsB ? -1 : 1)
-  )
+/** A numeric cell without rounding: `digits` shifted `scale` places right of the point. */
+function exactAmount(cell: string): { digits: bigint; scale: number } {
+  const [, whole = '', part = '', exponent = '0'] =
+    /(\d*)\.?(\d*)(?:e([+-]?\d+))?$/i.exec(cell.replace(/[,%\s]/g, '')) ?? []
+  const digits = BigInt(whole + part)
+  // Doubles end near e±324; a larger exponent would only build a huge integer.
+  const shift = Math.max(-400, Math.min(400, Number(exponent)))
+  return { digits: /^[^\d.]*-/.test(cell) ? -digits : digits, scale: part.length - shift }
+}
+
+function compareExactly(a: string, b: string): number {
+  if (a === b) {
+    return 0
+  }
+  const [left, right] = [exactAmount(a), exactAmount(b)]
+  const scale = Math.max(left.scale, right.scale)
+  const x = left.digits * 10n ** BigInt(scale - left.scale)
+  const y = right.digits * 10n ** BigInt(scale - right.scale)
+  return x === y ? 0 : x < y ? -1 : 1
 }
 
 // Why: numeric collation compares digit runs, so 1.5 sorts before 1.25 and -5 before -10.
@@ -69,9 +77,8 @@ function compareNumericColumn(
       if (left !== right) {
         return left < right ? -1 : 1
       }
-      // Long amounts can share a double, and collation orders negatives by magnitude.
-      const magnitude = compareMagnitudes(rows[a]![column]!, rows[b]![column]!, collator)
-      return left < 0 ? -magnitude : magnitude
+      // Long amounts can share a double.
+      return compareExactly(rows[a]![column]!, rows[b]![column]!)
     }
     return ranks[a]! - ranks[b]!
   }
