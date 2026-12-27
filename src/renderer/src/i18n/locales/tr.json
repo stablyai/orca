@@ -10044,7 +10044,8 @@
         "useAddRepoLocalFolderFlow": {
           "7ab10e4974": "Uzak bir host'tan proje eklemek için bir host yolu kullanın.",
           "skippedBatchFolders": "Bazı klasörler atlandı",
-          "skippedBatchFoldersDescription": "Atlanan klasörleri incelemek veya onaylamak için tek tek ekleyin."
+          "skippedBatchFoldersDescription": "Atlanan klasörleri incelemek veya onaylamak için tek tek ekleyin.",
+          "stoppedByHostChange": "Başka bir ana makine seçtiğiniz için “{{folder}}” eklenmedi."
         },
         "useAddRepoNestedImportFlow": {
           "680cac2c82": "{{value0}} başarısız oldu",
@@ -36948,7 +36949,8 @@
       "newFolderGone": "{{path}} konumunda yeni klasör kalmadı.",
       "switchBack": "Eski klasörde {{branch}} ile devam etmek için başka bir klasör bu branch'i kullanmadığında orada “git switch {{branch}}” komutunu çalıştırın.",
       "branchOnWindowsGit": "Orca taşımayı geri aldı, ancak bu sırada bir klasör değiştiği için {{branch}} branch'ini {{path}} yoluna geri veremedi.",
-      "noBranchOnWindowsGit": "Orca, bu sırada bir klasör değiştiği için {{path}} taşımasını tamamen geri alamadı."
+      "noBranchOnWindowsGit": "Orca, bu sırada bir klasör değiştiği için {{path}} taşımasını tamamen geri alamadı.",
+      "keptNewFolder": "Orca {{path}} taşımasını geri aldı, ancak içindeki dosyalar eklendiği, değiştirildiği veya kullanımda olduğu için yeni klasörü korudu."
     },
     "first": {
       "distroMissing": "Orca {{distro}} dağıtımını bulamıyor, bu yüzden bu çalışma alanlarını taşıyamıyor: {{paths}}. {{distro}} dağıtımını yeniden kullanılabilir hale getirin. Tamamen gittiyse yukarıdaki “Proje çalışma zamanı” ayarını Windows olarak ayarlayın.",

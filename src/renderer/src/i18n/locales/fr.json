@@ -9742,7 +9742,8 @@
         "useAddRepoLocalFolderFlow": {
           "7ab10e4974": "Utilisez un chemin d'hôte pour ajouter des projets depuis un hôte distant.",
           "skippedBatchFolders": "Certains dossiers ont été ignorés",
-          "skippedBatchFoldersDescription": "Ajoutez les dossiers ignorés un par un pour les examiner ou les confirmer."
+          "skippedBatchFoldersDescription": "Ajoutez les dossiers ignorés un par un pour les examiner ou les confirmer.",
+          "stoppedByHostChange": "« {{folder}} » n’a pas été ajouté, car vous avez choisi un autre hôte."
         },
         "useAddRepoNestedImportFlow": {
           "680cac2c82": "{{value0}} a échoué",
