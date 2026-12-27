@@ -5,20 +5,56 @@ import {
   type Editor,
   type NodeViewProps
 } from '@tiptap/react'
-import { Users } from 'lucide-react'
+import { SquareTerminal, Users } from 'lucide-react'
 import { useTranslate } from '@/i18n/use-translate'
 import { AgentTypeIcon } from '@/components/agent/icons/agent-type-icon'
 import { NativeChatPromptPill } from './NativeChatPromptPill'
 import {
   agentReferenceToken,
+  isAgentReferenceKind,
+  type AgentReferenceKind,
   type OrchestrationAgentReference
 } from '../../../../../../shared/orchestration/mailbox/orchestration-agent-reference'
 import { closeHistory } from '@tiptap/pm/history'
 
-function AgentReferencePill({ node, selected }: NodeViewProps): React.JSX.Element {
+/** The chip of an agent reference: in the composer, and in a sent message. */
+export function AgentReferencePillContent({
+  label,
+  kind,
+  agentType = '',
+  selected
+}: {
+  label: string
+  kind: AgentReferenceKind | null
+  agentType?: string
+  selected: boolean
+}): React.JSX.Element {
   const t = useTranslate()
-  const label = String(node.attrs.label)
-  const agentType = String(node.attrs.agentType ?? '')
+  const terminal = kind === 'terminal'
+  return (
+    <NativeChatPromptPill
+      icon={terminal ? SquareTerminal : Users}
+      // The agent's logo where it was picked from a list that knows it; older drafts keep the generic icon.
+      avatar={
+        agentType ? <AgentTypeIcon agentType={agentType} size={12} className="size-3" /> : undefined
+      }
+      label={label}
+      spokenLabel={
+        terminal
+          ? t('components.native-chat.composer.terminalPillLabel', 'Terminal: {{name}}', {
+              name: label
+            })
+          : t('components.native-chat.composer.agentPillLabel', 'Agent: {{name}}', {
+              name: label
+            })
+      }
+      selected={selected}
+    />
+  )
+}
+
+function AgentReferencePill({ node, selected }: NodeViewProps): React.JSX.Element {
+  const kind = node.attrs.kind
   return (
     <NodeViewWrapper
       as="span"
@@ -26,18 +62,10 @@ function AgentReferencePill({ node, selected }: NodeViewProps): React.JSX.Elemen
       contentEditable={false}
       data-native-chat-agent-reference={node.attrs.address}
     >
-      <NativeChatPromptPill
-        icon={Users}
-        // The agent's logo where it was picked from a list that knows it; older drafts keep the generic icon.
-        avatar={
-          agentType ? (
-            <AgentTypeIcon agentType={agentType} size={12} className="size-3" />
-          ) : undefined
-        }
-        label={label}
-        spokenLabel={t('components.native-chat.composer.agentPillLabel', 'Agent: {{name}}', {
-          name: label
-        })}
+      <AgentReferencePillContent
+        label={String(node.attrs.label)}
+        kind={isAgentReferenceKind(kind) ? kind : null}
+        agentType={String(node.attrs.agentType ?? '')}
         selected={selected}
       />
     </NodeViewWrapper>
@@ -54,6 +82,8 @@ export const NativeChatAgentReference = Node.create({
     label: { default: '' },
     address: { default: '' },
     hostKey: { default: '' },
+    kind: { default: '' },
+    session: { default: '' },
     agentType: { default: '' }
   }),
   addNodeView: () => ReactNodeViewRenderer(AgentReferencePill),
@@ -101,7 +131,7 @@ export function insertAgentReferences(
     references.flatMap((attrs, index) => [
       {
         type: NativeChatAgentReference.name,
-        attrs: { ...attrs, agentType: attrs.agentType ?? '' }
+        attrs: { ...attrs, session: attrs.session ?? '', agentType: attrs.agentType ?? '' }
       },
       ...(index < references.length - 1 || !hasRightSeparator ? [{ type: 'text', text: ' ' }] : [])
     ])

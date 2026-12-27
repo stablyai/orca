@@ -1,3 +1,4 @@
+import { fixtureCos } from '../../../../component-fixtures/fixture-bot-panel'
 import { useState } from 'react'
 import { defineFixture } from '../../../../component-fixtures/component-fixture'
 import type { BotItemQuestionShape } from '../../../../../../shared/bots/items/bot-item-ask'
@@ -157,6 +158,7 @@ function Card({
   return (
     <div className="bg-card px-3.5 py-3">
       <BotItemQuestionStep
+        bot={fixtureCos}
         shape={shape}
         answered={answered}
         steps={steps}

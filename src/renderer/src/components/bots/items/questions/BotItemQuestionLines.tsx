@@ -16,6 +16,7 @@ import {
   botItemAnswer,
   botItemUnsentAnswers
 } from '../../../../../../shared/bots/items/bot-item-answer-lines'
+import { botItemPlainWords } from '#shared/bots/items/bot-item-answer-mentions'
 import {
   botItemHeldAnswer,
   botItemHeldAnswersComment
@@ -24,6 +25,7 @@ import {
   botItemShownAskEnd,
   type BotItemAskEnd
 } from '../../../../../../shared/bots/items/bot-item-question-answers'
+import type { Bot } from '#shared/bot-types'
 import type { BotItemEvent } from '../../../../../../shared/bots/items/bot-items'
 import { BotItemMarkdown } from '../BotItemMarkdown'
 import { BotItemAnswerLine, BotItemQuestionStep } from './BotItemQuestionStep'
@@ -41,6 +43,7 @@ const NO_HELD_SCOPE = 'bot-item-answers:none'
 const NO_DRAFTS_SCOPE = 'bot-item-other:none'
 
 export function BotItemQuestionLines({
+  bot,
   shape,
   askId,
   heldScope,
@@ -52,6 +55,8 @@ export function BotItemQuestionLines({
   onShowLive,
   actions
 }: {
+  /** The item's bot, whose `@` list Other… shows. */
+  bot: Bot
   shape: BotItemQuestionShape
   /** The ask's event id. */
   askId: string
@@ -97,10 +102,10 @@ export function BotItemQuestionLines({
       steps?.lines.includes(index) || (several && byOrder?.[index]) ? null : answers[index]
     if (answer) {
       const read = botItemAnswer(shape, index, answer.data)
-      return read && { words: read.words, markdown: !read.picked }
+      return read && { words: read.words, markdown: !read.picked, mentions: read.mentions }
     }
     const words = sent?.[index]
-    return words ? { words, markdown: false } : null
+    return words ? { words: botItemPlainWords(words), markdown: false } : null
   })
   const answered = lines.map((line) => line?.words ?? null)
   const sendQuick = (text: string): boolean => {
@@ -120,6 +125,7 @@ export function BotItemQuestionLines({
       <div data-bot-item-question="waiting" className={spacing}>
         <BotItemQuestionStep
           key={steps.askId}
+          bot={bot}
           shape={shape}
           answered={answered}
           steps={steps}
@@ -180,6 +186,7 @@ export function BotItemQuestionLines({
                 question={decision.question}
                 words={words}
                 markdown={lines[index]?.markdown}
+                mentions={lines[index]?.mentions}
               />
             )
           }
@@ -212,7 +219,7 @@ export function BotItemQuestionLines({
               <div key={decision.question}>
                 <BotItemAnswerLine
                   question={decision.question}
-                  words={typedWords}
+                  words={botItemPlainWords(typedWords)}
                   // Not sent: into the box as a comment of its own, then its drafts go.
                   onClick={() => {
                     if (actions.restore({ words: typedWords, images: [], skills: [] }, true)) {
@@ -240,6 +247,7 @@ export function BotItemQuestionLines({
               {open && actions ? (
                 <BotItemQuickReplyRows
                   key={askId}
+                  bot={bot}
                   question={decision.question}
                   quickReplies={decision.replies}
                   multi={decision.multi === true}

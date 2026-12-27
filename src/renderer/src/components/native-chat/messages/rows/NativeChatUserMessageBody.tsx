@@ -10,6 +10,7 @@ import {
   NativeChatTextAttachments
 } from '../../media/text/NativeChatTextAttachments'
 import { NativeChatUserMessageFold } from './NativeChatUserMessageFold'
+import type { SentAgentMention } from '#shared/orchestration/mailbox/orchestration-agent-reference'
 import { nativeChatAttachmentPaths } from '#shared/native-chat/attachments/native-chat-text-attachment-references'
 import { isAgentInlineImagePath } from '#shared/native-chat/input/composer/agent-inline-image-types'
 
@@ -22,6 +23,7 @@ export function NativeChatUserMessageBody({
   replyQuote,
   markdown,
   drawnMarkdown,
+  agentMentions,
   structuredAttachments = false,
   runtimeContext,
   stagedScope,
@@ -33,6 +35,8 @@ export function NativeChatUserMessageBody({
   markdown: string
   /** A Slack message's drawn form; copy and folding keep `markdown`. */
   drawnMarkdown?: string
+  /** The agents the message mentions, drawn as chips. */
+  agentMentions?: readonly SentAgentMention[]
   structuredAttachments?: boolean
   runtimeContext?: RuntimeFileOperationArgs | null
   stagedScope?: string | null
@@ -103,6 +107,7 @@ export function NativeChatUserMessageBody({
               content={text}
               variant="document"
               slackMentions={drawnMarkdown !== undefined}
+              agentMentions={agentMentions}
               className="text-sm"
               renderCodeBlock={NativeChatCodeBlock}
               linkifyFilePaths={text.length <= MAX_PATH_LINK_TEXT_LENGTH}

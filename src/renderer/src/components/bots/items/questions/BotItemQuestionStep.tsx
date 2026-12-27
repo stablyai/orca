@@ -12,6 +12,7 @@ import { Button } from '@/components/ui/button'
 import { useTranslate } from '@/i18n/use-translate'
 import { cn } from '@/lib/class-names'
 import { focusAtEnd } from '@/lib/text-input/focus/editable-target'
+import type { Bot } from '#shared/bot-types'
 import {
   botItemPicksText,
   botItemQuestionLine,
@@ -24,6 +25,8 @@ import {
 } from '../../../../../../shared/bots/items/bot-item-held-answers'
 import { botItemHeldAnswersLimitNotice } from './bot-item-held-answers'
 import { botItemOtherSeed } from './bot-item-other-drafts'
+import type { SentAgentMention } from '#shared/orchestration/mailbox/orchestration-agent-reference'
+import { plainNativeChatAgentMentions } from '../../../native-chat/markdown/native-chat-agent-mentions'
 import { BotItemMarkdown } from '../BotItemMarkdown'
 import { BotItemFoldedLine, botItemShownAnswer } from './BotItemFoldedAnswer'
 import { BOT_ITEM_OPEN_QUESTION_TEXT, BotItemQuickReplyRows } from './BotItemQuickReplyRows'
@@ -40,11 +43,14 @@ export function BotItemAnswerLine({
   question,
   words,
   markdown,
+  mentions,
   onClick
 }: {
   question: string
   words: string
   markdown?: boolean
+  /** The chats and terminals `words` mentions, drawn as chat's chips. */
+  mentions?: readonly SentAgentMention[]
   onClick?: () => void
 }): React.JSX.Element {
   const t = useTranslate()
@@ -70,7 +76,11 @@ export function BotItemAnswerLine({
     <div className={line}>
       {lead}
       {markdown ? (
-        <BotItemMarkdown text={words} className={ANSWER_MARKDOWN} />
+        <BotItemMarkdown
+          text={mentions ? plainNativeChatAgentMentions(words, mentions) : words}
+          agentMentions={mentions}
+          className={ANSWER_MARKDOWN}
+        />
       ) : (
         <span className={cn(answerClass, 'whitespace-pre-line')}>{words}</span>
       )}
@@ -88,6 +98,7 @@ function focusInView(node: HTMLElement | null | undefined): void {
 const EMPTY_CHECKS: ReadonlySet<string> = new Set()
 
 export function BotItemQuestionStep({
+  bot,
   shape,
   answered,
   steps,
@@ -98,6 +109,7 @@ export function BotItemQuestionStep({
   onChecksChange,
   onDropLine
 }: {
+  bot: Bot
   shape: BotItemQuestionShape
   /** Per line, the words a posted comment, or a send on its way, answered it with. */
   answered: readonly (string | null)[]
@@ -161,9 +173,9 @@ export function BotItemQuestionStep({
       (!shownMulti ? rows.current?.querySelector<HTMLElement>('[aria-pressed="true"]') : null) ??
         (reopened === null || shownMulti
           ? null
-          : rows.current?.querySelector<HTMLElement>('textarea')) ??
+          : rows.current?.querySelector<HTMLElement>('[data-native-chat-prompt-editor]')) ??
         rows.current?.querySelector<HTMLElement>(
-          'button:not(:disabled), textarea:not(:disabled)'
+          'button:not(:disabled), [data-native-chat-prompt-editor]'
         ) ??
         fallback
     )
@@ -343,6 +355,7 @@ export function BotItemQuestionStep({
           </div>
           <BotItemQuickReplyRows
             key={shown}
+            bot={bot}
             rowsRef={rows}
             question={shownDecision.question}
             quickReplies={shownDecision.replies}

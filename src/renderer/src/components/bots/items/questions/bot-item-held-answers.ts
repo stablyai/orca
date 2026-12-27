@@ -119,11 +119,13 @@ export function botItemClearDeliveredAnswers(
 }
 
 /** A held answer back in a comment box's draft (`boxScope`), after its words, as chat hands back a
- *  message it didn't send: its [Image #N] become chips of its images again, its skills pills. True
+ *  message it didn't send: its [Image #N] become chips of its images again, its skills and mentions
+ *  pills (`mentionHostKey`: the host its mentioned chats are on). True
  *  once the draft is saved: only then may the held copy go, or a reload could lose the answer. */
 export function returnBotItemHeldAnswer(
   boxScope: string,
-  { words, images, skills }: BotItemHeldAnswer
+  { words, images, skills }: BotItemHeldAnswer,
+  mentionHostKey = 'local'
 ): boolean {
   const returned = returnMessageToComposer(
     boxScope,
@@ -134,7 +136,10 @@ export function returnBotItemHeldAnswer(
     ],
     undefined,
     undefined,
-    [...skills]
+    [...skills],
+    undefined,
+    undefined,
+    mentionHostKey
   )
   if (returned && images.length > 0) {
     addRestoredNativeChatDraftImages(boxScope, images)

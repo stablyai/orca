@@ -39,6 +39,7 @@ import {
 import type { AgentMessageSender } from '#shared/agent-session/journal/agent-session-message-source'
 import { SenderChip } from '../messages/agent-senders/NativeChatAgentMessageSenders'
 import { useNativeChatVisualOwner } from '@/lib/agent-session/tab-identity/native-chat-visual-owner'
+import { splitAgentReferenceNotes } from '#shared/orchestration/mailbox/orchestration-agent-reference'
 import { useNativeChatWorkers } from '../native-chat-workers-context'
 
 function ChipPreview({ item }: { item: BotItemNoteItem }): React.JSX.Element {
@@ -311,7 +312,9 @@ function CommentRow({
   ownerBotId?: string
 }) {
   const t = useTranslate()
-  const text = stripSentImagePromptMarkers(line.text, line.images?.length ?? 0)
+  const words = stripSentImagePromptMarkers(line.text, line.images?.length ?? 0)
+  // The mentions' routing notes are for the agent; the bubble shows the typed `@Label`s.
+  const text = splitAgentReferenceNotes(words)?.body ?? words
   return (
     // A message, so a full row gap (gap-4) below what the note drew above it, not the lines' gap-1.5.
     <div className={cn('flex flex-col items-end gap-1', belowAnother && 'mt-2.5')}>

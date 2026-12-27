@@ -9,6 +9,7 @@ import { basename } from '@/lib/path'
 import { runtimeTargetEnvironmentId } from '@/runtime/rpc/targets/runtime-client-target'
 import { botItemQuestionLine } from '../../../../../../shared/bots/items/bot-item-ask'
 import { sliceAtCodeUnitLimit } from '../../../../../../shared/text/surrogate-safe-text-slice'
+import { botItemPlainWords } from '#shared/bots/items/bot-item-answer-mentions'
 import {
   botItemHeldAnswerShown,
   type BotItemHeldAnswer
@@ -27,7 +28,8 @@ export function botItemShownAnswer(answer: BotItemHeldAnswer | string): {
 } {
   if (typeof answer === 'string') {
     // A send on its way: its images show on its comment, so their marks go (an image alone keeps it).
-    return { words: stripImagePromptMarker(answer).trim() || answer, images: [], files: [] }
+    const plain = botItemPlainWords(answer)
+    return { words: stripImagePromptMarker(plain).trim() || plain, images: [], files: [] }
   }
   const { words, files } = botItemHeldAnswerShown(answer)
   // Images or files alone read as their names.

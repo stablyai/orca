@@ -2,9 +2,14 @@ import { mkdtemp, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
+import { messageWords } from '#shared/agent-session/lifecycle/stopping/agent-session-stopped-history'
+import { botMentionContext, mentionedBots } from '#shared/bots/turns/bot-mention-context'
 import { agentSessionConversationView } from '../../../../../../shared/agent-session/lifecycle/leases/agent-session-conversation-view'
 import { codexProviderHandle } from '../../../../../../shared/agent-session/lifecycle/provider-handles/agent-session-provider-handle-encoding'
-import type { AgentJournalRenderItem } from '../../../../../../shared/agent-session/journal/agent-session-journal-types'
+import type {
+  AgentJournalMessageItem,
+  AgentJournalRenderItem
+} from '#shared/agent-session/journal/agent-session-journal-types'
 import type { AgentJournalBotItemNoteItem } from '../../../../../../shared/bots/items/bot-item-note'
 import {
   botMemorySourceLabel,
@@ -156,6 +161,15 @@ async function createRig() {
         listConversations: () => [...records.values()].map((entry) => entry.view),
         replacedRuntime: () => null,
         isSessionTabRetired: () => false
+      },
+      turnContext: {
+        mentions: async (_sessionId: string, message: AgentJournalMessageItem) =>
+          botMentionContext(
+            mentionedBots(messageWords(message), [
+              { ...bot, paused: false },
+              { ...otherBot, paused: false }
+            ]).map(({ bot: { id, name } }) => ({ id, name, purpose: null }))
+          )
       }
     } as unknown as StructuredAgentSessionHostDeps
 
@@ -472,6 +486,59 @@ describe("sendBotItemMail for the owner's answer to another chat's question", ()
     const sent = rig.mail.inbox.getMessageById(botItemMailId(owed!.id))!
     expect(sent.to_handle).toBe(`orca_session_id:${HOME}`)
     expect(sent.body).toContain('The question:\n<<<\nShip it?\n>>>\nThe answer:\n<<<\nYes\n>>>')
+  })
+})
+
+describe('sendBotItemMail for a bot mentioned on an item', () => {
+  const REVIEW = '[Bot: Review Bot](bot:review-bot)'
+  const REPAIR = '[Bot: Repair Bot](bot:repair-bot)'
+  const REVIEW_NOTE =
+    '<orca_context>Review Bot is the user\'s Orca bot. To ask it, run `orca orchestration send --to "bot:Review Bot" --type question|handoff --subject … --body …`; don\'t message it unless asked.</orca_context>'
+
+  it("describes only the bots the owner's own words mention, never another writer's", async () => {
+    const rig = await createRig()
+    const { uid } = rig.items.add(
+      {
+        ownerBotId: BOT_ID,
+        chatId: HOME,
+        source: { kind: 'home', title: 'Home Chat' },
+        title: 'Release check',
+        status: 'working',
+        links: []
+      },
+      HOME_ACTOR
+    )
+    const mailed = async () => {
+      const owed = rig.items.owedMail(0).mails.at(-1)!
+      expect(await sendBotItemMail(rig.runtime, owed)).toBe(true)
+      rig.items.markMailSent(owed.changes.map(({ event }) => event.id))
+      return rig.mail.inbox.getMessageById(botItemMailId(owed.id))!.body
+    }
+    const questions = [
+      { prompt: `Wait for ${REPAIR}?`, options: [{ label: 'Yes' }] },
+      { prompt: 'Who checks it?', options: [{ label: 'Nobody' }] }
+    ]
+    const ask = () => rig.items.set(uid, { status: 'needs_you', ask: { questions } }, HOME_ACTOR)
+
+    ask()
+    rig.items.ownerComment(
+      uid,
+      `Wait for ${REPAIR}? → Yes\nWho checks it? → ask ${REVIEW}`,
+      OWNER_ACTOR
+    )
+    const answer = await mailed()
+    expect(answer.endsWith(`\n\n${REVIEW_NOTE}`)).toBe(true)
+
+    ask()
+    rig.items.ownerComment(uid, `Wait for ${REPAIR}? → > ${REVIEW} said so, yes`, OWNER_ACTOR)
+    expect(await mailed()).not.toContain('<orca_context>')
+
+    rig.items.ownerComment(uid, `Look:\n> ${REVIEW} is slow\nwhy?`, OWNER_ACTOR)
+    expect(await mailed()).not.toContain('<orca_context>')
+
+    const teammate = { kind: 'owner', person: { accountId: 'acct-alice', name: 'Alice' } } as const
+    rig.items.ownerComment(uid, `ask ${REVIEW}`, teammate)
+    expect(await mailed()).not.toContain('<orca_context>')
   })
 })
 
