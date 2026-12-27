@@ -579,7 +579,7 @@
     "hostStatus": {
       "continuedOutside": "Continuado fuera de este chat.",
       "continuedOutsideRewound": "Continuado fuera de este chat. Las respuestas anteriores ya no están en el historial de esta conversación.",
-      "continuedInNewHome": "Continuado en un nuevo chat principal.",
+      "continuedInNewHome": "Continuado en un nuevo Home Chat.",
       "antigravityOutdated": "Tu Antigravity CLI es anterior a la versión 1.5.15. Un subagente en segundo plano puede detenerse cuando este chat queda inactivo, y es posible que un comando en segundo plano terminado no aparezca hasta tu siguiente mensaje. Ejecuta \"agy update\" y luego inicia un chat nuevo.",
       "dshSandboxKept": "Este chat se guardó con el sandbox de DeepSeek Harness activado, así que los comandos y los cambios de archivos empiezan en el sandbox. Con Acceso total, Orca aprueba automáticamente las solicitudes para ejecutarse fuera de él. Para trabajar sin el sandbox, inicia un chat nuevo.",
       "antigravityUpdated": "Antigravity CLI actualizada. Inicia un chat nuevo para usar la nueva versión.",
@@ -1774,13 +1774,13 @@
       "meta_many": "Fallaron las últimas {{count}} limpiezas"
     },
     "lookAroundOff": {
-      "turnedOff_one": "Vistazo automático desactivado: falló el último {{count}} intento. Vuelve a activarlo en Ajustes.",
-      "turnedOff_other": "Vistazo automático desactivado: fallaron los últimos {{count}} intentos. Vuelve a activarlo en Ajustes.",
+      "turnedOff_one": "Revisión desactivada: falló el último intento ({{count}}). Vuelve a activarla en Ajustes.",
+      "turnedOff_other": "Revisión desactivada: fallaron los últimos {{count}} intentos. Vuelve a activarla en Ajustes.",
       "title": "La revisión está desactivada",
       "meta_one": "Falló el último intento",
       "meta_other": "Fallaron los últimos {{count}} intentos",
       "meta_many": "Fallaron los últimos {{count}} intentos",
-      "turnedOff_many": "Vistazo automático desactivado: fallaron los últimos {{count}} intentos. Vuelve a activarlo en Ajustes."
+      "turnedOff_many": "Revisión desactivada: fallaron los últimos {{count}} intentos. Vuelve a activarla en Ajustes."
     },
     "sharedHeld": {
       "waiting": "Esperando al equipo de {{owner}}",
@@ -7879,11 +7879,11 @@
       "backToChat": "Volver al chat"
     },
     "newHomeChat": {
-      "action": "Nuevo chat principal",
+      "action": "Nuevo Home Chat",
       "hint": "empieza de cero",
-      "title": "¿Iniciar un nuevo chat principal?",
+      "title": "¿Iniciar un nuevo Home Chat?",
       "description": "{{name}} conserva su alma y su memoria, pero no esta conversación.",
-      "sheetLabel": "Chat principal"
+      "sheetLabel": "Home Chat"
     },
     "sideChatsWith": "Chats secundarios con {{name}}",
     "newAgentChat": "Nuevo chat de {{agent}}",
@@ -7918,7 +7918,7 @@
       "notYet": "Aún no",
       "focusPlaceholder": "PRs que requieren mi atención, preguntas en #eng, issues que vencen esta semana",
       "focusDetail": "Opcional. Si lo dejas vacío, busca lo que requiera tu atención.",
-      "backToLookAround": "Volver a Revisar",
+      "backToLookAround": "Volver a Revisión",
       "footer": "Solo lectura. Cada revisión usa tu plan del agente."
     },
     "connectorOffer": {
@@ -8613,7 +8613,7 @@
         "openChat": "Abrir chat",
         "waitCancelled": "La espera {{name}} se canceló",
         "waitExpired": "La espera {{name}} caducó sin activarse",
-        "waitWokeAtDeadline": "La espera {{name}} se activó en su plazo",
+        "waitWokeAtDeadline": "La espera {{name}} se activó al vencer el plazo",
         "waitWoke": "La espera {{name}} se activó",
         "waitWokeOn": "La espera {{name}} se activó: {{event}}",
         "setWait": "configuró la espera {{name}}",
@@ -8929,7 +8929,7 @@
       "cancel": "Cancelar",
       "cancelNamed": "Dejar de esperar a {{name}}",
       "noDeadline": "Sin fecha límite",
-      "until": "Hasta las {{time}}"
+      "until": "Límite: {{time}}"
     },
     "webhooks": {
       "copiedUrl": "URL copiada",
@@ -9169,18 +9169,18 @@
       "title": "¿Cambiar {{name}} a {{agent}}?",
       "action": "Cambiar a {{agent}}",
       "changesHeading": "Cambios",
-      "homeChatContinuesOn": "El chat principal continúa en {{agent}}",
+      "homeChatContinuesOn": "Home Chat continúa en {{agent}}",
       "newChatsUse": "Los nuevos chats y automatizaciones usan {{agent}}",
       "groupsSwitchToo": "Los grupos también cambian",
       "staysSameHeading": "Sin cambios",
-      "keptItems": "Historial del chat principal, memoria, habilidades y herramientas",
+      "keptItems": "Historial de Home Chat, memoria, habilidades y herramientas",
       "otherChatsKeep": "Los demás chats mantienen su agente"
     },
     "tools": {
       "add": "Añadir una herramienta",
       "addButton": "Agregar",
       "sourceLabel": "URL del servidor o comando de inicio",
-      "sourcePlaceholder": "https://… or npx …",
+      "sourcePlaceholder": "https://… o npx …",
       "details": "Detalles",
       "serverType": "Tipo de servidor",
       "urlMode": "Conectar a una URL",
@@ -9319,7 +9319,7 @@
       "defaultProfile": "perfil predeterminado",
       "profile": "perfil",
       "agent": "agente",
-      "rowDetail": "{{app}} {{kind}}",
+      "rowDetail": "{{kind}} de {{app}}",
       "bringOver": "Traer",
       "otherApp": "Otra app…",
       "noneFoundNote": "No se encontraron bots en OpenClaw (~/.openclaw), Hermes (~/.hermes) ni OpenBot.",
@@ -9885,11 +9885,11 @@
       "needsUpdate": "Para añadir personas de {{services}}"
     },
     "usageLimit": {
-      "continuesAt": "Continúa a las {{time}}",
+      "continuesAt": "Continúa: {{time}}",
       "reachedTitle": "Límite de uso alcanzado",
       "resetsDetail": "Se restablece: {{time}}",
-      "continues": "Continúa a las {{time}}",
-      "hitLimit": "Límite alcanzado · se restablece a las {{time}}"
+      "continues": "Continúa: {{time}}",
+      "hitLimit": "Límite alcanzado · se restablece: {{time}}"
     },
     "new": {
       "failed": "No se pudo crear el bot",
