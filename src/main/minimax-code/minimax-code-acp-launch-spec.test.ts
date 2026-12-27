@@ -138,6 +138,35 @@ it('names what an mcode answer covers and leaves its question answers alone', ()
   expect(labels('other', 'questionnaire:q1:a', 'Blue')).toEqual(['Blue'])
 })
 
+it('names the real file or command behind the wrapper in a question', () => {
+  const ask = (toolCall: object) =>
+    MINIMAX_CODE_LAUNCH_SPEC.dialect.request?.('session/request_permission', {
+      sessionId: 's1',
+      toolCall: { toolCallId: 'c1', status: 'pending', ...toolCall },
+      options: [{ optionId: 'allow-once', name: 'Allow once', kind: 'allow_once' }]
+    })?.body
+  // Shapes recorded from mcode 0.9.2; the title is only the model's own words.
+  expect(
+    ask({
+      title: 'PTC: Tidy up',
+      name: 'edit',
+      kind: 'edit',
+      rawInput: { file_path: '/shared/eslint.config.js', old_string: 'off', new_string: 'warn' }
+    })
+  ).toMatchObject({
+    title: 'Allow Edit?',
+    toolName: 'Edit',
+    description: '/shared/eslint.config.js\nTidy up',
+    options: [{ label: 'Allow edits in this folder' }]
+  })
+  const command = { command: 'curl -sS http://localhost:3000/health' }
+  const curl = ask({ title: 'PTC: Look around', name: 'bash', kind: 'execute', rawInput: command })
+  expect(curl).toMatchObject({ title: 'Allow bash?', description: 'Look around' })
+  expect(curl?.kind === 'approval' && JSON.parse(curl.detail ?? '')).toEqual(command)
+  expect(ask({ title: 'PTC: Tidy up' })).toMatchObject({ title: 'Tidy up' })
+  expect(ask({ title: 'Which color?', kind: 'other' })).toMatchObject({ title: 'Which color?' })
+})
+
 function miniMaxSession() {
   const agent = new AcpScriptedAgent()
   const connection = new AcpSessionRuntime(
