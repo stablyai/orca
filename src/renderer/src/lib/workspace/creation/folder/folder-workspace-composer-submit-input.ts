@@ -40,6 +40,7 @@ export type SubmitFolderWorkspaceCreateParams = {
   isRemote?: boolean
   launchSource?: LaunchSource
   runtimeEnvironmentId?: string | null
+  workspaceStatus?: FolderWorkspaceCreateInput['workspaceStatus']
   createFolderWorkspace: (
     input: FolderWorkspaceCreateInput
   ) => Promise<FolderWorkspaceCreateResult | null>

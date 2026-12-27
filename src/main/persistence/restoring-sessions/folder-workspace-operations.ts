@@ -65,6 +65,7 @@ export class FolderWorkspacePersistenceOperations {
     creatorProvenance?: FolderWorkspace['creatorProvenance']
     createdWithAgent?: FolderWorkspace['createdWithAgent']
     pendingFirstAgentMessageRename?: boolean
+    workspaceStatus?: FolderWorkspace['workspaceStatus']
   }): FolderWorkspace {
     const group = (this.state.projectGroups ?? []).find(
       (entry) => entry.id === input.projectGroupId
@@ -106,7 +107,7 @@ export class FolderWorkspacePersistenceOperations {
       isArchived: false,
       isUnread: false,
       isPinned: false,
-      ...getCreatedWorkspaceStatus(undefined, this.state.ui),
+      ...getCreatedWorkspaceStatus(input.workspaceStatus, this.state.ui),
       sortOrder: now,
       ...(input.createdWithAgent ? { createdWithAgent: input.createdWithAgent } : {}),
       ...(input.pendingFirstAgentMessageRename === true && input.createdWithAgent

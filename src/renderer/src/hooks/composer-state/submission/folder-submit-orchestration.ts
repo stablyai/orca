@@ -56,7 +56,7 @@ export function useFolderSubmitOrchestration(
     settings,
     telemetrySource
   } = groups.composerTargetStore
-  const { selectedProjectGroup } = groups.initialTargetState
+  const { resolvedInitialWorkspaceStatus, selectedProjectGroup } = groups.initialTargetState
   const { folderSourceRepos, folderTargetIsRemote, folderTargetRuntimeEnvironmentId } =
     groups.runtimeTargetSelection
   const { linkedWorkItem, name, note, taskSourceContext } = groups.sourceContextState
@@ -172,6 +172,7 @@ export function useFolderSubmitOrchestration(
           isRemote: folderTargetIsRemote,
           launchSource: telemetrySource === 'onboarding' ? 'onboarding' : 'new_workspace_composer',
           runtimeEnvironmentId: folderTargetRuntimeEnvironmentId,
+          workspaceStatus: resolvedInitialWorkspaceStatus,
           createFolderWorkspace: (input) =>
             createFolderWorkspace(input, {
               runtimeEnvironmentId: folderTargetRuntimeEnvironmentId
@@ -225,6 +226,7 @@ export function useFolderSubmitOrchestration(
       onCreated,
       persistDraft,
       resolvePendingSmartGitHubSubmit,
+      resolvedInitialWorkspaceStatus,
       selectedProjectGroup,
       settings,
       taskSourceContext,
