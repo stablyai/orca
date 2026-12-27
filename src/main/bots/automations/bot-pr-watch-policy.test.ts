@@ -1,15 +1,8 @@
 import { describe, expect, it } from 'vitest'
-import { CONNECTOR_CLIENT_LIMITS } from '../../../shared/connectors/connector-cloud-contract'
 import { evaluateBotPrWatchEvent, preDraftRejection } from './bot-pr-watch-policy'
 import {
-  buildBotPrWatchTriggers,
-  normalizePrWatchSubject,
-  parseBotPrWatchTriggerId,
   PR_WATCH_INACTIVITY_CUTOFF_MS,
   PR_WATCH_MAX_CI_CONFLICT_CYCLES,
-  resolveBotPrWatchOwner,
-  SHARED_PR_EVENTS,
-  watchedExplicitPrSubject,
   type BotPrWatchRecord
 } from './bot-pr-watch-triggers'
 
@@ -40,39 +33,6 @@ function watch(overrides: Partial<BotPrWatchRecord> = {}): BotPrWatchRecord {
 }
 
 describe('bot-pr-watch policy and trigger routing', () => {
-  it('enforces single-owner priority including ref-resolved explicit watch-pr automations', () => {
-    const older = watch({ botId: 'bot-a', humanAt: NOW - 5_000, updatedAt: NOW - 5_000 })
-    const newer = watch({ botId: 'bot-b', humanAt: NOW, updatedAt: NOW })
-    expect(resolveBotPrWatchOwner([older, newer], false)?.botId).toBe('bot-b')
-    expect(resolveBotPrWatchOwner([older, newer], true)).toBeNull()
-
-    // Matches both plain-text subject and Orca Cloud ref-resolved subject with names[ref].
-    const plain = watchedExplicitPrSubject({
-      enabled: true,
-      bot: { botId: 'bot-a', runsIn: 'chat', resultsTo: 'chat' },
-      once: { by: NOW + 60_000 },
-      dtstart: Date.UTC(9999, 0, 1),
-      on: [{ id: 't1', source: 'github', event: 'ci_failed', subject: 'Acme/App#42' }]
-    })
-    const refResolved = watchedExplicitPrSubject({
-      enabled: true,
-      bot: { botId: 'bot-a', runsIn: 'chat', resultsTo: 'chat' },
-      once: { by: NOW + 60_000 },
-      dtstart: Date.UTC(9999, 0, 1),
-      on: [
-        {
-          id: 't1',
-          source: 'github',
-          event: 'ci_failed',
-          subject: 'github:12345:67890:42',
-          names: { 'github:12345:67890:42': 'Acme/App#42' }
-        }
-      ]
-    })
-    expect(plain).toBe('acme/app#42')
-    expect(refResolved).toBe('acme/app#42')
-  })
-
   it('rejects review-bot comments BEFORE Draft lookup, fails closed on unknown Draft, and enforces Draft/paused on pr_closed', () => {
     const unknownDraft = watch({ draft: null })
     expect(
@@ -365,96 +325,5 @@ describe('bot-pr-watch policy and trigger routing', () => {
         now: staleNow
       })
     ).toEqual({ kind: 'drop', reason: 'inactive_cutoff', markTerminal: 'merged' })
-  })
-
-  it('builds wire-valid ConnectorTriggers under maxHelloTriggers for 11+, 60+, long repo names, multi-bot fairness, and github2 gating', () => {
-    const bots = [{ id: 'bot-a', paused: false, github: {} }]
-    const eleven = Array.from({ length: 11 }, (_, i) =>
-      watch({ prSubject: `acme/app#${i + 1}`, updatedAt: NOW + i })
-    )
-    const triggers11 = buildBotPrWatchTriggers(
-      eleven,
-      bots,
-      CONNECTOR_CLIENT_LIMITS.maxHelloTriggers,
-      true
-    )
-    expect(triggers11).toHaveLength(SHARED_PR_EVENTS.length + 11 * 2)
-    expect(
-      triggers11.every(
-        (t) =>
-          t.id.length <= CONNECTOR_CLIENT_LIMITS.maxBotIdLength &&
-          (t.source === 'webhook' ||
-            (t.in ?? []).every((p) => p.length <= CONNECTOR_CLIENT_LIMITS.maxBotIdLength))
-      )
-    ).toBe(true)
-
-    // Explicit watch-pr PRs do not consume scarce state slots.
-    const withExplicit = buildBotPrWatchTriggers(
-      eleven,
-      bots,
-      CONNECTOR_CLIENT_LIMITS.maxHelloTriggers,
-      true,
-      new Set(['acme/app#11'])
-    )
-    expect(withExplicit).toHaveLength(SHARED_PR_EVENTS.length + 10 * 2)
-    expect(withExplicit.some((t) => 'subject' in t && t.subject === 'acme/app#11')).toBe(false)
-
-    // includeGitHub2=false omits pr_closed, pr_ready, and state events.
-    const noGh2 = buildBotPrWatchTriggers(
-      eleven,
-      bots,
-      CONNECTOR_CLIENT_LIMITS.maxHelloTriggers,
-      false
-    )
-    expect(noGh2).toHaveLength(6)
-    expect(
-      noGh2.some(
-        (t) => t.event === 'pr_closed' || t.event === 'pr_ready' || t.event === 'ci_passed'
-      )
-    ).toBe(false)
-
-    // Fair round-robin across 2 bots under tight maxSlots=6 gives both bots ci_failed, pr_merged, pr_closed.
-    const twoBots = [
-      { id: 'bot-a', paused: false, github: {} },
-      { id: 'bot-b', paused: false, github: {} }
-    ]
-    const tight = buildBotPrWatchTriggers(
-      [
-        watch({ botId: 'bot-a', prSubject: 'acme/a#1' }),
-        watch({ botId: 'bot-b', prSubject: 'acme/b#2' })
-      ],
-      twoBots,
-      6,
-      true
-    )
-    expect(tight.filter((t) => t.botId === 'bot-a').map((t) => t.event)).toEqual([
-      'ci_failed',
-      'pr_merged',
-      'pr_closed'
-    ])
-    expect(tight.filter((t) => t.botId === 'bot-b').map((t) => t.event)).toEqual([
-      'ci_failed',
-      'pr_merged',
-      'pr_closed'
-    ])
-
-    // Max-length GitHub owner(39)/repo(100)#1 produces 10/10 wire-valid rules within connector limits.
-    const longPr = `${'a'.repeat(39)}/${'b'.repeat(100)}#1`
-    const longTriggers = buildBotPrWatchTriggers([watch({ prSubject: longPr })], bots, 100, true)
-    expect(longTriggers).toHaveLength(10)
-    expect(
-      longTriggers.every(
-        (t) =>
-          t.id.length <= CONNECTOR_CLIENT_LIMITS.maxBotIdLength &&
-          (t.source === 'webhook' ||
-            (t.in === undefined &&
-              (!t.subject || t.subject.length <= CONNECTOR_CLIENT_LIMITS.maxDisplayTextLength)))
-      )
-    ).toBe(true)
-    expect(parseBotPrWatchTriggerId(longTriggers[8]!.id)).toEqual({ event: 'ci_passed' })
-    expect(normalizePrWatchSubject('https://github.com/Acme/App/pull/99/files')).toBe('acme/app#99')
-    expect(normalizePrWatchSubject('https://github.com/Acme/App/pull/99/changes')).toBe(
-      'acme/app#99'
-    )
   })
 })

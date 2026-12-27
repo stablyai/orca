@@ -1,8 +1,4 @@
-import {
-  claimHostMallocTunables,
-  dropInheritedOrcaIdentityEnv,
-  withHostProcessBootstrap
-} from '../ipc/pty/host-env/host-process-bootstrap'
+import { bootstrapHostProcess } from '../pty/host-env/host-process-bootstrap'
 import { parseArgs } from './launch/daemon-command-arguments'
 import { randomUUID } from 'node:crypto'
 import { readFileSync } from 'node:fs'
@@ -50,6 +46,7 @@ import {
   uncaughtExceptionLogDetails
 } from './pty-subprocess/daemon-native-pty-exception'
 import { startDaemonScopeDeathWatch } from './process-scopes/daemon-scope-death-watch'
+import { holdWindowsParentProcess } from '../windows/windows-host-job'
 import { isWindowsProcessTableAvailable } from '../windows/windows-process-table'
 import { leaseAppImageGenerationForCurrentProcess } from '../cli/appimage/appimage-generation-lease'
 import { createDaemonShutdownDeadline } from './launch/daemon-shutdown-deadline'
@@ -57,12 +54,10 @@ import { setDaemonProcessName } from './daemon-process-name'
 import { startIdleMallocTrim } from '../memory/idle-malloc-trim'
 
 async function main(): Promise<void> {
-  withHostProcessBootstrap('daemon-entry', (host) => {
-    claimHostMallocTunables(host)
-    dropInheritedOrcaIdentityEnv(host)
-  })
+  bootstrapHostProcess('daemon-entry')
   // The parent closes startup stderr after readiness; later EPIPE errors must not kill the daemon.
   process.stderr.on('error', () => {})
+  holdWindowsParentProcess()
   setDaemonProcessName()
 
   const {
@@ -153,9 +148,7 @@ async function main(): Promise<void> {
 
   const finishHostShutdown = (): void => {
     // Keep the original deadline while the PTY host detaches, even after the server has closed.
-    void shutdownSharedRustPtyHostClient().finally(() => {
-      shutdownDeadline.finish()
-    })
+    void shutdownSharedRustPtyHostClient().finally(() => shutdownDeadline.finish())
   }
 
   const shutdown = async (reason: string): Promise<void> => {

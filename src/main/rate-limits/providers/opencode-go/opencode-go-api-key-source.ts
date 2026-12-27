@@ -8,13 +8,14 @@ import { isWslUncPath } from '../../../../shared/file-access/wsl-paths'
 import { resolveOpenCodeDataDirectory } from '../../../opencode/accounts/opencode-data-directory'
 import { readOpenCodeGoCredential } from '../../../foreign-sqlite-readers/foreign-sqlite-reader-spawn'
 import { getManagedDataAccountService } from '../../../managed-data-accounts/service'
-import { resolveLoginShellEnvironment } from '../../../startup/shell-environment/login-shell-environment'
+import { resolveLoginShellEnvironment } from '../../../shell-environment/login-shell-environment'
 import {
   detectOpenCodeCredentialBackend,
   type OpenCodeCredentialBackend
 } from '../../../opencode/accounts/opencode-credential-backend'
 import { isPlainRecord } from '../../../../shared/validation/plain-record'
 import { isDefinitiveAbsence } from '../../../../shared/errors/definitive-filesystem-absence'
+import { parseJsonWithoutByteOrderMark } from '#shared/text/byte-order-mark'
 
 const OPENCODE_GO_INTEGRATION_ID = 'opencode-go'
 // models.dev shares this variable between OpenCode and Go.
@@ -102,7 +103,7 @@ export function readOpenCodeAuthFileGoKey(
     if (raw.length > MAX_AUTH_FILE_BYTES) {
       return null
     }
-    const parsed: unknown = JSON.parse(raw)
+    const parsed = parseJsonWithoutByteOrderMark(raw)
     if (!isPlainRecord(parsed)) {
       return null
     }

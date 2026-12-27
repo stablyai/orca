@@ -1,5 +1,5 @@
 import { posix } from 'node:path'
-import { errnoCodeOrUnknown } from '../../../../shared/errors/errno-code'
+import { errnoCodeOrUnknown } from '#shared/errors/errno-code'
 import {
   ensureDaemonSocketDirAsync,
   SHORT_DAEMON_SOCKET_DIR_PREFIX,

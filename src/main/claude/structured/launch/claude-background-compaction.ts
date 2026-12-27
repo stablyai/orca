@@ -2,24 +2,24 @@ import { setTimeout as delay } from 'node:timers/promises'
 import { waitForPromiseWithSignal } from '../../../../shared/concurrency/abort-signal-reason'
 import type { StructuredAgentSessionLogger } from '../../../native-chat/agent-session-wire/host/structured-agent-session-logger'
 import type { ClaudeSession } from '../claude-structured-session-state'
-import { record } from './claude-structured-model-catalog'
 import { claudeTakesFlagSettings } from './claude-structured-options'
+import { asPlainRecord } from '#shared/validation/plain-record'
 
 const CLAUDE_BG_COMPACTION_SETTINGS_WAIT_MS = 5_000
 
 /** True when any non-flag Claude settings source explicitly sets `precomputeCompactionEnabled: false`;
  *  undefined when settings could not be read so unknown opt-outs are never overridden. */
 export function readClaudePrecomputeOptOut(settings: unknown): boolean | undefined {
-  const sources = record(settings)?.sources
+  const sources = asPlainRecord(settings)?.sources
   if (!Array.isArray(sources)) {
     return undefined
   }
   for (const entry of sources) {
-    const item = record(entry)
+    const item = asPlainRecord(entry)
     if (!item || item.source === 'flagSettings') {
       continue
     }
-    if (record(item.settings)?.precomputeCompactionEnabled === false) {
+    if (asPlainRecord(item.settings)?.precomputeCompactionEnabled === false) {
       return true
     }
   }

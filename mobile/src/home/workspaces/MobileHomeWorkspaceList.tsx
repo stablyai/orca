@@ -27,6 +27,7 @@ import type {
 import type { MobileViewState } from '../../worktree/workspace-list/workspace-view-settings'
 import { homeRepoKey } from './use-home-repo-catalogs'
 import type { MobileHomeTabTitleState } from '../tabs/MobileHomeTabHeader'
+import type { MobileLineageScope } from '../../worktree/agent-lineage/mobile-workspace-lineage'
 import { useSimpleWorkspaceList } from '../list-style/use-simple-workspace-list'
 
 /** The desktop list's sections in Simple rows, over every shown computer's workspaces. */
@@ -49,6 +50,7 @@ export function MobileHomeWorkspaceList(props: {
   contentContainerStyle: StyleProp<ViewStyle>
   /** Every listed row, for a parent's children line. */
   allRows: readonly Worktree[]
+  lineageScopeOf: (row: Worktree) => MobileLineageScope | undefined
   /** The computer a Simple row names; null when the list spans only one. */
   computerTitle: (row: Worktree) => string | null
 }) {
@@ -104,6 +106,7 @@ export function MobileHomeWorkspaceList(props: {
   const simpleList = useSimpleWorkspaceList({
     sections: props.sections,
     allRows: props.allRows,
+    lineageScopeOf: props.lineageScopeOf,
     collapsedGroups,
     searching,
     computerOf,

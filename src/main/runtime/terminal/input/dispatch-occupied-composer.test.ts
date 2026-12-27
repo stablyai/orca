@@ -1,20 +1,8 @@
 import { rmSync } from 'node:fs'
 import { afterEach, expect, it, vi } from 'vitest'
-import {
-  createBoundRun,
-  createDatabase,
-  createRuntime,
-  insertDirectRunMessage,
-  isMailboxPointer,
-  PANE_KEY,
-  pointerCount,
-  PTY_ID,
-  SECOND_PANE_KEY,
-  temporaryDirectories,
-  TERMINAL_HANDLE
-} from '../../orchestration/mailbox/terminal-pointer/orchestration-mailbox-notification-test-harness'
-import { createRootDispatch } from '../../orchestration/db/root-dispatch-test-fixture'
-import type { OrchestrationDb } from '../../orchestration/db/orchestration-db'
+import { temporaryDirectories } from '../../orchestration/mailbox/terminal-pointer/orchestration-mailbox-notification-test-harness'
+import { RpcDispatcher } from '../../rpc/dispatcher'
+import { TERMINAL_SEND_METHODS } from '../../rpc/methods/terminal/terminal-send-method'
 import { startHeldPromptPane } from './held-agent-prompt-pane.test-support'
 
 afterEach(() => {
@@ -29,13 +17,19 @@ const claude = (text: string): string =>
   `\x1b[?2004h\x1b[2J\x1b[H● Ready.\r\n${RULE}\r\n❯ ${text}\x1b7\r\n${RULE}\r\n  ? for shortcuts\x1b8`
 const opencode = (text: string): string =>
   `\x1b[?2004h\x1b[2J\x1b[H┃\r\n┃  ${text}\x1b7\r\n┃\r\n┃  Build · model\x1b8`
+// pi-zentui frames Pi's editor and draws the model inside it.
+const pi = (text: string): string =>
+  `\x1b[?2004h\x1b[2J\x1b[H● Ready.\r\n${RULE}\r\n| ${text}\x1b7\r\n|\r\n| GPT-5.5\r\n${RULE}\r\n~/repo\x1b8`
+const composers = { claude, opencode, pi }
 const rightOfCursor = (text: string): string => `\x1b7${text}\x1b8`
 
 it.each<{
-  agent: 'claude' | 'opencode'
+  agent: keyof typeof composers
   holds: string
   idleScreen: string
   refuseComposerDraft?: boolean
+  /** What Pi's extension last said of its input box. */
+  reportedDraft?: boolean
   pastes: boolean
 }>([
   { agent: 'claude', holds: 'typed text', idleScreen: claude('/hel'), pastes: false },
@@ -82,17 +76,34 @@ it.each<{
     holds: 'typed text that reads like the placeholder',
     idleScreen: opencode('Ask anything... "Fix broken tests"'),
     pastes: false
+  },
+  {
+    agent: 'pi',
+    holds: "only an extension's own rows, which Pi reports empty",
+    idleScreen: pi(''),
+    reportedDraft: false,
+    pastes: true
+  },
+  {
+    agent: 'pi',
+    holds: 'text pasted after Pi reported it empty',
+    idleScreen: pi('half typed'),
+    reportedDraft: false,
+    pastes: false
   }
 ])(
   'a dispatch into a $agent composer holding $holds pastes=$pastes',
-  async ({ agent, idleScreen, refuseComposerDraft = true, pastes }) => {
-    const composer = agent === 'claude' ? claude : opencode
+  async ({ agent, idleScreen, refuseComposerDraft = true, reportedDraft, pastes }) => {
+    const composer = composers[agent]
     const pane = await startHeldPromptPane({
       agent,
       idleScreen,
       afterPaste: `${composer('Carry out the task.')}\x1b[?25h`,
       onEnter: () => composer('')
     })
+    vi.spyOn(pane.runtime.parts.input.terminalInputHolds, 'readReportedDraft').mockReturnValue(
+      reportedDraft
+    )
     try {
       const sent = pane.send('Carry out the task.', {
         inputKind: 'orchestration',
@@ -111,109 +122,40 @@ it.each<{
   }
 )
 
-async function startClaudeMailPane(db: OrchestrationDb) {
-  const { runtime, write } = await createRuntime(db, {
-    launchAgent: 'claude',
-    foregroundProcess: 'claude',
-    size: { cols: 240, rows: 40 }
+it('refuses a CLI prompt over a draft a person typed, not over one the CLI typed', async () => {
+  const pane = await startHeldPromptPane({
+    agent: 'claude',
+    idleScreen: claude('/hel'),
+    afterPaste: `${claude('/helpBuild is green.')}\x1b[?25h`,
+    onEnter: () => claude('')
   })
-  await runtime.listTerminals()
-  let seq = 0
-  const paint = (data: string): Promise<unknown> => {
-    runtime.onPtyData(PTY_ID, data, ++seq)
-    return runtime.serializeMainTerminalBuffer(PTY_ID)
-  }
-  write.mockImplementation((_ptyId: string, data: string) => {
-    if (isMailboxPointer(data)) {
-      void paint(claude(data.trim()))
-    }
-    return true
-  })
-  await paint(`\x1b]0;✳ Claude Code\x07${claude('')}`)
-  await vi.advanceTimersByTimeAsync(4_000)
-  return {
-    runtime,
-    write,
-    paint,
-    written: () => write.mock.calls.map(([, data]) => String(data)),
-    dispatch: async (): Promise<unknown> => {
-      const cancel = new AbortController()
-      const settled = runtime
-        .sendTerminalAgentPrompt(TERMINAL_HANDLE, 'Carry out the task.', {
-          inputKind: 'orchestration',
-          refuseComposerDraft: true,
-          signal: cancel.signal
-        })
-        .catch((error: unknown) => error)
-      await vi.advanceTimersByTimeAsync(100)
-      cancel.abort()
-      return settled
-    }
-  }
-}
-
-it('dispatches while the composer holds a mail notice that still waits for its Enter', async () => {
-  vi.useFakeTimers()
-  const db = createDatabase('orca-dispatch-over-mail-notice-')
-  try {
-    const pane = await startClaudeMailPane(db)
-    insertDirectRunMessage(db, createBoundRun(db, 'Mail, then a dispatch').id, 'Incoming update')
-    pane.runtime.deliverPendingMessagesForHandle(TERMINAL_HANDLE)
-    await pane.runtime.serializeMainTerminalBuffer(PTY_ID)
-    expect(pointerCount(pane.write)).toBe(1)
-
-    await pane.dispatch()
-    expect(pane.written()).not.toContain('\r')
-    expect(pane.written().at(-1)).toContain('Carry out the task.')
-  } finally {
-    db.close()
-  }
-})
-
-it('dispatches over a mail notice left without its Enter, but not once text is typed after it', async () => {
-  vi.useFakeTimers()
-  const db = createDatabase('orca-dispatch-over-dropped-notice-')
-  try {
-    const pane = await startClaudeMailPane(db)
-    const run = db.createRun({
-      objective: 'parent',
-      coordinatorHandle: 'term_parent',
-      coordinatorPaneKey: SECOND_PANE_KEY
+  const { runtime, handle, writes } = pane
+  const rpc = new RpcDispatcher({ runtime, methods: TERMINAL_SEND_METHODS })
+  const cliSend = (params: { text: string; enter?: true; agentPrompt?: true }) =>
+    rpc.dispatch({
+      id: 'send',
+      authToken: 'token',
+      method: 'terminal.send',
+      params: { terminal: handle, client: { id: 'orca-cli', type: 'desktop' }, ...params }
     })
-    const dispatch = createRootDispatch(
-      db,
-      db.createTask({ spec: 'worker task', runId: run.id }).id,
-      TERMINAL_HANDLE,
-      PANE_KEY,
-      undefined,
-      pane.runtime.getTerminalProcessIncarnation(TERMINAL_HANDLE) ?? undefined
-    )
-    const mailbox = `dispatch:${dispatch.id}`
-    db.insertMessage({
-      from: 'term_parent',
-      to: mailbox,
-      subject: 'parent reply',
-      type: 'status',
-      runId: run.id
+  try {
+    runtime.terminalRunFacts.recordInput('pty-claude', 'driving', '/hel')
+    await expect(
+      cliSend({ text: 'Build is green.', enter: true, agentPrompt: true })
+    ).resolves.toMatchObject({
+      ok: true,
+      result: { send: { handle, accepted: false, bytesWritten: 0 } }
     })
-    pane.runtime.deliverPendingMessagesForHandle(mailbox)
-    await pane.runtime.serializeMainTerminalBuffer(PTY_ID)
-    expect(pointerCount(pane.write)).toBe(1)
-    const notice = pane.written()[0].trim()
+    expect(writes).toEqual([])
 
-    db.completeDispatch(dispatch.id)
-    await vi.advanceTimersByTimeAsync(5_000)
-    expect(pane.written()).toHaveLength(1)
-
-    await pane.paint(claude(`${notice} and my own words`))
-    expect(await pane.dispatch()).toMatchObject({ code: 'agent_prompt_composer_not_empty' })
-    expect(pane.written()).toHaveLength(1)
-
-    await pane.paint(claude(notice))
-    await pane.dispatch()
-    expect(pane.written()).not.toContain('\r')
-    expect(pane.written().at(-1)).toContain('Carry out the task.')
+    await cliSend({ text: 'p' })
+    await pane.paint(claude('/help'))
+    await pane.send('Build is green.', {
+      inputKind: 'driving',
+      refuseComposerDraft: 'person-typed'
+    })
+    expect(writes[1]).toContain('Build is green.')
   } finally {
-    db.close()
+    await pane.exit()
   }
 })

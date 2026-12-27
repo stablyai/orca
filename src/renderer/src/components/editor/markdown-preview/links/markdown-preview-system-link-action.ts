@@ -4,7 +4,7 @@ import {
   isLocalPathOpenBlocked,
   showLocalPathOpenBlockedToast
 } from '@/lib/files/os-open/local-path-open-guard'
-import { getLinkSourceLocalOpenOwner } from '@/lib/links/ownership/link-source-local-open-owner'
+import { getLinkSourceLocalOpenOwner } from '@/lib/browser/navigation/link-source-local-open-owner'
 import { useAppStore } from '@/store/index'
 import { openMarkdownExternalUrl } from '@/lib/editor/markdown/markdown-external-url-open'
 import {
@@ -24,12 +24,14 @@ export function handleMarkdownPreviewSystemLinkClick({
   event,
   href,
   filePath,
-  context
+  context,
+  clickOrder
 }: {
   event: React.MouseEvent
   href: string
   filePath: string
   context: MarkdownPreviewLinkContext
+  clickOrder: number
 }): boolean {
   const { isMac, sourceOwner, sourceRoutingWorktreeId, worktreeRoot } = context
   if (!isMarkdownPreviewSystemBrowserModifier(event, isMac)) {
@@ -67,7 +69,7 @@ export function handleMarkdownPreviewSystemLinkClick({
   }
   if (sourceOwner.kind === 'runtime' || sourceOwner.kind === 'ssh') {
     const absolutePath = classified.absolutePath
-    const isCurrent = beginLinkOpenRequest()
+    const isCurrent = beginLinkOpenRequest(clickOrder)
     void openRemoteMarkdownFileWithSystemDefault({
       sourceOwner,
       sourceWorktreeId: sourceRoutingWorktreeId,

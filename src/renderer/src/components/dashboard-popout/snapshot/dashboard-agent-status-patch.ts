@@ -9,8 +9,8 @@ import {
   type DashboardCardSubagent,
   type DashboardSnapshot
 } from '../../../../../shared/agent-status/presentation/dashboard-snapshot'
-import { dashboardBucketForDotState } from '../../dashboard/snapshot/dashboard-card-bucket'
-import { dashboardCardDotState } from '../../dashboard/rows/dashboard-row-bucket'
+import { dashboardBucketForDotState } from '@/store/slices/agent-status/projection/dashboard-card-bucket'
+import { dashboardCardDotState } from '@/store/slices/agent-status/projection/dashboard-row-bucket'
 import { isAgentTurnUnacknowledged } from '@/attention/agent-attention-acknowledgement'
 import {
   dashboardCardIndex,
@@ -83,6 +83,9 @@ export function patchDashboardSnapshotFromAgentStatus(
     statusUpdatedAt: event.receivedAt,
     statusDecaysAt: agentRowStateDecaysAfter({
       state: event.state,
+      agentType: event.agentType ?? card.agentType,
+      workingMode: event.workingMode,
+      mainAgent: event.mainAgent,
       restoredUnconfirmed: event.restoredUnconfirmed,
       updatedAt: event.receivedAt,
       evidenceObservedAt: event.evidenceObservedAt
