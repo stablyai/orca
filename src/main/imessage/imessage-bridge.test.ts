@@ -111,7 +111,7 @@ it.each([false, true])('recovers Stop on a full page, legacy=%s', async (legacy)
     // The old worker could leave a full page with no priorities. A new answer must not displace Stop.
     reader.state.exec('DELETE FROM pending_control')
     add('1 ABC123', 0)
-    expect((await scan())?.map((row) => row.text)).toEqual(['Stop'])
+    expect((await scan())?.map((row) => row.text)).toEqual(['Stop', '1 ABC123'])
   } else {
     add('Stop', 0)
   }
@@ -124,9 +124,44 @@ it.each([false, true])('recovers Stop on a full page, legacy=%s', async (legacy)
   if (legacy) {
     await call({ kind: 'ack', generation, keys: [rows![1].key] })
   }
-  now += 3_600_001
-  add('old import', 0, start)
+  now += 3_600_000
   expect((await scan())?.map((row) => row.text)).toEqual(['new'])
+  now++
+  add('old import', 0, start)
+  expect(await scan()).toEqual([])
+  expect((await call({ kind: 'positions', generation })).positions?.pending).toBe(0)
+})
+
+it('a late join for Stop precedes a full page of newer pre-upgrade requests', async () => {
+  const { reader, writer, add, restart } = fixture()
+  disconnect(reader.state, reader.connection, reader.target)
+  const commands = () =>
+    workerCommands(
+      reader.state,
+      reader.path,
+      async () => {},
+      () => start
+    )
+  let call = commands()
+  const { binding } = await call({ kind: 'open', setup: { ...reader.target, botId: 'scout' } })
+  const scan = async () =>
+    (await call({ kind: 'scan', generation: binding!.generation, signature: '[Scout]' })).rows
+  const stop = add('Stop', 0, start, false)
+  for (let i = 0; i < 200; i++) {
+    add(`new ${i}`, 0)
+  }
+  await scan()
+  await scan()
+  await scan()
+  reader.state.exec('DROP TABLE pending_control')
+  restart()
+  call = commands()
+  await call({ kind: 'open' })
+  writer.prepare('INSERT INTO chat_message_join VALUES(1,?)').run(stop)
+  const rows = await scan()
+  expect(rows?.[0].text).toBe('Stop')
+  expect(rows?.[1].text).toBe('new 0')
+  expect(rows).toHaveLength(200)
 })
 
 it.each([

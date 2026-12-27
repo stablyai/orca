@@ -282,8 +282,7 @@ export function recoverPending(
   const secret = connectionKey(state, connection, target)
   // The old queue held at most 200 rows. Include them all before new answers can crowd out a Stop.
   // Then prioritize known Stops and answers, restoring source order within the page.
-  const pending = state
-    .prepare(`SELECT * FROM (
+  const page = state.prepare(`SELECT * FROM (
       SELECT o.source_id, o.key, o.created, r.digest, c.stop FROM pending p
       JOIN observed o ON o.key=p.key JOIN request r ON r.key=p.key
       LEFT JOIN pending_control c ON c.key=p.key
@@ -292,7 +291,7 @@ export function recoverPending(
       ), o.source_id)
       ORDER BY c.stop IS NULL DESC, c.stop DESC, o.source_id LIMIT 200
     ) ORDER BY source_id`)
-    .all()
+  let pending = page.all()
   if (!pending.length) {
     return []
   }
@@ -303,41 +302,45 @@ export function recoverPending(
     if (saved?.file !== source.file) {
       throw new Error('IMESSAGE_DATABASE_CHANGED')
     }
-    const rows: SelfRow[] = []
-    const priorities: [string, number][] = []
-    for (const entry of pending) {
+    function verified(entry: (typeof pending)[number]): SelfRow | undefined {
       const id = Number(entry.source_id)
-      // The discovery window has already been enforced for this exact message.
-      const [row] = loadRows(source, target, id - 1, id, Number(entry.created), now, secret).rows
+      const [row] = loadRows(source, target, id - 1, id, now - RECOVERY_MS, now, secret).rows
       if (
         row &&
         row.key === entry.key &&
         row.created === entry.created &&
         digest(secret, row.text, row.photo) === entry.digest
       ) {
-        if (entry.stop === null) {
-          const priority = iMessagePriority(row.text)
-          priorities.push([row.key, priority])
-          if (priority === 1) {
-            rows.length = 0
-          }
-        }
-        rows.push(row)
-      } else {
-        state.prepare('DELETE FROM pending WHERE key=?').run(entry.key)
-        if (entry.stop === 1) {
-          // Rebuild the ordered page without the invalid Stop before delivering anything newer.
-          return []
-        }
+        return row
       }
+      state.prepare('DELETE FROM pending WHERE key=?').run(entry.key)
+      return undefined
     }
-    if (priorities.length) {
+    const legacy = pending.filter((entry) => entry.stop === null)
+    const checked = new Map<number, SelfRow>()
+    if (legacy.length) {
       transaction(state, () => {
         const insert = state.prepare('INSERT INTO pending_control VALUES(?,?)')
-        for (const [key, priority] of priorities) {
-          insert.run(key, priority)
+        for (const entry of legacy) {
+          const row = verified(entry)
+          if (row) {
+            insert.run(row.key, iMessagePriority(row.text))
+            checked.set(row.id, row)
+          }
         }
       })
+      // A late chat join can put a known Stop just outside a full page of unclassified rows.
+      pending = page.all()
+    }
+    const rows: SelfRow[] = []
+    for (const entry of pending) {
+      const row = checked.get(Number(entry.source_id)) ?? verified(entry)
+      if (row) {
+        rows.push(row)
+      } else if (entry.stop === 1) {
+        // Rebuild the ordered page without the invalid Stop before delivering anything newer.
+        return []
+      }
     }
     return rows
   })
