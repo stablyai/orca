@@ -120,7 +120,7 @@ function restoredView(
   // A paired desktop's id names this server by that desktop's own id for it, which means nothing here.
   const host =
     savedHost.runtimeEnvironmentId && parseExecutionHostId(hostId)?.kind !== 'runtime'
-      ? {}
+      ? { hostAuthorizedPath: savedHost.hostAuthorizedPath }
       : savedHost
   const ownedSourceId = ownedEditorFileId(filePath, worktreeId, host.runtimeEnvironmentId)
   const source = workspace.fileOf(ownedSourceId)

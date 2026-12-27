@@ -3,6 +3,7 @@ import type { RuntimeNavigationTarget } from '../remote-runtime/session-graph/ru
 export type RuntimeFileOpenResult = {
   worktree: string
   relativePath: string
+  absolutePath?: string
   kind: 'markdown' | 'text' | 'binary' | 'image'
   opened: boolean
 }
@@ -20,6 +21,8 @@ export type RuntimeEditorFileOpen = {
   runtimeEnvironmentId?: string | null
   navigation?: RuntimeNavigationTarget
   position?: RuntimeFileOpenPosition
+  hostAuthorizedPath?: true
+  readOnly?: true
 }
 
 /** `frameSeq`: the layout stream position whose frame draws the tab. */

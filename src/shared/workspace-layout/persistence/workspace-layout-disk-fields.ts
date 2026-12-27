@@ -201,6 +201,7 @@ const FILE = {
   fromProjectMove: own('editorDraft', 'fromProjectMove'),
   workspaceMissing: own('editorDraft', 'workspaceMissing'),
   readOnly: own('file', 'readOnly'),
+  hostAuthorizedPath: own('file', 'hostAuthorizedPath'),
   liveTail: own('file', 'liveTail'),
   isUntitled: own('file', 'isUntitled'),
   deleteUntouchedOnClose: own('file', 'deleteUntouchedOnClose')

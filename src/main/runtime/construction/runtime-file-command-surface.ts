@@ -38,6 +38,7 @@ export function installRuntimeFileCommandSurface(
     searchMobileFilePaths: search.searchMobileFilePaths.bind(search),
     searchQuickOpenFilePaths: search.searchQuickOpenFilePaths.bind(search),
     openMobileFile: access.openMobileFile.bind(access),
+    openHostFile: access.openHostFile.bind(access),
     openMobileDiff: access.openMobileDiff.bind(access),
     readMobileFile: reads.readMobileFile.bind(reads),
     resolveTerminalPath: terminalPaths.resolveTerminalPath.bind(terminalPaths),

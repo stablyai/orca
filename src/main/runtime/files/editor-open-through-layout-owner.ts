@@ -28,13 +28,29 @@ export function createRuntimeEditorFileOpener(
     getNotifier(): RuntimeNotifier | null | undefined
   }
 ): RuntimeFileCommandHost['openFile'] {
-  return async (worktreeId, filePath, relativePath, runtimeEnvironmentId, navigation, position) => {
+  return async (
+    worktreeId,
+    filePath,
+    relativePath,
+    runtimeEnvironmentId,
+    navigation,
+    position,
+    hostFile
+  ) => {
     if (isChatScratchWorktreeId(worktreeId)) {
       throw new Error('chat_scratch_not_openable')
     }
     // A teammate's own workspace opens headless, through main's layout, as on a paired server.
     const notifier = windowOwns(worktreeId) ? host.getNotifier() : null
-    const open = { worktreeId, filePath, relativePath, runtimeEnvironmentId, navigation, position }
+    const open = {
+      worktreeId,
+      filePath,
+      relativePath,
+      runtimeEnvironmentId,
+      navigation,
+      position,
+      ...hostFile
+    }
 
     await openEditorFileThroughLayoutOwner(
       {
@@ -65,6 +81,8 @@ export async function openEditorFileThroughLayoutOwner(
       filePath: open.filePath,
       relativePath: open.relativePath,
       language: detectLanguage(basename),
+      ...(open.hostAuthorizedPath ? { hostAuthorizedPath: true } : {}),
+      ...(open.readOnly ? { readOnly: true } : {}),
       ...(runtimeEnvironmentId ? { runtimeEnvironmentId } : {})
     },
     createdAt: Date.now()
@@ -76,7 +94,7 @@ export async function openEditorFileThroughLayoutOwner(
     reply = await host.applyLayoutCommand(command)
   }
   if (!reply.ok) {
-    if (reply.code === 'host_not_owned') {
+    if (reply.code === 'host_not_owned' && !open.hostAuthorizedPath) {
       host.openInWindow(open)
       return
     }

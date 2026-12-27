@@ -17,6 +17,7 @@ import { NOT_A_REGULAR_FILE_MESSAGE } from '../../filesystem/local-file-io/local
 import type { RuntimeFileCommandHost } from '../files/file-command-host'
 import type { RuntimeTerminalArtifacts } from './artifacts/terminal-artifacts'
 import { SSH_OUTSIDE_WORKSPACE_UNSUPPORTED_MESSAGE } from '../../../shared/terminal/runtime-terminal-file-path'
+import { resolveRuntimeAuthorizedPath } from '../files/chat-scratch-file-root'
 
 type RuntimeTerminalPathHost = Pick<
   RuntimeFileCommandHost,
@@ -44,7 +45,8 @@ export class RuntimeTerminalPathResolver {
     terminalHandle?: string | null,
     crossWorkspace?: boolean,
     nativeChatContext?: RuntimeNativeChatFileContext | null,
-    existenceOnly?: boolean
+    existenceOnly?: boolean,
+    requireAuthorizedRoot?: boolean
   ): Promise<RuntimeTerminalPathResolution> {
     // Why: an absent store fails as runtime_unavailable before target resolution.
     this.host.requireStore()
@@ -119,6 +121,7 @@ export class RuntimeTerminalPathResolver {
         clientId,
         crossWorkspace,
         existenceOnly,
+        requireAuthorizedRoot,
         absolutePath,
         empty
       })
@@ -150,6 +153,7 @@ export class RuntimeTerminalPathResolver {
     clientId,
     crossWorkspace,
     existenceOnly,
+    requireAuthorizedRoot,
     absolutePath,
     empty
   }: {
@@ -158,6 +162,7 @@ export class RuntimeTerminalPathResolver {
     clientId: string | undefined
     crossWorkspace: boolean | undefined
     existenceOnly: boolean | undefined
+    requireAuthorizedRoot: boolean | undefined
     absolutePath: string
     empty: RuntimeTerminalPathResolution
   }): Promise<RuntimeTerminalPathResolution> {
@@ -222,6 +227,15 @@ export class RuntimeTerminalPathResolver {
       if (connectionId) {
         throw new Error(SSH_OUTSIDE_WORKSPACE_UNSUPPORTED_MESSAGE)
       }
+      if (
+        requireAuthorizedRoot &&
+        absolutePath !==
+          (await resolveRuntimeAuthorizedPath(absolutePath, this.host.requireStore()))
+      ) {
+        throw new Error(
+          'The original file path has changed. Open the file again by its current path.'
+        )
+      }
       if (existenceOnly) {
         const canonicalPath = await canonicalPathForArtifactComparison(absolutePath)
         const stats = await stat(canonicalPath)
@@ -237,11 +251,20 @@ export class RuntimeTerminalPathResolver {
         }
       }
       // Why: any caller allowed this method can already run commands as this host's user, so no path is off limits.
-      return await this.artifacts.resolveAbsoluteFileGrant({
+      const resolved = await this.artifacts.resolveAbsoluteFileGrant({
         worktreeId: worktree.id,
         absolutePath,
         clientId
       })
+      if (!requireAuthorizedRoot || resolved.openTarget?.kind !== 'absolute-file') {
+        return resolved
+      }
+      if (resolved.absolutePath !== absolutePath) {
+        throw new Error(
+          'The original file path has changed. Open the file again by its current path.'
+        )
+      }
+      return { ...resolved, openTarget: { ...resolved.openTarget, authorizedRoot: true } }
     } catch (error) {
       // Report genuine not-found as missing; let transport/permission errors surface so remote taps aren't all reported missing.
       if (isENOENT(error)) {

@@ -114,11 +114,12 @@ export function createMarkdownPreviewActions(
       set((s) => {
         const existing = s.openFiles.find((openFile) => openFile.id === id)
         // Why: with the source tab closed, a retarget keeps the authority the preview already reads with.
-        const { externalSshTargetId, terminalArtifactGrantId, readOnly } = inheritFileReadAuthority(
-          file,
-          s.openFiles.find((openFile) => openFile.id === sourceFileId) ??
-            s.openFiles.find((openFile) => openFile.id === id)
-        )
+        const { externalSshTargetId, terminalArtifactGrantId, readOnly, hostAuthorizedPath } =
+          inheritFileReadAuthority(
+            file,
+            s.openFiles.find((openFile) => openFile.id === sourceFileId) ??
+              s.openFiles.find((openFile) => openFile.id === id)
+          )
         const source = s.openFiles.find((openFile) => openFile.id === sourceFileId)
         const operationProvenance =
           file.externalSshTargetId !== undefined
@@ -146,6 +147,7 @@ export function createMarkdownPreviewActions(
             existing.externalSshTargetId !== externalSshTargetId ||
             existing.terminalArtifactGrantId !== terminalArtifactGrantId ||
             existing.readOnly !== readOnly ||
+            existing.hostAuthorizedPath !== hostAuthorizedPath ||
             existing.markdownPreviewSourceFileId !== sourceFileId ||
             existing.markdownPreviewAnchor !== anchor ||
             existing.mode !== 'markdown-preview'
@@ -164,6 +166,7 @@ export function createMarkdownPreviewActions(
                         externalSshTargetId,
                         terminalArtifactGrantId,
                         readOnly,
+                        hostAuthorizedPath,
                         ...(grantChanged
                           ? { fileContentReloadNonce: (openFile.fileContentReloadNonce ?? 0) + 1 }
                           : {}),
@@ -190,6 +193,7 @@ export function createMarkdownPreviewActions(
           externalSshTargetId,
           terminalArtifactGrantId,
           readOnly,
+          hostAuthorizedPath,
           markdownPreviewSourceFileId: sourceFileId,
           markdownPreviewAnchor: anchor,
           mode: 'markdown-preview'

@@ -58,7 +58,8 @@ const CWD_RELATIVE_PREFIX = /^\.\.?(?:[\\/]|$)/
 export async function resolveFilePath(
   ctx: HandlerContext,
   worktree: string,
-  typedPath: string
+  typedPath: string,
+  allowHostPath = false
 ): Promise<string> {
   const cwdRelative = CWD_RELATIVE_PREFIX.test(typedPath)
   if (cwdRelative && ctx.client.isRemote) {
@@ -79,11 +80,12 @@ export async function resolveFilePath(
   })
 
   const rootPath = result.result.worktree.taskFolderRoot ?? result.result.worktree.path
+  const hostPath = toWorktreeRootPathFlavor(rootPath, ctx.cwd, path)
   const relativePath =
-    relativePathInsideRoot(rootPath, toWorktreeRootPathFlavor(rootPath, ctx.cwd, path)) ??
+    relativePathInsideRoot(rootPath, hostPath) ??
     (cwdRelative ? relativePathInsideRealRoot(rootPath, ctx.cwd, typedPath) : null)
   if (relativePath === '') {
     throw worktreeRootTargetError()
   }
-  return relativePath ?? path
+  return relativePath ?? (allowHostPath ? hostPath : path)
 }

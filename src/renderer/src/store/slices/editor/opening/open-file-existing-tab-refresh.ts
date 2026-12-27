@@ -50,6 +50,7 @@ export function refreshExistingOpenFile(args: {
     existing.operationProvenance !== nextOperationProvenance ||
     existing.fileContentReloadNonce !== fileContentReloadNonce ||
     existing.readOnly !== nextReadOnly ||
+    (file.hostAuthorizedPath === true && !existing.hostAuthorizedPath) ||
     existing.liveTail !== nextLiveTail
   if (!needsExistingUpdate) {
     return null
@@ -57,6 +58,7 @@ export function refreshExistingOpenFile(args: {
   return {
     ...existing,
     relativePath: file.relativePath,
+    ...(file.hostAuthorizedPath ? { hostAuthorizedPath: true } : {}),
     worktreeId: file.worktreeId,
     language: file.language,
     runtimeEnvironmentId,

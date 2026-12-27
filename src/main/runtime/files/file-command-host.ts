@@ -3,7 +3,10 @@ import type { ResolvedRuntimeFileTarget } from './file-target'
 import type { RuntimeGitTarget } from '../integrations/git/runtime-git-command-target'
 import type { ExecutionHostId } from '../../../shared/execution-host/execution-host'
 import type { RuntimeNavigationTarget } from '../../../shared/remote-runtime/session-graph/runtime-navigation'
-import type { RuntimeFileOpenPosition } from '../../../shared/file-access/runtime-editor-file-open'
+import type {
+  RuntimeEditorFileOpen,
+  RuntimeFileOpenPosition
+} from '../../../shared/file-access/runtime-editor-file-open'
 import type {
   NativeChatMediaPathRequest,
   NativeChatMediaPathResolution
@@ -32,7 +35,8 @@ export type RuntimeFileCommandHost = {
     relativePath: string,
     runtimeEnvironmentId?: string | null,
     navigation?: RuntimeNavigationTarget,
-    position?: RuntimeFileOpenPosition
+    position?: RuntimeFileOpenPosition,
+    hostFile?: Pick<RuntimeEditorFileOpen, 'hostAuthorizedPath' | 'readOnly'>
   ): void | Promise<void>
   openDiff(
     worktreeId: string,

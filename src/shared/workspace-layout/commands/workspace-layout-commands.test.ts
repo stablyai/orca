@@ -56,6 +56,26 @@ function refusal(model: WorkspaceLayoutModel, command: LayoutCommand) {
 const groupOrder = (model: WorkspaceLayoutModel) =>
   model.workspaces[WS]!.groups.map((group) => group.tabOrder)
 
+it('keeps an existing read-only file read-only when the CLI opens its absolute path', () => {
+  const file = {
+    filePath: '/other/session.log',
+    relativePath: '/other/session.log',
+    language: 'log'
+  }
+  const open: CommandOf<'openEditorTab'> = {
+    type: 'openEditorTab',
+    workspace: WS,
+    contentType: 'editor'
+  }
+  const { model } = build(context, [
+    { ...open, file: { ...file, readOnly: true, liveTail: true } },
+    { ...open, file: { ...file, hostAuthorizedPath: true } }
+  ])
+
+  expect(model.workspaces[WS]?.tabs).toHaveLength(1)
+  expect(model.workspaces[WS]?.editorFiles).toEqual([{ ...file, readOnly: true, liveTail: true }])
+})
+
 describe('layout command refusals', () => {
   it('startPane refuses a missing pane and starts a slept one from its record; restartPane refuses a missing one', () => {
     const { model, tabB, leafB } = setup()

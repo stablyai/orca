@@ -4,7 +4,10 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, expect, it } from 'vitest'
 import { installFakeAppEnvironment } from '../../../../config/scripts/test-runtime/environment/vitest-host-ports-setup'
-import { partialRuntimeStore } from '../construction/test-context/runtime-store-partial-fixture'
+import {
+  partialRuntimeStore,
+  storeFolderWorkspace
+} from '../construction/test-context/runtime-store-partial-fixture'
 import { invalidateAuthorizedRootsCache } from '../../workspaces/authorized-roots/registered-worktree-roots-cache'
 import {
   LOCAL_EXECUTION_HOST_ID,
@@ -18,11 +21,125 @@ import { RuntimeFileReads } from './file-reads'
 import { DOC_PREVIEW_PATH_AUTHORIZATION_ERROR } from '../../../shared/document-preview/doc-preview-file-access'
 import type { ResolvedRuntimeFileWorktree } from './file-target'
 import { RuntimeFileWatches } from './watch/file-watches'
+import { RuntimeTerminalArtifacts } from '../terminal/artifacts/terminal-artifacts'
+import { RuntimeTerminalPathResolver } from '../terminal/terminal-path-resolver'
 
 let base: string
 
 afterEach(async () => {
   await rm(base, { recursive: true, force: true })
+})
+
+it('opens the same-host original in the caller workspace only while the host grants it', async () => {
+  invalidateAuthorizedRootsCache()
+  base = await realpath(await mkdtemp(join(tmpdir(), 'orca-cli-open-')))
+  installFakeAppEnvironment({ getPath: (name) => join(base, name) })
+  const caller = join(base, 'caller')
+  const sibling = join(base, 'sibling')
+  const allowedRoot = join(base, 'allowed')
+  const external = join(allowedRoot, 'external.txt')
+  const outside = join(base, 'outside.txt')
+  const original = join(sibling, 'report.txt')
+  await Promise.all([mkdir(caller), mkdir(sibling), mkdir(allowedRoot)])
+  await Promise.all([
+    writeFile(original, 'sibling original'),
+    writeFile(outside, 'outside roots'),
+    writeFile(external, 'external original')
+  ])
+  const callerWorkspace = storeFolderWorkspace({
+    id: 'caller',
+    folderPath: caller,
+    projectGroupId: 'fixtures'
+  })
+  const siblingWorkspace = storeFolderWorkspace({
+    id: 'sibling',
+    folderPath: sibling,
+    projectGroupId: 'fixtures'
+  })
+  let siblingRegistered = true
+  const store = partialRuntimeStore({
+    getProjects: () => [],
+    getProjectGroups: () => [],
+    getFolderWorkspaces: () =>
+      siblingRegistered ? [callerWorkspace, siblingWorkspace] : [callerWorkspace],
+    getSettings: () => ({ workspaceDir: allowedRoot })
+  })
+  let executionHostId: ExecutionHostId = LOCAL_EXECUTION_HOST_ID
+  const resolveTarget = async () => ({
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: file opening only needs the workspace id and path.
+    worktree: { id: 'folder:caller', path: caller } as ResolvedRuntimeFileWorktree,
+    executionHostId
+  })
+  const opened: unknown[][] = []
+  const host = {
+    requireStore: () => store,
+    resolveRuntimeFileTarget: resolveTarget,
+    resolveRuntimeGitTarget: resolveTarget,
+    openFile: (...args: unknown[]) => {
+      opened.push(args)
+    },
+    openDiff: async () => undefined
+  }
+  const artifacts = new RuntimeTerminalArtifacts(host)
+  const resolver = new RuntimeTerminalPathResolver(host, artifacts)
+  const access = new RuntimeFileAccess(host)
+  const resolve = resolver.resolveTerminalPath.bind(resolver)
+
+  await expect(access.openHostFile(resolve, 'folder:caller', original, 'caller')).resolves.toEqual({
+    worktree: 'folder:caller',
+    relativePath: original,
+    absolutePath: original,
+    kind: 'text',
+    opened: true
+  })
+  expect(opened).toEqual([
+    ['folder:caller', original, original, null, 'caller', undefined, { hostAuthorizedPath: true }]
+  ])
+  await expect(
+    access.openHostFile(resolve, 'folder:caller', external, 'caller')
+  ).resolves.toMatchObject({
+    worktree: 'folder:caller',
+    absolutePath: external,
+    opened: true
+  })
+  await expect(access.openHostFile(resolve, 'folder:caller', outside, 'caller')).rejects.toThrow(
+    PATH_OUTSIDE_ALLOWED_DIRECTORIES
+  )
+  executionHostId = 'ssh:another-host'
+  await expect(access.openHostFile(resolve, 'folder:caller', original, 'caller')).rejects.toThrow(
+    'outside an SSH workspace'
+  )
+  executionHostId = LOCAL_EXECUTION_HOST_ID
+
+  const resolved = await resolve(
+    'folder:caller',
+    original,
+    null,
+    'paired',
+    null,
+    false,
+    null,
+    false,
+    true
+  )
+  expect(resolved.openTarget).toMatchObject({ kind: 'absolute-file', authorizedRoot: true })
+  if (resolved.openTarget?.kind !== 'absolute-file') {
+    throw new Error('Expected an absolute file grant')
+  }
+  await expect(
+    artifacts.readTerminalArtifactFile(
+      'folder:caller',
+      resolved.openTarget.grantId,
+      original,
+      'paired'
+    )
+  ).resolves.toMatchObject({ content: 'sibling original' })
+  siblingRegistered = false
+  invalidateAuthorizedRootsCache()
+  await expect(
+    resolve('folder:caller', original, null, 'paired', null, false, null, false, true)
+  ).rejects.toThrow(PATH_OUTSIDE_ALLOWED_DIRECTORIES)
+  expect(opened).toHaveLength(2)
 })
 
 it.skipIf(process.platform === 'win32')('rejects a FIFO without waiting for a writer', async () => {

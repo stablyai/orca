@@ -81,6 +81,7 @@ async function readRuntimeFileContentAsStored({
   includeLocalLogMetadata,
   access,
   terminalArtifactGrantId,
+  requireAuthorizedRoot,
   expectedEnvironmentPairingRevision,
   pageOversizedBinary,
   wakeWslDistro,
@@ -113,6 +114,7 @@ async function readRuntimeFileContentAsStored({
       filePath,
       relativePath,
       grantId: terminalArtifactGrantId,
+      requireAuthorizedRoot,
       expectedEnvironmentPairingRevision,
       pageOversizedBinary: pageOversizedBinary === true
     })

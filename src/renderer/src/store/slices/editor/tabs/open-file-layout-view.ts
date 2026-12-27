@@ -63,6 +63,7 @@ export function layoutEditorViewOfOpenFile(
       ...pickStoredFields(file, [
         'runtimeEnvironmentId',
         'externalSshTargetId',
+        'hostAuthorizedPath',
         'readOnly',
         'sourceControlOwnerHostId'
       ])

@@ -19,6 +19,7 @@ export type RuntimeReadableFileContent = {
 }
 
 export type RuntimeFileReadArgs = {
+  requireAuthorizedRoot?: true
   /** The file owner's transport; never the focused server. */
   target: RuntimeClientTarget
   filePath: string

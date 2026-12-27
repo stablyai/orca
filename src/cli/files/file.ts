@@ -15,6 +15,7 @@ import {
   type OpenChangedMode
 } from './file-open-changed-format'
 import { resolveFilePath } from './file-open-path'
+import { isRuntimePathAbsolute } from '#shared/file-access/cross-platform-path'
 import {
   getOptionalWorktreeSelector,
   resolveCurrentWorktreeSelector
@@ -154,10 +155,11 @@ export const FILE_HANDLERS: Record<string, CommandHandler> = {
     const path = getRequiredStringFlag(ctx.flags, 'path')
     const position = getFileOpenPosition(ctx.flags)
     const worktree = await getFileWorktreeSelector(ctx)
-    const relativePath = await resolveFilePath(ctx, worktree, path)
+    const relativePath = await resolveFilePath(ctx, worktree, path, true)
     const result = await callFileOpen(ctx, 'files.open', {
       worktree,
       relativePath,
+      ...(isRuntimePathAbsolute(relativePath) ? { allowHostPath: true } : {}),
       navigation: getFileOpenNavigation(ctx.flags),
       ...position
     })

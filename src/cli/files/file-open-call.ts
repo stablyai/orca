@@ -26,6 +26,22 @@ export async function callFileOpen(
       allowTaskFolderMembers: true
     })
   } catch (error) {
+    if (
+      method === 'files.open' &&
+      error instanceof RuntimeClientError &&
+      error.message === 'invalid_relative_path'
+    ) {
+      throw new RuntimeClientError('invalid_relative_path', 'The host rejected this file path.', {
+        nextSteps: [
+          'Use a worktree-relative path for a file inside the selected workspace, or give an absolute path on that host.',
+          ...(params.allowHostPath
+            ? [
+                'Update Orca on the host if it does not support opening files outside the workspace.'
+              ]
+            : [])
+        ]
+      })
+    }
     if (!isRendererUnavailable(error)) {
       throw error
     }

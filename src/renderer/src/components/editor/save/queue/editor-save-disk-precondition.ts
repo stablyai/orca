@@ -91,6 +91,7 @@ export function editorSavePrecondition(
 /** The tab's host grant for a file outside every workspace; a renewed grant is kept on the tab. */
 export type EditorSaveGrant = {
   grantId: string
+  requireAuthorizedRoot?: true
   onRenewed: (grantId: string) => void
   /** Captured before any await so a same-id re-pair cannot retarget the save. */
   expectedEnvironmentPairingRevision?: number
@@ -108,7 +109,12 @@ export function editorSaveGrant(
       ? captureRuntimeEnvironmentRequestRevision(context.target.environmentId)
       : undefined
   if (file.terminalArtifactGrantId) {
-    return { grantId: file.terminalArtifactGrantId, onRenewed, expectedEnvironmentPairingRevision }
+    return {
+      grantId: file.terminalArtifactGrantId,
+      onRenewed,
+      expectedEnvironmentPairingRevision,
+      requireAuthorizedRoot: file.hostAuthorizedPath
+    }
   }
   // Why: grants are never persisted, so a restored tab that never loaded asks its host before saving.
   if (
@@ -125,14 +131,20 @@ export function editorSaveGrant(
       target,
       context.worktreeId,
       file.filePath,
-      expectedEnvironmentPairingRevision
+      expectedEnvironmentPairingRevision,
+      file.hostAuthorizedPath
     )
     // Why: refuse rather than mark the tab read-only, which would drop its draft from the session.
     if (restored.readOnly) {
       throw new Error('This host opens the file read-only.')
     }
     onRenewed(restored.grantId)
-    return { grantId: restored.grantId, onRenewed, expectedEnvironmentPairingRevision }
+    return {
+      grantId: restored.grantId,
+      onRenewed,
+      expectedEnvironmentPairingRevision,
+      requireAuthorizedRoot: file.hostAuthorizedPath
+    }
   })()
 }
 
@@ -167,6 +179,7 @@ export function writeEditorSave(
         worktreeId,
         absolutePath: filePath,
         grantId: resolved.grantId,
+        requireAuthorizedRoot: resolved.requireAuthorizedRoot,
         content,
         precondition,
         beforeSend,

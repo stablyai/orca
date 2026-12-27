@@ -105,6 +105,7 @@ async function readDiskText(fileId: string): Promise<string | null> {
     target,
     filePath: file.filePath,
     relativePath: file.relativePath,
+    requireAuthorizedRoot: file.hostAuthorizedPath,
     worktreeId: file.worktreeId,
     access: editorTabFileAccess(state, file)
   })

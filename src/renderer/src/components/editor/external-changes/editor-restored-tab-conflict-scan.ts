@@ -128,6 +128,7 @@ export function attachRestoredTabConflictScan(store: AppStoreApi): () => void {
         connectionId: getFileConnectionId(file),
         expectedExternalSshTargetId: file.externalSshTargetId,
         access: editorTabFileAccess(state, file),
+        requireAuthorizedRoot: file.hostAuthorizedPath,
         notebookLimit: true
       })
       attemptsByFileId.delete(file.id)

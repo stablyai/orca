@@ -104,6 +104,7 @@ export type PublishedEditorFile = Pick<
   | 'relativePath'
   | 'language'
   | 'readOnly'
+  | 'hostAuthorizedPath'
   | 'liveTail'
   | 'isUntitled'
   | 'deleteUntouchedOnClose'
@@ -149,6 +150,7 @@ export function publishEditorView(editorView: LayoutEditorView): LayoutEditorVie
         'runtimeEnvironmentId',
         'externalSshTargetId',
         'sourceControlOwnerHostId',
+        'hostAuthorizedPath',
         'readOnly'
       ])
     }
@@ -162,6 +164,7 @@ export function publishEditorFile(file: LayoutEditorFile): PublishedEditorFile {
     language: file.language,
     ...pickStoredFields(file, [
       'readOnly',
+      'hostAuthorizedPath',
       'liveTail',
       'isUntitled',
       'deleteUntouchedOnClose',
