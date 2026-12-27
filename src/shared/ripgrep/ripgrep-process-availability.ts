@@ -1,6 +1,7 @@
 import { constants } from 'node:fs'
 import { access, stat } from 'node:fs/promises'
 import type { ChildProcess } from 'node:child_process'
+import { wslBridgeOfflineRefusalDistro } from '../remote-runtime/wsl-hosts/wsl-distro-not-running-refusal'
 
 const RIPGREP_CWD_CHECK_TIMEOUT_MS = 1000
 
@@ -76,13 +77,6 @@ export async function isRipgrepSpawnCwdUsable(cwd: string): Promise<boolean> {
   }
 }
 
-/** WSL cwd failures must differ from rg’s “no matches” (1); 97 also avoids shell error/signal ranges. */
-export const RIPGREP_MISSING_CWD_EXIT_CODE = 97
-
-export function isRipgrepMissingCwdExit(code: number | null): boolean {
-  return code === RIPGREP_MISSING_CWD_EXIT_CODE
-}
-
 export function ripgrepMissingCwdError(cwd: string): Error {
   return new Error(`Search root is not reachable: ${cwd}`)
 }
@@ -92,8 +86,13 @@ export async function classifySynchronousRipgrepSpawnFailure(
   error: unknown,
   cwd: string
 ): Promise<Error> {
-  // Preserve caller diagnoses; cwd probing only interprets raw spawn errnos.
-  if (error instanceof RipgrepUnavailableError || error instanceof RipgrepLaunchFailureError) {
+  // Preserve caller diagnoses; cwd probing only interprets raw spawn errnos. An offline bridge
+  // refusal is typed already, and a probe of its share would boot or stall on the distro.
+  if (
+    error instanceof RipgrepUnavailableError ||
+    error instanceof RipgrepLaunchFailureError ||
+    (error instanceof Error && wslBridgeOfflineRefusalDistro(error) !== null)
+  ) {
     return error
   }
   if (isTransientRipgrepSpawnError(error)) {

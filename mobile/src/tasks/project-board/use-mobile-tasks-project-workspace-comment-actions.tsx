@@ -1,6 +1,7 @@
 import { translate } from '../../i18n/mobile-i18n'
 import { triggerError } from '../../platform/haptics/haptics'
-import type { WorkspaceCreateActionsModel } from '../workspace-creation/use-mobile-tasks-workspace-create-actions'
+import type { ProjectMetadataLoadingModel } from './use-mobile-tasks-project-metadata-loading'
+import type { WorkspaceCreation } from '../workspace-creation/use-workspace-creation'
 import { useCallback } from 'react'
 import type { DetailComment, GitHubWorkItem } from '../mobile-tasks-provider-detail-types'
 import type { GitHubProjectRow } from '../mobile-tasks-view-state-types'
@@ -16,14 +17,17 @@ import {
   githubProjectIssueUpdate,
   githubProjectPullRequestUpdate
 } from './mobile-task-project-board-operations'
+import { projectRowTaskItem, useProjectBoardTaskSync } from './use-project-board-task-sync'
 
-export function useMobileTasksProjectWorkspaceCommentActions(model: WorkspaceCreateActionsModel) {
+export function useMobileTasksProjectWorkspaceCommentActions(
+  model: ProjectMetadataLoadingModel,
+  openWorkspaceCreate: WorkspaceCreation['openWorkspaceCreate']
+) {
   const {
     activeGitHubProjectHost,
     client,
     findProjectRowRepo,
     isProjectRowOpen,
-    openWorkspaceCreate,
     patchOpenProjectRowDetail,
     projectCommentDraft,
     projectEditingCommentDraft,
@@ -40,6 +44,7 @@ export function useMobileTasksProjectWorkspaceCommentActions(model: WorkspaceCre
     setProjectRowItem,
     tasksSupported
   } = model
+  const captureProjectBoardTaskSync = useProjectBoardTaskSync(model)
   const createWorkspaceFromProjectRow = useCallback(
     async (row: GitHubProjectRow, githubHost?: string): Promise<void> => {
       if (!tasksSupported) {
@@ -119,6 +124,7 @@ export function useMobileTasksProjectWorkspaceCommentActions(model: WorkspaceCre
         )
         return
       }
+      const syncTaskLists = captureProjectBoardTaskSync()
       setProjectMutating(true)
       try {
         // Keep host selection on each typed provider send; source checks verify Project calls route to their owning host.
@@ -157,6 +163,17 @@ export function useMobileTasksProjectWorkspaceCommentActions(model: WorkspaceCre
               translate('tasks.projectBoard.updateGitHubItemFailed', 'Failed to update GitHub item')
           )
         }
+        const priorState = row.content.state?.toUpperCase()
+        const stateChanged =
+          (updates.state === 'closed' && priorState !== 'CLOSED' && priorState !== 'MERGED') ||
+          (updates.state === 'open' && priorState === 'CLOSED')
+        const task = projectRowTaskItem(
+          row,
+          findProjectRowRepo(row, activeGitHubProjectHost),
+          type,
+          activeGitHubProjectHost
+        )
+        syncTaskLists(stateChanged ? { removed: task, mutatedItem: task } : { mutatedItem: task })
         setProjectRowItem((current) => {
           if (!current || current.id !== row.id) {
             return current
@@ -210,7 +227,13 @@ export function useMobileTasksProjectWorkspaceCommentActions(model: WorkspaceCre
         setProjectMutating(false)
       }
     },
-    [activeGitHubProjectHost, client, projectMutating]
+    [
+      activeGitHubProjectHost,
+      captureProjectBoardTaskSync,
+      client,
+      findProjectRowRepo,
+      projectMutating
+    ]
   )
 
   const addProjectRowComment = useCallback(

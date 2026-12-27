@@ -6,6 +6,7 @@ import {
 import type { RuntimeWorktreeRemoveResult } from '../../shared/worktree/catalog/runtime-worktree-contracts'
 import { worktreeRemovalReplyTimeoutMs } from '../../shared/worktree/removal/archive-hook-removal-gate'
 import { quoteCliCommandArgument } from '../arguments/shell-command-quote'
+import { isReplyLost } from '../runtime/connection/client-error-recovery'
 import { RuntimeClientError } from '../runtime/connection/types'
 import type { RuntimeClient } from '../runtime/client'
 import type { RuntimeRpcSuccess } from '../../shared/remote-runtime/rpc/runtime-rpc-envelope'
@@ -13,6 +14,7 @@ import {
   callerStopUnsupportedError,
   type CallerInRemovalTarget
 } from './worktree-removal-caller-in-target'
+import type { RpcResultByMethod } from '#shared/rpc-contract/rpc-result-by-method'
 
 export type WorktreeRemovalRequest = {
   worktree: string
@@ -41,7 +43,7 @@ export async function requestWorktreeRemoval(
     waitForBackgroundRemoval: true
   }
   try {
-    return await client.call<RuntimeWorktreeRemoveResult>('worktree.rm', legacy, {
+    return await client.call<RpcResultByMethod['worktree.rm']>('worktree.rm', legacy, {
       timeoutMs: worktreeRemovalReplyTimeoutMs(request.runHooks),
       requestSelection: {
         paramsForStatus: (raw) => {
@@ -76,7 +78,7 @@ export async function requestWorktreeRemoval(
     })
   } catch (error) {
     // The host keeps deleting after this client stops waiting.
-    if (dispatched && error instanceof RuntimeClientError && error.code === 'runtime_timeout') {
+    if (dispatched && isReplyLost(error)) {
       throw new RuntimeClientError(
         'worktree_removal_in_progress',
         `Stopped waiting, but Orca may still be deleting the checkout. Check \`orca worktree show --worktree ${quoteCliCommandArgument(request.worktree)}${serverFlag ? ` ${serverFlag}` : ''}\` before retrying.`

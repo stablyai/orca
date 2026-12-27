@@ -1,6 +1,6 @@
 import type { WebContents } from 'electron'
 import type { FsWatchPausedPayload } from '../../../../shared/file-watch/filesystem-change-event'
-import { watcherLifecycleState } from './filesystem-watcher-lifecycle-state'
+import { watcherLifecycleState } from '../../../filesystem/local-watchers/filesystem-watcher-lifecycle-state'
 
 // Why derived, not stored: every input already has an owner, so a missed clear cannot strand "paused".
 const lastPublished = new Map<string, { rootPath: string; paused: boolean }>()

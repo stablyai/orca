@@ -1,7 +1,7 @@
 import { statWithoutArchiveLock } from '../../../filesystem/asar-transparent-fs'
 import { PrioritySemaphore } from '../../../../shared/concurrency/priority-semaphore'
 import { windowsFsPathAnyDriveCase } from '../../../wsl/filesystem/wsl-unc-drive-fs-path'
-import type { WatchedRoot } from './filesystem-watched-root'
+import type { WatchedRoot } from '../../../filesystem/local-watchers/watched-root'
 
 // All local roots in main share this budget; watcher children have separate pools.
 export const DIRECTORY_STAT_CONCURRENCY = 8

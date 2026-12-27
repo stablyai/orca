@@ -18,7 +18,7 @@ import {
   readWorkerTranscript
 } from '../orchestration/workers/transcripts/worker-transcript-read'
 import { agentHookServer } from '../../agent-hooks/server/agent-hook-server'
-import type { TerminalAgentTranscriptSource } from '../../agent-hooks/server/server-agent-identities'
+import type { TerminalAgentTranscriptSource } from '../../agent-hooks/server/rows/terminal-agent-directory'
 import { sameProviderKey } from '../../agent-hooks/identity/agent-provider-key'
 import { tuiAgentDisplayName } from '../../../shared/agent-launch/catalog/tui-agent-display-names'
 import { needsWslHostTranslation } from '../../native-chat/transcript-discovery/host-readable-transcript-path'
@@ -94,7 +94,7 @@ async function readTerminalTranscript(
   ): Promise<TerminalAgentTranscriptSource | ReverseLookupUnavailable | null | undefined> =>
     agentHookServer.terminalAgentTranscriptSource(
       orcaSessionId,
-      () => ctx.runtime.readLocalSleepingAgentSessions(),
+      () => ctx.runtime.parts.sessions.readLocalSleepingAgentSessions(),
       known
     )
   const source = await locate()

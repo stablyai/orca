@@ -56,6 +56,9 @@ export const CONNECTOR_CLOUD_PROMPTS_AUDIENCE_FEATURE = 'prompts.audience'
  *  bot that left the thread; without it no bot leaves a thread on that cloud. */
 export const CONNECTOR_CLOUD_MENTIONED_FEATURE = 'sends.mentioned'
 
+/** The cloud supports `orca bot reply --leave-thread` on Discord guild threads (silence + reopen). */
+export const CONNECTOR_CLOUD_DISCORD_LEAVE_THREAD_FEATURE = 'discord.leaveThread'
+
 /** The cloud takes a turn's answer up to maxLongAnswerBytes; without it this Orca keeps to
  *  maxLastAssistantMessageBytes. Its own constant, as the cloud's contract keeps it. */
 export const CONNECTOR_CLOUD_LONG_ANSWERS_FEATURE = 'answers.long'
@@ -102,8 +105,13 @@ export const CONNECTOR_CLOUD_BOT_SHARES_FEATURE = 'bots.shares'
  *  contract keeps it. */
 export const CONNECTOR_SHARE_NAMES_FEATURE = 'shareNames'
 
-/** Listed by this Orca, which keeps a reply outbox, and by a cloud that takes its `reply` events
- *  (design item 125). Its own constant, as the cloud's contract keeps it. */
+/** Listed by an Orca that keeps a phone's own share_accept to chat, and connected only while its signed
+ *  pass counts; the cloud takes such an accept only for a machine that lists it. Its own constant, as
+ *  the cloud's contract keeps it. */
+export const CONNECTOR_SHARE_PHONES_FEATURE = 'shares.phones'
+
+/** Listed by this Orca, which keeps a reply outbox, and by a cloud that takes its `reply` events.
+ *  Its own constant, as the cloud's contract keeps it. */
 export const CONNECTOR_REPLIES_OUTBOX_FEATURE = 'replies.outbox'
 
 /** The cloud shows a usage-limit pause this Orca will resume (turn-ended `resumes`) as paused. Its
@@ -127,3 +135,25 @@ export const CONNECTOR_ITEM_ASK_CARD_REFRESH_FEATURE = 'item.ask.card.refresh'
 
 /** The cloud reads `source` on `/v1/connector/actions` to scope resolution strictly to that app. */
 export const CONNECTOR_CLOUD_SCOPED_ACTIONS_FEATURE = 'actions.source'
+
+/** Listed only for an account Teams is switched on for: without it this Orca asks, sends and shows
+ *  nothing of Teams. Its own constant, as the cloud's contract keeps it. */
+export const CONNECTOR_CLOUD_TEAMS_FEATURE = 'teams'
+
+/** Listed by a host that supports `orca discord read` and `--download` placeholder lines. */
+export const CONNECTOR_DISCORD_READ_FEATURE = 'discord.read'
+
+/** What a cloud must list before a thread of the source can be left. One that offers Teams at all
+ *  can. */
+const LEAVE_THREAD_CLOUD_FEATURES = {
+  slack: CONNECTOR_CLOUD_MENTIONED_FEATURE,
+  discord: CONNECTOR_CLOUD_DISCORD_LEAVE_THREAD_FEATURE,
+  teams: CONNECTOR_CLOUD_TEAMS_FEATURE
+}
+export type LeaveThreadCloudSource = keyof typeof LEAVE_THREAD_CLOUD_FEATURES
+export const isLeaveThreadCloudSource = (source: string): source is LeaveThreadCloudSource =>
+  Object.hasOwn(LEAVE_THREAD_CLOUD_FEATURES, source)
+
+/** Cloud feature flag required to leave the source's threads. */
+export const leaveThreadCloudFeature = (source: LeaveThreadCloudSource): string =>
+  LEAVE_THREAD_CLOUD_FEATURES[source]

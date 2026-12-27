@@ -1,14 +1,8 @@
 import { useEffect } from 'react'
-import type { TerminalPaneCloseController } from '../layout/close/use-terminal-pane-close-actions'
+import type { TerminalPaneGroups } from '../controller/terminal-pane-groups'
 
-export function usePaneTitleRenameBlurIntent({
-  renamingPaneId,
-  renameInputRef,
-  renameUserRequestedBlurCommitRef
-}: Pick<
-  TerminalPaneCloseController,
-  'renamingPaneId' | 'renameInputRef' | 'renameUserRequestedBlurCommitRef'
->): void {
+export function usePaneTitleRenameBlurIntent({ rename }: Pick<TerminalPaneGroups, 'rename'>): void {
+  const { renamingPaneId, renameInputRef, renameUserRequestedBlurCommitRef } = rename
   useEffect(() => {
     if (renamingPaneId === null) {
       return

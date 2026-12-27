@@ -23,9 +23,11 @@ export type MainChunkGraphSets = {
   agentSessionStartupRpcIds: Set<string>
   orchestrationDbIds: Set<string>
   workspaceCleanupRunnerIds: Set<string>
+  pluginHostStaticIds: Set<string>
   terminalEmulationIds: Set<string>
   workerCoreIds: Set<string>
   lightweightWorkerIds: Set<string>
+  pageMetadataParserIds: Set<string>
   watchdogWorkerIds: Set<string>
   sttWorkerIds: Set<string>
   sessionScannerIds: Set<string>
@@ -99,6 +101,10 @@ export function classifyMainBuildModule(
   ) {
     return `${UNPACKED_CHUNK_PREFIX}worker-watchdog`
   }
+  // The journal reader also imports parse5. Keep it off unrelated workers' startup paths.
+  if (sets.pageMetadataParserIds.has(id)) {
+    return `${UNPACKED_CHUNK_PREFIX}worker-page-parser`
+  }
   if (
     sets.lightweightWorkerIds.has(id) &&
     (sets.daemonIds.has(id) ||
@@ -121,7 +127,8 @@ export function classifyMainBuildModule(
     if (isMainStatic || sets.zodIsolatedStaticIds.has(id)) {
       return `${UNPACKED_CHUNK_PREFIX}scanner-startup`
     }
-    return isDesktopStatic
+    // One module the SQLite reader worker shares would otherwise load all of session-scanner there.
+    return isDesktopStatic || sets.zodLightWorkerIds.has(id)
       ? `${UNPACKED_CHUNK_PREFIX}session-scanner-desktop`
       : `${UNPACKED_CHUNK_PREFIX}session-scanner`
   }
@@ -171,6 +178,14 @@ export function classifyMainBuildModule(
     return sets.nonDaemonIds.has(id)
       ? `${UNPACKED_CHUNK_PREFIX}daemon-desktop`
       : `${UNPACKED_CHUNK_PREFIX}daemon`
+  }
+  if (sets.pluginHostStaticIds.has(id) && sets.zodIsolatedWorkerIds.has(id)) {
+    return `${UNPACKED_CHUNK_PREFIX}plugin-host-zod`
+  }
+  if (sets.pluginHostStaticIds.has(id)) {
+    return isMainStatic
+      ? `${UNPACKED_CHUNK_PREFIX}plugin-host-startup`
+      : `${UNPACKED_CHUNK_PREFIX}plugin-host`
   }
   if (sets.cliIds.has(id) && sets.zodIsolatedWorkerIds.has(id)) {
     return `${UNPACKED_CHUNK_PREFIX}cli-zod-shared`

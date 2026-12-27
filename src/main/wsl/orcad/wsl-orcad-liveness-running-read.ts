@@ -11,7 +11,7 @@ import type { WslOrcadLivenessDependencies } from './wsl-orcad-liveness-state'
  * The liveness supervisor's running read. An exit or re-verify always lists afresh. A heartbeat
  * reuses a settled list naming the distro within the UNC lease, but only while a held watch proves
  * orcad. Without a proving watch nothing would have reported a `wsl --terminate` since that list,
- * and the full verify's identity exec would boot the distro again (E9). Never reuses a stale
+ * and the full verify's identity exec would boot the distro again. Never reuses a stale
  * "stopped".
  */
 export function readWslOrcadLivenessRunning({

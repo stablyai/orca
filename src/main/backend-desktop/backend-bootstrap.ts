@@ -10,7 +10,10 @@ import {
   type BackendBootstrap,
   type BackendSupervisorRole
 } from '../../shared/backend/backend-service-contract'
-import { ORCA_DESKTOP_CORE_OWNER_IS_BACKEND } from '../../shared/backend/desktop-core-owner-switch'
+import { hasAppEnvironment } from '../../shared/app-lifecycle/app-environment'
+import { isDesktopCoreOwnerBackend } from '../../shared/backend/desktop-core-owner-switch'
+import { getCanonicalUserDataPath } from '../persistence/loading-store/user-data-path'
+import { initializeDesktopCoreOwnerForStartup } from '../startup/desktop-core-owner-store'
 import { mainProcessState } from '../startup/main-process-state'
 import { resolvedWslHostsGate } from '../wsl/host-lifecycle/wsl-host-gate'
 
@@ -20,7 +23,13 @@ const desktopLaunchId = randomUUID()
 
 /** Capture at the same pre-name-change phase as the former usage path initializers. */
 export function captureBackendBootstrap(): void {
-  const role: BackendSupervisorRole = ORCA_DESKTOP_CORE_OWNER_IS_BACKEND ? 'runtime' : 'usage'
+  const userDataPath = hasAppEnvironment() ? getCanonicalUserDataPath() : app.getPath('userData')
+  initializeDesktopCoreOwnerForStartup({
+    userDataPath,
+    appVersion: app.getVersion(),
+    isServeMode: mainProcessState.isServeMode
+  })
+  const role: BackendSupervisorRole = isDesktopCoreOwnerBackend() ? 'runtime' : 'usage'
   const { services, requiredCapabilities } = backendBootstrapRequirements(role)
   const ns = mainProcessState.devAgentHookEndpointNamespace
   capturedBootstrap = {
@@ -59,6 +68,10 @@ export function sendBackendBootstrap(
         ? { ...desktopOwner, socketPath: watchHandle.socketPath }
         : desktopOwner
     const req = role ? backendBootstrapRequirements(role) : undefined
+    const preferredSystemLanguages =
+      role === 'runtime' && typeof app.getPreferredSystemLanguages === 'function'
+        ? app.getPreferredSystemLanguages().slice(0, 32)
+        : undefined
     child.postMessage(
       {
         type: 'bootstrap',
@@ -67,6 +80,7 @@ export function sendBackendBootstrap(
           ...req,
           desktopOwner: owner,
           ...(role === 'runtime' ? { desktopLaunchId } : {}),
+          ...(preferredSystemLanguages ? { preferredSystemLanguages } : {}),
           // Resolved by now: main awaits the gate before it starts any backend.
           ...(role === 'runtime' ? { wslHostsGate: resolvedWslHostsGate() } : {})
         }

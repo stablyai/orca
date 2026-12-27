@@ -48,7 +48,11 @@ function resolvePreferredNewWorkspaceRepo(
       : undefined) ??
     seedCandidates[0] ??
     null
-  if (!normalizedDefaultHostId || !seedRepo) {
+  if (
+    !normalizedDefaultHostId ||
+    !seedRepo ||
+    canonicalExecutionHostId(getRepoExecutionHostId(seedRepo)) === normalizedDefaultHostId
+  ) {
     return seedRepo
   }
   const seedProjectKey = getProjectIdentityKey(seedRepo)

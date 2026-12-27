@@ -1,7 +1,7 @@
 {
   "name": "@orca-cloud/relay-edge",
-  "private": true,
   "version": "0.0.0",
+  "private": true,
   "type": "module",
   "scripts": {
     "dev": "wrangler dev --port 8787 --ip 127.0.0.1",
@@ -12,6 +12,7 @@
     "test:schema": "tsx test/apply-schema.ts",
     "test:mvp": "tsx test/mvp.ts",
     "ingress-cidrs": "tsx scripts/ingress-source-cidrs.ts",
+    "test:slots": "tsx test/slots-workerd.ts",
     "test:g1": "tsx test/g1-front-door.ts",
     "test:g1-local": "tsx test/g1-local.ts",
     "test:ingress-e2e": "tsx test/ingress-e2e.ts"
@@ -27,7 +28,7 @@
     "@types/node": "^24.19.5",
     "@types/pg": "^8.23.1",
     "@types/ws": "^8.18.2",
-    "tsx": "^4.23.15",
+    "tsx": "^4.23.16",
     "typescript": "^7.0.2",
     "vitest": "^5.1.2",
     "wrangler": "^4.173.1",

@@ -8,24 +8,27 @@ import {
   MAX_BATCHED_WATCHER_EVENTS,
   queueWatcherEvents,
   type WatcherEventBatchState
-} from './filesystem-watcher-event-batch'
+} from '../../../filesystem/local-watchers/filesystem-watcher-event-batch'
 // Filter high-churn events at source; Explorer display filters only hide rows.
-import { buildParcelWatcherIgnoreOptions } from './filesystem-watcher-ignore'
+import { buildParcelWatcherIgnoreOptions } from '../../../filesystem/watcher-process/filesystem-watcher-ignore'
 import { WATCHER_IGNORE_DIRS } from '../../../../shared/file-watch/watcher-ignore-dirs'
 import { RUNTIME_FILE_WATCH_CRAWL_TIMEOUT_MS } from '../../../../shared/file-watch/runtime-file-watch-limits'
-import type { WatchedRoot } from './filesystem-watched-root'
+import type { WatchedRoot } from '../../../filesystem/local-watchers/watched-root'
 import {
   setSharedWatcherDeliveryStallListener,
   subscribeViaWatcherProcess
-} from '../watcher-process/parcel-watcher-process'
-import { normalizeWatcherEventPath, rebaseWatcherEvents } from './filesystem-watcher-paths'
-import { watcherLifecycleState } from './filesystem-watcher-lifecycle-state'
+} from '../../../filesystem/watcher-process/parcel-watcher-process'
+import {
+  normalizeWatcherEventPath,
+  rebaseWatcherEvents
+} from '../../../filesystem/local-watchers/filesystem-watcher-paths'
+import { watcherLifecycleState } from '../../../filesystem/local-watchers/filesystem-watcher-lifecycle-state'
 import {
   isWatcherCrashFuseFailure,
   isWatcherSubscribeTimeoutFailure,
   isWatcherWatchLimitFailure,
   WATCHER_ROOT_DELETED
-} from '../watcher-process/parcel-watcher-process-failure'
+} from '../../../filesystem/watcher-process/parcel-watcher-process-failure'
 import {
   noteLocalWatchErrored,
   setLocalWatcherDeliveryStalled
@@ -34,13 +37,16 @@ import {
   retainLocalWatcherPhysicalFailure,
   trackDetachedLocalUnsubscribe
 } from './filesystem-watcher-listener-lifecycle'
-import { cancelLocalBatchFlush, createDebouncedBatch } from './filesystem-watcher-batch-control'
+import {
+  cancelLocalBatchFlush,
+  createDebouncedBatch
+} from '../../../filesystem/local-watchers/filesystem-watcher-batch-control'
 import { mapWithConcurrency } from '../../../../shared/concurrency/map-with-concurrency'
 import { DIRECTORY_STAT_CONCURRENCY, tryStatIsDirectory } from './filesystem-watcher-directory-stat'
 import {
   notifyLocalWatcherEvents,
   notifyLocalWatcherInterrupted
-} from './local-watcher-event-observers'
+} from '../../../filesystem/local-watchers/local-watcher-event-observers'
 
 // Why at load: this module is the only path that subscribes local roots on the shared watcher child,
 // and the handlers import it lazily, so the stall listener is in place before any stall can occur.
@@ -87,6 +93,11 @@ function coalesceEvents(
   }
 
   return result
+}
+
+/** The link was repointed, so events from the old folder would name paths that now lead elsewhere. */
+function watchesFormerTarget(root: WatchedRoot): boolean {
+  return root.resolvedPath !== root.watchedPath
 }
 
 function overflowPayload(root: WatchedRoot): FsChangedPayload {
@@ -163,7 +174,7 @@ async function flushBatch(root: WatchedRoot): Promise<void> {
       }
     )
 
-    if (root.batch.cancelled || root.listeners.size === 0) {
+    if (root.batch.cancelled || root.listeners.size === 0 || watchesFormerTarget(root)) {
       return
     }
 
@@ -189,7 +200,7 @@ async function flushBatch(root: WatchedRoot): Promise<void> {
 /** What a listener leaving now would never receive: the queued batch and any flush still statting, without directory stats. */
 export function undeliveredBatchPayload(root: WatchedRoot): FsChangedPayload | undefined {
   const { cancelled, events, overflowed, flushing } = root.batch
-  if (cancelled || (events.length === 0 && !overflowed && !flushing)) {
+  if (cancelled || watchesFormerTarget(root) || (events.length === 0 && !overflowed && !flushing)) {
     return undefined
   }
   const pending: WatcherEventBatchState = {
@@ -302,12 +313,19 @@ export async function createLocalWatcher(
         // Renderers know the root by its requested spelling, not the drive the watcher reads.
         const events = rebaseWatcherEvents(watchedEvents, watchPath, rootPath)
         notifyLocalWatcherEvents(root, events)
+        if (watchesFormerTarget(root)) {
+          return
+        }
         queueWatcherEvents(root.batch, events)
         scheduleLocalBatchFlush(root)
       },
       watcherOptions,
       {
         delivery: { maxEventsPerBatch: MAX_BATCHED_WATCHER_EVENTS },
+        onWatchRootResolved: (watchRoot) => {
+          root.watchedPath = watchRoot
+          root.resolvedPath = watchRoot
+        },
         // A child restart or bounded-queue overflow loses path precision; both need the same conservative renderer refresh.
         onInterruption: markWatcherInterrupted,
         onOverflow: markWatcherInterrupted,

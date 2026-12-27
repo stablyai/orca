@@ -2,7 +2,7 @@
 // mapped to one) gets no watcher, probe, 9P stat or wsl.exe, policy on or off. A distro's drive
 // mount is watched through its Windows drive, with events in the requested spelling.
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import type { LocalWatcherInstallToken } from './filesystem-watcher-lifecycle-state'
+import type { LocalWatcherInstallToken } from '../../../filesystem/local-watchers/filesystem-watcher-lifecycle-state'
 
 type WatchCallback = (err: Error | null, events: { type: string; path: string }[]) => void
 const fake = vi.hoisted(() => ({
@@ -28,7 +28,7 @@ vi.mock('@orca/process-host', async (importOriginal) => ({
   ...(await importOriginal<object>()),
   spawnProcess: fake.spawnProcess
 }))
-vi.mock('../watcher-process/parcel-watcher-process', () => ({
+vi.mock('../../../filesystem/watcher-process/parcel-watcher-process', () => ({
   setSharedWatcherDeliveryStallListener: vi.fn(),
   subscribeViaWatcherProcess: fake.subscribe
 }))
@@ -40,7 +40,8 @@ vi.mock('../../../wsl/filesystem/wsl-unc-access-gate', async (importOriginal) =>
 const { installLocalWatcher } = await import('./filesystem-watcher-local-install')
 const { registerFilesystemWatcherHandlers } = await import('./filesystem-watcher-handlers')
 const { tryStatIsDirectory } = await import('./filesystem-watcher-directory-stat')
-const { watcherLifecycleState } = await import('./filesystem-watcher-lifecycle-state')
+const { watcherLifecycleState } =
+  await import('../../../filesystem/local-watchers/filesystem-watcher-lifecycle-state')
 const { noteWslBridgeOffline, resetWslBridgeOfflineForTests, setWslBridgeOfflineProjectRoots } =
   await import('../../../wsl/host-lifecycle/wsl-bridge-offline')
 const { lastKnownWslMappedDrives } =
@@ -80,12 +81,14 @@ afterEach(() => {
   watcherLifecycleState.watchedRoots.clear()
 })
 
-function expectNothingTouched(scheduleRetry: ReturnType<typeof vi.fn>): void {
+function expectNothingTouched(scheduleRetry?: ReturnType<typeof vi.fn>): void {
   expect(fake.blockedWslDistroForPath).not.toHaveBeenCalled()
   expect(fake.stat).not.toHaveBeenCalled()
   expect(fake.subscribe).not.toHaveBeenCalled()
   expect(fake.spawnProcess).not.toHaveBeenCalled()
-  expect(scheduleRetry).not.toHaveBeenCalled()
+  if (scheduleRetry) {
+    expect(scheduleRetry).not.toHaveBeenCalled()
+  }
 }
 
 describe('watching a bridge project', () => {
@@ -134,7 +137,7 @@ describe("watching a distro's drive mount", () => {
     expect(root.batch.events).toEqual([{ type: 'update', path: `${DRIVE_MOUNT_ROOT}\\a.ts` }])
   })
 
-  it('leaves a drive-mount project the policy took offline unwatched', async () => {
+  it('leaves a drive-mount project the policy took offline unwatched until the bridge is back', async () => {
     setWslBridgeOfflineProjectRoots(() => [DRIVE_MOUNT_ROOT])
     noteWslBridgeOffline(true)
     const scheduleRetry = vi.fn()
@@ -146,8 +149,9 @@ describe("watching a distro's drive mount", () => {
         token(),
         scheduleRetry
       )
-    ).toBe('unavailable')
-    expectNothingTouched(scheduleRetry)
+    ).toBe('capacity')
+    expect(scheduleRetry).toHaveBeenCalledOnce()
+    expectNothingTouched()
   })
 
   it('watches an uppercase drive mount through its drive too', async () => {
@@ -176,10 +180,20 @@ describe("watching a distro's drive mount", () => {
 
 describe('what the renderer hears for a root that gets no watcher', () => {
   it.each([
-    ['a bridge project, policy off', '\\\\wsl.localhost\\Ubuntu\\home\\me\\off', false],
-    ['a bridge project, policy on', '\\\\wsl.localhost\\Ubuntu\\home\\me\\on', true],
-    ['an offline drive-mount project', '\\\\wsl.localhost\\Ubuntu\\mnt\\c\\offline', true]
-  ])('%s: unavailable, and watching is paused', async (_kind, root, offline) => {
+    [
+      'a bridge project, policy off',
+      '\\\\wsl.localhost\\Ubuntu\\home\\me\\off',
+      false,
+      'unavailable'
+    ],
+    ['a bridge project, policy on', '\\\\wsl.localhost\\Ubuntu\\home\\me\\on', true, 'unavailable'],
+    [
+      'an offline drive-mount project',
+      '\\\\wsl.localhost\\Ubuntu\\mnt\\c\\offline',
+      true,
+      'deferred'
+    ]
+  ])('%s: watching is paused', async (_kind, root, offline, result) => {
     setWslBridgeOfflineProjectRoots(() => [root])
     noteWslBridgeOffline(offline)
     registerFilesystemWatcherHandlers()
@@ -188,7 +202,7 @@ describe('what the renderer hears for a root that gets no watcher', () => {
     )![1]
     const renderer = { ...sender, id: 2, send: vi.fn() }
 
-    expect(await watchWorktree({ sender: renderer }, { worktreePath: root })).toBe('unavailable')
+    expect(await watchWorktree({ sender: renderer }, { worktreePath: root })).toBe(result)
     expect(renderer.send.mock.calls.filter(([channel]) => channel === 'fs:watchPaused')).toEqual([
       ['fs:watchPaused', { worktreePath: root, paused: true }]
     ])

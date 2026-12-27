@@ -1,7 +1,7 @@
 import { useState, type ReactNode } from 'react'
 import { Pressable, Text, View } from 'react-native'
 import { ListRow } from '../../../components/list/ListGroup'
-import { MobileBotTextButton, TEXT_BUTTON_HIT_SLOP } from '../../../bots/MobileBotTextButton'
+import { MobileBotTextButton, TEXT_BUTTON_HIT_SLOP } from '../../../bots/core/MobileBotTextButton'
 import { useMobileTranslation } from '../../../i18n/use-mobile-translation'
 import { pressedStyle, type } from '../../../theme/mobile-theme'
 import { themedStyleSheet, useThemedStyles } from '../../../theme/themed-styles'

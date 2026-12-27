@@ -59,6 +59,7 @@ export const commentsPanel = defineFixture({
       imageTarget={{ kind: 'local' }}
       titleDraft={issue.title}
       setTitleDraft={() => {}}
+      titleSaving={false}
       labelsDraft=""
       setLabelsDraft={() => {}}
       handleSaveTitle={() => {}}
@@ -90,6 +91,7 @@ export const boardMoveDialog = defineFixture({
       }}
       pending={false}
       onClose={() => {}}
+      onBack={() => {}}
       onChoose={() => {}}
       onSubmit={async () => {}}
       onRetry={() => {}}

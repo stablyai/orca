@@ -1,23 +1,27 @@
-import { retireNativeChatComposerSubmissionsWhere } from '@/components/native-chat/drafts/native-chat-composer-draft-memory'
+import { retireNativeChatComposerSubmissionsWhere } from '@/store/native-chat/drafts/native-chat-composer-draft-memory'
 import {
   nativeChatLaunchPromptDraftOwner,
   launchDraftSource
-} from '@/components/native-chat/drafts/native-chat-launch-draft-source'
+} from '@/store/native-chat/drafts/native-chat-launch-draft-source'
 import { getRepoIdFromWorktreeId } from '../../../../../../shared/worktree/id'
 import type { AppState } from '../../../types'
-import type { ExecutionHostId } from '../../../../../../shared/execution-host/execution-host'
-import type { NativeChatComposerDraftOwner } from '@/components/native-chat/drafts/native-chat-composer-draft-storage'
+import {
+  LOCAL_EXECUTION_HOST_ID,
+  type ExecutionHostId
+} from '../../../../../../shared/execution-host/execution-host'
+import { isWslMovedFolderChat } from '../../../repos/wsl-moved-folder-chats'
+import type { NativeChatComposerDraftOwner } from '@/store/native-chat/drafts/native-chat-composer-draft-storage'
 import {
   deleteNativeChatComposerDraft,
   deleteNativeChatComposerDraftsForTab,
   deleteNativeChatComposerDraftsOwnedBy
-} from '@/components/native-chat/drafts/native-chat-composer-draft-removal'
-import { structuredAgentSessionDraftScopeKey } from '@/components/native-chat/drafts/native-chat-draft-scope'
+} from '@/store/native-chat/drafts/native-chat-composer-draft-removal'
+import { structuredAgentSessionDraftScopeKey } from '@/store/native-chat/drafts/native-chat-draft-scope'
 import {
   clearNativeChatPendingAttachments,
   dropNativeChatPendingAttachmentsForTab,
   dropNativeChatPendingAttachmentsOwnedBy
-} from '@/components/native-chat/attachments/chips/native-chat-pending-attachment-cache'
+} from '@/store/native-chat/attachments/native-chat-pending-attachment-cache'
 
 /** Include owner-tagged open/closed drafts plus tab conversation/pane keys written before owner attribution existed. */
 export type WorkspaceChatDraftKeys = {
@@ -28,7 +32,8 @@ export type WorkspaceChatDraftKeys = {
 
 /** Capture before delete RPC; host announcements may purge tab lists before the reply. */
 export function captureWorkspaceChatDraftKeys(
-  state: Pick<AppState, 'tabsByWorktree' | 'unifiedTabsByWorktree'>,
+  state: Pick<AppState, 'tabsByWorktree' | 'unifiedTabsByWorktree'> &
+    Partial<Pick<AppState, 'wslMovedProjects'>>,
   workspaces: readonly {
     readonly workspaceId: string
     readonly executionHostId: ExecutionHostId | null | undefined
@@ -45,7 +50,13 @@ export function captureWorkspaceChatDraftKeys(
       owners.push({ workspaceId, executionHostId })
     }
     for (const tab of state.unifiedTabsByWorktree[workspaceId] ?? []) {
-      if (tab.contentType === 'agent-session' && included(tab.entityId)) {
+      if (
+        tab.contentType === 'agent-session' &&
+        included(tab.entityId) &&
+        // Deleting the host's workspace keeps the chats that run on this computer.
+        (executionHostId === LOCAL_EXECUTION_HOST_ID ||
+          !isWslMovedFolderChat(state.wslMovedProjects, workspaceId, tab))
+      ) {
         conversations.push(structuredAgentSessionDraftScopeKey(tab.entityId))
       }
     }

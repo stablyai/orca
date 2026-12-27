@@ -63,6 +63,7 @@ export const LIGHTWEIGHT_CORE_ENTRY_NAMES = [
 
 export const LIGHTWEIGHT_WORKER_ENTRY_NAMES = [
   ...LIGHTWEIGHT_CORE_ENTRY_NAMES,
+  'page-metadata-worker-entry',
   'port-scan-command-worker-entry',
   'workspace-space-scan-worker-entry',
   'worktree-stat-worker-entry',
@@ -73,7 +74,7 @@ export const LIGHTWEIGHT_WORKER_ENTRY_NAMES = [
 export const WATCHDOG_WORKER_ENTRY_NAMES = ['main-thread-hang-watchdog-entry'] as const
 // The dictation worker reaches only a few KB of speech helpers it shares with main; its own bucket
 // keeps it from loading the ~1 MB codex/profile-state/scanner closure behind packed-worker-zodfree.
-export const STT_WORKER_ENTRY_NAMES = ['stt-worker'] as const
+export const STT_WORKER_ENTRY_NAMES = ['stt-worker', 'speech-migration-worker-entry'] as const
 
 // Isolate session-scanner and session-search workers from mega CLI/daemon/worker startup bundles
 // so each V8 isolate loads only transcript/search code instead of ~4.5 MB of unrelated modules.
@@ -97,7 +98,7 @@ export const ZOD_FREE_WORKER_ENTRY_NAMES = [
   'github-cache-writer-worker-entry',
   'parcel-watcher-process-entry',
   'wsl-transcript-fs-process-entry',
-  'stt-worker',
+  ...STT_WORKER_ENTRY_NAMES,
   'warp-theme-parser-worker'
 ] as const
 
@@ -116,6 +117,7 @@ export const MAIN_CHUNK_TIERS: readonly { name: string; priority: number }[] = [
   { name: `${UNPACKED_CHUNK_PREFIX}worker-core`, priority: 68 },
   { name: `${UNPACKED_CHUNK_PREFIX}zod`, priority: 67 },
   { name: `${UNPACKED_CHUNK_PREFIX}yaml`, priority: 66.5 },
+  { name: `${UNPACKED_CHUNK_PREFIX}worker-page-parser`, priority: 66.25 },
   { name: `${UNPACKED_CHUNK_PREFIX}worker-shared`, priority: 66 },
   { name: `${UNPACKED_CHUNK_PREFIX}worker-watchdog`, priority: 65 },
   { name: `${UNPACKED_CHUNK_PREFIX}daemon-scanner-shared`, priority: 63.5 },
@@ -134,6 +136,9 @@ export const MAIN_CHUNK_TIERS: readonly { name: string; priority: number }[] = [
   { name: `${UNPACKED_CHUNK_PREFIX}daemon-desktop`, priority: 57 },
   { name: TERMINAL_EMULATION_CHUNK, priority: 55.5 },
   { name: `${UNPACKED_CHUNK_PREFIX}daemon`, priority: 55 },
+  { name: `${UNPACKED_CHUNK_PREFIX}plugin-host-zod`, priority: 54.97 },
+  { name: `${UNPACKED_CHUNK_PREFIX}plugin-host-startup`, priority: 54.95 },
+  { name: `${UNPACKED_CHUNK_PREFIX}plugin-host`, priority: 54.9 },
   { name: `${UNPACKED_CHUNK_PREFIX}cli-zod-shared`, priority: 54.8 },
   { name: `${UNPACKED_CHUNK_PREFIX}workers-zod-startup`, priority: 53.5 },
   { name: `${UNPACKED_CHUNK_PREFIX}workers-zod-desktop`, priority: 53.25 },
@@ -195,6 +200,7 @@ export const MAIN_CHUNK_TIERS: readonly { name: string; priority: number }[] = [
   { name: `${PACKED_LAZY_CHUNK_PREFIX}codex-session-backfill`, priority: 9.5 },
   { name: `${PACKED_LAZY_CHUNK_PREFIX}wsl-startup`, priority: 9 },
   { name: `${PACKED_LAZY_CHUNK_PREFIX}wsl-ipc`, priority: 8 },
+  { name: `${PACKED_LAZY_CHUNK_PREFIX}renderer-recovery`, priority: 7 },
   { name: `${PACKED_LAZY_CHUNK_PREFIX}misc`, priority: 6 },
   { name: `${PACKED_LAZY_CHUNK_PREFIX}plugin-catalog`, priority: 5.5 },
   { name: `${PACKED_LAZY_CHUNK_PREFIX}plugins`, priority: 5 }

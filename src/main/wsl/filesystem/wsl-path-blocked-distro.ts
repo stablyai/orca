@@ -5,7 +5,10 @@ import {
   wasWslDistroWokenSince,
   type WslDistroRunningState
 } from '../discovery/wsl-background-distro-gate'
-import { wslMappedDriveDistroForPath } from './wsl-mapped-drive-last-known-read'
+import {
+  isWslMappedDriveHeld,
+  wslMappedDriveDistroForPath
+} from './wsl-mapped-drive-last-known-read'
 import {
   confirmWslMappedDriveLetterFromGate,
   reverifyWslMappedDriveFromGate
@@ -19,7 +22,7 @@ import { wslBridgeOfflineSubjectOfPath } from '../host-lifecycle/wsl-bridge-offl
 export const WSL_UNC_RUNNING_LEASE_MS = 15_000
 
 /**
- * `offline`: a local bridge project once the bridge is offline (slice 10). Not a running state: no
+ * `offline`: a local bridge project once the bridge is offline. Not a running state: no
  * act lifts it and nothing should wait for the distro, so callers must not offer to start it.
  */
 export type BlockedWslDistro = {
@@ -47,9 +50,9 @@ async function blockedDistro(
     startedAfter: performance.now() - leaseMs,
     retryUnverifiable: true
   })
-  // A distro woken during the read, or within a lease of the list that answered it (itself up to a
-  // lease old), may still be booting: a "stopped" probe that beat the boot keeps the lease, unheld.
-  const wokenSince = Math.min(readStartedAt, performance.now() - 2 * leaseMs)
+  // A fresh list has no cache lease but can still beat a boot Orca just started.
+  const bootMs = Math.max(WSL_UNC_RUNNING_LEASE_MS, leaseMs)
+  const wokenSince = Math.min(readStartedAt, performance.now() - leaseMs - bootMs)
   if (state === 'stopped' && !wasWslDistroWokenSince(distro, wokenSince)) {
     holdWslDistroStopped(distro)
   }
@@ -82,13 +85,16 @@ export async function blockedWslDistroForPath(
   if (pathDistro && !uncDistro) {
     // Refusing on a saved drive answer (after the hold check), confirm the drive still maps there;
     // allowing on one, confirm it was not remapped to a stopped distro since. Neither opens the drive.
-    await (blocked
+    await (blocked && !isWslMappedDriveHeld(path)
       ? reverifyWslMappedDriveFromGate(path)
       : confirmWslMappedDriveLetterFromGate(path))
     const current = wslMappedDriveDistroForPath(path)
     if (blocked || current !== pathDistro) {
       pathDistro = current
       blocked = await blockedDistro(pathDistro, leaseMs, fresh)
+    }
+    if (!blocked && pathDistro && isWslMappedDriveHeld(path) && !isWslUserActFor(pathDistro)) {
+      blocked = { distro: pathDistro, state: 'unverifiable' }
     }
   }
   const runtimeDistro = wslDistro && wslDistro !== pathDistro ? wslDistro : null

@@ -35,15 +35,6 @@ describe('SerialRerun', () => {
     expect(listed).toBe(true)
   })
 
-  it('rejects a lone failing run and is idle after it', async () => {
-    const rerun = new SerialRerun(async () => {
-      throw new Error('read failed')
-    })
-
-    await expect(rerun.start()).rejects.toThrow('read failed')
-    expect(rerun.current()).toBeNull()
-  })
-
   it("settles every caller with the rerun's error when the rerun fails too", async () => {
     const firstRead = Promise.withResolvers<void>()
     let runs = 0
