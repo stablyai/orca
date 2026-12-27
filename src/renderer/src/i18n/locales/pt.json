@@ -13081,7 +13081,8 @@
           "installs": "Instalações",
           "hashCopied": "Hash de conteúdo copiado",
           "hashCopyFailed": "Não foi possível copiar o hash.",
-          "readme": "Ler o README no {{value0}}"
+          "readme": "Ler o README no {{value0}}",
+          "webPage": "Ver no orca.dev"
         },
         "PluginFilterPopover": {
           "kind": "Categoria",

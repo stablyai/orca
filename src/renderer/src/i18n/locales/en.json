@@ -16673,7 +16673,8 @@
           "hashCopied": "Content hash copied",
           "hashCopyFailed": "Couldn't copy the hash.",
           "readme": "Read the README on {{value0}}",
-          "installs": "Installs"
+          "installs": "Installs",
+          "webPage": "View on orca.dev"
         },
         "PluginListEmptyStates": {
           "noFilterMatches": "No plugins match these filters",

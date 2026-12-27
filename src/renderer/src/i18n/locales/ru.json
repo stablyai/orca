@@ -17138,7 +17138,8 @@
           "installs": "Установки",
           "hashCopied": "Хеш содержимого скопирован",
           "hashCopyFailed": "Не удалось скопировать хеш.",
-          "readme": "Читать README на {{value0}}"
+          "readme": "Читать README на {{value0}}",
+          "webPage": "Открыть на orca.dev"
         },
         "PluginDetailPage": {
           "back": "Плагины",

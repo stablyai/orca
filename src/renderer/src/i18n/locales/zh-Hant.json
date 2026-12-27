@@ -16557,7 +16557,8 @@
           "installs": "安裝次數",
           "hashCopied": "已複製內容雜湊",
           "hashCopyFailed": "無法複製雜湊。",
-          "readme": "在 {{value0}} 上閱讀 README"
+          "readme": "在 {{value0}} 上閱讀 README",
+          "webPage": "在 orca.dev 上檢視"
         },
         "PluginDetailPage": {
           "back": "外掛",
