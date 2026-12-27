@@ -4,12 +4,14 @@ import {
   normalizeExecutionHostId,
   type ExecutionHostId
 } from '../../../../src/shared/execution-host/execution-host'
+import { getRepoHostIdentityForParts } from '../../../../src/shared/repository/repo-host-identity'
 import { composeWorktreeHostIdentity } from '../../../../src/shared/worktree/host-qualified-identity'
 import {
   changedWorkspaceRowFilters,
   NO_WORKSPACE_ROW_FILTERS,
   WORKSPACE_ROW_FILTER_KEYS
 } from '../../../../src/shared/workspace-view/workspace-row-filters'
+import type { HiddenProjects } from '../../../../src/shared/project/catalog/hidden-projects'
 import type { SearchRepoCatalog } from '../catalog/use-host-repo-metadata'
 import type { HostRepoCatalogRow } from '../host-screen-reply-schema'
 import type { FilterState, Section } from '../../worktree/workspace-list/workspace-list-types'
@@ -18,23 +20,43 @@ import {
   type MobileViewState
 } from '../../worktree/workspace-list/workspace-view-settings'
 
+type Project = { repoId: string; hostId: ExecutionHostId }
+type Matches = Map<string, Project | null>
+
 function matchIds(
   sections: Section[],
   repos: ReadonlyMap<string, readonly HostRepoCatalogRow[]>,
-  ready: boolean
-): Set<string> {
+  catalog: SearchRepoCatalog,
+  hiddenProjects: HiddenProjects,
+  publishedProjects: ReadonlySet<string> | null
+): Matches {
   const hidden = (id: string, hostId: ExecutionHostId) =>
+    hiddenProjects.isRowHidden({ repoId: id, hostId }) ||
     repos
       .get(id)
       ?.some((repo) => typeof repo.hiddenAt === 'number' && getRepoExecutionHostId(repo) === hostId)
-  const ids = new Set<string>()
+  // A removal can reach either catalog before worktree.ps. Only promise
+  // rows the applicable live catalogs agree on, including the host.
+  const registered = (id: string, hostId: ExecutionHostId) => {
+    const published = publishedProjects?.has(getRepoHostIdentityForParts(id, hostId))
+    if (hostId.startsWith('runtime:') || !catalog.confirmed) {
+      return published
+    }
+    return (
+      published !== false && repos.get(id)?.some((repo) => getRepoExecutionHostId(repo) === hostId)
+    )
+  }
+  const ids: Matches = new Map()
   for (const section of sections) {
     // A folder child can leave a nonzero project count behind after its row moves.
     if (section.repo && section.data.length === 0 && (section.count ?? 0) === 0) {
       const hostId = getRepoExecutionHostId(section.repo)
-      if (!hidden(section.repo.id, hostId)) {
+      if (!hidden(section.repo.id, hostId) && registered(section.repo.id, hostId)) {
         // Host headers can disappear when an unrelated row is filtered out.
-        ids.add(`project:${hostId}|${section.collapseKey ?? section.key}`)
+        ids.set(`project:${hostId}|${section.collapseKey ?? section.key}`, {
+          repoId: section.repo.id,
+          hostId
+        })
       }
     }
     for (const { row } of section.data) {
@@ -42,17 +64,25 @@ function matchIds(
       const copies = repos.get(row.repoId)
       const hostId =
         normalizeExecutionHostId(row.hostId) ??
-        (ready && copies?.length === 1 ? getRepoExecutionHostId(copies[0]) : null)
-      if (hostId && !hidden(row.repoId, hostId)) {
-        ids.add(composeWorktreeHostIdentity(hostId, row.worktreeId))
+        (catalog.ready && copies?.length === 1 ? getRepoExecutionHostId(copies[0]) : null)
+      if (!hostId || hidden(row.repoId, hostId)) {
+        continue
       }
+      const folder = row.workspaceKind === 'folder-workspace'
+      if (!folder && !registered(row.repoId, hostId)) {
+        continue
+      }
+      ids.set(
+        composeWorktreeHostIdentity(hostId, row.worktreeId),
+        folder ? null : { repoId: row.repoId, hostId }
+      )
     }
   }
   return ids
 }
 
-function includesAll(ids: ReadonlySet<string>, required: ReadonlySet<string>): boolean {
-  for (const id of required) {
+function includesAll(ids: Matches, required: Matches | ReadonlySet<string>): boolean {
+  for (const id of required.keys()) {
     if (!ids.has(id)) {
       return false
     }
@@ -60,12 +90,24 @@ function includesAll(ids: ReadonlySet<string>, required: ReadonlySet<string>): b
   return true
 }
 
+type SearchPlan = { ids: Matches; filters: Partial<FilterState> }
 export type SearchFilterChange = {
   ids: ReadonlySet<string>
+  projects: Project[]
   filters: Partial<FilterState>
 }
 
-type SearchIds = (filters: FilterState, visible?: Set<string>) => Set<string>
+type SearchIds = (filters: FilterState, visible?: Set<string>) => Matches
+
+function matchingProjects(matches: Matches) {
+  const projects = new Map<string, Project>()
+  for (const project of matches.values()) {
+    if (project) {
+      projects.set(getRepoHostIdentityForParts(project.repoId, project.hostId), project)
+    }
+  }
+  return projects
+}
 
 // Revealing a workspace can displace another host's only project and hide both host headings.
 function hostHeadingChange(
@@ -73,7 +115,7 @@ function hostHeadingChange(
   relaxed: FilterState,
   keys: readonly (keyof FilterState)[],
   searchIds: SearchIds
-): SearchFilterChange {
+): SearchPlan {
   const rows = new Set<string>()
   const all = searchIds(relaxed, rows)
   // Each active filter has one bit. Keep one filter at a time to see which rows need it cleared.
@@ -138,6 +180,8 @@ export function filteredWorkspaceMatches(
   view: MobileViewState,
   search: (filters: FilterState, visible?: Set<string>) => Section[],
   catalog: SearchRepoCatalog,
+  hiddenProjects: HiddenProjects,
+  publishedProjects: ReadonlySet<string> | null,
   hasGroupedCopies = false,
   searchesHost = false
 ) {
@@ -155,16 +199,18 @@ export function filteredWorkspaceMatches(
   if (keys.length === 0) {
     return null
   }
-  const repos = groupedBy(catalog.repos, (repo) => repo.id)
+  // A hidden project can still have a child nested under a visible folder. Always use the
+  // list's markers, and only supplement them with a confirmed repo.list.
+  const repos = groupedBy(catalog.confirmed ? catalog.repos : [], (repo) => repo.id)
   const searchIds: SearchIds = (next, visible) =>
-    matchIds(search(next, visible), repos, catalog.ready)
+    matchIds(search(next, visible), repos, catalog, hiddenProjects, publishedProjects)
   const shared = hasGroupedCopies && keys.length > 1
   const heading =
     shared && searchesHost ? hostHeadingChange(filters, relaxed, keys, searchIds) : null
   const all = heading?.ids ?? searchIds(relaxed)
   // A workspace can displace a matching project under the same section key.
   const canDisplace = shared && filters.filterRepoIds.length > 0
-  function narrowChange(): SearchFilterChange {
+  function narrowChange(): SearchPlan {
     if (!all.size) {
       return { ids: searchIds({ ...filters, filterRepoIds: [] }), filters: { filterRepoIds: [] } }
     }
@@ -186,15 +232,34 @@ export function filteredWorkspaceMatches(
   if (!matches.size) {
     return null
   }
-  const filtersToClear = () =>
-    planned?.filters ?? (keys.length === 1 ? patch : narrowChange().filters)
+  let prepared: SearchFilterChange | undefined
+  function prepare(): SearchFilterChange {
+    prepared ??= {
+      ids: new Set(matches.keys()),
+      projects: [...matchingProjects(matches).values()],
+      filters: planned?.filters ?? (keys.length === 1 ? patch : narrowChange().filters)
+    }
+    // Each sheet has its own identity, even when a cancelled offer is reopened.
+    return { ...prepared }
+  }
   return {
     count: matches.size,
-    prepare: (): SearchFilterChange => ({ ids: matches, filters: filtersToClear() }),
-    isCurrent: (change: SearchFilterChange) =>
-      change.ids === matches ||
-      (matches.size === change.ids.size &&
-        includesAll(matches, change.ids) &&
-        JSON.stringify(change.filters) === JSON.stringify(filtersToClear()))
+    prepare,
+    isCurrent: (change: SearchFilterChange) => {
+      if (change.ids === prepared?.ids) {
+        return true
+      }
+      if (matches.size !== change.ids.size || !includesAll(matches, change.ids)) {
+        return false
+      }
+      const projects = matchingProjects(matches)
+      return (
+        projects.size === change.projects.length &&
+        change.projects.every(({ repoId, hostId }) =>
+          projects.has(getRepoHostIdentityForParts(repoId, hostId))
+        ) &&
+        JSON.stringify(change.filters) === JSON.stringify(prepare().filters)
+      )
+    }
   }
 }

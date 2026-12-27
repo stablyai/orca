@@ -1,3 +1,12 @@
+import { isDeepStrictEqual } from 'node:util'
+import { workspaceFilterSnapshot } from '#shared/workspace-view/workspace-view-ui-fields'
+import { isRepoHiddenFromProjects } from '#shared/project/catalog/hidden-projects'
+import {
+  getRepoHostIdentity,
+  getRepoHostIdentityForParts
+} from '#shared/repository/repo-host-identity'
+import type { Repo } from '#shared/repository/repo-types'
+import { readMobileProjectSectionsWithWindow } from '../../../sidebar-inputs/catalog/mobile-project-sections-snapshot'
 import { normalizeJiraQuickFilterState } from '../../../../../shared/jira/jira-quick-filters'
 import { JiraQuickFilterStateParam } from '../../../../../shared/rpc-contract/jira/jira-quick-filter-params'
 import {
@@ -54,6 +63,47 @@ function uiForCaller(
   return isHostOwnPhone(context)
     ? { ...ui, hideWorkspacesFromOtherDevices: state.hideWorkspacesFromOtherDevices === true }
     : ui
+}
+
+type SearchRepo = Pick<Repo, 'id' | 'connectionId' | 'executionHostId' | 'hiddenAt'>
+
+// Use the same publisher as mobileRelay.projectSections. A closed window's last
+// snapshot is useful for rendering, but cannot authorize a change to shared filters.
+function publishedServerRepos({ runtime }: RpcContext): readonly SearchRepo[] | null {
+  const paired = runtime.parts.sidebar.pairedServerRows
+  if (paired) {
+    return paired.catalogs().flatMap((catalog) => catalog.repos)
+  }
+  const snapshot = readMobileProjectSectionsWithWindow()
+  return snapshot.catalog && runtime.isAuthoritativeWindowLive?.(snapshot.windowId) !== false
+    ? snapshot.catalog.repos
+    : null
+}
+
+function projectsStillVisible(
+  { runtime }: RpcContext,
+  projects: readonly { repoId: string; hostId: string }[],
+  servers: readonly SearchRepo[]
+): boolean {
+  if (!projects.length) {
+    return true
+  }
+  const visible = new Set(
+    runtime
+      .listVisibleRepos()
+      .filter(
+        (repo) => !repo.executionHostId?.startsWith('runtime:') && !isRepoHiddenFromProjects(repo)
+      )
+      .map(getRepoHostIdentity)
+  )
+  for (const repo of servers) {
+    if (repo.executionHostId?.startsWith('runtime:') && !isRepoHiddenFromProjects(repo)) {
+      visible.add(getRepoHostIdentity(repo))
+    }
+  }
+  return projects.every(({ repoId, hostId }) =>
+    visible.has(getRepoHostIdentityForParts(repoId, hostId))
+  )
 }
 
 const isPairedDesktopPerson = (ctx: RpcContext): boolean =>
@@ -269,7 +319,36 @@ export const CLIENT_UI_METHODS = [
           ? { hideWorkspacesFromOtherDevices: params.hideWorkspacesFromOtherDevices }
           : {}
       // Why: the wire schema keeps workspaceHostScope a plain string for older clients; drop unknown scopes.
-      const { workspaceHostScope, ...uiUpdates } = omitPairingLocalUiFields(params)
+      const { workspaceHostScope, ifWorkspaceSearch, ...uiUpdates } =
+        omitPairingLocalUiFields(params)
+      if (ifWorkspaceSearch) {
+        let servers: readonly SearchRepo[] = []
+        if (ifWorkspaceSearch.projects.some(({ hostId }) => hostId.startsWith('runtime:'))) {
+          const published = publishedServerRepos(context)
+          if (published) {
+            servers = published
+          } else if (context.mobileRelayHosts) {
+            const catalogs = await context.mobileRelayHosts.projectCatalogs()
+            // A window may have started publishing while the relay was reading.
+            servers = publishedServerRepos(context) ?? catalogs.flatMap((catalog) => catalog.repos)
+          }
+        }
+        // No await between comparing the caller's snapshot and the synchronous UI write.
+        const current = context.runtime.requireStore().getUI?.()
+        if (
+          params.trustedOrcaHooks !== undefined ||
+          !current ||
+          !isDeepStrictEqual(
+            workspaceFilterSnapshot(uiForCaller(current, context)),
+            ifWorkspaceSearch.filters
+          ) ||
+          !projectsStillVisible(context, ifWorkspaceSearch.projects, servers)
+        ) {
+          throw new InvalidArgumentError(
+            'The workspace search changed. Check your filters and retry.'
+          )
+        }
+      }
       // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: keys match PersistedUIState (ui-state-schema-parity-checks.ts); wider wire values such as host-id lists are not narrowed here.
       const updates = {
         ...uiUpdates,

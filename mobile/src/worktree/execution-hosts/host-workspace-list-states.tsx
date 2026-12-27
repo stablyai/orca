@@ -22,7 +22,7 @@ import type {
 type FilteredMatches = {
   scope: string
   result: NonNullable<ReturnType<typeof filteredWorkspaceMatches>>
-  onShow: (filters: SearchFilterChange['filters']) => void
+  onShow: (change: SearchFilterChange, isCurrent: () => boolean) => void
 }
 
 function FilteredSearchState({
@@ -40,6 +40,14 @@ function FilteredSearchState({
   const [pending, setPending] = useState<SearchFilterChange | null>(null)
   // A delayed press from a dismissed sheet must not confirm this or a later request.
   const active = useRef<SearchFilterChange | null>(null)
+  // ConfirmModal dismisses immediately. Keep validating until the settings read returns.
+  const latest = useRef<typeof result | null>(result)
+  useLayoutEffect(() => {
+    latest.current = result
+    return () => {
+      latest.current = null
+    }
+  }, [result])
   useLayoutEffect(() => {
     if (!pending) {
       return
@@ -90,7 +98,7 @@ function FilteredSearchState({
         confirmLabel={t('worktree.hostWorkspaceListStates.clearFilters', 'Clear filters')}
         onConfirm={() => {
           if (pending && active.current === pending) {
-            onShow(pending.filters)
+            onShow(pending, () => latest.current?.isCurrent(pending) === true)
           }
         }}
         onCancel={() => {

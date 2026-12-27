@@ -53,7 +53,7 @@ export function useWorkspaceSections(args: {
   showPinnedInGroups: boolean
   projectCatalog: ProjectSectionCatalog
   searchRepos: readonly HostRepoCatalogRow[]
-  /** Only ordinary search may ignore unconfirmed repo.list markers. */
+  /** While repo.list is restored, use the installed project catalog for visibility. */
   projectVisibilityOnly: boolean
   /** Every catalog repo on every host, which is what the desktop's filter lists. */
   filterCatalogRepos: readonly SectionRepo[]
@@ -195,8 +195,9 @@ export function useWorkspaceSections(args: {
     [buildPlan, filters, projectVisibilityOnly]
   )
   const searchWithFilters = useCallback(
-    (next: FilterState) => buildPlan(next).render(collapsedGroups, hostContextOf),
-    [buildPlan, collapsedGroups, hostContextOf]
+    (next: FilterState) =>
+      buildPlan(next, projectVisibilityOnly).render(collapsedGroups, hostContextOf),
+    [buildPlan, projectVisibilityOnly, collapsedGroups, hostContextOf]
   )
   const rawSections = useMemo(
     () => plan.render(collapsedGroups, hostContextOf),

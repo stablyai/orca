@@ -300,11 +300,33 @@ export const UiUpdateFields = lazyZodSchema(() =>
     .strict()
 )
 
+// Keep the condition outside value tolerance. A malformed guard must never become a plain edit.
+const WorkspaceSearchCondition = lazyZodSchema(() =>
+  z.strictObject({
+    filters: UiUpdateFields.pick({
+      hideSleepingWorkspaces: true,
+      alwaysShowDefaultBranchWorkspace: true,
+      hideDefaultBranchWorkspace: true,
+      hideAutomationGeneratedWorkspaces: true,
+      hideCliCreatedWorkspaces: true,
+      hideDetachedHeadWorkspaces: true,
+      hideWorkspacesFromOtherDevices: true,
+      filterRepoIds: true,
+      visibleWorkspaceHostIds: true,
+      workspaceHostScope: true
+    }),
+    projects: z.array(z.strictObject({ repoId: z.string(), hostId: z.string() }))
+  })
+)
+
 export const UiUpdate = lazyZodSchema(() =>
   z.preprocess(
     dropRetiredUiUpdateKeys,
     z
-      .object(tolerateUnknownValues(UiUpdateFields.shape))
+      .object({
+        ...tolerateUnknownValues(UiUpdateFields.shape),
+        ifWorkspaceSearch: WorkspaceSearchCondition.optional()
+      })
       .strict()
       .default({})
       .transform(omitUndefinedValues)

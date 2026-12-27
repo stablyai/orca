@@ -6,6 +6,8 @@ import {
   applyDesktopViewSettings,
   buildWorkspaceViewSettingsUpdate,
   createLegacyLineageTracker,
+  INITIAL_MOBILE_VIEW,
+  rowFiltersForView,
   type MobileViewPatch,
   type MobileViewState,
   type WorkspaceViewSettings
@@ -19,6 +21,11 @@ import {
   hostViewSettingsRead,
   hostViewSettingsWrite
 } from '../host-screen-operations'
+import {
+  WORKSPACE_FILTER_UI_FIELDS,
+  workspaceFilterSnapshot
+} from '../../../../src/shared/workspace-view/workspace-view-ui-fields'
+import type { SearchFilterChange } from '../workspace-list/filtered-workspace-matches'
 import { hostListSettingsRead } from './host-list-settings-operations'
 import type {
   AgentActivityDisplayMode,
@@ -65,7 +72,7 @@ function useClearSearchFilters(
   const { clientRef, viewRef, setActionError } = state
   const inFlight = useRef<RpcClient | null>(null)
   return useCallback(
-    async (filters: Partial<FilterState>) => {
+    async ({ filters, projects }: SearchFilterChange, isCurrent: () => boolean) => {
       if (!client || connState !== 'connected' || inFlight.current === client) {
         return
       }
@@ -78,7 +85,6 @@ function useClearSearchFilters(
         return
       }
       const patch = { filters }
-      const expected = buildWorkspaceViewSettingsUpdate(patch, viewRef.current)
       const unconfirmed = () => {
         setActionError(
           translate(
@@ -91,7 +97,8 @@ function useClearSearchFilters(
       if (
         pending.some(
           (change) =>
-            change.kind === 'view' && Object.keys(change.payload).some((key) => key in expected)
+            change.kind === 'view' &&
+            WORKSPACE_FILTER_UI_FIELDS.some((key) => key in change.payload)
         )
       ) {
         unconfirmed()
@@ -100,18 +107,23 @@ function useClearSearchFilters(
       inFlight.current = client
       try {
         const read = hostViewSettingsRead.interpret(await hostViewSettingsRead.request(client))
-        if (!current() || client.getState() !== 'connected') {
+        if (!current() || !isCurrent() || client.getState() !== 'connected') {
           return
         }
         if (!read.accepted) {
           refused()
           return
         }
+        const expected = workspaceFilterSnapshot(read.value)
+        const desktop = applyDesktopViewSettings(INITIAL_MOBILE_VIEW, expected)
         if (
           filtersChanged() ||
-          Object.entries(expected).some(
-            ([key, value]) => JSON.stringify(read.value[key]) !== JSON.stringify(value)
-          )
+          Object.keys(
+            changedWorkspaceRowFilters(
+              rowFiltersForView(viewRef.current),
+              rowFiltersForView(desktop)
+            )
+          ).length > 0
         ) {
           void syncViewSettingsFromDesktop()
           return
@@ -121,7 +133,10 @@ function useClearSearchFilters(
           patch,
           applyViewPatch(viewRef.current, patch)
         )
-        const reply = await hostViewSettingsWrite.request(client, payload)
+        const reply = await hostViewSettingsWrite.request(client, {
+          ...payload,
+          ifWorkspaceSearch: { filters: expected, projects }
+        })
         if (!current()) {
           return
         }

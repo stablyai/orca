@@ -1,5 +1,8 @@
 import { defineMethod } from '../../core'
-import { MOBILE_PROJECT_SECTIONS_METHOD } from '../../../../../shared/sidebar-list/catalog/mobile-project-sections-contract'
+import {
+  MOBILE_PROJECT_SECTIONS_METHOD,
+  type MobileProjectSectionCatalog
+} from '../../../../../shared/sidebar-list/catalog/mobile-project-sections-contract'
 import { ORCA_SIDEBAR_INPUTS_IS_MAIN } from '../../../../../shared/sidebar-list/feed/sidebar-inputs-switch'
 import { readMobileProjectSectionsWithWindow } from '../../../sidebar-inputs/catalog/mobile-project-sections-snapshot'
 import { requireSwitchedOn } from '../../../construction/require-sidebar-inputs-enabled'
@@ -7,6 +10,12 @@ import {
   readCachedSidebarProjectCatalog,
   readSidebarProjectCatalog
 } from '../../../sidebar-inputs/catalog/sidebar-project-catalog'
+
+// A closed window can supply grouping while the relay is warming up, but
+// its project registrations are no longer authoritative for shared edits.
+function retainedCatalog(catalog: MobileProjectSectionCatalog | null) {
+  return catalog && { ...catalog, retainedWindowSnapshot: true }
+}
 
 export const MOBILE_PROJECT_SECTIONS_METHODS = [
   defineMethod({
@@ -38,7 +47,7 @@ export const MOBILE_PROJECT_SECTIONS_METHODS = [
       // Without a live renderer snapshot (startup, closed windows, or headless orca serve), read own store + paired servers.
       const store = runtime.peekStore()
       if (!store) {
-        return { catalog: snapshot.catalog }
+        return { catalog: retainedCatalog(snapshot.catalog) }
       }
       const servers = await (mobileRelayHosts
         ?.projectCatalogs(() => {
@@ -54,8 +63,7 @@ export const MOBILE_PROJECT_SECTIONS_METHODS = [
         return { catalog: latest.catalog }
       }
       if (servers.length === 0 && latest.catalog !== null) {
-        // Retain the last renderer catalog if paired servers are offline or warming while windowless.
-        return { catalog: latest.catalog }
+        return { catalog: retainedCatalog(latest.catalog) }
       }
       return {
         catalog: readCachedSidebarProjectCatalog(store, servers)

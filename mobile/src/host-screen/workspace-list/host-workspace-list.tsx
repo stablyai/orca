@@ -321,7 +321,12 @@ export function HostWorkspaceList({
         filteredMatches={
           filteredMatches && !isReadOnly && !offline
             ? {
-                scope: JSON.stringify([hostId, state.search, state.view.filters]),
+                scope: JSON.stringify([
+                  hostId,
+                  state.search,
+                  state.view.filters,
+                  state.view.sharesOtherClientFilter
+                ]),
                 result: filteredMatches,
                 onShow: settings.clearSearchFilters
               }

@@ -45,6 +45,7 @@ import type { SidebarFeedWindowExtras } from '../sidebar-feed-extras'
 import { getHiddenMainCheckouts } from '../selection/hidden-main-checkouts'
 import { isDefaultBranchWorkspace } from '../../worktree/visibility/workspace-kinds'
 import { feedPendingCreations } from './feed-pending-creations'
+import { groupedBy } from '../../collections/grouped-by'
 import { indexFeedWorktrees } from './feed-worktree-lookups'
 import type { SidebarFeedDomains } from './sidebar-feed-domains'
 import { planSidebarRows } from '../sidebar-row-plan'
@@ -250,11 +251,16 @@ export function planSidebarFeedRows(
     : getEmptyProjectPlaceholderRepoIds({
         groupBy,
         repos: visibleRepos,
-        worktreesByRepo,
-        countsForProject:
-          view.scopeEmptyProjectsToVisibleHosts && visibleHostIdSet
-            ? (row) => visibleHostIdSet.has(resolveWorktreeHostId(row))
-            : undefined,
+        // An excluded host's copy must not make a project look occupied on this phone.
+        worktreesByRepo:
+          view.scopeEmptyProjectsToVisibleHosts && visibleHostIdSet && groupBy === 'repo'
+            ? Object.fromEntries(
+                groupedBy(
+                  allWorktrees.filter((row) => visibleHostIdSet.has(resolveWorktreeHostId(row))),
+                  (row) => row.repoId
+                )
+              )
+            : worktreesByRepo,
         visibleWorktrees,
         filterRepoIds: view.filters.filterRepoIds,
         hiddenProjects

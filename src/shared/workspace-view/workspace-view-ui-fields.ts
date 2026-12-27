@@ -14,6 +14,20 @@ export const WORKSPACE_VIEW_UI_FIELDS = [
   'workspaceHostScope'
 ] as const satisfies readonly (keyof PersistedUIState)[]
 
+export const WORKSPACE_FILTER_UI_FIELDS = [
+  ...Object.values(WORKSPACE_ROW_FILTER_UI_FIELDS),
+  'workspaceHostScope'
+] as const
+
+/** Compare only the visibility inputs, including the legacy host fallback. */
+export function workspaceFilterSnapshot(
+  ui: Partial<Record<(typeof WORKSPACE_FILTER_UI_FIELDS)[number], unknown>>
+) {
+  return Object.fromEntries(
+    WORKSPACE_FILTER_UI_FIELDS.filter((key) => ui[key] !== undefined).map((key) => [key, ui[key]])
+  )
+}
+
 /** Every UI field behind the phone's Workspace options: the filters plus the fields above. */
 export const ALL_WORKSPACE_VIEW_UI_FIELDS: readonly (keyof PersistedUIState)[] = [
   ...Object.values(WORKSPACE_ROW_FILTER_UI_FIELDS),

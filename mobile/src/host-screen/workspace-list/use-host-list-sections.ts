@@ -36,7 +36,12 @@ import { useHostBotsShownAll } from '../../bots/host-bots-shown-all-store'
 import { drawnHostBotSections } from '../../bots/host-bots-cap'
 import type { LastVisitedWorktreeOnHost } from '../../worktree/row-presentation/host-list-highlight'
 import { indexHiddenProjects } from '../../../../src/shared/project/catalog/hidden-projects'
-import { LOCAL_EXECUTION_HOST_ID } from '../../../../src/shared/execution-host/execution-host'
+import { getRepoHostIdentityForParts } from '../../../../src/shared/repository/repo-host-identity'
+import {
+  getRepoExecutionHostIdOrDefault,
+  LOCAL_EXECUTION_HOST_ID,
+  type ExecutionHostId
+} from '../../../../src/shared/execution-host/execution-host'
 import { useMobileTranslation } from '../../i18n/use-mobile-translation'
 
 export type HostListSectionsInputs = {
@@ -87,6 +92,8 @@ export type HostListSections = {
   filteredMatches?: ReturnType<typeof filteredWorkspaceMatches>
   uniqueRepos: WorkspaceSectionRepo[]
   hiddenProjects: ReturnType<typeof indexHiddenProjects>
+  /** Null when only a closed window’s grouping is available. */
+  publishedProjects: ReadonlySet<string> | null
   repoById: ReadonlyMap<string, SectionRepo>
   collapsedGroups: Set<string>
   projectOrderBy: ProjectOrderBy
@@ -98,6 +105,24 @@ export type HostListSections = {
 
 function useCollapsedGroups(state: HostScreenState): Set<string> {
   return useMemo(() => new Set(state.view.collapsedGroups), [state.view.collapsedGroups])
+}
+
+function usePublishedProjects(
+  repos: readonly Pick<SectionRepo, 'id' | 'connectionId' | 'executionHostId'>[],
+  defaultHostId: ExecutionHostId,
+  retainedWindowSnapshot: boolean | undefined
+): ReadonlySet<string> | null {
+  return useMemo(() => {
+    if (retainedWindowSnapshot) {
+      return null
+    }
+    const projects = new Set<string>()
+    for (const repo of repos) {
+      const hostId = getRepoExecutionHostIdOrDefault(repo, defaultHostId)
+      projects.add(getRepoHostIdentityForParts(repo.id, hostId))
+    }
+    return projects
+  }, [repos, defaultHostId, retainedWindowSnapshot])
 }
 
 function useFilterRepos(
@@ -140,10 +165,7 @@ function useLegacyHostListSections(inputs: BaseListInputs): HostListSections {
     showPinnedInGroups: state.showPinnedInGroups,
     projectCatalog,
     searchRepos: inputs.repoCatalog.repos,
-    projectVisibilityOnly:
-      inputs.projectCatalogReady &&
-      state.servedProjectSections !== null &&
-      !inputs.repoCatalog.confirmed,
+    projectVisibilityOnly: state.servedProjectSections !== null && !inputs.repoCatalog.confirmed,
     filterCatalogRepos: state.servedProjectSections?.repos ?? state.desktopRepos,
     collapsedGroups,
     workspaceStatuses: state.view.workspaceStatuses,
@@ -154,7 +176,12 @@ function useLegacyHostListSections(inputs: BaseListInputs): HostListSections {
     ...sectionsResult,
     collapsedGroups,
     projectOrderBy: projectCatalog.projectOrderBy,
-    hiddenProjects: indexHiddenProjects(projectCatalog.repos, LOCAL_EXECUTION_HOST_ID)
+    hiddenProjects: indexHiddenProjects(projectCatalog.repos, LOCAL_EXECUTION_HOST_ID),
+    publishedProjects: usePublishedProjects(
+      projectCatalog.repos,
+      LOCAL_EXECUTION_HOST_ID,
+      state.servedProjectSections?.retainedWindowSnapshot
+    )
   }
 }
 
@@ -167,7 +194,6 @@ function useFeedHostListSections({
   hostContextOf,
   hostPlatform,
   repoCatalog,
-  projectCatalogReady,
   state,
   botListedIdentities,
   lastVisited,
@@ -208,7 +234,7 @@ function useFeedHostListSections({
     view,
     botListedIdentities,
     searchRepos: repoCatalog.repos,
-    projectVisibilityOnly: projectCatalogReady && served != null && !repoCatalog.confirmed,
+    projectVisibilityOnly: served != null && !repoCatalog.confirmed,
     liveRows: displayWorktrees,
     hostContextOf,
     repoHostIdByRepoId: state.repoHostIdByRepoId,
@@ -259,7 +285,12 @@ function useFeedHostListSections({
     repoById,
     collapsedGroups,
     projectOrderBy,
-    hiddenProjects
+    hiddenProjects,
+    publishedProjects: usePublishedProjects(
+      catalog.repos,
+      catalogHostId,
+      served?.retainedWindowSnapshot
+    )
   }
 }
 
@@ -327,6 +358,8 @@ export function useHostListSections(inputs: HostListSectionsInputs): HostListSec
             state.view,
             base.searchWithFilters,
             inputs.repoCatalog,
+            base.hiddenProjects,
+            base.publishedProjects,
             base.hasGroupedCopies,
             base.searchesHost
           )
@@ -336,6 +369,8 @@ export function useHostListSections(inputs: HostListSectionsInputs): HostListSec
       state.view,
       base.searchWithFilters,
       inputs.repoCatalog,
+      base.hiddenProjects,
+      base.publishedProjects,
       base.hasGroupedCopies,
       base.searchesHost
     ]

@@ -88,6 +88,7 @@ export const ProjectSectionCatalogSchema = lazyZodSchema(() =>
     setups: salvagingArray(setupSchema),
     // Until the phone has read the shared UI value (projectOrderBy, ui.get), it orders by this.
     projectOrderBy: z.enum(PROJECT_ORDER_BY_ARMS).catch('manual'),
+    retainedWindowSnapshot: salvagedOptional('retainedWindowSnapshot', z.boolean()),
     // Every host's project groups, which the phone's list nests under; older desktops omit it.
     projectGroups: salvagedOptional('projectGroups', salvagingArray(ProjectGroupSchema))
   })

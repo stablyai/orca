@@ -367,16 +367,9 @@ export function useHostFeedSections(inputs: HostFeedSectionInputs) {
           }
         }
       }
-      const hits = searchSections(items, filters)
-      // A restored copy can keep its filter active but cannot itself be suggested.
-      return resolved?.hasFallbacks
-        ? hits.filter(
-            ({ repo, count, data }) =>
-              !repo || count !== 0 || data.length > 0 || !resolved.isFallback(repo)
-          )
-        : hits
+      return searchSections(items, filters)
     },
-    [searchRowsFor, searchSections, resolved]
+    [searchRowsFor, searchSections]
   )
   return { sections, searchWithFilters, hasGroupedCopies, searchesHost }
 }

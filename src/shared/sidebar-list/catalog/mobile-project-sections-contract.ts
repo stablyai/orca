@@ -34,6 +34,8 @@ export type MobileProjectSectionCatalog = {
   projectOrderBy: ProjectOrderBy
   /** Every host's project groups, which the phone nests projects and folder workspaces under; older desktops omit it. */
   projectGroups?: ProjectGroup[]
+  /** Last closed window's catalog, retained until the paired servers answer. */
+  retainedWindowSnapshot?: boolean
 }
 
 /** Null until a desktop window has published its sidebar catalog. */

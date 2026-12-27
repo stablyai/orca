@@ -320,7 +320,6 @@ export function searchFeedCatalog(
     groupedPlaceholderRepos,
     fallbackIds,
     matchingFallbacks,
-    hasFallbacks: fallback.size > 0,
     isFallback: (repo: SectionRepo) => fallback.has(repo.id) && hiddenAt(repo) !== undefined,
     catalog: {
       ...catalog,
