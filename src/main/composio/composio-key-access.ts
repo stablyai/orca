@@ -18,9 +18,18 @@ export class ComposioKeyAccess {
   ) {
     this.health = new ComposioKeyHealth(onChange)
   }
-  /** The saved key's project, by its fingerprint; null without a key. */
+  /** The saved key; null without one, or with one that can't be read, so it can still be replaced. */
+  private async readableKey(): Promise<string | null> {
+    try {
+      return await this.keys.read()
+    } catch {
+      return null
+    }
+  }
+
+  /** The saved key's project, by its fingerprint; null without a readable key. */
   async project(): Promise<string | null> {
-    const key = await this.keys.read()
+    const key = await this.readableKey()
     return key ? composioProjectOf(key) : null
   }
 
@@ -35,7 +44,7 @@ export class ComposioKeyAccess {
   }
 
   async key(): Promise<ComposioKey> {
-    return { key: await this.keyState(), hint: (await this.keys.read())?.slice(-4) ?? null }
+    return { key: await this.keyState(), hint: (await this.readableKey())?.slice(-4) ?? null }
   }
 
   private async requireKey(): Promise<string> {

@@ -179,7 +179,6 @@ export function restartMainStartedPane(
 
 async function connectMainStartedPane(session: MainPaneAttachSession): Promise<boolean> {
   recordPtyConnectDiagnostic(`pane=${session.pane.id} -> ATTACH MAIN-STARTED PANE`)
-  session.allowInitialIdleCacheSeed = true
   // Main judged this terminal at its start: the reattach result never asks main to start it again.
   const mainStartAttach = {}
   session.mainStartAttach = mainStartAttach

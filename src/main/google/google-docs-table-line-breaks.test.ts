@@ -69,3 +69,27 @@ it('never edits literal <br> text for a quote that also matches a cell line brea
     'is in the doc 2 times'
   )
 })
+
+it('counts a cell that mixes literal <br> text and a line break as a match', async () => {
+  const quote = 'Alpha<br>Beta<br>Gamma'
+  const ref = launchPlan.documentId
+  const mixed = 'Alpha<br>Beta\u000bGamma\n'
+  const docWith = (cells: string[], ...after: string[]) =>
+    readOnly({
+      documentId: ref,
+      body: {
+        content: [{ table: { tableRows: [row(...cells)] } }, ...after.map(paragraph)]
+      }
+    })
+
+  await expect(
+    commentOnDoc(docWith([mixed, 'Alpha\u000bBeta\u000bGamma\n']), {
+      ref,
+      on: quote,
+      text: 'Which?'
+    })
+  ).rejects.toThrow('is in the doc 2 times')
+  await expect(
+    replaceInDoc(docWith([mixed], `${quote}\n`), { ref, pairs: [{ old: quote, new: 'x' }] })
+  ).rejects.toThrow('spans a line break')
+})

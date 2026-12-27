@@ -41,16 +41,17 @@ export function detectCsvDelimiter(
   if (tabs === commas) {
     existingDelimiter = pickCommaOrTab(text, firstRecord, commas, tabs, truncated).delimiter
   }
-  const existingRecords = sampleCsvDelimiterCounts(text, existingDelimiter, truncated, {
-    // Else quoting `Tea;"1,50"` could not stop its comma from counting as a column.
-    semicolonOpensField: existingDelimiter === ','
-  })
-  const existingConsistent = hasConsistentCsvColumns(existingRecords)
+  const existingSamples = [sampleCsvDelimiterCounts(text, existingDelimiter, truncated)]
+  if (existingDelimiter === ',') {
+    // Commas must also hold when `;` opens fields, else quoting `Tea;"1,50"` could not hide its comma.
+    existingSamples.push(
+      sampleCsvDelimiterCounts(text, ',', truncated, { semicolonOpensField: true })
+    )
+  }
+  const existingConsistent = existingSamples.every(hasConsistentCsvColumns)
   if (semicolons > existingCount) {
     // Header punctuation should not replace an otherwise consistent comma/tab table.
-    const firstSemicolonCount = existingRecords[0]?.semicolons
-    return existingConsistent &&
-      existingRecords.some((record) => record.semicolons !== firstSemicolonCount)
+    return existingConsistent && existingSamples.every(hasVaryingSemicolons)
       ? existingDelimiter
       : ';'
   }
@@ -206,6 +207,10 @@ function hasConsistentCsvColumns(records: CsvSniffRecord[]): boolean {
     records.length > 1 &&
     records.every((record) => record.delimiters === first.delimiters)
   )
+}
+
+function hasVaryingSemicolons(records: CsvSniffRecord[]): boolean {
+  return records.some((record) => record.semicolons !== records[0].semicolons)
 }
 
 function findFirstNonEmptyCsvSniffRecord(text: string): string {
