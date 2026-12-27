@@ -92,12 +92,15 @@ export function withFollowedOwnerEffort(
  *  agent only there; a first Dispatch's are only defaults. */
 export function parseRetriedWorkerLaunchOptions(
   raw: string,
-  dispatch: { follow_up_of_dispatch_id: string | null }
+  dispatch: { follow_up_of_dispatch_id: string | null },
+  underEffortRange: boolean
 ): RecordedWorkerLaunchOptions {
   const prior = parseRecordedWorkerLaunchOptions(raw)
   const requestedNothing = !prior.model && !prior.effort
-  // A launch refuses an effort without its model.
-  return dispatch.follow_up_of_dispatch_id && requestedNothing && prior.effective?.model
-    ? { ...prior, ...prior.effective, agent: prior.agent ?? prior.effective.agent }
+  // Only a start under a bot's effort range takes an effort without its model.
+  const { effective } = prior
+  const keeps = effective?.model || (underEffortRange && effective?.effort)
+  return dispatch.follow_up_of_dispatch_id && requestedNothing && keeps
+    ? { ...prior, ...effective, agent: prior.agent ?? effective.agent }
     : prior
 }

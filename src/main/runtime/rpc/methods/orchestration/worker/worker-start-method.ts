@@ -29,6 +29,7 @@ import { checkedWorkerOrigin, withCheckedWorkerOrigin } from '../../bots/items/w
 import { decideStartMode, noteTerminalFallbackOnItem } from './start/worker-chat-lineage'
 import { withKeepOpenDefault } from './start/worker-keep-open-default'
 import { withRetryWorkerLaunchDefaults } from './start/worker-retry-launch-defaults'
+import { workerStartEffortRange } from './start/launch/worker-effort-range'
 import type { WorkerStartInput } from './start/worker-start-input'
 import { withTerminalUsage } from './start/worker-start-terminal-usage'
 import { snapshotCoordinatorChatPermission } from './start/worker-chat-permission'
@@ -295,7 +296,9 @@ export async function prepareWorkerStart(
     followUp = { ...followUp, reopen, reopensTerminal, retainedChat, chatEffort, earlierWork }
     await assertWorkerStartTaskSpecWithinPromptBudget(spec)
   } else {
-    params = await withRetryWorkerLaunchDefaults(runtime, db, existingTask?.id, params)
+    const { agentEffortRange } = params
+    const range = workerStartEffortRange(runtime, { agentEffortRange }, orchestrationCaller)
+    params = await withRetryWorkerLaunchDefaults(runtime, db, existingTask?.id, params, !!range)
     if (params.worktree === undefined && params.retryOf) {
       assertPeerWorkerPlacement(orchestrationCaller, followUp, params, 'current')
     }

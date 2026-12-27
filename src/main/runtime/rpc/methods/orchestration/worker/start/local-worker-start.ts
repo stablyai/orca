@@ -35,6 +35,7 @@ import {
 } from './launch/worker-launch-preferences'
 import { withFollowedOwnerEffort } from './launch/recorded-worker-launch-options'
 import {
+  effortWithoutModel,
   startsWorkerProcess,
   withWorkerEffortInRange,
   workerStartEffortRange
@@ -68,8 +69,10 @@ export async function startLocalWorker(args: LocalWorkerStartRequest): Promise<u
   const existingWorktree =
     requestedWorktree === 'current' ? `id:${coordinatorWorktreeId}` : requestedWorktree
   const targetLabel = workerStartTargetLabel({ ...args.params, createsWorktree, requestedWorktree })
+  const startsProcess = startsWorkerProcess(params, followUp)
+  const alone = startsProcess ? effortWithoutModel(runtime, params, callerSession) : undefined
   const resolvedLaunch = await resolveLocalWorkerStartLaunch({
-    params,
+    params: alone ? { ...params, effort: undefined } : params,
     createsWorktree,
     existingWorktree,
     reopensTerminal: followUp?.reopensTerminal,
@@ -110,7 +113,6 @@ export async function startLocalWorker(args: LocalWorkerStartRequest): Promise<u
     resolvedLaunch
   })
   let { mode } = preflight
-  const startsProcess = startsWorkerProcess(params, followUp)
   // An inherited effort dropped above is no longer the owner's to keep outside the range.
   const asked = { ...params, effort: preflight.launch.receipt.requested.effort ?? undefined }
   const range = startsProcess ? workerStartEffortRange(runtime, asked, callerSession) : undefined
@@ -122,7 +124,8 @@ export async function startLocalWorker(args: LocalWorkerStartRequest): Promise<u
           surface: followUp?.reopensTerminal ? 'terminal' : mode.mode,
           range,
           reopens: followUp?.reopensTerminal,
-          launch: preflight.launch
+          launch: preflight.launch,
+          effortWithoutModel: alone
         })
       : { launch: preflight.launch }
   const launchWarning = joinWorkerStartWarnings(preflight.warning, ranged.warning)

@@ -48,7 +48,8 @@ export async function withRetryWorkerLaunchDefaults<
   runtime: RetryServerRuntime & { parts: { workers: AgentLaunchers } },
   db: OrchestrationDb,
   taskId: string | undefined,
-  params: T
+  params: T,
+  underEffortRange = false
 ): Promise<T & { inheritedLaunchPreferences?: boolean; inheritedWorktree?: boolean }> {
   if (!params.retryOf || params.terminal) {
     return params
@@ -84,7 +85,11 @@ export async function withRetryWorkerLaunchDefaults<
     }
     return params
   }
-  const prior = parseRetriedWorkerLaunchOptions(priorWorker.start_options, priorContext)
+  const prior = parseRetriedWorkerLaunchOptions(
+    priorWorker.start_options,
+    priorContext,
+    underEffortRange
+  )
   const federatedPrior = db.federatedDispatches.getFederatedDispatch(params.retryOf)
   let inherited: { worktree?: string; inheritedWorktree?: true } = {}
   if (params.worktree === undefined) {

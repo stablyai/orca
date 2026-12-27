@@ -272,7 +272,8 @@ export function resolveFederatedWorkerLaunchPreferences(args: {
       createPendingWorkerLaunchReceipt({
         agent: tuiAgent,
         model,
-        effort: effort && (args.askedEffort ?? effort)
+        // One left out before this call was still asked for; one dropped here is not kept.
+        effort: params.effort ? effort && (args.askedEffort ?? effort) : args.askedEffort
       }),
       params.ownerEffort
     ),

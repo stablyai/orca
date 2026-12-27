@@ -53,6 +53,17 @@ export function workerStartEffortRange(
     : botOfHome(runtime.bots, sessionCallerOf(caller))?.agentEffortRange
 }
 
+/** An effort named without `--model`, which only a start under a range takes: Settings keeps the model. */
+export function effortWithoutModel(
+  runtime: Pick<OrcaRuntimeService, 'bots'>,
+  params: Pick<WorkerStartInput, 'agentEffortRange' | 'model' | 'effort' | 'ownerEffort'>,
+  caller: OrchestrationEntryCaller | undefined
+): string | undefined {
+  return !params.model && workerStartEffortRange(runtime, params, caller)
+    ? params.effort
+    : undefined
+}
+
 /** A reused terminal or reopened chat keeps the effort it runs; only a new agent process takes one. */
 export function startsWorkerProcess(
   params: Pick<WorkerStartInput, 'terminal'>,
@@ -70,15 +81,19 @@ export async function withWorkerEffortInRange(args: {
   range: BotAgentEffortRange
   reopens?: boolean
   launch: WorkerLaunch
+  /** Not in `launch`, which was checked without it. */
+  effortWithoutModel?: string
 }): Promise<{ launch: WorkerLaunch; warning?: string }> {
-  const { agent, surface, range, launch } = args
-  const { listedEfforts: admitted, ...asked } = launch.preferences ?? {}
+  const { agent, surface, range, effortWithoutModel: alone } = args
+  const launch = alone ? withRequestedEffort(args.launch, alone) : args.launch
+  const { listedEfforts: admitted, ...named } = launch.preferences ?? {}
+  const asked = alone ? { ...named, effort: alone } : named
   const settings = args.runtime.requireStore().getSettings()
   // What this worker would run without a range: the start's own choice over Settings > Agents.
   const seed = asked.model
     ? structuredLaunchModelSeedOptions(settings, agent, { ...asked, model: asked.model })
     : { ...explicitStructuredLaunchSeedOptions(settings, agent), ...asked }
-  const offered = await offeredEfforts(args.runtime, agent, surface, seed.model, admitted)
+  const offered = await offeredEfforts(args.runtime, agent, surface, seed.model, admitted, alone)
   const effort =
     offered && effortWithinRange(offered.levels, startingEffort(seed.effort, offered), range)
   const model = seed.model ?? `${agent}'s default model`
@@ -133,6 +148,12 @@ export function withEffortForOlderServer<
     return { params }
   }
   const { agent, model, effort: asked } = params
+  if (asked && !model) {
+    return {
+      params: { ...params, effort: undefined },
+      warning: `Effort ${asked} was left out and this bot's effort range (${describeEffortRange(range)}) was not applied: ${serverName} runs an older Orca that can't take one. Update Orca there; until then it takes an effort only with --model.`
+    }
+  }
   // Such a server checks an Antigravity level against its own listing; the built-in one is shorter.
   if (runsItsOwnStart && agent === 'antigravity' && asked && effortIsInRange(asked, range)) {
     return { params }
@@ -145,13 +166,18 @@ export function withEffortForOlderServer<
   if (!effort) {
     return {
       params,
-      warning: `This bot's effort range (${describeEffortRange(range)}) was not applied: ${serverName} runs an older Orca that can't take one. Update Orca there, or pass --model and --effort.`
+      warning: `This bot's effort range (${describeEffortRange(range)}) was not applied: ${serverName} runs an older Orca that can't take one. Update Orca there; until then it takes an effort only with --model.`
     }
   }
   return effort === asked
     ? { params }
     : { params: { ...params, effort }, warning: movedEffortWarning(asked!, effort, range) }
 }
+
+const withRequestedEffort = (launch: WorkerLaunch, effort: string): WorkerLaunch => ({
+  ...launch,
+  receipt: { ...launch.receipt, requested: { ...launch.receipt.requested, effort } }
+})
 
 /** Instead of the warning above, for a start there that dropped its model and effort. */
 export const droppedEffortRangeWarning = (
@@ -176,7 +202,8 @@ async function offeredEfforts(
   agent: TuiAgent,
   surface: Surface,
   model: string | undefined,
-  admitted?: readonly string[]
+  admitted?: readonly string[],
+  effortWithoutModel?: string
 ): Promise<OfferedEfforts | undefined> {
   // These can refuse a level their model turns out to lack, and a range must never fail a start.
   if (
@@ -199,7 +226,11 @@ async function offeredEfforts(
   if (admitted) {
     return { levels: admitted }
   }
-  return usesModelSpecificAcpEfforts(agent) ? undefined : builtInEfforts(agent, model)
+  // agy starts another model for a pair it lacks, so an effort for the Settings model needs its listing.
+  const needsListing = agent === 'antigravity' && effortWithoutModel !== undefined
+  return needsListing || usesModelSpecificAcpEfforts(agent)
+    ? undefined
+    : builtInEfforts(agent, model)
 }
 
 /** Only a listing already on disk: a start never waits for one. */

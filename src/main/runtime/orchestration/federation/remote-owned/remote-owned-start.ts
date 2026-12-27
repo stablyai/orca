@@ -140,9 +140,17 @@ export async function startRemoteOwnedWorker(
   const ranged = takesRange
     ? { params, warning: undefined }
     : withEffortForOlderServer(runtime, params, ctx.orchestrationCaller, server.name, true)
-  const launch = await prepareRemoteOwnedRetryLaunch(ranged.params, server.name, () =>
-    serverSupports(runtime, server, ORCHESTRATION_WORKER_LAUNCH_PREFERENCES_RUNTIME_CAPABILITY)
-  )
+  // A server that takes the range fits an effort without a model itself.
+  const launch =
+    takesRange && !params.model
+      ? { params, warning: undefined }
+      : await prepareRemoteOwnedRetryLaunch(ranged.params, server.name, () =>
+          serverSupports(
+            runtime,
+            server,
+            ORCHESTRATION_WORKER_LAUNCH_PREFERENCES_RUNTIME_CAPABILITY
+          )
+        )
   // Carries cross-store parent (`new-child`) and durable `botOwner` (`new-child` / `new-top-level`).
   const remoteLinkage = await resolveRemoteOwnedWorktreeLinkage(
     runtime,
