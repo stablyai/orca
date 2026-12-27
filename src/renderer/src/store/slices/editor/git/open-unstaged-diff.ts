@@ -45,7 +45,13 @@ export function createOpenUnstagedDiff(
           )
         }
         const id = qualifyEditorContentId(
-          buildDiffEditorFileId(worktreeId, diffSource, relativePath, runtimeEnvironmentId),
+          buildDiffEditorFileId(
+            worktreeId,
+            diffSource,
+            relativePath,
+            runtimeEnvironmentId,
+            options?.stagedInSubmodule
+          ),
           undefined,
           contentOwner.operationProvenance?.generation.route.executionHostId ?? undefined
         )
