@@ -714,6 +714,7 @@
       "addErrors": {
         "alreadyAdded": "{{distro}} já é um host.",
         "distroStopped": "{{distro}} parou após a leitura da lista. Escolha “Iniciar e adicionar” para iniciá-la.",
+        "distroStoppedInSetUp": "{{distro}} parou enquanto o Orca a configurava. Adicione-a novamente para iniciá-la.",
         "distroUnverifiable": "O WSL não respondeu se {{distro}} está em execução. Atualize a lista ou adicione-a pela caixa de diálogo, que a inicia se necessário.",
         "distroListUnavailable": "O Windows não forneceu ao Orca a lista de distribuições WSL instaladas. Tente novamente em instantes.",
         "wsl1": "{{distro}} usa WSL 1, que o Orca não suporta mais. Converta-a para WSL 2 em um terminal do Windows com: {{command}}",
@@ -15775,7 +15776,8 @@
               "unstoppedPtyLive": "Este espaço de trabalho ainda tem terminais em execução, então o Orca parou antes de excluir qualquer arquivo. Forçar Exclusão vai encerrá-los e descartar qualquer trabalho não commitado que eles mantenham.",
               "runningAgentSession": "O Orca não conseguiu confirmar que todas as sessões de agente neste espaço de trabalho foram encerradas. Use Forçar Exclusão para removê-lo mesmo assim.",
               "runningAgentSessionLive": "Este espaço de trabalho ainda tem sessões de agente em execução que o Orca não conseguiu encerrar. Forçar Exclusão vai descartar qualquer trabalho que elas mantenham.",
-              "submodules": "Este espaço de trabalho contém submódulos, então o Git só o exclui com Excluir à força. Excluir à força também remove permanentemente tudo nesses submódulos que nunca foi enviado: commits, branches locais e stashes."
+              "submodules": "Este espaço de trabalho contém submódulos, então o Git só o exclui com Excluir à força. Excluir à força também remove permanentemente tudo nesses submódulos que nunca foi enviado: commits, branches locais e stashes.",
+              "unchecked": "O Orca não conseguiu verificar se este espaço de trabalho tem alterações sem commit ou submódulos. Excluir à força remove permanentemente tudo na pasta dele, incluindo alterações sem commit e trabalho em submódulos que nunca foi enviado."
             },
             "failure": {
               "archive": {
@@ -16477,7 +16479,8 @@
         "useAddRepoLocalFolderFlow": {
           "7ab10e4974": "Use um caminho de host para adicionar projetos de um host remoto.",
           "skippedBatchFolders": "Algumas pastas foram ignoradas",
-          "skippedBatchFoldersDescription": "Adicione as pastas ignoradas individualmente para revisá-las ou confirmá-las."
+          "skippedBatchFoldersDescription": "Adicione as pastas ignoradas individualmente para revisá-las ou confirmá-las.",
+          "stoppedByHostChange": "“{{folder}}” não foi adicionado porque você escolheu outro host."
         },
         "useAddRepoNestedImportFlow": {
           "680cac2c82": "{{value0}} falhou",
@@ -29638,7 +29641,8 @@
       "lockedWithReason": "Bloqueado pelo Git ({{reason}}). Execute git worktree unlock <worktree-path> e tente novamente.",
       "lockedNoReason": "Bloqueado pelo Git. Execute git worktree unlock <worktree-path> e tente novamente.",
       "reason": {
-        "submodulesNoForce": "Este espaço de trabalho tem submódulos."
+        "submodulesNoForce": "Este espaço de trabalho tem submódulos.",
+        "uncheckedNoForce": "O Orca não conseguiu verificar se este espaço de trabalho tem alterações sem commit ou submódulos."
       },
       "notCheckedCount": "{{count}} sem verificação",
       "notDeletedChildrenChanged": "Espaço de trabalho não excluído: seus espaços de trabalho filhos mudaram enquanto isso estava aberto. Tente novamente.",
@@ -37627,7 +37631,8 @@
       "newFolderGone": "Nenhuma pasta nova sobrou em {{path}}.",
       "switchBack": "Para continuar com {{branch}} na pasta antiga, execute “git switch {{branch}}” lá quando nenhuma outra pasta estiver usando-a.",
       "branchOnWindowsGit": "O Orca desfez a movimentação, mas não conseguiu devolver {{branch}} a {{path}} porque uma pasta foi alterada nesse meio-tempo.",
-      "noBranchOnWindowsGit": "O Orca não conseguiu desfazer por completo a movimentação de {{path}} porque uma pasta foi alterada nesse meio-tempo."
+      "noBranchOnWindowsGit": "O Orca não conseguiu desfazer por completo a movimentação de {{path}} porque uma pasta foi alterada nesse meio-tempo.",
+      "keptNewFolder": "O Orca desfez a movimentação de {{path}}, mas manteve a pasta nova porque arquivos nela foram adicionados, alterados ou estavam em uso."
     },
     "first": {
       "distroMissing": "O Orca não encontra {{distro}}, então não consegue mover estes espaços de trabalho: {{paths}}. Torne {{distro}} disponível novamente. Se ela se foi de vez, defina “Runtime do Projeto” acima como Windows.",
