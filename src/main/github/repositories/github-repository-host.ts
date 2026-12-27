@@ -1,4 +1,4 @@
-import type { GitHubRepositoryIdentity as GitHubOwnerRepo } from '../../../shared/github/repositories/repository-identity'
+import type { GitHubRepositoryIdentity as GitHubOwnerRepo } from '#shared/github/repositories/repository-identity'
 
 export function githubHostExecOptions(repository: GitHubOwnerRepo | null | undefined): {
   host?: string

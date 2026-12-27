@@ -107,8 +107,9 @@ const HELD_PROMPT_TEXT_MIN_CHARS = 32
 const OPENCODE_PASTED_LINES_PLACEHOLDER = /^\[Pasted ~(\d+) lines\]$/
 // Copilot collapses multi-line pastes into `[Paste #1 - N lines]` (#44248); require #1 so an earlier user paste is never submitted.
 const COPILOT_PASTED_LINES_PLACEHOLDER = /^\[Paste #1 - (\d+) lines?\]$/
-// Antigravity's chip, and Kimi's and Pi's `[paste #1 1234 chars]` for a paste over 1,000 chars.
-const PASTED_CHARS_PLACEHOLDER = /^\[(?:Pasted text|paste) #\d+ (\d+) chars?\]$/
+// Antigravity's `[Pasted text #1 N chars]`, Kimi's and Pi's `[paste #1 N chars]` and Vibe's `[Pasted N characters]`.
+const PASTED_CHARS_PLACEHOLDER =
+  /^\[(?:(?:Pasted text|paste) #\d+ |Pasted )(\d+) char(?:s|acters)?\]$/
 const OPENCODE_PASTE_COLLAPSE_MIN_LINES = 3
 const OPENCODE_PASTE_COLLAPSE_OVER_CHARS = 150
 const CURSOR_PASTE_COLLAPSE_OVER_CHARS = 800
@@ -257,6 +258,20 @@ function isHeldPastedContentDraft(
     pastedChars += Number(parts[index + 1] ?? 0)
   }
   return covers(expected.slice(gapStart), pastedChars)
+}
+
+/** Whether Codex's composer shows exactly `prompt`, as the one chip it collapses a long paste into. */
+export function isCodexPastedContentChipDraft(
+  draft: string | null | undefined,
+  prompt: string
+): boolean {
+  const parts = (draft ?? '').split(PASTED_CONTENT_PLACEHOLDER)
+  if (parts.length !== 3 || parts[0].trim() || parts[2].trim()) {
+    return false
+  }
+  // Codex counts code points; its Windows count runs higher, so there the quiet wait still decides.
+  const expected = sanitizeAgentPromptText(prompt).replace(/\r\n?/g, '\n')
+  return Number(parts[1]) === [...expected].length
 }
 
 /** Whether a composer draft is `prompt` still held, as Codex's or OpenCode's paste placeholders,

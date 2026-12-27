@@ -25,6 +25,7 @@ let probeTimer: ReturnType<typeof setTimeout> | null = null
 export function isFolderRepoGitUpgradeCandidate(repo: Repo): boolean {
   return (
     isFolderRepo(repo) &&
+    !repo.keepFolderKind &&
     !repo.linkedFolderProjectId &&
     !getRepoRoutingConnectionId(repo) &&
     getRepoExecutionHostId(repo) === LOCAL_EXECUTION_HOST_ID &&
@@ -70,7 +71,10 @@ function probeForCandidates(): void {
   if (isParkedOnClosedWindow(activeContext)) {
     return
   }
-  if (!activeContext.store.getRepos().some(isFolderRepoGitUpgradeCandidate)) {
+  const windowless = !hasLiveFullWindowOrFallback(null)
+  const needsWatch = (repo: Repo): boolean =>
+    isFolderRepoGitUpgradeCandidate(repo) || (windowless && repo.gitRemoteIdentity === null)
+  if (!activeContext.store.getRepos().some(needsWatch)) {
     scheduleProbe(IDLE_BACKSTOP_MS)
     return
   }

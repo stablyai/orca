@@ -30,7 +30,7 @@ async function launchedWorker(agent: 'antigravity' | 'grok', agentArgs: string) 
     launchAgent: null,
     getPublicAgentStatusSnapshotForPane: () => statuses
   })
-  runtime.registerPty(PTY_ID, WORKTREE_ID, null, {
+  runtime.parts.registry.registerPty(PTY_ID, WORKTREE_ID, null, {
     tabId: TAB_ID,
     leafId: LEAF_ID,
     incarnationId: 'mailbox-incarnation',
@@ -65,7 +65,7 @@ async function launchedWorker(agent: 'antigravity' | 'grok', agentArgs: string) 
     shellReadyTimeoutMs: undefined,
     installDeviceAttributesFilter: () => {},
     releaseDeviceAttributesFilter: () => {},
-    acceptStartupIngress: (data) => runtime.onPtyData(PTY_ID, data, 1)
+    acceptStartupIngress: (data) => runtime.parts.ingestion.onPtyData(PTY_ID, data, 1)
   })
   dispose = () => {
     shell.dispose()
@@ -98,7 +98,7 @@ async function launchedWorker(agent: 'antigravity' | 'grok', agentArgs: string) 
         stateStartedAt: 1
       })
       const worker = database.workerTerminals.getWorkerTerminalResourceByOwner(dispatchId)!
-      captureWorkerResumeSession(runtime, database, worker, 0)
+      captureWorkerResumeSession(runtime.parts.workers, database, worker, 0)
       const saved = readWorkerResumeSession(
         database.workerTerminals.getWorkerTerminalResource(worker.id)
       )

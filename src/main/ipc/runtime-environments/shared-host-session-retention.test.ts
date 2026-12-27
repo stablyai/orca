@@ -31,7 +31,7 @@ import {
   clearPairedTeammateViews
 } from '../../../shared/remote-runtime/pairing/paired-teammate-views'
 import { toRelayedWslHostEnvironmentId } from '../../../shared/remote-runtime/relay/relayed-wsl-host-id'
-import { setForgetRemovedRuntimeEnvironments } from './catalog/runtime-environment-removal-hooks'
+import { setForgetRemovedRuntimeEnvironments } from '../../runtime/environments/catalog/runtime-environment-removal-hooks'
 import { registerRuntimeEnvironmentHandlers } from './runtime-environments'
 
 const WORKSPACE = 'folder:555ad402-d19d-41c0-8bd5-f440de57d16b'

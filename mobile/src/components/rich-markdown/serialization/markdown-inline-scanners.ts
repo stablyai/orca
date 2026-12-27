@@ -3,7 +3,7 @@ import { entityStartBefore, isSafeUrlSlice } from './markdown-escaping'
 import { isSpaceCode } from './markdown-emphasis-boundaries'
 import { SPELLED_ANGLE } from './markdown-spelled-angles'
 
-const BARE_URL_BODY = /[^\s<>]*/y
+const BARE_URL_END = new RegExp(`[\\s<>]|${SPELLED_ANGLE.source}`, 'gi')
 const SPELLED_ANGLE_AT = new RegExp(SPELLED_ANGLE, 'iy')
 
 /** Monotonic search cursor tuple `[pos, noMatchFrom]` so failed image/link scans never rescan the same suffix. */
@@ -277,7 +277,7 @@ export function bareUrlLinkEnd(url: string): number {
   return noAddress || (end < url.length && /[\s<]/.test(url)) ? url.length : end
 }
 
-// Fast native sticky regex when no emphasis is open; O(URL length) delimiter-aware loop when open.
+// Fast native regex when no emphasis is open; O(URL length) delimiter-aware loop when open.
 // A `<` or `>` ends the URL however it is spelled.
 export function scanUrl(
   text: string,
@@ -285,11 +285,8 @@ export function scanUrl(
   canCloseAt: ((char: '*' | '_' | '~', start: number, end: number) => boolean) | null
 ): number {
   if (!canCloseAt) {
-    BARE_URL_BODY.lastIndex = schemeEnd
-    BARE_URL_BODY.exec(text)
-    const end = BARE_URL_BODY.lastIndex
-    const angle = text.slice(schemeEnd, end).search(SPELLED_ANGLE)
-    return angle === -1 ? end : schemeEnd + angle
+    BARE_URL_END.lastIndex = schemeEnd
+    return BARE_URL_END.exec(text)?.index ?? text.length
   }
   for (let i = schemeEnd; i < text.length;) {
     const code = text.charCodeAt(i)

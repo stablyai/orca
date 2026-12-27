@@ -12,6 +12,7 @@ import { glabExecFileAsync } from '../../git/command-runner/hosted-cli/glab-exec
 import { getIssueProjectRef, resolveIssueSource } from './gitlab-issue-source-resolution'
 import { classifyGlabError, classifyListFetchError } from '../requests/glab-error-classification'
 import { getGlabKnownHosts, type LocalGitExecOptions } from '../projects/gitlab-known-host-probe'
+import { resolveAuthorizedGlabProjectRef } from '../projects/glab-host-trust'
 import { glabHostnameArgs, glabProjectExecOptions } from '../projects/gitlab-project-ref-resolution'
 import { parseGlabJsonList, parseGlabPaginationHeader } from '../requests/glab-api-response'
 import type { ProjectRef } from '../projects/project-ref-parser'
@@ -40,10 +41,19 @@ export async function getIssue(
   localGitOptions: LocalGitExecOptions = {},
   explicitProject?: ProjectRef
 ): Promise<GitLabIssueInfo | null> {
-  const knownHosts = await getGlabKnownHosts(connectionId, localGitOptions)
-  const projectRef =
-    explicitProject ??
-    (await getIssueProjectRef(repoPath, knownHosts, connectionId, localGitOptions))
+  const projectRef = explicitProject
+    ? await resolveAuthorizedGlabProjectRef(
+        repoPath,
+        explicitProject,
+        connectionId,
+        localGitOptions
+      )
+    : await getIssueProjectRef(
+        repoPath,
+        await getGlabKnownHosts(connectionId, localGitOptions),
+        connectionId,
+        localGitOptions
+      )
   // Unresolved SSH projects have no usable local cwd; do not attempt glab repository inference.
   if (!projectRef) {
     return null
@@ -54,8 +64,8 @@ export async function getIssue(
       [
         'api',
         ...(explicitProject
-          ? ['--hostname', explicitProject.host]
-          : glabHostnameArgs(projectRef, connectionId)),
+          ? ['--hostname', projectRef.host]
+          : glabHostnameArgs(projectRef, repoPath, connectionId, localGitOptions)),
         `projects/${encodedProject(projectRef.path)}/issues/${issueNumber}`
       ],
       glabProjectExecOptions(repoPath, projectRef, connectionId, localGitOptions)
@@ -114,7 +124,7 @@ export async function listIssues(
     const searchParam = gitLabSearchParam(query, '#')
     const { body, headers } = await glabApiWithHeaders(
       [
-        ...glabHostnameArgs(projectRef, connectionId),
+        ...glabHostnameArgs(projectRef, repoPath, connectionId, localGitOptions),
         `projects/${encodedProject(projectRef.path)}/issues?page=${currentPage}&per_page=${perPage}&order_by=updated_at&sort=desc${stateParam}${scopeParam}${searchParam}`
       ],
       glabProjectExecOptions(repoPath, projectRef, connectionId, localGitOptions)
@@ -171,7 +181,7 @@ export async function createIssue(
     const { stdout } = await glabExecFileAsync(
       [
         'api',
-        ...glabHostnameArgs(projectRef, connectionId),
+        ...glabHostnameArgs(projectRef, repoPath, connectionId, localGitOptions),
         '-X',
         'POST',
         `projects/${encodedProject(projectRef.path)}/issues`,
@@ -208,17 +218,22 @@ export async function addIssueComment(
   projectRefOverride?: ProjectRef | null,
   localGitOptions: LocalGitExecOptions = {}
 ): Promise<GitLabCommentResult> {
-  const projectRef =
-    projectRefOverride ??
-    (
-      await resolveIssueSource(
+  const projectRef = projectRefOverride
+    ? await resolveAuthorizedGlabProjectRef(
         repoPath,
-        preference,
-        await getGlabKnownHosts(connectionId, localGitOptions),
+        projectRefOverride,
         connectionId,
         localGitOptions
       )
-    ).source
+    : (
+        await resolveIssueSource(
+          repoPath,
+          preference,
+          await getGlabKnownHosts(connectionId, localGitOptions),
+          connectionId,
+          localGitOptions
+        )
+      ).source
   if (!projectRef) {
     return codeHostFailure('gitlab.projectUnresolved')
   }
@@ -227,7 +242,7 @@ export async function addIssueComment(
     const { stdout } = await glabExecFileAsync(
       [
         'api',
-        ...glabHostnameArgs(projectRef, connectionId),
+        ...glabHostnameArgs(projectRef, repoPath, connectionId, localGitOptions),
         '-X',
         'POST',
         `projects/${encodedProject(projectRef.path)}/issues/${issueNumber}/notes`,

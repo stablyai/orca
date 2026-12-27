@@ -9,6 +9,7 @@ import type { SessionShellReadyBarrier } from './session-shell-ready-barrier'
 import type { SessionTerminationController } from './session-termination-controller'
 import type { TerminalShellRecoveryBarrier } from '../shell-readiness/terminal-shell-recovery-barrier'
 import type { createSessionInitialOutput } from './session-initial-output'
+import type { DaemonLaunchNote } from '../protocol/daemon-launch-note-protocol'
 import type { SessionState } from '../protocol/daemon-rpc-contract'
 import { withWslShellReportedExit } from './session-wsl-shell-exit-marker'
 
@@ -98,6 +99,7 @@ export async function exportSessionHandoverRecord(
     readonly incarnationId: string
     readonly terminalHandle: string | null
     readonly launchAgent: TuiAgent | null
+    readonly launchNote: { forHandover: DaemonLaunchNote | null }
     readonly wslDistro: string | null
     readonly ownerBackend?: PtyOwnerBackend
   },
@@ -122,6 +124,7 @@ export async function exportSessionHandoverRecord(
         incarnationId: session.incarnationId,
         terminalHandle: session.terminalHandle,
         launchAgent: session.launchAgent,
+        launchNote: session.launchNote.forHandover,
         wslDistro: session.wslDistro,
         ownerBackend: session.ownerBackend,
         appliedSize: outputPlane.getAppliedSize(),

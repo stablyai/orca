@@ -220,7 +220,8 @@ export function acpSessionUpdate(
           update.toolCallId,
           dialect.toolIdleWork(update, call),
           update.status === 'completed' || update.status === 'failed',
-          update.sessionUpdate === 'tool_call'
+          update.sessionUpdate === 'tool_call',
+          at
         )
       }
       const backgrounded = tools.backgroundTask(update, dialect, at, (id) =>
