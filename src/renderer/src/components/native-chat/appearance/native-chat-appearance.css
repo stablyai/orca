@@ -430,12 +430,3 @@
     animation-fill-mode: both;
   }
 }
-
-/* Rows take the spot of a turn that goes, so they come in once its words are gone. */
-[data-native-chat-scroll]:active-view-transition-type(turn-goes) {
-  &::view-transition-new(*):only-child,
-  &::view-transition-new(root) {
-    animation-delay: 155ms;
-    animation-duration: 185ms;
-  }
-}
