@@ -18,6 +18,15 @@ export function pairedLabelParts(address: string): { own: string; suffix: string
     : { own: address, suffix: '' }
 }
 
+/** Shell-safe, and never a UUID (any case or version), a handle or id Orca makes, or a copied tab id. */
+const PROGRAM_NAME =
+  /^(?!(?:[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}|unknown)$)(?!term_|structworker_|run_|ctx_|task_|msg_|structured-agent-session-|bot-group-)[a-z0-9][a-z0-9._-]{0,63}$/i
+
+/** Whether `--from` is a plain name a program outside Orca may give itself and read its answers by. */
+export function isProgramName(address: string): boolean {
+  return PROGRAM_NAME.test(address)
+}
+
 /** What a sender's mail address calls it when nothing else names it: a script's `--from qa-gate`
  *  reads "qa-gate", a Dispatch or run its id, a chat its short session id. */
 export function senderAddressName(address: string): string | null {

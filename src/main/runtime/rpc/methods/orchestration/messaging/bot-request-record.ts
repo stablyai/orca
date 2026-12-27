@@ -7,9 +7,10 @@ import type { OrcaRuntimeService } from '../../../../orca-runtime'
 import { runtimeChatHost } from '../../../../../external-conversations/external-conversation-chat'
 import type { ActingSender } from './bot-recipient'
 import type { SendBotRequestArgs } from './bot-request-send-args'
-import { offersReplyHint } from '#shared/orchestration/mailbox/background-wake-sender'
-import { isStablePaneId } from '#shared/workspace-layout/stable-pane-id'
-import { selfNamedSenderName } from '../../../../../../shared/orchestration/mailbox/sender-address-name'
+import {
+  isProgramName,
+  selfNamedSenderName
+} from '../../../../../../shared/orchestration/mailbox/sender-address-name'
 
 /** The record this host wrote for a request; null for mail that isn't one. */
 export function botRequestRecord(db: OrchestrationDb, messageId: string): BotRequestRecord | null {
@@ -135,17 +136,14 @@ export function botRequestSender(
       ...(paired.cardless ? { cardless: true } : {})
     }
   }
-  const selfNamed = sessionless && selfNamedSenderName(from) !== null
-  // A bare UUID is a chat's own id, not a name a program gave itself.
-  const readsByName =
-    selfNamed &&
-    params.type !== 'status' &&
-    !isStablePaneId(from) &&
-    offersReplyHint(from, params.type)
   return {
     fromBotId: bot?.id ?? null,
     fromBotName: bot?.name ?? null,
-    ...(selfNamed && !pairedDevice ? { fromLocalCommand: true } : {}),
-    ...(readsByName ? { answersKeptFor: from } : {})
+    ...(sessionless && !pairedDevice && selfNamedSenderName(from)
+      ? { fromLocalCommand: true }
+      : {}),
+    ...(sessionless && params.type !== 'status' && isProgramName(from)
+      ? { answersKeptFor: from }
+      : {})
   }
 }

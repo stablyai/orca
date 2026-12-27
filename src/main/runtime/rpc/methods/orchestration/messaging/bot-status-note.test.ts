@@ -108,7 +108,7 @@ describe('a bot status to another bot is recorded on its item, not delivered', (
   })
 
   // Refusing these replies lost every answer to a program that asked from outside Orca.
-  it('keeps both answers to a program outside Orca under the name it asked by, never under a closed terminal or chat', async () => {
+  it('keeps both answers to a program outside Orca under its plain name, never under any other address', async () => {
     const ask = (from: string) =>
       harness.call(
         'orchestration.send',
@@ -119,20 +119,42 @@ describe('a bot status to another bot is recorded on its item, not delivered', (
     const { id } = asked.message
     await mail.reply(DOCS_CHAT, { id, body: 'looking' })
     await mail.reply(DOCS_CHAT, { id, body: 'green' })
-    const kept = mail.db.db
-      .prepare(
-        "SELECT body, thread_id, payload FROM messages WHERE to_handle = 'example-hub' ORDER BY sequence"
-      )
-      .all()
-      .map(({ payload, ...row }) => ({ ...row, payload: JSON.parse(String(payload)) }))
+    const inbox = await harness.call(
+      'orchestration.inbox',
+      { terminal: 'example-hub' },
+      { runtime: mail.runtime }
+    )
+    const kept = JSON.parse(JSON.stringify(inbox)).messages.map(
+      (row: { body: string; thread_id: string; payload: string }) => ({
+        body: row.body,
+        thread_id: row.thread_id,
+        payload: JSON.parse(row.payload)
+      })
+    )
     const payload = { requestId: id, botAnswer: { from: 'Docs', answers: 'your question' } }
     expect(kept).toEqual([
-      { body: 'looking', thread_id: id, payload },
-      { body: 'green', thread_id: id, payload }
+      { body: 'green', thread_id: id, payload },
+      { body: 'looking', thread_id: id, payload }
     ])
 
-    for (const closed of ['term_closed', '99999999-9999-4999-8999-999999999999']) {
-      const { message } = JSON.parse(JSON.stringify(await ask(closed)))
+    for (const refused of [
+      'term_closed',
+      '99999999-9999-4999-8999-999999999999',
+      'AAAAAAAA-AAAA-7AAA-8AAA-AAAAAAAAAAAA',
+      'tab_1:99999999-9999-4999-8999-999999999999',
+      'tab_1:2',
+      'bot:Docs',
+      'chat:99999999-9999-4999-8999-999999999999',
+      'agent-session:example-id',
+      'structured-agent-session-example-id',
+      'run_example',
+      '--my-service',
+      'my service',
+      'my"service',
+      'build$team',
+      'a'.repeat(65)
+    ]) {
+      const { message } = JSON.parse(JSON.stringify(await ask(refused)))
       await expect(mail.reply(DOCS_CHAT, { id: message.id, body: 'green' })).rejects.toMatchObject({
         code: 'terminal_not_found'
       })

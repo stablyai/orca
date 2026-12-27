@@ -4,7 +4,6 @@ import type { OrcaRuntimeService } from '../../runtime/orca-runtime'
 import { chatHoldsAgentMail } from './bot-chat-mail-hold'
 import type { BotRequestCommandOrigin } from '../requests/bot-request-origin'
 import { BOT_REQUEST_UNREAD_NOTE } from '../requests/bot-request-pending-view'
-import { quotePosixDoubleQuotedUnlessPlain } from '#shared/shell/launch/shell-argument-quoting'
 import { localOrchestrationCliCommand } from '../../runtime/orchestration/workers/launch/orchestration-cli-command'
 import { botRequestSentNext, type BotRequestRecord } from '../requests/bot-request-view'
 
@@ -23,7 +22,7 @@ export async function failureHeldChat(
 /** Where such a program reads its answers; null for a sender Orca delivers them to. */
 function keptAnswersNext({ answersKeptFor }: BotRequestCommandOrigin): string | null {
   return answersKeptFor
-    ? `Its answers don't wake you: Orca keeps them under your name for at least 24 hours, so read them with \`${localOrchestrationCliCommand()} orchestration inbox --terminal ${quotePosixDoubleQuotedUnlessPlain(answersKeptFor)} --full --json\` (add the --environment or --pairing-code you sent with, if any).`
+    ? `Its answers don't wake you: Orca keeps them under your name for at least 24 hours, unless the messages are reset, so read them with \`${localOrchestrationCliCommand()} orchestration inbox --terminal ${answersKeptFor} --full --json\` (add the --environment or --pairing-code you sent with, if any).`
     : null
 }
 
