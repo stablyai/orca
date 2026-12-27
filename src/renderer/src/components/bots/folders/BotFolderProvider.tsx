@@ -19,6 +19,7 @@ import { saveFolders } from './bot-folder-storage'
 import { isPairedWebClientWindow } from '@/app-shell/chrome/desktop-window-chrome'
 import type { Bot } from '../../../../../shared/bot-types'
 import { folderGroupDraftRoster } from '../groups/bot-group-members-dialog-roster'
+import { useLiveBotHostIds } from '@/lib/bot-host-views'
 import { isBotPin, moveBotPin, toggleBotPin } from '../sidebar/ordering/bot-pins'
 import { moveToFolder, type BotFolder } from './bot-sidebar-folders'
 import { botSidebarVirtualScrollers } from '../sidebar/rows/bot-sidebar-virtual-scroll'
@@ -131,11 +132,14 @@ export function BotFolderProvider({
     [endForReveal, selectionForEntry, savedEntries]
   )
   const canMixNewGroup = !isPairedWebClientWindow()
+  // Host reachability can change while the bots array keeps its identity.
+  const liveBotHostIds = useLiveBotHostIds(Boolean(bots))
   const groupChatBlockedReason = useCallback(
     (folder: BotFolder): string | null => {
       if (!bots || bots.length < 2) {
         return t('bots.groups.needsTwoBots', 'A group needs at least two bots.')
       }
+      void liveBotHostIds
       const { botCount, eligibleKeys } = folderGroupDraftRoster(folder.keys, bots, canMixNewGroup)
       if (botCount === 0) {
         return t('bots.folders.noBotsForGroup', 'This folder has no bots yet.')
@@ -151,17 +155,18 @@ export function BotFolderProvider({
       }
       return null
     },
-    [bots, canMixNewGroup, t]
+    [bots, canMixNewGroup, liveBotHostIds, t]
   )
   const openGroupChat = useMemo(
     () =>
       onOpenGroupChat && bots
         ? (folder: BotFolder) => {
+            void liveBotHostIds
             const { eligibleKeys } = folderGroupDraftRoster(folder.keys, bots, canMixNewGroup)
             onOpenGroupChat({ name: folder.name, selected: eligibleKeys })
           }
         : undefined,
-    [onOpenGroupChat, bots, canMixNewGroup]
+    [onOpenGroupChat, bots, canMixNewGroup, liveBotHostIds]
   )
   const pins = useMemo(() => {
     if (!canPin) {

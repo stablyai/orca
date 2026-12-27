@@ -1,5 +1,6 @@
 import { translate } from '@/i18n/i18n'
 import { botRefKey } from '@/lib/bot-hosts'
+import { isBotHostDown } from '@/lib/bot-host-views'
 import { botSidebarEntryKey } from '../hosts/bot-sidebar-entry-keys'
 import type { Bot } from '../../../../../shared/bot-types'
 import type { BotGroup, BotGroupRemoteMember } from '../../../../../shared/bots/groups/bot-group'
@@ -140,6 +141,7 @@ export function folderGroupDraftRoster(
   }
   const folderBots: Bot[] = []
   const seen = new Set<string>()
+  let listedCount = 0
   for (const key of folderKeys) {
     const bot = bySidebarKey.get(key)
     if (!bot) {
@@ -150,10 +152,16 @@ export function folderGroupDraftRoster(
       continue
     }
     seen.add(refKey)
+    listedCount += 1
+    // A paired host keeps its cached bots after it goes offline. Those bots can't join a new group.
+    // Paused bots on a live host stay eligible.
+    if (isBotHostDown(bot.hostId)) {
+      continue
+    }
     folderBots.push(bot)
   }
   if (folderBots.length === 0) {
-    return { botCount: 0, eligibleKeys: [] }
+    return { botCount: listedCount, eligibleKeys: [] }
   }
   if (!canMix) {
     const byHost = new Map<ExecutionHostId, string[]>()
@@ -164,7 +172,7 @@ export function folderGroupDraftRoster(
     }
     const clusters = [...byHost.values()]
     return {
-      botCount: folderBots.length,
+      botCount: listedCount,
       eligibleKeys: clusters.find((cluster) => cluster.length >= 2) ?? clusters[0] ?? []
     }
   }
@@ -183,14 +191,6 @@ export function folderGroupDraftRoster(
       continue
     }
     if (!mixable(bot.hostId)) {
-      continue
-    }
-    // A bot on a paired computer joins a room that spans computers only once its chat was opened.
-    if (
-      bot.hostId !== LOCAL_EXECUTION_HOST_ID &&
-      !bot.chatSessionId &&
-      folderBots.some((other) => other.hostId !== bot.hostId)
-    ) {
       continue
     }
     if (!mixableBots) {
@@ -219,9 +219,36 @@ export function folderGroupDraftRoster(
       slot.push(...mixKeys)
     }
   }
+  const chosen = clusters.find((cluster) => cluster.length >= 2) ?? clusters[0] ?? []
+  const chosenBots = chosen.flatMap((key) => {
+    const bot = folderBots.find((entry) => botRefKey(entry) === key)
+    return bot ? [bot] : []
+  })
+  const chosenHosts = new Set(chosenBots.map((bot) => bot.hostId))
+  // Saving a room that spans computers calls remoteRoster, which needs each paired bot's chat session.
+  // A room on one computer does not, so keep a same-host pair even when those chats were never opened.
+  if (chosenHosts.size > 1) {
+    const savable = chosenBots.filter(
+      (bot) => bot.hostId === LOCAL_EXECUTION_HOST_ID || Boolean(bot.chatSessionId)
+    )
+    if (savable.length >= 2) {
+      return { botCount: listedCount, eligibleKeys: savable.map(botRefKey) }
+    }
+    const byHost = new Map<ExecutionHostId, string[]>()
+    for (const bot of mixableBots ?? []) {
+      const keys = byHost.get(bot.hostId) ?? []
+      keys.push(botRefKey(bot))
+      byHost.set(bot.hostId, keys)
+    }
+    const sameHost = [...byHost.values()].find((keys) => keys.length >= 2)
+    if (sameHost) {
+      return { botCount: listedCount, eligibleKeys: sameHost }
+    }
+    return { botCount: listedCount, eligibleKeys: savable.map(botRefKey) }
+  }
   return {
-    botCount: folderBots.length,
-    eligibleKeys: clusters.find((cluster) => cluster.length >= 2) ?? clusters[0] ?? []
+    botCount: listedCount,
+    eligibleKeys: chosen
   }
 }
 

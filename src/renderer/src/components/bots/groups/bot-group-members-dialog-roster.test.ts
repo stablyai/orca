@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { stampBotHost } from '@/lib/bot-catalog-snapshot'
+import { setBotHostListing, stampBotHost } from '@/lib/bot-catalog-snapshot'
 import { botRefKey } from '@/lib/bot-hosts'
 import type { Bot } from '../../../../../shared/bot-types'
 import { makeTestBot } from '../../../../../shared/bots/core/bot.test-fixture'
@@ -159,5 +159,50 @@ describe('folder group draft roster', () => {
         true
       )
     ).toEqual({ botCount: 4, eligibleKeys: [botRefKey(relayedA), botRefKey(relayedB)] })
+  })
+
+  it('keeps a same-host paired pair whose chats were never opened when the folder also has an SSH bot', () => {
+    const hostA = toRuntimeExecutionHostId('paired-a')
+    const a1 = { ...bot(hostA, 'pa-1'), chatSessionId: null }
+    const a2 = { ...bot(hostA, 'pa-2'), chatSessionId: null }
+    const sshBot = bot(toSshExecutionHostId('devbox'), 'remote-ssh')
+    expect(
+      folderGroupDraftRoster(
+        [botSidebarEntryKey(a1), botSidebarEntryKey(a2), botSidebarEntryKey(sshBot)],
+        [a1, a2, sshBot],
+        true
+      )
+    ).toEqual({ botCount: 3, eligibleKeys: [botRefKey(a1), botRefKey(a2)] })
+  })
+
+  it('leaves unreachable hosts out of a folder draft and keeps paused bots on a live host', () => {
+    const localA = bot(LOCAL_EXECUTION_HOST_ID, 'a')
+    const localB = { ...bot(LOCAL_EXECUTION_HOST_ID, 'b'), paused: true }
+    const pairedHost = toRuntimeExecutionHostId('paired-env')
+    const pairedA = bot(pairedHost, 'p-a')
+    const pairedB = bot(pairedHost, 'p-b')
+    setBotHostListing({
+      hosts: [
+        { hostId: LOCAL_EXECUTION_HOST_ID, state: 'live' },
+        { hostId: pairedHost, state: 'offline' }
+      ],
+      updateNeeded: []
+    })
+    try {
+      expect(
+        folderGroupDraftRoster(
+          [
+            botSidebarEntryKey(pairedA),
+            botSidebarEntryKey(pairedB),
+            botSidebarEntryKey(localA),
+            botSidebarEntryKey(localB)
+          ],
+          [pairedA, pairedB, localA, localB],
+          true
+        )
+      ).toEqual({ botCount: 4, eligibleKeys: [botRefKey(localA), botRefKey(localB)] })
+    } finally {
+      setBotHostListing({ hosts: [], updateNeeded: [] })
+    }
   })
 })
