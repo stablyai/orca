@@ -93,6 +93,13 @@ export function StatusBarUsageChangeNoticeCard({
     // Usage changes can move meters without resizing the window; track the anchor itself.
     const observer = new ResizeObserver(update)
     observer.observe(anchor)
+    // The refresh control and neighboring chips change these widths independently.
+    for (const selector of ['[data-usage-row]', '[data-usage-area]']) {
+      const container = anchor.closest(selector)
+      if (container) {
+        observer.observe(container)
+      }
+    }
     window.addEventListener('resize', update)
     return () => {
       observer.disconnect()
