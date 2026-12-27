@@ -20049,7 +20049,7 @@
                   "automations": {
                     "intro": {
                       "title": "¿Qué es una automatización?",
-                      "body": "Las automatizaciones ejecutan trabajo de agentes según un horario. Añade una automatización haciendo clic en este botón."
+                      "body": "Con las automatizaciones, los agentes trabajan según una programación. Añade una automatización haciendo clic en este botón."
                     },
                     "results": {
                       "title": "Encuentra los resultados",
@@ -20496,9 +20496,9 @@
           "ariaLabel": "Ruta de navegación de automatizaciones"
         },
         "AutomationCustomCronPanel": {
-          "3e3b2c369f": "expresión cron",
-          "e81a02d61b": "Ingrese un cron válido de cinco campos antes de guardar.",
-          "968e66d686": "Ingrese un cron de cinco campos.",
+          "3e3b2c369f": "Expresión cron",
+          "e81a02d61b": "Introduce un cron válido de cinco campos antes de guardar.",
+          "968e66d686": "Introduce un cron de cinco campos.",
           "f6ca30da23": "Cron personalizado válido",
           "a226dbdd40": "Minuto",
           "ec9c1e35df": "Hora",
@@ -20527,7 +20527,7 @@
           "dbef8dc110": "Esta automatización SSH se ejecuta sólo mientras Orca puede comunicarse con el host SSH. Si la reconexión necesita credenciales interactivas o el host no está disponible, la ejecución se registra como omitida.",
           "1f6026358e": "Eliminar automatización",
           "2fb1605beb": "Ejecutar ahora",
-          "221916d93c": "Cree una automatización para comenzar a programar el trabajo de los agentes.",
+          "221916d93c": "Crea una automatización para empezar a programar el trabajo de los agentes.",
           "b09b2384fd": "En pausa",
           "eaa02014f8": "Activado",
           "29baf8f4c2": "Origen",
@@ -20574,7 +20574,7 @@
           "02d351877e": "Proyecto",
           "a4ac8fcc62": "/goal",
           "827b25a81e": "Admite skills, rutas de archivos y comandos integrados como",
-          "6d778190b7": "Ejecute la auditoría de dependencia semanal y resuma los cambios riesgosos.",
+          "6d778190b7": "Ejecuta la auditoría semanal de dependencias y resume los cambios riesgosos.",
           "058c23cb3f": "Prompt",
           "c4b19094c2": "Programación",
           "e46c1aa9ad": "Crear",
@@ -20665,12 +20665,12 @@
           "2a20596d6b": "Automatización guardada.",
           "244727e655": "Automatización actualizada.",
           "moved": "Automatización movida a {{host}}.",
-          "moveOriginalKept": "Se creó en {host}, pero no se pudo eliminar la original. Elimínela en el host anterior.",
-          "moveOriginalUnverified": "Se creó en {host}, pero no se pudo verificar la eliminación de la original. Compruebe el host anterior antes de volver a intentarlo.",
-          "32534e7c9c": "Elija un espacio de trabajo disponible antes de guardar.",
-          "2360ffc956": "Elija un agente habilitado antes de guardar.",
-          "64bdb2304f": "Elija un horario admitido antes de guardar.",
-          "2430fecf53": "Elija una ubicación de ejecución e ingrese un mensaje antes de guardar.",
+          "moveOriginalKept": "Se creó en {host}, pero no se pudo eliminar la original. Elimínala en el host anterior.",
+          "moveOriginalUnverified": "Se creó en {host}, pero no se pudo verificar la eliminación de la original. Comprueba el host anterior antes de volver a intentarlo.",
+          "32534e7c9c": "Elige un espacio de trabajo disponible antes de guardar.",
+          "2360ffc956": "Elige un agente habilitado antes de guardar.",
+          "64bdb2304f": "Elige una programación compatible antes de guardar.",
+          "2430fecf53": "Elige una ubicación de ejecución e introduce un prompt antes de guardar.",
           "376631ef2b": "Reanudar",
           "b457436d6a": "Pausa",
           "cd8397cc32": "Nuevo espacio de trabajo en cada ejecución",
@@ -20733,33 +20733,33 @@
         },
         "automation": {
           "templates": {
-            "37571fcb16": "Busque trabajos atascados, archivos generados obsoletos y validación local fallida.",
+            "37571fcb16": "Busca trabajo atascado, archivos generados obsoletos y validaciones locales fallidas.",
             "8a0228bea3": "Verificación de cola por hora",
-            "3b7281c75f": "Escanee trabajos recientes y mencione los riesgos de corrección, UX y cobertura de pruebas.",
+            "3b7281c75f": "Revisa el trabajo reciente y señala los posibles errores de funcionamiento y los riesgos de UX y de cobertura de pruebas.",
             "6023075b27": "Revisión diaria de cambios",
-            "513401db93": "Prepare un resumen semanal del riesgo de liberación del estado actual del proyecto.",
+            "513401db93": "Prepara un resumen semanal de los riesgos del lanzamiento a partir del estado actual del proyecto.",
             "39ed39280a": "Preparación para el lanzamiento",
-            "a7fbd32ddb": "Verifique las dependencias, las pruebas fallidas y los cambios abiertos riesgosos todos los días de la semana.",
+            "a7fbd32ddb": "Comprueba las dependencias, las pruebas fallidas y los cambios pendientes que supongan un riesgo, de lunes a viernes.",
             "b84757677d": "Auditoría de repositorios entre semana",
             "repoHealth": {
               "category": "Salud del Repositorio",
               "name": "Auditoría de repositorios entre semana",
-              "prompt": "Revisar el estado del repositorio. Verifique las actualizaciones de dependencia, las pruebas fallidas, el estado de pelusa/verificación de tipos y los cambios abiertos riesgosos. Resuma los hallazgos y sugiera la siguiente acción."
+              "prompt": "Revisa el estado del repositorio. Comprueba las actualizaciones de dependencias, las pruebas fallidas, el estado del lint y de la comprobación de tipos y los cambios pendientes que supongan un riesgo. Resume los hallazgos y sugiere la siguiente acción."
             },
             "releasePrep": {
               "category": "Preparación de lanzamiento",
               "name": "Revisión de preparación para el lanzamiento",
-              "prompt": "Prepare un resumen de preparación para el lanzamiento. Busque bloqueadores, cambios riesgosos no fusionados, validación faltante y lagunas en la documentación. Termine con una recomendación concisa de liberación/no liberación."
+              "prompt": "Resume el estado de preparación del proyecto para el lanzamiento. Busca bloqueos, cambios riesgosos sin fusionar, validaciones que falten y lagunas en la documentación. Termina con una recomendación breve sobre si conviene lanzar o no."
             },
             "recurringReview": {
               "category": "Revisión recurrente",
               "name": "Revisión diaria de cambios",
-              "prompt": "Revise los cambios recientes en este espacio de trabajo. Concéntrese en los riesgos de corrección, las regresiones de UX, las pruebas faltantes y las tareas de seguimiento. Mantenga el informe breve y práctico."
+              "prompt": "Revisa los cambios recientes en este espacio de trabajo. Céntrate en los posibles errores de funcionamiento, las regresiones de UX, las pruebas que falten y las tareas de seguimiento. El informe debe ser breve y práctico."
             },
             "maintenance": {
               "category": "Mantenimiento",
               "name": "Control de mantenimiento cada hora",
-              "prompt": "Compruebe si hay trabajos atascados, archivos generados obsoletos, validación fallida y cualquier cosa que necesite atención humana. Informe solo problemas procesables."
+              "prompt": "Comprueba si hay trabajo atascado, archivos generados obsoletos, validaciones fallidas y cualquier cosa que necesite atención humana. Informa solo de problemas sobre los que se pueda actuar."
             }
           },
           "schedule": {
@@ -20817,8 +20817,8 @@
           "c92c9463c6": "Acciones de automatización"
         },
         "AutomationListFilterMenu": {
-          "926e785e4d": "Agentes de búsqueda...",
-          "491043ee45": "Ningún agente coincide con su búsqueda.",
+          "926e785e4d": "Buscar agentes...",
+          "491043ee45": "Ningún agente coincide con tu búsqueda.",
           "agent": "Agente",
           "bot": "Bot",
           "lastRun": "Última ejecución",
@@ -20833,15 +20833,15 @@
           "label": "Host",
           "placeholder": "Seleccionar un host",
           "storedOn": "Almacenada y programada por {authority}.",
-          "unselected": "Elija el host que almacena y programa esta automatización.",
-          "orphan": "Las automatizaciones sin host no pueden alojar otras nuevas. Elija un host en el que crear esta automatización.",
-          "unavailable": "Ese host todavía no puede alojar una nueva automatización. Elija otro host para crear esta.",
-          "projectUnavailable": "Elija un proyecto disponible en este host antes de guardar.",
-          "stale": "{{host}} cambió mientras este formulario estaba abierto. Elíjalo de nuevo antes de guardar.",
-          "projectStale": "{{host}} cambió mientras este formulario estaba abierto. Elija el proyecto de nuevo antes de guardar.",
-          "projectMismatch": "Ese proyecto no está en {host}. Elija un proyecto en ese host, u otro host.",
-          "noProjects": "No hay proyectos configurados en {host}. Agregue uno allí o elija otro host.",
-          "updateRequired": "Actualice el servidor de Orca en {hosts} para almacenar automatizaciones allí.",
+          "unselected": "Elige el host que almacena y programa esta automatización.",
+          "orphan": "No puedes crear automatizaciones en el grupo sin host. Elige un host para crear esta automatización.",
+          "unavailable": "Ese host todavía no puede alojar una nueva automatización. Elige otro host para crear esta.",
+          "projectUnavailable": "Elige un proyecto disponible en este host antes de guardar.",
+          "stale": "{{host}} cambió mientras este formulario estaba abierto. Elígelo de nuevo antes de guardar.",
+          "projectStale": "{{host}} cambió mientras este formulario estaba abierto. Elige el proyecto de nuevo antes de guardar.",
+          "projectMismatch": "Ese proyecto no está en {host}. Elige un proyecto en ese host, u otro host.",
+          "noProjects": "No hay proyectos configurados en {host}. Agrega uno allí o elige otro host.",
+          "updateRequired": "Actualiza el servidor de Orca en {hosts} para almacenar automatizaciones allí.",
           "move": "Al guardar se crea esta automatización en {host} y se eliminan la original y su historial de ejecuciones."
         },
         "emptyState": {
@@ -21092,8 +21092,8 @@
         "AgentCombobox": {
           "19522e25ee": "Administrar agents",
           "986f946354": "Terminal en blanco",
-          "579c768bde": "Ningún agente coincide con su búsqueda.",
-          "48c6a5a9b4": "Agentes de búsqueda...",
+          "579c768bde": "Ningún agente coincide con tu búsqueda.",
+          "48c6a5a9b4": "Buscar agentes...",
           "9c6b59fe58": "Establecer como predeterminado",
           "1b0d6965fa": "Valor predeterminado actual"
         },
