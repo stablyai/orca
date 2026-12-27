@@ -11,7 +11,8 @@ import { nativeChatLiveLineYields } from '../../../../../../shared/native-chat/t
 import {
   NO_LIVE_TURN_ROWS,
   useNativeChatLiveStep,
-  useNativeChatLiveTurnRows
+  useNativeChatLiveTurnRows,
+  withEndedThought
 } from './native-chat-transcript-tail-row'
 import type { NativeChatTranscriptSlotsInput } from './native-chat-transcript-input'
 import { createNativeChatStreamedTranscript } from './native-chat-transcript-streamed-slots'
@@ -188,7 +189,7 @@ export function useNativeChatTranscriptSlots(
   const draws = tailRow === 'activity' && !nativeChatLiveLineYields(line, liveTail)
   const liveReasoningMessages =
     draws && thinking && !stopping && retry === null ? liveTurnMessages : NO_LIVE_TURN_ROWS
-  const liveLine = useMemo(
+  const openLine = useMemo(
     () =>
       !draws
         ? null
@@ -224,10 +225,9 @@ export function useNativeChatTranscriptSlots(
       working
     ]
   )
+  const liveLine = useMemo(() => withEndedThought(openLine, liveTail), [openLine, liveTail])
   const liveReasoningId = liveLine?.reasoning?.message.id ?? null
   const [leavingTurnKeys, setLeavingTurnKeys] = useState(NO_LEAVING_TURNS)
-  // Built from the saved rows, so a live window that only grows a reply rebuilds no structure.
-  const saved = structureRows
   const buildInput = useMemo(
     () => ({
       imageSources,
@@ -288,8 +288,8 @@ export function useNativeChatTranscriptSlots(
   )
   const [streamedTranscript] = useState(createNativeChatStreamedTranscript)
   const { slots, forkPoint, quietTurnKeys, foldedTurnOf } = useMemo(
-    () => streamedTranscript(buildInput, saved, messages),
-    [streamedTranscript, buildInput, saved, messages]
+    () => streamedTranscript(buildInput, structureRows, messages),
+    [streamedTranscript, buildInput, structureRows, messages]
   )
   useNativeChatQuietTurnLeave({
     quietTurnKeys,

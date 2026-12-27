@@ -95,7 +95,8 @@ export function NativeChatToolRun({
   runtimeContext?: RuntimeFileOperationArgs | null
 }): React.JSX.Element | null {
   const t = useTranslate()
-  const spacing = followsProse ? 'mt-2' : undefined
+  // A run that opens on a thought has only that folded thought above its first call.
+  const spacing = followsProse && !asides?.before.has(blocks[0]!) ? 'mt-2' : undefined
   // Key reader overrides by controlling disclosure state so returning restores them without mid-render store writes.
   const runKey =
     disclosureId === undefined

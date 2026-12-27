@@ -4,8 +4,10 @@ import {
   NativeChatSaveFallbackContext,
   useNativeChatHeldReveals
 } from '../../markdown/native-chat-reply-reveals'
+import type { NativeChatTranscriptSlot } from '../../conversation/slots/native-chat-transcript-slots'
 import type { NativeChatTranscriptRowContext } from '../rows/NativeChatTranscriptRow'
 import { useContext, useId } from 'react'
+import { cn } from '@/lib/class-names'
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/components/ui/collapsible'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { translate } from '@/i18n/i18n'
@@ -31,6 +33,7 @@ import {
   NativeChatTextsAppearingContext,
   NativeChatThinkingLabel
 } from '../../conversation/turns/NativeChatLiveClock'
+import { NativeChatToolRunIcon } from '../../tools/lines/NativeChatToolIcon'
 import { useRetryCountdownSeconds } from './use-retry-countdown-seconds'
 
 // Literal keys with literal fallbacks: a dynamic key registers no catalog reference.
@@ -202,11 +205,14 @@ function localizedRetryStatus(
 /** Keep the clock in the turn bar; this tail shows activity or discloses open reasoning. */
 export function NativeChatTurnActivityLine({
   line,
-  context
+  context,
+  above
 }: {
   line: NativeChatLiveLine
   /** The transcript's, so reasoning held while the window was hidden is drawn at once too. */
   context?: Pick<NativeChatTranscriptRowContext, 'heldTextSession' | 'savesAsRepliesGrow'>
+  /** Thinking sits the small gap below its own turn's rows, the full one below a person's message. */
+  above?: NativeChatTranscriptSlot
 }): React.JSX.Element | null {
   const t = useTranslate()
   const textsAppearing = useContext(NativeChatTextsAppearingContext)
@@ -253,6 +259,8 @@ export function NativeChatTurnActivityLine({
     )
   }
   const thinking = resolved.source === 'status' && resolved.key !== 'stopping'
+  const joinsAbove =
+    above?.kind === 'message' && (above.status !== undefined || above.message.role !== 'user')
   const waits = line.waitingFor === null && (thinking || resolved.source === 'activity')
   // Nothing stands below text still appearing, except what stops or holds up the turn. An open
   // thought's own words count too, but they are the line's.
@@ -280,12 +288,20 @@ export function NativeChatTurnActivityLine({
       {/* Keep one live region so label changes announce; overlay its trigger and place reasoning outside it. */}
       <div
         // In a narrow named bot's bar (`/turn`), as small as the clock it stands for.
-        className="group/timeline-row relative flex min-h-6 items-center gap-1.5 text-sm leading-relaxed text-chat-foreground-faint @max-[18em]/turn:min-h-0 @max-[18em]/turn:text-xs"
+        className={cn(
+          'group/timeline-row relative flex min-h-6 items-center gap-1.5 text-sm leading-relaxed text-chat-foreground-faint @max-[18em]/turn:min-h-0 @max-[18em]/turn:text-xs',
+          // Stands where its finished "Thought for" row will.
+          thinking && 'py-0.5',
+          thinking && joinsAbove && '-mt-2'
+        )}
         data-native-chat-turn-activity="true"
         data-state={open ? 'open' : 'closed'}
         aria-live="polite"
         aria-atomic="true"
       >
+        {thinking ? (
+          <NativeChatToolRunIcon iconName="brain" className="text-chat-foreground-faint" />
+        ) : null}
         {retryTooltip ? (
           <Tooltip>
             <TooltipTrigger asChild>

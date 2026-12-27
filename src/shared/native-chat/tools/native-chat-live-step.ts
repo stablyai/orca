@@ -9,17 +9,20 @@ import type {
 import { CODEX_ASYNC_QUESTION_TOOL } from '../input/questions/codex-async-question-input'
 import { deriveNativeChatRowContent } from '../transcript/row-content/native-chat-row-content'
 import { NATIVE_CHAT_STREAMING_ID } from '../transcript/streaming/native-chat-streaming'
-import { describeNativeChatActiveTurnLabel } from '../transcript/turns/native-chat-turn-status'
-import { isTimedWaitActivity } from '../transcript/turns/native-chat-turn-activity'
+import type { AgentSessionTurnActivity } from '../../agent-session/agent-session-wire'
+import {
+  describeNativeChatActiveTurnLabel,
+  NATIVE_CHAT_COMPACTING_ACTIVITY
+} from '../transcript/turns/native-chat-turn-status'
 import { openStatelessCalls, pairToolBlocks } from './native-chat-tool-pairs'
 
 /** `reply`: words that may still grow are the newest thing. `running`: a call is. `quiet`: neither,
  *  since the step `id` ended (absent before the turn's first output); `startedAt` is the host's time
- *  for that, when it sent one. */
+ *  for that, when it sent one. `endedThought` is the newest thing, so the live line still stands for it. */
 export type NativeChatLiveTail =
   | { kind: 'reply' }
   | { kind: 'running'; id: string; call: NativeChatToolCallBlock }
-  | { kind: 'quiet'; id?: string; startedAt?: number }
+  | { kind: 'quiet'; id?: string; startedAt?: number; endedThought?: NativeChatMessage }
 
 /** A transcript holds only whole messages; a journal's reply grows until its agent ends it. */
 function replyMayGrow(row: NativeChatMessage): boolean {
@@ -34,7 +37,7 @@ export function nativeChatLiveTail(
   inLiveTurn: (index: number) => boolean
 ): NativeChatLiveTail {
   let lastStep: { id: string; startedAt?: number } | undefined
-  let firstThought: NativeChatMessage | undefined
+  let thought: NativeChatMessage | undefined
   let newest = true
   // Only a call with no state of its own runs until its result arrives, here or in a later row.
   const unresolved: NativeChatBlock[] = []
@@ -66,8 +69,10 @@ export function nativeChatLiveTail(
       break
     }
     if (row.role === 'reasoning') {
+      // An earlier thought ran until this one began.
+      lastStep ??= thought && { id: thought.id, startedAt: thought.timestamp ?? undefined }
+      thought ??= newest ? row : undefined
       newest = false
-      firstThought = row
       continue
     }
     const { runningCall, hasStatelessCall, tools, hasText, hasImages } = deriveNativeChatRowContent(
@@ -109,11 +114,32 @@ export function nativeChatLiveTail(
   if (open) {
     return { kind: 'running', id: open.callId ?? lastStep!.id, call: open }
   }
-  lastStep ??= firstThought && {
-    id: firstThought.id,
-    startedAt: firstThought.timestamp ?? undefined
+  lastStep ??= thought && { id: thought.id, startedAt: thought.timestamp ?? undefined }
+  return {
+    kind: 'quiet',
+    ...lastStep,
+    ...(thought?.state === 'completed' && { endedThought: thought })
   }
-  return { kind: 'quiet', ...lastStep }
+}
+
+/** Codex's own pause, as its host words it. */
+function isWaitActivity(text: string): boolean {
+  return /^Waiting( for \d|$)/.test(text)
+}
+
+/** Codex leaves an item's words up after it ends, and each item draws a row of its own: only what
+ *  holds up the turn, or the headline of a thought still open, says anything more. */
+export function codexActivityStands(
+  activity: AgentSessionTurnActivity,
+  thinking: boolean
+): boolean {
+  const { retry, text } = activity
+  return (
+    retry !== undefined ||
+    text === NATIVE_CHAT_COMPACTING_ACTIVITY ||
+    isWaitActivity(text) ||
+    (thinking && text !== 'Thinking through the request')
+  )
 }
 
 /** Nothing is drawn below a running call or a growing reply, except what stops or holds up the turn.
@@ -127,7 +153,7 @@ export function nativeChatLiveLineYields(
   }
   const label = describeNativeChatActiveTurnLabel(line)
   if (label.source === 'activity') {
-    return tail.kind === 'running' || !isTimedWaitActivity(label.text)
+    return tail.kind === 'running' || !isWaitActivity(label.text)
   }
   return label.source === 'status' && label.key !== 'stopping'
 }

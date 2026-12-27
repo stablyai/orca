@@ -1,16 +1,15 @@
 import { useMemo } from 'react'
 import {
   runningStructuredAgentSessionTurnId,
-  structuredAgentSessionHostSaysWorking
+  structuredAgentSessionHostSaysWorking,
+  isStructuredAgentSessionThinking
 } from '../../../../../../shared/agent-session/view/structured-agent-session-live-turn'
 import { structuredAgentSessionQueueSendsNext } from '../../../../../../shared/agent-session/view/structured-agent-session-queue-sends-next'
 import { isStructuredAgentSessionMainAgentWorking } from '../../../../../../shared/agent-session/view/structured-agent-session-main-agent-working'
 import type { StructuredAgentSessionState } from '../../../../../../shared/agent-session/view/live-read/structured-agent-session-reducer'
 import type { StructuredAgentSubagentRoster } from '../../../../../../shared/agent-session/view/structured-agent-session-subagent-roster'
-import {
-  isItemStartActivity,
-  selectStructuredAgentTurnActivity
-} from '../../../../../../shared/native-chat/transcript/turns/native-chat-turn-activity'
+import { codexActivityStands } from '../../../../../../shared/native-chat/tools/native-chat-live-step'
+import { selectStructuredAgentTurnActivity } from '../../../../../../shared/native-chat/transcript/turns/native-chat-turn-activity'
 import {
   offersQueuedCommandStop,
   structuredSessionBackgroundTasksView
@@ -59,9 +58,12 @@ export function useStructuredAgentSessionTransportState(
   )
   const retryHostClock =
     enabled && state.activity?.retry?.retryAt !== undefined ? state.hostClock : null
-  // Each item draws its own row here, so words for its mere kind would only hide the clock.
-  const activity =
-    enabled && !isItemStartActivity(agent, state.activity?.text) ? state.activity : null
+  const said = enabled ? state.activity : null
+  const stands =
+    agent !== 'codex' ||
+    !said ||
+    codexActivityStands(said, isStructuredAgentSessionThinking({ items: rows, latestTurn }))
+  const activity = stands ? said : null
   const turnActivity = useMemo(
     () => selectStructuredAgentTurnActivity(rows, turnId, activity, retryHostClock),
     [activity, retryHostClock, rows, turnId]

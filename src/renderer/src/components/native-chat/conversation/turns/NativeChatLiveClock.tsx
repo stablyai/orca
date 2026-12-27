@@ -62,29 +62,26 @@ export function NativeChatLiveStepScope(props: { step: NativeChatLiveStep; child
   )
 }
 
-/** How long the running call has run. Only this leaf re-renders each second; it is blank until one has passed. */
-export function NativeChatLiveClock(): React.JSX.Element | null {
+/** How long the running call has run. */
+export function NativeChatLiveClock(): React.JSX.Element {
   const t = useTranslate()
   const { startedAt } = useContext(NativeChatLiveStepContext)
-  const seconds = useNativeChatElapsedSeconds(startedAt, startedAt !== null)
-  return seconds < 1 ? null : (
+  const seconds = useNativeChatElapsedSeconds(startedAt, true)
+  return (
     <span aria-hidden className="-ms-0.5 shrink-0 text-sm tabular-nums text-chat-foreground-faint">
       {formatNativeChatDuration(seconds, t)}
     </span>
   )
 }
 
-/** "Thinking", then "Thinking for 1s": counts from when the turn went quiet, where that is known. */
+/** Counts from when the turn went quiet or, where that is unknown, from first sight, as the turn's own clock does. */
 export function NativeChatThinkingLabel(): React.JSX.Element {
   const t = useTranslate()
   const { startedAt } = useContext(NativeChatLiveStepContext)
-  const seconds = useNativeChatElapsedSeconds(startedAt, startedAt !== null)
-  const words =
-    seconds < 1
-      ? t('components.native-chat.status.thinking', 'Thinking')
-      : t('components.native-chat.status.thinkingFor', 'Thinking for {{duration}}', {
-          duration: formatNativeChatDuration(seconds, t)
-        })
+  const seconds = useNativeChatElapsedSeconds(startedAt, true)
+  const words = t('components.native-chat.status.thinkingFor', 'Thinking for {{duration}}', {
+    duration: formatNativeChatDuration(seconds, t)
+  })
   return (
     <span aria-hidden>
       {words}

@@ -12,11 +12,13 @@ import {
   type NativeChatLiveTail
 } from '../../../../../../shared/native-chat/tools/native-chat-live-step'
 import { isNativeChatRowInLiveWorkingTurn } from '../../../../../../shared/native-chat/transcript/turns/native-chat-live-turn-membership'
+import { deriveNativeChatRowContent } from '../../../../../../shared/native-chat/transcript/row-content/native-chat-row-content'
 import type { NativeChatLiveSession } from '../../session/terminal/read/native-chat-live-session-contract'
 import type { NativeChatLiveStep } from '../turns/NativeChatLiveClock'
 import {
   nativeChatLiveTurnAnswered,
-  nativeChatUnansweredPrompt
+  nativeChatUnansweredPrompt,
+  type NativeChatLiveLine
 } from '../../../../../../shared/native-chat/transcript/row-content/native-chat-live-line'
 import { structuredAgentLabel } from '@/lib/agent-session/launch/structured-agent-session-launch-label'
 import type { NativeChatDeliveryNotice } from '../../messages/rows/NativeChatMessageRow'
@@ -184,6 +186,19 @@ export function useNativeChatLiveTurnRows(
       liveTail: working ? nativeChatLiveTail(structureRows, inLiveTurn) : NOT_WORKING
     }
   }, [structureRows, turnKeys, liveTurnKey, working, unresolvedRowIds])
+}
+
+/** One line stands for a thought until the next step, so "Thought for" never sits above "Thinking for". */
+export function withEndedThought(
+  line: NativeChatLiveLine | null,
+  tail: NativeChatLiveTail
+): NativeChatLiveLine | null {
+  const thought = tail.kind === 'quiet' ? tail.endedThought : undefined
+  if (!line || !thought || line.stopping || line.retry || line.activityText) {
+    return line
+  }
+  const { markdown } = deriveNativeChatRowContent(thought.blocks)
+  return { ...line, reasoning: markdown.trim() ? { message: thought, markdown } : null }
 }
 
 type SeenStep = { key: string; startedAt: number | null; current: boolean }

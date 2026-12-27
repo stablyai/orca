@@ -383,7 +383,11 @@ export function NativeChatMessageList({
                       newRowsMarker={newRows.marker}
                     />
                     {barLine ? null : liveLine ? (
-                      <NativeChatTurnActivityLine line={liveLine} context={rowContext} />
+                      <NativeChatTurnActivityLine
+                        line={liveLine}
+                        context={rowContext}
+                        above={slots.at(-1)}
+                      />
                     ) : tail.tailRow === 'awaiting-input' ? (
                       <NativeChatAwaitingInputRow subject={null} pending />
                     ) : subagentId === null ? (
