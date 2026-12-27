@@ -1,7 +1,7 @@
 import { stat } from 'node:fs/promises'
 import { isAbsolute } from 'node:path'
 import { awaitWindowsHostGitEnvironmentReady } from '../../command-runner/host-routing/windows-host-git-environment'
-import { withoutWin32Namespace } from '../../../runtime/repositories/win32-namespaced-project-path'
+import { withoutWin32Namespace } from '../../../filesystem/win32-namespaced-project-path'
 import { isRepoRootOrTrackedFolder, normalizeGitRepoRootForInputPath } from './repo-detection'
 import {
   gitRepoOutput,

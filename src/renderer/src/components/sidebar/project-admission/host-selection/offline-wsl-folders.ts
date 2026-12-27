@@ -2,10 +2,10 @@ import { useAppStore } from '@/store/index'
 import {
   getRepoExecutionHostId,
   LOCAL_EXECUTION_HOST_ID
-} from '../../../../../../shared/execution-host/execution-host'
-import { normalizeRuntimePathForComparison } from '../../../../../../shared/file-access/cross-platform-path'
-import { wslHostMovableDistroOfPath } from '../../../../../../shared/file-access/wsl-paths'
-import { wslMappedDrivePathToShare } from '../../../../../../shared/wsl-move/wsl-mapped-drive-share-path'
+} from '#shared/execution-host/execution-host'
+import { normalizeRuntimePathForComparison } from '#shared/file-access/cross-platform-path'
+import { wslHostMovableDistroOfPath } from '#shared/file-access/wsl-paths'
+import { wslMappedDrivePathToShare } from '#shared/wsl-move/wsl-mapped-drive-share-path'
 import {
   readWslMappedDriveShare,
   wslMappedDriveLetterOf

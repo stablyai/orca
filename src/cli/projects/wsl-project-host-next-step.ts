@@ -1,5 +1,5 @@
-import { listEnvironments } from '../../shared/remote-runtime/host-store/runtime-environment-store'
-import { readWslProjectNeedsHostRefusal } from '../../shared/remote-runtime/wsl-hosts/wsl-project-needs-host-refusal'
+import { listEnvironments } from '#shared/remote-runtime/host-store/runtime-environment-store'
+import { readWslProjectNeedsHostRefusal } from '#shared/remote-runtime/wsl-hosts/wsl-project-needs-host-refusal'
 import { quoteCliCommandArgument } from '../arguments/shell-command-quote'
 import type { RuntimeClient } from '../runtime/client'
 import { RuntimeClientError } from '../runtime/connection/types'

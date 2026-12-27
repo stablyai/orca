@@ -16,7 +16,7 @@ import { describeWslUncAccessDenied } from '../../wsl/filesystem/wsl-unc-access-
 import { createLocalProjectRecord } from '../../workspaces/catalog/local-project-record'
 import { hasGitMarker } from '../../runtime/files/server-browse/browse-git-repo-marker'
 import { reopenProjectAsFolder } from '../../workspaces/catalog/reopen-project-as-folder'
-import { errorMessage } from '../../../shared/errors/error-message'
+import { errorMessage } from '#shared/errors/error-message'
 import {
   admitProjectFolder,
   type ProjectFolderAdmission

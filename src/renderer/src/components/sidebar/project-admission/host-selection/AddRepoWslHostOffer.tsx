@@ -15,7 +15,7 @@ import {
   type WslHostOffer
 } from '@/runtime/hosts/wsl/wsl-host-offer-actions'
 import { moveWslHostOfferProject } from '../../../wsl-move/wsl-host-offer-move'
-import type { GlobalSettings } from '../../../../../../shared/settings/global-settings-types'
+import type { GlobalSettings } from '#shared/settings/global-settings-types'
 import { runWithFinally } from '@/lib/run-with-finally'
 import { isWslHostsSettingOn } from '../../../../../../shared/remote-runtime/wsl-hosts/wsl-hosts-setting'
 
