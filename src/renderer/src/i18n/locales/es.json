@@ -2734,7 +2734,7 @@
       },
       "runtimeAuth": {
         "insecureOrigin": "Orca se negó a emparejar desde esta página: usa http sin cifrar en otro equipo, así que cualquiera en la ruta de red podría reemplazarla y quedarse con el código de emparejamiento. Abre el cliente web por https, en localhost en este equipo o a través de un túnel SSH. Para permitirlo de todos modos, el operador del servidor puede reiniciar Orca con ORCA_ALLOW_INSECURE_WEB_PAIRING=1.",
-        "deviceDowngraded": "Este servidor Orca ya no admite la clave de inicio de sesión de este navegador (puede que se haya degradado). Actualiza el servidor o vuelve a emparejar este navegador.",
+        "deviceDowngraded": "Este servidor Orca ya no admite la clave de inicio de sesión de este navegador (puede que el servidor haya vuelto a una versión anterior). Actualiza el servidor o vuelve a emparejar este navegador.",
         "unauthorized": "No autorizado. Vuelve a emparejar este cliente web.",
         "unauthorizedLinkUsedOrExpired": "No autorizado. Es posible que este enlace de emparejamiento haya caducado o ya se haya usado. Crea un nuevo enlace de emparejamiento en Orca y ábrelo."
       },
@@ -20357,7 +20357,7 @@
             "e5d31de1a9": "Tamaño de la ventana gráfica",
             "cf7cdc67ef": "Nuevo perfil…",
             "7b838540c7": "Menú del navegador",
-            "a7a86702b3": "Creado y cambiado al perfil {{value0}}",
+            "a7a86702b3": "Se creó el perfil {{value0}} y se cambió a él",
             "4d2f9f13a7": "No se pudo crear el perfil.",
             "3ccd29d771": "Cambiado al perfil {{value0}}",
             "569bce8eb1": "Crear",
@@ -20390,7 +20390,7 @@
             "address": {
               "bar": {
                 "suggestions": {
-                  "87fcdd0da9": "{{value0}} Buscar"
+                  "87fcdd0da9": "Buscar con {{value0}}"
                 },
                 "placeholder": "Busca o introduce una URL"
               }
@@ -21506,18 +21506,18 @@
         "markup": {
           "cancel": "Cancelar",
           "clear": "Borrar todo",
-          "copiedToast": "Marcado copiado: pégalo en tu agente ({{value0}})",
-          "copy": "Copiar marcado",
+          "copiedToast": "Captura anotada copiada: pégala en tu agente ({{value0}})",
+          "copy": "Copiar captura",
           "drawButton": "Dibujar en la captura",
-          "drawHint": "Dibuja en la página y copia el markup para pegarlo en tu agente.",
+          "drawHint": "Dibuja en la página y copia la captura anotada para pegarla en tu agente.",
           "drawHintBadge": "Nuevo",
           "drawHintDismiss": "Entendido",
           "drawHintTry": "Probar",
-          "errorAttach": "No se pudo adjuntar la captura de pantalla con marcado.",
+          "errorAttach": "No se pudo adjuntar la captura de pantalla anotada.",
           "errorCapture": "No se pudo capturar la página para dibujar.",
-          "errorUnavailable": "El marcado de captura de pantalla no está disponible en esta página.",
+          "errorUnavailable": "En esta página no se puede dibujar sobre la captura de pantalla.",
           "fontSize": "Tamaño de letra",
-          "hint": "Dibuja en la página y luego copia el marcado para pegarlo en tu agente.",
+          "hint": "Dibuja en la página y luego copia la captura anotada para pegarla en tu agente.",
           "redo": "Rehacer",
           "style": "Color y grosor",
           "textInput": "Texto de anotación",
@@ -26900,7 +26900,7 @@
       "clear": "Borrar historial",
       "clearAllTime": "Todo el tiempo",
       "clearLastHour": "Última hora",
-      "clearRange": "Borrar historial desde",
+      "clearRange": "Borrar historial de",
       "clearToday": "Hoy",
       "cleared": "Historial de navegación borrado",
       "close": "Cerrar",
@@ -26944,7 +26944,7 @@
         "notAuthorized": "No autorizado",
         "profileNotFound": "No se encontró el perfil de sesión.",
         "invalidBrowserProfile": "Nombre de perfil del navegador no válido.",
-        "browserNotFound": "No se encontró ningún navegador en este sistema.",
+        "browserNotFound": "No se encontró el navegador en este sistema.",
         "browserProfileDatabaseMissing": "No se encontró ninguna base de datos de cookies para el perfil «{{profile}}».",
         "fileUnreadable": "No se pudo leer el archivo seleccionado.",
         "fileInvalidJson": "El archivo no contiene JSON válido.",
@@ -27072,7 +27072,7 @@
       "grabTooltipNoKey": "Capturar: copia el contexto de un elemento",
       "drawTooltipNoKey": "Dibujar: marca una captura de pantalla",
       "moveAnywhereTooltip": "Arrastra o usa las teclas de flecha para mover · doble clic para restablecer · mantén {{key}} para ver lo de debajo",
-      "copyMarkup": "Copiar marcado",
+      "copyMarkup": "Copiar captura",
       "pickFirst": "Selecciona un elemento primero",
       "moreDrawTools": "Más herramientas de dibujo",
       "showNotes": "Mostrar notas",
