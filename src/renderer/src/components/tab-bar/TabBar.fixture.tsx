@@ -21,6 +21,7 @@ function TabWidthFixture({
   count,
   titles = TITLES,
   agentTabs = true,
+  colors,
   browserTabs,
   clientHostedBrowserRows,
   editorFiles,
@@ -30,6 +31,7 @@ function TabWidthFixture({
   count: number
   titles?: string[]
   agentTabs?: boolean
+  colors?: string[]
 } & Pick<
   TabBarProps,
   'browserTabs' | 'clientHostedBrowserRows' | 'editorFiles' | 'tabBarOrder' | 'hoveredTabInsertion'
@@ -41,7 +43,7 @@ function TabWidthFixture({
     ptyId: null,
     title: titles[index % titles.length],
     customTitle: null,
-    color: null,
+    color: colors?.[index] ?? null,
     sortOrder: index,
     createdAt: 0,
     launchAgent: agentTabs ? 'codex' : undefined
@@ -345,6 +347,75 @@ export const dragInsertion = defineFixture({
         visibleTabId: 'tab-1',
         side: 'right'
       }}
+    />
+  )
+})
+
+/** Tabs collapsed by double-clicking their icons, the first two pinned; the last stays full width. */
+export const collapsed = defineFixture({
+  width: 700,
+  store: {
+    unreadTerminalTabs: { 'tab-1': true },
+    browserPagesByWorkspace: {},
+    unifiedTabsByWorktree: {
+      [WORKSPACE_ID]: (
+        [
+          ['tab-1', 'terminal'],
+          ['file-0', 'editor']
+        ] as const
+      ).map(([id, contentType], index) => ({
+        id,
+        entityId: id,
+        groupId: 'tab-width-group',
+        worktreeId: WORKSPACE_ID,
+        contentType,
+        label: id,
+        customLabel: null,
+        color: null,
+        sortOrder: index,
+        createdAt: 0,
+        isPinned: true
+      }))
+    }
+  },
+  interact: async (frame) => {
+    for (const id of ['tab-0', 'tab-1', 'browser-0', 'file-0']) {
+      frame
+        .querySelector(`[data-tab-id="${id}"] [data-tab-icon].contents > *`)
+        ?.dispatchEvent(new MouseEvent('dblclick', { bubbles: true }))
+      await new Promise(requestAnimationFrame)
+    }
+  },
+  render: () => (
+    <TabWidthFixture
+      count={3}
+      colors={['#3b82f6', '#22c55e']}
+      tabBarOrder={['tab-0', 'tab-1', 'browser-0', 'file-0', 'tab-2']}
+      browserTabs={[
+        {
+          id: 'browser-0',
+          worktreeId: WORKSPACE_ID,
+          url: 'https://example.com',
+          title: 'Example',
+          loading: false,
+          faviconUrl: null,
+          canGoBack: false,
+          canGoForward: false,
+          loadError: null,
+          createdAt: 0
+        }
+      ]}
+      editorFiles={[
+        {
+          id: 'file-0',
+          worktreeId: WORKSPACE_ID,
+          filePath: '/tmp/notes.md',
+          relativePath: 'notes.md',
+          language: 'markdown',
+          isDirty: true,
+          mode: 'edit'
+        }
+      ]}
     />
   )
 })

@@ -59,10 +59,13 @@ export function EditorFileTabIcon({
 /** Shared leading icon renderer for resting tabs and their drag preview so both never diverge. */
 export function TabLeadingIcon({
   spec,
-  isActive
+  isActive,
+  collapsed = false
 }: {
   spec: TabLeadingIconSpec
   isActive: boolean
+  /** Draws a terminal's status as a corner badge instead of beside its icon. */
+  collapsed?: boolean
 }): React.JSX.Element {
   if (spec.kind === 'terminal') {
     return (
@@ -74,6 +77,7 @@ export function TabLeadingIcon({
         isActive={isActive}
         progress={spec.progress}
         identity={spec.identity}
+        collapsed={collapsed}
       />
     )
   }

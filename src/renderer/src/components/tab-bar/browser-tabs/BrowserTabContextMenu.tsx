@@ -7,6 +7,7 @@ import {
 import type { BrowserWorkspace } from '../../../../../shared/browser/workspaces/browser-workspace-types'
 import { useTranslate } from '@/i18n/use-translate'
 import { useAppStoreFields } from '@/store/use-app-store-keys'
+import { CollapseTabMenuItem } from '../pane-actions/CollapseTabMenuItem'
 import { CopyTabIdMenuItem } from '../pane-actions/CopyTabIdMenuItem'
 import { resolveBrowserTabReferencePageId } from '../pane-actions/tab-reference'
 import { TabWorkspaceLayoutMenuSection } from '../pane-actions/TabWorkspaceLayoutMenuSection'
@@ -85,6 +86,7 @@ export function BrowserTabContextMenu({
           ? t('auto.components.tab.bar.BrowserTab.c5aaee8c39', 'Unpin')
           : t('auto.components.tab.bar.BrowserTab.911542656f', 'Pin')}
       </ContextMenuItem>
+      <CollapseTabMenuItem unifiedTabId={unifiedTabId} />
       {showAudioControl ? (
         <ContextMenuItem onSelect={onToggleAudioMuted}>
           {audioMuted ? <Volume2 className="size-3.5" /> : <VolumeX className="size-3.5" />}

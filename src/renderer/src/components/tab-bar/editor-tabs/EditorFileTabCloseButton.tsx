@@ -66,3 +66,21 @@ export function EditorFileTabStatusSlot({
     </div>
   )
 }
+
+/** A collapsed tab has no status slot, so unsaved edits or a missing file show on its icon. */
+export function CollapsedFileBadge({
+  isDirty,
+  isMissing
+}: {
+  isDirty: boolean
+  isMissing: boolean
+}): React.JSX.Element | null {
+  if (!isDirty && !isMissing) {
+    return null
+  }
+  return (
+    <span
+      className={`size-1.5 rounded-full ${isMissing ? 'bg-destructive' : 'bg-foreground/60'}`}
+    />
+  )
+}

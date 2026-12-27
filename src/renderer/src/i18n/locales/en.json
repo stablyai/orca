@@ -25803,6 +25803,10 @@
         "EditorFileTabContextMenu": {
           "closeOthers": "Close Others"
         },
+        "CollapseTabMenuItem": {
+          "expand": "Expand Tab",
+          "collapse": "Collapse to Icon"
+        },
         "CopyTabIdMenuItem": {
           "copied": "Tab ID copied",
           "failed": "Could not copy tab ID",

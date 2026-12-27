@@ -21,6 +21,8 @@ type TerminalTabLeadingIconProps = {
   progress?: number
   /** Shown in place of the agent's icon: a bot's tabs show the bot's picture. */
   identity?: React.ReactNode
+  /** The tab shows only this icon, so its status becomes a corner badge. */
+  collapsed?: boolean
 }
 
 type TerminalTabAgentIdentityIconProps = {
@@ -52,7 +54,8 @@ export function TerminalTabLeadingIcon({
   showUnreadActivity,
   isActive,
   progress,
-  identity
+  identity,
+  collapsed = false
 }: TerminalTabLeadingIconProps): React.JSX.Element {
   const t = useTranslate()
   const identityIcon = identity ? (
@@ -62,6 +65,20 @@ export function TerminalTabLeadingIcon({
   ) : agent ? (
     <TerminalTabAgentIdentityIcon agent={agent} isActive={isActive} />
   ) : null
+  const shellIcon = (
+    <span
+      className={cn('mr-1 inline-flex shrink-0', !isActive && 'opacity-70')}
+      data-shell-icon={shell ?? 'generic'}
+      aria-hidden
+    >
+      <ShellIcon shell={shell} size={12} />
+    </span>
+  )
+  const statusClassName = collapsed
+    ? 'inline-flex shrink-0 items-center [&>:first-child]:absolute [&>:first-child]:-top-1 [&>:first-child]:-right-1.5 [&>:first-child]:z-10 [&>:last-child]:mr-0'
+    : 'mr-1 inline-flex shrink-0 items-center gap-1'
+  // A collapsed shell tab keeps its icon under the badge; full width, the title identifies it.
+  const statusIdentity = identityIcon ?? (collapsed ? shellIcon : null)
   if (showUnreadActivity) {
     return (
       <span
@@ -71,10 +88,12 @@ export function TerminalTabLeadingIcon({
           'auto.components.tab.bar.TerminalTabLeadingIcon.7ab2964bea',
           'Unread agent completion'
         )}
-        className="mr-1 inline-flex shrink-0 items-center gap-1"
+        className={statusClassName}
       >
-        <FilledBellIcon className="size-3 text-amber-500 drop-shadow-sm" />
-        {identityIcon}
+        <FilledBellIcon
+          className={cn('text-unread-bell drop-shadow-sm', collapsed ? 'size-2.5' : 'size-3')}
+        />
+        {statusIdentity}
       </span>
     )
   }
@@ -87,12 +106,17 @@ export function TerminalTabLeadingIcon({
         data-testid="tab-agent-activity-indicator"
         data-tab-activity-mark=""
         data-agent-activity-status={activityStatus}
-        className="mr-1 inline-flex shrink-0 items-center gap-1"
+        className={statusClassName}
       >
         {/* Why: the state glyph is self-describing and the tab title already has a tooltip; hover here stays quiet. */}
-        <AgentStateDot state={dotState} size="md" title={null} progress={progress} />
+        <AgentStateDot
+          state={dotState}
+          size={collapsed ? 'sm' : 'md'}
+          title={null}
+          progress={progress}
+        />
         {/* Keep agent identity beside activity so parallel tabs remain distinguishable. */}
-        {identityIcon}
+        {statusIdentity}
       </span>
     )
   }
@@ -107,13 +131,5 @@ export function TerminalTabLeadingIcon({
     )
   }
 
-  return (
-    <span
-      className={`mr-1 inline-flex shrink-0 ${isActive ? '' : 'opacity-70'}`}
-      data-shell-icon={shell ?? 'generic'}
-      aria-hidden
-    >
-      <ShellIcon shell={shell} size={12} />
-    </span>
-  )
+  return shellIcon
 }

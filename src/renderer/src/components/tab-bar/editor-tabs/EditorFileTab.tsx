@@ -27,7 +27,9 @@ import { LazyEditorFileTabContextMenu } from './editor-file-tab-context-menu-laz
 import { useTranslate } from '@/i18n/use-translate'
 import { TAB_LABEL_WIDTH_CLASSES } from '../strip/tab-width-rules'
 import { useTabStripSlotProps } from '../strip/use-tab-strip-slot-props'
-import { EditorFileTabStatusSlot } from './EditorFileTabCloseButton'
+import { CollapsedFileBadge, EditorFileTabStatusSlot } from './EditorFileTabCloseButton'
+import { TabIconArea } from '../strip/TabIconArea'
+import { useTabCollapse } from '../strip/collapsed-tabs'
 import { useTabStripActivation } from '../strip/tab-strip-activation'
 import { useTabContextMenuOpening } from '../strip/tab-context-menu-opening'
 import { editorTabDocumentFolderAccess } from '@/lib/files/access/local-file-access'
@@ -205,7 +207,8 @@ export default function EditorFileTab({
     disabled: isRenaming
   })
   const handleMenuOpenChange = useTabContextMenuOpening(setMenuOpen, retirePendingActivation)
-  const slotProps = useTabStripSlotProps(file.tabId ?? file.id, isActive)
+  const { collapsed, toggleOnDoubleClick } = useTabCollapse(dragData.unifiedTabId, !isRenaming)
+  const slotProps = useTabStripSlotProps(file.tabId ?? file.id, isActive, collapsed)
 
   const tabRoot = (
     <div
@@ -225,9 +228,12 @@ export default function EditorFileTab({
           dragListeners?.onPointerDown as ((event: React.PointerEvent<Element>) => void) | undefined
         )
       }}
-      onDoubleClick={() => {
-        if (isPreviewTab && onMakePermanent) {
-          onMakePermanent()
+      onDoubleClick={(e) => {
+        // An expanded preview tab keeps its double-click: it makes the tab permanent.
+        if (isPreviewTab && !collapsed) {
+          onMakePermanent?.()
+        } else {
+          toggleOnDoubleClick(e)
         }
       }}
       onMouseDown={(e) => {
@@ -246,8 +252,14 @@ export default function EditorFileTab({
         }
       }}
     >
-      <TabLeadingIcon spec={leadingIcon} isActive={isActive} />
-      <span className="mr-1 flex min-w-0 flex-1 items-baseline gap-1">
+      <TabIconArea
+        collapsed={collapsed}
+        isPinned={isPinned}
+        badge={<CollapsedFileBadge isDirty={file.isDirty} isMissing={isMissingFileMutation} />}
+      >
+        <TabLeadingIcon spec={leadingIcon} isActive={isActive} />
+      </TabIconArea>
+      <span className={collapsed ? 'sr-only' : 'mr-1 flex min-w-0 flex-1 items-baseline gap-1'}>
         {isRenaming ? (
           <TabRenameInput
             ref={setRenameInputElement}
@@ -315,12 +327,14 @@ export default function EditorFileTab({
           </span>
         )}
       </span>
-      <EditorFileTabStatusSlot
-        isDirty={file.isDirty}
-        isPinned={isPinned}
-        showsSelectionChrome={isActive}
-        onClose={onClose}
-      />
+      {!collapsed && (
+        <EditorFileTabStatusSlot
+          isDirty={file.isDirty}
+          isPinned={isPinned}
+          showsSelectionChrome={isActive}
+          onClose={onClose}
+        />
+      )}
     </div>
   )
 

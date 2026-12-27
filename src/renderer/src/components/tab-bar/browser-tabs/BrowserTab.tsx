@@ -21,6 +21,8 @@ import '@/i18n/i18n'
 import { useTranslate } from '@/i18n/use-translate'
 import { TAB_LABEL_WIDTH_CLASSES } from '../strip/tab-width-rules'
 import { useTabStripSlotProps } from '../strip/use-tab-strip-slot-props'
+import { TabIconArea } from '../strip/TabIconArea'
+import { useTabCollapse } from '../strip/collapsed-tabs'
 import { useTabStripActivation } from '../strip/tab-strip-activation'
 import { useTabContextMenuOpening } from '../strip/tab-context-menu-opening'
 import { BrowserFavicon } from '@/components/browser-pane/describe-page/browser-favicon'
@@ -132,7 +134,8 @@ export default function BrowserTab({
     onKeyDown: onTabKeyDown
   } = useTabStripActivation({ onActivate })
   const handleMenuOpenChange = useTabContextMenuOpening(setMenuOpen, retirePendingActivation)
-  const slotProps = useTabStripSlotProps(tab.id, isActive)
+  const { collapsed, toggleOnDoubleClick } = useTabCollapse(dragData.unifiedTabId)
+  const slotProps = useTabStripSlotProps(tab.id, isActive, collapsed)
 
   const tabRoot = (
     <div
@@ -144,6 +147,7 @@ export default function BrowserTab({
       {...attributes}
       {...listeners}
       className={`w-full group relative flex items-center h-pill px-2 text-xs cursor-pointer select-none ${getDropIndicatorClasses(dropIndicator ?? null)} ${getTabRootStateClasses(isActive, { agentDriving })}`}
+      onDoubleClick={toggleOnDoubleClick}
       onKeyDown={onTabKeyDown}
       onPointerDown={(e) => {
         onTabPointerDown(
@@ -169,11 +173,25 @@ export default function BrowserTab({
       }}
     >
       {/* Keep browser identity distinct on inactive tabs too; muted icons look disabled. */}
-      <TabLeadingIcon spec={leadingIcon} isActive={isActive} />
+      <TabIconArea
+        collapsed={collapsed}
+        isPinned={isPinned}
+        badge={hasPendingPrompt ? <span className="size-1.5 rounded-full bg-unread" /> : null}
+      >
+        <TabLeadingIcon spec={leadingIcon} isActive={isActive} />
+      </TabIconArea>
       {/* Let the full title size the tab. Only its visible text gives way to the speaker. */}
-      <span className="relative mr-1 flex min-w-0 flex-1 items-center">
+      <span
+        className={
+          collapsed ? 'flex items-center' : 'relative mr-1 flex min-w-0 flex-1 items-center'
+        }
+      >
         <span
-          className={`${TAB_LABEL_WIDTH_CLASSES} ${showAudioControl ? 'max-w-[calc(100%-1rem)]' : ''}`}
+          className={
+            collapsed
+              ? 'sr-only'
+              : `${TAB_LABEL_WIDTH_CLASSES} ${showAudioControl ? 'max-w-[calc(100%-1rem)]' : ''}`
+          }
         >
           {tabLabel}
         </span>
@@ -181,7 +199,8 @@ export default function BrowserTab({
           <button
             type="button"
             aria-label={toggleAudioMutedLabel}
-            className="absolute right-0 flex size-4 items-center justify-center rounded-sm text-muted-foreground hover:text-foreground hover:bg-muted"
+            className={`${collapsed ? 'ml-1' : 'absolute right-0'} flex size-4 items-center justify-center rounded-sm text-muted-foreground hover:text-foreground hover:bg-muted`}
+            onDoubleClick={(e) => e.stopPropagation()}
             onPointerDown={(e) => e.stopPropagation()}
             onClick={(e) => {
               e.stopPropagation()
@@ -197,27 +216,29 @@ export default function BrowserTab({
           data-browser-tab-prompt-badge=""
           role="img"
           aria-label={pendingPromptLabel}
-          className="mr-1 size-1.5 shrink-0 rounded-full bg-unread"
+          className={collapsed ? 'sr-only' : 'mr-1 size-1.5 shrink-0 rounded-full bg-unread'}
         />
       )}
-      <button
-        type="button"
-        aria-label={t('auto.components.tab.bar.SortableTab.95db5f2f7d', 'Close tab')}
-        className={`flex items-center justify-center w-4 h-4 rounded-sm shrink-0 ${
-          isActive || isPinned
-            ? 'text-muted-foreground hover:text-foreground hover:bg-muted'
-            : INACTIVE_TAB_CLOSE_BUTTON_CLASSES
-        }`}
-        data-tab-close-button="true"
-        {...keepFocusPressProps}
-        onPointerDown={(e) => e.stopPropagation()}
-        onClick={(e) => {
-          e.stopPropagation()
-          onClose()
-        }}
-      >
-        <TabCloseGlyph isPinned={isPinned} />
-      </button>
+      {!collapsed && (
+        <button
+          type="button"
+          aria-label={t('auto.components.tab.bar.SortableTab.95db5f2f7d', 'Close tab')}
+          className={`flex items-center justify-center w-4 h-4 rounded-sm shrink-0 ${
+            isActive || isPinned
+              ? 'text-muted-foreground hover:text-foreground hover:bg-muted'
+              : INACTIVE_TAB_CLOSE_BUTTON_CLASSES
+          }`}
+          data-tab-close-button="true"
+          {...keepFocusPressProps}
+          onPointerDown={(e) => e.stopPropagation()}
+          onClick={(e) => {
+            e.stopPropagation()
+            onClose()
+          }}
+        >
+          <TabCloseGlyph isPinned={isPinned} />
+        </button>
+      )}
     </div>
   )
 
