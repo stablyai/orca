@@ -236,6 +236,21 @@ describe('blocks inside ordered list items', () => {
         `${item}orderedList>listItem>taskList>taskItem>paragraph: b`,
         `${item}orderedList>listItem>paragraph: c`
       ]
+    ],
+    [
+      'an unindented quote after the last item',
+      '1. a\n2. b\n> q',
+      [`${item}paragraph: a`, `${item}paragraph: b`, 'blockquote>paragraph: q']
+    ],
+    [
+      'an item after an unindented quote',
+      '1. a\n> q\nlazy\n2. b',
+      [`${item}paragraph: a`, `${item}blockquote>paragraph: q\nlazy`, `${item}paragraph: b`]
+    ],
+    [
+      'an indented quote after the last item',
+      '1. a\n   > q',
+      [`${item}paragraph: a`, `${item}blockquote>paragraph: q`]
     ]
   ])('keeps %s in place', (_name, markdown, expected) => {
     expectStableOutline(markdown, expected)
