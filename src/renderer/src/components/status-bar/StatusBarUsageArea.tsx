@@ -33,7 +33,7 @@ import { UsageUnitLabel, usageChipShowsPercentage } from './usage/usage-unit-lab
 import { sortUsageRosterProviders } from './usage/usage-headline-sections'
 import { useResetExpiryClock } from './usage/useResetCountdownClock'
 import { usageResetTimes } from '../../../../shared/agent-usage/rate-limits/without-reset-windows'
-import { useWaitingUsageRows } from './usage/usage-row-shape'
+import { useWaitingUsageRows, withUnreadChipWidths } from './usage/usage-row-shape'
 import { UsageWaitingChip } from './usage/UsageRosterSkeleton'
 import { usageAfterReset } from '../../../../shared/agent-usage/display/usage-after-reset'
 import type { useStatusBarController } from './composition/use-status-bar-controller'
@@ -73,16 +73,15 @@ export function StatusBarUsageArea({
   menu?: StatusBarController
 }): React.JSX.Element {
   const t = useTranslate()
-  const [usageAreaRef, usageWidths] = useUsageRowWidths()
+  const [usageAreaRef, measuredWidths] = useUsageRowWidths()
   const {
+    answeredUsageProviders: readings,
     anyFetching,
     anyVisible,
     hasVisibleUsageMeters,
     isEmptyUsageState,
     isRefreshing,
-    pendingUsageProviders,
     remoteOwner,
-    rosterProviders: readings,
     showEmptyUsageCta,
     statusBarUsageMode,
     usageLoading,
@@ -106,13 +105,9 @@ export function StatusBarUsageArea({
       usageChipShowsPercentage(p, levelMode(2), t)
     ]
   }))
-  const { lastShown, waiting } = useWaitingUsageRows({
-    providers: rosterProviders,
-    chips: chipFacts,
-    loading: usageLoading,
-    pending: pendingUsageProviders
-  })
+  const waiting = useWaitingUsageRows(rosterProviders, chipFacts, view)
   const allChips = [...chipFacts, ...waiting.map((row) => row.chip)]
+  const usageWidths = measuredWidths && withUnreadChipWidths(measuredWidths, waiting)
   const usageLayout: UsageRowLayout = usageWidths
     ? chooseUsageRowLayout(usageWidths, allChips)
     : { level: 0, collapsed: [] }
@@ -274,7 +269,7 @@ export function StatusBarUsageArea({
                         </div>
                       }
                       controller={menu}
-                      loading={{ isLoading: usageLoading, waiting, lastShown }}
+                      loading={{ isLoading: usageLoading, waiting }}
                     />
                   ) : null}
                 </RecoverableRenderErrorBoundary>

@@ -63,6 +63,9 @@ export const USAGE_PROVIDER_KEYS = Object.keys(USAGE_PROVIDER_IDS) as UsageProvi
 
 export const USAGE_PROVIDERS = Object.values(USAGE_PROVIDER_IDS)
 
+export const isFirstReadingPending = (reading: ProviderRateLimits | null | undefined): boolean =>
+  reading?.updatedAt === 0 && isProviderSnapshotPending(reading)
+
 /** Providers a machine has yet to read for the first time, from its own snapshot. */
 export function pendingFirstReadings(
   published: Partial<RateLimitState>
@@ -72,9 +75,7 @@ export function pendingFirstReadings(
   const hasRead = readings.some((p) => p && p.updatedAt > 0 && p.status !== 'idle')
   return USAGE_PROVIDERS.filter((_, index) => {
     const reading = readings[index]
-    return reading === null
-      ? !hasRead
-      : reading?.updatedAt === 0 && isProviderSnapshotPending(reading)
+    return reading === null ? !hasRead : isFirstReadingPending(reading)
   })
 }
 

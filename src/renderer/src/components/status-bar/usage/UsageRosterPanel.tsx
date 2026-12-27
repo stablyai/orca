@@ -39,7 +39,7 @@ import { UsageRosterRest } from './UsageRosterSkeleton'
 import { useUsageRosterSwitch, type UsageRosterLoading } from './use-usage-roster-switch'
 
 type ProviderId = ProviderRateLimits['provider']
-const NOT_LOADING: UsageRosterLoading = { isLoading: false, waiting: [], lastShown: [] }
+const NOT_LOADING: UsageRosterLoading = { isLoading: false, waiting: [] }
 
 export function UsageRow({
   p,
@@ -342,7 +342,7 @@ export function UsageRosterPanel({
         ref={bodyRef}
         data-usage-roster-body=""
         aria-busy={loading.isLoading}
-        className="overflow-hidden"
+        className="overflow-hidden [interpolate-size:allow-keywords]"
       >
         {sorted.map((p) => {
           // Why: actions follow the raw reading; a passed reset changes only the numbers drawn.

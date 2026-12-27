@@ -22,7 +22,7 @@ import { useAppStoreFields, useAppStoreKey } from '@/store/use-app-store-keys'
 import { getClaudeStatusActiveId } from '../accounts/status-bar-claude-accounts'
 import { getCodexStatusActiveId } from '../accounts/status-bar-codex-accounts'
 import { isProviderConfigured } from '../composition/status-bar-provider-visibility'
-import { isSetUpHere, type OwnerUsageState } from './owner-usage-rate-limits'
+import { isFirstReadingPending, isSetUpHere, type OwnerUsageState } from './owner-usage-rate-limits'
 import {
   isChatBillingOnlyPush,
   useWslAntigravityOwnerUsage
@@ -264,7 +264,13 @@ export function useWslOwnerUsage(
         ownerLabel,
         rateLimits: wslOwnerRateLimits(local, distro, providers, copy, t, antigravity.accounts)
       },
-      pendingProviders: WSL_READ_PROVIDERS.filter((id) => providers[id]?.kind === 'pending')
+      pendingProviders: WSL_READ_PROVIDERS.filter((id) => {
+        const provider = providers[id]
+        return (
+          provider?.kind === 'pending' ||
+          (provider?.kind === 'value' && isFirstReadingPending(provider.reading))
+        )
+      })
     }
   }, [
     distro,

@@ -1,10 +1,11 @@
 import { useLayoutEffect, useRef, useState, type RefObject } from 'react'
+import { forceLayoutReflow } from '@/lib/overlay-interaction/force-layout-reflow'
 import type { StatusBarUsageMode } from '#shared/status-bar/status-bar-usage-mode'
 import type { WaitingUsageRow } from './UsageRosterSkeleton'
 import type { UsageRowShape } from './usage-row-shape'
 import { useUsageSwitchOutcome } from './use-usage-switch-outcome'
 
-const GLIDE = { duration: 200, easing: 'cubic-bezier(0.4, 0, 0.2, 1)' } as const
+const GLIDE = 'height 200ms cubic-bezier(0.4, 0, 0.2, 1)'
 const unknownRow = (height: number | undefined, index: number): WaitingUsageRow => ({
   key: `unknown-${index}`,
   shape: null,
@@ -16,20 +17,18 @@ export type UsageRosterLoading = {
   isLoading: boolean
   /** Agents still waiting; empty when none is known. */
   waiting: readonly UsageRowShape[]
-  lastShown: readonly UsageRowShape[]
 }
 
+/** Row heights as a machine was picked, keyed by provider. */
 type MeasuredRows = {
-  shown: readonly UsageRowShape[]
+  machineKey: string
   mode: StatusBarUsageMode
-  /** Providers in drawn order, one height each. */
-  order: readonly UsageRowShape['provider'][]
-  heights: readonly number[]
+  heights: ReadonlyMap<string, number>
 }
 
 /** Holds the roster's height from a machine pick to that machine's answer, then glides to the new one. */
 export function useUsageRosterSwitch({
-  loading: { isLoading, waiting, lastShown },
+  loading: { isLoading, waiting },
   order,
   mode,
   machineKey
@@ -46,14 +45,13 @@ export function useUsageRosterSwitch({
 } {
   const bodyRef = useRef<HTMLDivElement>(null)
   const drawn = useRef<{ height: number; mode: StatusBarUsageMode } | null>(null)
-  const glide = useRef<Animation | null>(null)
   const [measured, setMeasured] = useState<MeasuredRows | null>(null)
   const watchOutcome = useUsageSwitchOutcome(bodyRef, mode)
 
   useLayoutEffect(() => {
     const body = bodyRef.current
-    glide.current?.cancel()
-    glide.current = null
+    // Ends a glide still running.
+    body?.style.removeProperty('transition')
     if (!body || isLoading) {
       return
     }
@@ -66,7 +64,10 @@ export function useUsageRosterSwitch({
       from !== to &&
       !window.matchMedia('(prefers-reduced-motion: reduce)').matches
     ) {
-      glide.current = body.animate([{ height: `${from}px` }, { height: `${to}px` }], GLIDE)
+      body.style.height = `${from}px`
+      forceLayoutReflow(body)
+      body.style.transition = GLIDE
+      body.style.height = ''
     }
   }, [isLoading, machineKey])
 
@@ -81,6 +82,22 @@ export function useUsageRosterSwitch({
     drawn.current = { height: body.offsetHeight, mode }
   })
 
+  // An answer or a layout change since the pick makes its heights wrong.
+  if (measured && (measured.mode !== mode || (!isLoading && measured.machineKey !== machineKey))) {
+    setMeasured(null)
+  }
+  const unknownRows = measured ? Array.from(measured.heights.values(), unknownRow) : UNKNOWN_ROWS
+  const waitingRows =
+    waiting.length > 0
+      ? waiting.map((shape) => ({
+          key: shape.provider,
+          shape,
+          height: measured?.heights.get(shape.provider)
+        }))
+      : order.length > 0
+        ? []
+        : unknownRows
+
   const beforeChange = (): void => {
     const body = bodyRef.current
     if (!body) {
@@ -88,26 +105,15 @@ export function useUsageRosterSwitch({
     }
     body.closest('[role="menu"]')?.scrollTo({ top: 0 })
     drawn.current = { height: body.offsetHeight, mode }
-    if (!isLoading) {
-      const heights = Array.from(body.children, (row) =>
+    const keys = [...order, ...waitingRows.map((row) => row.key)]
+    const heights = new Map(
+      Array.from(body.children, (row, index) => [
+        keys[index] ?? '',
         row instanceof HTMLElement ? row.offsetHeight : 0
-      )
-      setMeasured({ shown: lastShown, mode, heights, order })
-    }
+      ])
+    )
+    setMeasured({ machineKey, mode, heights })
     watchOutcome()
   }
-
-  // A layout or agent change since the pick makes its heights wrong.
-  const held = measured?.shown === lastShown && measured.mode === mode ? measured : null
-  const waitingRows =
-    waiting.length > 0
-      ? waiting.map((shape) => ({
-          key: shape.provider,
-          shape,
-          height: held?.heights[held.order.indexOf(shape.provider)]
-        }))
-      : order.length > 0
-        ? []
-        : (held?.heights.map(unknownRow) ?? UNKNOWN_ROWS)
   return { bodyRef, beforeChange, waitingRows }
 }

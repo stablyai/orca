@@ -168,6 +168,15 @@ export function useStatusBarController(floatingTerminalOpen: boolean) {
   const pendingUsageProviders = awaitsReadings
     ? (ownerUsage.pendingProviders ?? []).filter((provider) => statusBarItems.includes(provider))
     : []
+  const answeredUsageProviders = rosterProviders.filter(
+    (p) => !pendingUsageProviders.includes(p.provider)
+  )
+  // Why not every pending agent: a machine also reads agents it lacks, whose rows would only vanish.
+  const expectedUsageProviders = pendingUsageProviders.filter(
+    (id) =>
+      rosterProviders.some((p) => p.provider === id) ||
+      ((id === 'claude' || id === 'codex') && isStatusBarItemAvailable(id, detectedAgentIds))
+  )
   const usageLoading = pendingUsageProviders.length > 0
   const usageSurface = usageAreaSurface({
     pickedMachine: usageMachine.pickedHostId,
@@ -248,11 +257,13 @@ export function useStatusBarController(floatingTerminalOpen: boolean) {
   }
 
   return {
+    answeredUsageProviders,
     anyFetching,
     anyVisible,
     availableUsageProviders,
     canSignInFromUsageRow,
     detectedAgentIds,
+    expectedUsageProviders,
     floatingTerminalActionLabel,
     floatingTerminalShortcut,
     handleManageAccounts: () => handleOpenProviderAccounts(null),

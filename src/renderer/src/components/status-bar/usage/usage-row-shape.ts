@@ -1,7 +1,9 @@
 import { useState } from 'react'
 import type { ProviderRateLimits } from '#shared/agent-usage/rate-limits/rate-limit-types'
 import { hasUsageData } from '#shared/agent-usage/display/usage-provider-windows'
-import type { UsageChipFacts } from '../composition/status-bar-usage-collapse'
+import type { UsageChipFacts, UsageRowWidths } from '../composition/status-bar-usage-collapse'
+import { createPendingProviderSnapshot } from '../composition/status-bar-provider-visibility'
+import type { StatusBarUsageView } from './status-bar-usage-view'
 import { getUsageRowProviderName } from './usage-chip-title'
 import { usedSections } from './usage-headline-sections'
 
@@ -37,43 +39,52 @@ function isSameRow(a: UsageRowShape, b: UsageRowShape | undefined): boolean {
   )
 }
 
-/** The rows last drawn from a machine's own answer; unchanged while the next one is awaited. */
-function useLastShownUsageRows(
-  rows: readonly UsageRowShape[],
-  loading: boolean
-): readonly UsageRowShape[] {
-  const [shown, setShown] = useState<readonly UsageRowShape[]>([])
-  const isSame =
-    rows.length === shown.length && rows.every((row, index) => isSameRow(row, shown[index]))
-  if (!loading && !isSame) {
-    setShown(rows)
+/** A waiting agent this window has never drawn; most plans have a session and a weekly limit. */
+const unreadRowShape = (provider: UsageRowShape['provider']): UsageRowShape => ({
+  ...usageRowShape(createPendingProviderSnapshot(provider), {
+    provider,
+    urgent: false,
+    percentage: [false, false, false]
+  }),
+  limitCount: 2
+})
+
+/** A waiting chip never measured gets room for its icon and a short bar. */
+export function withUnreadChipWidths(
+  widths: UsageRowWidths,
+  waiting: readonly UsageRowShape[]
+): UsageRowWidths {
+  const chips = { ...widths.chips }
+  for (const { provider } of waiting) {
+    chips[provider] ??= [48, 48, 48]
   }
-  return shown
+  return { ...widths, chips }
 }
 
 /** The agents whose number is still awaited: each keeps its place until its machine answers. */
-export function useWaitingUsageRows({
-  providers,
-  chips,
-  loading,
-  pending
-}: {
-  providers: readonly ProviderRateLimits[]
-  /** One per provider, in the same order. */
-  chips: readonly UsageChipFacts[]
-  loading: boolean
-  pending: readonly ProviderRateLimits['provider'][]
-}): { lastShown: readonly UsageRowShape[]; waiting: readonly UsageRowShape[] } {
-  const lastShown = useLastShownUsageRows(
-    providers.flatMap((p, index) => {
-      const chip = chips[index]
-      return chip ? [usageRowShape(p, chip)] : []
-    }),
-    loading
-  )
-  const waiting = lastShown.filter(
-    ({ provider }) =>
-      pending.includes(provider) && !providers.some((answered) => answered.provider === provider)
-  )
-  return { lastShown, waiting }
+export function useWaitingUsageRows(
+  answered: readonly ProviderRateLimits[],
+  /** One per answered agent, in the same order. */
+  chips: readonly UsageChipFacts[],
+  view: Pick<
+    StatusBarUsageView,
+    'expectedUsageProviders' | 'pendingUsageProviders' | 'usageLoading'
+  >
+): readonly UsageRowShape[] {
+  // The rows drawn since a machine last answered in full, so a pick made mid-load keeps them too.
+  const [drawn, setDrawn] = useState<readonly UsageRowShape[]>([])
+  const next = answered.flatMap((p, index) => {
+    const chip = chips[index]
+    return chip ? [usageRowShape(p, chip)] : []
+  })
+  const unread = next.length > 0 ? view.expectedUsageProviders.map(unreadRowShape) : []
+  for (const row of view.usageLoading ? [...drawn, ...unread] : []) {
+    if (!next.some((shown) => shown.provider === row.provider)) {
+      next.push(row)
+    }
+  }
+  if (next.length !== drawn.length || !next.every((row, index) => isSameRow(row, drawn[index]))) {
+    setDrawn(next)
+  }
+  return next.filter((row) => view.pendingUsageProviders.includes(row.provider))
 }

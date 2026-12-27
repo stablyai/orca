@@ -159,7 +159,10 @@ export function UsageRosterRest({
     return <UsageRosterSkeleton rows={rows} mode={mode} />
   }
   return isEmpty ? (
-    <div className="flex h-10 items-center px-3.5 text-[11px] text-muted-foreground">
+    <div
+      data-usage-empty=""
+      className="flex h-10 items-center px-3.5 text-[11px] text-muted-foreground"
+    >
       {t('auto.components.status.bar.UsageRosterPanel.noUsageData', 'No usage data')}
     </div>
   ) : null

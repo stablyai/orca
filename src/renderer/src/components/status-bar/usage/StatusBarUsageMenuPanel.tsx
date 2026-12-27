@@ -21,6 +21,7 @@ export function StatusBarUsageMenuPanel({
 }): React.JSX.Element {
   const t = useTranslate()
   const {
+    answeredUsageProviders,
     anyFetching,
     canSignInFromUsageRow,
     handleManageAccounts,
@@ -32,7 +33,6 @@ export function StatusBarUsageMenuPanel({
     isRefreshing,
     ownerUsage,
     remoteOwner,
-    rosterProviders,
     statusBarUsageMode,
     usageMachine,
     usagePercentageDisplay
@@ -45,7 +45,7 @@ export function StatusBarUsageMenuPanel({
         remoteOwner.environmentId !== null ||
         remoteOwner.wslDistro !== undefined
       }
-      providers={rosterProviders}
+      providers={answeredUsageProviders}
       loading={loading}
       display={usagePercentageDisplay}
       machine={usageMachine}
