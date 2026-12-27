@@ -199,7 +199,7 @@ export const BROWSER_ADVANCED_COMMAND_SPECS: CommandSpec[] = withBrowserPageTarg
     path: ['browser', 'set', 'media'],
     retiredPaths: [['set', 'media']],
     summary:
-      'Set color scheme, reduced motion and forced colors for this page (omitted preferences reset)',
+      'Replace media preferences for this page. Use --forced-colors reset for system defaults',
     usage:
       'orca browser set media [--color-scheme <dark|light>] [--reduced-motion <reduce|no-preference>] [--forced-colors <active|none|reset>] [--page <id>] [--worktree <selector>] [--json]',
     allowedFlags: [...GLOBAL_FLAGS, 'color-scheme', 'reduced-motion', 'forced-colors', 'worktree']

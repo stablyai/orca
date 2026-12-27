@@ -5,7 +5,12 @@ import { BrowserError } from '../../browser-error'
 // anywhere in its args and silently ignores everything else, so map Orca's values here.
 export function agentBrowserSetMediaArguments(colorScheme: unknown, reducedMotion: unknown) {
   const args = ['set', 'media']
-  const override: BrowserPageEmulation = { kind: 'media', forcedColors: 'reset' }
+  // The legacy command sets no-preference when the reduced-motion token is absent.
+  const override: BrowserPageEmulation = {
+    kind: 'media',
+    forcedColors: 'reset',
+    reducedMotion: 'no-preference'
+  }
   if (colorScheme === 'dark' || colorScheme === 'light') {
     args.push(colorScheme)
     override.colorScheme = colorScheme
@@ -18,9 +23,7 @@ export function agentBrowserSetMediaArguments(colorScheme: unknown, reducedMotio
   if (reducedMotion === 'reduce') {
     args.push('reduced-motion')
     override.reducedMotion = reducedMotion
-  } else if (reducedMotion === 'no-preference') {
-    override.reducedMotion = reducedMotion
-  } else if (reducedMotion != null) {
+  } else if (reducedMotion != null && reducedMotion !== 'no-preference') {
     throw new BrowserError(
       'invalid_argument',
       `Unsupported --reduced-motion: ${String(reducedMotion)} (expected reduce or no-preference)`

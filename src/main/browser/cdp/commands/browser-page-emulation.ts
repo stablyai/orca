@@ -34,6 +34,10 @@ export class PageEmulation {
     readonly close: () => void
   ) {}
 
+  get hasTimeZone(): boolean {
+    return this.latest.has('timezone')
+  }
+
   mediaForSite(restoreSite: () => Promise<void>): Media | undefined {
     const change = this.latest.get('media')
     if (change?.state === 'pending') {

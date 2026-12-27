@@ -85,6 +85,12 @@ export class ExternalChromiumPageEmulation {
       }
       return await page.set(override)
     } catch (error) {
+      if (error instanceof PageCdpDisconnected && page?.hasTimeZone) {
+        throw new BrowserError(
+          'browser_error',
+          'The DevTools connection closed and cleared this page’s overrides. Reapply the time zone and media settings.'
+        )
+      }
       // A live session may still apply the write or own another override.
       if (legacy && (!page || error instanceof PageCdpDisconnected)) {
         const active = (await browser.readTabs()).find((candidate) => candidate.active)

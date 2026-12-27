@@ -417,9 +417,9 @@ orca browser set media --page "$page" --forced-colors reset
 orca browser set timezone --page "$page" --reset
 ```
 
-Use `--forced-colors none` to turn forced colors off even if the system uses them. Each `set media` replaces the page’s media settings. `--forced-colors reset` on its own restores the system preferences, including reduced motion. Include `--color-scheme dark` or `--reduced-motion reduce` in the same command to keep those overrides. The time zone is independent of media and geolocation.
+Use `--forced-colors none` to turn forced colors off even if the system uses them. Each `set media` replaces the page’s media settings. `--forced-colors reset` on its own restores the system preferences, including reduced motion. Include `--color-scheme dark` or `--reduced-motion reduce` in the same command to keep those overrides. Without `--forced-colors`, the command keeps its previous default of `--reduced-motion no-preference`. The time zone is independent of media and geolocation.
 
-If external Chromium cannot attach to a tab, color scheme and motion commands can still use agent-browser. That tab keeps using agent-browser for media. Once the connection is available, use a new tab for forced colors.
+If external Chromium cannot attach to a tab, color scheme and motion commands can still use agent-browser. That tab keeps using agent-browser for media. Once the connection is available, use a new tab for forced colors. Overrides last for the DevTools session. If the connection is lost during a media change with a time zone set, reapply both preferences.
 
 ## Desktop computer use
 
