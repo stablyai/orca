@@ -115,6 +115,10 @@ export async function prepareWindowsCodexAccountRestart(args: {
     })
   if (args.pinDestination) {
     args.beforeStop?.()
+    if (process.platform !== 'win32' && !providerSession.transcriptPath) {
+      await runStop()
+      return null
+    }
   }
   const prepared = prepareHome(true, {
     ptyId: args.replacesPtyId,

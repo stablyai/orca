@@ -209,7 +209,7 @@ export function createCodexSessionResumeLaunchPreparation(deps: {
             now
           })
           ;({ selectedAccountCodexHome, targetHome } = resolved)
-          expectedSelectedAccountId = resolved.owner
+          expectedSelectedAccountId = posixRestart ? undefined : resolved.owner
           requireEligibleAutomaticAccount = true
         }
         if (posixRestart) {

@@ -18,8 +18,11 @@ export function codexSpawnDeps(settings: GlobalSettings, homeA: string, homeB: s
   const { prepareCodexSessionResumeForLaunch } = createCodexSessionResumeLaunchPreparation({
     getSettings: () => settings,
     advanceBlockedSelection: async () => {
-      const host = settings.activeCodexManagedAccountId === 'acc-a' ? 'acc-b' : 'acc-c'
-      if (!settings.codexManagedAccounts?.some((a) => a.id === host)) {
+      const host = settings.codexManagedAccounts?.findLast(
+        ({ id }) =>
+          id !== settings.activeCodexManagedAccountId && !settings.accountCooldowns?.codex?.[id]
+      )?.id
+      if (!host) {
         return false
       }
       settings.activeCodexManagedAccountId = host
