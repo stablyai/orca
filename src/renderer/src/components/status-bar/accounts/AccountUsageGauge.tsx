@@ -177,14 +177,17 @@ export function AccountUsageGauge({
       className={`flex min-w-0 flex-col items-end ${isFetching ? 'animate-pulse motion-reduce:animate-none' : ''}`}
     >
       <div className="flex w-full min-w-0 items-center justify-end gap-2">
-        {poolLabel ? (
-          <span className="min-w-0 truncate text-2xs text-muted-foreground" title={poolLabel}>
-            {poolLabel}
-          </span>
-        ) : null}
-        {windowLabel ? (
-          <span className="shrink-0 text-2xs text-muted-foreground @max-[10rem]/usage:hidden">
-            {windowLabel}
+        {/* Why wrap and clip: without room, the window name drops to a hidden second line. */}
+        {poolLabel || windowLabel ? (
+          <span className="flex h-[1lh] min-w-0 flex-wrap content-start justify-end gap-x-2 overflow-hidden text-2xs text-muted-foreground">
+            {poolLabel ? (
+              <span className="min-w-0 truncate" title={poolLabel}>
+                {poolLabel}
+              </span>
+            ) : null}
+            {windowLabel ? (
+              <span className="shrink-0 @max-[10rem]/usage:hidden">{windowLabel}</span>
+            ) : null}
           </span>
         ) : null}
         {/* Why health: account rows only render inside a provider's details card. */}
