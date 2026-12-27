@@ -9,7 +9,7 @@ import type {
   PluginMarketplaceListing,
   PluginMarketplaceService
 } from './plugin-marketplace-service'
-import { isSamePluginSource } from '../../../shared/plugins/catalog/plugin-marketplace'
+import { isSamePluginSource } from '#shared/plugins/catalog/plugin-marketplace'
 import { installedCatalogSource } from '../../../shared/plugins/catalog/plugin-installed-catalog'
 import { releaseAuthorRepository } from '../../../shared/plugins/catalog/plugin-repository-link'
 import { installedCatalogMissingError } from '../installation/plugin-catalog-install-guard'
