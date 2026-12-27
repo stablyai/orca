@@ -39,6 +39,7 @@ export const test = base.extend<{ stubDir: string; codexChat: CodexDemoChat }>({
   codexChat: async ({ orcaPage: page, stubDir }, provideFixture) => {
     const command = path.join(stubDir, process.platform === 'win32' ? 'codex.cmd' : 'codex')
     await page.evaluate(async (codex) => {
+      await window.api.starNag.complete()
       const state = window.__store!.getState()
       await state.updateSettings({
         nativeChatProviders: { codex: true },
