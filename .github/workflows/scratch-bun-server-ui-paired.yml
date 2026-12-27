@@ -16,8 +16,41 @@ jobs:
         with: { sparse-checkout: lab, persist-credentials: false }
       - id: m
         run: jq -r '"modes=\(.modes|tojson)", "parts=\(.parts|tojson)"' lab/paired.json >> "$GITHUB_OUTPUT"
+  packages:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 120
+    env: { GH_TOKEN: '${{ github.token }}' }
+    steps:
+      - uses: actions/checkout@v6
+        with: { sparse-checkout: lab, persist-credentials: false }
+      - name: Wait for the four packages and check them
+        run: |
+          set -euo pipefail
+          R="$GITHUB_REPOSITORY"; j() { jq -r "$1" lab/paired.json; }; commit=$(jq -r .commit lab/sides.json); version=$(jq -r .version lab/sides.json)
+          for side in base patched; do for kind in app server; do
+            id=$(j ".$kind.$side")
+            until s=$(gh run view "$id" -R "$R" --json status,conclusion -q '.status+" "+.conclusion'); [[ $s == completed* ]]; do sleep 60; done
+            echo "$kind $side $id: $s"; [ "$s" = "completed success" ]
+            gh run view "$id" -R "$R" --log > "$side-$kind.log"
+            grep -q "$commit" "$side-$kind.log"; grep -q "side $side" "$side-$kind.log"
+            n=$(grep -c 'Applied patch .* cleanly' "$side-$kind.log" || true); echo "  files patched: $n"
+            if [ $side = base ]; then [ "$n" = 0 ]; else [ "$n" = "$(grep -c '^diff --git' lab/sides.patch)" ]; fi
+          done; done
+          declare -A app host cut
+          for side in base patched; do
+            gh run download "$(j ".app.$side")" -R "$R" -n "app-$side" -D "d-$side"; dpkg-deb -x d-$side/*.deb "x-$side"; [ "$(dpkg-deb -f d-$side/*.deb Version)" = "$version" ] || dpkg-deb -f d-$side/*.deb Version
+            o="x-$side/opt/Orca/resources"
+            app[$side]=$(grep -rl coveredThroughSeq "$o/app.asar.unpacked/out/renderer" | wc -l || true)
+            cut[$side]=$(grep -rohE '\\ud800-\\udbff\]\$' "$o/app.asar.unpacked/out/renderer" | wc -l || true)
+            host[$side]=$(grep -rl ackRecoveryImageOutdated "$o/orcad-template" | wc -l || true)
+            gh run download "$(j ".server.$side")" -R "$R" -n "bun-server-$side" -D "s-$side"; (cd "s-$side"; ls -l; sha256sum *.zst)
+            echo "$side: app files with coveredThroughSeq ${app[$side]}, emoji guards ${cut[$side]}, Node server files with ackRecoveryImageOutdated ${host[$side]}"
+          done
+          [ "${app[base]}" = 0 ]; [ "${app[patched]}" -gt 0 ]; [ "${host[base]}" = 0 ]; [ "${host[patched]}" -gt 0 ]
+          if cmp -s s-base/*.zst s-patched/*.zst; then echo 'same Bun server twice'; exit 1; fi
+          echo "all four packages checked"
   paired:
-    needs: plan
+    needs: [plan, packages]
     strategy:
       fail-fast: false
       matrix: { mode: '${{ fromJSON(needs.plan.outputs.modes) }}', part: '${{ fromJSON(needs.plan.outputs.parts) }}' }
@@ -30,13 +63,13 @@ jobs:
       - name: Get both builds
         run: |
           set -euo pipefail
-          . lab/build.env; echo "VERSION=$VERSION" >> "$GITHUB_ENV"; R="$GITHUB_REPOSITORY"
+          VERSION=$(jq -r .version lab/sides.json); echo "VERSION=$VERSION" >> "$GITHUB_ENV"; R="$GITHUB_REPOSITORY"
           mkdir -p "$HOME"/{old,new,rel-old,rel-new,out}
-          gh release download "v$VERSION" -R stablyai/orca-hourly -p "orca-ide_${VERSION}_amd64.deb" -D "$HOME/old"
-          gh run download "$(jq -r .app lab/paired.json)" -R "$R" -n patched-app -D "$HOME/new"
+          gh run download "$(jq -r .app.base lab/paired.json)" -R "$R" -n app-base -D "$HOME/old"
+          gh run download "$(jq -r .app.patched lab/paired.json)" -R "$R" -n app-patched -D "$HOME/new"
           if [[ "$MODE" == bun* ]]; then
-            gh run download "$(jq -r .bunOld lab/paired.json)" -R "$R" -n bun-server -D "$HOME/rel-old"
-            gh run download "$(jq -r .bunNew lab/paired.json)" -R "$R" -n bun-server -D "$HOME/rel-new"
+            gh run download "$(jq -r .server.base lab/paired.json)" -R "$R" -n bun-server-base -D "$HOME/rel-old"
+            gh run download "$(jq -r .server.patched lab/paired.json)" -R "$R" -n bun-server-patched -D "$HOME/rel-new"
           fi
       - name: Prepare the runner
         run: |

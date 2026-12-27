@@ -1,1 +1,1 @@
-{"modes": ["bun-ab"], "parts": [1, 2, 3, 4, 5, 6], "trace": true, "app": 52066654027, "bunOld": 52038881193, "bunNew": 52066654024, "why": "diagnosis 2: prompt delay on every repeat, traces of every slow case"}
+{"modes": ["node-ab", "bun-ab", "bun-daemon-ab"], "parts": [1, 2], "trace": false, "app": {"base": 52085050264, "patched": 52085474818}, "server": {"base": 52085050253, "patched": 52085474926}}

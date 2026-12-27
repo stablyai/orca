@@ -1,6 +1,6 @@
 PASS RULE, written before the run and not changed afterwards.
 
-Size: per server (Node, Bun, Bun + Bun daemon) 480 published and 480 patched repeats, in 2 jobs.
+Size: per server (Node, Bun, Bun + Bun daemon) 480 main without the PRs and 480 patched repeats, in 2 jobs.
 Each job runs 4 sessions of 120 on one runner: old new new old, or new old old new.
 Each server is judged alone. The fix passes only if all three servers pass.
 
@@ -9,18 +9,18 @@ and again 5 s later if it was wrong.
   temporary = wrong at the first look, right at the second
   lasting   = still wrong at the second look (freezes included)
 
-1. Lasting wrong screens, patched: 0. The published count from the same run is shown beside it.
+1. Lasting wrong screens, patched: 0. The count for main without the PRs from the same run is shown beside it.
 2. Final (second look) patched screens missing any text that the program printed: 0. One case fails the
    fix, whatever the freeze count.
-3. Totals over the 480 repeats, patched no higher than published, no margin:
+3. Totals over the 480 repeats, patched no higher than main without the PRs, no margin:
    a. temporary wrong screens   b. blank frames   c. backward jumps
-   These are noisy, so the two published sessions of each job are shown too. A miss stays a miss.
-4. Patched no worse than published, margin 10%:
+   These are noisy, so the two sessions of main without the PRs of each job are shown too. A miss stays a miss.
+4. Patched no worse than main without the PRs, margin 10%:
    a. typing delay, session median   b. typing delay, session 95th percentile
    c. output time, session median of repeats that finished   d. server CPU, session total
-   Value = mean of the 2 patched sessions / mean of the 2 published sessions in the same job,
+   Value = mean of the 2 patched sessions / mean of the 2 sessions of main without the PRs in the same job,
    then the mean of the server's 2 jobs. Must be <= 1.10.
-   Noise = difference between the 2 published sessions of a job / their mean, averaged over the 2 jobs.
+   Noise = difference between the 2 sessions of main without the PRs of a job / their mean, averaged over the 2 jobs.
    If noise is above 10%, that measure is INCONCLUSIVE, which is not a pass.
    Why 10%: published sessions on different runners differed by 0.5% in typing median, 3% in typing
    95th percentile, 1% to 24% in output time (standard deviation 10.6%). Published CPU was measured once
