@@ -11,7 +11,7 @@ import type { SqliteSessionAgent } from '../../../../../shared/agent-session/lif
 import type {
   ConversationReferencePage,
   ConversationReferenceRead
-} from '../../../../../shared/conversation-reference'
+} from '#shared/conversation-reference'
 import type { SessionFileCandidate } from '../../../session-scanner-types'
 import type { TranscriptMessage } from '../../../transcripts/session-transcript-consumers'
 

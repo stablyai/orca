@@ -1,4 +1,4 @@
-import { withConversationReferenceInstructions } from '../../../../../../shared/conversation-reference'
+import { withConversationReferenceInstructions } from '#shared/conversation-reference'
 import { readNativeChatComposerDraft } from '@/store/native-chat/drafts/native-chat-composer-draft-store'
 import { formatAgentTypeLabel } from '../../../../../../shared/agent-status/presentation/agent-type-label'
 import { serializeNativeChatAgentReferences } from '../pickers/native-chat-agent-reference-send'

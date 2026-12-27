@@ -1,15 +1,15 @@
-import { lazyZodSchema } from '../../shared/schema/lazy-zod-schema'
+import { lazyZodSchema } from '#shared/schema/lazy-zod-schema'
 import { randomUUID } from 'node:crypto'
 import { mkdir, readFile, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { z } from 'zod'
-import { getAppEnvironment } from '../../shared/app-lifecycle/app-environment'
+import { getAppEnvironment } from '#shared/app-lifecycle/app-environment'
 import {
   ConversationSourceSchema,
   conversationReferenceUri,
   type ConversationReference,
   type ConversationReferenceCreate
-} from '../../shared/conversation-reference'
+} from '#shared/conversation-reference'
 
 const StoredConversationReference = lazyZodSchema(() =>
   z

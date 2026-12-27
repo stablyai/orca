@@ -62,7 +62,7 @@ import './native-chat-markdown.css'
 import {
   parseConversationReferenceUri,
   withoutConversationReferenceInstructions
-} from '../../../../../shared/conversation-reference'
+} from '#shared/conversation-reference'
 import { NativeChatConversationReference } from '../NativeChatConversationReference'
 
 type NativeChatMarkdownProps = Omit<

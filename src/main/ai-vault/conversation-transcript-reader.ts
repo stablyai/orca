@@ -3,13 +3,13 @@ import type {
   ConversationReferenceRead,
   ConversationReferencePage,
   ConversationSource
-} from '../../shared/conversation-reference'
+} from '#shared/conversation-reference'
 import { wslGatedStat } from '../native-chat/transcript-filesystem/wsl-transcript-fs-access'
 import { parseAgentSessionFile } from './parsing/session-scanner-agent-parser'
 import {
   splitOpenCodeSqliteCandidate,
   type SqliteSessionAgent
-} from '../../shared/agent-session/lifecycle/provider-handles/opencode-sqlite-session-path'
+} from '#shared/agent-session/lifecycle/provider-handles/opencode-sqlite-session-path'
 import { isMissingTranscriptPathError } from './discovery/session-path-absence'
 import { collectConversationReferencePage } from './conversation-reference-page'
 import { withOpenCodeSqliteScanScope } from './scanners/opencode/sqlite/session-scanner-opencode-sqlite-scan-scope'

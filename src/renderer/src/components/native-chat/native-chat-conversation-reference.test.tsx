@@ -12,7 +12,7 @@ import {
   CONVERSATION_REFERENCE_DRAG_TYPE,
   conversationReferenceUri,
   type ConversationReference
-} from '../../../../shared/conversation-reference'
+} from '#shared/conversation-reference'
 import type {
   AttachmentInsertion,
   NativeChatComposerInput

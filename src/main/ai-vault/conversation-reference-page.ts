@@ -2,9 +2,9 @@ import { createHash } from 'node:crypto'
 import type {
   ConversationReferenceMessage,
   ConversationReferenceRead
-} from '../../shared/conversation-reference'
+} from '#shared/conversation-reference'
 import type { TranscriptMessage } from './transcripts/session-transcript-consumers'
-import { sliceAtCodeUnitLimit } from '../../shared/text/surrogate-safe-text-slice'
+import { sliceAtCodeUnitLimit } from '#shared/text/surrogate-safe-text-slice'
 
 const PAGE_CHARACTERS = 24 * 1024
 // The scanner runs in a separate process whose startup graph excludes Zod.

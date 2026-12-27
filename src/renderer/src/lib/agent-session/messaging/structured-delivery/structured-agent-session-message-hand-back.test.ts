@@ -3,7 +3,7 @@ import {
   conversationReferenceToken,
   conversationReferenceUri,
   withConversationReferenceInstructions
-} from '../../../../../../shared/conversation-reference'
+} from '#shared/conversation-reference'
 import type { JSONContent } from '@tiptap/react'
 import { beforeEach, describe, expect, it } from 'vitest'
 import { FILE_REFERENCE_NODE } from '@/store/native-chat/drafts/native-chat-prompt-document-text'

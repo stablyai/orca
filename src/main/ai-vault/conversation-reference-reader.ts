@@ -1,11 +1,8 @@
-import type {
-  AiVaultListResult,
-  AiVaultSession
-} from '../../shared/ai-vault/contracts/ai-vault-types'
+import type { AiVaultListResult, AiVaultSession } from '#shared/ai-vault/contracts/ai-vault-types'
 import type {
   AgentJournalRenderItem,
   AgentJournalSubmission
-} from '../../shared/agent-session/journal/agent-session-journal-types'
+} from '#shared/agent-session/journal/agent-session-journal-types'
 import type { AgentSessionJournalReads } from '../native-chat/agent-session-journal/journal-reads'
 import type {
   ConversationReferenceCreate,
@@ -13,8 +10,8 @@ import type {
   ConversationReferencePage,
   ConversationReference,
   ConversationSource
-} from '../../shared/conversation-reference'
-import { parseConversationReferenceUri } from '../../shared/conversation-reference'
+} from '#shared/conversation-reference'
+import { parseConversationReferenceUri } from '#shared/conversation-reference'
 import { ensurePersistedStructuredAgentSessionHostUnlessRefused } from '../runtime/agent-session/installation/structured-agent-session-host-refusal'
 import {
   historyRowOfDeletedChat,
@@ -28,8 +25,8 @@ import {
 } from './conversation-reference-store'
 import { readConversationTranscriptInService } from './scan-service/session-scanner-service-spawn'
 import { localAiVaultScanRoots } from './discovery/ai-vault-scan-roots'
-import { isWslUncPath } from '../../shared/file-access/wsl-paths'
-import { projectStructuredAgentSessionMessages } from '../../shared/agent-session/view/structured-agent-session-message-projection'
+import { isWslUncPath } from '#shared/file-access/wsl-paths'
+import { projectStructuredAgentSessionMessages } from '#shared/agent-session/view/structured-agent-session-message-projection'
 
 type ListSessions = () => Promise<AiVaultListResult>
 

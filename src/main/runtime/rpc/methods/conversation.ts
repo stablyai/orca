@@ -2,7 +2,7 @@ import { defineMethod } from '../core'
 import {
   ConversationReferenceCreateParams,
   ConversationReferenceReadParams
-} from '../../../../shared/conversation-reference'
+} from '#shared/conversation-reference'
 import {
   createLocalConversationReference,
   readLocalConversationReference

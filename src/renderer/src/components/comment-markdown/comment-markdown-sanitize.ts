@@ -1,4 +1,4 @@
-import { parseConversationReferenceUri } from '../../../../shared/conversation-reference'
+import { parseConversationReferenceUri } from '#shared/conversation-reference'
 import { defaultUrlTransform, type Options as MarkdownOptions } from 'react-markdown'
 import { jiraImageReference } from '../../../../shared/jira/jira-attachment-image'
 

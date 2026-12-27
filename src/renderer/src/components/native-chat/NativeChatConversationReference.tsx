@@ -10,8 +10,8 @@ import {
 import { Button } from '@/components/ui/button'
 import { NativeChatPromptPill } from './composer/editor/NativeChatPromptPill'
 import { useTranslate } from '@/i18n/use-translate'
-import type { ConversationReferenceMessage } from '../../../../shared/conversation-reference'
-import { errorMessage } from '../../../../shared/errors/error-message'
+import type { ConversationReferenceMessage } from '#shared/conversation-reference'
+import { errorMessage } from '#shared/errors/error-message'
 
 export function NativeChatConversationReference({
   uri,

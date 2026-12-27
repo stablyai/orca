@@ -1,4 +1,4 @@
-import { withoutConversationReferenceInstructions } from '../../../../../../shared/conversation-reference'
+import { withoutConversationReferenceInstructions } from '#shared/conversation-reference'
 import type { JSONContent } from '@tiptap/react'
 import {
   nativeChatReplyTargetFromSentText,

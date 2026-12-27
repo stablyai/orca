@@ -22,13 +22,13 @@ import {
 import {
   agentSessionLeaseFixture,
   agentSessionRecordFixture
-} from '../../../../shared/agent-session/lifecycle/records/agent-session-record.test-fixture'
+} from '#shared/agent-session/lifecycle/records/agent-session-record.test-fixture'
 import { setStructuredAgentSessionHost } from '../../../native-chat/agent-session-wire/host/structured-agent-session-registry'
 import type {
   AgentJournalRenderItem,
   AgentJournalSubmission
-} from '../../../../shared/agent-session/journal/agent-session-journal-types'
-import { agentJournalSubmissionKey } from '../../../../shared/agent-session/journal/agent-session-journal-item-key'
+} from '#shared/agent-session/journal/agent-session-journal-types'
+import { agentJournalSubmissionKey } from '#shared/agent-session/journal/agent-session-journal-item-key'
 import type * as ScannerService from '../../../ai-vault/scan-service/session-scanner-service-spawn'
 import type { readConversationTranscript } from '../../../ai-vault/conversation-transcript-reader'
 import { parseAgentSessionFile } from '../../../ai-vault/parsing/session-scanner-agent-parser'
@@ -39,7 +39,7 @@ import {
 import {
   ConversationReferenceSchema,
   ConversationReferencePageSchema
-} from '../../../../shared/conversation-reference'
+} from '#shared/conversation-reference'
 
 vi.mock('../../../ai-vault/scan-service/session-scanner-service-spawn', async (original) => ({
   ...(await original<typeof ScannerService>()),

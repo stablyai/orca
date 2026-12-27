@@ -3,7 +3,7 @@ import { createPromptTextMapping } from '../../../../../../shared/native-chat/in
 import type { OrchestrationAgentReference } from '../../../../../../shared/orchestration/mailbox/orchestration-agent-reference'
 import { NativeChatFileReferencePill } from './NativeChatFileReferencePill'
 import { NativeChatConversationReferencePill } from '../../NativeChatConversationReferencePill'
-import { CONVERSATION_REFERENCE_NODE } from '../../../../../../shared/conversation-reference'
+import { CONVERSATION_REFERENCE_NODE } from '#shared/conversation-reference'
 import { NativeChatSkillPill, skillLabel } from './NativeChatSkillPill'
 import { NativeChatImageReferencePill } from './NativeChatImageReferencePill'
 import { NativeChatBotMentionPill } from './NativeChatBotMentionPill'

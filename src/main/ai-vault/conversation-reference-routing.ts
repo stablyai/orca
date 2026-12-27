@@ -1,12 +1,12 @@
-import { getAppEnvironment } from '../../shared/app-lifecycle/app-environment'
-import { parseExecutionHostId } from '../../shared/execution-host/execution-host'
+import { getAppEnvironment } from '#shared/app-lifecycle/app-environment'
+import { parseExecutionHostId } from '#shared/execution-host/execution-host'
 import {
   parseConversationReferenceUri,
   ConversationReferenceSchema,
   ConversationReferencePageSchema,
   type ConversationReferenceCreate,
   type ConversationReferenceRead
-} from '../../shared/conversation-reference'
+} from '#shared/conversation-reference'
 
 import type { ConversationReferenceForwardOptions } from '../runtime/construction/runtime-desktop-surface'
 

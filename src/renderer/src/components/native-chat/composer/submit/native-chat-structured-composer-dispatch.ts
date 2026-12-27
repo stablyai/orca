@@ -1,4 +1,4 @@
-import { withConversationReferenceInstructions } from '../../../../../../shared/conversation-reference'
+import { withConversationReferenceInstructions } from '#shared/conversation-reference'
 import {
   agentSessionInteractionCommand,
   parseAgentSessionInteractionCommand,

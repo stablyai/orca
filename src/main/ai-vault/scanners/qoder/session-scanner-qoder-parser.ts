@@ -2,7 +2,7 @@ import {
   consumeStreamingSessionLines,
   readStreamingSessionFile
 } from '../../parsing/session-scanner-jsonl-reader'
-import type { AiVaultSession } from '../../../../shared/ai-vault/contracts/ai-vault-types'
+import type { AiVaultSession } from '#shared/ai-vault/contracts/ai-vault-types'
 import { openTranscriptReadStream } from '../../../native-chat/transcript-filesystem/wsl-transcript-fs-access'
 import {
   accumulatorSessionIdentity,

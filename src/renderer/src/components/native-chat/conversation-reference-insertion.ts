@@ -1,12 +1,12 @@
 import type { RefObject } from 'react'
 import { toast } from 'sonner'
 import { translate } from '@/i18n/i18n'
-import { errorMessage } from '../../../../shared/errors/error-message'
-import { toRuntimeExecutionHostId } from '../../../../shared/execution-host/execution-host'
+import { errorMessage } from '#shared/errors/error-message'
+import { toRuntimeExecutionHostId } from '#shared/execution-host/execution-host'
 import {
   conversationReferenceToken,
   type ConversationReferenceCreate
-} from '../../../../shared/conversation-reference'
+} from '#shared/conversation-reference'
 import type { NativeChatComposerInput } from './composer/editor/native-chat-composer-input'
 import { appendNativeChatDraftCache } from '@/store/native-chat/drafts/native-chat-draft-views'
 import { nativeChatComposerDraftWriteSettled } from '@/store/native-chat/drafts/native-chat-composer-draft-persistence'

@@ -4,7 +4,7 @@ import { join } from 'node:path'
 import { tmpdir } from 'node:os'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import SyncDatabase from '../sqlite/sync-database'
-import { isAiVaultScanCancelledError } from '../../shared/ai-vault/contracts/ai-vault-types'
+import { isAiVaultScanCancelledError } from '#shared/ai-vault/contracts/ai-vault-types'
 import { handleOpenCodeSqliteRequest } from './scanners/opencode/reader-transport/session-scanner-opencode-sqlite-dispatch'
 import {
   encodeOpenCodeSqliteFrame,

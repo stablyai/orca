@@ -1,7 +1,7 @@
 import type {
   ConversationReferenceCreate,
   ConversationReferenceRead
-} from '../../../shared/conversation-reference'
+} from '#shared/conversation-reference'
 
 import type { NotificationSettings } from '../../../shared/notifications/notification-settings-types'
 

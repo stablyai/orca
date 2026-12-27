@@ -1,5 +1,5 @@
 import { isAiVaultTitleAgent } from '../../../shared/ai-vault/contracts/ai-vault-session-title'
-import type { ConversationReferencePage } from '../../../shared/conversation-reference'
+import type { ConversationReferencePage } from '#shared/conversation-reference'
 import type { ConversationTranscriptRead } from '../conversation-transcript-reader'
 import type {
   AiVaultListResult,
@@ -10,7 +10,7 @@ import type { CachedAiVaultSessionTitle } from '../session-titles/session-title-
 import type {
   AiVaultSessionTitleRequest,
   AiVaultSessionTitlesResult
-} from '../../../shared/ai-vault/contracts/ai-vault-session-title'
+} from '#shared/ai-vault/contracts/ai-vault-session-title'
 import type {
   AiVaultSearchRequest,
   AiVaultSearchResponse,

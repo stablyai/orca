@@ -2,7 +2,7 @@ import {
   CONVERSATION_REFERENCE_NODE,
   splitConversationReferences,
   conversationReferenceToken
-} from '../../../../../shared/conversation-reference'
+} from '#shared/conversation-reference'
 import type { JSONContent } from '@tiptap/react'
 import type { AgentJournalSkillRef } from '../../../../../shared/agent-session/journal/agent-session-journal-types'
 import { agentReferenceToken } from '../../../../../shared/orchestration/mailbox/orchestration-agent-reference'

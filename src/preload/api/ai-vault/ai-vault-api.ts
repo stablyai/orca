@@ -3,7 +3,7 @@ import type {
   ConversationReferenceCreate,
   ConversationReferenceRead,
   ConversationReferencePage
-} from '../../../shared/conversation-reference'
+} from '#shared/conversation-reference'
 import type {
   AiVaultSearchRequest,
   AiVaultSearchResponse,
