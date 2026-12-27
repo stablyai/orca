@@ -10707,6 +10707,7 @@
     "disconnect": "中斷連線",
     "pauseHint": "中斷後會暫停自動連線，直到你手動重新連線。",
     "failed": "無法更新 Tailscale 連線，請檢查網路後重試。",
+    "forgetFailed": "無法移除 Tailscale 身分，請再次點選「忘記此裝置」。",
     "approve": "請讓 Tailscale 網路管理員核准 orca-mobile 加入。",
     "finish": "請在瀏覽器中完成 Tailscale 登入，然後返回 Orca。",
     "computers": "電腦",

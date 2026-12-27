@@ -52,6 +52,8 @@ func update(op, dir string) snapshot {
 
 	failed := snapshot{State: "error"}
 	n := active.Load()
+	// Both platforms persist this marker before dispatching the asynchronous logout.
+	marker := dir + ".forget"
 	if op == "stop" || op == "forget" {
 		if n != nil {
 			active.Store(nil)
@@ -63,13 +65,21 @@ func update(op, dir string) snapshot {
 			}
 			n.server.Close()
 		}
-		if op == "forget" && os.RemoveAll(dir) != nil {
-			return failed
+		if op == "forget" {
+			if os.RemoveAll(dir) != nil {
+				return failed
+			}
+			if err := os.Remove(marker); err != nil && !os.IsNotExist(err) {
+				return failed
+			}
 		}
 		return snapshot{State: "off"}
 	}
 
 	if n == nil {
+		if _, err := os.Stat(marker); !os.IsNotExist(err) {
+			return failed
+		}
 		server := &tsnet.Server{Dir: dir, Hostname: "orca-mobile", UserLogf: logger.Discard}
 		client, err := server.LocalClient()
 		if err != nil {

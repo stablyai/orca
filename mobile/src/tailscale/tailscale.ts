@@ -1,7 +1,7 @@
 import { createListenerSet } from '../../../src/shared/collections/listener-set'
 import { isTailscaleEndpoint } from '../../../src/shared/remote-runtime/remote-runtime-tailscale-hint'
 
-type Mode = 'ask' | 'off' | 'on' | 'paused' | 'pending'
+type Mode = 'ask' | 'off' | 'on' | 'paused' | 'pending' | 'forgetting'
 type Action = 'resume' | 'status' | 'login' | 'stop' | 'forget'
 type Status = 'off' | 'connecting' | 'connected' | 'login' | 'approval' | 'error'
 type Snapshot = { mode: Mode; state: Status; ip?: string; busy?: boolean }
@@ -48,12 +48,16 @@ export function directSocketUrl(endpoint: string): string {
   throw new TailscaleRouteError('Tailscale route unavailable')
 }
 
+function setSnapshot(next: Snapshot): void {
+  snapshot = next
+  changes.notify()
+}
+
 function publish(next: Snapshot): void {
   if (next.mode !== snapshot.mode) {
     native?.setMode(next.mode)
   }
-  snapshot = next
-  changes.notify()
+  setSnapshot(next)
 }
 
 export function skipTailscaleSetup(): void {
@@ -117,6 +121,10 @@ async function refresh(action: 'resume' | 'status'): Promise<void> {
 export function setTailscaleForeground(active: boolean): void {
   foreground = active
   if (active) {
+    if (snapshot.mode === 'forgetting') {
+      void disconnectTailscale(true)
+      return
+    }
     fastPollUntil = Math.max(fastPollUntil, Date.now() + 15_000)
     void refresh('resume')
   } else {
@@ -127,7 +135,7 @@ export function setTailscaleForeground(active: boolean): void {
 export async function connectTailscale(
   openLogin: (url: string) => Promise<unknown>
 ): Promise<void> {
-  if (!native || snapshot.busy) {
+  if (!native || snapshot.busy || snapshot.mode === 'forgetting') {
     return
   }
   const current = cancelPending()
@@ -177,13 +185,22 @@ export async function connectTailscale(
 }
 
 export async function disconnectTailscale(forget: boolean): Promise<void> {
-  cancelPending()
+  if (snapshot.mode === 'forgetting' && (snapshot.busy || !forget)) {
+    return
+  }
+  const current = cancelPending()
   fastPollUntil = 0
-  publish({ mode: 'paused', state: 'off', busy: true })
+  const mode = forget ? 'forgetting' : 'paused'
   try {
+    native?.setMode(mode)
+    setSnapshot({ mode, state: 'off', busy: true })
     const { state } = await update(forget ? 'forget' : 'stop')
-    publish({ mode: forget && state === 'off' ? 'off' : 'paused', state })
+    if (current === revision) {
+      publish({ mode: forget && state === 'off' ? 'off' : mode, state })
+    }
   } catch {
-    publish({ mode: 'paused', state: 'error' })
+    if (current === revision) {
+      setSnapshot({ mode, state: 'error' })
+    }
   }
 }

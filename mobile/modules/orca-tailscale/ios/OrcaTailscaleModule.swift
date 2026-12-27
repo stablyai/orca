@@ -3,6 +3,12 @@ import Foundation
 
 private let modeKey = "orca.tailnet.mode"
 
+private func storageURL(_ name: String) throws -> URL {
+  try FileManager.default.url(
+    for: .applicationSupportDirectory, in: .userDomainMask, appropriateFor: nil, create: true
+  ).appendingPathComponent(name)
+}
+
 private func invoke(_ action: String, _ value: String) -> String {
   let result = OrcaTailnet(action, value)
   defer { free(result) }
@@ -11,9 +17,7 @@ private func invoke(_ action: String, _ value: String) -> String {
 
 private func stateDirectory() throws -> String {
   let files = FileManager.default
-  var dir = try files.url(
-    for: .applicationSupportDirectory, in: .userDomainMask, appropriateFor: nil, create: true
-  ).appendingPathComponent("OrcaTailnet", isDirectory: true)
+  var dir = try storageURL("OrcaTailnet")
   try files.createDirectory(
     at: dir, withIntermediateDirectories: true,
     attributes: [.protectionKey: FileProtectionType.completeUntilFirstUserAuthentication]
@@ -29,9 +33,14 @@ public class OrcaTailscaleModule: Module {
     Name("OrcaTailscale")
 
     Function("mode") {
-      UserDefaults.standard.string(forKey: modeKey) ?? "ask"
+      if let marker = try? storageURL("OrcaTailnet.forget"),
+         FileManager.default.fileExists(atPath: marker.path) { return "forgetting" }
+      return UserDefaults.standard.string(forKey: modeKey) ?? "ask"
     }
-    Function("setMode") { (mode: String) in
+    Function("setMode") { (mode: String) throws in
+      if mode == "forgetting" {
+        try Data().write(to: storageURL("OrcaTailnet.forget"), options: .atomic)
+      }
       UserDefaults.standard.set(mode, forKey: modeKey)
     }
     Function("route") { (endpoint: String) in

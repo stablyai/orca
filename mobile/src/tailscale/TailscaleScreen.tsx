@@ -16,6 +16,7 @@ export default function TailscaleScreen() {
   const title = t('tailscale.title', 'Tailscale')
   const remove = t('tailscale.forget', 'Forget this device')
   const connected = state === 'connected'
+  const forgetting = mode === 'forgetting'
   const enabled = mode === 'on' || mode === 'pending'
   if (!hasTailscale()) {
     return (
@@ -53,7 +54,14 @@ export default function TailscaleScreen() {
         )}
       >
         <ListRow title={tailscaleLabel(state, t)} subtitle={ip} subtitleMono accessible wrapTitle />
-        {!connected && state !== 'approval' && state !== 'connecting' ? (
+        {forgetting ? (
+          <ListRow
+            destructive
+            busy={busy}
+            title={remove}
+            onPress={() => void disconnectTailscale(true)}
+          />
+        ) : !connected && state !== 'approval' && state !== 'connecting' ? (
           <ListRow
             accent
             busy={busy}
@@ -77,10 +85,15 @@ export default function TailscaleScreen() {
       </SettingsSection>
       {state === 'error' ? (
         <SettingsNote error>
-          {t(
-            'tailscale.failed',
-            'Couldn’t update the Tailscale connection. Check your network and try again.'
-          )}
+          {forgetting
+            ? t(
+                'tailscale.forgetFailed',
+                'Couldn’t remove the Tailscale identity. Try forgetting this device again.'
+              )
+            : t(
+                'tailscale.failed',
+                'Couldn’t update the Tailscale connection. Check your network and try again.'
+              )}
         </SettingsNote>
       ) : null}
       {state === 'approval' ? (

@@ -10707,6 +10707,7 @@
     "disconnect": "Disconnect",
     "pauseHint": "Stop automatic connections until you reconnect.",
     "failed": "Couldn’t update the Tailscale connection. Check your network and try again.",
+    "forgetFailed": "Couldn’t remove the Tailscale identity. Try forgetting this device again.",
     "approve": "Ask your tailnet administrator to approve orca-mobile.",
     "finish": "Finish signing in with Tailscale, then return to Orca.",
     "computers": "Computers",
