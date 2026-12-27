@@ -13,6 +13,7 @@ import {
   activateStructuredAgentSessionById
 } from '../structured-agent-session-tab-activation'
 import { useAppStore } from '@/store/index'
+import { isWslMovedFolderChat } from '@/store/repos/wsl-moved-folder-chats'
 import { runtimeEnvironmentIdOrLocalUnlessTwin } from '../../workspace/ownership/worktree-runtime-owner'
 import { runtimeTargetForOwnerEnvironment } from '@/runtime/rpc/targets/runtime-client-target'
 import { executionHostIdForStructuredTarget } from '@/runtime/native-chat/session-ownership/structured-agent-session-owner'
@@ -252,6 +253,16 @@ function chatTabInOtherWindow(
   chat: StructuredSessionOpenTarget,
   hostId: ExecutionHostId
 ): StructuredSessionOpenTab | undefined {
+  // The snapshot lists a moved folder under its WSL host only, so it cannot say who draws its local chats.
+  if (
+    isWslMovedFolderChat(useAppStore.getState().wslMovedProjects, chat.worktreeId, {
+      id: chat.sessionId,
+      contentType: 'agent-session',
+      executionHostId: hostId
+    })
+  ) {
+    return undefined
+  }
   return ownerWindowKeyOfAgentSession(chat.worktreeId, chat.sessionId, hostId) ===
     currentWindowKey()
     ? undefined
