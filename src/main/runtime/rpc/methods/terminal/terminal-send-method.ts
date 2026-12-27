@@ -2,6 +2,7 @@ import {
   isTerminalInputPaused,
   TerminalInputPausedError
 } from '../../../terminal/input/terminal-input-admission'
+import { isComposerOccupiedRefusal } from '../../../terminal/input/occupied-agent-composer'
 import { defineMethod } from '../../core'
 import { isUntypedTerminalInput } from '../../../../../shared/terminal/input/terminal-untyped-input'
 import { assertTerminalAgentSendable } from '../../terminal/terminal-agent-send-guard'
@@ -220,6 +221,7 @@ export const TERMINAL_SEND_METHODS = [
                 inputKind: 'driving',
                 inputSource,
                 beforeWrite,
+                refuseComposerDraft: 'person-typed',
                 ...(afterWrite ? { afterWrite } : {}),
                 observationSignal: signal,
                 ...(orchestrationMutation
@@ -265,7 +267,11 @@ export const TERMINAL_SEND_METHODS = [
           if (refusedReason) {
             return refusedSend(params.terminal, refusedReason)
           }
-          if (error instanceof TerminalInputPausedError || isTerminalSendGuardNotWritable(error)) {
+          if (
+            error instanceof TerminalInputPausedError ||
+            isTerminalSendGuardNotWritable(error) ||
+            isComposerOccupiedRefusal(error)
+          ) {
             return refusedSend(params.terminal)
           }
           throw error
