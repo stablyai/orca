@@ -1,3 +1,4 @@
+import type { AgentSessionRecord } from '../../agent-session/lifecycle/agent-session-record'
 import type { AgentPermissionChoice } from './tui-agent-permission-choice'
 
 let readBlocked: () => boolean = () => false
@@ -17,4 +18,14 @@ export function allowedAgentPermission<T extends AgentPermissionChoice | undefin
   choice: T
 ): T | 'ask' {
   return choice === 'full-access' && isAgentFullAccessBlocked() ? 'ask' : choice
+}
+
+export function isTeamBlockedOptInOwnRecord(
+  record: Pick<AgentSessionRecord, 'permissionMode' | 'permissionModeOrigin'>
+): boolean {
+  return (
+    record.permissionMode === 'own' &&
+    record.permissionModeOrigin === 'cross-agent-worker-opt-in' &&
+    isAgentFullAccessBlocked()
+  )
 }

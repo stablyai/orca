@@ -1,3 +1,7 @@
+import {
+  WorkerPermissionSchema,
+  WorkerPermissionUpdateSchema
+} from './agent-worker-honor-agent-permission-schema'
 import * as z from 'zod'
 import type { GlobalSettings } from './global-settings-types'
 import { lazyZodSchema } from '../schema/lazy-zod-schema'
@@ -159,6 +163,7 @@ const HOST_OWNED_SETTINGS = {
   localBaseRefSuggestionDismissed: hostSwitch(false),
   codexShareHistoryAcrossAccounts: hostSwitch(true),
   codexTerminalServerIsolation: hostSwitch(true),
+  agentWorkerHonorAgentPermission: hostSetting(() => WorkerPermissionSchema, {}),
   providerAccountOrder: hostSetting(() => ProviderAccountOrderSchema, {}),
   automaticAccountSwitching: hostSwitch(false),
   pausedAccounts: hostSetting(() => PausedAccountsSchema, {}),
@@ -249,6 +254,7 @@ export type ReportedHostOwnedSettings = Omit<HostOwnedSettings, WithholdableHost
 
 /** These limit what agents and the CLI may do, so only a person at a paired Orca desktop app may change them. */
 export const PAIRED_DESKTOP_ONLY_HOST_SETTING_KEYS: readonly HostOwnedSettingKey[] = [
+  'agentWorkerHonorAgentPermission',
   // Sharing shell history can expose commands from other workspaces.
   'terminalScopeHistoryByWorktree',
   'codexTerminalServerIsolation',
@@ -285,6 +291,7 @@ export const HOST_OWNED_SETTING_UPDATE_SHAPE = {
     z.union([z.boolean(), z.null().transform(() => false)]).optional()
   ),
   experimentalAccountSwitching: lazyZodSchema(() => z.literal(false).optional()),
+  agentWorkerHonorAgentPermission: lazyZodSchema(() => WorkerPermissionUpdateSchema.optional()),
   providerAccountOrder: lazyZodSchema(() => ProviderAccountOrderUpdateSchema.optional()),
   pausedAccounts: lazyZodSchema(() => PausedAccountsSchema.strict().optional())
 }

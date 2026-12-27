@@ -1,21 +1,24 @@
 import { OrchestrationError } from '../../../../../../orchestration/orchestration-error'
-import type { RuntimeTerminalCreate } from '../../../../../../../../shared/terminal/runtime/runtime-terminal-create-contract'
+import type { RuntimeTerminalCreate } from '#shared/terminal/runtime/runtime-terminal-create-contract'
 import {
   homeTabListOf,
   type NewChatTabPerson
 } from '../../../../../../../bots/team-share/teammate-rules'
-import type { AgentLaunchPreferences } from '../../../../../../../../shared/agent-session/lifecycle/operations/agent-session-host-authority'
+import type { AgentLaunchPreferences } from '#shared/agent-session/lifecycle/operations/agent-session-host-authority'
 import {
   narrowStructuredLaunchSeedOptions,
   structuredLaunchModelSeedOptions
-} from '../../../../../../../../shared/native-chat/input/session-options/native-chat-session-option-defaults'
-import type { TuiAgent } from '../../../../../../../../shared/agent-launch/catalog/tui-agent'
-import { workerChatPermissionMode, type CoordinatorChatPermission } from '../worker-chat-permission'
-import { AGENT_CHAT_PERMISSION_MODE_OPTION_ID } from '../../../../../../../../shared/agent-launch/permissions/agent-chat-permission-mode-option-id'
+} from '#shared/native-chat/input/session-options/native-chat-session-option-defaults'
+import type { TuiAgent } from '#shared/agent-launch/catalog/tui-agent'
+import {
+  workerPermissionForLaunch,
+  type CoordinatorChatPermission
+} from '../worker-chat-permission'
+import { AGENT_CHAT_PERMISSION_MODE_OPTION_ID } from '#shared/agent-launch/permissions/agent-chat-permission-mode-option-id'
 import {
   agentChatPermissionModes,
   savedChatPermissionMode
-} from '../../../../../../../../shared/agent-launch/permissions/agent-chat-permission-support'
+} from '#shared/agent-launch/permissions/agent-chat-permission-support'
 import { supportedStructuredSeedOptions } from '../../../../../../agent-session/installation/structured-agent-runtime-metadata'
 import type { OrcaRuntimeService } from '../../../../../../orca-runtime'
 import type { OrchestrationDb } from '../../../../../../orchestration/db/orchestration-db'
@@ -139,8 +142,14 @@ export async function createStructuredWorkerSessionForWorktree(args: {
   launchPreferences?: AgentLaunchPreferences
   effects: WorkerEffect[]
   person: NewChatTabPerson
-}): Promise<Awaited<ReturnType<typeof createStructuredWorkerSession>>> {
-  const settings = args.runtime.requireStore().getSettings()
+}) {
+  const store = args.runtime.requireStore()
+  const {
+    mode: inheritedMode,
+    permissionModeOrigin,
+    revalidate
+  } = await workerPermissionForLaunch(store, args.parentPermission, args.agent)
+  const settings = store.getSettings()
   const requested = narrowStructuredLaunchSeedOptions(args.launchPreferences)
   const selection = requested?.model
     ? supportedStructuredSeedOptions(
@@ -152,7 +161,6 @@ export async function createStructuredWorkerSessionForWorktree(args: {
       )
     : requested
   const support = agentChatPermissionModes(args.agent)
-  const inheritedMode = workerChatPermissionMode(args.parentPermission, args.agent, settings)
   // Auto its agent turns out not to offer on this account becomes Ask at first start.
   const options =
     support && inheritedMode !== undefined
@@ -167,6 +175,7 @@ export async function createStructuredWorkerSessionForWorktree(args: {
     agent: args.agent,
     dispatchId: args.dispatchId,
     person: args.person,
+    ...(permissionModeOrigin && { permissionModeOrigin }),
     ...(options ? { options } : {})
   })
   args.effects.push({
@@ -177,7 +186,13 @@ export async function createStructuredWorkerSessionForWorktree(args: {
     sessionId: created.identity.sessionId,
     surface: 'background'
   })
-  return created
+  return {
+    ...created,
+    ...(revalidate && {
+      revalidatePermission: () =>
+        revalidate(created.host.deps.store, created.identity.sessionId, created.fence)
+    })
+  }
 }
 
 export function applyWaitForSetupOutcome(

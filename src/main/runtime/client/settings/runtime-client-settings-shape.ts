@@ -1,34 +1,34 @@
 // What a paired client reads and may write of this host's settings.
 
 import type * as z from 'zod'
-import { isBotsEnabled } from '../../../../shared/bots-switch'
-import type { GlobalSettings } from '../../../../shared/settings/global-settings-types'
-import type { ReportedHostOwnedSettings } from '../../../../shared/settings/host-owned-settings'
-import type { VoiceSettings } from '../../../../shared/speech/speech-types'
+import { isBotsEnabled } from '#shared/bots-switch'
+import type { GlobalSettings } from '#shared/settings/global-settings-types'
+import type { ReportedHostOwnedSettings } from '#shared/settings/host-owned-settings'
+import type { VoiceSettings } from '#shared/speech/speech-types'
 import {
   normalizeGlobalWindowsRuntimeDefault,
   type GlobalWindowsRuntimeDefault
-} from '../../../../shared/execution-host/project-runtime-preference'
-import { hostNativeChatDefaults } from '../../../../shared/native-chat/settings/native-chat-providers'
-import type { ExecutionHostId } from '../../../../shared/execution-host/execution-host'
+} from '#shared/execution-host/project-runtime-preference'
+import { hostNativeChatDefaults } from '#shared/native-chat/settings/native-chat-providers'
+import type { ExecutionHostId } from '#shared/execution-host/execution-host'
 import {
   mergeWorkspaceCleanupRulesInput,
   type WorkspaceCleanupRules
-} from '../../../../shared/workspace-cleanup/workspace-cleanup-policy'
-import { legacyLaunchTextUpdates } from '../../../../shared/agent-launch/choices/agent-launch-permission-updates'
-import { getDefaultNotificationSettings } from '../../../../shared/notifications/notification-settings-defaults'
+} from '#shared/workspace-cleanup/workspace-cleanup-policy'
+import { legacyLaunchTextUpdates } from '#shared/agent-launch/choices/agent-launch-permission-updates'
+import { getDefaultNotificationSettings } from '#shared/notifications/notification-settings-defaults'
 import type {
   HostNotificationSettings,
   NotificationSettings
-} from '../../../../shared/notifications/notification-settings-types'
-import type { SourceControlAiActionDefaults } from '../../../../shared/source-control/ai/recipes/source-control-ai-actions'
-import type { NativeChatDefaultSettings } from '../../../../shared/agent-launch/choices/structured-native-chat-launch-route'
+} from '#shared/notifications/notification-settings-types'
+import type { SourceControlAiActionDefaults } from '#shared/source-control/ai/recipes/source-control-ai-actions'
+import type { NativeChatDefaultSettings } from '#shared/agent-launch/choices/structured-native-chat-launch-route'
 import {
   applyHostChatNamingUpdate,
   projectHostChatNamingSettings,
   type HostChatNamingSettings
-} from '../../../../shared/settings/host-chat-naming-settings'
-import type { SettingsUpdate } from '../../../../shared/rpc-contract/client-ui/client-settings-params'
+} from '#shared/settings/host-chat-naming-settings'
+import type { SettingsUpdate } from '#shared/rpc-contract/client-ui/client-settings-params'
 import {
   withoutSettingsLeftOutOfUpdateReply,
   type ClientReadableSettings,
@@ -120,6 +120,7 @@ export type RuntimeClientSettingsUpdateReply = Omit<
   RuntimeClientSettings,
   | HostTerminalThemeSettingKey
   | 'botsEnabled'
+  | 'agentWorkerHonorAgentPermission'
   | 'antigravityChatNaming'
   | 'chatNaming'
   | SettingLeftOutOfUpdateReply
@@ -128,7 +129,11 @@ export type RuntimeClientSettingsUpdateReply = Omit<
   Partial<
     Pick<
       RuntimeClientSettings,
-      HostTerminalThemeSettingKey | 'botsEnabled' | 'antigravityChatNaming' | 'chatNaming'
+      | HostTerminalThemeSettingKey
+      | 'botsEnabled'
+      | 'agentWorkerHonorAgentPermission'
+      | 'antigravityChatNaming'
+      | 'chatNaming'
     >
   >
 
@@ -151,6 +156,7 @@ export function projectRuntimeClientSettingsUpdateReply(
   const {
     localWindowsRuntimeDefault: _localWindowsRuntimeDefault,
     botsEnabled,
+    agentWorkerHonorAgentPermission,
     antigravityChatNaming,
     chatNaming,
     terminalThemeDark,
@@ -160,6 +166,9 @@ export function projectRuntimeClientSettingsUpdateReply(
   } = withoutSettingsLeftOutOfUpdateReply(reply)
   return {
     ...rest,
+    ...(updates.agentWorkerHonorAgentPermission !== undefined
+      ? { agentWorkerHonorAgentPermission }
+      : {}),
     ...(updates.botsEnabled !== undefined ? { botsEnabled } : {}),
     ...(updates.antigravityChatNaming !== undefined ? { antigravityChatNaming } : {}),
     ...(updates.chatNaming !== undefined && chatNaming !== undefined ? { chatNaming } : {}),

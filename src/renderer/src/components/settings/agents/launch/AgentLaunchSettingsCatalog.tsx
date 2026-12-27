@@ -102,7 +102,11 @@ export function AgentLaunchSettingsCatalog({
   chatOwnSupported?: boolean
   local?: {
     settings: GlobalSettings
-    saveEnvironment: (agent: TuiAgent, value: Record<string, string>) => Promise<void>
+    saveEnvironment: (
+      agent: TuiAgent,
+      value: Record<string, string>,
+      origin: Record<string, string>
+    ) => Promise<void>
     updateSettings: (updates: Partial<GlobalSettings>) => void | Promise<void>
   }
 }): React.JSX.Element {
@@ -288,7 +292,7 @@ export function AgentLaunchSettingsCatalog({
       typed
         ? saveUserArgs(agent.id, agent.label, value)
         : mutate({ type: 'arguments', agent: agent.id, value }),
-    onSaveEnv: (value) => local?.saveEnvironment(agent.id, value),
+    onSaveEnv: (value, origin) => local?.saveEnvironment(agent.id, value, origin),
     ...(!local
       ? {
           environmentNames: settings.environmentNames[agent.id] ?? [],

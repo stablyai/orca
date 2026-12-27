@@ -1,16 +1,28 @@
+import { commitAgentSessionProviderSwitch } from '../../../../../agent-session/records/agent-session-record-provider-switch'
+import {
+  applyLive,
+  runningMode,
+  requiresAcquisition
+} from '../../../../../../claude/relay/claude-kept-permission'
+import type { ClaudeSession } from '../../../../../../claude/structured/claude-structured-session-state'
+import { switchedChatPermissionMode } from '#shared/agent-launch/permissions/agent-chat-switch-permission'
 import { expect, it, vi } from 'vitest'
-import type { AgentChatPermissionChoice } from '../../../../../../../shared/agent-launch/permissions/agent-chat-permission-mode'
-import type { AgentPermissionSettings } from '../../../../../../../shared/agent-launch/permissions/tui-agent-permission-choice'
-import { codexStructuredPermissionPolicy } from '../../../../../../../shared/agent-launch/permissions/codex-permission-policy'
-import { formatOrcaSessionAddress } from '../../../../../../../shared/agent-session/identity/orca-session-address'
-import { testOrcaSessionId } from '../../../../../../../shared/agent-session/identity/orca-session-address-test-fixture'
-import { refuse } from '../../../../../../../shared/agent-session/failures/agent-session-wire-refusals'
-import { agentSessionConversationView } from '../../../../../../../shared/agent-session/lifecycle/leases/agent-session-conversation-view'
+import type { AgentChatPermissionChoice } from '#shared/agent-launch/permissions/agent-chat-permission-mode'
+import { setAgentFullAccessPolicy } from '#shared/agent-launch/permissions/agent-full-access-policy'
+import {
+  normalizeAgentWorkerHonorAgentPermission,
+  type AgentPermissionSettings
+} from '#shared/agent-launch/permissions/tui-agent-permission-choice'
+import { codexStructuredPermissionPolicy } from '#shared/agent-launch/permissions/codex-permission-policy'
+import { formatOrcaSessionAddress } from '#shared/agent-session/identity/orca-session-address'
+import { testOrcaSessionId } from '#shared/agent-session/identity/orca-session-address-test-fixture'
+import { refuse } from '#shared/agent-session/failures/agent-session-wire-refusals'
+import { agentSessionConversationView } from '#shared/agent-session/lifecycle/leases/agent-session-conversation-view'
 import {
   agentSessionLeaseFixture,
   agentSessionRecordFixture
-} from '../../../../../../../shared/agent-session/lifecycle/records/agent-session-record.test-fixture'
-import type { BotRequestAsker } from '../../../../../../../shared/bots/access/bot-acts-for'
+} from '#shared/agent-session/lifecycle/records/agent-session-record.test-fixture'
+import type { BotRequestAsker } from '#shared/bots/access/bot-acts-for'
 import type { StructuredAgentSessionHost } from '../../../../../../native-chat/agent-session-wire/host/structured-agent-session-host'
 import { setStructuredAgentSessionHost } from '../../../../../../native-chat/agent-session-wire/host/structured-agent-session-registry'
 import { structuredAgentRuntimeMetadata } from '../../../../../agent-session/installation/structured-agent-runtime-metadata'
@@ -25,11 +37,24 @@ import '../../../../../orchestration/db/attempt-outcome-projection'
 import { planWorkerFollowUp, startWorkerFollowUp } from '../../messaging/worker-follow-up'
 import { createWorkerReleaseFixture, isStartReceipt } from '../release/worker-release.test-fixture'
 import { startWorker } from '../worker-start-method'
-import { workerChatPermissionMode, type CoordinatorChatPermission } from './worker-chat-permission'
+import {
+  snapshotCoordinatorChatPermission,
+  resolveEffectiveWorkerChatPermissionMode,
+  workerChatPermissionMode,
+  type CoordinatorChatPermission
+} from './worker-chat-permission'
 
 const SESSION = testOrcaSessionId('4a1f6c2e-8b3d-4e7a-9c15-0d2b6e8f1a37')
 const ADDRESS = formatOrcaSessionAddress(SESSION)
 const WORKSPACE = 'repo::worktree'
+const caller: OrchestrationSessionCaller = {
+  address: ADDRESS,
+  terminalHandle: null,
+  paneKey: null,
+  orcaSessionId: SESSION,
+  sessionId: SESSION,
+  workspaceId: WORKSPACE
+}
 const TEAMMATE: BotRequestAsker = {
   kind: 'person',
   source: 'orca',
@@ -301,14 +326,6 @@ it.each<Case>([
       scenario.coordinator === 'unsupported' ? 'pi' : (scenario.coordinator ?? 'antigravity'),
     permissionMode: scenario.saved
   }
-  const caller: OrchestrationSessionCaller = {
-    address: ADDRESS,
-    terminalHandle: null,
-    paneKey: null,
-    orcaSessionId: SESSION,
-    sessionId: SESSION,
-    workspaceId: WORKSPACE
-  }
   const create = vi.fn<StructuredAgentSessionHost['create']>().mockResolvedValue({
     ok: false,
     refusal: refuse(
@@ -450,7 +467,7 @@ it.each<Case>([
 it.each<{
   name: string
   parent: CoordinatorChatPermission | undefined
-  worker: 'codex' | 'hermes'
+  worker: 'codex' | 'hermes' | 'antigravity' | 'pi'
   settings: AgentPermissionSettings
   expected: AgentChatPermissionChoice | undefined
 }>([
@@ -552,7 +569,241 @@ it.each<{
       agentPermissionOverrides: { hermes: 'accept-edits' }
     },
     expected: 'accept-edits'
+  },
+  {
+    name: 'an opt-in Full access row under a Codex Auto chat runs in Full access',
+    parent: { agent: 'codex', mode: 'auto' },
+    worker: 'antigravity',
+    settings: {
+      agentPermissionDefault: 'auto',
+      agentPermissionOverrides: { antigravity: 'full-access' },
+      agentWorkerHonorAgentPermission: { antigravity: true }
+    },
+    expected: 'full-access'
+  },
+  {
+    name: 'an opt-in own row under a Codex Auto chat uses the worker agent settings',
+    parent: { agent: 'codex', mode: 'auto' },
+    worker: 'antigravity',
+    settings: {
+      agentPermissionDefault: 'auto',
+      agentPermissionOverrides: { antigravity: 'own' },
+      agentWorkerHonorAgentPermission: { antigravity: true }
+    },
+    expected: 'own'
+  },
+  {
+    name: 'an opt-in Full access row under an Ask chat still asks',
+    parent: { agent: 'codex', mode: 'ask' },
+    worker: 'antigravity',
+    settings: {
+      agentPermissionDefault: 'auto',
+      agentPermissionOverrides: { antigravity: 'full-access' },
+      agentWorkerHonorAgentPermission: { antigravity: true }
+    },
+    expected: 'ask'
+  },
+  {
+    name: 'opt-in without an explicit worker override still follows the coordinator chat',
+    parent: { agent: 'codex', mode: 'auto' },
+    worker: 'antigravity',
+    settings: {
+      agentPermissionDefault: 'full-access',
+      agentWorkerHonorAgentPermission: { antigravity: true }
+    },
+    expected: 'auto'
+  },
+  {
+    name: 'an opt-in mode the worker agent lacks still falls back to Ask',
+    parent: { agent: 'claude', mode: 'auto' },
+    worker: 'codex',
+    settings: {
+      agentPermissionDefault: 'auto',
+      agentPermissionOverrides: { codex: 'accept-edits' },
+      agentWorkerHonorAgentPermission: { codex: true }
+    },
+    expected: 'ask'
+  },
+  {
+    name: 'an opt-in worker with no chat permission modes falls back to Ask',
+    parent: { agent: 'codex', mode: 'auto' },
+    worker: 'pi',
+    settings: {
+      agentPermissionDefault: 'auto',
+      agentPermissionOverrides: { pi: 'full-access' },
+      agentWorkerHonorAgentPermission: { pi: true }
+    },
+    expected: 'ask'
   }
 ])('worker chat permission: $name', ({ parent, worker, settings, expected }) => {
   expect(workerChatPermissionMode(parent, worker, settings)).toBe(expected)
+})
+
+const codexAuto = { agent: 'codex', mode: 'auto' } as const
+const optedIn = (antigravity: AgentChatPermissionChoice) =>
+  ({
+    agentPermissionDefault: 'auto',
+    agentPermissionOverrides: { antigravity },
+    agentWorkerHonorAgentPermission: { antigravity: true }
+  }) as const
+const full = optedIn('full-access')
+
+it('blocks opt-in Full access when the team turns off Full access', () => {
+  setAgentFullAccessPolicy(() => true)
+  try {
+    expect(workerChatPermissionMode(codexAuto, 'antigravity', full)).toBe('ask')
+    expect(workerChatPermissionMode(codexAuto, 'antigravity', optedIn('accept-edits'))).toBe(
+      'accept-edits'
+    )
+  } finally {
+    setAgentFullAccessPolicy(() => false)
+  }
+})
+
+it('normalizes agentWorkerHonorAgentPermission to true entries for known agents only', () => {
+  expect(
+    normalizeAgentWorkerHonorAgentPermission({
+      antigravity: true,
+      codex: false,
+      claude: 'true',
+      unknownAgent: true
+    })
+  ).toEqual({ antigravity: true })
+})
+
+it('intersects confirmed and live worker authority and carries opt-in own through nested chats', () => {
+  const parent = codexAuto
+  const own = optedIn('own')
+  const origin = 'cross-agent-worker-opt-in'
+  const resolve = resolveEffectiveWorkerChatPermissionMode
+  expect(resolve(parent, 'antigravity', full, full).mode).toBe('full-access')
+  expect(resolve(parent, 'antigravity', full, own).mode).toBe('ask')
+  expect(resolve(parent, 'antigravity', own, own)).toEqual({
+    mode: 'own',
+    permissionModeOrigin: origin,
+    usedOptIn: true
+  })
+  expect(resolve(parent, 'antigravity', full, undefined).mode).toBe('auto')
+  expect(resolve(parent, 'antigravity', full, full, { authorityUncertain: true }).mode).toBe('auto')
+  expect(resolve(parent, 'antigravity', full, full, { settlementTimedOut: true }).mode).toBe('ask')
+  const nested = { agent: 'antigravity', mode: 'own', origin } as const
+  expect(resolve(nested, 'antigravity', {}, {}).permissionModeOrigin).toBe(origin)
+  expect(
+    workerChatPermissionMode(parent, 'pi', {
+      agentPermissionDefault: 'auto',
+      agentPermissionOverrides: { pi: 'own' },
+      agentWorkerHonorAgentPermission: { pi: true }
+    })
+  ).toBe('ask')
+  setAgentFullAccessPolicy(() => true)
+  try {
+    expect(workerChatPermissionMode(parent, 'antigravity', own)).toBe('ask')
+    expect(workerChatPermissionMode({ ...parent, mode: 'full-access' }, 'antigravity', {})).toBe(
+      'ask'
+    )
+    expect(workerChatPermissionMode(nested, 'antigravity', {})).toBe('ask')
+    expect(workerChatPermissionMode({ ...nested, origin: undefined }, 'antigravity', {})).toBe(
+      'own'
+    )
+  } finally {
+    setAgentFullAccessPolicy(() => false)
+  }
+})
+
+it.each(['auto', 'full-access'] as const)(
+  'waits for kept Claude to confirm %s before granting worker access',
+  async (mode) => {
+    let answer = Promise.withResolvers<void>()
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the kept relay only needs its permission control and launch state.
+    const session = {
+      fence: 1,
+      connection: { kept: {}, setPermissionMode: () => answer.promise },
+      appliedInputOptions: new Map(),
+      firstRootInit: { permissionMode: 'default' }
+    } as unknown as ClaudeSession
+    const sessions = new Map([[SESSION, session]])
+    const host = {
+      reads: { childLaunchPermissionMode: () => 'ask' },
+      deps: {
+        store: { getRecord: () => ({ provider: 'claude', permissionMode: mode }) },
+        adapter: {
+          runningPermissionMode: runningMode(sessions),
+          permissionModeRequiresAcquisition: requiresAcquisition(sessions)
+        }
+      }
+    }
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: only the coordinator permission reads are used.
+    setStructuredAgentSessionHost(host as never)
+    try {
+      const apply = applyLive(sessions, () => undefined)
+      const pick = apply({ sessionId: SESSION, fence: 1, mode })
+      const pending = snapshotCoordinatorChatPermission(caller)
+      expect(pending?.mode).toBe('ask')
+      expect(workerChatPermissionMode(pending, 'antigravity', full)).toBe('ask')
+      answer.resolve()
+      await pick
+      const confirmed = snapshotCoordinatorChatPermission(caller)
+      expect(confirmed?.mode).toBe(mode)
+      expect(workerChatPermissionMode(confirmed, 'antigravity', full)).toBe('full-access')
+      answer = Promise.withResolvers<void>()
+      const retry = apply({ sessionId: SESSION, fence: 1, mode })
+      expect(snapshotCoordinatorChatPermission(caller)?.mode).toBe('ask')
+      answer.reject(new Error('control failed'))
+      await expect(retry).rejects.toThrow('control failed')
+      expect(snapshotCoordinatorChatPermission(caller)?.mode).toBe('ask')
+    } finally {
+      setStructuredAgentSessionHost(null)
+    }
+  }
+)
+
+it('keeps the opt-in origin through a nested Full worker so a team block also caps a switch to Own', () => {
+  const resolve = resolveEffectiveWorkerChatPermissionMode
+  const first = resolve(codexAuto, 'antigravity', full, full)
+  const parent = {
+    provider: 'antigravity',
+    permissionMode: first.mode,
+    permissionModeOrigin: first.permissionModeOrigin
+  }
+  const host = {
+    reads: { childLaunchPermissionMode: () => first.mode },
+    deps: { adapter: {}, store: { getRecord: () => parent } }
+  }
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: only the coordinator permission reads are used.
+  setStructuredAgentSessionHost(host as never)
+  try {
+    const child = resolve(snapshotCoordinatorChatPermission(caller), 'antigravity', {}, {})
+    expect(child.mode).toBe('full-access')
+    const record = {
+      ...agentSessionRecordFixture(
+        agentSessionLeaseFixture({ claimStatus: 'released', ownerProcess: null })
+      ),
+      provider: 'antigravity',
+      permissionMode: child.mode,
+      permissionModeOrigin: child.permissionModeOrigin
+    }
+    const toCodex = (from: Parameters<typeof switchedChatPermissionMode>[2]) =>
+      switchedChatPermissionMode('codex', undefined, from, { mode: 'own', agentOverride: true })
+    const switchToClaude = {
+      provider: 'claude',
+      accountHome: record.accountHome,
+      permissionMode: switchedChatPermissionMode('claude', undefined, record),
+      now: record.updatedAt + 1
+    }
+    const claude = commitAgentSessionProviderSwitch(record, switchToClaude)
+    expect(claude.permissionMode).toBe('full-access')
+    expect(toCodex(claude)).toBe('own')
+    const picked = commitAgentSessionProviderSwitch(record, {
+      ...switchToClaude,
+      pickedPermissionMode: 'full-access'
+    })
+    setAgentFullAccessPolicy(() => true)
+    expect(toCodex(record)).toBe('ask')
+    expect(toCodex(claude)).toBe('ask')
+    expect(toCodex(picked)).toBe('own')
+    expect(toCodex({ provider: 'claude', permissionMode: 'own' })).toBe('own')
+  } finally {
+    setAgentFullAccessPolicy(() => false)
+    setStructuredAgentSessionHost(null)
+  }
 })

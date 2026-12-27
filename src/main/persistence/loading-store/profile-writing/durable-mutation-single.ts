@@ -1,4 +1,4 @@
-import { invalidateCachedSessionRefs } from '../../../../shared/workspace-layout/persistence/workspace-layout-session-refs-cache'
+import { invalidateCachedSessionRefs } from '#shared/workspace-layout/persistence/workspace-layout-session-refs-cache'
 import { profileStateWriterFailureOutcome } from '../../profile-state/writer/profile-state-writer-errors'
 import type { DurableProfileStateMutation } from '../store-runtime-state'
 import type { PrimaryStateWriteOperationsContext } from './primary-state-write-context'
@@ -47,6 +47,12 @@ export async function executeSingleDurableMutation<T>(
       throw new Error('Profile mutation changed while preparing its durable snapshot')
     }
   } catch (error) {
+    if (
+      runtime.workerPermissions.inFlightPermissionMask &&
+      profileStateWriterFailureOutcome(error) === 'indeterminate'
+    ) {
+      runtime.workerPermissions.authorityUncertain = true
+    }
     if (
       (mutation.rollbackOnIndeterminate ||
         profileStateWriterFailureOutcome(error) !== 'indeterminate') &&

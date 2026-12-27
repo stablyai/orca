@@ -1,14 +1,17 @@
+import { setAgentFullAccessPolicy } from '#shared/agent-launch/permissions/agent-full-access-policy'
+import { WorkerPermissionCommitState } from '../../../persistence/loading-store/profile-preferences/worker-permission-commit-state'
+import { workerPermissionForLaunch } from '../../rpc/methods/orchestration/worker/start/worker-chat-permission'
 import { mkdtemp, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
-import type { AgentSessionOwnerProbe } from '../../../../shared/agent-session/lifecycle/leases/agent-session-lease-adjudication'
+import type { AgentSessionOwnerProbe } from '#shared/agent-session/lifecycle/leases/agent-session-lease-adjudication'
 import type {
   AgentSessionExecutionLocation,
   AgentSessionProcessIdentity,
   AgentSessionRecord
-} from '../../../../shared/agent-session/lifecycle/agent-session-record'
-import type { AgentSessionProviderHandleLink } from '../../../../shared/agent-session/lifecycle/provider-handles/agent-session-provider-handle'
+} from '#shared/agent-session/lifecycle/agent-session-record'
+import type { AgentSessionProviderHandleLink } from '#shared/agent-session/lifecycle/provider-handles/agent-session-provider-handle'
 import type { AgentSessionRecordStore } from './agent-session-record-store'
 import {
   closeTestAgentSessionRecordStores,
@@ -24,7 +27,7 @@ import type { AgentSessionReserveRequest } from '../ownership/agent-session-rese
 import {
   claudeProviderHandle,
   codexProviderHandle
-} from '../../../../shared/agent-session/lifecycle/provider-handles/agent-session-provider-handle-encoding'
+} from '#shared/agent-session/lifecycle/provider-handles/agent-session-provider-handle-encoding'
 
 const NOW = 1_800_000_000_000
 
@@ -120,7 +123,10 @@ async function establishOwner(
   return store.proveOwner({
     sessionId,
     fence,
-    link: handleLink({ mintedAtFence: fence }),
+    link: handleLink({
+      mintedAtFence: fence,
+      ...(overrides.provider === 'codex' && { handle: codexProviderHandle(sessionId) })
+    }),
     launchAccount: { kind: 'untracked' },
     now: NOW
   })
@@ -667,4 +673,167 @@ describe('workspace location rekey', () => {
     })
     expect(reopened.getRecord('session-ssh')?.location).toEqual(sshTwin)
   })
+})
+
+function releaseWorker(store: AgentSessionRecordStore, sessionId: string) {
+  return store.evictProvenDeadOwner({
+    sessionId,
+    expectedFence: 1,
+    probe: { outcome: 'pid-absent' },
+    now: NOW + 1
+  })
+}
+
+it('retains worker origin through release, failed reattachment and reload, and protects a concurrent personal pick', async () => {
+  let store = await open()
+  const origin = 'cross-agent-worker-opt-in'
+  const { sessionId } = await establishOwner(store, {
+    options: { permissionMode: 'own' },
+    permissionModeOrigin: origin
+  })
+  const released = await releaseWorker(store, sessionId)
+  expect(released.permissionModeOrigin).toBe(origin)
+  const request = reserveRequest({
+    expectedFence: released.lease.runtimeFence,
+    now: NOW + 2,
+    spawnToken: 'spawn-b'
+  })
+  const { record } = await store.reserveOwner({
+    ...request,
+    handoffOperationId: request.operation.operationId
+  })
+  expect(record.permissionModeOrigin).toBe(origin)
+  await store.settleFailedAcquisition({
+    sessionId,
+    fence: record.lease.runtimeFence,
+    spawnToken: 'spawn-b',
+    callerKey: request.operation.callerKey,
+    operationId: request.operation.operationId,
+    exitProof: 'processless',
+    outcome: {
+      status: 'failed',
+      code: 'structured_agent_session_unsupported',
+      message: 'unsupported',
+      details: { reason: 'hostUnsupported' }
+    },
+    now: NOW + 3
+  })
+  await closeTestAgentSessionRecordStores()
+  store = await open()
+  const loaded = store.getRecord(sessionId)!
+  expect(loaded).toMatchObject({
+    permissionMode: 'own',
+    permissionModeOrigin: origin,
+    lease: { claimStatus: 'released' }
+  })
+  const identity = { sessionId, fence: loaded.lease.runtimeFence, now: NOW + 4 }
+  const edited = await store.replaceSessionOptions({ ...identity, options: { model: 'test' } })
+  expect(edited.permissionModeOrigin).toBe(origin)
+  const downgrade = {
+    ...identity,
+    permissionMode: 'ask',
+    expectedAtRest: true,
+    expectedPermissionMode: 'own',
+    expectedPermissionModeOrigin: origin,
+    expectedUpdatedAt: edited.updatedAt
+  } as const
+  expect(
+    (await store.replaceSessionOptions({ ...downgrade, expectedUpdatedAt: loaded.updatedAt }))
+      .permissionMode
+  ).toBe('own')
+  await store.replaceSessionOptions({ ...identity, permissionMode: 'own' })
+  const picked = await store.replaceSessionOptions(downgrade)
+  expect(picked.permissionMode).toBe('own')
+  expect(picked.permissionModeOrigin).toBeUndefined()
+})
+
+it.each(['own', 'full-access'] as const)('narrows %s during setup and save', async (choice) => {
+  const store = await open()
+  const workerPermissions = new WorkerPermissionCommitState()
+  const current = {
+    agentPermissionDefault: 'auto',
+    agentPermissionOverrides: { claude: choice },
+    agentWorkerHonorAgentPermission: { claude: true }
+  } as const
+  workerPermissions.confirm(current)
+  const launch = await workerPermissionForLaunch(
+    { workerPermissions, getSettings: () => current },
+    { agent: 'codex', mode: 'auto' },
+    'claude'
+  )
+  const { sessionId } = await establishOwner(store, {
+    options: { permissionMode: launch.mode! },
+    permissionModeOrigin: launch.permissionModeOrigin
+  })
+  const released = await releaseWorker(store, sessionId)
+  const one = workerPermissions.gate.begin(new Set(['claude']))
+  const save = store.replaceSessionOptions.bind(store)
+  store.replaceSessionOptions = async (args) => {
+    const saving = save(args)
+    if ('permissionMode' in args && args.permissionMode === 'auto') {
+      const later = workerPermissions.gate.begin(new Set(['claude']))
+      expect((await saving).permissionMode).toBe('auto')
+      workerPermissions.confirm({ ...current, agentPermissionOverrides: { claude: 'ask' } })
+      later.release()
+    }
+    return saving
+  }
+  const checking = launch.revalidate!(store, sessionId, released.lease.runtimeFence)
+  const two = workerPermissions.gate.begin(new Set(['claude']))
+  one.release()
+  await two.ready
+  workerPermissions.confirm({ ...current, agentWorkerHonorAgentPermission: {} })
+  two.release()
+  await checking
+  expect(store.getRecord(sessionId)?.permissionMode).toBe('ask')
+})
+
+it('rechecks transitive worker authority after setup without opting the child in', async () => {
+  const store = await open()
+  const workerPermissions = new WorkerPermissionCommitState()
+  const current = {
+    agentPermissionDefault: 'auto',
+    agentPermissionOverrides: { antigravity: 'full-access', codex: 'own' },
+    agentWorkerHonorAgentPermission: { antigravity: true }
+  } as const
+  workerPermissions.confirm(current)
+  const settings = { workerPermissions, getSettings: () => current }
+  const first = await workerPermissionForLaunch(
+    settings,
+    { agent: 'codex', mode: 'auto' },
+    'antigravity'
+  )
+  expect(first.mode).toBe('full-access')
+  const parent = { agent: 'antigravity', mode: first.mode!, origin: first.permissionModeOrigin }
+  const child = await workerPermissionForLaunch(settings, parent, 'codex')
+  expect(child.mode).toBe('own')
+  expect(child.permissionModeOrigin).toBe('cross-agent-worker-opt-in')
+  expect(
+    (await workerPermissionForLaunch(settings, { agent: 'antigravity', mode: 'auto' }, 'codex'))
+      .mode
+  ).toBe('auto')
+  const seeded = await workerPermissionForLaunch(settings, { ...parent, mode: 'own' }, 'codex')
+  expect(seeded.mode).toBeUndefined()
+  for (const [sessionId, launch] of [
+    ['session-inherited', child],
+    ['session-seeded', seeded]
+  ] as const) {
+    await establishOwner(store, {
+      sessionId,
+      provider: 'codex',
+      accountHome: { variable: 'CODEX_HOME', path: '/home/dev/.codex' },
+      options: { permissionMode: launch.mode ?? 'own' },
+      permissionModeOrigin: launch.permissionModeOrigin
+    })
+    const released = await releaseWorker(store, sessionId)
+    await launch.revalidate!(store, sessionId, released.lease.runtimeFence)
+    expect(store.getRecord(sessionId)?.permissionMode).toBe('own')
+    setAgentFullAccessPolicy(() => true)
+    try {
+      await launch.revalidate!(store, sessionId, released.lease.runtimeFence)
+      expect(store.getRecord(sessionId)?.permissionMode).toBe('ask')
+    } finally {
+      setAgentFullAccessPolicy(() => false)
+    }
+  }
 })

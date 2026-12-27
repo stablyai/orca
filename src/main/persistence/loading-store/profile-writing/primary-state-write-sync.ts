@@ -1,3 +1,4 @@
+import { permissionSnapshot } from '../profile-preferences/worker-permission-commit-state'
 import { writeSelectiveProfileState } from './profile-state-selective-write'
 import type { PrimaryStateWriteOperationsContext } from './primary-state-write-context'
 import { canReuseDurableProfileState } from './primary-state-write-runtime'
@@ -25,6 +26,7 @@ export function writeToDiskSync(
       : () => changes.generation === opts.expectedGeneration
   const currentRuns = runtime.state.automationRuns
   const committedDomains = changes.dirtyDomains
+  const permissions = permissionSnapshot(runtime.state.settings)
   let selective: ReturnType<typeof writeSelectiveProfileState>
   try {
     selective = writeSelectiveProfileState(
@@ -41,6 +43,9 @@ export function writeToDiskSync(
   if (selective.handled) {
     if (selective.aborted) {
       return false
+    }
+    if (committedDomains?.has('settings')) {
+      runtime.workerPermissions.confirm(permissions)
     }
     if (selective.replacedAutomationRuns !== undefined) {
       automationRunsChanges.acknowledgeReplace(
@@ -67,6 +72,7 @@ export function writeToDiskSync(
   }
   // The authority fences the revision even when the complete state is unchanged.
   if (canReuseDurableProfileState(runtime, stateHash)) {
+    runtime.workerPermissions.confirm(permissions)
     changes.clearDomains()
     automationRunsChanges.acknowledgeReplace(currentRuns, runtime.state.automationRuns)
     changes.recordSaved(opts.expectedGeneration ?? changes.generation, null)
@@ -82,6 +88,7 @@ export function writeToDiskSync(
     automationRunsChanges.markReplace()
     throw error
   }
+  runtime.workerPermissions.confirm(permissions)
   changes.clearDomains()
   automationRunsChanges.acknowledgeReplace(currentRuns, runtime.state.automationRuns)
   if (!isCurrent || isCurrent()) {

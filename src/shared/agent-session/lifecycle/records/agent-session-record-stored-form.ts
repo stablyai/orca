@@ -99,6 +99,7 @@ export function decodePersistedAgentSessionRecord<L extends PersistedAgentSessio
     sleptAt,
     reopenedAt,
     lastTurn,
+    permissionModeOrigin,
     instructionsKey,
     openedInstructionsKey,
     botContextKeys: rawContextKeys,
@@ -117,6 +118,7 @@ export function decodePersistedAgentSessionRecord<L extends PersistedAgentSessio
   return {
     record: {
       ...rest,
+      ...(permissionModeOrigin === 'cross-agent-worker-opt-in' ? { permissionModeOrigin } : {}),
       ...(validSleep ? { sleptAt } : {}),
       ...(validReopen ? { reopenedAt } : {}),
       ...(validKey ? { instructionsKey } : {}),
@@ -129,6 +131,8 @@ export function decodePersistedAgentSessionRecord<L extends PersistedAgentSessio
     },
     normalized:
       leaseCarriesLegacyHandoffValues(record.lease) ||
+      (permissionModeOrigin !== undefined &&
+        permissionModeOrigin !== 'cross-agent-worker-opt-in') ||
       (sleptAt !== undefined && !validSleep) ||
       (reopenedAt !== undefined && !validReopen) ||
       (instructionsKey !== undefined && !validKey) ||

@@ -5,11 +5,11 @@ import { restateKeptCodexBackgroundWork } from '../threads/codex-kept-turn-ordin
 import { settleCodexUnprovenCommands } from '../background-work/codex-background-terminals'
 import type { KeptCodexSnapshot } from '../threads/codex-kept-snapshot'
 import { reopenKeptCodexState, type KeptCodexHelperLeads } from '../threads/codex-kept-reopen'
-import type { AgentSessionAccountKind } from '../../../../shared/agent-session/failures/agent-session-availability'
+import type { AgentSessionAccountKind } from '#shared/agent-session/failures/agent-session-availability'
 import {
   throwIfSignalAborted,
   waitForPromiseWithSignal
-} from '../../../../shared/concurrency/abort-signal-reason'
+} from '#shared/concurrency/abort-signal-reason'
 import type { StructuredAgentSessionAcquireInput } from '../../../native-chat/agent-session-wire/providers/structured-agent-session-adapter'
 import type {
   StructuredAgentSessionProviderOpenInput,
@@ -33,7 +33,7 @@ import { withCodexReadOnlyMcpOff } from '../prompts/codex-structured-read-only'
 import { NATIVE_CHAT_SCRATCH_DIR_ENV } from '../../../native-chat/conversation-files/native-chat-visuals-delivery'
 import * as codexSessionOptions from '../catalog/codex-structured-session-options'
 import { CodexSkillReport } from '../catalog/codex-structured-skill-report'
-import { codexMessageInputOptions } from '../../../../shared/agent-session/options/codex-message-compiler'
+import { codexMessageInputOptions } from '#shared/agent-session/options/codex-message-compiler'
 import { codexAcquireCatalogAccess } from '../catalog/codex-structured-acquire-catalog'
 import {
   CODEX_DEFAULT_SERVICE_TIER,
@@ -109,7 +109,7 @@ export async function openCodexStructuredSession(
   const opened = await wait(
     codexBotTools.openCodexThreadFitted(
       connection,
-      { ...prepared.launch, commandEnv },
+      { ...prepared.launch, commandEnv, requestedMode: input.permissionMode ?? 'ask' },
       { timeoutMs: deps.requestTimeoutMs ?? null, signal: openInput.signal },
       log
     )
@@ -221,7 +221,7 @@ export async function openCodexStructuredSession(
     threadId,
     historyMode: opened.historyMode,
     permissions: {
-      acquiredMode: input.permissionMode ?? 'ask',
+      acquiredMode: opened.acquiredMode ?? 'ask',
       ...(opened.sandbox ? { acquiredSandbox: opened.sandbox } : {}),
       launchSandboxIntact: true,
       cwd: launch.cwd,

@@ -1,9 +1,10 @@
 import type { ClientReadableSettings } from '../client/settings/client-readable-settings'
 import type { Store } from '../../persistence/loading-store/store'
+import type { AgentPermissionGlobalSettings } from '#shared/agent-launch/permissions/tui-agent-permission-choice'
 import type { StoreParts } from '../../persistence/loading-store/store-parts'
-import type { GlobalSettings } from '../../../shared/settings/global-settings-types'
-import type { HostOwnedSettings } from '../../../shared/settings/host-owned-settings'
-import type { VoiceSettings } from '../../../shared/speech/speech-types'
+import type { GlobalSettings } from '#shared/settings/global-settings-types'
+import type { HostOwnedSettings } from '#shared/settings/host-owned-settings'
+import type { VoiceSettings } from '#shared/speech/speech-types'
 
 type StorePart<Name extends keyof StoreParts> = Pick<StoreParts[Name], keyof StoreParts[Name]>
 
@@ -99,6 +100,8 @@ export type RuntimeStore = {
   onWorktreeMetaWritten: Store['onWorktreeMetaWritten']
   runDurableMutation: Store['runDurableMutation']
   flushPendingOrThrowAsync: Store['flushPendingOrThrowAsync']
+  readonly workerPermissions?: Store['workerPermissions']
+  notifySettingsChanged?: Store['notifySettingsChanged']
   getPtyBindingGeneration?: Store['getPtyBindingGeneration']
   getPtyBindingGenerations?: Store['getPtyBindingGenerations']
   getPtyBindingGenerationVersion?: Store['getPtyBindingGenerationVersion']
@@ -170,8 +173,6 @@ export type RuntimeStore = {
     agentLaunchChoices?: GlobalSettings['agentLaunchChoices']
     agentDefaultArgs?: GlobalSettings['agentDefaultArgs']
     agentDefaultEnv?: GlobalSettings['agentDefaultEnv']
-    agentPermissionDefault?: GlobalSettings['agentPermissionDefault']
-    agentPermissionOverrides?: GlobalSettings['agentPermissionOverrides']
     terminalWindowsShell?: GlobalSettings['terminalWindowsShell']
     // Read by the launch-line carry rule to name the shell a local line is typed into.
     terminalDefaultShell?: GlobalSettings['terminalDefaultShell']
@@ -216,7 +217,8 @@ export type RuntimeStore = {
     aiVaultSearch?: GlobalSettings['aiVaultSearch']
     sourceControlAi?: GlobalSettings['sourceControlAi']
     commitMessageAi?: GlobalSettings['commitMessageAi']
-  } & Partial<HostOwnedSettings> &
+  } & AgentPermissionGlobalSettings &
+    Partial<HostOwnedSettings> &
     Partial<ClientReadableSettings> &
     Pick<GlobalSettings, 'nativeChatCiResultLines' | 'nativeChatPromptSuggestions'>
   updateSettings?: (

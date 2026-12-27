@@ -60,6 +60,11 @@ export class Store {
     return quitFlushStarted || writesFrozen
   }
 
+  get workerPermissions() {
+    return this.runtime.workerPermissions
+  }
+  readonly notifySettingsChanged: Preferences['notifySettingsChanged'] = (...args) =>
+    this.parts.preferences.notifySettingsChanged(...args)
   readonly getSettings: Preferences['getSettings'] = (...args) =>
     this.parts.preferences.getSettings(...args)
   readonly updateSettings: Preferences['updateSettings'] = (...args) =>

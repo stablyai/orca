@@ -5,20 +5,20 @@ import {
 } from '../profile-loading/legacy-opencode-go-api-key-migration'
 import type { SettingsAppliedListener, SettingsChangedListener } from './settings-listeners'
 import { SettingsFlush, type SettingsFlushOptions } from './settings-flush'
-import type { OnboardingProgress } from '../../../../shared/orca-profiles/persisted-ui-state-types'
-import { normalizeFeatureTipIds } from '../../../../shared/feature-education/feature-tips'
-import { DEFAULT_STATUS_BAR_ITEMS } from '../../../../shared/status-bar/status-bar-defaults'
-import type { StatusBarItem } from '../../../../shared/ui-chrome/ui-chrome-types'
-import type { GlobalSettings } from '../../../../shared/settings/global-settings-types'
-import type { OnboardingChecklistState } from '../../../../shared/onboarding/onboarding-state-types'
-import type { PersistedState } from '../../../../shared/orca-profiles/persisted-state-types'
-import { getDefaultOnboardingState } from '../../../../shared/onboarding/onboarding-defaults'
-import type { FeatureInteractionId } from '../../../../shared/feature-education/interactions/feature-interaction-catalog'
+import type { OnboardingProgress } from '#shared/orca-profiles/persisted-ui-state-types'
+import { normalizeFeatureTipIds } from '#shared/feature-education/feature-tips'
+import { DEFAULT_STATUS_BAR_ITEMS } from '#shared/status-bar/status-bar-defaults'
+import type { StatusBarItem } from '#shared/ui-chrome/ui-chrome-types'
+import type { GlobalSettings } from '#shared/settings/global-settings-types'
+import type { OnboardingChecklistState } from '#shared/onboarding/onboarding-state-types'
+import type { PersistedState } from '#shared/orca-profiles/persisted-state-types'
+import { getDefaultOnboardingState } from '#shared/onboarding/onboarding-defaults'
+import type { FeatureInteractionId } from '#shared/feature-education/interactions/feature-interaction-catalog'
 import {
   chatUiLaunchTipVariant,
   parseChatUiLaunchTipAudience,
   type ChatUiLaunchTipVariant
-} from '../../../../shared/feature-education/chat-ui-launch-tip-audience'
+} from '#shared/feature-education/chat-ui-launch-tip-audience'
 import { updateSettings as updateSettingsOperation } from '../../applying-settings/settings-update'
 import { getPersistedUI } from '../../applying-settings/ui-state-read'
 import { updatePersistedUI, type UIUpdateOperations } from '../../applying-settings/ui-state-update'
@@ -35,7 +35,12 @@ import { bumpLocalWorktreeScanGeneration } from '../../../workspaces/catalog/loc
 
 type ProfilePreferencesRuntime = Pick<
   StoreRuntimeState,
-  'activeViewPreference' | 'githubCache' | 'protectedSecrets' | 'settingsListeners' | 'state'
+  | 'activeViewPreference'
+  | 'githubCache'
+  | 'protectedSecrets'
+  | 'settingsListeners'
+  | 'workerPermissions'
+  | 'state'
 >
 
 export class ProfilePreferences {
@@ -100,7 +105,7 @@ export class ProfilePreferences {
         bumpLocalWorktreeScanGeneration,
         removeRetainedBlob: (slot) => runtime.protectedSecrets.removeRetainedBlob(slot),
         scheduleSave: () => {
-          this.settingsFlush.recordWrite(updates)
+          this.settingsFlush.recordWrite(updates, previous)
           scheduling.scheduleSave(ui === runtime.state.ui ? ['settings'] : ['settings', 'ui'])
         },
         notifySettingsChanged: (changed, originWebContentsId) =>
@@ -235,10 +240,7 @@ export class ProfilePreferences {
     return this.runtime.githubCache.onWritten(listener)
   }
 
-  private notifySettingsChanged(
-    updates: Partial<GlobalSettings>,
-    originWebContentsId?: number
-  ): void {
+  notifySettingsChanged(updates: Partial<GlobalSettings>, originWebContentsId?: number): void {
     this.runtime.settingsListeners.settingsChanged(
       updates,
       () => this.getSettings(),

@@ -16,6 +16,7 @@ export type PrimaryStateWriteOperationsRuntime = Pick<
   | 'protectedSecrets'
   | 'replaceRetiredAuthority'
   | 'saveTimer'
+  | 'workerPermissions'
   | 'state'
 >
 

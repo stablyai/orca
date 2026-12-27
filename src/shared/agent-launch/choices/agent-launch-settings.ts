@@ -5,7 +5,11 @@ import { isTuiAgent } from '../catalog/tui-agent-config'
 import { agentLaunchChoiceUpdates } from './agent-launch-choice-updates'
 import { projectAgentLaunchProfile } from './agent-launch-profile'
 import type { AgentLaunchChoices, AgentChoicePatch } from './agent-launch-choices'
-import { agentEnvironmentMutationUpdates, choiceUpdate } from './agent-launch-environment-updates'
+import {
+  agentEnvironmentMutationUpdates,
+  agentEnvironmentPatchUpdates,
+  choiceUpdate
+} from './agent-launch-environment-updates'
 import type { GlobalSettings } from '../../settings/global-settings-types'
 import type { TuiAgent } from '../catalog/tui-agent'
 import { buildDefaultAgentSettingsUpdate } from './default-agent-settings'
@@ -53,6 +57,7 @@ export type AgentLaunchSettingsSource = Partial<
     | 'agentDefaultEnv'
     | 'agentPermissionDefault'
     | 'agentPermissionOverrides'
+    | 'agentWorkerHonorAgentPermission'
     | 'nativeChatPermissionMode'
     | 'terminalWindowsShell'
   >
@@ -107,6 +112,13 @@ export type AgentLaunchSettingsMutation =
   | { type: 'launch-choices'; agent: TuiAgent; patch?: AgentChoicePatch; userArgs?: string }
   | { type: 'environment-set'; agent: TuiAgent; name: string; value: string }
   | { type: 'environment-remove'; agent: TuiAgent; name: string }
+  | {
+      type: 'environment-patch'
+      agent: TuiAgent
+      set: Record<string, string>
+      remove: string[]
+      expectedCarrierEnv: Record<string, string>
+    }
 
 export function projectAgentLaunchSettings(
   settings: AgentLaunchSettingsSource,
@@ -286,6 +298,8 @@ export function agentLaunchSettingsMutationUpdates(
         ...(lifted.choice ? choiceUpdate(settings, mutation.agent, lifted.choice) : {})
       }
     }
+    case 'environment-patch':
+      return agentEnvironmentPatchUpdates(settings, mutation, platform)
     case 'environment-set':
     case 'environment-remove':
       return agentEnvironmentMutationUpdates(settings, mutation, platform)

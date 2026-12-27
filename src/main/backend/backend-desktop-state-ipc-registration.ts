@@ -1,14 +1,14 @@
-import { isAgentStatusHooksEnabledForAgent } from '../../shared/agent-hook-listener/configuration/agent-status-hooks-setting'
-import { haveSameDisabledTuiAgents } from '../../shared/agent-launch/catalog/tui-agent-selection'
-import { getAppEnvironment } from '../../shared/app-lifecycle/app-environment'
+import { isAgentStatusHooksEnabledForAgent } from '#shared/agent-hook-listener/configuration/agent-status-hooks-setting'
+import { haveSameDisabledTuiAgents } from '#shared/agent-launch/catalog/tui-agent-selection'
+import { getAppEnvironment } from '#shared/app-lifecycle/app-environment'
 import {
   BACKEND_DESKTOP_STATE_IPC_INVOKE_CHANNELS,
   BACKEND_UI_JIRA_FILTER_IPC_CHANNELS
-} from '../../shared/backend/backend-desktop-state-ipc-channels'
-import type { BackendCoreIpcHostSendChannel } from '../../shared/backend/backend-runtime-contract'
-import { persistedUIValuesEqual } from '../../shared/collections/persisted-ui-equality'
-import type { PersistedUIState } from '../../shared/orca-profiles/persisted-ui-state-types'
-import type { GlobalSettings } from '../../shared/settings/global-settings-types'
+} from '#shared/backend/backend-desktop-state-ipc-channels'
+import type { BackendCoreIpcHostSendChannel } from '#shared/backend/backend-runtime-contract'
+import { persistedUIValuesEqual } from '#shared/collections/persisted-ui-equality'
+import type { PersistedUIState } from '#shared/orca-profiles/persisted-ui-state-types'
+import type { GlobalSettings } from '#shared/settings/global-settings-types'
 import { hermesLaunchNeedsPlugin } from '../hermes/hermes-arguments-profile'
 import { setMainUiLanguage } from '../i18n/main-i18n'
 import type { AgentHookIpcRegistrar } from '../ipc/agent-hooks/agent-hooks'
@@ -133,11 +133,24 @@ export async function registerBackendDesktopStateIpcHandlers(
     { registryRoot: () => userDataPath }
   )
   registrar.handle('settings:set', async (event, args: Partial<GlobalSettings>) => {
-    const { handleSettingsSet } = await import('../ipc/settings/settings-set-handler')
-    await handleSettingsSet(store, undefined, event, args, pendingRailSaves, {
-      applySideEffects: applyBackendSettingsSideEffects
-    })
-    return readSettledSettings()
+    const ticket = store.workerPermissions?.beginUpdate(args, store.getSettings())
+    try {
+      const { handleSettingsSet } = await import('../ipc/settings/settings-set-handler')
+      await handleSettingsSet(
+        store,
+        undefined,
+        event,
+        args,
+        pendingRailSaves,
+        {
+          applySideEffects: applyBackendSettingsSideEffects
+        },
+        ticket
+      )
+      return readSettledSettings()
+    } finally {
+      ticket?.release()
+    }
   })
   const unsubscribeSettingsFile = registerBackendSettingsFileIpc(
     opts,

@@ -1,5 +1,5 @@
-import { allowedAgentPermission } from '../../../../shared/agent-launch/permissions/agent-full-access-policy'
-import { withoutBlockedFullAccessWords } from '../../../../shared/agent-launch/permissions/agent-full-access-args'
+import { allowedAgentPermission } from '#shared/agent-launch/permissions/agent-full-access-policy'
+import { withoutBlockedFullAccessWords } from '#shared/agent-launch/permissions/agent-full-access-args'
 import { checkNamedEnvironment } from '../../../codex-accounts/runtime-home/routing/named-codex-launch-home'
 import type { TargetAccount } from '../../../runtime/agent-session/launch/structured-agent-account-route'
 
@@ -11,8 +11,8 @@ import { pooledRelayRunOf as codexPooledRunOf } from '../../../provider-relay/pr
 import { pinProviderRelayFront } from '../../../provider-relay/provider-relay-front-pins'
 import { agentOwnMcpServerNames } from '../../../mcp-servers/agent-own-mcp-server-names'
 import { withSessionMcpToolsEnv } from '../../../mcp-servers/session-mcp-tools'
-import { pathEnvRelativeTo } from '../../../../shared/shell/command-resolution/node-cli-command-resolution'
-import { waitForPromiseWithSignal } from '../../../../shared/concurrency/abort-signal-reason'
+import { pathEnvRelativeTo } from '#shared/shell/command-resolution/node-cli-command-resolution'
+import { waitForPromiseWithSignal } from '#shared/concurrency/abort-signal-reason'
 import {
   assertStructuredAgentResolutionCurrent,
   resolutionSignal,
@@ -32,20 +32,20 @@ import {
   agentSessionAccountHomesEqual,
   requireLegacyAgentSessionAccountHome,
   type AgentSessionAccountHome
-} from '../../../../shared/agent-session/lifecycle/accounts/agent-session-account-home'
+} from '#shared/agent-session/lifecycle/accounts/agent-session-account-home'
 import {
   resolvePreparedAccount,
   wantedCodexTarget,
   type CodexPreparedLaunchAccount
 } from './codex-structured-launch-account'
 export { codexRunAccount } from './codex-structured-launch-account'
-import type { AgentSessionRecord } from '../../../../shared/agent-session/lifecycle/agent-session-record'
+import type { AgentSessionRecord } from '#shared/agent-session/lifecycle/agent-session-record'
 import { moveCodexThreadIntoAccountHome } from '../../history/resume/codex-thread-account-move'
-import { agentSessionProviderHandleChainHead } from '../../../../shared/agent-session/lifecycle/provider-handles/agent-session-provider-handle'
+import { agentSessionProviderHandleChainHead } from '#shared/agent-session/lifecycle/provider-handles/agent-session-provider-handle'
 import { resolveCodexCommandAsync } from '../../../codex-cli/command'
 import type { StructuredAgentLaunchPartResolver } from '../../../runtime/agent-session/launch/structured-agent-launch-composition'
 import type { CodexStructuredLaunch } from '../session-lifecycle/codex-structured-session-state'
-import { codexStructuredPermissionPolicy } from '../../../../shared/agent-launch/permissions/codex-permission-policy'
+import { codexStructuredPermissionPolicy } from '#shared/agent-launch/permissions/codex-permission-policy'
 import * as launchArgs from './codex-structured-launch-args'
 import { codexReadOnlyThreadConfig } from '../prompts/codex-read-only-thread-config'
 
@@ -286,6 +286,10 @@ export function codexStructuredLaunchPart(
         launchAccount,
         ...(checkNamed ? { checkNamed } : {}),
         resumeThreadId,
+        ...(basis.permissionMode === 'own' &&
+          record.permissionModeOrigin === 'cross-agent-worker-opt-in' && {
+            optInOwnPermission: true
+          }),
         ...(supersedeIfUnsaved ? { supersedeIfUnsaved } : {}),
         // Own settings leaves a new thread to config and a resumed thread to its saved policy.
         ...(basis.permissionMode === 'own'

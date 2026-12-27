@@ -1,18 +1,22 @@
+import { isTeamBlockedOptInOwnRecord } from '#shared/agent-launch/permissions/agent-full-access-policy'
 import type { StructuredAgentSessionAttachContext } from '../acquisition/structured-agent-session-attach-context'
 import type { StructuredAgentSessionAttachLock } from '../acquisition/structured-agent-session-attach-lock'
 import { continuingStructuredAgentSessionCompilerPermission } from '../delivery/structured-agent-session-handing-over'
-import type { AgentSessionRecord } from '../../../../shared/agent-session/lifecycle/agent-session-record'
+import type { AgentSessionRecord } from '#shared/agent-session/lifecycle/agent-session-record'
 import {
   agentChatPermissionModes,
   savedChatPermissionMode
-} from '../../../../shared/agent-launch/permissions/agent-chat-permission-support'
-import type { AgentChatPermissionChoice } from '../../../../shared/agent-launch/permissions/agent-chat-permission-mode'
+} from '#shared/agent-launch/permissions/agent-chat-permission-support'
+import type { AgentChatPermissionChoice } from '#shared/agent-launch/permissions/agent-chat-permission-mode'
 import type { StructuredAgentSessionHostDeps } from '../host/structured-agent-session-host-types'
 
 /** null for unregistered agents or agents without permission modes. */
 export async function structuredAgentSessionLaunchPermission(
   deps: Pick<StructuredAgentSessionHostDeps, 'agents' | 'isReadOnlySession'>,
-  record: Pick<AgentSessionRecord, 'sessionId' | 'provider' | 'permissionMode'>
+  record: Pick<
+    AgentSessionRecord,
+    'sessionId' | 'provider' | 'permissionMode' | 'permissionModeOrigin'
+  >
 ): Promise<AgentChatPermissionChoice | null> {
   return structuredAgentSessionImmediatePermission(deps, record)
 }
@@ -20,7 +24,10 @@ export async function structuredAgentSessionLaunchPermission(
 /** A synchronous admission read for providers whose modes need no model-catalog evidence. */
 export function structuredAgentSessionImmediatePermission(
   deps: Pick<StructuredAgentSessionHostDeps, 'agents' | 'isReadOnlySession'>,
-  record: Pick<AgentSessionRecord, 'sessionId' | 'provider' | 'permissionMode'>
+  record: Pick<
+    AgentSessionRecord,
+    'sessionId' | 'provider' | 'permissionMode' | 'permissionModeOrigin'
+  >
 ): AgentChatPermissionChoice | null {
   const support = agentChatPermissionModes(record.provider)
   if (!support || !deps.agents.definition(record.provider)) {
@@ -28,7 +35,7 @@ export function structuredAgentSessionImmediatePermission(
   }
   // A read-only run (a look or a tidy-up) launches asking whatever its chat chose, and Orca's
   // allow-list answers its approvals only under Ask; reading the chat's mode would replace it.
-  return deps.isReadOnlySession?.(record.sessionId)
+  return isTeamBlockedOptInOwnRecord(record) || deps.isReadOnlySession?.(record.sessionId)
     ? 'ask'
     : savedChatPermissionMode(support, record.permissionMode)
 }

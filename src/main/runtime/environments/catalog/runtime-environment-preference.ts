@@ -1,6 +1,6 @@
-import type { GlobalSettings } from '../../../../shared/settings/global-settings-types'
-import { listEnvironments } from '../../../../shared/remote-runtime/host-store/runtime-environment-store'
-import { getEnvironmentStorePath } from '../../../../shared/remote-runtime/host-store/runtime-environment-store-records'
+import type { GlobalSettings } from '#shared/settings/global-settings-types'
+import { listEnvironments } from '#shared/remote-runtime/host-store/runtime-environment-store'
+import { getEnvironmentStorePath } from '#shared/remote-runtime/host-store/runtime-environment-store-records'
 import type { Store } from '../../../persistence/loading-store/store'
 import { watchFileAcrossReplacement } from '../../../filesystem/watcher-process/native-subscriptions/rebinding-file-watch'
 
@@ -16,7 +16,8 @@ function reconcileRuntimeEnvironmentPreference(
     return settings
   }
   // A deleted default must not keep routing unrelated requests to its retired pairing.
-  return store.updateSettings({ activeRuntimeEnvironmentId: null }, { notifyListeners: true })
+  store.updateSettings({ activeRuntimeEnvironmentId: null }, { notifyListeners: true })
+  return store.getSettings()
 }
 
 export async function readSettingsWithRuntimeEnvironmentPreference(

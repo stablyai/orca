@@ -1,10 +1,10 @@
-import type { RuntimeTerminalSend } from '../../../../../../../../shared/terminal/runtime/runtime-terminal-send-contract'
+import type { RuntimeTerminalSend } from '#shared/terminal/runtime/runtime-terminal-send-contract'
 import type { OrcaRuntimeService } from '../../../../../../orca-runtime'
 import type { OrchestrationDb } from '../../../../../../orchestration/db/orchestration-db'
 import {
   formatOrcaSessionAddress,
   isOrcaSessionId
-} from '../../../../../../../../shared/agent-session/identity/orca-session-address'
+} from '#shared/agent-session/identity/orca-session-address'
 import { canonicalOrcaSessionId } from '../../../../../../orchestration/addressing/session-lineage/canonical-orca-session-id'
 import {
   orcaSessionIdOrHandle,
@@ -31,7 +31,7 @@ import { chatAssigneeOf } from '../../../chat-assignee-admission'
 import { OrchestrationError } from '../../../../../../orchestration/orchestration-error'
 import { sendChatTask, type ChatTaskDelivery } from '../../../chat-task-delivery'
 import { dispatchTaskSource } from '../../../../../../orchestration/coordinator/dispatch/dispatch-task-source'
-import type { AgentMessageSource } from '../../../../../../../../shared/agent-session/journal/agent-session-message-source'
+import type { AgentMessageSource } from '#shared/agent-session/journal/agent-session-message-source'
 import type { WorkerTurnStartObservation } from './worker-start-turn-observation'
 import { STRUCTURED_AGENT_SESSION_STARTUP_CEILING_MS } from '../../../../../../../native-chat/agent-session-wire/startup/structured-agent-session-startup-attempt-contract'
 import type { createStructuredWorkerSessionForWorktree } from '../placement/worker-placement-topology'
@@ -64,7 +64,7 @@ export async function deliverWorkerDispatchPreamble(args: {
   /** The slept agent this worker start resumed in the caller's terminal. */
   wokenAgent?: string | null
   /** The caller's readiness budget; a structured worker's start counts against it. */
-  readinessTimeoutMs?: number
+  readinessDeadline: number
 }): Promise<{
   prompt?: RuntimeTerminalSend['prompt']
   structuredTurnStart?: WorkerTurnStartObservation
@@ -112,17 +112,23 @@ export async function deliverWorkerDispatchPreamble(args: {
     return { structuredTurnStart: chatTaskTurnStart(delivery) }
   }
   if (structuredSession) {
+    await structuredSession.revalidatePermission?.()
     // A stop that landed after the start's last wait hands the worker back, as the terminal path does.
     if (args.db.workerDispatches.getWorkerDispatch(args.dispatchId)?.state !== 'starting') {
       throw new Error('request_aborted')
+    }
+    const from = workerTaskSource(args)
+    const budgetMs = args.readinessDeadline - Date.now()
+    if (budgetMs <= 0) {
+      throw new Error('Worker readiness deadline expired before dispatch')
     }
     const delivery = await sendStructuredWorkerPreamble({
       host: structuredSession.host,
       sessionId: structuredSession.identity.sessionId,
       dispatchId: args.dispatchId,
       preamble,
-      from: workerTaskSource(args),
-      ...(args.readinessTimeoutMs === undefined ? {} : { budgetMs: args.readinessTimeoutMs })
+      from,
+      budgetMs
     })
     return {
       structuredTurnStart:

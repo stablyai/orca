@@ -1,10 +1,10 @@
 import { app, BrowserWindow, ipcMain, nativeTheme } from 'electron'
-import { AGENT_HOOK_NOTICE_CHANNEL } from '../../../shared/agent-hook-listener/configuration/agent-hook-notice'
+import { AGENT_HOOK_NOTICE_CHANNEL } from '#shared/agent-hook-listener/configuration/agent-hook-notice'
 import type { Store } from '../../persistence/loading-store/store'
-import type { GlobalSettings } from '../../../shared/settings/global-settings-types'
+import type { GlobalSettings } from '#shared/settings/global-settings-types'
 import { registerLazySettingsImportAndAppIconHandlers } from './lazy-settings-import-and-app-icon-ipc'
 import type { AgentAwakeService } from '../../power/agent-awake-service'
-import { normalizeComputerAwakeMode } from '../../../shared/app-lifecycle/computer-awake-mode'
+import { normalizeComputerAwakeMode } from '#shared/app-lifecycle/computer-awake-mode'
 import { applyAutomaticUpdatesSetting } from '../../updater/updater-service-slot'
 import { readSettingsWithRuntimeEnvironmentPreference } from '../../runtime/environments/catalog/runtime-environment-preference'
 import { getRuntimeEnvironmentRegistryRoot } from '../../runtime/environments/catalog/runtime-environment-registry-root'
@@ -91,52 +91,58 @@ export function registerSettingsHandlers(
   )
 
   ipcMain.handle('settings:set', async (event, args: Partial<GlobalSettings>) => {
-    const [{ handleSettingsSet }, { applySettingsUpdateSideEffects }] = await Promise.all([
-      import('./settings-set-handler'),
-      import('./settings-update-side-effects')
-    ])
-    const { sanitizedArgs, before, result, hookResult } = await handleSettingsSet(
-      store,
-      agentAwakeService,
-      event,
-      args,
-      pendingRailSaves,
-      {
-        confirmDisablePasswordReauth: async () =>
-          (
-            await import('../../browser-passwords/browser-password-reauth')
-          ).confirmBrowserPasswordOwner('turn off saved password fill authentication', {
-            always: true
-          }),
-        onThemeChanged: (theme) => {
-          nativeTheme.themeSource = theme
+    const ticket = store.workerPermissions?.beginUpdate(args, store.getSettings())
+    try {
+      const [{ handleSettingsSet }, { applySettingsUpdateSideEffects }] = await Promise.all([
+        import('./settings-set-handler'),
+        import('./settings-update-side-effects')
+      ])
+      const { sanitizedArgs, before, result, hookResult } = await handleSettingsSet(
+        store,
+        agentAwakeService,
+        event,
+        args,
+        pendingRailSaves,
+        {
+          confirmDisablePasswordReauth: async () =>
+            (
+              await import('../../browser-passwords/browser-password-reauth')
+            ).confirmBrowserPasswordOwner('turn off saved password fill authentication', {
+              always: true
+            }),
+          onThemeChanged: (theme) => {
+            nativeTheme.themeSource = theme
+          },
+          applySideEffects: applySettingsUpdateSideEffects
         },
-        applySideEffects: applySettingsUpdateSideEffects
-      }
-    )
-    if (hookResult) {
-      const { noteAgentHookSettingsEdit } =
-        await import('../../agent-hooks/installation/first-cli-launch-hook-notice')
-      const turnedOn = sanitizedArgs.agentStatusHooksEnabled === true
-      const finish = noteAgentHookSettingsEdit(store, before, result, turnedOn)
-      void hookResult.then((statuses) =>
-        finish(statuses, (next) => {
-          if (!event.sender.isDestroyed()) {
-            event.sender.send(AGENT_HOOK_NOTICE_CHANNEL, next)
-          }
-        })
+        ticket
       )
+      if (hookResult) {
+        const { noteAgentHookSettingsEdit } =
+          await import('../../agent-hooks/installation/first-cli-launch-hook-notice')
+        const turnedOn = sanitizedArgs.agentStatusHooksEnabled === true
+        const finish = noteAgentHookSettingsEdit(store, before, result, turnedOn)
+        void hookResult.then((statuses) =>
+          finish(statuses, (next) => {
+            if (!event.sender.isDestroyed()) {
+              event.sender.send(AGENT_HOOK_NOTICE_CHANNEL, next)
+            }
+          })
+        )
+      }
+      if ('appIcon' in sanitizedArgs && before.appIcon !== result.appIcon) {
+        const { applyAppIcon } = await import('../../window/desktop-integration/app-icon')
+        applyAppIcon(result.appIcon)
+      }
+      if ('aiVaultSearch' in sanitizedArgs) {
+        const { applySessionSearchSettingsChange } =
+          await import('../../ai-vault-search/session-search-enablement')
+        applySessionSearchSettingsChange(before, result)
+      }
+      return readSettledSettings()
+    } finally {
+      ticket?.release()
     }
-    if ('appIcon' in sanitizedArgs && before.appIcon !== result.appIcon) {
-      const { applyAppIcon } = await import('../../window/desktop-integration/app-icon')
-      applyAppIcon(result.appIcon)
-    }
-    if ('aiVaultSearch' in sanitizedArgs) {
-      const { applySessionSearchSettingsChange } =
-        await import('../../ai-vault-search/session-search-enablement')
-      applySessionSearchSettingsChange(before, result)
-    }
-    return readSettledSettings()
   })
 
   ipcMain.handle('settings:file-status', (_event, args?: { create?: unknown }) =>

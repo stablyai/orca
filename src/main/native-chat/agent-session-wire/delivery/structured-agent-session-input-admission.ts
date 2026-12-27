@@ -1,6 +1,6 @@
 import type { AgentSessionDispatchOutcome } from '../providers/structured-agent-session-dispatch-outcome'
-import type { AgentJournalMessageItem } from '../../../../shared/agent-session/journal/agent-session-journal-types'
-import type { AgentChatPermissionChoice } from '../../../../shared/agent-launch/permissions/agent-chat-permission-mode'
+import type { AgentJournalMessageItem } from '#shared/agent-session/journal/agent-session-journal-types'
+import type { AgentChatPermissionChoice } from '#shared/agent-launch/permissions/agent-chat-permission-mode'
 
 /** Why an unwritten input needs a new child: permission mode, tools, account switch, or replacement. */
 export type StructuredAgentSessionAcquireReason =
@@ -55,15 +55,15 @@ export class StructuredAgentSessionInputNotAdmitted extends Error {
 /** Commit provider ownership in the same ordered step that checks the saved choice. */
 export async function admitStructuredAgentSessionInput(
   admit: StructuredAgentSessionAdmitFreshInput | undefined,
-  commit: () => void
+  commit: (mode?: AgentChatPermissionChoice) => void
 ): Promise<void> {
   if (!admit) {
     commit()
     return
   }
   const result = await admit(
-    () => {
-      commit()
+    (mode) => {
+      commit(mode)
       return { kind: 'sent', response: Promise.resolve() }
     },
     undefined,

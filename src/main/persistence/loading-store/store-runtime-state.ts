@@ -1,6 +1,7 @@
-import type { WorkspaceSessionPartitionId } from '../../../shared/workspace-session/teammate-homes-session-partition'
+import { WorkerPermissionCommitState } from './profile-preferences/worker-permission-commit-state'
+import type { WorkspaceSessionPartitionId } from '#shared/workspace-session/teammate-homes-session-partition'
 import { removeStaleDurableWriteTempFiles } from '../../filesystem/durable-file-write'
-import type { PersistedState } from '../../../shared/orca-profiles/persisted-state-types'
+import type { PersistedState } from '#shared/orca-profiles/persisted-state-types'
 import { ActiveViewPreference } from '../preferences/active-view-preference'
 import {
   getProfileTerminalScrollbackSnapshotRoot,
@@ -137,6 +138,7 @@ export class StoreRuntimeState {
   readonly saveTimer = new ProfileSaveTimer()
   readonly pendingWork = new PendingProfileWork()
   readonly listeners = new ProfileWriteListeners()
+  readonly workerPermissions = new WorkerPermissionCommitState()
   readonly settingsListeners = new SettingsListeners()
   readonly load = new ProfileLoadFindings()
   readonly automationList = new AutomationListCache()

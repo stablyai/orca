@@ -243,13 +243,14 @@ export function AgentDefaultEnvInput({
 }: {
   defaultEnv: Record<string, string>
   envOverride: Record<string, string>
-  onSaveEnv: (value: Record<string, string>) => void | Promise<void>
+  onSaveEnv: (value: Record<string, string>, origin: Record<string, string>) => void | Promise<void>
   undoField: string
 }): React.JSX.Element {
   const t = useTranslate()
   const defaultEnvText = stringifyAgentDefaultEnvDraft(defaultEnv)
   const draftSeed = stringifyAgentDefaultEnvDraft(envOverride)
   const [draft, setDraft] = useState<string | null>(null)
+  const editOriginEnv = useRef(envOverride)
   const envDraft = draft ?? draftSeed
   const { pending, settled, write } = useAgentLaunchFieldWrite()
   const [envDraftError, setEnvDraftError] = useState<AgentDefaultEnvDraftInvalidReason | null>(null)
@@ -268,7 +269,7 @@ export function AgentDefaultEnvInput({
       setDraft(envDraft)
       write(
         stringifyAgentDefaultEnvDraft(parsedDraft.env),
-        () => onSaveEnv(parsedDraft.env),
+        () => onSaveEnv(parsedDraft.env, editOriginEnv.current),
         () => setDraft((current) => (current === envDraft ? null : current))
       )
     }
@@ -292,6 +293,9 @@ export function AgentDefaultEnvInput({
           value={envDraft}
           readOnly={pending}
           onChange={(event) => {
+            if (draft === null) {
+              editOriginEnv.current = envOverride
+            }
             setDraft(event.target.value)
             if (envDraftError) {
               setEnvDraftError(null)
@@ -323,11 +327,16 @@ export function AgentDefaultEnvInput({
             type="button"
             variant="ghost"
             size="xs"
+            disabled={pending}
+            onMouseDown={(event) => event.preventDefault()}
             onClick={() => {
+              if (draft === null) {
+                editOriginEnv.current = envOverride
+              }
               setDraft(envDraft)
               write(
                 defaultEnvText,
-                () => onSaveEnv(defaultEnv),
+                () => onSaveEnv(defaultEnv, editOriginEnv.current),
                 () => {
                   setDraft((current) => (current === envDraft ? null : current))
                   setEnvDraftError(null)
@@ -336,7 +345,7 @@ export function AgentDefaultEnvInput({
                   const previous = parsed.invalidReason ? envOverride : parsed.env
                   const previousText = stringifyAgentDefaultEnvDraft(previous)
                   if (previousText !== defaultEnvText) {
-                    offerUndo(() => write(previousText, () => onSaveEnv(previous)))
+                    offerUndo(() => write(previousText, () => onSaveEnv(previous, defaultEnv)))
                   }
                 }
               )

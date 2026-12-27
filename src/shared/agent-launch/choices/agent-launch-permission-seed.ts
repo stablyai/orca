@@ -1,7 +1,7 @@
 import { isTuiAgent } from '../catalog/tui-agent-config'
 import {
   agentPermissionChoices,
-  applyAllAgentsPermission,
+  allAgentsPermissionUpdates,
   hasTypedAgentPermission,
   type AgentPermissionChoice,
   type AgentPermissionGlobalSettings
@@ -30,7 +30,7 @@ export function seedPermissionUpdates(
   if (!isUntouchedAgentPermission(settings)) {
     return {}
   }
-  const all = applyAllAgentsPermission(settings, seed.choice)
+  const all = allAgentsPermissionUpdates(settings, seed.choice)
   const overrides = { ...all.agentPermissionOverrides }
   for (const [agent, choice] of Object.entries(seed.overrides)) {
     // A desktop can know agents or choices this host doesn't; those stay on the all-agents choice.
@@ -38,5 +38,5 @@ export function seedPermissionUpdates(
       overrides[agent] = choice
     }
   }
-  return { agentPermissionDefault: all.agentPermissionDefault, agentPermissionOverrides: overrides }
+  return { ...all, agentPermissionOverrides: overrides }
 }

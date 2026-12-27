@@ -1,5 +1,8 @@
-import { describe, expect, it } from 'vitest'
-import type { AgentChatPermissionChoice } from '../../../shared/agent-launch/permissions/agent-chat-permission-mode'
+import { createFreshInputAdmission } from '../../native-chat/agent-session-wire/delivery/structured-agent-session-fresh-input-admission'
+import { admitStructuredAgentSessionInput } from '../../native-chat/agent-session-wire/delivery/structured-agent-session-input-admission'
+import { setAgentFullAccessPolicy } from '#shared/agent-launch/permissions/agent-full-access-policy'
+import { describe, expect, it, vi } from 'vitest'
+import type { AgentChatPermissionChoice } from '#shared/agent-launch/permissions/agent-chat-permission-mode'
 import type { ClaudeSession } from '../structured/claude-structured-session-state'
 import { claudeStructuredPermissionOptions } from '../structured/launch/claude-structured-permission-options'
 import type { RelayedProviderChild } from '../../provider-relay/relayed-provider-child'
@@ -10,7 +13,12 @@ import {
   claudeRelayKeepFor,
   feedClaudeKeptModeLines
 } from './claude-relay-kept-mode'
-import { requiresAcquisition } from './claude-kept-permission'
+import {
+  claudeLeavingPlanOnApproval,
+  leaveClaudePlanModeOnApproval
+} from '../structured/permissions/claude-plan-approval-mode'
+import { pickClaudePermissionMode } from '../structured/permissions/claude-permission-picks'
+import { requiresAcquisition, runningMode } from './claude-kept-permission'
 
 const LAUNCHES: AgentChatPermissionChoice[] = ['own', 'ask', 'accept-edits', 'auto', 'full-access']
 const MODES = ['default', 'acceptEdits', 'auto', 'bypassPermissions', 'plan']
@@ -79,6 +87,128 @@ describe('a kept Claude agent and "your Claude settings"', () => {
       }
     }
   })
+})
+
+it('keeps Ask in Plan until the team requires a confirmed downgrade', () => {
+  let reported = 'plan'
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: only permission observations and the relay marker are read
+  const session = {
+    connection: { kept: { ownSettings: true } },
+    orderedPermissionMode: () => reported,
+    appliedInputOptions: new Map([['buildPermissionMode', 'default']])
+  } as unknown as ClaudeSession
+  const needs = requiresAcquisition(new Map([['s', session]]))
+  expect(needs('s', 'ask')).toBe(false)
+  setAgentFullAccessPolicy(() => true)
+  try {
+    expect(needs('s', 'ask')).toBe(true)
+    reported = 'bypassPermissions'
+    expect(needs('s', 'ask')).toBe(true)
+    reported = 'default'
+    session.keptModeOwed = 'default'
+    expect(needs('s', 'ask')).toBe(true)
+    session.keptModeOwed = undefined
+    expect(needs('s', 'ask')).toBe(false)
+  } finally {
+    setAgentFullAccessPolicy(() => false)
+  }
+})
+
+it.each([false, true])(
+  'an unsettled Plan exit invalidates only its own grant (newer pick: %s)',
+  async (newer) => {
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: only the kept relay and permission ladder are exercised.
+    const session = {
+      connection: {
+        kept: {},
+        setPermissionMode: async (mode: string) => {
+          if (mode === 'bypassPermissions') {
+            throw new Error('No answer')
+          }
+        }
+      },
+      launchIntent: { permissionMode: 'bypassPermissions' },
+      orderedPermissionMode: () => 'plan',
+      confirmedBuildPermissionMode: 'bypassPermissions',
+      appliedInputOptions: new Map([['buildPermissionMode', 'bypassPermissions']])
+    } as unknown as ClaudeSession
+    const running = runningMode(new Map([['s', session]]))
+    expect(running('s')).toBe('full-access')
+    leaveClaudePlanModeOnApproval(session, { toolName: 'ExitPlanMode' }, { behavior: 'allow' })
+    if (newer) {
+      pickClaudePermissionMode(session, 'auto')
+      session.confirmedBuildPermissionMode = 'auto'
+      session.appliedInputOptions.set('buildPermissionMode', 'auto')
+    }
+    await vi.waitFor(() => expect(claudeLeavingPlanOnApproval(session)).toBe(false))
+    expect(running('s')).toBe(newer ? 'auto' : 'ask')
+    expect(session.appliedInputOptions.get('buildPermissionMode')).toBe(newer ? 'auto' : undefined)
+  }
+)
+
+it('rechecks the confirmed Claude mode after the last validation and admits only safe input', async () => {
+  type Args = Parameters<typeof createFreshInputAdmission>
+  let blocked = false
+  let reported = 'plan'
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: only the kept relay and ordered report participate in admission
+  const session = {
+    connection: { kept: { ownSettings: true } },
+    orderedPermissionMode: () => reported
+  } as unknown as ClaudeSession
+  const requires = requiresAcquisition(new Map([['s', session]]))
+  let own = false
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: this steer has no tool, work or account changes
+  const deps = {
+    serialize: (_id: string, run: () => Promise<unknown>) => run(),
+    adapter: { permissionModeRequiresAcquisition: requires },
+    immediatePermission: () => (own && !blocked ? 'own' : 'ask')
+  } as unknown as Args[0]
+  const accepted: string[] = []
+  const send = async (change: boolean) => {
+    let checks = 0
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: only the submission id is read for a steer
+    const submission = { clientMessageId: 'm' } as Args[2]
+    const admission = createFreshInputAdmission(
+      deps,
+      's',
+      submission,
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: admission only consults the launch mode for a bound steer
+      () => ({ permissionMode: 'own' }) as ReturnType<Args[3]>,
+      async () => {
+        if (++checks === 3 && change) {
+          blocked = true
+        }
+      },
+      async () => 'not-due'
+    )
+    await admitStructuredAgentSessionInput(
+      (enqueue, signal, kind) =>
+        admission(
+          enqueue,
+          signal,
+          async () => {
+            throw new Error('steer')
+          },
+          kind
+        ),
+      (mode) => {
+        accepted.push(mode ?? 'missing')
+      }
+    )
+  }
+  setAgentFullAccessPolicy(() => blocked)
+  try {
+    await send(false)
+    expect(accepted).toEqual(['ask'])
+    own = true
+    await expect(send(true)).rejects.toMatchObject({ reason: 'permission' })
+    expect(accepted).toEqual(['ask'])
+    reported = 'default'
+    await send(false)
+    expect(accepted).toEqual(['ask', 'ask'])
+  } finally {
+    setAgentFullAccessPolicy(() => false)
+  }
 })
 
 describe("a kept Claude agent an earlier build let read every chat's attachments (#53896)", () => {

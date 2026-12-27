@@ -1,15 +1,8 @@
 import { resolveLocalWindowsAgentStartupShell } from '../../shell/launch/windows-terminal-shell'
 import { resolveStartupShell } from '../startup/tui-agent-startup-shell'
 import { agentLaunchChoiceUpdates } from './agent-launch-choice-updates'
-import {
-  agentPermissionHostPlatform,
-  permissionEnvNameMatches
-} from '../permissions/agent-permission-env'
-import {
-  agentEnvironmentMutationUpdates,
-  choiceUpdate,
-  legacyEnvUpdates
-} from './agent-launch-environment-updates'
+import { agentPermissionHostPlatform } from '../permissions/agent-permission-env'
+import { choiceUpdate, legacyEnvUpdates } from './agent-launch-environment-updates'
 import type {
   AgentLaunchSettingsMutation,
   AgentLaunchSettingsSource
@@ -17,15 +10,13 @@ import type {
 import {
   composeAgentLaunchProfile,
   normalizeTuiAgentArgsRecord,
-  resolveTuiAgentLaunchArgs,
-  resolveTuiAgentLaunchEnv
+  resolveTuiAgentLaunchArgs
 } from './tui-agent-launch-defaults'
 import {
   agentPermissionArgs,
   agentPermissionChoices,
-  agentPermissionEnv,
   applyAgentPermissionOverrides,
-  applyAllAgentsPermission,
+  allAgentsPermissionUpdates as applyAllAgentsPermission,
   hasTypedAgentPermission,
   PERMISSION_CHOICE_AGENTS,
   resolveAgentPermission,
@@ -74,7 +65,7 @@ function allAgentsPermissionUpdates(
 ): AgentLaunchSettingsSource {
   const updates = applyAllAgentsPermission(settings, choice)
   const followers = PERMISSION_CHOICE_AGENTS.filter(
-    (agent) => updates.agentPermissionOverrides[agent] === undefined
+    (agent) => updates.agentPermissionOverrides?.[agent] === undefined
   )
   return withoutStoredPermissionArgs(settings, followers, updates)
 }
@@ -244,88 +235,9 @@ export function legacyLaunchTextUpdates(
   return {
     ...(updates.agentDefaultArgs !== undefined ? { agentDefaultArgs: args } : {}),
     ...(updates.agentDefaultEnv !== undefined ? { agentDefaultEnv: envs } : {}),
-    agentPermissionOverrides: overrides,
+    ...(!same(settings.agentPermissionOverrides ?? {}, overrides ?? {}) && {
+      agentPermissionOverrides: overrides
+    }),
     ...(agentLaunchChoices !== undefined ? { agentLaunchChoices } : {})
-  }
-}
-
-export function wholeAgentEnvironmentUpdates(
-  settings: AgentLaunchSettingsSource,
-  agent: TuiAgent,
-  requested: Record<string, string>,
-  platform: NodeJS.Platform
-): AgentLaunchSettingsSource {
-  const carrierNames = hasTypedAgentPermission(settings)
-    ? Object.keys(agentPermissionEnv(agent, 'full-access'))
-    : []
-  const isCarrier = (name: string) =>
-    carrierNames.some((carrier) => permissionEnvNameMatches(name, carrier, platform))
-  const ordinary = new Map<string, string>()
-  const groups = new Map<string, Set<string>>()
-  const identity = (name: string) => (platform === 'win32' ? name.toLowerCase() : name)
-  const carrierEntries: [string, string][] = []
-  const previous = resolveTuiAgentLaunchEnv(agent, settings, platform, (name, value) => {
-    if (isCarrier(name)) {
-      carrierEntries.push([name, value])
-      return true
-    }
-    ordinary.set(name, value)
-    const key = identity(name)
-    groups.set(key, (groups.get(key) ?? new Set<string>()).add(name))
-    return true
-  })
-  const carrier: AgentLaunchSettingsSource = {
-    agentPermissionDefault: settings.agentPermissionDefault,
-    agentPermissionOverrides: settings.agentPermissionOverrides?.[agent]
-      ? { [agent]: settings.agentPermissionOverrides[agent] }
-      : {},
-    agentDefaultEnv: { [agent]: Object.fromEntries(carrierEntries) }
-  }
-  let changed = false
-  const change = (name: string, present: boolean): void => {
-    changed = true
-    if (isCarrier(name)) {
-      const mutation: AgentLaunchSettingsMutation = present
-        ? { type: 'environment-set', agent, name, value: requested[name] }
-        : { type: 'environment-remove', agent, name }
-      Object.assign(carrier, agentEnvironmentMutationUpdates(carrier, mutation, platform))
-      return
-    }
-    const key = identity(name)
-    const group = groups.get(key) ?? new Set<string>()
-    for (const spelling of group) {
-      ordinary.delete(spelling)
-    }
-    if (present) {
-      ordinary.set(name, requested[name])
-      if (group.size !== 1 || !group.has(name)) {
-        groups.set(key, new Set<string>().add(name))
-      }
-    } else {
-      groups.delete(key)
-    }
-  }
-  for (const name in previous) {
-    if (Object.hasOwn(previous, name) && previous[name] !== requested[name]) {
-      change(name, Object.hasOwn(requested, name))
-    }
-  }
-  for (const name in requested) {
-    if (Object.hasOwn(requested, name) && !Object.hasOwn(previous, name)) {
-      change(name, true)
-    }
-  }
-  if (!changed) {
-    return {}
-  }
-  Object.entries(carrier.agentDefaultEnv?.[agent] ?? {})
-    .sort(([a], [b]) => a.localeCompare(b))
-    .forEach(([name, value]) => ordinary.set(name, value))
-  const override = carrier.agentPermissionOverrides?.[agent]
-  return {
-    agentDefaultEnv: { ...settings.agentDefaultEnv, [agent]: Object.fromEntries(ordinary) },
-    ...(override !== settings.agentPermissionOverrides?.[agent]
-      ? applyAgentPermissionOverrides(settings, [agent], override ?? 'default')
-      : {})
   }
 }

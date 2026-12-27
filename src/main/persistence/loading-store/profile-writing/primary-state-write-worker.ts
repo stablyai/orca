@@ -1,3 +1,4 @@
+import { permissionSnapshot } from '../profile-preferences/worker-permission-commit-state'
 import type { AsyncProfileStateAuthority } from './profile-state-authority'
 import type { PrimaryStateWriteOperationsContext } from './primary-state-write-context'
 import { writeToDiskSync } from './primary-state-write-sync'
@@ -38,6 +39,7 @@ export async function writeProfileStateInWorker(
   }
 
   try {
+    const permissions = permissionSnapshot(runtime.state.settings)
     const prepared = startWorkerWrite(
       context,
       authority,
@@ -54,6 +56,9 @@ export async function writeProfileStateInWorker(
       return false
     }
     await prepared.completion
+    if (prepared.isComplete || dirtyDomains?.has('settings')) {
+      runtime.workerPermissions.confirm(permissions)
+    }
     if (prepared.replacedAutomationRunsRef !== undefined) {
       automationRunsChanges.acknowledgeReplace(
         prepared.replacedAutomationRunsRef,

@@ -212,7 +212,8 @@ export function prepareLoadedProfileSettings(
       ...migratedAgentYoloDefaults,
       agentLaunchChoices: settings?.agentLaunchChoices,
       agentPermissionDefault: settings?.agentPermissionDefault,
-      agentPermissionOverrides: settings?.agentPermissionOverrides
+      agentPermissionOverrides: settings?.agentPermissionOverrides,
+      agentWorkerHonorAgentPermission: settings?.agentWorkerHonorAgentPermission
     },
     process.platform
   )

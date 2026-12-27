@@ -1,6 +1,7 @@
-import type { OnboardingAgentSurfaceCohort } from '../../../../shared/telemetry/telemetry-settings-types'
-import type { PersistedState } from '../../../../shared/orca-profiles/persisted-state-types'
-import type { Repo } from '../../../../shared/repository/repo-types'
+import { permissionSnapshot } from '../profile-preferences/worker-permission-commit-state'
+import type { OnboardingAgentSurfaceCohort } from '#shared/telemetry/telemetry-settings-types'
+import type { PersistedState } from '#shared/orca-profiles/persisted-state-types'
+import type { Repo } from '#shared/repository/repo-types'
 import { setMigrationUnsupportedPtyPersistenceListener } from '../../../agent-hooks/observations/migration-unsupported-pty-state'
 import { agentHookServer } from '../../../agent-hooks/server/agent-hook-server'
 import { moveChatReadMarksAtLoad } from '../../restoring-sessions/chat-read-mark-move-at-load'
@@ -116,6 +117,7 @@ export function loadStoreProfile(
     runtime.load.requestSave()
   }
   runtime.adoptLoadedState(initialState)
+  runtime.workerPermissions.confirm(permissionSnapshot(initialState.settings))
   const adaptation = new LoadedStateAdaptationOperations(runtime)
   adaptation.hydrateFolderWorkspaceDiffComments()
   const adaptedProjectGroups = adaptation.adaptLoadedProjectGroups()

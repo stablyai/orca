@@ -9,6 +9,7 @@ import {
   agentPermissionEnv,
   hasTypedAgentPermission,
   normalizeAgentPermissionOverrides,
+  normalizeAgentWorkerHonorAgentPermission,
   PERMISSION_CHOICE_AGENTS,
   resolveAgentPermission,
   type AgentPermissionChoice
@@ -96,6 +97,7 @@ type AgentPermissionProfile = Required<
     | 'agentLaunchChoices'
     | 'agentPermissionDefault'
     | 'agentPermissionOverrides'
+    | 'agentWorkerHonorAgentPermission'
   >
 >
 
@@ -108,14 +110,19 @@ export function migrateAgentPermissionChoice(
   const env = { ...settings.agentDefaultEnv }
   const typed = hasTypedAgentPermission(settings)
   const agentLaunchChoices = normalizeAgentLaunchChoices(settings.agentLaunchChoices)
+  const agentWorkerHonorAgentPermission = normalizeAgentWorkerHonorAgentPermission(
+    settings.agentWorkerHonorAgentPermission
+  )
   if (typed && settings.agentLaunchChoices !== undefined) {
     return {
-      ...settings,
       agentDefaultArgs: args,
       agentDefaultEnv: env,
       agentLaunchChoices,
       agentPermissionDefault: settings.agentPermissionDefault ?? 'own',
-      agentPermissionOverrides: normalizeAgentPermissionOverrides(settings.agentPermissionOverrides)
+      agentPermissionOverrides: normalizeAgentPermissionOverrides(
+        settings.agentPermissionOverrides
+      ),
+      agentWorkerHonorAgentPermission
     }
   }
   const choices = new Map<TuiAgent, AgentPermissionChoice>()
@@ -174,6 +181,7 @@ export function migrateAgentPermissionChoice(
       : agentPermissionDefault,
     agentPermissionOverrides: typed
       ? normalizeAgentPermissionOverrides(settings.agentPermissionOverrides)
-      : agentPermissionOverrides
+      : agentPermissionOverrides,
+    agentWorkerHonorAgentPermission
   }
 }

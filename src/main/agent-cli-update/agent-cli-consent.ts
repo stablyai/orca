@@ -1,12 +1,12 @@
 import { randomUUID } from 'node:crypto'
-import type { GlobalSettings } from '../../shared/settings/global-settings-types'
-import { managesUpdates } from '../../shared/orca-profiles/orca-cloud-team-policy'
+import type { GlobalSettings } from '#shared/settings/global-settings-types'
+import { managesUpdates } from '#shared/orca-profiles/orca-cloud-team-policy'
 import {
   agentCliUpdateSettingsForMode,
   effectiveAgentCliUpdateMode,
   isAgentCliAutoUpdateByDefault,
   resolveAgentCliUpdateMode
-} from '../../shared/updater/agent-cli-update-mode'
+} from '#shared/updater/agent-cli-update-mode'
 import {
   captureAgentCliPolicy,
   getActiveAgentCliPolicy,
@@ -185,7 +185,8 @@ export function prepareAgentCliConsent(
   Object.assign(updates, agentCliUpdateSettingsForMode(mode))
   return async (
     originWebContentsId?: number,
-    deriveUpdates?: (current: GlobalSettings) => Partial<GlobalSettings>
+    deriveUpdates?: (current: GlobalSettings) => Partial<GlobalSettings>,
+    canApply?: (current: GlobalSettings, updates: Partial<GlobalSettings>) => boolean
   ) => {
     if (uncertain.has(store)) {
       await reconcile(store)
@@ -200,6 +201,14 @@ export function prepareAgentCliConsent(
         notifyListeners: true,
         originWebContentsId,
         deriveUpdates,
+        canApply: (current, derived) => {
+          if (canApply?.(current, derived) !== false) {
+            return true
+          }
+          refused = 'Change agent permissions from Agent Settings.'
+          prior = undefined
+          return false
+        },
         shouldUpdate: (current) => {
           // Throwing inside a durable mutation freezes all profile writes.
           refused = refusal(current)

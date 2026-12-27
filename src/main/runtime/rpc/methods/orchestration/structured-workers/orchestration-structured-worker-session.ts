@@ -4,19 +4,19 @@ import { closeStructuredAgentSessionChild } from '../../../../agent-session/life
  * Open dispatches retain agents through the idle sweep; settled workers rest and restart on mail. The preamble is a turn, never keystrokes. */
 
 import { randomUUID } from 'node:crypto'
-import { isDefinitiveAgentSessionCreateRefusal } from '../../../../../../shared/agent-session/failures/agent-session-definitive-refusal'
-import type { AgentMessageSource } from '../../../../../../shared/agent-session/journal/agent-session-message-source'
-import { readAgentSessionFailureFact } from '../../../../../../shared/agent-session/failures/agent-session-failure'
+import { isDefinitiveAgentSessionCreateRefusal } from '#shared/agent-session/failures/agent-session-definitive-refusal'
+import type { AgentMessageSource } from '#shared/agent-session/journal/agent-session-message-source'
+import { readAgentSessionFailureFact } from '#shared/agent-session/failures/agent-session-failure'
 import {
   agentSessionFailureDetailText,
   quotedProviderDetail
-} from '../../../../../../shared/agent-session/failures/agent-session-failure-quoted-detail'
-import type { AgentJournalSubmission } from '../../../../../../shared/agent-session/journal/agent-session-journal-types'
+} from '#shared/agent-session/failures/agent-session-failure-quoted-detail'
+import type { AgentJournalSubmission } from '#shared/agent-session/journal/agent-session-journal-types'
 import type { StructuredAgentSessionHost } from '../../../../../native-chat/agent-session-wire/host/structured-agent-session-host'
 import { getStructuredAgentSessionHost } from '../../../../../native-chat/agent-session-wire/host/structured-agent-session-registry'
-import type { TuiAgent } from '../../../../../../shared/agent-launch/catalog/tui-agent'
+import type { TuiAgent } from '#shared/agent-launch/catalog/tui-agent'
 import { antigravityListedFamilySelection } from '../../../../../acp/acp-dialects/antigravity-dialect'
-import type { AgentSessionRecord } from '../../../../../../shared/agent-session/lifecycle/agent-session-record'
+import type { AgentSessionRecord } from '#shared/agent-session/lifecycle/agent-session-record'
 import type { OrcaRuntimeService } from '../../../../orca-runtime'
 import { OrchestrationError } from '../../../../orchestration/orchestration-error'
 import { mintAgentSessionOperationId } from '../../../../orchestration/mailbox/structured-pointer/structured-pointer-operation-id'
@@ -133,6 +133,7 @@ export async function createStructuredWorkerSession(args: {
   agent: TuiAgent
   dispatchId: string
   /** The dispatch's model, effort and inherited chat permission seeds. */
+  permissionModeOrigin?: AgentSessionRecord['permissionModeOrigin']
   options?: Readonly<Record<string, string>>
   person: NewChatTabPerson
 }): Promise<{
@@ -176,6 +177,7 @@ export async function createStructuredWorkerSession(args: {
       agent: args.agent,
       person: args.person,
       // Absent, the host seeds the user's saved selection — the same fallback a chat gets.
+      ...(args.permissionModeOrigin && { permissionModeOrigin: args.permissionModeOrigin }),
       ...(args.options ? { options: args.options } : {}),
       // A named model replaces the saved selection so another model's options cannot ride along.
       ...(args.options?.model ? { optionsMode: 'replace-model-selection' as const } : {}),
