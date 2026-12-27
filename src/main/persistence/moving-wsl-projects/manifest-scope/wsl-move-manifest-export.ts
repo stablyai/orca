@@ -10,21 +10,21 @@ import type { StorePartsPick } from '../../loading-store/store-parts'
 import {
   getRepoExecutionHostId,
   LOCAL_EXECUTION_HOST_ID
-} from '../../../../shared/execution-host/execution-host'
-import { resolveFolderWorkspaceHost } from '../../../../shared/folder-workspaces/folder-workspace-execution-host'
-import type { FolderWorkspace } from '../../../../shared/folder-workspaces/folder-workspace-types'
+} from '#shared/execution-host/execution-host'
+import { resolveFolderWorkspaceHost } from '#shared/folder-workspaces/folder-workspace-execution-host'
+import type { FolderWorkspace } from '#shared/folder-workspaces/folder-workspace-types'
 import type {
   OrcadMigrationCatalogPayload,
   OrcadMigrationLocalWslManifestSource,
   OrcadMigrationManifest
-} from '../../../../shared/orcad-migration/orcad-migration-manifest'
+} from '#shared/orcad-migration/orcad-migration-manifest'
 import {
   ORCAD_MIGRATION_MANIFEST_VERSION,
   parseOrcadMigrationManifest
-} from '../../../../shared/orcad-migration/orcad-migration-manifest-validation'
-import { withoutOrcadRetainedMarker } from '../../../../shared/remote-runtime/orcad-lifecycle/orcad-retained-marker'
-import type { ProjectGroup } from '../../../../shared/project/groups/project-group-types'
-import type { Repo } from '../../../../shared/repository/repo-types'
+} from '#shared/orcad-migration/orcad-migration-manifest-validation'
+import { withoutOrcadRetainedMarker } from '#shared/remote-runtime/orcad-lifecycle/orcad-retained-marker'
+import type { ProjectGroup } from '#shared/project/groups/project-group-types'
+import type { Repo } from '#shared/repository/repo-types'
 import { computeOrcadMigrationManifestSha256 } from '../../../orcad/migration/orcad-migration-manifest-digest'
 import { hasDormantState } from '../../migrating-orcad-catalog/source/dormancy/orcad-migration-dormant-state'
 import {
@@ -38,11 +38,11 @@ import {
   wslMoveSourcePathToLinux,
   type WslMappedDrive,
   type WslMoveDriveFolder
-} from '../../../../shared/wsl-move/wsl-mapped-drive-paths'
+} from '#shared/wsl-move/wsl-mapped-drive-paths'
 import { differingPaths } from './wsl-move-manifest-difference'
 import { withOneEntryPerOpenFile } from './wsl-move-open-file-entries'
 import { createUncToLinuxPathRewriter } from './wsl-move-path-rewriter'
-import { withoutWindowsWorktreeLocation } from '../../../../shared/wsl-move/wsl-move-worktree-location'
+import { withoutWindowsWorktreeLocation } from '#shared/wsl-move/wsl-move-worktree-location'
 import { foldWslMoveWorktreeSpellings } from './wsl-move-worktree-spellings'
 import { scopedWslMoveWorktreeIds } from './wsl-move-scoped-worktree-ids'
 import { isWslMoveWorktreeAt, withoutWslMoveWorkspacesAt } from './wsl-move-unmoved-workspaces'

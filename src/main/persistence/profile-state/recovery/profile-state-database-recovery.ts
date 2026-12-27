@@ -3,10 +3,7 @@ import { existsSync, lstatSync, mkdirSync, rmSync } from 'node:fs'
 import { dirname } from 'node:path'
 import { durableWriteTempPath, renameDurableSync } from '../../../filesystem/durable-file-write'
 import { hardenSqliteDatabaseFiles } from '../../../sqlite/harden-database-files'
-import {
-  bestEffortFsyncDirectorySync,
-  fsyncFileSync
-} from '../../../../shared/secure-storage/secure-file'
+import { bestEffortFsyncDirectorySync, fsyncFileSync } from '#shared/secure-storage/secure-file'
 import { openProfileStateDatabaseReadOnly } from '../database/profile-state-database'
 import { validateProfileStateSnapshot } from '../documents/profile-state-documents'
 import { copyProfileStateRecoveryFile } from './profile-state-recovery-copy'
