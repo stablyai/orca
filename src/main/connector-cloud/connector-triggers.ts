@@ -13,6 +13,11 @@ import {
   type AutomationRunEvent
 } from '../../shared/automation-event-triggers'
 import { isGoogleTrigger } from '../../shared/automation-google-triggers'
+import { GITHUB_ID_PATTERN } from '../../shared/connector-bot-github-contract'
+import {
+  recordOpenedPullRequest,
+  takeOpenedPullRequest
+} from '../automations/automation-opened-pr-provenance'
 import { hookIdOfRule, webhookActorId } from '../../shared/connector-webhook-contract'
 
 type CloudRule = AutomationConnectorEventTrigger | AutomationWebhookTrigger
@@ -89,10 +94,10 @@ export function triggerRunEvent(
   automations: readonly Pick<Automation, 'id' | 'bot' | 'on'>[],
   bots: readonly Pick<Bot, 'id'>[],
   delivery: Pick<TriggerDelivery, 'automationId' | 'triggerId' | 'botId' | 'event'> &
-    Partial<Pick<TriggerDelivery, 'conversation' | 'inThread' | 'owner'>>
+    Partial<Pick<TriggerDelivery, 'kind' | 'conversation' | 'inThread' | 'owner'>>
 ): AutomationRunEvent | null {
-  // The PR's head is not part of the run's event.
-  const { actorId, fromOwner, onOwnerMessage, webhook, pr: _head, ...event } = delivery.event
+  // Keep the PR's head out of the run. Only a dedicated GitHub opening delivery can attest IDs.
+  const { actorId, fromOwner, onOwnerMessage, webhook, pr, ...event } = delivery.event
   const automation = automations.find((entry) => entry.id === delivery.automationId)
   const bot = bots.find((entry) => entry.id === delivery.botId)
   const trigger =
@@ -121,6 +126,21 @@ export function triggerRunEvent(
     event: trigger.event,
     // A hook's actor id names the hook, not a person.
     ...(trigger.source === 'webhook' ? {} : { actorId, ...(fromOwner ? { fromOwner } : {}) })
+  }
+  if (
+    delivery.kind === 'trigger' &&
+    delivery.conversation?.source === 'github' &&
+    !delivery.inThread &&
+    trigger.source === 'github' &&
+    trigger.event === 'pr_opened' &&
+    automation?.bot?.runsIn === 'new' &&
+    automation.bot.resultsTo !== 'thread' &&
+    pr &&
+    GITHUB_ID_PATTERN.test(pr.repoId) &&
+    Number.isSafeInteger(pr.number) &&
+    pr.number > 0
+  ) {
+    recordOpenedPullRequest(run, { repositoryId: pr.repoId, pullRequestNumber: pr.number })
   }
   // Only a conversation the cloud bound to the event's thread is one a run may answer in.
   const { conversation, owner } = delivery
@@ -164,5 +184,10 @@ export async function runTriggerDelivery(
   if (event.source === 'webhook') {
     return deps.webhook(delivery, event)
   }
-  return Boolean(await deps.run(delivery.automationId, event))
+  try {
+    return Boolean(await deps.run(delivery.automationId, event))
+  } finally {
+    // No attestation survives a folded, skipped, or refused delivery either.
+    takeOpenedPullRequest(event)
+  }
 }
