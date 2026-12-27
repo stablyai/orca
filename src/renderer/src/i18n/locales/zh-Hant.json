@@ -1160,6 +1160,7 @@
     "refreshingDetails": "正在重新整理檢查詳情…"
   },
   "settings": {
+    "botSectionLabel": "機器人區段名稱",
     "sidebarSections": {
       "title": "側邊欄區塊",
       "hide": "隱藏此區塊",

@@ -1,3 +1,4 @@
+import { useBotSectionHeading } from './use-bot-section-heading'
 import React from 'react'
 import { SidebarSectionHeader } from '@/components/sidebar/SidebarSectionHeader'
 import { useTranslate } from '@/i18n/use-translate'
@@ -44,7 +45,7 @@ export function SidebarBotsEmptySection({
     onNewMenuOpenChange(false)
     onImport()
   }
-  const collapseLabel = t('bots.section.collapse', 'Collapse Bots')
+  const { title, collapseLabel } = useBotSectionHeading(false)
   return (
     <div
       className={cn(
@@ -56,7 +57,7 @@ export function SidebarBotsEmptySection({
     >
       <SidebarSectionHeader
         customizeSection="bots"
-        title={t('bots.section.title', 'Bots')}
+        title={title}
         sectionId="bots"
         reorderable={reorderable}
         fold={

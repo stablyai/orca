@@ -40,6 +40,7 @@
     "refreshingDetails": "체크 세부 정보 새로고침 중…"
   },
   "settings": {
+    "botSectionLabel": "봇 섹션 이름",
     "pages": {
       "groups": {
         "agents": "에이전트",

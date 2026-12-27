@@ -1153,6 +1153,7 @@
     "refreshingDetails": "Kontrol ayrıntıları yenileniyor…"
   },
   "settings": {
+    "botSectionLabel": "Botlar bölümü adı",
     "pages": {
       "groups": {
         "agents": "Ajanlar",

@@ -40,6 +40,7 @@
     "refreshingDetails": "正在刷新检查详情…"
   },
   "settings": {
+    "botSectionLabel": "机器人分区名称",
     "pages": {
       "groups": {
         "agents": "智能体",

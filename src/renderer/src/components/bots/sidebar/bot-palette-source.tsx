@@ -77,6 +77,7 @@ export function useBotPaletteSource({
   query: string
   visible: boolean
 }): PaletteExtraSource | null {
+  const customSection = useAppStoreKey('settings', (settings) => settings?.botSectionLabel?.trim())
   const shown = useBotsEnabled()
   const bots = useBots()
   const groups = useBotGroups()
@@ -222,7 +223,7 @@ export function useBotPaletteSource({
     () => ({
       id: BOT_PALETTE_SOURCE_ID,
       catalogSize: catalog.length,
-      sectionLabel: (t) => t('bots.palette.section', 'Bots'),
+      sectionLabel: (t) => customSection || t('bots.palette.section', 'Bots'),
       emptyQueryCap: BOT_PALETTE_EMPTY_QUERY_CAP,
       emptyQueryPlacement: 'first',
       // Bot names are few and deliberate, so they win ties and sit above Workspaces.
@@ -231,7 +232,7 @@ export function useBotPaletteSource({
       results,
       hidesWorkspace
     }),
-    [catalog.length, hidesWorkspace, results]
+    [catalog.length, customSection, hidesWorkspace, results]
   )
 }
 

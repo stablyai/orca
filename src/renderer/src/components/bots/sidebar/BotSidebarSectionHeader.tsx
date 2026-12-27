@@ -1,3 +1,4 @@
+import { useBotSectionHeading } from './use-bot-section-heading'
 import React from 'react'
 import { SidebarSectionHeader } from '@/components/sidebar/SidebarSectionHeader'
 import { useTranslate } from '@/i18n/use-translate'
@@ -63,14 +64,12 @@ export function BotSidebarSectionHeader({
 }): React.JSX.Element {
   const t = useTranslate()
   const folders = React.useContext(FolderMenuContext)
-  const collapseLabel = collapsed
-    ? t('bots.section.expand', 'Expand Bots')
-    : t('bots.section.collapse', 'Collapse Bots')
+  const { title, collapseLabel } = useBotSectionHeading(collapsed)
 
   return (
     <SidebarSectionHeader
       customizeSection={windowScoped ? undefined : 'bots'}
-      title={t('bots.section.title', 'Bots')}
+      title={title}
       sectionId="bots"
       reorderable={!windowScoped && reorderable}
       flushTop={flushTop}

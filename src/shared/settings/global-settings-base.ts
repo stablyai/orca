@@ -171,6 +171,7 @@ export type GlobalSettingsBase = AntigravityChatAuthSettings &
     /** Main sidebar only. Projects and Bots default on, Threads defaults off. */
     showProjectsSection?: boolean
     showBotsSection?: boolean
+    botSectionLabel?: string
     showThreadsSection?: boolean
     /** New profiles wait for the first upgrade before showing the sidebar shortcut. */
     sidebarSectionsIntro?: SidebarSectionsIntro

@@ -36,7 +36,7 @@ export function useSidebarSectionControls(
     },
     bots: {
       icon: BotFaceIcon,
-      label: t('bots.section.title', 'Bots'),
+      label: settings?.botSectionLabel?.trim() || t('bots.section.title', 'Bots'),
       badge: undefined,
       description: !botsEnabled
         ? t('settings.sidebarSections.botsUnavailable', 'Bots are turned off.')
