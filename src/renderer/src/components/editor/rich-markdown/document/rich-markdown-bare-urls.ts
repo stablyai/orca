@@ -71,7 +71,12 @@ export function writeAutolinksBare(node: JSONContent): void {
     const line = text + textBeside(siblings[index + 1]) + textBeside(siblings[index + 2])
     const end = findProseUrlEnd(line)
     const run = end === -1 ? line : line.slice(0, end)
-    if (run.startsWith(text) && /^[)"'.,;:!?]*$/.test(run.slice(text.length))) {
+    // An email ends where its domain does, so a port, path or possessive can follow it.
+    const endsLink =
+      attrs.href === `mailto:${text}`
+        ? !/^\.*[\w@+-]/.test(line.slice(text.length))
+        : run.startsWith(text) && /^[)"'.,;:!?]*$/.test(run.slice(text.length))
+    if (endsLink) {
       child.marks = marks?.filter(({ type }) => type !== 'link')
     }
   })

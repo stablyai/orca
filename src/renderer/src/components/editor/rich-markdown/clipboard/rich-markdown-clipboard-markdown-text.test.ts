@@ -66,12 +66,33 @@ it.each([
   ['a URL before CJK prose', '**看** https://a.b/c_d。然后', '看', '然后'],
   ['an email address', '**Mail** user@host.com now', 'Mail', 'now'],
   ['a path beside code', 'Log C:\\Users\\my_dir\\x.log `C:\\\\a` end', 'Log', 'end'],
+  ['an SSH clone URL', '**Clone** git@github.com:org/repo.git now', 'Clone', 'now'],
+  ['arrows and comparisons', '**If** a <= b => Map<string, number> -> c', 'If', 'c'],
+  [
+    'text like an HTML tag',
+    '**Use** Promise&lt;void&gt; now',
+    'Use',
+    'now',
+    '**Use** Promise&lt;void> now'
+  ],
+  ['names beside "]:"', '**Log** [INFO]: my_var\n\nfoo_bar', 'Log', 'foo_bar'],
+  ['a lone asterisk', '**Set** a_b to 2 * 3 in ~/c_d', 'Set', 'c_d'],
+  ['plain paragraphs', 'a -> b_c\n\n&lt;b> *d', 'a', 'd', 'a -> b_c\n\n<b> *d'],
   ['a link glued to text', '[https://a.b/c](https://a.b/c)def x', 'https', 'x'],
   ['a link shown as code', '[`https://a.b/c`](https://a.b/c) x', 'https', 'x']
 ])('copies %s as Markdown source', (_name, content, first, last, expected = content) => {
   openEditor(content)
   editor.commands.setTextSelection({ from: positionOf(first), to: positionOf(last) + last.length })
   expect(copiedText()).toBe(expected)
+})
+
+it('copies one selected cell as its content', () => {
+  openEditor('| a |\n| --- |\n| `npm run a_b` |')
+  const cell = positionOf('npm') - 2
+  editor.view.dispatch(
+    editor.state.tr.setSelection(CellSelection.create(editor.state.doc, cell, cell))
+  )
+  expect(copiedText()).toBe('npm run a_b')
 })
 
 it('copies selected cells as a table', () => {

@@ -32,6 +32,19 @@ function withoutOptionalEscapes(markdown: string): string {
 // A backslash needs no escape before a character that Markdown cannot escape.
 const REDUNDANT_BACKSLASH_ESCAPE = /\\\\(?=[^\n!-/:-@[-`{-~])/g
 
+// `<` matters only where it can open a tag, comment or autolink, and `>` only at the start of a line.
+const REDUNDANT_ANGLE_ENTITY =
+  /&lt;(?!$|[/!?]|&gt;|[A-Za-z][\w+.-]*(?:$|[\s/:@]|&gt;))|(?<=\S)&gt;/g
+
+const REFERENCE_DEFINITION =
+  /^(?:[ \t>*+-]|\d+[.)])*\[[^\]]{1,999}\][ \t]*:\s*\S+(?:\s+["'(].*)?[ \t]*$/m
+
+function withoutRedundantCopyEscapes(encoded: string): string {
+  return encoded
+    .replace(REDUNDANT_BACKSLASH_ESCAPE, '\\')
+    .replace(REDUNDANT_ANGLE_ENTITY, (entity) => (entity === '&lt;' ? '<' : '>'))
+}
+
 const OPTIONAL_UNESCAPES = [
   withoutOptionalEscapes,
   ...['~', '`', '*'].map(
@@ -47,7 +60,8 @@ export function preserveLiteralMarkdownSource(
 ): (document: ProseMirrorNode, forCopy?: boolean) => string {
   const manager = editor.markdown!
   const render = manager.renderNodeToMarkdown.bind(manager)
-  const cache = new WeakMap<ProseMirrorNode, { markdown: string; result: string }>()
+  const saved = new WeakMap<ProseMirrorNode, { markdown: string; result: string }>()
+  const copied = new WeakMap<ProseMirrorNode, { markdown: string; result: string }>()
   let blocks: Map<JSONContent, ProseMirrorNode> | undefined
 
   const reopen = (markdown: string): ProseMirrorNode | undefined => {
@@ -70,22 +84,24 @@ export function preserveLiteralMarkdownSource(
     manager['encodeTextForMarkdown'].bind(manager)
   manager['encodeTextForMarkdown'] = (text: string, node: JSONContent, parent?: JSONContent) => {
     const markdown = encode(text, node, parent)
-    const encoded =
-      copying && markdown !== text ? markdown.replace(REDUNDANT_BACKSLASH_ESCAPE, '\\') : markdown
+    const encoded = copying && markdown !== text ? withoutRedundantCopyEscapes(markdown) : markdown
     return literalUrls ? unescapeBareUrls(encoded, node, parent) : encoded
+  }
+
+  const renderWithLiteralUrls = (renderBlock: () => string): string => {
+    literalUrls = true
+    try {
+      return renderBlock()
+    } finally {
+      literalUrls = false
+    }
   }
 
   const withLiteralUrls = (markdown: string, renderBlock: () => string): string => {
     if (!/:\/\/|www\./.test(markdown)) {
       return markdown
     }
-    literalUrls = true
-    let candidate = markdown
-    try {
-      candidate = renderBlock()
-    } finally {
-      literalUrls = false
-    }
+    const candidate = renderWithLiteralUrls(renderBlock)
     if (candidate === markdown) {
       return markdown
     }
@@ -112,11 +128,20 @@ export function preserveLiteralMarkdownSource(
     if (markdown.length > MAX_LITERAL_BLOCK_CODE_UNITS && !preservesBrackets) {
       return markdown
     }
+    // A copy may reuse what a save wrote, but a save never reads a copy's text.
+    const cache = copying && saved.get(block)?.markdown !== markdown ? copied : saved
     const cached = cache.get(block)
     if (cached?.markdown === markdown) {
       return cached.result
     }
-    let result = withLiteralUrls(markdown, () => render(node, ...args))
+    let result: string | undefined
+    if (copying && LITERAL_BLOCK_TYPES.has(node.type!)) {
+      // One check covers most copied blocks.
+      const candidate = withoutOptionalEscapes(renderWithLiteralUrls(() => render(node, ...args)))
+      const reopened = reopen(candidate)
+      result = reopened && reopensAsShown(reopened, block) ? candidate : undefined
+    }
+    result ??= withLiteralUrls(markdown, () => render(node, ...args))
     // Other blocks keep optional escapes; only inside a bare url an escape changes what is read.
     if (LITERAL_BLOCK_TYPES.has(node.type!)) {
       for (const unescape of OPTIONAL_UNESCAPES) {
@@ -143,7 +168,8 @@ export function preserveLiteralMarkdownSource(
       return markdown
     }
     // Reference definitions can change inline meaning across block boundaries.
-    if (/\][ \t]*:/.test(withoutOptionalEscapes(markdown))) {
+    const literal = withoutOptionalEscapes(markdown)
+    if (copying ? REFERENCE_DEFINITION.test(literal) : /\][ \t]*:/.test(literal)) {
       return markdown
     }
     blocks = new Map()

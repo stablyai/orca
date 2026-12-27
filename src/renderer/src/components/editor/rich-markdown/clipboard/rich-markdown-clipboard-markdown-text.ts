@@ -1,5 +1,6 @@
-import type { Editor } from '@tiptap/core'
+import type { Editor, JSONContent } from '@tiptap/core'
 import { Fragment, Mark, type ResolvedPos, type Slice } from '@tiptap/pm/model'
+import { writeAutolinksBare } from '../document/rich-markdown-bare-urls'
 import { sourceContexts } from '../document/rich-markdown-source-blocks'
 import { getRichMarkdownLeafVisibleText } from '../review/rich-markdown-visible-text-map'
 import { rememberRichMarkdownCopy } from './rich-markdown-copied-text'
@@ -17,11 +18,18 @@ export function getRichMarkdownSliceSource(
     return ''
   }
   const { topNodeType, nodes } = editor.schema
-  // A cell selection can hold bare rows.
-  let content =
-    slice.content.firstChild?.type === nodes.tableRow
-      ? Fragment.from(nodes.table.create(null, slice.content))
-      : slice.content
+  if (isPlainProse(slice.content)) {
+    return ''
+  }
+  let content = slice.content
+  const row = content.firstChild
+  if (row?.type === nodes.tableRow) {
+    // A cell selection holds bare rows; a single cell is copied as its content.
+    content =
+      content.childCount === 1 && row.childCount === 1
+        ? row.child(0).content
+        : Fragment.from(nodes.table.create(null, content))
+  }
   let source = content
   let sourceDepth = 1
   // Of the blocks around the whole selection, keep only the innermost list, quote or table.
@@ -58,6 +66,21 @@ export function getRichMarkdownSliceSource(
     )
   )
   return text
+}
+
+/** Paragraphs without formatting have no Markdown to keep. */
+function isPlainProse(content: Fragment): boolean {
+  if (!content.content.every((block) => block.type.name === 'paragraph')) {
+    return false
+  }
+  const blocks: JSONContent[] = content.toJSON() ?? []
+  writeAutolinksBare({ content: blocks })
+  return blocks.every(
+    (block) =>
+      block.content?.every(
+        ({ type, marks }) => (type === 'text' || type === 'hardBreak') && !marks?.length
+      ) ?? true
+  )
 }
 
 /** Numbers a cut list from its first selected item, and refills a first child the cut removed. */
