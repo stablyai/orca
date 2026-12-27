@@ -18,7 +18,7 @@ import type { FolderWorkspace } from '../../../../../shared/folder-workspaces/fo
 import type { ExternalConversationLink } from '../../../../../shared/connectors/external-conversation-link'
 import type { SlackMirrorStatus } from '../../../../../shared/connectors/connector-slack-mirror-contract'
 import { slackMirrorAvailable } from '../../../../../shared/connectors/slack-mirror-state'
-import { selectFolderWorkspaceOnHost } from '../../../store/folder-workspaces/folder-workspace-record-index'
+import { selectFolderWorkspaceOnHost } from '@/store/workspaces/catalog/folder-workspace-record-index'
 
 export type NativeChatSlackMirror = {
   /** The bot as the catalog has it now; null once it is gone. */

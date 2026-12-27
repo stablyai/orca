@@ -1,18 +1,18 @@
-import { resolveQualifiedFolderWorkspaceResult } from '../../../../shared/folder-workspaces/folder-workspace-execution-host'
+import { resolveQualifiedFolderWorkspaceResult } from '#shared/folder-workspaces/folder-workspace-execution-host'
 import type {
   QualifiedFolderHostState,
   FolderHostWorkspace
-} from '../../../../shared/folder-workspaces/folder-workspace-execution-host'
-import { getRepoExecutionHostId } from '../../../../shared/execution-host/execution-host'
-import type { ExecutionHostId } from '../../../../shared/execution-host/execution-host'
-import type { FolderWorkspace } from '../../../../shared/folder-workspaces/folder-workspace-types'
-import { selectFolderWorkspaces } from '../workspaces/catalog/workspace-record-fields'
+} from '#shared/folder-workspaces/folder-workspace-execution-host'
+import { getRepoExecutionHostId } from '#shared/execution-host/execution-host'
+import type { ExecutionHostId } from '#shared/execution-host/execution-host'
+import type { FolderWorkspace } from '#shared/folder-workspaces/folder-workspace-types'
+import { selectFolderWorkspaces } from './workspace-record-fields'
 import {
   buildFolderHostGroupIndex,
   type CatalogGroups,
   type FolderHostGroupIndex
-} from '../../../../shared/folder-workspaces/folder-host-group-index'
-import type { AppState } from '../types'
+} from '#shared/folder-workspaces/folder-host-group-index'
+import type { AppState } from '@/store/types'
 
 // ─── Keyed records ───────────────────────────────────────────────────
 
