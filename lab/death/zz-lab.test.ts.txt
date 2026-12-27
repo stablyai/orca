@@ -70,13 +70,37 @@ it('launch', async () => {
       ? (await import('../ipc/ssh/ssh-connect-flow')).connectTarget(target.id)
       : (await import('../runtime/environments/managed-orcad/runtime-environment-managed-tunnel')).resolveManagedRuntimeEnvironment(profile, getManagedOrcadFenceEnvironmentId(sshStore.getTarget(target.id)!)!)
     void opened.then(() => log(`opened (${process.env.FLOW}) after ${Date.now() - began} ms`), (e: any) => log('OPEN FAILED', e?.message ?? String(e)))
+    // The event stream every open app keeps, through the app's own resubscribe rules.
+    const at = () => `+${Math.round((Date.now() - began) / 1000)} s (${new Date().toISOString().slice(11, 19)})`
+    const holdMs = Number(process.env.HOLD ?? 0) * 1000
+    const envId = () => getManagedOrcadFenceEnvironmentId(sshStore.getTarget(target.id)!) ?? (getSshHostServerStatus(target.id) as any)?.environmentId
+    let events: any
+    if (holdMs) {
+      const { createRuntimeClientEventsSync } = await import('../../renderer/src/app-shell/ipc-events/runtime-events/runtime-client-events-sync')
+      const { subscribeRuntimeEnvironment } = await import('../runtime/environments/requests/runtime-environment-subscription-routing')
+      events = createRuntimeClientEventsSync({
+        getDesiredEnvironmentIds: () => (envId() ? [envId()] : []),
+        subscribe: async (id, _onEvent, _onError, isCurrent, onClose) => {
+          try {
+            const s = await subscribeRuntimeEnvironment(profile, id, 'runtime.clientEvents.subscribe', undefined, 15_000, { onEvent: (e: any) => { if (e.type === 'response') { const x = e.response; if (!x.ok || x.result?.type === 'ready') log('stream', x.ok ? 'ready' : `refused ${x.error?.code}`, at()) } }, onClose: () => { log('stream closed', at()); onClose() } }, isCurrent)
+            return { unsubscribe: () => s.close() }
+          } catch (e: any) { log('stream failed', at(), String(e?.message ?? e).slice(0, 160)); throw e }
+        },
+        onEvent: () => {}
+      })
+    }
     let settled = 0
-    while (Date.now() - began < Number(process.env.WATCH ?? 300) * 1000) {
-      show()
-      if (done()) { if (!settled) { settled = Date.now(); log(`done +${Math.round((settled - began) / 1000)} s`) } else if (Date.now() - settled > 25_000) break } else settled = 0
+    while (settled || Date.now() - began < Number(process.env.WATCH ?? 300) * 1000) {
+      show(); events?.sync()
+      if (done()) { if (!settled) { settled = Date.now(); log(`done +${Math.round((settled - began) / 1000)} s`) } else if (Date.now() - settled > Math.max(holdMs, 25_000)) break } else settled = 0
       await new Promise((r) => setTimeout(r, 1000))
     }
     await opened.catch(() => {})
+    if (events) {
+      const { callRuntimeEnvironment } = await import('../runtime/environments/requests/runtime-environment-transport-routing')
+      const r: any = await callRuntimeEnvironment(profile, envId(), 'status.get', undefined, 30_000).catch((e) => ({ ok: false, error: String(e) }))
+      log(r.ok ? 'APP CALL answered' : 'WRONG: APP CALL failed', at(), r.ok ? '' : r.error); events.stop()
+    }
     show(); if (!settled) log('NOT DONE in', process.env.WATCH ?? 300, 's')
     process.env.CONNECTS = process.env.PRESS ? '1' : '0'
   }

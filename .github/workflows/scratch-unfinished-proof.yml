@@ -7,7 +7,7 @@ permissions:
   contents: read
   actions: read
 concurrency:
-  group: scratch-unfinished-proof
+  group: scratch-unfinished-proof-two-fails
 env: { ORCA_BACKGROUND_LAUNCH: '1', ORCA_TELEMETRY_DISABLED: '1', DO_NOT_TRACK: '1' }
 jobs:
   death:
@@ -17,8 +17,6 @@ jobs:
         include:
           - { os: ubuntu-24.04, target: linux-x64-glibc, floor: '--glibc-floor=server', code: fix }
           - { os: macos-15, target: darwin-arm64, floor: '', code: fix }
-          - { os: ubuntu-24.04, target: linux-x64-glibc, floor: '--glibc-floor=server', code: main }
-          - { os: macos-15, target: darwin-arm64, floor: '', code: main }
     runs-on: ${{ matrix.os }}
     timeout-minutes: 180
     env: { T: '${{ matrix.target }}', FLOOR: '${{ matrix.floor }}', CODE: '${{ matrix.code }}' }
@@ -67,7 +65,7 @@ jobs:
           export LAB=$HOME/lab; read -r V1 V2 V3 < "$LAB/versions"; export V1 V2 V3
           if [ "$(uname)" = Darwin ]; then sw_vers; sudo launchctl enable system/com.openssh.sshd; sudo launchctl bootstrap system /System/Library/LaunchDaemons/ssh.plist 2>&1 || true
           else cat /etc/os-release | head -2; echo 'MaxStartups 100' | sudo tee /etc/ssh/sshd_config.d/00-lab.conf; sudo systemctl restart ssh; fi
-          parts="node-quit bun-quit second-desktop two-fails plain"; [ $CODE = main ] && parts=node-quit
+          parts="two-fails plain"
           red=0; for part in $parts; do bash lab/death/checks.sh $part || { red=1; echo "RED $part"; }; done; exit $red
       - if: always()
         uses: actions/upload-artifact@v7

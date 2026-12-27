@@ -73,8 +73,16 @@ prep_node() { up "$1"; export POLICY=''
 start_is() { echo "$1" | as tee "$HOMES/$LABUSER/lab-hang-start" > /dev/null; OLD=$(one) || die "$OLD"; }
 kept() { local n; n=$(one) || die "$n"; if [ "$n" = "$NEWPID" ]; then say "SAME SERVER $n that the lost app started"; else say "WRONG SERVER: $n, the lost app started $NEWPID"; fi; }
 journal() { local f="$HOMES/$LABUSER/.orca-remote"; say "journal: $(sudo cat "$f/.orcad-activation-transaction/transaction.json" 2>/dev/null | grep -o '"phase": *"[a-z-]*"' || echo none) lock: $(sudo test -d "$f/.orcad-activation-transaction/.install-lock" && echo held || echo free) record: $(sudo grep -oE '"(active|rolledBackFrom)": *"[^"]*"' "$f/orcad-active.json" | tr '\n' ' ')"; }
-# True on the host once the record names this version and no update is unfinished.
-on() { local f="$HOMES/$LABUSER/.orca-remote"; echo "sudo grep -q '\"active\": *\"$1+' $f/orcad-active.json && ! sudo test -e $f/.orcad-activation-transaction/transaction.json"; }
+# True on the host once the record names this build and no update is unfinished. "active" holds the build's content version, never the app's.
+on() { local f="$HOMES/$LABUSER/.orca-remote" i=1 c; [ "$1" = "$V2" ] && i=2; [ "$1" = "$V3" ] && i=3; c=$(find "$LAB/tpl$i" -maxdepth 3 -name .version -exec cat {} + | sort -u | sed 's/[+]/[+]/g' | paste -sd'|' -)
+  echo "sudo grep -qE '\"active\": *\"(${c:-none})\"|\"activeAppVersion\": *\"$1\"' $f/orcad-active.json && ! sudo test -e $f/.orcad-activation-transaction/transaction.json"; }
+# What is on the host every 2 s, by the clock: servers, update phase, lock, count, and whether the server answers its port.
+timeline() { local last='' now f="$HOMES/$LABUSER/.orca-remote"; while sleep 2; do
+  now="servers: $(servers | awk '{v=$0; sub(/.*orcad-0/,"orcad-0",v); sub(/\/.*/,"",v); print $1, v}' | paste -sd, -) | phase: $(sudo cat "$f/.orcad-activation-transaction/transaction.json" 2>/dev/null | grep -o '"phase": *"[a-z-]*"' | cut -d'"' -f4) | lock: $(sudo test -d "$f/.orcad-activation-transaction/.install-lock" && echo held || echo free) | count: $(sudo grep -o '"count": *[0-9]*' "$f/orcad-failed-starts.json" 2>/dev/null | tr -dc 0-9)"
+  [ "$now" = "$last" ] || echo "$(date -u +%T) $now"; last=$now; done; }
+# Each server's own log, and the record an idle stop leaves behind.
+logs() { say "-- $1"; (cd / && sudo find "$HOMES/$LABUSER" \( -name 'orcad.log*' -o -name orcad-idle-stop.json \) -type f 2>/dev/null) | while read -r f; do echo "== $f"; sudo tail -c 60000 "$f"; echo; done > "$LAB/server-logs-$2.txt"
+  grep -E '^== |idle; stopping|idle exit waiting|idle stop|orcad_idle_stop|quietSince|stoppedAt' "$LAB/server-logs-$2.txt" | short | tail -40 | tee -a "$R"; }
 fails() { say "failed starts: $(sudo cat "$HOMES/$LABUSER/.orca-remote/orcad-failed-starts.json" 2>/dev/null | tr -d '\n' | cut -c1-600 || true)"; journal; }
 flow() { # flow <connect|restore> <seconds> <done when> <name>: the app's own path, with its own scheduled rechecks
   FLOW=$1 WATCH=$2 DONE=$3 NAME=$4 run; }
@@ -83,7 +91,7 @@ later() { say "-- a later version through $1, no terminal open"; journal; say "$
   flow "$1" 400 "$(on "$V3")" "later version"; expect "node $V3"; journal; unset NOURL; }
 failing() { # failing <flow> <count>: one update to the build that hangs, until the host is settled again
   local was; was=$(one) || die "$was"; say "-- failed start $2 through $1"
-  flow "$1" 1300 "$(on "$V1") && sudo grep -q '\"count\": *$2,' $HOMES/$LABUSER/.orca-remote/orcad-failed-starts.json" "failed start $2"; expect "node $V1"; [ "$(one)" = "$was" ] && say "WRONG: the update was not tried"; fails; }
+  say "began $(date -u +%T), server $was"; flow "$1" 1300 "$(on "$V1") && sudo grep -q '\"count\": *$2,' $HOMES/$LABUSER/.orca-remote/orcad-failed-starts.json" "failed start $2"; say "ended $(date -u +%T)"; expect "node $V1"; [ "$(one)" = "$was" ] && say "WRONG: the update was not tried"; fails; }
 for part in "$@"; do say "######## $(uname) $part"
   export PROFILE="p-$part"; v "$V1" tpl1; SECOND=; MODE=hang; EVERY=45000
   case $part in
@@ -104,12 +112,20 @@ for part in "$@"; do say "######## $(uname) $part"
     NAME="Node ready after 120 s" CONNECTS=1 FORCE=1 death "$OLD" bin/node; recover "node $V2" yes; kept ;;
   node-slower) prep_node lab8; start_is "node $V2 215"; MODE=soon; EVERY=8000
     NAME="Node ready after 215 s, during recovery's own wait" CONNECTS=1 FORCE=1 death "$OLD" bin/node; recover "node $V2" yes; kept ;;
-  two-fails) up lab9; export POLICY=''; flow connect 300 "$(on "$V1")" "first connect"; expect "node $V1"
-    start_is "node $V2"; v "$V2" tpl2; failing connect 1; failing restore 2
+  two-fails) up lab9; export POLICY=''; timeline > "$LAB/timeline.txt" & TL=$!; exact "$TL"; trap 'kill "$TL" 2>/dev/null' EXIT
+    flow connect 300 "$(on "$V1")" "first connect"; expect "node $V1"
+    start_is "node $V2"; v "$V2" tpl2
+    say "-- the app stays open 18 minutes after the failed start, with the event stream every open app keeps"
+    HOLD=1080 failing connect 1; HELD=$(one); logs "after 18 minutes with the app open" open
+    say "-- no app at all for 17.5 minutes, from $(date -u +%T)"; sleep 1050
+    [ -z "$(pids)" ] && say "IDLE: no server at $(date -u +%T), $HELD was the last one" || say "WRONG: still running after 17.5 minutes without an app: $(pids)"; logs "after 17.5 minutes without an app" idle
+    say "-- the next app call after that"; v "$V1" tpl1; flow restore 120 "sudo pgrep -u $LABUSER -f -- '--json --bind'" "next app call"; expect "node $V1"; fails; v "$V2" tpl2
+    failing restore 2
     say "-- third launch: must leave the server alone"; WAS=$(one); flow restore 60 true "third launch"; flow connect 60 true "third launch, by hand"
     [ "$(one)" = "$WAS" ] && say "LEFT ALONE: server $WAS is the same process" || say "WRONG: the server was replaced"; expect "node $V1"; fails
-    say "-- Update pressed"; NAME="Update pressed" CONNECTS=1 PRESS=1 run; fails; flow connect 1300 "$(on "$V1") && sudo grep -q '\"count\": *3,' $HOMES/$LABUSER/.orca-remote/orcad-failed-starts.json" "after Update pressed"; expect "node $V1"; fails
-    say "-- a newer build"; v "$V3" tpl3; flow restore 400 "$(on "$V3")" "newer build"; expect "node $V3"; fails ;;
+    say "-- Update pressed"; NAME="Update pressed" CONNECTS=1 PRESS=1 run; fails; flow connect 600 "$(on "$V1") && sudo grep -q '\"count\": *3,' $HOMES/$LABUSER/.orca-remote/orcad-failed-starts.json" "after Update pressed"; expect "node $V1"; fails
+    say "-- a newer build"; v "$V3" tpl3; flow restore 400 "$(on "$V3")" "newer build"; expect "node $V3"; fails
+    logs "at the end" end; kill "$TL"; wait "$TL" 2>/dev/null; say "-- the host, by the clock (UTC)"; tee -a "$R" < "$LAB/timeline.txt" ;;
   plain) up lab10; export POLICY=''; flow connect 300 "$(on "$V1")" "first connect"; expect "node $V1"
     v "$V2" tpl2; flow restore 400 "$(on "$V2")" "plain update"; expect "node $V2"; fails ;;
   *) die "no part $part" ;;
