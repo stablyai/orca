@@ -2,6 +2,7 @@ import { keybindingRunsInTextField } from '../../../../shared/keybindings/matchi
 import type { KeybindingActionId } from '../../../../shared/keybindings/types'
 import {
   isEditableTarget,
+  isFileSearchInputTarget,
   isNativeChatPaneTarget,
   isNativeChatPromptTarget
 } from '../text-input/focus/editable-target'
@@ -28,10 +29,7 @@ export function fileSearchClaimsTextKey(event: TextKeyEvent): boolean {
   if (!isEditableTarget(event.target)) {
     return false
   }
-  if (
-    !(event.target instanceof HTMLInputElement) ||
-    !event.target.hasAttribute('data-file-search-input')
-  ) {
+  if (!isFileSearchInputTarget(event.target)) {
     return true
   }
   if (textInputOwnsComposition(event)) {
