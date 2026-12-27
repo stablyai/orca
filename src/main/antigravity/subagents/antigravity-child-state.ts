@@ -2,10 +2,7 @@
 
 import type { NativeChatSubagentState } from '../../../shared/native-chat/native-chat-types'
 import type { FileTail } from '../transcripts/antigravity-brain-paths'
-import {
-  hasOpenAntigravityChildDependents,
-  type AntigravityChildDependents
-} from './antigravity-child-dependents'
+import type { AntigravityChildDependents } from './antigravity-child-dependents'
 import type { SubagentKilledStat } from './antigravity-subagent-metadata'
 
 export type PendingChildEmit = {
@@ -55,7 +52,7 @@ export const shouldCompleteRepliedSubagent = (child: TrackedAntigravityChild): b
   child.repliedToParent &&
   child.turnEnded &&
   !child.needsPostReplyDrain &&
-  !hasOpenAntigravityChildDependents(child.dependents) &&
+  child.dependents.openIds.size === 0 &&
   child.tail.offset >= child.tail.size &&
   child.tail.remainder.length === 0
 

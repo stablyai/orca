@@ -22,6 +22,7 @@ export function createAntigravityChildTranscriptEmitter(deps: {
   emit: (method: string, params: unknown) => void
   isDisposed: () => boolean
   isPaused: () => boolean
+  isParentTurnOpen?: () => boolean
 }): {
   emitStatus: (child: TrackedAntigravityChild, forceStarted?: boolean) => void
   flushPendingEmit: (child: TrackedAntigravityChild) => boolean
@@ -120,6 +121,11 @@ export function createAntigravityChildTranscriptEmitter(deps: {
     if (child.pendingEmit && !flushPendingEmit(child)) {
       return false
     }
+    // agy 1.5.10+ keeps the parent's prompt open until its subagents' work ends, so none outlives that turn.
+    const parentTurnOpen = deps.isParentTurnOpen?.() === true
+    if (!parentTurnOpen) {
+      child.dependents.openIds.clear()
+    }
     const previousOffset = child.tail.offset
     let drained
     try {
@@ -128,7 +134,9 @@ export function createAntigravityChildTranscriptEmitter(deps: {
         child.id,
         child.tail,
         child.stepCursor,
-        (entry) => observeAntigravityChildDependentEntry(child.dependents, entry)
+        parentTurnOpen
+          ? (entry) => observeAntigravityChildDependentEntry(child.dependents, entry)
+          : undefined
       )
     } catch {
       // Bound final-drain retries so a permanently unreadable file cannot spin active polling forever.
