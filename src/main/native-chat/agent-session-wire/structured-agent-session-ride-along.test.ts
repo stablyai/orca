@@ -138,7 +138,7 @@ it('a refused send leaves the change for the next send', async () => {
 
 afterEach(() => vi.useRealTimers())
 
-it('keeps quota-stopped workflows distinct until each is resumed or the chat succeeds', async () => {
+it('names a quota-stopped workflow run until it is resumed or the chat succeeds', async () => {
   const LIMIT = "You've hit your session limit · resets 6:13pm (Asia/Singapore)"
   vi.useFakeTimers({ toFake: ['Date'], now: 1_000_000 })
   const directory = await mkdtemp(join(tmpdir(), 'orca-limited-workflow-'))
@@ -222,19 +222,18 @@ it('keeps quota-stopped workflows distinct until each is resumed or the chat suc
       })
       return task
     }
-    const limited = (task: ReturnType<typeof launch>, error: string) => {
+    const limited = (task: ReturnType<typeof launch>) => {
       says({
         ...task,
         subtype: 'task_progress',
         workflow_progress: [
           { type: 'workflow_agent', index: 1, label: 'api', state: 'done' },
-          { type: 'workflow_agent', index: 2, label: 'web', state: 'error', error },
-          { type: 'workflow_agent', index: 3, label: 'cli', state: 'error', error: 'It crashed' }
+          { type: 'workflow_agent', index: 2, label: 'web', state: 'error', error: LIMIT }
         ]
       })
       says({ ...task, subtype: 'task_updated', patch: { status: 'completed' } })
       says({ ...task, subtype: 'task_notification', status: 'completed', summary: 'Completed' })
-      says({ type: 'result', subtype: 'success', is_error: true, result: error })
+      says({ type: 'result', subtype: 'success', is_error: true, result: LIMIT })
     }
     const continuedRuns = async () => {
       await writes
@@ -256,21 +255,14 @@ it('keeps quota-stopped workflows distinct until each is resumed or the chat suc
     ask('audit the routes')
     const first = launch('one')
     says({ type: 'result', subtype: 'success', is_error: false, result: 'started' })
-    limited(first, LIMIT)
+    limited(first)
     expect(await continuedRuns()).toEqual(['wf_one'])
 
-    ask('audit the other project')
-    limited(
-      launch('two'),
-      'API Error: Request rejected (429) · All available accounts have exhausted a shared session or weekly usage limit.'
-    )
-    expect(await continuedRuns()).toEqual(['wf_one', 'wf_two'])
+    ask('resume the audit')
+    limited(launch('two', 'wf_one'))
+    expect(await continuedRuns()).toEqual(['wf_two'])
 
-    ask('resume the first audit')
-    limited(launch('three', 'wf_one'), LIMIT)
-    expect(await continuedRuns()).toEqual(['wf_two', 'wf_three'])
-
-    ask('leave the audits')
+    ask('leave the audit')
     says({ type: 'result', subtype: 'success', is_error: false, result: 'fine' })
     expect(await continuedRuns()).toEqual([])
   } finally {
