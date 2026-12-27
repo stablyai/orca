@@ -55,16 +55,16 @@ export async function isGroupMember(
       ? member.is_member === true
       : member.status !== 'left' && member.status !== 'kicked'
   } catch (error) {
-    const status = error instanceof TelegramApiError ? error.httpStatus : 0
+    const api = error instanceof TelegramApiError ? error : null
+    const status = api?.httpStatus ?? 0
     // Without an answer the message is tried again, holding up the ones after it; a refusal stays.
     // A rejected token or a timeout says nothing about the group.
-    if (status < 400 || status >= 500 || [401, 408, 429].includes(status)) {
+    if (!api || status < 400 || status >= 500 || [401, 408, 429].includes(status)) {
       throw error
     }
     // Someone who was never in a small group, then a supergroup.
-    const { message } = error as TelegramApiError
-    if (!/member not found|PARTICIPANT_ID_INVALID|bot was kicked/.test(message)) {
-      console.warn('[telegram] taken as not in the group, the check was refused:', message)
+    if (!/member not found|PARTICIPANT_ID_INVALID|bot was kicked/.test(api.message)) {
+      console.warn('[telegram] taken as not in the group, the check was refused:', api.message)
     }
     return false
   }
