@@ -24,7 +24,7 @@ import {
   readOrcadRuntimeFallbackState,
   recordOrcadRuntimePair
 } from '../activation/orcad-runtime-fallback-store'
-import { isHostTestedForBunServer } from '../host-state/bun-server-host-support'
+import { readBunServerHostVerdict } from '../host-state/bun-server-host-support'
 import { MAC_PROCESS_FACTS_SH } from '../host-state/mac-process-facts-shell'
 import { dfAvailableKb } from '../host-state/remote-filesystem-space'
 import {
@@ -98,9 +98,14 @@ async function prepare(host: BunServerHost, context: HostContext): Promise<void>
   if (active !== (await bundledManagedOrcadVersion(context.serverTarget))) {
     return
   }
-  const reason = (await isHostTestedForBunServer(context.connection, serverTarget))
-    ? await installBeside(host, context, serverTarget, active)
-    : 'host_not_tested'
+  const verdict = await readBunServerHostVerdict(context.connection, serverTarget)
+  if (verdict === 'unknown') {
+    return
+  }
+  const reason =
+    verdict === 'tested'
+      ? await installBeside(host, context, serverTarget, active)
+      : 'host_not_tested'
   if (reason) {
     console.warn(`[orcad] ${context.target.label} keeps its Node server: ${reason}`)
     trackOnce(environmentId, { ...hostKind(context), phase: 'skipped', reason })
