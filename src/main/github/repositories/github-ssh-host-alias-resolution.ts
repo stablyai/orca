@@ -1,4 +1,4 @@
-import type { GitHubRepositoryIdentity as GitHubOwnerRepo } from '../../../shared/github/repositories/repository-identity'
+import type { GitHubRepositoryIdentity as GitHubOwnerRepo } from '#shared/github/repositories/repository-identity'
 import { commandExecFileAsync } from '../../git/command-runner/process-capture/command-exec-file'
 import { parseWslPath } from '../../wsl/filesystem/unc-path-access'
 import {

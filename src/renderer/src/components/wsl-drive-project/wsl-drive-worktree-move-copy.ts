@@ -1,4 +1,5 @@
 /** Why a workspace can't leave its distro yet, and why a confirmed move changed nothing. */
+import type { WslWorktreeRepairBlockedRecord } from '#shared/wsl-move/wsl-worktree-repair-types'
 import type { Translate } from '@/i18n/use-translate'
 import type {
   DistroWorktreeMoveBlocker,
@@ -163,6 +164,7 @@ function agentsInTheWay(
 /** What to say after a click that moved nothing; null when a new check says it all. */
 export function worktreeMoveProblem(
   result: DistroWorktreeMoveResult,
+  runsWindowsGit: boolean,
   t: Translate
 ): string[] | null {
   switch (result.outcome) {
@@ -197,6 +199,13 @@ export function worktreeMoveProblem(
         ...result.blockers.map((blocker) => wslDriveProjectBlockerMessage(blocker, t)),
         nothingMoved(t)
       ]
+    case 'drive-worktrees-blocked':
+      return [
+        ...result.records
+          .map((record) => driveBlockedReason(record, t))
+          .map(({ path, text }) => `${path}: ${text}`),
+        nothingMoved(t)
+      ]
     case 'move-pending':
       return [
         t('wslDriveWorktreeMove.result.movePending', 'An earlier move finishes when Orca restarts.')
@@ -204,16 +213,19 @@ export function worktreeMoveProblem(
     case 'not-moved':
       return result.worktrees.flatMap((row) => {
         if (row.outcome === 'changed' && !row.check.canMove) {
-          return [`${row.path}: ${worktreeMoveBlockerMessage(row.check.blocker, t)}`, wentBack(t)]
+          return [
+            `${row.path}: ${worktreeMoveBlockerMessage(row.check.blocker, t)}`,
+            wentBack(runsWindowsGit, t)
+          ]
         }
         if (row.outcome === 'changed') {
-          return [changedSinceCheck(row.path, t), wentBack(t)]
+          return [changedSinceCheck(row.path, t), wentBack(runsWindowsGit, t)]
         }
         if (row.outcome === 'left') {
-          return leftWorktreeLines(row, t)
+          return leftWorktreeLines(row, runsWindowsGit, t)
         }
         return row.outcome === 'put-back' && row.detail
-          ? [gitRefusal(row.path, row.detail, t), wentBack(t)]
+          ? [gitRefusal(row.path, row.detail, t), wentBack(runsWindowsGit, t)]
           : []
       })
     case 'distro-stopped':
@@ -228,24 +240,34 @@ export function worktreeMoveProblem(
   }
 }
 
+/** Why Git for Windows can't take over a workspace WSL Git made on the drive. */
+export const driveBlockedReason = (
+  { path, reason }: WslWorktreeRepairBlockedRecord,
+  t: Translate
+): { path: string; text: string } => ({
+  path,
+  text: worktreeMoveBlockerMessage(
+    {
+      kind:
+        reason === 'other-repo'
+          ? 'other-repo'
+          : reason === 'missing'
+            ? 'folder-missing'
+            : 'folder-unreadable'
+    },
+    t
+  )
+})
+
 /** Both folders of a workspace whose branch Orca couldn't give back, and how to go on by hand. */
 export function leftWorktreeLines(
   { path, targetPath, branch: ref, hasNewFolder }: LeftDistroWorktree,
+  runsWindowsGit: boolean,
   t: Translate
 ): string[] {
   const branch = ref?.replace(/^refs\/heads\//, '')
   return [
-    branch
-      ? t(
-          'wslDriveWorktreeMove.left.branch',
-          'Orca took the move back, but couldn’t give {{branch}} back to {{path}} because a folder was changed meanwhile. The project stays on WSL Git.',
-          { branch, path }
-        )
-      : t(
-          'wslDriveWorktreeMove.left.noBranch',
-          'Orca couldn’t take the move of {{path}} back completely because a folder was changed meanwhile. The project stays on WSL Git.',
-          { path }
-        ),
+    tookBack(path, branch, runsWindowsGit, t),
     ...(hasNewFolder
       ? [
           t(
@@ -269,6 +291,38 @@ export function leftWorktreeLines(
         ]
       : [])
   ]
+}
+
+function tookBack(
+  path: string,
+  branch: string | undefined,
+  runsWindowsGit: boolean,
+  t: Translate
+): string {
+  if (runsWindowsGit) {
+    return branch
+      ? t(
+          'wslDriveWorktreeMove.left.branchOnWindowsGit',
+          'Orca took the move back, but couldn’t give {{branch}} back to {{path}} because a folder was changed meanwhile.',
+          { branch, path }
+        )
+      : t(
+          'wslDriveWorktreeMove.left.noBranchOnWindowsGit',
+          'Orca couldn’t take the move of {{path}} back completely because a folder was changed meanwhile.',
+          { path }
+        )
+  }
+  return branch
+    ? t(
+        'wslDriveWorktreeMove.left.branch',
+        'Orca took the move back, but couldn’t give {{branch}} back to {{path}} because a folder was changed meanwhile. The project stays on WSL Git.',
+        { branch, path }
+      )
+    : t(
+        'wslDriveWorktreeMove.left.noBranch',
+        'Orca couldn’t take the move of {{path}} back completely because a folder was changed meanwhile. The project stays on WSL Git.',
+        { path }
+      )
 }
 
 function gitRefusal(path: string, detail: string, t: Translate): string {
@@ -299,5 +353,10 @@ const changedSinceCheck = (path: string, t: Translate): string =>
   t('wslDriveWorktreeMove.result.changedOne', '{{path}} changed since the check.', { path })
 const nothingMoved = (t: Translate): string =>
   t('wslDriveWorktreeMove.result.nothingMoved', 'Nothing was moved.')
-const wentBack = (t: Translate): string =>
-  t('wslDriveWorktreeMove.result.wentBack', 'No workspace was moved; the project stays on WSL Git.')
+const wentBack = (runsWindowsGit: boolean, t: Translate): string =>
+  runsWindowsGit
+    ? t('wslDriveWorktreeMove.result.noneMoved', 'No workspace was moved.')
+    : t(
+        'wslDriveWorktreeMove.result.wentBack',
+        'No workspace was moved; the project stays on WSL Git.'
+      )

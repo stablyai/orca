@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest'
-import type { AutomationRun } from '../../../shared/automations/history/automation-run'
+import type { AutomationRun } from '#shared/automations/history/automation-run'
 import type { AutomationRunAgentEvidence } from './automation-run-agent-evidence'
 import { createRuntimeAutomationRunTerminalObserver } from './runtime-terminal-run-observer'
 import type { TerminalLimitSwitchOutcome } from '../../runtime/terminal/recovery/terminal-usage-limit'

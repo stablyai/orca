@@ -1,6 +1,6 @@
-import type { GitReviewBranchSource } from '../../../shared/git/remotes/git-review-branch-source'
+import type { GitReviewBranchSource } from '#shared/git/remotes/git-review-branch-source'
 import { parseRemoteProjectRefCandidate, normalizeGitLabHost } from '../projects/project-ref-parser'
-import { isUnresolvedSshHostAlias } from '../../../shared/git/remotes/git-remote-host-alias'
+import { isUnresolvedSshHostAlias } from '#shared/git/remotes/git-remote-host-alias'
 import { resolveSshRemoteEndpoint } from '../../git/remotes/ssh-alias-remote'
 import { readReviewProjectIdentity } from './review-project-identity'
 import { resolveGitLabRemoteProjectPath } from '../projects/glab-remote-web-origin'
@@ -10,7 +10,7 @@ import {
 } from '../projects/gitlab-known-host-probe'
 import { matchProjectSshUrl } from '../projects/glab-ssh-project-ref'
 import { classifyGlabError } from '../requests/glab-error-classification'
-import { errorMessage } from '../../../shared/errors/error-message'
+import { errorMessage } from '#shared/errors/error-message'
 import { rememberSshAliasedGlabHost } from '../projects/ssh-aliased-glab-hosts'
 import type { ProjectRef } from '../projects/project-ref-parser'
 
