@@ -2572,7 +2572,7 @@
         "repeat": "Wiederholen",
         "after": "nach",
         "runAfter": "Ausführen nach",
-        "neverAnyTime": "Noch nicht. Der erste Lauf erfolgt nach neuen Chats."
+        "neverAnyTime": "Noch nicht. Die erste Ausführung erfolgt nach neuen Chats."
       },
       "notifyCouldNotFinishOnHostDescription": "Die Ausführung einer Automatisierung oder eines Workers schlägt fehl. Nur mit {{host}} gekoppelte Smartphones erhalten die Benachrichtigung.",
       "group": {
@@ -17357,7 +17357,7 @@
             "aee92f8684": "Generieren",
             "b355e740b2": "Generierung der Details für {{value0}} stoppen",
             "e1970d327d": "{{value0}} erstellen",
-            "f4c766f1ca": "Den Agenten und die Befehlsvorlage für diesen Lauf auswählen.",
+            "f4c766f1ca": "Den Agenten und die Befehlsvorlage für diese Ausführung auswählen.",
             "1a6a6e0bc5": "Details des gehosteten Reviews generieren",
             "6b122529d4": "Commit-Nachricht generieren",
             "e48caaf0dd": "Ein KI-Agent für die Konflikte wurde gestartet.",
@@ -17581,7 +17581,7 @@
             "operationAbortConfirm": "Zum Abbrechen erneut auswählen",
             "operationRunChangedTitle": "Nichts wurde abgebrochen",
             "operationRunChangedDescription": "Der Vorgang hat sich geändert, nachdem „Abbrechen“ gewählt wurde. Prüfe den aktuellen Stand und versuche es erneut.",
-            "operationRunUnknown": "Es ist nicht erkennbar, welcher Lauf angehalten ist, daher ist „Abbrechen“ hier deaktiviert. Aktualisiere die Quellcodeverwaltung oder brich ihn im Terminal ab.",
+            "operationRunUnknown": "Es ist nicht erkennbar, welcher Vorgang angehalten ist, daher kannst du ihn hier nicht abbrechen. Aktualisiere die Quellcodeverwaltung oder brich den Vorgang im Terminal ab.",
             "generateCommitFailed": "Commit-Nachricht konnte nicht generiert werden",
             "loadCommitsFailed": "Commits konnten nicht geladen werden",
             "pullAutostashConflict": "Pull abgeschlossen. Deine nicht committeten Änderungen konnten nicht sauber wieder angewendet werden; sie sind im Stash gespeichert."
@@ -25240,7 +25240,7 @@
         "clear": "Entfernen",
         "endedNoDetails": "Keine Fehlerdetails verfügbar.",
         "endedSavingNoChat": "Wird noch gespeichert. Versuche es gleich erneut.",
-        "endedFinishedNoChat": "Lauf beendet; kein Chat da.",
+        "endedFinishedNoChat": "Ausführung beendet. Kein Chat verfügbar.",
         "showMore": "Mehr anzeigen",
         "showLess": "Weniger anzeigen",
         "stop": "Stoppen",
@@ -27073,7 +27073,7 @@
       "appRail": {
         "activity": {
           "title": "Sehen, wann Agenten dich brauchen",
-          "body": "Fragen, abgeschlossene Läufe und Bot-Anfragen landen in einem Posteingang. Ein blauer Punkt bedeutet, dass etwas wartet."
+          "body": "Fragen, abgeschlossene Ausführungen und Bot-Anfragen landen in einem Posteingang. Ein blauer Punkt bedeutet, dass etwas wartet."
         },
         "pages": {
           "title": "Jede Seite nur einen Klick entfernt",
@@ -35537,7 +35537,7 @@
       "changeElevatedAutomationDetail": "Diese Automatisierung führt ihren Agenten mit zusätzlichen, von dir gewählten Einstellungen aus (Argumenten, einem Berechtigungsmodus oder einem Vorprüfungsbefehl). Das Plugin würde Folgendes ändern: {{fields}}.",
       "newPrompt": "Neuer Prompt: „{{prompt}}“",
       "unknownProject": "einem unbekannten Projekt",
-      "automationNewWorkspaces": "Automatisierung {{id}}: bei jedem Lauf in einem neuen Arbeitsbereich von {{project}}, nach Zeitplan {{schedule}}.",
+      "automationNewWorkspaces": "Automatisierung {{id}}: bei jeder Ausführung in einem neuen Arbeitsbereich von {{project}}, nach Zeitplan {{schedule}}.",
       "automationInWorkspace": "Automatisierung {{id}}: in {{project}} / {{workspace}}, nach Zeitplan {{schedule}}.",
       "field": {
         "enabled": "Aktiviert",
@@ -36259,13 +36259,13 @@
       "enabledTitle": "Automatische Bereinigung ist aktiviert",
       "continues": "Orca löscht weiterhin Arbeitsbereiche, die deinen Bereinigungsregeln entsprechen.",
       "failedTitle": "Bereinigung konnte nicht abgeschlossen werden",
-      "failedDescription": "Deine Regeln sind aktiv und der nächste Durchlauf versucht es erneut.",
+      "failedDescription": "Deine Regeln sind aktiv und bei der nächsten Ausführung wird es erneut versucht.",
       "kept_one": "{{count}} wurde nicht gelöscht, da er geändert wurde oder verwendet wird. {{continues}}",
       "kept_other": "{{count}} wurden nicht gelöscht, da sie geändert wurden oder verwendet werden. {{continues}}",
       "noDeletions": "Keine Arbeitsbereiche wurden gelöscht",
       "notSavedDescription": "Es wurde nichts gelöscht und deine Regeln wurden nicht geändert.",
       "notSavedTitle": "Automatische Bereinigung konnte nicht aktiviert werden",
-      "partialError": "{{summary}}. Deine Regeln sind aktiv und der nächste Durchlauf versucht es mit dem Rest erneut.",
+      "partialError": "{{summary}}. Deine Regeln sind aktiv und bei der nächsten Ausführung versucht Orca, den Rest zu erledigen.",
       "unknownDescription": "Prüfe unter „Einstellungen > Arbeitsbereiche und Eingabe > Bereinigung von Arbeitsbereichen“, was gelöscht wurde.",
       "unknownTitle": "Bereinigung läuft möglicherweise noch"
     }
