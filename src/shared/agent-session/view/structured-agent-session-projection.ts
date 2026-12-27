@@ -1,3 +1,4 @@
+import { structuredPromptPreview } from '../requests/agent-mail-preview'
 import {
   structuredAgentSessionBotRequestOf,
   type StructuredAgentSessionBotRequest
@@ -13,7 +14,6 @@ import {
 import {
   AGENT_STATUS_MAX_FIELD_LENGTH,
   normalizeOptionalField,
-  normalizePromptField,
   AGENT_STATUS_TOOL_INPUT_MAX_LENGTH
 } from '../../agent-status/contracts/agent-status-field-normalization'
 import {
@@ -38,7 +38,6 @@ import {
 } from './structured-agent-session-live-turn'
 import {
   hasStructuredAgentSessionRequest,
-  latestStructuredAgentSessionPrompt,
   latestStructuredAgentSessionRequest,
   type StructuredAgentSessionLatestRequest
 } from '../requests/structured-agent-session-latest-request'
@@ -180,7 +179,11 @@ export function projectStructuredAgentSessionStatus(
 /** Name sidebar activity fields like agent-status entries for direct row consumption. */
 export type StructuredAgentSessionStatusProjection = Pick<
   AgentSessionStatusSummary,
-  'awaitsApproval' | 'awaitsBlockingQuestion' | 'attentionAsksOnlyQuestions' | 'commandOnly'
+  | 'mailPreview'
+  | 'awaitsApproval'
+  | 'awaitsBlockingQuestion'
+  | 'attentionAsksOnlyQuestions'
+  | 'commandOnly'
 > & {
   status: StructuredAgentSessionProjectedStatus | null
   latestPrompt: string
@@ -227,7 +230,7 @@ export function projectStructuredAgentSessionStatusState(
   /** Item ids of the approvals and questions waiting on the user: what makes the status `attention`. */
   pendingPromptIds: string[]
 } {
-  const latestPrompt = latestStructuredAgentSessionPrompt(items)
+  const preview = structuredPromptPreview(items)
   const botLatestRequest = botSession ? structuredAgentSessionBotRequestOf(items) : undefined
   if (!hasStructuredAgentSessionRequest(items, submissions, currentFence)) {
     return {
@@ -296,8 +299,8 @@ export function projectStructuredAgentSessionStatusState(
     pendingPromptIds: pending.map((item) => item.itemId),
     summary: {
       status,
+      ...preview,
       ...(commandOnly ? { commandOnly: true as const } : {}),
-      latestPrompt: normalizePromptField(latestPrompt),
       ...(botLatestRequest !== undefined ? { botLatestRequest } : {}),
       ...(toolName ? { toolName } : {}),
       ...(toolInput ? { toolInput } : {}),

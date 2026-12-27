@@ -211,6 +211,7 @@ export function dashboardSnapshotReuseInputs(state: DashboardSnapshotInput): unk
   return [
     getTranslationScope(),
     state.chatNames,
+    state.dashboardBots,
     state.repos,
     selectWorktreesByRepo(state),
     state.tabsByWorktree,

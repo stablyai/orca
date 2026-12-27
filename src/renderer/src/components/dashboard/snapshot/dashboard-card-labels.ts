@@ -1,3 +1,6 @@
+import type { Bot } from '../../../../../shared/bot-types'
+import { BOT_HOME_NAME } from '../../../../../shared/bots/chats/bot-home-of'
+import { resolveWorkspaceAgent } from '../../../../../shared/bots/work/workspace-agent-resolution'
 import { getAgentRowConversationName } from '../../../../../shared/agent-status/presentation/agent-row-conversation-name'
 import { getAppLiveTabTitleStore } from '@/store/keyed-subscriptions/live-tab-title-store'
 import { DASHBOARD_MAX_LABEL_LENGTH } from '../../../../../shared/agent-status/presentation/dashboard-snapshot'
@@ -10,6 +13,11 @@ import type { StructuredChatTabNames } from '@/runtime/native-chat/naming/struct
 import type { TerminalLayoutSnapshot } from '../../../../../shared/workspace-layout/terminal-tab-types'
 import type { DashboardAgentRow } from '@/lib/agent-status/presentation/dashboard-agent-row'
 import type { AppState } from '@/store/types'
+
+export type DashboardChatLabels = {
+  chatNames: StructuredChatTabNames
+  dashboardBots?: readonly Bot[]
+}
 
 export function rowTask(row: DashboardAgentRow): string {
   return (row.entry.orchestration?.taskTitle ?? '').trim() || (row.entry.prompt ?? '').trim()
@@ -41,7 +49,8 @@ export function rowConversationName(
   names: StructuredChatTabNames,
   tabs: AppState['unifiedTabsByWorktree'] | undefined,
   /** Collects the live tab titles read, so the caller knows which later changes matter. */
-  shownTabTitles?: ShownTabTitles
+  shownTabTitles?: ShownTabTitles,
+  bots?: readonly Bot[]
 ): string | undefined {
   const parentPaneKey = row.entry.orchestration?.parentPaneKey
   // Why: a child row rendered on its parent's tab does not own that tab's name.
@@ -55,7 +64,15 @@ export function rowConversationName(
   }
   const chat = structuredChatTabById(tabs, row.tab.worktreeId, row.tab.id)
   if (chat) {
-    return projectedStructuredChatTabName(chat, names)
+    const title = projectedStructuredChatTabName(chat, names)
+    const owner = names.get(chat)?.owner ?? chat.executionHostId
+    if (title === BOT_HOME_NAME && owner && bots) {
+      const home = resolveWorkspaceAgent(bots, chat.worktreeId, owner)
+      if (home?.homeSessionId === chat.entityId) {
+        return `${home.agent.name} · ${title}`
+      }
+    }
+    return title
   }
   const paneLiveTitle = resolveAgentRowPaneLiveTitle(
     layout,
