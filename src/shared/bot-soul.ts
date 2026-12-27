@@ -8,7 +8,7 @@ const STARTER_LINE = /^Describe .+ here: what it is for, how it talks, and what 
 
 /** SOUL.md is empty, only its heading, or still the starter: its heading and the starter line. */
 export function isStarterSoul(soul: string): boolean {
-  const [heading, line = '', ...rest] = soul.trim().split(/\r?\n\r?\n/, 3)
+  const [heading, line = '', ...rest] = soul.trim().split(/\r?\n\s*\r?\n/, 3)
   return (
     heading === '' ||
     (/^# .+$/.test(heading) && (line === '' || STARTER_LINE.test(line)) && rest.length === 0)
