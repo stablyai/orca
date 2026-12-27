@@ -130,11 +130,9 @@ export function recordHostRepoCatalogAnswer(
         projectGroupsAnswered: stamp(saved.projectGroupsAnswered, same)
       })
     } else {
-      const previous = pendingProjectGroupsByStore.get(store)?.get(environment.id)
-      const same = JSON.stringify(previous?.projectGroups) === JSON.stringify(projectGroups)
       setPendingProjectGroups(store, environment.id, {
         projectGroups,
-        projectGroupsAnswered: stamp(previous?.projectGroupsAnswered, same)
+        projectGroupsAnswered: stamp(undefined, false)
       })
     }
     return

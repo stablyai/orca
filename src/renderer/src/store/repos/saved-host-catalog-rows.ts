@@ -7,11 +7,12 @@ import type { HostRepoCatalogSnapshotRepo } from '#shared/execution-host/host-re
 const savedRows = new WeakSet<Repo>()
 const liveListHostsByStore = new WeakMap<() => AppState, Set<string>>()
 const liveGroupHostsByStore = new WeakMap<() => AppState, Set<string>>()
-const savedReposByStore = new WeakMap<
-  () => AppState,
-  Map<string, ReadonlyMap<string, HostRepoCatalogSnapshotRepo>>
->()
-const savedGroupsByStore = new WeakMap<() => AppState, Map<string, readonly ProjectGroup[]>>()
+type SavedHostCatalog = {
+  /** Null marks an id two registrations share, told apart only by SSH target: neither may lend its data. */
+  reposById: ReadonlyMap<string, HostRepoCatalogSnapshotRepo | null>
+  projectGroups: readonly ProjectGroup[]
+}
+const savedCatalogsByStore = new WeakMap<() => AppState, Map<string, SavedHostCatalog>>()
 
 export function markSavedHostCatalogRow(repo: Repo): void {
   savedRows.add(repo)
@@ -53,42 +54,34 @@ export function hasLiveProjectGroupCatalogApplied(get: () => AppState, hostId: s
 export function noteSavedRepoCatalogSeeded(
   get: () => AppState,
   hostId: string,
-  repos: readonly HostRepoCatalogSnapshotRepo[]
+  repos: readonly HostRepoCatalogSnapshotRepo[],
+  projectGroups: readonly ProjectGroup[]
 ): void {
-  let hosts = savedReposByStore.get(get)
+  let hosts = savedCatalogsByStore.get(get)
   if (!hosts) {
     hosts = new Map()
-    savedReposByStore.set(get, hosts)
+    savedCatalogsByStore.set(get, hosts)
   }
-  hosts.set(hostId, new Map(repos.map((repo) => [repo.id, repo])))
+  const reposById = new Map<string, HostRepoCatalogSnapshotRepo | null>()
+  for (const repo of repos) {
+    reposById.set(repo.id, reposById.has(repo.id) ? null : repo)
+  }
+  hosts.set(hostId, { reposById, projectGroups })
 }
 
 export function getSavedHostCatalogRepo(
   get: () => AppState,
   hostId: string,
   repoId: string
-): HostRepoCatalogSnapshotRepo | undefined {
-  return savedReposByStore.get(get)?.get(hostId)?.get(repoId)
-}
-
-export function noteSavedProjectGroupsSeeded(
-  get: () => AppState,
-  hostId: string,
-  projectGroups: readonly ProjectGroup[]
-): void {
-  let hosts = savedGroupsByStore.get(get)
-  if (!hosts) {
-    hosts = new Map()
-    savedGroupsByStore.set(get, hosts)
-  }
-  hosts.set(hostId, projectGroups)
+): HostRepoCatalogSnapshotRepo | null {
+  return savedCatalogsByStore.get(get)?.get(hostId)?.reposById.get(repoId) ?? null
 }
 
 export function getSavedHostCatalogProjectGroups(
   get: () => AppState,
   hostId: string
-): readonly ProjectGroup[] | undefined {
-  return savedGroupsByStore.get(get)?.get(hostId)
+): readonly ProjectGroup[] {
+  return savedCatalogsByStore.get(get)?.get(hostId)?.projectGroups ?? []
 }
 
 /** The host's project list, live or else saved, lacks this project the store has no row for. */
@@ -96,6 +89,6 @@ export function isRepoUnlistedByHost(get: () => AppState, hostId: string, repoId
   if (hasLiveRepoCatalogApplied(get, hostId)) {
     return true
   }
-  const savedRepos = savedReposByStore.get(get)?.get(hostId)
+  const savedRepos = savedCatalogsByStore.get(get)?.get(hostId)?.reposById
   return savedRepos !== undefined && !savedRepos.has(repoId)
 }

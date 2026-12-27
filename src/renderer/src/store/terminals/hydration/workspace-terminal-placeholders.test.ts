@@ -192,15 +192,45 @@ describe('session hydration while a paired server is offline', () => {
     expect(sidebarRepoIds(state)).toEqual(['readded'])
     expect(state.tabsByWorktree[REMOVED]?.map((tab) => tab.id)).toEqual(['tab-1'])
     expect(
-      state.projectGroups.map(({ id, parentGroupId, isCollapsed, executionHostId }) => ({
-        id,
-        parentGroupId,
-        isCollapsed,
-        executionHostId
-      }))
+      state.projectGroups.map(
+        ({ id, parentGroupId, parentPath, isCollapsed, executionHostId }) => ({
+          id,
+          parentGroupId,
+          parentPath,
+          isCollapsed,
+          executionHostId
+        })
+      )
     ).toEqual([
-      { id: 'grp-root', parentGroupId: null, isCollapsed: true, executionHostId: PAIRED },
-      { id: 'grp-sub', parentGroupId: 'grp-root', isCollapsed: false, executionHostId: PAIRED }
+      {
+        id: 'grp-root',
+        parentGroupId: null,
+        parentPath: null,
+        isCollapsed: true,
+        executionHostId: PAIRED
+      },
+      {
+        id: 'grp-sub',
+        parentGroupId: 'grp-root',
+        parentPath: null,
+        isCollapsed: false,
+        executionHostId: PAIRED
+      }
+    ])
+  })
+
+  it('lends a project no saved data when two SSH registrations on the server share its id', async () => {
+    const twin = (connectionId: string): Repo => ({
+      ...hostRepo('readded'),
+      displayName: connectionId,
+      connectionId,
+      projectGroupId: `grp-${connectionId}`
+    })
+    const state = await hydrateOffline({
+      'env-1': { repos: [twin('box-a'), twin('box-b')], openWorkspacesOnly: true }
+    })
+    expect(state.repos.map((repo) => [repo.displayName, repo.projectGroupId])).toEqual([
+      ['app', undefined]
     ])
   })
 })

@@ -40,10 +40,7 @@ export function buildRuntimeSessionPlaceholders({
   /** The host's project list (live or saved) lacks a project that `repos` has no row for. */
   isRepoUnlisted?: (hostId: ExecutionHostId, repoId: string) => boolean
   /** Saved catalog row for an unreached host so offline placeholders keep name and group membership. */
-  getSavedRepo?: (
-    hostId: ExecutionHostId,
-    repoId: string
-  ) => HostRepoCatalogSnapshotRepo | undefined
+  getSavedRepo?: (hostId: ExecutionHostId, repoId: string) => HostRepoCatalogSnapshotRepo | null
 }): {
   repos: readonly Repo[]
   worktreesByRepo: Record<string, Worktree[]>
@@ -80,7 +77,7 @@ export function buildRuntimeSessionPlaceholders({
           displayName: saved?.displayName ?? getPathDisplayName(parsed.worktreePath, parsed.repoId),
           badgeColor: saved?.badgeColor ?? DEFAULT_REPO_BADGE_COLOR,
           addedAt: 0,
-          connectionId: saved?.connectionId ?? null,
+          connectionId: null,
           executionHostId: hostId,
           ...(saved?.kind ? { kind: saved.kind } : {}),
           ...(saved?.projectGroupId !== undefined ? { projectGroupId: saved.projectGroupId } : {}),
@@ -123,12 +120,12 @@ export function buildRuntimeSessionPlaceholders({
   return { repos: nextRepos, worktreesByRepo: nextWorktreesByRepo }
 }
 
-/** Hydrate only the saved remote groups (and ancestor chain) referenced by offline placeholder repos. */
+/** Adds the saved groups, with their ancestors, that an unreached host's restored repos reference. */
 export function withPlaceholderProjectGroups(
   currentGroups: readonly ProjectGroup[],
   repos: readonly Repo[],
-  getSavedGroups: (hostId: ExecutionHostId) => readonly ProjectGroup[] | undefined,
-  hasLiveGroups: (hostId: ExecutionHostId) => boolean = () => false
+  getSavedGroups: (hostId: ExecutionHostId) => readonly ProjectGroup[],
+  hasLiveGroups: (hostId: ExecutionHostId) => boolean
 ): readonly ProjectGroup[] {
   const neededGroupIdsByHost = new Map<ExecutionHostId, Set<string>>()
   for (const repo of repos) {
@@ -155,9 +152,6 @@ export function withPlaceholderProjectGroups(
   const added: ProjectGroup[] = []
   for (const [hostId, neededIds] of neededGroupIdsByHost) {
     const saved = getSavedGroups(hostId)
-    if (!saved?.length) {
-      continue
-    }
     const byId = new Map(saved.map((group) => [group.id, group]))
     const toInclude = new Set<string>()
     for (const startId of neededIds) {
