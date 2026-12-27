@@ -13,6 +13,7 @@ import {
   HostedReviewApiRequestError,
   requestHostedReviewJson
 } from '../source-control/hosted-review-api-request'
+import { hostedReviewCreateErrorText } from '../source-control/hosted-review-create-error-text'
 import { readHostedPullRequestTemplate } from '../source-control/pull-request-template'
 import { authHeaders, getEnvAuthConfig, hasAuth } from './bitbucket-auth-config'
 import { resolveBitbucketAuthConfig } from './resolve-auth'
@@ -39,9 +40,9 @@ function classifyCreateError(error: unknown): CreateHostedReviewResult {
   if (message) {
     console.warn('createBitbucketPullRequest failed:', message)
   }
-  const lower = message.toLowerCase()
+  const lower = hostedReviewCreateErrorText(message)
   const status = error instanceof HostedReviewApiRequestError ? error.status : null
-  if (status === 401 || status === 403 || lower.includes('unauthorized')) {
+  if (status === 401 || status === 403 || (status === null && lower.includes('unauthorized'))) {
     return {
       ok: false,
       code: 'auth_required',
