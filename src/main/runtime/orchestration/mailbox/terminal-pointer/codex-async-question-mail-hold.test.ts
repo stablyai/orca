@@ -195,6 +195,20 @@ it.each([
 it.each([
   { shown: 'shortcut help under its composer', screen: CODEX_SHORTCUT_HELP },
   {
+    shown: 'transcript browsing above its composer',
+    screen: CODEX_EMPTY_COMPOSER.replace(
+      '? for shortcuts',
+      'Browsing · ↑↓/jk scroll · ←→/hl prompts · ⌃t details · ↵ rewind · esc back'
+    )
+  },
+  {
+    shown: 'a focused activity row above its composer',
+    screen: CODEX_EMPTY_COMPOSER.replace(
+      '? for shortcuts',
+      '↑ previous · ↓ next · enter expand · esc back'
+    )
+  },
+  {
     shown: 'a side pane with keys of its own',
     screen: `${CODEX_EMPTY_COMPOSER.replace('? for shortcuts', '')}${' '.repeat(80)}│ enter open · esc back`
   }
