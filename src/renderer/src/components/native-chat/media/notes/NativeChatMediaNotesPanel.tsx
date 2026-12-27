@@ -16,7 +16,7 @@ import {
   type NativeChatMediaNote,
   type NativeChatNoteTimeDigits
 } from './native-chat-media-notes'
-import type { NativeChatNotesConfirm, NativeChatNotesEditor } from './use-native-chat-notes-editor'
+import type { NativeChatNotesEditor } from './use-native-chat-notes-editor'
 
 /** The note editor shows its length from here on. */
 const NOTE_TEXT_WARN = NATIVE_CHAT_NOTE_TEXT_MAX - 200
@@ -31,7 +31,6 @@ export function NativeChatMediaNotesPanel({
   keepRemovalNotice = false,
   placementReason,
   onHide,
-  onConfirmed,
   onEditorClosed
 }: {
   editor: NativeChatNotesEditor
@@ -44,17 +43,19 @@ export function NativeChatMediaNotesPanel({
   keepRemovalNotice?: boolean
   placementReason?: string
   onHide: () => void
-  /** The prompt was answered with Add/Save or Discard; the viewer finishes what asked for it. */
-  onConfirmed: (reason: NativeChatNotesConfirm['reason']) => void
   /** Focus goes back to the media once the editor closes. */
   onEditorClosed: () => void
 }): React.JSX.Element {
   const t = useTranslate()
-  const { notes, pending, editing, confirm, status, removedCount: count } = editor
+  const { notes, pending, editing, status, removedCount: count } = editor
   const showUndo = editor.canApplyRemovalUndo && (keepRemovalNotice || status?.kind === 'removed')
   const HideIcon = videoContext === 'tab' ? (narrow ? ChevronDown : PanelRightClose) : X
+  // A failed Close says how to recover even when the only note is still being typed.
+  const recovering = status?.kind === 'error' && Boolean(status.copy)
   const closeHint =
-    notes.length && videoContext !== 'tab' ? notesCloseHint(t, videoContext, status) : null
+    (notes.length || recovering) && videoContext !== 'tab'
+      ? notesCloseHint(t, videoContext, status)
+      : null
   const title = t('components.native-chat.notes.title', 'Notes')
   const hint = narrow ? null : t('components.native-chat.notes.hint', 'Click to pin, drag to box')
   const timeOf = (note: NativeChatMediaNote): string | null =>
@@ -79,7 +80,12 @@ export function NativeChatMediaNotesPanel({
         <span className="text-sm text-media-paper-muted">{notes.length}</span>
         <span className="flex-1" />
         {notes.length > 1 || (placementReason && notes.length > 0) ? (
-          <Button type="button" variant="media-paper-ghost" size="xs" onClick={editor.clear}>
+          <Button
+            type="button"
+            variant="media-paper-ghost"
+            size="xs"
+            onClick={() => editor.clear()}
+          >
             {t('components.native-chat.notes.clear', 'Clear')}
           </Button>
         ) : null}
@@ -126,7 +132,7 @@ export function NativeChatMediaNotesPanel({
             onClosed={onEditorClosed}
           />
         ) : null}
-        {confirm ? <ConfirmPrompt editor={editor} onConfirmed={onConfirmed} /> : null}
+        {editor.confirmClear ? <ConfirmClear editor={editor} onCleared={onEditorClosed} /> : null}
       </div>
       {(status && status.kind !== 'removed') || showUndo ? (
         <div
@@ -261,12 +267,12 @@ function NoteEditor({
   }, [note.id])
   const canCommit = adding ? editor.draftText.trim() !== '' : editor.hasUnadded
   const close = (): void => {
-    if (editor.hasUnadded) {
-      editor.setConfirm({ reason: 'cancel' })
+    if (adding) {
+      editor.discardPending()
     } else {
-      editor.closeEditor()
-      onClosed()
+      editor.keepDraft()
     }
+    onClosed()
   }
   const { number } = note
   const closeLabel = adding
@@ -313,10 +319,6 @@ function NoteEditor({
             if (canCommit && editor.commit()) {
               onClosed()
             }
-          } else if (event.key === 'Escape') {
-            event.preventDefault()
-            event.stopPropagation()
-            close()
           }
         }}
         className="w-full resize-none bg-transparent text-sm text-media-paper-foreground outline-none placeholder:text-media-paper-muted"
@@ -347,17 +349,21 @@ function NoteEditor({
   )
 }
 
-function ConfirmPrompt({
+/** Asked by Clear alone: every other way out of a note keeps its words. */
+function ConfirmClear({
   editor,
-  onConfirmed
+  onCleared
 }: {
   editor: NativeChatNotesEditor
-  onConfirmed: (reason: NativeChatNotesConfirm['reason']) => void
+  onCleared: () => void
 }): React.JSX.Element {
   const t = useTranslate()
   const keep = useRef<HTMLButtonElement>(null)
   useEffect(() => keep.current?.focus(), [])
-  const reason = editor.confirm!.reason
+  const clear = (draft: 'keep' | 'drop'): void => {
+    editor.clear(draft)
+    onCleared()
+  }
   const number = editor.pending?.number ?? editor.editing?.number ?? 0
   const message = editor.pending
     ? t('components.native-chat.notes.notAdded', 'Note {{number}} isn’t added yet.', { number })
@@ -369,13 +375,6 @@ function ConfirmPrompt({
       role="alertdialog"
       aria-label={message}
       className="my-1.5 rounded-lg border border-status-warning-border bg-status-warning-background p-2 text-xs text-media-paper-foreground"
-      onKeyDown={(event) => {
-        if (event.key === 'Escape') {
-          event.preventDefault()
-          event.stopPropagation()
-          editor.setConfirm(null)
-        }
-      }}
     >
       {message}
       <div className="mt-1.5 flex flex-wrap gap-1.5">
@@ -384,28 +383,20 @@ function ConfirmPrompt({
           type="button"
           variant="media-note"
           size="xs"
-          onClick={() => editor.commit() && onConfirmed(reason)}
+          onClick={() => clear('keep')}
         >
           {editor.pending
             ? t('components.native-chat.notes.addNote', 'Add note')
             : t('components.native-chat.notes.save', 'Save')}
         </Button>
-        <Button
-          type="button"
-          variant="media-paper"
-          size="xs"
-          onClick={() => {
-            editor.closeEditor()
-            onConfirmed(reason)
-          }}
-        >
+        <Button type="button" variant="media-paper" size="xs" onClick={() => clear('drop')}>
           {t('components.native-chat.notes.discard', 'Discard')}
         </Button>
         <Button
           type="button"
           variant="media-paper"
           size="xs"
-          onClick={() => editor.setConfirm(null)}
+          onClick={() => editor.setConfirmClear(false)}
         >
           {t('components.native-chat.notes.keepEditing', 'Keep editing')}
         </Button>
