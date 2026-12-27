@@ -15,6 +15,7 @@ import {
   wslHostNewWorkRefusal
 } from './wsl-host-add-admission'
 import { abandonWslHostAdd, connectForWslHostAdd } from './wsl-host-first-connect'
+import { noteWslHostSetupFailed } from './wsl-host-setup-failures'
 import type { WslHostConnector, WslHostServiceDependencies } from './wsl-host-connector-contract'
 import { wslHostSshManagedRefusal } from './wsl-host-ssh-orcad-conflict'
 import type { WslOrcadConnection } from '../orcad/wsl-orcad-connection-types'
@@ -114,6 +115,7 @@ export async function registerWslHost(
       }
     })
   } catch (error) {
+    noteWslHostSetupFailed(distro.name)
     await abandonWslHostAdd(context.wsl(), distro.name)
     return { ok: false, kind: 'failed', message: errorMessage(error) }
   }

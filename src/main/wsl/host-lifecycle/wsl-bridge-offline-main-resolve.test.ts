@@ -1,3 +1,4 @@
+// @orca-isolated-worker -- vi.mock replaces the running-distro read.
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -8,6 +9,8 @@ import { initDataPath } from '../../persistence/loading-store/user-data-path'
 import { resetWslBridgeOfflineForTests, wslBridgeOffline } from './wsl-bridge-offline'
 import { resolveMainWslBridgeOffline } from './wsl-bridge-offline-main-resolve'
 import { noteWslBridgeOfflineAtLaunch, wslBridgeOfflineState } from './wsl-bridge-offline-rollout'
+import { loadWslHostSetupFailures, noteWslHostSetupStatus } from './wsl-host-setup-failures'
+import type * as DistroGate from '../discovery/wsl-background-distro-gate'
 import {
   noteWslMoveAutoMoveAtLaunch,
   resetWslMoveAutoMoveForTests
@@ -17,6 +20,15 @@ const DAY = 24 * 60 * 60_000
 const NOW = 400 * DAY
 const platform = Object.getOwnPropertyDescriptor(process, 'platform')!
 let userData: string
+let projects: string[] = []
+const running = vi.hoisted((): { distros: string[] } => ({ distros: [] }))
+vi.mock('../discovery/wsl-background-distro-gate', async (importOriginal) => ({
+  ...(await importOriginal<typeof DistroGate>()),
+  readSettledConfirmedRunningWslDistros: async () => ({
+    status: 'confirmed',
+    distros: running.distros
+  })
+}))
 
 beforeEach(() => {
   vi.useFakeTimers({ toFake: ['Date'], now: NOW })
@@ -43,13 +55,15 @@ const phone = (lastSeenAt: number) => ({
 })
 
 async function launch(): Promise<void> {
+  const hostSetupFailed = loadWslHostSetupFailures(userData, () => projects)
   noteWslMoveAutoMoveAtLaunch(100, true)
   noteWslBridgeOfflineAtLaunch({ percent: 100 })
   await resolveMainWslBridgeOffline(
     { getSettings: () => ({ experimentalWslHosts: true }) },
     {
       serveMode: false,
-      phoneHoldsMoves: () => phoneHoldsWslMoves(userData)
+      phoneHoldsMoves: () => phoneHoldsWslMoves(userData),
+      hostSetupFailed
     }
   )
 }
@@ -90,4 +104,48 @@ it.skipIf(noFileModes).each([
   writeFileSync(join(userData, 'wsl-move-phone-hold.json'), JSON.stringify({ unreadable: since }))
   await launch()
   expect(wslBridgeOffline()).toBe(offline)
+})
+
+const FAILED = { state: 'failed', reason: 'no Node', terminals: 'unverifiable' } as const
+const READY = { state: 'ready', census: null } as const
+const settle = () => new Promise((resolve) => setTimeout(resolve, 50))
+
+it('comes back online for the run and the next launch once a host fails to set up', async () => {
+  projects = ['\\\\wsl.localhost\\Ubuntu\\home\\u\\repo']
+  running.distros = ['Ubuntu']
+  await launch()
+  expect(wslBridgeOfflineState()).toBe('on')
+  noteWslHostSetupStatus('Ubuntu', FAILED, async () => true)
+  await vi.waitFor(() => expect(wslBridgeOfflineState()).toBe('setup_hold'))
+  await settle()
+
+  await launch()
+  expect(wslBridgeOfflineState()).toBe('setup_hold')
+  noteWslHostSetupStatus('ubuntu', READY, async () => true)
+  await settle()
+  expect(wslBridgeOffline()).toBe(false)
+
+  await launch()
+  expect(wslBridgeOfflineState()).toBe('on')
+})
+
+it.each([
+  ['a stopped distro', [], async () => true, ['\\\\wsl$\\Ubuntu\\home\\u\\repo']],
+  ['a removed host', ['Ubuntu'], async () => false, ['\\\\wsl$\\Ubuntu\\home\\u\\repo']],
+  ['a distro without bridge projects', ['Ubuntu'], async () => true, []]
+])('stays offline after the failure of %s', async (_name, distros, isWanted, roots) => {
+  projects = roots
+  running.distros = distros
+  await launch()
+  noteWslHostSetupStatus('Ubuntu', FAILED, isWanted)
+  await settle()
+  expect(wslBridgeOfflineState()).toBe('on')
+  await launch()
+  expect(wslBridgeOfflineState()).toBe('on')
+})
+
+it('stays online while the saved failures cannot be read', async () => {
+  writeFileSync(join(userData, 'wsl-host-setup-failures.json'), 'damaged')
+  await launch()
+  expect(wslBridgeOfflineState()).toBe('setup_hold')
 })

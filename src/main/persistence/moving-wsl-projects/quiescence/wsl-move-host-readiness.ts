@@ -7,6 +7,12 @@ import {
   readSettledConfirmedRunningWslDistros,
   type WslRunningDistrosRead
 } from '../../../wsl/discovery/wsl-background-distro-gate'
+import {
+  WslDistroNotRunningError,
+  WslDistroUnverifiableConnectError,
+  WslOrcadConnectionSupersededError
+} from '../../../wsl/orcad/wsl-orcad-connection-errors'
+import { errorMessage } from '../../../../shared/errors/error-message'
 import { wslMoveJournalKey } from '../../../../shared/wsl-move/wsl-move-cutover'
 import type { WslHostAddResult } from '../../../../shared/remote-runtime/wsl-hosts/wsl-host-types'
 import type { WslMoveHostReadiness } from '../orchestration/wsl-move-orchestrator-ports'
@@ -66,11 +72,29 @@ export async function prepareWslMoveHost(
       // The list may have gone stale since: a stopped distro must fail the step, not boot.
       // An automatic step, not the user's: it respects a held lasting launch refusal.
       await deps.connect(distro, { noBoot: true, background: true })
-    } else if (connectOnly || !stillWanted() || !(await deps.add(distro)).ok) {
-      return 'failed'
+    } else {
+      if (connectOnly || !stillWanted()) {
+        return 'failed'
+      }
+      const added = await deps.add(distro)
+      if (!added.ok) {
+        // The other refusals stand until the user changes something.
+        const mayPass = added.kind === 'failed' || added.kind === 'deferred'
+        return mayPass && stillWanted() ? { setupFailed: added.message } : 'failed'
+      }
     }
-  } catch {
-    return 'failed'
+  } catch (error) {
+    if (error instanceof WslDistroNotRunningError) {
+      return 'not-running'
+    }
+    if (error instanceof WslDistroUnverifiableConnectError) {
+      return 'unverifiable'
+    }
+    const ended =
+      error instanceof WslOrcadConnectionSupersededError ||
+      !stillWanted() ||
+      (await deps.keptDisconnected(distro))
+    return ended ? 'failed' : { setupFailed: errorMessage(error) }
   }
   return deps.isHostReady(distro) ? 'ready' : 'failed'
 }

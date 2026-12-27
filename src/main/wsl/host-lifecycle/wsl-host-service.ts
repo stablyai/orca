@@ -34,6 +34,7 @@ import { WslHostVisibleWork } from './wsl-host-visible-work'
 import { withWslHostIds } from './wsl-host-records'
 import { wslHolderKeepPolicy } from './wsl-orphan-holder-release'
 import { removeWslHostServer } from './wsl-host-removal'
+import { noteWslHostAddResult, noteWslHostSetupStatus } from './wsl-host-setup-failures'
 import type { WslOrcadConnectionStatus } from '../orcad/wsl-orcad-connection-status'
 
 export class WslHostService {
@@ -89,6 +90,7 @@ export class WslHostService {
     connection: WslOrcadConnection | null,
     status: WslOrcadConnectionStatus
   ): Promise<void> {
+    noteWslHostSetupStatus(distro, status, () => this.isWanted(distro))
     const key = wslDistroHolderKey(distro)
     const change = {}
     this.connectionChanges.set(key, change)
@@ -130,8 +132,8 @@ export class WslHostService {
     return withWslHostIds(await this.wsl.listDistros(), await this.records())
   }
 
-  add(args: WslHostAddRequest): Promise<WslHostAddResult> {
-    return this.adds.add(args)
+  async add(args: WslHostAddRequest): Promise<WslHostAddResult> {
+    return noteWslHostAddResult(args.distro, await this.adds.add(args))
   }
 
   /** `forget` drops the host without contacting its distro (CLI `environment forget`). */
@@ -290,6 +292,14 @@ export class WslHostService {
   /** Whether anything may still be started for this distro (spawn guard). */
   async isKnownDistro(distro: string): Promise<boolean> {
     return this.adds.isAdding(distro) || (await this.recordForDistro(distro)) !== null
+  }
+
+  private async isWanted(distro: string): Promise<boolean> {
+    if (this.adds.isAdding(distro)) {
+      return true
+    }
+    const record = await this.recordForDistro(distro)
+    return record !== null && !record.pendingStop && !this.removing.has(record.environmentId)
   }
 
   /** Hosts with open work across windows; this never connects anything by itself. */

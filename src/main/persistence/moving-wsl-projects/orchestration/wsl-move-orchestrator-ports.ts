@@ -29,7 +29,13 @@ export type WslMoveOrchestratorLoad =
 /** `droppingLostHold`: the answer may drop a `stateLost` hold, so only proven-local drives count. */
 export type WslMoveInUseCheck = { droppingLostHold?: boolean }
 
-export type WslMoveHostReadiness = 'ready' | 'not-running' | 'unverifiable' | 'failed'
+/** `setupFailed`: adding or connecting the host was tried and failed, with this error. */
+export type WslMoveHostReadiness =
+  | 'ready'
+  | 'not-running'
+  | 'unverifiable'
+  | 'failed'
+  | { setupFailed: string }
 
 /**
  * `away`: Orca's own move may start. Otherwise why not: recent input with the window shown,

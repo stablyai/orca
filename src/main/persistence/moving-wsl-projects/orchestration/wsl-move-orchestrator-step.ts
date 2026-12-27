@@ -44,7 +44,7 @@ import { classifyWslMoveOutcome } from './wsl-move-orchestrator-outcome'
 import { endsWithNothingToMove, settleUnfinishedWslMove } from './wsl-move-orchestrator-settle'
 import type { WslMoveNewHostOffer } from './wsl-move-orchestrator-queued-wakes'
 import { releaseOldMovesForNewHost, settledOnNewHost } from './wsl-move-orchestrator-new-host'
-import { hostNotReady, userPresent } from './wsl-move-orchestrator-away'
+import { hostNotReady, hostSetupRefusal, userPresent } from './wsl-move-orchestrator-away'
 import { withWslMoveStoredParkTold } from './wsl-move-orchestrator-notice'
 
 export type WslMoveOrchestratorStepContext = {
@@ -287,6 +287,12 @@ export async function runWslMoveOrchestratorStep(
     if (readiness !== 'ready' || changedUnder(record)) {
       // Back at the computer during the read, or no answer yet: either way, the re-check stays.
       const back = own ? userPresent(ports) : undefined
+      if (typeof readiness === 'object' && !changedUnder(record)) {
+        // Nothing else would wake a move whose host could not be set up.
+        const refused = hostSetupRefusal(readiness)
+        commit(apply(record, refused), refused)
+        return back
+      }
       return back ?? hostNotReady(readiness, own, awayRecheck)
     }
   }

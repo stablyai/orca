@@ -24,7 +24,12 @@ import {
   withWslMoveOwnWaitDropped
 } from './wsl-move-orchestrator-retake'
 import { classifyWslMoveOutcome } from './wsl-move-orchestrator-outcome'
-import { withWslMoveOrchestratorState, wslMoveIsWaiting } from './wsl-move-orchestrator-transitions'
+import {
+  withWslMoveOrchestratorState,
+  wslMoveBackoffHolds,
+  wslMoveIsWaiting
+} from './wsl-move-orchestrator-transitions'
+import { hostSetupRefusal } from './wsl-move-orchestrator-away'
 
 export type WslMoveSettleStep = Pick<
   WslMoveOrchestratorStepContext,
@@ -102,7 +107,7 @@ async function settleInDoubtMove(
   if (
     state.kind === 'distro-gone' ||
     state.kind === 'distro-replaced' ||
-    (state.kind === 'backoff' && ports.now() < state.nextAttemptAt)
+    (state.kind === 'backoff' && wslMoveBackoffHolds(state, trigger, ports.now()))
   ) {
     return null
   }
@@ -121,6 +126,10 @@ async function settleInDoubtMove(
           .prepareHost(distro, () => !changedUnder(record), nobodyActed, true)
           .catch((): WslMoveHostReadiness => 'unverifiable')
       : 'failed'
+    if (typeof readiness === 'object' && !changedUnder(record) && state.kind !== 'parked') {
+      const refused = hostSetupRefusal(readiness)
+      commit(apply(record, refused), refused)
+    }
     if (readiness !== 'ready' || changedUnder(record)) {
       return null
     }
