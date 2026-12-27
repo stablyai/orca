@@ -24,6 +24,7 @@ const SOURCE_LABELS = {
   github: 'github',
   slack: 'slack',
   linear: 'linear',
+  lark: 'lark',
   webhook: 'webhook',
   gmail: 'gmail',
   calendar: 'calendar'
@@ -101,7 +102,7 @@ function eventPhrase(
   if (event.source === 'webhook' || !where) {
     return what
   }
-  if (event.source === 'slack') {
+  if (event.source === 'slack' || event.source === 'lark') {
     return say('whatIn', { what, where })
   }
   return say(joined === 'facts' || DONE_ON.has(whatKey(event)) ? 'whatOn' : 'whatAt', {

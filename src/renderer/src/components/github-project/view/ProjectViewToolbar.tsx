@@ -28,7 +28,8 @@ export function ProjectViewToolbar({ tableState }: { tableState: ProjectViewTabl
     viewId,
     doFetch,
     setAppliedQueryByView,
-    sourceTarget
+    sourceTarget,
+    sourceScope
   } = tableState
   const selectedViewUrl = table
     ? `${table.project.url}/views/${table.selectedView.number ?? ''}`
@@ -55,6 +56,7 @@ export function ProjectViewToolbar({ tableState }: { tableState: ProjectViewTabl
   return (
     <div className="flex min-w-0 flex-none flex-wrap items-center gap-2 border-b border-border/50 bg-muted/30 px-3 py-2">
       <ProjectPicker
+        key={sourceScope}
         activeProject={
           activeProject
             ? {

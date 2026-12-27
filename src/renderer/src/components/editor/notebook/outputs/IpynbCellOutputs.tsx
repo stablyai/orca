@@ -106,9 +106,17 @@ function DisplayItem({ item }: { item: IpynbOutputItem }): React.JSX.Element | n
       <img
         src={uri}
         alt={item.mime}
+        width={item.width}
+        height={item.height}
+        // Why: base CSS overrides a lone height attribute; a cap, unlike a fixed height, leaves no blank bands in a narrow pane.
+        style={
+          item.height !== undefined && item.width === undefined
+            ? { maxHeight: `min(${item.height}px, 520px)` }
+            : undefined
+        }
         loading="lazy"
         decoding="async"
-        className="mx-3 max-h-[520px] max-w-full self-start object-contain"
+        className="mx-3 max-h-[520px] max-w-full self-start object-contain object-left"
       />
     ) : null
   }
