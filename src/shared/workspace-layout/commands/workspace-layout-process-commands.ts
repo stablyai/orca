@@ -1,6 +1,10 @@
 // Return terminal process effects separately from bindings/sleeping records; the runtime runs them after replying.
 
-import { isPaneSleepRecord } from '../../agent-session/lifecycle/agent-session-resume'
+import {
+  isPaneSleepRecord,
+  type SleepingAgentSessionRecord
+} from '../../agent-session/lifecycle/agent-session-resume'
+import { recordLaunchConfigForStatus } from '../../agent-session/lifecycle/resume/agent-resume-record-from-status'
 import { omitStoredFields } from '../persistence/stored-record-fields'
 import {
   applied,
@@ -89,8 +93,31 @@ export function restartPane(
   )
 }
 
+/** A window's live copy, sent once the launch ended, of the very report a stopped pane's sleep saved with its settings. */
+function repeatsSleptReport(
+  leaf: LayoutLeaf | undefined,
+  sent: SleepingAgentSessionRecord,
+  isBindingLive: LayoutContext['isBindingLive']
+): boolean {
+  const slept = leaf?.sleeping
+  return (
+    slept?.restoreOnTabOpenOnly === true &&
+    sent.origin === 'live' &&
+    !sent.launchConfig &&
+    sent.updatedAt === slept.updatedAt &&
+    recordLaunchConfigForStatus(slept, { ...sent, agentType: sent.agent }) !== undefined &&
+    // Only a client's command carries this check; main's own writes always stand.
+    isBindingLive !== undefined &&
+    !(leaf?.ptyId && isBindingLive(sent.paneKey, leaf.ptyId))
+  )
+}
+
 /** Stops the terminals (unless `recordOnly`) and records how to resume each agent; panes and bindings stay. */
-export function sleep(model: WorkspaceLayoutModel, command: CommandOf<'sleep'>): Applied {
+export function sleep(
+  model: WorkspaceLayoutModel,
+  command: CommandOf<'sleep'>,
+  { isBindingLive }: Pick<LayoutContext, 'isBindingLive'>
+): Applied {
   const workspace = model.workspaces[command.workspace]!
   const panes = workspacePanes(workspace)
   const keys = command.paneKeys && new Set(command.paneKeys)
@@ -107,7 +134,7 @@ export function sleep(model: WorkspaceLayoutModel, command: CommandOf<'sleep'>):
   let leaves: Record<string, LayoutLeaf> | undefined
   for (const { paneKey, leafId } of targets) {
     const record = records.get(paneKey)
-    if (record) {
+    if (record && !repeatsSleptReport(workspace.leaves?.[leafId], record, isBindingLive)) {
       leaves ??= { ...workspace.leaves }
       const kept = omitStoredFields(leaves[leafId] ?? {}, ['sleeping', 'resume'])
       const stored = omitStoredFields(record, ['paneKey', 'tabId', 'worktreeId'])

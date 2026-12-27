@@ -2,7 +2,6 @@ import type { LayoutApplyReply } from '#shared/workspace-layout/workspace-layout
 import { parsePaneKey } from '#shared/workspace-layout/stable-pane-id'
 import { paneKeyOf } from '#shared/workspace-layout/workspace-layout-model'
 import { recordingLayoutClose } from '../session-tabs/reopen/closed-tab-reopen'
-import { admittedClientResumeRecord } from '../terminal/stop/hook-status-resume-records'
 import { rekeyMovedPaneOwners } from '../terminal/identity/moved-pane-owner-rekey'
 import { awaitedChatTabCommand } from '../terminal/launch/awaited-agent-tab-placement'
 import { LayoutCommandRuns } from '../terminal/layout/layout-command-runs'
@@ -83,7 +82,7 @@ export class LayoutCommandWrites {
     run: RuntimeLayoutApplyRun | undefined
   ): Promise<LayoutApplyReply> {
     const { host, orchestration, sessions, restarts } = this.deps
-    const command = this.keepingSavedSettings(this.keepingOfflineBinding(requested))
+    const command = this.keepingOfflineBinding(requested)
     return applyWindowLayoutCommand(
       host.requireStore(),
       (worktreeId, tabId) =>
@@ -97,27 +96,6 @@ export class LayoutCommandWrites {
       },
       { ...this.runs.runFor(command), ...run }
     )
-  }
-
-  /** Runs in the resume-record order, so it compares with the record the write would replace. */
-  private keepingSavedSettings(command: WindowLayoutCommand): WindowLayoutCommand {
-    if (command.type !== 'sleep' || !('tabId' in command)) {
-      return command
-    }
-    const { host, sessions } = this.deps
-    const saved = sessions
-      .sessionHostIdsOfTab(command.workspace, command.tabId)
-      .map((id) => host.requireStore().getWorkspaceSession(id).sleepingAgentSessionsByPaneKey)
-    return {
-      ...command,
-      records: command.records.flatMap((sent) => {
-        const copies = saved.flatMap((records) => records?.[sent.paneKey] ?? [])
-        return (
-          admittedClientResumeRecord(copies.find((copy) => copy.launchConfig) ?? copies[0], sent) ??
-          []
-        )
-      })
-    }
   }
 
   /** A Restart drops the pane's binding before its start, which an offline project always refuses. */

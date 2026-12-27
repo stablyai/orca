@@ -1,5 +1,8 @@
 import { expect, it } from 'vitest'
-import { setupTerminals } from '../layout/orca-runtime-layout-owner-start-fixture'
+import { agentHookRuntimeDeps } from '../../../agent-hooks/runtime/agent-hook-runtime-deps'
+import { AgentHookServer } from '../../../agent-hooks/server/agent-hook-server'
+import { setupTerminals, WORKTREE_ID } from '../layout/orca-runtime-layout-owner-start-fixture'
+import { recordFreshLaunch } from '../launch/launch-evidence'
 
 const FIRST = 'repo-1::/workspace-a'
 const SECOND = 'repo-1::/workspace-b'
@@ -58,4 +61,88 @@ it('verifies a slept workspace although terminals of another one exit during eac
   ])
 
   expect(slept).toMatchObject([{ postStopVerified: true }, { postStopVerified: true }])
+})
+
+it("keeps a slept agent's settings through a window's late copy of the report it slept with", async () => {
+  const server = new AgentHookServer()
+  const { runtime, store, terminals } = await setupTerminals(
+    1,
+    agentHookRuntimeDeps(server, { read: () => ({ kind: 'unobserved' }) }, () => ({}))
+  )
+  const ptyId = terminals[0]!.ptyId!
+  const tabId = terminals[0]!.tabId!
+  const paneKey = terminals[0]!.paneKey!
+  const providerSession = { key: 'session_id' as const, id: 'session-a' }
+  const config = { agentArgs: '--model opus', agentEnv: {} }
+  server.setTerminalPaneLifecycle({
+    ownsProcess: () => true,
+    isStopping: () => false,
+    isReversibleStop: () => true,
+    isPlaced: () => true
+  })
+  server.recordLaunchResumeIdentity({
+    paneKey,
+    worktreeId: WORKTREE_ID,
+    agentType: 'claude',
+    providerSession,
+    launchedAt: 1_000
+  })
+  recordFreshLaunch(runtime.parts.records.ptysById.get(ptyId)!, {
+    agent: 'claude',
+    token: 'launch-a',
+    config
+  })
+  let running = true
+  runtime.setPtyController({
+    write: () => true,
+    kill: () => true,
+    getForegroundProcess: async () => null,
+    listProcesses: async () =>
+      running ? [{ id: ptyId, worktreeId: WORKTREE_ID, cwd: '', title: '' }] : [],
+    stopAndWait: async () => {
+      running = false
+      server.settleTerminalPaneSleep(paneKey, ptyId)
+      await runtime.parts.exits.onPtyExit(ptyId, 0)
+      return true
+    }
+  })
+  await runtime.parts.stops.sleepTerminalsForWorktree(`id:${WORKTREE_ID}`)
+  const saved = () => store.getWorkspaceSession().sleepingAgentSessionsByPaneKey?.[paneKey]
+  const slept = saved()!
+  expect(slept).toMatchObject({ origin: 'worktree-sleep', launchConfig: config })
+
+  const copyOf = (updatedAt: number) =>
+    runtime.parts.layout.splitWorkspaces.applyClient(
+      {
+        type: 'sleep',
+        workspace: WORKTREE_ID,
+        tabId,
+        paneKeys: [paneKey],
+        records: [
+          {
+            paneKey,
+            tabId,
+            worktreeId: WORKTREE_ID,
+            agent: 'claude',
+            providerSession,
+            prompt: '',
+            state: 'done',
+            capturedAt: updatedAt,
+            updatedAt,
+            origin: 'live'
+          }
+        ],
+        recordOnly: true
+      },
+      undefined,
+      undefined
+    )
+  const sleptRow = server.getStatusSnapshotForPane(paneKey)[0]!
+  await copyOf(sleptRow.receivedAt)
+  expect(saved()).toEqual(slept)
+
+  // A newer report without settings is an agent restarted by hand: the old ones must not return.
+  await copyOf(sleptRow.receivedAt + 1)
+  expect(saved()).toMatchObject({ origin: 'live' })
+  expect(saved()).not.toHaveProperty('launchConfig')
 })
