@@ -120,7 +120,8 @@ export const lineEndingsNotSet = defineFixture({
         migrationId: 'm',
         distro: 'Ubuntu',
         worktrees: [worktrees[1]],
-        lineEndingsNotSet: true
+        lineEndingsNotSet: true,
+        lineEndingsNotSetIn: ['C:\\Users\\dev\\acme-web']
       }}
       runsWindowsGit
       onDismiss={() => {}}

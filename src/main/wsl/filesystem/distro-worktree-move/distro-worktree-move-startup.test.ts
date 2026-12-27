@@ -372,6 +372,39 @@ it.each([
   expect(journal()?.lineEndings).toBe(notSet && 'failed')
 })
 
+it('sets the line endings of the other repos when one fails, and names that one', async () => {
+  profile.saved = {
+    ...before(),
+    projects: [{ ...project, sourceRepoIds: ['r', 'r2'] }],
+    repos: [repo('r', 'C:\\app'), repo('r2', 'C:\\lib')]
+  }
+  const written: string[] = []
+  const git = async (args: string[], cwd: string) => {
+    if (cwd === 'C:\\app') {
+      throw new Error('timed out')
+    }
+    if (args.includes('--get') && args.includes('--local')) {
+      throw Object.assign(new Error('unset'), { code: 1 })
+    }
+    if (!args.includes('--get')) {
+      written.push(cwd)
+    }
+    return 'true\n'
+  }
+  writeDistroWorktreeMove(userDataPath, { ...move, lineEndings: 'asked' })
+  await finishDistroWorktreeMoves({
+    userDataPath,
+    profileUserDataPath: userDataPath,
+    profileId: 'p1',
+    git,
+    stores: []
+  })
+  expect(written).toEqual(['C:\\lib'])
+  expect(
+    listDistroWorktreeMoveNotices(userDataPath, { profileId: 'p1', projectId: 'p' })
+  ).toMatchObject([{ lineEndingsNotSet: true, lineEndingsNotSetIn: ['C:\\app'] }])
+})
+
 it('tells what a finished move left behind until it is dismissed, also after the next store', async () => {
   const owner = { profileId: 'p1', projectId: 'p' }
   writeDistroWorktreeMove(userDataPath, move)

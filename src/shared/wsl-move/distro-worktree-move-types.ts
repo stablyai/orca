@@ -124,6 +124,8 @@ export type FinishedDistroWorktreeMoveNotice = {
   }[]
   /** The user asked for `core.autocrlf` in the repos, and it couldn't be written. */
   lineEndingsNotSet?: boolean
+  /** Those repos' folders, when known. */
+  lineEndingsNotSetIn?: string[]
 }
 
 /** What the user confirmed, as the check reported it. */

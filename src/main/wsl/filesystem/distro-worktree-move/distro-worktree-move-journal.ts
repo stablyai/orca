@@ -56,6 +56,8 @@ export type DistroWorktreeMove = {
   followed?: MovedFolder[]
   /** Whether WSL Git is still to get the line endings of Git for Windows, or couldn't be given them. */
   lineEndings?: 'asked' | 'failed'
+  /** With 'failed': the repos without them, when known. */
+  lineEndingsNotSetIn?: string[]
   phase: (typeof PHASES)[number]
   /** Old → new ids, from the re-key of the profile; empty before it. */
   worktreeIds: [string, string][]
@@ -135,6 +137,9 @@ function parseMove(value: unknown): DistroWorktreeMove {
     ...(value.followed === undefined ? {} : { followed: value.followed.map(parseFollowed) }),
     ...(value.lineEndings === 'asked' || value.lineEndings === 'failed'
       ? { lineEndings: value.lineEndings }
+      : {}),
+    ...(isTextList(value.lineEndingsNotSetIn)
+      ? { lineEndingsNotSetIn: value.lineEndingsNotSetIn }
       : {}),
     phase,
     worktreeIds: value.worktreeIds,
