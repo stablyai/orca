@@ -429,14 +429,21 @@ describe('persistent profile state write worker', () => {
     const client = clientFor(f.initialization)
     try {
       await client.ready
-      // Keep the file read-only across two failed saves after POSIX open hardening.
+      // Re-apply 0o444 after the initial normal open ran POSIX hardenSqliteDatabaseFiles.
       chmodSync(f.path, 0o444)
       await expect(
         client.writeSerializedDomains([{ domain: 'settings', payload: '{"theme":"light"}' }])
       ).rejects.toMatchObject({ code: 'profile-state-write-failed' })
+      // Writing the value already on disk succeeds while held; revision stays 1.
+      expect(
+        await client.writeSerializedDomains([{ domain: 'settings', payload: '{"theme":"dark"}' }])
+      ).toBe(1)
+      // Re-apply 0o444 because that normal open ran POSIX hardenSqliteDatabaseFiles (chmod 0o600).
+      chmodSync(f.path, 0o444)
       await expect(
         client.writeSerializedDomains([{ domain: 'settings', payload: '{"theme":"light"}' }])
       ).rejects.toMatchObject({ code: 'profile-state-write-failed' })
+      expect(await client.assertCurrentRevision()).toBe(1)
       const readOnlyCheck = openProfileStateDatabaseReadOnly(f.path, f.profileId)
       try {
         expect(readProfileStateSnapshot(readOnlyCheck.db).revision).toBe(1)
