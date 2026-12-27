@@ -18,7 +18,6 @@ import {
   UsageListTimeContext
 } from '../usage/UsageLimitLines'
 import { UsageProviderRefreshContext } from '../usage/UsageRefreshButton'
-import { validResetAt } from '../usage/usage-reset-caption'
 import { useResetCountdownClock, useResetExpiryClock } from '../usage/useResetCountdownClock'
 import type { UsagePercentageDisplay } from '#shared/agent-usage/display/usage-percentage-display'
 import { AccountSwitchRowItem } from './AccountSwitchRowItem'
@@ -57,14 +56,12 @@ export function AccountUsageList({
 }): React.JSX.Element {
   // Exact, apart from the countdowns: a limit drops to 0% the moment it resets.
   const resetNow = useResetExpiryClock(readings.flatMap((p) => (p ? usageResetTimes(p) : [])))
-  const resets = readings.flatMap((p) => (p ? shownResets(usageAfterReset(p, resetNow)) : []))
   const countdownNow = useResetCountdownClock(
-    resets
+    readings
+      .flatMap((p) => (p ? shownResets(usageAfterReset(p, resetNow)) : []))
       // Why: dozens of countdowns share ticks on a 10 s grid instead of redrawing the list for each one.
       .map((resetsAt) => resetsAt && Math.ceil(resetsAt / 10_000) * 10_000)
   )
-  const now = Math.max(countdownNow, resetNow)
-  const hasTime = resets.some((resetsAt) => (validResetAt(resetsAt) ?? 0) > now)
   const grouped = readings.some((p) => p?.buckets?.some(isGroupedUsagePool))
   const listRef = useRef<HTMLDivElement>(null)
   useEffect(() => {
@@ -83,7 +80,7 @@ export function AccountUsageList({
     <UsageListContext value={display}>
       <UsageListGroupedContext value={grouped}>
         <UsageListExpiryContext value={resetNow}>
-          <UsageListTimeContext value={now}>
+          <UsageListTimeContext value={Math.max(countdownNow, resetNow)}>
             <div
               ref={listRef}
               className="@container relative max-h-[min(380px,50vh)] min-h-0 scroll-py-[26px] overflow-y-auto scrollbar-sleek"
@@ -91,8 +88,6 @@ export function AccountUsageList({
               <div
                 className={cn(
                   'grid gap-x-2 pb-1 *:col-span-full @max-[240px]:gap-x-1',
-                  // Dashes alone would leave the bars at the list's edge.
-                  !hasTime && '**:data-usage-time:min-w-[41px]',
                   grouped ? GROUPED_LIST_COLUMNS : LIST_COLUMNS
                 )}
               >

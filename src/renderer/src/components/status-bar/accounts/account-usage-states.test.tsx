@@ -525,6 +525,7 @@ it('marks a limit without a time with a dash and promises a start only where use
       ['–', '0% used']
     ])
   }
+  expect(lines({ provider: 'zcode', session: noTime(0, 300) })).toEqual([['–', '0% used']])
   expect(lines({ provider: 'claude', session: noTime(Number.NaN, 300) })[0][0]).toBe('')
 })
 

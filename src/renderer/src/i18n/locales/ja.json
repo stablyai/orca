@@ -36186,7 +36186,7 @@
     "usage": {
       "blockedUntilReset": "{{window}} の上限が {{duration}} 後にリセットされるまでブロック中",
       "blockedUntilResetUnknown": "{{window}} の上限がリセットされるまでブロック中",
-      "startsWithUse": "使い始めると開始",
+      "startsWithUse": "初回利用時に計測開始",
       "cursorModelsPool": "Cursor モデル"
     }
   },

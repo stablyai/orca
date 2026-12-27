@@ -43,9 +43,11 @@ export const UsageListTimeContext = createContext(0)
 
 /** Whether a limit without a reset time is known to begin its countdown with the first use. */
 function startsWithUse({ provider }: ProviderRateLimits, window: RateLimitWindow): boolean {
-  // Why not every weekly or monthly limit: those can reset on a fixed day, used or not.
+  // Why only these: other limits can reset on a schedule of their own, used or not.
   const countsFromUse =
-    window.windowMinutes === 300 || (provider === 'antigravity' && window.windowMinutes > 0)
+    provider === 'antigravity'
+      ? window.windowMinutes > 0
+      : (provider === 'claude' || provider === 'codex') && window.windowMinutes === 300
   return countsFromUse && window.usedPercent === 0 && validResetAt(window.resetsAt) === null
 }
 
@@ -263,10 +265,11 @@ const UsageLimitLine = React.memo(function UsageLimitLine({
           </span>
         )}
         <span
-          data-usage-time
           className={cn(
             'text-right whitespace-nowrap tabular-nums',
-            inColumns && '-ml-0.5 min-w-[41px] @max-[320px]:ml-0.5'
+            // One width for a dash and a short time, so the bars stay put when a limit resets.
+            !summary && 'min-w-[41px]',
+            inColumns && '-ml-0.5 @max-[320px]:ml-0.5'
           )}
         >
           {time ?? (Number.isFinite(usedPercent) ? <span aria-hidden>–</span> : null)}
