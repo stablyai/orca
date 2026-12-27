@@ -7,6 +7,8 @@ import type { DaemonClient } from '../../transport/client/daemon-client'
 /** Tells the daemon which sessions to hold back: paused for backpressure, thinned while hidden. */
 export class DaemonPtyProducers {
   private readonly paused = new Set<string>()
+  /** Held for a daemon restart, whatever flow control asks for meanwhile. */
+  private readonly held = new Set<string>()
   private readonly backgrounded = new Set<string>()
   private readonly resumesOwedOnReconnect = new Set<string>()
 
@@ -37,7 +39,9 @@ export class DaemonPtyProducers {
       return
     }
     this.paused.delete(id)
-    this.client.notify('resumePty', { sessionId: id })
+    if (!this.held.has(id)) {
+      this.client.notify('resumePty', { sessionId: id })
+    }
   }
 
   // Backgrounding is a delivery hint for daemon keep-tail thinning.
@@ -60,23 +64,37 @@ export class DaemonPtyProducers {
     this.client.notify('setSessionBackground', { sessionId: id, background: safeBackground })
   }
 
-  /** Holds these sessions back; the returned call lets go of those this one newly held. */
-  holdAll(ids: Iterable<string>): () => void {
-    const held = [...ids].filter((id) => !this.paused.has(id))
-    held.forEach((id) => this.pause(id))
-    return () => held.forEach((id) => this.resume(id))
+  /** Holds these sessions back until the returned call, even if flow control resumes them sooner. */
+  hold(ids: Iterable<string>): () => void {
+    if (!this.supportsFlowControl) {
+      return () => {}
+    }
+    const holding = [...ids]
+    for (const id of holding) {
+      this.held.add(id)
+      this.client.notify('pausePty', { sessionId: id })
+    }
+    return () => {
+      for (const id of holding) {
+        this.held.delete(id)
+        if (!this.paused.has(id)) {
+          this.client.notify('resumePty', { sessionId: id })
+        }
+      }
+    }
   }
 
   /** A lost connection drops the daemon's pauses; each one's resume is sent after reconnecting. */
   owePausedResumes(): void {
-    for (const id of this.paused) {
+    for (const id of [...this.paused, ...this.held]) {
       this.resumesOwedOnReconnect.add(id)
     }
     this.paused.clear()
+    this.held.clear()
   }
 
   resumeAllPaused(): void {
-    for (const id of this.paused) {
+    for (const id of new Set([...this.paused, ...this.held])) {
       this.client.notify('resumePty', { sessionId: id })
     }
   }
@@ -100,12 +118,14 @@ export class DaemonPtyProducers {
 
   forget(id: string): void {
     this.paused.delete(id)
+    this.held.delete(id)
     this.resumesOwedOnReconnect.delete(id)
     this.backgrounded.delete(id)
   }
 
   clearPauses(): void {
     this.paused.clear()
+    this.held.clear()
     this.resumesOwedOnReconnect.clear()
   }
 }

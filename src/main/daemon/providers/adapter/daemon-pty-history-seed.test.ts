@@ -12,7 +12,9 @@ import { DaemonPtyAdapter } from './daemon-pty-adapter'
 function controllableSubprocess(): {
   handle: SubprocessHandle
   emit: (data: string) => void
+  isPaused: () => boolean
 } {
+  let paused = false
   let onDataCb: ((data: string) => void) | null = null
   let onExitCb: ((code: number) => void) | null = null
   const exit = (): void => onExitCb?.(0)
@@ -20,11 +22,14 @@ function controllableSubprocess(): {
     emit(data: string) {
       onDataCb?.(data)
     },
+    isPaused: () => paused,
     handle: {
       pid: 45109,
       getForegroundProcess: () => null,
       write() {},
       resize() {},
+      pause: () => (paused = true),
+      resume: () => (paused = false),
       kill: exit,
       terminateOwnedTree: () => 'unavailable' as const,
       forceKill: exit,
@@ -198,7 +203,12 @@ describe.skipIf(process.platform === 'win32')('historySeed in-memory transfer', 
     await adapter.spawn({ sessionId: 'pane', isNewSession: true, cols: 80, rows: 24 })
     spawned[0].emit('NEWEST-ROW\r\n')
 
+    adapter.pauseProducer('pane')
     await adapter.holdAndSaveForRestart()
+    // The window catching up must not let out output that the save lacks.
+    adapter.resumeProducer('pane')
+    await adapter.listProcesses()
+    expect(spawned[0].isPaused()).toBe(true)
     await server.shutdown()
     adapter.retireForRestart()
     server = await startServer()

@@ -13,7 +13,7 @@ import {
 } from '../startup/terminal-launch-result-policy'
 import { ackPaintedColdRestore } from './painted-cold-restore-ack'
 import { readColdRestoreDestinationRows } from './reattach-grid-fit'
-import { dropRepeatedScrollback } from './repeated-scrollback'
+import { dropRepeatedScrollback, readHistoryRows } from './repeated-scrollback'
 import type { ReattachPayloadContext } from './reattach-payload-context'
 import type { ReattachPayloadSession } from './reattach-payload-session'
 
@@ -31,11 +31,22 @@ export async function paintColdRestore(
   if (!ctx.isCurrentReattachPayload()) {
     return false
   }
-  const restoredFrom = session.pane.terminal.registerMarker(0)
   const coldRestoreDimensions = resolvePositiveTerminalDimensions(
     coldRestore.cols,
     coldRestore.rows
   )
+  // A pane that outlived its terminal kept its scrollback; a new one has none to compare.
+  const historyRows =
+    session.pane.terminal.buffer.normal.baseY > 0
+      ? await readHistoryRows(coldRestore.scrollback, {
+          cols: coldRestoreDimensions?.cols ?? session.pane.terminal.cols,
+          rows: coldRestoreDimensions?.rows ?? session.pane.terminal.rows,
+          scrollback: session.pane.terminal.options.scrollback
+        })
+      : []
+  if (!ctx.isCurrentReattachPayload()) {
+    return false
+  }
   if (
     coldRestoreDimensions &&
     (session.pane.terminal.cols !== coldRestoreDimensions.cols ||
@@ -49,6 +60,7 @@ export async function paintColdRestore(
       session.suppressStructuralReplayPtyResize = false
     }
   }
+  dropRepeatedScrollback(session.pane.terminal, historyRows)
   // Guard raw replay queries from auto-replying into the fresh shell (replay-guard.ts).
   session.writeReplayData(`${RESET_GRAPHIC_RENDITION}${coldRestore.scrollback}`)
   const preparedResume = applyColdRestoreResume(session, ctx, result)
@@ -65,14 +77,6 @@ export async function paintColdRestore(
   if (preparedResume && !ctx.coldRestoreStartup) {
     session.schedulePendingStartupCommandDelivery()
   }
-  // A pane that outlived its terminal kept its own scrollback, which the history now repeats.
-  await waitForTerminalReplayWritesParsed(session.pane.terminal)
-  const olderRows = restoredFrom.line
-  restoredFrom.dispose()
-  if (!ctx.isCurrentReattachPayload()) {
-    return false
-  }
-  dropRepeatedScrollback(session.pane.terminal, olderRows)
   return true
 }
 

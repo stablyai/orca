@@ -35,7 +35,7 @@ type TeardownParts = {
   >
   checkpoints: Pick<DaemonPtyCheckpointPersistence, 'probedShellCwds'>
   coldRestores: Pick<DaemonPtyColdRestores, 'clearPayloads'>
-  producers: Pick<DaemonPtyProducers, 'clearPauses' | 'holdAll' | 'resumeAllPaused'>
+  producers: Pick<DaemonPtyProducers, 'clearPauses' | 'hold' | 'resumeAllPaused'>
   recovery: Pick<DaemonPtyDaemonRecovery, 'reset'>
   respawn: Pick<DaemonPtyDaemonRespawn, 'releasePendingRespawnAdoptionLease'>
   replacement: Pick<DaemonPtyIdleReplacement, 'stopWatching'>
@@ -84,7 +84,7 @@ export class DaemonPtyTeardown {
   /** Saves every screen before its daemon is stopped; the returned call undoes the hold if it was not. */
   async holdAndSaveForRestart(): Promise<() => void> {
     // Output shown after the save would be missing from the restored screen.
-    const release = this.parts.producers.holdAll(this.parts.sessions.active)
+    const release = this.parts.producers.hold(this.parts.sessions.active)
     await this.parts.scheduler
       .runExclusiveCheckpoint(() => this.parts.scheduler.checkpointAllSessions(), {
         callerDeadlineMs: Date.now() + RESTART_CHECKPOINT_BUDGET_MS
