@@ -102,6 +102,8 @@ export type PtySpawnOptions = {
   expectedIncarnationId?: PtyIncarnationId
   /** True when runtime state makes the expected incarnation a hard attach fence. */
   expectedIncarnationIsAuthoritative?: boolean
+  /** Main counts this session's output like the provider, so even a late snapshot can be cut from the live stream. */
+  mayRestoreLate?: boolean
   /** Windows-only per-tab shell selection without changing the persistent default. */
   shellOverride?: string
   /** Optional Unix interactive profile args; ignored for command and agent launches. */

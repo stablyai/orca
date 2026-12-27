@@ -8,6 +8,8 @@ export class CheckpointAdmission {
   private readonly denied = new Set<string>()
   private globalWarningActive = false
   private readonly waiting = new Map<string, (admitted: boolean) => void>()
+  /** Sessions being closed, counted because closes can overlap. */
+  private readonly closing = new Map<string, number>()
   // Set when a wait ran out; later callers skip the wait until the next slot opens.
   private waitRanOut = false
 
@@ -34,9 +36,9 @@ export class CheckpointAdmission {
 
   /** Waits its turn when every slot is busy; false once the time is up or the wait is stopped. */
   async admitWithin(sessionId: string, waitMs: number): Promise<boolean> {
-    // A claimed spawn can reach a session whose own restore already waits; the second is answered at once.
+    // Its own unfinished save would refuse it when its turn came, and a second wait would drop the first.
     const alreadyHeld = this.admitted.has(sessionId) || this.waiting.has(sessionId)
-    if (!this.isFull || this.waitRanOut || alreadyHeld) {
+    if (!this.isFull || this.waitRanOut || alreadyHeld || this.closing.has(sessionId)) {
       return this.tryAdmit(sessionId)
     }
     const { promise, resolve } = Promise.withResolvers<boolean>()
@@ -52,6 +54,22 @@ export class CheckpointAdmission {
       resolve(admitted)
     })
     return await promise
+  }
+
+  /** Runs a close: ends its session's wait and lets no new one start until the close is done. */
+  async closeWithoutWaiting<T>(sessionId: string, close: () => Promise<T>): Promise<T> {
+    this.closing.set(sessionId, (this.closing.get(sessionId) ?? 0) + 1)
+    this.stopWaiting(sessionId)
+    try {
+      return await close()
+    } finally {
+      const others = this.closing.get(sessionId)! - 1
+      if (others > 0) {
+        this.closing.set(sessionId, others)
+      } else {
+        this.closing.delete(sessionId)
+      }
+    }
   }
 
   stopWaiting(sessionId: string): void {

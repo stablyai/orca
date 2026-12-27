@@ -146,6 +146,11 @@ export class HeadlessScreensPart implements HeadlessScreens {
     return synchronized.sequence
   }
 
+  /** False until main's first attach to a running process: until then no snapshot can be placed in its output. */
+  countsOutputLikeProvider(ptyId: string): boolean {
+    return this.deps.output.outputSequences.reconciled().has(ptyId)
+  }
+
   resolveProviderSnapshotSequence(
     ptyId: string,
     providerSequence: AttachProviderSequence,

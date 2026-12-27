@@ -43,8 +43,6 @@ export type DaemonPtySpawnContext = {
   historyRecovery: HistoryRecoveryContext
   requestedSessionId: string
   attachOnly: boolean
-  /** False when main attaches a background session, which must not hold up the panes on screen. */
-  restoresPane: boolean
   emulateLegacyAttachOnly: boolean
   sessionId: string
   wslDistro: string | undefined

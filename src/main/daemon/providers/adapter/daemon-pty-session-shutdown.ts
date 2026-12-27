@@ -44,7 +44,7 @@ type SessionShutdownParts = {
   coldRestores: Pick<DaemonPtyColdRestores, 'forget' | 'keepForWake'>
   focusTracker: Pick<DaemonPtyFocusTracker, 'forget'>
   recovery: Pick<DaemonPtyDaemonRecovery, 'clearSessionAwaitingRecovery'>
-  admission: Pick<CheckpointAdmission, 'stopWaiting'>
+  admission: Pick<CheckpointAdmission, 'closeWithoutWaiting'>
   adoption: Pick<DaemonPtyLiveSessionAdoption, 'adoptListedSessionForSleep'>
   ensureConnected: (deadlineMs?: number) => Promise<void>
   isDisconnecting: () => boolean
@@ -78,6 +78,11 @@ export class DaemonPtySessionShutdown {
     this.listingDaemons = daemons
   }
 
+  /** A restore waiting for its turn holds this lock, so the close ends that wait or stops it from starting. */
+  private lockForClose<T>(id: string, close: () => Promise<T>): Promise<T> {
+    return this.parts.admission.closeWithoutWaiting(id, () => this.parts.locks.run(id, close))
+  }
+
   async shutdown(
     id: string,
     opts: { immediate?: boolean; keepHistory?: boolean; deadlineMs?: number }
@@ -85,10 +90,8 @@ export class DaemonPtySessionShutdown {
     if (opts.keepHistory && this.parts.isDisconnecting()) {
       throw new Error('Cannot keep history after daemon disconnect has started')
     }
-    // A restore still waiting for its turn holds the lock this close needs.
-    this.parts.admission.stopWaiting(id)
     if (!opts.keepHistory) {
-      await this.parts.locks.run(id, () => this.shutdownWithHistoryLock(id, opts))
+      await this.lockForClose(id, () => this.shutdownWithHistoryLock(id, opts))
       return
     }
     const shutdown = Promise.resolve().then(async () => {
@@ -97,7 +100,7 @@ export class DaemonPtySessionShutdown {
       // An import failure must leave the PTY and its pending output untouched.
       await loadHeadlessEmulator()
       await this.parts.adoption.adoptListedSessionForSleep(id, opts.deadlineMs).catch(() => {})
-      await this.parts.locks.run(id, () => this.shutdownWithHistoryLock(id, opts))
+      await this.lockForClose(id, () => this.shutdownWithHistoryLock(id, opts))
     })
     this.keepHistoryShutdowns.add(shutdown)
     try {
@@ -219,9 +222,8 @@ export class DaemonPtySessionShutdown {
     }
     // Capture the checked identity before waiting on connection or lifecycle locks.
     const { id, expectedIncarnationId } = request
-    this.parts.admission.stopWaiting(id)
     try {
-      return await this.parts.locks.run(id, async () => {
+      return await this.lockForClose(id, async () => {
         const incarnationBeforeKill = this.parts.sessions.incarnations.get(id)
         await this.parts.ensureConnected()
         const result = await this.parts.client.request<unknown>('kill', payload)

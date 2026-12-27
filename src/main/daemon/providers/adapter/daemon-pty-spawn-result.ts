@@ -312,7 +312,7 @@ export class DaemonPtySpawnResult {
     const reattachSnapshot = await this.parts.snapshots.overlayDurableRestoreSnapshot(
       sessionId,
       result.snapshot,
-      { waitForTurn: context.restoresPane }
+      { waitForTurn: opts.mayRestoreLate }
     )
     return finalizeSpawnResult({
       id: sessionId,

@@ -72,7 +72,13 @@ export async function completePaneAdoption(
   const initial = args.connectionId ? undefined : args.store?.getSettings?.()
   let incarnationId = owner.incarnationId
   try {
-    const attempt = await attemptStablePaneAttach(args)
+    const attempt = await attemptStablePaneAttach({
+      ...args,
+      spawnOptions: {
+        ...args.spawnOptions,
+        mayRestoreLate: runtime?.parts.screens.countsOutputLikeProvider(owner.ptyId) ?? false
+      }
+    })
     if ('lostTo' in attempt) {
       throw new PaneOwnerContentionError()
     }

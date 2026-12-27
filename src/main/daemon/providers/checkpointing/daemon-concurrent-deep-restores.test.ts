@@ -1,5 +1,8 @@
 import '../../pty-subprocess/testing/mock-descendant-sweep'
 import { afterEach, expect, it, vi } from 'vitest'
+import { completePaneAdoption } from '../../../ipc/pty/pane/complete-pane-adoption'
+import { clearProviderPtyState } from '../../../ipc/pty/provider/state-cleanup'
+import { OrcaRuntimeService } from '../../../runtime/orca-runtime'
 import { DaemonPtyAdapter } from '../adapter/daemon-pty-adapter'
 import { registerDaemonPtyAdapterHarness } from '../testing/daemon-pty-adapter-harness.test-fixture'
 import { CheckpointAdmission } from './daemon-checkpoint-admission'
@@ -8,26 +11,84 @@ const harness = registerDaemonPtyAdapterHarness('orca-concurrent-deep-restores-'
 
 afterEach(() => vi.useRealTimers())
 
-it('brings eight terminals reopened at once back with rows the live window already dropped', async () => {
-  const ids = Array.from({ length: 8 }, (_, index) => `deep-${index}`)
+const ids = Array.from({ length: 8 }, (_, index) => `deep-${index}`)
+
+it.each([
+  ['main already attached', true],
+  ['main never attached', false]
+])('shows a line printed while eight panes reopen exactly once: %s', async (_, attachedBefore) => {
+  const printers: ((data: string) => void)[] = []
   for (const id of ids) {
     await harness.adapter.spawn({ cols: 80, rows: 24, sessionId: id, cwd: '/tmp' })
+    printers.push(harness.subprocess.emitData)
     for (let line = 1; line <= 2_000; line++) {
       harness.subprocess.emitData(`${id} line ${line}.\r\n`)
     }
   }
   await harness.adapter.disconnectOnly()
 
-  const reopened = new DaemonPtyAdapter(harness.options)
+  const adapter = new DaemonPtyAdapter(harness.options)
+  const runtime = new OrcaRuntimeService()
+  const live = new Map(ids.map((id) => [id, [] as { data: string; seq: number }[]]))
+  adapter.onData(({ id, data }) => {
+    live.get(id)!.push({ data, seq: runtime.parts.ingestion.onPtyData(id, data, Date.now()) })
+  })
   try {
-    const attached = await Promise.all(
-      ids.map((sessionId) => reopened.spawn({ cols: 80, rows: 24, sessionId, cwd: '/tmp' }))
+    if (attachedBefore) {
+      for (const id of ids) {
+        const { providerSequence } = await adapter.attach(id)
+        runtime.parts.screens.synchronizePtyOutputSequenceFromProvider(id, providerSequence!, 0)
+      }
+    }
+    // The last four panes hold no slot yet when this line arrives, so none of them may save it twice.
+    const client: { request: (method: string, params?: unknown) => Promise<unknown> } = Reflect.get(
+      adapter,
+      'client'
     )
-    expect(attached.map(({ snapshot }, i) => snapshot?.includes(`${ids[i]} line 1.`))).toEqual(
-      ids.map(() => true)
+    const request = client.request.bind(client)
+    vi.spyOn(client, 'request').mockImplementation(async (method, params) => {
+      if (method === 'takePendingOutput') {
+        await vi.waitFor(() => expect(live.get(ids[7])).not.toEqual([]))
+      }
+      return request(method, params)
+    })
+    const adopting = ids.map((ptyId, index) =>
+      completePaneAdoption({
+        runtime,
+        store: undefined,
+        provider: adapter,
+        connectionId: null,
+        spawnOptions: { cols: 80, rows: 24 },
+        owner: {
+          tabId: `tab-${index}`,
+          leafId: `11111111-1111-4111-8111-11111111111${index}`,
+          ptyId
+        },
+        worktreeId: 'repo-1::/workspace'
+      })
+    )
+    await vi.waitFor(() =>
+      expect(client.request).toHaveBeenCalledWith('takePendingOutput', expect.anything())
+    )
+    printers.slice(4).forEach((print) => print('printed while waiting.\r\n'))
+    const results = (await Promise.all(adopting)).map((adopted) => adopted!.result)
+
+    const shown = results.map(({ snapshot, snapshotSeq }, index) => {
+      const uncut = live.get(ids[index])!.filter(({ seq }) => seq > (snapshotSeq ?? 0))
+      return `${snapshot}${uncut.map(({ data }) => data).join('')}`
+    })
+    expect(shown.slice(4).map((text) => text.split('printed while waiting.').length - 1)).toEqual([
+      1, 1, 1, 1
+    ])
+    expect(shown.map((text, index) => text.includes(`${ids[index]} line 1.`))).toEqual(
+      ids.map((_, index) => attachedBefore || index < 4)
     )
   } finally {
-    reopened.dispose()
+    adapter.dispose()
+    for (const id of ids) {
+      clearProviderPtyState(id, { exitProven: true })
+      await runtime.parts.exits.onPtyExit(id, 0)
+    }
   }
 })
 
@@ -71,4 +132,24 @@ it('gives up when no slot opens in time, and later sessions do not wait until on
   const waitingAgain = admission.admitWithin('again', 1_000)
   admission.release('b')
   await expect(waitingAgain).resolves.toBe(true)
+})
+
+it('does not let a session being closed start a wait, whichever close ends first', async () => {
+  const admission = new CheckpointAdmission()
+  for (const id of ['a', 'b', 'c', 'd']) {
+    admission.tryAdmit(id)
+  }
+  const closes = [Promise.withResolvers<void>(), Promise.withResolvers<void>()]
+  const closing = closes.map(({ promise }) =>
+    admission.closeWithoutWaiting('closed', () => promise)
+  )
+  await expect(admission.admitWithin('closed', 60_000)).resolves.toBe(false)
+  closes[0].resolve()
+  await closing[0]
+  await expect(admission.admitWithin('closed', 60_000)).resolves.toBe(false)
+  closes[1].resolve()
+  await closing[1]
+  const reopened = admission.admitWithin('closed', 60_000)
+  admission.release('a')
+  await expect(reopened).resolves.toBe(true)
 })
