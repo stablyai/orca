@@ -109,6 +109,15 @@ export function runtimeWorktreeAgentRowNames<T extends Pick<RuntimeWorktreeAgent
   }
 }
 
+function nestingOf(
+  orchestration: OrchestrationDisplay | undefined
+): Pick<RuntimeWorktreeAgentRow, 'parentPaneKey' | 'restoredParent'> {
+  const restored = orchestration?.restoredParentPaneKey
+  return restored
+    ? { parentPaneKey: restored, restoredParent: true }
+    : { parentPaneKey: orchestration?.parentPaneKey ?? null }
+}
+
 export function attachRuntimeWorktreeAgentRows(args: {
   summaries: Map<string, RuntimeWorktreePsSummary>
   rowSources: ReadonlyMap<string, RuntimeWorktreeAgentSource>
@@ -140,8 +149,8 @@ export function attachRuntimeWorktreeAgentRows(args: {
       continue
     }
     const orchestration = args.orchestrationByPaneKey?.[source.paneKey]
-    const parentPaneKey =
-      orchestration?.parentPaneKey ?? orchestration?.restoredParentPaneKey ?? null
+    const nesting = nestingOf(orchestration)
+    const { parentPaneKey } = nesting
     const { taskTitle, displayName, conversationName } = runtimeWorktreeAgentRowNames(
       source,
       orchestration,
@@ -153,10 +162,7 @@ export function attachRuntimeWorktreeAgentRows(args: {
       paneKey: source.paneKey,
       ...(address ? { address } : {}),
       ...(source.orcaSessionId ? { orcaSessionId: source.orcaSessionId } : {}),
-      parentPaneKey,
-      ...(!orchestration?.parentPaneKey && orchestration?.restoredParentPaneKey
-        ? { restoredParent: true as const }
-        : {}),
+      ...nesting,
       state: source.state,
       ...(source.workingMode ? { workingMode: source.workingMode } : {}),
       agentType: source.agentType,

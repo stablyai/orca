@@ -2,7 +2,6 @@ import { chatPaneKeySessionId } from '#shared/agent-session/view/chat-pane-addre
 import type { AgentStatusOrchestrationContext } from '#shared/agent-status/contracts/agent-status-types'
 import type { DispatchContextRow } from '../db/orchestration-records'
 import type { AgentSessionRecordReader } from '../addressing/session-lineage/structured-session-lineage'
-import { latestSettledAssignments } from '../db/dispatch-context/visible-session-lineage'
 import type { OrchestrationProjectionFacts } from './orchestration-projection-facts'
 
 type Contexts = Record<string, AgentStatusOrchestrationContext>
@@ -82,7 +81,7 @@ function readHistory(
   resolve: (id: string) => string,
   project: Project
 ): Snapshot {
-  const rows = latestSettledAssignments(facts.view, ids)
+  const rows = facts.view.dispatchLookup.latestSettledAssignments(ids)
   // Hears of each chat's next assignment; kept facts make rereading after a tab change cheap.
   for (const id of ids) {
     facts.memo(`restored-session:${id}`, [`session:${id}`], () => id)

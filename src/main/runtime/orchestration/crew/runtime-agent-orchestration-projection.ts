@@ -3,6 +3,7 @@ import type { OrchestrationTerminalCandidates } from './orchestration-terminal-c
 import { composeOrchestrationDispatch } from './orchestration-dispatch-context'
 import {
   orchestrationProjectionFacts,
+  type OrchestrationProjectionFacts,
   type OrchestrationProjectionSource
 } from './orchestration-projection-facts'
 import type { AgentStatusOrchestrationContext } from '../../../../shared/agent-status/contracts/agent-status-types'
@@ -73,15 +74,55 @@ export class RuntimeAgentOrchestrationProjection {
     if (raw?.db && !source) {
       return undefined
     }
+    const presented = this.presentedByPaneKey(deps, raw, source)
+    const restored = source && this.restoredByPaneKey(deps, source)
+    if (!presented || !restored) {
+      return presented ?? restored
+    }
+    // Paired snapshots keep only the first 2,000 entries. Give live work first claim.
+    for (const [paneKey, context] of Object.entries(restored)) {
+      presented[paneKey] ??= context
+    }
+    return presented
+  }
+
+  private restoredByPaneKey(
+    deps: RuntimeAgentOrchestrationDependencies,
+    source: OrchestrationProjectionFacts
+  ) {
+    const scope = createOrchestrationProjectionScope(source.view, deps)
+    return source.withHistoricalReads(() =>
+      restoredSessionContexts(
+        source,
+        [this.deps.terminalBindingRevision?.(), this.deps.mainSurfacesRevision?.()],
+        scope.records,
+        scope.resolve,
+        (row, paneKey) =>
+          composeOrchestrationDispatch(
+            deps,
+            row,
+            row.assignee_handle ?? '',
+            source.view,
+            { paneKey, deferAttention: true },
+            scope
+          )
+      )
+    )
+  }
+
+  private presentedByPaneKey(
+    deps: RuntimeAgentOrchestrationDependencies,
+    raw: OrchestrationDb | null,
+    source: OrchestrationProjectionFacts | undefined
+  ): Record<string, AgentStatusOrchestrationContext> | undefined {
     const db = source?.view ?? raw
-    if (!db || (!source && raw?.dispatchLookup.hasAnyDispatchContexts() === false)) {
+    if (
+      !db ||
+      (source ? source.rows().next().done : raw?.dispatchLookup.hasAnyDispatchContexts() === false)
+    ) {
       return undefined
     }
     const scope = createOrchestrationProjectionScope(db, deps)
-    const restored = source && this.restored(source, scope, deps)
-    if (source?.rows().next().done) {
-      return restored
-    }
     const contexts: Record<string, AgentStatusOrchestrationContext> = {}
     const terminals = new Map<string, Iterable<string>>()
     const terminalCandidates = deps.captureTerminalCandidates?.()
@@ -169,7 +210,7 @@ export class RuntimeAgentOrchestrationProjection {
     }
     const entries = Object.entries(contexts)
     if (entries.length === 0) {
-      return restored
+      return undefined
     }
     if (batchAttention) {
       const now = scope.now
@@ -191,12 +232,6 @@ export class RuntimeAgentOrchestrationProjection {
             })
           }
         }
-      }
-    }
-    // Paired snapshots keep only the first 2,000 entries. Give live work first claim.
-    if (restored) {
-      for (const [paneKey, context] of Object.entries(restored)) {
-        contexts[paneKey] ??= context
       }
     }
     return contexts
@@ -266,33 +301,6 @@ export class RuntimeAgentOrchestrationProjection {
           scope
         )
       : undefined
-  }
-
-  private restored(
-    source: NonNullable<ReturnType<typeof orchestrationProjectionFacts>>,
-    scope: ReturnType<typeof createOrchestrationProjectionScope>,
-    deps: RuntimeAgentOrchestrationDependencies
-  ) {
-    const db = source.view
-    // Do not reuse live candidate maps: every historical read must register its own dependency.
-    const history = createOrchestrationProjectionScope(db, deps, scope.now)
-    return source.withHistoricalReads(() =>
-      restoredSessionContexts(
-        source,
-        [this.deps.terminalBindingRevision?.(), this.deps.mainSurfacesRevision?.()],
-        scope.records,
-        scope.resolve,
-        (row, paneKey) =>
-          composeOrchestrationDispatch(
-            deps,
-            row,
-            row.assignee_handle ?? '',
-            db,
-            { paneKey, deferAttention: true },
-            history
-          )
-      )
-    )
   }
 
   getForHandle(
