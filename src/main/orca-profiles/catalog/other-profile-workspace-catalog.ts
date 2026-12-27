@@ -1,5 +1,5 @@
 import { lstatSync, readFileSync } from 'node:fs'
-import { folderWorkspaceKey } from '../../../shared/workspace/identity/workspace-scope'
+import { folderWorkspaceKey } from '#shared/workspace/identity/workspace-scope'
 import {
   getOrcaProfileDataFile,
   getOrcaProfileStateDatabaseFile,
@@ -9,7 +9,7 @@ import {
 import { readProfileIndex } from '../profile-index-store'
 import { readProfileStateDomains } from '../../persistence/profile-state/documents/profile-state-domain-reader'
 import { assertNoRetainedProfileStateExports } from '../../persistence/profile-state/recovery/profile-state-recovery-required'
-import { isPlainRecord } from '../../../shared/validation/plain-record'
+import { isPlainRecord } from '#shared/validation/plain-record'
 
 /** Histories lack profile segments, so include inactive profiles before GC.
  * Read persisted IDs without Store migrations; unreadable profiles must prevent pruning. */
