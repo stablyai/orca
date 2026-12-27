@@ -25,6 +25,7 @@ type WorkerShowFields = WorkerWorkspace & {
   taskId?: string
   runId?: string
   followUpOf?: string
+  followedBy?: string
   state: string
   stage: string
   liveness?: string
@@ -60,6 +61,7 @@ export const WORKER_SHOW_VIEW: OrchestrationAgentView<WorkerShowResult, WorkerSh
       taskTitle: value.taskTitle,
       runId: value.dispatch?.runId ?? value.projection?.runId,
       followUpOf: value.dispatch?.followUpOf ?? undefined,
+      followedBy: value.dispatch?.followedBy ?? undefined,
       state: value.worker.state,
       stage: value.worker.stage,
       settings: workerSettings(value.worker.startOptions),
