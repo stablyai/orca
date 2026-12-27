@@ -8,7 +8,7 @@ import {
   SelectTrigger,
   SelectValue
 } from '../../ui/select'
-import type { AgentAccountChoice } from './use-host-agent-accounts'
+import type { AgentAccountChoice } from '@/runtime/provider-accounts/ownership/use-host-agent-accounts'
 
 // Radix forbids empty item values; this one means "no account of its own: inherit".
 const INHERIT_VALUE = '__inherit__'

@@ -14,7 +14,7 @@ import {
   agentAccountPinChoices,
   useHostAgentAccounts,
   type HostAgentAccounts
-} from '../../provider-accounts/agent-account-pin/use-host-agent-accounts'
+} from '@/runtime/provider-accounts/ownership/use-host-agent-accounts'
 import { SearchableSetting } from '../section-layout/SearchableSetting'
 import type { SettingsSearchEntry } from '../search/settings-search'
 import { searchKeywords } from '../search/settings-search-keywords'

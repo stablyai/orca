@@ -16,7 +16,7 @@ import {
 import {
   agentAccountPinChoices,
   useHostAgentAccounts
-} from '../provider-accounts/agent-account-pin/use-host-agent-accounts'
+} from '@/runtime/provider-accounts/ownership/use-host-agent-accounts'
 import {
   agentAccountPinField,
   type AgentAccountPinAgent

@@ -5,7 +5,7 @@ import {
   agentAccountPinChoices,
   useHostAgentAccounts,
   type HostAgentAccounts
-} from '@/components/provider-accounts/agent-account-pin/use-host-agent-accounts'
+} from '@/runtime/provider-accounts/ownership/use-host-agent-accounts'
 import {
   AGENT_ACCOUNT_PIN_LABELS,
   agentAccountPinField,
