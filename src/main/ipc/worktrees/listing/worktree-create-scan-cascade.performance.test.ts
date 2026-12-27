@@ -319,10 +319,10 @@ it('projects accepted background removal without rescanning Git and holds mid-re
         }
       }),
       closeFileWatchersForRemoval: async () => {},
-      stopTerminalsForWorktree: async () => ({ stopped: 0 }),
       clearOptimisticReconcileToken: () => {},
       releaseRemovedWorktreeHostSessions: () => {},
       parts: {
+        stops: { stopTerminalsForWorktree: async () => ({ stopped: 0 }) },
         workspaceRemoval: {
           publishWorktreeRemovalChange: (changedRepoId: string) => {
             const scansBeforePublish = worktreeListRuns.count

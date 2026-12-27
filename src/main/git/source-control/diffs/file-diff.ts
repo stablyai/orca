@@ -17,10 +17,13 @@ import { buildBlobDiffResult, buildReadableBlobDiffResult } from './diff-result'
 import { isImageOrPdfPreviewPath } from './textconv-driver'
 import {
   blobConversion,
+  type BlobConversion,
   type GitBlobReadResult,
   type GitDiffReadOptions,
+  readDiffEntry,
   readGitBlobAtIndexPath,
-  readGitBlobAtOidPath
+  readGitBlobAtOidPath,
+  UnreadableGitBlobError
 } from './git-blob-read'
 import { readWorktreeFile } from './worktree-file-read'
 import {
@@ -31,7 +34,8 @@ import {
 import {
   readGitlinkOidFromIndex,
   readGitlinkOidFromTree,
-  readWorkingSubmoduleHead
+  readWorkingSubmoduleHead,
+  subprojectCommitText
 } from '../submodules/submodule-gitlink-oid'
 import { buildSubmoduleInnerDiff, buildSubmodulePointerDiff } from '../submodules/submodule-diff'
 
@@ -50,7 +54,7 @@ export async function getDiff(
     filePath,
     staged,
     compareAgainstHead,
-    staged ? (options.oldPath ?? null) : null,
+    options.oldPath ?? null,
     ...gitDiffReadOptionsKey(filePath, options)
   ])
   // Register before any await so concurrent reads also coalesce settled-cache lookup I/O.
@@ -163,6 +167,61 @@ async function readTextconvInputsStamp(
 /** Submodule routes and failed blob reads cannot prove this repo's stamped state reusable. */
 type LoadedDiff = { result: GitDiffResult; reusable: boolean }
 
+async function readGitSide(
+  worktreePath: string,
+  ref: 'HEAD' | undefined,
+  filePath: string,
+  options: GitDiffReadOptions,
+  conversion: BlobConversion,
+  staged: boolean
+): Promise<GitBlobReadResult> {
+  const blob = await (ref
+    ? readGitBlobAtOidPath(worktreePath, ref, filePath, options, conversion)
+    : readGitBlobAtIndexPath(worktreePath, filePath, options, conversion))
+  if (!blob.failed) {
+    return blob
+  }
+  const entry = await readDiffEntry(worktreePath, ref, filePath, options)
+  if (entry?.type === 'blob') {
+    throw new UnreadableGitBlobError(filePath, entry.oid)
+  }
+  // Removing a submodule also removes its .gitmodules entry, but HEAD still records the pointer.
+  if (staged && entry?.type === 'commit') {
+    return { content: subprojectCommitText(entry.oid), isBinary: false, exists: true }
+  }
+  return blob
+}
+
+function submoduleDiffOptions(
+  worktreePath: string,
+  submodulePath: string,
+  options: FileDiffOptions
+): FileDiffOptions {
+  if (!options.oldPath) {
+    return options
+  }
+  const prefix = `${submodulePath}/`
+  const oldPath = gitReportedPath(options.oldPath, worktreePath, options)
+  return {
+    ...options,
+    oldPath: oldPath.startsWith(prefix) ? oldPath.slice(prefix.length) : undefined
+  }
+}
+
+/** An open tab outlives its rename: once the left side holds the new name, the old one is unrelated. */
+async function currentRenameOptions(
+  submoduleWorktreePath: string,
+  leftRev: string,
+  innerPath: string,
+  options: FileDiffOptions
+): Promise<FileDiffOptions> {
+  if (!options.oldPath) {
+    return options
+  }
+  const entry = await readDiffEntry(submoduleWorktreePath, leftRev, innerPath, options)
+  return entry && entry.type !== 'tree' ? { ...options, oldPath: undefined } : options
+}
+
 async function loadDiff(
   worktreePath: string,
   filePath: string,
@@ -191,6 +250,7 @@ async function loadDiff(
         )
       }
       const innerPath = normalizedFilePath.slice(matchedSubmodule.length + 1)
+      const innerOptions = submoduleDiffOptions(worktreePath, matchedSubmodule, options)
       const fromOid = staged
         ? await readGitlinkOidFromTree(worktreePath, 'HEAD', matchedSubmodule, options)
         : (await readGitlinkOidFromIndex(worktreePath, matchedSubmodule, options)) ||
@@ -207,17 +267,22 @@ async function loadDiff(
             fromOid,
             toOid,
             staged,
-            options,
+            await currentRenameOptions(submoduleWorktreePath, fromOid, innerPath, innerOptions),
             compareAgainstHead
           )
         )
       }
       // The inner read stamps and caches against the submodule's own repo state.
       return notReusable(
-        await getDiff(submoduleWorktreePath, innerPath, staged, compareAgainstHead, {
-          ...options,
-          oldPath: undefined
-        })
+        await getDiff(
+          submoduleWorktreePath,
+          innerPath,
+          staged,
+          compareAgainstHead,
+          staged
+            ? await currentRenameOptions(submoduleWorktreePath, 'HEAD', innerPath, innerOptions)
+            : { ...innerOptions, oldPath: undefined }
+        )
       )
     }
   }
@@ -236,17 +301,18 @@ async function loadDiff(
       : conversion
 
   const readHeadBlob = (headPath: string): Promise<GitBlobReadResult> =>
-    readGitBlobAtOidPath(worktreePath, 'HEAD', headPath, options, leftConversion)
+    readGitSide(worktreePath, 'HEAD', headPath, options, leftConversion, staged)
+  const readIndexBlob = (indexPath: string): Promise<GitBlobReadResult> =>
+    readGitSide(worktreePath, undefined, indexPath, options, conversion, staged)
   try {
     if (staged) {
       // HEAD and index blobs are independent; read them concurrently.
       const readStagedSides = (
         stagedPath: string
-      ): Promise<[GitBlobReadResult, GitBlobReadResult]> =>
-        Promise.all([
-          readHeadBlob(options.oldPath ?? stagedPath),
-          readGitBlobAtIndexPath(worktreePath, stagedPath, options, conversion)
-        ])
+      ): Promise<[GitBlobReadResult, GitBlobReadResult]> => {
+        const headPath = options.oldPath ?? stagedPath
+        return Promise.all([readHeadBlob(headPath), readIndexBlob(stagedPath)])
+      }
       blobs = await readStagedSides(filePath)
       // One missing side is a real add or delete; only a path Git spells differently misses both.
       if (blobs.every((blob) => !blob.exists && !blob.failed)) {
@@ -267,13 +333,14 @@ async function loadDiff(
       }
       blobs = await Promise.all([
         // Only the editor names a file as the disk does; other callers pass Git's own spelling.
-        compareAgainstHead
-          ? readHeadSide()
-          : readGitBlobAtIndexPath(worktreePath, filePath, options, conversion),
+        compareAgainstHead ? readHeadSide() : readIndexBlob(filePath),
         readWorktreeFile(worktreePath, filePath, options)
       ])
     }
-  } catch {
+  } catch (error) {
+    if (error instanceof UnreadableGitBlobError) {
+      throw error
+    }
     return notReusable(buildBlobDiffResult(undefined, undefined, filePath, options.maxContentBytes))
   }
 

@@ -11,7 +11,8 @@ import type { AgentPermissionChoiceRow } from './agent-permission-choice-row'
 import { agentModelChoiceChips } from './agent-model-choice-chips'
 import {
   AgentLaunchArgumentsChanged,
-  useAgentLaunchFieldWrite
+  useAgentLaunchFieldWrite,
+  useSaveLaunchFieldBeforeWindowClose
 } from './use-agent-launch-field-write'
 import { reconcileAgentChoiceArgs } from '../../../../../shared/agent-launch/choices/agent-choice-reconciliation'
 import type { TuiAgent } from '../../../../../shared/agent-launch/catalog/tui-agent'
@@ -83,7 +84,7 @@ export function AgentLaunchChoiceEditor({
   const editorRef = useRef<HTMLDivElement>(null)
   const { draft, setDraft, text, base, persist } = useChoiceDraft(userArgs, save)
   const guarded = agent === 'dsh' && supportsExpectedModel
-  const { pending, write } = useAgentLaunchFieldWrite()
+  const { pending, settled, write } = useAgentLaunchFieldWrite()
   const offerUndo = useResetUndo({
     field: `${agent}:arguments`,
     label: t('auto.components.settings.AgentsPane.cfb3f35775', 'Arguments'),
@@ -111,6 +112,16 @@ export function AgentLaunchChoiceEditor({
       writeArgs(raw, () => setDraft((current) => (current === draft ? null : current)))
     }
   }
+  useSaveLaunchFieldBeforeWindowClose(
+    text,
+    () => {
+      // A reset or a picked choice still saving already replaces this text.
+      if (!pending) {
+        saveArgs(text.trim())
+      }
+    },
+    settled
+  )
   const resetArgs = (): void => {
     const previous = text.trim()
     writeArgs('', () => {

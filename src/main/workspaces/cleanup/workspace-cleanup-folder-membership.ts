@@ -62,9 +62,9 @@ export function buildFolderMembership(
     ...(store.getBots?.() ?? []).map((bot) => folderWorkspaceKey(bot.folderWorkspaceId)),
     ...(runtime ? loadedBotGroupHomeFolderIds(runtime).map((id) => folderWorkspaceKey(id)) : [])
   ])
-  const folderEdges = store.getAllWorkspaceLineage?.() ?? {}
-  const parentEdges = store.getAllWorktreeLineage?.() ?? {}
-  const crossStoreEdges = store.getAllCrossStoreWorkspaceLineage?.() ?? {}
+  const folderEdges = store.getAllWorkspaceLineage()
+  const parentEdges = store.getAllWorktreeLineage()
+  const crossStoreEdges = store.getAllCrossStoreWorkspaceLineage()
   const rows = summaries.filter((summary) => summary.workspaceKind !== 'folder-workspace')
   const byIdentity = new Map(rows.map((row) => [summaryIdentity(row), row]))
   // A listed row speaks for itself; one the listing lacks (its repo's scan failed) is read from its stored lineage.

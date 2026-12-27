@@ -95,7 +95,7 @@ export async function launchFederatedWorkerAgent(args: {
           params.setup,
           readUnattendedSetupTrustContext(runtime)
         )
-        const result = await runtime.createManagedWorktree({
+        const result = await runtime.parts.workspaceCreation.createManagedWorktree({
           onStartupTerminalCreated: (terminal) => {
             terminalCreation = terminal
             // Persist immediately so a post-spawn provisioning failure never reads as terminal-less.
@@ -203,7 +203,7 @@ export async function launchFederatedWorkerAgent(args: {
         throw new Error(TERMINAL_ONLY_MESSAGE)
       },
       createTerminalAgent: async ({ worktreeId }) => {
-        const terminal = await runtime.createTerminal(`id:${worktreeId}`, {
+        const terminal = await runtime.parts.launches.createTerminal(`id:${worktreeId}`, {
           // Resolve agent ids through TUI config: cursor is the desktop app, its CLI is cursor-agent.
           startupAgent: agent,
           launchSource: 'orchestration',

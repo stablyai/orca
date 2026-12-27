@@ -244,6 +244,7 @@ export function LinearIssueTextEditor({
           <LinearIssueMarkdownDescriptionEditor
             key={draftKey}
             value={descriptionDraft}
+            savedValue={issue.description ?? ''}
             imageUrls={issue.descriptionImageUrls}
             onChange={updateDescriptionDraft}
             onSave={saveDescriptionValue}
