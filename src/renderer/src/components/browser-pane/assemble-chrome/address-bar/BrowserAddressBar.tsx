@@ -231,6 +231,8 @@ export default function BrowserAddressBar({
       setOpen(false)
       clearSuggestionPreview()
       noteTyped(null)
+      // A focused bar ignores the page's address updates.
+      inputRef.current?.blur()
       // Document suggestions need a fresh grant; their path identity still uses detection on the fallback route.
       const docLocation = suggestions.find(
         (suggestion) => suggestion.url === url && suggestion.docLocation
@@ -246,7 +248,7 @@ export default function BrowserAddressBar({
         closingRef.current = false
       }, 100)
     },
-    [clearSuggestionPreview, noteTyped, onNavigate, onOpenWorkspaceDoc, suggestions]
+    [clearSuggestionPreview, inputRef, noteTyped, onNavigate, onOpenWorkspaceDoc, suggestions]
   )
 
   const submitTypedValue = useCallback((): void => {
