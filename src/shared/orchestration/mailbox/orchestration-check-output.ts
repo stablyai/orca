@@ -192,24 +192,28 @@ function formatQuotedMessageField(label: string, value?: string): string {
     .join('\n')}`
 }
 
-/** The reply command an older host wrote for a question, which the message's own fields don't hold.
- *  A host writes it ahead of that message's text, and no earlier text can name a later message's id,
- *  so the first such line is the host's. */
+/** The reply action an older host offers for a question, written from the message's own fields. The
+ *  host's text also holds what senders wrote, so only the command name, one of three, is read there. */
 function hostSupportedAction(
   message: OrchestrationMessageSummary,
+  checkedTerminal: string,
   hostText: string | undefined
 ): string | undefined {
   if (message.type !== 'question' && message.type !== 'decision_gate') {
     return undefined
   }
-  const line = hostText
+  const cliName = hostText
     ?.split('\n')
-    .find(
-      (candidate) =>
-        /^\[Supported action: `orca(?:-ide|-dev)? orchestration reply /.test(candidate) &&
-        candidate.includes(` reply --id ${message.id} --from `)
+    .filter((line) => line.includes(` reply --id ${message.id} --from `))
+    .map(
+      (line) => /^\[Supported action: `(orca(?:-ide|-dev)?) orchestration reply /.exec(line)?.[1]
     )
-  return line === undefined ? undefined : escapeTerminalControlCharacters(line)
+    .find((name) => name !== undefined)
+  if (cliName === undefined) {
+    return undefined
+  }
+  const from = escapeTerminalControlCharacters(onOneLine(message.to_handle ?? checkedTerminal))
+  return `[Supported action: \`${cliName} orchestration reply --id ${message.id} --from ${from} --body '...'\`]`
 }
 
 function formatLegacyAwareCheckMessages(
@@ -234,7 +238,9 @@ function formatLegacyAwareCheckMessages(
       if (message.payload) {
         lines.push(formatQuotedMessageField('payload', message.payload))
       }
-      const hostAction = legacyReadOnly ? undefined : hostSupportedAction(message, hostText)
+      const hostAction = legacyReadOnly
+        ? undefined
+        : hostSupportedAction(message, checkedTerminal, hostText)
       if (hostAction) {
         lines.push(hostAction)
       } else if (!legacyReadOnly && message.follow_up) {
