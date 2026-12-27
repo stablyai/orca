@@ -18,7 +18,7 @@ export async function runReadOnlyProbe(
     return runProcess(probe)
   }
   try {
-    return await runProcess({
+    const result = await runProcess({
       ...probe,
       timeoutMs: WORKER_START_ALLOWANCE_MS + probe.timeoutMs,
       launch: (spec, outputCapture) =>
@@ -27,6 +27,8 @@ export async function runReadOnlyProbe(
           boundOutputAfterExit: true
         })
     })
+    // The worker applies the limit, so here it only shows as a kill the caller didn't ask for.
+    return result.signal && !probe.signal?.aborted ? { ...result, timedOut: true } : result
   } catch (error) {
     if (!isWorkerLossError(error)) {
       throw error

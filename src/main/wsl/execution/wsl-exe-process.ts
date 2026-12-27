@@ -7,11 +7,11 @@ export const WSL_PROBE_TIMEOUT_MS = 5000
 
 type WslProbeRunner = (probe: ProcessSpec & { timeoutMs: number }) => Promise<ProcessResult>
 
-let runWslProbe: WslProbeRunner = runProcess
+let probeRunner: WslProbeRunner | undefined
 
 /** Windows Electron main starts these probes off its own thread; standalone hosts and services run them where they are. */
 export function setWslProbeRunner(runner: WslProbeRunner): void {
-  runWslProbe = runner
+  probeRunner = runner
 }
 
 /** Only for commands that read: a lost worker makes the runner ask again. */
@@ -21,7 +21,7 @@ export async function runWslExe(
   timeoutMs = WSL_PROBE_TIMEOUT_MS
 ): Promise<string> {
   return wslExeStdout(
-    await runWslProbe({
+    await (probeRunner ?? runProcess)({
       ...wslExeProcessSpec(args, timeoutMs, env),
       timeoutMs,
       captureStdoutAsBytes: true
