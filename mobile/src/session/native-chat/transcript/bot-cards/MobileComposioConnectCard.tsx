@@ -2,7 +2,7 @@
 // the host waits for it, so the card ticks over on return. An app Composio can't sign in to yet shows the
 // owner's one-time setup in Composio, then Check again.
 import { useCallback, useEffect, useState } from 'react'
-import { Image } from 'react-native'
+import { Image, View } from 'react-native'
 import {
   COMPOSIO_PAGES,
   composioAppGuideUrl,
@@ -14,6 +14,7 @@ import { CHAT_CARD_ICON } from '../kit/mobile-native-chat-card-layout'
 import { MobileNativeChatCard, mobileNativeChatSavedForLater } from '../kit/MobileNativeChatCard'
 import { useMobileNativeChatDetailsSheet } from '../kit/MobileNativeChatDetailsSheet'
 import { NOTIFICATION_MARK } from '../kit/MobileNativeChatNotificationRow'
+import { TRANSCRIPT_GLYPH_SLOT } from '../messages/mobile-native-chat-message-styles'
 import { MobileNativeChatSettledLine } from '../kit/MobileNativeChatSettledLine'
 import {
   composioAppRead,
@@ -61,16 +62,19 @@ function useAppSignIn(scope: MobileComposioScope, slug: string | undefined, keyR
 }
 
 export function MobileComposioConnectCard({
-  scope
+  scope,
+  again = false
 }: {
   scope: MobileComposioScope
+  /** Under a connected app: a quiet Sign in again, and the card only once it is pressed. */
+  again?: boolean
 }): React.JSX.Element | null {
   const t = useMobileTranslation()
   const { client, hostKey, card, view, fontScale } = scope
   const { busy, error, setError, run } = useComposioCall()
   const app = card.app
   const sheet = useMobileNativeChatDetailsSheet()
-  const signIn = useAppSignIn(scope, app?.slug, view.status?.key === 'ok')
+  const signIn = useAppSignIn(scope, app?.slug, !again && view.status?.key === 'ok')
   if (!app) {
     return null
   }
@@ -92,6 +96,18 @@ export function MobileComposioConnectCard({
       rereadMobileComposio(hostKey, card.botId)
       openExternalLink(url)
     }).then((ok) => !ok && signIn.check(false))
+  if (again && !pending && !error) {
+    return (
+      // Under the connected line's words, past its check.
+      <View style={{ paddingStart: TRANSCRIPT_GLYPH_SLOT }}>
+        <MobileComposioCardLink
+          label={t('bots.composio.signInAgainMenu', 'Sign in again')}
+          onPress={() => !busy && connect()}
+          fontScale={fontScale}
+        />
+      </View>
+    )
+  }
   const cancel = () =>
     void run(async () => {
       composioCancelConnect.interpret(
@@ -228,7 +244,7 @@ export function MobileComposioConnectCard({
               ]
       }
       settled={
-        connected ? (
+        connected && !again ? (
           <MobileNativeChatSettledLine
             icon={logo(NOTIFICATION_MARK)}
             label={t('chat.botCards.composio.capsule.connected', '{{app}} connected', {

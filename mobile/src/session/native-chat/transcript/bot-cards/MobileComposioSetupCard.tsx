@@ -2,6 +2,7 @@
 // Composio state (the key and the bot's sign-ins), so it moves on as things change on any device.
 // Composio's own pages are ordinary web pages, so the phone opens them in the browser.
 import { useState } from 'react'
+import { View } from 'react-native'
 import { KeyRound, Plug, Unplug } from 'lucide-react-native'
 import { COMPOSIO_PAGES } from '../../../../../../src/shared/composio/composio-apps'
 import type { ComposioSetupCardRef } from '../../../../../../src/shared/composio/composio-setup-card'
@@ -21,6 +22,7 @@ import { rereadMobileComposio, useMobileComposio } from './mobile-composio-store
 import { useComposioCall, type MobileComposioScope } from './MobileComposioCardParts'
 import { MobileComposioConnectCard } from './MobileComposioConnectCard'
 import { MobileComposioEventsCard } from './MobileComposioEventsCard'
+import { spacing } from '../../../../theme/mobile-theme'
 import { useMobileColors } from '../../../../theme/use-mobile-color-scheme'
 
 function KeyCard({
@@ -174,7 +176,7 @@ function ReadyCard({ scope }: { scope: MobileComposioScope }): React.JSX.Element
     'Browse more apps from the bot’s Tools in Orca on your computer.'
   )
   // The desktop's Browse more apps opens the bot's app catalog: the phone's is in Add a connector.
-  return panel ? (
+  const line = panel ? (
     <MobileNativeChatSettledLine
       label={label}
       detail={account}
@@ -194,6 +196,12 @@ function ReadyCard({ scope }: { scope: MobileComposioScope }): React.JSX.Element
       accessibilityLabel={`${label}. ${custody} ${browseOnComputer}`}
       fontScale={fontScale}
     />
+  )
+  return (
+    <View style={{ gap: spacing.xs }}>
+      {line}
+      {connection ? <MobileComposioConnectCard scope={scope} again /> : null}
+    </View>
   )
 }
 
