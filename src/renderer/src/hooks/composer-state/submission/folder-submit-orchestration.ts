@@ -6,6 +6,7 @@ import { checkRuntimeGroupHooks } from '@/runtime/repo-hooks/runtime-hooks-clien
 import { deriveWorkspaceSetupState } from '@/lib/workspace/creation/setup/workspace-setup-preparation'
 import { getSetupConfig } from '../../../../../shared/workspace-setup/hooks/orca-hook-setup-config'
 import { useAppStore } from '@/store/index'
+import { isWorkspaceStatusAllowedOnHost } from '@/store/workspaces/status/host-workspace-status-columns'
 import type { QuickSubmitOptions } from './quick-creation-request'
 import type { ComposerGroups } from '../composer-groups'
 import { useCallback } from 'react'
@@ -172,7 +173,19 @@ export function useFolderSubmitOrchestration(
           isRemote: folderTargetIsRemote,
           launchSource: telemetrySource === 'onboarding' ? 'onboarding' : 'new_workspace_composer',
           runtimeEnvironmentId: folderTargetRuntimeEnvironmentId,
-          workspaceStatus: resolvedInitialWorkspaceStatus,
+          // A lane's host-only column applies only when creating on that host.
+          workspaceStatus:
+            resolvedInitialWorkspaceStatus &&
+            isWorkspaceStatusAllowedOnHost(
+              useAppStore.getState(),
+              {
+                hostId: getRepoExecutionHostId(selectedProjectGroup),
+                runtimeOwnerEnvironmentId: folderTargetRuntimeEnvironmentId
+              },
+              resolvedInitialWorkspaceStatus
+            )
+              ? resolvedInitialWorkspaceStatus
+              : undefined,
           createFolderWorkspace: (input) =>
             createFolderWorkspace(input, {
               runtimeEnvironmentId: folderTargetRuntimeEnvironmentId
