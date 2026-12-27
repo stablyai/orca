@@ -47,7 +47,7 @@ it.each(['is closed', 'loses its workspace'])(
     const { runtime, handle } = await terminalThatPrinted('made-up secret\r\n')
     await runtime.onPtyExit('pty-1', 0)
     if (event === 'is closed') {
-      await runtime.closeTerminal(handle)
+      await runtime.parts.tabClose.closeTerminal(handle)
     } else {
       runtime.releaseRemovedWorktreeHostSessions(WORKTREE_ID, 'worktree-removal')
     }
