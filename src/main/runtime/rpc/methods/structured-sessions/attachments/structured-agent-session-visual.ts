@@ -2,6 +2,7 @@ import { SHARE_BY_SESSION } from '#shared/bots/sharing/bot-share-rpc-methods'
 // Resolve readVisual scratch roots from host records; clients supply only session id/bare name.
 // Older hosts lack the method (mobile may see forbidden); clients show unavailable.
 
+import { runAsWslMovedChat } from '../../../../../wsl/host-lifecycle/wsl-moved-chat-scope'
 import { LOCAL_EXECUTION_HOST_ID } from '#shared/execution-host/execution-host'
 import {
   ReadVisualImageParams,
@@ -125,16 +126,17 @@ export const STRUCTURED_AGENT_SESSION_VISUAL_METHODS = [
       const windowBytes =
         budget === undefined ? undefined : Math.floor((budget - IMAGE_REPLY_FIELDS_BYTES) / 4) * 3
       const store = ctx.runtime.requireStore()
+      const location =
+        params.sessionId === undefined
+          ? undefined
+          : (await requireInstalledStructuredHost(ctx)).deps.store.getConversation(params.sessionId)
+              ?.location
       const isAbsoluteSrc = /^(?:file:\/\/|[A-Za-z]:[\\/]|\/)/i.test(params.src)
       let last: AgentSessionReadVisualImageResult = { ok: false, error: 'not_found' }
       for (const folder of folders) {
-        last = await readNativeChatVisualImageFile({
-          ...params,
-          folder,
-          store,
-          scratchOnly,
-          windowBytes
-        })
+        last = await runAsWslMovedChat(location, () =>
+          readNativeChatVisualImageFile({ ...params, folder, store, scratchOnly, windowBytes })
+        )
         if (last.ok || last.error !== 'not_found' || (isAbsoluteSrc && !scratchOnly)) {
           return last
         }

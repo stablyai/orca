@@ -10286,7 +10286,9 @@
         "pushesOnHost": "{{name}} hace push del código desde {{host}} con su inicio de sesión de git."
       },
       "connection": {
+        "removeLastNote": "Ya nadie podrá hacerle peticiones en GitHub y se vaciará su lista de personas de GitHub. Solo el propietario puede volver a añadir GitHub.",
         "removeNote": "Ya nadie puede preguntarle en GitHub, y se borran sus personas de GitHub. La app de Orca sigue instalada.",
+        "removeOrgNote": "Quienes estén en {{org}} ya no podrán hacerle peticiones en GitHub y se vaciará su lista de personas de GitHub allí. La app de Orca sigue instalada allí.",
         "removeConfirm": "Quitar",
         "finishSetup": "Terminar la configuración",
         "refresh": "Actualizar",
