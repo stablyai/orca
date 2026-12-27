@@ -1,6 +1,6 @@
 import { readFile, rm } from 'node:fs/promises'
 import { dirname, join } from 'node:path'
-import { wslDistroForCommand } from '../../../../shared/file-access/wsl-paths'
+import { wslDistroForCommand } from '#shared/file-access/wsl-paths'
 import { gitExecFileAsync } from '../../command-runner/git-exec-file'
 import {
   gitExecOptions,

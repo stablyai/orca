@@ -1,11 +1,11 @@
 import { mkdir } from 'node:fs/promises'
-import type { GlobalSettings } from '../../../shared/settings/global-settings-types'
-import type { Repo } from '../../../shared/repository/repo-types'
+import type { GlobalSettings } from '#shared/settings/global-settings-types'
+import type { Repo } from '#shared/repository/repo-types'
 import {
   getRepoExecutionHostId,
   LOCAL_EXECUTION_HOST_ID
-} from '../../../shared/execution-host/execution-host'
-import { isFolderRepo } from '../../../shared/repository/repo-kind'
+} from '#shared/execution-host/execution-host'
+import { isFolderRepo } from '#shared/repository/repo-kind'
 import { computeWorkspaceRootAsync, getWorktreePathSettings } from '../paths/worktree-logic'
 import { getWorktreeCreationMirrorDistro } from '../execution-host/project-runtime-git-options'
 import type { ProjectRuntimeResolutionStore } from '../execution-host/local-project-runtime-resolution'

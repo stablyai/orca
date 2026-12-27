@@ -3,10 +3,10 @@
 // lookups at N=750 and N=7,500 while preserving ambiguity detection, host scoping, normalized
 // alias fallback, and SSH metadata fallback.
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import * as worktreeId from '../../../../shared/worktree/id'
-import type { ExecutionHostId } from '../../../../shared/execution-host/execution-host'
-import type { Repo } from '../../../../shared/repository/repo-types'
-import type { GitWorktreeInfo } from '../../../../shared/worktree/types'
+import * as worktreeId from '#shared/worktree/id'
+import type { ExecutionHostId } from '#shared/execution-host/execution-host'
+import type { Repo } from '#shared/repository/repo-types'
+import type { GitWorktreeInfo } from '#shared/worktree/types'
 import type { AgentBrowserBridge } from '../../../browser/agent-browser/agent-browser-bridge'
 import { RuntimeBrowserCommands } from '../../browser/commands/browser-commands'
 import { setRuntimeBrowserCommandsFactory } from '../../browser/installation/runtime-browser-commands-factory'

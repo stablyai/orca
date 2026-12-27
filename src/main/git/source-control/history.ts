@@ -1,11 +1,8 @@
-import { resolveWorktreeHostPath } from '../../../shared/git/metadata/git-metadata-path'
-import { parseWslUncPath } from '../../../shared/file-access/wsl-paths'
-import { loadGitHistoryRefs } from '../../../shared/git/history/git-history-revisions'
-import type {
-  GitHistoryOptions,
-  GitHistoryResult
-} from '../../../shared/git/history/git-history-types'
-import { loadGitHistoryFromExecutor } from '../../../shared/git/history/git-history-execution'
+import { resolveWorktreeHostPath } from '#shared/git/metadata/git-metadata-path'
+import { parseWslUncPath } from '#shared/file-access/wsl-paths'
+import { loadGitHistoryRefs } from '#shared/git/history/git-history-revisions'
+import type { GitHistoryOptions, GitHistoryResult } from '#shared/git/history/git-history-types'
+import { loadGitHistoryFromExecutor } from '#shared/git/history/git-history-execution'
 
 import {
   type GitRuntimeOptions,

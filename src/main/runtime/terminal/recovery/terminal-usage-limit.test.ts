@@ -443,7 +443,7 @@ describe('TerminalUsageLimit Claude refusal and onward gate', () => {
           if (worker) {
             const resumeRow = g.detector.latestRow(PANE)
             expect(resumeRow?.sessionBoundary).toBe(true)
-            expect(resumeRow?.launchToken).toBeUndefined()
+            expect(resumeRow?.launchToken).toBe(`new-${PANE}`)
           }
           await g.post(PANE, { hook_event_name: 'UserPromptSubmit', prompt: CONTINUE_PROMPT })
           await g.stopAuth(PANE, message)

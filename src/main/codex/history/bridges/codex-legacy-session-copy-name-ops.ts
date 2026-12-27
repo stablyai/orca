@@ -1,6 +1,6 @@
 import type { BigIntStats } from 'node:fs'
 import { link, lstat, unlink } from 'node:fs/promises'
-import { isDefinitiveAbsence } from '../../../../shared/errors/definitive-filesystem-absence'
+import { isDefinitiveAbsence } from '#shared/errors/definitive-filesystem-absence'
 
 /** Links a name without replacing whatever has taken it. */
 export async function linkUnlessTaken(existingPath: string, path: string): Promise<void> {

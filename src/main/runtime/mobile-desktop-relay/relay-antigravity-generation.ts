@@ -1,14 +1,14 @@
-import { isTuiAgent } from '../../../shared/agent-launch/catalog/tui-agent-config'
-import { GitGenerateCommitMessage } from '../../../shared/rpc-contract/source-control/git-params'
+import { isTuiAgent } from '#shared/agent-launch/catalog/tui-agent-config'
+import { GitGenerateCommitMessage } from '#shared/rpc-contract/source-control/git-params'
 import {
   isCustomAgentId,
   type CommitMessageAgentChoice
-} from '../../../shared/source-control/ai/generation/commit-message-agent-spec'
+} from '#shared/source-control/ai/generation/commit-message-agent-spec'
 import {
   requiresAntigravityHeadlessGeneration,
   type AntigravityGenerationRequestInput
-} from '../../../shared/source-control/ai/generation/antigravity-headless-generation-requirement'
-import { ANTIGRAVITY_HEADLESS_GENERATION_UPDATE_REQUIRED_MESSAGE } from '../../../shared/source-control/runtime/source-control-runtime-capabilities'
+} from '#shared/source-control/ai/generation/antigravity-headless-generation-requirement'
+import { ANTIGRAVITY_HEADLESS_GENERATION_UPDATE_REQUIRED_MESSAGE } from '#shared/source-control/runtime/source-control-runtime-capabilities'
 import { relayedSourceControlGenerationOperation } from './relayed-phone-frames'
 import {
   hostSupportsAntigravityGeneration,
@@ -17,7 +17,7 @@ import {
   type RelayAntigravityProbeArgs
 } from './relay-antigravity-host-probes'
 import { readHostRepoOverride } from './relay-antigravity-repo-override'
-import { isPlainRecord } from '../../../shared/validation/plain-record'
+import { isPlainRecord } from '#shared/validation/plain-record'
 
 export { RELAY_ANTIGRAVITY_PREFLIGHT_TIMEOUT_MS, type RelayAntigravityCapabilityCache }
 
