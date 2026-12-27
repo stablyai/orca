@@ -7,7 +7,7 @@ import { ConnectorAckReactions } from '../external-conversations/connector-ack-r
 import { rewatchLocal } from '../external-conversations/external-conversation-watch-audiences'
 import type { OutboundFileItem } from '../local-connectors/outbound-files'
 import { dispatchLarkActivityPatch } from './lark-activity-patch'
-import { addLarkPickupReaction, reportLarkDispatchFailure } from './lark-bridge-delivery'
+import { addLarkPickupReaction, notifyLarkDispatchFailed } from './lark-bridge-delivery'
 import type { LarkBridgeDeps } from './lark-bridge-types'
 import { LarkConversationTurns, type LarkRun } from './lark-conversation-turns'
 import { isLarkQuotaExceededError } from './lark-http-transport'
@@ -19,6 +19,7 @@ import { answerLarkPrompt, handleLarkPromptSeamEvent } from './lark-prompt-deliv
 import { LarkReplyDrainer } from './lark-reply-drainer'
 import { larkClientForInstallation, larkLiveDispatchClient } from './lark-role-now'
 import type { LarkRoutedMessage, LarkRouterDeps } from './lark-router'
+import { isLarkSendPermissionError } from './lark-send-permission'
 import { patchLiveStatusCard } from './lark-status-card-patch'
 import { cancelLarkConversation } from './lark-status-card-updater'
 import { closeLarkCards, settleLarkTurnEnd } from './lark-turn-end'
@@ -153,9 +154,18 @@ export class LarkBridge {
     }).catch((error: unknown) => this.failed(routed, error))
   }
 
-  private failed(routed: LarkRoutedMessage, error: unknown): Promise<never> {
-    const clear = (appId: string, ids: string[]) => this.ackReactions.clear(appId, ids)
-    return reportLarkDispatchFailure(this.deps, clear, routed, error)
+  private async failed(routed: LarkRoutedMessage, error: unknown): Promise<never> {
+    const client = larkClientForInstallation(this.deps, routed.app)
+    if (client) {
+      const { appId } = routed.app
+      if (isLarkSendPermissionError(error)) {
+        this.deps.onSendOutcome?.(appId, 'missing_permission')
+      } else {
+        await notifyLarkDispatchFailed(client, routed.event.messageId)
+      }
+      await this.ackReactions.clear(appId, [routed.event.messageId])
+    }
+    throw error
   }
 
   private async dispatch(routed: LarkRoutedMessage): Promise<void> {
