@@ -213,11 +213,16 @@ it.each([
   }
 })
 
-it('starts a pinned chat only on its own sign-in, and still reattaches its kept agent', async () => {
+it.each([
+  ['its bot is pinned', 'bot'],
+  ['it was started with --account', 'launch']
+] as const)('starts a chat only on its own sign-in when %s', async (_name, pin) => {
   const { accounts, overlay, resolve, input, dispose } = await setup()
-  installClaudeAccountPins((workspaceId) =>
-    workspaceId === input.identity.workspaceId ? 'b' : null
-  )
+  installClaudeAccountPins({
+    bot: (workspaceId) =>
+      pin === 'bot' && workspaceId === input.identity.workspaceId ? 'b' : null,
+    launch: (sessionId) => (pin === 'launch' && sessionId === SESSION ? 'b' : null)
+  })
   await writeFile(claudeStateFile(accounts.homeB.path), login('b@example.test'))
   const settingsFile = join(accounts.homeB.path, 'settings.json')
   const { targetAccount: _target, ...request } = input
@@ -279,6 +284,7 @@ it('starts a pinned chat only on its own sign-in, and still reattaches its kept 
     expect(spawned).not.toHaveBeenCalled()
     const project = { env: { ANTHROPIC_AUTH_TOKEN: 'fake' } }
     await expect(start(project)).rejects.toMatchObject(refused)
+    // An agent kept from before a restart is reattached, never closed by this check.
     const kept = { releaseOutput: () => {}, taskIds: [], workCarried: true, launchOutgrown: null }
     await expect(start(project, kept)).resolves.toBeDefined()
     // Claude started but never answers: the start's ceiling, or Stop, still ends it.
