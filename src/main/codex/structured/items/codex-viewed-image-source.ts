@@ -3,7 +3,7 @@ import { isDescendantOrEqualExact } from '../../../filesystem/local-file-io/file
 import { parseAgentSessionAttachmentStorePath } from '../../../native-chat/agent-session-attachments/agent-session-attachment-references'
 import { getAgentSessionAttachmentStore } from '../../../native-chat/agent-session-attachments/agent-session-attachment-store-registry'
 import { nativeChatScratchFolderFor } from '../../../native-chat/conversation-files/native-chat-scratch-folder'
-import { sanitizeAgentSessionAttachmentName } from '../../../../shared/agent-session/agent-session-attachments'
+import { sanitizeAgentSessionAttachmentName } from '#shared/agent-session/agent-session-attachments'
 
 /** The copy's name without its extension: chats label an image by its file name. */
 export function viewedImageCopyName(path: string): string {

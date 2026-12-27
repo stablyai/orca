@@ -1,4 +1,4 @@
-import { getChromeExtensionOrigin } from '../../../../shared/browser/extensions/browser-extension-url'
+import { getChromeExtensionOrigin } from '#shared/browser/extensions/browser-extension-url'
 import { extensionHasPermission } from '../api-runtime/browser-extension-namespace-registry'
 import { hasBrowserExtensionHostPermission } from './browser-extension-permission-grants'
 import { browserExtensionHostPatternsInSession } from './browser-extension-session-permissions'

@@ -1,5 +1,5 @@
 import { afterEach, expect, it, vi } from 'vitest'
-import { setAgentFullAccessPolicy } from '../../../../shared/agent-launch/permissions/agent-full-access-policy'
+import { setAgentFullAccessPolicy } from '#shared/agent-launch/permissions/agent-full-access-policy'
 import { DSH_LAUNCH_SPEC } from '../../../dsh/dsh-acp-launch-spec'
 import type { ProviderRelayLaunch } from '../../../provider-relay/provider-relay-launch'
 import { launchRelayedAcpAgent } from '../acp-kept-agent'

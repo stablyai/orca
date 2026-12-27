@@ -3,7 +3,7 @@
 import { mkdir } from 'node:fs/promises'
 import { dirname } from 'node:path'
 import { writeFileAtomicallyIfUnchanged } from '../../filesystem/atomic-file-publication'
-import { botToolDetail, type BotOwnTool, type BotToolServer } from '../../../shared/bot-tools'
+import { botToolDetail, type BotOwnTool, type BotToolServer } from '#shared/bot-tools'
 import {
   advanceBotToolsEpoch,
   botToolsEpoch,
