@@ -51,8 +51,8 @@ export type NativeChatQuietAnswers = {
    *  a file or an item, started a worker, saved an automation or posted to a source. Its quiet
    *  result there is not "nothing to report". */
   actingTurns: ReadonlySet<string>
-  /** Outside a bot's chat, the quiet turns whose answer stays in view above the marker. */
-  answeredTurns: ReadonlySet<string>
+  /** Outside a bot's chat, the markers under an answer to the same message that stays in view. */
+  answeredRows: ReadonlySet<number>
   botAnswers: boolean
 }
 
@@ -78,8 +78,18 @@ export function nativeChatQuietAnswers(
   )
   const markerTurns = new Set(markerRows.flatMap((index) => turnKeys[index] ?? []))
   const actingTurns = new Set<string>()
-  const answeredTurns = new Set<string>()
-  const newestFirst = new Map<string, NativeChatMessage[]>()
+  const answeredRows = new Set<number>()
+  /** Per turn, the rows from a marker back to the person's message before it. */
+  const steps = new Map<string, { markers: number[]; newestFirst: NativeChatMessage[] }>()
+  const endStep = (key: string): void => {
+    const step = steps.get(key)
+    // Words that work followed fold away with it.
+    if (step && nativeChatTurnHasReportBeforeMarker(step.newestFirst, isMarker)) {
+      step.markers.forEach((index) => answeredRows.add(index))
+    }
+    steps.delete(key)
+  }
+  const markers = new Set(markerRows)
   for (let index = rows.length - 1; index >= 0 && markerTurns.size > 0; index -= 1) {
     const message = rows[index]!
     const key = turnKeys[index]
@@ -89,21 +99,21 @@ export function nativeChatQuietAnswers(
     if (changedTurns?.has(key) || rowActs(message) || (botAnswers && rowSays(message))) {
       actingTurns.add(key)
     }
-    if (!botAnswers && (message.role === 'assistant' || isAgentSessionReplyBoundary(message))) {
-      const turnRows = newestFirst.get(key)
-      if (turnRows) {
-        turnRows.push(message)
-      } else {
-        newestFirst.set(key, [message])
+    if (botAnswers) {
+      continue
+    }
+    if (message.role === 'user' && message.from === undefined) {
+      endStep(key)
+    } else if (markers.has(index) && !steps.has(key)) {
+      steps.set(key, { markers: [index], newestFirst: [message] })
+    } else if (message.role === 'assistant' || isAgentSessionReplyBoundary(message)) {
+      const step = steps.get(key)
+      step?.newestFirst.push(message)
+      if (markers.has(index)) {
+        step?.markers.push(index)
       }
     }
   }
-  for (const [key, turnRows] of newestFirst) {
-    // Words that work followed fold away with it.
-    if (nativeChatTurnHasReportBeforeMarker(turnRows, isMarker)) {
-      answeredTurns.add(key)
-      actingTurns.add(key)
-    }
-  }
-  return { markerRows, markerTurns, actingTurns, answeredTurns, botAnswers }
+  Array.from(steps.keys()).forEach(endStep)
+  return { markerRows, markerTurns, actingTurns, answeredRows, botAnswers }
 }

@@ -23,8 +23,8 @@ export function useMobileNativeChatTurnEffects(
     isWorking: boolean
   },
   undrawn: ReadonlySet<number>,
-  /** Quiet turns whose answer stays in view above the marker. */
-  answeredTurns: ReadonlySet<string>,
+  /** Quiet markers under an answer that stays in view. */
+  answeredRows: ReadonlySet<number>,
   /** Turns that said nothing worth a row, by their rows' ids. */
   quietIds: ReadonlySet<string> | undefined,
   /** Rows drawn as an answered prompt, without their Copy. */
@@ -51,11 +51,9 @@ export function useMobileNativeChatTurnEffects(
         turnKeys,
         inLiveWorkingTurn,
         isWorking,
-        answeredTurns.size === 0
-          ? undefined
-          : (index) => undrawn.has(index) && answeredTurns.has(turnKeys[index] ?? '')
+        answeredRows.size === 0 ? undefined : (index) => answeredRows.has(index)
       ),
-    [answeredTurns, isWorking, rows, turnKeys, inLiveWorkingTurn, undrawn]
+    [answeredRows, isWorking, rows, turnKeys, inLiveWorkingTurn]
   )
   const effects = useMemo(
     () =>

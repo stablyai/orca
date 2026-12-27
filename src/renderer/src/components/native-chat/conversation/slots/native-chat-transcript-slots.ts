@@ -178,7 +178,8 @@ export function buildNativeChatTranscript(
   const automationTurns = nativeChatAutomationTurnKeys(messages, turnKeys)
   const quietAnswers = nativeChatQuietAnswers(messages, turnKeys, {
     changedTurns: turnDiffs,
-    botAnswers: input.botAnswers
+    // Find shows a bot's replies as stored, so only the exact marker is replaced.
+    botAnswers: input.botAnswers && !input.unfoldBotUpdates
   })
   const { actingTurns, markerTurns } = quietAnswers
   const working = input.isWorking || input.lifecycleWorking

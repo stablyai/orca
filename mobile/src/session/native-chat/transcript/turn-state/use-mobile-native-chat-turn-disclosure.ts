@@ -168,7 +168,7 @@ export function useMobileNativeChatTurnDisclosure({
   const { effectProps, drawn } = useMobileNativeChatTurnEffects(
     { rows, setupRows: ordered, turnKeys, inLiveWorkingTurn, isWorking },
     answers.undrawnRows,
-    answers.answeredTurns,
+    answers.answeredRows,
     quiet?.ids,
     receipts
   )
