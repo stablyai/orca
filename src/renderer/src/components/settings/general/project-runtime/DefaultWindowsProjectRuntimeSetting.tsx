@@ -12,6 +12,7 @@ import {
 } from './wsl-runtime-retired-choices'
 import { useWslRuntimeRetired } from './use-wsl-runtime-retired'
 import { RuntimeChangeConfirm } from './RuntimeChangeConfirm'
+import { useWslHostsSettingOn } from '@/runtime/hosts/wsl/use-wsl-hosts-enabled'
 import { translate } from '@/i18n/i18n'
 import { useTranslate, type Translate } from '@/i18n/use-translate'
 
@@ -38,6 +39,7 @@ export function DefaultWindowsProjectRuntimeSetting({
 }: DefaultWindowsProjectRuntimeSettingProps): React.JSX.Element | null {
   const t = useTranslate()
   const retired = useWslRuntimeRetired()
+  const hostsOn = useWslHostsSettingOn()
   const [confirmingLeave, setConfirmingLeave] = useState(false)
   if (!wslSupportedPlatform) {
     return null
@@ -77,6 +79,7 @@ export function DefaultWindowsProjectRuntimeSetting({
           wslAvailable,
           wslCapabilitiesLoading,
           retired,
+          hostsOn,
           t
         )}
         control={
@@ -149,7 +152,7 @@ export function DefaultWindowsProjectRuntimeSetting({
       />
       {confirmingLeave ? (
         <RuntimeChangeConfirm
-          message={wslRuntimeLeaveCopy('default', t)}
+          message={wslRuntimeLeaveCopy('default', t, hostsOn)}
           onApply={() => {
             setConfirmingLeave(false)
             void updateSettings({ localWindowsRuntimeDefault: { kind: 'windows-host' } })
@@ -191,6 +194,7 @@ function getDefaultRuntimeDescription(
   wslAvailable: boolean,
   wslCapabilitiesLoading: boolean,
   retired: boolean,
+  hostsOn: boolean,
   t: Translate = translate
 ): string {
   if (defaultRuntime.kind === 'windows-host') {
@@ -198,7 +202,7 @@ function getDefaultRuntimeDescription(
       'auto.components.settings.DefaultWindowsProjectRuntimeSetting.windowsDescription',
       'Projects inherit Windows unless a project overrides it.'
     )
-    return retired ? `${windows} ${wslRuntimeRetiredHint(t)}` : windows
+    return retired ? `${windows} ${wslRuntimeRetiredHint(t, hostsOn)}` : windows
   }
   if (!wslAvailable && !wslCapabilitiesLoading) {
     return t(
