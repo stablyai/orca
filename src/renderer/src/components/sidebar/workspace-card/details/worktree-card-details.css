@@ -39,7 +39,7 @@
   [data-worktree-detail-section]:not(:hover, :has(:focus-visible))
     [data-worktree-detail-actions='header'],
   [data-worktree-card-line-activity]
-    .agent-disclosure-row:not(:hover, :has(:focus-visible))
+    .agent-disclosure-row:not(:hover, :focus-visible, :has(:focus-visible))
     [data-agent-child-disclosure-button],
   [data-worktree-card-line-activity]:not(:hover, :has(:focus-visible))
     .compact-agent-summary-button-expanded,
@@ -54,10 +54,23 @@
 
   [data-worktree-detail-row]:not(:hover, :has(:focus-visible)) [data-worktree-port-address] {
     padding-inline-end: 0;
+
+    [data-worktree-port-feedback] {
+      width: 1rem;
+    }
+
+    @media (prefers-reduced-motion: no-preference) {
+      /* Swap the toolbar for the full address and any copy feedback after the fade. */
+      transition: padding-inline-end 0s 150ms;
+
+      [data-worktree-port-feedback] {
+        transition: width 0s 150ms;
+      }
+    }
   }
 
   [data-worktree-card-line-activity]
-    .agent-disclosure-row:not(:hover, :has(:focus-visible))
+    .agent-disclosure-row:not(:hover, :focus-visible, :has(:focus-visible))
     .agent-child-disclosure-time {
     visibility: visible;
   }

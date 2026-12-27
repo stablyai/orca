@@ -248,8 +248,15 @@ function WorktreePortRow({
             >
               <span className="min-w-0 truncate">{processLabel}</span>
               <span className="text-muted-foreground/45">-</span>
-              <span className="min-w-0 truncate tabular-nums text-muted-foreground/70">
-                {address}
+              <span className="flex min-w-0 items-center tabular-nums text-muted-foreground/70">
+                <span className="truncate">{address}</span>
+                {copyStatus === 'copied' && (
+                  <Check
+                    aria-hidden
+                    data-worktree-port-feedback=""
+                    className="h-3 w-0 shrink-0 text-status-success"
+                  />
+                )}
               </span>
             </span>
           </TooltipTrigger>
