@@ -30614,6 +30614,7 @@
       "worktreeFolder": "Les nouveaux espaces de travail de ce projet sont configurés pour être créés dans WSL. Choisissez d'abord un dossier sur un lecteur Windows dans les paramètres de ce projet.",
       "worktreeLinksUnreadable": "Orca n’a pas pu lire les entrées de worktrees de ce dépôt dans {{path}}, la conversion n’a donc pas été effectuée. Vérifiez que le dossier est accessible, puis réessayez."
     },
+    "wslWorktreesOnWindows": "Git pour Windows ne peut pas lire ces espaces de travail, liés par WSL Git : {{paths}}. Sélectionnez « Réparer » pour les faire pointer vers des chemins Windows. Si vous utilisez encore Git dans WSL, il continue de fonctionner dans ceux situés sur le même lecteur que le projet, mais pas dans ceux situés sur un autre lecteur. Son propre nettoyage des worktrees pourra ensuite les supprimer.",
     "legacyDescription": "Orca exécute Git pour ce projet sur Windows, sauf les commandes d’espace de travail qui s’exécutent dans {{distro}}. Choisissez un seul Git pour l’ensemble ; les terminaux et les agents restent dans {{distro}}.",
     "useWslGit": "Utiliser Git WSL"
   },
@@ -30644,7 +30645,10 @@
       "lineEndingsFailed": "Orca n’a pas pu définir core.autocrlf dans ce dépôt.",
       "otherDistro": "Un espace de travail de {{name}} se trouve dans {{otherDistro}}. Ses terminaux continueront de démarrer dans {{otherDistro}}, quel que soit votre choix.",
       "wslFolder": "Une partie de {{name}} se trouve dans {{distro}} ; le projet ne peut donc pas passer entièrement à Windows. Clonez son dépôt du lecteur Windows dans {{distro}}, ou retirez d’abord le dossier WSL du projet.",
-      "repairOneWay": "La réparation est irréversible : ces espaces de travail ne fonctionnent ensuite qu’avec Git pour Windows."
+      "repairOneWay": "La réparation est irréversible : ces espaces de travail ne fonctionnent ensuite qu’avec Git pour Windows.",
+      "moveFirst": "Ces espaces de travail se trouvent dans {{distro}}. Déplacez-les d’abord vers Windows dans les paramètres du projet : {{paths}}",
+      "openSettings": "Ouvrir les paramètres du projet",
+      "movePaused": "Ces espaces de travail se trouvent dans {{distro}} et doivent d’abord être déplacés vers Windows. Le déplacement des espaces de travail hors de WSL est suspendu pour le moment : {{paths}}"
     }
   },
   "wslHostWindowsDriveFolder": {
@@ -31122,7 +31126,13 @@
       "recordsUnreadable": "Orca n’a pas pu lire les entrées de worktrees de ce dépôt dans {{path}}. Vérifiez que le dossier est accessible, puis choisissez de nouveau « Réparer ».",
       "partial": "Certains liens de worktrees ont été réparés, mais pas ceux-ci : {{paths}}. Choisissez de nouveau « Réparer ».",
       "done": "Les liens des worktrees ont été réparés.",
-      "failed": "Orca n’a pas pu réparer ces worktrees. Rien n’a été supprimé. Vérifiez-les avec git worktree list, puis réessayez."
+      "failed": "Orca n’a pas pu réparer ces worktrees. Rien n’a été supprimé. Vérifiez-les avec git worktree list, puis réessayez.",
+      "skipped": "La réparation les a laissés de côté, car ils se trouvent dans WSL : {{paths}}",
+      "skippedOnWindows": "La réparation les a laissés de côté. Ils se trouvent dans WSL ou sur un lecteur que WSL montait sous un autre chemin : {{paths}}",
+      "doneExceptSome": "Certains liens de worktrees ont été réparés",
+      "notRepairedUnreadable": "Ceux-ci n’ont pas pu être réparés : {{list}}. Pour un dossier inaccessible par Orca, connectez son lecteur ou vérifiez ses autorisations, puis choisissez de nouveau « Réparer ».",
+      "notRepaired": "Ceux-ci n’ont pas pu être réparés : {{list}}.",
+      "otherHost": "La réparation ne fonctionne que pour les projets sur cet ordinateur. Ce projet est lié à un autre hôte."
     },
     "title": "Déplacer des projets vers l'hôte {{distro}}",
     "loading": "Vérification des projets dans {{distro}}…",
@@ -31429,7 +31439,8 @@
       "wsl1CannotMove": "{{distro}} utilise WSL 1, qui ne peut pas exécuter d’hôte Orca. Convertissez-la avec {{command}}, puis rouvrez ce menu pour voir comment utiliser ce projet sur son hôte, ou retirez-le d’Orca.",
       "cannotMoveWhy": "Orca n’ouvre plus les projets WSL depuis Windows, et celui-ci ne peut pas être déplacé vers l’hôte {{distro}} en l’état. Voyez pourquoi et ce que vous pouvez faire, ou retirez-le d’Orca. Vos fichiers restent où ils sont.",
       "triesFailed": "Les dernières tentatives de déplacement de projets vers l’hôte {{distro}} ont échoué.",
-      "moveToDrive": "Déplacer vers votre lecteur Windows…"
+      "moveToDrive": "Déplacer vers votre lecteur Windows…",
+      "workspaceMoveInSettings": "Orca n’ouvre plus les dossiers situés dans WSL depuis Windows. Pour continuer à utiliser cet espace de travail, déplacez-le vers votre lecteur Windows dans les paramètres du projet, sous « Runtime du projet ». Vous pouvez aussi ouvrir le dossier dans un terminal WSL ou le retirer d’Orca (ses fichiers restent dans WSL)."
     },
     "typingLock": {
       "title": "Finalisation du déplacement du projet…",
@@ -37485,7 +37496,11 @@
       "text_other": "{{count}} espaces de travail de ce projet se trouvent dans {{distro}}, où Git pour Windows ne peut pas les utiliser. Orca peut les recréer sur votre lecteur Windows et basculer ce projet vers Git pour Windows. Les anciens dossiers restent sur le disque ; Orca n’y supprime rien.",
       "text_many": "{{count}} espaces de travail de ce projet se trouvent dans {{distro}}, où Git pour Windows ne peut pas les utiliser. Orca peut les recréer sur votre lecteur Windows et basculer ce projet vers Git pour Windows. Les anciens dossiers restent sur le disque ; Orca n’y supprime rien.",
       "notYet": "Impossible de le déplacer pour l’instant :",
-      "gitTooOld": "Ce projet a des espaces de travail dans sa distro WSL. Pour les déplacer vers votre lecteur Windows, Orca a besoin de Git pour Windows 2.33 ou ultérieur, et cet ordinateur a la version {{version}}. Mettez Git pour Windows à jour, puis relancez la vérification."
+      "gitTooOld": "Ce projet a des espaces de travail dans sa distro WSL. Pour les déplacer vers votre lecteur Windows, Orca a besoin de Git pour Windows 2.33 ou ultérieur, et cet ordinateur a la version {{version}}. Mettez Git pour Windows à jour, puis relancez la vérification.",
+      "onWindowsGit_one": "Un espace de travail de ce projet se trouve dans {{distro}}, où Git pour Windows ne peut pas l’utiliser. Orca peut le recréer sur votre lecteur Windows. L’ancien dossier reste sur le disque ; Orca n’y supprime rien.",
+      "onWindowsGit_other": "{{count}} espaces de travail de ce projet se trouvent dans {{distro}}, où Git pour Windows ne peut pas les utiliser. Orca peut les recréer sur votre lecteur Windows. Les anciens dossiers restent sur le disque ; Orca n’y supprime rien.",
+      "driveBlocked": "Git pour Windows ne peut pas encore reprendre ces espaces de travail sur votre lecteur Windows, donc aucun déplacement n’est possible :",
+      "onDrive": "Ces espaces de travail sont déjà sur votre lecteur Windows. Ils basculent vers Git pour Windows lors du déplacement : {{paths}}"
     },
     "failed": "Orca n’a pas pu déplacer ces espaces de travail.",
     "confirm": {
@@ -37511,6 +37526,9 @@
       "title_many": "Déplacer {{count}} espaces de travail vers Windows ?",
       "closedChats_one": "Un chat fermé reste dans l’historique, mais vous risquez de ne pas pouvoir le continuer dans le nouveau dossier : {{names}}",
       "closedChats_other": "{{count}} chats fermés restent dans l’historique, mais vous risquez de ne pas pouvoir les continuer dans le nouveau dossier : {{names}}",
+      "whatOnWindowsGit": "Orca recrée ces espaces de travail dans les nouveaux dossiers, puis redémarre.",
+      "togetherOnWindowsGit": "Ils se déplacent ensemble : si l’un ne peut pas être recréé, tous retournent dans leurs anciens dossiers.",
+      "onDrive": "Ces espaces de travail restent à leur place et basculent vers Git pour Windows : {{paths}}. Git dans les terminaux WSL ne continue de fonctionner que dans ceux situés sur le même lecteur que le projet.",
       "closedChats_many": "{{count}} chats fermés restent dans l’historique, mais vous risquez de ne pas pouvoir les continuer dans le nouveau dossier : {{names}}"
     },
     "notice": {
@@ -37567,14 +37585,29 @@
       "nothingMoved": "Rien n’a été déplacé.",
       "wentBack": "Aucun espace de travail n’a été déplacé ; le projet reste sur Git WSL.",
       "closeChatsIn": "Fermez d’abord ces chats dans {{folders}} : {{names}}.",
-      "agentOpenIn": "Un agent s’exécute ou est en veille dans {{folders}}. Fermez-le d’abord."
+      "agentOpenIn": "Un agent s’exécute ou est en veille dans {{folders}}. Fermez-le d’abord.",
+      "noneMoved": "Aucun espace de travail n’a été déplacé."
     },
     "left": {
       "branch": "Orca a annulé le déplacement, mais n’a pas pu rendre {{branch}} à {{path}} car un dossier a été modifié entre-temps. Le projet reste sur Git WSL.",
       "noBranch": "Orca n’a pas pu annuler complètement le déplacement de {{path}} car un dossier a été modifié entre-temps. Le projet reste sur Git WSL.",
       "newFolder": "Le nouveau dossier existe toujours : {{path}}. Pour le supprimer, commitez ou copiez d’abord ce dont vous avez besoin depuis celui-ci, puis exécutez « git worktree remove » avec Git pour Windows.",
       "newFolderGone": "Aucun nouveau dossier ne reste à {{path}}.",
-      "switchBack": "Pour continuer avec {{branch}} dans l’ancien dossier, exécutez-y « git switch {{branch}} » une fois qu’aucun autre dossier ne l’utilise."
+      "switchBack": "Pour continuer avec {{branch}} dans l’ancien dossier, exécutez-y « git switch {{branch}} » une fois qu’aucun autre dossier ne l’utilise.",
+      "branchOnWindowsGit": "Orca a annulé le déplacement, mais n’a pas pu rendre {{branch}} à {{path}} car un dossier a été modifié entre-temps.",
+      "noBranchOnWindowsGit": "Orca n’a pas pu annuler complètement le déplacement de {{path}} car un dossier a été modifié entre-temps."
+    },
+    "first": {
+      "distroMissing": "Orca ne trouve pas {{distro}}, il ne peut donc pas déplacer ces espaces de travail : {{paths}}. Rendez {{distro}} de nouveau disponible. S’il a disparu définitivement, réglez « Runtime du projet » ci-dessus sur Windows.",
+      "paused": "Le déplacement des espaces de travail hors de WSL est suspendu pour le moment. Rien n’a été modifié : {{paths}}",
+      "text": "Ces espaces de travail se trouvent dans {{distro}}, où Git pour Windows ne peut pas les utiliser : {{paths}}",
+      "check": "Vérifier s’ils peuvent être déplacés"
+    },
+    "unknown": {
+      "folder": "Les nouveaux espaces de travail de ce projet sont configurés pour être créés dans WSL. Choisissez d’abord un dossier sur un lecteur Windows sous « Emplacement des worktrees ».",
+      "gitMissing": "Git pour Windows n’est pas installé. Installez-le depuis git-scm.com, puis relancez la vérification.",
+      "recordsUnreadable": "Orca n’a pas pu lire les entrées de worktrees de ce dépôt dans {{path}}. Vérifiez que le dossier est accessible, puis relancez la vérification.",
+      "failed": "Orca n’a pas pu vérifier si ce projet contient des espaces de travail dans WSL."
     }
   }
 }
