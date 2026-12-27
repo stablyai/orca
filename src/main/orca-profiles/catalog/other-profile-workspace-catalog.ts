@@ -173,8 +173,22 @@ function readProfileWorktreeIdsFromJson(dataFile: string): ProfileWorkspaceIds |
   }
   const state = parsed
   const ids = new Set<string>()
+  if (
+    state.worktreeMeta !== undefined &&
+    state.worktreeMeta !== null &&
+    !isPlainRecord(state.worktreeMeta)
+  ) {
+    return null
+  }
   if (isPlainRecord(state.worktreeMeta)) {
     addWorktreeMetaIds(state.worktreeMeta, ids)
+  }
+  if (
+    state.folderWorkspaces !== undefined &&
+    state.folderWorkspaces !== null &&
+    !Array.isArray(state.folderWorkspaces)
+  ) {
+    return null
   }
   if (Array.isArray(state.folderWorkspaces)) {
     for (const workspace of state.folderWorkspaces) {
