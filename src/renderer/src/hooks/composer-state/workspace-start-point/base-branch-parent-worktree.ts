@@ -1,5 +1,4 @@
-import { useAppStore } from '@/store'
-import { selectWorktreesByRepo } from '@/store/workspaces/catalog/workspace-record-fields'
+import { useWorktreesForRepo } from '@/store/slices/worktrees/listing/use-worktree-catalog'
 import {
   getRepoExecutionHostId,
   getWorktreeExecutionHostId
@@ -35,13 +34,8 @@ export function useBaseBranchParentWorktreeId(
   groups: Pick<ComposerGroups, 'runtimeTargetSelection'>
 ): string | null {
   const { selectedEphemeralVmRecipeId, selectedRepo } = groups.runtimeTargetSelection
-  return useAppStore((state) =>
-    baseBranch && selectedRepo && !selectedEphemeralVmRecipeId
-      ? findBaseBranchWorktreeId(
-          baseBranch,
-          selectedRepo,
-          selectWorktreesByRepo(state)[selectedRepo.id] ?? []
-        )
-      : null
-  )
+  const worktrees = useWorktreesForRepo(baseBranch && selectedRepo ? selectedRepo.id : null)
+  return baseBranch && selectedRepo && !selectedEphemeralVmRecipeId
+    ? findBaseBranchWorktreeId(baseBranch, selectedRepo, worktrees)
+    : null
 }
