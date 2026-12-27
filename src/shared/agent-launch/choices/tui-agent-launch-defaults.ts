@@ -5,6 +5,8 @@ import {
 } from '../permissions/agent-permission-env'
 import type { GlobalSettings } from '../../settings/global-settings-types'
 import { isTuiAgent } from '../catalog/tui-agent-config'
+import { AGENTS_IGNORING_OPTION_TERMINATOR } from '../permissions/agent-full-access-flags'
+import { agentRequiredValueOptions } from '../../agent-session/options/launch/agent-session-option-agent-args'
 import { YOLO_TUI_AGENT_ARGS, YOLO_TUI_AGENT_ENV } from '../permissions/tui-agent-permissions'
 import {
   readLaunchPermissionChoice,
@@ -92,11 +94,22 @@ export function tuiAgentArgsBypassPermissions(
     return false
   }
   const terminator = tokenized.tokens.indexOf('--')
-  const options = terminator === -1 ? tokenized.tokens : tokenized.tokens.slice(0, terminator)
+  const options =
+    terminator === -1 || AGENTS_IGNORING_OPTION_TERMINATOR.has(agent)
+      ? tokenized.tokens
+      : tokenized.tokens.slice(0, terminator)
+  const valueOptions = new Set(agentRequiredValueOptions(agent))
   // A token sequence: several agents' bypass is a flag and its value (`--permission-mode X`).
-  return options.some((_, start) =>
-    bypass.tokens.every((token, offset) => options[start + offset] === token)
-  )
+  for (let start = 0; start < options.length; start += 1) {
+    if (bypass.tokens.every((token, offset) => options[start + offset] === token)) {
+      return true
+    }
+    // The word after a value-taking option is its operand, not a flag (`--file --yolo`).
+    if (valueOptions.has(options[start]!)) {
+      start += 1
+    }
+  }
+  return false
 }
 
 function sanitizeTuiAgentLaunchArgs(agent: TuiAgent, args: string): string {
