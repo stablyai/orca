@@ -78,18 +78,48 @@ export function parseOmpModelList(stdout: string): CommitMessageModel[] {
   return [...byId.values()]
 }
 
-/** The effective enabledModels patterns, or null when the probe output is unusable. */
+/** The effective enabledModels patterns, or null when the probe output is unusable.
+ * Scoped entries (`{ pattern, scope }`) only narrow the list when their scope is a
+ * non-empty string or non-empty array; an entry with no scope, or an empty scope,
+ * keeps the full list, so the whole value is unusable as a filter (null). */
 export function parseOmpEnabledModels(stdout: string): string[] | null {
   const parsed = parseJsonObject(stdout)
   if (!parsed || typeof parsed !== 'object' || !('value' in parsed)) {
     return null
   }
   const value: unknown = parsed.value
-  if (
-    !Array.isArray(value) ||
-    !value.every((entry): entry is string => typeof entry === 'string')
-  ) {
+  if (!Array.isArray(value)) {
     return null
   }
-  return value
+  const patterns: string[] = []
+  for (const entry of value) {
+    if (typeof entry === 'string') {
+      patterns.push(entry)
+      continue
+    }
+    if (!entry || typeof entry !== 'object' || Array.isArray(entry)) {
+      return null
+    }
+    const record = entry as Record<string, unknown>
+    const pattern =
+      typeof record.pattern === 'string'
+        ? record.pattern
+        : typeof record.model === 'string'
+          ? record.model
+          : typeof record.id === 'string'
+            ? record.id
+            : null
+    if (pattern === null) {
+      return null
+    }
+    const scope = record.scope
+    const hasScope =
+      (typeof scope === 'string' && scope.trim() !== '') ||
+      (Array.isArray(scope) && scope.some((item) => typeof item === 'string' && item.trim() !== ''))
+    if (!hasScope) {
+      return null
+    }
+    patterns.push(pattern)
+  }
+  return patterns
 }

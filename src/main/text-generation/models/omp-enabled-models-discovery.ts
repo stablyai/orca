@@ -67,7 +67,7 @@ export async function hideModelsOutsideOmpScope(
   workspace: OmpWorkspace
 ): Promise<DiscoverCommitMessageModelsResult> {
   const [listed, patterns] = await Promise.all([listing, readOmpEnabledModels(workspace)])
-  if (!listed.success || listed.catalogOrigin !== 'probe') {
+  if (!listed.success || listed.catalogOrigin !== 'probe' || patterns.length === 0) {
     return listed
   }
   const enabled = new Set(filterOmpModelsByEnabledModels(listed.models, patterns))
