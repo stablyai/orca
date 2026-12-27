@@ -8,7 +8,10 @@ import {
 } from '../../../../dictation/MobileDictationLiveControls'
 import { useMobileDictationCancelDrop } from '../../../../dictation/use-mobile-dictation-cancel-drop'
 import { useMobileTranslation } from '../../../../i18n/use-mobile-translation'
-import { keepHeldPressThroughLongPress } from '../../../../platform/held-press-long-press'
+import {
+  heldPressStyle,
+  keepHeldPressThroughLongPress
+} from '../../../../platform/held-press-long-press'
 import { useKeyboardPersistingTaps } from '../../../../platform/keyboard/keyboard-persisting-taps'
 import {
   COMPOSER_CONTROL_HIT_SLOP,
@@ -84,13 +87,16 @@ export function MobileNativeChatComposerMic({
       )}
       style={({ pressed }) => [
         filled ? inputStyles.controlButton : inputStyles.ghostButton,
-        pressed && inputStyles.pressed
+        pressed && inputStyles.pressed,
+        dictationMode === 'hold' && heldPressStyle
       ]}
       // Hold mode is walkie-talkie (press-in/out); toggle mode taps.
       onPress={dictationMode === 'hold' ? undefined : start(onMicPress)}
       onPressIn={dictationMode === 'hold' ? start(onMicPressIn) : undefined}
       onPressOut={dictationMode === 'hold' ? release : undefined}
       onLongPress={dictationMode === 'hold' ? keepHeldPressThroughLongPress : undefined}
+      // An answer card scrolls its recording controls into view under the finger.
+      cancelable={dictationMode !== 'hold'}
       disabled={disabled && !micActive}
       hitSlop={COMPOSER_CONTROL_HIT_SLOP}
     >

@@ -1,0 +1,106 @@
+diff --git a/dist/cjs/exports/Pressable/index.js b/dist/cjs/exports/Pressable/index.js
+index 9736a6921921b6f754a9508de63ff4cf5bb835d1..6494a1b5c6f67e9bd94e3ed34210bb845b824fd7 100644
+--- a/dist/cjs/exports/Pressable/index.js
++++ b/dist/cjs/exports/Pressable/index.js
+@@ -23,13 +23,14 @@ var _useHover = _interopRequireDefault(require("../../modules/useHover"));
+ var _usePressEvents = _interopRequireDefault(require("../../modules/usePressEvents"));
+ var _StyleSheet = _interopRequireDefault(require("../StyleSheet"));
+ var _View = _interopRequireDefault(require("../View"));
+-var _excluded = ["children", "delayLongPress", "delayPressIn", "delayPressOut", "disabled", "onBlur", "onContextMenu", "onFocus", "onHoverIn", "onHoverOut", "onKeyDown", "onLongPress", "onPress", "onPressMove", "onPressIn", "onPressOut", "style", "tabIndex", "testOnly_hovered", "testOnly_pressed"];
++var _excluded = ["cancelable", "children", "delayLongPress", "delayPressIn", "delayPressOut", "disabled", "onBlur", "onContextMenu", "onFocus", "onHoverIn", "onHoverOut", "onKeyDown", "onLongPress", "onPress", "onPressMove", "onPressIn", "onPressOut", "style", "tabIndex", "testOnly_hovered", "testOnly_pressed"];
+ /**
+  * Component used to build display components that should respond to whether the
+  * component is currently pressed or not.
+  */
+ function Pressable(props, forwardedRef) {
+-  var children = props.children,
++  var cancelable = props.cancelable,
++    children = props.children,
+     delayLongPress = props.delayLongPress,
+     delayPressIn = props.delayPressIn,
+     delayPressOut = props.delayPressOut,
+@@ -62,6 +63,7 @@ function Pressable(props, forwardedRef) {
+   var hostRef = (0, _react.useRef)(null);
+   var setRef = (0, _useMergeRefs.default)(forwardedRef, hostRef);
+   var pressConfig = (0, _react.useMemo)(() => ({
++    cancelable,
+     delayLongPress,
+     delayPressStart: delayPressIn,
+     delayPressEnd: delayPressOut,
+@@ -72,7 +74,7 @@ function Pressable(props, forwardedRef) {
+     onPressStart: onPressIn,
+     onPressMove,
+     onPressEnd: onPressOut
+-  }), [delayLongPress, delayPressIn, delayPressOut, disabled, onLongPress, onPress, onPressIn, onPressMove, onPressOut, setPressed]);
++  }), [cancelable, delayLongPress, delayPressIn, delayPressOut, disabled, onLongPress, onPress, onPressIn, onPressMove, onPressOut, setPressed]);
+   var pressEventHandlers = (0, _usePressEvents.default)(hostRef, pressConfig);
+   var onContextMenuPress = pressEventHandlers.onContextMenu,
+     onKeyDownPress = pressEventHandlers.onKeyDown;
+diff --git a/dist/cjs/modules/usePressEvents/PressResponder.js b/dist/cjs/modules/usePressEvents/PressResponder.js
+index 0105cede2efc760dfbf1f58fadd0d93615001421..0c4e82c8aef8af2c9ab5f22cd22fc7c4edf2fc7f 100644
+--- a/dist/cjs/modules/usePressEvents/PressResponder.js
++++ b/dist/cjs/modules/usePressEvents/PressResponder.js
+@@ -288,7 +288,8 @@ class PressResponder {
+         if (!disabled && onLongPress != null && this._isPointerTouch && event.nativeEvent.type === 'contextmenu') {
+           return false;
+         }
+-        if (cancelable == null) {
++        // A mouse's context menu takes the mouseup, so no press outlives it.
++        if (cancelable == null || event.nativeEvent.type === 'contextmenu') {
+           return true;
+         }
+         return cancelable;
+diff --git a/dist/exports/Pressable/index.js b/dist/exports/Pressable/index.js
+index d3148da48808306b3e4d88f6b0a8e44cc6fe6b1d..09ba5d72d0b8b4b8dd7e5712e58fa5eeb448fba8 100644
+--- a/dist/exports/Pressable/index.js
++++ b/dist/exports/Pressable/index.js
+@@ -11,7 +11,7 @@
+ 
+ import _extends from "@babel/runtime/helpers/extends";
+ import _objectWithoutPropertiesLoose from "@babel/runtime/helpers/objectWithoutPropertiesLoose";
+-var _excluded = ["children", "delayLongPress", "delayPressIn", "delayPressOut", "disabled", "onBlur", "onContextMenu", "onFocus", "onHoverIn", "onHoverOut", "onKeyDown", "onLongPress", "onPress", "onPressMove", "onPressIn", "onPressOut", "style", "tabIndex", "testOnly_hovered", "testOnly_pressed"];
++var _excluded = ["cancelable", "children", "delayLongPress", "delayPressIn", "delayPressOut", "disabled", "onBlur", "onContextMenu", "onFocus", "onHoverIn", "onHoverOut", "onKeyDown", "onLongPress", "onPress", "onPressMove", "onPressIn", "onPressOut", "style", "tabIndex", "testOnly_hovered", "testOnly_pressed"];
+ import * as React from 'react';
+ import { forwardRef, memo, useMemo, useState, useRef } from 'react';
+ import useMergeRefs from '../../modules/useMergeRefs';
+@@ -24,7 +24,8 @@ import View from '../View';
+  * component is currently pressed or not.
+  */
+ function Pressable(props, forwardedRef) {
+-  var children = props.children,
++  var cancelable = props.cancelable,
++    children = props.children,
+     delayLongPress = props.delayLongPress,
+     delayPressIn = props.delayPressIn,
+     delayPressOut = props.delayPressOut,
+@@ -57,6 +58,7 @@ function Pressable(props, forwardedRef) {
+   var hostRef = useRef(null);
+   var setRef = useMergeRefs(forwardedRef, hostRef);
+   var pressConfig = useMemo(() => ({
++    cancelable,
+     delayLongPress,
+     delayPressStart: delayPressIn,
+     delayPressEnd: delayPressOut,
+@@ -67,7 +69,7 @@ function Pressable(props, forwardedRef) {
+     onPressStart: onPressIn,
+     onPressMove,
+     onPressEnd: onPressOut
+-  }), [delayLongPress, delayPressIn, delayPressOut, disabled, onLongPress, onPress, onPressIn, onPressMove, onPressOut, setPressed]);
++  }), [cancelable, delayLongPress, delayPressIn, delayPressOut, disabled, onLongPress, onPress, onPressIn, onPressMove, onPressOut, setPressed]);
+   var pressEventHandlers = usePressEvents(hostRef, pressConfig);
+   var onContextMenuPress = pressEventHandlers.onContextMenu,
+     onKeyDownPress = pressEventHandlers.onKeyDown;
+diff --git a/dist/modules/usePressEvents/PressResponder.js b/dist/modules/usePressEvents/PressResponder.js
+index be76b2b81b0173e63b47e3c8687c044204283133..5c6d32cf013071ec75bc757397e507535045c9a2 100644
+--- a/dist/modules/usePressEvents/PressResponder.js
++++ b/dist/modules/usePressEvents/PressResponder.js
+@@ -286,7 +286,8 @@ export default class PressResponder {
+         if (!disabled && onLongPress != null && this._isPointerTouch && event.nativeEvent.type === 'contextmenu') {
+           return false;
+         }
+-        if (cancelable == null) {
++        // A mouse's context menu takes the mouseup, so no press outlives it.
++        if (cancelable == null || event.nativeEvent.type === 'contextmenu') {
+           return true;
+         }
+         return cancelable;
