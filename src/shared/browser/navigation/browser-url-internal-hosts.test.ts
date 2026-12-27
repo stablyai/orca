@@ -71,6 +71,7 @@ describe('internal addresses with paths or query params', () => {
     'site:wiki.corp.internal',
     'site:nas.lan',
     'site:nas.home',
+    'site:nas.home.arpa',
     'site:wiki.corp',
     'site:wiki.intranet',
     'from:alice@mail.corp',

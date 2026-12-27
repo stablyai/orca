@@ -31,7 +31,7 @@ const LONE_DOMAIN_PATTERN = new RegExp(
   `^(?:[\\w.+-]+@)?((?:${HOST_LABEL}\\.)+[a-z][a-z0-9-]*)\\.?(?:/[^\\s:?#\\\\@%]*)?$`,
   'i'
 )
-const PRIVATE_DOMAIN_PATTERN = /\.(?:internal|lan|home|corp|intranet)$/
+const PRIVATE_DOMAIN_PATTERN = /\.(?:internal|lan|home|home\.arpa|corp|intranet)$/
 
 // Unspaced operands may be private addresses or credentials, which must never reach a search engine.
 function isSearchableLoneOperator(protocol: string, operand: string): boolean {
