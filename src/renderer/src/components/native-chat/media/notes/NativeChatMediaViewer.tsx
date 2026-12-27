@@ -7,18 +7,14 @@ import { useNativeChatImageFrame, useNotedImage } from '../images/native-chat-im
 import { copyableNativeChatImageSrc } from '../images/native-chat-image-copy'
 import { imageDownloadName } from '../images/native-chat-image-download'
 import { nativeChatMediaViewerFit } from './native-chat-media-viewer-insets'
-import { NativeChatMediaNoteBubble } from './NativeChatMediaNoteBubble'
+import { NativeChatMediaOpenNote } from './NativeChatMediaNoteBubble'
 import { NativeChatMediaViewerPicture } from './NativeChatMediaViewerPicture'
 import {
   MEDIA_VIEWER_STAGE_CLASS,
   NativeChatMediaNotesHolder,
   NativeChatMediaViewerDock
 } from './NativeChatMediaViewerChrome'
-import {
-  NativeChatMediaNotesHint,
-  NativeChatMediaNotesStatus,
-  nativeChatNotesStatusShown
-} from './NativeChatMediaNotesStatus'
+import { nativeChatNotesStatusLine } from './NativeChatMediaNotesStatus'
 import { NativeChatMediaViewerTopBar } from './NativeChatMediaViewerTopBar'
 import { useNativeChatNotesEditor } from './use-native-chat-notes-editor'
 import type * as Viewer from './native-chat-media-viewer-props'
@@ -249,10 +245,6 @@ function ViewerBody({
     setAnnotating(false)
   }
   const finishAnnotating = isVideo ? leaveAnnotationMode : close
-  const openNote = (id: string): void => {
-    setAnnotating((wanted) => wanted || canAnnotate)
-    editor.open(id)
-  }
 
   const startAnnotatingNow = (): void => {
     setAnnotating(true)
@@ -287,16 +279,9 @@ function ViewerBody({
   })
 
   const view = loaded && viewOffset ? { size: loaded.size, scale, offset: viewOffset } : null
-  // The open note, beside its number. A video's shows on its own frame only, and never in a capture.
-  const written = editor.pending ?? editor.editing
-  const noteShown =
-    written && (!isVideo || (!video.capturing && video.onShownFrame([written]).length > 0))
-      ? written
-      : null
   // A video's dock stays at the bottom with its playback bar; an image's follows the picture.
   const pictureBottom =
     viewOffset && loaded && !isVideo ? viewOffset.y + loaded.size.height * scale : null
-  const videoNotice = isVideo ? video.notice(annotating, scale) : undefined
   const onPlace = isVideo ? video.placeOnFrame : placing ? editor.place : NOOP
 
   return (
@@ -356,27 +341,24 @@ function ViewerBody({
             editor={editor}
             annotating={placing}
             onPlace={onPlace}
-            onOpenNote={openNote}
+            onOpenNote={(id) => {
+              setAnnotating((wanted) => wanted || canAnnotate)
+              editor.open(id)
+            }}
             imageLoadedSrc={imageLoaded?.src ?? null}
             onImageLoaded={onImageLoaded}
             onImageError={() => setBrokenSrc(src)}
             fallback={fallback}
           />
         </div>
-        {noteShown && panZoom.viewport ? (
-          <NativeChatMediaNoteBubble
-            key={noteShown.id}
-            editor={editor}
-            note={noteShown}
-            view={view}
-            viewport={panZoom.viewport}
-            toolbar={Math.max(
-              nativeChatMediaViewerFit(isVideo).insets.bottom,
-              pictureBottom === null ? 0 : panZoom.viewport.height - pictureBottom - 16
-            )}
-            onClosed={focusMedia}
-          />
-        ) : null}
+        <NativeChatMediaOpenNote
+          editor={editor}
+          view={view}
+          viewport={panZoom.viewport}
+          pictureBottom={pictureBottom}
+          video={isVideo ? video : null}
+          onClosed={focusMedia}
+        />
         <NativeChatMediaViewerDock
           downloadName={imageDownloadName(title, source)}
           src={hasUsableOriginal ? originalSrc : null}
@@ -398,19 +380,14 @@ function ViewerBody({
           onOpenInEditor={onOpenInEditor ? () => void close(onOpenInEditor) : undefined}
           zoomLockedReason={still.zoomLockedReason}
           transport={isVideo && loaded ? <NativeChatVideoTransport video={video} /> : null}
-          notice={videoNotice === undefined ? notice : videoNotice}
-          status={
-            // Never in a captured frame, nor over the line that says one is being captured.
-            video.capturing ? null : nativeChatNotesStatusShown(editor, !hasUsableOriginal) ? (
-              <NativeChatMediaNotesStatus
-                editor={editor}
-                inTab={Boolean(videoTab)}
-                keepRemovalNotice={!hasUsableOriginal}
-              />
-            ) : placing && !written && !editor.notes.length && !videoNotice ? (
-              <NativeChatMediaNotesHint />
-            ) : null
-          }
+          notice={isVideo ? video.notice(annotating, scale) : notice}
+          status={nativeChatNotesStatusLine({
+            editor,
+            inTab: Boolean(videoTab),
+            keepRemovalNotice: !hasUsableOriginal,
+            capturing: video.capturing,
+            hint: placing
+          })}
           onControlsWidthChange={panelShown === 'wide' ? setDockWidth : undefined}
         />
       </div>
@@ -422,8 +399,7 @@ function ViewerBody({
           stage={{ panZoom, contentSize: loaded?.size ?? null, dockWidth, hasTransport: isVideo }}
           placementReason={placementReason}
           onHide={() => setPanelHidden(true)}
-          onOpenNote={openNote}
-          onCleared={focusMedia}
+          onEditorClosed={focusMedia}
         />
       ) : null}
     </>

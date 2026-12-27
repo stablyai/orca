@@ -1,47 +1,21 @@
 import { MEDIA_VIEWER_PAN_INSETS } from './native-chat-media-viewer-insets'
 import type { NativeChatNoteMark } from './native-chat-media-notes'
 
-type Rect = { left: number; top: number; right: number; bottom: number }
 type Size = { width: number; height: number }
-export type NativeChatNoteBubblePlace = { left: number; top: number; side: string }
-
-/** Space between a number and its note, and the least kept to the window's edges. */
-const GAP = 9
-const EDGE = 12
-
+type Place = { left: number; top: number; side: string }
 export type NativeChatMediaView = {
   size: Size
   scale: number
   offset: { x: number; y: number }
 }
 
-/** A mark's number as drawn (see NativeChatMediaMarks), and the part of the picture it is about. */
-function markRects(
-  mark: NativeChatNoteMark,
-  { size, scale, offset }: NativeChatMediaView
-): { badge: Rect; about: Rect } {
-  const width = size.width * scale
-  const height = size.height * scale
-  const x = offset.x + mark.x * width
-  const y = offset.y + mark.y * height
-  return mark.kind === 'box'
-    ? {
-        badge: { left: x - 8, top: y - 8, right: x + 12, bottom: y + 12 },
-        about: { left: x, top: y, right: x + mark.width * width, bottom: y + mark.height * height }
-      }
-    : {
-        badge: { left: x + 2, top: y - 24, right: x + 22, bottom: y - 4 },
-        about: { left: x - 60, top: y - 18, right: x + 8, bottom: y + 28 }
-      }
-}
+/** Space between a number and its note, and the least kept to the window's edges. */
+const GAP = 9
+const EDGE = 12
 
-const overlap = (a: Rect, b: Rect): number =>
-  Math.max(0, Math.min(a.right, b.right) - Math.max(a.left, b.left)) *
-  Math.max(0, Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top))
-
-/** Puts a note right beside its number, inside the window, clear of the toolbar and, where it can,
- *  of the spot it is about. `side`, where it is now, is kept unless another is much better, so
- *  typing never makes it jump. */
+/** Puts a note right beside its number, inside the window and above the toolbar: on the first side
+ *  with room, those that leave the marked spot in view first. `side`, where it is now, is kept
+ *  while it fits, so typing never makes it jump. */
 export function nativeChatNoteBubblePlace({
   mark,
   view,
@@ -58,45 +32,35 @@ export function nativeChatNoteBubblePlace({
   /** How much of the bottom the toolbar covers. */
   toolbar: number
   side?: string
-}): NativeChatNoteBubblePlace {
+}): Place {
   const maxLeft = Math.max(EDGE, viewport.width - EDGE - bubble.width)
   const minTop = MEDIA_VIEWER_PAN_INSETS.top + 8
-  const maxTop = Math.max(minTop, viewport.height - EDGE - bubble.height)
-  const clampLeft = (left: number): number => Math.min(maxLeft, Math.max(EDGE, left))
-  const clampTop = (top: number): number => Math.min(maxTop, Math.max(minTop, top))
+  const maxTop = Math.max(minTop, viewport.height - toolbar - bubble.height)
+  const inside = (place: Place): Place => ({
+    ...place,
+    left: Math.min(maxLeft, Math.max(EDGE, place.left)),
+    top: Math.min(maxTop, Math.max(minTop, place.top))
+  })
   if (!view) {
-    return {
-      left: clampLeft((viewport.width - bubble.width) / 2),
-      top: clampTop((viewport.height - bubble.height) / 2),
+    return inside({
+      left: (viewport.width - bubble.width) / 2,
+      top: (viewport.height - bubble.height) / 2,
       side: 'middle'
-    }
+    })
   }
-  const { badge, about } = markRects(mark, view)
-  const options: NativeChatNoteBubblePlace[] = [
-    { left: badge.right + GAP, top: clampTop(badge.top - 5), side: 'right' },
-    { left: badge.left - GAP - bubble.width, top: clampTop(badge.top - 5), side: 'left' },
-    { left: clampLeft(badge.left - 5), top: badge.bottom + GAP, side: 'below' },
-    { left: clampLeft(badge.left - 5), top: badge.top - GAP - bubble.height, side: 'above' }
-  ]
-  const bar: Rect = {
-    left: 0,
-    top: viewport.height - toolbar,
-    right: viewport.width,
-    bottom: viewport.height
-  }
-  const cost = (option: NativeChatNoteBubblePlace): number => {
-    const { left, top } = option
-    const rect = { left, top, right: left + bubble.width, bottom: top + bubble.height }
-    const outside = left < EDGE || left > maxLeft || top < minTop || top > maxTop ? 1_000_000 : 0
-    return (
-      outside +
-      overlap(rect, badge) * 1000 +
-      overlap(rect, bar) +
-      Math.min(overlap(rect, about), 3000) * (mark.kind === 'box' ? 0.3 : 1) +
-      (side && side !== option.side ? 300 : 0)
-    )
-  }
-  const costs = options.map(cost)
-  const best = options[costs.indexOf(Math.min(...costs))]!
-  return { ...best, left: clampLeft(best.left), top: clampTop(best.top) }
+  const box = mark.kind === 'box'
+  // The number's own 20px square, as NativeChatMediaMarks draws it.
+  const x = view.offset.x + mark.x * view.size.width * view.scale + (box ? -8 : 2)
+  const y = view.offset.y + mark.y * view.size.height * view.scale + (box ? -8 : -24)
+  const { top: level } = inside({ left: x, top: y - 5, side: '' })
+  const { left: along } = inside({ left: x - 5, top: y, side: '' })
+  const right: Place = { left: x + 20 + GAP, top: level, side: 'right' }
+  const left: Place = { left: x - GAP - bubble.width, top: level, side: 'left' }
+  const above: Place = { left: along, top: y - GAP - bubble.height, side: 'above' }
+  const below: Place = { left: along, top: y + 20 + GAP, side: 'below' }
+  const fitting = (box ? [above, left, right, below] : [right, above, left, below]).filter(
+    (place) =>
+      place.left >= EDGE && place.left <= maxLeft && place.top >= minTop && place.top <= maxTop
+  )
+  return fitting.find((place) => place.side === side) ?? fitting[0] ?? inside(below)
 }

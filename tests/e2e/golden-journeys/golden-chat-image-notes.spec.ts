@@ -1,7 +1,12 @@
 import { copyFileSync, mkdtempSync, rmSync } from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
-import { expect, type ElectronApplication, type Locator, type Page } from '@stablyai/playwright-test'
+import {
+  expect,
+  type ElectronApplication,
+  type Locator,
+  type Page
+} from '@stablyai/playwright-test'
 import { test } from '../desktop/electron-fixtures/orca-app'
 import {
   ensureTerminalVisible,

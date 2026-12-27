@@ -21,8 +21,7 @@ export function NativeChatMediaNotesPanel({
   compact = false,
   placementReason,
   onHide,
-  onOpenNote,
-  onCleared
+  onEditorClosed
 }: {
   editor: NativeChatNotesEditor
   /** Digits after the second that keep every noted frame's time apart. */
@@ -33,10 +32,8 @@ export function NativeChatMediaNotesPanel({
   compact?: boolean
   placementReason?: string
   onHide: () => void
-  /** Opens a note beside its number. */
-  onOpenNote: (id: string) => void
   /** Focus goes back to the media once Clear is answered. */
-  onCleared: () => void
+  onEditorClosed: () => void
 }): React.JSX.Element {
   const t = useTranslate()
   const { notes, pending, status } = editor
@@ -100,15 +97,9 @@ export function NativeChatMediaNotesPanel({
           </p>
         ) : null}
         {notes.map((note) => (
-          <NoteRow
-            key={note.id}
-            note={note}
-            time={timeOf(note)}
-            editor={editor}
-            onOpen={() => onOpenNote(note.id)}
-          />
+          <NoteRow key={note.id} note={note} time={timeOf(note)} editor={editor} />
         ))}
-        {editor.confirmClear ? <ConfirmClear editor={editor} onCleared={onCleared} /> : null}
+        {editor.confirmClear ? <ConfirmClear editor={editor} onCleared={onEditorClosed} /> : null}
       </div>
       {placementReason || closeHint || (hint && (pending || notes.length > 0)) ? (
         <p className="shrink-0 border-t border-media-paper-border px-3.5 py-2 text-xs text-media-paper-muted">
@@ -123,13 +114,11 @@ export function NativeChatMediaNotesPanel({
 function NoteRow({
   note,
   time,
-  editor,
-  onOpen
+  editor
 }: {
   note: NativeChatMediaNote
   time: string | null
   editor: NativeChatNotesEditor
-  onOpen: () => void
 }): React.JSX.Element {
   const t = useTranslate()
   return (
@@ -138,7 +127,7 @@ function NoteRow({
       <div className="min-w-0 flex-1">
         <button
           type="button"
-          onClick={onOpen}
+          onClick={() => editor.open(note.id)}
           aria-label={t('components.native-chat.notes.editNote', 'Edit note {{number}}: {{text}}', {
             number: note.number,
             text: note.text

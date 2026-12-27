@@ -7,22 +7,15 @@ import {
   nativeChatNoteBubblePlace,
   type NativeChatMediaView
 } from './native-chat-media-note-bubble-place'
+import { nativeChatMediaViewerFit } from './native-chat-media-viewer-insets'
 import { NATIVE_CHAT_NOTE_TEXT_MAX, type NativeChatMediaNote } from './native-chat-media-notes'
 import type { NativeChatNotesEditor } from './use-native-chat-notes-editor'
+import type { useNativeChatVideoNotes } from './video/use-native-chat-video-notes'
 
 /** The note shows its length from here on. */
 const NOTE_TEXT_WARN = NATIVE_CHAT_NOTE_TEXT_MAX - 200
 
-/** The open note, typed right beside its number. It lies over the viewport, not in it, so its keys
- *  and clicks never pan, zoom or pin. */
-export function NativeChatMediaNoteBubble({
-  editor,
-  note,
-  view,
-  viewport,
-  toolbar,
-  onClosed
-}: {
+type BubbleProps = {
   editor: NativeChatNotesEditor
   note: NativeChatMediaNote
   view: NativeChatMediaView | null
@@ -31,7 +24,42 @@ export function NativeChatMediaNoteBubble({
   toolbar: number
   /** Focus goes back to the media once the note closes. */
   onClosed: () => void
-}): React.JSX.Element {
+}
+
+/** The open note, if it can show now: a video's shows on its own frame only, never in a capture. */
+export function NativeChatMediaOpenNote({
+  editor,
+  viewport,
+  video,
+  pictureBottom,
+  ...bubble
+}: Pick<BubbleProps, 'editor' | 'view' | 'onClosed'> & {
+  viewport: BubbleProps['viewport'] | null
+  /** Null for an image. */
+  video: Pick<ReturnType<typeof useNativeChatVideoNotes>, 'capturing' | 'onShownFrame'> | null
+  /** An image's bottom edge, which its toolbar follows. */
+  pictureBottom: number | null
+}): React.JSX.Element | null {
+  const note = editor.pending ?? editor.editing
+  if (!note || !viewport || (video && (video.capturing || !video.onShownFrame([note]).length))) {
+    return null
+  }
+  const { bottom } = nativeChatMediaViewerFit(video !== null).insets
+  const toolbar =
+    pictureBottom === null ? bottom : Math.max(bottom, viewport.height - pictureBottom - 16)
+  return <NoteBubble key={note.id} {...{ editor, note, viewport, toolbar }} {...bubble} />
+}
+
+/** Typed right beside its number. It lies over the viewport, not in it, so its keys
+ *  and clicks never pan, zoom or pin. */
+function NoteBubble({
+  editor,
+  note,
+  view,
+  viewport,
+  toolbar,
+  onClosed
+}: BubbleProps): React.JSX.Element {
   const t = useTranslate()
   const adding = editor.pending?.id === note.id
   const bubble = useRef<HTMLDivElement>(null)
