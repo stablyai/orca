@@ -17173,8 +17173,8 @@
               },
               "discard": {
                 "confirmation": {
-                  "2ae5a785b3": "¿Descartar todos los cambios unstaged?",
-                  "5ddd8cac7f": "¿Descartar todos los cambios staged?",
+                  "2ae5a785b3": "¿Descartar todos los cambios no preparados?",
+                  "5ddd8cac7f": "¿Descartar todos los cambios preparados?",
                   "d4df3a61df": "¿Descartar cambios en \"{{value0}}\"?",
                   "5c0bdbc4cb": "¿Restaurar \"{{value0}}\"?",
                   "d97bf697c9": "Esto eliminará permanentemente este archivo. Esto no se puede deshacer."
