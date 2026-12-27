@@ -12,7 +12,11 @@ import type * as FsPromises from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { getIssueCommandFilePath, writeIssueCommand } from './issue-command-file'
+import {
+  getIssueCommandFilePath,
+  writeIssueCommand,
+  writeIssueCommandUnlessWslStopped
+} from './issue-command-file'
 
 const failure = vi.hoisted(() => ({ armWrite: false }))
 
@@ -63,6 +67,15 @@ describe('issue-command atomic write', () => {
 
     expect(readFileSync(commandPath(), 'utf8')).toBe('echo old\n')
     expect(readdirSync(join(repoDir, '.orca'))).toEqual(['issue-command'])
+  })
+
+  // Lost data: the save would land after the clear and bring the removed command back.
+  it('keeps a clear made while an earlier save is still running', async () => {
+    const save = writeIssueCommandUnlessWslStopped(repoDir, 'echo typed', {})
+    await writeIssueCommandUnlessWslStopped(repoDir, '', {})
+    await save
+
+    expect(readdirSync(join(repoDir, '.orca'))).toEqual([])
   })
 
   it.skipIf(process.platform === 'win32')(

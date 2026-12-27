@@ -4,6 +4,7 @@ import { existsSync, mkdirSync, rmSync } from 'node:fs'
 import { lstat, readFile, realpath, writeFile } from 'node:fs/promises'
 import { isAbsolute, join, relative, sep } from 'node:path'
 import { replaceLocalFileBytesIfUnchanged } from '../filesystem/local-file-io/local-disk-bytes-replace'
+import { runKeyedSerializedOperation } from '#shared/concurrency/keyed-serialized-operations'
 import { loadHooksAsync } from './hooks'
 import { gitExecFileAsync } from '../git/command-runner/git-exec-file'
 import {
@@ -21,6 +22,7 @@ type IssueCommandGitOptions = GitRuntimeOptions | (() => GitRuntimeOptions)
 
 const ORCA_DIR = '.orca'
 const ISSUE_COMMAND_FILENAME = 'issue-command'
+const writesByPath = new Map<string, Promise<void>>()
 
 export function getIssueCommandFilePath(repoPath: string): string {
   return join(repoPath, ORCA_DIR, ISSUE_COMMAND_FILENAME)
@@ -145,12 +147,15 @@ export async function writeIssueCommandUnlessWslStopped(
   gitOptions: IssueCommandGitOptions,
   options: { wakeWslDistro?: boolean } = {}
 ): Promise<void> {
-  await guardWslUncPathAccess(repoPath, () => writeIssueCommand(repoPath, content, gitOptions), {
-    wake: options.wakeWslDistro === true,
-    // A host-path repo whose Git runs in WSL starts the distro through the ignore check a save
-    // runs; clearing runs no Git, so it leaves the options unresolved.
-    wslDistro: content.trim() ? gitWslDistro(gitOptions) : undefined
-  })
+  // In order: a clear runs no Git, so it would overtake an earlier save and be undone by it.
+  await runKeyedSerializedOperation(writesByPath, getIssueCommandFilePath(repoPath), () =>
+    guardWslUncPathAccess(repoPath, () => writeIssueCommand(repoPath, content, gitOptions), {
+      wake: options.wakeWslDistro === true,
+      // A host-path repo whose Git runs in WSL starts the distro through the ignore check a save
+      // runs; clearing runs no Git, so it leaves the options unresolved.
+      wslDistro: content.trim() ? gitWslDistro(gitOptions) : undefined
+    })
+  )
 }
 
 function gitWslDistro(gitOptions: IssueCommandGitOptions): string | undefined {

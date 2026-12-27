@@ -3,7 +3,7 @@ import { useSaveBeforeWindowClose } from '@/app-shell/shutdown/use-save-before-w
 
 export function useAgentLaunchFieldWrite(): {
   pending: boolean
-  /** Resolves when every write started so far has settled. */
+  /** Resolves once no write is left, including any started meanwhile. */
   settled: () => Promise<void>
   write: (value: string, save: () => void | Promise<void>, onSaved?: () => void) => void
 } {
@@ -38,7 +38,9 @@ export function useAgentLaunchFieldWrite(): {
     tail.current = completion
   }
   const settled = async (): Promise<void> => {
-    await tail.current
+    while (tail.current) {
+      await tail.current
+    }
   }
   return { pending, settled, write }
 }
