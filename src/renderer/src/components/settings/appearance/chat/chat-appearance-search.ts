@@ -4,6 +4,7 @@ import { createLocalizedCatalog } from '@/i18n/localized-catalog'
 import { searchKeywords } from '../../search/settings-search-keywords'
 import type { SettingsSearchEntry } from '../../search/settings-search'
 import { formatPrimaryShortcutLabel } from '@/lib/keyboard/useShortcutLabel'
+import { NATIVE_CHAT_COMPOSER_MAX_LINES } from '#shared/native-chat/settings/native-chat-appearance-settings'
 
 export function chatTerminalControlledHint(t: Translate = translate): string {
   return t('settings.appearance.chat.terminalControlledHint', 'Set by terminal interface.')
@@ -110,6 +111,19 @@ const getChatAppearanceCatalog = createLocalizedCatalog(
           ...getChatWidthOptions().map((option) => option.label)
         ]
       },
+      composerHeight: {
+        targetSectionId: 'chat-composer-height',
+        title: translate('settings.appearance.chat.composerHeight', 'Message box height'),
+        description: translate(
+          'settings.appearance.chat.composerHeightDescription',
+          'Lines it grows to before it scrolls. Auto uses up to half the chat.'
+        ),
+        keywords: searchKeywords([
+          ['settings.appearance.chat.title', 'Chat UI'],
+          ['settings.appearance.chat.composerHeightKeywordComposer', 'composer'],
+          ['settings.appearance.chat.composerHeightKeywordLines', 'lines']
+        ])
+      },
       reset: {
         targetSectionId: 'chat-reset',
         title: translate('settings.appearance.chat.resetAppearance', 'Reset chat appearance'),
@@ -149,6 +163,16 @@ export function getChatAppearanceSearchEntries(t: Translate = translate): Settin
     ...Object.values(getChatAppearanceEntriesByKey(undefined, t)),
     ...getChatContrastSearchEntries()
   ]
+}
+
+export function getChatComposerHeightOptions(t: Translate = translate) {
+  return [
+    { value: 'auto', label: t('settings.appearance.chat.composerHeightAuto', 'Auto') },
+    ...NATIVE_CHAT_COMPOSER_MAX_LINES.map((lines) => ({
+      value: lines,
+      label: t('settings.appearance.chat.composerHeightLines', '{{lines}} lines', { lines })
+    }))
+  ] as const
 }
 
 export function getChatWidthOptions(t: Translate = translate) {

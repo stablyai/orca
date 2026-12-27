@@ -29,6 +29,7 @@ import {
   chatTerminalControlledHint,
   chatTerminalControlledTooltip,
   getChatAppearanceEntriesByKey,
+  getChatComposerHeightOptions,
   getChatWidthOptions
 } from './chat-appearance-search'
 import { writeNativeChatAppearance } from '../../../native-chat/appearance/native-chat-appearance-write'
@@ -145,6 +146,26 @@ export function AppearanceChatSection({
               onChange={(width) => update({ width })}
               options={getChatWidthOptions(t)}
               ariaLabel={entries.width.title}
+            />
+          }
+        />
+      </SearchableSetting>
+      <SearchableSetting
+        id={entries.composerHeight.targetSectionId}
+        {...entries.composerHeight}
+        forceVisible={forceVisiblePrimary}
+      >
+        <SettingsRow
+          label={entries.composerHeight.title}
+          description={entries.composerHeight.description}
+          control={
+            <SettingsSegmentedControl
+              value={appearance.composerMaxLines ?? 'auto'}
+              onChange={(lines) =>
+                update({ composerMaxLines: lines === 'auto' ? undefined : lines })
+              }
+              options={getChatComposerHeightOptions(t)}
+              ariaLabel={entries.composerHeight.title}
             />
           }
         />

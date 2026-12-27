@@ -1435,7 +1435,13 @@
         "softer": "Softer",
         "sharper": "Sharper",
         "terminalControlledHint": "Set by terminal interface.",
-        "terminalControlledTooltip": "Turn off Match terminal interface to customize this."
+        "terminalControlledTooltip": "Turn off Match terminal interface to customize this.",
+        "composerHeight": "Message box height",
+        "composerHeightDescription": "Lines it grows to before it scrolls. Auto uses up to half the chat.",
+        "composerHeightKeywordComposer": "composer",
+        "composerHeightKeywordLines": "lines",
+        "composerHeightAuto": "Auto",
+        "composerHeightLines": "{{lines}} lines"
       },
       "editorTheme": {
         "light": "Light editor theme",
