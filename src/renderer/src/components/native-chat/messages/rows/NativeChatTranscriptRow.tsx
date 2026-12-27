@@ -165,7 +165,8 @@ export const NativeChatTranscriptRow = memo(function NativeChatTranscriptRow({
     <div
       data-native-chat-turn-key={turnKey}
       // Here, not on the measured wrapper: this box moves with its text when the row is pulled up.
-      data-native-chat-fold-key={nativeChatSlotKey(slot)}
+      // A fold is not the row it takes the place of, so the two never blend.
+      data-native-chat-fold-key={`${updates ? 'fold:' : ''}${nativeChatSlotKey(slot)}`}
       data-native-chat-going={slot.going}
       className={cn(
         'flex flex-col gap-4',

@@ -27,7 +27,9 @@ export function animateListFold(
   controlOrContainer: HTMLElement | null | undefined,
   toggle: () => void,
   viewportSelector = '[data-list-fold-viewport]',
-  itemKeyAttr = 'data-list-fold-key'
+  itemKeyAttr = 'data-list-fold-key',
+  /** A second transition type, for styling some folds apart. */
+  variant?: string
 ): void {
   const viewport = controlOrContainer?.closest<ViewTransitionContainer>(viewportSelector) ?? null
   if (
@@ -75,10 +77,11 @@ export function animateListFold(
   let transition: ViewTransition
   try {
     transition = viewport.startViewTransition({
-      types: ['list-fold'],
+      types: variant ? ['list-fold', variant] : ['list-fold'],
       update: () => {
         flushSync(toggle)
-        // Re-apply matching names to any surviving DOM nodes that remounted with the same key.
+        // A node may show another item now, so names go by key again, remounted nodes included.
+        clearTaggedNames(tagged)
         const items = viewport.querySelectorAll<HTMLElement>(itemSelector)
         const used = new Set<string>()
         for (const el of items) {

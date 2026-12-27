@@ -23,8 +23,14 @@ function hasOpenWork(viewport: HTMLElement, key: string, liveTurnKey: string | u
   )
 }
 
-function animateTurnFold(viewport: HTMLElement | null, update: () => void): void {
-  animateListFold(viewport, update, '[data-native-chat-scroll]', 'data-native-chat-fold-key')
+function animateTurnFold(viewport: HTMLElement | null, update: () => void, going = false): void {
+  animateListFold(
+    viewport,
+    update,
+    '[data-native-chat-scroll]',
+    'data-native-chat-fold-key',
+    going ? 'turn-goes' : undefined
+  )
 }
 
 export function useNativeChatTurnFoldMotion({
@@ -96,15 +102,15 @@ export function useNativeChatTurnFoldMotion({
     )
     // Leave the browser's text selection and a detached reader's viewport alone, unless rows go
     // and no selection is being dragged.
-    const still =
-      reading &&
-      (!viewport?.querySelector('[data-native-chat-going]') || viewport.matches(':active'))
-    animateTurnFold(still || !folding.length ? null : viewport, () => {
+    const going = viewport?.querySelector('[data-native-chat-going]') != null
+    const still = reading && (!going || viewport?.matches(':active') === true)
+    const settle = () => {
       for (const key of keep) {
         expandTurn(key)
       }
       setWatched((current) => (current === watched ? { transcriptKey, keys } : current))
-    })
+    }
+    animateTurnFold(still || !folding.length ? null : viewport, settle, going)
   })
   useLayoutEffect(() => {
     const starting = live !== undefined && !seen?.includes(live)
