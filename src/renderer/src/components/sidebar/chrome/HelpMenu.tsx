@@ -1,4 +1,5 @@
 import React, { useState } from 'react'
+import { lazyWithRetry } from '@/app-shell/startup/lazy-with-retry'
 import { useTranslate } from '@/i18n/use-translate'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import {
@@ -6,11 +7,17 @@ import {
   DropdownMenuContent,
   DropdownMenuTrigger
 } from '@/components/ui/dropdown-menu'
+import { DropdownMenuLateItemsFocus } from '@/components/ui/dropdown-menu-late-items-focus'
 import {
   useHelpMenuController,
   type HelpMenuController,
   type SetupMilestones
 } from './help-menu-controller'
+
+const LazyHelpMenuItems = lazyWithRetry(
+  () => import('./HelpMenuItems').then((module) => ({ default: module.HelpMenuItems })),
+  { reloadKey: 'help-menu-items' }
+)
 
 /** Help's dropdown around an existing controller; the controller's owner renders `controller.dialog` once. */
 export function HelpMenuView({
@@ -41,7 +48,10 @@ export function HelpMenuView({
         </TooltipContent>
       </Tooltip>
       <DropdownMenuContent side={side} align={align} sideOffset={8} className="w-52">
-        {controller.items}
+        <React.Suspense fallback={null}>
+          <LazyHelpMenuItems {...controller.itemProps} />
+          <DropdownMenuLateItemsFocus />
+        </React.Suspense>
       </DropdownMenuContent>
     </DropdownMenu>
   )

@@ -1,6 +1,7 @@
 import { isAntigravityReferenceSession } from '../../../../../../shared/agent-session/lifecycle/provider-handles/antigravity-session-origin'
 // Native resume requires provider conversation lookup, unlike terminal resume's PTY-hosting gate.
 
+import { isGrokLegacySummaryPath } from '../../../../../../shared/ai-vault/session-display/ai-vault-session-log-resource'
 import { isWslStoredAiVaultSessionFile } from '../../../../../../shared/ai-vault/resume/ai-vault-resume-target'
 import {
   createNormalizedPathInsideOrEqualMatcher,
@@ -22,7 +23,11 @@ export type AiVaultResumeInChatBlockedReason =
 
 export type AiVaultResumeInChatEligibility =
   | { available: true; workspaceId: string }
-  | { available: false; reason: AiVaultResumeInChatBlockedReason }
+  | {
+      available: false
+      reason: AiVaultResumeInChatBlockedReason
+      waitForHost?: () => Promise<void> | null
+    }
 
 /** Codex can resume anywhere; other providers require the original cwd or silently miss/refuse/fork the conversation. */
 export function aiVaultSessionResumeInChatWorkspaceMatters(
@@ -32,6 +37,8 @@ export function aiVaultSessionResumeInChatWorkspaceMatters(
     agent === 'claude' ||
     // Droid loads a session only in the folder it was saved in.
     agent === 'droid' ||
+    // DSH ACP's session/resume refuses a session saved in another folder.
+    agent === 'dsh' ||
     agent === 'grok' ||
     // Hermes moves a session into whatever folder loads it.
     agent === 'hermes' ||
@@ -82,7 +89,12 @@ export function resolveAiVaultSessionResumeInChatEligibility(args: {
   structuredRouteAvailable: boolean
 }): AiVaultResumeInChatEligibility {
   const { session } = args
-  if (isAntigravityReferenceSession(session) || !adoptsCliConversations(session.agent)) {
+  if (
+    isAntigravityReferenceSession(session) ||
+    !adoptsCliConversations(session.agent) ||
+    // Grok adoption reads only the legacy sessions/ store.
+    (session.agent === 'grok' && !isGrokLegacySummaryPath(session.filePath))
+  ) {
     return { available: false, reason: 'agent' }
   }
   // Already-adopted rows reopen their owner; a second adoption would conflict.

@@ -1,16 +1,16 @@
 import type {
   OrcadMigrationCatalogPayload,
   OrcadMigrationManifestSource
-} from '../../../../../shared/orcad-migration/orcad-migration-manifest'
-import type { OrcadMigrationTerminalScrollbackSnapshot } from '../../../../../shared/orcad-migration/orcad-migration-scrollback'
-import type { PersistedState } from '../../../../../shared/orca-profiles/persisted-state-types'
-import { LOCAL_EXECUTION_HOST_ID } from '../../../../../shared/execution-host/execution-host'
-import { keepUnsavedDrafts } from '../../../../../shared/workspace-session/workspace-session-draft-retention'
+} from '#shared/orcad-migration/orcad-migration-manifest'
+import type { OrcadMigrationTerminalScrollbackSnapshot } from '#shared/orcad-migration/orcad-migration-scrollback'
+import type { PersistedState } from '#shared/orca-profiles/persisted-state-types'
+import { LOCAL_EXECUTION_HOST_ID } from '#shared/execution-host/execution-host'
+import { keepUnsavedDrafts } from '#shared/workspace-session/workspace-session-draft-retention'
 import {
   filterWorkspaceRows,
   withoutWorkspaces
-} from '../../../../../shared/workspace-session/workspace-session-stranded-partition-adoption'
-import type { WorkspaceSessionState } from '../../../../../shared/workspace-session/workspace-session-state-types'
+} from '#shared/workspace-session/workspace-session-stranded-partition-adoption'
+import type { WorkspaceSessionState } from '#shared/workspace-session/workspace-session-state-types'
 import {
   createOrcadMigrationExportScope,
   orcadMigrationOwnerMatchesScope,

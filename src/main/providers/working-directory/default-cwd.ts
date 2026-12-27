@@ -1,6 +1,7 @@
 import { homedir } from 'node:os'
 
-import { isRootLikePath } from './path-safety'
+import { recognizeAgentProcessFromCommandLine } from '../../../shared/agent-status/process/agent-process-recognition'
+import { isRootLikePath, isWindowsDriveRoot } from './path-safety'
 
 function homeDrivePath(env: NodeJS.ProcessEnv): string | null {
   if (!env.HOMEDRIVE || !env.HOMEPATH) {
@@ -31,8 +32,27 @@ export function resolveSafePtyDefaultCwd(env: NodeJS.ProcessEnv = process.env): 
   return selected
 }
 
-export function assertSafeAgentStartupCwd(cwd: string | undefined, command: string): void {
-  if (isSafeImplicitPtyCwd(cwd)) {
+function isRefusedAgentStartupCwd(
+  cwd: string | undefined,
+  allowExplicitWindowsDriveRoot = false
+): boolean {
+  // Explicit Windows drive-root workspaces (e.g. D:\, mapped shares) are user-chosen, not implicit fallbacks (#35193).
+  return isRootLikePath(cwd) && !(allowExplicitWindowsDriveRoot && isWindowsDriveRoot(cwd))
+}
+
+/** Whether `assertSafeAgentStartupCwd` would refuse to start this command in an explicit folder. */
+export function isUnsafeAgentStartupCwd(cwd: string, command: string | undefined): boolean {
+  return (
+    isRefusedAgentStartupCwd(cwd, true) && recognizeAgentProcessFromCommandLine(command) !== null
+  )
+}
+
+export function assertSafeAgentStartupCwd(
+  cwd: string | undefined,
+  command: string,
+  options: { allowExplicitWindowsDriveRoot?: boolean } = {}
+): void {
+  if (!isRefusedAgentStartupCwd(cwd, options.allowExplicitWindowsDriveRoot)) {
     return
   }
   throw new Error(

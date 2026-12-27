@@ -5,6 +5,7 @@ import type { Repo } from '../../../../shared/repository/repo-types'
 import type { WorkspaceSessionState } from '../../../../shared/workspace-session/workspace-session-state-types'
 import {
   getRepoExecutionHostId,
+  LOCAL_EXECUTION_HOST_ID,
   type ExecutionHostId
 } from '../../../../shared/execution-host/execution-host'
 import { parsePaneKey } from '../../../../shared/workspace-layout/stable-pane-id'
@@ -16,6 +17,7 @@ import type {
 } from '../../terminal/records/runtime-terminal-state-records'
 import {
   connectionEvidenceHostId,
+  markActiveWorktreePsSummaries,
   type RuntimeWorktreePsSummaryLookup
 } from './runtime-worktree-summary-paths'
 import {
@@ -29,6 +31,7 @@ import {
   type TitleDisplayClear
 } from './runtime-worktree-status-projection'
 import { worktreeIdsEqual } from '../../../../shared/worktree/id'
+import { readTerminalTailPreview } from '../../terminal/output/tail/terminal-tail-state'
 import type { PtyPaneOf } from '../../terminal/surface/pty-pane-query'
 
 /** A live terminal whose title reads working or needs-permission, kept per pane so agent rows can suppress it. */
@@ -107,11 +110,8 @@ export function applyRuntimeWorktreePsTerminalActivity(args: {
       })
     }
     mergeWorktreeSummaryStatus(summary, leafStatus)
-    if (
-      leaf.preview &&
-      (summary.preview.length === 0 || (leaf.lastOutputAt ?? -1) >= (previousLastOutputAt ?? -1))
-    ) {
-      summary.preview = leaf.preview
+    if (summary.preview.length === 0 || (leaf.lastOutputAt ?? -1) >= (previousLastOutputAt ?? -1)) {
+      summary.preview = readTerminalTailPreview(leaf) || summary.preview
     }
   }
   for (const pty of args.ptysById.values()) {
@@ -170,11 +170,8 @@ export function applyRuntimeWorktreePsTerminalActivity(args: {
       })
     }
     mergeWorktreeSummaryStatus(summary, ptyStatus)
-    if (
-      pty.preview &&
-      (summary.preview.length === 0 || (pty.lastOutputAt ?? -1) >= (previousLastOutputAt ?? -1))
-    ) {
-      summary.preview = pty.preview
+    if (summary.preview.length === 0 || (pty.lastOutputAt ?? -1) >= (previousLastOutputAt ?? -1)) {
+      summary.preview = readTerminalTailPreview(pty) || summary.preview
     }
   }
   return titleEvidence
@@ -201,7 +198,7 @@ export function ptyRecordHostId(
 }
 
 export function applyRuntimeWorktreePsSessionActivity(args: {
-  store: RuntimeStore | null
+  store: Pick<RuntimeStore, 'getWorkspaceSession'> | null
   summaries: Map<string, RuntimeWorktreePsSummary>
   repoById: ReadonlyMap<string, Repo>
   ptysById: ReadonlyMap<string, RuntimePtyWorktreeRecord>
@@ -209,6 +206,8 @@ export function applyRuntimeWorktreePsSessionActivity(args: {
   paneOf: PtyPaneOf
   /** Non-minting: a listing must not issue handles, only recognise the ones already bound. */
   getTerminalHandlesForPty: (ptyId: string) => readonly string[]
+  /** A chat this host slept does not keep its workspace awake; unknown chats still do. */
+  readChatStatus?: Parameters<typeof getWorkspaceSessionTabActivityIds>[1]
   getSummary: RuntimeWorktreePsSummaryLookup
 }): {
   mirroredWorktreeIdByTabId: Map<string, string>
@@ -226,7 +225,7 @@ export function applyRuntimeWorktreePsSessionActivity(args: {
     const repo = args.repoById.get(summary.repoId)
     // Same-id repos on two hosts share one repoById entry; the row's own host names its session.
     const hostId = summary.hostId ?? (repo ? getRepoExecutionHostId(repo) : 'local')
-    const session = args.store?.getWorkspaceSession?.(hostId)
+    const session = args.store?.getWorkspaceSession(hostId)
     if (session) {
       sessionsByHostId.set(hostId, session)
     }
@@ -248,19 +247,19 @@ export function applyRuntimeWorktreePsSessionActivity(args: {
         summary.hasHostSidebarActivity = true
       }
     }
-    for (const worktreeId of getWorkspaceSessionTabActivityIds(session)) {
+    const lookup = hostId === LOCAL_EXECUTION_HOST_ID ? args.readChatStatus : undefined
+    for (const worktreeId of getWorkspaceSessionTabActivityIds(session, lookup)) {
       const summary = getSummary(worktreeId)
       if (summary) {
         summary.hasHostSidebarActivity = true
       }
     }
-    if (session.activeWorktreeId) {
-      const summary = getSummary(session.activeWorktreeId)
-      if (summary) {
-        summary.isActive = true
-      }
-    }
   }
+  markActiveWorktreePsSummaries(
+    sessionsByHostId,
+    (hostId) => args.store?.getWorkspaceSession(hostId),
+    args.getSummary
+  )
   for (const [tabId, tab] of args.tabs) {
     if (!mirroredWorktreeIdByTabId.has(tabId)) {
       mirroredWorktreeIdByTabId.set(tabId, tab.worktreeId)

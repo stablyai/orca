@@ -1,8 +1,22 @@
 import { killWithDescendantSweep } from '../../pty/process-retirement/pty-descendant-termination'
-import { excludeShellBackgroundJobs } from '../../pty/process-retirement/pty-shell-job-preservation'
+import {
+  hangUpPosixPtyRoot,
+  shouldHangUpPosixPtyRoot
+} from '../../pty/process-retirement/posix-pty-root-hangup'
+import {
+  IdlePtyTeardownRefusal,
+  type PosixIdlePtyGuard
+} from '../../pty/process-retirement/idle-pty-teardown-refusal'
+import {
+  excludeCodexManagedDaemons,
+  excludeShellBackgroundJobs
+} from '../../pty/process-retirement/pty-shell-job-preservation'
 import { terminateShutdownDescendants } from '../sessions/terminal-descendant-shutdown'
 import type { Session } from '../sessions/session'
+import type { TerminalHostTombstones } from './terminal-host-tombstones'
 import { getAliveTerminalHostSession } from './terminal-host-session-access'
+
+export type TerminalKillOptions = { immediate?: boolean; idleGuard?: PosixIdlePtyGuard }
 
 type TeardownOperation = {
   promise: Promise<void>
@@ -12,6 +26,10 @@ type TeardownOperation = {
   session: Session
   descendantVerification: Promise<unknown> | null
   immediatePromise: Promise<void> | null
+  /** An automatic end that refuses if work starts; an explicit close joining it must still end the terminal. */
+  guarded: boolean
+  /** A plain close joined the guarded end; a refusal falls back to the plain close, not a forced one. */
+  gracefulJoin: boolean
 }
 
 /** Retain teardown ownership across descendant capture, root exit, and Session reaping. */
@@ -19,6 +37,41 @@ export class TerminalSessionTeardown {
   private operations = new Map<string, TeardownOperation>()
 
   constructor(private sessions: ReadonlyMap<string, Session>) {}
+
+  kill(
+    sessionId: string,
+    { immediate, idleGuard }: TerminalKillOptions,
+    killedTombstones: TerminalHostTombstones
+  ): Promise<void> {
+    const pending = this.operations.get(sessionId)
+    if (pending) {
+      if (idleGuard || !(immediate || pending.guarded)) {
+        return pending.promise
+      }
+      killedTombstones.record(sessionId)
+      if (!immediate) {
+        pending.gracefulJoin = true
+        return pending.promise
+      }
+      return this.requestImmediate(sessionId) ?? pending.promise
+    }
+    const session = getAliveTerminalHostSession(this.sessions, sessionId)
+    if (idleGuard) {
+      const { verifyIdle } = idleGuard
+      idleGuard = {
+        ...idleGuard,
+        verifyIdle: () => {
+          verifyIdle()
+          killedTombstones.record(sessionId)
+        }
+      }
+    }
+    const killed = this.killSession(sessionId, session, immediate === true, idleGuard)
+    if (!idleGuard) {
+      killedTombstones.record(sessionId)
+    }
+    return Promise.resolve(killed)
+  }
 
   get(sessionId: string): Promise<void> | undefined {
     return this.operations.get(sessionId)?.promise
@@ -69,22 +122,12 @@ export class TerminalSessionTeardown {
     await Promise.all(this.requestImmediateAll())
   }
 
-  /** Join a teardown already under way (escalating it when immediate), else start one on the live session. */
-  kill(sessionId: string, immediate: boolean, onStarted: () => void): Promise<void> {
-    const pending = this.get(sessionId)
-    if (pending) {
-      return Promise.resolve(immediate ? this.requestImmediate(sessionId) : pending)
-    }
-    const killed = this.killSession(
-      sessionId,
-      getAliveTerminalHostSession(this.sessions, sessionId),
-      immediate
-    )
-    onStarted()
-    return Promise.resolve(killed)
-  }
-
-  killSession(sessionId: string, session: Session, immediate: boolean): void | Promise<void> {
+  killSession(
+    sessionId: string,
+    session: Session,
+    immediate: boolean,
+    idleGuard?: PosixIdlePtyGuard
+  ): void | Promise<void> {
     if (!session.launchAgent && !immediate && process.platform === 'win32') {
       // The PTY job would also end `start /b` and GUI children, which a graceful close leaves running.
       if (session.beginTermination()) {
@@ -98,13 +141,32 @@ export class TerminalSessionTeardown {
       return
     }
     // Hand-typed agents carry no launch metadata, yet their detached tools outlive the shell's SIGHUP.
-    if (session.launchAgent || !immediate) {
+    if (!idleGuard && (session.launchAgent || !immediate)) {
       return this.killAfterDescendantSnapshot(sessionId, session, immediate)
     }
     // Track the async probe so a concurrent create waits instead of treating the terminating ID as absent (#18046).
-    return this.track(sessionId, session, immediate, () =>
-      this.forceKillPlainShellSession(sessionId, session)
-    )
+    return this.track(sessionId, session, immediate, async (entry) => {
+      entry.guarded = idleGuard !== undefined
+      try {
+        await this.forceKillPlainShellSession(sessionId, session, idleGuard)
+      } catch (error) {
+        if (!(error instanceof IdlePtyTeardownRefusal)) {
+          throw error
+        }
+        // An explicit kill or daemon shutdown joined the guarded operation and can still proceed.
+        if (entry.immediatePromise) {
+          await this.forceKillPlainShellSession(sessionId, session)
+        } else if (entry.gracefulJoin) {
+          // Hand the session to the plain-close path, which would otherwise see this entry and wait on itself.
+          if (this.operations.get(sessionId) === entry) {
+            this.operations.delete(sessionId)
+          }
+          await this.killAfterDescendantSnapshot(sessionId, session, false)
+        } else {
+          throw error
+        }
+      }
+    })
   }
 
   private track(
@@ -120,7 +182,9 @@ export class TerminalSessionTeardown {
       rootCompletion: Promise.resolve(),
       session,
       descendantVerification: null,
-      immediatePromise: null
+      immediatePromise: null,
+      guarded: false,
+      gracefulJoin: false
     }
     const operation = run(entry)
     entry.promise = operation
@@ -138,16 +202,59 @@ export class TerminalSessionTeardown {
   }
 
   /** Immediate close must reach detached tools even when startup did not identify an agent. */
-  private async forceKillPlainShellSession(sessionId: string, session: Session): Promise<void> {
-    session.beginTermination()
-    await killWithDescendantSweep(session.pid, () => {}, {
-      ownsRoot: () => this.sessions.get(sessionId) === session && session.isAlive,
-      terminateOwnedTree: () => session.terminateOwnedTree(),
-      terminateDescendants: (snapshot) =>
-        terminateShutdownDescendants(snapshot, session.shellIsRootChild),
-      awaitEscalation: true
-    })
-    await session.forceKillAndWaitForExit()
+  private async forceKillPlainShellSession(
+    sessionId: string,
+    session: Session,
+    idleGuard?: PosixIdlePtyGuard
+  ): Promise<void> {
+    if (!session.beginTermination() && idleGuard) {
+      throw new IdlePtyTeardownRefusal('unverifiable')
+    }
+    const ownsRoot = (): boolean => this.sessions.get(sessionId) === session && session.isAlive
+    let hangUpRoot = false
+    try {
+      await killWithDescendantSweep(session.pid, () => {}, {
+        ownsRoot,
+        terminateOwnedTree: () => session.terminateOwnedTree(),
+        terminateDescendants: (snapshot) =>
+          idleGuard
+            ? undefined
+            : excludeCodexManagedDaemons(snapshot)
+                .then((owned) => terminateShutdownDescendants(owned, session.shellIsRootChild))
+                .then((verdict) => {
+                  hangUpRoot = shouldHangUpPosixPtyRoot(verdict, session.shellIsRootChild)
+                }),
+        ...(idleGuard && {
+          verifySnapshot: (snapshot) => {
+            if (!snapshot?.root && session.isAlive) {
+              throw new IdlePtyTeardownRefusal('unverifiable')
+            }
+            if (
+              snapshot?.descendants.some(
+                ({ pid, zombie }) => !idleGuard.shellPids.has(pid) && !zombie
+              )
+            ) {
+              throw new IdlePtyTeardownRefusal('running_work')
+            }
+          }
+        }),
+        awaitEscalation: true
+      })
+      if (hangUpRoot) {
+        await hangUpPosixPtyRoot(
+          session.pid,
+          () => session.signal('SIGHUP'),
+          ownsRoot,
+          session.physicalCompletion
+        )
+      }
+      await session.forceKillAndWaitForExit(undefined, idleGuard)
+    } catch (error) {
+      if (error instanceof IdlePtyTeardownRefusal) {
+        session.cancelTermination()
+      }
+      throw error
+    }
   }
 
   private killAfterDescendantSnapshot(
@@ -194,12 +301,11 @@ export class TerminalSessionTeardown {
             ownsRoot: () => this.sessions.get(sessionId) === session && session.isAlive,
             terminateOwnedTree: () => session.terminateOwnedTree(),
             terminateDescendants: (snapshot) => {
-              entry.descendantVerification = terminateShutdownDescendants(
+              entry.descendantVerification = excludeCodexManagedDaemons(
                 session.launchAgent || entry.immediate
                   ? snapshot
-                  : excludeShellBackgroundJobs(snapshot, session.shellIsRootChild),
-                session.shellIsRootChild
-              )
+                  : excludeShellBackgroundJobs(snapshot, session.shellIsRootChild)
+              ).then((owned) => terminateShutdownDescendants(owned, session.shellIsRootChild))
               return entry.descendantVerification
             },
             awaitEscalation: () => entry.immediate

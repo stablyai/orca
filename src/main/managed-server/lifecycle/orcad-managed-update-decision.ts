@@ -1,8 +1,5 @@
-import {
-  compareAppVersions,
-  isValidAppVersion
-} from '../../../shared/app-lifecycle/identity/app-version'
-import type { OrcadManagedPastLiveTerminals } from '../../../shared/remote-runtime/orcad-lifecycle/orcad-managed-runtime'
+import { compareAppVersions, isValidAppVersion } from '#shared/app-lifecycle/identity/app-version'
+import type { OrcadManagedPastLiveTerminals } from '#shared/remote-runtime/orcad-lifecycle/orcad-managed-runtime'
 import type { OrcadActivationRecord } from '../activation/orcad-activation-record'
 import type { OrcadUpdateForce } from '../activation/orcad-update-plan'
 import {
@@ -74,6 +71,9 @@ export function managedOrcadUpdateForce(input: {
   endInProcessTerminals?: boolean
 }): OrcadUpdateForce | undefined {
   if (input.pastLiveTerminals) {
+    if (input.pastLiveTerminals.legacyChatHandoff) {
+      return 'legacy-chats'
+    }
     return input.pastLiveTerminals.uncounted ? true : 'live-terminals'
   }
   if (!input.force) {

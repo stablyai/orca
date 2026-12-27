@@ -52,6 +52,8 @@ export type SlashCommandGroup =
 export type SlashCommand = {
   id: SlashCommandId
   label: string
+  /** The untranslated label, so English names still filter the menu in any UI language. */
+  englishLabel: string
   aliases: string[]
   icon: SlashCommandIcon
   group: SlashCommandGroup

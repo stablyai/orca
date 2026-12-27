@@ -3,15 +3,16 @@ import { createReadStream } from 'node:fs'
 import { mkdir, rm } from 'node:fs/promises'
 import { dirname, join } from 'node:path'
 import { z } from 'zod'
-import { lazyZodSchema } from '../../../shared/schema/lazy-zod-schema'
-import { PLUGIN_COMMIT_PATTERN } from '../../../shared/plugins/installation/plugin-install-lockfile'
+import { lazyZodSchema } from '#shared/schema/lazy-zod-schema'
+import { PLUGIN_COMMIT_PATTERN } from '#shared/plugins/installation/plugin-install-lockfile'
 import {
   pluginMarketplaceGitSourceSchema,
   pluginMarketplaceListingSchema,
   pluginMarketplaceSchema,
   type PluginMarketplace,
   type PluginMarketplaceGitSource
-} from '../../../shared/plugins/catalog/plugin-marketplace'
+} from '#shared/plugins/catalog/plugin-marketplace'
+import { errorMessage } from '#shared/errors/error-message'
 import { writePluginFileAtomically } from '../installation/plugin-atomic-file-write'
 
 export const PLUGIN_MARKETPLACE_SOURCE_LIMIT = 64
@@ -180,7 +181,7 @@ export class PluginMarketplaceStore {
       fetchedAt: input.fetchedAt ?? Date.now(),
       marketplace: input.marketplace
     })
-    await writeAtomicJson(this.snapshotPath(input.source.id), snapshot)
+    await writeAtomicJson(this.snapshotPath(input.source.id), snapshot, { compact: true })
     this.snapshots.set(input.source.id, Promise.resolve(snapshot))
     return snapshot
   }
@@ -226,9 +227,7 @@ export class PluginMarketplaceStore {
       if (error instanceof Error && 'code' in error && error.code === 'ENOENT') {
         return null
       }
-      throw new Error(
-        `marketplace snapshot is invalid: ${error instanceof Error ? error.message : String(error)}`
-      )
+      throw new Error(`marketplace snapshot is invalid: ${errorMessage(error)}`)
     }
   }
 
@@ -253,9 +252,7 @@ export class PluginMarketplaceStore {
         this.sources = []
         return
       }
-      throw new Error(
-        `marketplace sources are invalid: ${error instanceof Error ? error.message : String(error)}`
-      )
+      throw new Error(`marketplace sources are invalid: ${errorMessage(error)}`)
     }
   }
 
@@ -302,7 +299,13 @@ async function readBoundedText(path: string, limit: number): Promise<string> {
   return Buffer.concat(chunks, totalBytes).toString('utf8')
 }
 
-async function writeAtomicJson(path: string, value: unknown): Promise<void> {
+async function writeAtomicJson(
+  path: string,
+  value: unknown,
+  options?: { compact?: boolean }
+): Promise<void> {
   await mkdir(dirname(path), { recursive: true })
-  await writePluginFileAtomically(path, `${JSON.stringify(value, null, 2)}\n`)
+  // Appending a newline makes V8 flatten a second multi-megabyte snapshot string on write.
+  const text = options?.compact ? JSON.stringify(value) : `${JSON.stringify(value, null, 2)}\n`
+  await writePluginFileAtomically(path, text)
 }

@@ -4,6 +4,7 @@ import type { AgentCompletionCoordinator } from '@/components/terminal-pane/agen
 export type CoordinatorEntry = {
   worktreeId: string
   ptyId: string | null
+  ownerWindowClosed?: boolean
   coordinator: AgentCompletionCoordinator
 }
 

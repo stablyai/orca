@@ -14,6 +14,8 @@ type Dependencies = {
   getController(): RuntimePtyController | null
   getPty(ptyId: string): RuntimePtyWorktreeRecord | null
   touchSnapshot(ptyId: string): void
+  /** Drops the PTY's idle when it came from the ready screen of an agent other than `inFront`. */
+  releaseScreenIdle(ptyId: string, inFront: TerminalAgent | null): void
   finishDelayedSnapshot(ptyId: string, changed: boolean): void
   /** Main's attach of a surviving session, while in flight; it can restore the launch's agent. */
   pendingAttach(ptyId: string): Promise<unknown> | undefined
@@ -33,7 +35,8 @@ export class RuntimePtyForegroundAgent {
     string,
     { foregroundName: string; agent: TerminalAgent }
   >()
-  // Replaced when a read or forget() supersedes the PTY's foreground, so an older scan cannot write.
+  // Dropped when a load() read or forget() supersedes the PTY's foreground, so an older scan cannot write.
+  // Identify reads never write foregroundAgent, so they leave a running scan's answer standing.
   private readonly foregroundEpochs = new Map<string, object>()
 
   constructor(private readonly deps: Dependencies) {}
@@ -172,8 +175,8 @@ export class RuntimePtyForegroundAgent {
     if (!result || result.controller !== this.deps.getController() || !result.available) {
       return false
     }
-    const { agent, superseded } = await this.agentOfRead(ptyId, result)
-    // The confirm scan awaits: a launch, disconnect or newer read in the meantime owns the pane instead.
+    const { agent, superseded } = await this.agentOfRead(ptyId, result, { supersedesScan: true })
+    // The confirm scan awaits: a launch, disconnect or forget() in the meantime owns the pane instead.
     if (
       superseded ||
       result.controller !== this.deps.getController() ||
@@ -186,6 +189,7 @@ export class RuntimePtyForegroundAgent {
     }
     pty.foregroundAgent = agent
     this.deps.touchSnapshot(ptyId)
+    this.deps.releaseScreenIdle(ptyId, agent)
     return true
   }
 
@@ -200,14 +204,15 @@ export class RuntimePtyForegroundAgent {
     if (!result || result.controller !== this.deps.getController() || !result.available) {
       return null
     }
-    return (await this.agentOfRead(ptyId, result)).agent
+    return (await this.agentOfRead(ptyId, result, { supersedesScan: false })).agent
   }
 
   /** The agent a foreground read names; a native Claude's version name is confirmed by one scan
-   *  unless the pane's launch names Claude. `superseded`: a newer read or forget() overtook the scan. */
+   *  unless the pane's launch names Claude. `superseded`: a newer load() read or forget() overtook the scan. */
   private async agentOfRead(
     ptyId: string,
-    result: PtyForegroundProcessRead
+    result: PtyForegroundProcessRead,
+    { supersedesScan }: { supersedesScan: boolean }
   ): Promise<{ agent: TerminalAgent | null; superseded: boolean }> {
     const foregroundName = result.process
     const agent = recognizeAgentProcess(foregroundName)?.agent ?? null
@@ -217,7 +222,9 @@ export class RuntimePtyForegroundAgent {
       // The tracker names `claude` for a second after a scan; that agrees with, not replaces, the scan.
       if (!agent || agent !== confirmed?.agent) {
         this.confirmedByPtyId.delete(ptyId)
-        this.foregroundEpochs.delete(ptyId)
+        if (supersedesScan) {
+          this.foregroundEpochs.delete(ptyId)
+        }
       }
       return { agent, superseded: false }
     }

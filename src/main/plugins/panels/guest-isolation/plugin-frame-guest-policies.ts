@@ -2,6 +2,7 @@ import { BrowserWindow, Menu, webContents as electronWebContents } from 'electro
 import type { Session, WebContents } from 'electron'
 import type { KeybindingOverrides } from '../../../../shared/keybindings/types'
 import { setupGuestShortcutForwarding } from '../../../browser/guest-lifecycle/input/shortcuts/browser-guest-shortcut-forwarding'
+import { isTrustedBrowserRenderer } from '../../../ipc/browser/browser-renderer-trust'
 import { buildEditableContextMenuTemplate } from '../../../window/editing/editable-context-menu'
 import { isAllowedPluginFrameNavigation } from './plugin-frame-request-policy'
 
@@ -10,7 +11,8 @@ export function installPluginFrameGuestPolicies(
   guest: WebContents,
   frameKey: string,
   host: WebContents,
-  getKeybindings: () => KeybindingOverrides | undefined
+  getKeybindings: () => KeybindingOverrides | undefined,
+  getFloatingWorkspaceShortcutsActive: () => boolean = () => false
 ): void {
   // Proxies cannot carry WebRTC UDP; with the refusing proxy no candidate reaches anything.
   guest.setWebRTCIPHandlingPolicy('disable_non_proxied_udp')
@@ -37,7 +39,9 @@ export function installPluginFrameGuestPolicies(
     browserTabId: `plugin-frame:${guest.id}`,
     guest,
     resolveRenderer: () => (host.isDestroyed() ? null : host),
+    isLocalRenderer: isTrustedBrowserRenderer,
     getKeybindings,
+    getFloatingWorkspaceShortcutsActive,
     browserPage: false
   })
   guest.once('destroyed', stopShortcuts)

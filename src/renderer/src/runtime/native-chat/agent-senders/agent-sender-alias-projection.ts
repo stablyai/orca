@@ -1,4 +1,5 @@
 import type { AppState } from '@/store/types'
+import type { WorktreeRuntimeOwnerState } from '@/lib/workspace/ownership/worktree-runtime-owner-state'
 import type { Tab } from '../../../../../shared/workspace-layout/tab-groups/tab-types'
 import {
   resolveStructuredAgentSessionOwner,
@@ -12,6 +13,7 @@ import {
 import { parseRemoteRuntimePtyId } from '../../../../../shared/remote-runtime/remote-runtime-pty-id'
 import { getKnownExecutionHostIdForWorktree } from '@/lib/workspace/ownership/worktree-runtime-owner'
 import { parsePaneKey } from '../../../../../shared/workspace-layout/stable-pane-id'
+import { ownWorkspaceEntries } from '@/lib/workspace/ownership/own-workspace-entries'
 
 const key = (host: string, address: string) => JSON.stringify([host, address])
 
@@ -26,7 +28,6 @@ type AliasPart = {
 type Memo = { owner: readonly unknown[]; hosts: Map<string, string | null>; part: AliasPart }
 const memo = new WeakMap<object, Memo>()
 const lastByBucket = new Map<string, AliasPart>()
-let aliasVisits = 0
 
 function part(
   id: string,
@@ -37,19 +38,17 @@ function part(
   build: (host: (worktreeId: string) => string | null) => Omit<AliasPart, 'key'>
 ): AliasPart {
   const cached = memo.get(tabs)
-  if (cached) {
-    // A workspace switch or settings write moves owner inputs; only a host this bucket read
-    // changing can change its aliases.
-    if (
-      cached.owner.every((input, i) => input === owner[i]) ||
-      [...cached.hosts].every(([worktreeId, host]) => hostOf(worktreeId) === host)
-    ) {
-      cached.owner = owner
-      lastByBucket.set(id, cached.part)
-      return cached.part
-    }
+  // A workspace switch or settings write moves owner inputs; only a host this bucket read
+  // changing can change its aliases.
+  if (
+    cached &&
+    (cached.owner.every((input, i) => input === owner[i]) ||
+      [...cached.hosts].every(([worktreeId, host]) => hostOf(worktreeId) === host))
+  ) {
+    cached.owner = owner
+    lastByBucket.set(id, cached.part)
+    return cached.part
   }
-  aliasVisits += tabs.length
   const hosts = new Map<string, string | null>()
   const built = build((worktreeId) => {
     if (!hosts.has(worktreeId)) {
@@ -72,8 +71,11 @@ function part(
   return result
 }
 
+export type AgentSenderAliasState = Pick<AppState, 'unifiedTabsByWorktree' | 'tabsByWorktree'> &
+  WorktreeRuntimeOwnerState
+
 /** Each tab bucket's aliases, recomputed only for a bucket whose array or read hosts changed. */
-export function agentSenderAliasParts(state: AppState): readonly AliasPart[] {
+export function agentSenderAliasParts(state: AgentSenderAliasState): readonly AliasPart[] {
   for (const id of lastByBucket.keys()) {
     const split = id.indexOf(':')
     const buckets = id.startsWith('chat:') ? state.unifiedTabsByWorktree : state.tabsByWorktree
@@ -86,7 +88,7 @@ export function agentSenderAliasParts(state: AppState): readonly AliasPart[] {
   const terminalOwner = (worktreeId: string) =>
     getKnownExecutionHostIdForWorktree(state, worktreeId)
   const parts: AliasPart[] = []
-  for (const [worktreeId, tabs] of Object.entries(state.unifiedTabsByWorktree)) {
+  for (const [worktreeId, tabs] of ownWorkspaceEntries(state.unifiedTabsByWorktree)) {
     parts.push(
       part(`chat:${worktreeId}`, tabs, owner, chatOwner, (hostOf) => {
         const visible: [string, string][] = []
@@ -104,7 +106,7 @@ export function agentSenderAliasParts(state: AppState): readonly AliasPart[] {
       })
     )
   }
-  for (const [worktreeId, tabs] of Object.entries(state.tabsByWorktree)) {
+  for (const [worktreeId, tabs] of ownWorkspaceEntries(state.tabsByWorktree)) {
     parts.push(
       part(`terminal:${worktreeId}`, tabs, owner, terminalOwner, (hostOf) => {
         const visible: [string, string][] = []

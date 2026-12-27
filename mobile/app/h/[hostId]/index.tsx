@@ -3,9 +3,9 @@ import { firstParam } from '../../../src/navigation/route-param-reader'
 import { MobileWebShellScreen } from '../../../src/mobile-web-shell/MobileWebShellScreen'
 import { shellScreenRoute } from '../../../src/mobile-web-shell/routing/shell-screen-route'
 import { PageRouteUnavailableScreen } from '../../../src/mobile-web-shell/presentation/PageRouteUnavailableScreen'
-import { useBotLinkNotice } from '../../../src/bots/use-bot-link-notice'
+import { useBotLinkNotice } from '../../../src/bots/links/use-bot-link-notice'
 import { useHostDocumentOpenTarget } from '../../../src/mobile-web-shell/routing/use-host-document-open-target'
-import { useHostOrcaRestartingTo } from '../../../src/host-screen/identity/updates/host-orca-update'
+import { useHostOrcaRestartingTo } from '../../../src/host-screen/identity/updates/use-host-orca-update'
 import { useMobileTranslation } from '../../../src/i18n/use-mobile-translation'
 
 // Encode decoded hostId so ?, # and whitespace cannot form a pathname the page refuses; shell gates unsupported bundles.

@@ -1,8 +1,9 @@
 import { WorktreeJumpPaletteTaskRow } from '../tasks/worktree-jump-palette-task-row'
+import { memo } from 'react'
 import type React from 'react'
 import { LayoutTemplate, Search } from 'lucide-react'
 import { flushSync } from 'react-dom'
-import { CommandItem } from '@/components/ui/command'
+import { CommandItem, CommandList } from '@/components/ui/command'
 import { cn } from '@/lib/class-names'
 import { PaletteCreateWorktreeRow } from '@/components/cmd-j/PaletteCreateWorktreeRow'
 import type { PaletteListEntry } from '../worktree-jump-palette-model'
@@ -20,6 +21,17 @@ import {
 import { useTranslate } from '@/i18n/use-translate'
 import { WorktreeJumpPaletteExtraRow } from './worktree-jump-palette-extra-row'
 
+// Split-tab requests end on close. Keep the committed rows while the inert dialog fades.
+export const PaletteList = memo(
+  function PaletteList({
+    visible: _visible,
+    ...props
+  }: React.ComponentProps<typeof CommandList> & { visible: boolean }) {
+    return <CommandList variant="palette" animateHeight {...props} />
+  },
+  (_, next) => !next.visible
+)
+
 export function WorktreeJumpPaletteEntry({
   entry,
   renderKey,
@@ -32,7 +44,7 @@ export function WorktreeJumpPaletteEntry({
   const t = useTranslate()
   if (entry.type === 'section-header') {
     return (
-      <div className="mx-0.5 mt-3 mb-1 px-3 text-[11px] font-medium uppercase tracking-wider text-muted-foreground/70">
+      <div className="mx-0.5 mt-2.5 mb-1 h-4 truncate px-3 text-[11px] font-medium leading-4 uppercase tracking-wider text-muted-foreground/70 first:mt-0.5">
         {entry.label}
       </div>
     )
@@ -59,13 +71,28 @@ export function WorktreeJumpPaletteEntry({
       <CommandItem
         value={renderKey}
         onSelect={() => {
-          const previousIndex = controller.selectionItemIds.indexOf(renderKey)
+          // Disabled actions occupy a row even though keyboard selection skips them.
+          const rows = () =>
+            Array.from(
+              controller.listRef.current?.querySelectorAll<HTMLElement>('[cmdk-item]') ?? []
+            )
+          const previousRows = rows()
+          const hintIndex = previousRows.findIndex((row) => row.dataset.value === renderKey)
+          if (hintIndex === -1) {
+            return
+          }
+          const nextRowId = previousRows[hintIndex + 1]?.dataset.value
           flushSync(() => entry.onSeeMore?.())
-          const expandedItemId = Array.from(
-            controller.listRef.current?.querySelectorAll<HTMLElement>('[cmdk-item]') ?? []
-          )[previousIndex]?.getAttribute('data-value')
-          if (expandedItemId) {
-            controller.setSelectedItemId(expandedItemId)
+          const expandedRows = rows()
+          const nextIndex = expandedRows.findIndex((row) => row.dataset.value === nextRowId)
+          const enabled = (row: HTMLElement) => row.ariaDisabled !== 'true'
+          // Keep a remaining hint selectable. A final disabled-only page falls back one enabled row.
+          const target =
+            expandedRows.slice(hintIndex, nextIndex === -1 ? undefined : nextIndex).find(enabled) ??
+            expandedRows.slice(0, hintIndex).findLast(enabled)
+          if (target?.dataset.value) {
+            controller.selectExplicitly(target.dataset.value)
+            target.scrollIntoView({ block: 'nearest' })
           }
           controller.inputRef.current?.focus()
         }}

@@ -1,8 +1,11 @@
 import { parseWorkerTerminalHostScope } from '../../../../../../../shared/orchestration/workers/worker-terminal-host-scope'
 import type { RuntimeTerminalInteractiveWait } from '../../../../../../../shared/terminal/runtime/runtime-terminal-contracts'
-import type { WorkerTerminalReleaseRuntime } from '../../../../../orchestration/terminal-authority/release/worker-terminal-release-runtime'
+import type { WorkerObservationRuntime } from '../../../../../orchestration/terminal-authority/release/worker-terminal-release-runtime'
 import type { OrchestrationDb } from '../../../../../orchestration/db/orchestration-db'
-import type { OrchestrationFleetWorker } from '../../../../../../../shared/orchestration/fleet/orchestration-fleet-projection'
+import type {
+  FleetModelWait,
+  OrchestrationFleetWorker
+} from '../../../../../../../shared/orchestration/fleet/orchestration-fleet-projection'
 import { projectWorkerFleet } from '../fleet/worker-list-projection'
 import { createSessionWorkerLivenessReader } from '../../../../../orchestration/workers/lifecycle/session-worker-liveness'
 import { inspectSessionWorker } from './session-worker-observation'
@@ -11,17 +14,16 @@ import type {
   FederatedDispatchRow,
   WorkerDispatchRow
 } from '../../../../../orchestration/db/orchestration-records'
-import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../../../../../../../shared/workspace-layout/layout-owner-switch'
-import { exposeDispatchContext } from './dispatch-context-exposure'
+import { exposeDispatchContext, readDispatchSuccessor } from './dispatch-context-exposure'
 import { resolvePinnedFederatedServer } from '../../../../../orchestration/legacy-remote-home/pinned-federated-server'
 
 /** Recover live handles by recorded process incarnation so stale durable handles cannot hide and leak running workers. */
 export async function inspectWorkerTerminal(
-  runtime: WorkerTerminalReleaseRuntime,
+  runtime: WorkerObservationRuntime,
   db: OrchestrationDb,
   dispatchId: string
 ): Promise<{
-  terminal: Awaited<ReturnType<WorkerTerminalReleaseRuntime['showTerminal']>> | null
+  terminal: Awaited<ReturnType<WorkerObservationRuntime['showTerminal']>> | null
   exact: boolean
   status: 'unattached' | 'missing' | 'identity_changed' | 'live' | 'exited' | 'unverifiable'
   /** Set with `unverifiable`; names what we lost contact with. */
@@ -33,9 +35,10 @@ export async function inspectWorkerTerminal(
   /** The durable or incarnation-reminted live handle; null means none resolved. */
   terminalHandle: string | null
 }> {
-  const worker = db.getWorkerDispatch(dispatchId)
+  const worker = db.workerDispatches.getWorkerDispatch(dispatchId)
   const terminalHandle =
-    worker?.agent_terminal_handle ?? db.getDispatchContextById(dispatchId)?.assignee_handle
+    worker?.agent_terminal_handle ??
+    db.dispatches.getDispatchContextById(dispatchId)?.assignee_handle
   if (!terminalHandle) {
     return { terminal: null, exact: false, status: 'unattached', terminalHandle: null }
   }
@@ -47,7 +50,7 @@ export async function inspectWorkerTerminal(
   let terminal = await runtime.showTerminal(effectiveHandle).catch(() => null)
   if (!terminal) {
     // Remint by exact incarnation after durable-handle loss so show/release reach the live process; workerList never performs this inspection.
-    const resource = db.getWorkerTerminalResourceByOwner(dispatchId)
+    const resource = db.workerTerminals.getWorkerTerminalResourceByOwner(dispatchId)
     const reminted = resource?.process_incarnation
       ? runtime.resolveTerminalHandleByProcessIncarnation(
           resource.process_incarnation,
@@ -66,18 +69,33 @@ export async function inspectWorkerTerminal(
     // The re-mint above failed, so no live handle resolved; report the durable handle unresolved.
     return { terminal: null, exact: false, status: 'missing', terminalHandle: null }
   }
-  const exact = db.isDispatchProcessCurrent({
+  const paneKey = runtime.getTerminalPaneKey(effectiveHandle)
+  const processIncarnation = runtime.getTerminalProcessIncarnation(effectiveHandle)
+  const exact = db.workerAuthority.isObservedWorkerProcessCurrent({
     dispatchId,
-    paneKey: runtime.getTerminalPaneKey(effectiveHandle),
-    processIncarnation: runtime.getTerminalProcessIncarnation(effectiveHandle)
+    paneKey,
+    processIncarnation
   })
   if (!exact) {
+    if (!paneKey && terminal.connected === false && processIncarnation) {
+      const resource = db.workerTerminals.getWorkerTerminalResourceByOwner(dispatchId)
+      if (
+        resource?.process_incarnation === processIncarnation &&
+        // Lost contact looks the same here; only the host's own answer proves the process ended.
+        (await runtime.inspectTerminalProcessIncarnationLiveness(
+          processIncarnation,
+          resource.host_scope
+        )) === 'exited'
+      ) {
+        return { terminal: null, exact, status: 'missing', terminalHandle: null }
+      }
+    }
     return { terminal, exact, status: 'identity_changed', terminalHandle: effectiveHandle }
   }
   // Dropped relays clear connected without proving death; reuse showTerminal's host verdict and prompt scan.
   // Exact identity is required so another process's prompt cannot become this worker's blocker.
   const agentWait = terminal.agentWait
-  const verdict = runtime.getTerminalLivenessVerdict?.(effectiveHandle) ?? null
+  const verdict = runtime.parts.registry.getTerminalLivenessVerdict(effectiveHandle) ?? null
   if (verdict?.status === 'unverifiable') {
     return {
       terminal,
@@ -92,8 +110,11 @@ export async function inspectWorkerTerminal(
     return { terminal, exact, status: 'live', agentWait, terminalHandle: effectiveHandle }
   }
   if (!verdict) {
-    const dispatch = db.getDispatchContextById?.(dispatchId)
-    const persistedHostScope = parseWorkerTerminalHostScope(dispatch?.host_scope ?? null)
+    const dispatch = db.dispatches.getDispatchContextById(dispatchId)
+    const resource = db.workerTerminals.getWorkerTerminalResourceByOwner(dispatchId)
+    const persistedHostScope = parseWorkerTerminalHostScope(
+      dispatch?.host_scope ?? resource?.host_scope ?? null
+    )
     const currentHostScope = runtime.getOrchestrationDispatchAuthority?.(effectiveHandle)?.hostScope
     if (persistedHostScope?.kind === 'ssh' || currentHostScope?.kind === 'ssh') {
       return {
@@ -105,8 +126,8 @@ export async function inspectWorkerTerminal(
         terminalHandle: effectiveHandle
       }
     }
-    // Switch point: main's rows carry the host's verdict; `connected` alone is the old word.
-    if (ORCA_LAYOUT_OWNER_IS_MAIN && terminal.verdict === 'unverifiable') {
+    // Main's rows carry the host's verdict; `connected` alone is the old word.
+    if (terminal.verdict === 'unverifiable') {
       return {
         terminal,
         exact,
@@ -119,12 +140,11 @@ export async function inspectWorkerTerminal(
     return {
       terminal,
       exact,
-      status:
-        ORCA_LAYOUT_OWNER_IS_MAIN && terminal.verdict
-          ? terminal.verdict
-          : terminal.connected === false
-            ? 'exited'
-            : 'live',
+      status: terminal.verdict
+        ? terminal.verdict
+        : terminal.connected === false
+          ? 'exited'
+          : 'live',
       agentWait,
       terminalHandle: effectiveHandle
     }
@@ -169,15 +189,17 @@ function exposeContextOnlyWorker(dispatch: DispatchContextRow) {
 }
 
 export async function showContextOnlyWorker(
-  runtime: WorkerTerminalReleaseRuntime,
+  runtime: WorkerObservationRuntime,
   db: OrchestrationDb,
   dispatch: DispatchContextRow
 ) {
+  const successor = await readDispatchSuccessor(db, dispatch.id)
   const observation = await inspectWorkerTerminal(runtime, db, dispatch.id)
+  const shownDispatch = db.dispatches.getDispatchContextById(dispatch.id) ?? dispatch
   return {
-    dispatch: exposeDispatchContext(dispatch),
-    worker: exposeContextOnlyWorker(dispatch),
-    projection: projectFleetWorker(runtime, db, dispatch.id),
+    dispatch: { ...exposeDispatchContext(shownDispatch), ...successor },
+    worker: exposeContextOnlyWorker(shownDispatch),
+    projection: projectFleetWorker(runtime, db, dispatch.id, { forShow: true }),
     terminal: observation.exact ? observation.terminal : null,
     observation: exposeObservation(observation),
     terminalResource: null
@@ -205,11 +227,15 @@ export function exposeWorker(worker: WorkerDispatchRow) {
 
 /** Use the same agent verdict as worker-list: a live PTY does not prove its agent is live, especially when list recovery points to show. */
 export function projectFleetWorkerPage(
-  runtime: WorkerTerminalReleaseRuntime,
+  runtime: WorkerObservationRuntime,
   db: OrchestrationDb,
-  dispatchId: string
+  dispatchId: string,
+  options?: { forShow?: true }
 ): ReturnType<typeof projectWorkerFleet> | null {
-  const rows = db.listWorkerTerminalResources({ dispatchIds: [dispatchId], limit: 1 })
+  const rows = db.terminalListing.listWorkerTerminalResources({
+    dispatchIds: [dispatchId],
+    limit: 1
+  })
   if (rows.length === 0) {
     return null
   }
@@ -217,26 +243,34 @@ export function projectFleetWorkerPage(
   const statuses = runtime.getOrchestrationFleetAgentStatusSnapshot()
   return projectWorkerFleet({
     rows,
-    attentionFacts: db.getWorkerAttentionFactsForDispatches([dispatchId], now),
+    attentionFacts: db.terminalListing.getWorkerAttentionFactsForDispatches([dispatchId], now),
     statuses,
     limit: 1,
     now,
+    includeModelWait: options?.forShow,
     observeSession: createSessionWorkerLivenessReader(db, statuses, undefined, {
-      includeResumeGuidance: true
+      includeResumeGuidance: true,
+      includeLatestActivity: options?.forShow
     })
   })
 }
 
 export function projectFleetWorker(
-  runtime: WorkerTerminalReleaseRuntime,
+  runtime: WorkerObservationRuntime,
   db: OrchestrationDb,
-  dispatchId: string
+  dispatchId: string,
+  options?: { forShow?: true }
 ): OrchestrationFleetWorker | null {
-  return projectFleetWorkerPage(runtime, db, dispatchId)?.workers[0] ?? null
+  return projectFleetWorkerPage(runtime, db, dispatchId, options)?.workers[0] ?? null
 }
 
 export function exposeFederatedWorkerObservation(
-  observation: { status?: string; exactWorker: boolean; reason?: string },
+  observation: {
+    status?: string
+    exactWorker: boolean
+    reason?: string
+    modelWait?: FleetModelWait
+  },
   projected: boolean
 ) {
   if (!projected) {
@@ -254,7 +288,7 @@ export function exposeFederatedWorkerObservation(
 }
 
 export async function callFederatedWorkerShow(
-  runtime: WorkerTerminalReleaseRuntime,
+  runtime: WorkerObservationRuntime,
   federated: FederatedDispatchRow
 ): Promise<{
   runtimeEpoch: string
@@ -279,6 +313,7 @@ export async function callFederatedWorkerShow(
     reason?: string
     /** Absent from servers that predate the field; absence is unknown, not "not waiting". */
     agentWait?: RuntimeTerminalInteractiveWait | null
+    modelWait?: FleetModelWait
   }
 }> {
   const server = await resolvePinnedFederatedServer(runtime, federated)

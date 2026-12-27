@@ -1,6 +1,29 @@
+import { OPEN_MODAL_OVERLAY_SELECTOR } from './body-overlay-attributes'
+
 // The always-mounted worktree sidebar is page chrome, not an Escape-owning popup.
 const OVERLAY_SELECTOR =
   '[role="dialog"], [role="alertdialog"], [role="listbox"]:not([data-worktree-sidebar]):not([data-focus-behavior="page"]), [role="menu"]'
+
+const OPEN_DIALOG_SELECTOR =
+  '[role="dialog"][data-state="open"], [role="alertdialog"][data-state="open"]'
+
+/** Dialogs portal to the end of the body as they open, so the last shown one is drawn on top. */
+export function getFrontOpenDialog(): HTMLElement | undefined {
+  // Why: read body layers from the end; with a dialog open, the large app root is never scanned.
+  for (const layer of Array.from(document.body.children).toReversed()) {
+    const dialogs = Array.from(layer.querySelectorAll<HTMLElement>(OPEN_DIALOG_SELECTOR))
+    if (layer instanceof HTMLElement && layer.matches(OPEN_DIALOG_SELECTOR)) {
+      dialogs.unshift(layer)
+    }
+    // Why: a pane's portal container joins the body when the pane mounts, so a dialog left open
+    // in a hidden pane can sit after the shown one.
+    const front = dialogs.findLast((dialog) => dialog.checkVisibility())
+    if (front) {
+      return front
+    }
+  }
+  return undefined
+}
 
 type VisibleOverlayOptions = {
   /** Capture source scopes even when a nested modal hides them from accessibility. */
@@ -57,6 +80,23 @@ export function isVisibleOverlay(element: Element, options?: VisibleOverlayOptio
   return (
     style.display !== 'none' && style.visibility !== 'hidden' && element.getClientRects().length > 0
   )
+}
+
+/** A modal covers the window, so workspace commands would act on tabs hidden behind it. Backdrops
+ *  portal to body or to a pane's container on it (native chat); one in a hidden pane does not count. */
+export function isModalBackdropShown(): boolean {
+  // Why: read only body-level layers; a document-wide selector scan costs ms on a large DOM.
+  for (const layer of document.body.children) {
+    const backdrops = layer.hasAttribute('data-activity-portal-container')
+      ? layer.children
+      : [layer]
+    for (const backdrop of backdrops) {
+      if (backdrop.matches(OPEN_MODAL_OVERLAY_SELECTOR) && backdrop.checkVisibility()) {
+        return true
+      }
+    }
+  }
+  return false
 }
 
 // These don't own Escape, but still paint above pages: popper surfaces (tooltips, hover cards),

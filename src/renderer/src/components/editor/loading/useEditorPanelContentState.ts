@@ -1,17 +1,30 @@
 import { useCallback, useLayoutEffect, useRef, useState } from 'react'
 import type { OpenFile } from '@/store/slices/editor/types/open-file'
 import type { useAppStore } from '@/store/index'
-import type { DiffContent, FileContent, ReloadContentOptions } from './editor-panel-content-types'
+import type {
+  DiffContent,
+  EditorPanelFileContentLoader,
+  FileContent,
+  OutstandingDiffRead,
+  ReloadContentOptions
+} from './editor-panel-content-types'
 import {
   useEditorPanelExternalContentEvents,
   usePruneClosedEditorContent
 } from '../external-changes/useEditorPanelExternalContentEvents'
 import { useEditorPanelFileLoadRetry } from './useEditorPanelFileLoadRetry'
+import { useOfflineRefusedContentReload } from './useOfflineRefusedContentReload'
+import { useReadOfChosenFile } from './useReadOfChosenFile'
 import { useLocalLogTail } from './log-tail/useLocalLogTail'
 import { useEditorPanelFileContentLoader } from './useEditorPanelFileContentLoader'
 import { useEditorPanelDiffContentLoader } from './useEditorPanelDiffContentLoader'
 import { useEditorPanelActiveTabContentLoad } from './useEditorPanelActiveTabContentLoad'
 import { useEditorPanelContentReloadTriggers } from './useEditorPanelContentReloadTriggers'
+import {
+  seedCachedDiffContents,
+  seedCachedFileContents,
+  syncEditorPanelContentCache
+} from './editor-panel-content-cache'
 
 type GitStatusByWorktree = ReturnType<typeof useAppStore.getState>['gitStatusByWorktree']
 type EditorViewModeByFile = ReturnType<typeof useAppStore.getState>['editorViewMode']
@@ -39,8 +52,12 @@ export function useEditorPanelContentState({
   gitStatusEntries,
   editorViewMode
 }: UseEditorPanelContentStateParams): UseEditorPanelContentStateResult {
-  const [fileContents, setFileContents] = useState<Record<string, FileContent>>({})
-  const [diffContents, setDiffContents] = useState<Record<string, DiffContent>>({})
+  const [fileContents, setFileContents] = useState<Record<string, FileContent>>(() =>
+    seedCachedFileContents(openFiles)
+  )
+  const [diffContents, setDiffContents] = useState<Record<string, DiffContent>>(() =>
+    seedCachedDiffContents(openFiles)
+  )
   const diffContentsRef = useRef(diffContents)
   const fileContentsRef = useRef(fileContents)
   const fileLoadRetryAttemptsRef = useRef<Record<string, number>>({})
@@ -50,7 +67,7 @@ export function useEditorPanelContentState({
   const fileReadGenerationCounterRef = useRef(0)
   const diffReadGenerationCounterRef = useRef(0)
   const outstandingFileReadsRef = useRef<Record<string, number>>({})
-  const outstandingDiffReadsRef = useRef<Record<string, number>>({})
+  const outstandingDiffReadsRef = useRef<Record<string, OutstandingDiffRead>>({})
   const openFilesRef = useRef(openFiles)
   const editorViewModeRef = useRef(editorViewMode)
   const isVisibleRef = useRef(isVisible)
@@ -69,6 +86,7 @@ export function useEditorPanelContentState({
     editorViewModeRef.current = editorViewMode
     isVisibleRef.current = isVisible
     activeContentFileIdRef.current = activeContentFileId
+    syncEditorPanelContentCache(fileContents, diffContents, openFiles)
   }, [activeContentFileId, diffContents, editorViewMode, fileContents, isVisible, openFiles])
 
   const invalidateFileContent = useCallback((fileIds: string[]): void => {
@@ -120,14 +138,19 @@ export function useEditorPanelContentState({
     [invalidateDiffContent, invalidateFileContent]
   )
 
+  const loadFileContentRef = useRef<EditorPanelFileContentLoader | null>(null)
   const loadFileContent = useEditorPanelFileContentLoader({
     fileLoadRetryAttemptsRef,
     fileReadGenerationCounterRef,
     fileReadGenerationRef,
+    loadFileContentRef,
     openFilesRef,
     outstandingFileReadsRef,
     setFileContents
   })
+  useLayoutEffect(() => {
+    loadFileContentRef.current = loadFileContent
+  }, [loadFileContent])
 
   const loadDiffContent = useEditorPanelDiffContentLoader({
     diffReadGenerationCounterRef,
@@ -177,7 +200,14 @@ export function useEditorPanelContentState({
 
   useLocalLogTail({ openFiles, fileContents, setFileContents, reloadContent })
 
+  const offlineRefusalsForgotten = useOfflineRefusedContentReload({
+    fileLoadRetryAttemptsRef,
+    setFileContents,
+    setDiffContents
+  })
+
   useEditorPanelActiveTabContentLoad({
+    offlineRefusalsForgotten,
     activeFile,
     selectedConflictReviewFile,
     isVisible,
@@ -194,12 +224,23 @@ export function useEditorPanelContentState({
   })
 
   useEditorPanelFileLoadRetry({
-    activeFile: isVisible ? activeFile : null,
+    activeFile,
+    isVisible,
     fileContents,
     fileLoadRetryAttemptsRef,
     loadFileContent,
     openFilesRef,
     setFileContents
+  })
+
+  useReadOfChosenFile({
+    activeContentFileIdRef,
+    fileContentsRef,
+    fileReadGenerationRef,
+    isVisibleRef,
+    openFilesRef,
+    outstandingFileReadsRef,
+    reloadContent
   })
 
   useEditorPanelContentReloadTriggers({

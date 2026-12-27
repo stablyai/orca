@@ -1,16 +1,20 @@
-import { useCallback, useContext, useEffect } from 'react'
-import { AccessibilityInfo } from 'react-native'
+import { createContext, useCallback, useContext, useEffect, useMemo } from 'react'
+import { toastHostName } from './toast-host-name'
+import { AccessibilityInfo, Platform } from 'react-native'
+import { InsideBottomDrawerContext } from '../components/bottom-drawer/bottom-drawer-modal-host-scope'
 import { TransientToast } from '../components/feedback/TransientToast'
 import { useGlobalSearchParams } from 'expo-router'
 import { useRouteHandoff } from '../navigation/route-handoff'
 import { firstParam } from '../navigation/route-param-reader'
 import { CircleArrowUp } from 'lucide-react-native'
-import { MobileStateView } from '../components/feedback/MobileStateView'
+import { MobileStateView, type MobileStateAction } from '../components/feedback/MobileStateView'
 import { useOptionalHostProtocolGates } from '../components/host-connection/host-protocol-gates-context'
 import { ListRow } from '../components/list/ListGroup'
 import { useHostProfile } from '../host-catalog/use-host-profile'
 import { useHostDisplay } from '../host-descriptors/use-host-display'
 import { canUpdateOrcaFromPhone } from '../host-descriptors/host-orca-update-support'
+import { MANAGED_SERVER_MOBILE_RUNTIME_CAPABILITY } from '../../../src/shared/remote-runtime/protocol/host-runtime-capabilities'
+import { REMOTE_SERVER_UPDATE_MOBILE_CAPABILITY } from '../../../src/shared/remote-runtime/host-catalog/remote-server-update'
 import { useMobileTranslation } from '../i18n/use-mobile-translation'
 import { useMobileColors } from '../theme/use-mobile-color-scheme'
 import { WorkspaceServerContext } from '../worktree/execution-hosts/workspace-server-context'
@@ -21,6 +25,9 @@ export type HostUpdateNoticeTarget = {
   /** Opens the update sheet, or Edit computer's steps; null for a server the computer updates. */
   action: { label: string; onPress: () => void } | null
 }
+
+/** Set by a screen acting on a server its computer reaches outside a workspace route, e.g. Automations. */
+export const HostUpdateServerContext = createContext<string | undefined>(undefined)
 
 /**
  * Who a "needs a newer Orca" refusal names and what its one action does. Inside a server
@@ -37,7 +44,11 @@ export function useHostUpdateNoticeTarget(
   // In a host-served page Edit computer is native, so the page hands the route to the shell.
   const router = useRouteHandoff()
   const server = useContext(WorkspaceServerContext)
-  const gates = useOptionalHostProtocolGates()
+  const namedServer = useContext(HostUpdateServerContext)
+  const inNativeSheet = useContext(InsideBottomDrawerContext) && Platform.OS !== 'web'
+  // The gates in context are the route computer's; another computer's are unknown here.
+  const routeGates = useOptionalHostProtocolGates()
+  const gates = hostIdProp === undefined || hostIdProp === routeHostId ? routeGates : null
   // A caller that already shows the computer's name passes it, so no catalog read repeats it.
   const profileName = useHostDisplay(useHostProfile(options.hostName ? '' : hostId)).title
   const computerName = options.hostName ?? profileName
@@ -51,8 +62,32 @@ export function useHostUpdateNoticeTarget(
     // Edit computer opens the sheet only when the computer takes the update from a phone.
     router.push(`/h/${encodeURIComponent(hostId)}/edit?update=orca`)
   }, [router, hostId])
+  const openServers = useCallback(() => {
+    router.push(`/h/${encodeURIComponent(hostId)}/edit`)
+  }, [router, hostId])
+  if (namedServer !== undefined && options.computer !== true) {
+    return { name: namedServer, action: null }
+  }
   if (onServer) {
-    return { name: server.name ?? computerName, action: null }
+    // Edit computer lists a server it can update: one the computer deployed over SSH, or one that
+    // updates itself through the computer.
+    const desktopCapabilities = computerGates?.hostCapabilities ?? []
+    const updatesServers = server.managedOverSsh
+      ? desktopCapabilities.includes(MANAGED_SERVER_MOBILE_RUNTIME_CAPABILITY)
+      : desktopCapabilities.includes(REMOTE_SERVER_UPDATE_MOBILE_CAPABILITY) &&
+        gates !== null &&
+        canUpdateOrcaFromPhone(gates.hostCapabilities, gates.hostUpdateSupport)
+    return {
+      name: server.name ?? computerName,
+      action:
+        updatesServers && !inNativeSheet
+          ? { label: t('host.updateNotice.howToUpdate', 'How to update'), onPress: openServers }
+          : null
+    }
+  }
+  // A native sheet would stay over Edit computer and closing it loses its draft, so it only names the computer.
+  if (inNativeSheet) {
+    return { name: computerName, action: null }
   }
   return {
     name: computerName,
@@ -76,15 +111,26 @@ export function HostUpdateNotice(props: {
   computer?: boolean
   /** The computer's name when the screen already has it. */
   hostName?: string
+  /** A screen's own second action beside Update, e.g. Check again once the computer is updated, or Back. */
+  recheck?: { label: string; onPress: () => void } | null
+  /** The phone can't talk to this computer's Orca at all (its connection is refused), so Edit
+   *  computer can't open either: this action shows in place of Update. */
+  unreachable?: MobileStateAction
+  /** A server the computer reaches and updates, outside a server workspace: named, with no phone action. */
+  serverName?: string
   bottomInset?: number
 }) {
   const t = useMobileTranslation()
   const colors = useMobileColors()
-  const target = useHostUpdateNoticeTarget(props.hostId, {
+  // A named server needs no profile read, so its name stands in for the computer's.
+  const knownName = props.serverName ?? props.hostName
+  const routeTarget = useHostUpdateNoticeTarget(props.hostId, {
     ...(props.computer ? { computer: true } : {}),
-    ...(props.hostName ? { hostName: props.hostName } : {})
+    ...(knownName ? { hostName: knownName } : {})
   })
+  const target = props.serverName ? { name: props.serverName, action: null } : routeTarget
   const title = t('host.updateNotice.title', 'Update Orca on {{host}}', { host: target.name })
+  const primary = props.unreachable ?? target.action
   if (props.variant === 'row') {
     return (
       <ListRow
@@ -101,7 +147,8 @@ export function HostUpdateNotice(props: {
       icon={CircleArrowUp}
       title={title}
       message={props.feature}
-      action={target.action}
+      action={primary ?? props.recheck ?? null}
+      secondaryAction={primary ? (props.recheck ?? null) : null}
       {...(props.bottomInset !== undefined ? { bottomInset: props.bottomInset } : {})}
     />
   )
@@ -117,13 +164,17 @@ export function useHostUpdateToast(
   action: HostUpdateNoticeTarget['action']
 } {
   const t = useMobileTranslation()
-  const target = useHostUpdateNoticeTarget(hostId)
-  return {
-    message: t('host.updateNotice.toast', 'Needs a newer Orca on {{host}}', {
-      host: serverName ?? target.name
-    }),
-    action: serverName ? null : target.action
-  }
+  const target = useHostUpdateNoticeTarget(hostId, serverName ? { hostName: serverName } : {})
+  const message = t('host.updateNotice.toast', 'Needs a newer Orca on {{host}}', {
+    host: toastHostName(serverName ?? target.name)
+  })
+  const label = serverName ? undefined : target.action?.label
+  const onPress = serverName ? undefined : target.action?.onPress
+  // One object while nothing changed, so a callback holding this toast isn't rebuilt every render.
+  return useMemo(
+    () => ({ message, action: label && onPress ? { label, onPress } : null }),
+    [message, label, onPress]
+  )
 }
 
 // As long as an action toast stays elsewhere on the phone.

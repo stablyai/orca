@@ -1,5 +1,9 @@
 import { z } from 'zod'
 import { lazyZodSchema } from '../../schema/lazy-zod-schema'
+import {
+  CLAUDE_RESET_GRANT_ID_REGEX,
+  CLAUDE_RESET_REQUEST_ID_REGEX
+} from '../../agent-usage/rate-limits/claude-reset-grants'
 
 export const ManagedDataAccountProviderParams = lazyZodSchema(() =>
   z.object({
@@ -106,6 +110,16 @@ export const ConsumeCodexResetCreditParams = lazyZodSchema(() =>
     .strict()
 )
 
+export const UseClaudeResetGrantParams = lazyZodSchema(() =>
+  z
+    .object({
+      accountId: z.string().min(1).max(512).nullable(),
+      grantId: z.string().regex(CLAUDE_RESET_GRANT_ID_REGEX, 'Invalid grantId'),
+      requestId: z.string().regex(CLAUDE_RESET_REQUEST_ID_REGEX, 'Invalid requestId')
+    })
+    .strict()
+)
+
 export const AddClaudeFromConfigDirParams = lazyZodSchema(() =>
   z.object({
     configDir: z.string().min(1, 'Missing configDir'),
@@ -127,12 +141,34 @@ export const AddCodexFromHomeParams = lazyZodSchema(() =>
   })
 )
 
+export const ExplicitUsageRefreshProvider = lazyZodSchema(() =>
+  z.enum([
+    'claude',
+    'codex',
+    'antigravity',
+    'kimi',
+    'grok',
+    'cursor',
+    'copilot',
+    'opencode-go',
+    'zcode',
+    'deepseek'
+  ])
+)
+export type ExplicitUsageRefreshProvider = z.infer<typeof ExplicitUsageRefreshProvider>
+
 // Account list opts out: forced usage refresh bypasses throttle/Retry-After and costs a serial round trip per account.
 export const ListAccountsParams = lazyZodSchema(() =>
   z.object({
     refreshUsage: z.boolean().default(true),
     // Older hosts strip this and skip the refresh, which matches their prior behavior.
-    refreshStaleUsage: z.boolean().optional()
+    refreshStaleUsage: z.boolean().optional(),
+    // Older hosts strip this and fall back to refreshUsage, preserving backwards compatibility.
+    refreshProvider: ExplicitUsageRefreshProvider.optional(),
+    displayedAccounts: z
+      .array(z.enum(['claude', 'codex']))
+      .max(2)
+      .optional()
   })
 )
 
@@ -186,5 +222,21 @@ export const HostAccountSignInCodeParams = lazyZodSchema(() =>
       .max(4_096)
       // Why: the code becomes one line on the login's stdin; a newline inside it would answer twice.
       .regex(/^[^\s\p{Cc}]+$/u, 'That code has spaces or line breaks in it. Copy it again.')
+  })
+)
+
+export const UsageLimitedAgentsParams = lazyZodSchema(() =>
+  z
+    .object({
+      provider: z.enum(['claude', 'codex', 'antigravity']),
+      accountId: z.string().min(1).nullable()
+    })
+    .strict()
+)
+
+export const ContinueLimitedAgentsParams = lazyZodSchema(() =>
+  UsageLimitedAgentsParams.extend({
+    switchedAt: z.number().int().positive(),
+    cutIds: z.array(z.string().min(1)).min(1)
   })
 )

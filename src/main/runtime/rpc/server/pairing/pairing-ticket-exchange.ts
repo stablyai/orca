@@ -1,6 +1,14 @@
 import type { DeviceEntry } from './device-entry'
 import { mintDeviceCredential } from './device-credential'
 import { devicePrincipalOf } from './device-principal'
+import {
+  exchangeTokenHashOf,
+  hasDeviceTokenCredential,
+  hasExchangeTokenCredential,
+  hashPairingToken,
+  matchesDeviceToken,
+  matchesExchangeToken
+} from './device-token-hash'
 
 /**
  * Single-use pairing tickets. A client signed in with the pairing token proposes its own
@@ -48,20 +56,20 @@ export function planTicketExchange(
   if (row.parentDeviceId !== undefined) {
     throw new PairingTicketExchangeError('delegated_device')
   }
-  if (row.ticket !== true || row.credentialKind !== undefined || row.token === undefined) {
+  if (row.ticket !== true || row.credentialKind !== undefined || !hasDeviceTokenCredential(row)) {
     throw new PairingTicketExchangeError('not_a_ticket')
   }
   // Only the pairing token may propose; a client already on its replacement has nothing to exchange.
-  if (row.token !== presentedToken) {
+  if (!matchesDeviceToken(row, presentedToken)) {
     throw new PairingTicketExchangeError('ticket_already_exchanged')
   }
   // A resent proposal (same token) is idempotent.
-  if (row.exchangeToken === exchangeToken) {
+  if (matchesExchangeToken(row, exchangeToken)) {
     return [...devices]
   }
   // The first client to propose keeps its claim: a second one keeps using the code and is
   // refused only once the first signs in with its token (single use), never the other way round.
-  if (row.exchangeToken !== undefined) {
+  if (hasExchangeTokenCredential(row)) {
     throw new PairingTicketExchangeError('ticket_exchange_pending')
   }
   if (!isWithinTicketWindow(row, now)) {
@@ -69,20 +77,32 @@ export function planTicketExchange(
   }
   if (
     devices.some(
-      (device) => device.token === exchangeToken || device.exchangeToken === exchangeToken
+      (device) =>
+        matchesDeviceToken(device, exchangeToken) || matchesExchangeToken(device, exchangeToken)
     )
   ) {
     throw new PairingTicketExchangeError('device_token_in_use')
   }
-  return devices.map((device) => (device === row ? { ...row, exchangeToken } : device))
+  const exchangeTokenHash = hashPairingToken(exchangeToken)
+  return devices.map((device) => (device === row ? { ...row, exchangeTokenHash } : device))
 }
 
 /** The row after its client first signed in with the replacement. */
-export function promoteExchangedTicket(row: DeviceEntry & { exchangeToken: string }): DeviceEntry {
-  const { exchangeToken, ticket: _ticket, ...rest } = row
+export function promoteExchangedTicket(row: DeviceEntry): DeviceEntry {
+  const promotedHash = exchangeTokenHashOf(row)
+  if (!promotedHash) {
+    throw new PairingTicketExchangeError('not_a_ticket')
+  }
+  const {
+    token: _token,
+    exchangeToken: _exchangeToken,
+    exchangeTokenHash: _exchangeTokenHash,
+    ticket: _ticket,
+    ...rest
+  } = row
   return {
     ...rest,
-    token: exchangeToken,
+    tokenHash: promotedHash,
     // Keep orchestration ownership and per-client state keyed to the pairing.
     callerFingerprint: devicePrincipalOf(row).callerFingerprint,
     // Sockets still on the pairing token fail their next request.
@@ -90,11 +110,8 @@ export function promoteExchangedTicket(row: DeviceEntry & { exchangeToken: strin
   }
 }
 
-export function isExchangeSignIn(
-  device: DeviceEntry,
-  token: string
-): device is DeviceEntry & { exchangeToken: string } {
-  return device.exchangeToken !== undefined && device.exchangeToken === token
+export function isExchangeSignIn(device: DeviceEntry, token: string): boolean {
+  return matchesExchangeToken(device, token)
 }
 
 /**
@@ -113,20 +130,27 @@ export function planForkedTicketRetirement(
   const ticket = devices.find((device) => device.deviceId === fork.forkedFrom)
   if (
     ticket?.ticket !== true ||
-    ticket.token === undefined ||
+    !hasDeviceTokenCredential(ticket) ||
     ticket.parentDeviceId ||
     // Another client already claimed the code with its own token; that claim wins.
-    ticket.exchangeToken !== undefined ||
+    hasExchangeTokenCredential(ticket) ||
     // Registered long after the first sign-in: the link may already be shared by older clients.
     !isWithinTicketWindow(ticket, fork.pairedAt)
   ) {
     return null
   }
-  const { ticket: _ticket, exchangeToken: _exchange, ...rest } = ticket
+  const {
+    token: _token,
+    ticket: _ticket,
+    exchangeToken: _exchange,
+    exchangeTokenHash: _exchangeHash,
+    ...rest
+  } = ticket
   const retired: DeviceEntry = {
     ...rest,
-    // Nobody holds this value; the row stays only as the fork's anchor.
-    token: mintDeviceCredential().token,
+    // Nobody holds this preimage; the row stays only as the fork's anchor.
+    tokenHash: hashPairingToken(mintDeviceCredential().token),
+    bearerRetired: true,
     callerFingerprint: devicePrincipalOf(ticket).callerFingerprint,
     credentialRevision: (ticket.credentialRevision ?? 0) + 1
   }
@@ -145,7 +169,7 @@ export function usesOlderPairingMethod(
   return (
     device.ticket === true &&
     device.lastSeenAt > 0 &&
-    device.exchangeToken === undefined &&
+    !hasExchangeTokenCredential(device) &&
     // Still pairing: an updated client exchanges within moments.
     !isWithinTicketWindow(device, now) &&
     // Plain-http browsers must keep the link; their session keys vanish on every host restart.

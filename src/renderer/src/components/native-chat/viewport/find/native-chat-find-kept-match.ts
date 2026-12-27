@@ -39,3 +39,23 @@ export function keptMatchIndex(matches: readonly Range[], kept: KeptMatch): numb
   }
   return -1
 }
+
+export type MatchAnchor = { node: Node; offset: number }
+export function anchorOf(range: Range | undefined): MatchAnchor | null {
+  return range ? { node: range.startContainer, offset: range.startOffset } : null
+}
+
+export function survivingMatchIndex(matches: readonly Range[], anchor: MatchAnchor): number {
+  const exact = matches.findIndex(
+    (match) => match.startContainer === anchor.node && match.startOffset === anchor.offset
+  )
+  if (exact !== -1) {
+    return exact
+  }
+  const point = document.createRange()
+  point.setStart(anchor.node, Math.min(anchor.offset, anchor.node.textContent?.length ?? 0))
+  const after = matches.findIndex(
+    (match) => match.compareBoundaryPoints(Range.START_TO_START, point) >= 0
+  )
+  return after === -1 ? matches.length - 1 : after
+}

@@ -7,10 +7,13 @@ import { mobileAgentSessionWriteNoticeText } from './agent-session-write-notice-
 /** A chat refusal from the host, in the phone's chat failure words. */
 export function mobileAgentSessionRefusalText(
   refusal: AgentSessionRefusalReference,
-  t: Translate
+  t: Translate,
+  /** The computer's shared update line, from a caller that can name it. */
+  hostUpdate?: string
 ): string {
   return mobileAgentSessionWriteNoticeText(
     agentSessionStartRefusalParts(agentSessionRefusalFailure(refusal)),
-    t
+    t,
+    hostUpdate
   )
 }

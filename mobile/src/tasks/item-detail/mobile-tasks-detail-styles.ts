@@ -11,6 +11,8 @@ export const mobileTasksDetailStylesSheet = themedStyleSheet((colors, scheme) =>
     paddingHorizontal: spacing.xs,
     marginBottom: spacing.md
   },
+  // Between a sheet's action group and the group under it.
+  groupGap: { height: spacing.lg },
   sheetTitleRow: {
     flexDirection: 'row',
     alignItems: 'center',

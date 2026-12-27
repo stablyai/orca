@@ -7,6 +7,7 @@ import { ARTIFACTS_TABLE_ROW_HEIGHT_PX } from './artifacts-table-layout'
 export function ArtifactListRows({
   artifacts,
   deletingSlugs,
+  deleteDisabled,
   selectedSlug,
   checkedSlugs,
   scrollElement,
@@ -16,7 +17,10 @@ export function ArtifactListRows({
   deleteArtifact
 }: {
   artifacts: readonly ArtifactListItem[]
+  /** Rows the running delete has not finished yet; each shows a spinner. */
   deletingSlugs: ReadonlySet<string>
+  /** A delete is running, so every row's Delete is disabled until it settles. */
+  deleteDisabled: boolean
   selectedSlug: string | null
   checkedSlugs: ReadonlySet<string>
   scrollElement: HTMLDivElement | null
@@ -43,6 +47,7 @@ export function ArtifactListRows({
           key={item.artifact.slug}
           item={item}
           deleting={deletingSlugs.has(item.artifact.slug)}
+          deleteDisabled={deleteDisabled}
           isSelected={selectedSlug === item.artifact.slug}
           checked={checkedSlugs.has(item.artifact.slug)}
           selecting={checkedSlugs.size > 0}

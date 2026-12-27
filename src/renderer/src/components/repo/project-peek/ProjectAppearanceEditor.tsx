@@ -11,6 +11,7 @@ import {
   type RepoAppearanceUpdate
 } from '../../settings/repository/identity/use-repository-icon-actions'
 import type { ProjectRemoteDisplay } from './project-remote-display'
+import { useRepoMarkAppearance } from '../RepoMark'
 import { GlyphPanel, LettersPanel, useSuggestedMonogram } from './ProjectIconStylePanels'
 import { ProjectImageSourceList } from './ProjectImageSourceList'
 
@@ -25,9 +26,8 @@ function autoColorFor(repo: Repo, autoColor: string): string {
   return explicitRepoMarkColor(repo.badgeColor) ?? autoColor
 }
 
-function iconStyleOf(repoIcon: Repo['repoIcon']): IconStyle {
-  // No chosen icon means the default letters.
-  if (repoIcon == null || repoIcon.type === 'letters') {
+function iconStyleOf(repoIcon: RepoIcon): IconStyle {
+  if (repoIcon.type === 'letters') {
     return 'letters'
   }
   return repoIcon.type === 'image' ? 'image' : 'icon'
@@ -67,7 +67,8 @@ export function ProjectAppearanceEditor({
     return updateRepo(repoId, updates)
   }
   const actions = useRepositoryIconActions(repo, writeAppearance)
-  const [style, setStyle] = React.useState<IconStyle>(() => iconStyleOf(repo.repoIcon))
+  const { icon } = useRepoMarkAppearance(repo)
+  const [style, setStyle] = React.useState<IconStyle>(() => iconStyleOf(icon))
   const suggestedLetters = useSuggestedMonogram(repo)
   const setIcon = (repoIcon: RepoIcon | null): void => {
     void writeAppearance(repo.id, { repoIcon })
@@ -77,7 +78,7 @@ export function ProjectAppearanceEditor({
     setStyle(next)
     const current = intendedIcon()
     // Letters need no further input, so switching to them previews the smart pick right away.
-    if (next === 'letters' && current != null && current.type !== 'letters') {
+    if (next === 'letters' && suggestedLetters && current != null && current.type !== 'letters') {
       setIcon({ type: 'letters', text: suggestedLetters })
       previewedFromRef.current = { icon: current, epoch: appearanceEpoch }
       return
@@ -101,7 +102,11 @@ export function ProjectAppearanceEditor({
           }
         }}
       >
-        <TabsList size="segmented" className="w-full">
+        <TabsList
+          size="segmented"
+          aria-label={t('auto.components.settings.RepositoryIconPicker.43bf3709dd', 'Project icon')}
+          className="w-full"
+        >
           <TabsTrigger value="letters">
             {t('auto.components.repo.ProjectPeek.styleLetters', 'Letters')}
           </TabsTrigger>
@@ -113,7 +118,7 @@ export function ProjectAppearanceEditor({
           </TabsTrigger>
         </TabsList>
         {/* Images keep their own colors, so color only applies to letters and icons. */}
-        {repo.repoIcon?.type === 'image' ? null : (
+        {style === 'image' ? null : (
           <div className="space-y-1.5">
             <SectionLabel>
               {t('auto.components.settings.RepositoryIconPicker.642dc29c6d', 'Color')}
@@ -132,8 +137,7 @@ export function ProjectAppearanceEditor({
         <TabsContent value="icon" className="mt-1">
           <GlyphPanel repo={repo} color={autoColorFor(repo, autoColor)} onSetIcon={setIcon} />
         </TabsContent>
-        {/* Extra room under the Color row, so the swatches don't read as part of the source list. */}
-        <TabsContent value="image" className={repo.repoIcon?.type === 'image' ? 'mt-1' : 'mt-3'}>
+        <TabsContent value="image" className="mt-1">
           <ProjectImageSourceList
             // A fresh list on Reset or Undo drops any fetch still loading and its error.
             key={`${repo.id}:${appearanceEpoch}`}

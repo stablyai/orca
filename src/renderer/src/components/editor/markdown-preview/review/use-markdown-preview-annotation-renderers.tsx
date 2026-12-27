@@ -19,6 +19,7 @@ import {
   getMarkdownPreviewAnnotationQuote,
   getMarkdownPreviewBlockRange
 } from './markdown-preview-block-model'
+import { getMarkdownAnnotationSelectedText } from './markdown-preview-annotation-shortcut'
 import type {
   MarkdownPreviewBlockRange,
   MarkdownPreviewPositionNode
@@ -45,6 +46,8 @@ export function useMarkdownPreviewAnnotationRenderers({
     sourceRelativePath,
     activeAnnotationBlockKey,
     setActiveAnnotationBlockKey,
+    annotationSelection,
+    setAnnotationSelection,
     activeReviewCommentId,
     attentionReviewCommentId,
     addDiffComment,
@@ -73,10 +76,13 @@ export function useMarkdownPreviewAnnotationRenderers({
         return null
       }
       const commentsForBlock = getMarkdownCommentsForRange(range)
+      const startLine = range.startLine === range.endLine ? undefined : range.startLine
+      const activeSelectedText =
+        annotationSelection?.blockKey === blockKey ? annotationSelection.selectedText : undefined
 
       const handleSubmit = async (body: string): Promise<boolean> => {
-        const startLine = range.startLine === range.endLine ? undefined : range.startLine
         const selectedText =
+          activeSelectedText ??
           annotationQuote ??
           getMarkdownReviewHighlightedText(content, { startLine, lineNumber: range.endLine })
         const result = await addDiffComment(commentOwner, {
@@ -90,7 +96,7 @@ export function useMarkdownPreviewAnnotationRenderers({
           side: 'modified'
         })
         if (result) {
-          setActiveAnnotationBlockKey(null)
+          setActiveAnnotationBlockKey((current) => (current === blockKey ? null : current))
           return true
         }
         // The composer keeps the draft for retry.
@@ -108,9 +114,16 @@ export function useMarkdownPreviewAnnotationRenderers({
             className="markdown-annotation-add"
             aria-label={translate('auto.components.editor.MarkdownPreview.13f94d760c', 'Add note')}
             title={translate('auto.components.editor.MarkdownPreview.13f94d760c', 'Add note')}
+            // Keep the text selection so the click below can quote it.
+            onMouseDown={(event) => event.preventDefault()}
             onClick={(event) => {
               event.preventDefault()
               event.stopPropagation()
+              const block = event.currentTarget.closest('[data-annotation-block-key]')
+              const selectedText = block
+                ? getMarkdownAnnotationSelectedText(block, window.getSelection())
+                : undefined
+              setAnnotationSelection(selectedText ? { blockKey, selectedText } : null)
               setActiveAnnotationBlockKey((current) => (current === blockKey ? null : blockKey))
             }}
           >
@@ -120,7 +133,12 @@ export function useMarkdownPreviewAnnotationRenderers({
             <MarkdownPreviewAnnotationComposer
               key={diffCommentOwnerKey(commentOwner)}
               lineNumber={range.endLine}
-              startLine={range.startLine === range.endLine ? undefined : range.startLine}
+              startLine={startLine}
+              quote={
+                formatMarkdownReviewCardQuote(activeSelectedText) ??
+                annotationQuote ??
+                getMarkdownReviewCardQuote(content, { startLine, lineNumber: range.endLine })
+              }
               onCancel={() => setActiveAnnotationBlockKey(null)}
               onSubmit={handleSubmit}
             />
@@ -135,6 +153,7 @@ export function useMarkdownPreviewAnnotationRenderers({
                 } ${attentionReviewCommentId === comment.id ? 'is-attention' : ''}`.trim()}
               >
                 <DiffCommentCard
+                  editKey={`${diffCommentOwnerKey(commentOwner)}:${comment.id}`}
                   lineNumber={comment.lineNumber}
                   startLine={comment.startLine}
                   label={null}
@@ -217,6 +236,8 @@ export function useMarkdownPreviewAnnotationRenderers({
       activeReviewCommentId,
       attentionReviewCommentId,
       addDiffComment,
+      annotationSelection,
+      setAnnotationSelection,
       clearDeliveredDiffComments,
       copiedReviewNoteId,
       deleteDiffComment,

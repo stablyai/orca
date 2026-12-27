@@ -15,6 +15,8 @@ import { TUI_AGENT_CONFIG } from '../../../../shared/agent-launch/catalog/tui-ag
 import { draftPasteReadySignalHasMarker } from '../../../../shared/agent-launch/startup/readiness/draft-paste-ready-scanner'
 import { nameOnlyIdleNeedsCorroboration } from './tui-idle-evidence'
 import type { OrcaRuntimeService } from '../../orca-runtime'
+import type { AgentResumePart } from '../../agent-session/lifecycle/agent-resume-part'
+import type { StartupPromptsPart } from '../../workspaces/startup/startup-prompts-part'
 import {
   failOnLaunchedAgentExit,
   launchedAgentExitMessage,
@@ -22,6 +24,9 @@ import {
 } from './launched-agent-exit-watch'
 import { showsHoldAnchor } from '../../agent-state-rules/agent-state-text-anchors'
 import { detectTerminalWaitBlockedReason } from './terminal-wait-detection'
+import { detectAntigravityAnnouncementBlockedReason } from './antigravity-readiness-screen'
+import { waitForLaunchTuiIdle, type LaunchTuiIdleRuntime } from './antigravity-announcement-dismiss'
+import { waitForCarriedWorkerReady } from './carried-worker-prompt-readiness'
 
 export type LaunchedAgentReadinessLane = 'composer-marker' | 'tui-idle'
 
@@ -29,15 +34,13 @@ export function getLaunchedAgentReadinessLane(agent: TuiAgent): LaunchedAgentRea
   return TUI_AGENT_CONFIG[agent].composerReadyCaptures?.length ? 'composer-marker' : 'tui-idle'
 }
 
-export type LaunchedAgentReadinessRuntime = Pick<
-  OrcaRuntimeService,
-  'waitForTerminal' | 'waitForFreshWorkerComposer'
-> &
-  Partial<
-    Pick<
-      OrcaRuntimeService,
-      'getPtyLivenessVerdict' | 'readExitedLaunchOutput' | 'wakeSleptAgentHandle'
-    > &
+export type LaunchedAgentReadinessRuntime = LaunchTuiIdleRuntime & {
+  parts: {
+    startupPrompts: Pick<StartupPromptsPart, 'waitForFreshWorkerComposer'>
+    resume: Pick<AgentResumePart, 'wakeSleptAgentHandle'>
+  }
+} & Partial<
+    Pick<OrcaRuntimeService, 'getPtyLivenessVerdict' | 'readExitedLaunchOutput'> &
       LaunchedAgentExitRuntime
   >
 
@@ -105,14 +108,14 @@ function observesLaunchedAgentExit(
   )
 }
 
-function waitWatchingForAgentExit(
+export function waitWatchingForAgentExit<T>(
   runtime: LaunchedAgentReadinessRuntime,
   handle: string,
   agent: TuiAgent,
   creation: TerminalReadinessCreation | undefined,
   signal: AbortSignal | undefined,
-  wait: (signal?: AbortSignal) => Promise<RuntimeTerminalWait>
-): Promise<RuntimeTerminalWait> {
+  wait: (signal?: AbortSignal) => Promise<T>
+): Promise<T> {
   const ptyId = freshLaunchPtyId(handle, creation)
   return ptyId && observesLaunchedAgentExit(runtime)
     ? failOnLaunchedAgentExit(runtime, ptyId, agent, signal, wait)
@@ -126,7 +129,8 @@ export function readFreshComposerHold(
 ): 'dialog' | 'starting' | null {
   if (
     detectTerminalWaitBlockedReason(waitText) !== null ||
-    (screenLines !== null && detectTerminalWaitBlockedReason(screenLines.join('\n')) !== null)
+    (screenLines !== null && detectTerminalWaitBlockedReason(screenLines.join('\n')) !== null) ||
+    detectAntigravityAnnouncementBlockedReason(screenLines, waitText) !== null
   ) {
     return 'dialog'
   }
@@ -141,31 +145,28 @@ export async function waitForWorkerStartComposer(
   timeoutMs: number,
   signal?: AbortSignal
 ): Promise<RuntimeTerminalWait> {
-  const abort = signal ? { signal } : {}
   if (getLaunchedAgentReadinessLane(agent) === 'composer-marker') {
-    return signal
-      ? runtime.waitForFreshWorkerComposer(handle, agent, timeoutMs, abort)
-      : runtime.waitForFreshWorkerComposer(handle, agent, timeoutMs)
+    return runtime.parts.startupPrompts.waitForFreshWorkerComposer(
+      handle,
+      agent,
+      timeoutMs,
+      signal && { signal }
+    )
   }
   if (!workerStartReadsComposerMarker(agent)) {
-    return runtime.waitForTerminal(handle, {
-      condition: 'tui-idle',
-      timeoutMs,
-      launchReadiness: true,
-      ...abort
-    })
+    return waitForLaunchTuiIdle(runtime, handle, agent, timeoutMs, signal)
   }
   const stop = new AbortController()
   const lanes = signal ? AbortSignal.any([signal, stop.signal]) : stop.signal
   try {
     return await firstAnswer(
-      runtime.waitForTerminal(handle, {
+      runtime.parts.input.waitForTerminal(handle, {
         condition: 'tui-idle',
         timeoutMs,
         launchReadiness: true,
         signal: lanes
       }),
-      runtime.waitForFreshWorkerComposer(handle, agent, timeoutMs, {
+      runtime.parts.startupPrompts.waitForFreshWorkerComposer(handle, agent, timeoutMs, {
         requireComposerMarker: true,
         signal: lanes
       })
@@ -220,24 +221,27 @@ export async function waitForWorkerAgentReady(
     reusesTerminal: boolean
     timeoutMs: number
     creation?: TerminalReadinessCreation
+    carriedPrompt?: Parameters<typeof waitForCarriedWorkerReady>[2]
     signal?: AbortSignal
   }
 ): Promise<RuntimeTerminalWait> {
-  const { agent } = args
+  const { agent, carriedPrompt } = args
   try {
     if (args.reusesTerminal) {
       // A reused slept agent resumes in place first, so its authority is read from the woken process.
-      await runtime.wakeSleptAgentHandle?.(handle, {
+      await runtime.parts.resume.wakeSleptAgentHandle(handle, {
         timeoutMs: args.timeoutMs,
         ...(args.signal ? { signal: args.signal } : {})
       })
     }
     const result = await (agent && !args.reusesTerminal
       ? waitWatchingForAgentExit(runtime, handle, agent, args.creation, args.signal, (signal) =>
-          waitForWorkerStartComposer(runtime, handle, agent, args.timeoutMs, signal)
+          carriedPrompt
+            ? waitForCarriedWorkerReady(runtime, handle, carriedPrompt, args.timeoutMs, signal)
+            : waitForWorkerStartComposer(runtime, handle, agent, args.timeoutMs, signal)
         )
       : // A reused pane's agent queues or steers a task sent mid-turn, as it does mail.
-        runtime.waitForTerminal(handle, {
+        runtime.parts.input.waitForTerminal(handle, {
           condition: 'tui-idle',
           timeoutMs: args.timeoutMs,
           acceptsMidTurnInput: true,
@@ -282,13 +286,16 @@ async function waitForLaunchedAgentComposerImpl(
 ): Promise<RuntimeTerminalWait> {
   const abort = signal ? { signal } : {}
   if (getLaunchedAgentReadinessLane(agent) === 'composer-marker') {
-    return signal
-      ? runtime.waitForFreshWorkerComposer(handle, agent, timeoutMs, abort)
-      : runtime.waitForFreshWorkerComposer(handle, agent, timeoutMs)
+    return runtime.parts.startupPrompts.waitForFreshWorkerComposer(
+      handle,
+      agent,
+      timeoutMs,
+      signal ? abort : undefined
+    )
   }
   const startedAt = Date.now()
   try {
-    return await runtime.waitForFreshWorkerComposer(
+    return await runtime.parts.startupPrompts.waitForFreshWorkerComposer(
       handle,
       agent,
       Math.min(timeoutMs, resolveDraftPasteReadyTimeoutMs(agent)),
@@ -301,7 +308,7 @@ async function waitForLaunchedAgentComposerImpl(
     }
     // tui-idle classifies timeout/dialog/unreadable panes and rejects lost handles.
   }
-  return runtime.waitForTerminal(handle, {
+  return runtime.parts.input.waitForTerminal(handle, {
     condition: 'tui-idle',
     timeoutMs: Math.max(1, timeoutMs - (Date.now() - startedAt)),
     launchReadiness: true,

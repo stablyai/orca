@@ -12,6 +12,7 @@ import type {
   LegacyCoordinatorInvocation,
   OrchestrationLegacyCompatibility
 } from './compatibility/orchestration-legacy-compatibility'
+import { orchestrationDbClassLoading } from '../../orchestration/db/orchestration-db-class'
 
 type RemoteOwnedRouteResult = { handled: false } | { handled: true; result: unknown }
 
@@ -58,8 +59,10 @@ export class OrchestrationDispatchRouting {
     if (!access || access.kind === 'localOnly' || context.orchestrationCaller?.kind === 'peer') {
       return { handled: false }
     }
-    const { routeRemoteOwnedCall } =
-      await import('../../orchestration/federation/remote-owned/remote-owned-route')
+    const [{ routeRemoteOwnedCall }] = await Promise.all([
+      import('../../orchestration/federation/remote-owned/remote-owned-route'),
+      orchestrationDbClassLoading()
+    ])
     return routeRemoteOwnedCall(this.runtime, method, request, params, {
       ...context,
       orchestrationCompatibilityEvidence: request.orchestrationCompatibilityEvidence
@@ -81,7 +84,10 @@ export class OrchestrationDispatchRouting {
     const needsFallbackCallerFingerprint =
       !context.authenticatedCallerFingerprint &&
       !legacyCoordinator &&
-      (request.method.startsWith('orchestration.federation') || durableMutation)
+      (request.method.startsWith('orchestration.federation') ||
+        (durableMutation &&
+          request.method !== 'agent.send' &&
+          request.orchestrationContractVersion !== ORCHESTRATION_REPLAY_ONLY_CONTRACT_VERSION))
     const mutations =
       needsMutationExecutor || needsFallbackCallerFingerprint
         ? await this.getOrchestrationMutations()
@@ -107,8 +113,12 @@ export class OrchestrationDispatchRouting {
 
   private getOrchestrationMutations(): Promise<OrchestrationMutationExecutor> {
     if (!this.mutationsPromise) {
-      this.mutationsPromise = import('./mutations/orchestration-mutation-executor')
-        .then(({ getOrchestrationMutationExecutor }) =>
+      // Receipts open (or create) the orchestration database synchronously.
+      this.mutationsPromise = Promise.all([
+        import('./mutations/orchestration-mutation-executor'),
+        orchestrationDbClassLoading()
+      ])
+        .then(([{ getOrchestrationMutationExecutor }]) =>
           getOrchestrationMutationExecutor(this.runtime)
         )
         .catch((error) => {
@@ -121,8 +131,11 @@ export class OrchestrationDispatchRouting {
 
   private getLegacyOrchestration(): Promise<OrchestrationLegacyCompatibility> {
     if (!this.legacyPromise) {
-      this.legacyPromise = import('./compatibility/orchestration-legacy-compatibility')
-        .then(({ OrchestrationLegacyCompatibility }) => {
+      this.legacyPromise = Promise.all([
+        import('./compatibility/orchestration-legacy-compatibility'),
+        orchestrationDbClassLoading()
+      ])
+        .then(([{ OrchestrationLegacyCompatibility }]) => {
           return new OrchestrationLegacyCompatibility(this.runtime)
         })
         .catch((error) => {

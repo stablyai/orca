@@ -22,14 +22,17 @@ export type AgentChildWorkLivenessEvidence = {
   hasLiveNonAgentWork: boolean
 }
 
-/** Classify each new kind here. Workflows are not agent work: their agents announce upstream, leaving shell/workflow rows. */
+/** The child is itself an agent. A workflow only runs agents, so it is agent work but not an agent. */
 export function isAgentChildWorkKind(kind: AgentChildWorkKind): boolean {
   return kind === 'agent'
 }
 
+/** Classify each new kind here. A workflow counts because its agents may send no records of their own. */
 export function isAgentChildWork(child: AgentChildWorkLivenessCandidate): boolean {
   return (
-    isAgentChildWorkKind(child.kind) || child.operation?.input === ORCA_ORCHESTRATION_WAIT_COMMAND
+    isAgentChildWorkKind(child.kind) ||
+    child.kind === 'workflow' ||
+    child.operation?.input === ORCA_ORCHESTRATION_WAIT_COMMAND
   )
 }
 

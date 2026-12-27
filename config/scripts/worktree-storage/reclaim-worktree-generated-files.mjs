@@ -4,7 +4,11 @@ import { runProcess } from '@orca/process-host'
 import { localRepositoryWorktrees } from './local-repository-worktrees.mjs'
 import { parseReclaimArguments } from './reclaim-worktree-command.mjs'
 
-const OUTPUTS = ['node_modules', 'out', 'dist', 'build']
+const DEPENDENCY_OUTPUTS = ['node_modules']
+const BUILD_OUTPUTS = ['out', 'dist', 'build']
+const OUTPUTS = [...DEPENDENCY_OUTPUTS, ...BUILD_OUTPUTS]
+export const DEFAULT_GENERATED_MIN_AGE_DAYS = 30
+export const DEFAULT_BUILD_OUTPUT_MIN_AGE_DAYS = 7
 const PACKAGE_ROOTS = [
   [],
   ['mobile'],
@@ -137,18 +141,27 @@ async function makeDirectoriesWritable(root) {
 export async function reclaimWorktreeGeneratedFiles({
   repoRoot = process.cwd(),
   apply = false,
-  generatedMinAgeDays = 30,
+  generatedMinAgeDays = DEFAULT_GENERATED_MIN_AGE_DAYS,
+  buildOutputMinAgeDays,
   excludeWorktree,
   report = console.log
 } = {}) {
   if (!Number.isFinite(generatedMinAgeDays) || generatedMinAgeDays < 0) {
     throw new Error('--generated-min-age-days requires a non-negative number')
   }
+  const effectiveBuildMinAgeDays =
+    buildOutputMinAgeDays ?? Math.min(DEFAULT_BUILD_OUTPUT_MIN_AGE_DAYS, generatedMinAgeDays)
+  if (!Number.isFinite(effectiveBuildMinAgeDays) || effectiveBuildMinAgeDays < 0) {
+    throw new Error('--build-min-age-days requires a non-negative number')
+  }
   const protectedPaths = await Promise.all(
     [repoRoot, process.cwd(), ...(excludeWorktree ? [excludeWorktree] : [])].map((p) => realpath(p))
   )
   const { worktrees } = await localRepositoryWorktrees(repoRoot)
-  const cutoff = Date.now() - generatedMinAgeDays * 86_400_000
+  const now = Date.now()
+  const dependencyCutoff = now - generatedMinAgeDays * 86_400_000
+  const buildCutoff = now - effectiveBuildMinAgeDays * 86_400_000
+  const cutoffFor = (name) => (DEPENDENCY_OUTPUTS.includes(name) ? dependencyCutoff : buildCutoff)
   const candidates = []
   const result = { entries: 0, protected: 0, failed: 0 }
   for (const root of new Set(worktrees)) {
@@ -162,18 +175,19 @@ export async function reclaimWorktreeGeneratedFiles({
     for (const packageRoot of await packageRoots(worktree)) {
       for (const name of OUTPUTS) {
         const path = join(packageRoot, name)
+        const cutoff = cutoffFor(name)
         const original = await info(path)
         if (!original?.isDirectory() || original.mtimeMs > cutoff) {
           continue
         }
         if (await ignoredAndUntracked(worktree, path)) {
-          candidates.push({ worktree, path, original })
+          candidates.push({ worktree, path, original, cutoff })
         }
       }
     }
   }
 
-  async function processCandidate({ worktree, path, original }) {
+  async function processCandidate({ worktree, path, original, cutoff }) {
     try {
       const parts = relative(worktree, path).split(sep)
       if (!(await descend(worktree, parts))) {

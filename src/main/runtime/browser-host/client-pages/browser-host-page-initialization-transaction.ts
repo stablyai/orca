@@ -1,3 +1,4 @@
+import { BROWSER_CLIENT_PAGE_LAZY_INITIALIZATION_CAPABILITY } from '../../../../shared/browser/client-hosting/browser-client-host-protocol'
 import { redactKagiSessionToken } from '../../../../shared/browser/navigation/browser-url'
 import type { RuntimeBrowserClientPlacement } from '../../../../shared/browser/client-hosting/runtime-browser-placement'
 import type { BrowserHostPagePlacementRegistry } from '../reconciliation/browser-host-page-placement'
@@ -64,6 +65,9 @@ export async function runInitializationTransaction(
       }
       authority.retirePlacement(record.browserPageId, previous)
     }
+    const deferred =
+      input.deferred === true &&
+      state.lease.hostCapabilities.includes(BROWSER_CLIENT_PAGE_LAZY_INITIALIZATION_CAPABILITY)
     await waitForClientPageCreationResult(
       issueInitializationCommand(operation, () => authority.current(operation), {
         type: 'createPage',
@@ -71,7 +75,8 @@ export async function runInitializationTransaction(
         ...browserHostClientProfileFor(state.lease, input.browserProfileId),
         executionHostKey,
         workspaceId: input.workspaceId,
-        initialUrl: input.url
+        initialUrl: input.url,
+        ...(deferred ? { deferred: true } : {})
       }),
       clientPageCreationTimeout(input.creationTimeoutMs)
     )

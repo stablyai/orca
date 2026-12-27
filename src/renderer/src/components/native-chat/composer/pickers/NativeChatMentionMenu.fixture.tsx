@@ -1,8 +1,9 @@
 import { useMemo } from 'react'
-import { BotMentionHostText } from '@/components/bots/BotMentionHostBadge'
+import { Users } from 'lucide-react'
+import { BotMentionHostText } from '@/components/bots/hosts/BotMentionHostBadge'
 import type { NativeChatRoomMention } from '../native-chat-composer-types'
 import { defineFixture } from '../../../../component-fixtures/component-fixture'
-import { BotAvatarTile } from '../../../bots/BotAvatar'
+import { BotAvatarTile } from '../../../bots/avatars/BotAvatar'
 import { rankNativeChatRoomMembers } from '../../../../../../shared/native-chat/input/native-chat-room-mentions'
 import { NativeChatRoomContext } from '../../native-chat-room-context'
 import { nativeChatAppearanceStyle } from '../../appearance/native-chat-appearance-style'
@@ -35,7 +36,7 @@ const MEMBERS: Member[] = BOTS.map(([name, detail, emoji, paused]) => ({
 }))
 const RECENT = ['review-local', 'review-remote', 'Eng - Nell', 'Compass', 'Eng-Map-Builder']
 const FILES = [
-  'src/renderer/src/components/bots/BotAvatar.tsx',
+  'src/renderer/src/components/bots/avatars/BotAvatar.tsx',
   'docs/engineering/review-flow.md',
   'src/shared/native-chat/input/native-chat-room-mentions.ts',
   'README.md'
@@ -167,11 +168,13 @@ export const pausedNameGrowth = defineFixture({
   width: 560,
   render: () => <MentionPicker query="growth" members={WITH_PAUSED_GROWTH} />
 })
+const GROUP_NAMES = new Set(['Eng - Nell', 'Compass', 'Garden', 'Planner'])
 const GROUP: Member[] = [
-  ...MEMBERS.filter((member) =>
-    ['Eng - Nell', 'Compass', 'Garden', 'Planner'].includes(member.name)
-  ).map(({ detail: _detail, ...member }) => member),
-  { name: 'everyone', icon: <span className="size-4 shrink-0" /> }
+  ...BOTS.filter(([name]) => GROUP_NAMES.has(name)).map(([name, _detail, emoji]) => ({
+    name,
+    icon: <BotAvatarTile src={null} fallback={emoji} className="size-5 shrink-0" />
+  })),
+  { name: 'everyone', icon: <Users className="size-5 shrink-0 p-0.5 text-muted-foreground" /> }
 ]
 export const groupRoomBareAt = defineFixture({
   width: 560,

@@ -1,4 +1,4 @@
-import type { GitAdmissionTier } from '../../../../shared/rpc-contract/source-control/git-admission-tier-params'
+import type { GitAdmissionTier } from '#shared/rpc-contract/source-control/git-admission-tier-params'
 import {
   isWslLinkedWorktreeGitRoutingCandidate,
   prepareWslLinkedWorktreeGitRouting,
@@ -7,6 +7,7 @@ import {
 import { pendingWslWindowsCheckoutGitConfig } from './wsl-windows-checkout-git-probe'
 import { settleWslAutomountRoot } from '../../../wsl/filesystem/wsl-automount-root'
 import { admitWslGit } from './local-git-runtime-route'
+import { assertWslBridgePathOnline } from '../../../wsl/host-lifecycle/wsl-bridge-offline'
 
 /** Settle checkout ownership, the distro's mount root and Windows-Git config before synchronous routing; null means no drive-checkout command. */
 export function pendingWslDriveCheckoutGitRouting(
@@ -16,8 +17,11 @@ export function pendingWslDriveCheckoutGitRouting(
     wslDistro?: string
     signal?: AbortSignal
     admissionTier?: GitAdmissionTier
+    observeQueueWait?: (ms: number) => void
   }
 ): Promise<void> | null {
+  // Every Git entry point settles routing first: an offline bridge project refuses before any wsl.exe probe.
+  assertWslBridgePathOnline(options.cwd)
   if (!isWslLinkedWorktreeGitRoutingCandidate(options.cwd, options.wslDistro)) {
     return null
   }

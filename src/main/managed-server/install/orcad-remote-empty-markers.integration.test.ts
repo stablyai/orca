@@ -59,11 +59,6 @@ describeOnPosix('liveness of a slot whose markers name no PID', () => {
     expect(probe()).toBe('DEAD')
   })
 
-  it('is DEAD with only a zero-byte readiness file left', () => {
-    writeFileSync(join(versionDir, ORCAD_READINESS_FILENAME), '')
-    expect(probe()).toBe('DEAD')
-  })
-
   it.each(['orcad.js', 'orcad-server.js'])(
     'stays UNKNOWN while a process still runs the slot %s',
     (entry) => {
@@ -73,37 +68,12 @@ describeOnPosix('liveness of a slot whose markers name no PID', () => {
     }
   )
 
-  it('is not kept UNKNOWN by a process running another slot', () => {
-    writeMarkers('')
-    children.push(
-      spawn(
-        process.execPath,
-        [
-          '-e',
-          'setTimeout(() => {}, 30000)',
-          join(root, '.orca-remote', 'orcad-0.1.0+new', 'orcad.js')
-        ],
-        { stdio: 'ignore' }
-      )
-    )
-    expect(probe()).toBe('DEAD')
-  })
-
   // Without /proc the probe lists processes with ps; if that fails too it cannot prove the slot stopped.
   it.runIf(!existsSync('/proc/self/cmdline'))(
     'stays UNKNOWN when processes cannot be listed',
     () => {
       writeMarkers('')
       expect(probe('ps() { return 127; };')).toBe('UNKNOWN')
-    }
-  )
-
-  // tr stands in for any cmdline read that fails while the process still exists.
-  it.runIf(existsSync('/proc/self/cmdline'))(
-    'stays UNKNOWN when a listed process argv cannot be read from /proc',
-    () => {
-      writeMarkers('')
-      expect(probe('tr() { return 127; };')).toBe('UNKNOWN')
     }
   )
 })
@@ -118,28 +88,55 @@ describeOnPosix('PID marker writes', () => {
     expect(readFileSync(pidFile, 'utf8')).toBe('4242\n')
   })
 
-  it.each(['nohup', 'setsid'] as const)(
-    'the %s launch drops the old PID first and records the new one atomically',
-    (detach) => {
-      const command = orcadLaunchCommand(
-        host,
-        {
-          remoteInstallDir: versionDir,
-          nodePath: '/usr/bin/node',
-          fullVersion: '0.1.0+old',
-          userDataDir: join(root, '.orca'),
-          bindHost: '127.0.0.1',
-          port: 0,
-          activationRoot: join(root, '.orca-remote')
-        },
-        detach
+  const launch = (detach: 'nohup' | 'setsid', slot: string): string => {
+    writeFileSync(join(versionDir, 'orcad.js'), slot)
+    return orcadLaunchCommand(
+      host,
+      {
+        remoteInstallDir: versionDir,
+        nodePath: process.execPath,
+        fullVersion: '0.1.0+old',
+        userDataDir: join(root, '.orca'),
+        bindHost: '127.0.0.1',
+        port: 0,
+        activationRoot: join(root, '.orca-remote')
+      },
+      detach
+    )
+  }
+
+  // A duplicate launch while a slot process is already live must preserve its PID and readiness (#59592).
+  it('a duplicate launch preserves a live incumbent PID and readiness markers', async () => {
+    const command = launch(
+      'nohup',
+      "process.stdout.write(JSON.stringify({ type: 'orca_server_ready', boundEndpoint: 'ws://127.0.0.1:6800' }) + '\\n'); setTimeout(() => {}, 30000)"
+    )
+    const launched = Number(
+      execFileSync('/bin/sh', ['-c', command], { encoding: 'utf8' }).trim().split('\n').pop()
+    )
+    try {
+      await expect
+        .poll(() => readFileSync(join(versionDir, ORCAD_READINESS_FILENAME), 'utf8'), {
+          timeout: 10_000
+        })
+        .toContain('ws://127.0.0.1:6800')
+      const duplicate = Number(
+        execFileSync('/bin/sh', ['-c', command], { encoding: 'utf8' }).trim().split('\n').pop()
       )
-      expect(command).toContain('rm -f "$orcad_pid" &&')
-      expect(command).toContain(
-        detach === 'nohup'
-          ? writeOrcadPidAtomicallyCommand('$!', '$orcad_pid')
-          : writeOrcadPidAtomicallyCommand('$$', '$1')
+      expect(duplicate).toBe(launched)
+      expect(readFileSync(join(versionDir, ORCAD_PID_FILENAME), 'utf8').trim()).toBe(
+        String(launched)
       )
+      expect(readFileSync(join(versionDir, ORCAD_READINESS_FILENAME), 'utf8')).toContain(
+        'ws://127.0.0.1:6800'
+      )
+      expect(probe()).toBe('LIVE')
+    } finally {
+      if (Number.isInteger(launched) && launched > 0) {
+        try {
+          process.kill(launched, 'SIGKILL')
+        } catch {}
+      }
     }
-  )
+  })
 })

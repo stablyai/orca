@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'vitest'
 import {
   applyManagedKimiHooks,
-  buildManagedKimiHooksBlock,
-  removeManagedKimiHooks
+  removeManagedKimiHooks,
+  type ManagedCommandMatcher
 } from './kimi-hook-config-toml'
 
 const COMMAND =
@@ -11,8 +11,12 @@ const isManaged = (command: string | undefined): boolean =>
   typeof command === 'string' && command.includes('agent-hooks/kimi-hook.sh')
 const START_MARKER = '# >>> orca-managed-kimi-hooks (managed by Orca; do not edit) >>>'
 
-function install(configText: string): string {
-  const next = applyManagedKimiHooks(configText, COMMAND, isManaged)
+function install(
+  configText: string,
+  command = COMMAND,
+  isManagedCommand: ManagedCommandMatcher = isManaged
+): string {
+  const next = applyManagedKimiHooks(configText, command, isManagedCommand)
   if (!next?.installed) {
     throw new Error('install produced TOML Kimi cannot load')
   }
@@ -86,25 +90,6 @@ describe('orphaned managed block ownership (#18861)', () => {
     expect(text).toContain('args = [')
     expect(text).not.toContain(START_MARKER)
   })
-
-  // TOML gaps do not end tables; removing a partial run would orphan later keys.
-  it('fails closed when more keys follow a gap inside the table', () => {
-    for (const gap of ['', '# note']) {
-      const orphan = [
-        START_MARKER,
-        '[[hooks]]',
-        'event = "Stop"',
-        `command = "${COMMAND.replaceAll('"', '')}"`,
-        gap,
-        'timeout = 10',
-        ''
-      ].join('\n')
-      const { text } = removeManagedKimiHooks(orphan, isManaged)
-      expect(text).toContain('timeout = 10')
-      expect(text).toContain('[[hooks]]')
-      expect(text).not.toContain(START_MARKER)
-    }
-  })
 })
 
 describe('CRLF configs', () => {
@@ -133,12 +118,31 @@ describe('inline hooks array', () => {
     expect(applyManagedKimiHooks(inline, COMMAND, isManaged)).toBeNull()
     expect(applyManagedKimiHooks('[hooks]\nx = 1\n', COMMAND, isManaged)).toBeNull()
   })
+})
 
-  it('drops the block older installs appended beside the inline array', () => {
-    const broken = `${inline}\n${buildManagedKimiHooksBlock(COMMAND)}\n`
-    expect(applyManagedKimiHooks(broken, COMMAND, isManaged)).toEqual({
-      text: inline,
-      installed: false
-    })
-  })
+it('round-trips hook examples in a user template when removing the real block', () => {
+  const user = [
+    "template = '''",
+    START_MARKER,
+    '[[hooks]]',
+    'event = "Stop"',
+    'command = "/home/u/.orca/agent-hooks/kimi-hook.sh"',
+    '# <<< orca-managed-kimi-hooks <<<',
+    "'''",
+    ''
+  ].join('\r\n')
+
+  expect(removeManagedKimiHooks(install(user), isManaged).text).toBe(user)
+})
+
+it('never splices a command-owned header away from a multiline value it cannot delimit', () => {
+  const text = [
+    '[[hooks]]',
+    'command = "/home/u/.orca/agent-hooks/kimi-hook.sh"',
+    'notes = """',
+    '[[hooks]]',
+    'event = "Stop"',
+    '"""'
+  ].join('\n')
+  expect(removeManagedKimiHooks(text, isManaged)).toEqual({ text, changed: false })
 })

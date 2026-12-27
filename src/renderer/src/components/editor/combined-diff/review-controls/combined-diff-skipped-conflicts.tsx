@@ -18,29 +18,48 @@ export function CombinedDiffSkippedConflictsEmptyState({
   return (
     <div className="flex h-full min-h-0 flex-col">
       {commitHeader}
-      <div className="flex flex-1 items-center justify-center px-6 text-center">
-        <div className="max-w-md space-y-3">
-          <div className="text-sm font-medium text-foreground">
+      <div className="flex min-h-0 flex-1 flex-col items-center justify-center-safe gap-3 overflow-auto p-4 scrollbar-sleek">
+        <div className="max-w-md shrink-0 space-y-1 text-center [overflow-wrap:anywhere]">
+          <h2 className="text-sm font-medium text-foreground">
             {t(
               'auto.components.editor.CombinedDiffViewer.820ec01f24',
               'Conflicted files are reviewed separately'
             )}
-          </div>
-          <div className="text-xs text-muted-foreground">
+          </h2>
+          <p className="text-xs text-muted-foreground">
             {t(
-              'auto.components.editor.CombinedDiffViewer.eb5f40e49c',
-              'This diff view excludes unresolved conflicts because the normal two-way diff pipeline is not conflict-safe.'
+              'auto.components.editor.CombinedDiffViewer.skippedConflictsExcluded',
+              '{{count}} unresolved conflicts were excluded from this diff view.',
+              {
+                count: skippedConflicts.length,
+                defaultValue_one: '{{count}} unresolved conflict was excluded from this diff view.'
+              }
             )}
-          </div>
-          <div className="text-xs text-muted-foreground">
-            {skippedConflicts.map((entry) => entry.path).join(', ')}
-          </div>
-          <div className="flex justify-center">
-            <Button type="button" size="sm" variant="outline" onClick={onReviewConflicts}>
-              {t('auto.components.editor.CombinedDiffViewer.39f8007549', 'Review conflicts')}
-            </Button>
-          </div>
+          </p>
         </div>
+        <ul
+          tabIndex={0}
+          className="max-h-72 min-h-8 outline-none focus-visible:ring-2 focus-visible:ring-ring/50 w-full max-w-md overflow-y-auto rounded-md border border-border py-1 font-mono text-xs select-text scrollbar-sleek"
+        >
+          {skippedConflicts.map(({ path }) => (
+            <li
+              key={path}
+              dir="ltr"
+              className="px-3 py-1 whitespace-pre-wrap [overflow-wrap:anywhere]"
+            >
+              {path}
+            </li>
+          ))}
+        </ul>
+        <Button
+          type="button"
+          size="sm"
+          variant="outline"
+          className="h-auto min-h-8 max-w-full shrink-0 whitespace-normal"
+          onClick={onReviewConflicts}
+        >
+          {t('auto.components.editor.CombinedDiffViewer.39f8007549', 'Review conflicts')}
+        </Button>
       </div>
     </div>
   )
@@ -91,9 +110,9 @@ export function CombinedDiffSkippedConflictNotice({
       <div className="mt-2 flex items-center gap-2">
         <Button
           type="button"
-          size="sm"
+          size="xs"
           variant="outline"
-          className="h-7 text-xs"
+          className="h-7"
           onClick={onReviewConflicts}
         >
           {t('auto.components.editor.CombinedDiffViewer.39f8007549', 'Review conflicts')}

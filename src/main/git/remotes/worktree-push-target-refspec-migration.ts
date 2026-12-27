@@ -1,8 +1,3 @@
-// Narrow legacy fork fetches and prune previously imported branches; include metadata-free pr-* remotes only with stock-wide refspecs.
-// Reconciliation can remove candidates concurrently; URL rechecks best-effort repair resurrected config without a cross-process lock.
-
-// Narrow legacy fork fetches and prune previously imported branches; include metadata-free pr-* remotes only with stock-wide refspecs.
-// Reconciliation can remove candidates concurrently; URL rechecks best-effort repair resurrected config without a cross-process lock.
 import { gitExecFileAsync } from '../command-runner/git-exec-file'
 import {
   clearForkRemoteFetchRefspec,
@@ -13,25 +8,34 @@ import {
   wildcardForkFetchRefspec
 } from '../refs/fork-remotes/fork-remote-refspec'
 import { getRepoIdFromWorktreeId } from '../../../shared/worktree/id'
-import { iterateProcessOutputLines } from '../../../shared/process-observation/process-output-field-scanner'
-import type { GitRemoteExec, WorktreePushTargetStore } from './worktree-push-target-cleanup'
+import { parseGitRemoteFetchUrls } from '../../../shared/git/remotes/git-remote-url-index'
+import {
+  listBranchRemoteConfig,
+  remoteHasOrcaProvenance,
+  sameGitHubRemoteUrl,
+  type GitRemoteExec,
+  type WorktreePushTargetStore
+} from './worktree-push-target-cleanup'
 
 const NEVER_MIGRATE_REMOTE_NAMES = new Set(['origin', 'upstream'])
-// Prefix narrows metadata-free candidates; untouched wide refspec is the stronger migration gate.
+// A pr-* name alone does not prove ownership.
 const PR_REMOTE_NAME_PREFIX = 'pr-'
 
-async function listRemoteNames(execGit: GitRemoteExec, repoPath: string): Promise<string[]> {
+async function readRemoteFetchUrls(
+  execGit: GitRemoteExec,
+  repoPath: string
+): Promise<Map<string, string>> {
   try {
-    const { stdout } = await execGit(['remote'], repoPath)
-    return [...iterateProcessOutputLines(stdout)].map((line) => line.trim()).filter(Boolean)
+    return parseGitRemoteFetchUrls((await execGit(['remote', '-v'], repoPath)).stdout)
   } catch {
-    return []
+    return new Map()
   }
 }
 
 function collectProvenBranchesByRemote(
   store: WorktreePushTargetStore,
-  repoId: string
+  repoId: string,
+  fetchUrls: ReadonlyMap<string, string>
 ): Map<string, Set<string>> {
   const branchesByRemote = new Map<string, Set<string>>()
   const provenRemotes = new Set<string>()
@@ -39,8 +43,9 @@ function collectProvenBranchesByRemote(
     if (getRepoIdFromWorktreeId(worktreeId) !== repoId || !meta.pushTarget) {
       continue
     }
-    const { remoteName, branchName, remoteCreated } = meta.pushTarget
-    if (remoteCreated === true) {
+    const { remoteName, branchName, remoteCreated, remoteUrl } = meta.pushTarget
+    const fetchUrl = fetchUrls.get(remoteName)
+    if (remoteCreated && remoteUrl && fetchUrl && sameGitHubRemoteUrl(fetchUrl, remoteUrl)) {
       provenRemotes.add(remoteName)
     }
     const branches = branchesByRemote.get(remoteName) ?? new Set<string>()
@@ -55,31 +60,6 @@ function collectProvenBranchesByRemote(
   return branchesByRemote
 }
 
-// Preserved branch config can outlive metadata; retain those existing branches in narrow tracking.
-async function collectBranchesFromLocalConfig(
-  execGit: GitRemoteExec,
-  repoPath: string,
-  remoteName: string
-): Promise<string[]> {
-  let stdout: string
-  try {
-    ;({ stdout } = await execGit(
-      ['config', '--get-regexp', '^branch\\..*\\.(remote|pushRemote)$'],
-      repoPath
-    ))
-  } catch {
-    return []
-  }
-  const branches: string[] = []
-  for (const line of iterateProcessOutputLines(stdout)) {
-    const match = /^branch\.(.+)\.(?:remote|pushRemote) (.+)$/.exec(line.trim())
-    if (match && match[2] === remoteName) {
-      branches.push(match[1]!)
-    }
-  }
-  return branches
-}
-
 /** Return rewritten remotes after narrowing and best-effort local ref pruning. */
 export async function migrateForkRemoteRefspecsWithExec(
   repoPath: string,
@@ -87,12 +67,28 @@ export async function migrateForkRemoteRefspecsWithExec(
   store: WorktreePushTargetStore,
   execGit: GitRemoteExec
 ): Promise<string[]> {
-  const branchesByRemote = collectProvenBranchesByRemote(store, repoId)
+  const fetchUrls = await readRemoteFetchUrls(execGit, repoPath)
+  const branchesByRemote = collectProvenBranchesByRemote(store, repoId, fetchUrls)
   // External removal can purge every metadata trace; also discover on-disk pr-* remotes.
   const candidateNames = new Set(branchesByRemote.keys())
-  for (const remoteName of await listRemoteNames(execGit, repoPath)) {
-    if (remoteName.startsWith(PR_REMOTE_NAME_PREFIX)) {
+  for (const remoteName of fetchUrls.keys()) {
+    if (
+      remoteName.startsWith(PR_REMOTE_NAME_PREFIX) &&
+      !candidateNames.has(remoteName) &&
+      (await remoteHasOrcaProvenance(execGit, repoPath, remoteName))
+    ) {
       candidateNames.add(remoteName)
+    }
+  }
+  if (candidateNames.size === 0) {
+    return []
+  }
+  // Preserved branch config can outlive metadata; retain those existing branches in narrow tracking.
+  for (const { branchName, value } of await listBranchRemoteConfig(execGit, repoPath)) {
+    if (candidateNames.has(value)) {
+      const branches = branchesByRemote.get(value) ?? new Set<string>()
+      branches.add(branchName)
+      branchesByRemote.set(value, branches)
     }
   }
   const migrated: string[] = []
@@ -100,13 +96,10 @@ export async function migrateForkRemoteRefspecsWithExec(
     if (NEVER_MIGRATE_REMOTE_NAMES.has(remoteName)) {
       continue
     }
-    const branches = new Set(branchesByRemote.get(remoteName) ?? [])
-    for (const branch of await collectBranchesFromLocalConfig(execGit, repoPath, remoteName)) {
-      branches.add(branch)
-    }
     if (!(await remoteHasUrl(execGit, repoPath, remoteName))) {
       continue
     }
+    const branches = branchesByRemote.get(remoteName) ?? new Set<string>()
     const before = await getRemoteFetchRefspecs(execGit, repoPath, remoteName)
     const wasWide = before.includes(wildcardForkFetchRefspec(remoteName))
     if (branches.size === 0) {

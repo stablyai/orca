@@ -7,6 +7,8 @@ export const lastInputAtByPty = new Map<string, number>()
 export const interactiveOutputCharsByPty = new Map<string, number>()
 export const activeRendererPtys = new Set<string>()
 export const visibleRendererPtys = new Set<string>()
+// When each visible PTY last became visible; a reply in flight across a reveal answered a query this view never saw.
+export const visibleRendererPtySince = new Map<string, number>()
 export const rendererVisibilityKnownPtys = new Set<string>()
 // Visible attaches suppress main-start hiding; remember it so failed attaches can hide the PTY again.
 export const attachingRendererViewPtys = new Map<string, { views: number; skippedHide: boolean }>()

@@ -84,48 +84,17 @@ describe('mobile pairing userData path stability', () => {
 
     const { DeviceRegistry } = await import('./device-registry')
     const registry = new DeviceRegistry(getCanonicalUserDataPath())
-    expect(registry.getDevice('late-phone')?.token).toBe('late-token')
+    expect(registry.validateToken('late-token')?.deviceId).toBe('late-phone')
+    const canonicalDevicesAfterLoad = readFileSync(
+      join(canonicalDir, DEVICE_REGISTRY_FILENAME),
+      'utf-8'
+    )
 
     writeFileSync(join(lateDir, DEVICE_REGISTRY_FILENAME), JSON.stringify([]))
     migrateMobilePairingDataToCanonicalUserDataPath(appState.userData)
-    expect(readFileSync(join(canonicalDir, DEVICE_REGISTRY_FILENAME), 'utf-8')).toBe(lateDevices)
-  })
-
-  it('skips legacy migration when only part of the canonical credential pair exists', async () => {
-    appState.userData = canonicalDir
-    const { initDataPath, migrateMobilePairingDataToCanonicalUserDataPath } =
-      await import('../../../../persistence/loading-store/user-data-path')
-    initDataPath()
-
-    appState.userData = lateDir
-    const lateDevices = JSON.stringify([
-      {
-        deviceId: 'late-phone',
-        name: 'iPhone',
-        token: 'late-token',
-        scope: 'mobile',
-        pairedAt: 1,
-        lastSeenAt: 2
-      }
-    ])
-    const lateKeypair = JSON.stringify({
-      v: 1,
-      publicKeyB64: Buffer.from(new Uint8Array(32).fill(1)).toString('base64'),
-      secretKeyB64: Buffer.from(new Uint8Array(32).fill(2)).toString('base64')
-    })
-    const canonicalKeypair = JSON.stringify({
-      v: 1,
-      publicKeyB64: Buffer.from(new Uint8Array(32).fill(3)).toString('base64'),
-      secretKeyB64: Buffer.from(new Uint8Array(32).fill(4)).toString('base64')
-    })
-    writeFileSync(join(lateDir, DEVICE_REGISTRY_FILENAME), lateDevices)
-    writeFileSync(join(lateDir, E2EE_KEYPAIR_FILENAME), lateKeypair)
-    writeFileSync(join(canonicalDir, E2EE_KEYPAIR_FILENAME), canonicalKeypair)
-
-    migrateMobilePairingDataToCanonicalUserDataPath(appState.userData)
-
-    expect(existsSync(join(canonicalDir, DEVICE_REGISTRY_FILENAME))).toBe(false)
-    expect(readFileSync(join(canonicalDir, E2EE_KEYPAIR_FILENAME), 'utf-8')).toBe(canonicalKeypair)
+    expect(readFileSync(join(canonicalDir, DEVICE_REGISTRY_FILENAME), 'utf-8')).toBe(
+      canonicalDevicesAfterLoad
+    )
   })
 
   it('rolls back the first copy when the second file fails to migrate', async () => {

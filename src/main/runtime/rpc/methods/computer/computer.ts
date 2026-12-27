@@ -33,6 +33,8 @@ export const COMPUTER_METHODS = [
   defineMethod({
     name: 'computer.capabilities',
     permission: 'workspace',
+    share: 'not-shared',
+    callers: { phone: 'refused', teammate: 'refused' },
     params: ComputerCapabilitiesParams,
     handler: async () => {
       return await callComputerSidecarCapabilities()
@@ -41,6 +43,8 @@ export const COMPUTER_METHODS = [
   defineMethod({
     name: 'computer.listApps',
     permission: 'desktop-control',
+    share: 'not-shared',
+    callers: { phone: 'refused', teammate: 'refused' },
     params: ListApps,
     handler: async () => {
       return await callComputerSidecarListApps()
@@ -49,6 +53,8 @@ export const COMPUTER_METHODS = [
   defineMethod({
     name: 'computer.permissions',
     permission: 'desktop-control',
+    share: 'not-shared',
+    callers: { phone: 'refused', teammate: 'refused' },
     params: ComputerPermissions,
     handler: async (params) => {
       assertTeamAllowsComputerUse()
@@ -60,6 +66,8 @@ export const COMPUTER_METHODS = [
   defineMethod({
     name: 'computer.permissionsStatus',
     permission: 'workspace',
+    share: 'not-shared',
+    callers: { phone: 'refused', teammate: 'refused' },
     params: ComputerPermissionsStatusParams,
     handler: async () => {
       const { computerUsePermissionStatusGate } =
@@ -70,6 +78,8 @@ export const COMPUTER_METHODS = [
   defineMethod({
     name: 'computer.launchApp',
     permission: 'desktop-control',
+    share: 'not-shared',
+    callers: { phone: 'refused', teammate: 'refused' },
     params: LaunchApp,
     handler: async (params) => {
       return await callComputerSidecarLaunchApp(params)
@@ -78,6 +88,8 @@ export const COMPUTER_METHODS = [
   defineMethod({
     name: 'computer.listWindows',
     permission: 'desktop-control',
+    share: 'not-shared',
+    callers: { phone: 'refused', teammate: 'refused' },
     params: ListWindows,
     handler: async (params) => {
       return await callComputerSidecarListWindows(params)
@@ -86,6 +98,8 @@ export const COMPUTER_METHODS = [
   defineMethod({
     name: 'computer.getAppState',
     permission: 'desktop-control',
+    share: 'not-shared',
+    callers: { phone: 'refused', teammate: 'refused' },
     params: ComputerObserveTarget,
     handler: async (params) => {
       return await callComputerSidecarSnapshot(params)
@@ -94,6 +108,8 @@ export const COMPUTER_METHODS = [
   defineMethod({
     name: 'computer.click',
     permission: 'desktop-control',
+    share: 'not-shared',
+    callers: { phone: 'refused', teammate: 'refused' },
     params: Click,
     handler: async (params) => {
       return await callComputerSidecarAction('click', params)
@@ -102,6 +118,8 @@ export const COMPUTER_METHODS = [
   defineMethod({
     name: 'computer.performSecondaryAction',
     permission: 'desktop-control',
+    share: 'not-shared',
+    callers: { phone: 'refused', teammate: 'refused' },
     params: PerformSecondaryAction,
     handler: async (params) => {
       return await callComputerSidecarAction('performSecondaryAction', params)
@@ -110,6 +128,8 @@ export const COMPUTER_METHODS = [
   defineMethod({
     name: 'computer.scroll',
     permission: 'desktop-control',
+    share: 'not-shared',
+    callers: { phone: 'refused', teammate: 'refused' },
     params: Scroll,
     handler: async (params) => {
       return await callComputerSidecarAction('scroll', params)
@@ -118,6 +138,8 @@ export const COMPUTER_METHODS = [
   defineMethod({
     name: 'computer.drag',
     permission: 'desktop-control',
+    share: 'not-shared',
+    callers: { phone: 'refused', teammate: 'refused' },
     params: Drag,
     handler: async (params) => {
       return await callComputerSidecarAction('drag', params)
@@ -126,6 +148,8 @@ export const COMPUTER_METHODS = [
   defineMethod({
     name: 'computer.typeText',
     permission: 'desktop-control',
+    share: 'not-shared',
+    callers: { phone: 'refused', teammate: 'refused' },
     params: TypeText,
     handler: async (params) => {
       return await callComputerSidecarAction('typeText', params)
@@ -134,6 +158,8 @@ export const COMPUTER_METHODS = [
   defineMethod({
     name: 'computer.pressKey',
     permission: 'desktop-control',
+    share: 'not-shared',
+    callers: { phone: 'refused', teammate: 'refused' },
     params: PressKey,
     handler: async (params) => {
       return await callComputerSidecarAction('pressKey', params)
@@ -142,6 +168,8 @@ export const COMPUTER_METHODS = [
   defineMethod({
     name: 'computer.hotkey',
     permission: 'desktop-control',
+    share: 'not-shared',
+    callers: { phone: 'refused', teammate: 'refused' },
     params: Hotkey,
     handler: async (params) => {
       return await callComputerSidecarAction('hotkey', params)
@@ -150,6 +178,8 @@ export const COMPUTER_METHODS = [
   defineMethod({
     name: 'computer.pasteText',
     permission: 'desktop-control',
+    share: 'not-shared',
+    callers: { phone: 'refused', teammate: 'refused' },
     params: PasteText,
     handler: async (params) => {
       return await callComputerSidecarAction('pasteText', params)
@@ -158,6 +188,8 @@ export const COMPUTER_METHODS = [
   defineMethod({
     name: 'computer.setValue',
     permission: 'desktop-control',
+    share: 'not-shared',
+    callers: { phone: 'refused', teammate: 'refused' },
     params: SetValue,
     handler: async (params) => {
       return await callComputerSidecarAction('setValue', params)

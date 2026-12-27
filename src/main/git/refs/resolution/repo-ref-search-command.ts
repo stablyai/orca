@@ -1,10 +1,10 @@
-import { isForEachRefExcludeUnsupportedError } from '../../../../shared/git/refs/git-ref-command-capabilities'
+import { isForEachRefExcludeUnsupportedError } from '#shared/git/refs/git-ref-command-capabilities'
 import {
   clampRepoSearchRefsScanLimit,
   isRepoSearchRefsScanLimit
-} from '../../../../shared/git/refs/repo-search-limits'
-import { getRefSearchTokens } from '../../../../shared/git/refs/ref-search-tokens'
-import { isSafeGitRefName } from '../../../../shared/git/status/git-status-upstream-ref'
+} from '#shared/git/refs/repo-search-limits'
+import { getRefSearchTokens } from '#shared/git/refs/ref-search-tokens'
+import { isSafeGitRefName } from '#shared/git/status/git-status-upstream-ref'
 import { getLocalGitCapabilityCache } from '../../command-runner/host-routing/git-capability-state'
 import { gitExecOptions, type LocalGitExecOptions } from './repo-default-base-ref'
 import { gitExecFileAsync } from '../../command-runner/git-exec-file'

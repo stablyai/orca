@@ -1,3 +1,4 @@
+import type { AgentLaunchProfileSettings } from '../../../../shared/agent-launch/choices/tui-agent-launch-defaults'
 import type { WorkerTerminalHostScope } from '../../../../shared/orchestration/workers/worker-terminal-host-scope'
 import type { DispatchPreambleSendOptions } from '../workers/launch/worker-dispatch-preamble'
 import type { OrchestrationCliTarget } from '../workers/launch/orchestration-cli-command'
@@ -9,11 +10,6 @@ export type WorktreeDrift = {
 } | null
 
 export type CoordinatorRuntime = {
-  sendTerminalAgentPrompt(
-    handle: string,
-    prompt: string,
-    options: DispatchPreambleSendOptions
-  ): Promise<unknown>
   listTerminals(
     worktreeSelector?: string,
     limit?: number,
@@ -21,14 +17,21 @@ export type CoordinatorRuntime = {
   ): Promise<{
     terminals: { handle: string; worktreeId: string; connected: boolean; writable: boolean }[]
   }>
-  createTerminal(
-    worktreeSelector?: string,
-    opts?: { command?: string; title?: string }
-  ): Promise<{ handle: string; worktreeId: string }>
-  waitForTerminal(
-    handle: string,
-    options?: { condition?: string; timeoutMs?: number }
-  ): Promise<{ handle: string; condition: string }>
+  parts: {
+    input: {
+      sendTerminalAgentPrompt(
+        handle: string,
+        prompt: string,
+        options: DispatchPreambleSendOptions
+      ): Promise<unknown>
+    }
+    launches: {
+      createTerminal(
+        worktreeSelector?: string,
+        opts?: { command?: string; title?: string }
+      ): Promise<{ handle: string; worktreeId: string }>
+    }
+  }
   // The runtime resolves repositories and fetches; the coordinator only knows handles and specs.
   probeWorktreeDrift(worktreeSelector: string): Promise<WorktreeDrift>
   // Pane-only fallback retains reservation identity in lightweight fakes.
@@ -44,4 +47,6 @@ export type CoordinatorRuntime = {
   } | null
   // The worker's native/WSL pane determines its packaged CLI name.
   getTerminalOrchestrationCliTarget?(handle: string): OrchestrationCliTarget
+  // Optional launch-settings store for deciding Windows brief-pointer sandbox hints.
+  requireStore?(): { getSettings(): AgentLaunchProfileSettings }
 }

@@ -8,6 +8,7 @@ import {
   ConnectorPostNoticesSchema,
   ConnectorTurnForSchema
 } from './connector-wire-scalars.js'
+import { SlackCardSchema } from './slack-card.js'
 
 // The shared verbs a bot takes in a source; a source that doesn't take one answers it as unsupported.
 // Reply is `orca bot reply`, listed so capabilities name it; it answers the run's own conversation,
@@ -61,7 +62,11 @@ export const workspaceRef = (source: ConnectorActionSource, workspaceId: string)
 // find acts on one.
 export const CONNECTOR_USER_CONTAINER = 'user'
 
-export const userRef = (source: ConnectorActionSource, workspaceId: string, userId: string): ConnectorRef => ({
+export const userRef = (
+  source: ConnectorActionSource,
+  workspaceId: string,
+  userId: string
+): ConnectorRef => ({
   source,
   workspaceId,
   containerId: CONNECTOR_USER_CONTAINER,
@@ -116,8 +121,14 @@ export function parseConnectorRef(raw: string): ConnectorRef | null {
   }
   const [workspaceId, containerId, threadId, messageId] = ids
   // Only a message's thread slot may be empty.
-  const threadOk = threadId === undefined || validId(threadId) || (threadId === '' && messageId !== undefined)
-  if (!validId(workspaceId) || !validId(containerId) || !threadOk || (messageId !== undefined && !validId(messageId))) {
+  const threadOk =
+    threadId === undefined || validId(threadId) || (threadId === '' && messageId !== undefined)
+  if (
+    !validId(workspaceId) ||
+    !validId(containerId) ||
+    !threadOk ||
+    (messageId !== undefined && !validId(messageId))
+  ) {
     return null
   }
   return {
@@ -251,14 +262,21 @@ export const ConnectorActionArgsSchema = z
       .min(1)
       .max(CONNECTOR_REPLY_MAX_CHOICES)
       .optional(),
+    // edit: drop kept choice buttons on the edited post. Sent only to a cloud listing
+    // `reply.choices.ref`.
+    clearChoices: z.literal(true).optional(),
+    // reply: a structured Slack card (fields, table, charts, image, links). Sent only to a cloud
+    // listing `reply.card`.
+    card: SlackCardSchema.optional(),
     // read: the id of a file on the message read, to download it.
     download: z.string().min(1).max(64).optional(),
     // read, with download: answer a link the machine streams the bytes from, not the bytes inline.
     // Sent only to a cloud listing `files.direct`.
     stream: z.literal(true).optional(),
     // find: each match as what a rule or a result names (a channel, repo or team; a thread, issue or
-    // pull request), leaving out matches that name neither. Sent only to a cloud listing `refs`.
-    of: z.enum(['place', 'subject']).optional(),
+    // pull request; a Linear project), leaving out matches that name none. Sent only to a cloud
+    // listing `refs`, and `project` only to one listing `triggers.project`.
+    of: z.enum(['place', 'subject', 'project']).optional(),
     // find: the workspace (a workspace ref) to look a person up in.
     workspace: z.string().min(1).max(2048).optional(),
     // find: what in a place (Linear: a team's or workspace's issues) matches words and filters, by

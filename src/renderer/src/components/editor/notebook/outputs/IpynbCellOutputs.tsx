@@ -1,5 +1,4 @@
 import { cn } from '@/lib/class-names'
-import '@/lib/terminal/appearance/terminal-theme'
 import { getTheme } from '@/lib/terminal/appearance/terminal-themes-data'
 import {
   DEFAULT_TERMINAL_THEME_DARK,
@@ -7,11 +6,17 @@ import {
 } from '../../../../../../shared/terminal-themes/terminal-theme-selection'
 import { IpynbMarkdownCell } from '../cells/IpynbCellEditor'
 import { IpynbHtmlOutput } from './IpynbHtmlOutput'
+import {
+  ipynbImageDataUri,
+  ipynbMimeValueText,
+  ipynbOutputItemText,
+  isRenderableMime
+} from './ipynb-mime-value'
 import { parseAnsiSegments } from './ipynb-ansi'
-import type { AnsiColor } from './ipynb-ansi'
+import type { AnsiColor, AnsiSegment } from './ipynb-ansi'
 import { useDocumentDarkTheme } from '@/hooks/theme/use-document-dark-theme'
 import type { ITheme } from '@xterm/xterm'
-import type { IpynbCell, IpynbOutput, IpynbOutputItem } from '../document/ipynb-parse'
+import type { IpynbCell, IpynbOutput, IpynbOutputItem } from '@/lib/editor/notebook/ipynb-parse'
 
 const ANSI_PALETTE_KEYS = [
   'black',
@@ -38,56 +43,39 @@ const ANSI_PALETTES = {
   light: ANSI_PALETTE_KEYS.map((key) => getTheme(DEFAULT_TERMINAL_THEME_LIGHT)?.[key])
 }
 
-function valueToText(value: unknown): string {
-  if (Array.isArray(value)) {
-    return value.map((item) => String(item ?? '')).join('')
+function ansiSegmentStyle(
+  segment: AnsiSegment,
+  palette: readonly (string | undefined)[]
+): React.CSSProperties {
+  const resolve = (color: AnsiColor | undefined): string | undefined =>
+    typeof color === 'number' ? palette[color] : color
+  let color = resolve(segment.fg)
+  let backgroundColor = resolve(segment.bg)
+  if (segment.inverse) {
+    ;[color, backgroundColor] = [
+      backgroundColor ?? 'var(--editor-surface)',
+      color ?? 'var(--foreground)'
+    ]
   }
-  if (typeof value === 'string') {
-    return value
+  if (segment.dim) {
+    color = `color-mix(in srgb, ${color ?? 'currentColor'} 50%, transparent)`
   }
-  if (value === undefined || value === null) {
-    return ''
+  const lines = [segment.underline && 'underline', segment.strikethrough && 'line-through']
+  return {
+    color,
+    backgroundColor,
+    fontWeight: segment.bold ? 600 : undefined,
+    fontStyle: segment.italic ? 'italic' : undefined,
+    textDecoration: lines.filter(Boolean).join(' ') || undefined
   }
-  return typeof value === 'object' ? JSON.stringify(value, null, 2) : String(value)
-}
-
-function dataUriForImage(item: IpynbOutputItem): string | null {
-  const value = valueToText(item.value).replace(/\s/g, '')
-  if (!value) {
-    return null
-  }
-  if (item.mime === 'image/svg+xml') {
-    return `data:image/svg+xml;charset=utf-8,${encodeURIComponent(valueToText(item.value))}`
-  }
-  return `data:${item.mime};base64,${value}`
-}
-
-function isRenderableMime(mime: string): boolean {
-  return (
-    mime.startsWith('image/') ||
-    mime.startsWith('text/') ||
-    mime === 'application/json' ||
-    mime.endsWith('+json')
-  )
 }
 
 function AnsiText({ text }: { text: string }): React.JSX.Element {
   const palette = ANSI_PALETTES[useDocumentDarkTheme() ? 'dark' : 'light']
-  const resolve = (color: AnsiColor | undefined): string | undefined =>
-    typeof color === 'number' ? palette[color] : color
   return (
     <>
       {parseAnsiSegments(text).map((segment, index) => (
-        <span
-          key={index}
-          style={{
-            color: resolve(segment.fg),
-            backgroundColor: resolve(segment.bg),
-            fontWeight: segment.bold ? 600 : undefined,
-            fontStyle: segment.italic ? 'italic' : undefined,
-            textDecoration: segment.underline ? 'underline' : undefined
-          }}
-        >
+        <span key={index} style={ansiSegmentStyle(segment, palette)}>
           {segment.text}
         </span>
       ))}
@@ -110,22 +98,32 @@ function TextOutput({ text, error = false }: { text: string; error?: boolean }) 
 
 function DisplayItem({ item }: { item: IpynbOutputItem }): React.JSX.Element | null {
   if (item.mime === 'text/html') {
-    return <IpynbHtmlOutput html={valueToText(item.value)} />
+    return <IpynbHtmlOutput html={ipynbMimeValueText(item.value)} />
   }
   if (item.mime.startsWith('image/')) {
-    const uri = dataUriForImage(item)
+    const uri = ipynbImageDataUri(item)
     return uri ? (
       <img
         src={uri}
         alt={item.mime}
-        className="mx-3 max-h-[520px] max-w-full self-start object-contain"
+        width={item.width}
+        height={item.height}
+        // Why: base CSS overrides a lone height attribute; a cap, unlike a fixed height, leaves no blank bands in a narrow pane.
+        style={
+          item.height !== undefined && item.width === undefined
+            ? { maxHeight: `min(${item.height}px, 520px)` }
+            : undefined
+        }
+        loading="lazy"
+        decoding="async"
+        className="mx-3 max-h-[520px] max-w-full self-start object-contain object-left"
       />
     ) : null
   }
   if (item.mime === 'text/markdown') {
-    return <IpynbMarkdownCell source={valueToText(item.value)} />
+    return <IpynbMarkdownCell source={ipynbMimeValueText(item.value)} />
   }
-  return <TextOutput text={valueToText(item.value)} />
+  return <TextOutput text={ipynbOutputItemText(item.mime, item.value)} />
 }
 
 function Output({ output }: { output: IpynbOutput }): React.JSX.Element | null {
