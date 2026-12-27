@@ -5,13 +5,37 @@ import { resolveWslInteropSpawnCwd } from './wsl-interop-spawn-directory'
 
 export const WSL_PROBE_TIMEOUT_MS = 5000
 
+type WslProbe = ProcessSpec & { timeoutMs: number }
+type WslListRunner = (probe: WslProbe, startAllowanceMs?: number) => Promise<ProcessResult>
+
+let runList: WslListRunner | undefined
+
+/** Windows Electron main starts lists off its own thread; other processes start them where they are. */
+export function setWslListRunner(runner: WslListRunner): void {
+  runList = runner
+}
+
+/** Only for `--list`: any `-d` call starts its distro, so a late or repeated one could undo the user's stop. */
+export async function runWslListProbe(
+  probe: WslProbe,
+  startAllowanceMs?: number
+): Promise<ProcessResult> {
+  const result = await (runList ? runList(probe, startAllowanceMs) : runProcess(probe))
+  // It can still exit 0 after its deadline, with a list too old to trust.
+  if (result.timedOut) {
+    throw new Error('wsl.exe timed out')
+  }
+  return result
+}
+
 export async function runWslExe(
   args: string[],
   env?: NodeJS.ProcessEnv,
-  timeoutMs = WSL_PROBE_TIMEOUT_MS
+  timeoutMs = WSL_PROBE_TIMEOUT_MS,
+  run: (probe: WslProbe) => Promise<ProcessResult> = (probe) => runProcess(probe)
 ): Promise<string> {
   return wslExeStdout(
-    await runProcess({ ...wslExeProcessSpec(args, timeoutMs, env), captureStdoutAsBytes: true })
+    await run({ ...wslExeProcessSpec(args, timeoutMs, env), timeoutMs, captureStdoutAsBytes: true })
   )
 }
 
