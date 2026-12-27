@@ -13,6 +13,8 @@ import type { NewTabAgentMenuRow } from '../../../../../shared/agent-launch/pick
 import { createNonSecureContextUuid } from '../../../../../shared/identifiers/non-secure-context-uuid'
 import { rememberChosenModel } from '@/lib/agent-session/options/native-chat-session-option-settings-write'
 import { structuredAgentSessionTargetForHost } from '@/runtime/native-chat/session-ownership/structured-agent-session-owner'
+import { launchPinsClaudeAccount } from '@/lib/agent-session-launch-claude-account'
+import { worktreeLaunchWorkspace } from '@/lib/agent-session/launch/routing/agent-launch-route-input'
 import { launchAgentInNewTabWithOutcome } from '@/lib/agent-session/launch/new-tab/launch-agent-in-new-tab'
 import {
   captureNativeChatComposerFocusIntent,
@@ -105,8 +107,15 @@ export function useTabAgentMenuLaunch({
           pickerEntry
         )
       const requestId = createNonSecureContextUuid()
-      const chatTarget =
-        row.kind === 'chat' ? structuredAgentSessionTargetForHost(row.executionHostId) : null
+      // Why: a pinned launch opens a terminal, and its model would be saved under the selected account.
+      const opensChat =
+        row.kind === 'chat' &&
+        !launchPinsClaudeAccount(useAppStore.getState(), {
+          agent,
+          claudeAccountId,
+          workspace: worktreeLaunchWorkspace(worktreeId)
+        })
+      const chatTarget = opensChat ? structuredAgentSessionTargetForHost(row.executionHostId) : null
       if (chosen && chatTarget && !botOfHome(worktreeId)) {
         // Saved before the chat opens, so a model picked inside it is always the later write.
         const options = chosen.chatSessionOptions ?? chosen.sessionOptions
