@@ -62,6 +62,13 @@ async function roundTripStyles(source: string): Promise<Terminal> {
   return replay(addon.serialize())
 }
 
+it('keeps selective erase protection on printed cells without protecting new output', async () => {
+  const restored = await roundTripStyles('\x1b[36m\x1b[1"qA\x1b[0"qB\x1b[1"qC\x1b[0"q')
+  await write(restored, 'D\x1b[?2K')
+  expect(visibleText(restored)[0]).toBe('A C')
+  expect(cellAt(restored, 0, 2).getFgColor()).toBe(6)
+})
+
 describe('SGR intensity round-trip (addon patch)', () => {
   it('restores bold set immediately after dim is cleared (minimized repro)', async () => {
     const restored = await roundTripStyles('\x1b[2mA\x1b[22m\x1b[1mB')
