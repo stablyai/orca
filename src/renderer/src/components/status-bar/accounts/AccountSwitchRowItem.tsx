@@ -6,13 +6,18 @@ import { UsageListContext } from '../usage/UsageLimitLines'
 import { useUsageReadingSurface } from '../usage/UsageReadingTooltip'
 import { AccountStateMark } from '../../provider-accounts/AccountStateMark'
 
+// A line between two accounts; a heading between them is line enough.
+const USAGE_LIST_DIVIDER_CLASS =
+  'relative [[data-account-row]+&]:mt-[7px] [[data-account-row]+&]:before:absolute [[data-account-row]+&]:before:inset-x-2.5 [[data-account-row]+&]:before:-top-1 [[data-account-row]+&]:before:h-px [[data-account-row]+&]:before:bg-border'
+
 // Check, name, then usage. Limits take the list's columns; a note keeps its own width; the rest goes below.
 const USAGE_LIST_CELLS_CLASS =
-  'col-span-full grid w-full grid-cols-[16px_minmax(0,1fr)_auto] items-center gap-x-2 has-data-usage-limits:grid-cols-subgrid [&>*:nth-child(n+3)]:pointer-events-auto @max-[320px]:[&>*:nth-child(n+2)]:col-[2/-1] @max-[320px]:[&>span]:justify-start @max-[240px]:grid-cols-[0px_minmax(0,1fr)_auto] @max-[240px]:gap-x-1'
+  'col-span-full grid w-full grid-cols-[16px_minmax(0,1fr)_auto] items-center gap-x-2 has-data-usage-limits:grid-cols-subgrid [&>*:nth-child(n+3)]:pointer-events-auto @max-[320px]:[&>*:nth-child(n+2)]:col-[2/-1] @max-[320px]:[&>span:nth-child(n+3)]:justify-start @max-[240px]:gap-x-1'
 
 export function AccountSwitchRowItem({
   label,
   detail,
+  note,
   active,
   paused = false,
   children,
@@ -26,6 +31,8 @@ export function AccountSwitchRowItem({
   label: string
   /** Secondary line, e.g. workspace or the ID that tells same-email accounts apart. */
   detail?: string | null
+  /** Account list only: the part of `detail` that stays in sight; the rest is on hover and spoken. */
+  note?: string | null
   active: boolean
   paused?: boolean
   /** Usage: a fixed-width right column, or every limit on the account list's own columns. */
@@ -37,6 +44,7 @@ export function AccountSwitchRowItem({
 }): React.JSX.Element {
   const inSurface = useUsageReadingSurface()
   const inUsageList = useContext(UsageListContext) !== null
+  const shownDetail = inUsageList ? note : detail
   const fullName = detail ? `${label}\n${detail}` : label
   const [keyboardFocused, setKeyboardFocused] = useState(false)
   const keyboardFrame = useRef(0)
@@ -45,8 +53,10 @@ export function AccountSwitchRowItem({
     <div
       data-current={active ? 'true' : undefined}
       data-paused={paused ? 'true' : undefined}
+      data-account-row={inUsageList ? '' : undefined}
       className={cn(
         'flex items-center rounded-[8px] data-[current=true]:bg-accent not-data-[current=true]:hover:has-[[role=menuitem]:not([data-disabled])]:bg-black/8 not-data-[current=true]:has-[[data-highlighted]]:bg-black/8 dark:not-data-[current=true]:hover:has-[[role=menuitem]:not([data-disabled])]:bg-white/14 dark:not-data-[current=true]:has-[[data-highlighted]]:bg-white/14',
+        inUsageList && USAGE_LIST_DIVIDER_CLASS,
         inUsageList &&
           'flex-wrap has-data-usage-limits:grid has-data-usage-limits:grid-cols-subgrid @max-[240px]:gap-x-1 data-[current=true]:has-[[data-current]:focus-visible]:inset-ring data-[current=true]:has-[[data-current]:focus-visible]:inset-ring-muted-foreground'
       )}
@@ -78,6 +88,7 @@ export function AccountSwitchRowItem({
         variant="account-row"
         className={cn(
           'min-w-0 flex-1',
+          inUsageList && action && '@max-[240px]:basis-full',
           inUsageList &&
             'col-span-full has-data-usage-limits:grid has-data-usage-limits:grid-cols-subgrid',
           className
@@ -87,16 +98,29 @@ export function AccountSwitchRowItem({
           <span className="flex w-4 shrink-0 justify-center">
             <AccountStateMark active={active} paused={paused} keyboardOpen={keyboardFocused} />
           </span>
-          <span className={cn('flex min-w-0 flex-1 flex-col', inUsageList && '@max-[240px]:pl-5')}>
+          <span className="flex min-w-0 flex-1 flex-col">
             <span
               title={inSurface ? fullName : undefined}
-              className={cn('min-w-0 truncate', inSurface && 'pointer-events-auto')}
+              className={cn(
+                'min-w-0 truncate',
+                inSurface && 'pointer-events-auto',
+                inUsageList && '@max-[320px]:wrap-anywhere @max-[320px]:whitespace-normal'
+              )}
             >
               {label}
             </span>
-            {detail ? (
-              <span className="truncate text-2xs text-muted-foreground">{detail}</span>
+            {shownDetail ? (
+              <span
+                aria-hidden={shownDetail !== detail || undefined}
+                className={cn(
+                  'text-2xs text-muted-foreground',
+                  inUsageList ? 'wrap-anywhere' : 'truncate'
+                )}
+              >
+                {shownDetail}
+              </span>
             ) : null}
+            {detail && shownDetail !== detail ? <span className="sr-only">{detail}</span> : null}
           </span>
           {/* Why: a disabled (current) row drops hit testing, which would hide its meters' hover reasons. */}
           {inUsageList ? (
@@ -107,7 +131,13 @@ export function AccountSwitchRowItem({
         </div>
       </DropdownMenuItem>
       {action ? (
-        <div className={cn('shrink-0', inUsageList && 'col-span-full justify-self-end')}>
+        <div
+          className={cn(
+            'shrink-0',
+            inUsageList &&
+              'col-span-full justify-self-end @max-[240px]:-mt-1 @max-[240px]:pb-px @max-[240px]:pl-5'
+          )}
+        >
           {action}
         </div>
       ) : null}

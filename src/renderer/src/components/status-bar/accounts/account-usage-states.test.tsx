@@ -148,8 +148,7 @@ it.each([
   const [own, spare] = [accountRow(/current@example/), accountRow(/other@example/)]
   const [row, rest] = id === 'b' ? [spare, own] : [own, spare]
   expect(within(row).getByRole('img', percent(100))).toBeDefined()
-  expect(within(row).getByText('Pro')).toBeDefined()
-  expect(within(row.parentElement!).getByText('1 reset available')).toBeDefined()
+  expect(within(row).getByText(/^Pro\s1 reset available/)).toBeDefined()
   expect(within(rest).queryByRole('img')).toBeNull()
   await vi.waitFor(() =>
     expect(screen.queryAllByRole('menuitem', { name: 'Use reset' })).toHaveLength(offers)
@@ -212,8 +211,7 @@ it.each([
   )
   const row = accountRow(id === 'b' ? /other@example/ : /current@example/)
   expect(within(row).getByRole('img', percent(100))).toBeDefined()
-  expect(within(row).getByText('Personal (Ultra)')).toBeDefined()
-  expect(within(row.parentElement!).getByText(/1 .*reset/)).toBeDefined()
+  expect(within(row).getByText(/^Personal \(Ultra\)\s1 .*reset/)).toBeDefined()
   await vi.waitFor(() =>
     expect(screen.queryAllByRole('menuitem', { name: 'Use reset' })).toHaveLength(offers)
   )
@@ -299,6 +297,94 @@ it('shows the only limit a spare account has', async () => {
   expect(
     within(accountRow(/other@example/)).getByRole('img', { name: /Fable.*100% used/ })
   ).toBeDefined()
+})
+
+it('keeps the organization in sight only for an address saved twice', async () => {
+  const [current, other] = pairedClaude.accounts
+  const accounts = [
+    { ...current, organizationName: 'Alpha', organizationUuid: 'org-a' },
+    { ...other, organizationName: 'Beta', organizationUuid: 'org-b' },
+    { ...other, id: 'c', organizationName: 'Gamma', organizationUuid: 'org-c' }
+  ]
+  await openMenu(
+    <ClaudeSwitcherMenu
+      claude={reading('claude', 37, { usageMetadata: { readingAccount: slot('a') } })}
+      ownerUsage={pairedHost({ claude: { accounts, activeAccountId: 'a' } })}
+    />
+  )
+  expect(screen.getByText('Beta').className).not.toContain('sr-only')
+  expect(screen.getByText('Gamma').className).not.toContain('sr-only')
+  expect(screen.getByText('Alpha').className).toContain('sr-only')
+})
+
+it('names each model once, whatever limits it has, and keeps a limit without a model', () => {
+  const pool = (group: string | undefined, windowMinutes: number, name: string) => ({
+    ...limit(10, windowMinutes, 0),
+    name,
+    ...(group ? { group } : {})
+  })
+  renderList({
+    provider: 'antigravity',
+    buckets: [
+      pool('Gemini models', 10_080, 'a'),
+      pool('Claude and GPT models', 10_080, 'b'),
+      pool('Gemini models', 300, 'c'),
+      pool('Gemini models', 1_440, 'd'),
+      { ...pool('Gemini models', 0, 'e'), windowName: 'Requests per rolling month' },
+      pool(undefined, 0, 'Tab completion')
+    ]
+  })
+  const lines = [...document.querySelectorAll('[data-usage-limits] > [role=img]')]
+  expect(lines.map((line) => line.textContent?.replace('–', ''))).toEqual([
+    'Gemini5h',
+    '1d',
+    'wk',
+    'Requests per rolling month',
+    'Claude/GPTwk',
+    'Tab completion'
+  ])
+  expect(lines[2].getAttribute('aria-label')).toMatch(/Gemini/)
+})
+
+it.each([
+  ['sign-in-hold', 0],
+  ['failed', 1]
+] as const)(
+  'drops old Antigravity numbers only for a proven sign-out (%s)',
+  async (status, bars) => {
+    const account = { accountId: 'b', email: 'spare@example.test', active: false }
+    const ownerUsage = pairedHost(
+      {},
+      {
+        antigravityAccounts: [
+          ...(savedAntigravity.rateLimits.antigravityAccounts ?? []),
+          { ...account, rateLimits: reading('antigravity', 37) }
+        ],
+        inactiveAntigravityReads: [{ accountId: 'b', status }]
+      }
+    )
+    await openMenu(
+      <AntigravitySwitcherMenu antigravity={reading('antigravity', 12)} ownerUsage={ownerUsage} />
+    )
+    const row = within(accountRow(/spare@example/))
+    expect(row.queryAllByRole('img', percent(37))).toHaveLength(bars)
+    expect(row.queryAllByText('Signed out')).toHaveLength(1 - bars)
+  }
+)
+
+it('says on hover, not in the row, that a reset cannot be used here', async () => {
+  await openMenu(
+    <AntigravitySwitcherMenu
+      antigravity={reading('antigravity', 100, {
+        rateLimitResetCredits: { availableCount: 2, nextExpiresAt: null },
+        usageMetadata: { account: { id: 'a', email: 'saved@example.test' } }
+      })}
+      ownerUsage={savedAntigravity}
+    />
+  )
+  expect(accountRow(/saved@example/).title).toMatch(/2 resets available · claim in Antigravity/)
+  expect(screen.queryByRole('menuitem', { name: /Use reset/ })).toBeNull()
+  expect(screen.getByText(/2 resets available/).className).toContain('sr-only')
 })
 
 it('keeps an unsaved Antigravity login known only by email off the saved account', async () => {
@@ -391,6 +477,56 @@ it('drops a limit to 0% the moment it resets while its countdown follows the spe
   act(() => vi.advanceTimersByTime(1))
   expect(screen.getByRole('img', { name: /: 0% used.*resets in 1d/s })).toBeDefined()
   expect(screen.getByRole('img', { name: /100% used.*resets in 1d/ })).toBeDefined()
+})
+
+it('marks a limit without a time with a dash and promises a start only where use begins it', () => {
+  vi.useFakeTimers({ now: 1_800_000_000_000 })
+  const now = Date.now()
+  const noTime = (used: number, minutes: number) => ({ ...limit(used, minutes, 0), resetsAt: null })
+  const pool = (group: string, window: RateLimitWindow) => ({
+    ...window,
+    name: `${group}${window.windowMinutes}`,
+    group
+  })
+  const lines = (limits: Partial<ProviderRateLimits>): (string | undefined)[][] => {
+    cleanup()
+    renderList(limits)
+    return [...document.querySelectorAll('[data-usage-limits] > [role=img]')].map((line) => [
+      line.lastElementChild?.textContent ?? undefined,
+      line.getAttribute('aria-label')?.replace(/^.*?: |reset at .*/g, '')
+    ])
+  }
+  const starts = '0% used, starts when you use it'
+  expect(
+    lines({
+      provider: 'antigravity',
+      buckets: [
+        pool('A', noTime(0, 300)),
+        pool('A', noTime(0, 10_080)),
+        pool('B', noTime(12, 300)),
+        pool('B', limit(5, 10_080, now + 3_600_000)),
+        pool('C', limit(0, 300, now - 1_000)),
+        pool('D', noTime(0, 300)),
+        pool('D', limit(100, 10_080, now + 3_600_000))
+      ]
+    })
+  ).toEqual([
+    ['–', starts],
+    ['–', starts],
+    ['–', '12% used'],
+    ['1h', '5% used, resets in 1h'],
+    ['–', '0% used, '],
+    ['–', expect.stringMatching(/^0% used\nBlocked until/)],
+    ['1h', expect.stringMatching(/reached/)]
+  ])
+  for (const provider of ['claude', 'codex'] as const) {
+    expect(lines({ provider, session: noTime(0, 300), weekly: noTime(0, 10_080) })).toEqual([
+      ['–', starts],
+      ['–', '0% used']
+    ])
+  }
+  expect(lines({ provider: 'zcode', session: noTime(0, 300) })).toEqual([['–', '0% used']])
+  expect(lines({ provider: 'claude', session: noTime(Number.NaN, 300) })[0][0]).toBe('')
 })
 
 it.each([4, 40])('hides one label per line, not all of them, for %i limits', (count) => {

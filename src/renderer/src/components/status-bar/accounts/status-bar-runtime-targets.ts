@@ -24,6 +24,10 @@ export type CodexStatusSwitchTarget = {
   /** Row title and its secondary line; `detail` holds the workspace or disambiguating ID. */
   name: string
   detail: string | null
+  /** The part of `detail` the account list keeps in sight. */
+  note?: string | null
+  email?: string
+  lastAuthenticatedAt?: number
   active: boolean
   runtimeTarget: CodexStatusRuntimeTarget
 }
@@ -42,6 +46,9 @@ export type ClaudeStatusSwitchTarget = {
   usableAccountId?: string | null
   runsOnSystemDefault?: boolean
   detail?: string
+  /** The part of `detail` the account list keeps in sight. */
+  note?: string | null
+  email?: string
   id: string | null
   label: string
   active: boolean

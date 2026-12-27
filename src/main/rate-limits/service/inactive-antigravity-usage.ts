@@ -1,4 +1,7 @@
-import type { InactiveAntigravityRead } from '../../../shared/agent-usage/rate-limits/rate-limit-types'
+import type {
+  InactiveAntigravityRead,
+  RateLimitRuntimeTarget
+} from '../../../shared/agent-usage/rate-limits/rate-limit-types'
 import type { ClaudeUsageProxySettings } from '../providers/claude/claude-settings-proxy'
 import type { AntigravityFetchLane } from './antigravity-fetch-lane'
 import type { AntigravityUsageAccounts } from './antigravity-usage-accounts'
@@ -44,6 +47,15 @@ export class InactiveAntigravityUsage {
   publishedReads(): InactiveAntigravityRead[] {
     const { accounts } = this.deps
     return publishedInactiveAntigravityReads(this.state.readStatus, accounts.target, accounts.list)
+  }
+
+  /** A good reading while signed in ends whatever an earlier inactive read found out about the account. */
+  confirmSignedIn(target: RateLimitRuntimeTarget, accountId: string): void {
+    // Inactive reads, and so these marks, cover only this host's own accounts.
+    if (target.runtime === 'host') {
+      this.state.signInHolds.delete(accountId)
+      this.state.readStatus.delete(accountId)
+    }
   }
 
   dropQueued(): void {

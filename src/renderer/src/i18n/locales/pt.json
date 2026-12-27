@@ -36670,6 +36670,7 @@
     "usage": {
       "blockedUntilReset": "Bloqueado até o limite {{window}} ser redefinido em {{duration}}",
       "blockedUntilResetUnknown": "Bloqueado até o limite {{window}} ser redefinido",
+      "startsWithUse": "começa quando você usar",
       "cursorModelsPool": "Modelos do Cursor"
     }
   },
