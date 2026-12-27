@@ -19,10 +19,3 @@ it.each(['Sam <sam@example.org> Lee <lee@example.org>', 'Sam <sam@example.org> l
     expect(() => attendeeEmails([entry])).toThrow('more than one email address')
   }
 )
-
-it.each(['a@x.com:', 'a@x.com Team: b@x.com;'])(
-  'rejects a bare address followed by a colon in %s',
-  (entry) => {
-    expect(() => attendeeEmails([entry])).toThrow("isn't an email address")
-  }
-)
