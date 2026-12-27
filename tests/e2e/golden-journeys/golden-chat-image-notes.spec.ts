@@ -222,7 +222,11 @@ test('@golden half-typed image notes survive every way out of a note and reach t
   await listed(4, 'Fourth').click()
   await expect(listed(4, 'Fourth')).toBeHidden()
   await expect(viewer.getByRole('textbox', { name: 'Note 4' })).toBeFocused()
-  await page.keyboard.press('Enter')
+  // Its trash is the one way to remove it, and Undo the way back.
+  await button('Remove note 4').click()
+  await expect(row(4, 'Fourth')).toBeHidden()
+  await button('Undo').click()
+  await expect(row(4, 'Fourth')).toBeVisible()
 
   // Zoomed in, a note picked in the list comes into view, wide and narrow.
   // The third sits where it is in view beside the list, but not once the list has closed.
@@ -263,15 +267,6 @@ test('@golden half-typed image notes survive every way out of a note and reach t
   await picture.click({ position: { x: 5, y: before.height - 5 } })
   await expect(listed(5, 'Fifth')).toBeHidden()
   await expect(newNote).toBeHidden()
-
-  // Clear closes the list with the notes, and Undo brings them back.
-  await button('Show notes (5)').click()
-  await button('Clear').click()
-  await expect(row(1, 'First changed')).toBeHidden()
-  await expect(button('Clear')).toBeHidden()
-  await button('Undo').click()
-  await expect(row(1, 'First changed')).toBeVisible()
-  await expect(row(5, 'Fifth')).toBeVisible()
 
   // Done puts every note in the message, the open one too.
   await pin(0.6, 0.4)
