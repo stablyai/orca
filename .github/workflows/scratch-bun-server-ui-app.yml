@@ -66,6 +66,6 @@ jobs:
           node config/scripts/native-build/node-addons/ensure-native-runtime.mjs --runtime=electron
           pnpm exec electron-builder --config config/electron-builder.config.cjs --linux deb --x64 --publish never
           ls -l dist; ls dist/linux-unpacked/resources/orcad-template/targets
-          grep -c coveredThroughSeq dist/linux-unpacked/resources/app.asar
+          grep -rl coveredThroughSeq dist/linux-unpacked/resources/app.asar.unpacked/out/renderer
       - uses: actions/upload-artifact@v7
         with: { name: patched-app, path: 'dist/*.deb', compression-level: 0, if-no-files-found: error, retention-days: 14 }

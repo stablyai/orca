@@ -243,3 +243,50 @@ export function inServer(container) {
     })
   )
 }
+
+const METER = `function () {
+  const s = this, t = s.pane.terminal, rows = t.element.querySelector('.xterm-rows')
+  const m = (globalThis.__meter = { on: false })
+  m.start = () => Object.assign(m, { on: true, images: 0, pushed: 0, asked: 0, back: 0, blank: 0, gap: 0, gapFed: 0, last: performance.now(), fed: 0, top: 0, seen: false })
+  m.stop = () => { m.on = false; const { images, pushed, asked, back, blank, gap, gapFed } = m; return { images, pushed, asked, back, blank, gap: Math.round(gap), gapFed: Math.round(gapFed) } }
+  const wrap = (o, k, f) => { const was = o[k]; o[k] = function (...a) { if (m.on) f(...a); return was.apply(this, a) } }
+  wrap(t, 'write', (d) => { m.fed++; if (typeof d === 'string' && d.includes('\\x1b[3J')) m.images++ })
+  wrap(s, 'replayDataCallback', () => m.pushed++)
+  wrap(s, 'applyMainBufferSnapshot', () => m.asked++)
+  new MutationObserver(() => {
+    if (!m.on) return
+    const now = performance.now(), g = now - m.last
+    // The first number on screen starts the clock: before it the shell only echoes the command.
+    if (m.seen) { m.gap = Math.max(m.gap, g); if (m.fed > 1) m.gapFed = Math.max(m.gapFed, g) }
+    m.last = now; m.fed = 0
+  }).observe(rows, { childList: true, subtree: true, characterData: true })
+  const tick = () => {
+    if (m.on) {
+      const lines = rows.innerText.split('\\n').map((l) => l.trim()).filter(Boolean)
+      if (!lines.length) m.blank++
+      const n = lines.findLast((l) => /^\\d+$/.test(l))
+      if (n && !lines.at(-1).includes('done-')) { m.seen = true; if (+n < m.top) m.back++; m.top = +n }
+    }
+    requestAnimationFrame(tick)
+  }
+  requestAnimationFrame(tick)
+  return 'measuring'
+}`
+/** Counts painted images and still periods in the visible terminal. */
+export async function meter(page) {
+  const c = await page.context().newCDPSession(page)
+  const send = (m, a) => c.send(m, a)
+  try {
+    const t = await send('Runtime.evaluate', { expression: TRANSPORTS })
+    const list = (
+      await send('Runtime.getProperties', { objectId: t.result.objectId, ownProperties: true })
+    ).result.filter((x) => /^\d+$/.test(x.name))
+    const got = await follow(send, list.at(-1).value.objectId)
+    if (!got.session) throw new Error('no session to measure')
+    const r = await call(send, got.session, METER)
+    if (r.exceptionDetails) throw new Error(JSON.stringify(r.exceptionDetails).slice(0, 400))
+    return r.result.value
+  } finally {
+    await c.detach().catch(() => {})
+  }
+}

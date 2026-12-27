@@ -1,1 +1,1 @@
-["node-ab"]
+["node-ab", "bun", "bun-daemon", "bun-helpers", "bun-daemon-helpers"]

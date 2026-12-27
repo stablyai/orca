@@ -1,62 +1,20 @@
-diff --git i/config/scripts/orcad-distribution/server-bundle/build-orcad-bun.mjs w/config/scripts/orcad-distribution/server-bundle/build-orcad-bun.mjs
-index 503376ecf3f..2e8d7111c33 100644
---- i/config/scripts/orcad-distribution/server-bundle/build-orcad-bun.mjs
-+++ w/config/scripts/orcad-distribution/server-bundle/build-orcad-bun.mjs
-@@ -298,11 +298,24 @@ if (targetPlatform === 'darwin') {
-   })
- }
- 
-+// Marks our bundles as ready to run: Bun otherwise parses them again and caches the result in the user's ~/.bun.
-+const BUN_READY_COMMONJS_WRAPPER = {
-+  banner: {
-+    js: [
-+      '// @bun @bun-cjs',
-+      '(function(exports, require, module, __filename, __dirname) {',
-+      ORCAD_COMMONJS_MODULE_OPTIONS.banner.js
-+    ].join('\n')
-+  },
-+  footer: { js: '})' }
-+}
-+
- // 3. Build child worker scripts flat beside `orcad` and the bundled `orca` CLI entry.
- await Promise.all([
-   ...Object.values(ORCAD_CHILD_ENTRY_POINTS).map((entry) =>
-     build({
-       ...ORCAD_COMMONJS_MODULE_OPTIONS,
-+      ...BUN_READY_COMMONJS_WRAPPER,
-       entryPoints: [join(ROOT, entry)],
-       bundle: true,
-       platform: 'node',
-diff --git i/src/main/worker-threads/worker-thread-spawn.ts w/src/main/worker-threads/worker-thread-spawn.ts
-index 52a6536de66..2bed492c7c5 100644
---- i/src/main/worker-threads/worker-thread-spawn.ts
-+++ w/src/main/worker-threads/worker-thread-spawn.ts
-@@ -101,6 +101,14 @@ function releaseExitedWorkers(): void {
-   }
- }
- 
-+function compiledBunWorkerEntry(entry: string, isSource: boolean): string {
-+  if (isSource) {
-+    // Marks the source as ready to run: Bun otherwise caches 4 KB and up in the user's ~/.bun.
-+    return `// @bun @bun-cjs\n(function(exports, require, module, __filename, __dirname) {${entry}\n})`
-+  }
-+  return isBunVirtualPath(entry) ? entry : join(dirname(process.execPath), basename(entry))
-+}
-+
- export function spawnWorkerThread(
-   filename: string | URL,
-   options: WorkerOptions & { name: WorkerThreadRole }
-@@ -113,11 +121,8 @@ export function spawnWorkerThread(
-     // Diagnostics never fail a spawn.
-   }
-   const resolvedFilename =
--    !options.eval &&
--    typeof filename === 'string' &&
--    !isBunVirtualPath(filename) &&
--    isBunCompiledExecutable()
--      ? join(dirname(process.execPath), basename(filename))
-+    typeof filename === 'string' && isBunCompiledExecutable()
-+      ? compiledBunWorkerEntry(filename, options.eval === true)
-       : filename
-   const bunAotHost = isBunAotHostProcess()
-   if (bunAotHost) {
+diff --git a/src/main/runtime/rpc/methods/terminal/terminal-multiplex-slot-frames.ts b/src/main/runtime/rpc/methods/terminal/terminal-multiplex-slot-frames.ts
+index 39c8426fd51..2a09cc78999 100644
+--- a/src/main/runtime/rpc/methods/terminal/terminal-multiplex-slot-frames.ts
++++ b/src/main/runtime/rpc/methods/terminal/terminal-multiplex-slot-frames.ts
+@@ -294,6 +294,15 @@ export function installMultiplexSlotFrames(state: TerminalMultiplexConnection):
+         }
+         stream.pendingOutputBytes = 0
+         stream.pendingOutputOverflowed = false
++        if (!shouldFlushPendingOutput) {
++          // The program may never print again, so nothing later would reveal the dropped end.
++          if (stream.outputPaused) {
++            notePausedOutputDropped(state, stream)
++          } else {
++            stream.ackPendingOutputOverflowed = true
++            state.flushAckPendingOutput(stream)
++          }
++        }
+         stream.outputBatcher.flush()
+         // Apply resize parked during buffering now or it waits until the viewer resizes again.
+         if (

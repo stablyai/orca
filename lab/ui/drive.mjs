@@ -1,5 +1,5 @@
 /* oxlint-disable eslint/curly, eslint/no-unused-vars, eslint/max-lines, eslint/no-useless-escape, unicorn/prefer-array-find -- throwaway lab driver, never merged */
-import { inApp, inServer, trace } from './inside.mjs'
+import { inApp, inServer, meter, trace } from './inside.mjs'
 import fs from 'node:fs'
 import {
   MODE,
@@ -726,6 +726,13 @@ if (MODE.endsWith('-ab')) {
     await sleep(500)
     n.ms = []
     n.bad = []
+    n.meters = []
+    must((await meter(p())) === 'measuring', 'no meter')
+    const cpu = () => {
+      const pid = hostState('h1').serverPid
+      return hx('h1', `awk '{print ($14+$15)*10}' /proc/${pid}/stat`)
+    }
+    const cpuBefore = +cpu()
     const judge = (s, id) => {
       const lines = s.split('\n').map((l) => l.trimEnd())
       while (lines.length && !lines.at(-1)) lines.pop()
@@ -740,6 +747,7 @@ if (MODE.endsWith('-ab')) {
     for (let i = 0; i < REPEATS; i++) {
       const id = `f${i}x${Date.now().toString(36)}`
       const t = Date.now()
+      await p().evaluate(() => globalThis.__meter.start())
       await ui.type(`seq 1 1000000; echo x > /tmp/${id}; echo done-${id}-$((40+2))`)
       let froze = false
       try {
@@ -749,6 +757,7 @@ if (MODE.endsWith('-ab')) {
       }
       const ms = Date.now() - t
       await sleep(600)
+      n.meters.push(await p().evaluate(() => globalThis.__meter.stop()))
       const wrong = judge(await ui.screen(), id)
       if (!froze) n.ms.push(ms)
       if (froze || wrong) {
@@ -766,8 +775,14 @@ if (MODE.endsWith('-ab')) {
         log('BAD', b)
         fs.writeFileSync(`${OUT}/bad.json`, JSON.stringify(n.bad, null, 1))
         await ui.newTerminal()
+        must((await meter(p())) === 'measuring', 'no meter')
       }
     }
+    n.serverCpuMs = +cpu() - cpuBefore
+    must(
+      n.meters.every((m) => m.gap > 0),
+      'a run was not measured'
+    )
     n.freezes = n.bad.filter((b) => b.froze).length
     must(n.ms.length + n.freezes === REPEATS, 'not every repeat was judged')
     must(n.bad.length === 0, `${n.bad.length} of ${REPEATS} ended on a wrong screen`)

@@ -36,7 +36,7 @@ jobs:
           mkdir -p "$HOME/pkg" "$HOME/rel" "$HOME/out"
           gh release download "v$VERSION" -R stablyai/orca-hourly -p "orca-ide_${VERSION}_amd64.deb" -D "$HOME/pkg"
           if [[ "$MODE" == bun* ]]; then
-            run=$(gh run list -R "$GITHUB_REPOSITORY" --workflow scratch-bun-server-ui-build.yml -s success -L 1 --json databaseId -q '.[0].databaseId')
+            run=$(cat lab/ui/server-run)
             gh run download "$run" -R "$GITHUB_REPOSITORY" -n bun-server -D "$HOME/rel"
             (cd "$HOME/rel" && ls -l && head -n 1 *.sha256 | sha256sum --check --strict)
           fi
