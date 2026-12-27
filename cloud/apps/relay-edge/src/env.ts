@@ -69,6 +69,11 @@ export type Env = {
   ERASE_SIGNING_KEY?: string
   ERASE_SIGNING_KEY_NEXT?: string
   ERASE_ISSUER?: string
+  // Optional third signer for `list-hosts` only (support looking up one user's hosts). A key
+  // that is short or equal to another signer's is ignored, never a config error: this check runs on
+  // every request, and a support key must not be able to stop the relay.
+  LOOKUP_SIGNING_KEY?: string
+  LOOKUP_ISSUER?: string
   // Secret(s) shared with the ingress proxies (secret binding; comma-separated while rotating,
   // current first). Unset or malformed (see ingressConfig): ingress headers are ignored and every
   // request is treated as direct.
