@@ -5,7 +5,7 @@ import type {
   RuntimeWorktreePsSummary
 } from '#shared/worktree/catalog/runtime-worktree-contracts'
 import { RuntimeClientError } from '../runtime/connection/types'
-import { reportsAgents, worktreePsLastActive } from './worktree-ps-format'
+import { isBusyStatus, reportsAgents, worktreePsLastActive } from './worktree-ps-format'
 
 /** Rows read before filtering; past it the answer says it was truncated. */
 export const WORKTREE_PS_SINCE_READ_LIMIT = 2000
@@ -34,7 +34,7 @@ export function getOptionalDurationFlag(
 function hasBusyAgent(row: RuntimeWorktreePsSummary): boolean {
   return reportsAgents(row)
     ? row.agents.some((agent) => agent.state !== 'done')
-    : row.status === 'working' || row.status === 'permission'
+    : isBusyStatus(row.status)
 }
 
 /** Only older hosts send no time at all; the row may be recent, so it stays listed. */

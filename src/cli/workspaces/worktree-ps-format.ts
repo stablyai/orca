@@ -62,6 +62,10 @@ export function reportsAgents(row: RuntimeWorktreePsSummary): boolean {
   return Array.isArray(row.agents)
 }
 
+export function isBusyStatus(status: RuntimeWorktreePsSummary['status']): boolean {
+  return status === 'working' || status === 'permission'
+}
+
 export function worktreePsAgents(
   row: RuntimeWorktreePsSummary | undefined
 ): readonly RuntimeWorktreeAgentRow[] {
@@ -84,9 +88,11 @@ export function worktreePsLastActive(row: RuntimeWorktreePsSummary): number {
 }
 
 function noAgentLine(row: RuntimeWorktreePsSummary): string {
-  return reportsAgents(row)
-    ? 'no agent open'
-    : `agents not reported by this host (status: ${row.status})`
+  if (!reportsAgents(row)) {
+    return `agents not reported by this host (status: ${row.status})`
+  }
+  // A terminal's title alone can say this: the agent runs, but its row is missing.
+  return isBusyStatus(row.status) ? `agent not listed (status: ${row.status})` : 'no agent open'
 }
 
 // The branch and PR name the work it was made for; a finished PR says so, as its agents may have moved on.

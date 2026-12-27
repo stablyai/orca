@@ -152,7 +152,7 @@ function agentWorkspacesFromText(output: string): number | undefined {
   // `orca worktree ps` quotes an id with spaces or backslashes (every Windows path).
   const blocks = output.split(/\n\s*\n/).filter((block) => /^--worktree ['"]?id:/m.test(block))
   // An older host's rows do not say whether an agent is open, so there is no total.
-  if (blocks.length === 0 || /^agents not reported by this host/m.test(output)) {
+  if (blocks.length === 0 || /^agents not reported by this host \(status: \S+\)$/m.test(output)) {
     return undefined
   }
   return blocks.filter(
