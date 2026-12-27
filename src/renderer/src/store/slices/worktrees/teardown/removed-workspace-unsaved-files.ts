@@ -16,7 +16,7 @@ import {
 } from '../../../host-catalog/removed-runtime-host-rows'
 import type { ExecutionHostId } from '../../../../../../shared/execution-host/execution-host'
 import { parseWorkspaceKey } from '../../../../../../shared/workspace/identity/workspace-scope'
-import { findFolderWorkspaceRecord } from '../../../folder-workspaces/folder-workspace-record-index'
+import { findFolderWorkspaceRecord } from '@/store/workspaces/catalog/folder-workspace-record-index'
 import {
   selectFolderWorkspaces,
   selectWorktreesByRepo

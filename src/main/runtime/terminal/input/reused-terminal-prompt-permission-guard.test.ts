@@ -40,7 +40,7 @@ async function createRuntime(deps: ConstructorParameters<typeof OrcaRuntimeServi
     getSize: () => ({ ...size })
   })
   const { records, screens } = runtime.parts
-  runtime.registerPty('pty-1', 'wt-1')
+  runtime.parts.registry.registerPty('pty-1', 'wt-1')
   const pty = records.ptysById.get('pty-1')!
   pty.launchAgent = 'antigravity'
   records.terminalIdentity.setPtyIncarnationId(pty, 'inc-1')
@@ -135,7 +135,7 @@ describe('reused idle terminal prompt permission guard', () => {
       ).rejects.toThrow('agent_prompt_blocked')
       expect(ctx.writes).toEqual([])
     } finally {
-      await ctx.runtime.onPtyExit('pty-1', 0)
+      await ctx.runtime.parts.exits.onPtyExit('pty-1', 0)
     }
   })
 })
