@@ -243,6 +243,13 @@ describe('ORCA_CODEX_PROFILE_POINTER selection pointer contract', () => {
     await vi.advanceTimersByTimeAsync(1000)
     await service.waitForSelectionPointer()
 
+    expect(store.updateSettings).toHaveBeenLastCalledWith(
+      {
+        activeCodexManagedAccountId: null,
+        activeCodexManagedAccountIdsByRuntime: { host: null, wsl: {} }
+      },
+      { notifyListeners: true }
+    )
     expect(store.getSettings().activeCodexManagedAccountId).toBeNull()
     expect(store.getSettings().activeCodexManagedAccountIdsByRuntime?.host).toBeNull()
     expect(readFileSync(pointerPath, 'utf8')).toBe('')

@@ -218,13 +218,16 @@ export class HostAccountSelection {
   }
 
   deselect(settings: GlobalSettings): void {
-    this.store.updateSettings({
-      activeCodexManagedAccountId: null,
-      activeCodexManagedAccountIdsByRuntime: {
-        host: null,
-        wsl: normalizeCodexRuntimeSelection(settings).wsl
-      }
-    })
+    this.store.updateSettings(
+      {
+        activeCodexManagedAccountId: null,
+        activeCodexManagedAccountIdsByRuntime: {
+          host: null,
+          wsl: normalizeCodexRuntimeSelection(settings).wsl
+        }
+      },
+      { notifyListeners: true }
+    )
     this.writeSelectionPointer(null)
   }
 }
