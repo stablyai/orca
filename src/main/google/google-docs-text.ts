@@ -216,8 +216,7 @@ export type DocText = {
   inCell: boolean
 }
 
-/** The exact text of every body, header, footer and footnote, as Google matches against it. */
-export function documentTexts(doc: GoogleDocument): DocText[] {
+function collectDocumentTexts(doc: GoogleDocument, joinBodyParagraphs: boolean): DocText[] {
   const texts: DocText[] = []
   for (const tab of flatTabs(doc)) {
     const tabId = tab.tabProperties?.tabId
@@ -229,15 +228,23 @@ export function documentTexts(doc: GoogleDocument): DocText[] {
       )
     ]
     for (const segment of segments) {
+      if (joinBodyParagraphs && !segment.body) {
+        continue
+      }
       const collect = (content: Element[], inCell: boolean) => {
+        let found: DocText | undefined
         for (const element of content) {
           for (const row of element.table?.tableRows ?? []) {
             for (const cell of row.tableCells ?? []) {
               collect(cell.content ?? [], true)
             }
           }
-          let found: DocText | undefined
-          for (const part of element.paragraph?.elements ?? []) {
+          if (!element.paragraph || element.table) {
+            found = undefined
+            continue
+          }
+          let appended = false
+          for (const part of element.paragraph.elements ?? []) {
             // An image, footnote or other non-text element breaks an exact text match.
             if (!part.textRun) {
               found = undefined
@@ -261,6 +268,10 @@ export function documentTexts(doc: GoogleDocument): DocText[] {
             for (let i = 0; i < content.length; i++) {
               found.at.push((part.startIndex ?? 0) + i)
             }
+            appended = true
+          }
+          if (!joinBodyParagraphs || inCell || !appended || !found?.text.endsWith('\n')) {
+            found = undefined
           }
         }
       }
@@ -268,6 +279,16 @@ export function documentTexts(doc: GoogleDocument): DocText[] {
     }
   }
   return texts
+}
+
+/** The exact text of every body, header, footer and footnote, as Google matches against it. */
+export function documentTexts(doc: GoogleDocument): DocText[] {
+  return collectDocumentTexts(doc, false)
+}
+
+/** Body text runs for comment anchoring, keeping consecutive paragraphs outside tables contiguous. */
+export function bodyCommentTexts(doc: GoogleDocument): DocText[] {
+  return collectDocumentTexts(doc, true)
 }
 
 /** Where `needle` occurs in the doc's paragraphs, without overlaps. */
@@ -303,21 +324,42 @@ export function quoteAcrossBreaks(quote: string): RegExp | undefined {
     : undefined
 }
 
-/** Every passage `docs read` shows as `quote`, whether its `<br>` is text or a cell's line break. */
-export function findQuote(texts: DocText[], quote: string): ReturnType<typeof findInDocument> {
-  const literal = findInDocument(texts, quote, true)
-  const acrossBreaks = quoteAcrossBreaks(quote)
-  if (!acrossBreaks) {
-    return literal
+function findOverlapping(
+  text: DocText,
+  haystack: string,
+  needle: string
+): ReturnType<typeof findInDocument> {
+  if (!needle) {
+    return []
   }
-  const inCells = texts
-    .filter((text) => text.inCell)
-    .flatMap((text) =>
-      [...text.text.matchAll(acrossBreaks)].map((match) => ({
-        text,
-        start: match.index,
-        end: match.index + match[1].length
-      }))
-    )
-  return literal.concat(inCells)
+  const found: ReturnType<typeof findInDocument> = []
+  for (let at = haystack.indexOf(needle); at >= 0; at = haystack.indexOf(needle, at + 1)) {
+    found.push({ text, start: at, end: at + needle.length })
+  }
+  return found
+}
+
+/**
+ * Every passage `docs read` shows as `quote`, including overlapping occurrences, whether a line
+ * break appears as `\n` outside a table cell or `<br>` inside one.
+ */
+export function findQuote(texts: DocText[], quote: string): ReturnType<typeof findInDocument> {
+  const normalized = quote.replaceAll('\r\n', '\n')
+  const literalVerticalTab = normalized.includes(VERTICAL_TAB)
+  const acrossBreaks = quoteAcrossBreaks(normalized)
+  const found: ReturnType<typeof findInDocument> = []
+  for (const text of texts) {
+    if (!text.inCell) {
+      const haystack = literalVerticalTab ? text.text : text.text.replaceAll(VERTICAL_TAB, '\n')
+      found.push(...findOverlapping(text, haystack, normalized))
+      continue
+    }
+    found.push(...findOverlapping(text, text.text, normalized))
+    if (acrossBreaks) {
+      for (const match of text.text.matchAll(acrossBreaks)) {
+        found.push({ text, start: match.index, end: match.index + match[1].length })
+      }
+    }
+  }
+  return found
 }
