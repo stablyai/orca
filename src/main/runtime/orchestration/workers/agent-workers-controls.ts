@@ -18,6 +18,7 @@ import { TerminalWorkerTurnStops } from './turn-stops/terminal-worker-turn-stops
 import { UnconfirmedWorkerStartReporter } from './turn-stops/unconfirmed-worker-start-reporter'
 import { coordinatorMailboxDeps } from './turn-stops/worker-coordinator-mailbox-deps'
 import { hostWorkerTurnStopDeps } from './turn-stops/worker-turn-stop-host-deps'
+import { createWorkerQuotaRecoveryRuntimeHook } from './turn-stops/worker-quota-pool-runtime'
 import type { WorkerTurnStopReportDeps } from './turn-stops/worker-turn-stop-report'
 import { startUnrefTimeout } from '#shared/timers/unref-timeout'
 
@@ -57,8 +58,94 @@ function createReportDeps({
   host,
   orchestration,
   input,
-  mail
+  mail,
+  catalog
 }: AgentWorkersDeps): WorkerTurnStopReportDeps {
+  const recoverWorkerQuotaExhaustion = createWorkerQuotaRecoveryRuntimeHook({
+    getDb: () => orchestration.openedDb,
+    runtimeEpoch: host.runtimeId,
+    getBots: () => host.store?.getBots() ?? [],
+    getDisabledAgents: () => host.store?.getSettings().disabledTuiAgents,
+    resolveWorktreePath: async (worktreeId) => {
+      if (!worktreeId) {
+        return null
+      }
+      try {
+        const scope = await catalog.resolveTerminalWorkspaceLaunchScope(`id:${worktreeId}`)
+        return scope.path ?? null
+      } catch {
+        return null
+      }
+    },
+    notify: (...report) => mail.orchestrationMailboxNotifications.notifyWorkerReport(...report),
+    launchSuccessor: async (request) => {
+      const db = orchestration.getOrchestrationDb()
+      const task = db.tasks.getTask(request.taskId)
+      if (!task) {
+        throw new Error(`Task ${request.taskId} not found`)
+      }
+      const run = db.runs.getRun(task.run_id)
+      const from =
+        run?.coordinator_handle ??
+        (run?.coordinator_orca_session_id
+          ? `orca_session_id:${run.coordinator_orca_session_id}`
+          : undefined)
+      if (!from) {
+        throw new Error(`Run ${task.run_id} has no coordinator handle for successor launch`)
+      }
+      const [{ startLocalWorker }, { decideStartMode }] = await Promise.all([
+        import('../../rpc/methods/orchestration/worker/start/local-worker-start'),
+        import('../../rpc/methods/orchestration/worker/start/worker-chat-lineage')
+      ])
+      const params = {
+        task: request.taskId,
+        retryOf: request.retryOfDispatchId,
+        ...(request.worktreeId ? { worktree: `id:${request.worktreeId}` } : {}),
+        agent: request.candidate.agent,
+        ...(request.candidate.model ? { model: request.candidate.model } : {}),
+        ...(request.candidate.effort ? { effort: request.candidate.effort } : {}),
+        from
+      }
+      const { mode } = decideStartMode(host.service, db, params, undefined, undefined)
+      const receipt = await startLocalWorker({
+        params,
+        runtime: host.service,
+        db,
+        bindRun: () => {
+          const bound = db.runs.getRun(task.run_id)
+          if (!bound) {
+            throw new Error(`Run ${task.run_id} not found`)
+          }
+          return bound
+        },
+        taskDeps: undefined,
+        coordinator: null,
+        existingTask: task,
+        mode,
+        parentPermission: { agent: request.candidate.agent, mode: request.permissionMode },
+        resumeBrief: request.resumeBrief
+      })
+      const dispatchId =
+        receipt &&
+        typeof receipt === 'object' &&
+        'dispatchId' in receipt &&
+        typeof receipt.dispatchId === 'string'
+          ? receipt.dispatchId
+          : receipt &&
+              typeof receipt === 'object' &&
+              'dispatch' in receipt &&
+              receipt.dispatch &&
+              typeof receipt.dispatch === 'object' &&
+              'id' in receipt.dispatch &&
+              typeof receipt.dispatch.id === 'string'
+            ? receipt.dispatch.id
+            : undefined
+      if (!dispatchId) {
+        throw new Error('Successor worker launch did not return a dispatch id')
+      }
+      return { dispatchId }
+    }
+  })
   const reportDeps: WorkerTurnStopReportDeps = {
     getDb: () => orchestration.openedDb,
     isWaitingForMail: (mailbox) => input.messageWaiters.has(mailbox),
@@ -71,6 +158,7 @@ function createReportDeps({
       (mailbox) => mail.orchestrationMailboxDeliveryTarget.resolveTerminal(mailbox)
     ),
     coordinatorApprovals: () => orchestration.coordinatorApprovalsEnabled(),
+    recoverWorkerQuotaExhaustion,
     ...hostWorkerTurnStopDeps(() => reportDeps)
   }
   return reportDeps

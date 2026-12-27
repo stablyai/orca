@@ -27,6 +27,7 @@ import {
   reconcileExternalEffects,
   type ExternalEffectReconciler
 } from './worker-external-effect-reconcile'
+import type { WorktreeCheckpointFacts } from './worker-external-effect-reconcilers'
 
 export type WorkerQuotaRecoveryTrigger = {
   taskId: string
@@ -62,7 +63,13 @@ export type WorkerQuotaRecoveryDeps = {
   now?: () => number
   resolvePolicy: (scopeId: string) => BotWorkerFallbackPolicy | undefined
   isAgentAvailable?: (candidate: BotWorkerFallbackCandidate) => boolean | string
+  captureCheckpoint?: (context: {
+    taskId: string
+    dispatchId: string
+    worktreeId: string | null
+  }) => Promise<WorktreeCheckpointFacts>
   reconcileExternalEffect?: ExternalEffectReconciler
+  retireInterruptedAttempt?: (dispatchId: string, reason: string) => Promise<void>
   launchSuccessor: (request: LaunchSuccessorRequest) => Promise<{ dispatchId: string }>
   notify?: WorkerTurnStopReportDeps['notify']
 }
@@ -153,23 +160,18 @@ function pauseRecovery(args: {
     ...(checkpointRevision > 0 ? { checkpointRevision } : {}),
     now
   })
+  const base = { eventKey, exhaustedPool, checkpointRevision, message }
   const outcome: WorkerRecoveryOutcome =
     status === 'paused_uncertain'
       ? {
           kind: 'paused_uncertain_side_effect',
-          eventKey,
-          exhaustedPool,
-          uncertainEffects: args.uncertainEffects ?? [],
-          checkpointRevision,
-          message
+          ...base,
+          uncertainEffects: args.uncertainEffects ?? []
         }
       : {
           kind: 'paused_no_safe_candidate',
-          eventKey,
-          exhaustedPool,
-          skippedCandidates: args.skippedCandidates ?? [],
-          checkpointRevision,
-          message
+          ...base,
+          skippedCandidates: args.skippedCandidates ?? []
         }
   sendRecoveryReport(db, input.dispatchId, input.fromHandle, eventKey, outcome, notify)
   return outcome
@@ -310,11 +312,24 @@ async function executeClaimedRecovery(args: {
 
   const resolvedWorktreeId =
     input.worktreeId ?? db.workerDispatches.getWorkerDispatch(input.dispatchId)?.worktree_id ?? null
+  const captured = deps.captureCheckpoint
+    ? await deps
+        .captureCheckpoint({
+          taskId: input.taskId,
+          dispatchId: input.dispatchId,
+          worktreeId: resolvedWorktreeId
+        })
+        .catch(() => undefined)
+    : undefined
   let checkpoint = db.workerCheckpoints.updateCheckpointForRecovery(
     input.taskId,
     {
       worktreeId: resolvedWorktreeId,
       dispatchId: input.dispatchId,
+      ...(captured?.branch !== undefined ? { branch: captured.branch } : {}),
+      ...(captured?.headSha !== undefined ? { headSha: captured.headSha } : {}),
+      ...(captured?.dirty !== undefined ? { dirty: captured.dirty } : {}),
+      ...(captured?.pendingChanges.length ? { pendingChanges: captured.pendingChanges } : {}),
       exhaustedPool,
       recordedBy: 'orca-quota-recovery'
     },
@@ -433,6 +448,12 @@ async function selectAndLaunchSuccessor(args: {
     successor: draftSuccessor,
     permissionMode
   })
+  if (deps.retireInterruptedAttempt) {
+    await deps.retireInterruptedAttempt(
+      input.dispatchId,
+      input.failureText ?? `Quota pool ${exhaustedPool.poolId} exhausted.`
+    )
+  }
   const launched = await deps.launchSuccessor({
     taskId: input.taskId,
     retryOfDispatchId: input.dispatchId,

@@ -247,13 +247,17 @@ export async function startLocalWorker(args: LocalWorkerStartRequest): Promise<u
       if (workerChat) {
         rebindReusedStructuredWorker(handle, db)
       }
+      const extraSpec = [placement.extraSpec, args.resumeBrief].filter(Boolean).join('\n\n')
+      if (args.resumeBrief) {
+        db.dispatchBriefs.recordDispatchBriefContext(started.dispatch.id, {
+          extraSpec: args.resumeBrief
+        })
+      }
       return deliverAndSettleWorkerStartReadiness({
         runtime,
         db,
         run,
-        task: placement.extraSpec
-          ? { ...task, spec: `${task.spec}\n\n${placement.extraSpec}` }
-          : task,
+        task: extraSpec ? { ...task, spec: `${task.spec}\n\n${extraSpec}` } : task,
         dispatchId: started.dispatch.id,
         dispatchDepth: started.dispatch.depth,
         structuredSession,

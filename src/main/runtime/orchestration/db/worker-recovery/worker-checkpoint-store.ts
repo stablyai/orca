@@ -122,6 +122,53 @@ function rowToCheckpoint(row: CheckpointRow): WorkerTaskCheckpoint {
   }
 }
 
+type CheckpointRecoveryPatch = {
+  worktreeId?: string | null
+  dispatchId?: string | null
+  branch?: string
+  headSha?: string
+  dirty?: boolean
+  pendingChanges?: string[]
+  externalEffects?: WorkerExternalEffect[]
+  exhaustedPool?: WorkerExhaustedPoolSummary
+  successor?: WorkerSuccessorSummary
+  recordedBy?: string
+}
+
+function mergeCheckpointPatch(
+  latest: WorkerTaskCheckpoint | null,
+  taskId: string,
+  patch: CheckpointRecoveryPatch
+): WorkerTaskCheckpointInput {
+  const pick = <T>(next: T | undefined, prev: T | undefined): T | undefined =>
+    next !== undefined ? next : prev
+  const branch = pick(patch.branch, latest?.branch)
+  const headSha = pick(patch.headSha, latest?.headSha)
+  const dirty = pick(patch.dirty, latest?.dirty)
+  const recordedBy = pick(patch.recordedBy, latest?.recordedBy)
+  const exhaustedPool = pick(patch.exhaustedPool, latest?.exhaustedPool)
+  const successor = pick(patch.successor, latest?.successor)
+  const pendingChanges = patch.pendingChanges?.length
+    ? [...new Set([...(latest?.pendingChanges ?? []), ...patch.pendingChanges])].slice(0, 200)
+    : (latest?.pendingChanges ?? [])
+  return {
+    taskId,
+    worktreeId: pick(patch.worktreeId, latest?.worktreeId) ?? null,
+    dispatchId: pick(patch.dispatchId, latest?.dispatchId) ?? null,
+    ...(branch !== undefined ? { branch } : {}),
+    ...(headSha !== undefined ? { headSha } : {}),
+    ...(dirty !== undefined ? { dirty } : {}),
+    completedSteps: latest?.completedSteps ?? [],
+    pendingChanges,
+    verification: latest?.verification ?? [],
+    externalEffects: patch.externalEffects ?? latest?.externalEffects ?? [],
+    ...(latest?.summary !== undefined ? { summary: latest.summary } : {}),
+    ...(recordedBy !== undefined ? { recordedBy } : {}),
+    ...(exhaustedPool !== undefined ? { exhaustedPool } : {}),
+    ...(successor !== undefined ? { successor } : {})
+  }
+}
+
 export class WorkerCheckpointStore {
   constructor(private readonly db: Database.Database) {}
 
@@ -141,51 +188,16 @@ export class WorkerCheckpointStore {
   /** Appends a new checkpoint revision preserving prior steps/checks/effects unless explicitly replaced. */
   updateCheckpointForRecovery(
     taskId: string,
-    patch: {
-      worktreeId?: string | null
-      dispatchId?: string | null
-      externalEffects?: WorkerExternalEffect[]
-      exhaustedPool?: WorkerExhaustedPoolSummary
-      successor?: WorkerSuccessorSummary
-      recordedBy?: string
-    },
+    patch: CheckpointRecoveryPatch,
     now = Date.now()
   ): WorkerTaskCheckpoint {
     const updatedAt = new Date(now).toISOString()
     this.db.exec('BEGIN IMMEDIATE')
     try {
-      const latest = this.readLatestByTask(taskId)
-      const merged: WorkerTaskCheckpointInput = {
-        taskId,
-        worktreeId:
-          patch.worktreeId !== undefined ? patch.worktreeId : (latest?.worktreeId ?? null),
-        dispatchId:
-          patch.dispatchId !== undefined ? patch.dispatchId : (latest?.dispatchId ?? null),
-        ...(latest?.branch !== undefined ? { branch: latest.branch } : {}),
-        ...(latest?.headSha !== undefined ? { headSha: latest.headSha } : {}),
-        ...(latest?.dirty !== undefined ? { dirty: latest.dirty } : {}),
-        completedSteps: latest?.completedSteps ?? [],
-        pendingChanges: latest?.pendingChanges ?? [],
-        verification: latest?.verification ?? [],
-        externalEffects: patch.externalEffects ?? latest?.externalEffects ?? [],
-        ...(latest?.summary !== undefined ? { summary: latest.summary } : {}),
-        ...(patch.recordedBy !== undefined
-          ? { recordedBy: patch.recordedBy }
-          : latest?.recordedBy !== undefined
-            ? { recordedBy: latest.recordedBy }
-            : {}),
-        ...(patch.exhaustedPool !== undefined
-          ? { exhaustedPool: patch.exhaustedPool }
-          : latest?.exhaustedPool !== undefined
-            ? { exhaustedPool: latest.exhaustedPool }
-            : {}),
-        ...(patch.successor !== undefined
-          ? { successor: patch.successor }
-          : latest?.successor !== undefined
-            ? { successor: latest.successor }
-            : {})
-      }
-      const next = this.insertRevision(merged, updatedAt)
+      const next = this.insertRevision(
+        mergeCheckpointPatch(this.readLatestByTask(taskId), taskId, patch),
+        updatedAt
+      )
       this.db.exec('COMMIT')
       return next
     } catch (error) {
