@@ -26,6 +26,11 @@ describe('browser text for the terminal', () => {
       '{"url":"https://kagi.com/search?q=dogs&token=secret"}',
       '{"url":"https://kagi.com/search?q=dogs"}'
     ],
+    // JSON kept as a string and printed as JSON again.
+    [
+      String.raw`"{\"u\":\"https:\\/\\/kagi.com\\/search?q=a\\u0026token=secret\"}"`,
+      String.raw`"{\"u\":\"https://kagi.com/search?q=a\"}"`
+    ],
     // Inside the query of a Kagi URL the token is Kagi's; the next URL of a list has its own.
     [
       'https://kagi.com/search?q=https://example.com/?x=1&token=secret',

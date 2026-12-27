@@ -1,11 +1,14 @@
 import { redactKagiSessionToken } from './browser-url'
 
-const URL_START = String.raw`https:(?:\\?/){2}|(?<![\w.@%/\\-])(?:www\.)?kagi\.com(?=[/?:\\])`
+const URL_START = String.raw`https:(?:\\*/){2}|(?<![\w.@%/\\-])(?:www\.)?kagi\.com(?=[/?:\\])`
 // Ends only where every URL encoder escapes: stopping at a quote or bracket could cut a query before its token.
 const URL_RUN = new RegExp(String.raw`(?:${URL_START})[^\s"<>#]*`, 'gi')
-const NEXT_URL = new RegExp(String.raw`(?=${URL_START}|(?:http|wss?):(?:\\?/){2})`, 'i')
+const NEXT_URL = new RegExp(String.raw`(?=${URL_START}|(?:http|wss?):(?:\\*/){2})`, 'i')
 // Ends one URL of a list before the next; an escaped line break comes from JSON.
 const LIST_SEPARATOR = /[,;|)\]}]|\\[nrt]/
+// JSON inside JSON doubles its backslashes; starting only at the first of a row keeps the time linear.
+const ESCAPED_AMPERSAND = /(?<!\\)\\+u0026|&amp;/gi
+const ESCAPED_SLASH = /(?<!\\)\\+\//g
 // Where the text around a URL goes on after its last parameter, such as `)`, `',` or a final dot.
 const AFTER_LAST_VALUE = /[^\w.~%+/=-]|\.{1,3}$/
 
@@ -21,7 +24,7 @@ function redactUrlRun(run: string): string {
   return run
     .split(NEXT_URL)
     .map((part) => {
-      const url = part.replaceAll(/\\u0026|&amp;/gi, '&').replaceAll('\\/', '/')
+      const url = part.replaceAll(ESCAPED_AMPERSAND, '&').replaceAll(ESCAPED_SLASH, '/')
       const lastValue = Math.max(url.indexOf('?'), url.lastIndexOf('&')) + 1
       const valueLength = url.slice(lastValue).search(AFTER_LAST_VALUE)
       const end = valueLength === -1 ? url.length : lastValue + valueLength
