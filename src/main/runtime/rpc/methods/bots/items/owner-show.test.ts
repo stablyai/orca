@@ -1,13 +1,13 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import * as z from 'zod'
-import type { Bot } from '../../../../../../shared/bot-types'
-import { SHARE_BY_BOT } from '../../../../../../shared/bots/sharing/bot-share-rpc-methods'
+import type { Bot } from '#shared/bot-types'
+import { SHARE_BY_BOT } from '#shared/bots/sharing/bot-share-rpc-methods'
 import {
   botItemRefreshCursor,
   BotItemShowEventsReadSchema,
   BotItemShowReadSchema
-} from '../../../../../../shared/bots/items/bot-item-schema'
-import { makeTestBotItem } from '../../../../../../shared/bots/items/bot-item.test-fixture'
+} from '#shared/bots/items/bot-item-schema'
+import { makeTestBotItem } from '#shared/bots/items/bot-item.test-fixture'
 import type { BotItemBotActor } from '../../../../../bots/items/bot-items-input'
 import { BotItemsHost } from '../../../../../bots/items/bot-items-runtime'
 import { BotItemsStore } from '../../../../../bots/items/bot-items-store'

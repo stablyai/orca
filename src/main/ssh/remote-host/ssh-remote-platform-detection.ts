@@ -2,7 +2,7 @@ import type { RemoteInstallTransport } from '../../managed-server/install/remote
 import {
   getProcessOutputFields,
   iterateProcessOutputLines
-} from '../../../shared/process-observation/process-output-field-scanner'
+} from '#shared/process-observation/process-output-field-scanner'
 import {
   parseUnameToRelayPlatform,
   type RelayPlatform,
@@ -15,8 +15,8 @@ import {
   isSshExecTimeout,
   isUnconfirmedSshCommandTermination
 } from '../remote-exec/remote-exec-command'
-import { sliceTailAtCodeUnitLimit } from '../../../shared/text/surrogate-safe-text-slice'
-import { errorMessage } from '../../../shared/errors/error-message'
+import { sliceTailAtCodeUnitLimit } from '#shared/text/surrogate-safe-text-slice'
+import { errorMessage } from '#shared/errors/error-message'
 import { isSshSessionLimitError } from '../connection/ssh-session-limit-error'
 
 import { powerShellCommand } from '../remote-exec/ssh-remote-powershell'

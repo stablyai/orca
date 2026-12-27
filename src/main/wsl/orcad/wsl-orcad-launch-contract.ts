@@ -1,10 +1,10 @@
 import type { RuntimeDownload } from '../../node-runtime/pinned-runtime-materializer'
-import type { PairingOffer } from '../../../shared/remote-runtime/pairing/mobile-relay-pairing-offer'
+import type { PairingOffer } from '#shared/remote-runtime/pairing/mobile-relay-pairing-offer'
 import type {
   WslHostAddStage,
   WslHostDeferredUpdate,
   WslHostPastLiveTerminals
-} from '../../../shared/remote-runtime/wsl-hosts/wsl-host-types'
+} from '#shared/remote-runtime/wsl-hosts/wsl-host-types'
 import type { ServeReadiness } from '../../server/serve-readiness'
 import type { OrcadHostTransport } from '../../managed-server/install/orcad-host-transport'
 import type { InstallLockWait } from '../../managed-server/install/remote-install-lock'

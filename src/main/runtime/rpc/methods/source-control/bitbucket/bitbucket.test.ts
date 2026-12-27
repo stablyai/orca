@@ -3,8 +3,8 @@ import type { OrcaRuntimeService } from '../../../../orca-runtime'
 import { RpcDispatcher } from '../../../dispatcher'
 import { DESKTOP_RPC_CALLER } from '../../../callers/rpc-caller-identity'
 import type { RpcDispatchStreamingOptions } from '../../../dispatch/dispatcher-stream-options'
-import { CLI_AGENT_CALLER_CLIENT_CAPABILITY } from '../../../../../../shared/remote-runtime/cli-agent-caller-capability'
-import { BitbucketConnectParams } from '../../../../../../shared/rpc-contract/source-control/bitbucket-params'
+import { CLI_AGENT_CALLER_CLIENT_CAPABILITY } from '#shared/remote-runtime/cli-agent-caller-capability'
+import { BitbucketConnectParams } from '#shared/rpc-contract/source-control/bitbucket-params'
 import { BITBUCKET_METHODS } from './bitbucket'
 
 const mocks = vi.hoisted(() => ({
