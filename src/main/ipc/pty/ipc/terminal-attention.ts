@@ -1,4 +1,4 @@
-import type { RuntimeTerminalAttention } from '../../../../shared/terminal/runtime/runtime-terminal-contracts'
+import type { RuntimeTerminalAttention } from '#shared/terminal/runtime/runtime-terminal-contracts'
 import type { OrcaRuntimeService } from '../../../runtime/orca-runtime'
 import type { PtyWindowHolderRegistry } from '../delivery/pty-window-holder'
 import { getPtyIpc } from '../../../runtime/terminal/pty/pty-host-bindings'

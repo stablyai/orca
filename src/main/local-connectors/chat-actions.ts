@@ -1,14 +1,14 @@
 // Local desktop chat-action adapter contract and registry.
-import type { Bot } from '../../shared/bot-types'
+import type { Bot } from '#shared/bot-types'
 import type {
   BotConnectorWorkspace,
   LocalChatConnectorState
-} from '../../shared/bots/connectors/bot-connectors-view'
+} from '#shared/bots/connectors/bot-connectors-view'
 import type {
   ConnectorActionArgs,
   ConnectorActionResponse,
   ConnectorActionVerb
-} from '../../shared/connector-action-contract'
+} from '#shared/connector-action-contract'
 import type { ExternalConversationSeam } from '../external-conversations/external-conversation-seam'
 import type { ReplyTarget } from '../external-conversations/external-conversation-types'
 import type { LocalConnectorSource } from './admission'
