@@ -1,5 +1,5 @@
-import { fromHtmlIsomorphic } from 'hast-util-from-html-isomorphic'
 import { decodeHtmlEntities } from '../text/html-entities'
+import htmlNamedEntities from '../text/html-named-entities.json'
 import { isHighSurrogate, isLowSurrogate } from '../text/surrogate-safe-text-slice'
 
 const PUNCTUATION = /[\p{P}\p{S}]/u
@@ -237,35 +237,27 @@ function findOpener(
 const BR_TAG = /<br\s*\/?>/iy
 const AUTOLINK = /<((?:https?:\/\/|mailto:)[^\s<>]+)>/iy
 const SLACK_LABELED_LINK = /<(?:https?:\/\/|mailto:)[^\s<>|]+\|([^<>]+)>/iy
-const BARE_URL_SCHEME = /https?:\/\//iy
+const BARE_URL_SCHEME = /https?:\/\/(?:\[[0-9a-f:.]+\])?/iy
 // Bounded to CommonMark entity lengths so malformed `&...` never rescans long suffixes.
 const HTML_ENTITY = /&(?:#x[0-9a-f]{1,6}|#\d{1,7}|[a-z][a-z0-9]{0,31});/iy
 const HTML_ENTITY_GLOBAL = /&(?:#x[0-9a-f]{1,6}|#\d{1,7}|[a-z][a-z0-9]{0,31});/gi
-const NAMED_ENTITY_CACHE = new Map<string, string>()
+const HTML_NAMED_ENTITIES: Readonly<Record<string, string>> = htmlNamedEntities
 
 function decodeMarkdownEntity(entity: string): string {
   if (entity[1] === '#') {
     return decodeHtmlEntities(entity)
   }
-  const cached = NAMED_ENTITY_CACHE.get(entity)
-  if (cached !== undefined) {
-    return cached
-  }
-  const first = fromHtmlIsomorphic(entity, { fragment: true }).children[0]
-  const decoded = first?.type === 'text' ? first.value : ''
-  if (decoded && (entity === '&semi;' || !decoded.endsWith(';'))) {
-    NAMED_ENTITY_CACHE.set(entity, decoded)
-    return decoded
-  }
-  return entity
+  const name = entity.slice(1, -1)
+  return Object.hasOwn(HTML_NAMED_ENTITIES, name) ? HTML_NAMED_ENTITIES[name] : entity
 }
 
-/** Scans a bare `http(s)://` URL at `index`, keeping balanced parentheses inside the URL. */
+/** Scans a bare `http(s)://` URL at `index`, keeping IPv6 hosts and balanced parentheses. */
 export function scanBareUrl(text: string, index: number): string {
   const scheme = execAt(BARE_URL_SCHEME, text, index)
   if (!scheme) {
     return ''
   }
+  const hostStart = index + (text[index + 4] === 's' || text[index + 4] === 'S' ? 8 : 7)
   let end = index + scheme[0].length
   let openParens = 0
   while (end < text.length) {
@@ -283,7 +275,7 @@ export function scanBareUrl(text: string, index: number): string {
     }
     end += 1
   }
-  return end > index + scheme[0].length ? text.slice(index, end) : ''
+  return end > hostStart ? text.slice(index, end) : ''
 }
 
 export function execAt(regex: RegExp, text: string, index: number): RegExpExecArray | null {

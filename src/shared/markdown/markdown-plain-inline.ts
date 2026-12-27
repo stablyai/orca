@@ -254,7 +254,7 @@ function inlineTokens(
 
 function trimTrailingEmphasisMarks(value: string): string {
   let end = value.length
-  while (end > 0 && ',.;:!?\'"]'.includes(value[end - 1])) {
+  while (end > 0 && ',.;:!?\'")]'.includes(value[end - 1])) {
     end -= 1
   }
   const punctStart = end
