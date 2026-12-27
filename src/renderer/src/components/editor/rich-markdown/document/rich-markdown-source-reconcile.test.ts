@@ -204,6 +204,36 @@ describe('reconcileSerializedMarkdown', () => {
     ).toBe(`# T\n\n__x__\n\n${lists}\n\nEnd __bold__\n`)
   })
 
+  it.each(['.', ')'])(
+    'keeps nested steps marked %s aligned when their parent is indented',
+    (mark) => {
+      const originalSource = `1. a\n2. b\n   > q\n   2${mark} c\n   3${mark} d\n3. e`
+      const editor = createEditor(originalSource)
+      try {
+        const baseCanonical = editor.getMarkdown()
+        let endOfB = 0
+        editor.state.doc.descendants((node, pos) => {
+          if (node.isTextblock && node.textContent === 'b') {
+            endOfB = pos + node.nodeSize - 1
+          }
+        })
+        editor.commands.setTextSelection(endOfB)
+        editor.commands.sinkListItem('listItem')
+
+        expect(
+          reconcileSerializedMarkdown({
+            originalSource,
+            baseCanonical,
+            edited: editor.getMarkdown(),
+            roundTrip: realRoundTrip
+          })
+        ).toBe(`1. a\n   1. b\n      > q\n      2${mark} c\n      3${mark} d\n2. e`)
+      } finally {
+        editor.destroy()
+      }
+    }
+  )
+
   it('falls back to canonical with source EOL on size cap, failed roundTrip, or timeout', () => {
     const big = 'line of text\r\n'.repeat(4000)
     expect(

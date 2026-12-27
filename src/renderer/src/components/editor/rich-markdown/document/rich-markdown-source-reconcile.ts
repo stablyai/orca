@@ -75,10 +75,15 @@ export function reconcileSerializedMarkdown({
   const mergeOurs = preserveSingleTrailingNewline ? originalSourceLf.slice(0, -1) : originalSourceLf
 
   const matchTablePadding = createTablePaddingMatcher(mergeOurs)
+  const paddedBase = matchTablePadding(baseLf)
+  const paddedEdit = matchTablePadding(editedLf)
+  const matchTightLists = createTightListMatcher(mergeOurs)
+  const tightBase = matchTightLists(paddedBase)
+  const isTightened = tightBase !== paddedBase
   const mergedLf = mergeLines3Way(
-    matchTablePadding(baseLf),
+    tightBase,
     mergeOurs,
-    matchTablePadding(editedLf),
+    isTightened ? matchTightLists(paddedEdit) : paddedEdit,
     timeLeft
   )
   if (mergedLf === null) {
@@ -108,11 +113,29 @@ export function reconcileSerializedMarkdown({
     return reconciledLf
   }
   // An edited item's own marker can still fail the proof where its list's passes.
+  const provedMerge = (merged: string | null): string | null =>
+    merged === null
+      ? null
+      : (provedSource(matchInsertedListMarkers(merged, mergeOurs)) ??
+        provedSource(matchInsertedListMarkers(merged, mergeOurs, false)) ??
+        provedSource(merged))
+  // Without the blank line, some edits would turn the list below into text.
   const provedLf =
-    provedSource(matchInsertedListMarkers(mergedLf, mergeOurs)) ??
-    provedSource(matchInsertedListMarkers(mergedLf, mergeOurs, false)) ??
-    provedSource(mergedLf)
+    provedMerge(mergedLf) ??
+    (isTightened ? provedMerge(mergeLines3Way(paddedBase, mergeOurs, paddedEdit, timeLeft)) : null)
   return restoreEol(provedLf ?? editedLf, eol)
+}
+
+/** The writer adds a blank line before some nested numbered lists; leave it out where the source has none. */
+function createTightListMatcher(source: string): (markdown: string) => string {
+  const tightNumbers = new Set<string>()
+  for (const [, number] of source.matchAll(/(?<=\S[ \t]*\n)[ \t]+(\d+)[.)][ \t]/g)) {
+    tightNumbers.add(number)
+  }
+  return (markdown) =>
+    markdown.replace(/^[ \t]*\n(?=[ \t]+(\d+)\. )/gm, (blankLine, number: string) =>
+      tightNumbers.has(number) ? '' : blankLine
+    )
 }
 
 function stripTrailingNewlines(lfText: string): string {
