@@ -200,14 +200,26 @@ export function adfDateText(node: unknown): string | null {
   return date.toISOString().split('T')[0]
 }
 
+const isSuperscript = (node: Record<string, unknown>): boolean =>
+  adfChildren(node.marks)
+    .map(adfRecord)
+    .some((mark) => mark.type === 'subsup' && adfRecord(mark.attrs).type === 'sup')
+
 export function adfInlineNodes(
   value: unknown,
   renderMedia: MediaRenderer,
   inTable = false
 ): PhrasingContent[] {
   const result: PhrasingContent[] = []
+  let raised = false
   for (const node of joinedTextRuns(adfChildren(value))) {
+    const wasRaised = raised
+    raised = isSuperscript(node)
     if (typeof node.text === 'string') {
+      // Markdown has no superscript, and 10^6 must not read as 106.
+      if (raised && !wasRaised && node.text.trim()) {
+        result.push({ type: 'text', value: '^' })
+      }
       const marks = adfChildren(node.marks).map(adfRecord)
       const types = new Set(marks.map((mark) => mark.type))
       const link = marks.find((mark) => mark.type === 'link')
