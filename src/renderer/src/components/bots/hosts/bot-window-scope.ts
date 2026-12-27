@@ -162,6 +162,8 @@ export function useBotWindowScopedLists(
     allEntries,
     /** The entries a folder change may place. */
     order,
+    // Until every host and home is accounted for, keep the last complete desktop order.
+    mirrorOrder: incomplete ? null : order,
     primaryBotId,
     primaryHostId,
     offlineStripDown

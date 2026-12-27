@@ -35,7 +35,8 @@ export function useBotSidebarList(
   botWorkspaceId: string | null,
   activeWorkspaceId: string | null,
   tabScoped: boolean,
-  foldersEnabled: boolean
+  foldersEnabled: boolean,
+  mirrorOrder: readonly string[] | null
 ) {
   // Compute home & worker statuses once and share across sorting and folded preview.
   const ownershipIndex = useWindowOwnershipIndex()
@@ -60,7 +61,7 @@ export function useBotSidebarList(
   const sortSignals = new Map<string, BotPreviewSignal>()
   const factById = new Map<string, (typeof savedFacts)[number]>()
   const pins = useBotPins(foldersEnabled)
-  const sharedLayout = useBotFolders(foldersEnabled, savedEntries, pins.keys)
+  const sharedLayout = useBotFolders(foldersEnabled, mirrorOrder, pins.keys)
   const ownFolds = useAppStoreKey('collapsedGroups', (s) => (isSecondaryAppWindow() ? s : null))
   const layout = useMemo(
     () => (ownFolds ? folderLayoutHere(sharedLayout, savedEntries, ownFolds) : sharedLayout),

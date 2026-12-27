@@ -5,7 +5,7 @@ import {
   botFolderFoldKey,
   botFolderMirrorOf
 } from '../../../../../shared/bots/folders/bot-folder-mirror'
-import { useEffect, useMemo, useSyncExternalStore } from 'react'
+import { useEffect, useSyncExternalStore } from 'react'
 import { toast } from 'sonner'
 import { translate } from '@/i18n/i18n'
 import { appStoreActions } from '@/store/actions'
@@ -58,13 +58,11 @@ let requested: string | undefined
 let manual: { order: string[]; pins: string[] } | undefined
 async function mirrorFolders(layout: FolderLayout): Promise<void> {
   const set = window.api?.ui?.set
-  if (!set) {
+  if (!set || !manual) {
     return
   }
   const botSidebarFolders = botFolderMirrorOf(layout)
-  if (manual) {
-    botSidebarFolders.manual = manual
-  }
+  botSidebarFolders.manual = manual
   const signature = JSON.stringify(botSidebarFolders)
   if (signature === requested) {
     return
@@ -79,11 +77,9 @@ async function mirrorFolders(layout: FolderLayout): Promise<void> {
   }
 }
 
-const entryIds = (rows: readonly { id: string }[]) => rows.map(({ id }) => id)
-
 export function useBotFolders(
   enabled: boolean,
-  entries: readonly { id: string }[],
+  mirrorOrder: readonly string[] | null,
   pins: readonly string[]
 ): FolderLayout {
   const snapshot = useSyncExternalStore(
@@ -91,11 +87,11 @@ export function useBotFolders(
     enabled ? read : readEmpty,
     readEmpty
   )
-  const selectIds = useShallow(entryIds)
-  const ids = useMemo(() => selectIds(entries), [entries, selectIds])
+  const ids = useShallow((order: typeof mirrorOrder) => order)(mirrorOrder)
   useEffect(() => {
     if (
       !enabled ||
+      ids === null ||
       snapshot === unavailable ||
       isWebClientLocation() ||
       isSecondaryAppWindow() ||
