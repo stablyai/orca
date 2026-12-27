@@ -8,6 +8,7 @@ import { wslHostAddRefusalMessage } from '@/runtime/hosts/wsl/wsl-host-failure-t
 import { useWslHostAddProgressText } from '@/runtime/hosts/wsl/use-wsl-host-add-progress-text'
 import { addWslHostDistro } from '@/runtime/hosts/wsl/add-wsl-host-distro'
 import { WslHostSetAsideDialog } from '../../../wsl-host-set-aside/WslHostSetAsideDialog'
+import type { WslHostAddResult } from '#shared/remote-runtime/wsl-hosts/wsl-host-types'
 import { runWithFinally } from '@/lib/run-with-finally'
 
 export function AddWslHostDialogBody({
@@ -30,6 +31,7 @@ export function AddWslHostDialogBody({
   const distros = list.distros
   const [chosenDistro, setChosenDistro] = useState(initialDistro ?? '')
   const [error, setError] = useState<string | null>(null)
+  const [refusal, setRefusal] = useState<Extract<WslHostAddResult, { ok: false }> | null>(null)
   const [addingDistro, setAddingDistro] = useState<string | null>(null)
   const [leftoverDistro, setLeftoverDistro] = useState<string | null>(null)
   const [confirmingSetAside, setConfirmingSetAside] = useState(false)
@@ -52,6 +54,7 @@ export function AddWslHostDialogBody({
       return
     }
     setError(null)
+    setRefusal(null)
     setLeftoverDistro(null)
     setAddingDistro(selected.name)
     onAddingChange(true)
@@ -64,6 +67,7 @@ export function AddWslHostDialogBody({
           })
           if (!result.ok) {
             setError(wslHostAddRefusalMessage(result))
+            setRefusal(result)
             setLeftoverDistro(result.leftoverServerFiles ? selected.name : null)
             if (result.kind === 'distro-stopped') {
               // It stopped after the list was read; the fresh state turns the button into Start and add.
@@ -88,12 +92,14 @@ export function AddWslHostDialogBody({
         refreshing={list.refreshing}
         selectedDistro={selectedDistro}
         error={error ?? list.error}
+        refusal={error ? refusal : null}
         adding={adding}
         addingDetail={wait}
         serverFilesMissing={serverFilesMissing}
         onSelectDistro={(name) => {
           setChosenDistro(name)
           setError(null)
+          setRefusal(null)
         }}
         onRefresh={list.refresh}
         onSubmit={() => void add()}

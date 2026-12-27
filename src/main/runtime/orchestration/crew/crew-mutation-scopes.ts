@@ -84,7 +84,7 @@ const TRAFFIC_MUTATIONS = [
 type TopologyMutation =
   | 'createRemoteDispatchAttachment'
   | 'prepareRemoteAttachmentAuthority'
-  | 'retainWorkerLaunchObservation'
+  | 'mergeWorkerStartOptions'
   | 'createRun'
   | 'settleDeadWorkerTerminalReleases'
   | 'resetAll'
