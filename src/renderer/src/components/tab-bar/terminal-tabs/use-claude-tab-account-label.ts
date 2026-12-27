@@ -2,7 +2,7 @@ import { useCallback, useRef, useState } from 'react'
 import { isTerminalLeafId, makePaneKey } from '#shared/workspace-layout/stable-pane-id'
 import type { TerminalTab } from '#shared/workspace-layout/terminal-tab-types'
 import type { ClaudeManagedAccountSummary } from '#shared/agent-accounts/managed-account-types'
-import { claudeTabAccountLabel } from '@/lib/claude-tab-account-label'
+import { claudeTabAccountLabel, pinnedClaudeTabAccountId } from '@/lib/claude-tab-account-label'
 import { claudeAccountsTargetForRepo, findLaunchRepo } from '@/lib/claude-launch-account'
 import { fetchProviderAccountsSnapshot } from '@/runtime/provider-accounts/observations/runtime-provider-accounts-client'
 import {
@@ -37,12 +37,14 @@ export function useClaudeTabAccountLabel(tab: Pick<TerminalTab, 'id' | 'worktree
     repo ? claudeAccountPinningUnsupportedReasonInState(s, repo) !== null : false
   )
 
+  const pinned =
+    pinnedClaudeTabAccountId({ statusAccountId, launchConfig }, { pinningUnsupported }) !== null
   const [accounts, setAccounts] = useState<ClaudeManagedAccountSummary[]>([])
   const fetchedRef = useRef(false)
 
   const onTooltipOpenChange = useCallback(
     (open: boolean) => {
-      if (!open || fetchedRef.current) {
+      if (!open || !pinned || fetchedRef.current) {
         return
       }
       fetchedRef.current = true
@@ -52,7 +54,7 @@ export function useClaudeTabAccountLabel(tab: Pick<TerminalTab, 'id' | 'worktree
           fetchedRef.current = false
         })
     },
-    [repo]
+    [pinned, repo]
   )
 
   return {

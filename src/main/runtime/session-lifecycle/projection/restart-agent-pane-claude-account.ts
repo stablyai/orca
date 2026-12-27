@@ -22,7 +22,11 @@ export function resumeRequest<S extends { agent: string }, P>(
   return {
     ...session,
     providerSession,
-    launchConfig: launchConfig ?? undefined,
+    // Why over the record's own account: a restart stays on the account the pane runs on.
+    launchConfig:
+      launchConfig && claudeAccountId
+        ? { ...launchConfig, claudeAccountId }
+        : (launchConfig ?? undefined),
     ...(claudeAccountId ? { claudeAccountId } : {})
   }
 }
