@@ -123,6 +123,22 @@ export async function readComparedBlobAtOidPath(
   throw new UnreadableGitBlobError(filePath, oid)
 }
 
+export async function hasUnbornHead(
+  worktreePath: string,
+  options: GitRuntimeOptions
+): Promise<boolean> {
+  try {
+    await gitExecFileAsyncBuffer(
+      ['rev-parse', '--verify', '--quiet', 'HEAD'],
+      gitReadOptionsForWorktree(worktreePath, options)
+    )
+    return false
+  } catch (error) {
+    options.signal?.throwIfAborted()
+    return isShowRefNoMatchError(error)
+  }
+}
+
 /** The index can also list unmerged stages or files below a directory. */
 export async function readDiffEntry(
   worktreePath: string,
@@ -142,18 +158,8 @@ export async function readDiffEntry(
   )
   if (!stdout && purpose === 'preview') {
     options.signal?.throwIfAborted()
-    if (oid === 'HEAD') {
-      try {
-        await gitExecFileAsyncBuffer(
-          ['rev-parse', '--verify', '--quiet', 'HEAD'],
-          gitReadOptionsForWorktree(worktreePath, options)
-        )
-      } catch (error) {
-        options.signal?.throwIfAborted()
-        if (isShowRefNoMatchError(error)) {
-          return undefined
-        }
-      }
+    if (oid === 'HEAD' && (await hasUnbornHead(worktreePath, options))) {
+      return undefined
     }
     throw new UnreadableGitBlobError(filePath, oid ?? 'index')
   }

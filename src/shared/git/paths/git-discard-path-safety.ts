@@ -77,7 +77,7 @@ export async function validateWorktreeLeafPath(
 
   try {
     const targetStats = await lstat(resolvedTarget)
-    // The leaf can be a link itself, but its parents must stay inside the worktree.
+    // Remove symlink leaves themselves; symlink parents must not redirect recursive deletion outside the worktree.
     const pathToValidate = targetStats.isSymbolicLink()
       ? path.dirname(resolvedTarget)
       : resolvedTarget

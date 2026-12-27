@@ -9,6 +9,7 @@ import { buildBlobDiffResult, buildReadableBlobDiffResult } from '../diffs/diff-
 import {
   blobConversion,
   type GitBlobReadResult,
+  hasUnbornHead,
   readComparedBlobAtOidPath,
   readDiffEntry,
   readGitBlobAtIndexPath,
@@ -63,10 +64,12 @@ export async function buildSubmodulePointerDiff(
   const pointer = unmerged ? head : index
   const right = staged
     ? await readSide('index')
-    : await readSubmoduleWorkingSide(worktreePath, submodulePath, options, {
-        oid: pointer?.type === 'commit' ? pointer.oid : '',
-        unmerged
-      })
+    : await readSubmoduleWorkingSide(
+        worktreePath,
+        submodulePath,
+        options,
+        pointer?.type === 'commit' ? pointer.oid : ''
+      )
   return buildReadableBlobDiffResult(
     left,
     right,
@@ -149,22 +152,32 @@ async function readSubmoduleWorkingSide(
   submoduleWorktreePath: string,
   innerPath: string,
   options: GitDiffReadOptions,
-  root?: { oid: string; unmerged: boolean }
+  rootOid?: string
 ): Promise<GitBlobReadResult> {
+  const isRoot = rootOid !== undefined
   const working = await readWorktreeFile(submoduleWorktreePath, innerPath, {
     ...options,
-    validateWorktreePath: !!root
+    validateWorktreePath: isRoot
   })
   if (!working.isDirectory) {
     return working
   }
   const indexOid =
-    root?.oid ?? (await readGitlinkOidFromIndexStrict(submoduleWorktreePath, innerPath, options))
-  if (!indexOid && !root?.unmerged) {
+    rootOid ?? (await readGitlinkOidFromIndexStrict(submoduleWorktreePath, innerPath, options))
+  if (!indexOid && !isRoot) {
     return working
   }
   const nestedPath = resolveSubmoduleWorktreePath(submoduleWorktreePath, innerPath)
-  const workingOid = await readWorkingSubmoduleHeadAtRoot(nestedPath, options)
+  let workingOid: string
+  try {
+    workingOid = await readWorkingSubmoduleHeadAtRoot(nestedPath, options)
+  } catch (error) {
+    // A checkout without a commit yet has no pointer to show.
+    if (isRoot && (await hasUnbornHead(nestedPath, options))) {
+      return working
+    }
+    throw error
+  }
   if (!workingOid && !indexOid) {
     return working
   }
