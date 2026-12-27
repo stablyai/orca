@@ -67,6 +67,9 @@ export function useNativeChatQuietTurnLeave({
       watch.note(null)
     } else if (working && liveTurnKey !== undefined && !quietTurnKeys.has(liveTurnKey)) {
       watch.note({ key: liveTurnKey, line: liveLine })
+    } else if (!working && last?.line && watch.read() !== null) {
+      // It can still turn quiet once its unloaded start loads, long after its line went.
+      watch.note({ key: last.key, line: null })
     }
   }, [liveLine, liveTurnKey, quietTurnKeys, reduceMotion, setLeaving, watch, working])
   // Once the last one has faded, they all go.
