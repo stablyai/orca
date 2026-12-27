@@ -8,7 +8,7 @@ import { getEphemeralVmsSearchEntry } from '../virtual-machines/recipes/ephemera
 import {
   getFleetExperimentalSearchEntry,
   getWorkerFleetExperimentalSearchEntry
-} from '../../fleet/fleet-experimental-search'
+} from './fleet-experimental-search'
 import { isWebClientLocation } from '@/app-shell/platform/web-client-location'
 import { getShortcutPlatform } from '@/lib/keyboard/shortcut-platform'
 

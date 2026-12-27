@@ -1,7 +1,7 @@
 import { acceptedAgentStatuses } from '@/store/slices/agent-status/status-ownership/accepted-agent-statuses'
 import { defineFixture } from '../../../../component-fixtures/component-fixture'
 import WorktreeCardAgents from './WorktreeCardAgents'
-import { WorkerHostChip } from '@/components/host-run-location/WorkerHostChip'
+import { WorkerHostChip } from '@/components/sidebar/workspace-card/activity/WorkerHostChip'
 import type { Tab } from '../../../../../../shared/workspace-layout/tab-groups/tab-types'
 import type { AgentStatusEntry } from '../../../../../../shared/agent-status/contracts/agent-status-types'
 import { chatPaneKey } from '../../../../../../shared/agent-session/view/structured-agent-session-projection'

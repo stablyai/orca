@@ -13,7 +13,7 @@ import {
   countAgentsStartedTodayOnHost,
   selectActiveUsageHostId,
   usageHostTarget
-} from './host-usage-active-host'
+} from '@/runtime/hosts/selection/host-usage-active-host'
 import {
   formatHostRamShort,
   hostCpuLoadPercent

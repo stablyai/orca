@@ -24,7 +24,7 @@ import { applySpaceReclaimOnHost } from './space-reclaim-client'
 import { SpaceReclaimConfirm } from './space-reclaim-confirm'
 import { SpaceReclaimDiskLine, SpaceReclaimHostHeader } from './space-reclaim-host-header'
 import { SpaceReclaimList } from './space-reclaim-list'
-import { useSpaceReclaimOpen } from './space-reclaim-open-store'
+import { useSpaceReclaimOpen } from '@/lib/workspace-disk-space/space-reclaim-open-store'
 import { useSpaceReclaimHosts } from './use-space-reclaim-hosts'
 import { useSpaceReclaimScan } from './use-space-reclaim-scan'
 

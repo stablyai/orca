@@ -3,7 +3,7 @@ import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip
 import { useTranslate } from '@/i18n/use-translate'
 import { formatMib } from '#shared/orchestration/hosts/host-resources-contract'
 import { STATUS_BAR_CONTEXT_MENU_EXEMPT_PROPS } from '../../composition/status-bar-context-menu-policy'
-import { openSpaceReclaim } from './space-reclaim-open-store'
+import { openSpaceReclaim } from '@/lib/workspace-disk-space/space-reclaim-open-store'
 import { useLowDiskHosts } from './use-low-disk-hosts'
 import { useSpaceReclaimHosts } from './use-space-reclaim-hosts'
 

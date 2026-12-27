@@ -1,7 +1,7 @@
 import type { GlobalSettings } from '#shared/settings/global-settings-types'
 import { useTranslate } from '@/i18n/use-translate'
-import { Label } from '../ui/label'
-import { SearchableSetting } from '../settings/section-layout/SearchableSetting'
+import { Label } from '../../ui/label'
+import { SearchableSetting } from '../section-layout/SearchableSetting'
 import { Switch } from '@/components/ui/switch'
 import {
   getFleetExperimentalSearchEntry,

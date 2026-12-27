@@ -5,8 +5,8 @@ import { useTranslate } from '@/i18n/use-translate'
 import { selectExecutionHostDisplayLabel } from '@/runtime/hosts/display/execution-host-display-label'
 import type { DashboardAgentRow } from '@/lib/agent-status/presentation/dashboard-agent-row'
 import { useWorktreeAgentRows } from '@/components/sidebar/workspace-card/activity/useWorktreeAgentRows'
-import { HostRunLocationChip } from './HostRunLocationChip'
-import { selectTabExecutionHostId } from './use-host-run-location'
+import { HostRunLocationChip } from '../../../host-run-location/HostRunLocationChip'
+import { selectTabExecutionHostId } from '../../../host-run-location/use-host-run-location'
 import type { ExecutionHostId } from '#shared/execution-host/execution-host'
 
 type WorkerRow = Pick<DashboardAgentRow, 'entry' | 'rowSource' | 'tab'>

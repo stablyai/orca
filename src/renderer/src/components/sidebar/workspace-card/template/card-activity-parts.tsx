@@ -15,7 +15,7 @@ import {
 } from '../metadata/worktree-card-meta-items'
 import { WorktreeCardStatusLane } from '../surface/worktree-card-status-lane'
 import { WorktreeLineageToggle } from '../identity/WorktreeLineageToggle'
-import { WorkerHostChip } from '@/components/host-run-location/WorkerHostChip'
+import { WorkerHostChip } from '@/components/sidebar/workspace-card/activity/WorkerHostChip'
 import { cardElement } from './card-template-compiler'
 
 const LinearAgentSkillSetupPrompt = lazy(() =>

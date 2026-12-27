@@ -3,7 +3,7 @@ import {
   BOOTSTRAP_PAIRING_DEFAULT_TTL_MS,
   BOOTSTRAP_PAIRING_VERSION,
   encodeBootstrapPairingLink
-} from '../../remote-runtime/pairing/bootstrap-pairing-link'
+} from './bootstrap-pairing-link'
 
 function base64Url(bytes: Uint8Array): string {
   let binary = ''

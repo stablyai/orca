@@ -8,7 +8,7 @@ import {
 } from '#shared/execution-host/execution-host'
 import type { FleetHost } from '#shared/orchestration/fleet-dashboard/fleet-dashboard-contract'
 import { isLowDisk } from '#shared/workspace-disk-space/space-reclaim-classify'
-import { openSpaceReclaim } from '../status-bar/workspace-storage/reclaim/space-reclaim-open-store'
+import { openSpaceReclaim } from '@/lib/workspace-disk-space/space-reclaim-open-store'
 
 /** "Low disk" on a host row; opens Space on it when this window can reach that host. */
 export function FleetLowDiskBadge({

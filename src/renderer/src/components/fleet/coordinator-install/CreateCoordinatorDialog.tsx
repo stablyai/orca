@@ -18,7 +18,7 @@ import {
   renderCoordinatorUpgradeCommand,
   type CoordinatorInstallForm
 } from '#shared/orchestration/coordinator-install/coordinator-install-command'
-import { mintCoordinatorBootstrapLink } from '#shared/orchestration/coordinator-install/coordinator-bootstrap-mint'
+import { mintCoordinatorBootstrapLink } from '#shared/remote-runtime/pairing/coordinator-bootstrap-mint'
 import { CreateCoordinatorFields, type CoordinatorFormText } from './CreateCoordinatorFields'
 import { saveK8sCoordinatorRecord } from './k8s-coordinator-records'
 import {

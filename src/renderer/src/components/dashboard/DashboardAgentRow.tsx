@@ -34,7 +34,7 @@ import {
   agentMainAgentVerdict,
   agentVerdictDisplayMark
 } from '../../../../shared/agent-status/lifecycle/agent-main-agent-verdict'
-import { useWorkerRowRunsOn } from '@/components/host-run-location/WorkerHostChip'
+import { useWorkerRowRunsOn } from '@/components/sidebar/workspace-card/activity/WorkerHostChip'
 import { agentToolDisplayName } from '../../../../shared/agent-status/presentation/agent-tool-preview'
 import type { DashboardAgentRow as DashboardAgentRowData } from '@/lib/agent-status/presentation/dashboard-agent-row'
 import { getAgentRowPrimaryText } from '../../../../shared/agent-status/presentation/agent-row-primary-text'

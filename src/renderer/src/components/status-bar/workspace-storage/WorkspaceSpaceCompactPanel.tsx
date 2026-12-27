@@ -11,8 +11,8 @@ import {
 } from './workspace-space-format'
 import { formatBytes } from '../../../../../shared/text/format-bytes'
 import { useIntlLocale, useTranslate } from '@/i18n/use-translate'
-import { selectActiveUsageHostId } from '../host-usage/host-usage-active-host'
-import { openSpaceReclaim } from './reclaim/space-reclaim-open-store'
+import { selectActiveUsageHostId } from '@/runtime/hosts/selection/host-usage-active-host'
+import { openSpaceReclaim } from '@/lib/workspace-disk-space/space-reclaim-open-store'
 import { LOCAL_EXECUTION_HOST_ID } from '#shared/execution-host/execution-host'
 import { appStoreActions } from '@/store/actions'
 

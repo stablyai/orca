@@ -7,7 +7,7 @@ import type {
   SpaceReclaimApplyResult,
   SpaceReclaimScanResult
 } from '#shared/workspace-disk-space/space-reclaim-types'
-import { usageHostTarget } from '../../host-usage/host-usage-active-host'
+import { usageHostTarget } from '@/runtime/hosts/selection/host-usage-active-host'
 import { translate } from '@/i18n/i18n'
 
 // A first scan sizes every idle checkout with du; a large disk can take minutes.

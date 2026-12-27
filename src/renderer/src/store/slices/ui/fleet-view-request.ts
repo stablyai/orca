@@ -1,4 +1,4 @@
-import type { RuntimeClientTarget } from '../../remote-runtime/host-catalog/runtime-client-target'
+import type { RuntimeClientTarget } from '#shared/remote-runtime/host-catalog/runtime-client-target'
 
 /** What the Fleet page opens with: whose fleet, and a dialog a menu asked for. */
 export type FleetViewIntent = 'joinLink' | 'joinablePool'

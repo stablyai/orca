@@ -59,7 +59,7 @@ export function shouldShowAgentDashboardButton(
   return settings?.experimentalAgentDashboardPopout === true
 }
 
-const FleetSidebarEntry = lazyWithRetry(() => import('../../fleet/FleetSidebarEntry'))
+const FleetSidebarEntry = lazyWithRetry(() => import('./FleetSidebarEntry'))
 const AgentDashboardSidebarEntry = lazyWithRetry(
   () => import('../../dashboard/sidebar/AgentDashboardSidebarEntry')
 )

@@ -2,10 +2,7 @@ import type {
   AgentSubjectRead,
   AgentSubjectReadIntent
 } from '@/attention/agent-subject-read-actions'
-import type {
-  FleetViewIntent,
-  FleetViewRequest
-} from '#shared/orchestration/fleet-dashboard/fleet-view-request'
+import type { FleetViewIntent, FleetViewRequest } from './fleet-view-request'
 import type { RuntimeClientTarget } from '#shared/remote-runtime/host-catalog/runtime-client-target'
 import type { GitHubWorkItem } from '../../../../../shared/github/work-items/work-item-types'
 import type { GitLabWorkItem } from '../../../../../shared/gitlab/gitlab-types'
