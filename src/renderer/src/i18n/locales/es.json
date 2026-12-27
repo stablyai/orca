@@ -9913,20 +9913,20 @@
           "setupCommandFailed": "El comando de configuración salió con el código {{value0}}. Este error desaparecerá después de un reintento exitoso."
         },
         "AgentsPane": {
-          "d83834f5e6": "Detectando agents instalados…",
+          "d83834f5e6": "Detectando agentes instalados…",
           "024bd95089": "agents",
-          "e8da2af684": "Disponible para instalar",
+          "e8da2af684": "Disponibles para instalar",
           "ed3e110e61": "detectado",
-          "02e0143be5": "Instalado",
+          "02e0143be5": "Instalados",
           "f9f127d664": "Personaliza el ejecutable, los argumentos de inicio y el entorno.",
           "f95b5c79b8": "Instalar",
           "fe4d630c94": "Documentación",
           "5200dac9da": "Reiniciar",
           "2e45ca29b6": "Comando",
-          "1c9a9679ec": "{{value0}} disponibilidad",
+          "1c9a9679ec": "Disponibilidad de {{value0}}",
           "0d9e293a02": "Actualizar",
           "c9b33eb5c0": "Actualizando…",
-          "13647f9f80": "Vuelve a leer PATH de tu shell y vuelve a detectar los Agents instalados",
+          "13647f9f80": "Volver a leer el PATH de tu shell y detectar de nuevo los agentes instalados",
           "cfb3f35775": "Argumentos",
           "6f99bf5dd0": "Sin argumentos predeterminados",
           "8fbe1f37c1": "Entorno",
@@ -9935,12 +9935,12 @@
           "codexSessionSource": "Importar conversaciones de Codex desde",
           "codexSessionSourceInfo": "Sobre la importación de conversaciones de Codex",
           "codexSessionSourceTooltip": "Mientras el historial se comparte entre cuentas, Orca copia las conversaciones de este directorio Codex a ~/.codex para que /resume las muestre. Los turnos añadidos en esta carpeta después de copiar una conversación no llegan a la copia.",
-          "03e1a5081a": "on {{value0}}",
+          "03e1a5081a": "en {{value0}}",
           "25a41a9aad": "Volver a detectar los agentes instalados en este servidor",
-          "remoteDetectionFailed": "No se pudieron detectar los agentes instalados. Verifique la conexión del host e inténtelo nuevamente.",
-          "retryDetection": "Retry",
+          "remoteDetectionFailed": "No se pudieron detectar los agentes instalados. Comprueba la conexión con el host e inténtalo de nuevo.",
+          "retryDetection": "Reintentar",
           "noAgentsDetected": "No se detectaron agentes. Si hay uno instalado, es posible que la sonda haya agotado su tiempo de espera.",
-          "9f30095d49": "Permisos de Agents"
+          "9f30095d49": "Permisos de agentes"
         },
         "AppIconSelector": {
           "d5a112dc9b": "Icono siguiente",
@@ -10095,7 +10095,7 @@
           "4451b3c0a6": "Instalar skill Browser Use"
         },
         "BrowserUseSkillStep": {
-          "0871b6998d": "Permite a los agents navegar y verificar páginas en el navegador de Orca.",
+          "0871b6998d": "Permite a los agentes navegar y verificar páginas en el navegador de Orca.",
           "459e24eebc": "Skill Browser Use"
         },
         "CliSection": {
