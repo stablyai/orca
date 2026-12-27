@@ -472,8 +472,8 @@ describe('main restarting a Codex pane after a manual account switch', () => {
   })
 
   it.each(['linux', 'darwin'])('falls back only before the stop on %s', async (platform) => {
-    Object.defineProperty(process, 'platform', { configurable: true, value: platform })
     const env = await switchingPane(true)
+    Object.defineProperty(process, 'platform', { configurable: true, value: platform })
     const controller = env.runtime.parts.ptyHost.ptyController!
     controller.stopAndWait = async () => false
     expect(await env.applyRestart()).toMatchObject({ ok: false })
