@@ -23,7 +23,7 @@ import {
 /** What the user confirmed. */
 export type ConfirmedDistroWorktrees = Pick<
   DistroWorktreeMove,
-  'profileId' | 'projectId' | 'distro' | 'worktrees' | 'stayed'
+  'profileId' | 'projectId' | 'distro' | 'worktrees' | 'stayed' | 'driveLinks'
 >
 
 type MoveDeps = { userDataPath: string; git: WindowsGitRunner; onProgress?: () => void }

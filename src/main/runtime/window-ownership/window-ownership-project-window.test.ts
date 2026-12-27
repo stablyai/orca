@@ -176,7 +176,7 @@ describe('WindowOwnershipService project-window invariants', () => {
     runtime.windowOwnership.setPorts({ windows: makeHarness([]).windows })
     const upstream: RemoteLayoutUpstreamCallbacks[] = []
     const status = verifiedServerStatus('box')
-    runtime.remoteServerLayouts.attachTransport({
+    runtime.parts.layout.remoteServerLayouts.attachTransport({
       getInitialStatuses: () => [status],
       getStatus: () => status,
       onStatusChanged: () => () => {},

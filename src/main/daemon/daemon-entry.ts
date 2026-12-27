@@ -304,7 +304,8 @@ async function main(): Promise<void> {
       bootId,
       launchNonce,
       socketPath,
-      tokenPath
+      tokenPath,
+      ...(appVersion ? { appVersion } : {})
     })
     process.once('exit', (code) => {
       if (code === 0) {
@@ -320,6 +321,7 @@ async function main(): Promise<void> {
     void warmDetachedRustPtyHost()
   }
   warmWindowsConptyOnce()
+  bunRun?.addSignIn()
   startIdleMallocTrim()
   // Log native-addon availability without stderr and pay dlopen cost before the first teardown.
   if (process.platform === 'win32') {

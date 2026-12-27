@@ -2,8 +2,8 @@ import { chmodSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:f
 import { tmpdir } from 'node:os'
 import { delimiter, join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import type { SshTarget } from '../../shared/remote-runtime/ssh/ssh-types'
-import { quotePosixShell } from '../../shared/shell/launch/shell-argument-quoting'
+import type { SshTarget } from '#shared/remote-runtime/ssh/ssh-types'
+import { quotePosixShell } from '#shared/shell/launch/shell-argument-quoting'
 import { resolveRemoteSshEditorLaunchSpec } from './remote-ssh-editor-launch'
 
 const CODE = '/opt/editor/bin/code'

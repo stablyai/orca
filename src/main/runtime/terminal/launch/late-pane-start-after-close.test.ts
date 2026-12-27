@@ -119,7 +119,7 @@ describe('late pane start racing rapid split/equalize/close', () => {
     })
 
     await expect(
-      runtime.applyLayoutCommand({
+      runtime.parts.layout.applyLayoutCommand({
         type: 'splitPane',
         workspace: WORKTREE_ID,
         tabId: TAB_ID,
@@ -198,7 +198,7 @@ describe('late pane start racing rapid split/equalize/close', () => {
       })
     })
 
-    await runtime.applyLayoutCommand({
+    await runtime.parts.layout.applyLayoutCommand({
       type: 'splitPane',
       workspace: WORKTREE_ID,
       tabId: TAB_ID,

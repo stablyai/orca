@@ -8,6 +8,7 @@ import { join } from 'node:path'
 import { runProcess } from '@orca/process-host'
 import { isRecord } from '#shared/validation/record'
 import { getSystem32ExePath } from '../../windows/windows-command-paths'
+import { assignHostProcessToKillOnCloseJob } from '../../windows/windows-pty-job'
 
 const PREFIX = 'bun-daemon-run-'
 const SUFFIX = '.json'
@@ -20,6 +21,8 @@ export type BunDaemonRun = {
   bootId: string
   socketPath: string
   tokenPath: string
+  /** The app version that started it, which may since have been updated. */
+  appVersion?: string
   /** Windows ends processes at sign-out without telling them, and Fast Startup keeps the boot id. */
   windowsLogonId?: string
 }
@@ -70,6 +73,7 @@ async function readRun(path: string): Promise<BunDaemonRun | null> {
           bootId: run.bootId,
           socketPath: run.socketPath,
           tokenPath: run.tokenPath,
+          ...(typeof run.appVersion === 'string' ? { appVersion: run.appVersion } : {}),
           ...(typeof run.linuxStartTicks === 'string'
             ? { linuxStartTicks: run.linuxStartTicks }
             : {}),
@@ -93,8 +97,10 @@ export async function readWindowsLogonId(): Promise<string | null> {
 }
 
 export type BunDaemonRunRecord = {
-  /** Resolves once a crash would be noticed; on Windows the sign-in follows a moment later. */
+  /** Resolves once a crash would be noticed. */
   saved: Promise<void>
+  /** Windows only, once the daemon is ready. */
+  addSignIn: () => void
   /** Synchronous, because a stop can leave the daemon no time for more. */
   end: () => void
 }
@@ -132,13 +138,18 @@ export function startBunDaemonRun(
     }
   }
   const saved = save()
-  if (process.platform === 'win32') {
-    void Promise.all([readWindowsLogonId(), saved]).then(([windowsLogonId]) =>
-      windowsLogonId ? save({ windowsLogonId }) : undefined
-    )
-  }
   return {
     saved,
+    addSignIn: () => {
+      if (process.platform !== 'win32') {
+        return
+      }
+      // Bun's first child puts this process in a kill-on-close job that can't be released. Unless ours exists first, the terminal host joins both and an update ends every terminal.
+      assignHostProcessToKillOnCloseJob()
+      void Promise.all([readWindowsLogonId(), saved]).then(([windowsLogonId]) =>
+        windowsLogonId ? save({ windowsLogonId }) : undefined
+      )
+    },
     end: () => {
       ended = true
       remove()

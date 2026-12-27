@@ -328,10 +328,10 @@ describe('Bun AOT bundled resolution and failure circuit breaker', () => {
       join(userDataPath, 'bun-aot-staged-helpers-policy-stable.json'),
       JSON.stringify({ revision: 1, helpers: { [helper]: { rolloutPercent: 0 } } })
     )
-    const startApp = () =>
+    const startApp = (appVersion = '1.4.325') =>
       prepareStagedBunAotHelpers({
         userDataPath,
-        appVersion: '1.4.325',
+        appVersion,
         resourcesPath: undefined,
         isPackaged: true,
         enrollment: 'opt_in',
@@ -342,7 +342,11 @@ describe('Bun AOT bundled resolution and failure circuit breaker', () => {
       await (await watchBunDaemonCrashes(runtimeDir, false)).beforeSpawn(null)
       return daemonJitSelection()
     }
-    const startDaemon = async (launchNonce: string, bootId: string | null) => {
+    const startDaemon = async (
+      launchNonce: string,
+      bootId: string | null,
+      appVersion = '1.4.325'
+    ) => {
       const [socketPath, tokenPath] = [`/s-${launchNonce}`, `/t-${launchNonce}`]
       const child = spawn(
         process.execPath,
@@ -356,7 +360,8 @@ describe('Bun AOT bundled resolution and failure circuit breaker', () => {
         startedAtMs: 1,
         bootId,
         socketPath,
-        tokenPath
+        tokenPath,
+        appVersion
       })
       await run?.saved
       if (process.platform === 'win32') {
@@ -386,10 +391,17 @@ describe('Bun AOT bundled resolution and failure circuit breaker', () => {
 
     const crashed = await startDaemon('crashed', bootId)
     await crashed.kill()
-    // The app that finds it is not the one that started it.
+    // Found only after an update, whose version may hold the fix.
+    await startApp('1.4.326')
+    expect(await launchAfter()).toBe('on')
     await startApp()
+    expect(daemonJitSelection()).toBe('failed')
+
+    await startApp('1.4.326')
+    const crashedAgain = await startDaemon('crashed-again', bootId, '1.4.326')
+    await crashedAgain.kill()
     expect(await launchAfter()).toBe('failed')
-    await startApp()
+    await startApp('1.4.326')
     expect(daemonJitSelection()).toBe('failed')
   })
 })

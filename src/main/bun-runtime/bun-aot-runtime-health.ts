@@ -317,8 +317,11 @@ export function recordBunAotFallback(
   trackDiagnosticFailure('electron_node', childRole, reason, enrollment, details)
 }
 
-/** Stops this app version from using Bun for its terminal daemon; resolves whether that is on disk. */
-export type BunDaemonFailureHandler = (reason: 'crashed' | 'hung') => Promise<boolean>
+/** Stops the app version that started the terminal daemon from using Bun for it. */
+export type BunDaemonFailureHandler = (
+  reason: 'crashed' | 'hung',
+  launchedBy: string | undefined
+) => Promise<{ saved: boolean; isThisVersion: boolean }>
 
 let bunDaemonFailureHandler: BunDaemonFailureHandler | null = null
 

@@ -104,12 +104,14 @@ export async function proveOneCrash(crash: 'SIGKILL' | 'SIGSEGV'): Promise<void>
   const end = async (signal: 'SIGTERM' | typeof crash): Promise<void> => {
     const { session } = await launch()
     await proveIdentity(session, 'bun-jit')
-    process.kill(session.pid, signal)
+    // A released session no longer knows it.
+    const { pid } = session
+    process.kill(pid, signal)
     session.release()
-    for (let i = 0; i < 100 && isAlive(session.pid); i++) {
+    for (let i = 0; i < 100 && isAlive(pid); i++) {
       await delay(100)
     }
-    check(!isAlive(session.pid), `the daemon ends on ${signal}`)
+    check(!isAlive(pid), `the daemon ends on ${signal}`)
     await startApp(JIT_VERSION)
   }
   await startApp(JIT_VERSION)
