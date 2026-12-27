@@ -162,12 +162,8 @@ export function useStatusBarController(floatingTerminalOpen: boolean) {
     availableUsageProviders.filter((p) => statusBarItems.includes(p.provider))
   )
   const hasVisibleUsageMeters = rosterProviders.length > 0
-  // A WSL distro answers provider by provider; any other machine stops waiting at its first reading.
   // Why not a closed local bar: starting up on this computer shows no loading state.
-  const awaitsReadings =
-    remoteOwner?.wslDistro !== undefined ||
-    ((remoteOwned || usageMachine.pickedHostId !== null || usageMenuOpen) &&
-      rosterProviders.every((p) => p.updatedAt === 0))
+  const awaitsReadings = remoteOwned || usageMachine.pickedHostId !== null || usageMenuOpen
   // Shown meters whose machine has not answered; hidden ones never count as loading.
   const pendingUsageProviders = awaitsReadings
     ? (ownerUsage.pendingProviders ?? []).filter((provider) => statusBarItems.includes(provider))
