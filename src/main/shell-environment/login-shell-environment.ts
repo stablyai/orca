@@ -141,6 +141,13 @@ function parsePowerShellEnvironment(output: Buffer): NodeJS.ProcessEnv | null {
   }
 }
 
+/** A logout script can hang after the capture; ends only the shell, never what its rc started. */
+function endLingeringShell(child: ReturnType<typeof spawnShellProbe>, afterMs: number): void {
+  const timer = setTimeout(() => child.kill('SIGKILL'), afterMs)
+  timer.unref()
+  child.once('exit', () => clearTimeout(timer))
+}
+
 function spawnShellAndReadEnvironment(
   shell: string,
   env: NodeJS.ProcessEnv,
@@ -152,7 +159,8 @@ function spawnShellAndReadEnvironment(
     return Promise.resolve(null)
   }
   return new Promise((resolve, reject) => {
-    const chunks: Buffer[] = []
+    let output = Buffer.alloc(0)
+    let settled = false
     const hadProbeMarker = env[PROBE_MARKER_ENV_VAR] !== undefined
     const childEnv = hadProbeMarker ? env : { ...env, [PROBE_MARKER_ENV_VAR]: '1' }
     const child = spawnShellProbe(shell, args, childEnv, shellProbeDetached())
@@ -161,6 +169,12 @@ function spawnShellAndReadEnvironment(
       clearTimeout(timer)
       lifetime.release()
       resolve(value)
+    }
+    const finishCaptured = (parsed: NodeJS.ProcessEnv | null): void => {
+      if (parsed && !hadProbeMarker) {
+        delete parsed[PROBE_MARKER_ENV_VAR]
+      }
+      finish(parsed)
     }
     const timer = setTimeout(() => {
       if (windowsDiscovery && !child.pid) {
@@ -172,7 +186,20 @@ function spawnShellAndReadEnvironment(
       finish(null)
     }, timeoutMs)
     child.stdout?.on('error', () => finish(null))
-    child.stdout?.on('data', (chunk: Buffer) => chunks.push(chunk))
+    child.stdout?.on('data', (chunk: Buffer) => {
+      // Still read once settled: a closed pipe would end programs the rc left running.
+      if (settled) {
+        return
+      }
+      output = Buffer.concat([output, chunk])
+      const parsed = process.platform === 'win32' ? null : parsePosixEnvironment(output)
+      if (parsed) {
+        settled = true
+        // Those programs hold the pipe open, so 'close' may never come.
+        finishCaptured(parsed)
+        endLingeringShell(child, timeoutMs)
+      }
+    })
     child.on('error', (error) => {
       if (windowsDiscovery?.abandoned(error)) {
         reject(error)
@@ -180,15 +207,13 @@ function spawnShellAndReadEnvironment(
       finish(null)
     })
     child.on('close', () => {
-      const output = Buffer.concat(chunks)
-      const parsed =
-        process.platform === 'win32'
-          ? parsePowerShellEnvironment(output)
-          : parsePosixEnvironment(output)
-      if (parsed && !hadProbeMarker) {
-        delete parsed[PROBE_MARKER_ENV_VAR]
+      if (!settled) {
+        finishCaptured(
+          process.platform === 'win32'
+            ? parsePowerShellEnvironment(output)
+            : parsePosixEnvironment(output)
+        )
       }
-      finish(parsed)
     })
   })
 }
