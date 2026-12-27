@@ -93,6 +93,5 @@ export type CommitNoticesProps = Pick<
   | 'onFixPushFailureWithAI'
 > & {
   commitFailureSummary: string | null
-  commitFailureKindLabel: string | null
   hasCommitFailureDetails: boolean
 }
