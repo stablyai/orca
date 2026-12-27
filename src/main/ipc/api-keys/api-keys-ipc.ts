@@ -3,7 +3,7 @@ import { registerLazyIpcHandleGroup } from '../lazy-ipc-handle-group'
 
 export const API_KEYS_IPC_CHANNELS = [
   'apiKeys:getStatus',
-  'apiKeys:list',
+  'apiKeys:listForSettings',
   'apiKeys:add',
   'apiKeys:update',
   'apiKeys:delete',
