@@ -2,12 +2,12 @@
 name: scratch mac gather functions
 on:
   push:
-    branches: [nwparker/scratch-mac-gather-proof]
+    branches: [nwparker/scratch-mac-gather-proof2]
 permissions:
   contents: read
 jobs:
   functions:
-    strategy: { fail-fast: false, matrix: { runner: [macos-15, macos-15-intel] } }
+    strategy: { fail-fast: false, matrix: { runner: [macos-15] } }
     runs-on: ${{ matrix.runner }}
     timeout-minutes: 40
     env:
@@ -41,6 +41,6 @@ jobs:
       - name: Compare function by function
         run: |
           set -euo pipefail
-          export CARGO_PROFILE_RELEASE_STRIP=false RUSTC_BOOTSTRAP=1 RUSTFLAGS=-Zlocation-detail=none CARGO_TARGET_DIR=$RUNNER_TEMP/t
+          export CARGO_PROFILE_RELEASE_STRIP=false RUSTC_BOOTSTRAP=1 RUSTFLAGS='-Zlocation-detail=none -Cllvm-args=-enable-machine-outliner=never' CARGO_TARGET_DIR=$RUNNER_TEMP/t
           for k in base:$BASE pr:$PR; do git checkout -q "${k#*:}" -- native; (cd native/orca-terminal-host && cargo build --release --locked); otool -tV "$CARGO_TARGET_DIR/release/orca-terminal-host" > "$RUNNER_TEMP/${k%%:*}.s"; done
           python3 -I lab-src/lab/fixcheck/functions.py "$RUNNER_TEMP/base.s" "$RUNNER_TEMP/pr.s"
