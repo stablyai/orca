@@ -1,10 +1,6 @@
 import { acpListedModels, acpSelectByCategory, acpSelectChoices } from './acp-select-choices'
 import type { AcpDialect } from '../acp-dialects/acp-dialect'
-import type {
-  ModelInfo,
-  SessionConfigOption,
-  SessionModelState
-} from '../generated/acp-protocol.generated'
+import type { SessionConfigOption, SessionModelState } from '../generated/acp-protocol.generated'
 
 export function resolveAcpConfigOptionWrite(
   dialect: Pick<
@@ -37,7 +33,7 @@ export function resolveAcpConfigOptionWrite(
     const current = listed.find((model) => model.id === currentModelId)
     const advertised = current
       ? dialect.modelEfforts?.(
-          { modelId: current.id, name: current.label, _meta: current._meta } as ModelInfo,
+          { modelId: current.id, name: current.label, _meta: current._meta },
           true
         )
       : undefined

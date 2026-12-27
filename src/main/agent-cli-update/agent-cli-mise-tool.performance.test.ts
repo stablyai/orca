@@ -26,7 +26,7 @@ vi.mock('../runtime/agent-session/launch/structured-agent-launch-support', () =>
 vi.mock('../orca-profiles/profile-storage-paths', () => ({
   getProfileUserDataPath: () => join(tmpdir(), 'orca-profile')
 }))
-vi.mock('../acp/launch/acp-launch-registry', () => ({ acpLaunchSpecFor: () => null }))
+vi.mock('../agent-acp/acp-launch-registry', () => ({ acpLaunchSpecFor: () => null }))
 vi.mock('./agent-cli-system-package', () => ({ systemPackageFor: async () => null }))
 
 import { findOwnAgentCli } from './agent-cli-own-install'

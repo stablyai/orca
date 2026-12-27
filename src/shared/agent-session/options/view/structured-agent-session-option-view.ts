@@ -9,7 +9,10 @@ import {
   structuredAgentSessionDescribedModel,
   structuredAgentSessionDisplayCatalog
 } from './structured-agent-session-option-snapshot'
-import type { SessionOptionDescriptor } from '../../../native-chat/input/native-chat-session-options'
+import {
+  remembersInteractiveChatPicks,
+  type SessionOptionDescriptor
+} from '../../../native-chat/input/native-chat-session-options'
 import {
   cloneStructuredAgentSessionOptionRecord,
   createStructuredAgentSessionOptionRecord,
@@ -190,7 +193,12 @@ function modelOptionView(
   }
   if (unconfirmedSeed) {
     let initial = seed
-    if (state.record.agent === 'codex' && seed.model && held.model && held.model !== seed.model) {
+    if (
+      remembersInteractiveChatPicks(state.record.agent) &&
+      seed.model &&
+      held.model &&
+      held.model !== seed.model
+    ) {
       const { effort: _effort, ...rest } = seed
       initial = rest
     }

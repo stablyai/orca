@@ -172,7 +172,7 @@ export class ListedTabClose {
     const { worktreeId, tab, options, authorized } = ask
     const { force, reason, localPtyTeardownOwnedExternally } = options
     // Headless parents need local kill/de-persist or relay acknowledgments resurrect them; renderer-owned parents retain its pin guard/durable close.
-    if (!records.tabs.has(tab.parentTabId)) {
+    if (!records.windowTabs.has(tab.parentTabId)) {
       return {
         allowMissingPersistedTab: Boolean(authorized),
         force,

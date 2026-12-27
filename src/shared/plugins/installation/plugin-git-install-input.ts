@@ -1,4 +1,5 @@
 import { hasAsciiControlChar, isSafePluginGitUrl, parsePluginGitUrl } from './plugin-git-url'
+import { isAllowedPluginGitUrl } from './plugin-install-lockfile'
 import { getPublicForgeProviderForHost } from '../../git/remotes/public-forge-host'
 
 /** `ref` is empty when the input names no version: main resolves the newest version tag. */
@@ -73,7 +74,8 @@ export function parsePluginGitInstallInput(input: string): PluginGitInstallInput
   }
   // Why the page ref wins: a copied page link can carry an unrelated anchor such as #readme.
   const ref = parsed.ref || fragment
-  if (!isSafePluginGitUrl(parsed.url)) {
+  // Why both: a URL the lockfile refuses would fail only after the download.
+  if (!isSafePluginGitUrl(parsed.url) || !isAllowedPluginGitUrl(parsed.url)) {
     return { ok: false, reason: 'invalid-git-url' }
   }
   if (ref && !isSafePluginGitRef(ref)) {
@@ -106,7 +108,8 @@ function parseUrlInput(
     return ssh ? { url: ssh.gitUrl, ref: '' } : { reason: 'invalid-git-url' }
   }
   const withoutQuery = value.split('?')[0] ?? value
-  if (!isSafePluginGitUrl(withoutQuery)) {
+  // Why decode `%2F`: a page link may encode the slashes of its ref; the repository is checked by the caller.
+  if (!isSafePluginGitUrl(withoutQuery.replace(/%2f/gi, '/'))) {
     return { reason: 'invalid-git-url' }
   }
   const segments = url.pathname.split('/').filter(Boolean)

@@ -63,12 +63,16 @@ export function acpModelMenuModels(input: {
   const familyEffortsById =
     availableModels.length > 0 ? dialect.familyEfforts?.(availableModels, modelOption) : undefined
   return listed.map((model) => {
-    const { _meta: _listedMeta, ...listedModel } = model
+    const listedModel = {
+      id: model.id,
+      label: model.label,
+      ...(model.description ? { description: model.description } : {}),
+      ...('levelVariants' in model && model.levelVariants ? { levelVariants: true as const } : {})
+    }
     const listedInfo = availableById.get(model.id)
-    const meta = listedInfo?._meta ?? listedMetaById.get(model.id) ?? _listedMeta
+    const meta = listedInfo?._meta ?? listedMetaById.get(model.id)
     const info =
-      listedInfo ??
-      (meta ? ({ modelId: model.id, name: model.label, _meta: meta } as ModelInfo) : undefined)
+      listedInfo ?? (meta ? { modelId: model.id, name: model.label, _meta: meta } : undefined)
     const variantEfforts = variantEffortsByFamily
       ? variantEffortsByFamily.get(model.id)
       : dialect.modelVariantFamilies?.efforts(model.id, rawModels)

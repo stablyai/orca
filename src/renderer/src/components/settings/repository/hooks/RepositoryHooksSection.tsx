@@ -54,7 +54,7 @@ type RepositoryHooksSectionProps = {
   copiedTemplate: boolean
   forceVisible?: boolean
   onCopyTemplate: () => void
-  onUpdateHookSettings: (settings: RepoHookSettings) => void
+  onUpdateHookSettings: (settings: RepoHookSettings) => void | Promise<unknown>
 }
 
 export function RepositoryHooksSection({

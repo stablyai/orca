@@ -1,6 +1,6 @@
 // Inherited MCP tools from the bot owner's agent config, and the names an own tool cannot take.
 import type { BotInheritedTool } from '../../../shared/bot-tools'
-import { acpLaunchSpecFor } from '../../acp/launch/acp-launch-registry'
+import { acpLaunchSpecFor } from '../../agent-acp/acp-launch-registry'
 import { agentOwnMcpConfig } from '../../mcp-servers/agent-own-mcp-server-names'
 import { readClaudeOwnerTools } from './bot-tools-claude'
 import { readCodexOwnedToolNames } from './bot-tools-codex'
