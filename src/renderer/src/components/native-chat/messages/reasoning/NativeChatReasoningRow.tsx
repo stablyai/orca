@@ -11,6 +11,7 @@ import { NativeChatReasoningBody } from './NativeChatReasoningDisclosure'
 import { NativeChatTimelineRightSlot } from '../events/native-chat-timeline-row'
 import { NativeChatToolRunIcon } from '../../tools/lines/NativeChatToolIcon'
 import { useNativeChatDisclosure } from '../disclosure/native-chat-disclosure-store'
+import { useNativeChatOpensWhileAwaiting } from '../disclosure/native-chat-awaiting-answer'
 import {
   NativeChatReplyRevealsContext,
   useNativeChatHeldReveals
@@ -46,7 +47,10 @@ export function NativeChatReasoningRow({
   const t = useTranslate()
   // Keyed like the live line, so a block opened while it streamed lands open, and windowing keeps it.
   const disclosureKey = nativeChatReasoningDisclosureKey(message.id)
-  const disclosure = useNativeChatDisclosure(disclosureKey, false)
+  const disclosure = useNativeChatDisclosure(
+    disclosureKey,
+    useNativeChatOpensWhileAwaiting(turnIsWorking)
+  )
   // Held outside the collapsible body, so collapsing and reopening a streaming thought resumes its reveal.
   const heldReveals = useNativeChatHeldReveals(disclosureKey)
   if (!markdown.trim()) {
