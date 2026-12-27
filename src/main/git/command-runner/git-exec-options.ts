@@ -43,6 +43,10 @@ export type GitExecOptions = {
   observeGitRuntime?: (runsIn: string) => void
   /** Scheduler priority for this child; status is the safe default. */
   admissionTier?: GitAdmissionTier
+  /** gitExecFileAsync only. Excludes scheduler waits from a shared deadline. */
+  observeQueueWait?: (ms: number) => void
+  /** gitExecFileAsync only. Recompute the budget after preparation, before each spawn. */
+  timeoutForAttempt?: () => number
   /** Keeps the repo's own core.fsmonitor on a background read; only once its daemon is known to run. */
   useConfiguredFsmonitor?: true
   /** File materialization during worktree creation has a separate concurrency budget. */
