@@ -12,10 +12,17 @@ import {
   verifyForegroundProcessAgentIdentity
 } from './foreground-agent-identity'
 
-const scanGate = vi.hoisted(() => ({
-  target: null as string | null,
-  entered: null as PromiseWithResolvers<void> | null,
-  release: null as PromiseWithResolvers<void> | null,
+type ScanGate = {
+  target: string | null
+  entered: PromiseWithResolvers<void> | null
+  release: PromiseWithResolvers<void> | null
+  opens: number
+}
+
+const scanGate = vi.hoisted((): ScanGate => ({
+  target: null,
+  entered: null,
+  release: null,
   opens: 0
 }))
 

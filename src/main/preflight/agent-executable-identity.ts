@@ -11,7 +11,7 @@ import {
   buildAsyncPreflightEnv,
   expandHomeCommand,
   resolveLocalExecutablePath
-} from './local-agent-executable-resolution'
+} from '../agent-executable/local-agent-executable-resolution'
 import {
   _resetWslAgentExecutableIdentityCache,
   invalidateWslAgentExecutableIdentityCache,
@@ -21,7 +21,7 @@ import {
   _resetLocalExecutableStaticIdentityCache,
   invalidateLocalExecutableStaticIdentityCache,
   verifyLocalExecutableStaticIdentity
-} from './agent-executable-static-identity'
+} from '../agent-executable/agent-executable-static-identity'
 
 export type VerifyAgentExecutableTarget = {
   agent: TuiAgent

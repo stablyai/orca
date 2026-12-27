@@ -13,7 +13,7 @@ import {
   beforeDeadline,
   monotonicNow
 } from '#shared/concurrency/deadline-settle-notifier'
-import { verifyLocalExecutableStaticIdentity } from '../../preflight/agent-executable-static-identity'
+import { verifyLocalExecutableStaticIdentity } from '../../agent-executable/agent-executable-static-identity'
 import {
   normalizeProcessStartToken,
   readProcessArgv,

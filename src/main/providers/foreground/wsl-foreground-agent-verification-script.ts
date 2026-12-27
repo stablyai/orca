@@ -7,7 +7,7 @@ import {
 } from '#shared/agent-launch/catalog/agent-executable-identity'
 import { collectRuntimeEnvFileArguments } from '#shared/agent-launch/catalog/agent-runtime-env-files'
 import { quotePosixShell } from '#shared/shell/launch/shell-argument-quoting'
-import { buildPosixStaticMarkerCheckLines } from '../../preflight/agent-executable-posix-markers'
+import { buildPosixStaticMarkerCheckLines } from '../../agent-executable/agent-executable-posix-markers'
 import type { WslForegroundAgentCandidate } from './wsl-foreground-agent-processes'
 
 export const WSL_FOREGROUND_VERIFIED = 'ORCA_WSL_FOREGROUND_VERIFIED'

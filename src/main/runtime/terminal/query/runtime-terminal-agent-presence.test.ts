@@ -51,11 +51,7 @@ function createPresence(opts: {
   leaf?: Partial<RuntimeLeafRecord>
 }) {
   const pty = { ...createPlainPtyRecord(), ...opts.pty }
-  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: unused when getLivePty returns a live record.
-  const unusedLeaf = {} as RuntimeLeafRecord
-  const liveLeaf = opts.leaf
-    ? ({ ...createLeafRecord(), ...opts.leaf } as RuntimeLeafRecord)
-    : unusedLeaf
+  const liveLeaf = opts.leaf ? { ...createLeafRecord(), ...opts.leaf } : createLeafRecord()
   return new RuntimeTerminalAgentPresence({
     getLivePty: () => (opts.leaf ? null : pty),
     getLiveLeaf: () => liveLeaf,

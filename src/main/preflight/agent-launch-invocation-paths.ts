@@ -9,7 +9,7 @@ import { refuseStepLaunch } from './agent-launch-refusal'
 import {
   mergeEnvAssignments,
   readExecutableFileIdentity
-} from './local-agent-executable-resolution'
+} from '../agent-executable/local-agent-executable-resolution'
 
 type ExecutableRole = 'direct' | 'env' | 'runtime'
 

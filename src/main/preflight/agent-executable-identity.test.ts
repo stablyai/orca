@@ -3,7 +3,7 @@ import { tmpdir } from 'node:os'
 import path from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
 import { _resetAgentExecutableIdentityCache } from './agent-executable-identity'
-import { verifyLocalExecutableStaticIdentity } from './agent-executable-static-identity'
+import { verifyLocalExecutableStaticIdentity } from '../agent-executable/agent-executable-static-identity'
 import { detectInstalledAgents } from './installed-agent-detection'
 
 const STEP_CODE_LINES = [

@@ -3,7 +3,7 @@ import path from 'node:path'
 import { hasPathSeparatorToken } from '#shared/agent-launch/installation/managed-agent-command-token'
 import { resolveCommandOnLocalPath } from '../command-path/command-path-resolver'
 import { refuseStepLaunch } from './agent-launch-refusal'
-import { readExecutableFileIdentity } from './local-agent-executable-resolution'
+import { readExecutableFileIdentity } from '../agent-executable/local-agent-executable-resolution'
 
 function envValue(
   env: NodeJS.ProcessEnv,

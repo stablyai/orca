@@ -2,7 +2,7 @@ import type { AgentStartupShell } from '#shared/agent-launch/startup/tui-agent-s
 import { getAgentExecutableStaticIdentity } from '#shared/agent-launch/catalog/agent-executable-identity'
 import type { TuiAgent } from '#shared/agent-launch/catalog/tui-agent'
 import { canonicalizeAgentLaunchExecutable } from '../../../preflight/agent-launch-executable-resolution'
-import { mergeEnvAssignments } from '../../../preflight/local-agent-executable-resolution'
+import { mergeEnvAssignments } from '../../../agent-executable/local-agent-executable-resolution'
 
 export type StepAgentLaunchVerificationInput = {
   agent: TuiAgent | undefined

@@ -8,6 +8,7 @@ import {
 import { PROCESS_TABLE_SNAPSHOT_MAX_STALENESS_MS } from '../../../../shared/process-observation/tables/process-table-snapshot'
 import { isShellProcess } from '../../../../shared/agent-status/process/shell-process-detection'
 import type { TuiAgent } from '../../../../shared/agent-launch/catalog/tui-agent'
+import type { TerminalAgent } from '#shared/agent-status/identity/terminal-agent'
 import { TUI_AGENT_CONFIG } from '../../../../shared/agent-launch/catalog/tui-agent-config'
 import type { RuntimePtyController } from '../lifecycle/runtime-pty-controller-contract'
 import { judgeTerminalForeground } from '../lifecycle/terminal-foreground-group'
@@ -100,6 +101,56 @@ export async function readLocalPtyRootPid(
     : target?.rootProcessId
 }
 
+type ObservedForegroundArgs = {
+  observation: unknown
+  verifiedForegroundAgent: TerminalAgent | null | undefined
+  ptyId: string
+  host: { remote: boolean }
+  agent: TuiAgent | null
+  expectedIncarnationId?: string
+  exact?: ExactAgentName
+}
+
+function judgeObservedForeground(args: ObservedForegroundArgs): LaunchedAgentForeground {
+  const { observation, verifiedForegroundAgent, ptyId, host, agent, expectedIncarnationId, exact } =
+    args
+  if (
+    !isTerminalForegroundObservation(observation) ||
+    observation.ptyId !== ptyId ||
+    (expectedIncarnationId && observation.ptyIncarnationId !== expectedIncarnationId) ||
+    observation.verdict !== 'observed'
+  ) {
+    return 'unknown'
+  }
+  if (exact) {
+    exact.named =
+      agent !== null &&
+      (requiresVerifiedForegroundAgent(agent)
+        ? observation.foregroundKind !== 'shell' &&
+          isAgentForegroundProcess(observation.processName, agent, {
+            verifiedForegroundAgent
+          })
+        : recognizeAgentProcess(observation.processName)?.agent === agent)
+    exact.foregroundPgid = observation.foregroundPgid
+  }
+  if (agent !== null && requiresVerifiedForegroundAgent(agent)) {
+    if (observation.foregroundKind === 'shell') {
+      return 'shell'
+    }
+    return observation.processName &&
+      isAgentForegroundProcess(observation.processName, agent, {
+        verifiedForegroundAgent
+      })
+      ? 'agent'
+      : 'unknown'
+  }
+  // Local policy has always admitted any non-shell, including user wrappers.
+  if (!host.remote) {
+    return observation.foregroundKind === 'shell' ? 'shell' : 'agent'
+  }
+  return judgeFreshForeground(observation.processName, agent)
+}
+
 /** Local POSIX uses a fresh terminal-scoped process group, avoiding slow global scans and stale icon names.
  * SSH accepts agent-positive group evidence then the relay's fresh name; group evidence never proves shell.
  * Windows proves only host-verified agent identity or shell-alone via confirmShellForeground. */
@@ -138,42 +189,15 @@ export async function readLaunchedAgentForeground(
         ...(expectedIncarnationId ? { expectedIncarnationId } : {})
       })
       if (result && result.foregroundObservation !== undefined) {
-        const observation = result.foregroundObservation
-        if (
-          !isTerminalForegroundObservation(observation) ||
-          observation.ptyId !== ptyId ||
-          (expectedIncarnationId && observation.ptyIncarnationId !== expectedIncarnationId) ||
-          observation.verdict !== 'observed'
-        ) {
-          return 'unknown'
-        }
-        if (exact) {
-          exact.named =
-            agent !== null &&
-            (requiresVerifiedForegroundAgent(agent)
-              ? observation.foregroundKind !== 'shell' &&
-                isAgentForegroundProcess(observation.processName, agent, {
-                  verifiedForegroundAgent: result.verifiedForegroundAgent
-                })
-              : recognizeAgentProcess(observation.processName)?.agent === agent)
-          exact.foregroundPgid = observation.foregroundPgid
-        }
-        if (agent !== null && requiresVerifiedForegroundAgent(agent)) {
-          if (observation.foregroundKind === 'shell') {
-            return 'shell'
-          }
-          return observation.processName &&
-            isAgentForegroundProcess(observation.processName, agent, {
-              verifiedForegroundAgent: result.verifiedForegroundAgent
-            })
-            ? 'agent'
-            : 'unknown'
-        }
-        // Local policy has always admitted any non-shell, including user wrappers.
-        if (!host.remote) {
-          return observation.foregroundKind === 'shell' ? 'shell' : 'agent'
-        }
-        return judgeFreshForeground(observation.processName, agent)
+        return judgeObservedForeground({
+          observation: result.foregroundObservation,
+          verifiedForegroundAgent: result.verifiedForegroundAgent,
+          ptyId,
+          host,
+          agent,
+          expectedIncarnationId,
+          exact
+        })
       }
     }
     if (!host.remote) {

@@ -7,7 +7,7 @@ import { quotePosixShell } from '#shared/shell/launch/shell-argument-quoting'
 import {
   buildPosixPhysicalPathLines,
   buildPosixStaticMarkerCheckLines
-} from './agent-executable-posix-markers'
+} from '../agent-executable/agent-executable-posix-markers'
 
 export const WSL_VERIFICATION_BEGIN = '__ORCA_STEP_LAUNCH_BEGIN__'
 export const WSL_VERIFICATION_END = '__ORCA_STEP_LAUNCH_END__'

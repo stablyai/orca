@@ -36,6 +36,61 @@ type StartupDraftPasteSession = PaneSessionBase &
     | 'unservedSshTargetId'
   >
 
+function clearTimer(timer: ReturnType<typeof setTimeout> | null): null {
+  if (timer !== null) {
+    clearTimeout(timer)
+  }
+  return null
+}
+
+type StartupDraftWriteGate = {
+  writeReady: () => boolean
+  beforeFirstWrite: (() => Promise<boolean>) | undefined
+}
+
+function createStartupDraftWriteGate(args: {
+  ptyId: string
+  ownershipAgent: NonNullable<StartupDraftPasteSession['startupDraftAgent']> | null
+  getPtyId: () => string | null
+  isSettled: () => boolean
+  settle: () => void
+}): StartupDraftWriteGate {
+  const { ptyId, ownershipAgent, getPtyId, isSettled, settle } = args
+  const writeReady = (): boolean => getPtyId() === ptyId
+  const beforeFirstWrite = ownershipAgent
+    ? async (): Promise<boolean> => {
+        if (isSettled()) {
+          return false
+        }
+        if (!writeReady()) {
+          settle()
+          return false
+        }
+        if (!(await agentHoldsPty(ptyId, ownershipAgent, false))) {
+          return false
+        }
+        if (isSettled() || !writeReady()) {
+          return false
+        }
+        settle()
+        return true
+      }
+    : undefined
+  return { writeReady, beforeFirstWrite }
+}
+
+function createStartupDraftInputRecorder(record: () => void): (accepted: boolean) => boolean {
+  let recorded = false
+  return (accepted) => {
+    if (accepted && !recorded) {
+      // Transport paste bypasses xterm’s input signal; record it so hibernation cannot discard the composed draft.
+      recorded = true
+      record()
+    }
+    return accepted
+  }
+}
+
 export function bindStartupDraftPaste(session: StartupDraftPasteSession): void {
   // Providers own startup delivery across renderer replacement; only explicit terminal paste stays renderer-owned.
   session.pendingStartupCommand = session.shouldDeliverStartupViaTerminalPaste
@@ -56,16 +111,9 @@ export function bindStartupDraftPaste(session: StartupDraftPasteSession): void {
   let startupDraftReadinessArmed = false
   let startupDraftPasteSettled = !session.ownsStartupDraftPaste
   let startupDraftPasteInFlight = false
-  let startupDraftInputRecorded = false
   let startupDraftQuietTimer: ReturnType<typeof setTimeout> | null = null
   let startupDraftHardTimer: ReturnType<typeof setTimeout> | null = null
   let startupDraftRetryTimer: ReturnType<typeof setTimeout> | null = null
-  const clearTimer = (timer: ReturnType<typeof setTimeout> | null): null => {
-    if (timer !== null) {
-      clearTimeout(timer)
-    }
-    return null
-  }
   const clearStartupDraftPasteTimers = (): void => {
     startupDraftQuietTimer = clearTimer(startupDraftQuietTimer)
     startupDraftHardTimer = clearTimer(startupDraftHardTimer)
@@ -93,6 +141,9 @@ export function bindStartupDraftPaste(session: StartupDraftPasteSession): void {
     session.startupDraftPasteAttempted = true
     clearStartupDraftPasteTimers()
   }
+  const recordStartupDraftInput = createStartupDraftInputRecorder(() =>
+    session.recordTerminalInputForHibernation()
+  )
   const sendStartupDraftPaste = (ptyId: string, requireOwnership = false): void => {
     const agent = session.startupDraftAgent
     const verifiedAgent = agent && requiresVerifiedForegroundAgent(agent) ? agent : null
@@ -108,35 +159,13 @@ export function bindStartupDraftPaste(session: StartupDraftPasteSession): void {
     }
     startupDraftPasteInFlight = true
     const prompt = session.startupDraftPrompt ?? ''
-
-    const recordStartupDraftInput = (accepted: boolean): boolean => {
-      if (accepted && !startupDraftInputRecorded) {
-        // Transport paste bypasses xterm’s input signal; record it so hibernation cannot discard the composed draft.
-        startupDraftInputRecorded = true
-        session.recordTerminalInputForHibernation()
-      }
-      return accepted
-    }
-    const writeReady = (): boolean => getStartupDraftPtyId() === ptyId
-    const beforeFirstWrite = ownershipAgent
-      ? async (): Promise<boolean> => {
-          if (startupDraftPasteSettled) {
-            return false
-          }
-          if (!writeReady()) {
-            settleStartupDraftPaste()
-            return false
-          }
-          if (!(await agentHoldsPty(ptyId, ownershipAgent, false))) {
-            return false
-          }
-          if (startupDraftPasteSettled || !writeReady()) {
-            return false
-          }
-          settleStartupDraftPaste()
-          return true
-        }
-      : undefined
+    const { writeReady, beforeFirstWrite } = createStartupDraftWriteGate({
+      ptyId,
+      ownershipAgent,
+      getPtyId: getStartupDraftPtyId,
+      isSettled: () => startupDraftPasteSettled,
+      settle: settleStartupDraftPaste
+    })
     // Share the transport queue with focus replies so ConPTY cannot race CSI I into the draft as a literal prefix.
     void sendAgentDraftPasteContent(
       ptyId,

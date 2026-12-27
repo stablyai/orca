@@ -31,8 +31,10 @@ import {
   type PtyProcessInspectionOptions
 } from '../../providers/pty/process-inspection'
 import { HostForeground, isGitBashLauncher } from './terminal-host-verified-foreground'
-import { applyWslHiddenAgentProcess } from '../../providers/foreground/foreground-agent-name'
-import { classifyForeground } from '../../providers/foreground/foreground-agent-name'
+import {
+  applyWslHiddenAgentProcess,
+  classifyForeground
+} from '../../providers/foreground/foreground-agent-name'
 
 const WINDOWS_FOREGROUND_REFRESH_SETTLE_MS = 1_000
 /** Longer than a cached census can lag: its 500 ms reuse window plus a slow scan. */

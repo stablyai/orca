@@ -17,7 +17,7 @@ import {
   normalizeProcessStartToken,
   readProcessStartToken
 } from './foreground-process-executable-reader'
-import { _resetLocalExecutableStaticIdentityCache } from '../../preflight/agent-executable-static-identity'
+import { _resetLocalExecutableStaticIdentityCache } from '../../agent-executable/agent-executable-static-identity'
 import {
   isLiveProcessState,
   matchVerificationAgentInCommand,
