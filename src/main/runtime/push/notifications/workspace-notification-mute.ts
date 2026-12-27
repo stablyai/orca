@@ -118,8 +118,9 @@ export function isWorkspaceHiddenBySidebarFilters(
     const meta = deps.store.getWorktreeMeta(id)
     const listed = deps.resolvedWorktrees?.filter((worktree) => worktree.id === id) ?? []
     // A resolved row already carries its own host's metadata; the legacy row belongs to one host.
+    // An archived twin is leaving the sidebar, so only live rows vote, as in the renderer's mute.
     if (listed.length > 0) {
-      return listed.map((row) => ({ listed: row }))
+      return listed.filter((row) => !row.isArchived).map((row) => ({ listed: row }))
     }
     // The legacy row stands for its first host only, so it cannot vouch for other hosts' rows.
     const hosts = deps.store.getRepoRegistrations(getRepoIdFromWorktreeId(id)).length
