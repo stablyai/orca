@@ -1,5 +1,9 @@
 import type { NativeChatBlock, NativeChatMessage } from '../../native-chat-types'
-import { foldToolMessages, type NativeChatToolFoldKinds } from '../../tools/native-chat-tool-fold'
+import {
+  foldToolMessages,
+  nativeChatRowsShareTurn,
+  type NativeChatToolFoldKinds
+} from '../../tools/native-chat-tool-fold'
 import {
   orphanRowId,
   type NativeChatOrphanOrigin
@@ -22,7 +26,12 @@ export function groupNativeChatFoldUnitMembers(
   let active = false
   for (const source of grouped) {
     const kind = kinds.get(source)!
-    if (active && (kind === 'tool' || kind === 'sidecar' || kind === 'pass')) {
+    if (
+      active &&
+      (kind === 'pass' ||
+        ((kind === 'tool' || kind === 'sidecar') &&
+          nativeChatRowsShareTurn(members.at(-1)![0]!, source)))
+    ) {
       members.at(-1)!.push(source)
     } else {
       members.push([source])

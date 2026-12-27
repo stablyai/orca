@@ -122,6 +122,7 @@ export function projectStructuredItemToNativeChat(
     ? {
         ...agentJournalItemRowOrigin(item),
         ...agentJournalLinkageFields(item),
+        ...(item.turnScope?.kind === 'turn' ? { turnItemId: item.turnScope.turnItemId } : {}),
         role: projected.role,
         blocks: tookOverGoalBlocks(item.body) ?? projected.blocks,
         // A send mode this build cannot name renders as an ordinary message.
