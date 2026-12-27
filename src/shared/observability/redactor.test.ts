@@ -295,3 +295,19 @@ describe('redactor — environment lines', () => {
     expect(redactString(expected)).toBe(expected)
   })
 })
+
+describe('redactor — quoted multiple-line environment values', () => {
+  it.each([
+    ['DB_PASSWORD="first line\nsecond line"\nnext line', 'DB_PASSWORD=[redacted:env-value]\nnext line'],
+    ["CERT_JSON='{\"a\":\n1}'\nnext line", 'CERT_JSON=[redacted:env-value]\nnext line']
+  ])('removes the whole quoted value %#', (input, expected) => {
+    expect(redactString(input)).toBe(expected)
+    expect(redactString(expected)).toBe(expected)
+  })
+
+  it('keeps the evidence after an unterminated quote, as before', () => {
+    expect(redactString('API_TOKEN="unfinished\nharness evidence')).toBe(
+      'API_TOKEN=[redacted:env-value]\nharness evidence'
+    )
+  })
+})
