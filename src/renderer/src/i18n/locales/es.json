@@ -28098,7 +28098,8 @@
       "pause": "Pausar cuenta del cambio automático",
       "resume": "Reanudar cuenta para el cambio automático",
       "badge": "En pausa",
-      "badgeTooltip": "En pausa para el cambio automático"
+      "badgeTooltip": "En pausa para el cambio automático",
+      "inUseTooltip": "En uso, en pausa para el cambio automático"
     },
     "rowMenu": {
       "moreActions": "Más acciones",

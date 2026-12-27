@@ -28596,7 +28596,8 @@
       "pause": "Hesabı otomatik geçişten duraklat",
       "resume": "Hesabı otomatik geçiş için sürdür",
       "badge": "Duraklatıldı",
-      "badgeTooltip": "Otomatik geçişin dışında bırakıldı"
+      "badgeTooltip": "Otomatik geçişin dışında bırakıldı",
+      "inUseTooltip": "Kullanımda, otomatik geçişin dışında bırakıldı"
     },
     "rowMenu": {
       "moreActions": "Diğer işlemler",
