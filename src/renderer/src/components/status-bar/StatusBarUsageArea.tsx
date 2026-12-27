@@ -39,7 +39,6 @@ import { usageResetTimes } from '../../../../shared/agent-usage/rate-limits/with
 import { useWaitingUsageRows, withUnreadChipWidths } from './usage/usage-row-shape'
 import { UsageWaitingChip } from './usage/UsageRosterSkeleton'
 import { usageAfterReset } from '../../../../shared/agent-usage/display/usage-after-reset'
-import { getAccountOwnerKey } from './accounts/owner-account-rows'
 import { getUsageOwnerHostScope } from './usage/use-owner-usage-rate-limits'
 import type { ProviderRateLimits } from '#shared/agent-usage/rate-limits/rate-limit-types'
 import type { useStatusBarController } from './composition/use-status-bar-controller'
@@ -82,13 +81,13 @@ type UsageAreaProps = { view: StatusBarUsageView; menu?: StatusBarController }
 
 /** The status bar's usage chips, their roster popover and the refresh button. */
 export function StatusBarUsageArea({ view, menu }: UsageAreaProps): React.JSX.Element {
-  const [detailsOpen, setDetailsOpen] = useState(false)
+  const detailsOpen = menu?.usageDetailsOpen ?? false
   // Why a ref too: the closing menu's focus handler runs before a render carries the state.
   const detailsOpenRef = useRef(false)
   const triggerRef = useRef<HTMLButtonElement>(null)
   const changeDetailsOpen = (open: boolean): void => {
     detailsOpenRef.current = open
-    setDetailsOpen(open)
+    menu?.setUsageDetailsOpen(open)
   }
   return (
     <>
@@ -135,14 +134,15 @@ function UsageDetails({
       <UsageDetailsDialog.WithFallback
         recoveryEnabled={false}
         fallback={null}
-        key={ownerUsage.owner ? getAccountOwnerKey(ownerUsage.owner) : 'none'}
         open={open}
         onOpenChange={onOpenChange}
         onCloseAutoFocus={(event) => {
           event.preventDefault()
           triggerRef.current?.focus()
         }}
-        providers={menu.rosterProviders}
+        providers={menu.answeredUsageProviders}
+        pendingProviders={menu.pendingUsageProviders}
+        expectedProviders={menu.expectedUsageProviders}
         ownerUsage={ownerUsage}
         machine={menu.usageMachine}
         display={menu.usagePercentageDisplay}

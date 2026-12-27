@@ -43,7 +43,10 @@ export function useUsageDetailsChartState(
   readingsHostId: string,
   pausedEnabled = true
 ) {
-  const [readings, setReadings] = useState<UsageReadingsSnapshot | null>(null)
+  const [loaded, setLoaded] = useState<{
+    hostId: string
+    readings: UsageReadingsSnapshot | null
+  } | null>(null)
   const view = useAppStoreKey('usageDetailsView')
   const setView = appStoreActions.setUsageDetailsView
   const pausedAccounts = useUsageDetailsPausedAccounts(
@@ -56,20 +59,31 @@ export function useUsageDetailsChartState(
       return
     }
     let cancelled = false
-    void window.api.rateLimits
-      .getReadings?.(readingsHostId)
-      .then((snapshot) => {
-        if (!cancelled) {
-          setReadings(snapshot)
-        }
-      })
-      .catch(() => {})
+    const settle = (readings: UsageReadingsSnapshot | null): void => {
+      if (!cancelled) {
+        setLoaded((previous) => ({
+          hostId: readingsHostId,
+          readings: readings ?? (previous?.hostId === readingsHostId ? previous.readings : null)
+        }))
+      }
+    }
+    void Promise.resolve(window.api.rateLimits.getReadings?.(readingsHostId) ?? null).then(
+      settle,
+      () => settle(null)
+    )
     return () => {
       cancelled = true
     }
   }, [open, readingsHostId])
 
-  return { readings, view, setView, pausedAccounts }
+  const current = loaded?.hostId === readingsHostId ? loaded : null
+  return {
+    readings: current?.readings ?? null,
+    readingsPending: current === null,
+    view,
+    setView,
+    pausedAccounts
+  }
 }
 
 export function UsageDetailsWindowCell({
@@ -240,6 +254,7 @@ export function UsageDetailsWindowCell({
             accountRowIds={accountRowIds}
             pausedAccountIds={pausedAccountIds}
             highlightedAccountId={highlightedAccountId}
+            onHoverAccount={onHoverAccount}
             ariaLabel={`${section.name} ${wp.label}`}
           />
         ) : (
@@ -247,6 +262,7 @@ export function UsageDetailsWindowCell({
             trend={trend}
             accountRowIds={accountRowIds}
             highlightedAccountId={highlightedAccountId}
+            onHoverAccount={onHoverAccount}
             ariaLabel={`${section.name} ${wp.label}`}
           />
         )}

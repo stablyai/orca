@@ -37,6 +37,7 @@ export function PooledUsageRing({
   onHoverAccount,
   onHoverPaceTick,
   centerCaption,
+  emptyLabel = '—',
   ariaLabel
 }: {
   pool: AccountWindowPool | null
@@ -50,6 +51,8 @@ export function PooledUsageRing({
   onHoverAccount?: (accountId: string | null) => void
   onHoverPaceTick?: (hovered: boolean) => void
   centerCaption?: string
+  /** Stands in the center without a pool. */
+  emptyLabel?: string
   ariaLabel?: string
 }): React.JSX.Element {
   const stripeId = useId()
@@ -64,7 +67,7 @@ export function PooledUsageRing({
   const useAccountPalette = Boolean(accountRowIds && accountRowIds.length > 1)
   const singleStrokeClass = USAGE_ACCOUNT_CHART_STROKE[0]
   const atLimit = pool !== null && pool.pooledRemainingPercent <= 0.5
-  const centerLabel = pool ? `${Math.round(pool.displayedPercent)}%` : '—'
+  const centerLabel = pool ? `${Math.round(pool.displayedPercent)}%` : emptyLabel
 
   const separatorAngles: number[] = []
   if (pool && pool.segments.length > 1) {

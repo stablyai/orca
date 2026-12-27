@@ -29,7 +29,9 @@ import {
 } from './usage-details-model'
 
 export function hasUsageDetailsChart(section: UsageDetailsAgentSection): boolean {
-  return section.provider !== 'deepseek' && !section.balanceLabel
+  return section.waiting
+    ? section.waiting === 'chart'
+    : section.provider !== 'deepseek' && !section.balanceLabel
 }
 
 type CodexGroupTarget = {
@@ -65,6 +67,8 @@ export function buildUsageDetailsSubmenuData(params: {
   display: UsagePercentageDisplay
   hostId: string
   readings: UsageReadingsSnapshot | null
+  /** The stored readings are on their way, so an account without a live one may still have one. */
+  readingsPending?: boolean
   now: number
   t: Translate
 }): {
@@ -74,6 +78,7 @@ export function buildUsageDetailsSubmenuData(params: {
   isUpdating: boolean
 } {
   const { providers, ownerUsage, codexInfo, claudeInfo, display, hostId, readings, now, t } = params
+  const readingsPending = params.readingsPending === true
   const savedAgLabel = t('accounts.antigravity.saved', 'Saved Google account')
   const built: UsageDetailsAgentSection[] = []
   let anyUpdating = false
@@ -119,7 +124,7 @@ export function buildUsageDetailsSubmenuData(params: {
           sub: formatPlanLabel(limits?.planType, 'codex') ?? target.detail ?? null,
           active: target.active,
           limits,
-          isFetching: rawFetching && !hasReadableWindows(limits),
+          isFetching: (rawFetching || readingsPending) && !hasReadableWindows(limits),
           signedOut,
           now,
           t
@@ -151,7 +156,7 @@ export function buildUsageDetailsSubmenuData(params: {
         if (rawFetching) {
           anyUpdating = true
         }
-        const isFetching = rawFetching && !hasReadableWindows(limits)
+        const isFetching = (rawFetching || readingsPending) && !hasReadableWindows(limits)
         const row = buildAccountRowFromLimits({
           id: target.id ?? 'system',
           label: target.label,
@@ -193,7 +198,7 @@ export function buildUsageDetailsSubmenuData(params: {
           if (rawFetching) {
             anyUpdating = true
           }
-          const isFetching = rawFetching && !hasReadableWindows(limits)
+          const isFetching = (rawFetching || readingsPending) && !hasReadableWindows(limits)
           const label = getOptionalEmailAccountPrimaryLabel(account, savedAgLabel)
           const row = buildAccountRowFromLimits({
             id: account.accountId,

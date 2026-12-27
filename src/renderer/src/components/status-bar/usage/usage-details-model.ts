@@ -79,6 +79,8 @@ export type UsageDetailsWindowPool = {
 export type UsageDetailsAgentSection = {
   provider: ProviderRateLimits['provider']
   name: string
+  /** Set while its machine has yet to answer: whether a chart or one line will stand here. */
+  waiting?: 'chart' | 'line'
   balanceLabel: string | null
   accounts: UsageDetailsAccountRow[]
   pools: UsageDetailsWindowPool[]

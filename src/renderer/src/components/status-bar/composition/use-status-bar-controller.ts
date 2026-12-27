@@ -52,6 +52,7 @@ export function useStatusBarController(floatingTerminalOpen: boolean) {
     useAppStoreKey('usagePercentageDisplay')
   )
   const [usageMenuOpen, setUsageMenuOpen] = useState(false)
+  const [usageDetailsOpen, setUsageDetailsOpen] = useState(false)
   const usageMenuFocusHandoff = useStatusBarMenuFocusHandoff()
   const statusBarVisible = useAppStoreKey('statusBarVisible')
   const statusBarItems = useAppStoreKey('statusBarItems')
@@ -161,7 +162,8 @@ export function useStatusBarController(floatingTerminalOpen: boolean) {
   )
   const hasVisibleUsageMeters = rosterProviders.length > 0
   // Why not a closed local bar: starting up on this computer shows no loading state.
-  const awaitsReadings = remoteOwned || usageMachine.pickedHostId !== null || usageMenuOpen
+  const awaitsReadings =
+    remoteOwned || usageMachine.pickedHostId !== null || usageMenuOpen || usageDetailsOpen
   // Shown meters whose machine has not answered; hidden ones never count as loading.
   const pendingUsageProviders = awaitsReadings
     ? (ownerUsage.pendingProviders ?? []).filter((provider) => statusBarItems.includes(provider))
@@ -275,6 +277,7 @@ export function useStatusBarController(floatingTerminalOpen: boolean) {
     rosterProviders,
     setMenuOpen,
     setMenuPoint,
+    setUsageDetailsOpen,
     showEmptyUsageCta,
     showFloatingTerminalToggle,
     showFloatingWorkspaceAttentionDot,
@@ -284,6 +287,7 @@ export function useStatusBarController(floatingTerminalOpen: boolean) {
     showSsh,
     statusBarItems,
     toggleStatusBarItem,
+    usageDetailsOpen,
     usageLoading,
     usageMachine,
     usageSurface,

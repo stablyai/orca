@@ -20,8 +20,9 @@ import { STATUS_BAR_CONTEXT_MENU_EXEMPT_PROPS } from '../composition/status-bar-
 import { isUsageDialogTarget, isUsageOptionsMenuTarget } from './status-bar-menu-handoff'
 import type { OwnerUsageRateLimits } from './use-owner-usage-rate-limits'
 import type { UsageMachineView } from './use-usage-host-options'
-import { canOfferReset } from './usage-row-actions'
+import { UsageDetailsCodexReset } from './UsageDetailsCodexReset'
 import { UsageDetailsSubContentView } from './UsageDetailsSubContent'
+import { useWaitingUsageSections } from './use-waiting-usage-sections'
 import { applyPausedAccountsToSections } from './use-usage-details-paused-accounts'
 import {
   buildUsageDetailsSubmenuData,
@@ -30,7 +31,7 @@ import {
 import { useUsageDetailsChartState } from './UsageDetailsViewPicker'
 import { UsageDetailsDialogHeader } from './UsageDetailsControls'
 import { useResetCountdownClock } from './useResetCountdownClock'
-import { getOwnerAccountRows } from '../accounts/owner-account-rows'
+import { getAccountOwnerKey, getOwnerAccountRows } from '../accounts/owner-account-rows'
 import { useProviderAccountList } from '../accounts/use-provider-account-list'
 import {
   getClaudeAccountRosterSyncKey,
@@ -51,28 +52,19 @@ import {
   getCodexStatusRuntimeKey,
   toCodexStatusRuntimeTarget
 } from '../accounts/status-bar-runtime-targets'
-import { CodexResetActionButton, CodexResetConfirmation } from '../accounts/CodexResetCredits'
-import { useCodexResetAction } from '../accounts/use-codex-reset-action'
-import { useClaudeResetSlots } from '../accounts/claude-reset-slots'
 
 type ProviderId = ProviderRateLimits['provider']
 
 const EMPTY_CODEX_ACCOUNTS = emptyCodexAccountsState()
 const EMPTY_CLAUDE_ACCOUNTS = emptyClaudeAccountsState()
-const EMPTY_CODEX_LIMITS: ProviderRateLimits = {
-  provider: 'codex',
-  status: 'idle',
-  session: null,
-  weekly: null,
-  updatedAt: 0,
-  error: null
-}
 
 export function UsageDetailsDialog({
   open,
   onOpenChange,
   onCloseAutoFocus,
   providers,
+  pendingProviders,
+  expectedProviders,
   ownerUsage,
   display,
   canSignIn,
@@ -84,7 +76,10 @@ export function UsageDetailsDialog({
   open: boolean
   onOpenChange: (open: boolean) => void
   onCloseAutoFocus: (event: Event) => void
+  /** Those the machine has read; the pending ones wait. */
   providers: readonly ProviderRateLimits[]
+  pendingProviders: readonly ProviderId[]
+  expectedProviders: readonly ProviderId[]
   ownerUsage: OwnerUsageRateLimits
   display: UsagePercentageDisplay
   canSignIn: (provider: ProviderId) => boolean
@@ -132,7 +127,8 @@ export function UsageDetailsDialog({
     key: string
     accounts?: AntigravityAccountUsage[] | null
   } | null>(null)
-  const rosterKey = `${antigravityRuntime}:${antigravityDistro ?? ''}`
+  const ownerKey = owner ? getAccountOwnerKey(owner) : 'none'
+  const rosterKey = `${ownerKey}:${antigravityRuntime}:${antigravityDistro ?? ''}`
   const roster = rosterRead?.key === rosterKey ? rosterRead : null
   const antigravityRoster = roster?.accounts
   if (open && streamedRoster?.length && (!roster || antigravityRoster)) {
@@ -179,14 +175,14 @@ export function UsageDetailsDialog({
   const isRemote = envId !== null
   const localEnabled = owner !== null && (!ownerUsage.remoteOwner || wslHostDistro !== null)
 
-  const { accounts: localCodex } = useProviderAccountList(
+  const { accounts: localCodex, accountsSettled: codexSettled } = useProviderAccountList(
     'codex',
     runtimeTarget,
     codexSyncKey,
     EMPTY_CODEX_ACCOUNTS,
     localEnabled
   )
-  const { accounts: localClaude } = useProviderAccountList(
+  const { accounts: localClaude, accountsSettled: claudeSettled } = useProviderAccountList(
     'claude',
     runtimeTarget,
     claudeSyncKey,
@@ -202,7 +198,6 @@ export function UsageDetailsDialog({
   }, [open, localEnabled])
 
   const codexProvider = providers.find((p) => p.provider === 'codex') ?? null
-  const claudeProvider = providers.find((p) => p.provider === 'claude') ?? null
 
   const codexInfo = useMemo(() => {
     const rows = getOwnerAccountRows('codex', ownerUsage, localCodex, EMPTY_CODEX_ACCOUNTS)
@@ -244,54 +239,24 @@ export function UsageDetailsDialog({
     }
   }, [envId, isRemote, localClaude, ownerUsage, settings, wslHostDistro])
 
-  const codexReset = useCodexResetAction(
-    codexProvider ?? EMPTY_CODEX_LIMITS,
-    envId,
-    isRemote ? ownerUsage.accounts : null,
-    open,
-    owner !== null &&
-      codexProvider !== null &&
-      wslHostDistro === null &&
-      codexInfo.target.runtime !== 'wsl'
+  // A list not read yet would draw one row, then grow into its accounts.
+  const unsettled = new Set<ProviderId>([
+    ...(waitingForRoster ? (['antigravity'] as const) : []),
+    ...(localEnabled && !codexSettled ? (['codex'] as const) : []),
+    ...(localEnabled && !claudeSettled ? (['claude'] as const) : [])
+  ])
+  const unsettledProviders = providers.flatMap(({ provider }) =>
+    unsettled.has(provider) ? [provider] : []
   )
-  const codexResetButton =
-    codexProvider &&
-    codexReset.resetCreditCount !== null &&
-    (codexReset.isRedeemingReset ||
-      canOfferReset(codexProvider, {
-        canRedeemReset: codexReset.canRedeemReset,
-        isSelectedAccount: true
-      })) ? (
-      <CodexResetActionButton
-        resetCreditCount={codexReset.resetCreditCount}
-        isRedeemingReset={codexReset.isRedeemingReset}
-        resetFailed={codexReset.resetFailed}
-        disabled={codexReset.resetBlocked}
-        onReset={codexReset.handleResetMenuSelect}
-        stopRowEvents
-      />
-    ) : null
-
-  const claudeReset = useClaudeResetSlots({
-    claude: claudeProvider,
-    hostEnvironmentId: envId,
-    hostSnapshot: isRemote ? ownerUsage.accounts : null,
-    hostLabel: ownerUsage.remoteOwner?.label,
-    menuOpen: open,
-    asSubmenu: false,
-    disabled: owner === null || claudeProvider === null,
-    isWsl: wslHostDistro !== null || claudeInfo.target.runtime === 'wsl',
-    needsSignIn: Boolean(claudeInfo.activeTarget?.needsSignIn),
-    activeAccountId: claudeInfo.activeAccountId,
-    activeAccountLabel: claudeInfo.rosterKnown ? claudeInfo.activeTarget?.label : undefined,
-    resolveHostAccountLabel: (id) => claudeInfo.group?.targets.find((item) => item.id === id)?.label
-  })
-
-  const { sections, lastUpdatedAt, isUpdating } = useMemo(() => {
+  const {
+    sections: built,
+    lastUpdatedAt,
+    isUpdating
+  } = useMemo(() => {
     if (!open) {
       return { sections: [], lastUpdatedAt: null, isUpdating: false }
     }
-    const built = buildUsageDetailsSubmenuData({
+    const next = buildUsageDetailsSubmenuData({
       providers,
       ownerUsage,
       antigravityRoster: antigravityRoster ?? undefined,
@@ -300,12 +265,13 @@ export function UsageDetailsDialog({
       display,
       hostId: envId ?? LOCAL_USAGE_READINGS_HOST_ID,
       readings: chartState.readings,
+      readingsPending: chartState.readingsPending,
       now,
       t
     })
     return {
-      ...built,
-      sections: applyPausedAccountsToSections(built.sections, chartState.pausedAccounts, {
+      ...next,
+      sections: applyPausedAccountsToSections(next.sections, chartState.pausedAccounts, {
         codex: wslHostDistro === null && codexInfo.target.runtime === 'host',
         claude: wslHostDistro === null && claudeInfo.target.runtime === 'host',
         antigravity: antigravityRuntime !== 'wsl'
@@ -316,6 +282,7 @@ export function UsageDetailsDialog({
     antigravityRuntime,
     chartState.pausedAccounts,
     chartState.readings,
+    chartState.readingsPending,
     claudeInfo,
     codexInfo,
     display,
@@ -328,55 +295,62 @@ export function UsageDetailsDialog({
     wslHostDistro
   ])
 
-  const codexConfirmAccountLabel = ownerUsage.remoteOwner
-    ? codexInfo.group?.targets.find((item) => item.id === codexReset.confirmedResetAccountId)?.label
-    : codexInfo.rosterKnown
-      ? codexInfo.activeTarget?.label
-      : undefined
+  const sections = useWaitingUsageSections(
+    built.filter((section) => !unsettled.has(section.provider)),
+    open ? [...pendingProviders, ...unsettledProviders] : [],
+    open ? [...expectedProviders, ...unsettledProviders] : []
+  )
+  const isWaiting = pendingProviders.length > 0 || unsettledProviders.length > 0
+
+  const codexConfirmAccountLabel = (hostAccountId: string | null): string | undefined =>
+    ownerUsage.remoteOwner
+      ? codexInfo.group?.targets.find((item) => item.id === hostAccountId)?.label
+      : codexInfo.rosterKnown
+        ? codexInfo.activeTarget?.label
+        : undefined
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       <UsageDetailsDialogFrame
         view={chartState.view}
         onViewChange={chartState.setView}
-        hasCharts={!waitingForRoster && sections.some(hasUsageDetailsChart)}
+        hasCharts={sections.some(hasUsageDetailsChart)}
         lastUpdatedAt={lastUpdatedAt}
-        isUpdating={waitingForRoster || isUpdating}
+        isUpdating={isWaiting || isUpdating}
         machine={machine}
         onCloseAutoFocus={onCloseAutoFocus}
       >
-        {waitingForRoster ? (
-          <div className="h-24" aria-busy="true" />
-        ) : (
-          <UsageDetailsSubContentView
-            sections={sections}
-            reserveAntigravityAccounts={antigravityRoster === null}
-            display={display}
-            view={chartState.view}
-            readings={chartState.readings}
-            readingsHostId={envId ?? LOCAL_USAGE_READINGS_HOST_ID}
-            now={now}
-            canSignIn={canSignIn}
-            onSignIn={onSignIn}
-            onManageAccounts={onManageAccounts}
-            onOpenAccounts={onOpenAccounts}
-            resetActionByProvider={{ codex: codexResetButton, claude: claudeReset.rowAction }}
-          />
-        )}
-      </UsageDetailsDialogFrame>
-      {codexProvider ? (
-        <CodexResetConfirmation
-          open={codexReset.resetConfirmOpen}
-          onOpenChange={codexReset.setResetConfirmOpen}
-          skipFutureResetConfirm={codexReset.skipFutureResetConfirm}
-          onSkipChange={codexReset.setSkipFutureResetConfirm}
-          isRedeemingReset={codexReset.isRedeemingReset}
-          onConfirm={codexReset.handleConfirmReset}
-          accountLabel={codexConfirmAccountLabel}
-          hostLabel={ownerUsage.remoteOwner?.label}
+        <UsageDetailsSubContentView
+          sections={sections}
+          isWaiting={isWaiting}
+          machineKey={ownerKey}
+          reserveAntigravityAccounts={antigravityRoster === null}
+          display={display}
+          view={chartState.view}
+          readings={chartState.readings}
+          readingsHostId={envId ?? LOCAL_USAGE_READINGS_HOST_ID}
+          now={now}
+          canSignIn={canSignIn}
+          onSignIn={onSignIn}
+          onManageAccounts={onManageAccounts}
+          onOpenAccounts={onOpenAccounts}
+          resetActionByProvider={{
+            codex: codexProvider ? (
+              <UsageDetailsCodexReset
+                key={ownerKey}
+                codex={codexProvider}
+                environmentId={envId}
+                hostSnapshot={isRemote ? ownerUsage.accounts : null}
+                enabled={
+                  owner !== null && wslHostDistro === null && codexInfo.target.runtime !== 'wsl'
+                }
+                hostLabel={ownerUsage.remoteOwner?.label}
+                accountLabel={codexConfirmAccountLabel}
+              />
+            ) : null
+          }}
         />
-      ) : null}
-      {claudeReset.dialog}
+      </UsageDetailsDialogFrame>
     </Dialog>
   )
 }

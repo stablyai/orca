@@ -28,6 +28,7 @@ export function useProviderAccountList<Provider extends 'claude' | 'codex'>(
     }
   }, [mountedRef])
   const [local, setLocal] = useState({ ownerKey, accounts: initial, known: false })
+  const [settledKey, setSettledKey] = useState<string | null>(null)
   // Why: a list read started before a selection can settle after the selection reply.
   const writeSequenceRef = useRef(0)
   // Reused in-flight reads keep the sequence from when this list first awaited them.
@@ -66,10 +67,18 @@ export function useProviderAccountList<Provider extends 'claude' | 'codex'>(
   }, [provider, ownerTarget, ownerKey, mountedRef, enabled])
   useEffect(() => {
     if (enabled) {
-      void loadAccounts().catch((error: unknown) =>
-        console.error(`Failed to load ${provider} accounts:`, error)
-      )
+      void loadAccounts()
+        .catch((error: unknown) => console.error(`Failed to load ${provider} accounts:`, error))
+        .finally(() => setSettledKey(ownerKey))
     }
-  }, [loadAccounts, provider, syncKey, enabled])
-  return { accounts, setAccounts, accountsLoaded, loadAccounts, mountedRef }
+  }, [loadAccounts, ownerKey, provider, syncKey, enabled])
+  return {
+    accounts,
+    setAccounts,
+    accountsLoaded,
+    /** The first read is over, whether or not it listed this provider. */
+    accountsSettled: settledKey === ownerKey,
+    loadAccounts,
+    mountedRef
+  }
 }

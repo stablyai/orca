@@ -1,5 +1,5 @@
 import React from 'react'
-import { Check } from 'lucide-react'
+import { AccountStateMark } from '@/components/provider-accounts/AccountStateMark'
 import { Button } from '@/components/ui/button'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { useTranslate } from '@/i18n/use-translate'
@@ -9,6 +9,7 @@ import {
   type UsagePercentageDisplay
 } from '#shared/agent-usage/display/usage-percentage-display'
 import type { UsageDetailsAccountRow, UsageDetailsAgentSection } from './usage-details-model'
+import { UsageDetailsWaitingAccount } from './UsageDetailsWaiting'
 import { RowFactsTooltipContent } from './UsageDetailsRow'
 import { UsageBar } from './usage-meter'
 import {
@@ -161,7 +162,6 @@ export function UsageDetailsAccountTable({
   onOpenRowTipKeyChange: (updater: (prev: string | null) => string | null) => void
   onSuppressedResetKeyChange: (updater: (prev: string | null) => string | null) => void
 }): React.JSX.Element {
-  const t = useTranslate()
   const matchedPool =
     selectedWindowKey !== undefined
       ? section.pools.find((p) => p.key === selectedWindowKey)
@@ -194,6 +194,15 @@ export function UsageDetailsAccountTable({
         </div>
       ) : null}
       {section.accounts.map((account, accountIdx) => {
+        if (section.waiting) {
+          return (
+            <UsageDetailsWaitingAccount
+              key={account.id}
+              index={accountIdx}
+              hasSecondLine={account.sub !== null}
+            />
+          )
+        }
         const rowKey = `${section.provider}:${account.id}`
         const dotClass =
           USAGE_ACCOUNT_CHART_DOT[usageAccountColorIndex(account.id, accountColorOrder, accountIdx)]
@@ -222,15 +231,8 @@ export function UsageDetailsAccountTable({
               <span className="flex min-w-0 items-center gap-1.5">
                 <span className={cn('flex min-w-0 items-center gap-1', dim)}>
                   <span className="truncate">{account.label || section.name}</span>
-                  {account.active ? (
-                    <Check aria-hidden className="size-3 shrink-0 text-muted-foreground" />
-                  ) : null}
                 </span>
-                {account.paused ? (
-                  <span className="shrink-0 text-xs text-muted-foreground">
-                    {t('auto.components.automations.AutomationsPage.paused', 'Paused')}
-                  </span>
-                ) : null}
+                <AccountStateMark active={account.active} paused={account.paused === true} />
               </span>
               {account.sub ? (
                 <span className={cn('truncate text-3xs leading-tight text-muted-foreground', dim)}>
@@ -240,7 +242,7 @@ export function UsageDetailsAccountTable({
             </span>
             {account.active && resetAction ? (
               <span
-                className="shrink-0"
+                className="shrink-0 empty:hidden"
                 // Why: the reset is its own action, not a click on the row.
                 onClick={(event) => event.stopPropagation()}
                 onKeyDown={(event) => event.stopPropagation()}

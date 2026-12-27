@@ -8,6 +8,7 @@ import {
 } from '#shared/agent-usage/display/usage-percentage-display'
 import type { ProviderRateLimits } from '#shared/agent-usage/rate-limits/rate-limit-types'
 import { ProviderIcon } from './provider-usage-labels'
+import { USAGE_WAITING_BAR, UsageWaitingBars } from './UsageRosterSkeleton'
 import type { UsageDetailsAgentSection } from './usage-details-model'
 
 type ProviderId = ProviderRateLimits['provider']
@@ -189,10 +190,19 @@ export function UsageDetailsRail({
               className={cn(
                 'text-[10px] leading-tight tabular-nums',
                 metric.urgent && 'text-destructive',
-                noReading && section.anyLoading && 'animate-pulse motion-reduce:animate-none'
+                noReading &&
+                  section.anyLoading &&
+                  !section.waiting &&
+                  'animate-pulse motion-reduce:animate-none'
               )}
             >
-              {metric.text}
+              {section.waiting ? (
+                <UsageWaitingBars className="flex h-[1.25em] items-center">
+                  <span className={cn(USAGE_WAITING_BAR, 'h-2 w-5')} />
+                </UsageWaitingBars>
+              ) : (
+                metric.text
+              )}
             </span>
           </button>
         )

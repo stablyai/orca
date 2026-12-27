@@ -15,6 +15,9 @@ import { ProviderIcon } from './provider-usage-labels'
 import { PooledUsageRing } from './PooledUsageRing'
 import { pickTightestWindowPool, UsageDetailsWindowSegmentedControl } from './UsageDetailsControls'
 import { UsageDetailsCaption, UsageDetailsWindowCell } from './UsageDetailsViewPicker'
+import { UsageDetailsWaitingChart } from './UsageDetailsWaiting'
+import { USAGE_WAITING_BAR, UsageWaitingBars } from './UsageRosterSkeleton'
+import { useHeldHeight } from './use-held-height'
 import { UsageDetailsAccountTable } from './UsageDetailsAccountTable'
 import { UsageDetailsRail, useUsageDetailsRailScrollSpy } from './UsageDetailsRail'
 import { hasUsageDetailsChart } from './usage-details-readings-fallback'
@@ -47,6 +50,10 @@ function AgentRingsRow({
 }): React.JSX.Element | null {
   const t = useTranslate()
 
+  if (section.waiting) {
+    const reading = t('auto.components.status.bar.UsageDetails.readingUsage', 'Reading usage…')
+    return <UsageDetailsWaitingChart view={view} ariaLabel={`${section.name}: ${reading}`} />
+  }
   if (!activePool) {
     const loading = section.anyLoading
     const failed =
@@ -122,6 +129,8 @@ function AgentRingsRow({
 /** Presentational body of the Usage details dialog; pure props for easy fixture/test rendering. */
 export function UsageDetailsSubContentView({
   sections: liveSections,
+  isWaiting = false,
+  machineKey = '',
   reserveAntigravityAccounts = false,
   display,
   view = 'ring',
@@ -135,6 +144,9 @@ export function UsageDetailsSubContentView({
   resetActionByProvider
 }: {
   sections: readonly UsageDetailsAgentSection[]
+  /** Some of the machine's agents are not read yet. */
+  isWaiting?: boolean
+  machineKey?: string
   reserveAntigravityAccounts?: boolean
   display: UsagePercentageDisplay
   view?: UsageDetailsView
@@ -173,6 +185,8 @@ export function UsageDetailsSubContentView({
     handleBodyScrollEnd,
     handleManualScrollIntent
   } = useUsageDetailsRailScrollSpy(sections)
+  const rowsKey = sections.map((section) => `${section.provider}:${section.accounts.length}`)
+  useHeldHeight(scrollContainerRef, isWaiting, [machineKey, ...rowsKey].join())
 
   return (
     <div className="flex min-h-0 flex-col text-[13px] text-foreground">
@@ -192,9 +206,12 @@ export function UsageDetailsSubContentView({
           onWheel={handleManualScrollIntent}
           onPointerDown={handleManualScrollIntent}
           onKeyDown={handleManualScrollIntent}
-          className="@container min-h-0 min-w-0 flex-1 overflow-y-auto px-4 pt-3 pb-4 scrollbar-sleek [scrollbar-gutter:stable]"
+          aria-busy={isWaiting}
+          className="@container min-h-0 min-w-0 flex-1 overflow-y-auto px-4 pt-3 pb-4 scrollbar-sleek [scrollbar-gutter:stable] [interpolate-size:allow-keywords]"
         >
-          {sections.length === 0 ? (
+          {sections.length === 0 && isWaiting ? (
+            <div className="h-24" />
+          ) : sections.length === 0 ? (
             <div className="flex flex-col items-center gap-2.5 py-7 text-center text-muted-foreground">
               <span>
                 {t(
@@ -251,6 +268,10 @@ export function UsageDetailsSubContentView({
                             )}
                           </TooltipContent>
                         </Tooltip>
+                      ) : section.waiting === 'line' ? (
+                        <UsageWaitingBars className="ml-auto">
+                          <span className={cn(USAGE_WAITING_BAR, 'h-2.5 w-20')} />
+                        </UsageWaitingBars>
                       ) : !hasUsageDetailsChart(section) ? (
                         <span className="ml-auto shrink-0 text-xs text-muted-foreground">
                           {section.anyLoading
