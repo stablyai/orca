@@ -1,3 +1,5 @@
+import { scanKiroUsageFiles } from '../../kiro-usage/scanner'
+import type { KiroUsageFile } from '../../kiro-usage/types'
 import { parentPort } from 'node:worker_threads'
 import { scanClaudeUsageFiles } from '../../claude-usage/scanner'
 import { scanCodexUsageFiles } from '../../codex-usage/scanner'
@@ -140,6 +142,21 @@ async function runScan(
       return {
         operation: 'scan',
         providerId: 'opencode',
+        sessions: result.sessions,
+        dailyAggregates: result.dailyAggregates
+      }
+    }
+    case 'kiro': {
+      const previous = await loadUsageSourceCache<KiroUsageFile>(request.sourceCache, 'batched')
+      const result = await scanKiroUsageFiles(request.worktrees, previous.sources, onFilesScanned)
+      if (
+        !(await canKeepUsageSourceCache(request.sourceCache.path, previous, result.processedFiles))
+      ) {
+        await persistSourceCache(request.sourceCache, result.processedFiles)
+      }
+      return {
+        operation: 'scan',
+        providerId: 'kiro',
         sessions: result.sessions,
         dailyAggregates: result.dailyAggregates
       }
