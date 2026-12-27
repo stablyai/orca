@@ -9,6 +9,8 @@ import {
   reportChatWorkerClosedByUser,
   reportChatWorkerProviderDeath
 } from './chat-worker-provider-death'
+import { spendWorkerTokens, type StopLimitedWorker } from '../token-limit/worker-token-limit-stop'
+import type { OrchestrationDb } from '../../db/orchestration-db'
 import type { WorkerTurnStopReportDeps } from './worker-turn-stop-report'
 import { readStructuredAgentSessionRecord } from '../../terminal-authority/structured-sessions/structured-worker-authority'
 import { getStructuredAgentSessionHost } from '../../../../native-chat/agent-session-wire/host/structured-agent-session-registry'
@@ -77,6 +79,8 @@ export type ChatWorkerRuntimeEventsHost = {
   getTurnStopReportDeps(): WorkerTurnStopReportDeps
   getRuntimeId(): string
   botRequestFailed(failure: StructuredAgentSessionRequestFailure): void
+  getOrchestrationDb(): OrchestrationDb | null
+  stopWorker: StopLimitedWorker
 }
 
 /** Tells a chat worker's Run what became of its provider; the chat host raises each event. */
@@ -104,6 +108,15 @@ export class ChatWorkerRuntimeEvents {
         }),
       (request) => this.host.botRequestFailed(request)
     )
+  }
+
+  /** Counts toward the limit of the worker this chat runs, and stops it there. */
+  tokensSpent(sessionId: string, tokens: number): void {
+    void spendWorkerTokens(sessionId, tokens, {
+      db: this.host.getOrchestrationDb(),
+      stopWorker: this.host.stopWorker,
+      notify: this.host.getTurnStopReportDeps().notify
+    })
   }
 
   /** A chat worker whose provider died between turns tells the Run that dispatched it. */

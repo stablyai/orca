@@ -178,6 +178,7 @@ export type StructuredAgentSessionEventTarget = {
   publish: dispatch.StructuredAgentSessionTargetPublish
   publishPromptSuggestion?: (suggestion: AgentSessionPromptSuggestion | null) => void
   publishContextUsage?: (contextUsage: AgentSessionContextUsage | null) => void
+  tokensSpent?: (tokens: number) => void
   /** Who is subscribed; `read` runs only when one of them can take what it reads. Null for nobody. */
   liveTextReaders?: () => LiveTextReaders | null
   publishLiveText?: (read: LiveTextRead) => void

@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { OrchestrationDb } from '../../db/orchestration-db'
 import { startsInChatLineage } from '../../../rpc/methods/orchestration/worker/start/worker-chat-lineage'
-import type { forwardedChatLineage } from './remote-owned-start'
+import { refuseUnsupportedTokenLimit, type forwardedChatLineage } from './remote-owned-start'
 
 type Runtime = Parameters<typeof forwardedChatLineage>[0]
 type Caller = Parameters<typeof forwardedChatLineage>[3]
@@ -39,4 +39,16 @@ describe('a chat-lineage start on a paired server', () => {
     expect(startsInChatLineage(runtime, db, claim, session('folder:elsewhere'))).toBe(false)
     expect(startsInChatLineage(runtime, db, {}, peer)).toBe(false)
   })
+})
+
+it('refuses a token limit an older server would silently drop', async () => {
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the capability probe reads only these members.
+  const server = { name: 'old', peerFingerprint: 'old' } as Parameters<
+    typeof refuseUnsupportedTokenLimit
+  >[1]
+  const start = (capabilities: string[], maxTokens?: number) =>
+    refuseUnsupportedTokenLimit(runtimeWith(capabilities), server, { maxTokens })
+  await expect(start([], 1000)).rejects.toThrow(/needs a newer Orca on 'old'/)
+  await start(['orchestration.worker-token-limit.v1'], 1000)
+  await start([])
 })

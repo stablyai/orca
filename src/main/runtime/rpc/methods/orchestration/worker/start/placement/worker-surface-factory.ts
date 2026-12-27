@@ -5,6 +5,8 @@ import { workerTabPerson } from '../../../../../../../bots/team-share/chat-tab-p
 import type { AgentLaunchSurfaceFactory } from '../../../../../../../agent-launch/agent-launch-surface-factories'
 import type { OrcaRuntimeService } from '../../../../../../orca-runtime'
 import type { OrchestrationDb } from '../../../../../../orchestration/db/orchestration-db'
+import type { WorkerStartInput } from '../worker-start-input'
+import { terminalTokenLimitError } from '../admission/worker-token-limit-admission'
 import type { CoordinatorChatPermission } from '../worker-chat-permission'
 import {
   createExistingWorktreeWorkerTerminal,
@@ -21,6 +23,7 @@ type WorkerSurfaceFactoryArgs = {
   db: OrchestrationDb
   dispatchId: string
   terminalTitle: string
+  params: Pick<WorkerStartInput, 'maxTokens'>
   parentPermission?: CoordinatorChatPermission
   launch: { preferences?: AgentLaunchPreferences }
   effects: WorkerEffect[]
@@ -65,6 +68,9 @@ export function workerSurfaceFactory(
       }
     },
     createTerminalAgent: async ({ worktreeId }) => {
+      if (args.params.maxTokens) {
+        throw terminalTokenLimitError()
+      }
       recordSurfaceStage(worktreeId)
       const dispatch = args.db.dispatches.getDispatchContextById(args.dispatchId)
       const terminal = await createExistingWorktreeWorkerTerminal({

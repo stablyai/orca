@@ -90,7 +90,13 @@ export class StructuredChatHostPart implements StructuredChatHost {
   private readonly chatWorkerEvents = new ChatWorkerRuntimeEvents({
     getTurnStopReportDeps: () => this.deps.workers().workerTurnStopReportDeps,
     getRuntimeId: () => this.deps.host.runtimeId,
-    botRequestFailed: (failure) => this.deps.bots.botSessions.requestFailed(failure)
+    botRequestFailed: (failure) => this.deps.bots.botSessions.requestFailed(failure),
+    getOrchestrationDb: () => this.deps.orchestration.getExistingOrchestrationDb(),
+    stopWorker: async (dispatchId) => {
+      const { stopWorkerAndHelpers } =
+        await import('../../rpc/methods/orchestration/worker/worker-stop')
+      return stopWorkerAndHelpers(this.deps.host.service, dispatchId, undefined)
+    }
   })
 
   readonly beginChatWorkerMove = (input: AccountMove) => {

@@ -12,6 +12,7 @@ export function structuredAgentSessionEphemeralPublications(
   setActivity: (activity: AgentSessionTurnActivity | null) => void
   setPromptSuggestion: (suggestion: AgentSessionPromptSuggestion | null) => void
   setContextUsage: (contextUsage: AgentSessionContextUsage | null) => void
+  addTokenSpend: (tokens: number) => void
 } {
   return {
     setActivity: (activity) => {
@@ -34,6 +35,10 @@ export function structuredAgentSessionEphemeralPublications(
         publicationKey: 'context-usage',
         run: (bound) => bound.publishContextUsage?.(contextUsage)
       })
+    },
+    // No publication key: each amount adds up, so none may replace another.
+    addTokenSpend: (tokens) => {
+      queue.submit({ bytes: 64, run: (bound) => bound.tokensSpent?.(tokens) })
     }
   }
 }

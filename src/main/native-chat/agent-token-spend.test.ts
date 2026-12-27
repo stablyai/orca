@@ -1,0 +1,45 @@
+import { expect, it } from 'vitest'
+import { ClaudeTokenSpend } from '../claude/context-usage/claude-token-spend'
+import { CodexTokenSpend } from '../codex/structured/journal/codex-token-spend'
+
+const usage = (input: number, cached: number, output: number) => ({
+  input_tokens: input,
+  cache_read_input_tokens: cached,
+  output_tokens: output
+})
+const stream = (event: unknown, parent: string | null = null) => ({
+  type: 'stream_event',
+  parent_tool_use_id: parent,
+  event
+})
+
+it('counts a Claude response once however many frames repeat its usage', () => {
+  const spend = new ClaudeTokenSpend()
+  const block = {
+    type: 'assistant',
+    parent_tool_use_id: null,
+    message: { id: 'msg_1', usage: usage(10, 1000, 1) }
+  }
+  const added = [
+    stream({ type: 'message_start', message: { id: 'msg_1', usage: usage(10, 1000, 1) } }),
+    block,
+    // A subagent streams at the same time; its closing usage must not land on msg_1.
+    stream({ type: 'message_start', message: { id: 'msg_2', usage: usage(5, 0, 1) } }, 'tool_1'),
+    block,
+    stream({ type: 'message_delta', usage: { output_tokens: 200 } }),
+    stream({ type: 'message_delta', usage: { output_tokens: 50 } }, 'tool_1')
+  ].map((frame) => spend.observe(frame))
+  expect(added).toEqual([1011, 0, 6, 0, 199, 49])
+})
+
+it('counts only new Codex use on a resumed thread', () => {
+  const spend = new CodexTokenSpend()
+  const frame = (threadId: string, total: number, last: number) => ({
+    threadId,
+    tokenUsage: { total: { totalTokens: total }, last: { totalTokens: last } }
+  })
+  expect(spend.observe('main', frame('main', 900_000, 40_000), false)).toBe(0)
+  expect(spend.observe('main', frame('main', 941_000, 41_000), true)).toBe(41_000)
+  expect(spend.observe('main', frame('main', 941_000, 41_000), true)).toBe(0)
+  expect(spend.observe('child', frame('child', 7000, 7000), true)).toBe(7000)
+})

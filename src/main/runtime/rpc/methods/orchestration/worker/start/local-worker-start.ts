@@ -5,6 +5,7 @@ import {
   refuseUnmatchedWorkerSelector,
   workerStartTargetLabel
 } from './worker-start-selector-refusal'
+import { refuseUnenforceableTokenLimit } from './admission/worker-token-limit-admission'
 import { preflightWorkerLaunchMode } from './launch/worker-agent-host-preflight'
 import { EXISTING_WORKTREE_SETUP, placeWorkerAgent } from './placement/worker-start-agent-placement'
 import { resolveExistingWorkerWorkspace } from './placement/folder-worktree-placement'
@@ -104,6 +105,7 @@ export async function startLocalWorker(args: LocalWorkerStartRequest): Promise<u
   })
   let { mode } = preflight
   const { warning: retryLaunchWarning } = preflight
+  refuseUnenforceableTokenLimit(params, { agent, mode })
   if (followUp?.retainedChat) {
     await runtime.ensureStructuredAgentSessionHost()
   }

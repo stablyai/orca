@@ -14,6 +14,7 @@ import {
   resolveWorkerStartRun,
   qualifyLiveWorkerFollowUp
 } from './start/admission/worker-start-authority'
+import { serverTokenLimitError } from './start/admission/worker-token-limit-admission'
 import { parseTaskDeps } from './start/admission/task-deps-argument'
 import { WorkerStartParams } from '../../../../../../shared/rpc-contract/orchestration/orchestration-worker-start-params'
 import {
@@ -76,6 +77,10 @@ export async function startWorker(
       "--item can't be combined with --on: worker-start --item starts workers on this computer, where the item is. No effects were applied.",
       { effectsApplied: false }
     )
+  }
+  // Only a server too old to own its workers is reached here by --on, and it runs them in terminals.
+  if (startParams.maxTokens && startParams.on) {
+    throw serverTokenLimitError(startParams.on)
   }
   // A permission switch during preflight must not change the choice this start inherits.
   const parentPermission =
