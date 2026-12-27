@@ -1,11 +1,10 @@
 import { botSentFileKinds, type BotSentFiles } from '#shared/bots/connectors/bot-sent-files'
 import { nativeChatFileType } from '#shared/native-chat/attachments/native-chat-text-attachment-references'
-import { formatNativeChatFileReference } from '#shared/native-chat/input/composer/agent-image-paste'
 import type { RuntimeFileOperationArgs } from '../../runtime/files/runtime-file-client-types'
 import { NativeChatFileCard } from './files/NativeChatFileCard'
 import { NativeChatMarkdown } from './markdown/NativeChatMarkdown'
 import { NativeChatImageAttachments } from './media/images/NativeChatImageAttachments'
-import { NativeChatTextAttachments } from './media/text/NativeChatTextAttachments'
+import { NativeChatAttachmentButton } from './media/text/NativeChatTextAttachments'
 
 /** What a bot sent to its chat app mid-turn: its words, then the files as cards. */
 export function NativeChatSentFilesCard({
@@ -26,12 +25,11 @@ export function NativeChatSentFilesCard({
       ) : null}
       {files.map(({ key, name, path }) =>
         path ? (
-          <NativeChatTextAttachments
+          <NativeChatAttachmentButton
             key={key}
-            content={formatNativeChatFileReference(path)}
-            structured
+            path={path}
+            sentName={name}
             runtimeContext={runtimeContext}
-            renderText={() => null}
           />
         ) : (
           <NativeChatFileCard

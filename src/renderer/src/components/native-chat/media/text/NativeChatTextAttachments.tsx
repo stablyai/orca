@@ -143,12 +143,15 @@ function StructuredAttachmentScope({
   )
 }
 
-function AttachmentButton({
+export function NativeChatAttachmentButton({
   path,
+  sentName,
   runtimeContext,
   stagedScope
 }: {
   path: string
+  /** The file's own name, where the stored copy's was changed to suit the disk. */
+  sentName?: string
   runtimeContext?: RuntimeFileOperationArgs | null
   stagedScope?: string | null
 }) {
@@ -168,10 +171,12 @@ function AttachmentButton({
   const uploadState = useNativeChatStagedUploadState(path)
   const uploadProgress = uploadProgressPercent(uploadState)
   const uploadFailed = uploadState?.status === 'failed'
-  const name = chatTextAttachmentName(
-    path,
-    t('components.native-chat.composer.pastedTextLabel', 'Pasted text')
-  )
+  const name =
+    sentName ??
+    chatTextAttachmentName(
+      path,
+      t('components.native-chat.composer.pastedTextLabel', 'Pasted text')
+    )
   const activeOpen = visible && !(open === 'staged' && !staged) ? open : null
   if (open && !activeOpen) {
     setOpen(null)
@@ -291,7 +296,7 @@ export function NativeChatTextAttachments({
     <>
       {!hideTokens || text || paths.length === 0 ? renderText(hideTokens ? text : content) : null}
       {paths.map((path) => (
-        <AttachmentButton
+        <NativeChatAttachmentButton
           key={JSON.stringify([path, runtimeContext])}
           path={path}
           runtimeContext={runtimeContext}

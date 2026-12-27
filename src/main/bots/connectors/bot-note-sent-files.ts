@@ -5,13 +5,13 @@ import {
 } from '#shared/bots/connectors/bot-sent-files'
 import type { AgentJournalPlainStatusItem } from '#shared/agent-session/journal/agent-session-journal-types'
 import { AGENT_SESSION_TURN_NOTICE_PRESENTATION } from '#shared/agent-session/journal/agent-session-turn-notice'
-import {
-  boundPayload,
-  PROVIDER_FRAME_PAYLOAD_LIMITS
-} from '../../native-chat/agent-session-journal/item-lifecycle/journal-payload-bounds'
+import { boundPayload } from '../../native-chat/agent-session-journal/item-lifecycle/journal-payload-bounds'
 import { getAgentSessionAttachmentStore } from '../../native-chat/agent-session-attachments/agent-session-attachment-store-registry'
 import { copyLocalAttachmentToStore } from '../chats/bot-attachment-images'
 import { writeInChatThrough, type ChatStatusLineHost } from '../chats/bot-chat-status-line'
+
+// Cut short, the list can't be read back; long names of a reply's most files stay well inside this.
+const SENT_FILES_FRAME_LIMITS = { inlineHeadBytes: 128 * 1024 }
 
 type SentFile = { path: string; name: string }
 
@@ -45,7 +45,7 @@ export async function noteSentFiles(
     providerFrame: {
       provider: 'orca',
       kind: BOT_SENT_FILES_FRAME_KIND,
-      payload: boundPayload(JSON.stringify(files), PROVIDER_FRAME_PAYLOAD_LIMITS)
+      payload: boundPayload(JSON.stringify(files), SENT_FILES_FRAME_LIMITS)
     }
   }
   return writeInChatThrough(host, sessionId, body, 'sent-files:', sent.replyId)
