@@ -19,7 +19,8 @@ function attach(
   repoPath: string,
   number: number,
   gitlabProject = project,
-  connectionId: string | null = null
+  connectionId: string | null = null,
+  wslDistro?: string
 ): Promise<HostedReviewInfo> {
   return withCachedGitLabApproval(
     {
@@ -35,7 +36,7 @@ function attach(
     },
     repoPath,
     connectionId,
-    {}
+    wslDistro ? { localGitExecOptions: { wslDistro } } : {}
   )
 }
 
@@ -73,7 +74,7 @@ describe('GitLab approval batch', () => {
     )
     void attach('/parse', 4)
     void attach('/parse', 9)
-    rereadGitLabApprovals('/parse', null, project)
+    rereadGitLabApprovals('/parse', null, project, {})
 
     expect((await attach('/parse', 4)).approval).toEqual({
       approvalsRequired: 2,
@@ -92,7 +93,7 @@ describe('GitLab approval batch', () => {
       .mockResolvedValueOnce(response(approvedByMe))
     await attach('/race', 4)
     await vi.waitFor(() => expect(glabExecFileAsyncMock).toHaveBeenCalledTimes(1))
-    rereadGitLabApprovals('/race', null, project)
+    rereadGitLabApprovals('/race', null, project, {})
     expect((await attach('/race', 4)).approval?.userHasApproved).toBe(true)
 
     finishOldRead(response(awaitingMe))
@@ -103,7 +104,7 @@ describe('GitLab approval batch', () => {
   it("reads from the review's host, not the one the checkout points at", async () => {
     glabExecFileAsyncMock.mockResolvedValue(response(awaitingMe))
     void attach('/host', 4)
-    rereadGitLabApprovals('/host', null, project)
+    rereadGitLabApprovals('/host', null, project, {})
     await attach('/host', 4)
 
     expect(glabExecFileAsyncMock.mock.lastCall?.[0]).toEqual(
@@ -114,18 +115,18 @@ describe('GitLab approval batch', () => {
   it('drops the previous approval when the next read fails', async () => {
     glabExecFileAsyncMock.mockResolvedValue(response(awaitingMe))
     void attach('/failure', 4)
-    rereadGitLabApprovals('/failure', null, project)
+    rereadGitLabApprovals('/failure', null, project, {})
     expect((await attach('/failure', 4)).approval?.userCanApprove).toBe(true)
 
     glabExecFileAsyncMock.mockRejectedValue(new Error('HTTP 502'))
-    rereadGitLabApprovals('/failure', null, project)
+    rereadGitLabApprovals('/failure', null, project, {})
     expect((await attach('/failure', 4)).approval).toBeUndefined()
   })
 
   it("never shows one project's approval on the same MR number in another", async () => {
     glabExecFileAsyncMock.mockResolvedValue(response(awaitingMe))
     void attach('/moved', 4)
-    rereadGitLabApprovals('/moved', null, project)
+    rereadGitLabApprovals('/moved', null, project, {})
     expect((await attach('/moved', 4)).approval?.userCanApprove).toBe(true)
 
     expect(
@@ -138,8 +139,18 @@ describe('GitLab approval batch', () => {
     void attach('/shared', 4, project, 'ssh-1')
     glabExecFileAsyncMock.mockResolvedValue(response(approvedByMe))
     void attach('/shared', 4)
-    rereadGitLabApprovals('/shared', null, project)
+    rereadGitLabApprovals('/shared', null, project, {})
 
     expect((await attach('/shared', 4)).approval?.userHasApproved).toBe(true)
+  })
+  it("never shows one WSL distro's approval under another", async () => {
+    glabExecFileAsyncMock.mockResolvedValue(response(awaitingMe))
+    void attach('/distro', 4, project, null, 'Ubuntu')
+    rereadGitLabApprovals('/distro', null, project, { wslDistro: 'Ubuntu' })
+    expect((await attach('/distro', 4, project, null, 'Ubuntu')).approval?.userCanApprove).toBe(
+      true
+    )
+
+    expect((await attach('/distro', 4, project, null, 'Debian')).approval).toBeUndefined()
   })
 })

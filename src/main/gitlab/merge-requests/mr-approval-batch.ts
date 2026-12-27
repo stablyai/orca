@@ -8,6 +8,7 @@ import {
   type HostedReviewExecutionOptions
 } from '../../source-control/hosted-review-git-options'
 import { acquire, release } from '../requests/glab-request-admission'
+import { glabRunKey, type LocalGitExecOptions } from '../projects/gitlab-known-host-probe'
 import { resolveAuthorizedGlabProjectRef } from '../projects/glab-host-trust'
 import { glabProjectExecOptions } from '../projects/gitlab-project-ref-resolution'
 import { glabExecFileAsync } from '../../git/command-runner/hosted-cli/glab-exec-file'
@@ -35,9 +36,15 @@ type ProjectApprovals = {
 
 const projects = new Map<string, ProjectApprovals>()
 
-// Keyed by project too, so a checkout whose origin changed never shows the old project's approvals.
-function projectKey(repoPath: string, connectionId: string | null, projectRef: ProjectRef): string {
-  return [connectionId ?? '', repoPath, projectRef.host, projectRef.path].join('\0')
+// Keyed by project, and by where glab runs because each WSL distro has its own login.
+function projectKey(
+  repoPath: string,
+  connectionId: string | null,
+  projectRef: ProjectRef,
+  localGitOptions: LocalGitExecOptions
+): string {
+  const runKey = glabRunKey(repoPath, connectionId, localGitOptions)
+  return [runKey, repoPath, projectRef.host, projectRef.path].join('\0')
 }
 
 type RawApprovalNode = {
@@ -146,7 +153,12 @@ export async function withCachedGitLabApproval(
   if (review.provider !== 'gitlab' || review.state !== 'open' || !projectRef) {
     return review
   }
-  const key = projectKey(repoPath, connectionId, projectRef)
+  const key = projectKey(
+    repoPath,
+    connectionId,
+    projectRef,
+    getHostedReviewLocalGitOptions(options)
+  )
   let entry = projects.get(key)
   if (!entry) {
     entry = {
@@ -182,9 +194,10 @@ export async function withCachedGitLabApproval(
 export function rereadGitLabApprovals(
   repoPath: string,
   connectionId: string | null,
-  projectRef: ProjectRef
+  projectRef: ProjectRef,
+  localGitOptions: LocalGitExecOptions
 ): void {
-  const entry = projects.get(projectKey(repoPath, connectionId, projectRef))
+  const entry = projects.get(projectKey(repoPath, connectionId, projectRef, localGitOptions))
   if (entry) {
     entry.approvals = new Map()
     entry.rereading = refresh(entry)

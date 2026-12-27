@@ -73,6 +73,6 @@ export async function setMRApproval(
     release()
     // Even a failed write may have landed; later reads must not reuse an answer from before it.
     invalidateReviewLookupsAfterPRMutation(repoPath, connectionId)
-    rereadGitLabApprovals(repoPath, connectionId ?? null, projectRef)
+    rereadGitLabApprovals(repoPath, connectionId ?? null, projectRef, localGitOptions)
   }
 }
