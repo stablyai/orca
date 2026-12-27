@@ -1,4 +1,4 @@
-import { useCallback, useRef, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import type { PersistedTrustedOrcaHooks } from '../../../../src/shared/workspace-setup/orca-yaml-hook-types'
 import { ARCHIVE_HOOK_FAILED_REMOVAL_CODE } from '../../../../src/shared/worktree/removal/archive-hook-removal-gate'
 import { translate } from '../../i18n/mobile-i18n'
@@ -111,9 +111,10 @@ export function useHostWorktreeDelete(args: {
   client: RpcClient | null
   clientForRow: (item: Worktree) => RpcClient | null
   fetchWorktrees: () => Promise<void>
+  onRowTaken?: (row: Worktree, taken: boolean) => void
   state: HostScreenState
 }) {
-  const { client, clientForRow, fetchWorktrees, state } = args
+  const { client, clientForRow, fetchWorktrees, onRowTaken, state } = args
   const { reportDeleteFailure, reportWorktreeKept, ...deleteFailure } =
     useWorktreeDeleteFailure(client)
   const reportUnreachable = useUnreachableReport(reportDeleteFailure)
@@ -142,11 +143,19 @@ export function useHostWorktreeDelete(args: {
   )
 
   const hideRow = useCallback((item: Worktree) => {
+    if (onRowTaken) {
+      onRowTaken(item, true)
+      return
+    }
     const removeFromList = (list: Worktree[]) => removeWorktreeRow(list, item)
     setWorktrees(removeFromList)
     setLastKnownWorktrees(removeFromList)
   }, [])
   const restoreRow = useCallback((item: Worktree, clients: RowClients) => {
+    if (onRowTaken) {
+      onRowTaken(item, false)
+      return
+    }
     // After a host switch the list is another desktop's; the old desktop's row must not join it.
     if (clients.desktopClient !== clientRef.current) {
       return
@@ -159,6 +168,14 @@ export function useHostWorktreeDelete(args: {
     setWorktrees(putBack)
     setLastKnownWorktrees(putBack)
   }, [])
+
+  // A prompt its replaced client left behind can't be answered, so a list drawn elsewhere gets the row back.
+  useEffect(() => {
+    if (onRowTaken && archiveTrustRequest && !onThisDesktop(archiveTrustRequest)) {
+      setArchiveTrustRequest(null)
+      onRowTaken(archiveTrustRequest.item, false)
+    }
+  }, [archiveTrustRequest, onRowTaken, onThisDesktop, setArchiveTrustRequest])
 
   const removeWorktree = useCallback(
     async (
@@ -226,7 +243,11 @@ export function useHostWorktreeDelete(args: {
       const decision = await decideArchiveHookRun({
         ...clients,
         // Without the desktop's catalog a same-id repo elsewhere can't be ruled out, so only an exact-script approval counts.
-        repos: desktopRepos.length > 0 ? [...desktopRepos, ...serverRepos.values()] : null,
+        // A list drawn elsewhere never reads every host's repos.
+        repos:
+          desktopRepos.length > 0 && !onRowTaken
+            ? [...desktopRepos, ...serverRepos.values()]
+            : null,
         item,
         approvedArchiveHash
       })
@@ -316,7 +337,7 @@ export function useHostWorktreeDelete(args: {
           repos: request.repos,
           repoId: request.prompt.repoId,
           contentHash: request.prompt.contentHash,
-          alwaysTrust,
+          alwaysTrust: alwaysTrust && !onRowTaken,
           kind: 'archive',
           guard: { failWhenDisconnected: true, beforeSend: refuseUnless(sameConnection) }
         })

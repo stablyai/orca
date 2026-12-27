@@ -527,6 +527,10 @@ export const DECLARED_RPC_CALLERS: Readonly<Record<string, RpcMethodCallers>> = 
   'bots.connect.redeem': { phone: 'execution-host', teammate: 'accountWide' },
   'bots.connect.start': { phone: 'execution-host', teammate: 'accountWide' },
   'bots.connect.wait': { phone: 'execution-host', teammate: 'accountWide' },
+  'bots.connection.set': {
+    phone: 'execution-host',
+    teammate: { class: 'scoped', hostWindow: 'none' }
+  },
   'bots.connector.offer': { phone: 'refused', teammate: 'refused' },
   'bots.connectors': { phone: 'refused', teammate: 'refused' },
   'bots.create': { phone: 'execution-host', teammate: 'refused' },

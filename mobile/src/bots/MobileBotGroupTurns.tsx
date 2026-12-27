@@ -55,11 +55,7 @@ import {
   type MobileBotGroupFaces
 } from './MobileBotGroupQuotedQuestion'
 import type { MobileBotGroupQuestionJump } from './use-mobile-bot-group-question-jump'
-import {
-  editedQuestion,
-  questionPostId,
-  type BotGroupQuestion
-} from '../../../src/shared/bots/groups/bot-group-room-order'
+import type { BotGroupQuestion } from '../../../src/shared/bots/groups/bot-group-room-order'
 import { MobileBotGroupPeerRequestLine } from './MobileBotGroupPeerRequestLine'
 import {
   deriveMobileBotGroupTurnHeader,
@@ -217,8 +213,6 @@ const MobileBotGroupTurnBody = memo(function MobileBotGroupTurnBody({
   // The saved reply and the answer a member asked for close what shows; the unfolded messages are the
   // journal, so prose that folding hid is not drawn again.
   const edit = useMobileBotGroupPostMark(turn.operationId)?.edit?.text
-  const questionEdit = useMobileBotGroupPostMark(question ? questionPostId(question) : '')?.edit
-    ?.text
   const shown = useMemo(
     () =>
       withBotGroupTurnEdit(
@@ -277,7 +271,7 @@ const MobileBotGroupTurnBody = memo(function MobileBotGroupTurnBody({
             >
               {question ? (
                 <MobileBotGroupQuotedQuestion
-                  question={editedQuestion(question, questionEdit)}
+                  question={question}
                   faces={faces}
                   fontScale={fontScale}
                   onOpen={jump.open}

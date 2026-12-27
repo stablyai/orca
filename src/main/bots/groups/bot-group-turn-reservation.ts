@@ -8,7 +8,7 @@ import type { Bot } from '../../../shared/bot-types'
 import { mintAgentSessionOperationId } from '../../runtime/orchestration/mailbox/structured-pointer/structured-pointer-operation-id'
 import { completedGroupReplies } from './bot-group-completed-replies'
 import type { BotGroupRuntime } from './bot-group-runtime'
-import { collectRemoteAnswers } from './bot-group-remote-answers'
+import { placeRemoteAnswers } from './bot-group-remote-answers'
 import { withGroupPostEdits } from './bot-group-post-edits'
 import { withGroupThreadRoot } from './bot-group-thread-root'
 
@@ -30,7 +30,9 @@ export async function reserveGroupTurns(
   completed: Awaited<ReturnType<typeof completedGroupReplies>>
   editedAt?: ReadonlyMap<string, number>
 }> {
-  const page = groups.store.roomMessages(group.id, threadId, 40)
+  const read = () => groups.store.roomMessages(group.id, threadId, 40)
+  const appended = groups.store.watchAppends()
+  const page = read()
   const neverReached = new Set<string>()
   const replies = await completedGroupReplies(
     groups,
@@ -43,10 +45,11 @@ export async function reserveGroupTurns(
   if (!isCurrent()) {
     return { turns: [], contexts, history: [], completed: replies }
   }
-  // Remote answers are merged after that read, so one that arrived during it is in this context.
+  // Remote answers that arrived during that read are in this context, also as newer lines.
+  const current = placeRemoteAnswers(groups, page).outdated || appended() ? read() : page
   const { history, completed, editedAt } = withGroupPostEdits(
     groups,
-    withGroupThreadRoot(groups, group, threadId, collectRemoteAnswers(groups, page)),
+    withGroupThreadRoot(groups, group, threadId, current),
     replies
   )
   const turns = botIds.flatMap((botId) => {

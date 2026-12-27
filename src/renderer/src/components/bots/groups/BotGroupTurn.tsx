@@ -1,7 +1,7 @@
 import { useUiLanguageRevision } from '@/i18n/use-ui-language-revision'
 import type { ExecutionHostId } from '../../../../../shared/execution-host/execution-host'
 import { useTranslate } from '@/i18n/use-translate'
-import { memo, useContext, useMemo } from 'react'
+import { memo, useMemo } from 'react'
 import { useBotGroupTurnRows } from './use-bot-group-turn-rows'
 import { createNativeChatMessageListProjection } from '../../native-chat/conversation/projection/native-chat-message-list-projection'
 import { Reply, Square } from 'lucide-react'
@@ -32,12 +32,7 @@ import {
   type BotGroupTurn as Turn
 } from '../../../../../shared/bots/groups/bot-group'
 import { queuedMessageCardNeedsAttention } from '#shared/agent-session/view/structured-agent-session-queued-cards'
-import {
-  editedQuestion,
-  isOwnLine,
-  questionPostId,
-  type BotGroupRoomRow
-} from '#shared/bots/groups/bot-group-room-order'
+import { isOwnLine, type BotGroupRoomRow } from '#shared/bots/groups/bot-group-room-order'
 import { BotGroupQuotedQuestion } from './BotGroupQuotedQuestion'
 import type { BotGroupSession } from './BotGroupSessionReader'
 import type { NativeChatTurnStatus } from '../../../../../shared/native-chat/transcript/turns/native-chat-turn-status'
@@ -56,7 +51,7 @@ import { NativeChatHarnessSwitchedRow } from '../../native-chat/messages/notices
 import { BotGroupLimitLine } from './BotGroupLimitLine'
 import { BotGroupPeerRequestLine } from './BotGroupPeerRequestLine'
 import { BotGroupPostActions, BotGroupPostMarks } from './BotGroupPostTools'
-import { BotGroupMarksContext, useBotGroupTurnMessages } from './use-bot-group-marks'
+import { useBotGroupTurnMessages } from './use-bot-group-marks'
 const noItems: never[] = []
 
 type BotGroupTurnProps = {
@@ -167,9 +162,6 @@ const BotGroupTurnContent = memo(function BotGroupTurnContent({
     hasFrozenItems: turn.frozenItems !== undefined,
     journalItems
   })
-  const marks = useContext(BotGroupMarksContext)
-  const questionEdit =
-    line?.question && marks?.byPost.get(questionPostId(line.question))?.edit?.text
   const quiet = !!line && isOwnLine(line) && isQuietBotGroupWake(turn, items, true)
   const canonical = items.find((item) => item.body.kind === 'turn')
   const lifecycle = canonical?.body.kind === 'turn' ? canonical.body : null
@@ -346,10 +338,7 @@ const BotGroupTurnContent = memo(function BotGroupTurnContent({
           onKeyDown={(event) => closeNativeChatSubagentOnEscape(event, subagentKey)}
         >
           {line?.question && roomLinks.openQuestion ? (
-            <BotGroupQuotedQuestion
-              question={editedQuestion(line.question, questionEdit)}
-              onOpen={roomLinks.openQuestion}
-            />
+            <BotGroupQuotedQuestion question={line.question} onOpen={roomLinks.openQuestion} />
           ) : null}
           <NativeChatWorkingStatus
             bot={{ name: turn.botName, src, outfit, fallback: botFallback(bot), showName: true }}
