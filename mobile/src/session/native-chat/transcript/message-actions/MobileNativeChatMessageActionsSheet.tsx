@@ -1,15 +1,30 @@
-import { useContext, useRef, useState, useSyncExternalStore } from 'react'
+import {
+  useContext,
+  useRef,
+  useState,
+  useSyncExternalStore,
+  type Dispatch,
+  type SetStateAction
+} from 'react'
 import { Alert, Modal, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native'
 import {
   Copy,
   GitFork,
   MessageSquarePlus,
   Pencil,
+  Quote,
   TextSelect,
   Trash2,
   X
 } from 'lucide-react-native'
 import type { NativeChatMessage } from '../../../../../../src/shared/native-chat/native-chat-types'
+import {
+  appendNativeChatQuote,
+  formatNativeChatQuote,
+  NATIVE_CHAT_QUOTE_SOURCE_DATASET
+} from '../../../../../../src/shared/native-chat/input/quotes/native-chat-quote-selection'
+import { stripHiddenCharactersFromEdit } from '../../../../../../src/shared/text/prompt-hidden-characters'
+import { useMobileNativeChatSelectionQuote } from '../../composer/quotes/use-mobile-native-chat-selection-quote'
 import {
   ActionSheetContent,
   type ActionSheetAction
@@ -34,10 +49,17 @@ import { MobileNativeChatRewindContext } from './mobile-native-chat-rewind-conte
 import { MobileNativeChatRowOverlaysContext } from './mobile-native-chat-row-overlays'
 import { subscribeToNothing } from '../../../../../../src/shared/collections/subscribe-to-nothing'
 
+const QUOTE_SOURCE_PROPS = { dataSet: NATIVE_CHAT_QUOTE_SOURCE_DATASET }
+// A mouse press would clear the selection, and with it the button, before the click lands.
+const KEEP_SELECTION_PROPS = {
+  onMouseDown: (event: { preventDefault: () => void }) => event.preventDefault()
+}
+
 type Props = {
   message: NativeChatMessage
   rewindable?: true
   rewindUnavailableMessage?: string
+  editDraft?: Dispatch<SetStateAction<string>>
   onClose: () => void
 }
 
@@ -45,6 +67,7 @@ export function MobileNativeChatMessageActionsSheet({
   message,
   rewindable,
   rewindUnavailableMessage,
+  editDraft,
   onClose
 }: Props): React.JSX.Element {
   const t = useMobileTranslation()
@@ -213,21 +236,50 @@ export function MobileNativeChatMessageActionsSheet({
           }
         />
       </BottomDrawer>
-      {selecting ? <SelectTextScreen text={text} onClose={onClose} /> : null}
+      {selecting ? (
+        <SelectTextScreen
+          text={text}
+          // Only agent replies are quotable, as on desktop and in the transcript.
+          onQuote={
+            editDraft && message.role === 'assistant'
+              ? (quote) =>
+                  editDraft(
+                    (draft) =>
+                      // The same strip as the composer's Quote tab, so no hidden instructions ride in.
+                      stripHiddenCharactersFromEdit(
+                        draft,
+                        appendNativeChatQuote(draft, formatNativeChatQuote(quote))
+                      ).text
+                  )
+              : undefined
+          }
+          onClose={onClose}
+        />
+      ) : null}
     </>
   )
 }
 
 function SelectTextScreen({
   text,
+  onQuote,
   onClose
 }: {
   text: string
+  onQuote?: (quote: string) => void
   onClose: () => void
 }): React.JSX.Element {
   const colors = useMobileColors()
   const styles = useThemedStyles(stylesSheet)
   const t = useMobileTranslation()
+  const selected = useMobileNativeChatSelectionQuote()
+  const quote = onQuote ? selected : null
+  const quoteLabel = t('chat.selectionQuote.action', 'Quote')
+  const close = () => {
+    // The page keeps a selection inside removed nodes, so the composer's Quote tab would still offer it.
+    globalThis.getSelection?.()?.removeAllRanges()
+    onClose()
+  }
   const insets = useWindowSafeAreaInsets()
   // In the web shell, system Back reaches the shell's claim stack, not this Modal: without a claim it closes the chat underneath.
   useBackClaim(() => {
@@ -235,7 +287,7 @@ function SelectTextScreen({
     return true
   })
   return (
-    <Modal visible animationType="slide" onRequestClose={onClose}>
+    <Modal visible animationType="slide" onRequestClose={close}>
       <View
         style={[
           styles.screen,
@@ -251,18 +303,40 @@ function SelectTextScreen({
           <Text style={styles.title}>
             {t('chat.messageActionsSheet.selectText', 'Select text')}
           </Text>
-          <Pressable
-            onPress={onClose}
-            hitSlop={12}
-            accessibilityLabel={t('common.close', 'Close')}
-            accessibilityRole="button"
-            style={({ pressed }) => [styles.close, pressed && pressedStyle]}
-          >
-            <X size={20} color={colors.textSecondary} />
-          </Pressable>
+          <View style={styles.headerActions}>
+            {quote !== null && onQuote ? (
+              <Pressable
+                onPress={() => {
+                  onQuote(quote)
+                  close()
+                }}
+                hitSlop={8}
+                {...KEEP_SELECTION_PROPS}
+                accessibilityRole="button"
+                accessibilityLabel={quoteLabel}
+                accessibilityHint={t(
+                  'chat.selectionQuote.hint',
+                  'Adds the selected text to your message as a quote'
+                )}
+                style={({ pressed }) => [styles.quote, pressed && pressedStyle]}
+              >
+                <Quote size={16} color={colors.textSecondary} strokeWidth={2} />
+                <Text style={styles.quoteLabel}>{quoteLabel}</Text>
+              </Pressable>
+            ) : null}
+            <Pressable
+              onPress={close}
+              hitSlop={12}
+              accessibilityLabel={t('common.close', 'Close')}
+              accessibilityRole="button"
+              style={({ pressed }) => [styles.close, pressed && pressedStyle]}
+            >
+              <X size={20} color={colors.textSecondary} />
+            </Pressable>
+          </View>
         </View>
         <ScrollView contentContainerStyle={styles.body}>
-          <Text selectable style={styles.text}>
+          <Text selectable style={styles.text} {...(onQuote ? QUOTE_SOURCE_PROPS : {})}>
             {text}
           </Text>
         </ScrollView>
@@ -283,6 +357,9 @@ const stylesSheet = themedStyleSheet((colors) => ({
     borderBottomColor: colors.borderSubtle
   },
   title: { color: colors.textPrimary, fontSize: typography.titleSize, fontWeight: '600' },
+  headerActions: { flexDirection: 'row', alignItems: 'center', gap: spacing.md },
+  quote: { flexDirection: 'row', alignItems: 'center', gap: spacing.xs, padding: spacing.xs },
+  quoteLabel: { color: colors.textSecondary, fontSize: typography.bodySize, fontWeight: '600' },
   close: { padding: spacing.xs },
   body: { padding: spacing.lg },
   text: { color: colors.textPrimary, fontSize: typography.bodySize, lineHeight: 22 }
