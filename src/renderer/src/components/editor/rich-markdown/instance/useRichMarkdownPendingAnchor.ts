@@ -1,6 +1,7 @@
 import { useEffect, type RefObject } from 'react'
 import type { Editor } from '@tiptap/react'
 import type { PendingMarkdownAnchor } from '@/store/slices/editor/types/pending-editor-reveal'
+import { finishMathDrawing } from '../schema/rich-markdown-math-drawing'
 import { scrollToAnchorInEditor } from '../../markdown/navigation/markdown-anchor-scroll'
 import { autoFocusRichEditor } from './rich-markdown-auto-focus'
 
@@ -25,6 +26,7 @@ export function useRichMarkdownPendingAnchor({
     const reveal = (): void => {
       // Why: consume found or not so the anchor cannot scroll a later open.
       onPendingAnchorSettled?.()
+      finishMathDrawing(editor.view.dom)
       const heading = scrollToAnchorInEditor(rootRef.current, pendingAnchor.anchor)
       if (heading && editor.view.dom.contains(heading)) {
         // Why: replace the start-of-document autofocus so typing edits at the heading instead of jumping to the top.

@@ -1,5 +1,6 @@
 import type { Editor } from '@tiptap/react'
 import type { DiffComment } from '../../../../../../shared/file-review/diff-comment-types'
+import { finishMathDrawing } from '../schema/rich-markdown-math-drawing'
 import { getRichMarkdownCommentAnchorTop } from './rich-markdown-review-annotations'
 import { getRichMarkdownCommentBlocks } from './rich-markdown-comment-blocks'
 import {
@@ -20,6 +21,7 @@ export function measureRichMarkdownReviewNotePositions({
   markdownComments,
   markdownSourceLineOffset
 }: MeasureRichMarkdownReviewNotePositionsOptions): RichMarkdownReviewNotePosition[] {
+  finishMathDrawing(editor.view.dom)
   const containerRect = container.getBoundingClientRect()
   const blocks = getRichMarkdownCommentBlocks(editor)
   const nextPositions = markdownComments
