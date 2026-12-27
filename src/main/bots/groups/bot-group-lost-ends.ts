@@ -1,6 +1,7 @@
 // Ends a crash kept from being saved, found in each member's own last turns.
 import {
   botGroupRoomMembers,
+  botGroupTurnEndFields,
   botGroupWokenOperation,
   type BotGroup
 } from '#shared/bots/groups/bot-group'
@@ -54,7 +55,8 @@ async function lostEnds(
   const lines = groups.store.roomMessages(seat.groupId, seat.threadId, 40)
   const since = lines.find(({ turns }) => turns.some(({ placed }) => placed))?.createdAt
   let savesEnds = false
-  return snapshot.items.flatMap(({ itemId, body, observedAt }) => {
+  return snapshot.items.flatMap((item) => {
+    const { itemId, body, observedAt } = item
     if (body.kind !== 'turn' || body.state === 'running') {
       return []
     }
@@ -72,7 +74,9 @@ async function lostEnds(
         !turn.error &&
         !turn.revoked
       : savesEnds && ownTurnOpener(snapshot, itemId) !== null
-    return lost ? [{ ...seat, turnId: body.turnId, endedAt: observedAt }] : []
+    // Its row's own time is when it started.
+    const { endedAt = observedAt } = botGroupTurnEndFields(item)
+    return lost ? [{ ...seat, turnId: body.turnId, endedAt }] : []
   })
 }
 
