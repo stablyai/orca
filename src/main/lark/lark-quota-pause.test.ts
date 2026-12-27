@@ -2,6 +2,7 @@ import { describe, expect, it, vi } from 'vitest'
 import type { JournalConnectorReplyRow } from '../../shared/agent-session/journal/journal-connector-reply'
 import { setSecretStore } from '#shared/secure-storage/secret-store'
 import type { ConnectorReplyJournal } from '../connector-cloud/connector-reply-outbox'
+import { refused } from '../external-conversations/external-conversation-types'
 import {
   APP_SCOUT,
   cleanupTopicHarness,
@@ -288,7 +289,7 @@ describe('Feishu/Lark monthly API quota pause (99991403)', () => {
       // Refused by the chat: nothing of it may show up in the group later.
       vi.spyOn(fake.seam, 'start').mockImplementationOnce(async (_host, conversation) => ({
         conversation,
-        initial: { outcome: 'refused', reason: 'busy' }
+        initial: refused('chat_gone')
       }))
       await push(APP_SCOUT, { id: 'om_refused', text: '@_user_1 and the logo?' })
       await vi.waitFor(() => expect(fake.seam.start).toHaveBeenCalledTimes(1))
