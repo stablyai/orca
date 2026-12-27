@@ -1,4 +1,11 @@
-import { useCallback, useLayoutEffect, useRef, type CSSProperties, type RefObject } from 'react'
+import {
+  useCallback,
+  useLayoutEffect,
+  useRef,
+  type ReactNode,
+  type CSSProperties,
+  type RefObject
+} from 'react'
 import {
   Columns2,
   Ellipsis,
@@ -20,6 +27,8 @@ import {
 } from '@/components/ui/dropdown-menu'
 import { TruncatedSidebarLabel } from '@/components/ui/truncated-sidebar-label'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
+import { useElementSize } from '@/hooks/use-element-size'
+import { fitChatGrid } from './chat-grid-fit'
 import { useTranslate } from '@/i18n/use-translate'
 import { useAppStoreFields } from '@/store/use-app-store-keys'
 import { selectKnownWorktreeById } from '@/store/workspaces/selection/known-worktree-selection'
@@ -267,21 +276,28 @@ function WorkspaceChatSplitPane({
 
 export function WorkspaceChatSplitLayout({
   split,
-  entries
+  entries,
+  className,
+  children
 }: {
-  split: WorkspaceChatSplit
-  entries: readonly ShownNativeChatSurfaceEntry[]
+  className: string
+  split: WorkspaceChatSplit | null
+  entries: readonly ShownNativeChatSurfaceEntry[] | null
+  children: ReactNode
 }): React.JSX.Element {
   const t = useTranslate()
   const focusAfterRemovalRef = useRef<string | null>(null)
+  const { ref, size } = useElementSize<HTMLDivElement>()
+  const grid =
+    split && entries ? fitChatGrid(split.layout, split.expanded ? 1 : entries.length, size) : null
   // ResizeObserver misses moves between equal-sized cells when a pane leaves the grid.
   useLayoutEffect(() => {
-    for (const { anchorGroupId } of entries) {
+    for (const { anchorGroupId } of entries ?? []) {
       if (anchorGroupId) {
         refreshTabGroupBodyRect(anchorGroupId)
       }
     }
-  }, [entries])
+  }, [entries, grid?.columns])
   const actions = [
     {
       label: t('workspaceChatSplit.sideBySide', 'Show chats side by side'),
@@ -303,82 +319,102 @@ export function WorkspaceChatSplitLayout({
   const resetLabel = t('workspaceChatSplit.reset', 'Reset chat sizes')
   return (
     <div
-      className="absolute inset-0 flex min-h-0 flex-col"
-      data-workspace-chat-split={split.layout}
+      className={cn(className, 'flex-col')}
+      data-workspace-chat-split={grid ? split?.layout : undefined}
     >
-      <div className="flex shrink-0 flex-wrap items-center justify-end gap-1 border-b bg-background px-2 py-1 text-foreground">
-        {actions.map(({ label, icon: Icon, layout }) => (
-          <Tooltip key={layout}>
+      {split && grid && (
+        <div className="flex shrink-0 flex-wrap items-center justify-end gap-1 border-b bg-background px-2 py-1 text-foreground">
+          {actions.map(({ label, icon: Icon, layout }) => (
+            <Tooltip key={layout}>
+              <TooltipTrigger asChild>
+                <Button
+                  variant={!split.expanded && split.layout === layout ? 'secondary' : 'ghost'}
+                  size="icon-xs"
+                  aria-label={label}
+                  aria-pressed={!split.expanded && split.layout === layout}
+                  onClick={() => {
+                    if (layout !== split.layout) {
+                      useWorkspaceChatSplitStore.setState({ split: { panes: split.panes, layout } })
+                    } else if (split.expanded) {
+                      useWorkspaceChatSplitStore.setState({ split: { ...split, expanded: false } })
+                    }
+                  }}
+                >
+                  <Icon />
+                </Button>
+              </TooltipTrigger>
+              <TooltipContent side="top" sideOffset={4}>
+                {label}
+              </TooltipContent>
+            </Tooltip>
+          ))}
+          <Tooltip>
             <TooltipTrigger asChild>
               <Button
-                variant={!split.expanded && split.layout === layout ? 'secondary' : 'ghost'}
+                variant="ghost"
                 size="icon-xs"
-                aria-label={label}
-                aria-pressed={!split.expanded && split.layout === layout}
-                onClick={() => {
-                  if (layout !== split.layout) {
-                    useWorkspaceChatSplitStore.setState({ split: { panes: split.panes, layout } })
-                  } else if (split.expanded) {
-                    useWorkspaceChatSplitStore.setState({ split: { ...split, expanded: false } })
-                  }
-                }}
+                aria-label={resetLabel}
+                disabled={split.expanded || !split.dividers}
+                onClick={() =>
+                  useWorkspaceChatSplitStore.setState({
+                    split: { panes: split.panes, layout: split.layout }
+                  })
+                }
               >
-                <Icon />
+                <RotateCcw />
               </Button>
             </TooltipTrigger>
             <TooltipContent side="top" sideOffset={4}>
-              {label}
+              {resetLabel}
             </TooltipContent>
           </Tooltip>
-        ))}
-        <Tooltip>
-          <TooltipTrigger asChild>
-            <Button
-              variant="ghost"
-              size="icon-xs"
-              aria-label={resetLabel}
-              disabled={split.expanded || !split.dividers}
-              onClick={() =>
-                useWorkspaceChatSplitStore.setState({
-                  split: { panes: split.panes, layout: split.layout }
-                })
-              }
-            >
-              <RotateCcw />
-            </Button>
-          </TooltipTrigger>
-          <TooltipContent side="top" sideOffset={4}>
-            {resetLabel}
-          </TooltipContent>
-        </Tooltip>
-        <Tooltip>
-          <TooltipTrigger asChild>
-            <Button
-              variant="ghost"
-              size="icon-xs"
-              aria-label={closeLabel}
-              onClick={() => useWorkspaceChatSplitStore.setState({ split: null })}
-            >
-              <X />
-            </Button>
-          </TooltipTrigger>
-          <TooltipContent side="top" sideOffset={4}>
-            {closeLabel}
-          </TooltipContent>
-        </Tooltip>
-      </div>
-      <WorkspaceChatSplitGrid key={`${split.layout}:${entries.length}`} split={split}>
-        {entries.map((entry) =>
-          entry.isActive ? (
-            <WorkspaceChatSplitPane
-              key={entry.anchorGroupId}
-              entry={entry}
+          <Tooltip>
+            <TooltipTrigger asChild>
+              <Button
+                variant="ghost"
+                size="icon-xs"
+                aria-label={closeLabel}
+                onClick={() => useWorkspaceChatSplitStore.setState({ split: null })}
+              >
+                <X />
+              </Button>
+            </TooltipTrigger>
+            <TooltipContent side="top" sideOffset={4}>
+              {closeLabel}
+            </TooltipContent>
+          </Tooltip>
+        </div>
+      )}
+      <div
+        ref={grid ? ref : undefined}
+        className={cn('min-h-0 flex-1', grid && 'scrollbar-sleek overflow-auto')}
+      >
+        <div
+          className="relative h-full"
+          style={grid ? { minWidth: grid.minWidth, minHeight: grid.minHeight } : undefined}
+        >
+          {split && entries && grid && (
+            <WorkspaceChatSplitGrid
+              key={`${split.layout}:${entries.length}`}
               split={split}
-              focusAfterRemovalRef={focusAfterRemovalRef}
-            />
-          ) : null
-        )}
-      </WorkspaceChatSplitGrid>
+              grid={grid}
+              size={size}
+            >
+              {entries.map((entry) =>
+                entry.isActive ? (
+                  <WorkspaceChatSplitPane
+                    key={entry.anchorGroupId}
+                    entry={entry}
+                    split={split}
+                    focusAfterRemovalRef={focusAfterRemovalRef}
+                  />
+                ) : null
+              )}
+            </WorkspaceChatSplitGrid>
+          )}
+          {children}
+        </div>
+      </div>
     </div>
   )
 }
