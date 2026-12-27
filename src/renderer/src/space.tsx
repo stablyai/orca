@@ -18,11 +18,12 @@ import { useAppThemePaint } from './app-shell/appearance/use-app-theme-paint'
 import { buildAppFontFamily } from './app-shell/appearance/app-font-family'
 import { getOrCreateRendererRoot } from './app-shell/startup/react-renderer-root'
 import { I18nProvider } from './i18n/I18nProvider'
+import { sanitizeDesktopWorkspaceSpaceAnalysis } from './store/slices/workspace-cleanup/workspace-space-scope'
 import { useAppStore } from './store/index'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { installBodyOverlayAttributes } from './lib/overlay-interaction/body-overlay-attributes'
 import { useReduceVisualEffects } from './hooks/theme/use-reduce-visual-effects'
-import { registerBackgroundWorkerPausedIpcBridge } from './hooks/ipc-events/native-app/background-worker-paused-ipc-bridge'
+import { registerBackgroundWorkerPausedIpcBridge } from '@/app-shell/ipc-events/native-app/background-worker-paused-ipc-bridge'
 
 const disposeBodyOverlayAttributes = installBodyOverlayAttributes()
 import.meta.hot?.dispose(disposeBodyOverlayAttributes)
@@ -43,9 +44,14 @@ function SpaceWindowRoot(): React.JSX.Element {
         return
       }
       const value = fromSpaceWindowMessage(message)
-      const currentAnalysis = useAppStore.getState().workspaceSpaceAnalysis
+      const rawCurrentAnalysis = useAppStore.getState().workspaceSpaceAnalysis
+      const currentAnalysis = rawCurrentAnalysis
+        ? sanitizeDesktopWorkspaceSpaceAnalysis(rawCurrentAnalysis, value)
+        : null
       const currentScanning = useAppStore.getState().workspaceSpaceScanning
       const incomingAnalysis = value.workspaceSpaceAnalysis
+        ? sanitizeDesktopWorkspaceSpaceAnalysis(value.workspaceSpaceAnalysis, value)
+        : null
       useAppStore.setState({
         ...value,
         workspaceSpaceAnalysis: selectSpaceWindowAnalysis(currentAnalysis, incomingAnalysis),

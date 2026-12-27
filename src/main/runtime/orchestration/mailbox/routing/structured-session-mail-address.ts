@@ -190,3 +190,14 @@ export function addressableSessionParty(
     throw error
   }
 }
+
+// A lost worker has no addressable party. Don't consult this host for a foreign or unverifiable chat.
+export function localSessionParty(
+  running: LineageRunningSession,
+  parties: SessionPartyReader,
+  store: AgentSessionRecordReader
+) {
+  return running.kind === 'here' && isOrcaSessionId(running.sessionId)
+    ? addressableSessionParty(running.sessionId, parties, store)
+    : undefined
+}

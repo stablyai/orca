@@ -2,7 +2,7 @@
 // label and status. The desktop and the phone draw the same row from these.
 import type { AutomationEventSource } from '../automation-event-triggers'
 import type { AutomationOnce, WaitEnding } from '../automation-once'
-import type { BotAutomationFacts } from '../bots/bot-automation-rows'
+import type { BotAutomationFacts } from '../bots/automations/bot-automation-rows'
 import type { AutomationRunMessage } from './automation-run-message'
 import type { AutomationRunWording, SayAutomationRun } from './automation-run-row-words'
 
@@ -11,6 +11,7 @@ export type AutomationRowMark =
   | 'github'
   | 'slack'
   | 'linear'
+  | 'lark'
   | 'google'
   | 'webhook'
   | 'schedule'
@@ -23,6 +24,7 @@ const SOURCE_MARKS = {
   github: 'github',
   slack: 'slack',
   linear: 'linear',
+  lark: 'lark',
   gmail: 'google',
   calendar: 'google',
   webhook: 'webhook'
@@ -152,7 +154,8 @@ const REPLY_EVENTS = new Set([
   'github.comment',
   'github.review_comment',
   'github.review',
-  'linear.mentioned'
+  'linear.mentioned',
+  'lark.message'
 ])
 
 // A reminder: a deadline and no event, so nothing can come before it.
@@ -222,13 +225,4 @@ export function waitRowThen(
   }
   const time = wording.formatTime(once.by)
   return wording.say(isReminder(automation) ? 'thenAt' : 'thenOnceBy', { time })
-}
-
-/** Any row's accessible name but a run's: label, name, then whatever status and time it shows. */
-export function automationRowAccessibleName(
-  input: { label: string; name: string; status: string; time: string | null },
-  say: SayAutomationRun
-): string {
-  const details = [input.status, input.time].filter(Boolean).join('. ')
-  return say('rowAccessibleName', { label: input.label, name: input.name, details }).trim()
 }

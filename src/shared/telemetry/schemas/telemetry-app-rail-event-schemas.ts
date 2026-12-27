@@ -25,3 +25,34 @@ export const appRailAutoHideToggledSchema = lazyZodSchema(() =>
     })
     .strict()
 )
+
+export const APP_RAIL_INTRO_ACTIONS = [
+  'shown',
+  'previewed',
+  'kept',
+  'reverted',
+  'dismissed',
+  'enabled_in_settings',
+  'settings_opened_after_keep',
+  'settings_opened_after_decline'
+] as const
+
+export const APP_RAIL_INTRO_PREVIEW_DURATION_BUCKETS = [
+  'lt_10s',
+  '10s_30s',
+  '30s_2m',
+  'gte_2m'
+] as const
+
+// The one-time intro's funnel (shown → previewed → kept/reverted, or dismissed); unsampled because each profile sends it once.
+export const appRailIntroActionSchema = lazyZodSchema(() =>
+  z
+    .object({
+      action: z.enum(APP_RAIL_INTRO_ACTIONS),
+      had_unread_activity: z.boolean(),
+      // Set on kept/reverted: how long the preview ran before the decision.
+      preview_duration_bucket: z.enum(APP_RAIL_INTRO_PREVIEW_DURATION_BUCKETS).optional(),
+      window_width_bucket: widthBucketSchema
+    })
+    .strict()
+)

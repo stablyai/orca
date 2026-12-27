@@ -19,6 +19,8 @@ export type MobileDiffReviewRow<Line extends MobileDiffLine = MobileDiffLine> =
     }
   | { kind: 'thread'; key: string; thread: MobileDiffReviewThread }
 
+type FoldRow = Extract<MobileDiffReviewRow, { kind: 'fold' }>
+
 /**
  * Unchanged runs fold into one row each. Lines the reader opened stay open even when a later
  * note splits their run, and annotated lines never fold.
@@ -41,6 +43,7 @@ export function buildMobileDiffReviewRows<Line extends MobileDiffLine>(
     )
   }
   const rows: MobileDiffReviewRow<Line>[] = []
+  const foldRows: FoldRow[] = []
   const pushLine = (lineIndex: number) => {
     const line = lines[lineIndex]
     if (!line) {
@@ -52,7 +55,10 @@ export function buildMobileDiffReviewRows<Line extends MobileDiffLine>(
       line.kind !== 'delete' && line.newLineNumber !== undefined
         ? threadsByLine.get(line.newLineNumber)
         : undefined
-    for (const thread of threads ?? []) {
+    if (!threads) {
+      return
+    }
+    for (const thread of threads) {
       rows.push({ kind: 'thread', key: `thread:${thread.threadId}`, thread })
     }
   }
@@ -76,21 +82,26 @@ export function buildMobileDiffReviewRows<Line extends MobileDiffLine>(
     const folds = foldEnd - foldStart >= MINIMUM_FOLDED_LINES
     for (let lineIndex = runStart; lineIndex < runEnd; lineIndex += 1) {
       if (folds && lineIndex === foldStart) {
-        rows.push({
+        const fold: FoldRow = {
           kind: 'fold',
           key: `fold:${foldStart}`,
           hiddenCount: foldEnd - foldStart,
           startIndex: foldStart,
           endIndex: foldEnd,
           enclosingLine: null
-        })
+        }
+        rows.push(fold)
+        // A trailing fold has no following line to supply an enclosing scope.
+        if (foldEnd < lines.length) {
+          foldRows.push(fold)
+        }
         lineIndex = foldEnd - 1
         continue
       }
       pushLine(lineIndex)
     }
   }
-  populateFoldScopes(lines, rows)
+  populateFoldScopes(lines, foldRows)
   return rows
 }
 
@@ -113,8 +124,7 @@ function indentColumns(text: string): number {
 }
 
 // Track enclosing indentation once instead of scanning backward separately for every fold.
-function populateFoldScopes(lines: readonly MobileDiffLine[], rows: MobileDiffReviewRow[]): void {
-  const folds = rows.filter((row) => row.kind === 'fold')
+function populateFoldScopes(lines: readonly MobileDiffLine[], folds: readonly FoldRow[]): void {
   if (folds.length === 0) {
     return
   }

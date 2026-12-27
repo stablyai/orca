@@ -1,8 +1,10 @@
 import { acquire, release } from '../execution/github-operation-slots'
 import { extractExecError } from '../../git/command-runner/process-capture/exec-error'
 import { ghExecFileAsync } from '../../git/command-runner/hosted-cli/gh-exec-file'
+import { graphqlQueryIsMutation } from '../../git/command-runner/hosted-cli/gh-idempotency'
 import { repositoryRateLimitGuard, noteRepositoryRateLimitSpend } from '../api/rate-limit'
 import type { GitHubProjectViewError } from '../../../shared/github/projects/project-result-types'
+import { errorMessage } from '../../../shared/errors/error-message'
 import {
   classifyProjectError,
   driftError,
@@ -11,7 +13,7 @@ import {
 } from './project-error-classification'
 import { type ProjectGhExecOptions, projectHostAuthenticationError } from './project-host-execution'
 
-export type GraphqlVars = Record<string, string | number | boolean>
+export type GraphqlVars = Record<string, string | number | boolean | readonly string[]>
 
 export async function runGraphql<T>(
   query: string,
@@ -35,22 +37,24 @@ export async function runGraphql<T>(
       return { ok: false, error: rateLimitedError(guard), raw: { stderr: '', stdout: '' } }
     }
   }
-  // Use typed -F for numbers/booleans and literal -f for strings, including empty strings.
-  const args: string[] = ['api', 'graphql', '-f', `query=${query}`]
-  for (const [k, v] of Object.entries(vars)) {
-    if (typeof v === 'number' || typeof v === 'boolean') {
-      args.push('-F', `${k}=${String(v)}`)
-    } else {
-      args.push('-f', `${k}=${v}`)
-    }
-  }
   await acquire()
   if (!skipSharedQuota) {
     noteRepositoryRateLimitSpend({ host: quotaHost }, 'graphql')
   }
   try {
+    // gh -F only types integers; send a JSON body so fractional numbers stay Float.
+    const args = [
+      'api',
+      'graphql',
+      '-H',
+      'Content-Type: application/json; charset=utf-8',
+      '--input',
+      '-'
+    ]
     const { stdout, stderr } = await ghExecFileAsync(args, {
       encoding: 'utf-8',
+      stdin: JSON.stringify({ query, variables: vars }),
+      idempotent: !graphqlQueryIsMutation(query),
       ...(exec?.cwd ? { cwd: exec.cwd } : {}),
       ...(exec?.host ? { host: exec.host } : {})
     })
@@ -74,9 +78,7 @@ export async function runGraphql<T>(
     } catch (parseErr) {
       return {
         ok: false,
-        error: driftError(
-          `failed to parse response (${parseErr instanceof Error ? parseErr.message : String(parseErr)})`
-        ),
+        error: driftError(`failed to parse response (${errorMessage(parseErr)})`),
         raw: { stderr, stdout }
       }
     }

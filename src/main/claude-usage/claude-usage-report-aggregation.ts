@@ -1,4 +1,4 @@
-import { highestUsageKey } from '../usage/rollups/highest-usage-key'
+import { highestUsageKey, highestUsageProjectLabel } from '../usage/rollups/highest-usage-key'
 import type {
   ClaudeUsageBreakdownKind,
   ClaudeUsageBreakdownRow,
@@ -7,10 +7,24 @@ import type {
   ClaudeUsageScope,
   ClaudeUsageSummary
 } from '../../shared/agent-usage/analytics/claude-usage-types'
-import type { ClaudeUsageDailyAggregate, ClaudeUsagePersistedState } from './types'
-import { estimateCostUsd } from './claude-model-pricing'
-import { addBillableTokens, NO_TOKENS, type ClaudeBillableTokens } from './claude-billable-tokens'
+import type {
+  ClaudeUsageDailyAggregate,
+  ClaudeUsageLocationBreakdown,
+  ClaudeUsagePersistedState,
+  ClaudeUsageSession
+} from './types'
+import { estimateCostUsd, withoutFastLabel } from './claude-model-pricing'
+import {
+  addBillableTokens,
+  NO_TOKENS,
+  totalClaudeTokens,
+  type ClaudeBillableTokens
+} from './claude-billable-tokens'
 import { getFilteredDaily, getFilteredSessions } from './claude-usage-scope-filters'
+import {
+  getLocalUsageDay,
+  getUsageRangeCutoff
+} from '../usage/reporting/range-query/usage-calendar-range'
 
 /** Shared pricing for Stats & Usage and the today read; `visit` lets a caller total its own fields in the same pass. */
 export function priceClaudeDailyRows(
@@ -60,16 +74,14 @@ export function buildSummary(
     cacheWriteTokens += row.cacheWriteTokens
     turns += row.turnCount
     zeroCacheReadTurns += row.zeroCacheReadTurnCount
-    const modelKey = row.model ?? 'Unknown model'
-    byModel.set(modelKey, (byModel.get(modelKey) ?? 0) + row.inputTokens + row.outputTokens)
-    byProject.set(
-      row.projectLabel,
-      (byProject.get(row.projectLabel) ?? 0) + row.inputTokens + row.outputTokens
-    )
+    const modelKey = withoutFastLabel(row.model ?? 'Unknown model')
+    const rowTokens = totalClaudeTokens(row)
+    byModel.set(modelKey, (byModel.get(modelKey) ?? 0) + rowTokens)
+    byProject.set(row.projectKey, (byProject.get(row.projectKey) ?? 0) + rowTokens)
   })
 
   const topModel = highestUsageKey(byModel)
-  const topProject = highestUsageKey(byProject)
+  const topProject = highestUsageProjectLabel(byProject, filteredDaily)
 
   return {
     scope,
@@ -114,6 +126,27 @@ export function buildDaily(
   return [...byDay.values()].sort((left, right) => left.day.localeCompare(right.day))
 }
 
+function scopedSessionModels(
+  session: ClaudeUsageSession,
+  matchingLocations: readonly ClaudeUsageLocationBreakdown[],
+  scope: ClaudeUsageScope
+): (string | null)[] {
+  if (matchingLocations.length === 0) {
+    return scope === 'all' ? [session.model] : []
+  }
+  const models: (string | null)[] = []
+  for (const location of matchingLocations) {
+    if (location.byModel && location.byModel.length > 0) {
+      for (const entry of location.byModel) {
+        models.push(entry.model)
+      }
+    } else {
+      models.push(session.model)
+    }
+  }
+  return models
+}
+
 export function buildBreakdown(
   state: ClaudeUsagePersistedState,
   scope: ClaudeUsageScope,
@@ -121,14 +154,16 @@ export function buildBreakdown(
   kind: ClaudeUsageBreakdownKind
 ): ClaudeUsageBreakdownRow[] {
   const rows = new Map<string, ClaudeUsageBreakdownRow>()
-  // Keep pricing-only token splits separate from renderer rows.
-  const billableByKey = new Map<string, ClaudeBillableTokens>()
+  // Fast and standard turns share a renderer row but are priced apart.
+  const billableByModel = new Map<string | null, ClaudeBillableTokens>()
   const filteredDaily = getFilteredDaily(state, scope, range)
   const filteredSessions = getFilteredSessions(state, scope, range)
+  const cutoff = getUsageRangeCutoff(range)
 
   for (const daily of filteredDaily) {
-    const key = kind === 'model' ? (daily.model ?? 'unknown') : daily.projectKey
-    const label = kind === 'model' ? (daily.model ?? 'Unknown model') : daily.projectLabel
+    const key = kind === 'model' ? withoutFastLabel(daily.model ?? 'unknown') : daily.projectKey
+    const label =
+      kind === 'model' ? withoutFastLabel(daily.model ?? 'Unknown model') : daily.projectLabel
     const existing = rows.get(key) ?? {
       key,
       label,
@@ -145,23 +180,38 @@ export function buildBreakdown(
     existing.outputTokens += daily.outputTokens
     existing.cacheReadTokens += daily.cacheReadTokens
     existing.cacheWriteTokens += daily.cacheWriteTokens
-    billableByKey.set(key, addBillableTokens(billableByKey.get(key) ?? NO_TOKENS, daily))
+    billableByModel.set(
+      daily.model,
+      addBillableTokens(billableByModel.get(daily.model) ?? NO_TOKENS, daily)
+    )
     rows.set(key, existing)
   }
 
   for (const session of filteredSessions) {
-    if (kind === 'model') {
-      const key = session.model ?? 'unknown'
-      const row = rows.get(key)
-      if (row) {
-        row.sessions++
-      }
-      continue
-    }
     const matchingLocations = session.locationBreakdown.filter((entry) =>
       scope === 'all' ? true : entry.worktreeId !== null
     )
     const seen = new Set<string>()
+    if (kind === 'model') {
+      // Models are stored without a day, so a session older than the range can only vouch for its last one.
+      const startDay = getLocalUsageDay(session.firstTimestamp)
+      const startedInRange = !cutoff || (startDay !== null && startDay >= cutoff)
+      const models = startedInRange
+        ? scopedSessionModels(session, matchingLocations, scope)
+        : [session.model]
+      for (const model of models) {
+        const key = withoutFastLabel(model ?? 'unknown')
+        if (seen.has(key)) {
+          continue
+        }
+        seen.add(key)
+        const row = rows.get(key)
+        if (row) {
+          row.sessions++
+        }
+      }
+      continue
+    }
     for (const location of matchingLocations) {
       if (seen.has(location.locationKey)) {
         continue
@@ -174,15 +224,17 @@ export function buildBreakdown(
     }
   }
 
-  for (const row of rows.values()) {
-    if (kind === 'model') {
-      row.estimatedCostUsd = estimateCostUsd(row.key, billableByKey.get(row.key) ?? NO_TOKENS)
+  if (kind === 'model') {
+    for (const [model, tokens] of billableByModel) {
+      const row = rows.get(withoutFastLabel(model ?? 'unknown'))
+      const cost = estimateCostUsd(model, tokens)
+      if (row && cost !== null) {
+        row.estimatedCostUsd = (row.estimatedCostUsd ?? 0) + cost
+      }
     }
   }
 
-  return [...rows.values()].sort((left, right) => {
-    const leftTotal = left.inputTokens + left.outputTokens
-    const rightTotal = right.inputTokens + right.outputTokens
-    return rightTotal - leftTotal
-  })
+  return [...rows.values()].sort(
+    (left, right) => totalClaudeTokens(right) - totalClaudeTokens(left)
+  )
 }

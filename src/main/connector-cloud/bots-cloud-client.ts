@@ -6,8 +6,11 @@ import {
   ConnectorBotSlackAppResponse,
   ConnectorBotSlackHandOffResponse,
   ConnectorBotSlackMembersResponse,
+  slackMembersIncludeBots,
   ConnectorBotSlackPostAsResponse,
   ConnectorBotSlackStateResponse,
+  ConnectorBotSlackViaOrcaResponse,
+  type SlackAdminRequest,
   ConnectorSlackGrantResponse,
   BOT_SLACK_SIGN_IN_OFF,
   type BotSlackResult,
@@ -25,6 +28,7 @@ import {
   ConnectorGitHubUsersResponse
 } from '../../shared/connector-bot-github-contract'
 import { discordCloudAnswer, discordCloudClient } from './connector-discord-cloud-client'
+import { teamsCloudClient } from './connector-teams-cloud-client'
 import {
   ConnectorAccessRequest,
   ConnectorAccessRequestList,
@@ -108,21 +112,19 @@ export function botsCloudClient(cloud: Pick<ConnectorCloud, 'call'>) {
           { method: 'DELETE' }
         )
       ),
-    /** Creates or resumes the bot's app; the link installs it. */
+    /** Creates or resumes the bot's app; the link installs it. `orca`: Orca may add it instead. */
     setUpSlackApp: async (
       botId: string,
       teamId: string,
+      orca?: { viaOrca: true; adminRequest?: SlackAdminRequest },
       beforeSend?: ConnectorCallOptions['beforeSend']
     ) =>
       answer(
         await cloud.call(
           `${botSlack(botId)}/apps`,
-          { v: 1, teamId },
-          ConnectorBotSlackAppResponse,
-          {
-            timeoutMs: APP_SETUP_TIMEOUT_MS,
-            beforeSend
-          }
+          { v: 1, teamId, ...orca },
+          ConnectorBotSlackViaOrcaResponse,
+          { timeoutMs: APP_SETUP_TIMEOUT_MS, beforeSend }
         )
       ),
     /** What messages typed at the bot's computer post as there, at once or once approved in Slack. */
@@ -180,10 +182,10 @@ export function botsCloudClient(cloud: Pick<ConnectorCloud, 'call'>) {
           { method: 'PUT' }
         )
       ),
-    slackMembers: async (botId: string, query: string, teamId?: string) =>
+    slackMembers: async (botId: string, query: string, teamId?: string, includeBots?: boolean) =>
       answer(
         await cloud.call(
-          `${botSlack(botId)}/members?q=${encodeURIComponent(query)}${teamQuery(teamId, '&')}`,
+          `${botSlack(botId)}/members?q=${encodeURIComponent(query)}${teamQuery(teamId, '&')}${slackMembersIncludeBots(includeBots)}`,
           undefined,
           ConnectorBotSlackMembersResponse,
           { method: 'GET' }
@@ -316,7 +318,8 @@ export function botsCloudClient(cloud: Pick<ConnectorCloud, 'call'>) {
           { method: 'PUT' }
         )
       ),
-    ...discordCloudClient(cloud)
+    ...discordCloudClient(cloud),
+    ...teamsCloudClient(cloud)
   }
 }
 

@@ -70,6 +70,7 @@ export const bottomDrawerStylesSheet = themedStyleSheet((colors) => ({
   staticContentFill: {
     flex: 1
   },
+  footer: { marginHorizontal: -layout.groupInset },
   // Lets the drag wrapper give up height to the sheet's max, so its ScrollView scrolls.
   scrollFrame: {
     flexShrink: 1,

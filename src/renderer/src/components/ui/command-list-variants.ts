@@ -44,25 +44,28 @@ export const commandItemVariants = cva('', {
   defaultVariants: { selection: 'default' }
 })
 
-export function getCommandDialogContentMotionClass(
-  surface: 'default' | 'palette',
-  skipOpenAnimation: boolean
-): string {
-  const openFade = skipOpenAnimation
-    ? ''
-    : 'data-[state=open]:animate-in data-[state=open]:fade-in-0'
-  if (surface === 'palette') {
-    return `${openFade} rounded-xl border-floating-border/70 shadow-[0_26px_84px_rgba(0,0,0,0.32)]${skipOpenAnimation ? '' : ' data-[state=open]:duration-100'}`
-  }
-  return `${openFade}${skipOpenAnimation ? '' : ' data-[state=open]:zoom-in-95'}`
-}
-
 export const commandSeparatorVariants = cva('', {
   variants: {
     variant: { default: '-mx-1 h-px bg-border', menu: menuSeparatorVariants() }
   },
   defaultVariants: { variant: 'default' }
 })
+
+export const commandListVariants = cva(
+  'max-h-[min(400px,60vh)] overflow-y-auto overflow-x-hidden scrollbar-sleek scroll-pb-4 scroll-pt-4',
+  {
+    variants: {
+      variant: {
+        default: '',
+        palette:
+          'px-2.5 pb-2.5 pt-2 scroll-pb-2.5 scroll-pt-2 [scrollbar-gutter:stable] [&_[cmdk-list-sizer]]:flow-root',
+        // For a list without a search field: it takes focus itself and its highlighted row shows that.
+        menu: 'py-1 outline-none'
+      }
+    },
+    defaultVariants: { variant: 'default' }
+  }
+)
 
 export const commandInputVariants = cva('flex items-center bg-muted/30 px-3 py-1', {
   variants: {

@@ -1,6 +1,6 @@
 import { captureTerminalPaneNoticeRetirement } from '../../mounting/terminal-pane-notice-retirement'
 import { CLOSE_TERMINAL_PANE_EVENT, type CloseTerminalPaneDetail } from '@/constants/terminal'
-import { collapseParkedTerminalLeaf } from '../../parking/output-watchers/terminal-parked-pty-watcher'
+import { collapseParkedTerminalLeaf } from '../../parking/output-watchers/parked-terminal-leaf-collapse'
 import {
   capturedPanesByTabId,
   isTerminalTabParked

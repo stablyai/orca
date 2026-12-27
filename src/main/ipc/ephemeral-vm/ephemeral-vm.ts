@@ -21,8 +21,6 @@ import {
   type EphemeralVmProvisionIpcResult
 } from './ephemeral-vm-provision-handler'
 
-export type { EphemeralVmProvisionIpcResult } from './ephemeral-vm-provision-handler'
-
 export function registerEphemeralVmHandlers(
   store: Store,
   pluginService?:

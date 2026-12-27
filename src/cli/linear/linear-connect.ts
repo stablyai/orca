@@ -1,4 +1,4 @@
-import type { LinearViewer, LinearWorkspace } from '../../shared/linear/workspace-types'
+import type { LinearViewer, LinearWorkspace } from '#shared/linear/workspace-types'
 import { readApiKeyFromStdin } from '../arguments/stdin-api-key'
 import type { CommandHandler } from '../dispatch/dispatch'
 import { printResult } from '../output/command-result-output'

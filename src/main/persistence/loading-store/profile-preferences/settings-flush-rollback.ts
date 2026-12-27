@@ -4,16 +4,42 @@ import { retireAtRestCommandSettings } from '../../../native-chat/agent-session-
 import { createAgentModelCatalogSettingsExpiry } from '../../../native-chat/agent-model-catalog/agent-model-catalog-account-expiry'
 import { agentModelCatalogStore } from '../../../native-chat/agent-model-catalog/agent-model-catalog-store'
 
-export const chatHistorySwitches = [
+const trackedSwitches = [
+  'experimentalAppRail',
+  'experimentalActivityCenter',
+  'appRailAutoHide',
+  'showTasksButton',
+  'showAutomationsButton',
+  'showMobileButton',
+  'showPluginsButton',
+  'showSkillsButton',
+  'showArtifactsButton',
   'deleteOrcaChatsWithWorkspace',
   'deleteAgentTranscriptsWithWorkspace'
-] as const
-export type ChatHistoryWrites = Record<(typeof chatHistorySwitches)[number], number>
+] as const satisfies readonly (keyof GlobalSettings)[]
+export type SwitchWrites = Partial<Record<(typeof trackedSwitches)[number], number>>
+
+// A later explicit choice can match the pending value and still need to survive rollback.
+export function recordSwitchWrites(writes: SwitchWrites, updates: Partial<GlobalSettings>): void {
+  for (const key of trackedSwitches) {
+    const legacyHistoryWrite =
+      (key === 'deleteOrcaChatsWithWorkspace' || key === 'deleteAgentTranscriptsWithWorkspace') &&
+      'deleteChatHistoryWithWorkspace' in updates
+    if (key in updates || legacyHistoryWrite) {
+      writes[key] = (writes[key] ?? 0) + 1
+    }
+  }
+}
+
+export const shouldRollbackSettingsOnIndeterminate = (
+  updates: Partial<GlobalSettings>,
+  enablingRail: boolean
+): boolean => enablingRail || 'agentCliUpdateMode' in updates || 'agentHookAdmission' in updates
 
 /** Restores the keys a failed flush wrote unless a later write already replaced them. */
 export function createSettingsFlushRollback(
   runtime: { state: { settings: GlobalSettings } },
-  chatHistoryWrites: ChatHistoryWrites,
+  switchWrites: SwitchWrites,
   previous: GlobalSettings,
   next: GlobalSettings,
   updates: Partial<GlobalSettings>
@@ -21,11 +47,11 @@ export function createSettingsFlushRollback(
   const previousEntries = new Map(Object.entries(previous))
   const updateKeys = new Set(Object.keys(updates))
   const chatHistoryKeys = Object.keys(chatHistoryDeletionUpdates(previous, updates))
-  const written = { ...chatHistoryWrites }
+  const written = { ...switchWrites }
   return () => {
     const rollbackKeys = new Set([...updateKeys, ...chatHistoryKeys])
-    for (const key of chatHistorySwitches) {
-      if (chatHistoryWrites[key] !== written[key]) {
+    for (const key of trackedSwitches) {
+      if (switchWrites[key] !== written[key]) {
         rollbackKeys.delete(key)
       }
     }
@@ -43,12 +69,23 @@ export function createSettingsFlushRollback(
         restoredUpdates[key] = undefined
       }
     }
+    if (rollbackKeys.has('experimentalAppRail') && !restoredSettings.experimentalAppRail) {
+      restoredSettings.experimentalActivityCenter = false
+    }
     if (chatHistoryKeys.length > 0) {
       // A concurrent settings write can change either part during the disk wait.
       restoredSettings.deleteChatHistoryWithWorkspace = chatHistoryDeletionUpdates(
         restoredSettings,
         { deleteOrcaChatsWithWorkspace: restoredSettings.deleteOrcaChatsWithWorkspace }
       ).deleteChatHistoryWithWorkspace
+    }
+    if (
+      !('computerAwakeMode' in restoredUpdates) &&
+      'keepComputerAwakeWhileAgentsRun' in restoredUpdates &&
+      restoredSettings.computerAwakeMode !== undefined
+    ) {
+      restoredSettings.keepComputerAwakeWhileAgentsRun =
+        restoredSettings.computerAwakeMode !== 'off'
     }
     createAgentModelCatalogSettingsExpiry(agentModelCatalogStore, runtime.state.settings)(
       restoredUpdates,

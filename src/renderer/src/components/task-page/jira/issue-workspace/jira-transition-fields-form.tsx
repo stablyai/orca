@@ -1,3 +1,4 @@
+import { useFieldError } from '@/components/ui/field-error'
 import { useState } from 'react'
 import { Button } from '@/components/ui/button'
 import { Label } from '@/components/ui/label'
@@ -36,19 +37,28 @@ export function JiraTransitionFieldsForm({
   const [resolution, setResolution] = useState('')
   const [comment, setComment] = useState('')
   const requirement = classifyTransitionRequirements(transition)
+  const [attempted, setAttempted] = useState(false)
+  const commentState = getCommentBodySubmitState(comment)
+  const resolutionField = useFieldError(attempted && !resolution)
+  const commentField = useFieldError(
+    attempted &&
+      commentState.status !== 'ready' &&
+      (commentState.status === 'empty' ||
+        t('jira.transitions.leadingWhitespace', 'Remove leading whitespace from the comment.'))
+  )
   if (requirement.kind !== 'form') {
     return null
   }
   const resolutionValue = requirement.resolution
     ? buildResolutionFieldValue(requirement.resolution, resolution)
     : null
-  const commentState = getCommentBodySubmitState(comment)
   const canSubmit =
     (!requirement.resolution || resolutionValue !== null) &&
     (!requirement.commentRequired || commentState.status === 'ready')
 
   async function submit(event: React.FormEvent<HTMLFormElement>): Promise<void> {
     event.preventDefault()
+    setAttempted(true)
     if (pending || !canSubmit || requirement.kind !== 'form') {
       return
     }
@@ -69,7 +79,12 @@ export function JiraTransitionFieldsForm({
         <div className="space-y-2">
           <Label htmlFor="jira-transition-resolution">{requirement.resolution.name}</Label>
           <Select value={resolution} onValueChange={setResolution} disabled={pending}>
-            <SelectTrigger id="jira-transition-resolution" className="w-full" autoFocus>
+            <SelectTrigger
+              {...resolutionField.props}
+              id="jira-transition-resolution"
+              className="w-full"
+              autoFocus
+            >
               <SelectValue
                 placeholder={t('jira.transitions.chooseResolution', 'Choose a resolution')}
               />
@@ -87,6 +102,7 @@ export function JiraTransitionFieldsForm({
                 ))}
             </SelectContent>
           </Select>
+          {resolutionField.hint}
         </div>
       ) : null}
       {requirement.commentRequired ? (
@@ -99,17 +115,19 @@ export function JiraTransitionFieldsForm({
             autoFocus={!requirement.resolution}
             value={comment}
             onChange={(event) => setComment(event.target.value)}
-            required
+            aria-required
+            {...commentField.props}
             disabled={pending}
             rows={3}
           />
+          {commentField.hint}
         </div>
       ) : null}
       <div className="flex justify-end gap-2">
         <Button type="button" variant="ghost" size="sm" onClick={onBack} disabled={pending}>
           {t('jira.transitions.back', 'Back')}
         </Button>
-        <Button type="submit" size="sm" disabled={pending || !canSubmit}>
+        <Button type="submit" size="sm" disabled={pending}>
           {t('jira.transitions.apply', 'Change status')}
         </Button>
       </div>

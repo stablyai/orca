@@ -11,7 +11,7 @@ import { emulatorRuntimeTarget } from '@/lib/simulator/runtime/emulator-runtime-
 import { toSimulatorDeviceRows, type RawEmulatorDevice } from './emulator-device-row-mapping'
 import { markSimulatorDeviceBooted } from './emulator-device-state'
 import { emulatorListDevicesErrorText } from '../session/emulator-pane-error-copy'
-import type { SimulatorDeviceRow } from '../session/emulator-pane-types'
+import type { SimulatorDeviceRow } from '@/lib/simulator/runtime/emulator-pane-types'
 
 export function useEmulatorDeviceInventory(
   worktreeId: string,
@@ -53,8 +53,8 @@ export function useEmulatorDeviceInventory(
   )
 
   const markDeviceBooted = useCallback(
-    (rows: SimulatorDeviceRow[], target?: string | null) => {
-      const next = markSimulatorDeviceBooted(rows, target)
+    (rows: SimulatorDeviceRow[], target?: string | null, avdName?: string) => {
+      const next = markSimulatorDeviceBooted(rows, target, avdName)
       if (mountedRef.current && next !== rows) {
         setDevices(next)
       }

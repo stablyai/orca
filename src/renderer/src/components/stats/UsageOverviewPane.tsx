@@ -9,32 +9,16 @@ import { Tooltip, TooltipContent, TooltipTrigger } from '../ui/tooltip'
 import { StatCard } from './StatCard'
 import { getRecentUsageDays } from './usage-overview-daily-series'
 import { buildUsageOverview, formatUsageCost } from './usage-overview-model'
-import { formatTokens } from './usage-formatters'
+import { formatTokens, formatUpdatedAt } from './usage-formatters'
 import { DailyIntensityGrid, ProviderUsageRow, TokenMixBar } from './usage-overview-sections'
-import { getIntlLocale, translate } from '@/i18n/i18n'
-import { useIntlLocale, useTranslate, type Translate } from '@/i18n/use-translate'
+import { useIntlLocale, useTranslate } from '@/i18n/use-translate'
 import { appStoreActions } from '@/store/actions'
-
-const RECENT_DAY_COUNT = 42
 
 function formatPercent(value: number | null): string {
   if (value === null) {
     return 'n/a'
   }
   return `${Math.round(value * 100)}%`
-}
-
-function formatUpdatedAt(
-  timestamp: number | null,
-  t: Translate = translate,
-  intlLocale: string = getIntlLocale()
-): string {
-  if (!timestamp) {
-    return t('auto.components.stats.usageFormatters.notScannedYet', 'Not scanned yet')
-  }
-  return t('auto.components.stats.usageFormatters.updatedAt', 'Updated {{time}}', {
-    time: new Date(timestamp).toLocaleString(intlLocale)
-  })
 }
 
 export function UsageOverviewPane(): React.JSX.Element {
@@ -114,10 +98,7 @@ export function UsageOverviewPane(): React.JSX.Element {
       openCodeSummary
     ]
   )
-  const recentDays = useMemo(
-    () => getRecentUsageDays(overview.daily, RECENT_DAY_COUNT),
-    [overview.daily]
-  )
+  const recentDays = useMemo(() => getRecentUsageDays(overview), [overview])
   const isScanning = overview.providers.some((provider) => provider.isScanning)
 
   const failures = [

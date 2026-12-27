@@ -14,7 +14,7 @@ import type { HostOwnedIntegration } from '../../../../../shared/settings/host-o
 import { getLocalExecutionHostLabel } from '../../../../../shared/execution-host/execution-host'
 import { errorMessage } from '../../../../../shared/errors/error-message'
 import { useScopeServerName } from '../../provider-accounts/use-provider-host-scope'
-import type { SettingsHostScope } from '../../settings/host-scope/settings-host-scope'
+import type { SettingsHostScope } from '@/runtime/hosts/selection/settings-host-scope'
 import { useServerSettingValue } from '../../settings/host-scope/use-host-setting'
 import { integrationWriteCapability } from './integration-card-connection'
 
@@ -31,8 +31,6 @@ export type HostIntegrationConnection<Status, ConnectArg, ConnectResult, TestArg
   /** Changes when the picked host does; state made for one host must not outlive it. */
   hostKey: string
   hostLabel: string
-  /** The saved server's name, for the scope row; null for this computer. */
-  serverName: string | null
   remote: boolean
   status: Status
   checking: boolean
@@ -266,7 +264,6 @@ export function useHostIntegrationConnection<
   return {
     hostKey,
     hostLabel,
-    serverName,
     remote: environmentId !== null,
     // Nothing of the host is shown, or testable, until it has said whether it takes changes.
     status:

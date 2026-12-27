@@ -78,6 +78,7 @@ export type SpeechModelState = {
   error?: string
   /** Only the legacy sherpa-onnx files are on disk: downloading replaces them with the current ones. */
   needsUpdate?: true
+  restoring?: true
 }
 
 export type SpeechTranscriptEvent = {

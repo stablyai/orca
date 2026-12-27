@@ -3,9 +3,11 @@ import {
   type AttachmentTextRead
 } from '../../../../src/shared/attachment-text/attachment-text-source'
 import { MAX_FILE_RANGE_READ_BYTES } from '../../../../src/shared/file-content/file-range-read'
+import { concatBytes } from '../../../../src/shared/remote-runtime/e2ee/e2ee-byte-arrays'
 import { decodeCanonicalBase64Bytes } from '../../transport/encryption/base64-byte-codec'
 import { nativeChatAttachmentPreviewKind } from '../../../../src/shared/native-chat/attachments/native-chat-attachment-preview-kind'
 import { classifyMobileArtifact } from '../preview/mobile-artifact-kind'
+import { MOBILE_HTML_PREVIEW_MAX_BYTES } from '../preview/mobile-html-page-cache'
 import { isMarkdownPath } from '../explorer/file-tree'
 
 export function mobileChatAttachmentPreviewKind(path: string) {
@@ -19,7 +21,7 @@ export function mobileChatAttachmentPreviewKind(path: string) {
   return isMarkdownPath(path) ? 'markdown' : 'text'
 }
 
-/** Match the workspace file preview budget so larger document attachments preview cleanly too. */
+/** Markdown's cap, matching the workspace file preview budget. */
 const MOBILE_DOCUMENT_ATTACHMENT_MAX_BYTES = 512 * 1024
 
 export type MobileChatAttachmentDocumentContent = {
@@ -58,18 +60,17 @@ export async function readMobileChatAttachmentDocument(
   path: string,
   signal?: AbortSignal
 ): Promise<MobileChatAttachmentDocumentContent> {
+  const isHtml = classifyMobileArtifact(path) === 'html'
+  const maxBytes = isHtml ? MOBILE_HTML_PREVIEW_MAX_BYTES : MOBILE_DOCUMENT_ATTACHMENT_MAX_BYTES
   const parts: Uint8Array[] = []
   let offset = 0
   let size = 0
   let snapshot: string | undefined
   let eof = false
 
-  while (offset < MOBILE_DOCUMENT_ATTACHMENT_MAX_BYTES) {
+  do {
     signal?.throwIfAborted()
-    const length = Math.min(
-      MAX_FILE_RANGE_READ_BYTES,
-      MOBILE_DOCUMENT_ATTACHMENT_MAX_BYTES - offset
-    )
+    const length = Math.min(MAX_FILE_RANGE_READ_BYTES, maxBytes - offset)
     const parsed = attachmentTextChunkSchema.safeParse(
       await read(
         {
@@ -104,25 +105,15 @@ export async function readMobileChatAttachmentDocument(
     snapshot = reply.snapshot
     size = reply.size
     eof = reply.eof
-    if (bytes.length > 0) {
-      parts.push(bytes)
-      offset += bytes.length
-    }
+    parts.push(bytes)
+    offset += bytes.length
     // Oversized HTML goes straight to paged source, so don't fetch a second preview chunk.
-    if (
-      eof ||
-      (size > MOBILE_DOCUMENT_ATTACHMENT_MAX_BYTES && classifyMobileArtifact(path) === 'html')
-    ) {
+    if (eof || (isHtml && size > maxBytes)) {
       break
     }
-  }
+  } while (offset < maxBytes)
 
-  const joined = new Uint8Array(offset)
-  let at = 0
-  for (const part of parts) {
-    joined.set(part, at)
-    at += part.length
-  }
+  const joined = parts.length === 1 ? parts[0]! : concatBytes(parts)
   const truncated = !eof && offset < size
   const slice = truncated ? trimIncompleteTrailingUtf8(joined) : joined
   let content: string

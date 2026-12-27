@@ -4,9 +4,8 @@
 // arrives, and changes calmly: at most once every 1.5s, latest wins, its number fading up and its
 // line crossfading, with no movement.
 import { memo, useCallback, useContext, useId, useLayoutEffect, useMemo, useState } from 'react'
-import { Brain, ChevronRight, ListTodo, Send, Wrench, Zap } from 'lucide-react'
+import { Brain, ListTodo, Notebook, Send, Wrench, Zap } from 'lucide-react'
 import { useTranslate, type Translate } from '@/i18n/use-translate'
-import { cn } from '@/lib/class-names'
 import type { NativeChatMessage } from '../../../../../../shared/native-chat/native-chat-types'
 import { useNativeChatDisclosure } from '../disclosure/native-chat-disclosure-store'
 import { NativeChatToolRunMembers } from '../../tools/runs/NativeChatToolRunMembers'
@@ -18,6 +17,11 @@ import {
 } from '../../conversation/slots/native-chat-bot-chat-folds'
 import { NativeChatAgentMessageMark } from './NativeChatAgentMessageCard'
 import { FoldedIconStack } from './NativeChatFoldedMailIcons'
+import {
+  NATIVE_CHAT_TIMELINE_ROW_CLASS,
+  NATIVE_CHAT_TIMELINE_ROW_INTERACTIVE_CLASS,
+  NativeChatTimelineRightSlot
+} from '../events/native-chat-timeline-row'
 import {
   nativeChatBotUpdateLine,
   type NativeChatBotUpdateMark
@@ -77,6 +81,8 @@ function UpdateMark({
       return <Wrench aria-hidden className="size-3.5 text-chat-foreground-faint" />
     case 'memory':
       return <Brain aria-hidden className="size-3.5 text-chat-foreground-faint" />
+    case 'context':
+      return <Notebook aria-hidden className="size-3.5 text-chat-foreground-faint" />
     case 'request':
       return <Send aria-hidden className="size-3.5 text-chat-foreground-faint" />
     case 'agent':
@@ -127,9 +133,9 @@ export const NativeChatBotUpdateFold = memo(function NativeChatBotUpdateFold({
       <div
         tabIndex={-1}
         data-native-chat-bot-fold-member={message.id}
-        className="-mx-1.5 min-h-5.5 rounded-md px-1.5 py-0.5 focus-visible:bg-accent/20 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-theme-accent"
+        className="rounded-md py-px focus-visible:bg-accent/20 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-theme-accent"
       >
-        <div className="opacity-85">{renderUpdate(message)}</div>
+        {renderUpdate(message)}
       </div>
     ),
     [renderUpdate]
@@ -154,7 +160,7 @@ export const NativeChatBotUpdateFold = memo(function NativeChatBotUpdateFold({
     <div data-native-chat-bot-fold="" className="@container/agent-row w-full">
       <div
         data-native-chat-find-skip=""
-        className="group/agent-row relative -mx-1 flex h-6 w-[calc(100%+0.5rem)] items-center gap-1.5 rounded-md px-1 font-sans text-sm leading-relaxed text-chat-foreground-faint hover:bg-accent/20"
+        className={`${NATIVE_CHAT_TIMELINE_ROW_CLASS} ${NATIVE_CHAT_TIMELINE_ROW_INTERACTIVE_CLASS} group/agent-row h-7`}
       >
         <button
           type="button"
@@ -188,10 +194,7 @@ export const NativeChatBotUpdateFold = memo(function NativeChatBotUpdateFold({
         >
           {countText}
         </span>
-        <span
-          aria-hidden
-          className="pointer-events-none relative min-w-0 max-w-[48ch] grow basis-0"
-        >
+        <span aria-hidden className="pointer-events-none relative min-w-0 grow basis-0">
           {previousLine && previousLine !== lineText ? (
             <span
               key={`old:${head.revision}`}
@@ -208,13 +211,7 @@ export const NativeChatBotUpdateFold = memo(function NativeChatBotUpdateFold({
             {lineText}
           </span>
         </span>
-        <ChevronRight
-          aria-hidden
-          className={cn(
-            'pointer-events-none relative ml-auto size-3.5 shrink-0 translate-x-1.25 transition-transform motion-reduce:transition-none dark:opacity-70',
-            open && 'rotate-90'
-          )}
-        />
+        <NativeChatTimelineRightSlot kind="chevron" open={open} revealOnHover />
       </div>
       {open ? (
         <div id={detailsId}>

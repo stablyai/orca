@@ -1,11 +1,17 @@
 import { BrowserWindow, type WebContents } from 'electron'
 import type { UIZoomDirection } from '../../shared/app-lifecycle/windows/ui-zoom-level'
 import type { WorkspaceIdentity } from '../../shared/window-ownership/window-claims'
+import { isHiddenHelperContents } from '../browser/hidden-helper-window'
 import {
+  setAllWindowBroadcaster,
   setFullWindowBroadcaster,
   setFullWindowLiveChecker,
+  setFullWindowVisibilityChecker,
+  setShownVisibleWindowChecker,
   type BroadcastableWindow
 } from '../host/full-window-broadcast-port'
+import { isWindowlessLaunch } from './activation/foreground-activation-policy'
+import { hasMainWindowBeenShown, isMainWindowVisible } from './visibility/main-window-visibility'
 import {
   hasNonMainWorkspaceOwners,
   ownerOfWorkspace,
@@ -66,12 +72,12 @@ export function sendToMainWindow(channel: string, ...args: unknown[]): boolean {
   return safeSend(mainWindowWebContents(), channel, args)
 }
 
-/** Workspace-owner: resolve the window key that currently owns a workspace (throws if unwired; N1). */
+/** Workspace-owner: resolve the window key that currently owns a workspace (throws if unwired). */
 export function ownerOf(ws: WorkspaceIdentity): string {
   return ownerOfWorkspace(ws)
 }
 
-/** O(1) check whether any workspace is currently owned by a non-main window (F10). */
+/** O(1) check whether any workspace is currently owned by a non-main window. */
 export function hasNonMainWorkspaceOwner(): boolean {
   return hasNonMainWorkspaceOwners()
 }
@@ -81,7 +87,7 @@ export function ownerWindow(ws: WorkspaceIdentity): AppWindowEntry | null {
   return appWindowByKey(ownerOf(ws))
 }
 
-/** Tab-owner (R4): the window drawing a tab, which in a split workspace may be a tab window. */
+/** Tab-owner: the window drawing a tab, which in a split workspace may be a tab window. */
 export function ownerOfTab(ws: WorkspaceIdentity, tabId: string | null | undefined): string {
   return ownerOfWorkspaceTab(ws, tabId)
 }
@@ -157,3 +163,37 @@ export function sendToAllFullWindowsOrFallback(
 
 setFullWindowBroadcaster(sendToAllFullWindowsOrFallback)
 setFullWindowLiveChecker(hasLiveRegisteredFullWindowOrFallback)
+setFullWindowVisibilityChecker(() => {
+  try {
+    const windows = BrowserWindow.getAllWindows()
+    // A windowless launch never shows, so it has no show signal to wait for.
+    return windows.length === 0 || windows.some(isMainWindowVisible) || isWindowlessLaunch()
+  } catch {
+    return true
+  }
+})
+setAllWindowBroadcaster((channel, ...args) => {
+  for (const window of BrowserWindow.getAllWindows()) {
+    if (window.isDestroyed()) {
+      continue
+    }
+    try {
+      window.webContents.send(channel, ...args)
+    } catch {
+      // A renderer can disappear between isDestroyed() and send().
+    }
+  }
+})
+// Only a window the user can see: a hidden helper, or an app window never shown (a background
+// launch), is not one, even where Windows reports it visible.
+setShownVisibleWindowChecker(
+  () =>
+    hasMainWindowBeenShown() &&
+    BrowserWindow.getAllWindows().some(
+      (window) =>
+        !window.isDestroyed() &&
+        !isHiddenHelperContents(window.webContents) &&
+        window.isVisible() &&
+        !window.isMinimized()
+    )
+)

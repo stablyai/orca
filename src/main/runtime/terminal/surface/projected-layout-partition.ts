@@ -28,7 +28,6 @@ export function runtimeLayoutLoadContext(
   store: Pick<RuntimeStore, 'getPtyBindingGeneration' | 'getHeldLayouts'> | null,
   hostId: WorkspaceSessionPartitionId
 ): WorkspaceLayoutLoadContext {
-  // Window-owned builds retain name-based loading without views or generations.
   if (!store) {
     return nameBasedLoadContext()
   }
@@ -44,24 +43,31 @@ export function runtimeLayoutLoadContext(
   }
 }
 
-export type ProjectedLayout = { layout: PublishedWorkspaceLayout }
+export type ProjectedLayout = {
+  layout: PublishedWorkspaceLayout
+  /** Kept off the public layout; only desktop window streams carry it. */
+  closedTerminalTabs?: WorkspaceLayout['closedTerminalTabs']
+}
 
 export type ProjectionStore = Pick<
   RuntimeStore,
   | 'getWorkspaceSession'
   | 'getWorkspaceSessionHostIds'
+  | 'getAllWorkspaceSessionPartitionIds'
   | 'getPtyBindingGeneration'
   | 'getPtyBindingGenerations'
   | 'getPtyBindingGenerationVersion'
   | 'getHeldLayouts'
-> &
-  Partial<Pick<RuntimeStore, 'getAllWorkspaceSessionPartitionIds'>>
+>
 
 export function publishProjectedLayout(
   workspace: WorkspaceLayout,
   hostId: WorkspaceSessionPartitionId
 ): ProjectedLayout {
-  return { layout: publishWorkspaceLayout(workspace, hostId) }
+  return {
+    layout: publishWorkspaceLayout(workspace, hostId),
+    closedTerminalTabs: workspace.closedTerminalTabs
+  }
 }
 
 export type PreviousOverlayDelta = {
@@ -210,14 +216,14 @@ export function projectFreshStorePartitions(
   homeOf: (key: string, unroutable: Set<string>) => WorkspaceSessionPartitionId | null,
   isExcludedPartition?: (hostId: WorkspaceSessionPartitionId) => boolean
 ): Map<string, ProjectedLayout> {
-  const allHostIds = store?.getWorkspaceSessionHostIds?.() ?? []
+  const allHostIds = store?.getWorkspaceSessionHostIds() ?? []
   const hostIds = isExcludedPartition
     ? allHostIds.filter((hostId) => !isExcludedPartition(hostId))
     : allHostIds
   const projected = new Map<string, ProjectedLayout>()
   const unroutable = new Set<string>()
   for (const hostId of hostIds) {
-    const session = store?.getWorkspaceSession?.(hostId)
+    const session = store?.getWorkspaceSession(hostId)
     if (!session) {
       continue
     }

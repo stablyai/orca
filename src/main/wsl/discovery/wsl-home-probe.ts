@@ -1,4 +1,4 @@
-/** Async distro home probes (`echo $HOME` in the distro), cached as Windows UNC paths once they answer. */
+/** Async distro home probes (`$HOME` via the distro's /bin/sh), cached as Windows UNC paths once they answer. */
 import { buildWslExecArgs } from '../../../shared/shell/wsl/wsl-login-shell-command'
 import { toWindowsWslPath } from '../../../shared/file-access/wsl-paths'
 import { runWslExe } from '../execution/wsl-exe-process'
@@ -10,7 +10,8 @@ import { getCachedWslHome, rememberWslHome } from './wsl-home-cache'
 const WSL_HOME_PROBE_ASYNC_TIMEOUT_MS = 60_000
 
 export function wslHomeProbeArgs(distro: string): string[] {
-  return buildWslExecArgs(distro, ['bash', '-c', 'echo $HOME'])
+  // Not bash: minimal distros (e.g. Alpine) ship only a POSIX sh.
+  return buildWslExecArgs(distro, ['/bin/sh', '-c', 'printf %s "$HOME"'])
 }
 
 /** In-flight probes; the sync probe stays out while one waits out a boot. */

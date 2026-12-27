@@ -59,9 +59,21 @@ export function escapeTableCell(cell: string): string {
 }
 
 /** The dashed row under a header, which is what makes the line above it a table rather than text. */
-export function isTableSeparator(line: string): boolean {
+export function isTableSeparator(header: string, line: string): boolean {
+  // A row opening `- ` is a list item, which GFM reads before a table.
+  if (!header.includes('|') || /^\s*-\s/.test(line)) {
+    return false
+  }
   const cells = splitTableRow(line)
-  return cells.length > 0 && cells.every((cell) => /^:?-{3,}:?$/.test(cell))
+  const trimmed = line.trim()
+  // As on desktop, a lone cell without both outer pipes needs three dashes, so a `-` line stays text.
+  const delimiter =
+    cells.length === 1 && !(trimmed.startsWith('|') && trimmed.endsWith('|'))
+      ? /^:?-{3,}:?$/
+      : /^:?-+:?$/
+  return (
+    cells.length === splitTableRow(header).length && cells.every((cell) => delimiter.test(cell))
+  )
 }
 
 /** The column alignment a separator cell's colons ask for, as the header cell's `align` value. */

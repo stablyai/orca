@@ -41,3 +41,40 @@ describe('stripInheritedAgentSessionEnv host credential boundary', () => {
     expect(env).toEqual({ ORCA_AZURE_DEVOPS_TOKEN: 'explicit-value' })
   })
 })
+
+describe('stripInheritedAgentSessionEnv parent agent git overrides', () => {
+  const strip = (
+    env: NodeJS.ProcessEnv,
+    platform: NodeJS.Platform = 'linux',
+    launchEnv?: NodeJS.ProcessEnv
+  ): NodeJS.ProcessEnv => {
+    stripInheritedAgentSessionEnv(env, { platform, launchEnv })
+    return env
+  }
+
+  it("drops only the values the parent agent forced, never the user's own", () => {
+    expect(strip({ CLAUDECODE: '1', GIT_EDITOR: 'true', EDITOR: 'vim', PAGER: 'cat' })).toEqual({
+      EDITOR: 'vim',
+      PAGER: 'cat'
+    })
+    expect(
+      strip({ CODEX_CI: '1', PAGER: 'cat', GIT_PAGER: 'cat', GH_PAGER: 'less', GIT_EDITOR: 'true' })
+    ).toEqual({ GH_PAGER: 'less', GIT_EDITOR: 'true' })
+    expect(strip({ GIT_EDITOR: 'true', PAGER: 'cat' })).toEqual({
+      GIT_EDITOR: 'true',
+      PAGER: 'cat'
+    })
+    expect(strip({ ClaudeCode: '1', Git_Editor: 'true' }, 'win32')).toEqual({})
+    expect(
+      strip({ CLAUDECODE: '1', GIT_EDITOR: 'true', git_editor: 'code --wait' }, 'win32', {
+        git_editor: 'code --wait'
+      })
+    ).toEqual({ git_editor: 'code --wait' })
+    expect(strip({ CLAUDECODE: '1', GIT_EDITOR: 'true' }, 'linux', { GIT_EDITOR: 'true' })).toEqual(
+      { GIT_EDITOR: 'true' }
+    )
+    expect(
+      strip({ CLAUDECODE: '1', GIT_EDITOR: 'true' }, 'linux', { GIT_EDITOR: undefined })
+    ).toEqual({})
+  })
+})

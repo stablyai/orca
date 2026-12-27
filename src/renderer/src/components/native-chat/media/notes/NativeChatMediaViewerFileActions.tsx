@@ -1,4 +1,5 @@
-import { Copy, Download, ExternalLink } from 'lucide-react'
+import { useCopyConfirmation } from '@/hooks/clipboard/use-copy-confirmation'
+import { Check, Copy, Download, ExternalLink } from 'lucide-react'
 import { toast } from 'sonner'
 import { cn } from '@/lib/class-names'
 import { Button } from '@/components/ui/button'
@@ -8,6 +9,7 @@ import {
   imageCopyFailedMessage
 } from '@/lib/clipboard/images/clipboard-image-copy'
 import { imageClipboardPngDataUrl } from '@/components/editor/document-images/image-png-export'
+import { downloadRemoteNativeChatImageOnClick } from '../images/native-chat-image-download'
 
 /** Open in editor's name: with notes, it says they are added to the message on the way. */
 export function nativeChatOpenInEditorLabel(t: Translate, noteCount: number): string {
@@ -22,12 +24,12 @@ export function nativeChatOpenInEditorLabel(t: Translate, noteCount: number): st
 /** The dock's file actions:Copy and Download for an image, or Open in editor for a video a link
  *  opened (its file opens there; a video is not copied as a picture). */
 export function NativeChatMediaViewerFileActions({
-  title,
+  downloadName,
   src,
   onOpenInEditor,
   noteCount = 0
 }: {
-  title: string
+  downloadName: string
   src: string | null
   onOpenInEditor?: () => void
   /** Notes in the viewer: Open in editor adds them to the message first, as Close does. */
@@ -49,10 +51,38 @@ export function NativeChatMediaViewerFileActions({
       </Button>
     )
   }
+  return (
+    <>
+      <CopyImageButton key={src} src={src} />
+      <Button
+        asChild
+        variant="media-dock-ghost"
+        size="icon-toolbar"
+        aria-disabled={!src}
+        className={cn(!src && 'pointer-events-none')}
+      >
+        <a
+          href={src ?? undefined}
+          download={downloadName}
+          onClick={(event) => downloadRemoteNativeChatImageOnClick(event, src, downloadName)}
+          aria-label={t('components.native-chat.notes.download', 'Download')}
+          title={t('components.native-chat.notes.download', 'Download')}
+        >
+          <Download className="size-3.5" />
+        </a>
+      </Button>
+    </>
+  )
+}
+
+function CopyImageButton({ src }: { src: string | null }): React.JSX.Element {
+  const t = useTranslate()
+  const { beginCopy, message, statusRegion } = useCopyConfirmation()
   const copy = async (): Promise<void> => {
     if (!src) {
       return
     }
+    const onCopied = beginCopy()
     try {
       const image = new Image()
       image.src = src
@@ -64,7 +94,7 @@ export function NativeChatMediaViewerFileActions({
           null
         )
       )
-      toast.success(t('components.native-chat.notes.copied', 'Copied as PNG'))
+      onCopied(t('components.native-chat.notes.copied', 'Copied as PNG'))
     } catch (error) {
       toast.error(imageCopyFailedMessage(), {
         description: clipboardImageCopyErrorDescription(error)
@@ -77,29 +107,18 @@ export function NativeChatMediaViewerFileActions({
         type="button"
         onClick={() => void copy()}
         aria-disabled={!src}
-        aria-label={t('components.native-chat.notes.copy', 'Copy image')}
-        title={t('components.native-chat.notes.copy', 'Copy image')}
+        aria-label={message ?? t('components.native-chat.notes.copy', 'Copy image')}
+        title={message ?? t('components.native-chat.notes.copy', 'Copy image')}
         variant="media-dock-ghost"
         size="icon-toolbar"
       >
-        <Copy className="size-3.5" />
+        {message ? (
+          <Check className="size-3.5 text-status-success" />
+        ) : (
+          <Copy className="size-3.5" />
+        )}
       </Button>
-      <Button
-        asChild
-        variant="media-dock-ghost"
-        size="icon-toolbar"
-        aria-disabled={!src}
-        className={cn(!src && 'pointer-events-none')}
-      >
-        <a
-          href={src ?? undefined}
-          download={title}
-          aria-label={t('components.native-chat.notes.download', 'Download')}
-          title={t('components.native-chat.notes.download', 'Download')}
-        >
-          <Download className="size-3.5" />
-        </a>
-      </Button>
+      {statusRegion}
     </>
   )
 }

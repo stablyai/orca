@@ -4,16 +4,16 @@ import {
   readAgentJournalTurnOutcome
 } from '../../../shared/agent-session/lifecycle/records/agent-session-turn-record'
 import { commandTurnsByBody } from '../../../shared/agent-session/requests/structured-agent-session-command-entry'
-import { isStructuredAgentSessionNonRequestRow } from '../../../shared/agent-session/requests/structured-agent-session-latest-request'
-import { usageLimitStopWithdrawal } from '../../../shared/native-chat/transcript/continuation/native-chat-usage-limit-cut'
 import {
   orcaStopCauseOfRow,
   type NativeChatOrcaStopCut
 } from '../../../shared/native-chat/transcript/continuation/native-chat-orca-stop-cut'
-import type { UsageLimitContinueIdentity } from '../../../shared/agent-session/lifecycle/stopping/agent-session-usage-limit-continue'
-import { agentJournalSubmissionReturnedToCard } from '../../../shared/agent-session/requests/agent-session-queued-submission'
-import type { JournalSqlStatusContext } from './journal-sql-status-context'
-import type { JournalStatusItem } from './journal-status-items'
+import { isJournalSqlSkippedRequestRow } from './request-failures/journal-request-boundary-row'
+import { journalDomainSendingInputs } from './input-order/journal-domain-input-populations'
+import type { JournalSqlStatusContext } from './status/journal-sql-status-context'
+import type { AgentSessionUsageLimit } from '../../../shared/agent-session/failures/agent-session-usage-limit'
+import type { JournalStatusItem } from './status/journal-status-items'
+import { isQueuedAgentJournalSubmission } from '#shared/agent-session/requests/agent-session-queued-submission'
 import { agentJournalSubmissionKey } from '../../../shared/agent-session/journal/agent-session-journal-item-key'
 import {
   usageLimitContinueTag,
@@ -28,24 +28,17 @@ import {
   readJournalSqlTurnUsageLimitBetween,
   scanJournalRequestBoundary,
   type JournalCutRowBudget
-} from './journal-sql-usage-limit-lookup'
+} from './status/journal-sql-usage-limit-lookup'
 
-export { readJournalSqlTurnUsageLimit } from './journal-sql-usage-limit-lookup'
+export { readJournalSqlTurnUsageLimit } from './status/journal-sql-usage-limit-lookup'
 
-/** A refused send its queued card took back is not a request; only user rows need the lookup. */
-function returnedToCard(state: JournalSqlStatusContext, item: JournalStatusItem['item']): boolean {
-  if (item.body.kind !== 'message' || item.body.role !== 'user') {
-    return false
-  }
-  const send = state.inputForItem(item.itemId)
-  return send !== undefined && agentJournalSubmissionReturnedToCard(send)
-}
-
-/** Merge only the two request-boundary families; command exclusions use current point lookups. */
+/** Merge only the two request-boundary families; command exclusions use current point lookups.
+ *  `switchingFrom`, the chat's agent, looks past sends that wait for the chat to switch to another. */
 export function latestRequestBoundary(
   state: JournalSqlStatusContext,
   floor: number,
-  budget?: JournalCutRowBudget
+  budget?: JournalCutRowBudget,
+  switchingFrom?: string
 ):
   | { kind: 'user'; candidate: JournalStatusItem }
   | {
@@ -60,8 +53,23 @@ export function latestRequestBoundary(
   if (isJournalCutBudgetExhausted(budget)) {
     return { kind: 'bounded' }
   }
-  if (hasPendingJournalSubmission(state, floor)) {
-    return { kind: 'none' }
+  let switching: Set<string> | undefined
+  if (switchingFrom === undefined) {
+    if (hasPendingJournalSubmission(state, floor)) {
+      return { kind: 'none' }
+    }
+  } else {
+    for (const send of journalDomainSendingInputs(state.scope)) {
+      if (
+        !isQueuedAgentJournalSubmission(send) ||
+        send.targetSelection === undefined ||
+        send.targetSelection.agent === switchingFrom
+      ) {
+        return { kind: 'none' }
+      }
+      switching ??= new Set()
+      switching.add(agentJournalSubmissionKey(send.clientMessageId))
+    }
   }
   const commands = commandTurnsByBody((id) => {
     const item = state.displayed(id)
@@ -77,8 +85,8 @@ export function latestRequestBoundary(
       [Symbol.iterator](),
     budget,
     ({ item }) =>
-      isStructuredAgentSessionNonRequestRow(item, commands) ||
-      returnedToCard(state, item) ||
+      switching?.has(item.itemId) ||
+      isJournalSqlSkippedRequestRow(state, item, commands) ||
       (!(item.body.kind === 'message' && item.body.role === 'user') &&
         !readAgentJournalTurn(item.body))
   )
@@ -131,20 +139,21 @@ function usageLimitCutForTurn(
   if (!limit) {
     return { bounded: false, cut: null }
   }
-  const chainResult = readUsageLimitChain(state, latest.item.itemId, latest.position, budget)
-  if (chainResult.bounded) {
+  const chainResult = readUsageLimitChain(state, latest.item.itemId, latest.position, { budget })
+  if (!chainResult) {
     return { bounded: true, cut: null }
   }
   const fence = state.itemFence(latest.item.itemId)
+  const launchAccount = state.itemLaunchAccount(latest.item.itemId)
   return {
     bounded: false,
     cut: {
       turnItemId: latest.item.itemId,
-      chain: chainResult.chain,
+      ...chainResult,
       ...(fence === undefined ? {} : { fence }),
-      ...(limit.resetsAt !== undefined ? { resetsAt: limit.resetsAt } : {}),
-      ...(limit.window ? { window: limit.window } : {}),
-      turnEndedAt: latest.item.recoveredAt ?? latest.lifecycle.completedAt
+      ...(launchAccount ? { launchAccount } : {}),
+      ...limit,
+      turnEndedAt: latest.lifecycle.completedAt ?? latest.item.recoveredAt
     }
   }
 }
@@ -163,9 +172,11 @@ export function usageLimitCutForBoundary(
 
 export function readJournalSqlUsageLimitCut(
   state: JournalSqlStatusContext,
-  floor = 0
+  floor = 0,
+  switchingFrom?: string
 ): HostUsageLimitCut | null {
-  return usageLimitCutForBoundary(state, latestRequestBoundary(state, floor), floor)
+  const latest = latestRequestBoundary(state, floor, undefined, switchingFrom)
+  return usageLimitCutForBoundary(state, latest, floor)
 }
 
 /** Bounded variant for background cleanup: caps scanned rows across latest-turn and continuation-chain walks. */
@@ -186,8 +197,22 @@ export function readUsageLimitChain(
   state: JournalSqlStatusContext,
   turnItemId: string,
   initialPosition: JournalStatusItem['position'],
-  budget?: JournalCutRowBudget
-): { bounded: boolean; chain: number } {
+  { budget }: { budget?: JournalCutRowBudget } = {},
+  acceptPredecessor?: (
+    current: string,
+    previous: JournalStatusItem,
+    limit: AgentSessionUsageLimit
+  ) => boolean
+): Pick<HostUsageLimitCut, 'chain' | 'refused'> | null {
+  const refused: NonNullable<HostUsageLimitCut['refused']> = []
+  const note = (item: JournalStatusItem['item'], limit: AgentSessionUsageLimit) => {
+    const launch = state.itemLaunchAccount(item.itemId)
+    const id = launch?.route === 'system' ? null : launch?.accountId
+    const end = readAgentJournalTurn(item.body)?.completedAt ?? item.recoveredAt
+    if (id !== undefined && end) {
+      refused.push({ ...limit, id, turnEndedAt: end })
+    }
+  }
   let current = state.displayed(turnItemId)
   let currentPosition = initialPosition
   let chain = 0
@@ -234,18 +259,17 @@ export function readUsageLimitChain(
       budget,
       (candidate) =>
         openerKeys.has(candidate.item.itemId) ||
-        isStructuredAgentSessionNonRequestRow(candidate.item, commands) ||
-        returnedToCard(state, candidate.item)
+        isJournalSqlSkippedRequestRow(state, candidate.item, commands)
     )
     if (prevScan.kind === 'bounded') {
-      return { bounded: true, chain }
+      return null
     }
     if (prevScan.kind !== 'found' || !readAgentJournalTurn(prevScan.candidate.item.body)) {
       break
     }
     const previous = prevScan.candidate
     if (!consumeJournalCutRow(budget)) {
-      return { bounded: true, chain }
+      return null
     }
     const limit = readJournalSqlTurnUsageLimitBetween(
       state,
@@ -268,18 +292,18 @@ export function readUsageLimitChain(
     ) {
       break
     }
+    if (acceptPredecessor && !acceptPredecessor(current.itemId, previous, limit)) {
+      break
+    }
+    if (!acceptPredecessor) {
+      note(previous.item, limit)
+    }
     chain++
     current = previous.item
     currentPosition = previous.position
     inputBound = ordinal
   }
-  return { bounded: false, chain }
-}
-
-export function readJournalSqlUsageLimitStopWithdrawal(
-  state: JournalSqlStatusContext
-): UsageLimitContinueIdentity | undefined {
-  return usageLimitStopWithdrawal(readJournalSqlUsageLimitCut(state))
+  return { chain, ...(refused.length && { refused }) }
 }
 
 export function readJournalSqlOrcaStopCut(

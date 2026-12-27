@@ -21,7 +21,7 @@ import { openSlackSetup } from '@/components/bots/slack/slack-setup-request'
 import type { SlackMirrorStatus } from '../../../../../shared/connectors/connector-slack-mirror-contract'
 import {
   slackMirrorView,
-  slackPlaceOf,
+  slackPlaceOfConversation,
   slackThreadUrl,
   type SlackMirrorCopy
 } from '../../../../../shared/connectors/slack-mirror-state'
@@ -44,7 +44,7 @@ export function NativeChatSlackMirrorItem(): React.JSX.Element | null {
     return null
   }
   const view = slackMirrorView(mirror.link, mirror.botName, status ?? undefined)
-  const url = slackThreadUrl(mirror.link.externalId)
+  const url = slackThreadUrl(mirror.link)
   const label = say(view.label)
   return (
     <DropdownMenu
@@ -112,7 +112,7 @@ export function NativeChatSlackMirrorItem(): React.JSX.Element | null {
             onSelect={() => {
               const bot = mirror.bot()
               if (bot) {
-                openSlackSetup(bot, slackPlaceOf(mirror.link.externalId)?.teamId)
+                openSlackSetup(bot, slackPlaceOfConversation(mirror.link)?.teamId)
               }
             }}
           >

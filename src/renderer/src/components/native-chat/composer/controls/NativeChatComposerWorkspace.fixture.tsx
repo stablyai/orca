@@ -114,7 +114,6 @@ function workspaceFixture({
         if (!folderButton) {
           throw new Error('The folder chip must be present')
         }
-        // The folder icon already names the kind, so the chip shows only the name.
         if (folderButton.textContent !== folderName) {
           throw new Error('The folder chip must show only the folder name, with no kind suffix')
         }
@@ -185,21 +184,17 @@ function workspaceFixture({
             )
           }
         }
-        const checkoutKind = checkoutButton?.lastElementChild
-        if (
-          checkoutButton &&
-          checkoutKind &&
-          checkoutButton.getBoundingClientRect().width > 0 &&
-          checkoutKind.getBoundingClientRect().right > button.getBoundingClientRect().left
-        ) {
-          throw new Error('The checkout label must not overlap the branch control')
+        const checkoutName = checkoutButton?.querySelector('span')
+        if (checkoutButton && checkoutButton.textContent !== checkoutName?.textContent) {
+          throw new Error('The checkout chip must show only the checkout name, with no kind suffix')
         }
         if (
-          checkoutKind &&
-          checkoutKind.getBoundingClientRect().width > 0 &&
-          checkoutKind.scrollWidth > checkoutKind.clientWidth + 1
+          checkoutButton &&
+          checkoutName &&
+          checkoutButton.getBoundingClientRect().width > 0 &&
+          checkoutName.getBoundingClientRect().right > button.getBoundingClientRect().left
         ) {
-          throw new Error('The checkout name must truncate before its ordinary kind label')
+          throw new Error('The checkout label must not overlap the branch control')
         }
         // Freeze the primitive's hover colours for a deterministic hover preview.
         button.style.backgroundColor = frame.closest('.dark')

@@ -13,7 +13,7 @@ export function wslHostFirstConnectRefused(
 }
 
 /**
- * A focus never connects with the switch off. Once the bridge is offline (decision 4) that holds
+ * A focus never connects with the switch off. Once the bridge is offline that holds
  * even for a host that reached Ready earlier: off means off; only the user's Connect connects it.
  */
 export function wslHostFocusRefused(
@@ -44,9 +44,4 @@ export function takeWslHostSwitchOffStateRead(environmentId: string): boolean {
 /** A removed host's read goes with it: one added again later reads its distro afresh. */
 export function forgetWslHostSwitchOffStateRead(environmentId: string): void {
   stateRead.delete(environmentId)
-}
-
-/** Test-only: forget every host's read. */
-export function resetWslHostSwitchOffStateReadsForTests(): void {
-  stateRead.clear()
 }

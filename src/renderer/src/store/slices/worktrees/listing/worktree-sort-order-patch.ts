@@ -10,16 +10,6 @@ export type WorktreeSortOrderPatch = {
   sortOrders: readonly WorktreeSortOrderUpdate[]
 }
 
-/** Apply host order saves via sortOrderEpoch; sortEpoch would schedule another live Smart save (#27268). */
-export function patchWorktreeSortOrders(
-  state: AppState,
-  repoId: string,
-  hostId: ExecutionHostId,
-  sortOrders: readonly WorktreeSortOrderUpdate[]
-): Pick<AppState, 'worktreesByRepo' | 'sortOrderEpoch'> | AppState {
-  return patchWorktreeSortOrderBatch(state, [{ repoId, hostId, sortOrders }])
-}
-
 /** One publication for many repo buckets; later patches win for a row patched twice. */
 export function patchWorktreeSortOrderBatch(
   state: AppState,

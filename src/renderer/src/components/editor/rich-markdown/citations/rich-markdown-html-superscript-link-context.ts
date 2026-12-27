@@ -1,5 +1,5 @@
 import type { HttpLinkSourceOwner } from '@/lib/browser/navigation/http-link-routing'
-import { resolveMarkdownLinkTarget } from '../../markdown/link-routing/markdown-internal-links'
+import { resolveMarkdownLinkTarget } from '@/lib/editor/markdown/markdown-internal-links'
 
 export type RichMarkdownHtmlSuperscriptLinkContextSnapshot = {
   version: number

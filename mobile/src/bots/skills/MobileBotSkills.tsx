@@ -3,7 +3,7 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { Folder, Plus, Unlink } from 'lucide-react-native'
 import { BOT_MAX_SKILL_PROJECTS } from '../../../../src/shared/bot-types'
-import { BOT_AGENTS_LISTING_LINKED_SKILLS } from '../../../../src/shared/bots/bot-skill-projects'
+import { BOT_AGENTS_LISTING_LINKED_SKILLS } from '../../../../src/shared/bots/skills/bot-skill-projects'
 import {
   includesComposedSearchText,
   toComposedSearchQuery
@@ -26,7 +26,7 @@ import { spacing, type MobilePalette } from '../../theme/mobile-theme'
 import { themedStyleSheet, useThemedStyles } from '../../theme/themed-styles'
 import { useMobileColors } from '../../theme/use-mobile-color-scheme'
 import type { RpcClient } from '../../transport/rpc/rpc-client-contract'
-import { botSkillsListedNote } from '../mobile-bot-sheet-copy'
+import { botSkillsListedNote } from '../core/mobile-bot-sheet-copy'
 import {
   botSkillHostRepos,
   botSkillProjectsScan,
@@ -172,7 +172,8 @@ export function MobileBotSkillsPage(
     scan: PhoneSkillScan | null
     banner: ReactNode
     save: (skillProjects: string[]) => Promise<boolean>
-    onBack: () => void
+    /** Where the header's Back goes, and its name. */
+    onBack: { label: string; onPress: () => void }
   }
 ) {
   const colors = useMobileColors()
@@ -230,10 +231,7 @@ export function MobileBotSkillsPage(
   }
   return (
     <>
-      <SheetHeader
-        title={t('bots.skills.title', 'Skills')}
-        onBack={{ label: t('bots.lookAround.back', 'Back to Settings'), onPress: props.onBack }}
-      />
+      <SheetHeader title={t('bots.skills.title', 'Skills')} onBack={props.onBack} />
       {props.banner}
       {listsSkills ? (
         <SettingsNote>{botSkillsListedNote(bot.agent, bot.name, t)}</SettingsNote>
@@ -323,7 +321,7 @@ function LinkProjectPage(
     }
     let live = true
     botSkillHostRepos
-      .request(hostReadClient(client), {})
+      .request(hostReadClient(client), { deferInlineIcons: true })
       .then((reply) => botSkillHostRepos.interpret(reply))
       .then(
         (read) => live && setRepos(read),

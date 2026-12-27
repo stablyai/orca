@@ -8,7 +8,10 @@ import { makeTabGroup, makeUnifiedTab } from '@/store/slices/tabs/tab-group.test
 import { requestScrollToCurrentWorkspaceReveal } from '@/lib/workspace/navigation/scroll-to-current-workspace-status'
 import { mascotAvatar, type BotMascotId } from '../../../../shared/bot-avatar'
 import type { Bot } from '../../../../shared/bot-types'
-import { botChatFoldKey, type BotChatTreeChat } from '../../../../shared/bots/bot-chat-tree'
+import {
+  botChatFoldKey,
+  type BotChatTreeChat
+} from '../../../../shared/bots/chat-tree/bot-chat-tree'
 import {
   BOTS_GROUP_KEY,
   getLineageGroupKey,
@@ -20,7 +23,7 @@ import {
   worktreeWorkspaceKey
 } from '../../../../shared/workspace/identity/workspace-scope'
 import { ConfirmationDialogProvider } from '../dismiss/confirmation/confirmation-dialog'
-import { SidebarBotsSection } from '../bots/SidebarBotsSection'
+import { SidebarBotsSection } from '../bots/sidebar/SidebarBotsSection'
 import { SidebarBotsSplit } from './SidebarBotsSplit'
 import { ScrollToCurrentWorkspaceToolbarButton } from './worktree-list/navigation/ScrollToCurrentWorkspaceToolbarButton'
 

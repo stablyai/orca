@@ -3,7 +3,6 @@ import { getAgentLabel } from '@/lib/agent-catalog/agent-catalog'
 import { listedAgentIds } from '../../../../../shared/agent-launch/picker/agent-launch-picker-listing'
 import { agentPickerEntriesFromRows } from '../../../../../shared/agent-launch/picker/agent-launch-picker'
 import { ChevronDown, Settings2 } from 'lucide-react'
-import type AgentCombobox from '@/components/agent/AgentCombobox'
 import { AgentLaunchPicker } from '@/components/agent/AgentLaunchPicker'
 import { Button } from '@/components/ui/button'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
@@ -25,12 +24,10 @@ type NewWorkspaceComposerAgentSectionProps = Pick<
   | 'onCreate'
   | 'advancedOpen'
   | 'onToggleAdvanced'
+  | 'defaultTuiAgent'
+  | 'onSetDefaultAgent'
 > & {
   setupFailed?: boolean
-  defaultTuiAgent: React.ComponentProps<typeof AgentCombobox>['defaultAgent']
-  handleSetDefaultAgent: (
-    next: Parameters<NonNullable<React.ComponentProps<typeof AgentCombobox>['onSetDefault']>>[0]
-  ) => void
 }
 
 export function NewWorkspaceComposerAgentSection({
@@ -48,7 +45,7 @@ export function NewWorkspaceComposerAgentSection({
   setupFailed = false,
   onToggleAdvanced,
   defaultTuiAgent,
-  handleSetDefaultAgent
+  onSetDefaultAgent
 }: NewWorkspaceComposerAgentSectionProps): React.JSX.Element {
   const t = useTranslate()
   const pendingAgents = React.useMemo(
@@ -60,7 +57,9 @@ export function NewWorkspaceComposerAgentSection({
       }),
     [detectedAgentIds, disabledTuiAgents, quickAgent]
   )
-  const pending = agentSurfaceRows?.model.state === 'loading' && pendingAgents.length > 0
+  // A recipe's host does not exist before Create, so it has no rows and stays pending.
+  const pending =
+    (agentSurfaceRows?.model.state ?? 'loading') === 'loading' && pendingAgents.length > 0
   const getPendingEntries = React.useCallback(
     () =>
       agentPickerEntriesFromRows(
@@ -111,7 +110,7 @@ export function NewWorkspaceComposerAgentSection({
           onTriggerEnter={createDisabled ? undefined : onCreate}
           emptyLabel={t('auto.components.agent.AgentCombobox.986f946354', 'Blank Terminal')}
           defaultAgent={defaultTuiAgent}
-          onSetDefault={handleSetDefaultAgent}
+          onSetDefault={onSetDefaultAgent}
           onSelectBlankTerminal={() => onQuickAgentChange(null)}
           onPick={(agent, draft, entry) => onQuickAgentChange(agent, draft?.surface, draft, entry)}
         />

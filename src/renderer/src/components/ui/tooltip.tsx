@@ -5,6 +5,7 @@ import * as TooltipPrimitive from 'radix-ui/tooltip'
 import { cva, type VariantProps } from 'class-variance-authority'
 import { cn } from '@/lib/class-names'
 import { isKeyboardOrVirtualFocus, lastPressWasTouch } from '@/lib/keyboard/keyboard-input-modality'
+import { InvertedSurfaceContext } from './inverted-surface-context'
 import { PortalContainerContext, usePortalContainer } from './portal-container-context'
 
 function TooltipProvider({
@@ -112,7 +113,11 @@ function TooltipTrigger({
 const TAB_PREVIEW_CLASSES =
   'w-64 max-w-[calc(100vw-1rem)] border border-border bg-popover p-3 text-popover-foreground shadow-floating motion-safe:animate-in motion-safe:fade-in-0 data-[state=closed]:animate-none'
 
-const tooltipContentVariants = cva('z-[90] rounded-md text-xs', {
+// Why: the arrow tip reaches past the padding, so it stacks under the content it would paint over.
+const TOOLTIP_CONTENT_BASE_CLASSES =
+  'isolate z-[90] rounded-md text-xs [&>span:has(>[data-slot=tooltip-arrow])]:-z-1'
+
+const tooltipContentVariants = cva(TOOLTIP_CONTENT_BASE_CLASSES, {
   variants: {
     variant: {
       default:
@@ -178,6 +183,7 @@ function TooltipContent({
     [instanceRef]
   )
   const composedRef = useComposedRefs(ref, trackContent)
+  const isInvertedSurface = (variant ?? 'default') === 'default'
 
   return (
     <PortalContainerContext value={container}>
@@ -205,9 +211,10 @@ function TooltipContent({
           className={cn(tooltipContentVariants({ variant, wrap }), className)}
           {...props}
         >
-          {children}
+          <InvertedSurfaceContext value={isInvertedSurface}>{children}</InvertedSurfaceContext>
           {showArrow ? (
             <TooltipPrimitive.Arrow
+              data-slot="tooltip-arrow"
               className={tooltipArrowVariants({ variant: variant ?? 'default' })}
             />
           ) : null}

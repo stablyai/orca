@@ -89,21 +89,20 @@ export function unbindWorkerTerminal(db: OrchestrationDb, terminalHandle: string
   )
 }
 
-/** A shown pane's auto-close state: its own worker's, else the worker it is bound to (it closes with
- *  that worker), else null. */
+/** Bound panes inherit their worker's countdown; only the worker's own pane can undo Keep open. */
 export function paneAutoCloseState(
   db: OrchestrationDb,
   setupTerminals: SetupTerminalLiveness,
   paneKey: string
-): WorkerAutoCloseState | null {
-  const own = db.getWorkerAutoCloseState(paneKey)
+): WorkerAutoCloseState | null | undefined {
+  const own = db.terminalListing.getWorkerAutoCloseState(paneKey)
   const bound = own ? undefined : findWorkerBoundTerminalByPane(db, paneKey)
   if (!bound) {
     return own
   }
   // A failed or running setup stays open after its worker closes, so it shows no countdown.
   if (setupBindingOutlivesWorker(db, setupTerminals, bound)) {
-    return null
+    return own
   }
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the projection selects exactly these columns.
   const worker = db.db
@@ -121,7 +120,7 @@ export function paneAutoCloseState(
     .get(bound.dispatch_id) as
     | { pane_key: string; worktree_id: string | null; name: string | null; agent: unknown }
     | undefined
-  const state = worker ? db.getWorkerAutoCloseState(worker.pane_key) : null
+  const state = worker ? db.terminalListing.getWorkerAutoCloseState(worker.pane_key) : null
   return state && !state.kept && worker
     ? {
         ...state,
@@ -132,12 +131,15 @@ export function paneAutoCloseState(
           agent: typeof worker.agent === 'string' ? worker.agent : null
         }
       }
-    : state
+    : own
 }
 
 /** Keep open on a pane: its own worker keeps everything; a bound pane leaves its worker and stays. */
 export function keepPaneOpen(db: OrchestrationDb, paneKey: string): void {
-  if (db.keepWorkerTerminalOpen(paneKey) > 0 || db.getWorkerAutoCloseState(paneKey)) {
+  if (
+    db.terminalListing.keepWorkerTerminalOpen(paneKey) > 0 ||
+    db.terminalListing.getWorkerAutoCloseState(paneKey)
+  ) {
     return
   }
   const bound = findWorkerBoundTerminalByPane(db, paneKey)
@@ -159,7 +161,7 @@ export function setupBindingOutlivesWorker(
   if (bound.role !== 'setup') {
     return null
   }
-  const state = db.getWorkerDispatch(bound.dispatch_id)?.setup_state ?? ''
+  const state = db.workerDispatches.getWorkerDispatch(bound.dispatch_id)?.setup_state ?? ''
   if (FAILED_SETUP_STATES.has(state)) {
     return 'failed'
   }

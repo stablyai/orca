@@ -1,8 +1,8 @@
 // A rule's `from` and `exceptFrom` as each source's user ids. What a person or bot wrote (@name, a
 // name, or an id) is looked up among the people the bot's connector sees, through Orca Cloud.
 import {
-  isConnectorTrigger,
-  type AutomationConnectorEventTrigger,
+  isCloudEventTrigger,
+  type AutomationCloudEventTrigger,
   type AutomationEventTrigger
 } from '../../shared/automation-event-triggers'
 import { rulePeople, withTriggerNames } from '../../shared/automation-trigger-filters'
@@ -17,14 +17,34 @@ import type { BotsCloudClient } from '../connector-cloud/bots-cloud-client'
 type Person = { id: string; name: string }
 /** The people a source lists for the query; null when Orca Cloud can't say now. */
 export type TriggerPeopleSearch = (
-  source: AutomationConnectorEventTrigger['source'],
+  source: AutomationCloudEventTrigger['source'],
   query: string
 ) => Promise<Person[] | null>
 
-const PERSON_ID: Record<AutomationConnectorEventTrigger['source'], RegExp> = {
-  slack: /^[UW][A-Z0-9]{2,}$/,
+const PERSON_ID: Record<AutomationCloudEventTrigger['source'], RegExp> = {
+  slack: /^[UWB][A-Z0-9]{2,}$/,
   github: /^\d+$/,
   linear: /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
+}
+
+// Slack member search labels apps with a trailing "(app)" suffix.
+const SLACK_APP_NAME_SUFFIX = /\s+\(app\)$/i
+
+function matchesPersonName(
+  source: AutomationCloudEventTrigger['source'],
+  listed: Person,
+  query: string
+): boolean {
+  const wanted = query.toLowerCase()
+  const name = listed.name.toLowerCase()
+  if (name === wanted) {
+    return true
+  }
+  if (source !== 'slack' || wanted.length === 0) {
+    return false
+  }
+  const bare = name.replace(SLACK_APP_NAME_SUFFIX, '')
+  return bare !== name && bare === wanted
 }
 
 export const OWN_TRIGGERS_UNSUPPORTED =
@@ -40,10 +60,10 @@ export function assertOwnTriggers(
   saved: readonly AutomationEventTrigger[] = []
 ): void {
   const kept = new Set(
-    saved.flatMap((rule) => (isConnectorTrigger(rule) && rule.fromOwner ? [rule.id] : []))
+    saved.flatMap((rule) => (isCloudEventTrigger(rule) && rule.fromOwner ? [rule.id] : []))
   )
   const added = (on ?? []).some(
-    (rule) => isConnectorTrigger(rule) && rule.fromOwner && !kept.has(rule.id)
+    (rule) => isCloudEventTrigger(rule) && rule.fromOwner && !kept.has(rule.id)
   )
   if (added && !takesOwn) {
     throw new Error(OWN_TRIGGERS_UNSUPPORTED)
@@ -78,13 +98,13 @@ export const PROJECT_TRIGGERS_UNSUPPORTED =
   "This computer's Orca Cloud doesn't take project= yet: narrow by team with in=, or try again after it updates."
 
 const needsProject = (rule: AutomationEventTrigger) =>
-  isConnectorTrigger(rule) && (rule.project?.length ?? 0) > 0
+  isCloudEventTrigger(rule) && (rule.project?.length ?? 0) > 0
 
 export const EXCEPT_TRIGGERS_UNSUPPORTED =
   "This computer's Orca Cloud doesn't take except= yet: leave it out, or try again after it updates."
 
 const needsExcept = (rule: AutomationEventTrigger) =>
-  isConnectorTrigger(rule) && (rule.exceptFrom?.length ?? 0) > 0
+  isCloudEventTrigger(rule) && (rule.exceptFrom?.length ?? 0) > 0
 
 /** What this host's Orca Cloud takes: rules on your own pull requests (`triggers.own`), GitHub's
  *  newer events and label= (`triggers.github2`), finished workflow runs (`triggers.workflows`),
@@ -140,16 +160,16 @@ export async function withTriggerPeople(
   if (!on) {
     return on
   }
-  const personKey = (source: AutomationConnectorEventTrigger['source'], id: string) =>
+  const personKey = (source: AutomationCloudEventTrigger['source'], id: string) =>
     `${source}\0${id}`
   const kept = new Set(
     saved.flatMap((rule) =>
-      isConnectorTrigger(rule) ? rulePeople(rule).map((id) => personKey(rule.source, id)) : []
+      isCloudEventTrigger(rule) ? rulePeople(rule).map((id) => personKey(rule.source, id)) : []
     )
   )
   const savedNames = new Map<string, string>(
     saved.flatMap((rule) =>
-      isConnectorTrigger(rule) && rule.names
+      isCloudEventTrigger(rule) && rule.names
         ? Object.entries(rule.names).map(
             ([id, name]) => [personKey(rule.source, id), name] as const
           )
@@ -157,11 +177,11 @@ export async function withTriggerPeople(
     )
   )
   const keptMine = new Set(
-    saved.flatMap((rule) => (!isConnectorTrigger(rule) || !rule.onOwnerMessage ? [] : [rule.id]))
+    saved.flatMap((rule) => (!isCloudEventTrigger(rule) || !rule.onOwnerMessage ? [] : [rule.id]))
   )
   return await Promise.all(
     on.map(async (rule): Promise<AutomationEventTrigger> => {
-      if (!isConnectorTrigger(rule)) {
+      if (!isCloudEventTrigger(rule)) {
         return rule
       }
       if (rule.onOwnerMessage && !search && !keptMine.has(rule.id)) {
@@ -202,7 +222,7 @@ export async function withTriggerPeople(
 // An id as written carries no name: the cloud's people search matches names only.
 async function person(
   search: TriggerPeopleSearch | null,
-  source: AutomationConnectorEventTrigger['source'],
+  source: AutomationCloudEventTrigger['source'],
   written: string
 ): Promise<{ id: string; name?: string }> {
   if (!search) {
@@ -217,7 +237,7 @@ async function person(
     throw new Error(`Orca Cloud couldn't look up "${written}" right now. Try again in a moment.`)
   }
   // One id is one person, however many of the bot's workspaces list them (a Slack Enterprise Grid user).
-  const exact = found.filter((person) => person.name.toLowerCase() === query.toLowerCase())
+  const exact = found.filter((listed) => matchesPersonName(source, listed, query))
   const [only] = exact
   if (only && exact.every((person) => person.id === only.id)) {
     return only
@@ -245,7 +265,7 @@ export function cloudTriggerPeopleSearch(
   return async (source, query) => {
     const lookups =
       source === 'slack'
-        ? botSlackApps(bot).map((app) => client.slackMembers(bot.id, query, app.teamId))
+        ? botSlackApps(bot).map((app) => client.slackMembers(bot.id, query, app.teamId, true))
         : source === 'linear'
           ? botLinearWorkspaces(bot).map((linear) =>
               client.linearMembers(linear.workspaceId, query)

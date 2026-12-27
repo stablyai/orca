@@ -6,13 +6,13 @@ import { Dialog, DialogContent } from '@/components/ui/dialog'
 import { useTranslate } from '@/i18n/use-translate'
 import { copyLinkText } from '@/lib/clipboard/copy-link-text'
 import type { Bot } from '../../../../../shared/bot-types'
-import { BOT_SHARE_ERRORS } from '../../../../../shared/bots/bot-share-errors'
-import { useOrcaCloudSignedOut } from '../orca-cloud-signed-out'
+import { BOT_SHARE_ERRORS } from '../../../../../shared/bots/sharing/bot-share-errors'
+import { useOrcaCloudSignedOut } from '../connectors/orca-cloud-signed-out'
 import { botShareFlagPage } from './bot-share-flags'
 import {
-  botShareFlagSpot,
+  candidateFlagSpots,
   type BotShareFlagSpot
-} from '../../../../../shared/bots/bot-share-flag-spots'
+} from '../../../../../shared/bots/sharing/bot-share-flag-spots'
 import { openBotHomeFileAtLine } from './bot-share-go-to-line'
 import type { BotShareContext, BotSharePage } from './bot-share-pages'
 import { publishBotShare, settleBotShare, stopBotShare, updateBotShare } from './bot-share-rpc'
@@ -27,7 +27,7 @@ import {
 import { BODY, Contents, Footer, type Phase } from './BotShareFooter'
 import { pageTitle } from './BotShareOverview'
 import { useBotShareCandidate } from './use-bot-share-candidate'
-import type { BotShareCandidateSummary } from '../../../../../shared/bots/bot-package'
+import type { BotShareCandidateSummary } from '../../../../../shared/bots/sharing/bot-package'
 import { useBotShareLink, type BotShareLink, type BotShareStart } from './use-bot-share-link'
 
 type BotShareFlowProps = {
@@ -42,7 +42,7 @@ export function BotShareFlow({
   shareId,
   ...props
 }: BotShareFlowProps & { link?: BotShareLink | null; shareId?: string }): React.JSX.Element {
-  const signedOut = useOrcaCloudSignedOut()
+  const signedOut = useOrcaCloudSignedOut(props.bot.hostId)
   const linkState = useBotShareLink(props.bot, link, signedOut, shareId)
   return <BotSharePreview {...props} linkState={linkState} />
 }
@@ -113,11 +113,13 @@ function ShareBody({
   const [nav, setNav] = useState<BotSharePage[]>([])
 
   const spots = useMemo(
-    () => (candidate ? candidate.flags.map((flag) => botShareFlagSpot(flag, candidate)) : []),
-    [candidate]
+    () => (candidate ? candidateFlagSpots(candidate, state.note, t) : []),
+    [candidate, state.note, t]
   )
   const secret = spots.find((spot) => spot.flag.kind === 'secret') ?? null
-  const open = (page: BotSharePage): void => setNav((current) => [...current, page])
+  // The note goes back to the front: editing it can empty the Safety check it was opened from.
+  const open = (page: BotSharePage): void =>
+    setNav((nav) => (page.kind === 'list' && page.list === 'note' ? [page] : [...nav, page]))
   const goToLine = (spot: BotShareFlagSpot): void => {
     if (spot.homePath && spot.flag.line !== null) {
       if (openBotHomeFileAtLine(bot, spot.homePath, spot.flag.line)) {
@@ -241,7 +243,7 @@ function ShareBody({
         <div className={BODY}>
           <BotShareDrillIn
             // Each page mounts fresh, so it takes focus as it opens.
-            key={nav.length}
+            key={`${nav.length} ${pageTitle(page, t)}`}
             page={page}
             ctx={ctx}
             backLabel={nav.length > 1 ? pageTitle(nav.at(-2)!, t) : bot.name}
@@ -273,14 +275,13 @@ function ShareBody({
           compact={Boolean(link) && !done}
         />
         {read.kind === 'loading' ? (
-          <BotShareLinkBlock url={null} copied={false} meta={null} onCopy={() => {}} />
+          <BotShareLinkBlock url={null} copied={false} meta={null} />
         ) : read.kind === 'offline' ? (
           <BotShareOfflineRow error={read.error} onRetry={reread} />
         ) : link ? (
           <BotShareLinkBlock
             url={link.url}
             copied={done && phase.copied}
-            onCopy={() => void copyLinkText(link.url, t('bots.share.linkCopied', 'Link copied'))}
             meta={
               done ? (
                 phase.updated ? (

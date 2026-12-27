@@ -1,11 +1,10 @@
-import { AlertCircle, LogIn, RefreshCw, Save, UserPlus } from 'lucide-react'
+import { AlertCircle, LogIn, RefreshCw, Save } from 'lucide-react'
 import { useIntlLocale, useTranslate } from '@/i18n/use-translate'
 import type { AntigravityAccountState } from '../../../../../../shared/agent-accounts/antigravity/antigravity-account-types'
 import { agyAccountSearchText, agyAccountView } from './antigravity-account-view'
 import { getOptionalEmailAccountPrimaryLabel } from '../../../../../../shared/agent-accounts/managed-account-display-names'
 import { openAppHttpLinkFromAnchor } from '@/lib/browser/navigation/app-http-link-open'
 import { Button } from '../../../ui/button'
-import { AntigravityChatSignInFlowPanel } from '../../../provider-accounts/AntigravityChatSignInFlowPanel'
 import type { AntigravityChatSignInControls } from '../../../provider-accounts/use-antigravity-chat-sign-in'
 import { AccountCard, AccountCardPlaceholder, AccountCardTag } from '../account-card'
 import type { AccountsPanePaused } from '../accounts-pane-types'
@@ -36,7 +35,8 @@ export function AntigravityAgyAccountRows({
   reorder,
   rename,
   pause,
-  signIn
+  signIn,
+  terminalOnly = false
 }: {
   state: AntigravityAccountState | null
   view?: ReturnType<typeof agyAccountView>
@@ -52,16 +52,20 @@ export function AntigravityAgyAccountRows({
   pause?: AccountsPanePaused
   /** This host's in-app agy sign-in; absent where Orca can't run it (a WSL distro). */
   signIn?: AntigravityChatSignInControls
+  /** Chats sign in another way, so agy's active account serves only the terminal. */
+  terminalOnly?: boolean
 }): React.JSX.Element {
   const t = useTranslate()
   const locale = useIntlLocale()
-  const signingIn = signIn?.ownFlow === true
-  const signInAlert = signIn?.alert ? <ActionError message={signIn.alert} /> : null
+  const signingIn = signIn?.ownFlow || signIn?.pending
   // Until Orca reads agy's login it can't tell which account holds it, so nothing changed yet.
   const unread = state?.currentAccount?.unread === true
   const { currentExpiredAt, launchesUse, readings } = view
   // agy started with AGY_ADC_AUTH signs in with gcloud; the Google logins below wait unused.
   const adc = state?.agyAdcAuth === true
+  const signInVerification = !adc && !signingIn ? (signIn?.verification ?? null) : null
+  const signInAlert =
+    !signInVerification && signIn?.alert ? <ActionError message={signIn.alert} /> : null
   const expiredTag = t('accounts.antigravity.expired', 'Expired')
   const expiredOn = (at: number) =>
     t('accounts.antigravity.expiredOn', 'Expired {{date}}', {
@@ -103,12 +107,9 @@ export function AntigravityAgyAccountRows({
           'The native account changed. Select a saved account again before launching agy.'
         )
   const changedNote = <span className="text-status-warning-text">{changedText}</span>
-  // An expired login already offers Sign in again on its row.
-  const addsAccount =
-    !adc &&
-    Boolean(state?.currentAccount) &&
-    !signingIn &&
-    (currentExpiredAt === undefined || !signIn)
+  // An expired login shows a failed sign-in on its row; any other login, under the accounts.
+  const alertBelow =
+    !adc && Boolean(state?.currentAccount) && !signingIn && currentExpiredAt === undefined
   // An error about the current login shows on its card when there is one, else above the cards.
   const currentCard = Boolean(
     showCurrent &&
@@ -302,7 +303,12 @@ export function AntigravityAgyAccountRows({
                 ? t('accounts.antigravity.launchesUse', 'New agy launches use this account')
                 : launchesUse && active
                   ? t('accounts.antigravity.loginNow', "agy's login right now")
-                  : null
+                  : active && terminalOnly && !adc
+                    ? t(
+                        'accounts.antigravity.terminalUses',
+                        'agy in the terminal uses this account'
+                      )
+                    : null
           return (
             <AntigravitySavedAccountCard
               key={account.id}
@@ -338,48 +344,28 @@ export function AntigravityAgyAccountRows({
       />
     )
   }
-  return (
-    <>
-      {signingIn ? (
-        <AntigravityChatSignInFlowPanel
-          signIn={signIn}
-          title={
-            <p className="text-sm font-medium">
-              {t('accounts.antigravity.signInGoogle', 'Sign in with Google')}
-            </p>
-          }
-        />
-      ) : null}
-      {cards}
-      {showSetup && addsAccount && (
-        <div data-settings-row="" className="flex flex-wrap items-center gap-3 py-3">
-          <p className="min-w-0 flex-1 basis-48 text-settings-detail text-muted-foreground">
-            {signIn
-              ? (signInAlert ??
-                t(
-                  'accounts.antigravity.addAccountInApp',
-                  'Sign in to another Google account. Both stay saved here to switch between.'
-                ))
-              : t(
-                  'accounts.antigravity.addAccountHelp',
-                  'To add an account, run /logout in agy, sign in again, then Save it here.'
-                )}
-          </p>
-          {signIn && (
-            <Button
-              size="toolbar"
-              variant="outline"
-              disabled={busy || signIn.signInDisabled}
-              onClick={signIn.addAccount}
-            >
-              <UserPlus />
-              {t('accounts.antigravity.addAccount', 'Add account')}
-            </Button>
-          )}
-        </div>
-      )}
-    </>
-  )
+  if (showSetup && alertBelow && signInAlert) {
+    cards.push(
+      <p key="sign-in-alert" className="text-xs">
+        {signInAlert}
+      </p>
+    )
+  } else if (showSetup && !signIn && !adc && state?.currentAccount) {
+    // Where Orca can't run agy's sign-in (a WSL distro), adding an account takes these steps.
+    cards.push(
+      <p
+        key="add-help"
+        data-settings-row=""
+        className="py-3 text-settings-detail text-muted-foreground"
+      >
+        {t(
+          'accounts.antigravity.addAccountHelp',
+          'To add an account, run /logout in agy, sign in again, then Save it here.'
+        )}
+      </p>
+    )
+  }
+  return <>{cards}</>
 }
 
 /** Detail lines that each start on their own line once they don't fit side by side. */

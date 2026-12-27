@@ -60,6 +60,18 @@
       "text": "See [Header\ncopy](item:4).",
       "linked": "See [Header copy](https://o.test/4).",
       "words": "See Header copy."
+    },
+    {
+      "name": "no words name the item",
+      "text": "[](item:6)",
+      "linked": "[item 6](https://o.test/6)",
+      "words": "item 6"
+    },
+    {
+      "name": "blank words name the item",
+      "text": "See [ ](item:7).",
+      "linked": "See [item 7](https://o.test/7).",
+      "words": "See item 7."
     }
   ]
 }

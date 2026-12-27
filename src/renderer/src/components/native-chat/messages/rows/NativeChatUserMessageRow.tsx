@@ -5,7 +5,6 @@ import { NativeChatUserBubble } from './NativeChatUserBubble'
 import { Clock, Goal, RotateCw } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { cn } from '@/lib/class-names'
-import { AUTOMATION_RESULT_NOTE_COPY } from '../../../../../../shared/bots/bot-automation-result-note'
 import type { RuntimeFileOperationArgs } from '@/runtime/files/runtime-file-client-types'
 import type { NativeChatMessage } from '../../../../../../shared/native-chat/native-chat-types'
 import { isNativeChatTemporaryUserMessage } from '../../../../../../shared/native-chat/transcript/pending-sends/native-chat-pending-sends'
@@ -17,7 +16,7 @@ import { NativeChatUserMessageBody } from './NativeChatUserMessageBody'
 import { NativeChatCopyButton } from '../actions/NativeChatCopyButton'
 import { NativeChatReplyAction } from '../actions/NativeChatReplyAction'
 import { NativeChatReplyQuoteChip } from '../../composer/reply/NativeChatReplyQuoteChip'
-import { nativeChatReplyQuoteOf } from '../../composer/reply/native-chat-reply-quote'
+import { nativeChatReplyQuoteOf } from '@/store/native-chat/replies/native-chat-reply-quote'
 import { NativeChatMessageTimestamp } from './NativeChatMessageTimestamp'
 import { useFoldedIntoBotRequest } from '../../bot-request-folded-mail'
 import { NATIVE_CHAT_ROW_LANDING_RING } from './native-chat-row-landing-ring'
@@ -36,7 +35,7 @@ import { nativeChatHostDetailText } from '../notices/native-chat-host-detail-tex
 import { NativeChatDetailsDisclosure } from '../diagnostics/NativeChatProviderDetails'
 import { NativeChatImageAttachments } from '../../media/images/NativeChatImageAttachments'
 import { NativeChatMarkdownImageOwnerContext } from '../../media/images/native-chat-markdown-image-owner'
-import { structuredAgentSessionDraftScopeKey } from '../../drafts/native-chat-draft-scope'
+import { structuredAgentSessionDraftScopeKey } from '@/store/native-chat/drafts/native-chat-draft-scope'
 import type { deriveNativeChatRowContent } from '../../../../../../shared/native-chat/transcript/row-content/native-chat-row-content'
 
 const USER_META_REVEAL =
@@ -263,20 +262,6 @@ export function NativeChatUserMessageRow({
           <span>{t('components.native-chat.goal.sentAsGoal', 'Sent as goal')}</span>
         </div>
       ) : null}
-      {message.automationResultsCarried ? (
-        <p className="text-2xs text-chat-foreground-faint">
-          {message.automationResultsCarried === 1
-            ? t(
-                'components.native-chat.automationResult.sentWithOne',
-                AUTOMATION_RESULT_NOTE_COPY.sentWithOne
-              )
-            : t(
-                'components.native-chat.automationResult.sentWithMany',
-                AUTOMATION_RESULT_NOTE_COPY.sentWithMany,
-                { count: message.automationResultsCarried }
-              )}
-        </p>
-      ) : null}
       {!from && message.unreadSteer ? (
         <NativeChatDeliveryLine
           notice={{
@@ -339,13 +324,14 @@ function NativeChatDeliveryLine({
   const t = useTranslate()
   return (
     <div
+      role={notice.waiting ? undefined : 'alert'}
       className={cn(
         'flex max-w-[85%] flex-wrap items-center gap-2 text-2xs',
         notice.waiting ? 'gap-1.5 text-chat-foreground-faint' : 'text-destructive/80'
       )}
     >
       {notice.waiting ? <Clock className="size-3 shrink-0" aria-hidden /> : null}
-      <span className="min-w-0 [overflow-wrap:anywhere]">{notice.text}</span>
+      <span className="min-w-0 [overflow-wrap:anywhere]">{notice.content ?? notice.text}</span>
       <NativeChatSetupButton failureKind={notice.failureKind} rowId={rowId} />
       {notice.onRetry ? (
         <Button type="button" variant="ghost" size="xs" onClick={notice.onRetry}>

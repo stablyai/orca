@@ -1,4 +1,3 @@
-import { terminalStreamJsonByteLength } from '../../../../src/shared/terminal/stream/terminal-stream-json-byte-length'
 import { utf8ByteLength } from '../bridge/protocol/bridge-caps'
 import { MOBILE_BRIDGE_MAX_FRAME_BYTES as BRIDGE_MAX_MESSAGE_BYTES } from '../../../../src/shared/mobile-bridge/mobile-bridge-frame-bytes'
 import { bridgeEventEnvelopeBytes } from '../bridge/protocol/bridge-event-envelope-bytes'
@@ -36,33 +35,30 @@ const REAL_TIMERS: TerminalBacklogTimers = {
   }
 }
 
-type TerminalOutputPayload = { type: 'data'; streamId: number; chunk: string }
+// Exclude the placeholder digit. JSON encodes non-finite numbers as null.
+const EMPTY_OUTPUT_FIXED_BYTES = JSON.stringify({ type: 'data', streamId: 0, chunk: '' }).length - 1
 
-// Merge only output payloads; snapshots, resizes, metadata and subscribe acknowledgements carry ordered state and must remain whole.
-function readTerminalOutput(payload: unknown): TerminalOutputPayload | null {
+function emptyOutputBytes(streamId: number): number {
+  return EMPTY_OUTPUT_FIXED_BYTES + String(Number.isFinite(streamId) ? streamId : null).length
+}
+
+type HeldOutput = { streamId: number; chunk: string; bytes: number }
+type Held = HeldOutput | { streamId: null; payload: unknown; bytes: number }
+
+// Keep snapshots, resizes, metadata and subscription acknowledgements whole.
+function readTerminalOutput(payload: unknown): HeldOutput | null {
   if (payload === null || typeof payload !== 'object') {
     return null
   }
   const record: Record<string, unknown> = { ...payload }
-  return record.type === 'data' &&
-    typeof record.streamId === 'number' &&
-    typeof record.chunk === 'string'
-    ? { type: 'data', streamId: record.streamId, chunk: record.chunk }
-    : null
+  const { type, streamId, chunk } = record
+  if (type !== 'data' || typeof streamId !== 'number' || typeof chunk !== 'string') {
+    return null
+  }
+  // The empty output already includes the chunk's two quotes. Measure the escaped text: ESC takes six bytes in JSON.
+  const bytes = emptyOutputBytes(streamId) + utf8ByteLength(JSON.stringify(chunk)) - 2
+  return { streamId, chunk, bytes }
 }
-
-function outputPayloadBytes(streamId: number, chunk: string): number {
-  return (
-    JSON.stringify({ type: 'data', streamId, chunk: '' }).length +
-    terminalStreamJsonByteLength(chunk) -
-    // The skeleton already counted the empty string's two quotes, which the measure counts again.
-    2
-  )
-}
-
-type Held =
-  | { kind: 'output'; streamId: number; chunk: string; bytes: number }
-  | { kind: 'other'; payload: unknown; bytes: number }
 
 // Each backlog belongs to one subscription with one stream id; never multiplex ids or merges would corrupt output. Entries leave only when delivered or the stream ends visibly.
 export class BridgeTerminalOutputBacklog {
@@ -113,12 +109,11 @@ export class BridgeTerminalOutputBacklog {
         return false
       }
       const bytes = utf8ByteLength(serialized ?? 'null')
-      this.queue.push({ kind: 'other', payload, bytes })
+      this.queue.push({ streamId: null, payload, bytes })
       this.add(bytes)
     } else {
-      const bytes = outputPayloadBytes(output.streamId, output.chunk)
-      this.queue.push({ kind: 'output', streamId: output.streamId, chunk: output.chunk, bytes })
-      this.add(bytes)
+      this.queue.push(output)
+      this.add(output.bytes)
     }
     this.syncSilence()
     return this.pending <= TERMINAL_STREAM_MAX_PENDING_BYTES
@@ -136,7 +131,7 @@ export class BridgeTerminalOutputBacklog {
     this.removeHead()
     this.take(head.bytes)
     this.frames += 1
-    if (head.kind === 'other') {
+    if (head.streamId === null) {
       this.syncSilence()
       return head.payload
     }
@@ -146,7 +141,7 @@ export class BridgeTerminalOutputBacklog {
     // Merge consecutive output only; intervening state must stay ordered. Stream ids need no comparison because the backlog owns one subscription.
     while (this.held) {
       const nextHeld = this.queue[this.head]
-      if (nextHeld?.kind !== 'output') {
+      if (!nextHeld || nextHeld.streamId === null) {
         break
       }
       const firstUnit = nextHeld.chunk.charCodeAt(0)
@@ -154,7 +149,7 @@ export class BridgeTerminalOutputBacklog {
       const joinedPair =
         lastUnit >= 0xd800 && lastUnit <= 0xdbff && firstUnit >= 0xdc00 && firstUnit <= 0xdfff
       const mergedBytes =
-        bytes + nextHeld.bytes - outputPayloadBytes(nextHeld.streamId, '') - (joinedPair ? 8 : 0)
+        bytes + nextHeld.bytes - emptyOutputBytes(nextHeld.streamId) - (joinedPair ? 8 : 0)
       if (mergedBytes > allowedBytes) {
         break
       }

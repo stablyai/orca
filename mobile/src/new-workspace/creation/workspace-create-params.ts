@@ -12,11 +12,6 @@ import {
 import { resolveWorkspaceCreateName } from '../../../../src/shared/workspace/naming/workspace-name'
 import type { WorkspaceAgentChoice } from './workspace-agent-selection'
 
-export type WorkspaceCreateHostedStartPoint = {
-  baseBranch: string
-  pushTarget?: WorkspaceCreateGitPushTarget
-}
-
 type WorkspaceCreateGitHubItem = {
   provider: 'github'
   source: {
@@ -91,7 +86,6 @@ export function buildTaskWorkspaceCreateParams(args: {
   branchNameOverride?: string
   pushTarget?: WorkspaceCreateGitPushTarget
   sparseCheckout?: WorkspaceCreateSparseCheckout
-  hostedStartPoint?: WorkspaceCreateHostedStartPoint
   nameIsAutoManaged?: boolean
 }): WorkspaceCreateParams {
   const {
@@ -106,14 +100,11 @@ export function buildTaskWorkspaceCreateParams(args: {
     branchNameOverride,
     pushTarget,
     sparseCheckout,
-    hostedStartPoint,
     nameIsAutoManaged = true
   } = args
   const shouldLaunchAgent = agent !== 'blank'
   const createdWithAgent = shouldLaunchAgent ? (agent as TuiAgent) : undefined
   const comment = note?.trim()
-  const selectedBaseBranch = baseBranch || hostedStartPoint?.baseBranch
-  const selectedPushTarget = pushTarget ?? hostedStartPoint?.pushTarget
   // Retain provenance so the host distinguishes deliberate names from generated titles.
   const sourceName =
     item.provider === 'linear'
@@ -138,10 +129,10 @@ export function buildTaskWorkspaceCreateParams(args: {
     activate: true,
     ...(shouldLaunchAgent ? { startupDraft: item.source.url } : {}),
     ...(createdWithAgent ? { createdWithAgent } : {}),
-    ...(selectedBaseBranch ? { baseBranch: selectedBaseBranch } : {}),
+    ...(baseBranch ? { baseBranch } : {}),
     ...(compareBaseRef ? { compareBaseRef } : {}),
     ...(branchNameOverride ? { branchNameOverride } : {}),
-    ...(selectedPushTarget ? { pushTarget: selectedPushTarget } : {}),
+    ...(pushTarget ? { pushTarget } : {}),
     ...(sparseCheckout ? { sparseCheckout } : {}),
     ...(comment ? { comment } : {})
   }

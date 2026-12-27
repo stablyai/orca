@@ -1,9 +1,10 @@
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import type { AgentStatusIpcPayload } from '../../shared/agent-status/contracts/agent-status-ipc-payload'
 import type { ExternalConversationLink } from '../../shared/connectors/external-conversation-link'
 import { chatPaneKey } from './external-conversation-chat'
 import { ChatTurns } from './external-conversation-chat-turns'
-import { TurnDates } from './external-conversation-turn-dates'
+import { settleReadTurnEnd } from './external-conversation-origin-turn-end'
+import { TurnEndSettler } from './external-conversation-turn-state'
 import type { EndedChatTurn } from './external-conversation-ended-turn'
 import type { ConversationEvent } from './external-conversation-events'
 import type { AgentJournalRenderItem } from '../../shared/agent-session/journal/agent-session-journal-types'
@@ -85,6 +86,7 @@ function endedTurn(
     workLinks: async () => [],
     promptsAudience: () => true,
     turnOpener: () => (opener ? openerItem(opener) : null),
+    asyncQuestionOpener: () => null,
     keepAdoptedTurn: () => {},
     turnStartedAt: () => null
   })
@@ -132,44 +134,6 @@ describe('a chat turn’s status row after the turn ended', () => {
     expect(starts()).toEqual([SENT, ENDED + 2_000])
   })
 
-  it('tells a real next turn whose handover came before the last end', () => {
-    const { show, starts } = endedTurn()
-    // A send handed over during the turn waited to join it; the turn ended first, so it runs as a
-    // turn of its own, dated at its handover.
-    show({ state: 'working', stateStartedAt: ENDED - 500 })
-    expect(starts()).toEqual([SENT, ENDED - 500])
-  })
-
-  it('reports no turn running from the ended turn’s row on the next watch', () => {
-    const { chats, show } = endedTurn()
-    show({ state: 'working', stateStartedAt: HANDED_OVER })
-    // The watch goes and a new one opens with a snapshot, while the row still reads working.
-    chats.clear()
-    expect(chats.adopt(paneKey)).toBeNull()
-    show({ state: 'working', stateStartedAt: ENDED - 500 })
-    expect(chats.toldTurn(paneKey)).toBe(ENDED - 500)
-  })
-
-  it('tells no new turn from the row of a turn joined at its prompt, once it ended', () => {
-    const { show, starts } = endedTurn((chats, show) => {
-      show({ state: 'blocked', stateStartedAt: SENT + 5_000 })
-      chats.joined(paneKey, sessionId)
-      // The prompt answered, the row runs under the turn's handover.
-      show({ state: 'working', stateStartedAt: HANDED_OVER })
-    })
-    expect(starts()).toEqual([SENT + 5_000])
-    show({ state: 'working', stateStartedAt: HANDED_OVER })
-    expect(starts()).toEqual([SENT + 5_000])
-  })
-
-  it('snapshots the ended turn’s row as not working', () => {
-    const { chats, show } = endedTurn()
-    show({ state: 'working', stateStartedAt: HANDED_OVER })
-    const row = (at: number) => statusRow({ state: 'working', stateStartedAt: at })
-    expect(chats.dates.leadWorking(paneKey, row(HANDED_OVER))).toBe(false)
-    expect(chats.dates.leadWorking(paneKey, row(ENDED - 500))).toBe(true)
-  })
-
   it('tells the host’s next turn whose row was read before the last turn’s end', () => {
     const { show, starts } = endedTurn((_chats, show, hostRuns) => {
       told(_chats, show)
@@ -215,50 +179,6 @@ describe('a chat turn’s status row after the turn ended', () => {
     expect(starts()).toEqual([ENDED + 100])
   })
 
-  it('stays in step after a watch gap in which a turn ended unheard', () => {
-    const { show, starts } = endedTurn((chats, show, hostRuns) => {
-      told(chats, show)
-      // The watch goes; the turn's end is not heard. The next turn runs once a watch is back.
-      chats.clear()
-      hostRuns('send-c')
-      show({ state: 'working', stateStartedAt: ENDED - 3_000 })
-    })
-    expect(starts()).toEqual([SENT, ENDED - 3_000])
-    // That turn ended: its own row read again is no new turn.
-    show({ state: 'working', stateStartedAt: ENDED - 3_000 })
-    expect(starts()).toEqual([SENT, ENDED - 3_000])
-  })
-
-  it('stays in step when a turn told before the last end is told again', () => {
-    const { show, starts, end } = endedTurn((chats, show, hostRuns) => {
-      told(chats, show)
-      hostRuns('send-b', true)
-      show({ state: 'working', stateStartedAt: ENDED - 1_000 })
-    })
-    // The end heard was the turn before; the follow-up is told again from its row, then ends.
-    show({ state: 'working', stateStartedAt: ENDED - 1_000 })
-    end()
-    show({ state: 'working', stateStartedAt: ENDED - 1_000 })
-    // The turn after it ends too: its own row read again is no new turn either.
-    show({ state: 'done', stateStartedAt: ENDED })
-    show({ state: 'working', stateStartedAt: ENDED + 5_000 })
-    end()
-    show({ state: 'working', stateStartedAt: ENDED + 5_000 })
-    expect(starts()).toEqual([SENT, ENDED - 1_000, ENDED - 1_000, ENDED + 5_000])
-  })
-
-  it('tells the host’s next turn after a takeover whose opener couldn’t be read', () => {
-    const { show, starts } = endedTurn((chats, show, hostRuns, _end, put) => {
-      hostRuns('')
-      put({ state: 'working', stateStartedAt: HANDED_OVER })
-      chats.adopt(paneKey)
-      hostRuns('send-b')
-      show({ state: 'working', stateStartedAt: ENDED + 100 })
-    })
-    show({ state: 'working', stateStartedAt: ENDED + 100 })
-    expect(starts()).toEqual([ENDED + 100])
-  })
-
   it('ends the replaced turn, not the newer one, when a watch gap came between', () => {
     const { chats, show, starts } = endedTurn((chats, show, hostRuns, _end, put) => {
       told(chats, show)
@@ -287,13 +207,152 @@ describe('a chat turn’s status row after the turn ended', () => {
   })
 })
 
-it('keeps turn dates only for chats still linked when a watch starts', () => {
-  const dates = new TurnDates()
-  for (const paneKey of ['kept', 'gone']) {
-    dates.started(paneKey, 1, 'send')
-    dates.endedTurn(paneKey)
-  }
-  dates.retain(new Set(['kept']))
-  expect(dates.isEnded('kept', 1)).toBe(true)
-  expect(dates.isEnded('gone', 1)).toBe(false)
+it('keeps turnBusy across async settling, clear(), close, reset(), throws, idle observe, and adopted leave-line order', async () => {
+  const settled: string[] = []
+  let row: Row = { state: 'working', stateStartedAt: SENT }
+  let throwKeep = false
+  const [noop, nil, yes, no] = [() => {}, () => null, () => true, () => false]
+  let currentLink = link
+  const chats = new ChatTurns({
+    setTimer: () => ({ cancel: noop }),
+    now: () => ENDED,
+    workerActivities: async () => null,
+    linkedFor: () => ({
+      link: throwKeep ? { ...currentLink, adoptedTurn: { itemId: 'op-1', at: SENT } } : currentLink,
+      workspace: { worktreeId: 'wt', sshHostId: null }
+    }),
+    emit: noop,
+    readHookRow: () => statusRow(row),
+    pendingPrompt: nil,
+    chatTurnOrigin: () => 'local',
+    chatTurnDelivered: no,
+    chatTurnDelivery: () => undefined,
+    chatTurnWaiting: no,
+    runningTurnReported: yes,
+    workLinks: async () => [],
+    promptsAudience: yes,
+    turnOpener: () => openerItem('report-1'),
+    asyncQuestionOpener: nil,
+    keepAdoptedTurn: () => {
+      if (throwKeep) {
+        throw new Error('sync keep failure')
+      }
+    },
+    turnStartedAt: nil,
+    turnEndSettled: (id) => settled.push(id)
+  })
+  const endWith = (readTurn: () => Promise<EndedChatTurn>, at = ENDED) =>
+    chats.news({ kind: 'turn-ended', sessionId, outcome: 'success', readTurn, at })
+  const tick = () => new Promise((r) => setTimeout(r, 0))
+  chats.observe(paneKey)
+  expect(chats.turnBusy(paneKey)).toBe(true)
+
+  let resolveTurn!: (turn: EndedChatTurn) => void
+  row = { state: 'done', stateStartedAt: ENDED }
+  endWith(() => new Promise<EndedChatTurn>((r) => void (resolveTurn = r)))
+  expect([chats.turnOf(paneKey), chats.turnBusy(paneKey), settled]).toEqual([null, true, []])
+  chats.clear()
+  expect(chats.turnBusy(paneKey)).toBe(true)
+  resolveTurn({ lastAssistantMessage: 'Worker finished.' })
+  await tick()
+  expect([chats.turnBusy(paneKey), settled]).toEqual([false, [link.externalId]])
+
+  // Leaving working without an open turn still wakes turnEndSettled once turnBusy is false.
+  row = { state: 'working', stateStartedAt: SENT }
+  chats.observe(paneKey)
+  row = { state: 'done', stateStartedAt: ENDED + 50 }
+  chats.observe(paneKey)
+  expect(settled).toEqual([link.externalId, link.externalId])
+
+  row = { state: 'working', stateStartedAt: ENDED + 100 }
+  chats.observe(paneKey)
+  expect(chats.turnBusy(paneKey)).toBe(true)
+  row = { state: 'done', stateStartedAt: ENDED + 200 }
+  chats.news({ kind: 'closed', sessionId })
+  expect([chats.turnBusy(paneKey), settled.length]).toEqual([false, 3])
+
+  endWith(() => new Promise<EndedChatTurn>((r) => void (resolveTurn = r)), ENDED + 250)
+  expect(chats.turnBusy(paneKey)).toBe(true)
+  chats.reset()
+  expect(chats.turnBusy(paneKey)).toBe(false)
+  resolveTurn({ lastAssistantMessage: 'Old account.' })
+  await tick()
+  expect(settled.length).toBe(3)
+
+  throwKeep = true
+  expect(() => endWith(async () => ({}), ENDED + 300)).toThrow('sync keep failure')
+  expect(chats.turnBusy(paneKey)).toBe(false)
+  throwKeep = false
+
+  let rejectTurn!: (error: Error) => void
+  const warn = vi.spyOn(console, 'warn').mockImplementation(noop)
+  endWith(() => new Promise<EndedChatTurn>((_r, rej) => void (rejectTurn = rej)), ENDED + 350)
+  expect(chats.turnBusy(paneKey)).toBe(true)
+  rejectTurn(new Error('journal failed'))
+  await tick()
+  expect([chats.turnBusy(paneKey), warn.mock.calls.length > 0]).toEqual([false, true])
+  warn.mockRestore()
+
+  // Relinking pane from thread A to thread B mid-settle notifies both threads when settle finishes.
+  settled.length = 0
+  endWith(() => new Promise<EndedChatTurn>((r) => void (resolveTurn = r)), ENDED + 400)
+  const linkB: ExternalConversationLink = { ...link, externalId: 'T0TEAM:C0CHANNEL:2.0:U0BOT' }
+  currentLink = linkB
+  resolveTurn({ lastAssistantMessage: 'Finished for A.' })
+  await tick()
+  expect(settled).toEqual([link.externalId, linkB.externalId])
+  currentLink = link
+
+  const settler = new TurnEndSettler()
+  let doneCalls = 0
+  const a = settler.begin(paneKey, () => void (doneCalls += 1))
+  const b = settler.begin(paneKey, () => void (doneCalls += 1))
+  a.finish()
+  a.finish()
+  expect([settler.has(paneKey), doneCalls]).toEqual([true, 1])
+  b.finish()
+  expect([settler.has(paneKey), doneCalls]).toEqual([false, 2])
+
+  const order: string[] = []
+  let finishWorkers!: () => void
+  const settledAdopted = settleReadTurnEnd({
+    end: {
+      ended: {
+        kind: 'turn-ended',
+        conversation: { source: 'telegram', externalId: 'chat-1' },
+        worktreeId: 'wt',
+        paneKey,
+        turnId: null,
+        stopReason: 'success',
+        at: ENDED
+      },
+      news: {
+        kind: 'turn-ended',
+        sessionId,
+        outcome: 'success',
+        readTurn: async () => ({ opener: openerItem('adopted-op') }),
+        at: ENDED
+      },
+      agent: 'claude',
+      emit: () => order.push('emit'),
+      turnFor: () => ({}),
+      workersChecked: () => new Promise<void>((r) => void (finishWorkers = r)),
+      current: yes,
+      leave: { owed: false, settle: () => order.push('leave') }
+    },
+    linked: { link, workspace: { worktreeId: 'wt', sshHostId: null } },
+    origin: 'local',
+    paneKey,
+    heard: false,
+    persistedAdopted: { itemId: 'adopted-op', at: SENT },
+    mirrored: null,
+    links: async () => [],
+    emitEndedTurn: async () => {},
+    deps: { linkedFor: nil, promptsAudience: yes }
+  })
+  await new Promise((r) => setImmediate(r))
+  expect(order).toEqual(['leave'])
+  finishWorkers()
+  await settledAdopted
+  expect(order).toEqual(['leave', 'emit'])
 })

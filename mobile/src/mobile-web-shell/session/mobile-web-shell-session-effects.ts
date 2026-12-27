@@ -36,7 +36,8 @@ function compatOf(manifest: MobileWebBundleManifestRead): MobileWebBundleCompatM
     schemaVersion: manifest.schemaVersion,
     runtimeProtocolVersion: manifest.runtimeProtocolVersion,
     minCompatibleRuntimeProtocolVersion: manifest.minCompatibleRuntimeProtocolVersion,
-    pageVersion: manifest.pageVersion
+    pageVersion: manifest.pageVersion,
+    ...(manifest.desktopVersion === undefined ? {} : { desktopVersion: manifest.desktopVersion })
   }
 }
 

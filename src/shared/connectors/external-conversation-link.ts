@@ -6,6 +6,7 @@ export const CONNECTOR_SOURCES = [
   'github',
   'linear',
   'discord',
+  'teams',
   'telegram',
   'lark',
   'imessage'
@@ -18,6 +19,7 @@ export const CONNECTOR_SOURCE_NAMES: Record<ConnectorSource, string> = {
   github: 'GitHub',
   linear: 'Linear',
   discord: 'Discord',
+  teams: 'Microsoft Teams',
   telegram: 'Telegram',
   lark: 'Feishu / Lark',
   imessage: 'iMessage'
@@ -68,10 +70,17 @@ export type SlackMirrorPost = {
 
 export type SlackMirrorHeld = { event: unknown; waiting: string[] }
 
+/** Validated Slack coordinates (team, channel, and thread ts for non-DM threads). */
+export type SlackPlace = { teamId: string; channelId: string; threadTs: string | null }
+
 /** An outside thread's native chat, persisted on the workspace it runs in (system-owned). */
 export type ExternalConversationLink = {
   source: ConnectorSource
   externalId: string
+  /** Slack only, for opaque external ids (e.g. automation-adopted threads): validated coordinates. */
+  slackPlace?: SlackPlace
+  /** Set once by startup backfill when no retained run existed; cleared when `slackPlace` self-heals. */
+  slackPlaceChecked?: true
   sessionId: string
   agent: NativeChatAgent
   /** The chat's `providerSwitchedAtFence` from the last bot-driven switch; distinguishes manual round-trips. */

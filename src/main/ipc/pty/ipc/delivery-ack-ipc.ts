@@ -1,10 +1,10 @@
-import { getPtyIpc } from '../pty-host-bindings'
+import { getPtyIpc } from '../../../runtime/terminal/pty/pty-host-bindings'
 import type {
   PtyDeliveryWriteOff,
   PtyRendererDeliveryHealthReply,
   PtyRendererDeliveryStateReport
 } from '../../../../shared/terminal/pty/diagnostics/pty-renderer-delivery-health'
-import { tryGetProviderForPty } from '../provider/registry'
+import { tryGetProviderForPty } from '../../../providers/pty/registry'
 import { PTY_DELIVERY_HEAL_MIN_ACK_SILENCE_MS } from '../delivery/constants'
 import { applyCumulativeAck, clearDeliveryResyncProbeForSlot } from '../delivery/accounting'
 import { clearDispatcherReadyWatchdogForSlot } from '../delivery/flush'

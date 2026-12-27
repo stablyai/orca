@@ -39,6 +39,8 @@ it('resolves the identity selector reference.list reports for a folder-project s
   }
   const runtime = new OrcaRuntimeService(
     partialRuntimeStore({
+      getProjectGroups: () => [],
+      getProjects: () => [],
       getRepos: () => [REPO],
       getRepo: (id) => (id === REPO.id ? REPO : undefined),
       getAllWorktreeMeta: () => rows,
