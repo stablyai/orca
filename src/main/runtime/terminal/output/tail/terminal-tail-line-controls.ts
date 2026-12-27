@@ -157,8 +157,12 @@ export function breakZshUnfinishedLines(text: string): string {
   if (!text.includes(' \r \r')) {
     return text
   }
+  let start = 0
   return text.replace(ZSH_UNFINISHED_LINE_MARK, (mark, offset: number) => {
-    const line = text.slice(text.lastIndexOf('\n', offset) + 1, offset)
+    // A mark leaves the cursor at the start of a line, so only what follows the last one counts.
+    const sinceLastMark = text.slice(start, offset)
+    start = offset + mark.length
+    const line = sinceLastMark.slice(sinceLastMark.lastIndexOf('\n') + 1)
     return applyTerminalLineControls(line).cursorColumn > 0 ? '\n' : mark
   })
 }
