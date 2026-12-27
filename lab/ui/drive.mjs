@@ -686,6 +686,95 @@ if (MODE.endsWith('-drop')) {
   await quit()
   process.exit(0)
 }
+if (MODE.endsWith('-ab')) {
+  await row(G)
+  await ui.newTerminal()
+  const REPEATS = 120
+  await step(`paired flood: ${REPEATS} times a million lines`, async (n) => {
+    n.arm = process.env.ARM
+    n.host = brief(hostState('h1'))
+    must(n.host.server === want && n.host.daemon === wantDaemon, JSON.stringify(n.host))
+    // Key press to drawn letter, timed inside the page.
+    n.keys = []
+    await (await ui.term()).click()
+    for (let i = 0; i < 60; i++) {
+      const wait = p().evaluate(
+        () =>
+          new Promise((done) => {
+            const rows = [...document.querySelectorAll('.xterm-rows')].find(
+              (r) => r.checkVisibility() && r.offsetParent
+            )
+            let t = 0
+            const key = () => (t = performance.now())
+            const o = new MutationObserver(() => {
+              if (!t) return
+              o.disconnect()
+              removeEventListener('keydown', key, true)
+              done(performance.now() - t)
+            })
+            addEventListener('keydown', key, true)
+            o.observe(rows, { childList: true, subtree: true, characterData: true })
+            setTimeout(() => done(-1), 3000)
+          })
+      )
+      await sleep(40)
+      await p().keyboard.press('x')
+      n.keys.push(Math.round((await wait) * 10) / 10)
+      await sleep(120)
+    }
+    await p().keyboard.press('Control+u')
+    await sleep(500)
+    n.ms = []
+    n.bad = []
+    const judge = (s, id) => {
+      const lines = s.split('\n').map((l) => l.trimEnd())
+      while (lines.length && !lines.at(-1)) lines.pop()
+      const at = lines.findIndex((l) => l === `done-${id}-42`)
+      if (at < 5) return `marker on line ${at}`
+      for (let i = 1; i <= at; i++)
+        if (lines[at - i] !== String(1000001 - i)) return `line ${at - i} is ${lines[at - i]}`
+      if (lines.length !== at + 2 || !/\$$/.test(lines.at(-1)))
+        return `after the marker: ${lines.slice(at + 1)}`
+      return ''
+    }
+    for (let i = 0; i < REPEATS; i++) {
+      const id = `f${i}x${Date.now().toString(36)}`
+      const t = Date.now()
+      await ui.type(`seq 1 1000000; echo x > /tmp/${id}; echo done-${id}-$((40+2))`)
+      let froze = false
+      try {
+        await ui.see(new RegExp(`done-${id}-42`), 25000)
+      } catch {
+        froze = true
+      }
+      const ms = Date.now() - t
+      await sleep(600)
+      const wrong = judge(await ui.screen(), id)
+      if (!froze) n.ms.push(ms)
+      if (froze || wrong) {
+        const b = {
+          at: i,
+          froze,
+          wrong,
+          finishedOnHost: hx('h1', `test -e /tmp/${id} && echo yes || echo no`),
+          tail: (await ui.screen()).trim().split('\n').slice(-4)
+        }
+        await shot(`bad-${i}`)
+        await sleep(5000)
+        b.later = judge(await ui.screen(), id)
+        n.bad.push(b)
+        log('BAD', b)
+        fs.writeFileSync(`${OUT}/bad.json`, JSON.stringify(n.bad, null, 1))
+        await ui.newTerminal()
+      }
+    }
+    n.freezes = n.bad.filter((b) => b.froze).length
+    must(n.ms.length + n.freezes === REPEATS, 'not every repeat was judged')
+    must(n.bad.length === 0, `${n.bad.length} of ${REPEATS} ended on a wrong screen`)
+  })
+  await quit()
+  process.exit(0)
+}
 const FIX = MODE.includes('fix')
 if (FLOOD) {
   await row(G)

@@ -1,0 +1,525 @@
+diff --git i/src/main/runtime/rpc/methods/terminal/terminal-multiplex-slot-frames.ts w/src/main/runtime/rpc/methods/terminal/terminal-multiplex-slot-frames.ts
+index 47ae39e9d3f..e41e999765f 100644
+--- i/src/main/runtime/rpc/methods/terminal/terminal-multiplex-slot-frames.ts
++++ w/src/main/runtime/rpc/methods/terminal/terminal-multiplex-slot-frames.ts
+@@ -290,6 +290,11 @@ export function installMultiplexSlotFrames(state: TerminalMultiplexConnection):
+         }
+         stream.pendingOutputBytes = 0
+         stream.pendingOutputOverflowed = false
++        if (!shouldFlushPendingOutput && !stream.outputPaused) {
++          // The program may never print again, so the dropped end is owed a recovery image now.
++          stream.ackPendingOutputOverflowed = true
++          state.flushAckPendingOutput(stream)
++        }
+         stream.outputBatcher.flush()
+         // Apply resize parked during buffering now or it waits until the viewer resizes again.
+         if (
+diff --git i/src/renderer/src/components/terminal-pane/pty-connection/deferred-cold-restore-and-snapshot-members.ts w/src/renderer/src/components/terminal-pane/pty-connection/deferred-cold-restore-and-snapshot-members.ts
+index 02bc92ffdc3..07db488561c 100644
+--- i/src/renderer/src/components/terminal-pane/pty-connection/deferred-cold-restore-and-snapshot-members.ts
++++ w/src/renderer/src/components/terminal-pane/pty-connection/deferred-cold-restore-and-snapshot-members.ts
+@@ -13,6 +13,8 @@ type PendingReplayData = PtyReplayDataMeta & {
+   ptyId: string | null
+   generation: number
+   streamGeneration: number
++  /** The repaint request that was newest when this image arrived. */
++  restoreRequest: number
+ }
+ 
+ export type DeferredColdRestoreAndSnapshot = {
+diff --git i/src/renderer/src/components/terminal-pane/pty-connection/deferred-cold-restore-and-snapshot-session.ts w/src/renderer/src/components/terminal-pane/pty-connection/deferred-cold-restore-and-snapshot-session.ts
+index c340f7556b4..6e64d90bef6 100644
+--- i/src/renderer/src/components/terminal-pane/pty-connection/deferred-cold-restore-and-snapshot-session.ts
++++ w/src/renderer/src/components/terminal-pane/pty-connection/deferred-cold-restore-and-snapshot-session.ts
+@@ -29,4 +29,5 @@ export type DeferredColdRestoreSession = FreshSpawnStartSession &
+     | 'foregroundRewriteCsiScanTail'
+     | 'hiddenStartupRendererQueryPending'
+     | 'inputModeOwnerIncarnationId'
++    | 'hiddenRestoreQueue'
+   >
+diff --git i/src/renderer/src/components/terminal-pane/pty-connection/deferred-cold-restore-and-snapshot.ts w/src/renderer/src/components/terminal-pane/pty-connection/deferred-cold-restore-and-snapshot.ts
+index 94c58667440..27337b87134 100644
+--- i/src/renderer/src/components/terminal-pane/pty-connection/deferred-cold-restore-and-snapshot.ts
++++ w/src/renderer/src/components/terminal-pane/pty-connection/deferred-cold-restore-and-snapshot.ts
+@@ -1,5 +1,6 @@
+ import { useAppStore } from '@/store/index'
+ import type { PtyReplayDataMeta } from '../pty-transport/pty-transport-types'
++import { restoredSnapshotPaintsPrintableContent } from '../snapshots/restored-snapshot-coverage'
+ import { INITIAL_MODE_2031_REPLY_SCAN_STATE } from '../../../../../shared/terminal/protocol/queries/terminal-color-scheme-protocol'
+ import { waitForTerminalOutputParsed } from '@/lib/pane-manager/terminal-output/pane-terminal-output-scheduler'
+ import { executeTerminalStartupCommandPaste } from '../input/paste/terminal-startup-command-paste'
+@@ -201,18 +202,26 @@ export function bindDeferredColdRestoreAndSnapshot(session: DeferredColdRestoreS
+     meta: PtyReplayDataMeta = {},
+     streamGeneration = session.transportStreamGeneration
+   ): void => {
++    if (
++      meta.snapshotSeq !== undefined &&
++      streamGeneration === session.transportStreamGeneration &&
++      restoredSnapshotPaintsPrintableContent({ data })
++    ) {
++      // Only output that arrived before this image, so a restarted seq count cannot hide newer output.
++      session.reattachDeferral.markCovered(meta.snapshotSeq)
++      session.hiddenRestoreQueue.markCovered(meta.snapshotSeq)
++    }
+     session.pendingReplayData = {
+       data,
+       ptyId: session.transport.getPtyId(),
+       generation: (session.replayPayloadGeneration += 1),
+       streamGeneration,
++      restoreRequest: session.hiddenRestore.snapshotRequest,
+       ...(meta.pendingEscapeTailAnsi ? { pendingEscapeTailAnsi: meta.pendingEscapeTailAnsi } : {}),
+-      ...(meta.kittyKeyboardFlags !== undefined && meta.snapshotSeq !== undefined
+-        ? {
+-            kittyKeyboardFlags: meta.kittyKeyboardFlags,
+-            snapshotSeq: meta.snapshotSeq
+-          }
++      ...(meta.kittyKeyboardFlags !== undefined
++        ? { kittyKeyboardFlags: meta.kittyKeyboardFlags }
+         : {}),
++      ...(meta.snapshotSeq !== undefined ? { snapshotSeq: meta.snapshotSeq } : {}),
+       ...(meta.terminalOwner ? { terminalOwner: meta.terminalOwner } : {}),
+       ...(meta.lastTitle !== undefined ? { lastTitle: meta.lastTitle } : {}),
+       ...(meta.alternateScreen !== undefined ? { alternateScreen: meta.alternateScreen } : {}),
+diff --git i/src/renderer/src/components/terminal-pane/pty-connection/output-restore/hidden-output-restore-abandon.ts w/src/renderer/src/components/terminal-pane/pty-connection/output-restore/hidden-output-restore-abandon.ts
+index 8291e1a4111..e31c7691d57 100644
+--- i/src/renderer/src/components/terminal-pane/pty-connection/output-restore/hidden-output-restore-abandon.ts
++++ w/src/renderer/src/components/terminal-pane/pty-connection/output-restore/hidden-output-restore-abandon.ts
+@@ -94,9 +94,8 @@ export function bindAbandonHiddenOutputRestore(session: HiddenOutputRestoreAband
+     const replayedSeq = replayingSnapshot?.seq ?? null
+     const pendingWrites: { data: string; chunk: (typeof pendingChunks)[number] }[] = []
+     for (const chunk of pendingChunks) {
+-      session.answerSnapshotCoveredQueries(chunk, replayedSeq)
+-      const sliced =
+-        replayedSeq === null ? chunk.data : session.getChunkDataAfterSnapshot(chunk, replayedSeq)
++      session.answerSnapshotCoveredQueries(chunk, chunk.coveredThroughSeq ?? replayedSeq)
++      const sliced = session.getChunkDataAfterSnapshot(chunk, replayedSeq ?? undefined)
+       pendingWrites.push({ data: sliced ?? chunk.data, chunk })
+     }
+     if (replayingSnapshot) {
+diff --git i/src/renderer/src/components/terminal-pane/pty-connection/output-restore/hidden-output-restore-chunk.ts w/src/renderer/src/components/terminal-pane/pty-connection/output-restore/hidden-output-restore-chunk.ts
+index c300c874102..a8b8de78dec 100644
+--- i/src/renderer/src/components/terminal-pane/pty-connection/output-restore/hidden-output-restore-chunk.ts
++++ w/src/renderer/src/components/terminal-pane/pty-connection/output-restore/hidden-output-restore-chunk.ts
+@@ -165,18 +165,19 @@ export function bindHiddenOutputRestoreChunk(session: HiddenOutputRestoreChunkSe
+     chunk: PendingHiddenOutputRestoreChunk,
+     snapshotSeq: number | undefined
+   ): string | null {
+-    if (typeof snapshotSeq !== 'number' || typeof chunk.seq !== 'number') {
++    const coveredSeq = Math.max(snapshotSeq ?? 0, chunk.coveredThroughSeq ?? 0)
++    if (coveredSeq === 0 || typeof chunk.seq !== 'number') {
+       return chunk.data
+     }
+     const rawLength = chunk.rawLength ?? chunk.data.length
+     const startSeq = chunk.seq - rawLength
+-    if (snapshotSeq >= chunk.seq) {
++    if (coveredSeq >= chunk.seq) {
+       return ''
+     }
+-    if (snapshotSeq <= startSeq) {
++    if (coveredSeq <= startSeq) {
+       return chunk.data
+     }
+-    const offset = snapshotSeq - startSeq
++    const offset = coveredSeq - startSeq
+     if (rawLength !== chunk.data.length) {
+       return null
+     }
+diff --git i/src/renderer/src/components/terminal-pane/pty-connection/output-restore/hidden-output-restore-drain.ts w/src/renderer/src/components/terminal-pane/pty-connection/output-restore/hidden-output-restore-drain.ts
+index ac5148ae344..5c3c9564992 100644
+--- i/src/renderer/src/components/terminal-pane/pty-connection/output-restore/hidden-output-restore-drain.ts
++++ w/src/renderer/src/components/terminal-pane/pty-connection/output-restore/hidden-output-restore-drain.ts
+@@ -56,7 +56,10 @@ export function bindHiddenOutputRestoreDrain(session: HiddenOutputRestoreDrainSe
+           discardPendingLiveChunksSalvagingQueries()
+           return 'refetch'
+         }
+-        session.answerSnapshotCoveredQueries(chunk, snapshotSeq)
++        session.answerSnapshotCoveredQueries(
++          chunk,
++          Math.max(snapshotSeq ?? 0, chunk.coveredThroughSeq ?? 0) || undefined
++        )
+         // Why: advance the continuity point so reconciliation neither re-drops drained chunks as duplicates nor misreads the next live chunk as a gap.
+         if (typeof chunk.seq === 'number') {
+           session.restoredSnapshot.advanceTo(chunk.seq)
+diff --git i/src/renderer/src/components/terminal-pane/pty-connection/output-restore/hidden-output-restore-progress.ts w/src/renderer/src/components/terminal-pane/pty-connection/output-restore/hidden-output-restore-progress.ts
+index 8f13e1e22c0..f89e4d05229 100644
+--- i/src/renderer/src/components/terminal-pane/pty-connection/output-restore/hidden-output-restore-progress.ts
++++ w/src/renderer/src/components/terminal-pane/pty-connection/output-restore/hidden-output-restore-progress.ts
+@@ -31,6 +31,8 @@ export class HiddenOutputRestoreProgress {
+   private retryTimer: ReturnType<typeof setTimeout> | null = null
+   private foregroundDeadlineTimer: ReturnType<typeof setTimeout> | null = null
+   private currentGeneration = 0
++  private request = 0
++  private paintedImageSeq: number | null = null
+ 
+   constructor(terminal: Terminal) {
+     this.terminal = terminal
+@@ -107,6 +109,27 @@ export class HiddenOutputRestoreProgress {
+ 
+   beginSnapshot(): void {
+     this.owed = false
++    this.request += 1
++    this.paintedImageSeq = null
++  }
++
++  /** Numbers the snapshot requests, so an image can tell which one it arrived during. */
++  get snapshotRequest(): number {
++    return this.request
++  }
++
++  /** The host pushed an image during `request` and the pane now shows it. */
++  notePaintedImage(seq: number, request: number): void {
++    if (request === this.request) {
++      this.paintedImageSeq = Math.max(this.paintedImageSeq ?? seq, seq)
++    }
++  }
++
++  /** The seq the pane already shows when a snapshot at `seq` would take it back. */
++  paintedPast(seq: number | undefined): number | undefined {
++    return seq !== undefined && this.paintedImageSeq !== null && seq < this.paintedImageSeq
++      ? this.paintedImageSeq
++      : undefined
+   }
+ 
+   oweAfterMissedSnapshot(): void {
+diff --git i/src/renderer/src/components/terminal-pane/pty-connection/output-restore/hidden-output-restore-queue.ts w/src/renderer/src/components/terminal-pane/pty-connection/output-restore/hidden-output-restore-queue.ts
+index cf4271baaf8..98445a090dc 100644
+--- i/src/renderer/src/components/terminal-pane/pty-connection/output-restore/hidden-output-restore-queue.ts
++++ w/src/renderer/src/components/terminal-pane/pty-connection/output-restore/hidden-output-restore-queue.ts
+@@ -31,6 +31,13 @@ export class HiddenOutputRestoreQueue {
+     return true
+   }
+ 
++  /** A newer host image arrived: what is queued up to `seq` must not be written over it. */
++  markCovered(seq: number): void {
++    for (const chunk of this.queued) {
++      chunk.coveredThroughSeq = Math.max(chunk.coveredThroughSeq ?? seq, seq)
++    }
++  }
++
+   takeAll(): PendingHiddenOutputRestoreChunk[] {
+     const chunks = this.queued
+     this.queued = []
+diff --git i/src/renderer/src/components/terminal-pane/pty-connection/output-restore/hidden-output-restore-request.ts w/src/renderer/src/components/terminal-pane/pty-connection/output-restore/hidden-output-restore-request.ts
+index d4109303c68..1f12a3f6d2c 100644
+--- i/src/renderer/src/components/terminal-pane/pty-connection/output-restore/hidden-output-restore-request.ts
++++ w/src/renderer/src/components/terminal-pane/pty-connection/output-restore/hidden-output-restore-request.ts
+@@ -170,7 +170,8 @@ export function bindHiddenOutputRestoreRequest(session: HiddenOutputRestoreReque
+         const snapshot = snapshotResult.snapshot
+         session.hiddenRestoreBudget.reset()
+         restoreIterations += 1
+-        await session.applyMainBufferSnapshot(snapshot)
++        const newerImageSeq = await session.applyMainBufferSnapshot(snapshot)
++        const paintedSeq = newerImageSeq ?? snapshot.seq
+         if (
+           session.disposed ||
+           session.hiddenRestore.generation !== restoreGeneration ||
+@@ -180,16 +181,19 @@ export function bindHiddenOutputRestoreRequest(session: HiddenOutputRestoreReque
+           return
+         }
+         // Why: everything at/before snapshot.seq is now painted; chunks still draining from main's ACK backlog below it are duplicates to suppress.
+-        session.restoredSnapshot.set(
+-          currentPtyId,
+-          snapshot,
+-          restoredSnapshotPaintsPrintableContent(snapshot)
+-        )
++        if (newerImageSeq === undefined) {
++          session.restoredSnapshot.set(
++            currentPtyId,
++            snapshot,
++            restoredSnapshotPaintsPrintableContent(snapshot)
++          )
++        } else {
++          session.restoredSnapshot.clear()
++        }
+         session.ackHiddenOutputRestoreApplied(currentPtyId, coveredDropEpisode)
+         const needsFreshSnapshot =
+-          session.hiddenRestore.finishReplay(snapshot.seq) ||
+-          mustRestoreAgainForInlineImages(session)
+-        const drainOutcome = session.drainPendingLiveChunksAfterSnapshot(snapshot.seq)
++          session.hiddenRestore.finishReplay(paintedSeq) || mustRestoreAgainForInlineImages(session)
++        const drainOutcome = session.drainPendingLiveChunksAfterSnapshot(paintedSeq)
+         if (drainOutcome === 'drained' && !needsFreshSnapshot) {
+           session.hiddenRestore.complete()
+           requestInlineImageRedraw(session)
+diff --git i/src/renderer/src/components/terminal-pane/pty-connection/output-restore/hidden-output-restore-snapshot.ts w/src/renderer/src/components/terminal-pane/pty-connection/output-restore/hidden-output-restore-snapshot.ts
+index 7a2b39aa3db..725ac6af084 100644
+--- i/src/renderer/src/components/terminal-pane/pty-connection/output-restore/hidden-output-restore-snapshot.ts
++++ w/src/renderer/src/components/terminal-pane/pty-connection/output-restore/hidden-output-restore-snapshot.ts
+@@ -41,7 +41,8 @@ export type HiddenOutputRestoreSnapshot = {
+   writeAbandonedRestoreGap: () => void
+   writeRestoreUnavailableWarning: () => void
+   ackHiddenOutputRestoreApplied: (ptyId: string, hiddenDropEpisode: number | null) => void
+-  applyMainBufferSnapshot: (snapshot: PtyBufferSnapshot) => Promise<void>
++  /** Resolves with the seq of the newer image the pane kept instead, or undefined once painted. */
++  applyMainBufferSnapshot: (snapshot: PtyBufferSnapshot) => Promise<number | undefined>
+ }
+ 
+ export function bindHiddenOutputRestoreSnapshot(session: HiddenOutputRestoreSnapshotSession): void {
+@@ -98,7 +99,7 @@ export function bindHiddenOutputRestoreSnapshot(session: HiddenOutputRestoreSnap
+     terminalOwner?: 'shell'
+     lastTitle?: string
+     colorState?: TerminalColorState
+-  }): Promise<void> {
++  }): Promise<number | undefined> {
+     const restorePtyId = session.transport.getPtyId()
+     const restoreGeneration = session.hiddenRestore.generation
+     if (session.hiddenOutputSnapshotScrollRestore) {
+@@ -115,6 +116,7 @@ export function bindHiddenOutputRestoreSnapshot(session: HiddenOutputRestoreSnap
+     const rowsBeforeReplay = session.pane.terminal.rows
+     const hasSnapshotDimensions = hasPositiveTerminalDimensions(snapshot.cols, snapshot.rows)
+     let skippedAltFrame = false
++    let newerImageSeq: number | undefined
+     try {
+       await session.structuralReplayCoordinator.run(
+         async () => {
+@@ -126,6 +128,12 @@ export function bindHiddenOutputRestoreSnapshot(session: HiddenOutputRestoreSnap
+           ) {
+             return
+           }
++          // Decided here, in paint order: the host can push a newer image while this answer waits its turn.
++          newerImageSeq = session.hiddenRestore.paintedPast(snapshot.seq)
++          if (newerImageSeq !== undefined) {
++            writeTerminalColorState(session.pane.terminal, snapshot.colorState)
++            return
++          }
+           scrollRestore.started = true
+           if (typeof snapshot.seq === 'number') {
+             session.hiddenRestore.beginReplay({
+@@ -236,7 +244,7 @@ export function bindHiddenOutputRestoreSnapshot(session: HiddenOutputRestoreSnap
+               !session.disposed &&
+               session.transport.getPtyId() === scrollRestore.ptyId &&
+               session.hiddenRestore.generation === scrollRestore.generation
+-            if (!isCurrentRestore()) {
++            if (!isCurrentRestore() || newerImageSeq !== undefined) {
+               return
+             }
+             const currentPtyId = session.transport.getPtyId()
+@@ -305,5 +313,6 @@ export function bindHiddenOutputRestoreSnapshot(session: HiddenOutputRestoreSnap
+         session.hiddenOutputSnapshotScrollRestore = null
+       }
+     }
++    return newerImageSeq
+   }
+ }
+diff --git i/src/renderer/src/components/terminal-pane/pty-connection/output-restore/pending-hidden-output-restore-chunk.ts w/src/renderer/src/components/terminal-pane/pty-connection/output-restore/pending-hidden-output-restore-chunk.ts
+index cb7718e3eb0..570deb32962 100644
+--- i/src/renderer/src/components/terminal-pane/pty-connection/output-restore/pending-hidden-output-restore-chunk.ts
++++ w/src/renderer/src/components/terminal-pane/pty-connection/output-restore/pending-hidden-output-restore-chunk.ts
+@@ -3,4 +3,6 @@ export type PendingHiddenOutputRestoreChunk = {
+   seq?: number
+   rawLength?: number
+   midEscape?: true | 'unknown'
++  /** See PtyDataMeta. */
++  coveredThroughSeq?: number
+ }
+diff --git i/src/renderer/src/components/terminal-pane/pty-connection/output/deferred-reattach-live-data-queue.ts w/src/renderer/src/components/terminal-pane/pty-connection/output/deferred-reattach-live-data-queue.ts
+index 73db937fbe5..01236ca3e6a 100644
+--- i/src/renderer/src/components/terminal-pane/pty-connection/output/deferred-reattach-live-data-queue.ts
++++ w/src/renderer/src/components/terminal-pane/pty-connection/output/deferred-reattach-live-data-queue.ts
+@@ -65,6 +65,18 @@ export class DeferredReattachLiveDataQueue {
+     this.compact()
+   }
+ 
++  /** A newer host image arrived: what is queued up to `seq` must not be written over it. */
++  markCovered(seq: number): void {
++    for (const chunk of this.chunks) {
++      if (chunk?.meta?.seq !== undefined) {
++        chunk.meta = {
++          ...chunk.meta,
++          coveredThroughSeq: Math.max(chunk.meta.coveredThroughSeq ?? seq, seq)
++        }
++      }
++    }
++  }
++
+   takeAll(): DeferredReattachLiveDataChunk[] {
+     const retained: DeferredReattachLiveDataChunk[] = []
+     for (let index = this.head; index < this.chunks.length; index += 1) {
+diff --git i/src/renderer/src/components/terminal-pane/pty-connection/output/live-data-callback.ts w/src/renderer/src/components/terminal-pane/pty-connection/output/live-data-callback.ts
+index da9199e66a1..5c846cfac4c 100644
+--- i/src/renderer/src/components/terminal-pane/pty-connection/output/live-data-callback.ts
++++ w/src/renderer/src/components/terminal-pane/pty-connection/output/live-data-callback.ts
+@@ -73,8 +73,8 @@ export function bindLiveDataCallback(session: LiveDataCallbackSession): void {
+       return
+     }
+     const ptyId = session.transport.getPtyId()
+-    const arrivedData = data
+-    const arrivedMeta = meta
++    let arrivedData = data
++    let arrivedMeta = meta
+     const admitLiveStreamBytes = (
+       bytes: string,
+       carvedRemainder: string,
+@@ -120,7 +120,10 @@ export function bindLiveDataCallback(session: LiveDataCallbackSession): void {
+     session.observeStartupDraftPasteReadiness(data)
+     session.resetHiddenOutputRestoreIfPtyChanged()
+     session.observeLiveMode2031Chunk(data)
+-    if (meta?.droppedOutput === true) {
++    // A gap before a chunk the newer image covers is healed by that image.
++    const imageCoversChunk =
++      typeof meta?.seq === 'number' && meta.seq <= (meta.coveredThroughSeq ?? 0)
++    if (meta?.droppedOutput === true && !imageCoversChunk) {
+       // Why gated (rc.7.perf loop): a visible pane's cap-drop during its own restore is self-caused backpressure; defer to one post-flood repaint instead of re-arming per sentinel.
+       if (meta?.background !== true && session.isForegroundRestoreBackpressureContext()) {
+         session.noteHiddenOutputRestoreFloodBackpressure()
+@@ -160,6 +163,22 @@ export function bindLiveDataCallback(session: LiveDataCallbackSession): void {
+     if (!foreground) {
+       session.syncHiddenRendererPtyDelivery()
+     }
++    if (meta?.coveredThroughSeq !== undefined) {
++      const held = { data, ...meta }
++      const newer = session.getChunkDataAfterSnapshot(held, undefined)
++      if (newer !== null && newer !== data) {
++        session.answerSnapshotCoveredQueries(held, meta.coveredThroughSeq)
++        session.restoredSnapshot.advanceTo(meta.coveredThroughSeq)
++        if (!newer) {
++          return
++        }
++        // The rest continues the image exactly, so it is a whole delivery and not a cut one.
++        data = newer
++        meta = { seq: meta.seq, rawLength: newer.length, background: meta.background }
++        arrivedData = data
++        arrivedMeta = meta
++      }
++    }
+     // Post-restore reconciliation: drop chunks the snapshot covers, force a fresh restore for unmappable seq gaps; runs after byte observers, before any xterm write.
+     const reconciliation = session.reconcileChunkAgainstRestoredSnapshot(data, meta)
+     if (reconciliation.action === 'drop-duplicate') {
+diff --git i/src/renderer/src/components/terminal-pane/pty-connection/output/reattach-live-data-deferral.ts w/src/renderer/src/components/terminal-pane/pty-connection/output/reattach-live-data-deferral.ts
+index 45903d2c4ed..d837846c688 100644
+--- i/src/renderer/src/components/terminal-pane/pty-connection/output/reattach-live-data-deferral.ts
++++ w/src/renderer/src/components/terminal-pane/pty-connection/output/reattach-live-data-deferral.ts
+@@ -46,6 +46,10 @@ export class ReattachLiveDataDeferral {
+     this.queue?.enqueue(chunk)
+   }
+ 
++  markCovered(seq: number): void {
++    this.queue?.markCovered(seq)
++  }
++
+   finish(accepted: boolean, ownerGeneration: number): void {
+     if (this.unfinished <= 0) {
+       return
+diff --git i/src/renderer/src/components/terminal-pane/pty-connection/output/replay-data-drain.ts w/src/renderer/src/components/terminal-pane/pty-connection/output/replay-data-drain.ts
+index 203cd2e8009..aa1fbc1909e 100644
+--- i/src/renderer/src/components/terminal-pane/pty-connection/output/replay-data-drain.ts
++++ w/src/renderer/src/components/terminal-pane/pty-connection/output/replay-data-drain.ts
+@@ -12,6 +12,7 @@ import {
+   resolvePositiveTerminalDimensions
+ } from '../../snapshots/terminal-snapshot-replay-paint'
+ 
++import { restoredSnapshotPaintsPrintableContent } from '../../snapshots/restored-snapshot-coverage'
+ import { CURSOR_SHOW_SEQUENCE } from '../../../../../../shared/terminal/protocol/escape/terminal-cursor-restore'
+ import {
+   TERMINAL_FOCUS_IN_SEQUENCE,
+@@ -41,6 +42,7 @@ export type ReplayDataDrainSession = PaneSessionBase &
+   ReplayDataDrain &
+   Pick<
+     ConnectPanePtySession,
++    | 'hiddenRestore'
+     | 'transportStreamGeneration'
+     | 'reattachReplayPayloadSignalGeneration'
+     | 'reattachReplayImageTitle'
+@@ -203,6 +205,9 @@ export function bindReplayDataDrain(session: ReplayDataDrainSession): void {
+       if (!isCurrentPayload()) {
+         continue
+       }
++      if (payload.snapshotSeq !== undefined && restoredSnapshotPaintsPrintableContent({ data })) {
++        session.hiddenRestore.notePaintedImage(payload.snapshotSeq, payload.restoreRequest)
++      }
+       appliedCurrentPayload = true
+     }
+     return appliedCurrentPayload
+diff --git i/src/renderer/src/components/terminal-pane/pty-transport/delivery/pty-dispatcher.ts w/src/renderer/src/components/terminal-pane/pty-transport/delivery/pty-dispatcher.ts
+index 8b9704b84ae..8603a922b9e 100644
+--- i/src/renderer/src/components/terminal-pane/pty-transport/delivery/pty-dispatcher.ts
++++ w/src/renderer/src/components/terminal-pane/pty-transport/delivery/pty-dispatcher.ts
+@@ -43,6 +43,8 @@ export type PtyDataMeta = {
+   droppedOutput?: boolean
+   /** Main can't prove this chunk starts at escape-parser ground: inside an escape, or 'unknown' after bytes it never saw. */
+   midEscape?: true | 'unknown'
++  /** A host image that arrived after this held chunk already shows the output up to here. */
++  coveredThroughSeq?: number
+ }
+ 
+ /** Sidecar PTY-data observers, invoked AFTER the primary handler so a side-effect-only watcher can't delay xterm rendering. */
+diff --git i/src/renderer/src/components/terminal-pane/pty-transport/pty-transport-types.ts w/src/renderer/src/components/terminal-pane/pty-transport/pty-transport-types.ts
+index 393543094f3..04e96a930b6 100644
+--- i/src/renderer/src/components/terminal-pane/pty-transport/pty-transport-types.ts
++++ w/src/renderer/src/components/terminal-pane/pty-transport/pty-transport-types.ts
+@@ -78,8 +78,7 @@ export type PtyReplayDataMeta = {
+   pendingEscapeTailAnsi?: string
+   /** Owner-proven Kitty flags at snapshotSeq; omission remains unknown rather than known zero. */
+   kittyKeyboardFlags?: number
+-  /** The boundary `kittyKeyboardFlags` describes, recorded as the renderer's
+-   *  ordered high-water so a quiet pane can still publish a coherent snapshot. */
++  /** The output seq this image shows the terminal at; absent from hosts that do not number output. */
+   snapshotSeq?: number
+   alternateScreen?: boolean
+   terminalOwner?: 'shell'
+diff --git i/src/renderer/src/components/terminal-pane/pty-transport/remote-runtime/remote-runtime-pty-transport.ts w/src/renderer/src/components/terminal-pane/pty-transport/remote-runtime/remote-runtime-pty-transport.ts
+index 49d99c85774..12521e074df 100644
+--- i/src/renderer/src/components/terminal-pane/pty-transport/remote-runtime/remote-runtime-pty-transport.ts
++++ w/src/renderer/src/components/terminal-pane/pty-transport/remote-runtime/remote-runtime-pty-transport.ts
+@@ -3528,11 +3528,9 @@ export function createRemoteRuntimePtyTransport(
+                 : {}),
+               // Owner-proven flags require their snapshot sequence boundary; unsequenced images supply no protocol evidence.
+               ...(meta?.kittyKeyboardFlags !== undefined && meta.seq !== undefined
+-                ? {
+-                    kittyKeyboardFlags: meta.kittyKeyboardFlags,
+-                    snapshotSeq: meta.seq
+-                  }
++                ? { kittyKeyboardFlags: meta.kittyKeyboardFlags }
+                 : {}),
++              ...(meta?.seq !== undefined ? { snapshotSeq: meta.seq } : {}),
+               ...(meta?.terminalOwner && meta.seq !== undefined
+                 ? { terminalOwner: meta.terminalOwner }
+                 : {}),
+diff --git i/src/renderer/src/runtime/hosted-terminals/snapshots/remote-runtime-terminal-binary-snapshots.ts w/src/renderer/src/runtime/hosted-terminals/snapshots/remote-runtime-terminal-binary-snapshots.ts
+index 0afe5c2e073..acb3f3c7e43 100644
+--- i/src/renderer/src/runtime/hosted-terminals/snapshots/remote-runtime-terminal-binary-snapshots.ts
++++ w/src/renderer/src/runtime/hosted-terminals/snapshots/remote-runtime-terminal-binary-snapshots.ts
+@@ -33,7 +33,10 @@ export abstract class RemoteRuntimeTerminalBinarySnapshots extends RemoteRuntime
+       const requestId = stream.snapshotInfo?.requestId
+       stream.snapshotTarget =
+         typeof requestId === 'number' ||
+-        (stream.initialSnapshotReceived && stream.pendingSnapshotRequest)
++        // An image the host pushed after dropping output never answers our request.
++        (stream.initialSnapshotReceived &&
++          stream.pendingSnapshotRequest &&
++          !stream.snapshotInfo?.pushedAfterOverflow)
+           ? 'request'
+           : stream.initialSnapshotReceived
+             ? 'recovery'
+diff --git i/src/renderer/src/runtime/hosted-terminals/snapshots/remote-terminal-snapshot-contracts.ts w/src/renderer/src/runtime/hosted-terminals/snapshots/remote-terminal-snapshot-contracts.ts
+index 3e72d806d43..f7aaf79d60a 100644
+--- i/src/renderer/src/runtime/hosted-terminals/snapshots/remote-terminal-snapshot-contracts.ts
++++ w/src/renderer/src/runtime/hosted-terminals/snapshots/remote-terminal-snapshot-contracts.ts
+@@ -65,6 +65,7 @@ export type RemoteRuntimeSnapshotInfo = {
+   terminalOwner?: 'shell'
+   lastTitle?: string
+   mode2031Subscribed?: boolean
++  pushedAfterOverflow: boolean
+   requestId?: number
+   truncated?: boolean
+   unavailable?: TerminalSnapshotUnavailableReason
+diff --git i/src/renderer/src/runtime/hosted-terminals/snapshots/remote-terminal-snapshot-decode.ts w/src/renderer/src/runtime/hosted-terminals/snapshots/remote-terminal-snapshot-decode.ts
+index fa4f0d46605..40e77415174 100644
+--- i/src/renderer/src/runtime/hosted-terminals/snapshots/remote-terminal-snapshot-decode.ts
++++ w/src/renderer/src/runtime/hosted-terminals/snapshots/remote-terminal-snapshot-decode.ts
+@@ -23,6 +23,7 @@ export function decodeSnapshotInfo(
+     seq?: unknown
+     source?: unknown
+     requestId?: unknown
++    reason?: unknown
+     truncated?: unknown
+     unavailable?: unknown
+     pendingEscapeTailAnsi?: unknown
+@@ -51,6 +52,7 @@ export function decodeSnapshotInfo(
+     lastTitle: typeof raw.lastTitle === 'string' ? raw.lastTitle : undefined,
+     mode2031Subscribed: raw.mode2031Subscribed === true,
+     requestId: typeof raw.requestId === 'number' ? raw.requestId : undefined,
++    pushedAfterOverflow: raw.reason === 'ack-pending-overflow',
+     truncated: raw.truncated === true,
+     unavailable: parseTerminalSnapshotUnavailableReason(raw.unavailable),
+     scrollbackRows:
