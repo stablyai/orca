@@ -14,6 +14,9 @@ import {
 } from '../../components/feedback/MobileStateView'
 import { TransientToast, useTransientToast } from '../../components/feedback/TransientToast'
 import { HostUpdateNotice } from '../../host-update-notice/HostUpdateNotice'
+import { invalidAttachmentReply } from './mobile-chat-attachment-errors'
+import { useAppActive } from '../../hooks/use-now'
+import { useRouteShown } from '../../navigation/route-shown'
 import { useWorkspaceExecutionHost } from '../../navigation/workspace-execution-host'
 import { useWorkspaceRouteHandoff } from '../../navigation/workspace-route-handoff'
 import { useWorkspaceClient } from '../../worktree/execution-hosts/use-workspace-client'
@@ -53,6 +56,7 @@ import {
 } from './mobile-chat-attachment-read'
 import {
   readMobileChatAttachmentDocument,
+  type AttachmentDocumentLoad,
   type MobileChatAttachmentDocumentContent
 } from './mobile-chat-attachment-document-read'
 
@@ -101,6 +105,64 @@ function ChatAttachmentPagedSource({
   return <AttachmentTextScrollView source={source} revision={revision} demand={demand} />
 }
 
+function useAttachmentDocument(hostId: string, path: string, kind: 'markdown' | 'html') {
+  const { client, state: clientState } = useWorkspaceClient(hostId)
+  const read = useMobileChatAttachmentReader(client, clientState)
+  const shown = useRouteShown()
+  const active = useAppActive()
+  const canLoad = kind !== 'html' || (active && shown)
+  const [attempt, setAttempt] = useState(0)
+  const [state, setState] = useState<State>({ status: 'loading' })
+  const loadRef = useRef<(AttachmentDocumentLoad & { key: string; settled?: number }) | null>(null)
+
+  useEffect(() => {
+    if (!canLoad) {
+      return
+    }
+    const key = `${hostId}\0${path}`
+    if (loadRef.current?.key !== key) {
+      loadRef.current = { key }
+    }
+    const load = loadRef.current
+    if (load.settled === attempt) {
+      return
+    }
+    if (!client || clientState !== 'connected') {
+      setState({ status: 'waiting' })
+      return
+    }
+    const controller = new AbortController()
+    setState({ status: 'loading' })
+    void readMobileChatAttachmentDocument(read, path, controller.signal, load).then(
+      (result) => {
+        if (!controller.signal.aborted) {
+          load.settled = attempt
+          setState({ status: 'ready', ...result })
+        }
+      },
+      (error: unknown) => {
+        if (controller.signal.aborted) {
+          return
+        }
+        if (kind === 'html' && invalidAttachmentReply(error)) {
+          load.partial = undefined
+          load.settled = attempt
+        }
+        setState({
+          status: 'error',
+          message: error instanceof Error ? error.message : 'Unable to open attachment. Try again.'
+        })
+      }
+    )
+    return () => {
+      controller.abort()
+    }
+  }, [attempt, canLoad, client, clientState, hostId, kind, path, read])
+
+  const retry = useCallback(() => setAttempt((count) => count + 1), [])
+  return { client, clientState, read, state, retry }
+}
+
 export function MobileChatAttachmentDocumentPreview({
   params,
   kind
@@ -114,50 +176,19 @@ export function MobileChatAttachmentDocumentPreview({
   const executionHost = useWorkspaceExecutionHost()
   const router = useWorkspaceRouteHandoff()
   const { copyText, copiedText, copiedLabel, copyAnnouncement } = useMobileCopyFeedback()
-  const { client, state: clientState } = useWorkspaceClient(params.hostId)
   const path = params.absolutePath ?? ''
   const name = chatTextAttachmentName(
     path,
     t('chat.textAttachmentPreview.pastedText', 'Pasted text')
   )
-  const read = useMobileChatAttachmentReader(client, clientState)
+  const { client, clientState, read, state, retry } = useAttachmentDocument(
+    params.hostId,
+    path,
+    kind
+  )
   const insets = useSafeAreaInsets()
   const { message: toast, showToast } = useTransientToast()
   const [mode, setMode] = useState<MobilePreviewMode>('preview')
-  const [attempt, setAttempt] = useState(0)
-  const [state, setState] = useState<State>({ status: 'loading' })
-  const stateRef = useRef(state)
-  const loadedKeyRef = useRef<string | null>(null)
-  useEffect(() => {
-    stateRef.current = state
-  })
-
-  useEffect(() => {
-    const loadKey = `${path}\0${attempt}`
-    if (loadedKeyRef.current === loadKey && stateRef.current.status === 'ready') {
-      return
-    }
-    if (!client || clientState !== 'connected') {
-      setState({ status: 'waiting' })
-      return
-    }
-    loadedKeyRef.current = loadKey
-    const controller = new AbortController()
-    setState({ status: 'loading' })
-    void readMobileChatAttachmentDocument(read, path, controller.signal).then(
-      (result) => !controller.signal.aborted && setState({ status: 'ready', ...result }),
-      (error: unknown) =>
-        !controller.signal.aborted &&
-        setState({
-          status: 'error',
-          message: error instanceof Error ? error.message : 'Unable to open attachment. Try again.'
-        })
-    )
-    return () => {
-      controller.abort()
-    }
-  }, [attempt, client, clientState, path, read])
-
   const linkParams = useMemo<MobileFilePreviewRouteParams>(
     () => ({ ...params, ...(executionHost ? { executionHost } : {}) }),
     [executionHost, params]
@@ -174,7 +205,6 @@ export function MobileChatAttachmentDocumentPreview({
     clientState === 'connected',
     state.status === 'ready' ? state.content : ''
   )
-  const retry = useCallback(() => setAttempt((count) => count + 1), [])
   const forceReconnect = useForceReconnect()
   const reconnect = useMemo(
     () =>
