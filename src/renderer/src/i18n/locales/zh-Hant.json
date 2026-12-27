@@ -9008,6 +9008,7 @@
           "incomplete": "安裝未完成。"
         },
         "managedRemoval": {
+          "hostOwns": "此技能現由 {{distro}} 主機管理。請在該主機上移除。",
           "removed": "已移除 {{removed}} 個。",
           "removedPreserved_other": "已移除 {{removed}} 個 · 已保留 {{count}} 個已修改的技能。",
           "removedPreserved_one": "已移除 {{removed}} 個 · 已保留 {{count}} 個已修改的技能。"
@@ -28227,7 +28228,7 @@
   },
   "terminal": {
     "codexRestart": {
-      "sharedWindowsHistory": "在 Windows 上共用歷史記錄時，Orca 無法安全地重新啟動 Codex。請再試一次「重新啟動」，或用選取的帳戶開啟新的 Codex 窗格。",
+      "sharedWindowsHistory": "Orca 無法使用選取的帳戶安全地重新啟動 Codex。請再試一次「重新啟動」，或開啟新的 Codex 窗格。",
       "title": "已切換 Codex 帳戶",
       "keepOld": "保留舊帳戶",
       "cancel": "取消",
@@ -31307,7 +31308,9 @@
       "listDevicesFailed": "無法列出模擬器裝置。",
       "noDevices": "找不到模擬器裝置。請在 Xcode 中新增 iOS 模擬器，或在 Android Studio 中新增 Android 虛擬裝置。",
       "startFailed": "無法啟動模擬器。請確認已設定好 Xcode（iOS）或 Android Studio（Android），然後嘗試其他裝置。",
-      "shutdownFailed": "無法關閉模擬器。請重試，或從模擬器管理程式停止它。"
+      "shutdownFailed": "無法關閉模擬器。請重試，或從模擬器管理程式停止它。",
+      "retry": "重試",
+      "loading": "載入中…"
     },
     "settings": {
       "availabilityCheckFailed": "無法檢查模擬器是否可用。"
@@ -31325,9 +31328,7 @@
       "missing": "儲存的裝置已不在此電腦上。請選擇其他裝置。",
       "unavailable": "儲存的裝置執行階段無法使用。請選擇其他裝置或安裝其執行階段。",
       "askPrompt": "選擇要開啟的裝置。",
-      "firstUse": "選擇第一部裝置。Orca 會記住在此電腦上成功選取的裝置。",
-      "missingOnServer": "已儲存的裝置不在 {{host}} 上了。請選擇其他裝置。",
-      "firstUseOnServer": "請選擇你的第一個裝置。Orca 會記住你在 {{host}} 上成功選擇的裝置。"
+      "missingOnServer": "已儲存的裝置不在 {{host}} 上了。請選擇其他裝置。"
     },
     "menu": {
       "chooseDevice": "選擇模擬器裝置…"
@@ -35653,6 +35654,10 @@
     "chatAgentSwitch": {
       "thisChatOnly": "僅限此聊天",
       "defaultStays": "{{name}} 的預設代理程式仍為 {{agent}}。若要變更，請在主聊天中切換。"
+    },
+    "offlineSkills": {
+      "inWsl": "未載入以下離線 WSL 專案的技能：{{projects}}。若要使用，請在 {{bot}} 的設定中，將這些專案的技能資料夾複製到「自有技能」。",
+      "onDrive": "Windows 磁碟機上的下列專案目前離線，未載入其技能：{{projects}}。請在側邊欄查看各專案的開啟方式，然後開始新的聊天。"
     }
   },
   "plugins": {

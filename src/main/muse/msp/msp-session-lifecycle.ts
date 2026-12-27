@@ -10,6 +10,7 @@ import type {
   AgentSessionProviderHandle,
   AgentSessionProviderHandleLink
 } from '#shared/agent-session/lifecycle/provider-handles/agent-session-provider-handle'
+import { agentSessionProviderHandleKey } from '#shared/agent-session/lifecycle/provider-handles/agent-session-provider-handle-encoding'
 import { agentInlineImageMimeType } from '#shared/native-chat/input/composer/agent-inline-image-types'
 import type { ProviderTimelineEvent } from '../../native-chat/agent-session-timeline/provider-timeline-event'
 import type { providerTimelineSink } from '../../native-chat/agent-session-timeline/provider-timeline-plan'
@@ -390,6 +391,8 @@ export function buildMuseSessionOpenResult(input: {
   sessionId: string
   viewCursor: string
   newConversation: boolean
+  previous: AgentSessionProviderHandleLink | null
+  resumeSessionId: string | null
   fence: number
   model: string | undefined
   effort: string | undefined
@@ -397,6 +400,17 @@ export function buildMuseSessionOpenResult(input: {
   linkId: string
   transport: 'muse-msp'
 }) {
+  if (
+    !input.newConversation &&
+    input.resumeSessionId &&
+    input.sessionId !== input.resumeSessionId
+  ) {
+    throw new Error('Muse resumed a different session id than requested')
+  }
+  const now = Date.now()
+  const previousKey = input.previous
+    ? agentSessionProviderHandleKey(input.previous.handle)
+    : undefined
   const link: AgentSessionProviderHandleLink = {
     linkId: input.linkId,
     handle: {
@@ -407,7 +421,10 @@ export function buildMuseSessionOpenResult(input: {
     },
     origin: input.newConversation ? 'created' : 'resumed',
     mintedAtFence: input.fence,
-    observedAt: Date.now()
+    observedAt: now,
+    ...(input.newConversation && previousKey
+      ? { replaces: { key: previousKey, reason: 'restore-failed' as const, replacedAt: now } }
+      : {})
   }
   return {
     link,
