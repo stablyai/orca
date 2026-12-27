@@ -149,7 +149,7 @@ export function registerBoundPty(
     ptyId,
     ...(typeof incarnationId === 'string' ? { incarnationId } : {})
   })
-  runtime.registerPty(ptyId, worktreeId, connectionId, binding, isWsl)
+  runtime.parts.registry.registerPty(ptyId, worktreeId, connectionId, binding, isWsl)
 }
 
 export function committingSpawn<

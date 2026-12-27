@@ -156,14 +156,12 @@ export async function restartCutTurnEnds(deps: RestartCutTurnEndsDeps): Promise<
 /** Turn ends told now, or held until the next watch while none watches. */
 export function heldTurnEnds(seam: () => Pick<ExternalConversationSeam, 'tellTurnEnd'> | null) {
   const held: TurnEnded[] = []
-  return {
-    tell: (event: TurnEnded) => {
-      if (!seam()?.tellTurnEnd(event)) {
-        held.push(event)
-      }
-    },
-    flush: () => held.splice(0).forEach((event) => seam()?.tellTurnEnd(event))
+  const tell = (event: TurnEnded) => {
+    if (!seam()?.tellTurnEnd(event)) {
+      held.push(event)
+    }
   }
+  return { tell, flush: () => held.splice(0).forEach(tell) }
 }
 
 /** Once the launch continuation settled, the linked chats it left cut end their open turn; then

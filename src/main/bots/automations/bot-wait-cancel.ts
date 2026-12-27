@@ -41,8 +41,11 @@ export type WaitCancelRuntime = {
   }
   botItems: { waitEnded: (ended: ItemWaitEnded) => Promise<void> }
   openAgentSessionRecordStore: Parameters<typeof deleteWithdrawsRunPrompt>[0]
-  /** The scheduler's lane for this automation, where a wait's run is admitted. */
-  inAutomationLane: <T>(automationId: string, operation: () => Promise<T>) => Promise<T>
+  /** Serializes removals and identifies a run still waiting on its precheck. */
+  inAutomationLane: <T>(
+    automationId: string,
+    operation: (precheckingRunId?: string) => Promise<T>
+  ) => Promise<T>
 }
 
 type DeletedWait =
@@ -70,14 +73,16 @@ async function withdrawsClaimedPrompt(
 /** How a wait being deleted ended: cancelled if no agent took its prompt yet, or by its claimed run. */
 async function waitEndingOnDelete(
   runtime: WaitCancelRuntime,
-  id: string
+  id: string,
+  precheckingRunId?: string
 ): Promise<DeletedWait | null> {
   try {
     const automation = runtime.showAutomation(id)
     if (!automation.once) {
       return null
     }
-    const runs = runtime.listAutomationRuns(id)
+    // The precheck holds a dispatching row but its prompt has not reached an agent.
+    const runs = runtime.listAutomationRuns(id).filter((run) => run.id !== precheckingRunId)
     if (!onceClaimed(runs) || (await withdrawsClaimedPrompt(runtime, automation, runs))) {
       return {
         kind: 'cancelled',
@@ -96,15 +101,15 @@ async function waitEndingOnDelete(
 /**
  * Deletes the automation; a wait still waiting, or whose prompt is still queued, is recorded as
  * cancelled, while one whose prompt went records that run's ending before deletion drops its runs.
- * Done in the wait's scheduler lane so every delete path writes `wait_ended` at most once.
+ * Serialized per automation so every delete path writes `wait_ended` at most once.
  */
 export async function deleteAutomationRecordingCancelledWait(
   runtime: WaitCancelRuntime,
   id: string,
   expectedOwner: AutomationOwnerPrecondition | undefined
 ): Promise<{ removed: boolean; id: string }> {
-  const { wait, result } = await runtime.inAutomationLane(id, async () => ({
-    wait: await waitEndingOnDelete(runtime, id),
+  const { wait, result } = await runtime.inAutomationLane(id, async (precheckingRunId) => ({
+    wait: await waitEndingOnDelete(runtime, id, precheckingRunId),
     result: await runtime.deleteAutomation(id, expectedOwner)
   }))
   if (wait && result.removed) {

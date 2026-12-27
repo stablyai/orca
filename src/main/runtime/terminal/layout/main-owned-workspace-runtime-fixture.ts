@@ -181,7 +181,7 @@ export async function setupMainOwnedWorkspace(
   const ptyIds = opts.split ? [PTY_A, PTY_B] : [PTY_A]
   for (const [index, ptyId] of ptyIds.entries()) {
     const leafId = index === 0 ? LEAF_A : LEAF_B
-    runtime.registerPty(ptyId, WORKTREE_ID, null, { tabId: TAB_ID, leafId })
+    runtime.parts.registry.registerPty(ptyId, WORKTREE_ID, null, { tabId: TAB_ID, leafId })
   }
   const { records } = runtime.parts
   const handleOf = (ptyId: string): string => records.issuePtyHandle(records.ptysById.get(ptyId)!)

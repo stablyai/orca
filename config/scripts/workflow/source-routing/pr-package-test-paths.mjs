@@ -146,6 +146,7 @@ export const LINUX_PACKAGE_PREFIXES = [
   'src/main/daemon/',
   'src/main/hang-watchdog/',
   'src/main/host/host-shutdown-state.ts',
+  'src/main/host/quit-teardown-start-gate.ts',
   'src/main/orcad/orcad-local-serve-selection-entry.ts',
   'src/main/orcad/runtime-launch/',
   'src/main/orcad/serve-startup/',
