@@ -60,9 +60,10 @@ class AppMatchTest(unittest.TestCase):
             self.assertIs(runtime.find_app("pid:10"), browser)
             with self.assertRaises(RuntimeError):
                 runtime.find_app("pid:99")
-            # An action stays on the app its snapshot showed; a restarted app has a new pid.
+            # An action stays on the app its snapshot showed, and never moves to another one.
             self.assertIs(runtime.find_app("notes", 10), browser)
-            self.assertIs(runtime.find_app("notes", 99), notes)
+            with self.assertRaisesRegex(RuntimeError, "windowStale"):
+                runtime.find_app("notes", 99)
             self.assertIs(runtime.find_app("notes", 20), notes)
 
 

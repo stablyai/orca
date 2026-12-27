@@ -511,8 +511,6 @@ def require_idle_keyboard():
 
 def listed_app(pid):
     """The app with this pid. An app, which may hang, is asked only when several entries share the pid."""
-    if not pid:
-        return None
     apps = [app for _, app in children(desktop_root()) if pid_of(app) == pid]
     if len(apps) < 2:
         return apps[0] if apps else None
@@ -564,11 +562,10 @@ def parse_positive_pid(value):
 
 
 def find_app(query, shown_pid=None):
-    app = listed_app(shown_pid)
+    app = listed_app(shown_pid) if shown_pid else match_app(query)
     if app is None:
-        app = match_app(query)
-    if app is None:
-        raise RuntimeError(f'appNotFound("{query}")')
+        # Why: once the shown app is gone, the name could pick another app for this input.
+        raise RuntimeError(f'{"windowStale" if shown_pid else "appNotFound"}("{query}")')
     reject_blocked_app(app)
     return app
 
