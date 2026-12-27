@@ -10693,5 +10693,35 @@
       "spam": "{{author}} 的留言已標記為垃圾內容",
       "hidden": "{{author}} 的隱藏留言"
     }
+  },
+  "tailscale": {
+    "diagnostics": "如果使用內建 Tailscale，請在 Orca 的「設定 → Tailscale」中完成登入或重新連線，無須另行安裝 Tailscale 應用程式。",
+    "title": "Tailscale",
+    "forget": "忘記此裝置",
+    "unsupported": "請更新 Orca 以使用內建 Tailscale。",
+    "forgetMessage": "要從這部手機移除 Orca 的 Tailscale 身分嗎？已配對的電腦會保留。你可能還需要在 Tailscale 管理主控台移除 orca-mobile。",
+    "scope": "Orca 會以 orca-mobile 的名稱加入你的 Tailscale 網路。只有 Orca 連線到該網路中的電腦時才會使用此通道，不影響其他應用程式和手機的 VPN。",
+    "retry": "重試",
+    "reconnect": "重新連線",
+    "signIn": "登入 Tailscale",
+    "disconnect": "中斷連線",
+    "pauseHint": "中斷後會暫停自動連線，直到你手動重新連線。",
+    "failed": "無法更新 Tailscale 連線，請檢查網路後重試。",
+    "approve": "請讓 Tailscale 網路管理員核准 orca-mobile 加入。",
+    "finish": "請在瀏覽器中完成 Tailscale 登入，然後返回 Orca。",
+    "computers": "電腦",
+    "automatic": "往後開啟 Orca 時會自動連線。",
+    "pair": "在電腦版 Orca 的「設定 → 行動裝置」中選擇 Tailscale 位址。已用該位址配對的電腦可直接使用。",
+    "sameNetwork": "請登入與電腦相同的 Tailscale 網路。初次連線電腦時，仍需掃描電腦版 Orca 的配對 QR 碼。",
+    "prompt": "在 Orca 中使用 Tailscale？",
+    "promptMessage": "無須切換手機的 VPN，就能存取 Tailscale 網路中的電腦。登入一次，往後開啟 Orca 就會自動連線。你也可以稍後前往「設定」開啟。",
+    "setup": "設定 Tailscale",
+    "later": "稍後再說",
+    "connected": "已連線",
+    "connecting": "連線中…",
+    "login": "需要登入",
+    "approval": "等候管理員核准裝置",
+    "error": "連線異常",
+    "off": "已關閉"
   }
 }

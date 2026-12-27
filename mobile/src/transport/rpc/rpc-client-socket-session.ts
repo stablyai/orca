@@ -12,6 +12,7 @@ import {
 } from '../../diagnostics/connection/socket-event-debug'
 import { RpcSocketDeadlineTimers } from './rpc-socket-deadline-timers'
 import { receiveBinaryAsBase64 } from '../encryption/websocket-payload-bytes'
+import { directSocketUrl } from '../../tailscale/tailscale'
 import type { ConnectionLogEmitter } from '../../diagnostics/connection/connection-log-types'
 import type { ConnectionState } from '../connection/connection-state'
 import type { RpcRequest, RpcResponse } from './rpc-wire-types'
@@ -57,7 +58,7 @@ export class RpcClientSocketSession {
   private readonly deadlines: RpcSocketDeadlineTimers
 
   constructor(private readonly options: SocketSessionOptions) {
-    this.socket = receiveBinaryAsBase64(new WebSocket(options.endpoint))
+    this.socket = receiveBinaryAsBase64(new WebSocket(directSocketUrl(options.endpoint)))
     this.deadlines = new RpcSocketDeadlineTimers({
       isPending: (kind) =>
         this.options.getCurrentSocket() === this.socket &&

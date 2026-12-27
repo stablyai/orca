@@ -10693,5 +10693,35 @@
       "spam": "Comment by {{author}} marked as spam",
       "hidden": "Hidden comment by {{author}}"
     }
+  },
+  "tailscale": {
+    "diagnostics": "For built-in Tailscale, check Settings → Tailscale in Orca. Reconnect there or finish signing in. The Tailscale app is optional.",
+    "title": "Tailscale",
+    "forget": "Forget this device",
+    "unsupported": "Update Orca to use built-in Tailscale.",
+    "forgetMessage": "Remove Orca’s Tailscale identity from this phone? Your paired computers will stay saved. You may also need to remove orca-mobile in the Tailscale admin console.",
+    "scope": "Orca joins your tailnet as orca-mobile. Only connections to computers on your tailnet use it. Other apps and your phone’s VPN stay unchanged.",
+    "retry": "Try again",
+    "reconnect": "Reconnect",
+    "signIn": "Sign in to Tailscale",
+    "disconnect": "Disconnect",
+    "pauseHint": "Stop automatic connections until you reconnect.",
+    "failed": "Couldn’t update the Tailscale connection. Check your network and try again.",
+    "approve": "Ask your tailnet administrator to approve orca-mobile.",
+    "finish": "Finish signing in with Tailscale, then return to Orca.",
+    "computers": "Computers",
+    "automatic": "Orca reconnects automatically when you open the app.",
+    "pair": "On your computer, choose its Tailscale address under Settings → Mobile. Already paired with that address? You’re ready.",
+    "sameNetwork": "Sign in to the same tailnet as your computer. You’ll still pair with the QR code in Orca on your computer.",
+    "prompt": "Use Tailscale in Orca?",
+    "promptMessage": "Reach computers on your tailnet without switching your phone’s VPN. Sign in once and Orca reconnects when you open it. You can set this up later in Settings.",
+    "setup": "Set up Tailscale",
+    "later": "Not now",
+    "connected": "Connected",
+    "connecting": "Connecting…",
+    "login": "Sign-in required",
+    "approval": "Waiting for device approval",
+    "error": "Needs attention",
+    "off": "Off"
   }
 }

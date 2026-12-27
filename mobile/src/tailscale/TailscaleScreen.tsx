@@ -1,0 +1,127 @@
+import { useState } from 'react'
+import { useRouter } from 'expo-router'
+import { openBrowserAsync } from 'expo-web-browser'
+import { ListRow } from '../components/list/ListGroup'
+import { ConfirmModal } from '../components/sheets/ConfirmModal'
+import { useMobileTranslation } from '../i18n/use-mobile-translation'
+import { SettingsNote, SettingsScreen, SettingsSection } from '../settings/settings-screen-frame'
+import { connectTailscale, disconnectTailscale, hasTailscale } from './tailscale'
+import { tailscaleLabel, useTailscale } from './use-tailscale'
+
+export default function TailscaleScreen() {
+  const t = useMobileTranslation()
+  const router = useRouter()
+  const { mode, state, ip, busy } = useTailscale()
+  const [forget, setForget] = useState(false)
+  const title = t('tailscale.title', 'Tailscale')
+  const remove = t('tailscale.forget', 'Forget this device')
+  const connected = state === 'connected'
+  const enabled = mode === 'on' || mode === 'pending'
+  if (!hasTailscale()) {
+    return (
+      <SettingsScreen title={title} onBack={() => router.back()}>
+        <SettingsNote>
+          {t('tailscale.unsupported', 'Update Orca to use built-in Tailscale.')}
+        </SettingsNote>
+      </SettingsScreen>
+    )
+  }
+  return (
+    <SettingsScreen
+      title={title}
+      onBack={() => router.back()}
+      overlays={
+        <ConfirmModal
+          visible={forget}
+          title={remove}
+          message={t(
+            'tailscale.forgetMessage',
+            'Remove Orca’s Tailscale identity from this phone? Your paired computers will stay saved. You may also need to remove orca-mobile in the Tailscale admin console.'
+          )}
+          destructive
+          confirmLabel={remove}
+          onCancel={() => setForget(false)}
+          onConfirm={() => void disconnectTailscale(true)}
+        />
+      }
+    >
+      <SettingsSection
+        first
+        footer={t(
+          'tailscale.scope',
+          'Orca joins your tailnet as orca-mobile. Only connections to computers on your tailnet use it. Other apps and your phone’s VPN stay unchanged.'
+        )}
+      >
+        <ListRow title={tailscaleLabel(state, t)} subtitle={ip} subtitleMono accessible wrapTitle />
+        {!connected && state !== 'approval' && state !== 'connecting' ? (
+          <ListRow
+            accent
+            busy={busy}
+            title={
+              state === 'error'
+                ? t('tailscale.retry', 'Try again')
+                : mode === 'paused'
+                  ? t('tailscale.reconnect', 'Reconnect')
+                  : t('tailscale.signIn', 'Sign in to Tailscale')
+            }
+            onPress={() => void connectTailscale(openBrowserAsync)}
+          />
+        ) : null}
+        {enabled ? (
+          <ListRow
+            title={t('tailscale.disconnect', 'Disconnect')}
+            subtitle={t('tailscale.pauseHint', 'Stop automatic connections until you reconnect.')}
+            onPress={() => void disconnectTailscale(false)}
+          />
+        ) : null}
+      </SettingsSection>
+      {state === 'error' ? (
+        <SettingsNote error>
+          {t(
+            'tailscale.failed',
+            'Couldn’t update the Tailscale connection. Check your network and try again.'
+          )}
+        </SettingsNote>
+      ) : null}
+      {state === 'approval' ? (
+        <SettingsNote alert>
+          {t('tailscale.approve', 'Ask your tailnet administrator to approve orca-mobile.')}
+        </SettingsNote>
+      ) : null}
+      {state === 'login' ? (
+        <SettingsNote alert>
+          {t('tailscale.finish', 'Finish signing in with Tailscale, then return to Orca.')}
+        </SettingsNote>
+      ) : null}
+      {connected ? (
+        <SettingsSection
+          title={t('tailscale.computers', 'Computers')}
+          footer={t('tailscale.automatic', 'Orca reconnects automatically when you open the app.')}
+        >
+          <ListRow
+            title={t('account.start.scan', 'Scan QR code')}
+            subtitle={t(
+              'tailscale.pair',
+              'On your computer, choose its Tailscale address under Settings → Mobile. Already paired with that address? You’re ready.'
+            )}
+            subtitleLines={6}
+            navigates
+            onPress={() => router.push('/pair-scan')}
+          />
+        </SettingsSection>
+      ) : (
+        <SettingsNote>
+          {t(
+            'tailscale.sameNetwork',
+            'Sign in to the same tailnet as your computer. You’ll still pair with the QR code in Orca on your computer.'
+          )}
+        </SettingsNote>
+      )}
+      {enabled || mode === 'paused' ? (
+        <SettingsSection>
+          <ListRow title={remove} destructive disabled={busy} onPress={() => setForget(true)} />
+        </SettingsSection>
+      ) : null}
+    </SettingsScreen>
+  )
+}

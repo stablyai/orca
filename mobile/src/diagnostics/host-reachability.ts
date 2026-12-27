@@ -1,5 +1,6 @@
 import { isTailscaleEndpoint } from '../../../src/shared/remote-runtime/remote-runtime-tailscale-hint'
 import { translate } from '../i18n/mobile-i18n'
+import { directSocketUrl } from '../tailscale/tailscale'
 
 const HOST_REACHABILITY_TIMEOUT_MS = 4000
 
@@ -8,7 +9,7 @@ export async function testHostReachability(endpoint: string): Promise<boolean> {
   return new Promise((resolve) => {
     let ws: WebSocket
     try {
-      ws = new WebSocket(endpoint)
+      ws = new WebSocket(directSocketUrl(endpoint))
     } catch {
       resolve(false)
       return
@@ -68,7 +69,6 @@ function formatHostDisplay(endpoint: string): string {
   }
 }
 
-// Unreachable 100.x/*.ts.net usually means a wedged Tailscale tunnel on iOS; suggest toggling the VPN.
 export function unreachableHostDetail(endpoint: string): string {
   const host = formatHostDisplay(endpoint)
   if (isTailscaleEndpoint(endpoint)) {

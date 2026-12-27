@@ -16,6 +16,7 @@ The Node commands `pnpm rpc:diff` and `pnpm rpc:record` use a development depend
 - Node.js 24+
 - pnpm
 - Xcode and/or Android Studio tooling for simulator or device builds
+- Go 1.27.4 or newer on the build PATH for the native Tailscale module. Gradle and Xcode compile it from `modules/orca-tailscale/go` using the NDK or iOS SDK.
 - Expo Go on your phone, or a development client build when native modules are needed
 - Phone and desktop on the same LAN when testing a physical phone
 
@@ -79,6 +80,16 @@ job reports in its summary whether the PR changes them, which means dev clients 
 For the Android emulator, use `ws://10.0.2.2:6768`. For a physical phone, use the desktop LAN IP, for example `ws://192.168.0.179:6768`.
 
 If the phone has a stale host entry, remove it from the app and pair again.
+
+### Built-in Tailscale
+
+1. Connect the computer to Tailscale. On first launch, tap **Set up Tailscale**, or open **Settings → Tailscale** in the native phone app.
+2. Tap **Sign in to Tailscale**, authorize **orca-mobile** on the same tailnet, then return to Orca. If your organization requires device approval, wait for an administrator to approve it.
+3. On the computer, open **Settings → Mobile**, choose the Tailscale address and scan the pairing QR code. A computer already paired at that address needs no new scan. A LAN-only pairing needs a Tailscale address to work away from home without Relay.
+
+Orca reconnects when opened. **Disconnect** pauses automatic connection and keeps the node identity. **Forget this device** removes that identity from the phone and keeps Orca pairings. Remove the device in the Tailscale admin console too if it is still listed. Skip setup or disconnect to keep using the system Tailscale client.
+
+The [tsnet](https://tailscale.com/docs/features/tsnet) node lives in the app process. Its state is stored under iOS Application Support with Data Protection and backup exclusion, or Android's private no-backup directory. Only direct Orca WebSockets to a peer's Tailscale IPv4, IPv6 or full MagicDNS name use it. A single-use loopback URL lets the existing WebSocket client keep its framing, TLS verification for `wss` and paired encryption. LAN, Relay and other apps keep their existing routes. There is no system VPN profile or background VPN service. Expo Go and older native clients retain the system path.
 
 ## Development Paths
 
