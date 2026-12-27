@@ -118,14 +118,18 @@ const isReplyInThreadRejection = (error: unknown): boolean =>
   error.httpStatus !== 401 &&
   !isLarkCardContentRefusal(error)
 
+type ThreadFallbackSet = {
+  has: (key: string) => boolean
+  add: (key: string) => unknown
+}
+
 /** Prefers reply_in_thread; turns threads off for the chat only once a plain reply to the same root succeeds. */
 export async function replyPreferringThread<T>(
   reply: (inThread: boolean) => Promise<T>,
-  replyInThreadDisabled: Set<string> | undefined,
+  replyInThreadDisabled: ThreadFallbackSet | undefined,
   appId: string,
   chatId: string,
-  handlesTextRefusal = false,
-  canRecordFallback?: () => boolean
+  handlesTextRefusal = false
 ): Promise<T> {
   const key = chatKey(appId, chatId)
   if (replyInThreadDisabled?.has(key)) {
@@ -139,9 +143,7 @@ export async function replyPreferringThread<T>(
     }
     // The 4xx may come from the root message itself (recalled, deleted), which fails a plain reply too.
     const plain = await reply(false)
-    if (!canRecordFallback || canRecordFallback()) {
-      replyInThreadDisabled?.add(key)
-    }
+    replyInThreadDisabled?.add(key)
     console.warn('[lark-bridge] reply_in_thread rejected; falling back to plain reply', {
       appId,
       chatId,
@@ -198,9 +200,19 @@ export async function deliverLarkMessage(
 export async function openLarkGroupThread(
   client: LarkRestClient,
   routed: LarkRoutedMessage,
-  replyInThreadDisabled: Set<string>,
+  disabledChats: Set<string>,
   isCurrent?: () => boolean
 ): Promise<{ threadId: string; statusMessageId?: string }> {
+  const replyInThreadDisabled: ThreadFallbackSet = isCurrent
+    ? {
+        has: (key) => disabledChats.has(key),
+        add: (key) => {
+          if (isCurrent()) {
+            disabledChats.add(key)
+          }
+        }
+      }
+    : disabledChats
   const initialContainerId = routed.event.threadId ?? routed.event.messageId
   const provisionalExternalId = larkConversationExternalId(routed.app.appId, initialContainerId)
   const buildInitialCard = (externalId: string) =>
@@ -218,9 +230,7 @@ export async function openLarkGroupThread(
       }),
     replyInThreadDisabled,
     routed.app.appId,
-    routed.event.chatId,
-    false,
-    isCurrent
+    routed.event.chatId
   )
   const threadId = routed.event.threadId ?? res.threadId ?? routed.event.messageId
   const statusMessageId = res.messageId || undefined
