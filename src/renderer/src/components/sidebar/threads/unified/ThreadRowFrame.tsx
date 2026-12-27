@@ -40,6 +40,9 @@ export function ThreadRowFrame({
       className={cn(
         'group/compact-agent-row relative flex gap-1.5 rounded-lg border border-transparent',
         LAYOUT_CLASS_NAMES[layout],
+        // In step with the checkmark that shows on hover.
+        layout !== 'cards' &&
+          'transition-[background-color] duration-150 ease-out motion-reduce:transition-none',
         !selected && 'worktree-sidebar-card-hover',
         revealed && 'scroll-to-current-workspace-reveal-highlight'
       )}

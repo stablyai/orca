@@ -9,27 +9,19 @@ export function SmartWorkspaceSourceTabs({
   model,
   onModeChange,
   inputRef,
-  tabsListRef,
-  labelled = false
+  tabsListRef
 }: {
   model: Pick<WorkItemSourceSearch, 'mode' | 'availableModes'>
   onModeChange: (mode: WorkItemSourceSearch['mode']) => void
   inputRef?: React.RefObject<HTMLInputElement | null>
   tabsListRef?: React.RefObject<HTMLDivElement | null>
-  /** The start page's search names each source, as quiet filters beside its field. */
-  labelled?: boolean
 }): React.JSX.Element {
   const t = useTranslate()
-  // The page names a workspace elsewhere.
-  const modes = labelled
-    ? model.availableModes.filter(({ id }) => id !== 'text')
-    : model.availableModes
   // Why: the wrapper scrolls; TabsList and TabsTrigger own their own spacing and type.
   return (
     <div
       className={cn(
-        'flex min-w-0 items-center gap-2 overflow-x-auto overflow-y-hidden',
-        labelled ? 'py-1' : 'border-b border-border/40',
+        'flex min-w-0 items-center gap-2 overflow-x-auto overflow-y-hidden border-b border-border/40',
         'scrollbar-sleek'
       )}
     >
@@ -46,7 +38,7 @@ export function SmartWorkspaceSourceTabs({
         <TabsList
           ref={tabsListRef}
           variant="line"
-          size={labelled ? 'filter' : 'sm'}
+          size="sm"
           aria-label={t(
             'auto.components.task.project.source.combobox.chooseSource',
             'Choose task source'
@@ -61,40 +53,28 @@ export function SmartWorkspaceSourceTabs({
             }
           }}
         >
-          {modes.map(({ id, label, Icon }) =>
-            labelled ? (
+          {model.availableModes.map(({ id, label, Icon }) => (
+            <Tooltip key={id}>
+              {/* Why: TabsTrigger outermost so its data-state (active) wins over the tooltip's. */}
               <TabsTrigger
-                key={id}
+                asChild
                 value={id}
                 tabIndex={-1}
+                // Why: icon-only tabs; the label lives in the tooltip and the accessible name.
+                aria-label={label}
                 data-smart-name-mode={id}
                 className="flex-none"
               >
-                {id === 'smart' ? t('startPage.allSources', 'All') : label}
+                <TooltipTrigger>
+                  <Icon className="size-3.5" />
+                </TooltipTrigger>
               </TabsTrigger>
-            ) : (
-              <Tooltip key={id}>
-                {/* Why: TabsTrigger outermost so its data-state (active) wins over the tooltip's. */}
-                <TabsTrigger
-                  asChild
-                  value={id}
-                  tabIndex={-1}
-                  // Why: icon-only tabs; the label lives in the tooltip and the accessible name.
-                  aria-label={label}
-                  data-smart-name-mode={id}
-                  className="flex-none"
-                >
-                  <TooltipTrigger>
-                    <Icon className="size-3.5" />
-                  </TooltipTrigger>
-                </TabsTrigger>
-                {/* Why: the pointer hangs below its hotspot, so a bottom label sits under the cursor. */}
-                <TooltipContent side="top" sideOffset={4}>
-                  {label}
-                </TooltipContent>
-              </Tooltip>
-            )
-          )}
+              {/* Why: the pointer hangs below its hotspot, so a bottom label sits under the cursor. */}
+              <TooltipContent side="top" sideOffset={4}>
+                {label}
+              </TooltipContent>
+            </Tooltip>
+          ))}
         </TabsList>
       </Tabs>
     </div>

@@ -50,7 +50,7 @@ export function UnifiedThreadRow({
   const detailed = view.threadRows === 'detailed'
   // Busy, or read with nothing new: only what is news or wants an answer stands out.
   const settled = !facts.mark || facts.mark === 'working' || facts.mark === 'monitoring'
-  const namesProject = archived || view.threadGroupBy === 'none'
+  const namesProject = archived || view.threadGroupBy !== 'repo'
   const state =
     view.status && facts.mark ? (
       <ThreadMarkState mark={facts.mark} worded={detailed} />

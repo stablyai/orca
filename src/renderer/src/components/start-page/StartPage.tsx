@@ -1,18 +1,19 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { createPortal } from 'react-dom'
 import { cn } from '@/lib/class-names'
 import { subscribeOverlayCloses } from '@/lib/overlay-interaction/overlay-focus-ownership'
 import { hasVisibleOverlay } from '@/lib/overlay-interaction/visible-overlay'
 import { isImeOwnedKeyboardEvent } from '@/lib/text-input/ime/ime-composition-keyboard-event'
-import { selectStartPageFocused } from '@/lib/workspace/creation/worktree-creation-surface'
+import { isSecondaryAppWindow } from '@/lib/workspace/ownership/window-ownership-client'
 import { useAppStore } from '@/store'
 import { appStoreActions } from '@/store/actions'
 import {
+  selectStartPageShown,
   startPageDraftScope,
   type StartPageDraft,
   type StartPageState
 } from '@/store/slices/ui/start-page-state'
 import { useAppStoreEntry, useAppStoreKey } from '@/store/use-app-store-keys'
+import { showsThreadListOnly } from '#shared/settings/unified-sidebar-view'
 import type { ComposerSubmitOutcome } from '@/hooks/composer-state/workspace-target/composer-target-store'
 import { NewWorkspaceComposerBody } from './NewWorkspaceComposerBody'
 import {
@@ -21,26 +22,16 @@ import {
 } from '../native-chat/appearance/native-chat-appearance-style'
 import { PaneCard } from '../tab-group/panel/PaneCard'
 import { RetainedPaneHost } from '../tab-group/retained-pane/RetainedPaneHost'
-import {
-  closeStartPageTab,
-  escapeStartPage,
-  returnFocusToFrontPane,
-  routeStartPageKey
-} from './start-page-focus'
+import { closeStartPage, returnFocusToFrontPane, routeStartPageKey } from './start-page-focus'
 import { focusStartPageField } from '@/lib/workspace/creation/start-page-field-focus'
 import { settleStartPage } from './start-page-drafts'
 import { withoutRemovedProject } from './start-page-resume'
 import { START_PAGE_FRAME_ID, StartPageFrame } from './StartPageFrame'
-import { StartPageTab } from './StartPageTab'
 import type { StartPageTaskBoxProps } from '@/lib/workspace/creation/start-page-composer-props'
 import { StartPageTaskBox } from './StartPageTaskBox'
-import { useStartPageTabSlot } from '../tab-group/panel/StartPageTabSlot'
-import {
-  useGroupIdBehindStartPage,
-  useStartPageGroupId
-} from '@/lib/workspace/creation/use-start-page-group'
+import { useGroupIdBehindStartPage } from '@/lib/workspace/creation/use-start-page-group'
 
-/** One draft: the create form over the whole main area, or as the selected tab of one group. */
+/** One draft: the create form over the whole main area. */
 export default function StartPage({
   page,
   reserveCollapsedSidebarHeaderSpace
@@ -48,13 +39,14 @@ export default function StartPage({
   page: StartPageState
   reserveCollapsedSidebarHeaderSpace: boolean
 }): React.JSX.Element {
-  const { id, shown, opened, fullPage } = page
+  const { id, shown, opened } = page
+  const threadListOnly = useAppStoreKey(
+    'settings',
+    (settings) => !isSecondaryAppWindow() && showsThreadListOnly(settings)
+  )
   const appearance = useNativeChatAppearanceStyle(useAppStoreKey('settings'))
   const root = useRef<HTMLDivElement>(null)
-  const tabSlot = useStartPageTabSlot()
   const worktreeId = useAppStoreKey('activeWorktreeId')
-  const coveredGroupId = useStartPageGroupId()
-  const groupId = shown ? coveredGroupId : null
   const groupIdBehind = useGroupIdBehindStartPage(shown)
   useEffect(() => {
     if (shown) {
@@ -83,12 +75,12 @@ export default function StartPage({
   const taskBox = useMemo(
     () => ({
       draftScopeKey,
-      fullPage,
+      threadListOnly,
       render: (props: StartPageTaskBoxProps) => (
         <StartPageTaskBox {...props} draftScopeKey={draftScopeKey} />
       )
     }),
-    [draftScopeKey, fullPage]
+    [draftScopeKey, threadListOnly]
   )
   const isGone = useCallback(
     () =>
@@ -96,29 +88,16 @@ export default function StartPage({
       !useAppStore.getState().startPages.some((other) => other.id === id),
     [id, opened]
   )
-  const focusGroup = useCallback(
-    (owner: string) => {
-      if (worktreeId && owner !== START_PAGE_FRAME_ID) {
-        appStoreActions.focusGroup(worktreeId, owner)
-      }
-    },
-    [worktreeId]
-  )
   const [modalData] = useState(() => withoutRemovedProject(page.data, useAppStore.getState().repos))
   return (
     <>
-      {shown && groupId === null ? (
-        <StartPageFrame
-          reserveCollapsedSidebarHeaderSpace={reserveCollapsedSidebarHeaderSpace}
-          hasTab={!fullPage}
-        />
+      {shown ? (
+        <StartPageFrame reserveCollapsedSidebarHeaderSpace={reserveCollapsedSidebarHeaderSpace} />
       ) : null}
       <RetainedPaneHost
         worktreeId={worktreeId ?? ''}
-        groupId={groupId ?? START_PAGE_FRAME_ID}
+        groupId={START_PAGE_FRAME_ID}
         isVisible={shown}
-        isStartPage
-        onFocusOwningGroup={focusGroup}
       >
         <div
           ref={root}
@@ -135,38 +114,28 @@ export default function StartPage({
             isSubmissionCancelled={isGone}
             onDraftChange={reportDraft}
             taskBox={taskBox}
-            renderPage={(startsThread, form) => (
-              <>
-                {shown && tabSlot
-                  ? createPortal(
-                      <StartPageTab
-                        startsThread={startsThread}
-                        onActivate={() => focusStartPageField(root.current)}
-                        onClose={closeStartPageTab}
-                      />,
-                      tabSlot
-                    )
-                  : null}
-                <PaneCard>
-                  <div
-                    // The chat's own surface, so opening one from here changes nothing around the box.
-                    style={appearance}
-                    className={cn(
-                      NATIVE_CHAT_APPEARANCE_ROOT_CLASS,
-                      appearance.colorScheme === 'dark'
-                        ? 'nc-d'
-                        : appearance.colorScheme === 'light'
-                          ? 'nc-l'
-                          : undefined,
-                      'scrollbar-sleek flex min-h-0 flex-1 flex-col items-center overflow-y-auto px-4 py-6'
-                    )}
-                  >
-                    {/* The form hangs from here, so a longer task or Options only grows it downward. */}
-                    <div className="shrink basis-[30%]" />
-                    <div className="w-full max-w-(--chat-content-max-width) shrink-0">{form}</div>
+            renderPage={(form) => (
+              <PaneCard>
+                <div
+                  // The chat's own surface, so opening one from here changes nothing around the box.
+                  style={appearance}
+                  className={cn(
+                    NATIVE_CHAT_APPEARANCE_ROOT_CLASS,
+                    appearance.colorScheme === 'dark'
+                      ? 'nc-d'
+                      : appearance.colorScheme === 'light'
+                        ? 'nc-l'
+                        : undefined,
+                    'scrollbar-sleek flex min-h-0 flex-1 flex-col items-center overflow-y-auto px-[clamp(1.5rem,10%,6rem)] py-6'
+                  )}
+                >
+                  {/* The form hangs from here, so a longer task only grows it downward. */}
+                  <div className="shrink basis-[30%]" />
+                  <div className="w-full max-w-[calc(var(--chat-content-max-width)*0.92)] shrink-0">
+                    {form}
                   </div>
-                </PaneCard>
-              </>
+                </div>
+              </PaneCard>
             )}
           />
         </div>
@@ -190,7 +159,7 @@ function useTypeOnAfterOverlay(root: React.RefObject<HTMLElement | null>, shown:
     const unsubscribe = subscribeOverlayCloses(() => {
       if (
         document.activeElement !== document.body ||
-        !selectStartPageFocused(useAppStore.getState())
+        !selectStartPageShown(useAppStore.getState())
       ) {
         return
       }
@@ -221,14 +190,14 @@ function useLeaveOnEscape(root: React.RefObject<HTMLElement | null>, shown: bool
         isImeOwnedKeyboardEvent(event) ||
         !(target instanceof Element) ||
         // Focus rests on the body once a control of the page that held it goes away.
-        !(target === document.body || target.closest('[data-start-page], [data-start-page-tab]')) ||
-        !selectStartPageFocused(useAppStore.getState()) ||
+        !(target === document.body || target.closest('[data-start-page]')) ||
+        !selectStartPageShown(useAppStore.getState()) ||
         hasVisibleOverlay()
       ) {
         return
       }
       event.preventDefault()
-      escapeStartPage()
+      closeStartPage()
     }
     document.addEventListener('keydown', onKeyDown)
     return () => document.removeEventListener('keydown', onKeyDown)

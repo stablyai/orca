@@ -261,11 +261,9 @@
   inset: 1px;
   z-index: 30;
   pointer-events: none;
-  border: 1.5px solid color-mix(in srgb, var(--terminal-pane-locate) 68%, transparent);
+  border: 1px solid color-mix(in srgb, var(--ring) 50%, transparent);
   border-radius: 2px;
-  /* Inset because panes clip an outer halo. */
-  box-shadow: inset 0 0 28px color-mix(in srgb, var(--terminal-pane-locate) 45%, transparent);
-  animation: pane-focus-rim-flash 1.5s ease-out forwards;
+  animation: pane-focus-rim-flash 0.7s ease-out forwards;
 }
 
 .pane-card.pane-focus-rim-flash::before,
@@ -284,8 +282,8 @@
   0% {
     opacity: 0;
   }
-  6%,
-  45% {
+  10%,
+  25% {
     opacity: 1;
   }
   100% {

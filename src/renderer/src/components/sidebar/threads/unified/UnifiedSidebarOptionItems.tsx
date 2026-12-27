@@ -1,8 +1,9 @@
 import type { ReactNode } from 'react'
-import { Layers } from 'lucide-react'
 import {
   DropdownMenuCheckboxItem,
-  DropdownMenuLabel,
+  DropdownMenuRadioGroup,
+  DropdownMenuRadioItem,
+  DropdownMenuSeparator,
   DropdownMenuSub,
   DropdownMenuSubContent,
   DropdownMenuSubTrigger
@@ -14,14 +15,12 @@ import { appStoreActions } from '@/store/actions'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { unifiedSidebarView, type UnifiedSidebarView } from '#shared/settings/unified-sidebar-view'
 import type { WorkspaceViewSection } from '#shared/workspace-view/workspace-view-options'
-import { FilterToggleRow } from '../../worktree-list/controls/FilterToggleRow'
-import { OptionChoiceSubmenu } from '../../worktree-list/controls/OptionChoiceSubmenu'
+import { OptionChoiceList } from '../../worktree-list/controls/OptionChoiceList'
 import {
   CARD_LAYOUT_OPTIONS,
   GROUP_BY_OPTIONS,
   SORT_OPTIONS
 } from '../../worktree-list/controls/sidebar-workspace-option-items'
-import { SidebarGroupByToggle } from '../../worktree-list/controls/SidebarGroupByToggle'
 import { RowDisplayItems } from '../ThreadDisplayMenu'
 
 function saveView(patch: Partial<UnifiedSidebarView>): void {
@@ -29,8 +28,6 @@ function saveView(patch: Partial<UnifiedSidebarView>): void {
   void appStoreActions.updateSettings({ unifiedSidebarView: { ...saved, ...patch } })
 }
 
-const isThreadGroupBy = (id: string): id is UnifiedSidebarView['threadGroupBy'] =>
-  id === 'repo' || id === 'none'
 const isThreadSortBy = (id: string): id is UnifiedSidebarView['threadSortBy'] =>
   id === 'smart' || id === 'recent' || id === 'name'
 
@@ -66,13 +63,35 @@ export function PlainTerminalsProperty(): React.JSX.Element | null {
   ) : null
 }
 
-/** What the thread list shows, on each row and between them. */
-function ThreadListShowSubmenu({ view }: { view: UnifiedSidebarView }): React.JSX.Element {
+/** How a thread's row looks and what it shows. */
+function ThreadRowDisplaySubmenu({ view }: { view: UnifiedSidebarView }): React.JSX.Element {
   const t = useTranslate()
   return (
     <DropdownMenuSub>
-      <DropdownMenuSubTrigger>{t('sidebar.unified.show', 'Show')}</DropdownMenuSubTrigger>
+      <DropdownMenuSubTrigger>
+        {t('sidebar.unified.rowDisplay', 'Row display')}
+      </DropdownMenuSubTrigger>
       <DropdownMenuSubContent>
+        <DropdownMenuRadioGroup
+          value={view.threadRows}
+          onValueChange={(id) => {
+            const layout = CARD_LAYOUT_OPTIONS.find((option) => option.id === id)
+            if (layout) {
+              saveView({ threadRows: layout.id })
+            }
+          }}
+        >
+          {CARD_LAYOUT_OPTIONS.map((option) => (
+            <DropdownMenuRadioItem
+              key={option.id}
+              value={option.id}
+              onSelect={(event) => event.preventDefault()}
+            >
+              {option.label}
+            </DropdownMenuRadioItem>
+          ))}
+        </DropdownMenuRadioGroup>
+        <DropdownMenuSeparator />
         <ViewCheckbox option="reviews" view={view}>
           {t('sidebar.cardDisplay.pr', 'PR/MR')}
         </ViewCheckbox>
@@ -93,8 +112,60 @@ function ThreadListShowSubmenu({ view }: { view: UnifiedSidebarView }): React.JS
   )
 }
 
-/** One section of the view options. `children` are today's own rows for it, all of them the cards'
- *  except the project order; the thread list keeps its own choices around them. */
+// What both lists offer comes first, so switching between them moves no row above the last ones.
+const GROUP_BY_CHOICES = (['none', 'repo', 'workspace-status', 'pr-status'] as const).flatMap(
+  (id) => GROUP_BY_OPTIONS.filter((option) => option.id === id)
+)
+const THREAD_SORT_CHOICES = (['smart', 'recent', 'name'] as const).flatMap((id) =>
+  SORT_OPTIONS.filter((option) => option.id === id)
+)
+const WORKSPACE_SORT_CHOICES = [
+  ...THREAD_SORT_CHOICES,
+  ...SORT_OPTIONS.filter((option) => !isThreadSortBy(option.id))
+]
+
+function ListArrangementItems({ view }: { view: UnifiedSidebarView }): React.JSX.Element {
+  const t = useTranslate()
+  const groupBy = useAppStoreKey('groupBy')
+  const sortBy = useAppStoreKey('sortBy')
+  return (
+    <>
+      <OptionChoiceList
+        label={t('sidebar.unified.list', 'List')}
+        choices={[
+          { id: 'threads', label: t('sidebar.unified.listThreads', 'Threads') },
+          { id: 'workspaces', label: t('sidebar.unified.listWorkspaces', 'Workspaces') }
+        ]}
+        value={view.workspaces ? 'workspaces' : 'threads'}
+        onChange={(list) => saveView({ workspaces: list === 'workspaces' })}
+      />
+      <DropdownMenuSeparator />
+      <OptionChoiceList
+        label={t('auto.components.sidebar.SidebarWorkspaceOptionsMenu.dc0bb670bc', 'Group by')}
+        choices={GROUP_BY_CHOICES}
+        value={view.workspaces ? groupBy : view.threadGroupBy}
+        onChange={(id) =>
+          view.workspaces ? appStoreActions.setGroupBy(id) : saveView({ threadGroupBy: id })
+        }
+      />
+      <DropdownMenuSeparator />
+      <OptionChoiceList
+        label={t('auto.components.sidebar.SidebarWorkspaceOptionsMenu.7bada3b1ab', 'Sort by')}
+        choices={view.workspaces ? WORKSPACE_SORT_CHOICES : THREAD_SORT_CHOICES}
+        value={view.workspaces ? sortBy : view.threadSortBy}
+        onChange={(id) => {
+          if (view.workspaces) {
+            appStoreActions.setSortBy(id)
+          } else if (isThreadSortBy(id)) {
+            saveView({ threadSortBy: id })
+          }
+        }}
+      />
+    </>
+  )
+}
+
+/** One section of the view options; `children` are today's own rows for what both sidebars share. */
 export function UnifiedSidebarOptionItems({
   section,
   view,
@@ -104,57 +175,11 @@ export function UnifiedSidebarOptionItems({
   view: UnifiedSidebarView
   children: ReactNode
 }): React.JSX.Element {
-  const t = useTranslate()
-  if (section === 'group') {
-    return (
-      <>
-        {children}
-        {view.workspaces ? null : (
-          <div className="px-2 pt-0.5 pb-1">
-            <SidebarGroupByToggle
-              groupBy={view.threadGroupBy}
-              setGroupBy={(groupBy) => {
-                if (isThreadGroupBy(groupBy) && groupBy !== view.threadGroupBy) {
-                  saveView({ threadGroupBy: groupBy })
-                }
-              }}
-              options={GROUP_BY_OPTIONS.filter((option) => isThreadGroupBy(option.id))}
-            />
-          </div>
-        )}
-        <DropdownMenuLabel>{t('sidebar.unified.thenBy', 'Then by')}</DropdownMenuLabel>
-        <FilterToggleRow
-          icon={<Layers className="size-3.5" />}
-          label={t('sidebar.unified.workspace', 'Workspace')}
-          checked={view.workspaces}
-          onChange={(workspaces) => saveView({ workspaces })}
-        />
-      </>
-    )
-  }
-  if (section !== 'arrange' || view.workspaces) {
-    return <>{children}</>
-  }
   return (
     <>
-      <OptionChoiceSubmenu
-        label={t('auto.components.sidebar.SidebarWorkspaceOptionsMenu.7bada3b1ab', 'Sort by')}
-        choices={SORT_OPTIONS.filter((option) => isThreadSortBy(option.id))}
-        value={view.threadSortBy}
-        onChange={(id) => {
-          if (isThreadSortBy(id)) {
-            saveView({ threadSortBy: id })
-          }
-        }}
-      />
+      {section === 'group' ? <ListArrangementItems view={view} /> : null}
       {children}
-      <OptionChoiceSubmenu
-        label={t('sidebar.unified.rows', 'Rows')}
-        choices={CARD_LAYOUT_OPTIONS}
-        value={view.threadRows}
-        onChange={(threadRows) => saveView({ threadRows })}
-      />
-      <ThreadListShowSubmenu view={view} />
+      {section === 'arrange' && !view.workspaces ? <ThreadRowDisplaySubmenu view={view} /> : null}
     </>
   )
 }

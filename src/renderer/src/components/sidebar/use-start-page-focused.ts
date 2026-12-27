@@ -1,7 +1,7 @@
-import { useCreationSurface } from '@/lib/workspace/creation/use-start-page-group'
-import { selectStartPageFocused } from '@/lib/workspace/creation/worktree-creation-surface'
+import { selectStartPageShown } from '@/store/slices/ui/start-page-state'
+import { useAppStoreFields } from '@/store/use-app-store-keys'
 
-/** The start page is what the user is on, so no row counts as the one in front; in a split it can also lie beside that one. */
+/** The start page is what the user is on, so no row counts as the one in front. */
 export function useStartPageFocused(): boolean {
-  return useCreationSurface(true, selectStartPageFocused, false)
+  return useAppStoreFields(['activeView', 'startPages'], selectStartPageShown)
 }

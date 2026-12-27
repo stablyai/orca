@@ -1,6 +1,6 @@
 import { ImeInput } from '@/lib/text-input/ime/ime-text-field'
 import React, { useCallback, useMemo, useRef, useState } from 'react'
-import { ChevronDown, X } from 'lucide-react'
+import { ChevronDown, Search, X } from 'lucide-react'
 import { isWithinAddProjectMenu } from '@/components/sidebar/project-admission/menu/add-project-menu-dom'
 import { Popover, PopoverAnchor, PopoverContent } from '@/components/ui/popover'
 import { cn } from '@/lib/class-names'
@@ -32,6 +32,8 @@ type ProjectComboboxProps = {
   onAddProject?: () => void
   onManageProjects?: () => void
   addProjectMenu?: ProjectComboboxAddProjectMenu
+  /** `menu` makes the field a button and puts the search at the top of its list. */
+  searchIn?: 'field' | 'menu'
   placeholder?: string
   triggerClassName?: string
   invalid?: boolean
@@ -52,7 +54,7 @@ function preventInsideControlDismiss(event: {
   }
 }
 
-/** Use one search field and one shared pointer/keyboard cursor; pin Add project so empty/long lists keep it reachable. */
+/** Use one search input and one shared pointer/keyboard cursor; pin Add project so empty/long lists keep it reachable. */
 export default function ProjectCombobox({
   options,
   value,
@@ -62,6 +64,7 @@ export default function ProjectCombobox({
   onAddProject,
   onManageProjects,
   addProjectMenu,
+  searchIn = 'field',
   placeholder = 'Choose project',
   triggerClassName,
   invalid = false,
@@ -72,6 +75,8 @@ export default function ProjectCombobox({
   const [cascadeOpen, setCascadeOpen] = useState(false)
   const [cascadeAutoFocus, setCascadeAutoFocus] = useState(false)
   const contentRef = useRef<HTMLDivElement>(null)
+  const triggerRef = useRef<HTMLButtonElement>(null)
+  const searchInMenu = searchIn === 'menu'
   const recentIds = useRecentProjectIds()
   const hasAddProjectRow = Boolean(onAddProject || addProjectMenu)
   const hasManageProjectsRow = Boolean(onManageProjects)
@@ -121,7 +126,7 @@ export default function ProjectCombobox({
   const sections = useMemo(() => sectionsFor(query), [query, sectionsFor])
   const ambiguous = useMemo(() => getAmbiguousProjectOptionIds(options), [options])
   const selected = options.find((option) => option.id === value) ?? null
-  const committed = selected !== null && query.length === 0
+  const committed = selected !== null && (searchInMenu || query.length === 0)
 
   const commit = useCallback(
     (key: string | null): void => {
@@ -181,9 +186,10 @@ export default function ProjectCombobox({
           return
         }
         close()
+        triggerRef.current?.focus()
         return
       }
-      if (event.key === 'Backspace' && committed && selected) {
+      if (event.key === 'Backspace' && !searchInMenu && committed && selected) {
         event.preventDefault()
         setCascadeOpen(false)
         setQuery(selected.displayName)
@@ -200,10 +206,56 @@ export default function ProjectCombobox({
       moveArm,
       open,
       query,
+      searchInMenu,
       selected,
       setOpen,
       setQuery
     ]
+  )
+
+  const projectLabel = t('auto.components.new.workspace.ProjectCombobox.label', 'Project')
+  const searchLabel = t(
+    'auto.components.repo.RepoCombobox.a0c48f5f29',
+    'Search projects/folders...'
+  )
+  const searchInput = (
+    <ImeInput
+      ref={inputRef}
+      type="text"
+      role="combobox"
+      data-project-combobox-root="true"
+      aria-label={searchInMenu ? searchLabel : projectLabel}
+      aria-expanded={open}
+      aria-controls={listId}
+      aria-autocomplete="list"
+      aria-activedescendant={open && armedKey ? `${listId}-armed` : undefined}
+      aria-invalid={invalid ? true : undefined}
+      aria-describedby={describedBy}
+      value={query}
+      placeholder={searchInMenu ? searchLabel : committed ? '' : placeholder}
+      onChange={(event) => {
+        setQuery(event.target.value)
+        setOpen(true)
+      }}
+      onFocus={() => setOpen(true)}
+      onBlur={(event) => {
+        const next = event.relatedTarget
+        // A parent dialog's trap can refocus this field as a nested dialog mounts; Radix misses focus that leaves before the list mounts.
+        if (
+          next instanceof Element &&
+          !isWithinComboboxRoot(next, ROOT_ATTRIBUTE) &&
+          !contentRef.current?.contains(next) &&
+          !isWithinAddProjectMenu(next)
+        ) {
+          close()
+        }
+      }}
+      onKeyDown={handleKeyDown}
+      className={cn(
+        'w-full min-w-0 bg-transparent text-sm outline-none placeholder:text-muted-foreground',
+        committed && !searchInMenu && 'text-transparent caret-foreground'
+      )}
+    />
   )
 
   return (
@@ -214,6 +266,10 @@ export default function ProjectCombobox({
             <div
               data-project-combobox-root="true"
               onClick={() => {
+                if (searchInMenu) {
+                  handleOpenChange(!open)
+                  return
+                }
                 inputRef.current?.focus()
                 setOpen(true)
               }}
@@ -227,51 +283,35 @@ export default function ProjectCombobox({
                 {committed && selected ? <ProjectOptionMark option={selected} /> : null}
               </span>
               <div className="relative min-w-0 flex-1 overflow-hidden">
-                <ImeInput
-                  ref={inputRef}
-                  type="text"
-                  role="combobox"
-                  data-project-combobox-root="true"
-                  aria-label={t('auto.components.new.workspace.ProjectCombobox.label', 'Project')}
-                  aria-expanded={open}
-                  aria-controls={listId}
-                  aria-autocomplete="list"
-                  aria-activedescendant={open && armedKey ? `${listId}-armed` : undefined}
-                  aria-invalid={invalid ? true : undefined}
-                  aria-describedby={describedBy}
-                  value={query}
-                  placeholder={committed ? '' : placeholder}
-                  onChange={(event) => {
-                    setQuery(event.target.value)
-                    setOpen(true)
-                  }}
-                  onFocus={() => setOpen(true)}
-                  onBlur={(event) => {
-                    const next = event.relatedTarget
-                    // A parent dialog's trap can refocus this field as a nested dialog mounts; Radix misses focus that leaves before the list mounts.
-                    if (
-                      next instanceof Element &&
-                      !isWithinComboboxRoot(next, ROOT_ATTRIBUTE) &&
-                      !contentRef.current?.contains(next) &&
-                      !isWithinAddProjectMenu(next)
-                    ) {
-                      close()
-                    }
-                  }}
-                  onKeyDown={handleKeyDown}
-                  className={cn(
-                    'w-full min-w-0 bg-transparent text-sm outline-none placeholder:text-muted-foreground',
-                    committed && 'text-transparent caret-foreground'
-                  )}
-                />
-                {committed && selected ? (
-                  <div
-                    aria-hidden="true"
-                    className="pointer-events-none absolute inset-0 flex min-w-0 items-center text-sm"
+                {searchInMenu ? (
+                  <button
+                    ref={triggerRef}
+                    type="button"
+                    aria-label={selected ? `${projectLabel}: ${selected.displayName}` : placeholder}
+                    aria-haspopup="listbox"
+                    aria-expanded={open}
+                    aria-controls={open ? listId : undefined}
+                    aria-describedby={describedBy}
+                    className={cn(
+                      'block min-w-0 truncate text-left text-sm leading-4 outline-none',
+                      !selected && 'text-foreground'
+                    )}
                   >
-                    <span className="truncate">{selected.displayName}</span>
-                  </div>
-                ) : null}
+                    {selected?.displayName ?? placeholder}
+                  </button>
+                ) : (
+                  <>
+                    {searchInput}
+                    {committed && selected ? (
+                      <div
+                        aria-hidden="true"
+                        className="pointer-events-none absolute inset-0 flex min-w-0 items-center text-sm"
+                      >
+                        <span className="truncate">{selected.displayName}</span>
+                      </div>
+                    ) : null}
+                  </>
+                )}
               </div>
               {onClear && committed ? (
                 <button
@@ -331,13 +371,24 @@ export default function ProjectCombobox({
             'flex w-[var(--radix-popover-trigger-width)] max-w-[calc(100vw-16px)] min-w-[17rem] flex-col',
             COMBOBOX_POPOVER_SURFACE
           )}
-          // Keep focus in the search anchor; automatic open/close focus would move it away.
-          onOpenAutoFocus={(event) => event.preventDefault()}
+          // Keep focus in the search input; automatic open/close focus would move it away.
+          onOpenAutoFocus={(event) => {
+            event.preventDefault()
+            if (searchInMenu) {
+              inputRef.current?.focus()
+            }
+          }}
           onCloseAutoFocus={(event) => event.preventDefault()}
           // The search anchor sits outside Radix content; preserve interactions inside this control instead of dismissing them as outside events.
           onFocusOutside={preventInsideControlDismiss}
           onInteractOutside={preventInsideControlDismiss}
         >
+          {searchInMenu ? (
+            <div className="flex h-9 shrink-0 items-center gap-2 border-b border-border px-4">
+              <Search className="size-3.5 shrink-0 text-muted-foreground" />
+              {searchInput}
+            </div>
+          ) : null}
           {/* Keep scrolling options and pinned Add under the same listbox. */}
           <div
             id={listId}

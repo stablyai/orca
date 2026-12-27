@@ -1,5 +1,5 @@
 import React from 'react'
-import { Check, ChevronDown, ChevronsUpDown, GitBranch, RotateCw, Star } from 'lucide-react'
+import { Check, ChevronsUpDown, GitBranch, RotateCw, Star } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import {
   Command,
@@ -61,17 +61,6 @@ function cancelFocusFrame(frame: { current: number | null }): void {
   }
 }
 
-function ChipLabel({ branch }: { branch: string }): React.JSX.Element {
-  return (
-    <>
-      <GitBranch className="size-3.5 shrink-0" aria-hidden="true" />
-      <FilePathCursorTooltip path={branch}>
-        <span className="min-w-0 truncate">{branch}</span>
-      </FilePathCursorTooltip>
-    </>
-  )
-}
-
 export function CreateFromPicker({
   repoId,
   repoMap,
@@ -79,8 +68,7 @@ export function CreateFromPicker({
   value,
   triggerClassName,
   compact = false,
-  chip = false,
-  onCloseAutoFocus,
+  row = false,
   readOnly = false,
   onValueChange,
   onSetDefault
@@ -91,9 +79,8 @@ export function CreateFromPicker({
   value: string
   triggerClassName?: string
   compact?: boolean
-  /** One of the start page's choices, reading as the bare branch name. */
-  chip?: boolean
-  onCloseAutoFocus?: (event: Event) => void
+  /** The value of one of the start page's option rows, drawn as the pickers in the other rows. */
+  row?: boolean
   readOnly?: boolean
   onValueChange: (baseBranch: string) => void
   onSetDefault?: (baseBranch: string) => void | Promise<void>
@@ -193,29 +180,24 @@ export function CreateFromPicker({
       {!readOnly ? <ChevronsUpDown className="size-3 shrink-0 opacity-60" /> : null}
     </>
   )
-  const trigger = chip ? (
-    readOnly ? (
-      <span
-        aria-label={`${t('auto.components.automations.CreateFromPicker.dd3841b442', 'Branch from')}: ${compactLabel}`}
-        className="inline-flex h-6 max-w-44 items-center gap-1 px-1.5 text-xs text-muted-foreground opacity-70"
-      >
-        <ChipLabel branch={compactLabel} />
-      </span>
-    ) : (
-      <Button
-        type="button"
-        variant="choice-chip"
-        size="xs"
-        role="combobox"
-        aria-expanded={open}
-        aria-controls={listId}
-        aria-label={`${t('auto.components.automations.CreateFromPicker.dd3841b442', 'Branch from')}: ${compactLabel}`}
-        className="max-w-44"
-      >
-        <ChipLabel branch={compactLabel} />
-        <ChevronDown className="size-3 opacity-60" />
-      </Button>
-    )
+  const trigger = row ? (
+    <button
+      type="button"
+      role="combobox"
+      disabled={readOnly}
+      aria-expanded={open}
+      aria-controls={listId}
+      aria-label={`${t('auto.components.automations.CreateFromPicker.dd3841b442', 'Branch from')}: ${compactLabel}`}
+      className={cn(
+        '-ml-2 flex h-7 w-[calc(100%+0.5rem)] min-w-0 cursor-pointer items-center justify-between gap-1.5 rounded-md border border-transparent bg-transparent px-2 text-left text-[12.5px] font-normal outline-none transition-colors hover:bg-foreground/[0.04] focus-visible:border-ring focus-visible:ring-2 focus-visible:ring-ring/35 disabled:pointer-events-none disabled:opacity-50',
+        value ? 'text-foreground' : 'text-muted-foreground'
+      )}
+    >
+      <FilePathCursorTooltip path={compactLabel}>
+        <span className="min-w-0 truncate">{compactLabel}</span>
+      </FilePathCursorTooltip>
+      <ChevronsUpDown className="size-3.5 shrink-0 opacity-50" />
+    </button>
   ) : compact ? (
     readOnly ? (
       <span
@@ -272,7 +254,6 @@ export function CreateFromPicker({
           <PopoverContent
             align="start"
             className="w-[var(--radix-popover-trigger-width)] min-w-[18rem] p-0"
-            onCloseAutoFocus={onCloseAutoFocus}
             onOpenAutoFocus={(event) => {
               event.preventDefault()
               focusSearchInput()

@@ -7,17 +7,32 @@ import type { SmartWorkspaceNameFieldController } from './use-smart-workspace-na
 
 export function SmartWorkspaceSourceResults({
   controller,
-  t
+  t,
+  emptyState,
+  fillsPanel,
+  outdated = false,
+  searching = false,
+  loadingLabel
 }: {
   controller: SmartWorkspaceNameFieldController
   t: Translate
+  emptyState?: React.ReactNode
+  fillsPanel?: boolean
+  /** The rows answer an earlier search, so none of them can be picked. */
+  outdated?: boolean
+  /** The new search is taking a while, so its progress takes the old rows' place. */
+  searching?: boolean
+  loadingLabel?: string
 }): React.JSX.Element {
   const { disabled, localInputRef, mode } = controller
+  // A search that hasn't started yet has found nothing out, so it isn't empty.
+  const searchPending =
+    Boolean(controller.findsSources) && controller.value.trim() !== controller.debouncedQuery.trim()
   return (
     <>
       {mode === 'jira' ? (
         <div
-          className="flex min-w-0 shrink-0 items-center border-b border-border/40 px-2 py-1.5"
+          className="flex min-w-0 shrink-0 items-center border-b border-border/40 p-1.5"
           onMouseDown={(event) => event.preventDefault()}
         >
           <JiraProjectPicker
@@ -33,7 +48,7 @@ export function SmartWorkspaceSourceResults({
         </div>
       ) : mode === 'linear' ? (
         <div
-          className="flex min-w-0 shrink-0 items-center border-b border-border/40 px-2 py-1.5"
+          className="flex min-w-0 shrink-0 items-center border-b border-border/40 p-1.5"
           onMouseDown={(event) => event.preventDefault()}
         >
           <LinearWorkspacePicker
@@ -50,8 +65,28 @@ export function SmartWorkspaceSourceResults({
         listRef={controller.resultsListRef}
         retryButtonRef={controller.resultsRetryRef}
         returnFocusRef={localInputRef}
-        model={controller}
-        onSelect={controller.handleSelect}
+        model={
+          searching
+            ? { ...controller, loading: true, searchResultRows: [] }
+            : searchPending
+              ? { ...controller, loading: true }
+              : controller
+        }
+        loadingRows={
+          loadingLabel
+            ? {
+                label: loadingLabel,
+                replaces: searching ? controller.searchResultRows.length : undefined
+              }
+            : undefined
+        }
+        onSelect={(row) => {
+          if (!outdated) {
+            controller.handleSelect(row)
+          }
+        }}
+        emptyState={emptyState}
+        fillsPanel={fillsPanel}
       />
     </>
   )

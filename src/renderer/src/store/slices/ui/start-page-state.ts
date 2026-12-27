@@ -1,7 +1,5 @@
 import { createNonSecureContextUuid } from '#shared/identifiers/non-secure-context-uuid'
 import { START_PAGE_DRAFT_SCOPE_PREFIX } from '#shared/native-chat/input/drafts/draft-namespace'
-import { isSecondaryAppWindow } from '@/lib/workspace/ownership/window-ownership-client'
-import { showsThreadListOnly } from '#shared/settings/unified-sidebar-view'
 import { isPlainRecord } from '#shared/validation/plain-record'
 import type { AppState } from '../../types'
 
@@ -22,7 +20,7 @@ export type StartPageDraft = {
 /** Ties a create to the draft it uses up: the page's chat draft and the task it was sent with. */
 export type StartPageDraftLink = { scope: string; text: string }
 
-/** One "What should we work on?" tab of the Unified sidebar, which stands in for the create dialog. */
+/** One "What should we work on?" page of the Unified sidebar, which stands in for the create dialog. */
 export type StartPageState = {
   id: number
   /** Names the page across restarts, and its text among the chat drafts. */
@@ -34,10 +32,8 @@ export type StartPageState = {
   /** At most one page is shown; the others wait for New to bring them back. */
   shown: boolean
   returnTo: AppState['activeView']
-  /** The tab group it opened in: it lies over that one, whichever group is focused later. */
+  /** The tab group it opened from: a new tab there comes to the front over the page. */
   groupId: string | null
-  /** Opened from the thread list: it takes the whole main area, not a tab in one group. */
-  fullPage: boolean
   draft: StartPageDraft
   /** Counts openings, so pressing New on an open page can focus it again. */
   opened: number
@@ -60,7 +56,7 @@ export function startPageDraftScope(page: Pick<StartPageState, 'key'>): string {
 
 type StartPageOpening = Pick<
   AppState,
-  'activeView' | 'activeWorktreeId' | 'activeGroupIdByWorktree' | 'settings'
+  'activeView' | 'activeWorktreeId' | 'activeGroupIdByWorktree'
 >
 
 export function shownStartPage(pages: StartPages): StartPageState | undefined {
@@ -83,10 +79,6 @@ export function selectOpenCreateFormData(
 
 function focusedGroupId(state: StartPageOpening): string | null {
   return (state.activeWorktreeId && state.activeGroupIdByWorktree[state.activeWorktreeId]) || null
-}
-
-function opensFullPage(state: StartPageOpening): boolean {
-  return !isSecondaryAppWindow() && showsThreadListOnly(state.settings)
 }
 
 export function findStartPage(pages: StartPages, scope: string): StartPageState | undefined {
@@ -199,7 +191,6 @@ export function openStartPage(
       shown: true,
       returnTo,
       groupId: focusedGroupId(state),
-      fullPage: opensFullPage(state),
       draft: NO_DRAFT,
       opened: 1
     }
@@ -220,7 +211,6 @@ export function showStartPage(pages: StartPages, id: number, state: StartPageOpe
       openedAt: Date.now(),
       returnTo: page.shown && activeView === 'terminal' ? page.returnTo : activeView,
       groupId: page.shown ? page.groupId : focusedGroupId(state),
-      fullPage: page.shown ? page.fullPage : opensFullPage(state),
       opened: page.opened + 1
     }
   })
@@ -238,7 +228,6 @@ export function restoreStartPages(pages: StartPages, saved: readonly SavedStartP
       shown: false,
       returnTo: 'terminal',
       groupId: null,
-      fullPage: false,
       draft,
       opened: 0,
       resting: true

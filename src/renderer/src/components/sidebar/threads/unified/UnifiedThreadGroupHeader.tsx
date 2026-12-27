@@ -86,9 +86,10 @@ export function UnifiedThreadGroupHeader({
             repo={repo}
             showsRepoColor={repo !== undefined}
             visual={
-              row.key === ARCHIVED_GROUP_KEY
+              row.visual ??
+              (row.key === ARCHIVED_GROUP_KEY
                 ? { icon: Check, tone: 'text-muted-foreground' }
-                : { icon: FolderTree, tone: 'text-foreground' }
+                : { icon: FolderTree, tone: 'text-foreground' })
             }
           />
           <div

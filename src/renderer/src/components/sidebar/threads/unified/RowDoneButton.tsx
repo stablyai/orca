@@ -1,5 +1,6 @@
 import type { MouseEvent, ReactNode, SyntheticEvent } from 'react'
 import { Check, Undo2 } from 'lucide-react'
+import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { useTranslate } from '@/i18n/use-translate'
 import { cn } from '@/lib/class-names'
 
@@ -44,35 +45,42 @@ export function RowDoneButton({
           {time}
         </span>
       ) : null}
-      <button
-        type="button"
-        // Its own tooltip shows in place of the row's hover card.
-        data-activity-thread-control=""
-        aria-label={label}
-        title={label}
-        onClick={(event: MouseEvent) => {
-          event.stopPropagation()
-          // A second click could hit the next row after this one moves.
-          if (event.detail <= 1) {
-            onArchive()
-          }
-        }}
-        onMouseDown={stop}
-        onPointerDown={stop}
-        onKeyDown={(event) => {
-          if (event.key === 'Enter' || event.key === ' ') {
-            event.stopPropagation()
-          }
-        }}
-        className={cn(
-          // Its row lets clicks through everywhere else.
-          'pointer-events-auto [grid-area:1/1] -me-[3px] inline-flex size-5 items-center justify-center rounded-sm text-muted-foreground/70 hover:text-foreground',
-          'can-hover:opacity-0 transition-opacity duration-150',
-          'group-hover/compact-agent-row:opacity-100 focus-visible:opacity-100'
-        )}
-      >
-        <Icon className="size-3.5" />
-      </button>
+      <Tooltip>
+        <TooltipTrigger asChild>
+          <button
+            type="button"
+            // Its own tooltip shows in place of the row's hover card.
+            data-activity-thread-control=""
+            aria-label={label}
+            onClick={(event: MouseEvent) => {
+              event.stopPropagation()
+              // A second click could hit the next row after this one moves.
+              if (event.detail <= 1) {
+                onArchive()
+              }
+            }}
+            onMouseDown={stop}
+            onPointerDown={stop}
+            onKeyDown={(event) => {
+              if (event.key === 'Enter' || event.key === ' ') {
+                event.stopPropagation()
+              }
+            }}
+            className={cn(
+              // Its row lets clicks through everywhere else.
+              'pointer-events-auto [grid-area:1/1] -me-[3px] inline-flex size-5 items-center justify-center rounded-sm text-muted-foreground/70 hover:text-foreground',
+              'can-hover:opacity-0 transition-opacity duration-150',
+              'group-hover/compact-agent-row:opacity-100 focus-visible:opacity-100'
+            )}
+          >
+            <Icon className="size-3.5" />
+          </button>
+        </TooltipTrigger>
+        {/* Beside the list, so it never covers the row above. */}
+        <TooltipContent variant="surface" side="right" sideOffset={8} showArrow={false}>
+          {label}
+        </TooltipContent>
+      </Tooltip>
     </span>
   )
 }

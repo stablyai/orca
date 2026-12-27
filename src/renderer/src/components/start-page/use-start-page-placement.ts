@@ -208,7 +208,6 @@ export function useStartPagePlacement(args: StartPagePlacementArgs) {
     offered: offered && workspaces.length > 0,
     workspaces,
     workspace,
-    lastUsed,
     places,
     sourceWorktreeId: (workspace ?? workspaces.find((row) => row.isMainWorktree))?.id,
     choose: (next: Worktree | null) => setPlaces({ ...places, [projectKey]: next?.id ?? null }),

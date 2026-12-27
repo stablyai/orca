@@ -6,7 +6,11 @@ import { cn } from '@/lib/class-names'
 type SliderProps = React.ComponentProps<typeof SliderPrimitive.Root> & {
   thumbLabels?: readonly string[]
   thumbValueLabels?: readonly string[]
+  /** Dots the track at this many evenly spaced stops. */
+  stops?: number
 }
+
+const THUMB_PX = 16
 
 function Slider({
   className,
@@ -14,8 +18,11 @@ function Slider({
   defaultValue,
   thumbLabels,
   thumbValueLabels,
+  stops = 0,
   ...props
 }: SliderProps): React.ReactElement {
+  const filled = value?.[0] ?? defaultValue?.[0] ?? 0
+  const { min = 0, max = 100 } = props
   const thumbCount = Math.max((value ?? defaultValue)?.length ?? 1, 1)
 
   return (
@@ -36,6 +43,20 @@ function Slider({
       >
         <SliderPrimitive.Range data-slot="slider-range" className="absolute h-full bg-primary" />
       </SliderPrimitive.Track>
+      {Array.from({ length: stops }, (_, index) => {
+        const fraction = stops > 1 ? index / (stops - 1) : 0
+        return (
+          <span
+            key={index}
+            aria-hidden
+            data-slot="slider-stop"
+            data-on={min + fraction * (max - min) <= filled || undefined}
+            className="pointer-events-none absolute top-1/2 size-1 -translate-1/2 rounded-full bg-primary/45 data-[on]:bg-primary-foreground/70"
+            // Under the thumb's centre, which stays inside the track at both ends.
+            style={{ left: `calc(${THUMB_PX / 2}px + ${fraction} * (100% - ${THUMB_PX}px))` }}
+          />
+        )
+      })}
       {Array.from({ length: thumbCount }, (_, index) => (
         <SliderPrimitive.Thumb
           key={index}

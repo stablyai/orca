@@ -7,7 +7,6 @@ import {
   shouldRedirectNativeChatTyping
 } from '@/lib/text-input/focus/native-chat-typing-redirect'
 import { EDITOR_PARK_SCOPE_ATTR } from '@/components/diff-comments/active-diff-comment-drafts'
-import { dismissVisibleSparsePresetEditor } from '@/components/sparse/sparse-preset-draft'
 import { returnFocusFromBody } from '@/components/languages/focus-return'
 import { requestBrowserFocus } from '@/lib/browser/navigation/browser-focus'
 import { focusTerminalTabSurface } from '@/lib/pane-manager/pane-focus/focus-terminal-tab-surface'
@@ -17,20 +16,9 @@ import { useAppStore } from '@/store'
 import { appStoreActions } from '@/store/actions'
 import { getStartPageOpener } from '@/store/slices/ui/start-page-opener'
 
-/** Closing the tab: what is typed stays as a draft, and the user is back where they came from. */
-export function closeStartPageTab(): void {
+/** Closing the page: what is typed stays as a draft, and the user is back where they came from. */
+export function closeStartPage(): void {
   appStoreActions.leaveStartPage({ returns: true })
-}
-
-/** Escape first closes a preset being edited under Options, then the tab. */
-export function escapeStartPage(): void {
-  if (
-    !dismissVisibleSparsePresetEditor(
-      document.querySelector<HTMLElement>('[data-start-page]:not([hidden])')
-    )
-  ) {
-    closeStartPageTab()
-  }
 }
 
 // While the arrow keys are at work in the list, they stay there.
@@ -108,6 +96,10 @@ export function returnFocusToFrontPane(): void {
 
 /** Typing or pasting outside a field goes to the box, as it does in a chat. */
 export function routeStartPageKey(event: KeyboardEvent<HTMLElement>): void {
+  // React also sends keys here from the page's popovers, which keep their own.
+  if (!event.currentTarget.contains(event.target as Node)) {
+    return
+  }
   const isPaste = shouldFocusNativeChatInputForPaste(event, getShortcutPlatform())
   if (!isPaste && !shouldRedirectNativeChatTyping(event, getShortcutPlatform() === 'darwin')) {
     return

@@ -1,7 +1,6 @@
-import { useId, useMemo, type ReactNode } from 'react'
+import { useId } from 'react'
 import { flushSync } from 'react-dom'
-import { ArrowUp, FolderCog, LoaderCircle, X } from 'lucide-react'
-import { Button } from '@/components/ui/button'
+import { ArrowUp, LoaderCircle } from 'lucide-react'
 import { Input } from '@/components/ui/input'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { useTranslate, type Translate } from '@/i18n/use-translate'
@@ -26,11 +25,12 @@ import type {
   NewWorkspaceComposerCardProps
 } from '../new-workspace/composer/new-workspace-composer-card-props'
 import type { StartPageComposerProps } from '@/lib/workspace/creation/start-page-composer-props'
-import { focusOpenStartPage, nameInputOf } from '@/lib/workspace/creation/start-page-field-focus'
+import { linkedReviewNote } from '@/lib/workspace/creation/linked-review-note'
+import { focusOpenStartPage } from '@/lib/workspace/creation/start-page-field-focus'
 import { ContactPicture, useStartPageContactChoices } from './start-page-contact-choices'
 import { StartPageNotices } from './StartPageNotices'
-import { StartPageSourceButton } from './StartPageSourceButton'
-import { cancelledSourceText, isSourceTrigger } from './start-page-source-keys'
+import { StartPageAddButton } from './StartPageAddButton'
+import { useStartPageSourceMenu } from './use-start-page-source-menu'
 import './start-page.css'
 
 function createActionLabel(
@@ -50,6 +50,32 @@ function createActionLabel(
     : t('startPage.openAgent', 'Open {{agent}}', { agent: getAgentLabel(agent) })
 }
 
+/** Whether the user chose any of the options; what the project or the linked item filled in is not theirs. */
+function changesWorkspaceOptions(props: NewWorkspaceComposerCardProps): boolean {
+  const { linkedWorkItem, smartNameSelection } = props
+  const note = props.note.trim()
+  const filledInNote =
+    linkedWorkItem?.type === 'pr' || linkedWorkItem?.type === 'mr'
+      ? linkedReviewNote(linkedWorkItem.type, linkedWorkItem.number, linkedWorkItem.title).trim()
+      : ''
+  // The other sources name the branch themselves, and the options leave it out.
+  const asksForBranch =
+    !props.canReuseSelectedBranch &&
+    (!smartNameSelection ||
+      smartNameSelection.kind === 'branch' ||
+      smartNameSelection.kind === 'jira')
+  return Boolean(
+    (note && note !== filledInNote) ||
+    props.parentWorktreeId ||
+    props.sparseSelectedPresetId ||
+    (props.setupConfig &&
+      props.setupDecision &&
+      !props.shouldWaitForSetupCheck &&
+      props.setupDecision !== props.defaultSetupDecision) ||
+    (asksForBranch && props.branchNameOverride?.trim())
+  )
+}
+
 function workspaceOptions(props: NewWorkspaceComposerCardProps, startsThread: boolean) {
   const { smartNameSelection } = props
   const choosesBase = shouldShowComposerBaseRefPicker({
@@ -60,29 +86,24 @@ function workspaceOptions(props: NewWorkspaceComposerCardProps, startsThread: bo
     smartNameSelectionKind: smartNameSelection?.kind ?? null
   })
   // A new branch from a picked one starts there; choosing another start drops the pick.
-  const basePicker = (chip: boolean): ReactNode =>
+  const basePicker =
     props.onBaseBranchChange &&
-    (choosesBase || (!chip && props.canReuseSelectedBranch && !props.reuseSelectedBranch)) ? (
+    (choosesBase || (props.canReuseSelectedBranch && !props.reuseSelectedBranch)) ? (
       <ComposerBaseRefPicker
         repoId={props.repoId}
         baseBranch={props.baseBranch}
         onBaseBranchChange={props.onBaseBranchChange}
         resetHint={null}
         readOnly={props.selectedRepoRequiresConnection}
-        chip={chip}
+        row
       />
     ) : null
-  const panelOpen = !startsThread && props.advancedOpen
-  const panelBase = panelOpen ? basePicker(false) : null
-  // Nothing chosen in the closed panel is sent unseen.
-  const hasHiddenOptions = Boolean(
-    props.note.trim() ||
-    props.parentWorktreeId ||
-    props.sparseSelectedPresetId ||
-    props.setupDecision ||
-    (!props.canReuseSelectedBranch && props.branchNameOverride?.trim())
-  )
-  return { panelOpen, panelBase, basePicker, hasHiddenOptions }
+  return {
+    open: !startsThread && props.advancedOpen,
+    base: choosesBase && props.onBaseBranchChange ? props.baseBranch : undefined,
+    changed: changesWorkspaceOptions(props),
+    basePicker
+  }
 }
 
 /** "What should we work on?": the create form as one prompt box with its choices under it. */
@@ -94,7 +115,7 @@ export function StartPageComposer({
   memberBranchesSection,
   advancedSection,
   startsThread,
-  fullPage,
+  threadListOnly,
   starting,
   showsName,
   source,
@@ -118,7 +139,7 @@ export function StartPageComposer({
   const busy = creating || starting
   // One that is not listed yet still gets a box, so what was written to it shows.
   const taskAgent = contact ? (contact.agent ?? quickAgent ?? 'claude') : quickAgent
-  const namesCreate = !startsThread && !fullPage
+  const namesCreate = !startsThread && !threadListOnly
   const action =
     contact && !task.hasTask
       ? t('startPage.openAgent', 'Open {{agent}}', { agent: contact.name })
@@ -176,18 +197,16 @@ export function StartPageComposer({
       />
     </div>
   )
-  const browse = useLatestHandler((typed: boolean): void => {
-    // Mounted before the next key, which belongs to the search already.
-    flushSync(() => source?.browse(typed))
-    nameInputOf(nameRow.current)?.focus()
+  const canFindSources =
+    source !== null && smartNameSelection === null && !props.selectedRepoRequiresConnection
+  const sources = useStartPageSourceMenu({
+    card: props,
+    source: canFindSources ? source : null,
+    onCleared: source?.onCleared,
+    taskBox: task.box,
+    box,
+    hasTaskBox: taskAgent !== null
   })
-  const canBrowse = source !== null && !source.linked && !props.selectedRepoRequiresConnection
-  const isGit = props.selectedRepoIsGit
-  const sourceButton = useMemo(
-    () =>
-      canBrowse ? <StartPageSourceButton isGit={isGit} onClick={() => browse(false)} /> : null,
-    [browse, canBrowse, isGit]
-  )
   const describedBy = disabledReason ? disabledReasonId : undefined
   const primary = (
     <Tooltip>
@@ -213,13 +232,16 @@ export function StartPageComposer({
       </TooltipContent>
     </Tooltip>
   )
-  const { panelOpen, panelBase, basePicker, hasHiddenOptions } = workspaceOptions(
-    props,
-    startsThread
-  )
+  const { basePicker, ...options } = workspaceOptions(props, startsThread)
   return (
     <div className="flex min-w-0 flex-col gap-2">
-      <h1 className="pb-3 text-center text-xl font-semibold tracking-tight text-foreground">
+      <h1
+        className={cn(
+          'pb-7 text-center text-2xl leading-tight font-semibold tracking-tight text-balance text-foreground transition-opacity duration-150 md:text-[1.75rem]',
+          // A one-line menu would cut the headline in half.
+          source?.menu && 'opacity-0'
+        )}
+      >
         {contact
           ? t('startPage.chatWith', 'Chat with {{name}}', { name: contact.name })
           : t('startPage.title', 'What should we work on?')}
@@ -227,34 +249,14 @@ export function StartPageComposer({
       <div
         ref={box}
         data-start-page-box=""
-        onFocusCapture={({ target }) => {
-          // Back in the task without a pick: an empty search has nothing to stay for.
-          if (props.name === '' && target.closest('[data-native-chat-prompt-editor]')) {
-            source?.cancel?.()
-          }
-        }}
-        onKeyDownCapture={(event) => {
-          if (canBrowse && isSourceTrigger(event)) {
-            event.preventDefault()
-            event.stopPropagation()
-            browse(true)
-          }
-        }}
+        onKeyDownCapture={sources.onKeyDownCapture}
         className="@container rounded-xl border border-chat-composer-border bg-chat-composer-surface shadow-xs"
       >
         {showsName ? (
           <div
             ref={nameRow}
             data-start-page-name=""
-            onKeyDownCapture={(event) => {
-              const text = source?.cancel ? cancelledSourceText(event) : null
-              if (text !== null) {
-                event.preventDefault()
-                event.stopPropagation()
-                source?.cancel?.(text)
-              }
-            }}
-            className="group/name flex has-data-source-panel-open:hidden min-h-9.25 flex-wrap items-start gap-x-2 border-b border-chat-composer-border pr-1.5 pl-1 *:min-h-9 @lg:flex-nowrap"
+            className="group/name flex min-h-9.25 flex-wrap items-start gap-x-2 border-b border-chat-composer-border pr-1.5 pl-1 *:min-h-9 @lg:flex-nowrap"
           >
             <div
               className={cn(
@@ -286,7 +288,11 @@ export function StartPageComposer({
             holdsFiles: task.holdsFiles,
             handle: task.box,
             agentPicker,
-            source: sourceButton,
+            attach: sources.attach,
+            findsSources: canFindSources,
+            linkedSource: source?.inTask ?? null,
+            onUnlinkSource: sources.unlink,
+            onCaret: sources.onCaret,
             primary,
             onSend: send
           })
@@ -322,30 +328,46 @@ export function StartPageComposer({
               </label>
             ) : null}
             <div className="flex items-center justify-end gap-2">
-              {sourceButton ? <span className="mr-auto">{sourceButton}</span> : null}
+              {canFindSources ? (
+                <span className="mr-auto">
+                  <StartPageAddButton
+                    label={t('startPage.fromSource', 'From an issue, PR or branch')}
+                    open={source?.menu?.kind === 'add'}
+                    onClick={() => sources.toggleAdd(null)}
+                  />
+                </span>
+              ) : null}
               {agentPicker}
               {primary}
             </div>
           </div>
         )}
       </div>
+      {sources.menu}
       <div className="@container">
         <div data-start-page-chips="" className="flex min-w-0 flex-wrap items-center gap-1 pl-2">
           {contact ? null : projectSection}
-          {contact ? null : placement}
-          {!startsThread && !panelOpen && props.baseBranch ? basePicker(true) : null}
-          {!startsThread && !panelOpen && hasHiddenOptions ? (
-            <Button
-              type="button"
-              variant="choice-chip"
-              size="xs"
-              aria-expanded={false}
-              onClick={props.onToggleAdvanced}
-            >
-              <FolderCog className="size-3.5" />
-              {t('startPage.options', 'Options')}
-            </Button>
-          ) : null}
+          {contact
+            ? null
+            : placement?.({
+                ...options,
+                onToggle: props.onToggleAdvanced,
+                changed: options.changed || disabledReason !== undefined,
+                onSubmit: createDisabled || busy ? null : submit,
+                content: (
+                  <>
+                    {basePicker ? (
+                      <div className={PROPERTY_ROW_CLASS}>
+                        <span className={PROPERTY_KEY_CLASS}>
+                          {t('startPage.startFrom', 'Start from')}
+                        </span>
+                        {basePicker}
+                      </div>
+                    ) : null}
+                    {advancedSection}
+                  </>
+                )
+              })}
         </div>
       </div>
       <StartPageNotices
@@ -358,42 +380,6 @@ export function StartPageComposer({
         disabledReasonId={disabledReasonId}
       />
       {startsThread ? null : memberBranchesSection}
-      {startsThread ? null : (
-        <div
-          data-start-page-options=""
-          className={cn(panelOpen && 'rounded-xl border border-border px-3.5')}
-        >
-          {panelOpen ? (
-            <div className="@container">
-              <div className="flex h-9 items-center justify-between border-b border-border text-xs font-medium">
-                {t('startPage.options', 'Options')}
-                <Button
-                  type="button"
-                  variant="ghost"
-                  size="icon-xs"
-                  className="-mr-1.5"
-                  aria-label={t('startPage.closeOptions', 'Close options')}
-                  onClick={() => {
-                    props.onToggleAdvanced()
-                    focusOpenStartPage()
-                  }}
-                >
-                  <X className="size-3.5" />
-                </Button>
-              </div>
-              {panelBase ? (
-                <div className={PROPERTY_ROW_CLASS}>
-                  <span className={PROPERTY_KEY_CLASS}>
-                    {t('startPage.startFrom', 'Start from')}
-                  </span>
-                  {panelBase}
-                </div>
-              ) : null}
-            </div>
-          ) : null}
-          {advancedSection}
-        </div>
-      )}
     </div>
   )
 }

@@ -11,7 +11,7 @@ export function ThreadPlace({ icon, name }: { icon?: ReactNode; name: string }):
   )
 }
 
-/** A row's words, with its state and its agent at the right edge. */
+/** A row's words, with its state at the top right and its agent under it. */
 export function ThreadRowLines({
   detailed,
   title,
@@ -24,7 +24,7 @@ export function ThreadRowLines({
   detailed: boolean
   title: string
   titleClassName?: string
-  /** Detailed rows only: a place on its own line over the title, which then holds the state too. */
+  /** Detailed rows only: a place on its own line over the title; the state moves up beside it. */
   above?: ReactNode
   /** Detailed rows only: a place on the line under the title. */
   below?: ReactNode
@@ -56,23 +56,21 @@ export function ThreadRowLines({
           {corner}
         </div>
       ) : null}
-      <div
-        aria-hidden
-        className={cn(
-          'line-clamp-2 text-[13px] leading-5 font-medium break-words text-foreground',
-          titleClassName
-        )}
-      >
-        {title}
+      <div className="@container/thread-title flex items-start gap-1.5">
+        <div
+          aria-hidden
+          className={cn(
+            'line-clamp-2 min-w-0 flex-1 text-[13px] leading-5 font-medium break-words text-foreground',
+            titleClassName
+          )}
+        >
+          {title}
+        </div>
+        {above ? null : <div className="flex max-w-1/2 shrink-0 text-xs">{corner}</div>}
       </div>
-      <div
-        className={cn(
-          'flex items-center justify-end gap-1.5 text-xs text-muted-foreground empty:hidden',
-          above ? 'mt-0.5 h-4.5' : 'mt-1 h-5'
-        )}
-      >
+      {/* A review mark still waiting for its review stays laid out, but takes no line of its own. */}
+      <div className="mt-0.5 flex h-4.5 items-center justify-end gap-1.5 text-xs text-muted-foreground not-has-[>*:not(:empty)]:mt-0 not-has-[>*:not(:empty)]:h-0">
         {below}
-        {above ? null : corner}
         {marks}
       </div>
     </>

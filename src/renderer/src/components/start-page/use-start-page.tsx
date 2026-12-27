@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react'
+import { useMemo, useState } from 'react'
 import type { UseComposerStateResult } from '@/hooks/useComposerState'
 import { useTranslate } from '@/i18n/use-translate'
 import type { AgentLaunchChoice } from '@/lib/agent-session/launch/routing/agent-menu-selection'
@@ -14,7 +14,11 @@ import {
   type ComposerModalData
 } from '../new-workspace/composer/composer-modal-data'
 import { LOCAL_EXECUTION_HOST_ID } from '#shared/execution-host/execution-host'
-import type { StartPageComposerProps } from '@/lib/workspace/creation/start-page-composer-props'
+import type {
+  StartPageComposerProps,
+  StartPageSourceMenuState
+} from '@/lib/workspace/creation/start-page-composer-props'
+import { linkedPromptSource, sourceTokenIndex } from '@/lib/workspace/creation/linked-prompt-source'
 import { reopenStartPage } from './start-page-drafts'
 import { startPageResume } from './start-page-resume'
 import { startPageTaskTitle } from './start-page-title'
@@ -32,7 +36,7 @@ const NO_WORKSPACES: readonly Worktree[] = []
 
 export type StartPageTaskSource = {
   draftScopeKey: string
-  fullPage: boolean
+  threadListOnly: boolean
   render: StartPageComposerProps['task']['render']
 }
 
@@ -70,19 +74,13 @@ function useStartPageInputs({
   } = useStartPageTask(taskBox?.draftScopeKey ?? null, modalData.initialPrompt)
   const [command, setCommand] = useState(modalData.resumed?.command ?? '')
   const [promptImages, setPromptImages] = useState(NO_IMAGES)
-  const [sourceRequest, setSourceRequest] = useState(0)
+  const [sourceMenu, setSourceMenu] = useState<StartPageSourceMenuState | null>(null)
   const hasName = cardProps.name.trim() !== '' || cardProps.smartNameSelection !== null
   // Clearing the name keeps its row, which still has the cursor.
   const [nameOpen, setNameOpen] = useState(hasName)
   if (hasName && !nameOpen) {
     setNameOpen(true)
   }
-  // What the open search for an issue, PR or branch goes back to if nothing is picked.
-  const [browsing, setBrowsing] = useState<{
-    typed: boolean
-    name: string
-    workspace: Worktree | null
-  } | null>(null)
   const terminalCommand = agent === null ? command.trim() : ''
   const placement = useStartPagePlacement({
     enabled: taskBox !== undefined,
@@ -107,57 +105,11 @@ function useStartPageInputs({
     isCancelled
   })
   const startsThread = placement.startsThread || contacts.picked !== null
-  if (startsThread) {
-    if (browsing) {
-      setBrowsing(null)
-    }
-  } else if (smartNameSelection && browsing?.typed !== false) {
-    // Clearing what was picked is back in the search, with no # left to give back.
-    setBrowsing({
-      typed: false,
-      name: browsing?.name ?? '',
-      workspace: browsing?.workspace ?? null
-    })
-  }
-  const completesText = useRef(false)
-  const browseSources = (query: string, typed: boolean): void => {
-    completesText.current = typed && task.text.trim() !== ''
-    setBrowsing({ typed, name: cardProps.name, workspace: placement.workspace })
-    placement.choose(null)
-    setSourceRequest((count) => count + 1)
-    cardProps.onNameValueChange(query)
-  }
-  const cancelBrowsing = (literal = ''): void => {
-    if (!browsing) {
-      return
-    }
-    setBrowsing(null)
-    setSourceRequest(0)
-    setNameOpen(false)
-    cardProps.onNameValueChange(browsing.name)
-    placement.choose(browsing.workspace)
-    if (browsing.typed && literal) {
-      box.current?.insertTypedText(literal)
-    }
-    requestAnimationFrame(() => {
-      // A click that closed the search may have gone to another field.
-      if (document.activeElement === document.body) {
-        box.current?.focus()
-      }
-    })
-  }
-  // A # in the middle of a sentence leaves the number it stood for.
-  const linkedNumber = /^(?:[#!]\d+|[A-Z][A-Z\d]*-\d+)(?=\s|$)/.exec(
-    smartNameSelection?.label ?? ''
-  )?.[0]
-  useEffect(() => {
-    if (completesText.current && smartNameSelection) {
-      completesText.current = false
-      if (linkedNumber) {
-        box.current?.insertTypedText(`${linkedNumber} `)
-      }
-    }
-  }, [box, linkedNumber, smartNameSelection])
+  const linked = useMemo(() => linkedPromptSource(smartNameSelection), [smartNameSelection])
+  const inTask =
+    linked && !startsThread && agent !== null && sourceTokenIndex(task.text, linked.token) !== -1
+      ? linked
+      : null
   const sourceWorktreeId = noProject.selected ? undefined : placement.sourceWorktreeId
   const chat = useStartPageChat({
     scope: taskBox?.draftScopeKey,
@@ -176,18 +128,15 @@ function useStartPageInputs({
     setCommand,
     promptImages,
     setPromptImages,
-    sourceRequest,
-    setSourceRequest,
+    sourceMenu,
+    setSourceMenu,
+    inTask,
     nameOpen,
     setNameOpen,
-    browsing,
     terminalCommand,
     placement,
-    smartNameSelection,
     contacts,
     startsThread,
-    browseSources,
-    cancelBrowsing,
     sourceWorktreeId,
     chat,
     projectless,
@@ -250,7 +199,7 @@ function usePageDraft(
     title:
       title ??
       (reopened || hasTask
-        ? taskBox?.fullPage
+        ? taskBox?.threadListOnly
           ? t('threads.newChat', 'New chat')
           : startsThread
             ? t('threads.new', 'New thread')
@@ -294,18 +243,15 @@ export function useStartPage(args: StartPageArgs) {
     setCommand,
     promptImages,
     setPromptImages,
-    sourceRequest,
-    setSourceRequest,
+    sourceMenu,
+    setSourceMenu,
+    inTask,
     nameOpen,
     setNameOpen,
-    browsing,
     terminalCommand,
     placement,
-    smartNameSelection,
     contacts,
     startsThread,
-    browseSources,
-    cancelBrowsing,
     sourceWorktreeId,
     chat,
     projectless,
@@ -314,7 +260,7 @@ export function useStartPage(args: StartPageArgs) {
   const composerProps: StartPageComposerProps | undefined = taskBox
     ? {
         startsThread,
-        fullPage: taskBox.fullPage,
+        threadListOnly: taskBox.threadListOnly,
         starting: placement.starting || contacts.starting,
         modelPill: chat.modelPill,
         prompt: {
@@ -333,17 +279,18 @@ export function useStartPage(args: StartPageArgs) {
         },
         // A project group's create has no way to pass a terminal its command.
         command: startsThread || !projectGroupId ? { value: command, onChange: setCommand } : null,
-        showsName: !startsThread && (nameOpen || sourceRequest > 0),
+        showsName: !startsThread && nameOpen && !inTask,
         showsHost: showsHost(cardProps),
         source:
           !projectless && !contacts.picked && cardProps.selectedProjectId
             ? {
-                linked: smartNameSelection !== null,
-                browse: (typed) => browseSources('', typed),
-                cancel: browsing && !smartNameSelection ? cancelBrowsing : null
+                inTask,
+                menu: sourceMenu,
+                onMenuChange: setSourceMenu,
+                onPick: () => placement.choose(null),
+                onCleared: () => setNameOpen(false)
               }
             : null,
-        sourceRequest,
         noProject: noProject.offered
           ? { selected: projectless, onSelect: () => noProject.choose(true) }
           : null,
@@ -359,32 +306,32 @@ export function useStartPage(args: StartPageArgs) {
           unavailable: contacts.startDisabled && !contacts.starting
         },
         placement:
-          !projectless && cardProps.selectedProjectId ? (
-            <StartPagePlacementChip
-              // A project group or a disposable machine has only a new one to offer.
-              value={placement.offered ? placement.workspace : null}
-              workspaces={placement.offered ? placement.workspaces : NO_WORKSPACES}
-              isGit={cardProps.selectedRepoIsGit}
-              lastUsed={placement.offered ? placement.lastUsed : null}
-              onChange={(workspace) => {
-                setSourceRequest(0)
-                setNameOpen(false)
-                placement.choose(workspace)
-              }}
-              onName={(name) => {
-                placement.choose(null)
-                setSourceRequest(0)
-                cardProps.onNameValueChange(name)
-              }}
-              onBrowseSources={(query) => browseSources(query, false)}
-              onOpenOptions={() => {
-                placement.choose(null)
-                if (!cardProps.advancedOpen) {
-                  cardProps.onToggleAdvanced()
-                }
-              }}
-            />
-          ) : null
+          !projectless && cardProps.selectedProjectId
+            ? (options) => (
+                <StartPagePlacementChip
+                  options={options}
+                  // A project group or a disposable machine has only a new one to offer.
+                  value={placement.offered ? placement.workspace : null}
+                  workspaces={placement.offered ? placement.workspaces : NO_WORKSPACES}
+                  isGit={cardProps.selectedRepoIsGit}
+                  onChange={(workspace) => {
+                    setNameOpen(false)
+                    placement.choose(workspace)
+                  }}
+                  onName={(name) => {
+                    placement.choose(null)
+                    cardProps.onNameValueChange(name)
+                  }}
+                  onBrowseSources={(query) => setSourceMenu({ kind: 'search', query })}
+                  onOpenOptions={() => {
+                    placement.choose(null)
+                    if (!cardProps.advancedOpen) {
+                      cardProps.onToggleAdvanced()
+                    }
+                  }}
+                />
+              )
+            : null
       }
     : undefined
 

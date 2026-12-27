@@ -125,16 +125,20 @@ function Picker({
     draft?: AgentPickerDraft
     bot?: string
   }>({ agent, draft: surface && { agent, surface, choices: {} } })
-  const bots = ['Triage', 'Release notes'].map((name): AgentPickerChoice => ({
-    id: `bot:${name}`,
-    label: name,
-    icon: <Bot className="size-4" />,
-    searchDetail: 'Bot',
-    checked: pick.bot === name,
-    onSelect: () => setPick({ agent: pick.agent, bot: name })
-  }))
+  const bots = ['Triage', 'Release notes', 'Support', 'Changelog', 'Standup'].map(
+    (name, index): AgentPickerChoice => ({
+      id: `bot:${name}`,
+      label: name,
+      icon: <Bot className="size-4" />,
+      searchDetail: 'Bot',
+      leading: index < 2,
+      searchOnly: index >= 2 && pick.bot !== name,
+      checked: pick.bot === name,
+      onSelect: () => setPick({ agent: pick.agent, bot: name })
+    })
+  )
   return (
-    <div className="flex min-h-[520px] items-start bg-background p-4">
+    <div className="flex min-h-[560px] items-start bg-background p-4 pl-80">
       <AgentLaunchPicker
         model={{
           state: 'settled',
@@ -182,40 +186,55 @@ async function open(query?: string): Promise<void> {
   }
 }
 
-export const home = defineFixture({ width: 420, render: () => <Picker />, interact: () => open() })
+export const home = defineFixture({ width: 960, render: () => <Picker />, interact: () => open() })
 export const searchEffort = defineFixture({
-  width: 420,
+  width: 960,
   render: () => <Picker />,
   interact: () => open('sonet max')
 })
 export const noMatch = defineFixture({
-  width: 420,
+  width: 960,
   render: () => <Picker />,
   interact: () => open('zzzz')
 })
 export const inTerminal = defineFixture({
-  width: 420,
+  width: 960,
   render: () => <Picker surface="terminal" />,
   interact: () => open()
 })
 export const terminalOnly = defineFixture({
-  width: 420,
+  width: 960,
   render: () => <Picker agent="antigravity" />,
   interact: () => open()
 })
 const OVER_SSH = { surfaces: ['terminal' as const], noChat: 'ssh' as const }
 export const chatRefused = defineFixture({
-  width: 420,
+  width: 960,
   render: () => <Picker claude={OVER_SSH} />,
   interact: () => open()
 })
 export const chatOnly = defineFixture({
-  width: 420,
+  width: 960,
   render: () => <Picker agent="codex" />,
   interact: () => open()
 })
 export const noEffort = defineFixture({
-  width: 332,
+  width: 960,
   render: () => <Picker agent="opencode" />,
   interact: () => open()
+})
+async function hover(label: string): Promise<void> {
+  const row = [...document.querySelectorAll('[cmdk-item]')].find((item) =>
+    item.textContent?.startsWith(label)
+  )
+  row?.dispatchEvent(new PointerEvent('pointermove', { bubbles: true }))
+  await settle()
+}
+export const hovered = defineFixture({
+  width: 960,
+  render: () => <Picker />,
+  interact: async () => {
+    await open()
+    await hover('GPT-6.1-Terra')
+  }
 })

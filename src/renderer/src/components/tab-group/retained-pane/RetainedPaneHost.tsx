@@ -1,7 +1,6 @@
 import { useCallback, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { SYNC_FIT_PANES_EVENT } from '@/constants/terminal'
 import { tabGroupBodyAnchorName } from './tab-group-body-anchor'
-import { useCoveredByStartPage } from '@/lib/workspace/creation/use-start-page-group'
 import { subscribeTabGroupBodyRect, type TabGroupBodyRect } from './tab-group-body-geometry'
 import { useTabGroupOverlayFrame } from './use-tab-group-overlay-frame'
 
@@ -28,8 +27,6 @@ type RetainedPaneHostProps = {
   fitTerminal?: boolean
   /** Outside its group's DOM, so it carries the group's unfocused state for its own styling. */
   unfocusedSplitGroup?: boolean
-  /** The start page itself, which covers its group's other hosts. */
-  isStartPage?: boolean
   onFocusOwningGroup?: (groupId: string) => void
   /** Called with the host each time it turns visible, including when it mounts visible. */
   onShown?: (host: HTMLElement) => void
@@ -45,15 +42,12 @@ export function RetainedPaneHost({
   measureWhileHidden = false,
   fitTerminal = false,
   unfocusedSplitGroup = false,
-  isStartPage = false,
   onFocusOwningGroup,
   onShown,
   children,
   ...identity
 }: RetainedPaneHostProps): React.JSX.Element {
   const anchorName = groupId !== undefined ? tabGroupBodyAnchorName(groupId) : undefined
-  // Still laid out when covered, so nothing resizes or stops.
-  const isUncovered = !useCoveredByStartPage(isStartPage ? undefined : groupId) && isVisible
   const overlayRef = useRef<HTMLDivElement | null>(null)
   const [measuredFallbackRect, setMeasuredFallbackRect] = useState<TabGroupBodyRect | null>(null)
   // Why: a hidden host renders display:none, so it has no use for group geometry until shown.
@@ -118,8 +112,8 @@ export function RetainedPaneHost({
             width: `anchor-size(${anchorName} width, 0px)`,
             height: `anchor-size(${anchorName} height, 0px)`,
             display: isVisible || measureWhileHidden ? 'flex' : 'none',
-            opacity: isUncovered ? 1 : 0,
-            pointerEvents: isUncovered ? 'auto' : 'none'
+            opacity: isVisible ? 1 : 0,
+            pointerEvents: isVisible ? 'auto' : 'none'
           }
         : anchorName
           ? {
@@ -130,8 +124,8 @@ export function RetainedPaneHost({
               width: measuredFallbackRect?.width ?? '100%',
               height: measuredFallbackRect?.height ?? 'calc(100% - 32px)',
               display: isVisible || measureWhileHidden ? 'flex' : 'none',
-              opacity: isUncovered ? 1 : 0,
-              pointerEvents: isUncovered ? 'auto' : 'none'
+              opacity: isVisible ? 1 : 0,
+              pointerEvents: isVisible ? 'auto' : 'none'
             }
           : {
               position: 'absolute',
@@ -142,7 +136,7 @@ export function RetainedPaneHost({
               display: 'none',
               pointerEvents: 'none'
             },
-    [anchorName, isUncovered, isVisible, measuredFallbackRect, measureWhileHidden]
+    [anchorName, isVisible, measuredFallbackRect, measureWhileHidden]
   )
   useLayoutEffect(() => {
     if (isVisible && overlayRef.current) {
@@ -167,8 +161,8 @@ export function RetainedPaneHost({
       data-unfocused-split-group={unfocusedSplitGroup ? '' : undefined}
       {...paneFrame}
       {...identity}
-      inert={!isUncovered}
-      aria-hidden={!isUncovered}
+      inert={!isVisible}
+      aria-hidden={!isVisible}
       onPointerDown={focusGroup}
       onFocusCapture={focusGroup}
     >

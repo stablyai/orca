@@ -1,4 +1,3 @@
-import { focusOpenStartPage } from '@/lib/workspace/creation/start-page-field-focus'
 import React from 'react'
 import { CreateFromPicker } from '@/components/repo/CreateFromPicker'
 import { useRepoMap } from '@/store/repos/use-repository-catalog'
@@ -14,8 +13,8 @@ type ComposerBaseRefPickerProps = {
   onBaseBranchChange: (value: string | undefined) => void
   resetHint: string | null | undefined
   readOnly?: boolean
-  /** Drawn as one of the start page's chips, which show the reset hint under them. */
-  chip?: boolean
+  /** In the start page's option rows; the page itself shows the reset hint. */
+  row?: boolean
 }
 
 /** Own store subscriptions only while the picker is shown, leaving the name section presentational. */
@@ -25,7 +24,7 @@ export function ComposerBaseRefPicker({
   onBaseBranchChange,
   resetHint,
   readOnly = false,
-  chip = false
+  row = false
 }: ComposerBaseRefPickerProps): React.JSX.Element {
   const t = useTranslate()
   const repoMap = useRepoMap()
@@ -33,7 +32,7 @@ export function ComposerBaseRefPicker({
   const repoWorktrees = useWorktreesForRepo(repoId)
   const updateRepo = appStoreActions.updateRepo
   return (
-    <div className="space-y-1">
+    <div className="min-w-0 space-y-1">
       <CreateFromPicker
         // Why: branch search state is repo-scoped, so a project switch must drop it before the next paint.
         key={repoId}
@@ -42,15 +41,7 @@ export function ComposerBaseRefPicker({
         worktrees={repoWorktrees}
         value={baseBranch ?? ''}
         compact
-        chip={chip}
-        onCloseAutoFocus={
-          chip
-            ? (event) => {
-                event.preventDefault()
-                focusOpenStartPage()
-              }
-            : undefined
-        }
+        row={row}
         readOnly={readOnly}
         onValueChange={(nextBaseBranch) => onBaseBranchChange(nextBaseBranch || undefined)}
         onSetDefault={
@@ -73,7 +64,7 @@ export function ComposerBaseRefPicker({
               }
         }
       />
-      {resetHint && !chip ? <p className="text-[11px] text-muted-foreground">{resetHint}</p> : null}
+      {resetHint ? <p className="text-[11px] text-muted-foreground">{resetHint}</p> : null}
     </div>
   )
 }

@@ -221,7 +221,7 @@ export function createTabsFocusActions(
         opts?.recordFocus !== false &&
         !isAutomaticWorkspaceOpen() &&
         outcome.activated &&
-        isGroupUnderStartPage(get(), outcome.activated.worktreeId, outcome.activated.groupId)
+        isGroupUnderStartPage(get(), outcome.activated.worktreeId)
       ) {
         get().leaveStartPage()
       }

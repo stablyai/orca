@@ -5,6 +5,7 @@ import type { NativeChatLocalCommandAnswer } from '../session/options/terminal/u
 import type { NativeChatLaunchSeed } from '../drafts/native-chat-launch-seed'
 import type { NativeChatStructuredComposerTransport } from './submit/native-chat-structured-composer-transport'
 import type { NativeChatComposerNotice } from './controls/native-chat-composer-notice'
+import type { LinkedPromptSource } from '@/lib/workspace/creation/linked-prompt-source'
 import type { NativeChatRecallSource } from '../drafts/native-chat-sent-prompt-history'
 
 /** A room target `@` lists, e.g. a bot group's member or another bot from a bot's chat. */
@@ -52,8 +53,14 @@ export type NativeChatComposerRoom = {
 
 /** A launch prompt that is the page's whole box: the chat's own control row, with the page's agent and button. */
 export type NativeChatLaunchToolbar = {
-  /** Beside Attach. */
-  source?: React.ReactNode
+  /** Draws the + button, in place of the chat's own. */
+  attach?: (attach: { disabled: boolean; onAttach: () => void }) => React.ReactNode
+  /** The issue or PR the task is linked to, shown as a pill where the task names it. */
+  linkedSource?: LinkedPromptSource | null
+  /** The user deleted that pill. */
+  onUnlinkSource?: () => void
+  /** The text and caret after each edit or move. */
+  onCaret?: (text: string, caret: number) => void
   agent: React.ReactNode
   primary: React.ReactNode
   onEscape: () => void

@@ -246,6 +246,7 @@ export function NewWorkspaceComposerProjectSection({
                   )
                 }}
                 addProjectMenu={comboboxAddProjectMenu}
+                searchIn={startPage ? 'menu' : 'field'}
                 placeholder={
                   projectPlaceholder ??
                   (noProject ? t('startPage.projectOrFolder', 'Project or folder') : undefined) ??

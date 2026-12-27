@@ -20,6 +20,7 @@ import {
 } from './unified-threads-store'
 
 const newest = (a: SidebarThread, b: SidebarThread) => b.latestTimestamp - a.latestTimestamp
+const sameMap = (rows: ReadonlyMap<string, SavedThread>) => rows
 const sameSet = (keys: Set<string>) => keys
 
 function canReopen({ saved }: SidebarThread): boolean {
@@ -64,6 +65,16 @@ export default function UnifiedThreadsHost({ onOpen }: { onOpen: () => void }): 
             records.get(thread.paneKey) !== undefined
         )
         .map((thread) => thread.paneKey)
+    )
+  )
+  const listedRecords = useShallow(sameMap)(
+    new Map(
+      [...openThreads, ...doneThreads, ...closed.threads, ...closed.doneThreads].flatMap(
+        ({ paneKey }) => {
+          const record = records.get(paneKey)
+          return record ? [[paneKey, record] as const] : []
+        }
+      )
     )
   )
   const closedThreads = useMemo(
@@ -178,6 +189,7 @@ export default function UnifiedThreadsHost({ onOpen }: { onOpen: () => void }): 
         actions,
         archivedPanes,
         threadPanes,
+        records: listedRecords,
         earlier,
         threads,
         closed: closedThreads,
@@ -192,6 +204,7 @@ export default function UnifiedThreadsHost({ onOpen }: { onOpen: () => void }): 
     actions,
     archivedPanes,
     threadPanes,
+    listedRecords,
     earlier,
     threads,
     closedThreads,

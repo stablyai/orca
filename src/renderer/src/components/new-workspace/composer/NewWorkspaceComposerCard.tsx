@@ -14,6 +14,7 @@ import type * as SetProjectLocationDialogModule from '@/components/new-workspace
 import { useTranslate } from '@/i18n/use-translate'
 import type { AddRepoDialogEntryRequest } from '@/components/sidebar/project-admission/dialog/add-repo-dialog-types'
 import type { SparsePresetDraftState } from '@/components/sparse/SparseCheckoutPresetSelect'
+import type { SparsePresetDraft } from '@/components/sparse/SparseCheckoutPresetDraftForm'
 import { NewWorkspaceComposerAdvancedSection } from './NewWorkspaceComposerAdvancedSection'
 import { NewWorkspaceComposerAgentSection } from './NewWorkspaceComposerAgentSection'
 import { focusStartPageField } from '@/lib/workspace/creation/start-page-field-focus'
@@ -102,11 +103,24 @@ export default function NewWorkspaceComposerCard(
   const promptBoxRef = React.useRef<HTMLDivElement>(null)
   const { startPage } = props
   const onStartPage = Boolean(startPage)
-  const dismissSourceSearch = useLatestHandler(() => startPage?.source?.cancel?.())
+  const handleSourceCleared = useLatestHandler(() => startPage?.source?.onCleared())
   const branchNameInputId = React.useId()
   const projectDescriptionId = React.useId()
-  const [sparseDraftState, setSparseDraftState] = React.useState<SparsePresetDraftState>('idle')
-  const sparseHasUnsavedChanges = sparseDraftState === 'unsaved'
+  const sparseDraftKey = `${props.repoId}:${props.selectedRepoExecutionHostId ?? ''}`
+  const [heldSparseDraft, setHeldSparseDraft] = React.useState<{
+    key: string
+    draft: SparsePresetDraft
+  } | null>(null)
+  const sparseDraft = heldSparseDraft?.key === sparseDraftKey ? heldSparseDraft.draft : null
+  const handleSparseDraftChange = React.useCallback(
+    (draft: SparsePresetDraft | null) =>
+      setHeldSparseDraft(draft && { key: sparseDraftKey, draft }),
+    [sparseDraftKey]
+  )
+  const [reportedDraftState, setSparseDraftState] = React.useState<SparsePresetDraftState>('idle')
+  const sparseDraftState = sparseDraft ? reportedDraftState : 'idle'
+  // A thread in a workspace that is there already checks nothing out.
+  const sparseHasUnsavedChanges = sparseDraftState === 'unsaved' && !startPage?.startsThread
   const [addRemoteHostMode, setAddRemoteHostMode] = React.useState<AddRemoteHostMode | null>(null)
   const [addWslDistro, setAddWslDistro] = React.useState<string>()
   const remoteHostDialogOpenRef = React.useRef(false)
@@ -282,9 +296,7 @@ export default function NewWorkspaceComposerCard(
       startPage={
         startPage && {
           row: nameRowRef,
-          box: promptBoxRef,
-          sourceRequest: startPage.sourceRequest,
-          onDismiss: dismissSourceSearch
+          onCleared: handleSourceCleared
         }
       }
       onNamePlainEnter={handleNamePlainEnter}
@@ -309,6 +321,8 @@ export default function NewWorkspaceComposerCard(
       {...props}
       onSparseDraftStateChange={setSparseDraftState}
       sparseDraftState={sparseDraftState}
+      sparseDraft={sparseDraft}
+      onSparseDraftChange={handleSparseDraftChange}
       branchNameInputId={branchNameInputId}
       flat={onStartPage}
       showSetupAgentStartupPolicy={showSetupAgentStartupPolicy}
@@ -343,7 +357,7 @@ export default function NewWorkspaceComposerCard(
             sparseHasUnsavedChanges
               ? t(
                   'startPage.unsavedPreset',
-                  'Unsaved preset changes. Save or cancel in Options to create.'
+                  'Unsaved checkout preset. Save or cancel it in the New workspace options to create.'
                 )
               : undefined
           }

@@ -4,7 +4,6 @@ import { useAppStoreFields } from '@/store/use-app-store-keys'
 import type { Tab, TabGroup } from '../../../../shared/workspace-layout/tab-groups/tab-types'
 import EmulatorPane from './EmulatorPane'
 import { tabGroupBodyAnchorName } from '../tab-group/retained-pane/tab-group-body-anchor'
-import { useCoveredByStartPage } from '@/lib/workspace/creation/use-start-page-group'
 import { useTabGroupOverlayFrame } from '../tab-group/retained-pane/use-tab-group-overlay-frame'
 import { PaneCard } from '../tab-group/panel/PaneCard'
 import { appStoreActions } from '@/store/actions'
@@ -29,7 +28,6 @@ const SimulatorOverlaySlot = memo(function SimulatorOverlaySlot({
 }: SimulatorOverlaySlotProps): React.JSX.Element {
   const paneFrame = useTabGroupOverlayFrame(tab.worktreeId)
   const anchorName = groupId !== undefined ? tabGroupBodyAnchorName(groupId) : undefined
-  const isUncovered = !useCoveredByStartPage(groupId) && isActive
   const style: React.CSSProperties = useMemo(
     () =>
       anchorName
@@ -41,11 +39,11 @@ const SimulatorOverlaySlot = memo(function SimulatorOverlaySlot({
             width: `anchor-size(${anchorName} width)`,
             height: `anchor-size(${anchorName} height)`,
             zIndex: isActive ? 2 : 1,
-            visibility: isUncovered ? 'visible' : 'hidden',
-            pointerEvents: isUncovered ? 'auto' : 'none'
+            visibility: isActive ? 'visible' : 'hidden',
+            pointerEvents: isActive ? 'auto' : 'none'
           }
         : { display: 'none' },
-    [anchorName, isActive, isUncovered]
+    [anchorName, isActive]
   )
 
   return (

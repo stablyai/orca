@@ -1,4 +1,5 @@
 import type { GlobalSettings } from './global-settings-types'
+import type { WorktreeGroupBy } from '../sidebar-list/row-types'
 import type { ThreadRowDisplay } from './thread-row-display'
 
 /** The parts of a row in the thread list, under the Threads section's own names for them. */
@@ -12,7 +13,7 @@ export type UnifiedSidebarView = ThreadRowParts & {
   workspaces: boolean
   /** Unset follows today's `showProjectsSection`, which this never changes. */
   showProjectsSection?: boolean
-  threadGroupBy: 'repo' | 'none'
+  threadGroupBy: WorktreeGroupBy
   threadSortBy: 'smart' | 'recent' | 'name'
   threadRows: 'compact' | 'detailed'
   /** Lists terminals that run no agent. */
@@ -26,7 +27,7 @@ export type UnifiedSidebarView = ThreadRowParts & {
 const DEFAULT_UNIFIED_SIDEBAR_VIEW: UnifiedSidebarView = {
   workspaces: true,
   threadGroupBy: 'repo',
-  threadSortBy: 'smart',
+  threadSortBy: 'recent',
   threadRows: 'detailed',
   plainTerminals: false,
   reviews: true,

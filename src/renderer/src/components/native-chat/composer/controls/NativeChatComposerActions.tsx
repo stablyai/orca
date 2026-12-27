@@ -240,8 +240,10 @@ export const NativeChatComposerActions = memo(function NativeChatComposerActions
     return (
       <NativeChatComposerToolbar
         left={[
-          { id: 'attach', content: attach },
-          ...(launchPrompt.source ? [{ id: 'source', content: launchPrompt.source }] : [])
+          {
+            id: 'attach',
+            content: launchPrompt.attach?.({ disabled: attachDisabled, onAttach }) ?? attach
+          }
         ]}
         focusComposer={focusComposer}
         right={[

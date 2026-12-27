@@ -1,5 +1,6 @@
 import { create } from 'zustand'
 import type { SidebarThread } from '../thread-record'
+import type { ThreadRecords } from './thread-sort'
 
 export type UnifiedThreadActions = {
   open: (thread: SidebarThread) => void
@@ -15,6 +16,8 @@ export type UnifiedThreads = {
   archivedPanes: ReadonlySet<string>
   /** Panes with a saved record, so Archive applies to them. */
   threadPanes: ReadonlySet<string>
+  /** Saved records by pane, for the times the list sorts by. */
+  records: ThreadRecords
   /** Closed, unarchived threads by workspace host identity, newest first. */
   earlier: ReadonlyMap<string, readonly SidebarThread[]>
   /** Open threads that are not archived. */
@@ -41,6 +44,7 @@ export const NO_UNIFIED_THREADS: UnifiedThreads = {
   actions: null,
   archivedPanes: new Set(),
   threadPanes: new Set(),
+  records: new Map(),
   earlier: new Map(),
   threads: [],
   closed: [],

@@ -48,7 +48,7 @@ type ComposerBodyProps = {
   onClose: (outcome: ComposerSubmitOutcome) => void
   isSubmissionCancelled: () => boolean
   /** Draws the form as the start page: the frame decides where it goes. */
-  renderPage?: (startsThread: boolean, form: React.ReactNode) => React.ReactNode
+  renderPage?: (form: React.ReactNode) => React.ReactNode
   /** The start page's task box, given by the page so the dialog never loads it. */
   taskBox?: StartPageTaskSource
   onDraftChange?: (draft: StartPageDraft) => void
@@ -214,7 +214,6 @@ export function NewWorkspaceComposerBody(props: ComposerBodyProps): React.JSX.El
   const agentSettingsMounted = useLatchedOpen(agentSettingsOpen)
   const agentSettingsInvoker = useRef<HTMLButtonElement | null>(null)
   const { noProject, agent, typed, page, submission } = useComposerLaunch(props, composer)
-  const { startsThread } = page
   const { createBlocked, handleCreate, pendingEmojiShortcodes } = submission
   const {
     observation,
@@ -351,5 +350,5 @@ export function NewWorkspaceComposerBody(props: ComposerBodyProps): React.JSX.El
       ) : null}
     </>
   )
-  return <>{renderPage ? renderPage(startsThread, form) : form}</>
+  return <>{renderPage ? renderPage(form) : form}</>
 }

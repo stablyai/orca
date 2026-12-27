@@ -77,6 +77,8 @@ export const NativeChatComposerPane = forwardRef<ComposerHandle, C.NativeChatCom
     )
     const caretState = useNativeChatComposerCaret(draftScopeKey, draft.length)
     const { caret, setCaret, activeSuggestion, setActiveSuggestion } = caretState
+    const onCaret = launchPrompt?.toolbar?.onCaret
+    useLayoutEffect(() => onCaret?.(draft, caret), [onCaret, draft, caret])
     useNativeChatLaunchDraftAdoption({
       terminalTabId,
       agent,

@@ -265,11 +265,14 @@ export function WorkspaceOptionsMenuItems({
     .filter((entry) => entry.options.length > 0)
 
   const optionItems = ({ section, options }: (typeof sections)[number]): JSX.Element => {
-    // Sorting, layout and card choices are the thread list's own.
-    const shown =
-      threadListOnly && section !== 'show'
-        ? options.filter((option) => option.key === 'projectOrderBy')
-        : options
+    // The Unified sidebar lists grouping and sorting itself, and its thread list has no cards.
+    const shown = options.filter(
+      ({ key }) =>
+        !unifiedView ||
+        (key !== 'groupBy' &&
+          key !== 'sortBy' &&
+          (unifiedView.workspaces || section === 'show' || key === 'projectOrderBy'))
+    )
     const items = shown.map((option) => {
       const OptionItem = OPTION_ITEMS[option.key]
       return (
@@ -330,7 +333,7 @@ export function WorkspaceOptionsMenuItems({
       {shownSections.map((entry, index) => (
         <Fragment key={entry.section}>
           {index > 0 && <DropdownMenuSeparator />}
-          <SectionHeading section={entry.section} />
+          {unifiedView ? null : <SectionHeading section={entry.section} />}
           {optionItems(entry)}
         </Fragment>
       ))}

@@ -1,5 +1,5 @@
 import { useAppStore } from '@/store'
-import { selectStartPageFocused } from '@/lib/workspace/creation/worktree-creation-surface'
+import { selectStartPageShown } from '@/store/slices/ui/start-page-state'
 import type { AppState } from '@/store/types'
 import { chatPaneKey } from '../../../../../../shared/agent-session/view/structured-agent-session-projection'
 import {
@@ -77,6 +77,6 @@ export function getFocusedAgentPaneKeyForWorktree(
 
 export function useFocusedAgentPaneKey(worktreeId: string): string | null {
   return useAppStore((state) =>
-    selectStartPageFocused(state) ? null : getFocusedAgentPaneKeyForWorktree(state, worktreeId)
+    selectStartPageShown(state) ? null : getFocusedAgentPaneKeyForWorktree(state, worktreeId)
   )
 }

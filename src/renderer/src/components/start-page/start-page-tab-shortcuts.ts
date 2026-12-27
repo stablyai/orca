@@ -9,7 +9,7 @@ import { isModalBackdropShown } from '@/lib/overlay-interaction/visible-overlay'
 import { selectGroupIdBehindStartPage } from '@/lib/workspace/creation/worktree-creation-surface'
 import { useAppStore } from '@/store'
 import { handleEmptyFloatingWorkspacePanelCloseShortcut } from '@/store/workspaces/floating/floating-workspace-terminal-actions'
-import { closeStartPageTab } from './start-page-focus'
+import { closeStartPage } from './start-page-focus'
 
 /** Commands about the selected tab, which would act on the one under the page. */
 const SELECTED_TAB_ACTION_IDS: readonly KeybindingActionId[] = [
@@ -25,7 +25,7 @@ const OTHER_TAB_ACTION_IDS = KEYBINDING_DEFINITIONS.filter(
   ({ id, scope }) => scope === 'tabs' && !SELECTED_TAB_ACTION_IDS.includes(id)
 ).map(({ id }) => id)
 
-/** Runs a tab key while the page is the selected tab; true when the workspace's own handler goes on. */
+/** Runs a tab key while the page is shown; true when the workspace's own handler goes on. */
 export function handleStartPageTabKeyDown(
   event: KeyboardEvent,
   platform: KeybindingPlatform,
@@ -44,7 +44,7 @@ export function handleStartPageTabKeyDown(
     if (!isModalBackdropShown()) {
       event.preventDefault()
       if (!event.repeat) {
-        closeStartPageTab()
+        closeStartPage()
       }
     }
     return false

@@ -11,16 +11,14 @@ export function useSmartWorkspaceFieldFocusControls({
 }: {
   props: Pick<SmartWorkspaceNameFieldProps, 'selectedSource' | 'inputRef'> & {
     disabled: boolean
-    /** The user asked for the results, so the field mounts with them open. */
-    startsOpen?: boolean
     /** Where typing goes on after a pick; the pill itself without it. */
     focusAfterPick?: () => void
   }
   state: FieldState
 }) {
-  const { disabled, selectedSource, inputRef, startsOpen = false, focusAfterPick } = props
+  const { disabled, selectedSource, inputRef, focusAfterPick } = props
   const { mode, crossRepoPrompt } = state
-  const [open, setOpen] = useState(startsOpen)
+  const [open, setOpen] = useState(false)
   // The composer dialog opens focused on the name input, unless a source pill replaces it or a
   // disconnected project leaves it disabled (focus() on a disabled input does nothing).
   const nameInputFocusRing = useOpeningFocusRing(selectedSource === null && !disabled)

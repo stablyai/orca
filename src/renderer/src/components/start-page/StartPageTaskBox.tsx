@@ -2,7 +2,7 @@ import { useCallback, useMemo } from 'react'
 import type { StartPageTaskBoxProps } from '@/lib/workspace/creation/start-page-composer-props'
 import { LaunchPromptComposer } from '@/components/agent/AgentLaunchPromptComposer'
 import { useTranslate } from '@/i18n/use-translate'
-import { escapeStartPage } from './start-page-focus'
+import { closeStartPage } from './start-page-focus'
 import { getNativeChatAgentProfile } from '#shared/native-chat/input/commands/native-chat-agent-profiles'
 
 /** The page's task: Orca's own chat box, so nothing moves once the chat opens. */
@@ -15,14 +15,26 @@ export function StartPageTaskBox({
   holdsFiles,
   handle,
   agentPicker,
-  source,
+  attach,
+  findsSources,
+  linkedSource,
+  onUnlinkSource,
+  onCaret,
   primary,
   onSend
 }: StartPageTaskBoxProps & { draftScopeKey: string }): React.JSX.Element {
   const t = useTranslate()
   const toolbar = useMemo(
-    () => ({ agent: agentPicker, source, primary, onEscape: escapeStartPage }),
-    [agentPicker, primary, source]
+    () => ({
+      agent: agentPicker,
+      attach,
+      linkedSource,
+      onUnlinkSource,
+      onCaret,
+      primary,
+      onEscape: closeStartPage
+    }),
+    [agentPicker, attach, linkedSource, onCaret, onUnlinkSource, primary]
   )
   const captureLaunch = useCallback(() => onSend, [onSend])
   return (
@@ -36,7 +48,7 @@ export function StartPageTaskBox({
         contactName
           ? t('startPage.messageContact', 'Message {{name}}', { name: contactName })
           : getNativeChatAgentProfile(agent)
-            ? source
+            ? findsSources
               ? t(
                   'startPage.taskPlaceholderSources',
                   'Describe a task, / for skills, @ for files, # for issues'

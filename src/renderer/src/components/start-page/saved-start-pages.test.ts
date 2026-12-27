@@ -61,7 +61,7 @@ function openWindow(kind: 'main' | 'project'): void {
 function openForm(id: number): { card: () => Card; close: () => void } {
   const page = store().startPages.find((candidate) => candidate.id === id)
   let card: Card | undefined
-  const capture = (_startsThread: boolean, form: ReactNode): null => {
+  const capture = (form: ReactNode): null => {
     const parts = isValidElement<{ children: ReactNode[] }>(form) ? form.props.children : []
     card = parts.find(
       (part): part is React.ReactElement<Card> =>
@@ -75,7 +75,11 @@ function openForm(id: number): { card: () => Card; close: () => void } {
       onClose: (outcome) => settleStartPage(id, outcome),
       isSubmissionCancelled: () => false,
       renderPage: capture,
-      taskBox: { draftScopeKey: `start-page:${page?.key}`, fullPage: false, render: () => null },
+      taskBox: {
+        draftScopeKey: `start-page:${page?.key}`,
+        threadListOnly: false,
+        render: () => null
+      },
       onDraftChange: (draft) => store().reportStartPageDraft(id, draft)
     })
   )

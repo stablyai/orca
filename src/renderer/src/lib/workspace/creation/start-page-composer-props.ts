@@ -2,6 +2,8 @@ import type { ReactNode, Ref, RefObject } from 'react'
 import type { NativeChatComposerHandle } from '@/store/native-chat/mounted-composers/native-chat-composer-handle'
 import type { NativeChatComposerDraftImage } from '@/store/native-chat/drafts/native-chat-composer-draft-storage'
 import type { TuiAgent } from '#shared/agent-launch/catalog/tui-agent'
+import type { NativeChatLaunchToolbar } from '@/components/native-chat/composer/native-chat-composer-types'
+import type { LinkedPromptSource } from './linked-prompt-source'
 import type { StartPageContact } from './start-page-contact-pick'
 import type { ExecutionHostId } from '#shared/execution-host/execution-host'
 
@@ -16,8 +18,13 @@ export type StartPageTaskBoxProps = {
   holdsFiles: boolean
   handle: Ref<NativeChatComposerHandle>
   agentPicker: ReactNode
-  /** Finds an issue, PR or branch to start from; null where there is none to find. */
-  source: ReactNode
+  /** Draws the + button, which also finds an issue, PR or branch to start from. */
+  attach: NativeChatLaunchToolbar['attach']
+  /** # finds an issue or PR here. */
+  findsSources: boolean
+  linkedSource: LinkedPromptSource | null
+  onUnlinkSource: () => void
+  onCaret: (text: string, caret: number) => void
   primary: ReactNode
   /** Creates with the finished text and images; false keeps the draft in the box. */
   onSend: (task: string, images: readonly NativeChatComposerDraftImage[]) => boolean
@@ -31,14 +38,33 @@ export type StartPageContactsProps = {
   onPick: (contact: StartPageContact | null) => void
 }
 
+/** What the source menu shows: what a # in the task finds, the + button's list, or a search. */
+export type StartPageSourceMenuState =
+  | { kind: 'typed'; from: number; to: number; query: string }
+  | { kind: 'add'; attach: (() => void) | null }
+  | { kind: 'search'; query: string }
+
+/** A new workspace's own choices, which the placement chip shows inside its list. */
+export type StartPageWorkspaceOptions = {
+  open: boolean
+  onToggle: () => void
+  /** The branch it starts from, where the user chose one. */
+  base: string | undefined
+  /** Anything else is chosen, so nothing is sent unseen. */
+  changed: boolean
+  /** Null while Create cannot go ahead. */
+  onSubmit: (() => void) | null
+  content: ReactNode
+}
+
 /** What the start page adds to the create form. */
 export type StartPageComposerProps = {
   /** Create opens a thread where one can start already, so there is nothing to name. */
   startsThread: boolean
-  /** Opened from the thread list, where it starts a chat and the placement chip says where. */
-  fullPage: boolean
+  /** The sidebar lists threads alone, so it starts a chat and the placement chip says where. */
+  threadListOnly: boolean
   starting: boolean
-  placement: ReactNode
+  placement: ((options: StartPageWorkspaceOptions) => ReactNode) | null
   /** The bots and groups the agent menu lists too. */
   contacts: StartPageContactsProps
   /** Set once one is picked: it stands in for the project, the workspace and the agent. */
@@ -65,14 +91,14 @@ export type StartPageComposerProps = {
   showsHost: boolean
   /** The search for an issue, PR or branch to start from; null where there is none to find. */
   source: {
-    linked: boolean
-    /** `typed` came from a # in the task, which a cancelled search gives back. */
-    browse: (typed: boolean) => void
-    /** Set while the search is open: leaves everything as it was before it. */
-    cancel: ((literal?: string) => void) | null
+    /** The linked issue or PR where the task names it; null once it is only in the name row. */
+    inTask: LinkedPromptSource | null
+    menu: StartPageSourceMenuState | null
+    onMenuChange: (menu: StartPageSourceMenuState | null) => void
+    /** A picked source starts a new workspace. */
+    onPick: () => void
+    onCleared: () => void
   } | null
-  /** Counts requests to start from an issue, PR or branch; 0 keeps the source tabs away. */
-  sourceRequest: number
   /** Lets the project chip be cleared, where a thread can start without one. */
   noProject: { selected: boolean; onSelect: () => void } | null
 }

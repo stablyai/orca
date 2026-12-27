@@ -49,7 +49,10 @@
 }
 
 [data-start-page-chips]
-  :is([data-project-combobox-root], [data-run-target-combobox-root]):not(input):focus-within {
+  :is([data-project-combobox-root], [data-run-target-combobox-root]):not(input):is(
+    :focus-within,
+    :has([aria-expanded='true'])
+  ) {
   background-color: var(--accent);
   color: var(--accent-foreground);
 }
@@ -62,11 +65,6 @@
 /* Without a project the empty icon box would indent the chip. */
 [data-start-page-chips] [data-project-combobox-root]:not(input) > span:first-child:empty {
   display: none;
-}
-
-/* With no project this chip is the only one, and an invitation rather than a setting. */
-[data-start-page-chips] input[data-project-combobox-root]::placeholder {
-  color: var(--foreground);
 }
 
 /* The chosen name sets the chip's width; typing over it widens the field instead. */

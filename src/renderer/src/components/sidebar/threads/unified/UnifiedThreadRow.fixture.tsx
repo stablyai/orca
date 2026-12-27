@@ -155,9 +155,18 @@ export const detailedNarrow = rows({}, 212)
 export const flat = rows({ threadGroupBy: 'none' }, 280)
 export const withoutProjectName = rows({ projectName: false }, 212)
 export const withoutWorkspaceName = rows({ workspaceName: false }, 212)
+export const titleAndState = rows({ workspaceName: false, agentIcon: false }, 280)
 export const compact = rows({ threadRows: 'compact' }, 280)
 
 export const hoverCard = rows({}, 280, (frame) => hoverRow(frame, '[data-thread-target]'))
+
+/** Keyboard focus shows the button and its tooltip, as hover does. */
+export const doneButton = rows({}, 280, async (frame) => {
+  document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Tab', bubbles: true }))
+  const buttons = frame.querySelectorAll<HTMLElement>('[data-activity-thread-control]')
+  buttons[1]?.focus({ focusVisible: true } as FocusOptions)
+  await new Promise((resolve) => setTimeout(resolve, 400))
+})
 
 async function openMenu(frame: HTMLElement, title: string): Promise<void> {
   const { tab, worktree } = settled

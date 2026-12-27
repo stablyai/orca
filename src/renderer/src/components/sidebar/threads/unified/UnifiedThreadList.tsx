@@ -17,6 +17,7 @@ import { useProjectGroupDialogs } from '../../worktree-list/rows/use-project-gro
 import { useRepoHeaderProjectActions } from '../../worktree-list/viewport/use-repo-header-project-actions'
 import { SidebarLoadingStatus } from '../../SidebarLoadingStatus'
 import { useStartPageFocused } from '../../use-start-page-focused'
+import { ThreadListMotion } from './ThreadListMotion'
 import { UnifiedThreadGroupHeader } from './UnifiedThreadGroupHeader'
 import { UnifiedThreadRow } from './UnifiedThreadRow'
 import { ThreadListMoreLine, ThreadListWorkspaceRow } from './UnifiedThreadListLines'
@@ -57,8 +58,9 @@ export default function UnifiedThreadList({
   )
 }
 
-// The longest title that fits one line of a sidebar at its default width.
+// The longest titles that fit one line of a sidebar at its default width, alone and beside the row's state.
 const ONE_LINE_TITLE_LENGTH = 31
+const ONE_LINE_TITLE_BESIDE_STATE_LENGTH = 27
 
 const compactRowHeightPx = ({ kind }: ThreadListRow): number =>
   kind === 'gap' ? 8 : kind === 'more' ? 28 : HEADING_HEIGHT_PX
@@ -69,8 +71,11 @@ const detailedRowHeightPx = (
   if (row.kind !== 'thread') {
     return compactRowHeightPx(row)
   }
-  const oneLine = projectLine === 'all' || (projectLine === 'archived' && row.archived) ? 84 : 64
-  return row.thread.paneTitle.length > ONE_LINE_TITLE_LENGTH ? oneLine + 20 : oneLine
+  const [oneLine, titleLength] =
+    projectLine === 'all' || (projectLine === 'archived' && row.archived)
+      ? [84, ONE_LINE_TITLE_LENGTH]
+      : [60, ONE_LINE_TITLE_BESIDE_STATE_LENGTH]
+  return row.thread.paneTitle.length > titleLength ? oneLine + 20 : oneLine
 }
 const flatRowHeightPx = (row: ThreadListRow): number => detailedRowHeightPx(row, 'all')
 const groupedRowHeightPx = (row: ThreadListRow): number => detailedRowHeightPx(row, 'archived')
@@ -140,7 +145,9 @@ function Threads({
     selectedKey: frontKey,
     open: actions.open
   })
-  useVisibleThreadReviews(scroller, view.reviews ? rows : null)
+  // Lanes need each review's state even when the rows do not show it.
+  const byReview = view.threadGroupBy === 'pr-status'
+  useVisibleThreadReviews(scroller, view.reviews || byReview ? rows : null)
   const renderLine = (row: Exclude<ThreadListRow, ThreadListHeader>): React.ReactNode => {
     switch (row.kind) {
       case 'gap':
@@ -188,6 +195,9 @@ function Threads({
       <div
         key={row.key}
         data-thread-list-row={row.key}
+        data-review-worktree={
+          byReview && row.kind === 'thread' ? row.thread.worktree.id : undefined
+        }
         style={{
           paddingLeft: getWorktreeCardSurfaceInset({ isGrouped: true, groupDepth: row.depth })
         }}
@@ -219,36 +229,41 @@ function Threads({
         ref={setScroller}
         data-unified-thread-list=""
         // A row focused by key stops under the pinned heading.
-        className="worktree-sidebar-scrollbar min-h-0 flex-1 scroll-pt-7.5 overflow-x-hidden overflow-y-auto pb-2 pl-1"
+        className="worktree-sidebar-scrollbar min-h-0 flex-1 scroll-pt-7.5 overflow-x-hidden overflow-y-auto pb-2 pl-1 data-moving:**:pointer-events-none!"
       >
-        {/* Not padding: a pinned heading would stop below it. */}
-        <div className="h-px" />
-        {rows.length === 0 ? (
-          <p className="px-4 py-6 text-center text-[11px] text-muted-foreground">
-            {t('threads.none', 'No threads yet. Start an agent in a workspace to see it here.')}
-          </p>
-        ) : null}
-        <VirtualizedList
+        <ThreadListMotion
+          scroller={scroller}
           rows={rows}
-          getRowKey={rowKey}
-          activeRowKey={
-            mountedKey ?? frontKey ?? (currentWorkspace && workspaceRowKey(currentWorkspace))
-          }
-          revealActiveRowOnKeyChangeOnly
-          scrollElement={scroller}
-          estimateRowHeightPx={
-            !detailed
-              ? compactRowHeightPx
-              : !view.projectName
-                ? unnamedRowHeightPx
-                : byProject
-                  ? groupedRowHeightPx
-                  : flatRowHeightPx
-          }
-          stickyRowKeys={headings}
-          stickyRowHeightPx={HEADING_HEIGHT_PX}
-          renderRow={renderRow}
-        />
+          active={list.active}
+          archived={list.archived}
+        >
+          {rows.length === 0 ? (
+            <p className="px-4 py-6 text-center text-[11px] text-muted-foreground">
+              {t('threads.none', 'No threads yet. Start an agent in a workspace to see it here.')}
+            </p>
+          ) : null}
+          <VirtualizedList
+            rows={rows}
+            getRowKey={rowKey}
+            activeRowKey={
+              mountedKey ?? frontKey ?? (currentWorkspace && workspaceRowKey(currentWorkspace))
+            }
+            revealActiveRowOnKeyChangeOnly
+            scrollElement={scroller}
+            estimateRowHeightPx={
+              !detailed
+                ? compactRowHeightPx
+                : !view.projectName
+                  ? unnamedRowHeightPx
+                  : byProject
+                    ? groupedRowHeightPx
+                    : flatRowHeightPx
+            }
+            stickyRowKeys={headings}
+            stickyRowHeightPx={HEADING_HEIGHT_PX}
+            renderRow={renderRow}
+          />
+        </ThreadListMotion>
       </div>
     </>
   )

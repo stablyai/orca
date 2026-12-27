@@ -8,10 +8,8 @@ import { addAppKeyListener, removeAppKeyListener } from '@/lib/keyboard/app-keyb
 import { useAppStore } from '@/store'
 import type { AppState } from '@/store/types'
 import { handleStartPageTabKeyDown } from '@/components/start-page/start-page-tab-shortcuts'
-import {
-  selectStartPageFocused,
-  selectWorktreeCreationSurfaceShown
-} from '@/lib/workspace/creation/worktree-creation-surface'
+import { selectWorktreeCreationSurfaceShown } from '@/lib/workspace/creation/worktree-creation-surface'
+import { selectStartPageShown } from '@/store/slices/ui/start-page-state'
 import { isFloatingWorkspaceKeyTarget } from '@/store/workspaces/floating/floating-workspace-terminal-actions'
 
 const TAB_AND_EDITOR_ACTION_IDS = KEYBINDING_DEFINITIONS.filter(
@@ -69,7 +67,7 @@ export function useTerminalKeyboardShortcuts(controller: TerminalActivationContr
       const inFloatingWorkspace = isFloatingWorkspaceKeyTarget(event.target)
       if (
         !inFloatingWorkspace &&
-        selectStartPageFocused(useAppStore.getState()) &&
+        selectStartPageShown(useAppStore.getState()) &&
         !handleStartPageTabKeyDown(event, shortcutPlatform, keybindings)
       ) {
         return

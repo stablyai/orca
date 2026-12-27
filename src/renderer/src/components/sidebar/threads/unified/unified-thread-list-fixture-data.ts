@@ -25,21 +25,27 @@ export const REPOS: Repo[] = [
   }
 ]
 
-function workspace(repoId: string, name: string, main = false): Worktree {
+function workspace(
+  repoId: string,
+  name: string,
+  main = false,
+  workspaceStatus = 'in-progress'
+): Worktree {
   const id = `${repoId}-${name}`
   return {
     ...makeWorktree({ id, name, agents: [] }, now),
     repoId,
     path: `/repo/${repoId}/${name}`,
     isMainWorktree: main,
+    workspaceStatus,
     ...(main ? { branch: 'main' } : {})
   }
 }
 
 const checkout = workspace('orca', 'checkout-flow')
-const docs = workspace('orca', 'docs-refresh')
+const docs = workspace('orca', 'docs-refresh', false, 'in-review')
 const orcaMain = workspace('orca', 'main', true)
-const retry = workspace('shop', 'retry-queue')
+const retry = workspace('shop', 'retry-queue', false, 'completed')
 /** Workspaces with no thread. */
 export const search = workspace('orca', 'search-index')
 export const WORKTREES: Record<string, Worktree[]> = {

@@ -10,6 +10,7 @@ import type RepoCombobox from '@/components/repo/RepoCombobox'
 import type { NewWorkspaceProjectOption } from '@/lib/workspace/creation/new-workspace-project-options'
 import type { ProjectHostSetupOption } from '@/lib/workspace/creation/project-host-setup-options'
 import type { SetupConfig } from '../../../../../shared/workspace-setup/hooks/orca-hook-setup-config'
+import type { LinkedWorkItemSummary } from '@/lib/workspace/creation/new-workspace'
 import type { WorkspaceCreateErrorDisplay } from '@/lib/workspace/creation/workspace-create-error-format'
 import type { SmartNameMode } from '../../../../../shared/new-workspace/smart-workspace-source-results'
 
@@ -155,11 +156,14 @@ export type NewWorkspaceComposerCardProps = {
   creating: boolean
   onCreate: () => void
   note: string
+  linkedWorkItem?: LinkedWorkItemSummary | null
   onNoteChange: (value: string) => void
   setupConfig: SetupConfig | null
   setupFailure?: ComposerSetupFailure | null
   requiresExplicitSetupChoice: boolean
   setupDecision: 'run' | 'skip' | null
+  /** What the project's setup policy fills in. */
+  defaultSetupDecision?: 'run' | 'skip' | null
   onSetupDecisionChange: (value: 'run' | 'skip') => void
   setupAgentStartupPolicy: SetupAgentStartupPolicy
   onSetupAgentStartupPolicyChange: (value: SetupAgentStartupPolicy) => void

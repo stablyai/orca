@@ -1,7 +1,6 @@
 import type { KeyboardEvent } from 'react'
 import { isImeCompositionKeyDown } from '@/lib/text-input/ime/ime-composition-keyboard-event'
 import { isCommandInputCaretKey } from '@/lib/keyboard/command-input-caret-keys'
-import { isSourcePanelOpen } from './source-panel'
 import type { SmartWorkspaceNameFieldController } from './use-smart-workspace-name-field-controller'
 
 export function handleSmartWorkspaceNameKeyDown(
@@ -86,11 +85,6 @@ export function handleSmartWorkspaceNameKeyDown(
     return
   }
   if (controller.mode === 'jira' || controller.jiraSource.intent) {
-    event.preventDefault()
-    return
-  }
-  // A search with nothing to pick stays open.
-  if (isSourcePanelOpen(controller)) {
     event.preventDefault()
     return
   }

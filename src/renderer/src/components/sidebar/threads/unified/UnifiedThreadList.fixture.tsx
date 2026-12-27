@@ -1,6 +1,7 @@
 import { getDefaultSettings } from '#shared/orca-profiles/constants'
 import type { ExecutionHostId } from '#shared/execution-host/execution-host'
 import type { UnifiedSidebarView } from '#shared/settings/unified-sidebar-view'
+import { getGitHubPRCacheKeyCandidates } from '#shared/github/cache/github-cache-key'
 import { worktreeWorkspaceKey } from '#shared/workspace/identity/workspace-scope'
 import { ConfirmationDialogProvider } from '@/components/dismiss/confirmation/confirmation-dialog'
 import { useAppStore } from '@/store'
@@ -42,6 +43,38 @@ type Options = {
   hover?: string
 }
 
+const REVIEW_STATES: Record<string, 'open' | 'merged'> = {
+  'docs-refresh': 'open',
+  'retry-queue': 'merged'
+}
+
+const PR_CACHE = Object.fromEntries(
+  REPOS.flatMap((repo) =>
+    (WORKTREES[repo.id] ?? []).flatMap((worktree) => {
+      const state = REVIEW_STATES[worktree.displayName]
+      return state
+        ? [
+            [
+              getGitHubPRCacheKeyCandidates(repo, worktree.branch.replace('refs/heads/', ''))[0],
+              {
+                data: {
+                  number: 12,
+                  title: worktree.displayName,
+                  state,
+                  url: 'https://example.com/pull/12',
+                  checksStatus: 'success' as const,
+                  updatedAt: '2026-01-01T00:00:00Z',
+                  mergeable: 'UNKNOWN' as const
+                },
+                fetchedAt: Date.now()
+              }
+            ]
+          ]
+        : []
+    })
+  )
+)
+
 function seed(view: Partial<UnifiedSidebarView> | null, options: Options = {}): void {
   stubBots([])
   Reflect.set(window.api.runtime, 'subscribe', subscribeThroughCall)
@@ -54,6 +87,7 @@ function seed(view: Partial<UnifiedSidebarView> | null, options: Options = {}): 
       ? []
       : REPOS.map((repo) => ({ ...repo, projectGroupId: groupOf[repo.id] ?? null })),
     worktreesByRepo: empty ? {} : WORKTREES,
+    prCache: PR_CACHE,
     projectGroups: grouped ? PROJECT_GROUPS : [FOLDER_GROUP],
     folderWorkspaces: empty ? [] : [FOLDER],
     collapsedGroups: new Set([
@@ -141,6 +175,11 @@ function list(view: Partial<UnifiedSidebarView>, options: Options = {}) {
 export const byProject = list({}, { front: 'totals', openArchived: true, height: 1080 })
 export const compact = list({ threadRows: 'compact' }, { front: 'totals', openArchived: true })
 export const flat = list({ threadGroupBy: 'none', plainTerminals: true }, { front: 'totals' })
+export const byStatus = list(
+  { threadGroupBy: 'workspace-status' },
+  { front: 'totals', height: 1080 }
+)
+export const byReview = list({ threadGroupBy: 'pr-status', threadRows: 'compact' })
 export const flatCompact = list(
   { threadGroupBy: 'none', threadRows: 'compact' },
   { front: 'cards' }
@@ -173,7 +212,7 @@ function menu(view: Partial<UnifiedSidebarView> | null) {
       useAppStore.setState({ hideDefaultBranchWorkspace: true })
     },
     render: () => (
-      <div className="flex h-130 justify-start p-2">
+      <div className="flex h-180 justify-start p-2">
         <SidebarWorkspaceOptionsMenu />
       </div>
     ),
@@ -190,3 +229,4 @@ function menu(view: Partial<UnifiedSidebarView> | null) {
 export const optionsOff = menu(null)
 export const optionsCards = menu({ workspaces: true })
 export const optionsThreads = menu({ workspaces: false })
+export const optionsThreadsUngrouped = menu({ workspaces: false, threadGroupBy: 'none' })

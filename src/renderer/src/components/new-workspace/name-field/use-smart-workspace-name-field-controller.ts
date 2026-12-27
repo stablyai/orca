@@ -33,9 +33,9 @@ export function useSmartWorkspaceNameFieldController(props: SmartWorkspaceNameFi
   const search = useWorkItemSourceSearch({
     ...props,
     defaultLinearWorkspaceId: 'all',
-    typedTextEnabled: true,
+    typedTextEnabled: !props.findsSources,
     sourceSelected: props.selectedSource !== null,
-    listsBranches: props.startPage?.browsesSources,
+    listsBranches: props.findsSources,
     gitlabEnabled: Boolean(props.onGitLabItemSelect)
   })
   const focus = useSmartWorkspaceFieldFocusControls({
@@ -43,7 +43,6 @@ export function useSmartWorkspaceNameFieldController(props: SmartWorkspaceNameFi
       selectedSource: props.selectedSource,
       inputRef: props.inputRef,
       disabled: search.disabled,
-      startsOpen: props.startPage?.browsesSources,
       focusAfterPick: props.startPage && props.onPlainEnter
     },
     state: search
@@ -152,13 +151,13 @@ export function useSmartWorkspaceNameFieldController(props: SmartWorkspaceNameFi
       ...search,
       disabledPlaceholder: props.disabledPlaceholder,
       shortHint: props.startPage !== undefined,
-      searchHint: props.startPage?.browsesSources
+      searchHint: props.findsSources
     },
     t
   )
   // The start page's own hint already says what to type, so an empty list would only cover the task.
   const nothingToList =
-    props.startPage?.browsesSources === false && value.trim() === '' && search.rows.length === 0
+    props.startPage !== undefined && value.trim() === '' && search.rows.length === 0
   const jiraRelayedWslMachine = useJiraRelayedWslMachine(props.jiraSourceContext)
   return {
     ...foundation,

@@ -1,8 +1,7 @@
+import { groupedBy } from '#shared/collections/grouped-by'
 import { getWorktreeHostIdentity } from '#shared/worktree/host-qualified-identity'
 import type { Worktree } from '#shared/worktree/types'
-import { agentListStatusNeedsYou } from '#shared/agent-status/presentation/agent-list-status'
 import type { UnifiedSidebarView } from '#shared/settings/unified-sidebar-view'
-import { activityThreadStatusId } from '../../../activity/threads/activity-thread-presentation'
 import type { SidebarThread } from '../thread-record'
 import {
   arrangeThreadListProjects,
@@ -10,6 +9,14 @@ import {
   type ThreadListContent,
   type ThreadListHeading
 } from './thread-list-projects'
+import type { ThreadListLanes } from './use-thread-list-lanes'
+import {
+  sortThreads,
+  threadDoneAt,
+  threadReturnedAt,
+  threadSentAt,
+  type ThreadRecords
+} from './thread-sort'
 import { threadMark, worstThreadMark, type ThreadMark } from './thread-mark'
 
 export type ThreadListHeader = ThreadListHeading & {
@@ -40,21 +47,6 @@ const MAX_THREADS = 6
 export const workspaceRowKey = (worktree: Worktree) =>
   `workspace:${getWorktreeHostIdentity(worktree)}`
 
-function sortThreads(
-  threads: readonly SidebarThread[],
-  sortBy: UnifiedSidebarView['threadSortBy']
-): SidebarThread[] {
-  const needsYou = new Map(
-    threads.map((thread) => [thread, agentListStatusNeedsYou(activityThreadStatusId(thread))])
-  )
-  return threads.toSorted(
-    (a, b) =>
-      (sortBy === 'name' ? a.paneTitle.localeCompare(b.paneTitle) : 0) ||
-      (sortBy === 'smart' ? Number(needsYou.get(b)) - Number(needsYou.get(a)) : 0) ||
-      b.latestTimestamp - a.latestTimestamp
-  )
-}
-
 /** The first six, and past them any thread with something to say and the one in front. */
 function capThreads(
   threads: readonly SidebarThread[],
@@ -73,13 +65,17 @@ function capThreads(
   return threads.length - kept.size < 2 ? threads : threads.filter((thread) => kept.has(thread))
 }
 
-/** The workspace cards' projects and project groups, then threads without a project, then Archived. */
+/** The workspace cards' projects and project groups, then threads without a project, or the cards'
+ *  lanes; then Archived. */
 export function buildThreadListRows(
   args: ThreadListContent & {
     archived: readonly SidebarThread[]
+    records: ThreadRecords
     archivedLabel: string
     noProjectLabel: string
     view: Pick<UnifiedSidebarView, 'threadGroupBy' | 'threadSortBy'>
+    /** Set while the threads sit under a status or pull request lane. */
+    lanes: ThreadListLanes | null
     folded: ReadonlySet<string>
     /** Keys of the "more" rows the user opened. */
     opened: ReadonlySet<string>
@@ -90,7 +86,7 @@ export function buildThreadListRows(
   }
 ): ThreadListRow[] {
   const rows: ThreadListRow[] = []
-  const { view } = args
+  const { view, lanes, records } = args
   const byProject = view.threadGroupBy === 'repo'
   let depth = 0
   const addLine = (line: ThreadListLine) => rows.push({ ...line, depth })
@@ -133,13 +129,26 @@ export function buildThreadListRows(
     return true
   }
 
-  const threads = sortThreads(args.threads, view.threadSortBy)
-  if (!byProject) {
+  const sentAt = threadSentAt(records)
+  const timeOf = lanes || byProject ? sentAt : threadReturnedAt(records)
+  const threads = sortThreads(args.threads, view.threadSortBy, timeOf)
+  if (lanes) {
+    const threadsByLane = groupedBy(threads, ({ worktree }) => lanes.keyOf(worktree))
+    const { currentWorkspace } = args
+    const currentLane = currentWorkspace && lanes.keyOf(currentWorkspace)
+    for (const heading of lanes.headings) {
+      const own = threadsByLane.get(heading.key) ?? []
+      const workspaces = currentWorkspace && currentLane === heading.key ? [currentWorkspace] : []
+      if (own.length > 0 || workspaces.length > 0) {
+        addGroup(heading, { threads: own, workspaces })
+      }
+    }
+  } else if (!byProject) {
     addThreads(threads)
     addCurrentWorkspace(args.workspaces)
   } else {
     const content = { threads, workspaces: args.workspaces }
-    const { noProject, walk } = arrangeThreadListProjects(content, args.catalog)
+    const { noProject, walk } = arrangeThreadListProjects(content, args.catalog, sentAt)
     walk(addGroup)
     const { workspaces } = noProject
     if (
@@ -154,7 +163,7 @@ export function buildThreadListRows(
     const count = args.archived.length
     addHeader({ key: ARCHIVED_GROUP_KEY, label: args.archivedLabel, depth: 0, folded, count })
     if (!folded) {
-      addThreads(sortThreads(args.archived, 'recent'), true)
+      addThreads(sortThreads(args.archived, 'recent', threadDoneAt(records)), true)
     }
   }
   return rows

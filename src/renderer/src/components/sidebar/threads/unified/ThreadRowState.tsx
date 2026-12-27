@@ -24,7 +24,8 @@ export function ThreadRowState({
       )}
     >
       <span className="flex shrink-0 items-center">{glyph}</span>
-      {words ? <span className="truncate">{words}</span> : null}
+      {/* Beside a title in a narrow sidebar, the title needs the room more. */}
+      {words ? <span className="truncate @max-[11rem]/thread-title:hidden">{words}</span> : null}
     </span>
   )
 }

@@ -11,7 +11,7 @@ import { botRefKey } from '@/lib/bot-hosts'
 import { botGroupFaces } from '#shared/bots/groups/bot-group-face-layout'
 import type { StartPageContact } from '@/lib/workspace/creation/start-page-contact-pick'
 
-const LISTED = 3
+const LISTED = 2
 
 export function ContactPicture({
   contact
@@ -35,7 +35,7 @@ export function ContactPicture({
   )
 }
 
-/** Bots and groups atop the box's own agent menu; past the first few, its search finds them. */
+/** Bots and groups atop the box's own agent menu; past the first two, its search or a click finds them. */
 export function useStartPageContactChoices({
   offered,
   list,

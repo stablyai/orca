@@ -52,9 +52,7 @@ type NewWorkspaceComposerNameSectionProps = Pick<
 > & {
   onNamePlainEnter: () => void
   /** The start page draws the field alone; its branch choices sit in the page's own rows. */
-  startPage?: Omit<NonNullable<SmartWorkspaceNameFieldProps['startPage']>, 'browsesSources'> & {
-    sourceRequest: number
-  }
+  startPage?: SmartWorkspaceNameFieldProps['startPage']
 }
 
 export function NewWorkspaceComposerNameSection({
@@ -102,7 +100,6 @@ export function NewWorkspaceComposerNameSection({
   const t = useTranslate()
   const inputId = useId()
   const bare = startPage !== undefined
-  const browsesSources = startPage !== undefined && startPage.sourceRequest > 0
   const showBaseRefPicker =
     !bare &&
     Boolean(onBaseBranchChange) &&
@@ -142,8 +139,8 @@ export function NewWorkspaceComposerNameSection({
         ) : null}
       </div>
       <SmartWorkspaceNameField
-        // A source picked in the tabs must not outlive them, nor a folder's plain name its project.
-        key={startPage && `${selectedRepoIsGit}:${startPage.sourceRequest}`}
+        // A folder's plain name must not outlive its project.
+        key={startPage && String(selectedRepoIsGit)}
         inputId={inputId}
         inputRef={nameInputRef}
         repos={eligibleRepos}
@@ -168,8 +165,8 @@ export function NewWorkspaceComposerNameSection({
           'auto.components.NewWorkspaceComposerCard.connectProjectFirst',
           'Connect this project first'
         )}
-        startPage={startPage && { ...startPage, browsesSources }}
-        textOnly={!selectedRepoIsGit && !browsesSources}
+        startPage={startPage}
+        textOnly={!selectedRepoIsGit}
         branchesEnabled={branchesEnabled && selectedRepoIsGit}
         // A plain folder has no repo to search, but Linear and Jira issues still link.
         repoBackedSourcesDisabled={repoBackedSourcesDisabled || !selectedRepoIsGit}

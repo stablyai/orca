@@ -1,8 +1,6 @@
 import { CollapsedSidebarHeaderSpacer } from '@/app-shell/chrome/CollapsedSidebarHeaderSpacer'
-import { cn } from '@/lib/class-names'
 import { tabGroupBodyAnchorName } from '../tab-group/retained-pane/tab-group-body-anchor'
 import { registerTabGroupBody } from '../tab-group/retained-pane/tab-group-body-geometry'
-import { StartPageTabSlot } from '../tab-group/panel/StartPageTabSlot'
 
 export const START_PAGE_FRAME_ID = 'start-page'
 
@@ -10,13 +8,11 @@ function registerBody(node: HTMLDivElement | null): (() => void) | undefined {
   return node ? registerTabGroupBody(START_PAGE_FRAME_ID, node) : undefined
 }
 
-/** The strip and body of a page with the main area to itself: a full page, no workspace yet, or one being made. */
+/** The drag strip and body of the page, which has the main area to itself. */
 export function StartPageFrame({
-  reserveCollapsedSidebarHeaderSpace,
-  hasTab
+  reserveCollapsedSidebarHeaderSpace
 }: {
   reserveCollapsedSidebarHeaderSpace: boolean
-  hasTab: boolean
 }): React.JSX.Element {
   return (
     <div
@@ -27,17 +23,9 @@ export function StartPageFrame({
         <div
           data-tab-group-strip-id={START_PAGE_FRAME_ID}
           data-shell-top-strip=""
-          className={cn(
-            'flex h-(--app-header-height) shrink-0 items-stretch',
-            hasTab ? 'border-b border-sidebar-border' : '[-webkit-app-region:drag]'
-          )}
+          className="flex h-(--app-header-height) shrink-0 items-stretch [-webkit-app-region:drag]"
         >
           {reserveCollapsedSidebarHeaderSpace ? <CollapsedSidebarHeaderSpacer /> : null}
-          {hasTab ? (
-            <div className="flex shrink-0 items-center px-tab-strip-inset">
-              <StartPageTabSlot />
-            </div>
-          ) : null}
         </div>
         <div
           ref={registerBody}

@@ -21,7 +21,7 @@ export function getSmartWorkspaceNameFieldCopy(
     disabled: boolean
     disabledPlaceholder?: string
     shortHint?: boolean
-    /** The start page's own search, where a name is not what is asked for. */
+    /** The start page's source menu, where a name is not what is asked for. */
     searchHint?: boolean
     mode: SmartNameMode
   },

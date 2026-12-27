@@ -1,0 +1,36 @@
+import type { SmartWorkspaceNameSelection } from './smart-workspace-name-field-model'
+
+/** An issue or PR as the task names it: `token` is its number, which is what the agent reads. */
+export type LinkedPromptSource = {
+  token: string
+  title: string
+  kind: SmartWorkspaceNameSelection['kind']
+}
+
+const SOURCE_TOKEN = /^(?:[#!]\d+|[A-Z][A-Z\d]*-\d+)(?=\s|$)/
+
+/** Null for a branch, which has no number to put in a sentence. */
+export function linkedPromptSource(
+  selection: SmartWorkspaceNameSelection | null
+): LinkedPromptSource | null {
+  const token = selection?.kind === 'branch' ? null : SOURCE_TOKEN.exec(selection?.label ?? '')?.[0]
+  return selection && token
+    ? { token, title: selection.label.slice(token.length).trim(), kind: selection.kind }
+    : null
+}
+
+/** Where `text` names the source on its own, not inside a longer number or word; -1 where it doesn't. */
+export function sourceTokenIndex(text: string, token: string): number {
+  for (let at = text.indexOf(token); at !== -1; at = text.indexOf(token, at + 1)) {
+    if (!/[\w#!/-]$/.test(text.slice(0, at)) && !/^[\w-]/.test(text.slice(at + token.length))) {
+      return at
+    }
+  }
+  return -1
+}
+
+/** The # being typed right before the caret; a space ends it, so "# Heading" and "#12 and" are text. */
+export function typedSourceQuery(before: string): { from: number; query: string } | null {
+  const match = /(?:^|\s)#([^\s#]{0,80})$/.exec(before)
+  return match ? { from: before.length - match[1].length - 1, query: match[1] } : null
+}

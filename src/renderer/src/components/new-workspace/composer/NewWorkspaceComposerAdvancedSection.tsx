@@ -20,6 +20,7 @@ import {
 import { useTranslate } from '@/i18n/use-translate'
 import { LOCAL_EXECUTION_HOST_ID } from '#shared/execution-host/execution-host'
 import type { SparsePresetDraftState } from '@/components/sparse/SparseCheckoutPresetSelect'
+import type { SparsePresetDraft } from '@/components/sparse/SparseCheckoutPresetDraftForm'
 import { ComposerAdvancedBranchRow } from './ComposerAdvancedBranchRow'
 import {
   PROPERTY_INPUT_CLASS,
@@ -79,18 +80,22 @@ type NewWorkspaceComposerAdvancedSectionProps = Pick<
   | 'canUseSparseCheckout'
 > & {
   sparseDraftState?: SparsePresetDraftState
+  sparseDraft: SparsePresetDraft | null
+  onSparseDraftChange: (draft: SparsePresetDraft | null) => void
   onSparseDraftStateChange: (state: SparsePresetDraftState) => void
   branchNameInputId: string
   showSetupAgentStartupPolicy: boolean
-  /** The start page's Options panel: every row at once, inside its own border. */
+  /** The start page's Options popover, which opens and closes around every row at once. */
   flat?: boolean
 }
 
 export function NewWorkspaceComposerAdvancedSection({
-  advancedOpen,
+  advancedOpen: sectionOpen,
   setupChoiceRevealRequest,
   onSetupChoiceRevealed,
   sparseDraftState = 'idle',
+  sparseDraft,
+  onSparseDraftChange,
   onSparseDraftStateChange,
   smartNameSelection,
   name,
@@ -128,6 +133,7 @@ export function NewWorkspaceComposerAdvancedSection({
   flat = false
 }: NewWorkspaceComposerAdvancedSectionProps): React.JSX.Element {
   const t = useTranslate()
+  const advancedOpen = flat || sectionOpen
   const hasOpenedAdvanced = useLatchedOpen(advancedOpen)
   const nameInputId = useId()
   const noteInputId = useId()
@@ -205,7 +211,7 @@ export function NewWorkspaceComposerAdvancedSection({
     <div
       className={cn(
         'grid transition-[grid-template-rows] duration-200 ease-out motion-reduce:transition-none',
-        advancedOpen && sparseEditorActive ? 'overflow-visible' : 'overflow-hidden',
+        flat || (advancedOpen && sparseEditorActive) ? 'overflow-visible' : 'overflow-hidden',
         !advancedOpen && '!mt-2',
         advancedOpen ? 'grid-rows-[1fr]' : 'grid-rows-[0fr]'
       )}
@@ -352,6 +358,8 @@ export function NewWorkspaceComposerAdvancedSection({
                               key={`${repoId}:${selectedRepoExecutionHostId ?? ''}`}
                               repoId={repoId}
                               hostId={selectedRepoExecutionHostId ?? LOCAL_EXECUTION_HOST_ID}
+                              draft={sparseDraft}
+                              onDraftChange={onSparseDraftChange}
                               onDraftStateChange={onSparseDraftStateChange}
                               presets={sparsePresets}
                               selectedPresetId={sparseSelectedPresetId}

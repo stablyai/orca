@@ -9,7 +9,9 @@ import { filterProjectGroupsForVisibleHosts } from '#shared/sidebar-list/hosts/h
 import { useFrontThreadKey } from '../use-front-thread-key'
 import { plainTerminalKey } from './plain-terminal-threads'
 import { buildThreadListRows } from './unified-thread-rows'
+import { useUnifiedThreads } from './unified-threads-store'
 import type { useListedThreads } from './use-listed-threads'
+import { useThreadListLanes } from './use-thread-list-lanes'
 
 /** The thread list's rows, and `build` for the same rows under other folds. */
 export function useThreadListRows(
@@ -19,7 +21,9 @@ export function useThreadListRows(
   const t = useTranslate()
   const { active, archived, workspaces, currentWorkspace, repoMap } = list
   const { hostIds, projectFilter } = list
+  const records = useUnifiedThreads((state) => state.records)
   const { threadGroupBy, threadSortBy } = view
+  const lanes = useThreadListLanes(threadGroupBy)
   const folded = useAppStoreKey('collapsedGroups')
   const [opened, setOpened] = useState<ReadonlySet<string>>(() => new Set())
   const toggleMore = (key: string): void =>
@@ -63,10 +67,15 @@ export function useThreadListRows(
       buildThreadListRows({
         threads: active,
         archived,
+        records,
         workspaces,
-        archivedLabel: t('threads.done', 'Done'),
+        // The lanes have a Done of their own.
+        archivedLabel: lanes
+          ? t('sidebar.unified.doneThreads', 'Threads marked done')
+          : t('threads.done', 'Done'),
         noProjectLabel: t('startPage.noProject', 'No project'),
         view: { threadGroupBy, threadSortBy },
+        lanes,
         folded: folds,
         opened,
         frontKey,
@@ -76,10 +85,12 @@ export function useThreadListRows(
     [
       active,
       archived,
+      records,
       workspaces,
       t,
       threadGroupBy,
       threadSortBy,
+      lanes,
       opened,
       frontKey,
       currentWorkspace,

@@ -27,6 +27,7 @@ import {
 } from '#shared/sidebar-list/sections/project-section-order'
 import type { ProjectOrderBy } from '#shared/ui-chrome/ui-chrome-types'
 import type { Worktree } from '#shared/worktree/types'
+import type { SidebarHeaderVisual } from '../../worktree-list/rows/header-visuals'
 import type { SidebarThread } from '../thread-record'
 
 export type ThreadListContent = {
@@ -56,6 +57,8 @@ export type ThreadListHeading = {
   /** Every row sits on the project's own host, so New stays there. */
   pinHost?: boolean
   projectGroup?: ProjectGroup
+  /** A status or pull request lane's icon. */
+  visual?: SidebarHeaderVisual
 }
 
 /** Lists a heading and says whether it is open; `under` is every thread it hides when it is not. */
@@ -69,7 +72,8 @@ type AddHeading = (
  *  order, names and depth. */
 export function arrangeThreadListProjects(
   { threads, workspaces }: ThreadListContent,
-  catalog: ThreadListCatalog
+  catalog: ThreadListCatalog,
+  lastActivityAt: (thread: SidebarThread) => number
 ): {
   noProject: ThreadListContent
   walk: (add: AddHeading) => void
@@ -89,7 +93,7 @@ export function arrangeThreadListProjects(
   const sections = buildProjectSections({
     items: threads
       .filter((thread) => projectGroupIdFromRepoId(thread.worktree.repoId) === null)
-      .map((thread) => ({ thread, lastActivityAt: thread.latestTimestamp })),
+      .map((thread) => ({ thread, lastActivityAt: lastActivityAt(thread) })),
     repoIdOf: (item) => item.thread.worktree.repoId,
     repoMap,
     projectIndex,
