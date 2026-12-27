@@ -137,7 +137,7 @@ function AnswerField({
       <Textarea
         value={value}
         rows={2}
-        className="min-h-14 text-[13px]"
+        className="min-h-14"
         placeholder={t('activityInbox.yourAnswer', 'Your answer…')}
         aria-label={t('activityInbox.yourAnswer', 'Your answer…')}
         onChange={(event) => onChange(event.target.value)}

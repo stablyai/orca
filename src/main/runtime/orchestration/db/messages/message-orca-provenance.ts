@@ -2,7 +2,7 @@ import { BOT_SIDE_CHAT_NOTICE_SENDER } from '../../../../../shared/orchestration
 import {
   isReservedOrcaSender,
   type OrcaSenderMail
-} from '../../../../../shared/orchestration/mailbox/orca-sender'
+} from '#shared/orchestration/mailbox/orca-sender'
 import type { WorkerSettings } from '../../../../../shared/orchestration/workers/worker-settings'
 import { OrchestrationError } from '../../orchestration-error'
 

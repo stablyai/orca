@@ -1125,8 +1125,11 @@
 1 src/main/runtime/orchestration/db/orchestration-connection.ts # moved from orchestration-db.ts
 4 src/main/runtime/orchestration/db/orchestration-database.ts # legacyLiveBytes: once per clean desktop quit, one page-1 pragma statement on the runtime's own connection (~0.05 ms)
 24 src/main/runtime/orchestration/db/orchestration-db.ts # sets aside a corrupt database file once at open, installs unread_worker_report_dispatches and open_bot_requests side tables and triggers, runs one-shot paired_server_access carryover migration once at database open, installs cache revision triggers, and runs one-shot ensurePostMigrationColumns and ensureRuntimeIndexesAndTriggers moved out into schema/ensure-runtime-schema-indexes.ts
+3 src/main/runtime/orchestration/db/owner-messages/owner-answer-withdrawal.ts # owner answer and its withdrawal: indexed writes per owner click, launch end or Run handover; never on a timer
+1 src/main/runtime/orchestration/db/owner-messages/owner-question-answers.ts # owner answer and its withdrawal: indexed writes per owner click, launch end or Run handover; never on a timer
+1 src/main/runtime/orchestration/db/owner-messages/owner-question-columns.ts # one-shot schema upgrade when the database opens
 1 src/main/runtime/orchestration/db/peer-runs/peer-worker-reports.ts
-1 src/main/runtime/orchestration/db/questions/question-threads.ts
+2 src/main/runtime/orchestration/db/questions/question-threads.ts # a settling Dispatch keeps its answer mail with the asker
 2 src/main/runtime/orchestration/db/questions/readerless-run-questions.ts
 18 src/main/runtime/orchestration/db/reader-worker/orchestration-reader-client.ts
 2 src/main/runtime/orchestration/db/remote-owned/remote-dispatch-identity.ts
@@ -1139,10 +1142,10 @@
 2 src/main/runtime/orchestration/db/reset/orchestration-reset.ts
 3 src/main/runtime/orchestration/db/reset/removed-orchestration-work-read.ts
 1 src/main/runtime/orchestration/db/runs/retired-coordinator-runs.ts # one savepoint when a deleted chat or an ended coordinator terminal retires its Runs, around orchestration DB writes that were already synchronous
-2 src/main/runtime/orchestration/db/runs/run-binding.ts
-3 src/main/runtime/orchestration/db/runs/run-coordinator-handover.ts
-1 src/main/runtime/orchestration/db/runs/run-store.ts # moved from run-lookup.ts and run-create.ts
-12 src/main/runtime/orchestration/db/schema/create-tables.ts
+3 src/main/runtime/orchestration/db/runs/run-binding.ts # a rebound Run withdraws answers meant for its old coordinator
+4 src/main/runtime/orchestration/db/runs/run-coordinator-handover.ts # a handed-over Run withdraws answers meant for its old coordinator
+2 src/main/runtime/orchestration/db/runs/run-store.ts # moved from run-lookup.ts and run-create.ts
+13 src/main/runtime/orchestration/db/schema/create-tables.ts # owner question columns upgrade once when the database opens
 10 src/main/runtime/orchestration/db/schema/migrate-legacy-contract-storage.ts
 1 src/main/runtime/orchestration/db/schema/migrate-mailbox-pointer-enter-v33.ts
 1 src/main/runtime/orchestration/db/schema/migrate-role-mailbox-delivery-v34.ts
@@ -1456,6 +1459,7 @@
 6 src/main/runtime/rpc/methods/orchestration/worker/worker-start-method.ts
 3 src/main/runtime/rpc/methods/orchestration/worker/worker-stop.ts
 3 src/main/runtime/rpc/methods/orchestration/worker/worker-transcript.ts
+1 src/main/runtime/rpc/methods/owner-messages/owner-question-answer-delivery.ts # answer and its mail in one transaction per owner click
 6 src/main/runtime/rpc/methods/paired-server-asks/paired-server-asks-methods.ts
 1 src/main/runtime/rpc/methods/structured-sessions/conversation/structured-agent-session-delete-method.ts
 1 src/main/runtime/rpc/methods/terminal/session-terminal-scrollback.ts

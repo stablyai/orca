@@ -1,5 +1,5 @@
 import { MESSAGE_TYPES, type MessagePriority, type MessageType } from '../db/orchestration-records'
-import { isReservedOrcaSender } from '../../../../shared/orchestration/mailbox/orca-sender'
+import { isReservedOrcaSender } from '#shared/orchestration/mailbox/orca-sender'
 import { callerMailProvenance } from '../db/messages/message-orca-provenance'
 import type { OrchestrationDb } from '../db/orchestration-db'
 import { OrchestrationError } from '../orchestration-error'

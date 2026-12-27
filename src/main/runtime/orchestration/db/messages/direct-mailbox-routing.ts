@@ -144,6 +144,7 @@ export class DirectMailStore extends OrchestrationStore {
           params.push(throughSequence)
         }
         params.push(ORCHESTRATION_DELIVERY_BATCH_LIMIT + 1)
+        // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the SELECT names exactly these two messages columns
         const rows = this.db
           .prepare(
             `SELECT id, type FROM messages INDEXED BY idx_messages_unread_current_inbox
