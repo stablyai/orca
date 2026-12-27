@@ -7480,7 +7480,7 @@
               "69e2b50427": "Intensidad diaria",
               "3a795542fa": "Mix combinado de tokens",
               "e65084cb4b": "razonamiento",
-              "3bc4a01b24": "Tokens combinados de entrada, salida y caché en proveedores habilitados.",
+              "3bc4a01b24": "Tokens combinados de entrada, salida y caché en proveedores activados.",
               "4ff104da47": "Mix de tokens",
               "0015facc1f": "Caché",
               "7f270458af": "Salida",
@@ -18438,7 +18438,7 @@
             "05d7aabc20": "No instalado",
             "630c0ac8c8": "Instalado",
             "dfd021ce46": "Comprobando…",
-            "543f325a14": "Activar orquestación"
+            "543f325a14": "Habilitar orquestación"
           },
           "FloatingTerminalPanel": {
             "fc1042e92b": "Minimizar",
@@ -18446,10 +18446,10 @@
             "88ffb502e5": "Abrir nota Markdown",
             "629528690b": "Nueva nota Markdown",
             "3215fc73e9": "Nueva terminal",
-            "bbc177f98f": "Activar",
+            "bbc177f98f": "Habilitar",
             "adc281394d": "Descartar",
             "8cf80db43b": "Configura la CLI de Orca y el skill de agente para que los agentes puedan coordinarse a través de Orca.",
-            "2a3c5ddf5e": "Activar orquestación"
+            "2a3c5ddf5e": "Habilitar orquestación"
           },
           "FloatingTerminalToggleButton": {
             "3b04b065b5": "Mostrar espacio de trabajo flotante",
