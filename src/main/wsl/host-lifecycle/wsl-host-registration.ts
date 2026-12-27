@@ -15,7 +15,7 @@ import {
   wslHostNewWorkRefusal
 } from './wsl-host-add-admission'
 import { abandonWslHostAdd, connectForWslHostAdd } from './wsl-host-first-connect'
-import { noteWslHostSetupFailed } from './wsl-host-setup-failures'
+import { noteWslHostSetupError } from './wsl-host-setup-failures'
 import type { WslHostConnector, WslHostServiceDependencies } from './wsl-host-connector-contract'
 import { wslHostSshManagedRefusal } from './wsl-host-ssh-orcad-conflict'
 import type { WslOrcadConnection } from '../orcad/wsl-orcad-connection-types'
@@ -28,6 +28,8 @@ export type WslHostAddRequest = {
   distro: string
   startIfStopped?: boolean
   setAsideLeftovers?: boolean
+  /** Orca's own Add: a distro that stopped since the list was read is never started again. */
+  noBoot?: true
 }
 
 /** What registration reads from and reports to the service that owns the hosts. */
@@ -78,8 +80,9 @@ export async function registerWslHost(
   if (started) {
     return started
   }
+  const noBoot = args.noBoot === true
   const sharing = await wslHostSshManagedRefusal(distro.name, userDataPath, (name) =>
-    context.wsl().readOrcadPublicKey(name)
+    context.wsl().readOrcadPublicKey(name, noBoot)
   )
   if (sharing) {
     await abandonWslHostAdd(context.wsl(), distro.name)
@@ -94,7 +97,7 @@ export async function registerWslHost(
         ? wslHostNewWorkRefusal(context.deps)
         : wslHostAddRefusal('disabled', 'turnedOff'),
     // Strict: the request crossed from the renderer.
-    args.setAsideLeftovers === true ? { setAsideLeftovers: true } : {}
+    { ...(args.setAsideLeftovers === true ? { setAsideLeftovers: true } : {}), noBoot }
   )
   if (!('connection' in connected)) {
     return connected
@@ -115,7 +118,7 @@ export async function registerWslHost(
       }
     })
   } catch (error) {
-    noteWslHostSetupFailed(distro.name)
+    void noteWslHostSetupError(distro.name, error, () => true)
     await abandonWslHostAdd(context.wsl(), distro.name)
     return { ok: false, kind: 'failed', message: errorMessage(error) }
   }

@@ -44,7 +44,12 @@ import { classifyWslMoveOutcome } from './wsl-move-orchestrator-outcome'
 import { endsWithNothingToMove, settleUnfinishedWslMove } from './wsl-move-orchestrator-settle'
 import type { WslMoveNewHostOffer } from './wsl-move-orchestrator-queued-wakes'
 import { releaseOldMovesForNewHost, settledOnNewHost } from './wsl-move-orchestrator-new-host'
-import { hostNotReady, hostSetupRefusal, userPresent } from './wsl-move-orchestrator-away'
+import { hostNotReady, userPresent } from './wsl-move-orchestrator-away'
+import {
+  endsHostSetupWait,
+  hostSetupWait,
+  withHostSetupWaitEnded
+} from './wsl-move-orchestrator-host-setup-wait'
 import { withWslMoveStoredParkTold } from './wsl-move-orchestrator-notice'
 
 export type WslMoveOrchestratorStepContext = {
@@ -209,6 +214,10 @@ export async function runWslMoveOrchestratorStep(
   if (lapsed !== record) {
     record = commit(lapsed)
   }
+  const hostWaitEnded = endsHostSetupWait(trigger) ? withHostSetupWaitEnded(record, now()) : record
+  if (hostWaitEnded !== record) {
+    record = commit(hostWaitEnded)
+  }
   /**
    * Asked right before an automatic step connects, which may install Orca's server: a timer only
    * here, so waiting never polls the registry. The user's own step is asked by the driver.
@@ -285,14 +294,14 @@ export async function runWslMoveOrchestratorStep(
       .prepareHost(distro, () => !changedUnder(seen), own || trigger !== 'project-opened')
       .catch((): WslMoveHostReadiness => 'unverifiable')
     if (readiness !== 'ready' || changedUnder(record)) {
-      // Back at the computer during the read, or no answer yet: either way, the re-check stays.
-      const back = own ? userPresent(ports) : undefined
       if (typeof readiness === 'object' && !changedUnder(record)) {
         // Nothing else would wake a move whose host could not be set up.
-        const refused = hostSetupRefusal(readiness)
-        commit(apply(record, refused), refused)
-        return back
+        const { refused, waits } = hostSetupWait(readiness, (refusal) => apply(record, refusal))
+        commit(waits, refused)
+        return
       }
+      // Back at the computer during the read, or no answer yet: either way, the re-check stays.
+      const back = own ? userPresent(ports) : undefined
       return back ?? hostNotReady(readiness, own, awayRecheck)
     }
   }

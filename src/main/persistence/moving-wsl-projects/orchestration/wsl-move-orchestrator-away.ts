@@ -4,7 +4,6 @@
  * stopped or could not tell, and reported at most once a day per distro and `reportSlot`.
  */
 import type { WslMoveOrchestratorRecord } from '../../../../shared/wsl-move/wsl-move-orchestrator-types'
-import type { WslMoveRefusal } from '#shared/wsl-move/wsl-move-driver-types'
 import type {
   WslMoveHostReadiness,
   WslMoveOrchestratorEvent,
@@ -166,10 +165,6 @@ export function userPresent(
 ): WslMoveOrchestratorStepEnd {
   const presence = ports.presence()
   return presence === 'away' ? undefined : { away: presence }
-}
-
-export function hostSetupRefusal(failed: { setupFailed: string }): WslMoveRefusal {
-  return { outcome: 'refused', code: 'wsl_move_host_unavailable', message: failed.setupFailed }
 }
 
 /** Whether a step whose host was not readied checks again: only Orca's `own` move waits for a stopped distro. */

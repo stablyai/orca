@@ -3,7 +3,11 @@ import { errorMessage } from '../../../shared/errors/error-message'
 import type { WslHostAddResult } from '../../../shared/remote-runtime/wsl-hosts/wsl-host-types'
 import { OrcadHostUnsupportedError } from '../../orcad/diagnostics/orcad-host-unavailable'
 import type { WslHostConnector } from './wsl-host-connector-contract'
-import { WslOrcadLaunchDeferredError } from '../orcad/wsl-orcad-connection-errors'
+import {
+  WslOrcadConnectionSupersededError,
+  WslOrcadLaunchDeferredError
+} from '../orcad/wsl-orcad-connection-errors'
+import { noteWslHostSetupError } from './wsl-host-setup-failures'
 import type { WslOrcadConnectIntent } from '../orcad/wsl-orcad-connection-status'
 import {
   offersSetAsideLeftovers,
@@ -14,7 +18,7 @@ import {
   WslDistroVersion1Error,
   wslUnsupportedDistroFixMessage
 } from '../discovery/wsl-distro-unsupported'
-import { wslHostAddRefusal } from './wsl-host-add-admission'
+import { wslHostAddNotStartedRefusal, wslHostAddRefusal } from './wsl-host-add-admission'
 import { RemoteNodeRuntimeSelfTestError } from '../../managed-server/install/orcad-remote-node-runtime-report'
 import type { WslOrcadConnection } from '../orcad/wsl-orcad-connection-types'
 
@@ -31,13 +35,19 @@ export async function connectForWslHostAdd(
   connector: AddConnector,
   distro: string,
   lateRefusal: () => WslHostAddRefusal | null,
-  options: Pick<WslOrcadConnectIntent, 'setAsideLeftovers'> = {}
+  options: Pick<WslOrcadConnectIntent, 'setAsideLeftovers' | 'noBoot'> = {}
 ): Promise<{ connection: WslOrcadConnection } | WslHostAddRefusal> {
   let connection: WslOrcadConnection
   try {
     connection = await connector.connect(distro, options)
   } catch (error) {
+    // Before the abandon, which lets the distro stop.
+    void noteWslHostSetupError(distro, error, () => lateRefusal() === null)
     await abandonWslHostAdd(connector, distro)
+    const notStarted = wslHostAddNotStartedRefusal(error, distro)
+    if (notStarted) {
+      return notStarted
+    }
     if (error instanceof WslSetAsideRefusedError) {
       const { text, code, params } = error.coded
       return {
@@ -67,6 +77,7 @@ export async function connectForWslHostAdd(
       ok: false,
       kind: connectFailureKind(error),
       message: wslUnsupportedDistroFixMessage(error) ?? errorMessage(error),
+      ...(error instanceof WslOrcadConnectionSupersededError ? { closed: true } : {}),
       ...(offersSetAsideLeftovers(error) ? { leftoverServerFiles: true } : {})
     }
   }

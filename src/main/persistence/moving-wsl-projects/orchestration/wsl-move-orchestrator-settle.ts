@@ -24,12 +24,8 @@ import {
   withWslMoveOwnWaitDropped
 } from './wsl-move-orchestrator-retake'
 import { classifyWslMoveOutcome } from './wsl-move-orchestrator-outcome'
-import {
-  withWslMoveOrchestratorState,
-  wslMoveBackoffHolds,
-  wslMoveIsWaiting
-} from './wsl-move-orchestrator-transitions'
-import { hostSetupRefusal } from './wsl-move-orchestrator-away'
+import { withWslMoveOrchestratorState, wslMoveIsWaiting } from './wsl-move-orchestrator-transitions'
+import { hostSetupWait, withHostSetupWaitEnded } from './wsl-move-orchestrator-host-setup-wait'
 
 export type WslMoveSettleStep = Pick<
   WslMoveOrchestratorStepContext,
@@ -78,7 +74,11 @@ export function adoptWslMoveRecord(
   ports: WslMoveOrchestratorPorts,
   record: WslMoveOrchestratorRecord
 ): WslMoveOrchestratorRecord {
-  const settled = settleWslMoveOrchestratorRecord(record, ports.now())
+  // Each app start tries again, as it did before a failed set-up was stored.
+  const settled = settleWslMoveOrchestratorRecord(
+    withHostSetupWaitEnded(record, ports.now()),
+    ports.now()
+  )
   return turnOnDroppedWslMoveRetake(ports, record, withWslMoveOwnWaitDropped(ports, settled))
 }
 
@@ -107,7 +107,7 @@ async function settleInDoubtMove(
   if (
     state.kind === 'distro-gone' ||
     state.kind === 'distro-replaced' ||
-    (state.kind === 'backoff' && wslMoveBackoffHolds(state, trigger, ports.now()))
+    (state.kind === 'backoff' && ports.now() < state.nextAttemptAt)
   ) {
     return null
   }
@@ -126,9 +126,11 @@ async function settleInDoubtMove(
           .prepareHost(distro, () => !changedUnder(record), nobodyActed, true)
           .catch((): WslMoveHostReadiness => 'unverifiable')
       : 'failed'
-    if (typeof readiness === 'object' && !changedUnder(record) && state.kind !== 'parked') {
-      const refused = hostSetupRefusal(readiness)
-      commit(apply(record, refused), refused)
+    // A park is the user's to end, and a move waiting for its host says so until it connects.
+    const retried = state.kind !== 'parked' && state.kind !== 'waiting-for-host'
+    if (typeof readiness === 'object' && retried && !changedUnder(record)) {
+      const { refused, waits } = hostSetupWait(readiness, (refusal) => apply(record, refusal))
+      commit(waits, refused)
     }
     if (readiness !== 'ready' || changedUnder(record)) {
       return null

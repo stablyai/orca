@@ -12,6 +12,10 @@ import type { RelayedClientAudience } from '../../../shared/remote-runtime/relay
 import type { WslHostDistroCandidate } from './wsl-host-distro-list'
 import { wslDistroHolderKey } from '../discovery/wsl-distro-holder-record'
 import { wslBridgeOffline } from './wsl-bridge-offline'
+import {
+  WslDistroNotRunningError,
+  WslDistroUnverifiableConnectError
+} from '../orcad/wsl-orcad-connection-errors'
 
 type WslHostAddRefusal = Extract<WslHostAddResult, { ok: false }>
 
@@ -23,6 +27,19 @@ export function wslHostAddRefusal(
 ): WslHostAddRefusal {
   const { text, code: errorCode, params: errorParams } = wslHostAddRefusalText(code, params)
   return { ok: false, kind, message: text, errorCode, ...(errorParams ? { errorParams } : {}) }
+}
+
+/** What a no-boot step of an Add found instead of a running distro; null for any other error. */
+export function wslHostAddNotStartedRefusal(
+  error: unknown,
+  distro: string
+): WslHostAddRefusal | null {
+  if (error instanceof WslDistroNotRunningError) {
+    return wslHostAddRefusal('distro-stopped', 'distroStopped', { distro })
+  }
+  return error instanceof WslDistroUnverifiableConnectError
+    ? wslHostAddRefusal('failed', 'distroUnverifiable', { distro })
+    : null
 }
 
 export const WSL_HOST_REMOVING_MESSAGE = 'This WSL host is being removed.'

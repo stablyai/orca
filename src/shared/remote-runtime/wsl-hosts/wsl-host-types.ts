@@ -167,6 +167,8 @@ export type WslHostAddResult =
       errorParams?: WslHostCopyParams
       /** As WslHostStatus's: adding again with `setAsideLeftovers` may get past it. */
       leftoverServerFiles?: boolean
+      /** The connect was closed (a disconnect, Orca quitting), so nothing failed. */
+      closed?: boolean
     }
 
 export function wslHostEnvironmentLabel(distro: string): string {

@@ -102,6 +102,7 @@ function harness(
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: only get, isSettling and connect are read
     connector: connector as unknown as WslHostConnector,
     records: async () => records,
+    connectFailed: () => {},
     mayWake: options.mayWake ?? ((entry: WslHostDeploymentRecord) => !entry.pendingStop),
     status: (environmentId: string) => statuses.get(environmentId),
     publish: (entry: WslHostDeploymentRecord, status: WslOrcadConnectionStatus) => {

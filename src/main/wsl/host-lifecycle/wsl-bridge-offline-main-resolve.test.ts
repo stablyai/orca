@@ -9,7 +9,14 @@ import { initDataPath } from '../../persistence/loading-store/user-data-path'
 import { resetWslBridgeOfflineForTests, wslBridgeOffline } from './wsl-bridge-offline'
 import { resolveMainWslBridgeOffline } from './wsl-bridge-offline-main-resolve'
 import { noteWslBridgeOfflineAtLaunch, wslBridgeOfflineState } from './wsl-bridge-offline-rollout'
-import { loadWslHostSetupFailures, noteWslHostSetupStatus } from './wsl-host-setup-failures'
+import {
+  loadWslHostSetupFailures,
+  noteWslHostSetUp,
+  noteWslHostSetupError
+} from './wsl-host-setup-failures'
+import { WslDistroVersion1Error } from '../discovery/wsl-distro-unsupported'
+import { WslOrcadConnectionSupersededError } from '../orcad/wsl-orcad-connection-errors'
+import type * as RegistryId from '../discovery/wsl-distro-registry-id'
 import type * as DistroGate from '../discovery/wsl-background-distro-gate'
 import {
   noteWslMoveAutoMoveAtLaunch,
@@ -21,13 +28,21 @@ const NOW = 400 * DAY
 const platform = Object.getOwnPropertyDescriptor(process, 'platform')!
 let userData: string
 let projects: string[] = []
-const running = vi.hoisted((): { distros: string[] } => ({ distros: [] }))
+const wsl = vi.hoisted((): { running: string[]; registered: string[] | null } => ({
+  running: [],
+  registered: null
+}))
 vi.mock('../discovery/wsl-background-distro-gate', async (importOriginal) => ({
   ...(await importOriginal<typeof DistroGate>()),
   readSettledConfirmedRunningWslDistros: async () => ({
     status: 'confirmed',
-    distros: running.distros
+    distros: wsl.running
   })
+}))
+vi.mock('../discovery/wsl-distro-registry-id', async (importOriginal) => ({
+  ...(await importOriginal<typeof RegistryId>()),
+  readWslDistroRegistrations: async () =>
+    wsl.registered?.map((distro) => ({ id: distro, distro, version: 2 })) ?? null
 }))
 
 beforeEach(() => {
@@ -38,6 +53,8 @@ beforeEach(() => {
   Object.defineProperty(process, 'platform', { value: 'win32' })
 })
 afterEach(() => {
+  projects = []
+  wsl.registered = null
   vi.useRealTimers()
   Object.defineProperty(process, 'platform', platform)
   resetWslBridgeOfflineForTests()
@@ -54,10 +71,10 @@ const phone = (lastSeenAt: number) => ({
   lastSeenAt
 })
 
-async function launch(): Promise<void> {
+async function launch(percent = 100): Promise<void> {
   const hostSetupFailed = loadWslHostSetupFailures(userData, () => projects)
   noteWslMoveAutoMoveAtLaunch(100, true)
-  noteWslBridgeOfflineAtLaunch({ percent: 100 })
+  noteWslBridgeOfflineAtLaunch({ percent })
   await resolveMainWslBridgeOffline(
     { getSettings: () => ({ experimentalWslHosts: true }) },
     {
@@ -106,35 +123,64 @@ it.skipIf(noFileModes).each([
   expect(wslBridgeOffline()).toBe(offline)
 })
 
-const FAILED = { state: 'failed', reason: 'no Node', terminals: 'unverifiable' } as const
-const READY = { state: 'ready', census: null } as const
+const NO_NODE = new Error('could not download Node')
+const REPO = '\\\\wsl.localhost\\Ubuntu\\home\\u\\repo'
 
 it('comes back online for the run and the next launch once a host fails to set up', async () => {
-  projects = ['\\\\wsl.localhost\\Ubuntu\\home\\u\\repo']
-  running.distros = ['Ubuntu']
+  projects = [REPO]
+  wsl.running = ['Ubuntu']
   await launch()
   expect(wslBridgeOfflineState()).toBe('on')
-  await noteWslHostSetupStatus('Ubuntu', FAILED, async () => true)
+  await noteWslHostSetupError('Ubuntu', NO_NODE, () => true)
   expect(wslBridgeOfflineState()).toBe('setup_hold')
 
   await launch()
   expect(wslBridgeOfflineState()).toBe('setup_hold')
-  await noteWslHostSetupStatus('ubuntu', READY, async () => true)
+  await noteWslHostSetUp('ubuntu')
   expect(wslBridgeOffline()).toBe(false)
 
   await launch()
   expect(wslBridgeOfflineState()).toBe('on')
 })
 
-it.each([
-  ['a stopped distro', [], async () => true, ['\\\\wsl$\\Ubuntu\\home\\u\\repo']],
-  ['a removed host', ['Ubuntu'], async () => false, ['\\\\wsl$\\Ubuntu\\home\\u\\repo']],
-  ['a distro without bridge projects', ['Ubuntu'], async () => true, []]
-])('stays offline after the failure of %s', async (_name, distros, isWanted, roots) => {
+it('remembers a failure from before the rollout reached this install', async () => {
+  projects = [REPO]
+  wsl.running = ['Ubuntu']
+  await launch(0)
+  await noteWslHostSetupError('Ubuntu', NO_NODE, () => true)
+  expect(wslBridgeOfflineState()).toBe('off')
+  await launch(100)
+  expect(wslBridgeOfflineState()).toBe('setup_hold')
+  wsl.registered = ['Debian']
+  await launch(100)
+  expect(wslBridgeOfflineState()).toBe('on')
+})
+
+it.each<[string, string[], unknown, () => boolean, string[]]>([
+  ['a stopped distro', [], NO_NODE, () => true, [REPO]],
+  ['a removed host', ['Ubuntu'], NO_NODE, () => false, [REPO]],
+  ['a closed connect', ['Ubuntu'], new WslOrcadConnectionSupersededError('x'), () => true, [REPO]],
+  ['a WSL 1 distro', ['Ubuntu'], new WslDistroVersion1Error('Ubuntu'), () => true, [REPO]],
+  ['a distro without bridge projects', ['Ubuntu'], NO_NODE, () => true, []]
+])('stays offline after %s', async (_name, running, error, stillWanted, roots) => {
   projects = roots
-  running.distros = distros
+  wsl.running = running
   await launch()
-  await noteWslHostSetupStatus('Ubuntu', FAILED, isWanted)
+  await noteWslHostSetupError('Ubuntu', error, stillWanted)
+  expect(wslBridgeOfflineState()).toBe('on')
+  await launch()
+  expect(wslBridgeOfflineState()).toBe('on')
+})
+
+it('drops a failure still being checked when the host comes up, and later lost connections', async () => {
+  projects = [REPO]
+  wsl.running = ['Ubuntu']
+  await launch()
+  await Promise.all([
+    noteWslHostSetupError('Ubuntu', NO_NODE, () => true),
+    noteWslHostSetUp('Ubuntu')
+  ])
+  await noteWslHostSetupError('Ubuntu', NO_NODE, () => true, true)
   expect(wslBridgeOfflineState()).toBe('on')
   await launch()
   expect(wslBridgeOfflineState()).toBe('on')

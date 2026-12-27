@@ -40,6 +40,7 @@ export type WslHostLaunchPort = {
     connection?: WslOrcadConnection | null
   ) => void
   onStatusesChanged: (listener: () => void) => () => void
+  connectFailed: (record: WslHostDeploymentRecord, error: unknown) => void
 }
 
 export type WslHostLaunchSkip =
@@ -186,6 +187,7 @@ async function attemptWslHostLaunchConnect(
       port.publish(record, connection ? READY : CLOSED, connection)
     }
   } catch (error) {
+    port.connectFailed(record, error)
     // A real failure publishes Failed itself (Connect stays offered); a quiet one published
     // nothing, so take back the spinner.
     if (!retry && port.status(environmentId) === shown) {

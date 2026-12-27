@@ -9,24 +9,29 @@ import type { WslHostAddResult } from '#shared/remote-runtime/wsl-hosts/wsl-host
 import { isPlainRecord } from '#shared/validation/plain-record'
 import { durableWriteTempPath, writeFileDurable } from '../../filesystem/durable-file-write'
 import { readSettledConfirmedRunningWslDistros } from '../discovery/wsl-background-distro-gate'
+import { readWslDistroRegistrations } from '../discovery/wsl-distro-registry-id'
 import { wslDistroHolderKey } from '../discovery/wsl-distro-holder-record'
-import type { WslOrcadConnectionStatus } from '../orcad/wsl-orcad-connection-status'
+import {
+  WslDistroNotRegisteredError,
+  WslDistroVersion1Error
+} from '../discovery/wsl-distro-unsupported'
+import { isQuietConnectFailure } from '../orcad/wsl-orcad-connection-errors'
 import { bridgeDistroOf, wslBridgeOffline, type WslBridgeOfflineRoot } from './wsl-bridge-offline'
 import { holdWslBridgeOnlineForSetup } from './wsl-bridge-offline-rollout'
 
 const FILE_NAME = 'wsl-host-setup-failures.json'
 
-/** Add refusals that stand whether or not the distro runs. */
-const LASTING_REFUSALS: ReadonlySet<string> = new Set([
-  'unsupported-wsl1',
-  'unsupported-distro',
-  'ssh-managed',
-  'server-files-missing'
-])
+/** Add refusals before any connect. Not WSL 1: its projects are offered the conversion instead. */
+const LASTING_REFUSALS: ReadonlySet<string> = new Set(['ssh-managed', 'server-files-missing'])
+
+/** Why the host can't take its projects; a reason only a newer build knows holds as well. */
+type WslHostSetupFailure = { at: number; reason: 'setup' }
 
 class WslHostSetupFailures {
   private readonly path: string
-  private failedAt = new Map<string, number>()
+  private failed = new Map<string, unknown>()
+  /** Hosts that came up this run: losing the connection later is no failed setup. */
+  private readonly cameUp = new Set<string>()
   /** Which distros failed is unknown: online is the safe side. */
   private unreadable = false
   private readonly latest = new Map<string, object>()
@@ -43,18 +48,31 @@ class WslHostSetupFailures {
 
   async holdBridge(): Promise<boolean> {
     await this.loaded
-    return this.unreadable || this.haveBridgeProjects(new Set(this.failedAt.keys()))
+    if (this.unreadable) {
+      return true
+    }
+    const keys = new Set(this.failed.keys())
+    return this.haveBridgeProjects(keys) && this.haveBridgeProjects(await onlyRegistered(keys))
   }
 
-  async noteFailed(distro: string, counts: () => Promise<boolean>): Promise<void> {
+  /** `background`: nobody asked for this connect. */
+  async noteFailed(
+    distro: string,
+    background: boolean,
+    counts: () => Promise<boolean>
+  ): Promise<void> {
     const key = wslDistroHolderKey(distro)
+    if (background && this.cameUp.has(key)) {
+      return
+    }
     const isLatest = this.begin(key)
-    // Asked before any wait: a failed Add is over by the time one ends.
+    // Asked before any wait: a failed Add lets go of its distro next.
     const [counted] = await Promise.all([counts(), this.loaded])
     if (!counted || !isLatest()) {
       return
     }
-    this.failedAt.set(key, Date.now())
+    const failure: WslHostSetupFailure = { at: Date.now(), reason: 'setup' }
+    this.failed.set(key, failure)
     if (wslBridgeOffline() && this.haveBridgeProjects(new Set([key]))) {
       holdWslBridgeOnlineForSetup()
     }
@@ -63,9 +81,10 @@ class WslHostSetupFailures {
 
   async noteSetUp(distro: string): Promise<void> {
     const key = wslDistroHolderKey(distro)
+    this.cameUp.add(key)
     const isLatest = this.begin(key)
     await this.loaded
-    if (isLatest() && (this.failedAt.delete(key) || this.unreadable)) {
+    if (isLatest() && (this.failed.delete(key) || this.unreadable)) {
       await this.save()
     }
   }
@@ -83,8 +102,9 @@ class WslHostSetupFailures {
     }
     try {
       return this.projectRoots().some((root) => {
-        const bridge = bridgeDistroOf(typeof root === 'string' ? root : root.path)
-        return bridge !== null && keys.has(wslDistroHolderKey(bridge.distro))
+        // No move takes a Windows drive or a drive project's worktree, whatever the host does.
+        const bridge = typeof root === 'string' ? bridgeDistroOf(root) : null
+        return bridge !== null && !bridge.drive && keys.has(wslDistroHolderKey(bridge.distro))
       })
     } catch (error) {
       console.warn('[wsl-hosts] Could not read the projects of a failed WSL host:', error)
@@ -96,7 +116,7 @@ class WslHostSetupFailures {
     this.unreadable = false
     this.writing = this.writing.then(async () => {
       try {
-        const text = JSON.stringify(Object.fromEntries(this.failedAt))
+        const text = JSON.stringify(Object.fromEntries(this.failed))
         await writeFileDurable(durableWriteTempPath(this.path), this.path, text, 0o600)
       } catch (error) {
         console.warn('[wsl-hosts] Could not save which WSL hosts failed to set up:', error)
@@ -111,7 +131,7 @@ class WslHostSetupFailures {
       if (!isPlainRecord(saved)) {
         throw new Error('not a record')
       }
-      this.failedAt = new Map(Object.entries(saved).map(([key, at]) => [key, Number(at) || 0]))
+      this.failed = new Map(Object.entries(saved))
     } catch (error) {
       this.unreadable = !isDefinitiveAbsence(error)
       if (this.unreadable) {
@@ -134,38 +154,56 @@ export function loadWslHostSetupFailures(
   return () => loading.holdBridge()
 }
 
-/** A distro that isn't running failed nothing: it was stopped. The read starts none. */
-async function mayRun(distro: string): Promise<boolean> {
+/** An uninstalled distro's projects don't work online either. Reads the registry only. */
+async function onlyRegistered(keys: ReadonlySet<string>): Promise<ReadonlySet<string>> {
+  const registered = await readWslDistroRegistrations().catch(() => null)
+  const names = registered && new Set(registered.map(({ distro }) => wslDistroHolderKey(distro)))
+  return names ? new Set([...keys].filter((key) => names.has(key))) : keys
+}
+
+/** Only a distro confirmed running failed anything: else it was stopped, or WSL hangs. Starts none. */
+async function confirmedRunning(distro: string): Promise<boolean> {
   const read = await readSettledConfirmedRunningWslDistros(distro, performance.now()).catch(
     () => null
   )
   const key = wslDistroHolderKey(distro)
   return (
-    read?.status !== 'confirmed' || read.distros.some((name) => wslDistroHolderKey(name) === key)
+    read?.status === 'confirmed' && read.distros.some((name) => wslDistroHolderKey(name) === key)
   )
 }
 
-/** `isWanted`: false once the user removes the host, whose failed connects then say nothing. */
-export async function noteWslHostSetupStatus(
+export async function noteWslHostSetUp(distro: string): Promise<void> {
+  await failures?.noteSetUp(distro)
+}
+
+/**
+ * A connect's or an Add's final error, after its own second tries. `stillWanted`: false once the
+ * user turned hosts off, removed this one or has it connected after all.
+ */
+export async function noteWslHostSetupError(
   distro: string,
-  status: WslOrcadConnectionStatus,
-  isWanted: () => Promise<boolean>
+  error: unknown,
+  stillWanted: () => boolean | Promise<boolean>,
+  background = false
 ): Promise<void> {
-  if (status.state === 'ready') {
-    await failures?.noteSetUp(distro)
-  } else if (status.state === 'failed') {
-    await failures?.noteFailed(distro, async () => (await isWanted()) && (await mayRun(distro)))
+  // Closed, stopped, not installed at launch; WSL 1 and an uninstalled distro say what to do.
+  const isFailure = !(
+    isQuietConnectFailure(error) ||
+    error instanceof WslDistroVersion1Error ||
+    error instanceof WslDistroNotRegisteredError
+  )
+  if (isFailure) {
+    await failures?.noteFailed(distro, background, async () => {
+      const [wanted, running] = await Promise.all([stillWanted(), confirmedRunning(distro)])
+      return wanted && running
+    })
   }
 }
 
-/** An Add whose connect failed was already heard as a status; this hears those refused before one. */
+/** An Add refused before it connected; a failed connect is heard as its error. */
 export function noteWslHostAddResult(distro: string, result: WslHostAddResult): WslHostAddResult {
   if (!result.ok && LASTING_REFUSALS.has(result.kind)) {
-    noteWslHostSetupFailed(distro)
+    void failures?.noteFailed(distro, false, async () => true)
   }
   return result
-}
-
-export function noteWslHostSetupFailed(distro: string): void {
-  void failures?.noteFailed(distro, async () => true)
 }

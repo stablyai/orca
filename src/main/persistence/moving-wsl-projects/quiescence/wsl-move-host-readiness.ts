@@ -78,9 +78,7 @@ export async function prepareWslMoveHost(
       }
       const added = await deps.add(distro)
       if (!added.ok) {
-        // The other refusals stand until the user changes something.
-        const mayPass = added.kind === 'failed' || added.kind === 'deferred'
-        return mayPass && stillWanted() ? { setupFailed: added.message } : 'failed'
+        return stillWanted() ? addReadiness(added) : 'failed'
       }
     }
   } catch (error) {
@@ -93,8 +91,23 @@ export async function prepareWslMoveHost(
     const ended =
       error instanceof WslOrcadConnectionSupersededError ||
       !stillWanted() ||
+      (await deps.removalPending(distro)) ||
       (await deps.keptDisconnected(distro))
     return ended ? 'failed' : { setupFailed: errorMessage(error) }
   }
   return deps.isHostReady(distro) ? 'ready' : 'failed'
+}
+
+/** Only a set-up that was tried and failed is worth trying again; other refusals wait for a change. */
+function addReadiness(added: Extract<WslHostAddResult, { ok: false }>): WslMoveHostReadiness {
+  if (added.kind === 'distro-stopped') {
+    return 'not-running'
+  }
+  if (added.errorCode === 'distroUnverifiable' || added.errorCode === 'distroListUnavailable') {
+    return 'unverifiable'
+  }
+  const tried = added.kind === 'failed' || added.kind === 'deferred'
+  return tried && !added.closed && added.errorCode !== 'notRegistered'
+    ? { setupFailed: added.message }
+    : 'failed'
 }

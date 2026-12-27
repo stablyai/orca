@@ -33,8 +33,13 @@ import { WslHostStatusBoard } from './wsl-host-status-board'
 import { WslHostVisibleWork } from './wsl-host-visible-work'
 import { withWslHostIds } from './wsl-host-records'
 import { wslHolderKeepPolicy } from './wsl-orphan-holder-release'
+import { isRuntimeEnvironmentManuallyDisconnected } from '../../runtime/environments/connectivity/runtime-environment-manual-disconnect'
 import { removeWslHostServer } from './wsl-host-removal'
-import { noteWslHostAddResult, noteWslHostSetupStatus } from './wsl-host-setup-failures'
+import {
+  noteWslHostAddResult,
+  noteWslHostSetUp,
+  noteWslHostSetupError
+} from './wsl-host-setup-failures'
 import type { WslOrcadConnectionStatus } from '../orcad/wsl-orcad-connection-status'
 
 export class WslHostService {
@@ -90,7 +95,9 @@ export class WslHostService {
     connection: WslOrcadConnection | null,
     status: WslOrcadConnectionStatus
   ): Promise<void> {
-    void noteWslHostSetupStatus(distro, status, () => this.isWanted(distro))
+    if (status.state === 'ready') {
+      void noteWslHostSetUp(distro)
+    }
     const key = wslDistroHolderKey(distro)
     const change = {}
     this.connectionChanges.set(key, change)
@@ -195,9 +202,14 @@ export class WslHostService {
     }
     const { deps, removing, parked, board } = this
     const port = { deps, connector: this.wsl, removing, parked, board }
-    await this.requestedReconnects.holdDuring(environmentId, () =>
-      connectWslHostForUser(port, record, { ...options, withdrawPendingRemoval })
-    )
+    await this.requestedReconnects
+      .holdDuring(environmentId, () =>
+        connectWslHostForUser(port, record, { ...options, withdrawPendingRemoval })
+      )
+      .catch((error: unknown) => {
+        this.noteConnectFailed(record, error, options.background === true)
+        throw error
+      })
   }
 
   /** The user's Disconnect, which leaves the server and its liveness watch alone. */
@@ -294,12 +306,23 @@ export class WslHostService {
     return this.adds.isAdding(distro) || (await this.recordForDistro(distro)) !== null
   }
 
-  private async isWanted(distro: string): Promise<boolean> {
-    if (this.adds.isAdding(distro)) {
-      return true
+  private noteConnectFailed(
+    { environmentId, distro }: WslHostDeploymentRecord,
+    error: unknown,
+    background: boolean
+  ): void {
+    const stillWanted = async (): Promise<boolean> => {
+      const record = await this.recordForEnvironment(environmentId)
+      return (
+        record !== null &&
+        !record.pendingStop &&
+        !this.removing.has(environmentId) &&
+        this.deps.isEnabled() &&
+        !this.connector?.get(distro) &&
+        !(background && isRuntimeEnvironmentManuallyDisconnected(environmentId))
+      )
     }
-    const record = await this.recordForDistro(distro)
-    return record !== null && !record.pendingStop && !this.removing.has(record.environmentId)
+    void noteWslHostSetupError(distro, error, stillWanted, background)
   }
 
   /** Hosts with open work across windows; this never connects anything by itself. */
@@ -345,6 +368,7 @@ export class WslHostService {
         mayWake: (record) => this.mayWake(record),
         status: (environmentId) => this.board.get(environmentId),
         publish: (record, status, connection) => this.setStatus(record, status, connection),
+        connectFailed: (record, error) => this.noteConnectFailed(record, error, true),
         onStatusesChanged: (listener) => this.board.onChanged(listener)
       })
     }

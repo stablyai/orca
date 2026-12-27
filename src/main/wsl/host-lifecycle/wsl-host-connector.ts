@@ -37,6 +37,8 @@ import { createWslOrcadLivenessSupervisor } from '../orcad/wsl-orcad-liveness-wi
 import type { WslOrcadLivenessSupervisor } from '../orcad/wsl-orcad-liveness-supervisor'
 import { confirmsRunning } from '../orcad/wsl-orcad-liveness-evidence'
 import { requireConfirmedRunning } from '../orcad/wsl-orcad-connection-errors'
+import { whileBackgroundFenced } from '../orcad/wsl-orcad-connect-stop-fence'
+import { gateTransportOnBackgroundStops } from '../orcad/wsl-orcad-background-stop-fences'
 import { wslDistroHolderKey } from '../discovery/wsl-distro-holder-record'
 import { wslHostSwitchedOffRefusal } from './wsl-host-add-admission'
 import { wslHostServerStopReason } from '../../../shared/remote-runtime/wsl-hosts/wsl-host-failure-copy'
@@ -196,7 +198,14 @@ export function createWslHostConnector(options: {
     startForAdd: async (distro) => {
       await holder.ensureHeld(distro)
     },
-    readOrcadPublicKey: (distro) => readWslDistroOrcadPublicKey(transportFor(distro)),
+    readOrcadPublicKey: (distro, noBoot) =>
+      noBoot
+        ? whileBackgroundFenced(distro, () =>
+            readWslDistroOrcadPublicKey(
+              gateTransportOnBackgroundStops(transportFor(distro), distro)
+            )
+          )
+        : readWslDistroOrcadPublicKey(transportFor(distro)),
     connect: (distro, { noBoot, ...connectOptions } = {}) => {
       const options = noBoot ? { ...connectOptions, requireRunning } : connectOptions
       // Before the join below, which launches without liveness: every background launch is gated.

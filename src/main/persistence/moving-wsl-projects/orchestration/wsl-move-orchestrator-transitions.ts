@@ -73,7 +73,7 @@ export function mayStartWslMove(
     case 'done':
       return true
     case 'backoff':
-      return !wslMoveBackoffHolds(state, trigger, now)
+      return now >= state.nextAttemptAt
     case 'parked':
       return parkedMayStart(
         state,
@@ -84,16 +84,6 @@ export function mayStartWslMove(
     case 'distro-replaced':
       return false
   }
-}
-
-/** A host that came up ends the wait for it: the user may have set it up by hand meanwhile. */
-export function wslMoveBackoffHolds(
-  state: Extract<WslMoveOrchestratorRecord['state'], { kind: 'backoff' }>,
-  trigger: WslMoveOrchestratorTrigger,
-  now: number
-): boolean {
-  const hostCameUp = trigger === 'connect' || trigger === 'startup'
-  return now < state.nextAttemptAt && !(hostCameUp && state.reason === 'wsl_move_host_unavailable')
 }
 
 /** A move of this distro is due again: its timer checks go on, and may ready an idle host. */
