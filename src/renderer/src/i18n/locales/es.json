@@ -2855,8 +2855,8 @@
             }
           },
           "localBaseRefShallowHistoryTitle": "{{value0}} local no actualizada: clon superficial",
-          "localBaseRefShallowHistoryNamed": "\"{{value0}}\" se creó a partir de {{value1}} y no se ve afectado. Orca no pudo actualizar además tu rama local {{value2}} porque este clon solo tiene el historial reciente, así que Git no puede confirmar que {{value2}} local solo esté atrasada. Para solucionarlo en todos los espacios de trabajo nuevos, ejecuta una vez:",
-          "localBaseRefShallowHistory": "Tu espacio de trabajo se creó a partir de {{value0}} y no se ve afectado. Orca no pudo actualizar además tu rama local {{value1}} porque este clon solo tiene el historial reciente, así que Git no puede confirmar que {{value1}} local solo esté atrasada. Para solucionarlo en todos los espacios de trabajo nuevos, ejecuta una vez:",
+          "localBaseRefShallowHistoryNamed": "\"{{value0}}\" se creó a partir de {{value1}} y no se ve afectado. Orca no pudo actualizar además tu rama local {{value2}} porque este clon solo tiene el historial reciente, así que Git no puede confirmar que {{value2}} local solo esté por detrás. Para solucionarlo en todos los espacios de trabajo nuevos, ejecuta una vez:",
+          "localBaseRefShallowHistory": "Tu espacio de trabajo se creó a partir de {{value0}} y no se ve afectado. Orca no pudo actualizar además tu rama local {{value1}} porque este clon solo tiene el historial reciente, así que Git no puede confirmar que {{value1}} local solo esté por detrás. Para solucionarlo en todos los espacios de trabajo nuevos, ejecuta una vez:",
           "localBaseRefRefreshTurnOff": "Desactivar comprobación",
           "localBaseRefRefreshTurnOffHelp": "Qué hace Desactivar comprobación",
           "localBaseRefRefreshDisable": "Desactivar",
@@ -8753,7 +8753,7 @@
           "automationAvailabilityUnavailable": "No se pudo comprobar la disponibilidad de la automatización.",
           "moreIssueActions": "Más acciones de issue",
           "copyLink": "Copiar enlace",
-          "copyLinkSuccess": "{{value0}} copiado",
+          "copyLinkSuccess": "Copiado: {{value0}}",
           "copyLinkFailure": "No se pudo copiar el enlace",
           "issueLinkLabel": "Enlace del issue",
           "cliHeader": "Orca CLI",
@@ -10035,7 +10035,7 @@
           "b468f46726": "upstream/main",
           "80f7c82303": ") o una ref completa (p. ej.",
           "915ad97875": "upstream",
-          "a5c16712c1": "Se detectaron varios remotes. Escribe el nombre de un remote (p. ej.",
+          "a5c16712c1": "Se detectaron varios remotos. Escribe el nombre de un remoto (p. ej.",
           "9a14ec7400": "Elige una rama base abajo",
           "086ce7f369": "Siguiendo la rama principal ({{value0}})",
           "followingReviewBase": "Siguiendo el PR o MR de esta rama",
@@ -13182,7 +13182,7 @@
             "upstream": "upstream",
             "syncFork": "bifurcación de sincronización",
             "fastForward": "avance rápido",
-            "behindUpstream": "detrás aguas arriba",
+            "behindUpstream": "por detrás de upstream, aguas arriba",
             "origin": "origen",
             "defaultBranch": "rama predeterminada",
             "execution": "ejecución",
@@ -14038,7 +14038,7 @@
           "devOnlyCallback": "Callback solo para desarrollo.",
           "infoToast": "Toast informativo",
           "infoToastDescription": "Texto informativo largo sin acción explícita.",
-          "localCanaryBehind": "La rama canary local está detrás de origin/canary",
+          "localCanaryBehind": "La rama canary local está por detrás de origin/canary",
           "successToast": "Toast de éxito",
           "successToastDescription": "Estado de confirmación breve.",
           "settingsSaved": "Ajustes guardados",
@@ -16585,7 +16585,7 @@
             "hugeRepoIgnoreAction": "Agregar a .gitignore",
             "tooManyChanges": "Se detectaron demasiados cambios. Solo se muestran los primeros {{value0}}.",
             "submoduleTruncated": "Se omitieron más cambios del submódulo",
-            "bf5082de46": "{{value0}} copiado",
+            "bf5082de46": "Copiado: {{value0}}",
             "c06193ef57": "No se pudo copiar {{value0}}",
             "d172a4f068": "Hash del commit",
             "e283b50179": "Mensaje de commit",
@@ -16985,7 +16985,7 @@
                 },
                 "repo": {
                   "title": "Repositorio de {{provider}} no disponible",
-                  "body": "{{provider}} no pudo resolver o acceder al repositorio del remote y cuenta actuales. Verifica el remote y el acceso al repositorio, luego reintenta."
+                  "body": "Con el remoto y la cuenta actuales, {{provider}} no pudo determinar el repositorio o acceder a él. Verifica el remoto y el acceso al repositorio, luego reintenta."
                 },
                 "cli": {
                   "title": "CLI de {{provider}} no disponible",
@@ -17050,20 +17050,20 @@
                   "body": "Haz commit de tus cambios o guárdalos en el stash antes de crear una solicitud de revisión ({{reviewLabel}})."
                 },
                 "default_branch": {
-                  "title": "En la rama por defecto",
+                  "title": "En la rama predeterminada",
                   "body": "Cambia a una rama de características antes de crear una solicitud de revisión ({{reviewLabel}})."
                 },
                 "fork": {
-                  "title": "Fork head no soportado",
-                  "body": "Orca no puede crear una solicitud de revisión ({{reviewLabel}}) desde este fork head aquí."
+                  "title": "Rama del fork no compatible",
+                  "body": "Orca no puede crear aquí una solicitud de revisión ({{reviewLabel}}) desde la rama de este fork."
                 },
                 "base_missing": {
-                  "title": "La rama base no está en el remote",
-                  "body": "La base de esta rama aún no está en el remote, por lo que una solicitud de revisión ({{reviewLabel}}) no puede apuntar a ella."
+                  "title": "La rama base no está en el remoto",
+                  "body": "La base de esta rama aún no está en el remoto, por lo que una solicitud de revisión ({{reviewLabel}}) no puede apuntar a ella."
                 },
                 "unsupported": {
                   "title": "No se admiten solicitudes de revisión ({{reviewLabelCap}}) aquí",
-                  "body": "Este proveedor de repositorio no soporta la creación de una solicitud de revisión ({{reviewLabel}}) desde Orca."
+                  "body": "Este proveedor de repositorio no admite la creación de una solicitud de revisión ({{reviewLabel}}) desde Orca."
                 }
               },
               "loadFailedOnMachine": "No se pudo cargar desde {{machine}}: {{detail}}",
@@ -17191,14 +17191,14 @@
               },
               "dropdown": {
                 "items": {
-                  "7aad2c0240": "Operación de review alojada en curso…",
+                  "7aad2c0240": "Operación de revisión alojada en curso…",
                   "9e779995dd": "Crear {{value0}}",
                   "226b85a3a7": "Fetch",
                   "323bb614aa": "Commit y sincronizar",
                   "2b8e6595fd": "Commit",
                   "04d709801d": "Fetch del remoto sin hacer merge",
                   "titleCheckOutBranchToPush": "Haz checkout de una rama antes de hacer push de commits",
-                  "titleLinkedReviewTargetUnavailable": "El destino de la rama de review vinculada no está disponible",
+                  "titleLinkedReviewTargetUnavailable": "El destino de la rama de la revisión vinculada no está disponible",
                   "titlePublishBranchFirstToPush": "Publica la rama primero para hacer push de commits",
                   "titleCommitAndForcePush": "Hacer commit de los cambios preparados y force push con lease",
                   "titleCommitAndTryPush": "Hacer commit de los cambios preparados e intentar hacer push",
@@ -17228,9 +17228,9 @@
                   "titleUseForcePushToSync": "Usa Force Push — el remoto solo tiene copias antiguas de commits locales",
                   "titleBranchUpToDate": "La rama está actualizada",
                   "publishPrStatus": "Estado del PR",
-                  "publishLinkedReview": "Review vinculada",
+                  "publishLinkedReview": "Revisión vinculada",
                   "publishNoBranch": "Sin rama",
-                  "titleLinkedReviewBranchExists": "La rama de review vinculada ya existe",
+                  "titleLinkedReviewBranchExists": "La rama de la revisión vinculada ya existe",
                   "titleCheckOutBranchToPublish": "Haz checkout de una rama antes de publicar commits",
                   "titleBranchAlreadyPublished": "La rama ya está publicada",
                   "titleCreateReviewForBranch": "Crear una solicitud de revisión ({{reviewLabel}}) para esta rama",
@@ -17283,7 +17283,7 @@
                   "blockedPullFirst": "Haz pull primero",
                   "blockedUnsupportedProvider": "Proveedor no compatible",
                   "blockedExistingReview": "Ya existe una solicitud de revisión ({{reviewLabel}})",
-                  "blockedForkHeadUnsupported": "Head de fork no compatible",
+                  "blockedForkHeadUnsupported": "Rama del fork no compatible",
                   "blockedBaseNotOnRemote": "La rama base no está en el remoto",
                   "blockedBranchNotReady": "La rama no está lista",
                   "rebaseOntoNamedBase": "Hacer rebase sobre {{base}}",
@@ -17313,7 +17313,7 @@
                   "statusSyncFirst": "Sincroniza primero",
                   "statusUnsupported": "No compatible",
                   "statusStashFirst": "Haz stash primero",
-                  "statusPullFirst": "Haz Pull primero"
+                  "statusPullFirst": "Haz pull primero"
                 }
               },
               "primary": {
@@ -17341,8 +17341,8 @@
                   "74fc171e99": "Force Push en curso…",
                   "16aee3a5c1": "Commit en curso…",
                   "e61b0d7a3c": "Haz checkout de una rama antes de publicar commits.",
-                  "1d47e850cf": "Haz push de actualizaciones a la rama de review vinculada",
-                  "c39d0c75c3": "El destino de la rama de review vinculada no está disponible.",
+                  "1d47e850cf": "Haz push de actualizaciones a la rama de la revisión vinculada",
+                  "c39d0c75c3": "El destino de la rama de la revisión vinculada no está disponible.",
                   "d37e68f61d": "Preparando la rama para revisión…",
                   "c72e5e65d1": "Prepara esta rama y crea una solicitud de revisión ({{value0}})",
                   "b8e4f2a901": "Espera a que termine la operación remota.",
@@ -17357,7 +17357,7 @@
                   "f0c6e2a581": "Esta rama aún no está lista para una solicitud de revisión ({{value0}}).",
                   "8f9a0b1c2d": "No hay nada para hacer commit. La rama está actualizada.",
                   "h3i4j5k607": "Comprobando si esta rama puede crear una solicitud de revisión ({{value0}})…",
-                  "nothingToCommit": "Nada que confirmar"
+                  "nothingToCommit": "No hay nada para hacer commit"
                 }
               },
               "branch": {
@@ -17497,7 +17497,7 @@
           },
           "AiVaultPanel": {
             "resumeCommandCopied": "Comando para reanudar copiado",
-            "valueCopied": "{{value0}} copiado",
+            "valueCopied": "Copiado: {{value0}}",
             "openWorkspaceBeforeResuming": "Abre un espacio de trabajo antes de reanudar una sesión.",
             "agentSessionQueued": "Sesión de {{value0}} en cola",
             "sessionHistory": "Historial de sesiones de agentes",
@@ -17518,7 +17518,7 @@
             "sessionDeleted": "Sesión eliminada",
             "sessionDeleteFailed": "No se pudo eliminar la sesión",
             "sessionDeleteCheckingHost": "Comprobando {{value0}}…",
-            "resumeInChatConflict": "Otro chat ya está manteniendo esta conversación.",
+            "resumeInChatConflict": "Otro chat ya tiene abierta esta conversación.",
             "resumeInChatTranscriptMissing": "El historial de esta conversación no se pudo cargar, por lo que no se puede reanudar en el chat.",
             "resumeInChatFailed": "No se pudo reanudar esta sesión en un chat nuevo.",
             "resumeInNewCliUnavailable": "Esta sesión no se puede abrir en la CLI.",
