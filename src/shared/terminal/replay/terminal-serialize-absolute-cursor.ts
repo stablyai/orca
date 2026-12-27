@@ -66,6 +66,8 @@ export type SavedCursorRegister = {
   y: number
   originMode: boolean
   wraparoundMode: boolean
+  /** No SGR style or OSC 8 link when the cursor was saved. */
+  hasDefaultPen: boolean
 }
 
 // DECSC is private and per buffer; _core.buffer exposes the active register (including alt), matching what a later DECRC reads.
@@ -77,6 +79,7 @@ type TerminalWithSavedCursorCore = SerializeCursorTerminal & {
       savedY?: number
       savedOriginMode?: boolean
       savedWraparoundMode?: boolean
+      savedCurAttrData?: { fg: number; bg: number }
       ybase?: number
       scrollTop?: number
       scrollBottom?: number
@@ -106,7 +109,8 @@ export function readSavedCursorRegister(
     // Home with default modes looks like a fresh register. Leave its SGR/charset alone.
     return null
   }
-  return { x, y, originMode, wraparoundMode }
+  const hasDefaultPen = core.savedCurAttrData?.fg === 0 && core.savedCurAttrData.bg === 0
+  return { x, y, originMode, wraparoundMode, hasDefaultPen }
 }
 
 export function serializeWithAbsoluteCursor(
@@ -131,16 +135,13 @@ export function serializeWithAbsoluteCursor(
     ? buildMouseEncodingRestoreSequence(readTerminalMouseEncoding(terminal))
     : ''
   const restoresFullScreen = replaysAtCaptureWidth && isFullSnapshot(opts, terminal)
-  const cursorRestore = buildAbsoluteCursorRestoreSequence(
-    terminal,
-    savedCursor,
-    restoresFullScreen
-      ? {
-          pendingWrapRestore: (cupCursorY, pinOriginRow) =>
-            buildPendingWrapRestore(serializer, terminal, cupCursorY, pinOriginRow)
-        }
-      : {}
-  )
+  const cursorRestore = buildAbsoluteCursorRestoreSequence(terminal, savedCursor, {
+    livePen: savedCursor?.hasDefaultPen ? serializeCurrentPenState(serializer, terminal) : '',
+    ...(restoresFullScreen && {
+      pendingWrapRestore: (cupCursorY: number, pinOriginRow: boolean) =>
+        buildPendingWrapRestore(serializer, terminal, cupCursorY, pinOriginRow)
+    })
+  })
   // Tab stops are set by moving the cursor, so they need the absolute cursor restore after them.
   const tabStopRestore =
     cursorRestore !== '' && restoresFullScreen ? buildTabStopRestoreSequence(terminal) : ''
@@ -281,9 +282,17 @@ function serializesModes(opts: unknown): boolean {
   )
 }
 
-// DECSC saves the current wrap mode. Change it only around the save, before repainting the live edge.
-function saveCursorSequence(saved: SavedCursorRegister, liveWrap: boolean): string {
-  const save = `\x1b[r\x1b[?6${saved.originMode ? 'h' : 'l'}\x1b[${saved.y + 1};${saved.x + 1}H\x1b7`
+// DECSC saves the current wrap mode and pen. Change them only around the save, before repainting the live edge.
+function saveCursorSequence(
+  saved: SavedCursorRegister,
+  liveWrap: boolean,
+  livePen: string
+): string {
+  const position = `\x1b[r\x1b[?6${saved.originMode ? 'h' : 'l'}\x1b[${saved.y + 1};${saved.x + 1}H`
+  const save =
+    saved.hasDefaultPen && livePen !== ''
+      ? `${position}\x1b[0m\x1b]8;;\x1b\\\x1b7${livePen}`
+      : `${position}\x1b7`
   return saved.wraparoundMode === liveWrap
     ? save
     : `\x1b[?7${saved.wraparoundMode ? 'h' : 'l'}${save}\x1b[?7${liveWrap ? 'h' : 'l'}`
@@ -295,6 +304,7 @@ export function buildAbsoluteCursorRestoreSequence(
   savedCursor?: SavedCursorRegister | null,
   options: {
     restoreModesWithoutCursor?: boolean
+    livePen?: string
     pendingWrapRestore?: (cupCursorY: number, pinOriginRow: boolean) => string | null
   } = {}
 ): string {
@@ -321,9 +331,13 @@ export function buildAbsoluteCursorRestoreSequence(
   if (!canRestoreCurrentCursor && options.restoreModesWithoutCursor !== true) {
     return ''
   }
-  // Save against a full region so old margins cannot hide the row. The saved pen still uses the final SGR/charset.
+  // Save against a full region so old margins cannot hide the row. A styled saved pen and the charset still use the final state.
   const savedRestore = savedCursor
-    ? saveCursorSequence(savedCursor, terminalWithCore.modes?.wraparoundMode !== false)
+    ? saveCursorSequence(
+        savedCursor,
+        terminalWithCore.modes?.wraparoundMode !== false,
+        options.livePen ?? ''
+      )
     : ''
   const mustRestoreModes = savedCursor != null || options.restoreModesWithoutCursor === true
   const scrollRegionRestore =
