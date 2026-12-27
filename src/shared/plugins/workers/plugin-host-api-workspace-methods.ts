@@ -1,3 +1,4 @@
+import { posix } from 'node:path'
 import { z } from 'zod'
 import { lazyZodSchema } from '../../schema/lazy-zod-schema'
 import { isTuiAgent } from '../../agent-launch/catalog/tui-agent-config'
@@ -234,6 +235,24 @@ export function isPluginWorkspaceRelativePath(path: string): boolean {
     segments.every((segment) => segment !== '..') &&
     segments.some((segment) => segment !== '' && segment !== '.')
   )
+}
+
+/** Whether `repo` is a workspace-root-relative path a plugin may name. */
+/**
+ * Whether `repo` is a workspace-root-relative path a plugin may name. The path must already be
+ * normalised: readers strip it as a prefix from a workspace-relative file path, so `pkg/sub/` and
+ * `pkg/sub` must not both pass as the same repository.
+ */
+export function isWorkspaceRelativeRepo(repo: string): boolean {
+  if (repo === '') {
+    return true
+  }
+  if (repo.startsWith('/') || /^[A-Za-z]:[\\/]/.test(repo) || repo.includes('\\')) {
+    return false
+  }
+  // posix.normalize keeps a trailing slash, so compare against a slash-free copy too.
+  const normalized = posix.normalize(repo).replace(/\/+$/, '')
+  return normalized === repo && normalized !== '..' && !normalized.startsWith('../')
 }
 
 const editorOpenParams = lazyZodSchema(() =>
