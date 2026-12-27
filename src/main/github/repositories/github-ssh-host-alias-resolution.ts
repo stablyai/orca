@@ -35,7 +35,7 @@ type SshHostnameResolution = {
   port?: number
 }
 
-type SshHostnameCacheEntry = SshHostnameResolution & { expiresAt: number }
+type SshHostnameCacheEntry = SshHostnameResolution & { startedAt: number; expiresAt: number }
 
 const sshHostnameCache = new Map<string, SshHostnameCacheEntry>()
 const sshHostnameInFlight = new Map<string, Promise<SshHostnameCacheEntry>>()
@@ -90,18 +90,21 @@ async function resolveSshConfigInRuntime(
 /** Resolve OpenSSH Host → HostName and Port in the repository runtime. */
 export async function resolveSshConfigHostname(
   host: string,
-  context: SshConfigResolutionContext = { repoPath: '' }
+  context: SshConfigResolutionContext = { repoPath: '' },
+  notBefore = 0
 ): Promise<SshHostnameResolution> {
   const cacheKey = `${sshRuntimeCacheKey(context)}\0${host}`
   const now = Date.now()
+  const since = Math.min(now, notBefore)
   pruneSshHostnameCache(now)
   const cached = sshHostnameCache.get(cacheKey)
-  if (cached && cached.expiresAt > now) {
+  if (cached && cached.expiresAt > now && cached.startedAt >= since) {
     return cached
   }
   const inFlight = sshHostnameInFlight.get(cacheKey)
   if (inFlight) {
-    return inFlight
+    const entry = await inFlight
+    return entry.startedAt >= since ? entry : resolveSshConfigHostname(host, context, since)
   }
   const probe = (async (): Promise<SshHostnameCacheEntry> => {
     const config = await resolveSshConfigInRuntime(host, context)
@@ -111,6 +114,7 @@ export async function resolveSshConfigHostname(
       hostname,
       resolved,
       port: config?.port,
+      startedAt: now,
       expiresAt:
         Date.now() + (resolved ? SSH_HOSTNAME_CACHE_TTL_MS : SSH_HOSTNAME_FAILURE_CACHE_TTL_MS)
     }

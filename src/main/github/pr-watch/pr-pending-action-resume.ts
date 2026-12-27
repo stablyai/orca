@@ -140,7 +140,7 @@ export class PRPendingActionResume {
       const verified = await verifyOpenedPRAction(this.deps, row, obligation.target, workspace)
       return this.settle(row, [index], verified)
     }
-    const remote = await this.deps.resolvePushRemote(workspace, obligation.evidence)
+    const remote = await this.deps.resolvePushRemote(workspace, obligation.evidence, row)
     if (this.stopped) {
       return
     }

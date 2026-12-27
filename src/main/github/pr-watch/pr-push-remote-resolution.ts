@@ -1,63 +1,60 @@
-import { getEnterpriseGitHubRepoSlugForRemoteUrl } from '../repositories/github-enterprise-repository'
-import { parseGitHubRemoteIdentity } from '../repositories/github-remote-identity-parsing'
-import { classifyGitHubOwnerRepoFromRemoteUrl } from '../repositories/github-ssh-host-alias-resolution'
+import { isLocalFilesystemRemote } from '#shared/git/remotes/git-remote-identity'
+import {
+  effectiveGitHubRemoteHost,
+  gitHubSshConfigHostAlias,
+  parseGitHubRemoteIdentity,
+  userlessScpHost
+} from '../repositories/github-remote-identity-parsing'
+import { resolveSshConfigHostname } from '../repositories/github-ssh-host-alias-resolution'
 import type { PushRemote } from './pr-chat-action-recorder'
-import type { PRPendingObligation } from './pr-pending-actions'
+import type { PRPendingActionRow, PRPendingObligation } from './pr-pending-actions'
 import type { PRWatchWorkspace } from './pr-watch-types'
 
-/** A push's `To` target, its SSH host alias resolved through the checkout's config. A URL git
- *  printed without its user is tried as `git@`; a host that names no GitHub stays as parsed. */
+/** Resolve the printed push target before comparing it with the PR's own head repository. */
 export async function resolvePushRemote(
-  workspace: PRWatchWorkspace,
-  evidence: Extract<PRPendingObligation, { kind: 'pushed' }>['evidence']
+  workspace: Pick<PRWatchWorkspace, 'checkoutPath' | 'connectionId' | 'wslDistro'>,
+  evidence: Extract<PRPendingObligation, { kind: 'pushed' }>['evidence'],
+  row: Pick<PRPendingActionRow, 'finishedAt' | 'attempts' | 'verifyDeadlineAt'>
 ): Promise<PushRemote | 'unknown' | null> {
   const url = evidence.remoteUrl
-  if (!url) {
+  if (!url || isLocalFilesystemRemote(url) || /^[^:/]+::/u.test(url)) {
     return 'unknown'
   }
-  const localGitOptions = workspace.wslDistro ? { wslDistro: workspace.wslDistro } : {}
-  const context = {
-    repoPath: workspace.checkoutPath,
-    connectionId: workspace.connectionId,
-    ...localGitOptions
+  // Git can omit the user in an scp-style `To` line.
+  const remote = userlessScpHost(url) ? `git@${url}` : url
+  const identity = parseGitHubRemoteIdentity(remote)
+  if (!identity) {
+    return 'unknown'
   }
-  if (/^https?:\/\//i.test(url)) {
-    const result = await classifyGitHubOwnerRepoFromRemoteUrl(url, context)
-    if (result.kind === 'indeterminate') {
-      return null
-    }
-    if (result.kind === 'github') {
-      const { owner, repo, host } = result.ownerRepo
-      return { host: host ?? 'github.com', owner, repo }
-    }
-    const parsed = parseGitHubRemoteIdentity(url)
-    if (parsed && parsed.host.includes('.')) {
-      return { host: parsed.host, owner: parsed.owner, repo: parsed.repo }
-    }
-    return evidence.remote?.host.includes('.') ? evidence.remote : 'unknown'
+  const alias = gitHubSshConfigHostAlias(remote)
+  if (!alias) {
+    return identity
   }
-  const scpLike = !url.includes('://') && !url.includes('@')
-  for (const candidate of scpLike ? [url, `git@${url}`] : [url]) {
-    const result = await classifyGitHubOwnerRepoFromRemoteUrl(candidate, context)
-    if (result.kind === 'indeterminate') {
-      return null
-    }
-    if (result.kind === 'github') {
-      const { owner, repo, host } = result.ownerRepo
-      return { host: host ?? 'github.com', owner, repo }
-    }
-    const enterprise = await getEnterpriseGitHubRepoSlugForRemoteUrl(
-      workspace.checkoutPath,
-      candidate,
-      workspace.connectionId,
-      localGitOptions
-    )
-    if (enterprise === undefined) {
-      return null
-    }
-    if (enterprise) {
-      return { host: enterprise.host, owner: enterprise.owner, repo: enterprise.repo }
-    }
+  // A cached HostName from before the push might belong to a previous destination.
+  const { hostname } = await resolveSshConfigHostname(
+    alias,
+    {
+      repoPath: workspace.checkoutPath,
+      connectionId: workspace.connectionId,
+      wslDistro: workspace.wslDistro
+    },
+    row.finishedAt
+  )
+  if (!hostname) {
+    return null
   }
-  return evidence.remote?.host.includes('.') ? evidence.remote : 'unknown'
+  const host = effectiveGitHubRemoteHost(identity.host, hostname)
+  if (host === identity.host) {
+    return host.includes('.') ? identity : 'unknown'
+  }
+  // Replaying an unverified alias after a restart can credit a different enterprise installation.
+  if (
+    host !== 'github.com' &&
+    (row.finishedAt < performance.timeOrigin ||
+      row.attempts > 0 ||
+      row.verifyDeadlineAt <= Date.now())
+  ) {
+    return 'unknown'
+  }
+  return { ...identity, host }
 }
