@@ -57,6 +57,8 @@ export async function attach() {
   app.browser = await until('CDP', () => chromium.connectOverCDP(`http://127.0.0.1:${port}`), 30000, 1000)
   app.page = await until('main window', async () => { for (const p of app.browser.contexts().flatMap((c) => c.pages())) if (await p.evaluate(() => typeof window.api?.settings?.get === 'function' && !!document.querySelector('#root')?.children.length).catch(() => false)) return p }, 60000, 500)
   app.page.setDefaultTimeout(15000)
+  // The app still runs with ORCA_BACKGROUND_LAUNCH=1; only the runner's private virtual display shows it, so frames are painted.
+  log('windows', spawnSync('bash', ['-c', 'for w in $(xdotool search --pid $0 2>/dev/null; xdotool search --class orca 2>/dev/null); do g=$(xdotool getwindowgeometry --shell $w | grep -E "WIDTH|HEIGHT" | tr "\\n" " "); case "$g" in "WIDTH=1 "*|"WIDTH=10 "*) ;; *) xdotool windowmap $w; echo "$w $g";; esac; done', String(app.child.pid)], { encoding: 'utf8', env: { ...process.env } }).stdout.trim())
   await app.page.setViewportSize({ width: 1600, height: 1000 }).catch((e) => log('viewport', e.message.slice(0, 200)))
   log('window', await app.page.evaluate(() => [innerWidth, innerHeight, document.visibilityState, document.hasFocus()]))
   app.page.on('console', (m) => { if (m.type() === 'error' || m.type() === 'warning') fs.appendFileSync(errs, `[${app.launches}] ${m.type()} ${m.text().slice(0, 500)}\n`) })

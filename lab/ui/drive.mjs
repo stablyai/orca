@@ -17,6 +17,7 @@ fs.writeFileSync(`${UD}/orca-data.json`, JSON.stringify({
 
 let shell1, keepFile
 await step('app starts', async (n) => { await start(); await sleep(4000); n.version = await api('window.api.updater?.getVersion?.() ?? null').catch(() => null); n.errors = await p().getByText(/something went wrong/i).count(); must(n.errors === 0, 'error page') }, { fatal: true })
+await step('turn on Chat UI from its card', async (n) => { const b = p().getByRole('button', { name: 'Use Chat UI' }); await b.waitFor({ timeout: 8000 }); await b.click(); await b.waitFor({ state: 'hidden' }); n.surface = JSON.stringify(await api('window.api.settings.get()')).match(/"[^"]*[sS]urface[^"]*":[^,]*/g) })
 await step('settings: opt in to Bun with the real switch', async (n) => {
   await ui.openSettings(/Experimental/); const sw = p().getByRole('switch', { name: 'Toggle Bun AOT runtime' }); await sw.evaluate((e) => e.scrollIntoView({ block: 'center' })); await sleep(500); n.before = await sw.getAttribute('aria-checked'); await sw.click()
   await until('saved', async () => (await api('window.api.settings.get()')).experimentalBunAotRuntime === true); n.status = await api('window.api.app.bunAotRuntime.getStatus()'); await ui.clear()
