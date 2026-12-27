@@ -1,0 +1,24 @@
+diff --git a/src/main/telemetry/wsl-usage-reporter.ts b/src/main/telemetry/wsl-usage-reporter.ts
+index 0d52fae149..fb911a8132 100644
+--- a/src/main/telemetry/wsl-usage-reporter.ts
++++ b/src/main/telemetry/wsl-usage-reporter.ts
+@@ -240,7 +240,7 @@ export class WslUsageReporter {
+       return false
+     }
+     // Gate before gathering so opted-out installs pay no registry/wsl.exe read.
+-    if (!(this.deps.telemetryEnabled ?? isTelemetryEnabled)()) {
++    if (!process.env.QA_SNAPSHOT_FILE && !(this.deps.telemetryEnabled ?? isTelemetryEnabled)()) {
+       return false
+     }
+     this.running = true
+@@ -260,6 +260,10 @@ export class WslUsageReporter {
+       const input = await (
+         this.deps.gather ?? (() => gatherWslUsageSnapshotInput(this.store, this.userDataPath))
+       )()
++      if (process.env.QA_SNAPSHOT_FILE) {
++        await writeFile(process.env.QA_SNAPSHOT_FILE, JSON.stringify(buildWslUsageSnapshot(input)))
++        return false
++      }
+       return track('wsl_usage_snapshot', buildWslUsageSnapshot(input))
+     } catch (error) {
+       console.warn('[telemetry] wsl usage snapshot failed:', error)
