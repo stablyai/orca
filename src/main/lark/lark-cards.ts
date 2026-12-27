@@ -21,12 +21,7 @@ import {
   type LarkSettledStatusKind
 } from './lark-progress-cards'
 
-export {
-  LARK_CARD_MAX_BYTES,
-  buildStatusCard,
-  serializedCardByteLength,
-  type LarkCard2
-} from './lark-progress-cards'
+export { buildStatusCard, type LarkCard2 } from './lark-progress-cards'
 
 export type LarkCardButtonOption = {
   id: string
@@ -99,7 +94,7 @@ const escapedByteLength = (value: unknown): number =>
   Buffer.byteLength(JSON.stringify(JSON.stringify(value)))
 
 /** Whole and small enough to send, also once its quotes are escaped inside the request. */
-const cardFits = (card: LarkCard2): boolean =>
+export const cardFits = (card: LarkCard2): boolean =>
   serializedCardByteLength(card) <= LARK_CARD_MAX_BYTES &&
   escapedByteLength(card) <= LARK_ESCAPED_CARD_MAX_BYTES
 
