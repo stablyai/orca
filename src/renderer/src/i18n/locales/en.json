@@ -23559,6 +23559,7 @@
         "contextCleared": "Context cleared",
         "compaction": "Context compacted",
         "idleCompaction": "Context compacted while idle",
+        "autoCompactPaused": "Auto-compact is paused for this chat: compacting didn't bring the context under its limit. It resumes after you compact by hand, clear the chat or change the auto-compact setting.",
         "details": "Details",
         "plan": "Plan",
         "historyRepaired": "Part of this chat's history couldn't be loaded.",
@@ -26186,9 +26187,8 @@
         "claudeArtifactToolSearchPublish": "publish",
         "claudeArtifactToolSearchTokens": "tokens",
         "autoCompactTitle": "Auto-compact by context size",
-        "autoCompactCopy": "Automatically runs /compact after a turn finishes once a chat reaches the configured token threshold, keeping the prompt cache warm and avoiding higher context pricing tiers.",
+        "autoCompactCopy": "Runs /compact after a turn finishes once a chat reaches the share of its context window or the token cap, whichever comes first. If compacting doesn't help, it pauses for that chat. Set both to none to turn it off.",
         "autoCompactOff": "Off",
-        "autoCompactAgentAriaLabel": "Auto-compact threshold for {{agent}}",
         "autoCompactSearchAutoCompact": "auto compact",
         "autoCompactSearchThreshold": "threshold",
         "autoCompactSearchTokens": "tokens",
@@ -26242,7 +26242,11 @@
         "bareGitHubReferencesCopy": "Open the project's issues and pull requests. owner/repo#123 and full URLs always stay linked.",
         "bareGitHubReferencesSearchNumber": "issue number",
         "bareGitHubReferencesSearchAutolink": "autolink",
-        "bareGitHubReferencesSearchPreview": "preview"
+        "bareGitHubReferencesSearchPreview": "preview",
+        "autoCompactCapAriaLabel": "Auto-compact token cap for {{agent}}",
+        "autoCompactPercentAriaLabel": "Auto-compact share of the context window for {{agent}}",
+        "autoCompactNoPercent": "No %",
+        "autoCompactNoCap": "No cap"
       },
       "voice": {
         "dictationLanguage": {

@@ -1,5 +1,6 @@
-// Compact chats automatically: either immediately after a turn crosses a provider's configured
-// context-token threshold, or before Claude's 1h prompt cache expires while idle above 200k tokens.
+// Compact chats automatically: right after a settled turn crosses its provider's auto-compact policy,
+// else before Claude's 1h prompt cache expires while idle above 200k tokens. One timer per chat, and
+// any compaction (ours, the user's or the agent's own) resets usage to unknown, so no point is compacted twice.
 
 import type { StructuredAgentSessionMutationContext } from '../operations/structured-agent-session-mutation-context'
 import type { StructuredAgentSessionHost } from '../host/structured-agent-session-host'
@@ -7,9 +8,20 @@ import { structuredAgentSessionConversationFence } from '../host/structured-agen
 import { retainedStructuredAgentSessionWork } from '../delivery/structured-agent-session-outgrown-retirement'
 import { structuredAgentSessionChildHasOpenWork } from '../termination/structured-agent-session-idle-sweep'
 import { agentSessionConversationCommandFields } from '../../../../shared/agent-session/conversation-context/agent-session-conversation-command'
-import { contextUsageUsedTokens } from '../../../../shared/native-chat/settings/native-chat-auto-compact'
-import type { AgentSessionContextUsage } from '../../../../shared/agent-session/conversation-context/agent-session-context-usage'
-import { isStructuredAgentSessionCommandTurnId } from '../../../../shared/agent-session/view/structured-agent-session-command-turn-identity'
+import {
+  contextUsageUsedTokens,
+  nativeChatAutoCompactReading,
+  type NativeChatAutoCompactPolicy
+} from '#shared/native-chat/settings/native-chat-auto-compact'
+import { AGENT_JOURNAL_THREAD_SCOPE } from '#shared/agent-session/journal/agent-session-journal-types'
+import { AGENT_SESSION_TURN_NOTICE_PRESENTATION } from '#shared/agent-session/journal/agent-session-turn-notice'
+import { getRuntimeDesktopSurface } from '../../../runtime/construction/runtime-desktop-surface'
+import {
+  createAutoCompactGuard,
+  type AutoCompactPauseReason
+} from './structured-agent-session-auto-compact-guard'
+import type { AgentSessionContextUsage } from '#shared/agent-session/conversation-context/agent-session-context-usage'
+import { isStructuredAgentSessionCommandTurnId } from '#shared/agent-session/view/structured-agent-session-command-turn-identity'
 import { computeAgentSessionPayloadFingerprint } from '../../../../shared/agent-session/lifecycle/operations/agent-session-mutation-envelope'
 import { randomUUID } from 'node:crypto'
 import { agentSessionProviderHandleChainHead } from '../../../../shared/agent-session/lifecycle/provider-handles/agent-session-provider-handle'
@@ -22,6 +34,9 @@ const LATEST_START_BEFORE_EXPIRY_MS = 2 * 60_000
 // Brief settle window after turn completion so queued follow-ups or final usage flushes land first.
 const THRESHOLD_COMPACTION_DELAY_MS = 1_500
 const IDLE_COMPACTION_CALLER = { callerKey: 'trusted-local:idle-compaction' }
+const PAUSED_NOTE_KEY = 'components.native-chat.notices.autoCompactPaused'
+const PAUSED_NOTE_TEXT =
+  "Auto-compact is paused for this chat: compacting didn't bring the context under its limit. It resumes after you compact by hand, clear the chat or change the auto-compact setting."
 
 /** The main thread's prompt cache as its last request left it; it lives from `requestedAt`. */
 export type AgentSessionPromptCacheClock = {
@@ -31,6 +46,10 @@ export type AgentSessionPromptCacheClock = {
 }
 
 export { contextUsageUsedTokens }
+
+function claudeAutoCompactOff(usage: AgentSessionContextUsage | undefined): boolean {
+  return usage?.used?.kind === 'report' && usage.used.autoCompactAtTokens === undefined
+}
 
 export function idleCompactionDue(
   clock: AgentSessionPromptCacheClock | null
@@ -44,14 +63,142 @@ export function idleCompactionDue(
   }
 }
 
+type IdleState = {
+  turnContextUsage: AgentSessionContextUsage | undefined
+  sessionContextUsage: AgentSessionContextUsage
+}
+
+/** The chat as a compaction would find it, or null when it isn't settled and idle on this turn. */
+async function readIdleState(
+  context: StructuredAgentSessionMutationContext,
+  sessionId: string,
+  turnId: string
+): Promise<IdleState | null> {
+  const { store, usageLimitAutoContinue } = context.deps
+  const record = store.getRecord(sessionId)
+  if (
+    !record ||
+    store.isSessionExplicitlyClosed(sessionId) ||
+    usageLimitAutoContinue?.isWorkspaceAsleep(
+      record.location.workspaceId,
+      record.location.executionHostId
+    ) === true
+  ) {
+    return null
+  }
+  // A resumed agent runs on the account selected now; another account can't read this cache.
+  const launched = context.sessions.get(sessionId)?.child ? undefined : record.launchedAccount
+  const launchHome = launched && (await context.deps.launchAccountHome?.(record, 'identity'))
+  if (launched && launchHome && !agentSessionAccountHomesEqual(launchHome, launched.accountHome)) {
+    return null
+  }
+  const { journal } = await context.conversation(sessionId)
+  const [turn, pending, queued, sessionContextUsage] = await Promise.all([
+    journal.reads.newestTurn(),
+    journal.reads.pendingSubmissions(),
+    journal.queuedMessages.list(),
+    journal.reads.optionsContext(true).then((options) => options.contextUsage ?? {})
+  ])
+  if (
+    turn?.turnId !== turnId ||
+    turn.state !== 'completed' ||
+    pending.length > 0 ||
+    queued.length > 0
+  ) {
+    return null
+  }
+  const work = retainedStructuredAgentSessionWork(context, sessionId)
+  if (structuredAgentSessionChildHasOpenWork(work, await work.currentWork())) {
+    return null
+  }
+  return { turnContextUsage: turn.contextUsage, sessionContextUsage }
+}
+
+function autoCompactPolicy(
+  context: StructuredAgentSessionMutationContext,
+  sessionId: string
+): NativeChatAutoCompactPolicy | null {
+  const record = context.deps.store.getRecord(sessionId)
+  if (!record || context.deps.agents.capabilities(record.provider)?.compact !== true) {
+    return null
+  }
+  return context.deps.idleCompaction?.policy?.(record.provider) ?? null
+}
+
+/** Tells the chat its auto-compaction paused, as a notice its agent never sees. */
+async function notePaused(
+  context: StructuredAgentSessionMutationContext,
+  sessionId: string,
+  reason: AutoCompactPauseReason
+): Promise<void> {
+  context.deps.logger.warn('auto-compaction paused for this chat', {
+    scope: 'idle-compaction',
+    sessionId,
+    reason
+  })
+  const text =
+    getRuntimeDesktopSurface().translateNotification?.(PAUSED_NOTE_KEY, PAUSED_NOTE_TEXT) ??
+    PAUSED_NOTE_TEXT
+  const { journal } = await context.conversation(sessionId)
+  await journal.appendItem(
+    { provider: 'orca', clientMessageId: `auto-compact-paused:${randomUUID()}` },
+    {
+      kind: 'status',
+      text,
+      tone: 'notice',
+      presentation: AGENT_SESSION_TURN_NOTICE_PRESENTATION
+    },
+    {
+      fence: structuredAgentSessionConversationFence(context.deps.store, sessionId),
+      turnScope: AGENT_JOURNAL_THREAD_SCOPE
+    }
+  )
+}
+
+async function sendCompaction(
+  context: StructuredAgentSessionMutationContext,
+  host: StructuredAgentSessionHost,
+  sessionId: string
+): Promise<void> {
+  const result = await host.conversationCommand(IDLE_COMPACTION_CALLER, {
+    envelope: {
+      sessionId,
+      clientOperationId: createStructuredAgentSessionOperationId(randomUUID, context.now()),
+      expectedRuntimeFence: structuredAgentSessionConversationFence(context.deps.store, sessionId),
+      payloadFingerprint: computeAgentSessionPayloadFingerprint({
+        method: 'agentSession.conversationCommand',
+        sessionId,
+        fields: agentSessionConversationCommandFields('compact')
+      })
+    },
+    command: 'compact',
+    idle: true
+  })
+  // An unconfirmed handover may still run; only a refusal leaves no compaction to release after.
+  const refusal = result.ok
+    ? result.value.state === 'completed' && result.value.error
+    : result.refusal.message
+  if (refusal) {
+    throw new Error(refusal)
+  }
+}
+
 /** Reads the host lazily: it starts while the host is still being built. */
 export function startStructuredAgentSessionIdleCompaction(
   hostContext: () => StructuredAgentSessionMutationContext,
   host: StructuredAgentSessionHost
-): { dispose: () => void } {
+): {
+  commandRequested: (params: {
+    envelope: { sessionId: string }
+    command: string
+    idle?: true
+  }) => void
+  dispose: () => void
+} {
   let built: StructuredAgentSessionMutationContext | undefined
   const ctx = () => (built ??= hostContext())
   const timers = new Map<string, ReturnType<typeof setTimeout>>()
+  const guard = createAutoCompactGuard(() => ctx().now())
   // Agents started only to compact: let go once that compaction has run.
   const releaseAfter = new Map<string, 'sent' | 'running'>()
   let disposed = false
@@ -76,110 +223,20 @@ export function startStructuredAgentSessionIdleCompaction(
       : null
   }
 
-  const readIdleState = async (
-    sessionId: string,
-    turnId: string
-  ): Promise<{
-    turnContextUsage: AgentSessionContextUsage | undefined
-    sessionContextUsage: AgentSessionContextUsage
-  } | null> => {
-    const context = ctx()
-    const { store, usageLimitAutoContinue } = context.deps
-    const record = store.getRecord(sessionId)
-    if (
-      !record ||
-      store.isSessionExplicitlyClosed(sessionId) ||
-      usageLimitAutoContinue?.isWorkspaceAsleep(
-        record.location.workspaceId,
-        record.location.executionHostId
-      ) === true
-    ) {
-      return null
-    }
-    // A resumed agent runs on the account selected now; another account can't read this cache.
-    const launched = context.sessions.get(sessionId)?.child ? undefined : record.launchedAccount
-    const launchHome = launched && (await context.deps.launchAccountHome?.(record, 'identity'))
-    if (
-      launched &&
-      launchHome &&
-      !agentSessionAccountHomesEqual(launchHome, launched.accountHome)
-    ) {
-      return null
-    }
-    const { journal } = await context.conversation(sessionId)
-    const [turn, pending, queued, sessionContextUsage] = await Promise.all([
-      journal.reads.newestTurn(),
-      journal.reads.pendingSubmissions(),
-      journal.queuedMessages.list(),
-      journal.reads.optionsContext(true).then((options) => options.contextUsage ?? {})
-    ])
-    if (
-      turn?.turnId !== turnId ||
-      turn.state !== 'completed' ||
-      pending.length > 0 ||
-      queued.length > 0
-    ) {
-      return null
-    }
-    const work = retainedStructuredAgentSessionWork(context, sessionId)
-    if (structuredAgentSessionChildHasOpenWork(work, await work.currentWork())) {
-      return null
-    }
-    return { turnContextUsage: turn.contextUsage, sessionContextUsage }
-  }
-
   const stillIdleForCache = async (sessionId: string, turnId: string): Promise<boolean> => {
-    const idle = await readIdleState(sessionId, turnId)
-    if (!idle) {
-      return false
-    }
-    const used = idle.turnContextUsage?.used
-    // Claude's own auto-compact is off: this person doesn't want compaction they didn't ask for.
-    return !(used?.kind === 'report' && used.autoCompactAtTokens === undefined)
+    const idle = await readIdleState(ctx(), sessionId, turnId)
+    return idle !== null && !claudeAutoCompactOff(idle.turnContextUsage)
   }
 
-  const thresholdFor = (sessionId: string): number | null => {
-    if (disposed) {
-      return null
-    }
-    const context = ctx()
-    const record = context.deps.store.getRecord(sessionId)
-    if (!record || context.deps.agents.capabilities(record.provider)?.compact !== true) {
-      return null
-    }
-    const threshold = context.deps.idleCompaction?.thresholdTokens?.(record.provider) ?? null
-    return threshold !== null && Number.isFinite(threshold) && threshold > 0 ? threshold : null
-  }
-
-  const compact = async (sessionId: string): Promise<void> => {
-    const context = ctx()
-    const result = await host.conversationCommand(IDLE_COMPACTION_CALLER, {
-      envelope: {
-        sessionId,
-        clientOperationId: createStructuredAgentSessionOperationId(randomUUID, context.now()),
-        expectedRuntimeFence: structuredAgentSessionConversationFence(
-          context.deps.store,
-          sessionId
-        ),
-        payloadFingerprint: computeAgentSessionPayloadFingerprint({
-          method: 'agentSession.conversationCommand',
-          sessionId,
-          fields: agentSessionConversationCommandFields('compact')
-        })
-      },
-      command: 'compact',
-      idle: true
-    })
-    // An unconfirmed handover may still run; only a refusal leaves no compaction to release after.
-    const refusal = result.ok
-      ? result.value.state === 'completed' && result.value.error
-      : result.refusal.message
-    if (refusal) {
-      throw new Error(refusal)
-    }
-  }
+  const policyFor = (sessionId: string) => (disposed ? null : autoCompactPolicy(ctx(), sessionId))
+  // A new conversation or policy starts the loop guard over.
+  const guardKey = (sessionId: string, policy: NativeChatAutoCompactPolicy | null) =>
+    JSON.stringify([conversation(sessionId), policy])
 
   const armIdleCacheCompaction = (sessionId: string, turnId: string) => {
+    if (guard.isPaused(sessionId, guardKey(sessionId, policyFor(sessionId)))) {
+      return
+    }
     const due = enabled()
       ? idleCompactionDue(ctx().deps.adapter.promptCacheClock?.(sessionId) ?? null)
       : null
@@ -199,7 +256,8 @@ export function startStructuredAgentSessionIdleCompaction(
         if (!ctx().sessions.get(sessionId)?.child) {
           releaseAfter.set(sessionId, 'sent')
         }
-        await compact(sessionId)
+        guard.sent(sessionId, guardKey(sessionId, policyFor(sessionId)))
+        await sendCompaction(ctx(), host, sessionId)
       } catch (error) {
         releaseAfter.delete(sessionId)
         warn('idle compaction was not sent', sessionId, error)
@@ -211,18 +269,12 @@ export function startStructuredAgentSessionIdleCompaction(
   }
 
   const arm = (sessionId: string, turnId: string) => {
-    // Never trigger auto-compaction from a compaction command turn's own completion.
-    if (isStructuredAgentSessionCommandTurnId(turnId)) {
-      return
-    }
-    const initialThreshold = thresholdFor(sessionId)
-    if (initialThreshold === null) {
+    if (policyFor(sessionId) === null) {
       armIdleCacheCompaction(sessionId, turnId)
       return
     }
     const armed = conversation(sessionId)
-    const wantedThreshold = () =>
-      conversation(sessionId) === armed ? thresholdFor(sessionId) : null
+    const wantedPolicy = () => (conversation(sessionId) === armed ? policyFor(sessionId) : null)
     const delayMs = Math.max(
       0,
       ctx().deps.idleCompaction?.thresholdDelayMs ?? THRESHOLD_COMPACTION_DELAY_MS
@@ -230,34 +282,18 @@ export function startStructuredAgentSessionIdleCompaction(
     const fire = async () => {
       timers.delete(sessionId)
       try {
-        if (wantedThreshold() === null) {
+        if (wantedPolicy() === null) {
           armIdleCacheCompaction(sessionId, turnId)
           return
         }
-        const idle = await readIdleState(sessionId, turnId)
+        const idle = await readIdleState(ctx(), sessionId, turnId)
         if (!idle) {
           if (!timers.has(sessionId) && conversation(sessionId) === armed) {
             armIdleCacheCompaction(sessionId, turnId)
           }
           return
         }
-        const latestThreshold = wantedThreshold()
-        if (latestThreshold === null) {
-          armIdleCacheCompaction(sessionId, turnId)
-          return
-        }
-        const usedTokens =
-          idle.sessionContextUsage.used !== undefined
-            ? contextUsageUsedTokens(idle.sessionContextUsage)
-            : contextUsageUsedTokens(idle.turnContextUsage)
-        if (usedTokens === null || usedTokens < latestThreshold) {
-          armIdleCacheCompaction(sessionId, turnId)
-          return
-        }
-        if (!ctx().sessions.get(sessionId)?.child) {
-          releaseAfter.set(sessionId, 'sent')
-        }
-        await compact(sessionId)
+        await fireThreshold(sessionId, turnId, idle, wantedPolicy())
       } catch (error) {
         releaseAfter.delete(sessionId)
         warn('threshold auto-compaction was not sent', sessionId, error)
@@ -268,6 +304,37 @@ export function startStructuredAgentSessionIdleCompaction(
     timers.set(sessionId, timer)
   }
 
+  const fireThreshold = async (
+    sessionId: string,
+    turnId: string,
+    idle: IdleState,
+    policy: NativeChatAutoCompactPolicy | null
+  ) => {
+    const usage =
+      idle.sessionContextUsage.used !== undefined ? idle.sessionContextUsage : idle.turnContextUsage
+    // Out of the box, a Claude whose own auto-compact was turned off is left as configured there.
+    if (policy === null || (policy.source === 'default' && claudeAutoCompactOff(usage))) {
+      armIdleCacheCompaction(sessionId, turnId)
+      return
+    }
+    const key = guardKey(sessionId, policy)
+    const reading = nativeChatAutoCompactReading(policy, usage)
+    const decision = guard.decide(sessionId, key, reading)
+    if (decision.kind === 'pause') {
+      await notePaused(ctx(), sessionId, decision.reason)
+      return
+    }
+    if (decision.kind === 'skip' || !reading) {
+      armIdleCacheCompaction(sessionId, turnId)
+      return
+    }
+    if (!ctx().sessions.get(sessionId)?.child) {
+      releaseAfter.set(sessionId, 'sent')
+    }
+    guard.sent(sessionId, key, reading)
+    await sendCompaction(ctx(), host, sessionId)
+  }
+
   const unsubscribe = host.subscribeTurnCompletions({
     id: 'host-idle-compaction',
     emit: (event) => {
@@ -276,7 +343,12 @@ export function startStructuredAgentSessionIdleCompaction(
       }
       const { sessionId, turnId, outcome, awaitingUser } = event.completion
       cancel(sessionId)
-      if (outcome === 'success' && !awaitingUser) {
+      // Never trigger auto-compaction from a compaction command turn's own completion.
+      if (
+        outcome === 'success' &&
+        !awaitingUser &&
+        !isStructuredAgentSessionCommandTurnId(turnId)
+      ) {
         arm(sessionId, turnId)
       }
     },
@@ -300,6 +372,16 @@ export function startStructuredAgentSessionIdleCompaction(
     onClosed: (sessionId) => releaseAfter.delete(sessionId)
   })
   return {
+    /** Every conversation command passes here; a /compact Orca didn't send is the person's. */
+    commandRequested: (params: {
+      envelope: { sessionId: string }
+      command: string
+      idle?: true
+    }) => {
+      if (params.command === 'compact' && !params.idle) {
+        guard.manualCompaction(params.envelope.sessionId)
+      }
+    },
     dispose: () => {
       disposed = true
       unsubscribe()

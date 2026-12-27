@@ -1,24 +1,23 @@
 import type React from 'react'
-import { useEffect, useId, useRef, useState } from 'react'
-import type { GlobalSettings } from '../../../../../shared/settings/global-settings-types'
+import { useCallback, useEffect, useId, useRef, useState } from 'react'
+import type { GlobalSettings } from '#shared/settings/global-settings-types'
 import {
   LOCAL_EXECUTION_HOST_ID,
   toRuntimeExecutionHostId
-} from '../../../../../shared/execution-host/execution-host'
-import { isTuiAgent } from '../../../../../shared/agent-launch/catalog/tui-agent-config'
-import { lastVerifiedRuntimeStatus } from '../../../../../shared/remote-runtime/host-status/runtime-host-status'
+} from '#shared/execution-host/execution-host'
+import { isTuiAgent } from '#shared/agent-launch/catalog/tui-agent-config'
+import { lastVerifiedRuntimeStatus } from '#shared/remote-runtime/host-status/runtime-host-status'
 import {
-  NATIVE_CHAT_AUTO_COMPACT_OFF,
+  NATIVE_CHAT_AUTO_COMPACT_PERCENT_CHOICES,
   NATIVE_CHAT_AUTO_COMPACT_TOKEN_CHOICES,
-  nativeChatAutoCompactThresholdTokens,
-  updateNativeChatAutoCompactThreshold,
+  nativeChatAutoCompactPolicy,
+  updateNativeChatAutoCompactPolicy,
   type NativeChatAutoCompactThresholds
-} from '../../../../../shared/native-chat/settings/native-chat-auto-compact'
+} from '#shared/native-chat/settings/native-chat-auto-compact'
 import { AgentIcon } from '@/components/agent/icons/AgentIcon'
 import { getAgentCatalog } from '@/lib/agent-catalog/agent-catalog'
 import { recomputeOn } from '@/lib/recompute-on'
-import { translate } from '@/i18n/i18n'
-import { useIntlLocale, useTranslate, type Translate } from '@/i18n/use-translate'
+import { useIntlLocale, useTranslate } from '@/i18n/use-translate'
 import {
   ensureLocalRuntimeCapabilities,
   subscribeLocalRuntimeCapabilitiesKnown
@@ -29,7 +28,7 @@ import {
   readHostStructuredAgents
 } from '@/runtime/native-chat/agent-catalogs/host-structured-agents'
 import {
-  useAppStoreWithHostStatuses,
+  useRuntimeStatusesViewSelector,
   useRuntimeHostStatusSelector
 } from '@/store/slices/runtime-status/views/use-runtime-status-view'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '../../ui/select'
@@ -54,14 +53,9 @@ const PRIORITY_ORDER: readonly string[] = [
   'grok'
 ]
 
-function formatAutoCompactThreshold(
-  tokens: number,
-  t: Translate = translate,
-  intlLocale?: string
-): string {
-  if (tokens <= NATIVE_CHAT_AUTO_COMPACT_OFF) {
-    return t('components.settings.nativeChat.autoCompactOff', 'Off')
-  }
+const NONE = 'none'
+
+function formatTokens(tokens: number, intlLocale?: string): string {
   if (tokens % 1_000_000 === 0) {
     return `${tokens / 1_000_000}M`
   }
@@ -69,6 +63,45 @@ function formatAutoCompactThreshold(
     return `${tokens / 1_000}k`
   }
   return tokens.toLocaleString(intlLocale)
+}
+
+/** The saved value plus the stock choices, so a hand-edited value still shows. */
+function choicesWith(stock: readonly number[], current: number | null): number[] {
+  return current === null || stock.includes(current)
+    ? [...stock]
+    : [...stock, current].sort((left, right) => left - right)
+}
+
+type LimitSelectProps = {
+  value: number | null
+  choices: readonly number[]
+  disabled: boolean
+  ariaLabel: string
+  noneLabel: string
+  format: (value: number) => string
+  onChange: (value: number | null) => void
+}
+
+function LimitSelect(props: LimitSelectProps): React.JSX.Element {
+  return (
+    <Select
+      value={props.value === null ? NONE : String(props.value)}
+      disabled={props.disabled}
+      onValueChange={(next) => props.onChange(next === NONE ? null : Number(next))}
+    >
+      <SelectTrigger size="sm" className="min-w-24" aria-label={props.ariaLabel}>
+        <SelectValue />
+      </SelectTrigger>
+      <SelectContent>
+        <SelectItem value={NONE}>{props.noneLabel}</SelectItem>
+        {choicesWith(props.choices, props.value).map((choice) => (
+          <SelectItem key={choice} value={String(choice)}>
+            {props.format(choice)}
+          </SelectItem>
+        ))}
+      </SelectContent>
+    </Select>
+  )
 }
 
 function orderCompactAgents(
@@ -153,15 +186,19 @@ export function NativeChatAutoCompactSetting({
     return undefined
   }, [environmentId, executionHostId, hostScope.available, remoteCapabilities, remoteRuntimeId])
 
-  const compactAgentIdsKey = useAppStoreWithHostStatuses((_appState, statuses) =>
-    recomputeOn([hostAgentsVersion], () => {
-      const registered = readHostStructuredAgents(executionHostId, statuses)
-      const ids = registered
-        ? registered.filter((row) => row.capabilities.compact).map((row) => row.agent)
-        : FALLBACK_COMPACT_AGENTS
-      return ids.join('\0')
-    })
+  const selectCompactAgentIdsKey = useCallback(
+    (statuses: Parameters<typeof readHostStructuredAgents>[1]) =>
+      recomputeOn([hostAgentsVersion], () => {
+        const registered = readHostStructuredAgents(executionHostId, statuses)
+        const ids = registered
+          ? registered.filter((row) => row.capabilities.compact).map((row) => row.agent)
+          : FALLBACK_COMPACT_AGENTS
+        return ids.join('\0')
+      }),
+    [executionHostId, hostAgentsVersion]
   )
+  // A joined id string, so status updates re-render only when the agent list changes.
+  const compactAgentIdsKey = useRuntimeStatusesViewSelector(selectCompactAgentIdsKey)
 
   const { setting, readOnly, update } = useHostSetting({
     owner: hostScope.target,
@@ -207,83 +244,86 @@ export function NativeChatAutoCompactSetting({
       >
         {agents.map((agentId) => {
           const label = catalogLabels.get(agentId) ?? agentId
-          const current =
+          const policy =
             thresholds === null
               ? null
-              : (nativeChatAutoCompactThresholdTokens(
+              : nativeChatAutoCompactPolicy(
                   { nativeChatAutoCompactThresholds: thresholds },
                   agentId
-                ) ?? NATIVE_CHAT_AUTO_COMPACT_OFF)
-          const options =
-            current === null || NATIVE_CHAT_AUTO_COMPACT_TOKEN_CHOICES.includes(current)
-              ? NATIVE_CHAT_AUTO_COMPACT_TOKEN_CHOICES
-              : [
-                  NATIVE_CHAT_AUTO_COMPACT_OFF,
-                  current,
-                  ...NATIVE_CHAT_AUTO_COMPACT_TOKEN_CHOICES.filter(
-                    (choice) => choice !== NATIVE_CHAT_AUTO_COMPACT_OFF
-                  )
-                ]
+                )
+          const percent = policy?.percent ?? null
+          const maxTokens = policy?.maxTokens ?? null
+          const save = (next: { percent: number | null; maxTokens: number | null }) => {
+            if (confirmedThresholds === null || readOnly || !hostScope.available) {
+              return
+            }
+            const targetHostId = executionHostId
+            const currentPending = pendingByHostRef.current.get(targetHostId)
+            const base = currentPending?.thresholds ?? confirmedThresholds
+            const nextThresholds = updateNativeChatAutoCompactPolicy(base, agentId, next)
+            const nextMap = new Map(pendingByHostRef.current)
+            nextMap.set(targetHostId, {
+              thresholds: nextThresholds,
+              inFlight: (currentPending?.inFlight ?? 0) + 1
+            })
+            pendingByHostRef.current = nextMap
+            setPendingByHost(nextMap)
+            void update(nextThresholds).finally(() => {
+              const active = pendingByHostRef.current.get(targetHostId)
+              if (!active) {
+                return
+              }
+              const nextSettled = new Map(pendingByHostRef.current)
+              const remaining = active.inFlight - 1
+              if (remaining > 0) {
+                nextSettled.set(targetHostId, { ...active, inFlight: remaining })
+              } else {
+                nextSettled.delete(targetHostId)
+              }
+              pendingByHostRef.current = nextSettled
+              setPendingByHost(nextSettled)
+            })
+          }
+          const rowDisabled = disabled || thresholds === null
           return (
             <div key={agentId} className="flex items-center justify-between gap-4 py-2">
               <div className="flex min-w-0 items-center gap-2.5">
                 {isTuiAgent(agentId) ? <AgentIcon agent={agentId} size={16} /> : null}
                 <span className="truncate text-sm font-medium">{label}</span>
+                {thresholds !== null && policy === null ? (
+                  <span className="text-xs text-muted-foreground">
+                    {t('components.settings.nativeChat.autoCompactOff', 'Off')}
+                  </span>
+                ) : null}
               </div>
-              <Select
-                value={current === null ? '' : String(current)}
-                disabled={disabled}
-                onValueChange={(value) => {
-                  if (confirmedThresholds === null || readOnly || !hostScope.available) {
-                    return
-                  }
-                  const targetHostId = executionHostId
-                  const currentPending = pendingByHostRef.current.get(targetHostId)
-                  const base = currentPending?.thresholds ?? confirmedThresholds
-                  const next = updateNativeChatAutoCompactThreshold(base, agentId, Number(value))
-                  const nextMap = new Map(pendingByHostRef.current)
-                  nextMap.set(targetHostId, {
-                    thresholds: next,
-                    inFlight: (currentPending?.inFlight ?? 0) + 1
-                  })
-                  pendingByHostRef.current = nextMap
-                  setPendingByHost(nextMap)
-                  void update(next).finally(() => {
-                    const active = pendingByHostRef.current.get(targetHostId)
-                    if (!active) {
-                      return
-                    }
-                    const nextSettled = new Map(pendingByHostRef.current)
-                    const remaining = active.inFlight - 1
-                    if (remaining > 0) {
-                      nextSettled.set(targetHostId, { ...active, inFlight: remaining })
-                    } else {
-                      nextSettled.delete(targetHostId)
-                    }
-                    pendingByHostRef.current = nextSettled
-                    setPendingByHost(nextSettled)
-                  })
-                }}
-              >
-                <SelectTrigger
-                  size="sm"
-                  className="min-w-28"
-                  aria-label={t(
-                    'components.settings.nativeChat.autoCompactAgentAriaLabel',
-                    'Auto-compact threshold for {{agent}}',
+              <div className="flex items-center gap-2">
+                <LimitSelect
+                  value={percent}
+                  choices={NATIVE_CHAT_AUTO_COMPACT_PERCENT_CHOICES}
+                  disabled={rowDisabled}
+                  ariaLabel={t(
+                    'components.settings.nativeChat.autoCompactPercentAriaLabel',
+                    'Auto-compact share of the context window for {{agent}}',
                     { agent: label }
                   )}
-                >
-                  <SelectValue />
-                </SelectTrigger>
-                <SelectContent>
-                  {options.map((choice) => (
-                    <SelectItem key={choice} value={String(choice)}>
-                      {formatAutoCompactThreshold(choice, t, intlLocale)}
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
+                  noneLabel={t('components.settings.nativeChat.autoCompactNoPercent', 'No %')}
+                  format={(value) => `${value}%`}
+                  onChange={(value) => save({ percent: value, maxTokens })}
+                />
+                <LimitSelect
+                  value={maxTokens}
+                  choices={NATIVE_CHAT_AUTO_COMPACT_TOKEN_CHOICES}
+                  disabled={rowDisabled}
+                  ariaLabel={t(
+                    'components.settings.nativeChat.autoCompactCapAriaLabel',
+                    'Auto-compact token cap for {{agent}}',
+                    { agent: label }
+                  )}
+                  noneLabel={t('components.settings.nativeChat.autoCompactNoCap', 'No cap')}
+                  format={(value) => formatTokens(value, intlLocale)}
+                  onChange={(value) => save({ percent, maxTokens: value })}
+                />
+              </div>
             </div>
           )
         })}

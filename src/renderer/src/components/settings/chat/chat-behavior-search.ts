@@ -97,7 +97,7 @@ export const getChatBehaviorEntriesByKey = createLocalizedCatalog(() => ({
     ),
     description: translate(
       'components.settings.nativeChat.autoCompactCopy',
-      'Automatically runs /compact after a turn finishes once a chat reaches the configured token threshold, keeping the prompt cache warm and avoiding higher context pricing tiers.'
+      "Runs /compact after a turn finishes once a chat reaches the share of its context window or the token cap, whichever comes first. If compacting doesn't help, it pauses for that chat. Set both to none to turn it off."
     ),
     keywords: searchKeywords([
       ['components.settings.nativeChat.autoCompactSearchAutoCompact', 'auto compact'],

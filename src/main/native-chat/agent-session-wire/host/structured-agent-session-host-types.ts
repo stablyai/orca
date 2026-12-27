@@ -58,6 +58,7 @@ import type { StructuredAgentSessionTargetSelection } from '../../../../shared/a
 import type { StructuredAgentSessionTurnContext } from '../structured-agent-session-turn-context'
 import type { StructuredAgentSessionRewindCheckpoints } from '../../checkpoints/rewind-checkpoint-host'
 import type { StructuredSidecarPromptSuggestionsHostHook } from '../../prompt-suggestions/structured-prompt-suggestion-wiring'
+import type { NativeChatAutoCompactPolicy } from '#shared/native-chat/settings/native-chat-auto-compact'
 
 type AccountHome = accounts.AgentSessionAccountHome
 
@@ -231,7 +232,8 @@ export type StructuredAgentSessionHostDeps = {
   /** Read when a turn ends and again before compacting, so a settings change applies at once. */
   idleCompaction?: {
     enabled: () => boolean
-    thresholdTokens?: (provider: AgentSessionRecord['provider']) => number | null
+    /** The provider's auto-compact policy after a turn; null when off. */
+    policy?: (provider: AgentSessionRecord['provider']) => NativeChatAutoCompactPolicy | null
     /** Delay after turn completion before threshold compaction fires; defaults to 1.5s. */
     thresholdDelayMs?: number
   }
