@@ -107,3 +107,24 @@ it('ends a wrapped list item where the next block starts', async () => {
     null
   ])
 })
+
+it('turns a paragraph underlined with = or - into a heading', async () => {
+  const { text, paragraphs } = await markdownToDocText(
+    ['Release *notes*', '=====', 'What', 'changed', '---', 'Body'].join('\n')
+  )
+
+  expect(text).toBe('Release notes\nWhat changed\nBody')
+  expect(paragraphs.map((paragraph) => paragraph.heading)).toEqual([1, 2, undefined])
+})
+
+it.each([
+  { markdown: 'Intro\n\n---\n- item\n---\n> quote\n---\nEnd', text: 'Intro\nitem\nquote\nEnd' },
+  { markdown: '- item\n\n  more\n---\nEnd', text: 'item\nmore\nEnd' },
+  { markdown: 'a | b\n--- | ---\n1 | 2\n---\nEnd', text: 'a | b\n1 | 2\nEnd' },
+  { markdown: '---\ntitle: Plan\n---\nEnd', text: 'title: Plan\nEnd' }
+])('keeps --- a divider in $markdown', async ({ markdown, text }) => {
+  const converted = await markdownToDocText(markdown)
+
+  expect(converted.text).toBe(text)
+  expect(converted.paragraphs.some((paragraph) => paragraph.heading)).toBe(false)
+})
