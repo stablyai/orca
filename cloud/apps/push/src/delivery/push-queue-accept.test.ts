@@ -41,7 +41,9 @@ it('adds a second phone to an event, once, without counting it against the quota
   for (const phone of ['a', 'b', 'a', 'b']) {
     expect(await store.accept('host', phone, notification(1))).toMatchObject({ status: 'queued' })
   }
-  expect(await store.accept('host', 'c', { ...notification(1), title: 'Changed' })).toMatchObject({
+  expect(
+    await store.accept('host', 'c', { ...notification(1), worktreeId: 'changed' })
+  ).toMatchObject({
     status: 'error'
   })
   const [total] = await db.query(
@@ -120,7 +122,7 @@ it.skipIf(!durablePushTestDatabaseUrl)(
       await tx.lockQuotaScope(registrationLockKey('phone'))
       for (const [host, send, status] of [
         ['host', notification(1), 'queued'],
-        ['host', { ...notification(1), title: 'Changed' }, 'error'],
+        ['host', { ...notification(1), worktreeId: 'changed' }, 'error'],
         ['host', over, 'rate_limited'],
         ['other-host', { ...over, expiresAt: clock() }, 'error']
       ] as const) {
@@ -135,7 +137,7 @@ it('restores an event that cleanup removed before its recipient', async () => {
   await store.accept('host', 'phone', notification(1))
   await db.query('DELETE FROM push_events')
   expect(await store.accept('host', 'phone', notification(1))).toMatchObject({ status: 'queued' })
-  const changed = { ...notification(1), title: 'Changed' }
+  const changed = { ...notification(1), worktreeId: 'changed' }
   expect(await store.accept('host', 'phone', changed)).toMatchObject({ status: 'error' })
   expect(await store.pendingCount('phone')).toBe(1)
 })

@@ -4,6 +4,7 @@ import type {
   CloudDatabase as PushDatabase,
   SqlRow
 } from '@orca-cloud/cloud-database/cloud-database'
+import { TEXT_HOLDER_FIRST_MS, type AlertTextMemory } from './alert-text-memory.js'
 import { parsePushDeliveryPayload } from './push-delivery-payload.js'
 import { isDismissedAlert } from './push-queued-dismissal.js'
 import { DELIVERY_TTL_MS, registrationLockKey, seatHead } from './push-queue-heads.js'
@@ -31,6 +32,7 @@ export type QueuedPushDelivery = {
 // Reads a page of runnable rows and locks the first registration nobody else holds. Claims that run
 // together all start at the same oldest rows, so trying one lock per round trip made each wait out
 // the others. `free` must not sort: it stops at the first lock it gets only while reading in order.
+// A row whose text another instance holds is skipped at first.
 function scanSql(tx: PushDatabase): string {
   const lock =
     tx.dialect === 'postgres'
@@ -39,6 +41,7 @@ function scanSql(tx: PushDatabase): string {
   return `WITH ready AS MATERIALIZED (
     SELECT registration_id, runnable_at, batch_id FROM push_delivery_batches
     WHERE runnable_at IS NOT NULL AND (runnable_at, batch_id) > (?, ?) AND runnable_at <= ? AND lease_until <= ? AND expires_at > ?
+      AND (lease_until > 0 OR lease_token IS NULL OR lease_token = ? OR runnable_at <= ?)
     ORDER BY runnable_at, batch_id LIMIT ${CANDIDATES_PER_PAGE}
   ), free AS MATERIALIZED (SELECT batch_id FROM ready WHERE ${lock} LIMIT 1)
   SELECT ready.*, free.batch_id AS locked_id FROM ready LEFT JOIN free ON TRUE ORDER BY runnable_at, batch_id`
@@ -52,6 +55,8 @@ export class PushQueueClaims {
   private floor = 0
   private sweptAt = Number.NEGATIVE_INFINITY
 
+  constructor(private readonly texts?: AlertTextMemory) {}
+
   async claim(tx: PushDatabase, now: number): Promise<QueuedPushDelivery | null> {
     const sweep = Math.abs(now - this.sweptAt) >= SWEEP_INTERVAL_MS
     if (sweep) {
@@ -60,7 +65,15 @@ export class PushQueueClaims {
     const floor = this.floor
     let after = { runnableAt: sweep ? now - DELIVERY_TTL_MS : floor, id: '' }
     for (let scan = 0; scan < SCANS_PER_CLAIM; scan++) {
-      const candidates = await tx.query(scanSql(tx), [after.runnableAt, after.id, now, now, now])
+      const candidates = await tx.query(scanSql(tx), [
+        after.runnableAt,
+        after.id,
+        now,
+        now,
+        now,
+        this.texts?.holder ?? '',
+        now - TEXT_HOLDER_FIRST_MS
+      ])
       // Another scan moving the floor meanwhile may know of older rows than this one read.
       if (scan === 0 && (sweep || this.floor === floor)) {
         this.floor = Math.min(Number(candidates[0]?.runnable_at ?? Infinity), now - RECENT_MS)
@@ -132,7 +145,7 @@ export class PushQueueClaims {
       id: String(row.batch_id),
       registrationId,
       hostFingerprint: String(row.host_fingerprint),
-      notification,
+      notification: this.texts?.restore(String(row.batch_id), notification) ?? notification,
       expiresAt: Number(row.expires_at),
       lease,
       attempts: Number(row.attempts) + 1,

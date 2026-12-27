@@ -1,3 +1,4 @@
+import { withoutText, type AlertTextMemory } from './alert-text-memory.js'
 import { acceptNotification } from './push-queue-accept.js'
 import { lockRegistration, reapExpiredHeads, seatHead } from './push-queue-heads.js'
 import { DELIVERY_LEASE_MS, PushQueueClaims, type QueuedPushDelivery } from './push-queue-claim.js'
@@ -19,15 +20,18 @@ export type PushPruneSweep = { deleted: number; saturated: boolean }
 
 export class DurablePushStore {
   private readonly claims: PushDatabase
-  private readonly queue = new PushQueueClaims()
+  private readonly queue: PushQueueClaims
   private readonly repair: PushQueueRepair
 
   constructor(
     private readonly database: PushDatabase,
     private readonly now = Date.now,
     // Claim, finish and prune traffic; accept() and renew() stay on the request-path database.
-    private readonly background = database
+    private readonly background = database,
+    // Without one, every alert goes out with the general text.
+    private readonly texts?: AlertTextMemory
   ) {
+    this.queue = new PushQueueClaims(texts)
     this.repair = new PushQueueRepair(background)
     // Wait outside the background pool so competing claims leave room for lease completion.
     this.claims = limitPushDatabaseConcurrency(background, 3)
@@ -41,7 +45,7 @@ export class DurablePushStore {
   ): Promise<PushSendResult> {
     const now = this.now()
     return this.database.transaction((tx) =>
-      acceptNotification(tx, { host, registrationId, notification, hint, now })
+      acceptNotification(tx, { host, registrationId, notification, hint, now, texts: this.texts })
     )
   }
 
@@ -52,6 +56,10 @@ export class DurablePushStore {
       }
       return await this.queue.claim(tx, this.now())
     })
+  }
+
+  holdsText(): boolean {
+    return this.texts?.holdsAny(this.now()) ?? false
   }
 
   // Ungated: a keyed one-row write must not queue behind claims, or a lease can lapse mid-send.
@@ -79,6 +87,9 @@ export class DurablePushStore {
   ): Promise<void> {
     const now = this.now()
     const retryAt = retryAfterMs === undefined ? Infinity : now + Math.max(1000, retryAfterMs)
+    const retries = retryAt < delivery.expiresAt && !recipient
+    const holder =
+      (retries && this.texts?.hold(delivery.id, delivery.notification, delivery.expiresAt)) || null
     await this.background.transaction(async (tx) => {
       await lockRegistration(tx, delivery.registrationId)
       const owned = "WHERE batch_id = ? AND lease_token = ? AND state = 'pending'"
@@ -98,8 +109,8 @@ export class DurablePushStore {
         ;[result] = await tx.query(`DELETE FROM push_delivery_batches ${owned}`, lease)
       } else {
         ;[result] = await tx.query(
-          `UPDATE push_delivery_batches SET payload_json = ?, due_at = ?, lease_until = 0, lease_token = NULL ${owned}`,
-          [JSON.stringify(delivery.notification), retryAt, ...lease]
+          `UPDATE push_delivery_batches SET payload_json = ?, due_at = ?, lease_until = 0, lease_token = ? ${owned}`,
+          [JSON.stringify(withoutText(delivery.notification)), retryAt, holder, ...lease]
         )
       }
       // A lost lease changed nothing, and the row's new owner looks after the mark.
@@ -107,6 +118,9 @@ export class DurablePushStore {
         await seatHead(tx, delivery.registrationId, now)
       }
     })
+    if (!holder) {
+      this.texts?.forget(delivery.id)
+    }
   }
 
   async pendingCount(registrationId: string): Promise<number> {
