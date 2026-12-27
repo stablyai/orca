@@ -1,5 +1,5 @@
 // The CLI's fallback entry syntax: agent[:model[@effort]], comma-separated.
-import { AGENT_EFFORT_LEVEL } from '../agent-launch/choices/agent-effort-level'
+import { AGENT_EFFORT_LEVEL } from '../../agent-launch/choices/agent-effort-level'
 import { FALLBACK_AGENTS_MAX } from './shared-fallback-agents'
 import {
   fallbackEffortOffered,

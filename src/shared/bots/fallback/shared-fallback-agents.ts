@@ -1,5 +1,5 @@
 // The shared, ordered fallback-agent list: where a chat moves when its agent hits a usage limit.
-import { BOT_AGENTS } from '../bots/core/bot-agents'
+import { BOT_AGENTS } from '../core/bot-agents'
 
 /** Agents the list may name: the ones a chat can switch to in place. */
 export const FALLBACK_AGENT_CHOICES = BOT_AGENTS
@@ -55,11 +55,4 @@ export function readSharedFallbackAgents(
   allowed: readonly string[] = FALLBACK_AGENT_CHOICES
 ): string[] {
   return normalizeFallbackAgentList(settings?.sharedFallbackAgents, allowed)
-}
-
-/** The host-owned settings that hold the shared list. */
-export const SHARED_FALLBACK_SETTINGS = {
-  // They pick the agents and models every bot on the shared list moves its chats to, so only a
-  // person at a paired desktop app may change them.
-  keys: ['sharedFallbackAgents', 'sharedFallbackEntries'] as const
 }

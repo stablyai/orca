@@ -7,7 +7,7 @@ import {
   botOwnFallbackEntries,
   effectiveBotFallbackEntries
 } from '#shared/bots/bot-fallback-agents'
-import type { SharedFallbackAgentsSettings } from '#shared/settings/shared-fallback-agents'
+import type { SharedFallbackAgentsSettings } from '#shared/bots/fallback/shared-fallback-agents'
 import type { BotUpdateParams } from '#shared/rpc-contract/bots-params'
 
 type FallbackUpdate = Pick<

@@ -2,12 +2,12 @@
 import * as z from 'zod'
 import { lazyZodSchema } from '../schema/lazy-zod-schema'
 import { BOT_AGENTS } from './core/bot-agents'
-import { FALLBACK_AGENTS_MAX } from '../settings/shared-fallback-agents'
+import { FALLBACK_AGENTS_MAX } from './fallback/shared-fallback-agents'
 import {
   fallbackEffortOffered,
   fallbackEntryKey,
   fallbackModelRefusal
-} from '../settings/fallback-agent-entries'
+} from './fallback/fallback-agent-entries'
 
 const EntryShape = () =>
   z.object({

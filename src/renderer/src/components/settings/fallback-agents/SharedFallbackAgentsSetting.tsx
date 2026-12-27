@@ -8,7 +8,7 @@ import {
   readSharedFallbackEntries,
   sharedFallbackSettingWrite,
   type FallbackAgentEntry
-} from '#shared/settings/fallback-agent-entries'
+} from '#shared/bots/fallback/fallback-agent-entries'
 import { SettingsRow } from '../form-controls/SettingsFormControls'
 import type { SettingsHostScope } from '@/runtime/hosts/selection/settings-host-scope'
 import {

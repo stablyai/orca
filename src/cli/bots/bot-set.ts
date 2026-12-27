@@ -24,12 +24,12 @@ import {
   effectiveBotFallbackEntries,
   parseBotFallbackAgents
 } from '#shared/bots/bot-fallback-agents'
-import type { SharedFallbackAgentsSettings } from '#shared/settings/shared-fallback-agents'
-import { readSharedFallbackEntries } from '#shared/settings/fallback-agent-entries'
+import type { SharedFallbackAgentsSettings } from '#shared/bots/fallback/shared-fallback-agents'
+import { readSharedFallbackEntries } from '#shared/bots/fallback/fallback-agent-entries'
 import {
   FALLBACK_ENTRY_SYNTAX,
   formatFallbackEntry
-} from '#shared/settings/fallback-agent-entry-spec'
+} from '#shared/bots/fallback/fallback-agent-entry-spec'
 
 const defaultToNull = (value: string) => (value.toLowerCase() === 'default' ? null : value)
 function invalid(message: string): never {

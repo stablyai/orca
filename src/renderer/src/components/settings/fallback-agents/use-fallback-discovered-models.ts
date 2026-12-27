@@ -2,7 +2,7 @@
 import { useMemo } from 'react'
 import { useAgentSettingsModelCatalog } from '@/components/agent/launch-settings/use-agent-settings-model-catalog'
 import type { RuntimeClientTarget } from '#shared/remote-runtime/host-catalog/runtime-client-target'
-import type { FallbackAgentId } from '#shared/settings/shared-fallback-agents'
+import type { FallbackAgentId } from '#shared/bots/fallback/shared-fallback-agents'
 import type { FallbackModelChoice } from './fallback-agent-list-edit'
 
 const NONE: FallbackModelChoice[] = []

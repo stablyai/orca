@@ -3,7 +3,7 @@ import { BOT_AGENTS } from './core/bot-agents'
 import {
   FALLBACK_AGENTS_MAX,
   type SharedFallbackAgentsSettings
-} from '../settings/shared-fallback-agents'
+} from './fallback/shared-fallback-agents'
 import {
   fallbackAgentsOfEntries,
   fallbackOrderIndex,
@@ -13,8 +13,8 @@ import {
   readFallbackEntries,
   readSharedFallbackEntries,
   type FallbackAgentEntry
-} from '../settings/fallback-agent-entries'
-import { parseFallbackEntryList } from '../settings/fallback-agent-entry-spec'
+} from './fallback/fallback-agent-entries'
+import { parseFallbackEntryList } from './fallback/fallback-agent-entry-spec'
 
 type BotAgentId = (typeof BOT_AGENTS)[number]
 export type BotFallbackEntry = FallbackAgentEntry<BotAgentId>
