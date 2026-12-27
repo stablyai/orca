@@ -13,6 +13,8 @@ import { isRepoHidden } from '../../../../shared/project/catalog/hidden-projects
 import type { PluginRuntimeRpc } from './plugin-host-runtime-call'
 import type { PluginHostServices } from './plugin-host-method-bindings'
 
+import type { PluginLifecycleReader } from './plugin-workspace-lifecycle'
+
 type WorkspaceList = PluginHostResult<'workspace.list'>
 type WorkspaceStatus = NonNullable<WorkspaceList['workspaces'][number]['status']>
 
@@ -182,7 +184,8 @@ function fitsBounds(row: {
 export async function listPluginWorkspaces(
   call: PluginRuntimeRpc,
   includeStatus: boolean,
-  statusSource: PluginStatusListingOwner = call
+  statusSource: PluginStatusListingOwner = call,
+  lifecycle?: PluginLifecycleReader
 ): Promise<WorkspaceList> {
   const [listed, repos, folderList, statuses] = await Promise.all([
     call('worktree.list', { limit: PLUGIN_WORKSPACE_LIST_LIMIT }),
@@ -209,6 +212,14 @@ export async function listPluginWorkspaces(
       projectId: worktree.repoId,
       path: worktree.path,
       branch: folder ? null : (branchName(worktree.branch)?.slice(0, LABEL_MAX) ?? null),
+      ...(lifecycle
+        ? {
+            lifecycle: lifecycle(
+              worktree.hostId ?? (repo ? projectHostId(repo) : null),
+              worktree.id
+            )
+          }
+        : {}),
       hostId: worktree.hostId ?? null
     })
   })
@@ -222,6 +233,9 @@ export async function listPluginWorkspaces(
       projectId: null,
       path: folder.folderPath,
       branch: null,
+      ...(lifecycle
+        ? { lifecycle: lifecycle(projectHostId(folder), folderWorkspaceKey(folder.id)) }
+        : {}),
       hostId: folder.executionHostId ?? null
     })
   )

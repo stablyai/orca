@@ -15230,7 +15230,7 @@
           "declarativeWarning": "Nur Inhalte. Es wird kein Code ausgeführt.",
           "enable": "Plugin aktivieren",
           "capability": {
-            "workspaceRead": "Namen, Branches und Terminals von Arbeitsbereichen lesen",
+            "workspaceReadLifecycle": "Projekte, Workspace-Pfade, Branches, Terminals und Agentenstatus lesen, einschließlich des Ruhezustands von Workspaces, des Pausenstatus von Bots und der IDs ihrer Home-Unterhaltungen; bei Änderungen benachrichtigt werden",
             "notificationsShow": "Desktop-Benachrichtigungen anzeigen",
             "storage": "Eigene Daten speichern",
             "secrets": "Eigene verschlüsselte Secrets speichern",
@@ -16869,6 +16869,7 @@
           "needsWorkspace": "Benötigt einen geöffneten Arbeitsbereich"
         },
         "PluginContributionActionEvents": {
+          "workspaceLifecycleChanged": "Wenn ein Arbeitsbereich in den Ruhezustand wechselt oder aufwacht oder sich der Pausenstatus oder der Home-Chat eines Bots ändert",
           "worktreeCreated": "Wenn ein Arbeitsbereich erstellt wird",
           "worktreeRemoved": "Wenn ein Arbeitsbereich entfernt wird",
           "agentStatusChanged": "Wenn sich der Status eines Agenten ändert",

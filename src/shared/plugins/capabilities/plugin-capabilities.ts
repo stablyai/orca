@@ -77,7 +77,7 @@ export type PluginCapability = z.infer<typeof pluginCapabilitySchema>
 /** Consent copy shown verbatim; describe only what the host actually enforces. */
 export const PLUGIN_CAPABILITY_DESCRIPTIONS: Record<PluginCapabilityKind, string> = {
   'workspace:read':
-    'Read your projects and workspaces (names, branches, paths and agent status) and the terminals in them, and get notified when they change',
+    'Read your projects, workspace paths, branches, terminals and agent status, including workspace sleep, Bot pause and Bot Home conversation IDs; get notified when they change',
   'workspace:write':
     'Open and rename your workspaces, hide projects from the sidebar or show them again, focus their terminals, open their files in Orca, and run its built-in commands',
   'agent:read': 'Get notified when agent status changes',
