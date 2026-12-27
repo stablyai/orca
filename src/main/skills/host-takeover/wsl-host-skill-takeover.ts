@@ -8,6 +8,7 @@ import { ManagedSkillInstallListSchema } from '#shared/skills/installation/skill
 import { lazyZodSchema } from '#shared/schema/lazy-zod-schema'
 import { errorMessage } from '#shared/errors/error-message'
 import { callRuntimeEnvironment } from '../../runtime/environments/requests/runtime-environment-transport-routing'
+import { reconnectIdleStoppedWslHost } from '../../runtime/environments/managed-orcad/runtime-environment-managed-tunnel'
 import { getRuntimeEnvironmentRegistryRoot } from '../../runtime/environments/catalog/runtime-environment-registry-root'
 import { blockedWslDistroForPath } from '../../wsl/filesystem/wsl-path-blocked-distro'
 import {
@@ -35,6 +36,9 @@ type HostVerdict = 'host-owns' | 'host-lacks' | 'unknown'
 
 function callWslHost(environmentId: string, personAsked: boolean): WslHostSkillCall {
   return async (method, params) => {
+    if (personAsked) {
+      await reconnectIdleStoppedWslHost(environmentId)
+    }
     const response = await callRuntimeEnvironment(
       getRuntimeEnvironmentRegistryRoot(),
       environmentId,
@@ -43,9 +47,9 @@ function callWslHost(environmentId: string, personAsked: boolean): WslHostSkillC
       personAsked ? PERSON_ANSWER_TIMEOUT_MS : LIST_ANSWER_TIMEOUT_MS,
       undefined,
       undefined,
-      // Neither starts a stopped distro.
+      // Neither boots a stopped distro; `wake` would.
       personAsked
-        ? { wake: true, personAsked: true }
+        ? { personAsked: true }
         : { background: true, preparation: { wslStart: 'never', background: true } }
     )
     if (!response.ok) {
