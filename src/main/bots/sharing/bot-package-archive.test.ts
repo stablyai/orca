@@ -11,7 +11,7 @@ import { writeSkillTarGzip } from '../../skills/package-archive/skill-package-ta
 import { makeTestBot } from '../core/bot.test-fixture'
 import { useBotToolCredentialsRoot } from '../tools/bot-tool-credentials'
 import { readBotPackageArchive } from './bot-package-archive'
-import { scanBotPackage } from './bot-package-content'
+import { buildBotPackageContent, scanBotPackage } from './bot-package-content'
 import { BOT_TRANSPORT_MANIFEST_PATH, botPackageDigest } from './bot-package-transport'
 import { BotShareCandidates } from './bot-package-export'
 import { readBotShareable } from './bot-share-sources'
@@ -242,6 +242,21 @@ describe('bot package export and archive', () => {
     })
     expect(candidate.blocked).toBe(true)
     expect(candidate.flags).toContainEqual({ where: 'SOUL.md', line: 3, kind: 'secret' })
+  })
+
+  it('checks the address a tool opens', () => {
+    const tool = (name: string, url: string) => ({ id: name, name, url, headerNames: [] })
+    const { bot: kept } = buildBotPackageContent({
+      bot: parseBotPackage({
+        ...BOT_JSON,
+        tools: [
+          tool('docs', 'https://mcp.example.com/mcp?k\tey=k1'),
+          tool('tides', 'https://SK-Servers-List.example.com/mcp')
+        ]
+      }).bot,
+      files: [{ path: 'SOUL.md', bytes: Buffer.from('# Crafted\n') }]
+    })
+    expect(kept.tools.map(({ name }) => name)).toEqual(['tides'])
   })
 
   it('reads the note on screen for the warnings, as publishing does', async () => {
