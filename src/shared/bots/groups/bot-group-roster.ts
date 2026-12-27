@@ -8,7 +8,7 @@ import {
 import type { BotGroup, BotGroupRemoteMember } from './bot-group-schema'
 import { botHostKey } from '../hosts/bot-host-key'
 
-type ListedBotRef = { id: string; hostId?: string; chatSessionId?: string | null }
+type ListedBotRef = { id: string; hostId?: string }
 
 /** A paired computer's member as the room saved it when it joined, for when that computer doesn't list it.
  *  `reachable` false: the room is on another computer, whose pairing this one can't address, so an
@@ -72,16 +72,11 @@ export function botGroupHostMemberBots<B extends ListedBotRef>(
   return group.members.flatMap((member) => listedBotOnHost(bots, hostId, member.botId) ?? [])
 }
 
-/**
- * Resolves one saved remote member against the viewer's listed bots:
- * - On the group's own computer (`hostId === 'local'`), `member.environmentId` names this
- *   computer's pairing, so lookup is exact by `(runtime:<environmentId>, botId)`.
- * - On another viewer (`hostId !== 'local'`), `member.environmentId` belongs to the owning
- *   computer's namespace, so lookup matches any bot on another host by `(botId, chatSessionId)`.
- */
+/** The listed bot a saved remote member names. `environmentId` is the group's computer's own pairing, so
+ *  any other viewer matches by bot id alone, its own bot first; the saved Home Chat id goes stale. */
 export function resolveRemoteMemberInCatalog<B extends ListedBotRef>(
   group: { hostId?: string },
-  member: Pick<BotGroupRemoteMember, 'environmentId' | 'botId' | 'chatSessionId'>,
+  member: Pick<BotGroupRemoteMember, 'environmentId' | 'botId'>,
   bots: readonly B[]
 ): B | undefined {
   const groupHostId = group.hostId ?? LOCAL_EXECUTION_HOST_ID
@@ -90,7 +85,7 @@ export function resolveRemoteMemberInCatalog<B extends ListedBotRef>(
   }
   let match: B | undefined
   for (const bot of bots) {
-    if (bot.id !== member.botId || bot.chatSessionId !== member.chatSessionId) {
+    if (bot.id !== member.botId) {
       continue
     }
     const botHostId = bot.hostId ?? LOCAL_EXECUTION_HOST_ID

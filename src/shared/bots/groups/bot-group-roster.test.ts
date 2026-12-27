@@ -33,7 +33,7 @@ function makeGroup(overrides: Partial<BotGroup> = {}): BotGroup {
 }
 
 describe('resolveRemoteMemberInCatalog', () => {
-  it('resolves a foreign group remote member onto the viewing desktop host by (botId, chatSessionId) without mutating the group', () => {
+  it('finds remote members under this viewer pairings, also after their Home Chat was replaced', () => {
     const r1 = makeRemoteMember({
       environmentId: 'env-a-to-r1',
       botId: 'bot-r1',
@@ -53,7 +53,7 @@ describe('resolveRemoteMemberInCatalog', () => {
     const viewerBots = [
       { id: 'bot-a1', hostId: 'runtime:env-b-to-a', chatSessionId: 'chat-a1' },
       { id: 'bot-r1', hostId: 'runtime:env-b-to-r1', chatSessionId: 'chat-r1-home' },
-      { id: 'bot-r2', hostId: 'runtime:env-b-to-r2', chatSessionId: 'chat-r2-home' }
+      { id: 'bot-r2', hostId: 'runtime:env-b-to-r2', chatSessionId: 'chat-r2-new-home' }
     ]
 
     expect(resolveRemoteMemberInCatalog(group, r1, viewerBots)).toBe(viewerBots[1])

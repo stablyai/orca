@@ -115,13 +115,8 @@ function readMissingColdHostResult(hostId: ExecutionHostId | null): BotItemResto
         : null
 }
 
-/**
- * Checks whether a saved `ownerKey` (in this viewer's host namespace) can still belong to `group`:
- * - Local groups (`hostId === 'local'`) use this computer's exact `environmentId`s.
- * - Foreign groups (`hostId !== 'local'`) match own-host members on `group.members` and remote
- *   members by `botId` on `group.remoteMembers` so a removed offline remote member settles
- *   immediately as `member_removed` instead of staying deferred.
- */
+/** Whether the group's saved roster still names `ownerKey`, even while its computer is offline. Another
+ *  computer's group names remote members by its own pairings, so those match by bot id. */
 function isGroupOwnerStillInRoster(
   group: BotGroup,
   ownerKey: string | null,
