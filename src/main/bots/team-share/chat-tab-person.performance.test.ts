@@ -1,5 +1,5 @@
 import { expect, it, vi } from 'vitest'
-import { testOrcaSessionId } from '../../../shared/agent-session/identity/orca-session-address-test-fixture'
+import { testOrcaSessionId } from '#shared/agent-session/identity/orca-session-address-test-fixture'
 import { OrchestrationDb } from '../../runtime/orchestration/db/orchestration-db'
 import { chatPersonOf } from './chat-tab-person'
 

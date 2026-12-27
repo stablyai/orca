@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto'
-import { waitForPromiseWithSignal } from '../../../shared/concurrency/abort-signal-reason'
-import type { AgentSessionAccountHome } from '../../../shared/agent-session/lifecycle/accounts/agent-session-account-home'
-import { selectFastAntigravityModelId } from '../../../shared/native-chat/prompt-suggestions/prompt-suggestion-predictor-config'
+import { waitForPromiseWithSignal } from '#shared/concurrency/abort-signal-reason'
+import type { AgentSessionAccountHome } from '#shared/agent-session/lifecycle/accounts/agent-session-account-home'
+import { selectFastAntigravityModelId } from '#shared/native-chat/prompt-suggestions/prompt-suggestion-predictor-config'
 
 export type WarmSidecarRunInput = {
   accountHome: AgentSessionAccountHome

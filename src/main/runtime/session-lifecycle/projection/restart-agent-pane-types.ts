@@ -26,6 +26,7 @@ export type PaneRestartSession = {
   launchConfig?: NonNullable<RuntimePtyWorktreeRecord['launchConfig']>
   /** A chat's own restart resumes with the model it was launched with; account moves keep the recipe as is. */
   keepLaunchModel?: boolean
+  pinDestination?: true
   claudeResumeFolder?: ClaudeResumeFolder
 }
 
