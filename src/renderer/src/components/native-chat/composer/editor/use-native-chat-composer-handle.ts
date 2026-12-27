@@ -1,10 +1,14 @@
 import { useCallback, useImperativeHandle, type ForwardedRef } from 'react'
+import type { ClipboardEventLike } from '../../paste/native-chat-clipboard-payload'
 import type { NativeChatComposerHandle } from '../native-chat-composer-types'
 import { useNativeChatComposerPaste } from '../../paste/use-native-chat-composer-paste'
 import { useNativeChatGeneratedImageAttach } from '../../paste/use-native-chat-generated-image-attach'
 import type { UseNativeChatComposerPasteArgs } from '../../paste/native-chat-composer-paste-options'
 import { useNativeChatTypedInsertion } from './use-native-chat-typed-insertion'
-import { useNativeChatAddressPreviews } from '../../attachments/previews/use-native-chat-address-previews'
+import {
+  useNativeChatAddressPreviews,
+  type NativeChatAddressPreviewsState
+} from '../../attachments/previews/use-native-chat-address-previews'
 import { useNativeChatPastedTextFile } from '../../paste/use-native-chat-pasted-text-file'
 import type { NativeChatComposerInput } from './native-chat-composer-input'
 import { glowNativeChatComposer } from '../../native-chat-composer-glow'
@@ -27,7 +31,10 @@ type UseNativeChatComposerHandleArgs = Parameters<typeof useNativeChatTypedInser
 export function useNativeChatComposerHandle(
   ref: ForwardedRef<NativeChatComposerHandle>,
   args: UseNativeChatComposerHandleArgs
-) {
+): {
+  handlePasteEvent: (event: ClipboardEventLike) => void
+  addressPreviews: NativeChatAddressPreviewsState
+} {
   const {
     textareaRef,
     draft = '',
