@@ -185,6 +185,14 @@ export function readComposioApp(bot: BotRef, app: string): Promise<ComposioApp> 
 
 export async function cancelComposioConnect(bot: BotRef, app: string): Promise<void> {
   await callBotRpc(bot, 'bots.composio.cancelConnect', { botId: bot.id, app })
+  const entry = entries.get(botRefKey(bot))
+  const connections = entry?.view.connections
+  if (entry && connections) {
+    // The read below keeps the last sign-ins when the key is refused or the list can't be read.
+    const pending = connections.pending.filter((wait) => wait.app !== app)
+    entry.view = { ...entry.view, connections: { ...connections, pending } }
+    listeners.notify()
+  }
   changed(bot)
 }
 

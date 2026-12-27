@@ -86,7 +86,7 @@ export const BOT_COMPOSIO_EVENTS_METHODS = [
           (type) => type.name,
           () => trigger
         )
-      await setup.eventsSetUp(botId, hookId, name)
+      await setup.eventsSetUp(botId, hookId, { slug: trigger, name })
       return { done: true }
     }
   }),
