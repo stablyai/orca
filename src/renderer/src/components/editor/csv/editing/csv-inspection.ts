@@ -57,9 +57,13 @@ function compareNumericColumn(
         return left < right ? -1 : 1
       }
       // Past 2^53 distinct integers share a double, and collation orders negatives by magnitude.
-      return left < -Number.MAX_SAFE_INTEGER
-        ? collator.compare(rows[b]![column]!, rows[a]![column]!)
-        : 0
+      if (Math.abs(left) <= Number.MAX_SAFE_INTEGER) {
+        return 0
+      }
+      const digits = (row: number): string => rows[row]![column]!.replace(/[$€£¥,%]/g, '')
+      return left < 0
+        ? collator.compare(digits(b), digits(a))
+        : collator.compare(digits(a), digits(b))
     }
     return ranks[a]! - ranks[b]!
   }
