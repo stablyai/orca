@@ -22431,6 +22431,7 @@
         "uploadTooLarge": "{{name}} 太大（上限 {{limit}}）",
         "uploadMissing": "找不到 {{name}}",
         "uploadUnreadable": "无法读取 {{name}}",
+        "uploadWslOffline": "无法附加 {{name}}：Orca 不再从 Windows 打开它在 {{distro}} 中的项目。请先将文件复制到 Windows 文件夹。",
         "uploadOldHost": "{{host}} 无法接收文件。请更新该主机上的 Orca。",
         "uploadMoreNotAttached": "另有 {{count}} 个文件未附加",
         "botCount_one": "{{count}} 个 bot",
@@ -23103,6 +23104,7 @@
         "unresolved": "无法在此工作区中解析 {{value0}}",
         "folderUnavailable": "这台计算机无法打开文件夹 {{value0}}",
         "orcaBrowserFailed": "无法在 Orca 浏览器中打开 {{value0}}",
+        "movedProjectFile": "无法在此处打开 {{file}}：{{project}} 已移至 {{distro}}。请从那里的项目中打开该文件。",
         "movedProjectUnavailable": "{{project}} 已移至 {{distro}}，但 Orca 在那里找不到它。"
       },
       "contextUsage": {
@@ -30767,6 +30769,7 @@
       "pausedWhy": "Orca 不再从 Windows 打开 WSL 项目，且移到 WSL 主机目前处于暂停状态。你可以从 Orca 中移除此项目。你的文件会保留在原处。",
       "drivePausedWhy": "Orca 不再通过 WSL 打开 Windows 驱动器上的项目，且在驱动器路径打开目前处于暂停状态。你可以从 Orca 中移除此项目。你的文件会保留在原处。",
       "wayBack": "若要暂时从 Windows 打开 WSL 项目，请在设置中关闭 WSL 主机，然后重启 Orca。",
+      "wayBackDisconnects": "这也会断开您的 WSL 主机及其项目的连接。每次重启后，请自行连接主机以使用其项目。",
       "restart": "重启 Orca",
       "openSettings": "打开 WSL 主机设置",
       "driveNoPathWhy": "Orca 不再通过 WSL 打开 Windows 驱动器上的项目，而此项目没有 Orca 可以打开的 Windows 驱动器路径。你可以将其从 Orca 中移除。你的文件会保留在原处。",
@@ -34170,7 +34173,9 @@
         "description": "{{repos}} · 已以 @{{login}} 身份登录",
         "unlinked": "使用 GitHub 登录以关联你的 GitHub 账户",
         "notInstalled": "已以 @{{login}} 身份登录。请在允许它工作的仓库上安装 Orca 应用",
+        "removeLastNote": "大家将无法再在 GitHub 上向它提问，它的 GitHub 人员名单也会被清空。只有所有者能重新添加 GitHub。",
         "removeNote": "大家将无法再在 GitHub 上向它提问，它的 GitHub 人员名单也会被清空。Orca 应用不会被卸载",
+        "removeOrgNote": "{{org}} 中的人将无法再在 GitHub 上向它提问，它在该处的 GitHub 人员名单也会被清空。Orca 应用不会从该处卸载。",
         "removeConfirm": "移除",
         "finishSetup": "完成设置",
         "orgDescription": "{{repos}} · 已以 @{{login}} 身份登录",
@@ -34725,6 +34730,7 @@
       "actions": "{{name}} 操作",
       "reconnecting": "正在重新连接…",
       "credentialsUnreadable": "无法读取凭据",
+      "credentialsUnreadableOwner": "无法读取 {{host}} 上已保存的凭据。所有者需要在该电脑上重新设置。",
       "failedToStart": "启动失败"
     },
     "errors": {
@@ -35201,6 +35207,7 @@
         "installedBy": "由 {{name}} 安装",
         "yourDefaultHere": "你在此服务器的默认对象：{{name}}",
         "removeSharedNote": "{{server}} 中的用户将无法再向 {{name}} 提问，此处为其设置的 Discord 用户和身份组也会被清除。你的账户仍与 {{server}} 保持连接；如果没有其他电脑使用此连接，可前往“设置 › Discord”断开连接。",
+        "removeTeammateNote": "{{server}} 中的用户将无法再向 {{name}} 提问，此处为其设置的 Discord 用户和身份组也会被清除。",
         "removeLastNote": "{{server}} 中的用户将无法再向 {{name}} 提问，此处为其设置的 Discord 用户和身份组也会被清除。Orca 会断开 {{server}} 与你的账户的连接；如果仍有其他 Orca 账户在使用该服务器，Orca 会留在服务器中。",
         "removeConfirm": "移除",
         "disconnectRetryHint": "{{error}} 你可以前往“设置 › Discord”重试断开与 {{server}} 的连接。",
@@ -35365,6 +35372,7 @@
         "tryItDm": "私信 {{name}}",
         "tryItGroup": "或在 {{name}} 所在的任意群组中 @ 提及",
         "doneNote": "目前只有你能向 {{name}} 提问。你可以随时前往“连接器”添加用户。",
+        "doneNoteTeammate": "目前只有你能在此向 {{name}} 提问。所有者可以在“连接器”中添加用户。",
         "hostAwakeLocal": "{{name}} 会在 {{host}} 处于唤醒状态时监听。凭据加密保存在本机。",
         "hostAwakeServer": "{{name}} 会在 {{host}} 运行时监听。凭据加密保存在 {{host}} 上。",
         "openService": "在 {{service}} 中打开",
@@ -35807,6 +35815,7 @@
     "warning": "仅用于智能体和终端。源代码管理、工作树和分支保留在 Windows 条目中。在 Windows 中所做的编辑会在刷新时显示。在大型文件夹中，搜索和快速打开可能较慢或超时。智能体在那里自行运行的 Git 可能会报告错误的换行符更改，并且速度较慢。"
   },
   "wslDriveUnc": {
+    "opensThroughWsl": "Orca 目前会再次通过 WSL 打开此项目。",
     "chatsBusy": "此项目中的部分聊天正在工作。请等待其完成或将其停止，然后重试。",
     "label": "位置",
     "description": "Orca 目前通过 WSL 打开此项目，请改为在 {{drivePath}} 打开：Git 将在 Windows 上运行，在这里会快得多，终端和智能体仍留在 {{distro}} 中",
@@ -36947,7 +36956,8 @@
       "newFolderGone": "{{path}} 处已没有新文件夹",
       "switchBack": "要在旧文件夹中继续使用 {{branch}}，请在没有其他文件夹使用它时，在旧文件夹中运行“git switch {{branch}}”",
       "branchOnWindowsGit": "Orca 已撤销移动，但由于期间有文件夹被更改，无法将 {{branch}} 还原到 {{path}}",
-      "noBranchOnWindowsGit": "由于期间有文件夹被更改，Orca 无法完整撤销 {{path}} 的移动"
+      "noBranchOnWindowsGit": "由于期间有文件夹被更改，Orca 无法完整撤销 {{path}} 的移动",
+      "keptNewFolder": "Orca 已撤回 {{path}} 的移动，但保留了新文件夹，因为其中的文件已被添加、修改或正在使用"
     },
     "first": {
       "distroMissing": "Orca 找不到 {{distro}}，因此无法移动这些工作区：{{paths}}。请让 {{distro}} 再次可用。如果它已被永久移除，请在上方将“项目运行时”设为 Windows",

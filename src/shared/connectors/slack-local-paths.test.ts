@@ -202,3 +202,21 @@ describe('redactLocalPaths with a spaced user-profile name', () => {
     expect(redactLocalPaths(expected)).toBe(expected)
   })
 })
+
+describe('redactLocalPaths with spaced folders in bare prose', () => {
+  it.each([
+    ['see /Users/ada/My Docs/secret.txt now', 'see secret.txt now'],
+    [String.raw`at C:\Users\Ada Lovelace\My Documents\report.pdf.`, 'at report.pdf.'],
+    ['/Users/ada/My Docs/my file.pdf and next', 'my file.pdf and next'],
+    ['~/Library/Application Support/orca/x.log', 'x.log'],
+    [String.raw`C:\Program Files\Orca\a.exe`, 'a.exe'],
+    ['cp /Users/ada/a.txt /Users/ada/b.txt', 'cp a.txt b.txt'],
+    ['/Users/ada/repo origin/main is ahead', 'repo origin/main is ahead'],
+    ['/tmp/a.txt src/x.ts', 'a.txt src/x.ts'],
+    ['/Users/ada/a.txt and/or more', 'a.txt and/or more'],
+    ['at /Users/ada/auth.ts:42 Login/logout', 'at auth.ts:42 Login/logout'],
+    ['cat /Users/ada/app.properties Docs/guide.md', 'cat app.properties Docs/guide.md']
+  ])('drops the folders and keeps the words around them %#', (input, expected) => {
+    expect(redactLocalPaths(input)).toBe(expected)
+  })
+})
