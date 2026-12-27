@@ -34574,6 +34574,7 @@
       "actions": "{{name}} işlemleri",
       "reconnecting": "Yeniden bağlanılıyor…",
       "credentialsUnreadable": "Kimlik bilgileri okunamadı",
+      "credentialsUnreadableOwner": "{{host}} üzerindeki kayıtlı kimlik bilgileri okunamadı. Sahibinin o bilgisayarda yeniden kurması gerekiyor.",
       "failedToStart": "Başlatılamadı"
     },
     "firstScreen": {
@@ -35226,6 +35227,7 @@
         "tryItDm": "{{name}} adlı bota doğrudan mesaj gönderin",
         "tryItGroup": "veya {{name}} adlı botun bulunduğu herhangi bir grupta etiketleyin",
         "doneNote": "Şu anda yalnızca siz {{name}} adlı bota soru sorabilirsiniz. İstediğiniz zaman Bağlayıcılar bölümünden kişi ekleyebilirsiniz.",
+        "doneNoteTeammate": "Şu anda burada yalnızca siz {{name}} adlı bota soru sorabilirsiniz. Sahibi, Bağlayıcılar bölümünden kişi ekleyebilir.",
         "hostAwakeLocal": "{{name}}, {{host}} uyanıkken dinler. Kimlik bilgileri bu bilgisayarda şifreli olarak saklanır.",
         "hostAwakeServer": "{{name}}, {{host}} çalışırken dinler. Kimlik bilgileri {{host}} üzerinde şifreli olarak saklanır.",
         "openService": "{{service}} içinde aç",

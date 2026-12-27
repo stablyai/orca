@@ -9865,6 +9865,7 @@
     "whoCanAsk": {
       "cap": "{{count}} personnes au maximum ici.",
       "addPeople": "Ajouter des personnes",
+      "ownerOnly": "Seul le propriétaire peut demander",
       "addFailed": "Impossible d’ajouter {{names}}.",
       "fullBot": "Personne n’a été ajouté : avec {{names}}, la limite de {{count}} personnes par bot serait dépassée.",
       "fullWorkspace": "Personne n’a été ajouté : avec {{names}}, la limite de {{count}} personnes de cet espace de travail serait dépassée.",
