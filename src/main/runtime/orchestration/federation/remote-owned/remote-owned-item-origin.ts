@@ -23,7 +23,10 @@ export async function resolveRemoteItemOrigin(
   requestKey?: string
 ): Promise<RemoteItemOrigin> {
   // The same request sent again: its worker may already run for the item it reserved.
-  const reserved = requestKey ? db.dispatches.reservedRemoteOrigin(requestKey) : undefined
+  const reserved =
+    params.origin !== undefined && requestKey
+      ? db.dispatches.reservedRemoteOrigin(requestKey)
+      : undefined
   const checked =
     params.origin !== undefined
       ? await checkedWorkerOrigin(

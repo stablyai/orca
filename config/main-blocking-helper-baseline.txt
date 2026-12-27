@@ -1287,8 +1287,8 @@
 2 src/main/runtime/orchestration/workers/lifecycle/worker-created-terminal-owner.ts
 10 src/main/runtime/orchestration/workers/lifecycle/worker-exit-observation.ts
 4 src/main/runtime/orchestration/workers/lifecycle/worker-exit-settlement.ts
-1 src/main/runtime/orchestration/workers/reports/remote-report-dispatch.ts # one read by primary key of a paired server's Dispatch, beside the same read of a local one
-3 src/main/runtime/orchestration/workers/reports/report-follow-up-action.ts # one read by primary key of a paired server's Dispatch, beside the same read of a local one
+1 src/main/runtime/orchestration/workers/reports/remote-report-dispatch.ts # one read by primary key of who sent a report, only when the report names a paired server's Dispatch
+3 src/main/runtime/orchestration/workers/reports/report-follow-up-action.ts # one read by primary key of who sent a report, only when the report names a paired server's Dispatch
 7 src/main/runtime/orchestration/workers/reports/unread-worker-mail-bounce.ts
 1 src/main/runtime/orchestration/workers/restart-resume/restart-resume-holds.ts
 1 src/main/runtime/orchestration/workers/restart-resume/terminal-worker-restart-offers.ts
