@@ -69,7 +69,7 @@ it('batches party reads while retaining the ordered rows and mailbox verdicts fo
       {
         getOrchestrationFleetAgentStatusSnapshot: () => [],
         getAgentProviderSessionRows: () => [],
-        getTerminalLivenessVerdict: () => null
+        parts: { registry: { getTerminalLivenessVerdict: () => null } }
       },
       db,
       conversationRecordReader(store)

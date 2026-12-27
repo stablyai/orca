@@ -86,7 +86,11 @@ const setSchema = lazyZodSchema(() =>
 )
 
 function readProfile(caller: BrowserExtensionCaller) {
-  return getBrowserExtensionProfileStateStore().readProfile(caller.browserProfileId)
+  const saved = getBrowserExtensionProfileStateStore().readProfile(caller.browserProfileId)
+  if (!saved) {
+    throw new BrowserExtensionApiError('Could not read the saved settings')
+  }
+  return saved
 }
 
 function changeSetting(

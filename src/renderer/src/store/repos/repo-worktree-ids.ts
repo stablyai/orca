@@ -1,4 +1,6 @@
 import type { TabContentType } from '../../../../shared/workspace-layout/tab-groups/tab-types'
+import type { ExecutionHostId } from '#shared/execution-host/execution-host'
+import type { DetectedWorktreeListResult } from '#shared/worktree/types'
 import {
   selectDetectedWorktreesByRepo,
   selectWorktreesByRepo
@@ -11,14 +13,21 @@ type HostScopedWorktreeRef = { id: string; hostId?: string }
 type RepoWorktreeCatalog = {
   worktreesByRepo: Readonly<Record<string, readonly HostScopedWorktreeRef[] | undefined>>
   detectedWorktreesByRepo: Readonly<
-    Record<string, { worktrees: readonly HostScopedWorktreeRef[] } | undefined>
+    Record<
+      string,
+      | ({ worktrees: readonly HostScopedWorktreeRef[] } & Pick<
+          DetectedWorktreeListResult,
+          'keptWorktreeIds' | 'keptWorktreeIdsByHost'
+        >)
+      | undefined
+    >
   >
 }
 
 export function getKnownRepoWorktreeIds(
   state: RepoWorktreeCatalog,
   projectId: string,
-  hostId?: string
+  hostId?: ExecutionHostId
 ): string[] {
   const ids = new Set<string>()
   for (const worktree of selectWorktreesByRepo(state)[projectId] ?? []) {
@@ -26,7 +35,10 @@ export function getKnownRepoWorktreeIds(
       ids.add(worktree.id)
     }
   }
-  for (const worktree of selectDetectedWorktreesByRepo(state)[projectId]?.worktrees ?? []) {
+  const detected = selectDetectedWorktreesByRepo(state)[projectId]
+  const kept = hostId ? detected?.keptWorktreeIdsByHost?.[hostId] : detected?.keptWorktreeIds
+  kept?.forEach((id) => ids.add(id))
+  for (const worktree of detected?.worktrees ?? []) {
     if (!hostId || worktreeBelongsToHost(worktree, hostId)) {
       ids.add(worktree.id)
     }

@@ -86,7 +86,7 @@ describe('migrating per-agent allowances from an older build to per-computer swi
       makeTestBot({ id: 'a', name: 'A' }),
       makeTestBot({ id: 'b', name: 'B' })
     ])
-    runtime.setOrchestrationDb(db)
+    runtime.parts.crew.setOrchestrationDb(db)
     return runtime
   }
 

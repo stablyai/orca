@@ -9,6 +9,7 @@ export const SESSION_TERMINAL_SCROLLBACK_METHODS = [
     name: 'session.readTerminalScrollback',
     permission: 'workspace',
     share: 'not-shared',
+    callers: { phone: 'execution-host', teammate: { class: 'scoped', hostWindow: 'none' } },
     params: SessionReadTerminalScrollbackParams,
     handler: async (params, { runtime }) =>
       runtime.clientScrollback.read({ worktree: params.worktree, ref: params.ref })
