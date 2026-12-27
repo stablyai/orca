@@ -38,6 +38,8 @@ import {
   NativeChatDockTranscript
 } from '../../native-chat/pane/dock/NativeChatDock'
 import { useNativeChatSurface } from '../../native-chat/use-native-chat-surface'
+import { BotGroupArtifacts } from './BotGroupArtifacts'
+import { useGroupArtifactSource } from './use-bot-group-artifacts'
 import { BotGroupChatHeader } from './BotGroupChatHeader'
 import { NativeChatSurface, NativeChatSurfaceFindBar } from '../../native-chat/NativeChatSurface'
 import { useBotGroupLinkContextFor, type BotGroupRoomLinks } from './use-bot-group-room-links'
@@ -245,6 +247,7 @@ export function BotGroupChat({
   const [asked, setAsked] = useNativeChatViewState<object | null>('bot-group-show-latest', null)
   const [latestAsked, setLatestAsked] = useState<object | null>(null)
   const isFront = isVisible && isFocusedGroup
+  useGroupArtifactSource(isFront && data !== null, openQuestion)
   useEffect(() => {
     if (asked) {
       setAsked((current) => (current === asked ? null : current))
@@ -291,8 +294,24 @@ export function BotGroupChat({
               />
             ))
           : null}
-        {group && roomName && !surface.find.isOpen && (messages.length > 0 || pendingRow) ? (
-          <BotGroupChatHeader group={group} title={roomName} />
+        {group &&
+        roomName &&
+        !surface.find.isOpen &&
+        (messages.length > 0 || pendingRow || group.threads?.length) ? (
+          <div className="relative shrink-0 px-10">
+            <BotGroupChatHeader group={group} title={roomName} />
+            {data && isVisible ? (
+              <BotGroupArtifacts
+                key={`${group.hostId}:${roomId}:${group.revision}`}
+                transcript={data}
+                roomId={roomId}
+                messages={messages}
+                sessions={sessions}
+                fileContexts={fileContexts}
+                reveal={openQuestion}
+              />
+            ) : null}
+          </div>
         ) : null}
         <NativeChatDockTranscript>
           <NativeChatMentionNamesContext.Provider value={mentionNames}>

@@ -21,7 +21,7 @@ import { remarkNativeChatFileDestinations } from './native-chat-markdown-file-de
 
 const EMPTY_SOURCES: readonly string[] = Object.freeze([])
 
-function sourceReader(visuals: boolean) {
+function sourceReader(mode: 'images' | 'visuals' | 'shared-files') {
   const parser = unified()
     .use(remarkParse)
     .use(remarkUnknownHtmlAsText(commentMarkdownAllowedTagNames))
@@ -29,14 +29,14 @@ function sourceReader(visuals: boolean) {
     .use(remarkSpacedFileDestinations)
     .use(remarkWindowsPaths)
     .use(remarkChatMath)
-    .use(visuals ? nativeChatVisualRemarkPlugins('image-source-discovery') : [])
+    .use(mode === 'visuals' ? nativeChatVisualRemarkPlugins('image-source-discovery') : [])
     .use(remarkNativeChatFileDestinations)
     .use(remarkRehype, { allowDangerousHtml: true })
     .use(rehypeRaw)
     .use(rehypeSanitize, commentMarkdownSanitizeSchema)
   const sources = new WeakMap<NativeChatMessage['blocks'], readonly string[]>()
 
-  return function imageSources(message: NativeChatMessage): readonly string[] {
+  return function readSources(message: Pick<NativeChatMessage, 'blocks'>): readonly string[] {
     const cached = sources.get(message.blocks)
     if (cached) {
       return cached
@@ -48,16 +48,25 @@ function sourceReader(visuals: boolean) {
       return EMPTY_SOURCES
     }
     const root = parser.runSync(parser.parse(markdown))
-    const images: string[] = []
+    const urls: string[] = []
     function collect(node: Root | RootContent): void {
-      if (
-        node.type === 'element' &&
-        node.tagName === 'img' &&
-        typeof node.properties.src === 'string'
-      ) {
-        const source = commentMarkdownUrlTransform(node.properties.src, 'src', node)
-        if (source) {
-          images.push(source)
+      if (node.type === 'element') {
+        // Quoted links belong to the original author, not the bot answering them.
+        if (mode === 'shared-files' && node.tagName === 'blockquote') {
+          return
+        }
+        const key =
+          node.tagName === 'img'
+            ? 'src'
+            : mode === 'shared-files' && node.tagName === 'a'
+              ? 'href'
+              : null
+        const value = key && node.properties[key]
+        if (key && typeof value === 'string') {
+          const source = commentMarkdownUrlTransform(value, key, node)
+          if (source) {
+            urls.push(source)
+          }
         }
       }
       if ('children' in node) {
@@ -67,11 +76,12 @@ function sourceReader(visuals: boolean) {
       }
     }
     collect(root)
-    const result = images.length === 0 ? EMPTY_SOURCES : images
+    const result = urls.length === 0 ? EMPTY_SOURCES : urls
     sources.set(message.blocks, result)
     return result
   }
 }
 
-export const nativeChatMarkdownImageSources = sourceReader(false)
-export const nativeChatVisualMarkdownImageSources = sourceReader(true)
+export const nativeChatMarkdownImageSources = sourceReader('images')
+export const nativeChatVisualMarkdownImageSources = sourceReader('visuals')
+export const nativeChatMarkdownSharedFileSources = sourceReader('shared-files')
