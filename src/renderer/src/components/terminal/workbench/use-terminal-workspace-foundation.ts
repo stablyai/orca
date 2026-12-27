@@ -20,7 +20,7 @@ import {
   selectFolderWorkspaces,
   selectWorktreesByRepo
 } from '@/store/workspaces/catalog/workspace-record-fields'
-import { findFolderWorkspaceRecord } from '@/store/folder-workspaces/folder-workspace-record-index'
+import { findFolderWorkspaceRecord } from '@/store/workspaces/catalog/folder-workspace-record-index'
 import { folderWorkspaceCatalogConfirmsAbsence } from '@/store/workspaces/catalog/workspace-catalog-absence'
 import { getIndexedWorktreeMap } from '@/store/slices/worktrees/listing/worktree-catalog-index'
 import { selectKnownWorktreeById } from '@/store/workspaces/selection/known-worktree-selection'

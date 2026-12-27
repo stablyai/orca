@@ -118,7 +118,7 @@ export async function readComparedBlobAtOidPath(
   throw new UnreadableGitBlobError(filePath, oid)
 }
 
-/** Runs only after a failed read. The index can also list unmerged stages or files below a directory. */
+/** The index can also list unmerged stages or files below a directory. */
 export async function readDiffEntry(
   worktreePath: string,
   oid: string | undefined,

@@ -10,12 +10,13 @@ import type { IHTMLSerializeOptions, SerializeAddon as ISerializeApi, ISerialize
 import { IColor } from 'common/Types';
 import { IAttributeData } from 'common/buffer/Types';
 import { DEFAULT_ANSI_COLORS } from 'browser/Types';
-import { UnderlineStyle } from 'common/buffer/Constants';
+import { Attributes, UnderlineStyle } from 'common/buffer/Constants';
 
 type OscLinkData = { id?: string; uri: string };
 type OscLinkedCell = { extended?: { urlId?: number } };
-type TerminalWithOscLinks = Terminal & {
+type TerminalWithCursorState = Terminal & {
   _core?: {
+    buffer?: { savedCurAttrData?: IAttributeData };
     _inputHandler?: { _curAttrData?: IAttributeData & OscLinkedCell };
     _oscLinkService?: { getLinkData: (linkId: number) => OscLinkData | undefined };
   };
@@ -29,7 +30,7 @@ function getOscLinkOpenSequence(terminal: Terminal, linkId: number): string {
   if (!linkId) {
     return '';
   }
-  const data = (terminal as TerminalWithOscLinks)._core?._oscLinkService?.getLinkData(linkId);
+  const data = (terminal as TerminalWithCursorState)._core?._oscLinkService?.getLinkData(linkId);
   if (!data) {
     return '';
   }
@@ -38,7 +39,7 @@ function getOscLinkOpenSequence(terminal: Terminal, linkId: number): string {
 }
 
 function getActiveOscLinkSequence(terminal: Terminal): string {
-  const attrs = (terminal as TerminalWithOscLinks)._core?._inputHandler?._curAttrData;
+  const attrs = (terminal as TerminalWithCursorState)._core?._inputHandler?._curAttrData;
   return attrs ? getOscLinkOpenSequence(terminal, getOscLinkId(attrs)) : '';
 }
 
@@ -165,6 +166,16 @@ function equalBg(cell1: IBufferCell | IAttributeData, cell2: IBufferCell): boole
 /** PATCH(orca): links draw an underline of their own, so their color counts even without an SGR one. */
 function hasUnderlineColor(cell: IBufferCell | IAttributeData): boolean {
   return !!cell.isUnderline() && !cell.isUnderlineColorDefault();
+}
+
+function isDefaultPen(attrs: IAttributeData): boolean {
+  return attrs.isAttributeDefault() && !attrs.extended.underlineColor;
+}
+
+function underlineColorSgr(color: number, rgb: boolean): string {
+  return rgb
+    ? '58:2::' + ((color >>> 16) & 0xFF) + ':' + ((color >>> 8) & 0xFF) + ':' + (color & 0xFF)
+    : '58:5:' + (color & Attributes.PCOLOR_MASK);
 }
 
 function equalUnderline(cell1: IBufferCell | IAttributeData, cell2: IBufferCell): boolean {
@@ -362,11 +373,11 @@ class StringSerializeHandler extends BaseSerializeHandler {
     this._nullCellCount = 0;
   }
 
-  private _diffStyle(cell: IBufferCell | IAttributeData, oldCell: IBufferCell): readonly number[] {
+  private _diffStyle(cell: IBufferCell | IAttributeData, oldCell: IBufferCell): readonly (number | string)[] {
     if ((cell.isAttributeDefault() && oldCell.isAttributeDefault()) || attributesEquals(cell, oldCell)) {
       return NO_STYLE_CHANGE;
     }
-    const sgrSeq: number[] = [];
+    const sgrSeq: (number | string)[] = [];
     const fgChanged = !equalFg(cell, oldCell);
     const bgChanged = !equalBg(cell, oldCell);
     const flagsChanged = !equalFlags(cell, oldCell);
@@ -420,16 +431,11 @@ class StringSerializeHandler extends BaseSerializeHandler {
               sgrSeq.push(4);
             } else {
               // Use SGR 4:X format for underline styles
-              sgrSeq.push('4:' + style as unknown as number);
+              sgrSeq.push('4:' + style);
             }
             // Handle underline color
             if (hasColor) {
-              const color = cell.getUnderlineColor();
-              if (cell.isUnderlineColorRGB()) {
-                sgrSeq.push('58:2::' + ((color >>> 16) & 0xFF) + ':' + ((color >>> 8) & 0xFF) + ':' + (color & 0xFF) as unknown as number);
-              } else {
-                sgrSeq.push('58:5:' + color as unknown as number);
-              }
+              sgrSeq.push(underlineColorSgr(cell.getUnderlineColor(), cell.isUnderlineColorRGB()));
             } else if (hasUnderlineColor(oldCell)) {
               // PATCH(orca): neither 24 nor a new style clears the color, so it would tint a later underline.
               sgrSeq.push(59);
@@ -635,12 +641,24 @@ class StringSerializeHandler extends BaseSerializeHandler {
     // HACK: Internal API access since it's awkward to expose this in the API and serialize will
     // likely be the only consumer
     const curAttrData: IAttributeData = (this._terminal as any)._core._inputHandler._curAttrData;
-    const sgrSeq = this._diffStyle(curAttrData, this._cursorStyle);
-    if (sgrSeq.length > 0) {
-      content += `\u001b[${sgrSeq.join(';')}m`;
-    }
+    return content + this.serializeStyle(curAttrData, this._cursorStyle);
+  }
 
-    return content;
+  public serializeStyle(attrs: IAttributeData, from: IBufferCell = this._defaultCell): string {
+    // Orca: an open link masks the SGR underline with a dashed line until the link closes.
+    if (getOscLinkId(attrs) && attrs.getUnderlineStyle() !== UnderlineStyle.NONE) {
+      attrs = attrs.clone();
+      attrs.extended.urlId = 0;
+      attrs.updateExtended();
+    }
+    const sgr = this._diffStyle(attrs, from);
+    let style = sgr.length ? `\u001b[${sgr.join(';')}m` : '';
+    // SGR 58 survives SGR 24 in the pen, even when the buffer has no extended attributes.
+    const color = attrs.extended.underlineColor;
+    if (color && !attrs.isUnderline()) {
+      style += '\u001b[' + underlineColorSgr(color, (color & Attributes.CM_MASK) === Attributes.CM_RGB) + 'm';
+    }
+    return attrs.isProtected() ? style + '\u001b[1"q' : style;
   }
 }
 
@@ -649,6 +667,28 @@ export class SerializeAddon implements ITerminalAddon, ISerializeApi {
 
   public activate(terminal: Terminal): void {
     this._terminal = terminal;
+  }
+
+  // Orca: replay DECSC with the saved attributes, then return to the live pen.
+  public serializeCursorSave(): string {
+    if (!this._terminal) {
+      throw new Error('Cannot use addon until it has been loaded');
+    }
+    const core = (this._terminal as TerminalWithCursorState)._core;
+    const saved = core?.buffer?.savedCurAttrData;
+    const live = core?._inputHandler?._curAttrData;
+    if (!saved || !live || (isDefaultPen(saved) && isDefaultPen(live))) {
+      return '\u001b7';
+    }
+    const handler = new StringSerializeHandler(this._terminal.buffer.active, this._terminal);
+    const savedStyle = handler.serializeStyle(saved);
+    const liveStyle = handler.serializeStyle(live);
+    const save = savedStyle === liveStyle ? '\u001b7' : `\u001b[0m${savedStyle}\u001b7\u001b[0m${liveStyle}`;
+    // DECRC only retains a link that was open at save time. Never reopen a closed link.
+    if (getOscLinkId(live) && getOscLinkId(live) !== getOscLinkId(saved)) {
+      return `\u001b]8;;\u001b\\${save}${getActiveOscLinkSequence(this._terminal)}`;
+    }
+    return save;
   }
 
   private _serializeBufferByScrollback(terminal: Terminal, buffer: IBuffer, scrollback?: number): string {
@@ -770,10 +810,10 @@ export class SerializeAddon implements ITerminalAddon, ISerializeApi {
     if (!options?.excludeAltBuffer) {
       if (this._terminal.buffer.active.type === 'alternate') {
         const alternativeScreenContent = this._serializeBufferByScrollback(this._terminal, this._terminal.buffer.alternate, undefined);
-        // PATCH(orca): the normal buffer ends in the cursor's style, which would paint the alternate one.
+        // PATCH(orca): the normal buffer ends in the cursor's style. Entering would save it for the shell and fill the alternate buffer with it.
         const curAttrData: IAttributeData = (this._terminal as any)._core._inputHandler._curAttrData;
-        const reset = curAttrData.isAttributeDefault() ? '' : '\u001b[0m';
-        content += `\u001b[?1049h\u001b[H${reset}${alternativeScreenContent}`;
+        const reset = isDefaultPen(curAttrData) ? '' : '\u001b[0m';
+        content += `${reset}\u001b[?1049h\u001b[H${alternativeScreenContent}`;
       }
     }
 

@@ -262,14 +262,14 @@ export function noteDisabledOrRemoteTerminalLimit(
 
 export function terminalSwitchReasonOutcome(
   result: AutomaticAccountSwitchResult | undefined,
-  label: string,
+  adapter: Pick<AutomaticSwitchAdapter, 'provider' | 'label'>,
   suppressReasonText = false
 ): TerminalLimitSwitchOutcome | undefined {
   if (!result || !('reasons' in result)) {
     return undefined
   }
   const reason = suppressReasonText ? undefined : result.reasons[0]?.reason
-  const reasonText = reason && automaticAccountSwitchReasonText(reason, label)
+  const reasonText = reason && automaticAccountSwitchReasonText(reason, adapter)
   return reasonText ? { outcome: 'unmoved', reasonText } : { outcome: 'unmoved' }
 }
 

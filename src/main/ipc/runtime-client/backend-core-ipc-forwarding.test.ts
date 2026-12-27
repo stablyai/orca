@@ -169,7 +169,7 @@ describe('backend core IPC forwarding and host', () => {
     expect(ipcHandles.size).toBe(BACKEND_CORE_IPC_INVOKE_CHANNELS.length + 1)
 
     const sender = createFakeSender(7)
-    const handler = ipcHandles.get('stats:summary')!
+    const handler = ipcHandles.get('automations:snapshotWorkspaceName')!
     await expect(handler({ sender, senderFrame: { id: 'subframe' } })).rejects.toThrow(
       'current main frame'
     )
