@@ -190,19 +190,21 @@ export function checkTidyUpDraft(
     return { refused: TIDY_UP_FAILURES.tooManyRemoved }
   }
   const maxAdded = change.removed.length + TIDY_UP_MAX_NEW_FACTS
-  const moreToAdd = change.added.length > maxAdded
+  // By fact, not line: the writer adds a repeated fact once.
+  const newFacts = [...keysOf(change.added.map(({ line }) => line))]
+  const moreToAdd = newFacts.length > maxAdded
   if (moreToAdd) {
-    const added = change.added.map(({ line }) => line)
-    const pointers = added.filter((line) => POINTER.test(line))
+    const pointers = newFacts.filter((fact) => POINTER.test(fact))
     // A new line may be what a removed one became, so only a draft that just files is cut.
     if (archived.length > 0 || draft.replaced.length > 0 || pointers.length > maxAdded) {
       return { refused: TIDY_UP_FAILURES.tooManyAdded }
     }
-    const facts = added.filter((line) => !POINTER.test(line))
-    const left = new Set(facts.slice(maxAdded - pointers.length))
+    const left = new Set(
+      newFacts.filter((fact) => !POINTER.test(fact)).slice(maxAdded - pointers.length)
+    )
     index = index
       .split('\n')
-      .filter((line) => !left.has(line))
+      .filter((line) => !left.has(keyOf(line) ?? ''))
       .join('\n')
     change.added = botMemoryChange(before, index).added
   }

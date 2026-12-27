@@ -71,3 +71,10 @@ it('refuses an over-limit draft that replaces a fact, so its correction is never
   expect(outcome).toEqual({ error: TIDY_UP_FAILURES.tooManyAdded, alerted: false })
   expect(file).toBe(kept + old)
 })
+
+it('keeps the first copy of a new fact when the draft repeats it past the nightly limit', async () => {
+  const facts = range(0, 8).map((n) => `- 2026-11-22 learned ${n}\n`)
+  const { outcome, file } = await tidy('', `${facts.join('')}${facts[0]}`)
+  expect(outcome).toMatchObject({ moreToAdd: true })
+  expect(file.trimEnd()).toBe(facts.slice(0, 6).join('').trimEnd())
+})
