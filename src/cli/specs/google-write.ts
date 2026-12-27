@@ -68,7 +68,7 @@ export const GOOGLE_WRITE_COMMAND_SPECS: CommandSpec[] = [
     destructive: true,
     notes: [
       AS_OWNER,
-      'For a draft that is replaced or no longer needed. Gmail keeps it in Trash for 30 days; Move to Inbox there, or revising it with `orca gmail draft --draft`, brings it back.'
+      'For a draft that is replaced or no longer needed. Gmail keeps it in Trash for 30 days; Move to Inbox there, or revising it with `orca gmail draft --draft <ref>`, brings it back.'
     ],
     examples: ['orca gmail trash-draft gmail:draft:r-123']
   },
@@ -97,7 +97,7 @@ export const GOOGLE_WRITE_COMMAND_SPECS: CommandSpec[] = [
     notes: [
       AS_OWNER,
       'Labels by name; --add makes a label that doesn’t exist yet. Starred, Important, Unread and Inbox work too.',
-      'Not spam: --add Inbox takes mail out of Spam (and out of Trash).'
+      'Not spam: --add Inbox takes mail out of Spam. It also brings back from Trash a message, or a thread that is all in Trash.'
     ],
     examples: ['orca gmail label gmail:thread:18c2f0a1b2c3d4e5 --add Receipts --remove "To do"']
   },
