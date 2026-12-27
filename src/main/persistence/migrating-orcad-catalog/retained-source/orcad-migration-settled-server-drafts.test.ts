@@ -14,8 +14,11 @@ import { REMOTE_SERVER_DESKTOP_OVERLAY_FILE_NAME } from '../../../runtime/worksp
 import { REMOTE_SERVER_LAST_SEEN_FILE_NAME } from '../../../runtime/workspace-layout/remote-server-last-seen-store'
 import { RemoteServerPureClientPartitions } from '../../../runtime/workspace-layout/remote-server-pure-client-partitions'
 import { registerSessionReadAndFlushHandlers } from '../../../ipc/session-write-trace'
-import { setConnectionManager, setCurrentRuntime } from '../../../ipc/ssh/ssh-ipc-context'
-import { getPublicSshState } from '../../../ipc/ssh/ssh-renderer-broadcast'
+import {
+  setConnectionManager,
+  setCurrentRuntime
+} from '../../../ssh/application/ssh-application-context'
+import { getPublicSshState } from '../../../ssh/application/ssh-renderer-broadcast'
 import type { OrcaRuntimeService } from '../../../runtime/orca-runtime'
 import type { SshConnectionManager } from '../../../ssh/connection/ssh-connection-manager'
 import { Store } from '../../loading-store/store'
@@ -95,7 +98,7 @@ function saysEditsShowAfterRestart(): boolean {
 const windowRuntime = (): OrcaRuntimeService =>
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: one window, which owns everything it reads.
   ({
-    remoteServerLayouts: { partitions },
+    parts: { layout: { remoteServerLayouts: { partitions } } },
     windowOwnership: {
       ownerOf: () => 'main',
       hasSecondaryClaims: () => false,
@@ -334,7 +337,7 @@ function saveInWindow(rows: PersistedOpenFile[]): void {
     },
     HOST
   )
-  partitions.overlay.noteSavedSession(ENV, 'main')
+  partitions.overlay.noteSavedSession(ENV, 'main', true)
 }
 
 const { dirtyDraftContent: _text, ...cleanRow } = file('')
@@ -363,7 +366,7 @@ it.each([
       await readInWindow(options)
     }
     // A save that leaves the file's row as the move wrote it goes first.
-    partitions.overlay.noteSavedSession(ENV, 'main')
+    partitions.overlay.noteSavedSession(ENV, 'main', true)
     saveInWindow(rows)
     partitions.setHandoverSettled(
       ENV,

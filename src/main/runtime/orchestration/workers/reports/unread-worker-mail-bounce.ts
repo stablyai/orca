@@ -1,4 +1,5 @@
 import { createHash } from 'node:crypto'
+import type { RuntimeKey } from '../../../construction/runtime-key'
 import type { OrchestrationDb } from '../../db/orchestration-db'
 import { dispatchReportMailbox } from './dispatch-report-mailbox'
 import { escalateWorkerFailure } from './worker-failure-escalation'
@@ -22,7 +23,7 @@ const BOUNCE_SUBJECT = {
 
 export const STRANDED_WORKER_MAIL_BOUNCE_MS = 5 * 60_000
 export type UnreadWorkerMailBounceKind = keyof typeof BOUNCE_SUBJECT
-export type StrandedWorkerMailRuntime = {
+export type StrandedWorkerMailRuntime = RuntimeKey & {
   notifyMessageArrived?: (handle: string, messageType: string) => void
   getOrchestrationDb?: () => OrchestrationDb
 }
@@ -259,14 +260,13 @@ export class StrandedWorkerMailMonitor {
   }
 }
 
-const monitors = new WeakMap<StrandedWorkerMailRuntime, StrandedWorkerMailMonitor>()
+const monitors = new WeakMap<RuntimeKey, StrandedWorkerMailMonitor>()
 export const retireStrandedWorkerMailMonitor = (
-  r: StrandedWorkerMailRuntime,
+  r: RuntimeKey,
   getDb: () => OrchestrationDb | null,
   id: string | null
 ): void => monitors.get(r)?.retire(getDb, id)
-export const disposeStrandedWorkerMailMonitor = (r: StrandedWorkerMailRuntime): void =>
-  monitors.get(r)?.dispose()
+export const disposeStrandedWorkerMailMonitor = (r: RuntimeKey): void => monitors.get(r)?.dispose()
 
 export function armStrandedDispatchMail(
   runtime: StrandedWorkerMailRuntime,

@@ -160,8 +160,8 @@ export class SessionTabListsPart implements Lists {
 
   // Lists main writes from its own layout.
 
-  mainSurfaces() {
-    return this.wired.mainOwned.surfaces()
+  mainSurfacesHost() {
+    return this.wired.mainOwned.surfacesHost()
   }
 
   withMainSurfaces(...[windowId, graph, republished]: ArgumentsOf<'withMainSurfaces'>) {
@@ -169,7 +169,7 @@ export class SessionTabListsPart implements Lists {
   }
 
   mainWritesSessionRows(worktreeId: string): boolean {
-    return this.mainSurfaces().writesRowsOf(worktreeId)
+    return this.deps.mainSurfaces.publisher().writesRowsOf(worktreeId)
   }
 
   captureMainOwnership(): (worktreeId: string) => boolean {
@@ -177,7 +177,7 @@ export class SessionTabListsPart implements Lists {
   }
 
   refreshMainOwnedRows(only?: Iterable<string>): void {
-    this.mainSurfaces().refreshOwnedRows(only)
+    this.deps.mainSurfaces.publisher().refreshOwnedRows(only)
   }
 
   readonly mainOwnedViewReported = (workspaces: Iterable<string>): void => {
@@ -293,11 +293,11 @@ export class SessionTabListsPart implements Lists {
   }
 
   personTabListOf(person: TabPerson, worktreeId: string): string {
-    return personTabListOf(this.deps.host.store?.getBots?.() ?? [], worktreeId, person)
+    return personTabListOf(this.deps.host.store?.getBots() ?? [], worktreeId, person)
   }
 
   homeTabListOf(person: TabPerson, worktreeId: string) {
-    return homeTabListOf(person, worktreeId, this.deps.host.store?.getBots?.() ?? [])
+    return homeTabListOf(person, worktreeId, this.deps.host.store?.getBots() ?? [])
   }
 
   getStatusTabList(identity: Parameters<StatusTabListLookup['find']>[0]) {

@@ -53,7 +53,8 @@ export function sessionScreenTabMountAdapters(
             },
             selection: {
               pendingBrowserFocusPageIdRef,
-              handleCreateBrowserRef: { current: () => Promise.resolve(false) }
+              handleCreateBrowserRef: { current: () => Promise.resolve(false) },
+              linkTabRef: { current: { pageId: null, onShow: null } }
             },
             hostFeatures: {
               browserScreencastSupportedRef: { current: screencastSupported }

@@ -1,4 +1,4 @@
-import { MAX_TIMER_DELAY_MS, isSafeTimerDelayMs } from '../../../shared/concurrency/timer-delay'
+import { MAX_TIMER_DELAY_MS, isSafeTimerDelayMs } from '#shared/concurrency/timer-delay'
 import { prepareJsonRpcPayload, type JsonRpcResponse } from '../wire/protocol'
 import type { RelayLink } from './relay-link'
 

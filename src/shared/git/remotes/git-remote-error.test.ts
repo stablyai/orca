@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import {
   formatSubmodulePushFailureDetail,
+  gitFetchFailureReason,
   normalizeGitErrorMessage,
   stripCredentialsFromMessage
 } from './git-remote-error'
@@ -94,6 +95,36 @@ describe('normalizeGitErrorMessage', () => {
     expect(normalizePush([...hookStderr, 'To /work/origin.git', refStatus, summary])).toBe(
       'Push rejected: remote has newer commits (non-fast-forward). Please pull or sync first.'
     )
+  })
+})
+
+describe('gitFetchFailureReason', () => {
+  const sshClose =
+    'fatal: Could not read from remote repository.\n\nPlease make sure you have access'
+
+  it.each([
+    [
+      `remote: \nremote: =====\nremote: \nremote: ERROR: You may not view it.\nremote: \n${sshClose}`,
+      'remote: ERROR: You may not view it.'
+    ],
+    [
+      `Warning: Permanently added 'h' (ED25519) to the list of known hosts.\ngit@h: Permission denied (publickey).\n${sshClose}`,
+      'git@h: Permission denied (publickey).'
+    ],
+    [
+      "remote: The 'acme' organization has enforced SAML SSO.\nfatal: unable to access 'https://h/r/': The requested URL returned error: 403",
+      "remote: The 'acme' organization has enforced SAML SSO."
+    ],
+    [
+      "fatal: could not read Password for 'https://token@h': terminal prompts disabled",
+      "fatal: could not read Password for 'https://h': terminal prompts disabled"
+    ],
+    [
+      'wsl.exe host failure (distro "U"): E_UNEXPECTED\nCommand failed: wsl.exe git fetch',
+      'wsl.exe host failure (distro "U"): E_UNEXPECTED'
+    ]
+  ])('keeps the refusal and drops notices and credentials: %j', (message, reason) => {
+    expect(gitFetchFailureReason(message)).toBe(reason)
   })
 })
 

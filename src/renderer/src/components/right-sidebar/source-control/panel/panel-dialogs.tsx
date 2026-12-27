@@ -70,6 +70,7 @@ export function SourceControlPanelDialogs({
       baseRefHostId={model.scope?.executionHostId ?? undefined}
       pickerBaseRef={pickerBaseRef}
       pickerBaseRefFromReview={reviewSetsBaseRef}
+      pickerBaseRefFromWorktree={baseRefOwnedByWorktree}
       onSelectBaseRef={(ref) => {
         if (pickedBaseRefSavesToWorktree && activeWorktreeId) {
           void updateWorktreeMeta(activeWorktreeId, { baseRef: ref })

@@ -20,7 +20,7 @@ import {
 } from '../../../managed-server/lifecycle/orcad-runtime-conversion-wiring'
 import { enableMovedOrcadAutomationsForTarget } from '../../../persistence/migrating-orcad-catalog/retained-source/orcad-migration-moved-automations'
 import { requiredString } from './orcad-runtime-lifecycle-handlers'
-import { publishResolvedChangedHostStatus } from './runtime-environment-managed-tunnel'
+import { publishResolvedChangedHostStatus } from '../../../runtime/environments/managed-orcad/runtime-environment-managed-tunnel'
 import { runTargetLifecycle } from '../../../ssh/targets/ssh-target-lifecycle-queue'
 
 export function registerOrcadDeltaMoveHandlers(

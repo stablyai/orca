@@ -71,7 +71,7 @@ function reusedChatHost(journal: Promise<unknown>, afterCommit: Promise<unknown>
       await afterCommit
       return { ok: true }
     },
-    revealSession: () => new Promise(() => {})
+    reads: { revealSession: () => new Promise(() => {}) }
   } as unknown as Parameters<typeof setStructuredAgentSessionHost>[0]
   setStructuredAgentSessionHost(host)
   return committed
