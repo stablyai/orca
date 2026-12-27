@@ -125,7 +125,9 @@ export async function startLocalWorker(args: LocalWorkerStartRequest): Promise<u
           range,
           reopens: followUp?.reopensTerminal,
           launch: preflight.launch,
-          effortWithoutModel: alone
+          effortWithoutModel: alone,
+          ownerEffort: params.ownerEffort,
+          inherited: params.inheritedLaunchPreferences
         })
       : { launch: preflight.launch }
   const launchWarning = joinWorkerStartWarnings(preflight.warning, ranged.warning)

@@ -30,6 +30,11 @@ import {
 } from '../../../../../../orchestration/addressing/orchestration-caller-identity'
 import type { OrcaRuntimeService } from '../../../../../../orca-runtime'
 import { supportedStructuredSeedOptions } from '../../../../../../agent-session/installation/structured-agent-runtime-metadata'
+import { OrchestrationError } from '../../../../../../orchestration/orchestration-error'
+import {
+  formatDroppedInheritedLaunchWarning,
+  joinWorkerStartWarnings
+} from './worker-launch-preferences'
 import type { WorkerFollowUp } from '../../follow-up/worker-follow-up-placement'
 import type { WorkerStartInput } from '../worker-start-input'
 import type { preflightWorkerLaunchMode } from './worker-agent-host-preflight'
@@ -56,11 +61,15 @@ export function workerStartEffortRange(
 /** An effort named without `--model`, which only a start under a range takes: Settings keeps the model. */
 export function effortWithoutModel(
   runtime: Pick<OrcaRuntimeService, 'bots'>,
-  params: Pick<WorkerStartInput, 'agentEffortRange' | 'model' | 'effort' | 'ownerEffort'>,
+  {
+    model,
+    effort,
+    agentEffortRange
+  }: Pick<WorkerStartInput, 'agentEffortRange' | 'model' | 'effort'>,
   caller: OrchestrationEntryCaller | undefined
 ): string | undefined {
-  return !params.model && workerStartEffortRange(runtime, params, caller)
-    ? params.effort
+  return !model && workerStartEffortRange(runtime, { agentEffortRange }, caller)
+    ? effort
     : undefined
 }
 
@@ -83,6 +92,10 @@ export async function withWorkerEffortInRange(args: {
   launch: WorkerLaunch
   /** Not in `launch`, which was checked without it. */
   effortWithoutModel?: string
+  /** `effortWithoutModel` is the owner's: started as named, or refused before anything is created. */
+  ownerEffort?: true
+  /** From a retry or follow-up, which drops what it can't keep instead of refusing. */
+  inherited?: boolean
 }): Promise<{ launch: WorkerLaunch; warning?: string }> {
   const { agent, surface, range, effortWithoutModel: alone } = args
   const launch = alone ? withRequestedEffort(args.launch, alone) : args.launch
@@ -94,9 +107,28 @@ export async function withWorkerEffortInRange(args: {
     ? structuredLaunchModelSeedOptions(settings, agent, { ...asked, model: asked.model })
     : { ...explicitStructuredLaunchSeedOptions(settings, agent), ...asked }
   const offered = await offeredEfforts(args.runtime, agent, surface, seed.model, admitted, alone)
+  const owners = args.ownerEffort && alone
   const effort =
-    offered && effortWithinRange(offered.levels, startingEffort(seed.effort, offered), range)
+    offered &&
+    (owners
+      ? offered.levels.find((level) => level === owners)
+      : effortWithinRange(offered.levels, startingEffort(seed.effort, offered), range))
   const model = seed.model ?? `${agent}'s default model`
+  if (
+    owners &&
+    !(effort && launchTakesEffort(agent, surface, asked.model, effort, offered.levels))
+  ) {
+    const refusal =
+      offered && !effort
+        ? `Without --model this worker runs ${model}, which has no effort ${owners}.`
+        : `Orca can't set effort ${owners} for this ${agent} ${surface === 'structured' ? 'chat' : 'terminal'} without --model.`
+    if (!args.inherited) {
+      throw ownerEffortNeedsModel(refusal)
+    }
+    const ranged = await withWorkerEffortInRange({ ...args, effortWithoutModel: undefined })
+    const dropped = formatDroppedInheritedLaunchWarning({ effort: owners }, refusal)
+    return { ...ranged, warning: joinWorkerStartWarnings(dropped, ranged.warning) }
+  }
   const notApplied = (why: string) => ({
     launch,
     warning: `This bot's effort range (${describeEffortRange(range)}) was not applied: ${why}, so the worker started as it would without a range.`
@@ -134,7 +166,13 @@ export async function withWorkerEffortInRange(args: {
 export function withEffortForOlderServer<
   T extends Pick<
     WorkerStartInput,
-    'agent' | 'model' | 'effort' | 'ownerEffort' | 'terminal' | 'agentEffortRange'
+    | 'agent'
+    | 'model'
+    | 'effort'
+    | 'ownerEffort'
+    | 'terminal'
+    | 'agentEffortRange'
+    | 'inheritedLaunchPreferences'
   >
 >(
   runtime: Pick<OrcaRuntimeService, 'bots'>,
@@ -143,6 +181,12 @@ export function withEffortForOlderServer<
   serverName: string,
   runsItsOwnStart = false
 ): { params: T; warning?: string } {
+  const owners = params.ownerEffort && effortWithoutModel(runtime, params, caller)
+  if (owners && !params.inheritedLaunchPreferences) {
+    throw ownerEffortNeedsModel(
+      `${serverName} runs an older Orca that takes effort ${owners} only with --model.`
+    )
+  }
   const range = workerStartEffortRange(runtime, params, caller)
   if (!range || params.terminal) {
     return { params }
@@ -173,6 +217,9 @@ export function withEffortForOlderServer<
     ? { params }
     : { params: { ...params, effort }, warning: movedEffortWarning(asked!, effort, range) }
 }
+
+const ownerEffortNeedsModel = (why: string): OrchestrationError =>
+  new OrchestrationError('capability_unsupported', why, { effectsApplied: false })
 
 const withRequestedEffort = (launch: WorkerLaunch, effort: string): WorkerLaunch => ({
   ...launch,
