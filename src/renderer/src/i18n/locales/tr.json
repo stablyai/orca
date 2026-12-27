@@ -35544,7 +35544,7 @@
     },
     "offlineSkills": {
       "inWsl": "Çevrimdışı WSL projelerinden beceriler yüklenmedi: {{projects}}. Bunları kullanmak için beceri klasörlerini {{bot}} botunun ayarlarındaki kendi becerilerine kopyalayın.",
-      "onDrive": "Windows sürücüsündeki çevrimdışı projelerden beceriler yüklenmedi: {{projects}}. Her projeyi açmak için kenar çubuğunda nasıl açılacağına bakın, ardından yeni bir sohbet başlatın."
+      "onDrive": "Windows sürücüsündeki çevrimdışı projelerden beceriler yüklenmedi: {{projects}}. Her projenin nasıl açılacağını kenar çubuğunda görün, ardından yeni bir sohbet başlatın."
     },
     "chatAgentSwitch": {
       "thisChatOnly": "Yalnızca bu sohbet",
@@ -36670,8 +36670,8 @@
     "orcaAccountCertificateFailed": "Orca oturum açma sunucusunun sertifikasını doğrulayamadı ({{code}}). Ağ veya proxy ayarlarınızı kontrol edin.",
     "orcaAccountOrgPolicyInvalid": "Bu cihazda geçersiz bir kuruluş ilkesi var ({{error}}). BT yöneticinizle iletişime geçin.",
     "orcaAccountOrgNotApproved": "Bu cihaz kuruluşunuz tarafından yönetiliyor. Onaylı bir kuruluşa ait bir hesapla oturum açın.",
-    "claudeLoginAlreadyUsed": "{{login}} olarak giriş yaptınız, ancak bu hesabı başka bir Claude hesabı zaten kullanıyor. {{account}} olarak yeniden giriş yapın.",
-    "claudeLoginMismatch": "{{login}} olarak giriş yaptınız, {{account}} olarak değil. {{account}} olarak yeniden giriş yapın veya onu yeni bir hesap olarak ekleyin.",
+    "claudeLoginAlreadyUsed": "{{login}} olarak oturum açtınız, ancak bu hesabı başka bir Claude hesabı zaten kullanıyor. {{account}} olarak yeniden oturum açın.",
+    "claudeLoginMismatch": "{{login}} olarak oturum açtınız, {{account}} olarak değil. {{account}} olarak yeniden oturum açın veya onu yeni bir hesap olarak ekleyin.",
     "claudeAccountAlreadyAdded": "Bu Claude hesabı zaten ekli.",
     "gitAmInProgress": "Commit yapmadan önce devam eden git am işlemini tamamlayın veya iptal edin.",
     "noMergeInProgress": "Devam eden bir birleştirme yok.",
