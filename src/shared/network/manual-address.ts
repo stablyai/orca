@@ -1,3 +1,4 @@
+import { isValidNavigationHostname } from '../browser/navigation/scheme-less-host-port'
 import { PAIRING_ENDPOINT_MAX_CHARACTERS } from '../remote-runtime/pairing/mobile-pairing-protocol-limits'
 import { isPairingWildcardHostname, normalizePairingUrl } from './pairing-url'
 
@@ -5,11 +6,6 @@ import { isPairingWildcardHostname, normalizePairingUrl } from './pairing-url'
 const IPV4_OCTET = '(?:25[0-5]|2[0-4][0-9]|1[0-9][0-9]|[1-9]?[0-9])'
 const IPV4 = `(?:${IPV4_OCTET}\\.){3}${IPV4_OCTET}`
 const IPV4_REGEX = new RegExp(`^${IPV4}$`)
-
-// RFC 1123 labels cover LAN, DDNS and MagicDNS (*.ts.net) without a separate Tailscale grammar.
-const HOSTNAME_LABEL = '[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?'
-const HOSTNAME = `(?:${HOSTNAME_LABEL}\\.)*${HOSTNAME_LABEL}`
-const HOSTNAME_REGEX = new RegExp(`^${HOSTNAME}$`, 'i')
 
 const HOSTNAME_MAX_LENGTH = 253
 const MIN_PORT = 1
@@ -53,7 +49,8 @@ export function parseManualNetworkAddress(input: string): ParseManualAddressResu
   if (/^[0-9]+$/.test(lastLabel) || /^0x[0-9a-f]*$/i.test(lastLabel)) {
     return { ok: false, error: ERROR_MESSAGE }
   }
-  if (HOSTNAME_REGEX.test(host)) {
+  // Covers LAN, DDNS, MagicDNS (*.ts.net) and underscore names such as compose services.
+  if (isValidNavigationHostname(host.toLowerCase())) {
     return { ok: true, address: trimmed }
   }
 

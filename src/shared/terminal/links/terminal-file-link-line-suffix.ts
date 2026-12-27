@@ -8,10 +8,11 @@ import { withoutRspecExampleId } from './terminal-rspec-example-id'
 // Ansible `in 'path': line 12, column 5`; VCS `"path", 12:`;
 // OCaml/Reason/Coq `..., characters 5-10` (counted from 0); Gradle `Build file 'path' line: 6`; others `"path":12:4`.
 // OCaml spans lines as `lines 5-7`, opened at the first line; IBM XL writes a 1-based `line 12.5:` column.
+// Erlang prints a raw stack frame as `{a,foo,1,[{file,"src/a.erl"},{line,12}]}`.
 // Nu Html Checker prints `"file:/path":5.9-10.5:`, `:12-14:` or `:7.2:`, opened at the first line and column.
 // Why the lookahead: in compact JSON (`{"src/a.ts":95,"b"`, `:87.5`, `:12e3}`) the number is a value, not a line.
 const QUOTED_LINE_SUFFIX_REGEX =
-  /["'](?:(?:, line(?:s|no)? | line: |: line )(\d+)(?:-\d+)?(?:\.(\d+))?(?:,? (?:col(?:umn)? (\d+)|characters (\d+))(?!\w))?|:(\d+)(?::(\d+))?(?=[:,]?(?:[\s;)\]}]|$))|:(\d+)(?:\.(\d+)(?:-\d+\.\d+)?|-\d+):(?=\s)|, (\d+):(?=\s|$))/y
+  /["'](?:(?:, line(?:s|no)? | line: |: line )(\d+)(?:-\d+)?(?:\.(\d+))?(?:,? (?:col(?:umn)? (\d+)|characters (\d+))(?!\w))?|:(\d+)(?::(\d+))?(?=[:,]?(?:[\s;)\]}]|$))|:(\d+)(?:\.(\d+)(?:-\d+\.\d+)?|-\d+):(?=\s)|, (\d+):(?=\s|$)|\},\{line,(\d+)\})/y
 const JSON_KEY_OPEN_PREFIX_REGEX = /[{,]\s*$/
 const JSON_VALUE_AFTER_NUMBER_REGEX = /^\s*[,}]/
 
@@ -53,7 +54,7 @@ function withQuotedLineSuffix(
     return link
   }
   const location = parseLineColumn(
-    match[1] ?? match[5] ?? match[7] ?? match[9],
+    match[1] ?? match[5] ?? match[7] ?? match[9] ?? match[10],
     match[2] ?? match[3] ?? oneBasedColumnDigits(match[4]) ?? match[6] ?? match[8]
   )
   if (location.line === null) {

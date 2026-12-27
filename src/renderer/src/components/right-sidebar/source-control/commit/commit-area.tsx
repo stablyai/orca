@@ -115,8 +115,10 @@ export function CommitArea({
   )
   const commitFailureKindLabel = useMemo(
     () =>
-      commitFailureSummary ? getSourceControlRecoveryFailureKindLabel(commitFailureSummary) : null,
-    [commitFailureSummary]
+      commitFailureSummary
+        ? getSourceControlRecoveryFailureKindLabel(commitFailureSummary, t)
+        : null,
+    [commitFailureSummary, t]
   )
   const hasCommitFailureDetails = useMemo(
     () =>

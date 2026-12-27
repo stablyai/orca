@@ -15,6 +15,7 @@ export const CONVERSATION_METHODS = [
     name: 'conversation.createReference',
     permission: 'workspace',
     share: 'not-shared',
+    callers: { phone: 'execution-host', teammate: 'refused' },
     params: ConversationReferenceCreateParams,
     handler: async (params, { runtime, signal }) => {
       const assertStructuredAccess = (sessionId: string): void =>
@@ -39,6 +40,7 @@ export const CONVERSATION_METHODS = [
     name: 'conversation.read',
     permission: 'workspace',
     share: 'not-shared',
+    callers: { phone: 'execution-host', teammate: 'refused' },
     params: ConversationReferenceReadParams,
     handler: async (params, { runtime, signal, callerScope, pairedDeviceParentId }) => {
       const page = await readLocalConversationReference(

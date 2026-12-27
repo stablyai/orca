@@ -16,6 +16,7 @@ import { hostProps } from '../../host-server/ssh-host-server-telemetry'
 import { sshDesktopHost } from '../../application/ssh-desktop-host'
 import { installLegacyRelayBridgeHost } from './legacy-relay-bridge-loaded'
 import { terminalsBucket } from './legacy-relay-daily-activity'
+import { hostNodeMajorBucket } from './legacy-relay-node-major'
 
 export function installLegacyRelayBridgeApplication(args: {
   store: Pick<Store, 'getSshRemotePtyLeases' | 'getSshTarget'> &
@@ -65,20 +66,22 @@ export function installLegacyRelayBridgeApplication(args: {
         ...(code < 0 ? { cause: { kind: 'unknown', reason: 'cause_unreported' } as const } : {})
       }
       try {
-        void Promise.resolve(args.runtime?.()?.onPtyExit(ptyId, code, undefined, options)).catch(
-          (error: unknown) => console.warn('[legacy-relay] runtime exit failed:', error)
-        )
+        void Promise.resolve(
+          args.runtime?.()?.parts.exits.onPtyExit(ptyId, code, undefined, options)
+        ).catch((error: unknown) => console.warn('[legacy-relay] runtime exit failed:', error))
       } catch (error) {
         // The bridge still retires the pane and re-lists.
         console.warn('[legacy-relay] runtime exit failed:', error)
       }
     },
-    report: (targetId, phase, terminals) => {
+    report: (targetId, phase, terminals, nodeMajor) => {
       try {
+        const hostNodeMajor = hostNodeMajorBucket(nodeMajor)
         track('ssh_host_server_legacy_relay_bridge', {
           phase,
           terminals: terminalsBucket(terminals),
-          ...hostProps(knownSshHostPlatform(targetId))
+          ...hostProps(knownSshHostPlatform(targetId)),
+          ...(hostNodeMajor ? { host_node_major: hostNodeMajor } : {})
         })
       } catch {
         // Telemetry never costs a terminal.

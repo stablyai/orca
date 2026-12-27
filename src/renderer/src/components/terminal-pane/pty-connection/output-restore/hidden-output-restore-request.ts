@@ -1,4 +1,8 @@
 import * as unhideCoverage from './hidden-unhide-snapshot-coverage'
+import {
+  mustRestoreAgainForInlineImages,
+  requestInlineImageRedraw
+} from './hidden-inline-image-redraw'
 import { useAppStore } from '@/store/index'
 import { isTerminalWritePipelineCertifiedDead } from '@/lib/pane-manager/terminal-output/terminal-write-pipeline-health'
 import { requestTerminalPaneRecovery } from '../../render-health/recovery/terminal-pane-recovery'
@@ -182,10 +186,13 @@ export function bindHiddenOutputRestoreRequest(session: HiddenOutputRestoreReque
           restoredSnapshotPaintsPrintableContent(snapshot)
         )
         session.ackHiddenOutputRestoreApplied(currentPtyId, coveredDropEpisode)
-        const needsFreshSnapshot = session.hiddenRestore.finishReplay(snapshot.seq)
+        const needsFreshSnapshot =
+          session.hiddenRestore.finishReplay(snapshot.seq) ||
+          mustRestoreAgainForInlineImages(session)
         const drainOutcome = session.drainPendingLiveChunksAfterSnapshot(snapshot.seq)
         if (drainOutcome === 'drained' && !needsFreshSnapshot) {
           session.hiddenRestore.complete()
+          requestInlineImageRedraw(session)
           return
         }
         if (!shouldWritePtyOutputForeground(session.deps.isVisibleRef.current)) {

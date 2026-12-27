@@ -57,7 +57,7 @@ export async function getSubmoduleStatus(
       return { ...workingResult, ...capGitStatusEntries(rangeEntries, limit) }
     }
     const rangePaths = new Set(rangeEntries.map((entry) => entry.path))
-    // Range rows win on overlap so the diff matches getDiff's commit-range route.
+    // Range rows win on overlap: getDiff also compares these paths from the recorded commit.
     const entries = [
       ...rangeEntries,
       ...workingResult.entries.filter((entry) => !rangePaths.has(entry.path))

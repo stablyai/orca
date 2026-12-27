@@ -3,8 +3,8 @@ import { existsSync, linkSync, mkdirSync, mkdtempSync, readdirSync, rmSync } fro
 import { join } from 'node:path'
 import Database from '../../../sqlite/sync-database'
 import { hardenSqliteDatabaseFiles } from '../../../sqlite/harden-database-files'
+import { JOURNAL_BUSY_TIMEOUT_MS } from './journal-database-saved-chats'
 import {
-  JOURNAL_BUSY_TIMEOUT_MS,
   JOURNAL_SIZE_LIMIT_BYTES,
   journalPragmaNumber,
   type OpenJournalDatabase

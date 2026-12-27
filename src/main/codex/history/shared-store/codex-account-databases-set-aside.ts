@@ -1,7 +1,8 @@
-import { mkdir, readdir, rename } from 'node:fs/promises'
+import { rename } from 'node:fs/promises'
 import { join } from 'node:path'
-import { isDefinitiveAbsence } from '../../../../shared/errors/definitive-filesystem-absence'
 import { CODEX_DATABASE_FILE, withManifestLock } from './codex-account-history-cleanup-manifest'
+import { readEntries } from './codex-account-history-folder-listing'
+import { ensureDirectory } from '../../../filesystem/ensure-directory'
 
 /**
  * Moves the home's own Codex databases into `holding`, under the manifest's lock so a cleanup
@@ -14,18 +15,12 @@ export async function setAsideCodexDatabases(
 ): Promise<boolean> {
   let complete = true
   await withManifestLock(accountHome, async () => {
-    const entries = await readdir(accountHome, { withFileTypes: true }).catch((error: unknown) => {
-      if (isDefinitiveAbsence(error)) {
-        return []
-      }
-      throw error
-    })
-    for (const entry of entries) {
+    for (const entry of await readEntries(accountHome)) {
       if (!entry.isFile() || !CODEX_DATABASE_FILE.test(entry.name)) {
         continue
       }
       try {
-        await mkdir(holding, { recursive: true })
+        await ensureDirectory(holding)
         await rename(join(accountHome, entry.name), join(holding, entry.name))
       } catch (error) {
         complete = false

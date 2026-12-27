@@ -12,7 +12,7 @@ import type {
 import type { AgentProviderSessionMetadata } from '../../agent-session/lifecycle/agent-session-resume'
 
 // The relay must retain the URL-derived source discriminator for CLI attribution.
-const AGENT_HOOK_SOURCES = [
+export const AGENT_HOOK_SOURCES = [
   'claude',
   'codex',
   'qoder',

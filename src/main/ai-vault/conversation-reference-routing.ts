@@ -29,7 +29,7 @@ export async function forwardConversationReference(
   let expectedPairingRevision: number | undefined
   if (options?.ownWslHostsOnly) {
     const { findRelayableEnvironment } =
-      await import('../ipc/runtime-environments/mobile-relay/relayable-runtime-environments')
+      await import('../runtime/environments/mobile-relay/relayable-runtime-environments')
     const relayable = await findRelayableEnvironment(userDataPath, host.environmentId).catch(
       () => undefined
     )
@@ -40,7 +40,7 @@ export async function forwardConversationReference(
       relayable.environment.pairingRevision ?? relayable.environment.createdAt
   }
   const { callRuntimeEnvironment } =
-    await import('../ipc/runtime-environments/requests/runtime-environment-transport-routing')
+    await import('../runtime/environments/requests/runtime-environment-transport-routing')
   const callOptions =
     options?.ownWslHostsOnly || options?.signal
       ? {

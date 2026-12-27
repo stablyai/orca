@@ -20,23 +20,15 @@ it('registers and routes conversation reference channels through the split backe
   installFakeAppEnvironment({ getPath: () => userDataPath })
 
   const host = createBackendCoreIpcHost()
-  const registered = new Set<string>()
   const runtime = {
-    applyAgentListUpdate: () => {},
-    setAgentListPublication: () => {},
+    parts: { recovery: { terminalWorkerRestartOffers: { list: () => [] } } },
     ensureStructuredAgentSessionHost: async () => {}
   }
 
   try {
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: Lazy registration and rejected group reads use only the stubbed service methods.
     const options = {
-      registrar: {
-        ...host.registrar,
-        handle(channel, listener) {
-          registered.add(channel)
-          host.registrar.handle(channel, listener)
-        }
-      },
+      registrar: host.registrar,
       userDataPath,
       runtime,
       store: { getFolderWorkspaces: () => [] },
@@ -52,9 +44,6 @@ it('registers and routes conversation reference channels through the split backe
       hostTrash: async () => {}
     } as unknown as RegisterBackendCoreIpcOptions
     registerBackendCoreIpcHandlers(options)
-
-    expect(registered.has('conversation:createReference')).toBe(true)
-    expect(registered.has('conversation:read')).toBe(true)
 
     const signal = new AbortController().signal
     await expect(

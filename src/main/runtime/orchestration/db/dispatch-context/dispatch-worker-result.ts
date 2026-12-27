@@ -1,4 +1,8 @@
-export const PROVIDER_TURN_FAILURE_KIND = 'providerResponseFailed'
+/** Provider failures that end a worker's attempt with its turn. */
+export const PROVIDER_TURN_FAILURE_KINDS: ReadonlySet<string | undefined> = new Set([
+  'providerResponseFailed',
+  'providerSafetyStopped'
+])
 const TURN_FAILURE_PROVENANCE = 'turn_failure'
 
 // These reports are built with provenance first, so ownership can be read without decoding the report.

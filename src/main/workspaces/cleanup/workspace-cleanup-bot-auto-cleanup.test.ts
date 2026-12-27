@@ -364,10 +364,14 @@ describe('dedicated bot worktree qualification and human-only fast path', () => 
         store,
         // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: test fixture stub provides the subset of fields exercised by this test.
         runtime: {
-          getWorktreePs: async () => ({
-            truncated: false,
-            worktrees: [makeSummary({ worktreeId, repoId: repo.id, path, branch })]
-          }),
+          parts: {
+            overview: {
+              getWorktreePs: async () => ({
+                truncated: false,
+                worktrees: [makeSummary({ worktreeId, repoId: repo.id, path, branch })]
+              })
+            }
+          },
           getExistingOrchestrationDb: () => db
         } as unknown as OrcaRuntimeService,
         globalRules: getDefaultWorkspaceCleanupRules(),
@@ -455,7 +459,9 @@ describe('dedicated bot worktree qualification and human-only fast path', () => 
       })
       // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: test fixture stub provides the subset of host services exercised by cleanup.
       const runtime = {
-        getWorktreePs: async () => ({ truncated: false, worktrees: [summary] }),
+        parts: {
+          overview: { getWorktreePs: async () => ({ truncated: false, worktrees: [summary] }) }
+        },
         getExistingOrchestrationDb: () => db,
         listConnectedClientSessions: () => [],
         listTerminals: async () => ({ terminals: [], truncated: false }),
@@ -669,7 +675,9 @@ describe('dedicated bot worktree qualification and human-only fast path', () => 
     const stop = new AbortController()
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the fixture supplies the host services used by cleanup.
     const runtime = {
-      getWorktreePs: async () => ({ truncated: false, worktrees: [summary] }),
+      parts: {
+        overview: { getWorktreePs: async () => ({ truncated: false, worktrees: [summary] }) }
+      },
       listRepos: () => [repo],
       getExistingOrchestrationDb: () => db,
       botItems: itemHost,

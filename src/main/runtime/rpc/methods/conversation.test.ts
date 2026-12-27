@@ -332,7 +332,7 @@ describe('conversation reference RPC', () => {
     expect(
       ConversationReferencePageSchema.parse(read.result).messages.map((message) => message.text)
     ).toEqual(['native question', 'native answer'])
-    expect(host.revealSession).not.toHaveBeenCalled()
+    expect(host.reads.revealSession).not.toHaveBeenCalled()
   })
 
   it.each(['owner', 'mobile'] as const)(

@@ -40,6 +40,7 @@ import {
   closeOpenCodeWslReaders,
   mergeOpenCodeWslReaders
 } from '../scanners/opencode/reader-transport/session-scanner-opencode-wsl-client'
+import { onGuestReaderFailure } from '../scanners/opencode/reader-transport/opencode-wsl-guest-reader-failure'
 import { listLocalAiVaultSubagentSessions } from './session-subagent-reader'
 import {
   noteWslDistroMayHaveStopped,
@@ -92,6 +93,8 @@ const lanes = createAiVaultServiceLanes()
 function send(message: AiVaultServiceChildMessage): void {
   process.send?.(message)
 }
+
+onGuestReaderFailure((failure) => send({ type: 'guestReaderFailed', failure }))
 
 function titleKey(request: { agent: string; sessionId: string }): string {
   return `${request.agent}\0${request.sessionId}`

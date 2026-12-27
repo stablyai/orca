@@ -14,6 +14,8 @@ const CHAT_STARTUP = /\/src\/main\/runtime\/agent-session\/installation\//
 
 export const MAIN_LAZY_DOMAIN_RULES: readonly { chunk: string; pattern: RegExp }[] = [
   { chunk: `${PACKED_LAZY_CHUNK_PREFIX}pdf`, pattern: /\/node_modules\/pdfjs-dist\// },
+  // Above agents, which also uses it: saving a GitHub description must not load every agent module.
+  { chunk: `${PACKED_LAZY_CHUNK_PREFIX}text-diff`, pattern: /\/node_modules\/diff\// },
   // SSH replay and the terminal RPCs both use this scanner. Neither should load the other.
   { chunk: `${PACKED_LAZY_CHUNK_PREFIX}terminal-queries`, pattern: REPLY_SCAN },
   // Keep both roots together so terminal.list never loads misc through the second import.
@@ -76,7 +78,7 @@ export const MAIN_LAZY_DOMAIN_RULES: readonly { chunk: string; pattern: RegExp }
   {
     chunk: `${PACKED_LAZY_CHUNK_PREFIX}workspace`,
     pattern:
-      /\/src\/(?:main|shared)\/(?:ipc(?!\/wsl\/)|git|filesystem|workspaces|worktree|worktrees|source-control|repos|projects)\//
+      /\/src\/(?:main|shared)\/(?:ipc(?!\/wsl\/)|runtime\/environments|git|filesystem|workspaces|worktree|worktrees|source-control|repos|projects)\//
   },
   {
     chunk: `${PACKED_LAZY_CHUNK_PREFIX}wsl-ipc`,

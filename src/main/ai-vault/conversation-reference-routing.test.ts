@@ -1,13 +1,13 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
-import { runtimeEnvironmentRevisionFailure } from '../ipc/runtime-environments/requests/runtime-environment-revision-guard'
+import { runtimeEnvironmentRevisionFailure } from '../runtime/environments/requests/runtime-environment-revision-guard'
 import { forwardConversationReference } from './conversation-reference-routing'
 import { conversationReferenceUri } from '../../shared/conversation-reference'
 
 const remote = vi.hoisted(() => ({ call: vi.fn(), findRelayable: vi.fn() }))
-vi.mock('../ipc/runtime-environments/requests/runtime-environment-transport-routing', () => ({
+vi.mock('../runtime/environments/requests/runtime-environment-transport-routing', () => ({
   callRuntimeEnvironment: remote.call
 }))
-vi.mock('../ipc/runtime-environments/mobile-relay/relayable-runtime-environments', () => ({
+vi.mock('../runtime/environments/mobile-relay/relayable-runtime-environments', () => ({
   findRelayableEnvironment: remote.findRelayable
 }))
 

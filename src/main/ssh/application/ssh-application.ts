@@ -14,7 +14,7 @@ import { initializeSshConnectionGenerationSession } from '../connection/authorit
 import { setSshHostServedListener } from '../host-server/ssh-host-server-status'
 import { setSshStartupReady } from '../../ipc/ssh/ssh-startup-ready'
 import { awaitSignInForCredentialHosts } from '../../ipc/ssh/ssh-sign-in-requirement'
-import { holdLaunchReconnectOptOuts } from '../../ipc/ssh/ssh-host-user-disconnect'
+import { holdLaunchReconnectOptOuts } from './ssh-host-user-disconnect'
 import { createSshConnectionCallbacks } from '../../ipc/ssh/ssh-connection-state-callbacks'
 import { registerPowerMonitorReconnect } from '../../ipc/ssh/ssh-host-sleep-reconnect'
 import {
@@ -24,15 +24,15 @@ import {
   setCurrentRuntime,
   setPersistedStore,
   setPortForwardManager
-} from '../../ipc/ssh/ssh-ipc-context'
-import { persistPortForwards } from '../../ipc/ssh/ssh-port-forward-persistence'
-import { recordForwardFailure } from '../../ipc/ssh/ssh-port-forward-unrestored'
-import { restoreManagedHostPortForwards } from '../../ipc/ssh/ssh-managed-port-forward-restore'
-import { broadcastPortForwards } from '../../ipc/ssh/ssh-renderer-broadcast'
+} from './ssh-application-context'
+import { persistPortForwards } from '../port-forwarding/ssh-port-forward-persistence'
+import { recordForwardFailure } from '../port-forwarding/ssh-port-forward-unrestored'
+import { restoreManagedHostPortForwards } from '../port-forwarding/ssh-managed-port-forward-restore'
+import { broadcastPortForwards } from './ssh-renderer-broadcast'
 import { registerSshTargetCrudHandlers } from '../../ipc/ssh/ssh-target-crud-handlers'
 import { registerSshConnectionHandlers } from '../../ipc/ssh/ssh-connection-handlers'
 import { registerSshPortForwardHandlers } from '../../ipc/ssh/ssh-port-forward-handlers'
-import { installManagedOrcadStartStatus } from '../../ipc/runtime-environments/managed-orcad/runtime-environment-managed-tunnel'
+import { installManagedOrcadStartStatus } from '../../runtime/environments/managed-orcad/runtime-environment-managed-tunnel'
 import { retainUnretainedOrcadMigrationSources } from '../../persistence/migrating-orcad-catalog/retained-source/orcad-migration-source-retention'
 import { reconcileManagedOrcadSshTargets } from '../../persistence/migrating-orcad-catalog/retained-source/orcad-retained-source'
 import { installOrcadMigrationScrollbackRetention } from '../../persistence/migrating-orcad-catalog/terminal-history/orcad-migration-scrollback-retention-wiring'

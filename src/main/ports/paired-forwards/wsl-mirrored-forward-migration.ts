@@ -1,7 +1,7 @@
 import type { PairedSavedPortForward } from '../../../shared/remote-runtime/host-catalog/paired-server-saved-port-forwards'
 import type { RuntimeHostStatusSnapshot } from '../../../shared/remote-runtime/host-status/runtime-host-status'
 import { NETWORK_PORT_FORWARD_RUNTIME_CAPABILITY } from '../../../shared/remote-runtime/protocol/workspace-ports-runtime-capabilities'
-import { trackRuntimeEnvironmentVerifiedTransitions } from '../../ipc/runtime-environments/status/runtime-environment-verified-transitions'
+import { trackRuntimeEnvironmentVerifiedTransitions } from '../../runtime/environments/status/runtime-environment-verified-transitions'
 import { NEXT_PORT_ATTEMPTS } from '../../ssh/port-forwarding/forward-local-port-choice'
 import { forwardKey } from '../../ssh/port-forwarding/saved-port-forward-list'
 import { listPairedPortForwards, restorePairedPortForwards } from './paired-port-forwards'

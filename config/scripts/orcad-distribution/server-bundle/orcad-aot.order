@@ -226,7 +226,7 @@ M 85 src/main/orcad/main.ts
 F 85 1 b0 - 1:1
 M 86 src/main/memory/host-malloc-tunables.ts
 F 86 0 b0 - 1:1
-M 87 src/main/ipc/pty/host-env/host-process-token.ts
+M 87 src/main/pty/host-env/host-process-token.ts
 F 87 0 b0 - 1:1
 M 88 src/shared/agent-session/identity/orca-session-address-prefix.ts
 F 88 0 b0 - 1:1
@@ -264,7 +264,7 @@ M 101 src/shared/runtime/desktop-bun-aot-runtime.ts
 F 101 0 b0 - 1:1
 M 102 src/shared/runtime/install-sibling-require.ts
 F 102 0 b0 - 1:1
-M 103 src/main/startup/quit/host-shutdown-state.ts
+M 103 src/main/host/host-shutdown-state.ts
 F 103 0 b0 - 1:1
 M 104 src/shared/agent-session/journal/agent-session-journal-resolution-schema.ts
 F 104 0 b0 - 1:1
@@ -1980,17 +1980,17 @@ M 885 src/main/filesystem/watcher-process/parcel-watcher-process-failure.ts
 F 885 0 b0 - 1:1
 M 886 src/shared/file-watch/runtime-file-watch-limits.ts
 F 886 0 b0 - 1:1
-M 887 src/main/ipc/filesystem/watcher-process/supervision/parcel-watcher-host-subscriptions.ts
+M 887 src/main/filesystem/watcher-process/supervision/parcel-watcher-host-subscriptions.ts
 F 887 0 b0 - 1:1
-M 888 src/main/ipc/filesystem/watcher-process/child-lifecycle/parcel-watcher-child-termination.ts
+M 888 src/main/filesystem/watcher-process/child-lifecycle/parcel-watcher-child-termination.ts
 F 888 0 b0 - 1:1
-M 889 src/main/ipc/filesystem/watcher-process/supervision/parcel-watcher-cancellation-tracker.ts
+M 889 src/main/filesystem/watcher-process/supervision/parcel-watcher-cancellation-tracker.ts
 F 889 0 b0 - 1:1
-M 890 src/main/ipc/filesystem/watcher-process/parcel-watcher-entry-path.ts
+M 890 src/main/filesystem/watcher-process/parcel-watcher-entry-path.ts
 F 890 0 b0 - 1:1
-M 891 src/main/ipc/filesystem/watcher-process/child-lifecycle/parcel-watcher-child-slot.ts
+M 891 src/main/filesystem/watcher-process/child-lifecycle/parcel-watcher-child-slot.ts
 F 891 0 b0 - 1:1
-M 892 src/main/ipc/filesystem/watcher-process/child-lifecycle/parcel-watcher-child-registry.ts
+M 892 src/main/filesystem/watcher-process/child-lifecycle/parcel-watcher-child-registry.ts
 F 892 0 b0 - 1:1
 M 893 src/main/telemetry/client.ts
 F 893 9 b0 - 1:1
@@ -2152,7 +2152,7 @@ F 964 0 b0 - 1:1
 M 965 src/main/telemetry/signing-provider.ts
 F 965 0 b0 - 1:1
 F 893 0 b0 - 1:1
-M 966 src/main/ipc/filesystem/watcher-process/child-lifecycle/rust-sidecar-discovery.ts
+M 966 src/main/filesystem/watcher-process/child-lifecycle/rust-sidecar-discovery.ts
 F 966 0 b0 - 1:1
 F 966 4 b0 - 33:1
 F 99 3 b0 - 37:1
@@ -2167,25 +2167,25 @@ F 288 3 b0 - 123:1
 F 13 64 e0 - 472:19
 F 13 64 b0 - 472:19
 F 13 64 o0 - 472:19
-M 967 src/main/ipc/filesystem/watcher-process/child-lifecycle/parcel-watcher-child-launch.ts
+M 967 src/main/filesystem/watcher-process/child-lifecycle/parcel-watcher-child-launch.ts
 F 967 0 b0 - 1:1
-M 968 src/main/ipc/filesystem/watcher-process/supervision/parcel-watcher-supervisor-capacity-wait.ts
+M 968 src/main/filesystem/watcher-process/supervision/parcel-watcher-supervisor-capacity-wait.ts
 F 968 0 b0 - 1:1
 M 969 src/main/filesystem/watcher-process/parcel-watcher-crash-fuse.ts
 F 969 0 b0 - 1:1
-M 970 src/main/ipc/filesystem/watcher-process/event-delivery/parcel-watcher-delivery-health.ts
+M 970 src/main/filesystem/watcher-process/event-delivery/parcel-watcher-delivery-health.ts
 F 970 0 b0 - 1:1
 M 971 src/shared/file-watch/filesystem-watch-event-buffer.ts
 F 971 0 b0 - 1:1
-M 972 src/main/ipc/filesystem/watchers/filesystem-watcher-event-batch.ts
+M 972 src/main/filesystem/local-watchers/filesystem-watcher-event-batch.ts
 F 972 0 b0 - 1:1
-M 973 src/main/ipc/filesystem/watcher-process/event-delivery/parcel-watcher-event-delivery.ts
+M 973 src/main/filesystem/watcher-process/event-delivery/parcel-watcher-event-delivery.ts
 F 973 0 b0 - 1:1
 M 974 src/main/filesystem/watcher-process/watcher-event-root-path-rewrite.ts
 F 974 0 b0 - 1:1
-M 975 src/main/ipc/filesystem/watcher-process/child-lifecycle/parcel-watcher-owned-children.ts
+M 975 src/main/filesystem/watcher-process/child-lifecycle/parcel-watcher-owned-children.ts
 F 975 0 b0 - 1:1
-M 976 src/main/ipc/filesystem/watcher-process/supervision/parcel-watcher-process-supervisor.ts
+M 976 src/main/filesystem/watcher-process/supervision/parcel-watcher-process-supervisor.ts
 F 976 0 b0 - 1:1
 M 977 src/main/orcad/runtime-launch/orcad-compile-cache.ts
 F 977 0 b0 - 1:1
@@ -2211,7 +2211,7 @@ F 85 0 b0 - 1:1
 F 983 1 b0 - 34:1
 F 87 2 b0 - 20:1
 F 85 11 b0 - 56:42
-M 987 src/main/ipc/pty/host-env/host-process-bootstrap.ts
+M 987 src/main/pty/host-env/host-process-bootstrap.ts
 F 987 0 b0 - 36:1
 F 87 1 b0 - 14:1
 F 987 1 o1 - 25:1
@@ -2492,7 +2492,7 @@ M 1117 src/main/wsl/host-lifecycle/wsl-bridge-offline.ts
 F 1117 0 b0 - 1:1
 M 1118 src/main/git/command-runner/host-routing/wsl-host-failure.ts
 F 1118 0 b0 - 1:1
-M 1119 src/main/startup/diagnostics/startup-diagnostics.ts
+M 1119 src/main/diagnostics/startup-diagnostics.ts
 F 1119 0 b0 - 1:1
 M 1120 src/shared/workspace-layout/layout-fallback-counters.ts
 F 1120 0 b0 - 1:1
@@ -2851,7 +2851,7 @@ M 1289 src/main/runtime/orchestration/db/connector-workers/connector-worker-cand
 F 1289 0 b0 - 1:1
 M 1290 src/main/runtime/orchestration/db/worker-dispatch/worker-created-worktrees.ts
 F 1290 0 b0 - 1:1
-M 1291 src/main/workspaces/cleanup/workspace-cleanup-bot-orchestration-queries.ts
+M 1291 src/main/workspaces/cleanup/scan/workspace-cleanup-bot-orchestration-queries.ts
 F 1291 0 b0 - 1:1
 M 1292 src/main/runtime/orchestration/db/dispatch-context/worker-follow-up-plan.ts
 F 1292 0 b0 - 1:1
@@ -2882,7 +2882,7 @@ M 1303 src/main/runtime/orchestration/db/messages/inbox-reply-read.ts
 F 1303 0 b0 - 1:1
 M 1304 src/main/runtime/orchestration/db/reader-worker/orchestration-reader-client.ts
 F 1304 0 b0 - 1:1
-M 1305 src/main/ipc/workspace-cleanup/workspace-cleanup-scan-primitives.ts
+M 1305 src/main/workspaces/cleanup/scan/workspace-cleanup-scan-primitives.ts
 F 1305 0 b0 - 1:1
 M 1306 src/shared/connectors/external-conversation-link.ts
 F 1306 0 b0 - 1:1
@@ -3121,7 +3121,7 @@ M 1419 src/shared/workspace-cleanup/workspace-cleanup.ts
 F 1419 0 b0 - 1:1
 M 1420 src/main/github/pull-requests/refresh/main-recorded-pr-entries.ts
 F 1420 0 b0 - 1:1
-M 1421 src/main/ipc/workspace-cleanup/workspace-cleanup-pr-backfill.ts
+M 1421 src/main/workspaces/cleanup/scan/workspace-cleanup-pr-backfill.ts
 F 1421 0 b0 - 1:1
 M 1422 src/shared/folder-workspaces/thread-home.ts
 F 1422 0 b0 - 1:1
@@ -3344,7 +3344,7 @@ M 1526 src/main/workspaces/cleanup/workspace-cleanup-client-unsaved-editors.ts
 F 1526 0 b0 - 1:1
 M 1527 src/main/workspaces/cleanup/workspace-cleanup-checked-deletion.ts
 F 1527 0 b0 - 1:1
-M 1528 src/main/ipc/workspace-cleanup/workspace-cleanup-scan.ts
+M 1528 src/main/workspaces/cleanup/scan/workspace-cleanup-scan.ts
 F 1528 1 b0 - 1:1
 M 1529 src/main/workspaces/catalog/folder-upgrade-worktree-path.ts
 F 1529 0 b0 - 1:1
@@ -3583,9 +3583,9 @@ M 1640 src/shared/git/paths/git-discard-path-safety.ts
 F 1640 0 b0 - 1:1
 M 1641 src/shared/git/status/git-status-porcelain-parser.ts
 F 1641 0 b0 - 1:1
-M 1642 src/main/ipc/filesystem/watchers/filesystem-watcher-lifecycle-state.ts
+M 1642 src/main/filesystem/local-watchers/filesystem-watcher-lifecycle-state.ts
 F 1642 0 b0 - 1:1
-M 1643 src/main/ipc/filesystem/watchers/local-watcher-event-observers.ts
+M 1643 src/main/filesystem/local-watchers/local-watcher-event-observers.ts
 F 1643 0 b0 - 1:1
 M 1644 src/main/git/source-control/drive-checkout/drive-checkout-suspect-paths.ts
 F 1644 0 b0 - 1:1
@@ -3705,7 +3705,7 @@ M 1701 src/main/workspace-hooks/archive-hook-config-lookup.ts
 F 1701 0 b0 - 1:1
 M 1702 src/main/git/worktrees/content-paths/worktree-shared-directories.ts
 F 1702 0 b0 - 1:1
-M 1703 src/main/ipc/workspace-cleanup/workspace-cleanup-activity.ts
+M 1703 src/main/workspaces/cleanup/scan/workspace-cleanup-activity.ts
 F 1703 0 b0 - 1:1
 M 1704 src/main/git/worktrees/creation/checkout-workers-git-args.ts
 F 1704 0 b0 - 1:1
@@ -3761,9 +3761,9 @@ M 1729 src/main/wsl/filesystem/wsl-guest-drive-mountinfo.ts
 F 1729 0 b0 - 1:1
 M 1730 src/main/runtime/terminal/launch/wsl-host-windows-drive-guard.ts
 F 1730 0 b0 - 1:1
-M 1731 src/main/ipc/workspace-cleanup/workspace-cleanup-companion-evidence-merge.ts
+M 1731 src/main/workspaces/cleanup/scan/workspace-cleanup-companion-evidence-merge.ts
 F 1731 0 b0 - 1:1
-M 1732 src/main/ipc/workspace-cleanup/workspace-cleanup-evidence-entry.ts
+M 1732 src/main/workspaces/cleanup/scan/workspace-cleanup-evidence-entry.ts
 F 1732 0 b0 - 1:1
 M 1733 src/main/git/worktrees/creation/worktree-preparation-finalization-work.ts
 F 1733 0 b0 - 1:1
@@ -3799,9 +3799,9 @@ M 1748 src/main/wsl/host-lifecycle/wsl-host-gate.ts
 F 1748 0 b0 - 1:1
 M 1749 src/main/persistence/loading-store/worktree-metadata/worktree-meta-structure-index.ts
 F 1749 0 b0 - 1:1
-M 1750 src/main/ipc/worktrees/removal/registered-worktree-root-probes.ts
+M 1750 src/main/workspaces/authorized-roots/registered-worktree-root-probes.ts
 F 1750 0 b0 - 1:1
-M 1751 src/main/ipc/worktrees/removal/registered-worktree-roots-cache.ts
+M 1751 src/main/workspaces/authorized-roots/registered-worktree-roots-cache.ts
 F 1751 0 b0 - 1:1
 M 1752 src/main/persistence/restoring-sessions/session-worktree-ownership-index.ts
 F 1752 0 b0 - 1:1
@@ -4426,15 +4426,15 @@ M 2036 src/main/git/refs/resolution/packed-refs-parser.ts
 F 2036 0 b0 - 1:1
 M 2037 src/main/runtime/workspaces/catalog/repo-worktree-admin-fingerprint.ts
 F 2037 0 b0 - 1:1
-M 2038 src/main/ipc/worktrees/listing/worktree-catalog-observation-hygiene.ts
+M 2038 src/main/workspaces/catalog/worktree-catalog-observation-hygiene.ts
 F 2038 0 b0 - 1:1
-M 2039 src/main/ipc/worktrees/listing/detected-worktree-scan-cache.ts
+M 2039 src/main/workspaces/catalog/detected-worktree-scan-cache.ts
 F 2039 0 b0 - 1:1
-M 2040 src/main/ipc/workspace-cleanup/workspace-cleanup-worktree-listing.ts
+M 2040 src/main/workspaces/cleanup/scan/workspace-cleanup-worktree-listing.ts
 F 2040 0 b0 - 1:1
-M 2041 src/main/ipc/workspace-cleanup/workspace-cleanup-progress-emitter.ts
+M 2041 src/main/workspaces/cleanup/scan/workspace-cleanup-progress-emitter.ts
 F 2041 0 b0 - 1:1
-M 2042 src/main/workspaces/cleanup/workspace-cleanup-bot-holds.ts
+M 2042 src/main/workspaces/cleanup/scan/workspace-cleanup-bot-holds.ts
 F 2042 0 b0 - 1:1
 M 2043 src/main/workspaces/cleanup/workspace-cleanup-run-evidence.ts
 F 2043 0 b0 - 1:1
@@ -4832,13 +4832,13 @@ M 2234 src/main/memory/host-memory-sample-tick.ts
 F 2234 0 b0 - 1:1
 M 2235 src/main/memory/darwin-process-footprint.ts
 F 2235 0 b0 - 1:1
-M 2236 src/main/runtime/bun-aot-helper-memory.ts
+M 2236 src/main/bun-runtime/bun-aot-helper-memory.ts
 F 2236 0 b0 - 1:1
-M 2237 src/main/runtime/bun-aot-helper-session-health.ts
+M 2237 src/main/bun-runtime/bun-aot-helper-session-health.ts
 F 2237 0 b0 - 1:1
-M 2238 src/main/runtime/bun-aot-runtime-health.ts
+M 2238 src/main/bun-runtime/bun-aot-runtime-health.ts
 F 2238 0 b0 - 1:1
-M 2239 src/main/runtime/bun-aot-circuit-breaker.ts
+M 2239 src/main/bun-runtime/bun-aot-circuit-breaker.ts
 F 2239 0 b0 - 1:1
 M 2240 src/main/daemon/launch/daemon-startup-timeout.ts
 F 2240 0 b0 - 1:1
@@ -5999,7 +5999,7 @@ M 2801 src/main/acp/acp-dialects/qoder-cn-dialect.ts
 F 2801 0 b0 - 1:1
 M 2802 src/main/qoder-cn/qoder-cn-acp-launch-spec.ts
 F 2802 0 b0 - 1:1
-M 2803 src/main/acp/launch/acp-launch-registry.ts
+M 2803 src/main/agent-acp/acp-launch-registry.ts
 F 2803 0 b0 - 1:1
 F 2803 3 b0 - 106:1
 F 249 2 b0 - 154:1
@@ -6148,13 +6148,13 @@ M 2868 src/shared/composio/composio-apps.ts
 F 2868 0 b0 - 1:1
 M 2869 src/main/composio/composio-key-store.ts
 F 2869 0 b0 - 1:1
-M 2870 src/main/startup/shell-environment/shell-path-probe.ts
+M 2870 src/main/shell-environment/shell-path-probe.ts
 F 2870 0 b0 - 1:1
-M 2871 src/main/startup/shell-environment/windows-shell-path-ownership.ts
+M 2871 src/main/shell-environment/windows-shell-path-ownership.ts
 F 2871 0 b0 - 1:1
-M 2872 src/main/startup/shell-environment/hydrate-shell-path.ts
+M 2872 src/main/shell-environment/hydrate-shell-path.ts
 F 2872 0 b0 - 1:1
-M 2873 src/main/startup/shell-environment/login-shell-environment.ts
+M 2873 src/main/shell-environment/login-shell-environment.ts
 F 2873 0 b0 - 1:1
 M 2874 src/main/native-chat/agent-session-wire/options/at-rest-command-context.ts
 F 2874 0 b0 - 1:1
@@ -6320,9 +6320,9 @@ M 2947 src/main/workspaces/cleanup/chat-history/old-orca-chats.ts
 F 2947 0 b0 - 1:1
 M 2948 src/main/workspaces/cleanup/chat-history/chat-history-sweep-schedule.ts
 F 2948 0 b0 - 1:1
-M 2949 src/main/ipc/workspace-cleanup/workspace-cleanup-git-evidence-budget.ts
+M 2949 src/main/workspaces/cleanup/scan/workspace-cleanup-git-evidence-budget.ts
 F 2949 0 b0 - 1:1
-M 2950 src/main/ipc/workspace-cleanup/workspace-cleanup-git-evidence-reuse.ts
+M 2950 src/main/workspaces/cleanup/scan/workspace-cleanup-git-evidence-reuse.ts
 F 2950 0 b0 - 1:1
 M 2951 src/main/power/awake-clock.ts
 F 2951 0 b0 - 1:1
@@ -7102,7 +7102,7 @@ M 3315 src/main/daemon/process-scopes/daemon-scope-death-watch.ts
 F 3315 0 b0 - 1:1
 M 3316 src/main/daemon/process-scopes/terminal-host-scope.ts
 F 3316 0 b0 - 1:1
-M 3317 src/main/startup/linux-runtime/linux-rttime-limit.ts
+M 3317 src/main/system/linux-rttime-limit.ts
 F 3317 0 b0 - 1:1
 M 3318 src/main/daemon/process-scopes/terminal-slice-binding.ts
 F 3318 0 b0 - 1:1

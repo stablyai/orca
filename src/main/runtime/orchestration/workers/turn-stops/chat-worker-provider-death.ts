@@ -1,7 +1,12 @@
 import type { StructuredAgentSessionIdleDeath } from '../../../../native-chat/agent-session-wire/observations/structured-agent-session-request-failures'
 import { chatWorkerDispatches } from './chat-worker-error-escalation'
 import { readUsageLimitStall } from './chat-worker-usage-limit-stall-read'
-import type { WorkerTurnStopReportDeps } from './worker-turn-stop-report'
+import type { OrchestrationDb } from '../../db/orchestration-db'
+import {
+  workerTurnStopDispatchId,
+  type WorkerTurnStopDispatch,
+  type WorkerTurnStopReportDeps
+} from './worker-turn-stop-report'
 import { observeWorker } from './worker-presence-report'
 import {
   isWorkerStartOrStopUndecided,
@@ -23,31 +28,58 @@ export function reportChatWorkerProviderDeath(
         deps.usageLimitStall?.release(dispatch.id)
         continue
       }
-      // Mail starts the chat again, and its next working edge makes a later death news again.
-      const stored = observeWorker(
-        db,
-        { kind: 'local', dispatch },
-        {
-          presence: 'gone',
-          fence: `${death.sessionId}:${death.fence}`,
-          legacyStopKey: `exit:${death.sessionId}:${death.fence}`,
-          keepUsageLimitDeadline: readUsageLimitStall(db, dispatch.id) !== null,
-          gone: {
-            from,
-            reason: 'exited',
-            ...(death.reason ? { cause: death.reason } : {}),
-            restartsOnMail: true,
-            lastOutput: undefined
-          }
-        },
-        deps
-      )
-      if (stored) {
-        deps.usageLimitStall?.release(dispatch.id)
-      }
+      reportChatWorkerStop(db, { kind: 'local', dispatch }, from, death, deps, true)
     }
   } catch (error) {
     console.warn('[orchestration] chat worker exit report failed', death.sessionId, error)
+  }
+}
+
+function interruptedChatWorker(from: string, sessionId: string, turnId: string) {
+  const fence = `interrupted:${sessionId}:${turnId}`
+  return {
+    presence: 'at-rest',
+    fence,
+    legacyStopKey: fence,
+    rest: { from, reason: 'interrupted', lastOutput: undefined }
+  } as const
+}
+
+export function reportChatWorkerStop(
+  db: OrchestrationDb,
+  target: WorkerTurnStopDispatch,
+  from: string,
+  stop:
+    | (StructuredAgentSessionIdleDeath & { moveTurn?: string })
+    | { sessionId: string; interruptedTurn: string },
+  deps: WorkerTurnStopReportDeps,
+  restartsOnMail = false
+) {
+  const dispatchId = workerTurnStopDispatchId(target)
+  const stored = observeWorker(
+    db,
+    target,
+    'interruptedTurn' in stop
+      ? interruptedChatWorker(from, stop.sessionId, stop.interruptedTurn)
+      : {
+          presence: 'gone',
+          fence: stop.moveTurn
+            ? `interrupted:${stop.sessionId}:${stop.moveTurn}`
+            : `${stop.sessionId}:${stop.fence}`,
+          legacyStopKey: `exit:${stop.sessionId}:${stop.fence}`,
+          keepUsageLimitDeadline: readUsageLimitStall(db, dispatchId) !== null,
+          gone: {
+            from,
+            reason: 'exited',
+            ...(stop.reason ? { cause: stop.reason } : {}),
+            ...(restartsOnMail ? { restartsOnMail: true } : {}),
+            lastOutput: undefined
+          }
+        },
+    deps
+  )
+  if (stored && !('interruptedTurn' in stop)) {
+    deps.usageLimitStall?.release(dispatchId)
   }
 }
 
