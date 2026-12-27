@@ -16,7 +16,6 @@ import {
   parseExecutionHostId
 } from '#shared/execution-host/execution-host'
 import type { Repo } from '#shared/repository/repo-types'
-import type { RuntimeWorktreeRecord } from '#shared/worktree/catalog/runtime-worktree-contracts'
 
 /**
  * `--account` with `--agent claude|codex`: the saved account the workspace's sessions use from now
@@ -86,9 +85,7 @@ async function refuseSshWorkspaceAccountPin(
   client: HandlerContext['client'],
   worktree: string
 ): Promise<void> {
-  const record = (
-    await client.call<{ worktree: RuntimeWorktreeRecord }>('worktree.show', { worktree })
-  ).result.worktree
+  const record = (await client.call('worktree.show', { worktree })).result.worktree
   // A folder workspace's repoId names its project group, not a saved repo; its projected hostId decides.
   const repo =
     record.hostId !== undefined || projectGroupIdFromRepoId(record.repoId) !== null
