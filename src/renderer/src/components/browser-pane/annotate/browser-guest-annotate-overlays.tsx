@@ -127,7 +127,7 @@ export function BrowserGuestAnnotateOverlays({
     currentUrl,
     pendingDraftKey,
     selectedPayloads,
-    grab.cancelledByNavigation
+    grab.cancelledByNavigation || !canPickElements
   )
   if (activeTool !== 'annotate' && notesOpen) {
     setNotesOpen(false)

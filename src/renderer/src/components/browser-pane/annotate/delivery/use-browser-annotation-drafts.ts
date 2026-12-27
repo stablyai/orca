@@ -30,7 +30,7 @@ export function useBrowserAnnotationDrafts(
   documentUrl: string | undefined,
   openKey: string | null,
   selected: readonly BrowserGrabPayload[],
-  cancelledByNavigation: boolean
+  pickerInterrupted: boolean
 ): {
   get: (key: string | null) => BrowserAnnotationDraft | undefined
   set: (key: string, draft: BrowserAnnotationDraft) => void
@@ -70,7 +70,7 @@ export function useBrowserAnnotationDrafts(
       }
     } else {
       // Another reload can interrupt the rearmed picker before the next pick.
-      const interrupted = cancelledByNavigation || card.documentId !== documentId
+      const interrupted = pickerInterrupted || card.documentId !== documentId
       if (pageChanged || leftByUserRef?.current) {
         recoveryRef.current = null
       } else if (card.modeIsOn && (card.key || !interrupted)) {
@@ -89,7 +89,7 @@ export function useBrowserAnnotationDrafts(
       documentId,
       modeIsOn
     }
-  }, [documentUrl, documentId, leftByUserRef, modeIsOn, cancelledByNavigation, openKey, targets])
+  }, [documentUrl, documentId, leftByUserRef, modeIsOn, pickerInterrupted, openKey, targets])
 
   const set = useCallback(
     (key: string, draft: BrowserAnnotationDraft): void => {
