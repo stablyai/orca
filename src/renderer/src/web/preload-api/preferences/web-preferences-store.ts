@@ -24,8 +24,8 @@ import { republishWebKeybindingsForSettings } from '../keybindings/web-keybindin
 import { SETTINGS_STORAGE_KEY, UI_STORAGE_KEY, readJson, writeJson } from '../web-storage'
 
 let skillsPageOwner: string | null = null
-// The pairing whose answer set the stored most used settings.
-let mostUsedOwner: string | null = null
+// Never stored: browser tabs share storage but can be paired with different computers.
+let hostMostUsed: { owner: string | null; settings: Partial<GlobalSettings> } | null = null
 
 export type WebSettingsApi = NonNullable<PreloadApi['settings']>
 type SettingsResult = { settings: Partial<GlobalSettings> }
@@ -101,6 +101,8 @@ export function writeStoredSettings(
   const durable = prefNorm.retainOriginalWebChatSetting(settings, stored)
   delete durable.nativeChatAutoContinueAfterUsageLimit
   delete durable.skillsPageAvailable
+  delete durable.nativeChatPickerMostUsed
+  delete durable.nativeChatPickerMostUsedCount
   if (explicitActiveRuntimeEnvironmentId !== undefined) {
     durable.activeRuntimeEnvironmentId = explicitActiveRuntimeEnvironmentId
   } else if (Object.hasOwn(stored, 'activeRuntimeEnvironmentId')) {
@@ -154,8 +156,10 @@ export async function getRuntimeBackedStoredSettings(): Promise<GlobalSettings> 
       runtimeSettings.minimaxUsageModels = result.settings.minimaxUsageModels
     }
     if (zcodePlanSiteOwner(currentEnvironment) === requestedSiteOwner) {
-      mostUsedOwner = requestedSiteOwner
-      Object.assign(runtimeSettings, prefNorm.hostChatPickerMostUsedSettings(result.settings))
+      hostMostUsed = {
+        owner: requestedSiteOwner,
+        settings: prefNorm.hostChatPickerMostUsedSettings(result.settings)
+      }
       // Older hosts predate the rollout and retain access.
       skillsPageOwner = result.settings.skillsPageAvailable !== false ? requestedSiteOwner : null
       webRuntimeState.zcodePlanSiteRuntimeOwner = requestedSiteOwner
@@ -197,10 +201,13 @@ export function settingsForActiveVisibilityOwner(settings: GlobalSettings): Glob
   const ownedSettings = chatSettings.project(settingsForZcodePlanSiteOwner(settings, environment))
   ownedSettings.skillsPageAvailable =
     skillsPageOwner !== null && zcodePlanSiteOwner(environment) === skillsPageOwner
-  if (mostUsedOwner === null || zcodePlanSiteOwner(environment) !== mostUsedOwner) {
-    // Off until this computer answers: the stored values may be another one's.
-    Object.assign(ownedSettings, prefNorm.hostChatPickerMostUsedSettings({}))
-  }
+  // Off until this computer answers.
+  Object.assign(
+    ownedSettings,
+    hostMostUsed !== null && zcodePlanSiteOwner(environment) === hostMostUsed.owner
+      ? hostMostUsed.settings
+      : prefNorm.hostChatPickerMostUsedSettings({})
+  )
   if (!environment) {
     return ownedSettings
   }
@@ -286,7 +293,10 @@ export async function syncRuntimeBackedSettings(
         if (!sameEnvironment) {
           prefNorm.stripStaleEnvironmentRuntimeSettings(runtimeSettings)
         } else if (typeof runtimeSettings.nativeChatPickerMostUsed === 'boolean') {
-          mostUsedOwner = zcodePlanSiteOwner(requestedEnvironment)
+          hostMostUsed = {
+            owner: zcodePlanSiteOwner(requestedEnvironment),
+            settings: prefNorm.hostChatPickerMostUsedSettings(runtimeSettings)
+          }
         }
         return settleRuntimeSettings(runtimeSettings)
       } catch (error) {

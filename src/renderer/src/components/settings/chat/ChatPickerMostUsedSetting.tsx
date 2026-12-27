@@ -30,6 +30,7 @@ export function ChatPickerMostUsedSetting({
   const t = useTranslate()
   const [clearing, setClearing] = useState(false)
   const [hasCounts, setHasCounts] = useState(false)
+  const [failedSaves, setFailedSaves] = useState(0)
   const enabled = settings.nativeChatPickerMostUsed === true
 
   useEffect(() => {
@@ -49,6 +50,7 @@ export function ChatPickerMostUsedSetting({
     try {
       await appStoreActions.updateSettingsOrThrow(updates)
     } catch (error) {
+      setFailedSaves((count) => count + 1)
       toast.error(
         t('components.settings.nativeChat.mostUsedSaveFailed', "Couldn't save this setting"),
         { description: errorMessage(error) }
@@ -84,6 +86,8 @@ export function ChatPickerMostUsedSetting({
         <div className="ml-2 border-l border-border/60 pl-4">
           {enabled ? (
             <NumberField
+              // Drops the refused number the field still shows.
+              key={failedSaves}
               label={t('components.settings.nativeChat.mostUsedCountTitle', 'Rows to show')}
               description={t(
                 'components.settings.nativeChat.mostUsedCountCopy',
