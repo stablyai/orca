@@ -33,10 +33,11 @@ type SaveSlot = {
 
 const TRIGGER_RANK: Record<EditorSaveTrigger, number> = {
   autosave: 0,
-  user: 1,
-  restart: 1,
-  convert: 2,
-  overwrite: 3
+  stage: 1,
+  user: 2,
+  restart: 2,
+  convert: 3,
+  overwrite: 4
 }
 
 const ignore = (): void => undefined

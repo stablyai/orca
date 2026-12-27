@@ -1,6 +1,6 @@
 import type { JournalKeyedRead } from '../in-memory/journal-keyed-storage'
-import { isQueuedAgentJournalSubmission } from '../../../../shared/agent-session/requests/agent-session-queued-submission'
-import type { AgentJournalSubmission } from '../../../../shared/agent-session/journal/agent-session-journal-types'
+import { isQueuedAgentJournalSubmission } from '#shared/agent-session/requests/agent-session-queued-submission'
+import type { AgentJournalSubmission } from '#shared/agent-session/journal/agent-session-journal-types'
 
 import type { JournalQueuedChange } from './journal-queue-events'
 import type { QueuedMessageRow } from './queued-message-table'
