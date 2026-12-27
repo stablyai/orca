@@ -231,3 +231,27 @@ it('opens no file in another project when its own has no other workspace', async
   await copyTexts()
   expect(opened).toEqual([])
 })
+
+it('leaves a thrown-away copy closed while Git lists the kept worktree in another spelling', async () => {
+  localStorage.clear()
+  opened.length = 0
+  vi.stubGlobal('api', { fs: { pathExists: async () => false } })
+  const copyTexts = start('typed', `${repoId}::C:\\w\\away`)
+  useAppStore.setState({
+    worktreesByRepo: {
+      [repoId]: [
+        main,
+        makeWorktree({ id: `${repoId}::C:/w/away`, repoId, path: 'C:/w/away', hostId: 'local' })
+      ]
+    }
+  })
+  const [original] = useAppStore.getState().openFiles
+  const copy = { ...original!, id: 'copy', filePath: 'C:/r/a (recovered from away).txt' }
+  useAppStore.setState({ openFiles: [original!, { ...copy, worktreeId: main.id }] })
+  await copyTexts()
+  useAppStore.setState({ openFiles: [original!] })
+  await copyTexts()
+  await copyTexts()
+  expect(opened).toHaveLength(1)
+  vi.unstubAllGlobals()
+})
