@@ -1,6 +1,6 @@
 // #87530: a real `orca serve` on Windows names WSL projects at start and in `orca status`, and starts no distro. Each profile is made by the app first, both servers run on it
 import { spawn, spawnSync } from 'node:child_process'
-import { existsSync } from 'node:fs'
+import { existsSync, renameSync } from 'node:fs'
 import { join } from 'node:path'
 import * as q from './lib.mjs'
 import { app } from './repoint.mjs'
@@ -27,5 +27,13 @@ async function serve(t, tag, kind, electron) {
   const ready = /Orca server ready/.test(o), node = /Build: /.test(o), mark = existsSync(join(e.ORCA_USER_DATA_PATH, 'served-by-orca-serve')), code = js2?.match(/"wsl_projects_need_app"[\s\S]{0,700}/)?.[0]; log(`${t}: ready ${ready} after ${took} ms, ${node ? 'default server (it prints its build)' : 'no build line: Electron server'}, exit ${p.exitCode}, distro ${ran === null ? 'never started' : 'STARTED after ' + ran + ' ms'}, mark file ${mark}\n--- serve\n${noLinks(o).slice(0, 2500)}\n--- serve, second stream\n${noLinks(err).slice(0, 2500)}\n--- status\n${noLinks(status).slice(0, 2500)}\n--- status --json, this limit\n${code ?? 'none'}`)
   spawnSync('taskkill', ['/PID', String(p.pid), '/T', '/F'], { windowsHide: true }); await sleep(3000); const says = (s) => (MOVED.test(s) ? 'moved' : IN.test(s) ? 'in distro' : 'nothing'), want = { distro: 'in distro', moved: 'moved', none: 'nothing' }[kind], info = { server: node ? 'default' : 'electron', atStart: says(o), noteLine: o.match(/^Note:.*$/m)?.[0] ?? null, inStatus: says(status), distroStartedAfter: ran, mark }
   if (!ready || node === electron) return verdict(t, null, { ready, ...info, exit: p.exitCode, err: noLinks(err).slice(-300) }); verdict(`${t}: note at start and in status is "${want}"`, info.atStart === want && info.inStatus === want, info); verdict(`${t}: the distro stays stopped`, ran === null, { distroStartedAfter: ran }) }
-async function all() { app(); for (const kind of ['distro', 'moved', 'none']) { const tag = 'sn' + kind[0] + Date.now().toString(36).slice(-4); log(`\n##### ${kind}`); try { await profile(tag, kind) } catch (e) { verdict(`${kind}, profile`, null, 'THREW ' + (e.stack || e)); await q.killApp().catch(() => ''); continue } for (const electron of [false, true]) { const t = `${kind}, ${electron ? 'Electron' : 'default'} server`; try { await serve(t, tag, kind, electron) } catch (e) { verdict(t, null, 'THREW ' + (e.stack || e)) } } } }
+const tpl = (n) => join(q.root, 'out', n)
+function build() {
+  const pnpm = (c) => q.sh('cmd.exe', ['/d', '/c', `cd /d ${q.root} && ${c}`], 1500000).slice(-700)
+  if (!existsSync(cli())) log('build cli: ' + pnpm('pnpm build:cli')); if (!existsSync(cli())) throw new Error('SETUP: no built command')
+  renameSync(tpl('orcad-template'), tpl('tpl-linux')); log('server for Windows: ' + pnpm('node config/scripts/build/mobile-web-app/write-placeholder-mobile-web-bundle.mjs && pnpm build:orcad-prebuilds && node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON config/scripts/orcad-distribution/template/build-orcad-template.mjs --targets win32-x64'))
+  if (existsSync(tpl('orcad-template'))) renameSync(tpl('orcad-template'), tpl('tpl-win')); renameSync(tpl('tpl-linux'), tpl('orcad-template')); log('server for Windows built ' + existsSync(tpl('tpl-win')))
+}
+function windowsServer(on) { if (!existsSync(tpl(on ? 'tpl-win' : 'tpl-linux'))) return; renameSync(tpl('orcad-template'), tpl(on ? 'tpl-linux' : 'tpl-win')); renameSync(tpl(on ? 'tpl-win' : 'tpl-linux'), tpl('orcad-template')) }
+async function all() { app(); build(); for (const kind of ['distro', 'moved', 'none']) { const tag = 'sn' + kind[0] + Date.now().toString(36).slice(-4); log(`\n##### ${kind}`); try { await profile(tag, kind) } catch (e) { verdict(`${kind}, profile`, null, 'THREW ' + (e.stack || e)); await q.killApp().catch(() => ''); continue } windowsServer(true); for (const electron of [false, true]) { const t = `${kind}, ${electron ? 'Electron' : 'default'} server`; try { await serve(t, tag, kind, electron) } catch (e) { verdict(t, null, 'THREW ' + (e.stack || e)) } } windowsServer(false) } }
 export const run = () => cases(['orca serve and WSL projects', all])
