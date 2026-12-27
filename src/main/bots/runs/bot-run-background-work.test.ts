@@ -1,5 +1,6 @@
 import { rmSync } from 'node:fs'
 import { afterEach, describe, expect, it, vi } from 'vitest'
+import type { AgentMessageSource } from '#shared/agent-session/journal/agent-session-message-source'
 import type { AgentChildWorkEvidence } from '#shared/agent-status/child-work/agent-status-child-work-evidence'
 import { ClaudeChildWorkDecoder } from '../../claude/child-work/claude-child-work-decoder'
 import { drainClaudeChildWork } from '../../claude/child-work/claude-child-work-evidence'
@@ -64,9 +65,12 @@ function createRunHarness(provider: 'claude' | 'codex' | 'acp' = 'claude') {
   })
 
   const admitEvidence = (edges: AgentChildWorkEvidence[]) => {
+    const answers = translator.taskAnswers.takeChange(edges)
+    const publishAnswers = answers && statusFeed.stageAnswers(sessionId, answers)
     if (edges.length > 0) {
       statusFeed.publishChildWork(sessionId, edges)
     }
+    publishAnswers?.(undefined, () => {})
   }
 
   const drainChildWork = (at: number) => {
@@ -199,11 +203,15 @@ function createRunHarness(provider: 'claude' | 'codex' | 'acp' = 'claude') {
       childWork.clear()
       drainChildWork(tick())
     },
-    steerIntoTurn: (turnUuid: string, clientMessageId: string, text: string) => {
-      admitPrompt(clientMessageId, text, `u-${clientMessageId}`, {
-        turn: claudeTurnLifecycleIdentity(CLAUDE_SESSION, turnUuid),
-        via: 'steer'
-      })
+    steerIntoTurn: (
+      turnUuid: string,
+      clientMessageId: string,
+      text: string,
+      from?: AgentMessageSource
+    ) => {
+      const turn = claudeTurnLifecycleIdentity(CLAUDE_SESSION, turnUuid)
+      const uuid = `u-${clientMessageId}`
+      admitPrompt(clientMessageId, text, uuid, { turn, via: 'steer' }, undefined, from)
       notifyTurnEnd()
     }
   }
@@ -388,5 +396,165 @@ describe('automation runs with late Claude background work', () => {
       { count: 1, blocking: true },
       { count: 0, blocking: false }
     ])
+  })
+
+  const failedResult = (uuid: string) => ({
+    type: 'result',
+    subtype: 'error_during_execution',
+    is_error: true,
+    uuid,
+    result: 'scan failed'
+  })
+  const workerMail: AgentMessageSource = {
+    kind: 'agent',
+    senders: [],
+    orchestration: { message: 'mail-notice', mailbox: 'bot-1', dispatchId: null, messages: [] }
+  }
+
+  it.each([
+    { sender: 'a person', from: undefined },
+    { sender: 'a worker', from: workerMail }
+  ])('waits for a follow-up turn that $sender joined, then ends as shared', async ({ from }) => {
+    vi.useFakeTimers()
+    const h = createRunHarness()
+    const run = watchRun(h, h.openRunPrompt())
+    h.launchSubagentTurn('scan', 'Started alert scan.')
+    h.frame(taskNotif('tn-scan', 'agent_scan', 'toolu_scan'))
+    h.steerIntoTurn('tn-scan', 'joined-1', 'How is it going?', from)
+    await vi.advanceTimersByTimeAsync(1_000)
+    expect(run.ended).toBeUndefined()
+
+    h.frame(assistantText('a-joined', 'Almost done, and the scan is clean.'))
+    h.frame(successResult('r-joined'))
+    h.notifyTurnEnd()
+    await vi.advanceTimersByTimeAsync(1_000)
+    expect(run.ended).toEqual({ unavailable: 'shared' })
+    const { posted, deliver } = makeDeliveryDeps()
+    expect(await deliver(run.ended!)).toMatchObject({ status: 'completed', outputSnapshot: null })
+    expect(posted).toEqual([])
+  })
+
+  it.each(['before', 'after'])(
+    'fails when a joined follow-up turn fails %s the watch starts',
+    async (failed) => {
+      vi.useFakeTimers()
+      const h = createRunHarness()
+      const send = h.openRunPrompt()
+      h.launchSubagentTurn('scan', 'Started alert scan.')
+      h.frame(taskNotif('tn-scan', 'agent_scan', 'toolu_scan'))
+      h.steerIntoTurn('tn-scan', 'joined-1', 'How is it going?')
+      const early = failed === 'after' ? watchRun(h, send) : undefined
+      await vi.advanceTimersByTimeAsync(1_000)
+      h.frame(failedResult('r-joined'))
+      h.notifyTurnEnd()
+      const run = early ?? watchRun(h, send)
+      await vi.advanceTimersByTimeAsync(1_000)
+      expect(run.ended).toMatchObject({ outcome: 'failure', message: '' })
+      const { posted, deliver } = makeDeliveryDeps()
+      expect((await deliver(run.ended!)).status).toBe('dispatch_failed')
+      expect(posted).toEqual([])
+    }
+  )
+
+  // Claude's run ids turn a joined follow-up's origin into the list of turns it answered.
+  it.each([
+    { earlier: 'posts a finished', runIds: false },
+    { earlier: 'posts a finished', runIds: true },
+    { earlier: 'never posts a failed', runIds: false }
+  ])(
+    '$earlier earlier follow-up when a later one is joined (run ids: $runIds)',
+    async ({ earlier, runIds }) => {
+      const failed = earlier === 'never posts a failed'
+      vi.useFakeTimers()
+      const h = createRunHarness()
+      const run = watchRun(h, h.openRunPrompt())
+      const ended = (id: string) => ({
+        ...taskNotif(`tn-${id}`, `agent_${id}`, `toolu_${id}`),
+        ...(runIds ? { run_id: id } : {})
+      })
+      const answered = (id: string) => ({
+        ...successResult(`r-${id}`),
+        ...(runIds ? { num_turns: 1, origin: { kind: 'task-notification', runId: id } } : {})
+      })
+      for (const id of ['a', 'b']) {
+        h.frame(bgToolUse(`l-${id}`, `toolu_${id}`, 'Agent', { run_in_background: true }))
+        h.frame(taskStarted(`agent_${id}`, `toolu_${id}`, 'local_agent'))
+      }
+      h.frame(assistantText('started', 'Started both scans.'))
+      h.frame(successResult('r-start'))
+      h.frame(ended('a'))
+      h.frame(assistantText('report', 'Scan A found one alert.'))
+      h.frame(failed ? failedResult('r-a') : answered('a'))
+      h.frame({ type: 'system', subtype: 'init', uuid: 'next-cycle' })
+      h.frame(ended('b'))
+      h.steerIntoTurn('tn-b', 'joined-1', 'Which alert?')
+      await vi.advanceTimersByTimeAsync(1_000)
+      expect(run.ended).toBeUndefined()
+
+      h.frame(assistantText('reply', 'The disk one. Scan B is clean.'))
+      h.frame({
+        ...answered('b'),
+        ...(runIds ? { num_turns: 2, user_message_uuids: ['u-joined-1'] } : {})
+      })
+      h.notifyTurnEnd()
+      await vi.advanceTimersByTimeAsync(1_000)
+      expect(run.ended).toEqual(
+        failed
+          ? { unavailable: 'shared' }
+          : { outcome: 'success', message: 'Scan A found one alert.' }
+      )
+    }
+  )
+
+  it('does not fail when the notice that takes over a joined turn has no run id', async () => {
+    vi.useFakeTimers()
+    const h = createRunHarness()
+    const run = watchRun(h, h.openRunPrompt())
+    h.launchSubagentTurn('scan', 'Started alert scan.')
+    h.frame(taskNotif('tn-scan', 'agent_scan', 'toolu_scan'))
+    h.steerIntoTurn('tn-scan', 'joined-1', 'How is it going?')
+    h.openUserTurn('mail-1', 'You have 1 orchestration message', 'u-mail')
+    await vi.advanceTimersByTimeAsync(1_000)
+    expect(run.ended).toEqual({ unavailable: 'shared' })
+  })
+
+  it.each([
+    { joined: 'never ends', other: false },
+    { joined: 'ends but other work goes on', other: true }
+  ])('times out with the first text when a joined turn $joined', async ({ other }) => {
+    vi.useFakeTimers()
+    let awake = 0
+    const h = createRunHarness()
+    const run = watchRun(h, h.openRunPrompt(), {
+      power: { awakeNow: () => awake },
+      backgroundWaitLimitMs: 60_000
+    })
+    if (other) {
+      h.launchCommand('other')
+    }
+    h.launchSubagentTurn('scan', 'Started alert scan.')
+    // With a run id, Claude owes a reply until the joined turn's result pays it.
+    const runId = other ? { run_id: 'scan' } : {}
+    h.frame({ ...taskNotif('tn-scan', 'agent_scan', 'toolu_scan'), ...runId })
+    h.steerIntoTurn('tn-scan', 'joined-1', 'How is it going?')
+    if (other) {
+      h.frame(assistantText('a-joined', 'Going well.'))
+      h.frame({
+        ...successResult('r-joined'),
+        num_turns: 2,
+        origin: { kind: 'task-notification', runId: 'scan' },
+        user_message_uuids: ['u-joined-1']
+      })
+      h.notifyTurnEnd()
+    }
+    await vi.advanceTimersByTimeAsync(1_000)
+    expect(run.ended).toBeUndefined()
+    awake = 60_000
+    await vi.advanceTimersByTimeAsync(35_000)
+    expect(run.ended).toEqual({
+      outcome: 'success',
+      message: 'Started alert scan.',
+      backgroundTimedOut: true
+    })
   })
 })

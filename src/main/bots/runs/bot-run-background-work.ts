@@ -61,7 +61,7 @@ export function createBackgroundWait(
   }
 }
 
-/** Resolve a settled Turn 1 against live background work and unsteered wake turns rooted at Turn 1. */
+/** Resolve a settled Turn 1 against live background work and wake turns rooted at Turn 1. */
 export function resolveRunBackgroundWork(
   journal: Pick<AgentJournalSnapshot, 'cursor' | 'items' | 'submissions'>,
   sent: { itemId: string; turn: AgentJournalTurnLifecycle },
@@ -85,14 +85,17 @@ export function resolveRunBackgroundWork(
     !closedItsChat &&
     itemId !== sent.itemId &&
     turn.answeredTurnItemIds?.includes(sent.itemId) === true
+  // Another message joined this wake turn: the run waits for it but never posts its words.
+  const isJoined = ({ itemId }: typeof sent) =>
+    !closedItsChat && itemId !== sent.itemId && steered.has(itemId)
   const chain = [
     sent,
     ...items.flatMap((item) => {
       const turn = isRootAgentJournalItem(item) ? readAgentJournalTurn(item.body) : null
-      const wake = turn?.originTurnItemId === sent.itemId && !steered.has(item.itemId)
-      return turn && (wake || isMixed({ itemId: item.itemId, turn }))
-        ? [{ itemId: item.itemId, turn }]
-        : []
+      const entry = turn && { itemId: item.itemId, turn }
+      const wake =
+        turn?.originTurnItemId === sent.itemId && !(closedItsChat && steered.has(item.itemId))
+      return entry && (wake || isMixed(entry)) ? [entry] : []
     })
   ]
   const replyOf = (id: string, o: AgentJournalTurnOutcome) => {
@@ -100,20 +103,31 @@ export function resolveRunBackgroundWork(
     return (o === 'success' ? r.botProse : undefined) || r.prose || ''
   }
   const success = () => {
+    let joined: { unavailable: 'shared' | 'unattributed' } | undefined
     for (const entry of chain.toReversed()) {
       if (entry.turn.state === 'running') {
         continue
       }
-      if (isMixed(entry)) {
-        const answered = readAgentJournalTurnOutcome(entry.turn) !== null
-        return { unavailable: answered ? ('shared' as const) : ('unattributed' as const) }
+      const outcome = readAgentJournalTurnOutcome(entry.turn)
+      const end = { unavailable: outcome ? ('shared' as const) : ('unattributed' as const) }
+      if (isMixed(entry) && !isJoined(entry)) {
+        return joined ?? end
+      }
+      if (isJoined(entry)) {
+        // At the wait cap, the run still ends as timed out with its own latest text.
+        joined ??= active ? undefined : end
+        continue
+      }
+      // Only an earlier wake turn's finished answer outranks a joined turn; "Started..." does not.
+      if (joined && (entry === sent || outcome !== 'success')) {
+        continue
       }
       const text = replyOf(entry.itemId, 'success')
       if (text.trim()) {
         return { outcome: 'success' as const, message: text }
       }
     }
-    return { outcome: 'success' as const, message: '' }
+    return joined ?? { outcome: 'success' as const, message: '' }
   }
   // A helper that was already working may be working for this run once it is messaged, so all work holds.
   const messagedHelper = items.some(
@@ -139,10 +153,12 @@ export function resolveRunBackgroundWork(
     chain.length > 1 && last.turn.state !== 'running'
       ? readAgentJournalTurnOutcome(last.turn)
       : null
-  if (lastOutcome && lastOutcome !== 'success') {
+  // Another message taking over a joined turn is no failure of the run's work.
+  const takenOver = lastOutcome === 'superseded' && isJoined(last)
+  if (lastOutcome && lastOutcome !== 'success' && !takenOver) {
     return {
       outcome: lastOutcome,
-      message: isMixed(last) ? '' : replyOf(last.itemId, lastOutcome),
+      message: isMixed(last) || isJoined(last) ? '' : replyOf(last.itemId, lastOutcome),
       ...(lastOutcome === 'failure'
         ? {
             error: structuredAgentSessionTurnFailureLine(items, last.itemId),

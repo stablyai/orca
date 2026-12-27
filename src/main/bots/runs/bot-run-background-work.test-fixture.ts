@@ -154,12 +154,14 @@ function promptAdmission({
   const submitPrompt = (
     clientMessageId: string,
     text: string,
-    plannedScope: AgentJournalTurnScope = AGENT_JOURNAL_THREAD_SCOPE
+    plannedScope: AgentJournalTurnScope = AGENT_JOURNAL_THREAD_SCOPE,
+    from?: AgentJournalMessageItem['from']
   ) => {
     const body: AgentJournalMessageItem = {
       kind: 'message',
       role: 'user',
-      blocks: [{ type: 'text', text }]
+      blocks: [{ type: 'text', text }],
+      ...(from ? { from } : {})
     }
     const fingerprint = agentSessionSendBodyFingerprint(target.sessionId, body)
     inJournalTransaction(db, () =>
@@ -203,9 +205,10 @@ function promptAdmission({
     text: string,
     providerUuid: string,
     answeredInTurn?: { turn: AgentJournalItemIdentity; via: 'steer' },
-    plannedScope?: AgentJournalTurnScope
+    plannedScope?: AgentJournalTurnScope,
+    from?: AgentJournalMessageItem['from']
   ) => {
-    const send = submitPrompt(clientMessageId, text, plannedScope)
+    const send = submitPrompt(clientMessageId, text, plannedScope, from)
     acceptPrompt(clientMessageId, providerUuid, answeredInTurn)
     return send
   }
