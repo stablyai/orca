@@ -11,7 +11,10 @@ import {
   prestageDaemonJitRuntime,
   startDaemonJitDelivery
 } from '../../../../src/main/bun-runtime/daemon-jit-delivery'
-import { getMacDaemonBundleRoot } from '../../../../src/main/daemon/executable-host/macos/macos-daemon-bundle'
+import {
+  getMacDaemonBundleRoot,
+  releaseMacDaemonCopy
+} from '../../../../src/main/daemon/executable-host/macos/macos-daemon-bundle'
 import { retireUnusedMacDaemonCopy } from '../../../../src/main/daemon/executable-host/macos/macos-daemon-bundle-retirement'
 import {
   resolveDaemonJitRuntimePath,
@@ -135,6 +138,8 @@ export async function proveOneCrash(crash: 'SIGKILL' | 'SIGSEGV'): Promise<void>
   const copies = (): string[] =>
     readdirSync(root).filter((name) => name.startsWith('terminal-host-'))
   for (const name of copies()) {
+    // The app that launched a copy keeps it until that app ends.
+    releaseMacDaemonCopy(join(root, name))
     await retireUnusedMacDaemonCopy(join(root, name))
   }
   check(copies().length === 0, 'the copies of this profile are deleted')
