@@ -55,7 +55,7 @@ export function MobileHomeWorkspaces(props: {
       Object.fromEntries(
         Object.entries(data.worktreeInfo)
           .filter(([id]) => data.hostStates[id] === 'connected')
-          .map(([id, info]) => [id, taken.size > 0 ? withoutTakenRows(info, taken) : info])
+          .map(([id, info]) => [id, taken[id] ? withoutTakenRows(info, taken[id]) : info])
       ),
     [data.worktreeInfo, data.hostStates, taken]
   )

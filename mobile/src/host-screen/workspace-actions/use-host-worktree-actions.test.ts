@@ -1,4 +1,4 @@
-// Wrong write: Home opens a row's menu before the computer's list is read, and Unpin must not pin.
+// Wrong write: Home opens a row's menu over a list the hook never reads, and Unpin must not pin.
 import { createElement } from 'react'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { act, create } from 'react-test-renderer'
@@ -14,6 +14,7 @@ type Args = Parameters<typeof useHostWorktreeActions>[0]
 vi.mock('react-native', () => ({ Platform: { OS: 'ios' } }))
 vi.mock('@react-native-async-storage/async-storage', () => ({ default: {} }))
 vi.mock('../../host-catalog/host-removal-lifecycle', () => ({ removeHostAndCloseClient: vi.fn() }))
+vi.mock('../../worktree/execution-hosts/relay-hosts-feed', () => ({ relayHostsFeed: () => null }))
 vi.mock('../../query/host-mutation', () => ({
   defineHostMutation: (definition: unknown) => definition,
   useHostMutation: () => ({ mutate: async () => {} })
@@ -28,7 +29,7 @@ const pinnedRow = mountFixture<Worktree>({
   isPinned: true
 })
 
-it('unpins a pinned row pressed before the list is read', () => {
+it('unpins the pinned row a list elsewhere shows, whatever this unread list holds', () => {
   const fake = createFakeRpcClient()
   const actions: ReturnType<typeof useHostWorktreeActions>[] = []
   const state = mountFixture<HostScreenState>({
@@ -39,7 +40,7 @@ it('unpins a pinned row pressed before the list is read', () => {
     setLastKnownWorktrees: () => {},
     setPinnedIds: () => {},
     setWorktrees: () => {},
-    worktrees: []
+    worktrees: [{ ...pinnedRow, isPinned: false }]
   })
   const Screen = () => {
     actions.push(
@@ -52,6 +53,7 @@ it('unpins a pinned row pressed before the list is read', () => {
         hostCapabilities: [],
         // Without a host id the hook leaves the phone's own pin store alone.
         hostId: undefined,
+        onRowTaken: () => {},
         pathname: '/',
         router: mountFixture<Args['router']>({}),
         state

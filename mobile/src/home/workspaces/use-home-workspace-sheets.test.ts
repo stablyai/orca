@@ -13,10 +13,13 @@ import { useHomeWorkspaceSheets, withoutTakenRows } from './use-home-workspace-s
 type SheetsProps = ComponentProps<typeof HostRowSheets>
 const page = vi.hoisted(() => ({
   mounted: new Map<string, SheetsProps>(),
+  pushed: [] as string[],
   gates: { compatVerdict: { kind: 'ok' }, statusPending: false }
 }))
 
-vi.mock('expo-router', () => ({ useRouter: () => ({ push: () => {} }) }))
+vi.mock('expo-router', () => ({
+  useRouter: () => ({ push: (href: string) => page.pushed.push(href) })
+}))
 vi.mock('../../components/list/SwipeRowActions', () => ({ closeSwipedRow: () => {} }))
 vi.mock('../../host-screen/host-screen-view', () => ({
   HostRowSheets: (props: SheetsProps) => {
@@ -47,6 +50,7 @@ const lists = (hostId: string, rows: Worktree[]): HostWorktreeInfo => ({
 })
 
 let infos: Record<string, HostWorktreeInfo>
+let listShown: boolean
 let home: ReturnType<typeof useHomeWorkspaceSheets>
 let renderer: ReactTestRenderer | undefined
 
@@ -56,10 +60,12 @@ const Home = () => {
     sortedHosts: [{ id: 'a' }, { id: 'b' }],
     worktreeInfo: infos
   })
-  home = useHomeWorkspaceSheets(data, 0)
+  home = useHomeWorkspaceSheets(data, listShown, 0)
   return createElement(Fragment, null, ...home.sheets)
 }
-const listed = (hostId: string) => withoutTakenRows(infos[hostId], home.taken).rows
+const listed = (hostId: string) =>
+  withoutTakenRows(infos[hostId], home.taken[hostId] ?? new Set()).rows
+const redraw = () => act(async () => renderer?.update(createElement(Home)))
 // The sheets load with the first press.
 const swipeOnB = () =>
   act(async () => {
@@ -71,7 +77,9 @@ const deleteOnB = (isTaken: boolean) =>
   act(() => page.mounted.get('b')?.onRowTaken('b', row, isTaken))
 
 beforeEach(() => {
-  page.gates.statusPending = false
+  listShown = true
+  page.pushed = []
+  page.gates = { compatVerdict: { kind: 'ok' }, statusPending: false }
   page.mounted.clear()
   infos = { a: lists('a', [row]), b: lists('b', [row]) }
   act(() => {
@@ -111,11 +119,38 @@ it('stops hiding a row once its computer no longer lists it', async () => {
   expect(listed('b')).toEqual([row])
 })
 
-it('shows no sheet until the computer first says whether it is compatible', async () => {
+it('drops a press the user moved on from, so no Delete confirm opens later', async () => {
   page.gates.statusPending = true
   await swipeOnB()
-  expect(page.mounted.has('b')).toBe(false)
+  listShown = false
+  await redraw()
+  listShown = true
   page.gates.statusPending = false
-  await act(async () => renderer?.update(createElement(Home)))
-  expect(page.mounted.has('b')).toBe(true)
+  await redraw()
+  expect(page.mounted.get('b')?.asked ?? false).toBe(false)
+})
+
+it('opens the update page only while the list is still on screen', async () => {
+  page.gates.statusPending = true
+  await swipeOnB()
+  listShown = false
+  page.gates = { compatVerdict: { kind: 'blocked' }, statusPending: false }
+  await redraw()
+  expect(page.pushed).toEqual([])
+  listShown = true
+  await redraw()
+  await swipeOnB()
+  expect(page.pushed).toEqual(['/h/b'])
+})
+
+it('keeps a running delete mounted but paused while its computer checks or needs an update', async () => {
+  await swipeOnB()
+  await act(async () => page.mounted.get('b')?.onOpenChange('b', true))
+  expect(page.mounted.get('b')?.paused).toBe(false)
+  page.gates = { compatVerdict: { kind: 'blocked' }, statusPending: false }
+  await redraw()
+  expect(page.mounted.get('b')?.paused).toBe(true)
+  page.gates = { compatVerdict: { kind: 'ok' }, statusPending: false }
+  await redraw()
+  expect(page.mounted.get('b')?.paused).toBe(false)
 })

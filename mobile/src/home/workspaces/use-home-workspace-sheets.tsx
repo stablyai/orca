@@ -19,20 +19,22 @@ import { getWorktreeRowIdentity } from '../../worktree/row-presentation/worktree
 import type { Worktree } from '../../worktree/workspace-list/workspace-list-types'
 import type { MobileHomeData } from '../use-mobile-home-data'
 
-type RowKeys = ReadonlySet<string>
-const NO_ROWS: RowKeys = new Set()
+type HiddenRows = ReadonlySet<string>
+/** By computer, the rows its deletes have taken. */
+type TakenRows = Readonly<Record<string, HiddenRows>>
+
+type Queue = { asked: RowPress | null; open: readonly string[] }
+
+const NO_ROWS: HiddenRows = new Set()
 // Loaded by the first press: the computer page's code would otherwise run before Home can show.
 const RowSheets = lazy(() =>
   import('../../host-screen/host-screen-view').then((view) => ({ default: view.HostRowSheets }))
 )
 
-const rowKey = (hostId: string, row: Pick<Worktree, 'worktreeId' | 'hostId'>) =>
-  `${hostId}\0${getWorktreeRowIdentity(row)}`
-
 /** A computer's list without the rows its deletes have taken. */
-export function withoutTakenRows(info: HostWorktreeInfo, taken: RowKeys): HostWorktreeInfo {
+export function withoutTakenRows(info: HostWorktreeInfo, hidden: HiddenRows): HostWorktreeInfo {
   const left = (row: Pick<Worktree, 'worktreeId' | 'hostId'>) =>
-    !taken.has(rowKey(info.hostId, row))
+    !hidden.has(getWorktreeRowIdentity(row))
   return {
     ...info,
     rows: info.rows?.filter(left),
@@ -43,87 +45,121 @@ export function withoutTakenRows(info: HostWorktreeInfo, taken: RowKeys): HostWo
   }
 }
 
-function ComputerRowSheets(props: ComponentProps<typeof HostRowSheets>) {
-  const { open, onOpenChange } = props
+/** A row its computer no longer lists needs no hiding, nor does any row of an unpaired one. */
+function stillTaken(taken: TakenRows, { sortedHosts, worktreeInfo }: MobileHomeData): TakenRows {
+  let left = taken
+  for (const [hostId, hidden] of Object.entries(taken)) {
+    const paired = sortedHosts.some(({ id }) => id === hostId)
+    const info = worktreeInfo[hostId]
+    if (paired && !info?.rows) {
+      continue
+    }
+    const listed = new Set(paired && info ? listedWorkspaces(info).map(getWorktreeRowIdentity) : [])
+    const kept = [...hidden].filter((row) => listed.has(row))
+    if (kept.length < hidden.size) {
+      const { [hostId]: _gone, ...others } = left
+      left = kept.length > 0 ? { ...others, [hostId]: new Set(kept) } : others
+    }
+  }
+  return left
+}
+
+function ComputerRowSheets(
+  props: ComponentProps<typeof HostRowSheets> & { onAnswered: () => void }
+) {
+  const { asked, onAnswered } = props
   const { hostId } = props.press
   const router = useRouter()
   const { client, state: connState } = useHostClient(hostId)
   const gates = useHostStatusGates({ hostId, client, connState })
   const blocked = gates.compatVerdict.kind === 'blocked'
-  // Only the first answer: a reconnect asks again, and must not drop a running delete's sheets.
-  const [answered, setAnswered] = useState(false)
-  if (!answered && client && !gates.statusPending) {
-    setAnswered(true)
+  // Every reconnect asks again. Paused, not unmounted: a running delete keeps its prompt and its answer.
+  const paused = props.paused || blocked || gates.statusPending
+  const [mounted, setMounted] = useState(false)
+  if (!mounted && client && !paused) {
+    setMounted(true)
   }
+  const unreachable = !client && connState !== 'connected'
   useEffect(() => {
-    if (blocked && open) {
-      onOpenChange(hostId, false)
+    if (asked && (blocked || unreachable)) {
+      onAnswered()
+    }
+    if (asked && blocked) {
       // Its page says what to update.
       router.push(`/h/${encodeURIComponent(hostId)}`)
     }
-  }, [blocked, hostId, onOpenChange, open, router])
-  return blocked || !answered ? null : (
+  }, [asked, blocked, hostId, onAnswered, router, unreachable])
+  return mounted ? (
     <HostStatusGatesContext.Provider value={gates}>
       <Suspense fallback={null}>
-        <RowSheets {...props} />
+        <RowSheets {...props} paused={paused} />
       </Suspense>
     </HostStatusGatesContext.Provider>
-  )
+  ) : null
 }
 
 /** Each computer's sheets mount on its first press and stay, paused, so no answer to a delete is lost. */
-export function useHomeWorkspaceSheets(data: MobileHomeData, bottomInset: number) {
-  const { worktreeInfo } = data
+export function useHomeWorkspaceSheets(
+  data: MobileHomeData,
+  listShown: boolean,
+  bottomInset: number
+) {
+  const showing = data.homeFocused && listShown
   const [presses, setPresses] = useState<readonly RowPress[]>([])
-  // Computers with something to show, first shown first: iOS can't present two sheets at once.
-  const [waiting, setWaiting] = useState<readonly string[]>([])
-  const [taken, setTaken] = useState(NO_ROWS)
+  // `asked`: the latest press, until its sheet or page opens; moving on drops it, so nothing opens late.
+  // `open`: computers with something to show, first shown first, as iOS can't present two sheets at once.
+  const [queue, setQueue] = useState<Queue>({ asked: null, open: [] })
+  const { asked, open } = queue
+  if (asked && !showing) {
+    setQueue({ asked: null, open })
+  }
+  const [taken, setTaken] = useState<TakenRows>({})
+  const left = useMemo(() => stillTaken(taken, data), [taken, data.sortedHosts, data.worktreeInfo])
+  if (left !== taken) {
+    setTaken(left)
+  }
   const pressRow = useCallback((press: RowPress) => {
     closeSwipedRow()
     setPresses((all) => [...all.filter((other) => other.hostId !== press.hostId), press])
-    setWaiting((all) => [press.hostId, ...all.filter((id) => id !== press.hostId)])
+    setQueue(({ open }) => ({ asked: press, open }))
   }, [])
-  const onOpenChange = useCallback((hostId: string, open: boolean) => {
-    setWaiting((all) =>
-      all.includes(hostId) === open
-        ? all
-        : open
-          ? [...all, hostId]
-          : all.filter((id) => id !== hostId)
-    )
+  const onAnswered = useCallback(() => setQueue(({ open }) => ({ asked: null, open })), [])
+  const onOpenChange = useCallback((hostId: string, isOpen: boolean) => {
+    setQueue((now) => {
+      const pressed = isOpen && now.asked?.hostId === hostId
+      if (!pressed && now.open.includes(hostId) === isOpen) {
+        return now
+      }
+      const others = now.open.filter((id) => id !== hostId)
+      return pressed
+        ? { asked: null, open: [hostId, ...others] }
+        : { asked: now.asked, open: isOpen ? [...others, hostId] : others }
+    })
   }, [])
   const onRowTaken = useCallback((hostId: string, row: Worktree, isTaken: boolean) => {
-    const key = rowKey(hostId, row)
-    setTaken((all) => new Set(isTaken ? [...all, key] : [...all].filter((other) => other !== key)))
+    const key = getWorktreeRowIdentity(row)
+    setTaken((all) => {
+      const hidden = all[hostId] ?? NO_ROWS
+      if (hidden.has(key) === isTaken) {
+        return all
+      }
+      const others = [...hidden].filter((other) => other !== key)
+      return { ...all, [hostId]: new Set(isTaken ? [...others, key] : others) }
+    })
   }, [])
-  // A row its computer no longer lists needs no hiding.
-  const listedTaken = useMemo(
-    () =>
-      [...taken].filter((key) => {
-        const info = worktreeInfo[key.split('\0')[0]]
-        return !info?.rows || listedWorkspaces(info).some((row) => rowKey(info.hostId, row) === key)
-      }),
-    [taken, worktreeInfo]
-  )
-  if (listedTaken.length < taken.size) {
-    setTaken(new Set(listedTaken))
-  }
-  const shown = presses.filter(({ hostId }) => data.sortedHosts.some(({ id }) => id === hostId))
-  const front = waiting.find((id) => shown.some(({ hostId }) => hostId === id))
-  const sheets: ReactElement[] = shown.map((press) => {
-    const deleting = listedTaken.some((key) => key.startsWith(`${press.hostId}\0`))
-    const mayShow = front === undefined ? deleting : front === press.hostId
-    return (
-      <ComputerRowSheets
-        key={press.hostId}
-        press={press}
-        open={waiting.includes(press.hostId)}
-        paused={!data.homeFocused || !mayShow}
-        bottomInset={bottomInset}
-        onOpenChange={onOpenChange}
-        onRowTaken={onRowTaken}
-      />
-    )
-  })
-  return { taken, pressRow, sheets }
+  const paired = presses.filter(({ hostId }) => data.sortedHosts.some(({ id }) => id === hostId))
+  const front = asked?.hostId ?? open.find((id) => paired.some(({ hostId }) => hostId === id))
+  const sheets: ReactElement[] = paired.map((press) => (
+    <ComputerRowSheets
+      key={press.hostId}
+      press={press}
+      asked={press === asked}
+      paused={!showing || front !== press.hostId}
+      bottomInset={bottomInset}
+      onAnswered={onAnswered}
+      onOpenChange={onOpenChange}
+      onRowTaken={onRowTaken}
+    />
+  ))
+  return { taken: left, pressRow, sheets }
 }

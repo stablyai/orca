@@ -15,7 +15,12 @@ import type { Worktree } from '../../worktree/workspace-list/workspace-list-type
 import type { HostScreenState } from '../use-host-screen-state'
 import { useHostWorktreeDelete } from './use-host-worktree-delete'
 
+const relayed = vi.hoisted(() => ({ hosts: [] as { hostId: string }[] | null }))
+
 vi.mock('react-native', () => ({ Platform: { OS: 'ios' } }))
+vi.mock('../../worktree/execution-hosts/relay-hosts-feed', () => ({
+  relayHostsFeed: () => ({ getAllSnapshot: () => relayed.hosts })
+}))
 
 const UNREACHABLE = "Couldn't reach the desktop. Try again."
 const SCRIPT = { archiveTrust: { contentHash: 'hash-1', scriptContent: 'make clean' } }
@@ -41,6 +46,7 @@ beforeEach(() => {
   connectedAt = 1
   rows = [row]
   taken = []
+  relayed.hosts = []
   fake = createFakeRpcClient()
   const client: RpcClient = {
     ...fake,
@@ -194,4 +200,32 @@ it('gives a taken row back when a replaced connection leaves its script prompt b
   expect(taken.at(-1)).toBe(false)
   expect(deletes.archiveTrustRequest).toBeNull()
   expect(sent()).not.toContain('worktree.rm')
+})
+
+// Security: an approval for the desktop's project must not run a same-id project's script elsewhere.
+it.each([
+  [
+    'a server lists the row',
+    { ...row, hostId: 'runtime:wsl' as const },
+    [{ hostId: 'runtime:wsl' }]
+  ],
+  ['another host may share the id', row, [{ hostId: 'runtime:wsl' }]],
+  ['the other hosts are not known yet', row, null]
+])(
+  'asks before running a script under a project-wide approval when %s',
+  async (_case, item, hosts) => {
+    relayed.hosts = hosts
+    await settle(() => void deletes.handleDeleteWorktree(item))
+    await reply(0, SCRIPT)
+    await reply(1, { ui: { trustedOrcaHooks: { 'repo-1': { all: { approvedAt: 1 } } } } })
+    expect(deletes.archiveTrustRequest?.prompt.contentHash).toBe('hash-1')
+    expect(sent()).not.toContain('worktree.rm')
+  }
+)
+
+it('keeps a project-wide approval when the computer reaches no other host', async () => {
+  await pressDelete()
+  await reply(0, SCRIPT)
+  await reply(1, { ui: { trustedOrcaHooks: { 'repo-1': { all: { approvedAt: 1 } } } } })
+  expect(sent()).toContain('worktree.rm')
 })

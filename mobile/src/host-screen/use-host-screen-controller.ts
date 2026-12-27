@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useCallback, useEffect, useMemo, useState } from 'react'
 import { useMobileTranslation } from '../i18n/use-mobile-translation'
 import { useLocalSearchParams, usePathname } from 'expo-router'
 import { useRouteHandoff } from '../navigation/route-handoff'
@@ -29,6 +29,7 @@ import { useHostScreenState } from './use-host-screen-state'
 import { useHostViewSettings } from './view-settings/use-host-view-settings'
 import { summarizeActiveWorkspaceFilters } from '../../../src/shared/workspace-view/workspace-row-filters'
 import { useHostWorktreeActions } from './workspace-actions/use-host-worktree-actions'
+import { homeWorktreeCountsKey } from './catalog/host-list-queries'
 import { useHostWorktreeCatalog } from './catalog/use-host-worktree-catalog'
 import { useRetryTooLargeServers } from './catalog/use-retry-too-large-servers'
 import { useHostDisplay } from '../host-descriptors/use-host-display'
@@ -39,6 +40,8 @@ import { refreshBotListing } from '../bots/host-bot-listing-query'
 import type { ExecutionHostId } from '../../../src/shared/execution-host/execution-host'
 import type { Worktree } from '../worktree/workspace-list/workspace-list-types'
 
+const NO_ROWS: Worktree[] = []
+
 export type HostScreenProps = {
   embedded?: boolean
   // Layout-mounted sidebars lack route params; receive them explicitly.
@@ -46,7 +49,8 @@ export type HostScreenProps = {
   // True while a mounted embedded sidebar is collapsed off-screen.
   hidden?: boolean
   onHideSidebar?: () => void
-  /** A delete took this row from the list, or gave it back; for a list drawn elsewhere. Never changes. */
+  /** The list is drawn elsewhere: nothing only a list needs is read, and this hears a delete take a row or
+   *  give it back. Never changes. */
   onRowTaken?: (row: Worktree, taken: boolean) => void
 }
 
@@ -103,7 +107,9 @@ export function useHostScreenController({
   )
 
   useHostScreenIdentity({ client, hostId, state })
-  const sidebarFeed = useSwitchedHostSidebarFeed(client, hostId, !hidden)
+  const listElsewhere = onRowTaken !== undefined
+  const listHidden = hidden || listElsewhere
+  const sidebarFeed = useSwitchedHostSidebarFeed(client, hostId, !listHidden)
   const queryClient = useQueryClient()
   // The computer New bot starts on, while it is open.
   const [newBotHostId, setNewBotHostId] = useState<ExecutionHostId | null>(null)
@@ -131,8 +137,8 @@ export function useHostScreenController({
   const catalog = useHostWorktreeCatalog({
     client,
     connState,
-    embedded,
-    hidden,
+    embedded: embedded || listElsewhere,
+    hidden: listHidden,
     hostCapabilities,
     hostStatusReadable: statusReadable,
     hostStatusPending: statusPending,
@@ -141,13 +147,24 @@ export function useHostScreenController({
     state,
     syncViewSettingsFromDesktop: settings.syncViewSettingsFromDesktop
   })
+  const { syncViewSettingsFromDesktop } = settings
+  useEffect(() => {
+    if (listElsewhere && !hidden) {
+      // The menu's Status columns, which the list's own lifecycle reads otherwise.
+      void syncViewSettingsFromDesktop()
+    }
+  }, [listElsewhere, hidden, syncViewSettingsFromDesktop])
+  const refreshListElsewhere = useCallback(
+    () => queryClient.invalidateQueries({ queryKey: homeWorktreeCountsKey(hostId ?? '') }),
+    [hostId, queryClient]
+  )
   // Opening a desktop's screen reads its too-large servers once more.
   useRetryTooLargeServers(catalog.subscribed ? client : null, hostId, hostCapabilities)
   useHostRepoMetadata({
     client,
     hostId,
     state,
-    subscribed: catalog.subscribed,
+    subscribed: listElsewhere ? !hidden : catalog.subscribed,
     refreshGeneration: catalog.refreshGeneration
   })
   const feed = sidebarFeed?.feed ?? null
@@ -162,7 +179,7 @@ export function useHostScreenController({
     client,
     connState,
     embedded,
-    fetchWorktrees: catalog.fetchWorktrees,
+    fetchWorktrees: listElsewhere ? refreshListElsewhere : catalog.fetchWorktrees,
     forgetHostClient,
     hostCapabilities,
     hostId,
@@ -192,7 +209,7 @@ export function useHostScreenController({
     serverHosts: state.serverWorkspaces.hosts,
     confirmedServerHosts: catalog.relayHostsSnapshot,
     refreshGeneration: catalog.refreshGeneration,
-    paused: hidden
+    paused: listHidden
   })
   const bots = hostBots.listings
   const botsLoading =
@@ -209,7 +226,7 @@ export function useHostScreenController({
     connected: connState === 'connected',
     hostId,
     feed,
-    displayWorktrees,
+    displayWorktrees: listElsewhere ? NO_ROWS : displayWorktrees,
     hostContextOf,
     hostPlatform,
     hostInstallationId,
@@ -220,7 +237,7 @@ export function useHostScreenController({
     botsDiscoveryFailed,
     capBots: !embedded && !isWideLayout,
     refreshGeneration: catalog.refreshGeneration,
-    hidden
+    hidden: listHidden
   })
   const { collapsedGroups, projectOrderBy } = sectionsResult
   const { uniqueRepos, hiddenProjects } = sectionsResult

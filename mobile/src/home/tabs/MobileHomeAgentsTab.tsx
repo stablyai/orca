@@ -87,7 +87,8 @@ export function MobileHomeAgentsTab(props: {
   const [pickedHost, setPickedHost] = useState<string | null>(null)
   const [menuOpen, setMenuOpen] = useState(false)
   const [barHeight, setBarHeight] = useState(0)
-  const { sheets, ...rowPresses } = useHomeWorkspaceSheets(data, barHeight)
+  const listShown = props.active && props.segment === 'workspaces'
+  const { sheets, ...rowPresses } = useHomeWorkspaceSheets(data, listShown, barHeight)
   const [refreshing, setRefreshing] = useState(false)
   const [refreshes, setRefreshes] = useState(0)
   const [settledQuery, setSettledQuery] = useState('')

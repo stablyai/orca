@@ -23,6 +23,7 @@ import { triggerError, triggerMediumImpact } from '../../platform/haptics/haptic
 import type { RpcClient } from '../../transport/rpc/rpc-client-contract'
 import { isRpcDeliveryUnknown } from '../../transport/rpc/rpc-delivery-ambiguity'
 import { requestWorktreeRemove } from './worktree-remove-request'
+import { relayHostsFeed } from '../../worktree/execution-hosts/relay-hosts-feed'
 import { removeWorktreeRow } from '../../worktree/row-presentation/worktree-host-row-identity'
 import type { Worktree } from '../../worktree/workspace-list/workspace-list-types'
 import type { HostScreenState } from '../use-host-screen-state'
@@ -58,6 +59,12 @@ function rowUnreachableError(desktopClient: RpcClient): Error {
 // A lost reply stays marked, so the list decides whether the workspace is gone.
 function removalFailure(error: unknown): Error {
   return error instanceof Error && isRpcDeliveryUnknown(error) ? error : unreachableError()
+}
+
+/** A list drawn elsewhere reads only the desktop's projects: they are all there is while it reaches no other host. */
+function reachesNoOtherHost(desktopClient: RpcClient, item: Worktree): boolean {
+  const others = relayHostsFeed(desktopClient).getAllSnapshot()
+  return others?.length === 0 && !item.hostId?.startsWith('runtime:')
 }
 
 function trustSaveMessage(error: unknown): string {
@@ -234,10 +241,12 @@ export function useHostWorktreeDelete(args: {
           { id: row.repoId }
         ])
       )
+      const knowsEveryRepo =
+        desktopRepos.length > 0 && (!onRowTaken || reachesNoOtherHost(clients.desktopClient, item))
       const decision = await decideArchiveHookRun({
         ...clients,
-        // Without the desktop's catalog a same-id repo elsewhere can't be ruled out, so only an exact-script approval counts.
-        repos: desktopRepos.length > 0 ? [...desktopRepos, ...serverRepos.values()] : null,
+        // Where a same-id repo elsewhere can't be ruled out, only an exact-script approval counts.
+        repos: knowsEveryRepo ? [...desktopRepos, ...serverRepos.values()] : null,
         item,
         approvedArchiveHash
       })

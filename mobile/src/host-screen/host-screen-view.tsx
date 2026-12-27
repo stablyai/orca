@@ -109,25 +109,22 @@ export function HostScreenView({ controller }: { controller: HostScreenControlle
 /** One press on a row of a list drawn elsewhere: held for its menu, or swiped for its Delete confirm. */
 export type RowPress = { row: Worktree; hostId: string; computer?: string; swiped: boolean }
 
-// Hand off to a bot opens a second sheet once the menu has closed, when Home pauses this one.
-const NO_BOTS: [] = []
-
 /** This screen's controller and row sheets without its list, for Home. */
 export function HostRowSheets(props: {
   press: RowPress
-  /** Pressed or showing something, and not yet closed. */
-  open: boolean
-  /** Nothing of this computer's shows or reads while another one's sheet is up. */
+  /** The press is still waiting for its sheet. */
+  asked: boolean
+  /** Nothing of this computer's shows or reads: another one's sheet is up, or the list is out of sight. */
   paused: boolean
   bottomInset: number
   onOpenChange: (hostId: string, open: boolean) => void
   onRowTaken: (hostId: string, row: Worktree, taken: boolean) => void
 }) {
-  const { press, onOpenChange, onRowTaken } = props
+  const { press, paused, onOpenChange, onRowTaken } = props
   const { hostId } = press
   const controller = useHostScreenController({
     hostId,
-    hidden: props.paused,
+    hidden: paused,
     onRowTaken: useCallback(
       (row: Worktree, taken: boolean) => onRowTaken(hostId, row, taken),
       [hostId, onRowTaken]
@@ -135,11 +132,10 @@ export function HostRowSheets(props: {
   })
   const { actions, state } = controller
   const [opened, setOpened] = useState<RowPress | null>(null)
-  if (opened !== press) {
+  if (props.asked && !paused && opened !== press) {
     setOpened(press)
-    // A press its computer's page already answered must not open here later.
-    state.setActionTarget(props.open ? press.row : null)
-    state.setConfirmDelete(props.open && press.swiped ? press.row : null)
+    state.setActionTarget(press.row)
+    state.setConfirmDelete(press.swiped ? press.row : null)
   }
   const open =
     [
@@ -148,11 +144,12 @@ export function HostRowSheets(props: {
       actions.archiveHookFailure,
       actions.deleteFailure
     ].some(Boolean) || state.actionError !== ''
-  useEffect(() => onOpenChange(hostId, open), [hostId, onOpenChange, open])
+  // Told again for each press: one may land while something already shows.
+  useEffect(() => onOpenChange(hostId, open), [hostId, onOpenChange, open, props.asked])
   return (
     <>
       <HostScreenOverlays
-        controller={{ ...controller, bots: NO_BOTS }}
+        controller={controller}
         computer={press.computer}
         confirmOnly={press.swiped}
       />

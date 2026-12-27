@@ -142,9 +142,11 @@ export function useHostWorktreeActions(args: {
         return
       }
       const { worktreeId } = item
-      // The pressed row stands in until the list is read.
-      const worktree = worktrees.find((w) => w.worktreeId === worktreeId) ?? item
-      const currentlyPinned = isWorktreePinned(worktree, pinnedIds)
+      // A list drawn elsewhere leaves this one unread, so the pressed row decides.
+      const worktree = onRowTaken ? item : worktrees.find((w) => w.worktreeId === worktreeId)
+      const currentlyPinned = worktree
+        ? isWorktreePinned(worktree, pinnedIds)
+        : pinnedIds.has(worktreeId)
       const newPinned = !currentlyPinned
 
       setWorktrees((prev) =>
