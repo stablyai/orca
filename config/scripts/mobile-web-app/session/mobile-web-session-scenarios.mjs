@@ -261,16 +261,10 @@ export const MOBILE_WEB_SESSION_SCENARIOS = [
       'bots.access.list',
       'bots.activity',
       'bots.chatTree',
-      'bots.chats',
       'bots.composio.status',
-      'bots.googleSetup.read',
       'bots.tools.list',
-      'bots.tools.problems',
       'folderWorkspace.list',
-      'google.status',
       'orchestration.workerDockRead',
-      'pairedServerAsks.list',
-      'skills.discover',
       'worktree.lineageList'
     ],
     async run(ctx) {
