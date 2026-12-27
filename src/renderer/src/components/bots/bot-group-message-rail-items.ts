@@ -49,17 +49,26 @@ export function botGroupRailReplyPreview(
   if (!message) {
     return ''
   }
-  const posted = new Map(replies.map((reply) => [reply.turn.operationId, reply.turn.reply]))
-  return message.turns
-    .map((turn) => {
-      const reply = posted.has(turn.operationId) ? posted.get(turn.operationId) : turn.reply
-      return typeof reply === 'string' ? reply : ''
-    })
+  const posted = new Map(replies.map((reply) => [reply.turn.operationId, reply]))
+  // The transcript keeps replies that stayed on their post in turn order, then shows the replies
+  // it moved into detached rows by their posted order, so the preview follows the same order.
+  const compareOrder = (a: BotGroupPostedReply['order'], b: BotGroupPostedReply['order']) =>
+    a.after - b.after || a.reply - b.reply || (a.tie ?? 0) - (b.tie ?? 0)
+  const finished = message.turns.map((turn, index) => {
+    const placed = posted.get(turn.operationId)
+    const reply = placed ? placed.turn.reply : turn.reply
+    return { text: typeof reply === 'string' ? reply : '', order: placed?.order, index }
+  })
+  const kept = finished.filter((entry) => entry.order === undefined)
+  const moved = finished
+    .flatMap((entry) => (entry.order === undefined ? [] : [{ ...entry, order: entry.order }]))
+    .sort((a, b) => compareOrder(a.order, b.order) || a.index - b.index)
+  return kept
+    .concat(moved)
+    .map((entry) => entry.text)
     .concat(
       // Answers from bots on other computers are stored on the post's remote asks.
-      (message.remoteAsks ?? []).map((ask) =>
-        ask.reply?.kind === 'answer' ? ask.reply.text : ''
-      )
+      (message.remoteAsks ?? []).map((ask) => (ask.reply?.kind === 'answer' ? ask.reply.text : ''))
     )
     .join(' ')
     .replace(/\s+/g, ' ')

@@ -111,12 +111,35 @@ describe('botGroupRailReplyPreview with placed replies', () => {
     expect(botGroupRailReplyPreview(timeline, 'm1')).toBe('')
     expect(botGroupRailReplyPreview(timeline, 'm1', loaded, replies)).toBe('First done Third done')
   })
+
+  it('lists detached replies in the order the transcript shows them, not turn order', async () => {
+    const { botGroupRoomTimeline } = await import('../../../../shared/bots/bot-group-room-order')
+    const owner = { kind: 'owner' } as const
+    // Turn A was opened first, but turn B finished and was posted first.
+    const loaded = [
+      post('m1', 1, owner, 'Status?', {
+        turns: [turn('oA', 'A done'), turn('oB', 'B done')]
+      }),
+      post('m2', 2, owner, 'Next')
+    ]
+    const replies = [
+      { order: { after: 2, reply: 1 }, turn: turn('oB', 'B done') },
+      { order: { after: 2, reply: 2 }, turn: turn('oA', 'A done') }
+    ]
+    const timeline = botGroupRoomTimeline(loaded, replies)
+    const shown = timeline.filter((row) => row.detached).map((row) => row.turns[0]?.reply)
+    expect(shown).toEqual(['B done', 'A done'])
+    expect(botGroupRailReplyPreview(timeline, 'm1', loaded, replies)).toBe('B done A done')
+  })
 })
 
 describe('botGroupRailReplyPreview with remote member answers', () => {
   it("includes a remote member's completed answer and skips asks without one", () => {
     const owner = { kind: 'owner' } as const
-    const remote = (requestId: string, reply?: { kind: 'answer'; text: string } | { kind: 'notice' }) =>
+    const remote = (
+      requestId: string,
+      reply?: { kind: 'answer'; text: string } | { kind: 'notice' }
+    ) =>
       ({
         requestId,
         state: 'sent',
