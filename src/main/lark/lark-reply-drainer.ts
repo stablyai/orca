@@ -226,7 +226,11 @@ export class LarkReplyDrainer {
       const containerId = parseLarkConversationExternalId(externalId)?.containerId
       const thread = stateStore.findThread(appId, { threadId: containerId })
       // The group refuses topics, so plain replies under the question carry the chat on.
-      if (thread?.unopened && this.deps.replyInThreadDisabled.has(`${appId}:${thread.chatId}`)) {
+      if (
+        markdown !== null &&
+        thread?.unopened &&
+        this.deps.replyInThreadDisabled.has(`${appId}:${thread.chatId}`)
+      ) {
         stateStore.upsertThread({ ...thread, unopened: undefined })
       }
       return markdown !== null

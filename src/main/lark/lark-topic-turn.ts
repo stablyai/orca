@@ -77,8 +77,7 @@ export async function openOrReuseLarkContainer(params: {
     ;({ threadId: containerId, statusMessageId } = opened)
     // A thread Lark minted here, or will once a quota pause ends, is rooted at this message, not at the quoted rootId.
     const mintedThread = !threadId && (containerId !== messageId || !statusMessageId)
-    unopened =
-      !threadId && !statusMessageId && !replyInThreadDisabled.has(`${routed.app.appId}:${chatId}`)
+    unopened = !threadId && !statusMessageId
     rootMessageId = mintedThread ? messageId : (rootId ?? messageId)
     replyToMessageId = messageId
   } else if (threadId) {
