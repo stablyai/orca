@@ -642,7 +642,7 @@
 1 src/main/linear/projects/linear-project-team-queries.ts
 5 src/main/linear/teams/linear-team-queries.ts
 6 src/main/macos-permissions/macos-tcc-prompt-notice.ts
-7 src/main/managed-data-accounts/credential-capture.ts
+5 src/main/managed-data-accounts/credential-capture.ts
 1 src/main/managed-data-accounts/profile-removal.ts
 2 src/main/managed-data-accounts/service.ts
 2 src/main/managed-server/activation/orcad-activation-fence-hold.ts

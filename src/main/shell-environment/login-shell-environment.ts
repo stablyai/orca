@@ -145,9 +145,10 @@ function spawnShellAndReadEnvironment(
   shell: string,
   env: NodeJS.ProcessEnv,
   onTimeout: () => void,
-  timeoutMs = SPAWN_TIMEOUT_MS
+  timeoutMs = SPAWN_TIMEOUT_MS,
+  nonInteractiveArgs?: string[]
 ): Promise<NodeJS.ProcessEnv | null> {
-  const args = shellProbe(shell)
+  const args = nonInteractiveArgs ?? shellProbe(shell)
   if (!args) {
     return Promise.resolve(null)
   }
@@ -155,7 +156,9 @@ function spawnShellAndReadEnvironment(
     let output = Buffer.alloc(0)
     let settled = false
     const hadProbeMarker = env[PROBE_MARKER_ENV_VAR] !== undefined
-    const childEnv = hadProbeMarker ? env : { ...env, [PROBE_MARKER_ENV_VAR]: '1' }
+    // The marker asks interactive files to skip work; a profile that also obeys it could skip a value.
+    const childEnv =
+      hadProbeMarker || nonInteractiveArgs ? env : { ...env, [PROBE_MARKER_ENV_VAR]: '1' }
     const child = spawnShellProbe(shell, args, childEnv, shellProbeDetached())
     const lifetime = bindShellProbeLifetime(child)
     const settle = (value: NodeJS.ProcessEnv | null): void => {
@@ -215,6 +218,28 @@ function spawnShellAndReadEnvironment(
       )
     })
   })
+}
+
+/**
+ * Reads variables without the interactive files or waiting for programs the profile left running.
+ * POSIX only; null when the shell never answered.
+ */
+export async function readNonInteractiveShellVariables(
+  shell: string,
+  names: readonly string[],
+  options: { mode: '-c' | '-lc'; timeoutMs: number }
+): Promise<NodeJS.ProcessEnv | null> {
+  const values = names.map((name) => `printf "${name}="; printenv ${name}; printf "\\0"`).join('; ')
+  // One command for /bin/sh: shells such as nu stop their own line when printenv finds nothing.
+  const command = `/bin/sh -c 'printf "\\0${START_MARKER}\\0"; ${values}; printf "\\0${END_MARKER}\\0"'`
+  try {
+    return await spawnShellAndReadEnvironment(shell, process.env, () => {}, options.timeoutMs, [
+      options.mode,
+      command
+    ])
+  } catch {
+    return null
+  }
 }
 
 /** Conda's Git Bash activation can export a CA file that does not exist, which fails an agent's TLS (#84949). */
