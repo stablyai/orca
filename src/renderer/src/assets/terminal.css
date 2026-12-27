@@ -782,6 +782,14 @@
      the pane ancestry. The link tooltip and drag handle are .pane siblings, so
      clipping to this box costs no visible chrome. */
   contain: paint;
+  /* Rows floor to the box height; keep the sub-row remainder above row 0, not under the last row. */
+  display: flex;
+  flex-direction: column;
+  justify-content: safe flex-end;
+}
+
+.xterm-container > .xterm {
+  flex: none;
 }
 
 /* Reserve the header row plus vertical padding (at least 1px so subpixel header rounding never clips row 0). */
