@@ -10,6 +10,9 @@ import type {
 } from '../../shared/agent-accounts/managed-account-types'
 import { writeSecureFile } from '../../shared/secure-storage/secure-file'
 
+export const OPEN_CODE_FILES_IN_USE =
+  "Another program is still using this account's files. Close it, then try again."
+
 export class ManagedDataAccountProfileRemoval {
   constructor(
     private readonly root: string,
@@ -78,9 +81,7 @@ export class ManagedDataAccountProfileRemoval {
         provider === 'opencode' &&
         (hasErrorCode(error, 'EPERM') || hasErrorCode(error, 'EBUSY'))
       ) {
-        throw new Error(
-          "Another program is still using this account's files. Close it, then try again."
-        )
+        throw new Error(OPEN_CODE_FILES_IN_USE)
       }
       throw error
     }

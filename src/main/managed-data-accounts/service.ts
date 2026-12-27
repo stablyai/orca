@@ -1,5 +1,6 @@
 import { randomUUID } from 'node:crypto'
 import { existsSync, lstatSync, mkdirSync, readFileSync, realpathSync, rmSync } from 'node:fs'
+import { readFile, realpath } from 'node:fs/promises'
 import { join, resolve, sep } from 'node:path'
 import { getAppEnvironment } from '../../shared/app-lifecycle/app-environment'
 import { isFileMissing } from '#shared/errors/errno-code'
@@ -9,7 +10,12 @@ import type {
   ManagedDataAccountsState
 } from '../../shared/agent-accounts/managed-account-types'
 import { captureDataAccountCredentials } from './credential-capture'
-import { ManagedDataAccountProfileRemoval } from './profile-removal'
+import { runProcess } from '@orca/process-host'
+import { resolveCommandOnLocalPath } from '../command-path/command-path-resolver'
+import { isProcessAlive } from '../daemon/endpoint/identity/daemon-process-inspection'
+import { BACKGROUND_PROBE_NO_INSTALL_ENV } from '../lib/background-probe-no-install-env'
+import { installedManagedAgentCommand } from '../managed-agent-cli/managed-agent-cli-registry'
+import { ManagedDataAccountProfileRemoval, OPEN_CODE_FILES_IN_USE } from './profile-removal'
 import { managedDataAccountStateSchema } from './managed-data-account-state'
 import {
   captureManagedDataAccountOriginalEnvironment,
@@ -171,6 +177,7 @@ export class ManagedDataAccountService {
         if (provider === 'opencode' && account) {
           this.removingOpenCodeId = account.id.toLowerCase()
           await beforeRemoval?.(this.removingOpenCodeId, account.integrations)
+          await this.stopOpenCodeService(this.removingOpenCodeId)
         }
         return await this.profileRemoval.remove(
           provider,
@@ -265,10 +272,52 @@ export class ManagedDataAccountService {
       throw new Error('OpenCode account removal in progress. Try again.')
     }
     const { directory } = this.requireAccount(provider, accountId, state)
+    return this.profileEnvironment(provider, directory)
+  }
+
+  private profileEnvironment(provider: ManagedDataAccountProvider, directory: string) {
     return {
       XDG_DATA_HOME: join(directory, 'data'),
       XDG_STATE_HOME: join(directory, 'state'),
       ...(provider === 'opencode' ? { OPENCODE_DB: 'opencode.db', OPENCODE_AUTH_CONTENT: '' } : {})
+    }
+  }
+
+  private async stopOpenCodeService(id: string): Promise<void> {
+    const directory = join(await realpath(this.root), 'opencode', id)
+    const profile = this.profileEnvironment('opencode', directory)
+    const file = join(profile.XDG_STATE_HOME, 'opencode', 'service.json')
+    try {
+      const path = await realpath(file)
+      const program =
+        (await resolveCommandOnLocalPath('opencode2')) ??
+        installedManagedAgentCommand('opencode2') ??
+        (await resolveCommandOnLocalPath('opencode'))
+      if (path !== file || !program) {
+        throw new Error(OPEN_CODE_FILES_IN_USE)
+      }
+      const registration = await readFile(file, 'utf8')
+      const { pid, url } = JSON.parse(registration)
+      if (!Number.isSafeInteger(pid) || pid <= 0 || !isProcessAlive(pid)) {
+        return
+      }
+      const env = { ...process.env, ...BACKGROUND_PROBE_NO_INSTALL_ENV, ...profile }
+      const service = (action: string, timeoutMs: number) =>
+        runProcess({ program, args: ['service', action], env, timeoutMs, maxOutputBytes: 1024 })
+      // Status authenticates the registered service and checks its PID before stop can signal it.
+      const status = await service('status', 5000)
+      const verified = status.code === 0 && url !== 'stopped' && status.stdout.trim() === url
+      if (verified && registration === (await readFile(file, 'utf8'))) {
+        await service('stop', 25000)
+      }
+      if (isProcessAlive(pid)) {
+        throw new Error('OpenCode service did not stop')
+      }
+    } catch (error) {
+      const absent = error instanceof Error && 'path' in error && error.path === file
+      if (!absent || !isFileMissing(error)) {
+        throw new Error(OPEN_CODE_FILES_IN_USE)
+      }
     }
   }
 
