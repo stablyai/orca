@@ -180,6 +180,22 @@ async function writePhone(phoneWrites: string[]): Promise<{
   return { phone, replies, cursorReplies: replies.filter((data) => data.endsWith('R')).length }
 }
 
+function receivedGap(before: string, data: string): string {
+  const ring = new TerminalPublishedOutputRing(0, () => ({ cols: 30, rows: 4 }))
+  const ledger = new TerminalStreamResumeLedger('phone', ring)
+  ledger.anchor(0)
+  const first = { data: before, rawLength: before.length, seq: before.length, transformed: false }
+  ring.append(first)
+  const units = [...ledger.outputFrames(before, first)].reduce(
+    (n, frame) => n + frame.displayLength,
+    0
+  )
+  const seq = before.length + data.length
+  ring.append({ data, rawLength: data.length, seq, transformed: false })
+  const gap = ledger.readGap(units, seq)!
+  return buildResumeGapChunk(gap.output, gap.before)!.data
+}
+
 async function expectPhoneMatchesDesktop(
   phone: ReturnType<typeof createRendererParityTerminal>,
   desktopBytes = BEFORE_CUT + AFTER_CUT
@@ -260,26 +276,32 @@ describe('phone terminal snapshot cut inside an escape', () => {
     ['\x1bP\uFEFF$qm', '\x1b[\uFEFF6nHELLO', 0],
     ['\x1b[0', '6;1nHELLO', 0],
     ['\x1b[6', 'nHELLO', 0],
+    // The ring evicts this whole append but still covers the gap after its receipt.
+    [`${'\x00'.repeat(65_533)}\x1b[6`, 'nHELLO', 0],
     ['\x9d11;?', '\x1b[5nHELLO', 0],
     ['\x1b\nP\x7f$qm', '\x1b[6nHELLO', 1],
     ['\x1b[6', '\nnHELLO', 1]
-  ])('does not answer a retained %j query again on resume', async (before, data, row) => {
-    const ring = new TerminalPublishedOutputRing(0, () => ({ cols: 30, rows: 4 }))
-    const ledger = new TerminalStreamResumeLedger('phone', ring)
-    ledger.anchor(0)
-    const first = { data: before, rawLength: before.length, seq: before.length, transformed: false }
-    ring.append(first)
-    const units = [...ledger.outputFrames(before, first)].reduce(
-      (n, frame) => n + frame.displayLength,
-      0
-    )
-    const seq = before.length + data.length
-    ring.append({ data, rawLength: data.length, seq, transformed: false })
-    const gap = ledger.readGap(units, seq)!
-    const missed = buildResumeGapChunk(gap.output, gap.before ?? '')
-    const { phone, replies } = await writePhone([before, missed!.data])
+  ])('does not answer a retained query again on resume (case %#)', async (before, data, row) => {
+    const missed = receivedGap(before, data)
+    const { phone, replies } = await writePhone([before, missed])
     expect(visibleRows(phone.terminal)[row]).toBe('HELLO')
     expect(replies).toEqual([])
+  })
+
+  it('keeps the final palette set without repeating the report in an oversized OSC', async () => {
+    const before = `\x1b]4;${'1;#aaa;'.repeat(1200)}1;#123456;1;?`
+    const missed = receivedGap(before, '\x1b[6nHELLO')
+    const phone = createRendererParityTerminal({ cols: 30, rows: 4 })
+    const palette: string[] = []
+    phone.terminal.parser.registerOscHandler(4, (body) => {
+      palette.push(body)
+      return true
+    })
+    await writeToTerminal(phone.terminal, before)
+    await writeToTerminal(phone.terminal, missed)
+    expect(palette).toEqual(['1;#123456;1;'])
+    expect(visibleRows(phone.terminal)[0]).toBe('HELLO')
+    phone.terminal.dispose()
   })
 
   it('keeps text visible after a gap that could have contained a title terminator', async () => {

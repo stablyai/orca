@@ -59,12 +59,9 @@ export function tryPublishResumedOutput(
       : Number.POSITIVE_INFINITY
   const missed = buildResumeGapChunk(
     gap.output.filter((chunk) => chunk.seq <= bufferedStartSeq),
-    gap.before ?? ''
+    gap.before
   )
   if (missed) {
-    if (missed.meta?.transformed && typeof missed.meta.seq === 'number') {
-      ledger.noteReplay(missed.meta.seq, missed.data)
-    }
     state.outputBatcher.push(missed.data, missed.meta)
   }
   for (const item of bufferedOutput) {

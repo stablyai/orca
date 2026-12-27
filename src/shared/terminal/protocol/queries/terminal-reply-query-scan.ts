@@ -1,9 +1,12 @@
+import { capPartialEscapeTail } from '../escape/terminal-partial-escape-tail'
+import { parseXColorSpec } from './terminal-view-attributes'
 import { findCsiFinalByteIndex } from './terminal-reply-query-extraction'
 import { parseTerminalOscColorQuery, parseTerminalOscTerminator } from './terminal-osc-color-reply'
 
 const ESC = '\x1b'
 const MAX_PENDING_QUERY_CHARS = 4096
 /* oxlint-disable no-control-regex -- terminal query grammars contain ESC by definition */
+const AFTER_ESC = /^\x1b[\x00-\x17\x19\x1c-\x1f\x7f]+/
 const CSI_CONTROLS = /[\x00-\x17\x19\x1c-\x1f\x7f]/g
 const DCS_REQUEST = /[0-9:;\x00-\x17\x19\x1c-\x1f\x7f]*[$+][\x00-\x17\x19\x1c-\x1f\x7f]*q/y
 const RECOVERED_OSC = /^0*(4|1[012]|52|7501);/
@@ -77,6 +80,77 @@ function isResumedReport(sequence: string): boolean {
     default:
       return false
   }
+}
+
+// Only the last valid set per palette index affects the final screen. Keep the unfinished pair too.
+function compactPalettePrefix(payload: string): string {
+  const fields = payload.split(';')
+  const sets = new Map<number, string>()
+  let query = false
+  let i = 0
+  for (; i + 2 < fields.length; i += 2) {
+    const raw = fields[i]!
+    const index = Number(raw)
+    if (index > 255 || !/^\d+$/.test(raw)) {
+      continue
+    }
+    const spec = fields[i + 1]!
+    if (spec === '?') {
+      query = true
+    } else if (parseXColorSpec(spec)) {
+      sets.set(index, spec)
+    }
+  }
+  let prefix = query ? '\x1b]4;0;?;' : '\x1b]4;'
+  for (const [index, spec] of sets) {
+    prefix += `${index};${spec};`
+  }
+  const index = fields[i]!.replace(/^0+(?=\d)/, '')
+  const spec = fields[i + 1]
+  prefix += index.length <= 3 ? index : 'x'
+  return spec === undefined ? prefix : `${prefix};${boundedColorSpec(spec)}`
+}
+
+// Even rgb:ffff/ffff/ffff fits in 18 characters. A longer value cannot become valid.
+function boundedColorSpec(spec: string): string {
+  return spec.length <= 18 ? spec : 'x'
+}
+
+// This prefix is only for matching a future suffix on resume. The phone still has the full command.
+export function compactResumeQueryPrefix(tail: string): string {
+  const text = tail.replace(AFTER_ESC, ESC)
+  const body = text.slice(2)
+  if (text.startsWith('\x1b]')) {
+    const osc = body.replace(OSC_IGNORED, '').replace(/^0+(?=\d)/, '')
+    if (osc.startsWith('7501;')) {
+      const value = osc.slice(5).trim()
+      return value === '' || value === '?' ? `\x1b]7501;${value}` : '\x1b]x;'
+    }
+    if (osc.startsWith('52;')) {
+      return '\x1b]52;'
+    }
+    if (osc.startsWith('4;')) {
+      return compactPalettePrefix(osc.slice(2))
+    }
+    if (/^1[012];/.test(osc)) {
+      // Three special colors and one ignored field to keep a later suffix in its original position.
+      return `\x1b]${osc.split(';', 5).map(boundedColorSpec).join(';')}`
+    }
+    return /^\d{0,4}$/.test(osc) ? `\x1b]${osc}` : '\x1b]x;'
+  }
+  if (text.startsWith('\x1bP')) {
+    const request = /^[\d:;]*([$+]?)(q|$)/.exec(body.replace(CSI_CONTROLS, ''))
+    return request ? `\x1bP${request[1]}${request[2]}` : '\x1bP0<'
+  }
+  if (text.startsWith('\x1b[')) {
+    // Reports depend on the first parameter, private prefix and intermediate, never the later values.
+    const params = /^([?>=]?)(\d*)([:;][\d:;]*)?(\$?)$/.exec(body.replace(CSI_CONTROLS, ''))
+    if (params) {
+      const first = params[2]!.replace(/^0+(?=\d)/, '')
+      return `\x1b[${params[1]}${first.slice(0, 4)}${params[3] ? ';' : ''}${params[4]}`
+    }
+  }
+  return capPartialEscapeTail(text)
 }
 
 function boundedPending(input: string, startIndex: number): string {

@@ -1,3 +1,5 @@
+import type { TerminalDataListener, PublishedEscapeTail } from './runtime-terminal-stream-consumers'
+
 type TerminalSize = { cols: number; rows: number } | null
 
 export type PublishedTerminalOutput = {
@@ -23,6 +25,9 @@ let nextCoverageEpoch = 1
 export class TerminalPublishedOutputRing {
   /** Changes whenever coverage restarts; output recorded under an older epoch can't be resumed from. */
   epoch = 0
+  private lastTail: PublishedEscapeTail | undefined
+  private lastStart = 0
+
   private chunks: ((PublishedTerminalOutput & { size: TerminalSize }) | undefined)[] = []
   // Chunks before `head` are dropped; compacting only once they are half the array keeps append O(1).
   private head = 0
@@ -38,14 +43,26 @@ export class TerminalPublishedOutputRing {
     this.resetCoverage(seq)
   }
 
-  append(chunk: PublishedTerminalOutput): void {
+  append(chunk: PublishedTerminalOutput, escapeTail?: PublishedEscapeTail): void {
     // Output after output that never reached subscribers can't be stitched onto what a client shows.
     if (chunk.seq - chunk.rawLength !== this.endSeq) {
       this.resetCoverage(chunk.seq - chunk.rawLength)
     }
-    this.chunks.push({ ...chunk, size: this.currentSize() })
+    const entry: PublishedTerminalOutput & { size: TerminalSize } = {
+      data: chunk.data,
+      seq: chunk.seq,
+      rawLength: chunk.rawLength,
+      transformed: chunk.transformed,
+      size: this.currentSize()
+    }
+    if (chunk.cwd !== undefined) {
+      entry.cwd = chunk.cwd
+    }
+    this.chunks.push(entry)
     this.units += chunk.data.length
     this.endSeq = chunk.seq
+    this.lastTail = escapeTail
+    this.lastStart = chunk.seq - chunk.rawLength
     let head = this.head
     while (
       (this.units > RING_MAX_UNITS || this.chunks.length - head > RING_MAX_CHUNKS) &&
@@ -69,6 +86,7 @@ export class TerminalPublishedOutputRing {
 
   resetCoverage(seq = this.endSeq): void {
     this.epoch = nextCoverageEpoch++
+    this.lastTail = undefined
     this.chunks = []
     this.head = 0
     this.units = 0
@@ -76,12 +94,26 @@ export class TerminalPublishedOutputRing {
     this.endSeq = seq
   }
 
+  scannedTail(seq: number, length: number): PublishedEscapeTail | undefined {
+    if (seq !== this.endSeq || !this.lastTail) {
+      return undefined
+    }
+    // A ground suffix also covers a batch. An ESC restarts the parser regardless of its earlier state.
+    return seq - length === this.lastStart ||
+      (!this.lastTail.after && seq - length < this.lastStart)
+      ? this.lastTail
+      : undefined
+  }
+
   covers(point: PublishedOutputPoint): boolean {
     return point.epoch === this.epoch && point.seq >= this.startSeq
   }
 
   /** The point a client reaches by receiving output through `seq`: the grid that output was written for. */
-  pointAt(seq: number): PublishedOutputPoint {
+  pointAt(seq: number): PublishedOutputPoint | null {
+    if (seq < this.startSeq) {
+      return null
+    }
     for (let index = this.chunks.length - 1; index >= this.head; index -= 1) {
       const chunk = this.chunks[index]!
       if (chunk.seq - chunk.rawLength < seq) {
@@ -92,38 +124,6 @@ export class TerminalPublishedOutputRing {
       }
     }
     return { seq, epoch: this.epoch, size: this.currentSize() }
-  }
-
-  /** Read back through delivered text until we find a parser restart or run out of coverage. */
-  tailBefore(
-    seq: number,
-    from: number,
-    restart: RegExp
-  ): { parts: string[]; complete: boolean; restarted: boolean } {
-    const suffix: string[] = []
-    for (let i = this.chunks.length - 1; i >= this.head && seq > from; i--) {
-      const chunk = this.chunks[i]!
-      const start = chunk.seq - chunk.rawLength
-      if (start >= seq) {
-        continue
-      }
-      if (chunk.seq < seq) {
-        break
-      }
-      let part = chunk.data
-      if (seq < chunk.seq || start < from) {
-        if (chunk.transformed || chunk.rawLength !== part.length) {
-          break
-        }
-        part = part.slice(Math.max(0, from - start), seq - start)
-      }
-      suffix.push(part)
-      seq = Math.max(start, from)
-      if (restart.test(part)) {
-        return { parts: suffix, complete: false, restarted: true }
-      }
-    }
-    return { parts: suffix, complete: seq === from, restarted: false }
   }
 
   /** Output published after `point`, or null unless the ring holds all of it, written for the grid the client shows. */
@@ -172,12 +172,7 @@ type PublishedOutputSource = {
   seq: number
   size: () => TerminalSize
   /** Delivers each chunk as stream subscribers see it. */
-  subscribe: (
-    listener: (
-      data: string,
-      meta?: { seq?: number; rawLength?: number; transformed?: boolean; cwd?: string }
-    ) => void
-  ) => () => void
+  subscribe: (listener: TerminalDataListener) => () => void
 }
 
 /** Rings exist only while a phone stream, or a stream it may resume, holds one, so desktop-only PTYs pay nothing. */
@@ -198,18 +193,21 @@ export class TerminalPublishedOutputRings {
     let entry = this.rings.get(ptyId)
     if (!entry) {
       const ring = new TerminalPublishedOutputRing(source.seq, source.size)
-      const unsubscribe = source.subscribe((data, meta) => {
+      const unsubscribe = source.subscribe((data, meta, escapeTail) => {
         if (typeof meta?.seq !== 'number') {
           ring.resetCoverage()
           return
         }
-        ring.append({
+        const chunk: PublishedTerminalOutput = {
           data,
           seq: meta.seq,
           rawLength: meta.rawLength ?? data.length,
-          transformed: meta.transformed === true,
-          ...(meta.cwd !== undefined ? { cwd: meta.cwd } : {})
-        })
+          transformed: meta.transformed === true
+        }
+        if (meta.cwd !== undefined) {
+          chunk.cwd = meta.cwd
+        }
+        ring.append(chunk, escapeTail)
       })
       entry = { ring, holders: 0, unsubscribe }
       this.rings.set(ptyId, entry)
