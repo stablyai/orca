@@ -1,15 +1,8 @@
 import { createHash } from 'node:crypto'
 import { homedir } from 'node:os'
 import path from 'node:path'
-import { isSameUsageSlot } from '../../../../shared/agent-usage/rate-limits/account-usage-observations'
-import type {
-  ProviderRateLimits,
-  RateLimitWindow
-} from '../../../../shared/agent-usage/rate-limits/rate-limit-types'
 import { parseUsageRetryAfterMs } from '../usage-retry-after'
-import { createOAuthUsageError, OAuthUsageError } from './claude-oauth-usage-error'
-import type { ClaudeRateLimitFetchOptions } from './claude-usage-fetch-options'
-import { isSameClaudeUsageReset } from './claude-usage-window'
+import { OAuthUsageError } from './claude-oauth-usage-error'
 
 type Ep = 'base' | 'grant' | 'reset-post'
 type Held = 'cached-429-hold' | 'cached-auth-or-400-hold'
@@ -208,11 +201,6 @@ export function recordClaudeHttpDenialSync(k: string, d: string, ep: Ep, st: num
   void m?.blk.set(bk, e)
   return { enrich: (m: string) => void (s !== 400 && (e.r = cls(s, m))) }
 }
-export const recordClaudeResponseDenial = (k: string, d: string, ep: Ep, res: Response) => {
-  const h = recordClaudeHttpDenialSync(k, d, ep, res.status, { ra: res.headers.get('retry-after') })
-  const onE = (e: OAuthUsageError) => h!.enrich(e.message)
-  return h ? createOAuthUsageError(res).then(onE, () => {}) : Promise.resolve()
-}
 export const resetClaudeUsageHolds = () =>
   void (byHome.clear(), (nextRateExp = Infinity), (rand = Math.random), (hostDenialSeq = 0))
 export const clearClaudeBadRequestHold = (k: string, ep: 'base' | 'grant', d: string) => {
@@ -224,36 +212,3 @@ export const clearClaudeBadRequestHold = (k: string, ep: 'base' | 'grant', d: st
 }
 export const decayClaudeRateLimitStrike = (k: string, seq: number, h = byHome.get(k)) =>
   void (h?.rate?.seq === seq && h.rate.n > 0 && ((h.rate.n -= 1), syncHome(k, h)))
-type Win = RateLimitWindow | null | undefined
-const liveW = (x: Win, t: number) => !x?.resetsAt || x.resetsAt > t
-const futW = (x: Win, t: number) => Boolean(x?.resetsAt && x.resetsAt > t)
-const sameW = (n: Win, p: Win, t: number, z = false) => {
-  const ok = n && p && futW(p, t) && futW(n, t) && n.usedPercent >= p.usedPercent
-  const rst = Boolean(n && p && isSameClaudeUsageReset(n.resetsAt, p.resetsAt))
-  return Boolean(ok && (n.usedPercent > 0 || (z && p.usedPercent <= 0)) && rst)
-}
-const LIM = ['five_hour', 'seven_day', 'seven_day_overage_included']
-type Elig = ClaudeRateLimitFetchOptions & { runtime?: 'host' | 'wsl'; authProvenance: string } & {
-  readingAccount?: NonNullable<ClaudeRateLimitFetchOptions['authPreparation']>['readingAccount']
-  now?: number
-}
-export const isClaudeResetGrantEligible = (base: ProviderRateLimits, o: Elig): boolean => {
-  const [t, p] = [o.now ?? Date.now(), o.previousReading]
-  const cur = [base.session, base.weekly, base.fableWeekly] as const
-  const prev = [p?.session, p?.weekly, p?.fableWeekly] as const
-  if (o.includeResetGrants === false || o.runtime === 'wsl') {
-    return false
-  }
-  const high = o.explicit || cur.some((x) => x && x.usedPercent >= 90 && liveW(x, t))
-  const [g, m] = [p?.status === 'ok' ? p.claudeResetGrants : null, p?.usageMetadata]
-  const ok = g && o.readingAccount && isSameUsageSlot(m?.readingAccount, o.readingAccount)
-  return high
-    ? true
-    : !ok || m?.authProvenance !== o.authProvenance
-      ? false
-      : g.exhausted.length
-        ? g.exhausted.some((l) => ((i) => i >= 0 && sameW(cur[i], prev[i], t))(LIM.indexOf(l)))
-        : g.atLimit === true &&
-          cur.some((n, i) => sameW(n, prev[i], t)) &&
-          prev.every((pr, i) => !pr || (cur[i] ? sameW(cur[i], pr, t, true) : futW(pr, t)))
-}
