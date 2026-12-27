@@ -12,7 +12,7 @@ type FrontmatterValue = string | string[]
 
 // Captures the optional indentation indicator, which YAML allows before or after the chomping one.
 const BLOCK_SCALAR_HEADER = /^[|>](?:([1-9])[+-]?|[+-]([1-9])?)?(?:\s+#.*)?$/
-const NESTED_MAPPING_KEY = /^[A-Za-z0-9_-]+:(?:\s|$)/
+const NESTED_MAPPING_KEY = /^(['"]?)([A-Za-z0-9_-]+)\1:(?:\s|$)/
 const DOUBLE_QUOTED_SCALAR = /^"((?:[^"\\]|\\[\s\S])*)"(?:\s+#[\s\S]*)?$/
 const SINGLE_QUOTED_SCALAR = /^'((?:[^']|'')*)'(?:\s+#[\s\S]*)?$/
 // Match a quoted-scalar line up to its closing quote; a trailing `\` escapes the line break.
@@ -69,14 +69,14 @@ function parseYamlFrontmatter(raw: string): Record<string, FrontmatterValue> {
   let index = 0
   while (index < lines.length) {
     const line = lines[index]
-    const match = /^([A-Za-z0-9_-]+):\s*(.*)$/.exec(line)
+    const match = /^(['"]?)([A-Za-z0-9_-]+)\1:\s*(.*)$/.exec(line)
     if (!match) {
       index += 1
       continue
     }
 
-    const key = match[1]
-    let value = match[2].trim()
+    const key = match[2]
+    let value = match[3].trim()
     if (value === '' || value.startsWith('#')) {
       const items: string[] = []
       index += 1
