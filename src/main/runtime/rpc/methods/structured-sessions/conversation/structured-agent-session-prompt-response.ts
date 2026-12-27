@@ -1,7 +1,7 @@
 import { SHARE_BY_ENVELOPE_SESSION } from '../../../../../../shared/bots/sharing/bot-share-rpc-methods'
 import { AGENT_CHAT_PERMISSION_MODE_OPTION_ID } from '../../../../../../shared/agent-launch/permissions/agent-chat-permission-mode'
-import { defineMethod, InvalidArgumentError, type RpcContext } from '../../../core'
-import { isPersonRpcCaller } from '../../../callers/rpc-caller-identity'
+import { defineMethod } from '../../../core'
+import { requirePersonInteractionCaller } from '../../../callers/person-permission-gate'
 import { clientReadsOptionsWithoutModel } from '../structured-agent-session-policy'
 import {
   requireStructuredAgentAudience,
@@ -15,12 +15,6 @@ import {
   SetTargetSelectionParams
 } from '../../../../../../shared/rpc-contract/structured-agent-session/structured-agent-session-params'
 import { RespondToQuestionParams } from '../../../../../../shared/rpc-contract/structured-agent-session/structured-agent-session-question-params'
-
-function requirePersonInteractionCaller(ctx: RpcContext, action: string): void {
-  if (!isPersonRpcCaller(ctx) || ctx.orchestrationCaller !== undefined) {
-    throw new InvalidArgumentError(`Only a person using Orca desktop or mobile can ${action}.`)
-  }
-}
 
 export const STRUCTURED_AGENT_SESSION_PROMPT_RESPONSE_METHODS = [
   defineMethod({

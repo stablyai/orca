@@ -7,6 +7,7 @@ import {
 } from '../../../../../shared/agent-session/lifecycle/operations/agent-session-host-authority'
 import { colorDeviceOf } from '../../../terminal/view/terminal-view-attribute-store'
 import type { RpcContext } from '../../core'
+import { requirePersonForLaunchPermission } from '../../callers/person-permission-gate'
 import { defineLayoutWriteMethod } from '../../layout-write-method'
 import {
   CreateAgentSessionParams,
@@ -62,11 +63,15 @@ export const AGENT_SESSION_METHODS = [
       teammate: { class: 'scoped', hostWindow: 'none', homeTabs: 'ownWorkspace' }
     },
     params: EnsureAgentSessionParams,
-    handler: async (params, context) =>
-      context.runtime.parts.launches.ensureAgentSession(
+    handler: async (params, context) => {
+      if (params.kind === 'explicit') {
+        requirePersonForLaunchPermission(context, [params.launchPreferences], params.agentArgs)
+      }
+      return context.runtime.parts.launches.ensureAgentSession(
         withExecutionHostAgentPresentation(params, context.clientKind),
         await callerContext(context, 'worktree' in params ? params.worktree : undefined)
       )
+    }
   }),
   defineLayoutWriteMethod({
     name: 'terminal.createAgentSession',
@@ -80,6 +85,8 @@ export const AGENT_SESSION_METHODS = [
     params: CreateAgentSessionParams,
     handler: async (params, context) => {
       assertOperationTimestampWithinFutureSkew(params.clientOperationId)
+      const { agentArgs, launchPreferences, sessionOptions } = params
+      requirePersonForLaunchPermission(context, [launchPreferences, sessionOptions], agentArgs)
       return context.runtime.parts.launches.createAgentSession(
         withExecutionHostAgentPresentation(params, context.clientKind),
         await callerContext(context, params.worktree)

@@ -1,0 +1,148 @@
+import { beforeEach, expect, it, vi } from 'vitest'
+import type { AutomationLaunchSetup } from '#shared/automations/launch/automation-launch-types'
+import type { OrcaRuntimeService } from '../../orca-runtime'
+import { RpcDispatcher } from '../dispatcher'
+import { AGENT_LAUNCH_METHODS } from '../methods/agent-launch/agent-launch'
+import { AUTOMATION_METHODS } from '../methods/automations/automations'
+import { AGENT_SESSION_METHODS } from '../methods/terminal/agent-session'
+import { FOLDER_WORKSPACE_METHODS } from '../methods/workspaces/folder-workspace'
+import { WORKTREE_METHODS } from '../methods/workspaces/worktree'
+
+let saved: AutomationLaunchSetup
+const start = vi.fn(() => {
+  throw new Error('started')
+})
+
+/** What the call answers: the first host effect of every method here is `start`. */
+async function call(method: string, params: object, caller: 'local-cli' | 'desktop' = 'local-cli') {
+  const runtime = {
+    getRuntimeId: () => 'test-runtime',
+    requireStore: () => ({ getSettings: () => ({}) }),
+    callerTabLists: { holderOf: async () => undefined },
+    showAutomation: () => ({ id: 'a1', agentId: 'claude', ...saved }),
+    automationOwnerPrecondition: () => null,
+    showTerminalWorkspaceLaunchScope: start,
+    createFolderWorkspace: start,
+    createAutomation: start,
+    updateAutomation: start,
+    parts: {
+      layout: { answerLayoutWrite: (run: () => unknown) => run() },
+      launches: { createAgentSession: start, ensureAgentSession: start },
+      workspaceCreation: { dedupeWorktreeCreate: start }
+    }
+  }
+  const dispatcher = new RpcDispatcher({
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: these methods read only the fields above before they start anything.
+    runtime: runtime as unknown as OrcaRuntimeService,
+    methods: [
+      ...AGENT_LAUNCH_METHODS,
+      ...AGENT_SESSION_METHODS,
+      ...AUTOMATION_METHODS,
+      ...FOLDER_WORKSPACE_METHODS,
+      ...WORKTREE_METHODS
+    ]
+  })
+  const response = await dispatcher.dispatch(
+    { id: 'r1', authToken: 't', method, params },
+    { caller: { kind: caller } }
+  )
+  return response.ok ? 'ok' : response.error.message
+}
+
+const REFUSED = /^Only a person using Orca desktop or mobile can /
+const FULL = { permissionMode: 'full-access' }
+const BYPASS = '--dangerously-skip-permissions'
+const operationId = `${Date.now()}-${'0'.repeat(32)}`
+const launch = { agent: 'claude', target: { kind: 'existing', worktree: 'id:w1' } }
+const worktree = { repo: 'id:r1', name: 'probe', startupAgent: 'claude' }
+const folder = { projectGroupId: 'g1', name: 'probe', startupAgent: 'claude' }
+const session = { clientOperationId: operationId, worktree: 'id:w1', agent: 'claude' }
+const resume = {
+  kind: 'explicit',
+  worktree: 'id:w1',
+  agent: 'claude',
+  providerSession: { key: 'session_id', id: 's1' }
+}
+const automation = {
+  name: 'Probe',
+  prompt: 'Check',
+  agentId: 'claude',
+  workspaceMode: 'existing',
+  rrule: 'FREQ=DAILY',
+  dtstart: 1
+}
+const inNewWorktree = (create: object) => ({
+  agent: 'claude',
+  target: { kind: 'create-worktree', create: { repo: 'id:r1', clientMutationId: 'm1', ...create } }
+})
+const edit = (updates: object) => ({ id: 'a1', updates })
+
+beforeEach(() => {
+  start.mockClear()
+  saved = {}
+})
+
+it('starts an agent with a chosen permission or arguments only for a person', async () => {
+  const chosen: [string, object][] = [
+    ['agent.launch', { ...launch, chatOptions: FULL }],
+    ['agent.launch', { ...launch, sessionOptions: { mode: 'full-access' } }],
+    ['agent.launch', { ...launch, agentArgs: BYPASS }],
+    ['agent.launch', inNewWorktree({ startupSessionOptions: FULL })],
+    ['agent.launch', inNewWorktree({ startupAgentArgs: BYPASS })],
+    ['agent.launchReplay', { ...launch, operationId, chatOptions: FULL }],
+    ['terminal.createAgentSession', { ...session, sessionOptions: FULL }],
+    ['terminal.ensureAgentSession', { ...resume, launchPreferences: { mode: 'full-access' } }],
+    ['worktree.create', { ...worktree, startupLaunchPreferences: { mode: 'full-access' } }],
+    ['folderWorkspace.create', { ...folder, startupSessionOptions: FULL }]
+  ]
+  for (const [method, params] of chosen) {
+    expect(await call(method, params), JSON.stringify(params)).toMatch(REFUSED)
+  }
+  expect(start).not.toHaveBeenCalled()
+  expect(await call('agent.launch', { ...launch, chatOptions: FULL }, 'desktop')).toBe('started')
+  // What programs send today, and Ask, still starts.
+  expect(await call('agent.launch', { ...launch, sessionOptions: { model: 'opus' } })).toBe(
+    'started'
+  )
+  expect(await call('agent.launch', { ...launch, chatOptions: { permissionMode: 'ask' } })).toBe(
+    'started'
+  )
+  expect(await call('terminal.ensureAgentSession', resume)).toBe('started')
+  expect(await call('worktree.create', worktree)).toBe('started')
+  expect(await call('folderWorkspace.create', folder)).toBe('started')
+})
+
+it("changes an automation's permission or arguments only for a person", async () => {
+  for (const launchSetupPatch of [
+    { choices: FULL },
+    { choices: { options: { mode: 'full-access' } } },
+    { copy: { surface: 'chat', launchPreferences: FULL } },
+    { arguments: { kind: 'value', value: BYPASS } },
+    { sources: { arguments: { kind: 'value', value: BYPASS } } }
+  ]) {
+    expect(await call('automation.create', { ...automation, launchSetupPatch })).toMatch(REFUSED)
+    expect(await call('automation.update', edit({ launchSetupPatch }))).toMatch(REFUSED)
+  }
+  // Clearing a saved Ask, or dropping it by changing the agent, would fall back to Settings.
+  saved = { launchPreferences: { permissionMode: 'ask' } }
+  for (const updates of [
+    { launchSetupPatch: { choices: { permissionMode: 'default' } } },
+    { launchSetupPatch: { sources: { retiredChoices: ['permissionMode'] } } },
+    { agentId: 'codex' }
+  ]) {
+    expect(await call('automation.update', edit(updates))).toMatch(REFUSED)
+  }
+  saved = { agentArgs: null }
+  expect(await call('automation.update', edit({ agentId: 'codex' }))).toMatch(REFUSED)
+  expect(start).not.toHaveBeenCalled()
+  expect(
+    await call('automation.update', edit({ launchSetupPatch: { choices: FULL } }), 'desktop')
+  ).toBe('started')
+  // The CLI's create and edits, also of an automation a person gave Full access.
+  const terminal = { launchSetupPatch: { surface: 'terminal' } }
+  expect(await call('automation.create', { ...automation, ...terminal })).toBe('started')
+  saved = { launchPreferences: { permissionMode: 'full-access' } }
+  for (const updates of [{ prompt: 'Again' }, { extraAgentArgs: '--model opus' }, terminal]) {
+    expect(await call('automation.update', edit(updates))).toBe('started')
+  }
+})

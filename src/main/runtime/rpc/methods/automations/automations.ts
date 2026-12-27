@@ -19,6 +19,7 @@ import {
 } from '../../../../../shared/rpc-contract/automations/automation-params'
 import { recordAutomationSavedCard } from '../../../automation-saved-card'
 import { deleteAutomationRecordingCancelledWait } from '../../../../bots/automations/bot-wait-cancel'
+import { requirePersonForAutomationPermission } from '../../callers/person-permission-gate'
 import { LOOK_AROUND_REFUSAL } from '../../../../bots/bot-look-around-policy'
 import { automationForClient } from '../../automation-rules-for-client'
 import {
@@ -123,6 +124,7 @@ export const AUTOMATION_METHODS = [
     params: AutomationCreate,
     handler: async ({ callerSessionId, runsInDefault, waitInCallerChat, ...params }, context) => {
       refuseFromLookAround(callerSessionId, context)
+      requirePersonForAutomationPermission(context, params)
       const caller = chatOfCaller(callerSessionId, context)
       const inChat =
         params.bot &&
@@ -164,6 +166,7 @@ export const AUTOMATION_METHODS = [
       const expectedOwner = mutationOwner(params.id, params.expectedOwner, context)
       const current = context.runtime.showAutomation(params.id, expectedOwner)
       assertBotGroupRoomAutomationCaller(current.bot, caller, context)
+      requirePersonForAutomationPermission(context, params.updates, current)
       const automation = await context.runtime.updateAutomation(params.id, params.updates, {
         expectedOwner,
         destination: params.destination,

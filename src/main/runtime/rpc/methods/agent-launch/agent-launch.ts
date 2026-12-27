@@ -12,6 +12,10 @@ import {
   trackWorktreeCreateRefusal
 } from '../../../../agent-launch/agent-launch-not-started'
 import type { RpcContext } from '../../core'
+import {
+  requirePersonForLaunchPermission,
+  requirePersonForStartupPermission
+} from '../../callers/person-permission-gate'
 import { defineLayoutWriteMethod } from '../../layout-write-method'
 import { pluginAgentLaunchPolicy, type HostLaunchContext } from './agent-launch-host-context'
 import {
@@ -252,6 +256,14 @@ function runReplaySafeAgentLaunch(
   return promise
 }
 
+function requirePersonForPermission(params: AgentLaunchParams, context: RpcContext): void {
+  const { agentArgs, chatOptions, sessionOptions, target } = params
+  requirePersonForLaunchPermission(context, [chatOptions, sessionOptions], agentArgs)
+  if (target.kind !== 'existing') {
+    requirePersonForStartupPermission(context, target.create)
+  }
+}
+
 export const AGENT_LAUNCH_METHODS = [
   defineLayoutWriteMethod({
     name: 'agent.launchReplay',
@@ -268,6 +280,7 @@ export const AGENT_LAUNCH_METHODS = [
         throw new Error('agent_launch_replay_unsupported')
       }
       assertAgentLaunchTargetAuthorized(params.target, context)
+      requirePersonForPermission(params, context)
       try {
         return await runReplaySafeAgentLaunch(params, context)
       } catch (error) {
@@ -285,8 +298,10 @@ export const AGENT_LAUNCH_METHODS = [
       teammate: { class: 'scoped', hostWindow: 'none', homeTabs: 'ownWorkspace' }
     },
     params: AgentLaunch,
-    handler: (params, context) =>
-      launchAgentOnHost(params, context, pluginAgentLaunchPolicy(context))
+    handler: async (params, context) => {
+      requirePersonForPermission(params, context)
+      return launchAgentOnHost(params, context, pluginAgentLaunchPolicy(context))
+    }
   })
 ]
 
