@@ -1,11 +1,15 @@
 import type { IPtyProvider } from '../../../providers/pty/provider-contract'
 import { SSH_PROVIDER_UNREGISTERED_REASON } from '../../../../shared/terminal/pty/lifecycle/pty-liveness-verdict'
-import { isCurrentPtyExit, ptyOwnership, ptyIncarnationById } from '../provider/ownership-state'
+import {
+  isCurrentPtyExit,
+  ptyOwnership,
+  ptyIncarnationById
+} from '../../../providers/pty/ownership-state'
 import {
   getProviderForPty,
   getPtySshConnectionId,
   resolvePtyExecutionHost
-} from '../provider/registry'
+} from '../../../providers/pty/registry'
 import { isPtyAlreadyGoneError, delay, verifyPtyStopped } from '../provider/liveness'
 import type { PtyRuntimeControllerDeps } from './controller-deps'
 import type { OrcaRuntimeService } from '../../../runtime/orca-runtime'

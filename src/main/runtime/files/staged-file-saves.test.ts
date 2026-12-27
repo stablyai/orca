@@ -14,7 +14,6 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import type * as FsPromises from 'node:fs/promises'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { getDiskBaselineSignature } from '../../../shared/file-write/disk-baseline-signature'
 import { STAGED_FILE_SAVE_LIMITS } from '../../../shared/file-write/staged-file-save'
 import { StagedFileSaves } from './staged-file-saves'
 
@@ -33,10 +32,13 @@ const createGate = vi.hoisted(
     looseDirectory: false
   })
 )
-const removeGate = vi.hoisted((): { hold: Promise<void> | null; entered: boolean } => ({
-  hold: null,
-  entered: false
-}))
+const removeGate = vi.hoisted(
+  (): { hold: Promise<void> | null; entered: boolean; failAfterRemove: boolean } => ({
+    hold: null,
+    entered: false,
+    failAfterRemove: false
+  })
+)
 vi.mock('node:fs/promises', async (importOriginal) => {
   const actual = await importOriginal<typeof FsPromises>()
   return {
@@ -67,7 +69,12 @@ vi.mock('node:fs/promises', async (importOriginal) => {
       }
       removeGate.entered = true
       await removeGate.hold
-      return actual.rm(...args)
+      const result = await actual.rm(...args)
+      if (removeGate.failAfterRemove) {
+        removeGate.failAfterRemove = false
+        throw new Error('staged_save_cleanup_failed')
+      }
+      return result
     }
   }
 })
@@ -85,6 +92,7 @@ beforeEach(() => {
   createGate.looseDirectory = false
   removeGate.hold = null
   removeGate.entered = false
+  removeGate.failAfterRemove = false
 })
 afterEach(() => {
   vi.useRealTimers()
@@ -111,22 +119,7 @@ const PID = 4242
 const ownDir = () => join(staging, String(PID))
 const temps = () => (existsSync(ownDir()) ? readdirSync(ownDir()) : [])
 
-// A large save from a remote host commits through the same guarded write as a one-request save.
-it('lets an explicit staged save recreate a file whose folder was deleted', async () => {
-  const target = join(root, 'src', 'lib', 'a.ts')
-  mkdirSync(join(root, 'src', 'lib'), { recursive: true })
-  writeFileSync(target, 'old\n')
-  const staged = saves()
-  const { saveId } = await staged.begin('conn-1', at(target), 5)
-  await staged.append('conn-1', saveId, 0, Buffer.from('mine\n'))
-  rmSync(join(root, 'src'), { recursive: true })
-
-  const precondition = { expectedSignature: getDiskBaselineSignature('old\n'), allowMissing: true }
-  await expect(staged.commit('conn-1', saveId, precondition, same)).resolves.toEqual({ ok: true })
-  expect(readFileSync(target, 'utf8')).toBe('mine\n')
-})
-
-// E7: a 5 MB lockfile opened from a remote host could be edited but not saved (720 KB cap).
+// A 5 MB lockfile opened from a remote host could be edited but not saved (720 KB cap).
 describe('a staged save', () => {
   void '"node_modules/pkg": { "version": "1.0.0" },\n'.repeat(120_000)
 

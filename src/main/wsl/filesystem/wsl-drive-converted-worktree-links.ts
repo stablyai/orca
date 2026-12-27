@@ -1,16 +1,18 @@
 /**
- * WSL Git worktree links in a project already on Git for Windows (D1c, or Use Git for Windows):
- * listed and repaired with D1c's pair rewrite, never `git worktree repair`, which (Git 2.48+) also
- * makes every converted worktree's relative `.git` absolute, so WSL Git loses them. A record whose
- * folder is gone from a present drive is inert and not listed. Drive files only, never a share (E9).
+ * WSL Git worktree links in a project already on Git for Windows (converted from a UNC drive path,
+ * or Use Git for Windows): listed and repaired with the conversion's pair rewrite, never `git
+ * worktree repair`, which (Git 2.48+) also makes every converted worktree's relative `.git`
+ * absolute, so WSL Git loses them. A record whose folder is gone from a present drive is inert and
+ * not listed. Drive files only, never a share.
  */
-import { normalizeProjectRuntimePreference } from '../../../shared/execution-host/project-runtime-preference'
+import { projectRunsWindowsGit } from '../../../shared/execution-host/project-runtime-preference'
 import type { Project } from '../../../shared/project/project-types'
 import type {
   WslDriveProjectWorktreeRepairRequest,
   WslWorktreeRepairResult
 } from '../../../shared/wsl-move/wsl-worktree-repair-types'
 import { checkWorktreeFolder } from '../../git/worktrees/removal/worktree-git-file-link'
+import { WorktreeLinksUnreadableError } from '../../git/worktrees/removal/worktree-prune-guard'
 import {
   repairWslDriveProjectWorktrees,
   type WslDriveProjectRepairDeps
@@ -30,14 +32,6 @@ export type ConvertedWorktreeLinkDeps = Omit<WslDriveProjectRepairDeps, 'getProj
   /** Whether a drive-letter path's drive was last known mapped to a distro share; never reads it. */
   driveMapsIntoWsl?: (path: string) => boolean
   worktreeLinkIo?: WorktreeLinkIo
-}
-
-/** Orca's Git already runs on Windows while terminals stay in WSL. */
-export function projectRunsWindowsGit(
-  project: Pick<Project, 'localWindowsRuntimePreference'>
-): boolean {
-  const preference = normalizeProjectRuntimePreference(project.localWindowsRuntimePreference)
-  return preference.kind === 'wsl' && preference.git === 'windows-host'
 }
 
 /** A drive mapped into a distro is never read: it would start that distro. */
@@ -72,6 +66,20 @@ export async function repairWslDriveProjectWorktreesForRuntime(
   deps: ConvertedWorktreeLinkDeps,
   request: WslDriveProjectWorktreeRepairRequest
 ): Promise<WslWorktreeRepairResult> {
+  try {
+    return await repairWorktreesForRuntime(deps, request)
+  } catch (error) {
+    if (!(error instanceof WorktreeLinksUnreadableError)) {
+      throw error
+    }
+    return { outcome: 'records-unreadable', path: error.adminPath }
+  }
+}
+
+async function repairWorktreesForRuntime(
+  deps: ConvertedWorktreeLinkDeps,
+  request: WslDriveProjectWorktreeRepairRequest
+): Promise<WslWorktreeRepairResult> {
   const project = deps.getProjects().find((entry) => entry.id === request.projectId)
   if (!project || !projectRunsWindowsGit(project)) {
     return repairWslDriveProjectWorktrees(deps, request)
@@ -93,9 +101,18 @@ export async function repairWslDriveProjectWorktreesForRuntime(
     return { outcome: 'repaired', repaired: 0 }
   }
   // Per pair, only sides still reading as WSL Git wrote them; already-converted pairs aren't planned.
-  const pending = await applyWslDriveUncWorktreeLinks(plan.links, deps.worktreeLinkIo)
-  if (pending.length === plan.links.length) {
+  const { written } = await applyWslDriveUncWorktreeLinks(plan.links, deps.worktreeLinkIo)
+  if (written === plan.links.length) {
+    return { outcome: 'repaired', repaired: written }
+  }
+  // Trust the records: a locked pair, or one changed since the plan, may still name a Linux path.
+  const remaining = await convertedWslAuthoredWorktreePaths(deps, repo.path)
+  if (written === 0 && remaining.length > 0) {
     return { outcome: 'failed', detail: 'links-unchanged' }
   }
-  return { outcome: 'repaired', repaired: plan.links.length - pending.length }
+  return {
+    outcome: 'repaired',
+    repaired: written,
+    ...(remaining.length > 0 ? { remaining } : {})
+  }
 }

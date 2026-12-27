@@ -9,7 +9,10 @@ import {
   getElementScrollBounds,
   getRevealTargetBounds
 } from '../navigation/worktree-sidebar-reveal'
-import { clearSidebarFilters, selectSidebarFilterState } from './sidebar-filter-actions'
+import {
+  clearSidebarFilters,
+  selectSidebarFilterState
+} from '@/lib/workspace/sidebar-visibility/sidebar-filter-actions'
 
 // Why: the reveal also scrolls the outer sidebar viewport, so a row the user scrolled past
 // (e.g. down to Bots on a short sidebar) must not pull that viewport back.

@@ -1,6 +1,6 @@
 import { countLinesLikeSplit } from '../../source-control/diff/large-diff-render-limit'
 import { sliceAtCodeUnitLimit } from '../../text/surrogate-safe-text-slice'
-import { isRecord } from '../../agent-status/child-work/agent-status-child-work-value-guards'
+import { isPlainRecord } from '../../validation/plain-record'
 
 export type NativeChatDiffLineKind = 'add' | 'del' | 'context' | 'meta'
 
@@ -110,12 +110,11 @@ function toLines(value: unknown, maxLines: number, maxChars = MAX_DIFF_CHARS): B
     return { lines: [], truncated: false, chars: 0 }
   }
   const clipped = sliceAtCodeUnitLimit(value, maxChars)
-  const lines = clipped === '' ? [] : clipped.split('\n', maxLines + 1)
+  // Why: a trailing newline ends the last line; split's extra empty piece only exceeds the cap on the boundary.
+  const lineText = clipped.endsWith('\n') ? clipped.slice(0, -1) : clipped
+  const lines = clipped === '' ? [] : lineText.split('\n', maxLines + 1)
   const truncated = value.length > maxChars || lines.length > maxLines
   const bounded = lines.slice(0, maxLines)
-  if (!truncated && bounded.at(-1) === '') {
-    bounded.pop()
-  }
   return { lines: bounded, truncated, chars: clipped.length }
 }
 
@@ -192,7 +191,7 @@ export function diffFromToolCall(
   input: unknown,
   maxLines = DEFAULT_MAX_DIFF_LINES
 ): NativeChatDiffLine[] | null {
-  if (!EDIT_TOOL_NAMES.has(name) || !isRecord(input)) {
+  if (!EDIT_TOOL_NAMES.has(name) || !isPlainRecord(input)) {
     return null
   }
   const patchText = patchTextFromToolInput(input, maxLines)
@@ -209,7 +208,7 @@ export function diffFromToolCall(
     if (truncated || changed.length > maxLines) {
       break
     }
-    if (!isRecord(edit)) {
+    if (!isPlainRecord(edit)) {
       continue
     }
     const oldLines = toLines(edit.old_string ?? edit.oldString ?? edit.old, maxLines, remainingOld)

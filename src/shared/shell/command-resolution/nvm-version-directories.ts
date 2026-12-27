@@ -1,4 +1,4 @@
-import { join } from 'node:path'
+import { isAbsolute, join, relative, resolve, sep } from 'node:path'
 import { runCliFsReadsSync, type CliFsReads } from './cli-fs-reads'
 
 function parseVersionSegment(raw: string): number[] {
@@ -34,14 +34,14 @@ function* resolveNvmDefaultVersion(
   installed: string[]
 ): CliFsReads<string | null> {
   const aliasDir = join(nvmVersionsDir, '..', '..', 'alias')
-  let token = yield* readNvmAlias(join(aliasDir, 'default'))
+  let token = yield* readNvmAlias(aliasDir, 'default')
   const seen = new Set<string>()
   for (let hop = 0; token && hop < NVM_ALIAS_CHAIN_LIMIT; hop += 1) {
     if (seen.has(token)) {
       return null
     }
     seen.add(token)
-    const next = yield* readNvmAlias(join(aliasDir, token))
+    const next = yield* readNvmAlias(aliasDir, token)
     if (!next) {
       break
     }
@@ -58,13 +58,17 @@ function* resolveNvmDefaultVersion(
   return matchNvmVersion(token, installed)
 }
 
-function* readNvmAlias(aliasPath: string): CliFsReads<string | null> {
-  // Reject literal traversal cheaply; join normalizes it away. Real containment comes from matchNvmVersion returning only installed readdir entries,
-  // so arbitrary alias tokens can never add foreign paths to PATH.
-  if (aliasPath.includes('..')) {
+function* readNvmAlias(aliasDir: string, aliasName: string): CliFsReads<string | null> {
+  if (isAbsolute(aliasName)) {
     return null
   }
-  const contents = yield { kind: 'file', path: aliasPath }
+  // Check containment against aliasDir before reading; join() would normalize `..` away.
+  const baseDir = resolve(aliasDir)
+  const rel = relative(baseDir, resolve(baseDir, aliasName))
+  if (!rel || rel === '..' || rel.startsWith(`..${sep}`) || isAbsolute(rel)) {
+    return null
+  }
+  const contents = yield { kind: 'file', path: join(aliasDir, rel) }
   const value = typeof contents === 'string' ? contents.trim() : ''
   return value.length > 0 ? value : null
 }

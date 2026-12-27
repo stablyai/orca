@@ -1,4 +1,6 @@
+import { RESET_AFTER_BYTE_GAP } from '../../../../../shared/terminal/protocol/input-modes/terminal-mode-reset-profiles'
 import type { TerminalMultiplexConnection } from './terminal-multiplex-connection'
+import { beginExitDrain } from './terminal-multiplex-exit-drain'
 import { answerUndeliveredYieldedQueries } from './terminal-multiplex-yielded-queries'
 import {
   releaseAckPendingHoldbackIfDrained,
@@ -12,8 +14,50 @@ export function installMultiplexCleanup(state: TerminalMultiplexConnection): voi
     if (!stream) {
       return
     }
-    stream.outputBatcher.flush()
-    stream.outputBatcher.dispose()
+    if (stream.exitDrainTimer) {
+      clearTimeout(stream.exitDrainTimer)
+    } else {
+      const heldOutputHasGap = !stream.canDrainSnapshotOutput || stream.pendingOutputOverflowed
+      if (
+        endVerdict === 'exited' &&
+        stream.buffering &&
+        !stream.outputPaused &&
+        (stream.ackOutput || !heldOutputHasGap)
+      ) {
+        // The pending snapshot won't be published, so none of these bytes are covered.
+        stream.buffering = false
+        if (heldOutputHasGap) {
+          // Overflowed streams end with a repaint of the final screen.
+          stream.ackPendingOutputOverflowed = true
+          stream.outputBatcher.push(`${RESET_AFTER_BYTE_GAP}\r\n`)
+        }
+        for (const chunk of stream.pendingOutput) {
+          stream.outputBatcher.push(chunk.data, chunk.meta)
+        }
+        stream.pendingOutput = []
+        stream.pendingOutputBytes = 0
+      }
+      stream.outputBatcher.flush()
+      // A failed send during flush may have closed the entire connection.
+      if (streams.get(streamId) !== stream) {
+        return
+      }
+      stream.outputBatcher.dispose()
+      stream.unsubscribeData()
+      stream.unsubscribeResize()
+      stream.unsubscribeFit()
+      stream.unsubscribeDriver()
+      if (
+        endVerdict === 'exited' &&
+        stream.ackOutput &&
+        !stream.outputPaused &&
+        !stream.buffering &&
+        (stream.ackPendingOutputOverflowed || stream.ackPendingOutput.length > 0)
+      ) {
+        beginExitDrain(state, stream)
+        return
+      }
+    }
     releaseAckWindow(state, stream)
     stream.ackPendingOutput = []
     stream.ackPendingOutputBytes = 0
@@ -22,12 +66,9 @@ export function installMultiplexCleanup(state: TerminalMultiplexConnection): voi
     stream.ackOutputWaited = false
     stream.ackRecoverySnapshotInFlight = false
     stream.ackRecoveryHistoryOwed = false
-    stream.unsubscribeData()
     answerUndeliveredYieldedQueries(runtime, stream)
-    stream.unsubscribeResize()
-    stream.unsubscribeFit()
-    stream.unsubscribeDriver()
     stream.unregisterBinaryHandler()
+    stream.releaseHeldScreen()
     streams.delete(streamId)
     state.flushAllAckPendingOutput()
     // Delete before abort so the released exit-waiter's catch cannot re-detach.

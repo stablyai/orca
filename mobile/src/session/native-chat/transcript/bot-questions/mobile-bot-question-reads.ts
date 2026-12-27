@@ -2,15 +2,17 @@
 // was answered draws as answered the moment its row comes back. One watch per bot, however many rows.
 import { AppState } from 'react-native'
 import { useCallback, useEffect, useMemo, useState, useSyncExternalStore } from 'react'
-import { mergeBotItemEvents } from '../../../../../../src/shared/bots/bot-item-merge'
-import type { BotItemShowRead } from '../../../../../../src/shared/bots/bot-item-schema'
+import type { BotItemQuestionParseCache } from '../../../../../../src/shared/bots/items/bot-item-question-answers'
 import { LOCAL_EXECUTION_HOST_ID } from '../../../../../../src/shared/execution-host/execution-host'
-import { startHostBotRefresh } from '../../../../bots/host-bot-refresh'
-import { executionHostOfBotsKey } from '../../../../bots/host-bots-read'
+import { reuseEqualJson } from '../../../../../../src/shared/reuse-equal-json'
+import { startHostBotRefresh } from '../../../../bots/core/host-bot-refresh'
+import { executionHostOfBotsKey } from '../../../../bots/core/host-bots-read'
 import { readBotItem } from '../../../../bots/items/bot-item-operations'
 import type { RpcClient } from '../../../../transport/rpc/rpc-client-contract'
+import { missingBotQuestions, readBotQuestionHistory } from './mobile-bot-question-history'
 import {
   mobileBotQuestionState,
+  type MobileBotQuestionCache,
   type MobileBotQuestionRead,
   type MobileBotQuestionState
 } from './mobile-bot-question-state'
@@ -18,13 +20,22 @@ import {
 const MAX_READS = 200
 /** `gone`: the host no longer has the item. */
 type Read = MobileBotQuestionRead | 'gone'
-const reads = new Map<string, Read>()
-const listeners = new Map<string, Set<() => void>>()
+type Published = (MobileBotQuestionRead & { ticket: number }) | 'gone'
+type ReadStamp = number | 'gone' | null
+const reads = new Map<string, Published>()
+const questionsByEvents: MobileBotQuestionCache = new WeakMap()
+const listeners = new Map<
+  string,
+  {
+    rows: Set<() => void>
+    parsed: BotItemQuestionParseCache
+  }
+>()
 const readKey = (hostKey: string, uid: string): string => `${hostKey}\0${uid}`
 
-function publish(key: string, read: Read): void {
+function publish(key: string, read: Read, ticket: number): void {
   reads.delete(key)
-  reads.set(key, read)
+  reads.set(key, read === 'gone' ? read : { ...read, ticket })
   if (reads.size > MAX_READS) {
     const oldest = reads.keys().next().value
     if (oldest !== undefined) {
@@ -33,7 +44,7 @@ function publish(key: string, read: Read): void {
       failed.delete(oldest)
     }
   }
-  listeners.get(key)?.forEach((listener) => listener())
+  listeners.get(key)?.rows.forEach((listener) => listener())
 }
 
 /** Raised per read, so a slow one never undoes a newer one. */
@@ -71,14 +82,12 @@ function sameRead(left: Read | undefined, right: Read): boolean {
     left.item.status === right.item.status &&
     left.item.waitingAsk === right.item.waitingAsk &&
     left.item.lastEventId === right.item.lastEventId &&
-    left.events.length === right.events.length &&
-    left.events.every((event, index) => event.id === right.events[index]?.id) &&
+    (left.events === right.events ||
+      (left.events.length === right.events.length &&
+        left.events.every((event, index) => event.id === right.events[index]?.id))) &&
     JSON.stringify(left.item.question ?? null) === JSON.stringify(right.item.question ?? null)
   )
 }
-
-/** Older pages read for one question before it is taken as gone from the item's history. */
-const MAX_EARLIER_PAGES = 10
 
 /** Reads the item again, with its history back to `questionIds`, which an answer can push off the
  *  newest page. What was read before is kept, so a notice reads only what is new. */
@@ -98,7 +107,7 @@ export async function rereadMobileBotQuestion(
     }
     const read =
       page.kind === 'read'
-        ? await backToQuestions(client, uid, questionIds, joined(reads.get(key), page.value))
+        ? await readBotQuestionHistory(client, uid, questionIds, reads.get(key), page.value)
         : ('gone' as const)
     if (ticket > (landed.get(key) ?? 0)) {
       landed.set(key, ticket)
@@ -107,7 +116,7 @@ export async function rereadMobileBotQuestion(
       }
       const prev = reads.get(key)
       if (!sameRead(prev, read)) {
-        publish(key, read)
+        publish(key, read, ticket)
       } else if (prev !== undefined) {
         reads.delete(key)
         reads.set(key, prev)
@@ -118,56 +127,6 @@ export async function rereadMobileBotQuestion(
     noteFailed(key, ticket)
     throw error
   }
-}
-
-/** The new page after what was read before, when the two meet. */
-function joined(before: Read | undefined, page: BotItemShowRead): MobileBotQuestionRead {
-  const known = before === undefined || before === 'gone' ? [] : before.events
-  const first = page.events[0]?.id
-  return first !== undefined && known.some((event) => event.id === first)
-    ? {
-        item: page.item,
-        events: mergeBotItemEvents(known, page.events),
-        earlier: before === undefined || before === 'gone' ? null : before.earlier
-      }
-    : { item: page.item, events: page.events, earlier: page.earlierCursor ?? null }
-}
-
-/** Whether one of the questions can be on a page not read yet. */
-function lacksQuestion(
-  read: MobileBotQuestionRead,
-  questionIds: readonly (string | undefined)[]
-): boolean {
-  return (
-    read.earlier !== null &&
-    questionIds.some((id) => id !== undefined && !read.events.some((event) => event.id === id))
-  )
-}
-
-async function backToQuestions(
-  client: RpcClient,
-  uid: string,
-  questionIds: readonly (string | undefined)[],
-  read: MobileBotQuestionRead
-): Promise<MobileBotQuestionRead> {
-  const back = { ...read }
-  for (let pages = 0; lacksQuestion(back, questionIds); pages += 1) {
-    if (pages === MAX_EARLIER_PAGES) {
-      // A question the item still waits on stays open whatever is read: the host names it.
-      return { ...back, earlier: null }
-    }
-    const before = back.earlier
-    if (before === null) {
-      break
-    }
-    const page = await readBotItem(client, uid, { newest: true, before })
-    if (page.kind !== 'read') {
-      break
-    }
-    back.events = mergeBotItemEvents(page.value.events, back.events)
-    back.earlier = page.value.earlierCursor ?? null
-  }
-  return back
 }
 
 type Watch = {
@@ -220,7 +179,7 @@ function watchQuestion(
       return (
         (failed.get(itemKey) ?? 0) > (landed.get(itemKey) ?? 0) ||
         cached === undefined ||
-        (cached !== 'gone' && lacksQuestion(cached, ids))
+        (cached !== 'gone' && missingBotQuestions(cached, ids) !== null)
       )
     }
     watch = {
@@ -278,6 +237,36 @@ export type MobileBotQuestionLive = MobileBotQuestionState & {
   first: boolean
 }
 
+// The ticket identifies a published read without retaining its event history in each row.
+function readStamp(read: Published | undefined): ReadStamp {
+  return read === 'gone' ? read : (read?.ticket ?? null)
+}
+
+function makeQuestionSnapshot(key: string, questionId: string | undefined, initial: ReadStamp) {
+  let current: { stamp: ReadStamp; live: MobileBotQuestionLive } | undefined
+  return (): MobileBotQuestionLive => {
+    const read = reads.get(key)
+    const stamp = readStamp(read)
+    if (current?.stamp === stamp) {
+      return current.live
+    }
+    const state = mobileBotQuestionState(
+      questionId,
+      read ?? null,
+      questionsByEvents,
+      listeners.get(key)?.parsed
+    )
+    const first = stamp === null || initial === null || stamp === initial
+    const live = reuseEqualJson<MobileBotQuestionLive>(current?.live, {
+      ...state,
+      read: stamp !== null,
+      first
+    })
+    current = { stamp, live }
+    return live
+  }
+}
+
 export function useMobileBotQuestion({
   client,
   hostKey,
@@ -295,33 +284,38 @@ export function useMobileBotQuestion({
   const key = readKey(hostKey, uid)
   const subscribe = useCallback(
     (listener: () => void) => {
-      const own = listeners.get(key) ?? new Set()
+      const own = listeners.get(key) ?? { rows: new Set<() => void>(), parsed: new WeakMap() }
       listeners.set(key, own)
-      own.add(listener)
+      own.rows.add(listener)
       return () => {
-        own.delete(listener)
-        if (own.size === 0 && listeners.get(key) === own) {
+        own.rows.delete(listener)
+        if (own.rows.size === 0 && listeners.get(key) === own) {
           listeners.delete(key)
+          const current = reads.get(key)
+          if (current && current !== 'gone') {
+            questionsByEvents.delete(current.events)
+          }
         }
       }
     },
     [key]
   )
-  const snapshot = useCallback(() => reads.get(key) ?? null, [key])
-  const read = useSyncExternalStore(subscribe, snapshot, snapshot)
-  const state = useMemo(() => mobileBotQuestionState(questionId, read), [questionId, read])
-  const waits = state.kind === 'open'
+  // Animate only changes after the first read.
+  const [firstRead, setFirstRead] = useState<ReadStamp>(() => readStamp(reads.get(key)))
+  const snapshot = useMemo(
+    () => makeQuestionSnapshot(key, questionId, firstRead),
+    [key, questionId, firstRead]
+  )
+  const live = useSyncExternalStore(subscribe, snapshot, snapshot)
+  const waits = live.kind === 'open'
   useEffect(() => {
     if (!client || !botId || !waits) {
       return
     }
     return watchQuestion(client, hostKey, botId, uid, questionId)
   }, [client, hostKey, botId, uid, questionId, waits])
-  // Motion is for what changes in front of you, not for what the first read says.
-  const [firstRead, setFirstRead] = useState(read)
-  if (firstRead === null && read !== null) {
-    setFirstRead(read)
+  if (firstRead === null && live.read) {
+    setFirstRead(readStamp(reads.get(key)))
   }
-  const first = read === null || read === firstRead
-  return useMemo(() => ({ ...state, read: read !== null, first }), [state, read, first])
+  return live
 }

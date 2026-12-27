@@ -15,7 +15,7 @@
   <sub><a href="../../README.md">English</a> · <a href="README.zh-CN.md">中文</a> · <a href="README.ja.md">日本語</a> · <a href="README.es.md">Español</a> · <a href="README.fr.md">Français</a> · <a href="README.pt.md">Português</a> · <a href="README.tr.md">Türkçe</a> · <a href="README.ru.md">Русский</a></sub>
 </p>
 
-<h2 align="center">에이전트 IDE 안에서 일하는 봇.</h2>
+<h2 align="center">ADE 안에서 일하는 봇</h2>
 
 <p align="center">
   오픈 소스. Claude Code나 Codex, 로컬 또는 원격 머신, 쓰던 도구까지 모두 직접 가져오세요. Slack이나 휴대폰에서 요청하고, 확인이 필요할 땐 탭 하나만 열면 됩니다.

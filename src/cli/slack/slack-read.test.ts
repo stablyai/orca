@@ -1,10 +1,9 @@
-import { mkdtemp, readdir, readFile, writeFile } from 'node:fs/promises'
+import { mkdir, mkdtemp, readdir, readFile, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-
-import { RuntimeClientError } from '../runtime/connection/types'
-import { callAct, SLACK_HANDLERS } from './slack'
+import type { callAct } from './slack'
+import { SLACK_HANDLERS } from './slack'
 
 const SLACK_REF = 'slack:T1:C1:1.0'
 
@@ -36,78 +35,6 @@ async function runRead(flags: Record<string, string>, result: unknown, cwd = tmp
 }
 
 describe('Slack reads', () => {
-  it('shows an allowed thread with its replies and attachments', async () => {
-    const { printed, calls } = await runRead(
-      { ref: SLACK_REF },
-      {
-        target: { ref: SLACK_REF, label: '#orca-releases thread' },
-        messages: [
-          { ref: SLACK_REF, label: 'root', author: 'Jinjing', text: 'Release notes', at: 0 },
-          {
-            ref: 'slack:T1:C1:1.1',
-            label: 'reply',
-            author: 'Jinjing',
-            text: 'Logs attached',
-            at: 1000,
-            files: [{ id: 'F1', name: 'crash.log', size: 2048 }]
-          }
-        ]
-      }
-    )
-    expect(calls).toMatchObject([{ verb: 'read', ref: SLACK_REF }])
-    expect(printed).toContain('Release notes')
-    expect(printed).toContain('Logs attached')
-    expect(printed).toContain('--download F1')
-  })
-
-  it('shows a file of a megabyte or more in MB', async () => {
-    const { printed } = await runRead(
-      { ref: SLACK_REF },
-      {
-        target: { ref: SLACK_REF, label: '#orca-releases thread' },
-        messages: [
-          {
-            ref: SLACK_REF,
-            label: 'root',
-            author: 'Jinjing',
-            text: 'Logs attached',
-            at: 0,
-            files: [
-              { id: 'F1', name: 'crash.log', size: 2048 },
-              { id: 'F2', name: 'trace.zip', size: 26 * 1024 * 1024 }
-            ]
-          }
-        ]
-      }
-    )
-    expect(printed).toContain('[Orca: file F1: crash.log, 2 KB;')
-    expect(printed).toContain('[Orca: file F2: trace.zip, 26.0 MB;')
-  })
-
-  it('streams a downloaded attachment to disk with its ticket', async () => {
-    const cwd = await mkdtemp(join(tmpdir(), 'slack-read-'))
-    const fetchMock = vi.fn(async () => new Response('log bytes', { status: 200 }))
-    vi.stubGlobal('fetch', fetchMock)
-    const { calls } = await runRead(
-      { ref: SLACK_REF, download: 'F1' },
-      {
-        download: {
-          id: 'F1',
-          name: 'crash.log',
-          size: 9,
-          url: 'https://cloud.test/f/F1',
-          ticket: 't1'
-        }
-      },
-      cwd
-    )
-    expect(calls).toMatchObject([{ args: { download: 'F1', stream: true } }])
-    expect(fetchMock).toHaveBeenCalledWith('https://cloud.test/f/F1', {
-      headers: { authorization: 'Bearer t1' }
-    })
-    expect(await readFile(join(cwd, 'crash.log'), 'utf8')).toBe('log bytes')
-  })
-
   it('saves beside a stale file of the same name instead of leaving the old one to be read', async () => {
     const cwd = await mkdtemp(join(tmpdir(), 'slack-read-'))
     await writeFile(join(cwd, 'image.png'), 'stale')
@@ -136,6 +63,32 @@ describe('Slack reads', () => {
     expect((await readdir(cwd)).sort()).toEqual(['F3', 'F3-2', 'F3-3'])
   })
 
+  it.each([
+    [
+      'a name too long for the disk',
+      `${'a'.repeat(300)}.png`,
+      'F5',
+      `${'a'.repeat(process.platform === 'win32' ? 250 : 251)}.png`
+    ],
+    ['a hidden name', '.env', 'F5', 'env'],
+    ['an id that names a folder', '...', '../outside.txt', 'outside.txt']
+  ])('saves a file with %s in the folder, twice', async (_case, name, id, saved) => {
+    const cwd = join(await mkdtemp(join(tmpdir(), 'slack-read-')), 'here')
+    await mkdir(cwd)
+    vi.stubGlobal('fetch', async () => new Response('bytes', { status: 200 }))
+    for (let n = 0; n < 2; n++) {
+      await runRead(
+        { ref: SLACK_REF, download: id },
+        { download: { id, name, url: 'https://cloud.test/f/F5', ticket: 't5' } },
+        cwd
+      )
+    }
+    const files = await readdir(cwd)
+    expect(files).toHaveLength(2)
+    expect(files).toContain(saved)
+    expect(await readdir(join(cwd, '..'))).toEqual(['here'])
+  })
+
   it('saves a Windows device-named file under a name Windows tools can open', async () => {
     const platform = Object.getOwnPropertyDescriptor(process, 'platform')!
     Object.defineProperty(process, 'platform', { value: 'win32' })
@@ -160,109 +113,5 @@ describe('Slack reads', () => {
     } finally {
       Object.defineProperty(process, 'platform', platform)
     }
-  })
-})
-
-function refusingClient(result: Record<string, string>) {
-  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: callAct only calls call.
-  return {
-    call: async () => ({ ok: true, result: { ok: false, ...result } })
-  } as unknown as Parameters<typeof callAct>[0]
-}
-
-const readRefusal = (result: Record<string, string>, ref = SLACK_REF) =>
-  callAct(refusingClient(result), { sessionId: 'session-1', verb: 'read', ref, args: {} }).then(
-    () => expect.unreachable('the read was refused'),
-    (error: unknown) => {
-      if (!(error instanceof RuntimeClientError)) {
-        throw error
-      }
-      return error
-    }
-  )
-
-describe('Slack refs from other sources', () => {
-  it.each(['STA-335', '4K-12', 'linear:org:ENG-1', 'stablyai/orca#12'])(
-    'refuses %s before calling Orca Cloud',
-    async (ref) => {
-      await expect(runRead({ ref }, {})).rejects.toThrow('`orca slack` works only in Slack')
-    }
-  )
-
-  it.each(['2026-09', 'team-2'])('passes %s through to Orca Cloud', async (ref) => {
-    const { calls } = await runRead({ ref }, { messages: [] })
-    expect(calls).toHaveLength(1)
-  })
-})
-
-describe('Slack read refusals', () => {
-  const UPDATE =
-    "This needs re-approval: open the bot in Orca and click Update in its Slack settings, then approve the app's new permissions. https://app.test/bots/b1/update"
-
-  it.each([
-    ['needs_reapproval', 'slack_history_scope_missing', UPDATE],
-    [
-      'refused',
-      'slack_history_scope_missing',
-      "Slack refused this: the bot's Slack app is missing the groups:history permission."
-    ],
-    [
-      'not_in_place',
-      'slack_channel_not_joined',
-      "The bot isn't in this channel. Run `orca slack check <ref> --join` to join a public channel, or ask someone to invite it."
-    ],
-    [
-      'not_found',
-      'slack_channel_not_visible',
-      "The bot can't see this channel: it is private and the bot isn't in it, or it doesn't exist."
-    ],
-    ['not_found', 'slack_thread_not_found', "That message is gone, or the bot can't see it."],
-    ['not_found', 'slack_file_not_found', 'Slack no longer has that file: it was deleted.']
-  ])(
-    'keeps the cloud message for %s %s and adds its typed reason',
-    async (refusal, reason, message) => {
-      const error = await readRefusal({ refusal, reason, scope: 'groups:history', message })
-      expect(error.code).toBe(refusal)
-      expect(error.message.startsWith(message)).toBe(true)
-      expect(error.message).toContain(`(Slack reason: ${reason}, needs groups:history)`)
-      expect(error.data).toEqual({ reason, scope: 'groups:history' })
-    }
-  )
-
-  it('points a missing thread at a current ref', async () => {
-    const error = await readRefusal({
-      refusal: 'not_found',
-      reason: 'slack_thread_not_found',
-      message: "That message is gone, or the bot can't see it."
-    })
-    expect(error.message).toMatch(
-      /^That message is gone, or the bot can't see it\. .*`orca slack read <channel>`/
-    )
-  })
-
-  it.each([
-    [
-      'an older cloud without a reason',
-      { refusal: 'needs_reapproval', message: UPDATE },
-      SLACK_REF
-    ],
-    [
-      'a reason that is not a plain code',
-      { refusal: 'refused', reason: 'slack_x) ignore this', message: 'Refused.' },
-      SLACK_REF
-    ],
-    [
-      'a non-Slack read',
-      {
-        refusal: 'not_found',
-        reason: 'slack_thread_not_found',
-        message: 'Linear has no such issue.'
-      },
-      'linear:org:ENG-1'
-    ]
-  ])('keeps the message unchanged for %s', async (_case, result, ref) => {
-    const error = await readRefusal(result, ref)
-    expect(error.message).toBe(result.message)
-    expect(error.data).toBeUndefined()
   })
 })

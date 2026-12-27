@@ -55,20 +55,24 @@ export async function restoreReplacementModel(
     !pinnedModel && pinnedEffort && !listed.some((model) => model.id === raw)
       ? (backend.recordedModel?.(launch.resume?.cursor, pinnedEffort) ?? raw)
       : raw
-  const split = launch.spec.dialect.listedSelection?.(
-    { model: intended, ...(pinnedEffort ? { effort: pinnedEffort } : {}) },
-    listed
-  )
+  const listedSelection = (model: string, effort?: string) =>
+    launch.spec.dialect.listedSelection?.({ model, ...(effort ? { effort } : {}) }, listed) ??
+    options.groupedSelection(model, effort)
+  const split = listedSelection(intended, pinnedEffort)
   const targetModel = split?.model ?? intended
   const targetEffort = split?.effort ?? pinnedEffort
   const entry = listed.find((model) => model.id === targetModel)
   const label =
     entry && targetEffort ? `${entry.label} (${targetEffort})` : (entry?.label ?? intended)
+  const lacksModel = !entry && listed.length > 0
   const unavailable = (cause?: unknown) =>
     new AgentSessionStartFailure(
       cause ?? new Error(`${launch.spec.agent} could not use ${label}`),
       'never',
-      agentSessionFailureFact('modelUnavailable', { detail: providerDiagnostic(label, 'log') })
+      agentSessionFailureFact('modelUnavailable', {
+        detail: providerDiagnostic(label, 'log'),
+        ...(lacksModel ? { modelConfirmedGone: true as const } : {})
+      })
     )
   if (!entry) {
     throw unavailable()
@@ -103,10 +107,7 @@ export async function restoreReplacementModel(
   }
   // A saved model with no level of its own resumes at the level it last ran, or the one a switch
   // from that model carries, as a plain resume does. The switched model's live row decides.
-  const ran =
-    recorded && !targetEffort
-      ? launch.spec.dialect.listedSelection?.({ model: recorded }, listed)
-      : null
+  const ran = recorded && !targetEffort ? listedSelection(recorded) : null
   const switched = options.read().models.find((model) => model.id === targetModel)
   const level =
     ran?.model === targetModel
@@ -179,7 +180,7 @@ export async function applyAcpConfiguredModel(
     launch.allowUserOverrides === false ||
     launch.toolFree ||
     options.picked.has('model') ||
-    (pickedModel && pickedEffort)
+    (pickedModel && (pickedEffort || !spec.configuredModelNamesEffort))
   ) {
     return undefined
   }

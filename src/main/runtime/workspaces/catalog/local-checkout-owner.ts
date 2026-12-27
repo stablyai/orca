@@ -1,4 +1,4 @@
-import { realpath, stat } from 'node:fs/promises'
+import { lstat, readlink, realpath, stat } from 'node:fs/promises'
 import path from 'node:path'
 import { forEachWithConcurrency } from '../../../../shared/concurrency/map-with-concurrency'
 import { withTimeout } from '../../../../shared/concurrency/promise-timeout-fallback'
@@ -8,15 +8,24 @@ import {
 } from '../../../../shared/execution-host/execution-host'
 import { parseWslUncPath } from '../../../../shared/file-access/wsl-paths'
 import {
-  isMissingGitAdminEntry,
   readGitAdminFile,
   resolveGitCommonDirectory
 } from '../../../../shared/git/metadata/git-common-directory'
-import { resolveGitMetadataPath } from '../../../../shared/git/metadata/git-metadata-path'
+import {
+  resolveGitMetadataPath,
+  resolveGitPathValue,
+  type GitMetadataPathOptions
+} from '../../../../shared/git/metadata/git-metadata-path'
 import { parseGitdirMarkerPayload } from '../../../../shared/git/metadata/gitdir-marker-payload'
 import { listLinkedWorktreePaths } from '../../../../shared/git/worktrees/git-worktree-admin'
 import { isFolderRepo } from '../../../../shared/repository/repo-kind'
 import type { Repo } from '../../../../shared/repository/repo-types'
+import {
+  openLocalRegularFile,
+  readLocalFileBounded
+} from '../../../filesystem/local-file-io/local-regular-file-read'
+import { gitExecFileAsync } from '../../../git/command-runner/git-exec-file'
+import { getWorktreeSharedLinkPathsAsync } from '../../../git/worktrees/content-paths/worktree-shared-directories'
 import { areWorktreePathsEqual } from '../../../git/worktrees/catalog/worktree-path-comparison'
 import { BACKGROUND_WORKTREE_FS_CONCURRENCY } from '../../../lib/worktree-background-fs-semaphore'
 import {
@@ -25,6 +34,8 @@ import {
 } from '../../../wsl/filesystem/wsl-unc-access-gate'
 import { runtimePathsEqual } from './runtime-worktree-path-identity'
 import { parseExactWorktreeIdSelector } from './runtime-worktree-selection'
+import { isDefinitiveAbsence } from '../../../../shared/errors/definitive-filesystem-absence'
+import { hasErrorCode } from '../../../../shared/errors/errno-code'
 
 // A miss answers an interactive lookup, so a hung drive may delay it only briefly.
 const CHECKOUT_OWNER_READ_BUDGET_MS = 500
@@ -131,6 +142,139 @@ function oneReadPerDirectory<T, Args extends unknown[]>(
   }
 }
 
+async function readCheckoutPointer(file: string): Promise<string | null> {
+  return guardWslUncPathAccess(file, async () => {
+    const check = wslStopTripwireForPath(file)
+    if (!(await lstat(file)).isFile()) {
+      return null
+    }
+    check()
+    const { handle, stats } = await openLocalRegularFile(file)
+    try {
+      return (await readLocalFileBounded(handle, 128 * 1024, stats.size)).toString('utf8')
+    } finally {
+      await handle.close()
+    }
+  })
+}
+
+// A linked checkout can name a project only if the project's own Git registration points back.
+async function linkedCheckoutProject(
+  checkout: string,
+  options: GitMetadataPathOptions,
+  purpose: 'read' | 'stage'
+) {
+  const check = wslStopTripwireForPath(checkout)
+  const marker = await readCheckoutPointer(path.join(checkout, '.git'))
+  const value = marker && parseGitdirMarkerPayload(marker)
+  if (!value) {
+    return null
+  }
+  // Git writes relative pointers from the physical checkout, not the alias used to open it.
+  check()
+  const root = path.isAbsolute(value)
+    ? checkout
+    : await guardWslUncPathAccess(checkout, () => realpath(checkout))
+  if (uncShareOf(root) !== uncShareOf(checkout)) {
+    return null
+  }
+  const dotGit = path.join(root, '.git')
+  const admin = resolveGitMetadataPath(root, value, options)
+  if (!admin || (uncShareOf(admin) !== null && uncShareOf(admin) !== uncShareOf(checkout))) {
+    return null
+  }
+  const worktrees = path.dirname(admin)
+  const common = path.dirname(worktrees)
+  if (path.basename(worktrees) !== 'worktrees') {
+    return null
+  }
+  const pointsTo = async (name: string, expected: string) => {
+    check()
+    const pointer = await readCheckoutPointer(path.join(admin, name))
+    check()
+    const resolved = pointer && resolveGitMetadataPath(admin, pointer, options)
+    if (!resolved || areWorktreePathsEqual(resolved, expected)) {
+      return Boolean(resolved)
+    }
+    // Git records the physical checkout. Never follow a mismatched pointer to verify it.
+    return (
+      name === 'gitdir' &&
+      guardWslUncPathAccess(expected, async () =>
+        areWorktreePathsEqual(resolved, await realpath(expected))
+      )
+    )
+  }
+  if (!(await pointsTo('commondir', common)) || !(await pointsTo('gitdir', dotGit))) {
+    return null
+  }
+  if (path.basename(common) === '.git') {
+    return path.dirname(common)
+  }
+  // --separate-git-dir has no backlink. Links can suggest a project, but only its .git can confirm it.
+  check()
+  const hints = await getWorktreeSharedLinkPathsAsync({ path: root }, purpose)
+  let project: string | null = null
+  await forEachWithConcurrency(hints, BACKGROUND_WORKTREE_FS_CONCURRENCY, async (rel) => {
+    if (project) {
+      return
+    }
+    check()
+    const link = path.join(root, rel)
+    try {
+      const dest = resolveGitPathValue(path.dirname(link), await readlink(link), options)
+      if (!dest || uncShareOf(dest) !== uncShareOf(root)) {
+        return
+      }
+      let candidate = dest
+      for (const _ of rel.split('/')) {
+        candidate = path.dirname(candidate)
+      }
+      if (!areWorktreePathsEqual(path.join(candidate, rel), dest)) {
+        return
+      }
+      check()
+      const file = await readCheckoutPointer(path.join(candidate, '.git'))
+      const marker = file && parseGitdirMarkerPayload(file)
+      const directory = marker && resolveGitMetadataPath(candidate, marker, options)
+      if (directory && areWorktreePathsEqual(directory, common)) {
+        project = candidate
+      }
+    } catch (error) {
+      if (!isDefinitiveAbsence(error) && !hasErrorCode(error, 'EINVAL')) {
+        throw error
+      }
+    }
+  })
+  if (!project && purpose === 'stage') {
+    check()
+    const args = ['--git-dir=.', 'config', '--no-includes', '--bool', '--get', 'core.bare']
+    const { stdout } = await gitExecFileAsync(args, { cwd: common, wslDistro: options.wslDistro })
+    if (stdout.trim() !== 'true') {
+      throw new Error('Cannot verify shared directories. Stage paths individually.')
+    }
+  }
+  return project
+}
+
+const readProjectForStatus = oneReadPerDirectory(linkedCheckoutProject)
+
+export function readLinkedCheckoutProject(
+  checkout: string,
+  options: GitMetadataPathOptions,
+  purpose: 'read' | 'stage'
+) {
+  if (purpose === 'read') {
+    return readProjectForStatus(checkout, options, purpose)
+  }
+  // A cold start can exceed the Status budget. Never stage a shared link because a read timed out.
+  return linkedCheckoutProject(checkout, options, purpose).catch((error: unknown) => {
+    if (isDefinitiveAbsence(error)) {
+      return null
+    }
+    throw error
+  })
+}
+
 const readLinkedWorktreePaths = oneReadPerDirectory((repoPath) =>
   guardWslUncPathAccess(repoPath, () =>
     listLinkedWorktreePaths(repoPath, { beforeTouch: wslStopTripwireForPath(repoPath) })
@@ -156,7 +300,7 @@ const readCommonDirectory = oneReadPerDirectory(
         join: path.join,
         resolvePath: (base, pointer) => resolveGitMetadataPath(base, pointer),
         parseMarker: parseGitdirMarkerPayload,
-        isMissing: isMissingGitAdminEntry
+        isMissing: isDefinitiveAbsence
       }
     )
     return commonDirectory && touch(commonDirectory, () => realpath(commonDirectory))

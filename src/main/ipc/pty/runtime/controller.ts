@@ -4,7 +4,7 @@ import {
   getLocalPtyProvider,
   getProviderForPty,
   hasPtyProviderForInspection
-} from '../provider/registry'
+} from '../../../providers/pty/registry'
 import {
   getLocalAutomaticWorkStatus,
   localTerminalLimit,
@@ -14,7 +14,7 @@ import { makePaneKey } from '../../../../shared/workspace-layout/stable-pane-id'
 import {
   armRuntimeCodexAccountRestart,
   prepareWindowsCodexAccountRestart
-} from '../host-env/codex-restart-runtime'
+} from '../../../pty/host-env/codex-restart-runtime'
 import { claimRuntimePaneCreate, makePaneSpawnReservationKey } from '../pane/spawn-reservation'
 import type { PtyRuntimeControllerDeps } from './controller-deps'
 import { requestRepaintFromRuntimeController } from './pty-repaint-request'

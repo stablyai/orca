@@ -19,13 +19,13 @@ import {
   type AiVaultSubagentRunStatus
 } from '../../../../../../shared/ai-vault/contracts/ai-vault-types'
 import { LOCAL_EXECUTION_HOST_ID } from '../../../../../../shared/execution-host/execution-host'
-import { canOpenAiVaultSessionLogInOrca } from '../session-actions/ai-vault-session-path-actions'
-import { openAiVaultSessionLogInOrca } from '../session-actions/ai-vault-session-log-open'
+import { canOpenAiVaultSessionLogInOrca } from '@/lib/agent-session/history/ai-vault-session-path-actions'
+import { openAiVaultSessionLogInOrca } from '@/lib/agent-session/history/ai-vault-session-log-open'
 import { useTranslate } from '@/i18n/use-translate'
 import {
   aiVaultSessionResumeLabel,
   type AiVaultSessionResumeState
-} from '../session-actions/ai-vault-session-resume'
+} from '@/lib/agent-session/resume/history/ai-vault-session-resume'
 
 export type AiVaultSubagentResumeActions = {
   getState: (session: AiVaultSession) => AiVaultSessionResumeState
@@ -214,7 +214,8 @@ function SubagentSessionLine({
           </span>
         ) : null}
         <span
-          className="min-w-0 flex-1 truncate text-[12px] leading-[1.35] text-foreground/90"
+          dir="auto"
+          className="min-w-0 flex-1 truncate text-start text-[12px] leading-[1.35] text-foreground/90"
           title={session.title}
         >
           {session.title}

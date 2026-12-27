@@ -3,13 +3,17 @@ import { sliceAtCodeUnitLimit } from '../../shared/text/surrogate-safe-text-slic
 import { EmulatorError } from './emulator-errors'
 import { normalizeServeSimAxTree, type NormalizedAxNode } from './serve-sim-ax-normalization'
 
-const AX_REQUEST_TIMEOUT_MS = 5_000
+// A cold exhaustive AX walk on the Duo can take 10–14 seconds even when the UI is responsive.
+const AX_REQUEST_TIMEOUT_MS = 20_000
 const MAX_ERROR_BODY_LENGTH = 512
 
-export async function requestServeSimAccessibilityTree(axUrl: string): Promise<NormalizedAxNode[]> {
+export async function requestServeSimAccessibilityTree(
+  axUrl: string,
+  timeoutMs = AX_REQUEST_TIMEOUT_MS
+): Promise<NormalizedAxNode[]> {
   try {
     const response = await getMainHttpClient().fetch(axUrl, {
-      signal: AbortSignal.timeout(AX_REQUEST_TIMEOUT_MS)
+      signal: AbortSignal.timeout(timeoutMs)
     })
     const body = await response.text()
     if (!response.ok) {

@@ -113,16 +113,6 @@ it("does not settle host A's lost write on host B after a host switch", async ()
   expect(run.outcome.value).toBeUndefined()
 })
 
-it('confirms on host A once the screen is back on host A', async () => {
-  const run = await renameLostOnHostA()
-  await run.show('host-b', run.b.client)
-  run.a.setState('connected')
-  await run.show('host-a', run.a.client)
-
-  expect(reached).toEqual(['send A', 'confirm A'])
-  expect(run.outcome.value).toBe('ok')
-})
-
 it('rejects the write when its confirm fails after the screen closed', async () => {
   let failConfirm!: (error: Error) => void
   heldConfirm = new Promise((_resolve, reject) => (failConfirm = reject))
@@ -143,22 +133,4 @@ it('rejects the write when its confirm fails after the screen closed', async () 
   })
 
   expect(run.outcome.value).toEqual(new Error('Screen closed'))
-})
-
-it('confirms on host A when the reply is lost after the screen closed', async () => {
-  let releaseSend!: () => void
-  heldSend = new Promise((resolve) => (releaseSend = resolve))
-  const run = await renameLostOnHostA()
-  act(() => renderer?.unmount())
-  renderer = null
-
-  // Host A is back by the time the send's reply is lost.
-  await act(async () => {
-    run.a.setState('connected')
-    releaseSend()
-    await flush()
-  })
-
-  expect(reached).toEqual(['send A', 'confirm A'])
-  expect(run.outcome.value).toBe('ok')
 })

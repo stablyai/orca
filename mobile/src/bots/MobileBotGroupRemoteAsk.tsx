@@ -2,15 +2,15 @@
 // the question stands, in the desktop's words. No live work, tools or approvals show; they stay on that computer.
 import { useMemo } from 'react'
 import { Text, View } from 'react-native'
-import type { BotGroupRemoteAsk } from '../../../src/shared/bots/bot-group'
-import { botGroupRemoteAskLines } from '../../../src/shared/bots/bot-group-remote-ask-lines'
+import type { BotGroupRemoteAsk } from '../../../src/shared/bots/groups/bot-group'
+import { botGroupRemoteAskLines } from '../../../src/shared/bots/groups/bot-group-remote-ask-lines'
 import { useMobileTranslation } from '../i18n/use-mobile-translation'
 import { MobileNativeChatBotIdentityContext } from '../session/native-chat/mobile-native-chat-bot-identity'
 import { MobileNativeChatRowOverlaysHost } from '../session/native-chat/transcript/message-actions/MobileNativeChatRowOverlaysHost'
 import { MobileNativeChatMessage } from '../session/native-chat/transcript/messages/MobileNativeChatMessage'
 import { MobileNativeChatTurnStatus } from '../session/native-chat/transcript/messages/MobileNativeChatTurnStatus'
 import { mobileBotAvatarSource } from './host-bot-row-facts'
-import { MobileBotAvatar } from './MobileBotAvatar'
+import { MobileBotAvatar } from './avatars/MobileBotAvatar'
 import {
   MobileNativeChatEventName,
   MobileNativeChatEventRow

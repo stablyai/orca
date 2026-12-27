@@ -3,7 +3,7 @@ import { join, resolve } from 'node:path'
 import { hasAppEnvironment } from '../../../shared/app-lifecycle/app-environment'
 import { isWslUncPath } from '../../../shared/file-access/wsl-paths'
 import type { AiVaultPrepareSessionResumeArgs } from '../../../shared/ai-vault/resume/ai-vault-resume-preparation'
-import { prepareAntigravitySlotResumeForTerminal } from '../../antigravity/antigravity-session-slot-lookup'
+import { prepareAntigravitySlotResumeForTerminal } from '../../antigravity/sessions/antigravity-session-slot-lookup'
 import { getProfileUserDataPath } from '../../orca-profiles/profile-storage-paths'
 import { getAiVaultWslHomeDirs } from '../discovery/ai-vault-scan-roots'
 import { invalidateAiVaultSessionListCache } from '../listing/cached-session-list'
@@ -22,6 +22,7 @@ import type {
 } from '../../../shared/ai-vault/contracts/ai-vault-session-deletion'
 import { isAiVaultDatabaseRowAgent } from '../../../shared/ai-vault/contracts/ai-vault-session-deletion'
 import { buildOpenCodeSqliteCandidatePath } from '../../../shared/agent-session/lifecycle/provider-handles/opencode-sqlite-session-path'
+import { errorMessage } from '../../../shared/errors/error-message'
 import { deleteHostCodexSession } from './codex-session-delete'
 import { deleteHostOpenCodeSession, resolveOpenCodeSessionRow } from './opencode-session-delete'
 import {
@@ -30,11 +31,7 @@ import {
   type HostAiVaultSessionDeleteDeps
 } from './ai-vault-remote-delete-registry'
 
-export {
-  configureRemoteAiVaultSessionDelete,
-  removeAiVaultSessionPathPermanently,
-  type HostAiVaultSessionDeleteDeps
-} from './ai-vault-remote-delete-registry'
+export { configureRemoteAiVaultSessionDelete } from './ai-vault-remote-delete-registry'
 
 /** A paired client's delete: never trust its host stamp, only this host's own files. */
 export function deleteAiVaultSessionForRemoteClient(
@@ -224,7 +221,7 @@ export async function ensureAntigravitySlotDeleteOwnership(
     await ensureHost()
     return null
   } catch (e) {
-    const error = e instanceof Error ? e.message : String(e)
+    const error = errorMessage(e)
     return { outcome: 'failed', agent: args.agent, error }
   }
 }

@@ -31,41 +31,6 @@ import { AGENT_CHAT_PERMISSION_MODE_OPTION_ID } from '../../../agent-launch/perm
 import type { AgentStartupShell } from '../../../agent-launch/startup/tui-agent-startup-shell'
 import { agentPermissionChoices } from '../../../agent-launch/permissions/tui-agent-permission-choice'
 
-/** The selected action group's typed inputs; the host composes them with actual raw Args. */
-export function sourceControlActionLaunchOptions(
-  recipe: Pick<
-    SourceControlActionRecipe,
-    | 'agentId'
-    | 'launchPreferences'
-    | 'launchPreferencesYieldToAgentArgs'
-    | 'argumentChoices'
-    | 'agentArgs'
-    | 'resolvedChoiceSources'
-  >,
-  agent: TuiAgent
-): {
-  sessionOptions?: Readonly<Record<string, string>>
-  chatSessionOptions?: Readonly<Record<string, string>>
-  sessionOptionsYieldToAgentArgs?: true
-} {
-  const { agentArgs: _args, ...views } = selectedActionInputViews(
-    sourceControlActionRecipeEntry(recipe),
-    agent
-  )
-  return views
-}
-
-/** The resolved agent alone can receive its bound action choice. */
-export function resolveSourceControlActionSessionOptions(
-  recipe: Pick<
-    SourceControlActionRecipe,
-    'agentId' | 'launchPreferences' | 'argumentChoices' | 'agentArgs' | 'resolvedChoiceSources'
-  >,
-  agent: TuiAgent
-): Readonly<Record<string, string>> | undefined {
-  return selectedActionSessionOptions(sourceControlActionRecipeEntry(recipe), agent)
-}
-
 function selectedActionSessionOptions(
   recipe: SelectedSourceControlActionRecipe,
   agent: TuiAgent

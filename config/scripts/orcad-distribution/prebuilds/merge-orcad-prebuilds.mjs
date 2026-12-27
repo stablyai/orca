@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 // Union per-runner single-slot trees before desktop template --require-slots validation.
-// Usage: node config/scripts/merge-orcad-prebuilds.mjs [--out <dir>] <tree> [<tree> ...]
+// Usage: node config/scripts/orcad-distribution/prebuilds/merge-orcad-prebuilds.mjs [--out <dir>] <tree> [<tree> ...]
 import { cpSync, mkdirSync, rmSync, writeFileSync } from 'node:fs'
 import { join, resolve } from 'node:path'
 import process from 'node:process'

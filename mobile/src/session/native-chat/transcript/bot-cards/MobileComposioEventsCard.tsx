@@ -6,7 +6,7 @@ import { AppState } from 'react-native'
 import { Webhook } from 'lucide-react-native'
 import { COMPOSIO_PAGES } from '../../../../../../src/shared/composio/composio-apps'
 import { errorMessage } from '../../../../../../src/shared/errors/error-message'
-import { startHostBotRefresh } from '../../../../bots/host-bot-refresh'
+import { startHostBotRefresh } from '../../../../bots/core/host-bot-refresh'
 import { useMobileTranslation } from '../../../../i18n/use-mobile-translation'
 import { useClipboardWriter } from '../../../../platform/clipboard/clipboard'
 import { openExternalLink } from '../../../../platform/external-links/external-link'
@@ -25,7 +25,11 @@ import {
   composioSetUpEvents,
   type MobileComposioEventsStatus
 } from './mobile-composio-operations'
-import { useComposioCall, type MobileComposioScope } from './MobileComposioCardParts'
+import {
+  MobileComposioCardLink,
+  useComposioCall,
+  type MobileComposioScope
+} from './MobileComposioCardParts'
 import { MobileGoogleSetupNotes } from './MobileGoogleSetupCardParts'
 import { MobileSetupSheet } from './MobileGoogleSetupSheet'
 import { useMobileColors } from '../../../../theme/use-mobile-color-scheme'
@@ -244,6 +248,11 @@ export function MobileComposioEventsCard({
             fontScale={fontScale}
           />
         ) : null}
+        <MobileComposioCardLink
+          label={t('chat.card.moreOptions', 'More options')}
+          onPress={sheet.show}
+          fontScale={fontScale}
+        />
       </MobileNativeChatCard>
       <MobileSetupSheet
         sheet={sheet}

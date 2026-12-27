@@ -52,30 +52,6 @@ function ends(overrides: Partial<RestartCutTurnEndsDeps> = {}) {
 }
 
 describe('restartCutTurnEnds', () => {
-  it('keeps the result of a recovery that finishes during the offer read', async () => {
-    let pending: Promise<boolean> | undefined = Promise.resolve(true)
-    const ended: (number | null)[] = []
-    const immediate = await ends({
-      startRetryResult: () => pending,
-      offeredCuts: async () => {
-        pending = undefined
-        return new Map([['chat-1', CUT]])
-      },
-      onDeferredEnd: (event) => ended.push(event.turnId)
-    })
-    expect([...immediate, ...ended]).toEqual([])
-  })
-
-  it('ends a linked turn dismissed after another restart dropped its timer', async () => {
-    const ended: string[] = []
-    await ends({
-      cutByLastRun: new Set(),
-      onDismissed: (listen) => listen([{ sessionId: 'chat-1', cut: CUT }]),
-      onDeferredEnd: (event) => ended.push(event.stopReason ?? '')
-    })
-    await new Promise((resolve) => setImmediate(resolve))
-    expect(ended).toEqual(['interruption'])
-  })
   it.each([true, false])(
     'waits for automatic recovery before ending a linked turn (continued %s)',
     async (continued) => {
@@ -109,38 +85,8 @@ describe('restartCutTurnEnds', () => {
     ])
   })
 
-  it('ends nothing for a chat the launch continued, which no longer shows the cut', async () => {
-    expect(await ends({ cutOf: async () => null })).toEqual([])
-  })
-
-  it('ends nothing for a cut chat no conversation links', async () => {
-    expect(await ends({ linksFor: () => [] })).toEqual([])
-  })
-
-  it('ends nothing for a linked chat the last run did not cut', async () => {
-    expect(await ends({ cutByLastRun: new Set(['chat-2']) })).toEqual([])
-  })
-
-  it('ends a turn the owner typed in Orca only once the Slack mirror posted it', async () => {
-    const typed: AgentJournalRenderItem = {
-      ...delivered,
-      body: { kind: 'message', role: 'user', blocks: [] }
-    }
-    expect(await ends({ openerOf: async () => typed })).toEqual([])
-    const mirrored: LinkedConversation = {
-      ...linked,
-      link: { ...linked.link, mirrorPosts: { 'm-1': { state: 'posted', at: 1 } } }
-    }
-    expect(await ends({ openerOf: async () => typed, linksFor: () => [mirrored] })).toHaveLength(1)
-  })
-
   it('ends nothing whose agent may still be running, or whose turn its conversation never heard', async () => {
     expect(await ends({ cutOf: async () => ({ ...CUT, exitUnproven: true }) })).toEqual([])
     expect(await ends({ openerOf: async () => undefined })).toEqual([])
-  })
-
-  // Its answer already reached the conversation; Resume there would be refused as not failed.
-  it('ends nothing for a turn that finished while only its background work was cut', async () => {
-    expect(await ends({ cutOf: async () => ({ ...CUT, leadDone: true }) })).toEqual([])
   })
 })

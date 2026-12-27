@@ -25,7 +25,7 @@ import {
   splitWorktreeIdForFilesystem
 } from '../../../shared/worktree/id'
 import type { Worktree } from '../../../shared/worktree/types'
-import type { CachedPairedBotRoster } from '../../bots/paired-bot-rosters'
+import type { CachedPairedBotRoster } from '../../bots/hosts/paired-bot-rosters'
 import type { CatalogBotGroupRef } from './runtime-window-ownership-bot-catalog'
 import type { RuntimeStore } from '../construction/runtime-store-contract'
 import type { PairedServerRowsProducer } from '../sidebar-inputs/workspace-rows/paired-server-rows-producer'
@@ -161,7 +161,7 @@ export function describeWindowClaimTitles(params: {
       if (!botName) {
         const parsedScope = parseWorkspaceKey(claim.homeWorkspaceKey)
         if (claim.hostId === LOCAL_EXECUTION_HOST_ID && parsedScope?.type === 'folder') {
-          const folder = store?.getFolderWorkspace?.(parsedScope.folderWorkspaceId)
+          const folder = store?.getFolderWorkspace(parsedScope.folderWorkspaceId)
           botName = folder?.name?.trim() || null
         }
       }
@@ -179,7 +179,7 @@ export function describeWindowClaimTitles(params: {
       }
       const parsedScope = parseWorkspaceKey(claim.workspaceKey)
       if (parsedScope?.type === 'folder') {
-        const folder = store?.getFolderWorkspace?.(parsedScope.folderWorkspaceId)
+        const folder = store?.getFolderWorkspace(parsedScope.folderWorkspaceId)
         if (folder) {
           return withHostLabel(
             folder.name?.trim() || path.basename(folder.folderPath) || claim.workspaceKey,
@@ -196,7 +196,7 @@ export function describeWindowClaimTitles(params: {
           row.displayName?.trim() || branchLabel || path.basename(row.path) || claim.workspaceKey
         repoId = row.repoId
       } else {
-        const meta = store?.getWorktreeMetaForHost?.(claim.workspaceKey, claim.hostId)
+        const meta = store?.getWorktreeMetaForHost(claim.workspaceKey, claim.hostId)
         workspaceLabel =
           meta?.displayName?.trim() ||
           getWorktreePathBasenameFromId(claim.workspaceKey) ||

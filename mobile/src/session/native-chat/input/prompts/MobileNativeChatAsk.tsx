@@ -1,6 +1,5 @@
 import { useEffect, useState } from 'react'
 import { Keyboard, ScrollView, Text, View } from 'react-native'
-import { MessageCircleQuestion } from 'lucide-react-native'
 import type {
   NativeChatAnswerSendHooks,
   NativeChatAnswerSource,
@@ -17,7 +16,6 @@ import {
   toggleAskOption
 } from '../../../../../../src/shared/native-chat/input/questions/native-chat-ask-card-rules'
 import { triggerSelection } from '../../../../platform/haptics/haptics'
-import { useMobileColors } from '../../../../theme/use-mobile-color-scheme'
 import { useMobileTranslation } from '../../../../i18n/use-mobile-translation'
 import {
   MobileNativeChatPromptCardNotNow,
@@ -35,8 +33,7 @@ import { MobileNativeChatAskTabs } from './MobileNativeChatAskTabs'
 import { MobileNativeChatOptionPreviewSheet } from '../session-options/MobileNativeChatOptionPreviewSheet'
 import {
   mobileNativeChatAskStylesSheet as stylesSheet,
-  PROMPT_CARD_TEXT_INSET,
-  TITLE_GLYPH_SIZE
+  PROMPT_CARD_TEXT_INSET
 } from './MobileNativeChatAsk.styles'
 import { useMobileNativeChatReplyScroll } from './use-mobile-native-chat-reply-scroll'
 import { useThemedStyles } from '../../../../theme/themed-styles'
@@ -105,10 +102,9 @@ export function MobileNativeChatAsk({
   progressLabel
 }: Props): React.JSX.Element | null {
   const styles = useThemedStyles(stylesSheet)
-  const colors = useMobileColors()
   const t = useMobileTranslation()
   const micLive = isAskMicLive(askDictation)
-  const [index, setIndex] = useState(0)
+  const [index, setIndex] = useState(() => drafts?.step ?? 0)
   const questionKey = questionKeys?.[index] ?? String(index)
   const { scrollRef, inputRef, revealReply, onReplyLayout, scrollProps } =
     useMobileNativeChatReplyScroll(askDictation?.activeQuestionKey === questionKey)
@@ -145,9 +141,7 @@ export function MobileNativeChatAsk({
     setOtherText(carry(otherText, (qi) => answers.seeds[qi]?.other ?? ''))
     const at = questionKeys.indexOf(shownKeys[index]!)
     setIndex(Math.max(0, at))
-    if (at === -1) {
-      setStepsGone((count) => count + 1)
-    }
+    setStepsGone((count) => (at === -1 ? count + 1 : count))
     setViewedOption(null)
     // React renders again at once with the carried state; this pass's lines no longer match it.
     return null
@@ -158,6 +152,7 @@ export function MobileNativeChatAsk({
     inputRef.current?.blur()
     scrollRef.current?.scrollTo({ y: 0, animated: false })
     setIndex(next)
+    drafts?.onStep?.(next(index))
   }
 
   // A question with no options is answered by typing alone.
@@ -306,13 +301,6 @@ export function MobileNativeChatAsk({
 
         <View style={styles.questionContent}>
           <MobileNativeChatPromptCardTitle
-            icon={
-              <MessageCircleQuestion
-                size={TITLE_GLYPH_SIZE}
-                color={colors.agentQuestion}
-                strokeWidth={2}
-              />
-            }
             onFold={collapse}
             onCancel={prompt.replyAsMessage && onCancel && (() => void cancel('cancel'))}
             foldDisabled={hold.sending}

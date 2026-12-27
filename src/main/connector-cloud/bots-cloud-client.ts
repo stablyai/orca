@@ -10,6 +10,7 @@ import {
   ConnectorBotSlackPostAsResponse,
   ConnectorBotSlackStateResponse,
   ConnectorBotSlackViaOrcaResponse,
+  type SlackAdminRequest,
   ConnectorSlackGrantResponse,
   BOT_SLACK_SIGN_IN_OFF,
   type BotSlackResult,
@@ -27,6 +28,7 @@ import {
   ConnectorGitHubUsersResponse
 } from '../../shared/connector-bot-github-contract'
 import { discordCloudAnswer, discordCloudClient } from './connector-discord-cloud-client'
+import { teamsCloudClient } from './connector-teams-cloud-client'
 import {
   ConnectorAccessRequest,
   ConnectorAccessRequestList,
@@ -110,17 +112,17 @@ export function botsCloudClient(cloud: Pick<ConnectorCloud, 'call'>) {
           { method: 'DELETE' }
         )
       ),
-    /** Creates or resumes the bot's app; the link installs it. `viaOrca`: Orca may add it instead. */
+    /** Creates or resumes the bot's app; the link installs it. `orca`: Orca may add it instead. */
     setUpSlackApp: async (
       botId: string,
       teamId: string,
-      viaOrca = false,
+      orca?: { viaOrca: true; adminRequest?: SlackAdminRequest },
       beforeSend?: ConnectorCallOptions['beforeSend']
     ) =>
       answer(
         await cloud.call(
           `${botSlack(botId)}/apps`,
-          { v: 1, teamId, ...(viaOrca ? { viaOrca } : {}) },
+          { v: 1, teamId, ...orca },
           ConnectorBotSlackViaOrcaResponse,
           { timeoutMs: APP_SETUP_TIMEOUT_MS, beforeSend }
         )
@@ -316,7 +318,8 @@ export function botsCloudClient(cloud: Pick<ConnectorCloud, 'call'>) {
           { method: 'PUT' }
         )
       ),
-    ...discordCloudClient(cloud)
+    ...discordCloudClient(cloud),
+    ...teamsCloudClient(cloud)
   }
 }
 

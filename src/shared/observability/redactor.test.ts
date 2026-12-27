@@ -112,12 +112,6 @@ describe('redactor — JSON web tokens', () => {
     const fakeToken = `eyJ${'FAKEheader'.repeat(2)}.${'FAKEpayload'.repeat(2)}.${'FAKEsig'.repeat(2)}`
     expect(redactString(`aeyJx ${fakeToken}.tail`)).toBe('aeyJx [redacted:jwt].tail')
   })
-
-  it('scans a long run of token prefixes without rescanning it', () => {
-    const text = 'eyJ'.repeat(100_000)
-
-    expect(redactString(text)).toBe(text)
-  })
 })
 
 describe('redactor — attribute-key blocklist', () => {

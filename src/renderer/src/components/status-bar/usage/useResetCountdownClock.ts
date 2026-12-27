@@ -1,7 +1,13 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { getResetCountdownNextTickDelay } from '../../../../../shared/agent-usage/rate-limits/rate-limit-reset-format'
+import { usageResetTimes } from '../../../../../shared/agent-usage/rate-limits/without-reset-windows'
+import { usageAfterReset } from '../../../../../shared/agent-usage/display/usage-after-reset'
+import type { ProviderRateLimits } from '../../../../../shared/agent-usage/rate-limits/rate-limit-types'
 
 // Schedule one wake just after the next label boundary, then reschedule; badge/popover stay live without per-second ticks.
+
+// Why: a timer pauses during sleep and ignores clock changes, so the time is reread each minute.
+const MAX_RECHECK_MS = 60_000
 
 function resetTimesKey(resetTimes: readonly (number | null | undefined)[]): string {
   return resetTimes
@@ -46,10 +52,8 @@ export function useResetCountdownClock(
       if (isHidden()) {
         return
       }
-      const delayMs = getResetCountdownNextTickDelay(now, times)
-      if (delayMs !== null) {
-        timeout = window.setTimeout(() => setScheduledNow(Date.now()), delayMs)
-      }
+      const delayMs = getResetCountdownNextTickDelay(now, times) ?? MAX_RECHECK_MS
+      timeout = window.setTimeout(() => setScheduledNow(Date.now()), delayMs)
     }
     schedule(scheduledNow)
     const onVisibilityChange = (): void => {
@@ -75,4 +79,46 @@ export function useResetCountdownClock(
   }, [enabled, scheduledNow, times])
 
   return scheduledNow
+}
+
+/** Advance now only when a reset passes, for surfaces that show no countdown. */
+export function useResetExpiryClock(resetTimes: readonly (number | null | undefined)[]): number {
+  const [expiryNow, setExpiryNow] = useState(() => Date.now())
+  const key = useMemo(() => resetTimesKey(resetTimes), [resetTimes])
+  useLayoutEffect(() => {
+    const times = parseResetTimesKey(key)
+    if (times.length === 0) {
+      return
+    }
+    let timeout: number | undefined
+    const wake = (): void => {
+      window.clearTimeout(timeout)
+      if (document.hidden) {
+        return
+      }
+      const now = Date.now()
+      // Both ways, so a corrected computer clock brings limits back.
+      if (times.some((resetAt) => resetAt <= now !== resetAt <= expiryNow)) {
+        setExpiryNow(now)
+        return
+      }
+      const next = times.find((resetAt) => resetAt > now) ?? Infinity
+      timeout = window.setTimeout(() => wake(), Math.min(next - now, MAX_RECHECK_MS))
+    }
+    wake()
+    document.addEventListener('visibilitychange', wake)
+    return () => {
+      window.clearTimeout(timeout)
+      document.removeEventListener('visibilitychange', wake)
+    }
+  }, [key, expiryNow])
+  return expiryNow
+}
+
+/** A reading as drawn: each limit shows 0% once its reset passes. */
+export function useUsageAfterReset<T extends ProviderRateLimits | null>(
+  reading: T
+): { limits: T; now: number } {
+  const now = useResetExpiryClock(reading ? usageResetTimes(reading) : [])
+  return { limits: reading && usageAfterReset(reading, now), now }
 }

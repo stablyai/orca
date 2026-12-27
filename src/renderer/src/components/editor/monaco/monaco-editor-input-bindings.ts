@@ -19,7 +19,10 @@ import {
   getMonacoMarkdownSelectionAnnotationTarget,
   type MonacoMarkdownSelectionAnnotationTarget
 } from '../markdown-source-tools/monaco/monaco-markdown-selection-annotation'
-import { handleMonacoLargeTextPaste, MONACO_PASTE_MAX_BYTES } from './monaco-large-text-paste'
+import {
+  handleMonacoLargeTextPaste,
+  MONACO_PASTE_MAX_BYTES
+} from '@/lib/editor/monaco/monaco-large-text-paste'
 import type { MarkdownCommentPopoverState } from '../markdown-source-tools/monaco/use-monaco-markdown-annotations'
 import type { MonacoEditorPropsRef } from './monaco-editor-mount-params'
 
@@ -112,7 +115,7 @@ export function installMonacoEditorInputBindings(params: MonacoEditorInputBindin
   })
   const addToChatAction = editorInstance.addAction({
     id: 'orca.addSelectionToChat',
-    label: translate('components.native-chat.addSelectionToChat', 'Add to chat'),
+    label: translate('components.native-chat.addSelectionToChat', 'Add to Chat'),
     precondition: 'editorHasSelection',
     contextMenuGroupId: '9_cutcopypaste',
     contextMenuOrder: 5,

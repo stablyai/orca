@@ -15,7 +15,7 @@
   <sub><a href="../../README.md">English</a> · <a href="README.zh-CN.md">中文</a> · <a href="README.ja.md">日本語</a> · <a href="README.ko.md">한국어</a> · <a href="README.es.md">Español</a> · <a href="README.fr.md">Français</a> · <a href="README.pt.md">Português</a> · <a href="README.ru.md">Русский</a></sub>
 </p>
 
-<h2 align="center">Ajan IDE'nizin içinde botlar.</h2>
+<h2 align="center">ADE'nizin içinde botlar</h2>
 
 <p align="center">
   Açık kaynak. Her şey sizin: kendi Claude Code veya Codex'iniz, yerel ya da uzak makineleriniz, araçlarınız. Slack'ten ya da telefonunuzdan isteyin. Size ihtiyaç duyduğunda bir sekme uzağınızda.

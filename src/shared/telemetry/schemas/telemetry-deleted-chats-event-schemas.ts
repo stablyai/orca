@@ -110,6 +110,23 @@ export const chatHistoryCleanupRunSchema = lazyZodSchema(() =>
     .strict()
 )
 
+export const DELETED_CHATS_DISCARD_STAGES = ['find', 'delete'] as const
+
+export const DELETED_CHATS_DISCARD_FAILURE_REASONS = [
+  'reader_start_timeout',
+  'reader_stopped',
+  'writer_stopped',
+  'disk_full',
+  'disk_error',
+  'database_busy',
+  'database_damaged',
+  'unexpected'
+] as const
+
+export type DeletedChatsDiscardStage = (typeof DELETED_CHATS_DISCARD_STAGES)[number]
+export type DeletedChatsDiscardFailureReason =
+  (typeof DELETED_CHATS_DISCARD_FAILURE_REASONS)[number]
+
 /** One background pass deleting the saved rows of deleted chats; bytes are the rows' own text. */
 export const deletedChatsDiscardSchema = lazyZodSchema(() =>
   z
@@ -117,6 +134,9 @@ export const deletedChatsDiscardSchema = lazyZodSchema(() =>
       chats_bucket: count,
       bytes_bucket: z.enum(DELETED_CHATS_BYTES_BUCKETS),
       failed: z.boolean(),
+      stage: z.enum(DELETED_CHATS_DISCARD_STAGES).optional(),
+      failure_reason: z.enum(DELETED_CHATS_DISCARD_FAILURE_REASONS).optional(),
+      sample_rate: z.literal(0.05).optional(),
       elapsed_ms_bucket: duration
     })
     .strict()

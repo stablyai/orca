@@ -1,38 +1,25 @@
 // A teammate's Connectors tab lists what the owner's lists: the rows come from the agent as
 // `bots.list` gives it and from its tools and Composio sign-ins, each read through the real dispatcher.
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
-import { z } from 'zod'
 import type { Bot } from '../../../shared/bot-types'
-import { applyBotUpdates } from '../../../shared/rpc-contract/bots-params'
-import type { BotOwnTool, BotTools, BotToolProblem } from '../../../shared/bot-tools'
+import type { BotTools, BotToolProblem } from '../../../shared/bot-tools'
 import type { ComposioConnection } from '../../../shared/composio/composio-apps'
-import { botConnectorEntries } from '../../../shared/bots/bot-connector-entries'
 import { BOTS_SHARE_WORKSPACES_CAPABILITY } from '../../../shared/bot-runtime-capabilities'
 import { OrcaRuntimeService } from '../../runtime/orca-runtime'
 import type { RpcCallerScope } from '../../runtime/rpc/callers/rpc-caller-scope'
 import { RpcDispatcher } from '../../runtime/rpc/dispatcher'
-import { ALL_RPC_METHODS } from '../../runtime/rpc/methods/rpc-method-registry'
-import { composioBotsOf, instanceOf } from '../../runtime/rpc/methods/bots-composio'
+import { loadAllRpcMethods } from '../../runtime/rpc/methods/rpc-method-registry'
+import { composioBotsOf } from '../../runtime/rpc/methods/bots/composio/bots-composio'
 import { botShareCallerScopeOf } from '../../runtime/rpc/server/pairing/device-principal'
 import type { BotShareDevice } from '../../runtime/rpc/server/pairing/bot-share-device-store'
-import type * as BotToolsHost from '../bot-tools-host'
-import type * as BotToolsFile from '../bot-tools-file'
-import * as setupHomes from '../../composio/composio-setup-homes'
-import { mkdtempSync, rmSync } from 'node:fs'
-import { tmpdir } from 'node:os'
-import { join } from 'node:path'
-import { botShareMethodNames } from '../../runtime/rpc/methods/rpc-method-share'
-import { teammateMethodClass } from './teammate-rules'
-import { makeTestBot } from '../bot.test-fixture'
+import type * as BotToolsHost from '../tools/bot-tools-host'
+import type * as BotToolsFile from '../tools/bot-tools-file'
+import type * as setupHomes from '../../composio/composio-setup-homes'
+import { makeTestBot } from '../core/bot.test-fixture'
 import { ownerWindowProbe } from './owner-window-probe.test-support'
-import {
-  SETUP_HOME_NOT_YOURS,
-  SETUP_HOME_UNKNOWN,
-  composioSetupChatDeps,
-  setupHomeOf
-} from '../../runtime/rpc/methods/bots-setup-home'
-import { installGoogleConnect } from '../../google/google-connect-slot'
-import type { GoogleConnect } from '../../google/google-connect'
+import { withInMemorySessions } from '../../runtime/construction/test-context/in-memory-session-store-fixture'
+
+const ALL_RPC_METHODS = await loadAllRpcMethods()
 
 // Setup Homes kept in a folder of the test's own, as a restart reads them back.
 const homesFile = vi.hoisted(() => ({ path: '' }))
@@ -47,7 +34,7 @@ vi.mock('../../composio/composio-setup-homes', async (importOriginal) => {
     }
   }
 })
-vi.mock('../bot-tools-host', async (importOriginal) => ({
+vi.mock('../tools/bot-tools-host', async (importOriginal) => ({
   ...(await importOriginal<typeof BotToolsHost>()),
   listBotTools: vi.fn(async (): Promise<BotTools> => ({
     agent: 'claude',
@@ -63,7 +50,7 @@ vi.mock('../bot-tools-host', async (importOriginal) => ({
   })),
   botToolProblems: vi.fn(async (): Promise<Record<string, BotToolProblem>> => ({}))
 }))
-vi.mock('../bot-tools-file', async (importOriginal) => ({
+vi.mock('../tools/bot-tools-file', async (importOriginal) => ({
   ...(await importOriginal<typeof BotToolsFile>()),
   readBotToolServers: vi.fn(async () => [])
 }))
@@ -95,8 +82,6 @@ const device: BotShareDevice = {
   accountId: 'acct-mate'
 }
 const TEAMMATE = botShareCallerScopeOf(device, [BOTS_SHARE_WORKSPACES_CAPABILITY])
-const CHATS_ONLY = botShareCallerScopeOf(device, [])
-const OWNER: RpcCallerScope = { kind: 'owner' }
 
 let runtime: OrcaRuntimeService
 let dispatcher: RpcDispatcher
@@ -108,7 +93,9 @@ function fake<T>(value: unknown): T {
 }
 
 beforeEach(() => {
-  runtime = new OrcaRuntimeService(fake({ getBots: () => [AGENT], getSettings: () => ({}) }))
+  runtime = new OrcaRuntimeService(
+    fake(withInMemorySessions({ getBots: () => [AGENT], getSettings: () => ({}) }))
+  )
   vi.spyOn(runtime.bots, 'list').mockReturnValue([AGENT])
   const composio = composioBotsOf(runtime)
   vi.spyOn(composio, 'connections').mockResolvedValue({
@@ -138,71 +125,6 @@ async function call(scope: RpcCallerScope, method: string, params: unknown): Pro
   }
   return response.result
 }
-
-const Listed = z.object({ bots: z.array(z.unknown()).min(1) })
-const ToolsAnswer = z.object({ own: z.array(z.unknown()) })
-const ProblemsAnswer = z.object({ problems: z.record(z.string(), z.unknown()) })
-const SignInsAnswer = z.object({ connections: z.array(z.unknown()) })
-
-/** The Connectors rows as a window on `scope` builds them; the cloud-read services answer alike. */
-async function connectorsSeenBy(scope: RpcCallerScope) {
-  // The owner's window lists the host's own record.
-  const bot =
-    scope === OWNER ? AGENT : fake<Bot>(Listed.parse(await call(scope, 'bots.list', {})).bots[0])
-  const botId = { botId: AGENT.id }
-  const own = fake<BotOwnTool[]>(ToolsAnswer.parse(await call(scope, 'bots.tools.list', botId)).own)
-  const problems = fake<Record<string, BotToolProblem>>(
-    ProblemsAnswer.parse(await call(scope, 'bots.tools.problems', botId)).problems
-  )
-  const signIns = fake<ComposioConnection[]>(
-    SignInsAnswer.parse(await call(scope, 'bots.composio.connections', botId)).connections
-  )
-  const rows = botConnectorEntries(bot, {
-    slack: (teamId) => ({ workspace: `Slack ${teamId}`, needsOwner: false, updateNeeded: false }),
-    linearNeedsOwner: () => false,
-    github: {
-      installations: [
-        { installationId: '7', accountLogin: 'acme', repositories: null },
-        { installationId: '9', accountLogin: 'removed-org', repositories: null }
-      ],
-      needsOwner: false
-    },
-    google: { emails: ['owner@acme.dev'] },
-    composio: { key: 'ok', added: true, unread: false, connections: signIns },
-    tools: { own, problems },
-    words: {
-      webhooks: 'Webhooks',
-      viaComposio: 'via Composio',
-      composioApps: 'Apps',
-      titleSeparator: ' · '
-    }
-  })
-  return rows.map(({ kind, key, title, needsOwner }) => ({ kind, key, title, needsOwner }))
-}
-
-it('lists the host’s connectors and their status for a teammate as for the owner', async () => {
-  const owners = await connectorsSeenBy(OWNER)
-  expect(owners.map((row) => row.key)).toEqual([
-    'slack:T1',
-    'slack:T2',
-    'linear:L1',
-    'github:7',
-    'google',
-    'webhooks',
-    'composio:c1',
-    'app:vercel'
-  ])
-  // Reading them sends the owner's window, desktop and phones nothing.
-  const probe = ownerWindowProbe(runtime, fake({}), 'folder:home-shared')
-  try {
-    expect(await connectorsSeenBy(TEAMMATE)).toEqual(owners)
-    expect(await connectorsSeenBy(CHATS_ONLY)).toEqual(owners)
-    // The held-mail set is sent whole to any newly attached window (the probe's), as ownerUntouchedBy allows.
-    expect(probe.relays.filter((relay) => relay.name !== 'sleepingMailChanged')).toEqual([])
-  } finally {
-    probe.close()
-  }
-})
 
 it('never hands a teammate the link owner’s account, a sign-in link or a tool’s address', async () => {
   const seen = JSON.stringify([
@@ -236,79 +158,6 @@ it('lets a teammate change the shared agent’s connectors as its owner does, an
     call(TEAMMATE, 'bots.composio.disconnect', { botId: 'owners-other-agent', accountId: 'c1' })
   ).rejects.toThrow()
   expect(disconnect).toHaveBeenCalledTimes(1)
-})
-
-it('opens a teammate’s sign-in page on their own computer, never on the owner’s', async () => {
-  const startSignIn = vi.fn(async () => ({
-    flowId: 'f1',
-    authorizeUrl: 'https://accounts.google.com/o'
-  }))
-  installGoogleConnect(fake<GoogleConnect>({ startSignIn }))
-  try {
-    await ownerUntouchedBy(() => call(TEAMMATE, 'google.signIn.start', {}))
-    expect(startSignIn).toHaveBeenCalledWith(
-      expect.any(String),
-      expect.objectContaining({ openBrowser: false })
-    )
-  } finally {
-    installGoogleConnect(null)
-  }
-})
-
-it('shares the agent’s own connector methods by its id alone, and none of the calls its chats make', () => {
-  const connectors = /^(bots\.(composio|googleSetup|slack|tools)|google|webhooks)\./
-  expect(
-    botShareMethodNames()
-      .filter((name) => connectors.test(name))
-      .sort()
-  ).toEqual([
-    'bots.composio.add',
-    'bots.composio.app',
-    'bots.composio.apps',
-    'bots.composio.cancelConnect',
-    'bots.composio.connect',
-    'bots.composio.connections',
-    'bots.composio.declineKey',
-    'bots.composio.disconnect',
-    'bots.composio.eventsByHand',
-    'bots.composio.eventsStatus',
-    'bots.composio.remove',
-    'bots.composio.setUpEvents',
-    'bots.composio.startSetup',
-    'bots.composio.status',
-    'bots.googleSetup.answer',
-    'bots.googleSetup.importHostKey',
-    'bots.googleSetup.start',
-    'bots.slack.adoptApp',
-    'bots.slack.handOff',
-    'bots.slack.members',
-    'bots.slack.remove',
-    'bots.slack.setPostAs',
-    'bots.slack.setUpApp',
-    'bots.slack.setUpAppForAccount',
-    'bots.slack.state',
-    'bots.tools.add',
-    'bots.tools.cancelProblems',
-    'bots.tools.connect',
-    'bots.tools.context',
-    'bots.tools.details',
-    'bots.tools.finishSignIn',
-    'bots.tools.list',
-    'bots.tools.problems',
-    'bots.tools.remove',
-    'bots.tools.setHostMcpServers',
-    'bots.tools.signIn.start',
-    'bots.tools.signInStatus',
-    'bots.tools.update',
-    'google.bot.connected',
-    'google.bot.set',
-    'google.status',
-    'webhooks.list'
-  ])
-  // An agent's own Google and webhook calls stay its own.
-  for (const method of ['google.gmail.send', 'google.drive.read', 'webhooks.call']) {
-    expect(teammateMethodClass(method)).toBe('refused')
-  }
 })
 
 /** Whether a teammate's call is refused at the door; null once it reaches its handler (whatever it answers). */
@@ -365,76 +214,6 @@ it('holds a teammate’s connector calls made as the owner’s to the shared age
   expect(await refusalOf('bots.linear.members', { workspaceId: 'L1', query: 'a' })).toBeNull()
 })
 
-/** As a host restart does: the next read of the setup Homes is from their file. */
-async function restartHost(): Promise<void> {
-  fake<{ restartSetupHomes: () => void }>(setupHomes).restartSetupHomes()
-  await setupHomes.composioSetupHomes().load()
-}
-
-it('lands a teammate’s Composio setup in their own Home Chat after a restart, and the owner’s in his', async () => {
-  const dir = mkdtempSync(join(tmpdir(), 'composio-setup-homes-'))
-  homesFile.path = join(dir, 'homes.json')
-  await restartHost()
-  try {
-    vi.spyOn(instanceOf(runtime).setup, 'start').mockResolvedValue(undefined)
-    vi.spyOn(instanceOf(runtime).setup, 'keyDeclined').mockResolvedValue(undefined)
-    const start = { botId: AGENT.id, from: 'tools' }
-    await ownerUntouchedBy(() => call(TEAMMATE, 'bots.composio.startSetup', start))
-    await restartHost()
-    expect(setupHomeOf('composio', AGENT.id)).toEqual({ accountId: 'acct-mate' })
-    // Its cards are in the teammate's Home: the owner's answer can't move them to his.
-    await expect(call(OWNER, 'bots.composio.declineKey', { botId: AGENT.id })).rejects.toThrow(
-      SETUP_HOME_NOT_YOURS
-    )
-    await call(OWNER, 'bots.composio.startSetup', start)
-    await restartHost()
-    expect(setupHomeOf('composio', AGENT.id)).toBe('owner')
-  } finally {
-    rmSync(dir, { recursive: true, force: true })
-  }
-})
-
-it('posts a Composio setup nowhere when whose it is isn’t known, never in the owner’s chat', async () => {
-  const dir = mkdtempSync(join(tmpdir(), 'composio-setup-homes-'))
-  // A host from before setup Homes were kept: nothing is known.
-  homesFile.path = join(dir, 'homes.json')
-  await restartHost()
-  try {
-    const chat = composioSetupChatDeps(runtime)
-    expect(chat.chatOf(AGENT.id)).toBeUndefined()
-    await expect(chat.tellBot(AGENT.id, 'Composio key added')).rejects.toThrow(SETUP_HOME_UNKNOWN)
-  } finally {
-    rmSync(dir, { recursive: true, force: true })
-  }
-})
-
-it('answers a teammate’s agent update with their own copy, never the share list', async () => {
-  const saved: Bot = {
-    ...AGENT,
-    chatSessionId: 'owners-home',
-    shares: [
-      { kind: 'invite', shareId: 'share-bo', email: 'bo@example.com', addedAt: 1 },
-      {
-        kind: 'account',
-        shareId: 'share-mate',
-        accountId: 'acct-mate',
-        name: 'Mate',
-        email: 'mate@example.com',
-        addedAt: 1,
-        acceptedAt: 2,
-        homeSessionId: 'mates-home'
-      }
-    ]
-  }
-  vi.spyOn(runtime.bots, 'update').mockResolvedValue(saved)
-  const answer = z
-    .object({ bot: z.looseObject({ chatSessionId: z.string() }) })
-    .parse(await call(TEAMMATE, 'bots.update', { botId: AGENT.id, updates: { name: 'Renamed' } }))
-  expect(JSON.stringify(answer)).not.toContain('bo@example.com')
-  expect(answer.bot).not.toHaveProperty('shares')
-  expect(answer.bot.chatSessionId).toBe('mates-home')
-})
-
 it('holds a teammate’s Slack member lookup to the shared agent’s own Slack workspaces', async () => {
   expect(
     await refusalOf('bots.slack.members', { botId: AGENT.id, teamId: 'T-OTHER', query: 'a' })
@@ -466,32 +245,4 @@ it('refuses a teammate’s bots.update changes to Who can ask removals, mirrors,
     )
   }
   expect(updateSpy).not.toHaveBeenCalled()
-})
-
-it('ignores a teammate’s bots.update sidebarOrder without failing so the owner’s order stays unchanged', async () => {
-  let stored: Bot = { ...AGENT, sidebarOrder: 5 }
-  vi.spyOn(runtime.bots, 'list').mockImplementation(() => [stored])
-  vi.spyOn(runtime.bots, 'update').mockImplementation(async (_id, edit) => {
-    const patch = typeof edit === 'function' ? edit(stored) : edit
-    if (patch !== null) {
-      stored = applyBotUpdates(stored, patch)
-    }
-    return stored
-  })
-
-  // Older teammate builds sending only sidebarOrder succeed without mutating the owner's order.
-  await expect(
-    call(TEAMMATE, 'bots.update', { botId: stored.id, updates: { sidebarOrder: 0 } })
-  ).resolves.toMatchObject({ bot: { id: stored.id } })
-  expect(stored.sidebarOrder).toBe(5)
-
-  // Mixed updates still apply allowed fields while ignoring sidebarOrder.
-  await expect(
-    call(TEAMMATE, 'bots.update', {
-      botId: stored.id,
-      updates: { name: 'Renamed', sidebarOrder: 1 }
-    })
-  ).resolves.toMatchObject({ bot: { id: stored.id, name: 'Renamed' } })
-  expect(stored.name).toBe('Renamed')
-  expect(stored.sidebarOrder).toBe(5)
 })

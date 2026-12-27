@@ -1,19 +1,22 @@
 import { ListItem } from '@tiptap/extension-list'
 import { encodeEdgeSpaces } from '../schema/rich-markdown-prose-entities'
 
-const baseParseMarkdown = ListItem.config.parseMarkdown
-const baseRenderMarkdown = ListItem.config.renderMarkdown
-
 const DASH_ONLY_FIRST_LINE = /^-[- ]*(?:\n|$)/
 
 export const RichMarkdownListItem = ListItem.extend({
-  parseMarkdown: (token, helpers) => {
+  parseMarkdown(token, helpers) {
     const first = token.tokens?.[0]?.type
     let tokens = token.tokens
+    const opening = tokens?.[first === 'space' ? 1 : 0]
+    if (opening?.type === 'heading') {
+      // Tiptap turns an item's opening heading into plain text, except behind a blank line.
+      tokens = first === 'space' ? tokens : [{ type: 'space', raw: '' }, ...(tokens ?? [])]
+      return ListItem.config.parseMarkdown?.call(this, { ...token, tokens }, helpers) ?? []
+    }
     if (first === 'space') {
       tokens = tokens?.slice(1)
     } else if (first !== 'text' && first !== 'paragraph') {
-      return baseParseMarkdown?.(token, helpers) ?? []
+      return ListItem.config.parseMarkdown?.call(this, token, helpers) ?? []
     }
     // A tight list uses text tokens for prose after a block. Tiptap only wraps the first one.
     if (tokens && tokens.length > 1 && tokens.some((child) => child.type === 'text')) {
@@ -22,19 +25,19 @@ export const RichMarkdownListItem = ListItem.extend({
       )
     }
     if (tokens === token.tokens) {
-      return baseParseMarkdown?.(token, helpers) ?? []
+      return ListItem.config.parseMarkdown?.call(this, token, helpers) ?? []
     }
-    const parsed = baseParseMarkdown?.({ ...token, tokens }, helpers) ?? []
+    const parsed = ListItem.config.parseMarkdown?.call(this, { ...token, tokens }, helpers) ?? []
     if (Array.isArray(parsed) || !('type' in parsed) || parsed.content?.[0]?.type === 'paragraph') {
       return parsed
     }
     // A blank first line followed by a block child is an empty item holding that block.
     return { ...parsed, content: [{ type: 'paragraph', content: [] }, ...(parsed.content ?? [])] }
   },
-  renderMarkdown: (node, helpers, context) => {
+  renderMarkdown(node, helpers, context) {
     const { renderChild } = helpers
-    if (!baseRenderMarkdown || !renderChild) {
-      return baseRenderMarkdown?.(node, helpers, context) ?? ''
+    if (!ListItem.config.renderMarkdown || !renderChild) {
+      return ListItem.config.renderMarkdown?.call(this, node, helpers, context) ?? ''
     }
     // Tiptap's ordered list parser trims every Unicode space; bullets keep them.
     const encodeEdges = (markdown: string): string =>
@@ -51,10 +54,17 @@ export const RichMarkdownListItem = ListItem.extend({
         ? `\n${markdown}`
         : markdown
     }
-    return baseRenderMarkdown(
+    return ListItem.config.renderMarkdown.call(
+      this,
       node,
       { ...helpers, renderChildren, renderChild: renderItemChild },
-      context
+      {
+        ...context,
+        // Tiptap writes `&nbsp;` in an empty nested item; renderItemChild already avoids the heading underline.
+        level: 1,
+        // Tiptap numbers a list that starts at 0 from 1.
+        index: context?.meta?.parentAttrs?.start === 0 ? context.index - 1 : context?.index
+      }
     )
   }
 })

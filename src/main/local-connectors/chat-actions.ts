@@ -3,7 +3,7 @@ import type { Bot } from '../../shared/bot-types'
 import type {
   BotConnectorWorkspace,
   LocalChatConnectorState
-} from '../../shared/bots/bot-connectors-view'
+} from '../../shared/bots/connectors/bot-connectors-view'
 import type {
   ConnectorActionArgs,
   ConnectorActionResponse,

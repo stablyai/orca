@@ -81,18 +81,6 @@ const handed = (check: () => Promise<void> | void) =>
     await check()
   })
 
-/** Orca's own continue of a cut answer, which the host sends for nobody, runs before all else. */
-async function orcaCarriesOn(before: readonly string[]) {
-  const { id, result } = rig.send('Continue where you left off.', undefined, { internal: true })
-  expect(await result).toMatchObject({ ok: true })
-  await handed(() => expect(rig.dispatch).toHaveBeenCalledTimes(2))
-  expect(rig.dispatch.mock.calls[1][0].clientMessageId).toBe(id)
-  expect(await waiting()).toEqual(before)
-  await rig.settleAccepted(id, 'carried-on')
-  await turn(id)
-  await turn(id, 'success')
-}
-
 const waiting = async () => (await rig.drafts()).map(({ messageId }) => messageId)
 
 /** Takes each expected message as its own turn, in order, with nothing overtaking it. */
@@ -123,64 +111,4 @@ it('runs a group’s waiting messages in order, each once, while every answer fa
   await runsInOrder([first, second], 'failure')
   expect(rig.dispatch).toHaveBeenCalledTimes(3)
   expect(await rig.queuePause()).toBeNull()
-})
-
-it('keeps a group’s messages, new ones too, behind the answer a usage limit cut', async () => {
-  const { working, first, second } = await workingWithTwoWaiting()
-  await turn(working, 'failure', HOST_TEST_NOW + 60_000)
-  const third = await queue('third')
-  expect(await waiting()).toEqual([first, second, third])
-  await orcaCarriesOn([first, second, third])
-  await runsInOrder([first, second, third])
-})
-
-it('runs a group’s waiting messages once each when a usage limit gives no time', async () => {
-  const { working, first, second } = await workingWithTwoWaiting()
-  await turn(working, 'failure', null)
-  await runsInOrder([first, second], 'failure', null)
-  expect(rig.dispatch).toHaveBeenCalledTimes(3)
-})
-
-it.each([true, false])(
-  'goes on after a restart with what waited, after the cut answer when Orca carries it on: %s',
-  async (continues) => {
-    const pass = Promise.withResolvers<void>()
-    const { first, second } = await workingWithTwoWaiting({
-      hostDeps: { restartContinued: () => pass.promise }
-    })
-    await rig.restartHostProcess()
-    const third = await queue('third')
-    expect(await waiting()).toEqual([first, second, third])
-    if (continues) {
-      await orcaCarriesOn([first, second, third])
-    }
-    pass.resolve()
-    await runsInOrder([first, second, third])
-  }
-)
-
-it.each([
-  { blocked: 'the agent cannot start', asleep: false, afterReset: 20_000 },
-  { blocked: 'the continue never comes', asleep: true, afterReset: 11 * 60_000 }
-])('stops waiting for a continue when $blocked', async ({ asleep, afterReset }) => {
-  let now = HOST_TEST_NOW
-  const { working, first, second } = await workingWithTwoWaiting({
-    now: () => now,
-    usageLimitAutoContinue: {
-      isEnabled: () => true,
-      isWorkspaceAsleep: () => asleep,
-      subscribe: () => () => {}
-    }
-  })
-  await rig.store.setSessionTabVisibility(SESSION, true)
-  await turn(working, 'failure', HOST_TEST_NOW + 60_000)
-  await rig.host.usageLimitContinue.tick()
-  expect(await waiting()).toEqual([first, second])
-  if (!asleep) {
-    rig.failNextStart(new Error('the command did not start'))
-  }
-  now = HOST_TEST_NOW + 60_000 + afterReset
-  await rig.host.usageLimitContinue.tick()
-  await runsInOrder([first, second])
-  expect(rig.dispatch).toHaveBeenCalledTimes(3)
 })

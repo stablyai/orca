@@ -98,7 +98,6 @@ export function useMobileDiffReviewInteractions(input: InteractionInput) {
     toggleItemViewed
   } = useMobileDiffReviewCommentActions({
     client,
-    connState,
     worktreeId,
     screenState,
     currentItem,

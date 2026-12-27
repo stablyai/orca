@@ -10,9 +10,9 @@ import {
 import {
   appendTocItem,
   isMarkdownTocLevel,
-  normalizeMarkdownTocTitle,
   type MarkdownTocItem
 } from './markdown-table-of-contents'
+import { foldWhitespace } from '../../../../../../shared/text/whitespace-folding'
 
 function collectMarkdownHeadings(node: MarkdownNodes, headings: Map<number, Heading>): void {
   if (node.type === 'heading' && node.position?.start.offset !== undefined) {
@@ -117,8 +117,8 @@ export function buildMarkdownPreviewTableOfContents(markdown: string): MarkdownT
         sourceEnd !== undefined
       ) {
         const title =
-          normalizeMarkdownTocTitle(headingTitleText(node, sourceEnd)) ||
-          normalizeMarkdownTocTitle(markdownSourceText(heading))
+          foldWhitespace(headingTitleText(node, sourceEnd)) ||
+          foldWhitespace(markdownSourceText(heading))
         if (title) {
           appendTocItem(stack, { children: [], id, level, title })
         }

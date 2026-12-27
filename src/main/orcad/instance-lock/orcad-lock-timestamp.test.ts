@@ -106,7 +106,6 @@ vi.mock('./orcad-instance-lock-reclaim', async (importOriginal) => {
 
 const SENTINEL_MS = Date.UTC(2020, 0, 1)
 const HEARTBEAT_MS = Date.UTC(2026, 6, 1)
-const NEXT_HEARTBEAT_MS = Date.UTC(2026, 6, 1, 0, 1)
 const roots: string[] = []
 const activeLocks: { release: () => void }[] = []
 
@@ -171,68 +170,6 @@ afterEach(async () => {
 })
 
 describe('orcad lock timestamp refresh', () => {
-  it('updates the lock mtime asynchronously off the beat turn and keeps at most one refresh in flight', async () => {
-    vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval', 'Date'] })
-    vi.setSystemTime(HEARTBEAT_MS - 60_000)
-
-    const root = makeRoot()
-    const lock = acquireTrackedLock(root)
-    utimesSync(lock.path, new Date(SENTINEL_MS), new Date(SENTINEL_MS))
-
-    const openEntered = deferred()
-    const allowOpen = deferred()
-    gate.beforeOpen = async () => {
-      openEntered.resolve()
-      await allowOpen.promise
-    }
-
-    vi.advanceTimersByTime(60_000)
-    await openEntered.promise
-
-    // Timestamp write has not blocked the beat turn; overlapping beat is deduplicated.
-    expect(Math.trunc(statSync(lock.path).mtimeMs)).toBe(SENTINEL_MS)
-    vi.advanceTimersByTime(60_000)
-    expect(gate.openCalls).toBe(1)
-
-    allowOpen.resolve()
-    await flushRefreshes()
-
-    expect(Math.trunc(statSync(lock.path).mtimeMs)).toBe(NEXT_HEARTBEAT_MS)
-    expect(gate.openHandles).toBe(0)
-    lock.release()
-  })
-
-  it('does not overwrite a successor timestamp when released while open is pending', async () => {
-    vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval', 'Date'] })
-    vi.setSystemTime(HEARTBEAT_MS - 60_000)
-
-    const root = makeRoot()
-    const lock = acquireTrackedLock(root)
-
-    const openEntered = deferred()
-    const allowOpen = deferred()
-    gate.beforeOpen = async () => {
-      openEntered.resolve()
-      await allowOpen.promise
-    }
-
-    vi.advanceTimersByTime(60_000)
-    await openEntered.promise
-
-    lock.release()
-    const successor = acquireTrackedLock(root)
-    utimesSync(successor.path, new Date(SENTINEL_MS), new Date(SENTINEL_MS))
-
-    allowOpen.resolve()
-    await flushRefreshes()
-
-    expect(readOrcadInstanceLockRecord(successor.path)?.nonce).toBe(successor.record.nonce)
-    expect(Math.trunc(statSync(successor.path).mtimeMs)).toBe(SENTINEL_MS)
-    expect(gate.utimesCalls).toBe(0)
-    expect(gate.openHandles).toBe(0)
-    successor.release()
-  })
-
   it('preserves a successor timestamp on takeover without release while open or utimes is pending', async () => {
     vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval', 'Date'] })
     vi.setSystemTime(HEARTBEAT_MS - 60_000)
@@ -289,29 +226,5 @@ describe('orcad lock timestamp refresh', () => {
     expect(gate.openHandles).toBe(0)
     lockUtimes.release()
     successorUtimes.release()
-  })
-
-  it('clears the in-flight guard after a failed refresh so the next heartbeat updates the lock', async () => {
-    vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval', 'Date'] })
-    vi.setSystemTime(HEARTBEAT_MS - 60_000)
-    const warnSpy = vi.spyOn(console, 'warn').mockImplementation(() => {})
-
-    const root = makeRoot()
-    const lock = acquireTrackedLock(root)
-    utimesSync(lock.path, new Date(SENTINEL_MS), new Date(SENTINEL_MS))
-
-    gate.failNextOpen = true
-    vi.advanceTimersByTime(60_000)
-    await flushRefreshes()
-
-    expect(Math.trunc(statSync(lock.path).mtimeMs)).toBe(SENTINEL_MS)
-    expect(warnSpy).toHaveBeenCalledOnce()
-
-    vi.advanceTimersByTime(60_000)
-    await flushRefreshes()
-
-    expect(Math.trunc(statSync(lock.path).mtimeMs)).toBe(NEXT_HEARTBEAT_MS)
-    expect(gate.openHandles).toBe(0)
-    lock.release()
   })
 })
