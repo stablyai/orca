@@ -44,11 +44,17 @@ function matchesSignIn(openedBy: string): boolean {
 }
 
 export function catalogSource(host: HostCatalogEntry) {
-  if (host.userDisconnected || (host.openedBy && !matchesSignIn(host.openedBy))) {
+  if (
+    host.userDisconnected ||
+    host.credentialStatus === 'missing' ||
+    (host.openedBy && !matchesSignIn(host.openedBy))
+  ) {
     return null
   }
+  // A temporary keychain error hides the client, but does not retire this
+  // pairing's cache. Only connectable profiles enter the board's live sources.
   const marker = rearMarker(host.id)
-  return marker && host.profile ? rearSource(host, marker) : null
+  return marker ? rearSource(host, marker) : null
 }
 
 export function currentSource(source: RearSource) {

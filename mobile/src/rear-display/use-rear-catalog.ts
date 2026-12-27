@@ -51,10 +51,11 @@ async function readCatalog(current: () => boolean): Promise<RearCatalog | null> 
     key: JSON.stringify(
       catalog
         .map(
-          ({ id, relay, directEndpointOrigin }) =>
+          ({ id, relay, directEndpointOrigin, credentialStatus }) =>
             [
               id,
               sessions.get(id)?.session,
+              credentialStatus,
               Boolean(relay),
               directEndpointOrigin,
               peekActiveHostDeviceKey(id)?.deviceId

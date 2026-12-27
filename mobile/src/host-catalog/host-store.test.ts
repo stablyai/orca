@@ -95,6 +95,19 @@ describe('host-store cold-start catalog loading', () => {
       const replacement = (await loadHostCatalog())[0]?.pairingGeneration
       expect(replacement).toBeTruthy()
       expect(replacement).not.toBe(original)
+      // No marker listener is installed here. A board closed during both
+      // actions must still see a different namespace on its next launch.
+      setHostUserDisconnected(host.id, true)
+      await hostListMutationsSettled()
+      const paused = (await loadHostCatalog())[0]
+      expect(paused?.userDisconnected).toBe(true)
+      expect(paused?.pairingGeneration).toBeTruthy()
+      expect(paused?.pairingGeneration).not.toBe(replacement)
+      setHostUserDisconnected(host.id, false)
+      await hostListMutationsSettled()
+      const resumed = (await loadHostCatalog())[0]
+      expect(resumed?.userDisconnected).toBeUndefined()
+      expect(resumed?.pairingGeneration).toBe(paused?.pairingGeneration)
     } finally {
       publisher.mockRestore()
     }
