@@ -1,5 +1,5 @@
 import { lstat, realpath, stat } from 'node:fs/promises'
-import { join, relative } from 'node:path'
+import { join } from 'node:path'
 import { isDescendantOrEqualExact } from '../../../filesystem/local-file-io/filesystem-path-containment'
 import { extractExecError } from '../../command-runner/process-capture/exec-error'
 import { readGitWorktreeRootCommands, runGitRepoCommands } from './repo-detection-command'
@@ -49,7 +49,7 @@ export async function hasConfirmedNoGitCheckoutAtRoot(path: string): Promise<boo
   return (
     !!realRoot &&
     !!realPath &&
-    relative(realRoot, realPath) !== '' &&
+    realRoot !== realPath &&
     isDescendantOrEqualExact(realPath, realRoot)
   )
 }

@@ -78,7 +78,7 @@ async function resolveOriginalFolderDiff(
   }
 
   const oldFile = paths.oldPath && resolve(realRoot, paths.oldPath)
-  if (oldFile && (relative(owner, oldFile) === '' || !isDescendantOrEqualExact(oldFile, owner))) {
+  if (oldFile && (oldFile === owner || !isDescendantOrEqualExact(oldFile, owner))) {
     throw new Error('The previous file path is outside the member repository')
   }
   // A stale member path must not follow a replacement link or borrow an ancestor's Git index.

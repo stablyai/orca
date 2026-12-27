@@ -1,6 +1,7 @@
 import { rm, writeFile } from 'node:fs/promises'
 import path from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
+import type * as ArchiveFsModule from '../asar-transparent-fs'
 import type * as ContainmentModule from './filesystem-path-containment'
 import {
   makeDistinctSiblings,
@@ -54,6 +55,7 @@ async function verifyPlatformPathCases(
 
 afterEach(async () => {
   vi.doUnmock('node:path')
+  vi.doUnmock('../asar-transparent-fs')
   vi.resetModules()
   await Promise.all(scratchDirs.splice(0).map((dir) => rm(dir, { recursive: true, force: true })))
 })
@@ -78,14 +80,11 @@ const WINDOWS_CASES: readonly LiteralCase[] = [
   ['C:\\Work\\Repo', ['C:\\Work\\Repo'], true],
   ['C:\\Work\\Repo\\file.ts', ['C:\\Work\\Repo\\'], true],
   ['c:\\work\\repo\\file.ts', ['C:\\Work\\Repo'], true],
-  ['c:\\work\\repo', ['C:\\Work\\Repo'], true],
-  ['c:\\work\\repo2', ['C:\\Work\\Repo'], false],
   ['C:\\Work\\Repo\\..', ['C:\\Work\\Repo'], false],
   ['C:\\Work\\wt-10\\file.ts', ['C:\\Work\\wt-1'], false],
   ['\\\\server\\share\\team\\file.ts', ['\\\\server\\share\\team'], true],
   ['\\\\server\\share\\team-2\\file.ts', ['\\\\server\\share\\team'], false],
   [WSL_WT1, [WSL_WT1], true],
-  [WSL_WT1.replace('wt-1', 'WT-1'), [WSL_WT1], false],
   [`${WSL_WT1}\\file.ts`, [WSL_WT1], true],
   [`${WSL_WT1}0\\file.ts`, [WSL_WT1], false],
   ['\\\\wsl.localhost\\Debian\\home\\dev\\wt-1\\file.ts', ['\\\\wsl.localhost\\Ubuntu\\'], false]
@@ -112,6 +111,42 @@ describe('isDescendantOrEqualToAnyAsync Set lookup equivalence', () => {
       '\\\\wsl$\\Ubuntu\\home\\dev\\wt-1\\file.ts'
     ]
     await verifyPlatformPathCases(win32Path, WINDOWS_CASES, extraRoots, extraTargets)
+  })
+
+  it('allows a Windows root in another letter case only when both spellings are one directory entry', async () => {
+    const wslRecased = WSL_WT1.replace('wt-1', 'WT-1')
+    const identities = new Map([
+      ['C:\\Work\\Repo', { dev: 7n, ino: 9007199254740992n }],
+      ['c:\\work\\repo', { dev: 7n, ino: 9007199254740992n }],
+      // A sibling in a case-sensitive folder; as a plain number its id rounds to the root's.
+      ['C:\\Work\\REPO', { dev: 7n, ino: 9007199254740993n }],
+      ['D:\\Repo', { dev: 8n, ino: 0n }],
+      ['d:\\repo', { dev: 8n, ino: 0n }],
+      [WSL_WT1, { dev: 9n, ino: 1n }],
+      [wslRecased, { dev: 9n, ino: 1n }]
+    ])
+    vi.doMock('../asar-transparent-fs', async (importOriginal) => ({
+      ...(await importOriginal<typeof ArchiveFsModule>()),
+      lstatBigInt: async (target: string) => {
+        const identity = identities.get(target)
+        if (!identity) {
+          throw new Error('ENOENT')
+        }
+        return identity
+      }
+    }))
+    const { isDescendantOrEqualToAnyAsync } = await loadContainmentWith(win32Path)
+
+    const cases: readonly LiteralCase[] = [
+      ['c:\\work\\repo', ['C:\\Work\\Repo'], true],
+      ['C:\\Work\\REPO', ['C:\\Work\\Repo'], false],
+      ['C:\\WORK\\repo', ['C:\\Work\\Repo'], false],
+      ['d:\\repo', ['D:\\Repo'], false],
+      [wslRecased, [WSL_WT1], false]
+    ]
+    for (const [target, roots, expected] of cases) {
+      expect(await isDescendantOrEqualToAnyAsync(target, roots), target).toBe(expected)
+    }
   })
 
   it('preserves Unicode normalization rules and snapshots a live Set before awaiting', async () => {
