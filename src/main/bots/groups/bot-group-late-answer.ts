@@ -30,7 +30,7 @@ export function continuedRequest(
   const text =
     source?.author.kind === 'owner'
       ? quotedWords(stripSentImagePromptMarkers(source.text, source.images?.length ?? 0)) ||
-        botGroupMessageSummary(source)
+        sliceAtCodeUnitLimit(botGroupMessageSummary(source), QUOTED_LIMIT)
       : ''
   return {
     rootRequestId,

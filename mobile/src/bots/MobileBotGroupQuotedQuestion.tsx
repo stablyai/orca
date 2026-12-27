@@ -34,7 +34,11 @@ export function MobileBotGroupQuotedQuestion({
   return (
     <Pressable
       accessibilityRole="button"
-      accessibilityLabel={`${t('bots.groups.replyToValue', 'Reply to {{value0}}', { value0: name })}: ${text}`}
+      accessibilityLabel={t(
+        'bots.items.activity.replyingTo',
+        'Replying to: {{question}}. Go to the question',
+        { question: `${name}: ${text}` }
+      )}
       hitSlop={{ top: spacing.md }}
       onPress={() => onOpen(from?.operationId ?? id)}
       style={({ pressed }) => [styles.row, pressed && pressedStyle]}

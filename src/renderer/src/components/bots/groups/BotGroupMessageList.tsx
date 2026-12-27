@@ -23,7 +23,7 @@ import type { BotGroupTranscriptRows } from './bot-group-transcript-rows'
 import { BotGroupPeerRequestLine } from './BotGroupPeerRequestLine'
 import { useBotGroupMessageRange } from './use-bot-group-message-range'
 import { BotGroupTurn } from './BotGroupTurn'
-import type { BotGroupRoomRow } from '#shared/bots/groups/bot-group-room-order'
+import { botGroupRowHolds, type BotGroupRoomRow } from '#shared/bots/groups/bot-group-room-order'
 import { BotGroupRemoteAsk } from './BotGroupRemoteAsk'
 import { BotGroupUnaskedLine } from './BotGroupUnaskedLine'
 
@@ -264,10 +264,7 @@ export function BotGroupMessageList({
   useImperativeHandle(
     revealRef,
     () => (messageId: string) => {
-      const index = messages.findIndex(
-        ({ id, turns }) =>
-          id === messageId || turns.some(({ operationId }) => operationId === messageId)
-      )
+      const index = messages.findIndex((message) => botGroupRowHolds(message, messageId))
       if (index === -1) {
         return false
       }

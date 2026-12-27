@@ -1,8 +1,8 @@
 import { splitBotGroupAgentSwitch } from '../../../src/shared/bots/groups/bot-group-agent-switch-line'
 import { MobileNativeChatHarnessSwitchedDivider } from '../session/native-chat/transcript/MobileNativeChatDivider'
 import { useMobileTranslation } from '../i18n/use-mobile-translation'
-import { memo, useCallback, useMemo } from 'react'
-import { Pressable, Text, View, type HostInstance } from 'react-native'
+import { memo, useMemo } from 'react'
+import { Pressable, Text, View } from 'react-native'
 import { folderWorkspaceKey } from '../../../src/shared/workspace/identity/workspace-scope'
 import { useMobileNativeChatVisualRenderer } from '../session/native-chat/visual/MobileNativeChatVisual'
 import { MobileNativeChatVisualContext } from '../session/native-chat/visual/mobile-native-chat-visual-context'
@@ -138,11 +138,6 @@ const MobileBotGroupTurnBody = memo(function MobileBotGroupTurnBody({
     journalItems,
     visible
   })
-  const { drawn } = jump
-  const drawnTurn = useCallback(
-    (view: HostInstance | null) => (view ? drawn(turn.operationId, view) : undefined),
-    [drawn, turn.operationId]
-  )
   const { agentSwitch, items } = useMemo(() => splitBotGroupAgentSwitch(rowItems), [rowItems])
   const canHide = Boolean(line || detached)
   const quiet = useMemo(
@@ -261,7 +256,10 @@ const MobileBotGroupTurnBody = memo(function MobileBotGroupTurnBody({
             {agentSwitch ? (
               <MobileNativeChatHarnessSwitchedDivider look={agentSwitch} fontScale={fontScale} />
             ) : null}
-            <View ref={drawnTurn} style={styles.turn}>
+            <View
+              ref={(view) => (view ? jump.drawn(turn.operationId, view) : undefined)}
+              style={styles.turn}
+            >
               {question ? (
                 <MobileBotGroupQuotedQuestion
                   question={question}

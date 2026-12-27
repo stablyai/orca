@@ -73,6 +73,10 @@ const drawsNothing = (message: BotGroupMessage) =>
     ({ reply, outcome, answer }) => reply === null && outcome === 'success' && answer === undefined
   )
 
+/** Whether a row is this post, or draws this turn. */
+export const botGroupRowHolds = ({ id, turns }: BotGroupMessage, wanted: string): boolean =>
+  id === wanted || turns.some(({ operationId }) => operationId === wanted)
+
 // A late answer's row stays the same object while its line does.
 const withQuestion = new WeakMap<BotGroupMessage, BotGroupRoomRow>()
 
@@ -83,7 +87,6 @@ function withNeededQuestions(
 ): BotGroupRoomRow[] {
   let above: string | undefined
   let last: BotGroupRoomRow | undefined
-  let loaded: Set<string> | undefined
   return rows.map((row) => {
     if (drawsNothing(row)) {
       return row
@@ -97,17 +100,11 @@ function withNeededQuestions(
     }
     above = undefined
     const question = row.serves
-    const from = question?.from?.operationId
-    if (!question?.text || (from && before?.turns.some((turn) => turn.operationId === from))) {
+    const asked = question?.from?.operationId ?? question?.id ?? ''
+    const answersAbove = question?.from && before && botGroupRowHolds(before, asked)
+    const gone = !hasEarlier && !rows.some((other) => botGroupRowHolds(other, asked))
+    if (!question?.text || answersAbove || gone) {
       return row
-    }
-    if (!hasEarlier) {
-      loaded ??= new Set(
-        rows.flatMap(({ id, turns }) => [id, ...turns.map((turn) => turn.operationId)])
-      )
-      if (!loaded.has(from ?? question.id)) {
-        return row
-      }
     }
     const known = withQuestion.get(row) ?? { ...row, question }
     withQuestion.set(row, known)

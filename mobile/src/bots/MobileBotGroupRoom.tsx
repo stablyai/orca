@@ -265,7 +265,7 @@ export function MobileBotGroupRoom({
           roomId={roomId}
           data={data}
           members={faces}
-          onLoadEarlier={() => void loadEarlier()}
+          onLoadEarlier={loadEarlier}
         >
           {(fontScale, jump) =>
             timeline.map((message) => (

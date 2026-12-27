@@ -17,6 +17,13 @@ export function BotGroupQuotedQuestion({
   const t = useTranslate()
   const bots = useBots()
   const name = from?.name ?? t('bots.items.activity.you', 'You')
+  const label = t(
+    'bots.items.activity.replyingTo',
+    'Replying to: {{question}}. Go to the question',
+    {
+      question: `${name}: ${text}`
+    }
+  )
   return (
     <div className="@container/turn mb-1">
       <div className="relative pl-8 @max-[18em]/turn:pl-6">
@@ -27,7 +34,7 @@ export function BotGroupQuotedQuestion({
         <button
           type="button"
           title={text}
-          aria-label={`${t('bots.groups.replyToValue', 'Reply to {{value0}}', { value0: name })}: ${text}`}
+          aria-label={label}
           onClick={(event) => onOpen(from?.operationId ?? id, event.detail === 0)}
           className="flex h-4 max-w-full min-w-0 items-center gap-1.5 rounded-sm text-xs text-chat-foreground-faint hover:text-chat-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
         >
@@ -42,7 +49,9 @@ export function BotGroupQuotedQuestion({
             <OwnerAvatar className={FACE} />
           )}
           <span className="max-w-1/2 shrink-0 truncate font-medium">{name}</span>
-          <span className="truncate">{text}</span>
+          <span dir="auto" className="truncate">
+            {text}
+          </span>
         </button>
       </div>
     </div>

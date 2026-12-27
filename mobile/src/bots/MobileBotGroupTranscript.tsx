@@ -24,6 +24,7 @@ import type { MobileBotAvatarSource } from './host-bot-row-facts'
 import type { Translate } from '../i18n/mobile-i18n'
 import {
   useMobileBotGroupQuestionJump,
+  type LoadEarlier,
   type MobileBotGroupQuestionJump
 } from './use-mobile-bot-group-question-jump'
 import { useThemedStyles } from '../theme/themed-styles'
@@ -60,7 +61,7 @@ export function MobileBotGroupTranscript({
   data: BotGroupTranscript | null
   /** Who is in the room, for its empty state. */
   members: readonly { id: string; name: string; avatar: MobileBotAvatarSource }[]
-  onLoadEarlier?: () => void
+  onLoadEarlier?: LoadEarlier
   children: (fontScale: number, jump: MobileBotGroupQuestionJump) => ReactNode
 }) {
   const styles = useThemedStyles(groupStylesSheet)
@@ -157,7 +158,7 @@ export function MobileBotGroupTranscript({
             scrollEventThrottle={32}
           >
             {data?.hasEarlier && onLoadEarlier ? (
-              <Pressable accessibilityRole="button" onPress={onLoadEarlier}>
+              <Pressable accessibilityRole="button" onPress={() => void onLoadEarlier()}>
                 <Text style={[styles.notice, scaledType(typography.metaSize, fontScale, 4)]}>
                   {t('bots.groups.loadEarlierMessages', 'Load earlier messages')}
                 </Text>

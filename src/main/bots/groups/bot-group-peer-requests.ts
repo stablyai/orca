@@ -6,7 +6,11 @@ import {
   type BotGroup,
   type BotGroupMember
 } from '../../../shared/bots/groups/bot-group'
-import { turnGroupOperation, type GroupTurnOperation } from './bot-group-turn-operation'
+import {
+  guessedOperation,
+  sendingGroupOperation,
+  type GroupTurnOperation
+} from './bot-group-turn-operation'
 import { botGroupRoomTakesOver } from './bot-group-follow-up-delivery'
 import {
   startsBotGroupRequest,
@@ -28,7 +32,6 @@ import {
 import { botGroupPeerInstruction } from './bot-group-post-label'
 
 export { recordGroupWorker } from './bot-group-worker-binding'
-export { wokenTurnOperation } from './bot-group-turn-operation'
 
 export type GroupPeerScope = NonNullable<Awaited<ReturnType<typeof groupPeerScope>>>
 
@@ -61,7 +64,7 @@ export async function groupPeerScope(
   const reads = await (await requireStructuredHost(groups.runtime)).journalReads(sessionId)
   const submission = await reads.acceptedSendOfRow(sending.rootItemId)
   const sent = sending.turnItemId
-    ? await turnGroupOperation(groups, sessionId, reads, sending.turnItemId)
+    ? await sendingGroupOperation(groups, sessionId, reads, sending.turnItemId)
     : null
   const rootOperation = submission && botGroupSendOperation(submission)
   const person = botGroupRoomTakesOver(groups, { groupId: group.id, threadId })
@@ -191,6 +194,11 @@ export function reserveGroupMailTurn(
   // A reply about what the member asked for or started posts where it ends, below newer posts.
   const mailFollowUp = roots.some((root) => root.sourceSessionId === member.sessionId)
   const parentOperationIds = [...new Set(roots.flatMap((root) => root.operationId ?? []))]
+  const askedBy = asker ? first.operationId : undefined
+  const source =
+    askedBy && !groups.store.peerMailOperation(guessedOperation(askedBy))
+      ? groups.store.operationMessage(askedBy)
+      : null
   const replay = groups.store.operationMessage(input.operationId)
   if (replay?.turns.some((turn) => turn.operationId === input.operationId)) {
     if (mailFollowUp && !replay.mailFollowUp) {
@@ -252,12 +260,7 @@ export function reserveGroupMailTurn(
     ...(mailFollowUp ? { mailFollowUp: true as const } : {}),
     ...(ownRequest === 'reports' ? { fromReports: true as const } : {}),
     ...(ownRequest === 'chat' ? { fromChat: true as const } : {}),
-    ...(ownRequest
-      ? {}
-      : continuedRequest(
-          first,
-          asker && first.operationId ? groups.store.operationMessage(first.operationId) : null
-        )),
+    ...(ownRequest ? {} : continuedRequest(first, source)),
     ...(parentOperationIds.length ? { parentOperationIds } : {}),
     ...(requester
       ? { requester: { id: requester.id, name: requester.name, ...(told ? { told: true } : {}) } }
@@ -292,5 +295,5 @@ export async function liveGroupOperation(
   if (!host || !turnItemId) {
     return null
   }
-  return turnGroupOperation(groups, sessionId, await host.journalReads(sessionId), turnItemId)
+  return sendingGroupOperation(groups, sessionId, await host.journalReads(sessionId), turnItemId)
 }

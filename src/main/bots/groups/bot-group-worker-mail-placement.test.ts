@@ -6,6 +6,7 @@ import type { MessageRow } from '../../runtime/orchestration/db/orchestration-re
 import { BOT_GROUP_METHODS } from '../../runtime/rpc/methods/bots/groups/bot-groups'
 import { noteBotGroupMemberReply } from './bot-group-latest'
 import { reserveGroupMailTurn } from './bot-group-peer-requests'
+import { sendingGroupOperation } from './bot-group-turn-operation'
 import { room, setup } from './bot-group-recovery.test-fixture'
 import { groupTurnSnapshot, journalSubmission } from '../chats/bot-journal-submission.test-fixture'
 
@@ -185,7 +186,7 @@ function releaseRoom({ threadId, elsewhere }: { threadId?: string; elsewhere?: s
     )
     return botGroupRoomTimeline(page.messages, page.replies).map((row) => row.id)
   }
-  return { store, post, workerMail, askWriter, answer, wake, withdraw, finish, shown }
+  return { groups, store, post, workerMail, askWriter, answer, wake, withdraw, finish, shown }
 }
 
 it.each([
@@ -225,6 +226,31 @@ it("posts the reply to another member's answer where it ends, below the reply th
   await finish(SCOUT, 'read', 'The notes are ready')
 
   expect(await shown()).toEqual(['post', 'later-post', report, asked, 'newest-post', read])
+})
+
+it.each([
+  ['the question its job came from', 'ask', { id: 'post', text: 'post' }],
+  ['none when nothing records that question', undefined, { id: 'post' }],
+  ['none when the recorded turn is lost', 'gone', { id: 'post' }]
+])('an answer to mail that work of its own sent quotes %s', async (_, originTurnItemId, serves) => {
+  const { groups, store, post, askWriter, answer, wake, finish } = releaseRoom({})
+  const { turns } = store.message('post')!
+  post(undefined, 'seats', [{ ...turns[0]!, operationId: 'seats' }])
+  const [photos, seats, own] = ['ask', 'seats', 'own'].map((id) => groupTurnSnapshot(id, 'success'))
+  const { body } = own.items[0]!
+  const woken = { ...body, userItemId: 'own', originTurnItemId } as typeof body
+  const snapshot = {
+    items: [...photos.items, ...seats.items, { ...own.items[0]!, body: woken }],
+    submissions: [...photos.submissions, ...seats.submissions]
+  }
+  journal.mockResolvedValue({ snapshot, complete: true })
+  onTestFinished(() => void journal.mockReset())
+  const sent = await sendingGroupOperation(groups, SCOUT, { operationWindow: journal }, 'own')
+  const read = wake(SCOUT, 'read', answer(askWriter(sent!.operationId)))
+  post(undefined, 'newest-post')
+  await finish(SCOUT, 'read', 'All fine')
+  expect(store.message(read)).toMatchObject({ turns: [{ reply: 'All fine' }] })
+  expect(store.message(read)!.serves).toEqual(serves)
 })
 
 it('leaves the reply last when the answer it asked for came while that turn still ran', async () => {

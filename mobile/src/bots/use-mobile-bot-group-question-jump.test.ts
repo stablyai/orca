@@ -3,7 +3,10 @@ import type { HostInstance, ScrollViewInstance } from 'react-native'
 import { act, create, type ReactTestRenderer } from 'react-test-renderer'
 import { expect, it, vi } from 'vitest'
 import type { BotGroupTranscript } from '../../../src/shared/bots/groups/bot-group-transcript'
-import { useMobileBotGroupQuestionJump } from './use-mobile-bot-group-question-jump'
+import {
+  useMobileBotGroupQuestionJump,
+  type LoadEarlier
+} from './use-mobile-bot-group-question-jump'
 
 const page = (hasEarlier: boolean): BotGroupTranscript => ({
   group: {
@@ -21,8 +24,8 @@ const page = (hasEarlier: boolean): BotGroupTranscript => ({
   hasEarlier
 })
 
-it('loads earlier pages until the question is drawn, goes there once, and stops when the reader scrolls', () => {
-  const load = vi.fn()
+it('loads earlier pages until the question is drawn, goes there once, and stops when a load fails or the reader scrolls', async () => {
+  const load = vi.fn<LoadEarlier>()
   const release = vi.fn()
   const scrollTo = vi.fn()
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the jump uses only these two members.
@@ -56,5 +59,14 @@ it('loads earlier pages until the question is drawn, goes there once, and stops 
   room.cancel()
   act(() => view.update(at({ data: page(true) })))
   expect(load).toHaveBeenCalledTimes(3)
+  // Offline: the next message must not take up the jump again.
+  load.mockResolvedValueOnce(false)
+  await act(async () => room.jump.open('older'))
+  act(() => view.update(at({ data: page(true) })))
+  expect(load).toHaveBeenCalledTimes(4)
+  // The room had moved past the page: nothing changed, so it is asked for again.
+  load.mockResolvedValueOnce(true)
+  await act(async () => room.jump.open('older'))
+  expect(load).toHaveBeenCalledTimes(6)
   act(() => view.unmount())
 })

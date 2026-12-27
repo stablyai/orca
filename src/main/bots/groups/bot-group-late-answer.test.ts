@@ -11,6 +11,12 @@ it.each([
     '@juno Compare: price taste'
   ],
   ['its picture', '[Image #1]', ['menu.png'], 'menu.png'],
+  [
+    'no more than 500 letters',
+    '[a]: https://example.com/a\n'.repeat(90),
+    [],
+    expect.toSatisfy((words: string) => words.length === 500)
+  ],
   ['nothing when it has none', ' ', [], undefined]
 ])('quotes a post of a person by %s', (_, text, images, quoted) => {
   const post: BotGroupMessage = {
@@ -23,5 +29,5 @@ it.each([
     images: images.map((name) => ({ name, path: name, bytes: 1 })),
     turns: []
   }
-  expect(continuedRequest(rootOf(post), post).serves.text).toBe(quoted)
+  expect(continuedRequest(rootOf(post), post).serves.text).toEqual(quoted)
 })

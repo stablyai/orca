@@ -2,7 +2,7 @@ import type { BotGroupRoomRow } from '../../../src/shared/bots/groups/bot-group-
 // One post in a group room: the owner's message or a member's request line, the turns it started, and
 // its questions to bots on paired computers.
 import { useCallback, useMemo, useSyncExternalStore, type ComponentProps } from 'react'
-import { View, type HostInstance } from 'react-native'
+import { View } from 'react-native'
 import { botGroupOwnerMessageBlocks } from '../../../src/shared/bots/groups/bot-group'
 import type { NativeChatMessage } from '../../../src/shared/native-chat/native-chat-types'
 import { stripSentImagePromptMarkers } from '../../../src/shared/native-chat/transcript/images/native-chat-sent-image-prompt-markers'
@@ -95,13 +95,8 @@ export function MobileBotGroupPost({
       ...(message.automationRun ? { automationRun: message.automationRun } : {})
     }
   }, [message])
-  const { drawn } = jump
-  const drawnPost = useCallback(
-    (view: HostInstance | null) => (view ? drawn(message.id, view) : undefined),
-    [drawn, message.id]
-  )
   return (
-    <View ref={drawnPost}>
+    <View ref={(view) => (view ? jump.drawn(message.id, view) : undefined)}>
       {message.detached ? null : ownerMessage ? (
         <View style={styles.owner}>
           <MobileNativeChatMessage message={ownerMessage} fontScale={fontScale} withoutMeta />

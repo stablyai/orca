@@ -98,8 +98,7 @@ export async function handOffGroupMentions(
     const place = {
       groupId,
       ...(threadId ? { threadId } : {}),
-      rootRequestId,
-      rootSequence,
+      ...rootOf(message),
       serves: {
         id: rootRequestId,
         text: quotedWords(reply.full),

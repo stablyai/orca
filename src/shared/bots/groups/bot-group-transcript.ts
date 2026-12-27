@@ -66,9 +66,9 @@ export function earlierBotGroupPage(
   isCurrent: () => boolean
 ) {
   let loading = false
-  return async (data: BotGroupTranscript | null) => {
+  return async (data: BotGroupTranscript | null): Promise<boolean | undefined> => {
     if (!isCurrent() || loading || !data?.hasEarlier) {
-      return
+      return undefined
     }
     loading = true
     const before = data.messages[0]?.sequence
@@ -79,6 +79,7 @@ export function earlierBotGroupPage(
     if (page && isCurrent()) {
       apply({ kind: 'earlier', page })
     }
+    return Boolean(page)
   }
 }
 
