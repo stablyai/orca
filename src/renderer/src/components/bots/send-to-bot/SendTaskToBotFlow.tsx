@@ -207,7 +207,8 @@ export function SendTaskToBotFlow({
             {recipient ? (
               <TruncatedSidebarLabel
                 text={recipient}
-                className="mr-auto min-w-0 text-xs text-muted-foreground"
+                variant="meta"
+                className="mr-auto min-w-0"
                 tooltipSide="top"
               />
             ) : null}
