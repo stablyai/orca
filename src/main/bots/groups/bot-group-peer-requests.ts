@@ -30,7 +30,7 @@ import {
   rootOf
 } from './bot-group-mail-root'
 import { botGroupPeerInstruction } from './bot-group-post-label'
-import { parseOrcaSessionAddress } from '../../../shared/agent-session/identity/orca-session-address'
+import { parseOrcaSessionAddress } from '#shared/agent-session/identity/orca-session-address'
 
 export { recordGroupWorker } from './bot-group-worker-binding'
 
