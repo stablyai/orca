@@ -1,8 +1,8 @@
 import {
   foldGitHubWwwRemoteHost,
   normalizeGitHubRemoteHost
-} from '../../../shared/git/remotes/git-remote-host-alias'
-import type { GitHubRepositoryIdentity as GitHubOwnerRepo } from '../../../shared/github/repositories/repository-identity'
+} from '#shared/git/remotes/git-remote-host-alias'
+import type { GitHubRepositoryIdentity as GitHubOwnerRepo } from '#shared/github/repositories/repository-identity'
 
 export type GitHubRemoteIdentity = GitHubOwnerRepo & { host: string }
 

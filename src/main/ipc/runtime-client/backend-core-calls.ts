@@ -1,7 +1,7 @@
 import {
   BACKEND_DESKTOP_CORE_CHANNEL,
   BACKEND_RUNTIME_CONTROL_INVOKE_METHOD
-} from '../../../shared/backend/backend-control-lane'
+} from '#shared/backend/backend-control-lane'
 import {
   ApproveUncHostResultSchema,
   AuthorizeLocalPathResultSchema,
@@ -12,15 +12,18 @@ import {
   type AuthorizeLocalPathResult,
   type BackendDesktopCoreCall,
   type GetSshTargetResult,
+  type MainOwnedUiUpdates,
   type PermitShellNetworkPathsResult,
   type StoreLocalChatAttachmentResult
-} from '../../../shared/backend/backend-desktop-core-contract'
+} from '#shared/backend/backend-desktop-core-contract'
 import { backendRoleMessages } from '../../backend-desktop/backend-supervisor-state'
 import type { BackendRuntimeControlClient } from './backend-runtime-forwarding'
 
 export type BackendDesktopCoreClient = {
   authorizeLocalPath(path: string): Promise<AuthorizeLocalPathResult>
   storeLocalChatAttachment(name: string, bytes: Uint8Array): Promise<StoreLocalChatAttachmentResult>
+  saveNativeUiState(updates: MainOwnedUiUpdates): Promise<void>
+  prepareRestart(): Promise<void>
   permitShellNetworkPaths(paths: readonly string[]): Promise<PermitShellNetworkPathsResult>
   getSshTarget(connectionId: string): Promise<GetSshTargetResult>
   approveUncHost(host: string, persist: boolean): Promise<ApproveUncHostResult>
@@ -58,6 +61,18 @@ export function createBackendDesktopCoreCalls(
         throw new Error('The chat attachment store returned an invalid path.')
       }
       return parsed.data
+    },
+
+    async saveNativeUiState(updates) {
+      if ((await invoke({ call: 'saveNativeUiState', args: { updates } })) !== true) {
+        throw new Error('Backend did not confirm the saved window state.')
+      }
+    },
+
+    async prepareRestart() {
+      if ((await invoke({ call: 'prepareRestart' })) !== true) {
+        throw new Error('Backend did not confirm restart state preservation.')
+      }
     },
 
     async permitShellNetworkPaths(paths) {

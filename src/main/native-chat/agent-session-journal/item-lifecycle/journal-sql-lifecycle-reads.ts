@@ -1,13 +1,13 @@
 import type Database from '../../../sqlite/sync-database'
-import type { AgentJournalCursor } from '../../../../shared/agent-session/journal/agent-session-journal-identity'
-import type { AgentJournalRenderItem } from '../../../../shared/agent-session/journal/agent-session-journal-types'
-import { latestStructuredAgentSessionPrompt } from '../../../../shared/agent-session/requests/structured-agent-session-latest-request'
-import { antigravityUserDisplayText } from '../../../../shared/agent-session/view/messages/antigravity-orca-context-prefix'
+import type { AgentJournalCursor } from '#shared/agent-session/journal/agent-session-journal-identity'
+import type { AgentJournalRenderItem } from '#shared/agent-session/journal/agent-session-journal-types'
+import { latestStructuredAgentSessionPrompt } from '#shared/agent-session/requests/structured-agent-session-latest-request'
+import { antigravityUserDisplayText } from '#shared/agent-session/view/messages/antigravity-orca-context-prefix'
 import {
   readAgentJournalTurn,
   readAgentJournalTurnOutcome
-} from '../../../../shared/agent-session/lifecycle/records/agent-session-turn-record'
-import { agentJournalSubmissionKey } from '../../../../shared/agent-session/journal/agent-session-journal-item-key'
+} from '#shared/agent-session/lifecycle/records/agent-session-turn-record'
+import { agentJournalSubmissionKey } from '#shared/agent-session/journal/agent-session-journal-item-key'
 import { journalDomainContextHead } from '../continuation/journal-sql-continuation-context'
 import { newestJournalDomainTurnOrClear } from '../history/journal-sql-item-reads'
 import { isJournalSqlNoWorkWakeTurn } from '../status/journal-sql-wake-turn'
