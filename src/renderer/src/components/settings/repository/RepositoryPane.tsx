@@ -149,11 +149,10 @@ export function RepositoryPane({
   // Project-name search navigates to the project; it must not hide child controls that omit the name.
   const forceFullPaneForRepoMatch = matchesRepositoryIdentitySearch(searchQuery, repo)
 
-  const updateSelectedRepoHookSettings = (nextSettings: RepoHookSettings) => {
+  const updateSelectedRepoHookSettings = (nextSettings: RepoHookSettings) =>
     updateSelectedRepo(repo.id, {
       hookSettings: nextSettings
     })
-  }
 
   const refreshRepoWorktrees = useCallback(
     (repoId: string) =>

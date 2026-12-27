@@ -431,16 +431,6 @@
     "threadsSplit": {
       "resize": "Resize threads"
     },
-    "hoverCard": {
-      "pullRequest": "Pull request {{reference}}",
-      "mergeRequest": "Merge request {{reference}}",
-      "issue": "Issue {{reference}}",
-      "startedByAutomation": "Started by an automation",
-      "startedBy": "Started by {{name}}",
-      "madeWithCli": "Made with the Orca CLI",
-      "stopPort": "Stop",
-      "stopNamedPort": "Stop {{name}}"
-    },
     "workspaceDelete": {
       "startFailed": "Couldn't start the delete",
       "startFailedDetail": "Nothing was deleted. Try again."
@@ -2209,7 +2199,7 @@
       "fileChangedOnDisk": "{{file}} changed on disk.",
       "pictureCurrent": "Current picture",
       "agent": "Agent",
-      "agentModelDescription": "Applies to bot chats and automations. Existing Home Chats update on the next message.",
+      "agentModelDescription": "Applies to bot chats and automations. Existing Home Chats and groups update on the next message.",
       "permissions": "Permissions",
       "permissionsDescription": "Applies to new chats and existing Home Chats.",
       "active": "Active",
@@ -18356,7 +18346,6 @@
             "agentSessionQueued": "{{value0}} session queued",
             "sessionHistory": "Agent Session History",
             "agents": "Agents",
-            "resumePastSessions": "Resume past sessions",
             "refreshSessionHistory": "Refresh Session History",
             "searchSessions": "Search sessions",
             "clearSearch": "Clear search",
@@ -18424,11 +18413,6 @@
             "daysAgo": "{{value0}}d ago",
             "monthsAgo": "{{value0}}mo ago",
             "yearsAgo": "{{value0}}y ago",
-            "userRole": "You",
-            "agentRole": "Agent",
-            "toolRole": "Tool",
-            "systemRole": "System",
-            "sessionRole": "Session",
             "worktree": "Worktree",
             "prompt": "Prompt",
             "firstPrompt": "First prompt",
@@ -18453,7 +18437,6 @@
           },
           "AiVaultSessionRow": {
             "noPreviewAvailable": "No conversation preview available",
-            "recoverableBadge": "Not saved",
             "dragToResume": "Drag to resume in a new tab",
             "resumeInNewTab": "Resume in New Tab",
             "toggleSessionDetails": "{{value0}} session details",
@@ -18464,7 +18447,6 @@
             "revealArtifactsFolder": "Reveal Artifacts Folder",
             "copySessionId": "Copy Session ID",
             "copyLogPath": "Copy Log Path",
-            "messageCount": "{{value0}} msgs",
             "hideDetails": "Hide Details",
             "showDetails": "Show Details",
             "moreSessionActions": "More Session Actions",
@@ -18476,8 +18458,6 @@
             "sessionRole": "Session",
             "jumpToOriginalPane": "Jump to Original Pane",
             "jumpToWorktree": "Jump to Worktree",
-            "subagentCountSingular": "1 subagent",
-            "subagentCountPlural": "{{value0}} subagents",
             "delete": "Delete",
             "deleteReasonNonLocalHost": "Only sessions on this device can be deleted.",
             "deleteReasonHostUpdateRequired": "Update {{value0}} to delete its sessions from here.",
@@ -18538,7 +18518,6 @@
           },
           "AiVaultSessionSubagents": {
             "subagentsCount": "Subagents ({{value0}})",
-            "messageCount": "{{value0}} msgs",
             "viewLog": "View Log"
           },
           "aiVaultSessionLogOpen": {
@@ -25757,6 +25736,10 @@
         "phaseTitle": "Phase {{index}}",
         "phasePosition": "Phase {{position}}/{{phases}}",
         "notListed": "{{count}} more not listed"
+      },
+      "movedProjectChat": {
+        "text": "This project moved to the {{distro}} host, so new chats start there.",
+        "open": "New chat there"
       }
     },
     "tab": {
@@ -28081,7 +28064,6 @@
   "sessionSearch": {
     "panel": {
       "loadMore": "Load more matches",
-      "indexedHistory": "Indexed history",
       "hostsSkipped": "Not searched: {{value0}}",
       "sortRelevance": "Most relevant",
       "sortNewest": "Newest",
@@ -28177,6 +28159,23 @@
     }
   },
   "aiVault": {
+    "sessionType": "Session type",
+    "allSessions": "All sessions",
+    "mainSessions": "Main sessions",
+    "subagentSessions": "Sub-agents",
+    "messageCount_one": "{{count}} message",
+    "messageCount_other": "{{count}} messages",
+    "childSessions_one": "{{count}} child session",
+    "childSessions_other": "{{count}} child sessions",
+    "currentWorkspaceHint": "(current)",
+    "taskAssigned": "Task assigned",
+    "prompt": "Prompt",
+    "noMainSessions": "No main sessions in this list",
+    "noSubagents": "No sub-agents in this list",
+    "showAllSessions": "Show all sessions",
+    "includesOrcaWorkers": "Includes Orca workers",
+    "orcaWorker": "Orca worker",
+    "codexSubagent": "Sub-agent",
     "sessionAccount": "Account",
     "sessionAccountUnknown": "Unknown",
     "antigravityReferenceDescription": "Continues in a new Antigravity CLI conversation using this transcript as a reference.",
@@ -31460,6 +31459,7 @@
       "repoNotFound": "Repo not found: {{repoId}}",
       "remoteRepoUnsupported": "Ephemeral VM recipes run on the local desktop host in v1.",
       "recipeNotFound": "Recipe not found: {{recipeId}}",
+      "recipeTrustMismatch": "Recipe {{recipeId}} changed in orca.yaml and needs approval before running.",
       "runtimeNotFound": "Unknown ephemeral VM runtime: {{runtimeId}}",
       "runtimeRepoMissing": "Ephemeral VM runtime has no repo id: {{runtimeId}}",
       "provisionCancelled": "Provisioning cancelled.",
@@ -32034,6 +32034,7 @@
       "hideBotWorkspaces": "Hide bot workspaces",
       "hideBotWorkspacesAria": "List a bot's workspaces, made or taken over, only under the bot, not in their project",
       "madeBy": "Made by {{name}}",
+      "botHeader": "Bot",
       "moveToProject": "Move to Project",
       "heading": "Workspaces · {{total}}"
     },
@@ -34293,6 +34294,15 @@
       "handOver": "Hand over",
       "menu": "Hand to bot…"
     },
+    "sendTask": {
+      "menu": "Send to bot…",
+      "title": "Send to bot in a new chat",
+      "note": "What should it do?",
+      "send": "Send",
+      "moreWorkspaceActions": "More workspace actions",
+      "notSent": "Couldn't send this to {{bot}}. Try again.",
+      "unavailable": "{{bot}} can't take this now. Pick another bot."
+    },
     "palette": {
       "section": "Bots",
       "upNext_one": "{{count}} new suggestion",
@@ -35584,7 +35594,7 @@
       "title": "Switch {{name}} to {{agent}}?",
       "titleWithModel": "Switch {{name}} to {{agent}} · {{model}}?",
       "action": "Switch to {{agent}}",
-      "body": "Home Chat, new chats, and automations will use {{agent}}. Other chats and Slack threads won't change."
+      "body": "Home Chat, new chats, and automations will use {{agent}}. Groups switch too. Other chats and Slack threads won't change."
     },
     "chatAgentSwitch": {
       "thisChatOnly": "This chat only",
@@ -35863,6 +35873,7 @@
     }
   },
   "installedBundleReplaced": {
+    "reopen": "Restart Orca to open a window. If you choose Later, Orca will keep running without a window.",
     "detailWithVersions": "Version {{installedVersion}} is now installed, but this window is still running {{runningVersion}}. Until Orca restarts, some panels and files may fail to open.",
     "detail": "The installed files no longer match the build this window is running. Until Orca restarts, some panels and files may fail to open.",
     "restart": "Restart Orca",

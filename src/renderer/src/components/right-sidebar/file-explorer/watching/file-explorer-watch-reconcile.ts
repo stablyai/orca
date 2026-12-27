@@ -18,6 +18,8 @@ import {
 
 export type ProcessFileExplorerFsPayloadArgs = {
   payload: FsChangedPayload
+  /** The events already name the link path, so no other row can be an alias of them. */
+  fromLinkedFolder?: boolean
   currentWorktreePath: string
   worktreeId: string
   cache: Record<string, DirCache>
@@ -77,6 +79,7 @@ export function processFileExplorerFsPayload(
 ): FileExplorerBatchPurge | null {
   const {
     payload,
+    fromLinkedFolder,
     currentWorktreePath,
     cache,
     expanded,
@@ -130,7 +133,7 @@ export function processFileExplorerFsPayload(
       updatedChild !== undefined &&
       !updatedChild.isDirectory &&
       updatedChild.isSymlink === false
-    if (!knownFileUpdate) {
+    if (!knownFileUpdate && !fromLinkedFolder) {
       hasLinkedCache ??= hasCachedDirectoryLink(cache, cachePathIndex())
       // Native events name the target, so cached aliases need the existing bounded refresh too.
       needsFullRefresh ||= hasLinkedCache

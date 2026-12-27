@@ -11,6 +11,7 @@ import { BranchSnapshotMetadata } from './branch-ref-snapshot-metadata'
 import {
   createBranchRefProjection,
   exactBranchRefArgs,
+  exactBranchRefNames,
   isExactBranchRow,
   projectBranchRefs,
   type BranchRef
@@ -19,7 +20,8 @@ import {
   BRANCH_SNAPSHOT_MAX_BYTES,
   readExactBranchRefs,
   readBranchRefSnapshot,
-  readBranchRemoteNames
+  readBranchRemoteNames,
+  type BranchRefSnapshot
 } from './branch-ref-snapshot-read'
 import { throwIfWslStopTripped } from '../../../wsl/filesystem/wsl-stop-tripwire-scope'
 export { BranchSnapshotIdentityChanged } from './branch-ref-snapshot-owners'
@@ -150,8 +152,8 @@ export class BranchRefSnapshotStore {
       }
       return page.length >= limit
     }
+    const capture = await this.capture(owner, identity, request, collect, page, null)
     const readPage = async (): Promise<BaseRefSearchResult[]> => {
-      const capture = await this.capture(owner, identity, request, collect, page, null)
       if (capture.snapshot) {
         return projectBranchRefs(capture.snapshot.refs, remotes, query, limit, remoteOnly)
       }
@@ -165,10 +167,17 @@ export class BranchRefSnapshotStore {
     const rows = await readPage()
     const name = query.trim()
     let exact = rows.filter((row) => isExactBranchRow(row, name))
+    const { snapshot } = capture
     // Only an owner hears about ref changes, and a change mid-search could mix two fetches in one page.
     if (exact.length === 0 && rows.length >= limit && owner) {
-      const found = await this.exactRows(identity, name, remotes, remoteOnly, project)
-      if (found.length > 0) {
+      const names = exactBranchRefNames(name, remotes, remoteOnly)
+      const refs = await this.exactRefs(identity, names, snapshot)
+      const found = refs
+        .flatMap((ref) => project(ref) ?? [])
+        .filter((row) => isExactBranchRow(row, name))
+      if (snapshot) {
+        exact = found
+      } else if (found.length > 0) {
         await this.cache.validate(identity, owner)
         exact = owner.generation === generation ? found : []
       }
@@ -178,20 +187,19 @@ export class BranchRefSnapshotStore {
       : [...exact, ...rows.filter((row) => !isExactBranchRow(row, name))].slice(0, limit)
   }
 
-  private async exactRows(
+  private async exactRefs(
     identity: BranchSnapshotIdentity,
-    name: string,
-    remotes: readonly string[],
-    remoteOnly: boolean,
-    project: (ref: BranchRef) => BaseRefSearchResult | null
-  ): Promise<BaseRefSearchResult[]> {
-    const args = exactBranchRefArgs(name, remotes, remoteOnly)
-    if (!args) {
+    names: ReadonlySet<string>,
+    snapshot: BranchRefSnapshot | null
+  ): Promise<BranchRef[]> {
+    if (names.size === 0) {
       return []
     }
+    if (snapshot) {
+      return snapshot.refs.filter((ref) => names.has(ref.refName))
+    }
     try {
-      const refs = await readExactBranchRefs(args, identity.cwd, identity.git)
-      return refs.flatMap((ref) => project(ref) ?? []).filter((row) => isExactBranchRow(row, name))
+      return await readExactBranchRefs(exactBranchRefArgs(names), identity.cwd, identity.git)
     } catch {
       // The page still stands without this lookup, unless WSL stopped during the read.
       throwIfWslStopTripped()

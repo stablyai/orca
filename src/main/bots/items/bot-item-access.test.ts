@@ -6,7 +6,7 @@ import { OWNER_ACTS_FOR, type BotRequestAsker } from '../../../shared/bots/acces
 import { testOrcaSessionId } from '../../../shared/agent-session/identity/orca-session-address-test-fixture'
 import type { DispatchCreator } from '../../runtime/orchestration/db/dispatch-depth'
 import { OrchestrationDb } from '../../runtime/orchestration/db/orchestration-db'
-import { resolveItem } from '../../runtime/rpc/methods/bots-items-write-support'
+import { resolveItem } from '../../runtime/rpc/methods/bots/items/write-support'
 import SyncDatabase from '../../sqlite/sync-database'
 import {
   botItemAccessOfCaller,

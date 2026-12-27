@@ -84,9 +84,12 @@ export class ClaudeHookService {
   }
 
   // Claude version-gates hook events; compatible CLIs use their own fixed plans.
-  private managedHookPlan(options: ClaudeHookInstallOptions): ClaudeManagedHookPlan {
+  private managedHookPlan(
+    options: ClaudeHookInstallOptions,
+    posixScript = process.platform !== 'win32'
+  ): ClaudeManagedHookPlan {
     return this.options.agent === 'claude'
-      ? getClaudeManagedHookPlan(options.claudeVersion)
+      ? getClaudeManagedHookPlan(options.claudeVersion, posixScript)
       : (this.options.hookPlan ?? OPENCLAUDE_MANAGED_HOOK_PLAN)
   }
 
@@ -236,7 +239,7 @@ export class ClaudeHookService {
     const remoteConfigPath = hs.getRemoteConfigPath(remoteHome, settings)
     const remoteScriptFileName = hs.getPosixManagedScriptFileName(settings)
     const remoteScriptPath = `${remoteHome.replace(/\/$/, '')}/.orca/agent-hooks/${remoteScriptFileName}`
-    const plan = this.managedHookPlan(options)
+    const plan = this.managedHookPlan(options, true)
     try {
       const posixOnly = await isPosixOnlyRemoteHook(agent, sftp, remoteConfigPath)
       for (let attempt = 0; attempt < MAX_CAS_ATTEMPTS; attempt++) {

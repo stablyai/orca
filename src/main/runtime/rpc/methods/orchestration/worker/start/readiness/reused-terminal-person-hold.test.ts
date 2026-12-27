@@ -73,7 +73,7 @@ async function followUp(
   })
   let sequence = 0
   const paint = async (data: string) => {
-    runtime.onPtyData(PTY_ID, data, ++sequence)
+    runtime.parts.ingestion.onPtyData(PTY_ID, data, ++sequence)
     await runtime.serializeMainTerminalBuffer(PTY_ID)
   }
   await paint(WORKING)
@@ -315,13 +315,13 @@ it('never types into or takes a process that replaced the one it was waiting on'
     agentLaunchAuthority: { launchToken: 'replacement', launchAgent: 'omp' }
   })
   worker.runtime.registerPreAllocatedHandleForPty(ptyId, TERMINAL_HANDLE)
-  await worker.runtime.syncWindowGraph(1, {
+  await worker.runtime.parts.graph.syncWindowGraph(1, {
     tabs: [{ tabId, worktreeId: WORKTREE_ID, title: 'omp', activeLeafId: leafId, layout: null }],
     leaves: [{ tabId, worktreeId: WORKTREE_ID, leafId, paneRuntimeId: 1, ptyId }],
     mountedLeaves: [{ tabId, leafId, paneRuntimeId: 1 }]
   })
   expect(worker.runtime.getTerminalPtyIdForHandle(TERMINAL_HANDLE)).toBe(ptyId)
-  worker.runtime.onPtyData(ptyId, WORKING, 1)
+  worker.runtime.parts.ingestion.onPtyData(ptyId, WORKING, 1)
   await vi.advanceTimersByTimeAsync(PAST_DEADLINE_MS)
   expect(worker.write).not.toHaveBeenCalled()
   expect(worker.custody(worker.dispatchId)).toBeUndefined()
@@ -401,7 +401,7 @@ async function refusedFollowUp() {
 
 it('never takes a terminal that refused the brief, so a stop leaves it open with its earlier worker', async () => {
   const worker = await refusedFollowUp()
-  const closeTerminal = vi.spyOn(worker.runtime, 'closeTerminal')
+  const closeTerminal = vi.spyOn(worker.runtime.parts.tabClose, 'closeTerminal')
   expect(await stopSingleWorker(worker.runtime, worker.dispatchId, undefined)).toMatchObject({
     state: 'stopped',
     processAction: 'none'
@@ -436,7 +436,7 @@ it('waits on when a draft is there as the start call would hand over, keeping th
     true,
     true
   )
-  const closeTerminal = vi.spyOn(worker.runtime, 'closeTerminal')
+  const closeTerminal = vi.spyOn(worker.runtime.parts.tabClose, 'closeTerminal')
   await vi.advanceTimersByTimeAsync(3 * DEADLINE_MS)
   expect(worker.handOver).not.toHaveBeenCalled()
   expect(worker.write).not.toHaveBeenCalled()
@@ -515,7 +515,7 @@ it('waits on a Claude question already open within the start call, then types th
 async function draftedFollowUp() {
   const worker = await followUp(QUESTION, true, 'omp', undefined, true)
   const closeTerminal = vi
-    .spyOn(worker.runtime, 'closeTerminal')
+    .spyOn(worker.runtime.parts.tabClose, 'closeTerminal')
     .mockRejectedValue(new Error('not closed in this test'))
   await worker.paint(composer('half a thought') + report('idle'))
   await vi.advanceTimersByTimeAsync(3 * WORKER_AUTO_CLOSE_GRACE_MS)
