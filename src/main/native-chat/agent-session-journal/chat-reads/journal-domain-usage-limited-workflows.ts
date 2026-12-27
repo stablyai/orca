@@ -7,7 +7,7 @@ import type { JournalSqlScope } from './journal-sql-scope'
 export type JournalUsageLimitedWorkflow = {
   label: string
   agents: number
-  resume: string | null
+  resume: string
 }
 
 // The description can contain example calls. Only take the one paired with the CLI's run ID.
@@ -125,8 +125,9 @@ export function readJournalDomainUsageLimitedWorkflows(
       call?.kind === 'tool-call' && call.name === 'Workflow'
         ? RESUME_CALL.exec(call.output?.head ?? '')
         : null
-    return resume && resumed.has(resume[1])
-      ? []
-      : [{ label: run.label, agents, resume: resume?.[2] ?? null }]
+    // Without its run ID, Claude could only start the paid work over.
+    return resume && !resumed.has(resume[1])
+      ? [{ label: run.label, agents, resume: resume[2] }]
+      : []
   })
 }

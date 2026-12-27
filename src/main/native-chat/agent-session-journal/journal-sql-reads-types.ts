@@ -104,7 +104,7 @@ export type JournalSqlReads = AgentSessionJournalReads & {
     runId: string
   ): Promise<{ items: AgentJournalRenderItem[]; sent: AgentJournalRenderItem[] }>
   turnRanSince(openedAt: number | null): Promise<boolean>
-  /** Claude workflow runs a usage limit cut short with nobody acting on it since. */
+  /** Resumable Claude workflow runs a usage limit cut short with nobody acting on it since. */
   usageLimitedWorkflows(): Promise<JournalUsageLimitedWorkflow[]>
   /** When the agent was handed (else submitted) its newest accepted send admitted as a person's;
    *  null when none. */
