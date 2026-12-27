@@ -20,11 +20,13 @@ import type { TaskSourceContext } from '../../../../../shared/work-items/task-so
 import type { WorkspaceStatus } from '../../../../../shared/worktree/types'
 import type { WorkspaceSource as WorkspaceCreateTelemetrySource } from '../../../../../shared/workspace/creation/workspace-source'
 import type { LinkedWorkItemSummary } from '@/lib/workspace/creation/new-workspace'
-import type { BaseBranchStartPoint } from './target-store-model'
 import type { WorkspaceCreationTargetHint } from '@/lib/workspace/creation/project-host-workspace-target'
 import { selectWorktreesByRepo } from '@/store/workspaces/catalog/workspace-record-fields'
 import { selectAllKnownWorkspaceStatuses } from '@/store/workspaces/status/host-workspace-status-columns'
 import { appStoreActions } from '@/store/actions'
+
+/** 'parent-branch' yields to the project default on the same branch; 'chosen' is kept as is. */
+export type BaseBranchStartPoint = 'parent-branch' | 'chosen'
 
 export type ComposerStateInput = {
   initialRepoId?: string
@@ -55,7 +57,6 @@ const NEVER_CANCEL_COMPOSER_SUBMIT = (): boolean => false
 const COMPOSER_TARGET_ACTIONS = {
   setNewWorkspaceDraft: appStoreActions.setNewWorkspaceDraft,
   clearNewWorkspaceDraft: appStoreActions.clearNewWorkspaceDraft,
-  updateRepo: appStoreActions.updateRepo,
   createFolderWorkspace: appStoreActions.createFolderWorkspace,
   closeModal: appStoreActions.closeModal,
   openSettingsPage: appStoreActions.openSettingsPage,
@@ -90,22 +91,6 @@ export function useComposerTargetStore(options: ComposerStateInput) {
     enableIssueAutomation = true,
     initialProjectGroupId
   } = options
-
-  const actions = COMPOSER_TARGET_ACTIONS
-
-  const {
-    setNewWorkspaceDraft,
-    clearNewWorkspaceDraft,
-    updateRepo,
-    createFolderWorkspace,
-    closeModal,
-    openSettingsPage,
-    openSettingsTarget,
-    setActiveRuntimeEnvironmentPreference,
-    prefetchWorktreeCreateBase,
-    prefetchWorkItems,
-    fetchSparsePresets
-  } = actions
 
   const repos = useAppStoreKey('repos')
 
@@ -224,18 +209,7 @@ export function useComposerTargetStore(options: ComposerStateInput) {
     telemetrySource,
     enableIssueAutomation,
     initialProjectGroupId,
-    actions,
-    setNewWorkspaceDraft,
-    clearNewWorkspaceDraft,
-    updateRepo,
-    createFolderWorkspace,
-    closeModal,
-    openSettingsPage,
-    openSettingsTarget,
-    setActiveRuntimeEnvironmentPreference,
-    prefetchWorktreeCreateBase,
-    prefetchWorkItems,
-    fetchSparsePresets,
+    ...COMPOSER_TARGET_ACTIONS,
     repos,
     projects,
     projectGroups,
@@ -249,10 +223,7 @@ export function useComposerTargetStore(options: ComposerStateInput) {
     sparsePresetsByRepo,
     workspaceStatuses,
     sshConnectionStates,
-    sshTargetLabels,
     sshConnectedGeneration,
-    runtimeEnvironments,
-    runtimeStatusByEnvironmentId,
     workspaceHostScope,
     eligibleRepos,
     hostOptions,

@@ -93,6 +93,13 @@ export function ensureAppWindowChromeIpcInstalled(): void {
     }
   })
 
+  // A restored or reloaded fullscreen window enters fullscreen before its renderer listens.
+  ipcMain.on('browser:tabRequestsReady', (event) => {
+    if (fullSenderWindow(event)?.window.isFullScreen()) {
+      event.sender.send('window:fullscreen-changed', true)
+    }
+  })
+
   ipcMain.on('ui:open-settings', (event) => {
     if (fullSenderWindow(event)) {
       openSettingsHandler?.()

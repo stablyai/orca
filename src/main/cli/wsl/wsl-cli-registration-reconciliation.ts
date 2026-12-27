@@ -1,4 +1,4 @@
-import type { CliInstallState, CliInstallStatus } from '../../../shared/cli/cli-install-types'
+import type { CliInstallState, CliInstallStatus } from '#shared/cli/cli-install-types'
 import { listWslDistrosAsync } from '../../wsl/discovery/distro-catalog'
 import {
   deferUntilWslDistroRunning,
@@ -13,8 +13,8 @@ import {
 } from './wsl-cli-registration-registry'
 import { WslCliInstaller } from './wsl-cli-installer'
 import { runSerializedWslCliRegistrationOperation } from './wsl-cli-registration-operation'
-import { readWslHostDeployments } from '../../../shared/remote-runtime/host-store/runtime-environment-registry'
-import { errorMessage } from '../../../shared/errors/error-message'
+import { readWslHostDeployments } from '#shared/remote-runtime/host-store/runtime-environment-registry'
+import { errorMessage } from '#shared/errors/error-message'
 
 // Why: each repair spawns a guest shell; a small cap bounds the startup fan-out.
 const MAX_CONCURRENT_DISTRO_REPAIRS = 2

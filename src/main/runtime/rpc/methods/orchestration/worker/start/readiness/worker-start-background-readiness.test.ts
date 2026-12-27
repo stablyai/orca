@@ -45,18 +45,24 @@ function promptPane(cleared: () => boolean) {
   let repaint: (() => void) | undefined
   const runtime = {
     getTerminalPtyIdForHandle: () => 'pty-1',
-    subscribeToTerminalData: (_pty: string, listener: () => void) => {
-      repaint = listener
-      return () => {}
+    parts: {
+      output: {
+        subscribeToTerminalData: (_pty: string, listener: () => void) => {
+          repaint = listener
+          return () => {}
+        }
+      },
+      input: {
+        waitForTerminal: (_handle: string, options: { condition: string }) =>
+          options.condition === 'exit'
+            ? new Promise(() => {})
+            : Promise.resolve(
+                cleared()
+                  ? { satisfied: true }
+                  : { satisfied: false, blockedReason: 'codex-trust-workspace' }
+              )
+      }
     },
-    waitForTerminal: (_handle: string, options: { condition: string }) =>
-      options.condition === 'exit'
-        ? new Promise(() => {})
-        : Promise.resolve(
-            cleared()
-              ? { satisfied: true }
-              : { satisfied: false, blockedReason: 'codex-trust-workspace' }
-          ),
     notifyMessageArrived: () => {}
   }
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the wait reads only the terminal methods faked above.
@@ -71,13 +77,13 @@ function startingDispatch(liveIncarnation?: string) {
     db.close()
     rmSync(directory, { recursive: true, force: true })
   })
-  const runId = db.createRun({
+  const runId = db.runs.createRun({
     objective: 'start',
     coordinatorHandle: null,
     coordinatorPaneKey: null
   }).id
-  const task = db.createTask({ runId, spec: 'slow agent' })
-  const { dispatch } = db.createStartingWorkerDispatch({
+  const task = db.tasks.createTask({ runId, spec: 'slow agent' })
+  const { dispatch } = db.workerStarts.createStartingWorkerDispatch({
     creator: { kind: 'system' },
     maxDepth: Number.MAX_SAFE_INTEGER,
     taskId: task.id,
@@ -88,13 +94,13 @@ function startingDispatch(liveIncarnation?: string) {
     paneKey: 'tab_1:leaf',
     processIncarnation: 'pty-live:22222222-2222-4222-8222-222222222222'
   }
-  db.recordCreatedWorkerTerminalCustody({
+  db.workerAuthority.recordCreatedWorkerTerminalCustody({
     dispatchId: dispatch.id,
     ...identity,
     worktreeId: 'wt-1'
   })
   const bindTerminal = () =>
-    db.prepareStartingWorkerAuthority({
+    db.workerAuthority.prepareStartingWorkerAuthority({
       dispatchId: dispatch.id,
       ...identity,
       processIncarnation: liveIncarnation ?? identity.processIncarnation,
@@ -132,12 +138,16 @@ describe('a worker start waiting on a startup prompt', () => {
   it('never binds a process that replaced the one the start created', async () => {
     const replaced = 'pty-live:33333333-3333-4333-8333-333333333333'
     const { db, dispatchId, identity } = await neverReady(replaced)
-    expect(db.getWorkerDispatch(dispatchId)).toMatchObject({
+    expect(db.workerDispatches.getWorkerDispatch(dispatchId)).toMatchObject({
       state: 'failed',
       agent_terminal_handle: null
     })
     expect(
-      db.isDispatchProcessCurrent({ dispatchId, ...identity, processIncarnation: replaced })
+      db.workerStops.isDispatchProcessCurrent({
+        dispatchId,
+        ...identity,
+        processIncarnation: replaced
+      })
     ).toBe(false)
   })
 })

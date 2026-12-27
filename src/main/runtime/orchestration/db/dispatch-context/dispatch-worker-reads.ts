@@ -30,15 +30,13 @@ function sessionDispatchIds(
   connectorOnly: boolean
 ): string[] {
   // Every open Dispatch plus the recent limit; filter connector workers after so an open one is never cut.
-  return listDispatchesCreatedByAny
-    .call(
-      connection,
-      { orcaSessionIds: [session], paneKeys: [] },
-      ORCHESTRATION_SESSION_WORKERS_LIMIT
-    )
-    .flatMap((dispatch) =>
-      !connectorOnly || dispatch.creatorTurnSource === 'connector' ? [dispatch.id] : []
-    )
+  return listDispatchesCreatedByAny(
+    connection,
+    { orcaSessionIds: [session], paneKeys: [] },
+    ORCHESTRATION_SESSION_WORKERS_LIMIT
+  ).flatMap((dispatch) =>
+    !connectorOnly || dispatch.creatorTurnSource === 'connector' ? [dispatch.id] : []
+  )
 }
 
 export type DispatchWorkerListing = {
@@ -60,7 +58,7 @@ export function readDispatchWorkerListing(
       : sessionDispatchIds(connection, selector.session, selector.connectorOnly)
   const rows =
     dispatchIds.length > 0
-      ? listWorkerTerminalResources.call(connection, { dispatchIds: [...dispatchIds] })
+      ? listWorkerTerminalResources(connection, { dispatchIds: [...dispatchIds] })
       : []
   if (rows.length === 0) {
     return {
@@ -81,9 +79,8 @@ export function readDispatchWorkerListing(
       readWorkerAttentionInputs(connection, rowIds),
       selector.now
     ),
-    federatedDispatches: listFederatedDispatchesByIds.call(connection, rowIds),
-    chatParties:
-      chatSessionIds.length > 0 ? readSessionPartyRows.call(connection, chatSessionIds) : []
+    federatedDispatches: listFederatedDispatchesByIds(connection, rowIds),
+    chatParties: chatSessionIds.length > 0 ? readSessionPartyRows(connection, chatSessionIds) : []
   }
 }
 

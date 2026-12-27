@@ -1,3 +1,4 @@
+import type { StaleWorktreeBase } from './base-refs/stale-worktree-base'
 import type { WorktreeCatalogVersion } from './catalog/catalog-version'
 import type { ExecutionHostId } from '../execution-host/execution-host'
 import type { ArchiveHookOverride, ArchiveHookSkipped } from './removal/archive-hook-removal-gate'
@@ -155,6 +156,8 @@ export type CreateWorktreeArgs = {
   startup?: WorktreeStartupLaunch
   /** Correlate concurrent background creates with renderer progress; synchronous callers may omit it. */
   creationId?: string
+  /** A paired host answers a Retry under the same key with the workspace whose reply was lost. */
+  clientMutationId?: string
 }
 
 export type WorktreeCheckoutProgress = {
@@ -210,6 +213,8 @@ export type CreateWorktreeResult = {
   /** Setup and default-tab commands were skipped because the created branch's differ from the approved ones. */
   setupTrustMismatch?: SetupTrustMismatch
   warning?: string
+  /** Its message is also in `warning`; older hosts send only that. */
+  staleBase?: StaleWorktreeBase
   baseFallback?: WorktreeCreateBaseFallback
   initialBaseStatus?: WorktreeBaseStatusEvent
   localBaseRefRefresh?: LocalBaseRefRefreshResult

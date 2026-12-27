@@ -21,8 +21,16 @@ import {
   collectPersistedWorktreeIdsForSessionHydration
 } from '../../../../../shared/worktree/catalog/degraded-repo-worktree-validity'
 import type { TerminalSlice } from '../terminal-state'
-import { buildRuntimeSessionPlaceholders } from './workspace-terminal-placeholders'
-import { repoCatalogSource } from '../../repos/saved-host-catalog-rows'
+import {
+  buildRuntimeSessionPlaceholders,
+  withPlaceholderProjectGroups
+} from './workspace-terminal-placeholders'
+import {
+  getSavedHostCatalogProjectGroups,
+  getSavedHostCatalogRepo,
+  hasLiveProjectGroupCatalogApplied,
+  isRepoUnlistedByHost
+} from '../../repos/saved-host-catalog-rows'
 import { dropReplacedDistroBindingsOfLiveHosts } from '../../repos/live-catalog-stale-bindings'
 import {
   markFullWorkspaceHydration,
@@ -63,8 +71,15 @@ export function createWorkspaceTerminalHydrationActions(
           repos: s.repos,
           runtimeHostIdByWorkspaceSessionKey: options?.runtimeHostIdByWorkspaceSessionKey ?? {},
           worktreesByRepo: priorWorktreesByRepo,
-          isRepoCatalogKnown: (hostId) => repoCatalogSource(get, hostId) !== null
+          isRepoUnlisted: (hostId, repoId) => isRepoUnlistedByHost(get, hostId, repoId),
+          getSavedRepo: (hostId, repoId) => getSavedHostCatalogRepo(get, hostId, repoId)
         })
+        const hydratedProjectGroups = withPlaceholderProjectGroups(
+          s.projectGroups,
+          runtimeSessionPlaceholders.repos,
+          (hostId) => getSavedHostCatalogProjectGroups(get, hostId),
+          (hostId) => hasLiveProjectGroupCatalogApplied(get, hostId)
+        )
         const detectedWorktreesByRepo = selectDetectedWorktreesByRepo(s)
         const persistedWorktreeIds = collectPersistedWorktreeIdsForSessionHydration(session)
         const validWorktreeIds = buildValidWorktreeIdsForSessionHydration(
@@ -89,7 +104,9 @@ export function createWorkspaceTerminalHydrationActions(
           sleepingAgentSessionsByPaneKey,
           tabsByWorktree,
           validTabIds
-        } = buildWorkspaceTerminalRowPlan(session, validWorktreeIds)
+        } = buildWorkspaceTerminalRowPlan(session, validWorktreeIds, {
+          serverSavedKeys: options?.serverSavedTerminalKeys
+        })
         const fallbackActiveWorktreeId =
           !session.activeWorktreeId &&
           session.activeRepoId &&
@@ -203,6 +220,9 @@ export function createWorkspaceTerminalHydrationActions(
             ? { hydratedRuntimeSessionHostIds: options.hydratedRuntimeSessionHostIds }
             : {}),
           repos: runtimeSessionPlaceholders.repos,
+          ...(hydratedProjectGroups === s.projectGroups
+            ? {}
+            : { projectGroups: hydratedProjectGroups }),
           tabsByWorktree,
           worktreesByRepo,
           // Placeholder rows need a rank; the sidebar sort only recomputes on an epoch bump.

@@ -11,13 +11,11 @@ import {
   type WslMoveDroppedProject,
   type WslMoveRefusal,
   type WslMoveRequest
-} from '../../../../shared/wsl-move/wsl-move-driver-types'
-import {
-  WSL_MOVE_CUTOVER_PHASES,
-  wslMoveJournalKey
-} from '../../../../shared/wsl-move/wsl-move-cutover'
+} from '#shared/wsl-move/wsl-move-driver-types'
+import { WSL_MOVE_CUTOVER_PHASES, wslMoveJournalKey } from '#shared/wsl-move/wsl-move-cutover'
 import { wslHostsAcceptNewWork } from '../../../wsl/host-lifecycle/wsl-host-gate'
-import type { WslMappedDrive } from '../../../../shared/wsl-move/wsl-mapped-drive-paths'
+import { wslHostFailureReason } from '../../../wsl/host-lifecycle/wsl-host-failure-reason'
+import type { WslMappedDrive } from '#shared/wsl-move/wsl-mapped-drive-paths'
 import {
   journaledWslMoveDrives,
   readWslMoveSourceDrives,
@@ -31,6 +29,9 @@ import {
   readWslMoveDriveWorkspaces,
   settledWslMoveDrivePaths
 } from '../manifest-scope/wsl-move-drive-workspaces'
+import { readWslMoveMissingFolders } from '../manifest-scope/wsl-move-missing-folders'
+import { pendingWslMoveDesktopRewriteStores } from '../desktop-state/wsl-move-desktop-rewrite-stores'
+import { refuseForTextEarlierMoveWaitsFor } from './wsl-move-driver-unkept-text'
 import type { WslMoveDriverDeps, WslMoveHost, WslMoveTerminalScope } from './wsl-move-driver-ports'
 import type { WslMoveManifestExport } from '../manifest-scope/wsl-move-manifest-export'
 import { exportPlannedWslMove, refusal } from './wsl-move-driver-plan-export'
@@ -80,7 +81,7 @@ export async function settleInterruptedWslMove(
   }
   if (head.phase === 'destination-committed') {
     // Committed, its desktop rewrite still owed (e.g. an automatic settle left it for a restart).
-    return finishCommittedOnDesktop(deps, settle)
+    return finishCommittedOnDesktop(deps, request.distro, settle)
   }
   if (
     WSL_MOVE_CUTOVER_PHASES.indexOf(head.phase) >
@@ -96,7 +97,7 @@ export async function settleInterruptedWslMove(
     return refusal('wsl_move_already_in_flight', { detail: reset.reason })
   }
   if (reset.outcome === 'committed') {
-    return finishCommittedOnDesktop(deps, settle)
+    return finishCommittedOnDesktop(deps, request.distro, settle)
   }
   return null
 }
@@ -104,6 +105,7 @@ export async function settleInterruptedWslMove(
 /** The desktop half of a committed earlier move: now, or the next start's pass before any window. */
 async function finishCommittedOnDesktop(
   deps: WslMoveDriverDeps,
+  distro: string,
   settle: WslMoveInterruptedSettle
 ): Promise<WslMoveRefusal> {
   if (settle === 'finish-at-restart') {
@@ -115,9 +117,24 @@ async function finishCommittedOnDesktop(
   await deps.finishOnDesktop().catch((error: unknown) => {
     console.warn('[wsl-move] Finishing an interrupted move on this desktop paused:', error)
   })
-  // The window must reload before another move starts under it.
-  return refusal('wsl_move_finished_earlier_move')
+  const head = listWslMoveCutoverChain(deps.userDataPath, wslMoveJournalKey(distro)).at(-1)
+  const pending = pendingWslMoveDesktopRewriteStores(head?.rewrittenStores ?? []).filter(
+    ({ side }) => side === 'main'
+  )
+  if (head?.phase !== 'destination-committed' || pending.length === 0) {
+    // The window must reload before another move starts under it.
+    return refusal('wsl_move_finished_earlier_move')
+  }
+  // A reload cannot finish these; only a later pass can.
+  const windowsWait = pending.some((store) => store.side === 'main' && store.windowState)
+  const waitsForText = windowsWait ? await refuseForTextEarlierMoveWaitsFor() : null
+  return waitsForText ?? refusal('wsl_move_already_in_flight')
 }
+
+const DISTRO_UNREGISTERED = {
+  detail: 'distro_unregistered',
+  hostFailure: 'distro_missing'
+} as const
 
 /** The distro's host, connected and able to take a move; `resetIfUnregistered`: an earlier move whose distro is gone resets. */
 export async function connectWslMoveHost(
@@ -125,26 +142,27 @@ export async function connectWslMoveHost(
   request: WslMoveRequest,
   resetIfUnregistered: boolean
 ): Promise<WslMoveHost | WslMoveRefusal> {
-  let host: WslMoveHost | null
+  let host: WslMoveHost | 'no-answer' | null
   try {
     host = await deps.connectHost(request.distro)
   } catch (error) {
     // A kept host record whose distro is gone fails its connect rather than answering null.
     if (resetIfUnregistered && (await resetForUnregisteredDistro(deps, request))) {
-      return refusal('wsl_move_host_unavailable', { detail: 'distro_unregistered' })
+      return refusal('wsl_move_host_unavailable', DISTRO_UNREGISTERED)
     }
     // Nothing is recorded yet, so a host that will not connect is the user's to fix, not a failure.
     console.warn('[wsl-move] The host did not connect:', error)
     return refusal('wsl_move_host_unavailable', {
       detail: 'connect_failed',
+      hostFailure: wslHostFailureReason(error),
       ...(error instanceof Error ? { message: error.message } : {})
     })
   }
-  if (!host) {
+  if (!host || host === 'no-answer') {
     if (resetIfUnregistered && (await resetForUnregisteredDistro(deps, request))) {
-      return refusal('wsl_move_host_unavailable', { detail: 'distro_unregistered' })
+      return refusal('wsl_move_host_unavailable', DISTRO_UNREGISTERED)
     }
-    return refusal('wsl_move_host_unavailable')
+    return refusal('wsl_move_host_unavailable', { hostFailure: host ? 'no_answer' : 'no_host' })
   }
   if (wslMoveHostReadiness(host.capabilities) !== 'ready') {
     // An up-to-date server lacking the capability was started outside WSL hosts (#43632).
@@ -160,6 +178,19 @@ export async function connectWslMoveHost(
   return host
 }
 
+/** Every move passes here before its host connects, before it waits for starting terminals and right before it pauses anything. */
+export async function refuseOtherDistro(
+  deps: Pick<WslMoveDriverDeps, 'checkDistro'>,
+  distro: string
+): Promise<WslMoveRefusal | null> {
+  const verdict = await deps.checkDistro(distro).catch(() => 'unknown' as const)
+  return verdict === 'replaced'
+    ? refusal('wsl_move_distro_replaced')
+    : verdict === 'unknown'
+      ? refusal('wsl_move_distro_unverified')
+      : null
+}
+
 export async function prepareWslMove(
   deps: WslMoveDriverDeps,
   request: WslMoveRequest,
@@ -173,6 +204,11 @@ export async function prepareWslMove(
   // Every new move, dialog or automatic, stops once a block is learned, even mid-run.
   if (!wslHostsAcceptNewWork()) {
     return refusal('wsl_move_unavailable')
+  }
+  // Before the connect, which may install Orca's server in the distro.
+  const otherDistro = await refuseOtherDistro(deps, request.distro)
+  if (otherDistro) {
+    return otherDistro
   }
   const host = await connectWslMoveHost(deps, request, settleInterrupted !== false)
   if ('outcome' in host) {
@@ -210,7 +246,8 @@ export async function prepareWslMove(
     await host.readHolding(),
     selection,
     drives,
-    driveWorkspaces
+    driveWorkspaces,
+    await readWslMoveMissingFolders(deps, catalog, request.distro, host, drives)
   )
   if (planned.outcome === 'refused') {
     // A picked project whose drive moved since the preview is a changed scope, not "nothing new".
@@ -218,13 +255,20 @@ export async function prepareWslMove(
       expectedMappedDrives &&
       wslMoveStartDriveRefusal(catalog, request, drives, [], expectedMappedDrives)
     return (
-      changed || refusal(planned.code, planned.refused?.length ? { refused: planned.refused } : {})
+      changed ||
+      refusal(planned.code, {
+        ...(planned.refused?.length ? { refused: planned.refused } : {}),
+        ...(planned.heldByHost?.length ? { heldByHost: planned.heldByHost } : {})
+      })
     )
   }
   // A delta goes to the host its chain already moved into; another host would split the projects.
   const { destinationEnvironmentId } = planned.plan
   if (destinationEnvironmentId && destinationEnvironmentId !== host.environmentId) {
-    return refusal('wsl_move_host_unavailable', { detail: 'destination_changed' })
+    return refusal('wsl_move_host_unavailable', {
+      detail: 'destination_changed',
+      hostFailure: 'destination_changed'
+    })
   }
   const ready = await exportPlannedWslMove(deps, {
     plan: planned.plan,

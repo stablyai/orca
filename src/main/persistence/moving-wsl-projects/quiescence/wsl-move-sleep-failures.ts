@@ -6,10 +6,10 @@
 import {
   AGENT_SESSION_MOVE_PAUSE_REFUSALS,
   type AgentSessionWorkspaceSleepResult
-} from '../../../../shared/agent-session/lifecycle/stopping/agent-session-workspace-sleep'
-import { LOCAL_EXECUTION_HOST_ID } from '../../../../shared/execution-host/execution-host'
-import type { WorkspaceSleepOutcome } from '../../../../shared/workspace/lifecycle/workspace-sleep'
-import type { WslMovePauseReason } from '../../../../shared/wsl-move/wsl-move-pause-reason'
+} from '#shared/agent-session/lifecycle/stopping/agent-session-workspace-sleep'
+import { LOCAL_EXECUTION_HOST_ID } from '#shared/execution-host/execution-host'
+import type { WorkspaceSleepOutcome } from '#shared/workspace/lifecycle/workspace-sleep'
+import type { WslMovePauseReason } from '#shared/wsl-move/wsl-move-pause-reason'
 import { WORKSPACE_SELECTOR_NOT_FOUND } from '../../../runtime/workspaces/catalog/workspace-selector-candidates'
 import type { WslMoveSleepResult } from './wsl-move-quiesce'
 import {

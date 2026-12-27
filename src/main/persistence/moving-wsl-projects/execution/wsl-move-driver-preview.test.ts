@@ -37,4 +37,17 @@ describe('previewWslMove', () => {
     await expect(preview()).resolves.toEqual(named)
     await expect(preview()).resolves.toEqual(named)
   })
+
+  it.each([true, false])('warns when relayed phones lose the projects: %s', async (loses) => {
+    prepareWslMove.mockResolvedValue({
+      plan: {},
+      host: {},
+      blockers: [],
+      scope: { workspaceIds: [] },
+      exported: { manifest: { payload: {} }, workspaceIds: [], chatCount: 0 }
+    })
+    const deps = { ...depsWithWait(async () => {}), relayedPhonesLoseProjects: () => loses }
+    const preview = await previewWslMove(deps, { distro: 'Ubuntu' })
+    expect('relayedPhonesLoseProjects' in preview).toBe(loses)
+  })
 })

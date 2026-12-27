@@ -9,7 +9,7 @@ import {
   structuredAgentSessionTargetForHost
 } from '@/runtime/native-chat/session-ownership/structured-agent-session-owner'
 import { ActivityPortalContainer } from '@/components/ui/activity-portal-container'
-import { takePendingChatPaneFlash } from '@/components/terminal-pane/input/focus/focused-pane-rim-flash'
+import { takePendingChatPaneFlash } from '@/lib/pane-manager/pane-focus/focused-pane-rim-flash'
 import { RetainedPaneHost } from '../../../tab-group/retained-pane/RetainedPaneHost'
 import { PaneCard } from '../../../tab-group/panel/PaneCard'
 import { NativeChatComposerEditorOwner } from '../../composer/editor/native-chat-composer-editor-owner'
@@ -22,7 +22,7 @@ import { appStoreActions } from '@/store/actions'
 
 const NativeChatView = lazy(() => import('../../NativeChatView'))
 const BotGroupChat = lazy(() =>
-  import('../../../bots/BotGroupChat').then((module) => ({ default: module.BotGroupChat }))
+  import('../../../bots/groups/BotGroupChat').then((module) => ({ default: module.BotGroupChat }))
 )
 
 type StructuredAgentSessionTab = Tab & {

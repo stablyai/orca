@@ -46,6 +46,7 @@ export type QueuedRigProviderOptions = TestAgentSessionRecordStoreOptions & {
   /** The model its child reports running; otherwise the agent's own `default`. */
   reportsModel?: string
   reportsEffort?: string
+  reportsInteractionMode?: 'default' | 'plan'
   readOptions?: NonNullable<StructuredAgentSessionAdapter['readOptions']>
   /** The first acquisition hands back a kept agent that had already ended (`KEPT_ENDED`);
    *  `during-startup`: its open fails as its connection closes. */
@@ -101,7 +102,8 @@ export function createQueuedRigProvider(
 
   const reported = () => ({
     model: options.reportsModel ?? 'default',
-    ...(options.reportsEffort ? { effort: options.reportsEffort } : {})
+    ...(options.reportsEffort ? { effort: options.reportsEffort } : {}),
+    ...(options.reportsInteractionMode ? { interactionMode: options.reportsInteractionMode } : {})
   })
   const scripted: StructuredAgentSessionAdapter = {
     ...(options.readOptions ? { readOptions: options.readOptions } : {}),

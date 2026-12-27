@@ -5,7 +5,7 @@ import { openWslHostSetAsideDialog } from '@/runtime/hosts/wsl/wsl-host-set-asid
 import {
   getSetAsideButtonLabel,
   getSetAsideNeededLabel
-} from '@/components/wsl-host-set-aside/wsl-host-set-aside-copy'
+} from '@/runtime/hosts/wsl/wsl-host-set-aside-copy'
 import { wslHostStatusDetailMessage } from '@/runtime/hosts/wsl/wsl-host-failure-text'
 import { RemoteRuntimeRecoveryCard } from '../../remote-runtime/recovery/RemoteRuntimeRecoveryCard'
 

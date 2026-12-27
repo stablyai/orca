@@ -3,12 +3,12 @@ import {
   resolveWorktreeExecutionHost,
   type ExecutionHostOwnerRow,
   type ExecutionHostOwnerLookup
-} from '../../../../shared/execution-host/worktree-execution-host-resolution'
+} from '#shared/execution-host/worktree-execution-host-resolution'
 import {
   getSshTargetIdForExecutionHost,
   type ExecutionHostId
-} from '../../../../shared/execution-host/execution-host'
-import type { Repo } from '../../../../shared/repository/repo-types'
+} from '#shared/execution-host/execution-host'
+import type { Repo } from '#shared/repository/repo-types'
 
 export type LaunchHostRepo = Pick<Repo, 'id' | 'connectionId' | 'executionHostId'>
 

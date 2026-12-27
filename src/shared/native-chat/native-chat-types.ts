@@ -142,6 +142,7 @@ export type NativeChatToolResultBlock = {
   editPatch?: NativeChatEditPatch
   /** The journal item to fetch when `output` is only a head of what the tool returned. */
   fullOutputItemId?: string
+  incompletePrEvidence?: true
 }
 
 /** Local path or remote URL, exactly one populated; optional alt text. */
@@ -238,6 +239,10 @@ export type NativeChatBackgroundTaskBlock = {
   outputFile?: string
   /** Latest total tokens the provider reported FOR THIS TASK. */
   tokens?: number
+  /** A workflow run's agents that a usage limit stopped; its state can still read as done. */
+  usageLimitedAgents?: number
+  /** Turn receiving the quota-stopped run's notice. The task row itself stays on its launch turn. */
+  usageLimitTurnItemId?: string
   startedAt?: number
   /** Epoch ms the row latched terminal. */
   settledAt?: number

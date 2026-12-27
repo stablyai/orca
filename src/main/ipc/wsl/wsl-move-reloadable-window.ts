@@ -27,12 +27,25 @@ export function wslMoveReloadableWindow(contents: WebContents): WslMoveReloadabl
     isDestroyed: () => contents.isDestroyed(),
     reload: () => contents.reload(),
     lockAndSave: (reason) => askWindowToLockTyping(contents, reason),
-    unsavedFiles: () => askWindowForUnsavedFiles(contents),
+    unsavedFiles: (reason) => askWindowForUnsavedFiles(contents, reason),
     unlock: () => unlockWindowTyping(contents),
     allowUnload: () => {
       const allow = (event: Electron.Event): void => event.preventDefault()
       contents.on('will-prevent-unload', allow)
       return () => contents.removeListener('will-prevent-unload', allow)
+    },
+    onPageLeft: (listener: () => void) => {
+      const onNavigation = (event: { isMainFrame: boolean; isSameDocument: boolean }): void => {
+        if (event.isMainFrame && !event.isSameDocument) {
+          listener()
+        }
+      }
+      contents.on('did-start-navigation', onNavigation)
+      const release = addFanoutListeners(contents, ['render-process-gone', 'destroyed'], listener)
+      return () => {
+        release()
+        contents.removeListener('did-start-navigation', onNavigation)
+      }
     },
     onLoadedOrGone: (listener: () => void) => {
       // A crashed page has nothing stale left to save, and must not hold up the other windows.

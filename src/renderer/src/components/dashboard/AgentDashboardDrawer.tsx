@@ -83,6 +83,7 @@ function AgentDashboardDrawerBody({
       containerClassName="h-full w-full bg-transparent"
       onAckAgent={handleAckAgent}
       onRevealAgent={handleRevealAgent}
+      onDialogWorktreeChange={appStoreActions.setAgentDashboardDialogWorktreeId}
       onBrowserForeground={onFocusHandoff}
       onClose={onClose}
       headerActions={

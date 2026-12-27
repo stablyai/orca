@@ -50,58 +50,84 @@ export function sessionTerminalCreateMountAdapters(
       const hook = hookMount(() => {
         actions = useCreateActions(
           mountFixture<Parameters<typeof useCreateActions>[0]>({
-            worktreeId,
-            client,
-            hostCapabilities,
-            connState: 'connected',
-            setTerminals: (update) => {
-              terminals = typeof update === 'function' ? update(terminals) : update
+            route: {
+              worktreeId
             },
-            terminalsRef,
-            setSessionTabs: (update) => {
-              sessionTabs = typeof update === 'function' ? update(sessionTabs) : update
+            connection: {
+              client,
+              hostCapabilities,
+              connState: 'connected'
             },
-            setActiveHandle: (update) => {
-              activeHandle = typeof update === 'function' ? update(activeHandle) : update
+            workspace: { worktreeHostId: null },
+            tabState: {
+              setSessionTabs: (update) => {
+                sessionTabs = typeof update === 'function' ? update(sessionTabs) : update
+              },
+              setActiveHandle: (update) => {
+                activeHandle = typeof update === 'function' ? update(activeHandle) : update
+              },
+              activeSessionTabId,
+              setActiveSessionTabId: (update) => {
+                activeSessionTabId =
+                  typeof update === 'function' ? update(activeSessionTabId) : update
+              },
+              sessionTabsRef: { current: [] }
             },
-            activeSessionTabId,
-            setActiveSessionTabId: (update) => {
-              activeSessionTabId =
-                typeof update === 'function' ? update(activeSessionTabId) : update
+            terminalState: {
+              setTerminals: (update) => {
+                terminals = typeof update === 'function' ? update(terminals) : update
+              },
+              terminalsRef
             },
-            setCreating: (update) => {
-              creating = typeof update === 'function' ? update(creating) : update
+            creation: {
+              setCreating: (update) => {
+                creating = typeof update === 'function' ? update(creating) : update
+              },
+              creatingTerminalRef,
+              creatingBrowser: false,
+              creatingMarkdown: false,
+              setCreateError: (update) => {
+                createError = typeof update === 'function' ? update(createError) : update
+              }
             },
-            creatingTerminalRef,
-            creatingBrowser: false,
-            creatingMarkdown: false,
-            setCreateError: (update) => {
-              createError = typeof update === 'function' ? update(createError) : update
+            connectionRefs: {
+              deviceTokenRef
             },
-            deviceTokenRef,
-            activeHandleRef,
-            activeSessionTabTypeRef,
-            pendingSelectionRef,
-            sessionTabsRef: { current: [] },
-            scheduleDelayedAction: (fn: () => void, ms: number) => {
-              effect('schedule-delayed-action', { delayMs: ms })
-              delayedActionTimers.add(setTimeout(fn, ms))
+            panes: {},
+            streams: {},
+            selection: {
+              activeHandleRef,
+              activeSessionTabTypeRef,
+              pendingSelectionRef
             },
-            showToast: (toast: string | ToastContent, durationMs?: number) =>
-              effect('toast', {
-                message: toastContent(toast).message,
-                durationMs: durationMs ?? null
-              }),
-            unsubscribeTerminal: (handle: string) => {
-              initializedHandlesRef.current.delete(handle)
-              effect('unsubscribe-terminal', { handle })
+            feedback: {
+              scheduleDelayedAction: (fn: () => void, ms: number) => {
+                effect('schedule-delayed-action', { delayMs: ms })
+                delayedActionTimers.add(setTimeout(fn, ms))
+              },
+              showToast: (toast: string | ToastContent, durationMs?: number) =>
+                effect('toast', {
+                  message: toastContent(toast).message,
+                  durationMs: durationMs ?? null
+                })
             },
-            subscribeToTerminal: (handle: string) => {
-              effect('subscribe-terminal', { handle })
-              return true
+            nativeChat: {},
+            subscriptions: {
+              unsubscribeTerminal: (handle: string) => {
+                initializedHandlesRef.current.delete(handle)
+                effect('unsubscribe-terminal', { handle })
+              }
             },
-            fetchSessionTabs: async () => {
-              effect('fetch-session-tabs', {})
+            terminalSubscriber: {
+              subscribeToTerminal: (handle: string) => {
+                effect('subscribe-terminal', { handle })
+                return true
+              }
+            },
+            tabReconciliation: {
+              fetchSessionTabs: async () => {
+                effect('fetch-session-tabs', {})
+              }
             }
           })
         )

@@ -1,5 +1,5 @@
 import { expect, it, vi } from 'vitest'
-import type { WorkspaceSessionState } from '../../../../shared/workspace-session/workspace-session-state-types'
+import type { WorkspaceSessionState } from '#shared/workspace-session/workspace-session-state-types'
 import { OrcaRuntimeService } from '../../orca-runtime'
 import { getRuntimeBrowserPageRegistry } from './runtime-browser-page-registry'
 
@@ -14,25 +14,25 @@ class DashboardRuntime extends OrcaRuntimeService {
     terminalLayoutsByTabId: {}
   }
 
-  override getWorkspaceSessionForWorktree() {
-    return this.session
+  constructor() {
+    super()
+    this.parts.sessions.getWorkspaceSessionForWorktree = () => this.session
+    this.parts.sessions.setWorkspaceSessionForWorktree = (list, session) => {
+      this.session = session
+      this.writes.push(list)
+    }
   }
 
-  override setWorkspaceSessionForWorktree(list: string, session: WorkspaceSessionState) {
-    this.session = session
-    this.writes.push(list)
-  }
-
-  protected override notifyMobileSessionTabsChangedNow(list: string) {
-    this.notices.push(list)
-  }
+  protected readonly stopCollecting = this.parts.tabs.sessionTabsPublication.onPublished((lists) =>
+    this.notices.push(...lists)
+  )
 
   rows() {
     return this.mobileSessionTabsByWorktree.get('dashboards')?.tabs
   }
 
   queueStatus() {
-    this.scheduleMobileSessionTabsChanged('dashboards')
+    this.parts.tabs.sessionTabsPublication.schedule('dashboards')
   }
 }
 
@@ -136,7 +136,7 @@ it('recovers a transient row publication failure without another guest update', 
   vi.useFakeTimers()
   try {
     const { runtime, pages } = dashboards()
-    vi.spyOn(runtime, 'notifyMobileSessionTabsChanged').mockImplementationOnce(() => {
+    vi.spyOn(runtime.parts.tabs, 'notifyMobileSessionTabsChanged').mockImplementationOnce(() => {
       throw new Error('transient failure')
     })
     runtime.notifyBrowserPageList(pages.getPage('a')!, 'metadata')

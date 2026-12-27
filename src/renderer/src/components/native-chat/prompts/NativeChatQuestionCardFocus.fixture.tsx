@@ -1,4 +1,6 @@
+import { createGlobalSettingsFixture } from '#shared/settings/global-settings-test-fixture'
 import { defineFixture } from '../../../component-fixtures/component-fixture'
+import { expectElementWraps } from '@/component-fixtures/expect-element-wraps'
 import { NativeChatQuestionCard } from './NativeChatQuestionCard'
 import { nativeChatAppearanceStyle } from '../appearance/native-chat-appearance-style'
 
@@ -108,6 +110,21 @@ export const skippedLastStep = defineFixture({
   interact: async (frame) => {
     frame.querySelectorAll<HTMLButtonElement>('button[aria-pressed]')[0]?.click()
     await nextQuestion(frame)
+  }
+})
+
+// A long translated Skip and submit in a narrow split wraps inside its button.
+export const skippedLastStepNarrow = defineFixture({
+  width: 224,
+  store: { settings: createGlobalSettingsFixture({ uiLanguage: 'ru' }) },
+  render: () => <FocusedQuestion steps={2} />,
+  interact: async (frame) => {
+    await skippedLastStep.interact?.(frame)
+    const confirm = (): Element | undefined =>
+      Array.from(frame.querySelectorAll('button')).find(
+        (b) => b.textContent === 'Пропустить и отправить'
+      )
+    await expectElementWraps(confirm, 'Skip and submit')
   }
 })
 

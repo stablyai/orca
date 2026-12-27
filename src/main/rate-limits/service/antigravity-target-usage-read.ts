@@ -1,6 +1,5 @@
 import { localAccountRuntimeTargetKey } from '../../../shared/agent-accounts/local-account-runtime'
 import type {
-  AntigravityAccountUsage,
   AntigravityTargetUsageRead,
   ProviderRateLimits,
   RateLimitRuntimeTarget
@@ -323,5 +322,3 @@ export class AntigravityTargetUsageCoordinator {
     }
   }
 }
-
-export type { AntigravityAccountUsage }

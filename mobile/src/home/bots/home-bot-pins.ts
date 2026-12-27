@@ -120,8 +120,8 @@ export function homeBotPlaces(
 }
 
 /** Adds a pin, opening the section when no other pin is listed in it. */
-export function withPin(pins: Pins, key: string, listed: Listed, at = pins.keys.length): Pins {
-  const keys = [...pins.keys.slice(0, at), key, ...pins.keys.slice(at)]
+export function withPin(pins: Pins, key: string, listed: Listed): Pins {
+  const keys = [...pins.keys, key]
   const folded = pins.folded && pins.keys.some((pin) => listed.has(pin))
   return pins.keys.includes(key) ? pins : { keys, folded }
 }

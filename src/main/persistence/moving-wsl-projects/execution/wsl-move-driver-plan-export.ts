@@ -1,11 +1,8 @@
 /** Exports a planned move, leaving out only the projects whose saved state can't be. */
-import type {
-  WslMoveRefusal,
-  WslMoveRequest
-} from '../../../../shared/wsl-move/wsl-move-driver-types'
-import { errorMessage } from '../../../../shared/errors/error-message'
-import { wslMoveSourcePathToLinux } from '../../../../shared/wsl-move/wsl-mapped-drive-paths'
-import { CrossStoreLinkedWorkspaceMoveError } from '../../../../shared/worktree/lineage/cross-store-lineage-move-refusal'
+import type { WslMoveRefusal, WslMoveRequest } from '#shared/wsl-move/wsl-move-driver-types'
+import { errorMessage } from '#shared/errors/error-message'
+import { wslMoveSourcePathToLinux } from '#shared/wsl-move/wsl-mapped-drive-paths'
+import { CrossStoreLinkedWorkspaceMoveError } from '#shared/worktree/lineage/cross-store-lineage-move-refusal'
 import {
   ORCAD_MIGRATION_SCROLLBACK_OVER_LIMIT,
   type OrcadMigrationScrollbackDigests
@@ -65,7 +62,7 @@ export function manifestTooLargeRefusal(error: unknown): WslMoveRefusal | null {
 
 /** Fixed id and clock, so a re-export of unchanged state signs the same digest. */
 export function exportRequestOf(
-  prepared: { plan: WslMovePlan; host: WslMoveHost },
+  prepared: { plan: WslMovePlan; host: Pick<WslMoveHost, 'environmentId' | 'distroGuid'> },
   migrationId: string,
   startedAt: Date,
   daemonHistoryLeaf?: (tabId: string, leafId: string) => boolean
@@ -83,7 +80,8 @@ export function exportRequestOf(
     folderWorkspaceIds: plan.folderWorkspaceIds,
     ...(plan.mappedDrives?.length ? { mappedDrives: plan.mappedDrives } : {}),
     ...(plan.driveFolders?.length ? { driveFolders: plan.driveFolders } : {}),
-    ...(plan.unmovedPaths?.length ? { unmovedPaths: plan.unmovedPaths } : {})
+    ...(plan.unmovedPaths?.length ? { unmovedPaths: plan.unmovedPaths } : {}),
+    ...(plan.stayingFolders?.length ? { stayingFolders: plan.stayingFolders } : {})
   }
 }
 

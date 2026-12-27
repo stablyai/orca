@@ -5,6 +5,7 @@ import type {
   PaneSplitOptions,
   PaneStyleOptions
 } from '../pane-manager-types'
+import { isFocusInsideOrUnclaimed } from '../pane-focus/pane-overlay-focus'
 import type { DragReorderCallbacks } from './pane-drag-reorder'
 import { updateMultiPaneState } from './pane-drag-reorder'
 import { promoteSibling, removeDividers, wrapInSplit } from './pane-tree-ops'
@@ -70,10 +71,17 @@ export function splitManagedPane(args: SplitManagedPaneArgs): ManagedPane | null
   const activate = args.opts?.activate !== false
   const focusedBefore = activate ? null : document.activeElement
 
-  wrapInSplit(existingContainer, newPane.container, isVertical, divider, {
-    ratio: args.opts?.ratio,
-    newPaneFirst: args.newPaneFirst
-  })
+  const wrapExisting = (): void =>
+    wrapInSplit(existingContainer, newPane.container, isVertical, divider, {
+      ratio: args.opts?.ratio,
+      newPaneFirst: args.newPaneFirst
+    })
+  // The new split copies the existing pane's flex, which zoom overrides.
+  if (args.managerOptions.restructureWhileUnzoomed) {
+    args.managerOptions.restructureWhileUnzoomed(wrapExisting)
+  } else {
+    wrapExisting()
+  }
   if (activate) {
     args.setActivePaneId(newPane.id)
   } else {
@@ -194,6 +202,8 @@ function openSplitPane(
 
 type CloseManagedPaneArgs = {
   paneId: number
+  /** The user's own close can start at a button elsewhere, yet moves the keyboard on. */
+  closedByUser?: boolean
   activePaneId: number | null
   panes: Map<number, ManagedPaneInternal>
   root: HTMLElement
@@ -218,7 +228,10 @@ function teardownManagedPane(
   args.releasePaneIdentity(args.paneId)
   const focusedBefore = document.activeElement
   // A move can already have focused the destination in another visible group.
-  const focusSuccessor = reason !== 'detach' || pane.container.contains(focusedBefore)
+  const focusSuccessor =
+    reason === 'detach'
+      ? pane.container.contains(focusedBefore)
+      : args.closedByUser === true || isFocusInsideOrUnclaimed(pane.container)
   const restructure = (): void => removePaneContainer(args, pane)
   const wrapRestructure = args.managerOptions.restructureWhileUnzoomed
   if (wrapRestructure) {

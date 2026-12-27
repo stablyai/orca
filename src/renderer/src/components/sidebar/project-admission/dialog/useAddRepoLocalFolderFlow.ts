@@ -75,13 +75,19 @@ export function useAddRepoLocalFolderFlow({
   const droppedLocalPathHandledRef = useRef<string | null>(null)
   const pickedLocalPathsHandledRef = useRef<readonly string[] | null>(null)
 
+  // Handled paths stay handled until close: a host change must not add them here again.
   const resetLocalFolderFlow = useCallback((): void => {
     localAddGenRef.current++
-    droppedLocalPathHandledRef.current = null
-    pickedLocalPathsHandledRef.current = null
   }, [])
 
-  useLayoutEffect(() => resetLocalFolderFlow, [resetLocalFolderFlow])
+  useLayoutEffect(
+    () => () => {
+      resetLocalFolderFlow()
+      droppedLocalPathHandledRef.current = null
+      pickedLocalPathsHandledRef.current = null
+    },
+    [resetLocalFolderFlow]
+  )
 
   const clearNestedScanState = useCallback((): void => {
     setNestedScanInProgress(false)

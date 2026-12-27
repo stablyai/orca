@@ -1,7 +1,7 @@
 import type {
   BrowserScreencastPointer,
   BrowserScreencastResult
-} from '../../../../shared/browser/runtime/runtime-browser-contracts'
+} from '#shared/browser/runtime/runtime-browser-contracts'
 import { watchGuestPointer } from '../../../browser/guest-lifecycle/input/browser-guest-pointer-watch'
 import { watchInjectedGuestContextMenus } from '../../../browser/guest-lifecycle/input/browser-guest-context-menu-target'
 import type { ActiveBrowserScreencastSubscriber } from './browser-screencast-contracts'

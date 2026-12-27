@@ -5,9 +5,10 @@ import type { ActivateAndRevealResult } from '@/lib/workspace/activation/worktre
 import { adoptAgentSessionLaunchVerdict } from '@/lib/agent-session/launch/routing/agent-session-launch-plan'
 import type { AgentLaunchRoute } from '@/lib/agent-session/launch/routing/agent-launch-routing'
 import type { WorktreeCreationRequest } from '@/lib/workspace/creation/pending-worktree-creation'
+import { runtimeEnvironmentIdOrLocalUnlessTwin } from '@/lib/workspace/ownership/worktree-runtime-owner'
 import { projectPendingStructuredWorktreeRequest } from '@/lib/workspace/creation/pending-worktree-structured-request'
 import { beginStructuredAgentSessionProvisionalLaunch } from '@/lib/agent-session/structured-agent-session-provisional-tab'
-import { handOffWorktreeCreationChatDraft } from '@/components/native-chat/drafts/worktree-creation-chat-draft-handoff'
+import { handOffWorktreeCreationChatDraft } from '@/store/native-chat/drafts/worktree-creation-chat-draft-handoff'
 import {
   applyCrossWindowWorktreeChatHandoffInput,
   resolveStructuredSessionHandoffSource,
@@ -18,12 +19,17 @@ import {
   openLayoutRefusedWorktreeTerminalFallback
 } from '@/lib/workspace/creation/worktree-creation-background-mount'
 import {
+  holdNativeChatStagedInput,
   captureNativeChatStagedInput,
   detachNativeChatStagedFiles,
   hasNativeChatStagedFiles
-} from '@/components/native-chat/drafts/native-chat-draft-attachment-staging'
-import { capturePendingCreationQueuedChatMessages } from '@/lib/workspace/creation/worktree-creation-queued-chat-messages'
-import { nativeChatComposerHasUserContent } from '@/components/native-chat/attachments/chips/native-chat-pending-attachment-cache'
+} from '@/store/native-chat/drafts/native-chat-draft-attachment-staging'
+import { placeCreatedChatBeforeSetup } from '@/lib/workspace/creation/worktree-creation-chat-tab-placement'
+import {
+  batchPendingChatMessages,
+  capturePendingCreationQueuedChatMessages
+} from '@/lib/workspace/creation/worktree-creation-queued-chat-messages'
+import { nativeChatComposerHasUserContent } from '@/store/native-chat/attachments/native-chat-pending-attachment-cache'
 
 export type WorktreeCreationStructuredSessionResult = {
   accepted: boolean
@@ -42,6 +48,8 @@ type LaunchStructuredWorktreeSessionArgs = {
   shouldActivateOnCompletion: boolean
   activation: ActivateAndRevealResult | false
   primaryTabId: string | null
+  /** The Setup tab this create opened. */
+  setupTabId?: string
   crossWindowHandoff?: WorktreeCreationCrossWindowHandoff
 }
 
@@ -67,9 +75,10 @@ export async function launchStructuredWorktreeSession(
       chatHandedOffAt: Date.now()
     })
   }
-  const pending = handoff
+  const frozen = handoff
     ? undefined
     : useAppStore.getState().pendingWorktreeCreations[args.creationId]
+  const pending = batchPendingChatMessages(frozen)
   const request = handoff
     ? args.request
     : projectPendingStructuredWorktreeRequest(pending, args.request)
@@ -86,16 +95,29 @@ export async function launchStructuredWorktreeSession(
   )
   const queued = capturePendingCreationQueuedChatMessages(sourceScope, queuedSource)
   const promptAttachments = queued.heldAttachments
-  const prepareInput = captureNativeChatStagedInput(sourceScope, {
+  const promptInput = {
     text: request.launchDraftPrompt ?? request.quickPrompt,
     attachments: promptAttachments
-  })
+  }
+  if (pending !== frozen) {
+    // Replace the individual file holds so settling the batch releases them all.
+    holdNativeChatStagedInput(sourceScope, promptInput)
+  }
+  const prepareInput = captureNativeChatStagedInput(sourceScope, promptInput)
+  const pairedServerId = runtimeEnvironmentIdOrLocalUnlessTwin(
+    useAppStore.getState(),
+    args.worktreeId
+  )
+  // A paired server's text keeps its quotes until upload, so a returned message still names its files.
+  const agentText = (text: string): string =>
+    pairedServerId ? text : prepareInput.localInput({ text }).text
+  const launchInput = { ...promptInput, text: agentText(promptInput.text) }
   const needsChat = (): boolean =>
     Boolean(
       handoff?.hasPendingChatInput ||
       promptAttachments?.length ||
       promptSkills?.length ||
-      queued.count > 0 ||
+      frozen?.queuedChatMessages?.length ||
       (!handoff && nativeChatComposerHasUserContent(sourceScope)) ||
       hasNativeChatStagedFiles(sourceScope)
     )
@@ -125,7 +147,7 @@ export async function launchStructuredWorktreeSession(
     ...(request.launchInputs?.chatSessionOptions !== undefined
       ? { chatLaunchOptions: request.launchInputs.chatSessionOptions }
       : {}),
-    prompt: request.launchDraftPrompt ?? request.quickPrompt,
+    prompt: launchInput.text,
     promptAttachments,
     promptSkills,
     ...(hasNativeChatStagedFiles(sourceScope)
@@ -133,8 +155,7 @@ export async function launchStructuredWorktreeSession(
           preparePrompt: async (sessionId, target) =>
             prepareInput.prepare(
               {
-                text: request.launchDraftPrompt ?? request.quickPrompt,
-                attachments: promptAttachments,
+                ...launchInput,
                 skills: promptSkills
               },
               {
@@ -192,15 +213,18 @@ export async function launchStructuredWorktreeSession(
         : {
             onHostDeclined: (host) =>
               openBackgroundDeclinedTerminal(
-                { ...args, request },
+                { ...args, request: { ...request, quickPrompt: agentText(request.quickPrompt) } },
                 host,
-                pending?.heldChatMessage,
+                pending?.heldChatMessage && agentText(pending.heldChatMessage),
                 abandoned.signal
               )
           }),
       beforeOpen: () => !abandoned.signal.aborted && !isCancelled(),
       onTabOpenSettled: (tabId, reason) => {
         layoutRefused = reason === 'layout-refused'
+        if (tabId && args.setupTabId) {
+          placeCreatedChatBeforeSetup(args.worktreeId, tabId, args.setupTabId)
+        }
         void handOffDraft(tabId).then(
           () => tabOpen.resolve(tabId),
           (error: unknown) => {

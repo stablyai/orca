@@ -1,6 +1,9 @@
 import { Button } from '@/components/ui/button'
 import { useTranslate } from '@/i18n/use-translate'
-import { AI_VAULT_SESSION_LIMIT_STEP, type AiVaultSessionLimit } from './ai-vault-session-limit'
+import {
+  AI_VAULT_SESSION_LIMIT_STEP,
+  type AiVaultSessionLimit
+} from '@/lib/agent-session/history/ai-vault-session-limit'
 
 /** Footer row once the scan filled its History depth; steps the same setting the menu edits. */
 export function AiVaultShowMoreSessionsRow({

@@ -1,7 +1,7 @@
 import AsyncStorage from '@react-native-async-storage/async-storage'
 import type { ReactTestRenderer } from 'react-test-renderer'
 import { expect, it, vi } from 'vitest'
-import type { BotGroup, BotGroupMessage } from '../../../src/shared/bots/bot-group'
+import type { BotGroup, BotGroupMessage } from '../../../src/shared/bots/groups/bot-group'
 import { BotGroupSend } from '../../../src/shared/bots/groups/bot-group-command-schemas'
 import type { RpcClient } from '../transport/rpc/rpc-client-contract'
 import type { PendingNativeChatImage } from '../session/native-chat/composer/attachments/mobile-native-chat-image-attachment'
