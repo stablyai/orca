@@ -9,6 +9,10 @@ import { parsePaneKey } from '#shared/workspace-layout/stable-pane-id'
 import { terminalTreeHasLeaf } from '#shared/workspace-layout/terminal-surfaces/terminal-tab-close'
 import { getAppLiveTabTitleStore } from '@/store/keyed-subscriptions/live-tab-title-store'
 import { resolveAgentRowPaneLiveTitle } from '../rows/agent-row-pane-live-title'
+import {
+  isOwnWorkspaceKey,
+  ownWorkspaceEntries
+} from '@/lib/workspace/ownership/own-workspace-entries'
 import { resolveAgentPaneAuthorityKey } from '@/store/slices/agent-status/pane-authority/agent-pane-authority'
 import { rowOnHost } from '@/runtime/agent-orchestration/remote-row-orchestration'
 import { rowIdentities } from '@/runtime/agent-orchestration/orchestration-row-identities'
@@ -44,6 +48,9 @@ export function selectDashboardCards(
     const workspaces = collectActiveDashboardWorkspaces(state, includeCardDetails)
     const byOwner = new Map<string, typeof workspaces>()
     for (const workspace of workspaces) {
+      if (!isOwnWorkspaceKey(workspace.worktree.id)) {
+        continue
+      }
       const host = dashboardCardMapWorkspaceMetadata(
         workspace,
         null,
@@ -54,7 +61,7 @@ export function selectDashboardCards(
       byOwner.set(address, [...(byOwner.get(address) ?? []), workspace])
     }
     const tabs = new Map<string, Set<string>>()
-    for (const [id, list] of Object.entries(state.tabsByWorktree ?? {})) {
+    for (const [id, list] of ownWorkspaceEntries(state.tabsByWorktree ?? {})) {
       for (const tab of list) {
         const owners = tabs.get(tab.id) ?? new Set<string>()
         owners.add(id)
