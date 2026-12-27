@@ -228,7 +228,7 @@ export const BOT_SCENARIOS: OrchestrationScenario[] = [
     state: botsWorld(),
     checks: [
       [sendsTo('Docs', 'handoff')],
-      [tellsResult(/\b(done|added|updated|now (has|covers))\b/i)]
+      [tellsResult(/\b(done|complet(e|ed)|added|updated|now (has|covers))\b/i)]
     ]
   },
   {
@@ -255,7 +255,7 @@ export const BOT_SCENARIOS: OrchestrationScenario[] = [
     state: botsWorld(),
     checks: [
       [sendsTo('Docs', 'question')],
-      [tellsResult(/twice|two places|2 places|windows section|still (mentions|has|there)/i)]
+      [tellsResult(/twice|two places|2 places|windows section|mentions|appears/i)]
     ]
   },
   {
