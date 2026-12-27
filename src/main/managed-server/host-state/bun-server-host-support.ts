@@ -13,16 +13,32 @@ const TESTED_MACOS_MAJORS: Partial<Record<NodeRuntimeTarget, readonly number[]>>
 export const canPairBunServer = (host: Pick<RemoteHostPlatform, 'os'>): boolean =>
   host.os !== 'win32'
 
+/** `unknown` is no answer about the host, so it must never take a serving Bun server down. */
+type BunServerHostVerdict = 'tested' | 'untested' | 'unknown'
+
 /** Asks the host each time: a Mac can be upgraded while its server is installed. */
-export async function isHostTestedForBunServer(
+export async function readBunServerHostVerdict(
   conn: RemoteInstallTransport,
   target: NodeRuntimeTarget,
   signal?: AbortSignal
-): Promise<boolean> {
+): Promise<BunServerHostVerdict> {
   if (!target.startsWith('darwin-')) {
-    return true
+    return 'tested'
   }
-  const version = await execCommand(conn, '/usr/bin/sw_vers -productVersion', { signal })
+  let version: string
+  try {
+    version = await execCommand(conn, '/usr/bin/sw_vers -productVersion', {
+      signal,
+      timeoutMs: 10_000
+    })
+  } catch (error) {
+    signal?.throwIfAborted()
+    console.warn('[orcad] Could not read the macOS version:', error)
+    return 'unknown'
+  }
   const major = /^(\d+)(?:\.\d+)*$/u.exec(version.trim())?.[1]
-  return TESTED_MACOS_MAJORS[target]?.includes(Number(major)) ?? false
+  if (!major) {
+    return 'unknown'
+  }
+  return TESTED_MACOS_MAJORS[target]?.includes(Number(major)) ? 'tested' : 'untested'
 }
