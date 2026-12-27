@@ -1,5 +1,6 @@
 import { expect, it, onTestFinished, vi } from 'vitest'
 import { runKeyedSerializedOperation } from '#shared/concurrency/keyed-serialized-operations'
+import { botGroupRoomTimeline } from '#shared/bots/groups/bot-group-room-order'
 import { loadMarkdownParser } from '#shared/markdown/blank-markdown'
 import type { OrchestrationEntryCaller } from '../../runtime/orchestration/addressing/orchestration-caller-identity'
 import { roomCaller } from '../../runtime/rpc/methods/bots/groups/bot-group-room-methods'
@@ -13,12 +14,14 @@ import {
   searchGroupPosts
 } from './bot-group-room-posts'
 import { groupCanvasFile } from './bot-group-canvas'
+import { saveGroupTurnEnd } from './bot-group-late-answer'
 import { armGroupScheduledPosts } from './bot-group-scheduled-posts'
 import { createBotGroupThread } from './bot-group-thread-create'
 import { assertGroupPostRequest, groupPostRequest } from './bot-group-post-request'
 import { isGroupTurnStopped } from './bot-group-stopped-turn'
 import { requireGroupThreadRoot } from './bot-group-thread-root'
 import { reserveGroupTurns } from './bot-group-turn-reservation'
+import { presentBotGroupPageMessage } from './bot-group-turn-rows'
 import { updateBotGroup } from './bot-group-membership'
 import { botGroupAudience } from '#shared/bots/groups/bot-group-mentions'
 
@@ -294,6 +297,30 @@ it('opens a thread from a reply a bot gave after its turn', () => {
     turns: [{ ...post.turns[0]!, operationId: 'woken', reply: 'The build passed' }]
   })
   expect(requireGroupThreadRoot(groups, 'release', 'woken').title).toBe('The build passed')
+})
+
+it('keeps a late answer, and the bot post it answers, editable where the answer moves to', () => {
+  const { groups, store, append } = setup()
+  const asked = append(room('release'))
+  const turn = { ...asked.turns[0]!, operationId: 'late' }
+  const post = store.append({
+    ...asked,
+    id: 'bots-post',
+    author: { kind: 'bot', ...SCOUT },
+    posted: true,
+    text: 'Any failures?',
+    turns: [turn]
+  })
+  store.append({ ...asked, id: 'newer', text: 'Meanwhile', turns: [] })
+  saveGroupTurnEnd(groups, post, { ...turn, reply: 'Two checks fail', outcome: 'success' }, 5)
+
+  const rows = botGroupRoomTimeline(
+    store.roomMessages('release', undefined).map((line) => presentBotGroupPageMessage(line))
+  )
+  expect(rows.map(({ id }) => id)).toEqual(['release', 'bots-post', 'newer', 'reply:late'])
+  editGroupPost(groups, 'release', SCOUT, 'late', 'Three checks fail')
+  expect(searchGroupPosts(groups, 'release', 'three')[0]?.postId).toBe('late')
+  expect(requireGroupThreadRoot(groups, 'release', 'late').title).toBe('Three checks fail')
 })
 
 it('never sends a scheduled post its owner removed while it waited its turn', async () => {

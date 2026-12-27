@@ -107,6 +107,7 @@ export async function sendBotGroupMessage(
       completed,
       { id: input.messageId, text: input.text, images, ...(command ? { command } : {}) },
       groups.store.get(group.id).name,
+      (id) => groups.store.message(id),
       editedAt
     )
     if (options.stillScheduled?.() === false) {

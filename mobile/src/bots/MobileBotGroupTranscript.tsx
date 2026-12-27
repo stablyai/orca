@@ -29,6 +29,11 @@ import { MobileBotGroupThreadRoot } from './MobileBotGroupThreadRoot'
 import { MobileBotFaceStack } from './avatars/MobileBotFaceStack'
 import type { MobileBotAvatarSource } from './host-bot-row-facts'
 import type { Translate } from '../i18n/mobile-i18n'
+import {
+  useMobileBotGroupQuestionJump,
+  type LoadEarlier,
+  type MobileBotGroupQuestionJump
+} from './use-mobile-bot-group-question-jump'
 import { useThemedStyles } from '../theme/themed-styles'
 
 const READER_SCROLL_MS = 300
@@ -66,12 +71,12 @@ export function MobileBotGroupTranscript({
   data: BotGroupTranscript | null
   /** Who is in the room, for its empty state. */
   members: readonly { id: string; name: string; avatar: MobileBotAvatarSource }[]
-  onLoadEarlier?: () => void
+  onLoadEarlier?: LoadEarlier
   rows: readonly BotGroupRoomRow[]
   /** The post to scroll to, as a link or search names it. */
   target: MobileBotGroupPostTarget | null
   onTargetSettled: (found: boolean) => void
-  children: (fontScale: number) => ReactNode
+  children: (fontScale: number, jump: MobileBotGroupQuestionJump) => ReactNode
 }) {
   const styles = useThemedStyles(groupStylesSheet)
   const t = useMobileTranslation()
@@ -79,16 +84,28 @@ export function MobileBotGroupTranscript({
   const hasItems = Boolean(data?.messages.length)
   const tail = useMobileNativeChatTailFollow({ scopeKey: roomId, hasItems })
   const attach = tail.listProps.ref
-  const scrollRef = useRef<ScrollViewInstance | null>(null)
   // The page's ScrollView reports no drags, so a scroll right after the reader's touch is theirs.
   const readerAt = useRef(0)
+  const scrollRef = useRef<ScrollViewInstance | null>(null)
+  const { jump, cancel } = useMobileBotGroupQuestionJump(
+    scrollRef,
+    roomId,
+    data,
+    onLoadEarlier,
+    tail.releaseFollow
+  )
   const noteReader = () => {
     readerAt.current = Date.now()
+    cancel()
+  }
+  const byReader = (scroll: () => void) => () => {
+    cancel()
+    scroll()
   }
   const ref = useCallback(
     (scroll: ScrollViewInstance | null) => {
       scrollRef.current = scroll
-      return attach(
+      attach(
         scroll
           ? {
               scrollToEnd: (options) => scroll.scrollToEnd(options),
@@ -104,7 +121,7 @@ export function MobileBotGroupTranscript({
     rows,
     ready: data !== null,
     hasEarlier: data?.hasEarlier === true,
-    onLoadEarlier: () => onLoadEarlier?.(),
+    onLoadEarlier: () => void onLoadEarlier?.(),
     onSettled: onTargetSettled,
     leaveEnd: tail.releaseFollow,
     scrollTo: (y) => scrollRef.current?.scrollTo({ y, animated: false })
@@ -116,7 +133,7 @@ export function MobileBotGroupTranscript({
     [client, folderId]
   )
   // Memoized so local tail-follow state changes on scroll never rebuild loaded posts.
-  const renderedPosts = useMemo(() => children(fontScale), [children, fontScale])
+  const renderedPosts = useMemo(() => children(fontScale, jump), [children, fontScale, jump])
   // A loaded room with no messages yet: who is in it, its name, and their names, as an empty chat shows.
   const rootPostId = data?.group.threads?.find((thread) => thread.id === roomId)?.rootPostId
   if (data?.messages.length === 0 && !rootPostId) {
@@ -164,7 +181,7 @@ export function MobileBotGroupTranscript({
                 : tail.recordScrollMetrics(event.nativeEvent)
             }
             onTouchMove={noteReader}
-            onScrollBeginDrag={tail.beginUserScroll}
+            onScrollBeginDrag={byReader(tail.beginUserScroll)}
             onScrollEndDrag={tail.endUserDrag}
             onMomentumScrollBegin={tail.beginMomentum}
             onMomentumScrollEnd={tail.endMomentum}
@@ -174,7 +191,7 @@ export function MobileBotGroupTranscript({
               <MobileBotGroupThreadRoot {...{ client, data, fontScale }} postId={rootPostId} />
             ) : null}
             {data?.hasEarlier && onLoadEarlier ? (
-              <Pressable accessibilityRole="button" onPress={onLoadEarlier}>
+              <Pressable accessibilityRole="button" onPress={() => void onLoadEarlier()}>
                 <Text style={[styles.notice, scaledType(typography.metaSize, fontScale, 4)]}>
                   {t('bots.groups.loadEarlierMessages', 'Load earlier messages')}
                 </Text>
@@ -187,7 +204,7 @@ export function MobileBotGroupTranscript({
         </MobileNativeChatPinchZoom>
         <MobileNativeChatFloatingControls
           showJumpToTail={tail.showJumpToTail}
-          onJumpToTail={tail.jumpToTail}
+          onJumpToTail={byReader(tail.jumpToTail)}
         />
       </GestureHandlerRootView>
     </MobileNativeChatRowOverlaysHost>

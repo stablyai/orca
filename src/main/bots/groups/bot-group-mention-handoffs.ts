@@ -6,13 +6,12 @@ import {
   type BotGroupTurn
 } from '../../../shared/bots/groups/bot-group'
 import { botGroupReplyMentions } from '../../../shared/bots/groups/bot-group-mentions'
-import {
-  botGroupRequestSequence,
-  startsBotGroupRequest
-} from '../../../shared/bots/groups/bot-group-schema'
+import { startsBotGroupRequest } from '../../../shared/bots/groups/bot-group-schema'
 import { runKeyedSerializedOperation } from '../../../shared/concurrency/keyed-serialized-operations'
 import { blankMarkdown } from '../../../shared/markdown/blank-markdown'
 import { deliverTurn } from './bot-group-delivery'
+import { quotedWords } from './bot-group-late-answer'
+import { rootOf } from './bot-group-mail-root'
 import { reserveGroupTurns } from './bot-group-turn-reservation'
 import { isGroupRequestChainStopped } from './bot-group-request-chain'
 import type { BotGroupRuntime } from './bot-group-runtime'
@@ -30,8 +29,7 @@ export async function handOffGroupMentions(
   reply: GroupMemberReply,
   isCurrent: () => boolean
 ): Promise<void> {
-  const rootRequestId = message.rootRequestId ?? message.id
-  const rootSequence = botGroupRequestSequence(message)
+  const { rootRequestId, rootSequence } = rootOf(message)
   const { groupId, threadId } = message
   const woken = await runKeyedSerializedOperation(groups.queues, groupId, async () => {
     if (!isCurrent()) {
@@ -99,7 +97,16 @@ export async function handOffGroupMentions(
         contexts.set(woken.operationId, withNamingReply(context, turn, reply, start))
       }
     }
-    const place = { groupId, ...(threadId ? { threadId } : {}), rootRequestId, rootSequence }
+    const place = {
+      groupId,
+      ...(threadId ? { threadId } : {}),
+      ...rootOf(message),
+      serves: {
+        id: rootRequestId,
+        text: quotedWords(reply.full),
+        from: { id: turn.botId, name: turn.botName, operationId: turn.operationId }
+      }
+    }
     const speaker = { kind: 'bot' as const, id: turn.botId, name: turn.botName }
     const stored: BotGroupMessage[] = []
     // The marker and each woken line with its owed delivery commit together.
@@ -141,11 +148,15 @@ export function noteGroupTurnMailed(
   sent: GroupTurnOperation | null | undefined,
   botId: string
 ): void {
-  const message = sent ? groups.store.operationMessage(sent.operationId) : null
+  const operationId = sent && mailNotedOn(groups, sent)
+  const message = operationId ? groups.store.operationMessage(operationId) : null
   if (!sent || !message) {
     return
   }
-  const { operationId, wokenOperationId } = sent
+  const { wokenOperationId } = sent
+  if (wokenOperationId) {
+    groups.store.bindPeerMail(wokenOperationId, sent.operationId)
+  }
   const adding = (botIds: string[] = []) => (botIds.includes(botId) ? botIds : [...botIds, botId])
   groups.store.update({
     ...message,
@@ -163,11 +174,19 @@ export function noteGroupTurnMailed(
   })
 }
 
+/** Bound by the woken turn's own id at its first mail: the question its record names can change. */
+const mailNotedOn = (
+  { store }: BotGroupRuntime,
+  { operationId, wokenOperationId }: GroupTurnOperation
+) => (wokenOperationId && store.peerMailOperation(wokenOperationId)) || operationId
+
 /** Whom a turn that no send opened mailed. */
 export function wokenGroupTurnMailed(
   groups: BotGroupRuntime,
-  { operationId, wokenOperationId }: GroupTurnOperation
+  sent: GroupTurnOperation
 ): string[] | undefined {
+  const { wokenOperationId } = sent
+  const operationId = mailNotedOn(groups, sent)
   const turns = groups.store.operationMessage(operationId)?.turns
   const turn = turns?.find((candidate) => candidate.operationId === operationId)
   return wokenOperationId ? turn?.wokenMailed?.[wokenOperationId] : undefined

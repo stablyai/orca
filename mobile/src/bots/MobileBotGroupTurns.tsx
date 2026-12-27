@@ -50,6 +50,16 @@ import {
 import { isQuietBotGroupWake } from '../../../src/shared/bots/groups/bot-group-quiet-wake'
 import type { MobileBotGroupSession } from './MobileBotGroupReader'
 import { MobileBotGroupLimitLine } from './MobileBotGroupLimitLine'
+import {
+  MobileBotGroupQuotedQuestion,
+  type MobileBotGroupFaces
+} from './MobileBotGroupQuotedQuestion'
+import type { MobileBotGroupQuestionJump } from './use-mobile-bot-group-question-jump'
+import {
+  editedQuestion,
+  questionPostId,
+  type BotGroupQuestion
+} from '../../../src/shared/bots/groups/bot-group-room-order'
 import { MobileBotGroupPeerRequestLine } from './MobileBotGroupPeerRequestLine'
 import {
   deriveMobileBotGroupTurnHeader,
@@ -68,6 +78,9 @@ type MobileBotGroupTurnProps = {
   turn: BotGroupTurn
   line?: BotGroupMessage
   detached?: true
+  question?: BotGroupQuestion
+  faces: MobileBotGroupFaces
+  jump: MobileBotGroupQuestionJump
   client: RpcClient
   hostKey?: string
   visible?: boolean
@@ -102,6 +115,9 @@ const MobileBotGroupTurnBody = memo(function MobileBotGroupTurnBody({
   workingElsewhere,
   line,
   detached,
+  question,
+  faces,
+  jump,
   queued,
   fontScale,
   onStop,
@@ -200,6 +216,8 @@ const MobileBotGroupTurnBody = memo(function MobileBotGroupTurnBody({
   // The saved reply and the answer a member asked for close what shows; the unfolded messages are the
   // journal, so prose that folding hid is not drawn again.
   const edit = useMobileBotGroupPostMark(turn.operationId)?.edit?.text
+  const questionEdit = useMobileBotGroupPostMark(question ? questionPostId(question) : '')?.edit
+    ?.text
   const shown = useMemo(
     () =>
       withBotGroupTurnEdit(
@@ -252,7 +270,18 @@ const MobileBotGroupTurnBody = memo(function MobileBotGroupTurnBody({
             {agentSwitch ? (
               <MobileNativeChatHarnessSwitchedDivider look={agentSwitch} fontScale={fontScale} />
             ) : null}
-            <View style={styles.turn}>
+            <View
+              ref={(view) => (view ? jump.drawn(turn.operationId, view) : undefined)}
+              style={styles.turn}
+            >
+              {question ? (
+                <MobileBotGroupQuotedQuestion
+                  question={editedQuestion(question, questionEdit)}
+                  faces={faces}
+                  fontScale={fontScale}
+                  onOpen={jump.open}
+                />
+              ) : null}
               <MobileNativeChatTurnStatus
                 pendingLabel={header.pendingLabel}
                 startedAt={clock?.startedAt ?? null}

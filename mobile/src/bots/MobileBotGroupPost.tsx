@@ -14,6 +14,8 @@ import { spacing } from '../theme/mobile-theme'
 import { themedStyleSheet, useThemedStyles } from '../theme/themed-styles'
 import type { RpcClient } from '../transport/rpc/rpc-client-contract'
 import { MobileBotGroupPeerRequestLine } from './MobileBotGroupPeerRequestLine'
+import type { MobileBotGroupFaces } from './MobileBotGroupQuotedQuestion'
+import type { MobileBotGroupQuestionJump } from './use-mobile-bot-group-question-jump'
 import { MobileBotGroupRemoteAsk } from './MobileBotGroupRemoteAsk'
 import { MobileBotGroupTurn } from './MobileBotGroupTurns'
 import {
@@ -60,6 +62,8 @@ export function MobileBotGroupPost({
   botFolderById,
   updates,
   fontScale,
+  faces,
+  jump,
   onStop,
   onReply,
   onOpenFile
@@ -71,6 +75,8 @@ export function MobileBotGroupPost({
   botFolderById: ReadonlyMap<string, string | undefined>
   updates: RoomSessionUpdates
   fontScale: number
+  faces: MobileBotGroupFaces
+  jump: MobileBotGroupQuestionJump
   onStop: (botId: string) => void
   onReply: (botId: string) => void
   onOpenFile: (botId: string, path: string) => void
@@ -97,7 +103,7 @@ export function MobileBotGroupPost({
     }
   }, [message, edit])
   return (
-    <View>
+    <View ref={(view) => (view ? jump.drawn(message.id, view) : undefined)}>
       {message.detached ? null : ownerMessage ? (
         <View style={styles.owner}>
           <MobileNativeChatMessage message={ownerMessage} fontScale={fontScale} withoutMeta />
@@ -113,7 +119,8 @@ export function MobileBotGroupPost({
         </View>
       ) : message.posted ? (
         <MobileBotGroupPostedRow message={message} fontScale={fontScale} />
-      ) : message.fromItems && message.turns.length === 1 ? null : (
+      ) : (message.fromItems && message.turns.length === 1) ||
+        (message.question && !message.answeredBy) ? null : (
         <MobileBotGroupPeerRequestLine message={message} fontScale={fontScale} />
       )}
       {message.turns.map((turn) => (
@@ -124,6 +131,9 @@ export function MobileBotGroupPost({
           turn={turn}
           line={message.fromItems && message.turns.length === 1 ? message : undefined}
           detached={message.detached}
+          question={message.question}
+          faces={faces}
+          jump={jump}
           client={client}
           hostKey={hostKey}
           visible={visible}

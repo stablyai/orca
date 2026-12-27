@@ -1,9 +1,16 @@
-import { Fragment, useCallback, useEffect, useLayoutEffect, useRef } from 'react'
+import {
+  Fragment,
+  useCallback,
+  useEffect,
+  useImperativeHandle,
+  useLayoutEffect,
+  useRef
+} from 'react'
 import { elementScroll } from '@tanstack/react-virtual'
 import { cn } from '@/lib/class-names'
 import { useWindowedVirtualizer } from '@/lib/list-interaction/use-windowed-command-virtualizer'
 import type { ProgrammaticScrollMarks } from '@/lib/list-interaction/virtualized-scrolling/programmatic-scroll-marks'
-import type { BotGroup, BotGroupMessage } from '../../../../../shared/bots/groups/bot-group'
+import type { BotGroup } from '../../../../../shared/bots/groups/bot-group'
 import type { NativeChatMessage } from '../../../../../shared/native-chat/native-chat-types'
 import { MessageRow } from '../../native-chat/messages/rows/NativeChatMessageRow'
 import { measureNativeChatRowElement } from '../../native-chat/viewport/virtualization/use-native-chat-kept-row-sizes'
@@ -17,6 +24,7 @@ import type { BotGroupTranscriptRows } from './bot-group-transcript-rows'
 import { BotGroupPeerRequestLine } from './BotGroupPeerRequestLine'
 import { useBotGroupMessageRange } from './use-bot-group-message-range'
 import { BotGroupTurn } from './BotGroupTurn'
+import { botGroupRowHolds, type BotGroupRoomRow } from '#shared/bots/groups/bot-group-room-order'
 import { BotGroupRemoteAsk } from './BotGroupRemoteAsk'
 import { BotGroupPostActions, BotGroupPostMarks } from './BotGroupPostTools'
 import { BotGroupPostedRow } from './BotGroupPostedRow'
@@ -25,12 +33,13 @@ import { BotGroupUnaskedLine } from './BotGroupUnaskedLine'
 
 const BOT_GROUP_WINDOW_OVERSCAN = 6
 
-type TimelineMessage = BotGroupMessage & { detached?: true }
-type BotGroupReadingAnchor =
-  | { atEnd: true }
-  | { atEnd: false; messageId: string; offsetInRow: number }
+type TimelineMessage = BotGroupRoomRow
+type BotGroupReadingAnchor = { atEnd: true } | { atEnd: false; row: string; offsetInRow: number }
 type BotGroupFileContexts = ReturnType<typeof useBotGroupFileContexts>
 type BotGroupFileContext = BotGroupFileContexts extends ReadonlyMap<string, infer V> ? V : never
+
+/** A line posted again further down is another row, so the reading position does not follow it. */
+const rowKey = ({ id, sequence }: TimelineMessage) => `${id}@${sequence}`
 
 export function BotGroupMessageList({
   messages,
@@ -57,6 +66,7 @@ export function BotGroupMessageList({
   sessions,
   onStop,
   onReply,
+  revealRef,
   scrollMessageToTop,
   unaskedOwnerIds
 }: {
@@ -85,6 +95,8 @@ export function BotGroupMessageList({
   sessions: ReadonlyMap<string, BotGroupSession>
   onStop: (botId?: string) => void
   onReply: (botId: string) => void
+  /** Scrolls to a loaded message's row, or its turn's, drawn or not; false when it is not loaded. */
+  revealRef: React.Ref<(messageId: string) => boolean>
   scrollMessageToTop: (row: HTMLElement, edge?: 'start' | 'end', inset?: number) => void
   /** Owner posts whose stored turns and remote asks are both empty. */
   unaskedOwnerIds: ReadonlySet<string>
@@ -96,7 +108,10 @@ export function BotGroupMessageList({
     programmaticScrollMarks,
     scrollOffset: virtualizerScrollOffset
   })
-  const getItemKey = useCallback((index: number) => messages[index]?.id ?? index, [messages])
+  const getItemKey = useCallback(
+    (index: number) => (messages[index] ? rowKey(messages[index]) : index),
+    [messages]
+  )
   const estimateSize = useCallback(
     (index: number) => {
       const message = messages[index]
@@ -134,7 +149,7 @@ export function BotGroupMessageList({
         }
       }
     },
-    (item, _delta, instance) => {
+    (item, delta, instance) => {
       // Do not shift scrollTop when the restored anchor row first measures above the fold.
       if (
         restoredAnchorKeyRef.current !== null &&
@@ -151,7 +166,7 @@ export function BotGroupMessageList({
       const firstMeasure = !instance.itemSizeCache.has(item.key)
       return firstMeasure
         ? item.start < offset
-        : item.end <= offset && instance.scrollDirection !== 'backward'
+        : item.end <= offset && (delta < 0 || instance.scrollDirection !== 'backward')
     }
   )
   useLayoutEffect(() => {
@@ -190,7 +205,7 @@ export function BotGroupMessageList({
         anchor && message
           ? {
               atEnd: false,
-              messageId: message.id,
+              row: rowKey(message),
               offsetInRow: Math.max(0, scrollTop - anchor.start)
             }
           : { atEnd: true }
@@ -223,7 +238,7 @@ export function BotGroupMessageList({
     if (!saved || saved.atEnd) {
       return
     }
-    const index = messages.findIndex((message) => message.id === saved.messageId)
+    const index = messages.findIndex((message) => rowKey(message) === saved.row)
     if (index === -1) {
       return
     }
@@ -232,7 +247,7 @@ export function BotGroupMessageList({
       return
     }
     leaveEnd()
-    restoredAnchorKeyRef.current = saved.messageId
+    restoredAnchorKeyRef.current = saved.row
     const target = Math.max(0, offset[0] + saved.offsetInRow)
     element.scrollTop = target
     programmaticScrollMarks.mark(element.scrollTop)
@@ -266,6 +281,30 @@ export function BotGroupMessageList({
     scrollRef,
     scrollTo: (index) => virtualizer.scrollToIndex(index, { align: 'start' })
   })
+  useImperativeHandle(
+    revealRef,
+    () => (messageId: string) => {
+      const index = messages.findIndex((message) => botGroupRowHolds(message, messageId))
+      if (index === -1) {
+        return false
+      }
+      leaveEnd()
+      virtualizer.scrollToIndex(index, {
+        align: 'start',
+        onSettled: (reached) => {
+          // Drawn after that scroll, the row itself knows the header it must clear.
+          const row = scrollRef.current?.querySelector<HTMLElement>(
+            `[data-native-chat-message-id="${CSS.escape(messageId)}"]`
+          )
+          if (reached && row) {
+            scrollMessageToTop(row)
+          }
+        }
+      })
+      return true
+    },
+    [leaveEnd, messages, scrollMessageToTop, scrollRef, virtualizer]
+  )
 
   return (
     <div ref={sizerRef} data-bot-group-window className="relative w-full">
@@ -274,6 +313,10 @@ export function BotGroupMessageList({
         if (!message) {
           return null
         }
+        const line =
+          message.author.kind === 'bot' && !message.posted && message.turns.length === 1
+            ? message
+            : undefined
         const previousEnd = virtualItems[position - 1]?.end ?? scrollMargin
         return (
           <Fragment key={item.key}>
@@ -312,7 +355,7 @@ export function BotGroupMessageList({
                     {...{ roomLinks, tabId, isVisible }}
                     scrollMessageToTop={scrollMessageToTop}
                   />
-                ) : message.fromItems && message.turns.length === 1 ? null : (
+                ) : line ? null : (
                   <BotGroupPeerRequestLine message={message} />
                 )}
                 {message.turns.map((turn) => (
@@ -323,8 +366,7 @@ export function BotGroupMessageList({
                     threadId={threadId}
                     turn={turn}
                     landed={landedId === turn.operationId}
-                    line={message.fromItems && message.turns.length === 1 ? message : undefined}
-                    detached={message.detached}
+                    line={line}
                     tabId={tabId}
                     isVisible={isVisible}
                     files={fileContexts.get(turn.botId) ?? null}
