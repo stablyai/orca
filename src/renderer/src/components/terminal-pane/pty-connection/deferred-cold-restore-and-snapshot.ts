@@ -1,5 +1,6 @@
 import { useAppStore } from '@/store/index'
 import type { PtyReplayDataMeta } from '../pty-transport/pty-transport-types'
+import { restoredSnapshotPaintsPrintableContent } from '../snapshots/restored-snapshot-coverage'
 import { INITIAL_MODE_2031_REPLY_SCAN_STATE } from '../../../../../shared/terminal/protocol/queries/terminal-color-scheme-protocol'
 import { waitForTerminalOutputParsed } from '@/lib/pane-manager/terminal-output/pane-terminal-output-scheduler'
 import { executeTerminalStartupCommandPaste } from '../input/paste/terminal-startup-command-paste'
@@ -201,18 +202,26 @@ export function bindDeferredColdRestoreAndSnapshot(session: DeferredColdRestoreS
     meta: PtyReplayDataMeta = {},
     streamGeneration = session.transportStreamGeneration
   ): void => {
+    if (
+      meta.snapshotSeq !== undefined &&
+      streamGeneration === session.transportStreamGeneration &&
+      restoredSnapshotPaintsPrintableContent({ data })
+    ) {
+      // Only output that arrived before this image, so a restarted seq count cannot hide newer output.
+      session.reattachDeferral.markCovered(meta.snapshotSeq)
+      session.hiddenRestoreQueue.markCovered(meta.snapshotSeq)
+    }
     session.pendingReplayData = {
       data,
       ptyId: session.transport.getPtyId(),
       generation: (session.replayPayloadGeneration += 1),
       streamGeneration,
+      restoreRequest: session.hiddenRestore.snapshotRequest,
       ...(meta.pendingEscapeTailAnsi ? { pendingEscapeTailAnsi: meta.pendingEscapeTailAnsi } : {}),
-      ...(meta.kittyKeyboardFlags !== undefined && meta.snapshotSeq !== undefined
-        ? {
-            kittyKeyboardFlags: meta.kittyKeyboardFlags,
-            snapshotSeq: meta.snapshotSeq
-          }
+      ...(meta.kittyKeyboardFlags !== undefined
+        ? { kittyKeyboardFlags: meta.kittyKeyboardFlags }
         : {}),
+      ...(meta.snapshotSeq !== undefined ? { snapshotSeq: meta.snapshotSeq } : {}),
       ...(meta.terminalOwner ? { terminalOwner: meta.terminalOwner } : {}),
       ...(meta.lastTitle !== undefined ? { lastTitle: meta.lastTitle } : {}),
       ...(meta.alternateScreen !== undefined ? { alternateScreen: meta.alternateScreen } : {}),

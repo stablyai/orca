@@ -71,8 +71,8 @@ export function bindLiveDataCallback(session: LiveDataCallbackSession): void {
       return
     }
     const ptyId = session.transport.getPtyId()
-    const arrivedData = data
-    const arrivedMeta = meta
+    let arrivedData = data
+    let arrivedMeta = meta
     const admitLiveStreamBytes = (
       bytes: string,
       carvedRemainder: string,
@@ -118,7 +118,10 @@ export function bindLiveDataCallback(session: LiveDataCallbackSession): void {
     session.observeStartupDraftPasteReadiness(data)
     session.resetHiddenOutputRestoreIfPtyChanged()
     session.observeLiveMode2031Chunk(data)
-    if (meta?.droppedOutput === true) {
+    // A gap before a chunk the newer image covers is healed by that image.
+    const imageCoversChunk =
+      typeof meta?.seq === 'number' && meta.seq <= (meta.coveredThroughSeq ?? 0)
+    if (meta?.droppedOutput === true && !imageCoversChunk) {
       // Why gated (rc.7.perf loop): a visible pane's cap-drop during its own restore is self-caused backpressure; defer to one post-flood repaint instead of re-arming per sentinel.
       if (meta?.background !== true && session.isForegroundRestoreBackpressureContext()) {
         session.noteHiddenOutputRestoreFloodBackpressure()
@@ -157,6 +160,22 @@ export function bindLiveDataCallback(session: LiveDataCallbackSession): void {
     // Why: latch the hidden-delivery gate from the byte path too, covering a PTY id that arrives after the initial sync (no-op when current).
     if (!foreground) {
       session.syncHiddenRendererPtyDelivery()
+    }
+    if (meta?.coveredThroughSeq !== undefined) {
+      const held = { data, ...meta }
+      const newer = session.getChunkDataAfterSnapshot(held, undefined)
+      if (newer !== null && newer !== data) {
+        session.answerSnapshotCoveredQueries(held, meta.coveredThroughSeq)
+        session.restoredSnapshot.advanceTo(meta.coveredThroughSeq)
+        if (!newer) {
+          return
+        }
+        // The rest continues the image exactly, so it is a whole delivery and not a cut one.
+        data = newer
+        meta = { seq: meta.seq, rawLength: newer.length, background: meta.background }
+        arrivedData = data
+        arrivedMeta = meta
+      }
     }
     // Post-restore reconciliation: drop chunks the snapshot covers, force a fresh restore for unmappable seq gaps; runs after byte observers, before any xterm write.
     const reconciliation = session.reconcileChunkAgainstRestoredSnapshot(data, meta)

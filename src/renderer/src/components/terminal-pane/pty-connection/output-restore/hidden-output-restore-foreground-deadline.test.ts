@@ -3,6 +3,9 @@ import { restorePtyModelsAfterPortReplacement } from '../../pty-transport/delive
 import { TerminalStreamPosition } from '../../pty-transport/delivery/terminal-stream-position'
 import { bindModelRestoreNeededSubscription } from '../output/model-restore-needed-subscription'
 import { bindForegroundOutputRefresh } from '../output/foreground-output-refresh'
+import { bindLiveDataCallback } from '../output/live-data-callback'
+import { ReattachLiveDataDeferral } from '../output/reattach-live-data-deferral'
+import { bindDeferredColdRestoreAndSnapshot } from '../deferred-cold-restore-and-snapshot'
 import { bindHiddenOutputFloodRepaint } from './hidden-output-flood-repaint'
 import { bindAbandonHiddenOutputRestore } from './hidden-output-restore-abandon'
 import { bindHiddenOutputRestoreChunk } from './hidden-output-restore-chunk'
@@ -14,6 +17,7 @@ import {
   bindHiddenOutputRestoreReset,
   initializeHiddenOutputRestoreState
 } from './hidden-output-restore-state'
+import { bindHiddenOutputRestoreSnapshot } from './hidden-output-restore-snapshot'
 import { bindSerializeHiddenOutputSnapshot } from './hidden-output-snapshot-serialize'
 import type { ConnectPanePtySession } from '../connect-pane-pty-session'
 
@@ -70,6 +74,55 @@ function createRevealedPane(getMainBufferSnapshot: () => Promise<unknown>, ptyId
   bindSerializeHiddenOutputSnapshot(session)
   bindHiddenOutputRestoreRequest(session)
   bindHiddenOutputRestoreReset(session)
+  return { session, writes }
+}
+
+/** The same pane on a remote host, which can also push images of its own. */
+function createRemotePane(getMainBufferSnapshot: () => Promise<unknown>) {
+  const { session, writes } = createRevealedPane(getMainBufferSnapshot)
+  const record = (data: string): void => {
+    // oxlint-disable-next-line no-control-regex -- only the text matters here, not the resets around it.
+    const text = data.replace(/\x1b(?:\[[0-?]*[ -/]*[@-~]|\][^\x07]*\x07|[ -/]*[0-~])|\x18/g, '')
+    if (text) {
+      writes.push(text)
+    }
+  }
+  Object.assign(session.pane.terminal, {
+    cols: 80,
+    rows: 24,
+    write: (_data: string, parsed?: () => void) => parsed?.()
+  })
+  session.reattachDeferral = new ReattachLiveDataDeferral(session)
+  bindDeferredColdRestoreAndSnapshot(session)
+  bindHiddenOutputRestoreSnapshot(session)
+  bindLiveDataCallback(session)
+  Object.assign(session, {
+    deps: { ...session.deps, isVisibleRef: { current: true } },
+    paneStartup: null,
+    structuralReplayCoordinator: { run: async (replay: () => Promise<void>) => await replay() },
+    replayWriteQueue: Promise.resolve(),
+    isPaneOnAlternateScreen: () => false,
+    rememberReattachPayloadAgentSignal: vi.fn(),
+    applySnapshotKittyKeyboardModes: vi.fn(),
+    chooseReattachReplayReset: () => '',
+    hasLiveAgentReattachStatusOrTitleSignal: () => false,
+    kittyKeyboardModes: { isAlternateScreen: false, snapshotFlags: 0 },
+    writeReplayEpilogue: async () => {},
+    writeReplayData: record,
+    writeReplayDataAsync: async (data: string) => record(data),
+    writePtyOutputToXterm: record,
+    respondToDiscardedPixelSizeQueries: vi.fn(),
+    agentCompletionCoordinator: { observeOutputActivity: vi.fn() },
+    observeStartupDraftPasteReadiness: vi.fn(),
+    observeLiveMode2031Chunk: vi.fn(),
+    mainSideEffectAuthority: true,
+    takeHiddenStartupRendererQueryPendingForForeground: () => null,
+    metaAfterConsumingCurrentChars: (meta: unknown) => meta,
+    rendererSequence: { record: vi.fn(), observeRegression: vi.fn() },
+    shouldSkipHiddenRendererOutput: () => false,
+    schedulePendingStartupCommandDelivery: vi.fn(),
+    sendFocusedReattachFocusInAfterReplay: vi.fn()
+  })
   return { session, writes }
 }
 
@@ -144,4 +197,30 @@ it('asks the program for lost inline images once, after the last snapshot', asyn
   answer(2)
   await vi.advanceTimersByTimeAsync(10_000)
   expect(writes).toEqual(['snapshot:frame', 'snapshot:frame', 'snapshot:frame', 'ask-redraw'])
+})
+
+it('never writes output an image the host pushed later already shows over that image', async () => {
+  const { session, writes } = createRemotePane(async () => null)
+  session.replayDataCallback('image at 100', { snapshotSeq: 100 })
+  session.dataCallback('older', { seq: 105, rawLength: 5 })
+  session.dataCallback('older newer', { seq: 305, rawLength: 11 })
+  session.replayDataCallback('image at 299', { snapshotSeq: 299 })
+  // The host restarted and counts from zero again: arrival order, not the number, makes this newer.
+  session.dataCallback('restarted', { seq: 9, rawLength: 9 })
+  await vi.advanceTimersByTimeAsync(100)
+  expect(writes).toEqual(['image at 299', ' newer', 'restarted'])
+})
+
+it('keeps an image the host pushed while an older repaint was on its way', async () => {
+  const { getMainBufferSnapshot, answer } = createSnapshotRequests()
+  const { session, writes } = createRemotePane(getMainBufferSnapshot)
+  session.markHiddenOutputRestoreNeeded()
+  session.dataCallback('older', { seq: 105, rawLength: 5 })
+  session.replayDataCallback('image at 300', { snapshotSeq: 300 })
+  await vi.advanceTimersByTimeAsync(10)
+  session.dataCallback('live', { seq: 304, rawLength: 4 })
+  answer(0)
+  await vi.advanceTimersByTimeAsync(100)
+  expect(writes).toEqual(['image at 300', 'live'])
+  expect(session.hiddenRestore.needed).toBe(false)
 })

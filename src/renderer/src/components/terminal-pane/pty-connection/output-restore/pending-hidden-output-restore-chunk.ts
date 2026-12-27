@@ -3,4 +3,6 @@ export type PendingHiddenOutputRestoreChunk = {
   seq?: number
   rawLength?: number
   midEscape?: true | 'unknown'
+  /** See PtyDataMeta. */
+  coveredThroughSeq?: number
 }

@@ -31,6 +31,13 @@ export class HiddenOutputRestoreQueue {
     return true
   }
 
+  /** A newer host image arrived: what is queued up to `seq` must not be written over it. */
+  markCovered(seq: number): void {
+    for (const chunk of this.queued) {
+      chunk.coveredThroughSeq = Math.max(chunk.coveredThroughSeq ?? seq, seq)
+    }
+  }
+
   takeAll(): PendingHiddenOutputRestoreChunk[] {
     const chunks = this.queued
     this.queued = []

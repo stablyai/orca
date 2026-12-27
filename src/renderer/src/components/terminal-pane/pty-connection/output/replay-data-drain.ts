@@ -12,6 +12,7 @@ import {
   resolvePositiveTerminalDimensions
 } from '../../snapshots/terminal-snapshot-replay-paint'
 
+import { restoredSnapshotPaintsPrintableContent } from '../../snapshots/restored-snapshot-coverage'
 import { CURSOR_SHOW_SEQUENCE } from '../../../../../../shared/terminal/protocol/escape/terminal-cursor-restore'
 import {
   TERMINAL_FOCUS_IN_SEQUENCE,
@@ -41,6 +42,7 @@ export type ReplayDataDrainSession = PaneSessionBase &
   ReplayDataDrain &
   Pick<
     ConnectPanePtySession,
+    | 'hiddenRestore'
     | 'transportStreamGeneration'
     | 'reattachReplayPayloadSignalGeneration'
     | 'reattachReplayImageTitle'
@@ -202,6 +204,9 @@ export function bindReplayDataDrain(session: ReplayDataDrainSession): void {
       }
       if (!isCurrentPayload()) {
         continue
+      }
+      if (payload.snapshotSeq !== undefined && restoredSnapshotPaintsPrintableContent({ data })) {
+        session.hiddenRestore.notePaintedImage(payload.snapshotSeq, payload.restoreRequest)
       }
       appliedCurrentPayload = true
     }

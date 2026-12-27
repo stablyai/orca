@@ -65,6 +65,18 @@ export class DeferredReattachLiveDataQueue {
     this.compact()
   }
 
+  /** A newer host image arrived: what is queued up to `seq` must not be written over it. */
+  markCovered(seq: number): void {
+    for (const chunk of this.chunks) {
+      if (chunk?.meta?.seq !== undefined) {
+        chunk.meta = {
+          ...chunk.meta,
+          coveredThroughSeq: Math.max(chunk.meta.coveredThroughSeq ?? seq, seq)
+        }
+      }
+    }
+  }
+
   takeAll(): DeferredReattachLiveDataChunk[] {
     const retained: DeferredReattachLiveDataChunk[] = []
     for (let index = this.head; index < this.chunks.length; index += 1) {
