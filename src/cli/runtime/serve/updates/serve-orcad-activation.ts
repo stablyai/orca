@@ -4,7 +4,7 @@ import type { ChildProcess } from 'node:child_process'
 import type { ProcessSpec } from '@orca/process-host/process-spec'
 import { errorMessage } from '../../../../shared/errors/error-message'
 import { ORCAD_STARTUP_READINESS_TIMEOUT_MS } from '../../../../shared/remote-runtime/orcad-distribution/orcad-profile-preflight'
-import { hasCompleteNodeCli } from '../../../../shared/remote-runtime/serve-supervisor/orcad-node-cli'
+import { hasCompleteNodeCli } from '#shared/remote-runtime/serve-supervisor/orcad-node-cli'
 import type { ServeOrcaAppArgs } from '../../../../shared/remote-runtime/serve-supervisor/orcad-serve-argv'
 import type { OrcadHostTransport } from '../../../../main/managed-server/install/orcad-host-transport'
 import {

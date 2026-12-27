@@ -1,7 +1,7 @@
 import { createHash } from 'node:crypto'
 import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
 import { dirname, join } from 'node:path'
-import { ORCAD_TARBALL_CORE_ARTIFACTS } from '../../../../shared/remote-runtime/serve-supervisor/orcad-supervised-update-handoff'
+import { ORCAD_TARBALL_CORE_ARTIFACTS } from '#shared/remote-runtime/serve-supervisor/orcad-supervised-update-handoff'
 import type { ExtractedOrcadRelease } from '../orcad-release-archive'
 
 export const cliCacheStates = [

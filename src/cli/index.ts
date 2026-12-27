@@ -1,4 +1,5 @@
 #!/usr/bin/env node
+import { errorMessage } from '#shared/errors/error-message'
 
 // The SSH bridge runs here, but ORCA_CLI_CWD carries the remote caller's directory.
 function resolveInvocationCwd(): string {
@@ -35,7 +36,7 @@ export async function runExecutable(argv: string[]): Promise<void> {
     const { runCliExecutable } = await import('./cli-main.js')
     await runCliExecutable(argv, cwd)
   } catch (error) {
-    const reason = error instanceof Error ? error.message : String(error)
+    const reason = errorMessage(error)
     process.exitCode = 1
     process.stderr.write(`orca: ${reason}\n`)
   }

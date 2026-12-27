@@ -1,4 +1,4 @@
-import { hasCompleteNodeCli } from '../../../shared/remote-runtime/serve-supervisor/orcad-node-cli'
+import { hasCompleteNodeCli } from '#shared/remote-runtime/serve-supervisor/orcad-node-cli'
 import { createLocalOrcadHostTransport } from '../../managed-server/install/orcad-local-host-transport'
 import { ORCAD_INSTALL_MODEL } from '../../managed-server/install/remote-install-model'
 import { isRemoteInstallComplete } from '../../managed-server/install/remote-versioned-install'

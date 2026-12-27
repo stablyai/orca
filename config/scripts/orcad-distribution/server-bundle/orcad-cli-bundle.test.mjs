@@ -16,7 +16,10 @@ it('ships the CLI dispatcher and its lazy CommonJS siblings together in both slo
     for (const path of ['./cli-main.js', './cli-mcp.js']) {
       expect(entry.imports).toContainEqual({ path, external: true, kind: 'require-call' })
     }
-    expect(Object.keys(entry.inputs)).toEqual([entry.entryPoint])
+    expect(Object.keys(entry.inputs).sort()).toEqual([
+      entry.entryPoint,
+      expect.stringMatching(/src\/shared\/errors\/error-message\.ts$/)
+    ])
     const files = Object.keys(metafile.outputs).map((file) => `out/cli/${basename(file)}`)
     expect(files.sort()).toEqual(['out/cli/cli-main.js', 'out/cli/cli-mcp.js', 'out/cli/index.js'])
     for (const slot of [

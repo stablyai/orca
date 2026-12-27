@@ -3,7 +3,7 @@ import { open, readFile, rm, writeFile, type FileHandle } from 'node:fs/promises
 import { dirname, join } from 'node:path'
 import { runProcess } from '@orca/process-host'
 import type { NodeRuntimeTarget } from '../../../shared/node-runtime/node-runtime-pin'
-import { matchesLocalNodeCli } from '../../../shared/remote-runtime/serve-supervisor/orcad-node-cli'
+import { matchesLocalNodeCli } from '#shared/remote-runtime/serve-supervisor/orcad-node-cli'
 import {
   ORCAD_CLI_PACKAGE_FILENAME,
   ORCAD_NODE_RUNTIME_MARKER_FILENAME
