@@ -3,7 +3,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, expect, it, vi } from 'vitest'
 import { _resetSecretStoreForTests, setSecretStore } from '../../shared/secure-storage/secret-store'
-import { createEncryptedAntigravityAccountStore } from '../antigravity/native-account-store'
+import { createEncryptedAntigravityAccountStore } from '../antigravity/accounts/native-account-store'
 import { ElectronSecretStore } from './electron-secret-store'
 
 const keychain = vi.hoisted(() => ({ readable: false, seals: 0 }))

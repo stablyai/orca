@@ -4,9 +4,9 @@ import {
   readExactAgentForeground,
   readAdoptedRootAgentForeground,
   type LaunchedAgentHost,
-  type ExactAgentName,
-  type LaunchedAgentForeground
+  type ExactAgentName
 } from './launched-agent-foreground'
+import type { LaunchedAgentForeground } from './launched-agent-foreground-verdict'
 import { ptyPathFlavor } from '../output/terminal-cwd-tracker'
 import { reattachedRestTitleAgent } from './reattached-rest-title'
 import type { RuntimePtyWorktreeRecord } from '../records/runtime-terminal-state-records'

@@ -34,7 +34,6 @@ export async function deliverPastedAgentPromptSubmit(args: {
   signal: AbortSignal
   suffixFailureError?: string
   readAgent: () => TerminalAgent | null
-  readLaunchWatch: () => Promise<unknown>
   guardSubmit: (pastedAt: number) => Promise<AgentPromptSubmitGuardResult>
   assertWritable: () => void
   readActivity: () => AgentPromptActivity
@@ -71,7 +70,6 @@ export async function deliverPastedAgentPromptSubmit(args: {
           args.signal
         )
       } else {
-        await waitForAgentPromptPromise(args.readLaunchWatch(), args.signal)
         const submitDelayMs = args.prompt
           ? resolveAgentPromptSubmitDelayForAgent(
               args.writeHostPlatform,

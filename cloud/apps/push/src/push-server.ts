@@ -1,3 +1,4 @@
+import { lookUpAdmittedSession } from './http/admitted-session-lookup.js'
 import { PushAuthAdmission } from './http/push-auth-admission.js'
 import { createAdaptorServer } from '@hono/node-server'
 import { PUSH_LIMITS } from '@orca-cloud/push-contract/push-limits'
@@ -23,7 +24,7 @@ import {
   ClientIpRateLimiter,
   readClientIp
 } from './http/client-ip-rate-limit.js'
-import { DurablePushStore } from './delivery/durable-push-store.js'
+import { HostPacedPushStore } from './delivery/host-paced-push-store.js'
 import { DurablePushWorker } from './delivery/durable-push-worker.js'
 import type { PushConfig } from './config.js'
 import { PushDeviceRegistryStore } from './devices/device-registry-store.js'
@@ -38,8 +39,12 @@ import { PushHostSessionStore } from './host-auth/host-session-store.js'
 import type { CloudDatabase as PushDatabase } from '@orca-cloud/cloud-database/cloud-database'
 import { PushDispatcher } from './delivery/push-dispatcher.js'
 import { PushObservability } from './push-observability.js'
-import { reserveRequestConnection } from './database/push-background-database.js'
+import {
+  reserveRequestConnection,
+  reserveSessionConnection
+} from './database/push-background-database.js'
 import { createPushReadiness } from './http/push-readiness.js'
+import { answerRequestError } from './http/push-request-error.js'
 import { PushRequestDrain } from './http/push-request-drain.js'
 
 export type PushServerOptions = {
@@ -71,13 +76,14 @@ export function createPushServer(
 ) {
   const now = options.now ?? Date.now
   const observability = new PushObservability()
-  const challenges = new PushHostChallengeStore(database, config.publicUrl, now)
+  const shared = reserveSessionConnection(database, config.databasePoolMax)
+  const challenges = new PushHostChallengeStore(shared, config.publicUrl, now)
   const sessions = new PushHostSessionStore(database, now)
-  const devices = new PushDeviceRegistryStore(database, now)
-  const deliveryStore = new DurablePushStore(
-    database,
+  const devices = new PushDeviceRegistryStore(shared, now)
+  const deliveryStore = new HostPacedPushStore(
+    shared,
     now,
-    reserveRequestConnection(database, config.databasePoolMax)
+    reserveRequestConnection(shared, config.databasePoolMax)
   )
   const apnsTransport = options.apnsTransport ?? (config.apns ? createApnsHttp2Transport() : null)
   const dispatcher = new PushDispatcher({
@@ -105,7 +111,8 @@ export function createPushServer(
   })
   const worker = new DurablePushWorker(deliveryStore, dispatcher, {
     now,
-    onRetry: () => observability.record('delivery_retry')
+    onRetry: () => observability.record('delivery_retry'),
+    onLate: () => observability.record('delivery_late')
   })
   const ready = createPushReadiness(database, { now })
   const unauthenticatedIps = new ClientIpRateLimiter({ now })
@@ -132,17 +139,7 @@ export function createPushServer(
   const app = new Hono<{ Variables: PushVariables }>()
   const requestDrain = new PushRequestDrain()
   app.use('*', requestDrain.middleware)
-  // Default Hono logging exposes pg row detail; log only error names.
-  app.onError((error, context) => {
-    observability.record('request_error')
-    console.warn(
-      JSON.stringify({
-        event: 'orca_push_request_failed',
-        error: error instanceof Error ? error.name : 'unknown'
-      })
-    )
-    return context.json({ error: 'internal' }, 500)
-  })
+  app.onError(answerRequestError(observability))
 
   app.get('/health', (context) =>
     context.json({ ok: true, pushProtocol: 1, deliveryProtocol: 2, mode: config.mode })
@@ -165,12 +162,11 @@ export function createPushServer(
       invalidBearerIps.allow(ip)
       return context.json({ error: 'invalid_token' }, 401)
     }
-    const session = await authAdmission.run(async () => {
-      if (!invalidBearerIps.available(ip)) return null
-      const result = await sessions.resolve(bearer)
-      if (!result.ok) invalidBearerIps.allow(ip)
-      return result
-    })
+    const session = await lookUpAdmittedSession(
+      { sessions, admission: authAdmission, invalidBearerIps },
+      bearer,
+      ip
+    )
     if (!session) {
       context.header('Retry-After', '1')
       return context.json({ error: 'busy' }, 503)

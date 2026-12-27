@@ -11,7 +11,7 @@ import {
   getDefaultMarkdownViewMode,
   getEditorViewLanguage,
   getMarkdownViewModes
-} from '../../view-mode/markdown-preview-controls'
+} from '@/lib/editor/view-state/markdown-view-modes'
 
 export function editorTabModelUri(
   state: AppState,

@@ -1,7 +1,7 @@
 // Tidy-up: once a night, a bot tidies its own memory from its new chats. Its run has no tools and
 // replies with a draft (see bot-memory-tidy-up-draft.ts), which Orca checks and writes itself.
 import { createHash } from 'node:crypto'
-import { botFailure, botFailureEnglishTable } from '../../../shared/bots/bot-failure-copy'
+import { botFailure, botFailureEnglishTable } from '../../../shared/bots/core/bot-failure-copy'
 import type { AgentSessionRecord } from '../../../shared/agent-session/lifecycle/agent-session-record'
 import { BOT_MEMORY_INDEX_LINE_CAP } from '../../../shared/bot-memory-lines'
 import {
@@ -102,13 +102,11 @@ export function tidyUpState(state: { tidyUp?: BotTidyUpState }): BotTidyUpState 
   return state.tidyUp ?? EMPTY
 }
 
-export { tidyUpSlot }
-
 /** Due from the night's start until the next one, unless this night already ran or found nothing
  *  new; once a week, also unless one applied in the six nights before. A host asleep through the
  *  night's hours catches up on its first awake tick, for a night Tidy-up was on for; a run its
  *  sleep cut short is tried again. */
-export function tidyUpDue(
+function tidyUpDue(
   state: BotTidyUpState,
   now: number,
   every: TidyUpEvery = 'night',

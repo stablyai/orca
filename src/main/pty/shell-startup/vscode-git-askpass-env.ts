@@ -8,7 +8,7 @@ const VSCODE_GIT_BRIDGE_KEYS = new Set([
   'VSCODE_GIT_ASKPASS_EXTRA_ARGS'
 ])
 const ASKPASS_SCRIPT = /[\\/]askpass(?:-empty)?\.sh$/
-const VSCODE_GIT_DIST = /[\\/]extensions[\\/]git[\\/]dist[\\/]/
+const VSCODE_GIT_DIST = /[\\/]extensions[\\/]git[\\/]dist[\\/][^\\/]+$/
 
 function parentDir(path: string): string {
   return path.replace(/[\\/][^\\/]*$/, '')

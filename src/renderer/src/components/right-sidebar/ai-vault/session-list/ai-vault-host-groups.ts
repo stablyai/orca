@@ -1,10 +1,7 @@
 import { useMemo } from 'react'
 import { translate } from '@/i18n/i18n'
 import type { Translate } from '@/i18n/use-translate'
-import {
-  getExecutionHostLabel,
-  type ExecutionHostId
-} from '../../../../../../shared/execution-host/execution-host'
+import { getExecutionHostLabel, type ExecutionHostId } from '#shared/execution-host/execution-host'
 import { getTranslatedExecutionHostLabel } from '../../../../runtime/hosts/display/execution-host-label'
 import { aiVaultHostScopeLabel, type AiVaultHostScopeOption } from '../scope/ai-vault-host-scope'
 import type { AiVaultSessionListGroup } from './ai-vault-session-filters'

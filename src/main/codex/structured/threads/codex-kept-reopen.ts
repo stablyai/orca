@@ -28,6 +28,8 @@ import {
 export type KeptCodexHelperLeads = {
   spawned: Map<string, KeptCodexSpawn>
   working: ReadonlyMap<string, string | null>
+  queued?: string[][]
+  runs?: ReadonlyMap<string, string>
   /** The chat ever ran a subagent: loaded threads may hold one nothing else names. */
   hadHelpers?: boolean
   /** Subagents whose saved card already read settled: their ends aren't restated. */
@@ -106,6 +108,7 @@ export async function reopenKeptCodexState(input: {
     spawned: helpers.leads.spawned,
     followed: kept.spawns,
     working: helpers.leads.working,
+    queued: helpers.leads.queued,
     hadHelpers: helpers.leads.hadHelpers === true,
     ...(helpers.leads.turnIds ? { primaryTurnIds: helpers.leads.turnIds } : {}),
     ...(helpers.leads.turnStarts ? { primaryTurnStarts: helpers.leads.turnStarts } : {}),
@@ -157,8 +160,7 @@ export async function reopenKeptCodexState(input: {
     open?.filter(([threadId]) => threadId !== input.threadId)
   )
   const reads = signal?.aborted ? undefined : input.journal?.reads
-  const confirmed = await seeding.confirmSavedTurns(reads, all, recovery)
-  const settled = helpers.leads.settled
+  const { confirmed, current } = await seeding.verifyTurns(reads, all, recovery, helpers.leads.runs)
   const missingPrimaryFailures: KeptCodexTurn[] = []
   for (const turn of all) {
     if (turn.threadId === input.threadId && turn.status === 'failed' && turn.error != null) {
@@ -170,7 +172,7 @@ export async function reopenKeptCodexState(input: {
   }
   return {
     ...kept,
-    turns: seeding.withBackgroundCommands(available, all, settled),
+    turns: seeding.withBackgroundCommands(available, current, helpers.leads.settled),
     spawns,
     ...(open ? { open } : {}),
     // Last, after restate: the tracker has seen each such helper working, so this end closes it.

@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useState } from 'react'
 import { toast } from 'sonner'
 import { translate } from '@/i18n/i18n'
-import { useConfirmationDialog } from '@/components/dismiss/confirmation/confirmation-dialog-context'
+import { useConfirmationDialog } from '@/lib/confirmation/confirmation-dialog-context'
 import { useMountedRef } from '@/hooks/useMountedRef'
 import { useLatestHandler } from '@/lib/use-latest-handler'
 import { readIpcErrorDetail } from '@/runtime/errors/ipc-error'
@@ -63,13 +63,14 @@ export function useSkillDeleteFlow(
     'checking' | 'supported' | 'unsupported' | 'unavailable'
   >('checking')
   const [running, setRunning] = useState(false)
-  const [targetResult, setTargetResult] = useState<{
-    runtimeTarget: RuntimeClientTarget
-    result: SkillDeleteResult
-  } | null>(null)
+  const [results, setResults] = useState<
+    ReadonlyMap<RuntimeClientTarget | null, SkillDeleteResult>
+  >(() => new Map())
   const isSelectedTarget = useLatestHandler(
     (target: RuntimeClientTarget) => target === runtimeTarget
   )
+  // After switching away and back, the caller's current callback refreshes the list.
+  const notifyDeleted = useLatestHandler(onDeleted)
 
   useEffect(() => {
     let current = true
@@ -113,7 +114,7 @@ export function useSkillDeleteFlow(
         const actionable = plan.skills.filter((skill) => !skill.blocked)
         if (actionable.length === 0) {
           // Persist blocked reasons instead of offering destructive confirmation for a plan that removes nothing.
-          setTargetResult({ runtimeTarget, result: blockedOnlyResult(plan) })
+          setResults((current) => new Map(current).set(runtimeTarget, blockedOnlyResult(plan)))
           toast.error(skillDeleteNothingToDoLabel(plan.skills.length))
           return false
         }
@@ -154,9 +155,9 @@ export function useSkillDeleteFlow(
         if (deleted > 0) {
           toast.success(skillDeletedToast(deleted))
         }
+        setResults((current) => new Map(current).set(runtimeTarget, outcome))
         if (isSelectedTarget(runtimeTarget)) {
-          setTargetResult({ runtimeTarget, result: outcome })
-          onDeleted(outcome)
+          notifyDeleted(outcome)
         }
         return true
       } catch (error) {
@@ -171,7 +172,7 @@ export function useSkillDeleteFlow(
         }
       }
     },
-    [confirm, hostLabel, isSelectedTarget, mountedRef, onDeleted, runtimeTarget]
+    [confirm, hostLabel, isSelectedTarget, mountedRef, notifyDeleted, runtimeTarget]
   )
 
   return {
@@ -181,8 +182,16 @@ export function useSkillDeleteFlow(
         ? null
         : unsupportedReason(runtimeTarget, capability),
     running,
-    result: targetResult?.runtimeTarget === runtimeTarget ? targetResult.result : null,
-    dismissResult: useCallback(() => setTargetResult(null), []),
+    result: results.get(runtimeTarget) ?? null,
+    dismissResult: useCallback(
+      () =>
+        setResults((current) => {
+          const next = new Map(current)
+          next.delete(runtimeTarget)
+          return next
+        }),
+      [runtimeTarget]
+    ),
     reprobe: useCallback(() => setProbeGeneration((generation) => generation + 1), []),
     requestDelete
   }

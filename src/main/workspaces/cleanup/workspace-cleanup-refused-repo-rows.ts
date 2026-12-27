@@ -1,21 +1,30 @@
 import type { WorkspaceCleanupScanResult } from '../../../shared/workspace-cleanup/workspace-cleanup'
-import { isWslDistroNotRunningRefusal } from '../../../shared/remote-runtime/wsl-hosts/wsl-distro-not-running-refusal'
+import {
+  isWslDistroNotRunningRefusal,
+  wslStoppedRefusalDistro
+} from '../../../shared/remote-runtime/wsl-hosts/wsl-distro-not-running-refusal'
 
-function repoKey(repoId: string, executionHostId: string | undefined): string {
+export function refusedRepoKey(repoId: string, executionHostId: string | undefined): string {
   return `${executionHostId ?? 'local'}\0${repoId}`
 }
 
-function refusedRepoKeys(result: WorkspaceCleanupScanResult): Set<string> {
-  return new Set(
+/** Each refused repo with the distro WSL said is not running, if it said so. */
+export function refusedRepos(
+  result: Pick<WorkspaceCleanupScanResult, 'errors'>
+): Map<string, string | undefined> {
+  return new Map(
     result.errors
       .filter((error) => isWslDistroNotRunningRefusal(error.message))
-      .map((error) => repoKey(error.repoId, error.executionHostId))
+      .map((error) => [
+        refusedRepoKey(error.repoId, error.executionHostId),
+        wslStoppedRefusalDistro(error.message)
+      ])
   )
 }
 
 /** The scan's reply waits for the snapshot only when it must carry a refused repo's kept rows. */
 export function scanRefusedStoppedWslRepo(result: WorkspaceCleanupScanResult): boolean {
-  return refusedRepoKeys(result).size > 0
+  return refusedRepos(result).size > 0
 }
 
 /**
@@ -26,18 +35,21 @@ export async function withRefusedRepoRowsKept(
   result: WorkspaceCleanupScanResult,
   readPrevious: () => Promise<WorkspaceCleanupScanResult | null>
 ): Promise<WorkspaceCleanupScanResult> {
-  const refused = refusedRepoKeys(result)
+  const refused = refusedRepos(result)
   if (refused.size === 0) {
     return result
   }
   const previous = await readPrevious()
   // Its Git state is unverified while the distro is stopped, so the row can't be removed.
   const kept = (previous?.candidates ?? [])
-    .filter((candidate) => refused.has(repoKey(candidate.repoId, candidate.executionHostId)))
-    .map((candidate) =>
-      candidate.blockers.includes('wsl-stopped')
-        ? candidate
-        : { ...candidate, blockers: [...candidate.blockers, 'wsl-stopped' as const] }
-    )
+    .filter((candidate) => refused.has(refusedRepoKey(candidate.repoId, candidate.executionHostId)))
+    .map((candidate) => ({
+      ...candidate,
+      blockers: [...new Set([...candidate.blockers, 'wsl-stopped' as const])],
+      git: {
+        ...candidate.git,
+        stoppedWslDistro: refused.get(refusedRepoKey(candidate.repoId, candidate.executionHostId))
+      }
+    }))
   return kept.length === 0 ? result : { ...result, candidates: [...result.candidates, ...kept] }
 }

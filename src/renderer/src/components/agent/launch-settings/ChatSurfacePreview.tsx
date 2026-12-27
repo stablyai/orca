@@ -6,7 +6,7 @@ import {
   CHAT_DEMO_MODEL,
   getChatDemoCopy
 } from '@/components/feature-tips/chat-ui-here-feature-tip-demo'
-import { nativeChatPermissionModeLabel } from '@/components/native-chat/session/options/controls/native-chat-permission-mode-labels'
+import { nativeChatPermissionModeLabel } from '@/lib/agent-session/options/native-chat-permission-mode-labels'
 import { nativeChatToolRowVerb } from '@/components/native-chat/tools/lines/native-chat-tool-line-label'
 import { getTabRootStateClasses } from '@/components/tab-bar/strip/drop-indicator'
 import { useIntlLocale, useTranslate } from '@/i18n/use-translate'

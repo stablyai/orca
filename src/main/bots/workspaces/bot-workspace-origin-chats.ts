@@ -4,7 +4,7 @@ import {
   handedAgentRows,
   type BotHandedAgentObservation
 } from '../../../shared/bots/work/bot-activity-handed-agents'
-import type { BotChatTreeWorker } from '../../../shared/bots/bot-chat-tree'
+import type { BotChatTreeWorker } from '../../../shared/bots/chat-tree/bot-chat-tree'
 import type {
   BotChatTreeExtra,
   BotChatTreePlaced
@@ -49,12 +49,7 @@ export function readLocalWorkspaceOriginChats(
   const originChats: Record<string, string> = {}
   for (const worktreeId of workspaceIds) {
     const owner = store.getWorktreeMeta(worktreeId)?.botOwner
-    if (
-      owner?.how === 'created' &&
-      !owner.released &&
-      owner.botId === bot.id &&
-      owner.originChatSessionId
-    ) {
+    if (owner?.originChatSessionId && !owner.released && owner.botId === bot.id) {
       originChats[worktreeId] = owner.originChatSessionId
     }
   }

@@ -11,7 +11,10 @@ import type { AgentSessionModelOption } from '../../../../shared/agent-session/o
 import { readRecord } from '../../app-server/codex-item-field-readers'
 import type { CodexOpenedThread } from '../threads/codex-structured-thread-open'
 import type { CodexSession } from '../session-lifecycle/codex-structured-session-state'
-import { codexSessionCapabilities } from './codex-structured-catalog-entry'
+import {
+  codexAcquireCatalogListing,
+  codexSessionCapabilities
+} from './codex-structured-catalog-entry'
 import { isFastServiceTier } from '../../../../shared/agent-session/options/model-catalog/structured-agent-session-discovered-model'
 
 export const CODEX_DEFAULT_SERVICE_TIER = 'default'
@@ -124,9 +127,21 @@ export function projectCodexSessionOptions(
 /** Capture only the immutable capability fields consumed by the message compiler. */
 export function captureCodexMessageCompilerInputs(
   session: Parameters<typeof codexSessionCapabilities>[0] &
-    Partial<Pick<CodexSession, 'appliedTurnInputOptions'>>
+    Partial<Pick<CodexSession, 'appliedTurnInputOptions'>>,
+  kickoffModels?: readonly AgentSessionModelOption[]
 ): CodexMessageCompilerInputs {
   const capabilities = codexSessionCapabilities(session)
+  const models: readonly AgentSessionModelOption[] =
+    kickoffModels?.length && !codexAcquireCatalogListing(session.catalogAccess)?.models.length
+      ? kickoffModels.map(({ id, label, isDefault, efforts, effortsKnown, defaultEffort }) => ({
+          id,
+          label,
+          isDefault,
+          efforts,
+          effortsKnown,
+          defaultEffort
+        }))
+      : capabilities.models
   const defaults: Record<string, string> = {}
   for (const key of [
     'model',
@@ -145,7 +160,7 @@ export function captureCodexMessageCompilerInputs(
     active: { ...session.appliedTurnOptions },
     activeInput: { ...session.appliedTurnInputOptions },
     defaults,
-    models: capabilities.models.map((model) => {
+    models: models.map((model) => {
       const efforts = agentSessionEffortLevels(model)
       return {
         id: model.id,

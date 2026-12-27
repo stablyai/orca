@@ -1,5 +1,5 @@
 import { defineFixture } from '../../../../component-fixtures/component-fixture'
-import { aiVaultSessionAt } from '../../../../../../shared/ai-vault/session-display/ai-vault-session-test-fixture'
+import { aiVaultSessionAt } from '#shared/ai-vault/session-display/ai-vault-session-test-fixture'
 import { VaultGroupHeader } from './AiVaultPanelControls'
 
 const LONG_PATH =

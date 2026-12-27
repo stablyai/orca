@@ -14,7 +14,9 @@ export function createFcmAccessTokenProvider(): (options?: {
       client.credentials.expiry_date = 1
     }
     const token = await client.getAccessToken()
-    if (!token.token) throw new Error('fcm_access_token_unavailable')
+    if (!token.token) {
+      throw new Error('fcm_access_token_unavailable')
+    }
     return token.token
   }
 }

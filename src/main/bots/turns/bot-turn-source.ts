@@ -14,7 +14,7 @@ import type { AutomationRunEvent } from '../../../shared/automation-event-trigge
 import {
   cleanBotMemoryLabel as clean,
   withBotMemoryLink as withLink
-} from '../../../shared/bots/bot-memory-source'
+} from '../../../shared/bots/turns/bot-memory-source'
 import { AUTOMATION_EVENT_SOURCE_NAMES } from '../../automations/automation-event-prompt'
 import { comparableLocalPath } from '../../filesystem/comparable-local-path'
 import { companionDiffCallIdForItemId } from '../../../shared/native-chat/tools/native-chat-companion-diff'

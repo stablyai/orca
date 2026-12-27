@@ -4,7 +4,7 @@
 import { join } from 'node:path'
 import type { AgentJournalRenderItem } from '../../../shared/agent-session/journal/agent-session-journal-types'
 import { botMemoryLineFact } from '../../../shared/bot-memory-line-fact'
-import { botMemoryDate } from '../../../shared/bot-memory-lines'
+import { botMemoryDate, botMemoryLineKey } from '../../../shared/bot-memory-lines'
 import type { BotMemoryHistoryRow } from '../../../shared/bots/soul-memory/bot-memory-history'
 import type { BotHomeFilesystem } from '../workspaces/bot-home'
 import type { BotMemoryRecord } from './bot-memory-record'
@@ -36,16 +36,33 @@ const numbersConflict = (x: ReadonlySet<string>, y: ReadonlySet<string>): boolea
   [...x].some((number) => !y.has(number)) && [...y].some((number) => !x.has(number))
 
 /** The lines of `added` a tidy-up moved out of MEMORY.md in the last two weeks, by their words or
- *  near enough, that `ownerWords` doesn't ask for. */
+ *  near enough, that no later undo put back and `ownerWords` doesn't ask for. `history` is newest
+ *  first. */
 export function linesToKeepOut(
   added: readonly string[],
   history: readonly BotMemoryHistoryRow[],
   ownerWords: string,
   now: number
 ): string[] {
-  const moved = history
-    .filter((row) => row.by.kind === 'tidy-up' && row.at >= now - READD_GUARD_MS)
-    .flatMap((row) => row.change.removed.map(({ line }) => line))
+  // By fact, whether the newest tidy-up or undo row naming it is an undo that put it back.
+  const restored = new Map<string | null, boolean>()
+  const moved: string[] = []
+  for (const { at, by, change } of history) {
+    if (by.kind !== 'tidy-up' && by.kind !== 'undo') {
+      continue
+    }
+    for (const entry of change.removed) {
+      const key = botMemoryLineKey(entry)
+      restored.set(key, restored.get(key) ?? false)
+      if (by.kind === 'tidy-up' && at >= now - READD_GUARD_MS && !restored.get(key)) {
+        moved.push(entry.line)
+      }
+    }
+    for (const entry of change.added) {
+      const key = botMemoryLineKey(entry)
+      restored.set(key, restored.get(key) ?? by.kind === 'undo')
+    }
+  }
   if (moved.length === 0) {
     return []
   }

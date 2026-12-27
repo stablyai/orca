@@ -6,7 +6,7 @@ import { useLatestHandler } from '@/lib/use-latest-handler'
 import { csvSelectionBounds } from './csv-cell-selection'
 import { CsvGridRowCells } from './CsvGridCell'
 import type { CsvGridInteraction } from './csv-grid-interaction'
-import type { CsvColumnWidths } from './columns/csv-column-width-preferences'
+import type { CsvColumnWidths } from '@/lib/editor/csv/csv-column-width-preferences'
 
 const ROW_HEIGHT = 28
 // Keep the scroll surface below Chromium's layout extent limit.

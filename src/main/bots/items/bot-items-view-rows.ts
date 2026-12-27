@@ -10,6 +10,12 @@ import type SyncDatabase from '../../sqlite/sync-database'
 import { BOT_ITEM_EVENT_NOT_BY_VIEWER, BOT_ITEM_OWNER_VIEWER } from './bot-item-author'
 import { BotItemError } from './bot-item-error'
 import {
+  hasKeptWaitingAsks,
+  keepWaitingAsksQuietly,
+  waitingAskOf,
+  type PendingWaitingAsk
+} from './bot-item-waiting-ask-keep'
+import {
   itemColumns,
   eventRecordOf,
   eventViewOf,
@@ -21,6 +27,7 @@ import {
   text
 } from './bot-items-rows'
 import type { BotItemEventRecord, BotItemLinkRecord, BotItemRecord } from './bot-items-schema'
+import type { BotItemsTables } from './bot-items-tables'
 
 export type BotItemViewRows = {
   items: BotItemRecord[]
@@ -210,4 +217,93 @@ export function readOwnerStatusTargets(
     .all(JSON.stringify(uids))
     .flatMap((row) => linkRecordOf(row) ?? [])
   return { items, workLinks }
+}
+
+/** The newest `limit` events before `beforeId` (0: newest of all), split so SQLite seeks `idx_item_events_item`. */
+export function readBotItemEventsBefore(
+  db: SyncDatabase,
+  eventColumns: string,
+  uid: string,
+  beforeId: number,
+  limit: number
+): BotItemEventRecord[] {
+  const sql = `SELECT ${eventColumns} FROM item_events WHERE item_uid = ?${beforeId === 0 ? '' : ' AND id < ?'} ORDER BY id DESC LIMIT ?`
+  const rows =
+    beforeId === 0 ? db.prepare(sql).all(uid, limit) : db.prepare(sql).all(uid, beforeId, limit)
+  return rows.map(eventRecordOf).toReversed()
+}
+
+export type BotItemOwnerShowQuery = {
+  ref: string
+  botId?: string
+  newest: boolean
+  before: number
+  after: number
+  limit: number
+  recentLimit: number
+  viewer: string
+  eventsOnly: boolean
+}
+
+export type BotItemOwnerShowRows = {
+  record: BotItemRecord
+  rows: BotItemViewRows | null
+  events: BotItemEventRecord[]
+  recent: BotItemEventRecord[]
+}
+
+/** One consistent read transaction for `bots.items.owner.show`. */
+export function readOwnerShowRows(
+  db: SyncDatabase,
+  readOnly: boolean,
+  tables: Pick<BotItemsTables, 'get' | 'byNumber' | 'events' | 'eventsBefore'>,
+  viewRows: (
+    uids: readonly string[],
+    withWaitingAsks: boolean,
+    viewer: string,
+    includeLinks: boolean,
+    waitingAsk: (item: BotItemRecord) => number | null
+  ) => BotItemViewRows,
+  query: BotItemOwnerShowQuery
+): BotItemOwnerShowRows {
+  const pending: PendingWaitingAsk[] = []
+  const keeps = !readOnly && hasKeptWaitingAsks(db)
+  let result: BotItemOwnerShowRows
+  db.exec('BEGIN')
+  try {
+    const trimmed = query.ref.trim()
+    const numeric = /^\d+$/.test(trimmed)
+    const record = numeric ? tables.byNumber(Number(trimmed)) : tables.get(trimmed)
+    if (!record) {
+      throw new BotItemError(
+        'not_found',
+        numeric
+          ? `No item ${trimmed} on this computer. \`orca bot item list --all\` lists them.`
+          : `Item ${trimmed} was never made: a request named it, but making it failed. If it is still wanted, add it with \`orca bot item add\`.`
+      )
+    }
+    if (query.botId !== undefined && record.ownerBotId !== query.botId) {
+      throw new BotItemError('not_found', `No item ${record.number}.`)
+    }
+    const events = query.newest
+      ? tables.eventsBefore(record.uid, query.before, query.limit + 1)
+      : tables.events(record.uid, query.after, query.limit + 1)
+    const rows = query.eventsOnly
+      ? null
+      : viewRows([record.uid], true, query.viewer, true, (item) =>
+          waitingAskOf(db, item.uid, keeps, pending)
+        )
+    const recent = query.eventsOnly
+      ? []
+      : query.newest && query.before === 0 && query.limit + 1 >= query.recentLimit
+        ? events.slice(-query.recentLimit)
+        : tables.eventsBefore(record.uid, 0, query.recentLimit)
+    result = { record, rows, events, recent }
+  } finally {
+    if (db.isTransaction) {
+      db.exec('ROLLBACK')
+    }
+  }
+  keepWaitingAsksQuietly(db, pending)
+  return result
 }

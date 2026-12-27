@@ -6,7 +6,7 @@ import { drainClaudeChildWork } from '../../claude/child-work/claude-child-work-
 import { restateKeptClaudeBackgroundTasks } from '../../claude/relay/claude-kept-background-tasks'
 import { keptClaudeSubagentLaunches } from '../../claude/relay/claude-kept-turn'
 import { claudeTurnLifecycleIdentity } from '../../claude/structured/turns/claude-turn-lifecycle-item'
-import { watchBotTurnEnds, type BotTurnEnd } from '../bot-run-turn-watch'
+import { watchBotTurnEnds, type BotTurnEnd } from './bot-run-turn-watch'
 import {
   assistantText,
   bgToolUse,

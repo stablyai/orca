@@ -10,7 +10,7 @@ import { subscribeAppStoreKeys } from '@/store/use-app-store-keys'
 import {
   selectIsSleepingWorktree,
   WORKTREE_SLEEP_FIELDS
-} from '../../workspace-actions/sleep/use-worktree-sleep-state'
+} from '@/lib/workspace/sleep/use-worktree-sleep-state'
 import {
   selectWorktreeActivityStatus,
   subscribeWorktreeActivity

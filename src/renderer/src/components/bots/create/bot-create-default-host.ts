@@ -34,7 +34,8 @@ export function botCreateDefaultHost(input: {
   pairedWeb: boolean
 }): BotCreateDefaultHost {
   if (input.pairedWeb) {
-    return THIS_COMPUTER
+    const server = input.hosts.find((host) => host.own)
+    return server ? { hostId: server.hostId, unavailable: null } : THIS_COMPUTER
   }
   const distro = input.windowsRuntimeDistro
   const candidate =

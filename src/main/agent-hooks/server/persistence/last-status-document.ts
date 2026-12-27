@@ -63,16 +63,17 @@ export class LastStatusDocument {
         continue
       }
       const enrichedPayload = payload as EnrichedAgentHookEventPayload
+      const expires = !enrichedPayload.paneSleep || enrichedPayload.providerSessionOnly
       this.expiry.set(
         `entry\0${paneKey}`,
-        !enrichedPayload.paneSleep && enrichedPayload.receivedAt >= ttlCutoff
+        expires && enrichedPayload.receivedAt >= ttlCutoff
           ? enrichedPayload.receivedAt + HYDRATE_MAX_AGE_MS
           : undefined
       )
       // Journal projections must not compete with unconfirmed copies hydrated from this cache.
       if (
         enrichedPayload.structuredHost ||
-        (!enrichedPayload.paneSleep &&
+        (expires &&
           enrichedPayload.receivedAt < ttlCutoff &&
           !this.parts.placementKeepsRow(enrichedPayload))
       ) {
@@ -116,7 +117,14 @@ export class LastStatusDocument {
         ...(turnBootId ? { turnBootId } : {}),
         ...persistedPayload,
         agentPresence: toSavedAgentPresence(persistedPayload.agentPresence),
-        payload: persistedStatus,
+        payload: {
+          ...persistedStatus,
+          // The watch ends with this runtime; only a new hook starts another.
+          mainAgent: persistedStatus.mainAgent && {
+            ...persistedStatus.mainAgent,
+            shellEndWatched: undefined
+          }
+        },
         ...(launchTokenHash ? { launchTokenHash } : {}),
         ...(enrichedPayload.attachedFrom
           ? {

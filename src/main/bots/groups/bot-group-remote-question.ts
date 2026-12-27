@@ -5,9 +5,9 @@ import {
   type BotGroupMessage,
   type BotGroupRemoteAsk,
   type BotGroupRemoteMember
-} from '../../../shared/bots/bot-group'
+} from '../../../shared/bots/groups/bot-group'
 import { replaceImageReferences } from '../../../shared/native-chat/attachments/native-chat-image-reference'
-import { BotFailureError } from '../../../shared/bots/bot-failure-copy'
+import { BotFailureError } from '../../../shared/bots/core/bot-failure-copy'
 import { refusedAsk } from './bot-group-remote-refusal'
 import { generateId } from '../../runtime/orchestration/db/generated-id'
 import { maskStorePaths } from './bot-group-store-path-mask'

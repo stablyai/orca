@@ -25,6 +25,7 @@ export function createGitStatusActions(
   EditorSlice,
   | 'gitStatusByWorktree'
   | 'gitStatusHeadByWorktree'
+  | 'gitStatusIgnoreCaseByWorktree'
   | 'gitRebaseIndexObservationByWorktree'
   | 'gitOperationRunIdentityByWorktree'
   | 'gitStatusHugeByWorktree'
@@ -40,6 +41,7 @@ export function createGitStatusActions(
   return {
     gitStatusByWorktree: {},
     gitStatusHeadByWorktree: {},
+    gitStatusIgnoreCaseByWorktree: {},
     gitRebaseIndexObservationByWorktree: {},
     gitOperationRunIdentityByWorktree: {},
     gitStatusHugeByWorktree: {},

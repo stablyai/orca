@@ -7,10 +7,12 @@ import {
 import { agentProviderSessionsEqual } from '../../../../shared/agent-session/lifecycle/resume/agent-provider-session-equality'
 import type { AgentStatusIpcPayload } from '../../../../shared/agent-status/contracts/agent-status-ipc-payload'
 import type { AgentProcessVerdict } from '../../../../shared/agent-status/process/agent-process-presence'
-import { parsePaneKey } from '../../../../shared/workspace-layout/stable-pane-id'
+import {
+  parseLegacyNumericPaneKey,
+  parsePaneKey
+} from '../../../../shared/workspace-layout/stable-pane-id'
 import { isLocalHookConnectionId } from '../../../../shared/agent-hook-listener/transport/wsl-hook-relay-contract'
 import type { WorkspaceSessionState } from '../../../../shared/workspace-session/workspace-session-state-types'
-import { isWorkspaceSleepRecord } from '../../../../shared/workspace/lifecycle/workspace-sleep'
 import { launchStatement, type PtyLaunchFacts } from '../launch/launch-evidence'
 import { agentPaneSleepStatus } from '../../../../shared/agent-status/lifecycle/agent-pane-sleep-status'
 import { agentVerdictFields } from '../../../../shared/agent-status/lifecycle/agent-main-agent-verdict'
@@ -220,20 +222,27 @@ export function clearClosedWorktreeResumeRecords(
     : null
 }
 
-/** The session without a workspace-sleep record whose tab it no longer lists, or null when the record is still placed. */
-export function dropStrandedSleepRecord(
+/** The session without the named records whose tab it no longer lists, or null when none is dropped. */
+export function dropStrandedSleepRecords(
   session: WorkspaceSessionState,
   worktreeId: string,
-  paneKey: string
+  paneKeys: readonly string[]
 ): WorkspaceSessionState | null {
-  const record = session.sleepingAgentSessionsByPaneKey?.[paneKey]
-  const tabId = record?.tabId ?? parsePaneKey(paneKey)?.tabId
-  const tabListed = Object.values(session.tabsByWorktree).some((tabs) =>
-    tabs.some((tab) => tab.id === tabId)
+  const listedTabIds = new Set(
+    Object.values(session.tabsByWorktree).flatMap((tabs) => tabs.map((tab) => tab.id))
   )
-  if (!record || record.worktreeId !== worktreeId || !isWorkspaceSleepRecord(record) || tabListed) {
-    return null
+  const kept = { ...session.sleepingAgentSessionsByPaneKey }
+  let dropped = false
+  for (const paneKey of paneKeys) {
+    const record = kept[paneKey]
+    const pane = parsePaneKey(paneKey) ?? parseLegacyNumericPaneKey(paneKey)
+    // The two tab ids can drift apart, so neither may still be listed.
+    const tabListed = [record?.tabId, pane?.tabId].some((id) => id && listedTabIds.has(id))
+    if (record?.worktreeId !== worktreeId || tabListed) {
+      continue
+    }
+    delete kept[paneKey]
+    dropped = true
   }
-  const { [paneKey]: _dropped, ...rest } = session.sleepingAgentSessionsByPaneKey ?? {}
-  return { ...session, sleepingAgentSessionsByPaneKey: rest }
+  return dropped ? { ...session, sleepingAgentSessionsByPaneKey: kept } : null
 }

@@ -1,4 +1,4 @@
-import type { FileExplorerTreeRefreshOutcome } from '../tree/file-explorer-types'
+import type { FileExplorerTreeRefreshOutcome } from '@/lib/files/explorer/file-explorer-types'
 import type { FileExplorerFullRefreshSettlement } from './file-explorer-coverage-debt'
 import { normalizeRuntimePathForComparison } from '../../../../../../shared/file-access/cross-platform-path'
 import { forEachWithConcurrency } from '../../../../../../shared/concurrency/map-with-concurrency'

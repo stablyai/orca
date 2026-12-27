@@ -1,5 +1,5 @@
 import type { Range } from '@tanstack/react-virtual'
-import type { AiVaultSession } from '../../../../../../shared/ai-vault/contracts/ai-vault-types'
+import type { AiVaultSession } from '#shared/ai-vault/contracts/ai-vault-types'
 import {
   extractWorktreeVirtualRowIndexes,
   getActiveStickyHeaderIndex
@@ -33,7 +33,7 @@ export function buildVaultListRows(
 }
 
 export const VAULT_GROUP_HEADER_ROW_HEIGHT = 32
-export const VAULT_SESSION_ROW_HEIGHT = 98
+export const VAULT_SESSION_ROW_HEIGHT = 81
 export const VAULT_EXPANDED_SESSION_ROW_ESTIMATED_HEIGHT = 420
 
 export function estimateVaultRowSize(

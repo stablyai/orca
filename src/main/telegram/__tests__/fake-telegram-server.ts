@@ -15,8 +15,6 @@ import {
   parseMultipartFields
 } from './fake-telegram-updates'
 
-export type { FakeTelegramPairingHandoff, FakeTelegramPairingRecord }
-
 export type FakeTelegramFault = {
   status: number
   errorCode: number
@@ -44,6 +42,7 @@ type FakeBotSlot = {
   faults: Map<string, FakeTelegramFault[]>
   files: Map<string, { path: string; bytes: Uint8Array }>
   admins: Map<number, TelegramChatMember[]>
+  profileText: { description: string; short_description: string }
 }
 
 export class FakeTelegramServer {
@@ -104,7 +103,8 @@ export class FakeTelegramServer {
       waiters: [],
       faults: new Map(),
       files: new Map(),
-      admins: new Map()
+      admins: new Map(),
+      profileText: { description: '', short_description: '' }
     })
   }
 
@@ -146,6 +146,10 @@ export class FakeTelegramServer {
     if (bot) {
       bot.faults.set(method, [...(bot.faults.get(method) ?? []), fault])
     }
+  }
+  /** The live text of a registered bot; edit it to stand in for an owner's BotFather change. */
+  profileText(token: string): FakeBotSlot['profileText'] {
+    return this.bots.get(token)!.profileText
   }
   completePairing(pairingId: string, handoff: FakeTelegramPairingHandoff): void {
     this.pairings.complete(pairingId, handoff)
@@ -251,6 +255,20 @@ export class FakeTelegramServer {
           ? { has_topic_sidebar: body.has_topic_sidebar }
           : {})
       }
+    }
+    if (method === 'getMyDescription') {
+      const { description } = bot.profileText
+      return sendJsonResponse(res, 200, { ok: true, result: { description } })
+    }
+    if (method === 'getMyShortDescription') {
+      const { short_description } = bot.profileText
+      return sendJsonResponse(res, 200, { ok: true, result: { short_description } })
+    }
+    if (method === 'setMyDescription') {
+      bot.profileText.description = String(body.description ?? '')
+    }
+    if (method === 'setMyShortDescription') {
+      bot.profileText.short_description = String(body.short_description ?? '')
     }
     if (method === 'getWebhookInfo') {
       return sendJsonResponse(res, 200, { ok: true, result: { url: bot.webhookUrl } })

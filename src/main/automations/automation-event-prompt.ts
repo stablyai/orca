@@ -11,6 +11,7 @@ export const AUTOMATION_EVENT_SOURCE_NAMES: Record<AutomationRunEvent['source'],
   slack: 'Slack',
   github: 'GitHub',
   linear: 'Linear',
+  lark: 'Feishu / Lark',
   webhook: 'Webhook',
   gmail: 'Gmail',
   calendar: 'Google Calendar'
@@ -121,6 +122,9 @@ export function automationRunPrompt(
   const header = [
     `[Orca event: ${AUTOMATION_EVENT_SOURCE_NAMES[event.source]} · ${event.event.replaceAll('_', ' ')} · ${new Date(event.occurredAt).toISOString()}]`,
     ...(event.source === 'slack' ? slackLines(event) : []),
+    ...(event.source === 'lark' && event.messageRef
+      ? [`Feishu / Lark message ${event.messageRef}`]
+      : []),
     ...(event.webhook ? webhookLines(event.webhook) : []),
     ...googleLines(event),
     ...(asker ? [ASKER_LINES[asker]] : [])
@@ -170,6 +174,6 @@ export function automationDeadlinePrompt(
     ? `[Orca: nothing you were waiting for came within 7 days (expired ${new Date(by).toISOString()}). This is the wait's only run — wait again, move the item, or close it.]`
     : waitedForEvent
       ? `[Orca: the deadline ${new Date(by).toISOString()} came before the event you were waiting for. This is the wait's only run.]`
-      : `[Orca: it is ${new Date(by).toISOString()}, the time you were asked to act at. This is the only run.]`
+      : `[Orca: this was due at ${new Date(by).toISOString()}, the time you were asked to act at. This is the only run.]`
   return [prompt, '', line].join('\n')
 }

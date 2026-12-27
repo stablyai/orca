@@ -2,7 +2,7 @@
 
 import { cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { aiVaultSessionAt } from '../../../../../../shared/ai-vault/session-display/ai-vault-session-test-fixture'
+import { aiVaultSessionAt } from '#shared/ai-vault/session-display/ai-vault-session-test-fixture'
 import { VaultGroupHeader } from './AiVaultPanelControls'
 
 afterEach(() => {
@@ -10,7 +10,7 @@ afterEach(() => {
 })
 
 describe('VaultGroupHeader', () => {
-  it('renders host header sessionCount with right-side chevron order and handles toggle', () => {
+  it('renders host header sessionCount with leading chevron order and handles toggle', () => {
     const onToggle = vi.fn()
     render(
       <VaultGroupHeader
@@ -31,9 +31,9 @@ describe('VaultGroupHeader', () => {
 
     expect(screen.queryByText('0')).toBeNull()
     expect(children).toHaveLength(3)
-    expect(children[0]?.textContent).toBe('devbox')
-    expect(children[1]?.textContent).toBe('5')
-    expect(children[2]?.tagName.toLowerCase()).toBe('svg')
+    expect(children[0]?.tagName.toLowerCase()).toBe('svg')
+    expect(children[1]?.textContent).toBe('devbox')
+    expect(children[2]?.textContent).toBe('5')
 
     fireEvent.click(button)
     expect(onToggle).toHaveBeenCalledTimes(1)

@@ -4,7 +4,7 @@ import type {
   FileChangedPayload,
   FileWatchSnapshot
 } from '../../../../shared/file-watch/file-watch-types'
-import { subscribeViaWatcherProcess } from '../watcher-process/parcel-watcher-process'
+import { subscribeViaWatcherProcess } from '../../../filesystem/watcher-process/parcel-watcher-process'
 import type { WatcherProcessSubscription } from '../../../filesystem/watcher-process/parcel-watcher-process-subscription'
 import { WATCHER_ROOT_DELETED } from '../../../filesystem/watcher-process/parcel-watcher-process-failure'
 import { isDefinitiveAbsence } from '../../../../shared/errors/definitive-filesystem-absence'

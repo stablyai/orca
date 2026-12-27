@@ -26,7 +26,7 @@ export function startTerminalsOnTheHost(r: Rig, onSpawn?: (shellOverride?: strin
     }),
     write: () => true,
     kill: (ptyId) => {
-      void r.runtime.onPtyExit(ptyId, 0)
+      void r.runtime.parts.exits.onPtyExit(ptyId, 0)
       return true
     },
     getForegroundProcess: async () => null
