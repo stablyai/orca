@@ -20,6 +20,7 @@ export function createOwnedRowWorkspaceFolder(): (
   launchDirectory: string | null
 ) => Required<RowFolder> | null {
   let folderPaths: Readonly<Record<string, string>> | undefined
+  let taskFolderRoots: Readonly<Record<string, string>> | undefined
   return (session, { workspaceId, wslDistro }, launchDirectory) => {
     // WSL rows name Linux paths the workspace's Windows root never equals; they keep their own.
     if (wslDistro !== null || !session.cwd) {
@@ -28,12 +29,15 @@ export function createOwnedRowWorkspaceFolder(): (
     const folder = workspaceId.startsWith('folder:')
     if (folder) {
       folderPaths ??= getAiVaultSessionSources().getFolderWorkspacePathsById?.()
+    } else {
+      taskFolderRoots ??= getAiVaultSessionSources().getTaskFolderRootsByWorkspaceId?.()
     }
     const root = resolveOrcaJournalRecordCwd(
       launchDirectory,
       workspaceId,
       folder ? 'folder' : 'git-worktree',
-      folderPaths
+      folderPaths,
+      taskFolderRoots
     )
     if (!root) {
       return null
