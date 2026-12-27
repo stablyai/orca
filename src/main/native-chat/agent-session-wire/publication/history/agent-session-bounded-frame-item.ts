@@ -6,7 +6,6 @@ import type {
 import { boundJournalKeyComponent } from '../../../../../shared/agent-session/journal/agent-session-journal-item-key'
 import { isRuntimePathAbsolute } from '#shared/file-access/cross-platform-path'
 import { isRasterImagePath } from '#shared/file-preview/file-preview-kind'
-import { normalizeToolInput } from '#shared/native-chat/tools/native-chat-tool-summary'
 import { BOT_SENT_FILES_FRAME_KIND } from '#shared/bots/connectors/bot-sent-files'
 import { BOT_CREATE_OFFER_DESTINATION_FRAME_KIND } from '../../../../../shared/bots/create/bot-proposal'
 import { CODEX_AUTO_REVIEW_COMPLETED_FRAME } from '../../../../../shared/agent-session/requests/approvals/codex-auto-review-denial'
@@ -30,7 +29,10 @@ import {
   type HistoryItemForm,
   oversizedHistoryItem
 } from './agent-session-history-page-bounds'
-import { shortenedAgentJournalItem } from './agent-session-item-wire-form'
+import {
+  savedImagesForShortenedInput,
+  shortenedAgentJournalItem
+} from './agent-session-item-wire-form'
 import { jsonBytes } from './json-string-shortening'
 import { isPlainRecord } from '../../../../../shared/validation/plain-record'
 
@@ -212,16 +214,14 @@ function compactMobileItem(item: AgentJournalRenderItem): AgentJournalRenderItem
     if (output === body.output && input === body.input) {
       return item
     }
-    // Older phones only show a saved image without a read path when it is filed as output.
-    const args =
-      input !== body.input && body.readImagePaths?.length ? normalizeToolInput(input) : null
-    const images =
-      isPlainRecord(args) && args.target_file === '' && !body.outputImagePaths?.length
-        ? { readImagePaths: undefined, outputImagePaths: body.readImagePaths }
-        : undefined
     return {
       ...item,
-      body: { ...body, ...(output ? { output } : {}), input, ...images },
+      body: {
+        ...body,
+        ...(output ? { output } : {}),
+        input,
+        ...savedImagesForShortenedInput(body, input)
+      },
       shortened: true as const
     }
   }

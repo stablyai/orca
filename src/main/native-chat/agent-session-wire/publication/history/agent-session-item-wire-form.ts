@@ -1,11 +1,13 @@
 // Send bounded tool/diff heads with shortened markers; agentSession.item retrieves full stored content.
 // Shorten other oversized content visibly while retaining row identity and full-content access.
 
+import { normalizeToolInput } from '#shared/native-chat/tools/native-chat-tool-summary'
 import { isPlainRecord } from '#shared/validation/plain-record'
 import type {
   AgentJournalBoundedPayload,
   AgentJournalItemBody,
-  AgentJournalRenderItem
+  AgentJournalRenderItem,
+  AgentJournalToolCallItem
 } from '../../../../../shared/agent-session/journal/agent-session-journal-types'
 import {
   boundToolInput,
@@ -48,6 +50,20 @@ function wireBody(body: AgentJournalItemBody): AgentJournalItemBody {
     return patch === body.patch ? body : { ...body, patch }
   }
   return body
+}
+
+// Older phones only show a saved image without a read path when it is filed as output.
+export function savedImagesForShortenedInput(
+  body: AgentJournalToolCallItem,
+  input: unknown
+): Pick<AgentJournalToolCallItem, 'readImagePaths' | 'outputImagePaths'> | undefined {
+  if (input === body.input || !body.readImagePaths?.length || body.outputImagePaths?.length) {
+    return undefined
+  }
+  const args = normalizeToolInput(input)
+  return isPlainRecord(args) && args.target_file === ''
+    ? { readImagePaths: undefined, outputImagePaths: body.readImagePaths }
+    : undefined
 }
 
 /** Shorten visibly to fit; null means the page must use an oversized-item marker. */
@@ -102,7 +118,7 @@ export function shortenedAgentJournalItem(
       }
     }
     if (input) {
-      body = { ...body, input }
+      body = { ...body, input, ...savedImagesForShortenedInput(body, input) }
     }
   }
   return body === null ? null : { ...item, body, shortened: true }
