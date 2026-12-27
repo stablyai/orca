@@ -195,7 +195,9 @@ async function runRestartDaemon(
   let newCurrent: DaemonPtyAdapter | undefined
   let newProvider: routing.DaemonProvider | undefined
   let committed = false
+  let releaseHeldOutput: (() => void) | undefined
   try {
+    releaseHeldOutput = await currentOnly.holdAndSaveForRestart()
     assertActive()
     const primaryCleanup = await cleanupDaemonForProtocol(
       runtimeDir,
@@ -285,6 +287,7 @@ async function runRestartDaemon(
     }
   } finally {
     if (!committed) {
+      releaseHeldOutput?.()
       // Clear unacked shutdown tracking if the target survived; otherwise recheck exact target exit and teardown.
       const targetWatchedExited = lifecycle.hasWatchedDaemonExit(expectedOwner)
       if (!notified && !targetWatchedExited) {

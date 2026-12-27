@@ -20,6 +20,9 @@ import type { DaemonPtySessions } from './daemon-pty-sessions'
 /** Quit's whole wait for bridge shell folders; a slow distro must not hold up quitting. */
 const QUIT_WSL_CWD_BUDGET_MS = 1_000
 
+/** A wedged daemon, the usual reason to restart, must not hold its own restart up for long. */
+const RESTART_CHECKPOINT_BUDGET_MS = 2_000
+
 type TeardownParts = {
   client: DaemonClient
   closure: DaemonPtyClosure
@@ -32,7 +35,7 @@ type TeardownParts = {
   >
   checkpoints: Pick<DaemonPtyCheckpointPersistence, 'probedShellCwds'>
   coldRestores: Pick<DaemonPtyColdRestores, 'clearPayloads'>
-  producers: Pick<DaemonPtyProducers, 'clearPauses' | 'resumeAllPaused'>
+  producers: Pick<DaemonPtyProducers, 'clearPauses' | 'holdAll' | 'resumeAllPaused'>
   recovery: Pick<DaemonPtyDaemonRecovery, 'reset'>
   respawn: Pick<DaemonPtyDaemonRespawn, 'releasePendingRespawnAdoptionLease'>
   replacement: Pick<DaemonPtyIdleReplacement, 'stopWatching'>
@@ -76,6 +79,18 @@ export class DaemonPtyTeardown {
       ?.dispose()
       .catch((err) => console.warn('[history] dispose failed:', err))
     this.parts.client.disconnect()
+  }
+
+  /** Saves every screen before its daemon is stopped; the returned call undoes the hold if it was not. */
+  async holdAndSaveForRestart(): Promise<() => void> {
+    // Output shown after the save would be missing from the restored screen.
+    const release = this.parts.producers.holdAll(this.parts.sessions.active)
+    await this.parts.scheduler
+      .runExclusiveCheckpoint(() => this.parts.scheduler.checkpointAllSessions(), {
+        callerDeadlineMs: Date.now() + RESTART_CHECKPOINT_BUDGET_MS
+      })
+      .catch((err) => console.warn('[history] checkpoint before restart failed:', err))
+    return release
   }
 
   // Checkpoint without marking history ended so a daemon crash after app quit remains recoverable.

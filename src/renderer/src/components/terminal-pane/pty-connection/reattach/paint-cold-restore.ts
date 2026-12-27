@@ -13,6 +13,7 @@ import {
 } from '../startup/terminal-launch-result-policy'
 import { ackPaintedColdRestore } from './painted-cold-restore-ack'
 import { readColdRestoreDestinationRows } from './reattach-grid-fit'
+import { dropRepeatedScrollback } from './repeated-scrollback'
 import type { ReattachPayloadContext } from './reattach-payload-context'
 import type { ReattachPayloadSession } from './reattach-payload-session'
 
@@ -30,6 +31,7 @@ export async function paintColdRestore(
   if (!ctx.isCurrentReattachPayload()) {
     return false
   }
+  const restoredFrom = session.pane.terminal.registerMarker(0)
   const coldRestoreDimensions = resolvePositiveTerminalDimensions(
     coldRestore.cols,
     coldRestore.rows
@@ -63,6 +65,14 @@ export async function paintColdRestore(
   if (preparedResume && !ctx.coldRestoreStartup) {
     session.schedulePendingStartupCommandDelivery()
   }
+  // A pane that outlived its terminal kept its own scrollback, which the history now repeats.
+  await waitForTerminalReplayWritesParsed(session.pane.terminal)
+  const olderRows = restoredFrom.line
+  restoredFrom.dispose()
+  if (!ctx.isCurrentReattachPayload()) {
+    return false
+  }
+  dropRepeatedScrollback(session.pane.terminal, olderRows)
   return true
 }
 

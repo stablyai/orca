@@ -278,6 +278,8 @@ export class DaemonPtyAdapter implements IPtyProvider {
   /** Detach PTY listeners and timers while keeping the authenticated client alive for chat relays. */
   detachForRetainedRelays = (): DaemonClient => (this.dispose(false), this.client)
 
+  holdAndSaveForRestart = (): Promise<() => void> => this.parts.teardown.holdAndSaveForRestart()
+
   // Restart leaves history recoverable while permanently closing this adapter's spawn path.
   retireForRestart(): void {
     this.dispose(false)

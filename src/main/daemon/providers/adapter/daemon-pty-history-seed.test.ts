@@ -173,4 +173,38 @@ describe.skipIf(process.platform === 'win32')('historySeed in-memory transfer', 
     expect((await adapter.spawn(pane)).isReattach).toBe(true)
     expect(existsSync(historyFolder)).toBe(false)
   })
+
+  it('restores output printed just before the daemon was restarted', async () => {
+    dir = mkdtempSync(join(tmpdir(), 'orca-restart-history-'))
+    const socketPath = getDaemonSocketPath(dir)
+    const tokenPath = join(dir, 'daemon.token')
+    const historyPath = join(dir, 'history')
+    const spawned: ReturnType<typeof controllableSubprocess>[] = []
+    const startServer = async (): Promise<DaemonServer> => {
+      const started = new DaemonServer({
+        socketPath,
+        tokenPath,
+        spawnSubprocess: () => {
+          const proc = controllableSubprocess()
+          spawned.push(proc)
+          return proc.handle
+        }
+      })
+      await started.start()
+      return started
+    }
+    server = await startServer()
+    adapter = new DaemonPtyAdapter({ socketPath, tokenPath, historyPath })
+    await adapter.spawn({ sessionId: 'pane', isNewSession: true, cols: 80, rows: 24 })
+    spawned[0].emit('NEWEST-ROW\r\n')
+
+    await adapter.holdAndSaveForRestart()
+    await server.shutdown()
+    adapter.retireForRestart()
+    server = await startServer()
+    adapter = new DaemonPtyAdapter({ socketPath, tokenPath, historyPath })
+
+    const restored = await adapter.spawn({ sessionId: 'pane', cols: 80, rows: 24 })
+    expect(restored.coldRestore?.scrollback).toContain('NEWEST-ROW')
+  })
 })

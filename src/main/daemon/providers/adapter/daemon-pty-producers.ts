@@ -60,6 +60,13 @@ export class DaemonPtyProducers {
     this.client.notify('setSessionBackground', { sessionId: id, background: safeBackground })
   }
 
+  /** Holds these sessions back; the returned call lets go of those this one newly held. */
+  holdAll(ids: Iterable<string>): () => void {
+    const held = [...ids].filter((id) => !this.paused.has(id))
+    held.forEach((id) => this.pause(id))
+    return () => held.forEach((id) => this.resume(id))
+  }
+
   /** A lost connection drops the daemon's pauses; each one's resume is sent after reconnecting. */
   owePausedResumes(): void {
     for (const id of this.paused) {
