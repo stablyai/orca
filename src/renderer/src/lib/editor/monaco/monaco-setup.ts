@@ -34,6 +34,7 @@ import { installMonacoDiffViewportTokenization } from './monaco-diff-viewport-to
 import { installMonacoPeekReferencesPreviewOptions } from './monaco-peek-preview-options'
 import { installMonacoContextMenuPaste } from '@/lib/editor/monaco/install-monaco-context-menu-paste'
 import { installMonacoAppMenuActions } from '@/lib/editor/monaco/install-monaco-app-menu-actions'
+import { installMonacoPinchZoom } from './install-monaco-pinch-zoom'
 import { installMonacoStaleFocusRelease } from './monaco-stale-focus-release'
 import { runMonacoSetupSteps } from './monaco-setup-steps'
 import { installMonacoTsWorkerIdleStop } from './monaco-ts-worker-idle-stop'
@@ -128,6 +129,7 @@ runMonacoSetupSteps([
   ['delayer cancellation guard', installMonacoDelayerCancellationGuard],
   ['diff editor disposal guard', () => installMonacoDiffEditorDisposalGuard(monaco)],
   ['diff viewport tokenization', () => installMonacoDiffViewportTokenization(monaco)],
+  ['pinch zoom', () => installMonacoPinchZoom(monaco)],
   ['peek references preview options', installMonacoPeekReferencesPreviewOptions],
   // Sandboxed navigator.clipboard blocks Monaco Paste; use trusted IPC as native Cmd+V does.
   ['context-menu paste', () => installMonacoContextMenuPaste(monaco)],
