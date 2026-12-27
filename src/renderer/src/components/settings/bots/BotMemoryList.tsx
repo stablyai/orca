@@ -59,6 +59,8 @@ export type BotMemoryEdits = {
   forget: (line: string) => Promise<void>
 }
 
+type MemoryRun = 'edit' | 'add' | 'forget'
+
 /** MEMORY.md one fact per row inside an inset card, with an always-ready Quick-Add composer on top. */
 export function BotMemoryList({
   file,
@@ -76,7 +78,8 @@ export function BotMemoryList({
   // An edit names its fact by content: the bot may move or remove lines while the owner types.
   const [editing, setEditing] = useState<BotMemoryFact | null>(null)
   const [draft, setDraft] = useState('')
-  const [saving, setSaving] = useState(false)
+  const [running, setRunning] = useState<readonly MemoryRun[]>([])
+  const saving = running.length > 0
   const facts = parseBotMemoryFacts(file.disk)
   const lines = countBotMemoryLines(file.disk)
   const pct = Math.min(100, (lines / BOT_MEMORY_INDEX_LINE_CAP) * 100)
@@ -86,20 +89,29 @@ export function BotMemoryList({
 
   // Applied by fact on the host, so a line the bot moved meanwhile is still the one edited; a
   // failure keeps the editor open with the draft.
-  const lastRun = useRef<Promise<boolean>>(null)
-  const run = (change: () => Promise<void>): Promise<boolean> => (lastRun.current = apply(change))
-  const apply = async (change: () => Promise<void>): Promise<boolean> => {
-    setSaving(true)
-    try {
-      await change()
-      return true
-    } catch (error) {
-      toast.error(botErrorMessage(error))
-      return false
-    } finally {
-      setSaving(false)
+  const lastRun = useRef<Promise<void>>(null)
+  const run = (
+    kind: MemoryRun,
+    change: () => Promise<void>,
+    onSaved?: () => void
+  ): Promise<void> => {
+    const apply = async (): Promise<void> => {
+      setRunning((current) => [...current, kind])
+      let saved = false
+      try {
+        await change()
+        saved = true
+      } catch (error) {
+        toast.error(botErrorMessage(error))
+      }
       await file.refresh()
+      // In one update, so a saved draft never looks unsaved and is sent again.
+      if (saved) {
+        onSaved?.()
+      }
+      setRunning((current) => current.toSpliced(current.indexOf(kind), 1))
     }
+    return (lastRun.current = apply())
   }
 
   const [editAttempted, setEditAttempted] = useState(false)
@@ -113,58 +125,51 @@ export function BotMemoryList({
     setDraft(fact.text)
   }
 
-  const submitQuickAdd = async (): Promise<void> => {
+  const sendQuickAdd = (): Promise<void> => edits.add(quickAdd.trim())
+  const saveQuickAdd = (): Promise<void> =>
+    run('add', sendQuickAdd, () => setQuickAdd((current) => (current === quickAdd ? '' : current)))
+  const submitQuickAdd = (): void => {
     setAddAttempted(!botMemoryFactHasWords(quickAdd))
-    if (saving || !botMemoryFactHasWords(quickAdd)) {
-      return
-    }
-    const submitted = quickAdd
-    const text = submitted.trim()
-    if (await run(() => edits.add(text))) {
-      setQuickAdd((current) => (current === submitted ? '' : current))
+    if (!saving && botMemoryFactHasWords(quickAdd)) {
+      void saveQuickAdd()
     }
   }
 
-  const submitEdit = async (): Promise<void> => {
+  const sendEdit = (): Promise<void> =>
+    edited ? edits.reword(edited.text, draft) : edits.add(draft)
+  const saveEdit = (): Promise<void> => run('edit', sendEdit, () => setEditing(null))
+  const submitEdit = (): void => {
     setEditAttempted(true)
-    if (!editing || saving || !botMemoryFactHasWords(draft)) {
-      return
-    }
-    const saved = await run(() => (edited ? edits.reword(edited.text, draft) : edits.add(draft)))
-    if (saved) {
-      setEditing(null)
+    if (editing && !saving && botMemoryFactHasWords(draft)) {
+      void saveEdit()
     }
   }
 
   // Closing (Back, Escape, another bot) saves open drafts, as Soul's editor does.
   const unsavedEdit =
-    editing !== null && !saving && botMemoryFactHasWords(draft) && draft !== editing.text
-  const unsavedQuickAdd = !saving && botMemoryFactHasWords(quickAdd)
+    editing !== null &&
+    !running.includes('edit') &&
+    botMemoryFactHasWords(draft) &&
+    draft !== editing.text
+  const unsavedQuickAdd = !running.includes('add') && botMemoryFactHasWords(quickAdd)
   useSaveOnClose(
     unsavedEdit || unsavedQuickAdd
       ? () => {
-          if (unsavedEdit) {
-            void (edited ? edits.reword(edited.text, draft) : edits.add(draft)).catch(
-              (error: unknown) => toast.error(botErrorMessage(error))
-            )
-          }
-          if (unsavedQuickAdd) {
-            void edits
-              .add(quickAdd.trim())
-              .catch((error: unknown) => toast.error(botErrorMessage(error)))
+          for (const send of [unsavedEdit && sendEdit, unsavedQuickAdd && sendQuickAdd]) {
+            if (send) {
+              void send().catch((error: unknown) => toast.error(botErrorMessage(error)))
+            }
           }
         }
       : null
   )
 
   useSaveBeforeWindowClose(`${draft}\0${quickAdd}`, async () => {
-    if (unsavedEdit) {
-      await submitEdit()
-    }
-    if (unsavedQuickAdd) {
-      await submitQuickAdd()
-    }
-    await lastRun.current
+    await Promise.all([
+      lastRun.current,
+      unsavedEdit && saveEdit(),
+      unsavedQuickAdd && saveQuickAdd()
+    ])
   })
 
   const editor = (
@@ -180,7 +185,7 @@ export function BotMemoryList({
         onKeyDown={(event) => {
           if (event.key === 'Enter' && !event.shiftKey && !event.nativeEvent.isComposing) {
             event.preventDefault()
-            void submitEdit()
+            submitEdit()
           } else if (event.key === 'Escape' && !event.nativeEvent.isComposing) {
             event.stopPropagation()
             setEditing(null)
@@ -192,7 +197,7 @@ export function BotMemoryList({
         <Button type="button" size="xs" variant="ghost" onClick={() => setEditing(null)}>
           {t('settings.bots.cancel', 'Cancel')}
         </Button>
-        <Button type="button" size="xs" disabled={saving} onClick={() => void submitEdit()}>
+        <Button type="button" size="xs" disabled={saving} onClick={() => submitEdit()}>
           {t('settings.bots.save', 'Save')}
         </Button>
       </div>
@@ -218,7 +223,7 @@ export function BotMemoryList({
           onKeyDown={(event) => {
             if (event.key === 'Enter' && !event.nativeEvent.isComposing) {
               event.preventDefault()
-              void submitQuickAdd()
+              submitQuickAdd()
             } else if (event.key === 'Escape' && !event.nativeEvent.isComposing) {
               if (quickAdd !== '') {
                 event.preventDefault()
@@ -231,7 +236,7 @@ export function BotMemoryList({
           className="min-w-0 flex-1 bg-transparent text-[13px] text-foreground outline-none placeholder:text-muted-foreground"
         />
         {botMemoryFactHasWords(quickAdd) ? (
-          <Button type="button" size="xs" disabled={saving} onClick={() => void submitQuickAdd()}>
+          <Button type="button" size="xs" disabled={saving} onClick={() => submitQuickAdd()}>
             {t('settings.bots.save', 'Save')}
           </Button>
         ) : null}
@@ -337,7 +342,9 @@ export function BotMemoryList({
                     size="icon-xs"
                     aria-label={forgetLabel}
                     title={forgetLabel}
-                    onClick={() => void run(() => edits.forget(botMemoryFactLine(file.disk, fact)))}
+                    onClick={() =>
+                      void run('forget', () => edits.forget(botMemoryFactLine(file.disk, fact)))
+                    }
                   >
                     <Trash2 className="size-3" />
                   </Button>

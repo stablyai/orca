@@ -1,5 +1,5 @@
 import { botCodedText } from '../../../../../shared/bots/core/bot-failure-copy'
-import { useState } from 'react'
+import { useRef, useState } from 'react'
 import { useBotActivity } from '@/components/bots/work/use-bot-activity'
 import { lookNow } from '@/components/bots/automations/bot-up-next-actions'
 import { botAgentLabel } from '@/components/bots/core/bot-presentation'
@@ -86,15 +86,18 @@ export function BotLookAroundSection({
       setFocus(setting.focus)
     }
   }
+  const lastChange = useRef<Promise<unknown>>(null)
   // Only the changed field, so quick edits and the bot's own chat edits never undo each other.
   const change = (next: Partial<BotLookAround>): void => {
-    void update({ lookAround: next })
+    lastChange.current = update({ lookAround: next })
   }
   const typedFocus = focus.trim()
   useSaveBeforeWindowClose(focus, async () => {
     if (typedFocus !== setting.focus) {
-      await update({ lookAround: { focus: typedFocus } })
+      change({ focus: typedFocus })
     }
+    // The setting shows a change before the host has it.
+    await lastChange.current
   })
   useSaveOnClose(typedFocus !== setting.focus ? () => change({ focus: typedFocus }) : null)
 
