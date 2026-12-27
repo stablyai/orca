@@ -134,46 +134,158 @@ it.each([
   ])
 })
 
+const EARLIER_MODEL = 'earlier-model'
+
+// `opened` is what Codex reported when the chat opened, `last` what its last turn ran, both on `from`.
 it.each([
-  ['persistent runs as the model default', row([...LEVELS, 'ultra'], 'low'), 'persistent', 'low'],
-  ['a level above the model runs as its highest', row(LEVELS_TO_XHIGH, 'low'), 'max', 'xhigh'],
-  ['a level below the model runs as its default', row(LEVELS, 'medium'), 'minimal', 'medium'],
-  ['a level the model has carries over', row(LEVELS, 'medium'), 'high', 'high'],
-  ['no known default sends none', row(LEVELS), 'persistent', undefined],
-  ['an unlisted model keeps the level', null, 'persistent', 'persistent']
-])('after a model switch, %s', async (_name, listed, last, runs) => {
-  const { host, sent } = await codexHost(listed, { model: MODEL }, last)
-  host.appliedTurnOptions.model = host.reportedOptions.model = 'earlier-model'
-
-  const outcome = await dispatchCodexTurn(
-    host,
-    {
-      sessionId: 'session',
-      clientMessageId: 'first',
-      body: { kind: 'message', role: 'user', blocks: [{ type: 'text', text: 'go' }] },
-      turnOptions: { model: MODEL }
-    },
-    1000
-  )
-
-  expect(sent[0].params).not.toHaveProperty('effort')
-  expect(sent[0].params?.collaborationMode).toMatchObject({
-    settings: { model: MODEL, reasoning_effort: runs ?? null }
-  })
-  const savedAfter = (options: Record<string, string>) => {
-    const record = { ...agentSessionRecordFixture(), options }
-    return recordAgentSessionRanOptions(record, {
-      sessionId: record.sessionId,
-      fence: record.lease.runtimeFence,
-      model: MODEL,
-      options: 'ranOptions' in outcome ? { ...outcome.ranOptions } : {},
-      models: undefined,
-      now: 3_000
-    }).options?.effort
+  {
+    name: 'persistent becomes the default of a model without it, and stays so',
+    from: EARLIER_MODEL,
+    opened: 'persistent',
+    last: 'persistent',
+    listed: row([...LEVELS, 'ultra'], 'low'),
+    runs: ['low', 'low'],
+    saves: 'low'
+  },
+  {
+    name: 'max becomes the default, not the nearest lower level',
+    from: EARLIER_MODEL,
+    opened: 'max',
+    last: 'max',
+    listed: row(LEVELS_TO_XHIGH, 'low'),
+    runs: ['low'],
+    saves: 'low'
+  },
+  {
+    name: 'a level below every listed one becomes the default',
+    from: EARLIER_MODEL,
+    opened: 'minimal',
+    last: 'minimal',
+    listed: row(LEVELS, 'medium'),
+    runs: ['medium'],
+    saves: 'medium'
+  },
+  {
+    name: 'a model with no known default gets none, and stays so',
+    from: EARLIER_MODEL,
+    opened: 'persistent',
+    last: 'persistent',
+    listed: row(LEVELS),
+    runs: [undefined, undefined],
+    saves: undefined
+  },
+  {
+    name: 'with no known default, a later message can send the opening level without saving it',
+    from: EARLIER_MODEL,
+    opened: 'low',
+    last: 'persistent',
+    listed: row(LEVELS),
+    runs: [undefined, 'low'],
+    saves: undefined
+  },
+  {
+    name: 'a level only reported at opening becomes the default without being saved',
+    from: EARLIER_MODEL,
+    opened: 'persistent',
+    last: undefined,
+    listed: row(LEVELS, 'medium'),
+    runs: ['medium'],
+    saves: undefined
+  },
+  {
+    name: 'a level the new model has is kept',
+    from: EARLIER_MODEL,
+    opened: 'high',
+    last: 'high',
+    listed: row(LEVELS, 'medium'),
+    runs: ['high'],
+    saves: 'high'
+  },
+  {
+    name: 'an unlisted model keeps the level',
+    from: EARLIER_MODEL,
+    opened: 'persistent',
+    last: 'persistent',
+    listed: null,
+    runs: ['persistent'],
+    saves: 'persistent'
+  },
+  {
+    name: 'reasoning off is kept',
+    from: EARLIER_MODEL,
+    opened: 'none',
+    last: 'none',
+    listed: row(LEVELS, 'medium'),
+    runs: ['none'],
+    saves: 'none'
+  },
+  {
+    name: 'the same model keeps a level its list lacks',
+    from: MODEL,
+    opened: 'persistent',
+    last: 'persistent',
+    listed: row(LEVELS, 'medium'),
+    runs: ['persistent'],
+    saves: 'persistent'
   }
-  // A picked level stays saved; a chat that never picked one saves what ran.
-  expect(savedAfter({ model: MODEL, effort: last })).toBe(last)
-  expect(savedAfter({ model: MODEL })).toBe(runs)
+])('a message without a level: $name', async ({ from, opened, last, listed, runs, saves }) => {
+  const { host, sent } = await codexHost(listed, { model: MODEL })
+  const session: CodexTurnHost = {
+    ...host,
+    reportedOptions: { model: from, effort: opened },
+    appliedTurnOptions: { model: from, ...(last ? { effort: last } : {}) }
+  }
+  const picked = last ?? opened
+  let unpickedChat: AgentSessionRecord = {
+    ...agentSessionRecordFixture(),
+    options: { model: MODEL }
+  }
+  let pickedChat: AgentSessionRecord = {
+    ...agentSessionRecordFixture(),
+    options: { model: MODEL, effort: picked }
+  }
+
+  for (const [index, effort] of runs.entries()) {
+    const clientMessageId = `message-${index}`
+    const executionOptions = { model: MODEL }
+    const turnOptions = compileCodexMessageOptions(
+      captureCodexMessageCompilerInputs(session),
+      executionOptions
+    )
+    expect(turnOptions).toEqual({ model: MODEL })
+    const outcome = await dispatchCodexTurn(
+      session,
+      {
+        sessionId: unpickedChat.sessionId,
+        clientMessageId,
+        body: { kind: 'message', role: 'user', blocks: [{ type: 'text', text: 'go' }] },
+        executionOptions,
+        turnOptions
+      },
+      1000
+    )
+    // Codex echoed the message, so the next one does not wait for this turn to open.
+    session.dispatchEchoes.settle(clientMessageId)
+    expect(sent[index].params).not.toHaveProperty('effort')
+    expect(sent[index].params?.collaborationMode).toMatchObject({
+      settings: { model: MODEL, reasoning_effort: effort ?? null }
+    })
+    const save = (record: AgentSessionRecord) =>
+      recordAgentSessionRanOptions(record, {
+        sessionId: record.sessionId,
+        fence: record.lease.runtimeFence,
+        model: MODEL,
+        options: 'ranOptions' in outcome ? { ...outcome.ranOptions } : {},
+        models: undefined,
+        now: 3_000
+      })
+    unpickedChat = save(unpickedChat)
+    pickedChat = save(pickedChat)
+  }
+
+  expect(sent).toHaveLength(runs.length)
+  expect(unpickedChat.options?.effort).toBe(saves)
+  expect(pickedChat.options?.effort).toBe(picked)
 })
 
 it('installs the model default for work that starts without a turn, and remembers the pick', async () => {

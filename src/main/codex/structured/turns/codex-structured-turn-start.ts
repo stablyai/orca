@@ -108,20 +108,20 @@ export async function startCodexTurn(
     }
     const { interactionMode, ...nativeOptions } = requested
     const model = nativeOptions.model ?? previousApplied?.model ?? host.reportedOptions?.model
-    const { effort: lastEffort, ...retained } = previousApplied ?? {}
-    // The thread's earlier effort carries over as one this model runs, unless a pick was dropped as unsupported.
-    const carriedEffort =
-      inputChoices.effort === undefined
-        ? compileCodexMessageOptions(compilerInputs, {
-            model,
-            effort: lastEffort ?? host.reportedOptions?.effort
-          }).effort
-        : undefined
+    const last = previousApplied?.effort ? previousApplied : host.reportedOptions
+    // Another model without the carried effort runs its default; a dropped pick must not bring one back.
+    let carried = inputChoices.effort === undefined ? last?.effort : undefined
+    if (carried && carried !== 'none' && last?.model && model !== last.model) {
+      const listed = compilerInputs.models.find((entry) => entry.id === model)
+      if (listed?.efforts?.length && !listed.efforts.includes(carried)) {
+        carried = listed.efforts.find((effort) => effort === listed.defaultEffort)
+      }
+    }
     const collaborationMode = {
       mode: interactionMode,
       settings: {
         model,
-        reasoning_effort: nativeOptions.effort ?? carriedEffort ?? null,
+        reasoning_effort: nativeOptions.effort ?? carried ?? null,
         developer_instructions: null
       }
     }
@@ -132,8 +132,12 @@ export async function startCodexTurn(
         ? { effort: collaborationMode.settings.reasoning_effort }
         : {})
     }
-    retainedApplied =
-      lastEffort && carriedEffort ? { ...retained, effort: carriedEffort } : { ...retained }
+    retainedApplied = { ...previousApplied }
+    if (retainedApplied.effort && carried) {
+      retainedApplied.effort = carried
+    } else {
+      delete retainedApplied.effort
+    }
     const knownInput = { ...previousInput }
     for (const key of new Set([...Object.keys(requested), ...Object.keys(inputChoices)])) {
       delete retainedApplied[key]
