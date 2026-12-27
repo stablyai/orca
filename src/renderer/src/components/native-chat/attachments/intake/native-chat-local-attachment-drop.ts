@@ -480,7 +480,6 @@ export async function attachNativeChatLocalAttachmentPaths(args: LocalIntake): P
         ...placement,
         operation: {
           apply: (insertReferences) => {
-            const completion = { focus: false, insertReferences }
             let attached = false
             const stagingScope =
               owner.kind === 'local'
@@ -488,6 +487,11 @@ export async function attachNativeChatLocalAttachmentPaths(args: LocalIntake): P
                 : owner.kind === 'runtime-session'
                   ? (draftScopeKey ?? structuredAgentSessionDraftScopeKey(owner.sessionId))
                   : undefined
+            const completion = {
+              focus: false,
+              insertReferences,
+              staged: Boolean(stagingScope)
+            }
             const uploads = new Map<string, string[]>()
             for (const { path, chipId, hostPath } of readable) {
               const scope =
