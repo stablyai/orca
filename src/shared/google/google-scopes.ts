@@ -7,10 +7,16 @@ export const GOOGLE_SERVICES = ['gmail', 'calendar', 'drive', 'docs', 'sheets', 
 export type GoogleService = (typeof GOOGLE_SERVICES)[number]
 
 /** What a person picks at Connect: Files is Drive, Docs and Sheets together. */
-export const GOOGLE_SERVICE_CHOICES = ['gmail', 'calendar', 'files'] as const
+export const GOOGLE_SERVICE_CHOICES = ['gmail', 'gmail-readonly', 'calendar', 'files'] as const
 export type GoogleServiceChoice = (typeof GOOGLE_SERVICE_CHOICES)[number]
+export const GOOGLE_DEFAULT_CHOICES = [
+  'gmail',
+  'calendar',
+  'files'
+] as const satisfies readonly GoogleServiceChoice[]
 
 const SCOPE = 'https://www.googleapis.com/auth/'
+const GMAIL_READONLY_SCOPE = `${SCOPE}gmail.readonly`
 
 export type GoogleServiceInfo = {
   label: string
@@ -53,6 +59,7 @@ export const GOOGLE_SERVICE_INFO: Record<GoogleService, GoogleServiceInfo> = {
 /** The services each choice covers. */
 export const GOOGLE_CHOICE_SERVICES: Record<GoogleServiceChoice, readonly GoogleService[]> = {
   gmail: ['gmail'],
+  'gmail-readonly': ['gmail'],
   calendar: ['calendar'],
   files: ['drive', 'docs', 'sheets']
 }
@@ -70,14 +77,53 @@ export const GOOGLE_BASE_SCOPES: readonly string[] = [
 /** Choices in their canonical order, each once. */
 export function googleChoices(choices: Iterable<GoogleServiceChoice>): GoogleServiceChoice[] {
   const picked = new Set(choices)
+  if (picked.has('gmail-readonly')) {
+    picked.delete('gmail')
+  }
   return GOOGLE_SERVICE_CHOICES.filter((choice) => picked.has(choice))
+}
+
+export function googleChoicesForSignIn(
+  requested: readonly GoogleServiceChoice[],
+  existing: readonly GoogleServiceChoice[]
+): GoogleServiceChoice[] {
+  const hasGmail = requested.includes('gmail') || requested.includes('gmail-readonly')
+  return googleChoices([
+    ...requested,
+    ...existing.filter((choice) => !hasGmail || (choice !== 'gmail' && choice !== 'gmail-readonly'))
+  ])
+}
+
+export function conflictingGmailChoices(choices: readonly string[]): boolean {
+  return choices.includes('gmail') && choices.includes('gmail-readonly')
+}
+
+export function googleServiceScopes(
+  service: GoogleService,
+  choices: readonly GoogleServiceChoice[]
+): readonly string[] {
+  return service === 'gmail' && choices.includes('gmail-readonly')
+    ? [GMAIL_READONLY_SCOPE]
+    : GOOGLE_SERVICE_INFO[service].scopes
+}
+
+export function hasGmailWriteScope(scopes: readonly string[]): boolean {
+  return scopes.some(
+    (scope) =>
+      scope === 'https://mail.google.com/' ||
+      (scope.startsWith(`${SCOPE}gmail.`) &&
+        scope !== GMAIL_READONLY_SCOPE &&
+        scope !== `${SCOPE}gmail.metadata`)
+  )
 }
 
 /** The scopes one sign-in asks for: the base set plus every picked choice's. */
 export function googleSignInScopes(choices: readonly GoogleServiceChoice[]): string[] {
   return [
     ...GOOGLE_BASE_SCOPES,
-    ...googleChoices(choices).flatMap((choice) => servicesScopes(GOOGLE_CHOICE_SERVICES[choice]))
+    ...googleChoices(choices).flatMap((choice) =>
+      GOOGLE_CHOICE_SERVICES[choice].flatMap((service) => googleServiceScopes(service, choices))
+    )
   ]
 }
 
@@ -85,7 +131,15 @@ export function googleSignInScopes(choices: readonly GoogleServiceChoice[]): str
 export function grantedGoogleChoices(scopes: readonly string[]): GoogleServiceChoice[] {
   const granted = new Set(scopes)
   return GOOGLE_SERVICE_CHOICES.filter((choice) =>
-    servicesScopes(GOOGLE_CHOICE_SERVICES[choice]).every((scope) => granted.has(scope))
+    choice === 'gmail-readonly' &&
+    (granted.has(`${SCOPE}gmail.modify`) || granted.has('https://mail.google.com/'))
+      ? false
+      : GOOGLE_CHOICE_SERVICES[choice].every((service) =>
+          googleServiceScopes(service, [choice]).every(
+            (scope) =>
+              granted.has(scope) || (service === 'gmail' && granted.has('https://mail.google.com/'))
+          )
+        )
   )
 }
 
@@ -96,6 +150,45 @@ export function googleChoiceServices(choices: readonly GoogleServiceChoice[]): G
     ...googleChoices(choices).flatMap((choice) => GOOGLE_CHOICE_SERVICES[choice])
   ])
   return GOOGLE_SERVICES.filter((service) => services.has(service))
+}
+
+export function googleAccountServiceChoices(account: {
+  services: readonly { service: string }[]
+  choices?: readonly GoogleServiceChoice[]
+}): GoogleServiceChoice[] {
+  const present = new Set(account.services.map((entry) => entry.service))
+  const choices: GoogleServiceChoice[] = GOOGLE_DEFAULT_CHOICES.filter((choice) =>
+    GOOGLE_CHOICE_SERVICES[choice].some((service) => present.has(service))
+  )
+  return googleChoices(
+    choices.map((choice) =>
+      choice === 'gmail' && account.choices?.includes('gmail-readonly') ? 'gmail-readonly' : choice
+    )
+  )
+}
+
+export function googleChoicesInState(
+  choices: readonly GoogleServiceChoice[],
+  account: {
+    services: readonly { service: string; state: string }[]
+    choices?: readonly GoogleServiceChoice[]
+  },
+  state: string
+): GoogleServiceChoice[] {
+  const accountChoices = googleAccountServiceChoices(account)
+  return choices.filter((choice) =>
+    GOOGLE_CHOICE_SERVICES[choice].some((service) =>
+      account.services.some(
+        (entry) =>
+          entry.service === service &&
+          (entry.state === state ||
+            (state === 'needs-permission' &&
+              service === 'gmail' &&
+              entry.state === 'ready' &&
+              !accountChoices.includes(choice)))
+      )
+    )
+  )
 }
 
 /** The Console page that turns one API on, in the client's project when Orca knows it. */

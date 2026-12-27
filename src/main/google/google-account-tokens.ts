@@ -9,6 +9,7 @@ import {
   type GoogleAccountRecord
 } from './google-credential-store'
 import { defaultGoogleHttp, GOOGLE_TOKEN_URL, type GoogleHttp } from './google-token-endpoint'
+import { hasGmailWriteScope } from '#shared/google/google-scopes'
 
 export type GoogleTokenDeps = { http: GoogleHttp; now: () => number }
 export const defaultGoogleTokenDeps: GoogleTokenDeps = { http: defaultGoogleHttp, now: Date.now }
@@ -73,13 +74,24 @@ const refresher = createHostOAuthRefresher<GoogleAccountRecord>({
       : null,
   save: (_email, record, refreshed) =>
     saveGoogleAccount(
-      {
-        ...record,
-        accessToken: refreshed.accessToken,
-        refreshToken: refreshed.refreshToken,
-        expiresAt: refreshed.expiresAt,
-        ...(refreshed.scope ? { grantedScopes: refreshed.scope.split(' ') } : {})
-      },
+      record.choices?.includes('gmail-readonly') &&
+        refreshed.scope &&
+        hasGmailWriteScope(refreshed.scope.split(' '))
+        ? {
+            ...record,
+            status: 'reconnect',
+            reason:
+              'Google returned broader Gmail access. Reconnect to allow only read-only access.',
+            accessToken: null,
+            refreshToken: null
+          }
+        : {
+            ...record,
+            accessToken: refreshed.accessToken,
+            refreshToken: refreshed.refreshToken,
+            expiresAt: refreshed.expiresAt,
+            ...(refreshed.scope ? { grantedScopes: refreshed.scope.split(' ') } : {})
+          },
       record.refreshToken ?? undefined
     ),
   ended: (_email, record, refusal) =>

@@ -17,6 +17,8 @@ export function googleChoiceLabel(choice: GoogleServiceChoice): string {
   switch (choice) {
     case 'gmail':
       return translate('bots.google.choice.gmail', 'Gmail')
+    case 'gmail-readonly':
+      return translate('bots.google.choice.gmailReadOnly', 'Gmail (read only)')
     case 'calendar':
       return translate('bots.google.choice.calendar', 'Calendar')
     case 'files':
@@ -31,6 +33,8 @@ export function googleChoiceDescription(choice: GoogleServiceChoice): string {
         'bots.google.choice.gmailDescription',
         'Search and read mail, write drafts, send when you say so'
       )
+    case 'gmail-readonly':
+      return translate('bots.google.gmailAccess.readOnlyDescription', 'Search and read emails.')
     case 'calendar':
       return translate('bots.google.choice.calendarDescription', 'See, create and move events')
     case 'files':

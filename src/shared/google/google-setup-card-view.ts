@@ -2,6 +2,7 @@
 // it's stuck. The computer's cards and the phone's draw from these, so both agree.
 import {
   GOOGLE_CHOICE_SERVICES,
+  googleAccountServiceChoices,
   googleChoices,
   GOOGLE_SERVICE_CHOICES,
   type GoogleServiceChoice
@@ -51,8 +52,9 @@ export function googleSetupAnsweredServices(run: GoogleSetupRun): GoogleServiceC
  *  service this build doesn't know counts for none. */
 export function googleReadyChoices(account: {
   services: readonly { service: string; state: string }[]
+  choices?: readonly GoogleServiceChoice[]
 }): GoogleServiceChoice[] {
-  return GOOGLE_SERVICE_CHOICES.filter((choice) => {
+  return googleAccountServiceChoices(account).filter((choice) => {
     const entries = account.services.filter((entry) =>
       GOOGLE_CHOICE_SERVICES[choice].some((service) => service === entry.service)
     )

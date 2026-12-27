@@ -2,6 +2,7 @@
 import * as z from 'zod'
 import { WEBHOOK_ADAPTERS } from '../../../../../../src/shared/connector-webhook-contract'
 import { GoogleSetupRunSchema } from '../../../../../../src/shared/google/google-setup-run'
+import { GOOGLE_SERVICE_CHOICES } from '../../../../../../src/shared/google/google-scopes'
 import {
   bindDeferredRpcOperation,
   defineRpcOperation
@@ -126,6 +127,7 @@ export const googleStatusRead = bindDeferredRpcOperation(
               status: z.string().optional(),
               // Google's own words for why it ended the sign-in.
               googleError: z.string().optional(),
+              choices: z.array(z.enum(GOOGLE_SERVICE_CHOICES)).optional().catch(undefined),
               services: z.array(
                 z.looseObject({
                   service: z.string(),

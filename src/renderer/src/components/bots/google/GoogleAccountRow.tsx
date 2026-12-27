@@ -33,6 +33,7 @@ import { googleAccountApp } from '../../../../../shared/google/google-account-ap
 import { errorMessage } from '../../../../../shared/errors/error-message'
 import { disconnectGoogle, refreshGoogle } from './google-connect-client'
 import {
+  googleChoiceLabel,
   googleFixLabel,
   googleProblems,
   googleReadinessFace,
@@ -101,7 +102,11 @@ export function GoogleAccountRow({
   const servicesLine = new Intl.ListFormat(intlLocale, { type: 'conjunction' }).format(
     (['gmail', 'calendar', 'drive'] as const)
       .filter((service) => ready.has(service))
-      .map((service) => googleServiceLabel(service))
+      .map((service) =>
+        service === 'gmail' && choices.includes('gmail-readonly')
+          ? googleChoiceLabel('gmail-readonly')
+          : googleServiceLabel(service)
+      )
   )
 
   const disconnect = async (revoke: boolean): Promise<void> => {

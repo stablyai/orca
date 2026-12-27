@@ -1,7 +1,7 @@
 import * as z from 'zod'
 import { lazyZodSchema } from '../schema/lazy-zod-schema'
 import { GOOGLE_CLIENT_FILE_MAX_BYTES } from '../google/google-client-config'
-import { GOOGLE_SERVICE_CHOICES } from '../google/google-scopes'
+import { conflictingGmailChoices, GOOGLE_SERVICE_CHOICES } from '../google/google-scopes'
 import { OptionalString, requiredString } from './rpc-param-primitives'
 
 /** The bot run's token, so the host can refuse owner-only changes made from a bot; and its chat. */
@@ -37,7 +37,12 @@ export const GoogleSignInStartParams = lazyZodSchema(() =>
     callerLoopbackPort: z.number().int().min(1024).max(65_535).optional(),
     account: Email.optional(),
     /** Gmail, Calendar, Files; absent: what the account already has, else all. Always adds to what it has. */
-    services: z.array(z.enum(GOOGLE_SERVICE_CHOICES)).min(1).max(3).optional(),
+    services: z
+      .array(z.enum(GOOGLE_SERVICE_CHOICES))
+      .min(1)
+      .max(3)
+      .refine((choices) => !conflictingGmailChoices(choices), 'Choose one Gmail access level')
+      .optional(),
     /** A saved account signs in through this computer's app, not its own (a setup that just made it). */
     currentApp: z.boolean().optional()
   })

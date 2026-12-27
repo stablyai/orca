@@ -10,11 +10,12 @@ import type {
 } from '../../shared/google/google-connect-types'
 import {
   GOOGLE_SERVICE_INFO,
+  googleServiceScopes,
   googleApiEnableUrl,
   googleChoiceServices,
   type GoogleService,
   type GoogleServiceChoice
-} from '../../shared/google/google-scopes'
+} from '#shared/google/google-scopes'
 import type { GoogleHttp } from './google-token-endpoint'
 
 const PROBE_TIMEOUT_MS = 10_000
@@ -154,7 +155,7 @@ export async function checkGoogleServices(args: {
   const granted = new Set(args.grantedScopes)
   return Promise.all(
     googleChoiceServices(args.choices).map((service) =>
-      GOOGLE_SERVICE_INFO[service].scopes.every((scope) => granted.has(scope))
+      googleServiceScopes(service, args.choices).every((scope) => granted.has(scope))
         ? probe(args.http, service, args.accessToken, args.projectId)
         : Promise.resolve<GoogleServiceReadiness>({ service, state: 'needs-permission' })
     )

@@ -5,7 +5,7 @@ type Part = readonly [fill: string, d: string]
 
 // Google's own app marks, as the desktop's google-products svgs draw them.
 const PRODUCTS: Record<
-  GoogleServiceChoice,
+  Exclude<GoogleServiceChoice, 'gmail-readonly'>,
   { viewBox: string; shift?: number; parts: readonly Part[] }
 > = {
   gmail: {
@@ -83,7 +83,7 @@ export function MobileGoogleProductIcon({
   product: GoogleServiceChoice
   size: number
 }): React.JSX.Element {
-  const { viewBox, shift, parts } = PRODUCTS[product]
+  const { viewBox, shift, parts } = PRODUCTS[product === 'gmail-readonly' ? 'gmail' : product]
   const paths = parts.map(([fill, d]) => <Path key={d} fill={fill} d={d} />)
   return (
     <Svg width={size} height={size} viewBox={viewBox}>

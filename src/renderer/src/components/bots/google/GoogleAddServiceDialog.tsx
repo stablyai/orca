@@ -16,7 +16,7 @@ import {
   withGoogleAccount
 } from '../../../../../shared/google/google-console-setup'
 import {
-  GOOGLE_SERVICE_CHOICES,
+  GOOGLE_DEFAULT_CHOICES,
   type GoogleServiceChoice
 } from '../../../../../shared/google/google-scopes'
 import { GoogleServicePicker } from './GoogleServicePicker'
@@ -44,7 +44,9 @@ export function GoogleAddServiceDialog({
 }): React.JSX.Element {
   const intlLocale = useIntlLocale()
   const t = useTranslate()
-  const offered = GOOGLE_SERVICE_CHOICES.filter((choice) => !have.includes(choice))
+  const offered = GOOGLE_DEFAULT_CHOICES.filter(
+    (choice) => !have.includes(choice) && !(choice === 'gmail' && have.includes('gmail-readonly'))
+  )
   const [picked, setPicked] = useState<GoogleServiceChoice[]>([])
   const names = new Intl.ListFormat(intlLocale, { type: 'conjunction' })
   return (

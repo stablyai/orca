@@ -10,11 +10,11 @@ import type {
   GoogleSignInStatus
 } from '../../shared/google/google-connect-types'
 import {
-  GOOGLE_SERVICE_CHOICES,
-  googleChoices,
+  GOOGLE_DEFAULT_CHOICES,
+  googleChoicesForSignIn,
   grantedGoogleChoices,
   type GoogleServiceChoice
-} from '../../shared/google/google-scopes'
+} from '#shared/google/google-scopes'
 import { CallerOwnedSignInFlows } from '../runtime/caller-owned-sign-in-flows'
 import { HostCopyError } from '../../shared/host-copy/host-copy-error'
 import {
@@ -35,6 +35,7 @@ import {
   type GoogleAccountRecord
 } from './google-credential-store'
 import { checkGoogleServices } from './google-readiness'
+import { googleReadinessRecovery } from './google-readiness-recovery'
 import { googleCallbackQuery, googlePromptExpectation } from './google-sign-in-return'
 import {
   GOOGLE_SIGN_IN_TTL_MS,
@@ -57,6 +58,7 @@ export function googleAccountView(record: GoogleAccountRecord): GoogleAccountVie
     ...(record.reason ? { reason: record.reason } : {}),
     ...(record.googleError ? { googleError: googleRefusalText(record.googleError) } : {}),
     services: record.services,
+    ...(record.choices?.includes('gmail-readonly') ? { choices: record.choices } : {}),
     ...(record.checkedAt ? { checkedAt: record.checkedAt } : {}),
     connectedAt: record.connectedAt,
     app: {
@@ -76,6 +78,7 @@ export class GoogleConnect {
   >
   private readonly deps: GoogleSignInDeps
   private keyCheck: { key: string; state: GoogleClientKeyState } | null = null
+  private readonly recoverReadiness: ReturnType<typeof googleReadinessRecovery>
 
   constructor(deps: Partial<GoogleSignInDeps> = {}) {
     this.deps = {
@@ -84,6 +87,7 @@ export class GoogleConnect {
       client: deps.client ?? resolveGoogleClient,
       ...(deps.openBrowser ? { openBrowser: deps.openBrowser } : {})
     }
+    this.recoverReadiness = googleReadinessRecovery(this.deps)
     this.flows = new CallerOwnedSignInFlows(
       async (_route, channel, options) => {
         if (!options) {
@@ -165,8 +169,15 @@ export class GoogleConnect {
     return googleClientFile(client)
   }
 
-  async accounts(): Promise<GoogleAccountView[]> {
-    return (await listGoogleAccounts()).map((entry) =>
+  async accounts(options?: {
+    recoverMissingGmail: true
+    only?: (email: string) => boolean
+  }): Promise<GoogleAccountView[]> {
+    const listed = await listGoogleAccounts()
+    const entries = options?.recoverMissingGmail
+      ? await this.recoverReadiness(listed, options.only)
+      : listed
+    return entries.map((entry) =>
       'record' in entry
         ? googleAccountView(entry.record)
         : {
@@ -230,21 +241,38 @@ export class GoogleConnect {
    */
   async startSignIn(
     owner: string,
-    request: Omit<GoogleSignInOptions, 'choices'> & { services?: readonly GoogleServiceChoice[] }
+    request: Omit<GoogleSignInOptions, 'choices' | 'gmailExplicit' | 'implicitDefault'> & {
+      services?: readonly GoogleServiceChoice[]
+      allowDefaultRetry?: boolean
+    }
   ): Promise<GoogleSignInStatus> {
-    const { services, ...rest } = request
-    const existing = rest.loginHint ? await readGoogleAccount(rest.loginHint) : null
+    const { services, allowDefaultRetry = true, ...requested } = request
+    const implicitDefault = allowDefaultRetry && !requested.loginHint && services === undefined
+    const defaultEmail = implicitDefault ? await resolveGoogleDefaultAccount() : null
+    const defaultRecord = defaultEmail ? await readGoogleAccount(defaultEmail) : null
+    const defaultChoices = defaultRecord
+      ? (defaultRecord.choices ?? grantedGoogleChoices(defaultRecord.grantedScopes))
+      : []
+    const useDefault = defaultChoices.includes('gmail-readonly')
+    const rest = useDefault ? { ...requested, loginHint: defaultEmail! } : requested
+    const existing = useDefault
+      ? defaultRecord
+      : rest.loginHint
+        ? await readGoogleAccount(rest.loginHint)
+        : null
     const had = existing ? (existing.choices ?? grantedGoogleChoices(existing.grantedScopes)) : []
-    const choices = googleChoices([
-      ...(services ?? (had.length > 0 ? had : GOOGLE_SERVICE_CHOICES)),
-      ...had
-    ])
-    const options: GoogleSignInOptions = { ...rest, choices }
+    const choices = googleChoicesForSignIn(
+      services ?? (had.length > 0 ? had : GOOGLE_DEFAULT_CHOICES),
+      had
+    )
+    const gmailExplicit =
+      services?.some((choice) => choice === 'gmail' || choice === 'gmail-readonly') ?? false
+    const options: GoogleSignInOptions = { ...rest, choices, gmailExplicit, implicitDefault }
     const back =
       options.callerLoopbackPort === undefined ? 'host' : `caller-${options.callerLoopbackPort}`
     // The account and app pick the client, so a start for another one isn't this flow.
     const account = options.loginHint?.toLowerCase() ?? 'new'
-    const route: Route = `${back}:${account}:${options.currentApp ? 'current' : 'own'}:${choices.join(',')}`
+    const route: Route = `${back}:${account}:${options.currentApp ? 'current' : 'own'}:${gmailExplicit}:${implicitDefault}:${options.olderPhone ?? false}:${choices.join(',')}`
     return toWire(this.flows.start(owner, route, options))
   }
 
