@@ -29865,9 +29865,9 @@
       "refusal": "Von Windows aus geöffnete Projekte in {{distro}} sind offline. Verschiebe sie auf den Host {{distro}} oder entferne sie aus Orca. Falls {{distro}} WSL 1 verwendet, konvertiere es zuerst: {{command}}",
       "driveRefusal": "Über {{distro}} geöffnete Projekte auf Windows-Laufwerken sind offline. Öffne sie unter ihrem Windows-Laufwerkspfad oder entferne sie aus Orca.",
       "driveProjectRefusal": "Dieser Arbeitsbereich liegt in {{distro}}, das Orca nicht mehr von Windows aus öffnet. Entferne ihn aus Orca (seine Dateien bleiben in {{distro}}) oder öffne ihn in einem WSL-Terminal.",
-      "hostRefusal": "Orca auf dem Host-Computer kann diesen Arbeitsbereich nicht öffnen, solange {{distro}} dort offline ist. Entferne ihn auf diesem Computer aus Orca.",
+      "hostRefusal": "Orca auf dem Host-Computer kann diesen Arbeitsbereich nicht öffnen, solange {{distro}} dort offline ist. Entferne den Arbeitsbereich dort aus Orca.",
       "workspaceTitle": "Offline: in {{distro}}",
-      "workspaceWhy": "Orca öffnet Ordner in WSL nicht mehr von Windows aus. Entferne ihn aus Orca (seine Dateien bleiben in WSL) oder öffne ihn in einem WSL-Terminal.",
+      "workspaceWhy": "Orca öffnet Ordner in WSL nicht mehr von Windows aus. Entferne den Arbeitsbereich aus Orca (seine Dateien bleiben in WSL) oder öffne ihn in einem WSL-Terminal.",
       "folderRestartWhy": "WSL-Hosts sind deaktiviert. Starte Orca neu, um diese Ordner-Workspaces wieder von Windows aus zu öffnen, oder entferne sie aus Orca. Deine Dateien bleiben, wo sie sind.",
       "restartWhy": "WSL-Hosts sind deaktiviert. Starte Orca neu, um dieses Projekt wieder von Windows aus zu öffnen, oder entferne es aus Orca. Deine Dateien bleiben, wo sie sind.",
       "folderWsl1": "{{distro}} verwendet WSL 1 und kann keinen Orca-Host ausführen. Konvertiere es mit {{command}} und verschiebe diese Ordner-Arbeitsbereiche dann auf seinen Host, oder entferne sie aus Orca.",
@@ -31192,7 +31192,7 @@
       "androidAppOnIos": "Android-Apps können nicht auf einem iOS Simulator ausgeführt werden.",
       "iosAppOnAndroid": "iOS-Apps können nicht auf einem Android-Emulator ausgeführt werden.",
       "droppedFileMissing": "Datei nicht gefunden.",
-      "noFilesStorage": "Dieser Simulator hat keinen Speicher für Dateien.",
+      "noFilesStorage": "Dieser Simulator hat keinen Speicher für die App „Dateien“.",
       "mediaScanFailed": "{{name}} wurde gespeichert, wird in Fotos aber möglicherweise nicht angezeigt: Der Medienscan ist fehlgeschlagen."
     },
     "pane": {
@@ -31759,7 +31759,7 @@
       "every2hWindow": "{{from}} bis {{to}}, alle 2 Stunden",
       "twiceDailyAt": "zweimal täglich, {{first}} und {{second}}",
       "morningsAt": "jeden Morgen um {{time}}",
-      "weekdays": "werktags, {{schedule}}",
+      "weekdays": "montags bis freitags, {{schedule}}",
       "tidyEveryDayAfter": "Jeden Tag nach {{time}}",
       "tidyEveryWeekAfter": "Alle 7 Tage nach {{time}}"
     },
@@ -35437,7 +35437,7 @@
       "body": "Der Home-Chat, neue Chats und Automatisierungen verwenden {{agent}}. Gruppen wechseln ebenfalls. Andere Chats und Slack-Threads bleiben unverändert."
     },
     "followUpsChangeNotice": {
-      "title": "Neu: Bots lesen Nachrichten früher",
+      "title": "Neu: Bots lesen Folgenachrichten früher",
       "details": "Details"
     },
     "followUpsChangeDialog": {
@@ -35445,7 +35445,7 @@
       "description": "Was passiert, wenn du einem Bot während der Arbeit schreibst?",
       "steerTitle": "Beim nächsten Schritt lesen",
       "steerTag": "Neuer Standard",
-      "steerDescription": "Korrekturen kommen früher an. Der Bot kann sein Vorgehen während der Arbeit ändern.",
+      "steerDescription": "Der Bot reagiert schneller, und Korrekturen kommen früher an. Er kann sein Vorgehen während der Arbeit ändern.",
       "queueTitle": "Bis zum Abschluss warten",
       "queueTag": "Bisher",
       "queueDescription": "Die aktuelle Arbeit läuft ungestört weiter. Deine Nachricht wartet, bis sie an der Reihe ist.",
@@ -35768,7 +35768,7 @@
       "notes": "Optional: Was hast du gemacht, bevor Orca eingefroren ist?",
       "sent": "Freeze-Bericht gesendet.",
       "sentWithoutAttachments": "Details ohne den gespeicherten Freeze-Bericht oder Diagnoseprotokolle gesendet",
-      "summary": "Orca reagiert nicht mehr",
+      "summary": "Orca hat nicht mehr reagiert",
       "title": "Einfrieren melden"
     },
     "includeRecentLogsRedacted": "Aktuelle Protokolle anhängen (bereinigt)",
@@ -35987,7 +35987,7 @@
   },
   "backgroundWorkerPaused": {
     "title": "Einige Hintergrundarbeiten wurden nach wiederholten Abstürzen pausiert",
-    "description": "Die Wiederherstellung von Claude-Chats ist aus, bis du es erneut versuchst. Kopier-, Zurückspul- und Space-Scans laufen weiter, sobald du sie erneut startest.",
+    "description": "Die Wiederherstellung von Claude-Chats ist aus, bis du es erneut versuchst. Kopieren, Zurücksetzen und Space-Scans laufen weiter, sobald du sie erneut startest.",
     "retry": "Erneut versuchen"
   },
   "ui": {
