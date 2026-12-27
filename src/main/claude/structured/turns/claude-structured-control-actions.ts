@@ -130,13 +130,16 @@ export async function cancelClaudeTurn(
 
 /** Acknowledgements are provisional: the CLI also reports success for unknown tasks. */
 export async function stopClaudeBackgroundTasks(
-  session: ClaudeSession,
+  session: Pick<ClaudeSession, 'childWork'> & {
+    connection: Pick<ClaudeSession['connection'], 'stopTask'>
+  },
   timeoutMs: number | undefined,
   isCurrent: ClaudeTurnCancellationGuard,
   taskIds: readonly string[],
   acknowledge: (acknowledgement: AgentChildWorkStopAcknowledgement) => void = () => {}
-): Promise<{ cancelled: boolean }> {
+): Promise<{ cancelled: boolean; stillRunning?: true }> {
   let cancelled = false
+  let refusedStillListed = false
   // Continue after individual failures; a timeout aborts to avoid one deadline per task.
   let failure: { error: unknown } | undefined
   for (const taskId of taskIds) {
@@ -164,7 +167,12 @@ export async function stopClaudeBackgroundTasks(
       if (error instanceof ClaudeControlRequestTimeoutError) {
         throw error
       }
-      if (!(error instanceof ClaudeControlRequestError)) {
+      if (error instanceof ClaudeControlRequestError) {
+        const current = session.childWork.taskInvocations.get(taskId)
+        refusedStillListed ||=
+          (task !== undefined && current === task && task.ended === undefined) ||
+          (task === undefined && session.childWork.live.has(taskId))
+      } else {
         failure ??= { error }
       }
     }
@@ -172,7 +180,7 @@ export async function stopClaudeBackgroundTasks(
   if (failure) {
     throw failure.error
   }
-  return { cancelled }
+  return refusedStillListed ? { cancelled, stillRunning: true } : { cancelled }
 }
 
 export async function stopCurrentClaudeBackgroundTasks(input: {
@@ -183,7 +191,7 @@ export async function stopCurrentClaudeBackgroundTasks(input: {
   taskIds: readonly string[]
   timeoutMs: number | undefined
   acknowledge?: (acknowledgement: AgentChildWorkStopAcknowledgement) => void
-}): Promise<{ cancelled: boolean }> {
+}): Promise<{ cancelled: boolean; stillRunning?: true }> {
   const { sessions, session, sessionId, fence } = input
   const acquisitionGeneration = session.acquisitionGeneration
   const isCurrent = () =>

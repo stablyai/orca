@@ -65,24 +65,117 @@ export async function runProviderStop(
   return result
 }
 
+/** Runs a targeted provider Stop only while at least one originally captured invocation still matches. */
+async function runBoundTargetedProviderStop(
+  getMembers: () => readonly BotGroupMemberWorkerData[],
+  sessionId: string,
+  rowIds: ReadonlySet<string>,
+  taskId: string,
+  failureMessage: string
+): Promise<AgentSessionCancelResult> {
+  const liveMember = getMembers().find((entry) => entry.sessionId === sessionId)
+  if (!liveMember) {
+    return { cancelled: false }
+  }
+  const liveRows = liveMember.providerRows.filter((entry) => !entry.ended)
+  const matching = liveRows.filter((entry) => rowIds.has(entry.id) && entry.providerId === taskId)
+  if (matching.length === 0) {
+    // Original invocation already finished or was replaced under a reused provider ID.
+    return { cancelled: false }
+  }
+  if (
+    !liveMember.stopBackgroundTask ||
+    !matching.some((entry) => workerDockCanStop(entry)) ||
+    liveRows.some((entry) => !rowIds.has(entry.id) && entry.providerId === taskId)
+  ) {
+    throw new Error(failureMessage)
+  }
+  return runProviderStop(liveMember.stopBackgroundTask, failureMessage, taskId)
+}
+
+/** Runs an untargeted provider Stop only when no new work appeared after the original attempt. */
+async function runBoundUntargetedProviderStop(
+  getMembers: () => readonly BotGroupMemberWorkerData[],
+  sessionId: string,
+  capturedRowIds: ReadonlySet<string>,
+  capturedIncomplete: boolean,
+  failureMessage: string
+): Promise<AgentSessionCancelResult> {
+  const liveMember = getMembers().find((entry) => entry.sessionId === sessionId)
+  if (!liveMember) {
+    return { cancelled: false }
+  }
+  const liveRows = liveMember.providerRows.filter((entry) => !entry.ended)
+  const hasNewListedWork = liveRows.some((entry) => !capturedRowIds.has(entry.id))
+  const hasNewUnlistedWork = liveMember.incomplete && !capturedIncomplete
+  if (hasNewListedWork || hasNewUnlistedWork) {
+    throw new FinalGroupWorkerDockError(failureMessage)
+  }
+  const hasRemainingOriginalWork =
+    capturedRowIds.size > 0
+      ? liveRows.some((entry) => capturedRowIds.has(entry.id)) ||
+        (capturedIncomplete && liveMember.incomplete)
+      : capturedIncomplete
+        ? liveMember.incomplete
+        : liveMember.offersStopAll
+  if (!hasRemainingOriginalWork) {
+    return { cancelled: false }
+  }
+  if (!liveMember.offersStopAll || !liveMember.stopBackgroundTask) {
+    throw new Error(failureMessage)
+  }
+  return runProviderStop(liveMember.stopBackgroundTask, failureMessage)
+}
+
 export function collectStopAllTasks(
   members: readonly BotGroupMemberWorkerData[],
-  failureMessage: string
+  failureMessage: string,
+  getMembers: () => readonly BotGroupMemberWorkerData[] = () => members
 ): (() => Promise<AgentSessionCancelResult>)[] {
   return members.flatMap((member) => {
-    const stop = member.stopBackgroundTask
-    if (!stop) {
+    if (!member.stopBackgroundTask) {
       return []
     }
     if (member.offersStopAll) {
-      return [() => runProviderStop(stop, failureMessage)]
-    }
-    const ids = new Set(
-      member.providerRows.flatMap((row) =>
-        row.providerId && workerDockCanStop(row) ? [row.providerId] : []
+      const capturedRowIds = new Set(
+        member.providerRows.filter((row) => !row.ended).map((row) => row.id)
       )
+      const capturedIncomplete = member.incomplete
+      return [
+        () =>
+          runBoundUntargetedProviderStop(
+            getMembers,
+            member.sessionId,
+            capturedRowIds,
+            capturedIncomplete,
+            failureMessage
+          )
+      ]
+    }
+    const rowIdsByProviderId = new Map<string, Set<string>>()
+    for (const row of member.providerRows) {
+      if (!row.providerId || row.ended || !workerDockCanStop(row)) {
+        continue
+      }
+      let ids = rowIdsByProviderId.get(row.providerId)
+      if (!ids) {
+        ids = new Set()
+        rowIdsByProviderId.set(row.providerId, ids)
+      }
+      ids.add(row.id)
+    }
+    return Array.from(
+      rowIdsByProviderId,
+      ([providerId, rowIds]) =>
+        () =>
+          runBoundTargetedProviderStop(
+            getMembers,
+            member.sessionId,
+            rowIds,
+            providerId,
+            failureMessage
+          )
     )
-    return Array.from(ids, (id) => () => runProviderStop(stop, failureMessage, id))
   })
 }
 
@@ -93,7 +186,10 @@ export function useBotGroupWorkerActions(
 ) {
   const t = useTranslate()
   const [pending, setPending] = useNativeChatViewGuard('group-worker-dock-pending', NO_PENDING)
-  const [stoppingAll, setStoppingAll] = useState(false)
+  const [stoppingAll, setStoppingAll, readStoppingAll] = useNativeChatViewGuard(
+    'group-worker-dock-stopping-all',
+    false
+  )
   const [kept, setKept] = useNativeChatViewGuard<{ message: string } | null>(
     'group-worker-dock-failure',
     null,
@@ -171,10 +267,13 @@ export function useBotGroupWorkerActions(
         if (!row.providerId || !owner.stopBackgroundTask) {
           return
         }
-        const stopTask = owner.stopBackgroundTask
+        const sessionId = owner.sessionId
+        const rowIds = new Set([row.id])
         const taskId = row.providerId
         const failureMessage = t('components.native-chat.workerDock.cantStop', "Can't stop now")
-        track(new Set([row.id]), () => runProviderStop(stopTask, failureMessage, taskId))
+        track(new Set([row.id]), () =>
+          runBoundTargetedProviderStop(getMembers, sessionId, rowIds, taskId, failureMessage)
+        )
         return
       }
       const party = owner.party
@@ -228,13 +327,19 @@ export function useBotGroupWorkerActions(
   }, [acknowledge, getMembers, track])
 
   const onStopAll = useCallback(() => {
+    if (readStoppingAll()) {
+      return
+    }
     const failureMessage = t('components.native-chat.workerDock.cantStop', "Can't stop now")
-    const tasks = collectStopAllTasks(getMembers(), failureMessage)
+    const tasks = collectStopAllTasks(getMembers(), failureMessage, getMembers)
     if (tasks.length === 0) {
       return
     }
     let remaining = tasks
     const attempt = () => {
+      if (readStoppingAll()) {
+        return
+      }
       const current = remaining
       if (current.length === 0) {
         return
@@ -251,16 +356,23 @@ export function useBotGroupWorkerActions(
             }
           }
           if (rejected.length > 0) {
-            remaining = rejected.map((entry) => entry.run)
+            const retryable = rejected.filter(
+              (entry) => !(entry.reason instanceof FinalGroupWorkerDockError)
+            )
+            remaining = retryable.map((entry) => entry.run)
             const failed = { message: errorMessage(rejected[0].reason) }
             setKept(failed)
-            setFailedAttempt({ failure: failed, attempt, retry: attempt })
+            setFailedAttempt({
+              failure: failed,
+              attempt,
+              ...(retryable.length > 0 ? { retry: attempt } : {})
+            })
           }
         })
         .finally(() => setStoppingAll(false))
     }
     attempt()
-  }, [getMembers, setKept, t])
+  }, [getMembers, readStoppingAll, setKept, setStoppingAll, t])
 
   return {
     pending,
