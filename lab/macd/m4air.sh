@@ -24,14 +24,21 @@ for d in Desktop Documents Downloads; do if granted SystemPolicyAllFiles || gran
 [ -n "$H" ] && for p in 22; do printf 'lan: '; /usr/bin/nc -G 5 -w 3 $H \$p < /dev/null 2>&1 | head -c 12; echo " exit \$?"; done
 X
   for p in ${PHASES:-privacy-node privacy-bun-jit}; do
-    env -i HOME="$W/home" USER=m4air LOGNAME=m4air SHELL=/bin/sh PATH=/usr/bin:/bin:/usr/sbin:/sbin TMPDIR="$TMPDIR" LANG=en_US.UTF-8 ELECTRON_RUN_AS_NODE=1 ORCA_BACKGROUND_LAUNCH=1 ORCA_TELEMETRY_DISABLED=1 DO_NOT_TRACK=1 ORCA_DISABLE_MACOS_LOGIN_SHELL=1 \
-      RUNNER_TEMP="$W/r.noindex" ORCA_PROOF_ASSETS="$W/assets" ORCA_PRIVACY_PROBE="$W/probe" ORCA_PROOF_EXTRA="$W/extra.sh" "$A/Contents/MacOS/Orca" "$W/proof.cjs" "$A" "$p" "$W/$p.json" > "$W/$p.log" 2>&1; echo "$p exit $?"; grep -E 'ok:|FAILED|Error' "$W/$p.log" | cut -c1-170; done ;;
-sum) cd "$W" || exit 9; plutil -convert json -o /dev/null privacy-node.json 2>/dev/null; for p in privacy-node privacy-bun-jit; do echo "== $p"; /usr/bin/python3 - "$W/$p.json" <<'PY'
+    J=orca-daemon-check.$$; rm -f "$p.json"
+    # Its own launchd job, or macOS counts the app as part of the terminal this runs in.
+    /usr/bin/python3 - "$J" "$A/Contents/MacOS/Orca" "$W" "$A" "$p" "$TMPDIR" <<'PY'
+import plistlib,sys
+j,exe,w,a,p,t=sys.argv[1:]
+plistlib.dump({'Label':j,'ProgramArguments':[exe,w+'/proof.cjs',a,p,w+'/'+p+'.json'],'RunAtLoad':True,'StandardOutPath':w+'/'+p+'.log','StandardErrorPath':w+'/'+p+'.log','EnvironmentVariables':{'HOME':w+'/home','USER':'m4air','LOGNAME':'m4air','SHELL':'/bin/sh','PATH':'/usr/bin:/bin:/usr/sbin:/sbin','TMPDIR':t,'LANG':'en_US.UTF-8','ELECTRON_RUN_AS_NODE':'1','ORCA_BACKGROUND_LAUNCH':'1','ORCA_TELEMETRY_DISABLED':'1','DO_NOT_TRACK':'1','ORCA_DISABLE_MACOS_LOGIN_SHELL':'1','RUNNER_TEMP':w+'/r.noindex','ORCA_PROOF_ASSETS':w+'/assets','ORCA_PRIVACY_PROBE':w+'/probe','ORCA_PROOF_EXTRA':w+'/extra.sh'}},open(w+'/job.plist','wb'))
+PY
+    launchctl bootstrap "gui/$(id -u)" "$W/job.plist"; for _ in $(seq 150); do launchctl print "gui/$(id -u)/$J" 2>/dev/null | grep -q 'state = running' || break; sleep 2; done
+    launchctl print "gui/$(id -u)/$J" | grep 'last exit'; launchctl bootout "gui/$(id -u)/$J"; grep -E 'ok:|FAILED|Error' "$W/$p.log" | cut -c1-170; done ;;
+sum) cd "$W" || exit 9; plutil -convert json -o /dev/null privacy-node.json 2>/dev/null; for p in privacy-node privacy-bun-jit; do [ -f $p.json ] || continue; echo "== $p"; /usr/bin/python3 - "$W/$p.json" <<'PY'
 import json,sys
 r=json.load(open(sys.argv[1])); a=r.get('askers',{})
 print('error',r.get('error')); t=a.get('terminal',{}); print('responsible',t.get('responsible','')[-120:]); print('resolves',t.get('resolvesTo')); print('decisions',json.dumps(t.get('decisions'),sort_keys=True)); print('extra',r.get('extra'))
-for l in r.get('privacyLog',{}).get('entries',[])[:4]: print('log',l[:420])
-print('identity',{k:v for k,v in r.items() if k.endswith('Identity')})
+for l in r.get('privacyLog',{}).get('entries',[])[:0]: print('log',l[:420])
+print('identity',{k:(v['identifier'],v['uuid']) for k,v in r.items() if k.endswith('Identity')})
 PY
   done ;;
 clean) for l in $(launchctl list | awk '{print $3}' | grep '^com.stablyai.orca.terminal.'); do for d in "$W"/r.noindex/orca-proof-*; do [ -d "$d" ] && case $l in com.stablyai.orca.terminal.$(key "$d").*) echo "removing my job $l"; launchctl bootout "gui/$(id -u)/$l";; esac; done; done
