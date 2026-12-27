@@ -180,7 +180,8 @@ export async function launchSourceControlRecoveryAgentWithDefault({
       agent,
       workspace,
       choices.detected,
-      resolveSourceControlActionPreferredSurface(savedRecipe, agent)
+      resolveSourceControlActionPreferredSurface(savedRecipe, agent),
+      true
     )
   const savedAgent = readSourceControlLaunchRecipeAgentId(savedRecipe)
   if (

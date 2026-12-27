@@ -106,7 +106,8 @@ export async function resolveDirectWorkItemAgent(args: {
             args.agentOverride,
             workspace,
             detected,
-            args.preferredSurface
+            args.preferredSurface,
+            true
           ))
     }
   }

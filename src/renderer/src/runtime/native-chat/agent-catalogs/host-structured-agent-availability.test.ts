@@ -4,7 +4,7 @@
 import { afterEach, expect, it, vi } from 'vitest'
 import { setLocalRuntimeCapabilitiesForTests } from '@/runtime/hosts/capabilities/local-runtime-capabilities'
 import { acquireAgentLaunchChoices } from '@/lib/agent-session/launch/inventory/host-chat-program-acquisition'
-import { subscribeRuntimeRpc } from '../../rpc/subscriptions/runtime-rpc-subscribe'
+import { subscribeRuntimeRpc } from '@/runtime/rpc/subscriptions/runtime-rpc-subscribe'
 import {
   acquireHostStructuredAgentAvailability,
   firstHostStructuredAgentAvailability,
@@ -16,7 +16,7 @@ const streams = vi.hoisted(
   (): { method: string; onEvent: (frame: unknown) => void; onClose: () => void }[] => []
 )
 
-vi.mock('../../rpc/subscriptions/runtime-rpc-subscribe', () => ({
+vi.mock('@/runtime/rpc/subscriptions/runtime-rpc-subscribe', () => ({
   subscribeRuntimeRpc: vi.fn(
     async (
       _target: unknown,
@@ -30,7 +30,12 @@ vi.mock('../../rpc/subscriptions/runtime-rpc-subscribe', () => ({
   )
 }))
 
-const tick = () => new Promise((resolve) => setTimeout(resolve, 20))
+async function tick(): Promise<void> {
+  // Flush promise continuations without waiting on wall-clock time.
+  for (let i = 0; i < 20; i++) {
+    await Promise.resolve()
+  }
+}
 
 afterEach(() => {
   streams.length = 0

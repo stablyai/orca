@@ -85,7 +85,15 @@ export function openDefaultAgentChatInEmptyWorkspace(
     host.preferences.defaultTuiAgent,
     detected ?? [],
     host.preferences.disabledTuiAgents,
-    (chosen) => agentChoiceOpensAsChat(state, chosen, worktreeLaunchWorkspace(worktreeId), detected)
+    (chosen) =>
+      agentChoiceOpensAsChat(
+        state,
+        chosen,
+        worktreeLaunchWorkspace(worktreeId),
+        detected,
+        undefined,
+        true
+      )
   )
   if (!agent) {
     return null
