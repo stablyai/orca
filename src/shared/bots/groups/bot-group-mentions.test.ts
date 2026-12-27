@@ -3,9 +3,10 @@ import { blankMarkdown } from '../../markdown/blank-markdown'
 import {
   botGroupAudience,
   botGroupDraftAudience,
+  botGroupQuotedReplyDraft,
   botGroupReplyMentions
 } from './bot-group-mentions'
-import { botGroupPostReach } from './bot-group-post-reach'
+import { botGroupPostPrompt, botGroupPostReach } from './bot-group-post-reach'
 import { BotFailureError } from '../core/bot-failure-copy'
 import type { BotGroup } from './bot-group-schema'
 
@@ -48,6 +49,26 @@ it.each([
   ['note~~~\n~~~\nfoo ~~~ bar\n@Alice\n~~~\n@Bob', 'bot-bob']
 ])('only a line-leading ~~~ hides a mention: %j reaches %s', (text, reached) => {
   expect(botGroupAudience(text, group, bots)).toEqual([reached])
+})
+
+it('keeps an image marker in a quoted member name distinct from a chip after a shorter name', () => {
+  const members = [
+    { id: 'bot-alice', name: 'Reviewer [Image #1]' },
+    { id: 'bot-bob', name: 'Reviewer' }
+  ]
+  const quote = '> Replying to the earlier message from Reviewer [Image #1]:\n> Ready?\n\n'
+  const chip = '[Image](orca-image:map)'
+  const post = (draft: string) => {
+    const body = botGroupQuotedReplyDraft('bot-alice', draft, group, members)
+    return botGroupPostPrompt(quote + body, ['map'], group, members)
+  }
+  const reply = post(chip)
+  const explicit = post(`@Reviewer ${chip}`)
+  expect(botGroupPostReach(reply.text, 1, group, members).audience).toEqual(['bot-alice'])
+  expect(botGroupPostReach(explicit.text, 1, group, members).audience).toEqual(['bot-bob'])
+  expect(() => botGroupPostReach(explicit.text, 1, group, members, reply.expected)).toThrow(
+    new BotFailureError('groupMentionAmbiguous')
+  )
 })
 
 it('leaves indented code out of a draft and of its trimmed send', () => {

@@ -155,7 +155,7 @@ function visitSentImagePromptMarkers(text: string, onMarker: VisitMarker): void 
   flushProse()
 }
 
-function replaceSentImagePromptMarkers(text: string, replace: ReplaceMarker): string {
+export function replaceSentImagePromptMarkers(text: string, replace: ReplaceMarker): string {
   let out = ''
   let last = 0
   visitSentImagePromptMarkers(text, (number, start, end) => {

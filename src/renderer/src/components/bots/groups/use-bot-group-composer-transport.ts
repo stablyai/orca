@@ -8,7 +8,8 @@ import { useStructuredAgentSessionHostCapabilityState } from '@/runtime/native-c
 import { runtimeTargetEnvironmentId } from '@/runtime/rpc/targets/runtime-client-target'
 import { BOTS_GROUP_ATTACHMENTS_RUNTIME_CAPABILITY } from '../../../../../shared/bot-runtime-capabilities'
 import type { Bot } from '../../../../../shared/bot-types'
-import { botFailure, botFailureText } from '../../../../../shared/bots/core/bot-failure-copy'
+import { botFailure, BotFailureError, botFailureText } from '#shared/bots/core/bot-failure-copy'
+import { botGroupPostPrompt, botGroupPostReach } from '#shared/bots/groups/bot-group-post-reach'
 import { botGroupCompactCommand } from '../../../../../shared/bots/groups/bot-group-compact-command'
 import {
   botGroupQuotedReplyDraft,
@@ -108,18 +109,21 @@ export function useBotGroupComposerTransport(props: {
 
   const postToGroup = async (
     sendGroup: BotGroup,
-    sendThreadId: string | undefined,
     messageId: string,
     text: string,
-    images: readonly string[]
+    images: readonly string[],
+    expected?: readonly string[]
   ): Promise<BotGroupMessage | null> => {
     try {
+      if (expected) {
+        botGroupPostReach(text.trim(), images.length, sendGroup, bots, expected)
+      }
       const { message } = await callBotRpc<{ message: BotGroupMessage }>(
         sendGroup,
         'bots.groups.send',
         {
           groupId: sendGroup.id,
-          threadId: sendThreadId,
+          threadId,
           revision: sendGroup.revision,
           messageId,
           followUps,
@@ -131,20 +135,28 @@ export function useBotGroupComposerTransport(props: {
       onError(null)
       return message
     } catch (error) {
-      onError(botErrorText(error))
+      onError(
+        error instanceof BotFailureError
+          ? botFailureText(error.data.botFailure, t)
+          : botErrorText(error)
+      )
       return null
     }
   }
 
   /** Posts to the room and shows any refusal itself; the composer's send also mutes its follow-up error. */
-  const post = async (text: string, images: string[] = []): Promise<BotGroupMessage | null> => {
+  const post = async (
+    text: string,
+    images: string[] = [],
+    expected?: readonly string[]
+  ): Promise<BotGroupMessage | null> => {
     if (!group || activeRef.current !== null) {
       return null
     }
     const messageId = createBrowserUuid()
     activeRef.current = { id: messageId, decide: null }
     setPendingPost({ id: messageId, text, images })
-    const message = await postToGroup(group, threadId, messageId, text, images)
+    const message = await postToGroup(group, messageId, text, images, expected)
     clearPending(messageId)
     return message
   }
@@ -207,13 +219,14 @@ export function useBotGroupComposerTransport(props: {
     },
     ...commands,
     acceptsImages,
+    preserveImageReferences: true,
     worktreeId: group && folderWorkspaceKey(group.folderWorkspaceId),
     optionsSurface: chosen?.optionSurface ?? NO_OPTIONS,
     optionSnapshot: chosen?.optionSnapshot ?? [],
     contextUsage: chosen?.contextUsage,
     sendOut,
     ...(sendBlockedReason !== null ? { sendBlockedReason } : {}),
-    send: async (text, attachments, request) => {
+    send: async (draft, attachments, request) => {
       if (!group || activeRef.current !== null) {
         suppressNextSyntheticErrorRef.current = false
         return false
@@ -225,16 +238,20 @@ export function useBotGroupComposerTransport(props: {
       }
       suppressNextSyntheticErrorRef.current = false
       const images = attachments.map(({ path }) => path)
+      const { text, expected } = botGroupPostPrompt(
+        draft,
+        attachments.map(({ id }) => id),
+        group,
+        bots
+      )
       const prepareAttachments = request?.prepareAttachments
       if (!prepareAttachments) {
-        const ok = (await post(text, images)) !== null
+        const ok = (await post(text, images, expected)) !== null
         suppressNextSyntheticErrorRef.current = !ok
         return ok
       }
 
       const messageId = createBrowserUuid()
-      const sendGroup = group
-      const sendThreadId = threadId
       registerBotItemPendingUpload(messageId, {
         prepare: async (controls) => {
           const prepared = await prepareAttachments(
@@ -271,13 +288,7 @@ export function useBotGroupComposerTransport(props: {
             text: outcome.text,
             images: [...outcome.paths]
           })
-          const message = await postToGroup(
-            sendGroup,
-            sendThreadId,
-            messageId,
-            outcome.text,
-            outcome.paths
-          )
+          const message = await postToGroup(group, messageId, outcome.text, outcome.paths, expected)
           if (!message) {
             return abortPending(messageId)
           }
