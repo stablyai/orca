@@ -1,3 +1,4 @@
+import { botActivityForClient } from '../automation-rules-for-client'
 import { SHARE_BY_BOT, SHARE_SCOPED } from '../../../../shared/bots/sharing/bot-share-rpc-methods'
 import type { BotRosterEntry } from '../../../../shared/bot-roster'
 import { yieldToEventLoop } from '../../../../shared/concurrency/event-loop-yield'
@@ -215,9 +216,11 @@ export const BOT_METHODS = [
     callers: { phone: 'execution-host', teammate: { class: 'scoped', hostWindow: 'none' } },
     params: BotActivityRead,
     handler: async (params, context) => ({
-      activity:
+      activity: botActivityForClient(
         (await botShareScopedView(context)?.['bots.activity']()) ??
-        (await readSharedBotActivity(context.runtime, params.botId))
+          (await readSharedBotActivity(context.runtime, params.botId)),
+        context
+      )
     })
   }),
   defineMethod({

@@ -173,7 +173,7 @@ function resolveSwitchedContinueRoot(
     return origLimit.resetsAt === undefined || origLimit.resetsAt === ptr.resetsAt
       ? {
           ...base,
-          chain: readUsageLimitChain(state, ptr.turnItemId, rootPos).chain,
+          chain: readUsageLimitChain(state, ptr.turnItemId, rootPos)!.chain,
           turnEndedAt: rootTurn.completedAt ?? rootItem.recoveredAt,
           ...(origLimit.resetsAt !== undefined && { resetsAt: origLimit.resetsAt })
         }
@@ -269,7 +269,7 @@ export function readJournalSqlSignedOutContinue(
       const fence = state.itemFence(prev.item.itemId)
       return {
         turnItemId: prev.item.itemId,
-        chain: readUsageLimitChain(state, prev.item.itemId, prev.position).chain,
+        chain: readUsageLimitChain(state, prev.item.itemId, prev.position)!.chain,
         ...(fence === undefined ? {} : { fence }),
         resetsAt: limit.resetsAt,
         turnEndedAt: prevTurn.completedAt ?? prev.item.recoveredAt,

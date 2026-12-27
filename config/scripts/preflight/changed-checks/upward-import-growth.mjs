@@ -22,7 +22,7 @@ const LAYERS = [
     lower:
       /^src\/main\/(?!ipc\/|startup\/|backend\/[^/]+-ipc-registration\.ts$|window\/attach-main-window-services\.ts$)/,
     unfinished:
-      /^src\/main\/(?:ai-vault|avatar-generation|backend|backend-desktop|bots|browser|core-desktop|crash-reporting|emulator|ephemeral-vm|github|host|managed-server|media|native-chat|notifications|opencode|orcad|persistence|plugins|ports|providers|runtime|skills|ssh|star-nag|telemetry|uninstall|updater|window|workspaces\/removal\/execution|wsl)(?:\/|$)/,
+      /^src\/main\/(?:avatar-generation|backend|backend-desktop|bots|browser|core-desktop|crash-reporting|emulator|ephemeral-vm|github|host|media|native-chat|opencode|orcad|persistence|plugins|runtime|ssh|star-nag|telemetry|updater|window|workspaces\/removal\/execution)(?:\/|$)/,
     upper: /^src\/main\/ipc\//,
     advice:
       'src/main/ipc only registers handlers. Move the logic into the src/main/<domain> folder that owns it and call it from both.'
@@ -53,7 +53,8 @@ function upwardImports(file, source, { lower, upper }) {
   const imports = new Map()
   const lines = source.split(/\r?\n/)
   for (const { fileName: specifier, pos } of ts.preProcessFile(source, true, true).importedFiles) {
-    const target = sourceImportPath(file, specifier)
+    // `x` and `x.ts` are one module; `x.cts` is another, which `x` never names.
+    const target = sourceImportPath(file, specifier)?.replace(/\.[jt]sx?$/, '')
     const line = source.slice(0, pos).split('\n').length - 1
     if (target && upper.test(target) && !imports.has(target) && !hasWayOut(lines, line)) {
       imports.set(target, { file, specifier, target, line: line + 1 })

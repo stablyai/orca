@@ -9,6 +9,14 @@ import {
 } from '../../command-runner/git-runtime-options'
 import type { StampedGitConfig } from '../input-stamps/stamped-git-config'
 import { readStatusStampedGitConfig } from '../status/status-untracked-directories'
+import {
+  getEffectiveUpstreamStatusCacheKey,
+  getEffectiveUpstreamStatusWriteGeneration,
+  readCachedEffectiveUpstreamStatus,
+  registerEffectiveUpstreamStatusRepoKey,
+  rememberEffectiveUpstreamStatus,
+  resolveEffectiveUpstreamRepoKey
+} from './effective-upstream-status-cache'
 
 type GoneUpstreamRead = { branchName: string; status: GitUpstreamStatus | null }
 
@@ -21,7 +29,8 @@ export async function readGoneUpstreamStatus(
   branchName: string,
   goneUpstreamName: string,
   porcelainStampedConfig: StampedGitConfig | null | undefined,
-  options: GitRuntimeOptions
+  options: GitRuntimeOptions,
+  bypassCache = false
 ): Promise<GitUpstreamStatus | null> {
   if (!goneUpstreamName.endsWith(`/${branchName}`)) {
     return null
@@ -30,10 +39,63 @@ export async function readGoneUpstreamStatus(
     porcelainStampedConfig === undefined
       ? await readStatusStampedGitConfig(worktreePath, options)
       : porcelainStampedConfig
-  const lastRead = config && lastReads.get(config)
+  if (!config) {
+    return readWithoutStamps(worktreePath, branchName, goneUpstreamName, options, bypassCache)
+  }
+  const lastRead = lastReads.get(config)
   if (lastRead?.branchName === branchName) {
     return lastRead.status
   }
+  const status = await resolveGoneUpstreamStatus(
+    worktreePath,
+    branchName,
+    goneUpstreamName,
+    options
+  )
+  lastReads.set(config, { branchName, status })
+  return status
+}
+
+/** WSL config cannot be stamped, so "no push target" is reused from the timed no-upstream cache. */
+async function readWithoutStamps(
+  worktreePath: string,
+  branchName: string,
+  goneUpstreamName: string,
+  options: GitRuntimeOptions,
+  bypassCache: boolean
+): Promise<GitUpstreamStatus | null> {
+  const cacheKey = getEffectiveUpstreamStatusCacheKey(
+    worktreePath,
+    branchName,
+    goneUpstreamName,
+    true,
+    options
+  )
+  const cached = bypassCache ? undefined : readCachedEffectiveUpstreamStatus(cacheKey, Date.now())
+  if (cached) {
+    return cached
+  }
+  const repoKey = await resolveEffectiveUpstreamRepoKey(worktreePath, options)
+  const writeGeneration = getEffectiveUpstreamStatusWriteGeneration(cacheKey, repoKey)
+  const status = await resolveGoneUpstreamStatus(
+    worktreePath,
+    branchName,
+    goneUpstreamName,
+    options
+  )
+  if (status) {
+    registerEffectiveUpstreamStatusRepoKey(cacheKey, repoKey)
+    rememberEffectiveUpstreamStatus(cacheKey, status, Date.now(), true, writeGeneration, repoKey)
+  }
+  return status
+}
+
+async function resolveGoneUpstreamStatus(
+  worktreePath: string,
+  branchName: string,
+  goneUpstreamName: string,
+  options: GitRuntimeOptions
+): Promise<GitUpstreamStatus | null> {
   const runGit = (args: string[]) =>
     gitExecFileAsync(args, gitReadOptionsForWorktree(worktreePath, options))
   // Read up front so a failed read rejects instead of being remembered as "no push target".
@@ -41,13 +103,8 @@ export async function readGoneUpstreamStatus(
   const runGitWithConfig = createGitConfigSnapshotRunner((args) =>
     args[0] === 'config' ? Promise.resolve(configList) : runGit(args)
   )
-  const status =
-    goneUpstreamName === `origin/${branchName}` ||
+  return goneUpstreamName === `origin/${branchName}` ||
     (await tracksOwnBranchOutsideOrigin(runGitWithConfig, branchName))
-      ? await getNoGitUpstreamStatus(runGitWithConfig, branchName)
-      : null
-  if (config) {
-    lastReads.set(config, { branchName, status })
-  }
-  return status
+    ? getNoGitUpstreamStatus(runGitWithConfig, branchName)
+    : null
 }

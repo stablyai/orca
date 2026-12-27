@@ -58,6 +58,9 @@ const EVENT_LABELS: Partial<Record<string, Partial<Record<string, (t: Translate)
     mentioned: (t) => t('bots.events.linear.mentioned', 'When mentioned in Linear'),
     issue_created: (t) => t('bots.events.linear.issueCreated', 'When a Linear issue is created'),
     issue_moved: (t) => t('bots.events.linear.issueMoved', 'When a Linear issue moves')
+  },
+  lark: {
+    message: (t) => t('bots.events.lark.message', 'On a Feishu / Lark message')
   }
 }
 

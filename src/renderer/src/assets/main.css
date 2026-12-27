@@ -3341,13 +3341,13 @@ html.native-shell body > .status-bar-change-notice-card {
   transition: width 200ms ease;
 }
 
-/* Light sidebar-accent/40 disappears on the panel; lift nested hover without overpowering workspace cards. */
+/* Why: washes of the foreground stay visible in every theme; a theme's accent can match the sidebar color. */
 .worktree-sidebar-card-hover:hover {
   background: color-mix(in srgb, var(--sidebar-foreground) 4%, transparent);
 }
 
 .dark .worktree-sidebar-card-hover:hover {
-  background: color-mix(in srgb, var(--sidebar-accent) 40%, transparent);
+  background: color-mix(in srgb, var(--worktree-sidebar-foreground) 5.5%, transparent);
 }
 
 /* Why: the Option delete button sits over the end of the title row; hide what it covers instead of reflowing every row (#54022).
@@ -3541,6 +3541,11 @@ html.native-shell body > .status-bar-change-notice-card {
     translate: 0 var(--worktree-sticky-push);
   }
 }
+@keyframes worktree-sticky-fade {
+  to {
+    opacity: 1;
+  }
+}
 @supports (animation-timeline: scroll()) {
   [data-worktree-sticky-push] {
     animation-name: worktree-sticky-push;
@@ -3548,6 +3553,20 @@ html.native-shell body > .status-bar-change-notice-card {
     animation-fill-mode: both;
     animation-timeline: scroll(nearest);
     animation-range: var(--worktree-sticky-push-range);
+  }
+  /* Rows scrolling under the lowest pinned header fade out; at rest nothing is under it, so nothing dims. */
+  [data-worktree-sticky-fade]::after {
+    content: '';
+    position: absolute;
+    inset: 100% 0 auto;
+    height: 16px;
+    opacity: 0;
+    pointer-events: none;
+    background: linear-gradient(var(--worktree-sidebar), transparent);
+    animation: worktree-sticky-fade linear both;
+    animation-timeline: scroll(nearest);
+    animation-range: var(--worktree-sticky-fade-start)
+      calc(var(--worktree-sticky-fade-start) + 16px);
   }
 }
 

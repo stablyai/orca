@@ -388,6 +388,9 @@
     "refreshingDetails": "Atualizando detalhes da verificação…"
   },
   "aiVault": {
+    "messageCount_many": "{{count}} mensagens",
+    "messageCount_one": "{{count}} mensagem",
+    "messageCount_other": "{{count}} mensagens",
     "subagents": {
       "loading": "Carregando subagentes…",
       "loadError": "Não foi possível carregar todos os subagentes.",
@@ -954,16 +957,6 @@
     },
     "threadsSplit": {
       "resize": "Ajustar a altura da seção de threads"
-    },
-    "hoverCard": {
-      "pullRequest": "Pull request {{reference}}",
-      "mergeRequest": "Merge request {{reference}}",
-      "issue": "Issue {{reference}}",
-      "startedByAutomation": "Iniciado por uma automação",
-      "startedBy": "Iniciado por {{name}}",
-      "madeWithCli": "Criado com a CLI do Orca",
-      "stopPort": "Parar",
-      "stopNamedPort": "Parar {{name}}"
     }
   },
   "tray": {
@@ -1221,7 +1214,6 @@
   "sessionSearch": {
     "panel": {
       "loadMore": "Carregar mais resultados",
-      "indexedHistory": "Histórico indexado · melhores resultados",
       "hostsSkipped": "Não pesquisado: {{value0}}",
       "remoteDisabled": "A busca está desativada neste computador. Ative a indexação de transcrições nesse computador para pesquisar suas sessões.",
       "notReady": "O índice de busca ainda não está pronto. Tente novamente em breve.",
@@ -3098,6 +3090,12 @@
       }
     },
     "general": {
+      "ambiguousCharactersTitle": "Destacar caracteres ambíguos",
+      "ambiguousCharactersDescription": "Exibe uma caixa em volta de letras parecidas com caracteres ASCII comuns, como o i sem ponto do turco. O Markdown nunca é marcado.",
+      "ambiguousCharactersKeywordUnicode": "unicode",
+      "ambiguousCharactersKeywordAmbiguous": "ambíguo",
+      "ambiguousCharactersKeywordConfusable": "confundível",
+      "ambiguousCharactersKeywordHighlight": "destacar",
       "settingsFile": {
         "footer": "As preferências portáteis são salvas em <path />.",
         "edit": "Editar arquivo",
@@ -3640,7 +3638,7 @@
       "fileChangedOnDisk": "{{file}} alterado no disco.",
       "pictureCurrent": "Imagem atual",
       "agent": "Agente",
-      "agentModelDescription": "Aplica-se a chats de bots e automações. Chats existentes da Página Inicial são atualizados na próxima mensagem.",
+      "agentModelDescription": "Aplica-se a chats de bots e automações. Chats da Página Inicial e grupos existentes são atualizados na próxima mensagem.",
       "permissions": "Permissões",
       "permissionsDescription": "Aplica-se a novos chats e aos Home Chats existentes.",
       "active": "Ativo",
@@ -14280,11 +14278,6 @@
             "daysAgo": "há {{value0}}d",
             "monthsAgo": "há {{value0}}me",
             "yearsAgo": "há {{value0}}a",
-            "userRole": "Você",
-            "agentRole": "Agente",
-            "toolRole": "Ferramenta",
-            "systemRole": "Sistema",
-            "sessionRole": "Sessão",
             "worktree": "Worktree",
             "prompt": "Prompt",
             "firstPrompt": "Primeiro prompt",
@@ -14475,7 +14468,6 @@
             "agentSessionQueued": "Sessão de {{value0}} na fila",
             "sessionHistory": "Histórico de Sessões de Agente",
             "agents": "Agentes",
-            "resumePastSessions": "Retomar sessões anteriores",
             "refreshSessionHistory": "Atualizar Histórico de Sessões",
             "searchSessions": "Buscar sessões",
             "clearSearch": "Limpar busca",
@@ -14504,7 +14496,6 @@
           },
           "AiVaultSessionRow": {
             "noPreviewAvailable": "Nenhuma pré-visualização de conversa disponível",
-            "recoverableBadge": "Não salva",
             "dragToResume": "Arraste para retomar em uma nova aba",
             "resumeInNewTab": "Retomar em Nova Aba",
             "toggleSessionDetails": "Detalhes da sessão {{value0}}",
@@ -14515,7 +14506,6 @@
             "revealArtifactsFolder": "Mostrar Pasta de Artefatos",
             "copySessionId": "Copiar ID da Sessão",
             "copyLogPath": "Copiar Caminho do Registro",
-            "messageCount": "{{value0}} msgs",
             "hideDetails": "Ocultar Detalhes",
             "showDetails": "Mostrar Detalhes",
             "moreSessionActions": "Mais Ações da Sessão",
@@ -14527,8 +14517,6 @@
             "sessionRole": "Sessão",
             "jumpToOriginalPane": "Ir para o Painel Original",
             "jumpToWorktree": "Ir para a Worktree",
-            "subagentCountSingular": "1 subagente",
-            "subagentCountPlural": "{{value0}} subagentes",
             "delete": "Excluir",
             "deleteReasonNonLocalHost": "Somente sessões neste dispositivo podem ser excluídas.",
             "deleteReasonHostUpdateRequired": "Atualize {{value0}} para excluir as sessões dele daqui.",
@@ -14940,7 +14928,6 @@
           },
           "AiVaultSessionSubagents": {
             "subagentsCount": "Subagentes ({{value0}})",
-            "messageCount": "{{value0}} msgs",
             "viewLog": "Ver Registro"
           },
           "aiVaultSessionLogOpen": {
@@ -26137,7 +26124,10 @@
           "calendar": {
             "starting_soon": "Reunião começando em breve"
           },
-          "other": "Evento"
+          "other": "Evento",
+          "lark": {
+            "message": "Mensagem"
+          }
         },
         "afterThirtyDays": "Após 30 dias",
         "cancel": "Cancelar",
@@ -26159,7 +26149,8 @@
         "until": "Até {{time}}",
         "updatedAutomation": "Automação atualizada",
         "waiting": "Aguardando",
-        "waitsFor": "Aguarda"
+        "waitsFor": "Aguarda",
+        "lark": "Feishu / Lark"
       },
       "slackMirror": {
         "ownDm": "Também publica na sua DM com {{bot}}",
@@ -31312,7 +31303,13 @@
         "slackWorkspace_other": "{{count}} workspaces do Slack",
         "linearWorkspace_one": "um espaço de trabalho do Linear",
         "linearWorkspace_many": "{{count}} espaços de trabalho do Linear",
-        "linearWorkspace_other": "{{count}} espaços de trabalho do Linear"
+        "linearWorkspace_other": "{{count}} espaços de trabalho do Linear",
+        "larkGroup_one": "um grupo do Feishu / Lark",
+        "larkApp_one": "um app do Feishu / Lark",
+        "larkGroup_other": "{{count}} grupos do Feishu / Lark",
+        "larkApp_other": "{{count}} apps do Feishu / Lark",
+        "larkGroup_many": "{{count}} grupos do Feishu / Lark",
+        "larkApp_many": "{{count}} apps do Feishu / Lark"
       },
       "newDraft": "Configure uma automação que seja executada quando ",
       "addDraft": "Altere a automação “{{name}}” para que ela também seja executada quando ",
@@ -33592,7 +33589,8 @@
         "linearIssueMoved": "Quando uma issue do Linear for movida",
         "webhookCall": "Quando seu webhook for chamado",
         "gmailNewEmail": "Em um novo e-mail",
-        "calendarStartingSoon": "Antes de uma reunião começar"
+        "calendarStartingSoon": "Antes de uma reunião começar",
+        "larkMessage": "Em uma mensagem do Feishu / Lark"
       },
       "next": "Próximo",
       "openOnPage": "Abrir na página de Automações",
@@ -35167,6 +35165,7 @@
       "hideBotWorkspaces": "Ocultar espaços de trabalho do bot",
       "hideBotWorkspacesAria": "Listar os espaços de trabalho de um bot, criados ou assumidos por ele, apenas sob o bot, e não no projeto deles",
       "madeBy": "Criado por {{name}}",
+      "botHeader": "Bot",
       "moveToProject": "Mover para o projeto",
       "heading": "Espaços de trabalho · {{total}}"
     },
@@ -35914,7 +35913,7 @@
       "title": "Trocar {{name}} para {{agent}}?",
       "titleWithModel": "Trocar {{name}} para {{agent}} · {{model}}?",
       "action": "Trocar para {{agent}}",
-      "body": "O Home Chat, os novos chats e as automações usarão {{agent}}. Os outros chats e threads do Slack não mudarão."
+      "body": "O Home Chat, os novos chats e as automações usarão {{agent}}. Os grupos também mudam. Os outros chats e threads do Slack não mudarão."
     },
     "followUpsChangeNotice": {
       "title": "Novo: bots leem mais cedo",

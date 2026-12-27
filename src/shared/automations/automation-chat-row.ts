@@ -11,6 +11,7 @@ export type AutomationRowMark =
   | 'github'
   | 'slack'
   | 'linear'
+  | 'lark'
   | 'google'
   | 'webhook'
   | 'schedule'
@@ -23,6 +24,7 @@ const SOURCE_MARKS = {
   github: 'github',
   slack: 'slack',
   linear: 'linear',
+  lark: 'lark',
   gmail: 'google',
   calendar: 'google',
   webhook: 'webhook'
@@ -152,7 +154,8 @@ const REPLY_EVENTS = new Set([
   'github.comment',
   'github.review_comment',
   'github.review',
-  'linear.mentioned'
+  'linear.mentioned',
+  'lark.message'
 ])
 
 // A reminder: a deadline and no event, so nothing can come before it.

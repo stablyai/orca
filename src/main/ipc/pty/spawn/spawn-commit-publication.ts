@@ -90,7 +90,7 @@ export function publishCommittedPtySpawn(input: PtySpawnCommitInput): PtySpawnOu
     result,
     requested: { cols: args.cols, rows: args.rows },
     cachedBeforeAttach: state.provisionalPtySize?.cachedBeforeAttach,
-    reflowHeadlessTerminalToPtyGrid: runtime?.reflowHeadlessTerminalToPtyGrid?.bind(runtime)
+    screens: runtime?.parts.screens
   })
   const start = result.isReattach
     ? null

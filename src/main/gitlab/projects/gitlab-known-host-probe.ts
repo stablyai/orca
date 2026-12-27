@@ -4,6 +4,7 @@ import { runCoalescedProbe, type CoalescedProbes } from '../../git/remotes/coale
 import { extractExecError } from '../../git/command-runner/process-capture/exec-error'
 import { NEGATIVE_ENTRY_TTL_MS } from '../../git/remotes/remote-ref-probe-cache'
 import { glabExecFileAsync } from '../../git/command-runner/hosted-cli/glab-exec-file'
+import { wslDistroForCommand } from '#shared/file-access/wsl-paths'
 import { DEFAULT_GITLAB_HOSTS, normalizeGitLabHost } from './project-ref-parser'
 import {
   parseGlabAuthenticatedHosts,
@@ -11,6 +12,8 @@ import {
   parseGlabHostWebLocations,
   type GlabHostWebLocation
 } from './glab-auth-status-parsing'
+import { projectRefCache } from './project-ref-cache'
+import { clearProjectRefProbes } from './project-ref-inflight'
 import { clearSshAliasedGlabHosts } from './ssh-aliased-glab-hosts'
 import { clearSshProjectResolutions } from './ssh-project-resolution-cache'
 import type { GitAdmissionTier } from '../../../shared/rpc-contract/source-control/git-admission-tier-params'
@@ -25,12 +28,15 @@ const UNAUTHENTICATED_HOSTS_MAX_ENTRIES = 128
 export const KNOWN_HOSTS_CACHE_MAX_ENTRIES = 128
 export const KNOWN_HOSTS_FAILURE_INITIAL_BACKOFF_MS = 15_000
 const knownHostsCacheByExecutionContext = new Map<string, readonly string[]>()
+// Actual glab-configured/authenticated hosts without the synthetic DEFAULT_GITLAB_HOSTS fallback.
+const configuredHostsByExecutionContext = new Map<string, readonly string[]>()
 // Failed probes back off exponentially (capped) so locked keyrings are not re-prompted on every poll.
 const knownHostsFailureBackoff = new Map<
   string,
   { retryAt: number; delayMs: number; hosts: readonly string[] }
 >()
 const knownHostsInFlightByExecutionContext: CoalescedProbes<readonly string[]> = new Map()
+export const storedLoginProbes: CoalescedProbes<boolean> = new Map()
 // Read from the same auth status output as the host inventory.
 const hostWebLocationsByExecutionContext = new BoundedMap<
   string,
@@ -50,15 +56,35 @@ export function knownHostsExecutionKey(
   return localGitOptions.wslDistro ? `wsl:${localGitOptions.wslDistro}` : 'native'
 }
 
+/** Where glab runs for this repository: a WSL path runs in its distro even when the options name none. */
+export function glabRunKey(
+  repoPath: string | undefined,
+  connectionId: string | null | undefined,
+  localGitOptions: LocalGitExecOptions
+): string {
+  const pathDistro = wslDistroForCommand(repoPath)
+  const optionsNameIt =
+    !pathDistro || pathDistro.toLowerCase() === localGitOptions.wslDistro?.toLowerCase()
+  return knownHostsExecutionKey(
+    connectionId,
+    optionsNameIt ? localGitOptions : { wslDistro: pathDistro }
+  )
+}
+
 /** @internal - exposed for tests only */
 export function _resetKnownHostsCache(): void {
   knownHostsCacheByExecutionContext.clear()
+  configuredHostsByExecutionContext.clear()
   knownHostsInFlightByExecutionContext.clear()
+  storedLoginProbes.clear()
   knownHostsFailureBackoff.clear()
   hostWebLocationsByExecutionContext.clear()
   unauthenticatedHostExpiries.clear()
   clearSshAliasedGlabHosts()
   clearSshProjectResolutions()
+  // Cached projects rely on the logins cleared above.
+  projectRefCache.clear()
+  clearProjectRefProbes()
 }
 
 function trimKnownHostsCache(): void {
@@ -68,6 +94,7 @@ function trimKnownHostsCache(): void {
       break
     }
     knownHostsCacheByExecutionContext.delete(oldest.value)
+    configuredHostsByExecutionContext.delete(oldest.value)
   }
 }
 
@@ -113,6 +140,40 @@ export function rememberGlabHostUnauthenticated(
     }
     unauthenticatedHostExpiries.delete(oldestKey)
   }
+}
+
+/** Actual hosts discovered from glab auth status (excludes synthetic defaults). */
+export function getGlabConfiguredHosts(
+  connectionId?: string | null,
+  localGitOptions: LocalGitExecOptions = {}
+): readonly string[] {
+  const key = knownHostsExecutionKey(connectionId, localGitOptions)
+  const configured = configuredHostsByExecutionContext.get(key) ?? []
+  const partial = knownHostsFailureBackoff.get(key)?.hosts ?? []
+  return partial.length === 0 ? configured : Array.from(new Set([...configured, ...partial]))
+}
+
+export function getGlabHostWebLocations(
+  connectionId?: string | null,
+  localGitOptions: LocalGitExecOptions = {}
+): ReadonlyMap<string, GlabHostWebLocation> | undefined {
+  return hostWebLocationsByExecutionContext.get(
+    knownHostsExecutionKey(connectionId, localGitOptions)
+  )
+}
+
+/** Force one coalesced re-probe when backoff allows so mid-session glab logins are picked up. */
+export async function refreshGlabKnownHosts(
+  connectionId?: string | null,
+  localGitOptions: LocalGitExecOptions = {}
+): Promise<readonly string[]> {
+  const key = knownHostsExecutionKey(connectionId, localGitOptions)
+  if ((knownHostsFailureBackoff.get(key)?.retryAt ?? 0) > Date.now()) {
+    return knownHostsCacheByExecutionContext.get(key) ?? [...DEFAULT_GITLAB_HOSTS]
+  }
+  return runCoalescedProbe(knownHostsInFlightByExecutionContext, key, (ownsKey) =>
+    probeGlabKnownHosts(key, ownsKey, connectionId, localGitOptions)
+  )
 }
 
 /** SSH remotes carry neither the scheme, port nor mount of the host's web UI; glab does. */
@@ -206,6 +267,11 @@ export function rememberGlabKnownHosts(
     key,
     Array.from(new Set([...cached, ...additions, ...(partial?.hosts ?? [])]))
   )
+  const prevConfigured = configuredHostsByExecutionContext.get(key) ?? []
+  configuredHostsByExecutionContext.set(
+    key,
+    Array.from(new Set([...prevConfigured, ...additions, ...(partial?.hosts ?? [])]))
+  )
   trimKnownHostsCache()
 }
 
@@ -249,6 +315,7 @@ async function probeGlabKnownHosts(
     const output = `${stdout}\n${stderr}`
     const hosts = parseGlabAuthStatusHosts(output)
     const remembered = knownHostsCacheByExecutionContext.get(key) ?? []
+    const prevConfigured = configuredHostsByExecutionContext.get(key) ?? []
     const partial = knownHostsFailureBackoff.get(key)?.hosts ?? []
     const merged = Array.from(
       new Set([...DEFAULT_GITLAB_HOSTS, ...remembered, ...partial, ...hosts])
@@ -256,6 +323,10 @@ async function probeGlabKnownHosts(
     if (ownsKey()) {
       knownHostsFailureBackoff.delete(key)
       knownHostsCacheByExecutionContext.set(key, merged)
+      configuredHostsByExecutionContext.set(
+        key,
+        Array.from(new Set([...prevConfigured, ...partial, ...hosts]))
+      )
       trimKnownHostsCache()
       rememberGlabHostWebLocations(output, connectionId, localGitOptions)
     }
