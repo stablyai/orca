@@ -37,7 +37,7 @@ it('sets the effort variant on the default build agent when no primary agent is 
   })
 })
 
-it('leaves a legacy build entry alone when an effort is requested without a primary agent', () => {
+it('refuses a non-default effort over a legacy build entry without a primary agent', () => {
   const config = { agent: { build: { permission: { edit: 'deny' } } } }
-  expect(resolveWithoutPrimaryAgent(config, 'high')).toEqual({ ...config, model: `${model}#high` })
+  expect(resolveWithoutPrimaryAgent(config, 'high')).toBeNull()
 })

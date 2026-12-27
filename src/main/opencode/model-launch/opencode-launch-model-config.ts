@@ -42,8 +42,11 @@ export function resolveOpenCodeLaunchModelConfig(options: {
     const definesLegacyBuild = [config.agent, config.mode].some(
       (agents) => isRecord(agents) && Object.hasOwn(agents, 'build')
     )
-    // An agent's own model beats the root one, and fresh OpenCode 2.x sessions strip a root-only
-    // variant; `build` is OpenCode's default when the probe names none.
+    // A root-only variant is stripped, and a native build entry would replace the legacy one.
+    if (!options.primaryAgent && definesLegacyBuild && model !== options.model) {
+      return null
+    }
+    // An agent's own model beats the root one; `build` is OpenCode's default when the probe names none.
     const primaryAgent = options.primaryAgent ?? (definesLegacyBuild ? undefined : 'build')
     return JSON.stringify({
       ...config,
