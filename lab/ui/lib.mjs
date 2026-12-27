@@ -185,6 +185,19 @@ export async function serveRelease() {
 }
 export const app = { page: null, browser: null, child: null, launches: 0, console: [] }
 const errs = `${OUT}/console-errors.txt`
+const appEnv = () => ({
+  HOME,
+  PATH: '/usr/local/bin:/usr/bin:/bin',
+  LANG: 'en_US.UTF-8',
+  SHELL: '/bin/bash',
+  USER: process.env.USER,
+  DISPLAY: process.env.DISPLAY,
+  XDG_RUNTIME_DIR: `${HOME}/run`,
+  ORCA_BACKGROUND_LAUNCH: '1',
+  ORCA_TELEMETRY_DISABLED: '1',
+  DO_NOT_TRACK: '1',
+  ORCA_BUN_LINUX_SERVER_URL: 'http://127.0.0.1:18080/orca-server-bun-linux-x64.tar.zst'
+})
 export async function start() {
   const n = ++app.launches
   fs.rmSync(`${UD}/DevToolsActivePort`, { force: true })
@@ -205,19 +218,7 @@ export async function start() {
       detached: true,
       stdio: ['ignore', fd, fd],
       cwd: HOME,
-      env: {
-        HOME,
-        PATH: '/usr/local/bin:/usr/bin:/bin',
-        LANG: 'en_US.UTF-8',
-        SHELL: '/bin/bash',
-        USER: process.env.USER,
-        DISPLAY: process.env.DISPLAY,
-        XDG_RUNTIME_DIR: `${HOME}/run`,
-        ORCA_BACKGROUND_LAUNCH: '1',
-        ORCA_TELEMETRY_DISABLED: '1',
-        DO_NOT_TRACK: '1',
-        ORCA_BUN_LINUX_SERVER_URL: 'http://127.0.0.1:18080/orca-server-bun-linux-x64.tar.zst'
-      }
+      env: appEnv()
     }
   )
   app.child.on('exit', (c, s) => log(`app ${n} exited`, c, s))
@@ -258,18 +259,31 @@ export async function attach() {
     500
   )
   app.page.setDefaultTimeout(15000)
-  // The app still runs with ORCA_BACKGROUND_LAUNCH=1; only the runner's private virtual display shows it, so frames are painted.
+  // The app starts with ORCA_BACKGROUND_LAUNCH=1. A second launch is how a user opens such an app; it only
+  // shows on the runner's private virtual display, and without it the page paints once a second.
+  const { ORCA_BACKGROUND_LAUNCH: _hidden, ...userEnv } = appEnv()
+  const opened = spawnSync(
+    APP,
+    ['--ozone-platform=x11', '--disable-gpu', '--password-store=basic'],
+    { env: userEnv, cwd: HOME, encoding: 'utf8', timeout: 20000 }
+  )
+  await sleep(1500)
   log(
-    'windows',
-    spawnSync(
-      'bash',
-      [
-        '-c',
-        'for w in $(xdotool search --pid $0 2>/dev/null; xdotool search --class orca 2>/dev/null); do g=$(xdotool getwindowgeometry --shell $w | grep -E "WIDTH|HEIGHT" | tr "\\n" " "); case "$g" in "WIDTH=1 "*|"WIDTH=10 "*) ;; *) xdotool windowmap $w; echo "$w $g";; esac; done',
-        String(app.child.pid)
-      ],
-      { encoding: 'utf8', env: { ...process.env } }
-    ).stdout.trim()
+    'opened for the user',
+    opened.status,
+    'frames a second',
+    await app.page.evaluate(async () => {
+      let c = 0,
+        on = true
+      const f = () => {
+        c++
+        if (on) requestAnimationFrame(f)
+      }
+      requestAnimationFrame(f)
+      await new Promise((r) => setTimeout(r, 1000))
+      on = false
+      return c
+    })
   )
   await app.page
     .setViewportSize({ width: 1600, height: 1000 })
