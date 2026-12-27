@@ -145,9 +145,14 @@ export class LarkRouter {
       : run()
   }
 
-  /** A run that failed to start leaves its thread to people. */
-  private isOpen = ({ appId, threadId, openedByRun }: LarkThreadRecord): boolean =>
-    !openedByRun || this.deps.hasChat?.(larkConversationExternalId(appId, threadId)) === true
+  /** The thread a group message continues; a run that failed to start leaves its thread to people. */
+  private openThreadOf(event: LarkInboundMessageEvent): LarkThreadRecord | null {
+    const thread = findLarkGroupThread(this.deps.stateStore, event)
+    return thread?.openedByRun &&
+      !this.deps.hasChat?.(larkConversationExternalId(thread.appId, thread.threadId))
+      ? null
+      : thread
+  }
 
   roleNow = (routed: LarkRoutedMessage) => larkRoleNow(this.deps, routed)
 
@@ -181,8 +186,7 @@ export class LarkRouter {
     }
     const { app, bot } = now
     const mentionedBot = mentionsApp(app, event)
-    const tracked = isGroup ? findLarkGroupThread(this.deps.stateStore, event) : null
-    const thread = tracked && this.isOpen(tracked) ? tracked : null
+    const thread = isGroup ? this.openThreadOf(event) : null
     const attachments =
       text === null ? listLarkMessageAttachments(event.msgType, event.content) : []
     const muteThreadId = isGroup ? (thread?.threadId ?? event.threadId ?? event.rootId) : undefined
