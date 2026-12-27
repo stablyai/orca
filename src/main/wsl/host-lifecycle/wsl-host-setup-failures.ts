@@ -32,6 +32,7 @@ import {
   pathsOf,
   reasonsOf,
   UNREADABLE,
+  userCheckKey,
   userMoveKey
 } from './wsl-host-setup-hold-entries'
 import { readWslHostSetupFailures, writeWslHostSetupFailures } from './wsl-host-setup-failures-file'
@@ -292,8 +293,8 @@ export async function noteWslMoveStopped(
 }
 
 /** Orca never tries a distro the user answered, so nothing else would tell. */
-export async function noteWslUserMoveFailed(distro: string): Promise<void> {
-  await failures?.keep(userMoveKey(distro), { reason: 'user_move_failed' })
+export async function noteWslUserMoveFailed(distro: string, ran: boolean): Promise<void> {
+  await failures?.keep((ran ? userMoveKey : userCheckKey)(distro), { reason: 'user_move_failed' })
 }
 
 export async function noteWslDriveConversion(
@@ -317,7 +318,7 @@ export async function noteWslMoveFinished(distro: string, whole = true): Promise
   if (!whole && failures?.hasProjects(distro)) {
     return
   }
-  const keys = [moveKey, leftKey, lostKey, openWorkKey, userMoveKey]
+  const keys = [moveKey, leftKey, lostKey, openWorkKey, userMoveKey, userCheckKey]
   await failures?.drop(keys.map((key) => key(distro)))
   await failures?.noteKnown(distro)
 }
@@ -340,6 +341,7 @@ export async function noteWslMoveGivenBack(distro: string): Promise<void> {
 export async function noteWslMoveReady(distro: string): Promise<void> {
   await failures?.dropReason(leftKey(distro), 'left_git_unreadable')
   await failures?.dropReason(leftKey(distro), 'left_given_back')
+  await failures?.drop([userCheckKey(distro)])
 }
 
 /** Apart from the others, as only this one ends once the user declines the move themselves. */

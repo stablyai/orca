@@ -145,7 +145,8 @@ function registerWslMoveDriverHandlers(
         parsed.distro,
         notingUserMoveFailed(
           parsed.distro,
-          notingLeftBehind(parsed.distro, preview, wholeDistro(parsed))
+          notingLeftBehind(parsed.distro, preview, wholeDistro(parsed)),
+          false
         )
       )
     }
@@ -163,7 +164,8 @@ function registerWslMoveDriverHandlers(
       )
       notingUserMoveFailed(
         parsed.distro,
-        notingLeftBehind(parsed.distro, result, wholeDistro(parsed))
+        notingLeftBehind(parsed.distro, result, wholeDistro(parsed)),
+        true
       )
       // A move from a project's menu bypasses the orchestrator, which must still watch for its distro being replaced.
       if (result.outcome === 'moved') {

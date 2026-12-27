@@ -3,26 +3,32 @@ import type { WslMovePreview, WslMoveResult } from '#shared/wsl-move/wsl-move-dr
 import { classifyWslMoveOutcome } from '../../persistence/moving-wsl-projects/orchestration/wsl-move-orchestrator-outcome'
 import { noteWslUserMoveFailed } from '../../wsl/host-lifecycle/wsl-host-setup-failures'
 
-/** Another move is on it or just finished, or the projects changed meanwhile: a click goes on. */
-const GOES_ON: ReadonlySet<string> = new Set([
+/** A click goes on; a host that can't be reached is judged by its own set-up (`noteWslHostSetupError`). */
+const NEVER_HOLDS: ReadonlySet<string> = new Set([
   'wsl_move_already_in_flight',
   'wsl_move_finished_earlier_move',
-  'wsl_move_scope_changed'
+  'wsl_move_scope_changed',
+  'wsl_move_distro_unverified',
+  'wsl_move_host_unavailable'
 ])
 
 function failed(result: WslMovePreview | WslMoveResult): boolean {
   const outcome = classifyWslMoveOutcome(result)
   return outcome.next === 'parked'
     ? outcome.reason !== 'not-now' && outcome.reason !== 'finish-pending'
-    : outcome.next === 'transient' && !outcome.excused && !GOES_ON.has(outcome.reason)
+    : outcome.next === 'transient' && !NEVER_HOLDS.has(outcome.reason)
 }
 
+/** `ran`: a started move, so a later check that passes doesn't prove it would get through now. */
 export function notingUserMoveFailed<T extends WslMovePreview | WslMoveResult>(
   distro: string,
-  result: T
+  result: T,
+  ran: boolean
 ): T {
   if (failed(result)) {
-    void noteWslUserMoveFailed(distro)
+    // An outdated host is refused before anything runs.
+    const outdated = result.outcome === 'refused' && result.code === 'wsl_move_host_update_required'
+    void noteWslUserMoveFailed(distro, ran && !outdated)
   }
   return result
 }

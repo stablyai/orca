@@ -597,19 +597,34 @@ it('stays online after a damaged file of failures, until each distro has a new r
 it("stays online after the user's own move failed, until one leaves nothing", async () => {
   projects = [REPO]
   await launch()
-  const fail = (code: WslMoveRefusal['code'], extra: Partial<WslMoveRefusal> = {}) =>
-    notingUserMoveFailed('Ubuntu', { outcome: 'refused', code, ...extra })
+  const fail = (code: WslMoveRefusal['code'], ran = true) =>
+    notingUserMoveFailed('Ubuntu', { outcome: 'refused', code }, ran)
   fail('wsl_move_cancelled')
   fail('wsl_move_already_running')
   fail('wsl_move_already_in_flight')
   fail('wsl_move_scope_changed')
-  fail('wsl_move_host_unavailable', { hostFailure: 'distro_stopped' })
+  fail('wsl_move_distro_unverified')
+  // Its set-up tells, and leaves out what passes.
+  fail('wsl_move_host_unavailable')
   await noteWslMoveStopped('Debian', 'stuck')
   expect(wslBridgeOfflineState()).toBe('on')
 
-  fail('wsl_move_manifest_too_large')
+  // What a check found, a later check of the whole distro ends.
+  fail('wsl_move_manifest_too_large', false)
+  fail('wsl_move_host_update_required')
   await vi.waitFor(() => expect(wslBridgeOfflineState()).toBe('setup_hold'))
   expect(wslBridgeHoldReasons()).toEqual(['user_move_failed'])
+  notingLeftBehind('Ubuntu', ready('Ubuntu'), false)
+  await launch()
+  expect(wslBridgeOfflineState()).toBe('setup_hold')
+  notingLeftBehind('Ubuntu', ready('Ubuntu'))
+  await vi.waitFor(() => expect(savedFailures()).not.toContain('ubuntu'))
+  await launch()
+  expect(wslBridgeOfflineState()).toBe('on')
+
+  fail('wsl_move_pause_failed')
+  await vi.waitFor(() => expect(wslBridgeOfflineState()).toBe('setup_hold'))
+  notingLeftBehind('Ubuntu', ready('Ubuntu'))
   notingLeftBehind('Ubuntu', moved('a'), false)
   await launch()
   expect(wslBridgeOfflineState()).toBe('setup_hold')
