@@ -319,11 +319,12 @@ export class WorkspaceSelectorLookup {
       this.store,
       runtimeRepoSelectorText(selector),
       runtimeRepoSelectorHostId(selector),
-      async (typed, hostId) => this.findRepo(typed, hostId)
+      async (typed, hostId) => this.findRegisteredRepo(typed, hostId)
     )
   }
 
-  private findRepo(selector: string, hostId?: ExecutionHostId): Repo {
+  /** Matches stored paths only, never a link to one. */
+  findRegisteredRepo(selector: string, hostId?: ExecutionHostId): Repo {
     const matches = this.selectRepos(selector)
     const candidates = hostId
       ? matches.filter((repo) => getRepoExecutionHostId(repo) === hostId)
