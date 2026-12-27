@@ -1,4 +1,4 @@
-import type { BrowserWindow } from 'electron'
+import { app, type BrowserWindow, type WebContents } from 'electron'
 import type { KeybindingOverrides } from '#shared/keybindings/types'
 import type { NativeSettingsProjection } from '../core-desktop/native-settings-projection'
 import { translateMain } from '../i18n/main-i18n'
@@ -6,6 +6,7 @@ import { openAppWindow } from './app-window-factory'
 import {
   appWindowByKey,
   appWindowOfKind,
+  fullAppWindows,
   hasFullTrustWindow,
   isFullAppWindowKind,
   onAppWindowsChanged
@@ -51,5 +52,16 @@ function followWorkspaceWindows(window: BrowserWindow): void {
       window.webContents.send('activityWindow:windowClosed', entry.windowKey)
     }
   })
-  window.once('closed', unsubscribe)
+  // A crashed renderer stays registered for its reload, but its rows are no longer current.
+  const onRendererGone = (_event: unknown, contents: WebContents): void => {
+    const gone = fullAppWindows().find((candidate) => candidate.webContentsId === contents.id)
+    if (gone && !window.isDestroyed()) {
+      window.webContents.send('activityWindow:windowClosed', gone.windowKey)
+    }
+  }
+  app.on('render-process-gone', onRendererGone)
+  window.once('closed', () => {
+    unsubscribe()
+    app.off('render-process-gone', onRendererGone)
+  })
 }

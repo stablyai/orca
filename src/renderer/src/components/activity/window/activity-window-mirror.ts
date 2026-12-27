@@ -160,6 +160,7 @@ export function receiveActivityWindowMirror(onFirstUpdate: () => void): () => vo
   const channel = new BroadcastChannel(CHANNEL)
   const post = (message: MirrorMessage): void => channel.postMessage(message)
   const rowsByWindow = new Map<string, MirroredRows>()
+  const retired = new Set<string>()
 
   const apply = (changes: readonly MirrorChange[]): void => {
     const state = useAppStore.getState()
@@ -207,6 +208,13 @@ export function receiveActivityWindowMirror(onFirstUpdate: () => void): () => vo
     if (data.type !== 'update') {
       return
     }
+    // A closed or crashed window's last update can arrive after main reported it; only a full resend counts.
+    if (retired.has(data.windowKey)) {
+      if (!data.full) {
+        return
+      }
+      retired.delete(data.windowKey)
+    }
     const previous: MirroredRows = rowsByWindow.get(data.windowKey) ?? new Map()
     const rows: MirroredRows = data.full ? new Map() : previous
     for (const [field, key, value] of data.changes) {
@@ -227,6 +235,7 @@ export function receiveActivityWindowMirror(onFirstUpdate: () => void): () => vo
   }
   // A destroyed or crashed window says nothing itself, so main reports it.
   const stopWindowClosed = window.api.activityWindow?.onWindowClosed((windowKey) => {
+    retired.add(windowKey)
     const rows = rowsByWindow.get(windowKey)
     if (rows) {
       rowsByWindow.delete(windowKey)

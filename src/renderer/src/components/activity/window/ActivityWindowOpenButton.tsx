@@ -3,12 +3,15 @@ import { PictureInPicture2 } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { useTranslate } from '@/i18n/use-translate'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 
 /** Opens Activity in its own window; absent in a browser client, which has no second window. */
 export function ActivityWindowOpenButton(): React.JSX.Element | null {
   const t = useTranslate()
+  // The intro's preview lives in this window's store only: a new window would see Activity off and close.
+  const previewing = useAppStoreKey('appRailIntroStage', (stage) => stage === 'preview')
   const activityWindow = window.api.activityWindow
-  if (!activityWindow) {
+  if (!activityWindow || previewing) {
     return null
   }
   const label = t('activityInbox.openWindow', 'Open Activity in its own window')
