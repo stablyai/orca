@@ -78,6 +78,9 @@ function readDestination(text: string, openingIndex: number): MarkdownDestinatio
     if (char === '\n' || char === '\r' || char === '<') {
       break
     }
+    if (fallbackEnd !== undefined && text.startsWith('](', cursor)) {
+      break
+    }
     if (angle ? char === '>' : depth === 0 && (char === ')' || /\s/.test(char))) {
       const closingIndex = findClosingIndex(text, angle ? cursor + 1 : cursor, limit)
       if (closingIndex !== null && cursor > start) {
