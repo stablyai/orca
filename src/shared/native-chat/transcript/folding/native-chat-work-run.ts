@@ -89,7 +89,7 @@ export function nativeChatWorkRunSpans(
   const close = (): void => {
     if (open.length > 1 && hasCall) {
       spans.push(open)
-    } else if (joins) {
+    } else if (open.length > 1 && joins) {
       spans.push(...nativeChatPauses(open, joins).filter((pause) => pause.length > 1))
     }
     open = []
