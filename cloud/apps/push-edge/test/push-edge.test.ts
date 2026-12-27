@@ -266,3 +266,21 @@ it('signs a host out when its shard was never offered it', { timeout: 90_000 }, 
   await edge.run()
   expect(await host.send([phone()], 1)).toMatchObject([{ status: 'error' }])
 })
+
+it(
+  'reports what it counted to the gateway, and again after a refusal',
+  { timeout: 150_000 },
+  async () => {
+    edge = await new EdgeHarness().start()
+    edge.refusesReports = true
+    const ios = phone()
+    const host = await edge.host([ios])
+    await host.send([ios], 1)
+    await until(() => edge.reports.length > 0, 45_000)
+    edge.refusesReports = false
+    await host.send([ios], 2)
+    await until(() => edge.reports.length > 1, 45_000)
+    expect(edge.reports[0]).toMatchObject({ send_queued: 1, delivery_sent: 1 })
+    expect(edge.reports[1]).toMatchObject({ send_queued: 2, delivery_sent: 2 })
+  }
+)

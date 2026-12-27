@@ -19,7 +19,11 @@ const COUNTER_NAMES = [
   'delivery_dead',
   'delivery_error',
   'delivery_retry',
-  'delivery_late'
+  'delivery_late',
+  // The edge's share of the counters above, so that a fault there shows while its share is small.
+  'edge_queued',
+  'edge_sent',
+  'edge_late'
 ] as const
 
 type PushCounterName = (typeof COUNTER_NAMES)[number]
@@ -32,6 +36,15 @@ export class PushObservability {
 
   record(name: PushCounterName, delta = 1): void {
     this.counters.set(name, (this.counters.get(name) ?? 0) + delta)
+  }
+
+  recordEdge(counters: Record<string, number>): void {
+    for (const name of COUNTER_NAMES) {
+      this.record(name, counters[name] ?? 0)
+    }
+    this.record('edge_queued', counters.send_queued ?? 0)
+    this.record('edge_sent', counters.delivery_sent ?? 0)
+    this.record('edge_late', counters.delivery_late ?? 0)
   }
 
   consume(): Record<PushCounterName, number> {

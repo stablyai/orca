@@ -4,8 +4,8 @@ import {
   type EdgeProviderTokens,
   type EdgeProviderTokensRequest
 } from '@orca-cloud/push-contract/edge-link-messages'
-import { deriveEdgeLinkKeys } from '@orca-cloud/push-contract/edge-session-token'
 import type { Env } from './env'
+import { askGateway } from './gateway-link'
 
 // Apple refuses a token over an hour old, and one replaced more often than every 20 minutes. This
 // leaves half an hour to ride out a gateway that cannot be reached.
@@ -57,17 +57,9 @@ export class ProviderTokens extends DurableObject<Env> {
     try {
       const provider = rejected === this.tokens?.fcm.token ? 'fcm' : 'apns'
       const request: EdgeProviderTokensRequest = rejected ? { rejected: provider } : {}
-      const { internalBearer } = await deriveEdgeLinkKeys(this.env.EDGE_LINK_SECRET)
-      const response = await fetch(`${this.env.GATEWAY_ORIGIN}/internal/provider-tokens`, {
-        method: 'POST',
-        headers: { authorization: `Bearer ${internalBearer}`, 'content-type': 'application/json' },
-        body: JSON.stringify(request),
-        signal: AbortSignal.timeout(8000)
-      })
-      if (!response.ok) {
-        throw new Error(`status ${response.status}`)
-      }
-      const { apns, fcm } = EdgeProviderTokensSchema.parse(await response.json())
+      const { apns, fcm } = EdgeProviderTokensSchema.parse(
+        await askGateway(this.env, 'provider-tokens', request, 8000)
+      )
       const current = this.tokens
       // Google's token can need replacing sooner; Apple's must not change with it.
       const keepsApns =

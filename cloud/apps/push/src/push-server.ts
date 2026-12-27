@@ -305,6 +305,7 @@ export function createPushServer(
         apns: config.apns,
         fcmToken: options.fcmTokenGrant ?? createFcmTokenGrant(),
         store: deliveryStore,
+        onCounters: (counters) => observability.recordEdge(counters),
         now
       })
     )

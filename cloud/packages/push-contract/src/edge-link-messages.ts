@@ -39,6 +39,9 @@ export const EdgeReceiptQuerySchema = z
   .strict()
 export const EdgeReceiptAnswerSchema = z.object({ covered: z.boolean() })
 
+// What a shard counted since its last report. The gateway ignores a name it does not know.
+export const EdgeCountersSchema = z.record(z.string().max(40), z.number().int().nonnegative())
+
 // Names a provider that has just refused the token it was given.
 export const EdgeProviderTokensRequestSchema = z
   .object({ rejected: z.enum(['apns', 'fcm']).optional() })
@@ -51,5 +54,6 @@ export const EdgeProviderTokensSchema = z.object({
 export type EdgeDevice = z.infer<typeof EdgeDeviceSchema>
 export type EdgeHostOffer = z.infer<typeof EdgeHostOfferSchema>
 export type EdgeReceiptQuery = z.infer<typeof EdgeReceiptQuerySchema>
+export type EdgeCounters = z.infer<typeof EdgeCountersSchema>
 export type EdgeProviderTokensRequest = z.infer<typeof EdgeProviderTokensRequestSchema>
 export type EdgeProviderTokens = z.infer<typeof EdgeProviderTokensSchema>

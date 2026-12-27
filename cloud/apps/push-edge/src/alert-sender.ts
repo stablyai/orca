@@ -3,10 +3,10 @@ import {
   EdgeReceiptAnswerSchema,
   type EdgeReceiptQuery
 } from '@orca-cloud/push-contract/edge-link-messages'
-import { deriveEdgeLinkKeys } from '@orca-cloud/push-contract/edge-session-token'
 import { buildPushDelivery } from '../../push/src/delivery/push-delivery-message'
 import { receiptRecipient } from '../../push/src/delivery/receipt-recipient'
 import type { Env } from './env'
+import { askGateway } from './gateway-link'
 import type { SendResult } from './phone-lanes'
 import { createProviderClients } from './provider-clients'
 import type { ShardDevices } from './shard-devices'
@@ -98,14 +98,8 @@ export class AlertSender {
           slow(RECEIPT_TIMEOUT_MS)
         ])
       }
-      const { internalBearer } = await deriveEdgeLinkKeys(this.env.EDGE_LINK_SECRET)
-      const response = await fetch(`${this.env.GATEWAY_ORIGIN}/internal/receipts/covers`, {
-        method: 'POST',
-        headers: { authorization: `Bearer ${internalBearer}`, 'content-type': 'application/json' },
-        body: JSON.stringify(query),
-        signal: AbortSignal.timeout(RECEIPT_TIMEOUT_MS)
-      })
-      return response.ok && EdgeReceiptAnswerSchema.parse(await response.json()).covered
+      const answer = await askGateway(this.env, 'receipts/covers', query, RECEIPT_TIMEOUT_MS)
+      return EdgeReceiptAnswerSchema.parse(answer).covered
     } catch {
       return false
     }

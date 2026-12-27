@@ -1,6 +1,8 @@
 import {
+  EdgeCountersSchema,
   EdgeProviderTokensRequestSchema,
   EdgeReceiptQuerySchema,
+  type EdgeCounters,
   type EdgeProviderTokens
 } from '@orca-cloud/push-contract/edge-link-messages'
 import { Hono } from 'hono'
@@ -15,12 +17,20 @@ type PushEdgeRoutes = {
   apns: ApnsCredentials | undefined
   fcmToken: FcmTokenGrant
   store: DurablePushStore
+  onCounters: (counters: EdgeCounters) => void
   now: () => number
 }
 
 // Called only by the push edge. The provider keys stay here: the edge gets an Apple token good for
 // an hour, and a Google token that can only send messages.
-export function pushEdgeRoutes({ link, apns, fcmToken, store, now }: PushEdgeRoutes): Hono {
+export function pushEdgeRoutes({
+  link,
+  apns,
+  fcmToken,
+  store,
+  onCounters,
+  now
+}: PushEdgeRoutes): Hono {
   const routes = new Hono()
   routes.use('*', async (context, next) => {
     if (!(await link.authorizes(context.req.header('authorization')))) {
@@ -50,6 +60,14 @@ export function pushEdgeRoutes({ link, apns, fcmToken, store, now }: PushEdgeRou
     }
     const { receiptId, recipient, silent } = query.data
     return context.json({ covered: await store.covers(receiptId, recipient, !silent) })
+  })
+  routes.post('/counters', async (context) => {
+    const counters = EdgeCountersSchema.safeParse(await context.req.json().catch(() => null))
+    if (!counters.success) {
+      return context.json({ error: 'invalid_request' }, 400)
+    }
+    onCounters(counters.data)
+    return context.json({ ok: true })
   })
   return routes
 }

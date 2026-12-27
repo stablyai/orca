@@ -88,6 +88,8 @@ export class EdgeHarness {
   providerMs = 5
   reply: (phone: string, seq: number, authorization: string) => Reply = () => ({ status: 200 })
   covered = false
+  readonly reports: Record<string, number>[] = []
+  refusesReports = false
   private readonly open = new Map<string, number>()
   private readonly data = mkdtempSync(join(tmpdir(), 'push-edge-'))
   private readonly servers: Server[] = []
@@ -123,7 +125,7 @@ export class EdgeHarness {
       }, reply.ms ?? this.providerMs)
     })
     const { internalBearer } = await deriveEdgeLinkKeys(SECRET)
-    const gateway = await listen((request, _body, response) => {
+    const gateway = await listen((request, body, response) => {
       if (request.headers.authorization !== `Bearer ${internalBearer}`) {
         response.writeHead(404).end()
       } else if (request.url === '/internal/provider-tokens') {
@@ -134,6 +136,9 @@ export class EdgeHarness {
             fcm: { token, expiresAt: Date.now() + 3_600_000 }
           })
         )
+      } else if (request.url === '/internal/counters') {
+        this.reports.push(JSON.parse(body) as Record<string, number>)
+        response.writeHead(this.refusesReports ? 503 : 200).end('{}')
       } else {
         response.end(JSON.stringify({ covered: this.covered }))
       }

@@ -10,6 +10,7 @@ import { ClientIpRateLimiter } from '../../push/src/http/client-ip-rate-limit'
 import { acceptAlert } from './accept-alert'
 import { AlertSender } from './alert-sender'
 import type { Env } from './env'
+import { askGateway } from './gateway-link'
 import { reportCounters, type ShardCounters } from './metrics'
 import { PhoneLanes } from './phone-lanes'
 import { ProviderCalls } from './provider-request'
@@ -21,6 +22,8 @@ import { ShardStorage } from './shard-storage'
 
 const SNAPSHOT_MS = 60_000
 const WATCHDOG_MS = 30_000
+const REPORT_MS = 20_000
+const GATEWAY_REPORT_TIMEOUT_MS = 3000
 // Far more than 5 minutes of a busy shard's alerts, and well within its memory.
 const MAX_QUEUED = 100_000
 
@@ -50,9 +53,9 @@ export class PushShard extends DurableObject<Env> {
   private counters: ShardCounters = {}
   private readonly startedAt = Date.now()
   private snapshotAt = Date.now()
-  private reportedAt = Date.now()
   private order = 0
   private resumed = false
+  private nextReportAt = 0
 
   constructor(ctx: DurableObjectState, env: Env) {
     super(ctx, env)
@@ -190,15 +193,28 @@ export class PushShard extends DurableObject<Env> {
     await this.ctx.storage.setAlarm(Date.now() + WATCHDOG_MS)
     this.resumed = true
     this.lanes.startAll()
-    if (Date.now() - this.reportedAt >= SNAPSHOT_MS) {
-      this.reportedAt = Date.now()
-      this.devices.forgetOld()
-      const counters = this.counters
-      this.counters = {}
-      reportCounters(this.env, this.ctx.id.name ?? 'unnamed', {
-        ...counters,
-        queued: this.state.queue.size
-      })
+    this.devices.forgetOld()
+    await this.report()
+  }
+
+  // The gateway's alerts on late and stopped delivery cover the edge through these counts.
+  private async report(): Promise<void> {
+    const counters = this.counters
+    this.counters = {}
+    reportCounters(this.env, this.ctx.id.name ?? 'unnamed', {
+      ...counters,
+      queued: this.state.queue.size
+    })
+    if (Object.keys(counters).length === 0) {
+      return
+    }
+    try {
+      await askGateway(this.env, 'counters', counters, GATEWAY_REPORT_TIMEOUT_MS)
+    } catch {
+      // Sent again with the next ones.
+      for (const [name, value] of Object.entries(counters)) {
+        this.count(name, value)
+      }
     }
   }
 
@@ -237,7 +253,12 @@ export class PushShard extends DurableObject<Env> {
     }
   }
 
-  private count(name: string): void {
-    this.counters[name] = (this.counters[name] ?? 0) + 1
+  private count(name: string, delta = 1): void {
+    this.counters[name] = (this.counters[name] ?? 0) + delta
+    // Held open, because an idle shard leaves memory within seconds and its counts go with it.
+    if (Date.now() >= this.nextReportAt) {
+      this.nextReportAt = Date.now() + REPORT_MS
+      this.ctx.waitUntil(scheduler.wait(REPORT_MS).then(() => this.report()))
+    }
   }
 }

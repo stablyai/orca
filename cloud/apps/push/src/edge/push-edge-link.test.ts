@@ -183,6 +183,14 @@ describe('push gateway with an edge', () => {
     const query = { receiptId: crypto.randomUUID(), recipient: 'a'.repeat(64), silent: false }
     expect(await (await internal('receipts/covers', query)).json()).toEqual({ covered: false })
     expect((await internal('receipts/covers', {})).status).toBe(400)
+    await internal('counters', { send_queued: 5, delivery_sent: 4, unknown: 1 })
+    expect(harness.server.observability.consume()).toMatchObject({
+      send_queued: 5,
+      delivery_sent: 4,
+      edge_queued: 5,
+      edge_sent: 4,
+      edge_late: 0
+    })
     await internal('provider-tokens', { rejected: 'fcm' })
     expect(harness.fcmTokenRequests).toEqual([{ forceRefresh: false }, { forceRefresh: true }])
   })

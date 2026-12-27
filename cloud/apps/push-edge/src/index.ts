@@ -1,4 +1,4 @@
-import { edgeRolloutPoint } from '@orca-cloud/push-contract/edge-host-slot'
+import { edgeReceiptSlot, edgeRolloutPoint } from '@orca-cloud/push-contract/edge-host-slot'
 import {
   EdgeDeviceDeleteSchema,
   EdgeDeviceSchema,
@@ -12,7 +12,6 @@ import {
 } from '@orca-cloud/push-contract/edge-session-token'
 import { PUSH_LIMITS } from '@orca-cloud/push-contract/push-limits'
 import { PushSendRequestSchema, pushReceiptHints } from '@orca-cloud/push-contract/send-messages'
-import { edgeReceiptSlot } from '@orca-cloud/push-contract/edge-host-slot'
 import { PushHostFingerprintSchema } from '@orca-cloud/push-contract/wire-scalars'
 import { z } from 'zod'
 import type { Env } from './env'
