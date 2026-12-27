@@ -23575,7 +23575,7 @@
       },
       "transcript": {
         "imageFallback": "이미지",
-        "viewedFile": "{{name}} 보기"
+        "viewedFile": "{{name}} 확인함"
       },
       "commandMarker": {
         "ran": "{{command}} 실행함"
@@ -30064,7 +30064,7 @@
     "project": {
       "title": "{{name}}을(를) Windows에서 실행",
       "why": "{{name}}은(는) Windows 드라이브에 있지만 {{distro}}에서 실행됩니다. Orca는 이 지원을 종료하므로 Windows에서 실행하세요(권장). 에이전트는 Windows에서 다시 로그인해야 할 수 있습니다.",
-      "whyMixed": "Orca는 이미 {{name}}의 Git을 Windows에서 실행하지만 에이전트와 터미널은 {{distro}}에서 시작합니다. Orca는 이런 혼합 구성을 더 이상 지원하지 않습니다. Windows에서도 함께 실행하거나(권장) 프로젝트를 {{distro}}에 클론해 그곳에 두세요. Windows에서 에이전트에 다시 로그인해야 할 수 있습니다.",
+      "whyMixed": "Orca는 이미 {{name}}의 Git을 Windows에서 실행하지만 에이전트와 터미널은 {{distro}}에서 시작합니다. Orca는 이런 혼합 구성의 지원을 종료할 예정입니다. Windows에서도 함께 실행하거나(권장) 프로젝트를 {{distro}}에 클론해 그곳에 두세요. Windows에서 에이전트에 다시 로그인해야 할 수 있습니다.",
       "ownTerminal": "직접 {{distro}} 터미널을 열 수는 있습니다.",
       "cloneOffer": "{{distro}}에서 계속 작업하려면 대신 저장소를 그곳에 클론하세요. 커밋하지 않은 변경 사항은 복사되지 않습니다.",
       "cloneLater": "{{distro}}에서 계속 작업하려면 설정에서 WSL 호스트로 추가하고 그곳에 저장소를 클론하세요. 커밋하지 않은 변경 사항은 복사되지 않습니다.",
@@ -36857,7 +36857,7 @@
       "ignoredFiles": "일부 무시된 파일은 기존 폴더에만 있습니다. 필요한 파일을 복사하세요.",
       "onlyThere": "기존 폴더에만 있음:",
       "copyOldPath": "기존 경로 복사",
-      "dismiss": "무시",
+      "dismiss": "닫기",
       "moved_other": "이제 워크스페이스 {{count}}개가 Windows 드라이브에 있으며 이 프로젝트는 Git for Windows를 사용합니다."
     },
     "blocker": {
