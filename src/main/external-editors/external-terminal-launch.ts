@@ -1,6 +1,7 @@
 import type { ChildProcess } from 'node:child_process'
 import { stat } from 'node:fs/promises'
 import { posix, win32 } from 'node:path'
+import { ENV_VALUE_FLAGS } from '#shared/shell/launch/command-environment'
 import { quotePowerShellLiteral } from '#shared/shell/launch/powershell-native-argument'
 import type { ExternalTerminalHandoff } from '#shared/shell/opening/shell-open-types'
 import { EXTERNAL_TERMINAL_CWD_PLACEHOLDER } from '#shared/terminal/external-terminal-settings'
@@ -81,22 +82,64 @@ function isTerminalLabelOption(launcher: string, option: string): boolean {
   )
 }
 
+// env -S reparses its value, so only accept known options followed by a named program.
+function envProgramIndex(words: readonly string[], start: number): number {
+  let index = start
+  while (index < words.length) {
+    const word = words[index]!
+    if (ENV_VALUE_FLAGS.has(word)) {
+      index += 2
+    } else if (
+      /^(?:-|--|-i|--ignore-environment|-v|--debug)$/.test(word) ||
+      /^(?:-[uCP].+|--(?:unset|chdir)=|[A-Za-z_][A-Za-z0-9_]*=)/.test(word)
+    ) {
+      index++
+    } else {
+      const program = getLauncherBaseName(word)
+      if (
+        !program ||
+        /[$%*?[]/.test(program) ||
+        word.startsWith('-') ||
+        word.includes(EXTERNAL_TERMINAL_CWD_PLACEHOLDER)
+      ) {
+        return -1
+      }
+      return index
+    }
+  }
+  return -1
+}
+
 // Quoting for the outer shell cannot protect an argument that another shell reads as source.
-function hasNestedCommand(words: readonly string[], launcher: string): boolean {
+function hasNestedCommand(words: readonly string[], launcher: string, pathValue: string): boolean {
   const lastPath = words.findLastIndex((word) => word.includes(EXTERNAL_TERMINAL_CWD_PLACEHOLDER))
-  let terminalOptions = true
+  let terminalOptions: string | undefined = launcher
   let shell: 'cmd' | 'posix' | undefined
   for (let i = 0; i <= lastPath; i++) {
     const word = words[i]!
-    if (terminalOptions && isTerminalLabelOption(launcher, word)) {
+    if (terminalOptions && isTerminalLabelOption(terminalOptions, word)) {
       i++
       continue
     }
     if (word === '--' || word === '-e' || word === '--command') {
-      terminalOptions = false
+      terminalOptions = undefined
     }
     const name = getLauncherBaseName(word.replace(/^--(?:command|shell)=/, ''))
-    if (name === 'pwsh' || name === 'powershell' || name === 'eval') {
+    if (name === 'env' || name === 'genv') {
+      const program = envProgramIndex(words, i + 1)
+      if (program < 0) {
+        return true
+      }
+      terminalOptions = getLauncherBaseName(words[program]!)
+      i = program - 1
+      continue
+    }
+    if (
+      name === 'pwsh' ||
+      name === 'powershell' ||
+      name === 'eval' ||
+      (name === 'wt' && pathValue.includes(';'))
+    ) {
       return true
     }
     if (name === 'cmd' || name === '%comspec%') {
@@ -128,7 +171,7 @@ function resolveTerminalTemplate(
     return null
   }
   if (launcher !== 'pwsh' && launcher !== 'powershell') {
-    if ((launcher === 'wt' && pathValue.includes(';')) || hasNestedCommand(words, launcher)) {
+    if (hasNestedCommand(words, launcher, pathValue)) {
       return null
     }
     return { template, argument: pathValue }

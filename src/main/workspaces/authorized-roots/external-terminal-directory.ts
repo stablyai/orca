@@ -46,9 +46,9 @@ function localDirectory(store: RuntimeStore, workspaceId: string) {
 }
 
 export function externalTerminalBlockedByMove(
+  store: RuntimeStore,
   workspaceId: string,
-  directory: string,
-  store?: RuntimeStore
+  directory: string
 ): boolean {
   return isWslMoveWorkspaceBlocked(store, workspaceId) || isWslMoveCwdFenced(directory)
 }
@@ -61,7 +61,7 @@ export async function resolveExternalTerminalDirectory(
   if (
     !directory ||
     !isAbsolute(directory.path) ||
-    externalTerminalBlockedByMove(workspaceId, directory.path, store) ||
+    externalTerminalBlockedByMove(store, workspaceId, directory.path) ||
     !(await permitStoreShellNetworkPaths(store, [directory.path]))[0]
   ) {
     return null
@@ -74,7 +74,7 @@ export async function resolveExternalTerminalDirectory(
     return null
   }
   // A move may have taken the workspace during network, registration or directory checks.
-  return externalTerminalBlockedByMove(workspaceId, path, store) ||
+  return externalTerminalBlockedByMove(store, workspaceId, path) ||
     localDirectory(store, workspaceId)?.path !== directory.path
     ? null
     : path

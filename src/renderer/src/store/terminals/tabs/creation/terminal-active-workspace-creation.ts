@@ -82,23 +82,30 @@ export async function openNewTerminalTabInWorkspace(
     return
   }
   if (allowExternalTerminal && !split && !shell) {
-    return openTerminalWithExternalPreference(get, worktreeId, groupId, () => {
-      openLocalTerminalTab(get, worktreeId, groupId)
-    })
+    return openTerminalWithExternalPreference(
+      get,
+      worktreeId,
+      groupId,
+      (targetGroupId, activate) => {
+        openLocalTerminalTab(get, worktreeId, targetGroupId, { activate })
+      }
+    )
   }
-  openLocalTerminalTab(get, worktreeId, groupId, shell, split)
+  openLocalTerminalTab(get, worktreeId, groupId, { shell, split })
 }
 
 function openLocalTerminalTab(
   get: AppStoreGet,
   worktreeId: string,
-  groupId?: string,
-  shell?: string,
-  split?: TabSplitTarget
+  groupId: string | undefined,
+  { shell, split, activate = true }: { shell?: string; split?: TabSplitTarget; activate?: boolean }
 ): void {
-  const terminal = get().createTab(worktreeId, groupId, shell, split ? { split } : undefined)
+  const terminal = get().createTab(worktreeId, groupId, shell, { split, activate })
   // Main-first creation selects and focuses once main's frame draws the tab.
-  if (!(get().tabsByWorktree[worktreeId] ?? []).some((tab) => tab.id === terminal.id)) {
+  if (
+    !activate ||
+    !(get().tabsByWorktree[worktreeId] ?? []).some((tab) => tab.id === terminal.id)
+  ) {
     return
   }
   get().setActiveTab(terminal.id)

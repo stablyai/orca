@@ -1352,7 +1352,8 @@
         "launchFailedFallback": "Could not open the external terminal app. Opening a built-in terminal instead.",
         "requested": "Sent a request to the external terminal app.",
         "unconfirmed": "Could not confirm that the external terminal opened.",
-        "openBuiltIn": "Open in Orca"
+        "openBuiltIn": "Open in Orca",
+        "launchFailed": "Could not open the external terminal app."
       }
     },
     "appearance": {

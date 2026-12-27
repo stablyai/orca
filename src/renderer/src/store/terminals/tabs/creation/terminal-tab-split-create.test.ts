@@ -1,4 +1,8 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { createGlobalSettingsFixture } from '#shared/settings/global-settings-test-fixture'
+import type { ShellOpenExternalTerminalResult } from '#shared/shell/opening/shell-open-types'
+import { emptySplitGroup } from '@/store/slices/tabs/tabs-group-actions'
+import { makeWorktree } from '@/store/slices/worktrees/worktree.test-fixture'
 import { LOCAL_EXECUTION_HOST_ID } from '../../../../../../shared/execution-host/execution-host'
 import type {
   PublishedTab,
@@ -117,7 +121,7 @@ function sendFrame(frame: WorkspaceLayoutChangeFrame): void {
   }
 }
 
-describe('split-with-new-terminal main-first', () => {
+describe('terminal tab creation across groups', () => {
   let sync: ReturnType<typeof openWorkspaceLayoutFrameSync> | null = null
 
   beforeEach(() => {
@@ -143,6 +147,53 @@ describe('split-with-new-terminal main-first', () => {
     resetPaneStartOwnersForTests()
     _resetLayoutFramePositionForTests()
     vi.unstubAllGlobals()
+  })
+
+  function startExternalLaunch(groupId?: string) {
+    const request = deferred<ShellOpenExternalTerminalResult>()
+    vi.stubGlobal('window', { api: { shell: { openInExternalTerminal: () => request.promise } } })
+    store.setState({
+      activeWorktreeId: WT,
+      activeWorkspaceExecutionHostId: 'local',
+      worktreesByRepo: {
+        'repo-1': [
+          makeWorktree({ id: WT, repoId: 'repo-1', hostId: 'local', path: '/work/feature' })
+        ]
+      },
+      settings: createGlobalSettingsFixture({
+        externalTerminalMode: 'external',
+        externalTerminalCommand: 'kitty --directory {cwd}'
+      })
+    })
+    const done = store.getState().openNewTerminalTabInActiveWorkspace(groupId, {
+      allowExternalTerminal: true
+    })
+    return { request, done }
+  }
+
+  it('opens a rejected launch in the original group without taking back a later selection', async () => {
+    store.setState({
+      groupsByWorktree: { [WT]: [emptySplitGroup(WT, GROUP_1), emptySplitGroup(WT, 'group-2')] },
+      activeGroupIdByWorktree: { [WT]: GROUP_1 }
+    })
+    const { request, done } = startExternalLaunch(GROUP_1)
+    store.getState().createTab(WT, 'group-2', undefined, { id: 'tab-2' })
+    request.reject(new Error('disconnected'))
+    await done
+
+    const state = store.getState()
+    expect(state.unifiedTabsByWorktree[WT]?.map((tab) => tab.groupId)).toEqual(['group-2', GROUP_1])
+    expect(state.activeGroupIdByWorktree[WT]).toBe('group-2')
+    expect(state.activeTabId).toBe('tab-2')
+  })
+
+  it('does not redirect a failed launch into a group created while waiting', async () => {
+    const { request, done } = startExternalLaunch()
+    store.getState().ensureWorktreeRootGroup(WT)
+    request.resolve({ ok: false, reason: 'launch-failed' })
+    await done
+
+    expect(store.getState().tabsByWorktree[WT] ?? []).toEqual([])
   })
 
   async function bootWorkspace() {

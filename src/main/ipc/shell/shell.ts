@@ -27,7 +27,6 @@ import {
   launchExternalTerminal,
   resolveExternalTerminalLaunchSpec
 } from '../../external-editors/external-terminal-launch'
-import { externalTerminalBlockedByMove } from '../../workspaces/authorized-roots/external-terminal-directory'
 import { resolveRemoteSshEditorLaunchSpec } from '../../external-editors/remote-ssh-editor-launch'
 import { resolveOpenInEditorCommand } from '../../external-editors/open-in-editor-command'
 import {
@@ -121,11 +120,14 @@ async function openInExternalTerminal(
       return { ok: false, reason: 'not-found' }
     }
     const launchSpec = await resolveExternalTerminalLaunchSpec(command, directory)
+    if (!launchSpec) {
+      return { ok: false, reason: 'launch-failed' }
+    }
+    const allowed = core.canLaunchExternalTerminal?.(request.workspaceId, directory)
     if (
-      !launchSpec ||
+      (typeof allowed === 'boolean' ? allowed : await allowed) !== true ||
       core.getExternalTerminalMode() !== 'external' ||
-      core.getExternalTerminalCommand?.()?.trim() !== command ||
-      externalTerminalBlockedByMove(request.workspaceId, directory)
+      core.getExternalTerminalCommand?.()?.trim() !== command
     ) {
       return { ok: false, reason: 'launch-failed' }
     }

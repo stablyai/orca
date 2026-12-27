@@ -29,6 +29,9 @@ export function registerBackendDesktopActions(
     getExternalTerminalCommand: () => nativeSettings?.getSettings().externalTerminalCommand,
     resolveExternalTerminalDirectory: (workspaceId) =>
       coreCalls.resolveExternalTerminalDirectory(workspaceId),
+    // The backend owns both the catalog and the live move fence.
+    canLaunchExternalTerminal: async (workspaceId, directory) =>
+      (await coreCalls.resolveExternalTerminalDirectory(workspaceId)) === directory,
     permitNetworkPaths: async (paths) => {
       try {
         const { allowed } = await coreCalls.permitShellNetworkPaths(paths)

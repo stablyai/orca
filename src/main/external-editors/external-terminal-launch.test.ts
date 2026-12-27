@@ -118,6 +118,35 @@ describe('resolveExternalTerminalLaunchSpec', () => {
     })
   })
 
+  it('rejects env split strings before a workspace argument, including nested and appended paths', async () => {
+    for (const command of [
+      "env -S 'bash -c' {cwd}",
+      '/usr/bin/env --split-string="sh -c"',
+      "env $OPTIONS -S 'sh -c' {cwd}",
+      "kitty --title env -e env -iS'bash -c' {cwd}",
+      "alacritty --command=/usr/bin/env --split-string 'sh -c' {cwd}",
+      'env -S {cwd}'
+    ]) {
+      expect(
+        await resolveExternalTerminalLaunchSpec(command, '/work/project; $name', {
+          platform: 'linux'
+        }),
+        command
+      ).toBeNull()
+    }
+    const spec = await resolveExternalTerminalLaunchSpec(
+      'env TERM=xterm kitty --title env --directory {cwd}',
+      '/work/project; $name',
+      { platform: 'linux' }
+    )
+    expect(spec?.spawnArgs).toEqual([
+      '-c',
+      'env TERM=xterm kitty --title env --directory "$1"',
+      'orca-external-terminal',
+      '/work/project; $name'
+    ])
+  })
+
   it('distinguishes a terminal title from a nested PowerShell command', async () => {
     const template = 'alacritty --title PowerShell --working-directory {cwd}'
     const spec = await resolveExternalTerminalLaunchSpec(template, '/tmp/my work', {
@@ -198,6 +227,11 @@ describe('resolveExternalTerminalLaunchSpec', () => {
       platform: 'win32'
     })
     expect(profile?.spawnArgs.at(-1)).toBe('"wt -p "PowerShell" -d "C:\\work\\$(Write-Host test)""')
+    expect(
+      await resolveExternalTerminalLaunchSpec('env wt -d {cwd}', 'C:\\work\\a;b', {
+        platform: 'win32'
+      })
+    ).toBeNull()
     for (const command of [
       'powershell -Command Write-Host {cwd}',
       'pwsh -c',

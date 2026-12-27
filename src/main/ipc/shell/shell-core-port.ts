@@ -7,7 +7,10 @@ import {
   isNetworkSharePath
 } from '../../filesystem/access/automatic-load-path-text'
 import { permitStoreShellNetworkPaths } from '../../filesystem/access/shell-network-paths'
-import { resolveExternalTerminalDirectory } from '../../workspaces/authorized-roots/external-terminal-directory'
+import {
+  externalTerminalBlockedByMove,
+  resolveExternalTerminalDirectory
+} from '../../workspaces/authorized-roots/external-terminal-directory'
 import { approveUncHostForSession } from '../../filesystem/access/unc-host-approval'
 import { usesWindowsPaths } from '../../filesystem/windows-entry-name'
 import type { Store } from '../../persistence/loading-store/store'
@@ -18,6 +21,7 @@ export type ShellCorePort = {
   getExternalTerminalMode?(): ExternalTerminalMode | undefined
   getExternalTerminalCommand?(): string | undefined
   resolveExternalTerminalDirectory?(workspaceId: string): Promise<string | null>
+  canLaunchExternalTerminal?(workspaceId: string, directory: string): boolean | Promise<boolean>
   permitNetworkPaths(paths: readonly string[]): Promise<readonly boolean[]>
   getSshTarget(connectionId: string): Promise<SshTarget | undefined> | SshTarget | undefined
   approveUncHost(hostKey: string, persist: boolean): Promise<boolean> | boolean
@@ -34,6 +38,8 @@ export function createStoreShellCorePort(store: ShellHandlerStore): ShellCorePor
     getExternalTerminalCommand: () => store.getSettings().externalTerminalCommand,
     resolveExternalTerminalDirectory: (workspaceId) =>
       resolveExternalTerminalDirectory(store, workspaceId),
+    canLaunchExternalTerminal: (workspaceId, directory) =>
+      !externalTerminalBlockedByMove(store, workspaceId, directory),
     permitNetworkPaths: (paths) => permitStoreShellNetworkPaths(store, paths),
     getSshTarget: (connectionId) => store.getSshTarget(connectionId),
     approveUncHost: (rawHost, persist) => {
