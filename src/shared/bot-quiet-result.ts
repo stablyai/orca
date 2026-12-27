@@ -1,5 +1,10 @@
 import { trailingInlineMarkerCut } from './bot-quiet-inline-marker'
 import {
+  HEADING_OR_BREAK_LINE,
+  PARAGRAPH_OR_TABLE_BREAK,
+  splitBlockquotePrefix
+} from './markdown/markdown-code-span-scanner'
+import {
   createMarkdownFenceTracker,
   findMarkdownLineEnd,
   skipMarkdownLineBreak
@@ -40,7 +45,22 @@ function withoutLeadingMarker(message: string): string {
   return prefix ? start.slice(prefix[0].length) : message
 }
 
-const LIST_ITEM_PREFIX = /^[ \t]*(?:[-*+]|\d{1,9}[.)])[ \t]+/
+const LIST_ITEM_PREFIX = /^([ \t]*(?:[-*+]|\d{1,9}[.)]))[ \t]+/
+
+const SETEXT_UNDERLINE = /^ {0,3}(?:=+|-+)[ \t]*$/
+const THEMATIC_BREAK = /^(?:(?:-[ \t]*){3,}|(?:\*[ \t]*){3,}|(?:_[ \t]*){3,})$/
+
+function listItemPrefix(line: string) {
+  const match = LIST_ITEM_PREFIX.exec(line)
+  if (!match || THEMATIC_BREAK.test(line.trimStart())) {
+    return undefined
+  }
+  const indent = columnWidth(match[0])
+  const markerEnd = columnWidth(match[1])
+  // Five or more columns of padding mean one space followed by indented code.
+  const column = indent - markerEnd > 4 ? markerEnd + 1 : indent
+  return { length: match[0].length, column, indent }
+}
 
 function columnWidth(prefix: string): number {
   let col = 0
@@ -52,10 +72,9 @@ function columnWidth(prefix: string): number {
 
 const indentWidth = (line: string): number => columnWidth(/^[ \t]*/.exec(line)![0])
 
-// Indented code needs a blank line (or the message's start) above it, and four columns past the
-// text of the list item it is in.
-function isIndentedCodeBlock(message: string, start: number, line: string): boolean {
-  const indent = indentWidth(line)
+// Fast path for code at the start of a message or after a blank line. Code immediately
+// after another block needs the forward scan below to identify the preceding block.
+function isIndentedCodeBlock(message: string, start: number, indent: number): boolean {
   if (indent < 4) {
     return false
   }
@@ -67,8 +86,8 @@ function isIndentedCodeBlock(message: string, start: number, line: string): bool
     if (!prev) {
       sawBlank = true
     } else if (sawBlank) {
-      const itemPrefix = LIST_ITEM_PREFIX.exec(prev)?.[0]
-      const itemColumn = itemPrefix ? columnWidth(itemPrefix) : 0
+      const itemPrefix = listItemPrefix(prev)
+      const itemColumn = itemPrefix?.column ?? 0
       if (itemColumn <= indent && (itemPrefix || indentWidth(prev) === 0)) {
         return indent >= itemColumn + 4
       }
@@ -80,83 +99,159 @@ function isIndentedCodeBlock(message: string, start: number, line: string): bool
   return true
 }
 
-function isLineInCodeBlock(message: string, start: number, line: string): boolean {
-  if (isIndentedCodeBlock(message, start, line)) {
-    return true
+function interruptsParagraph(content: string): boolean {
+  return (
+    PARAGRAPH_OR_TABLE_BREAK.test(content) ||
+    content.startsWith('>') ||
+    content.startsWith('```') ||
+    content.startsWith('~~~')
+  )
+}
+
+const opensHtmlBlock = (line: string): boolean => line.startsWith('<') && /^<[/a-z]/i.test(line)
+
+// Return the end of the last code line in a run of potential markers. A marker inside code can
+// precede a real one outside it. Scan the prefix once, even for a long stack of indented markers.
+function lastCodeEnd(message: string, first: number, limit: number): number {
+  const last = message.lastIndexOf('\n', limit - 1) + 1
+  const lastIndent = indentWidth(message.slice(last, limit))
+  if (isIndentedCodeBlock(message, last, lastIndent)) {
+    return limit
   }
-  if (!message.includes('```') && !message.includes('~~~')) {
-    return false
+  if (first === last && lastIndent < 4 && !message.includes('```') && !message.includes('~~~')) {
+    return 0
   }
+  let codeEnd = 0
+  // The last line's blank-line/list indentation was already decided above. Only a
+  // completed block can additionally start code there. Earlier markers need both checks.
+  let indentOrigin: 'blank' | 'block' | null = 'blank'
+  let quoteDepth = 0
+  // Whether a setext underline would turn the open paragraph into a heading.
+  let canBeTitle = false
+  // An HTML block runs to the next blank line, so a quoted heading inside it is plain text.
+  let inHtml = false
   let fences = createMarkdownFenceTracker()
   // Text columns of the open list items; a line left of one ends it, and a fence inside it.
   const itemColumns: number[] = []
+  const itemColumn = (): number => itemColumns.at(-1) ?? 0
   const endItemsRightOf = (indent: number): void => {
     while (itemColumns.length > 0 && indent < itemColumns.at(-1)!) {
       itemColumns.pop()
+      quoteDepth = 0
+      canBeTitle = false
       fences = createMarkdownFenceTracker()
     }
   }
-  for (let pos = 0; pos < start;) {
+  for (let pos = 0; pos < limit;) {
     const end = findMarkdownLineEnd(message, pos)
     const text = message.slice(pos, end)
     if (text.trim()) {
       let indent = indentWidth(text)
-      endItemsRightOf(indent)
       let content = text.trimStart()
-      const itemPrefix =
-        !fences.insideFence && indent < (itemColumns.at(-1) ?? 0) + 4
-          ? LIST_ITEM_PREFIX.exec(text)?.[0]
-          : undefined
-      if (itemPrefix) {
-        indent = columnWidth(itemPrefix)
-        itemColumns.push(indent)
-        content = text.slice(itemPrefix.length)
+      const itemPrefix = listItemPrefix(text)
+      // Only an ordered list starting at 1 interrupts ordinary prose. Later numbers can still
+      // start items at a list or blockquote boundary.
+      const inContainer = itemColumns.length > 0 || quoteDepth > 0
+      const continuation: boolean =
+        indentOrigin === null &&
+        !fences.insideFence &&
+        !(itemPrefix && inContainer) &&
+        !interruptsParagraph(content)
+      if (!continuation) {
+        endItemsRightOf(indent)
       }
-      if (indent < (itemColumns.at(-1) ?? 0) + 4) {
-        fences.consume(content)
+      const item: typeof itemPrefix =
+        !continuation && !fences.insideFence && indent < itemColumn() + 4 ? itemPrefix : undefined
+      if (item) {
+        indent = item.indent
+        itemColumns.push(item.column)
+        content = text.slice(item.length)
       }
+      const codeIndent = indent >= itemColumn() + 4
+      const indented = codeIndent && (pos < last ? indentOrigin !== null : indentOrigin === 'block')
+      if (pos >= first && (fences.insideFence || indented)) {
+        codeEnd = pos + text.trimEnd().length
+      }
+      if (item && codeIndent) {
+        indentOrigin = 'block'
+      } else if (!codeIndent) {
+        const delimiter = fences.consume(content)
+        // A setext underline belongs to the same quote as its title. Keep the
+        // prefix on fences so a quoted opener cannot swallow unquoted lines.
+        const { depth, rest } = splitBlockquotePrefix(content)
+        const underline: boolean =
+          indentOrigin === null &&
+          !item &&
+          canBeTitle &&
+          depth === quoteDepth &&
+          SETEXT_UNDERLINE.test(rest)
+        if (!continuation) {
+          quoteDepth = depth
+          canBeTitle = !PARAGRAPH_OR_TABLE_BREAK.test(rest)
+        } else if (itemPrefix) {
+          // A later ordinal stays in the paragraph but prevents a setext heading.
+          canBeTitle = false
+        }
+        inHtml ||= !fences.insideFence && opensHtmlBlock(rest)
+        if (depth > 0 && (inHtml || !rest.trim())) {
+          indentOrigin = inHtml ? null : 'blank'
+        } else {
+          indentOrigin =
+            !fences.insideFence && (delimiter || underline || HEADING_OR_BREAK_LINE.test(rest))
+              ? 'block'
+              : null
+        }
+      }
+    } else {
+      indentOrigin = 'blank'
+      inHtml = false
     }
     pos = skipMarkdownLineBreak(message, end)
   }
-  endItemsRightOf(indentWidth(line))
-  return fences.insideFence
+  return codeEnd
 }
 
 function withoutTrailingMarker(message: string, streaming: boolean): string {
-  let end = message.trimEnd().length
+  const limit = message.trimEnd().length
+  let end = limit
   const streamLastLine = streaming && !message.includes('\n', end)
-  let skippedMarker = false
+  let markerStart = limit
+  let indentedMarker = false
   while (end > 0) {
     const start = message.lastIndexOf('\n', end - 1) + 1
     const line = message.slice(start, end).trimEnd()
     const words = line.trimStart()
     // A partial marker is only possible on the line the model is still writing.
+    const skippedMarker = markerStart < limit
     const streamingLine = !skippedMarker && streamLastLine
     const matchesMarker = streamingLine ? isGrowingMarker : isQuietBotResult
-    // With no words above it the marker is the whole reply, so silent rather than code.
-    if (
-      (matchesMarker(words) &&
-        (skippedMarker ||
-          !message.slice(0, start).trim() ||
-          !isLineInCodeBlock(message, start, line))) ||
-      (skippedMarker && !words)
-    ) {
-      skippedMarker = true
+    if (matchesMarker(words) || (skippedMarker && !words)) {
+      if (words) {
+        markerStart = start
+        indentedMarker ||= words !== line
+      }
       end = start - 1
       continue
+    }
+    // Plain, unindented stacks outside fences need no Markdown scan.
+    if (skippedMarker && (indentedMarker || message.includes('```') || message.includes('~~~'))) {
+      const codeEnd = lastCodeEnd(message, markerStart, limit)
+      if (codeEnd) {
+        return codeEnd === limit ? message : message.slice(0, codeEnd)
+      }
     }
     const cut = trailingInlineMarkerCut(line, {
       marker: BOT_QUIET_MARKER,
       streamingLine,
       matchesMarker,
-      isCodeLine: () => isLineInCodeBlock(message, start, line)
+      isCodeLine: () => lastCodeEnd(message, start, start + line.length) === start + line.length
     })
     if (cut !== -1) {
       return message.slice(0, start + cut)
     }
     return skippedMarker ? message.slice(0, start + line.length) : message
   }
-  return skippedMarker ? '' : message
+  return markerStart < limit ? '' : message
 }
 
 /** Clean mixed replies from older bot contexts after the original reply's silence is decided. */

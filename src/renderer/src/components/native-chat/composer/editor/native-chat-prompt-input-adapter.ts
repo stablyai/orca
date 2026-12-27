@@ -107,7 +107,7 @@ export function createNativeChatPromptInput({
         editor.view.dispatch(closeHistory(tr.setMeta(attachmentOrder, [point])).setTime(0))
         return true
       },
-      insert(paths, placements = [insertion]) {
+      insert(paths, placements = [insertion], staged) {
         if (!placements.every((p) => p.active())) {
           return false
         }
@@ -124,7 +124,7 @@ export function createNativeChatPromptInput({
           }
           run.last = at
           run.nodes.push(
-            editor.schema.nodeFromJSON(fileReferenceContent(path)),
+            editor.schema.nodeFromJSON(fileReferenceContent(path, staged)),
             editor.schema.text(' ')
           )
         }
@@ -298,10 +298,10 @@ export function createNativeChatPromptInput({
       )
       editor.view.dispatch(closeHistory(editor.state.tr))
     }),
-    insertFileReferences: whenLive((paths) => {
+    insertFileReferences: whenLive((paths, staged) => {
       editor.commands.insertContentAt(
         editor.state.selection.from,
-        paths.flatMap((path) => [fileReferenceContent(path), { type: 'text', text: ' ' }])
+        paths.flatMap((path) => [fileReferenceContent(path, staged), { type: 'text', text: ' ' }])
       )
     })
   }

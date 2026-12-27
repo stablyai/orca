@@ -32,6 +32,12 @@ const READ_TOOLS: ReadonlySet<string> = new Set([
   'search_file_content',
   'google_web_search',
   'view_image',
+  'view_file',
+  'list_dir',
+  'grep_search',
+  'find_by_name',
+  'search_web',
+  'read_url_content',
   'taskoutput',
   'exitplanmode',
   'askuserquestion'
@@ -209,8 +215,11 @@ function orcaReads(args: readonly string[]): boolean {
 }
 
 function orcaOpensOrClosesChat(args: readonly string[]): boolean {
-  // As the CLI parses it, the last `--help` wins, and help only prints.
-  const help = args.findLast((word) => /^--help(=|$)/.test(word))
+  // As the CLI parses it, the last `--help` before a bare `--` wins, and help only prints.
+  const end = args.indexOf('--')
+  const help = (end === -1 ? args : args.slice(0, end)).findLast((word) =>
+    /^--help(=|$)/.test(word)
+  )
   return (
     args[0] === 'bot' &&
     args[1] === 'chats' &&

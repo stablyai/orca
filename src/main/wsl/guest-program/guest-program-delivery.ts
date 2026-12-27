@@ -7,8 +7,8 @@ import { createGzip } from 'node:zlib'
 import { z } from 'zod'
 import { GUEST_HELPERS_ASSET } from '../../../shared/runtime/guest-program'
 import { lazyZodSchema } from '../../../shared/schema/lazy-zod-schema'
-import { guestHelpersFileSelection } from '../../runtime/linux-server-selection'
-import { createReleaseFileStore } from '../../runtime/release-file-store'
+import { guestHelpersFileSelection } from '../../bun-runtime/linux-server-selection'
+import { createReleaseFileStore } from '../../bun-runtime/release-file-store'
 
 const PACKED = 'guest-helpers.gz'
 const RECORD = 'guest-helpers.json'
@@ -29,7 +29,7 @@ const store = createReleaseFileStore({
   dirName: 'guest-helpers',
   asset: `${GUEST_HELPERS_ASSET}.zst`,
   urlEnv: 'ORCA_GUEST_HELPERS_URL',
-  // About twice today's sizes (24 MB packed, 68 MB unpacked).
+  // About twice today's sizes (33 MB packed, 81 MB unpacked).
   limits: { packed: 60 * MIB, unpacked: 150 * MIB, free: 512 * MIB },
   isWanted: () => guestHelpersFileSelection() === 'on',
   describe: async ({ staging, unpackedPath, unpackedSha256, appVersion, signal }) => {

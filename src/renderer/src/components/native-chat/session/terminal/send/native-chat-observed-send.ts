@@ -30,7 +30,7 @@ export function sendNativeChatObservedWrites(
     writes.reduce((total, write) => total + write.delayBeforeMs, 0) +
       clearConfirmDurationMs(options) +
       (options.settleDelayMs ?? 0),
-    ({ isCancelled, delay, markSubmitted, markWriteStarted }) => {
+    ({ isCancelled, delay, markSubmitted, markWriteStarted, markEnterSent }) => {
       let reportedUnconfirmed = false
       let acknowledged = true
       let lineWasEmpty = false
@@ -69,7 +69,13 @@ export function sendNativeChatObservedWrites(
           void sendRuntimePtyInputVerified(ptyId, write.data, 'driving', {
             ...writeOptions,
             isCancelled,
-            onAdmitted: write.afterPasteOf !== undefined ? options.onSubmit : undefined
+            onAdmitted:
+              write.afterPasteOf !== undefined
+                ? () => {
+                    markEnterSent()
+                    options.onSubmit?.()
+                  }
+                : undefined
           })
             .then((accepted) => {
               if (isCancelled()) {

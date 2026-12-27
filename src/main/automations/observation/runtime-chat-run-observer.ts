@@ -66,7 +66,7 @@ export async function observeAutomationChatRun(
     options?.automation ??
     runtime
       .requireStore?.()
-      .listAutomations?.()
+      .listAutomations()
       .find((entry) => entry.id === run.automationId)
   await ownerNoticeDatabaseLoading(run, automation, runtime.bots?.list() ?? [])
   return new Promise((resolve, reject) => {

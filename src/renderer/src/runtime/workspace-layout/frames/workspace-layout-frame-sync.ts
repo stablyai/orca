@@ -94,7 +94,7 @@ export function openWorkspaceLayoutFrameSync(
   /** Workspaces present in `cache` that are not yet in `shown`, avoiding full-cache scans per flush. */
   const unshown = new Set<string>()
   /** Shown workspaces main removed since the last flush. */
-  const removed = createRemovedWorkspaces()
+  const removed = createRemovedWorkspaces(store)
   /** Workspace key → what its records frames changed since the last flush. */
   const pending = new Map<string, PendingWorkspaceChanges>()
   let started = false
@@ -112,7 +112,8 @@ export function openWorkspaceLayoutFrameSync(
   let selectionsTaken: FramePatchSelectionsTaken[] = []
   const show = (patch: LayoutFrameBuildPatch, keys: readonly string[], before: AppState): void => {
     const closes = closedTabs?.take(before, cacheStore.current)
-    selectionsTaken.push(showFramePatch(store, { ...patch, ...closes }, keys, before))
+    const notice = removed.noticeTexts(before, patch)
+    selectionsTaken.push(showFramePatch(store, { ...patch, ...closes, ...notice }, keys, before))
   }
   const resetDrawn = (clear = localRetirements?.reset): void => {
     shown.clear()
@@ -157,7 +158,6 @@ export function openWorkspaceLayoutFrameSync(
       { fullBuilt, workspaceBuilt, rebound, titles, retiredLocalPtyIds },
       holds
     )
-    const titleUpdates = titles.updates
     const builtKeys = [...fullBuilt, ...workspaceBuilt]
     const paneStarts = framePaneStartsPatch(base, changed, cache, paneStartsShown)
     const observedApply =
@@ -181,8 +181,8 @@ export function openWorkspaceLayoutFrameSync(
     })
     source.onFlushed?.(builtKeys)
     const after = store.getState()
-    if (titleUpdates.length > 0) {
-      store.getState().updateTabTitles(titleUpdates)
+    if (titles.updates.length > 0) {
+      store.getState().updateTabTitles(titles.updates)
     }
     forgetDroppedLiveTitles(titleLayer, titles)
     // Run after the apply check: the focus is the user's selection, not the frame's.
@@ -194,7 +194,7 @@ export function openWorkspaceLayoutFrameSync(
       notifyLayoutFrameApplied({
         before: base,
         after: store.getState(),
-        ...(titleUpdates.length === 0 && titles.dropped.length === 0
+        ...(titles.updates.length === 0 && titles.dropped.length === 0
           ? { applied: selectTakenMovedTabs({ ...base, ...patch, ...treePatch }) }
           : {}),
         cache,
@@ -212,6 +212,7 @@ export function openWorkspaceLayoutFrameSync(
     }
     followHeldTabs()
     reconcileFramePanes(base, after, cache, changed, streamOpen)
+    closedTabs?.retire(store, base)
   }
 
   const scheduleFlush = (): void => {
