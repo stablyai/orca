@@ -5,7 +5,7 @@ import { Button } from '@/components/ui/button'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { useTranslate } from '@/i18n/use-translate'
 import { cn } from '@/lib/class-names'
-import { restartActivityOnlyWaitsOnPerson } from '../../../../../shared/agent-session/lifecycle/stopping/agent-session-restart-activity'
+import { restartActivityOnlyWaitsOnPerson } from '#shared/agent-session/lifecycle/stopping/agent-session-restart-activity'
 import { resumeFailureGuidance } from '../failures/native-chat-resume-failure-guidance'
 import { resumeActivityLabel } from '../tree/native-chat-resume-activity-label'
 import type { ResumeToastRow } from './native-chat-resume-toast-view'
@@ -57,15 +57,13 @@ export function NativeChatResumeToastList({
         className={showAll ? 'scrollbar-sleek max-h-64 overflow-y-auto' : undefined}
       >
         {shown.map((row) => {
+          const name = rowName(row)
           const dismiss = dismissible(row) ? onDismiss : undefined
           return (
             <li key={row.candidate.sessionId} className="group/agent relative">
-              <Row row={row} name={rowName(row)} dismissible={!!dismiss} onOpen={onOpen} />
+              <Row row={row} name={name} dismissible={!!dismiss} onOpen={onOpen} />
               {dismiss && (
-                <DismissButton
-                  name={rowName(row)}
-                  onDismiss={() => dismiss(row.candidate.sessionId)}
-                />
+                <DismissButton name={name} onDismiss={() => dismiss(row.candidate.sessionId)} />
               )}
             </li>
           )

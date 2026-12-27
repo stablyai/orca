@@ -82,7 +82,6 @@ function scene(
         view={view()}
         machineName={machineName}
         defaultExpanded={open}
-        onDismiss={machineName ? undefined : noop}
         onDismissAll={noop}
         {...actions}
       />
