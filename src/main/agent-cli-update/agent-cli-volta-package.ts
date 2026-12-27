@@ -46,7 +46,8 @@ const PUBLIC_VOLTA_NPM_PACKAGES: Readonly<Record<AgentCliUpdateAgent, readonly s
   devin: [],
   codebuddy: ['@tencent-ai/codebuddy-code'],
   antigravity: [],
-  dsh: ['@deepseek-ai/dsh']
+  dsh: ['@deepseek-ai/dsh'],
+  doubao: ['@bytedance/doubao-cli']
 }
 
 async function readRecord(voltaHome: string, name: string) {

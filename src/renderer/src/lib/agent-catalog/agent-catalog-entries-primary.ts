@@ -116,6 +116,13 @@ export function primaryAgentCatalogEntries(): AgentCatalogEntry[] {
       homepageUrl: 'https://deepseek-harness.github.io/deepseek-harness/'
     },
     {
+      id: 'doubao',
+      label: translate('auto.lib.agent.catalog.doubao_label', 'Doubao CLI'),
+      cmd: 'doubao',
+      searchAliases: ['豆包', 'doubao cli'],
+      homepageUrl: 'https://www.doubao.com/work/docs/zh-cn/doubao-cli'
+    },
+    {
       id: 'qoder',
       label: translate('auto.lib.agent.catalog.qoder_label', 'Qoder CLI'),
       cmd: 'qodercli',

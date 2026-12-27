@@ -20,7 +20,8 @@ export const AGENT_CLI_PRODUCT_NAMES: Record<AgentCliUpdateAgent, string> = {
   devin: 'Devin CLI',
   codebuddy: 'CodeBuddy Code',
   antigravity: 'Antigravity CLI',
-  dsh: 'DeepSeek Harness'
+  dsh: 'DeepSeek Harness',
+  doubao: 'Doubao CLI'
 }
 
 /** Copilot's full name crowds a list row. */
