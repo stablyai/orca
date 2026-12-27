@@ -97623,8 +97623,41 @@ async function measureColdLaunch(runtime) {
     `neither start fell back to a fork (${forkReasons.join(", ")})`
   );
 }
+async function handover(from, to, version) {
+  // A terminal that lives through an update: what macOS says before and after its first daemon is gone.
+  freshProfile(`handover-${from}-${to}`);
+  profile.version = from === "node" ? INSTALLED_VERSION : JIT_VERSION;
+  if (from === "bun-jit" || to === "bun-jit") await prepareCopy("bun-jit");
+  selectRuntime(from);
+  const ask = async (session, terminal, name) => {
+    const file = (0, import_node_path74.join)(profile.userData, name + ".txt");
+    await session.shell(terminal, `( "${process.env.ORCA_PRIVACY_PROBE}"; /bin/sh "${process.env.ORCA_PROOF_EXTRA}" ) > "${file}" 2>&1; echo $?`);
+    const [probe, ...extra] = (0, import_node_fs43.readFileSync)(file, "utf8").trim().split("\n");
+    const { responsible, decisions } = JSON.parse(probe);
+    console.log(`[handover] ${from}>${to} ${name}: daemon ${session.pid}; responsible ${responsible.split("/").slice(-6).join("/")}; ${extra.join(", ")}; ${JSON.stringify(decisions)}`);
+  };
+  const first = await launch();
+  await proveIdentity(first.session, from);
+  await first.session.openShell("kept");
+  await ask(first.session, "kept", "before");
+  first.session.release();
+  profile.version = version;
+  selectRuntime(to);
+  const second = await launch();
+  await proveIdentity(second.session, to);
+  await second.session.openShell("kept");
+  await (0, import_promises81.setTimeout)(5e3);
+  check2(!isAlive(first.session.pid), "the first daemon is gone");
+  await ask(second.session, "kept", "moved");
+  await second.session.openShell("fresh");
+  await ask(second.session, "fresh", "new");
+  await stop(second.session);
+}
 async function main() {
-  if (phase === "privacy-node") {
+  if (phase.startsWith('handover')) {
+    const [, from, to] = phase.split("_");
+    await handover(from, to, from === 'node' ? JIT_VERSION : '1.4.325');
+  } else if (phase === "privacy-node") {
     await recordPrivacy("node");
   } else if (phase === "privacy-bun-jit") {
     await recordPrivacy("bun-jit");
