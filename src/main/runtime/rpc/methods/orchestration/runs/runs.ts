@@ -5,6 +5,8 @@ import { boundRunWorkerNext } from '../../../../orchestration/db/runs/worker-run
 import { assertCallerHandleMatchesEvidence, resolveOrchestrationCaller } from './run-scope'
 import { exposeRun } from './run-receipt'
 import { describeDisplacedCoordinator } from './displaced-coordinator'
+import { describeRunCoordinator } from './run-coordinator'
+import { readAgentSessionRecordStore } from '../../../../orchestration/addressing/session-lineage/structured-session-lineage'
 import type { OrcaRuntimeService } from '../../../../orca-runtime'
 import type { OrchestrationPartyIdentity as OrchestrationCallerIdentity } from '../../../../../../shared/orchestration/mailbox/orchestration-party-identity'
 import type { RunRow } from '../../../../orchestration/db/orchestration-records'
@@ -173,8 +175,16 @@ export const ORCHESTRATION_RUN_METHODS = [
     callers: { phone: 'refused', teammate: 'refused' },
     params: RunListParams,
     handler: (params, { runtime }) => {
-      const listed = runtime.getOrchestrationDb().runs.listRuns(params)
-      return { ...listed, runs: listed.runs.map(exposeRun) }
+      const db = runtime.getOrchestrationDb()
+      const listed = db.runs.listRuns(params)
+      const records = readAgentSessionRecordStore()
+      return {
+        ...listed,
+        runs: listed.runs.map((run) => ({
+          ...exposeRun(run),
+          coordinator: describeRunCoordinator(runtime, db, run, records)
+        }))
+      }
     }
   }),
   defineOrchestrationMethod({
@@ -191,7 +201,8 @@ export const ORCHESTRATION_RUN_METHODS = [
         throw new OrchestrationError('run_not_found', `Run ${params.id} was not found.`)
       }
       const removedWork = readRunRemovedWork(db.db, run.id, params)
-      return removedWork ? { run: exposeRun(run), removedWork } : { run: exposeRun(run) }
+      const shown = { ...exposeRun(run), coordinator: describeRunCoordinator(runtime, db, run) }
+      return removedWork ? { run: shown, removedWork } : { run: shown }
     }
   })
 ]

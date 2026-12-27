@@ -9,6 +9,12 @@ import { CANCELLED_TASK_RESULT } from '../../shared/orchestration/orchestration-
 import { ORCHESTRATION_GATE_COMMAND_SPECS } from './orchestration-gate-specs'
 import { ORCHESTRATION_WORKER_COMMAND_SPECS } from './orchestration-worker-specs'
 
+const RUN_COORDINATOR_NOTES = [
+  "coordinator says where each Run's coordinator is: liveness (live, exited, or unverifiable; its terminal or chat, not its agent) and its workspace's repoId and worktreePath. It is null when none is bound.",
+  "repoId and worktreePath are absent when this Orca does not know the coordinator's workspace; a group folder workspace (folder:<id>) has no repoId. A Run left without a coordinator shows null, or none in text, and names no project.",
+  'A Run whose coordinator.liveness is live and whose coordinator.repoId equals the repoId of `orca worktree current --json`, asked of the same Orca, has its coordinator in your project. If several match, compare coordinator.worktreePath and ask before you pick. A match can be on a later page, so follow --cursor.'
+]
+
 const REPLY_FLAGS = ['id', 'body', 'body-file', 'run', 'from', 'on', 'retry-request']
 
 export const ORCHESTRATION_COMMAND_SPECS: CommandSpec[] = [
@@ -56,14 +62,16 @@ export const ORCHESTRATION_COMMAND_SPECS: CommandSpec[] = [
     summary: 'List lightweight orchestration Runs',
     rootHelp: { section: 'Orchestration', order: -2 },
     usage: 'orca orchestration run-list [--limit <n>] [--cursor <cursor>] [--json]',
-    allowedFlags: [...GLOBAL_FLAGS, 'limit', 'cursor']
+    allowedFlags: [...GLOBAL_FLAGS, 'limit', 'cursor'],
+    notes: RUN_COORDINATOR_NOTES
   },
   {
     path: ['orchestration', 'run-show'],
     summary: 'Show one lightweight orchestration Run',
     rootHelp: { section: 'Orchestration', order: -2 },
     usage: 'orca orchestration run-show --id <run_id> [--removed] [--cursor <cursor>] [--json]',
-    allowedFlags: [...GLOBAL_FLAGS, 'id', 'removed', 'cursor']
+    allowedFlags: [...GLOBAL_FLAGS, 'id', 'removed', 'cursor'],
+    notes: RUN_COORDINATOR_NOTES
   },
   ORCHESTRATION_SEND_COMMAND_SPEC,
   {

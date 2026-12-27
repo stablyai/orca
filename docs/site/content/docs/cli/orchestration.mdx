@@ -27,6 +27,8 @@ Workers can start helper workers up to the **Nested worker depth** in Settings. 
 
 Every orchestration command prints a short view by default: the IDs and state the next command needs, with the next step last. `--json` prints the same fields as one line of JSON (`{"ok":true,"result":{...}}`). `--full --json` prints the complete record Orca returned as pretty JSON; `--full` alone prints the longer text receipt. A failed or unconfirmed outcome exits non-zero and writes `error: <code>: <message>` to stderr.
 
+`run-list` and `run-show` print each Run's `coordinator`: its `liveness` and, when known, the `repoId` and `worktreePath` of its workspace, or `null` (`none` in text) when none is bound. The `run-show` removed-work text listing leaves it out. The Orca that answers the command reads these fields from its own terminal, chat and folder records at that moment. With `--environment` the ids and the path are that server's. A Run whose `coordinator.liveness` is `live` and whose `coordinator.repoId` equals the `repoId` of `orca worktree current --json`, asked of the same Orca, has its coordinator in your project; if several match, compare `worktreePath` and ask before you pick. A match can be on a later page, so follow `--cursor`.
+
 ## Core model
 
 - **Run** — durable namespace and home inbox. Never schedules or places workers.

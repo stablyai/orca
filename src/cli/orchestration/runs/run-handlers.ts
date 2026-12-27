@@ -7,6 +7,7 @@ import { getOptionalPositiveIntegerValueFlag } from '../numeric-flags'
 import { ORCHESTRATION_RUN_PAGE_LIMIT } from '../../../shared/orchestration/orchestration-run-pagination'
 import type { RunRemovedWork } from '../../../shared/orchestration/orchestration-removed-work'
 import type { DisplacedCoordinator } from '../../../shared/orchestration/displaced-coordinator'
+import type { RunCoordinator } from '#shared/orchestration/run-coordinator'
 import { callOrchestrationMutation } from '../recovery/mutation-request'
 import { formatRemovedWorkListing, formatRunRemovedWorkLine } from './removed-work-format'
 import { followUpServerFlag } from '../../hosts/remote-server-selection'
@@ -18,6 +19,9 @@ import {
 } from '../recovery/older-runtime-run-binding'
 
 const RUN_LIST_DEFAULT_LIMIT = 10
+
+/** Null when no coordinator is bound; absent from an older server. */
+type RunCoordinatorField = { coordinator?: RunCoordinator | null }
 
 export const ORCHESTRATION_RUN_HANDLERS: Record<string, CommandHandler> = {
   'orchestration run-create': async ({ flags, client, json }) => {
@@ -93,7 +97,7 @@ export const ORCHESTRATION_RUN_HANDLERS: Record<string, CommandHandler> = {
 
   'orchestration run-list': async ({ flags, client, json }) => {
     const result = await client.call<{
-      runs: { id: string; objective: string; legacy: number }[]
+      runs: ({ id: string; objective: string; legacy: number } & RunCoordinatorField)[]
       nextCursor: string | null
     }>('orchestration.runList', {
       // A 100-Run first page costs an agent thousands of tokens; --full keeps today's page.
@@ -107,8 +111,13 @@ export const ORCHESTRATION_RUN_HANDLERS: Record<string, CommandHandler> = {
         fields: (r) => ({
           runs: r.runs.map((run) => {
             const { runId, ...rest } = runFields(run)
-            // Objectives are caller-written and unbounded; --full prints them whole.
-            return { id: runId, ...rest, objective: abbreviateOrchestrationText(run.objective) }
+            return {
+              id: runId,
+              ...rest,
+              // Objectives are caller-written and unbounded; --full prints them whole.
+              objective: abbreviateOrchestrationText(run.objective),
+              coordinator: run.coordinator
+            }
           }),
           nextCursor: r.nextCursor ?? undefined
         })
@@ -121,7 +130,8 @@ export const ORCHESTRATION_RUN_HANDLERS: Record<string, CommandHandler> = {
           ? 'No Runs found.'
           : r.runs
               .map(
-                (run) => `${run.id}${run.legacy ? ' [legacy, inspect only]' : ''} ${run.objective}`
+                (run) =>
+                  `${run.id}${run.legacy ? ' [legacy, inspect only]' : ''} ${run.objective}${formatRunCoordinatorLine(run.coordinator, '  ')}`
               )
               .join('\n')
       return r.nextCursor ? `${rows}\nMore Runs: --cursor ${r.nextCursor}` : rows
@@ -138,7 +148,7 @@ export const ORCHESTRATION_RUN_HANDLERS: Record<string, CommandHandler> = {
         consumer_generation: number
         legacy: number
         created_at: string
-      }
+      } & RunCoordinatorField
       removedWork?: RunRemovedWork
     }>('orchestration.runShow', {
       id: getRequiredStringFlag(flags, 'id'),
@@ -148,11 +158,15 @@ export const ORCHESTRATION_RUN_HANDLERS: Record<string, CommandHandler> = {
     const serverFlag = followUpServerFlag(flags)
     if (!flags.has('full')) {
       printOrchestrationResult(result, json, {
-        fields: (r) => ({ ...runFields(r.run), removedWork: r.removedWork }),
+        fields: (r) => ({
+          ...runFields(r.run),
+          removedWork: r.removedWork,
+          coordinator: r.run.coordinator
+        }),
         text: (_, r) =>
           removed
             ? formatRemovedWorkListing(r.run.id, r.removedWork, cursor, serverFlag)
-            : `${r.run.id}${r.run.legacy ? ' [legacy, inspect only]' : ''} ${r.run.objective}${formatRunRemovedWorkLine(r.run.id, r.removedWork, serverFlag)}`
+            : `${r.run.id}${r.run.legacy ? ' [legacy, inspect only]' : ''} ${r.run.objective}${formatRunCoordinatorLine(r.run.coordinator)}${formatRunRemovedWorkLine(r.run.id, r.removedWork, serverFlag)}`
       })
       return
     }
@@ -161,7 +175,7 @@ export const ORCHESTRATION_RUN_HANDLERS: Record<string, CommandHandler> = {
         ? formatRemovedWorkListing(r.run.id, r.removedWork, cursor, serverFlag)
         : `${r.run.id}${r.run.legacy ? ' [legacy, inspect only]' : ''} ${r.run.objective}\n` +
           `consumer generation ${r.run.consumer_generation}; created ${r.run.created_at}` +
-          `${formatRunRemovedWorkLine(r.run.id, r.removedWork, serverFlag)}`
+          `${formatRunCoordinatorLine(r.run.coordinator)}${formatRunRemovedWorkLine(r.run.id, r.removedWork, serverFlag)}`
     )
   }
 }
@@ -176,6 +190,20 @@ function formatDisplacedCoordinator(previous: DisplacedCoordinator): string {
   const line = `Previous coordinator: ${previous.address} (${previous.liveness}, consumer generation ${previous.consumerGeneration})`
   const warning = displacedCoordinatorWarning(previous)
   return warning ? `${line}\nWarning: ${warning}` : line
+}
+
+function formatRunCoordinatorLine(
+  coordinator: RunCoordinatorField['coordinator'],
+  indent = ''
+): string {
+  if (coordinator === undefined) {
+    return ''
+  }
+  if (coordinator === null) {
+    return `\n${indent}coordinator: none`
+  }
+  const { liveness, repoId, worktreePath } = coordinator
+  return `\n${indent}coordinator: ${liveness}${worktreePath ? ` in ${worktreePath}` : ''}${repoId ? ` (repo ${repoId})` : ''}`
 }
 
 function runFields(run: { id: string; objective: string; legacy?: number }) {
