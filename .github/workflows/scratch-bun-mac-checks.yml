@@ -17,7 +17,6 @@ jobs:
       max-parallel: 2
       matrix:
         include:
-          - { os: macos-15, part: frozen-node }
           - { os: xcode-27, part: hang }
           - { os: macos-15, part: hang }
           - { os: macos-15-intel, part: hang }

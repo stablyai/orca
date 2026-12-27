@@ -60,7 +60,7 @@ it('launch', async () => {
     if (process.env.BETWEEN && i > 0) { const { execSync } = await import('node:child_process'); try { log('  host$ ' + execSync(process.env.BETWEEN, { encoding: 'utf8', env: { ...process.env, STEP: String(i) } }).trim()) } catch (e: any) { log('between', e.message) } }
     if (i > 0 && process.env.PAUSE) await new Promise((r) => setTimeout(r, Number(process.env.PAUSE)))
     const t0 = Date.now()
-    try { const r = await decideHostServer(sshStore.getTarget(target.id)!); log(`connect ${i + 1}: ${Date.now() - t0} ms`, r) } catch (e: any) { log(`connect ${i + 1} FAILED: ${Date.now() - t0} ms`, e?.stack?.slice(0, 1200) ?? String(e)) }
+    try { const r = await decideHostServer(sshStore.getTarget(target.id)!); log(`connect ${i + 1}: ${Date.now() - t0} ms`, r); if (process.env.UNTILSERVED) { log('at', new Date().toISOString().slice(11, 19)); if (!(r as any).serving && !(r as any).fenceHeld) i = 999 } } catch (e: any) { log(`connect ${i + 1} FAILED: ${Date.now() - t0} ms`, e?.stack?.slice(0, 1200) ?? String(e)) }
     if (process.env.CHAT === '2' && i === Number(process.env.CHATAT ?? 0)) {
       const { callRuntimeEnvironment } = await import('../runtime/environments/requests/runtime-environment-transport-routing')
       const { structuredAgentSessionMessageSendMutation } = await import('../../shared/agent-session/requests/structured-agent-session-send-mutation')
@@ -103,4 +103,4 @@ it('launch', async () => {
   const { connectionManager } = await import('../ssh/application/ssh-application-context')
   await connectionManager?.disconnectAll?.()
   setAppEnvironment(base)
-}, 1_500_000)
+}, 2_700_000)

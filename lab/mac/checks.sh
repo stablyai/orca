@@ -99,7 +99,7 @@ hang)
   NAME="13a Node with a terminal, Bun installed beside it" PROFILE=pQ POLICY=$ON CONNECTS=1 run; say "$(term create)"; NAME="13c Bun installed, not switched to yet" PROFILE=pQ POLICY=$ON CONNECTS=1 run; expect node "$V1"
   as touch "/Users/$LABUSER/lab-hang-start"
   KILLAFTER=45 NAME="13 app killed during that hang" PROFILE=pQ POLICY=$ON CONNECTS=1 run; if [ -n "$(server)" ]; then say "a hanging Bun server was there when the app was killed"; else say "WRONG SERVER: no Bun server was starting when the app was killed"; fi; state
-  NAME="13b next launch" PROFILE=pQ POLICY=$ON CONNECTS=2 run; expect node "$V1"; say "$(term check)"; state; down ;;
+  say "app killed, next launch at $(date +%T)"; NAME="13b next launch, connecting every 45 s as the app does" PROFILE=pQ POLICY=$ON CONNECTS=36 PAUSE=45000 UNTILSERVED=1 run; say "ended at $(date +%T)"; expect node "$V1"; say "$(term check)"; state; down ;;
 update)
   up u1
   NAME="21 older version on Bun with a terminal open" PROFILE=pT POLICY=$ON CONNECTS=3 BETWEEN='term auto' run; expect bun "$V1"; state
