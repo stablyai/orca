@@ -85,4 +85,14 @@ describe('findOrphanedOrcaSshForward', () => {
       expect(findOrphanedOrcaSshForward([askingTunnel], tunnelArgs, platform)).toBe(askingTunnel)
     }
   })
+
+  it('brackets bare IPv6 remoteHost values in -L specs without double-bracketing', () => {
+    const bareIpv6 = buildSystemSshPortForwardArgs(target, 8080, '::1', 3000)
+    const bracketedIpv6 = buildSystemSshPortForwardArgs(target, 8080, '[::1]', 3000)
+    const ipv4 = buildSystemSshPortForwardArgs(target, 8080, '127.0.0.1', 3000)
+
+    expect(bareIpv6).toContain('127.0.0.1:8080:[::1]:3000')
+    expect(bracketedIpv6).toContain('127.0.0.1:8080:[::1]:3000')
+    expect(ipv4).toContain('127.0.0.1:8080:127.0.0.1:3000')
+  })
 })
