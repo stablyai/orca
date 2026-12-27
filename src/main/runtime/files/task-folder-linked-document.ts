@@ -4,13 +4,11 @@ import {
   isDocPreviewHtmlPath,
   type DocPreviewFileTarget
 } from '../../../shared/document-preview/doc-preview-file-access'
-import { readNodeFileWithinLimit } from '../../../shared/file-content/node-bounded-file-reader'
+import { readTaskFolderLinkEntries } from './task-folder-link-entries'
 import { isDescendantOrEqualExact } from '../../filesystem/local-file-io/filesystem-path-containment'
 import { excludesLooseFiles } from '../workspaces/task-folder/link-loose-files'
 import type { RuntimeStore } from '../construction/runtime-store-contract'
 import type { RuntimeFileExplorerPath } from './file-target'
-
-const MAX_MANIFEST_BYTES = 2 * 1024 * 1024
 
 async function allowedLooseLinks(
   task: string,
@@ -18,29 +16,11 @@ async function allowedLooseLinks(
   project: string,
   paths: string[]
 ): Promise<boolean> {
-  const file = join(task, '.orca-task-folder.json')
-  if (!(await lstat(file)).isFile()) {
-    return false
-  }
-  const { buffer } = await readNodeFileWithinLimit(file, MAX_MANIFEST_BYTES, {
-    regularFileOnly: true
-  })
-  const manifest: unknown = JSON.parse(buffer.toString('utf8'))
-  if (
-    !manifest ||
-    typeof manifest !== 'object' ||
-    !('id' in manifest) ||
-    manifest.id !== taskId ||
-    !('taskRootPath' in manifest) ||
-    manifest.taskRootPath !== task ||
-    !('linkedRootEntries' in manifest) ||
-    !Array.isArray(manifest.linkedRootEntries)
-  ) {
-    return false
-  }
-
   // The editable manifest can narrow the host's allowed links, never name a source.
-  const entries = new Set(manifest.linkedRootEntries)
+  const entries = await readTaskFolderLinkEntries(task, taskId)
+  if (!entries) {
+    return false
+  }
   const directories = new Set<string>([project])
   for (const filePath of paths) {
     const segments = filePath.split(sep)
