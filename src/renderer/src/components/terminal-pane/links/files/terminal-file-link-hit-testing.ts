@@ -2,6 +2,7 @@ import { readTerminalPathExistence } from './terminal-path-exists-cache'
 import type { TerminalPathExistsCache } from './terminal-path-exists-cache'
 import {
   findTerminalFileLinksAtBufferPosition,
+  findTerminalHttpLinkAtBufferPosition,
   findSoftWrappedTerminalHttpLinkAtBufferPosition,
   type TerminalFileLinkAtBufferPosition
 } from '#shared/terminal/links/terminal-link-buffer-hit-testing'
@@ -81,6 +82,8 @@ export function openFilePathLinkAtBufferPosition(
   // Why the cache: hovering the row asked which folders hold `.git`; a click cannot wait for it.
   const repoRootHost =
     readings.repoRootGuesses.length > 0 ? repoRootFileLinkHost(host, deps.pathExistsCache) : null
+  const onHttpLink =
+    findTerminalHttpLinkAtBufferPosition(buffer, position, terminalColumns) !== null
   const links: ClickedFileLink[] = []
   for (const [parsed, guess, resolveHost] of [
     ...readings.links.map((link) => [link, false, host] as const),
@@ -103,18 +106,23 @@ export function openFilePathLinkAtBufferPosition(
     ) {
       continue
     }
+    const hasOscLink = terminalLogicalLinkHasOscLink(
+      buffer,
+      parsed.logicalLine,
+      parsed.startIndex,
+      parsed.endIndex
+    )
+    // Why: joined table rows can read a wrapped URL's tail as a path; the URL keeps the click.
+    if (joinsTableRows(parsed) && cachedExists !== true && (onHttpLink || hasOscLink)) {
+      continue
+    }
     links.push({
       ...target,
       pathText: parsed.pathText,
       cachedExists,
       guess,
       fromTableCell: parsed.logicalLine.rowScopedLinks === true,
-      hasOscLink: terminalLogicalLinkHasOscLink(
-        buffer,
-        parsed.logicalLine,
-        parsed.startIndex,
-        parsed.endIndex
-      )
+      hasOscLink
     })
   }
 
