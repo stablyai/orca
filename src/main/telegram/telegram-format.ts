@@ -160,7 +160,17 @@ function paragraphEnd(lines: readonly string[], start: number): number {
   return end
 }
 
-export function markdownToTelegramHtml(markdown: string): string {
+/** A quote's inside, formatted. Telegram allows no code block in a quote, so the quote closes around it. */
+function formatQuote(quoted: string): string {
+  return markdownToTelegramHtml(quoted, true)
+    .split(/(<pre>.*?<\/pre>)/s)
+    .map((part) => part.trim())
+    .filter(Boolean)
+    .map((part) => (part.startsWith('<pre>') ? part : `<blockquote>${part}</blockquote>`))
+    .join('\n')
+}
+
+export function markdownToTelegramHtml(markdown: string, inQuote = false): string {
   const lines = markdown.replace(/\r\n?/g, '\n').split('\n')
   const blocks: string[] = []
   let i = 0
@@ -194,13 +204,14 @@ export function markdownToTelegramHtml(markdown: string): string {
       i = j
       continue
     }
-    if (/^\s*>\s?/.test(line)) {
+    // Telegram has no quote inside a quote; a deeper one keeps its `>`.
+    if (!inQuote && /^\s*>\s?/.test(line)) {
       const quoteLines: string[] = []
       while (i < lines.length && /^\s*>\s?/.test(lines[i] ?? '')) {
-        quoteLines.push(formatInlineMarkdown((lines[i] ?? '').replace(/^\s*>\s?/, '')))
+        quoteLines.push((lines[i] ?? '').replace(/^\s*>\s?/, ''))
         i += 1
       }
-      blocks.push(`<blockquote>${quoteLines.join('\n')}</blockquote>`)
+      blocks.push(formatQuote(quoteLines.join('\n')))
       continue
     }
     const heading = /^#{1,6}\s+(.+)$/.exec(line)
