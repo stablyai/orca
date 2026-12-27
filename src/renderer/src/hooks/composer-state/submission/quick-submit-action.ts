@@ -202,10 +202,10 @@ export function useQuickSubmitAction(
             ...(parentBranchPrefill
               ? {
                   initialBaseBranch: baseBranch,
-                  initialBaseBranchStartPoint: 'parent-branch',
-                  initialParentWorktreeId: chosenParentWorktreeId
+                  initialBaseBranchStartPoint: 'parent-branch'
                 }
               : {}),
+            initialParentWorktreeId: chosenParentWorktreeId,
             linkedWorkItem,
             taskSourceContext,
             telemetrySource
