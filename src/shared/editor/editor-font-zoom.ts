@@ -1,5 +1,5 @@
-const EDITOR_FONT_ZOOM_MIN = -6
-const EDITOR_FONT_ZOOM_MAX = 18
+export const EDITOR_FONT_ZOOM_MIN = -6
+export const EDITOR_FONT_ZOOM_MAX = 18
 const EDITOR_FONT_ZOOM_STEP = 1
 
 export type EditorZoomDirection = 'in' | 'out' | 'reset'
