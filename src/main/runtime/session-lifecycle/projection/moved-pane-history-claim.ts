@@ -33,6 +33,8 @@ export async function claimMovedPaneHistorySession(input: {
   commitSessionEdit?: SessionEditCommit
   store?: ClaimStore
   storedSessionId?: string
+  /** Main stopped this terminal to replace it; its host refuses that id for the rest of the run. */
+  wasReplaced?: (ptyId: string) => boolean
 }): Promise<MovedPaneHistoryClaimResult> {
   const historyRoot = join(getAppEnvironment().getPath('userData'), 'terminal-history')
   let resolvedScope: LaunchScope | undefined
@@ -60,7 +62,8 @@ export async function claimMovedPaneHistorySession(input: {
     },
     readRefPaths: (ref) =>
       input.store?.parts.sessions?.getTerminalScrollbackSnapshotReadPaths?.(ref) ??
-      snapshotReadPaths(ref)
+      snapshotReadPaths(ref),
+    wasReplaced: input.wasReplaced
   })
 
   const siblingRestoreBindings = [...installed.entries()]
@@ -110,6 +113,9 @@ export async function claimMovedPaneHistorySession(input: {
       input.worktreeId,
       makePaneKey(input.tab.parentTabId, input.tab.leafId)
     )
+    if (input.wasReplaced?.(sessionId)) {
+      return { sessionId: undefined, persistSiblingRestoreBindings }
+    }
     const probe = await new HistoryReader(historyRoot).probeRestorableHistoryAsync(sessionId)
     if (probe.status !== 'restorable') {
       return { sessionId: undefined, persistSiblingRestoreBindings }

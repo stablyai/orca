@@ -183,6 +183,7 @@ export function toLarkAppStatus(
     ...(state.groupMsgStatus ? { groupMsgStatus: state.groupMsgStatus } : {}),
     ...(state.appEnabled !== undefined ? { appEnabled: state.appEnabled } : {}),
     ...(state.canSendReplies !== undefined ? { canSendReplies: state.canSendReplies } : {}),
+    ...(state.overQuota ? { overQuota: true } : {}),
     wsState: state.wsState,
     ...(state.wsFailureReason ? { wsFailureReason: state.wsFailureReason } : {}),
     ...(state.wsFailureDetail ? { wsFailureDetail: state.wsFailureDetail } : {}),
