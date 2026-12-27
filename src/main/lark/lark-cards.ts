@@ -96,7 +96,7 @@ function withoutTranslations(card: LarkCard2): LarkCard2 {
 }
 
 /** Whole and small enough to send, also once its quotes are escaped inside the request. */
-export const cardFits = (card: LarkCard2): boolean =>
+const cardFits = (card: LarkCard2): boolean =>
   serializedCardByteLength(card) <= LARK_CARD_MAX_BYTES &&
   Buffer.byteLength(JSON.stringify(JSON.stringify(card))) <= LARK_ESCAPED_CARD_MAX_BYTES
 
