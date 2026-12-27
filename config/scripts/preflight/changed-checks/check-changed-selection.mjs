@@ -76,6 +76,7 @@ const RATCHET_INPUTS = {
     'mobile/src/',
     'mobile/web-entry/'
   ],
+  'check-older-host-reply-ratchet.mjs': ['src/shared/'],
   'check-react-compiler-compat-ratchet.mjs': ['src/renderer/src/'],
   'check-recurring-timer-ratchet.mjs': [
     'src/main/',
