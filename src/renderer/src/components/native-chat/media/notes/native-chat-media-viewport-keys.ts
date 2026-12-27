@@ -108,6 +108,15 @@ export function handleNativeChatMediaViewportKey(
   return false
 }
 
+/** Whether Escape would finish now: nothing below closes first. */
+export function nativeChatEscapeFinishes(
+  { confirmClear, status, pending, editing }: NativeChatNotesEditor,
+  listOpen: boolean
+): boolean {
+  const asking = confirmClear || (status?.kind === 'error' && status.asking)
+  return !asking && !pending && !editing && !listOpen
+}
+
 /** Dialog-level Escape unwind: a question (Clear's, Discard's) → open note (its words are kept) →
  *  notes list → annotate mode → close viewer. */
 export function handleNativeChatMediaEscape(
