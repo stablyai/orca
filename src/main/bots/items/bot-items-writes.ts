@@ -75,7 +75,7 @@ export class BotItemsWrites {
         answered: ' (`--status done` if nothing is left)',
         open: 'leave it'
       })
-      return { uid, eventId, advice: { codes: ['still_asks'], tip } }
+      return { uid, eventId, ...(tip && { advice: { codes: ['still_asks'], tip } }) }
     })
   }
 

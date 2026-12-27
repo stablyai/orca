@@ -131,7 +131,7 @@ export class BotItemsEdits {
         botItemStillAsks(this.tables, item, this.transactions.waitingAsk(item), {
           answered: ', then set Waiting again',
           open: 'it stays Needs you; put the wait in a comment'
-        })
+        }) ?? `Item ${item.number} stays Needs you; put the wait in a comment.`
       )
     }
     const baseMail = mailsItemChat(item, actor)
@@ -224,7 +224,7 @@ export class BotItemsEdits {
       eventId = move(comment)
     }
     const asked = status === 'needs_you' && item.status !== 'needs_you'
-    const plain = status === 'needs_you' && comment !== null && !changes.ask
+    const plain = changes.status === 'needs_you' && !changes.ask
     // No command here: offered one, an assistant took back a question nobody had answered.
     const advice = plain &&
       this.transactions.waitingAsk(item) !== null && {

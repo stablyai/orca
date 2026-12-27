@@ -111,10 +111,14 @@ describe('Waiting items', () => {
     const noted = store.set(uid, { status: 'needs_you', comment: 'The mockup is ready.' }, BOT)
     expect(noted.advice?.tip).toContain('earlier question is still open')
     expect(noted.advice?.tip).not.toContain('in-progress')
+    // Nor does an edit that repeats the status without a comment.
+    const retitled = store.set(uid, { status: 'needs_you', title: 'Ship the banner' }, BOT)
+    expect(retitled.advice).toEqual(noted.advice)
     expect(refusal()).toContain('"Ship the blue banner?", "The mockup is ready."')
 
     const tip = store.comment(uid, 'Asked Sam.', BOT).advice!.tip
     expect(tip).toContain('"Ship the blue banner?"')
+    expect(tip).toContain('every open question')
     expect(store.get(uid)!.status).toBe('needs_you')
 
     // A question asked since is never cleared by the older command.
@@ -133,6 +137,24 @@ describe('Waiting items', () => {
     store.set(uid, { status: 'waiting', note: 'Sam decides' }, BOT)
     expect(store.get(uid)!.status).toBe('waiting')
     expect(store.comment(uid, 'Still waiting.', BOT).advice).toBeUndefined()
+  })
+
+  it('quotes only what the assistant wrote, cut short, and offers no command when that is nothing', () => {
+    const store = open()
+    const uid = addWorking(store)
+    const tipAfter = (comment: string) => {
+      store.set(uid, { status: 'needs_you', comment }, BOT)
+      return store.comment(uid, 'Update.', BOT).advice?.tip
+    }
+    expect(tipAfter('word '.repeat(1_000))!.length).toBeLessThan(500)
+    expect(tipAfter('![](preview.png)')).toBeUndefined()
+
+    store.set(uid, { status: 'working' }, BOT)
+    store.ownerStatus({ uids: [uid], to: 'needs_you', comment: 'Hold until Monday' }, OWNER)
+    expect(store.comment(uid, 'Update.', BOT).advice).toBeUndefined()
+    expect(() => store.set(uid, { status: 'waiting', note: 'Monday' }, BOT)).toThrow(
+      /stays Needs you; put the wait in a comment/
+    )
   })
 
   it('preserves a concurrent noteChanged invalidation during an awaited probe', async () => {
