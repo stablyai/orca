@@ -29,8 +29,8 @@ export type MobileNativeChatOfflineSend = {
   readonly skills: readonly AgentJournalSkillRef[]
   readonly skillOrigin: string | null
   readonly targetSelection?: StructuredAgentSessionTargetSelection
-  /** Set once it may only go on a tap: its send didn't go through, or Orca closed before it went. */
-  readonly paused?: 'failed' | 'closed'
+  /** Set once it may only go on a tap: its send didn't go through, Orca closed before it went, or an edit was left empty. */
+  readonly paused?: 'failed' | 'closed' | 'edit'
   /** On its way: it keeps its place until the send settles, but takes no new action. */
   readonly sending?: true
   readonly editKey?: string
@@ -188,16 +188,32 @@ type OfflineEditBody = Pick<
 export function finishMobileNativeChatOfflineEdit(
   scope: string,
   editKey: string,
-  body?: OfflineEditBody
+  body: OfflineEditBody | undefined,
+  outcome: 'cancel' | 'leave' | 'save'
 ): boolean {
   const queued = readMobileNativeChatOfflineSends(scope).find((send) => send.editKey === editKey)
   if (!queued) {
     return false
   }
   const { editKey: _editKey, ...send } = queued
+  const paused =
+    outcome === 'save'
+      ? send.paused === 'edit'
+        ? undefined
+        : send.paused
+      : outcome === 'leave' && !body
+        ? (send.paused ?? ('edit' as const))
+        : send.paused
   write(
     scope,
-    (current) => current.map((row) => (row === queued ? { ...send, ...body } : row)),
+    (current) =>
+      current.map((row) => {
+        if (row !== queued) {
+          return row
+        }
+        const { paused: _paused, ...next } = { ...send, ...body }
+        return paused ? { ...next, paused } : next
+      }),
     body !== undefined
   )
   return true
