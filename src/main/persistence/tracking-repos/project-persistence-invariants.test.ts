@@ -98,6 +98,66 @@ describe('Project persistence invariants', () => {
     expect(merged.sourceRepoIds).toEqual(['r1', 'r2'])
   })
 
+  it("marks a Folder repo's members as Git without touching a project on another host that reuses its id", async () => {
+    testState.dir = mkdtempSync(join(tmpdir(), 'orca-kind-project-'))
+    try {
+      const saved = { badgeColor: '#146c54', createdAt: 1000, updatedAt: 1000 }
+      const member = (id: string, repoId: string) =>
+        ({ id, displayName: id, kind: 'folder', repoId }) as const
+      writeDataFile({
+        ...getDefaultPersistedState(testState.dir),
+        repos: [
+          makeRepo({ id: 'notes', path: '/tmp/notes', kind: 'folder' }),
+          makeRepo({
+            id: 'notes',
+            path: '/srv/notes',
+            kind: 'folder',
+            executionHostId: 'runtime:box'
+          }),
+          makeRepo({ id: 'site', path: '/srv/site', executionHostId: 'runtime:box' })
+        ],
+        projects: [
+          {
+            ...saved,
+            id: 'repo:notes',
+            displayName: 'notes',
+            configUpdatedAt: 9_000_000_000_000,
+            sourceRepoIds: ['notes'],
+            members: [member('anchor', 'notes'), member('docs', 'docs')]
+          },
+          {
+            ...saved,
+            id: 'repo:site',
+            displayName: 'site',
+            configUpdatedAt: 5000,
+            sourceRepoIds: ['site'],
+            members: [member('remote-notes', 'notes')]
+          }
+        ]
+      })
+      const store = createStore()
+
+      store.updateRepo({ id: 'notes', executionHostId: 'local' }, { kind: 'git' })
+
+      // The newer revision keeps another host's older copy from putting Folder back.
+      expect(
+        store
+          .getProjects()
+          .map(({ id, configUpdatedAt, members }) => [
+            id,
+            configUpdatedAt,
+            members?.map(({ kind }) => kind)
+          ])
+      ).toEqual([
+        ['repo:notes', 9_000_000_000_001, ['git', 'folder']],
+        ['repo:site', 5000, ['folder']]
+      ])
+    } finally {
+      await closeTestStores()
+      await removeTempDirs([testState.dir])
+    }
+  })
+
   it.each([
     [
       'a fork',

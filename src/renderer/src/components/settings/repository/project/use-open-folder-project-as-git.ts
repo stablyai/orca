@@ -5,9 +5,9 @@ import {
   getRepoExecutionHostId,
   LOCAL_EXECUTION_HOST_ID,
   parseExecutionHostId
-} from '../../../../../../shared/execution-host/execution-host'
-import { isFolderRepo } from '../../../../../../shared/repository/repo-kind'
-import type { Repo } from '../../../../../../shared/repository/repo-types'
+} from '#shared/execution-host/execution-host'
+import { isFolderRepo } from '#shared/repository/repo-kind'
+import type { Repo } from '#shared/repository/repo-types'
 
 /** Whether a Folder project can offer "Open as Git repository", and the action that tries it. */
 export function useOpenFolderProjectAsGit(repo: Repo): {
@@ -41,7 +41,7 @@ export function useOpenFolderProjectAsGit(repo: Repo): {
       live = false
     }
   }, [isLocalFolder, repo.path])
-  // Why: paired hosts prove the switch and can't be probed here. A local Folder project that holds a .git is one the automatic upgrade skipped, and the refusal says why. SSH switches are not proven.
+  // Why: paired hosts prove the switch and can't be probed here. A local Folder project that holds a .git is one the automatic upgrade left alone; a refusal says why. SSH switches are not proven.
   // Linked folders keep one shared Folder project across hosts, so the automatic upgrade leaves them alone too.
   const canOpenAsGit =
     isFolderRepo(repo) &&
