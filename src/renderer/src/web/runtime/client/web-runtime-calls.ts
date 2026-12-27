@@ -69,7 +69,7 @@ export async function callRuntimeEnvelope<TResult = unknown>(
     params
   )
   if (manuallyDisconnectedEnvironmentIds.has(environment.id)) {
-    return manuallyDisconnectedResponse(environment)
+    return manuallyDisconnectedResponse(environment, { requestSent: true })
   }
   updateEnvironmentFromResponse(environment, response)
   return response as RuntimeRpcResponse<TResult>
@@ -204,7 +204,7 @@ export async function callEnvironmentEnvelope<TResult = unknown>(
     params
   )
   if (manuallyDisconnectedEnvironmentIds.has(environment.id)) {
-    return manuallyDisconnectedResponse(environment)
+    return manuallyDisconnectedResponse(environment, { requestSent: true })
   }
   updateEnvironmentFromResponse(environment, response)
   return response as RuntimeRpcResponse<TResult>

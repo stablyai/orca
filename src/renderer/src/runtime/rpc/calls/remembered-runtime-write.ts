@@ -1,3 +1,4 @@
+import { isPairedWebClientWindow } from '@/app-shell/chrome/desktop-window-chrome'
 import { translate } from '@/i18n/i18n'
 import { CLIENT_WRITE_REFUSED } from '#shared/rpc-contract/client-writes/client-write-params'
 import type { RpcMethodName } from '#shared/rpc-contract/rpc-params-catalog.generated'
@@ -33,7 +34,13 @@ function errorCode(error: unknown): unknown {
 }
 
 function errorData(error: unknown): object {
-  const data = error instanceof RuntimeRpcCallError ? error.response.error.data : undefined
+  // Orca Web's transport errors carry it themselves.
+  const data =
+    error instanceof RuntimeRpcCallError
+      ? error.response.error.data
+      : error instanceof Error && 'data' in error
+        ? error.data
+        : undefined
   return typeof data === 'object' && data !== null ? data : {}
 }
 
@@ -56,7 +63,8 @@ export async function callRememberedRuntimeWrite<TResult>(
   params: object,
   options: RuntimeRpcCallOptions = {}
 ): Promise<TResult> {
-  if (target.kind === 'local') {
+  // In Orca Web, `local` is its paired server.
+  if (target.kind === 'local' && !isPairedWebClientWindow()) {
     return callRuntimeRpc<TResult>(target, method, params, options)
   }
   const clientWriteId = createNonSecureContextUuid()
