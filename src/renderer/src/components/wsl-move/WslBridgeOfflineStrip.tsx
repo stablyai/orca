@@ -4,6 +4,8 @@ import { Button } from '@/components/ui/button'
 import { useTranslate } from '@/i18n/use-translate'
 import { runWithFinally } from '@/lib/run-with-finally'
 import { openWslHostsSetting } from '@/runtime/hosts/wsl/use-wsl-hosts-enabled'
+import { useAppStoreFields } from '@/store/use-app-store-keys'
+import { selectWorkspaceShown } from '@/lib/workspace/creation/worktree-creation-surface'
 import type { Repo } from '#shared/repository/repo-types'
 import { useOfflineWorkspaceWayOut } from '../wsl-drive-project/use-offline-workspace-way-out'
 import type { WslBridgeOfflineProject } from './OfflineWslProject'
@@ -52,7 +54,13 @@ export function WslBridgeOfflineStrip({
   const { step, why, moveStatus } = useWslBridgeOfflineStep(project)
   const actions = useWslBridgeOfflineActions(step, project)
   const [acting, setActing] = useState(false)
-  const setup = useWslBridgeHostSetup(project.distro)
+  const setup = useWslBridgeHostSetup(
+    project.distro,
+    useAppStoreFields(
+      ['activeView', 'activeWorktreeId', 'activePendingCreationId', 'pendingWorktreeCreations'],
+      (state) => selectWorkspaceShown(state, worktreeId)
+    )
+  )
   const busy = acting || setup.busy
   useNoteWslBridgeOfflineStrip(worktreeId, project.distro)
   const title = wslBridgeOfflineTitle(project, t)
@@ -78,9 +86,7 @@ export function WslBridgeOfflineStrip({
               disabled={busy}
               onClick={() => run(action)}
             >
-              {busy && action.id === 'move'
-                ? t('auto.components.sidebar.AddWslHostFormPanel.adding', 'Setting up…')
-                : action.label}
+              {action.label}
             </Button>
           ))}
           {step === 'none' || step === 'finishRemoval' ? (

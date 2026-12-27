@@ -9,7 +9,7 @@ import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { wslSetVersion2Command } from '../../../../shared/remote-runtime/wsl-hosts/wsl-host-failure-copy'
 import { isWslHostsSettingOn } from '../../../../shared/remote-runtime/wsl-hosts/wsl-hosts-setting'
 import { useWslHostsAcceptNewWork } from '../../runtime/hosts/wsl/use-wsl-hosts-enabled'
-import { useWslBridgeHostSetup } from './wsl-bridge-host-setup'
+import { useWslBridgeCardHostSetup } from './wsl-bridge-host-setup'
 import { moveWslBridgeDistro } from './wsl-bridge-move-distro'
 import { refreshWslBridgeDistroRegistry } from './wsl-bridge-distro-registry'
 import {
@@ -39,7 +39,7 @@ export function WslBridgeRemovalNoticeCard({
 }): React.JSX.Element {
   const t = useTranslate()
   const { distro, projects, cohort } = notice
-  const { busy, progress } = useWslBridgeHostSetup(distro)
+  const { busy, progress } = useWslBridgeCardHostSetup(distro)
   // Setting up a host can take a while: keep the slot so the card isn't swapped out mid-click.
   useHoldWslSidebarAsk('wsl-removal', busy)
   const bridgeOffline = useAppStoreKey('wslBridgeOffline')

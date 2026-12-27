@@ -21,7 +21,7 @@ import { useWslMoveGitDistros } from './use-wsl-move-git-distros'
 import { useWslMoveProjectDrives } from './use-wsl-move-project-drives'
 import { useHoldWslSidebarAsk } from './wsl-sidebar-ask-order'
 import { SidebarNoticeCard } from '../sidebar/SidebarNoticeCard'
-import { useWslBridgeHostSetup } from './wsl-bridge-host-setup'
+import { useWslBridgeCardHostSetup } from './wsl-bridge-host-setup'
 import { moveWslBridgeDistro } from './wsl-bridge-move-distro'
 
 const EMPTY_LEGACY_IDS: readonly string[] = []
@@ -58,7 +58,7 @@ export function WslBridgeMovePromptCard({
 }): React.JSX.Element {
   const t = useTranslate()
   const { distro, projects } = prompt
-  const { busy, progress } = useWslBridgeHostSetup(distro)
+  const { busy, progress } = useWslBridgeCardHostSetup(distro)
   // Setting up a host can take a while: keep the slot so the card isn't swapped out mid-click.
   useHoldWslSidebarAsk('wsl-move', busy)
   const move = (): void => {
