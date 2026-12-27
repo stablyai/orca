@@ -58,6 +58,7 @@ import { DirectMailStore } from './messages/direct-mailbox-routing'
 import { ForeignDirectMailStore } from './messages/foreign-direct-mailbox-routing'
 import { QuestionStore } from './questions/question-threads'
 import { OwnerMessageStore } from './owner-messages/owner-message-store'
+import { OwnerQuestionAnswerStore } from './owner-messages/owner-question-answers'
 import { DecisionGateStore } from './decision-gates/decision-gate-store'
 import { TaskStore } from './tasks/task-store'
 import { TaskStatusStore } from './tasks/task-status-transition'
@@ -126,6 +127,7 @@ export class OrchestrationDb extends OrchestrationConnection {
   readonly foreignDirectMail = new ForeignDirectMailStore(this)
   readonly questions = new QuestionStore(this)
   readonly ownerMessages = new OwnerMessageStore(this)
+  readonly ownerQuestionAnswers = new OwnerQuestionAnswerStore(this)
   readonly decisionGates = new DecisionGateStore(this)
   readonly tasks = new TaskStore(this)
   readonly taskStatus = new TaskStatusStore(this)

@@ -40,6 +40,7 @@ export class CrewActivityPart implements CrewActivity {
   bindOrchestrationReaders(db: OrchestrationDb): void {
     const { orchestration, mail } = this.deps
     mail.mailHandBack.bind(db)
+    db.ownerQuestionsReopenedListener = () => mail.notifyOwnerMessagesChanged()
     orchestration.crewDatabaseWatch.bind(db)
     orchestration.ensureOrchestrationFederationRelay()
     mail.scheduleRestoredMessageRepoints()

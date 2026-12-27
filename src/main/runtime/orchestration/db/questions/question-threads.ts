@@ -1,3 +1,4 @@
+import { keepAnswerMailWithAsker } from '../owner-messages/owner-answer-withdrawal'
 import { OrchestrationStore } from '../orchestration-store'
 import type { MessageRow, QuestionRow } from '../orchestration-records'
 import { OrchestrationError } from '../../orchestration-error'
@@ -326,7 +327,8 @@ export class QuestionStore extends OrchestrationStore {
           { kind: 'orca' }
         )
       }
-      // Every settlement passes here, so transfer helper mail to the Run here too.
+      // Every settlement passes here, so transfer helper mail to the Run here too, answers aside.
+      keepAnswerMailWithAsker(this.orchestration, dispatchId)
       handHelperMailToRun(this.orchestration, dispatchId)
       const questionIds = this.listPendingQuestionIdsForDispatch(dispatchId)
       if (questionIds.length === 0) {

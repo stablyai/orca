@@ -1,3 +1,4 @@
+import { takeBackUnreadAnswers } from '../db/owner-messages/owner-answer-withdrawal'
 import type {
   RuntimeOrchestration,
   RuntimeOrchestrationDeps
@@ -6,7 +7,7 @@ import type {
 type RetirementDeps = Pick<RuntimeOrchestrationDeps, 'records' | 'ptyHost' | 'tabs' | 'usageLimits'>
 type AuthorityStore = Pick<
   RuntimeOrchestration,
-  'restoredAuthorityOf' | 'forgetRestoredAuthority' | 'retireHookAuthority'
+  'restoredAuthorityOf' | 'forgetRestoredAuthority' | 'retireHookAuthority' | 'openedDb'
 >
 
 /** Takes from a terminal the authority its launched agent had.
@@ -36,6 +37,8 @@ export function retireTerminalLaunchAuthority(
   // Collected before the receipt is dropped, which a receipt-only pane's key comes from.
   const paneKeys = records.ptyPaneKeys.collect(ptyId)
   const heldLaunchIdentity = Boolean(pty.launchToken || pty.launchIncarnationId)
+  // Before the token goes: an owner's answer this launch never read is for it alone.
+  takeBackUnreadAnswers(authority.openedDb, pty, receipt)
   authority.forgetRestoredAuthority(ptyId)
   records.terminalIdentity.setPtyLaunchIdentity(pty, null, null)
   pty.launchAgent = null

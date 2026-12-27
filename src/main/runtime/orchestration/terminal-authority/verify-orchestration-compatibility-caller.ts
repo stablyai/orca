@@ -14,6 +14,8 @@ import type { RuntimePtyWorktreeRecord } from '../../terminal/records/runtime-te
 import type { RuntimeConstructionBindings as HostBindings } from '../../construction/runtime-construction-dependencies'
 import type { PtyPaneOf } from '../../terminal/surface/pty-pane-query'
 import { parsePaneKey } from '../../../../shared/workspace-layout/stable-pane-id'
+import { confirmAskingAgent, type AskingAgentIdentity } from './asking-agent-confirmation'
+import { proveTerminalLaunch, type TerminalLaunchProofReaders } from './terminal-launch-proof'
 
 type HostScope = OrchestrationCompatibilityTerminalAuthority['hostScope']
 
@@ -41,7 +43,15 @@ export function orchestrationHostScopeOf(
 
 /** Proves which live terminal an orchestration caller is. */
 export class OrchestrationCallerVerifier {
-  constructor(private readonly host: OrchestrationCallerVerifierHost) {}
+  private readonly launchProofReaders: TerminalLaunchProofReaders
+
+  constructor(private readonly host: OrchestrationCallerVerifierHost) {
+    this.launchProofReaders = {
+      restoredReceipt: (ptyId) => host.restoredAuthorityByPtyId.get(ptyId),
+      hostScopesEqual: (left, right) => this.hostScopesEqual(left, right),
+      attest: (claim) => host.attestHookAuthority(claim)
+    }
+  }
 
   verify(
     evidence: OrchestrationCompatibilityEvidence | null | undefined,
@@ -81,56 +91,38 @@ export class OrchestrationCallerVerifier {
       return null
     }
     const launchTokenHash = createHash('sha256').update(launchToken).digest('hex')
-    let terminalProvenance: 'current_runtime' | 'restored'
-    if (terminal.launchTokenHash) {
-      if (launchTokenHash !== terminal.launchTokenHash) {
-        return null
-      }
-      terminalProvenance = 'current_runtime'
-    } else {
-      const receipt = this.host.restoredAuthorityByPtyId.get(terminal.ptyId)
-      if (
-        !receipt ||
-        receipt.ptyId !== terminal.ptyId ||
-        receipt.worktreeId !== terminal.worktreeId ||
-        receipt.terminalHandle !== terminal.terminalHandle ||
-        receipt.paneKey !== terminal.paneKey ||
-        receipt.processIncarnation !== terminal.processIncarnation ||
-        !this.hostScopesEqual(receipt.hostScope, terminal.hostScope)
-      ) {
-        return null
-      }
-      terminalProvenance = 'restored'
-    }
-    if (
-      options?.currentRuntimeLaunchSufficient &&
-      terminalProvenance === 'current_runtime' &&
-      claimedPaneKey === terminal.paneKey
-    ) {
-      // Only an exact live-pane match may skip hook attestation after PTY, host and launch-secret checks.
-      return this.freezeAuthority(
-        terminal,
-        terminal.processIncarnation,
-        claimedPaneKey,
-        terminalHandle,
-        launchTokenHash
-      )
-    }
-    const attestation = this.host.attestHookAuthority({
-      paneKey: claimedPaneKey,
-      launchTokenHash,
-      connectionId: terminal.hostScope.kind === 'ssh' ? terminal.hostScope.targetId : null,
-      terminalProvenance
-    })
-    if (!attestation || attestation.paneKey !== terminal.paneKey) {
-      return null
-    }
-    return this.freezeAuthority(
+    const provedPaneKey = proveTerminalLaunch(
+      this.launchProofReaders,
       terminal,
-      terminal.processIncarnation,
-      attestation.paneKey,
-      terminalHandle,
-      launchTokenHash
+      launchTokenHash,
+      claimedPaneKey,
+      options
+    )
+    return provedPaneKey
+      ? this.freezeAuthority(
+          terminal,
+          terminal.processIncarnation,
+          provedPaneKey,
+          terminalHandle,
+          launchTokenHash
+        )
+      : null
+  }
+
+  /** The terminal of the agent `identity` proved, if it still runs in `paneKey`; see `confirmAskingAgent`. */
+  confirmAgent(
+    paneKey: string,
+    identity: AskingAgentIdentity,
+    handleForPane: (paneKey: string) => string | null
+  ): string | null {
+    return confirmAskingAgent(
+      {
+        ...this.launchProofReaders,
+        handleForPane,
+        terminalOf: (handle) => this.host.getDispatchAuthority(handle)
+      },
+      paneKey,
+      identity
     )
   }
 

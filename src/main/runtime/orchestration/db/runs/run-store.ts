@@ -1,3 +1,4 @@
+import { withdrawRunAnswersFromOthers } from '../owner-messages/owner-answer-withdrawal'
 import { OrchestrationStore } from '../orchestration-store'
 import { dropReaderlessRunQuestions } from '../questions/readerless-run-questions'
 import type { RunRow } from '../orchestration-records'
@@ -310,6 +311,10 @@ export class RunStore extends OrchestrationStore {
           )
           .run(run.id)
         this.orchestration.mailboxDeliveries.fenceUnacknowledgedMailboxDeliveries(`run:${run.id}`)
+        withdrawRunAnswersFromOthers(this.orchestration, run.id, {
+          paneKey: null,
+          orcaSessionId: null
+        })
         dropReaderlessRunQuestions(this.orchestration, run.id)
       }
     }

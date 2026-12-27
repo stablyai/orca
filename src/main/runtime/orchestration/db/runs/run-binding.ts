@@ -5,6 +5,7 @@ import { OrchestrationError } from '../../orchestration-error'
 import { LEGACY_CONTRACT_VERSION } from '../contract-constants'
 import { findCallerWorkerDispatches, workerRunBindingRefusal } from './worker-run-binding'
 import { repointUnreadRunMail } from './run-coordinator-handover'
+import { withdrawRunAnswersFromOthers } from '../owner-messages/owner-answer-withdrawal'
 import { noteRunQuestionTakers } from '../questions/run-question-takers'
 import {
   runBoundToCoordinator,
@@ -216,6 +217,7 @@ export class RunBindingStore extends OrchestrationStore {
       )
       .run(coordinator.terminalHandle, coordinator.paneKey, coordinator.orcaSessionId, runId)
     this.orchestration.mailboxDeliveries.fenceUnacknowledgedMailboxDeliveries(`run:${runId}`)
+    withdrawRunAnswersFromOthers(this.orchestration, runId, coordinator)
     if (update.repointsUnreadMail) {
       // A pointer the old coordinator was handed points the new one at nothing.
       repointUnreadRunMail(this.orchestration, runId)

@@ -4,9 +4,11 @@ export const OWNER_MESSAGE_HANDLER_GROUP: HandlerGroup = {
   name: 'owner-messages',
   keys: [
     'question add',
+    'question update',
     'question list',
     'question remove',
     'note add',
+    'note update',
     'note list',
     'note remove'
   ],

@@ -9,6 +9,7 @@ import type {
 } from '../../../../orchestration/db/messages/role-mailbox-delivery'
 import { resetRunMailboxAudienceCache } from '../../../../orchestration/db/messages/run-mailbox-audience-cache'
 import { runLifecycleWriteTransaction } from '../../../../orchestration/db/lifecycle-write-transaction-runner'
+import { withdrawOwedQuestionAnswers } from '../../../../orchestration/db/owner-messages/owner-answer-withdrawal'
 import { settleStructuredMailAttempt } from '../../../../orchestration/mailbox/structured-mail/structured-mail-custody'
 import { createStructuredMailboxPointerHost } from '../../../../orchestration/mailbox/structured-pointer/structured-mailbox-pointer-host'
 import { reconcileLifecycleMessage } from '../../../../orchestration/workers/lifecycle/lifecycle-reconciliation'
@@ -47,7 +48,10 @@ export class CheckMailReconciliation {
     /** Who this check hands the questions it reads to. */
     readonly taker: MailTaker,
     private readonly signal?: AbortSignal
-  ) {}
+  ) {
+    // Before any read, so a withdrawal that failed at launch end cannot reach this caller.
+    withdrawOwedQuestionAnswers(db)
+  }
 
   dispose(): void {
     clearTimeout(this.timer)

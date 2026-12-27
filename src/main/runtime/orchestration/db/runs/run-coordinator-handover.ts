@@ -11,6 +11,7 @@ import {
   type OrchestrationCoordinatorKey
 } from '../../addressing/orchestration-caller-identity'
 import { noteRunQuestionTakers } from '../questions/run-question-takers'
+import { withdrawRunAnswersFromOthers } from '../owner-messages/owner-answer-withdrawal'
 
 export type HandOverCoordinatorRunsOptions = {
   /** Put still-open Run-addressed worker asks these takers hold back to unread, so a fresh
@@ -66,6 +67,7 @@ export function handOverCoordinatorRuns(
         )
         .run(to, run.id)
       db.mailboxDeliveries.fenceUnacknowledgedMailboxDeliveries(mailbox)
+      withdrawRunAnswersFromOthers(db, run.id, { paneKey: null, orcaSessionId: to })
       repointUnreadRunMail(db, run.id)
       if (options?.reopenQuestionsOf) {
         db.questions.reopenRunQuestions([run.id], options.reopenQuestionsOf)

@@ -21,17 +21,35 @@ const SKILLS_FORCE_FLAG_HELP =
 const OWNER_MESSAGE_ID_HELP =
   '--id <id>             The id `add` printed; also accepted positionally'
 
+const QUESTION_HELP = {
+  title: '--title <text>         The question itself (up to 200 characters)',
+  context: '--context <markdown>   What your owner needs to decide (or --context-file <path|->)',
+  body: '--body <markdown>      The same as --context (or --body-file <path|->)',
+  option: "--option '<choice> | <consequence>'  A quick-reply button; repeat for each",
+  recommended: '--recommended <n>      The option you suggest, counting from 1'
+}
+
+const NOTE_HELP = {
+  title: '--title <text>         The news in one phrase (up to 200 characters)',
+  body: '--body <markdown>      What it means for your owner (or --body-file <path|->)'
+}
+
+const OWNER_MESSAGE_LIST_HELP = {
+  all: '--all                  Also list the ones that are closed'
+}
+
 const COMMAND_SCOPED_FLAG_HELP: Record<string, Record<string, string>> = {
-  'question add': {
-    title: '--title <text>         The question itself (up to 200 characters)',
-    body: '--body <markdown>      What your owner needs to decide (or --body-file <path|->)'
+  'question add': QUESTION_HELP,
+  'question update': { ...QUESTION_HELP, id: OWNER_MESSAGE_ID_HELP },
+  'question remove': {
+    id: OWNER_MESSAGE_ID_HELP,
+    note: '--note <text>          Why, kept with the question (or --note-file <path|->)'
   },
-  'question remove': { id: OWNER_MESSAGE_ID_HELP },
-  'note add': {
-    title: '--title <text>         The news in one phrase (up to 200 characters)',
-    body: '--body <markdown>      What it means for your owner (or --body-file <path|->)'
-  },
+  'question list': OWNER_MESSAGE_LIST_HELP,
+  'note add': NOTE_HELP,
+  'note update': { ...NOTE_HELP, id: OWNER_MESSAGE_ID_HELP },
   'note remove': { id: OWNER_MESSAGE_ID_HELP },
+  'note list': OWNER_MESSAGE_LIST_HELP,
   'bot item add': {
     title: BOT_ITEM_TITLE_HELP,
     for: '--for bot:<name>       Make the item for another bot'

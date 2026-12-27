@@ -135,6 +135,10 @@ const STRUCTURED_RUNTIME_PASSTHROUGH_CODES: ReadonlySet<string> = new Set([
   // An agent's note or question for its owner.
   'activity_off',
   'owner_message_not_found',
+  'owner_message_not_open',
+  // The owner's answer: the question was reworded, or its asker is gone.
+  'question_changed',
+  'asker_unavailable',
   'cursor_invalid',
   'cursor_dispatch_mismatch',
   'source_changed',

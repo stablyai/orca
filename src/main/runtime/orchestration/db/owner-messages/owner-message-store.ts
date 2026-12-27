@@ -1,13 +1,24 @@
-import type { OwnerMessage, OwnerMessageKind } from '#shared/owner-messages/owner-message'
+import {
+  OWNER_MESSAGE_KIND_STATES,
+  type OwnerMessage,
+  type OwnerMessageKind,
+  type OwnerQuestionReplies
+} from '#shared/owner-messages/owner-message'
+import { OrchestrationError } from '../../orchestration-error'
 import { generateId } from '../generated-id'
 import { OrchestrationStore } from '../orchestration-store'
+import { paneKeyMatchSuffix, REMOTE_ATTACHMENT_PANE_KEY_MATCH_SUFFIX_SQL } from '../pane-key-match'
 import {
-  isEquivalentPaneKey,
-  paneKeyMatchSuffix,
-  REMOTE_ATTACHMENT_PANE_KEY_MATCH_SUFFIX_SQL
-} from '../pane-key-match'
+  isSameAgent,
+  toOwnerMessage,
+  type OwnerMessageAuthor,
+  type OwnerMessageRow
+} from './owner-message-rows'
 
-/** Created with the tables on open, so no version step is needed. Reset leaves these rows: they are the owner's. */
+export type { OwnerMessageAuthor } from './owner-message-rows'
+
+/** Created with the tables on open, so no version step is needed; ensureOwnerQuestionColumns adds the rest.
+ *  Reset leaves these rows: they are the owner's. */
 export const OWNER_MESSAGE_SCHEMA_SQL = `
 CREATE TABLE IF NOT EXISTS owner_messages (
   id               TEXT PRIMARY KEY,
@@ -28,83 +39,80 @@ CREATE INDEX IF NOT EXISTS idx_owner_messages_pane_suffix
 CREATE INDEX IF NOT EXISTS idx_owner_messages_session ON owner_messages(orca_session_id);
 `
 
-type OwnerMessageRow = {
-  id: string
-  kind: OwnerMessageKind
-  worktree_id: string | null
-  pane_key: string | null
-  orca_session_id: string | null
-  title: string
-  body: string
-  created_at: number
-}
+/** An agent's words: an update names only what changes, and replies replace them all. */
+export type OwnerMessageWords = { title?: string; body?: string; replies?: OwnerQuestionReplies }
 
-const COLUMNS = 'id, kind, worktree_id, pane_key, orca_session_id, title, body, created_at'
+const NO_EFFECTS = { effectsApplied: false } as const
 
-/** Who writes: a chat by its session, a terminal agent by its pane. */
-export type OwnerMessageAuthor = Pick<OwnerMessage, 'worktreeId' | 'paneKey' | 'orcaSessionId'>
-
-function toMessage(row: OwnerMessageRow): OwnerMessage {
-  return {
-    id: row.id,
-    kind: row.kind,
-    worktreeId: row.worktree_id,
-    paneKey: row.pane_key,
-    orcaSessionId: row.orca_session_id,
-    title: row.title,
-    body: row.body,
-    createdAt: row.created_at
-  }
+function notFound(kind: OwnerMessageKind, id: string): OrchestrationError {
+  return new OrchestrationError(
+    'owner_message_not_found',
+    `No ${kind} ${id} of yours was found; your owner may have dealt with it, or another agent wrote it.`,
+    NO_EFFECTS
+  )
 }
 
 export class OwnerMessageStore extends OrchestrationStore {
   add(
     author: OwnerMessageAuthor,
-    message: Pick<OwnerMessage, 'kind' | 'title' | 'body'>
+    message: { kind: OwnerMessageKind; title: string; body: string; replies?: OwnerQuestionReplies }
   ): OwnerMessage {
-    const added: OwnerMessage = {
-      id: generateId(message.kind),
-      kind: message.kind,
-      worktreeId: author.worktreeId,
-      paneKey: author.paneKey,
-      orcaSessionId: author.orcaSessionId,
-      title: message.title,
-      body: message.body,
-      createdAt: Date.now()
-    }
+    const id = generateId(message.kind)
+    const now = Date.now()
     this.db
-      .prepare(`INSERT INTO owner_messages (${COLUMNS}) VALUES (?, ?, ?, ?, ?, ?, ?, ?)`)
-      .run(
-        added.id,
-        added.kind,
-        added.worktreeId,
-        added.paneKey,
-        added.orcaSessionId,
-        added.title,
-        added.body,
-        added.createdAt
+      .prepare(
+        `INSERT INTO owner_messages (id, kind, worktree_id, pane_key, orca_session_id, title, body,
+           ask_json, created_at, updated_at, asker_incarnation, asker_launch_hash)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
       )
-    return added
+      .run(
+        id,
+        message.kind,
+        author.worktreeId,
+        author.paneKey,
+        author.orcaSessionId,
+        message.title,
+        message.body,
+        message.replies ? JSON.stringify(message.replies) : null,
+        now,
+        now,
+        author.processIncarnation,
+        author.launchTokenHash
+      )
+    return this.get(id)!
   }
 
-  /** Every message the owner has not cleared and its agent has not removed, oldest first. */
+  get(id: string): OwnerMessage | undefined {
+    const row = this.row(id)
+    return row ? toOwnerMessage(row) : undefined
+  }
+
+  /** The agent that asked, as it proved itself then. */
+  askerOf(id: string): Pick<OwnerMessageAuthor, 'processIncarnation' | 'launchTokenHash'> {
+    const row = this.row(id)
+    return {
+      processIncarnation: row?.asker_incarnation ?? null,
+      launchTokenHash: row?.asker_launch_hash ?? null
+    }
+  }
+
+  /** Every message the owner has not dealt with and its agent has not removed, oldest first. */
   listOpen(): OwnerMessage[] {
     const rows = this.db
-      .prepare(
-        `SELECT ${COLUMNS} FROM owner_messages WHERE closed_at IS NULL ORDER BY created_at, rowid`
-      )
+      .prepare('SELECT * FROM owner_messages WHERE closed_at IS NULL ORDER BY created_at, rowid')
       .all()
-    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: COLUMNS names every column of OwnerMessageRow.
-    return (rows as OwnerMessageRow[]).map(toMessage)
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: SELECT * of the table this file creates.
+    return (rows as OwnerMessageRow[]).map(toOwnerMessage)
   }
 
-  /** The author's own open messages. An agent resumed in the same pane still sees what it wrote before. */
-  listOpenOf(author: OwnerMessageAuthor, kind: OwnerMessageKind): OwnerMessage[] {
+  /** The author's own messages of a kind, not a replaced agent's; `all` adds the ones it no longer sees. */
+  listOf(author: OwnerMessageAuthor, kind: OwnerMessageKind, all = false): OwnerMessage[] {
+    const spec = OWNER_MESSAGE_KIND_STATES[kind]
+    const states: readonly string[] = all ? spec.states : spec.agentStates
     const rows = this.db
       .prepare(
-        `SELECT ${COLUMNS} FROM owner_messages
-         WHERE closed_at IS NULL AND kind = ?
-           AND (${REMOTE_ATTACHMENT_PANE_KEY_MATCH_SUFFIX_SQL} = ? OR orca_session_id = ?)
+        `SELECT * FROM owner_messages
+         WHERE kind = ? AND (${REMOTE_ATTACHMENT_PANE_KEY_MATCH_SUFFIX_SQL} = ? OR orca_session_id = ?)
          ORDER BY created_at, rowid`
       )
       .all(
@@ -112,27 +120,95 @@ export class OwnerMessageStore extends OrchestrationStore {
         author.paneKey === null ? null : paneKeyMatchSuffix(author.paneKey),
         author.orcaSessionId
       )
-    // The suffix only narrows; isEquivalentPaneKey decides whether it is the same pane.
-    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: COLUMNS names every column of OwnerMessageRow.
+    // The suffix only narrows; isSameAgent decides.
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: SELECT * of the table this file creates.
     return (rows as OwnerMessageRow[])
-      .filter(
-        (row) =>
-          (author.orcaSessionId !== null && row.orca_session_id === author.orcaSessionId) ||
-          (author.paneKey !== null &&
-            row.pane_key !== null &&
-            isEquivalentPaneKey(row.pane_key, author.paneKey))
-      )
-      .map(toMessage)
+      .filter((row) => states.includes(row.state) && isSameAgent(row, author))
+      .map(toOwnerMessage)
   }
 
-  /** Returns whether this call closed it; closing a closed message changes nothing. */
-  close(id: string, by: 'agent' | 'owner'): boolean {
+  /** New words for the author's own message while its owner has not dealt with it. */
+  update(
+    kind: OwnerMessageKind,
+    id: string,
+    author: OwnerMessageAuthor,
+    change: OwnerMessageWords
+  ): OwnerMessage {
+    const row = this.ownRow(kind, id, author)
+    if (row.state !== 'open') {
+      throw new OrchestrationError(
+        'owner_message_not_open',
+        `The ${kind} ${id} is already ${row.state}, so it can no longer change; add a new one instead.`,
+        NO_EFFECTS
+      )
+    }
+    const next = {
+      title: change.title ?? row.title,
+      body: change.body ?? row.body,
+      askJson: change.replies ? JSON.stringify(change.replies) : row.ask_json
+    }
+    const reworded =
+      next.title !== row.title || next.body !== row.body || next.askJson !== row.ask_json
+    this.db
+      .prepare(
+        `UPDATE owner_messages SET title = ?, body = ?, ask_json = ?, updated_at = ?,
+           revision = revision + ? WHERE id = ?`
+      )
+      .run(next.title, next.body, next.askJson, Date.now(), reworded ? 1 : 0, id)
+    return this.get(id)!
+  }
+
+  /** The author's own message, now removed; when it already left the owner's list, when and by whom
+   *  stays. Removing it again changes nothing. */
+  removeOwn(
+    kind: OwnerMessageKind,
+    id: string,
+    author: OwnerMessageAuthor,
+    note: string | undefined
+  ): OwnerMessage {
+    const row = this.ownRow(kind, id, author)
+    if (row.state !== 'removed') {
+      const now = Date.now()
+      this.db
+        .prepare(
+          `UPDATE owner_messages SET state = 'removed', close_note = ?, updated_at = ?,
+             closed_at = COALESCE(closed_at, ?), closed_by = COALESCE(closed_by, 'agent')
+           WHERE id = ?`
+        )
+        .run(note ?? null, now, now, id)
+    }
+    return this.get(id)!
+  }
+
+  /** The owner is done with a message without answering it: a note is read, a question set aside,
+   *  which mails its agent nothing. Returns whether this call closed it. */
+  closeByOwner(id: string): boolean {
+    const now = Date.now()
     return (
       this.db
         .prepare(
-          'UPDATE owner_messages SET closed_at = ?, closed_by = ? WHERE id = ? AND closed_at IS NULL'
+          `UPDATE owner_messages
+           SET state = CASE kind WHEN 'note' THEN 'read' ELSE 'removed' END,
+               closed_at = ?, closed_by = 'owner', updated_at = ?
+           WHERE id = ? AND state = 'open'`
         )
-        .run(Date.now(), by, id).changes === 1
+        .run(now, now, id).changes === 1
     )
+  }
+
+  private row(id: string): OwnerMessageRow | undefined {
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: SELECT * of the table this file creates.
+    return this.db.prepare('SELECT * FROM owner_messages WHERE id = ?').get(id) as
+      | OwnerMessageRow
+      | undefined
+  }
+
+  /** Another agent's message reads as absent, so ids leak nothing. */
+  private ownRow(kind: OwnerMessageKind, id: string, author: OwnerMessageAuthor): OwnerMessageRow {
+    const row = this.row(id)
+    if (!row || row.kind !== kind || !isSameAgent(row, author)) {
+      throw notFound(kind, id)
+    }
+    return row
   }
 }

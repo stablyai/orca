@@ -30,6 +30,8 @@ export abstract class OrchestrationConnection {
   mailHandBackListener: ((handBack: MailHandBack) => void) | undefined
   /** Told after a Run binds or changes its coordinator so pending gone reports and escalations redrive. */
   runCoordinatorBoundListener: ((runId: string) => void) | undefined
+  /** Told when questions reopened for the owner because their asker never read the answer. */
+  ownerQuestionsReopenedListener: (() => void) | undefined
   /** Told which mailboxes mail was read from, after the consuming write commits. */
   mailReadListener: ((mailboxes: string[]) => void) | undefined
   /** Whether that listener wants reads now; false skips reading which mailboxes they came from. */

@@ -247,6 +247,8 @@ export function resolveBareOrchestrationRecipient(params: {
   terminalRecipient?: TerminalAgentRecipient
   /** Mail coming home or a notice: refusing it tells nobody, so it still queues in the recipient's Run. */
   noSenderToRefuse?: true
+  /** For mail the agent must read now: a Run it no longer coordinates is not its mailbox. */
+  currentOwnersOnly?: true
 }): BareRecipientResolution {
   const { runtime, db, terminalRecipient: terminal = null } = params
   const sessionStore = readAgentSessionRecordStore()
@@ -273,7 +275,9 @@ export function resolveBareOrchestrationRecipient(params: {
     dispatches,
     legacyAttachment: () => legacyAttachedRecipient(db, params, party.terminalHandle, paneKey),
     ownerRunIds: () =>
-      db.runs.getRunMailboxOwnerIdsForHandle(handle, params.legacyAdoptedMailboxOwner),
+      params.currentOwnersOnly
+        ? []
+        : db.runs.getRunMailboxOwnerIdsForHandle(handle, params.legacyAdoptedMailboxOwner),
     readsOwnMail: session
       ? party.terminalHandle === null
       : party.orcaSessionId === null && !isStructuredWorkerHandle(handle),

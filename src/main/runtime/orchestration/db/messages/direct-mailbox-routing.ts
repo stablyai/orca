@@ -1,3 +1,4 @@
+import { QUESTION_MAIL_SENDER } from '#shared/owner-messages/owner-message'
 import { OrchestrationStore } from '../orchestration-store'
 import type { MessageType } from '../orchestration-records'
 import { ORCHESTRATION_DELIVERY_BATCH_LIMIT, type MailboxRoutingPage } from './mailbox-routing-page'
@@ -148,6 +149,7 @@ export class DirectMailStore extends OrchestrationStore {
             `SELECT id, type FROM messages INDEXED BY idx_messages_unread_current_inbox
          WHERE run_id = ? AND to_handle = ? AND read = 0
            AND delivery_contract = 'current_delivery'${throughClause}
+           AND from_handle <> '${QUESTION_MAIL_SENDER}'
          ORDER BY sequence LIMIT ?`
           )
           .all(...params) as { id: string; type: MessageType }[]

@@ -11,6 +11,7 @@ const POSTS_REFUSED_HERE: ReadonlySet<string> = new Set([
   'connector.postOwner',
   'connector.reply',
   'ownerMessages.add',
+  'ownerMessages.update',
   'ownerMessages.remove'
 ])
 

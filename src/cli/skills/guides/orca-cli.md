@@ -63,13 +63,13 @@ ORCA agent read <orca_session_id:id> --json
 
 ```text
 ORCA note add --title '<the news in one phrase>' --body '<what it means for them>' --json
-ORCA question add --title '<the question>' --body '<what they need to decide, and what you suggest>' --json
+ORCA question add --title '<the question>' --context '<what they need to decide>' --option '<choice> | <what it leads to>' --option '<choice>' --recommended 1 --json
 ORCA question remove <id> --json
 ```
 
 Your user reads these in Orca's Activity, in full and apart from chat replies, so send few: a note when a task is finished or something unexpected changes it, a question when a decision can wait while you work on. Never send progress. Write for someone who has not followed the work; the body takes Markdown.
 
-- Do not wait for an answer. It comes as an ordinary message in this chat or terminal; then remove the question. If you cannot go on without it, ask in your reply instead.
+- Do not wait for an answer. It comes as mail from `orca:questions` to you alone; record it, then remove the question. If you cannot go on without it, ask in your reply instead. To change the question, `ORCA question update <id>`: an answer to the old wording is refused.
 - With `activity_off` nothing was stored: say it in your reply.
 
 ## Worktrees
