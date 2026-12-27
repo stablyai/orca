@@ -168,6 +168,17 @@ export function useMobileNativeChatSessionOptionController(args: {
         : sessionOptions,
     [sessionOptions, terminalOptionSurface]
   )
+  const harnessSwitchContext = useMemo(
+    () => ({
+      client,
+      hostId,
+      worktreeId,
+      agent,
+      connected: args.connected === true,
+      hostCapabilities: args.hostCapabilities ?? null
+    }),
+    [agent, args.connected, args.hostCapabilities, client, hostId, worktreeId]
+  )
   const nativeChatSessionOptions = useMemo<MobileNativeChatSessionOptionPickersProps | null>(
     () =>
       activeChatStructured
@@ -175,34 +186,20 @@ export function useMobileNativeChatSessionOptionController(args: {
           ? {
               controller: structuredController,
               isWorking,
-              ...(structured.harnessSwitch
-                ? {
-                    harnessSwitch: structured.harnessSwitch,
-                    harnessSwitchContext: {
-                      client,
-                      hostId,
-                      worktreeId,
-                      connected: args.connected === true,
-                      hostCapabilities: args.hostCapabilities ?? null
-                    }
-                  }
-                : {})
+              harnessSwitch: structured.harnessSwitch,
+              harnessSwitchContext
             }
           : null
         : terminalController.snapshot.length > 0
-          ? { controller: terminalController, isWorking }
+          ? { controller: terminalController, isWorking, harnessSwitchContext }
           : null,
     [
       activeChatStructured,
-      args.connected,
-      args.hostCapabilities,
-      client,
-      hostId,
+      harnessSwitchContext,
       isWorking,
       structured.harnessSwitch,
       structuredController,
-      terminalController,
-      worktreeId
+      terminalController
     ]
   )
 

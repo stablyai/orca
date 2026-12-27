@@ -13,6 +13,7 @@ import {
   ProviderAccountOrderUpdateSchema
 } from './provider-account-order-schema'
 import { PausedAccountsSchema } from './paused-accounts'
+import { AgentPinnedModelsSchema } from './agent-pinned-models'
 import { HOST_SETTINGS_WRITABLE_WHEN_REPORTED } from './host-setting-write-compatibility'
 import { DEFAULT_NATIVE_CHAT_IDLE_STOP_MINUTES } from '../native-chat/settings/native-chat-idle-stop'
 import { PromptSuggestionPredictorSchema } from '../native-chat/prompt-suggestions/prompt-suggestion-predictor-schema'
@@ -160,6 +161,7 @@ const HOST_OWNED_SETTINGS = {
   codexShareHistoryAcrossAccounts: hostSwitch(true),
   codexTerminalServerIsolation: hostSwitch(true),
   providerAccountOrder: hostSetting(() => ProviderAccountOrderSchema, {}),
+  agentPinnedModels: hostSetting(() => AgentPinnedModelsSchema, {}),
   automaticAccountSwitching: hostSwitch(false),
   pausedAccounts: hostSetting(() => PausedAccountsSchema, {}),
   deleteChatHistoryWithWorkspace: hostSwitch(false),
