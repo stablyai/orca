@@ -1,7 +1,9 @@
 // @vitest-environment happy-dom
 // A kept worktree has no row and refuses saves: without the copy its unsaved text is out of reach for good.
 import { expect, it, vi } from 'vitest'
+import { windowAcknowledgedSessionEntries } from '@/lib/workspace/persistence/workspace-session-acknowledged-entries'
 import { useAppStore } from '@/store/index'
+import type { OpenFile } from '@/store/slices/editor/types/open-file'
 import type * as ClosedFiles from './closed-unsaved-files-toast'
 import { createKeptWorktreeTextCopier } from './kept-worktree-text-copies'
 import { TEST_REPO } from '@/store/repos/repo.test-fixture'
@@ -98,4 +100,45 @@ it('copies again after a crash before the copy was saved', async () => {
   await start('typed')()
   await start('typed')()
   expect(opened).toHaveLength(2)
+})
+
+it('copies again after a crash when main did not keep the text of the copy', async () => {
+  localStorage.clear()
+  opened.length = 0
+  const copy: OpenFile = {
+    id: 'copy',
+    filePath: '/r/a (recovered from away).txt',
+    relativePath: 'a (recovered from away).txt',
+    worktreeId: main.id,
+    language: 'plaintext',
+    mode: 'edit',
+    isDirty: true
+  }
+  const run = async (): Promise<void> => {
+    const copyTexts = start('typed')
+    useAppStore.setState((state) => ({
+      openFiles: [...state.openFiles, copy],
+      editorDrafts: { ...state.editorDrafts, copy: 'typed' }
+    }))
+    await copyTexts()
+  }
+  await run()
+  await run()
+  expect(opened).toHaveLength(2)
+  windowAcknowledgedSessionEntries.seed('local', {
+    openFilesByWorktree: {
+      [main.id]: [
+        {
+          filePath: copy.filePath,
+          relativePath: copy.relativePath,
+          worktreeId: main.id,
+          language: 'plaintext',
+          dirtyDraftContent: 'typed'
+        }
+      ]
+    }
+  })
+  await run()
+  await run()
+  expect(opened).toHaveLength(3)
 })

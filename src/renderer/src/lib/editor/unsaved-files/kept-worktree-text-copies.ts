@@ -4,6 +4,7 @@ import { saveOpenDraftsNow } from '@/lib/workspace/persistence/open-draft-save'
 import { shouldPersistWorkspaceSession } from '@/lib/workspace/persistence/workspace-session'
 import { useAppStore } from '@/store/index'
 import { unsavedTextsOfWorkspaces } from '@/store/slices/worktrees/teardown/missing-workspace-unsaved-texts'
+import { isInSavedSession } from '@/store/slices/editor/closing/files-to-ask-about-on-close'
 import {
   flushPurgedWorkspaceEdits,
   type ClosedUnsavedFile
@@ -86,7 +87,7 @@ async function copyTexts(copied: Map<string, string>): Promise<void> {
     openedIn
   )
   if (openedIn.size > 0) {
-    await rememberCopies(copied)
+    await rememberCopies(copied, new Set(openedIn.values()))
   }
 }
 
@@ -95,10 +96,17 @@ const textKey = (draft: PersistedOpenFile): string =>
   fingerprintString(draft.dirtyDraftContent ?? '')
 
 /** Only once the copies' text is saved: after a crash, one copy too many beats an empty one. */
-async function rememberCopies(copied: ReadonlyMap<string, string>): Promise<void> {
+async function rememberCopies(
+  copied: ReadonlyMap<string, string>,
+  copyIds: ReadonlySet<string>
+): Promise<void> {
   try {
     await saveOpenDraftsNow()
-    if (shouldPersistWorkspaceSession(useAppStore.getState())) {
+    const state = useAppStore.getState()
+    const isSaved = state.openFiles.every(
+      (file) => !copyIds.has(file.id) || !file.isDirty || isInSavedSession(state, file)
+    )
+    if (isSaved && shouldPersistWorkspaceSession(state)) {
       localStorage.setItem(STORAGE_KEY, JSON.stringify([...copied].slice(-MAX_COPIES)))
     }
   } catch (error) {

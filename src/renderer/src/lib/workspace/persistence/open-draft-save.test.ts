@@ -138,7 +138,9 @@ it.each(['the save itself', 'an earlier background save'])(
 it('saves a text again that main dropped before it held the tab', async () => {
   openUnsaved('kept here')
   lacksTab = true
-  await expect(saveOpenDraftsNow()).rejects.toThrow()
+  // A text main never keeps, as of a workspace it dropped, must not fail every other save.
+  await saveOpenDraftsNow()
+  expect(onDisk).not.toContain('kept here')
   lacksTab = false
   await saveOpenDraftsNow()
   expect(onDisk).toContain('kept here')

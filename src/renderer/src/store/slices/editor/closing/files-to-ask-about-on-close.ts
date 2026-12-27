@@ -39,7 +39,8 @@ function isKeptOnlyHere(state: AppState, worktreeId: string): boolean {
   )
 }
 
-function isInSavedSession(state: AppState, file: OpenFile): boolean {
+/** Whether main holds this open file's current unsaved text. */
+export function isInSavedSession(state: AppState, file: OpenFile): boolean {
   // A browser's session holds no texts, a paired server's text is not in this one, and only edit tabs are saved.
   if (file.mode !== 'edit' || file.runtimeEnvironmentId || isWebClientLocation()) {
     return false

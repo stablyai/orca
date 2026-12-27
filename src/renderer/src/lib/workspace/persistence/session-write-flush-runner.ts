@@ -197,7 +197,7 @@ export function createSessionWriteFlushRunner(deps: SessionWriteFlushRunnerDeps)
     flushPendingWrite()
     if (writing) {
       await inFlightWrite
-      return !lastWriteFailed && skippedFields.size === 0 && !deps.unkeptFields?.().length
+      return !lastWriteFailed && skippedFields.size === 0
     }
     return pendingChangedFields.size === 0
   }
