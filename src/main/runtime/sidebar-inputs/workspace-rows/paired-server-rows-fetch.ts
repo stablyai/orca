@@ -4,7 +4,7 @@ import type {
 } from '../../mobile-desktop-relay/mobile-desktop-relay-hosts'
 import type { ServerReadsInParts } from '../../mobile-desktop-relay/server-reads-in-parts'
 import { fetchServerWorktreeRows } from '../../mobile-desktop-relay/server-worktree-fetch'
-import { fetchPairedServerCatalog } from '../../../../shared/sidebar-list/catalog/paired-server-catalog'
+import { fetchPairedServerCatalog } from '#shared/sidebar-list/catalog/paired-server-catalog'
 import type { ServerEntry } from './paired-server-rows-state'
 
 export async function fetchPairedServerEntry(params: {

@@ -1,7 +1,7 @@
 import { unregisterAgentCliConsent } from '../host-runtime-capabilities'
 import type { createAgentCliAutoUpdate } from '../../agent-cli-update/agent-cli-auto-update'
 import type { OrcaRuntimeService } from '../orca-runtime'
-import type { AgentCliAutoUpdateState } from '../../../shared/updater/agent-cli-update-mode'
+import type { AgentCliAutoUpdateState } from '#shared/updater/agent-cli-update-mode'
 import { structuredAgentIdle } from '../../native-chat/agent-session-wire/host/structured-agent-session-registry'
 import { structuredAgentSessionHostRefusal } from '../agent-session/installation/structured-agent-session-host-refusal'
 
