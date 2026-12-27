@@ -5,7 +5,7 @@ import { selectOwnedMail } from '../../runtime/orchestration/structured-mail-own
 import { resumeBotGroupReplies } from './bot-group-latest'
 import { botMailOwner } from './bot-group-runtime'
 import { busy, room, setup } from './bot-group-recovery.test-fixture'
-import type { GroupJournal } from '../../../shared/bots/groups/bot-group-turn-takeovers'
+import type { GroupJournal } from '#shared/bots/groups/bot-group-turn-takeovers'
 import { groupTurnSnapshot } from '../chats/bot-journal-submission.test-fixture'
 
 const sleep = vi.hoisted(() => vi.fn(async () => {}))
