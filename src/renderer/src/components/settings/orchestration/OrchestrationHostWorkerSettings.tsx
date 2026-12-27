@@ -75,7 +75,7 @@ export function OrchestrationHostWorkerSettings({
         min={1}
         integer
         disabled={depthState !== 'ready' || !hostScope.available}
-        onChange={(nestedWorkerMaxDepth) => void depth.update(nestedWorkerMaxDepth)}
+        onChange={(nestedWorkerMaxDepth) => depth.update(nestedWorkerMaxDepth)}
       />
       <SettingsSwitchRow
         label={getWorkerAutoReleaseTitle(t)}
