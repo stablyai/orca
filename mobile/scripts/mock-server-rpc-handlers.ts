@@ -12,10 +12,6 @@ import { handleMockFilePreviewRequest } from './mock-server-file-preview-data'
 import { handleMockForkedChatsRequest } from './mock-server-forked-chats-scenario'
 import { handleMockGitRequest, resetMockGitState } from './mock-server-git-state'
 import { handleMockHostMetadataRequest } from './mock-server-host-metadata-rpc'
-import {
-  handleMockLimitedQueueRequest,
-  type MockLimitedQueue
-} from './mock-server-limited-queue-scenario'
 import { handleMockAccountRequest, resetMockAccountSubscriptions } from './mock-server-account-rpc'
 import { resetMockAccountState } from './mock-server-account-state'
 import {
@@ -31,7 +27,6 @@ import { createMockRepos, createMockWorktrees, readScenarioNumber } from './mobi
 export type MockRequestOptions = {
   nativeChat?: MockNativeChatOptions
   forkedChats?: boolean
-  limitedQueue?: MockLimitedQueue
 }
 
 const MOCK_REPO_COUNT = readScenarioNumber('MOCK_REPO_COUNT', 2)
@@ -155,13 +150,6 @@ export function handleRequest(
 
   // Each returns false for methods it does not own; first owner wins.
   if (
-    handleMockLimitedQueueRequest(
-      request,
-      respond,
-      success,
-      terminalListWorktreeId(request.params?.worktree),
-      options?.limitedQueue
-    ) ||
     handleMockForkedChatsRequest(request, respond, success, options?.forkedChats) ||
     handleMockGitRequest(request, respond, success) ||
     handleMockFilePreviewRequest(request, respond, success, error) ||
