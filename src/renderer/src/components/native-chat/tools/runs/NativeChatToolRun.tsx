@@ -241,7 +241,7 @@ export function NativeChatToolRun({
             {latestCallLabel ? (
               <span
                 className={cn(
-                  'min-w-0 font-sans text-xs text-chat-foreground-faint',
+                  'min-w-0 font-sans text-sm text-chat-foreground-faint',
                   found === null ? 'truncate' : 'break-words'
                 )}
               >
