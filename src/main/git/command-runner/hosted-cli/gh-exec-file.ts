@@ -2,6 +2,7 @@ import {
   classifyGhRateLimitBucket,
   createGhRateLimitBlockedError,
   getGhRateLimitBlockedUntilMs,
+  ghRateLimitRoute,
   ghRateLimitScopeKey,
   isGhPrimaryRateLimitStderr,
   isGhLocalOnlyCommand,
@@ -100,7 +101,8 @@ function assertGhRateLimitScopeAvailable(
   const blockedUntilMs = getGhRateLimitBlockedUntilMs(
     bucket,
     Date.now(),
-    ghRateLimitScope(args, options, resolved)
+    ghRateLimitScope(args, options, resolved),
+    ghRateLimitRoute(args)
   )
   if (blockedUntilMs !== null) {
     throw createGhRateLimitBlockedError(bucket, blockedUntilMs)
@@ -268,7 +270,8 @@ export async function ghExecFileWithScopeAsync(
       }
       const { stderr } = extractExecError(err)
       if (isGhPrimaryRateLimitStderr(stderr)) {
-        notifyGhPrimaryRateLimit(rateLimitBucket, ghRateLimitScope(args, options, resolved))
+        const scope = ghRateLimitScope(args, options, resolved)
+        notifyGhPrimaryRateLimit(rateLimitBucket, scope, ghRateLimitRoute(args))
       }
       if (
         process.platform === 'win32' &&

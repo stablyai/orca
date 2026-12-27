@@ -19,9 +19,9 @@ import {
 import { errorMessage } from '../../../../shared/errors/error-message'
 import {
   abortWithRecovery,
-  confirmDurableCommit,
-  type OrcadMigrationDestinationCatalog
+  confirmDurableCommit
 } from '../../../managed-server/migration/cutover/orcad-migration-cutover-coordinator'
+import type { OrcadMigrationDestinationCatalog } from '../../../managed-server/migration/catalog/orcad-migration-destination-catalog'
 import { orcadMigrationRequestFits } from '../../../managed-server/migration/catalog/orcad-migration-request-budget'
 import { wslHostsServing } from '../../../wsl/host-lifecycle/wsl-host-gate'
 import {

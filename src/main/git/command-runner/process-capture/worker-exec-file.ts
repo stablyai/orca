@@ -13,8 +13,6 @@ import {
 } from '../../../worker-thread-child-process/worker-thread-child-process'
 import { applyGitEnvRecipe, type GitEnvRecipe } from '../git-environment/git-process-env'
 
-export type { GitEnvRecipe }
-
 export type ExecFileCaptureOptions = Omit<ExecFileOptions, 'timeout'> &
   ExitDrainOptions & {
     timeout?: number
@@ -73,6 +71,9 @@ export async function capturesOnWorker(
   }
   if (options.canStart || hasLocalCommandSelection(command)) {
     return false
+  }
+  if (process.platform === 'darwin') {
+    return options.spawnOnWorkerThread !== false && whenSpawnWorkerReady()
   }
   // A booting worker would delay this result, so main spawns meanwhile unless the caller must stay off main.
   return options.spawnOnWorkerThread === true ? whenSpawnWorkerReady() : spawnWorkerReadyNow()

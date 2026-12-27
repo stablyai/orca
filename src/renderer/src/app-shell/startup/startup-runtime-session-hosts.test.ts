@@ -256,4 +256,23 @@ describe('listRuntimeSessionHostsForStartup', () => {
       ratio: 0.5
     })
   })
+
+  it("reads the saved tabs of a paired machine's own WSL host, which no saved server names", async () => {
+    const relayed: ExecutionHostId = 'runtime:relayed-wsl%3Adesk%3Awsl%253AUbuntu'
+    vi.stubGlobal('window', {
+      api: {
+        runtimeEnvironments: { list: async () => [{ id: 'desk' }] },
+        session: {
+          listHostIds: async () => [
+            'local',
+            relayed,
+            'runtime:relayed-wsl%3Aremoved%3Awsl%253AUbuntu',
+            'runtime:removed'
+          ]
+        }
+      }
+    })
+
+    expect((await listRuntimeSessionHostsForStartup()).hostIds).toEqual(['runtime:desk', relayed])
+  })
 })

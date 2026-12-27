@@ -1,6 +1,6 @@
 import { useTranslate } from '@/i18n/use-translate'
 import { Brain } from 'lucide-react'
-import { openBotSettings } from '@/components/bots/bot-settings-open'
+import { openBotSettings } from '@/lib/bots/settings/bot-settings-open'
 import {
   BOT_MEMORY_UPDATED_COPY as COPY,
   botMemoryUpdatedRows,

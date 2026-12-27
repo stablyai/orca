@@ -11,7 +11,7 @@ import {
   readProviderControlCompletion,
   type ProviderControlCompletion
 } from './provider-control-completion'
-import { assertProviderSpawnAllowed, trackHostLaunch } from '../startup/quit/host-shutdown-state'
+import { assertProviderSpawnAllowed, trackHostLaunch } from '../host/host-shutdown-state'
 import { DirectProviderStop } from './direct-provider-stop'
 import { drainDirectProviderOutput, pipeDirectProviderOutput } from './direct-provider-output-drain'
 import { pipeDirectProviderInput } from './direct-provider-input'

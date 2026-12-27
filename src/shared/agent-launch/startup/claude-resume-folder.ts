@@ -58,11 +58,11 @@ function isClaudeResumeFolderWord(word: string): boolean {
 }
 
 /** `command`'s `claude` behind the claudeResumeFolderPrefix words right before it: those words,
- *  the token index they start at, and where `claude` starts in `command`. */
+ *  the token index they start at, and where they and `claude` start in `command`. */
 export function claudeResumeFolderLaunch(
   command: string,
   shell: AgentStartupShell
-): { words: string[]; firstWordIndex: number; claudeStart: number } | null {
+): { words: string[]; firstWordIndex: number; wordsStart: number; claudeStart: number } | null {
   if (
     !isPosixStartupShell(shell) ||
     !CLAUDE_RESUME_FOLDER_ENV.some((name) => command.includes(`${name}=`))
@@ -87,6 +87,7 @@ export function claudeResumeFolderLaunch(
     ? {
         words: parsed.tokens.slice(start, index),
         firstWordIndex: start,
+        wordsStart: parsed.spans[start].start,
         claudeStart: parsed.spans[index].start
       }
     : null

@@ -12,7 +12,10 @@ import type { Bot } from '../../shared/bot-types'
 import { ShareAcceptDelivery } from '../../shared/connector-share-contract'
 import { acceptBotShare } from '../bots/sharing/bot-team-share-deliveries'
 import { withTeamSharingOn } from '../bots/team-share/team-sharing-switch.test-fixture'
-import { openBotTeamShareOffer, openComputerCode } from '../../shared/bots/bot-team-share-seal'
+import {
+  openBotTeamShareOffer,
+  openComputerCode
+} from '../../shared/bots/sharing/bot-team-share-seal'
 import {
   THIS_COMPUTER_PATH,
   type ComputerOpenAnswer,
@@ -182,7 +185,7 @@ beforeEach(async () => {
       phones: kept
     })
   access = accessWith(phones)
-  runtime.phoneAccess = access
+  runtime.parts.bots.phoneAccess = access
 })
 
 afterEach(async () => {

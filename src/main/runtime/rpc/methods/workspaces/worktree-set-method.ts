@@ -1,12 +1,16 @@
 import { WorktreeSet } from '../../../../../shared/rpc-contract/workspaces/worktree-params'
 import { displayNameUpdatePinsLabel } from '../../../../../shared/worktree/metadata/display-name-provenance'
-import { getWorkspaceStatusWarning } from '../../../../../shared/workspace/status/workspace-status-warning'
+import {
+  getWorkspaceStatusWarning,
+  resolveWorkspaceStatusInput
+} from '../../../../../shared/workspace/status/workspace-status-warning'
 import { defineMethod } from '../../core'
 
 export const WORKTREE_SET_METHOD = defineMethod({
   name: 'worktree.set',
   permission: 'workspace',
   share: 'not-shared',
+  callers: { phone: 'execution-host', teammate: { class: 'scoped', hostWindow: 'none' } },
   params: WorktreeSet,
   handler: async (params, { runtime, callerScope, pairedDeviceId }) => {
     const acknowledgement =
@@ -26,11 +30,14 @@ export const WORKTREE_SET_METHOD = defineMethod({
         (await runtime.readStoreInstallationId().catch(() => undefined))
         ? params.botOwner
         : undefined
+    const readStatuses = (): unknown => runtime.getUIState().workspaceStatuses
+    const workspaceStatus = resolveWorkspaceStatusInput(params.workspaceStatus, readStatuses)
     const worktree = await runtime
       .updateManagedWorktreeMeta(
         params.worktree,
         {
           displayName: params.displayName?.trim(),
+          ...(params.onlyIfNameAutomatic ? { onlyIfNameAutomatic: true } : {}),
           ...(params.firstAgentMessageRenameError === null
             ? { firstAgentMessageRenameError: null }
             : {}),
@@ -69,7 +76,7 @@ export const WORKTREE_SET_METHOD = defineMethod({
           sparseBaseRef: params.sparseBaseRef,
           sparsePresetId: params.sparsePresetId,
           baseRef: params.baseRef,
-          workspaceStatus: params.workspaceStatus,
+          workspaceStatus,
           pushTarget: params.pushTarget,
           diffComments: params.diffComments,
           ...(params.diffCommentsBase !== undefined
@@ -91,7 +98,8 @@ export const WORKTREE_SET_METHOD = defineMethod({
                   noParent: params.noParent === true,
                   ...(params.ifParentWorkspace !== undefined
                     ? { ifParentWorkspace: params.ifParentWorkspace }
-                    : {})
+                    : {}),
+                  ...(params.takeBotOwnership ? { takeBotOwnership: true } : {})
                 }
               : undefined
         },
@@ -110,10 +118,7 @@ export const WORKTREE_SET_METHOD = defineMethod({
     if (acknowledgement) {
       runtime.acknowledgeNotificationAttention(acknowledgement, callerScope)
     }
-    const warning = getWorkspaceStatusWarning(
-      params.workspaceStatus,
-      () => runtime.getUIState().workspaceStatuses
-    )
+    const warning = getWorkspaceStatusWarning(workspaceStatus, readStatuses)
     return { worktree, ...(warning ? { warnings: [warning] } : {}) }
   }
 })

@@ -17,13 +17,14 @@ import {
 const NONE: readonly WslMoveKeptEdit[] = []
 
 /** The kept edits worth offering now; asks again when a host they moved to connects. */
-function useKeptEditsToOffer(): readonly WslMoveKeptEdit[] {
+function useKeptEditsToOffer(): [readonly WslMoveKeptEdit[], listAgain: () => void] {
   const isReady = useAppStoreFields(
     ['workspaceSessionReady', 'runtimeEnvironmentCatalogHydrated'],
     (state) => state.workspaceSessionReady && state.runtimeEnvironmentCatalogHydrated
   )
   const answered = useAppStoreKey('settings', (settings) => settings?.wslMoveKeptEditsAnswered)
   const [kept, setKept] = useState(NONE)
+  const [round, setRound] = useState(0)
   const [offered, setOffered] = useState(NONE)
   const environmentIds = useMemo(
     () => [...new Set(kept.map(({ environmentId }) => environmentId))],
@@ -39,14 +40,15 @@ function useKeptEditsToOffer(): readonly WslMoveKeptEdit[] {
     let isCurrent = true
     void window.api.wslMove
       .listKeptEdits()
-      .then((edits) => isCurrent && edits.length > 0 && setKept(edits))
+      .then((edits) => isCurrent && setKept(edits.length > 0 ? edits : NONE))
       .catch(() => {})
     return () => {
       isCurrent = false
     }
-  }, [isReady])
+  }, [isReady, round])
   useEffect(() => {
     if (kept.length === 0) {
+      setOffered(NONE)
       return
     }
     let isCurrent = true
@@ -57,12 +59,12 @@ function useKeptEditsToOffer(): readonly WslMoveKeptEdit[] {
       isCurrent = false
     }
   }, [kept, connected, answered])
-  return offered
+  return [offered, () => setRound((current) => current + 1)]
 }
 
 export default function WslMoveKeptEdits(): React.JSX.Element | null {
   const t = useTranslate()
-  const edits = useKeptEditsToOffer()
+  const [edits, listAgain] = useKeptEditsToOffer()
   const [isLater, setIsLater] = useState(keptEditsThisStart.isLater)
   const [opening, setOpening] = useState(false)
   useHoldWslSidebarAsk('wsl-kept-edits', opening)
@@ -85,8 +87,23 @@ export default function WslMoveKeptEdits(): React.JSX.Element | null {
   const open = (): void => {
     setOpening(true)
     void openKeptEdits(edits)
-      .then((isOpen) => {
-        if (!isOpen) {
+      .then(({ failed, handedOver }) => {
+        // Not when the answer wasn't saved: the notice has to stay for another try.
+        listAgain()
+        if (handedOver > 0) {
+          toast.info(
+            t(
+              'wslMove.keptEdits.handedOver',
+              '{{count}} edits are now in their own workspace on the WSL host. If you don’t see them there, restart Orca.',
+              {
+                count: handedOver,
+                defaultValue_one:
+                  '{{count}} edit is now in its own workspace on the WSL host. If you don’t see it there, restart Orca.'
+              }
+            )
+          )
+        }
+        if (failed > 0) {
           toast.error(
             t(
               'wslMove.keptEdits.openFailed',

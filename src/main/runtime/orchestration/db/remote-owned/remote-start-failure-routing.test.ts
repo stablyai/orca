@@ -47,7 +47,7 @@ if (!isOrcaSessionId(BOT_SESSION)) {
 
 /** A Run coordinated by `creator`'s terminal or, for a session creator, by that session. */
 function createRun(db: OrchestrationDb, creator?: DispatchCreator) {
-  return db.createRun({
+  return db.runs.createRun({
     objective: 'o',
     coordinatorHandle: creator?.kind === 'session' ? null : COORDINATOR,
     coordinatorPaneKey: null,
@@ -84,7 +84,7 @@ function answersThread(
   runId: string,
   pick: (message: MessageRow) => boolean = () => true
 ) {
-  const mail = db.getAllMessagesForHandle(`run:${runId}`).filter(pick)
+  const mail = db.inbox.getAllMessagesForHandle(`run:${runId}`).filter(pick)
   expect(mail).toHaveLength(1)
   const message = mail[0]!
   const from = structuredMailSource({
@@ -126,7 +126,11 @@ function fail(db: OrchestrationDb, dispatchId: string, failure: Failure, host: H
       .run(JSON.stringify({ kind: 'ssh', targetId: 'ssh-target' }), dispatchId)
   }
   if (failure === 'start-failed') {
-    const failed = db.failWorkerStart(dispatchId, 'worktree_create', 'worktree create timed out')
+    const failed = db.workerDispatches.failWorkerStart(
+      dispatchId,
+      'worktree_create',
+      'worktree create timed out'
+    )
     reportFailedWorkerStart(db, failed, () => {})
     return
   }
@@ -135,14 +139,18 @@ function fail(db: OrchestrationDb, dispatchId: string, failure: Failure, host: H
     if (failure !== 'never-ready') {
       openTerminal(db, dispatchId, failure === 'never-ready-in-terminal')
     }
-    const failed = db.failWorkerStart(dispatchId, 'agent_readiness', 'terminal never ready')
+    const failed = db.workerDispatches.failWorkerStart(
+      dispatchId,
+      'agent_readiness',
+      'terminal never ready'
+    )
     reportNeverReadyWorkerStart(db, failed, undefined, () => {})
     return
   }
   openTerminal(db, dispatchId, false)
   observeWorker(
     db,
-    { kind: 'local', dispatch: db.getDispatchContextById(dispatchId)! },
+    { kind: 'local', dispatch: db.dispatches.getDispatchContextById(dispatchId)! },
     {
       presence: 'at-rest',
       fence: START_BLOCKED_FENCE,
@@ -168,7 +176,7 @@ function pairedRun(coordinator?: DispatchCreator) {
     peerFingerprint: 'fp_home',
     peerRun: { runId, conversationId: link.conversation_id, label: 'home' }
   }).run_id
-  server.createTask({ id: TASK, spec: 'work', runId: peerRunId })
+  server.tasks.createTask({ id: TASK, spec: 'work', runId: peerRunId })
   return {
     /** worker-start --on as `creator` asks it; nothing reaches the server yet. */
     reserve(creator: DispatchCreator, requestKey = KEY, retryOf?: string) {
@@ -185,7 +193,7 @@ function pairedRun(coordinator?: DispatchCreator) {
     },
     /** The server starts an attempt; nothing comes home yet. */
     start(retryOf?: string) {
-      return server.createStartingWorkerDispatch({
+      return server.workerStarts.createStartingWorkerDispatch({
         creator: { kind: 'system' },
         maxDepth: Number.MAX_SAFE_INTEGER,
         taskId: TASK,
@@ -208,7 +216,7 @@ function pairedRun(coordinator?: DispatchCreator) {
     },
     /** Orca's never-ready report as a server without the start-outcome id writes it. */
     olderServerNeverReady(dispatchId: string) {
-      server.insertMessage({
+      server.messages.insertMessage({
         id: presenceReportId(dispatchId, 1),
         from: `dispatch:${dispatchId}`,
         to: `run:${peerRunId}`,
@@ -224,7 +232,7 @@ function pairedRun(coordinator?: DispatchCreator) {
     /** A running worker's own mail there, dressed as Orca's never-ready report. */
     forgeNeverReady(dispatchId: string) {
       openTerminal(server, dispatchId, true)
-      server.insertMessage({
+      server.messages.insertMessage({
         from: WORKER_TERMINAL,
         to: `run:${peerRunId}`,
         subject: 'Worker never became ready',

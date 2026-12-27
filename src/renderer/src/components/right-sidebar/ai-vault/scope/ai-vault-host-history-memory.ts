@@ -5,7 +5,7 @@ import {
   type ExecutionHostId,
   type ExecutionHostScope
 } from '#shared/execution-host/execution-host'
-import type { AiVaultSessionLimit } from '../session-list/ai-vault-session-limit'
+import type { AiVaultSessionLimit } from '@/lib/agent-session/history/ai-vault-session-limit'
 
 export type AiVaultHostMenuSessionRef = Pick<AiVaultSession, 'id' | 'executionHostId'>
 

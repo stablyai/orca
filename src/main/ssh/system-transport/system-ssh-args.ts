@@ -8,6 +8,8 @@ export type SystemSshBuildArgsOptions = {
   suppressOrcaControlMaster?: boolean
   gssapiOnly?: boolean
   nonInteractive?: boolean
+  /** OpenSSH asks for a FIDO PIN and touch even under BatchMode. OpenSSH older than 8.2 rejects this option. */
+  skipSecurityKeys?: boolean
   /** Keeps OpenSSH's channel-open failures on stderr even under a quieter configured LogLevel. */
   logChannelFailures?: boolean
   /** Only proven absence of a matching Host/Match block permits stored endpoint overrides; unknown keeps the alias authoritative. */
@@ -34,6 +36,9 @@ export function buildSshArgs(target: SshTarget, options?: SystemSshBuildArgsOpti
     args.push('-F', options.configFile)
   }
   args.push('-o', options?.gssapiOnly || options?.nonInteractive ? 'BatchMode=yes' : 'BatchMode=no')
+  if (options?.skipSecurityKeys) {
+    args.push('-o', 'SecurityKeyProvider=none')
+  }
   if (options?.logChannelFailures) {
     // Why INFO: OpenSSH logs a refused forward channel at that level, below ERROR/QUIET.
     args.push('-o', 'LogLevel=INFO')
@@ -319,4 +324,9 @@ export function isOpenSshConfigBackedTarget(
   }
   // Legacy aliases differ from host; manual configHost=host still needs explicit port/identity args.
   return Boolean(target.configHost && target.configHost !== target.host)
+}
+
+/** The username `ssh -G` must be given; a config-backed host takes it from its config entry. */
+export function explicitSshUsername(target: SshTarget): string | undefined {
+  return isOpenSshConfigBackedTarget(target) ? undefined : target.username
 }

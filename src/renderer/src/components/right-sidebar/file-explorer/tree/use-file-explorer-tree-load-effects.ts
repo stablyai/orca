@@ -5,10 +5,10 @@ import { decideFileExplorerReset } from '../navigation/file-explorer-reset'
 import {
   fileExplorerTreeOwner,
   fileExplorerWorktreeSnapshotKey
-} from './file-explorer-worktree-snapshots'
+} from '@/lib/files/explorer/file-explorer-worktree-snapshots'
 import { decideExpandedDirLoad } from '../watching/file-explorer-stale-dir-cache'
-import { clearFileExplorerUndoHistory } from '../mutations/fileExplorerUndoRedo'
-import type { DirCache } from './file-explorer-types'
+import { clearFileExplorerUndoHistory } from '@/lib/files/explorer/fileExplorerUndoRedo'
+import type { DirCache } from '@/lib/files/explorer/file-explorer-types'
 import { fileExplorerDirDepth } from './file-explorer-dir-pages'
 import { takeRecentWorkspaceSwitchWake } from '@/lib/workspace/activation/workspace-switch-user-act'
 import { runtimeEnvironmentIdOrLocalUnlessTwin } from '@/lib/workspace/ownership/worktree-runtime-owner'

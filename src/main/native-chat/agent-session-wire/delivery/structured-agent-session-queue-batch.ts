@@ -33,7 +33,7 @@ import {
   type MutationPlan
 } from '../operations/structured-agent-session-mutation-plans'
 import { captureCodexSteeringInputs } from '../options/structured-agent-session-message-options'
-import { structuredQueueHold } from './structured-agent-session-queued-gate'
+import { structuredQueueHold, usageLimitRefusal } from './structured-agent-session-queued-gate'
 import * as queuedPick from './structured-agent-session-queued-send-pick'
 import { isAgentSessionProviderSwitchReleased } from '../../../../shared/agent-session/lifecycle/provider-switch/agent-session-provider-switch-release'
 
@@ -131,6 +131,12 @@ export function sendAllQueuedStructuredAgentMessages(
             }
           }
         }
+      }
+      const limited = switchesAgent
+        ? null
+        : await usageLimitRefusal(context, ctx, context.deps.store.getRecord(ctx.sessionId))
+      if (limited) {
+        return limited
       }
       bindLiveBatchTurn(ctx.journal, clientMessageId, batch.liveTurnId)
       try {

@@ -3,7 +3,16 @@ import { itemChatTarget } from '../bots/items/item-chat-target'
 import { openBotChatTab } from './bot-chat-tab-open'
 import { setMobileNativeChatDraftText } from './native-chat/composer/drafts/mobile-native-chat-draft-store'
 import { mobileNativeChatScopeKey } from './native-chat/conversation/mobile-native-chat-scope-key'
-import { useCallback, useContext, useEffect, useEffectEvent, useMemo, useRef } from 'react'
+import {
+  useCallback,
+  useContext,
+  useEffect,
+  useEffectEvent,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  type ComponentProps
+} from 'react'
 import { useSessionRouteRequest } from './use-session-route-request'
 import { loadMobileNativeChatDrafts } from './native-chat/composer/drafts/mobile-native-chat-draft-persistence'
 import { MobileBotPanel } from '../bots/panel/MobileBotPanel'
@@ -34,7 +43,7 @@ import type { BotChatTreeActions } from '../bots/chat-tree/MobileBotChatTree'
 import { botGroupRouteHref } from '../bots/bot-group-room-host'
 import type { MobileGroupRoomTarget } from './native-chat/agent-session/mobile-group-member-room'
 import { openBotItemWorker } from '../bots/items/bot-item-worker-open'
-import type { BotChatTreeWorker } from '../../../src/shared/bots/bot-chat-tree'
+import type { BotChatTreeWorker } from '../../../src/shared/bots/chat-tree/bot-chat-tree'
 import { useOpenMobileAutomations } from '../automations/use-open-mobile-automations'
 import { PhoneConnectTripContext } from '../bots/connectors/use-phone-connect-trip'
 import { MobileConnectSignInSheet } from '../bots/connectors/MobileConnectSignInSheet'
@@ -48,24 +57,20 @@ export function MobileSessionBotItemsHost({
 }: {
   controller: MobileSessionBotItemsHostController
 }) {
-  const {
-    routeBot,
-    client,
-    showToast,
-    nativeChatController,
-    hostId,
-    worktreeId,
-    worktreePath,
-    sessionTabs,
-    activeSessionTabId,
-    switchSessionTab,
-    openNativeSession,
-    itemsOnPhone,
-    connState,
-    dictation,
-    botItemsPageSlot,
-    chatDictationPreview
-  } = controller
+  const { routeBot, itemsOnPhone, openBotPanel } = controller.bot
+  const { itemReturn } = controller.fileActions
+  const { canDockItems } = controller.screenLayout
+  const { client, connState } = controller.connection
+  const { showToast } = controller.feedback
+  const { hostName: controllerHostName } = controller.hostDetails
+  const { nativeChatController } = controller.nativeChat
+  const { hostId, worktreeId } = controller.route
+  const { worktreePath } = controller.workspace
+  const { sessionTabs, activeSessionTabId } = controller.tabState
+  const { switchSessionTab } = controller.tabSwitching
+  const { openNativeSession } = controller.nativeSessions
+  const { dictation, chatDictationPreview } = controller.dictationControls
+  const { botItemsPageSlot } = controller.sheets
   const server = useContext(WorkspaceServerContext)
   const router = useWorkspaceRouteHandoff()
   const hostRouter = useRouteHandoff()
@@ -74,9 +79,14 @@ export function MobileSessionBotItemsHost({
   const openMobileSession = useOpenMobileSession()
   const openMobileAutomations = useOpenMobileAutomations()
   // An item's comment box dictates with this screen's one dictation, as its chat composers do.
-  const dictationLive = useMobileDictationLive(dictation, controller.cancelDictation, hostId ?? '')
-  const { dictationEnabled, dictationMode, handleDictationToggle } = controller
-  const { handleDictationPressIn, handleDictationPressOut } = controller
+  const dictationLive = useMobileDictationLive(
+    dictation,
+    controller.dictationControls.cancelDictation,
+    hostId ?? ''
+  )
+  const { dictationEnabled, dictationMode } = controller.dictationSettings
+  const { handleDictationToggle } = controller.dictationControls
+  const { handleDictationPressIn, handleDictationPressOut } = controller.dictationControls
   const { isStarting, isRecording, isProcessing } = dictation
   const mic = useMemo(
     () => ({
@@ -122,10 +132,13 @@ export function MobileSessionBotItemsHost({
     openMobileSession,
     openMobileAutomations,
     nativeChatController,
+    openBotPanel,
+    canDockItems,
+    itemReturn,
     pageKey
   }
   const actionsRef = useRef(latest)
-  useEffect(() => {
+  useLayoutEffect(() => {
     actionsRef.current = latest
   })
   // What acts on this session (a chat tab, a draft, a sign-in) leaves a pushed page first; docked, it shows beside.
@@ -267,11 +280,31 @@ export function MobileSessionBotItemsHost({
         : {})
     })
   }, [])
-  const onOpenItemChat = useCallback(
-    (item: Parameters<typeof itemChatTarget>[0], chatId?: string) => {
+  useEffect(() => {
+    if (canDockItems) {
+      actionsRef.current.itemReturn.endDockedItemChats()
+    }
+  }, [canDockItems])
+  const onOpenItemChat = useCallback<ComponentProps<typeof MobileBotPanel>['onOpenItemChat']>(
+    (item, chatId, from) => {
       const cur = actionsRef.current
       leaveBotItemsPage(cur.pageKey)
-      openBotChatTab(itemChatTarget(item, chatId), cur)
+      const back = from && {
+        only: 'only' in from && from.only === true,
+        reopen: () => actionsRef.current.openBotPanel(from)
+      }
+      openBotChatTab(
+        itemChatTarget(item, chatId),
+        cur,
+        back
+          ? (chat) => {
+              // The screen may have widened while opening, and Back would replace the docked editor.
+              if (back.only || !actionsRef.current.canDockItems) {
+                cur.itemReturn.rememberItemChat(chat, back)
+              }
+            }
+          : undefined
+      )
     },
     []
   )
@@ -304,7 +337,7 @@ export function MobileSessionBotItemsHost({
   )
   const online = connState === 'connected'
   const hostName =
-    (server ? server.name : controller.hostName) || t('bots.items.thisComputer', 'The computer')
+    (server ? server.name : controllerHostName) || t('bots.items.thisComputer', 'The computer')
   const hostKey = hostId ? hostBotsKey(hostId, executionHost) : ''
   // Drawn by the page, inside this session's dictation and Connect trips; memoized so unrelated session renders do not republish.
   const page = useMemo<BotItemsPageHost | null>(() => {
@@ -381,8 +414,8 @@ export function MobileSessionBotItemsHost({
       source={signInTrip?.source ?? 'linear'}
       client={client}
       worktreeId={worktreeId}
-      screencastSupported={controller.browserScreencastSupported}
-      hostSupport={controller.browserHostSupport}
+      screencastSupported={controller.hostFeatures.browserScreencastSupported}
+      hostSupport={controller.hostFeatures.browserHostSupport}
       onCancel={connectTrips.cancelSignIn}
     />
   )

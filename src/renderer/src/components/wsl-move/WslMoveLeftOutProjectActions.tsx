@@ -1,8 +1,11 @@
-import React, { useState } from 'react'
+import React, { useMemo, useState } from 'react'
 import { useTranslate } from '@/i18n/use-translate'
 import { Button } from '@/components/ui/button'
 import { useAppStoreFields, useAppStoreKey } from '@/store/use-app-store-keys'
 import { folderWorkspaceKey } from '../../../../shared/workspace/identity/workspace-scope'
+import { LOCAL_EXECUTION_HOST_ID } from '#shared/execution-host/execution-host'
+import { useRemovalLostTextLines } from '@/components/sidebar/workspace-actions/deletion/use-removal-lost-texts'
+import type { WorktreePurgeTarget } from '@/store/slices/worktrees/teardown/worktree-purge-target'
 import type { Repo } from '../../../../shared/repository/repo-types'
 import {
   wslMoveAddOnHostConfirm,
@@ -30,7 +33,8 @@ export function WslMoveLeftOutProjectActions({
   distro: string
 }): React.JSX.Element | null {
   const t = useTranslate()
-  const [confirming, setConfirming] = useState(false)
+  // The step it was opened for: the host can get the folder while it is open.
+  const [confirmingStep, setConfirmingStep] = useState<'add' | 'remove' | null>(null)
   const [running, setRunning] = useState(false)
   // The host may answer with another path: a symlink's, or the project a linked worktree is part of.
   const [added, setAdded] = useState<Repo | null>(null)
@@ -50,13 +54,18 @@ export function WslMoveLeftOutProjectActions({
       ? (tabs[folderKey] ?? []).filter((tab) => tab.contentType === 'agent-session').length
       : 0
   )
+  const removed = useMemo<WorktreePurgeTarget[]>(
+    () => (folderKey ? [{ id: folderKey, hostId: LOCAL_EXECUTION_HOST_ID }] : []),
+    [folderKey]
+  )
+  const lostTextLines = useRemovalLostTextLines(removed)
   if (!step) {
     return null
   }
   const addLabel = t('wslMove.orchestrator.addOnHost', 'Add on host')
   const removeLabel = t('wslMove.leftOut.remove', 'Remove from this computer')
   const run = (): void => {
-    setConfirming(false)
+    setConfirmingStep(null)
     setRunning(true)
     void (
       step === 'add'
@@ -83,7 +92,7 @@ export function WslMoveLeftOutProjectActions({
               )}
         </p>
       ) : null}
-      {confirming ? (
+      {confirmingStep === step ? (
         <div className="space-y-1.5 rounded-md border border-border p-2" role="alert">
           {step === 'add' ? (
             <>
@@ -109,6 +118,11 @@ export function WslMoveLeftOutProjectActions({
               {openChats > 0 ? (
                 <p className="font-medium text-foreground">{wslMoveOpenChatsClose(openChats, t)}</p>
               ) : null}
+              {lostTextLines.map((line) => (
+                <p key={line} className="font-medium text-foreground">
+                  {line}
+                </p>
+              ))}
               <p>{wslMoveRemoveLeavesHistory(distro, t)}</p>
             </>
           )}
@@ -121,7 +135,7 @@ export function WslMoveLeftOutProjectActions({
             >
               {step === 'add' ? addLabel : removeLabel}
             </Button>
-            <Button type="button" variant="ghost" size="xs" onClick={() => setConfirming(false)}>
+            <Button type="button" variant="ghost" size="xs" onClick={() => setConfirmingStep(null)}>
               {t('wslMove.cancel', 'Cancel')}
             </Button>
           </div>
@@ -135,7 +149,7 @@ export function WslMoveLeftOutProjectActions({
           onClick={() =>
             step === 'remove' && project.kind === 'repo'
               ? openWslMoveLeftOutRemoval(project.id, name, distro)
-              : setConfirming(true)
+              : setConfirmingStep(step)
           }
         >
           {step === 'remove'

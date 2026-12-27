@@ -46,8 +46,8 @@ function createSessionWorker(
   label: string,
   options: { open?: boolean; connector?: boolean } = {}
 ): string {
-  const task = db.createTask({ runId: 'run_legacy_local', spec: label, taskTitle: label })
-  const { dispatch } = db.createStartingWorkerDispatch({
+  const task = db.tasks.createTask({ runId: 'run_legacy_local', spec: label, taskTitle: label })
+  const { dispatch } = db.workerStarts.createStartingWorkerDispatch({
     creator: {
       kind: 'session',
       orcaSessionId: session,
@@ -58,9 +58,9 @@ function createSessionWorker(
     startOptions: { agent: 'codex' }
   })
   if (options.open) {
-    db.markWorkerDispatchReady(dispatch.id)
+    db.workerDispatches.markWorkerDispatchReady(dispatch.id)
   } else {
-    db.failDispatch(dispatch.id, `ended ${label}`, { workerProcessExited: true })
+    db.dispatchCompletion.failDispatch(dispatch.id, `ended ${label}`, { workerProcessExited: true })
   }
   return dispatch.id
 }

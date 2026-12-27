@@ -100,6 +100,8 @@ export type WindowOwnershipPtyPort = {
   bindPtyToWindow(ptyId: string, ownerWindowKey: string): void
   /** Clear explicit holder on PTY exit. */
   clearPtyHolder(ptyId: string): void
+  /** Called once restored window ownership (including any project rows) has settled. */
+  onOwnersSettled?(): void
 }
 
 /** Layout stream port for synchronous atomic publication of ownership changes. */

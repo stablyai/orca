@@ -4,7 +4,7 @@ import type { BotItemCommentMail } from './bot-item-comment-wait'
 import type { AutomationLabelTrigger } from '../../automations/automation-wait-label'
 import type { BotItemDescriptionFields } from './bot-item-description-snippet'
 import type { BotItemQuestion } from './bot-item-question-view'
-import type { BotChatPerson } from '../bot-chat-tree'
+import type { BotChatPerson } from '../chat-tree/bot-chat-tree'
 
 /** Waiting: its work waits on something outside the bot and its owner; Needs you waits on the owner. */
 export const BOT_ITEM_STATUSES = [
@@ -344,11 +344,11 @@ export function botItemPrUrl(ref: string): string | null {
   return parsed ? `https://github.com/${parsed.repo}/pull/${parsed.number}` : null
 }
 
+const PR_URL = /^https?:\/\/(?:www\.)?github\.com\/([\w.-]+\/[\w.-]+)\/pull\/(\d+)(?:[/?#].*)?$/i
+
 /** `owner/repo#n` for a GitHub pull request URL; null for anything else. */
 export function botItemPrRefOfUrl(url: string): string | null {
-  const match = /^https?:\/\/github\.com\/([\w.-]+\/[\w.-]+)\/pull\/(\d+)(?:[/?#].*)?$/i.exec(
-    url.trim()
-  )
+  const match = PR_URL.exec(url.trim())
   return match ? `${match[1]}#${match[2]}` : null
 }
 

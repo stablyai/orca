@@ -232,14 +232,14 @@ export function openReportContinuationStore() {
   }): AgentJournalMessageItem {
     const workerHandle = options?.workerHandle ?? 'worker_00000001'
     const turnSource = options?.turnSource === undefined ? 'connector' : options.turnSource
-    const run = orchDb.createRun({
+    const run = orchDb.runs.createRun({
       objective: 'Finish example task',
       coordinatorHandle: null,
       coordinatorPaneKey: null,
       coordinatorOrcaSessionId: SESSION_ID
     })
-    const task = orchDb.createTask({ runId: run.id, spec: 'Implement example change' })
-    const dispatch = orchDb.createDispatchContext({
+    const task = orchDb.tasks.createTask({ runId: run.id, spec: 'Implement example change' })
+    const dispatch = orchDb.dispatches.createDispatchContext({
       taskId: task.id,
       assigneeHandle: workerHandle,
       creator: {
@@ -250,7 +250,7 @@ export function openReportContinuationStore() {
       },
       maxDepth: Number.MAX_SAFE_INTEGER
     })
-    const message = orchDb.insertMessage({
+    const message = orchDb.messages.insertMessage({
       runId: run.id,
       from: workerHandle,
       to: `run:${run.id}`,

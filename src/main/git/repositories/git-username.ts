@@ -5,6 +5,8 @@ import { gitExecFileAsync } from '../command-runner/git-exec-file'
 import type { GitExecOptions } from '../command-runner/git-exec-options'
 import { WslGitSkippedError } from '../command-runner/host-routing/local-git-runtime-route'
 import { parseHostedRemote } from '../remotes/hosted-remote-url'
+import type { OptionalStorePartsPick } from '../../persistence/loading-store/store-parts'
+import type { Repo } from '../../../shared/repository/repo-types'
 import { getBranchPrefixIssue } from '../../../shared/git/branches/branch-prefix'
 import { parseGitRemoteFetchUrls } from '../../../shared/git/remotes/git-remote-url-index'
 import { resolveDefaultBaseRefViaExec } from '../../../shared/git/refs/git-default-base-ref'
@@ -295,6 +297,14 @@ async function resolveGitUsernameWith(runGit: GitUsernameRunner): Promise<Resolv
   return { username: '', authoritative: true }
 }
 
-export async function resolveLocalGitUsername(repoPath: string): Promise<string> {
-  return (await resolveLocalGitUsernameDetailed(repoPath)).username
+/** An unknown login keeps the last saved one, so a slow gh does not drop the branch prefix. */
+export async function resolveLocalGitUsername(
+  repo: Pick<Repo, 'id' | 'path' | 'connectionId' | 'executionHostId' | 'gitUsername'>,
+  store?: OptionalStorePartsPick<{ projects: 'setResolvedRepoGitUsername' }>
+): Promise<string> {
+  const { username, authoritative } = await resolveLocalGitUsernameDetailed(repo.path)
+  if (authoritative && username) {
+    store?.parts?.projects?.setResolvedRepoGitUsername?.(repo, username)
+  }
+  return username || (authoritative ? '' : (repo.gitUsername ?? ''))
 }
