@@ -150,7 +150,8 @@ export function NativeChatMediaNotesPanel({
           <span className="grow basis-40">
             {status?.kind === 'error' && status.asking
               ? t('components.native-chat.notes.discardAll', 'Discard {{count}} notes?', {
-                  count: nativeChatNotesWithUnadded(editor).length
+                  count: nativeChatNotesWithUnadded(editor).length,
+                  defaultValue_one: 'Discard {{count}} note?'
                 })
               : notesStatusText(t, status, count, videoContext === 'tab')}
           </span>
