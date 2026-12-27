@@ -1,5 +1,5 @@
 import { translate } from '@/i18n/i18n'
-import type { WslHostAddProgress } from '../../../../../../shared/remote-runtime/wsl-hosts/wsl-host-types'
+import type { WslHostAddProgress } from '#shared/remote-runtime/wsl-hosts/wsl-host-types'
 import { wslHostStatusDetailMessage } from '@/runtime/hosts/wsl/wsl-host-failure-text'
 
 /** What a long Add waits for: a named wait first, else a cold distro's boot, else the generic hint. */
