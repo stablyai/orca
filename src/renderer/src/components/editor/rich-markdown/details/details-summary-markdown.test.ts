@@ -29,6 +29,7 @@ const TITLES: [string, string, string][] = [
   ['use &lt;img src=x onerror=y&gt; &amp;lt;', 'use <img src=x onerror=y> &lt;', ''],
   ['&#42;word&#42; &#91;x&#93;(y)', '*word* [x](y)', ''],
   ['**bold_x** `c_d`', 'bold_x c_d', ''],
+  ['&amp;ref95; &commat;x', '&ref95; @x', '&amp;ref95; @x'],
   ['saved\\_before \\[x\\]', 'saved_before [x]', 'saved_before [x]']
 ]
 

@@ -6,8 +6,8 @@ import {
   type MarkdownToken
 } from '@tiptap/core'
 import { DetailsSummary } from '@tiptap/extension-details'
-import { replaceInlineCodeSpans } from '../../../../../../shared/markdown/markdown-inline-code-spans'
-import { decodeHtmlEntities } from '../../../../../../shared/text/html-entities'
+import { replaceInlineCodeSpans } from '#shared/markdown/markdown-inline-code-spans'
+import { decodeHtmlTextCharacterReferences } from '../../markdown/source-scanning/html-character-reference-decoder'
 import { guardMarkdownDirectiveTokenizer } from '../../markdown/source-scanning/markdown-directive-tokenizer'
 import type { RichMarkdownEditorCodec } from '../document/rich-markdown-source-transport'
 import { encodeEdgeSpaces } from '../schema/rich-markdown-prose-entities'
@@ -26,20 +26,25 @@ const LITERAL_DELIMITERS = new Map([
 // Marked is quadratic on hostile emphasis; a longer title keeps its references.
 const MAX_PLAIN_TITLE_LENGTH = 2_000
 
-/** GFM drops a named entity from the end of a bare URL, but only the `;` of a numeric one. */
-function nameNumericEntities(html: string): string {
-  return html.replace(/&#(x[\da-f]+|\d+);/gi, '&ref$1;')
+/** Holds every reference in a form the editor's lexer leaves alone; one name also stays whole at the end of a bare URL. */
+function holdReferences(html: string): string {
+  return html.replace(
+    /&(#?)([a-z\d]+);/gi,
+    (_reference, hash, name) => `&ref${hash ? 'c' : 'n'}${name};`
+  )
 }
 
-function decodeNamedEntities(text: string): string {
-  return decodeHtmlEntities(text.replace(/&ref(x[\da-f]+|\d+);/gi, '&#$1;'))
+function decodeHeldReferences(text: string): string {
+  return text.replace(/&(?:amp;)?ref([cn])([a-z\d]+);/gi, (_held, kind, name) =>
+    decodeHtmlTextCharacterReferences(`&${kind === 'c' ? '#' : ''}${name};`)
+  )
 }
 
 function decodeSummaryToken(token: MarkdownToken): MarkdownToken {
   const decoded = { ...token }
   for (const key of ['text', 'href', 'title', 'latex']) {
     if (typeof token[key] === 'string') {
-      decoded[key] = decodeNamedEntities(token[key])
+      decoded[key] = decodeHeldReferences(token[key])
     }
   }
   if (token.type === 'text' || token.type === 'escape') {
@@ -72,7 +77,7 @@ export function readDetailsSummary(html: string, lexInline: InlineLexer): Markdo
     .trim()
     .replaceAll('&quot;', '"')
     .replace(ESCAPE_OR_BACKSLASH, (match, escaped?: string) => (escaped ? match : '&#92;'))
-  return toSummaryTokens(lexInline(nameNumericEntities(markdown)))
+  return toSummaryTokens(lexInline(holdReferences(markdown)))
 }
 
 function describeTokens(tokens: MarkdownToken[], marks = ''): string {
