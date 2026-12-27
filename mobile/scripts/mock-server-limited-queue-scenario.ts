@@ -9,7 +9,7 @@ import type { RpcRequest, RpcRespond, RpcResponse } from './mock-server-rpc-hand
 export type MockLimitedQueue = {
   resetsAt: number
   continueAt: number
-  queued: { id: string; text: string; mail?: boolean; target?: string }[]
+  queued: { id: string; text: string; mail?: boolean }[]
   /** Every queue request the page sent, with the message ids it named. */
   seen: { method: string; ids: string[] }[]
   publish?: () => void
@@ -66,12 +66,11 @@ function queue({ queued }: MockLimitedQueue) {
   const party = { address: 'mock-reviewer', terminalHandle: 'mock-reviewer', orcaSessionId: null }
   const senders = [{ party, name: 'Mock reviewer', agent: 'codex' }]
   const from = { kind: 'agent', senders, orchestration: null }
-  return queued.map(({ id, text, mail, target }, position) => ({
+  return queued.map(({ id, text, mail }, position) => ({
     messageId: id,
     position,
     state: 'waiting',
     limitHeld: true,
-    ...(target ? { targetAgent: target } : {}),
     ...(position === 0 ? { batchRevision: queued.map((each) => each.id).join() } : {}),
     body: { ...words('user', text), ...(mail ? { from } : {}) }
   }))
