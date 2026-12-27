@@ -12,7 +12,7 @@ export class UserWake {
   private askedReconnect = false
   // A new open over a recovering pane may be the user's or the pane's own, so it claims neither.
   private reopened = false
-  private stopsRefused = false
+  private stopWhenRefused = false
   private activated = false
   // Set only when the host slept that terminal: only its successor gets the held keys.
   private sleptHandle: string | null = null
@@ -33,7 +33,7 @@ export class UserWake {
 
   /** The user waits for an answer: a refusal ends the attempt rather than retry for minutes. */
   get stopsWhenRefused(): boolean {
-    return this.stopsRefused
+    return this.stopWhenRefused
   }
 
   /** A terminal the host names from now on is the woken one, however its handle arrives. */
@@ -67,7 +67,7 @@ export class UserWake {
     }
     this.askedReconnect ||= from === 'reconnect'
     // Why not a key: stopping at each refusal would flap the banner while the user types.
-    this.stopsRefused ||=
+    this.stopWhenRefused ||=
       this.askedReconnect || (from === 'reveal' && this.recovery.currentPhase === 'disconnected')
     // Why the edge only: one wake per gesture; a retry per key would cancel backoff and flap the banner.
     if (this.requested) {
@@ -85,7 +85,7 @@ export class UserWake {
 
   noteReconnect(): void {
     this.askedReconnect = true
-    this.stopsRefused = true
+    this.stopWhenRefused = true
   }
 
   noteReopened(): void {
@@ -105,7 +105,7 @@ export class UserWake {
     this.requested = false
     this.askedReconnect = false
     this.reopened = false
-    this.stopsRefused = false
+    this.stopWhenRefused = false
     this.activated = false
     this.sleptHandle = null
   }
