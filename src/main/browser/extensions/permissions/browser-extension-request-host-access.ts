@@ -75,6 +75,7 @@ export class DnrExtensionHostAccess {
   private readonly requiredPatterns: string[]
   private compiled: CompiledHostPatterns | null = null
   private compiledAtRevision = -1
+  private compiledRequired: CompiledHostPatterns | null = null
 
   constructor(
     private readonly profileId: string,
@@ -92,9 +93,9 @@ export class DnrExtensionHostAccess {
   private patternsNow(): CompiledHostPatterns {
     const store = getBrowserExtensionProfileStateStore()
     if (!this.compiled || this.compiledAtRevision !== store.revision) {
-      const saved = store.read(this.profileId, this.extensionId)
+      const saved = store.readForRequest(this.profileId, this.extensionId)
       if (!saved) {
-        return compile(this.requiredPatterns)
+        return (this.compiledRequired ??= compile(this.requiredPatterns))
       }
       this.compiled = compile([...this.requiredPatterns, ...saved.grantedOrigins])
       this.compiledAtRevision = store.revision
