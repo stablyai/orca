@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { useCallback, useLayoutEffect, useRef, useState } from 'react'
 import { Dialog, DialogContent, DialogTitle } from '@/components/ui/dialog'
 import { cn } from '@/lib/class-names'
 import { useTranslate } from '@/i18n/use-translate'
@@ -132,8 +132,6 @@ function ViewerBody({
   const src = editor.imageSrc ?? originalSrc ?? (frame ? null : (previewSrc ?? null))
   const layout = useNativeChatMediaViewerLayout(isVideo)
   const [brokenSrc, setBrokenSrc] = useState<string | null>(null)
-  // Set when the close or Clear prompt is answered: it goes on once the answered note is settled.
-  const afterPrompt = useRef<'close' | 'clear' | null>(null)
   const viewportRef = useRef<HTMLDivElement | null>(null)
   const menuOpenAtPointerDownRef = useRef(false)
   const t = useTranslate()
@@ -188,12 +186,12 @@ function ViewerBody({
       ? notePlacement.locked(t, hasNotes ? originalSrc : null, failed, editor.notes.length === 0)
       : undefined
   // Where the notes panel shows now: beside the picture (wide or compact), as a sheet, or not at all.
-  const showNotes = annotating || editor.confirm || editor.status?.kind === 'error'
+  const showNotes = annotating || editor.status?.kind === 'error'
   const panelShown = !panelHidden && showNotes ? layout : null
   const notice = panelShown ? undefined : placementReason
   // Focus stays on the viewport for keyboard pan, zoom, stepping, and Escape.
   const focusMedia = useCallback(() => viewportRef.current?.focus({ preventScroll: true }), [])
-  const { close, resumeClose, saveAndReturn, sendNotes } = useNativeChatNotesDelivery({
+  const { close, sendNotes } = useNativeChatNotesDelivery({
     opener,
     videoTab,
     loaded,
@@ -242,27 +240,8 @@ function ViewerBody({
     }
   }, [animateSwap, focusMedia])
 
-  useEffect(() => {
-    const action = afterPrompt.current
-    // While Close holds the notes, an answered Clear waits for them to be released.
-    if (action && !editor.hasUnadded && !editor.confirm && !editor.locked) {
-      afterPrompt.current = null
-      if (action === 'close') {
-        void resumeClose()
-      } else {
-        editor.clear()
-        viewportRef.current?.focus({ preventScroll: true })
-      }
-    }
-  }, [resumeClose, editor])
-
   const leaveAnnotationMode = (): void => {
-    if (editor.hasUnadded) {
-      setPanelHidden(false)
-      editor.setConfirm({ reason: 'done' })
-      return
-    }
-    editor.closeEditor()
+    editor.keepDraft()
     setAnnotating(false)
   }
   const finishAnnotating = isVideo ? leaveAnnotationMode : close
@@ -284,7 +263,6 @@ function ViewerBody({
         handleNativeChatMediaEscape(event, {
           editor,
           annotating,
-          showPanel,
           focusMedia,
           finishAnnotating,
           close: () => void close()
@@ -317,7 +295,7 @@ function ViewerBody({
         sendNotes={sendNotes}
         retryImage={failed ? onRetryImage : undefined}
         editor={editor}
-        onClose={videoContext ? saveAndReturn : () => void close()}
+        onClose={() => void close()}
       />
       <div
         className={cn('absolute inset-0', panelShown && MEDIA_VIEWER_STAGE_CLASS[panelShown])}
@@ -410,15 +388,6 @@ function ViewerBody({
           keepRemovalNotice={!hasUsableOriginal}
           placementReason={placementReason}
           onHide={() => setPanelHidden(true)}
-          onConfirmed={(reason) => {
-            if (reason === 'close' || reason === 'clear') {
-              afterPrompt.current = reason
-            } else if (reason === 'done') {
-              setAnnotating(false)
-            } else {
-              focusMedia()
-            }
-          }}
           onEditorClosed={focusMedia}
         />
       ) : null}

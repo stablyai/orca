@@ -76,7 +76,7 @@ export class ProjectTerminalSpawnAdmission {
     spawnHostId: ExecutionHostId
   ): boolean {
     // Why every row: a `runtime:` stamp can name files registered here (repo-execution-host.ts).
-    const survivors = (this.getStore()?.getRepos?.() ?? []).filter((row) => row.id === repoId)
+    const survivors = (this.getStore()?.getRepos() ?? []).filter((row) => row.id === repoId)
     if (!removedHosts.has(spawnHostId)) {
       return survivors.length > 0
     }

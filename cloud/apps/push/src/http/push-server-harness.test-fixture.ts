@@ -2,7 +2,7 @@ import { generateKeyPairSync } from 'node:crypto'
 import { expect } from 'vitest'
 import type { ApnsRequest } from '../providers/apns/apns-http2-transport.js'
 import type { ApnsResponse } from '../providers/apns/apns-stream-response.js'
-import type { PushConfig } from '../config.js'
+import type { PushConfig, PushEdgeConfig } from '../config.js'
 import type { FcmRequest, FcmResponse } from '../providers/fcm/fcm-client.js'
 import {
   answerPushHostChallenge,
@@ -57,14 +57,22 @@ type ChallengeWire = {
   expiresAt: number
 }
 
-export async function createPushServerHarness() {
+export async function createPushServerHarness(
+  options: { edge?: PushEdgeConfig; edgeFetch?: typeof fetch } = {}
+) {
   const database: PushDatabase = await openInMemoryPushDatabase()
   let clock = 1_700_000_000_000
   const apnsRequests: ApnsRequest[] = []
   const fcmRequests: FcmRequest[] = []
+  const fcmTokenRequests: unknown[] = []
   let apnsResponse: ApnsResponse = { status: 200, body: '' }
   let fcmResponse: FcmResponse = { status: 200, body: '{}' }
-  const server = createPushServer(testPushConfig(), database, {
+  const server = createPushServer({ ...testPushConfig(), edge: options.edge }, database, {
+    edgeFetch: options.edgeFetch,
+    fcmTokenGrant: async (request) => {
+      fcmTokenRequests.push(request)
+      return { token: 'send-only-token', expiresAt: clock + 3_600_000 }
+    },
     now: () => clock,
     apnsTransport: async (request) => {
       apnsRequests.push(request)
@@ -111,6 +119,7 @@ export async function createPushServerHarness() {
     database,
     apnsRequests,
     fcmRequests,
+    fcmTokenRequests,
     post,
     issueChallenge,
     answer,

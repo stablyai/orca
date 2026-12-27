@@ -125,6 +125,7 @@ it('durably saves the new rules before deleting only the confirmed workspace', a
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the runtime fixture supplies the host subset used to read and remove real Git worktrees.
     runtime: {
       parts: {
+        commands: { hostPRCache: null },
         events: { notifyWorkspaceCleanupRunFinished: () => {} },
         overview: {
           getWorktreePs: async () => ({
@@ -331,6 +332,7 @@ it('never removes a dirty workspace that a saved answer calls clean', async () =
       runtime: {
         onClientEvent: () => () => {},
         parts: {
+          commands: { hostPRCache: null },
           events: { notifyWorkspaceCleanupRunFinished: () => {} },
           overview: {
             getWorktreePs: async () => ({

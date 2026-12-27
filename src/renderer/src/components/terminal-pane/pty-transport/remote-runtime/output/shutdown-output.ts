@@ -16,6 +16,7 @@ type PaneCallbacks = Parameters<PtyTransport['connect']>[0]['callbacks']
 /** Registers the pane's output handlers for a PTY, so output that arrives while a shutdown is undecided can be kept. */
 export class ShutdownOutput {
   // Why stable objects: unregister compares identity, so it never removes the handlers of a newer pane.
+  /** Live output enters here too, not only output kept during a shutdown. */
   readonly receive: (data: string, meta?: PtyDataMeta) => void
   private readonly replay: (data: string) => void
   private readonly lifecycle: { pause: () => void; rollback: () => void; commit: () => void }
