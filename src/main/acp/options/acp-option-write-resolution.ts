@@ -19,12 +19,13 @@ type SelectOption = Extract<SessionConfigOption, { type: 'select' }>
 export function acpChatModel(
   dialect: Pick<AcpDialect, 'chatModelIds' | 'chatModelSplitsVariant'>,
   value: string,
-  modelOption: SelectOption | null
+  modelOption: SelectOption | null,
+  listed?: readonly { id: string }[]
 ): string {
   const model = dialect.chatModelIds?.get(value) ?? value
   const hash = dialect.chatModelSplitsVariant ? model.indexOf('#') : -1
   // A listed id that contains `#` is that model, not a selector.
-  if (hash <= 0 || (modelOption && acpSelectChoices(modelOption).some((c) => c.value === model))) {
+  if (hash <= 0 || (listed ?? acpListedModels(modelOption, null)).some(({ id }) => id === model)) {
     return model
   }
   return `${model.slice(0, hash)}/${model.slice(hash + 1)}`
@@ -56,7 +57,7 @@ export function resolveAcpOptionWrite(
       (families && option && models && !rawModels.some(({ id }) => id === value)
         ? groupedFamilySelector(families, value, option, models)
         : null)
-    const model = resolved ?? acpChatModel(dialect, value, option)
+    const model = resolved ?? acpChatModel(dialect, value, option, rawModels)
     return option
       ? { method: 'config', configId: option.id, value: model }
       : models

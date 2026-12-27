@@ -33,12 +33,20 @@ export function structuredAgentSessionCurrentOptions({
   displayDefault: string | undefined
   projectCurrent: StructuredAgentSessionLiveOptions['projectCurrent']
 }) {
-  const { effort: storedEffort, ...choices } =
-    restingRules?.listedSelection?.(stored, reported.models) ?? stored
+  const listed = restingRules?.listedSelection?.(stored, reported.models)
+  const { effort: storedEffort, ...choices } = listed ?? stored
   const model =
     choices.model ?? (reported.current.model || selected.current.model || displayDefault)
-  // A saved effort the saved model's listing lacks is no input; that model's own default runs.
-  const effort = savedEffectiveEffort({ model, effort: storedEffort }, agent, restingOptions)
+  // A variant on the live menu can be newer than the saved catalog.
+  const effort =
+    savedEffectiveEffort({ model, effort: storedEffort }, agent, restingOptions) ??
+    (restingRules?.chatModelSplitsVariant &&
+    listed?.effort &&
+    reported.models
+      .find((row) => row.id === model)
+      ?.efforts.some(({ value }) => value === storedEffort)
+      ? storedEffort
+      : undefined)
   const saved: Readonly<Record<string, string>> = effort ? { ...choices, effort } : choices
   const projected = projectCurrent?.({ ...saved, ...(model ? { model } : {}) })
   const current = {

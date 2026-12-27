@@ -97,7 +97,7 @@ export async function completeAcpHandshakeLink(
     applyAcpSessionOption({ spec, connection, options }, { key, value }, bound)
   const offered = !kept
     ? started.kind === 'new'
-      ? ((backend && takeover ? await restoreReplacementModel(input, backend, write) : undefined) ??
+      ? ((takeover ? await restoreReplacementModel(input, backend, write) : undefined) ??
         (await applyAcpConfiguredModel(input, started.response.models?.availableModels, bound)))
       : backend?.offeredResumeModel?.(launch.resume?.cursor, started.response)
     : undefined

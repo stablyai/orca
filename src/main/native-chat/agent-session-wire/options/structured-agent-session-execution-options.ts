@@ -25,6 +25,19 @@ export function captureStructuredExecutionOptions(
           ...(saved.interactionMode ? { interactionMode: saved.interactionMode } : {}),
           ...selection
         }
+  // Preserve the selector when the client returns the saved choice as a model and effort.
+  if (
+    selection?.model &&
+    selection.effort &&
+    saved.model?.startsWith(`${selection.model}#`) &&
+    (saved.effort ?? saved.model.slice(selection.model.length + 1)) === selection.effort &&
+    ctx.agents.definition(ctx.agent)?.restingOptions.chatModelSplitsVariant
+  ) {
+    candidate.model = saved.model
+    if (!saved.effort) {
+      delete candidate.effort
+    }
+  }
   // A missing Fast pick has a definite baseline on hosts that offer it.
   if (
     candidate.fastMode === undefined &&

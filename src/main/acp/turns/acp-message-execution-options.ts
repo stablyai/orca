@@ -217,9 +217,31 @@ export async function prepareAcpMessageOptions(
           Boolean(session.turns?.steerCancel.is('recycling')) && session.journalClosed === null
       }
     }
+    if (key === 'effort') {
+      retainAcpVariantAfterEffort(session, options.model, value)
+    }
   }
   assertAcpConfirmedModel(session, options.model)
   return { applied: true, ...(options.model ? { confirmedModel: options.model } : {}) }
+}
+
+// A confirmed effort write can clear the selector even though its model still runs.
+function retainAcpVariantAfterEffort(
+  session: AcpStructuredSession,
+  selected: string | undefined,
+  effort: string
+): void {
+  if (!session.spec.dialect.chatModelSplitsVariant || !selected?.includes('#')) {
+    return
+  }
+  const model = session.options.currentModel()
+  if (
+    model &&
+    selected.startsWith(`${model}#`) &&
+    acpEffortOption(session.options.configOptions)?.currentValue === effort
+  ) {
+    session.options.adoptOwnWrite('model', selected, model)
+  }
 }
 
 /** Only a model Orca's fresh catalog lists may be missing from this process's own list. */
@@ -261,8 +283,21 @@ function withListedModel(
 ): AgentSessionExecutionOptions & Partial<Pick<AcpListedChatModel, 'thinking'>> {
   const { model, ...rest } = options
   const { chatModelIds, unlistedChatModel } = session.spec.dialect
-  // A model this session already applied is listed.
-  if (!unlistedChatModel || !model || session.options.appliedInput.get('model') === model) {
+  // A per-message override can leave a different effort on a previously applied selector.
+  if (model && session.options.appliedInput.get('model') === model) {
+    if (!rest.effort && session.spec.dialect.chatModelSplitsVariant && model.includes('#')) {
+      const base = session.options.currentModel()
+      const menu = acpEffortOption(session.options.configOptions)
+      if (menu && base && model.startsWith(`${base}#`)) {
+        const effort = model.slice(base.length + 1)
+        if (effort && menu.currentValue !== effort) {
+          return { ...options, effort }
+        }
+      }
+    }
+    return options
+  }
+  if (!unlistedChatModel || !model) {
     return options
   }
   const { models } = session.options.read()
