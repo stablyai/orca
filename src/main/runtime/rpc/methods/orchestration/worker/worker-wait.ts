@@ -1,6 +1,7 @@
 import type { WorkerWaitResult } from '#shared/orchestration/workers/orchestration-worker-wait'
 import { capToolOutput } from '#shared/tool-output-limits'
 import type { OrchestrationDb } from '../../../../orchestration/db/orchestration-db'
+import type { DispatchContextRow } from '../../../../orchestration/db/orchestration-records'
 import { exposeUtcTimestamp } from '../../../../orchestration/db/utc-timestamp'
 import { OrchestrationError } from '../../../../orchestration/orchestration-error'
 import { WORKER_SETTLED_STATE_SET } from '../../../../orchestration/terminal-authority/release/worker-terminal-ownership'
@@ -75,7 +76,8 @@ function readWorkerResult(
   }
   const message = timedOut
     ? undefined
-    : db.inbox.getAcceptedWorkerReport(dispatchId, dispatch.run_id)
+    : (db.inbox.getAcceptedWorkerReport(dispatchId, dispatch.run_id) ??
+      legacyReport(db, dispatch, state))
   const payload = parseObjectPayload(message?.payload ?? null)
   const files = payload.filesModified
   let error: WorkerWaitResult['error'] = null
@@ -118,10 +120,48 @@ function readWorkerResult(
       : null,
     filesModified: !message
       ? null
-      : Array.isArray(files) && files.every((f) => typeof f === 'string')
-        ? files
+      : Array.isArray(files)
+        ? files.filter((file): file is string => typeof file === 'string')
         : [],
     error,
     output: { method: 'orchestration.workerRead', params: { dispatch: dispatchId } }
   }
+}
+
+// Older Run homes saved the message ID with the settlement but no observation.
+function legacyReport(db: OrchestrationDb, dispatch: DispatchContextRow, state: string) {
+  if (
+    (state !== 'succeeded' && state !== 'failed') ||
+    !db.federatedDispatches.getFederatedDispatch(dispatch.id)
+  ) {
+    return undefined
+  }
+  const receipt = parseObjectPayload(
+    state === 'failed'
+      ? dispatch.last_failure
+      : (db.tasks.getTask(dispatch.task_id)?.result ?? null)
+  )
+  if (
+    receipt.provenance !== 'worker_report' ||
+    receipt.reportedBy !== `dispatch:${dispatch.id}` ||
+    receipt.outcome !== state ||
+    typeof receipt.messageId !== 'string'
+  ) {
+    return undefined
+  }
+  const first = db.inbox.getFirstRelayedReport(dispatch.id, dispatch.task_id, dispatch.run_id)
+  if (
+    !first ||
+    first.id !== receipt.messageId ||
+    first.subject !== receipt.subject ||
+    first.body !== receipt.body
+  ) {
+    return undefined
+  }
+  const payload = parseObjectPayload(first.payload)
+  return payload.dispatchId === dispatch.id &&
+    payload.taskId === dispatch.task_id &&
+    payload.outcome === state
+    ? first
+    : undefined
 }

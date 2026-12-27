@@ -322,9 +322,17 @@ async function forwardToLink(
       ...(asPerson ? { asPerson: true } : {}),
       whileLink: ['open']
     })
-    if (!waiting) {
-      seedNamedDispatches(db, subject, answer)
+    if (waiting) {
+      // Report text, file names and errors can contain the server's Run ID verbatim.
+      return link.peer_run_id &&
+        answer &&
+        typeof answer === 'object' &&
+        'runId' in answer &&
+        answer.runId === link.peer_run_id
+        ? { ...answer, runId: link.run_id }
+        : answer
     }
+    seedNamedDispatches(db, subject, answer)
     return inServerTerms(answer, { server, forward, link })
   } catch (error) {
     const explained = explainRemoteServerFailure(error, { server, method, params, dispatchId })

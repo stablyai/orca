@@ -123,7 +123,7 @@ orca orchestration worker-wait --dispatch <dispatchId> --timeout-ms 120000 --jso
 
 The command leaves the coordinator's inbox alone. It returns immediately if the worker has already finished. A coordinator that needs to answer questions while a worker runs should keep using `check`.
 
-`result` includes the Run, Task and Dispatch IDs, state, timestamps and outcome. `report` contains the accepted `worker_done` subject, body and message ID. A long body is marked as truncated. `filesModified` lists the paths the worker reported. Both fields are `null` if no report is available. `output` identifies the corresponding read. Run `orca orchestration worker-read --dispatch <dispatchId>` for the transcript or terminal output while it is available.
+`result` includes the Run, Task and Dispatch IDs, state, timestamps and outcome. `report` contains the accepted `worker_done` subject, body and message ID. A long body is marked as truncated. `filesModified` lists the paths the worker reported. Both fields are `null` if no report is available. For a worker that finished on an older federated host, the saved settlement and the original message must still agree. `output` identifies the corresponding read. Run `orca orchestration worker-read --dispatch <dispatchId>` for the transcript or terminal output while it is available.
 
 A failed, stopped or abandoned worker exits non-zero with `result.error.code` set to `worker_failed`, `worker_stopped` or `worker_abandoned`. The wait defaults to two minutes and accepts up to 30 minutes. On timeout the command exits non-zero with `worker_wait_timeout`, `timedOut: true` and `outcome: null`. Wait again with the same Dispatch ID. Timing out leaves the worker running.
 

@@ -234,6 +234,24 @@ export class MessageInboxStore extends OrchestrationStore {
     )
   }
 
+  // A later delivery can have the same outcome. Never let an edited Task select it.
+  getFirstRelayedReport(dispatchId: string, taskId: string, runId: string): MessageRow | undefined {
+    return this.findMessage(
+      `sequence = (SELECT MIN(m.sequence) FROM message_dispatch_provenance p
+          CROSS JOIN messages m ON m.id = p.message_id
+          WHERE p.dispatch_id = ?1 AND p.task_id = ?2 AND m.run_id = ?3
+            AND m.type = 'worker_done' AND m.from_handle = 'dispatch:' || ?1
+            AND m.to_handle = 'run:' || ?3 AND m.sender_pane_key IS NULL
+            AND CASE WHEN json_valid(m.payload)
+              THEN json_type(m.payload, '$._orcaLifecycleRejection') IS NULL END)
+       AND EXISTS (SELECT 1 FROM worker_dock_facts
+         WHERE dispatch_id = ?1 AND report_id IS NULL AND result_lost_at IS NULL)`,
+      dispatchId,
+      taskId,
+      runId
+    )
+  }
+
   /** The question `dispatchId`'s worker asked, whether by ask or by send. */
   getQuestionAskedBy(messageId: string, dispatchId: string): MessageRow | undefined {
     return selectMessageRows(
