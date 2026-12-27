@@ -1,8 +1,29 @@
-diff --git a/src/main/runtime/rpc/methods/terminal/terminal-multiplex-slot-frames.ts b/src/main/runtime/rpc/methods/terminal/terminal-multiplex-slot-frames.ts
-index 39c8426fd51..2a09cc78999 100644
---- a/src/main/runtime/rpc/methods/terminal/terminal-multiplex-slot-frames.ts
-+++ b/src/main/runtime/rpc/methods/terminal/terminal-multiplex-slot-frames.ts
-@@ -294,6 +294,15 @@ export function installMultiplexSlotFrames(state: TerminalMultiplexConnection):
+diff --git c/src/main/runtime/rpc/methods/terminal/terminal-multiplex-flow-control.ts i/src/main/runtime/rpc/methods/terminal/terminal-multiplex-flow-control.ts
+index 3226bd73d47..4cb71c07a08 100644
+--- c/src/main/runtime/rpc/methods/terminal/terminal-multiplex-flow-control.ts
++++ i/src/main/runtime/rpc/methods/terminal/terminal-multiplex-flow-control.ts
+@@ -36,6 +36,7 @@ export function installMultiplexFlowControl(state: TerminalMultiplexConnection):
+       return
+     }
+     stream.ackRecoverySnapshotInFlight = true
++    stream.ackRecoveryImageOutdated = false
+     try {
+       // Replace client history after dropped output; its retained history no longer reaches this screen.
+       const carriesHistory = linkHasRoomForHistory(stream)
+@@ -102,7 +103,7 @@ export function installMultiplexFlowControl(state: TerminalMultiplexConnection):
+         )
+         releaseAckPendingHoldbackIfDrained(state, stream)
+       }
+-      stream.ackPendingOutputOverflowed = false
++      stream.ackPendingOutputOverflowed = stream.ackRecoveryImageOutdated
+       stream.ackRecoveryHistoryOwed = !carriesHistory
+       replaySnapshotCoveredQueries(state, stream, [], serialized.seq)
+     } catch (error) {
+diff --git c/src/main/runtime/rpc/methods/terminal/terminal-multiplex-slot-frames.ts i/src/main/runtime/rpc/methods/terminal/terminal-multiplex-slot-frames.ts
+index 47ae39e9d3f..6e9abb93fb9 100644
+--- c/src/main/runtime/rpc/methods/terminal/terminal-multiplex-slot-frames.ts
++++ i/src/main/runtime/rpc/methods/terminal/terminal-multiplex-slot-frames.ts
+@@ -290,6 +290,16 @@ export function installMultiplexSlotFrames(state: TerminalMultiplexConnection):
          }
          stream.pendingOutputBytes = 0
          stream.pendingOutputOverflowed = false
@@ -12,9 +33,35 @@ index 39c8426fd51..2a09cc78999 100644
 +            notePausedOutputDropped(state, stream)
 +          } else {
 +            stream.ackPendingOutputOverflowed = true
++            stream.ackRecoveryImageOutdated = true
 +            state.flushAckPendingOutput(stream)
 +          }
 +        }
          stream.outputBatcher.flush()
          // Apply resize parked during buffering now or it waits until the viewer resizes again.
          if (
+diff --git c/src/main/runtime/rpc/methods/terminal/terminal-multiplex-stream-initialization.ts i/src/main/runtime/rpc/methods/terminal/terminal-multiplex-stream-initialization.ts
+index 45efe63a1ae..6e345ea9c64 100644
+--- c/src/main/runtime/rpc/methods/terminal/terminal-multiplex-stream-initialization.ts
++++ i/src/main/runtime/rpc/methods/terminal/terminal-multiplex-stream-initialization.ts
+@@ -62,6 +62,7 @@ export async function initializeMultiplexStream(
+     ackPendingOutput: [],
+     ackPendingOutputBytes: 0,
+     ackPendingOutputOverflowed: false,
++    ackRecoveryImageOutdated: false,
+     ackRecoverySnapshotInFlight: false,
+     ackRecoveryAwaitedBytes: 0,
+     ackPendingHoldbackBytes: 0,
+diff --git c/src/main/runtime/rpc/methods/terminal/terminal-stream-types.ts i/src/main/runtime/rpc/methods/terminal/terminal-stream-types.ts
+index a084b13c4de..c4dd3686bea 100644
+--- c/src/main/runtime/rpc/methods/terminal/terminal-stream-types.ts
++++ i/src/main/runtime/rpc/methods/terminal/terminal-stream-types.ts
+@@ -97,6 +97,8 @@ export type TerminalMultiplexStream = {
+   ackPendingOutput: TerminalOutputFrameChunk[]
+   ackPendingOutputBytes: number
+   ackPendingOutputOverflowed: boolean
++  /** Held output was dropped after the recovery image in flight was taken, so that image may miss it. */
++  ackRecoveryImageOutdated: boolean
+   ackRecoverySnapshotInFlight: boolean
+   // Output sent before the last recovery image and not yet acknowledged; the next image waits for it so images cannot stack up on a slow link.
+   ackRecoveryAwaitedBytes: number
