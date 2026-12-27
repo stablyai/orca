@@ -159,6 +159,15 @@ export function flushNativeChatComposerDrafts(): void {
   }
 }
 
+/** If the additions journal is full, save this exact draft in the whole-draft budget. */
+export function checkpointUnconfirmedDraft(scopeKey: string, at: number): boolean {
+  const change = unconfirmed.get(scopeKey)
+  return (
+    change?.draft?.savedAt === at &&
+    journalNativeChatComposerDraftChanges(new Map([[scopeKey, change]]))
+  )
+}
+
 /** Storage settles asynchronously; journal unconfirmed and refused writes synchronously before the window leaves. */
 function journalUnconfirmed(): void {
   flushNativeChatComposerDrafts()

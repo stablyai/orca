@@ -42,7 +42,10 @@ import {
   sameNativeChatComposerDraftImages,
   samePastedTextFiles
 } from './native-chat-composer-draft-comparison'
-import { persistNativeChatComposerDraft } from './native-chat-composer-draft-persistence'
+import {
+  checkpointUnconfirmedDraft,
+  persistNativeChatComposerDraft
+} from './native-chat-composer-draft-persistence'
 import {
   type DraftAppend,
   hydrateNativeChatComposerDrafts
@@ -269,11 +272,14 @@ export function appendToNativeChatComposerDraft(
   if (isNativeChatMemoryOnlyDraft(scopeKey)) {
     return true
   }
-  return journalNativeChatComposerDraftAddition(
-    scopeKey,
-    placed,
-    after.savedAt,
-    independent ? current.text : undefined
+  return (
+    journalNativeChatComposerDraftAddition(
+      scopeKey,
+      placed,
+      after.savedAt,
+      independent ? current.text : undefined
+    ) ||
+    (independent && checkpointUnconfirmedDraft(scopeKey, after.savedAt))
   )
 }
 

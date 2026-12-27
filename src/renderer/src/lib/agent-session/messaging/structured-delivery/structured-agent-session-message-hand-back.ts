@@ -160,7 +160,6 @@ export function returnMessageToComposer(
   if (document && skills?.length) {
     document = seedPromptSkillReferences(document, skills)
   }
-  // Stable image ids make repeated hand-back idempotent despite later typing.
   return appendToNativeChatComposerDraft(
     composerScopeKey,
     {
