@@ -12,6 +12,7 @@ import {
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { removeTreeSync } from '#shared/file-write/windows-transient-lock-removal'
+import { ACCESS_DENIED_ACE_TYPE } from '#shared/secure-storage/windows-secure-dacl'
 import { loadWindowsSecurity } from '#shared/secure-storage/windows-security-addon'
 
 const { homedirMock } = vi.hoisted(() => ({ homedirMock: vi.fn<() => string>() }))
@@ -56,9 +57,11 @@ it.runIf(process.platform === 'win32')(
     expect(realpathSync(join(homes[1], '.sandbox'))).toBe(
       realpathSync(join(systemHome, '.sandbox'))
     )
-    const readers = security.addon.getDaclAces(realpathSync(passwords))?.aces.map((ace) => ace.sid)
-    expect(readers).toContain(security.userSid)
-    expect(readers).not.toContain(everyone)
+    const rules = security.addon.getDaclAces(realpathSync(passwords))?.aces ?? []
+    expect(rules.map((ace) => ace.sid)).toContain(security.userSid)
+    // A PC that already ran Codex's setup has the group, and gets a deny rule instead.
+    const denied = rules.some((ace) => ace.type === ACCESS_DENIED_ACE_TYPE)
+    expect(denied || !rules.some((ace) => ace.sid === everyone)).toBe(true)
     expect(readdirSync(homes[0]).filter((name) => name.startsWith('.orca-old'))).toEqual([])
     expect(existsSync(join(homes[0], 'config.toml'))).toBe(true)
   }

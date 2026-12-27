@@ -1,5 +1,5 @@
-import { rename, rm, stat, symlink } from 'node:fs/promises'
-import { join } from 'node:path'
+import { readlink, rename, rm, stat, symlink } from 'node:fs/promises'
+import { join, resolve } from 'node:path'
 import { isDefinitiveAbsence } from '#shared/errors/definitive-filesystem-absence'
 import { ensureDirectory } from '../../../filesystem/ensure-directory'
 import { lstatIfPresent, removeDirectoryLink } from '../../../filesystem/merged-directory-link'
@@ -43,7 +43,7 @@ async function linkFolder(codexHome: string, name: string, target: string): Prom
   const folder = join(codexHome, name)
   const current = await lstatIfPresent(folder)
   if (current?.isSymbolicLink()) {
-    await dropUnreadableLink(folder)
+    await dropUnreadableLink(folder, target)
     return
   }
   // `.orca` names are never shared as history.
@@ -54,7 +54,7 @@ async function linkFolder(codexHome: string, name: string, target: string): Prom
   }
   try {
     await symlink(target, folder, 'junction')
-    await dropUnreadableLink(folder)
+    await dropUnreadableLink(folder, target)
   } catch (error) {
     if (current) {
       await rename(old, folder)
@@ -66,11 +66,12 @@ async function linkFolder(codexHome: string, name: string, target: string): Prom
 }
 
 /** Windows refuses to follow links in some sessions (error 448); Codex could not run on one. */
-async function dropUnreadableLink(link: string): Promise<void> {
+async function dropUnreadableLink(link: string, target: string): Promise<void> {
   try {
     await stat(link)
   } catch (error) {
-    if (!isDefinitiveAbsence(error)) {
+    // A link the user made to somewhere else stays.
+    if (!isDefinitiveAbsence(error) && resolve(await readlink(link)) === resolve(target)) {
       await removeDirectoryLink(link)
     }
     throw error

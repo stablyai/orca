@@ -54,7 +54,9 @@ export async function requestsElevatedSandbox(codexHome: string): Promise<boolea
   try {
     const config = await readFile(join(codexHome, 'config.toml'), 'utf8')
     // `[windows] sandbox = "elevated"` or the legacy `elevated_windows_sandbox` feature flag.
-    return /\bsandbox\s*=\s*["']elevated["']|\belevated_windows_sandbox\s*=\s*true\b/.test(config)
+    return /^[^#\n]*(?:\bsandbox\s*=\s*["']elevated["']|\belevated_windows_sandbox\s*=\s*true\b)/m.test(
+      config
+    )
   } catch {
     return false
   }
