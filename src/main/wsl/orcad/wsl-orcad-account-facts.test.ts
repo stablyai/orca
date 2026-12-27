@@ -6,9 +6,9 @@ import { afterEach, describe, expect, it } from 'vitest'
 import { removeTempDirs } from '#shared/testing/remove-temp-dirs.test-support'
 import { readWslAccountFacts, wslAccountFactsCommand } from './wsl-orcad-account-facts'
 
-// Debian's and Ubuntu's sh. Some Linux distros ship none; CI must have it, so the check never vanishes there.
+// Debian's and Ubuntu's sh, which some Linux distros lack. In CI a missing dash fails instead of skipping.
 const DASH = '/bin/dash'
-const SHELLS = existsSync(DASH) || process.env.CI ? ['sh', DASH] : ['sh']
+const lacksDash = !existsSync(DASH) && !process.env.CI
 
 // A managed orcad's argv as `ps -eo uid=,args=` prints it; it listens on 6800 or the next free port.
 const ROOT_ORCAD =
@@ -51,7 +51,8 @@ describe.skipIf(process.platform === 'win32')('WSL account facts probe', () => {
   })
 
   // A runtime under a home whose path has a space still names its owner; the wrapper still doesn't.
-  it.each(SHELLS)('names a server whose runtime path has a space (%s)', (shell) => {
+  it.for(['sh', DASH])('names a server whose runtime path has a space (%s)', (shell, { skip }) => {
+    skip(shell === DASH && lacksDash, `${DASH} is not installed`)
     const dir = mkdtempSync(join(tmpdir(), 'orca-wsl-facts-'))
     dirs.push(dir)
     const home = '/home/dev box/.orca-remote'
