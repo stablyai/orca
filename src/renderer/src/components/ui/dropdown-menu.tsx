@@ -1,4 +1,5 @@
 import * as React from 'react'
+import { Portal } from 'radix-ui/portal'
 import { cva } from 'class-variance-authority'
 import { CheckIcon, ChevronRightIcon, CircleIcon, MinusIcon } from 'lucide-react'
 import * as DropdownMenuPrimitive from 'radix-ui/dropdown-menu'
@@ -11,7 +12,11 @@ import { OverlayFocusScope, useOverlayFocusScope } from './use-overlay-focus-sco
 import { handleImeOverlayEscape } from '@/lib/text-input/ime/ime-overlay-escape'
 import { keepItemFromStealingFocus } from './menu-item-focus-guard'
 import { useMenuPointerHighlight } from './menu-pointer-highlight'
-import { MENU_SURFACE_CLASS, TRANSLUCENT_MENU_SURFACE } from './menu-surface'
+import {
+  MENU_SURFACE_CLASS,
+  TRANSLUCENT_MENU_SURFACE,
+  TRANSLUCENT_MENU_MOTION
+} from './menu-surface'
 import { SECURITY_SURFACE_CLASS } from './security-surface'
 import {
   MENU_ITEM_INDICATOR_CLASS,
@@ -92,9 +97,14 @@ function DropdownMenuContent({
   const container = usePortalContainer(portalContainer)
   const pointerHighlight = useMenuPointerHighlight(props)
   const { ref: focusScopeRef, scope } = useOverlayFocusScope(pointerHighlight.ref)
+  // Context providers hide the exit animation from the outer Radix portal. Let Content own it.
+  const ContentPortal = surface === 'translucent' ? Portal : DropdownMenuPrimitive.Portal
   return (
     <PortalContainerContext value={container}>
-      <DropdownMenuPrimitive.Portal container={container ?? undefined}>
+      <ContentPortal
+        container={container ?? undefined}
+        {...(surface === 'translucent' ? { asChild: true } : {})}
+      >
         <OverlayFocusScope value={scope}>
           <MenuDensityProvider value={density}>
             <DropdownMenuPrimitive.Content
@@ -106,7 +116,9 @@ function DropdownMenuContent({
                 surface === 'translucent' && TRANSLUCENT_MENU_SURFACE,
                 surface === 'security' && SECURITY_SURFACE_CLASS,
                 dropdownMenuContentVariants({ density, variant }),
-                'data-[side=bottom]:slide-in-from-top-2 data-[side=left]:slide-in-from-right-2 data-[side=right]:slide-in-from-left-2 data-[side=top]:slide-in-from-bottom-2 data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=closed]:zoom-out-95 data-[state=open]:animate-in motion-reduce:data-[state=open]:animate-none motion-reduce:data-[state=closed]:animate-none data-[state=open]:fade-in-0 data-[state=open]:duration-150 data-[state=open]:zoom-in-[0.98]',
+                surface === 'translucent'
+                  ? TRANSLUCENT_MENU_MOTION
+                  : 'data-[side=bottom]:slide-in-from-top-2 data-[side=left]:slide-in-from-right-2 data-[side=right]:slide-in-from-left-2 data-[side=top]:slide-in-from-bottom-2 data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=closed]:zoom-out-95 data-[state=open]:animate-in motion-reduce:data-[state=open]:animate-none motion-reduce:data-[state=closed]:animate-none data-[state=open]:fade-in-0 data-[state=open]:duration-150 data-[state=open]:zoom-in-[0.98]',
                 className
               )}
               // Disable native dragging: titlebar drag regions intercept menu clicks regardless of z-index.
@@ -123,7 +135,7 @@ function DropdownMenuContent({
             </DropdownMenuPrimitive.Content>
           </MenuDensityProvider>
         </OverlayFocusScope>
-      </DropdownMenuPrimitive.Portal>
+      </ContentPortal>
     </PortalContainerContext>
   )
 }

@@ -258,7 +258,7 @@ export function NativeChatEffortSlider({
         >
           <span className={cn(GLIDE, unplaced && 'invisible')} style={glide}>
             {/* Ends under the thumb's centre; the track clips its far-left overhang. */}
-            <span className="absolute inset-y-0 right-[calc(100%-11px)] w-[1000%] rounded-full bg-primary" />
+            <span className="absolute inset-y-0 right-[calc(100%-11px)] w-[1000%] bg-primary" />
           </span>
         </span>
         {stops.map((stop, stopIndex) => (
@@ -272,13 +272,16 @@ export function NativeChatEffortSlider({
           />
         ))}
         <span aria-hidden className={cn(GLIDE, unplaced && 'invisible')} style={glide}>
+          {drag?.moved ? (
+            <span className="absolute inset-y-1 left-[11px] w-px -translate-x-1/2 bg-primary" />
+          ) : null}
           <span
             data-effort-thumb=""
             className={cn(
               'absolute left-0 top-0.75 size-5.5 rounded-full bg-primary-foreground shadow-sm ring-1 ring-primary/40 outline-ring/50 outline-offset-1',
               'transition-[background-color,box-shadow,outline-color,scale] duration-150 ease-out motion-reduce:transition-none',
               drag?.moved &&
-                'bg-primary-foreground/20 backdrop-blur-[2px] motion-safe:scale-110 reduce-effects:bg-primary-foreground forced-colors:bg-primary-foreground',
+                'bg-primary-foreground/20 motion-safe:scale-110 reduce-effects:bg-primary-foreground forced-colors:bg-primary-foreground',
               !off &&
                 'group-hover/effort:shadow-md group-hover/effort:ring-primary/65 group-data-[dragging]/effort:shadow-md group-data-[dragging]/effort:ring-primary/65 group-focus-visible/effort:outline-3 group-focus-visible/effort:ring-primary/65'
             )}

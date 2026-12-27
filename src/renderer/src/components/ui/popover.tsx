@@ -1,6 +1,7 @@
 'use client'
 
 import * as React from 'react'
+import { Portal } from 'radix-ui/portal'
 import * as PopoverPrimitive from 'radix-ui/popover'
 import { useComposedRefs } from 'radix-ui/internal'
 import { cva } from 'class-variance-authority'
@@ -13,7 +14,11 @@ import { OverlayFocusScope, useOverlayFocusScope } from './use-overlay-focus-sco
 import { useSuppressInitialFocusRing } from './use-suppress-initial-focus-ring'
 import { handleImeOverlayEscape } from '@/lib/text-input/ime/ime-overlay-escape'
 import { PortalContainerContext, usePortalContainer } from './portal-container-context'
-import { MENU_SURFACE_CLASS, TRANSLUCENT_MENU_SURFACE } from './menu-surface'
+import {
+  MENU_SURFACE_CLASS,
+  TRANSLUCENT_MENU_SURFACE,
+  TRANSLUCENT_MENU_MOTION
+} from './menu-surface'
 import { SECURITY_SURFACE_CLASS } from './security-surface'
 import { PopoverLayerContext } from './popover-layer-context'
 
@@ -209,9 +214,14 @@ function PopoverContent({
   })
   const contentRef = useComposedRefs(focusScopeRef, initialFocusRingRef)
 
+  // Context providers hide the exit animation from the outer Radix portal. Let Content own it.
+  const ContentPortal = tone === 'translucent' ? Portal : PopoverPrimitive.Portal
   return (
     <PortalContainerContext value={container}>
-      <PopoverPrimitive.Portal container={container ?? undefined}>
+      <ContentPortal
+        container={container ?? undefined}
+        {...(tone === 'translucent' ? { asChild: true } : {})}
+      >
         <OverlayFocusScope value={scope}>
           <PopoverLayerContext value>
             <PopoverPrimitive.Content
@@ -220,7 +230,10 @@ function PopoverContent({
               sideOffset={sideOffset}
               // Match dropdown surface/border/shadow tokens so popovers remain distinct from the dark canvas.
               className={cn(
-                'z-[60] outline-none data-[side=bottom]:slide-in-from-top-2 data-[side=left]:slide-in-from-right-2 data-[side=right]:slide-in-from-left-2 data-[side=top]:slide-in-from-bottom-2 data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=closed]:zoom-out-95 data-[state=open]:animate-in motion-reduce:data-[state=open]:animate-none motion-reduce:data-[state=closed]:animate-none data-[state=open]:fade-in-0 data-[state=open]:zoom-in-95',
+                'z-[60] outline-none',
+                tone === 'translucent'
+                  ? TRANSLUCENT_MENU_MOTION
+                  : 'data-[side=bottom]:slide-in-from-top-2 data-[side=left]:slide-in-from-right-2 data-[side=right]:slide-in-from-left-2 data-[side=top]:slide-in-from-bottom-2 data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=closed]:zoom-out-95 data-[state=open]:animate-in motion-reduce:data-[state=open]:animate-none motion-reduce:data-[state=closed]:animate-none data-[state=open]:fade-in-0 data-[state=open]:zoom-in-95',
                 popoverToneVariants({ tone }),
                 scrollable && 'popover-scroll-content',
                 wheelScroll && 'popover-wheel-scroll',
@@ -247,7 +260,7 @@ function PopoverContent({
             />
           </PopoverLayerContext>
         </OverlayFocusScope>
-      </PopoverPrimitive.Portal>
+      </ContentPortal>
     </PortalContainerContext>
   )
 }

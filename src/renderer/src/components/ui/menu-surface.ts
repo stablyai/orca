@@ -4,3 +4,7 @@ export const MENU_SURFACE_CLASS =
 
 export const TRANSLUCENT_MENU_SURFACE =
   'bg-popover/75 backdrop-blur-2xl reduce-effects:bg-popover forced-colors:bg-popover'
+
+// Fade in place so the backdrop and the text over it stay aligned.
+export const TRANSLUCENT_MENU_MOTION =
+  'data-[state=open]:animate-in data-[state=open]:fade-in-0 data-[state=open]:duration-200 data-[state=open]:ease-out data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=closed]:duration-120 data-[state=closed]:ease-in data-[state=closed]:pointer-events-none motion-reduce:data-[state=open]:animate-none motion-reduce:data-[state=closed]:animate-none'
