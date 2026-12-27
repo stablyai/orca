@@ -11,11 +11,7 @@ import { GripVertical } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { useTranslate } from '@/i18n/use-translate'
-import {
-  chatGridSize,
-  useWorkspaceChatSplitStore,
-  type WorkspaceChatSplit
-} from './workspace-chat-split'
+import { useWorkspaceChatSplitStore, type WorkspaceChatSplit } from './workspace-chat-split'
 
 export function moveChat(split: WorkspaceChatSplit, from: number, to: number): boolean {
   if (
@@ -78,10 +74,12 @@ export function ChatPaneReorder({
 export function ChatGrip({
   split,
   index,
+  columns,
   name
 }: {
   split: WorkspaceChatSplit
   index: number
+  columns: number
   name: string
 }) {
   const t = useTranslate()
@@ -115,8 +113,7 @@ export function ChatGrip({
             if (isDragging || event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) {
               return
             }
-            const { columns, rows } = chatGridSize(split.layout, split.panes.length)
-            const stride = rows === 1 ? 1 : columns
+            const stride = columns === split.panes.length ? 1 : columns
             const steps: Record<string, number> = {
               ArrowLeft: -1,
               ArrowRight: 1,

@@ -1,10 +1,7 @@
 import { z } from 'zod'
 import { workspaceIdentityOf } from '#shared/window-ownership/window-claims'
-import {
-  chatGridSize,
-  type WorkspaceChatSplit,
-  type WorkspaceChatSplitPane
-} from './workspace-chat-split'
+import { chatGridSize } from './chat-grid-fit'
+import type { WorkspaceChatSplit, WorkspaceChatSplitPane } from './workspace-chat-split'
 
 const layoutSchema = z.object({
   name: z.string().trim().min(1).max(64),

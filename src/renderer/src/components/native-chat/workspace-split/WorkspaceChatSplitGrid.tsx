@@ -2,12 +2,10 @@ import { useCallback, useEffect, useRef, useState, type PointerEvent, type React
 import { acquireWebviewsDragPassthrough } from '@/lib/browser/guest/webview-drag-passthrough'
 import { PanelDragHandleBand } from '@/components/pane-resize/PaneSplitResizeHandle'
 import { useTranslate } from '@/i18n/use-translate'
+import type { fitChatGrid } from './chat-grid-fit'
+import { observeElementResize } from '@/lib/dom/shared-resize-observer'
 import { cn } from '@/lib/class-names'
-import {
-  chatGridSize,
-  useWorkspaceChatSplitStore,
-  type WorkspaceChatSplit
-} from './workspace-chat-split'
+import { useWorkspaceChatSplitStore, type WorkspaceChatSplit } from './workspace-chat-split'
 
 const SNAP_PX = 6
 
@@ -19,13 +17,29 @@ type Drag = {
   offset: number
   start: number
   position: number
+  saved: number
 }
 
 // Positions exclude the 1px gutters. Adjacent tracks share one boundary, even in a partial row.
-function tracks(count: number, saved: readonly number[] | undefined, drag: Drag | null): number[] {
-  return Array.from({ length: count + 1 }, (_, i) =>
-    drag?.index === i ? drag.position : (saved?.[i] ?? i / count)
-  )
+function trackFloor(count: number, minimum: number, extent: number | undefined) {
+  const available = Math.max(extent ?? minimum, minimum) - count + 1
+  return Math.max(0.5, (minimum - count + 1) / available) / count
+}
+
+function tracks(
+  count: number,
+  saved: readonly number[] | undefined,
+  drag: Drag | null,
+  floor: number
+): number[] {
+  // Leave saved ratios intact while a pane is too small to use them.
+  const fits = saved?.every((edge, i) => i === 0 || edge - saved[i - 1]! >= floor - 1e-10)
+  const edges = saved && fits ? [...saved] : Array.from({ length: count + 1 }, (_, i) => i / count)
+  if (drag && drag.index < count) {
+    const i = drag.index
+    edges[i] = Math.max(edges[i - 1]! + floor, Math.min(edges[i + 1]! - floor, drag.position))
+  }
+  return edges
 }
 
 function template(edges: number[]): string {
@@ -44,6 +58,13 @@ function captureDividerPointer(
   const releaseGuests = acquireWebviewsDragPassthrough()
   // A keyboard reset or expansion can replace the split before pointerup.
   const unsubscribe = useWorkspaceChatSplitStore.subscribe(stopDrag)
+  const grid = handle.parentElement!
+  const { clientWidth, clientHeight } = grid
+  const unobserve = observeElementResize(grid, () => {
+    if (grid.clientWidth !== clientWidth || grid.clientHeight !== clientHeight) {
+      stopDrag()
+    }
+  })
   const cancelOnEscape = (key: KeyboardEvent) => {
     if (key.key === 'Escape') {
       key.preventDefault()
@@ -57,6 +78,7 @@ function captureDividerPointer(
     }
   }
   const cleanup = () => {
+    unobserve()
     unsubscribe()
     releaseGuests()
     window.removeEventListener('blur', stopDrag)
@@ -76,14 +98,7 @@ function captureDividerPointer(
   return cleanup
 }
 
-export function WorkspaceChatSplitGrid({
-  split,
-  children
-}: {
-  split: WorkspaceChatSplit
-  children: ReactNode
-}) {
-  const t = useTranslate()
+function useDividerDrag() {
   const [drag, setDrag] = useState<Drag | null>(null)
   const releaseDrag = useRef<(() => void) | null>(null)
   const stopDrag = useCallback(() => {
@@ -93,16 +108,39 @@ export function WorkspaceChatSplitGrid({
     setDrag(null)
   }, [])
   useEffect(() => () => releaseDrag.current?.(), [])
-  const { columns, rows } = chatGridSize(split.layout, split.panes.length)
+  return { drag, setDrag, releaseDrag, stopDrag }
+}
+
+export function WorkspaceChatSplitGrid({
+  split,
+  grid,
+  size,
+  children
+}: {
+  grid: ReturnType<typeof fitChatGrid>
+  size: { width: number; height: number } | null
+  split: WorkspaceChatSplit
+  children: ReactNode
+}) {
+  const t = useTranslate()
+  const { drag, setDrag, releaseDrag, stopDrag } = useDividerDrag()
+  const { columns, rows, minWidth, minHeight, fits } = grid
   const emptyCells = columns * rows - split.panes.length
-  const x = tracks(columns, split.dividers?.columns, drag?.axis === 'columns' ? drag : null)
-  const y = tracks(rows, split.dividers?.rows, drag?.axis === 'rows' ? drag : null)
+  const columnFloor = trackFloor(columns, minWidth, size?.width)
+  const rowFloor = trackFloor(rows, minHeight, size?.height)
+  const visibleSizes = fits && !split.expanded ? split.dividers : undefined
+  const x = tracks(
+    columns,
+    visibleSizes?.columns,
+    drag?.axis === 'columns' ? drag : null,
+    columnFloor
+  )
+  const y = tracks(rows, visibleSizes?.rows, drag?.axis === 'rows' ? drag : null, rowFloor)
 
   function dividers(axis: Axis, edges: number[]) {
     const column = axis === 'columns'
     const total = edges.length - 1
-    // Keep at least half of an equal share, including on grids with many chats.
-    const floor = 0.5 / total
+    const floor = column ? columnFloor : rowFloor
     return edges.slice(1, -1).map((position, i) => {
       const index = i + 1
       const min = edges[index - 1]! + floor
@@ -110,7 +148,7 @@ export function WorkspaceChatSplitGrid({
       const clamp = (value: number) => Math.max(min, Math.min(max, value))
       const active = drag?.axis === axis && drag.index === index
       const equal = index / total
-      const saved = split.dividers?.[axis]?.[index] ?? equal
+      const saved = active ? drag.saved : position
       const commit = (value: number) => {
         const clamped = clamp(Math.abs(value - equal) < 1e-10 ? equal : value)
         if (clamped === saved) {
@@ -188,7 +226,7 @@ export function WorkspaceChatSplitGrid({
             const rect = handle.getBoundingClientRect()
             const start = column ? event.clientX : event.clientY
             const offset = start - (column ? rect.left : rect.top)
-            setDrag({ pointerId, axis, index, position, offset, start })
+            setDrag({ pointerId, axis, index, position, saved: position, offset, start })
           }}
           onPointerMove={(event) => {
             if (active && event.pointerId === drag.pointerId) {
@@ -248,8 +286,8 @@ export function WorkspaceChatSplitGrid({
     <div
       className={
         split.expanded
-          ? 'flex min-h-0 flex-1'
-          : 'relative grid min-h-0 flex-1 gap-px bg-[var(--split-divider-setting,var(--split-divider))]'
+          ? 'flex h-full'
+          : 'relative grid h-full gap-px bg-[var(--split-divider-setting,var(--split-divider))]'
       }
       style={
         split.expanded
@@ -265,8 +303,8 @@ export function WorkspaceChatSplitGrid({
           style={{ gridColumn: `span ${emptyCells}` }}
         />
       )}
-      {!split.expanded && dividers('columns', x)}
-      {!split.expanded && dividers('rows', y)}
+      {!split.expanded && fits && dividers('columns', x)}
+      {!split.expanded && fits && dividers('rows', y)}
     </div>
   )
 }
