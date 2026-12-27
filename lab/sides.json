@@ -1,5 +1,5 @@
 {
-  "commit": "0f882fa72262ff16d00055d86a0807fadf9e1447",
-  "version": "1.4.324-hourly.202612270002",
-  "sides": ["patched"]
+  "commit": "b102bfc9e1f3338ab52a4ded27d994cbd7a0530d",
+  "version": "1.4.324-hourly.202612271322",
+  "sides": ["base", "patched"]
 }
