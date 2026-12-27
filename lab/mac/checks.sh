@@ -44,6 +44,7 @@ expect() { # expect <bun|node> <version>
 }
 server() { sudo pgrep -u "$LABUSER" -x orcad | while read -r p; do ps -p "$p" -o args= | grep -q -- '--json --bind' && echo "$p"; done; }
 export -f server
+server_node() { local p; p=$(as /usr/local/lab/node -p 'JSON.parse(require("fs").readFileSync(process.env.HOME+"/.orca/orca-runtime.json")).pid'); sudo ps -ww -p "$p" -o args= | grep -q 'bin/node .*--json' && echo "$p"; }
 v1
 case "$1" in
 basic)
@@ -84,19 +85,20 @@ faults)
 frozen-node)
   up n1; sudo cp "$H/freeze-node.mjs" /usr/local/lab/
   NAME="30a Node server with a terminal" PROFILE=pF CONNECTS=2 BETWEEN='term auto' run; expect node "$V1"; say "$(term check)"
-  P1=$(as /bin/sh -c 'grep -o "\"pid\":[0-9]*" ~/.orca/orca-runtime.json' | head -1 | cut -d: -f2); say "waiting as long as for Bun"; sleep 185
+  P1=$(server_node); [[ "$P1" =~ ^[1-9][0-9]+$ ]] || { say "WRONG SERVER: no single Node server to freeze: '$P1'"; exit 1; }
+  say "Node server $P1"; say "waiting as long as for Bun"; sleep 185
   say "$(sudo /usr/local/lab/node /usr/local/lab/freeze-node.mjs "$P1" 2>&1 | tail -1)"; sleep 3
   NAME="30 frozen Node server, connect three times" PROFILE=pF CONNECTS=3 PAUSE=60000 run
   if sudo kill -0 "$P1" 2>/dev/null; then say "THE FROZEN NODE SERVER $P1 IS STILL THERE"; else say "the frozen Node server is gone"; fi; state; down ;;
 hang)
   up h1
-  NAME="12a Node with a terminal, Bun installed beside it" PROFILE=pS POLICY=$ON CONNECTS=1 run; say "$(term create)"
+  NAME="12a Node with a terminal, Bun installed beside it" PROFILE=pS POLICY=$ON CONNECTS=1 run; say "$(term create)"; NAME="12b Bun installed, not switched to yet" PROFILE=pS POLICY=$ON CONNECTS=1 run; expect node "$V1"
   as touch "/Users/$LABUSER/lab-hang-start"
   NAME="12 new Bun build hangs at start" PROFILE=pS POLICY=$ON CONNECTS=1 run; expect node "$V1"; say "$(term check)"; state; down
   up h2
-  NAME="13a Node with a terminal, Bun installed beside it" PROFILE=pQ POLICY=$ON CONNECTS=1 run; say "$(term create)"
+  NAME="13a Node with a terminal, Bun installed beside it" PROFILE=pQ POLICY=$ON CONNECTS=1 run; say "$(term create)"; NAME="13c Bun installed, not switched to yet" PROFILE=pQ POLICY=$ON CONNECTS=1 run; expect node "$V1"
   as touch "/Users/$LABUSER/lab-hang-start"
-  KILLAFTER=45 NAME="13 app killed during that hang" PROFILE=pQ POLICY=$ON CONNECTS=1 run; state
+  KILLAFTER=45 NAME="13 app killed during that hang" PROFILE=pQ POLICY=$ON CONNECTS=1 run; if [ -n "$(server)" ]; then say "a hanging Bun server was there when the app was killed"; else say "WRONG SERVER: no Bun server was starting when the app was killed"; fi; state
   NAME="13b next launch" PROFILE=pQ POLICY=$ON CONNECTS=2 run; expect node "$V1"; say "$(term check)"; state; down ;;
 update)
   up u1

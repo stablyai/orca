@@ -1,5 +1,10 @@
 // SCRATCH: makes a Node server spin forever, through its own debugger. node freeze-node.mjs <pid>
-process.kill(Number(process.argv[2]), 'SIGUSR1')
+const pid = Number(process.argv[2])
+// 0 or a negative number would signal a whole process group.
+if (!Number.isInteger(pid) || pid < 2) {
+  throw new Error(`not a process: ${process.argv[2]}`)
+}
+process.kill(pid, 'SIGUSR1')
 let page
 for (let i = 0; i < 50 && !page; i++) {
   await new Promise((r) => setTimeout(r, 200))

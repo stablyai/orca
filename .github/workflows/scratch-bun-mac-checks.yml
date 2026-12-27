@@ -17,12 +17,11 @@ jobs:
       max-parallel: 2
       matrix:
         include:
-          - { os: xcode-27, part: basic }
-          - { os: xcode-27, part: faults }
-          - { os: xcode-27, part: hang }
-          - { os: xcode-27, part: update }
-          - { os: xcode-27, part: chat }
           - { os: macos-15, part: frozen-node }
+          - { os: xcode-27, part: hang }
+          - { os: macos-15, part: hang }
+          - { os: macos-15-intel, part: hang }
+          - { os: macos-26, part: hang }
     runs-on: ${{ matrix.os }}
     timeout-minutes: 100
     steps:
