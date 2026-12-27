@@ -75,7 +75,7 @@
       "bots": "Bots",
       "orchestration": "Orquestación",
       "automations": "Automatizaciones",
-      "browserComputerUse": "Navegador y control del equipo",
+      "browserComputerUse": "Navegador y Computer Use",
       "skillsMcp": "Habilidades y MCP",
       "remoteHosts": "Hosts remotos",
       "mobile": "Móvil",
@@ -1541,14 +1541,14 @@
       "importProfileFailed": "No se pudo crear {{profile}}. Inténtalo de nuevo."
     },
     "keepAwake": {
-      "teamDisabled": "Tu equipo desactivó «Mantener la computadora activa»."
+      "teamDisabled": "Tu equipo desactivó «Mantener el equipo activo»."
     },
     "keepScreenOn": {
       "title": "Mantener la pantalla encendida",
-      "description": "La pantalla permanece encendida mientras Orca mantiene activa esta computadora. Si desactivas esta opción, la pantalla puede apagarse y bloquearse.",
-      "descriptionRequired": "Esta computadora puede suspenderse cuando se apaga la pantalla, así que Orca la deja encendida siempre que mantiene activa la computadora.",
+      "description": "La pantalla permanece encendida mientras Orca mantiene activo este equipo. Si desactivas esta opción, la pantalla puede apagarse y bloquearse.",
+      "descriptionRequired": "Este equipo puede suspenderse cuando se apaga la pantalla, así que Orca la deja encendida siempre que mantiene activo el equipo.",
       "menuDescription": "No dejar que la pantalla se apague",
-      "menuRequired": "Esta computadora la necesita para seguir activa",
+      "menuRequired": "Este equipo la necesita encendida para seguir activo",
       "keywordScreen": "pantalla",
       "keywordLock": "bloqueo"
     },
@@ -3946,7 +3946,7 @@
         "5f32ac08f3": "Completa la lista de configuración inicial para los flujos de trabajo principales de Orca.",
         "8ac3de82f5": "Dictado local de voz a texto con modelos en el dispositivo.",
         "6a50cdcd7c": "Voz",
-        "0059bd17f3": "Permite que los agentes controlen cualquier app en tu computadora.",
+        "0059bd17f3": "Permite que los agentes controlen cualquier app en tu equipo.",
         "b35e92364b": "Computer Use",
         "cd50cec5d7": "Coordina varios agentes de codificación a través de Orca.",
         "58a868e8e4": "Orquestación",
@@ -6595,12 +6595,12 @@
             "active": "Activo",
             "inactive": "Inactivo",
             "ariaLabel": "{{title}}, {{status}}",
-            "tooltipOn": "Mantener la computadora activa: Activado",
-            "tooltipAutoActive": "Mantener la computadora activa: Activo",
-            "tooltipAutoIdle": "Mantener la computadora activa: Inactivo",
-            "tooltipOff": "Mantener la computadora activa: Desactivado",
-            "onDescription": "Mantener la computadora activa en todo momento",
-            "autoDescription": "Mantener la computadora activa mientras un agente está trabajando",
+            "tooltipOn": "Mantener el equipo activo: Activado",
+            "tooltipAutoActive": "Mantener el equipo activo: Activo",
+            "tooltipAutoIdle": "Mantener el equipo activo: Inactivo",
+            "tooltipOff": "Mantener el equipo activo: Desactivado",
+            "onDescription": "Mantener el equipo activo en todo momento",
+            "autoDescription": "Mantener el equipo activo mientras un agente está trabajando",
             "offDescription": "Permitir que el sistema entre en suspensión normalmente"
           },
           "StatusBar": {
@@ -7077,7 +7077,7 @@
             "connect_access_revoked_explanation": "Conéctate para intentarlo de nuevo.",
             "update_required": "Actualización requerida",
             "update_required_summary": "Las versiones de Orca no son compatibles",
-            "update_required_explanation": "Actualice Orca en esta computadora o en el servidor, luego conéctese nuevamente.",
+            "update_required_explanation": "Actualiza Orca en este equipo o en el servidor y luego vuelve a conectarte.",
             "repair": "Volver a emparejar…",
             "open_settings": "Abrir ajustes…",
             "server_replaced": "Servidor diferente",
@@ -10194,7 +10194,7 @@
           "0c29da5805": "Listo",
           "3383ea1aab": "No se pudieron restablecer los permisos de Computer Use",
           "f189f448a3": "Restablecer acceso de Computer Use",
-          "5c45349665": "No se pudieron abrir los permisos de Computer Use",
+          "5c45349665": "No se pudo abrir la configuración de permisos de Computer Use",
           "7801ac08ec": "Los permisos de Computer Use solo se requieren en macOS",
           "740766c291": "La configuración de Computer Use ya está completa",
           "697005758f": "Se abrió Privacidad y seguridad de macOS",
@@ -11183,7 +11183,7 @@
           "6855b0f77d": "Termina los flujos de trabajo principales que hacen que Orca sea útil para el trabajo de agentes en paralelo.",
           "6d119427ef": "Lista de configuración inicial",
           "5063bb47a5": "Voz",
-          "7118953f14": "Permite que los agentes controlen cualquier app en tu computadora.",
+          "7118953f14": "Permite que los agentes controlen cualquier app en tu equipo.",
           "475980f53d": "Coordina varios agentes de codificación a través de Orca.",
           "00c3a7950d": "Orquestación",
           "21f09426ea": "Orca usa tus inicios de sesión existentes. Añade cuentas aquí para cambiar entre ellas.",
@@ -11918,7 +11918,7 @@
             "2e188c771c": "ocultar",
             "87fffe6c20": "mostrar",
             "e2b7c0dcd7": "GitHub",
-            "66b6b82eb4": "despierto",
+            "66b6b82eb4": "despierto, computadora activa",
             "dbc8aca6b0": "dormir",
             "845ad9128a": "energía",
             "48f84d10f1": "en ejecución",
@@ -12312,7 +12312,7 @@
               "59968bb9b4": "navegador autenticado",
               "62e2a790c0": "sesión existente",
               "63a66da648": "navegador del sistema",
-              "20c1323d1e": "uso de la computadora",
+              "20c1323d1e": "uso de la computadora, control del equipo",
               "ab349a2dd0": "Arc",
               "2e1b09897b": "Edge",
               "088e7a9012": "Chrome",
@@ -12382,7 +12382,7 @@
               "e27f8bafbf": "captura de pantalla",
               "26c1290d83": "grabación de pantalla",
               "82f01c2d2c": "accesibilidad",
-              "fefb452f5b": "uso de la computadora",
+              "fefb452f5b": "uso de la computadora, control del equipo",
               "9210db582b": "Permite que los agentes inspeccionen capturas de pantalla y controlen aplicaciones locales cuando lo pidas.",
               "c3c3d70b5e": "Uso de la computadora"
             }
@@ -13681,7 +13681,7 @@
           }
         },
         "agent-awake-copy": {
-          "modeTitle": "Mantener la computadora activa",
+          "modeTitle": "Mantener el equipo activo",
           "modeDescriptionMac": "El modo Agente impide la suspensión por inactividad mientras los agentes trabajan. Mantén la tapa abierta.",
           "modeDescriptionWindows": "El modo Agente impide la suspensión mientras los agentes trabajan. La configuración de energía controla qué ocurre al cerrar la tapa.",
           "modeDescriptionDefault": "El modo Agente impide la suspensión mientras los agentes trabajan, incluso con la tapa cerrada si la configuración de energía lo permite."
@@ -14208,7 +14208,7 @@
           "unavailable": "No disponible",
           "signIn": "Iniciar sesión para Relay",
           "localDescription": "El teléfono debe estar en esta red Wi‑Fi o conectado por Tailscale. No se necesita cuenta.",
-          "pathGroup": "Cómo llega el teléfono a este ordenador",
+          "pathGroup": "Cómo se conecta el teléfono a este equipo",
           "anywhereTitle": "Orca Relay",
           "anywhereDescription": "El teléfono puede usar datos móviles o cualquier red Wi‑Fi. El inicio de sesión solo es necesario para Relay.",
           "relayUnavailable": "Orca Relay no está disponible en esta compilación. Usa LAN.",
@@ -14225,7 +14225,7 @@
           "refresh": "Actualizar interfaces de red",
           "overview": "Genera un código QR, luego escanéalo en Orca Mobile en Pair Desktop.",
           "step1Title": "Método de conexión",
-          "step2Title": "Dirección de este ordenador",
+          "step2Title": "Dirección de este equipo",
           "step2LocalDescription": "El teléfono debe poder alcanzar esta dirección por Tailscale o Wi‑Fi.",
           "step2RelayDescription": "Elige una conexión cercana más rápida por Wi-Fi o Tailscale. Relay sigue funcionando cuando estás fuera.",
           "step2RelayDisclosure": "También usar una ruta local más rápida"
@@ -18363,7 +18363,7 @@
           "signInBody": "Inicia sesión en Ajustes > Cuenta Orca para usar Orca Relay, o usa LAN para emparejar mediante Tailscale o la misma red Wi‑Fi."
         },
         "relayClockSkewMessage": {
-          "message": "El reloj de tu computadora está desfasado unos {{seconds}} segundos. Activa la hora automática y vuelve a intentarlo."
+          "message": "El reloj de tu equipo está desfasado unos {{seconds}} segundos. Activa la hora automática y vuelve a intentarlo."
         },
         "DesktopPairingNotificationToast": {
           "dismiss": "Descartar",
@@ -18472,12 +18472,12 @@
           "AgentCapabilitiesSetupAction": {
             "b8dc9dd8a2": "Instalado",
             "1b51644c2d": "Permite que los agentes controlen el escritorio, muevan el cursor, hagan clic y escriban en cualquier app.",
-            "362a07517d": "Uso de computadora",
+            "362a07517d": "Computer Use",
             "5e8fe5a72d": "Da a los agentes acceso directo al navegador de Orca para que puedan probar páginas, hacer capturas de pantalla y actuar según lo que ven.",
             "e638da007a": "Uso del navegador por agentes",
             "c61c91e642": "Permite que los agentes se coordinen a través de Orca para mantener en marcha tareas grandes de varios pasos hasta completarlas.",
             "ac07f8887f": "Orquestación de agentes",
-            "e9eb197e12": "Permisos de uso de computadora abiertos",
+            "e9eb197e12": "Se abrió la configuración de permisos de Computer Use",
             "c605f51f2b": "Configuración de capacidades lista",
             "1aa657d8f4": "La configuración de algunas capacidades necesita atención",
             "installSkills": "Instalar skills",
@@ -19543,7 +19543,7 @@
               "commands": {
                 "07e1b32396": "Inserta un emoji Unicode simple.",
                 "8a30cbaeca": "emojis",
-                "3324eb391a": "Inserta una imagen desde tu computadora.",
+                "3324eb391a": "Inserta una imagen desde tu equipo.",
                 "572be8e524": "Imagen",
                 "ae7d0f3f37": "Insertar pantalla matemática LaTeX.",
                 "6993a38ad1": "Bloque matemático",
@@ -23331,8 +23331,8 @@
         "resolved": "Resuelto",
         "resolver": "Respondido en {{device}}",
         "cancelledBy": "Cancelado en {{device}}",
-        "thisComputer": "este ordenador",
-        "computer": "el ordenador",
+        "thisComputer": "este equipo",
+        "computer": "el equipo",
         "otherDevice": "otro dispositivo"
       },
       "backgroundTasks": {
@@ -26879,10 +26879,10 @@
       "failed": "No se pudo abrir esta página en el host remoto. Comprueba la conexión y vuelve a intentarlo."
     },
     "deviceMove": {
-      "toThisComputer": "Abrir en este ordenador",
+      "toThisComputer": "Abrir en este equipo",
       "toHost": "Abrir en {{host}}",
       "tooltip": "Abre esta dirección en una pestaña nueva en el otro lado y cierra esta. Puede que tengas que volver a iniciar sesión.",
-      "failedToThisComputer": "No se pudo abrir esta página en este ordenador."
+      "failedToThisComputer": "No se pudo abrir esta página en este equipo."
     },
     "sshRoute": {
       "preparingTitle": "Conectando a través del host SSH",
@@ -28672,13 +28672,13 @@
       "titleOnly": "La búsqueda de texto completo está desactivada en este equipo, así que solo se buscan los títulos de las sesiones.",
       "notReady": "El índice de búsqueda aún no está listo. Reintenta en un momento.",
       "noService": "La búsqueda no está disponible en este equipo. Puede que necesite una actualización de Orca o un entorno de ejecución compatible con la búsqueda.",
-      "unsupportedAgent": "Esta computadora no admite la búsqueda en el historial del agente seleccionado. Actualiza Orca en esa computadora o selecciona otro agente.",
+      "unsupportedAgent": "Este equipo no admite la búsqueda en el historial del agente seleccionado. Actualiza Orca en ese equipo o selecciona otro agente.",
       "failed": "No se pudo buscar en este equipo. Verifica su conexión y reintenta.",
       "changed": "El índice cambió durante la búsqueda. Vuelve a buscar para obtener resultados actuales.",
       "truncated": "Algunos resultados o textos coincidentes quedaron limitados. Acota tu búsqueda para obtener resultados más precisos.",
       "enableFailed": "No se pudo activar la búsqueda. Reintenta.",
       "enable": "Activar",
-      "scopeUnknown": "Esta computadora no tiene este espacio de trabajo ni este proyecto. Cambia el ámbito a Todo para buscar en todo lo que contiene.",
+      "scopeUnknown": "Este equipo no tiene este espacio de trabajo ni este proyecto. Cambia el ámbito a Todo para buscar en todo lo que contiene.",
       "sortSessionsAriaLabel": "Ordenar sesiones: {{value0}}",
       "showMoreSessions": "Mostrar más sesiones",
       "loadingMoreSessions": "Cargando más sesiones…",
@@ -28738,7 +28738,7 @@
       "deleteDisabled": "Elimina de este equipo la copia que se usa para las búsquedas. Tus sesiones de agente no se ven afectadas.",
       "cleared": "Datos de búsqueda borrados.",
       "clearError": "No se pudieron borrar los datos de búsqueda. Reintenta.",
-      "webUnsupported": "Activa la búsqueda de sesiones desde la app de escritorio de Orca en esa computadora.",
+      "webUnsupported": "Activa la búsqueda de sesiones desde la app de escritorio de Orca en ese equipo.",
       "title": "Búsqueda de sesiones de agente",
       "description": "Busca conversaciones y acciones de agentes aquí y en servidores emparejados.",
       "searchDescription": "Activa la búsqueda de sesiones para este equipo y los servidores emparejados, o borra los datos de búsqueda.",
@@ -33403,7 +33403,7 @@
       "otherAccount": "Cambiar de cuenta",
       "keyMissed": "¿Descargaste la clave y Orca no la detectó?",
       "pickHostKey": "Elige el archivo de clave que quieres importar:",
-      "pickKeyHere": "Elige un archivo en este ordenador",
+      "pickKeyHere": "Elegir un archivo en este equipo",
       "action": {
         "makeNewKey": "Crear una clave nueva",
         "importKey": "Importar un archivo de clave",
@@ -34866,9 +34866,9 @@
       "filter": "Filtrar bots",
       "pickTwo": "Elige 2 o más bots",
       "sameComputer": "Los bots de un grupo deben estar en el mismo equipo.",
-      "pairedComputersOnly": "Los grupos solo pueden añadir bots de ordenadores emparejados.",
+      "pairedComputersOnly": "Los grupos solo pueden añadir bots de equipos emparejados.",
       "relayedWslUnsupported": "Los bots del host WSL de otro equipo solo pueden estar en un grupo con bots de ese mismo host.",
-      "needsLocalBot": "Este grupo necesita al menos un bot en este ordenador.",
+      "needsLocalBot": "Este grupo necesita al menos un bot en este equipo.",
       "pickLocalBot": "Elige un bot de este equipo",
       "thisComputer": "Este equipo",
       "remoteNeedsChat": "Abre un chat con {{name}} una vez y luego añádelo al grupo.",
@@ -35244,9 +35244,9 @@
         "view": "Ver invitación",
         "sharedWithYou": "{{owner}} lo compartió contigo",
         "uses": "Usa",
-        "ownWorkspace": "Tienes tus propios chats, terminales y pestañas del navegador en la computadora de {{owner}}, con las cuentas de {{owner}}.",
+        "ownWorkspace": "Tienes tus propios chats, terminales y pestañas del navegador en el equipo de {{owner}}, con las cuentas de {{owner}}.",
         "everyoneSeesChats": "Todas las personas con acceso ven todos los chats de {{name}}.",
-        "pausesThere": "Se pausa mientras esa computadora está apagada."
+        "pausesThere": "Se pausa mientras ese equipo está apagado."
       },
       "shareBot": "Compartir bot…",
       "manageSharing": "Gestionar el uso compartido…",
