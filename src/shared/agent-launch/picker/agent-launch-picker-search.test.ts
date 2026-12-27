@@ -5,6 +5,7 @@ import {
   searchAgentPickerModels
 } from './agent-launch-picker-search'
 import type { AgentPickerEntry, AgentPickerModel } from './agent-launch-picker'
+import { orderAgentPickerAgentRows } from './agent-launch-picker-priority'
 import type { TuiAgent } from '../catalog/tui-agent'
 
 const model = (id: string, label: string, extra: Partial<AgentPickerModel> = {}) => ({
@@ -235,6 +236,22 @@ describe('model picker search', () => {
     expect(rows('pi', 'copilot')).toEqual(['pi · pi-model', 'copilot · copilot-model'])
     // Same-level substring matches keep the active pane first.
     expect(rows('p', 'copilot')[0]).toBe('copilot · copilot-model')
+  })
+
+  it('orders agent rows with explicitly named agents ahead of the active pane', () => {
+    const shared: AgentPickerEntry[] = [
+      entry('copilot', 'GitHub Copilot', [model('copilot-model', 'Copilot Model')]),
+      entry('pi', 'Pi', [model('pi-model', 'Pi Model')])
+    ]
+    const rows = (query: string, paneAgent: TuiAgent) =>
+      orderAgentPickerAgentRows(
+        shared,
+        filterAgentPickerEntries(shared, query),
+        query,
+        paneAgent
+      ).map((row) => row.agent)
+    expect(rows('pi', 'copilot')).toEqual(['pi', 'copilot'])
+    expect(rows('p', 'copilot')).toEqual(['copilot', 'pi'])
   })
 
   it('keeps an explicit named agent ahead of another agent literal-id bonus', () => {

@@ -1,7 +1,9 @@
 import {
   agentPickerEntryWords,
   agentPickerIsLiteralTerm,
-  pickerAgentWordScore
+  agentPickerRawQueryTerms,
+  pickerAgentWordScore,
+  resolveQueryAgents
 } from './agent-launch-picker-match'
 import type { TuiAgent } from '../catalog/tui-agent'
 import type { AgentPickerEntry } from './agent-launch-picker'
@@ -34,4 +36,28 @@ export function orderedPriorityAgents(
     agents.push(paneAgent)
   }
   return agents
+}
+
+/** Orders matching agent rows with the same named-agent and active-tab priority as model results. */
+export function orderAgentPickerAgentRows(
+  entries: readonly AgentPickerEntry[],
+  rows: readonly AgentPickerEntry[],
+  query: string,
+  paneAgent: TuiAgent | undefined
+): AgentPickerEntry[] {
+  const rawTerms = agentPickerRawQueryTerms(query)
+  const priorityAgents = orderedPriorityAgents(
+    entries,
+    resolveQueryAgents(entries, rawTerms),
+    paneAgent,
+    rawTerms
+  )
+  if (!priorityAgents.length) {
+    return [...rows]
+  }
+  const priority = new Set(priorityAgents)
+  return [
+    ...priorityAgents.flatMap((agent) => rows.filter((row) => row.agent === agent)),
+    ...rows.filter((row) => !priority.has(row.agent))
+  ]
 }

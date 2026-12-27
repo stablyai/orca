@@ -16,6 +16,7 @@ import {
   searchAgentPickerModels,
   type AgentPickerSetup
 } from '../../../../shared/agent-launch/picker/agent-launch-picker-search'
+import { orderAgentPickerAgentRows } from '#shared/agent-launch/picker/agent-launch-picker-priority'
 import type { MatchRange } from '../../../../shared/palette-match/normalized-text'
 import type { AgentPickerEntry } from '../../../../shared/agent-launch/picker/agent-launch-picker'
 import { agentMenuRowTooOld } from '../../../../shared/agent-launch/picker/agent-launch-picker-rows'
@@ -72,12 +73,10 @@ export function useAgentPickerSearch(search: AgentLaunchSetupSearch | undefined,
           (candidate) => candidate.surfaces.length > 0 || candidate.rows.some(agentMenuRowTooOld)
         )
       : []
-  const agentResults = search?.paneAgent
-    ? [
-        ...matchedAgents.filter((candidate) => candidate.agent === search.paneAgent),
-        ...matchedAgents.filter((candidate) => candidate.agent !== search.paneAgent)
-      ]
-    : matchedAgents
+  const agentResults =
+    search && matchedAgents.length
+      ? orderAgentPickerAgentRows(search.entries, matchedAgents, query, search.paneAgent)
+      : []
   useReportAgentSearchMatches(results, agentResults, search?.onMatches)
   const choices = search?.choices ?? []
   const choiceResults = searching
