@@ -88,8 +88,7 @@ export function parseTaskQuery(rawQuery: string): ParsedTaskQuery {
     }
     if (normalized === 'is:draft') {
       query.scope = 'pr'
-      // GitHub has closed drafts, so draft only implies open when no
-      // explicit state qualifier was given; is:closed must survive.
+      // GitHub has closed drafts, so an explicit state wins over the open default.
       if (query.state === null) {
         query.state = 'open'
       }
