@@ -266,6 +266,7 @@ export function NativeChatImageAttachments({
   runtimeContext,
   stagedScope,
   enablePreview: enablePreviewProp,
+  onOpenUnavailable,
   className
 }: {
   blocks: NativeChatBlock[]
@@ -273,6 +274,8 @@ export function NativeChatImageAttachments({
   stagedScope?: string | null
   /** Callers without an image owner get label-only chips. */
   enablePreview?: boolean
+  /** Opens the file of an image that has no preview; null when it can't. */
+  onOpenUnavailable?: (path: string) => (() => void) | null
   className?: string
 }): React.JSX.Element | null {
   const enablePreview = enablePreviewProp ?? runtimeContext !== undefined
@@ -385,6 +388,7 @@ export function NativeChatImageAttachments({
           remoteLoaded={eligible}
           onRemoteImageLoaded={markRemoteLoaded}
           swapVersion={swapVersion}
+          onOpenUnavailable={image.path ? onOpenUnavailable?.(image.path) : null}
           onOpen={() => {
             if (!(group.current && gallery?.tryOpen(group.current, image))) {
               setViewing(index)

@@ -41,6 +41,7 @@ export function NativeChatImageTile({
   runtimeContext,
   stagedScope,
   onOpen,
+  onOpenUnavailable,
   preview,
   onRemoteImageLoaded,
   swapVersion,
@@ -52,6 +53,7 @@ export function NativeChatImageTile({
   runtimeContext: RuntimeFileOperationArgs | null | undefined
   stagedScope?: string | null
   onOpen: () => void
+  onOpenUnavailable?: (() => void) | null
   preview?: TilePreview
   onRemoteImageLoaded?: (url: string) => void
   swapVersion?: (block: ImageRef) => void
@@ -83,6 +85,7 @@ export function NativeChatImageTile({
             runtimeContext={runtimeContext}
             stagedScope={stagedScope}
             onOpen={onOpen}
+            onOpenUnavailable={onOpenUnavailable}
             preview={preview}
             className={className}
             imageClassName={imageClassName}
@@ -97,6 +100,7 @@ export function NativeChatImageTile({
       runtimeContext={runtimeContext}
       stagedScope={stagedScope}
       onOpen={onOpen}
+      onOpenUnavailable={onOpenUnavailable}
       preview={preview}
       swapVersion={swapVersion}
       className={className}
@@ -110,6 +114,7 @@ function NativeChatImageTileContent({
   runtimeContext,
   stagedScope,
   onOpen,
+  onOpenUnavailable,
   preview,
   swapVersion,
   className = 'size-20',
@@ -119,6 +124,7 @@ function NativeChatImageTileContent({
   runtimeContext: RuntimeFileOperationArgs | null | undefined
   stagedScope?: string | null
   onOpen: () => void
+  onOpenUnavailable?: (() => void) | null
   preview?: TilePreview
   swapVersion?: (block: ImageRef) => void
   className?: string
@@ -181,6 +187,10 @@ function NativeChatImageTileContent({
   const imageExport = useNativeChatImageExport(renderedSrc, originalSrc)
   const label = nativeChatImageLabel(block)
   const viewImageLabel = t('components.native-chat.composer.viewAttachment', 'View image')
+  const openFileLabel = t(
+    'auto.components.terminal.pane.TerminalLinkActionPopover.openFile',
+    'Open file'
+  )
   const unavailableLabel = failed
     ? t('components.native-chat.composer.imageUnavailable', 'Preview unavailable')
     : undefined
@@ -268,6 +278,15 @@ function NativeChatImageTileContent({
         )}
         <span className="max-w-full truncate">{unavailableLabel ?? label}</span>
         {uploadOverlay}
+        {onOpenUnavailable && (failed || rejected) ? (
+          <button
+            type="button"
+            aria-label={`${openFileLabel}: ${label}`}
+            title={`${openFileLabel}: ${block.path ?? label}`}
+            onClick={onOpenUnavailable}
+            className="absolute inset-0 cursor-pointer rounded-md hover:ring-1 hover:ring-ring focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+          />
+        ) : null}
       </div>
     )
   }

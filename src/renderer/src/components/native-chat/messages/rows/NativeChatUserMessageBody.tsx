@@ -5,9 +5,17 @@ import type { RuntimeFileOperationArgs } from '@/runtime/files/runtime-file-clie
 import { NativeChatMarkdown } from '../../markdown/NativeChatMarkdown'
 import { NativeChatCodeBlock } from '../../markdown/code/NativeChatCodeBlock'
 import { NativeChatImageAttachments } from '../../media/images/NativeChatImageAttachments'
-import { NativeChatTextAttachments } from '../../media/text/NativeChatTextAttachments'
+import {
+  NativeChatTextAttachments,
+  openAsChatFile
+} from '../../media/text/NativeChatTextAttachments'
 import { NativeChatUserMessageFold } from './NativeChatUserMessageFold'
-import { nativeChatAttachmentPaths } from '../../../../../../shared/native-chat/attachments/native-chat-text-attachment-references'
+import { useNativeChatFileOpen } from '../../links/actions/native-chat-link-click-context'
+import {
+  isAbsoluteChatPath,
+  isChatAttachmentStorePath,
+  nativeChatAttachmentPaths
+} from '../../../../../../shared/native-chat/attachments/native-chat-text-attachment-references'
 import { isAgentInlineImagePath } from '../../../../../../shared/native-chat/input/composer/agent-inline-image-types'
 
 // Path detection on a huge paste would cost a visible pause on every render.
@@ -36,6 +44,7 @@ export function NativeChatUserMessageBody({
   onRefolded?: () => void
 }): React.JSX.Element {
   const content = drawnMarkdown ?? markdown
+  const fileOpen = useNativeChatFileOpen()
   // A launch prompt is text only, so its images arrive as `@` paths.
   const drawsImages = structuredAttachments && runtimeContext !== undefined
   const imagePaths = useMemo(
@@ -68,6 +77,11 @@ export function NativeChatUserMessageBody({
           blocks={blocks}
           runtimeContext={runtimeContext}
           stagedScope={stagedScope}
+          onOpenUnavailable={(path) =>
+            fileOpen && isAbsoluteChatPath(path) && !isChatAttachmentStorePath(path)
+              ? () => openAsChatFile(fileOpen, path)
+              : null
+          }
         />
       ) : null}
       {replyQuote}
