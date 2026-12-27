@@ -9,6 +9,11 @@ export function stripComments(text, file) {
   if (errors.length > 0) {
     throw new Error(`Cannot parse ${file}, so its comments cannot be told from code.`)
   }
+  return cutComments(text, comments)
+}
+
+/** `text` with a space for each comment, given where a parser found them. */
+export function cutComments(text, comments) {
   let code = ''
   let copied = 0
   for (const { start, end } of comments) {

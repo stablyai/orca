@@ -4,7 +4,7 @@ import { availableParallelism } from 'node:os'
 import path from 'node:path'
 import { Worker } from 'node:worker_threads'
 import { isVendoredSource } from '../repository-layout/vendored-source.mjs'
-import { stripComments } from '../ratchet-baseline/strip-comments.mjs'
+import { cutComments } from '../ratchet-baseline/strip-comments.mjs'
 import { ANY_NAME } from './module-export-facts.mjs'
 import { createSourceModuleResolver } from './source-module-resolver.mjs'
 
@@ -76,7 +76,7 @@ async function readFacts(root, files) {
   return facts
 }
 
-/** Every JavaScript and TypeScript file: its exports, and the files its reads resolve to. */
+/** Every JavaScript and TypeScript file: its exports, its comments, and the files its reads resolve to. */
 export async function readModuleGraph(root) {
   const listed = listSourceFiles(root)
   const files = listed.filter((file) => SOURCE.test(file))
@@ -85,9 +85,10 @@ export async function readModuleGraph(root) {
     .map((file) => [file, readFileSync(path.join(root, file), 'utf8')])
   const resolve = createSourceModuleResolver(new Set(files), manifests)
   const modules = new Map()
-  for (const [file, { exports, uses, stars }] of await readFacts(root, files)) {
+  for (const [file, { exports, comments, uses, stars }] of await readFacts(root, files)) {
     modules.set(file, {
       exports,
+      comments,
       uses: uses.map(([specifier, name]) => [resolve(file, specifier), name]),
       stars: stars.map((specifier) => resolve(file, specifier))
     })
@@ -163,7 +164,7 @@ export async function findUnusedExports(root) {
   const names = readNames(modules)
   const tooling = wordsInTooling(root, [...modules.keys()])
   const unused = []
-  for (const [file, { exports }] of modules) {
+  for (const [file, { exports, comments }] of modules) {
     const known = names.get(file)
     if (
       !GUARDED.test(file) ||
@@ -177,7 +178,7 @@ export async function findUnusedExports(root) {
     if (candidates.length === 0) {
       continue
     }
-    const text = stripComments(readFileSync(path.join(root, file), 'utf8'), file)
+    const text = cutComments(readFileSync(path.join(root, file), 'utf8'), comments)
     unused.push(
       ...candidates
         .filter((entry) => !isReadInOwnFile(text, entry))

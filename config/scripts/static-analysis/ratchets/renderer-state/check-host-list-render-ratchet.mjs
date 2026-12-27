@@ -18,10 +18,13 @@ const HEADER = [
   '# useBoundedHostRows. Prune after a fix: pnpm check:host-list-render-ratchet --prune'
 ]
 
+// `<name>.map(` where the name says host/target/ssh/machine.
 const HOST_COLLECTION_MAP = /(?:[hH]ost|[tT]arget|[sS]sh|SSH|[mM]achine)\w*\.map\(/
-// `<name>.map(` where the name says host/target/ssh/machine, whose callback returns JSX directly.
-const HOST_COLLECTION_JSX_MAP =
-  /\b[\w.]*(?:[hH]ost|[tT]arget|[sS]sh|SSH|[mM]achine)\w*\.map\(\s*(?:\([^()]*\)|\w+)\s*=>\s*(?:\(\s*)?</g
+// The same, where the callback returns JSX directly.
+const HOST_COLLECTION_JSX_MAP = new RegExp(
+  String.raw`\b[\w.]*${HOST_COLLECTION_MAP.source}\s*(?:\([^()]*\)|\w+)\s*=>\s*(?:\(\s*)?<`,
+  'g'
+)
 
 export function isScannedPath(rel) {
   return (
