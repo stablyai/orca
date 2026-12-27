@@ -37,7 +37,7 @@ const ElementSchema: z.ZodType<Element> = lazyZodSchema(() =>
           bullet: z
             .object({ listId: z.string().optional(), nestingLevel: z.number().optional() })
             .optional(),
-          positionedObjectIds: z.array(z.string()).optional()
+          positionedObjectIds: z.array(z.string().catch('')).optional().catch(undefined)
         })
         .optional(),
       table: z
@@ -64,17 +64,22 @@ const DocumentTabSchema = lazyZodSchema(() =>
     footers: z.record(z.string(), Segment).optional(),
     footnotes: z.record(z.string(), Segment).optional(),
     inlineObjects: z
-      .record(z.string(), z.object({ inlineObjectProperties: EmbeddedObjectSchema.optional() }))
+      .record(
+        z.string(),
+        z.object({ inlineObjectProperties: EmbeddedObjectSchema.optional() }).catch({})
+      )
       .optional()
       .catch(undefined),
     positionedObjects: z
       .record(
         z.string(),
-        z.object({
-          positionedObjectProperties: EmbeddedObjectSchema.optional(),
-          suggestedInsertionId: z.string().optional(),
-          suggestedDeletionIds: z.array(z.string()).optional()
-        })
+        z
+          .object({
+            positionedObjectProperties: EmbeddedObjectSchema.optional().catch(undefined),
+            suggestedInsertionId: z.string().optional().catch(undefined),
+            suggestedDeletionIds: z.array(z.string()).optional().catch(undefined)
+          })
+          .catch({})
       )
       .optional()
       .catch(undefined),
