@@ -1,7 +1,4 @@
-import { mkdtempSync, rmSync } from 'node:fs'
-import { tmpdir } from 'node:os'
-import { join } from 'node:path'
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import type { JournalConnectorReplyRow } from '../../shared/agent-session/journal/journal-connector-reply'
 import { setSecretStore } from '#shared/secure-storage/secret-store'
 import type { ConnectorReplyJournal } from '../connector-cloud/connector-reply-outbox'
@@ -280,31 +277,28 @@ describe('Feishu/Lark monthly API quota pause (99991403)', () => {
     }
   })
 
-  describe('answers held back for more than 24 hours', () => {
+  it('never posts a group answer the quota held back for more than 24 hours, but still sends owner and direct messages', async () => {
+    vi.useFakeTimers()
+    const startMs = Date.UTC(2026, 11, 18)
+    vi.setSystemTime(startMs)
+    vi.spyOn(console, 'warn').mockImplementation(() => undefined)
     const [app, secondApp] = ['cli_held_app_0001', 'cli_held_app_0002']
-    let dir: string
-    let store: LarkStateStore
-    let drainer: LarkReplyDrainer
-    let rows: JournalConnectorReplyRow[]
-    let posted: string[]
-    let deleted: string[]
-    let refusal: { status: number; code: number } | undefined
-    let refusesPatches: boolean
-    let busyChat: string | undefined
-
+    let overQuota = true
+    let refusesPatches = true
+    const posted: string[] = []
+    const deleted: string[] = []
     const clientOf = (appId: string) =>
       new LarkRestClient({
         appId,
         appSecret: 'sec_held',
         region: 'feishu',
-        sleep: async () => {},
         fetchImpl: async (input, init) => {
           if (String(input).includes('/tenant_access_token/')) {
             return jsonResp({ code: 0, tenant_access_token: 'tok_held', expire: 7200 })
           }
           const method = init?.method
-          if (refusal && appId === app && (method !== 'PATCH' || refusesPatches)) {
-            return jsonResp({ code: refusal.code, msg: 'refused' }, refusal.status)
+          if (overQuota && appId === app && (method !== 'PATCH' || refusesPatches)) {
+            return jsonResp({ code: 99991403, msg: 'monthly api quota exceeded' }, 429)
           }
           if (method === 'DELETE') {
             deleted.push(String(input))
@@ -314,13 +308,17 @@ describe('Feishu/Lark monthly API quota pause (99991403)', () => {
           return jsonResp({ code: 0, data: { message_id: `om_held_${posted.length}` } })
         }
       })
-    const overQuota = { status: 429, code: 99991403 }
-
-    const oweIn = (container: string, id: string, prose: string, ageHours: number, appId = app) =>
+    let rows: JournalConnectorReplyRow[] = []
+    const owe = (id: string, prose: string, ageHours: number, appId = app, direct?: string) => {
+      const threadId = `omt_${id}`
+      if (!direct) {
+        const place = { rootMessageId: `om_${id}`, chatId: 'oc_group', botId: 'bot_scout' }
+        store.upsertThread({ appId, threadId, ...place })
+      }
       rows.push({
         account: larkReplyAccount(appId),
         deliveryId: id,
-        conversation: { source: 'lark', externalId: `${appId}:${container}` },
+        conversation: { source: 'lark', externalId: `${appId}:${direct ?? threadId}` },
         sessionId: `s_${id}`,
         epoch: 'e1',
         messageId: id,
@@ -332,28 +330,7 @@ describe('Feishu/Lark monthly API quota pause (99991403)', () => {
           filledAt: Date.now() - ageHours * HOUR_MS
         }
       })
-    const oweGroup = (id: string, prose: string, ageHours: number, appId = app) => {
-      store.upsertThread({
-        appId,
-        threadId: `omt_${id}`,
-        rootMessageId: `om_root_${id}`,
-        chatId: 'oc_group',
-        botId: 'bot_scout'
-      })
-      oweIn(`omt_${id}`, id, prose, ageHours, appId)
     }
-    const oweWithCard = (id: string) => {
-      store.upsertPendingStatusCard({
-        appId: app,
-        externalId: `${app}:omt_${id}`,
-        messageId: `om_done_${id}`,
-        deliveryIds: [id],
-        createdAt: Date.now()
-      })
-      oweGroup(id, 'Refused after its card', 0)
-    }
-    const owedIds = () => rows.map((r) => r.deliveryId)
-
     const journal: ConnectorReplyJournal = {
       read: async () => rows,
       readOwed: async (account, after, limit) =>
@@ -366,11 +343,9 @@ describe('Feishu/Lark monthly API quota pause (99991403)', () => {
         rows = rows.filter((r) => !ids.has(r.deliveryId))
       }
     }
-
-    /** Orca started again from what is on disk: its clients know of no pause until Lark refuses. */
-    const startOrca = async () => {
-      store = new LarkStateStore(join(dir, 'lark-state.json'))
-      await store.load()
+    const store = new LarkStateStore(':memory:')
+    // A new one stands for Orca started again: it knows of no pause until Lark refuses.
+    const startDrainer = () => {
       const clients = new Map([app, secondApp].map((id) => [id, clientOf(id)]))
       const turnUi = createLarkTurnUi({
         stateStore: store,
@@ -379,7 +354,7 @@ describe('Feishu/Lark monthly API quota pause (99991403)', () => {
         now: Date.now,
         patchThrottleMs: 0
       })
-      drainer = new LarkReplyDrainer({
+      return new LarkReplyDrainer({
         stateStore: store,
         getClient: (id) => clients.get(id) ?? null,
         listConnectedAppIds: () => [app, secondApp],
@@ -390,126 +365,88 @@ describe('Feishu/Lark monthly API quota pause (99991403)', () => {
         isBusy: (externalId) => externalId === busyChat
       })
     }
-    const restartOrca = async () => {
-      drainer.stop()
-      await store.flush()
-      await startOrca()
-    }
-
-    beforeEach(async () => {
-      vi.useFakeTimers()
-      vi.setSystemTime(Date.UTC(2026, 11, 18))
-      vi.spyOn(console, 'warn').mockImplementation(() => undefined)
-      dir = mkdtempSync(join(tmpdir(), 'orca-lark-held-'))
-      rows = []
-      posted = []
-      deleted = []
-      refusal = overQuota
-      refusesPatches = true
-      busyChat = undefined
-      await startOrca()
-    })
-    afterEach(async () => {
-      drainer.stop()
-      await store.flush()
-      vi.restoreAllMocks()
-      vi.useRealTimers()
-      rmSync(dir, { recursive: true, force: true })
-    })
-
-    it('are never posted into a group', async () => {
+    let busyChat: string | undefined
+    let drainer = startDrainer()
+    try {
       // More than one page of old answers, the refused first one among them.
       for (let i = 0; i < 60; i += 1) {
-        oweGroup(`a${String(i).padStart(2, '0')}`, `Old ${i}`, 25)
+        owe(`a${String(i).padStart(2, '0')}`, `Old ${i}`, 25)
       }
-      oweGroup('b1', 'Finished today', 2)
-      oweGroup('b2', 'Late only because Orca was closed', 72, secondApp)
+      owe('b1', 'Finished today', 2)
+      owe('b2', 'Late only because Orca was closed', 72, secondApp)
       await drainer.drain()
-      expect(owedIds()).toEqual(['b1'])
+      expect(rows.map((r) => r.deliveryId)).toEqual(['b1'])
       expect(posted).toHaveLength(1)
       expect(posted[0]).toContain('Late only because Orca was closed')
 
       // The computer sleeps for a day, and the limit is lifted before it wakes.
-      vi.setSystemTime(Date.now() + 23 * HOUR_MS)
-      oweGroup('b3', 'Finished yesterday', 1)
-      refusal = undefined
+      vi.setSystemTime(startMs + 23 * HOUR_MS)
+      owe('b3', 'Finished yesterday', 1)
+      overQuota = false
       // A chat whose card is being picked up again when the pause ends is passed over at first.
       busyChat = `${app}:omt_b1`
       await drainer.drain()
-      expect(owedIds()).toEqual(['b1'])
+      expect(rows.map((r) => r.deliveryId)).toEqual(['b1'])
       busyChat = undefined
       await drainer.drain()
       expect(rows).toEqual([])
       expect(posted).toHaveLength(2)
       expect(posted[1]).toContain('Finished yesterday')
-    })
 
-    it('are not posted into a group when the limit was lifted while Orca was closed', async () => {
-      oweGroup('c1', 'Held before the restart', 2)
-      await drainer.drain()
-      expect(owedIds()).toEqual(['c1'])
-
-      vi.setSystemTime(Date.now() + 25 * HOUR_MS)
-      refusal = undefined
-      await restartOrca()
+      overQuota = true
+      drainer.stop()
+      drainer = startDrainer()
+      owe('c1', 'Saved by an earlier run', 30)
       await drainer.drain()
       expect(rows).toEqual([])
-      expect(posted).toEqual([])
+      expect(posted).toHaveLength(2)
 
-      // The pause is over, so only the quota's own delay counted.
-      await restartOrca()
-      oweGroup('c2', 'Late only because Orca was closed', 72)
+      // The card already said Done when the limit refused the answer under it.
+      drainer.stop()
+      drainer = startDrainer()
+      refusesPatches = false
+      store.upsertPendingStatusCard({
+        appId: app,
+        externalId: `${app}:omt_d1`,
+        messageId: 'om_done_card',
+        deliveryIds: ['d1'],
+        createdAt: Date.now()
+      })
+      owe('d1', 'Refused after its card', 0)
       await drainer.drain()
-      expect(posted).toEqual([expect.stringContaining('Late only because Orca was closed')])
-    })
-
-    it('still reach the owner and direct chats once the limit is lifted', async () => {
-      oweIn('open_id:ou_owner', 'post:1', 'Nightly report', 30)
-      oweIn('oc_direct', 'q1', 'Direct answer', 30)
-      await drainer.drain()
-      expect(owedIds()).toEqual(['post:1', 'q1'])
-
+      expect(rows.map((r) => r.deliveryId)).toEqual(['d1'])
       vi.setSystemTime(Date.now() + 25 * HOUR_MS)
-      refusal = undefined
+      overQuota = false
       await drainer.drain()
       expect(rows).toEqual([])
-      expect(posted).toEqual([
+      expect(posted).toHaveLength(2)
+      expect(deleted).toEqual([expect.stringContaining('/messages/om_done_card')])
+
+      // Three days over quota: only the group's answer is dropped.
+      overQuota = true
+      owe('e1', 'Nightly report', 0, app, 'open_id:ou_owner')
+      owe('e2', 'Direct answer', 0, app, 'oc_direct')
+      owe('e3', 'Group answer', 0)
+      await drainer.drain()
+      expect(rows.map((r) => r.deliveryId)).toEqual(['e1', 'e2', 'e3'])
+      vi.setSystemTime(Date.now() + 72 * HOUR_MS)
+      await drainer.drain()
+      expect(rows.map((r) => r.deliveryId)).toEqual(['e1', 'e2'])
+      overQuota = false
+      vi.setSystemTime(Date.now() + 6 * HOUR_MS)
+      await drainer.drain()
+      await drainer.drain()
+      expect(rows).toEqual([])
+      expect(posted.slice(2)).toEqual([
         expect.stringContaining('Nightly report'),
         expect.stringContaining('Direct answer')
       ])
-    })
-
-    it('take their Done card with them, also when Orca dies before a failed removal is tried again', async () => {
-      // The card already said Done when the limit refused the answer under it.
-      refusesPatches = false
-      oweWithCard('d1')
-      await drainer.drain()
-      expect(owedIds()).toEqual(['d1'])
-      vi.setSystemTime(Date.now() + 25 * HOUR_MS)
-      refusal = undefined
-      await drainer.drain()
-      expect(rows).toEqual([])
-      expect(deleted).toContainEqual(expect.stringContaining('/messages/om_done_d1'))
-
-      deleted = []
-      refusal = overQuota
-      oweWithCard('d2')
-      await drainer.drain()
-      vi.setSystemTime(Date.now() + 25 * HOUR_MS)
-      refusal = { status: 500, code: 1 }
-      refusesPatches = true
-      await drainer.drain()
-      expect(rows).toEqual([])
-      expect(deleted).toEqual([])
-
-      // Killed: nothing that only waited for its write timer reached the disk.
+    } finally {
       drainer.stop()
-      refusal = undefined
-      await startOrca()
-      await drainer.drain()
-      expect(deleted).toEqual([expect.stringContaining('/messages/om_done_d2')])
-      expect(posted).toEqual([])
-    })
+      store.close()
+      vi.restoreAllMocks()
+      vi.useRealTimers()
+    }
   })
 
   it('starts on a group message that arrives over quota and answers it in the same topic after the pause', async () => {

@@ -101,8 +101,7 @@ const LarkStateSnapshotSchema = lazyZodSchema(() =>
     threads: z.array(LarkThreadRecordSchema),
     seenPeople: z.array(LarkSeenPersonSchema),
     seenMessages: z.array(LarkSeenMessageSchema),
-    pendingStatusCards: z.array(z.unknown()).optional(),
-    quotaHeldApps: z.array(z.string()).optional()
+    pendingStatusCards: z.array(z.unknown()).optional()
   })
 )
 
@@ -226,7 +225,6 @@ export function serializeSnapshot(snapshot: {
   seenPeople: Iterable<LarkSeenPerson>
   seenMessages: Iterable<{ appId: string; messageId: string; seenAt: number }>
   pendingStatusCards: LarkPendingStatusCard[]
-  quotaHeldApps: string[]
 }): string {
   return JSON.stringify({
     version: 1,
@@ -235,8 +233,7 @@ export function serializeSnapshot(snapshot: {
     seenMessages: [...snapshot.seenMessages],
     ...(snapshot.pendingStatusCards.length > 0
       ? { pendingStatusCards: snapshot.pendingStatusCards }
-      : {}),
-    ...(snapshot.quotaHeldApps.length > 0 ? { quotaHeldApps: snapshot.quotaHeldApps } : {})
+      : {})
   })
 }
 

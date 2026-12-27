@@ -31,8 +31,6 @@ export class LarkStateStore {
   private readonly seenPeople = new Map<string, LarkSeenPerson>()
   private readonly seenMessages = new Map<string, LarkSeenMessage>()
   private readonly pendingStatusCards = new Map<string, LarkPendingStatusCard>()
-  /** Apps whose replies the monthly quota holds back, until the first drain after the pause. */
-  private readonly quotaHeldApps = new Set<string>()
   private insertsSincePrune = 0
   private dirty = false
   private closed = false
@@ -75,7 +73,6 @@ export class LarkStateStore {
       pendingStatusCards.forEach((c) =>
         this.pendingStatusCards.set(pairKey(c.appId, c.messageId), clonePendingStatusCard(c))
       )
-      res.snapshot.quotaHeldApps?.forEach((appId) => this.quotaHeldApps.add(appId))
     }
     this.loaded = true
   }
@@ -253,18 +250,6 @@ export class LarkStateStore {
       .sort((a, b) => a.createdAt - b.createdAt)
   }
 
-  isQuotaHeld(appId: string): boolean {
-    return this.quotaHeldApps.has(appId)
-  }
-
-  setQuotaHeld(appId: string, held: boolean): void {
-    if (held === this.quotaHeldApps.has(appId)) {
-      return
-    }
-    this.quotaHeldApps[held ? 'add' : 'delete'](appId)
-    this.schedulePersist()
-  }
-
   purgeApp(appId: string): void {
     if (
       [this.threads, this.seenPeople, this.seenMessages, this.pendingStatusCards]
@@ -338,8 +323,7 @@ export class LarkStateStore {
         threads: this.threads.values(),
         seenPeople: this.seenPeople.values(),
         seenMessages: this.seenMessages.values(),
-        pendingStatusCards: [...this.pendingStatusCards.values()],
-        quotaHeldApps: [...this.quotaHeldApps]
+        pendingStatusCards: [...this.pendingStatusCards.values()]
       })
     )
   }
