@@ -189,7 +189,7 @@ export function installBackendAgentStatusPublisher(opts: {
   })
 }
 
-/** Registers Row 7a IPC groups (stats, automations, worktree hooks, AI Vault, agentStatus) in the desktop backend. */
+/** Registers Row 7a IPC groups (automations, worktree hooks, AI Vault, agentStatus) in the desktop backend. */
 export function registerBackendCoreIpcHandlers(opts: RegisterBackendCoreIpcOptions): void {
   const {
     registrar,
@@ -202,7 +202,6 @@ export function registerBackendCoreIpcHandlers(opts: RegisterBackendCoreIpcOptio
     hostTrash,
     onSenderCleanupRegistered
   } = opts
-  registrar.handle('stats:summary', () => services.stats.getSummary())
   registerAgentHookHandlers(registrar, runtime, {
     getPtyIdForPaneKey,
     sessionStore: store,

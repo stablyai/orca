@@ -1,5 +1,4 @@
 import type {
-  BrowserIdentityModeSetResult,
   BrowserIdentityModeStatus,
   BrowserUserAgentMode
 } from '../../shared/browser/identity/browser-user-agent-mode'
@@ -53,7 +52,7 @@ function formatStatus(status: BrowserIdentityModeStatus): string {
 export const BROWSER_IDENTITY_HANDLERS: Record<string, CommandHandler> = {
   'browser identity get': async (context) => {
     await assertBrowserIdentitySupported(context)
-    const result = await context.client.call<BrowserIdentityModeStatus>('browser.identity.get')
+    const result = await context.client.call('browser.identity.get')
     printResult(result, context.json, (status) =>
       withClientHostedPagesNote(formatStatus(status), status)
     )
@@ -63,7 +62,7 @@ export const BROWSER_IDENTITY_HANDLERS: Record<string, CommandHandler> = {
     // Opt-in only: without it the host refuses to overwrite corrupt or newer-version data.
     const reset = context.flags.get('reset') === true
     await assertBrowserIdentitySupported(context)
-    const result = await context.client.call<BrowserIdentityModeSetResult>('browser.identity.set', {
+    const result = await context.client.call('browser.identity.set', {
       mode,
       ...(reset ? { reset: true } : {})
     })

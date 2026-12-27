@@ -96,7 +96,7 @@ export function WorkspaceAttachmentOrigins({
                   type="button"
                   variant="ghost"
                   size="icon-xs"
-                  className="size-4"
+                  className="size-5"
                   aria-disabled={!tab || undefined}
                   aria-label={tab ? description : `${description} · ${unavailable}`}
                   onKeyDown={(event) => event.stopPropagation()}

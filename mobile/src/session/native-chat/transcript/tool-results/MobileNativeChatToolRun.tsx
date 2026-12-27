@@ -24,6 +24,7 @@ import { pairNativeChatToolResults } from '../../../../../../src/shared/native-c
 import { nativeChatToolRunHeader } from '../../../../../../src/shared/native-chat/tools/native-chat-tool-run-header'
 import { nativeChatToolRunSentence } from '../../../../../../src/shared/native-chat/tools/native-chat-tool-run-sentence'
 import { nativeChatCommandDescription } from '../../../../../../src/shared/native-chat/tools/native-chat-tool-input-text'
+import { callsWithDiffRow } from '../../../../../../src/shared/native-chat/tools/native-chat-companion-diff'
 import { buildEditCards } from '../../../../../../src/shared/native-chat/tools/native-chat-edit-cards'
 import {
   isToolCallBlock,
@@ -325,6 +326,7 @@ function ToolRunMemberList({
   )
   const { editCards, consumedResults } = useMemo(() => buildEditCards(blocks), [blocks])
   const { resultByCall, pairedResults } = useMemo(() => pairNativeChatToolResults(blocks), [blocks])
+  const shownAsDiff = useMemo(() => callsWithDiffRow(blocks), [blocks])
   const seen = new Map<string, number>()
   // Stable member keys preserve reading position and card state when older calls join above.
   const memberSeen = new Map<string, number>()
@@ -378,6 +380,7 @@ function ToolRunMemberList({
         memberId={mobileNativeChatMemberId(memberIdentity(block))}
         block={block}
         result={block.type === 'tool-call' ? resultByCall.get(block) : undefined}
+        hasDiffRow={shownAsDiff.has(block)}
         disclosureKey={
           disclosureId === undefined ? undefined : `line:${disclosureId}:${lineIdentity}`
         }

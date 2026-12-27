@@ -40,6 +40,8 @@
     "../src/shared/**/*",
     "../src/main/claude-accounts/project-claude-account-resolution.ts",
     "../cloud/packages/connector-contract/src/connect-messages.ts",
+    "../cloud/packages/connector-contract/src/connect-start-fields.ts",
+    "../cloud/packages/connector-contract/src/teams-messages.ts",
     "../mobile/src/worktree/agent-lineage/worktree-agent-child-rows.ts",
     "../src/packages/process-host/src/__fixtures__/**/*",
     "../src/main/gitlab/requests/gitlab-response-mapping.ts",

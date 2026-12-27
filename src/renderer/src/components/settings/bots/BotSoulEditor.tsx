@@ -11,7 +11,7 @@ import { cn } from '@/lib/class-names'
 import { BotFileChangedNotice } from './BotFileChangedNotice'
 import { BotSoulPreview } from './BotSoulPreview'
 import type { BotHomeFile, BotHomeFileWrite } from './use-bot-home-file'
-import { useSaveOnClose } from './use-save-on-close'
+import { useSaveOnClose } from '@/app-shell/shutdown/use-save-on-close'
 
 const SOUL_FILE = 'SOUL.md'
 

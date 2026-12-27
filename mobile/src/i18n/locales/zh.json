@@ -2470,6 +2470,7 @@
         "permissionFullAccess": "完全访问",
         "permissionAskDescription": "在设置未允许的编辑和命令前询问",
         "permissionAskSharedDescription": "在执行尚未获准的编辑或命令前询问",
+        "permissionAskMiniMaxDescription": "直接编辑项目文件而不询问；在进行其他编辑和执行风险较高的命令前会询问",
         "permissionAcceptEditsAntigravityDescription": "批准文件编辑，其余操作会询问",
         "permissionAcceptEditsDescription": "批准文件编辑和文件命令，其余操作会询问",
         "permissionAutoDescription": "代你审核批准请求",
@@ -4324,8 +4325,13 @@
       "commandRefused": "此命令未运行",
       "commandRefusedTryAgain": "此命令未运行。请重试",
       "commandUnavailable": "此命令在 {{agent}} 聊天中不可用，因此未发送",
+      "contextFull": "上下文已满",
+      "contextFullNotFreed": "上下文已满，压缩后仍无法释放足够的空间。请开始新的聊天，或缩短 CLAUDE.md 等较大的指令文件",
       "compactionFailed": "压缩失败",
       "compactionFailedQuoted": "压缩失败：{{detail}}",
+      "compactionTooFewMessages": "压缩失败：可压缩的先前消息太少",
+      "compactionNotEnoughFreed": "压缩失败：无法释放足够的空间",
+      "compactionMediaTooLarge": "压缩失败：附加的图片或文件过大",
       "compactionUnconfirmed": "未确认压缩是否完成",
       "conversationOpenInTerminal": "{{agent}} 已在另一个终端中运行此对话。请退出那里的 {{agent}} 或关闭该终端，然后在这里继续",
       "couldNotRestart": "{{agent}} 无法重新启动",
@@ -9998,6 +10004,9 @@
       "anyFallback": "发生事件时",
       "lark": {
         "message": "收到飞书 / Lark 消息时"
+      },
+      "telegram": {
+        "message": "收到 Telegram 消息时"
       }
     },
     "chatStartFailed": "无法开始聊天",

@@ -2,10 +2,15 @@ import type { CreateWorktreeResult } from '#shared/worktree/create-types'
 
 type CreateResultTail = Pick<
   CreateWorktreeResult,
-  'baseFallback' | 'localBaseRefRefresh' | 'localBaseRefUpdateSuggestion' | 'startupTerminal'
+  | 'staleBase'
+  | 'baseFallback'
+  | 'localBaseRefRefresh'
+  | 'localBaseRefUpdateSuggestion'
+  | 'startupTerminal'
 >
 
 export function runtimeLocalWorktreeCreateResultTail(input: {
+  staleBase?: CreateWorktreeResult['staleBase']
   baseFallback?: CreateWorktreeResult['baseFallback']
   localBaseRefRefresh?: CreateWorktreeResult['localBaseRefRefresh']
   localBaseRefUpdateSuggestion?: CreateWorktreeResult['localBaseRefUpdateSuggestion']
@@ -16,6 +21,7 @@ export function runtimeLocalWorktreeCreateResultTail(input: {
   startupTerminalPtyId?: string | null
 }): CreateResultTail {
   return {
+    ...(input.staleBase ? { staleBase: input.staleBase } : {}),
     ...(input.baseFallback ? { baseFallback: input.baseFallback } : {}),
     ...(input.localBaseRefRefresh ? { localBaseRefRefresh: input.localBaseRefRefresh } : {}),
     ...(input.localBaseRefUpdateSuggestion

@@ -2318,6 +2318,7 @@
         "permissionFullAccess": "Tam erişim",
         "permissionAskDescription": "Ayarlarınızın izin vermediği düzenleme ve komutlardan önce sorar",
         "permissionAskSharedDescription": "Önceden izin verilmemiş düzenleme veya komutlardan önce sorar",
+        "permissionAskMiniMaxDescription": "Proje dosyalarını sormadan düzenler; diğer düzenlemelerden ve daha riskli komutlardan önce sorar",
         "permissionAcceptEditsAntigravityDescription": "Dosya düzenlemelerini onaylar; diğer işlemler için sorar",
         "permissionAcceptEditsDescription": "Dosya düzenlemelerini ve dosya komutlarını onaylar; diğer işlemler için sorar",
         "permissionAutoDescription": "Onay isteklerini sizin yerinize değerlendirir",
@@ -4178,8 +4179,13 @@
       "commandRefused": "Bu komut çalışmadı.",
       "commandRefusedTryAgain": "Bu komut çalışmadı. Yeniden deneyin.",
       "commandUnavailable": "Bu komut {{agent}} sohbetlerinde kullanılamadığı için gönderilmedi.",
+      "contextFull": "Bağlam doldu.",
+      "contextFullNotFreed": "Bağlam doldu ve sıkıştırma yeterince yer açamadı. Yeni bir sohbet başlatın veya CLAUDE.md gibi büyük talimat dosyalarını kısaltın.",
       "compactionFailed": "Bağlam sıkıştırılamadı.",
       "compactionFailedQuoted": "Bağlam sıkıştırılamadı: {{detail}}.",
+      "compactionTooFewMessages": "Bağlam sıkıştırılamadı: sıkıştırılacak önceki ileti sayısı çok az.",
+      "compactionNotEnoughFreed": "Bağlam sıkıştırılamadı: yeterince yer açılamadı.",
+      "compactionMediaTooLarge": "Bağlam sıkıştırılamadı: ekli görseller veya dosyalar çok büyük.",
       "compactionUnconfirmed": "Bağlam sıkıştırma işleminin tamamlandığı doğrulanamadı.",
       "conversationOpenInTerminal": "{{agent}} bu sohbeti zaten başka bir terminalde yürütüyor. Burada devam etmek için o terminalde {{agent}} uygulamasından çıkın veya terminali kapatın.",
       "couldNotRestart": "{{agent}} yeniden başlatılamadı.",
@@ -9869,6 +9875,9 @@
       "anyFallback": "Bir olay olduğunda",
       "lark": {
         "message": "Bir Feishu / Lark mesajı geldiğinde"
+      },
+      "telegram": {
+        "message": "Bir Telegram mesajı geldiğinde"
       }
     },
     "chatStartFailed": "Sohbet başlatılamadı",

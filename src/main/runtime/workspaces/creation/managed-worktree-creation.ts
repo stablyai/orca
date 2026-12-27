@@ -305,6 +305,7 @@ export class ManagedWorktreeCreation {
       ...(setupTrustMismatch ? { setupTrustMismatch } : {}),
       ...(terminalResult.warning ? { warning: terminalResult.warning } : {}),
       ...runtimeLocalWorktreeCreateResultTail({
+        staleBase: localCreate.staleBase,
         baseFallback: localCreate.baseFallback,
         localBaseRefRefresh: addResult.localBaseRefRefresh,
         localBaseRefUpdateSuggestion: addResult.localBaseRefUpdateSuggestion,

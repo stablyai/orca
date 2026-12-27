@@ -22,7 +22,8 @@ export type TriggerPeopleSearch = (
 ) => Promise<Person[] | null>
 
 const PERSON_ID: Record<AutomationCloudEventTrigger['source'], RegExp> = {
-  slack: /^[UWB][A-Z0-9]{2,}$/,
+  // Full-length ids only (as LEGACY_PLACE_PATTERNS.slack): short caps words like BILL or WEI are names.
+  slack: /^[UWB][A-Z0-9]{8,}$/,
   github: /^\d+$/,
   linear: /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 }

@@ -3,6 +3,12 @@
 // {authorizeUrl} to a start, and 200 ConnectorConnectRedeem or 409 {error} to a redeem.
 import { afterEach, expect, it } from 'vitest'
 import { CONNECTOR_PATHS } from '../../../../../../shared/connectors/connector-cloud-contract'
+import {
+  cancelConnectorConnect,
+  connectConnector,
+  redeemConnectorFallback
+} from '../../../../../connector-cloud/connector-connect'
+import { sealConnectLogin } from '../../../../../../../cloud/packages/connector-contract/src/connect-login-seal'
 import { ConnectorAccountTransport } from '../../../../../connector-cloud/connector-transport'
 import { FakeConnectorCloud } from '../../../../../connector-cloud/fake-connector-cloud.test-fixture'
 import type { RpcContext } from '../../../core'
@@ -126,3 +132,63 @@ it("keeps a newer trip's fallback when an aborted returnTo start finishes late",
     value: LINKED
   })
 })
+
+it.each(['loopback', 'client'] as const)(
+  'keeps no login of a trip cancelled or replaced while it was redeemed (%s)',
+  async (way) => {
+    const kept: string[] = []
+    /** Runs one Linear trip up to its redeem, which the cloud answers once `answer` runs. */
+    async function trip(login: string) {
+      const asked = Promise.withResolvers<void>()
+      const answered = Promise.withResolvers<void>()
+      let start: Parameters<Parameters<typeof connectConnector>[1]['startConnect']>[1]
+      const client: Parameters<typeof connectConnector>[1] = {
+        startConnect: async (_source, options) => {
+          start = options
+          return { ok: true, value: { authorizeUrl: 'https://linear.example/authorize' } }
+        },
+        redeemConnect: async () => {
+          asked.resolve()
+          await answered.promise
+          const issued = { accessToken: login, refreshToken: login, expiresAt: 9, clientId: 'app' }
+          const sealedLogin = sealConnectLogin(start.loginKey!, issued)
+          return {
+            ok: true,
+            value: { identity: LINKED.identity, install: 'installed', sealedLogin }
+          }
+        }
+      }
+      const keepLogin = ({ accessToken }: { accessToken: string }) => void kept.push(accessToken)
+      const connecting = connectConnector('linear', client, {
+        switchAccount: false,
+        keepLogin,
+        openExternal: async () => {
+          if (start.loopback) {
+            const { port, nonce } = start.loopback
+            void fetch(`http://127.0.0.1:${port}/connector/done?r=${RESULT}&n=${nonce}`)
+          }
+        },
+        ...(way === 'client' ? { returnTo: 'client' } : {})
+      })
+      const ended =
+        way === 'client'
+          ? connecting.then(() => redeemConnectorFallback('linear', client, RESULT, keepLogin))
+          : connecting
+      await asked.promise
+      return async () => {
+        answered.resolve()
+        expect(await ended).toMatchObject({ ok: true })
+      }
+    }
+    const cancelled = await trip('cancelled')
+    cancelConnectorConnect('linear')
+    await cancelled()
+    expect(kept).toEqual([])
+
+    const older = await trip('older')
+    const newer = await trip('newer')
+    await newer()
+    await older()
+    expect(kept).toEqual(['newer'])
+  }
+)
