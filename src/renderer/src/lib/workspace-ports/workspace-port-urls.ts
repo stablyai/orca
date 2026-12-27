@@ -3,7 +3,7 @@ import type {
   EnrichedDetectedPort
 } from '../../../../shared/remote-runtime/ssh/ssh-types'
 import type { WorkspacePort } from '../../../../shared/workspace/ports/workspace-ports'
-import { portForwardKey } from '@/components/right-sidebar/ports/port-forward-remote-host'
+import { portForwardKey } from '@/lib/workspace-ports/port-forward-remote-host'
 
 const HTTPS_PORTS = new Set([443, 8443])
 const LOOPBACK_HOSTS = new Set(['localhost', '127.0.0.1', '::1', '0.0.0.0', '::'])

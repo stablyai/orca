@@ -3,13 +3,13 @@
 import { mkdtempSync, readFileSync, writeFileSync } from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
-import { expect, type Page } from '@stablyai/playwright-test'
+import { expect } from '@stablyai/playwright-test'
 import { quotePosixShell } from '../../../src/shared/shell/launch/shell-argument-quoting'
 import { isServeMintedPtySessionId } from '../../../src/shared/terminal/pty/lifecycle/pty-session-id-format'
 
 export type RuntimeRpcCall = <TResult>(method: string, params: unknown) => Promise<TResult>
 
-export type HostCreatedTerminal = {
+type HostCreatedTerminal = {
   handle: string
   tabId: string
   leafId: string
@@ -17,24 +17,6 @@ export type HostCreatedTerminal = {
   pid: string
   sinkPath: string
 }
-
-export type HostTerminalInventory = {
-  publicationEpoch: string
-  tabIds: string[]
-  ptyIdByTabId: Record<string, string | null>
-}
-
-type SessionTabsListResult = {
-  publicationEpoch: string
-  tabs: {
-    id: string
-    type: string
-    parentTabId?: string
-    ptyId?: string | null
-  }[]
-}
-
-const HOST_TERMINAL_SURFACE_SEPARATOR = '::'
 
 // Use daemon ids deliberately outside serve-/ssh- classification so the test reaches host-created binding retention.
 function isDaemonPtyIdForm(ptyId: string, worktreeId: string): boolean {
@@ -82,7 +64,7 @@ export function writeRetentionFixture(
   return fixturePath
 }
 
-export function retentionFixtureCommand(fixturePath: string, sinkPath: string): string {
+function retentionFixtureCommand(fixturePath: string, sinkPath: string): string {
   const command = [process.execPath, fixturePath, sinkPath]
   return process.platform === 'win32'
     ? // PowerShell needs the call operator when the executable is quoted; cmd.exe also accepts it.
@@ -157,26 +139,6 @@ export async function createHostCliTerminal(
   }
 }
 
-export async function readHostTerminalInventory(
-  call: RuntimeRpcCall,
-  worktreeId: string
-): Promise<HostTerminalInventory> {
-  const snapshot = await call<SessionTabsListResult>('session.tabs.list', {
-    worktree: `id:${worktreeId}`
-  })
-  const terminals = snapshot.tabs.filter((tab) => tab.type === 'terminal')
-  const ptyIdByTabId: Record<string, string | null> = {}
-  for (const tab of terminals) {
-    const parentTabId = tab.parentTabId ?? tab.id.split(HOST_TERMINAL_SURFACE_SEPARATOR)[0]!
-    ptyIdByTabId[parentTabId] = tab.ptyId ?? null
-  }
-  return {
-    publicationEpoch: snapshot.publicationEpoch,
-    tabIds: Object.keys(ptyIdByTabId),
-    ptyIdByTabId
-  }
-}
-
 // Require a reply from the original PID with one READY line so a respawned terminal cannot pass.
 export async function proveSameLivePty(
   call: RuntimeRpcCall,
@@ -194,56 +156,4 @@ export async function proveSameLivePty(
     readySignatures(terminal.sinkPath),
     'the surviving terminal must be the original process, not a respawned replacement'
   ).toEqual([`READY:${terminal.pid}`])
-}
-
-export async function createHostRendererTerminalTab(
-  page: Page,
-  worktreeId: string
-): Promise<string> {
-  const tabId = await page.evaluate((id) => {
-    const store = window.__store
-    if (!store) {
-      throw new Error('Host renderer store is unavailable')
-    }
-    store.getState().setActiveView('terminal')
-    store.getState().setActiveWorktree(id)
-    const tab = store.getState().createTab(id)
-    store.getState().setActiveTab(tab.id)
-    store.getState().setActiveTabType('terminal', store.getState().activeWorktreeId)
-    return tab.id
-  }, worktreeId)
-  await expect
-    .poll(
-      () =>
-        page.evaluate(
-          ({ worktreeId, tabId }) =>
-            (window.__store?.getState().tabsByWorktree[worktreeId] ?? []).find(
-              (tab) => tab.id === tabId
-            )?.ptyId ?? null,
-          { worktreeId, tabId }
-        ),
-      { timeout: 60_000, message: `Host renderer tab ${tabId} never spawned a PTY` }
-    )
-    .not.toBeNull()
-  return tabId
-}
-
-/** The host inventory exactly as it read on the poll tick that first carried `tabId`. */
-export async function readHostInventoryWhenTabAppears(
-  call: RuntimeRpcCall,
-  worktreeId: string,
-  tabId: string,
-  message: string
-): Promise<HostTerminalInventory> {
-  let inventory: HostTerminalInventory | null = null
-  await expect
-    .poll(
-      async () => {
-        inventory = await readHostTerminalInventory(call, worktreeId)
-        return inventory.tabIds.includes(tabId)
-      },
-      { timeout: 60_000, message }
-    )
-    .toBe(true)
-  return inventory!
 }

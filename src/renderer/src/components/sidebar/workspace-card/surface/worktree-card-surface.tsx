@@ -1,11 +1,11 @@
 import React from 'react'
-import { BOT_ROW_END_CLASS_NAME } from '@/components/bots/BotRowText'
+import { BOT_ROW_END_CLASS_NAME } from '@/components/bots/sidebar/rows/BotRowText'
 import { LoaderCircle } from 'lucide-react'
 
 import { cn } from '@/lib/class-names'
 import { WINDOW_MARKER_ROW_SURFACE_CLASS_NAME } from '@/components/window-ownership/WindowMarkerBadge'
 import WorktreeContextMenu from '../../workspace-actions/context-menu/WorktreeContextMenu'
-import { useIsSleepingWorktree } from '../../workspace-actions/sleep/use-worktree-sleep-state'
+import { useIsSleepingWorktree } from '@/lib/workspace/sleep/use-worktree-sleep-state'
 import {
   getWorktreeCardFrameGeometry,
   WORKTREE_CARD_SURFACE_CLASS_NAME
@@ -101,14 +101,15 @@ export function WorktreeCardSurface({ card }: { card: WorktreeCardController }):
       }
     }
   )
-  const parentCardContent = newCardStyle ? (
-    // One roll-up per card feeds the status lane, the title and the title's right-hand slot.
-    <WorktreeCardTitleStatusProvider card={card} sleeping={isSleeping}>
-      {templateContent}
-    </WorktreeCardTitleStatusProvider>
-  ) : (
-    templateContent
-  )
+  const parentCardContent =
+    newCardStyle || isWindowMarker ? (
+      // One roll-up per card feeds the status lane, the title and the title's right-hand slot.
+      <WorktreeCardTitleStatusProvider card={card} sleeping={isSleeping}>
+        {templateContent}
+      </WorktreeCardTitleStatusProvider>
+    ) : (
+      templateContent
+    )
   const { cardStyle } = geometryFor(frame.statusLane)
   const titleOnlyCard = frame.singleLine
 
@@ -194,20 +195,20 @@ export function WorktreeCardSurface({ card }: { card: WorktreeCardController }):
     </div>
   )
 
-  const cardTrigger =
-    affiliateListMode || isWindowMarker ? (
-      cardBody
-    ) : (
-      <WorktreeContextMenu
-        worktree={worktree}
-        selectedWorktrees={selectedWorktrees}
-        onContextMenuSelect={handleContextMenuSelect}
-        onAssignWorkspaceStatus={onAssignWorkspaceStatus}
-        onOpenChange={card.detailsHoverControl.setContextMenuOpen}
-      >
-        {cardBody}
-      </WorktreeContextMenu>
-    )
+  const cardTrigger = affiliateListMode ? (
+    cardBody
+  ) : (
+    <WorktreeContextMenu
+      worktree={worktree}
+      selectedWorktrees={selectedWorktrees}
+      onContextMenuSelect={handleContextMenuSelect}
+      onAssignWorkspaceStatus={onAssignWorkspaceStatus}
+      onOpenChange={card.detailsHoverControl.setContextMenuOpen}
+      windowMarker={isWindowMarker}
+    >
+      {cardBody}
+    </WorktreeContextMenu>
+  )
 
   const parentPaddingLeft = cardStyle?.paddingLeft ?? 0
   const childMarginLeft = lineageChildrenStyle?.marginLeft ?? 0

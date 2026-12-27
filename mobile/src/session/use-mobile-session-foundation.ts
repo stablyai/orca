@@ -11,7 +11,12 @@ import {
   useReconnectAttempt
 } from '../transport/connection/client-context-connection-metrics'
 import { useResponsiveLayout } from '../layout/responsive-layout'
-import { type ActivePanel, canDockSessionPanel } from './session-panel-host'
+import {
+  type ActivePanel,
+  ITEMS_DOCK_MIN_MAIN_WIDTH,
+  ITEMS_DOCK_MIN_WIDTH,
+  canDockSessionPanel
+} from './session-panel-host'
 import { useMobilePrBranchContext } from '../source-control/review/pull-request/use-mobile-pr-branch-context'
 import { isFloatingWorkspaceWorktreeId } from './floating-workspace'
 import { useLiveWorktreeName } from '../worktree/row-presentation/use-live-worktree-name'
@@ -98,6 +103,16 @@ export function useMobileSessionFoundation() {
       availableWidth: sessionContentRowWidth,
       dockWidth: HOST_DOCK_MIN_WIDTH
     })
+  // Items needs the wider row only to open: closing an open dock would drop its unsaved edits.
+  const canDockItems =
+    canDockPanel &&
+    (activePanel === 'items' ||
+      canDockSessionPanel({
+        isWideLayout,
+        availableWidth: sessionContentRowWidth,
+        dockWidth: ITEMS_DOCK_MIN_WIDTH,
+        minMainWidth: ITEMS_DOCK_MIN_MAIN_WIDTH
+      }))
   // Clear dock selection when rotation makes it too narrow so it cannot survive into push/overlay layout.
   if (!canDockPanel && activePanel !== null) {
     setActivePanel(null)
@@ -120,43 +135,50 @@ export function useMobileSessionFoundation() {
     hostWarning: typeof hostWarningParam === 'string' ? hostWarningParam : undefined
   })
   return {
-    hostId,
-    worktreeId,
-    routeWorktreeName,
-    created,
-    createdWarning,
-    isFolderWorkspaceRoute,
-    isFloatingWorkspaceRoute,
-    router,
-    standalone: standaloneParam === '1',
-    itemOnly: itemOnlyParam === '1',
-    insets,
-    client,
-    clientId,
-    connState,
-    pairedHostClient,
-    pairedHostState,
-    workspaceServer,
-    hostCapabilities,
-    reconnectAttempts,
-    lastConnectedAt,
-    forceReconnectHost,
-    worktreeName,
-    worktreePath,
-    worktreeHostId,
-    worktreeBranch,
-    worktreeRepo,
-    worktreeResolution,
-    isWideLayout,
-    activePanel,
-    setActivePanel,
-    sessionContentRowWidth,
-    setSessionContentRowWidth,
-    canDockPanel,
-    prIsGithubRepo,
-    prRepoContextLoaded,
-    initialCreateWarning
+    route: {
+      hostId,
+      worktreeId,
+      routeWorktreeName,
+      created,
+      createdWarning,
+      isFolderWorkspaceRoute,
+      isFloatingWorkspaceRoute,
+      router,
+      standalone: standaloneParam === '1',
+      itemOnly: itemOnlyParam === '1',
+      initialCreateWarning
+    },
+    connection: {
+      client,
+      clientId,
+      connState,
+      pairedHostClient,
+      pairedHostState,
+      workspaceServer,
+      hostCapabilities,
+      reconnectAttempts,
+      lastConnectedAt,
+      forceReconnectHost
+    },
+    workspace: {
+      worktreeName,
+      worktreePath,
+      worktreeHostId,
+      worktreeBranch,
+      worktreeRepo,
+      worktreeResolution,
+      prIsGithubRepo,
+      prRepoContextLoaded
+    },
+    screenLayout: {
+      insets,
+      isWideLayout,
+      activePanel,
+      setActivePanel,
+      sessionContentRowWidth,
+      setSessionContentRowWidth,
+      canDockPanel,
+      canDockItems
+    }
   }
 }
-
-export type MobileSessionFoundationModel = ReturnType<typeof useMobileSessionFoundation>

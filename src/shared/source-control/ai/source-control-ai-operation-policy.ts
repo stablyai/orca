@@ -58,37 +58,6 @@ export function resolveInstructionsFromNormalized(
   return operation === 'commitMessage' ? (legacyCustomPrompt ?? '').trim() : ''
 }
 
-export function resolveSourceControlAiInstructions(args: {
-  settings: Pick<GlobalSettings, 'sourceControlAi' | 'commitMessageAi'>
-  repo?: Pick<Repo, 'sourceControlAi'> | null
-  operation: AiTextOperation
-}): string {
-  const source = normalizeSourceControlAiSettings(
-    args.settings.sourceControlAi,
-    args.settings.commitMessageAi
-  )
-  return resolveInstructionsFromNormalized(
-    source,
-    normalizeRepoSourceControlAiOverrides(args.repo?.sourceControlAi),
-    args.operation,
-    args.settings.commitMessageAi?.customPrompt
-  )
-}
-
-export function hasConfiguredSourceControlAiInstructions(args: {
-  settings: Pick<GlobalSettings, 'sourceControlAi' | 'commitMessageAi'>
-  repo?: Pick<Repo, 'sourceControlAi'> | null
-  operation: AiTextOperation
-}): boolean {
-  const repoInstruction = isGlobalAiTextAction(args.operation)
-    ? undefined
-    : readRepoInstructionOverride(
-        normalizeRepoSourceControlAiOverrides(args.repo?.sourceControlAi)?.instructionsByOperation,
-        args.operation
-      )
-  return repoInstruction !== undefined || resolveSourceControlAiInstructions(args).length > 0
-}
-
 export function resolvePrCreationDefaults(
   source: SourceControlAiSettings,
   repoOverrides: RepoSourceControlAiOverrides | null | undefined,

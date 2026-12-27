@@ -1,6 +1,18 @@
 // Stubbed Feishu/Lark GET /open-apis/im/v1/messages pagination and delay/error injection for tests.
 import type { ServerResponse } from 'node:http'
 
+export function rejectOversizedLarkUuid(
+  uuid: string | undefined,
+  res: ServerResponse,
+  sendJson: (res: ServerResponse, status: number, payload: unknown) => void
+): boolean {
+  if (uuid && uuid.length > 50) {
+    sendJson(res, 400, { code: 99992402, msg: 'field validation failed' })
+    return true
+  }
+  return false
+}
+
 export type FakeLarkListMessagesRequest = {
   appId: string
   containerIdType?: string

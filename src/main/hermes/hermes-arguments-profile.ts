@@ -13,6 +13,7 @@ import {
   isAgentStatusHooksEnabledForAgent,
   type AgentStatusHooksSettings
 } from '../../shared/agent-hook-listener/configuration/agent-status-hooks-setting'
+import { errorMessage } from '../../shared/errors/error-message'
 
 // Resolves repeat on every chat start and catalog read; one line per problem is enough.
 const warned = new Set<string>()
@@ -30,7 +31,7 @@ export function hermesArgumentsProfile(readArgs: () => readonly string[]): strin
     return parseHermesProfileFlag(readArgs())
   } catch (error) {
     warnHermesProfileOnce(
-      `[hermes] ignored the profile in Hermes' Arguments: ${error instanceof Error ? error.message : String(error)}`
+      `[hermes] ignored the profile in Hermes' Arguments: ${errorMessage(error)}`
     )
     return null
   }

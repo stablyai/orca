@@ -1,8 +1,20 @@
 import type { Node as ProseMirrorNode } from '@tiptap/pm/model'
 
 export function createPromptTextMapping(promptLeafText: (node: ProseMirrorNode) => string) {
+  // Documents are immutable, so a caret move reuses the text read at the last edit.
+  const wholeTexts = new WeakMap<ProseMirrorNode, string>()
+
   function promptText(doc: ProseMirrorNode, from = 0, to = doc.content.size): string {
-    return doc.textBetween(from, to, '\n', promptLeafText)
+    const whole = from === 0 && to === doc.content.size
+    const known = whole ? wholeTexts.get(doc) : undefined
+    if (known !== undefined) {
+      return known
+    }
+    const text = doc.textBetween(from, to, '\n', promptLeafText)
+    if (whole) {
+      wholeTexts.set(doc, text)
+    }
+    return text
   }
 
   function promptTextOffset(doc: ProseMirrorNode, position: number): number {

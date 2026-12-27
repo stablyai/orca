@@ -27,6 +27,8 @@ type MobileDictationSession = {
   id: string
   owner: string
   clientId: string
+  /** The model it was transcribed with, which can differ from the stored one; cleanup writes for it too. */
+  modelId: string
   /** The dictionary it was transcribed with, which cleanup spells by too. */
   terms: DictationTerm[]
   state: 'starting' | 'active' | 'closing'
@@ -106,6 +108,7 @@ export class RuntimeMobileDictationController {
       id: params.dictationId,
       owner,
       clientId,
+      modelId,
       terms,
       state: 'starting',
       transcript: new DictationTranscript(),
@@ -195,7 +198,7 @@ export class RuntimeMobileDictationController {
     // The phone waits out cleanup inside its finish deadline; on any failure it gets the words as heard.
     const store = this.requireStore()
     const cleaned = await cleanUpDictatedText(
-      { text: heard, terms: session.terms },
+      { text: heard, terms: session.terms, modelId: session.modelId },
       { getSettings: () => store.getSettings(), getAgentEnvResolvers: () => agentEnv }
     )
     return {

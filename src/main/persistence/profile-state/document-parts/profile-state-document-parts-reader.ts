@@ -4,8 +4,8 @@ import {
   PROFILE_STATE_SPLIT_DOMAIN_DEPTHS
 } from './profile-state-document-parts'
 import { readProfileStateSplitDocument, safeInteger } from './profile-state-document-parts-storage'
+import { isPlainRecord } from '../../../../shared/validation/plain-record'
 import {
-  isRecord,
   ProfileStateDocumentCorruptionError,
   validateProfileStateDocumentRow,
   type ProfileStateDocument
@@ -37,13 +37,13 @@ export function readProfileStateDocumentRow(
 
 // Runs inside the caller's open statement, so it reads the same snapshot.
 function withLegacyPayload(db: Database.Database, row: unknown): unknown {
-  if (!isRecord(row) || row.payload !== null || typeof row.domain !== 'string') {
+  if (!isPlainRecord(row) || row.payload !== null || typeof row.domain !== 'string') {
     return row
   }
   const legacy: unknown = db
     .prepare('SELECT payload FROM profile_state_documents WHERE domain = ?')
     .get(row.domain)
-  return { ...row, payload: isRecord(legacy) ? legacy.payload : null }
+  return { ...row, payload: isPlainRecord(legacy) ? legacy.payload : null }
 }
 
 /** The reassembled document when this legacy row's domain is stored as parts. */
@@ -52,9 +52,9 @@ export function readProfileStateSplitDocumentForRow(
   row: unknown,
   retainParsedValue: boolean
 ): (ProfileStateDocument & { value?: unknown }) | undefined {
-  const revision = isRecord(row) ? safeInteger(row.revision) : undefined
+  const revision = isPlainRecord(row) ? safeInteger(row.revision) : undefined
   if (
-    !isRecord(row) ||
+    !isPlainRecord(row) ||
     typeof row.domain !== 'string' ||
     !isProfileStateSplitDomain(row.domain) ||
     revision === undefined

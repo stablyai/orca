@@ -1,5 +1,6 @@
 import type { IPty } from 'node-pty'
 import { recordConptySpawnStartedAt } from './conpty-spawn-time'
+import { errorMessage } from '../../shared/errors/error-message'
 
 // Failures specific to Orca's bundled conpty.dll path; pipe-creation failures are transient and stay out.
 const BUNDLED_CONPTY_FAILURE_PREFIXES = [
@@ -26,10 +27,6 @@ function memoActive(memo: BundledConptyMemo): boolean {
     Date.now() - memo.at < BUNDLED_CONPTY_RETRY_AFTER_MS &&
     memo.systemSpawns < BUNDLED_CONPTY_RETRY_AFTER_SPAWNS
   )
-}
-
-function errorMessage(error: unknown): string {
-  return error instanceof Error ? error.message : String(error)
 }
 
 export function isBundledConptyFailure(error: unknown): boolean {

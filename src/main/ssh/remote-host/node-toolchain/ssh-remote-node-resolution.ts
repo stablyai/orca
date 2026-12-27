@@ -11,7 +11,7 @@ import { execCommand, isSshCommandExitError } from '../../remote-exec/remote-exe
 import {
   buildPosixNodeToolchainProbe,
   buildWindowsNodeToolchainProbe,
-  nodeToolchainVersionsMeetRequirements
+  parseNodeToolchainMajor
 } from './ssh-remote-node-toolchain-probe'
 import { isSshSessionLimitError } from '../../connection/ssh-session-limit-error'
 import { buildSshLoginShellCommand } from '../../remote-exec/ssh-login-shell-command'
@@ -39,16 +39,18 @@ export async function resolveRemoteNodePath(
   }
 
   // Probe manager/system directories independent of rc semantics; memoize across fallback because login shell often repeats rejected candidates.
-  const npmCheck = memoizeCandidateCheck<true>(
-    async (candidate) => (await nodeToolchainMeetsRequirements(conn, candidate, options)) || null
+  const npmCheck = memoizeCandidateCheck<number>(async (candidate) =>
+    resolveNodeToolchainMajor(conn, candidate, options)
   )
   const probed = await tryResolveViaKnownPaths(conn, npmCheck, options)
   if (probed) {
+    options?.onResolvedNodeMajor?.(probed.result)
     return probed.nodePath
   }
 
   const loginShell = await tryResolveViaLoginShell(conn, npmCheck, options)
   if (loginShell) {
+    options?.onResolvedNodeMajor?.(loginShell.result)
     return loginShell.nodePath
   }
 
@@ -70,7 +72,10 @@ function memoizeCandidateCheck<T>(check: CandidateCheck<T>): CandidateCheck<T> {
 }
 type ResolvedCandidate<T> = { nodePath: string; result: T }
 /** `strict` rethrows unanswered probes rather than reading them as "no Node here". */
-export type ProbeOptions = RemoteNodeResolutionOptions & { strict?: boolean }
+export type ProbeOptions = RemoteNodeResolutionOptions & {
+  strict?: boolean
+  onResolvedNodeMajor?: (major: number) => void
+}
 
 /** Rethrow abort/session-limit as requested, and unanswered exec under strict mode; only completed host commands prove misses. */
 function rethrowUnlessAnsweredMiss(err: unknown, options?: ProbeOptions): void {
@@ -160,11 +165,11 @@ export async function tryResolveViaLoginShell<T>(
 }
 
 // Match deploy PATH-prepend plus bare npm: require npm without requiring colocation (#8450, #9165).
-async function nodeToolchainMeetsRequirements(
+async function resolveNodeToolchainMajor(
   conn: SshConnection,
   nodePath: string,
   options?: ProbeOptions
-): Promise<boolean> {
+): Promise<number | null> {
   try {
     const versionOutput = await execCommand(
       conn,
@@ -172,10 +177,10 @@ async function nodeToolchainMeetsRequirements(
       // Wrap POSIX PATH assignment before fish/csh login shells parse it.
       { wrapCommand: true, signal: options?.signal }
     )
-    return nodeToolchainVersionsMeetRequirements(versionOutput)
+    return parseNodeToolchainMajor(versionOutput)
   } catch (err) {
     rethrowUnlessAnsweredMiss(err, options)
-    return false
+    return null
   }
 }
 
@@ -213,7 +218,9 @@ async function resolveRemoteWindowsNodePath(
         continue
       }
       const normalized = normalizeWindowsRemotePath(nodePath)
-      if (await windowsNodeToolchainMeetsRequirements(conn, normalized, options)) {
+      const major = await resolveWindowsNodeToolchainMajor(conn, normalized, options)
+      if (major !== null) {
+        options?.onResolvedNodeMajor?.(major)
         console.log(`[ssh-relay] Found Windows node at: ${normalized}`)
         return normalized
       }
@@ -226,21 +233,21 @@ async function resolveRemoteWindowsNodePath(
   throwWindowsNodeNotFound(options)
 }
 
-async function windowsNodeToolchainMeetsRequirements(
+async function resolveWindowsNodeToolchainMajor(
   conn: SshConnection,
   nodePath: string,
   options?: ProbeOptions
-): Promise<boolean> {
+): Promise<number | null> {
   try {
     const versionOutput = await execCommand(
       conn,
       powerShellCommand(buildWindowsNodeToolchainProbe(nodePath)),
       { wrapCommand: false, signal: options?.signal }
     )
-    return nodeToolchainVersionsMeetRequirements(versionOutput)
+    return parseNodeToolchainMajor(versionOutput)
   } catch (err) {
     rethrowUnlessAnsweredMiss(err, options)
-    return false
+    return null
   }
 }
 

@@ -1,5 +1,6 @@
 import { execFileSync } from 'node:child_process'
 import {
+  existsSync,
   linkSync,
   lstatSync,
   mkdirSync,
@@ -19,6 +20,7 @@ import {
   writeKeptCopies,
   writeOversizedCopies
 } from './codex-account-copies-kept'
+import { runCodexAccountCopiesRequest } from './codex-account-copies-requests'
 import { noteHomeWalk, skipQuietHome } from './codex-account-copies-quiet'
 import {
   appendSidecarFile,
@@ -36,7 +38,7 @@ function put(path: string, content: string): string {
   return path
 }
 
-describe('codex account copies sidecar link safety', () => {
+describe('codex account copies link safety', () => {
   beforeEach(() => {
     root = mkdtempSync(join(tmpdir(), 'orca-codex-copies-sidecar-'))
     home = join(root, 'codex-accounts', 'acct-1', 'home')
@@ -128,6 +130,27 @@ describe('codex account copies sidecar link safety', () => {
     expect(lstatSync(addedTarget).nlink).toBe(2)
     expect(lstatSync(keptTarget).nlink).toBe(2)
     expect(lstatSync(oversizedTarget).nlink).toBe(2)
+  })
+
+  it('never prunes emptied folders through a link out of the home', async () => {
+    const outside = join(root, 'outside')
+    mkdirSync(join(outside, '2026', '11', '20'), { recursive: true })
+    const linked = join(home, 'sessions.orca-profile-merge')
+    symlinkSync(outside, linked, process.platform === 'win32' ? 'junction' : 'dir')
+    const real = join(home, 'archived_sessions.orca-profile-merge')
+    mkdirSync(join(real, '2026', '11', '20'), { recursive: true })
+
+    await runCodexAccountCopiesRequest({
+      op: 'prune',
+      accountHome: home,
+      folders: [
+        'sessions.orca-profile-merge/2026/11/20',
+        'archived_sessions.orca-profile-merge/2026/11/20'
+      ]
+    })
+
+    expect(existsSync(join(outside, '2026', '11', '20'))).toBe(true)
+    expect(existsSync(real)).toBe(false)
   })
 
   it('uses random exclusive temp staging and leaves pre-existing temp files untouched', () => {

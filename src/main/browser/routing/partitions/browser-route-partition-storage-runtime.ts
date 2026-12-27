@@ -1,5 +1,6 @@
 import { whenBrowserRoutePartitionsReady } from './browser-route-partition-retirement-gate'
 import { listEnvironments } from '../../../../shared/remote-runtime/host-store/runtime-environment-store'
+import { errorMessage } from '../../../../shared/errors/error-message'
 import {
   deriveBrowserRoutePartitionStorageScope,
   deriveLocalSshBrowserRoutePartitionStorageScope
@@ -22,7 +23,7 @@ import {
   currentBrowserRoutePartitionBindingFilePath
 } from './browser-route-partition-binding-runtime'
 import { browserRoutePartitionStorageDependencies } from './browser-route-partition-storage-dependencies'
-import { getRuntimeEnvironmentRegistryRoot } from '../../../ipc/runtime-environments/catalog/runtime-environment-registry-root'
+import { getRuntimeEnvironmentRegistryRoot } from '../../../runtime/environments/catalog/runtime-environment-registry-root'
 
 export type BrowserRoutePartitionStorageClear = {
   clearedPartitions: string[]
@@ -130,9 +131,6 @@ function storageDependencies(): BrowserRoutePartitionStorageDependencies {
 
 function reportStorageFailures(stage: string, failures: readonly unknown[]): void {
   for (const failure of failures) {
-    console.warn(
-      `[browser-route-partition] ${stage} failed:`,
-      failure instanceof Error ? failure.message : String(failure)
-    )
+    console.warn(`[browser-route-partition] ${stage} failed:`, errorMessage(failure))
   }
 }

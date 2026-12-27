@@ -642,6 +642,9 @@ export type OpenCloudDatabaseInput = {
   // Postgres only, off by default: a statement that keeps coming back is planned once per connection
   // instead of on every run. Each connection then keeps those plans in the server's memory.
   prepareStatements?: boolean
+  // With prepareStatements: true for a Postgres text that must be planned with its values every time,
+  // since the plan that suits any value suits some of them badly.
+  plannedWithValues?: (text: string) => boolean
   // Postgres only: boots take turns under one migration lock; each runs beforeSchema, skips DDL the
   // catalog already has, and runs each data statement once per database.
   migrationOwner?: { beforeSchema?: (transaction: CloudDatabase) => Promise<void> }
@@ -697,7 +700,7 @@ export async function openCloudDatabase(input: OpenCloudDatabaseInput): Promise<
     database = new PostgresDatabase(
       pool,
       input.service,
-      input.prepareStatements ? new PreparedStatements() : undefined
+      input.prepareStatements ? new PreparedStatements(input.plannedWithValues) : undefined
     )
   } else {
     mkdirSync(input.dataDir, { recursive: true })

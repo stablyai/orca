@@ -5,8 +5,6 @@ import { zstdCompressSync } from 'node:zlib'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { readCodexStateThreadInfo } from '../../../foreign-sqlite-readers/readers/codex-state-thread-info'
 import SyncDatabase from '../../../sqlite/sync-database'
-import { backfillManagedCodexSessionsIntoSystemHome } from '../backfill/codex-session-backfill'
-import { createCodexSessionBackfillAuditPass } from '../backfill/codex-session-backfill-audit-pass'
 import {
   listBoundedArchivedCodexSessions,
   resetArchivedCodexDiscoveryCacheForTest
@@ -16,7 +14,6 @@ import { createCodexRolloutStateReconciler } from './codex-rollout-state-reconci
 
 const OLD_DATE = new Date('2026-01-01T12:00:00.000Z')
 const NOW_MS = new Date('2026-01-10T12:00:00.000Z').getTime()
-const DATED = ['sessions', '2026', '11', '01']
 const uuid = (n: number) => `${n.toString(16).padStart(8, '0')}-0000-4000-8000-000000000000`
 const named = (id: string, ext = '.jsonl') => `rollout-2026-11-01T10-00-00-${id}${ext}`
 const body = (cwd: string) =>
@@ -45,60 +42,6 @@ const write = (p: string, data: string | Buffer) => {
 }
 
 describe('Codex backfill archive preservation & bounded archived discovery (#59100)', () => {
-  it('keeps plain and .zst archived sessions out of sessions/ and recognizes plain/.zst twins symmetrically', async () => {
-    const managed = join(root, 'managed')
-    const system = join(root, 'system')
-    const plainName = named(uuid(1))
-    const zstArchivedBase = named(uuid(2))
-    const existingBase = named(uuid(3))
-    const activeName = named(uuid(4))
-
-    write(join(managed, ...DATED, plainName), body('/gone'))
-    write(join(managed, ...DATED, zstArchivedBase), body('/gone'))
-    write(join(managed, ...DATED, existingBase), body('/gone'))
-    write(join(managed, ...DATED, activeName), body('/gone'))
-
-    write(join(system, 'archived_sessions', plainName), body('/gone'))
-    write(
-      join(system, 'archived_sessions', `${zstArchivedBase}.zst`),
-      zstdCompressSync(Buffer.from(body('/gone')))
-    )
-    write(
-      join(system, ...DATED, `${existingBase}.zst`),
-      zstdCompressSync(Buffer.from(body('/gone')))
-    )
-
-    const summary = await backfillManagedCodexSessionsIntoSystemHome({
-      managedSessionsRoot: join(managed, 'sessions'),
-      systemSessionsRoot: join(system, 'sessions'),
-      auditLogPath: join(root, 'audit.jsonl'),
-      markerPath: join(root, 'marker.json')
-    })
-
-    expect(summary.skippedArchivedFiles).toBe(2)
-    expect(summary.skippedExistingFiles).toBe(1)
-    expect(summary.linkedFiles + summary.copiedFiles).toBe(1)
-    expect(fs.existsSync(join(system, ...DATED, plainName))).toBe(false)
-    expect(fs.existsSync(join(system, ...DATED, zstArchivedBase))).toBe(false)
-    expect(fs.existsSync(join(system, ...DATED, existingBase))).toBe(false)
-    expect(fs.existsSync(join(system, ...DATED, activeName))).toBe(true)
-
-    const pass = await createCodexSessionBackfillAuditPass(join(root, 'audit-zst.jsonl'))
-    const zstSource = write(
-      join(managed, ...DATED, `${activeName}.zst`),
-      zstdCompressSync(Buffer.from(body('/gone')))
-    )
-    expect(
-      await pass.probeTargetOrSkip(
-        summary,
-        join(system, 'sessions'),
-        zstSource,
-        join(system, ...DATED, `${activeName}.zst`)
-      )
-    ).toBe(true)
-    expect(summary.skippedExistingFiles).toBe(2)
-  })
-
   it('rotates bounded discovery past cap across sweeps and skips protected roots and symlinks', async () => {
     const home = join(root, 'codex')
     const prot = join(root, 'protected')

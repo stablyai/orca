@@ -10,7 +10,14 @@ export const MAX_HISTORY_FILES_PER_MESSAGE = 10
 export const isConnectorFileId = (id: string | undefined): id is string =>
   Boolean(id && FILE_ID.test(id))
 
-export type ConnectorHistoryFile = { id?: string; name?: string; type?: string; kind?: string }
+export type ConnectorHistoryFile = {
+  id?: string
+  name?: string
+  type?: string
+  kind?: string
+  /** Why it can't be downloaded, shown in place of the command. */
+  unavailable?: string
+}
 
 // A name keeps letters, digits and a few separators, so it can't end the line or bracket a role.
 export function shownConnectorName(name: string | undefined): string | null {
@@ -33,10 +40,17 @@ export function formatConnectorFileLine(
   const name = shownConnectorName(file.name)
   const type = file.type && FILE_TYPE.test(file.type) ? `, ${file.type}` : ''
   const prefix = options?.prefix ?? ''
-  if (ref === null || !SAFE_MESSAGE_REF.test(ref) || !file.id || !FILE_ID.test(file.id)) {
+  const { unavailable } = file
+  if (
+    unavailable ||
+    ref === null ||
+    !SAFE_MESSAGE_REF.test(ref) ||
+    !file.id ||
+    !FILE_ID.test(file.id)
+  ) {
     return (
       options?.fallback ??
-      `[${kind}${name ? `: ${name}${type}` : type ? `: ${type.slice(2)}` : ''}]`
+      `[${kind}${name ? `: ${name}${type}` : type ? `: ${type.slice(2)}` : ''}${unavailable ? `; ${unavailable}` : ''}]`
     )
   }
   const label = name ?? (prefix ? 'a file' : undefined)

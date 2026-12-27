@@ -1,4 +1,9 @@
-import type { RuntimeRpcResponse } from '../rpc/runtime-rpc-envelope'
+import type {
+  RuntimeOrchestrationEnvelope,
+  RuntimeRequestGuard,
+  RuntimeRequestPreparation,
+  RuntimeRpcResponse
+} from '../rpc/runtime-rpc-envelope'
 import type { RemoteRuntimeClientError } from '../remote-runtime-client-error'
 import type { RemoteRuntimePreparedRequest } from '../requests/remote-runtime-prepared-request-admission'
 import type { RuntimeCapability } from '../protocol/protocol-version'
@@ -6,12 +11,8 @@ import type {
   RemoteRuntimeSocketDeathCause,
   RemoteRuntimeSocketLivenessOptions
 } from '../remote-runtime-socket-liveness'
-import type { RemoteRuntimeSealedFrame } from '../remote-runtime-sealed-frame'
 import type { SharedControlAppHeartbeatOptions } from './remote-runtime-shared-control-app-heartbeat'
 import type { AuthenticatedRuntimeChannelOpener } from './remote-runtime-authenticated-channel'
-
-/** Text, or binary that may carry compressed text; nothing else reaches the shared control socket. */
-export type SharedControlFrame = RemoteRuntimeSealedFrame
 
 export type SharedControlConnectionState =
   | 'closed'
@@ -59,6 +60,8 @@ export type SharedControlLogicalSubscription<TResult = unknown> = {
   channelCapabilities?: readonly RuntimeCapability[]
   /** Background traffic, as the stream's own socket marked its opening request. */
   idlePassive?: boolean
+  /** A person opened it (RuntimeOrchestrationEnvelope.personAsked). */
+  personAsked?: boolean
   /** The paired machine's own host it is relayed to, with every call on its channel. */
   executionHost?: `runtime:${string}`
 }
@@ -76,7 +79,8 @@ export type RemoteRuntimeSharedSubscription = {
   sendRequest?: (
     method: string,
     params: unknown,
-    timeoutMs: number
+    timeoutMs: number,
+    idlePassive?: boolean
   ) => Promise<RuntimeRpcResponse<unknown>>
 }
 
@@ -133,9 +137,34 @@ export type SharedControlSocketCloseRecord = SharedControlSocketClose & {
   pendingRequestCount: number
   subscriptionCount: number
 }
+export type SharedControlRawRequest = <TResult>(
+  method: string,
+  params: unknown,
+  timeoutMs: number,
+  envelope?: RuntimeOrchestrationEnvelope,
+  signal?: AbortSignal,
+  send?: {
+    beforeSend?: () => void
+    onDispatched?: () => void
+    prepareRequest?: RuntimeRequestPreparation
+    prepareGuard?: RuntimeRequestGuard
+    responseTimeoutMs?: number
+    idlePassive?: boolean
+    binaryChannel?: number
+  }
+) => Promise<RuntimeRpcResponse<TResult>>
+
+export type SharedControlRequestHandler = <TResult>(
+  rawRequest: SharedControlRawRequest,
+  captureSocketGuard: () => () => void,
+  ...args: Parameters<SharedControlRawRequest>
+) => Promise<RuntimeRpcResponse<TResult>>
+
 export type RemoteRuntimeSharedControlConnectionOptions = {
   environmentId?: string
   clientCapabilities?: readonly RuntimeCapability[]
+  /** Intercepts outgoing shared-control RPCs on this connection, e.g. to read selected replies in parts. */
+  handleRequest?: SharedControlRequestHandler
   isManuallyDisconnected?: () => boolean
   isCapabilityPaused?: () => boolean
   /** Orca's own idle stop holds this server down: no socket is opened or retried until cleared. */
@@ -167,6 +196,8 @@ export type RemoteRuntimeSharedControlConnectionOptions = {
   openChannel?: (clientCapabilities: readonly string[]) => AuthenticatedRuntimeChannelOpener
   /** Carry streams' binary on this one connection (both sides must support binary channels). */
   binaryChannels?: boolean
+  /** The connection was closed, not dropped: it never opens again. */
+  onClosedForGood?: () => void
   /** How long a retry must wait at least: the host said it has no room for another connection. */
   retryNotBeforeMs?: () => number
 }

@@ -5,7 +5,6 @@ import type { ProviderRateLimits } from '../../../../shared/agent-usage/rate-lim
 import type { GrokAuthSession } from './grok-auth'
 import {
   markGrokUsageSubcommandUnsupported,
-  resetGrokBinaryCacheForTests,
   resolveGrokBinary,
   runGrokSubprocess,
   type GrokCliCommandOptions
@@ -14,7 +13,9 @@ import { parseGrokCliUsageStdout } from './grok-usage-result'
 
 export type { GrokCliCommandOptions } from './grok-cli-binary'
 
-const GROK_CLI_TIMEOUT_MS = 8_000
+// Grok Build usage may return valid data after the shorter session-refresh deadline.
+const GROK_USAGE_TIMEOUT_MS = 15_000
+const GROK_SESSION_REFRESH_TIMEOUT_MS = 8_000
 const REFRESH_COOLDOWN_MS = 5 * 60 * 1000
 const MAX_REFRESH_COOLDOWN_ENTRIES = 16
 
@@ -29,13 +30,6 @@ type RunSlot<T> = { current: SharedRun<T> | null }
 const usageRunSlot: RunSlot<GrokCliUsageOutcome> = { current: null }
 const refreshRunSlot: RunSlot<boolean> = { current: null }
 const refreshCooldownUntil = new Map<string, number>()
-
-export function resetGrokCliUsageCachesForTests(): void {
-  resetGrokBinaryCacheForTests()
-  usageRunSlot.current = null
-  refreshRunSlot.current = null
-  refreshCooldownUntil.clear()
-}
 
 async function joinSharedRun<T>(
   slotRef: RunSlot<T>,
@@ -119,7 +113,7 @@ export async function fetchGrokCliUsage(
         }
         const proc = await runGrokSubprocess(
           options.runCommand ?? runProcess,
-          { ...resolved, args: ['usage', '--json'], timeoutMs: GROK_CLI_TIMEOUT_MS },
+          { ...resolved, args: ['usage', '--json'], timeoutMs: GROK_USAGE_TIMEOUT_MS },
           signal
         )
         if (signal.aborted || proc.timedOut || proc.signal) {
@@ -201,7 +195,7 @@ export async function refreshGrokCliSession(
       }
       const proc = await runGrokSubprocess(
         options.runCommand ?? runProcess,
-        { ...resolved, args, timeoutMs: GROK_CLI_TIMEOUT_MS },
+        { ...resolved, args, timeoutMs: GROK_SESSION_REFRESH_TIMEOUT_MS },
         signal
       )
       if (!signal.aborted) {

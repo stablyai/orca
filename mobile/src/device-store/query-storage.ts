@@ -41,7 +41,7 @@ const QUERY_STORE_KEY_CACHE_MAX = 512
 const queryStoreKeyCache = new Map<string, string>()
 
 // The store key of a TanStack storage key. A queryHash carries worktree paths and query inputs, so it can
-// pass the verb's 512-character key limit; a hash always fits. First-paint reads (Q4) map keys the same way.
+// pass the verb's 512-character key limit; a hash always fits. First-paint reads map keys the same way.
 export function orcaQueryStoreKey(storageKey: string): string {
   const cached = queryStoreKeyCache.get(storageKey)
   if (cached !== undefined) {

@@ -280,16 +280,17 @@ export class MainRowStatusMembersCollector {
         this.oracle?.tabPtyIds.set(worktreeId, built.tabPtyIds)
       }
     }
-    if (import.meta.env.MODE === 'e2e' || import.meta.env.MODE === 'test') {
-      if (this.oracle?.seeded) {
-        verifyMainRowStatusMembersAgainstFullRecompute(
-          this.oracle.emitted,
-          this.oracle.tabPtyIds,
-          context,
-          reconciled,
-          rawBindings
-        )
-      }
+    if (
+      (import.meta.env.MODE === 'e2e' || import.meta.env.MODE === 'test') &&
+      this.oracle?.seeded
+    ) {
+      verifyMainRowStatusMembersAgainstFullRecompute(
+        this.oracle.emitted,
+        this.oracle.tabPtyIds,
+        context,
+        reconciled,
+        rawBindings
+      )
     }
   }
 }

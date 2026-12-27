@@ -10,6 +10,7 @@ import {
   type AutomaticWorkRunMarker as AutomaticWorkRunMarkerFile,
   type BootIdentity
 } from '../../../shared/terminal/pty/admission/automatic-work-run-marker'
+import { errorMessage } from '../../../shared/errors/error-message'
 
 const PRIVATE_FILE_MODE = 0o600
 
@@ -169,7 +170,7 @@ export class AutomaticWorkRunMarker {
       )
     } catch (error) {
       this.log('automatic-work-marker-write-failed', {
-        error: error instanceof Error ? error.message : String(error)
+        error: errorMessage(error)
       })
     }
   }

@@ -1,15 +1,19 @@
-// A tool this chat's bot gave itself: a capsule once it's added and needs nothing, a status card while it
+// A tool this chat's bot gave itself: one line once it's added and needs nothing, a card while it
 // needs a sign-in or can't be reached. Its details sheet holds when it was added, the paste-back and Remove.
 import { useCallback, useEffect, useState } from 'react'
 import { Text } from 'react-native'
 import { KeyRound, Wrench } from 'lucide-react-native'
 import type { NativeChatBotCardValues } from '../../../../../../src/shared/native-chat/bot-cards/native-chat-bot-card-kind'
-import { botToolAddedCardView } from '../../../../../../src/shared/bots/bot-tool-added-card-view'
-import { botToolSubtitle, botToolTitle } from '../../../../../../src/shared/bots/bot-tool-labels'
+import { botToolAddedCardView } from '../../../../../../src/shared/bots/tools/bot-tool-added-card-view'
+import {
+  botToolSubtitle,
+  botToolTitle
+} from '../../../../../../src/shared/bots/tools/bot-tool-labels'
 import {
   botToolSignInFace,
   type BotToolSignInFace
-} from '../../../../../../src/shared/bots/bot-tool-sign-in-face'
+} from '../../../../../../src/shared/bots/tools/bot-tool-sign-in-face'
+import { errorMessage } from '../../../../../../src/shared/errors/error-message'
 import {
   botToolsListRead,
   botToolRemove,
@@ -20,14 +24,18 @@ import { useBotToolPhoneSignIn } from '../../../../bots/tools/use-bot-tool-phone
 import type { Translate } from '../../../../i18n/mobile-i18n'
 import { useMobileTranslation } from '../../../../i18n/use-mobile-translation'
 import { themedStyleSheet, useThemedStyles } from '../../../../theme/themed-styles'
-import { MobileNativeChatCapsule, MobileNativeChatCapsules } from '../kit/MobileNativeChatCapsule'
 import {
   MobileNativeChatDetailsSheet,
   useMobileNativeChatDetailsSheet
 } from '../kit/MobileNativeChatDetailsSheet'
+import {
+  MobileNativeChatNotificationRow,
+  NOTIFICATION_MARK
+} from '../kit/MobileNativeChatNotificationRow'
 import { MobileNativeChatStatusCard } from '../kit/MobileNativeChatStatusCard'
 import { chatMetaType } from '../messages/mobile-native-chat-message-styles'
 import { useMobileMessageTime } from '../messages/use-mobile-message-time'
+import { useMobileColors } from '../../../../theme/use-mobile-color-scheme'
 import { mobileBotToolAddedSay } from './mobile-bot-card-copy'
 import { useMobileBotCardHost } from './mobile-bot-card-host'
 import { MobileBotToolAddedSheetBody } from './MobileBotToolAddedSheet'
@@ -65,6 +73,7 @@ export function MobileBotToolAddedCard({
   fontScale: number
 }): React.JSX.Element {
   const styles = useThemedStyles(stylesSheet)
+  const colors = useMobileColors()
   const t = useMobileTranslation()
   const host = useMobileBotCardHost()
   const client = host?.client ?? null
@@ -122,7 +131,7 @@ export function MobileBotToolAddedCard({
         sheet.close()
       })
       .catch((caught: unknown) => {
-        setError(caught instanceof Error ? caught.message : String(caught))
+        setError(errorMessage(caught))
         // Closed while it waited, the row alone would hide that the tool is still there.
         sheet.show()
       })
@@ -171,24 +180,23 @@ export function MobileBotToolAddedCard({
   ) : null
   const testID = `bot-tool-added-card:${tool.name}`
   if (!needsYou) {
-    const capsuleLabel = `${view.lead} ${title}`
+    const words = `${view.lead} ${title}`
     return (
       <>
-        <MobileNativeChatCapsules>
-          <MobileNativeChatCapsule
-            label={capsuleLabel}
-            accessibilityLabel={
-              addedTimeFull
-                ? [capsuleLabel, own !== null && !live && say('added'), addedTimeFull]
-                    .filter(Boolean)
-                    .join(', ')
-                : undefined
-            }
-            onPress={canOpen ? show : undefined}
-            fontScale={fontScale}
-            testID={testID}
-          />
-        </MobileNativeChatCapsules>
+        <MobileNativeChatNotificationRow
+          leading={<Wrench size={NOTIFICATION_MARK} strokeWidth={2} color={colors.textMuted} />}
+          title={words}
+          accessibilityLabel={
+            addedTimeFull
+              ? [words, own !== null && !live && say('added'), addedTimeFull]
+                  .filter(Boolean)
+                  .join(', ')
+              : undefined
+          }
+          onPress={canOpen ? show : undefined}
+          fontScale={fontScale}
+          testID={testID}
+        />
         {details}
       </>
     )

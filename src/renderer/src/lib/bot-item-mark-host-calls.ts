@@ -8,7 +8,7 @@ import {
   botItemActivityMarkKey,
   sameBotItemActivityMark,
   type BotItemActivityMark
-} from '../../../shared/bots/bot-item-activity-marks'
+} from '../../../shared/bots/items/bot-item-activity-marks'
 
 /** One bot's queued changes, by item uid. */
 export type BotItemMarkQueue = {

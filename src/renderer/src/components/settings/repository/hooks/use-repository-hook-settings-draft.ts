@@ -77,6 +77,9 @@ export function useRepositoryHookSettingsDraft({
         ...current,
         scripts: { ...current.scripts, [hookName]: nextScript }
       }
+      if (hookName === 'setup' && current.scripts.setup !== nextScript) {
+        delete next.scripts.devcontainerCommands
+      }
       hookSettingsDraftRef.current = next
       setHookSettingsDraft(next)
       queueScriptDraftPersist()

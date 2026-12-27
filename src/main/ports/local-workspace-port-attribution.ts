@@ -24,7 +24,7 @@ const HTTP_PORTS = new Set([80, 3000, 3001, 4200, 5000, 5173, 5174, 8000, 8080, 
 const HTTPS_PORTS = new Set([443, 8443])
 
 export function attributePortToWorkspace(
-  port: Pick<RawListeningPort, 'cwd' | 'commandLine'>,
+  port: Pick<RawListeningPort, 'cwd' | 'commandLine' | 'processName' | 'terminalWorktreeId'>,
   worktrees: WorkspacePortProbe[]
 ): WorkspacePortOwner | undefined {
   const index = new WorkspacePortPathIndex(normalizeWorkspacePortProbes(worktrees))
@@ -89,7 +89,7 @@ type WorkspacePortMatch = {
 }
 
 export function attributePortToNormalizedWorkspaces(
-  port: Pick<RawListeningPort, 'cwd' | 'commandLine'>,
+  port: Pick<RawListeningPort, 'cwd' | 'commandLine' | 'processName' | 'terminalWorktreeId'>,
   index: WorkspacePortPathIndex
 ): WorkspacePortMatch | undefined {
   const cwd = port.cwd ? normalizeComparablePath(port.cwd) : null
@@ -99,12 +99,22 @@ export function attributePortToNormalizedWorkspaces(
     return { probe: cwdMatch.worktree, confidence: 'cwd' }
   }
 
-  if (!port.commandLine) {
-    return undefined
+  if (port.commandLine) {
+    const commandMatch = index.findCommand(normalizeComparableText(port.commandLine))
+    if (commandMatch) {
+      return { probe: commandMatch.worktree, confidence: 'command' }
+    }
   }
 
-  const commandMatch = index.findCommand(normalizeComparableText(port.commandLine))
-  return commandMatch ? { probe: commandMatch.worktree, confidence: 'command' } : undefined
+  // A container backend started from a terminal serves every workspace; Stop must not end it.
+  if (port.terminalWorktreeId && !isContainerProcess(port)) {
+    const terminalMatch = index.findWorktreeId(port.terminalWorktreeId)
+    if (terminalMatch) {
+      return { probe: terminalMatch.worktree, confidence: 'command' }
+    }
+  }
+
+  return undefined
 }
 
 type AttributedListeningPort = {
@@ -130,11 +140,20 @@ export function attributePortsToWorkspaces(
   }
   return ports.map((port) => {
     const match =
-      worktrees.length > 0 && (port.cwd || port.commandLine)
+      worktrees.length > 0 && (port.cwd || port.commandLine || port.terminalWorktreeId)
         ? attributePortToNormalizedWorkspaces(port, getIndex())
         : undefined
     return { port, owner: toOwner(match), probe: match?.probe }
   })
+}
+
+// macOS lsof always says `node`; ps reports the title a service set. Clients refuse to stop a process named Electron.
+function displayProcessName({ processName, commandLine }: RawListeningPort): string | undefined {
+  return processName === 'node' &&
+    commandLine !== 'Electron' &&
+    /^[a-z\d][\w.-]{0,63}$/i.test(commandLine ?? '')
+    ? commandLine
+    : processName
 }
 
 export function enrichPort(
@@ -148,7 +167,7 @@ export function enrichPort(
     connectHost: connectHostForBindHost(port.host),
     port: port.port,
     pid: port.pid,
-    processName: port.processName,
+    processName: displayProcessName(port),
     protocol: inferProtocol(port.port)
   }
 
@@ -171,6 +190,7 @@ export function enrichPort(
       pid: probe?.hostId === LOCAL_EXECUTION_HOST_ID && probe.instanceId ? port.pid : undefined,
       protocol: advertised?.protocol ?? base.protocol,
       kind: 'workspace',
+      ...(port.socketId ? { socketId: port.socketId } : {}),
       owner,
       ...(advertised ? { advertisedUrl: advertised.origin } : {})
     }

@@ -17,6 +17,7 @@ import {
   orcadLivenessProbeCommand
 } from './orcad-remote-launch'
 import { gcRemoteNodeRuntimeStore } from './remote-node-runtime-store-gc'
+import { orcadRuntimePartnerPins } from '../activation/orcad-runtime-fallback-store'
 import { readOrcadGcTransactionPins } from '../activation/orcad-gc-transaction-pins'
 import {
   isWindowsRemoteHost,
@@ -76,15 +77,17 @@ export async function gcOldOrcadVersions(options: OrcadGcOptions): Promise<boole
       // Screen Windows candidates together, then recheck dead candidates individually under the GC claim.
       ...(isWindowsRemoteHost(options.host)
         ? { resolveExtraPinnedDirNames: (candidates) => windowsLiveCandidates(options, candidates) }
-        : keepDays !== undefined
-          ? {
-              resolveExtraPinnedDirNames: async (candidates) => {
-                const recent = await recentlyStagedCandidates(options, candidates, keepDays)
-                keptRecent = recent === null || recent.length > 0
-                return recent
-              }
+        : {
+            resolveExtraPinnedDirNames: async (candidates) => {
+              const recent =
+                keepDays === undefined
+                  ? []
+                  : await recentlyStagedCandidates(options, candidates, keepDays)
+              keptRecent = recent === null || recent.length > 0
+              const partners = recent && (await runtimePartnerPins(options))
+              return partners && [...recent, ...orcadInstallDirNames(partners)]
             }
-          : {}),
+          }),
       isDirLive: (dir) => isOrcadInstallDirLive(options, dir),
       ...(options.removeIncomplete ? { removeIncomplete: true } : {}),
       signal: options.signal
@@ -99,6 +102,18 @@ export async function gcOldOrcadVersions(options: OrcadGcOptions): Promise<boole
   }
   // A recent build kept now still needs pruning once it ages.
   return versionsClean && !keptRecent
+}
+
+/** Null when unreadable, which keeps every candidate. */
+async function runtimePartnerPins(options: OrcadGcOptions): Promise<string[] | null> {
+  try {
+    return await orcadRuntimePartnerPins(options, options.record)
+  } catch (error) {
+    if (isUnconfirmedSshCommandTermination(error)) {
+      throw error
+    }
+    return null
+  }
 }
 
 /** True unless the slot's orcad is proven not running from `dir`. */

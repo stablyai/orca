@@ -1,4 +1,4 @@
-import type { CommitMessageGenerationTarget } from '../../text-generation/source-control-text-generation-types'
+import type { LocalGenerationTarget } from '../../text-generation/source-control-text-generation-types'
 import {
   prepareLocalCommitMessageAgentEnv,
   type CommitMessageAgentEnvironmentResolvers
@@ -13,15 +13,15 @@ export type GenerationTargetDeps = {
 }
 
 export type GenerationTargetPreparation =
-  | { kind: 'ready'; target: CommitMessageGenerationTarget }
-  /** Background naming must not boot a distro stopped since the hook fired (E9). */
+  | { kind: 'ready'; target: LocalGenerationTarget }
+  /** Background naming must not boot a distro stopped since the hook fired. */
   | { kind: 'wsl-stopped'; distro: string }
   | { kind: 'env-failed' }
   | { kind: 'runtime-repair'; error: string }
 
 /**
  * The distro that is stopped, if any, among the runtime's and a WSL-share cwd's. Background naming
- * asks before its first Git read too, since any `wsl.exe` or 9P touch boots it (E9); the Try again
+ * asks before its first Git read too, since any `wsl.exe` or 9P touch boots it; the Try again
  * user act passes. A runtime needing repair is reported by prepareGenerationTarget instead.
  */
 export async function stoppedGenerationDistro(
@@ -76,7 +76,7 @@ export async function resolveGenerationTarget(
   workspace: { worktreeId: string; cwd: string },
   agentId: string,
   deps: GenerationTargetDeps
-): Promise<CommitMessageGenerationTarget | null> {
+): Promise<LocalGenerationTarget | null> {
   const prepared = await prepareGenerationTarget(workspace, agentId, deps)
   return prepared.kind === 'ready' ? prepared.target : null
 }

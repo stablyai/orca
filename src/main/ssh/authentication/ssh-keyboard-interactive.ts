@@ -10,6 +10,9 @@ const NEW_PASSWORD_PROMPT = /\bnew\s+(\S+\s+)?password/i
 // Login prompts use these words too ("Re-enter password:"), so they only count once a new password was typed.
 const CONFIRM_PASSWORD_PROMPT =
   /\b(?:retype|re-?enter|repeat|confirm|verify)\b.*password|password\s*(?:\(\s*)?(?:again|confirm)/i
+// Listed words only: an unknown wording asks the user instead of sending the old password to a change prompt.
+const PLAIN_LOGIN_QUESTION =
+  /^(?:(?:please|enter|type|your|current|login|account|unix|\S+'s)\s+)*password(?:\s+for\s+\S+)?\s*:?$/i
 // Bound host-controlled text before password-change matching or showing credential UI.
 const PROMPT_DETAIL_MAX = 4_096
 
@@ -37,11 +40,15 @@ function classifyKeyboardInteractivePrompt(
   if (!newPasswordMatch) {
     return 'login-password'
   }
-  // "New York password:" reads like "New UNIX password:", but a change follows the login password.
+  // A change follows the login password, so wording seen after it is never a notice or a host label.
+  if (newPasswordTyped || state.passwordAutoAnswered) {
+    return 'password-change'
+  }
+  // "New York password:" reads like "New UNIX password:".
   const labelled = newPasswordMatch[1] !== undefined
-  return !labelled || newPasswordTyped || state.passwordAutoAnswered
-    ? 'password-change'
-    : 'login-password'
+  // "New password policy in effect. Password:" has a notice before the question.
+  const finalSentence = question.split(/[.!?]\s+/).at(-1) ?? question
+  return labelled || PLAIN_LOGIN_QUESTION.test(finalSentence) ? 'login-password' : 'password-change'
 }
 
 export function formatKeyboardInteractivePromptDetail(

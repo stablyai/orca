@@ -16,13 +16,13 @@ import {
 import { RustPtyRpcChannel } from './rust-pty-rpc-channel'
 import { spawnRustPtyOverRpc } from './rust-pty-spawn-rpc'
 import {
-  isRecord,
   parseHostEventMessage,
   resolveBundledConptyDllPath,
   RustPtyFrameDecoder,
   type BufferedPtyEvent,
   type RustPtySpawnOptions
 } from './rust-pty-wire'
+import { isRecord } from '#shared/validation/record'
 
 export type { RustPtySpawnOptions }
 

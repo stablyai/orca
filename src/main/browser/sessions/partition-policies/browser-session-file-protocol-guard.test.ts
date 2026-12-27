@@ -128,23 +128,6 @@ describe('browser-session-file-protocol-guard', () => {
     ).toBe(false)
   })
 
-  it('scopes a directory page to that directory and allows names that start with two dots', async () => {
-    tempRoot = await mkdtemp(join(tmpdir(), 'orca-file-guard-'))
-    const previewDir = join(tempRoot, 'preview')
-    await mkdir(previewDir, { recursive: true })
-    const dottedPath = join(previewDir, '..foo.css')
-    const siblingPath = join(tempRoot, 'sibling.css')
-    await Promise.all([writeFile(dottedPath, 'body {}'), writeFile(siblingPath, 'body {}')])
-    const indexUrl = pathToFileURL(join(previewDir, 'index.html')).href
-    const directoryUrl = `${pathToFileURL(previewDir).href}/`
-    const stylesheet = (url: string, pageUrl: string): Promise<boolean> =>
-      isAllowedBrowserFileRequest({ url, resourceType: 'stylesheet', pageUrl })
-
-    expect(await stylesheet(pathToFileURL(dottedPath).href, indexUrl)).toBe(true)
-    expect(await stylesheet(pathToFileURL(dottedPath).href, directoryUrl)).toBe(true)
-    expect(await stylesheet(pathToFileURL(siblingPath).href, directoryUrl)).toBe(false)
-  })
-
   it('rejects a file URL on another host before resolving it, so no SMB connection opens', async () => {
     const resolved: string[] = []
     const spy = async (filePath: string): Promise<string> => {

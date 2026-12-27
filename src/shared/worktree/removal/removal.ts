@@ -1,6 +1,9 @@
 import type { ExecutionHostId } from '../../execution-host/execution-host'
 import type { GitWorktreeInfo, Worktree } from '../types'
-import { isArchiveHookRemovalError } from './archive-hook-removal-gate'
+import {
+  ARCHIVE_HOOK_FAILED_REMOVAL_PREFIX,
+  isArchiveHookRemovalError
+} from './archive-hook-removal-gate'
 import type { StructuredSessionTeardownRefusal } from './structured-session-teardown-refusal'
 
 export function unregisteredFolderRefusal(worktreePath: string): Error {
@@ -25,6 +28,7 @@ export function unconfirmedCheckoutAtPathError(worktreePath: string): Error {
 }
 
 export const LOCKED_WORKTREE_REMOVAL_PREFIX = 'Worktree is locked by Git.'
+const GIT_WORKTREE_LOCK_MESSAGE = 'cannot remove a locked working tree'
 
 export const UNSTOPPED_PTY_REMOVAL_PREFIX = 'Failed to physically stop every PTY for worktree:'
 
@@ -99,10 +103,7 @@ export function assertWorktreeUnlockedForRemoval(
 
 export function isLockedWorktreeRemovalError(message: string): boolean {
   const error = worktreeRemovalDiagnostic(message)
-  return (
-    error.includes(LOCKED_WORKTREE_REMOVAL_PREFIX) ||
-    error.includes('cannot remove a locked working tree')
-  )
+  return error.includes(LOCKED_WORKTREE_REMOVAL_PREFIX) || error.includes(GIT_WORKTREE_LOCK_MESSAGE)
 }
 
 export function getLockedWorktreeRemovalReason(error: string): string | null {
@@ -124,8 +125,17 @@ export const DIRTY_WORKTREE_REMOVAL_DETAIL = 'Worktree has uncommitted or untrac
 export const SUBMODULE_DIRTY_REMOVAL_DETAIL =
   'Worktree has uncommitted or untracked changes, and it contains submodules.'
 
-// Status lines and paths can contain any refusal text. Only the leading verdict selects recovery.
+// Hook output, status lines and paths can quote other refusals. Only the leading verdict selects recovery.
 export function worktreeRemovalDiagnostic(message: string): string {
+  if (message.startsWith(ARCHIVE_HOOK_FAILED_REMOVAL_PREFIX)) {
+    return ARCHIVE_HOOK_FAILED_REMOVAL_PREFIX
+  }
+  if (
+    message.startsWith(LOCKED_WORKTREE_REMOVAL_PREFIX) ||
+    message.startsWith(`fatal: ${GIT_WORKTREE_LOCK_MESSAGE}`)
+  ) {
+    return LOCKED_WORKTREE_REMOVAL_PREFIX
+  }
   if (message.startsWith(DIRTY_WORKTREE_REMOVAL_DETAIL)) {
     return DIRTY_WORKTREE_REMOVAL_DETAIL
   }
@@ -165,7 +175,7 @@ export function classifyWorktreeForceDeleteReason(
     return allowUnverifiedPtyStop ? null : 'unstopped-pty'
   }
   if (isSubmoduleWorktreeRemovalRefusal(error)) {
-    return allowUnverifiedPtyStop ? null : 'submodules'
+    return force && allowUnverifiedPtyStop ? null : 'submodules'
   }
   if (force) {
     return null

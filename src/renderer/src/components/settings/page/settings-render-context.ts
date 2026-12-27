@@ -19,6 +19,37 @@ export type SettingsRenderContext = {
   view: SettingsViewModel
 }
 
+export function getAdvancedSettingsDescription(
+  model: LoadedSettingsStoreModel,
+  t: Translate
+): string {
+  const serverName = getSettingsHostServerName(model, t)
+  return serverName === null
+    ? t(
+        'auto.components.settings.Settings.499c1cd7f9',
+        'Low-level compatibility settings for troubleshooting.'
+      )
+    : t(
+        'components.settings.advanced.localOnlyNotice',
+        'Compatibility settings apply to this computer only. {{host}} keeps its own settings.',
+        { host: serverName }
+      )
+}
+
+export function getNestedSectionBack(
+  { model, actions }: Pick<SettingsRenderContext, 'model' | 'actions'>,
+  t: Translate
+): { label: string; onBack: () => void } | undefined {
+  return model.settingsSearchQuery.trim()
+    ? undefined
+    : {
+        label: t('settings.breadcrumb.back', 'Back to {{label}}', {
+          label: t('auto.components.settings.Settings.7807c11c4d', 'General')
+        }),
+        onBack: () => void actions.scrollToSection('general')
+      }
+}
+
 /** Name of the remote host Settings is scoped to, or null when scoped to this computer. */
 export function getSettingsHostServerName(
   model: LoadedSettingsStoreModel,

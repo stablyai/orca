@@ -1,7 +1,7 @@
 /**
- * R38 at startup, from the registry alone: with every project moved, nothing opens a bridge
- * project and a stopped distro's host never turns ready, so a replacement made while Orca was
- * closed would go unseen. Reads the registry only; never connects or boots anything.
+ * The replaced-distro check at startup, from the registry alone: with every project moved, nothing
+ * opens a bridge project and a stopped distro's host never turns ready, so a replacement made while
+ * Orca was closed would go unseen. Reads the registry only; never connects or boots anything.
  */
 import { wslMoveJournalKey } from '../../../../shared/wsl-move/wsl-move-cutover'
 import type { WslMoveOrchestratorRecord } from '../../../../shared/wsl-move/wsl-move-orchestrator-types'
@@ -11,7 +11,8 @@ import {
 } from './wsl-move-orchestrator-external-transitions'
 import type { WslMoveOrchestratorPorts } from './wsl-move-orchestrator-ports'
 import { withWslMoveUserListEdits } from './wsl-move-orchestrator-retake'
-import { readWslMoveFinishedMove, wslMoveAcceptedFinishedMove } from './wsl-move-orchestrator-step'
+import { withAcceptedWslDistro } from '../quiescence/wsl-move-moved-distro-check'
+import { readWslMoveFinishedMove } from './wsl-move-orchestrator-finished-move'
 
 export async function recheckWslMovedDistros(input: {
   ports: Pick<WslMoveOrchestratorPorts, 'finishedMove' | 'checkMovedDistro' | 'now'>
@@ -34,7 +35,7 @@ export async function recheckWslMovedDistros(input: {
     }
     const seen = input.recordFor(key, distro)
     const verdict = await ports
-      .checkMovedDistro(distro, wslMoveAcceptedFinishedMove(seen, finished))
+      .checkMovedDistro(distro, withAcceptedWslDistro(finished, seen.acceptedDistro))
       .catch((): WslMovedDistroVerdict => 'unknown')
     const next = applyWslMovedDistroVerdict(seen, verdict, ports.now())
     // Unchanged records are not written: a distro with no record keeps none.

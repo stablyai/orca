@@ -24,14 +24,14 @@ import {
   resolvePaneLaunchAgentCandidate,
   type PaneLaunchAgentPaneSlice
 } from './pane-launch-agent-candidate'
-import type { ConnectPanePtySession } from '../connect-pane-pty-session'
+import type { PaneAgentIdentitySession } from './pane-agent-identity-session'
 import { clearStaleAgentTabTitleOnConfirmedShell } from './confirmed-shell-agent-title'
 import {
   agentUsesWindowsConptyCsiURouting,
   createVisibleForegroundSampler
 } from './windows-conpty-routing-policy'
 
-export function installPaneAgentIdentity(session: ConnectPanePtySession): void {
+export function installPaneAgentIdentity(session: PaneAgentIdentitySession): void {
   // Share expected-agent derivation between 133;D confirmation and visible resampling so their identity guards cannot drift.
   session.paneHasLiveHookAgentIcon = (state: ReturnType<typeof useAppStore.getState>): boolean => {
     const entry = state.agentStatusByPaneKey.get(session.cacheKey)

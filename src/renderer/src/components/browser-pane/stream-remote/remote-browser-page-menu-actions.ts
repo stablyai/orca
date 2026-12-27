@@ -6,7 +6,7 @@ import {
   imageCopyFailedMessage
 } from '@/lib/clipboard/images/clipboard-image-copy'
 import { assertClipboardImageByteLengthWithinLimit } from '../../../../../shared/clipboard/clipboard-image'
-import type { BrowserReadImageResult } from '../../../../../shared/browser/runtime/runtime-browser-contracts'
+import { errorMessage } from '../../../../../shared/errors/error-message'
 import type { BrowserPageContextMenuActions } from '../assemble-chrome/context-menu/browser-page-context-menu-items'
 import { isRemoteBrowserPageMissingError } from './remote-browser-stream-errors'
 import type {
@@ -39,7 +39,7 @@ async function readRemoteImage(
   let received = 0
   let mimeType = ''
   for (;;) {
-    const chunk = await callRuntimeRpc<BrowserReadImageResult>(
+    const chunk = await callRuntimeRpc(
       target,
       'browser.readImage',
       { ...params, url, offset: received },
@@ -104,13 +104,11 @@ export function remoteBrowserPageMenuActions(
     // Edits wait behind earlier input; a long image read must not hold up typing.
     void (queued ? deps.enqueueRemoteInput(attempt) : attempt())
   }
-  const message = (error: unknown): string =>
-    error instanceof Error ? error.message : String(error)
   return {
     replaceMisspelling: (word) =>
       run(async (target, params) => {
         await callRuntimeRpc(target, 'browser.replaceMisspelling', { ...params, word }, RPC_OPTIONS)
-      }, message),
+      }, errorMessage),
     addWordToDictionary: (word) =>
       run(async (target, params) => {
         await callRuntimeRpc(
@@ -119,13 +117,13 @@ export function remoteBrowserPageMenuActions(
           { ...params, word },
           RPC_OPTIONS
         )
-      }, message),
+      }, errorMessage),
     ...(imageUrl
       ? {
           saveImage: (url: string) =>
             run(async (target, params) => {
               await callRuntimeRpc(target, 'browser.saveImage', { ...params, url }, RPC_OPTIONS)
-            }, message),
+            }, errorMessage),
           copyImage: () =>
             run(
               async (target, params) => {

@@ -30,6 +30,7 @@ import type { AntigravityChatAuthConfig } from '../../../../../shared/agent-acco
 import type { AntigravityChatAuthDetection } from '../../../../../shared/rpc-contract/accounts/antigravity-accounts-params'
 import type { RuntimeClientTarget } from '../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
 import { ANTIGRAVITY_CHAT_KEY_AND_ADC_AUTH_RUNTIME_CAPABILITY } from '../../../../../shared/remote-runtime/protocol/account-runtime-capabilities'
+import { subscribeToNothing } from '#shared/collections/subscribe-to-nothing'
 
 type Method = AntigravityChatAuthConfig['method']
 /** Gemini Enterprise needs a project and location, which only Settings collects. */
@@ -64,8 +65,6 @@ export const NativeChatAntigravityAuthContext = createContext<NativeChatAntigrav
 export function useNativeChatAntigravityAuth(): NativeChatAntigravityAuth | null {
   return useContext(NativeChatAntigravityAuthContext)
 }
-
-const subscribeToNothing = (): (() => void) => () => {}
 
 /** Signs agy in with Google, keeping the saved method. */
 const GOOGLE_SIGN_IN = 'google-sign-in'

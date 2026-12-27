@@ -259,7 +259,9 @@ export function matchesRemovedTask(candidate: TaskItem, removed: TaskItem): bool
     return true
   }
   if (removed.provider === 'gitlab' && candidate.provider === 'gitlabTodo') {
-    return Boolean(removed.source.url) && candidate.source.targetUrl === removed.source.url
+    // A to-do links to its comment or the Pipelines tab, not always to the page itself.
+    const target = candidate.source.targetUrl.replace(/(\/pipelines)?(#.*)?$/, '')
+    return Boolean(removed.source.url) && target === removed.source.url
   }
   return false
 }

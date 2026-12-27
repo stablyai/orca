@@ -5,12 +5,12 @@ import { runProcess } from '@orca/process-host'
 import {
   findCommandsOnLocalPath,
   resolveCommandOnLocalPath
-} from '../ipc/command-path/command-path-resolver'
-import { hydrateShellPathForAgentDetection } from '../ipc/command-path/agent-detection-shell-path'
-import { buildLocalPreflightEnv } from '../ipc/preflight/preflight-local-env'
+} from '../command-path/command-path-resolver'
+import { hydrateShellPathForAgentDetection } from '../command-path/agent-detection-shell-path'
+import { buildLocalPreflightEnv } from '../preflight/preflight-local-env'
 import { withWindowsDiscoveryPath } from '../pty/environment/windows-app-path'
 import { detectInstalledAgents } from '../preflight/installed-agent-detection'
-import { resolveGitBashPathAsync } from '../pty/shell-startup/git-bash'
+import { refreshGitBashPathAsync } from '../pty/shell-startup/git-bash'
 import {
   buildPosixRunnerScript,
   buildWindowsRunnerScript
@@ -79,7 +79,7 @@ export function createHostEnvironmentDoctorDeps(
           process.platform !== 'win32'
             ? 'bash'
             : scriptDeclaresPosixShell(script)
-              ? await resolveGitBashPathAsync()
+              ? await refreshGitBashPathAsync()
               : null
         const runnerPath = join(dir, bash ? 'setup-runner.sh' : 'setup-runner.cmd')
         await writeFile(
