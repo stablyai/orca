@@ -23996,7 +23996,6 @@
         "copied": "Kopiert",
         "copy": "Nachricht kopieren"
       },
-      "scrollMessageToTop": "Diese Nachricht ganz nach oben scrollen",
       "loadingEarlier": "Wird geladen…",
       "loadEarlier": "Frühere Nachrichten laden",
       "loadEarlierFailed": "Frühere Nachrichten konnten nicht geladen werden.",
@@ -35873,6 +35872,7 @@
     "loading": "Wird geladen…",
     "choose": "Auswählen…",
     "automaticHelp": "Unterstützte CLIs zwischen Sitzungen aktualisieren",
+    "automaticOnceChosen": "Wähle „{{mode}}“ in den Einstellungen erneut aus, um automatisch zu aktualisieren: {{clis}}",
     "veto": "Automatische Updates auf {{host}} nicht verfügbar",
     "saved": "Gespeichert",
     "unchanged": "Unverändert",
