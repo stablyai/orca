@@ -53,14 +53,14 @@ async function claudePane(state: 'done' | 'blocked') {
 
 it("submits with the key bound in the pane's own Claude config folder", async () => {
   const { runtime, writes } = await claudePane('done')
-  await runtime.sendTerminal(
+  await runtime.parts.input.sendTerminal(
     TERMINAL_HANDLE,
     { text: 'hello', enter: true },
     { inputKind: 'driving' }
   )
   expect(writes()).toEqual(['hello', CTRL_ENTER])
 
-  await runtime.sendTerminalAgentPrompt(TERMINAL_HANDLE, 'again', {
+  await runtime.parts.input.sendTerminalAgentPrompt(TERMINAL_HANDLE, 'again', {
     inputKind: 'driving',
     composerReady: true,
     acceptQueued: true,
@@ -69,11 +69,15 @@ it("submits with the key bound in the pane's own Claude config folder", async ()
   })
   expect(writes()).toHaveLength(4)
   expect(writes().at(-1)).toBe(CTRL_ENTER)
-  expect(await runtime.readTerminalSubmitInput(PTY_ID)).toBe(CTRL_ENTER)
+  expect(await runtime.parts.input.readTerminalSubmitInput(PTY_ID)).toBe(CTRL_ENTER)
 })
 
 it('answers a dialog with Enter, which the prompt binding does not reach', async () => {
   const { runtime, writes } = await claudePane('blocked')
-  await runtime.sendTerminal(TERMINAL_HANDLE, { text: '1', enter: true }, { inputKind: 'driving' })
+  await runtime.parts.input.sendTerminal(
+    TERMINAL_HANDLE,
+    { text: '1', enter: true },
+    { inputKind: 'driving' }
+  )
   expect(writes()).toEqual(['1', '\r'])
 })

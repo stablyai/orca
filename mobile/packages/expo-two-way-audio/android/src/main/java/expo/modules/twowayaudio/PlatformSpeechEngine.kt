@@ -5,6 +5,7 @@ import android.content.Intent
 import android.media.AudioFormat
 import android.os.Build
 import android.os.Bundle
+import android.os.LocaleList
 import android.util.Log
 import android.speech.ModelDownloadListener
 import android.speech.RecognitionListener
@@ -36,15 +37,29 @@ internal class PlatformSpeechEngine(private val context: Context) : OnDeviceSpee
 
   override suspend fun resolve(candidates: List<Locale>): SpeechTarget? {
     if (!SpeechRecognizer.isOnDeviceRecognitionAvailable(context)) return null
+    var fallback: SpeechTarget? = null
     for (locale in candidates) {
       val support = support(locale) ?: continue
-      val status = when {
-        support.installedOnDeviceLanguages.containsTag(locale) -> SpeechStatus.READY
-        support.pendingOnDeviceLanguages.containsTag(locale) ||
-          support.supportedOnDeviceLanguages.containsTag(locale) -> SpeechStatus.NEEDS_DOWNLOAD
-        else -> continue
+      val installed = support.installedOnDeviceLanguages
+      val pending = support.pendingOnDeviceLanguages
+      val available = support.supportedOnDeviceLanguages
+      val tag = locale.toLanguageTag()
+      if (installed.containsTag(tag)) return SpeechTarget(SpeechStatus.READY, locale, 0)
+      if (pending.containsTag(tag) || available.containsTag(tag)) {
+        return SpeechTarget(SpeechStatus.NEEDS_DOWNLOAD, locale, 0)
       }
-      return SpeechTarget(status, locale, 0)
+      // Keep an advertised regional alternative only if none of the requested tags match.
+      fallback = fallback ?: installed.regionalMatch(locale, SpeechStatus.READY)
+        ?: pending.regionalMatch(locale, SpeechStatus.NEEDS_DOWNLOAD)
+        ?: available.regionalMatch(locale, SpeechStatus.NEEDS_DOWNLOAD)
+    }
+    return fallback
+  }
+
+  private fun List<String>.regionalMatch(locale: Locale, status: SpeechStatus): SpeechTarget? {
+    for (tag in this) {
+      val model = Locale.forLanguageTag(tag)
+      if (LocaleList.matchesLanguageAndScript(model, locale)) return SpeechTarget(status, model, 0)
     }
     return null
   }
@@ -198,7 +213,7 @@ internal class PlatformSpeechEngine(private val context: Context) : OnDeviceSpee
   }
 }
 
-private fun List<String>.containsTag(locale: Locale) = any { it.equals(locale.toLanguageTag(), ignoreCase = true) }
+private fun List<String>.containsTag(tag: String) = any { it.equals(tag, ignoreCase = true) }
 
 // What a segment adds after the text so far. Segments arrive without separators; scripts written
 // without spaces (Chinese, Japanese, Thai) stay joined.

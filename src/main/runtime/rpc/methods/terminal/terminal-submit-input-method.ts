@@ -17,7 +17,11 @@ export const TERMINAL_SUBMIT_INPUT_METHODS = [
           : caller?.kind === 'desktop'
             ? params.ptyId
             : null
-      return { input: ptyId ? await runtime.readTerminalSubmitInput(ptyId) : AGENT_PROMPT_SUBMIT }
+      return {
+        input: ptyId
+          ? await runtime.parts.input.readTerminalSubmitInput(ptyId)
+          : AGENT_PROMPT_SUBMIT
+      }
     }
   })
 ]
