@@ -1,5 +1,6 @@
 import type { ExecutionHostId } from '../../../../shared/execution-host/execution-host'
 import { BrowserClientDownloadTransferStore } from './browser-client-download-transfers'
+import type { RuntimeKey } from '../../construction/runtime-key'
 import {
   captureRuntimeFileMutationExpectation,
   type RuntimeFileMutationExpectation
@@ -11,7 +12,7 @@ type ExpectationArgs = [
   expectedExecutionHostId: string
 ]
 
-type RuntimeFileChannelHost = {
+type RuntimeFileChannelHost = RuntimeKey & {
   parts: {
     commands: {
       resolveRuntimeFileTarget(selector: string): Promise<{ executionHostId: ExecutionHostId }>
@@ -47,14 +48,11 @@ function expectationArgs(expectation: RuntimeFileMutationExpectation): Expectati
   ]
 }
 
-// Lease cleanup knows only the runtime id; file-channel hosts create the store.
-type DownloadTransferRuntime = RuntimeFileChannelHost | { getRuntimeId(): string }
-
-const stores = new WeakMap<DownloadTransferRuntime, BrowserClientDownloadTransferStore>()
+const stores = new WeakMap<RuntimeKey, BrowserClientDownloadTransferStore>()
 
 /** Clean staged downloads during retirement/fencing even after transport loss; no-op without a store. */
 export function releaseBrowserClientDownloadTransfersForPage(
-  runtime: DownloadTransferRuntime,
+  runtime: RuntimeKey,
   browserPageId: string,
   pageHostGeneration?: number
 ): Promise<void> {

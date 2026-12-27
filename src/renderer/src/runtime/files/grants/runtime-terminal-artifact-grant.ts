@@ -20,6 +20,8 @@ export type TerminalArtifactGrantTarget = {
   absolutePath: string
   /** Pinned before the first await so a same-id re-pair cannot retarget a later step. */
   expectedEnvironmentPairingRevision?: number
+  /** Asked by a save, which may start the file's stopped WSL distro. */
+  forSave?: true
 }
 
 export function pinTerminalArtifactGrantTarget<T extends TerminalArtifactGrantTarget>(args: T): T {
@@ -88,7 +90,8 @@ export async function acquireTerminalArtifactGrant(
     {
       worktree: toRuntimeWorktreeSelector(args.worktreeId),
       // Why: no crossWorkspace, so a path another workspace holds still renews as the same grant.
-      pathText: args.absolutePath
+      pathText: args.absolutePath,
+      forSave: args.forSave === true
     },
     {
       timeoutMs: 15_000,

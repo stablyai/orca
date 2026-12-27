@@ -6,7 +6,7 @@ import { orcadCloneMachineHint, orcadPeerIsLiveCloneMachine } from './orcad-lock
 import {
   orcadStaleLockReclaimCommand,
   type OrcadReclaimHintRuntime
-} from '../../../shared/remote-runtime/orcad-lifecycle/orcad-stale-lock-reclaim'
+} from '#shared/remote-runtime/orcad-lifecycle/orcad-stale-lock-reclaim'
 
 /** Same-boot Linux PIDs in another PID namespace are invisible locally; never treat absence as exit. */
 export function isSameBootForeignLinuxPidNamespace(

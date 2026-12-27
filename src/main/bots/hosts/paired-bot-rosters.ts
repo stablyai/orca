@@ -2,22 +2,50 @@
 // server's own roster, read from it, with the `--on` that reaches it.
 import { z } from 'zod'
 import { lazyZodSchema } from '../../../shared/schema/lazy-zod-schema'
-import type { BotRosterEntry, BotRosterServer } from '../../../shared/bot-roster'
+import {
+  BOT_SPECIALTY_MAX_LENGTH,
+  PLAIN_BOT_ID_PATTERN,
+  type BotRosterEntry,
+  type BotRosterServer
+} from '../../../shared/bot-roster'
 import { BOT_AGENTS } from '../../../shared/bot-types'
 import { withTimeoutResult } from '../../../shared/concurrency/promise-timeout-fallback'
 import type { RuntimeOrchestrationEnvelope } from '../../../shared/remote-runtime/rpc/runtime-rpc-envelope'
+import { stripAnsiEscapeSequences } from '#shared/terminal/protocol/escape/ansi-escape-sequences'
+import { isSafeDisplayText, toSafeDisplayLine } from '#shared/text/display-text-safety'
 import type { OrchestrationEnvironmentCallOptions } from '../../runtime/orchestration/federation/environment-transport'
 
 const ROSTER_READ_TIMEOUT_MS = 4_000
+// Keeps parsing a broken or hostile reply short; far above any real roster, as the excess is dropped.
+const PAIRED_ROSTER_MAX_BOTS = 1_000
+const PAIRED_ROSTER_NAME_MAX_LENGTH = 200
+const PAIRED_ROSTER_MAX_LINKED = 64
+const PAIRED_ROSTER_LINKED_MAX_LENGTH = 120
+
+function cleanRosterText(raw: string, maxChars: number): string {
+  const cleaned = toSafeDisplayLine(stripAnsiEscapeSequences(raw))
+  const chars = Array.from(cleaned)
+  return chars.length <= maxChars ? cleaned : chars.slice(0, maxChars).join('').trimEnd()
+}
 
 const PairedRosterEntry = lazyZodSchema(() =>
   z.object({
-    id: z.string().min(1),
-    name: z.string().min(1),
+    id: z.string().regex(PLAIN_BOT_ID_PATTERN),
+    name: z.string().min(1).max(PAIRED_ROSTER_NAME_MAX_LENGTH),
     agent: z.enum(BOT_AGENTS),
     paused: z.boolean(),
-    specialty: z.string().nullable(),
-    linked: z.array(z.string())
+    specialty: z
+      .string()
+      .nullable()
+      .transform((value) =>
+        value === null ? null : cleanRosterText(value, BOT_SPECIALTY_MAX_LENGTH) || null
+      ),
+    linked: z.array(z.string()).transform((items) =>
+      items
+        .slice(0, PAIRED_ROSTER_MAX_LINKED)
+        .map((place) => cleanRosterText(place, PAIRED_ROSTER_LINKED_MAX_LENGTH))
+        .filter(Boolean)
+    )
   })
 )
 
@@ -49,7 +77,7 @@ export async function readPairedBotRosters(
   const read = servers.filter((server) => !only || only.has(server.environmentId))
   return await Promise.all(
     read.map(async ({ environmentId, name }): Promise<PairedBotRoster> => {
-      const server = { name, on: serverSelector(servers, environmentId, name) }
+      const server = pairedRosterServer(servers, environmentId, name)
       const controller = new AbortController()
       try {
         // Asked without allComputers, so the server lists only its own bots and asks no one else,
@@ -71,7 +99,7 @@ export async function readPairedBotRosters(
           return { environmentId, server, unreachable: true }
         }
         const answer = PairedRoster.parse(answered.value)
-        const bots = answer.bots.flatMap((value) => {
+        const bots = answer.bots.slice(0, PAIRED_ROSTER_MAX_BOTS).flatMap((value) => {
           const entry = PairedRosterEntry.safeParse(value)
           return entry.success ? [{ ...entry.data, server }] : []
         })
@@ -152,7 +180,7 @@ export function pairedBotRosterCache(runtime: PairedBotServers): PairedBotRoster
       refresh(asked.map((server) => server.environmentId))
       return asked.map(({ environmentId, name }) => ({
         environmentId,
-        server: { name, on: serverSelector(all, environmentId, name) },
+        server: pairedRosterServer(all, environmentId, name),
         bots: known.get(environmentId)?.bots ?? null
       }))
     },
@@ -174,8 +202,19 @@ export function withPairedBotRosters(
   }
 }
 
+function pairedRosterServer(
+  servers: readonly { environmentId: string; name: string }[],
+  environmentId: string,
+  name: string
+): BotRosterServer {
+  return {
+    name: cleanRosterText(name, PAIRED_ROSTER_NAME_MAX_LENGTH) || environmentId,
+    on: serverSelector(servers, environmentId, name)
+  }
+}
+
 // A name reads better than an id, but only one no other paired server shares, and one a command and
-// its code span can hold as typed.
+// its code span can hold as typed across POSIX sh and PowerShell.
 function serverSelector(
   servers: readonly { environmentId: string; name: string }[],
   environmentId: string,
@@ -184,7 +223,10 @@ function serverSelector(
   const shared = servers.some(
     (other) => other.environmentId !== environmentId && other.name === name
   )
-  return shared || !/^[^`'\\\p{Cc}\p{Zl}\p{Zp}]+$/u.test(name) || name.trim() !== name
+  return shared ||
+    !isSafeDisplayText(name) ||
+    !/^[^`'\\\u2018-\u201B\p{Cc}\p{Zl}\p{Zp}]+$/u.test(name) ||
+    name.trim() !== name
     ? environmentId
     : name
 }
