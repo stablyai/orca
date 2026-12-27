@@ -9,14 +9,15 @@ const bareAddress = (address: string): string =>
 /** A Markdown reply as Messages can show it, since it draws no Markdown: marks go, and a link keeps its address. */
 export function imessagePlainText(markdown: string): string {
   const html = markdownToTelegramHtml(markdown)
-    .replace(LINK, (_link, address: string, label: string) =>
-      bareAddress(label) === bareAddress(address)
-        ? label
-        : `${label} (${address.replace(/^mailto:/i, '')})`
-    )
+    .replace(LINK, (_link, href: string, label: string) => {
+      const address = href.replace(/^mailto:/i, '')
+      // The label may name another scheme or path, so the address is what stays.
+      return bareAddress(label) === bareAddress(href) ? address : `${label} (${address})`
+    })
     .replace(QUOTE, (_quote, text: string) => text.replace(/^/gm, '&gt; '))
     // Without its line, struck text would read as still true.
     .replace(/<\/?s>/g, '~~')
+  const text = stripTelegramHtml(html)
   // An empty code block leaves nothing, and Messages can't send that.
-  return stripTelegramHtml(html) || markdown
+  return text.trim() ? text : markdown
 }
