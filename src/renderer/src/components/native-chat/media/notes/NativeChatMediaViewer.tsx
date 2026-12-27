@@ -187,7 +187,8 @@ function ViewerBody({
       ? notePlacement.locked(t, hasNotes ? originalSrc : null, failed, editor.notes.length === 0)
       : undefined
   const showNotes = annotating || editor.status?.kind === 'error'
-  const listOpen = !panelHidden && showNotes
+  // Never while a video frame is read: over the picture, the list would be in it.
+  const listOpen = !panelHidden && showNotes && editor.notes.length > 0 && !video.capturing
   // Focus stays on the viewport for keyboard pan, zoom, stepping, and Escape.
   const focusMedia = useCallback(() => viewportRef.current?.focus({ preventScroll: true }), [])
   /** After its box closes, to the note's number; with none, to the media. */
@@ -203,7 +204,11 @@ function ViewerBody({
     editor,
     title,
     onOpenChange,
-    onRestored: () => setAnnotating(true)
+    onRestored: () => {
+      // The failure is said where the list would cover it.
+      setPanelHidden(true)
+      setAnnotating(true)
+    }
   })
   // A click outside closes through the same guard as Close, never dropping notes without a word.
   const handleScrimClick = useCallback((): void => {
@@ -261,9 +266,14 @@ function ViewerBody({
     setPanelHidden(true)
     editor.open(id)
   }
+  // The row that had focus goes with the list, so the picture's keys work at once.
+  const hideList = (): void => {
+    setPanelHidden(true)
+    focusMedia()
+  }
   const showList = (): void => {
-    // While notes are being added the open one can't close, so the list waits.
-    if (!editor.locked) {
+    // While a frame is read or notes are being added, the open note can't close: the list waits.
+    if (!editor.locked && !video.capturing) {
       editor.keepDraft()
       setPanelHidden(false)
     }
@@ -282,7 +292,7 @@ function ViewerBody({
         handleNativeChatMediaEscape(event, {
           editor,
           annotating,
-          hideList: listOpen ? () => setPanelHidden(true) : null,
+          hideList: listOpen ? hideList : null,
           // An empty new note goes, and its number with it.
           focusMedia: () =>
             focusNote(editor.draftText.trim() ? (editor.pending ?? editor.editing)?.id : undefined),
@@ -297,7 +307,7 @@ function ViewerBody({
           step,
           startAnnotating: startAnnotatingNow,
           finishAnnotating: leaveAnnotationMode,
-          togglePanel: () => (panelHidden ? showList() : setPanelHidden(true)),
+          togglePanel: () => (panelHidden ? showList() : hideList()),
           togglePlay: video.togglePlay
         })
     }
@@ -310,7 +320,7 @@ function ViewerBody({
   const videoNotice = isVideo ? video.notice(annotating, scale) : null
   const startNote = isVideo ? video.placeOnFrame : placing ? place : NOOP
   // The first click on the picture only closes the list over it, before any frame is read.
-  const onPlace = listOpen ? (): void => setPanelHidden(true) : startNote
+  const onPlace = listOpen ? hideList : startNote
 
   return (
     <>
@@ -323,10 +333,7 @@ function ViewerBody({
         editor={editor}
         onClose={() => void close()}
       />
-      <div
-        className="absolute inset-0"
-        onWheelCapture={still.onWheelCapture}
-      >
+      <div className="absolute inset-0" onWheelCapture={still.onWheelCapture}>
         <div
           ref={(element) => {
             viewportRef.current = element
@@ -367,7 +374,8 @@ function ViewerBody({
             )}
             {...video.picture}
             editor={editor}
-            annotating={placing}
+            // Over an open list the picture takes the click too, even when no note can be made.
+            annotating={placing || listOpen}
             onPlace={onPlace}
             onOpenNote={openNote}
             imageLoadedSrc={imageLoaded?.src ?? null}
@@ -398,7 +406,7 @@ function ViewerBody({
                 editor={editor}
                 timeDigits={nativeChatNoteTimeDigits(editor.notes)}
                 videoContext={videoContext}
-                onHide={() => setPanelHidden(true)}
+                onHide={hideList}
                 onOpenNote={openNote}
                 onEditorClosed={focusMedia}
               />

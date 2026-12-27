@@ -59,7 +59,10 @@ export function NativeChatMediaNotesPanel({
             type="button"
             variant="media-paper-ghost"
             size="xs"
-            onClick={() => editor.clear()}
+            onClick={() => {
+              editor.clear()
+              onHide()
+            }}
           >
             {t('components.native-chat.notes.clear', 'Clear')}
           </Button>
@@ -83,7 +86,7 @@ export function NativeChatMediaNotesPanel({
         onKeyDown={(event) => {
           const to = event.key === 'ArrowDown' ? 1 : event.key === 'ArrowUp' ? -1 : 0
           const all = [...event.currentTarget.querySelectorAll<HTMLElement>('[data-note-row]')]
-          const at = all.findIndex((row) => row === document.activeElement)
+          const at = event.target instanceof HTMLElement ? all.indexOf(event.target) : -1
           if (to && at !== -1) {
             event.preventDefault()
             all[at + to]?.focus()

@@ -264,6 +264,15 @@ test('@golden half-typed image notes survive every way out of a note and reach t
   await expect(listed(5, 'Fifth')).toBeHidden()
   await expect(newNote).toBeHidden()
 
+  // Clear closes the list with the notes, and Undo brings them back.
+  await button('Show notes (5)').click()
+  await button('Clear').click()
+  await expect(row(1, 'First changed')).toBeHidden()
+  await expect(button('Clear')).toBeHidden()
+  await button('Undo').click()
+  await expect(row(1, 'First changed')).toBeVisible()
+  await expect(row(5, 'Fifth')).toBeVisible()
+
   // Done puts every note in the message, the open one too.
   await pin(0.6, 0.4)
   await page.keyboard.type('Sixth')
@@ -368,8 +377,8 @@ test('@golden notes fit tiny, very long and crowded pictures', async ({
   electronApp,
   orcaPage: page
 }, testInfo) => {
-  // Three pictures are pasted, marked and handed to the message in one launch.
-  test.setTimeout(180_000)
+  // Three pictures and the list, wide and narrow, in one launch: 2.4 minutes in CI.
+  test.setTimeout(240_000)
   await waitForSessionReady(page)
   await waitForActiveWorktree(page)
   await ensureTerminalVisible(page)
@@ -485,6 +494,23 @@ test('@golden notes fit tiny, very long and crowded pictures', async ({
   expect(Math.abs(panned.y - zoomed.y)).toBeLessThan(2)
   await page.keyboard.press('0')
 
+  // However the list closes, the picture's keys work right after it.
+  const plusZooms = async (): Promise<void> => {
+    await expect(list).toBeHidden()
+    const { width } = await boxOf(picture)
+    await page.keyboard.press('+')
+    await expect.poll(async () => (await boxOf(picture)).width).toBeGreaterThan(width * 1.1)
+    await page.keyboard.press('0')
+  }
+  const closed = await boxOf(openedBy)
+  await openedBy.click()
+  expect((await boxOf(openedBy)).x).toBeCloseTo(closed.x, 0)
+  await page.keyboard.press('Shift+C')
+  await plusZooms()
+  await openedBy.click()
+  await picture.click({ position: { x: 5, y: 5 } })
+  await plusZooms()
+
   // Many: the card keeps its size, and its rows scroll inside it.
   for (let extra = 1; extra <= 9; extra += 1) {
     await note(extra / 10, 0.85, `More ${extra}`)
@@ -557,4 +583,87 @@ test('@golden half-typed video notes survive seek and play', async ({
   await expect(row(3, 'While playing')).toBeVisible()
   await expect(row(2, 'Before play')).toBeVisible()
   await expect(newNote).toBeHidden()
+})
+
+test('@golden the notes list is never in a frame read from a chat video', async ({
+  electronApp,
+  orcaPage: page,
+  testRepoPath,
+  registerPostElectronShutdownCleanup
+}) => {
+  const fixture = createGoldenWorktree(testRepoPath, 'chat-video')
+  registerPostElectronShutdownCleanup(async () => cleanupGoldenWorktree(testRepoPath, fixture))
+  copyFileSync(
+    path.join(process.cwd(), 'tests', 'e2e', 'fixtures', VIDEO),
+    path.join(fixture.worktreePath, VIDEO)
+  )
+  await waitForSessionReady(page)
+  await activateGoldenWorktree(page, testRepoPath, fixture.worktreePath)
+  await ensureTerminalVisible(page)
+  const chat = await openClaudeChat(page)
+  await chat.getByRole('textbox').click()
+  await page.keyboard.type(`reply: Here is [the clip](${VIDEO})`)
+  await chat.getByRole('button', { name: 'Send', exact: true }).click()
+  const clip = chat.getByText('the clip', { exact: true }).last()
+  await clip.click(SLOW)
+
+  await watchImageSaves(electronApp)
+  const { viewer, picture, newNote, button, pin } = notesViewer(page)
+  const list = viewer.getByRole('region', { name: 'Notes', exact: true })
+  const openedBy = viewer.locator('[aria-expanded]')
+  await button('Annotate').click(SLOW)
+  await pin(0.3, 0.3)
+  await page.keyboard.type('First')
+  await page.keyboard.press('Enter')
+  await expect(openedBy).toBeVisible()
+
+  // The next frame is held while it is read, and the list asked for meanwhile, by button and key.
+  await electronApp.evaluate(({ ipcMain }) => {
+    const channel = 'nativeChat:captureFrame'
+    type InvokeHandler = (event: Electron.IpcMainInvokeEvent, ...args: unknown[]) => unknown
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: Electron stores ipcMain.handle callbacks in _invokeHandlers on ipcMain.
+    const handlers = (ipcMain as unknown as { _invokeHandlers: Map<string, InvokeHandler> })
+      ._invokeHandlers
+    const read = handlers.get(channel)!
+    ipcMain.removeHandler(channel)
+    ipcMain.handle(channel, async (event, ...args: unknown[]) => {
+      await new Promise<void>((resolve) => ipcMain.once('notes-test:read-on', () => resolve()))
+      return read(event, ...args)
+    })
+  })
+  const held = (): Promise<number> =>
+    electronApp.evaluate(({ ipcMain }) => ipcMain.listenerCount('notes-test:read-on'))
+  await button('Play').click()
+  await expect(button('Pause')).toBeVisible()
+  await picture.click({ position: { x: 200, y: 150 } })
+  await expect.poll(held, SLOW).toBe(1)
+  await openedBy.click()
+  await page.keyboard.press('Shift+C')
+  await expect(list).toBeHidden()
+  await electronApp.evaluate(({ ipcMain }) => void ipcMain.emit('notes-test:read-on'))
+  await expect(newNote).toBeFocused(SLOW)
+  await page.keyboard.type('Second')
+  await page.keyboard.press('Enter')
+
+  // Read and written, the list opens again.
+  await openedBy.click()
+  await expect(list).toBeVisible()
+  await page.keyboard.press('Escape')
+  await button('Save & return to chat').click()
+  await expect(viewer).toBeHidden(SLOW)
+  // The clip is plain blue: white is only in the number's edge and digit, never a card's worth.
+  const white = await page.evaluate(async (base64) => {
+    const bytes = Uint8Array.from(atob(base64), (character) => character.charCodeAt(0))
+    const frame = await createImageBitmap(new Blob([bytes], { type: 'image/png' }))
+    const canvas = new OffscreenCanvas(frame.width, frame.height)
+    const context = canvas.getContext('2d')!
+    context.drawImage(frame, 0, 0)
+    const { data } = context.getImageData(0, 0, frame.width, frame.height)
+    let count = 0
+    for (let at = 0; at < data.length; at += 4) {
+      count += data[at]! > 235 && data[at + 1]! > 235 && data[at + 2]! > 235 ? 1 : 0
+    }
+    return count / (data.length / 4)
+  }, readFileSync(markedPicture).toString('base64'))
+  expect(white).toBeLessThan(0.02)
 })

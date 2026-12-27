@@ -103,6 +103,13 @@ export function NativeChatMediaViewerDock({
 
   // A video's status takes the notice row; any other sits under the dock.
   const statusBelow = transport ? null : status
+  // Over the picture, which keeps its place: above the toolbar, and on a video above its playback bar
+  // and message too.
+  const listCard = list ? (
+    <div className="pointer-events-auto absolute bottom-full left-1/2 mb-2 -translate-x-1/2">
+      {list}
+    </div>
+  ) : null
   const followsPicture = notice === undefined
   const desiredTop = followsPicture
     ? (frozenTop ?? (pictureBottom !== null ? Math.round(pictureBottom + 16) : null))
@@ -242,20 +249,16 @@ export function NativeChatMediaViewerDock({
           >
             {annotating && !inVideoTab ? null : <MessageSquare aria-hidden className="size-3.5" />}
             <span className={annotating ? undefined : 'max-[480px]:hidden'}>{annotateLabel}</span>
-            {annotating && !escFinishes ? null : (
-              <ShortcutKeyCombo
-                className="max-[480px]:hidden"
-                size="compact"
-                keys={[annotating ? 'Esc' : 'C']}
-                onFill={annotating}
-              />
-            )}
+            <ShortcutKeyCombo
+              // Hidden in place, so no button moves when the list or a note opens.
+              className={cn('max-[480px]:hidden', annotating && !escFinishes && 'invisible')}
+              size="compact"
+              keys={[annotating ? 'Esc' : 'C']}
+              onFill={annotating}
+            />
           </Button>
         )}
-        {list ? (
-          // Over the picture, which keeps its place: above the toolbar and centered on it.
-          <div className="absolute bottom-full left-1/2 mb-2 -translate-x-1/2">{list}</div>
-        ) : null}
+        {transport ? null : listCard}
         {annotating && (noteCount > 0 || list) ? (
           <Button
             type="button"
@@ -285,6 +288,7 @@ export function NativeChatMediaViewerDock({
         )}
       </div>
       {statusBelow}
+      {transport ? listCard : null}
     </div>
   )
 }
