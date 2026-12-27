@@ -24,6 +24,7 @@ import {
 import { COOKIE_ENVELOPE_PREFIX, getMiniMaxCookiePath } from '../../minimax/minimax-cookie-store'
 import { miniMaxApiKeyEnvelopeFile } from '../../minimax/minimax-api-key-store'
 import { deepSeekApiKeyEnvelopeFile } from '../../deepseek/deepseek-api-key-store'
+import { bf16ApiKeyEnvelopeFile } from '../../bf16/bf16-api-key-store'
 import { openCodeGoApiKeyEnvelopeFile } from '../../opencode/accounts/opencode-go-api-key-store'
 import { composioKeyEnvelopeFile } from '../../composio/composio-key-store'
 import { openAiCompatibleSpeechProviderEnvelopeFile } from '../../speech/openai-compatible-speech-provider-store'
@@ -64,6 +65,7 @@ function listPlaintextCredentialTargets(): PlaintextCredentialTarget[] {
     { path: getZcodePlanApiKeyPath(), envelopePrefix: API_KEY_ENVELOPE_PREFIX },
     miniMaxApiKeyEnvelopeFile(),
     deepSeekApiKeyEnvelopeFile(),
+    bf16ApiKeyEnvelopeFile(),
     openCodeGoApiKeyEnvelopeFile(),
     composioKeyEnvelopeFile(),
     openAiCompatibleSpeechProviderEnvelopeFile()

@@ -37,12 +37,38 @@ export function ProviderBalanceRows({ balance }: { balance: PrepaidAccountBalanc
             </Text>
             <Text style={styles.total}>{formatPrepaidBalanceEntry(entry)}</Text>
           </View>
-          <Text style={styles.breakdown}>
-            {t('accounts.usage.balanceBreakdown', 'Topped up {{toppedUp}} · Granted {{granted}}', {
-              toppedUp: formatCurrencyAmount(entry.toppedUp, entry.currencyCode),
-              granted: formatCurrencyAmount(entry.granted, entry.currencyCode)
-            })}
-          </Text>
+          {entry.reserved !== undefined ? (
+            entry.reserved > 0 || balance.concurrency ? (
+              <Text style={styles.breakdown}>
+                {[
+                  entry.reserved > 0
+                    ? t('accounts.usage.balanceReserved', 'Reserved {{reserved}}', {
+                        reserved: formatCurrencyAmount(entry.reserved, entry.currencyCode)
+                      })
+                    : null,
+                  balance.concurrency
+                    ? t('accounts.usage.balanceConcurrency', 'Concurrency {{inUse}}/{{limit}}', {
+                        inUse: balance.concurrency.inUse,
+                        limit: balance.concurrency.limit
+                      })
+                    : null
+                ]
+                  .filter(Boolean)
+                  .join(' · ')}
+              </Text>
+            ) : null
+          ) : (
+            <Text style={styles.breakdown}>
+              {t(
+                'accounts.usage.balanceBreakdown',
+                'Topped up {{toppedUp}} · Granted {{granted}}',
+                {
+                  toppedUp: formatCurrencyAmount(entry.toppedUp, entry.currencyCode),
+                  granted: formatCurrencyAmount(entry.granted, entry.currencyCode)
+                }
+              )}
+            </Text>
+          )}
         </View>
       ))}
       {!balance.available ? (

@@ -115,18 +115,21 @@ export class RateLimitService {
     return this.getState()
   }
 
+  private refreshForced(
+    provider: Parameters<Parts['queue']['fetchForced']>[0]
+  ): Promise<RateLimitState> {
+    return this.refreshAndRead(this.parts.queue.fetchForced(provider))
+  }
+
   refreshGrok = (): Promise<RateLimitState> =>
     this.refreshAndRead(this.parts.queue.fetchGrok({ force: true, allowDisabled: true }))
   refreshKimi = (): Promise<RateLimitState> =>
     this.refreshAndRead(this.parts.queue.fetchKimi({ force: true, allowDisabled: true }))
-  refreshCopilot = (): Promise<RateLimitState> =>
-    this.refreshAndRead(this.parts.queue.fetchForced('copilot'))
-  refreshOpenCodeGo = (): Promise<RateLimitState> =>
-    this.refreshAndRead(this.parts.queue.fetchForced('openCodeGo'))
-  refreshZcode = (): Promise<RateLimitState> =>
-    this.refreshAndRead(this.parts.queue.fetchForced('zcode'))
-  refreshDeepSeek = (): Promise<RateLimitState> =>
-    this.refreshAndRead(this.parts.queue.fetchForced('deepSeek'))
+  refreshCopilot = () => this.refreshForced('copilot')
+  refreshOpenCodeGo = () => this.refreshForced('openCodeGo')
+  refreshZcode = () => this.refreshForced('zcode')
+  refreshDeepSeek = () => this.refreshForced('deepSeek')
+  refreshBf16 = () => this.refreshForced('bf16')
   refreshCursor = (options?: { desktopPrompt: boolean }): Promise<RateLimitState> =>
     this.parts.cursorSignIn.refresh(options)
   refreshAntigravity = (options?: { allowDisabled?: boolean }): Promise<RateLimitState> =>
@@ -315,33 +318,26 @@ export class RateLimitService {
     this.parts.siblings.openCodeGo.apiKeyResolver = apiKeyResolver ?? null
   }
 
-  invalidateOpenCodeGoCredentialState(options?: { apiKeyCleared?: boolean }): void {
+  invalidateOpenCodeGoCredentialState = (options?: { apiKeyCleared?: boolean }): void =>
     this.parts.siblings.openCodeGo.invalidateCredentialState(options)
-  }
-
-  setMiniMaxConfigResolver(resolver: config.MiniMaxConfigResolver): void {
+  setMiniMaxConfigResolver = (resolver: config.MiniMaxConfigResolver): void => {
     this.parts.siblings.miniMax.configResolver = resolver
   }
-
-  invalidateMiniMaxCredentialState(): void {
+  invalidateMiniMaxCredentialState = (): void =>
     this.parts.siblings.miniMax.invalidateCredentialState()
-  }
-
-  setZcodePlanConfigResolver(resolver: config.ZcodePlanConfigResolver): void {
+  setZcodePlanConfigResolver = (resolver: config.ZcodePlanConfigResolver): void => {
     this.parts.siblings.zcode.configResolver = resolver
   }
-
-  invalidateZcodeCredentialState(): void {
-    this.parts.siblings.zcode.invalidateCredentialState()
-  }
-
-  setDeepSeekConfigResolver(resolver: config.DeepSeekConfigResolver): void {
+  invalidateZcodeCredentialState = (): void => this.parts.siblings.zcode.invalidateCredentialState()
+  setDeepSeekConfigResolver = (resolver: config.DeepSeekConfigResolver): void => {
     this.parts.siblings.deepSeek.configResolver = resolver
   }
-
-  invalidateDeepSeekCredentialState(): void {
+  invalidateDeepSeekCredentialState = (): void =>
     this.parts.siblings.deepSeek.invalidateCredentialState()
+  setBf16ConfigResolver = (resolver: config.Bf16ConfigResolver): void => {
+    this.parts.siblings.bf16.configResolver = resolver
   }
+  invalidateBf16CredentialState = (): void => this.parts.siblings.bf16.invalidateCredentialState()
 
   setGeminiCliOAuthEnabledResolver(resolver: config.GeminiCliOAuthEnabledResolver): void {
     this.parts.preparation.geminiCliOAuthEnabledResolver = resolver

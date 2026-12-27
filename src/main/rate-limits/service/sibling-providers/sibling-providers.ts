@@ -1,3 +1,4 @@
+import { Bf16Usage } from './bf16-usage'
 import { CopilotUsage } from './copilot-usage'
 import { CursorUsage } from './cursor-usage'
 import { DeepSeekUsage } from './deepseek-usage'
@@ -16,6 +17,7 @@ export function createSiblingProviders(host: SiblingProviderHost) {
     cursor: new CursorUsage(host),
     copilot: new CopilotUsage(host),
     deepSeek: new DeepSeekUsage(host),
+    bf16: new Bf16Usage(host),
     grok: new GrokUsage(host),
     kimi: new KimiUsage(host),
     miniMax: new MiniMaxUsage(host),

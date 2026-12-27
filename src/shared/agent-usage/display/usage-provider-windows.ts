@@ -45,6 +45,7 @@ const PROVIDER_DISPLAY_NAMES: Readonly<Record<string, string>> = {
   copilot: 'Copilot',
   muse: 'Muse',
   deepseek: 'DeepSeek',
+  bf16: 'bf16.ai',
   'mistral-vibe': 'Mistral Vibe'
 } satisfies Record<ProviderRateLimits['provider'], string>
 

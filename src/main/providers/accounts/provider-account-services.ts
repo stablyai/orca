@@ -33,6 +33,7 @@ import {
   type ProviderAccountStatusBarVisibilitySource
 } from './status-bar-usage-policy-sync'
 import { providerLiveUsageAccounts } from './provider-live-usage-accounts'
+import { registerProviderUsageConfigResolvers } from './provider-usage-config-resolvers'
 
 export type { ProviderAccountStatusBarVisibilitySource }
 
@@ -248,45 +249,7 @@ export function createProviderAccountServices(
   options.setClaudeStatusLineListener((event) => {
     rateLimits.ingestLiveClaudeRateLimits(event)
   })
-  rateLimits.setOpenCodeGoConfigResolver(
-    () => {
-      const settings = store.getSettings()
-      return {
-        sessionCookie: settings.opencodeSessionCookie,
-        workspaceIdOverride: settings.opencodeWorkspaceId
-      }
-    },
-    async () =>
-      (await import('../../opencode/accounts/opencode-go-api-key-store')).readOpenCodeGoApiKey()
-  )
-  rateLimits.setMiniMaxConfigResolver(async () => {
-    const settings = store.getSettings()
-    const { readMiniMaxApiKey } = await import('../../minimax/minimax-api-key-store')
-    const apiKey = (await readMiniMaxApiKey()) ?? ''
-    const sessionCookie = apiKey
-      ? ''
-      : ((await (await import('../../minimax/minimax-cookie-store')).readMiniMaxSessionCookie()) ??
-        '')
-    return {
-      sessionCookie,
-      groupId: settings.minimaxGroupId,
-      models: settings.minimaxUsageModels,
-      endpoint: settings.minimaxEndpoint,
-      apiKey
-    }
-  })
-  rateLimits.setZcodePlanConfigResolver(async () => {
-    const { readZcodePlanApiKey } = await import('../../zcode/zcode-plan-api-key-store')
-    return {
-      site: store.getSettings().zcodePlanSite ?? 'zai',
-      apiKey: (await readZcodePlanApiKey()) ?? ''
-    }
-  })
-  rateLimits.setDeepSeekConfigResolver(async () => {
-    const { readDeepSeekApiKey } = await import('../../deepseek/deepseek-api-key-store')
-    const resolved = await readDeepSeekApiKey()
-    return { apiKey: resolved.apiKey ?? '', source: resolved.source }
-  })
+  registerProviderUsageConfigResolvers(rateLimits, store)
   rateLimits.setGeminiCliOAuthEnabledResolver(() => store.getSettings().geminiCliOAuthEnabled)
   rateLimits.setClaudeOAuthUsageEnabledResolver(() => store.getSettings().claudeOAuthUsageEnabled)
   installStatusBarUsagePolicySync(store, rateLimits, options.statusBarVisibility)

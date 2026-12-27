@@ -42,7 +42,7 @@ export type SiblingProviderHost = {
 /** Clears a slot whose credentials changed, before a read under the old ones can return. */
 export function pendingOrDisabledSnapshot(
   host: Pick<SiblingProviderHost, 'isProviderUsageEnabled' | 'withFetchingStatus'>,
-  provider: 'opencode-go' | 'minimax' | 'zcode' | 'deepseek'
+  provider: 'opencode-go' | 'minimax' | 'zcode' | 'deepseek' | 'bf16'
 ): ProviderRateLimits {
   return host.isProviderUsageEnabled(provider)
     ? host.withFetchingStatus(null, provider)

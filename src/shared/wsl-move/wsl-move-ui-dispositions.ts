@@ -222,6 +222,7 @@ export const UI_STATE_GLOBAL_FIELDS = [
   '_agentsReadFilterDefaultedToUnread',
   '_antigravityStatusBarDefaultAdded',
   '_antigravityStatusBarDefaultRestored',
+  '_bf16StatusBarDefaultAdded',
   '_cursorStatusBarDefaultAdded',
   '_copilotStatusBarDefaultAdded',
   '_deepseekStatusBarDefaultAdded',

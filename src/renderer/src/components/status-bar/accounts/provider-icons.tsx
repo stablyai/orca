@@ -43,6 +43,32 @@ export function OpenCodeGoIcon({ size = 14 }: { size?: number }): React.JSX.Elem
   return <OpenCodeIcon size={size} />
 }
 
+export function Bf16Icon({
+  size = 14,
+  className
+}: {
+  size?: number
+  className?: string
+}): React.JSX.Element {
+  return (
+    <svg
+      className={className}
+      fill="none"
+      height={size}
+      width={size}
+      viewBox="0 0 24 24"
+      xmlns="http://www.w3.org/2000/svg"
+      aria-hidden="true"
+    >
+      <rect x="2.5" y="2.5" width="19" height="19" rx="4.5" stroke="currentColor" strokeWidth="2" />
+      <path
+        d="M7.5 16.5V7.5h4.2c1.75 0 2.9.9 2.9 2.35 0 1-.55 1.72-1.45 2.02 1.15.27 1.85 1.07 1.85 2.23 0 1.55-1.2 2.4-3.15 2.4H7.5Zm2.2-5.4h1.75c.65 0 1.05-.34 1.05-.95 0-.6-.4-.9-1.05-.9H9.7v1.85Zm0 3.65h1.95c.75 0 1.15-.35 1.15-1s-.4-1-1.15-1H9.7v2Z"
+        fill="currentColor"
+      />
+    </svg>
+  )
+}
+
 export function ClaudeIcon({
   size = 14,
   className,

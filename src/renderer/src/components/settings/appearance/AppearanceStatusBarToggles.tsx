@@ -11,7 +11,8 @@ import { SearchableSetting } from '../section-layout/SearchableSetting'
 import { SettingsSwitchRow } from '../form-controls/SettingsFormControls'
 import type { StatusBarToggleEntry } from './status-bar-toggle-entry'
 
-export type UsageStatusBarProvider = ProviderRateLimits['provider']
+// BF16 has no CLI to detect, so its switch stays in the standalone toggles.
+export type UsageStatusBarProvider = Exclude<ProviderRateLimits['provider'], 'bf16'>
 export type UsageStatusBarToggleEntry = StatusBarToggleEntry & { id: UsageStatusBarProvider }
 
 // Exhaustive map so a new usage provider cannot be forgotten.
@@ -46,7 +47,7 @@ function recordStatusBarToggleInteraction(
     recordFeatureInteraction('ports')
   } else if (id === 'ssh') {
     recordFeatureInteraction('ssh')
-  } else if (isUsageStatusBarProvider(id)) {
+  } else if (id === 'bf16' || isUsageStatusBarProvider(id)) {
     recordFeatureInteraction('usage-tracking')
   }
 }

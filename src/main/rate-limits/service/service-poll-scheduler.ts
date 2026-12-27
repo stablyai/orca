@@ -36,6 +36,7 @@ export function collectActiveProviderStates(
     zcode: state.zcode,
     muse: state.muse,
     deepseek: state.deepseek,
+    bf16: state.bf16,
     'mistral-vibe': state.mistralVibe
   }
   return Object.entries(byProvider)

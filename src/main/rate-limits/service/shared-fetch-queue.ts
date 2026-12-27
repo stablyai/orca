@@ -15,7 +15,7 @@ import type { InactiveClaudeCoordinatorState } from './service-inactive-claude-c
 type FetchCycle = (signal: AbortSignal) => Promise<void>
 type GatedFetchOptions = FullFetchOptions & { allowDisabled?: boolean }
 type GatedProvider = 'codex' | 'claude' | 'kimi' | 'grok'
-type ForcedProvider = 'cursor' | 'copilot' | 'openCodeGo' | 'zcode' | 'deepSeek'
+type ForcedProvider = 'cursor' | 'copilot' | 'openCodeGo' | 'zcode' | 'deepSeek' | 'bf16'
 
 export type FetchCycleRunners = {
   full: (signal: AbortSignal, options?: FullFetchOptions) => Promise<void>
@@ -25,7 +25,7 @@ export type FetchCycleRunners = {
 type QueuedFetches = { full: QueuedFullFetch | null } & Record<GatedProvider, QueuedGatedFetch> &
   Record<ForcedProvider, boolean>
 
-const FORCED_PROVIDERS = ['cursor', 'copilot', 'openCodeGo', 'zcode', 'deepSeek'] as const
+const FORCED_PROVIDERS = ['cursor', 'copilot', 'openCodeGo', 'zcode', 'deepSeek', 'bf16'] as const
 
 const nothingQueued = (): QueuedFetches => ({
   full: null,
@@ -37,7 +37,8 @@ const nothingQueued = (): QueuedFetches => ({
   copilot: false,
   openCodeGo: false,
   zcode: false,
-  deepSeek: false
+  deepSeek: false,
+  bf16: false
 })
 
 /** Runs one read at a time for every provider but Antigravity, and holds what was asked for meanwhile. */

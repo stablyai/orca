@@ -36,7 +36,9 @@ export type OwnerUsageState =
 export type OwnerUsageFailureReason = OwnerAccountsFailure | 'unsupported-owner'
 
 type UsageProviderKey = {
-  [K in keyof RateLimitState]-?: RateLimitState[K] extends ProviderRateLimits | null ? K : never
+  [K in keyof RateLimitState]-?: Required<RateLimitState>[K] extends ProviderRateLimits | null
+    ? K
+    : never
 }[keyof RateLimitState]
 
 // Why a Record: a new provider is a compile error here, not a silent leak of local numbers.
@@ -54,6 +56,7 @@ const USAGE_PROVIDER_IDS: Record<UsageProviderKey, ProviderRateLimits['provider'
   zcode: 'zcode',
   muse: 'muse',
   deepseek: 'deepseek',
+  bf16: 'bf16',
   mistralVibe: 'mistral-vibe'
 }
 
@@ -61,10 +64,10 @@ const USAGE_PROVIDER_IDS: Record<UsageProviderKey, ProviderRateLimits['provider'
 export const USAGE_PROVIDER_KEYS = Object.keys(USAGE_PROVIDER_IDS) as UsageProviderKey[]
 
 export function mapProviders(
-  build: (key: UsageProviderKey) => ProviderRateLimits | null
+  build: (key: UsageProviderKey) => RateLimitState[UsageProviderKey]
 ): Pick<RateLimitState, UsageProviderKey> {
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: one entry per UsageProviderKey.
-  return Object.fromEntries(USAGE_PROVIDER_KEYS.map((key) => [key, build(key)])) as Pick<
+  return Object.fromEntries(USAGE_PROVIDER_KEYS.map((key) => [key, build(key) ?? null])) as Pick<
     RateLimitState,
     UsageProviderKey
   >
@@ -129,6 +132,7 @@ function adoptRemoteRateLimits(remote: RateLimitState): RateLimitState {
     copilotAuthConfigured: partial.copilotAuthConfigured === true,
     zcodePlanApiKeyConfigured: partial.zcodePlanApiKeyConfigured === true,
     deepseekApiKeyConfigured: partial.deepseekApiKeyConfigured === true,
+    bf16ApiKeyConfigured: partial.bf16ApiKeyConfigured === true,
     claudeTarget: partial.claudeTarget ?? { runtime: 'host', wslDistro: null },
     codexTarget: partial.codexTarget ?? { runtime: 'host', wslDistro: null },
     antigravityTarget: partial.antigravityTarget ?? { runtime: 'host', wslDistro: null },
@@ -175,7 +179,10 @@ export function isSignInSavedHereOnly(local: RateLimitState, key: UsageProviderK
   if (key === 'zcode') {
     return local.zcodePlanApiKeyConfigured === true
   }
-  return key === 'deepseek' && local.deepseekApiKeyConfigured === true
+  if (key === 'deepseek') {
+    return local.deepseekApiKeyConfigured === true
+  }
+  return key === 'bf16' && local.bf16ApiKeyConfigured === true
 }
 
 // Only explicit setup failures qualify; unavailable can also mean an old CLI or an account switch without a reading.
@@ -192,6 +199,7 @@ const NOT_SET_UP_NEEDS_REASON: ReadonlySet<UsageProviderKey> = new Set([
   'copilot',
   'muse',
   'deepseek',
+  'bf16',
   'mistralVibe'
 ])
 

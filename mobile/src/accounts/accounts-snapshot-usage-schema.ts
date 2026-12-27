@@ -75,14 +75,23 @@ const PrepaidBalanceEntrySchema = z
     currencyCode: z.string().min(1),
     total: z.number().finite(),
     granted: z.number().finite(),
-    toppedUp: z.number().finite()
+    toppedUp: z.number().finite(),
+    reserved: z.number().finite().nonnegative().optional()
+  })
+  .passthrough()
+
+const PrepaidBalanceConcurrencySchema = z
+  .object({
+    inUse: z.number().int().nonnegative(),
+    limit: z.number().int().positive()
   })
   .passthrough()
 
 const PrepaidAccountBalanceSchema = z
   .object({
     available: z.boolean(),
-    entries: z.array(PrepaidBalanceEntrySchema)
+    entries: z.array(PrepaidBalanceEntrySchema),
+    concurrency: PrepaidBalanceConcurrencySchema.optional().catch(undefined)
   })
   .passthrough()
 

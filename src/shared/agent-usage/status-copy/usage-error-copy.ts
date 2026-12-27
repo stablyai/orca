@@ -16,6 +16,7 @@ import {
   getMuseUsageNotReportedLabel,
   getMistralVibeRefreshMessage
 } from './delegated-cli-refresh-copy'
+import { getApiKeyUsageExpiredMessage } from './api-key-usage-error-copy'
 import {
   isClaudeUsageWaitingForClaude,
   isCodexUsageWaitingForCodex,
@@ -154,9 +155,9 @@ export function getProviderUsageStatusLabel(
   if (isCodexUsageSignInRequired(p)) {
     return t('accounts.codex.usageSignInLabel', 'Signed out')
   }
-  // MiniMax and DeepSeek signal invalid/expired keys; generic refresh-failure copy is misleading.
+  // MiniMax, DeepSeek, and bf16.ai signal invalid/expired keys; generic refresh-failure copy is misleading.
   if (
-    (p.provider === 'minimax' || p.provider === 'deepseek') &&
+    (p.provider === 'minimax' || p.provider === 'deepseek' || p.provider === 'bf16') &&
     p.usageMetadata?.failureKind === 'stale-token'
   ) {
     return t('auto.components.status.bar.tooltip.minimax.expired.label', 'Sign-in expired')
@@ -300,22 +301,9 @@ export function getProviderUsageErrorMessage(
   if (isUsageRateLimitError(p) || p.usageMetadata?.failureKind === 'no-subscription') {
     return formatRateLimitUserFacingError(p.error, t) || p.error
   }
-  if (p.provider === 'deepseek' && p.usageMetadata?.failureKind === 'stale-token') {
-    return t(
-      'auto.components.status.bar.tooltip.deepseek.expired.apiKey',
-      'DeepSeek API key was rejected. Replace it in Settings.'
-    )
-  }
-  if (p.provider === 'minimax' && p.usageMetadata?.failureKind === 'stale-token') {
-    return p.usageMetadata.credentialSource === 'api-key'
-      ? t(
-          'auto.components.status.bar.tooltip.minimax.expired.apiKey',
-          'MiniMax API key expired. Replace it in Settings.'
-        )
-      : t(
-          'auto.components.status.bar.tooltip.minimax.expired.cookie',
-          'MiniMax session cookie expired. Replace it in Settings.'
-        )
+  const expiredApiKeyMessage = getApiKeyUsageExpiredMessage(p, t)
+  if (expiredApiKeyMessage) {
+    return expiredApiKeyMessage
   }
   if (isUsageAuthError(p.error)) {
     const name = getProviderDisplayName(p.provider)

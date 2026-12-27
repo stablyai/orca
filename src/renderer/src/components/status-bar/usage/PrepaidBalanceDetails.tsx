@@ -52,20 +52,52 @@ export function PrepaidBalanceDetails({
               {formatPrepaidBalanceEntry(entry)}
             </span>
           </div>
-          <div
-            className={`flex flex-wrap items-center gap-x-3 gap-y-0.5 tabular-nums ${mutedClass}`}
-          >
-            <span>
-              {t('auto.components.status.bar.prepaidBalance.toppedUp', 'Topped up {{amount}}', {
-                amount: formatCurrencyAmount(entry.toppedUp, entry.currencyCode)
-              })}
-            </span>
-            <span>
-              {t('auto.components.status.bar.prepaidBalance.granted', 'Granted {{amount}}', {
-                amount: formatCurrencyAmount(entry.granted, entry.currencyCode)
-              })}
-            </span>
-          </div>
+          {entry.reserved !== undefined ? (
+            entry.reserved > 0 || balance.concurrency ? (
+              <div
+                className={`flex flex-wrap items-center gap-x-3 gap-y-0.5 tabular-nums ${mutedClass}`}
+              >
+                {entry.reserved > 0 ? (
+                  <span>
+                    {t(
+                      'auto.components.status.bar.prepaidBalance.reserved',
+                      'Reserved {{amount}}',
+                      {
+                        amount: formatCurrencyAmount(entry.reserved, entry.currencyCode)
+                      }
+                    )}
+                  </span>
+                ) : null}
+                {balance.concurrency ? (
+                  <span>
+                    {t(
+                      'auto.components.status.bar.prepaidBalance.concurrency',
+                      'Concurrency {{inUse}}/{{limit}}',
+                      {
+                        inUse: balance.concurrency.inUse,
+                        limit: balance.concurrency.limit
+                      }
+                    )}
+                  </span>
+                ) : null}
+              </div>
+            ) : null
+          ) : (
+            <div
+              className={`flex flex-wrap items-center gap-x-3 gap-y-0.5 tabular-nums ${mutedClass}`}
+            >
+              <span>
+                {t('auto.components.status.bar.prepaidBalance.toppedUp', 'Topped up {{amount}}', {
+                  amount: formatCurrencyAmount(entry.toppedUp, entry.currencyCode)
+                })}
+              </span>
+              <span>
+                {t('auto.components.status.bar.prepaidBalance.granted', 'Granted {{amount}}', {
+                  amount: formatCurrencyAmount(entry.granted, entry.currencyCode)
+                })}
+              </span>
+            </div>
+          )}
         </div>
       ))}
       {!balance.available ? (
@@ -103,7 +135,19 @@ export function PrepaidBalanceRosterSummary({
       {balance.entries.map((entry) => (
         <span key={entry.currencyCode} className="inline-flex items-center gap-1.5 text-[11px]">
           <span className="font-medium text-foreground">{formatPrepaidBalanceEntry(entry)}</span>
-          {entry.granted > 0 && entry.toppedUp > 0 ? (
+          {entry.reserved !== undefined ? (
+            entry.reserved > 0 ? (
+              <span className="text-muted-foreground">
+                {t(
+                  'auto.components.status.bar.prepaidBalance.reservedShort',
+                  '({{reserved}} reserved)',
+                  {
+                    reserved: formatCurrencyAmount(entry.reserved, entry.currencyCode)
+                  }
+                )}
+              </span>
+            ) : null
+          ) : entry.granted > 0 && entry.toppedUp > 0 ? (
             <span className="text-muted-foreground">
               {t(
                 'auto.components.status.bar.prepaidBalance.splitShort',
@@ -117,6 +161,18 @@ export function PrepaidBalanceRosterSummary({
           ) : null}
         </span>
       ))}
+      {balance.concurrency ? (
+        <span className="text-[11px] text-muted-foreground">
+          {t(
+            'auto.components.status.bar.prepaidBalance.concurrencyShort',
+            '{{inUse}}/{{limit}} concurrent',
+            {
+              inUse: balance.concurrency.inUse,
+              limit: balance.concurrency.limit
+            }
+          )}
+        </span>
+      ) : null}
       {!balance.available ? (
         <span className="text-[11px] text-muted-foreground">
           {t('auto.components.status.bar.prepaidBalance.insufficientShort', 'Insufficient balance')}

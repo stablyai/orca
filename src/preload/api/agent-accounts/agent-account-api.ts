@@ -15,6 +15,7 @@ import type {
 import type { ZcodePlanCredentialsStatus } from '../../../shared/agent-accounts/usage-credentials/zcode-plan-sites'
 import type { MiniMaxCredentialsStatus } from '../../../shared/agent-accounts/usage-credentials/minimax-credentials-status'
 import type { DeepSeekCredentialsStatus } from '../../../shared/agent-accounts/usage-credentials/deepseek-credentials-status'
+import type { Bf16CredentialsStatus } from '#shared/agent-accounts/usage-credentials/bf16-credentials-status'
 
 export type CodexAccountsApi = {
   list: () => Promise<CodexRateLimitAccountsState>
@@ -126,6 +127,13 @@ export type DeepSeekCredentialsApi = {
   getStatus: () => Promise<DeepSeekCredentialsStatus>
   saveApiKey: (key: string) => Promise<DeepSeekCredentialsStatus>
   clearApiKey: () => Promise<DeepSeekCredentialsStatus>
+}
+
+export type Bf16CredentialsApi = {
+  // Report presence of the saved key and BF16_API_KEY env fallback without exposing either value.
+  getStatus: () => Promise<Bf16CredentialsStatus>
+  saveApiKey: (key: string) => Promise<Bf16CredentialsStatus>
+  clearApiKey: () => Promise<Bf16CredentialsStatus>
 }
 
 export type CodexConfigSyncApi = {
