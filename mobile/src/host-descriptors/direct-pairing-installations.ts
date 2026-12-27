@@ -204,6 +204,7 @@ export function setHostReachesOffLan(hostId: string, reaches: boolean): void {
     } else {
       offLanHosts.delete(hostId)
     }
+    changed()
   }
 }
 
@@ -250,6 +251,10 @@ function subscribe(listener: () => void): () => void {
   return () => {
     listeners.delete(listener)
   }
+}
+
+export function subscribeDirectPairingInstallations(listener: () => void): () => void {
+  return subscribe(listener)
 }
 
 /** Each directly paired host's installation, less pairings the host refused; re-read as they change. */
