@@ -1,21 +1,24 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { toast } from 'sonner'
-import { getAgentCatalog } from '@/lib/agent-catalog'
-import { useAppStore } from '@/store'
-import { applyDocumentTheme } from '@/lib/document-theme'
-import { resolvePaintedTheme } from '@/lib/terminal-app-theme'
-import { track } from '@/lib/telemetry'
+import { getAgentCatalog } from '@/lib/agent-catalog/agent-catalog'
+import { useAppStore } from '@/store/index'
+import { useAppStoreFields, useAppStoreKey } from '@/store/use-app-store-keys'
+import { selectOnboardingWorkspaceId } from './onboarding-workspace-selection'
+import { applyDocumentTheme } from '@/app-shell/appearance/document-theme'
+import { resolvePaintedTheme } from '@/app-shell/appearance/terminal-app-theme'
+import { track } from '@/diagnostics/telemetry/telemetry'
 import { buildAgentPickedPayload } from './agent-picked-payload'
-import type { GlobalSettings } from '../../../../shared/global-settings-types'
-import type { OnboardingState } from '../../../../shared/onboarding-state-types'
+import type { GlobalSettings } from '../../../../shared/settings/global-settings-types'
+import type { OnboardingState } from '../../../../shared/onboarding/onboarding-state-types'
 import type { TuiAgent } from '../../../../shared/agent-launch/catalog/tui-agent'
 import { STEPS, stepIndexAfterCompletedStep } from './use-onboarding-flow-types'
 import { useOnboardingAgentSurface } from './use-onboarding-agent-surface'
-import { persistStep, useCloseWith, usePersistCurrentStep } from './use-onboarding-flow-persistence'
-import { resolveOnboardingSettingsHydration } from './onboarding-settings-hydration'
-import { translate } from '@/i18n/i18n'
+import { useCloseWith, usePersistCurrentStep } from './use-onboarding-flow-persistence'
+import {
+  resolveOnboardingSettingsHydration,
+  useOnboardingSettingsGate
+} from './onboarding-settings-hydration'
 import { useOnboardingYoloPermissions } from './use-onboarding-yolo-permissions'
-import { isWindowsUserAgent } from '@/components/terminal-pane/pane-helpers'
+import { isWindowsUserAgent } from '@/app-shell/platform/user-agent-platform'
 import {
   isSkippedStepIndex,
   remapOpenOnboardingLastCompletedStep,
@@ -23,29 +26,33 @@ import {
   shouldSkipIntegrationsStep,
   shouldSkipWindowsTerminalStep
 } from './onboarding-flow-state'
-
+import { useOnboardingIntegrationsAutoAdvance } from './use-onboarding-integrations-auto-advance'
 import { useOnboardingFlowActions } from './use-onboarding-flow-actions'
 import { useOnboardingFlowTelemetry } from './use-onboarding-flow-telemetry'
-export { STEPS } from './use-onboarding-flow-types'
-export type { AgentSurface, StepId, StepNumber } from './use-onboarding-flow-types'
+import { appStoreActions } from '@/store/actions'
 
 export function useOnboardingFlow(
   onboarding: OnboardingState,
   onOnboardingChange: (state: OnboardingState) => void
 ) {
-  const settings = useAppStore((s) => s.settings)
-  const updateSettings = useAppStore((s) => s.updateSettings)
-  const detectedAgentIds = useAppStore((s) => s.detectedAgentIds)
-  const isDetectingAgents = useAppStore((s) => s.isDetectingAgents || s.isRefreshingAgents)
-  const pathSource = useAppStore((s) => s.pathSource)
-  const pathFailureReason = useAppStore((s) => s.pathFailureReason)
-  const openModal = useAppStore((s) => s.openModal)
-  const preflightStatus = useAppStore((s) => s.preflightStatus)
-  const preflightStatusChecked = useAppStore((s) => s.preflightStatusChecked)
-  const preflightStatusLoading = useAppStore((s) => s.preflightStatusLoading)
-  const refreshPreflightStatus = useAppStore((s) => s.refreshPreflightStatus)
-  const linearStatus = useAppStore((s) => s.linearStatus)
-  const linearStatusChecked = useAppStore((s) => s.linearStatusChecked)
+  const settings = useAppStoreKey('settings')
+  const { waitingForSettings, canNavigate } = useOnboardingSettingsGate(settings)
+  const updateSettingsOrThrow = appStoreActions.updateSettingsOrThrow
+  const detectedAgentIds = useAppStoreKey('detectedAgentIds')
+  const isDetectingAgents = useAppStoreFields(
+    ['isDetectingAgents', 'isRefreshingAgents'],
+    (s) => s.isDetectingAgents || s.isRefreshingAgents
+  )
+  const pathSource = useAppStoreKey('pathSource')
+  const pathFailureReason = useAppStoreKey('pathFailureReason')
+  const openModal = appStoreActions.openModal
+  const selectedWorkspaceId = useAppStore(selectOnboardingWorkspaceId)
+  const preflightStatus = useAppStoreKey('preflightStatus')
+  const preflightStatusChecked = useAppStoreKey('preflightStatusChecked')
+  const preflightStatusLoading = useAppStoreKey('preflightStatusLoading')
+  const refreshPreflightStatus = appStoreActions.refreshPreflightStatus
+  const linearStatus = useAppStoreKey('linearStatus')
+  const linearStatusChecked = useAppStoreKey('linearStatusChecked')
   // Why: renderToStaticMarkup uses Zustand's initial snapshot; the sync read keeps tests and the first client render aligned.
   const effectivePreflightStatus = preflightStatus ?? useAppStore.getState().preflightStatus
 
@@ -113,7 +120,6 @@ export function useOnboardingFlow(
   const setSelectedAgentInteractive = useCallback(
     (value: TuiAgent | null, fromCollapsedSection = false) => {
       agentInteractedRef.current = true
-      // Count changed picks, excluding repeated clicks on the current agent.
       const prev = selectedAgentRef.current
       setSelectedAgent(value)
       if (value === null || value === prev) {
@@ -138,6 +144,8 @@ export function useOnboardingFlow(
   const { agentSurface, setAgentSurface, chatAgents, chatDetected, refreshDetectedAgents } =
     useOnboardingAgentSurface({
       settings,
+      // Step 1 saves the surface, so only a flow that finished it has a choice to reflect.
+      surfaceChosen: remappedLastCompletedStep >= 1,
       selectedAgent,
       agentInteractedRef,
       setSelectedAgent
@@ -169,7 +177,7 @@ export function useOnboardingFlow(
   useEffect(() => {
     paintedThemeRef.current = paintedTheme
   }, [paintedTheme])
-  // Why per entry: "Skip to project setup" keeps the look the user arrived with, and each pick
+  // Why per entry: "Set up later" keeps the look the user arrived with, and each pick
   // replaces only its own mode's slot from here.
   const [themeLookBaseline, setThemeLookBaseline] = useState<GlobalSettings | null>(null)
   if (currentStep.id !== 'theme' && themeLookBaseline) {
@@ -192,48 +200,34 @@ export function useOnboardingFlow(
     [skipOptions]
   )
 
-  useEffect(() => {
-    if (currentStep.id !== 'integrations' || !preflightStatusChecked || !skipIntegrations) {
-      return
-    }
-    const nextIndex = getNextStepIndex(stepIndex)
-    setStepIndex(nextIndex)
-    // Why: persistence must resume at the next visible step, not bounce back through skipped optional pages.
-    const skippedThroughStepNumber = Math.max(
-      currentStep.stepNumber,
-      STEPS[nextIndex].stepNumber - 1
-    )
-    void persistStep(skippedThroughStepNumber).then(onOnboardingChange, (err) => {
-      toast.error(
-        translate(
-          'auto.components.onboarding.use.onboarding.flow.52acfbef51',
-          'Could not save progress'
-        ),
-        {
-          description: err instanceof Error ? err.message : String(err)
-        }
-      )
-    })
-  }, [
-    currentStep.id,
-    currentStep.stepNumber,
+  useOnboardingIntegrationsAutoAdvance({
+    canNavigate,
+    waitingForSettings,
+    currentStep,
     getNextStepIndex,
     onOnboardingChange,
     preflightStatusChecked,
     skipIntegrations,
-    stepIndex
-  ])
+    stepIndex,
+    setStepIndex
+  })
 
-  const { consumeStepDurationMs, setLifecycleRootRef, trackTaskSourcesSnapshot } =
-    useOnboardingFlowTelemetry({
-      remappedLastCompletedStep,
-      currentStep,
-      paintedThemeRef,
-      preflightStatus,
-      preflightStatusLoading,
-      linearStatus,
-      linearStatusChecked
-    })
+  const {
+    consumeStepDurationMs,
+    setLifecycleRootRef,
+    trackTaskSourcesSnapshot,
+    trackCurrentStepCompleted
+  } = useOnboardingFlowTelemetry({
+    settings,
+    remappedLastCompletedStep,
+    currentStep,
+    paintedThemeRef,
+    preflightStatus,
+    preflightStatusLoading,
+    linearStatus,
+    linearStatusChecked,
+    waitingForSettings
+  })
 
   // Why: auto-pick only on first mount; otherwise re-running would clobber/race the user's own agent selection.
   const didAutoSelectRef = useRef(false)
@@ -268,21 +262,24 @@ export function useOnboardingFlow(
     yoloPermissionsChosen,
     theme,
     settings,
-    updateSettings,
+    updateSettings: updateSettingsOrThrow,
     onboardingChecklist: onboarding.checklist,
     onOnboardingChange,
     setError
   })
 
-  const { next, skipToRepo, dismissOnboarding, back, jumpToStep } = useOnboardingFlowActions({
+  const { next, setUpLater, dismissOnboarding, back, jumpToStep } = useOnboardingFlowActions({
+    canNavigate,
     busyLabel,
     setBusyLabel,
     setError,
     currentStep,
     consumeStepDurationMs,
+    trackCurrentStepCompleted,
     trackTaskSourcesSnapshot,
     settings,
     persistCurrentStep,
+    selectedWorkspaceId,
     closeWith,
     openModal,
     getNextStepIndex,
@@ -293,13 +290,15 @@ export function useOnboardingFlow(
     agentSurface,
     themeLookBaseline,
     setTheme,
-    updateSettings,
+    updateSettings: updateSettingsOrThrow,
     skipOptions
   })
 
   return {
     settings,
-    updateSettings,
+    waitingForSettings,
+    canNavigate,
+    updateSettings: appStoreActions.updateSettings,
     stepIndex,
     progressSteps,
     progressStepIndex,
@@ -317,10 +316,11 @@ export function useOnboardingFlow(
     themeLookBaseline,
     setThemeLookBaseline,
     busyLabel,
+    hasSelectedWorkspace: selectedWorkspaceId !== null,
     detectedSet,
     isDetectingAgents,
     next,
-    skipToRepo,
+    setUpLater,
     dismissOnboarding,
     back,
     jumpToStep,

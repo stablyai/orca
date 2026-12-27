@@ -1,8 +1,16 @@
-// Slot manifests bind N-API/libc/glibc floor and file hashes to node-pty-prebuilt-slot.ts; N-API lets pinned and host Node share binaries (D2/D6).
+// Slot manifests bind N-API/libc/glibc floor and file hashes to node-pty-prebuilt-slot.ts; N-API lets pinned and host Node share binaries.
 import { createHash } from 'node:crypto'
 import { existsSync, readdirSync, readFileSync } from 'node:fs'
 import { createRequire } from 'node:module'
 import { join } from 'node:path'
+import {
+  ORCAD_PROVIDER_EXEC_FILENAME,
+  ORCAD_PROVIDER_EXEC_SLOT_FILE,
+  ORCAD_TERMINAL_HOST_SLOT_FILE,
+  ORCAD_WORKTREE_COW_CLONE_SLOT_FILE,
+  orcadTargetShipsTerminalHost,
+  orcadTargetShipsWorktreeCowClone
+} from '../../../../src/shared/remote-runtime/orcad-distribution/orcad-artifacts.ts'
 
 const require = createRequire(import.meta.url)
 
@@ -26,7 +34,25 @@ export const COMPAT_SLOT_ADDONS = Object.freeze({
 
 // Find native files missing compat replacements: base-target binaries require newer glibc/libstdc++ than the compat host.
 export function findCompatAddonGaps(targetFilenames, compatSources) {
-  return targetFilenames.filter((file) => file.endsWith('.node') && !compatSources.has(file))
+  return targetFilenames.filter(
+    (file) =>
+      (file.endsWith('.node') || file === ORCAD_PROVIDER_EXEC_FILENAME) && !compatSources.has(file)
+  )
+}
+
+/** Every POSIX slot carries the provider exec helper its server launches agent CLIs through. */
+export function slotNeedsProviderExec(slot) {
+  return !slot.startsWith('win32-')
+}
+
+/** Non-compat Linux glibc slots ship the Rust PTY host alongside node-pty. */
+export function slotNeedsTerminalHost(slot) {
+  return orcadTargetShipsTerminalHost(slot) && !isCompatSlot(slot)
+}
+
+/** Non-compat Linux glibc slots ship the reflink helper that makes worktree creates cheap. */
+export function slotNeedsWorktreeCowClone(slot) {
+  return orcadTargetShipsWorktreeCowClone(slot) && !isCompatSlot(slot)
 }
 
 export function isCompatSlot(slot) {
@@ -95,6 +121,7 @@ export function slotSourceFiles({ platform, arch, buildDir, nodePtyDir }) {
     const conptyRuntime = windowsConptyRuntimeDir(nodePtyDir, arch)
     const upstream = join(nodePtyDir, 'prebuilds', `win32-${arch}`)
     return [
+      ['journal-file-lock.exe', join(buildDir, 'journal-file-lock.exe')],
       ['conpty.node', join(buildDir, 'conpty.node')],
       ['conpty_console_list.node', join(upstream, 'conpty_console_list.node')],
       ['conpty/conpty.dll', join(conptyRuntime, 'conpty.dll')],
@@ -104,6 +131,7 @@ export function slotSourceFiles({ platform, arch, buildDir, nodePtyDir }) {
   }
   // macOS posix_spawns spawn-helper and builds it only there; Linux forks directly.
   return [
+    ['journal-file-lock', join(buildDir, 'journal-file-lock')],
     ['pty.node', join(buildDir, 'pty.node')],
     ...(platform === 'darwin' ? [['spawn-helper', join(buildDir, 'spawn-helper')]] : [])
   ]
@@ -149,13 +177,13 @@ export function highestGlibcNeed(binaryPaths, readVersionNeeds) {
   for (const path of binaryPaths) {
     for (const need of readVersionNeeds(path)) {
       const match = /^GLIBC_(\d+(?:\.\d+)*)$/.exec(need.name)
-      if (!need.weak && match) {
-        if (
-          !highest ||
-          compareGlibcVersions(parseGlibcVersion(match[1]), parseGlibcVersion(highest)) > 0
-        ) {
-          highest = match[1]
-        }
+      if (
+        !need.weak &&
+        match &&
+        (!highest ||
+          compareGlibcVersions(parseGlibcVersion(match[1]), parseGlibcVersion(highest)) > 0)
+      ) {
+        highest = match[1]
       }
     }
   }
@@ -194,11 +222,15 @@ export function findSlotProblems(manifest, prebuildsDir, requiredSlots) {
       problems.push(`${slot}: not built`)
       continue
     }
-    if (isCompatSlot(slot)) {
-      for (const addon of Object.keys(COMPAT_SLOT_ADDONS)) {
-        if (!Object.hasOwn(entry.files ?? {}, addon)) {
-          problems.push(`${slot}/${addon}: not built`)
-        }
+    const required = [
+      ...(isCompatSlot(slot) ? Object.keys(COMPAT_SLOT_ADDONS) : []),
+      ...(slotNeedsProviderExec(slot) ? [ORCAD_PROVIDER_EXEC_SLOT_FILE] : []),
+      ...(slotNeedsTerminalHost(slot) ? [ORCAD_TERMINAL_HOST_SLOT_FILE] : []),
+      ...(slotNeedsWorktreeCowClone(slot) ? [ORCAD_WORKTREE_COW_CLONE_SLOT_FILE] : [])
+    ]
+    for (const file of required) {
+      if (!Object.hasOwn(entry.files ?? {}, file)) {
+        problems.push(`${slot}/${file}: not built`)
       }
     }
     for (const [file, expected] of Object.entries(entry.files ?? {})) {

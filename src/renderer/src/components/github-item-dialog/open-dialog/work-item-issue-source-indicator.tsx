@@ -1,9 +1,9 @@
 import React, { useMemo } from 'react'
 import { useAppStore } from '@/store'
 import IssueSourceIndicator, { sameGitHubOwnerRepo } from '@/components/github/IssueSourceIndicator'
-import { parseOwnerRepoFromItemUrl } from '@/components/github/github-work-item-identity'
-import type { GitHubOwnerRepo } from '../../../../../shared/github/pull-request-types'
-import { PER_REPO_FETCH_LIMIT } from '../../../../../shared/work-items'
+import { parseGitHubItemRepository as parseOwnerRepoFromItemUrl } from '../../../../../shared/github/work-items/work-item-target'
+import type { GitHubRepositoryIdentity as GitHubOwnerRepo } from '../../../../../shared/github/repositories/repository-identity'
+import { PER_REPO_FETCH_LIMIT } from '../../../../../shared/work-items/work-item-pagination'
 
 // Recover the PR slug from this repo’s cache only; sibling forks may share an issue source but differ in PR origin.
 export function WorkItemIssueSourceIndicator({
@@ -15,7 +15,7 @@ export function WorkItemIssueSourceIndicator({
   repoId: string | null
   repoPath?: string | null
 }): React.JSX.Element | null {
-  // Sources are repo-level; query-keyed sibling entries are safe when the primary cache slot is absent.
+  // Sources are repo-level, so any read of this repo row under the same binding (e.g. the Tasks page's list) can supply them.
   const sources = useAppStore((s) =>
     s.getWorkItemsAnySourcesForRepo(repoId ?? '', PER_REPO_FETCH_LIMIT, repoPath ?? undefined)
   )

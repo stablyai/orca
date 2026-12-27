@@ -1,4 +1,3 @@
-import '../../../../../../shared/keybindings'
 import { keybindingMatchesAction } from '../../../../../../shared/keybindings/matching'
 import type { KeybindingOverrides } from '../../../../../../shared/keybindings/types'
 import {
@@ -6,7 +5,7 @@ import {
   findDomTextSearchRanges,
   type DomTextSearchInstance,
   type DomTextSearchScope
-} from '../../../../lib/dom-text-search-highlights'
+} from '../../../../lib/text-search/dom-text-search-highlights'
 
 export function isMarkdownPreviewFindShortcut(
   event: Pick<KeyboardEvent, 'key' | 'code' | 'metaKey' | 'ctrlKey' | 'altKey' | 'shiftKey'>,
@@ -33,7 +32,9 @@ const previewHighlights = createDomTextSearchHighlights({
 /** Per-preview identity for the highlight maps; only compared by reference. */
 export type MarkdownPreviewSearchInstance = DomTextSearchInstance
 
+const PREVIEW_SCOPE: DomTextSearchScope = { matchOptions: { foldFinalSigma: true } }
 const DOCUMENT_ONLY_SCOPE: DomTextSearchScope = {
+  ...PREVIEW_SCOPE,
   rejectElement: (element) =>
     element.closest(
       '.markdown-annotation-controls,[data-orca-export-hide],.code-block-copy-btn,.mermaid-block'
@@ -56,7 +57,7 @@ export function applyMarkdownPreviewSearchHighlights(
   const ranges = findDomTextSearchRanges(
     root,
     query,
-    options.documentOnly ? DOCUMENT_ONLY_SCOPE : {}
+    options.documentOnly ? DOCUMENT_ONLY_SCOPE : PREVIEW_SCOPE
   )
   previewHighlights.setMatches(instanceId, ranges)
   return ranges

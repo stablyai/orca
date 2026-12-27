@@ -1,35 +1,13 @@
-import { gitExecFileAsync } from '../command-runner/git-exec-file'
-import { isStableMissingGitRemoteError } from './stable-missing-git-remote-error'
-import type { GitAdmissionTier } from '../../../shared/rpc-contract/git-admission-tier-params'
+import { getConnectionExecutionHostId } from '#shared/execution-host/execution-host'
 import { requireReachableGitRoute } from '../../providers/execution-host-provider-dispatch'
-import { getConnectionExecutionHostId } from '../../../shared/execution-host'
+import {
+  readRemoteUrl,
+  withSharedRemoteUrlReads,
+  type RemoteUrlProbeContext
+} from './remote-url-read-cache'
+import { isStableMissingGitRemoteError } from './stable-missing-git-remote-error'
 
-// Bound config probes so stalled mounts or WSL cannot hold every forge lookup indefinitely.
-export const REMOTE_URL_PROBE_TIMEOUT_MS = 30_000
-
-export type RemoteUrlProbeContext = {
-  repoPath: string
-  connectionId?: string | null
-  wslDistro?: string
-  admissionTier?: GitAdmissionTier
-}
-
-/** Reads a remote URL, or null for an SSH repo, which this process does not serve. */
-export async function readRemoteUrl(
-  context: RemoteUrlProbeContext,
-  remoteName: string
-): Promise<string | null> {
-  if (context.connectionId) {
-    return null
-  }
-  const { stdout } = await gitExecFileAsync(['remote', 'get-url', remoteName], {
-    cwd: context.repoPath,
-    timeout: REMOTE_URL_PROBE_TIMEOUT_MS,
-    ...(context.wslDistro ? { wslDistro: context.wslDistro } : {}),
-    ...(context.admissionTier ? { admissionTier: context.admissionTier } : {})
-  })
-  return stdout
-}
+export { readRemoteUrl, withSharedRemoteUrlReads }
 
 const TRANSIENT_PROBE_PATTERNS = [
   /\btimed out\b/i,

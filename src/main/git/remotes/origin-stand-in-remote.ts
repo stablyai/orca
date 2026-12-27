@@ -1,0 +1,49 @@
+import { wslDistroForCommand } from '../../../shared/file-access/wsl-paths'
+import { deriveOriginStandInRemoteName } from '../../../shared/git/remotes/git-remote-identity'
+import { routeLocalGitOptions } from '../command-runner/host-routing/local-git-runtime-route'
+import { listCachedRemoteNames, type RemoteNameListingGitOptions } from './remote-name-listing'
+import { readCachedRemoteVerbose } from './remote-verbose-cache'
+
+async function readOriginStandInRemoteName(
+  repoPath: string,
+  connectionId: string | null | undefined,
+  localGitOptions: RemoteNameListingGitOptions
+): Promise<string | null> {
+  if (connectionId) {
+    return null
+  }
+  const routed = routeLocalGitOptions({ cwd: repoPath, wslDistro: localGitOptions.wslDistro })
+  const effectiveWslDistro = wslDistroForCommand(repoPath) ?? routed.wslDistro ?? undefined
+  const routedListingOptions: RemoteNameListingGitOptions = {
+    ...localGitOptions,
+    ...(effectiveWslDistro ? { wslDistro: effectiveWslDistro } : {})
+  }
+  const names = await listCachedRemoteNames(repoPath, connectionId, routedListingOptions)
+  if (!names?.some((name) => name !== 'origin' && name !== 'upstream')) {
+    return null
+  }
+  try {
+    const stdout = await readCachedRemoteVerbose(repoPath, {
+      ...(effectiveWslDistro ? { wslDistro: effectiveWslDistro } : {}),
+      ...(localGitOptions.admissionTier ? { admissionTier: localGitOptions.admissionTier } : {})
+    })
+    return deriveOriginStandInRemoteName(stdout)
+  } catch {
+    return null
+  }
+}
+
+/** Origin's GitHub role falls to the remote project identity reads when origin is missing or a local path. */
+export async function resolveOriginWithStandIn<T>(
+  repoPath: string,
+  connectionId: string | null | undefined,
+  localGitOptions: RemoteNameListingGitOptions,
+  resolveRemote: (remoteName: string) => Promise<T | null>
+): Promise<T | null> {
+  const origin = await resolveRemote('origin')
+  if (origin !== null) {
+    return origin
+  }
+  const standIn = await readOriginStandInRemoteName(repoPath, connectionId, localGitOptions)
+  return standIn ? resolveRemote(standIn) : null
+}

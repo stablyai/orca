@@ -51,6 +51,8 @@ export type TerminalTab = {
   generatedTitle?: string | null
   /** Stable AI Vault conversation name, bound to its provider session identity. */
   aiVaultTitle?: AiVaultSessionTitle | null
+  /** Mirror-only, never saved: the paired host publishes this tab's session name, so this client doesn't resolve its own. */
+  sessionTitleFromHost?: true
   /** Stable label from the tab-bar Quick Command that created this terminal. */
   quickCommandLabel?: string | null
   customTitle: string | null
@@ -77,8 +79,9 @@ export type TerminalTab = {
   /** Navigation-driven remounts must not bump workspace activity/sortEpoch and reorder the sidebar on click.
    * Transient handoff consumed by PTY lifecycle; split layouts count multiple pending spawns. Never persist. */
   pendingActivationSpawn?: boolean | number
-  /** Saved bindings identify restored panes; host retirement must match that identity. Transient until PTY binding. */
-  restoredFromSession?: true
+  /** Saved bindings identify restored panes; host retirement must match that identity. Transient until PTY binding.
+   * `server`: a paired server's saved session held this tab, so its saved PTY ids may be that server's own. */
+  restoredFromSession?: true | 'server'
   /** Never persist in-flight recovery: stale ledgers would refuse valid post-restart recovery. Sanitize like pendingActivationSpawn. */
   recovery?: TerminalTabRecoveryLedger
 }
@@ -116,4 +119,9 @@ export type TerminalLayoutSnapshot = {
   lastGridsByLeafId?: Record<string, TerminalGrid>
 }
 
-export type TerminalGrid = { cols: number; rows: number }
+export type TerminalGrid = {
+  cols: number
+  rows: number
+  /** An indefinitely phone-sized pane needs its desktop dimensions for Restore after restart. */
+  desktopBeforePhone?: { cols: number; rows: number }
+}

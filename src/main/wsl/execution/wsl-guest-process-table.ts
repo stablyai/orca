@@ -6,7 +6,7 @@ import {
   parseWslGuestPaneProcesses,
   WSL_GUEST_PANE_PROCESS_SCRIPT,
   type WslGuestProcessRow
-} from '../../persistence/moving-wsl-projects/wsl-move-guest-foreground'
+} from '../../persistence/moving-wsl-projects/quiescence/wsl-move-guest-foreground'
 import { runWslProcess } from './wsl-runner'
 import { blockedWslDistroForPath } from '../filesystem/wsl-unc-access-gate'
 
@@ -26,7 +26,7 @@ export function readWslGuestProcessTable(distro: string): Promise<WslGuestProces
 }
 
 async function readRunningGuestProcessTable(distro: string): Promise<WslGuestProcessRow[] | null> {
-  // An automatic move must not boot the distro to list it (E9); a stopped one runs nothing.
+  // An automatic move must not boot the distro to list it; a stopped one runs nothing.
   const blocked = await blockedWslDistroForPath('', distro)
   if (blocked) {
     return blocked.state === 'stopped' ? [] : null

@@ -1,0 +1,104 @@
+// Share URL parsing between main terminal side-effect PR facts and renderer link pickers.
+const GH_ITEM_PATH_RE = /^\/([^/]+)\/([^/]+)\/(issues|pull)\/(\d+)(?:\/.*)?$/i
+
+export type RepoSlug = {
+  owner: string
+  repo: string
+  host?: string
+}
+
+export type GitHubIssueOrPRLink = {
+  slug: RepoSlug
+  number: number
+  type: 'issue' | 'pr'
+}
+
+export function buildGitHubRepoUrl(slug: RepoSlug | null | undefined): string | null {
+  if (!slug?.owner || !slug.repo) {
+    return null
+  }
+  // Preserve GHES identity instead of defaulting Enterprise links to github.com.
+  const host = slug.host ?? 'github.com'
+  return `https://${host}/${encodeURIComponent(slug.owner)}/${encodeURIComponent(slug.repo)}`
+}
+
+function matchGitHubItemPath(url: URL): RegExpExecArray | null {
+  return GH_ITEM_PATH_RE.exec(url.pathname)
+}
+
+// A scheme-less github.com/... paste names the same page as its https:// URL.
+export function isSchemelessGitHubUrl(value: string): boolean {
+  return /^(?:www\.)?github\.com\//i.test(value)
+}
+
+function parseHttpUrl(value: string): URL | null {
+  try {
+    const url = new URL(isSchemelessGitHubUrl(value) ? `https://${value}` : value)
+    return url.protocol === 'https:' || url.protocol === 'http:' ? url : null
+  } catch {
+    return null
+  }
+}
+
+function parseGitHubItemNumber(value: string): number | null {
+  const parsed = Number.parseInt(value, 10)
+  return parsed > 0 ? parsed : null
+}
+
+/** Parse bare/# issue or PR numbers and full GitHub URLs. */
+export function parseGitHubIssueOrPRNumber(input: string): number | null {
+  const trimmed = input.trim()
+  if (!trimmed) {
+    return null
+  }
+
+  const numeric = trimmed.startsWith('#') ? trimmed.slice(1) : trimmed
+  if (/^\d+$/.test(numeric)) {
+    return parseGitHubItemNumber(numeric)
+  }
+
+  const url = parseHttpUrl(trimmed)
+  if (!url) {
+    return null
+  }
+
+  const match = matchGitHubItemPath(url)
+  if (!match) {
+    return null
+  }
+
+  return parseGitHubItemNumber(match[4])
+}
+
+/** Parse owner/repo/number from GitHub-shaped issue/PR URLs; return null for other inputs. */
+export function parseGitHubIssueOrPRLink(input: string): GitHubIssueOrPRLink | null {
+  const trimmed = input.trim()
+  if (!trimmed) {
+    return null
+  }
+
+  const url = parseHttpUrl(trimmed)
+  if (!url) {
+    return null
+  }
+
+  const match = matchGitHubItemPath(url)
+  if (!match) {
+    return null
+  }
+  const number = parseGitHubItemNumber(match[4])
+  if (number === null) {
+    return null
+  }
+
+  return {
+    // URL identity must preserve GHES server and non-default port; hostname would redirect API calls to 443.
+    slug: {
+      owner: match[1],
+      repo: match[2],
+      host: url.host === 'www.github.com' ? 'github.com' : url.host
+    },
+    type: match[3].toLowerCase() === 'pull' ? 'pr' : 'issue',
+    number
+  }
+}

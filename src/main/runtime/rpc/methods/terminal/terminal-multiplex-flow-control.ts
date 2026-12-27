@@ -1,10 +1,5 @@
-import {
-  TERMINAL_MULTIPLEX_ACK_BATCH_BYTES,
-  TERMINAL_MULTIPLEX_ACK_STREAM_MAX_WINDOW_BYTES,
-  TERMINAL_MULTIPLEX_ACK_TOTAL_MAX_WINDOW_BYTES,
-  TERMINAL_MULTIPLEX_RECOVERY_SCROLLBACK_ROWS
-} from '../../../../../shared/terminal/stream/terminal-multiplex-flow-control'
-import { drainTerminalMultiplexRoundRobin } from '../../terminal-multiplex-round-robin'
+import { TERMINAL_MULTIPLEX_RECOVERY_SCROLLBACK_ROWS } from '../../../../../shared/terminal/stream/terminal-multiplex-flow-control'
+import { drainTerminalMultiplexRoundRobin } from '../../terminal/terminal-multiplex-round-robin'
 import {
   sendSnapshotFrames,
   serializeBudgetedRequestedSnapshot
@@ -14,23 +9,29 @@ import {
   type TerminalMultiplexConnection
 } from './terminal-multiplex-connection'
 import type { TerminalMultiplexStream } from './terminal-stream-types'
-import type { TerminalOutputFrameChunk } from '../../terminal-output-frame-chunks'
+import {
+  ackLinkHasRoomForHistory,
+  creditAckWindow,
+  releaseAckPendingHoldbackIfDrained
+} from './terminal-multiplex-ack-window'
+import type { TerminalOutputFrameChunk } from '../../terminal/terminal-output-frame-chunks'
 import {
   markYieldedQueriesDiscardedInFrames,
-  replaySnapshotCoveredStatelessQueries
+  replaySnapshotCoveredQueries
 } from './terminal-multiplex-yielded-queries'
 
 export function installMultiplexFlowControl(state: TerminalMultiplexConnection): void {
   const { runtime, streams } = state
-  // Snapshots bypass ACK windows; restore history only after link drain so sustained floods cannot outrun intake.
   const linkHasRoomForHistory = (stream: TerminalMultiplexStream): boolean =>
-    stream.ackInFlightBytes <= TERMINAL_MULTIPLEX_ACK_BATCH_BYTES &&
-    state.ackTotalInFlightBytes <= TERMINAL_MULTIPLEX_ACK_BATCH_BYTES
+    ackLinkHasRoomForHistory(state, stream)
   state.sendAckRecoverySnapshot = async (stream: TerminalMultiplexStream): Promise<void> => {
     if (
       !isMultiplexStreamAttached(state, stream) ||
       stream.outputPaused ||
-      stream.ackRecoverySnapshotInFlight
+      stream.exitDrainTimer ||
+      stream.ackRecoverySnapshotInFlight ||
+      // Images bypass ACK windows, so one per drained window keeps a slow link from queueing them without bound.
+      stream.ackRecoveryAwaitedBytes > 0
     ) {
       return
     }
@@ -39,11 +40,15 @@ export function installMultiplexFlowControl(state: TerminalMultiplexConnection):
       // Replace client history after dropped output; its retained history no longer reaches this screen.
       const carriesHistory = linkHasRoomForHistory(stream)
       const serialized = await serializeBudgetedRequestedSnapshot(
-        runtime,
+        runtime.parts.screens,
         stream.ptyId,
         carriesHistory ? TERMINAL_MULTIPLEX_RECOVERY_SCROLLBACK_ROWS : 0
       )
-      if (!isMultiplexStreamAttached(state, stream) || stream.outputPaused) {
+      if (
+        !isMultiplexStreamAttached(state, stream) ||
+        stream.outputPaused ||
+        stream.exitDrainTimer
+      ) {
         return
       }
       if (!serialized) {
@@ -68,6 +73,7 @@ export function installMultiplexFlowControl(state: TerminalMultiplexConnection):
           alternateScreen: serialized.alternateScreen,
           terminalOwner: serialized.terminalOwner,
           lastTitle: serialized.lastTitle,
+          mode2031Subscribed: !stream.isMobile && runtime.isMode2031Subscribed(stream.ptyId),
           truncatedByByteBudget: serialized.truncatedByByteBudget,
           scrollbackRows: serialized.scrollbackRows,
           data: serialized.data
@@ -75,6 +81,10 @@ export function installMultiplexFlowControl(state: TerminalMultiplexConnection):
       )
       if (!publication.published) {
         throw new Error('Remote terminal recovery snapshot was not published.')
+      }
+      stream.ackRecoveryAwaitedBytes = stream.ackInFlightBytes
+      if (state.linkEstimate.enabled) {
+        state.linkEstimate.noteImageSent(publication.bytes)
       }
       if (!isMultiplexStreamAttached(state, stream)) {
         throw new Error('Remote terminal recovery snapshot stream detached.')
@@ -90,12 +100,13 @@ export function installMultiplexFlowControl(state: TerminalMultiplexConnection):
           (total, chunk) => total + chunk.bytes.byteLength,
           0
         )
+        releaseAckPendingHoldbackIfDrained(state, stream)
       }
       stream.ackPendingOutputOverflowed = false
       stream.ackRecoveryHistoryOwed = !carriesHistory
-      replaySnapshotCoveredStatelessQueries(state, stream, [], serialized.seq)
+      replaySnapshotCoveredQueries(state, stream, [], serialized.seq)
     } catch (error) {
-      if (!isMultiplexStreamAttached(state, stream)) {
+      if (!isMultiplexStreamAttached(state, stream) || stream.exitDrainTimer) {
         return
       }
       state.sendStreamError(
@@ -127,7 +138,7 @@ export function installMultiplexFlowControl(state: TerminalMultiplexConnection):
       flushed < maxChunks &&
       state.canSendAckGatedOutput(stream, stream.ackPendingOutput[flushed]!.bytes.byteLength)
     ) {
-      if (!state.sendAckGatedOutput(stream, stream.ackPendingOutput[flushed]!)) {
+      if (!state.sendAckGatedOutput(stream, stream.ackPendingOutput[flushed]!, true)) {
         return flushed
       }
       flushed += 1
@@ -138,10 +149,21 @@ export function installMultiplexFlowControl(state: TerminalMultiplexConnection):
         (total, pending) => total + pending.bytes.byteLength,
         0
       )
+      if (stream.exitDrainTimer && stream.ackPendingOutput.length === 0) {
+        // Detach releases shared credit and runs the scheduler again, so finish outside this round.
+        queueMicrotask(() => {
+          if (isMultiplexStreamAttached(state, stream)) {
+            state.detachStream(stream.streamId, 'exited')
+          }
+        })
+      }
     }
+    releaseAckPendingHoldbackIfDrained(state, stream)
     if (
       stream.ackRecoveryHistoryOwed &&
       stream.ackPendingOutput.length === 0 &&
+      // Flagging overflow while the gate holds the image would queue live output (echo) behind it.
+      stream.ackRecoveryAwaitedBytes === 0 &&
       linkHasRoomForHistory(stream)
     ) {
       // The flood settled: one recovery now replaces the screen-only image and its history.
@@ -171,17 +193,13 @@ export function installMultiplexFlowControl(state: TerminalMultiplexConnection):
     if (!stream.ackOutput || bytes <= 0) {
       return
     }
-    const acknowledged = Math.min(stream.ackInFlightBytes, bytes)
-    stream.ackWindowBytes = Math.min(
-      TERMINAL_MULTIPLEX_ACK_STREAM_MAX_WINDOW_BYTES,
-      stream.ackWindowBytes + acknowledged
-    )
-    state.ackTotalWindowBytes = Math.min(
-      TERMINAL_MULTIPLEX_ACK_TOTAL_MAX_WINDOW_BYTES,
-      state.ackTotalWindowBytes + acknowledged
-    )
-    stream.ackInFlightBytes -= acknowledged
-    state.ackTotalInFlightBytes = Math.max(0, state.ackTotalInFlightBytes - acknowledged)
+    const acknowledged = creditAckWindow(state, stream, bytes)
+    if (state.linkEstimate.enabled) {
+      state.linkEstimate.noteAcknowledged(stream, acknowledged)
+    }
     state.flushAllAckPendingOutput()
+    if (stream.ackPendingOutput.length === 0 && !stream.ackPendingOutputOverflowed) {
+      stream.ackOutputWaited = false
+    }
   }
 }

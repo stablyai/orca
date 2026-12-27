@@ -1,22 +1,21 @@
 import { translate } from '@/i18n/i18n'
+import type { Translate } from '@/i18n/use-translate'
 import {
   evaluateRuntimeCompat,
   type RuntimeCompatVerdict
-} from '../../../../../../shared/protocol-compat'
-import { describeRuntimeCompatBlock } from '@/lib/runtime-host-copy'
+} from '../../../../../../shared/remote-runtime/protocol/protocol-compat'
+import { describeRuntimeCompatBlock } from '@/runtime/hosts/display/runtime-host-copy'
 import {
   MIN_COMPATIBLE_RUNTIME_SERVER_VERSION,
   RUNTIME_PROTOCOL_VERSION
-} from '../../../../../../shared/protocol-version'
+} from '../../../../../../shared/remote-runtime/protocol/protocol-version'
 import {
   PROJECT_HOST_SETUP_RUNTIME_CAPABILITY,
   WORKSPACE_RUN_CONTEXT_RUNTIME_CAPABILITY
-} from '../../../../../../shared/worktree-runtime-capabilities'
-import { TASK_SOURCE_CONTEXT_RUNTIME_CAPABILITY } from '../../../../../../shared/task-source-runtime-capabilities'
-import type { RuntimeStatus } from '../../../../../../shared/runtime-session-contracts'
-import '@/runtime/runtime-host-connection-state'
+} from '../../../../../../shared/remote-runtime/protocol/worktree-runtime-capabilities'
+import { TASK_SOURCE_CONTEXT_RUNTIME_CAPABILITY } from '../../../../../../shared/work-items/task-source-runtime-capabilities'
+import type { RuntimeStatus } from '../../../../../../shared/remote-runtime/session-graph/runtime-session-contracts'
 import {
-  isConnectedRuntimeHostState,
   runtimeHostConnectionState,
   type RuntimeHostConnectionState as RuntimeServerConnectionState
 } from '../../../../../../shared/remote-runtime/host-status/runtime-host-connection-state'
@@ -44,31 +43,10 @@ export function evaluateHostDetails(status: RuntimeStatus): RuntimeCompatVerdict
   })
 }
 
-export function getHostDetailsSummary(details: RuntimeHostDetails | undefined): string {
-  if (!details || details.status === 'loading') {
-    return translate('auto.components.settings.RuntimeEnvironmentsPane.5120beaac6', 'Checking…')
-  }
-  if (details.status === 'error' && !isTransportConnected(details)) {
-    return translate(
-      'auto.components.settings.RuntimeEnvironmentsPane.c8791efc45',
-      'Status unavailable'
-    )
-  }
-  if (details.runtimeStatus === null && details.compatibility === null) {
-    return translate(
-      'auto.components.settings.RuntimeEnvironmentsPane.serverRuntimeUnavailable',
-      'Orca unavailable'
-    )
-  }
-  if (details.compatibility?.kind === 'blocked') {
-    return details.compatibility.reason === 'client-too-old'
-      ? translate('auto.components.settings.RuntimeEnvironmentsPane.62ac182a27', 'Update client')
-      : translate('auto.components.settings.RuntimeEnvironmentsPane.86ed75bec8', 'Update server')
-  }
-  return translate('auto.components.settings.RuntimeEnvironmentsPane.9a91c4a0eb', 'Compatible')
-}
-
-export function getHostDetailsDescription(details: RuntimeHostDetails | undefined): string | null {
+export function getHostDetailsDescription(
+  details: RuntimeHostDetails | undefined,
+  t: Translate = translate
+): string | null {
   if (!details || details.status === 'loading') {
     return null
   }
@@ -76,10 +54,10 @@ export function getHostDetailsDescription(details: RuntimeHostDetails | undefine
     return details.error
   }
   if (details.compatibility?.kind === 'blocked') {
-    return describeRuntimeCompatBlock(details.compatibility)
+    return describeRuntimeCompatBlock(details.compatibility, t)
   }
   if (details.runtimeStatus === null && details.compatibility === null) {
-    const unavailableDescription = translate(
+    const unavailableDescription = t(
       'auto.components.settings.RuntimeEnvironmentsPane.serverRuntimeUnavailableDescription',
       'SSH transport is connected, but the Orca runtime did not answer. The host may still be running.'
     )
@@ -88,10 +66,13 @@ export function getHostDetailsDescription(details: RuntimeHostDetails | undefine
   return null
 }
 
-export function getRuntimeCapabilitiesSummary(status: RuntimeStatus | null | undefined): string {
+export function getRuntimeCapabilitiesSummary(
+  status: RuntimeStatus | null | undefined,
+  t: Translate = translate
+): string {
   const capabilities = status?.capabilities ?? []
   if (capabilities.length === 0) {
-    return translate(
+    return t(
       'auto.components.settings.RuntimeEnvironmentsPane.4b5c6d7e8f',
       'No capabilities reported'
     )
@@ -102,14 +83,15 @@ export function getRuntimeCapabilitiesSummary(status: RuntimeStatus | null | und
 }
 
 export function getHostModelCapabilitySummary(
-  status: RuntimeStatus | null | undefined
+  status: RuntimeStatus | null | undefined,
+  t: Translate = translate
 ): string | null {
   if (!status) {
     return null
   }
   const capabilities = status.capabilities
   if (!capabilities) {
-    return translate(
+    return t(
       'auto.components.settings.RuntimeEnvironmentsPane.hostModelCapabilityUnknown',
       'Host model support: checking server capabilities'
     )
@@ -120,13 +102,13 @@ export function getHostModelCapabilitySummary(
     WORKSPACE_RUN_CONTEXT_RUNTIME_CAPABILITY
   ].filter((capability) => !capabilities.includes(capability))
   if (missing.length === 0) {
-    return translate(
+    return t(
       'auto.components.settings.RuntimeEnvironmentsPane.hostModelCapabilitySupported',
       'Host model support: ready'
     )
   }
   const missingLabels = missing.map(getHostModelCapabilityLabel)
-  return translate(
+  return t(
     'auto.components.settings.RuntimeEnvironmentsPane.hostModelCapabilityMissing',
     'Host model support: update server for {{value0}}',
     { value0: missingLabels.join(', ') }
@@ -153,18 +135,6 @@ function getHostModelCapabilityLabel(capability: string): string {
     default:
       return capability
   }
-}
-
-export function getActiveServerModeDescription(allowLocalRuntime: boolean): string {
-  return allowLocalRuntime
-    ? translate(
-        'auto.components.settings.serverList.defaultHostHelp',
-        'Existing projects stay where they are.'
-      )
-    : translate(
-        'auto.components.settings.serverList.defaultHostWebHelp',
-        'This browser opens new projects on the chosen server.'
-      )
 }
 
 export function isRuntimeEnvironmentRemovalBlocked(
@@ -200,39 +170,32 @@ export function getRuntimeServerConnectionState(
   })
 }
 
-export function isRuntimeServerTransportConnected(state: RuntimeServerConnectionState): boolean {
-  return isConnectedRuntimeHostState(state)
-}
-
-export function getRuntimeServerConnectionLabel(state: RuntimeServerConnectionState): string {
+export function getRuntimeServerConnectionLabel(
+  state: RuntimeServerConnectionState,
+  t: Translate = translate
+): string {
   switch (state) {
     case 'connected':
-      return translate(
-        'auto.components.settings.RuntimeEnvironmentsPane.serverConnected',
-        'Connected'
-      )
+      return t('auto.components.settings.RuntimeEnvironmentsPane.serverConnected', 'Connected')
     case 'runtime-unavailable':
-      return translate(
+      return t(
         'auto.components.settings.RuntimeEnvironmentsPane.serverRuntimeUnavailable',
         'Orca unavailable'
       )
     case 'workspace-window-closed':
-      return translate(
+      return t(
         'auto.components.settings.RuntimeEnvironmentsPane.serverWorkspaceWindowClosed',
         'Workspace window closed'
       )
     case 'reconnecting':
-      return translate(
+      return t(
         'auto.components.settings.RuntimeEnvironmentsPane.serverReconnecting',
         'Reconnecting'
       )
     case 'checking':
-      return translate(
-        'auto.components.settings.RuntimeEnvironmentsPane.serverChecking',
-        'Checking…'
-      )
+      return t('auto.components.settings.RuntimeEnvironmentsPane.serverChecking', 'Checking…')
     case 'disconnected':
-      return translate(
+      return t(
         'auto.components.settings.RuntimeEnvironmentsPane.serverDisconnected',
         'Disconnected'
       )

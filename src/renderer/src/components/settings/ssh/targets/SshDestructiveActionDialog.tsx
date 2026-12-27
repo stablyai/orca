@@ -1,3 +1,4 @@
+import type { ReactNode } from 'react'
 import { Info, Loader2 } from 'lucide-react'
 import { Button } from '../../../ui/button'
 import {
@@ -8,7 +9,7 @@ import {
   DialogHeader,
   DialogTitle
 } from '../../../ui/dialog'
-import { translate } from '@/i18n/i18n'
+import { useTranslate } from '@/i18n/use-translate'
 
 const MAX_FULL_TARGET_LABELS = 10
 const COLLAPSED_TARGET_LABELS = 8
@@ -21,6 +22,7 @@ type SshDestructiveActionDialogProps = {
   /** Several names, one per line; long lists collapse past the first few. */
   targetLabels?: readonly string[]
   notice?: string
+  children?: ReactNode
   actionLabel: string
   busyLabel?: string
   isBusy?: boolean
@@ -35,12 +37,14 @@ export function SshDestructiveActionDialog({
   targetLabel,
   targetLabels,
   notice,
+  children,
   actionLabel,
   busyLabel,
   isBusy = false,
   onOpenChange,
   onConfirm
 }: SshDestructiveActionDialogProps): React.JSX.Element {
+  const t = useTranslate()
   const labels = targetLabels ?? []
   const shownLabels =
     labels.length > MAX_FULL_TARGET_LABELS ? labels.slice(0, COLLAPSED_TARGET_LABELS) : labels
@@ -55,49 +59,50 @@ export function SshDestructiveActionDialog({
         onOpenChange(nextOpen)
       }}
     >
-      <DialogContent className="max-w-sm sm:max-w-sm" showCloseButton={false}>
+      <DialogContent size="confirm" scrollable>
         <DialogHeader>
           <DialogTitle>{title}</DialogTitle>
-          <DialogDescription>{description}</DialogDescription>
+          <DialogDescription asChild>
+            <div className="space-y-3">
+              <p>{description}</p>
+              {targetLabel ? (
+                <div className="scrollbar-sleek max-h-32 overflow-y-auto rounded-md border border-border/70 bg-muted/35 px-3 py-2 text-xs break-words">
+                  {targetLabel}
+                </div>
+              ) : null}
+              {shownLabels.length > 0 ? (
+                <ul className="scrollbar-sleek max-h-56 overflow-y-auto rounded-md border border-border/70 bg-muted/35 px-3 py-2 text-xs">
+                  {shownLabels.map((label, index) => (
+                    <li key={`${index}:${label}`} className="break-words py-0.5">
+                      {label}
+                    </li>
+                  ))}
+                  {hiddenLabelCount > 0 ? (
+                    <li className="py-0.5">
+                      {t(
+                        'auto.components.settings.SshDestructiveActionDialog.moreTargets',
+                        '+{{count}} more',
+                        { count: hiddenLabelCount }
+                      )}
+                    </li>
+                  ) : null}
+                </ul>
+              ) : null}
+              {notice ? (
+                <p className="flex items-start gap-2 text-xs">
+                  <Info className="mt-0.5 size-3 shrink-0" />
+                  {notice}
+                </p>
+              ) : null}
+              {children}
+            </div>
+          </DialogDescription>
         </DialogHeader>
-
-        {targetLabel ? (
-          <div className="scrollbar-sleek max-h-32 overflow-y-auto rounded-md border border-border/70 bg-muted/35 px-3 py-2 text-xs">
-            <div className="break-words text-muted-foreground">{targetLabel}</div>
-          </div>
-        ) : null}
-
-        {shownLabels.length > 0 ? (
-          <ul className="scrollbar-sleek max-h-56 overflow-y-auto rounded-md border border-border/70 bg-muted/35 px-3 py-2 text-xs text-muted-foreground">
-            {shownLabels.map((label, index) => (
-              <li key={`${index}:${label}`} className="break-words py-0.5">
-                {label}
-              </li>
-            ))}
-            {hiddenLabelCount > 0 ? (
-              <li className="py-0.5">
-                {translate(
-                  'auto.components.settings.SshDestructiveActionDialog.moreTargets',
-                  '+{{count}} more',
-                  { count: hiddenLabelCount }
-                )}
-              </li>
-            ) : null}
-          </ul>
-        ) : null}
-
-        {notice ? (
-          <p className="flex items-start gap-2 text-xs text-muted-foreground">
-            <Info className="mt-0.5 size-3 shrink-0" />
-            {notice}
-          </p>
-        ) : null}
-
         <DialogFooter>
-          <Button variant="outline" onClick={() => onOpenChange(false)} disabled={isBusy}>
-            {translate('auto.components.settings.SshDestructiveActionDialog.895b216267', 'Cancel')}
+          <Button variant="outline" size="sm" onClick={() => onOpenChange(false)} disabled={isBusy}>
+            {t('auto.components.settings.SshDestructiveActionDialog.895b216267', 'Cancel')}
           </Button>
-          <Button variant="destructive" onClick={onConfirm} disabled={isBusy} className="gap-1.5">
+          <Button variant="destructive" size="sm" onClick={onConfirm} disabled={isBusy}>
             {isBusy ? <Loader2 className="size-3 animate-spin" /> : null}
             {isBusy ? (busyLabel ?? actionLabel) : actionLabel}
           </Button>

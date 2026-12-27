@@ -1,6 +1,6 @@
 import { tmpdir } from 'node:os'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import type { TerminalSurfaceCloseTarget } from '../../../shared/workspace-layout/terminal-surface-close-target'
+import type { TerminalSurfaceCloseTarget } from '../../../shared/workspace-layout/terminal-surfaces/terminal-surface-close-target'
 import { makeRepo } from '../persistence-test-harness'
 import {
   closeMoveTestStores,
@@ -13,7 +13,7 @@ import {
   TARGET,
   tabsHoldingLeaf,
   WT
-} from './terminal-leaf-move-fixture'
+} from './testing/terminal-leaf-move-fixture'
 import { closeLeafOrTab } from './terminal-topology-commit'
 
 vi.mock('electron', () => ({
@@ -38,6 +38,7 @@ afterEach(closeMoveTestStores)
 
 const request = { ...moveRequest, ptyId: 'pty-agent' }
 
+/** What `session:close-terminal-surface` commits for a close the renderer already performed. */
 async function rendererClose(
   store: ReturnType<typeof openStore>,
   target: TerminalSurfaceCloseTarget,
@@ -52,7 +53,8 @@ async function rendererClose(
       ownerMatches: () => true,
       hostIds: () => ['local'],
       getSession: (hostId) => store.getWorkspaceSession(hostId),
-      setSession: (session, hostId) => store.setWorkspaceSession(session, hostId),
+      setSession: (session, hostId) =>
+        store.parts.sessionSnapshots.setWorkspaceSession(session, hostId),
       onClosed: () => {}
     })
   )
@@ -63,7 +65,7 @@ async function openMovedStore() {
   const store = openStore(dataFile)
   store.addRepo(makeRepo({ id: 'repo-1', path: '/tmp/move-worktree' }))
   await seedSplitSource(store)
-  await expect(store.moveTerminalLeafToNewTab(request)).resolves.toMatchObject({
+  await expect(store.parts.ptyBindings.moveTerminalLeafToNewTab(request)).resolves.toMatchObject({
     status: 'moved'
   })
   return { dataFile, store }
@@ -75,10 +77,11 @@ function restartedTabs(store: ReturnType<typeof openStore>, dataFile: string) {
   return { tabIds: (session.tabsByWorktree[WT] ?? []).map((tab) => tab.id), session }
 }
 
-// The renderer completes a post-move close against main's new tab.
+// The renderer rolls a committed move forward: when the pane is gone it closes main's new tab.
 describe('a close that lands while main commits the move', () => {
   it('leaves no dead pane after restart when the user closed the moved pane', async () => {
     const { dataFile, store } = await openMovedStore()
+    // The pane close reaches main after the move, so main no longer has SOURCE:leaf.
     await rendererClose(store, { kind: 'pane', tabId: SOURCE, leafId: MOVED }, 'user')
     expect(tabsHoldingLeaf(store.getWorkspaceSession(), MOVED)).toEqual([TARGET])
 
@@ -101,12 +104,13 @@ describe('a close that lands while main commits the move', () => {
   })
 })
 
-// In-flight drags must refuse: a spawn without captured PTY identity can recreate SOURCE:leaf after move.
+// Why the renderer refuses to drag a pane whose spawn is in flight: a move with no PTY id lets the
+// late spawn result bind SOURCE:leaf, and that bind grafts the leaf back into the source tab.
 it('grafts a late spawn result for the moved leaf back into its source tab', async () => {
   const store = openStore(newDataFile())
   await seedSplitSource(store)
-  await store.moveTerminalLeafToNewTab({ ...request, ptyId: null })
-  await store.persistPtyBinding({
+  await store.parts.ptyBindings.moveTerminalLeafToNewTab({ ...request, ptyId: null })
+  await store.parts.ptyBindings.persistPtyBinding({
     worktreeId: WT,
     tabId: SOURCE,
     leafId: MOVED,

@@ -1,6 +1,7 @@
+import { useState } from 'react'
 import { Loader2 } from 'lucide-react'
-import type { EphemeralVmRuntimeRecord } from '../../../../../../shared/ephemeral-vm-runtimes'
-import { translate } from '@/i18n/i18n'
+import type { EphemeralVmRuntimeRecord } from '../../../../../../shared/remote-runtime/ephemeral-vm-store/ephemeral-vm-runtimes'
+import { useTranslate } from '@/i18n/use-translate'
 import { Button } from '../../../ui/button'
 import {
   Dialog,
@@ -24,6 +25,13 @@ export function EphemeralVmCleanupStopDialog({
   onCancel,
   onConfirm
 }: EphemeralVmCleanupStopDialogProps): React.JSX.Element {
+  const t = useTranslate()
+  // Keeps the name in place while the closed dialog fades out.
+  const [lastRuntime, setLastRuntime] = useState(runtime)
+  if (runtime !== null && runtime !== lastRuntime) {
+    setLastRuntime(runtime)
+  }
+  const shownRuntime = runtime ?? lastRuntime
   return (
     <Dialog
       open={runtime !== null}
@@ -33,44 +41,31 @@ export function EphemeralVmCleanupStopDialog({
         }
       }}
     >
-      <DialogContent className="max-w-md" showCloseButton={!isStopping}>
+      <DialogContent size="confirm" scrollable showCloseButton busy={isStopping}>
         <DialogHeader>
-          <DialogTitle className="text-sm">
-            {translate(
+          <DialogTitle className="[overflow-wrap:anywhere]">
+            {t(
               'auto.components.settings.EphemeralVmCleanupStopDialog.title',
-              'Stop cleanup?'
+              'Stop cleaning up {{name}}?',
+              { name: shownRuntime?.workspaceName || shownRuntime?.recipeId || '' }
             )}
           </DialogTitle>
-          <DialogDescription className="text-xs">
-            {translate(
+          <DialogDescription>
+            {t(
               'auto.components.settings.EphemeralVmCleanupStopDialog.description',
-              'The VM may remain running and incur charges. You can retry cleanup later.'
+              'The VM may keep running and incur charges. You can retry later.'
             )}
           </DialogDescription>
         </DialogHeader>
-        {runtime ? (
-          <div className="rounded-md border border-border/70 bg-muted/35 px-3 py-2 text-xs text-muted-foreground">
-            <div className="truncate">{runtime.workspaceName || runtime.recipeId}</div>
-          </div>
-        ) : null}
         <DialogFooter>
-          <Button variant="outline" onClick={onCancel} disabled={isStopping}>
-            {translate(
-              'auto.components.settings.EphemeralVmCleanupStopDialog.cancel',
-              'Keep cleaning'
-            )}
+          <Button variant="ghost" size="sm" onClick={onCancel} disabled={isStopping}>
+            {t('auto.components.settings.EphemeralVmCleanupStopDialog.cancel', 'Keep cleaning')}
           </Button>
-          <Button onClick={onConfirm} disabled={isStopping}>
+          <Button size="sm" onClick={onConfirm} disabled={isStopping}>
             {isStopping ? <Loader2 className="animate-spin" /> : null}
             {isStopping
-              ? translate(
-                  'auto.components.settings.EphemeralVmCleanupStopDialog.stopping',
-                  'Stopping…'
-                )
-              : translate(
-                  'auto.components.settings.EphemeralVmCleanupStopDialog.confirm',
-                  'Stop cleanup'
-                )}
+              ? t('auto.components.settings.EphemeralVmCleanupStopDialog.stopping', 'Stopping…')
+              : t('auto.components.settings.EphemeralVmCleanupStopDialog.confirm', 'Stop cleanup')}
           </Button>
         </DialogFooter>
       </DialogContent>

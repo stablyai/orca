@@ -4,17 +4,23 @@ import {
   SHORT_AGENT_TRUST_WRITE_DEADLINE_MS
 } from './agent-trust-write-deadline'
 import type { AgentTrustPreset } from './agent-trust-presets'
-import { resolveLocalClaudeTrustConfig } from '../../claude/claude-folder-trust-file'
+import { resolveLocalClaudeTrustConfigAsync } from '../../claude/configuration/claude-folder-trust-file-async'
 import type { ClaudeRuntimeAuthPreparation } from '../../claude-accounts/runtime-auth/runtime-auth-types'
-import type { AgentWorkspaceTrustSpawnRequest } from '../../../shared/agent-workspace-trust-spawn-request'
-import { parseWslUncPath } from '../../../shared/wsl-paths'
+import type { AgentWorkspaceTrustSpawnRequest } from '../../../shared/agent-launch/permissions/agent-workspace-trust-spawn-request'
+import { parseWslUncPath, toLinuxPath } from '../../../shared/file-access/wsl-paths'
+import {
+  overlayEnvironmentVariables,
+  readEnvironmentVariable
+} from '../../../shared/shell/launch/environment-overlay'
 import { applyWorkspaceTrustOnThisHost, launchedAgentHome } from './execution-host-workspace-trust'
 import { getLocalCodexTrustConfigFiles } from '../../codex/configuration/homes/codex-home-paths'
 import { getCachedWslHome } from '../../wsl/discovery/wsl-home-cache'
 
 export type AgentTrustLaunchContext = {
-  /** The final spawn env, before the host's own process env. */
+  /** The final spawn env, either an overlay on `process.env` or complete when `envIsComplete` is true. */
   env: Record<string, string | undefined> | undefined
+  /** True when `env` is already the child's complete environment and must not fall back to `process.env`. */
+  envIsComplete?: boolean
   /** Managed-account auth prep for a Claude launch; names a WSL guest's config dir. */
   claudeAuth: ClaudeRuntimeAuthPreparation | null
   wslDistro: string | null
@@ -37,12 +43,41 @@ function isWslLaunch(workspacePath: string, context: AgentTrustLaunchContext): b
 }
 
 /** Homes an agent on this machine may read trust under; SSH hosts check their own. */
-function localHomePaths(workspacePath: string, context: AgentTrustLaunchContext) {
+function localHomePaths(workspacePath: string, effectiveEnv: Record<string, string | undefined>) {
   const wslWorkspace = parseWslUncPath(workspacePath)
   // WSL agents need the guest’s home; an uncached home means no trust write.
   return wslWorkspace
     ? [getCachedWslHome(wslWorkspace.distro)]
-    : [homedir(), context.env?.HOME, context.env?.USERPROFILE]
+    : [
+        homedir(),
+        readEnvironmentVariable(effectiveEnv, 'HOME', process.platform),
+        readEnvironmentVariable(effectiveEnv, 'USERPROFILE', process.platform)
+      ]
+}
+
+/** Antigravity in a WSL guest reads `~/.gemini` in the distro, keyed by its Linux cwd. */
+async function applyAntigravityWslTrust(
+  workspacePath: string,
+  context: AgentTrustLaunchContext
+): Promise<void> {
+  const uncWorkspace = parseWslUncPath(workspacePath)
+  const distro = uncWorkspace?.distro ?? context.wslDistro
+  // A drive-letter workspace run in the guest starts under /mnt/<drive>.
+  const guestPath = uncWorkspace?.linuxPath ?? toLinuxPath(workspacePath)
+  // The cached home is a UNC path into the guest; an uncached home means no trust write.
+  const guestHome = distro ? getCachedWslHome(distro) : undefined
+  if (!guestHome || !guestPath.startsWith('/')) {
+    return
+  }
+  // Keep the host path as the ownership key so worktree removal finds the entry.
+  await applyWorkspaceTrustOnThisHost('antigravity', workspacePath, () => ({
+    homes: [guestHome],
+    agentHome: guestHome,
+    guestWorkspacePath: guestPath,
+    claudeConfig: () => null,
+    codexConfigFiles: () => [],
+    deadlineMs: SHORT_AGENT_TRUST_WRITE_DEADLINE_MS
+  }))
 }
 
 /** Best-effort trust on the execution host; failure or timeout leaves the agent to ask. */
@@ -55,24 +90,31 @@ export async function applyAgentWorkspaceTrust(
     // Forward to the SSH relay so trust is written on the agent’s host.
     return { agentWorkspaceTrust: { workspacePath } }
   }
-  // These writers target local homes, which WSL agents do not read.
+  // The other writers target local homes, which WSL agents do not read.
   if (preset !== 'claude' && isWslLaunch(workspacePath, context)) {
+    if (preset === 'antigravity') {
+      await applyAntigravityWslTrust(workspacePath, context)
+    }
     return {}
   }
   await applyWorkspaceTrustOnThisHost(preset, workspacePath, () => {
-    const agentHome = launchedAgentHome(context.env)
+    const effectiveEnv = context.envIsComplete
+      ? (context.env ?? {})
+      : overlayEnvironmentVariables(process.env, context.env, process.platform)
+    const agentHome = launchedAgentHome(effectiveEnv)
     return {
-      homes: localHomePaths(workspacePath, context),
+      homes: localHomePaths(workspacePath, effectiveEnv),
       agentHome,
       claudeConfig: () =>
-        resolveLocalClaudeTrustConfig({
+        resolveLocalClaudeTrustConfigAsync({
           workspacePath,
-          env: { ...process.env, ...context.env },
+          env: effectiveEnv,
           claudeAuth: context.claudeAuth,
           wslDistro: context.wslDistro
         }),
       codexConfigFiles: () => getLocalCodexTrustConfigFiles(agentHome, context.codexHome),
-      kimiHome: context.env?.KIMI_CODE_HOME || process.env.KIMI_CODE_HOME,
+      kimiHome: readEnvironmentVariable(effectiveEnv, 'KIMI_CODE_HOME', process.platform),
+      agentEnv: effectiveEnv,
       // Codex shares its config lock queue with hook installs.
       deadlineMs:
         preset === 'codex' ? AGENT_TRUST_WRITE_DEADLINE_MS : SHORT_AGENT_TRUST_WRITE_DEADLINE_MS

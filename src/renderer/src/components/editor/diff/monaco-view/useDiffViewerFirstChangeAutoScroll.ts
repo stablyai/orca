@@ -1,7 +1,7 @@
 import { useEffect, useRef } from 'react'
 import type { RefObject } from 'react'
 import type { editor } from 'monaco-editor'
-import { diffViewStateCache } from '@/lib/scroll-cache'
+import { diffViewStateCache } from '@/lib/editor/view-state/editor-view-state-cache'
 
 type DiffViewerFirstChangeAutoScrollInput = {
   diffEditorRef: RefObject<editor.IStandaloneDiffEditor | null>

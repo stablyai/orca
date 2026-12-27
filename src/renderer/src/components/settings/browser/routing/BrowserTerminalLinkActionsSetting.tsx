@@ -1,17 +1,14 @@
-import type { GlobalSettings } from '../../../../../../shared/global-settings-types'
-import { translate } from '@/i18n/i18n'
-import { BROWSER_TERMINAL_LINK_ACTIONS_SETTINGS_TARGET_ID } from '@/lib/settings-navigation-types'
+import type { GlobalSettings } from '../../../../../../shared/settings/global-settings-types'
+import { useTranslate } from '@/i18n/use-translate'
+import { BROWSER_TERMINAL_LINK_ACTIONS_SETTINGS_TARGET_ID } from '@/components/settings/navigation/settings-navigation-types'
 import { SearchableSetting } from '../../section-layout/SearchableSetting'
-import {
-  SettingsRow,
-  SettingsSegmentedControl,
-  SettingsSubsectionHeader
-} from '../../form-controls/SettingsFormControls'
-import { getTerminalLinkActionSearchKeywords } from '../browser-search'
+import { SettingsRow, SettingsSegmentedControl } from '../../form-controls/SettingsFormControls'
+import { getTerminalLinkActionSearchKeywords } from './browser-terminal-link-action-search'
 import {
   terminalLinkClickBehaviorFor,
   type TerminalLinkClickBehavior
-} from '../../../terminal-pane/terminal-link-click-behavior'
+} from '../../../terminal-pane/links/gestures/terminal-link-click-behavior'
+import { SettingsGroup } from '../../section-layout/SettingsGroup'
 
 type BrowserTerminalLinkActionsSettingProps = {
   settings: Pick<
@@ -29,101 +26,126 @@ export function BrowserTerminalLinkActionsSetting({
   isMac,
   updateSettings
 }: BrowserTerminalLinkActionsSettingProps): React.JSX.Element {
-  const title = translate(
-    'auto.components.settings.BrowserTerminalLinkActionsSetting.title',
-    'Terminal URL clicks'
+  const t = useTranslate()
+  const title = t(
+    'auto.components.settings.BrowserTerminalLinkActionsSetting.titleV2',
+    'File and URL link clicks'
   )
-  const description = translate(
-    'auto.components.settings.BrowserTerminalLinkActionsSetting.descriptionV2',
-    'Control clicks on detected URLs printed in terminal panes and chat transcripts.'
+  const description = t(
+    'auto.components.settings.BrowserTerminalLinkActionsSetting.descriptionV3',
+    'Choose how links and file paths open in terminals and chats.'
   )
   const behavior = terminalLinkClickBehaviorFor(settings)
-  const plainClickLabel = translate(
+  const plainClickLabel = t(
     'auto.components.settings.BrowserTerminalLinkActionsSetting.plainClickLabel',
     'Plain click'
   )
-  const plainClickDescription = translate(
-    'auto.components.settings.BrowserTerminalLinkActionsSetting.plainClickDescription',
-    'Choose whether a left-click shows actions, opens the URL, or leaves it to the terminal. Cmd/Ctrl-click always opens directly.'
+  const plainClickDescription = t(
+    'auto.components.settings.BrowserTerminalLinkActionsSetting.plainClickDescriptionV2',
+    'Choose what a click does. Cmd/Ctrl-click always opens the link directly.'
   )
-  const plainClickAriaLabel = translate(
-    'auto.components.settings.BrowserTerminalLinkActionsSetting.plainClickAriaLabel',
-    'Plain click URL behavior'
+  const plainClickAriaLabel = t(
+    'auto.components.settings.BrowserTerminalLinkActionsSetting.plainClickAriaLabelV2',
+    'Plain click link behavior'
   )
-  const middleClickLabel = translate(
+  const middleClickLabel = t(
     'auto.components.settings.BrowserTerminalLinkActionsSetting.middleClickLabel',
     'Middle click'
   )
-  const middleClickDescription = translate(
+  const middleClickDescription = t(
     'auto.components.settings.BrowserTerminalLinkActionsSetting.middleClickDescription',
     'Choose what a mouse-wheel click does on a detected terminal URL.'
   )
-  const middleClickAriaLabel = translate(
+  const middleClickAriaLabel = t(
     'auto.components.settings.BrowserTerminalLinkActionsSetting.middleClickAriaLabel',
     'Middle click'
   )
-  const actionsLabel = translate(
-    'auto.components.settings.BrowserTerminalLinkActionsSetting.actionsLabel',
-    'Actions'
+  const actionsLabel = t(
+    'auto.components.settings.BrowserTerminalLinkActionsSetting.actionsLabelV2',
+    'Show actions'
   )
-  const openUrlLabel = translate(
-    'auto.components.settings.BrowserTerminalLinkActionsSetting.openUrlLabel',
-    'Open URL'
+  const openLinkLabel = t(
+    'auto.components.settings.BrowserTerminalLinkActionsSetting.openLinkLabel',
+    'Open link'
   )
-  const leaveToTerminalLabel = translate(
-    'auto.components.settings.BrowserTerminalLinkActionsSetting.leaveToTerminalLabel',
-    'Leave to terminal'
+  const defaultBehaviorLabel = t(
+    'auto.components.settings.BrowserTerminalLinkActionsSetting.defaultBehaviorLabel',
+    'Use default behavior'
   )
+  const plainClickNoneLabel = isMac
+    ? t(
+        'auto.components.settings.BrowserTerminalLinkActionsSetting.requireCmdClickForFilesLabel',
+        'Require ⌘-click for files'
+      )
+    : t(
+        'auto.components.settings.BrowserTerminalLinkActionsSetting.requireCtrlClickForFilesLabel',
+        'Require Ctrl-click for files'
+      )
+  const plainClickNoneHint = isMac
+    ? t(
+        'auto.components.settings.BrowserTerminalLinkActionsSetting.plainClickNoneWebLinkHintMac',
+        'Terminal web links also need ⌘-click. Web links in chats still open on a plain click.'
+      )
+    : t(
+        'auto.components.settings.BrowserTerminalLinkActionsSetting.plainClickNoneWebLinkHintNonMac',
+        'Terminal web links also need Ctrl-click. Web links in chats still open on a plain click.'
+      )
 
   return (
     <SearchableSetting
       id={BROWSER_TERMINAL_LINK_ACTIONS_SETTINGS_TARGET_ID}
       title={title}
       description={description}
-      keywords={getTerminalLinkActionSearchKeywords({ isMac })}
+      keywords={getTerminalLinkActionSearchKeywords({ isMac }, t)}
     >
-      <section className="space-y-3">
-        <SettingsSubsectionHeader title={title} description={description} />
-        <div className="rounded-lg border border-border/60 bg-muted/10 px-4">
-          <div className="divide-y divide-border/40">
-            <SettingsRow
-              label={plainClickLabel}
-              description={plainClickDescription}
-              alignTop
-              control={
-                <SettingsSegmentedControl<TerminalLinkClickBehavior>
-                  value={behavior}
-                  onChange={(value) => updateSettings({ terminalLinkClickBehavior: value })}
-                  ariaLabel={plainClickAriaLabel}
-                  size="sm"
-                  options={[
-                    { value: 'actions', label: actionsLabel },
-                    { value: 'open', label: openUrlLabel },
-                    { value: 'none', label: leaveToTerminalLabel }
-                  ]}
-                />
-              }
+      <SettingsGroup title={title} description={description}>
+        <SettingsRow
+          className="[&>div:first-child]:basis-48"
+          label={plainClickLabel}
+          description={plainClickDescription}
+          note={
+            behavior === 'none' ? (
+              <p role="note" className="mt-1 select-text text-xs text-muted-foreground">
+                {plainClickNoneHint}
+              </p>
+            ) : undefined
+          }
+          alignTop
+          control={
+            <SettingsSegmentedControl<TerminalLinkClickBehavior>
+              value={behavior}
+              onChange={(value) => updateSettings({ terminalLinkClickBehavior: value })}
+              ariaLabel={plainClickAriaLabel}
+              size="sm"
+              wrap
+              options={[
+                { value: 'actions', label: actionsLabel },
+                { value: 'open', label: openLinkLabel },
+                { value: 'none', label: plainClickNoneLabel }
+              ]}
             />
-            <SettingsRow
-              label={middleClickLabel}
-              description={middleClickDescription}
-              control={
-                <SettingsSegmentedControl<TerminalLinkClickBehavior>
-                  value={settings.terminalUrlMiddleClickBehavior ?? 'open'}
-                  onChange={(value) => updateSettings({ terminalUrlMiddleClickBehavior: value })}
-                  ariaLabel={middleClickAriaLabel}
-                  size="sm"
-                  options={[
-                    { value: 'actions', label: actionsLabel },
-                    { value: 'open', label: openUrlLabel },
-                    { value: 'none', label: leaveToTerminalLabel }
-                  ]}
-                />
-              }
+          }
+        />
+        <SettingsRow
+          className="[&>div:first-child]:basis-48"
+          label={middleClickLabel}
+          description={middleClickDescription}
+          control={
+            <SettingsSegmentedControl<TerminalLinkClickBehavior>
+              value={settings.terminalUrlMiddleClickBehavior ?? 'open'}
+              onChange={(value) => updateSettings({ terminalUrlMiddleClickBehavior: value })}
+              ariaLabel={middleClickAriaLabel}
+              size="sm"
+              wrap
+              options={[
+                { value: 'actions', label: actionsLabel },
+                { value: 'open', label: openLinkLabel },
+                { value: 'none', label: defaultBehaviorLabel }
+              ]}
             />
-          </div>
-        </div>
-      </section>
+          }
+        />
+      </SettingsGroup>
     </SearchableSetting>
   )
 }

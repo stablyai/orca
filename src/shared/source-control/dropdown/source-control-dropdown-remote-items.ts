@@ -1,10 +1,17 @@
-import type { DropdownItem } from './source-control-dropdown-item-types'
+import type { DropdownItem, DropdownStatus } from './source-control-dropdown-item-types'
 import type { DropdownActionContext } from './source-control-dropdown-action-context'
 import {
-  formatCountLabel,
+  formatBehindStatus,
   formatRebaseBaseRef,
-  formatSyncLabel
+  isRemoteRebaseBaseRef
 } from './source-control-dropdown-labels'
+import {
+  buildFastForwardItem,
+  buildPullItem,
+  buildSyncItem,
+  reviewStateTitle
+} from './source-control-dropdown-incoming-items'
+import { buildForcePushItem, buildPushItem } from './source-control-dropdown-push-items'
 import {
   ENGLISH_REMOTE_DROPDOWN_COPY,
   type RemoteDropdownCopy
@@ -25,203 +32,104 @@ export function buildRemoteDropdownItems(
   ctx: DropdownActionContext,
   copy: RemoteDropdownCopy = ENGLISH_REMOTE_DROPDOWN_COPY
 ): RemoteDropdownItems {
-  const {
-    upstreamStatus,
-    branchCommitsAhead,
-    canPushLinkedReviewWithoutUpstream,
-    rebaseBaseRef,
-    hasDirtyLocalChanges,
-    globalBusy,
-    upstreamLoading,
-    hasUpstream,
-    canPushUntrackedHostedReview,
-    pushBlockedByOpenHostedReviewTarget,
-    publishBlockedByMergedPR,
-    publishBlockedByPRLoading,
-    publishBlockedByOpenHostedReview,
-    publishBlockedByDetachedHead,
-    ahead,
-    behind,
-    shouldForcePushWithLease,
-    pushLabelCount
-  } = ctx
-
-  const push: DropdownItem = {
-    kind: 'push',
-    label: formatCountLabel(copy.push, ahead),
-    title: publishBlockedByDetachedHead
-      ? copy.checkOutBranchToPush
-      : pushBlockedByOpenHostedReviewTarget
-        ? copy.linkedReviewTargetUnavailable
-        : upstreamLoading
-          ? copy.pushAndSetUpstream
-          : canPushUntrackedHostedReview
-            ? copy.pushToLinkedReview
-            : !hasUpstream
-              ? copy.pushAndSetUpstream
-              : shouldForcePushWithLease
-                ? copy.tryRegularPush
-                : behind > 0 && ahead > 0
-                  ? copy.pushMayNeedSync
-                  : ahead === 0
-                    ? upstreamStatus?.upstreamName
-                      ? copy.nothingToPushTo(upstreamStatus.upstreamName)
-                      : copy.nothingToPush
-                    : copy.pushCount(ahead),
-    // Push can set upstream and coexist with force-with-lease; detached HEAD and unknown review targets still block it.
-    disabled: globalBusy || publishBlockedByDetachedHead || pushBlockedByOpenHostedReviewTarget
+  return {
+    push: buildPushItem(ctx, copy),
+    forcePush: buildForcePushItem(ctx, copy),
+    pull: buildPullItem(ctx, copy),
+    fastForward: buildFastForwardItem(ctx, copy),
+    sync: buildSyncItem(ctx, copy),
+    rebase: buildRebaseItem(ctx, copy),
+    fetch: {
+      kind: 'fetch',
+      label: copy.fetch,
+      title: copy.fetchTitle,
+      disabled: ctx.globalBusy
+    },
+    publish: buildPublishItem(ctx, copy)
   }
+}
 
-  const forcePush: DropdownItem = {
-    kind: 'force_push',
-    label: formatCountLabel(copy.forcePush, pushLabelCount),
-    title: publishBlockedByDetachedHead
-      ? copy.checkOutBranchToForcePush
-      : pushBlockedByOpenHostedReviewTarget
-        ? copy.linkedReviewTargetUnavailable
-        : upstreamLoading
-          ? copy.unpublishedForcePush(branchCommitsAhead)
-          : !hasUpstream
-            ? copy.unpublishedForcePush(branchCommitsAhead)
-            : pushLabelCount === 0
-              ? upstreamStatus?.upstreamName
-                ? copy.nothingToForcePushTo(upstreamStatus.upstreamName)
-                : copy.nothingToForcePush
-              : shouldForcePushWithLease
-                ? copy.forcePushWithLease(branchCommitsAhead, upstreamStatus?.upstreamName)
-                : copy.manualForcePush(pushLabelCount, behind, upstreamStatus?.upstreamName),
-    // Match Push target safety; force-with-lease must not push the wrong review head.
-    disabled: globalBusy || publishBlockedByDetachedHead || pushBlockedByOpenHostedReviewTarget
-  }
-
-  const pull: DropdownItem = {
-    kind: 'pull',
-    label: formatCountLabel(copy.pull, behind),
-    title: upstreamLoading
-      ? copy.checkingBranchStatus
-      : publishBlockedByPRLoading
-        ? copy.checkingPrStatus
-        : publishBlockedByMergedPR
-          ? copy.prAlreadyMerged
-          : publishBlockedByDetachedHead
-            ? copy.checkOutBranchToPull
-            : !hasUpstream
-              ? copy.publishBranchFirstToPull
-              : shouldForcePushWithLease
-                ? copy.nothingNewToPull
-                : behind === 0
-                  ? copy.nothingToPull
-                  : copy.pullCount(behind),
-    disabled: globalBusy || upstreamLoading || !hasUpstream || publishBlockedByDetachedHead
-  }
-
-  const fastForward: DropdownItem = {
-    kind: 'fast_forward',
-    label: formatCountLabel(copy.fastForward, behind),
-    title: upstreamLoading
-      ? copy.checkingBranchStatus
-      : publishBlockedByPRLoading
-        ? copy.checkingPrStatus
-        : publishBlockedByMergedPR
-          ? copy.prAlreadyMerged
-          : publishBlockedByDetachedHead
-            ? copy.checkOutBranchToFastForward
-            : !hasUpstream
-              ? copy.publishBranchFirstToFastForward
-              : shouldForcePushWithLease
-                ? copy.nothingNewToFastForward
-                : behind === 0
-                  ? copy.nothingToFastForward
-                  : ahead > 0
-                    ? copy.tryFastForwardPull
-                    : copy.fastForwardCount(behind),
-    disabled: globalBusy || upstreamLoading || !hasUpstream || publishBlockedByDetachedHead
-  }
-
-  const sync: DropdownItem = {
-    kind: 'sync',
-    label: formatSyncLabel(copy.sync, ahead, behind),
-    title: upstreamLoading
-      ? copy.checkingBranchStatus
-      : publishBlockedByPRLoading
-        ? copy.checkingPrStatus
-        : publishBlockedByMergedPR
-          ? copy.prAlreadyMerged
-          : publishBlockedByDetachedHead
-            ? copy.checkOutBranchToSync
-            : !hasUpstream
-              ? copy.publishBranchFirstToSync
-              : shouldForcePushWithLease
-                ? copy.useForcePushToSync
-                : ahead === 0 && behind === 0
-                  ? copy.branchUpToDate
-                  : copy.syncCounts(ahead, behind),
-    disabled:
-      globalBusy ||
-      upstreamLoading ||
-      !hasUpstream ||
-      publishBlockedByDetachedHead ||
-      shouldForcePushWithLease
-  }
-
-  const rebaseBaseLabel = rebaseBaseRef ? formatRebaseBaseRef(rebaseBaseRef) : null
-  const hasRemoteBaseRef = rebaseBaseLabel?.includes('/') === true
-  const rebase: DropdownItem = {
+function buildRebaseItem(ctx: DropdownActionContext, copy: RemoteDropdownCopy): DropdownItem {
+  const { rebaseBaseRef, rebaseBehindCount } = ctx
+  const baseLabel = rebaseBaseRef ? formatRebaseBaseRef(rebaseBaseRef) : null
+  const hasRemoteBaseRef = isRemoteRebaseBaseRef(rebaseBaseRef)
+  const remoteBaseLabel = hasRemoteBaseRef ? baseLabel : null
+  return {
     kind: 'rebase_base',
-    label: rebaseBaseLabel ? copy.rebaseFromNamedBase(rebaseBaseLabel) : copy.rebaseFromBase,
-    title: ((): string => {
-      if (!rebaseBaseLabel || !hasRemoteBaseRef) {
-        return copy.rebaseChooseRemoteBase
-      }
-      if (hasDirtyLocalChanges) {
-        return copy.rebaseDirtyHint
-      }
-      return copy.rebaseWithLatestFrom(rebaseBaseLabel)
-    })(),
-    disabled: globalBusy || !rebaseBaseRef || !hasRemoteBaseRef
+    label: baseLabel
+      ? (copy.rebaseOntoNamedBase ?? copy.rebaseFromNamedBase)(baseLabel)
+      : copy.rebaseFromBase,
+    title: rebaseTitle(ctx, copy, remoteBaseLabel),
+    ...rebaseStatus(ctx, copy, remoteBaseLabel),
+    // A known zero is a no-op; an unmeasured base stays available because the rebase fetches first.
+    idle: rebaseBehindCount === 0,
+    disabled: ctx.globalBusy || !rebaseBaseRef || !hasRemoteBaseRef || ctx.rebaseBlockedByDirtyTree
   }
+}
 
-  const fetch: DropdownItem = {
-    kind: 'fetch',
-    label: copy.fetch,
-    title: copy.fetchTitle,
-    disabled: globalBusy
+function rebaseTitle(
+  ctx: DropdownActionContext,
+  copy: RemoteDropdownCopy,
+  remoteBaseLabel: string | null
+): string {
+  if (!remoteBaseLabel) {
+    return copy.rebaseChooseRemoteBase
   }
+  if (ctx.rebaseBlockedByDirtyTree) {
+    return copy.rebaseCommitOrStashFirst ?? copy.rebaseDirtyHint
+  }
+  return ctx.hasDirtyLocalChanges
+    ? copy.rebaseDirtyHint
+    : copy.rebaseWithLatestFrom(remoteBaseLabel)
+}
 
-  const publish: DropdownItem = {
+function rebaseStatus(
+  ctx: DropdownActionContext,
+  copy: RemoteDropdownCopy,
+  remoteBaseLabel: string | null
+): DropdownStatus {
+  if (ctx.rebaseBehindCount !== null && ctx.rebaseBehindCount > 0) {
+    return { status: formatBehindStatus(ctx.rebaseBehindCount), statusTone: 'warning' }
+  }
+  return remoteBaseLabel && ctx.hasDirtyLocalChanges ? { status: copy.statusStashFirst } : {}
+}
+
+function buildPublishItem(ctx: DropdownActionContext, copy: RemoteDropdownCopy): DropdownItem {
+  return {
     kind: 'publish',
-    label:
-      publishBlockedByMergedPR || publishBlockedByPRLoading
-        ? copy.publishPrStatus
-        : publishBlockedByOpenHostedReview
-          ? copy.publishLinkedReview
-          : publishBlockedByDetachedHead
-            ? copy.publishNoBranch
-            : copy.publishBranch,
-    title: upstreamLoading
-      ? copy.checkingBranchStatus
-      : publishBlockedByPRLoading
-        ? copy.checkingPrStatus
-        : publishBlockedByMergedPR
-          ? copy.prAlreadyMerged
-          : publishBlockedByOpenHostedReview
-            ? canPushLinkedReviewWithoutUpstream
-              ? copy.linkedReviewBranchExists
-              : copy.linkedReviewTargetUnavailable
-            : publishBlockedByDetachedHead
-              ? copy.checkOutBranchToPublish
-              : hasUpstream
-                ? copy.branchAlreadyPublished
-                : copy.publishToOrigin,
+    label: publishLabel(ctx, copy),
+    // Detached HEAD already reads "No Branch" in the label.
+    status: ctx.hasUpstream && !ctx.upstreamLoading ? copy.statusPublished : undefined,
+    title: reviewStateTitle(ctx, copy) ?? publishTitle(ctx, copy),
     disabled:
-      globalBusy ||
-      upstreamLoading ||
-      hasUpstream ||
-      publishBlockedByPRLoading ||
-      publishBlockedByMergedPR ||
-      publishBlockedByOpenHostedReview ||
-      publishBlockedByDetachedHead
+      ctx.globalBusy ||
+      ctx.upstreamLoading ||
+      ctx.hasUpstream ||
+      ctx.publishBlockedByPRLoading ||
+      ctx.publishBlockedByMergedPR ||
+      ctx.publishBlockedByOpenHostedReview ||
+      ctx.publishBlockedByDetachedHead
   }
+}
 
-  return { push, forcePush, pull, fastForward, sync, rebase, fetch, publish }
+function publishLabel(ctx: DropdownActionContext, copy: RemoteDropdownCopy): string {
+  if (ctx.publishBlockedByMergedPR || ctx.publishBlockedByPRLoading) {
+    return copy.publishPrStatus
+  }
+  if (ctx.publishBlockedByOpenHostedReview) {
+    return copy.publishLinkedReview
+  }
+  return ctx.publishBlockedByDetachedHead ? copy.publishNoBranch : copy.publishBranch
+}
+
+function publishTitle(ctx: DropdownActionContext, copy: RemoteDropdownCopy): string {
+  if (ctx.publishBlockedByOpenHostedReview) {
+    return ctx.canPushLinkedReviewWithoutUpstream
+      ? copy.linkedReviewBranchExists
+      : copy.linkedReviewTargetUnavailable
+  }
+  if (ctx.publishBlockedByDetachedHead) {
+    return copy.checkOutBranchToPublish
+  }
+  return ctx.hasUpstream ? copy.branchAlreadyPublished : copy.publishToOrigin
 }

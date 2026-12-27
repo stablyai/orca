@@ -1,49 +1,24 @@
-import type { UISlice, UISliceGet, UISliceSet } from './ui-slice-contract'
+import { isContextualTourStepDone } from '../../../../../shared/feature-education/contextual-tours/contextual-tour-action-steps'
 import {
   getContextualTour,
-  hasContextualTourActionStep,
-  type ContextualTourId,
-  isContextualTourStepDone,
   getContextualTourStepIndex
-} from '../../../../../shared/contextual-tours'
+} from '../../../../../shared/feature-education/contextual-tours/contextual-tours'
 import {
   getContextualTourRequestDecision,
   hasContextualTourTarget,
   getNextVisibleContextualTourStepIndex,
   getPreviousVisibleContextualTourStepIndex
-} from '../../../components/contextual-tours/contextual-tour-gate'
-import { hasFeatureInteraction } from '../../../../../shared/feature-interactions'
+} from '@/lib/contextual-tours/contextual-tour-gate'
+import { hasFeatureInteraction } from '../../../../../shared/feature-education/interactions/feature-interactions'
+import type { AppStoreGet, AppStoreSet } from '../../types'
+import type { UISlice } from './ui-slice-contract'
+import {
+  isContextualTourSessionConsumed,
+  isContextualTourStartBlockedByProgress,
+  isInformationalTour
+} from './contextual-tour-start-gates'
 
-// An unfinished action tour waits for the user to act, so it sits outside the one-tour-per-session
-// limit: it neither blocks other tours nor is blocked by them until it is seen (final tip shown or closed).
-export function isPausedActionTour(
-  state: Pick<UISlice, 'contextualToursSeenIds'>,
-  tourId: ContextualTourId | null
-): tourId is ContextualTourId {
-  return (
-    tourId !== null &&
-    !state.contextualToursSeenIds.includes(tourId) &&
-    hasContextualTourActionStep(getContextualTour(tourId))
-  )
-}
-
-function isInformationalTour(tourId: ContextualTourId): boolean {
-  return !hasContextualTourActionStep(getContextualTour(tourId))
-}
-
-export function isContextualTourSessionConsumed(
-  state: Pick<UISlice, 'contextualToursSeenIds' | 'contextualToursStartedThisSession'>,
-  tourId: ContextualTourId
-): boolean {
-  return (
-    !isPausedActionTour(state, tourId) &&
-    state.contextualToursStartedThisSession.some(
-      (started) => started !== tourId && isInformationalTour(started)
-    )
-  )
-}
-
-export function createUiTourActions(set: UISliceSet, get: UISliceGet): Partial<UISlice> {
+export function createUiTourActions(set: AppStoreSet, get: AppStoreGet): Partial<UISlice> {
   return {
     contextualToursSeenIds: [],
     contextualToursAutoEligible: null,
@@ -89,6 +64,7 @@ export function createUiTourActions(set: UISliceSet, get: UISliceGet): Partial<U
           autoEligible: options?.force === true || s.contextualToursAutoEligible === true,
           onboardingVisible: s.contextualToursOnboardingVisible,
           seenIds: options?.force === true ? [] : s.contextualToursSeenIds,
+          progressBlocked: options?.force !== true && isContextualTourStartBlockedByProgress(s, id),
           sessionConsumed: options?.force !== true && isContextualTourSessionConsumed(s, id),
           activeTourId: s.activeContextualTourId,
           activeModal: s.activeModal,
@@ -173,7 +149,7 @@ export function createUiTourActions(set: UISliceSet, get: UISliceGet): Partial<U
         if (nextStepIndex !== null) {
           return { activeContextualTourStepIndex: nextStepIndex }
         }
-        // Why: browser step 3's target lives in a closed menu until that step is active.
+        // Why: the browser tour's last target lives in a closed menu until that step is active.
         if (
           s.activeContextualTourId === 'browser' &&
           s.activeContextualTourStepIndex + 1 < tour.steps.length

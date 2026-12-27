@@ -2,6 +2,7 @@
 
 import type { AgentChildWorkAdmission } from './agent-status-child-work-admission'
 import { agentChildWorkFencesEqual } from './agent-status-child-work'
+import { newestFinishedRuns } from './agent-child-work-listing'
 import { settledOwnersOfLiveWork } from './agent-status-child-work-liveness'
 import type {
   AgentChildWorkEndedEvidence,
@@ -12,9 +13,11 @@ import type {
 } from './agent-status-child-work-evidence'
 import {
   applyAgentChildWorkLive,
+  applyResultModel,
   settleAgentChildWork,
   agentChildWorkRunVerdict,
   type AgentChildWorkEvidenceContext,
+  type AgentChildWorkLiveAdmissionObserver,
   type AgentChildWorkReconcileOutcome
 } from './agent-status-child-work-evidence-admission'
 import {
@@ -27,6 +30,8 @@ import {
 export type AgentChildWorkReconcileInput = AgentChildWorkEvidenceScope & {
   admission: AgentChildWorkAdmission
   evidence: readonly AgentChildWorkEvidence[]
+  /** Only provider live edges reach it; synthesized operation updates never do. */
+  liveAdmission?: AgentChildWorkLiveAdmissionObserver
 }
 
 type ReconcileContext = AgentChildWorkEvidenceContext
@@ -47,6 +52,7 @@ function applyEnded(ctx: ReconcileContext, edge: AgentChildWorkEndedEvidence): v
   }
   // Admission preserves definite outcomes against unknown evidence and refuses contradictory definite endings as stale-invocation.
   settleAgentChildWork(ctx, existing, edge.outcome, edge.observedAt, {
+    ...(edge.effort !== undefined ? { effort: edge.effort } : {}),
     ...(edge.lastMessage !== undefined ? { lastMessage: edge.lastMessage } : {}),
     ...(edge.totalTokens !== undefined ? { totalTokens: edge.totalTokens } : {})
   })
@@ -70,7 +76,7 @@ function applyStopAcknowledged(
   }
 }
 
-/** A live child's current operation, and nothing else about it. */
+/** A live child's current operation and the model it runs on, and nothing else about it. */
 function applyOperation(ctx: ReconcileContext, edge: AgentChildWorkOperationEvidence): void {
   const resolution = resolveAgentChildWorkHandle(
     ctx,
@@ -93,7 +99,8 @@ function applyOperation(ctx: ReconcileContext, edge: AgentChildWorkOperationEvid
       residency: record.residency,
       state: record.state,
       stoppable: record.stoppable,
-      operation: edge.operation
+      operation: edge.operation,
+      ...(edge.model !== undefined ? { model: edge.model } : {})
     },
     edge.observedAt,
     false
@@ -129,8 +136,9 @@ function applyRemoved(ctx: ReconcileContext, edge: AgentChildWorkRemovedEvidence
   removeChildren(ctx, [existing.childWorkId])
 }
 
-/** Retire settled children except owners of live descendants at any depth, matching surface retention. */
-function removableSettled(ctx: ReconcileContext): string[] {
+/** Retire settled children except owners of live descendants at any depth, matching surface retention,
+ *  and the workflow runs a chat keeps reachable. */
+function removableSettled(ctx: ReconcileContext, keepRuns: boolean): string[] {
   const owned = ownedStructuredChildWork(ctx)
   const owners = settledOwnersOfLiveWork(
     owned.map((record) => ({
@@ -139,9 +147,11 @@ function removableSettled(ctx: ReconcileContext): string[] {
       ...(record.parentChildWorkId ? { ownerId: record.parentChildWorkId } : {})
     }))
   )
-  return owned
-    .filter((record) => record.membership === 'settled' && !owners.has(record.childWorkId))
-    .map((record) => record.childWorkId)
+  const settled = owned.filter(
+    (record) => record.membership === 'settled' && !owners.has(record.childWorkId)
+  )
+  const kept = new Set(keepRuns ? newestFinishedRuns(settled) : [])
+  return settled.filter((record) => !kept.has(record)).map((record) => record.childWorkId)
 }
 
 /** Require the stored parent before admitting evidence; producers cannot invent parent identities. */
@@ -157,9 +167,17 @@ export function reconcileAgentChildWorkEvidence(
       continue
     }
     if (edge.type === 'live') {
-      applyAgentChildWorkLive(ctx, edge.child, edge.observedAt, edge.restart === true)
+      applyAgentChildWorkLive(
+        ctx,
+        edge.child,
+        edge.observedAt,
+        edge.restart === true,
+        input.liveAdmission
+      )
     } else if (edge.type === 'operation') {
       applyOperation(ctx, edge)
+    } else if (edge.type === 'result-model') {
+      applyResultModel(ctx, edge)
     } else if (edge.type === 'ended') {
       applyEnded(ctx, edge)
     } else if (edge.type === 'removed') {
@@ -167,7 +185,7 @@ export function reconcileAgentChildWorkEvidence(
     } else if (edge.type === 'stop-acknowledged') {
       applyStopAcknowledged(ctx, edge)
     } else if (edge.type === 'turn-started') {
-      removeChildren(ctx, removableSettled(ctx))
+      removeChildren(ctx, removableSettled(ctx, edge.newConversation !== true))
     } else {
       settleLive(ctx, edge.observedAt)
     }

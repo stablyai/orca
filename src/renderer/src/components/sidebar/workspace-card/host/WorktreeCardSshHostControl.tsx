@@ -1,15 +1,17 @@
 import { useCallback } from 'react'
-import { Loader2, Server, ServerOff } from 'lucide-react'
+import { Server, ServerOff } from 'lucide-react'
 import { toastSshConnectFailure } from '@/ssh/ssh-connect-failure-toast'
 import { Button } from '@/components/ui/button'
+import { LoadingSpinner } from '@/components/ui/LoadingSpinner'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
-import { cn } from '@/lib/utils'
+import { cn } from '@/lib/class-names'
 import { translate } from '@/i18n/i18n'
-import { useAppStore } from '@/store'
+import { useTranslate } from '@/i18n/use-translate'
+import { useAppStore } from '@/store/index'
 import {
   connectRuntimeEnvironmentSshTarget,
   resyncRuntimeEnvironmentSshTargets
-} from '@/runtime/runtime-environment-ssh-state'
+} from '@/runtime/hosts/ssh/runtime-environment-ssh-state'
 import { canConnectSshStatus, isConnectingSshStatus } from '@/ssh/ssh-connection-recoverability'
 import { sshConnectingLabel, sshConnectVerb } from '@/ssh/ssh-connect-verb'
 import { SSH_RECONNECT_UI_TIMEOUT_MS, withUiConnectTimeout } from '@/ssh/ssh-connect-ui-timeout'
@@ -18,7 +20,7 @@ import {
   trackSshConnect,
   useSshConnectInFlight
 } from '@/ssh/ssh-connect-in-flight'
-import type { SshConnectionStatus } from '../../../../../../shared/ssh-types'
+import type { SshConnectionStatus } from '../../../../../../shared/remote-runtime/ssh/ssh-types'
 
 type WorktreeCardSshHostControlProps = {
   targetId: string
@@ -68,6 +70,8 @@ function PassiveGlyph({
   )
 }
 
+const getAppStoreState = (): ReturnType<typeof useAppStore.getState> => useAppStore.getState()
+
 export function WorktreeCardSshHostControl({
   targetId,
   targetLabel,
@@ -77,7 +81,7 @@ export function WorktreeCardSshHostControl({
   iconOnly,
   onPointerDown
 }: WorktreeCardSshHostControlProps): React.JSX.Element | null {
-  const setSshConnectionState = useAppStore((store) => store.setSshConnectionState)
+  const t = useTranslate()
   // Share in-flight state across all host surfaces; store IPC lags the initial click.
   const inFlight = useSshConnectInFlight(targetId)
 
@@ -99,7 +103,7 @@ export function WorktreeCardSshHostControl({
         )
         if (connectState) {
           // Publish early connection results because deferred PTY reattach may precede state-change IPC.
-          setSshConnectionState(targetId, connectState)
+          getAppStoreState().setSshConnectionState(targetId, connectState)
         }
       }
     } catch (err) {
@@ -124,7 +128,7 @@ export function WorktreeCardSshHostControl({
         })().catch(() => {})
       }
     }
-  }, [setSshConnectionState, sshOwnerEnvironmentId, status, targetId])
+  }, [sshOwnerEnvironmentId, status, targetId])
 
   // Live connection outranks stale removal; runtime-owned null status stays passive without claiming disconnection.
   if (status === null || status === 'connected') {
@@ -132,11 +136,11 @@ export function WorktreeCardSshHostControl({
       <PassiveGlyph
         targetLabel={targetLabel}
         icon={<Server className="size-3 text-muted-foreground" />}
-        tooltip={translate(
+        tooltip={t(
           'auto.components.sidebar.WorktreeCardSshHostControl.connectedTooltip',
           'Project on SSH host'
         )}
-        accessibleName={translate(
+        accessibleName={t(
           'auto.components.sidebar.WorktreeCardSshHostControl.connectedName',
           'Project on SSH host {{value0}}',
           { value0: targetLabel }
@@ -151,11 +155,11 @@ export function WorktreeCardSshHostControl({
       <PassiveGlyph
         targetLabel={targetLabel}
         icon={<ServerOff className="size-3 text-muted-foreground" />}
-        tooltip={translate(
+        tooltip={t(
           'auto.components.sidebar.WorktreeCardSshHostControl.removedTooltip',
           'SSH host removed — reconnect unavailable'
         )}
-        accessibleName={translate(
+        accessibleName={t(
           'auto.components.sidebar.WorktreeCardSshHostControl.removedName',
           'SSH host {{value0}} was removed',
           { value0: targetLabel }
@@ -171,26 +175,26 @@ export function WorktreeCardSshHostControl({
   }
 
   const failed = status === 'error' || status === 'reconnection-failed' || status === 'auth-failed'
-  const label = connecting ? sshConnectingLabel() : sshConnectVerb(status)
+  const label = connecting ? sshConnectingLabel(t) : sshConnectVerb(status, t)
   const accessibleName = connecting
-    ? translate(
+    ? t(
         'auto.components.sidebar.WorktreeCardSshHostControl.connectingName',
         'Connecting to SSH host {{value0}}',
         { value0: targetLabel }
       )
     : status === 'auth-failed'
-      ? translate(
+      ? t(
           'auto.components.sidebar.WorktreeCardSshHostControl.authFailedName',
           'Reconnect SSH host {{value0}} — authentication failed',
           { value0: targetLabel }
         )
       : failed
-        ? translate(
+        ? t(
             'auto.components.sidebar.WorktreeCardSshHostControl.retryName',
             'Retry SSH connection to {{value0}}',
             { value0: targetLabel }
           )
-        : translate(
+        : t(
             'auto.components.sidebar.WorktreeCardSshHostControl.connectName',
             'Connect to SSH host {{value0}}',
             { value0: targetLabel }
@@ -198,13 +202,13 @@ export function WorktreeCardSshHostControl({
   const tooltip = connecting
     ? accessibleName
     : status === 'auth-failed'
-      ? translate(
+      ? t(
           'auto.components.sidebar.WorktreeCardSshHostControl.authFailedTooltip',
           '{{value0}} · authentication failed',
           { value0: targetLabel }
         )
       : failed
-        ? translate(
+        ? t(
             'auto.components.sidebar.WorktreeCardSshHostControl.failedTooltip',
             '{{value0}} · connection failed',
             { value0: targetLabel }
@@ -245,7 +249,7 @@ export function WorktreeCardSshHostControl({
           }}
         >
           {connecting ? (
-            <Loader2 className="size-2.5 animate-spin motion-reduce:animate-none" />
+            <LoadingSpinner className="size-2.5" />
           ) : (
             iconOnly && <ServerOff className="size-2.5" />
           )}

@@ -1,15 +1,19 @@
 import { describe, expect, it, vi } from 'vitest'
-import type { Repo } from '../../../shared/repo-types'
+import type { Repo } from '../../../shared/repository/repo-types'
 import type { AppState } from './types'
-import { createTestStore } from './slices/store-test-helpers'
+import { createTestStore } from './testing/app-store-test-fixture'
 import {
   selectTaskProviderAvailability,
   selectTaskProviderConnections
 } from './task-provider-connections'
 
-vi.mock('@/lib/local-preflight-context', () => ({
-  getLocalPreflightContext: () => undefined,
-  getLocalPreflightTarget: () => ({ kind: 'local' }),
+vi.mock('@/runtime/hosts/preflight/local-preflight-context', () => ({
+  getLocalPreflightContext: () => undefined
+}))
+vi.mock('@/runtime/hosts/preflight/local-preflight-target', () => ({
+  getLocalPreflightTarget: () => ({ kind: 'local' })
+}))
+vi.mock('@/runtime/hosts/preflight/local-preflight-context-key', () => ({
   localPreflightContextKey: () => 'local'
 }))
 

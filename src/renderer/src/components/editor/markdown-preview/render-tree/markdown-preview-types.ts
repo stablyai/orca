@@ -1,14 +1,21 @@
-import type { MarkdownDocument } from '../../../../../../shared/filesystem-entry-types'
-import type { EditorFileOperationProvenance } from '@/lib/editor-file-operation-provenance'
+import type { MarkdownDocument } from '../../../../../../shared/file-listing/file-document'
+import type { ViewerFocusPane } from '../../commands/use-viewer-pending-focus'
+import type { EditorFileOperationProvenance } from '@/lib/editor/file-operations/editor-file-operation-provenance'
 
 export type MarkdownPreviewProps = {
   content: string
   filePath: string
   sourceFileId?: string | null
   sourceWorktreeId?: string | null
+  /** Workspace-relative path of the previewed file, as the editor names it. */
+  sourceRelativePath?: string | null
   sourceRuntimeEnvironmentId?: string | null
   scrollCacheKey: string
+  /** The editor pane this preview fills; it takes the focus an open hands to that pane. */
+  focusPane?: ViewerFocusPane | null
   initialAnchor?: string | null
+  /** Called once the initial anchor was revealed or its retries ran out. */
+  onInitialAnchorSettled?: () => void
   showTableOfContents?: boolean
   onCloseTableOfContents?: () => void
   markdownDocuments?: MarkdownDocument[]
@@ -35,6 +42,7 @@ export type MarkdownPreviewSourceOpenFile = {
   worktreeId: string
   runtimeEnvironmentId?: string | null
   externalSshTargetId?: string
+  terminalArtifactGrantId?: string
   operationProvenance?: EditorFileOperationProvenance
   mode: string
   markdownPreviewSourceFileId?: string

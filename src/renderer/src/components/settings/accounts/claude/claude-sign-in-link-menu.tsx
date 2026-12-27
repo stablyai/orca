@@ -1,8 +1,10 @@
+import { copySignInLink } from '../sign-in/copy-sign-in-link'
 import { ChevronDown, Link } from 'lucide-react'
 import { toast } from 'sonner'
 import { translate } from '@/i18n/i18n'
-import type { ClaudeRateLimitAccountsState } from '../../../../../../shared/managed-account-types'
-import { canCopyClaudeSignInLink } from '../../../../../../shared/claude-sign-in-link'
+import { useTranslate } from '@/i18n/use-translate'
+import type { ClaudeRateLimitAccountsState } from '../../../../../../shared/agent-accounts/managed-account-types'
+import { canCopyClaudeSignInLink } from '../../../../../../shared/agent-accounts/claude/claude-sign-in-link'
 import { Button } from '../../../ui/button'
 import {
   DropdownMenu,
@@ -18,24 +20,19 @@ export function canOfferClaudeSignInLink(runtime: 'host' | 'wsl' | undefined): b
 /** With `copyLink`, copies the just-started sign-in's link once Claude hands it over. */
 export function withCopiedClaudeLink(
   copyLink: boolean,
-  signIn: Promise<ClaudeRateLimitAccountsState>
+  signIn: Promise<ClaudeRateLimitAccountsState>,
+  receive: (link: string) => void = copySignInLink
 ): Promise<ClaudeRateLimitAccountsState> {
   if (!copyLink) {
     return signIn
   }
   void window.api.claudeAccounts
     .waitForSignInLink()
-    .then(async (link) => {
+    .then((link) => {
       if (!link) {
         return
       }
-      await window.api.ui.writeClipboardText(link)
-      toast.success(
-        translate(
-          'accounts.claude.signInLinkCopied',
-          'Sign-in link copied. Open it in a private window to sign in with a different account.'
-        )
-      )
+      receive(link)
     })
     .catch((error: unknown) => {
       console.warn('Could not copy the Claude sign-in link:', error)
@@ -47,12 +44,15 @@ export function withCopiedClaudeLink(
 export function ClaudeSignInLinkMenu({
   variant,
   disabled,
-  onCopyLink
+  onCopyLink,
+  className
 }: {
-  variant: 'outline' | 'ghost'
+  variant: 'outline' | 'ghost' | 'ghost-muted'
   disabled: boolean
   onCopyLink: () => void
+  className?: string
 }): React.JSX.Element {
+  const t = useTranslate()
   return (
     <DropdownMenu modal={false}>
       <DropdownMenuTrigger asChild>
@@ -60,7 +60,8 @@ export function ClaudeSignInLinkMenu({
           variant={variant}
           size="icon-xs"
           disabled={disabled}
-          aria-label={translate('accounts.claude.moreSignInOptions', 'More sign-in options')}
+          aria-label={t('accounts.claude.moreSignInOptions', 'More sign-in options')}
+          className={className}
         >
           <ChevronDown />
         </Button>
@@ -68,7 +69,7 @@ export function ClaudeSignInLinkMenu({
       <DropdownMenuContent align="end">
         <DropdownMenuItem onSelect={onCopyLink}>
           <Link />
-          {translate('accounts.claude.copySignInLink', 'Copy sign-in link instead')}
+          {t('accounts.claude.copySignInLink', 'Copy sign-in link instead')}
         </DropdownMenuItem>
       </DropdownMenuContent>
     </DropdownMenu>

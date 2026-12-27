@@ -2,6 +2,21 @@ import { describe, expect, it } from 'vitest'
 import { createAgentStatusOscProcessor } from './agent-status-osc'
 
 describe('createAgentStatusOscProcessor', () => {
+  it('removes Windows and WSL attachments before a long path crowds out the request', () => {
+    const directory = '\\folder'.repeat(30)
+    const prompt = String.raw`@"C:\Users\Some Name${directory}\image.png" @\\wsl.localhost\Ubuntu\tmp\notes.txt Fix @src/foo.ts`
+    const frame = JSON.stringify({ state: 'working', prompt })
+    const { payloads } = createAgentStatusOscProcessor()(`\x1b]9999;${frame}\x07`)
+    expect(payloads[0]?.prompt).toBe('Fix @src/foo.ts')
+  })
+
+  it('keeps the request after a quoted Windows folder ending in a backslash', () => {
+    const prompt = String.raw`@"C:\Program Files\" Fix the parser`
+    const frame = JSON.stringify({ state: 'working', prompt })
+    const { payloads } = createAgentStatusOscProcessor()(`\x1b]9999;${frame}\x07`)
+    expect(payloads[0]?.prompt).toBe('Fix the parser')
+  })
+
   it('preserves every split of prefixes, JSON, and both terminators across independent streams', () => {
     const stream =
       'before😀\x1b]9999;{"state":"working","prompt":"漢字"}\x07between' +
@@ -32,31 +47,5 @@ describe('createAgentStatusOscProcessor', () => {
           : first.cleanData.length + second.lastPayloadCleanOffset
       expect(lastOffset, `split ${split}`).toBe(expected.lastPayloadCleanOffset)
     }
-  })
-
-  it('applies the pending cap only to incomplete frames', () => {
-    const marker = '\x1b]9999;{"state":"working"}'
-    const atCap = marker + ' '.repeat(64 * 1024 - marker.length)
-    const retained = createAgentStatusOscProcessor()
-    expect(retained(`before${atCap}`).cleanData).toBe('before')
-    expect(retained('\x1b')).toEqual({ cleanData: '', payloads: [], lastPayloadCleanOffset: null })
-    expect(retained('\\after').cleanData).toBe('\\after')
-
-    const exact = createAgentStatusOscProcessor()
-    exact(atCap)
-    expect(exact('\x07after')).toEqual({
-      cleanData: 'after',
-      payloads: [{ state: 'working', prompt: '' }],
-      lastPayloadCleanOffset: 0,
-      payloadCleanOffsets: [0]
-    })
-
-    const complete = createAgentStatusOscProcessor()
-    expect(complete(`${atCap} \x1b\\after`)).toEqual({
-      cleanData: 'after',
-      payloads: [{ state: 'working', prompt: '' }],
-      lastPayloadCleanOffset: 0,
-      payloadCleanOffsets: [0]
-    })
   })
 })

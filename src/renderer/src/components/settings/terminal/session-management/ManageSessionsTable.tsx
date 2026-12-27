@@ -1,14 +1,20 @@
-import type { PtyManagementSession } from '../../../../../../preload/api/pty-management-api'
-import { LoaderCircle, RefreshCw, RotateCw, Trash2, X } from 'lucide-react'
+import type {
+  PtyManagementOlderHost,
+  PtyManagementSession
+} from '../../../../../../preload/api/terminal/pty-management-api'
+import { LoaderCircle, RefreshCw, RotateCw, Trash2 } from 'lucide-react'
 import { Button } from '../../../ui/button'
 import { Tooltip, TooltipContent, TooltipTrigger } from '../../../ui/tooltip'
-import { formatState, formatWorkspace } from './manage-sessions-format'
-import { translate } from '@/i18n/i18n'
+import { ManageSessionsRow } from './ManageSessionsRow'
+import type { PendingSessionKill } from './ManageSessionKillDialog'
+import { useTranslate } from '@/i18n/use-translate'
 
 type ManageSessionsTableProps = {
   sessions: PtyManagementSession[]
+  olderHosts: PtyManagementOlderHost[]
   hasLoadedOnce: boolean
   sessionCount: number
+  degraded?: boolean
   isBusy: boolean
   isRefreshing: boolean
   daemonBusyKind: 'killAll' | 'restart' | null
@@ -17,13 +23,15 @@ type ManageSessionsTableProps = {
   onKillAll: () => void
   onRestartDaemon: () => void
   onNavigate: (tabId: string) => void
-  onRequestKill: (session: PtyManagementSession) => void
+  onRequestKill: (pending: PendingSessionKill) => void
 }
 
 export function ManageSessionsTable({
   sessions,
+  olderHosts,
   hasLoadedOnce,
   sessionCount,
+  degraded,
   isBusy,
   isRefreshing,
   daemonBusyKind,
@@ -34,12 +42,27 @@ export function ManageSessionsTable({
   onNavigate,
   onRequestKill
 }: ManageSessionsTableProps): React.JSX.Element {
+  const t = useTranslate()
+  const olderHostByVersion = new Map(olderHosts.map((host) => [host.protocolVersion, host]))
+  const olderSessions = sessions.filter((s) => olderHostByVersion.has(s.protocolVersion))
+  const currentSessions = sessions.filter((s) => !olderHostByVersion.has(s.protocolVersion))
+  const renderRow = (session: PtyManagementSession): React.JSX.Element => (
+    <ManageSessionsRow
+      key={`${session.protocolVersion}:${session.sessionId}`}
+      session={session}
+      olderHost={olderHostByVersion.get(session.protocolVersion)}
+      tabId={ptyIdToTabId.get(session.sessionId) ?? null}
+      isBusy={isBusy}
+      onNavigate={onNavigate}
+      onRequestKill={(target) => onRequestKill({ scope: 'session', session: target })}
+    />
+  )
   return (
     <div className="flex flex-col overflow-hidden rounded-lg border border-border/60">
       <div className="flex shrink-0 flex-wrap items-center justify-between gap-2 border-b border-border/60 px-3 py-2">
         <div className="flex items-center gap-2">
           <span className="text-xs font-medium text-muted-foreground">
-            {translate('auto.components.settings.ManageSessionsSection.a795a9552a', 'Sessions')}
+            {t('auto.components.settings.ManageSessionsSection.a795a9552a', 'Sessions')}
             {hasLoadedOnce ? <span className="ml-1 tabular-nums">({sessionCount})</span> : null}
           </span>
           <Button
@@ -47,10 +70,7 @@ export function ManageSessionsTable({
             size="icon-xs"
             onClick={() => void onRefresh()}
             disabled={isBusy || isRefreshing}
-            aria-label={translate(
-              'auto.components.settings.ManageSessionsSection.b3b1cc5708',
-              'Refresh'
-            )}
+            aria-label={t('auto.components.settings.ManageSessionsSection.b3b1cc5708', 'Refresh')}
             className="text-muted-foreground"
           >
             <RefreshCw className={isRefreshing ? 'animate-spin' : ''} />
@@ -64,7 +84,7 @@ export function ManageSessionsTable({
                 size="icon-xs"
                 disabled={isBusy || sessionCount === 0}
                 onClick={onKillAll}
-                aria-label={translate(
+                aria-label={t(
                   'auto.components.settings.ManageSessionsSection.3282db098c',
                   'Kill all sessions'
                 )}
@@ -78,115 +98,117 @@ export function ManageSessionsTable({
               </Button>
             </TooltipTrigger>
             <TooltipContent side="bottom" sideOffset={6}>
-              {translate(
-                'auto.components.settings.ManageSessionsSection.3282db098c',
-                'Kill all sessions'
-              )}
+              {t('auto.components.settings.ManageSessionsSection.3282db098c', 'Kill all sessions')}
             </TooltipContent>
           </Tooltip>
-          <Tooltip>
-            <TooltipTrigger asChild>
-              <Button
-                variant="ghost"
-                size="icon-xs"
-                disabled={isBusy}
-                onClick={onRestartDaemon}
-                aria-label={translate(
-                  'auto.components.settings.ManageSessionsSection.5ed15e778c',
-                  'Restart daemon'
-                )}
-                className="text-muted-foreground"
-              >
-                {daemonBusyKind === 'restart' ? (
-                  <LoaderCircle className="animate-spin" />
-                ) : (
-                  <RotateCw />
-                )}
-              </Button>
-            </TooltipTrigger>
-            <TooltipContent side="bottom" sideOffset={6}>
-              {translate(
-                'auto.components.settings.ManageSessionsSection.5ed15e778c',
-                'Restart daemon'
+          {degraded ? (
+            <Button variant="outline" size="sm" disabled={isBusy} onClick={onRestartDaemon}>
+              {daemonBusyKind === 'restart' ? (
+                <LoaderCircle className="animate-spin motion-reduce:animate-none" />
+              ) : (
+                <RotateCw />
               )}
-            </TooltipContent>
-          </Tooltip>
+              {t('auto.components.settings.ManageSessionsSection.5ed15e778c', 'Restart daemon')}
+            </Button>
+          ) : (
+            <Tooltip>
+              <TooltipTrigger asChild>
+                <Button
+                  variant="ghost"
+                  size="icon-xs"
+                  disabled={isBusy}
+                  onClick={onRestartDaemon}
+                  aria-label={t(
+                    'auto.components.settings.ManageSessionsSection.5ed15e778c',
+                    'Restart daemon'
+                  )}
+                  className="text-muted-foreground"
+                >
+                  {daemonBusyKind === 'restart' ? (
+                    <LoaderCircle className="animate-spin" />
+                  ) : (
+                    <RotateCw />
+                  )}
+                </Button>
+              </TooltipTrigger>
+              <TooltipContent side="bottom" sideOffset={6}>
+                {t('auto.components.settings.ManageSessionsSection.5ed15e778c', 'Restart daemon')}
+              </TooltipContent>
+            </Tooltip>
+          )}
         </div>
       </div>
 
       {!hasLoadedOnce ? (
         <div className="flex items-center justify-center px-3 py-8 text-xs text-muted-foreground">
-          {translate('auto.components.settings.ManageSessionsSection.39c53d6d74', 'Loading…')}
+          {t('auto.components.settings.ManageSessionsSection.39c53d6d74', 'Loading…')}
         </div>
       ) : sessions.length === 0 ? (
         <div className="flex items-center justify-center px-3 py-8 text-xs text-muted-foreground">
-          {translate('auto.components.settings.ManageSessionsSection.e26a60d9eb', 'No sessions.')}
+          {t('auto.components.settings.ManageSessionsSection.e26a60d9eb', 'No sessions.')}
         </div>
       ) : (
-        <div className="max-h-[360px] overflow-y-auto scrollbar-sleek">
-          <table className="w-full text-xs">
-            <tbody>
-              {sessions.map((session) => {
-                const dotClass = session.isAlive ? 'bg-emerald-500' : 'bg-muted-foreground/40'
-                const tabId = ptyIdToTabId.get(session.sessionId) ?? null
-                const rowClickable = tabId !== null
-                return (
-                  <tr
-                    key={session.sessionId}
-                    className={`border-t border-border/50 first:border-t-0 ${
-                      rowClickable ? 'cursor-pointer hover:bg-accent/60' : ''
-                    }`}
-                    onClick={rowClickable ? () => onNavigate(tabId) : undefined}
-                    aria-label={
-                      rowClickable
-                        ? translate(
-                            'auto.components.settings.ManageSessionsSection.2896a50f50',
-                            'Go to terminal {{value0}}',
-                            { value0: formatWorkspace(session) }
-                          )
-                        : undefined
-                    }
+        // Caps at about five and a half rows, like other Settings lists.
+        <div className="max-h-[12.75rem] scrollbar-sleek scrollbar-sleek-persistent overflow-y-auto overscroll-contain">
+          <table className="w-full table-fixed text-xs">
+            <colgroup>
+              <col className="w-8" />
+              <col />
+              <col />
+              <col className="w-12" />
+            </colgroup>
+            {olderSessions.length > 0 ? (
+              <tbody className="border-b border-border/50 last:border-b-0">
+                <tr>
+                  <th
+                    colSpan={4}
+                    scope="rowgroup"
+                    className="px-3 py-1.5 text-left font-medium text-muted-foreground"
                   >
-                    <td className="px-3 py-1.5">
-                      <span
-                        className={`block size-1.5 rounded-full ${dotClass}`}
-                        aria-label={formatState(session)}
-                        title={formatState(session)}
-                      />
-                    </td>
-                    <td className="px-3 py-1.5">
-                      <span className="truncate font-mono font-medium">
-                        {formatWorkspace(session)}
-                      </span>
-                    </td>
-                    <td
-                      className="px-3 py-1.5 font-mono text-[11px] text-muted-foreground"
-                      title={session.sessionId}
-                    >
-                      <span className="block max-w-[280px] truncate">{session.sessionId}</span>
-                    </td>
-                    <td className="px-3 py-1.5 text-right">
-                      <Button
-                        variant="ghost"
-                        size="icon-xs"
-                        onClick={(e) => {
-                          e.stopPropagation()
-                          onRequestKill(session)
-                        }}
-                        disabled={isBusy}
-                        aria-label={translate(
-                          'auto.components.settings.ManageSessionsSection.33c2a1e1b4',
-                          'Kill session {{value0}}',
-                          { value0: session.sessionId }
+                    <div className="flex items-center justify-between gap-2">
+                      <span>
+                        {t(
+                          'settings.terminal.manageSessions.olderHosts',
+                          'On older terminal hosts, kept from before an update'
                         )}
-                        className="text-muted-foreground hover:text-destructive"
+                        <span className="ml-1 tabular-nums">({olderSessions.length})</span>
+                      </span>
+                      <Button
+                        variant="outline"
+                        size="xs"
+                        disabled={isBusy}
+                        onClick={() =>
+                          onRequestKill({ scope: 'olderHosts', sessions: olderSessions })
+                        }
                       >
-                        <X />
+                        {t(
+                          'settings.terminal.manageSessions.stopAllOlderHosts',
+                          'Stop all on older hosts'
+                        )}
                       </Button>
-                    </td>
-                  </tr>
-                )
-              })}
+                    </div>
+                  </th>
+                </tr>
+                {olderSessions.map(renderRow)}
+              </tbody>
+            ) : null}
+            <tbody>
+              {olderSessions.length > 0 && currentSessions.length > 0 ? (
+                <tr>
+                  <th
+                    colSpan={4}
+                    scope="rowgroup"
+                    className="px-3 py-1.5 text-left font-medium text-muted-foreground"
+                  >
+                    {t(
+                      'settings.terminal.manageSessions.currentHost',
+                      'On the current terminal host'
+                    )}
+                    <span className="ml-1 tabular-nums">({currentSessions.length})</span>
+                  </th>
+                </tr>
+              ) : null}
+              {currentSessions.map(renderRow)}
             </tbody>
           </table>
         </div>

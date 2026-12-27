@@ -2,9 +2,11 @@ import {
   DOC_PREVIEW_EXTERNAL_LINK_CHANNEL,
   parseDocPreviewUrl,
   type DocPreviewExternalLink
-} from '../../../shared/doc-preview-scheme'
-import { normalizeExternalBrowserUrl } from '../../../shared/browser-url'
+} from '#shared/document-preview/doc-preview-scheme'
+import { normalizeExternalBrowserUrl } from '#shared/browser/navigation/browser-url'
 import { enforceBrowserRouteWebRtcPolicy } from '../network/egress/browser-route-webrtc-policy'
+import { getBrowserPageIdleDiscard } from '../guest-lifecycle/browser-page-idle-discard'
+import { trackDocPreviewCommit } from './doc-preview-retention'
 import { getDocPreviewGrant } from './doc-preview-grant-registry'
 
 type PreviewHostRenderer = {
@@ -15,6 +17,7 @@ type PreviewHostRenderer = {
 type PreviewGuestRegistration = {
   host: PreviewHostRenderer
   readBoundGrantId: () => string | null
+  readDocumentUrl: () => string
 }
 
 // IPC click reports identify only a sender; bind it to a known preview and grant.
@@ -65,6 +68,17 @@ export function readDocPreviewGuestBoundGrantId(guest: Electron.WebContents): st
   return previewGuests.get(guest)?.readBoundGrantId() ?? null
 }
 
+/** Browser page of the guest's live grant; null before the grant binds or once it is revoked. */
+export function readDocPreviewGuestBoundPageId(guest: Electron.WebContents): string | null {
+  const grantId = readDocPreviewGuestBoundGrantId(guest)
+  return (grantId && getDocPreviewGrant(grantId)?.browserPageId) || null
+}
+
+/** URL of the guest's committed document; unlike getURL(), pushState cannot rewrite it. */
+export function readDocPreviewGuestDocumentUrl(guest: Electron.WebContents): string {
+  return previewGuests.get(guest)?.readDocumentUrl() ?? ''
+}
+
 // Preview navigation stays within its grant; only trusted preload click reports may open web links.
 export function installDocPreviewGuestPolicy(
   guest: Electron.WebContents,
@@ -73,6 +87,7 @@ export function installDocPreviewGuestPolicy(
   // Pin the guest to its first admitted grant.
   let boundGrantId: string | null = null
   let boundPageId: string | null = null
+  let documentUrl = guest.getURL()
 
   const latchGrantFromUrl = (rawUrl: string): void => {
     if (boundGrantId !== null) {
@@ -93,13 +108,16 @@ export function installDocPreviewGuestPolicy(
 
   previewGuests.set(guest, {
     host,
-    readBoundGrantId: () => boundGrantId
+    readBoundGrantId: () => boundGrantId,
+    readDocumentUrl: () => documentUrl
   })
   const forgetGuest = (): void => {
+    trackDocPreviewCommit(guest, null)
     previewGuests.delete(guest)
     // A replacement can register under this page before the old guest's teardown runs.
     if (boundPageId !== null && docGuestsByPageId.get(boundPageId)?.guest === guest) {
       docGuestsByPageId.delete(boundPageId)
+      getBrowserPageIdleDiscard().close(boundPageId)
     }
   }
   guest.once('destroyed', forgetGuest)
@@ -131,8 +149,12 @@ export function installDocPreviewGuestPolicy(
     latchGrantFromUrl(details.url)
   }
   // Catch initial loads that started before listeners were installed.
-  const latchFromCommittedUrl = (_event: Electron.Event, url: string): void =>
+  // did-navigate fires only for main-frame document commits, never in-page history changes.
+  const latchFromCommittedUrl = (_event: Electron.Event, url: string): void => {
+    documentUrl = url
     latchGrantFromUrl(url)
+    trackDocPreviewCommit(guest, url)
+  }
   // will-navigate excludes subframes, so guard them separately.
   const frameNavigationGuard = (details: {
     isMainFrame: boolean

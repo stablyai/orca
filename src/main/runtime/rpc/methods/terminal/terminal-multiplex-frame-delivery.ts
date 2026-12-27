@@ -16,10 +16,16 @@ import {
   isMultiplexStreamAttached,
   type TerminalMultiplexConnection
 } from './terminal-multiplex-connection'
-import type { TerminalOutputFrameChunk } from '../../terminal-output-frame-chunks'
+import type { TerminalOutputFrameChunk } from '../../terminal/terminal-output-frame-chunks'
 import type { TerminalStreamInputOutcome } from './terminal-input-delivery'
 import type { TerminalMultiplexStream } from './terminal-stream-types'
-import type { RpcBinarySendResult } from '../../rpc-binary-sender'
+import {
+  ackPendingOutputBudgetBytes,
+  ackWindowAdmits,
+  chargeAckWindow,
+  noteAckGatedSend
+} from './terminal-multiplex-ack-window'
+import type { RpcBinarySendResult } from '../../transports/rpc-binary-sender'
 
 export function installMultiplexFrameDelivery(state: TerminalMultiplexConnection): void {
   const { sendBinary, emit } = state
@@ -32,9 +38,10 @@ export function installMultiplexFrameDelivery(state: TerminalMultiplexConnection
     if (state.closed) {
       return false
     }
-    // Seq-less Output uses sentinel zero; a control cursor would corrupt client drop tracking.
-    const resolvedSeq =
-      typeof seq === 'number' ? seq : opcode === TerminalStreamOpcode.Output ? 0 : state.cursor++
+    // Seq-less output uses sentinel zero; a control cursor would corrupt client drop tracking.
+    const isOutput =
+      opcode === TerminalStreamOpcode.Output || opcode === TerminalStreamOpcode.OutputSpan
+    const resolvedSeq = seq ?? (isOutput ? 0 : state.cursor++)
     let sent: RpcBinarySendResult
     try {
       sent = sendBinary(
@@ -104,14 +111,12 @@ export function installMultiplexFrameDelivery(state: TerminalMultiplexConnection
     if (!stream.ackOutput) {
       return true
     }
-    return (
-      stream.ackInFlightBytes + bytes <= stream.ackWindowBytes &&
-      state.ackTotalInFlightBytes + bytes <= state.ackTotalWindowBytes
-    )
+    return ackWindowAdmits(state, stream, bytes)
   }
   state.sendAckGatedOutput = (
     stream: TerminalMultiplexStream,
-    chunk: TerminalOutputFrameChunk
+    chunk: TerminalOutputFrameChunk,
+    fromBacklog = false
   ): boolean => {
     const sent = state.sendFrame(
       stream.streamId,
@@ -128,8 +133,15 @@ export function installMultiplexFrameDelivery(state: TerminalMultiplexConnection
       settleDeliveredYieldedQueries(stream, chunk.seq)
     }
     if (stream.ackOutput) {
-      stream.ackInFlightBytes += chunk.bytes.byteLength
-      state.ackTotalInFlightBytes += chunk.bytes.byteLength
+      if (state.linkEstimate.enabled) {
+        noteAckGatedSend(
+          state,
+          stream,
+          chunk.bytes.byteLength,
+          fromBacklog || stream.ackOutputWaited
+        )
+      }
+      chargeAckWindow(state, stream, chunk.bytes.byteLength)
     }
     return true
   }
@@ -149,7 +161,11 @@ export function installMultiplexFrameDelivery(state: TerminalMultiplexConnection
       stream.ackPendingOutput.length > 0 ||
       !state.canSendAckGatedOutput(stream, chunk.bytes.byteLength)
     ) {
-      markYieldedQueriesDiscardedInFrames(stream, appendAckPendingOutput(stream, chunk))
+      stream.ackOutputWaited = true
+      markYieldedQueriesDiscardedInFrames(
+        stream,
+        appendAckPendingOutput(stream, chunk, ackPendingOutputBudgetBytes(state, stream))
+      )
       return
     }
     state.sendAckGatedOutput(stream, chunk)

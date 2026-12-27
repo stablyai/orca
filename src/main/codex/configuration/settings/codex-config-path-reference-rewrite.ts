@@ -1,4 +1,3 @@
-import { realpathSync } from 'node:fs'
 import { join, posix as pathPosix, resolve, win32 as pathWin32 } from 'node:path'
 import {
   CODEX_BUNDLED_MARKETPLACE_NAMES,
@@ -11,6 +10,7 @@ import {
   parseTomlSingleLineStringValue,
   updateTomlLineScanState
 } from '../toml/config-toml-line-scan'
+import type { ResolvedCodexHome } from '../../trust/identity/codex-trust-identity'
 
 // Codex resolves these path settings against config.toml, including legacy instruction-file keys.
 const EXACT_PATH_CONFIG_KEYS = new Set([
@@ -40,11 +40,10 @@ export function rewriteRelativePathConfigValues(config: string, sourceConfigDir:
 // Codex only trusts openai-bundled marketplaces whose source sits under the canonical CODEX_HOME.
 export function rebaseBundledMarketplaceSources(
   config: string,
-  systemHomeDir: string,
-  runtimeHomeDir: string
+  systemHome: ResolvedCodexHome,
+  runtimeHome: ResolvedCodexHome
 ): string {
-  const systemHomeDirs = [systemHomeDir, resolveRealPath(systemHomeDir)]
-  const canonicalRuntimeHomeDir = resolveRealPath(runtimeHomeDir)
+  const systemHomeDirs = [systemHome.path, systemHome.realPath]
   return rewriteTomlStringSettings(config, (keyPath, value) => {
     const name = CODEX_BUNDLED_MARKETPLACE_NAMES.find(
       (candidate) => keyPath === `marketplaces.${candidate}.source`
@@ -55,17 +54,9 @@ export function rebaseBundledMarketplaceSources(
         isSamePath(value, join(dir, CODEX_BUNDLED_MARKETPLACES_ENTRY, name))
       )
     return pointsAtSystemHome
-      ? join(canonicalRuntimeHomeDir, CODEX_BUNDLED_MARKETPLACES_ENTRY, name)
+      ? join(runtimeHome.realPath, CODEX_BUNDLED_MARKETPLACES_ENTRY, name)
       : null
   })
-}
-
-function resolveRealPath(path: string): string {
-  try {
-    return realpathSync.native(path)
-  } catch {
-    return path
-  }
 }
 
 function isSamePath(left: string, right: string): boolean {

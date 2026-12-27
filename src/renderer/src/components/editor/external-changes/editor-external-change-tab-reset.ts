@@ -1,10 +1,10 @@
-import { getConnectionIdForFile } from '@/lib/connection-context'
+import { getConnectionIdForFile } from '@/lib/workspace/ownership/connection-context'
 import {
   getOpenFilesForExternalFileChange,
   type EditorPathMutationTarget
-} from '../autosave/editor-autosave'
+} from '@/lib/editor/autosave/editor-autosave'
 import { markFileChangedOnDisk } from './editor-changed-on-disk-mark'
-import { hasRecentSelfWrite } from './editor-self-write-registry'
+import { hasRecentSelfWrite } from '@/lib/editor/external-changes/editor-self-write-registry'
 import type { AppStoreApi } from '../save/queue/editor-save-queue-contract'
 import { isEditorModelDirty } from '../save/queue/editor-save-disk-precondition'
 

@@ -1,16 +1,12 @@
 import { demoteActionArgumentChoices } from '../../../../../../shared/source-control/ai/recipes/source-control-action-argument-document'
 import type {
   SourceControlActionRecipe,
-  SourceControlActionId,
-  SourceControlActionLaunchPreferences
+  SourceControlActionId
 } from '../../../../../../shared/source-control/ai/recipes/source-control-ai-actions'
 import type { RepoSourceControlAiOverrides } from '../../../../../../shared/source-control/ai/settings/source-control-ai-settings-types'
-import type { GlobalSettings } from '../../../../../../shared/global-settings-types'
+import type { GlobalSettings } from '../../../../../../shared/settings/global-settings-types'
 import { normalizeRepoAiDraft, setActionOverride } from './repository-source-control-ai-draft'
-
-type RepoActionRecipe = NonNullable<
-  NonNullable<RepoSourceControlAiOverrides['actionOverrides']>[SourceControlActionId]
->
+import type { RepoActionRecipe } from './repository-source-control-ai-recipe-completion'
 
 export function withRepoAiActionAgent(
   base: RepoSourceControlAiOverrides,
@@ -41,21 +37,6 @@ export function withRepoAiActionAgent(
           ? { surface }
           : {}),
       agentId
-    })
-  )
-}
-
-export function withRepoAiActionLaunchPreferences(
-  base: RepoSourceControlAiOverrides,
-  _settings: Pick<GlobalSettings, 'sourceControlAi' | 'commitMessageAi' | 'defaultTuiAgent'> | null,
-  actionId: SourceControlActionId,
-  launchPreferences: SourceControlActionLaunchPreferences | undefined
-): RepoSourceControlAiOverrides {
-  const { launchPreferences: _previous, ...currentRecipe } = base.actionOverrides?.[actionId] ?? {}
-  return normalizeRepoAiDraft(
-    setActionOverride(base, actionId, {
-      ...currentRecipe,
-      ...(launchPreferences ? { launchPreferences } : {})
     })
   )
 }

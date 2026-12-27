@@ -1,17 +1,16 @@
 // Use a real editor slice and isolated window/filesystem bridge across autosave suites.
 import { vi } from 'vitest'
 import { createStore, type StoreApi } from 'zustand/vanilla'
-import '@/store/slices/editor'
+
 import { createEditorSlice } from '@/store/slices/editor/create-editor-slice'
-import { withEditorBufferRecords } from '@/store/editor-buffer-record-lifecycle'
+import { withEditorBufferRecords } from '@/store/slices/editor/buffers/editor-buffer-record-lifecycle'
 import type { AppState } from '@/store/types'
-import { makeWorktree } from '@/store/slices/worktrees-slice-test-fixtures'
-import { emptyTabLayoutState } from '@/store/slices/editor-slice-test-harness'
-import { getDiskBaselineSignature } from '../../../../../shared/disk-baseline-signature'
+import { emptyTabLayoutState } from '@/store/slices/editor/editor-slice-test-harness'
+import { getDiskBaselineSignature } from '../../../../../shared/file-write/disk-baseline-signature'
 import {
   compareDiskWritePrecondition,
   type FileWriteDiskPrecondition
-} from '../../../../../shared/file-write-disk-precondition'
+} from '../../../../../shared/file-write/file-write-disk-precondition'
 
 export type FakeEditorDisk = {
   files: Map<string, string>
@@ -65,7 +64,7 @@ export function createFakeEditorDisk(initialFiles: Record<string, string> = {}):
   }
 }
 
-export type EditorWindowStub = {
+type EditorWindowStub = {
   addEventListener: Window['addEventListener']
   removeEventListener: Window['removeEventListener']
   dispatchEvent: Window['dispatchEvent']
@@ -124,29 +123,6 @@ export function createEditorStore(): StoreApi<AppState> {
   )
   // oxlint-disable-next-line typescript/no-explicit-any, typescript/consistent-type-assertions -- SAFETY: as above.
   return createStore<any>()(create) as unknown as StoreApi<AppState>
-}
-
-/** Store with a local worktree at /repo and an open, untouched untitled note at /repo/`fileName`. */
-export function createUntitledNoteStore(fileName: string): StoreApi<AppState> {
-  const store = createEditorStore()
-  store.setState({
-    worktreesByRepo: {
-      'repo-1': [makeWorktree({ id: 'wt-1', repoId: 'repo-1', path: '/repo', hostId: 'local' })]
-    },
-    browserTabsByWorktree: {},
-    tabsByWorktree: {},
-    activeBrowserTabIdByWorktree: {},
-    unifiedTabsByWorktree: {}
-  })
-  store.getState().openFile({
-    filePath: `/repo/${fileName}`,
-    relativePath: fileName,
-    worktreeId: 'wt-1',
-    language: 'markdown',
-    mode: 'edit',
-    isUntitled: true
-  })
-  return store
 }
 
 /** Stamp loaded-file baselines in fixtures; saves without known disk versions are refused. */

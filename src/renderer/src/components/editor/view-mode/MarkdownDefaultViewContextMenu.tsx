@@ -1,5 +1,4 @@
 import type React from 'react'
-import { useTranslation } from 'react-i18next'
 import {
   ContextMenu,
   ContextMenuContent,
@@ -8,12 +7,13 @@ import {
   ContextMenuRadioItem,
   ContextMenuTrigger
 } from '@/components/ui/context-menu'
-import { useAppStore } from '@/store'
-import { translate } from '@/i18n/i18n'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
+import { useTranslate } from '@/i18n/use-translate'
 import {
   normalizeMarkdownDefaultViewMode,
   type MarkdownDefaultViewMode
-} from '../../../../../shared/markdown-default-view-mode'
+} from '../../../../../shared/editor/markdown/markdown-default-view-mode'
+import { appStoreActions } from '@/store/actions'
 
 type MarkdownDefaultViewContextMenuProps = {
   /** Switches the right-clicked tab through the normal toggle path (leaves Changes/plugin editors). */
@@ -26,11 +26,11 @@ export function MarkdownDefaultViewContextMenu({
   onSelectView,
   children
 }: MarkdownDefaultViewContextMenuProps): React.JSX.Element {
-  useTranslation()
-  const defaultViewMode = useAppStore((s) =>
-    normalizeMarkdownDefaultViewMode(s.settings?.markdownDefaultViewMode)
+  const t = useTranslate()
+  const defaultViewMode = useAppStoreKey('settings', (settings) =>
+    normalizeMarkdownDefaultViewMode(settings?.markdownDefaultViewMode)
   )
-  const setMarkdownDefaultViewMode = useAppStore((s) => s.setMarkdownDefaultViewMode)
+  const setMarkdownDefaultViewMode = appStoreActions.setMarkdownDefaultViewMode
 
   return (
     <ContextMenu>
@@ -41,7 +41,7 @@ export function MarkdownDefaultViewContextMenu({
       </ContextMenuTrigger>
       <ContextMenuContent>
         <ContextMenuLabel>
-          {translate(
+          {t(
             'auto.components.editor.MarkdownDefaultViewContextMenu.label',
             'Default Markdown View'
           )}
@@ -58,8 +58,8 @@ export function MarkdownDefaultViewContextMenu({
             (mode) => (
               <ContextMenuRadioItem key={mode} value={mode}>
                 {mode === 'source'
-                  ? translate('auto.components.editor.EditorViewToggle.4d6ccb7ba6', 'Source')
-                  : translate('auto.components.editor.EditorViewToggle.aff15f94f5', 'Rich Editor')}
+                  ? t('auto.components.editor.EditorViewToggle.4d6ccb7ba6', 'Source')
+                  : t('auto.components.editor.EditorViewToggle.aff15f94f5', 'Rich Editor')}
               </ContextMenuRadioItem>
             )
           )}

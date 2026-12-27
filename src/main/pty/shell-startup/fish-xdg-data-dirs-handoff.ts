@@ -1,7 +1,9 @@
+import { FISH_CWD_REPORT_BLOCK } from '../../../shared/shell/fish-cwd-report'
 /** Use vendor_conf.d to restore XDG_DATA_DIRS and defer agent hooks until after user config. */
-import { getFishCodexShellLaunchPreflight } from '../../../shared/codex-shell-function'
-import { getFishClaudeShellFunction } from '../../../shared/claude-shell-function'
-import { MANAGED_DATA_ACCOUNT_FISH_RESTORE } from '../../../shared/managed-data-account-shell'
+import { getFishCodexShellLaunchPreflight } from '../../../shared/shell/launch/agents/codex-shell-function'
+import { getFishClaudeShellFunction } from '../../../shared/shell/launch/agents/claude-shell-function'
+import { MANAGED_DATA_ACCOUNT_FISH_RESTORE } from '../../../shared/shell/launch/agents/managed-data-account-shell'
+import { ORCA_CLI_FISH_PATH_RESTORE } from '../../../shared/shell/launch/orca-cli-shell-path'
 import type { ShellWrapperFile } from './shell-wrapper-file-writer'
 
 /** Exactly what Orca prepended, so the snippet can remove that and nothing else. */
@@ -43,6 +45,13 @@ export function getFishXdgDataDirsLaunchEnv(
   }
 }
 
+function indentBlock(text: string, prefix: string): string {
+  return text
+    .split('\n')
+    .map((line) => (line ? `${prefix}${line}` : line))
+    .join('\n')
+}
+
 // Scope temporary variables to the function; only the restored env and hooks should survive.
 // Wait for fish_prompt so user-defined functions and PATH changes take precedence.
 export function getFishVendorConfSnippet(): string {
@@ -62,8 +71,10 @@ function __orca_fish_xdg_handoff
 
 
     status is-interactive; or return 0
+${FISH_CWD_REPORT_BLOCK}
     function __orca_define_codex --on-event fish_prompt
         functions -e __orca_define_codex
+${indentBlock(ORCA_CLI_FISH_PATH_RESTORE, '        ')}
 ${MANAGED_DATA_ACCOUNT_FISH_RESTORE}
 ${getFishCodexShellLaunchPreflight()}${getFishClaudeShellFunction()}
     end

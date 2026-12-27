@@ -1,15 +1,18 @@
 import type { BrowserSessionRequestDecider } from '../../../sessions/requests/browser-session-request-decisions'
 import { createDnrRequestState, type DnrRequestState } from '../request-state'
 import type { DnrEvaluateOptions } from '../engine'
-import { applyDnrRequestHeaderActions, applyDnrResponseHeaderActions } from '../header-modification'
+import {
+  applyDnrRequestHeaderActions,
+  applyDnrResponseHeaderActions
+} from '../header-actions/header-modification'
 import type { DnrRequestInfo, DnrResponseHeaders } from '../request-context'
-import type { DnrRequestAction } from '../ruleset-matcher'
+import type { DnrRequestAction } from '../matching/ruleset-matcher'
 import { getDnrSessionRuntime, type DnrSessionRuntime } from './browser-extension-dnr-session'
 import { extensionHasPermission } from '../../api-runtime/browser-extension-namespace-registry'
 import {
   chromeResourceType,
   isRequestHiddenFromExtensions
-} from '../../browser-extension-web-request'
+} from '../../requests/browser-extension-request-classification'
 
 type RequestDetails = {
   id: number
@@ -54,7 +57,7 @@ function evaluateOptions(
     hostAccess: (extensionId) =>
       runtime.extensions
         .get(extensionId)
-        ?.hostAccess.access(info.url, info.initiator, info.tabId, info.type) ?? 'denied'
+        ?.hostAccess.access(info.url, info.initiator, info.tabId, info.type, true) ?? 'denied'
   }
 }
 
@@ -104,7 +107,7 @@ function decideBeforeRequest(
   runtime: DnrSessionRuntime,
   details: Electron.OnBeforeRequestListenerDetails
 ): Electron.CallbackResponse | null {
-  if (!runtime.evaluatesRequests && !runtime.evaluatesResponses) {
+  if ((!runtime.evaluatesRequests && !runtime.evaluatesResponses) || !runtime.engine) {
     return null
   }
   const info = requestInfo(runtime, details)
@@ -157,12 +160,17 @@ function discardUnauthorizedActions(
   ])) {
     const entry = runtime.extensions.get(extensionId)
     const hasHostAccess =
-      entry?.hostAccess.access(info.url, info.initiator, info.tabId, info.type) === 'allowed'
+      entry?.hostAccess.access(info.url, info.initiator, info.tabId, info.type, true) === 'allowed'
     allowed.set(extensionId, hasHostAccess)
     if (
       !entry ||
       (!hasHostAccess &&
-        !extensionHasPermission(entry.rules.extension, 'declarativeNetRequest', runtime.session))
+        !extensionHasPermission(
+          entry.rules.extension,
+          'declarativeNetRequest',
+          runtime.session,
+          true
+        ))
     ) {
       state.allowByExtension.delete(extensionId)
     }
@@ -202,7 +210,7 @@ function decideHeadersReceived(
   noteNavigation(runtime, details, info, responseHeaders)
   const state = stored ?? createDnrRequestState()
   discardUnauthorizedActions(runtime, state, info)
-  if (runtime.evaluatesResponseConditions) {
+  if (runtime.evaluatesResponseConditions && runtime.engine) {
     const evaluation = runtime.engine.evaluateHeadersReceived(
       info,
       responseHeaders,

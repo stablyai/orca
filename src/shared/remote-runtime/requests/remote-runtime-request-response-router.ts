@@ -5,9 +5,18 @@ import {
   isKeepaliveFrame,
   RuntimeRpcEnvelopeSchema,
   type RuntimeRpcResponse
-} from '../../runtime-rpc-envelope'
-import { parseRemoteRuntimeJsonText } from './remote-runtime-request-frames'
-import type { RuntimeStatus } from '../../runtime-session-contracts'
+} from '../rpc/runtime-rpc-envelope'
+import {
+  parseRemoteRuntimeReplyText,
+  remoteRuntimeReadyError,
+  unparsedRemoteRuntimeFrameError
+} from './remote-runtime-request-frames'
+import type { RuntimeStatus } from '../session-graph/runtime-session-contracts'
+import {
+  acceptSealedReady,
+  openSealedText,
+  type RemoteRuntimeSealedFrame
+} from '../remote-runtime-sealed-frame'
 
 type RequestResponseRouterOptions<TResult> = {
   handshake: PairedE2EEClientHandshake
@@ -42,25 +51,22 @@ export class RemoteRuntimeRequestResponseRouter<TResult> {
         : 'runtime'
   }
 
-  handleTextFrame(frame: string): void {
+  handleFrame(frame: RemoteRuntimeSealedFrame): void {
     if (this.state === 'awaiting_ready') {
       this.handleReadyFrame(frame)
       return
     }
-    const plaintext = this.options.handshake.channel.openText(frame)
-    if (plaintext === null) {
+    const opened = openSealedText(this.options.handshake, frame)
+    if (opened.kind === 'failed') {
       this.options.finishError(
-        new RemoteRuntimeClientError(
-          'invalid_runtime_response',
-          'Remote Orca runtime returned an undecryptable frame.',
-          {
-            pairingStage:
-              this.state === 'awaiting_authenticated' ? 'host-identity' : this.pairingStage
-          }
-        )
+        new RemoteRuntimeClientError('invalid_runtime_response', opened.message, {
+          pairingStage:
+            this.state === 'awaiting_authenticated' ? 'host-identity' : this.pairingStage
+        })
       )
       return
     }
+    const plaintext = opened.text
     if (this.state === 'awaiting_authenticated') {
       this.handleAuthenticatedFrame(plaintext)
       return
@@ -68,18 +74,12 @@ export class RemoteRuntimeRequestResponseRouter<TResult> {
     this.handleRpcFrame(plaintext)
   }
 
-  private handleReadyFrame(frame: string): void {
-    const readyFrame = this.options.handshake.acceptReadyText(frame)
-    if (readyFrame !== 'accepted') {
-      this.options.finishError(
-        new RemoteRuntimeClientError(
-          'invalid_runtime_response',
-          readyFrame === 'invalid'
-            ? 'Remote Orca runtime returned an invalid E2EE handshake frame.'
-            : 'Remote Orca runtime returned an unexpected E2EE handshake frame.',
-          { pairingStage: 'host-identity' }
-        )
-      )
+  private handleReadyFrame(frame: RemoteRuntimeSealedFrame): void {
+    const error = remoteRuntimeReadyError(acceptSealedReady(this.options.handshake, frame), {
+      pairingStage: 'host-identity'
+    })
+    if (error) {
+      this.options.finishError(error)
       return
     }
     this.state = 'awaiting_authenticated'
@@ -138,9 +138,9 @@ export class RemoteRuntimeRequestResponseRouter<TResult> {
   private handleRpcFrame(plaintext: string): void {
     let raw: unknown
     try {
-      raw = parseRemoteRuntimeJsonText(plaintext)
-    } catch {
-      this.invalidResponse('Remote Orca runtime returned an invalid response frame.')
+      raw = parseRemoteRuntimeReplyText(plaintext)
+    } catch (error) {
+      this.options.finishError(unparsedRemoteRuntimeFrameError(error, { pairingStage: 'runtime' }))
       return
     }
     if (isKeepaliveFrame(raw)) {
@@ -170,6 +170,9 @@ export class RemoteRuntimeRequestResponseRouter<TResult> {
       this.awaitingStatus = false
       this.awaitingRequestId = this.options.requestId
       this.options.refreshTimeout()
+      if (parsed.data.ok) {
+        this.options.handshake.observeStatusResult?.(parsed.data.result)
+      }
       this.options.sendRequestedRpc(parsed.data.ok ? parsed.data.result : undefined)
       return
     }

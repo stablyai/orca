@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { OpenFile } from '@/store/slices/editor/types/open-file'
 import { createEditorSaveQueue } from './editor-save-queue'
 import type { EditorSaveQueue } from './editor-save-queue-contract'
-import { __clearSelfWriteRegistryForTests } from '../../external-changes/editor-self-write-registry'
+import { __clearSelfWriteRegistryForTests } from '@/lib/editor/external-changes/editor-self-write-registry'
 import {
   createEditorStore,
   createFakeEditorDisk,
@@ -11,7 +11,9 @@ import {
   type FakeEditorDisk
 } from '../../autosave/editor-autosave-controller-test-fixture'
 
-vi.mock('@/lib/connection-context', () => ({ getConnectionIdForFile: () => undefined }))
+vi.mock('@/lib/workspace/ownership/connection-context', () => ({
+  getConnectionIdForFile: () => undefined
+}))
 
 const PATH = '/repo/a.ts'
 

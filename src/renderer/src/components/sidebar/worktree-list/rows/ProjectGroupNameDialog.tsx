@@ -1,3 +1,4 @@
+import { useSubmitAttempt, useFieldError } from '@/components/ui/field-error'
 import React, { useCallback, useId, useRef, useState } from 'react'
 import {
   Dialog,
@@ -10,7 +11,7 @@ import {
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
-import { translate } from '@/i18n/i18n'
+import { useTranslate } from '@/i18n/use-translate'
 
 type ProjectGroupNameDialogProps = {
   open: boolean
@@ -31,6 +32,7 @@ export function ProjectGroupNameDialog({
   onOpenChange,
   onSubmit
 }: ProjectGroupNameDialogProps): React.JSX.Element {
+  const t = useTranslate()
   const inputRef = useRef<HTMLInputElement>(null)
   const inputId = useId()
   const [name, setName] = useState(initialName)
@@ -48,14 +50,22 @@ export function ProjectGroupNameDialog({
   if (open !== previousOpenState.open || initialName !== previousOpenState.initialName) {
     setPreviousOpenState({ open, initialName })
     if (open) {
-      setName(initialName)
-      setSubmitting(false)
+      // Preserve edited drafts when the localized suggestion changes.
+      if (!previousOpenState.open || name === previousOpenState.initialName) {
+        setName(initialName)
+      }
+      if (!previousOpenState.open) {
+        setSubmitting(false)
+      }
     }
   }
 
+  const [attempted, setAttempted] = useSubmitAttempt(open)
+  const nameError = useFieldError(attempted && !trimmedName)
   const handleSubmit = useCallback(
     async (event?: React.FormEvent<HTMLFormElement>) => {
       event?.preventDefault()
+      setAttempted(true)
       if (!trimmedName || submitting) {
         return
       }
@@ -72,7 +82,7 @@ export function ProjectGroupNameDialog({
         }
       }
     },
-    [onOpenChange, onSubmit, submitting, trimmedName]
+    [onOpenChange, onSubmit, submitting, trimmedName, setAttempted]
   )
 
   return (
@@ -93,37 +103,25 @@ export function ProjectGroupNameDialog({
         <form className="space-y-4" onSubmit={handleSubmit}>
           <div className="space-y-1">
             <Label htmlFor={inputId} className="text-[11px] text-muted-foreground">
-              {translate('auto.components.sidebar.ProjectGroupNameDialog.83dfbc5313', 'Group Name')}
+              {t('auto.components.sidebar.ProjectGroupNameDialog.83dfbc5313', 'Group Name')}
             </Label>
             <Input
               id={inputId}
               ref={inputRef}
+              {...nameError.props}
               value={name}
               onChange={(event) => setName(event.target.value)}
               className="h-8 text-xs"
             />
+            {nameError.hint}
           </div>
           <DialogFooter>
-            <Button
-              type="button"
-              variant="outline"
-              size="sm"
-              className="text-xs"
-              onClick={() => onOpenChange(false)}
-            >
-              {translate('auto.components.sidebar.ProjectGroupNameDialog.d99a034073', 'Cancel')}
+            <Button type="button" variant="outline" size="sm" onClick={() => onOpenChange(false)}>
+              {t('auto.components.sidebar.ProjectGroupNameDialog.d99a034073', 'Cancel')}
             </Button>
-            <Button
-              type="submit"
-              size="sm"
-              className="text-xs"
-              disabled={!trimmedName || submitting}
-            >
+            <Button type="submit" size="sm" disabled={submitting}>
               {submitting
-                ? translate(
-                    'auto.components.sidebar.ProjectGroupNameDialog.4a64e78822',
-                    'Saving...'
-                  )
+                ? t('auto.components.sidebar.ProjectGroupNameDialog.4a64e78822', 'Saving...')
                 : confirmLabel}
             </Button>
           </DialogFooter>

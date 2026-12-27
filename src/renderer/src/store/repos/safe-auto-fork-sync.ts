@@ -1,8 +1,8 @@
-import type { Repo } from '../../../../shared/repo-types'
-import { syncRuntimeGitForkDefaultBranch } from '../../runtime/runtime-git-sync-client'
-import { getRepoExecutionHostId } from '../../../../shared/execution-host'
+import type { Repo } from '../../../../shared/repository/repo-types'
+import { syncRuntimeGitForkDefaultBranch } from '../../runtime/source-control/git/runtime-git-sync-client'
+import { getRepoExecutionHostId } from '../../../../shared/execution-host/execution-host'
 import { getRepoMainWorktreeId } from '../../../../shared/worktree/id'
-import { ipcOrRuntimeTargetForHostId } from '../../runtime/runtime-client-target'
+import { ipcOrRuntimeTargetForHostId } from '../../runtime/rpc/targets/runtime-client-target'
 
 export const SAFE_AUTO_FORK_SYNC_COOLDOWN_MS = 10 * 60 * 1000
 
@@ -57,7 +57,8 @@ export function scheduleSafeAutoForkSync(repos: readonly Repo[]): void {
         worktreePath: repo.path,
         connectionId: repo.connectionId ?? undefined
       },
-      repo.upstream
+      repo.upstream,
+      true
     )
       .then(() => undefined)
       .catch((error) => {

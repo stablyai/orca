@@ -1,3 +1,4 @@
+import { useSubmitAttempt, useFieldError } from '@/components/ui/field-error'
 import React, { useCallback, useRef, useState } from 'react'
 import { toast } from 'sonner'
 import { Button } from '@/components/ui/button'
@@ -10,13 +11,19 @@ import {
   DialogHeader,
   DialogTitle
 } from '@/components/ui/dialog'
-import { useAppStore } from '@/store/index'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { translate } from '@/i18n/i18n'
+import { useTranslate } from '@/i18n/use-translate'
+import { appStoreActions } from '@/store/actions'
 
 export function SshPassphraseDialog(): React.JSX.Element | null {
-  const request = useAppStore((s) => s.sshCredentialQueue[0] ?? null)
-  const targetLabels = useAppStore((s) => s.sshTargetLabels)
-  const removeRequest = useAppStore((s) => s.removeSshCredentialRequest)
+  const t = useTranslate()
+  const request = useAppStoreKey(
+    'sshCredentialQueue',
+    (sshCredentialQueue) => sshCredentialQueue[0] ?? null
+  )
+  const targetLabels = useAppStoreKey('sshTargetLabels')
+  const removeRequest = appStoreActions.removeSshCredentialRequest
   const [value, setValue] = useState('')
   const [submitting, setSubmitting] = useState(false)
   const inputRef = useRef<HTMLInputElement>(null)
@@ -25,11 +32,13 @@ export function SshPassphraseDialog(): React.JSX.Element | null {
   const open = request !== null
 
   const requestId = request?.requestId
+  const [attempted, setAttempted] = useSubmitAttempt(open)
 
   // Reset before paint so new requests cannot flash the previous credential.
   const [prevRequestId, setPrevRequestId] = useState(requestId)
   if (requestId !== prevRequestId) {
     setPrevRequestId(requestId)
+    setAttempted(false)
     if (requestId) {
       setValue('')
       setSubmitting(false)
@@ -59,7 +68,8 @@ export function SshPassphraseDialog(): React.JSX.Element | null {
 
   const handleSubmit = useCallback(async () => {
     // Keyboard-interactive prompts may accept empty Enter for MFA; passwords/passphrases cannot.
-    if (!request || (!value && request.kind !== 'keyboard-interactive')) {
+    setAttempted(true)
+    if (submitting || !request || (!value && request.kind !== 'keyboard-interactive')) {
       return
     }
     setSubmitting(true)
@@ -77,7 +87,7 @@ export function SshPassphraseDialog(): React.JSX.Element | null {
       )
       setSubmitting(false)
     }
-  }, [request, value, removeRequest])
+  }, [request, value, removeRequest, submitting, setAttempted])
 
   const handleCancel = useCallback(async () => {
     if (request) {
@@ -99,6 +109,9 @@ export function SshPassphraseDialog(): React.JSX.Element | null {
     }
   }, [request, removeRequest])
 
+  const credentialError = useFieldError(
+    attempted && !value && request?.kind !== 'keyboard-interactive'
+  )
   if (!request) {
     return null
   }
@@ -118,16 +131,10 @@ export function SshPassphraseDialog(): React.JSX.Element | null {
         <DialogHeader>
           <DialogTitle className="text-sm">
             {isKeyboardInteractive
-              ? translate(
-                  'auto.components.settings.SshPassphraseDialog.a21f9e74c0',
-                  'SSH Verification'
-                )
+              ? t('auto.components.settings.SshPassphraseDialog.a21f9e74c0', 'SSH Verification')
               : isPassword
-                ? translate(
-                    'auto.components.settings.SshPassphraseDialog.106bd57f4a',
-                    'SSH Password'
-                  )
-                : translate(
+                ? t('auto.components.settings.SshPassphraseDialog.106bd57f4a', 'SSH Password')
+                : t(
                     'auto.components.settings.SshPassphraseDialog.1f3dde805d',
                     'SSH Key Passphrase'
                   )}
@@ -135,7 +142,7 @@ export function SshPassphraseDialog(): React.JSX.Element | null {
           <DialogDescription className="text-xs">
             {isKeyboardInteractive ? (
               <>
-                {translate(
+                {t(
                   'auto.components.settings.SshPassphraseDialog.981352fb42',
                   'Complete the verification challenge for'
                 )}{' '}
@@ -143,7 +150,7 @@ export function SshPassphraseDialog(): React.JSX.Element | null {
               </>
             ) : isPassword ? (
               <>
-                {translate(
+                {t(
                   'auto.components.settings.SshPassphraseDialog.dbf9b6f2d0',
                   'Enter the password for'
                 )}{' '}
@@ -151,7 +158,7 @@ export function SshPassphraseDialog(): React.JSX.Element | null {
               </>
             ) : (
               <>
-                {translate(
+                {t(
                   'auto.components.settings.SshPassphraseDialog.ce4fdf7914',
                   'Enter the passphrase for'
                 )}{' '}
@@ -168,12 +175,12 @@ export function SshPassphraseDialog(): React.JSX.Element | null {
             {isKeyboardInteractive
               ? request.detail
               : isPassword
-                ? translate(
+                ? t(
                     'auto.components.settings.SshPassphraseDialog.cab3d5f5a5',
                     'Password for {{value0}}',
                     { value0: request.detail }
                   )
-                : translate(
+                : t(
                     'auto.components.settings.SshPassphraseDialog.8a349e3fac',
                     'Passphrase for {{value0}}',
                     { value0: request.detail }
@@ -183,6 +190,7 @@ export function SshPassphraseDialog(): React.JSX.Element | null {
             id="ssh-credential-input"
             ref={setInputRef}
             type={isKeyboardInteractive && request.echo ? 'text' : 'password'}
+            {...credentialError.props}
             value={value}
             onChange={(e) => setValue(e.target.value)}
             onKeyDown={(e) => {
@@ -193,23 +201,15 @@ export function SshPassphraseDialog(): React.JSX.Element | null {
             }}
             placeholder={
               isKeyboardInteractive
-                ? translate(
-                    'auto.components.settings.SshPassphraseDialog.456516603b',
-                    'Enter response'
-                  )
+                ? t('auto.components.settings.SshPassphraseDialog.456516603b', 'Enter response')
                 : isPassword
-                  ? translate(
-                      'auto.components.settings.SshPassphraseDialog.abaa0dc653',
-                      'Enter password'
-                    )
-                  : translate(
-                      'auto.components.settings.SshPassphraseDialog.c3ce71aad6',
-                      'Enter passphrase'
-                    )
+                  ? t('auto.components.settings.SshPassphraseDialog.abaa0dc653', 'Enter password')
+                  : t('auto.components.settings.SshPassphraseDialog.c3ce71aad6', 'Enter passphrase')
             }
             className="h-8 text-sm"
             disabled={submitting}
           />
+          {credentialError.hint}
         </div>
         <DialogFooter className="mt-1">
           <Button
@@ -218,18 +218,14 @@ export function SshPassphraseDialog(): React.JSX.Element | null {
             onClick={() => void handleCancel()}
             disabled={submitting}
           >
-            {translate('auto.components.settings.SshPassphraseDialog.d5a234456f', 'Cancel')}
+            {t('auto.components.settings.SshPassphraseDialog.d5a234456f', 'Cancel')}
           </Button>
-          <Button
-            size="sm"
-            onClick={() => void handleSubmit()}
-            disabled={(!value && !isKeyboardInteractive) || submitting}
-          >
+          <Button size="sm" onClick={() => void handleSubmit()} disabled={submitting}>
             {isKeyboardInteractive
-              ? translate('auto.components.settings.SshPassphraseDialog.c624f64b86', 'Continue')
+              ? t('auto.components.settings.SshPassphraseDialog.c624f64b86', 'Continue')
               : isPassword
-                ? translate('auto.components.settings.SshPassphraseDialog.bec2c1318f', 'Connect')
-                : translate('auto.components.settings.SshPassphraseDialog.405066423c', 'Unlock')}
+                ? t('auto.components.settings.SshPassphraseDialog.bec2c1318f', 'Connect')
+                : t('auto.components.settings.SshPassphraseDialog.405066423c', 'Unlock')}
           </Button>
         </DialogFooter>
       </DialogContent>

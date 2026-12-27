@@ -1,19 +1,17 @@
 import type { AppState } from '@/store/types'
-import {
-  getLocalPreflightContext,
-  getLocalPreflightTarget,
-  localPreflightContextKey
-} from '@/lib/local-preflight-context'
-import { getProviderRuntimeContextKey } from '@/lib/provider-runtime-context'
-import { getTaskPageRepoSourceContext } from '@/lib/task-repo-source-context'
-import { taskSourceRuntimeTarget } from '@/lib/task-source-runtime-target'
-import { isGitRepoKind } from '../../../shared/repo-kind'
-import type { Repo } from '../../../shared/repo-types'
-import type { RuntimeClientTarget } from '../../../shared/runtime-client-target'
+import { getLocalPreflightContext } from '@/runtime/hosts/preflight/local-preflight-context'
+import { getLocalPreflightTarget } from '@/runtime/hosts/preflight/local-preflight-target'
+import { localPreflightContextKey } from '@/runtime/hosts/preflight/local-preflight-context-key'
+import { getProviderRuntimeContextKey } from '@/runtime/hosts/observations/provider-runtime-context'
+import { getTaskPageRepoSourceContext } from '@/lib/work-items/task-repo-source-context'
+import { taskSourceRuntimeTarget } from '@/lib/work-items/task-source-runtime-target'
+import { isGitRepoKind } from '../../../shared/repository/repo-kind'
+import type { Repo } from '../../../shared/repository/repo-types'
+import type { RuntimeClientTarget } from '../../../shared/remote-runtime/host-catalog/runtime-client-target'
 import type {
   TaskProviderAvailability,
   TaskProviderConnections
-} from '../../../shared/task-providers'
+} from '../../../shared/work-items/task-providers'
 
 function isSameRuntimeTarget(left: RuntimeClientTarget, right: RuntimeClientTarget): boolean {
   return left.kind === 'environment'

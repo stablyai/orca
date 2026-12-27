@@ -1,6 +1,7 @@
 import type React from 'react'
+import type { AiVaultSession } from '#shared/ai-vault/contracts/ai-vault-types'
 import type { AiVaultSearchHit } from '../../../../../../shared/ai-vault/search/ai-vault-search-types'
-import { translate } from '@/i18n/i18n'
+import { useTranslate } from '@/i18n/use-translate'
 import { conversationRoleLabel } from '../session-list/ai-vault-session-row-display'
 
 const LEADING_CONTEXT_CHARS = 12
@@ -46,39 +47,46 @@ export function highlightedSearchSnippet(snippet: string): React.ReactNode[] {
   return parts
 }
 
-export function AiVaultSearchEvidence({ hit }: { hit: AiVaultSearchHit }): React.JSX.Element {
+export function AiVaultSearchEvidence({
+  hit,
+  session
+}: {
+  hit: AiVaultSearchHit
+  session: AiVaultSession
+}): React.JSX.Element {
+  const t = useTranslate()
   const evidence = hit.evidence
   let availability: string | null = null
   if (hit.source.presence === 'unverifiable') {
-    availability = translate(
+    availability = t(
       'auto.components.right.sidebar.AiVaultSearchEvidence.sourceUnverifiable',
       'Transcript availability could not be verified'
     )
   } else if (hit.source.presence === 'missing') {
-    availability = translate(
+    availability = t(
       'auto.components.right.sidebar.AiVaultSearchEvidence.sourceMissing',
       'Transcript is no longer available'
     )
   }
 
   return (
-    <div className="mt-0.5 min-w-0 text-[12px] leading-4 text-muted-foreground">
+    <div className="mt-0.5 min-w-0 text-xs leading-4 text-muted-foreground">
       {evidence ? (
-        <div className="line-clamp-2 [overflow-wrap:anywhere]">
-          <span className="font-medium text-foreground/80">
-            {conversationRoleLabel(evidence.role)}
-          </span>
-          <span>: {highlightedSearchSnippet(evidence.snippet)}</span>
+        <div dir="auto" className="line-clamp-2 text-start [overflow-wrap:anywhere]">
+          {evidence.role !== 'assistant' ? (
+            <bdi>{conversationRoleLabel(evidence.role, t, session)}: </bdi>
+          ) : null}
+          {highlightedSearchSnippet(evidence.snippet)}
         </div>
       ) : (
         <div className="line-clamp-1">
-          {translate(
+          {t(
             'auto.components.right.sidebar.AiVaultSearchEvidence.metadataMatch',
             'Match in session metadata'
           )}
         </div>
       )}
-      {availability ? <div className="line-clamp-1 text-[11px]">{availability}</div> : null}
+      {availability ? <div className="line-clamp-1 text-2xs">{availability}</div> : null}
     </div>
   )
 }

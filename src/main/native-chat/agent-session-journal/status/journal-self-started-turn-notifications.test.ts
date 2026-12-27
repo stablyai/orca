@@ -1,0 +1,201 @@
+import { expect, it } from 'vitest'
+import type { AgentJournalItemBody } from '#shared/agent-session/journal/agent-session-journal-types'
+import {
+  agentSessionAttentionAssistantMessage,
+  type AgentSessionAttentionEdge
+} from '#shared/agent-session/view/agent-session-attention'
+import type { AgentChildWorkLivenessCandidate } from '#shared/agent-status/child-work/agent-status-child-work-liveness'
+import Database from '../../../sqlite/sync-database'
+import { StructuredAgentSessionTurnCompletionFeed } from '../../agent-session-wire/observations/structured-agent-session-turn-completion-feed'
+import { JournalSqlScope } from '../chat-reads/journal-sql-scope'
+import { runJournalTransaction } from '../database/journal-database'
+import { migrateJournalDomainSchema } from '../database/journal-domain-schema'
+import { writeJournalDomainCurrentItem } from '../items/journal-domain-current-item'
+import { JournalSqlStatusContext } from './journal-sql-status-context'
+import { readJournalSqlStatusState } from './journal-sql-status-state'
+
+const target = { sessionId: 'chat', epoch: 'epoch' }
+
+const turn = (id: string, userItemId: string): AgentJournalItemBody => ({
+  kind: 'turn',
+  turnId: id,
+  userItemId,
+  state: 'completed',
+  outcome: 'success',
+  completedAt: 1
+})
+const runningTurn = (id: string, userItemId: string): AgentJournalItemBody => ({
+  kind: 'turn',
+  turnId: id,
+  userItemId,
+  state: 'running'
+})
+const message = (role: 'user' | 'assistant', text: string): AgentJournalItemBody => ({
+  kind: 'message',
+  role,
+  blocks: [{ type: 'text', text }]
+})
+
+const toolCall = (callId: string): AgentJournalItemBody => ({
+  kind: 'tool-call',
+  callId,
+  name: 'run',
+  input: {},
+  state: 'completed'
+})
+
+function openAlertedChat(db: Database) {
+  let childWork: AgentChildWorkLivenessCandidate[] | undefined
+  migrateJournalDomainSchema(db)
+  db.exec(`INSERT INTO journal_chat_state(session_id,workspace_id,epoch,last_sequence,highest_fence)
+    VALUES('chat','workspace','epoch',0,1)`)
+  let sequence = 0
+  const write = (itemId: string, body: AgentJournalItemBody, turnItemId?: string): void =>
+    runJournalTransaction(db, () => {
+      sequence += 1
+      writeJournalDomainCurrentItem(db, target, {
+        item: {
+          itemId,
+          sequence,
+          revision: 1,
+          observedAt: sequence,
+          turnScope: turnItemId ? { kind: 'turn', turnItemId } : { kind: 'thread' },
+          body
+        },
+        hidden: false,
+        ownerFence: 1
+      })
+    })
+  const readState = () =>
+    readJournalSqlStatusState(
+      new JournalSqlStatusContext(new JournalSqlScope(db, 'chat', 'epoch')),
+      1
+    )
+  const edges: AgentSessionAttentionEdge[] = []
+  const feed = new StructuredAgentSessionTurnCompletionFeed({
+    sessions: new Map([
+      [
+        'chat',
+        {
+          journal: { cursor: () => ({ epoch: 'epoch', sequence }) },
+          params: {
+            location: {
+              executionHostId: 'local',
+              workspaceId: 'workspace',
+              workspaceKind: 'git-worktree',
+              wslDistro: null
+            }
+          }
+        }
+      ]
+    ]),
+    now: () => 1,
+    readStatusState: async () => readState(),
+    readChildWork: () => childWork
+  })
+  feed.subscribe({
+    id: 'alerts',
+    emit: (event) => {
+      if (event.type === 'completion') {
+        edges.push(event)
+      }
+    }
+  })
+  const alertText = (): string | undefined => {
+    const state = readState()
+    feed.observeProjection('chat', { epoch: 'epoch', sequence, state })
+    const edge = edges.at(-1)
+    return edge && agentSessionAttentionAssistantMessage(edge, state.summary.lastAssistantMessage)
+  }
+
+  write('user-1', message('user', 'Check PRs'))
+  write('turn-1', turn('turn-1', 'user-1'))
+  write('reply-1', message('assistant', 'PR merged'), 'turn-1')
+  alertText()
+
+  return {
+    write,
+    readState,
+    edges,
+    alertText,
+    setChildWork: (next: typeof childWork): void => {
+      childWork = next
+    },
+    close: () => feed.clear()
+  }
+}
+
+it("never alerts a self-started turn with an earlier turn's reply", () => {
+  const db = new Database(':memory:')
+  try {
+    const { write, readState, edges, alertText, close } = openAlertedChat(db)
+
+    write('turn-2', turn('agent:2', 'turn-2'))
+    write('tool-2', toolCall('call-2'), 'turn-2')
+    expect(alertText()).toBeUndefined()
+    expect(edges).toHaveLength(1)
+    expect(readState().summary.lastAssistantMessage).toBe('PR merged')
+
+    write('turn-3', turn('agent:3', 'turn-3'))
+    write('reply-3', message('assistant', 'PR reviewed'), 'turn-3')
+    expect(alertText()).toBe('PR reviewed')
+    expect(edges).toHaveLength(2)
+    close()
+  } finally {
+    db.close()
+  }
+})
+
+it('alerts once with a reply whose own turn end was held', () => {
+  const db = new Database(':memory:')
+  try {
+    const { write, edges, alertText, setChildWork, close } = openAlertedChat(db)
+
+    setChildWork([{ kind: 'monitor', state: 'working' }])
+    write('turn-2', turn('agent:2', 'turn-2'))
+    write('reply-2', message('assistant', 'CI green, merged'), 'turn-2')
+    alertText()
+    write('turn-3', turn('agent:3', 'turn-3'))
+    write('tool-3', toolCall('call-3'), 'turn-3')
+    alertText()
+    expect(edges).toHaveLength(0)
+
+    setChildWork(undefined)
+    expect(alertText()).toBe('CI green, merged')
+    expect(edges).toHaveLength(1)
+
+    write('turn-4', turn('agent:4', 'turn-4'))
+    write('tool-4', toolCall('call-4'), 'turn-4')
+    expect(alertText()).toBeUndefined()
+    expect(edges).toHaveLength(2)
+    close()
+  } finally {
+    db.close()
+  }
+})
+
+it('alerts with a reply whose turn end was never observed before the next turn ran', () => {
+  const db = new Database(':memory:')
+  try {
+    const { write, edges, alertText, close } = openAlertedChat(db)
+
+    write('turn-2', turn('agent:2', 'turn-2'))
+    write('reply-2', message('assistant', 'CI green, merged'), 'turn-2')
+    write('turn-3', runningTurn('agent:3', 'turn-3'))
+    alertText()
+    expect(edges).toHaveLength(0)
+
+    write('turn-3', turn('agent:3', 'turn-3'))
+    write('tool-3', toolCall('call-3'), 'turn-3')
+    expect(alertText()).toBe('CI green, merged')
+    expect(edges).toHaveLength(1)
+
+    write('turn-4', turn('agent:4', 'turn-4'))
+    write('tool-4', toolCall('call-4'), 'turn-4')
+    expect(alertText()).toBeUndefined()
+    expect(edges).toHaveLength(2)
+    close()
+  } finally {
+    db.close()
+  }
+})

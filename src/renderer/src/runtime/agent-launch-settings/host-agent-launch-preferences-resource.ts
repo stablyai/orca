@@ -1,20 +1,17 @@
-import { AGENT_LAUNCH_CHOICES_CAPABILITY } from '../../../../shared/agent-launch/contracts/agent-launch-runtime-capability'
-import { peekRuntimeEnvironmentCapability } from '@/runtime/runtime-compatibility-cache'
-import type { GlobalSettings } from '../../../../shared/global-settings-types'
+import { readRuntimeHostStatusEntry } from '@/store/slices/runtime-status/views/runtime-status-owner'
+import type { GlobalSettings } from '../../../../shared/settings/global-settings-types'
 import {
   isRuntimeHostContactRevoked,
   lastVerifiedRuntimeStatus
 } from '../../../../shared/remote-runtime/host-status/runtime-host-status'
-import { useAppStore } from '@/store/index'
 import {
   getRuntimeEnvironmentRevision,
   onRuntimeEnvironmentsRetired,
   onRuntimeEnvironmentRevisionsChanged
-} from '@/runtime/runtime-environment-revision'
+} from '@/runtime/rpc/environment-revisions/runtime-environment-revision'
 import {
   type AgentLaunchSettingsOwner,
-  readHostAgentLaunchSettings,
-  hostSupportsLaunchChoices,
+  readHostAgentLaunchDefaults,
   subscribeHostAgentLaunchSettings
 } from './agent-launch-settings-transport'
 
@@ -22,8 +19,11 @@ export type AgentLaunchPreferences = Readonly<{
   defaultTuiAgent: GlobalSettings['defaultTuiAgent'] | undefined
   disabledTuiAgents: GlobalSettings['disabledTuiAgents'] | undefined
   agentLaunchChoices?: GlobalSettings['agentLaunchChoices']
+  agentDefaultArgs?: GlobalSettings['agentDefaultArgs']
+  agentPermissionDefault?: GlobalSettings['agentPermissionDefault']
+  agentPermissionOverrides?: GlobalSettings['agentPermissionOverrides']
 }>
-export type Snapshot = AgentLaunchPreferences | 'desktop'
+export type Snapshot = AgentLaunchPreferences | 'inherited'
 type Resource = {
   key: string
   owner: AgentLaunchSettingsOwner
@@ -34,15 +34,24 @@ type Resource = {
   holders: Set<() => void>
 }
 
-const EMPTY_CHOICES: NonNullable<GlobalSettings['agentLaunchChoices']> = {}
+const INHERITED: AgentLaunchPreferences = {
+  defaultTuiAgent: null,
+  disabledTuiAgents: [],
+  agentLaunchChoices: {},
+  agentDefaultArgs: {},
+  agentPermissionDefault: 'own',
+  agentPermissionOverrides: {}
+}
+/** True when the host has not stated its preferences (pending, timed out, failed, older server or stale owner). */
+export const isInheritedAgentLaunchPreferences = (preferences: AgentLaunchPreferences): boolean =>
+  preferences === INHERITED
 const FIRST_READ_DEADLINE_MS = 3_000
 const snapshotByEnvironment = new Map<string, Resource>()
 export const current = (entry: Resource): boolean =>
   snapshotByEnvironment.get(entry.owner.environmentId) === entry &&
   getRuntimeEnvironmentRevision(entry.owner.environmentId) === entry.owner.pairingRevision &&
-  (lastVerifiedRuntimeStatus(
-    useAppStore.getState().runtimeStatusByEnvironmentId.get(entry.owner.environmentId)
-  )?.runtimeId ?? entry.owner.runtimeId) === entry.owner.runtimeId
+  (lastVerifiedRuntimeStatus(readRuntimeHostStatusEntry(entry.owner.environmentId))?.runtimeId ??
+    entry.owner.runtimeId) === entry.owner.runtimeId
 const publish = (entry: Resource): void => entry.holders.forEach((listener) => listener())
 function stop(entry: Resource): void {
   entry.controller?.abort()
@@ -74,63 +83,48 @@ function refresh(entry: Resource): void {
   entry.controller?.abort()
   const controller = new AbortController()
   entry.controller = controller
-  if (entry.snapshot === null && entry.deadline === undefined) {
-    entry.deadline = setTimeout(() => settle(entry, 'desktop'), FIRST_READ_DEADLINE_MS)
-  }
   const live = (): boolean => entry.controller === controller
-  void Promise.all([
-    readHostAgentLaunchSettings(entry.owner, controller.signal).catch((error: unknown) => {
-      if (entry.answer !== null) {
-        throw error
-      }
-      return null
-    }),
-    hostSupportsLaunchChoices(entry.owner).then((supported) => {
-      if (live() && current(entry)) {
-        publish(entry)
-      }
-      return supported
-    })
-  ]).then(
-    ([settings, choicesSupported]) => {
+  void readHostAgentLaunchDefaults(entry.owner, controller.signal).then(
+    (defaults) => {
       if (live()) {
+        const settings = defaults?.settings
         entry.controller = null
         entry.answer = settings
           ? {
               defaultTuiAgent: settings.defaultTuiAgent,
               disabledTuiAgents: settings.disabledTuiAgents,
-              ...(choicesSupported
-                ? { agentLaunchChoices: settings.agentChoices?.defaults ?? EMPTY_CHOICES }
-                : {})
+              agentLaunchChoices: settings.agentLaunchChoices,
+              agentDefaultArgs: settings.agentDefaultArgs,
+              agentPermissionDefault: settings.agentPermissionDefault,
+              agentPermissionOverrides: settings.agentPermissionOverrides
             }
-          : choicesSupported
-            ? {
-                defaultTuiAgent: useAppStore.getState().settings?.defaultTuiAgent,
-                disabledTuiAgents: useAppStore.getState().settings?.disabledTuiAgents,
-                agentLaunchChoices: EMPTY_CHOICES
-              }
-            : 'desktop'
+          : (entry.answer ?? 'inherited')
         settle(entry, entry.answer)
       }
     },
     () => {
       if (live()) {
         entry.controller = null
-        settle(entry, entry.answer ?? 'desktop')
+        // Why: an unheld failure must not cache 'inherited', or later launches stop asking the host.
+        if (entry.holders.size) {
+          settle(entry, entry.answer ?? 'inherited')
+        }
       }
     }
   )
 }
 subscribeHostAgentLaunchSettings((owner) => {
   const entry = snapshotByEnvironment.get(owner.environmentId)
-  if (entry && entry.owner.pairingRevision === owner.pairingRevision && entry.holders.size) {
+  if (!entry || entry.owner.pairingRevision !== owner.pairingRevision) {
+    return
+  }
+  // Why: an unheld answer would outlive the change and feed the next launch the old default.
+  if (entry.holders.size) {
     refresh(entry)
+  } else {
+    forget(owner.environmentId)
   }
 })
-
-export function clearHostAgentMenuSettingsForTests(): void {
-  snapshotByEnvironment.forEach((_, id) => forget(id))
-}
 
 export function resource(owner: AgentLaunchSettingsOwner): Resource {
   const key = snapshotKey(owner.environmentId, owner.pairingRevision, owner.runtimeId)
@@ -157,12 +151,17 @@ export function acquire(entry: Resource, listener: () => void, observe: boolean)
   if (!entry.controller && (observe || entry.snapshot === null)) {
     refresh(entry)
   }
+  if (entry.snapshot === null && entry.deadline === undefined) {
+    entry.deadline = setTimeout(() => settle(entry, 'inherited'), FIRST_READ_DEADLINE_MS)
+  }
   return () => {
     entry.holders.delete(listener)
     // Same-commit re-acquisition keeps the request and its original first-read deadline.
     queueMicrotask(() => {
       if (!entry.holders.size) {
-        stop(entry)
+        // Why: a slow host's late answer must still land so the next launch doesn't wait and auto-pick again.
+        clearTimeout(entry.deadline)
+        entry.deadline = undefined
         entry.snapshot = entry.answer
       }
     })
@@ -190,27 +189,12 @@ export function effectiveAgentLaunchPreferences(
   if (!owner) {
     return desktop
   }
-  const entry = useAppStore.getState().runtimeStatusByEnvironmentId.get(owner.environmentId)
+  const entry = readRuntimeHostStatusEntry(owner.environmentId)
   const status = lastVerifiedRuntimeStatus(entry)
   const currentOwner =
     !isRuntimeHostContactRevoked(entry) &&
     getRuntimeEnvironmentRevision(owner.environmentId) === owner.pairingRevision &&
     (!entry?.snapshot || entry.snapshot.pairingRevision === owner.pairingRevision) &&
     (!owner.runtimeId || !status?.runtimeId || owner.runtimeId === status.runtimeId)
-  const preferences = currentOwner && snapshot && snapshot !== 'desktop' ? snapshot : desktop
-  if (preferences !== desktop && preferences.agentLaunchChoices !== undefined) {
-    return preferences
-  }
-  const capable =
-    currentOwner &&
-    (peekRuntimeEnvironmentCapability(
-      owner.environmentId,
-      AGENT_LAUNCH_CHOICES_CAPABILITY,
-      owner.runtimeId
-    ) ??
-      status?.capabilities?.includes(AGENT_LAUNCH_CHOICES_CAPABILITY))
-  return {
-    ...preferences,
-    agentLaunchChoices: capable ? EMPTY_CHOICES : desktop.agentLaunchChoices
-  }
+  return currentOwner && snapshot && snapshot !== 'inherited' ? snapshot : INHERITED
 }

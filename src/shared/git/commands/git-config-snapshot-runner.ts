@@ -1,6 +1,10 @@
 type GitCommandRunner = (args: string[]) => Promise<{ stdout: string }>
 
-type GitConfigSnapshot = Map<string, string[]>
+export type GitConfigSnapshot = Map<string, string[]>
+
+export async function readGitConfigSnapshot(runGit: GitCommandRunner): Promise<GitConfigSnapshot> {
+  return parseGitConfigListSnapshot((await runGit(['config', '--list', '-z'])).stdout)
+}
 
 // Mirror config --get exit 1 for absent keys; empty success changes caller behavior.
 export class GitConfigSnapshotKeyNotFoundError extends Error {
@@ -11,7 +15,7 @@ export class GitConfigSnapshotKeyNotFoundError extends Error {
 }
 
 function isConfigGetCommand(args: string[]): boolean {
-  return args.length === 3 && args[0] === 'config' && args[1] === '--get'
+  return args.length === 3 && args[0] === 'config' && /^--get(-all)?$/.test(args[1])
 }
 
 function canonicalizeGitConfigLookupKey(key: string): string {
@@ -54,9 +58,9 @@ export function createGitConfigSnapshotRunner(runGit: GitCommandRunner): GitComm
     if (!snapshotPromise) {
       // Publish the shared promise before any await so parallel resolvers coalesce.
       try {
-        snapshotPromise = runGit(['config', '--list', '-z'])
-          .then(({ stdout }) => {
-            snapshot = parseGitConfigListSnapshot(stdout)
+        snapshotPromise = readGitConfigSnapshot(runGit)
+          .then((loaded) => {
+            snapshot = loaded
             return snapshot
           })
           .catch(() => {
@@ -91,8 +95,8 @@ export function createGitConfigSnapshotRunner(runGit: GitCommandRunner): GitComm
       throw new GitConfigSnapshotKeyNotFoundError(key)
     }
 
-    // Multivar reads use the last occurrence, matching config --get.
-    return { stdout: values.at(-1) ?? '' }
+    // config --get uses the last occurrence of a multivar.
+    return { stdout: (args[1] === '--get-all' ? values.join('\n') : values.at(-1)) ?? '' }
   }
 }
-import { iterateNulDelimitedFields } from '../../nul-delimited-fields'
+import { iterateNulDelimitedFields } from './nul-delimited-fields'

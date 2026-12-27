@@ -1,27 +1,36 @@
-import { useState } from 'react'
+import { useSubmitAttempt, useFieldError } from '@/components/ui/field-error'
+import { useRef, useState } from 'react'
 import { toast } from 'sonner'
 import { Button } from '../../../ui/button'
 import { Input } from '../../../ui/input'
 import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from '../../../ui/dialog'
-import { useAppStore } from '../../../../store/index'
+import { appStoreActions } from '@/store/actions'
+import type { ExecutionHostId } from '../../../../../../shared/execution-host/execution-host'
 import { useMountedRef } from '@/hooks/useMountedRef'
-import { translate } from '@/i18n/i18n'
+import { useTranslate } from '@/i18n/use-translate'
 
 type BrowserNewProfileDialogProps = {
-  open: boolean
-  onOpenChange: (open: boolean) => void
+  hostId: ExecutionHostId | null
+  onClose: () => void
 }
 
 export function BrowserNewProfileDialog({
-  open,
-  onOpenChange
+  hostId,
+  onClose
 }: BrowserNewProfileDialogProps): React.JSX.Element {
+  const t = useTranslate()
+  const open = hostId !== null
+  const [attempted, setAttempted] = useSubmitAttempt(open)
+  const profileNameLabel = t('auto.components.settings.BrowserPane.7d4c0a2aa4', 'Profile name')
   const mountedRef = useMountedRef()
+  const session = useRef(0)
   const [newProfileName, setNewProfileName] = useState('')
+  const nameError = useFieldError(attempted && !newProfileName.trim())
   const [isCreatingProfile, setIsCreatingProfile] = useState(false)
 
   const handleClose = (): void => {
-    onOpenChange(false)
+    session.current += 1
+    onClose()
     setNewProfileName('')
   }
 
@@ -37,28 +46,34 @@ export function BrowserNewProfileDialog({
       <DialogContent className="sm:max-w-sm" showCloseButton={false}>
         <DialogHeader>
           <DialogTitle className="text-base">
-            {translate('auto.components.settings.BrowserPane.8481ee0331', 'New Browser Profile')}
+            {t('auto.components.settings.BrowserPane.f36182ff2f', 'New browser profile')}
           </DialogTitle>
         </DialogHeader>
         <form
           onSubmit={async (e) => {
             e.preventDefault()
             const trimmed = newProfileName.trim()
-            if (!trimmed) {
+            setAttempted(true)
+            if (!hostId || !trimmed || isCreatingProfile) {
               return
             }
+            const submittingSession = session.current
             setIsCreatingProfile(true)
             try {
-              const profile = await useAppStore
-                .getState()
-                .createBrowserSessionProfile('isolated', trimmed)
+              const profile = await appStoreActions.createBrowserSessionProfile(
+                'isolated',
+                trimmed,
+                hostId
+              )
               if (!mountedRef.current) {
                 return
               }
               if (profile) {
-                handleClose()
+                if (session.current === submittingSession) {
+                  handleClose()
+                }
                 toast.success(
-                  translate(
+                  t(
                     'auto.components.settings.BrowserPane.8f22b7580d',
                     'Profile "{{value0}}" created.',
                     { value0: profile.label }
@@ -66,10 +81,7 @@ export function BrowserNewProfileDialog({
                 )
               } else {
                 toast.error(
-                  translate(
-                    'auto.components.settings.BrowserPane.612f7f6861',
-                    'Failed to create profile.'
-                  )
+                  t('auto.components.settings.BrowserPane.612f7f6861', 'Failed to create profile.')
                 )
               }
             } finally {
@@ -80,24 +92,24 @@ export function BrowserNewProfileDialog({
           }}
         >
           <Input
+            aria-label={profileNameLabel}
+            {...nameError.props}
             value={newProfileName}
             onChange={(e) => setNewProfileName(e.target.value)}
-            placeholder={translate(
-              'auto.components.settings.BrowserPane.7d4c0a2aa4',
-              'Profile name'
-            )}
+            placeholder={profileNameLabel}
             autoFocus
             maxLength={50}
             className="mb-3"
           />
+          {nameError.hint}
           <DialogFooter>
             <Button type="button" variant="outline" size="sm" onClick={handleClose}>
-              {translate('auto.components.settings.BrowserPane.81ff774667', 'Cancel')}
+              {t('auto.components.settings.BrowserPane.81ff774667', 'Cancel')}
             </Button>
-            <Button type="submit" size="sm" disabled={!newProfileName.trim() || isCreatingProfile}>
+            <Button type="submit" size="sm" disabled={isCreatingProfile}>
               {isCreatingProfile
-                ? translate('auto.components.settings.BrowserPane.7b649a578a', 'Creating…')
-                : translate('auto.components.settings.BrowserPane.64898ecdab', 'Create')}
+                ? t('auto.components.settings.BrowserPane.7b649a578a', 'Creating…')
+                : t('auto.components.settings.BrowserPane.64898ecdab', 'Create')}
             </Button>
           </DialogFooter>
         </form>

@@ -1,9 +1,9 @@
 import React from 'react'
-import type { CtrlTabOrderMode } from '../../../../../shared/tab-types'
+import type { CtrlTabOrderMode } from '../../../../../shared/workspace-layout/tab-groups/tab-types'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '../../ui/select'
 import { SearchableSetting } from '../section-layout/SearchableSetting'
 import { SettingsRow } from '../form-controls/SettingsFormControls'
-import { translate } from '@/i18n/i18n'
+import { useTranslate } from '@/i18n/use-translate'
 
 export function RecentTabOrderControl({
   ctrlTabOrderMode,
@@ -14,18 +14,25 @@ export function RecentTabOrderControl({
   keywords?: string[]
   updateSettings: (updates: { ctrlTabOrderMode?: CtrlTabOrderMode }) => Promise<void> | void
 }): React.JSX.Element {
+  const t = useTranslate()
+  const labelId = React.useId()
+  const descriptionId = React.useId()
+  const description = t(
+    'settings.general.tabs.orderHelp',
+    'Cycle through tabs by last use or by position.'
+  )
   return (
     <SearchableSetting
-      title={translate('auto.components.settings.RecentTabOrderControl.7a546f2309', 'Tab Order')}
-      description={translate(
-        'auto.components.settings.RecentTabOrderControl.a867a0889f',
-        'Recent or tab strip.'
-      )}
+      title={t('auto.components.settings.RecentTabOrderControl.b5cfdc0198', 'Tab order')}
+      description={description}
       keywords={keywords}
       className="max-w-none"
     >
       <SettingsRow
-        label={translate('auto.components.settings.RecentTabOrderControl.7a546f2309', 'Tab Order')}
+        label={t('auto.components.settings.RecentTabOrderControl.b5cfdc0198', 'Tab order')}
+        labelId={labelId}
+        description={description}
+        descriptionId={descriptionId}
         control={
           <Select
             value={ctrlTabOrderMode}
@@ -33,21 +40,19 @@ export function RecentTabOrderControl({
               void updateSettings({ ctrlTabOrderMode: value as CtrlTabOrderMode })
             }
           >
-            <SelectTrigger className="w-[180px]">
+            <SelectTrigger
+              aria-labelledby={labelId}
+              aria-describedby={descriptionId}
+              className="min-w-32 max-w-full"
+            >
               <SelectValue />
             </SelectTrigger>
             <SelectContent>
               <SelectItem value="mru">
-                {translate(
-                  'auto.components.settings.RecentTabOrderControl.6e6a3fcc61',
-                  'Most recent'
-                )}
+                {t('auto.components.settings.RecentTabOrderControl.6e6a3fcc61', 'Most recent')}
               </SelectItem>
               <SelectItem value="sequential">
-                {translate(
-                  'auto.components.settings.RecentTabOrderControl.3b17c81ede',
-                  'Tab strip order'
-                )}
+                {t('auto.components.settings.RecentTabOrderControl.3b17c81ede', 'Tab strip order')}
               </SelectItem>
             </SelectContent>
           </Select>

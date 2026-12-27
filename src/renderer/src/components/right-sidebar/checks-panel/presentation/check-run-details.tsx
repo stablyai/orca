@@ -1,26 +1,23 @@
 import React from 'react'
 import { LoaderCircle, PanelRight, RefreshCw } from 'lucide-react'
 import { Button } from '@/components/ui/button'
-import CommentMarkdown from '@/components/sidebar/CommentMarkdown'
-import { cn } from '@/lib/utils'
-import { useAppStore } from '@/store/index'
-import type { GitLabProjectRef } from '../../../../../../shared/gitlab-types'
-import type { PRCheckDetail } from '../../../../../../shared/github/check-types'
-import type { GitHubRepositoryIdentity } from '../../../../../../shared/github/pull-request-types'
-import { CheckJobLogTail } from '../logs/check-job-log-tail'
-import { translate } from '@/i18n/i18n'
-import { checkJobIdentities } from '@/components/editor/check-details/reading/check-details-reading-cache'
+import { cn } from '@/lib/class-names'
+import type { GitLabProjectRef } from '../../../../../../shared/gitlab/gitlab-types'
+import type { PRCheckDetail } from '../../../../../../shared/github/checks/check-types'
+import type { GitHubRepositoryIdentity } from '../../../../../../shared/github/repositories/repository-identity'
+import { useTranslate } from '@/i18n/use-translate'
 import { resolveStepOutcome } from '../../../../../../shared/source-control/checks/pr-check-step-status'
 import {
   type CheckDetailsLoadState,
   type CheckDetailsStickySurface,
-  formatCheckTimestamp,
   getCheckDetailsStickySurfaceClass
 } from './check-details-model'
-import {
-  getCheckConclusion,
-  getCheckStatusLabel
-} from '../../../../../../shared/source-control/checks/pr-check-status-label'
+import { getCheckConclusion } from '../../../../../../shared/source-control/checks/pr-check-status-label'
+import { appStoreActions } from '@/store/actions'
+import { CheckRunAnnotationsSection } from './check-run-annotations-section'
+import { CheckRunJobsSection } from './check-run-jobs-section'
+import { CheckRunMetadata } from './check-run-metadata'
+import { CheckRunOutputSection } from './check-run-output-section'
 
 function ViewFullCheckDetailsButton({
   onClick,
@@ -57,22 +54,26 @@ export function CheckRunDetails({
   githubRepository?: GitHubRepositoryIdentity | null
   onRetry: () => void
 }): React.JSX.Element {
-  const openCheckRunDetails = useAppStore((s) => s.openCheckRunDetails)
+  const t = useTranslate()
+  const openCheckRunDetails = appStoreActions.openCheckRunDetails
   const details = state?.details
-  const startedAt = formatCheckTimestamp(details?.startedAt)
-  const completedAt = formatCheckTimestamp(details?.completedAt)
   const detailsStatusCheck: PRCheckDetail = {
     ...check,
     status: (details?.status as PRCheckDetail['status'] | undefined) ?? check.status,
     conclusion: (details?.conclusion as PRCheckDetail['conclusion'] | undefined) ?? check.conclusion
   }
-  const entries = checkJobIdentities(details?.jobs ?? [])
-  const failedEntries = entries.filter(({ job }) => resolveStepOutcome(job) === 'failure')
-  const jobs = failedEntries.length > 0 ? failedEntries : entries
   const hasOutput = Boolean(details?.title || details?.summary || details?.text)
   const hasAnnotations = (details?.annotations.length ?? 0) > 0
-  const hasJobs = jobs.length > 0
-  const fullDetailsLabel = translate(
+  const hasJobs = (details?.jobs.length ?? 0) > 0
+  const jobsSection =
+    details && hasJobs ? <CheckRunJobsSection key="jobs" check={check} jobs={details.jobs} /> : null
+  const annotationsSection =
+    details && hasAnnotations ? (
+      <CheckRunAnnotationsSection key="annotations" annotations={details.annotations} />
+    ) : null
+  const outputSection =
+    details && hasOutput ? <CheckRunOutputSection key="output" details={details} /> : null
+  const fullDetailsLabel = t(
     'auto.components.right.sidebar.checks.panel.content.e4e3af15ee',
     'View full details'
   )
@@ -116,7 +117,7 @@ export function CheckRunDetails({
         <div role="status" aria-live="polite" className="flex min-w-0 flex-col gap-2 py-1.5">
           <div className="flex items-center gap-2 text-xs text-muted-foreground">
             <LoaderCircle className="size-3.5 animate-spin" />
-            {translate(
+            {t(
               'auto.components.right.sidebar.checks.panel.content.1f2b980522',
               'Loading check details…'
             )}
@@ -124,51 +125,11 @@ export function CheckRunDetails({
         </div>
       ) : (
         <div className="flex min-w-0 flex-col gap-2.5 py-1.5">
-          <div className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-0.5 text-2xs text-muted-foreground">
-            <span>
-              {translate(
-                'auto.components.right.sidebar.checks.panel.content.a54ae21c6f',
-                'Status:'
-              )}{' '}
-              {details ? getCheckStatusLabel(detailsStatusCheck) : getCheckStatusLabel(check)}
-            </span>
-            {startedAt && (
-              <span>
-                {translate(
-                  'auto.components.right.sidebar.checks.panel.content.fd46a70f1a',
-                  'Started'
-                )}{' '}
-                {startedAt}
-              </span>
-            )}
-            {completedAt && (
-              <span>
-                {translate(
-                  'auto.components.right.sidebar.checks.panel.content.00e1c1658a',
-                  'Completed'
-                )}{' '}
-                {completedAt}
-              </span>
-            )}
-            {check.checkRunId && (
-              <span className="font-mono">
-                {translate(
-                  'auto.components.right.sidebar.checks.panel.content.aa8494ae3c',
-                  'check #'
-                )}
-                {check.checkRunId}
-              </span>
-            )}
-            {check.workflowRunId && (
-              <span className="font-mono">
-                {translate(
-                  'auto.components.right.sidebar.checks.panel.content.2dd5ddabc4',
-                  'workflow #'
-                )}
-                {check.workflowRunId}
-              </span>
-            )}
-          </div>
+          <CheckRunMetadata
+            check={detailsStatusCheck}
+            startedAt={details?.startedAt}
+            completedAt={details?.completedAt}
+          />
 
           {state?.error && (
             <div role="alert" className="flex items-center justify-between gap-2">
@@ -186,164 +147,24 @@ export function CheckRunDetails({
               >
                 <RefreshCw className={cn('size-3', state.loading && 'animate-spin')} />
                 {state.loading
-                  ? translate('githubChecks.retrying', 'Retrying…')
-                  : translate(
-                      'auto.components.right.sidebar.checks.panel.content.dcb3c546fe',
-                      'Retry'
-                    )}
+                  ? t('githubChecks.retrying', 'Retrying…')
+                  : t('auto.components.right.sidebar.checks.panel.content.dcb3c546fe', 'Retry')}
               </Button>
             </div>
           )}
 
-          {(resolveStepOutcome(details ?? check) === 'failure'
-            ? ['jobs', 'output', 'annotations']
-            : ['output', 'annotations', 'jobs']
-          ).map((section) => {
-            if (section === 'jobs') {
-              return hasJobs ? (
-                <div key="jobs" className="min-w-0 border-t border-border/60 pt-2">
-                  <div className="mb-1.5 text-3xs font-semibold uppercase tracking-wide text-muted-foreground">
-                    {failedEntries.length > 0
-                      ? translate(
-                          'auto.components.right.sidebar.checks.panel.content.066fedd446',
-                          'Failed jobs'
-                        )
-                      : translate(
-                          'auto.components.right.sidebar.checks.panel.content.49731703ea',
-                          'Jobs'
-                        )}
-                  </div>
-                  <div className="flex flex-col gap-2">
-                    {jobs.map(({ job, identity }) => (
-                      <div key={identity} className="min-w-0">
-                        <div className="flex min-w-0 items-center gap-2">
-                          <span className="min-w-0 flex-1 truncate text-xs font-medium text-foreground">
-                            {job.name}
-                          </span>
-                          <span className="shrink-0 text-2xs text-muted-foreground">
-                            {job.conclusion ??
-                              job.status ??
-                              translate(
-                                'auto.components.right.sidebar.checks.panel.content.ee07b33924',
-                                'unknown'
-                              )}
-                          </span>
-                        </div>
-                        {job.steps.length > 0 && (
-                          <div className="mt-1 grid gap-0.5 pl-2">
-                            {job.steps
-                              .filter((step) => resolveStepOutcome(step) === 'failure')
-                              .map((step) => (
-                                <div
-                                  key={step.name}
-                                  className="flex min-w-0 items-center gap-2 text-2xs text-muted-foreground"
-                                >
-                                  <span className="min-w-0 flex-1 truncate">{step.name}</span>
-                                  <span className="shrink-0">{step.conclusion ?? step.status}</span>
-                                </div>
-                              ))}
-                          </div>
-                        )}
-                        <CheckJobLogTail job={job} surface="sidebar" jobIdentity={identity} />
-                      </div>
-                    ))}
-                  </div>
-                  {(details?.jobs.length ?? 0) >= 100 && (
-                    <div className="mt-1.5 text-3xs text-muted-foreground">
-                      {translate(
-                        'auto.components.right.sidebar.checks.panel.content.a2fb3f4408',
-                        'Showing first 100 jobs'
-                      )}
-                    </div>
-                  )}
-                </div>
-              ) : null
-            }
-            if (section === 'annotations') {
-              return hasAnnotations ? (
-                <div key="annotations" className="min-w-0 border-t border-border/60 pt-2">
-                  <div className="mb-1.5 text-3xs font-semibold uppercase tracking-wide text-muted-foreground">
-                    {translate(
-                      'auto.components.right.sidebar.checks.panel.content.f2fe8a4e8f',
-                      'Annotations'
-                    )}
-                  </div>
-                  <div className="flex flex-col gap-2">
-                    {details!.annotations.map((annotation, index) => (
-                      <div key={`${annotation.path ?? 'annotation'}-${index}`} className="min-w-0">
-                        <div className="flex min-w-0 items-center gap-2">
-                          <span className="min-w-0 truncate font-mono text-2xs text-muted-foreground">
-                            {annotation.path ??
-                              translate(
-                                'auto.components.right.sidebar.checks.panel.content.cdbfda4dec',
-                                'Annotation'
-                              )}
-                            {annotation.startLine ? `:${annotation.startLine}` : ''}
-                          </span>
-                          {annotation.annotationLevel && (
-                            <span className="shrink-0 text-2xs text-muted-foreground">
-                              {annotation.annotationLevel}
-                            </span>
-                          )}
-                        </div>
-                        {annotation.title && (
-                          <div className="mt-0.5 text-xs font-medium text-foreground">
-                            {annotation.title}
-                          </div>
-                        )}
-                        <div className="mt-0.5 break-words text-xs text-foreground">
-                          {annotation.message}
-                        </div>
-                        {annotation.rawDetails && (
-                          <pre className="mt-1 whitespace-pre-wrap rounded bg-muted/40 p-2 font-mono text-2xs text-muted-foreground">
-                            {annotation.rawDetails}
-                          </pre>
-                        )}
-                      </div>
-                    ))}
-                  </div>
-                  {details!.annotations.length >= 20 && (
-                    <div className="mt-1.5 text-3xs text-muted-foreground">
-                      {translate(
-                        'auto.components.right.sidebar.checks.panel.content.df137989b3',
-                        'Showing first 20 annotations'
-                      )}
-                    </div>
-                  )}
-                </div>
-              ) : null
-            }
-            return hasOutput ? (
-              <div key="output" className="min-w-0">
-                {details?.title && (
-                  <div className="mb-1 text-xs font-medium text-foreground">{details.title}</div>
-                )}
-                {details?.summary && (
-                  <CommentMarkdown
-                    content={details.summary}
-                    variant="document"
-                    className="min-w-0 max-w-full overflow-hidden break-words text-xs leading-relaxed [&_a]:break-all [&_code]:break-words [&_pre]:max-w-full"
-                  />
-                )}
-                {details?.text && (
-                  <CommentMarkdown
-                    content={details.text}
-                    variant="document"
-                    className="mt-2 min-w-0 max-w-full overflow-hidden break-words text-xs leading-relaxed [&_a]:break-all [&_code]:break-words [&_pre]:max-w-full"
-                  />
-                )}
-              </div>
-            ) : null
-          })}
+          {resolveStepOutcome(details ?? check) === 'failure'
+            ? [jobsSection, outputSection, annotationsSection]
+            : [outputSection, annotationsSection, jobsSection]}
 
           {!state?.error && !hasOutput && !hasAnnotations && !hasJobs && (
             <div className="text-xs text-muted-foreground">
               {getCheckConclusion(detailsStatusCheck) === 'action_required'
-                ? translate(
+                ? t(
                     'auto.components.right.sidebar.checks.panel.content.actionRequiredHint',
                     'Needs a manual action on GitHub (e.g. approving the run) to unblock merging.'
                   )
-                : translate(
+                : t(
                     'auto.components.right.sidebar.checks.panel.content.e15a8b77ef',
                     'No inline details are available for this check.'
                   )}

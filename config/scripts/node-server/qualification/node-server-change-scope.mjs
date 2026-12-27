@@ -17,18 +17,16 @@ const BUILD_SCRIPTS = [
   'config/scripts/native-build/windows/build-windows-process-tree-addon.mjs',
   'config/scripts/native-build/windows/build-windows-cli-launcher.mjs',
   'config/scripts/native-build/windows/build-windows-security-addon.mjs',
-  'config/scripts/run-node-server-tests.mjs',
+  'config/scripts/native-build/windows/build-windows-registry-addon.mjs',
+  'config/scripts/ci/unit-selection/run-node-server-tests.mjs',
   'config/vitest.config.ts',
   'config/scripts/test-runtime/dom/vitest-dom-setup.ts',
   'config/scripts/test-runtime/dom/happy-dom-offscreen-canvas.ts',
   'config/scripts/test-runtime/dom/happy-dom-mutation-observer-retention.ts',
   'config/scripts/test-runtime/environment/vitest-host-ports-setup.ts',
-  'config/scripts/test-runtime/environment/vitest-real-agent-home-write-guard.ts'
+  'config/scripts/test-runtime/environment/vitest-real-agent-home-write-guard.ts',
+  'config/scripts/test-runtime/environment/vitest-real-agent-cli-guard.ts'
 ]
-const NODE_SERVER_POLICY_TESTS = new Set([
-  'config/scripts/node-server/qualification/node-server-change-scope.test.mjs',
-  'config/scripts/node-server/qualification/node-server-qualification.test.mjs'
-])
 const ALWAYS_FILES = new Set([
   'package.json',
   'pnpm-lock.yaml',
@@ -39,10 +37,8 @@ const ALWAYS_FILES = new Set([
   '.github/workflows/node-server-tests.yml',
   'config/scripts/node-server/qualification/node-server-change-scope.mjs',
   'config/scripts/node-server/qualification/node-server-native-compat-scope.mjs',
-  ...NODE_SERVER_POLICY_TESTS,
   'config/scripts/workspace/source-exports/workspace-source-exports.mjs',
-  'config/scripts/workspace/source-exports/workspace-source-exports.test.mjs',
-  'config/scripts/headless-detector-compiler-cache.mjs',
+  'config/scripts/runtime-verification/headless-detector/headless-detector-compiler-cache.mjs',
   'config/scripts/native-build/windows/initialize-windows-native-toolchain.mjs',
   'config/scripts/native-build/windows/capture-windows-native-environment.cmd',
   'config/scripts/node-server/qualification/node-server-qualification.mjs',
@@ -62,17 +58,31 @@ const ALWAYS_PREFIXES = [
   'src/main/sqlite/',
   'src/main/orcad/',
   'src/main/runtime/',
+  'src/main/bun-runtime/',
   'src/main/claude/',
-  'src/main/daemon/pty-subprocess/',
+  'src/main/daemon/pty-subprocess/conpty-startup-input-reader.ts',
+  'src/main/daemon/pty-subprocess/daemon-pty-physical-owner.ts',
+  'src/main/daemon/pty-subprocess/foreground-fallback-process.ts',
+  'src/main/daemon/pty-subprocess/foreground-process-tracker.ts',
+  'src/main/daemon/pty-subprocess/native-pty-spawn.ts',
+  'src/main/daemon/pty-subprocess/pre-listener-events.ts',
+  'src/main/daemon/pty-subprocess/pty-shell-foreground-confirmation.ts',
+  'src/main/daemon/pty-subprocess/shell-launch-plan.ts',
+  'src/main/daemon/pty-subprocess/spawn-environment.ts',
+  'src/main/daemon/pty-subprocess/spawn-file-child-processes.ts',
+  'src/main/daemon/pty-subprocess/spawn-file-foreground-process.ts',
+  'src/main/daemon/pty-subprocess/spawn-preflight.ts',
+  'src/main/daemon/pty-subprocess/subprocess-handle.ts',
   'src/main/providers/',
   'config/patches/',
+  'src/packages/xterm/',
   'config/tsconfig',
   'native/',
   'resources/licenses/ripgrep/'
 ]
 
 export function discoverNodeServerTests(root = ROOT) {
-  const selectors = nodeServerTestPaths({ artifact: true, crossRuntime: true, template: true })
+  const selectors = nodeServerTestPaths()
   return globSync(
     ['src/**/*.test.{ts,tsx}', 'config/scripts/**/*.test.{ts,mjs}', 'tests/e2e/**/*.unit.test.ts'],
     { cwd: root }
@@ -87,8 +97,8 @@ export async function collectNodeServerInputs({ root = ROOT, entryPoints } = {})
     { build },
     {
       externalNativeAddons,
+      ORCAD_BOOT_ENTRY_POINT,
       ORCAD_CHILD_ENTRY_POINTS,
-      ORCAD_ENTRY_POINT,
       ORCAD_LAUNCHER_ENTRY_POINT
     },
     { createWorkspaceSourceResolver }
@@ -112,9 +122,11 @@ export async function collectNodeServerInputs({ root = ROOT, entryPoints } = {})
       })
     }
   }
+  // General src/main/ bundle/boot regressions are covered by pr.yml's orcad terminal smoke;
+  // trace the launcher, child workers, build scripts, and node-server test suites here.
   const entries = entryPoints ?? [
-    ORCAD_ENTRY_POINT,
     ORCAD_LAUNCHER_ENTRY_POINT,
+    ORCAD_BOOT_ENTRY_POINT,
     ...Object.values(ORCAD_CHILD_ENTRY_POINTS),
     ...BUILD_SCRIPTS,
     ...discoverNodeServerTests(root)
@@ -176,12 +188,12 @@ export async function classifyNodeServerChanges(
     new Set(modifiedFiles).size === modifiedFiles.length &&
     modifiedFiles.length === changedFiles.length &&
     changedFiles.every((file) => modifiedFiles.includes(file))
-  const selectors = nodeServerTestPaths({ artifact: true, crossRuntime: true, template: true })
+  const selectors = nodeServerTestPaths()
   const forced = changedFiles.find(
     (file) =>
-      (ALWAYS_FILES.has(file) && !(modifiedOnly && NODE_SERVER_POLICY_TESTS.has(file))) ||
+      ALWAYS_FILES.has(file) ||
       (ALWAYS_PREFIXES.some((prefix) => file.startsWith(prefix)) && !isSourceUnitTest(file)) ||
-      /^config\/scripts\/(?:orcad-distribution\/prebuilds\/|orcad-distribution\/template\/|orcad-distribution\/server-bundle\/|orcad-distribution\/qualification\/)?(?:test-runtime\/environment\/)?[^/]*orcad[^/]*$/.test(
+      /^config\/scripts\/(?:release\/workflow-contracts\/|orcad-distribution\/qualification\/)?(?:orcad-distribution\/prebuilds\/|orcad-distribution\/template\/|orcad-distribution\/server-bundle\/|orcad-distribution\/qualification\/)?(?:test-runtime\/environment\/)?[^/]*orcad[^/]*$/.test(
         file
       ) ||
       selectors.some((selector) => file.includes(selector))

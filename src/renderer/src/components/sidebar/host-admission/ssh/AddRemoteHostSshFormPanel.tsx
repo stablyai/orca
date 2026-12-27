@@ -1,7 +1,9 @@
+import { useState } from 'react'
+import type { SshFieldError } from './add-remote-host-ssh-actions'
 import { DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { Button } from '@/components/ui/button'
-import { translate } from '@/i18n/i18n'
-import type { EditingTarget } from '../../../settings/ssh/targets/ssh-target-draft'
+import { useTranslate } from '@/i18n/use-translate'
+import type { EditingTarget } from '../../../ssh-host-form/ssh-target-draft'
 import { SshHostFields } from './AddRemoteHostFields'
 
 export function AddRemoteHostSshFormPanel({
@@ -20,50 +22,73 @@ export function AddRemoteHostSshFormPanel({
   preferAdvancedOpen: boolean
   configIdentityAlias: string | null
   onFormChange: (updater: (prev: EditingTarget) => EditingTarget) => void
-  onSubmit: () => void
+  onSubmit: (report: (error: SshFieldError) => void) => void
   onCancel: () => void
   /** Absent for a server's host: this client's ~/.ssh/config says nothing about the server's. */
   onFillFromConfig?: () => void
   /** Set when the host is saved on a paired server rather than on this client. */
   serverLabel?: string
 }): React.JSX.Element {
+  const t = useTranslate()
+  const [error, setError] = useState<SshFieldError | null>(null)
+  const submit = (): void => {
+    if (!disabled) {
+      setError(null)
+      onSubmit(setError)
+    }
+  }
   return (
     <>
       <DialogHeader>
         <DialogTitle>
           {serverLabel
-            ? translate(
+            ? t(
                 'auto.components.sidebar.AddRemoteHostDialog.serverSshTitle',
                 'Add SSH host to {{server}}',
                 { server: serverLabel }
               )
-            : translate('auto.components.sidebar.AddRemoteHostDialog.sshTitle', 'Add SSH host')}
+            : t('auto.components.sidebar.AddRemoteHostDialog.sshTitle', 'Add SSH host')}
         </DialogTitle>
         <DialogDescription>
           {serverLabel
-            ? translate(
+            ? t(
                 'auto.components.sidebar.AddRemoteHostDialog.serverSshDescription',
                 '{{server}} saves this host and connects to it. Passwords and passphrases are asked for when it connects.',
                 { server: serverLabel }
               )
-            : translate(
+            : t(
                 'auto.components.sidebar.AddRemoteHostDialog.sshDescription',
                 'Add a persistent machine you can log into over SSH.'
               )}
         </DialogDescription>
       </DialogHeader>
 
+      {configIdentityAlias ? (
+        <p role="status" className="wrap-anywhere text-xs text-muted-foreground">
+          {t(
+            'auto.components.sidebar.AddRemoteHostDialog.sshConfigPickerFilled',
+            'Filled from {{value0}}. Review and Save.',
+            { value0: configIdentityAlias }
+          )}
+        </p>
+      ) : null}
+
       <SshHostFields
         form={form}
         disabled={disabled}
         preferAdvancedOpen={preferAdvancedOpen}
         configIdentityAlias={configIdentityAlias}
-        onFormChange={onFormChange}
-        onSubmit={onSubmit}
+        onFormChange={(update) => {
+          setError(null)
+          onFormChange(update)
+        }}
+        error={error}
+        onSubmit={submit}
+        onOpenRoutingSettings={onCancel}
         offerProxyConnectionReuse={!serverLabel}
       />
 
-      <DialogFooter className="sm:justify-between">
+      <DialogFooter className="flex-row flex-wrap items-center justify-between sm:justify-between">
         {onFillFromConfig ? (
           <Button
             type="button"
@@ -72,7 +97,7 @@ export function AddRemoteHostSshFormPanel({
             onClick={onFillFromConfig}
             disabled={disabled}
           >
-            {translate(
+            {t(
               'auto.components.sidebar.AddRemoteHostDialog.fillFromSshConfig',
               'Fill from ~/.ssh/config…'
             )}
@@ -80,14 +105,14 @@ export function AddRemoteHostSshFormPanel({
         ) : (
           <span />
         )}
-        <div className="flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
+        <div className="flex flex-wrap justify-end gap-2">
           <Button type="button" variant="outline" onClick={onCancel} disabled={disabled}>
-            {translate('auto.components.sidebar.AddRemoteHostDialog.cancel', 'Cancel')}
+            {t('auto.components.sidebar.AddRemoteHostDialog.cancel', 'Cancel')}
           </Button>
-          <Button type="button" onClick={onSubmit} disabled={disabled}>
+          <Button type="button" onClick={submit} disabled={disabled}>
             {disabled
-              ? translate('auto.components.sidebar.AddRemoteHostDialog.saving', 'Saving...')
-              : translate('auto.components.sidebar.AddRemoteHostDialog.save', 'Save')}
+              ? t('auto.components.sidebar.AddRemoteHostDialog.saving', 'Saving...')
+              : t('auto.components.sidebar.AddRemoteHostDialog.save', 'Save')}
           </Button>
         </div>
       </DialogFooter>

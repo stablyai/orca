@@ -1,59 +1,40 @@
 import { spawnProcess } from '@orca/process-host'
-import type { ChildProcessHandle, ProcessSpec } from '@orca/process-host/process-spec'
-import { admitProcessTreeKill } from '@orca/process-host/process-tree-kill-gate'
+import type { ChildProcess } from 'node:child_process'
+import type { ProcessSpec } from '@orca/process-host/process-spec'
+import { childProcessHasExited } from '@orca/process-host/process-tree-termination'
+import { terminateWindowsProcessTree } from '../../pty/process-retirement/windows-process-tree-kill'
 
 /** Spawn seam for tests; production always goes through the hardened spawnProcess wrapper. */
 export type CodexAppServerSpawn = (
   program: string,
   args: string[],
   options: Record<string, unknown>
-) => ChildProcessHandle
+) => ChildProcess
 
 export const spawnCodexAppServerProcess: CodexAppServerSpawn = (program, args, options) =>
   spawnProcess({ program, args, ...options } as ProcessSpec)
 
 export function killCodexAppServerProcessTree(
-  child: Pick<ChildProcessHandle, 'pid' | 'kill'>,
+  child: Pick<ChildProcess, 'pid' | 'kill' | 'exitCode' | 'signalCode'>,
   options: { platform?: NodeJS.Platform; spawnImpl?: CodexAppServerSpawn } = {}
 ): void {
   const platform = options.platform ?? process.platform
   const spawnImpl = options.spawnImpl ?? spawnCodexAppServerProcess
   if (platform === 'win32' && child.pid) {
-    if (
-      !admitProcessTreeKill({
-        pid: child.pid,
-        site: 'codex-app-server-session-deadline',
-        scope: 'win-taskkill-tree'
-      })
-    ) {
-      // A handle-addressed root kill cannot target the recycled PID refused by the tree gate.
+    if (childProcessHasExited(child)) {
       child.kill('SIGKILL')
       return
     }
-    try {
-      // npm launchers wrap Codex; killing only the wrapper leaves the app-server alive.
-      const killer = spawnImpl('taskkill', ['/pid', String(child.pid), '/t', '/f'], {
-        stdio: 'ignore',
-        windowsHide: true
-      })
-      let fellBack = false
-      const killDirectChild = (): void => {
-        if (!fellBack) {
-          fellBack = true
-          child.kill('SIGKILL')
-        }
+    // npm launchers wrap Codex; killing only the wrapper leaves the app-server alive.
+    void terminateWindowsProcessTree(child.pid, {
+      site: 'codex-app-server-session-deadline',
+      timeoutMs: 30_000
+    }).then((ended) => {
+      if (!ended) {
+        child.kill('SIGKILL')
       }
-      killer.on('error', killDirectChild)
-      killer.on('exit', (code) => {
-        if (code !== 0) {
-          killDirectChild()
-        }
-      })
-      killer.unref()
-      return
-    } catch {
-      // Fall through to the direct-child best effort when taskkill cannot start.
-    }
+    })
+    return
   }
   if (child.pid) {
     try {

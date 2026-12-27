@@ -2,20 +2,31 @@ import { memo, useRef, useState, type RefObject } from 'react'
 import { Smile } from 'lucide-react'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
-import { translate } from '@/i18n/i18n'
+import { useTranslate } from '@/i18n/use-translate'
 import { useUiLanguageRevision } from '@/i18n/use-ui-language-revision'
-import { lazyWithPreload } from '@/lib/lazy-with-retry'
-import { insertWorkspaceEmojiAtSelection } from '@/lib/workspace-emoji-shortcodes'
-import { cn } from '@/lib/utils'
+import { lazyWithPreload } from '@/app-shell/startup/lazy-with-retry'
+import { insertWorkspaceEmojiAtSelection } from '@/lib/workspace/display/workspace-emoji-shortcodes'
+import {
+  isWorkspaceEmojiShortcodeDatasetLoaded,
+  loadWorkspaceEmojiShortcodeDataset
+} from '@/lib/workspace/display/workspace-emoji-shortcode-dataset'
+import { cn } from '@/lib/class-names'
 
-// Why: keeps the picker out of the boot bundle; preloaded on hover/focus so the first open is instant.
+// Why: keeps the picker and its shortcode table out of the boot bundle; preloaded on hover/focus so the first open is instant.
 const WorkspaceEmojiPickerPanel = lazyWithPreload(
   () =>
-    import('./WorkspaceEmojiPickerPanel').then((module) => ({
-      default: module.WorkspaceEmojiPickerPanel
-    })),
+    Promise.all([import('./WorkspaceEmojiPickerPanel'), loadWorkspaceEmojiShortcodeDataset()]).then(
+      ([module]) => ({ default: module.WorkspaceEmojiPickerPanel })
+    ),
   { reloadKey: 'workspace-emoji-picker-panel' }
 )
+
+const preloadWorkspaceEmojiPicker = (): void => {
+  WorkspaceEmojiPickerPanel.preload()
+  if (!isWorkspaceEmojiShortcodeDatasetLoaded()) {
+    void loadWorkspaceEmojiShortcodeDataset()
+  }
+}
 
 type WorkspaceEmojiPickerButtonProps = {
   className?: string
@@ -41,6 +52,7 @@ export const WorkspaceEmojiPickerButton = memo(function WorkspaceEmojiPickerButt
   portalContainer,
   skipTabStop = false
 }: WorkspaceEmojiPickerButtonProps): React.JSX.Element {
+  const t = useTranslate()
   // Why: memo would otherwise keep the label and tooltip in the previous UI language.
   useUiLanguageRevision()
   const [open, setOpen] = useState(false)
@@ -55,6 +67,9 @@ export const WorkspaceEmojiPickerButton = memo(function WorkspaceEmojiPickerButt
       selectionRef.current = {
         start: input?.selectionStart ?? length,
         end: input?.selectionEnd ?? length
+      }
+      if (!isWorkspaceEmojiShortcodeDatasetLoaded()) {
+        void loadWorkspaceEmojiShortcodeDataset()
       }
       pendingCursorRef.current = null
     }
@@ -77,7 +92,7 @@ export const WorkspaceEmojiPickerButton = memo(function WorkspaceEmojiPickerButt
     onOpenChange?.(false)
   }
 
-  const label = translate('workspace.links.addEmoji', 'Add emoji')
+  const label = t('workspace.links.addEmoji', 'Add emoji')
 
   return (
     <Popover open={open} onOpenChange={handleOpenChange}>
@@ -89,8 +104,8 @@ export const WorkspaceEmojiPickerButton = memo(function WorkspaceEmojiPickerButt
               aria-label={label}
               disabled={disabled}
               tabIndex={skipTabStop ? -1 : undefined}
-              onPointerEnter={WorkspaceEmojiPickerPanel.preload}
-              onFocus={WorkspaceEmojiPickerPanel.preload}
+              onPointerEnter={preloadWorkspaceEmojiPicker}
+              onFocus={preloadWorkspaceEmojiPicker}
               onKeyDown={(event) => event.stopPropagation()}
               className={cn(
                 'flex size-6 items-center justify-center rounded-sm text-muted-foreground transition-colors hover:bg-accent hover:text-foreground focus-visible:ring-[3px] focus-visible:ring-ring/50 focus-visible:outline-none disabled:pointer-events-none disabled:opacity-50 data-[state=open]:bg-accent data-[state=open]:text-foreground',
@@ -102,7 +117,7 @@ export const WorkspaceEmojiPickerButton = memo(function WorkspaceEmojiPickerButt
           </PopoverTrigger>
         </TooltipTrigger>
         <TooltipContent side="top">
-          {translate('workspace.links.addEmojiTooltip', 'Add emoji (or type :)')}
+          {t('workspace.links.addEmojiTooltip', 'Add emoji (or type :)')}
         </TooltipContent>
       </Tooltip>
       <PopoverContent

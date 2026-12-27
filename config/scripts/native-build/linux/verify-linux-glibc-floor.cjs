@@ -1,8 +1,8 @@
-const { readdirSync, openSync, readSync, closeSync } = require('node:fs')
+const { readdirSync, openSync, readSync, closeSync, statSync } = require('node:fs')
 const { spawnSync } = require('node:child_process')
 const { join, relative } = require('node:path')
 
-// Gate bundled Linux binaries against Ubuntu 20.04 symbol floors to prevent native load crashes (#9902); see docs/reference/linux-glibc-compatibility.md.
+// Gate bundled Linux binaries against Ubuntu 20.04 symbol floors to prevent native load crashes (#9902).
 const MIN_GLIBC = Object.freeze([2, 31])
 
 // Gate glibc plus system libstdc++ ABI families; Orca bundles no C++ runtime for desktop.
@@ -27,7 +27,7 @@ function glibcFloorProfile(label, glibc, glibcxx, cxxabi) {
 /** The packaged desktop app's floor; the default for every check here. */
 const DESKTOP_GLIBC_FLOOR = Object.freeze({ label: FLOOR_LABEL, families: VERSION_FLOORS })
 
-// Server slots target pinned Node’s glibc 2.28 hosts, including RHEL8/Debian10 GCC8; desktop’s 2.31 floor would leave older hosts without terminals (D6).
+// Server slots target pinned Node’s glibc 2.28 hosts, including RHEL8/Debian10 GCC8; desktop’s 2.31 floor would leave older hosts without terminals.
 const SERVER_SLOT_GLIBC_FLOOR = glibcFloorProfile(
   'glibc 2.28 (RHEL 8 / Debian 10, libstdc++ GLIBCXX_3.4.25)',
   [2, 28],
@@ -35,16 +35,13 @@ const SERVER_SLOT_GLIBC_FLOOR = glibcFloorProfile(
   [1, 3, 11]
 )
 
-// The linux-x64-glibc217 compat slot beside the unofficial glibc-217 Node (design D6 rung B).
+// The linux-x64-glibc217 compat slot beside the unofficial glibc-217 Node.
 const COMPAT_SLOT_GLIBC_FLOOR = glibcFloorProfile(
   'glibc 2.17 (CentOS 7, libstdc++ GLIBCXX_3.4.19)',
   [2, 17],
   [3, 4, 19],
   [1, 3, 7]
 )
-
-// Lazy speech-worker sherpa prebuilt requires GCC11 GLIBCXX_3.4.29; exempt C++ floor only, retain glibc gate because it is not launch-critical.
-const LIBSTDCXX_FLOOR_EXEMPT = /(?:^|[/\\])sherpa-onnx/
 
 // VER_FLG_WEAK needs may resolve null and use fallback; they must not raise required floor.
 const VER_FLG_WEAK = 0x2
@@ -118,15 +115,9 @@ function isLibstdcxxNode(name) {
   return name.startsWith('GLIBCXX_') || name.startsWith('CXXABI_')
 }
 
-// Gate load-time requirements; exempt sherpa C++ needs only, never its glibc needs.
-function findFloorViolations(needs, filePath = '', glibcFloor = DESKTOP_GLIBC_FLOOR) {
-  const exemptLibstdcxx = LIBSTDCXX_FLOOR_EXEMPT.test(filePath)
-  return needs.filter(
-    (need) =>
-      !need.weak &&
-      isVersionNodeAboveFloor(need.name, glibcFloor) &&
-      !(exemptLibstdcxx && isLibstdcxxNode(need.name))
-  )
+// Gate load-time requirements; weak needs can resolve to null and fall back.
+function findFloorViolations(needs, glibcFloor = DESKTOP_GLIBC_FLOOR) {
+  return needs.filter((need) => !need.weak && isVersionNodeAboveFloor(need.name, glibcFloor))
 }
 
 // Ubuntu20.04 keeps openpty/forkpty in libutil until glibc2.34 merge: require DT_NEEDED even when newer libc compat aliases satisfy link-time floor.
@@ -220,8 +211,15 @@ function isElfFile(filePath) {
   }
 }
 
-/** Recursively collect ELF native binaries (`.node`, `.so[.N]`, executables). */
+/** Recursively collect ELF native binaries (`.node`, `.so[.N]`, executables), or inspect a single ELF file directly. */
 function collectNativeBinaries(rootDir) {
+  try {
+    if (statSync(rootDir).isFile()) {
+      return isElfFile(rootDir) ? [rootDir] : []
+    }
+  } catch {
+    return []
+  }
   const binaries = []
   const walk = (dir) => {
     let entries
@@ -244,10 +242,8 @@ function collectNativeBinaries(rootDir) {
       }
       // Inspect .node/.so and ELF-magic executables; skip asar/assets without invoking objdump.
       const looksNative = entry.name.endsWith('.node') || /\.so(\.\d+)*$/.test(entry.name)
-      if (looksNative || !entry.name.includes('.')) {
-        if (isElfFile(fullPath)) {
-          binaries.push(fullPath)
-        }
+      if ((looksNative || !entry.name.includes('.')) && isElfFile(fullPath)) {
+        binaries.push(fullPath)
       }
     }
   }
@@ -338,9 +334,8 @@ function readDynamicInfo(filePath, objdumpPath) {
   }
 }
 
-function isMuslTemplatePayload(filePath, neededLibraries, versionNeeds) {
+function isMuslElfBinary(neededLibraries, versionNeeds) {
   return (
-    /(?:^|[/\\])orcad-template[/\\]targets[/\\]linux-(?:x64|arm64)-musl[/\\]/.test(filePath) &&
     [...neededLibraries].some(
       (name) => name === 'libc.so' || /^libc\.musl-[\w-]+\.so\.1$/.test(name)
     ) &&
@@ -400,9 +395,9 @@ function verifyLinuxGlibcFloor(rootDir, options = {}) {
   const offenders = []
   for (const filePath of binaries) {
     const { versionNeeds, neededLibraries, isStatic } = readDynamicInfo(filePath, objdumpPath)
-    const isMuslTarget = isMuslTemplatePayload(filePath, neededLibraries, versionNeeds)
+    const isMuslTarget = isMuslElfBinary(neededLibraries, versionNeeds)
     // Remote musl payloads use their host's C++ runtime, not Ubuntu's libstdc++ or libutil.
-    const floorViolations = findFloorViolations(versionNeeds, filePath, glibcFloor).filter(
+    const floorViolations = findFloorViolations(versionNeeds, glibcFloor).filter(
       (need) => !isMuslTarget || !isLibstdcxxNode(need.name)
     )
     // Inspect dynamic symbols only if relocated provider is absent from DT_NEEDED; healthy case avoids extra objdump.

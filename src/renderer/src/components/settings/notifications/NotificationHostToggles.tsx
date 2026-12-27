@@ -1,14 +1,22 @@
+import { useMemo } from 'react'
 import { ChevronDown, Server } from 'lucide-react'
-import type { NotificationSourceId } from '../../../../../shared/notification-source'
+import type { NotificationSourceId } from '../../../../../shared/notifications/notification-source'
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '../../ui/collapsible'
-import { Separator } from '../../ui/separator'
 import { NotificationSettingToggle } from './NotificationSettingToggle'
 import { useNotificationSourceOptions } from './use-notification-source-options'
-import { pickerExecutionHosts } from '../../../../../shared/managed-orcad-execution-host'
-import { translate } from '@/i18n/i18n'
+import { pickerExecutionHosts } from '../../../../../shared/execution-host/managed-orcad-execution-host'
+import { useTranslate } from '@/i18n/use-translate'
+import {
+  translateExecutionHostDetail,
+  translateHostDisplayLabel
+} from '../../../runtime/hosts/display/execution-host-label'
 import { useBoundedHostRows } from '../../host-picker/use-bounded-host-rows'
 import { HostListSearchField } from '../../host-picker/HostListSearchField'
 import { HostListOverflowNote } from '../../host-picker/HostListOverflowNote'
+import {
+  SETTINGS_GROUP_NESTED_INSET_CLASS,
+  SettingsGroupScrollRows
+} from '../section-layout/SettingsGroup'
 
 type NotificationHostTogglesProps = {
   mutedNotificationSourceIds: readonly NotificationSourceId[]
@@ -22,7 +30,16 @@ export function NotificationHostToggles({
   disabled,
   onChange
 }: NotificationHostTogglesProps): React.JSX.Element | null {
-  const hostOptions = pickerExecutionHosts(useNotificationSourceOptions())
+  const t = useTranslate()
+  const sourceOptions = useNotificationSourceOptions()
+  const hostOptions = useMemo(
+    () =>
+      pickerExecutionHosts(sourceOptions).map((host) => ({
+        ...host,
+        searchText: translateHostDisplayLabel(host, t)
+      })),
+    [sourceOptions, t]
+  )
   const mutedSourceIds = new Set(mutedNotificationSourceIds)
   const isMuted = (host: (typeof hostOptions)[number]): boolean =>
     [host.id, ...(host.aliasHostIds ?? [])].some((id) => mutedSourceIds.has(id))
@@ -34,57 +51,57 @@ export function NotificationHostToggles({
   if (hostOptions.length <= 1 && mutedCount === 0) {
     return null
   }
+  const title = t('auto.components.settings.NotificationHostToggles.machines', 'Machines')
   return (
-    <>
-      <Separator />
+    // One row: the host switches inside it are sub-fields, so they draw no rules of their own.
+    // The trigger is a row too so this wrapper never flips into leaf-row padding when hosts mount.
+    <div data-settings-row="">
       <Collapsible>
-        <CollapsibleTrigger variant="row">
+        <CollapsibleTrigger variant="row" data-settings-row="">
           <span className="min-w-0 space-y-0.5">
             <span className="flex items-center gap-2">
               <Server className="size-4" />
-              {translate('auto.components.settings.NotificationHostToggles.machines', 'Machines')}
+              {title}
             </span>
             <span className="block text-xs font-normal text-muted-foreground">
-              {translate(
+              {t(
                 'auto.components.settings.NotificationHostToggles.machinesDescription',
-                'Choose which machines can show notifications on this computer. A paired server’s switch also covers work reached through it.'
+                'Choose which machines can notify you here. Each paired server includes work routed through it.'
               )}
             </span>
           </span>
           <span className="flex shrink-0 items-center gap-2">
             {mutedCount > 0 && (
               <span className="text-xs text-muted-foreground">
-                {translate(
-                  'auto.components.settings.NotificationHostToggles.offCount',
-                  '{{count}} off',
-                  {
-                    count: mutedCount
-                  }
-                )}
+                {t('auto.components.settings.NotificationHostToggles.offCount', '{{count}} off', {
+                  count: mutedCount
+                })}
               </span>
             )}
             <ChevronDown className="size-4 transition-transform group-data-[state=open]:rotate-180 motion-reduce:transition-none" />
           </span>
         </CollapsibleTrigger>
         <CollapsibleContent>
-          <div className="ml-4">
+          <div className={SETTINGS_GROUP_NESTED_INSET_CLASS}>
             {rows.searchable ? (
               <HostListSearchField value={rows.query} onChange={rows.setQuery} />
             ) : null}
-            {rows.shown.map((host) => (
-              <NotificationSettingToggle
-                key={host.id}
-                label={host.label}
-                description={host.detail}
-                checked={!isMuted(host)}
-                disabled={disabled}
-                onToggle={() => onChange([host.id, ...(host.aliasHostIds ?? [])], !isMuted(host))}
-              />
-            ))}
+            <SettingsGroupScrollRows preserveRowState rowCount={rows.shown.length} label={title}>
+              {rows.shown.map((host) => (
+                <NotificationSettingToggle
+                  key={host.id}
+                  label={translateHostDisplayLabel(host, t)}
+                  description={translateExecutionHostDetail(host.detail, t)}
+                  checked={!isMuted(host)}
+                  disabled={disabled}
+                  onToggle={() => onChange([host.id, ...(host.aliasHostIds ?? [])], !isMuted(host))}
+                />
+              ))}
+            </SettingsGroupScrollRows>
             <HostListOverflowNote hiddenCount={rows.hiddenCount} />
           </div>
         </CollapsibleContent>
       </Collapsible>
-    </>
+    </div>
   )
 }

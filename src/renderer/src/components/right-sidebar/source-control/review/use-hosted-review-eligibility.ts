@@ -1,8 +1,9 @@
-import { useEffect, useEffectEvent } from 'react'
+import { useEffect, useLayoutEffect, useRef } from 'react'
 import {
   buildLocalBlockerHostedReviewCreationEligibility,
   resolveHostedReviewCreationProviderForTarget
 } from './hosted-review-creation-eligibility-snapshot'
+import type { HostedReviewProvider } from '../../../../../../shared/source-control/hosted-review/hosted-review-contracts'
 import type { SourceControlStoreActions } from '../listing/use-store-actions'
 import type { SourceControlWorktreeContext } from '../listing/use-worktree-context'
 import type { SourceControlHostedReviewState } from './use-hosted-review-state'
@@ -16,9 +17,11 @@ export function useSourceControlHostedReviewEligibility({
   activeRepoPath,
   activeWorktreeId,
   branchName,
+  currentHeadOid,
   effectiveBaseRef,
   fallbackGitHubPRNumber,
   getHostedReviewCreationEligibility,
+  hasHostedReviewCreation,
   hasUncommittedEntries,
   isBranchVisible,
   isCreatePrIntentInFlight,
@@ -43,9 +46,11 @@ export function useSourceControlHostedReviewEligibility({
   activeRepoPath: SourceControlWorktreeContext['activeRepoPath']
   activeWorktreeId: string | null
   branchName: string
+  currentHeadOid: string | null
   effectiveBaseRef: string | null
   fallbackGitHubPRNumber: SourceControlLinkedReviews['fallbackGitHubPRNumber']
   getHostedReviewCreationEligibility: SourceControlStoreActions['getHostedReviewCreationEligibility']
+  hasHostedReviewCreation: boolean
   hasUncommittedEntries: boolean
   isBranchVisible: boolean
   isCreatePrIntentInFlight: boolean
@@ -64,14 +69,23 @@ export function useSourceControlHostedReviewEligibility({
   setHostedReviewCreationState: SourceControlHostedReviewState['setHostedReviewCreationState']
   worktreePath: string | null
 }): void {
-  const resolveCurrentHostedReviewCreationProvider = useEffectEvent(() =>
+  const resolveProvider = (): HostedReviewProvider =>
     resolveHostedReviewCreationProviderForTarget(
       hostedReviewCreationProviderHintRef.current,
       { repoId: activeRepoId, worktreeId: activeWorktreeId ?? null, branch: branchName },
       // Preserve the inferred provider during loading rather than falling back to unsupported.
       provisionalHostedReviewProvider
     )
-  )
+  // The provider can settle after the probe starts; a failure must read the latest one without restarting it.
+  const resolveProviderRef = useRef(resolveProvider)
+  // Commits already rerun this probe through status/upstream changes; HEAD alone must not add lookups.
+  const currentHeadOidRef = useRef(currentHeadOid)
+  const hasHostedReviewCreationRef = useRef(hasHostedReviewCreation)
+  useLayoutEffect(() => {
+    resolveProviderRef.current = resolveProvider
+    currentHeadOidRef.current = currentHeadOid
+    hasHostedReviewCreationRef.current = hasHostedReviewCreation
+  })
 
   useEffect(() => {
     if (
@@ -86,8 +100,12 @@ export function useSourceControlHostedReviewEligibility({
       setHostedReviewCreationRequestState(null)
       return
     }
-    // Mid-flight refetches can tear down the composer before the final refresh restores truth.
-    if (prGenerating || isCreatingPr || isCreatePrIntentInFlight) {
+    // Mid-flight refetches tear down the live composer; only refetch when generation lost eligibility (workspace switch).
+    if (
+      (prGenerating && hasHostedReviewCreationRef.current) ||
+      isCreatingPr ||
+      isCreatePrIntentInFlight
+    ) {
       setHostedReviewCreationRequestState(null)
       return
     }
@@ -115,7 +133,8 @@ export function useSourceControlHostedReviewEligibility({
       linkedGitLabMR,
       linkedBitbucketPR,
       linkedAzureDevOpsPR,
-      linkedGiteaPR
+      linkedGiteaPR,
+      currentHeadOid: currentHeadOidRef.current
     })
       .then((result) => {
         if (!stale) {
@@ -135,7 +154,7 @@ export function useSourceControlHostedReviewEligibility({
         }
         // Remote failure permits local guidance, never hosted-review creation.
         const localBlocker = buildLocalBlockerHostedReviewCreationEligibility(
-          resolveCurrentHostedReviewCreationProvider(),
+          resolveProviderRef.current(),
           {
             branch: branchName,
             baseRef: effectiveBaseRef,

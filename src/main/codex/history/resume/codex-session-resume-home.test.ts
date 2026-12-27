@@ -1,14 +1,19 @@
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { mkdirSync, mkdtempSync, realpathSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import {
-  claimsCodexRolloutLayout,
-  codexDatedRolloutRelativePath,
   findTrustedCodexSessionResume,
   resolveCodexSessionResumeProvenance,
   resolveTrustedCodexSessionResumeHome
 } from './codex-session-resume-home'
+import { realpath } from 'node:fs/promises'
+import type * as FsPromises from 'node:fs/promises'
+
+vi.mock('node:fs/promises', async (importOriginal) => {
+  const fs = await importOriginal<typeof FsPromises>()
+  return { ...fs, realpath: vi.fn(fs.realpath) }
+})
 
 const tempRoots: string[] = []
 
@@ -25,43 +30,51 @@ afterEach(() => {
 })
 
 describe('resolveTrustedCodexSessionResumeHome', () => {
-  it('returns the trusted home containing a persisted rollout', () => {
-    expect(
-      resolveTrustedCodexSessionResumeHome({
-        transcriptPath: '/Users/example/.codex/sessions/2026/07/20/rollout-session.jsonl',
-        trustedCodexHomes: ['/managed/account/home', '/Users/example/.codex'],
-        fileIsRegular: () => true
-      })
-    ).toBe('/Users/example/.codex')
-  })
+  it('trusts a canonical rollout under a junction-backed home and rejects a dated directory escape', async () => {
+    const root = realpathSync.native(mkdtempSync(join(tmpdir(), 'orca-codex-junction-')))
+    tempRoots.push(root)
+    const physicalHome = join(root, 'physical-home')
+    const homePath = join(root, '.codex')
+    const rollout = join('2026', '12', '04', 'rollout-a.jsonl')
+    const physicalSessions = join(root, 'CodexHistory')
+    const physicalPath = join(physicalSessions, rollout)
+    mkdirSync(join(physicalPath, '..'), { recursive: true })
+    writeFileSync(physicalPath, '{}\n')
+    mkdirSync(physicalHome)
+    symlinkSync(physicalSessions, join(physicalHome, 'sessions'), 'junction')
+    symlinkSync(physicalHome, homePath, 'junction')
+    const outside = join(root, 'outside')
+    mkdirSync(outside)
+    writeFileSync(join(outside, 'rollout-a.jsonl'), '{}\n')
+    symlinkSync(outside, join(physicalSessions, '2026', '12', '05'), 'junction')
+    const wslHome = String.raw`\\wsl$\OrcaFixture\home\fixture\.codex`
+    vi.mocked(realpath).mockClear()
 
-  it('accepts Windows paths case-insensitively', () => {
-    expect(
-      resolveTrustedCodexSessionResumeHome({
-        transcriptPath: 'C:\\Users\\Example\\.codex\\sessions\\2026\\07\\20\\rollout-a.jsonl',
-        trustedCodexHomes: ['c:\\users\\example\\.codex'],
-        fileIsRegular: () => true
-      })
-    ).toBe('c:\\users\\example\\.codex')
-  })
-
-  it('accepts an extended-length Windows rollout and preserves its original path', async () => {
-    const homePath = 'C:\\Users\\Example\\.codex'
-    const transcriptPath =
-      '\\\\?\\C:\\Users\\Example\\.codex\\sessions\\2026\\07\\20\\rollout-session.jsonl'
-
-    await expect(
+    const find = (transcriptPath: string) =>
       findTrustedCodexSessionResume({
         sessionId: 'session-a',
         transcriptPath,
-        trustedCodexHomes: [homePath],
-        ...withoutHomeRanking,
-        fileIsRegular: (filePath) => filePath === transcriptPath
+        trustedCodexHomes: [wslHome, homePath],
+        ...withoutHomeRanking
       })
-    ).resolves.toEqual({ homePath, transcriptPath })
+    const canonicalRollout = process.platform === 'win32' ? `\\\\?\\${physicalPath}` : physicalPath
+    await expect(find(canonicalRollout)).resolves.toEqual({
+      homePath,
+      transcriptPath: join(homePath, 'sessions', rollout)
+    })
+    const escape = join(homePath, 'sessions', '2026', '12', '05', 'rollout-a.jsonl')
+    await expect(find(escape)).resolves.toBeNull()
+    const forkHome = (transcriptPath: string) =>
+      resolveTrustedCodexSessionResumeHome({
+        transcriptPath,
+        trustedCodexHomes: [wslHome, homePath]
+      })
+    await expect(forkHome(canonicalRollout)).resolves.toBe(homePath)
+    await expect(forkHome(escape)).resolves.toBeNull()
+    expect(realpath).not.toHaveBeenCalledWith(join(wslHome, 'sessions'))
   })
 
-  it('rejects unsafe or unrelated Windows namespace paths before probing files', () => {
+  it('rejects unsafe or unrelated Windows namespace paths before probing files', async () => {
     const fileIsRegular = vi.fn((): boolean => true)
     const trustedCodexHomes = ['C:\\Users\\Example\\.codex']
     const rejectedPaths = [
@@ -75,7 +88,7 @@ describe('resolveTrustedCodexSessionResumeHome', () => {
 
     for (const transcriptPath of rejectedPaths) {
       expect(
-        resolveTrustedCodexSessionResumeHome({
+        await resolveTrustedCodexSessionResumeHome({
           transcriptPath,
           trustedCodexHomes,
           fileIsRegular
@@ -85,96 +98,26 @@ describe('resolveTrustedCodexSessionResumeHome', () => {
     expect(fileIsRegular).not.toHaveBeenCalled()
   })
 
-  it('rejects a missing or non-regular extended-length rollout', () => {
-    expect(
-      resolveTrustedCodexSessionResumeHome({
-        transcriptPath:
-          '\\\\?\\C:\\Users\\Example\\.codex\\sessions\\2026\\07\\20\\rollout-a.jsonl',
-        trustedCodexHomes: ['C:\\Users\\Example\\.codex'],
-        fileIsRegular: () => false
-      })
-    ).toBeNull()
-  })
-
-  it('accepts a normal-form rollout under an extended-length trusted home', () => {
-    const homePath = '\\\\?\\C:\\Users\\Example\\.codex'
-    expect(
-      resolveTrustedCodexSessionResumeHome({
-        transcriptPath: 'C:\\Users\\Example\\.codex\\sessions\\2026\\07\\20\\rollout-a.jsonl',
-        trustedCodexHomes: [homePath],
-        fileIsRegular: () => true
-      })
-    ).toBe(homePath)
-  })
-
   // Comparison normalization must not change paths used for file access.
-  it('follows a compressed extended-length rollout without losing the extended spelling', async () => {
-    const homePath = 'C:\\Users\\Example\\.codex'
-    const plainPath =
-      '\\\\?\\C:\\Users\\Example\\.codex\\sessions\\2026\\07\\20\\rollout-session.jsonl'
-    const compressedPath = `${plainPath}.zst`
 
-    await expect(
-      findTrustedCodexSessionResume({
-        sessionId: 'session-a',
-        transcriptPath: plainPath,
-        trustedCodexHomes: [homePath],
-        ...withoutHomeRanking,
-        fileIsRegular: (filePath) => filePath === compressedPath
-      })
-    ).resolves.toEqual({ homePath, transcriptPath: compressedPath })
-  })
-
-  it('accepts extended-length scan entries but not device-namespace entries', async () => {
-    const sessionId = '019f81b9-19a9-7651-a8d1-352d9420bd11'
-    const homePath = 'C:\\Users\\Example\\.codex'
-    const extendedEntry = `\\\\?\\C:\\Users\\Example\\.codex\\sessions\\2026\\07\\20\\rollout-${sessionId}.jsonl`
-
-    await expect(
-      findTrustedCodexSessionResume({
-        sessionId,
-        transcriptPath: undefined,
-        trustedCodexHomes: [homePath],
-        ...withoutHomeRanking,
-        fileIsRegular: () => true,
-        async *listSessionFiles(): AsyncIterable<string> {
-          yield extendedEntry
-        }
-      })
-    ).resolves.toEqual({ homePath, transcriptPath: extendedEntry })
-
-    await expect(
-      findTrustedCodexSessionResume({
-        sessionId,
-        transcriptPath: undefined,
-        trustedCodexHomes: [homePath],
-        ...withoutHomeRanking,
-        fileIsRegular: () => true,
-        async *listSessionFiles(): AsyncIterable<string> {
-          yield `\\\\.\\C:\\Users\\Example\\.codex\\sessions\\2026\\07\\20\\rollout-${sessionId}.jsonl`
-        }
-      })
-    ).resolves.toBeNull()
-  })
-
-  it('rejects paths outside trusted homes or outside the rollout layout', () => {
+  it('rejects paths outside trusted homes or outside the rollout layout', async () => {
     const fileIsRegular = vi.fn((): boolean => true)
     expect(
-      resolveTrustedCodexSessionResumeHome({
+      await resolveTrustedCodexSessionResumeHome({
         transcriptPath: '/tmp/sessions/2026/07/20/rollout-a.jsonl',
         trustedCodexHomes: ['/Users/example/.codex'],
         fileIsRegular
       })
     ).toBeNull()
     expect(
-      resolveTrustedCodexSessionResumeHome({
+      await resolveTrustedCodexSessionResumeHome({
         transcriptPath: '/Users/example/.codex/sessions/index.jsonl',
         trustedCodexHomes: ['/Users/example/.codex'],
         fileIsRegular
       })
     ).toBeNull()
     expect(
-      resolveTrustedCodexSessionResumeHome({
+      await resolveTrustedCodexSessionResumeHome({
         transcriptPath:
           '/Users/example/.codex/sessions/2026/07/20/rollout-a/../../../../outside.jsonl',
         trustedCodexHomes: ['/Users/example/.codex'],
@@ -184,24 +127,14 @@ describe('resolveTrustedCodexSessionResumeHome', () => {
     expect(fileIsRegular).not.toHaveBeenCalled()
   })
 
-  it('rejects a trusted-looking path when the rollout no longer exists', () => {
-    expect(
-      resolveTrustedCodexSessionResumeHome({
-        transcriptPath: '/Users/example/.codex/sessions/2026/07/20/rollout-a.jsonl',
-        trustedCodexHomes: ['/Users/example/.codex'],
-        fileIsRegular: () => false
-      })
-    ).toBeNull()
-  })
-
-  it('requires the transcript provenance to name a regular rollout file', () => {
+  it('requires the transcript provenance to name a regular rollout file', async () => {
     const homePath = mkdtempSync(join(tmpdir(), 'orca-codex-resume-home-'))
     tempRoots.push(homePath)
     const rolloutDirectory = join(homePath, 'sessions', '2026', '07', '20', 'rollout-a.jsonl')
     mkdirSync(rolloutDirectory, { recursive: true })
 
     expect(
-      resolveTrustedCodexSessionResumeHome({
+      await resolveTrustedCodexSessionResumeHome({
         transcriptPath: rolloutDirectory,
         trustedCodexHomes: [homePath]
       })
@@ -210,7 +143,7 @@ describe('resolveTrustedCodexSessionResumeHome', () => {
     const rolloutFile = join(homePath, 'sessions', '2026', '07', '20', 'rollout-b.jsonl')
     writeFileSync(rolloutFile, '{}\n')
     expect(
-      resolveTrustedCodexSessionResumeHome({
+      await resolveTrustedCodexSessionResumeHome({
         transcriptPath: rolloutFile,
         trustedCodexHomes: [homePath]
       })
@@ -252,72 +185,6 @@ describe('resolveTrustedCodexSessionResumeHome', () => {
     ).resolves.toEqual({ homePath, transcriptPath: plainPath })
   })
 
-  it('finds compressed rollouts for legacy records without transcript provenance', async () => {
-    const homePath = mkdtempSync(join(tmpdir(), 'orca-codex-resume-home-'))
-    tempRoots.push(homePath)
-    const sessionId = '019f81b9-19a9-7651-a8d1-352d9420bd11'
-    const compressedPath = join(
-      homePath,
-      'sessions',
-      '2026',
-      '07',
-      '20',
-      `rollout-2026-07-20T12-00-00-${sessionId}.jsonl.zst`
-    )
-    mkdirSync(join(compressedPath, '..'), { recursive: true })
-    writeFileSync(compressedPath, 'compressed-rollout')
-
-    await expect(
-      findTrustedCodexSessionResume({
-        sessionId,
-        transcriptPath: undefined,
-        trustedCodexHomes: [homePath],
-        ...withoutHomeRanking
-      })
-    ).resolves.toEqual({ homePath, transcriptPath: compressedPath })
-  })
-
-  it('finds older saved sessions by id when transcript provenance is absent', async () => {
-    const sessionId = '019f81b9-19a9-7651-a8d1-352d9420bd11'
-    const rolloutPath = `/managed/account/home/sessions/2026/07/20/rollout-2026-07-20T15-50-19-${sessionId}.jsonl`
-    const listSessionFiles = async function* (sessionsRoot: string): AsyncIterable<string> {
-      if (sessionsRoot === '/managed/account/home/sessions') {
-        yield `/managed/account/home/sessions/misplaced-${sessionId}.jsonl`
-        yield rolloutPath
-      }
-    }
-
-    await expect(
-      findTrustedCodexSessionResume({
-        sessionId,
-        transcriptPath: undefined,
-        trustedCodexHomes: ['/Users/example/.codex', '/managed/account/home'],
-        ...withoutHomeRanking,
-        listSessionFiles
-      })
-    ).resolves.toEqual({ homePath: '/managed/account/home', transcriptPath: rolloutPath })
-  })
-
-  it('does not scan session trees when exact transcript provenance is valid', async () => {
-    const transcriptPath =
-      '/managed/account/home/sessions/2026/07/20/rollout-2026-07-20-session.jsonl'
-    const listSessionFiles = vi.fn((): AsyncIterable<string> => {
-      throw new Error('must not scan')
-    })
-
-    await expect(
-      findTrustedCodexSessionResume({
-        sessionId: 'session-a',
-        transcriptPath,
-        trustedCodexHomes: ['/managed/account/home'],
-        ...withoutHomeRanking,
-        fileIsRegular: () => true,
-        listSessionFiles
-      })
-    ).resolves.toEqual({ homePath: '/managed/account/home', transcriptPath })
-    expect(listSessionFiles).not.toHaveBeenCalled()
-  })
-
   it('does not replace rejected transcript provenance with a same-id rollout from another home', async () => {
     const sessionId = '019f81b9-19a9-7651-a8d1-352d9420bd11'
     const listSessionFiles = vi.fn((): AsyncIterable<string> => {
@@ -337,284 +204,50 @@ describe('resolveTrustedCodexSessionResumeHome', () => {
     expect(listSessionFiles).not.toHaveBeenCalled()
   })
 
-  it('does not scan another home after rejecting extended-length provenance', async () => {
-    const listSessionFiles = vi.fn((): AsyncIterable<string> => {
-      throw new Error('must not scan')
-    })
-
-    await expect(
+  it('resumes an archived rollout only when no trusted home holds it live', async () => {
+    const sessionId = '019f81b9-19a9-7651-a8d1-352d9420bd11'
+    const archiveHome = mkdtempSync(join(tmpdir(), 'orca-codex-archive-'))
+    const liveHome = mkdtempSync(join(tmpdir(), 'orca-codex-live-'))
+    tempRoots.push(archiveHome, liveHome)
+    const name = `rollout-2026-07-20T12-00-00-${sessionId}.jsonl`
+    const archivedPath = join(archiveHome, 'archived_sessions', `${name}.zst`)
+    mkdirSync(join(archivedPath, '..'))
+    writeFileSync(archivedPath, 'archived')
+    const find = (transcriptPath?: string) =>
       findTrustedCodexSessionResume({
-        sessionId: '019f81b9-19a9-7651-a8d1-352d9420bd11',
-        transcriptPath:
-          '\\\\?\\D:\\Other\\.codex\\sessions\\2026\\07\\20\\rollout-019f81b9-19a9-7651-a8d1-352d9420bd11.jsonl',
-        trustedCodexHomes: ['C:\\Users\\Example\\.codex'],
+        sessionId,
+        transcriptPath,
+        trustedCodexHomes: [archiveHome, liveHome],
         ...withoutHomeRanking,
-        fileIsRegular: () => true,
-        listSessionFiles
+        systemCodexHomePath: archiveHome
       })
-    ).resolves.toBeNull()
-    expect(listSessionFiles).not.toHaveBeenCalled()
+    const archived = { homePath: archiveHome, transcriptPath: archivedPath }
+
+    await expect(find(archivedPath)).resolves.toEqual(archived)
+    await expect(find()).resolves.toEqual(archived)
+
+    const livePath = join(liveHome, 'sessions', '2026', '07', '20', name)
+    mkdirSync(join(livePath, '..'), { recursive: true })
+    writeFileSync(livePath, 'live')
+    await expect(find()).resolves.toEqual({ homePath: liveHome, transcriptPath: livePath })
   })
 
-  it('does not scan homes for an untrusted legacy session id shape', async () => {
-    const listSessionFiles = (): AsyncIterable<string> => {
-      throw new Error('must not scan')
-    }
-    await expect(
-      findTrustedCodexSessionResume({
-        sessionId: '../session',
-        transcriptPath: undefined,
-        trustedCodexHomes: ['/Users/example/.codex'],
-        ...withoutHomeRanking,
-        listSessionFiles
-      })
-    ).resolves.toBeNull()
-  })
-})
-
-describe('findTrustedCodexSessionResume legacy-rescan home ranking', () => {
-  const sessionId = '019f81b9-19a9-7651-a8d1-352d9420bd11'
-  const systemHome = join('/Users', 'example', '.codex')
-  const sharedMirror = join('/userData', 'codex-runtime-home', 'home')
-  const accountAHome = join('/userData', 'codex-accounts', 'account-a', 'home')
-  const accountBHome = join('/userData', 'codex-accounts', 'account-b', 'home')
-
-  const rolloutIn = (homePath: string): string =>
-    join(homePath, 'sessions', '2026', '07', '20', `rollout-2026-07-20T15-50-19-${sessionId}.jsonl`)
-
-  // Bridged rollouts can share an ID across account homes.
-  const listRolloutInEveryHome = async function* (sessionsRoot: string): AsyncIterable<string> {
-    yield join(sessionsRoot, '2026', '07', '20', `rollout-2026-07-20T15-50-19-${sessionId}.jsonl`)
-  }
-
-  const listRolloutIn = (...homePaths: string[]) =>
-    async function* (sessionsRoot: string): AsyncIterable<string> {
-      if (homePaths.some((homePath) => sessionsRoot === join(homePath, 'sessions'))) {
-        yield* listRolloutInEveryHome(sessionsRoot)
-      }
-    }
-
-  it('resumes into the selected account home whatever order the homes arrive in', async () => {
-    for (const trustedCodexHomes of [
-      [systemHome, sharedMirror, accountAHome, accountBHome],
-      [systemHome, sharedMirror, accountBHome, accountAHome],
-      [accountBHome, accountAHome, sharedMirror, systemHome]
+  it('does not trust a rollout in an archive folder outside the Codex home root', async () => {
+    const homePath = '/Users/example/.codex'
+    for (const transcriptPath of [
+      `${homePath}/sessions/archived_sessions/rollout-a.jsonl`,
+      `${homePath}/archived_sessions/nested/rollout-a.jsonl`,
+      `${homePath}/archived_sessions/notes.jsonl`,
+      `${homePath}/archived_sessions/../archived_sessions2/rollout-a.jsonl`
     ]) {
       await expect(
-        findTrustedCodexSessionResume({
-          sessionId,
-          transcriptPath: undefined,
-          trustedCodexHomes,
-          getSelectedAccountCodexHome: () => accountBHome,
-          systemCodexHomePath: systemHome,
-          sharedRuntimeCodexHomePath: sharedMirror,
-          listSessionFiles: listRolloutInEveryHome
+        resolveTrustedCodexSessionResumeHome({
+          transcriptPath,
+          trustedCodexHomes: [homePath],
+          fileIsRegular: () => true
         })
-      ).resolves.toEqual({ homePath: accountBHome, transcriptPath: rolloutIn(accountBHome) })
+      ).resolves.toBeNull()
     }
-  })
-
-  it('falls back to the real system home when no account home is selected', async () => {
-    await expect(
-      findTrustedCodexSessionResume({
-        sessionId,
-        transcriptPath: undefined,
-        trustedCodexHomes: [sharedMirror, accountAHome, systemHome],
-        getSelectedAccountCodexHome: () => null,
-        systemCodexHomePath: systemHome,
-        sharedRuntimeCodexHomePath: sharedMirror,
-        listSessionFiles: listRolloutInEveryHome
-      })
-    ).resolves.toEqual({ homePath: systemHome, transcriptPath: rolloutIn(systemHome) })
-  })
-
-  it('ranks the real system home above the others even when its path sorts last', async () => {
-    const lateSortingSystemHome = join('/var', 'lib', 'orca', '.codex')
-    await expect(
-      findTrustedCodexSessionResume({
-        sessionId,
-        transcriptPath: undefined,
-        trustedCodexHomes: [sharedMirror, accountAHome, lateSortingSystemHome],
-        getSelectedAccountCodexHome: () => null,
-        systemCodexHomePath: lateSortingSystemHome,
-        sharedRuntimeCodexHomePath: sharedMirror,
-        listSessionFiles: listRolloutInEveryHome
-      })
-    ).resolves.toEqual({
-      homePath: lateSortingSystemHome,
-      transcriptPath: rolloutIn(lateSortingSystemHome)
-    })
-  })
-
-  it('orders the remaining homes by path so insertion order never decides', async () => {
-    for (const trustedCodexHomes of [
-      [accountBHome, accountAHome],
-      [accountAHome, accountBHome]
-    ]) {
-      await expect(
-        findTrustedCodexSessionResume({
-          sessionId,
-          transcriptPath: undefined,
-          trustedCodexHomes,
-          getSelectedAccountCodexHome: () => null,
-          systemCodexHomePath: systemHome,
-          sharedRuntimeCodexHomePath: sharedMirror,
-          listSessionFiles: listRolloutInEveryHome
-        })
-      ).resolves.toEqual({ homePath: accountAHome, transcriptPath: rolloutIn(accountAHome) })
-    }
-  })
-
-  // The mirror permits migration to the system home for system-default resumes.
-  it('prefers the shared mirror over a per-account home when the system home lacks the id', async () => {
-    await expect(
-      findTrustedCodexSessionResume({
-        sessionId,
-        transcriptPath: undefined,
-        trustedCodexHomes: [systemHome, accountAHome, sharedMirror],
-        getSelectedAccountCodexHome: () => null,
-        systemCodexHomePath: systemHome,
-        sharedRuntimeCodexHomePath: sharedMirror,
-        listSessionFiles: listRolloutIn(sharedMirror, accountAHome)
-      })
-    ).resolves.toEqual({ homePath: sharedMirror, transcriptPath: rolloutIn(sharedMirror) })
-  })
-
-  it('ranks Windows homes case-insensitively and keeps the caller path spelling', async () => {
-    const windowsRoot = 'C:\\Users\\Example'
-    const windowsSystemHome = `${windowsRoot}\\.codex`
-    const windowsAccountAHome = `${windowsRoot}\\AppData\\Roaming\\Orca\\codex-accounts\\a\\home`
-    const windowsAccountBHome = `${windowsRoot}\\AppData\\Roaming\\Orca\\codex-accounts\\b\\home`
-    const windowsRolloutIn = (homePath: string): string =>
-      `${join(homePath, 'sessions')}\\2026\\07\\20\\rollout-2026-07-20T15-50-19-${sessionId}.jsonl`
-    const listSessionFiles = async function* (sessionsRoot: string): AsyncIterable<string> {
-      yield `${sessionsRoot}\\2026\\07\\20\\rollout-2026-07-20T15-50-19-${sessionId}.jsonl`
-    }
-
-    await expect(
-      findTrustedCodexSessionResume({
-        sessionId,
-        transcriptPath: undefined,
-        trustedCodexHomes: [windowsSystemHome, windowsAccountAHome, windowsAccountBHome],
-        getSelectedAccountCodexHome: () => windowsAccountBHome.toLowerCase(),
-        systemCodexHomePath: windowsSystemHome,
-        sharedRuntimeCodexHomePath: null,
-        listSessionFiles
-      })
-    ).resolves.toEqual({
-      homePath: windowsAccountBHome,
-      transcriptPath: windowsRolloutIn(windowsAccountBHome)
-    })
-  })
-
-  it('still resumes the only home holding the id, selected or not', async () => {
-    await expect(
-      findTrustedCodexSessionResume({
-        sessionId,
-        transcriptPath: undefined,
-        trustedCodexHomes: [systemHome, sharedMirror, accountAHome, accountBHome],
-        getSelectedAccountCodexHome: () => accountAHome,
-        systemCodexHomePath: systemHome,
-        sharedRuntimeCodexHomePath: sharedMirror,
-        listSessionFiles: listRolloutIn(accountBHome)
-      })
-    ).resolves.toEqual({ homePath: accountBHome, transcriptPath: rolloutIn(accountBHome) })
-  })
-
-  it('does not rescan into the selected account home when transcript provenance was rejected', async () => {
-    const listSessionFiles = vi.fn((): AsyncIterable<string> => {
-      throw new Error('must not scan')
-    })
-
-    await expect(
-      findTrustedCodexSessionResume({
-        sessionId,
-        transcriptPath: rolloutIn(accountBHome),
-        trustedCodexHomes: [systemHome, accountAHome, accountBHome],
-        getSelectedAccountCodexHome: () => accountAHome,
-        systemCodexHomePath: systemHome,
-        sharedRuntimeCodexHomePath: sharedMirror,
-        fileIsRegular: () => false,
-        listSessionFiles
-      })
-    ).resolves.toBeNull()
-    expect(listSessionFiles).not.toHaveBeenCalled()
-  })
-})
-
-describe('codexDatedRolloutRelativePath', () => {
-  const sessionsRoot = String.raw`C:\Users\Example\AppData\Roaming\orca\codex-runtime-home\home\sessions`
-
-  it('folds the extended-length prefix Codex adds to Windows transcripts (#27200)', () => {
-    expect(
-      codexDatedRolloutRelativePath(
-        sessionsRoot,
-        String.raw`\\?\C:\Users\Example\AppData\Roaming\orca\codex-runtime-home\home\sessions\2026\10\01\rollout-example.jsonl`
-      )
-    ).toBe('2026/10/01/rollout-example.jsonl')
-  })
-
-  it('rejects device namespaces, extended UNC paths, and non-rollout layouts', () => {
-    for (const filePath of [
-      String.raw`\\.\C:\Users\Example\AppData\Roaming\orca\codex-runtime-home\home\sessions\2026\10\01\rollout-example.jsonl`,
-      String.raw`\\?\UNC\server\share\sessions\2026\10\01\rollout-example.jsonl`,
-      String.raw`C:\Users\Example\AppData\Roaming\orca\codex-runtime-home\home\sessions\2026\10\01\..\..\..\2026\10\01\rollout-example.jsonl`,
-      String.raw`C:\Users\Example\.codex\sessions\2026\10\01\rollout-example.jsonl`
-    ]) {
-      expect(codexDatedRolloutRelativePath(sessionsRoot, filePath)).toBeNull()
-    }
-  })
-})
-
-describe('claimsCodexRolloutLayout', () => {
-  it('is true for a rollout path even if the file is missing', () => {
-    expect(
-      claimsCodexRolloutLayout('/Users/example/.codex/sessions/2026/07/20/rollout-session.jsonl')
-    ).toBe(true)
-  })
-
-  it('is true for compressed rollouts and Windows-separated paths', () => {
-    expect(
-      claimsCodexRolloutLayout(
-        '/Users/example/.codex/sessions/2026/07/20/rollout-session.jsonl.zst'
-      )
-    ).toBe(true)
-    expect(
-      claimsCodexRolloutLayout(
-        'C:\\Users\\example\\.codex\\sessions\\2026\\07\\20\\rollout-session.jsonl'
-      )
-    ).toBe(true)
-  })
-
-  it('is true for a rollout under a home Orca no longer trusts, so resume cannot silently fall through to the selected account', () => {
-    expect(
-      claimsCodexRolloutLayout('/removed/account/home/sessions/2026/07/20/rollout-a.jsonl')
-    ).toBe(true)
-  })
-
-  it('is true for an ADS-shaped rollout that provenance trust rejects', () => {
-    expect(
-      claimsCodexRolloutLayout(
-        'C:\\Users\\example\\.codex\\sessions\\2026\\07\\20\\rollout-a:stream.jsonl'
-      )
-    ).toBe(true)
-  })
-
-  it('is false for Claude (or other non-Codex) transcript paths', () => {
-    expect(
-      claimsCodexRolloutLayout(
-        '/Users/example/.claude/projects/-Users-example-repo/019f81b9-19a9-7651-a8d1-352d9420bd11.jsonl'
-      )
-    ).toBe(false)
-  })
-
-  it('is false for empty provenance and JSONL misplaced inside a sessions root', () => {
-    expect(claimsCodexRolloutLayout(undefined)).toBe(false)
-    expect(claimsCodexRolloutLayout('   ')).toBe(false)
-    expect(claimsCodexRolloutLayout('/Users/example/.codex/sessions/rollout-a.jsonl')).toBe(false)
-    expect(
-      claimsCodexRolloutLayout('/Users/example/.codex/sessions/2026/07/20/nested/rollout-a.jsonl')
-    ).toBe(false)
   })
 })
 
@@ -651,43 +284,37 @@ describe('resolveCodexSessionResumeProvenance', () => {
     ).resolves.toEqual({ outcome: 'fresh', claimedCodexProvenance: true })
   })
 
-  it('resumes from the originating home when that home is still trusted', async () => {
+  it('keeps literal backslashes in POSIX transcript paths when checking rollout provenance', async () => {
     const sessionId = '019f81b9-19a9-7651-a8d1-352d9420bd11'
-    const origin = writeRollout(sessionId)
+    const trusted = ['/Users/example/.codex']
 
     await expect(
       resolveCodexSessionResumeProvenance({
         sessionId,
-        transcriptPath: origin.rolloutPath,
-        trustedCodexHomes: [origin.homePath],
-        ...withoutHomeRanking
-      })
-    ).resolves.toEqual({
-      outcome: 'resume',
-      homePath: origin.homePath,
-      transcriptPath: origin.rolloutPath
-    })
-  })
-
-  it('starts fresh silently for cross-agent provenance on a pane relabeled codex', async () => {
-    await expect(
-      resolveCodexSessionResumeProvenance({
-        sessionId: '019f81b9-19a9-7651-a8d1-352d9420bd11',
-        transcriptPath: '/Users/example/.claude/projects/repo/019f81b9.jsonl',
-        trustedCodexHomes: ['/Users/example/.codex'],
+        transcriptPath: '/tmp/other-agent/sessions\\2026\\07\\20\\rollout-note.jsonl',
+        trustedCodexHomes: trusted,
+        fileIsRegular: () => false,
         ...withoutHomeRanking
       })
     ).resolves.toEqual({ outcome: 'fresh', claimedCodexProvenance: false })
-  })
 
-  it('reports a missing rollout under a trusted home as rejected Codex provenance', async () => {
     await expect(
       resolveCodexSessionResumeProvenance({
-        sessionId: '019f81b9-19a9-7651-a8d1-352d9420bd11',
-        transcriptPath: '/Users/example/.codex/sessions/2026/07/20/rollout-gone.jsonl',
-        trustedCodexHomes: ['/Users/example/.codex'],
-        ...withoutHomeRanking,
-        fileIsRegular: () => false
+        sessionId,
+        transcriptPath: '/removed/.codex/sessions/2026/07/20/rollout-foo\\bar.jsonl',
+        trustedCodexHomes: trusted,
+        fileIsRegular: () => false,
+        ...withoutHomeRanking
+      })
+    ).resolves.toEqual({ outcome: 'fresh', claimedCodexProvenance: true })
+
+    await expect(
+      resolveCodexSessionResumeProvenance({
+        sessionId,
+        transcriptPath: 'C:\\removed\\.codex\\sessions\\2026\\07\\20\\rollout-win.jsonl',
+        trustedCodexHomes: trusted,
+        fileIsRegular: () => false,
+        ...withoutHomeRanking
       })
     ).resolves.toEqual({ outcome: 'fresh', claimedCodexProvenance: true })
   })

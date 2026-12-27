@@ -1,18 +1,36 @@
+import { toast } from 'sonner'
 import { translate } from '@/i18n/i18n'
+import type { Translate } from '@/i18n/use-translate'
 import {
   isLockedWorktreeRemovalError,
   isProvenLivePtyRemovalError,
-  isProvenLiveStructuredSessionRemovalError,
-  type WorktreeForceDeleteReason
-} from '../../../../../../shared/worktree/removal'
+  isStructuredSessionForceDeleteReason,
+  type WorktreeForceDeleteReason,
+  type WorktreeRemovalTarget
+} from '../../../../../../shared/worktree/removal/removal'
+import { composeWorktreeHostIdentity } from '../../../../../../shared/worktree/host-qualified-identity'
+
 export type DeleteWorktreeToastCopy = {
   title: string
   description?: string
   isDestructive: boolean
 }
 
-export function getSubmoduleRemovalRefusalCopy(): string {
-  return translate(
+/** How long a failure toast that offers no destructive choice stays up. */
+export const DELETE_WORKTREE_FAILURE_TOAST_MS = 10000
+
+// Qualify toast IDs by host because worktree IDs may repeat across machines.
+export function deleteWorktreeFailureToastId(target: WorktreeRemovalTarget): string {
+  return `delete-worktree-failure:${composeWorktreeHostIdentity(target.executionHostId ?? undefined, target.id)}`
+}
+
+/** A workspace deleted from another surface must not keep a toast offering to delete it. */
+export function dismissDeleteWorktreeFailureToast(target: WorktreeRemovalTarget): void {
+  toast.dismiss(deleteWorktreeFailureToastId(target))
+}
+
+export function getSubmoduleRemovalRefusalCopy(t: Translate = translate): string {
+  return t(
     'auto.components.sidebar.delete.worktree.toast.submodules',
     'This workspace contains submodules, so Git deletes it only with Force Delete. Force Delete also permanently removes anything in those submodules that was never pushed: commits, local branches and stashes.'
   )
@@ -24,6 +42,28 @@ export function getDeleteWorktreeToastCopy(
   error: string,
   lockReason: string | null = null
 ): DeleteWorktreeToastCopy {
+  // A session reason is stored only from the gate's proof, so it outranks any marker the text quotes.
+  if (isStructuredSessionForceDeleteReason(forceDeleteReason)) {
+    return {
+      title: translate(
+        'auto.components.sidebar.delete.worktree.toast.1d0fa5c0a5',
+        'Failed to delete workspace {{value0}}',
+        { value0: worktreeName }
+      ),
+      description:
+        forceDeleteReason === 'running-agent-session-live'
+          ? translate(
+              'auto.components.sidebar.delete.worktree.toast.runningAgentSessionLive',
+              'This workspace still has running agent sessions that Orca could not close. Force Delete will discard any work they hold.'
+            )
+          : translate(
+              'auto.components.sidebar.delete.worktree.toast.runningAgentSession',
+              'Orca could not confirm every agent session in this workspace has closed. Use Force Delete to remove it anyway.'
+            ),
+      isDestructive: false
+    }
+  }
+
   if (isLockedWorktreeRemovalError(error)) {
     return {
       title: translate(
@@ -76,26 +116,6 @@ export function getDeleteWorktreeToastCopy(
           : translate(
               'auto.components.sidebar.delete.worktree.toast.unstoppedPty',
               'Orca could not confirm every terminal in this workspace has exited, so it stopped before deleting any files. Use Force Delete to remove it anyway.'
-            ),
-        isDestructive: false
-      }
-    }
-    if (forceDeleteReason === 'running-agent-session') {
-      return {
-        title: translate(
-          'auto.components.sidebar.delete.worktree.toast.1d0fa5c0a5',
-          'Failed to delete workspace {{value0}}',
-          { value0: worktreeName }
-        ),
-        // After attempted close, distinguish sessions observed attached from sessions we could not reach.
-        description: isProvenLiveStructuredSessionRemovalError(error)
-          ? translate(
-              'auto.components.sidebar.delete.worktree.toast.runningAgentSessionLive',
-              'This workspace still has running agent sessions that Orca could not close, so it stopped before deleting any files. Force Delete will discard any work they hold.'
-            )
-          : translate(
-              'auto.components.sidebar.delete.worktree.toast.runningAgentSession',
-              'Orca could not confirm every agent session in this workspace has closed, so it stopped before deleting any files. Use Force Delete to remove it anyway.'
             ),
         isDestructive: false
       }

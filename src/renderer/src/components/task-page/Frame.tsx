@@ -1,26 +1,34 @@
-import type { TaskPageComposerActionsModel } from './use-task-page-composer-actions'
+import type { TaskPageGroups } from './task-page-groups'
 import { TaskPageListChrome } from './ListChrome'
 import { TaskPageContent } from './Content'
 import { TaskPageNoConnectedSource } from './NoConnectedSource'
-export function TaskPageFrame({
-  model
-}: {
-  model: TaskPageComposerActionsModel
-}): React.JSX.Element | null {
+import { useTaskProviderConnections } from '@/components/feature-wall/setup/integrations/use-integration-connection-status'
+import { areAllTaskProvidersDisconnected } from '../../../../shared/work-items/task-providers'
+import { RailPage, RailPageBody, RAIL_PAGE_GUTTER_X } from '@/components/rail-page/RailPage'
+export function TaskPageFrame({ groups }: { groups: TaskPageGroups }): React.JSX.Element | null {
+  const taskProviderConnections = useTaskProviderConnections(groups.repoScope.selectedRepos)
+  // Why: a connected saved default can be restored outside the preferred list; pending sources keep the page.
+  const noTaskProviderConnected = areAllTaskProvidersDisconnected(
+    [
+      ...groups.listOptions.preferredVisibleTaskProviders,
+      ...groups.listOptions.visibleTaskProviders
+    ],
+    taskProviderConnections
+  )
   return (
-    <div className="relative flex min-h-0 min-w-0 flex-1 flex-col">
-      {/* Why: pt-1.5 (6px) aligns this 32px icon cluster's center with the sidebar Tasks row, 22px below the titlebar. */}
-      <div className="mx-auto flex min-h-0 min-w-0 w-full flex-1 flex-col px-5 pt-1.5 pb-4 md:px-8 md:pt-1.5 md:pb-5">
-        {model.noTaskProviderConnected ? (
+    <RailPage>
+      {noTaskProviderConnected ? (
+        <RailPageBody className={RAIL_PAGE_GUTTER_X}>
           <TaskPageNoConnectedSource />
-        ) : (
-          <>
-            <TaskPageListChrome model={model} />
-
-            <TaskPageContent model={model} />
-          </>
-        )}
-      </div>
-    </div>
+        </RailPageBody>
+      ) : (
+        <>
+          <TaskPageListChrome groups={groups} />
+          <RailPageBody>
+            <TaskPageContent groups={groups} />
+          </RailPageBody>
+        </>
+      )}
+    </RailPage>
   )
 }

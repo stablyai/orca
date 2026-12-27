@@ -65,7 +65,7 @@ export async function runTerminalJsonSubscription(args: TerminalSubscriptionArgs
     return
   }
   const read = await runtime.readTerminal(params.terminal)
-  const serialized = await serializeBudgetedMobileSnapshot(runtime, ptyId)
+  const serialized = await serializeBudgetedMobileSnapshot(runtime.parts.screens, ptyId)
   if (registration.released) {
     return
   }
@@ -92,7 +92,13 @@ export async function runTerminalJsonSubscription(args: TerminalSubscriptionArgs
     outputBatcher?.push(data)
   })
   // JSON streams may feed xterm; register a view because withholding model replies is safer than duplicate replies.
-  const releaseViewSubscriber = runtime.registerRemoteTerminalViewSubscriber(ptyId)
+  const releaseViewSubscriber = runtime.registerRemoteTerminalViewSubscriber(
+    ptyId,
+    undefined,
+    undefined,
+    false,
+    args.viewer
+  )
   unsubscribeData = () => {
     releaseViewSubscriber()
     unsubscribeStreamData()

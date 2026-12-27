@@ -1,21 +1,24 @@
 /**
- * The stores outside the profile that name a converted worktree (D1c), each converted once the
+ * The stores outside the profile that name a converted worktree, each converted once the
  * profile names the drive paths and recorded in the journal's ledger. Each is idempotent: a step
  * that crashed before its ledger entry finds its own earlier work and changes nothing.
  */
-import { existsSync, readdirSync, readFileSync, renameSync } from 'node:fs'
-import { join } from 'node:path'
+import { existsSync, readdirSync, readFileSync } from 'node:fs'
+import { dirname, join } from 'node:path'
 import { PTY_SESSION_ID_SEPARATOR } from '../../../shared/terminal/pty/lifecycle/pty-session-id-format'
-import { isRecord } from '../../../shared/orcad-migration/orcad-migration-manifest-fields'
-import { getHistorySessionDirName } from '../../daemon/history-paths'
-import {
-  durableWriteTempPath,
-  syncDirectoryDurablySync,
-  writeFileDurableSync
-} from '../../filesystem/durable-file-write'
-import { rewriteWslMoveOrchestrationHistoryFile } from '../../persistence/moving-wsl-projects/wsl-move-orchestration-history-rewrite'
-import Database from '../../sqlite/sync-database'
+import { JournalSqlOwner } from '../../native-chat/agent-session-journal/journal-sql-owner'
+import { getHistorySessionDirName } from '../../daemon/history/storage/history-paths'
+import { durableWriteTempPath, writeFileDurableSync } from '../../filesystem/durable-file-write'
+import { rewriteWslMoveOrchestrationHistoryFile } from '../../persistence/moving-wsl-projects/desktop-state/wsl-move-orchestration-history-rewrite'
+import { readTerminalHistoryMetaFromDir } from '../../daemon/history/storage/terminal-history-metadata'
+import { parseWslUncPath } from '#shared/file-access/wsl-paths'
+import { splitWorktreeId } from '#shared/worktree/id'
+import { folderWorkspaceKey } from '#shared/workspace/identity/workspace-scope'
+import type { MovedFolders } from '#shared/wsl-move/moved-folder-path'
 import { hashWorktreeId } from '../../pty/history/terminal-history-id'
+import { errorMessage } from '#shared/errors/error-message'
+import { moveHistoryFolders, type HistoryFolderMove } from './history-folder-move'
+import { isPlainRecord } from '../../../shared/validation/plain-record'
 
 export type WslDriveUncConversionStorePaths = {
   /** The daemon's `terminal-history`: one folder per terminal session, named by its id. */
@@ -29,11 +32,12 @@ export type WslDriveUncConversionStorePaths = {
 export type WslDriveUncConversionStore = {
   id: string
   /** Durable when it returns. */
-  run: (worktreeIds: ReadonlyMap<string, string>) => void
+  run: (
+    worktreeIds: ReadonlyMap<string, string>,
+    /** Only when the files went to another folder; a conversion only spells the same one anew. */
+    movedFolders?: MovedFolders
+  ) => void | Promise<void>
 }
-
-// The lock wait blocks the main thread (synchronous SQLite); a busy database retries next start.
-const BUSY_TIMEOUT_MS = 2_000
 
 export const WSL_DRIVE_UNC_MAIN_STORE_IDS = [
   'terminal-history',
@@ -49,11 +53,11 @@ export function wslDriveUncConversionStores(
   return [
     {
       id: 'terminal-history',
-      run: (ids) => renameTerminalSessions(paths.daemonHistoryDir, ids)
+      run: (ids, moved) => renameTerminalSessions(paths.daemonHistoryDir, ids, moved)
     },
     {
       id: 'shell-history',
-      run: (ids) => paths.shellHistoryRoots.forEach((root) => renameShellHistories(root, ids))
+      run: (ids) => renameShellHistories(paths.shellHistoryRoots, ids)
     },
     {
       id: 'orchestration-history',
@@ -70,54 +74,116 @@ export function wslDriveUncConversionStores(
   ]
 }
 
+/** Each store not in the ledger yet, none needs another; what fails is left for the next startup. */
+export async function runRekeyStores(
+  deps: { stores: readonly WslDriveUncConversionStore[]; onProgress?: () => void },
+  record: {
+    worktreeIds: readonly [string, string][]
+    rewrittenStores: readonly string[]
+    movedFolders?: MovedFolders
+  },
+  save: (rewrittenStores: string[]) => void
+): Promise<{ store: string; detail: string } | null> {
+  const worktreeIds = new Map(record.worktreeIds)
+  const rewritten = [...record.rewrittenStores]
+  const failed: { store: string; detail: string }[] = []
+  for (const store of deps.stores) {
+    if (rewritten.includes(store.id)) {
+      continue
+    }
+    deps.onProgress?.()
+    try {
+      await store.run(worktreeIds, record.movedFolders)
+    } catch (error) {
+      failed.push({ store: store.id, detail: errorMessage(error) })
+      continue
+    }
+    rewritten.push(store.id)
+    save([...rewritten])
+  }
+  return failed.length > 0
+    ? {
+        store: failed.map(({ store }) => store).join(', '),
+        detail: failed.map(({ detail }) => detail).join('; ')
+      }
+    : null
+}
+
 /**
  * A slept pane's session id embeds its worktree id, and the pane wakes by reattaching to that id:
  * its folder (checkpoint, output log) follows the id, so wake restores its scrollback and folder.
  * The folder holds no id of its own (meta.json is cwd, size and times).
  */
-function renameTerminalSessions(dir: string, ids: ReadonlyMap<string, string>): void {
+async function renameTerminalSessions(
+  dir: string,
+  ids: ReadonlyMap<string, string>,
+  movedFolders: MovedFolders | undefined
+): Promise<void> {
   if (!existsSync(dir)) {
     return
   }
-  let renamed = false
-  for (const name of readdirSync(dir)) {
+  const folderOf = (worktreeId: string): string | undefined =>
+    parseWslUncPath(splitWorktreeId(worktreeId)?.worktreePath ?? '')?.linuxPath
+  // Its id names no folder, so it isn't among `ids`.
+  const workspaceFolder = (key: string): string | undefined =>
+    movedFolders?.moved.find(
+      ({ folderWorkspaceId: id }) => id !== undefined && folderWorkspaceKey(id) === key
+    )?.from
+  const moves = readdirSync(dir).flatMap((name): HistoryFolderMove[] => {
     const sessionId = safeDecode(name)
     const at = sessionId?.lastIndexOf(PTY_SESSION_ID_SEPARATOR) ?? -1
-    const owner = sessionId && at > 0 ? ids.get(sessionId.slice(0, at)) : undefined
-    if (!sessionId || !owner) {
-      continue
+    if (!sessionId || at <= 0) {
+      return []
     }
-    const target = join(dir, getHistorySessionDirName(`${owner}${sessionId.slice(at)}`))
-    // Already there: a resumed run, or a session the woken pane started since.
-    if (!existsSync(target)) {
-      renameSync(join(dir, name), target)
-      renamed = true
-    }
+    const oldOwner = sessionId.slice(0, at)
+    const owner = ids.get(oldOwner)
+    const from = join(dir, name)
+    const oldFolder = movedFolders && (owner ? folderOf(oldOwner) : workspaceFolder(oldOwner))
+    return [
+      {
+        from,
+        to: owner ? join(dir, getHistorySessionDirName(`${owner}${sessionId.slice(at)}`)) : from,
+        edit: (folder) => {
+          if (movedFolders && oldFolder) {
+            noteMovedFolders(folder, oldFolder, movedFolders)
+          }
+        }
+      }
+    ]
+  })
+  await moveHistoryFolders(moves)
+}
+
+/** Checkpoint, log and meta each name the shell's folder, so the reader maps whichever it takes. */
+function noteMovedFolders(dir: string, oldFolder: string, folders: MovedFolders): void {
+  const meta = readTerminalHistoryMetaFromDir(dir)
+  const moved = folders.moved.filter(({ from }) => `${oldFolder}/`.startsWith(`${from}/`))
+  if (!meta || moved.length === 0) {
+    return
   }
-  if (renamed) {
-    syncDirectoryDurablySync(dir)
-  }
+  // Only what this terminal needs: meta.json is unreadable above its size limit.
+  const stayed = folders.stayed.filter((path) =>
+    moved.some(({ from }) => path.startsWith(`${from}/`))
+  )
+  const path = join(dir, 'meta.json')
+  const payload = JSON.stringify({ ...meta, movedFolders: { ...folders, moved, stayed } })
+  writeFileDurableSync(durableWriteTempPath(path), path, payload, 0o600)
 }
 
 /** Bash and zsh history follows the hashed id; fish keeps its own file by session name. */
-function renameShellHistories(root: string, ids: ReadonlyMap<string, string>): void {
-  if (!existsSync(root)) {
-    return
-  }
-  let renamed = false
-  for (const [oldId, newId] of ids) {
-    const from = join(root, hashWorktreeId(oldId))
-    const to = join(root, hashWorktreeId(newId))
-    if (existsSync(from) && !existsSync(to)) {
-      renameSync(from, to)
-      renamed = true
-    }
-    // The history sweep keeps a folder whose meta names a live worktree.
-    rewriteShellHistoryMeta(to, oldId, newId)
-  }
-  if (renamed) {
-    syncDirectoryDurablySync(root)
-  }
+async function renameShellHistories(
+  roots: readonly string[],
+  ids: ReadonlyMap<string, string>
+): Promise<void> {
+  const moves = roots.flatMap((root) =>
+    [...ids].map(([oldId, newId]): HistoryFolderMove => ({
+      from: join(root, hashWorktreeId(oldId)),
+      to: join(root, hashWorktreeId(newId)),
+      // The history sweep keeps a folder whose meta names a live worktree, moved or not.
+      edit: (folder) => rewriteShellHistoryMeta(folder, oldId, newId)
+    }))
+  )
+  await moveHistoryFolders(moves)
 }
 
 function rewriteShellHistoryMeta(dir: string, oldId: string, newId: string): void {
@@ -130,81 +196,32 @@ function rewriteShellHistoryMeta(dir: string, oldId: string, newId: string): voi
     // every later startup before the chats are re-keyed.
     return
   }
-  if (isRecord(meta) && meta.worktreeId === oldId) {
+  if (isPlainRecord(meta) && meta.worktreeId === oldId) {
     const payload = JSON.stringify({ ...meta, worktreeId: newId })
     writeFileDurableSync(durableWriteTempPath(path), path, payload, 0o600)
   }
 }
 
-/**
- * A chat's workspace is its record's `location.workspaceId` and its journal session's
- * `workspace_id`; its provider still runs in the same distro, at the same folder. One transaction.
- */
-function rewriteChatJournal(databasePath: string, ids: ReadonlyMap<string, string>): void {
-  if (!existsSync(databasePath) || ids.size === 0) {
+/** Startup hands the database to the runtime only after this owner has physically exited. */
+async function rewriteChatJournal(
+  databasePath: string,
+  ids: ReadonlyMap<string, string>
+): Promise<void> {
+  if (ids.size === 0) {
     return
   }
-  const db = new Database(databasePath, { fileMustExist: true, timeout: BUSY_TIMEOUT_MS })
+  const owner = await JournalSqlOwner.start(databasePath, dirname(databasePath))
   try {
-    db.pragma('synchronous = FULL')
-    db.exec('BEGIN IMMEDIATE')
-    try {
-      if (hasTable(db, 'journal_sessions')) {
-        const update = db.prepare(
-          'UPDATE journal_sessions SET workspace_id = ? WHERE workspace_id = ?'
-        )
-        for (const [oldId, newId] of ids) {
-          update.run(newId, oldId)
-        }
-      }
-      if (hasTable(db, 'agent_session_records')) {
-        const update = db.prepare(
-          'UPDATE agent_session_records SET record_json = ? WHERE session_id = ?'
-        )
-        for (const row of db
-          .prepare('SELECT session_id, record_json FROM agent_session_records')
-          .all()) {
-          const next =
-            typeof row.record_json === 'string' ? rekeyChatRecord(row.record_json, ids) : null
-          if (next !== null) {
-            update.run(next, row.session_id)
-          }
-        }
-      }
-      db.exec('COMMIT')
-    } catch (error) {
-      db.exec('ROLLBACK')
-      throw error
+    if (await owner.opened()) {
+      throw new Error('chat workspace conversion requires a writable journal')
+    }
+    const result = await owner.maintain({ kind: 'wsl-workspace-rekey', worktreeIds: [...ids] })
+    if (result !== true) {
+      throw new Error('chat workspace conversion did not complete')
     }
   } finally {
-    db.close()
+    await owner.close()
   }
-}
-
-/** The record with its workspace re-keyed; null when it names none of `ids` or can't be read. */
-function rekeyChatRecord(json: string, ids: ReadonlyMap<string, string>): string | null {
-  let record: unknown
-  try {
-    record = JSON.parse(json)
-  } catch {
-    // A row this build can't read stays byte-identical, as the journal promises.
-    return null
-  }
-  if (!isRecord(record) || !isRecord(record.location)) {
-    return null
-  }
-  const workspaceId = record.location.workspaceId
-  const next = typeof workspaceId === 'string' ? ids.get(workspaceId) : undefined
-  return next
-    ? JSON.stringify({ ...record, location: { ...record.location, workspaceId: next } })
-    : null
-}
-
-function hasTable(db: Database, table: string): boolean {
-  return (
-    db.prepare(`SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = ?`).get(table) !==
-    undefined
-  )
 }
 
 function safeDecode(value: string): string | null {

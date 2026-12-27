@@ -1,14 +1,16 @@
 import { describe, expect, it } from 'vitest'
-import { LOCAL_EXECUTION_HOST_ID, type ExecutionHostId } from '../execution-host'
+import { LOCAL_EXECUTION_HOST_ID, type ExecutionHostId } from '../execution-host/execution-host'
 import type { WorkspaceSessionState } from '../workspace-session/workspace-session-state-types'
-import { loadWorkspaceLayout } from './workspace-layout-load'
-import { saveWorkspaceLayout } from './workspace-layout-save'
-import { editorFileKey } from './workspace-layout-editor-tab-file'
+import { loadWorkspaceLayout } from './persistence/workspace-layout-load'
+import { checkWorkspaceLayoutModelRules } from './invariants/workspace-layout-model-rules'
+import { checkWorkspaceLayoutRules } from './invariants/workspace-layout-rules'
+import { saveWorkspaceLayout } from './persistence/workspace-layout-save'
+import { editorFileKey } from './editor-tabs/workspace-layout-editor-tab-file'
 import {
   localDesktopSession,
   WORKSPACE_LAYOUT_PROFILES
-} from './workspace-layout-profile.test-fixture'
-import { leaf } from './workspace-layout-session.test-fixture'
+} from './persistence/workspace-layout-profile.test-fixture'
+import { leaf } from './persistence/workspace-layout-session.test-fixture'
 
 /** What reaches disk: the profile documents are JSON, so an undefined field is a missing one. */
 const onDisk = (session: WorkspaceSessionState): unknown => JSON.parse(JSON.stringify(session))
@@ -35,17 +37,37 @@ const PROFILES = WORKSPACE_LAYOUT_PROFILES.map(
   (profile) => [profile.name, profile.hostId, profile.build] as const
 )
 
+function deepFreeze<T>(value: T): T {
+  if (value && typeof value === 'object' && !Object.isFrozen(value)) {
+    Object.freeze(value)
+    for (const child of Object.values(value)) {
+      deepFreeze(child)
+    }
+  }
+  return value
+}
+
 describe('workspace layout Loader and Serializer', () => {
   it.each(PROFILES)(
     '%s: save(load(stored)) writes exactly what was stored',
     (_name, hostId, build) => {
-      const stored = build()
+      const stored = deepFreeze(build())
       const before = structuredClone(stored)
       const { loaded, saved } = roundTrip(hostId, stored)
       expect(loaded.changes).toEqual([])
       expect(onDisk(saved)).toEqual(onDisk(stored))
-      // The Loader never edits the Store's object.
+      // The Loader never edits the Store's object (enforced by deepFreeze as well).
       expect(stored).toEqual(before)
+    }
+  )
+
+  it.each(PROFILES)(
+    '%s: the model obeys the structural rules the stored partition obeys',
+    (_name, hostId, build) => {
+      const stored = build()
+      const { loaded } = roundTrip(hostId, stored)
+      expect(checkWorkspaceLayoutRules([{ hostId, session: stored }])).toEqual([])
+      expect(checkWorkspaceLayoutModelRules([loaded.layout])).toEqual([])
     }
   )
 
@@ -72,7 +94,8 @@ describe('workspace layout Loader and Serializer', () => {
       ['agent-session-1', 'agent-session'],
       ['tab-unbound', 'terminal']
     ])
-    // Pane records use the terminal entity ID term-agent rather than tab-agent; in-memory data is keyed by leaf.
+    // tab-agent's terminal id is term-agent: its pane's data is keyed by leaf alone, and the
+    // round trip above saved its pane records under the terminal id.
     expect(workspace.leaves?.[leaf(3)]).toMatchObject({
       incarnationId: 'inc-3',
       // The fixture's record is a quit capture: a running agent's resume record, not a sleep.

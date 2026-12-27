@@ -1,5 +1,6 @@
-import type { GitHubPRMergeMethod } from '../../../../shared/github/pull-request-types'
+import type { GitHubPRMergeMethod } from '../../../../shared/github/pull-requests/pull-request-types'
 import { translate } from '@/i18n/i18n'
+import type { Translate } from '@/i18n/use-translate'
 
 export function getPullRequestStateConfirmationTitle(
   nextState: 'open' | 'closed',
@@ -40,13 +41,24 @@ export function getPullRequestMergeConfirmationTitle(
   }
 }
 
-export function getPullRequestMergeMethodLabel(method: GitHubPRMergeMethod): string {
+/** A merge the host only added to GitHub's merge queue: the pull request is still open. */
+export function getPullRequestQueuedMessage(): string {
+  return translate(
+    'auto.components.PullRequestConfirmation.addedToMergeQueue',
+    'Pull request added to the merge queue'
+  )
+}
+
+export function getPullRequestMergeMethodLabel(
+  method: GitHubPRMergeMethod,
+  t: Translate = translate
+): string {
   switch (method) {
     case 'merge':
-      return translate('auto.components.PullRequestConfirmation.mergeLabel', 'Create merge commit')
+      return t('auto.components.PullRequestConfirmation.mergeLabel', 'Create merge commit')
     case 'squash':
-      return translate('auto.components.PullRequestConfirmation.squashLabel', 'Squash and merge')
+      return t('auto.components.PullRequestConfirmation.squashLabel', 'Squash and merge')
     case 'rebase':
-      return translate('auto.components.PullRequestConfirmation.rebaseLabel', 'Rebase and merge')
+      return t('auto.components.PullRequestConfirmation.rebaseLabel', 'Rebase and merge')
   }
 }

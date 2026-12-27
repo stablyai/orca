@@ -1,9 +1,9 @@
-import { windowsLongPathGitArgs } from '../../../../shared/windows-long-path-git-args'
-import { checkoutWorkersGitArgs } from '../../command-runner/checkout-workers-git-args'
+import type { WorktreePreparationOperation } from './worktree-preparation-operation'
+import { checkoutWorkersGitArgs } from './checkout-workers-git-args'
 import { withRepoRefMaintenancePaused } from '../../refs/maintenance/local-repo-ref-maintenance'
 import { gitExecFileAsync } from '../../command-runner/git-exec-file'
 import { runWithGitReadCacheInvalidation } from '../../source-control/git-read-cache-invalidation'
-import { bumpWorktreeScanGeneration as notifyPreparedWorktreeMutation } from '../catalog/worktree-scan-cache'
+import { bumpPreparationWorktreeScanGeneration as notifyPreparedWorktreeMutation } from '../catalog/worktree-scan-cache'
 import {
   gitExecOptions,
   resolveWorktreeAddTimeoutMs,
@@ -19,10 +19,14 @@ export async function refreshPreparedWorktreeTip(
   preparedPath: string,
   canonicalBase: string,
   lockReason: string,
-  options: GitWorktreeExecOptions = {}
+  options: GitWorktreeExecOptions = {},
+  operation?: WorktreePreparationOperation
 ): Promise<void> {
-  const refreshOptions = { ...options, timeout: options.timeout ?? resolveWorktreeAddTimeoutMs() }
-  await withRepoRefMaintenancePaused('worktree-prepare', async () => {
+  const refreshOptions = {
+    ...(operation?.executionOptions() ?? options),
+    timeout: options.timeout ?? resolveWorktreeAddTimeoutMs()
+  }
+  const run = async (): Promise<void> => {
     const lockPath = await verifyWorktreePreparationLock(preparedPath, lockReason, refreshOptions)
     const [target, prepared] = await Promise.allSettled([
       gitExecFileAsync(
@@ -45,24 +49,25 @@ export async function refreshPreparedWorktreeTip(
     if (prepared.value.stdout.trim() === targetHead) {
       return
     }
-    const checkoutWorkersArgs = await checkoutWorkersGitArgs(preparedPath, refreshOptions)
+    const checkoutWorkersArgs = await checkoutWorkersGitArgs(repoPath, refreshOptions)
+    refreshOptions.signal?.throwIfAborted()
+    if (operation?.isClaimed) {
+      return
+    }
     try {
       // Reset preserves detached HEAD and does not run post-checkout hooks before submit.
       await runWithGitReadCacheInvalidation(() =>
-        gitExecFileAsync(
-          [
-            ...checkoutWorkersArgs,
-            ...windowsLongPathGitArgs(preparedPath),
-            'reset',
-            '--hard',
-            targetHead
-          ],
-          gitExecOptions(preparedPath, refreshOptions)
-        )
+        gitExecFileAsync([...checkoutWorkersArgs, 'reset', '--hard', targetHead], {
+          ...gitExecOptions(preparedPath, refreshOptions),
+          admissionClass: 'checkout'
+        })
       )
       await verifyWorktreePreparationLockAtPath(lockPath, lockReason, refreshOptions.signal)
     } finally {
       notifyPreparedWorktreeMutation(repoPath)
     }
-  })
+  }
+  await (operation
+    ? operation.withMaintenancePaused(run)
+    : withRepoRefMaintenancePaused('worktree-prepare', run))
 }

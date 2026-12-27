@@ -1,18 +1,12 @@
-import type { DirectWorkItemLaunchResult } from '@/lib/direct-work-item-setup'
+import { useAppStore } from '@/store'
+import { repoMatchesHostIdentity } from '@/store/repos/repo-host-identity'
+import { getRepoExecutionHostId } from '../../../../../../shared/execution-host/execution-host'
+import type { Repo } from '../../../../../../shared/repository/repo-types'
+import { projectSelectedSourceControlActionLaunch } from '../../../../../../shared/source-control/ai/recipes/source-control-action-launch-preferences'
 import {
   sourceControlActionRecipeEntry,
   type SelectedSourceControlActionRecipe
 } from '../../../../../../shared/source-control/ai/recipes/source-control-action-selection'
-import type { AgentLaunchPreferences } from '@/runtime/agent-launch-settings/host-agent-launch-preferences-resource'
-import { focusTerminalTabSurface } from '@/lib/focus-terminal-tab-surface'
-import { launchAgentInNewTab } from '@/lib/launch-agent-in-new-tab'
-import { newAgentLaunchRequestId } from '@/lib/agent-launch-request-id'
-import type { RuntimeGitContext } from '@/runtime/runtime-git-client-context'
-import type { GlobalSettings } from '../../../../../../shared/global-settings-types'
-import type { Repo } from '../../../../../../shared/repo-types'
-import type { TuiAgent } from '../../../../../../shared/agent-launch/catalog/tui-agent'
-import type { AgentLaunchChoice } from '@/lib/agent-menu-selection'
-import type { LaunchSource } from '../../../../../../shared/telemetry-events'
 import {
   normalizeSourceControlActionRecipe,
   type SourceControlActionRecipe,
@@ -24,87 +18,21 @@ import {
 } from '../../../../../../shared/source-control/ai/settings/source-control-ai-recipe-save'
 import { toast } from 'sonner'
 import { translate } from '@/i18n/i18n'
+import {
+  canLaunchSourceControlSectionAgentInPlace,
+  showSourceControlAgentStartedIn
+} from './section-agent-placement'
 import { sourceControlActionRecipeSaveMatchesTarget } from './source-control-action-recipe-match'
 import { resolveSourceControlAgentSaveTarget } from './source-control-agent-action-dialog-support'
-import { projectSelectedSourceControlActionLaunch } from '../../../../../../shared/source-control/ai/recipes/source-control-action-launch-preferences'
+import { launchInNewTab, launchThroughCaller } from './source-control-agent-action-launch'
+import type { RunSourceControlAgentActionStartArgs } from './source-control-agent-action-start-args'
 import { admitSourceControlRecovery } from './source-control-recovery-admission'
 
-export type RunSourceControlAgentActionStartArgs = {
-  selectedAgent: TuiAgent
-  trimmedCommandInput: string
-  /** Deliberate surface operations remain distinct from saved route preferences. */
-  launchChoice?: AgentLaunchChoice
-  recipe: SelectedSourceControlActionRecipe
-  saveTargetValue: string
-  actionId: SourceControlLaunchActionId
-  repoId?: string | null
-  agentLaunchPreferences?: AgentLaunchPreferences
-  settings: GlobalSettings | null
-  repo: Pick<Repo, 'id' | 'sourceControlAi'> | null
-  worktreeId?: string | null
-  groupId?: string | null
-  promptDelivery: 'auto-submit' | 'draft' | 'submit-after-ready'
-  launchPlatform?: NodeJS.Platform
-  launchSource: LaunchSource
-  recoveryContext?: RuntimeGitContext | null
-  signal?: AbortSignal
-  onCreateAccepted?: () => void
-  onStart?: (args: {
-    signal?: AbortSignal
-    onCreateAccepted?: () => void
-    onFailureNotified?: () => void
-    agentLaunchPreferences?: AgentLaunchPreferences
-    agent: TuiAgent
-    commandInput: string
-    /** Omitted when CLI arguments do not apply, so the launch resolves the global setting. */
-    agentArgs?: string
-    /** The action's saved choice, on either route. */
-    sessionOptions?: Readonly<Record<string, string>>
-    chatSessionOptions?: Readonly<Record<string, string>>
-    preferredSurface?: 'chat'
-    launchChoice?: AgentLaunchChoice
-    sessionOptionsYieldToAgentArgs?: true
-  }) => DirectWorkItemLaunchResult | Promise<DirectWorkItemLaunchResult>
-  onSaveAgentDefault?: (
-    target: SourceControlAiWriteTarget,
-    actionId: SourceControlLaunchActionId,
-    recipe: SourceControlActionRecipe
-  ) => void | Promise<void>
-  /** Tab creation permits reversible bookkeeping; irreversible host writes belong in onLaunched after prompt delivery. */
-  onLaunchAccepted?: () => void
-  /** Fires when a launch that already reported onLaunchAccepted failed to deliver its prompt. */
-  onLaunchAborted?: () => void
-  onLaunched?: () => void
-  onClose: () => void
-}
-
-export async function runSourceControlAgentActionStart({
-  selectedAgent,
-  trimmedCommandInput,
-  launchChoice,
-  recipe: submittedRecipe,
-  saveTargetValue,
-  actionId,
-  repoId,
-  settings,
-  agentLaunchPreferences,
-  repo,
-  worktreeId,
-  groupId,
-  promptDelivery,
-  launchPlatform,
-  launchSource,
-  recoveryContext,
-  signal,
-  onCreateAccepted,
-  onStart,
-  onSaveAgentDefault,
-  onLaunchAccepted,
-  onLaunchAborted,
-  onLaunched,
-  onClose
-}: RunSourceControlAgentActionStartArgs): Promise<boolean> {
-  const recipe = structuredClone(submittedRecipe)
+export async function runSourceControlAgentActionStart(
+  args: RunSourceControlAgentActionStartArgs
+): Promise<boolean> {
+  const { actionId, placementWorkspaceId, recoveryContext, signal, worktreeId } = args
+  const recipe = structuredClone(args.recipe)
   // Detection and delivery planning can outlive the state that opened the composer.
   if (signal?.aborted) {
     return false
@@ -115,137 +43,64 @@ export async function runSourceControlAgentActionStart({
   if (signal?.aborted) {
     return false
   }
-  let launched = false
-  let launchFailureNotified = false
-  let launchAcceptedNotified = false
-  const saveTarget = resolveSourceControlAgentSaveTarget(saveTargetValue, repoId)
+
+  const store = useAppStore.getState()
+  const { settings } = store
+  const repo = findCurrentRepo(store.repos, args.repo)
+  const saveTarget = resolveSourceControlAgentSaveTarget(args.saveTargetValue, args.repoId)
   // Complete only the submitted selection; later parent changes cannot rewrite this launch.
-  let launchRecipe = recipe
-  let recipeToSave: SourceControlActionRecipe = recipe
-  if (saveTarget) {
-    const saved = saveSourceControlActionRecipe({
-      target: saveTarget,
-      settings: settings ?? {},
-      repo,
-      actionId,
-      recipe
-    })
-    recipeToSave =
-      normalizeSourceControlActionRecipe(
-        'sourceControlAi' in saved
-          ? saved.sourceControlAi.actions?.[actionId]
-          : saved.update.sourceControlAi?.actionOverrides?.[actionId]
-      ) ?? recipe
-    launchRecipe = sourceControlActionRecipeEntry(recipeToSave)
-  }
+  const recipeToSave = saveTarget
+    ? completeRecipeForTarget(recipe, {
+        target: saveTarget,
+        settings: settings ?? {},
+        repo,
+        actionId
+      })
+    : recipe
+  const launchRecipe = saveTarget ? sourceControlActionRecipeEntry(recipeToSave) : recipe
+  const inPlaceWorkspaceId =
+    placementWorkspaceId &&
+    worktreeId &&
+    canLaunchSourceControlSectionAgentInPlace(store, worktreeId, placementWorkspaceId)
+      ? placementWorkspaceId
+      : undefined
   const projection = projectSelectedSourceControlActionLaunch(
     launchRecipe,
-    selectedAgent,
-    { renderedPrompt: trimmedCommandInput, settings },
-    launchChoice
+    args.selectedAgent,
+    { renderedPrompt: args.trimmedCommandInput, settings },
+    placementWorkspaceId
+      ? { ...args.launchChoice, requestedSurface: 'terminal' }
+      : args.launchChoice
   )
-  const {
-    commandInput: _prompt,
-    agentArgs: launchAgentArgs,
-    requestedSurface,
-    selectedExecutionHostId,
-    ...launchOptions
-  } = projection
 
-  const launchRecipeAlreadySaved = Boolean(
-    saveTarget &&
-    sourceControlActionRecipeSaveMatchesTarget({
+  if (saveTarget && args.onSaveAgentDefault) {
+    const alreadySaved = sourceControlActionRecipeSaveMatchesTarget({
       actionId,
       target: saveTarget,
       recipe: launchRecipe,
       settings,
       repo
     })
-  )
-  if (saveTarget && onSaveAgentDefault && !launchRecipeAlreadySaved) {
-    // Saving the selected recipe and delivering its prompt are independent user actions.
-    void (async () => {
-      try {
-        await onSaveAgentDefault(saveTarget, actionId, recipeToSave)
-      } catch (error) {
-        console.error('onSaveAgentDefault failed', error)
-        toast.error(
-          translate(
-            'sourceControl.actionSaveFailed',
-            'Could not save this action. Try saving it again in Settings.'
-          )
-        )
-      }
-    })()
+    if (!alreadySaved) {
+      // Saving the selected recipe and delivering its prompt are independent user actions.
+      void saveAgentDefault(args.onSaveAgentDefault, saveTarget, actionId, recipeToSave)
+    }
   }
 
-  const notifyLaunchAccepted = (): void => {
-    if (launchAcceptedNotified) {
-      return
-    }
-    launchAcceptedNotified = true
-    onLaunchAccepted?.()
+  const outcome = args.onStart
+    ? await launchThroughCaller(args, args.onStart, projection)
+    : worktreeId
+      ? await launchInNewTab(args, projection, {
+          worktreeId,
+          inPlaceWorkspaceId,
+          activeGroupIds: store.activeGroupIdByWorktree
+        })
+      : { launched: false, failureNotified: false }
+  if (outcome === 'stopped') {
+    return false
   }
-  if (onStart) {
-    const result = await onStart({
-      signal,
-      onCreateAccepted,
-      onFailureNotified: () => {
-        launchFailureNotified = true
-      },
-      agentLaunchPreferences,
-      agent: selectedAgent,
-      commandInput: trimmedCommandInput,
-      agentArgs: launchAgentArgs,
-      ...launchOptions,
-      ...(launchChoice ? { launchChoice } : {})
-    })
-    if (result === 'cancelled') {
-      return false
-    }
-    launched = result
-    if (launched) {
-      notifyLaunchAccepted()
-    }
-  } else if (worktreeId) {
-    const result = launchAgentInNewTab({
-      requestId: newAgentLaunchRequestId(),
-      agent: selectedAgent,
-      worktreeId,
-      groupId: groupId ?? worktreeId,
-      prompt: trimmedCommandInput,
-      agentArgs: launchAgentArgs,
-      ...launchOptions,
-      requestedSurface,
-      selectedExecutionHostId,
-      promptDelivery,
-      launchPlatform,
-      launchSource
-    })
-    launched = Boolean(result)
-    if (result?.surface.kind === 'local-terminal') {
-      focusTerminalTabSurface(result.surface.tabId)
-    }
-    // Park launch state before slow submit-after-ready completes; host writes still wait for delivery.
-    if (launched) {
-      notifyLaunchAccepted()
-    }
-    if (result?.promptDeliveryResult) {
-      try {
-        const deliveryResult = await result.promptDeliveryResult
-        launched = deliveryResult.delivered
-        launchFailureNotified = deliveryResult.failureNotified
-      } catch (error) {
-        console.error('promptDeliveryResult rejected', error)
-        launched = false
-      }
-    }
-  }
-  if (!launched) {
-    if (launchAcceptedNotified) {
-      onLaunchAborted?.()
-    }
-    if (!launchFailureNotified) {
+  if (!outcome.launched) {
+    if (!outcome.failureNotified) {
       toast.error(
         translate(
           'auto.components.right.sidebar.SourceControlAgentActionDialog.8e856842d1',
@@ -256,9 +111,57 @@ export async function runSourceControlAgentActionStart({
     return false
   }
 
-  onLaunched?.()
+  const backgroundWorkspaceId =
+    placementWorkspaceId && !inPlaceWorkspaceId && worktreeId ? worktreeId : undefined
+  if (backgroundWorkspaceId) {
+    showSourceControlAgentStartedIn(backgroundWorkspaceId, projection.selectedExecutionHostId)
+  }
+  args.onLaunched?.(backgroundWorkspaceId)
   if (!signal?.aborted) {
-    onClose()
+    args.onClose()
   }
   return true
+}
+
+function findCurrentRepo(
+  repos: readonly Repo[],
+  submittedRepo: RunSourceControlAgentActionStartArgs['repo']
+): Repo | null {
+  if (!submittedRepo) {
+    return null
+  }
+  const hostId = getRepoExecutionHostId(submittedRepo)
+  return repos.find((repo) => repoMatchesHostIdentity(repo, submittedRepo.id, hostId)) ?? null
+}
+
+/** The recipe as its save target would store it, filled in with what the target already holds. */
+function completeRecipeForTarget(
+  recipe: SelectedSourceControlActionRecipe,
+  save: Omit<Parameters<typeof saveSourceControlActionRecipe>[0], 'recipe'>
+): SourceControlActionRecipe {
+  const saved = saveSourceControlActionRecipe({ ...save, recipe })
+  const stored =
+    'sourceControlAi' in saved
+      ? saved.sourceControlAi.actions?.[save.actionId]
+      : saved.update.sourceControlAi?.actionOverrides?.[save.actionId]
+  return normalizeSourceControlActionRecipe(stored) ?? recipe
+}
+
+async function saveAgentDefault(
+  onSaveAgentDefault: NonNullable<RunSourceControlAgentActionStartArgs['onSaveAgentDefault']>,
+  target: SourceControlAiWriteTarget,
+  actionId: SourceControlLaunchActionId,
+  recipe: SourceControlActionRecipe
+): Promise<void> {
+  try {
+    await onSaveAgentDefault(target, actionId, recipe)
+  } catch (error) {
+    console.error('onSaveAgentDefault failed', error)
+    toast.error(
+      translate(
+        'sourceControl.actionSaveFailed',
+        'Could not save this action. Try saving it again in Settings.'
+      )
+    )
+  }
 }

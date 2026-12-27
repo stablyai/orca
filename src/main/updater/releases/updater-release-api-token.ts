@@ -1,4 +1,4 @@
-import { ghExecFileWithScopeAsync } from '../../git/command-runner/gh-exec-file'
+import { ghExecFileWithScopeAsync } from '../../git/command-runner/hosted-cli/gh-exec-file'
 
 // Use ambient gh auth to avoid the shared per-IP quota; missing login falls back to unauthenticated.
 
@@ -59,11 +59,4 @@ export async function resolveReleaseApiToken(
 export function rejectReleaseApiToken(now: number = Date.now()): void {
   generation += 1
   cached = { token: null, expiresAt: now + TOKEN_TTL_MS }
-}
-
-/** @internal — test-only */
-export function _resetReleaseApiTokenCache(): void {
-  generation += 1
-  cached = null
-  inFlight = null
 }

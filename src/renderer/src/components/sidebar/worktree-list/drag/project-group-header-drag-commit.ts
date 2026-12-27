@@ -1,20 +1,31 @@
-import { getProjectGroupTabOrderUpdatesForSidebarDrop } from './project-group-header-drop'
+import { getHeaderOrderForSidebarDrop } from './project-group-header-drop'
 import type { ProjectGroupHeaderDragSession } from './project-group-header-drag-contract'
-import type { ProjectGroup } from '../../../../../../shared/project-group-types'
+import type { RootProjectHeaderDrag } from './root-project-header-drop'
 
-export function commitProjectGroupHeaderDragDrop(args: {
-  session: ProjectGroupHeaderDragSession
-  sidebarDropIndex: number
-  projectGroupById: ReadonlyMap<string, ProjectGroup>
-  onCommitProjectGroupTabOrder: (groupId: string, tabOrder: number) => void
-}): void {
-  const updates = getProjectGroupTabOrderUpdatesForSidebarDrop({
+export function commitProjectGroupHeaderDragDrop(
+  args: RootProjectHeaderDrag & {
+    session: Pick<
+      ProjectGroupHeaderDragSession,
+      'groupId' | 'sidebarProjectGroupHeaderIds' | 'rootProjectHeaderKeys'
+    >
+    sidebarDropIndex: number
+    onCommitHeaderOrder: (orderedIds: readonly string[], draggedId: string) => void
+  }
+): void {
+  if (args.session.rootProjectHeaderKeys) {
+    args.onCommitRootProjectOrder?.(
+      args.session.rootProjectHeaderKeys,
+      `group:${args.session.groupId}`,
+      args.sidebarDropIndex
+    )
+    return
+  }
+  const orderedIds = getHeaderOrderForSidebarDrop({
     sidebarProjectGroupHeaderIds: args.session.sidebarProjectGroupHeaderIds,
     draggedGroupId: args.session.groupId,
-    sidebarDropIndex: args.sidebarDropIndex,
-    projectGroupById: args.projectGroupById
+    sidebarDropIndex: args.sidebarDropIndex
   })
-  for (const update of updates) {
-    args.onCommitProjectGroupTabOrder(update.groupId, update.tabOrder)
+  if (orderedIds.length > 0) {
+    args.onCommitHeaderOrder(orderedIds, args.session.groupId)
   }
 }

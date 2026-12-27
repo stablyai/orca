@@ -1,4 +1,8 @@
 import {
+  throwIfAiVaultScanCancelled,
+  waitForAiVaultScan
+} from '../scan-lifecycle/ai-vault-scan-cancellation'
+import {
   hasTranscriptConsumers,
   transcriptConsumers,
   type TranscriptMessage,
@@ -67,6 +71,16 @@ export class TranscriptMessageChannel implements TranscriptMessageSink {
     }
   }
 
+  async drain(): Promise<void> {
+    throwIfAiVaultScanCancelled(this.start?.signal)
+    if (this.start?.indexing) {
+      await waitForAiVaultScan(
+        Promise.all(this.readers.flatMap((reader) => (reader.drain ? [reader.drain()] : []))),
+        this.start.signal
+      )
+    }
+  }
+
   reset(): void {
     const start = this.start
     if (!start || !this.emitted) {
@@ -86,6 +100,10 @@ export class TranscriptMessageChannel implements TranscriptMessageSink {
     } finally {
       this.muted = previous
     }
+  }
+
+  markIncomplete(): void {
+    this.finishRead({ session: null, byteOffset: 0, incomplete: true })
   }
 
   finishRead(outcome: TranscriptReadOutcome): void {

@@ -1,3 +1,6 @@
+import type { Rgba } from '../color/rgba-contrast'
+import { isWhitespaceCode } from '../text/whitespace-code'
+
 type RgbaColor = { r: number; g: number; b: number; a: number }
 
 const APP_SURFACE_COLORS: Record<'dark' | 'light', RgbaColor> = {
@@ -50,6 +53,12 @@ function compositeTerminalBackground(
   const alpha = clampNumber(color.a * (options.backgroundOpacity ?? 1), 0, 1)
   const appSurface = APP_SURFACE_COLORS[options.appSurface ?? 'dark']
   return alpha < 1 ? compositeRgb(color, appSurface, alpha) : { ...color, a: 1 }
+}
+
+/** A hex, rgb()/rgba() or basic named color as channels; null when it is none of those. */
+export function parseTerminalColor(color: string | undefined): Rgba | null {
+  const parsed = parseCssRgbColor(color)
+  return parsed ? [parsed.r, parsed.g, parsed.b, parsed.a] : null
 }
 
 function parseCssRgbColor(color: string | undefined): RgbaColor | null {
@@ -131,20 +140,7 @@ function getCssRgbFunctionWhitespaceParts(body: string, maxParts: number): strin
 }
 
 function isCssRgbFunctionWhitespaceSeparator(code: number): boolean {
-  return (
-    code === 47 ||
-    code === 32 ||
-    (code >= 9 && code <= 13) ||
-    code === 160 ||
-    code === 5760 ||
-    (code >= 8192 && code <= 8202) ||
-    code === 8232 ||
-    code === 8233 ||
-    code === 8239 ||
-    code === 8287 ||
-    code === 12288 ||
-    code === 65279
-  )
+  return code === 47 || isWhitespaceCode(code)
 }
 
 function parseCssRgbChannel(channel: string): number | null {

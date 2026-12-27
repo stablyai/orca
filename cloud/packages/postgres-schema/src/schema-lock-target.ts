@@ -21,7 +21,9 @@ const DOLLAR_QUOTE = /\$(?:[A-Za-z_][A-Za-z0-9_]*)?\$/y
 function dollarQuoteEnd(sql: string, index: number): number | undefined {
   DOLLAR_QUOTE.lastIndex = index
   const opener = DOLLAR_QUOTE.exec(sql)?.[0]
-  if (opener === undefined) return undefined
+  if (opener === undefined) {
+    return undefined
+  }
   const close = sql.indexOf(opener, index + opener.length)
   return close === -1 ? sql.length : close + opener.length
 }
@@ -35,11 +37,15 @@ export function sqlWithoutComments(statement: string): string {
     const character = statement[index]!
     if (quote !== undefined) {
       stripped += character
-      if (character !== quote) continue
+      if (character !== quote) {
+        continue
+      }
       if (statement[index + 1] === quote) {
         stripped += quote
         index += 1
-      } else quote = undefined
+      } else {
+        quote = undefined
+      }
       continue
     }
     if (character === "'" || character === '"') {
@@ -72,7 +78,9 @@ export function sqlWithoutComments(statement: string): string {
         } else if (statement[index] === '*' && statement[index + 1] === '/') {
           depth -= 1
           index += 2
-        } else index += 1
+        } else {
+          index += 1
+        }
       }
       index -= 1
       stripped += ' '
@@ -98,6 +106,12 @@ const ADD_CONSTRAINT = new RegExp(
     `ADD\\s+CONSTRAINT\\s+${QUALIFIED}`,
   'i'
 )
+// Require IF EXISTS, as for constraints: a precheck skip would otherwise swallow the missing-column error.
+const DROP_COLUMN = new RegExp(
+  `^ALTER\\s+TABLE\\s+(?:IF\\s+EXISTS\\s+)?(?:ONLY\\s+)?${QUALIFIED}\\s+` +
+    `DROP\\s+COLUMN\\s+IF\\s+EXISTS\\s+${QUALIFIED}\\s*$`,
+  'i'
+)
 // Require IF EXISTS or a precheck skip would swallow the missing-constraint error; bare DROP fails boot.
 const DROP_CONSTRAINT = new RegExp(
   `^ALTER\\s+TABLE\\s+(?:IF\\s+EXISTS\\s+)?(?:ONLY\\s+)?${QUALIFIED}\\s+` +
@@ -106,7 +120,10 @@ const DROP_CONSTRAINT = new RegExp(
 )
 
 // Require IF EXISTS to preserve missing-index errors; bare DROP fails boot instead of being prechecked away.
-const DROP_INDEX = new RegExp(`^DROP\\s+INDEX\\s+(?:CONCURRENTLY\\s+)?IF\\s+EXISTS\\s+${QUALIFIED}\\s*$`, 'i')
+const DROP_INDEX = new RegExp(
+  `^DROP\\s+INDEX\\s+(?:CONCURRENTLY\\s+)?IF\\s+EXISTS\\s+${QUALIFIED}\\s*$`,
+  'i'
+)
 
 // Compare one literal reloption as catalog name=value; multi-option statements cannot be safely skipped together.
 const SET_RELOPTION = new RegExp(
@@ -139,7 +156,9 @@ function qualifiedParts(written: string): { text: string; quoted: boolean }[] {
       if (written[index + 1] === '"') {
         text += '"'
         index += 1
-      } else quoted = false
+      } else {
+        quoted = false
+      }
       continue
     }
     if (character === '"') {
@@ -149,7 +168,9 @@ function qualifiedParts(written: string): { text: string; quoted: boolean }[] {
       parts.push({ text, quoted: wasQuoted })
       text = ''
       wasQuoted = false
-    } else text += character
+    } else {
+      text += character
+    }
   }
   parts.push({ text, quoted: wasQuoted })
   return parts
@@ -158,7 +179,9 @@ function qualifiedParts(written: string): { text: string; quoted: boolean }[] {
 // Fold unquoted names like PostgreSQL or written case misses catalog rows and rebuilds every boot.
 function catalogName(written: string): string {
   const last = qualifiedParts(written).pop()
-  if (!last) return written
+  if (!last) {
+    return written
+  }
   return last.quoted ? last.text : last.text.toLowerCase()
 }
 
@@ -166,6 +189,7 @@ function catalogName(written: string): string {
 const MUST_PARSE = [
   /^CREATE\s+(?:UNIQUE\s+)?INDEX\b/i,
   /^ALTER\s+TABLE\b[\s\S]*\bADD\s+COLUMN\b/i,
+  /^ALTER\s+TABLE\b[\s\S]*\bDROP\s+COLUMN\b/i,
   /^ALTER\s+TABLE\b[\s\S]*\bADD\s+CONSTRAINT\b/i,
   /^ALTER\s+TABLE\b[\s\S]*\bDROP\s+CONSTRAINT\b/i,
   /^ALTER\s+TABLE\b[\s\S]*\bSET\s+\(/i,
@@ -182,6 +206,15 @@ export function schemaLockTarget(statement: string): SchemaLockTarget | undefine
   const column = ADD_COLUMN.exec(sql)
   if (column?.[1] && column[2]) {
     return { kind: 'column', table: column[1], name: catalogName(column[2]), skipWhen: 'present' }
+  }
+  const droppedColumn = DROP_COLUMN.exec(sql)
+  if (droppedColumn?.[1] && droppedColumn[2]) {
+    return {
+      kind: 'column',
+      table: droppedColumn[1],
+      name: catalogName(droppedColumn[2]),
+      skipWhen: 'absent'
+    }
   }
   const added = ADD_CONSTRAINT.exec(sql)
   if (added?.[1] && added[2]) {
@@ -227,9 +260,14 @@ function hasTopLevelComma(sql: string): boolean {
   for (let index = 0; index < sql.length; index += 1) {
     const character = sql[index]
     if (quote !== undefined) {
-      if (character !== quote) continue
-      if (sql[index + 1] === quote) index += 1
-      else quote = undefined
+      if (character !== quote) {
+        continue
+      }
+      if (sql[index + 1] === quote) {
+        index += 1
+      } else {
+        quote = undefined
+      }
       continue
     }
     if (character === '$') {
@@ -239,10 +277,15 @@ function hasTopLevelComma(sql: string): boolean {
         continue
       }
     }
-    if (character === "'" || character === '"') quote = character
-    else if (character === '(' || character === '[') depth += 1
-    else if (character === ')' || character === ']') depth -= 1
-    else if (character === ',' && depth === 0) return true
+    if (character === "'" || character === '"') {
+      quote = character
+    } else if (character === '(' || character === '[') {
+      depth += 1
+    } else if (character === ')' || character === ']') {
+      depth -= 1
+    } else if (character === ',' && depth === 0) {
+      return true
+    }
   }
   return false
 }
@@ -255,7 +298,9 @@ export function requireSchemaLockTarget(statement: string): SchemaLockTarget | u
     throw new Error(`unparsed_schema_lock_target: ${sql}`)
   }
   const target = schemaLockTarget(statement)
-  if (target) return target
+  if (target) {
+    return target
+  }
   if (MUST_PARSE.some((shape) => shape.test(sql))) {
     throw new Error(`unparsed_schema_lock_target: ${sql}`)
   }

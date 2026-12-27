@@ -34,7 +34,9 @@ export const SYNTHETIC_AGENT_TITLE_PROFILES: Record<string, SyntheticAgentTitleP
   cursor: {
     workingLabel: 'Cursor Agent',
     permissionLabel: 'Cursor - action required',
-    idleLabel: 'Cursor ready'
+    idleLabel: 'Cursor ready',
+    // cursor-agent paints its own chat-name title through a turn; reasserting ours makes the tab flicker.
+    synthesizeWorkingTitle: false
   },
   opencode: {
     workingLabel: 'OpenCode',
@@ -56,7 +58,7 @@ export const SYNTHETIC_AGENT_TITLE_PROFILES: Record<string, SyntheticAgentTitleP
     permissionLabel: 'OMP - action required',
     idleLabel: 'OMP ready',
     titleIdentityGroup: 'pi-compatible',
-    // OMP and Orca’s titlebar extension (main/pi/titlebar-extension-source.ts) title the session; synthesis would erase its name.
+    // OMP and Orca’s titlebar extension (src/main/pi/managed-extensions/titlebar-extension-source.ts) title the session; synthesis would erase its name.
     synthesizeTerminalTitle: false
   },
   droid: {

@@ -1,9 +1,13 @@
+import { measureSidebarHeaderDragRect } from './sidebar-header-drag-geometry'
 import {
   computeWorktreeSidebarHeaderDropPreview,
   type WorktreeSidebarHeaderDropPreview
 } from './worktree-sidebar-header-drop-preview'
+import { placeRanks } from '../../../../../../shared/sidebar-list/place-ranks'
+import { compareProjectGroups } from '../../../../../../shared/sidebar-list/sections/project-group-tree'
 import type { Row } from '../../../../../../shared/sidebar-list/row-types'
-import type { ProjectGroup } from '../../../../../../shared/project-group-types'
+import type { ProjectGroup } from '../../../../../../shared/project/groups/project-group-types'
+import { mapSidebarDropIndexToSiblingInsertIndex } from './sibling-insert-index'
 
 export type ProjectGroupHeaderDragBucketKey = string
 
@@ -19,12 +23,15 @@ export type ProjectGroupHeaderDragRect = {
 
 export type ProjectGroupHeaderDropPreview = WorktreeSidebarHeaderDropPreview
 
+/** What the drag reads of a header: its bucket. The Bots section's rows reuse it. */
+export type ProjectGroupHeaderDragItem = Pick<ProjectGroup, 'parentGroupId'>
+
 export type ProjectGroupTabOrderUpdate = {
   groupId: string
   tabOrder: number
 }
 
-const ROOT_PROJECT_GROUP_HEADER_BUCKET = 'root'
+export const ROOT_PROJECT_GROUP_HEADER_BUCKET = 'root'
 
 type SidebarProjectGroupHeader = ProjectGroup | { id: null } | undefined
 
@@ -34,9 +41,16 @@ function isConcreteProjectGroup(
   return typeof projectGroup?.id === 'string'
 }
 
+/** By id; the order settles equal ranks as the sidebar does. */
+export function getProjectGroupsInSidebarOrder(
+  groups: readonly ProjectGroup[]
+): Map<string, ProjectGroup> {
+  return new Map(groups.toSorted(compareProjectGroups).map((group) => [group.id, group]))
+}
+
 export function getProjectGroupHeaderDragBucketKey(
   group: Pick<ProjectGroup, 'parentGroupId'>,
-  projectGroupById?: ReadonlyMap<string, ProjectGroup>
+  projectGroupById?: ReadonlyMap<string, ProjectGroupHeaderDragItem>
 ): ProjectGroupHeaderDragBucketKey {
   const parentGroupId = group.parentGroupId ?? null
   if (!parentGroupId) {
@@ -70,25 +84,12 @@ export function getSidebarOrderedProjectGroupHeaderIdsByBucket(
   return buckets
 }
 
-export function mapSidebarProjectGroupDropIndexToSiblingInsertIndex(args: {
-  sidebarDropIndex: number
-  sourceIndex: number
-  siblingCount: number
-}): number {
-  // Convert the row-model insertion slot to the sibling list with the dragged header removed.
-  const adjustedDropIndex =
-    args.sourceIndex >= 0 && args.sidebarDropIndex > args.sourceIndex
-      ? args.sidebarDropIndex - 1
-      : args.sidebarDropIndex
-  return Math.max(0, Math.min(args.siblingCount, adjustedDropIndex))
-}
-
-export function getProjectGroupTabOrderUpdatesForSidebarDrop(args: {
+/** The listed siblings as the drop orders them; none when it moves nothing. */
+export function getHeaderOrderForSidebarDrop(args: {
   sidebarProjectGroupHeaderIds: readonly string[]
   draggedGroupId: string
   sidebarDropIndex: number
-  projectGroupById: ReadonlyMap<string, ProjectGroup>
-}): ProjectGroupTabOrderUpdate[] {
+}): string[] {
   const sourceIndex = args.sidebarProjectGroupHeaderIds.indexOf(args.draggedGroupId)
   if (sourceIndex === -1) {
     return []
@@ -96,7 +97,7 @@ export function getProjectGroupTabOrderUpdatesForSidebarDrop(args: {
   const siblingIds = args.sidebarProjectGroupHeaderIds.filter(
     (groupId) => groupId !== args.draggedGroupId
   )
-  const siblingDropIndex = mapSidebarProjectGroupDropIndexToSiblingInsertIndex({
+  const siblingDropIndex = mapSidebarDropIndexToSiblingInsertIndex({
     sidebarDropIndex: args.sidebarDropIndex,
     sourceIndex,
     siblingCount: siblingIds.length
@@ -105,43 +106,23 @@ export function getProjectGroupTabOrderUpdatesForSidebarDrop(args: {
   if (siblingDropIndex === sourceIndexInSiblings) {
     return []
   }
-
-  const orderedIds = siblingIds.slice()
-  orderedIds.splice(siblingDropIndex, 0, args.draggedGroupId)
-
-  const updates: ProjectGroupTabOrderUpdate[] = []
-  for (const [index, groupId] of orderedIds.entries()) {
-    const group = args.projectGroupById.get(groupId)
-    if (!group) {
-      continue
-    }
-    // Equal legacy ranks require updating the full order to represent an interior insertion.
-    if (group.tabOrder !== index) {
-      updates.push({ groupId, tabOrder: index })
-    }
-  }
-  return updates
+  return siblingIds.toSpliced(siblingDropIndex, 0, args.draggedGroupId)
 }
 
-function getVirtualRowStart(virtualRow: HTMLElement | null): number | null {
-  if (!virtualRow) {
-    return null
+export function getProjectGroupTabOrderUpdates(
+  orderedIds: readonly string[],
+  draggedGroupId: string,
+  projectGroupById: ReadonlyMap<string, Pick<ProjectGroup, 'parentGroupId' | 'tabOrder'>>
+): ProjectGroupTabOrderUpdate[] {
+  const bucketOf = (id: string): string | undefined => {
+    const group = projectGroupById.get(id)
+    return group && getProjectGroupHeaderDragBucketKey(group, projectGroupById)
   }
-  const rawStart = virtualRow.getAttribute('data-worktree-virtual-row-start')
-  if (rawStart === null) {
-    return null
-  }
-  const start = Number(rawStart)
-  return Number.isFinite(start) ? start : null
-}
-
-function getOptionalNumberAttribute(element: HTMLElement, attribute: string): number | undefined {
-  const rawValue = element.getAttribute(attribute)
-  if (rawValue === null) {
-    return undefined
-  }
-  const value = Number(rawValue)
-  return Number.isFinite(value) ? value : undefined
+  const siblings = [...projectGroupById]
+    .filter(([id]) => bucketOf(id) === bucketOf(draggedGroupId))
+    .map(([id, { tabOrder }]) => ({ id, rank: tabOrder }))
+    .sort((left, right) => left.rank - right.rank)
+  return placeRanks(siblings, orderedIds).map(({ id, rank }) => ({ groupId: id, tabOrder: rank }))
 }
 
 export function measureProjectGroupHeaderDragRects(
@@ -161,20 +142,16 @@ export function measureProjectGroupHeaderDragRects(
     if (bucketKey !== undefined && elementBucketKey !== bucketKey) {
       return
     }
-    const rect = element.getBoundingClientRect()
-    const virtualRow = element.closest<HTMLElement>('[data-worktree-virtual-row]')
-    const virtualRowStart = getVirtualRowStart(virtualRow)
-    const top =
-      virtualRow && virtualRowStart !== null
-        ? virtualRowStart + rect.top - virtualRow.getBoundingClientRect().top
-        : rect.top - containerRect.top + container.scrollTop
     rects.push({
       groupId,
       bucketKey: elementBucketKey,
       headerIndex,
-      top,
-      bottom: top + rect.height,
-      sectionBottom: getOptionalNumberAttribute(element, 'data-project-group-header-section-end')
+      ...measureSidebarHeaderDragRect(
+        element,
+        container,
+        containerRect,
+        'data-project-group-header-section-end'
+      )
     })
   })
   rects.sort((left, right) => left.top - right.top)

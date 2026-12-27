@@ -1,11 +1,11 @@
-import type { DispatchContextRow } from '../../types'
+import type { DispatchContextRow } from '../orchestration-records'
 import { OrchestrationError } from '../../orchestration-error'
-import { isSelfCreatedDispatch } from '../dispatch-depth'
+import { isSelfCreatedDispatch } from '../dispatch-creator-evaluation'
 import type { OrchestrationDb } from '../orchestration-db'
 import {
   mailboxAddressOf,
   type OrchestrationCoordinatorKey
-} from '../../orchestration-caller-identity'
+} from '../../addressing/orchestration-caller-identity'
 
 const WORKER_MAIL_ROUTE =
   'Your mail arrives through plain `orchestration check` (no --run); report with `orchestration send`.'
@@ -19,7 +19,7 @@ export function findCallerWorkerDispatches(
   if (address === null) {
     return []
   }
-  return db
+  return db.dispatchLookup
     .getActiveDispatchMailboxOwners(address, caller.paneKey ?? undefined)
     .filter((dispatch) => !isSelfCreatedDispatch(dispatch))
 }
@@ -38,7 +38,9 @@ function callerDispatchWorkingForRun(
         return own
       }
       visited.add(row.id)
-      row = row.creator_dispatch_id ? db.getDispatchContextById(row.creator_dispatch_id) : undefined
+      row = row.creator_dispatch_id
+        ? db.dispatches.getDispatchContextById(row.creator_dispatch_id)
+        : undefined
     }
   }
   return undefined

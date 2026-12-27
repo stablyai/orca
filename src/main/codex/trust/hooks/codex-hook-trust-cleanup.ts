@@ -2,16 +2,18 @@ import { win32 as pathWin32 } from 'node:path'
 import {
   MANAGED_HOOK_TIMEOUT_SECONDS,
   type HookDefinition
-} from '../../../agent-hooks/installer-utils'
+} from '../../../agent-hooks/installation/configuration/hook-config-schema'
 import {
   readHookTrustEntries,
   removeHookTrustEntries,
+  type CodexHookTrustWrite,
   type CodexTrustEntry
 } from '../toml/config-toml-trust'
 import {
   codexTrustSourcePathsEqual as codexHookSourcePathsEqual,
   computeCodexTrustKey as computeTrustKey,
   computeCodexTrustedHash as computeTrustedHash,
+  getCodexTrustHashToWrite,
   getExplicitHomeCodexHookSourcePath as getCodexExplicitHomeHookSourcePath,
   normalizeCodexHookTrustLookupKey as normalizeHookTrustKeyForLookup,
   parseCodexTrustKey as parseTrustKey
@@ -86,12 +88,12 @@ export function removeSelfComputedMatchingTrustEntries(
 export function removeStaleRuntimeHookTrustEntries(
   tomlPath: string,
   runtimeHooksPath: string,
-  expectedEntries: readonly CodexTrustEntry[]
+  expectedEntries: readonly CodexHookTrustWrite[]
 ): void {
   const expectedHashes = new Map(
     expectedEntries.map((entry) => [
       normalizeHookTrustKeyForLookup(computeTrustKey(entry)),
-      entry.trustedHash ?? computeTrustedHash(entry)
+      getCodexTrustHashToWrite(entry)
     ])
   )
   const canonicalRuntimeHooksPath = getCodexExplicitHomeHookSourcePath(runtimeHooksPath)
@@ -132,13 +134,15 @@ export function removeSystemManagedHookTrustEntries(
 
 export function removeRuntimeManagedHookTrustEntries(
   configPath: string,
-  codexHashes: readonly CodexHookHashes[]
+  codexHashes: readonly CodexHookHashes[],
+  runtimeHomePath: string = getOrcaManagedCodexHomePath()
 ): void {
   try {
     removeCodexManagedHookTrustEntries({
       codexHashes,
-      tomlPath: getCodexConfigTomlPath(),
-      runtimeHomePath: getOrcaManagedCodexHomePath(),
+      // A per-account home keeps its own trust and ledger; never touch the default home's.
+      tomlPath: getCodexConfigTomlPath(runtimeHomePath),
+      runtimeHomePath,
       sourcePaths: [configPath],
       command: getManagedCommand(getManagedScriptPath()),
       managedEventLabels: CODEX_MANAGED_EVENT_LABELS,

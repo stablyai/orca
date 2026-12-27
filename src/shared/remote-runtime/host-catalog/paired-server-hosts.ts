@@ -1,15 +1,23 @@
-import { parseExecutionHostId, type ExecutionHostId } from '../../execution-host'
-import { buildExecutionHostRegistry } from '../../execution-host-registry'
-import type { ExecutionHostHealth } from '../../execution-host-health'
+import { parseExecutionHostId, type ExecutionHostId } from '../../execution-host/execution-host'
+import { buildExecutionHostRegistry } from '../../execution-host/execution-host-registry'
+import type {
+  EphemeralVmHostLifecycle,
+  ExecutionHostHealth,
+  ExecutionHostVmState
+} from '../../execution-host/execution-host-health'
 import {
   pickerExecutionHosts,
   type ManagedOrcadDeploymentSummary
-} from '../../managed-orcad-execution-host'
-import type { RuntimeCompatVerdict } from '../../protocol-compat'
+} from '../../execution-host/managed-orcad-execution-host'
+import type { RuntimeCompatVerdict } from '../protocol/protocol-compat'
 import type { RuntimeEnvironmentSource } from './runtime-environments'
-import type { RuntimeEnvironmentStatus } from '../host-status/runtime-host-status'
-import type { SshConnectionState } from '../../ssh-types'
-import { getPairedDeviceIdsByEnvironment } from '../../workspace-creator-visibility'
+import {
+  isRuntimeHostContactRevoked,
+  lastVerifiedRuntimeStatus,
+  type RuntimeEnvironmentStatus
+} from '../host-status/runtime-host-status'
+import type { SshConnectionState } from '../ssh/ssh-types'
+import { getPairedDeviceIdsByEnvironment } from '../../workspace-view/workspace-creator-visibility'
 
 export type PairedServerHostInputs = {
   environments: readonly {
@@ -18,11 +26,13 @@ export type PairedServerHostInputs = {
     source?: RuntimeEnvironmentSource
     orcadDeployment?: ManagedOrcadDeploymentSummary | null
     pairedDeviceId?: string
+    installationId?: string
   }[]
   statusByEnvironmentId: ReadonlyMap<string, RuntimeEnvironmentStatus>
   sshTargetLabels: ReadonlyMap<string, string>
   sshConnectionStates: ReadonlyMap<string, SshConnectionState>
   hostLabelOverrides: ReadonlyMap<ExecutionHostId, string>
+  ephemeralVmHosts?: readonly EphemeralVmHostLifecycle[]
 }
 
 /** A configured server's header facts: health and compatibility from the desktop's own status. */
@@ -31,9 +41,12 @@ export type PairedServerHost = {
   environmentId: string
   label: string
   health: ExecutionHostHealth
+  vmState?: ExecutionHostVmState
   compatibility: RuntimeCompatVerdict['kind'] | null
   /** The desktop's own device id on that server, which "Hide other devices" compares against. */
   pairedDeviceId: string | null
+  /** The server's store identity from its last verified descriptor; null once contact is revoked. */
+  installationId: string | null
 }
 
 /** The servers the desktop shows, as its sidebar maps them; a managed server folds into its SSH host. */
@@ -42,7 +55,9 @@ export function describePairedServerHosts(inputs: PairedServerHostInputs): Paire
     inputs.environments,
     inputs.statusByEnvironmentId
   )
-  const configured = new Set(inputs.environments.map((environment) => environment.id))
+  const environmentById = new Map(
+    inputs.environments.map((environment) => [environment.id, environment])
+  )
   return pickerExecutionHosts(
     buildExecutionHostRegistry({
       repos: [],
@@ -52,11 +67,14 @@ export function describePairedServerHosts(inputs: PairedServerHostInputs): Paire
       sshConnectionStates: inputs.sshConnectionStates,
       runtimeEnvironments: inputs.environments,
       runtimeStatusByEnvironmentId: inputs.statusByEnvironmentId,
-      hostLabelOverrides: inputs.hostLabelOverrides
+      hostLabelOverrides: inputs.hostLabelOverrides,
+      ...(inputs.ephemeralVmHosts ? { ephemeralVmHosts: inputs.ephemeralVmHosts } : {})
     })
   ).flatMap((entry) => {
     const parsed = parseExecutionHostId(entry.id)
-    if (parsed?.kind !== 'runtime' || !configured.has(parsed.environmentId)) {
+    const environment =
+      parsed?.kind === 'runtime' ? environmentById.get(parsed.environmentId) : undefined
+    if (!parsed || parsed.kind !== 'runtime' || !environment) {
       return []
     }
     return [
@@ -65,9 +83,29 @@ export function describePairedServerHosts(inputs: PairedServerHostInputs): Paire
         environmentId: parsed.environmentId,
         label: entry.label,
         health: entry.health,
+        ...(entry.vmState ? { vmState: entry.vmState } : {}),
         compatibility: entry.compatibility?.kind ?? null,
-        pairedDeviceId: deviceIds.get(parsed.environmentId) ?? null
+        pairedDeviceId: deviceIds.get(parsed.environmentId) ?? null,
+        installationId: verifiedInstallationId(
+          inputs.statusByEnvironmentId.get(parsed.environmentId),
+          environment.installationId
+        )
       }
     ]
   })
+}
+
+/** Same rule as buildCrossStoreLineageView: a revoked server neither nests nor parents. */
+function verifiedInstallationId(
+  status: RuntimeEnvironmentStatus | undefined,
+  persistedInstallationId: string | undefined
+): string | null {
+  if (isRuntimeHostContactRevoked(status)) {
+    return null
+  }
+  const verified = lastVerifiedRuntimeStatus(status)
+  if (verified) {
+    return verified.hostDescriptor?.installationId ?? null
+  }
+  return persistedInstallationId ?? null
 }

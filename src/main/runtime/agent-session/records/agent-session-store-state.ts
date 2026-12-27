@@ -1,12 +1,16 @@
 import {
   agentSessionConversationView,
   type AgentSessionConversationView
-} from '../../../../shared/agent-session/lifecycle/agent-session-conversation-view'
+} from '../../../../shared/agent-session/lifecycle/leases/agent-session-conversation-view'
 import { agentSessionRefusalError } from '../../../../shared/agent-session/failures/agent-session-wire-refusals'
-import type { AgentSessionOperationRow } from '../../../../shared/agent-session/lifecycle/agent-session-operation-ledger'
-import type { AgentSessionRecord } from '../../../../shared/agent-session/lifecycle/agent-session-record'
-import type { AgentSessionOrcaStopCause } from '../../../../shared/agent-session/lifecycle/agent-session-orca-stop'
-import type { AgentSessionTabTable } from '../agent-session-tab-table'
+import type { AgentSessionOperationRow } from '../../../../shared/agent-session/lifecycle/operations/agent-session-operation-ledger'
+import {
+  agentSessionExecutionLocationsEqual,
+  type AgentSessionExecutionLocation,
+  type AgentSessionRecord
+} from '../../../../shared/agent-session/lifecycle/agent-session-record'
+import type { AgentSessionOrcaStopCause } from '../../../../shared/agent-session/lifecycle/stopping/agent-session-orca-stop'
+import type { AgentSessionTabTable } from './agent-session-tab-table'
 
 export type RetiredAgentSessionClaimKey = { keyId: string; retiredAt: number }
 
@@ -25,6 +29,23 @@ export type AgentSessionStoreState = {
   runtimeEnds?: ReadonlyMap<string, AgentSessionOrcaStopCause> | null
 }
 
+export type LoadedAgentSessionStoreState = AgentSessionStoreState & {
+  clearPredecessors: Map<string, Set<string>>
+  localFolderWorkspaceIds?: Set<string>
+}
+
+// Store commits replace rows, so their views can be shared for the lifetime of each row.
+const conversationViews = new WeakMap<AgentSessionRecord, AgentSessionConversationView>()
+
+function conversationViewFor(record: AgentSessionRecord): AgentSessionConversationView {
+  let view = conversationViews.get(record)
+  if (view === undefined) {
+    view = agentSessionConversationView(record)
+    conversationViews.set(record, view)
+  }
+  return view
+}
+
 export function heldAgentSessionIds(state: AgentSessionStoreState): string[] {
   return [...state.records.keys(), ...state.unreadableRecords.keys()]
 }
@@ -35,7 +56,7 @@ export function getAgentSessionConversation(
 ): AgentSessionConversationView | null {
   const record = state.records.get(id)
   return record
-    ? agentSessionConversationView(record)
+    ? conversationViewFor(record)
     : (state.unreadableRecords.get(id)?.conversation ?? null)
 }
 
@@ -46,13 +67,43 @@ export function hasAgentSessionConversation(state: AgentSessionStoreState, id: s
 export function listAgentSessionConversations(
   state: AgentSessionStoreState
 ): AgentSessionConversationView[] {
+  return projectAgentSessionConversations(state, conversationViewFor)
+}
+
+export function listUncachedAgentSessionConversations(
+  state: AgentSessionStoreState
+): AgentSessionConversationView[] {
+  return projectAgentSessionConversations(state, agentSessionConversationView)
+}
+
+function projectAgentSessionConversations(
+  state: AgentSessionStoreState,
+  project: (record: AgentSessionRecord) => AgentSessionConversationView
+): AgentSessionConversationView[] {
   return [...state.records.values()]
-    .map(agentSessionConversationView)
+    .map(project)
     .concat(
       [...state.unreadableRecords.values()].flatMap((row) =>
         row.conversation ? [row.conversation] : []
       )
     )
+}
+
+/** Readable chats of exactly this workspace, and whether one this build cannot validate is also there. */
+export function listAgentSessionWorkspaceSessions(
+  state: AgentSessionStoreState,
+  scoped: readonly AgentSessionConversationView[],
+  location: AgentSessionExecutionLocation
+): { sessionIds: string[]; hasUnreadable: boolean } {
+  const inWorkspace = scoped.filter((conversation) =>
+    agentSessionExecutionLocationsEqual(conversation.location, location)
+  )
+  return {
+    sessionIds: inWorkspace.flatMap(({ sessionId }) =>
+      state.records.has(sessionId) ? [sessionId] : []
+    ),
+    hasUnreadable: inWorkspace.some(({ sessionId }) => !state.records.has(sessionId))
+  }
 }
 
 export function selectWritableAgentSessionRecord(state: AgentSessionStoreState, id: string) {

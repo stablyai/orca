@@ -15,15 +15,14 @@ import {
   DropdownMenuContent,
   DropdownMenuTrigger
 } from '@/components/ui/dropdown-menu'
-import { cn } from '@/lib/utils'
-import { CLOSE_ALL_CONTEXT_MENUS_EVENT } from '@/lib/close-all-context-menus'
+import { cn } from '@/lib/class-names'
+import { CLOSE_ALL_CONTEXT_MENUS_EVENT } from '@/lib/overlay-interaction/close-all-context-menus'
 import type { AiVaultSession } from '../../../../../../shared/ai-vault/contracts/ai-vault-types'
-import './ai-vault-session-filters'
 import { agentLabel } from '../../../../../../shared/ai-vault/session-display/ai-vault-session-filters'
-import { translate } from '@/i18n/i18n'
+import { useTranslate } from '@/i18n/use-translate'
+import { SessionTime } from './ai-vault-session-time'
 import { SessionActionMenuItems } from './AiVaultSessionActionMenuItems'
-import './ai-vault-session-worktree'
-import { aiVaultWorktreeJumpTooltip } from './ai-vault-session-worktree-affordances'
+import { aiVaultWorktreeJumpTooltip } from '@/lib/agent-session/resume/history/ai-vault-session-worktree-affordances'
 import type { AiVaultSessionWorktreeInfo } from '../../../../../../shared/ai-vault/session-display/ai-vault-session-worktree'
 
 // Collapse hover actions so the prompt keeps full width until hover/focus; touch actions stay visible.
@@ -36,6 +35,12 @@ const HOVER_ACTION_GROUP_REVEALED =
   'group-hover/session-row:max-w-none group-hover/session-row:ml-0 group-hover/session-row:overflow-visible group-hover/session-row:opacity-100 group-focus-within/session-row:max-w-none group-focus-within/session-row:ml-0 group-focus-within/session-row:overflow-visible group-focus-within/session-row:opacity-100'
 
 const HOVER_ACTION_GROUP_CLASS = `${HOVER_ACTION_GROUP_BASE} ${HOVER_ACTION_GROUP_COLLAPSED} ${HOVER_ACTION_GROUP_REVEALED}`
+
+const HOVER_ACTION_CLASS =
+  'can-hover:pointer-events-none group-hover/session-row:pointer-events-auto group-focus-within/session-row:pointer-events-auto focus-visible:pointer-events-auto'
+// Jump and handoff are also available in the overflow menu.
+const SECONDARY_ACTION_SIZE = '@max-[320px]/ai-vault:hidden [@media(hover:none)]:hidden'
+const SECONDARY_ACTION_CLASS = `${HOVER_ACTION_CLASS} ${SECONDARY_ACTION_SIZE}`
 
 export function SessionRowTrailingActions({
   session,
@@ -60,6 +65,7 @@ export function SessionRowTrailingActions({
   onOpenLog,
   onRevealLog,
   onOpenCwd,
+  onRevealArtifacts,
   deleteBlockedReason,
   onRequestDelete,
   actionsHidden = false
@@ -87,13 +93,17 @@ export function SessionRowTrailingActions({
   onOpenLog?: () => void
   onRevealLog?: () => void
   onOpenCwd?: () => void
+  onRevealArtifacts?: () => void
   deleteBlockedReason: string | null
   onRequestDelete?: () => void
   /** Only the details toggle shows. */
   actionsHidden?: boolean
 }) {
-  const jumpToWorktreeTooltip = aiVaultWorktreeJumpTooltip(worktreeInfo)
+  const t = useTranslate()
+  const agent = agentLabel(session.agent)
+  const jumpToWorktreeTooltip = aiVaultWorktreeJumpTooltip(worktreeInfo, t)
   const [menuOpen, setMenuOpen] = useState(false)
+  const descriptionId = `${detailsId}-title ${detailsId}-time ${detailsId}-metadata`
 
   // Why: the wrapper's pointerdown stopPropagation hides this click from other menus' outside-dismiss.
   useEffect(() => {
@@ -128,7 +138,7 @@ export function SessionRowTrailingActions({
                   type="button"
                   variant="ghost"
                   size="icon-xs"
-                  aria-label={translate(
+                  aria-label={t(
                     'auto.components.right.sidebar.AiVaultSessionRow.jumpToOriginalPane',
                     'Jump to Original Pane'
                   )}
@@ -138,13 +148,13 @@ export function SessionRowTrailingActions({
                     onJumpToOriginalPane()
                   }}
                   data-testid="ai-vault-session-jump-original-pane"
-                  className="can-hover:pointer-events-none group-hover/session-row:pointer-events-auto group-focus-within/session-row:pointer-events-auto focus-visible:pointer-events-auto"
+                  className={SECONDARY_ACTION_CLASS}
                 >
                   <LocateFixed className="size-3.5" />
                 </Button>
               </TooltipTrigger>
               <TooltipContent side="top" sideOffset={4}>
-                {translate(
+                {t(
                   'auto.components.right.sidebar.AiVaultSessionRow.jumpToOriginalPane',
                   'Jump to Original Pane'
                 )}
@@ -179,7 +189,7 @@ export function SessionRowTrailingActions({
                   }}
                   data-testid="ai-vault-session-resume"
                   // Gate hover hit targets with visibility while keeping touch controls tappable.
-                  className="can-hover:pointer-events-none group-hover/session-row:pointer-events-auto group-focus-within/session-row:pointer-events-auto focus-visible:pointer-events-auto"
+                  className={HOVER_ACTION_CLASS}
                 >
                   <Play className="size-3.5" />
                 </Button>
@@ -196,9 +206,9 @@ export function SessionRowTrailingActions({
                   type="button"
                   variant="ghost"
                   size="icon-xs"
-                  aria-label={translate(
+                  aria-label={t(
                     'components.agentSessionContinuation.handOffToAnotherAgent',
-                    'Hand Off to Another Agent'
+                    'Hand Off to Agent'
                   )}
                   draggable={false}
                   onClick={(event) => {
@@ -206,15 +216,15 @@ export function SessionRowTrailingActions({
                     onContinueInNewSession()
                   }}
                   data-testid="ai-vault-session-continue-in-new-session"
-                  className="can-hover:pointer-events-none group-hover/session-row:pointer-events-auto group-focus-within/session-row:pointer-events-auto focus-visible:pointer-events-auto"
+                  className={SECONDARY_ACTION_CLASS}
                 >
                   <MessageSquarePlus className="size-3.5" />
                 </Button>
               </TooltipTrigger>
               <TooltipContent side="top" sideOffset={4}>
-                {translate(
+                {t(
                   'components.agentSessionContinuation.handOffToAnotherAgent',
-                  'Hand Off to Another Agent'
+                  'Hand Off to Agent'
                 )}
               </TooltipContent>
             </Tooltip>
@@ -225,12 +235,14 @@ export function SessionRowTrailingActions({
         <TooltipTrigger asChild>
           <Button
             type="button"
-            variant="ghost"
+            variant="ghost-muted"
             size="icon-xs"
-            aria-label={translate(
+            className="w-auto min-w-6"
+            aria-describedby={descriptionId}
+            aria-label={t(
               'auto.components.right.sidebar.AiVaultSessionRow.toggleSessionDetails',
               '{{value0}} session details',
-              { value0: agentLabel(session.agent) }
+              { value0: agent }
             )}
             aria-expanded={detailsExpanded}
             aria-controls={detailsId}
@@ -241,13 +253,31 @@ export function SessionRowTrailingActions({
             }}
             data-testid="ai-vault-session-toggle-details"
           >
-            <ChevronDown
-              className={cn('size-3.5 transition-transform', detailsExpanded && 'rotate-180')}
-            />
+            {/* Keep the timestamp's hit area when the chevron replaces it under the pointer. */}
+            <span className="inline-grid grid-flow-col place-items-center gap-1">
+              <span
+                id={`${detailsId}-time`}
+                className={cn(
+                  'col-start-1 row-start-1 font-normal tabular-nums',
+                  !actionsHidden &&
+                    'can-hover:group-hover/session-row:opacity-0 can-hover:group-focus-within/session-row:opacity-0'
+                )}
+              >
+                <SessionTime value={session.updatedAt ?? session.modifiedAt} />
+              </span>
+              <ChevronDown
+                className={cn(
+                  'size-3.5 transition-transform motion-reduce:transition-none',
+                  detailsExpanded && 'rotate-180',
+                  !actionsHidden &&
+                    'can-hover:col-start-1 can-hover:row-start-1 can-hover:opacity-0 can-hover:group-hover/session-row:opacity-100 can-hover:group-focus-within/session-row:opacity-100'
+                )}
+              />
+            </span>
           </Button>
         </TooltipTrigger>
         <TooltipContent side="top" sideOffset={4}>
-          {detailsTooltip}
+          {agent} · {detailsTooltip}
         </TooltipContent>
       </Tooltip>
       {actionsHidden ? null : (
@@ -257,9 +287,10 @@ export function SessionRowTrailingActions({
               <DropdownMenuTrigger asChild>
                 <Button
                   type="button"
-                  variant="ghost"
+                  variant="ghost-muted"
                   size="icon-xs"
-                  aria-label={translate(
+                  aria-describedby={descriptionId}
+                  aria-label={t(
                     'auto.components.right.sidebar.AiVaultSessionRow.moreSessionActions',
                     'More Session Actions'
                   )}
@@ -272,10 +303,7 @@ export function SessionRowTrailingActions({
               </DropdownMenuTrigger>
             </TooltipTrigger>
             <TooltipContent side="top" sideOffset={4}>
-              {translate(
-                'auto.components.right.sidebar.AiVaultSessionRow.moreActions',
-                'More Actions'
-              )}
+              {t('auto.components.right.sidebar.AiVaultSessionRow.moreActions', 'More Actions')}
             </TooltipContent>
           </Tooltip>
           <DropdownMenuContent align="end">
@@ -297,6 +325,7 @@ export function SessionRowTrailingActions({
               onOpenLog={onOpenLog}
               onRevealLog={onRevealLog}
               onOpenCwd={onOpenCwd}
+              onRevealArtifacts={onRevealArtifacts}
               deleteBlockedReason={deleteBlockedReason}
               onDelete={onRequestDelete}
             />
@@ -329,10 +358,7 @@ function WorktreeJumpTooltipTrigger({
         onJumpToWorktree?.()
       }}
       data-testid="ai-vault-session-jump-worktree"
-      className={cn(
-        !disabled &&
-          'can-hover:pointer-events-none group-hover/session-row:pointer-events-auto group-focus-within/session-row:pointer-events-auto focus-visible:pointer-events-auto'
-      )}
+      className={cn(SECONDARY_ACTION_SIZE, !disabled && HOVER_ACTION_CLASS)}
     >
       <PanelTopOpen className="size-3.5" />
     </Button>
@@ -345,7 +371,7 @@ function WorktreeJumpTooltipTrigger({
   return (
     <TooltipTrigger asChild>
       <span
-        className="inline-flex can-hover:pointer-events-none group-hover/session-row:pointer-events-auto group-focus-within/session-row:pointer-events-auto"
+        className={cn('inline-flex', SECONDARY_ACTION_CLASS)}
         onClick={(event) => event.stopPropagation()}
       >
         {button}
