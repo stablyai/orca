@@ -1,3 +1,4 @@
+import { useMemo } from 'react'
 import type { RuntimeClientTarget } from '../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
 import type { AgentSessionCancelResult } from '../../../../../shared/agent-session/agent-session-wire'
 import type { StructuredAgentSubagentRoster } from '../../../../../shared/agent-session/view/structured-agent-session-subagent-roster'
@@ -5,13 +6,12 @@ import type { StructuredSessionBackgroundTasksView } from '../../../../../shared
 import type { StructuredPromptItem } from '../../../../../shared/agent-session/view/structured-agent-session-message-projection'
 import { NativeChatStructuredSessionStatus } from '../tools/tasks/NativeChatStructuredSessionStatus'
 import { useStructuredSessionTaskStop } from '../tools/tasks/use-structured-session-task-stop'
-import { useWorkerDockColdSeed } from '../tools/tasks/dock/worker-dock-feed'
+import { useWorkerDockColdSeed } from '@/runtime/native-chat/orchestration/worker-dock-feed'
 import { NativeChatStructuredDock } from './NativeChatStructuredDock'
-import { useNativeChatOpenSubagent } from './native-chat-open-subagent'
+import { useNativeChatOpenSubagent } from '@/lib/agent-session/navigation/native-chat-open-subagent'
 import { NativeChatStructuredSubagentStop } from './NativeChatStructuredSubagentStop'
 import { NativeChatSubagentSheetPromptSlot } from './NativeChatSubagentSheetLayer'
 import { nativeChatWorkerApprovalParty } from '../worker-approvals/NativeChatWorkerApprovals'
-import { NativeChatPairedServerAskStack } from '../paired-server-asks/NativeChatPairedServerAskStack'
 
 /** A structured chat's agents strip and its subagent sheet, which share the strip's one Stop. */
 export function useStructuredNativeChatSubagents({
@@ -43,6 +43,7 @@ export function useStructuredNativeChatSubagents({
     background.workerDock?.open ||
     background.tasks.length ||
     background.children?.length ||
+    background.finishedRuns?.length ||
     background.incomplete
   )
   const strip = (
@@ -56,12 +57,41 @@ export function useStructuredNativeChatSubagents({
       currentAgentId={openId}
     />
   )
+  const { children, finishedRuns } = background
+  const views = useMemo(
+    () => [...(children ?? []), ...(finishedRuns ?? [])],
+    [children, finishedRuns]
+  )
   const party = nativeChatWorkerApprovalParty({ sessionId })
+  const chip = isVisible ? (
+    <NativeChatStructuredDock
+      part="chip"
+      hasWork={hasWork}
+      strip={strip}
+      target={target}
+      party={party}
+      isVisible={isVisible}
+    />
+  ) : null
+  const approvals = isVisible ? (
+    <NativeChatStructuredDock
+      part="approvals"
+      hasWork={hasWork}
+      strip={strip}
+      target={target}
+      party={party}
+      isVisible={isVisible}
+    />
+  ) : null
   return {
     layer: {
       paneKey,
-      // A rewind or a /clear replaces the conversation, which closes the sheet like a new session.
-      sessionKey: `${sessionId}:${controller.epoch}:${controller.contextClear.clears}`,
+      // A rewind or a /clear replaces the conversation, which closes the sheet like a new session. Unknown while a
+      // remounted chat reads its epoch again, which is no replacement.
+      sessionKey:
+        controller.epoch === null
+          ? null
+          : `${sessionId}:${controller.epoch}:${controller.contextClear.clears}`,
       stop:
         openId === null ? undefined : (
           <NativeChatStructuredSubagentStop
@@ -73,22 +103,17 @@ export function useStructuredNativeChatSubagents({
         ),
       waiting: prompt === undefined ? undefined : (prompt.agentId ?? null)
     },
+    /** Where an opened workflow agent is read from. */
+    workflowAgents: { sessionId, target, views },
     /** Draws the chat's prompt card in the open subagent's sheet when that subagent is the one waiting. */
     promptSlot: (card: React.ReactNode) => (
       <NativeChatSubagentSheetPromptSlot agentId={prompt?.agentId}>
         {card}
       </NativeChatSubagentSheetPromptSlot>
     ),
-    dock: isVisible ? (
-      <NativeChatStructuredDock
-        hasWork={hasWork}
-        strip={strip}
-        target={target}
-        party={party}
-        isVisible={isVisible}
-      />
-    ) : null,
-    /** Agents in this paired server's chat asking agents on this computer: answered here. */
-    pairedAsks: <NativeChatPairedServerAskStack target={target} party={party} />
+    /** The worker chip, for the transcript's end. */
+    chip,
+    /** Workers' open prompts, for the dock above the composer. */
+    dock: approvals
   }
 }

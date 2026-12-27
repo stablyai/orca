@@ -14,11 +14,14 @@ import {
   splitQualifiedPluginKey
 } from '../../../../../shared/plugins/catalog/plugin-marketplace'
 import { isPublicCatalogListing } from './plugin-public-catalog'
+import { ownCatalogListing } from './plugin-own-catalog-listing'
 import { pluginDisplayNameFromKey } from './plugin-display-name'
 import { sanitizePluginDisplayText } from '../../../../../shared/plugins/manifest/plugin-display-text'
 import type { PluginAutoUpdateState } from '../../../../../shared/plugins/catalog/plugin-update-policy'
-import { withDisambiguatedPluginNames } from '../presentation/plugin-name-disambiguation'
+import { withDisambiguatedPluginNames } from '@/lib/plugins/plugin-name-disambiguation'
 import type { Translate } from '../../../i18n/use-translate'
+import { pluginCategoryLabel } from './plugin-category-label'
+import { pluginFilterKinds } from './plugin-list-filter'
 
 /** One plugin as the list and detail page show it, whether installed, listed, or both. */
 export type PluginListEntry = {
@@ -62,6 +65,12 @@ export type PluginVerifiedSource =
 
 export function pluginEntryManagingTeams(entry: PluginListEntry): string[] | undefined {
   return entry.installed ? entry.installed.managedByTeams : entry.listing?.managedByTeams
+}
+
+/** Installed from a catalog or bundled (the official catalog's release), so a catalog lists it. */
+export function isCatalogInstall(entry: PluginListEntry): boolean {
+  const kind = entry.installed?.source?.kind
+  return kind === 'marketplace' || kind === 'bundled'
 }
 
 function installedVerifiedSource(
@@ -229,33 +238,6 @@ export function pluginListEntryFromListing(
 }
 
 /**
- * The listing from the catalog a plugin was installed from, else the first that lists it. Only a
- * listing from the plugin's own catalog may offer an update; another catalog's is display-only.
- */
-function sourceListing(
-  plugin: PluginHostListEntry,
-  candidates: readonly PluginMarketplaceHostListing[],
-  catalogById: ReadonlyMap<string, PluginMarketplaceHostSourceState>
-): { listing: PluginMarketplaceHostListing | null; ownCatalog: boolean } {
-  const installedFrom = plugin.source?.marketplace
-  // Why url+ref: that is how the host finds the catalog an update comes from; older hosts send no ref.
-  const own = installedFrom
-    ? candidates.find((listing) => {
-        const catalog = catalogById.get(listing.marketplaceSourceId)
-        return (
-          catalog?.source.url === installedFrom.reference &&
-          (installedFrom.ref === undefined || catalog.source.ref === installedFrom.ref)
-        )
-      })
-    : undefined
-  if (own) {
-    return { listing: own, ownCatalog: true }
-  }
-  // Why: with no recorded catalog (older installs) the first listing is the best guess.
-  return { listing: candidates[0] ?? null, ownCatalog: !installedFrom }
-}
-
-/**
  * Installed plugins first, each joined to the catalog it came from, then catalog plugins not
  * installed. A plugin listed by two catalogs shows once, under the first.
  */
@@ -281,13 +263,16 @@ export function buildPluginListEntries(
   const catalogIdsOf = (pluginKey: string): string[] =>
     (listingsByKey.get(pluginKey) ?? []).map((listing) => listing.marketplaceSourceId)
   const installedKeys = new Set(installed.map((plugin) => plugin.pluginKey))
+  const installedCatalogs = new Map<string, PluginMarketplaceHostSourceState | undefined>()
   return withDisambiguatedPluginNames(
     {
       installed: installed.map((plugin) => {
-        const { listing, ownCatalog } = sourceListing(
+        const pluginListings = listingsByKey.get(plugin.pluginKey) ?? []
+        const { listing, catalog, ownCatalog } = ownCatalogListing(
           plugin,
-          listingsByKey.get(plugin.pluginKey) ?? [],
-          catalogById
+          pluginListings,
+          sources,
+          installedCatalogs
         )
         const entry = pluginListEntryFromInstalled(plugin, listing, {
           catalogIds: catalogIdsOf(plugin.pluginKey),
@@ -300,14 +285,12 @@ export function buildPluginListEntries(
           !plugin.isDev &&
           ((plugin.source?.kind === 'marketplace' && isPublicCatalogListing(own, catalogById)) ||
             (plugin.bundled && isPublicCatalogListing(listing, catalogById)))
-        entry.alsoListedBy = (listingsByKey.get(plugin.pluginKey) ?? [])
+        entry.alsoListedBy = pluginListings
           .filter((candidate) => candidate !== own)
           .map((candidate) => candidate.marketplaceName)
         if (!own && entry.verifiedSource.kind === 'catalog') {
           // Why: another catalog's listing must never lend the install its name.
-          const from = plugin.source?.marketplace?.reference
-          entry.verifiedSource.catalog =
-            sources.find((source) => source.source.url === from)?.marketplace?.name ?? null
+          entry.verifiedSource.catalog = catalog?.marketplace?.name ?? null
         }
         return ownCatalog
           ? entry
@@ -335,17 +318,21 @@ export function buildPluginListEntries(
 }
 
 /** Search across what a user can see or would type: name, key, publisher, description, categories. */
-export function matchesPluginSearch(entry: PluginListEntry, search: string): boolean {
+export function matchesPluginSearch(entry: PluginListEntry, search: string, t: Translate): boolean {
   const query = search.trim().toLowerCase()
   if (!query) {
     return true
   }
-  return [
-    entry.name,
-    entry.pluginKey,
-    entry.publisher ?? '',
-    entry.description ?? '',
-    entry.listing?.marketplaceName ?? '',
-    ...entry.categories
-  ].some((value) => value.toLowerCase().includes(query))
+  const matches = (value: string): boolean => value.toLowerCase().includes(query)
+  return (
+    [
+      entry.name,
+      entry.pluginKey,
+      entry.publisher ?? '',
+      entry.description ?? '',
+      entry.listing?.marketplaceName ?? '',
+      ...entry.categories
+    ].some(matches) ||
+    [...pluginFilterKinds(entry)].some((kind) => matches(pluginCategoryLabel(kind, t)))
+  )
 }

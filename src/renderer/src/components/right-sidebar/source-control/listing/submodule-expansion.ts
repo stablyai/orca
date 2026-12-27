@@ -1,14 +1,11 @@
 import type { GitStatusEntry } from '../../../../../../shared/git/status/git-status-types'
-import { splitPathSegments } from '../../../../../../shared/file-access/cross-platform-path'
 import type { SourceControlSectionArea } from '../../../../../../shared/source-control/listing/source-control-section-order'
 import {
-  applyGitStatusEntryAreasToSourceControlTree,
   buildGitStatusSourceControlTree,
   compactSourceControlTree,
   flattenSourceControlTree,
   type SourceControlTreeNode
 } from '../../../../../../shared/source-control/listing/source-control-tree'
-import type { FlatEntry } from './use-selection'
 
 export type SubmoduleSectionTreeNode = SourceControlTreeNode<
   GitStatusEntry,
@@ -29,12 +26,13 @@ export type RenderableSourceControlNode = SubmoduleSectionTreeNode | SubmodulePl
 
 export type SubmoduleStatusState =
   | { status: 'loading' }
-  // A loaded state with an error keeps the last known rows beside a failed re-read.
-  | { status: 'loaded'; entries: GitStatusEntry[]; didHitLimit?: boolean; error?: string }
+  | { status: 'loaded'; entries: GitStatusEntry[]; didHitLimit?: boolean }
   | { status: 'error'; error: string }
 
-export function getSubmoduleExpansionKey(entry: Pick<GitStatusEntry, 'area' | 'path'>): string {
-  return `${entry.area}::${entry.path}`
+export function getSubmoduleExpansionKey(
+  entry: Pick<GitStatusEntry, 'area' | 'path' | 'stagedInSubmodule'>
+): string {
+  return `${entry.stagedInSubmodule ? 'submodule-index' : entry.area}::${entry.path}`
 }
 
 export function parseSubmoduleExpansionKey(
@@ -73,55 +71,64 @@ export function buildSubmoduleChildEntry(
     path: `${submodulePath}/${innerEntry.path}`,
     ...(innerEntry.oldPath ? { oldPath: `${submodulePath}/${innerEntry.oldPath}` } : {}),
     area,
-    submoduleRoot: submodulePath
+    submoduleRoot: submodulePath,
+    ...(parentArea !== 'staged' && innerEntry.area === 'staged' ? { stagedInSubmodule: true } : {})
   }
 }
 
-/** Every child path starts with the submodule path, so the tree opens with one folder per path segment. */
-function skipSubmodulePathFolders(
-  roots: SubmoduleSectionTreeNode[],
-  submodulePath: string
-): SubmoduleSectionTreeNode[] {
-  let nodes = roots
-  for (let depth = splitPathSegments(submodulePath).length; depth > 0; depth--) {
-    nodes = nodes[0]?.type === 'directory' ? nodes[0].children : []
-  }
-  return nodes
-}
-
-// Equal inner re-reads keep their entries array, so each folder tree is built once per result.
-const submoduleChildTreeCache = new WeakMap<
-  readonly GitStatusEntry[],
-  { expansionKey: string; roots: SubmoduleSectionTreeNode[] }
->()
-
-/** Project inner rows as a folder tree; parent-prefixed paths keep folder collapse keys distinct from the parent's. */
 export function buildSubmoduleChildNodes(
   parent: SubmoduleSectionTreeNode & { type: 'file' },
-  innerEntries: GitStatusEntry[],
-  collapsedTreeDirs: ReadonlySet<string>
+  innerEntries: GitStatusEntry[]
 ): SubmoduleSectionTreeNode[] {
-  const expansionKey = getSubmoduleExpansionKey(parent.entry)
-  let cached = submoduleChildTreeCache.get(innerEntries)
-  if (cached?.expansionKey !== expansionKey) {
-    const submodulePath = parent.entry.path
-    const childEntries = innerEntries.map((innerEntry) =>
-      buildSubmoduleChildEntry(submodulePath, innerEntry, parent.entry.area)
-    )
-    const roots = skipSubmodulePathFolders(
-      buildGitStatusSourceControlTree(parent.area, childEntries),
-      submodulePath
-    )
-    cached = {
-      expansionKey,
-      roots: applyGitStatusEntryAreasToSourceControlTree(compactSourceControlTree(roots))
+  const { path: submodulePath, area } = parent.entry
+  const depthOffset = parent.depth + 1
+  const rawTree = compactSourceControlTree(buildGitStatusSourceControlTree(area, innerEntries))
+
+  function remapNode(node: (typeof rawTree)[number]): SubmoduleSectionTreeNode {
+    if (node.type === 'directory') {
+      const path = `${submodulePath}/${node.path}`
+      return {
+        type: 'directory',
+        key: `submodule-dir::${area}::${path}`,
+        name: node.name,
+        path,
+        area,
+        depth: node.depth + depthOffset,
+        fileCount: node.fileCount,
+        children: node.children.map(remapNode)
+      }
     }
-    submoduleChildTreeCache.set(innerEntries, cached)
+    const childEntry = buildSubmoduleChildEntry(submodulePath, node.entry, area)
+    return {
+      type: 'file',
+      key: getSubmoduleExpansionKey(childEntry),
+      name: node.name,
+      path: childEntry.path,
+      entry: childEntry,
+      area: childEntry.area,
+      depth: node.depth + depthOffset
+    }
   }
-  return flattenSourceControlTree(cached.roots, collapsedTreeDirs).map((node) => ({
-    ...node,
-    depth: parent.depth + 1 + node.depth
-  }))
+  return rawTree.map(remapNode)
+}
+
+// Keyed on the loaded entries array so filter keystrokes, collapse toggles and other submodules' polls skip the collator.
+const childTreeCache = new WeakMap<
+  readonly GitStatusEntry[],
+  { parentKey: string; depth: number; nodes: SubmoduleSectionTreeNode[] }
+>()
+
+function getCachedSubmoduleChildNodes(
+  parent: SubmoduleSectionTreeNode & { type: 'file' },
+  innerEntries: GitStatusEntry[]
+): SubmoduleSectionTreeNode[] {
+  const cached = childTreeCache.get(innerEntries)
+  if (cached && cached.parentKey === parent.key && cached.depth === parent.depth) {
+    return cached.nodes
+  }
+  const nodes = buildSubmoduleChildNodes(parent, innerEntries)
+  childTreeCache.set(innerEntries, { parentKey: parent.key, depth: parent.depth, nodes })
+  return nodes
 }
 
 export type RenderableSubmoduleListItem =
@@ -139,8 +146,11 @@ export function injectExpandedSubmoduleEntries(
   const result: RenderableSubmoduleListItem[] = []
   for (const entry of entries) {
     result.push({ type: 'entry', entry })
+    if (!isExpandableSubmoduleEntry(entry)) {
+      continue
+    }
     const expansionKey = getSubmoduleExpansionKey(entry)
-    if (!isExpandableSubmoduleEntry(entry) || !expandedSubmoduleKeys.has(expansionKey)) {
+    if (!expandedSubmoduleKeys.has(expansionKey)) {
       continue
     }
     const submodulePath = entry.path
@@ -156,7 +166,7 @@ export function injectExpandedSubmoduleEntries(
       })
       continue
     }
-    if (state.error !== undefined) {
+    if (state.status === 'error') {
       result.push({
         type: 'submodule-placeholder',
         key: `submodule-error::${entry.area}::${submodulePath}`,
@@ -165,8 +175,6 @@ export function injectExpandedSubmoduleEntries(
         state: 'error',
         message: state.error
       })
-    }
-    if (state.status === 'error') {
       continue
     }
     if (state.entries.length === 0) {
@@ -199,23 +207,6 @@ export function injectExpandedSubmoduleEntries(
   return result
 }
 
-/** Select from rendered injected rows so expanded children remain selectable; exclude placeholders. */
-export function collectListSelectionEntries(
-  rows: readonly RenderableSubmoduleListItem[]
-): FlatEntry[] {
-  const result: FlatEntry[] = []
-  for (const row of rows) {
-    if (row.type === 'entry') {
-      result.push({
-        key: `${row.entry.area}::${row.entry.path}`,
-        entry: row.entry,
-        area: row.entry.area
-      })
-    }
-  }
-  return result
-}
-
 /** Expand only requested submodules so parent status polling never recurses. */
 export function injectExpandedSubmoduleRows(
   nodes: SubmoduleSectionTreeNode[],
@@ -223,7 +214,7 @@ export function injectExpandedSubmoduleRows(
   submoduleStatusByKey: Readonly<Record<string, SubmoduleStatusState>>,
   loadingMessage: string,
   emptyMessage: string,
-  collapsedTreeDirs: ReadonlySet<string>
+  collapsedDirectoryKeys: ReadonlySet<string>
 ): RenderableSourceControlNode[] {
   const result: RenderableSourceControlNode[] = []
   for (const node of nodes) {
@@ -248,7 +239,7 @@ export function injectExpandedSubmoduleRows(
       })
       continue
     }
-    if (state.error !== undefined) {
+    if (state.status === 'error') {
       result.push({
         type: 'submodule-placeholder',
         key: `submodule-error::${node.area}::${submodulePath}`,
@@ -257,8 +248,6 @@ export function injectExpandedSubmoduleRows(
         state: 'error',
         message: state.error
       })
-    }
-    if (state.status === 'error') {
       continue
     }
     if (state.entries.length === 0) {
@@ -272,8 +261,9 @@ export function injectExpandedSubmoduleRows(
       })
       continue
     }
-    for (const childNode of buildSubmoduleChildNodes(node, state.entries, collapsedTreeDirs)) {
-      result.push(childNode)
+    const childTree = getCachedSubmoduleChildNodes(node, state.entries)
+    for (const row of flattenSourceControlTree(childTree, collapsedDirectoryKeys)) {
+      result.push(row)
     }
     if (state.didHitLimit) {
       result.push({

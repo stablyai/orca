@@ -1,9 +1,10 @@
 import { defineFixture } from '../../../component-fixtures/component-fixture'
+import { subscribeThroughCall } from '../../../component-fixtures/fixture-runtime-subscribe'
 import type { Bot } from '../../../../../shared/bot-types'
 import type {
   BotOwnSkillsView,
   BotSkillProjectView
-} from '../../../../../shared/bots/bot-skill-projects'
+} from '../../../../../shared/bots/skills/bot-skill-projects'
 import type { Repo } from '../../../../../shared/repository/repo-types'
 import { SettingsSectionStack } from '../section-layout/SettingsSectionStack'
 import { BotSkillsSection } from './BotSkillsSection'
@@ -121,10 +122,12 @@ function stubRuntime(hostMcpServers?: boolean): void {
   const answers: Record<string, (params: Record<string, unknown>) => unknown> = {
     'mcpServers.list': () => ({
       servers: HOST_SERVERS,
-      agentFiles: { grok: false, cursor: false, droid: false }
+      agentFiles: { grok: false, cursor: false, droid: false, antigravity: false }
     }),
     'bots.tools.list': () => ({
-      ...(hostMcpServers === undefined ? {} : { hostMcpServers }),
+      ...(hostMcpServers === undefined
+        ? {}
+        : { hostMcpServers, hostMcpWorkspaceKey: 'folder:atlas' }),
       agent: 'claude',
       own: [
         { name: 'sentry', detail: 'https://mcp.sentry.dev/mcp', remote: true },
@@ -142,6 +145,7 @@ function stubRuntime(hostMcpServers?: boolean): void {
   }
   Reflect.set(window.api, 'runtime', {
     ...window.api.runtime,
+    subscribe: subscribeThroughCall,
     call: async ({ method, params }: { method: string; params: Record<string, unknown> }) => {
       const answer = answers[method]
       return answer
@@ -173,7 +177,7 @@ export const before = defineFixture({
   render: () => <Page bot={linked} skills={false} />
 })
 
-/** A host that serves MCP servers: the bot can take them with one switch (d13). */
+/** A host that serves MCP servers: the bot can take them with one switch. */
 export const hostMcpServersOn = defineFixture({
   width: 720,
   store: { repos: REPOS },

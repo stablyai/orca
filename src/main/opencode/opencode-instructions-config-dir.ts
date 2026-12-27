@@ -3,10 +3,12 @@
 // a config folder of its own that links every entry of the user's and adds the instructions to the
 // global AGENTS.md (checked live on 2.0.16, a fresh-process reopen included).
 
-import { cp, link, lstat, readFile, readdir, stat, symlink, writeFile } from 'node:fs/promises'
+import { link, lstat, readFile, readdir, stat, symlink, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { hasReachedAppVersion } from '../../shared/app-lifecycle/identity/app-version'
 import { resolveOpenCodeConfigDirectory } from '../../shared/agent-launch/plugins/opencode/opencode-config-directory'
+import { copyPath } from '../../shared/copy-path'
+import { readEnvironmentVariable } from '../../shared/shell/launch/environment-overlay'
 
 const GLOBAL_INSTRUCTIONS_FILE = 'AGENTS.md'
 
@@ -22,7 +24,10 @@ export function openCodeTakesConfigDirInstructions(version: string | null): bool
 
 /** The config folder the child would read without Orca: its own OPENCODE_CONFIG_DIR, else the XDG one. */
 export function openCodeSourceConfigDirectory(env: Readonly<Record<string, string>>): string {
-  return env.OPENCODE_CONFIG_DIR?.trim() || resolveOpenCodeConfigDirectory(env)
+  return (
+    readEnvironmentVariable(env, 'OPENCODE_CONFIG_DIR')?.trim() ||
+    resolveOpenCodeConfigDirectory(env)
+  )
 }
 
 /** Links a user's entry, never copying through a link of theirs: as `mirrorEntry`, without blocking. */
@@ -37,7 +42,9 @@ async function linkEntry(source: string, target: string): Promise<void> {
     await symlink(source, target, 'junction')
     return
   }
-  await link(source, target).catch(() => cp(source, target, { force: false, errorOnExist: true }))
+  await link(source, target).catch(() =>
+    copyPath(source, target, { force: false, errorOnExist: true })
+  )
 }
 
 // Followed: a dotfiles setup often links the whole config folder.

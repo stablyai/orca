@@ -1,25 +1,30 @@
 import { AtRestCommandDemand } from './at-rest-command-demand'
 import type { AgentSessionRecord } from '../../../../shared/agent-session/lifecycle/agent-session-record'
+import {
+  type AtRestCommandEntry as Entry,
+  atRestCommandEntryReadable,
+  withKnownAtRestCommands
+} from './at-rest-command-entry'
 import type { AgentSessionSlashCommand } from '../../../../shared/agent-session/agent-session-wire'
-import type { AgentSessionAccountHome } from '../../../../shared/agent-session/lifecycle/accounts/agent-session-account-home'
 import { agentSessionPinnedLaunchDirectory } from '../../../runtime/agent-session/records/agent-session-record-launch-directory'
+import {
+  ChatFolderAsleepError,
+  chatPassiveReadFolder,
+  isChatFolder
+} from '../../../runtime/agent-session/records/agent-session-passive-read-folder'
 import type {
   AtRestCommandChange,
   StructuredAgentSessionAtRestCommands
 } from './structured-agent-session-at-rest-commands'
 import { atRestCommandContextReady } from './at-rest-command-context'
-import { stat } from 'node:fs/promises'
-import { isDefinitiveAbsence } from '../../../../shared/errors/definitive-filesystem-absence'
 import { waitForPromiseWithSignal } from '../../../../shared/concurrency/abort-signal-reason'
-import {
-  type AtRestCommandStamp,
-  type AtRestCommandStamped,
-  rescanIfStampChanged,
-  stampBeforeScan
-} from './at-rest-command-stamp'
+import { rescanIfStampChanged, stampBeforeScan } from './at-rest-command-stamp'
+import type { AtRestCommandScan, AtRestCommandSource } from './at-rest-command-source'
+
+export type { AtRestCommandScan }
 
 /** Running chats supply their own lists; rescan resting folders/accounts after this TTL. */
-export const AT_REST_COMMANDS_TTL_MS = 5 * 60_000
+const AT_REST_COMMANDS_TTL_MS = 5 * 60_000
 /** Retry failures before the full TTL can hide commands, but only a few times: a folder that never answers would rescan forever. */
 const FAILED_SCAN_RETRY_MS = 10_000
 const MAX_FAILED_SCANS = 3
@@ -27,56 +32,6 @@ const MAX_FAILED_SCANS = 3
 const EVICT_UNREAD_MS = 60 * 60_000
 /** Phones read once per menu; finish within their request timeout. */
 export const AT_REST_COMMANDS_READ_BUDGET_MS = 10_000
-
-/** Fallbacks never replace agent-provided lists; undefined means no provider list. */
-export type AtRestCommandScan = {
-  commands: AgentSessionSlashCommand[] | undefined
-  fromAgent: boolean
-}
-
-export type AtRestCommandSource = {
-  /** Other hosts must scan their own folders. */
-  accepts: (record: AgentSessionRecord) => boolean
-  scan: (
-    record: AgentSessionRecord,
-    cwd: string,
-    isCurrent: () => boolean,
-    generation: number,
-    signal: AbortSignal,
-    admitted: () => void,
-    demand: AtRestCommandDemand
-  ) => Promise<AtRestCommandScan>
-  /** A menu open rescans before the TTL once this changes. */
-  stamp?: AtRestCommandStamp
-  scanTimeoutMs?: number
-  maxFailedScans?: number | null
-  evictUnreadMs?: number | null
-  missingWorkspaceIsFailure?: boolean
-  resolveWorkspacePath: (workspaceId: string) => Promise<string>
-  /** The account a start uses now, read at scan time; absent scans the chat's saved account. */
-  resolveAccountHome?: () => Promise<AgentSessionAccountHome>
-  label: string
-  now?: () => number
-  dispose?: () => void
-}
-
-type Entry = {
-  key: string
-  workspaceId: string
-  generation: number
-  commands?: AgentSessionSlashCommand[]
-  fromAgent?: boolean
-  /** Failures age the retained answer for earlier retry. */
-  scannedAt: number
-  failures: number
-  scanning: boolean
-  demand?: AtRestCommandDemand
-  attempt?: AbortController
-  lastReadAt: number
-  settled: Set<() => void>
-  stamped?: AtRestCommandStamped
-  restamping?: Promise<void>
-}
 
 /** Cache commands from each resting chat’s launch folder; publish changed scan results. */
 export class AtRestCommandCatalog implements StructuredAgentSessionAtRestCommands {
@@ -154,18 +109,7 @@ export class AtRestCommandCatalog implements StructuredAgentSessionAtRestCommand
       if (!entry) {
         return undefined
       }
-      const remaining = deadline - Date.now()
-      if (entry.scanning && remaining > 0) {
-        await new Promise<void>((resolve) => {
-          const done = (): void => {
-            clearTimeout(timer)
-            entry.settled.delete(done)
-            resolve()
-          }
-          const timer = setTimeout(done, remaining)
-          entry.settled.add(done)
-        })
-      }
+      await atRestCommandEntryReadable(entry, deadline - Date.now())
       if (this.entries.get(entry.key) === entry) {
         return entry.commands
       }
@@ -213,7 +157,11 @@ export class AtRestCommandCatalog implements StructuredAgentSessionAtRestCommand
     }
     entry.lastReadAt = now
     this.evictUnread(now)
-    if (!entry.scanning && now - entry.scannedAt >= AT_REST_COMMANDS_TTL_MS) {
+    if (
+      !entry.scanning &&
+      (independent || !this.source.requireExplicitRead) &&
+      now - entry.scannedAt >= AT_REST_COMMANDS_TTL_MS
+    ) {
       this.scanInto(entry, record, independent)
     }
     if (independent) {
@@ -242,6 +190,25 @@ export class AtRestCommandCatalog implements StructuredAgentSessionAtRestCommand
     entry.attempt = attempt
     const owns = (): boolean => !this.disposed && this.entries.get(entry.key) === entry
     const isCurrent = (): boolean => owns() && !attempt.signal.aborted
+    let staleWhileScanning = false
+    const stale = (): void => {
+      if (!owns() || entry.demand !== demand) {
+        return
+      }
+      if (entry.scanning) {
+        staleWhileScanning = true
+      } else {
+        this.scanInto(entry, record, false)
+      }
+    }
+    const listedEarly = (commands: AgentSessionSlashCommand[]): void => {
+      if (!isCurrent()) {
+        return
+      }
+      entry.listedEarly = true
+      this.publish(entry, withKnownAtRestCommands(entry, commands), true)
+      entry.settled.forEach((done) => done())
+    }
     const timer = setTimeout(
       () => attempt.abort(new Error('Command discovery timed out')),
       this.source.scanTimeoutMs ?? AT_REST_COMMANDS_TTL_MS
@@ -255,20 +222,13 @@ export class AtRestCommandCatalog implements StructuredAgentSessionAtRestCommand
       const wait = <T>(work: Promise<T>): Promise<T> =>
         waitForPromiseWithSignal(work, attempt.signal)
       await wait(Promise.resolve(atRestCommandContextReady()))
-      const cwd =
-        agentSessionPinnedLaunchDirectory(record) ??
-        (await wait(this.source.resolveWorkspacePath(record.location.workspaceId)))
-      const directory = await wait(stat(cwd)).catch((error: unknown) => {
-        if (error && typeof error === 'object' && 'code' in error && isDefinitiveAbsence(error)) {
-          return undefined
-        }
-        throw error
-      })
+      const cwd = await wait(chatPassiveReadFolder(record, this.source.resolveWorkspacePath))
+      const exists = await wait(isChatFolder(cwd))
       const accountHome =
         (await wait(Promise.resolve(this.source.resolveAccountHome?.()))) ?? record.accountHome
       const chat = { ...record, accountHome }
       attempt.signal.throwIfAborted()
-      if (!directory?.isDirectory()) {
+      if (!exists) {
         if (this.source.missingWorkspaceIsFailure) {
           throw new Error('Command discovery workspace unavailable')
         }
@@ -276,7 +236,17 @@ export class AtRestCommandCatalog implements StructuredAgentSessionAtRestCommand
       }
       const stamped = await wait(stampBeforeScan(this.source.stamp, chat, cwd, attempt.signal))
       const answer = await wait(
-        this.source.scan(chat, cwd, isCurrent, entry.generation, attempt.signal, admitted, demand)
+        this.source.scan(
+          chat,
+          cwd,
+          isCurrent,
+          entry.generation,
+          attempt.signal,
+          admitted,
+          demand,
+          stale,
+          listedEarly
+        )
       )
       attempt.signal.throwIfAborted()
       return { ...answer, stamped }
@@ -293,24 +263,21 @@ export class AtRestCommandCatalog implements StructuredAgentSessionAtRestCommand
           if (entry.fromAgent && !fromAgent) {
             return
           }
-          entry.fromAgent = fromAgent
-          if (JSON.stringify(commands) === JSON.stringify(entry.commands)) {
-            return
-          }
-          entry.commands = commands
-          for (const listener of this.listeners) {
-            listener()
-          }
+          this.publish(entry, commands, fromAgent)
         },
         (error: unknown) => {
           if (!owns()) {
             return
           }
-          entry.failures += 1
+          // A stopped distro is no failure: its folder reads as soon as it runs.
+          const asleep = error instanceof ChatFolderAsleepError
+          entry.failures += asleep ? 0 : 1
           entry.scannedAt = this.canRetry(entry)
             ? this.now() - AT_REST_COMMANDS_TTL_MS + FAILED_SCAN_RETRY_MS
             : this.now()
-          console.warn(`[${this.source.label}] reading the at-rest \`/\` commands failed:`, error)
+          if (!asleep) {
+            console.warn(`[${this.source.label}] reading the at-rest \`/\` commands failed:`, error)
+          }
         }
       )
       .finally(() => {
@@ -318,7 +285,29 @@ export class AtRestCommandCatalog implements StructuredAgentSessionAtRestCommand
         entry.attempt = undefined
         entry.scanning = false
         entry.settled.forEach((done) => done())
+        if (entry.listedEarly) {
+          entry.listedEarly = false
+          // Menus that read the early rows as pending read once more, now settled.
+          if (owns()) {
+            this.listeners.forEach((listener) =>
+              listener({
+                retired: (chat) => this.source.accepts(chat) && this.key(chat) === entry.key
+              })
+            )
+          }
+        }
+        if (staleWhileScanning) {
+          stale()
+        }
       })
+  }
+
+  private publish(entry: Entry, commands: Entry['commands'], fromAgent: boolean): void {
+    entry.fromAgent = fromAgent
+    if (JSON.stringify(commands) !== JSON.stringify(entry.commands)) {
+      entry.commands = commands
+      this.listeners.forEach((listener) => listener())
+    }
   }
 
   private now(): number {

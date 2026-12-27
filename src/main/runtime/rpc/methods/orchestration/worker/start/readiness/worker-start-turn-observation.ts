@@ -1,6 +1,7 @@
 import { AGENT_PROMPT_EFFECT_TIMEOUT_MS } from '../../../../../../../../shared/orchestration/orchestration-timing-budgets'
 import type { RuntimeTerminalPromptDelivery } from '../../../../../../../../shared/terminal/runtime/runtime-terminal-send-contract'
 import type { OrcaRuntimeService } from '../../../../../../orca-runtime'
+import type { OrchestrationDb } from '../../../../../../orchestration/db/orchestration-db'
 
 /** Observed/permission prove live input handling; unsupported keeps accepted-write evidence.
  * Unobserved means supported observation timed out after write: unverifiable, never dead, and no safe blind resend. */
@@ -14,7 +15,7 @@ export type WorkerTurnStartObservation = {
   /** Held as a card in a chat's queue; it runs when the chat's current turn ends. */
   queued?: boolean
   /** Held by a structured worker whose agent is still starting; handed over when it attaches. */
-  agentStarting?: true
+  agentStarting?: { clientMessageId: string }
 }
 
 function classifyPromptDelivery(prompt: RuntimeTerminalPromptDelivery): WorkerTurnStartVerdict {
@@ -34,10 +35,26 @@ function classifyPromptDelivery(prompt: RuntimeTerminalPromptDelivery): WorkerTu
 /** Reuse terminal.send's lifecycle/hook observer, never output bytes; client grace already includes AGENT_PROMPT_EFFECT_TIMEOUT_MS. */
 export async function observeWorkerTurnStart(args: {
   runtime: OrcaRuntimeService
+  db?: OrchestrationDb
+  dispatchId?: string
   terminalHandle: string
   prompt: RuntimeTerminalPromptDelivery | undefined
   timeoutMs?: number
 }): Promise<WorkerTurnStartObservation> {
+  if (args.db && args.dispatchId) {
+    const dispatch = args.db.dispatches.getDispatchContextById(args.dispatchId)
+    if (dispatch?.brief_fetched_at) {
+      if (args.prompt) {
+        args.runtime.forgetTerminalAgentPromptRequest?.(args.terminalHandle, args.prompt)
+      }
+      return {
+        verdict: 'observed',
+        ...(args.prompt
+          ? { prompt: { ...args.prompt, stages: ['input_accepted', 'turn_started'] } }
+          : {})
+      }
+    }
+  }
   if (!args.prompt) {
     return { verdict: 'unsupported' }
   }
@@ -57,16 +74,55 @@ export async function observeWorkerTurnStart(args: {
   if (verdict !== 'unobserved') {
     return { verdict, prompt: args.prompt }
   }
+  const controller = new AbortController()
+  let fetchedBrief = false
+  const unsubscribeBrief =
+    args.db && args.dispatchId
+      ? args.db.dispatchBriefs.onDispatchBriefFetched(args.dispatchId, () => {
+          fetchedBrief = true
+          controller.abort()
+        })
+      : undefined
+  // Re-check after subscribing so a brief fetched between the initial read and subscribe cannot race.
+  if (
+    args.db &&
+    args.dispatchId &&
+    args.db.dispatches.getDispatchContextById(args.dispatchId)?.brief_fetched_at
+  ) {
+    unsubscribeBrief?.()
+    args.runtime.forgetTerminalAgentPromptRequest?.(args.terminalHandle, args.prompt)
+    return {
+      verdict: 'observed',
+      prompt: { ...args.prompt, stages: ['input_accepted', 'turn_started'] }
+    }
+  }
   let observed: RuntimeTerminalPromptDelivery
   try {
     observed = await args.runtime.observeTerminalAgentPrompt(
       args.terminalHandle,
       args.prompt,
-      args.timeoutMs ?? AGENT_PROMPT_EFFECT_TIMEOUT_MS
+      args.timeoutMs ?? AGENT_PROMPT_EFFECT_TIMEOUT_MS,
+      controller.signal
     )
   } catch {
+    if (fetchedBrief) {
+      args.runtime.forgetTerminalAgentPromptRequest?.(args.terminalHandle, args.prompt)
+      return {
+        verdict: 'observed',
+        prompt: { ...args.prompt, stages: ['input_accepted', 'turn_started'] }
+      }
+    }
     // Observation failure cannot revoke authority for input that was already accepted.
     return { verdict: 'unobserved', prompt: args.prompt }
+  } finally {
+    unsubscribeBrief?.()
+  }
+  if (fetchedBrief) {
+    args.runtime.forgetTerminalAgentPromptRequest?.(args.terminalHandle, args.prompt)
+    return {
+      verdict: 'observed',
+      prompt: { ...observed, stages: ['input_accepted', 'turn_started'] }
+    }
   }
   if (observed.observation === 'incarnation_replaced') {
     // The PTY under this handle changed mid-observation; the accepted write is unproven.

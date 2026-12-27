@@ -3,6 +3,7 @@ import type { ToolSnapshot } from './listener-event'
 import { parseAgentHookJson } from './request-body'
 import { readString, toolUpdate } from './tool-input-preview'
 import { normalizeHookEventName } from './provider-event-names'
+import { ellipsizeCodeUnits } from '../text/surrogate-safe-text-slice'
 
 /** Clear failed-tool metadata so compact rows show the error instead of an in-flight tool. */
 export function clearActiveToolFieldsUpdate(): ToolSnapshot {
@@ -24,12 +25,12 @@ export function summarizeApprovalInput(toolInput: unknown): string {
     const obj = toolInput as Record<string, unknown>
     const direct = obj.command ?? obj.file_path ?? obj.path ?? obj.url ?? obj.pattern
     if (typeof direct === 'string' && direct.length > 0) {
-      return direct.length > 200 ? `${direct.slice(0, 200)}…` : direct
+      return ellipsizeCodeUnits(direct, 200)
     }
   }
   try {
     const json = JSON.stringify(toolInput) ?? ''
-    return json.length > 200 ? `${json.slice(0, 200)}…` : json
+    return ellipsizeCodeUnits(json, 200)
   } catch {
     return ''
   }
@@ -39,7 +40,8 @@ export function summarizeApprovalInput(toolInput: unknown): string {
 export function deriveInteractivePrompt(
   toolName: string | undefined,
   toolInput: unknown,
-  eventName?: unknown
+  eventName?: unknown,
+  approvalFacts?: { noAlways?: true }
 ): string | undefined {
   // Normalize provider casing; post-tool events must not recreate an answered card.
   const normalizedEventName = normalizeHookEventName(eventName)
@@ -61,7 +63,7 @@ export function deriveInteractivePrompt(
   if (eventName === 'PermissionRequest' && typeof toolName === 'string' && toolName.length > 0) {
     try {
       return JSON.stringify({
-        approval: { tool: toolName, summary: summarizeApprovalInput(toolInput) }
+        approval: { tool: toolName, summary: summarizeApprovalInput(toolInput), ...approvalFacts }
       })
     } catch {
       return undefined

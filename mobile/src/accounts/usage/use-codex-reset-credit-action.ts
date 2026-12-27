@@ -10,8 +10,10 @@ import {
   getCodexResetCreditScope,
   requestCodexResetCredit
 } from './codex-reset-credit'
-import { useCodexResetCreditCapability } from './codex-reset-credit-capability'
+import { useRuntimeCapability } from '../../transport/connection/use-runtime-capability'
+import { CODEX_RESET_CREDIT_RUNTIME_CAPABILITY } from '../../../../src/shared/remote-runtime/protocol/account-runtime-capabilities'
 import { getCodexAccountDisplayLabel } from '../../../../src/shared/agent-accounts/codex-account-display-label'
+import { errorMessage } from '../../../../src/shared/errors/error-message'
 
 type CodexResetDialog = { title: string; message: string }
 
@@ -101,7 +103,7 @@ export function useCodexResetCreditAction({
   cancelReset: () => void
 } {
   const t = useMobileTranslation()
-  const supported = useCodexResetCreditCapability(client, connected)
+  const supported = useRuntimeCapability(client, connected, CODEX_RESET_CREDIT_RUNTIME_CAPABILITY)
   const [resetting, setResetting] = useState(false)
   const [confirming, setConfirming] = useState<{
     scope: CodexResetCreditExpectedScope
@@ -147,7 +149,7 @@ export function useCodexResetCreditAction({
             'components.useCodexResetCreditAction.resetFailed',
             'Could not reset rate limits'
           ),
-          message: error instanceof Error ? error.message : String(error)
+          message: errorMessage(error)
         })
       } finally {
         inFlightRef.current = false

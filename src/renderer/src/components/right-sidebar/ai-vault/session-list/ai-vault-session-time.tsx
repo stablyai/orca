@@ -18,7 +18,7 @@ export function SessionTime({
   const timestamp = Date.parse(value)
   if (!Number.isFinite(timestamp)) {
     return (
-      <span className={cn('shrink-0 text-[11px] text-muted-foreground', className)}>
+      <span className={cn('shrink-0 text-2xs text-muted-foreground', className)}>
         {t('auto.components.right.sidebar.AiVaultSessionDetails.unknownTime', 'Unknown time')}
       </span>
     )
@@ -26,7 +26,7 @@ export function SessionTime({
 
   const date = new Date(timestamp)
   return (
-    <span className={cn('shrink-0 text-[11px] text-muted-foreground', className)}>
+    <span className={cn('shrink-0 text-2xs text-muted-foreground', className)}>
       <time dateTime={date.toISOString()}>
         {recomputeOn([now], () => formatTimeAgo(timestamp, t))}
       </time>

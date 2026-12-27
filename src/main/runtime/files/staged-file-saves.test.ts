@@ -32,10 +32,13 @@ const createGate = vi.hoisted(
     looseDirectory: false
   })
 )
-const removeGate = vi.hoisted((): { hold: Promise<void> | null; entered: boolean } => ({
-  hold: null,
-  entered: false
-}))
+const removeGate = vi.hoisted(
+  (): { hold: Promise<void> | null; entered: boolean; failAfterRemove: boolean } => ({
+    hold: null,
+    entered: false,
+    failAfterRemove: false
+  })
+)
 vi.mock('node:fs/promises', async (importOriginal) => {
   const actual = await importOriginal<typeof FsPromises>()
   return {
@@ -66,7 +69,12 @@ vi.mock('node:fs/promises', async (importOriginal) => {
       }
       removeGate.entered = true
       await removeGate.hold
-      return actual.rm(...args)
+      const result = await actual.rm(...args)
+      if (removeGate.failAfterRemove) {
+        removeGate.failAfterRemove = false
+        throw new Error('staged_save_cleanup_failed')
+      }
+      return result
     }
   }
 })
@@ -84,6 +92,7 @@ beforeEach(() => {
   createGate.looseDirectory = false
   removeGate.hold = null
   removeGate.entered = false
+  removeGate.failAfterRemove = false
 })
 afterEach(() => {
   vi.useRealTimers()
@@ -110,7 +119,7 @@ const PID = 4242
 const ownDir = () => join(staging, String(PID))
 const temps = () => (existsSync(ownDir()) ? readdirSync(ownDir()) : [])
 
-// E7: a 5 MB lockfile opened from a remote host could be edited but not saved (720 KB cap).
+// A 5 MB lockfile opened from a remote host could be edited but not saved (720 KB cap).
 describe('a staged save', () => {
   void '"node_modules/pkg": { "version": "1.0.0" },\n'.repeat(120_000)
 
@@ -263,5 +272,57 @@ describe('a staged save', () => {
     )
     expect(readFileSync(target, 'utf8')).toBe('old')
     expect(temps()).toEqual([])
+  })
+})
+
+// #31892: a phone upload must never leave a file in the folder unless it commits, nor replace one.
+describe('a staged upload', () => {
+  it('creates the file whole, refuses a taken name, and never commits as a save', async () => {
+    const staged = saves()
+    const target = join(root, 'photo.bin')
+    const bytes = Buffer.from([0, 255, 1, 254, 10, 13])
+    const upload = await staged.begin('conn-1', at(target), bytes.length, 'upload')
+    await staged.append('conn-1', upload.saveId, 0, bytes)
+    expect(existsSync(target)).toBe(false)
+    await expect(staged.commit('conn-1', upload.saveId, undefined, same)).rejects.toThrow(
+      'staged_save_unknown'
+    )
+    await staged.commitUpload('conn-1', upload.saveId, same)
+    expect(readFileSync(target)).toEqual(bytes)
+
+    const taken = join(root, 'taken.txt')
+    const late = await staged.begin('conn-1', at(taken), 3, 'upload')
+    await staged.append('conn-1', late.saveId, 0, Buffer.from('new'))
+    writeFileSync(taken, 'mine')
+    await expect(staged.commitUpload('conn-1', late.saveId, same)).rejects.toThrow('already exists')
+    expect(readFileSync(taken, 'utf8')).toBe('mine')
+    expect(readdirSync(root).filter((name) => name.startsWith('.orca-upload-'))).toEqual([])
+
+    const save = await staged.begin('conn-1', at(taken), 3)
+    await staged.append('conn-1', save.saveId, 0, Buffer.from('new'))
+    await expect(staged.commitUpload('conn-1', save.saveId, same)).rejects.toThrow(
+      'staged_save_unknown'
+    )
+    await staged.abortConnection('conn-1')
+    expect(readFileSync(taken, 'utf8')).toBe('mine')
+    expect(temps()).toEqual([])
+  })
+
+  it('refuses a chunk sent before the last one landed instead of holding it', async () => {
+    const staged = saves()
+    let release = () => {}
+    appendGate.hold = new Promise((resolve) => {
+      release = resolve
+    })
+    const { saveId } = await staged.begin('conn-1', at(join(root, 'a.bin')), 6, 'upload')
+    const first = staged.append('conn-1', saveId, 0, Buffer.from('abc'))
+    await expect(staged.append('conn-1', saveId, 3, Buffer.from('def'))).rejects.toThrow(
+      'staged_save_out_of_order'
+    )
+    release()
+    await first
+    await staged.append('conn-1', saveId, 3, Buffer.from('def'))
+    await staged.commitUpload('conn-1', saveId, same)
+    expect(readFileSync(join(root, 'a.bin'), 'utf8')).toBe('abcdef')
   })
 })

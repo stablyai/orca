@@ -1,5 +1,5 @@
 import { translate } from '@/i18n/i18n'
-import { translateSearchKeyword } from '../search/settings-search-keywords'
+import { searchKeywords } from '../search/settings-search-keywords'
 import { createLocalizedCatalog } from '@/i18n/localized-catalog'
 import {
   getNestedWorkerDepthDescription,
@@ -40,62 +40,23 @@ const getAllOrchestrationPaneSearchEntries = createLocalizedCatalog(() => [
       'auto.components.settings.orchestration.search.e05ff36753',
       'Coordinate multiple coding agents via messaging, task DAGs, dispatch, and decision gates.'
     ),
-    keywords: [
-      ...translateSearchKeyword(
-        'auto.components.settings.orchestration.search.a7f76b4ca7',
-        'orchestration'
-      ),
-      ...translateSearchKeyword(
-        'auto.components.settings.orchestration.search.d86705ba77',
-        'multi-agent'
-      ),
-      ...translateSearchKeyword(
-        'auto.components.settings.orchestration.search.13ba5c6cbd',
-        'agents'
-      ),
-      ...translateSearchKeyword(
-        'auto.components.settings.orchestration.search.91fc8ab7e5',
-        'coordination'
-      ),
-      ...translateSearchKeyword(
-        'auto.components.settings.orchestration.search.9a5ebdca31',
-        'messaging'
-      ),
-      ...translateSearchKeyword(
-        'auto.components.settings.orchestration.search.eee028ae14',
-        'dispatch'
-      ),
-      ...translateSearchKeyword('auto.components.settings.orchestration.search.7ad948b714', 'task'),
-      ...translateSearchKeyword('auto.components.settings.orchestration.search.ca54c69806', 'DAG'),
-      ...translateSearchKeyword(
-        'auto.components.settings.orchestration.search.741dfc03fa',
-        'worker'
-      ),
-      ...translateSearchKeyword(
-        'auto.components.settings.orchestration.search.21c28ccdf7',
-        'coordinator'
-      ),
-      ...translateSearchKeyword(
-        'auto.components.settings.orchestration.search.32c5098e7b',
-        'claude'
-      ),
-      ...translateSearchKeyword(
-        'auto.components.settings.orchestration.search.f278fd04db',
-        'codex'
-      ),
-      ...translateSearchKeyword(
-        'auto.components.settings.orchestration.search.08c65b12a2',
-        'examples'
-      ),
-      ...translateSearchKeyword(
-        'auto.components.settings.orchestration.search.c766a01978',
-        'handoff'
-      ),
-      ...translateSearchKeyword(
-        'auto.components.settings.orchestration.search.f5d39af41e',
-        'child agents'
-      )
-    ]
+    keywords: searchKeywords([
+      ['auto.components.settings.orchestration.search.a7f76b4ca7', 'orchestration'],
+      ['auto.components.settings.orchestration.search.d86705ba77', 'multi-agent'],
+      ['auto.components.settings.orchestration.search.13ba5c6cbd', 'agents'],
+      ['auto.components.settings.orchestration.search.91fc8ab7e5', 'coordination'],
+      ['auto.components.settings.orchestration.search.9a5ebdca31', 'messaging'],
+      ['auto.components.settings.orchestration.search.eee028ae14', 'dispatch'],
+      ['auto.components.settings.orchestration.search.7ad948b714', 'task'],
+      ['auto.components.settings.orchestration.search.ca54c69806', 'DAG'],
+      ['auto.components.settings.orchestration.search.741dfc03fa', 'worker'],
+      ['auto.components.settings.orchestration.search.21c28ccdf7', 'coordinator'],
+      ['auto.components.settings.orchestration.search.32c5098e7b', 'claude'],
+      ['auto.components.settings.orchestration.search.f278fd04db', 'codex'],
+      ['auto.components.settings.orchestration.search.08c65b12a2', 'examples'],
+      ['auto.components.settings.orchestration.search.c766a01978', 'handoff'],
+      ['auto.components.settings.orchestration.search.f5d39af41e', 'child agents']
+    ])
   },
   {
     id: NESTED_WORKER_DEPTH_SEARCH_ENTRY_ID,

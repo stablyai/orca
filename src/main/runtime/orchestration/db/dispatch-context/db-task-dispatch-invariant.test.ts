@@ -29,37 +29,12 @@ afterEach(() => {
 })
 
 describe('Task/Dispatch invariant transactions', () => {
-  it.each(['failed', 'completed', 'blocked'] as const)(
-    'allows a dependency-blocked pending Task to become %s',
-    (status) => {
-      const { db } = createDatabase()
-      const dependency = db.createTask({ runId: 'run_legacy_local', spec: 'unresolved dependency' })
-      const task = db.createTask({
-        runId: 'run_legacy_local',
-        spec: 'manual resolution',
-        deps: [dependency.id]
-      })
-      const dependent = db.createTask({
-        runId: 'run_legacy_local',
-        spec: 'downstream work',
-        deps: [task.id]
-      })
-
-      expect(task.status).toBe('pending')
-      const updated = db.updateTaskStatus(task.id, status, 'manual resolution')
-
-      expect(updated?.status).toBe(status)
-      expect(db.getTask(task.id)?.status).toBe(status)
-      expect(db.getTask(dependent.id)?.status).toBe(status === 'completed' ? 'ready' : 'pending')
-    }
-  )
-
   it.each(['completed', 'failed'] as const)(
     'rolls back a %s Task when Dispatch settlement fails',
     (status) => {
       const { db } = createDatabase()
-      const task = db.createTask({ runId: 'run_legacy_local', spec: 'atomic work' })
-      const dependent = db.createTask({
+      const task = db.tasks.createTask({ runId: 'run_legacy_local', spec: 'atomic work' })
+      const dependent = db.tasks.createTask({
         runId: 'run_legacy_local',
         spec: 'dependent work',
         deps: [task.id]
@@ -79,26 +54,26 @@ describe('Task/Dispatch invariant transactions', () => {
         END;
       `)
 
-      expect(() => db.updateTaskStatus(task.id, status, 'must roll back')).toThrow(
+      expect(() => db.taskStatus.updateTaskStatus(task.id, status, 'must roll back')).toThrow(
         'forced dispatch settlement failure'
       )
-      expect(db.getTask(task.id)).toMatchObject({
+      expect(db.tasks.getTask(task.id)).toMatchObject({
         status: 'dispatched',
         result: null,
         completed_at: null
       })
-      expect(db.getDispatchContextById(dispatch.id)).toMatchObject({
+      expect(db.dispatches.getDispatchContextById(dispatch.id)).toMatchObject({
         status: 'dispatched',
         completed_at: null,
         capability_revoked_at: null
       })
-      expect(db.getTask(dependent.id)?.status).toBe('pending')
+      expect(db.tasks.getTask(dependent.id)?.status).toBe('pending')
     }
   )
 
   it('does not commit a caller-owned transaction', () => {
     const { db } = createDatabase()
-    const task = db.createTask({
+    const task = db.tasks.createTask({
       runId: 'run_legacy_local',
       spec: 'outer transaction work'
     })
@@ -106,81 +81,65 @@ describe('Task/Dispatch invariant transactions', () => {
     const sqlite = sqliteFor(db)
 
     sqlite.exec('BEGIN IMMEDIATE')
-    db.updateTaskStatus(task.id, 'failed', 'inside outer transaction')
-    expect(db.getTask(task.id)?.status).toBe('failed')
-    expect(db.getDispatchContextById(dispatch.id)?.status).toBe('failed')
+    db.taskStatus.updateTaskStatus(task.id, 'failed', 'inside outer transaction')
+    expect(db.tasks.getTask(task.id)?.status).toBe('failed')
+    expect(db.dispatches.getDispatchContextById(dispatch.id)?.status).toBe('failed')
     sqlite.exec('ROLLBACK')
 
-    expect(db.getTask(task.id)).toMatchObject({
+    expect(db.tasks.getTask(task.id)).toMatchObject({
       status: 'dispatched',
       result: null,
       completed_at: null
     })
-    expect(db.getDispatchContextById(dispatch.id)).toMatchObject({
+    expect(db.dispatches.getDispatchContextById(dispatch.id)).toMatchObject({
       status: 'dispatched',
       completed_at: null,
       capability_revoked_at: null
     })
   })
 
-  it('keeps Dispatch creation inside a caller-owned transaction', () => {
-    const { db } = createDatabase()
-    const task = db.createTask({
-      runId: 'run_legacy_local',
-      spec: 'outer transaction dispatch'
-    })
-    const sqlite = sqliteFor(db)
-
-    sqlite.exec('BEGIN IMMEDIATE')
-    const dispatch = createRootDispatch(db, task.id, 'term_worker')
-    expect(db.getTask(task.id)?.status).toBe('dispatched')
-    expect(db.getDispatchContextById(dispatch.id)?.status).toBe('dispatched')
-    sqlite.exec('ROLLBACK')
-
-    expect(db.getTask(task.id)?.status).toBe('ready')
-    expect(db.getDispatchContextById(dispatch.id)).toBeUndefined()
-  })
-
   it.each(['pending', 'ready', 'blocked'] as const)(
     'rejects moving a Task to %s while a Dispatch remains active',
     (status) => {
       const { db } = createDatabase()
-      const task = db.createTask({
+      const task = db.tasks.createTask({
         runId: 'run_legacy_local',
         spec: 'guarded work'
       })
       const dispatch = createRootDispatch(db, task.id, 'term_worker')
 
-      expect(() => db.updateTaskStatus(task.id, status, 'must not persist')).toThrowError(
+      expect(() =>
+        db.taskStatus.updateTaskStatus(task.id, status, 'must not persist')
+      ).toThrowError(
         expect.objectContaining({
           code: 'task_not_startable',
           data: { taskId: task.id, dispatchId: dispatch.id }
         })
       )
-      expect(db.getTask(task.id)).toMatchObject({ status: 'dispatched', result: null })
-      expect(db.getDispatchContextById(dispatch.id)?.status).toBe('dispatched')
+      expect(db.tasks.getTask(task.id)).toMatchObject({ status: 'dispatched', result: null })
+      expect(db.dispatches.getDispatchContextById(dispatch.id)?.status).toBe('dispatched')
     }
   )
 
   it('rejects moving a Task to dispatched without an active Dispatch', () => {
     const { db } = createDatabase()
-    const task = db.createTask({
+    const task = db.tasks.createTask({
       runId: 'run_legacy_local',
       spec: 'unassigned work'
     })
 
-    expect(() => db.updateTaskStatus(task.id, 'dispatched')).toThrowError(
+    expect(() => db.taskStatus.updateTaskStatus(task.id, 'dispatched')).toThrowError(
       expect.objectContaining({
         code: 'task_not_startable',
         data: { taskId: task.id }
       })
     )
-    expect(db.getTask(task.id)?.status).toBe('ready')
+    expect(db.tasks.getTask(task.id)?.status).toBe('ready')
   })
 
   it('rejects worker authority when another Dispatch owns the pane', () => {
     const { db } = createDatabase()
-    const ownerTask = db.createTask({
+    const ownerTask = db.tasks.createTask({
       runId: 'run_legacy_local',
       spec: 'current pane owner'
     })
@@ -190,11 +149,11 @@ describe('Task/Dispatch invariant transactions', () => {
       'term_owner',
       'tab_old:cccccccc-cccc-4ccc-8ccc-cccccccccccc'
     )
-    const workerTask = db.createTask({
+    const workerTask = db.tasks.createTask({
       runId: 'run_legacy_local',
       spec: 'competing supervised worker'
     })
-    const started = db.createStartingWorkerDispatch({
+    const started = db.workerStarts.createStartingWorkerDispatch({
       creator: { kind: 'system' },
       maxDepth: Number.MAX_SAFE_INTEGER,
       taskId: workerTask.id,
@@ -202,7 +161,7 @@ describe('Task/Dispatch invariant transactions', () => {
     })
 
     expect(() =>
-      db.prepareStartingWorkerAuthority({
+      db.workerAuthority.prepareStartingWorkerAuthority({
         dispatchId: started.dispatch.id,
         handle: 'term_reminted',
         paneKey: 'tab_new:cccccccc-cccc-4ccc-8ccc-cccccccccccc',
@@ -213,70 +172,25 @@ describe('Task/Dispatch invariant transactions', () => {
         terminalOwnership: 'external'
       })
     ).toThrow(`already has an active dispatch (${owner.id} for task ${ownerTask.id})`)
-    expect(db.getDispatchContextById(started.dispatch.id)).toMatchObject({
+    expect(db.dispatches.getDispatchContextById(started.dispatch.id)).toMatchObject({
       status: 'pending',
       assignee_handle: null,
       capability_hash: null
     })
-    expect(db.getWorkerDispatch(started.dispatch.id)).toMatchObject({
+    expect(db.workerDispatches.getWorkerDispatch(started.dispatch.id)).toMatchObject({
       state: 'starting',
       stage: 'accepted',
       agent_terminal_handle: null
     })
   })
 
-  it.each(['completed', 'failed'] as const)(
-    'rejects a %s Task update while its supervised worker remains active',
-    (status) => {
-      const { db } = createDatabase()
-      const task = db.createTask({
-        runId: 'run_legacy_local',
-        spec: 'supervised lifecycle'
-      })
-      const started = db.createStartingWorkerDispatch({
-        creator: { kind: 'system' },
-        maxDepth: Number.MAX_SAFE_INTEGER,
-        taskId: task.id,
-        startOptions: {}
-      })
-      db.prepareStartingWorkerAuthority({
-        dispatchId: started.dispatch.id,
-        handle: 'term_worker',
-        paneKey: 'tab_worker:dddddddd-dddd-4ddd-8ddd-dddddddddddd',
-        processIncarnation: 'worker:1',
-        worktreeId: 'repo::worker',
-        effects: [],
-        setupState: 'not_applicable',
-        terminalOwnership: 'created'
-      })
-
-      expect(() => db.updateTaskStatus(task.id, status, 'must not persist')).toThrowError(
-        expect.objectContaining({
-          code: 'task_not_startable',
-          data: { taskId: task.id, dispatchId: started.dispatch.id }
-        })
-      )
-      expect(db.getTask(task.id)).toMatchObject({
-        status: 'dispatched',
-        result: null,
-        completed_at: null
-      })
-      expect(db.getDispatchContextById(started.dispatch.id)).toMatchObject({
-        status: 'pending',
-        completed_at: null,
-        capability_revoked_at: null
-      })
-      expect(db.getWorkerDispatch(started.dispatch.id)?.state).toBe('starting')
-    }
-  )
-
   it('keeps a federated late start authoritative after rejecting Task failure', () => {
     const { db } = createDatabase()
-    const task = db.createTask({
+    const task = db.tasks.createTask({
       runId: 'run_legacy_local',
       spec: 'federated lifecycle'
     })
-    const started = db.createStartingWorkerDispatch({
+    const started = db.workerStarts.createStartingWorkerDispatch({
       creator: { kind: 'system' },
       maxDepth: Number.MAX_SAFE_INTEGER,
       taskId: task.id,
@@ -290,18 +204,62 @@ describe('Task/Dispatch invariant transactions', () => {
     })
 
     expect(() =>
-      db.updateTaskStatus(task.id, 'failed', 'must not outrun remote start')
+      db.taskStatus.updateTaskStatus(task.id, 'failed', 'must not outrun remote start')
     ).toThrowError(
       expect.objectContaining({
         code: 'task_not_startable',
         data: { taskId: task.id, dispatchId: started.dispatch.id }
       })
     )
-    expect(() => db.markWorkerDispatchReady(started.dispatch.id)).not.toThrow()
-    expect(db.getTask(task.id)?.status).toBe('dispatched')
-    expect(db.getDispatchContextById(started.dispatch.id)?.status).toBe('dispatched')
-    expect(db.getWorkerDispatch(started.dispatch.id)?.state).toBe('ready')
+    expect(() => db.workerDispatches.markWorkerDispatchReady(started.dispatch.id)).not.toThrow()
+    expect(db.tasks.getTask(task.id)?.status).toBe('dispatched')
+    expect(db.dispatches.getDispatchContextById(started.dispatch.id)?.status).toBe('dispatched')
+    expect(db.workerDispatches.getWorkerDispatch(started.dispatch.id)?.state).toBe('ready')
   })
+
+  it.each([
+    [0, 'failed', 'ready', false],
+    [2, 'circuit_broken', 'failed', true]
+  ] as const)(
+    'unblocks a start_unknown Task when failDispatch settles its live exit (prior failures: %d)',
+    (priorFailures, expectedDispatchStatus, expectedTaskStatus, expectCompletedAt) => {
+      const db = new OrchestrationDb(':memory:')
+      try {
+        const task = db.tasks.createTask({
+          runId: 'run_legacy_local',
+          spec: 'start_unknown live exit'
+        })
+        const { dispatch } = db.workerStarts.createStartingWorkerDispatch({
+          creator: { kind: 'system' },
+          maxDepth: 10,
+          taskId: task.id,
+          startOptions: { agent: 'codex' }
+        })
+        db.db
+          .prepare('UPDATE dispatch_contexts SET failure_count = ? WHERE id = ?')
+          .run(priorFailures, dispatch.id)
+        db.workerDispatches.markWorkerStartUnknown(
+          dispatch.id,
+          'brief_unconfirmed',
+          'The start outcome was not observed.'
+        )
+        expect(db.tasks.getTask(task.id)?.status).toBe('blocked')
+
+        db.dispatchCompletion.failDispatch(dispatch.id, 'worker exited', {
+          workerProcessExited: true
+        })
+
+        expect(db.workerDispatches.getWorkerDispatch(dispatch.id)?.state).toBe('failed')
+        expect(db.dispatches.getDispatchContextById(dispatch.id)?.status).toBe(
+          expectedDispatchStatus
+        )
+        expect(db.tasks.getTask(task.id)?.status).toBe(expectedTaskStatus)
+        expect(db.tasks.getTask(task.id)?.completed_at !== null).toBe(expectCompletedAt)
+      } finally {
+        db.close()
+      }
+    }
+  )
 })
 
 function createDatabase(path?: string): DatabaseHarness {

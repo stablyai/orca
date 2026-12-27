@@ -16,6 +16,8 @@ export type GmailSearchView = {
   /** Gmail's own "about N" estimate. */
   estimate?: number
   nextPageToken?: string
+  /** The query named neither Spam, Trash nor in:anywhere, so Gmail didn't look there. */
+  spamAndTrashLeftOut?: boolean
   threads: GmailThreadSummary[]
 }
 
@@ -23,6 +25,10 @@ export type GmailAttachment = { ref: string; name: string; type?: string; size?:
 
 export type GmailMessageView = {
   ref: string
+  /** Not sent yet. `draftRef` is what draft and send take; missing when Orca couldn't find it. */
+  draft?: boolean
+  draftRef?: string
+  draftInTrash?: boolean
   from: string
   to: string
   cc?: string
@@ -38,7 +44,7 @@ export type GmailReadView = {
   ref: string
   subject: string
   messages: GmailMessageView[]
-  /** Where `--offset` picks up the bodies when there is more. */
+  /** Pass back as `--offset` to continue; an empty message reserves one position in this cursor. */
   nextOffset?: number
 }
 
@@ -60,7 +66,7 @@ export type CalendarEventSummary = {
   location?: string
   meetUrl?: string
   attendees: CalendarAttendee[]
-  /** This occurrence belongs to a repeating event. */
+  /** The event is a repeating series or one of its occurrences. */
   recurring: boolean
   status?: string
 }

@@ -12,20 +12,26 @@ import {
 } from '../workspace-selection/selector-ambiguity-recovery'
 import type { RuntimeRpcFailure } from '../../shared/remote-runtime/rpc/runtime-rpc-envelope'
 import { RuntimeClientError, RuntimeRpcFailureError } from '../runtime/connection/types'
-import { readableWslDistroCliRefusal } from '../hosts/wsl-distro-cli-refusal'
-import { resolveInvokedCliCommand } from '../orchestration/recovery/runtime-compatibility'
+import { readableCliErrorMessage } from './cli-error-explanations'
+import {
+  resolveInvokedCliCommand,
+  withInvokedCliCommandInErrorData,
+  withInvokedCliCommandInNextStep
+} from '../orchestration/recovery/runtime-compatibility'
 import { linearNotConnectedRecovery } from '../linear/linear-not-connected-recovery'
+import { computerSidecarExitRecovery } from '../computer/computer-sidecar-exit-recovery'
+import { isPathOutsideAllowedDirectoriesError } from '../../shared/file-access/local-file-access'
+import { errorMessage } from '../../shared/errors/error-message'
+import { FILE_OPEN_SYMLINK_HINT } from '../specs/file'
+import { terminalHandleRecovery } from '../terminals/terminal-handle-recovery'
+import { repoListNextStep } from '../projects/repo-list-next-step'
 
 type ContextRecovery = { nextSteps: readonly string[] } & Record<string, unknown>
-
-function staleHandleServerHint(): string {
-  return `Terminal handles belong to the Orca server that issued them. If this handle came from a paired server (for example \`${resolveInvokedCliCommand()} terminal list --environment <server>\`), pass the same --environment <server> to this command.`
-}
 
 function contextRecovery(error: unknown, context: CliErrorContext): ContextRecovery | undefined {
   const code = cliErrorCode(error)
   if (code === 'selector_not_found' && context.worktreeSelector) {
-    return worktreeSelectorRecovery(context.worktreeSelector, errorData(error))
+    return worktreeSelectorRecovery(context.worktreeSelector, errorData(error), context)
   }
   // No selector can name one of two folders sharing an id; only the error's repair step applies.
   if (code === 'selector_ambiguous' && !isDuplicateFolderIdData(errorData(error))) {
@@ -38,15 +44,11 @@ function contextRecovery(error: unknown, context: CliErrorContext): ContextRecov
   if (code === 'linear_not_connected') {
     return linearNotConnectedRecovery(context.remoteServer)
   }
-  // A remote handle sent locally looks stale rather than missing a flag.
-  if (
-    code === 'terminal_handle_stale' &&
-    context.commandPath?.[0] === 'terminal' &&
-    context.remoteServerSelected === false
-  ) {
-    return { nextSteps: [staleHandleServerHint()] }
+  const bareOpen = context.commandPath?.join(' ') === 'file open' && errorData(error) === undefined
+  if (bareOpen && isPathOutsideAllowedDirectoriesError(error)) {
+    return { nextSteps: [FILE_OPEN_SYMLINK_HINT] }
   }
-  return undefined
+  return terminalHandleRecovery(code, error, context)
 }
 
 function isDuplicateFolderIdData(data: unknown): boolean {
@@ -68,9 +70,13 @@ export function cliErrorCode(error: unknown): string | undefined {
 }
 
 export function formatCliError(error: unknown, context: CliErrorContext = {}): string {
-  const message = readableWslDistroCliRefusal(
-    error instanceof Error ? error.message : String(error)
-  )
+  const message = withInvokedCliCommandInNextStep(readableCliErrorMessage(error))
+  // The host refuses an unknown --repo with only its wire code; --json keeps the code as sent.
+  if (message === 'repo_not_found' && context.repoSelector) {
+    return formatMessageWithNextSteps(`No project matches --repo "${context.repoSelector}".`, [
+      repoListNextStep(context.remoteServer)
+    ])
+  }
   const selector = contextRecovery(error, context)
   const workspaceChoices =
     error instanceof RuntimeClientError &&
@@ -140,7 +146,8 @@ function formatRuntimeUnavailableError(message: string, error: RuntimeClientErro
   if (error instanceof RuntimeRpcFailureError) {
     return `${message}\nOrca is running but not ready for this yet. Wait a few seconds and retry; do not run '${command} open'. If it keeps failing and '${command} status --json' shows app.desktopWindowStatus "openable", Orca's window is closed: ask the user to reopen it.`
   }
-  return `${message}\nOrca is not running. Run '${command} open' first.`
+  // Agents read this; a quit is not a crash, and the CLI works again once Orca is back.
+  return `${message}\nOrca isn't running right now. Your terminal session is still running. Check '${command} status --json' and retry this command later. Run '${command} open' only if the user asks.`
 }
 
 // Streaming commands print one JSON object per line with --json, so their failure is one line too.
@@ -192,15 +199,11 @@ function cliErrorJsonResponse(
     const response = sidecarExit
       ? { ...error.response, error: { ...error.response.error, data: sidecarExit } }
       : withAutomationOwnerConflictRecovery(error.response)
-    return selector
-      ? {
-          ...response,
-          error: {
-            ...response.error,
-            data: mergeContextRecovery(response.error.data, selector)
-          }
-        }
-      : response
+    const message = withInvokedCliCommandInNextStep(response.error.message)
+    const data = withInvokedCliCommandInErrorData(
+      selector ? mergeContextRecovery(response.error.data, selector) : response.error.data
+    )
+    return { ...response, error: { ...response.error, message, data } }
   }
   return {
     id: 'local',
@@ -209,10 +212,10 @@ function cliErrorJsonResponse(
       code:
         matchAutomationOwnerConflict(error) ??
         (error instanceof RuntimeClientError ? error.code : 'runtime_error'),
-      message: stripAutomationOwnerConflictCode(
-        error instanceof Error ? error.message : String(error)
+      message: withInvokedCliCommandInNextStep(
+        stripAutomationOwnerConflictCode(errorMessage(error))
       ),
-      data: localCliErrorData(error, context)
+      data: withInvokedCliCommandInErrorData(localCliErrorData(error, context))
     },
     _meta: {
       runtimeId: null
@@ -242,7 +245,7 @@ function formatMessageWithNextSteps(message: string, nextSteps: readonly string[
   if (nextSteps.length === 0) {
     return message
   }
-  return `${message}\n${nextSteps.map((step) => `Next step: ${step}`).join('\n')}`
+  return `${message}\n${nextSteps.map((step) => `Next step: ${withInvokedCliCommandInNextStep(step)}`).join('\n')}`
 }
 
 // Preserve both mutation request IDs and selector recovery hints.
@@ -286,19 +289,6 @@ function nextStepsFromData(data: unknown): string[] {
     )
   }
   return []
-}
-
-// Older servers do not include this recovery hint in error data.
-function computerSidecarExitRecovery(error: unknown, context: CliErrorContext) {
-  if (
-    context.commandPath?.[0] !== 'computer' ||
-    cliErrorCode(error) !== 'accessibility_error' ||
-    !(error instanceof Error) ||
-    !error.message.startsWith('computer sidecar exited with code')
-  ) {
-    return undefined
-  }
-  return computerUseErrorRecoveryData('accessibility_error', error.message)
 }
 
 function localCliErrorData(error: unknown, context: CliErrorContext): unknown {

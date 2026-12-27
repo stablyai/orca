@@ -1,9 +1,9 @@
 import type { ComponentType } from 'react'
 import { Pressable, Text, View } from 'react-native'
 import { ChevronDown } from 'lucide-react-native'
-import { colors, feedback, radii, spacing } from '../../theme/mobile-theme'
-import { themedStyleSheet } from '../../theme/themed-styles'
-import { useMobileColorScheme } from '../../theme/use-mobile-color-scheme'
+import { feedback, radii, spacing } from '../../theme/mobile-theme'
+import { themedStyleSheet, useThemedStyles } from '../../theme/themed-styles'
+import { useMobileColors } from '../../theme/use-mobile-color-scheme'
 
 type IconProps = { size?: number; color?: string; strokeWidth?: number }
 
@@ -30,7 +30,8 @@ export function FilterChip({
   disabled = false,
   accessibilityLabel
 }: FilterChipProps) {
-  useMobileColorScheme()
+  const colors = useMobileColors()
+  const styles = useThemedStyles(stylesSheet)
   const color = active ? colors.textPrimary : colors.textSecondary
   return (
     <Pressable
@@ -39,30 +40,32 @@ export function FilterChip({
       accessibilityRole="button"
       accessibilityLabel={accessibilityLabel ?? label}
       accessibilityState={{ disabled, selected: active }}
-      style={[styles.touch, disabled && styles.disabled]}
+      // Keep opacity on Pressable (collapsable={false}) so pressing never reparents children during Android Fabric screen pops.
+      style={({ pressed }) => [
+        styles.touch,
+        pressed && styles.pressed,
+        disabled && styles.disabled
+      ]}
     >
-      {({ pressed }) => (
-        <View
-          style={[
-            styles.chip,
-            Icon && styles.withIcon,
-            menu && styles.withMenu,
-            active && styles.active,
-            pressed && styles.pressed
-          ]}
-        >
-          {Icon ? <Icon size={15} color={color} strokeWidth={2.2} /> : null}
-          <Text style={[styles.label, { color }]} numberOfLines={1}>
-            {label}
-          </Text>
-          {menu ? <ChevronDown size={14} color={colors.textMuted} strokeWidth={2.2} /> : null}
-        </View>
-      )}
+      <View
+        style={[
+          styles.chip,
+          Icon && styles.withIcon,
+          menu && styles.withMenu,
+          active && styles.active
+        ]}
+      >
+        {Icon ? <Icon size={15} color={color} strokeWidth={2.2} /> : null}
+        <Text style={[styles.label, { color }]} numberOfLines={1}>
+          {label}
+        </Text>
+        {menu ? <ChevronDown size={14} color={colors.textMuted} strokeWidth={2.2} /> : null}
+      </View>
     </Pressable>
   )
 }
 
-const styles = themedStyleSheet(() => ({
+const stylesSheet = themedStyleSheet((colors) => ({
   touch: {
     flexGrow: 1,
     minHeight: 44,

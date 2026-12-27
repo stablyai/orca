@@ -1,0 +1,72 @@
+---
+title: Add a custom catalog
+description: Connect Orca to a public or private Git catalog, find team plugins, troubleshoot missing listings, and learn about centrally managed enterprise catalogs.
+---
+
+import { ImagePlaceholder } from '@/components/docs/prose'
+
+A catalog is a Git repository with an `orca-catalog.json` file at its root. It tells Orca which plugins are available and which versions to install. Adding a catalog lets you browse its plugins and choose the ones you want.
+
+If you're starting from scratch, [create a catalog with your first plugin](/docs/plugins/publish). If you already have a catalog URL, you'll also need the Git ref your team uses, usually `main`.
+
+## Connect a catalog
+
+In **Settings → Plugins**, open **⋯** next to **Add plugin** and choose **Catalog sources…**.
+
+<ImagePlaceholder
+  src="/docs/plugins/menu.webp"
+  width={660}
+  height={372}
+  maxWidth={330}
+  alt="Plugin settings menu with Catalog sources between automatic updates and Development folders."
+  caption="Use the three dots for catalog settings."
+/>
+
+1. Paste the repository's HTTPS or SSH clone URL into **Git URL**. Use the repository address, without a path to the JSON file.
+2. Set **Git ref**. Use a branch such as `main` to follow new listings, or a fixed commit to keep the same catalog snapshot.
+3. Select **Add source**. Check the name, address, and pinned commit under **Sources**, then choose **Done**.
+4. In Plugins, use **Filter by catalog** to select the new source. Search for a plugin and [install it](/docs/plugins/overview).
+
+<ImagePlaceholder
+  src="/docs/plugins/catalog.webp"
+  width={1248}
+  height={1136}
+  maxWidth={624}
+  alt="Catalog sources dialog with an example team repository, main as the Git ref, and the Add source button."
+  caption="The example follows the main branch of a team catalog. Configured sources appear below the form."
+/>
+
+### Private repositories
+
+Set up Git access on the machine running Orca. For HTTPS, use a Git credential helper. For SSH, use a key available to your SSH agent. Keep tokens and passwords out of the URL. If you're targeting a remote Orca server, check access there too.
+
+Make sure members can read both the catalog and the repositories it lists. Someone who can browse the catalog but can't read a private plugin repository will see the listing and fail at install time.
+
+## Official and community catalogs
+
+- [Orca Official Plugins](https://github.com/stablyai/orca-plugins) contains the source for Orca's own plugins and the catalog that distributes them.
+- [Orca Community Plugins](https://github.com/stablyai/orca-community-plugins) lists plugins from independent publishers. Listings go through automated checks. Review the publisher and requested access yourself.
+
+Orca normally includes the community catalog by default. If you removed it, you can add it again with Git URL `https://github.com/stablyai/orca-community-plugins.git` and ref `main`.
+
+## Refresh or remove a source
+
+Use **Refresh catalogs** next to search to pick up new listings. For a single source, open **Catalog sources…** and use its refresh button. The trash button removes a source you added. To uninstall a plugin, use **Installed → ⋯ → Remove…** on its card.
+
+Orca gets updates from the catalog you installed the plugin from. If several catalogs list the same plugin ID, Orca shows a single card using the first listing. Filtering by catalog doesn't change which source the card installs.
+
+To choose a specific source, use the [Orca CLI](/docs/cli/overview) with `--catalog`. If the plugin is already installed from another source, remove it first. Replace the sample ID and URL with your plugin ID and configured catalog URL. On Linux, use `orca-ide` in place of `orca`.
+
+```bash
+orca plugin install acme.dusk --catalog https://github.com/acme/orca-plugins.git
+```
+
+## If a plugin is missing
+
+- **Catalog won't load.** Check the clone URL, read access, and whether the selected ref contains `orca-catalog.json` at the root.
+- **Catalog loads but the plugin is missing.** Clear search and filters, then refresh. Ask the maintainer to [validate the catalog](/docs/plugins/publish#validate-and-share). Orca can skip an invalid entry while displaying the others.
+- **Needs Orca X.** None of the listed releases supports your current version. Update Orca or ask the maintainer to list an earlier compatible release.
+
+## Centrally managed catalogs
+
+Enterprises can centrally manage custom catalogs for their teams and disable community catalogs. Sources managed by your organization are labeled in **Catalog sources…**. For setup and policy details, contact [help@stably.ai](mailto:help@stably.ai).

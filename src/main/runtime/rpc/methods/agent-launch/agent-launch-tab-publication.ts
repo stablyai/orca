@@ -27,7 +27,6 @@ import {
 import type { RpcContext } from '../../core'
 import type { AgentLaunchParams } from '../../../../../shared/rpc-contract/agent-launch/agent-launch-params'
 import { agentLaunchOperationCallerKey } from './agent-launch-replay'
-import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../../../../../shared/workspace-layout/layout-owner-switch'
 
 /** Paired launches move only the caller's view; both early publication and spawn must obey this. */
 export function agentLaunchMovesHostWindow(
@@ -126,8 +125,6 @@ export async function publishAgentLaunchTabEarly(
     // An explicit chat's tab is the session's; a refusal is answered after admission, not here.
     params.surface === 'chat' ||
     !readsEarlyLaunchTab(context) ||
-    // Switch point: main writes the tab of a workspace it owns itself, window or not.
-    !(ORCA_LAYOUT_OWNER_IS_MAIN || runtime.canPublishAgentLaunchTab()) ||
     // Never touch an occupied reserved pane; attaching would run this launch into another agent.
     (params.paneKey !== undefined && runtime.hasLiveTerminalForPaneKey(params.paneKey))
   ) {
@@ -135,6 +132,10 @@ export async function publishAgentLaunchTabEarly(
   }
   let workspace: Awaited<ReturnType<typeof runtime.showTerminalWorkspaceLaunchScope>>
   try {
+    // A teammate's own workspace in a Home is headless, as on a paired server: its tab comes at spawn.
+    if (await runtime.callerTabLists.holderOf(params.target.worktree, context.callerScope)) {
+      return null
+    }
     workspace = await runtime.showTerminalWorkspaceLaunchScope(params.target.worktree)
   } catch {
     // The launch resolves it again after admission and answers for it there.
@@ -160,6 +161,7 @@ export async function publishAgentLaunchTabEarly(
   if (!pane) {
     return null
   }
+  const address = { worktreeId: workspace.id, tabId: pane.tabId, leafId: pane.leafId }
   // Before the window hears of the tab, so a pane that mounts at once already waits.
   const running = trackRunningAgentLaunchPane({ worktreeId: workspace.id, paneKey })
   let publishing: ReturnType<typeof runtime.publishAgentLaunchTab>
@@ -175,9 +177,9 @@ export async function publishAgentLaunchTabEarly(
       ...(params.prompt?.text ? { prompt: params.prompt.text } : {}),
       ...(params.operationId ? { operationId: params.operationId } : {})
     }
-    // Switch point: a workspace main owns gets its tab in main's layout; any other, the window's.
+    // A workspace main owns gets its tab in main's layout; any other, the window's.
     publishing =
-      (ORCA_LAYOUT_OWNER_IS_MAIN ? runtime.publishAgentLaunchTabInMainLayout(request) : null) ??
+      runtime.parts.tabEdits.mainLayoutLaunchTabs.publish(request) ??
       runtime.publishAgentLaunchTab(request)
   } catch (error) {
     running.finish({ kind: 'proceed' })
@@ -191,14 +193,20 @@ export async function publishAgentLaunchTabEarly(
     paneKey,
     publishing,
     finishRunning: (verdict) => running.finish(verdict),
-    agentBound: () => running.agentBound(),
+    agentBound: () => {
+      running.agentBound()
+      const ptyId = runtime.getLivePtyIdForPaneKey(paneKey)
+      if (ptyId) {
+        // An unmounted pane never attaches, so the window binds the agent to its tab here.
+        runtime.reportAgentLaunchPaneVerdict(address, { kind: 'proceed', ptyId })
+      }
+    },
     paneIsLive: () => runtime.hasLiveTerminalForPaneKey(paneKey),
     closedByUser: () => running.closedByUser(),
     report: (verdict) => {
-      const address = { worktreeId: workspace.id, tabId: pane.tabId, leafId: pane.leafId }
       // Main withdraws panes it owns; the window still receives the verdict to release retained launch state.
-      if (ORCA_LAYOUT_OWNER_IS_MAIN && verdict.kind === 'withdrawn') {
-        runtime.withdrawAgentLaunchPaneInMainLayout(address)
+      if (verdict.kind === 'withdrawn') {
+        runtime.parts.tabEdits.mainLayoutLaunchTabs.withdraw(address)
       }
       runtime.reportAgentLaunchPaneVerdict(address, verdict)
     }
@@ -252,7 +260,9 @@ function trackEarlyAgentLaunchTab(args: {
       }
       void published.then((answer) => {
         // Remove only this request's new empty tab, never a live pane restored by replay.
-        const nothingWillRunHere = !executing || ranHere === false
+        // `agent_unconfigured` is refused before any spawn, and its caller already has the full reason.
+        const nothingWillRunHere =
+          !executing || ranHere === false || failureCode === 'agent_unconfigured'
         const takeBack = answer?.created === true && nothingWillRunHere && !args.paneIsLive()
         // Every empty published pane needs a verdict: withdrawal, launch elsewhere, failure, or ordinary terminal.
         const live = args.paneIsLive()

@@ -14,16 +14,57 @@ export type SpeechServiceFactories = {
   createModelManager(customModelsDir: string | undefined): ModelManager
   /** `gpuEnabled` reads the user's Voice setting at each recognizer start. */
   createSttService(models: ModelManager, gpuEnabled: () => boolean): SttService
+  /** The system locale the host's menus use, which decides how Auto-detect writes Chinese. */
+  getSystemLocale?: () => string
 }
 
 let factories: SpeechServiceFactories | null = null
+let factoriesLoader: (() => Promise<SpeechServiceFactories>) | null = null
+let factoriesPromise: Promise<void> | null = null
 let modelManager: ModelManager | null = null
 let sttService: SttService | null = null
+let shutDown = false
 
 export function setSpeechServiceFactories(next: SpeechServiceFactories | null): void {
   factories = next
+  factoriesLoader = null
+  factoriesPromise = null
   modelManager = null
   sttService = null
+}
+
+export function setSpeechServiceFactoriesLoader(
+  loader: (() => Promise<SpeechServiceFactories>) | null
+): void {
+  factories = null
+  factoriesLoader = loader
+  factoriesPromise = null
+  modelManager = null
+  sttService = null
+}
+
+export function ensureSpeechServiceFactories(): Promise<void> {
+  if (factories || !factoriesLoader) {
+    return Promise.resolve()
+  }
+  if (!factoriesPromise) {
+    const loader = factoriesLoader
+    factoriesPromise = loader()
+      .then((loaded) => {
+        if (factoriesLoader === loader && !factories) {
+          factories = loaded
+        }
+      })
+      .catch((error: unknown) => {
+        factoriesPromise = null
+        throw error
+      })
+  }
+  return factoriesPromise
+}
+
+export function getSpeechHostSystemLocale(): string {
+  return factories?.getSystemLocale?.() ?? Intl.DateTimeFormat().resolvedOptions().locale
 }
 
 function requireFactories(): SpeechServiceFactories {
@@ -48,6 +89,9 @@ export function getSpeechSttService(store: SpeechSettingsStore): SttService {
       getSpeechModelManager(store),
       () => store.getSettings().voice?.speechGpu !== 'off'
     )
+    if (shutDown) {
+      void sttService.shutDown()
+    }
   }
   return sttService
 }
@@ -55,4 +99,10 @@ export function getSpeechSttService(store: SpeechSettingsStore): SttService {
 /** The service only if something already created it, so a host with voice off never builds one. */
 export function findSpeechSttService(): SttService | null {
   return sttService
+}
+
+/** For app exit; a service created later (a warm-up still loading) starts no speech process either. */
+export function shutDownSpeechSttService(): Promise<void> {
+  shutDown = true
+  return sttService?.shutDown() ?? Promise.resolve()
 }

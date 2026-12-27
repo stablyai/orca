@@ -1,13 +1,28 @@
-import { lstat, opendir, readFile, realpath, stat } from 'node:fs/promises'
+import { lstat, readFile, realpath, stat } from 'node:fs/promises'
 import { join } from 'node:path'
 import { isPathInsideOrEqual } from '../../../../shared/file-access/cross-platform-path'
 import { isDefinitiveAbsence } from '../../../../shared/errors/definitive-filesystem-absence'
+import { waitForPromiseWithSignal } from '#shared/concurrency/abort-signal-reason'
 import { abortSignalWithTimeout } from '../../../lib/abort-signal-with-timeout'
 import type { WorktreeAtRiskLocalFiles } from '../../../../shared/worktree/removal/at-risk-local-files'
-import { gitOptionalLocksDisabledEnv } from '../../command-runner/git-environment/git-process-env'
-import type { GitRuntimeOptions } from '../../command-runner/git-runtime-options'
+import {
+  type GitRuntimeOptions,
+  gitReadOptionsForWorktree
+} from '../../command-runner/git-runtime-options'
+import { gitExecFileAsync } from '../../command-runner/git-exec-file'
 import { gitStreamStdout } from '../../command-runner/git-stream-stdout'
 import { createAbortError } from '../../command-runner/process-capture/abort-error'
+import { openDirectory } from '../../../../shared/open-directory'
+import { readGitAdminFile } from '#shared/git/metadata/git-common-directory'
+import { withRepositoryGitCause } from '../../repository-git-cause'
+import { resolveGitDir } from '../../source-control/resolve-git-dir'
+import { listHiddenTrackedEdits } from './hidden-tracked-edits'
+import { isRegenerableEntry, isRegenerablePath } from './regenerable-local-paths'
+import {
+  dropProjectOutputPaths,
+  isProjectFileEntry,
+  isProjectOutputDirectoryName
+} from './msbuild-project-output'
 
 // --directory collapses wholly ignored directories (node_modules/) into one row.
 const LIST_IGNORED_ARGS = [
@@ -19,6 +34,8 @@ const LIST_IGNORED_ARGS = [
   '--directory',
   '--no-empty-directory'
 ]
+// Where a paused rebase or merge keeps the stash commit of the edits --autostash set aside.
+const AUTOSTASH_FILES = ['rebase-merge/autostash', 'rebase-apply/autostash', 'MERGE_AUTOSTASH']
 const DEFAULT_DEADLINE_MS = 8_000
 const MAX_LISTED_PATHS = 5_000
 const MAX_VISITED_ENTRIES = 1_000
@@ -26,52 +43,6 @@ const MAX_COMPARED_BYTES = 32 * 1024 * 1024
 const MAX_COMPARED_FILE_BYTES = 4 * 1024 * 1024
 const SAMPLE_PATH_LIMIT = 3
 const MAX_RETURNED_PATHS = 200
-
-// Dependency, build and cache output that a fresh checkout regenerates.
-const REGENERABLE_DIRECTORY_NAMES: ReadonlySet<string> = new Set([
-  'node_modules',
-  'bower_components',
-  '.pnpm-store',
-  '.yarn',
-  'dist',
-  'build',
-  'out',
-  '.next',
-  '.nuxt',
-  '.svelte-kit',
-  '.angular',
-  '.expo',
-  '.output',
-  '.vite',
-  '.turbo',
-  '.parcel-cache',
-  '.cache',
-  'target',
-  '.gradle',
-  '.dart_tool',
-  'Pods',
-  'vendor',
-  '_build',
-  '.terraform',
-  'DerivedData',
-  '.build',
-  '.venv',
-  'venv',
-  '__pycache__',
-  '.pytest_cache',
-  '.mypy_cache',
-  '.ruff_cache',
-  '.tox',
-  'coverage',
-  '.nyc_output'
-])
-const DISPOSABLE_FILE_NAMES: ReadonlySet<string> = new Set([
-  '.DS_Store',
-  'Thumbs.db',
-  'desktop.ini',
-  '.eslintcache'
-])
-const DISPOSABLE_FILE_SUFFIXES = ['.pyc', '.pyo', '.tsbuildinfo', '.log']
 
 /** saved: a copy survives removal; unsaved: removal loses it; unknown: a budget or deadline cut the check. */
 type EntryVerdict = 'saved' | 'unsaved' | 'unknown'
@@ -83,12 +54,13 @@ type ComparisonBudget = {
 }
 
 /**
- * Ignored files `git worktree remove` would delete that the main checkout has no identical copy of.
+ * Ignored files `git worktree remove` would delete that the main checkout has no identical copy of,
+ * plus tracked edits hidden from `git status`, or set aside by a paused rebase or merge.
  * Regenerable output and symlinks are never at risk; the git listing and the file comparisons each get the deadline.
  */
 export async function readWorktreeAtRiskLocalFiles(args: {
   worktreePath: string
-  /** Identical copies here are recoverable; null counts every ignored file. */
+  /** Identical copies here are recoverable; null counts every ignored file and skips hidden tracked edits. */
   mainCheckoutPath: string | null
   gitOptions?: GitRuntimeOptions
   deadlineMs?: number
@@ -99,10 +71,22 @@ export async function readWorktreeAtRiskLocalFiles(args: {
   }
   const deadlineMs = args.deadlineMs ?? DEFAULT_DEADLINE_MS
   // Git's own timer starts after admission, so queueing behind other git work cannot cut the listing short.
-  const listing = await listIgnoredPaths(args.worktreePath, args.gitOptions, deadlineMs)
-  if (args.mainCheckoutPath === null) {
-    return summarizeAtRiskPaths(listing.paths, listing.complete)
-  }
+  const [listing, hiddenEdits, autostashedPaths] = await withRepositoryGitCause(
+    args.worktreePath,
+    args.gitOptions ?? {},
+    { family: 'status', reason: 'at-risk-files', cache: 'uncached' },
+    () =>
+      Promise.all([
+        listIgnoredPaths(args.worktreePath, args.gitOptions, deadlineMs),
+        // Submodule removal passes null and refuses on any result; hidden edits only warn.
+        args.mainCheckoutPath === null
+          ? []
+          : listHiddenTrackedEdits(args.worktreePath, args.gitOptions, deadlineMs),
+        args.mainCheckoutPath === null
+          ? []
+          : listAutostashedPaths(args.worktreePath, args.gitOptions, deadlineMs)
+      ])
+  )
   const signal = abortSignalWithTimeout(parentSignal, deadlineMs)
   // File reads cannot all take a signal; racing the deadline keeps a stalled mount from hanging the scan.
   const deadline = new Promise<'unknown'>((resolve) => {
@@ -111,6 +95,23 @@ export async function readWorktreeAtRiskLocalFiles(args: {
     }
     signal.addEventListener('abort', () => resolve('unknown'), { once: true })
   })
+  const listedPaths = await Promise.race([
+    dropProjectOutputPaths(args.worktreePath, listing.paths, signal),
+    deadline
+  ])
+  if (listedPaths === 'unknown') {
+    if (parentSignal?.aborted) {
+      throw createAbortError()
+    }
+    // With a main checkout, only compared paths are at risk; the rest stay unverified.
+    return summarizeAtRiskPaths(
+      args.mainCheckoutPath === null ? listing.paths : autostashedPaths,
+      false
+    )
+  }
+  if (args.mainCheckoutPath === null) {
+    return summarizeAtRiskPaths(listedPaths, listing.complete)
+  }
   const worktreeRealPath = await Promise.race([
     realpath(args.worktreePath).catch(() => args.worktreePath),
     deadline
@@ -121,9 +122,10 @@ export async function readWorktreeAtRiskLocalFiles(args: {
     signal,
     worktreeRealPath: worktreeRealPath === 'unknown' ? args.worktreePath : worktreeRealPath
   }
-  const atRiskPaths: string[] = []
+  // The file on disk no longer holds these edits, so comparing it with the main checkout proves nothing.
+  const atRiskPaths = new Set(autostashedPaths)
   let unverified = false
-  for (const relativePath of listing.paths) {
+  for (const relativePath of [...listedPaths, ...hiddenEdits]) {
     if (!hasBudgetLeft(budget)) {
       unverified = true
       break
@@ -137,7 +139,7 @@ export async function readWorktreeAtRiskLocalFiles(args: {
       deadline
     ])
     if (verdict === 'unsaved') {
-      atRiskPaths.push(relativePath)
+      atRiskPaths.add(relativePath)
     } else if (verdict === 'unknown') {
       unverified = true
     }
@@ -145,7 +147,7 @@ export async function readWorktreeAtRiskLocalFiles(args: {
   if (parentSignal?.aborted) {
     throw createAbortError()
   }
-  return summarizeAtRiskPaths(atRiskPaths, listing.complete && !unverified)
+  return summarizeAtRiskPaths([...atRiskPaths], listing.complete && !unverified)
 }
 
 async function listIgnoredPaths(
@@ -167,7 +169,6 @@ async function listIgnoredPaths(
       wslDistro: options.wslDistro,
       admissionTier: options.admissionTier ?? 'background',
       preferWslDirectGit: true,
-      env: gitOptionalLocksDisabledEnv(),
       ...(options.signal ? { signal: options.signal } : {}),
       timeoutMs,
       onStdout: (chunk) => {
@@ -189,25 +190,49 @@ async function listIgnoredPaths(
   }
 }
 
-function isRegenerablePath(relativePath: string): boolean {
-  const isDirectory = relativePath.endsWith('/')
-  const segments = relativePath.split('/').filter((segment) => segment.length > 0)
-  const name = segments.pop() ?? ''
-  return (
-    segments.some((segment) => REGENERABLE_DIRECTORY_NAMES.has(segment)) ||
-    isRegenerableEntry(name, isDirectory)
+async function readAutostashCommit(
+  worktreePath: string,
+  options: GitRuntimeOptions,
+  signal: AbortSignal
+): Promise<string | undefined> {
+  const gitDir = await resolveGitDir(worktreePath, options)
+  const stashes = await Promise.all(
+    AUTOSTASH_FILES.map((file) => readGitAdminFile(join(gitDir, file), signal))
   )
+  return stashes.find((oid) => oid !== null)?.trim()
 }
 
-function isRegenerableEntry(name: string, isDirectory: boolean): boolean {
-  return isDirectory ? REGENERABLE_DIRECTORY_NAMES.has(name) : isDisposableFileName(name)
-}
-
-function isDisposableFileName(name: string): boolean {
-  return (
-    DISPOSABLE_FILE_NAMES.has(name) ||
-    DISPOSABLE_FILE_SUFFIXES.some((suffix) => name.endsWith(suffix))
-  )
+/** Best effort, like the hidden edits: deleting the worktree's Git directory drops the only pointer to the stash. */
+async function listAutostashedPaths(
+  worktreePath: string,
+  options: GitRuntimeOptions = {},
+  timeoutMs: number
+): Promise<string[]> {
+  try {
+    const signal = abortSignalWithTimeout(options.signal, timeoutMs)
+    const stash = await waitForPromiseWithSignal(
+      readAutostashCommit(worktreePath, options, signal),
+      signal
+    )
+    if (!stash) {
+      return []
+    }
+    const { stdout } = await gitExecFileAsync(
+      // -m also compares with the stashed index, for staged edits the file on disk no longer had.
+      ['diff-tree', '-m', '-r', '-z', '--name-only', '--no-renames', '--no-commit-id', stash, '--'],
+      {
+        ...gitReadOptionsForWorktree(worktreePath, options),
+        admissionTier: options.admissionTier ?? 'background',
+        timeout: timeoutMs
+      }
+    )
+    return [...new Set(stdout.split('\0').filter(Boolean))]
+  } catch (error) {
+    if (options.signal?.aborted) {
+      throw error
+    }
+    return []
+  }
 }
 
 async function readEntryVerdict(
@@ -241,17 +266,42 @@ async function readDirectoryVerdict(
   budget: ComparisonBudget
 ): Promise<EntryVerdict> {
   try {
-    // Streamed so a huge directory costs at most the entry budget, never a full listing.
-    for await (const child of await opendir(worktreeDirectory)) {
+    let hasProjectFile = false
+    // Held until the listing ends, since the project file may come after them.
+    const projectOutputNames: string[] = []
+    // Streamed so a huge directory costs at most the entry budget (Windows lists it in full).
+    for await (const child of await openDirectory(worktreeDirectory)) {
       if (isRegenerableEntry(child.name, child.isDirectory())) {
         if (!spendBudgetEntry(budget)) {
           return 'unknown'
         }
         continue
       }
+      if (child.isDirectory() && isProjectOutputDirectoryName(child.name)) {
+        projectOutputNames.push(child.name)
+        continue
+      }
+      hasProjectFile ||= await isProjectFileEntry(worktreeDirectory, child)
       const verdict = await readEntryVerdict(
         join(worktreeDirectory, child.name),
         join(mainDirectory, child.name),
+        budget
+      )
+      if (verdict !== 'saved') {
+        return verdict
+      }
+    }
+    // Build output beside a project file is regenerable; without one it is compared like any entry.
+    for (const name of projectOutputNames) {
+      if (hasProjectFile) {
+        if (!spendBudgetEntry(budget)) {
+          return 'unknown'
+        }
+        continue
+      }
+      const verdict = await readEntryVerdict(
+        join(worktreeDirectory, name),
+        join(mainDirectory, name),
         budget
       )
       if (verdict !== 'saved') {

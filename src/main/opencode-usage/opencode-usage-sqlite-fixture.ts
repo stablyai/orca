@@ -37,7 +37,7 @@ const LEGACY_SESSION_TABLE = `
   );
 `
 
-const V2_SESSION_TABLE = `
+export const V2_SESSION_TABLE = `
   CREATE TABLE session_v2 (
     id TEXT PRIMARY KEY, project_id TEXT NOT NULL, workspace_id TEXT, parent_id TEXT,
     fork_session_id TEXT, fork_boundary TEXT, slug TEXT NOT NULL, directory TEXT NOT NULL,
@@ -93,6 +93,16 @@ export type OpenCodeUsageFixtureSession = {
 /** Migrated databases retain frozen v1 rows alongside their live v2 copies. */
 export type OpenCodeUsageFixtureGeneration = 'v1' | 'migrated' | 'v2-only'
 
+/** Assistant rows record the model ACP sessions never write to session.model. */
+export type OpenCodeUsageFixtureAssistantMessage = {
+  sessionId: string
+  timeCreated?: number
+} & (
+  | { model: string }
+  /** Replaces the serialized message, e.g. to store malformed JSON. */
+  | { rawData: string }
+)
+
 export type OpenCodeUsageFixtureSpec = {
   generation: OpenCodeUsageFixtureGeneration
   /** Ignored for v2-only. */
@@ -101,6 +111,8 @@ export type OpenCodeUsageFixtureSpec = {
   v2Sessions?: readonly OpenCodeUsageFixtureSession[]
   /** Omit v2 totals; ignored for v1. */
   v2WithoutTokenColumns?: boolean
+  /** Inserted into session_message, or into the legacy message table for v1. */
+  assistantMessages?: readonly OpenCodeUsageFixtureAssistantMessage[]
   worktree?: string
 }
 
@@ -146,6 +158,44 @@ function insertSession(
   ).run(...identity, ...usage)
 }
 
+function serializeAssistantMessage(
+  message: OpenCodeUsageFixtureAssistantMessage,
+  legacy: boolean
+): string {
+  if ('rawData' in message) {
+    return message.rawData
+  }
+  // Both generations store the message without its id; v1 rows also carry role and flat model ids.
+  return JSON.stringify(
+    legacy
+      ? { role: 'assistant', modelID: message.model, providerID: 'anthropic' }
+      : { model: { id: message.model, providerID: 'anthropic' } }
+  )
+}
+
+function insertAssistantMessages(db: SyncDatabase, spec: OpenCodeUsageFixtureSpec): void {
+  const legacy = spec.generation === 'v1'
+  const insertMessage = legacy
+    ? db.prepare(
+        `INSERT INTO message (id, session_id, time_created, time_updated, data)
+         VALUES (?, ?, ?, ?, ?)`
+      )
+    : db.prepare(
+        `INSERT INTO session_message (id, session_id, time_created, time_updated, data, type, seq)
+         VALUES (?, ?, ?, ?, ?, 'assistant', ?)`
+      )
+  ;(spec.assistantMessages ?? []).forEach((message, index) => {
+    const created = message.timeCreated ?? OPENCODE_USAGE_FIXTURE_EPOCH_MS + index
+    const row = [`msg-${index}`, message.sessionId, created, created]
+    const data = serializeAssistantMessage(message, legacy)
+    if (legacy) {
+      insertMessage.run(...row, data)
+    } else {
+      insertMessage.run(...row, data, index)
+    }
+  })
+}
+
 export function writeOpenCodeUsageDatabase(dbPath: string, spec: OpenCodeUsageFixtureSpec): void {
   mkdirSync(dirname(dbPath), { recursive: true })
   const db = new SyncDatabase(dbPath)
@@ -176,6 +226,7 @@ export function writeOpenCodeUsageDatabase(dbPath: string, spec: OpenCodeUsageFi
         insertSession(db, 'session_v2', session, !spec.v2WithoutTokenColumns)
       }
     }
+    insertAssistantMessages(db, spec)
   } finally {
     db.close()
   }

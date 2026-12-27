@@ -1,7 +1,10 @@
-import { createHash } from 'node:crypto'
-import { existsSync, readFileSync, realpathSync } from 'node:fs'
-import { join } from 'node:path'
+import { existsSync, realpathSync } from 'node:fs'
+import { join, resolve } from 'node:path'
 import { getAppEnvironment, hasAppEnvironment } from '../../shared/app-lifecycle/app-environment'
+import {
+  currentWorkerEntryLayout,
+  resolveDevCheckoutRoot
+} from '../worker-threads/worker-thread-entry-path'
 import { quotePosixShell } from '../../shared/shell/launch/shell-argument-quoting'
 import {
   BUNDLED_RIPGREP_PACKAGE_BIN_DIR,
@@ -15,8 +18,6 @@ import {
 const PATH_RIPGREP_COMMAND = 'rg'
 
 const resolvedPaths = new Map<BundledRipgrepPlatform, string | null>()
-const contentKeys = new Map<BundledRipgrepPlatform, string | null>()
-
 function isPackagedApp(): boolean {
   return hasAppEnvironment() && getAppEnvironment().isPackaged()
 }
@@ -37,7 +38,13 @@ function candidatePaths(platform: string): string[] {
     return candidates
   }
   // Dev/test binaries live under node_modules in the checkout.
-  const roots = [hasAppEnvironment() ? getAppEnvironment().getAppPath() : null, process.cwd()]
+  // Never process.cwd(): a cloned repo could plant node_modules/@vscode/ripgrep-universal/bin/<os-arch>/rg there.
+  const roots = [
+    hasAppEnvironment() ? getAppEnvironment().getAppPath() : null,
+    resolveDevCheckoutRoot(currentWorkerEntryLayout(__dirname)),
+    // Unbundled test runs execute this module from src/main/ripgrep.
+    /[\\/]src[\\/]main[\\/]ripgrep$/.test(__dirname) ? resolve(__dirname, '../../..') : null
+  ]
   for (const root of roots) {
     if (root) {
       candidates.push(join(root, BUNDLED_RIPGREP_PACKAGE_BIN_DIR, platform, binaryName))
@@ -51,18 +58,6 @@ function realpathOrSelf(path: string): string {
     return realpathSync(path)
   } catch {
     return path
-  }
-}
-
-// Hash failure must not break relay deployment; this key only gates upload.
-function hashBinary(binaryPath: string | null): string | null {
-  if (!binaryPath) {
-    return null
-  }
-  try {
-    return createHash('sha256').update(readFileSync(binaryPath)).digest('hex').slice(0, 16)
-  } catch {
-    return null
   }
 }
 
@@ -101,14 +96,6 @@ export function bundledRipgrepWslSpawnOptions(command: string): { wslShellComman
   return {
     wslShellCommand: `"$(d=$(wslpath -u ${quotePosixShell(ripgrepRoot)} 2>/dev/null); case "$(uname -m)" in aarch64|arm64) a=linux-arm64;; *) a=linux-x64;; esac; if [ -n "$d" ]; then printf %s "$d/$a/rg"; else printf /dev/null/orca-ripgrep-unavailable; fi)"`
   }
-}
-
-/** Hash shipped bytes so package changes, rebuilds and signing changes invalidate SSH upload caches. */
-export function bundledRipgrepContentKey(platform: BundledRipgrepPlatform): string | null {
-  if (!contentKeys.has(platform)) {
-    contentKeys.set(platform, hashBinary(resolveBundledRipgrepPath(platform)))
-  }
-  return contentKeys.get(platform) ?? null
 }
 
 // No git/readdir fallback: partial listings would hide damaged installs or security-software blocks.

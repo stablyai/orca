@@ -19,7 +19,7 @@ import {
 } from '@/components/editor/document-images/useLocalImageSrc'
 import { useIntlLocale, useTranslate } from '@/i18n/use-translate'
 import { chatImageAccess } from '@/lib/files/access/local-file-access'
-import { WORKSPACE_FILE_PATH_MIME } from '@/lib/files/drop/workspace-file-drag'
+import { writeWorkspaceFileDragPaths } from '@/lib/files/drop/workspace-file-drag'
 import { writeWorkspaceFileDragSourceForWorkspace } from '@/lib/files/drop/workspace-file-drag-source'
 import { getLocalPathOpenOwnerForRoute } from '@/lib/files/os-open/local-path-open-guard'
 import {
@@ -112,7 +112,7 @@ function TerminalImageChip({
           }}
           onDragStart={(event) => {
             setPreviewOpen(false)
-            event.dataTransfer.setData(WORKSPACE_FILE_PATH_MIME, image.path)
+            writeWorkspaceFileDragPaths(event.dataTransfer, [image.path])
             writeWorkspaceFileDragSourceForWorkspace(event.dataTransfer, location.worktreeId)
             event.dataTransfer.effectAllowed = 'copy'
           }}
@@ -222,7 +222,7 @@ function TerminalImagePreview({
             aria-hidden
             className="absolute inset-0 flex items-center justify-center bg-muted/60 animate-pulse motion-reduce:animate-none"
           >
-            <ImageIcon className="size-5 text-muted-foreground/35" />
+            <ImageIcon className="size-5 text-muted-foreground opacity-35 forced-colors:opacity-100" />
           </div>
         )}
         {src && (

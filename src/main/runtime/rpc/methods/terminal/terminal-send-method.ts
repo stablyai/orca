@@ -2,27 +2,26 @@ import {
   isTerminalInputPaused,
   TerminalInputPausedError
 } from '../../../terminal/input/terminal-input-admission'
-import { assertLegacyAiVaultResumeCommandAllowed } from '../../../../ai-vault/structured-sessions/structured-session-ownership'
-import { InvalidArgumentError, defineMethod } from '../../core'
-import { isTerminalQueryReply } from '../../../../../shared/terminal/protocol/queries/terminal-query-reply'
+import { isComposerOccupiedRefusal } from '../../../terminal/input/occupied-agent-composer'
+import { defineMethod } from '../../core'
 import { isUntypedTerminalInput } from '../../../../../shared/terminal/input/terminal-untyped-input'
 import { assertTerminalAgentSendable } from '../../terminal/terminal-agent-send-guard'
 import { TerminalSend } from '../../../../../shared/rpc-contract/terminal/terminal-unary-params'
 import type { RuntimeTerminalSend } from '../../../../../shared/terminal/runtime/runtime-terminal-send-contract'
 import {
   assertTerminalSendExactPtyBinding,
-  commitMobileInputFloorClaim,
+  canonicalMobileViewportClient,
   getTerminalSendGuardRefusedReason,
   terminalInputSourceForClient,
   isTerminalSendGuardNotWritable,
+  terminalSendAfterWrite,
   resolveMobileFloorClientId,
+  validateMobileQueryReplyClientId,
   type MobileInputFloorClaimHolder
 } from './terminal-input-delivery'
 import { updateViewportForClient } from './terminal-viewport-update'
-import {
-  assertTerminalSendTextsWithinLimit,
-  isGuardedCombinedTerminalSend
-} from './terminal-send-pre-wake-refusal'
+import { isGuardedCombinedTerminalSend } from './terminal-send-pre-wake-refusal'
+import { assertTerminalSendTextsAllowed } from './terminal-send-text-check'
 import {
   ensureUnsupportedTerminalPromptReceipt,
   observeReplayedTerminalPrompt
@@ -47,6 +46,8 @@ export const TERMINAL_SEND_METHODS = [
   defineMethod({
     name: 'terminal.send',
     permission: 'workspace',
+    share: 'not-shared',
+    callers: { phone: 'execution-host', teammate: { class: 'scoped', hostWindow: 'none' } },
     params: TerminalSend,
     handler: withTerminalInputSequence(
       async (
@@ -55,6 +56,7 @@ export const TERMINAL_SEND_METHODS = [
           runtime,
           caller,
           clientId,
+          pairedDeviceId,
           signal,
           orchestrationMutation,
           recordMutationReceipt,
@@ -64,32 +66,13 @@ export const TERMINAL_SEND_METHODS = [
         assertSequenceBinding
       ) => {
         const inputSource = terminalInputSourceForClient(params.client, caller)
-        await assertTerminalSendTextsWithinLimit(params)
-        if (params.text) {
-          await assertLegacyAiVaultResumeCommandAllowed(params.text, () =>
-            runtime.ensureStructuredAgentSessionHost()
-          )
-        }
-        if (params.resolvedLaunchDraft?.text) {
-          await assertLegacyAiVaultResumeCommandAllowed(params.resolvedLaunchDraft.text, () =>
-            runtime.ensureStructuredAgentSessionHost()
-          )
-        }
-        const queryReplyClientId = clientId ?? params.client?.id
-        if (
-          params.inputKind === 'query-reply' &&
-          (!params.text ||
-            !isTerminalQueryReply(params.text) ||
-            params.enter === true ||
-            params.interrupt === true ||
-            params.agentPrompt === true ||
-            params.requireAgentStatus !== undefined ||
-            params.client?.type !== 'mobile' ||
-            !queryReplyClientId ||
-            (clientId !== undefined && params.client.id !== clientId))
-        ) {
-          throw new InvalidArgumentError('Invalid terminal query reply')
-        }
+        await assertTerminalSendTextsAllowed(params, runtime)
+        const canonicalClient = canonicalMobileViewportClient(params.client, pairedDeviceId)
+        const queryReplyClientId = validateMobileQueryReplyClientId(
+          params,
+          clientId,
+          canonicalClient
+        )
         const replayObservation = await observeReplayedTerminalPrompt(
           runtime,
           params.terminal,
@@ -105,15 +88,15 @@ export const TERMINAL_SEND_METHODS = [
         }
         // A slept agent resumes in place first, so every check below reads its woken process.
         if (params.inputKind !== 'query-reply' && (params.text || params.enter)) {
-          await runtime.wakeSleptAgentHandle(params.terminal, { signal })
+          await runtime.parts.resume.wakeSleptAgentHandle(params.terminal, { signal })
         }
         // Reject stale handles before evaluating driver/lock state on the wrong PTY (#7718).
         const leaf = runtime.resolveLiveLeafForHandle(params.terminal)
         const driver = leaf?.ptyId ? runtime.getDriver(leaf.ptyId) : null
         if (
-          params.inputKind === 'query-reply' &&
+          queryReplyClientId &&
           leaf?.ptyId &&
-          (!runtime.isMobileTerminalQueryReplyAuthority(leaf.ptyId, queryReplyClientId!) ||
+          (!runtime.isMobileTerminalQueryReplyAuthority(leaf.ptyId, queryReplyClientId) ||
             !runtime.shouldForwardTerminalQueryReply(leaf.ptyId, params.text!))
         ) {
           return refusedSend(params.terminal)
@@ -187,7 +170,7 @@ export const TERMINAL_SEND_METHODS = [
                 }
               }
             : undefined
-        const mobileFloorClientId = resolveMobileFloorClientId(driver, params.client)
+        const mobileFloorClientId = resolveMobileFloorClientId(driver, canonicalClient)
         const mobileFloorClaim: MobileInputFloorClaimHolder = { current: null }
         const beforeWrite =
           assertSequenceBinding ||
@@ -216,13 +199,20 @@ export const TERMINAL_SEND_METHODS = [
           params.inputKind !== 'query-reply' && leaf?.ptyId && mobileFloorClientId
             ? (ptyId: string): void => {
                 const claim = runtime.beginMobileInputFloor(ptyId, mobileFloorClientId)
-                if (!claim) {
+                // A send that names no client only borrowed the floor, so it finishes after that phone leaves.
+                if (!claim && canonicalClient) {
                   throw new Error('mobile_input_floor_unavailable')
                 }
                 mobileFloorClaim.current = claim
               }
             : undefined
         const answered = observeQuestionAnswerSend(params, runtime)
+        const afterWrite = terminalSendAfterWrite(
+          runtime,
+          params,
+          mobileFloorClientId,
+          mobileFloorClaim
+        )
         let result
         let acceptedPromptCheckpoint: { send: RuntimeTerminalSend } | undefined
         try {
@@ -231,6 +221,8 @@ export const TERMINAL_SEND_METHODS = [
                 inputKind: 'driving',
                 inputSource,
                 beforeWrite,
+                refuseComposerDraft: 'person-typed',
+                ...(afterWrite ? { afterWrite } : {}),
                 observationSignal: signal,
                 ...(orchestrationMutation
                   ? {
@@ -261,10 +253,9 @@ export const TERMINAL_SEND_METHODS = [
                     ? { requireWriteSettlement: true as const }
                     : {}),
                   ...(params.enter === true ? { waitForLaunchComposer: true as const } : {}),
+                  ...(params.clientWriteId ? { finishOnceTyping: true as const } : {}),
                   ...(reserveWrite ? { reserveWrite } : {}),
-                  ...(params.inputKind !== 'query-reply' && mobileFloorClientId
-                    ? { afterWrite: () => commitMobileInputFloorClaim(mobileFloorClaim) }
-                    : {})
+                  ...(afterWrite ? { afterWrite } : {})
                 }
               )
         } catch (error) {
@@ -276,7 +267,11 @@ export const TERMINAL_SEND_METHODS = [
           if (refusedReason) {
             return refusedSend(params.terminal, refusedReason)
           }
-          if (error instanceof TerminalInputPausedError || isTerminalSendGuardNotWritable(error)) {
+          if (
+            error instanceof TerminalInputPausedError ||
+            isTerminalSendGuardNotWritable(error) ||
+            isComposerOccupiedRefusal(error)
+          ) {
             return refusedSend(params.terminal)
           }
           throw error

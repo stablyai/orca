@@ -20,7 +20,7 @@ function focusRow(container: HTMLElement, rowKey: string): boolean {
 }
 
 /** The fallback is a wrapper, so focus the control inside it rather than the box. */
-function focusFallback(fallback: HTMLElement | null): void {
+export function focusAutomationListFallback(fallback: HTMLElement | null): void {
   const focusable = fallback?.querySelector<HTMLElement>('button, [tabindex]:not([tabindex="-1"])')
   ;(focusable ?? fallback)?.focus()
 }
@@ -74,6 +74,6 @@ export function useAutomationListFocusRecovery({
     if (target.kind === 'row' && focusRow(container, target.rowKey)) {
       return
     }
-    focusFallback(fallbackRef.current)
+    focusAutomationListFallback(fallbackRef.current)
   }, [rowKeys, containerRef, fallbackRef])
 }

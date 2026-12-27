@@ -1,7 +1,10 @@
 import path from 'node:path'
 import process from 'node:process'
 import { pathToFileURL } from 'node:url'
-import { readTrackedSources, runEntryRatchet } from '../ratchet-baseline/ratchet-baseline.mjs'
+import {
+  readTrackedSourcesMatching,
+  runEntryRatchet
+} from '../ratchet-baseline/ratchet-baseline.mjs'
 import { collectModuleSpecifiers } from '../module-requests/static-module-specifiers.mjs'
 
 // COMPAT(legacy-relay-bridge): retirement (2027-01-15) deletes LEGACY_FOLDER and edits its external importers/tagged seams; both lists may only shrink.
@@ -30,9 +33,10 @@ export function collectLegacyRelayImporters(
   root = process.cwd(),
   specifiersFor = collectModuleSpecifiers
 ) {
-  const sources = readTrackedSources(
+  const sources = readTrackedSourcesMatching(
     root,
     SCAN_ROOTS,
+    ['legacy-relay'],
     (rel) => CODE.test(rel) && isOutsideFolder(rel)
   )
   return [...sources]
@@ -46,9 +50,10 @@ export function collectLegacyRelayImporters(
 }
 
 export function collectLegacyRelayCompatTags(root = process.cwd()) {
-  const sources = readTrackedSources(
+  const sources = readTrackedSourcesMatching(
     root,
     SCAN_ROOTS,
+    [COMPAT_TAG],
     (rel) => isOutsideFolder(rel) && !rel.endsWith('-baseline.txt') && !rel.startsWith(SELF)
   )
   return [...sources]

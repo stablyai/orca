@@ -1,4 +1,4 @@
-/** D1: prefer guest-mounted source, otherwise stream tar. Stage and verify Windows-side digests before per-file atomic promotion; serialize with flock when available. */
+/** Prefer guest-mounted source, otherwise stream tar. Stage and verify Windows-side digests before per-file atomic promotion; serialize with flock when available. */
 import { createHash, randomBytes } from 'node:crypto'
 import { constants } from 'node:fs'
 import { open } from 'node:fs/promises'
@@ -22,7 +22,7 @@ import {
 export const WSL_GUEST_SOURCE_UNAVAILABLE = 'ORCA_WSL_GUEST_SOURCE_UNAVAILABLE'
 export const WSL_UPLOAD_PROMOTED = 'ORCA_WSL_UPLOAD_PROMOTED'
 
-type UploadOptions = { signal?: AbortSignal }
+type UploadOptions = { signal?: AbortSignal; privatePayload?: boolean }
 
 /** Where the guest sees `localDir`, or null when only a stream can carry it there. */
 export function wslGuestSourcePath(localDir: string, distro: string): string | null {
@@ -55,18 +55,21 @@ function stageFromTarCommand(stage: string): string {
   ].join('\n')
 }
 
+function verifyDigestStatements(hasFiles: boolean): string[] {
+  return hasFiles
+    ? [
+        '(cd "$stage" && sha256sum -c - >/dev/null) ||',
+        "  { echo 'staged upload failed its digest check' >&2; exit 1; }"
+      ]
+    : []
+}
+
 /** Reads the digest manifest from stdin; the stage is removed whatever the outcome. */
 function verifyAndPromoteCommand(stage: string, dest: string, hasFiles: boolean): string {
   return [
     `stage=${quotePosixShell(stage)}; dest=${quotePosixShell(dest)}`,
     `trap 'rm -rf "$stage"' EXIT`,
-    // GNU sha256sum rejects an empty manifest.
-    ...(hasFiles
-      ? [
-          '(cd "$stage" && sha256sum -c - >/dev/null) ||',
-          "  { echo 'staged upload failed its digest check' >&2; exit 1; }"
-        ]
-      : []),
+    ...verifyDigestStatements(hasFiles),
     // Use flock when available to serialize destination uploads; each rename remains atomic.
     'if command -v flock >/dev/null 2>&1; then exec 9<"$dest" && flock 9 || exit 1; fi',
     '(cd "$stage" && find . -mindepth 1 -type d) | while IFS= read -r p; do',
@@ -179,7 +182,9 @@ export async function uploadDirectoryIntoWsl(
     signal
   )
   const manifest = await digestManifest(plan, signal)
-  const stage = `${remoteDir.replace(/\/+$/, '')}/.orca-upload-${randomBytes(8).toString('hex')}`
+  const stage = options?.privatePayload
+    ? remoteDir
+    : `${remoteDir.replace(/\/+$/, '')}/.orca-upload-${randomBytes(8).toString('hex')}`
   // Cold runtime deployment exceeds the 30s probe default; use the deploy timeout.
   const execOptions = { signal, timeoutMs: REMOTE_INSTALL_TIMEOUT_MS }
   const stagedFromGuest =
@@ -194,7 +199,17 @@ export async function uploadDirectoryIntoWsl(
   }
   const promoted = await execCommand(
     conn,
-    verifyAndPromoteCommand(stage, remoteDir, plan.files.length > 0),
+    options?.privatePayload
+      ? [
+          `stage=${quotePosixShell(stage)}`,
+          // Sample mkdir beside the private payload so default ACLs take precedence over the umask.
+          'ref="$stage/../.dir-mode"',
+          'mkdir "$ref" && mode=$(stat -c %a "$ref") && rmdir "$ref" || exit 1',
+          'find "$stage" -type d -exec chmod "$mode" {} + || exit 1',
+          ...verifyDigestStatements(plan.files.length > 0),
+          `echo ${WSL_UPLOAD_PROMOTED}`
+        ].join('\n')
+      : verifyAndPromoteCommand(stage, remoteDir, plan.files.length > 0),
     {
       ...execOptions,
       stdin: Readable.from([Buffer.from(manifest)])

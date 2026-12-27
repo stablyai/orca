@@ -13,10 +13,24 @@ export function fakeSession(rejected: ReadonlySet<string> = new Set()) {
   let failingReads = 0
   const listeners = new Set<Listener>()
   // Chromium reports cookie changes on their own channel, after the call that made them.
-  const emitLater = (cookie: Cookie, removed: boolean) =>
-    setImmediate(() => listeners.forEach((listener) => listener({}, cookie, 'explicit', removed)))
+  const emitLater = (...events: readonly (readonly [Cookie, string, boolean])[]) =>
+    setImmediate(() => {
+      for (const [cookie, cause, removed] of events) {
+        listeners.forEach((listener) => listener({}, cookie, cause, removed))
+      }
+    })
+  const sameCookie = (a: Cookie, b: Cookie) =>
+    a.value === b.value &&
+    a.secure === b.secure &&
+    a.httpOnly === b.httpOnly &&
+    a.sameSite === b.sameSite &&
+    a.session === b.session &&
+    a.expirationDate === b.expirationDate &&
+    a.hostOnly === b.hostOnly
   return {
     names: () => jar.map((cookie) => cookie.name).sort(),
+    emitChanged: (cookie: Cookie, cause: string, removed: boolean) =>
+      emitLater([cookie, cause, removed]),
     holdReads: () => {
       let release = () => {}
       held = new Promise((resolve) => (release = resolve))
@@ -67,12 +81,20 @@ export function fakeSession(rejected: ReadonlySet<string> = new Set()) {
           sameSite: details.sameSite ?? 'unspecified'
         }
         // As Chromium does: a set replaces the cookie with the same name, domain and path.
-        jar = jar.filter(
+        const replaced = jar.find(
           (old) =>
-            old.name !== cookie.name || old.domain !== cookie.domain || old.path !== cookie.path
+            old.name === cookie.name && old.domain === cookie.domain && old.path === cookie.path
         )
+        jar = jar.filter((old) => old !== replaced)
         jar.push(cookie)
-        emitLater(cookie, false)
+        if (replaced) {
+          const insertCause = sameCookie(replaced, cookie)
+            ? 'inserted-no-change-overwrite'
+            : 'inserted'
+          emitLater([replaced, 'overwrite', true], [cookie, insertCause, false])
+        } else {
+          emitLater([cookie, 'inserted', false])
+        }
       },
       remove: async (url: string, name: string) => {
         const host = new URL(url).hostname
@@ -80,7 +102,7 @@ export function fakeSession(rejected: ReadonlySet<string> = new Set()) {
           (cookie) => cookie.name === name && cookie.domain?.replace(/^\./, '') === host
         )
         jar = jar.filter((cookie) => !removed.includes(cookie))
-        removed.forEach((cookie) => emitLater(cookie, true))
+        removed.forEach((cookie) => emitLater([cookie, 'explicit', true]))
       },
       flushStore: async () => {
         onFlush?.()
@@ -93,7 +115,7 @@ export function fakeSession(rejected: ReadonlySet<string> = new Set()) {
     clearStorageData: async () => {
       const removed = jar
       jar = []
-      removed.forEach((cookie) => emitLater(cookie, true))
+      removed.forEach((cookie) => emitLater([cookie, 'explicit', true]))
     }
   }
 }

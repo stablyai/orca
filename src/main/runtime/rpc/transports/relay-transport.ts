@@ -1,10 +1,21 @@
-import WebSocket, { type RawData } from 'ws'
+import type { Agent } from 'node:http'
+import { Agent as HttpsAgent } from 'node:https'
+import type WebSocket from 'ws'
 import { forEachWithConcurrency } from '../../../../shared/concurrency/map-with-concurrency'
+import {
+  createEnvProxiedWebSocket,
+  resolveEnvProxyUrlForWebSocket
+} from '../../../../shared/network/websocket/env-proxy-websocket-agent'
 import type { RpcTransport } from '../transport'
+import {
+  attachRelayDataSocketLifecycle,
+  buildRelayDataUpgradeHeaders
+} from './relay-data-socket-opener'
 import { relayWebSocketOrigin } from './relay-websocket-origin'
 import type {
   MobileSocketTransport,
-  MobileSocketTransportMetadata
+  MobileSocketTransportMetadata,
+  PreparedEarlyRelayE2EE
 } from '../mobile/mobile-socket-wiring'
 
 const MAX_RELAY_MESSAGE_BYTES = 1024 * 1024
@@ -12,7 +23,19 @@ const MAX_RELAY_MESSAGE_BYTES = 1024 * 1024
 export const RELAY_SOCKET_CLOSE_TIMEOUT_MS = 5_000
 const RELAY_SOCKET_CLOSE_WAIT_CONCURRENCY = 32
 
-type RelayMessagePayload = string | Uint8Array<ArrayBufferLike>
+/** A relay data socket; without an agent it honors the proxy environment. */
+export function createRelayDataSocket(
+  url: string,
+  headers?: Record<string, string>,
+  agent?: Agent
+): WebSocket {
+  return createEnvProxiedWebSocket(url, {
+    perMessageDeflate: false,
+    maxPayload: MAX_RELAY_MESSAGE_BYTES,
+    ...(headers ? { headers } : {}),
+    ...(agent ? { agent } : {})
+  })
+}
 
 export type RelayConnectionOpen = {
   connId: string
@@ -20,13 +43,19 @@ export type RelayConnectionOpen = {
   kind: 'invite' | 'resume'
   relayDeviceId: string
   attachDeadlineMs: number
+  e2eeHello?: string
 }
 
 type CloudRelayTransportOptions = {
   cellUrl: string
   relayHostId: string
   generation: number
-  createSocket?: (url: string) => WebSocket
+  createSocket?: (url: string, headers?: Record<string, string>) => WebSocket
+  prepareEarlyE2EE?: (
+    transport: MobileSocketTransport,
+    metadata: Extract<MobileSocketTransportMetadata, { transport: 'relay' }>,
+    e2eeHelloJson: string
+  ) => PreparedEarlyRelayE2EE | null
   onConnectionClosed?: (connectionId: string) => void
   /**
    * Once per data socket, when its attach ends: how long this host's dial took to reach the cell
@@ -44,7 +73,9 @@ export class CloudRelayTransport implements RpcTransport, MobileSocketTransport 
   private cellWebSocketOrigin: string
   private readonly relayHostId: string
   private generation: number
-  private readonly createSocket: (url: string) => WebSocket
+  private readonly createSocket: (url: string, headers?: Record<string, string>) => WebSocket
+  private readonly prepareEarlyE2EE: CloudRelayTransportOptions['prepareEarlyE2EE']
+  private readonly tlsAgent = new HttpsAgent({ keepAlive: false, maxCachedSessions: 16 })
   private readonly onConnectionClosed: ((connectionId: string) => void) | undefined
   private readonly onDataDialSettled: CloudRelayTransportOptions['onDataDialSettled']
   private readonly socketsByConnectionId = new Map<string, WebSocket>()
@@ -62,10 +93,18 @@ export class CloudRelayTransport implements RpcTransport, MobileSocketTransport 
     this.generation = options.generation
     this.onConnectionClosed = options.onConnectionClosed
     this.onDataDialSettled = options.onDataDialSettled
+    this.prepareEarlyE2EE = options.prepareEarlyE2EE
     this.createSocket =
       options.createSocket ??
-      ((url) =>
-        new WebSocket(url, { perMessageDeflate: false, maxPayload: MAX_RELAY_MESSAGE_BYTES }))
+      ((url, headers) =>
+        createRelayDataSocket(
+          url,
+          headers,
+          // Reuse TLS session tickets across data dials without keeping any idle TCP sockets open.
+          url.startsWith('wss:') && resolveEnvProxyUrlForWebSocket(url) === null
+            ? this.tlsAgent
+            : undefined
+        ))
   }
 
   onMessage(handler: Parameters<MobileSocketTransport['onMessage']>[0]): void {
@@ -133,6 +172,7 @@ export class CloudRelayTransport implements RpcTransport, MobileSocketTransport 
     await forEachWithConcurrency(sockets, RELAY_SOCKET_CLOSE_WAIT_CONCURRENCY, (socket) =>
       this.terminateWithinCloseDeadline(socket)
     )
+    this.tlsAgent.destroy()
   }
 
   async openConnection(connection: RelayConnectionOpen): Promise<void> {
@@ -142,101 +182,41 @@ export class CloudRelayTransport implements RpcTransport, MobileSocketTransport 
     if (this.socketsByConnectionId.has(connection.connId)) {
       return
     }
-    const url = `${this.cellWebSocketOrigin}/v1/host/data/${encodeURIComponent(connection.connId)}`
-    const socket = this.createSocket(url)
-    const metadata: MobileSocketTransportMetadata = {
+    const metadata: Extract<MobileSocketTransportMetadata, { transport: 'relay' }> = {
       transport: 'relay',
       relayHostId: this.relayHostId,
       relayDeviceId: connection.relayDeviceId,
       basisConnId: connection.connId,
       credentialKind: connection.kind
     }
+    const preparedEarlyE2EE =
+      connection.e2eeHello && this.prepareEarlyE2EE
+        ? this.prepareEarlyE2EE(this, metadata, connection.e2eeHello)
+        : null
+    const upgradeHeaders = buildRelayDataUpgradeHeaders({
+      connTicket: connection.connTicket,
+      generation: this.generation,
+      preparedEarlyE2EE
+    })
+    const url = `${this.cellWebSocketOrigin}/v1/host/data/${encodeURIComponent(connection.connId)}`
+    const socket = this.createSocket(url, upgradeHeaders)
     this.socketsByConnectionId.set(connection.connId, socket)
     this.metadataBySocket.set(socket, metadata)
 
-    await new Promise<void>((resolve, reject) => {
-      let opened = false
-      let attached = false
-      let finalized = false
-      const dialStartedAt = Date.now()
-      let openedAfterMs: number | null = null
-      const deadline = setTimeout(() => {
-        socket.terminate()
-        // Expired attaches are unusable; release even if terminate never emits close.
-        finalize()
-        this.quarantineDetachedSocket(socket)
-        if (!opened) {
-          reject(new Error('relay_host_data_attach_timeout'))
-        }
-      }, connection.attachDeadlineMs)
-      const finalize = (): void => {
-        if (finalized) {
-          return
-        }
-        finalized = true
-        clearTimeout(deadline)
-        // Every path that ends an attach without a first frame (deadline, error, close) lands here.
-        if (!attached) {
-          this.onDataDialSettled?.(connection.connId, openedAfterMs, false)
-        }
-        this.finalizeConnection(connection.connId, socket)
-      }
-      const onMessage = (raw: RawData, isBinary: boolean): void => {
-        if (this.stopped || finalized) {
-          return
-        }
-        if (!attached) {
-          attached = true
-          clearTimeout(deadline)
-          this.onDataDialSettled?.(connection.connId, openedAfterMs, true)
-        }
-        const message: RelayMessagePayload = isBinary
-          ? new Uint8Array(raw as Buffer)
-          : raw.toString()
-        this.messageHandler?.(
-          message,
-          (response) => {
-            if (!this.stopped && !finalized && socket.readyState === socket.OPEN) {
-              socket.send(response)
-            }
-          },
-          socket
-        )
-      }
-      const onOpen = (): void => {
-        opened = true
-        openedAfterMs = Date.now() - dialStartedAt
-        const networkSocket = (
-          socket as unknown as { _socket?: { setNoDelay(value: boolean): void } }
-        )._socket
-        networkSocket?.setNoDelay(true)
-        socket.send(
-          JSON.stringify({
-            type: 'host-data-auth',
-            v: 1,
-            connTicket: connection.connTicket,
-            generation: this.generation
-          })
-        )
-        resolve()
-      }
-      const onError = (error: Error): void => {
-        if (!opened) {
-          finalize()
-          reject(error)
-        }
-      }
-      this.detachListenersBySocket.set(socket, () => {
-        finalized = true
-        socket.off('message', onMessage)
-        socket.off('open', onOpen)
-        socket.off('error', onError)
-        socket.off('close', finalize)
-      })
-      socket.on('message', onMessage)
-      socket.once('open', onOpen)
-      socket.once('error', onError)
-      socket.once('close', finalize)
+    await attachRelayDataSocketLifecycle({
+      socket,
+      connId: connection.connId,
+      connTicket: connection.connTicket,
+      generation: this.generation,
+      attachDeadlineMs: connection.attachDeadlineMs,
+      preparedEarlyE2EE,
+      isStopped: () => this.stopped,
+      registerDetach: (detach) => this.detachListenersBySocket.set(socket, detach),
+      onFinalize: () => this.finalizeConnection(connection.connId, socket),
+      onQuarantine: () => this.quarantineDetachedSocket(socket),
+      onDialSettled: (openedAfterMs, attached) =>
+        this.onDataDialSettled?.(connection.connId, openedAfterMs, attached),
+      onMessage: (message, reply) => this.messageHandler?.(message, reply, socket)
     })
   }
 

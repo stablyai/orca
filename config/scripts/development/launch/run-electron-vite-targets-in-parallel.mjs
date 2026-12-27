@@ -8,13 +8,17 @@ const buildScript = fileURLToPath(
 const targetConfig = fileURLToPath(
   new URL('../../../electron-vite-target.config.cts', import.meta.url)
 )
-const targets = ['main', 'preload', 'renderer']
+const args = process.argv.slice(2)
+const targetsArg = args.find((arg) => arg.startsWith('--targets='))
+const targets = targetsArg?.split('=')[1].split(',') ?? ['main', 'preload', 'renderer']
+const serial = args.includes('--serial')
+const buildArgs = args.filter((arg) => arg !== targetsArg && arg !== '--serial')
 
 function buildTarget(target) {
   return new Promise((resolve, reject) => {
     const child = spawn(
       process.execPath,
-      [buildScript, '--config', targetConfig, '--ignoreConfigWarning', ...process.argv.slice(2)],
+      [buildScript, '--config', targetConfig, '--ignoreConfigWarning', ...buildArgs],
       {
         stdio: 'inherit',
         env: {
@@ -37,7 +41,14 @@ function buildTarget(target) {
   })
 }
 
-const results = await Promise.allSettled(targets.map(buildTarget))
+const results = []
+if (serial) {
+  for (const target of targets) {
+    results.push(...(await Promise.allSettled([buildTarget(target)])))
+  }
+} else {
+  results.push(...(await Promise.allSettled(targets.map(buildTarget))))
+}
 const failures = results.filter((result) => result.status === 'rejected')
 
 if (failures.length > 0) {

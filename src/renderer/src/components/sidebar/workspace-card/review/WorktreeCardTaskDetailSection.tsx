@@ -3,15 +3,18 @@ import { Copy, Globe, ListTodo, MonitorUp, Pencil } from 'lucide-react'
 import { DropdownMenuItem } from '@/components/ui/dropdown-menu'
 import { useTranslate, type Translate } from '@/i18n/use-translate'
 import type { WorkspaceAttachment } from '../../../../../../shared/worktree/types'
-import { WorktreeCardDetailSection } from '../details/WorktreeCardDetailSection'
+import {
+  WorktreeCardDetailSection,
+  WorktreeCardDetailSectionContent
+} from '../details/WorktreeCardDetailSection'
 import { DetailHeader } from '../metadata/WorktreeCardMetadataControls'
-import { WorktreeCardReferenceRow } from './WorktreeCardReferenceRow'
+import { WorktreeCardReferenceItem, WorktreeCardReferenceRow } from './WorktreeCardReferenceRow'
 import { WorktreeCardRowActionsMenu } from '../surface/WorktreeCardRowActionsMenu'
 import { getWorkspaceAttachmentSourceLabel } from './workspace-attachment-source-label'
 import {
   workspaceAttachmentLabel,
   workspaceAttachmentProviderLabel
-} from '../metadata/worktree-attachment-editing'
+} from '@/lib/workspace/references/worktree-attachment-editing'
 import type { WorktreeCardTaskActionHandlers } from './worktree-card-task-actions'
 import {
   getIssueTaskState,
@@ -171,12 +174,13 @@ export function WorktreeCardTaskDetailSection({
     <WorktreeCardDetailSection>
       <DetailHeader
         icon={<ListTodo className="size-3" />}
-        label={`${t('workspace.links.tasks', 'Issues & tasks')} · ${tasks.length}`}
+        label={t('workspace.links.tasks', 'Issues & tasks')}
+        count={tasks.length}
         onAddReference={onManageLinks}
       />
-      <div className="divide-y divide-border">
+      <WorktreeCardDetailSectionContent className="divide-y divide-border">
         {tasks.map(({ item, title, state, labels }) => (
-          <div key={item.provider} className="py-1.5">
+          <WorktreeCardReferenceItem key={item.provider}>
             <WorktreeCardReferenceRow
               review={null}
               kind="issue"
@@ -199,9 +203,9 @@ export function WorktreeCardTaskDetailSection({
                 />
               }
             />
-          </div>
+          </WorktreeCardReferenceItem>
         ))}
-      </div>
+      </WorktreeCardDetailSectionContent>
     </WorktreeCardDetailSection>
   )
 }

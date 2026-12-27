@@ -34,6 +34,7 @@ export type OrchestrationPeerCaller = OrchestrationCallerIdentity &
     paneKey: string
     orcaSessionId: null
     peerRun: PeerRunRow
+    coordinatorApprovalsEnabled?: boolean
   }>
 
 /** The caller the dispatch entry resolved, which wins over any declared handle: a session from
@@ -51,7 +52,10 @@ export function isPeerCoordinatorAddress(value: string | null | undefined): bool
   return !!value?.startsWith(PEER_ADDRESS_PREFIX)
 }
 
-export function peerCoordinatorCaller(peerRun: PeerRunRow): OrchestrationPeerCaller {
+export function peerCoordinatorCaller(
+  peerRun: PeerRunRow,
+  coordinatorApprovalsEnabled = false
+): OrchestrationPeerCaller {
   const address = peerCoordinatorAddress(peerRun.conversation_id)
   return Object.freeze({
     kind: 'peer',
@@ -59,7 +63,8 @@ export function peerCoordinatorCaller(peerRun: PeerRunRow): OrchestrationPeerCal
     terminalHandle: address,
     paneKey: address,
     orcaSessionId: null,
-    peerRun
+    peerRun,
+    ...(coordinatorApprovalsEnabled ? { coordinatorApprovalsEnabled: true } : {})
   })
 }
 

@@ -2,8 +2,11 @@
 import { runProcess } from '@orca/process-host'
 import type { ProcessSpec } from '@orca/process-host/process-spec'
 import { windowsSystem32Binary } from '@orca/process-host/windows-system-binary'
+import { decodeRegExeOutput } from '../../windows/reg-exe-output-decoding'
+import { loadWindowsNativeRegistry } from '../../windows/windows-native-registry'
 
-const LXSS_KEY = 'HKCU\\Software\\Microsoft\\Windows\\CurrentVersion\\Lxss'
+const LXSS_SUBKEY = 'Software\\Microsoft\\Windows\\CurrentVersion\\Lxss'
+const LXSS_KEY = `HKCU\\${LXSS_SUBKEY}`
 const REG_QUERY_TIMEOUT_MS = 5_000
 const GUID_SUBKEY = /\\\{([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})\}\s*$/i
 const VALUE_LINE = /^\s+(\S+)\s+REG_\w+\s+(.*?)\s*$/
@@ -12,8 +15,18 @@ export type WslDistroRegistration = {
   /** Canonical form: lowercase and unbraced, as the deployment record's `distroId` stores it. */
   id: string
   distro: string
-  /** WSL 1 or 2 from the key's `Version`; null when the registry did not say. */
+  /** From the key's `Flags`; null when they are missing, and such a distro is not treated as WSL 1. */
   version: 1 | 2 | null
+}
+
+/** Set in `Flags` when the distro runs in the WSL 2 VM. `Version` is the disk format, 2 for WSL 1 too. */
+const VM_MODE_FLAG = 0x8
+
+function wslVersionOfFlags(flags: string): 1 | 2 | null {
+  if (!/^0x[0-9a-f]+$/i.test(flags)) {
+    return null
+  }
+  return Number.parseInt(flags, 16) & VM_MODE_FLAG ? 2 : 1
 }
 
 /** Parses `reg query <Lxss> /s`; matched by shape, since the footer is localized. */
@@ -38,13 +51,22 @@ export function parseWslDistroRegistrations(output: string): WslDistroRegistrati
     }
     if (value[1] === 'DistributionName') {
       current.distro = value[2]
-    } else if (value[1] === 'Version') {
-      const version = Number.parseInt(value[2], 16)
-      current.version = version === 1 || version === 2 ? version : null
+    } else if (value[1] === 'Flags') {
+      current.version = wslVersionOfFlags(value[2])
     }
   }
   flush()
   return registrations
+}
+
+/** The Windows folder with the distro's virtual disk; null when the registry cannot be read. */
+export async function readWslDistroBasePath(
+  id: string,
+  query: RegQuery = defaultRegQuery
+): Promise<string | null> {
+  const { code, stdout } = await query(['query', `${LXSS_KEY}\\{${id}}`, '/v', 'BasePath'])
+  const values = stdout.split(/\r?\n/).map((line) => VALUE_LINE.exec(line))
+  return (code === 0 && values.find((value) => value?.[1] === 'BasePath')?.[2]) || null
 }
 
 const DEFAULT_DISTRIBUTION_LINE = /^\s+DefaultDistribution\s+REG_SZ\s+\{?([0-9a-f-]{36})\}?\s*$/im
@@ -61,17 +83,40 @@ function regQuerySpec(args: string[]): ProcessSpec {
   return { program: windowsSystem32Binary('reg.exe'), args, timeoutMs: REG_QUERY_TIMEOUT_MS }
 }
 
-/** `reg query <Lxss> /s`, for readers that run it themselves. */
-export function lxssRegQuerySpec(): ProcessSpec {
-  return regQuerySpec(['query', LXSS_KEY, '/s'])
+// reg.exe prints in the console code page (GBK on Chinese Windows), so its text is decoded from the bytes.
+const defaultRegQuery: RegQuery = async (args) => {
+  const result = await runProcess({ ...regQuerySpec(args), captureStdoutAsBytes: true })
+  return {
+    code: result.code,
+    stdout: await decodeRegExeOutput(result.stdoutBytes ?? Buffer.alloc(0))
+  }
 }
 
-const defaultRegQuery: RegQuery = (args) => runProcess(regQuerySpec(args))
+/** Names as the registry stores them (UTF-16), so no code page can garble them; reg.exe's where the addon is missing. */
+function withNativeDistroNames(registrations: WslDistroRegistration[]): WslDistroRegistration[] {
+  let registry: ReturnType<typeof loadWindowsNativeRegistry>
+  try {
+    registry = loadWindowsNativeRegistry()
+  } catch {
+    return registrations
+  }
+  return registrations.map((registration) => {
+    try {
+      const name = registry.getRegistryKey(registry.HK.CU, `${LXSS_SUBKEY}\\{${registration.id}}`)
+        ?.DistributionName?.value
+      return typeof name === 'string' && name ? { ...registration, distro: name } : registration
+    } catch {
+      return registration
+    }
+  })
+}
 
-/** Every registered distro, or null when the registry cannot be read. */
-export async function readWslDistroRegistrations(
+export type LxssRegistry = { registrations: WslDistroRegistration[]; defaultId: string | null }
+
+/** Every registration plus the default's GUID; null when the registry cannot be read. */
+export async function readLxssRegistry(
   query: RegQuery = defaultRegQuery
-): Promise<WslDistroRegistration[] | null> {
+): Promise<LxssRegistry | null> {
   if (process.platform !== 'win32' && query === defaultRegQuery) {
     return null
   }
@@ -81,7 +126,21 @@ export async function readWslDistroRegistrations(
   } catch {
     return null
   }
-  return result.code === 0 ? parseWslDistroRegistrations(result.stdout) : null
+  if (result.code !== 0) {
+    return null
+  }
+  const registrations = parseWslDistroRegistrations(result.stdout)
+  return {
+    registrations: query === defaultRegQuery ? withNativeDistroNames(registrations) : registrations,
+    defaultId: parseDefaultWslDistroId(result.stdout)
+  }
+}
+
+/** Every registered distro, or null when the registry cannot be read. */
+export async function readWslDistroRegistrations(
+  query: RegQuery = defaultRegQuery
+): Promise<WslDistroRegistration[] | null> {
+  return (await readLxssRegistry(query))?.registrations ?? null
 }
 
 /** The distro's registration GUID (lowercase, unbraced), or null when it is not registered or unreadable. */
@@ -90,7 +149,10 @@ export async function readWslDistroRegistryId(
   query: RegQuery = defaultRegQuery
 ): Promise<string | null> {
   const wanted = distro.trim().toLowerCase()
-  const matches = (await readWslDistroRegistrations(query))?.filter(
+  // Why twice: a busy machine can hold reg.exe past its limit, and a server started without the id refuses moves.
+  const registrations =
+    (await readWslDistroRegistrations(query)) ?? (await readWslDistroRegistrations(query))
+  const matches = registrations?.filter(
     (registration) => registration.distro.toLowerCase() === wanted
   )
   return matches?.length === 1 ? matches[0].id : null
@@ -145,6 +207,19 @@ export function readWslDistroRegistryIdShared(
     return cached.id
   }
   const id = read(distro).catch(() => null)
-  sharedReads.set(key, { at: now(), id })
+  const entry = { at: now(), id }
+  sharedReads.set(key, entry)
+  // A failed read is not an answer to share: the next caller asks again.
+  void id.then((answer) => {
+    if (answer === null && sharedReads.get(key) === entry) {
+      sharedReads.delete(key)
+    }
+  })
   return id
+}
+
+/** Reads the registry now and shares that answer, so a launch that follows carries it. */
+export function rereadWslDistroRegistryIdShared(distro: string): Promise<string | null> {
+  sharedReads.delete(distro.trim().toLowerCase())
+  return readWslDistroRegistryIdShared(distro)
 }

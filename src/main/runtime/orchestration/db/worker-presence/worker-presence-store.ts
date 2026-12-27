@@ -1,4 +1,5 @@
 import type { OrchestrationDb } from '../orchestration-db'
+import { exposeUtcTimestamp } from '../utc-timestamp'
 
 /** One row per Dispatch whose worker was observed: what it is doing now, and which of its rests the
  *  coordinator was told about. Created with the tables on open, so no version step is needed. */
@@ -15,6 +16,22 @@ CREATE TABLE IF NOT EXISTS worker_presence (
 );
 CREATE INDEX IF NOT EXISTS worker_presence_undecided ON worker_presence(dispatch_id)
   WHERE report IS NOT NULL AND presence != 'working';
+CREATE TABLE IF NOT EXISTS undecided_gone_workers (
+  run_id               TEXT NOT NULL,
+  dispatch_id          TEXT PRIMARY KEY
+);
+CREATE INDEX IF NOT EXISTS idx_undecided_gone_workers_run
+  ON undecided_gone_workers(run_id, dispatch_id);
+CREATE TRIGGER IF NOT EXISTS trg_worker_presence_delete_undecided_gone
+  AFTER DELETE ON worker_presence
+BEGIN
+  DELETE FROM undecided_gone_workers WHERE dispatch_id = OLD.dispatch_id;
+END;
+CREATE TRIGGER IF NOT EXISTS trg_dispatch_contexts_delete_undecided_gone
+  AFTER DELETE ON dispatch_contexts
+BEGIN
+  DELETE FROM undecided_gone_workers WHERE dispatch_id = OLD.id;
+END;
 `
 
 export type WorkerPresence = 'working' | 'resting' | 'prompt' | 'gone'
@@ -101,6 +118,26 @@ export function writeWorkerPresence(
       row.reportedGeneration,
       row.reportedMailCount
     )
+  if (row.presence === 'gone' && row.report !== null) {
+    recordUndecidedGoneWorker(db, dispatchId)
+  } else {
+    clearUndecidedGoneWorker(db, dispatchId)
+  }
+}
+
+export function recordUndecidedGoneWorker(db: OrchestrationDb, dispatchId: string): void {
+  db.db
+    .prepare(
+      `INSERT INTO undecided_gone_workers (run_id, dispatch_id)
+       SELECT run_id, id FROM dispatch_contexts WHERE id = ?
+       ON CONFLICT(dispatch_id) DO UPDATE SET run_id = excluded.run_id
+        WHERE undecided_gone_workers.run_id <> excluded.run_id`
+    )
+    .run(dispatchId)
+}
+
+export function clearUndecidedGoneWorker(db: OrchestrationDb, dispatchId: string): void {
+  db.db.prepare('DELETE FROM undecided_gone_workers WHERE dispatch_id = ?').run(dispatchId)
 }
 
 /** The current rest is decided as no news: its report is dropped unsent. */
@@ -126,6 +163,26 @@ export function listUndecidedWorkerRests(db: OrchestrationDb): string[] {
     .flatMap((row) => (typeof row.dispatch_id === 'string' ? [row.dispatch_id] : []))
 }
 
+/** Dispatches in this Run whose worker went away with a report still undecided (bounded per chunk). */
+export function listUndecidedGoneWorkersForRun(
+  db: OrchestrationDb,
+  runId: string,
+  limit = 25,
+  afterDispatchId = ''
+): string[] {
+  return db.db
+    .prepare(
+      `SELECT dispatch_id
+         FROM undecided_gone_workers
+        WHERE run_id = ?
+          AND dispatch_id > ?
+        ORDER BY dispatch_id
+        LIMIT ?`
+    )
+    .all(runId, afterDispatchId, Math.max(1, Math.floor(limit)))
+    .flatMap((row) => (typeof row.dispatch_id === 'string' ? [row.dispatch_id] : []))
+}
+
 /** A worker report this machine relayed toward its Run home under this id. */
 export function hasRelayedWorkerReport(
   db: OrchestrationDb,
@@ -140,4 +197,51 @@ export function hasRelayedWorkerReport(
       )
       .get(dispatchId, messageId) !== undefined
   )
+}
+
+/** Epoch ms when the worker entered its current `working` turn, if recorded. */
+export function readWorkingTurnStartedAt(
+  db: OrchestrationDb,
+  dispatchId: string
+): number | undefined {
+  const row = db.db
+    .prepare(
+      `SELECT updated_at FROM worker_presence
+        WHERE dispatch_id = ? AND presence = 'working'`
+    )
+    .get(dispatchId)
+  const updatedAt = typeof row?.updated_at === 'string' ? exposeUtcTimestamp(row.updated_at) : null
+  const parsed = updatedAt ? Date.parse(updatedAt) : Number.NaN
+  return Number.isNaN(parsed) ? undefined : parsed
+}
+
+export function readMaxMessageSequence(db: OrchestrationDb): number {
+  const row = db.db.prepare('SELECT COALESCE(MAX(sequence), 0) AS seq FROM messages').get()
+  return typeof row?.seq === 'number' ? row.seq : 0
+}
+
+export function readMaxRelaySequence(db: OrchestrationDb, dispatchId: string): number {
+  const row = db.db
+    .prepare(
+      `SELECT COALESCE(MAX(sequence), 0) AS seq FROM federation_relay_items
+        WHERE dispatch_id = ? AND direction = 'to_home'`
+    )
+    .get(dispatchId)
+  return typeof row?.seq === 'number' ? row.seq : 0
+}
+
+export function formatWorkingTurnFence(generation: number, afterSequence: number): string {
+  return `turn:${generation}:seq:${afterSequence}`
+}
+
+/** Sequence watermark recorded when the worker entered its current `working` turn. */
+export function readWorkingTurnAfterSequence(
+  db: OrchestrationDb,
+  dispatchId: string
+): number | undefined {
+  const row = db.db
+    .prepare("SELECT fence FROM worker_presence WHERE dispatch_id = ? AND presence = 'working'")
+    .get(dispatchId)
+  const match = typeof row?.fence === 'string' ? /^turn:\d+:seq:(\d+)$/.exec(row.fence) : null
+  return match ? Number(match[1]) : undefined
 }

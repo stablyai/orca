@@ -1,4 +1,4 @@
-import React, { useMemo } from 'react'
+import React from 'react'
 import type { TabGroupLayoutNode } from '../../../../../shared/workspace-layout/tab-groups/tab-types'
 import type { ActivityTerminalPortalTarget } from '../../activity/terminal-portal/activity-terminal-portal'
 import {
@@ -12,6 +12,7 @@ import {
 import TabGroupSplitLayout from '../../tab-group/TabGroupSplitLayout'
 import { useReleasedLayoutInputs } from './released-layout-inputs'
 import { layoutHoldsOnlyOverlayViews } from './released-layout-eligibility'
+import { useHasUnparkedEditorSlot } from './unparked-editor-slot-presence'
 import { useIsQuickCommandEditorOpen } from '../../tab-bar/quick-commands/quick-command-editor-presence'
 import { WorkspacePaneOverlayLayers } from './WorkspacePaneOverlayLayers'
 import type { TerminalPrewarmStage } from '../worktree-prewarm/terminal-worktree-prewarm'
@@ -53,17 +54,15 @@ export const WorktreeSplitSurface = React.memo(function WorktreeSplitSurface({
   // Keyed on membership, not the tab array: title updates replace the array but never a tab's content type.
   const releaseGateOpen =
     shouldColdParkTerminalPanes && !isForceParked && browserPageIds.length === 0
-  const { tabCount, groups } = useReleasedLayoutInputs(worktreeId, releaseGateOpen)
-  // Closing the dialog must re-check release; the eligibility read itself is outside React.
+  const { groups } = useReleasedLayoutInputs(worktreeId, releaseGateOpen)
+  // Closing the dialog or finishing editor parking must re-check release; eligibility reads itself outside React.
   const quickCommandEditorOpen = useIsQuickCommandEditorOpen(worktreeId)
-  const surfaceReleased = useMemo(
-    () =>
-      releaseGateOpen &&
-      !quickCommandEditorOpen &&
-      tabCount > 0 &&
-      layoutHoldsOnlyOverlayViews(worktreeId, groups ?? []),
-    [releaseGateOpen, quickCommandEditorOpen, tabCount, groups, worktreeId]
-  )
+  const hasUnparkedEditor = useHasUnparkedEditorSlot(worktreeId, releaseGateOpen)
+  const surfaceReleased =
+    releaseGateOpen &&
+    !quickCommandEditorOpen &&
+    !hasUnparkedEditor &&
+    layoutHoldsOnlyOverlayViews(worktreeId, groups ?? [])
   const shouldKeepPaintable = shouldKeepHiddenWorktreeSurfacePaintable({
     // A mount-stage prewarm stays display:none so its style/layout cost lands in a later task.
     shouldMeasureHiddenWorktree: shouldMeasureHiddenWorktree && prewarmStage !== 'mount',
@@ -109,6 +108,7 @@ export const WorktreeSplitSurface = React.memo(function WorktreeSplitSurface({
           needsBrowserGuestPaint
         })}
         mountEmulatorOverlay={isVisible || !hasPendingBackgroundMounts}
+        useWindowChatSurface
       />
     </div>
   )

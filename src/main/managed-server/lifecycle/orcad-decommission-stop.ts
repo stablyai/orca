@@ -2,7 +2,8 @@
 import { isUnconfirmedSshCommandTermination } from '../../ssh/remote-exec/remote-exec-command'
 import {
   cancelRemoteOrcadManagedStop,
-  completeRemoteOrcadManagedStop
+  completeRemoteOrcadManagedStop,
+  OrcadManagedStopDispatchExpiredError
 } from './orcad-managed-remote-stop'
 import type { OrcadSlotOptions } from '../activation/orcad-recovery-slot'
 import type {
@@ -20,12 +21,13 @@ type OrcadDecommissionStopSettlement =
 
 export async function settleOrcadDecommissionStop(
   options: OrcadSlotOptions,
-  request: OrcadManagedStopRequest
+  request: OrcadManagedStopRequest,
+  stillFenced?: () => boolean
 ): Promise<OrcadDecommissionStopSettlement> {
   let verdict: 'live' | 'unverifiable'
   let reason: string
   try {
-    const completion = await completeRemoteOrcadManagedStop(options, request)
+    const completion = await completeRemoteOrcadManagedStop(options, request, stillFenced)
     if (completion.verdict === 'exited') {
       // A completion without a recorded outcome proves exit but not retirement.
       return { state: 'exited', retirement: completion.retirement ?? 'unverifiable' }
@@ -33,6 +35,9 @@ export async function settleOrcadDecommissionStop(
     verdict = completion.verdict
     reason = `orcad ${request.version} did not exit (${completion.verdict}).`
   } catch (error) {
+    if (error instanceof OrcadManagedStopDispatchExpiredError) {
+      return { state: 'withdrawn', verdict: 'unverifiable', reason: error.message }
+    }
     if (isUnconfirmedSshCommandTermination(error)) {
       throw error
     }
@@ -63,4 +68,15 @@ export async function settleOrcadDecommissionStop(
       reason: `${reason} Withdrawing the request gave no verifiable answer: ${errorMessage(error)}`
     }
   }
+}
+
+/** Completion can publish. Recovery first arbitrates with the listener over an unclaimed intent. */
+export async function recoverFencedOrcadStop(
+  options: OrcadSlotOptions,
+  request: OrcadManagedStopRequest
+): Promise<OrcadDecommissionStopSettlement> {
+  const cancellation = await cancelRemoteOrcadManagedStop(options, request)
+  return cancellation.outcome === 'canceled'
+    ? { state: 'withdrawn', verdict: 'live', reason: 'The unclaimed stop was withdrawn.' }
+    : settleOrcadDecommissionStop(options, request)
 }

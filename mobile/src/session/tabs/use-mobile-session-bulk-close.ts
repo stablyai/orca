@@ -1,60 +1,86 @@
+import type { MobileSessionGroups } from '../mobile-session-groups'
 import { useEffect, useState } from 'react'
 import {
   createBulkCloseSheetActions,
   createCloseWithBulkActions
 } from './mobile-bulk-close-sheet-actions'
 import type { RpcSuccess } from '../../transport/rpc/rpc-wire-types'
-import { mobileBulkTabCloseCopy } from './mobile-bulk-tab-close-copy'
 import { useMobileTranslation } from '../../i18n/use-mobile-translation'
 import { activateMobileSessionTab } from './mobile-session-tab-activation'
 import type { MobileSessionTab, SessionTabsResult } from './mobile-session-tabs'
-import type { MobileSessionCloseActionsModel } from './use-mobile-session-close-actions'
 
-export function useMobileSessionBulkClose(scope: MobileSessionCloseActionsModel) {
+export function useMobileSessionBulkClose(
+  scope: Pick<
+    MobileSessionGroups,
+    | 'route'
+    | 'connection'
+    | 'tabState'
+    | 'documents'
+    | 'selection'
+    | 'feedback'
+    | 'tabApplication'
+    | 'tabReconciliation'
+    | 'tabSwitching'
+    | 'closeActions'
+  >
+) {
   const t = useMobileTranslation()
-  const copy = mobileBulkTabCloseCopy(t)
+  const { worktreeId } = scope.route
+  const { client, connState } = scope.connection
+  const { sessionTabs, sessionTabsRef, activeSessionTabIdRef } = scope.tabState
+  const { markdownDocsRef } = scope.documents
+  const { orphanedMarkdownTabIdsRef, applySessionTabs } = scope.tabApplication
+  const { pendingTerminalActivationAttemptRef, activeSessionTab } = scope.selection
+  const { scheduleDelayedAction } = scope.feedback
   const {
-    worktreeId,
-    client,
-    connState,
-    sessionTabs,
-    sessionTabsRef,
-    activeSessionTabIdRef,
-    markdownDocs,
-    pendingTerminalActivationAttemptRef,
-    activeSessionTab,
-    scheduleDelayedAction,
-    applySessionTabs,
     fetchSessionTabs,
-    switchSessionTab,
-    handleCloseSessionTab,
     pendingTerminalRecoveryContextKey,
     parkedPendingTerminalContext,
     retryPendingTerminalRecovery
-  } = scope
+  } = scope.tabReconciliation
+  const { switchSessionTab } = scope.tabSwitching
+  const { handleCloseSessionTab } = scope.closeActions
   const [answerBulkClose, setAnswerBulkClose] = useState<((confirmed: boolean) => void) | null>(
     null
   )
+  // Kept once answered, so the confirm's words hold still while it slides away.
+  const [bulkCloseCount, setBulkCloseCount] = useState(0)
   const resolveBulkCloseConfirm = (confirmed: boolean) => {
     answerBulkClose?.(confirmed)
     setAnswerBulkClose(null)
   }
   const bulkCloseConfirm = {
     visible: answerBulkClose !== null,
-    title: copy.title.others,
-    message: copy.description,
-    confirmLabel: copy.confirm,
+    title:
+      bulkCloseCount === 1
+        ? t('session.bulkTabClose.titleOthers_one', 'Close {{count}} other tab?', {
+            count: bulkCloseCount
+          })
+        : t('session.bulkTabClose.titleOthers_other', 'Close {{count}} other tabs?', {
+            count: bulkCloseCount
+          }),
+    confirmLabel:
+      bulkCloseCount === 1
+        ? t('session.bulkTabClose.confirm_one', 'Close {{count}} tab', { count: bulkCloseCount })
+        : t('session.bulkTabClose.confirm_other', 'Close {{count}} tabs', {
+            count: bulkCloseCount
+          }),
     destructive: true,
     onConfirm: () => resolveBulkCloseConfirm(true),
     onCancel: () => resolveBulkCloseConfirm(false)
   }
   const bulkCloseActions = createBulkCloseSheetActions({
     sessionTabsRef,
-    markdownDocs,
+    markdownDocsRef,
+    orphanedMarkdownTabIdsRef,
     activeSessionTabIdRef,
     switchSessionTab,
-    closeSessionTab: handleCloseSessionTab,
-    confirmBulkClose: () => new Promise<boolean>((resolve) => setAnswerBulkClose(() => resolve))
+    closeSessionTab: (tab) => handleCloseSessionTab(tab, undefined, { ignoreMissing: true }),
+    confirmBulkClose: (count) =>
+      new Promise<boolean>((resolve) => {
+        setBulkCloseCount(count)
+        setAnswerBulkClose(() => resolve)
+      })
   })
   const closeWithBulkActions = createCloseWithBulkActions(handleCloseSessionTab, bulkCloseActions)
 
@@ -131,6 +157,3 @@ export function useMobileSessionBulkClose(scope: MobileSessionCloseActionsModel)
     retryPendingTerminalRecovery
   }
 }
-
-export type MobileSessionBulkCloseModel = MobileSessionCloseActionsModel &
-  ReturnType<typeof useMobileSessionBulkClose>

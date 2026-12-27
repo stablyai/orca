@@ -45,17 +45,22 @@ export function sanitizeGitRemoteIdentity(value: unknown): GitRemoteIdentity | n
   if (!value || typeof value !== 'object') {
     return undefined
   }
-  const candidate = value as {
+  const candidate: {
     canonicalKey?: unknown
     remoteName?: unknown
     remoteUrl?: unknown
-  }
+    webOrigin?: unknown
+  } = value
   const canonicalKey =
     typeof candidate.canonicalKey === 'string' ? candidate.canonicalKey.trim() : ''
   const remoteName = typeof candidate.remoteName === 'string' ? candidate.remoteName.trim() : ''
   const remoteUrl = typeof candidate.remoteUrl === 'string' ? candidate.remoteUrl.trim() : ''
+  const webOrigin =
+    typeof candidate.webOrigin === 'string' && /^https?:\/\/[^/\\@?#\s]+$/.test(candidate.webOrigin)
+      ? candidate.webOrigin
+      : undefined
   return canonicalKey && remoteName && remoteUrl
-    ? { canonicalKey, remoteName, remoteUrl }
+    ? { canonicalKey, remoteName, remoteUrl, ...(webOrigin ? { webOrigin } : {}) }
     : undefined
 }
 

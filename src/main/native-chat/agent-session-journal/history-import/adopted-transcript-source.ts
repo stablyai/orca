@@ -6,20 +6,17 @@ import {
 } from '../../../../shared/agent-session/failures/agent-session-wire-refusals'
 import { sessionIdFromFileName } from '../../../ai-vault/parsing/session-scanner-accumulator'
 import type { AgentType } from '../../../../shared/agent-status/contracts/agent-status-types'
-import {
-  normalizeRuntimePathForComparison,
-  relativePathInsideRoot
-} from '../../../../shared/file-access/cross-platform-path'
 import { readNodeFileWithinLimit } from '../../../../shared/file-content/node-bounded-file-reader'
 import { extractString } from '../../../../shared/text/trimmed-string'
 import { parseJsonObject } from '../../../ai-vault/parsing/session-json-object'
 import { asRecord } from '../../../ai-vault/parsing/session-record-fields'
 
+import { extractCopilotSessionRecordIdentity } from '../../../copilot/copilot-session-identity'
+import { readKimiWireSessionWorkDir } from '../../../ai-vault/scanners/kimi/session-scanner-kimi-paths'
 import { parseHermesSqliteSessionViaWorker } from '../../../ai-vault/scanners/hermes/session-scanner-hermes-worker'
 import { readOpenCodeTranscriptSignalViaWorker } from '../../../ai-vault/scanners/opencode/reader-transport/session-scanner-opencode-sqlite-worker-spawn'
-import { samePiDirectory } from '../../../pi/rpc/launch/rpc-launch-resolution'
 import { admitTranscriptPath } from '../../transcript-discovery/transcript-path-admission'
-import { adoptedDirectoryProbes } from './adopted-directory-probe'
+import { adoptedSourceFolder } from './adopted-source-folder'
 import {
   encodeClaudeProjectPaths,
   isClaudeProjectOwnBucketName
@@ -27,6 +24,10 @@ import {
 import { grokEncodedCwdDirName } from '../../../../shared/agent-hook-listener/providers/grok/grok-session-paths'
 import { resolveNativeChatTranscriptAgent } from '../../../../shared/native-chat/native-chat-agent-support'
 import { decodeTranscriptStream } from '../../transcript-streaming/transcript-stream-lines'
+import {
+  isZstdTranscriptPath,
+  zstdTranscriptStream
+} from '../../transcript-streaming/transcript-zstd-decompression'
 
 export type AdoptedTranscriptSource = {
   providerSessionId: string
@@ -35,9 +36,11 @@ export type AdoptedTranscriptSource = {
   conversationStore?: string
 }
 
+type AdoptedSourceIdentity = { sessionId: string | null; cwd: string | null }
+
 export async function assertAdoptedSourceIdentity(
   source: AdoptedTranscriptSource,
-  actual: { sessionId: string | null; cwd: string | null },
+  actual: AdoptedSourceIdentity,
   requireCwd = true,
   signal?: AbortSignal,
   agent?: AgentType
@@ -68,40 +71,6 @@ function otherFolderRefusal() {
   )
 }
 
-/** The folder a conversation recorded in `cwd` resumes in under this workspace: the workspace
- *  itself, the sub-folder it was saved in (Session History lists those under the workspace too),
- *  or null for another folder. */
-async function adoptedSourceFolder(
-  workspaceCwd: string,
-  recordedCwd: string,
-  signal?: AbortSignal,
-  agent?: AgentType
-): Promise<string | null> {
-  const cwd = recordedCwd.trim()
-  if (
-    normalizeRuntimePathForComparison(cwd) ===
-    normalizeRuntimePathForComparison(workspaceCwd.trim())
-  ) {
-    return workspaceCwd
-  }
-  // Agents record a resolved folder; a dot segment could name one outside the workspace.
-  const nested = !cwd.split(/[\\/]/).some((segment) => segment === '.' || segment === '..')
-  // A sub-folder is spelled from the workspace path, the one every other path on this host uses.
-  const inside = nested ? relativePathInsideRoot(workspaceCwd.trim(), cwd) : null
-  if (inside) {
-    return join(workspaceCwd, inside)
-  }
-  // Pi's launch compares real paths, so its adoption must agree with that compare.
-  if (agent === 'pi' && (await samePiDirectory(cwd, workspaceCwd))) {
-    return workspaceCwd
-  }
-  const relative = await adoptedDirectoryProbes.relate(workspaceCwd, cwd, signal)
-  if (relative && nested) {
-    return join(workspaceCwd, relative)
-  }
-  return relative === '' && agent !== 'pi' ? workspaceCwd : null
-}
-
 // Observe metadata from the same lines imported into the journal.
 export function adoptedTranscriptSourceObserver(input: {
   agent: AgentType
@@ -117,7 +86,7 @@ export function adoptedTranscriptSourceObserver(input: {
   let cwd: string | null = null
   let sawCodexMetadata = false
   /** The conversation's recorded identity, read after every line is observed. */
-  const identity = async (): Promise<{ sessionId: string | null; cwd: string | null }> => {
+  const identity = async (): Promise<AdoptedSourceIdentity> => {
     if (input.agent === 'grok') {
       const summaryPath = join(dirname(input.filePath), 'summary.json')
       if (!(await admitTranscriptPath(dirname(input.filePath), summaryPath))) {
@@ -130,7 +99,11 @@ export function adoptedTranscriptSourceObserver(input: {
       sessionId = extractString(summary?.id) ?? sessionIdFromFileName(dirname(input.filePath))
       cwd = extractString(summary?.cwd)
     }
-    if (input.agent === 'pi' && sessionIdFromFileName(input.filePath) !== sessionId) {
+    if (
+      ((input.agent === 'pi' || input.agent === 'droid') &&
+        sessionIdFromFileName(input.filePath) !== sessionId) ||
+      (input.agent === 'copilot' && basename(dirname(input.filePath)) !== sessionId)
+    ) {
       throw new Error('The saved conversation header does not match its file identity.')
     }
     // Moved or copied chats keep their old cwd; Claude and Grok resume from the cwd's bucket regardless.
@@ -139,25 +112,36 @@ export function adoptedTranscriptSourceObserver(input: {
     }
     return { sessionId, cwd }
   }
+  function observeRecord(record: Record<string, unknown> | null): boolean {
+    if (!record) {
+      return cwd !== null
+    }
+    if (input.agent === 'claude') {
+      sessionId = extractString(record.sessionId) ?? sessionId
+      cwd ??= extractString(record.cwd)
+    } else if (input.agent === 'codex' && record.type === 'session_meta' && !sawCodexMetadata) {
+      sawCodexMetadata = true
+      const payload = asRecord(record.payload)
+      sessionId = extractString(payload?.id) ?? sessionId
+    } else if (
+      ((input.agent === 'omp' || input.agent === 'pi' || input.agent === 'dsh') &&
+        record.type === 'session') ||
+      (input.agent === 'droid' && record.type === 'session_start')
+    ) {
+      sessionId = extractString(record.id)
+      cwd = extractString(record.cwd)
+    } else if (input.agent === 'copilot') {
+      const copilot = extractCopilotSessionRecordIdentity(record)
+      sessionId ??= copilot?.sessionId ?? null
+      cwd ??= copilot?.cwd ?? null
+    }
+    return cwd !== null
+  }
+
   return {
     /** True once the line stream has given the conversation's folder. */
     observe(line: string): boolean {
-      const record = parseJsonObject(line)
-      if (!record) {
-        return cwd !== null
-      }
-      if (input.agent === 'claude') {
-        sessionId = extractString(record.sessionId) ?? sessionId
-        cwd ??= extractString(record.cwd)
-      } else if (input.agent === 'codex' && record.type === 'session_meta' && !sawCodexMetadata) {
-        sawCodexMetadata = true
-        const payload = asRecord(record.payload)
-        sessionId = extractString(payload?.id) ?? sessionId
-      } else if ((input.agent === 'omp' || input.agent === 'pi') && record.type === 'session') {
-        sessionId = extractString(record.id)
-        cwd = extractString(record.cwd)
-      }
-      return cwd !== null
+      return observeRecord(parseJsonObject(line))
     },
     identity,
     async validate() {
@@ -191,7 +175,7 @@ async function readAdoptedOpenCodeIdentity(
   dbPath: string,
   source: AdoptedTranscriptSource,
   signal?: AbortSignal
-): Promise<{ sessionId: string | null; cwd: string | null }> {
+): Promise<AdoptedSourceIdentity> {
   const metadata = await readOpenCodeTranscriptSignalViaWorker(
     { dbPath, sessionId: source.providerSessionId },
     signal
@@ -218,17 +202,12 @@ const ADOPTED_FOLDER_HEAD_BYTES = 16 * 1024 * 1024
 const ADOPTED_SUMMARY_BYTES = 1024 * 1024
 
 function folderCheckedTranscriptAgent(agent: AgentType) {
+  // Droid, Kimi, and DSH load a session only in the folder it was saved in.
+  if (agent === 'droid' || agent === 'kimi' || agent === 'dsh') {
+    return agent
+  }
   const transcriptAgent = agent === 'pi' ? 'omp' : resolveNativeChatTranscriptAgent(agent)
   return transcriptAgent === 'codex' ? null : transcriptAgent
-}
-
-async function readAdoptedHermesIdentity(dbPath: string, source: AdoptedTranscriptSource) {
-  const session = await parseHermesSqliteSessionViaWorker({
-    dbPath,
-    sessionId: source.providerSessionId,
-    platform: process.platform
-  })
-  return { cwd: session?.cwd ?? null }
 }
 
 /** Whether create refuses a conversation saved in another folder. */
@@ -255,7 +234,14 @@ export async function resolveAdoptedTranscriptFolder(
   try {
     let actual: { cwd: string | null } | null = null
     if (input.agent === 'hermes') {
-      actual = await readAdoptedHermesIdentity(input.filePath, source)
+      const session = await parseHermesSqliteSessionViaWorker({
+        dbPath: input.filePath,
+        sessionId: source.providerSessionId,
+        platform: process.platform
+      })
+      actual = { cwd: session?.cwd ?? null }
+    } else if (input.agent === 'kimi') {
+      actual = { cwd: await readKimiWireSessionWorkDir(input.filePath) }
     } else if (transcriptAgent === 'opencode') {
       actual = await readAdoptedOpenCodeIdentity(input.filePath, source, input.signal)
     } else if (transcriptAgent) {
@@ -292,11 +278,12 @@ async function readAdoptedTranscriptHeadIdentity(input: AdoptedTranscriptFolderI
   if (input.agent !== 'grok') {
     const found = new AbortController()
     try {
+      const raw = createReadStream(input.filePath, {
+        end: ADOPTED_FOLDER_HEAD_BYTES - 1,
+        signal: input.signal ? AbortSignal.any([input.signal, found.signal]) : found.signal
+      })
       await decodeTranscriptStream(
-        createReadStream(input.filePath, {
-          end: ADOPTED_FOLDER_HEAD_BYTES - 1,
-          signal: input.signal ? AbortSignal.any([input.signal, found.signal]) : found.signal
-        }),
+        isZstdTranscriptPath(input.filePath) ? zstdTranscriptStream(raw) : raw,
         input.filePath,
         0,
         (line) => {

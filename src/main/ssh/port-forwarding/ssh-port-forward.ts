@@ -145,7 +145,17 @@ export class SshPortForwardManager<TConnection extends PortForwardConnection = S
     if (!existing) {
       throw new Error(`Port forward "${id}" not found`)
     }
-    const oldEntry = { ...existing.entry }
+    const { entry } = existing
+    const sameMapping =
+      entry.localPort === localPort &&
+      entry.remoteHost === remoteHost &&
+      entry.remotePort === remotePort
+    // Rebinding would drop active client sockets; mutate in place so provider close callbacks see the new label.
+    if (sameMapping && !conn.isDisposed() && this.isForwardServing(id, conn)) {
+      entry.label = label
+      return entry
+    }
+    const oldEntry = { ...entry }
 
     // Await OS port release before same-port edits or rebind can fail EADDRINUSE.
     await this.removeForwardAsync(id)
@@ -228,6 +238,12 @@ export class SshPortForwardManager<TConnection extends PortForwardConnection = S
     return forward !== undefined && forward.isLive?.(conn) !== false
   }
 
+  /** As `isForwardServing`, but waits for a move to another login. */
+  async isForwardOpen(id: string, conn: TConnection): Promise<boolean> {
+    await this.forwards.get(id)?.replacing?.()
+    return this.isForwardServing(id, conn)
+  }
+
   /** Local ports held by forwards, including ones still starting or closing. */
   heldLocalPorts(): number[] {
     return [
@@ -240,12 +256,19 @@ export class SshPortForwardManager<TConnection extends PortForwardConnection = S
     await this.closeAndSettle(connectionId)
   }
 
-  async closeStaleForwards(connectionId: string, conn: TConnection): Promise<void> {
-    const stale = [...this.forwards.entries()]
-      .filter(([, forward]) => forward.entry.connectionId === connectionId)
+  async closeStaleForwards(connectionId: string, conn: TConnection): Promise<PortForwardEntry[]> {
+    const owned = () =>
+      [...this.forwards].filter(([, { entry }]) => entry.connectionId === connectionId)
+    const moves = () => owned().flatMap(([, forward]) => forward.replacing?.() ?? [])
+    // A forward moving to another login is not stale. Each moves once, but another can start meanwhile.
+    while (moves().length > 0) {
+      await Promise.all(moves())
+    }
+    const stale = owned()
       .filter(([, forward]) => forward.isLive?.(conn) === false)
       .map(([id]) => id)
-    await Promise.all(stale.map((id) => this.removeForwardAsync(id)))
+    const removed = await Promise.all(stale.map((id) => this.removeForwardAsync(id)))
+    return removed.filter((entry): entry is PortForwardEntry => entry !== null)
   }
 
   async closeAll(): Promise<void> {

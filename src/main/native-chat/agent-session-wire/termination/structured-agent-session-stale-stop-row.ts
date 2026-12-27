@@ -9,7 +9,7 @@ import type {
 import type { AgentSessionDeathEvidence } from '../../../../shared/agent-session/lifecycle/leases/agent-session-death-evidence'
 import { readAgentJournalTurn } from '../../../../shared/agent-session/lifecycle/records/agent-session-turn-record'
 import type { AgentSessionReplacedRuntime } from '../../../runtime/agent-session/ownership/agent-session-replaced-runtime'
-import { orcaStopRowBody } from './structured-agent-session-orca-stop-row'
+import { hostDiskFullStopRowBody, orcaStopRowBody } from './structured-agent-session-orca-stop-row'
 
 export type StaleCut = { by: 'death' } | { by: 'replaced'; fence: number } | null
 
@@ -41,11 +41,15 @@ export function staleStopRow(
         provider: 'orca',
         clientMessageId: `${STALE_SESSION_ROW_PREFIX}${input.sessionId}:death-${evidence.ownerFence ?? 'unowned'}-${evidence.observedAt}`
       },
-      body: orcaStopRowBody(input.failureTextContext, evidence.runtimeEnd)
+      body:
+        evidence.hostDiskFull === true
+          ? hostDiskFullStopRowBody(input.failureTextContext)
+          : orcaStopRowBody(input.failureTextContext, evidence.runtimeEnd)
     }
   }
   const fences = cuts.flatMap((cut) => (cut?.by === 'replaced' ? [cut.fence] : []))
-  if (!input.replaced || fences.length === 0) {
+  // A kept runtime's agent never stopped, so no quit explains its turn; a real death is said above.
+  if (!input.replaced || input.replaced.kept || fences.length === 0) {
     return null
   }
   const fence = Math.max(...fences)

@@ -1,7 +1,8 @@
 import { NativeChatExpandable } from '../../messages/disclosure/NativeChatExpandable'
-import { useLayoutEffect, useMemo, useRef } from 'react'
+import { Suspense, useLayoutEffect, useMemo, useRef } from 'react'
 import { useNativeChatDisclosure } from '../../messages/disclosure/native-chat-disclosure-store'
-import { ChevronRight, FilePlus2, FileMinus2, FilePen } from 'lucide-react'
+import { NativeChatTimelineRightSlot } from '../../messages/events/native-chat-timeline-row'
+import { FilePlus2, FileMinus2, FilePen } from 'lucide-react'
 import { cn } from '@/lib/class-names'
 import { useTranslate } from '@/i18n/use-translate'
 import { DiffLineCounts } from '../../../right-sidebar/source-control/listing/diff-line-counts'
@@ -11,11 +12,14 @@ import { nativeChatToolRowVerb } from '../lines/native-chat-tool-line-label'
 import { nativeChatEditFilePatchText } from '../../../../../../shared/native-chat/tools/native-chat-edit-cards'
 import {
   nativeChatEditFileBaseName,
-  nativeChatEditGutterChars,
-  unifiedLineNumber,
-  type NativeChatEditFile,
-  type NativeChatEditLine
+  type NativeChatEditFile
 } from '../../../../../../shared/native-chat/tools/native-chat-edit-model'
+import { RecoverableRenderErrorBoundary } from '@/components/error-boundaries/RecoverableRenderErrorBoundary'
+import {
+  NativeChatDiffCardBody,
+  warmNativeChatDiffCard
+} from './native-chat-diff-card-body-preload'
+import { NativeChatDiffView } from './NativeChatDiffView'
 
 function VerbIcon({ kind }: { kind: NativeChatEditFile['changeKind'] }): React.JSX.Element {
   const className = 'size-3.5 shrink-0 text-chat-foreground-faint'
@@ -26,90 +30,6 @@ function VerbIcon({ kind }: { kind: NativeChatEditFile['changeKind'] }): React.J
     return <FileMinus2 className={className} />
   }
   return <FilePen className={className} />
-}
-
-/** Mark omitted file regions so gutter line jumps do not resemble missing rendered content. */
-function DiffGapRow(): React.JSX.Element {
-  const t = useTranslate()
-  return (
-    <div
-      role="separator"
-      aria-label={t('components.native-chat.tool.diffGap', 'Lines not shown')}
-      className="select-none border-y border-chat-code-border bg-chat-code-surface py-0.5 text-center text-chat-foreground-faint"
-    >
-      ⋯
-    </div>
-  )
-}
-
-function DiffRow({ line, gutterWidth }: { line: NativeChatEditLine; gutterWidth: number }) {
-  if (line.kind === 'gap') {
-    return <DiffGapRow />
-  }
-  return (
-    <div
-      className={cn(
-        'flex items-start',
-        line.kind === 'add' && 'bg-[var(--diff-added-background)]',
-        line.kind === 'del' && 'bg-[var(--diff-removed-background)]'
-      )}
-    >
-      {gutterWidth > 0 ? (
-        <span
-          // Give gutter numbers their own background to keep them legible on tinted diff rows.
-          className={cn(
-            'shrink-0 select-none pr-1.5 text-right tabular-nums text-chat-foreground-faint',
-            line.kind === 'add' && 'bg-[var(--diff-added-gutter)]',
-            line.kind === 'del' && 'bg-[var(--diff-removed-gutter)]',
-            line.kind === 'context' && 'bg-chat-code-surface'
-          )}
-          style={{ width: `${gutterWidth}ch` }}
-          aria-hidden
-        >
-          {unifiedLineNumber(line) ?? ''}
-        </span>
-      ) : null}
-      <span
-        className={cn(
-          'w-3 shrink-0 select-none text-center',
-          line.kind === 'add' && 'text-chat-diff-added',
-          line.kind === 'del' && 'text-chat-diff-removed'
-        )}
-        aria-hidden
-      >
-        {line.kind === 'add' ? '+' : line.kind === 'del' ? '-' : ' '}
-      </span>
-      <span className="min-w-0 whitespace-pre-wrap break-words pr-2 text-chat-foreground">
-        {line.text}
-      </span>
-    </div>
-  )
-}
-
-/** Mount rows separately so collapsed cards do not build their DOM. */
-function DiffCardRows({
-  lines,
-  gutterWidth
-}: {
-  lines: NativeChatEditFile['lines']
-  gutterWidth: number
-}): React.JSX.Element {
-  const seen = new Map<string, number>()
-  return (
-    // Focusable so the rows can be scrolled from the keyboard.
-    <div
-      data-native-chat-code-content
-      tabIndex={0}
-      className="ml-6 mt-1 max-h-72 overflow-auto rounded-lg border border-chat-code-border bg-chat-code-surface py-1 font-mono text-chat-code leading-relaxed text-chat-foreground scrollbar-sleek focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
-    >
-      {lines.map((line) => {
-        const signature = `${line.kind}:${line.oldLineNumber}:${line.newLineNumber}:${line.text}`
-        const occurrence = seen.get(signature) ?? 0
-        seen.set(signature, occurrence + 1)
-        return <DiffRow key={`${signature}:${occurrence}`} line={line} gutterWidth={gutterWidth} />
-      })}
-    </div>
-  )
 }
 
 /** Render file edits without invented line numbers; header-only changes have no empty disclosure. */
@@ -142,7 +62,7 @@ export function NativeChatDiffCard({
   }, [revealSignal, onReveal, setExpanded])
   const copyText = useMemo(() => nativeChatEditFilePatchText(file.lines), [file.lines])
   const hasBody = file.lines.length > 0
-  const gutterWidth = nativeChatEditGutterChars(file)
+  const warm = hasBody ? () => warmNativeChatDiffCard(file.path) : undefined
 
   return (
     <div ref={cardRef} className="my-1 min-w-0">
@@ -150,8 +70,11 @@ export function NativeChatDiffCard({
         <button
           type="button"
           onClick={() => hasBody && setExpanded(!expanded)}
+          // Intent to open: load the grammar now so the rows draw on the opening frame.
+          onPointerEnter={warm}
+          onFocus={warm}
           className={cn(
-            'flex min-h-6.5 min-w-0 flex-1 items-center gap-2 rounded-md text-left font-sans text-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring',
+            'group/timeline-row flex min-h-6.5 min-w-0 flex-1 items-center gap-2 rounded-md text-left font-sans text-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring',
             hasBody ? 'cursor-pointer hover:bg-accent/20' : 'cursor-default'
           )}
           aria-expanded={hasBody ? expanded : undefined}
@@ -159,42 +82,39 @@ export function NativeChatDiffCard({
           <span aria-hidden className="flex size-4 shrink-0 items-center justify-center">
             <VerbIcon kind={file.changeKind} />
           </span>
-          <span className="shrink-0 text-chat-foreground-faint">
-            {nativeChatToolRowVerb(file.changeKind, t)}
-          </span>
-          {file.oldPath ? (
-            <>
-              <span
-                className="min-w-0 truncate text-chat-foreground-faint line-through"
-                title={file.oldPath}
-                aria-hidden="true"
-              >
-                {nativeChatEditFileBaseName(file.oldPath)}
-              </span>
-              <span className="sr-only">{file.oldPath}</span>
-              <span className="shrink-0 text-chat-foreground-faint">→</span>
-            </>
-          ) : null}
-          <NativeChatToolFileTarget
-            path={file.path}
-            label={nativeChatEditFileBaseName(file.path)}
-            className="min-w-0 truncate text-chat-foreground"
-            // A deleted file has nothing left to open.
-            openable={file.changeKind !== 'deleted'}
-          />
-          <DiffLineCounts added={file.added} removed={file.removed} size="sm" />
-          {file.truncated ? (
-            <span className="shrink-0 text-xs text-chat-foreground-faint">
-              {t('components.native-chat.tool.diffTruncated', 'Diff truncated')}
+          <span className="-mr-[2px] flex min-w-0 items-baseline gap-2 overflow-x-clip pr-[2px]">
+            <span className="shrink-0 text-chat-foreground-faint">
+              {nativeChatToolRowVerb(file.changeKind, t)}
             </span>
-          ) : null}
-          {hasBody ? (
-            <ChevronRight
-              className={cn(
-                'size-3.5 shrink-0 text-chat-foreground-faint transition-transform motion-reduce:transition-none',
-                expanded && 'rotate-90'
-              )}
+            {file.oldPath ? (
+              <>
+                <span
+                  className="min-w-0 truncate text-chat-foreground-faint line-through"
+                  title={file.oldPath}
+                  aria-hidden="true"
+                >
+                  {nativeChatEditFileBaseName(file.oldPath)}
+                </span>
+                <span className="sr-only">{file.oldPath}</span>
+                <span className="shrink-0 text-chat-foreground-faint">→</span>
+              </>
+            ) : null}
+            <NativeChatToolFileTarget
+              path={file.path}
+              label={nativeChatEditFileBaseName(file.path)}
+              className="min-w-0 truncate text-chat-foreground"
+              // A deleted file has nothing left to open.
+              openable={file.changeKind !== 'deleted'}
             />
+            <DiffLineCounts added={file.added} removed={file.removed} size="sm" />
+            {file.truncated ? (
+              <span className="shrink-0 text-xs text-chat-foreground-faint">
+                {t('components.native-chat.tool.diffTruncated', 'Diff truncated')}
+              </span>
+            ) : null}
+          </span>
+          {hasBody ? (
+            <NativeChatTimelineRightSlot kind="chevron" open={expanded} className="ms-0 size-3.5" />
           ) : null}
         </button>
         <NativeChatCopyButton
@@ -205,7 +125,26 @@ export function NativeChatDiffCard({
       </div>
       {hasBody ? (
         <NativeChatExpandable open={expanded}>
-          <DiffCardRows lines={file.lines} gutterWidth={gutterWidth} />
+          <RecoverableRenderErrorBoundary
+            boundaryId="native-chat.diff-card-body"
+            surface="terminal-workbench"
+            resetKey={file.path}
+            fallback={() => (
+              <div className="ml-6 mt-1 max-h-72 overflow-auto scrollbar-sleek">
+                <NativeChatDiffView
+                  lines={file.lines.map((line) =>
+                    line.kind === 'gap'
+                      ? { kind: 'meta', text: '⋯' }
+                      : { kind: line.kind, text: line.text }
+                  )}
+                />
+              </div>
+            )}
+          >
+            <Suspense fallback={null}>
+              <NativeChatDiffCardBody file={file} />
+            </Suspense>
+          </RecoverableRenderErrorBoundary>
         </NativeChatExpandable>
       ) : null}
     </div>

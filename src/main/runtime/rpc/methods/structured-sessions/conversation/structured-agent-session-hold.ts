@@ -8,14 +8,15 @@ import {
   requireStructuredCleanupHost
 } from '../creation/structured-agent-session-gate'
 import { HoldParams } from '../../../../../../shared/rpc-contract/structured-agent-session/structured-agent-session-params'
-import '../../../../../../shared/rpc-contract/structured-agent-session/structured-agent-session-continue-params'
-import '../../../../../../shared/rpc-contract/structured-agent-session/structured-agent-session-rename-params'
-import '../../../../../../shared/rpc-contract/structured-agent-session/structured-agent-session-queued-edit-params'
 
 export const STRUCTURED_AGENT_SESSION_HOLD_METHODS = [
   defineMethod({
     name: 'agentSession.hold',
     permission: 'workspace',
+    share: 'not-shared',
+    // No-ops on a current host; kept until MIN_COMPATIBLE_RUNTIME_CLIENT_VERSION passes the
+    // mobile builds that still call them.
+    callers: { phone: 'execution-host', teammate: { class: 'scoped', hostWindow: 'none' } },
     params: HoldParams,
     handler: async (params, ctx) => {
       await requireInstalledStructuredHost(ctx, params.sessionId)
@@ -25,6 +26,8 @@ export const STRUCTURED_AGENT_SESSION_HOLD_METHODS = [
   defineMethod({
     name: 'agentSession.release',
     permission: 'workspace',
+    share: 'not-shared',
+    callers: { phone: 'execution-host', teammate: { class: 'scoped', hostWindow: 'none' } },
     params: HoldParams,
     handler: async (_params, ctx) => {
       requireStructuredCleanupHost(ctx)
