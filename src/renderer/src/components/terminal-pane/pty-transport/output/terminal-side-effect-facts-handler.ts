@@ -6,7 +6,7 @@ import type {
   ParsedAgentStatusPayload
 } from '../../../../../../shared/agent-status/contracts/agent-status-types'
 import type { TerminalGitHubPRLink } from '../../../../../../shared/terminal/links/terminal-github-pr-link-detector'
-import type { TerminalCommandRun } from '../../../../../../shared/notifications/long-running-command'
+import type { TerminalCommandRun } from '#shared/notifications/long-running-command'
 import type {
   TerminalSideEffectBatch,
   TerminalSideEffectFact

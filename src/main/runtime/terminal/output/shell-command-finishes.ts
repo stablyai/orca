@@ -57,7 +57,11 @@ export class ShellCommandFinishes {
     tabs.touchMobileSessionSnapshotsForPty(ptyId)
   }
 
-  private finish(ptyId: string, exitCode: number | null, run: TerminalCommandRun | undefined): void {
+  private finish(
+    ptyId: string,
+    exitCode: number | null,
+    run: TerminalCommandRun | undefined
+  ): void {
     const { orchestration, records, output, agents, input, workers } = this.deps
     if (isUserQuitExitStatus(exitCode)) {
       for (const paneKey of records.collectAgentStatusPaneKeysForPty(ptyId)) {

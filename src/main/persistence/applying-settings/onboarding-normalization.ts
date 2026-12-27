@@ -6,7 +6,7 @@ import type {
 import type { NotificationSettings } from '../../../shared/notifications/notification-settings-types'
 import type { PersistedState } from '../../../shared/orca-profiles/persisted-state-types'
 import { getDefaultNotificationSettings } from '../../../shared/notifications/notification-settings-defaults'
-import { normalizeLongRunningCommandSeconds } from '../../../shared/notifications/long-running-command'
+import { normalizeLongRunningCommandSeconds } from '#shared/notifications/long-running-command'
 import { normalizeVisibleExecutionHostIds } from '../../../shared/execution-host/execution-host'
 import {
   getDefaultOnboardingState,
@@ -99,6 +99,13 @@ function sameNotificationSettingValue(raw: unknown, normalized: unknown): boolea
   return raw === normalized
 }
 
+// Why: these read as their default when missing; writing one alone is not worth an upgrade-time profile save.
+const NOTIFICATION_KEYS_ABSENT_IN_OLD_PROFILES = new Set([
+  'dockUnreadBadge',
+  'longRunningCommand',
+  'longRunningCommandSeconds'
+])
+
 /** Persist repairs so they do not repeat on launch; an absent block is not a repair. */
 export function persistedNotificationSettingsRepaired(
   value: unknown,
@@ -113,8 +120,7 @@ export function persistedNotificationSettingsRepaired(
   const raw = value as Record<string, unknown>
   return Object.entries(normalized).some(
     ([key, normalizedValue]) =>
-      // Why: a missing Dock flag reads as off; writing it alone is not worth an upgrade-time profile save.
-      !(key === 'dockUnreadBadge' && raw[key] === undefined) &&
+      !(NOTIFICATION_KEYS_ABSENT_IN_OLD_PROFILES.has(key) && raw[key] === undefined) &&
       !sameNotificationSettingValue(raw[key], normalizedValue)
   )
 }

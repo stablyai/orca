@@ -13,8 +13,9 @@ import { isRemoteExecutionHostPtyId } from '../../../../../../shared/execution-h
 import { LOCAL_EXECUTION_HOST_ID } from '../../../../../../shared/execution-host/execution-host'
 import { inspectRuntimeTerminalProcess } from '@/runtime/hosted-terminals/inspection/runtime-terminal-process-inspection'
 import { dispatchTerminalCommandFinishedEvent } from '@/lib/terminal/output/terminal-command-finished-event'
-import type { TerminalCommandRun } from '../../../../../../shared/notifications/long-running-command'
-import { notifyPaneLongRunningCommandFinished } from '../../notifications/long-running-command-notification'
+import type { TerminalCommandRun } from '#shared/notifications/long-running-command'
+import { captureNotificationTransportOwner } from '@/attention/notification-subject-owner'
+import { notifyLongRunningCommandFinished } from '../../notifications/long-running-command-notification'
 import type { TuiAgent } from '../../../../../../shared/agent-launch/catalog/tui-agent'
 import {
   isTuiAgent,
@@ -219,7 +220,17 @@ export function installPaneAgentIdentity(session: PaneAgentIdentitySession): voi
     bestEffortExitCode: number | null,
     run?: TerminalCommandRun
   ): void => {
-    notifyPaneLongRunningCommandFinished(session, bestEffortExitCode, run)
+    notifyLongRunningCommandFinished(
+      session.deps.worktreeId,
+      {
+        paneKey: session.cacheKey,
+        ptyId: session.transport.getPtyId(),
+        workspaceOwner: captureNotificationTransportOwner(session.transport)
+      },
+      bestEffortExitCode,
+      run,
+      session.commandInferredPaneAgent
+    )
     // A host fact ends the command without the byte scanner seeing D; a stale start would inflate the next byte-measured run.
     session.commandLifecycle.forgetCommandStart()
     session.clearCommandInferredPaneAgentAfterPtySideEffects()

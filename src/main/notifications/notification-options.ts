@@ -7,7 +7,7 @@ import {
 import { markdownPlainText } from '../../shared/markdown/markdown-plain-text'
 import { quietBotResultText } from '../../shared/bot-quiet-result'
 import { sliceAtCodeUnitLimit } from '../../shared/text/surrogate-safe-text-slice'
-import { formatCommandDuration } from '../../shared/notifications/long-running-command'
+import { formatCommandDuration } from '#shared/notifications/long-running-command'
 import {
   buildAgentFailureNotificationText,
   type NotificationTranslator

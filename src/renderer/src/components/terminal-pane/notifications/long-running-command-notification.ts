@@ -1,16 +1,12 @@
-import {
-  captureNotificationTransportOwner,
-  type TerminalNotificationBinding
-} from '@/attention/notification-subject-owner'
+import type { TerminalNotificationBinding } from '@/attention/notification-subject-owner'
 import { useAppStore } from '@/store/index'
-import type { AgentType } from '../../../../../shared/agent-status/contracts/agent-status-types'
+import type { AgentType } from '#shared/agent-status/contracts/agent-status-types'
 import {
   isLongRunningCommandNotice,
   type TerminalCommandRun
-} from '../../../../../shared/notifications/long-running-command'
-import { isProgramStatusRow } from '../../../../../shared/program-status/program-status-row'
+} from '#shared/notifications/long-running-command'
+import { isProgramStatusRow } from '#shared/program-status/program-status-row'
 import { dispatchTerminalNotification } from './dispatch-terminal-notification'
-import type { ConnectPanePtySession } from '../pty-connection/connect-pane-pty-session'
 
 /** Call before command-finished policy runs: it retires the agent evidence this reads. */
 export function notifyLongRunningCommandFinished(
@@ -51,22 +47,4 @@ export function notifyLongRunningCommandFinished(
       commandDurationMs: run.durationMs
     })
   }
-}
-
-export function notifyPaneLongRunningCommandFinished(
-  session: ConnectPanePtySession,
-  exitCode: number | null,
-  run: TerminalCommandRun | undefined
-): void {
-  notifyLongRunningCommandFinished(
-    session.deps.worktreeId,
-    {
-      paneKey: session.cacheKey,
-      ptyId: session.transport.getPtyId(),
-      workspaceOwner: captureNotificationTransportOwner(session.transport)
-    },
-    exitCode,
-    run,
-    session.commandInferredPaneAgent
-  )
 }

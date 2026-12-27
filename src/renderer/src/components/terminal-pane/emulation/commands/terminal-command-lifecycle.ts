@@ -3,7 +3,7 @@ import { createOsc133CommandFinishedScanner } from '../../../../../../shared/ter
 import {
   RunningTerminalCommand,
   type TerminalCommandRun
-} from '../../../../../../shared/notifications/long-running-command'
+} from '#shared/notifications/long-running-command'
 
 type TerminalCommandLifecycleOptions = {
   onCommandFinished: (bestEffortExitCode: number | null, run?: TerminalCommandRun) => void
