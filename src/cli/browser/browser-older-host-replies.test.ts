@@ -20,6 +20,16 @@ describe('text of replies from older hosts', () => {
     ])
   })
 
+  it('drops the Kagi token from every URL in a console message', () => {
+    const text = `went to (${TOKEN_URL}&a=it's), {"url":"https://kagi.com/search?q=dogs&token=secret"}.`
+    expect(readConsoleEntries({ messages: [{ type: 'log', text }] }, undefined)).toEqual([
+      {
+        level: 'log',
+        text: `went to (https://kagi.com/search?q=cats&a=it's), {"url":"https://kagi.com/search?q=dogs"}.`
+      }
+    ])
+  })
+
   it('drops terminal controls and the Kagi token from network requests', () => {
     const requests = [
       {
@@ -30,7 +40,9 @@ describe('text of replies from older hosts', () => {
       },
       // Controls inside the host must not hide the token.
       { url: `https://ka${CLEAR}gi\n.com/search?q=cats&token=secret`, method: 'GET' },
-      { url: 'https://example.com/?token=kept', method: 'GET' }
+      { url: 'https://example.com/?token=kept', method: 'GET' },
+      // Hosts are not validated: a status can be text.
+      { url: 'https://example.com/', method: 'GET', status: JSON.parse('"200\\r500"') }
     ]
     expect(readNetworkEntries({ requests }, undefined)).toEqual([
       {
@@ -40,7 +52,8 @@ describe('text of replies from older hosts', () => {
         mimeType: 'text/html x'
       },
       { url: 'https://kagi.com/search?q=cats', method: 'GET' },
-      { url: 'https://example.com/?token=kept', method: 'GET' }
+      { url: 'https://example.com/?token=kept', method: 'GET' },
+      { url: 'https://example.com/', method: 'GET' }
     ])
   })
 
