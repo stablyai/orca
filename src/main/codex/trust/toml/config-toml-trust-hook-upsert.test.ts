@@ -94,6 +94,41 @@ describe('upsertHookTrustEntries', () => {
         'trusted_hash = "sha256:KEEP"',
         ''
       ].join('\n')
+    },
+    {
+      name: 'with both Windows spellings separated by another table',
+      sourcePath: 'C:\\Users\\me\\.codex\\hooks.json',
+      original: [
+        'model = "B"',
+        '',
+        '[hooks.state]',
+        '',
+        "[hooks.state.'C:\\Users\\me\\.codex\\hooks.json:stop:0:0']",
+        'enabled = true',
+        'trusted_hash = "sha256:KEEP"',
+        '',
+        '[features]',
+        'daemon_auto_start = false',
+        '',
+        "[hooks.state.'C:/Users/me/.codex/hooks.json:stop:0:0']",
+        'enabled = true',
+        'trusted_hash = "sha256:KEEP"',
+        ''
+      ].join('\n')
+    },
+    {
+      name: 'followed by a comment before the next table',
+      sourcePath: '/home/me/.codex/hooks.json',
+      original: [
+        '[hooks.state."/home/me/.codex/hooks.json:stop:0:0"]',
+        'enabled = true',
+        'trusted_hash = "sha256:KEEP"',
+        '',
+        '# user note before next section',
+        '[features]',
+        'daemon_auto_start = false',
+        ''
+      ].join('\n')
     }
   ])('leaves an unchanged approval $name byte-identical', ({ sourcePath, original }) => {
     writeFileSync(configPath, original, 'utf-8')
@@ -255,7 +290,7 @@ describe('upsertHookTrustEntries batch order', () => {
     trustedHash
   })
 
-  it('keeps text appended inside an unterminated multiline value owned by the open block', () => {
+  it('replaces an open multiline approval in place before appending new approvals', () => {
     writeFileSync(
       configPath,
       '[hooks.state."/x/hooks.json:pre_tool_use:0:0"]\nnote = """\n',
@@ -268,7 +303,16 @@ describe('upsertHookTrustEntries batch order', () => {
     ])
 
     expect(readFileSync(configPath, 'utf-8')).toBe(
-      '[hooks.state."/x/hooks.json:pre_tool_use:0:0"]\nenabled = false\ntrusted_hash = "A"\n'
+      [
+        '[hooks.state."/x/hooks.json:pre_tool_use:0:0"]',
+        'enabled = true',
+        'trusted_hash = "A"',
+        '',
+        '[hooks.state."/x/hooks.json:stop:0:0"]',
+        'enabled = false',
+        'trusted_hash = "B"',
+        ''
+      ].join('\n')
     )
   })
 })
