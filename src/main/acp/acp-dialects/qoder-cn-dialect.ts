@@ -1,4 +1,4 @@
-import { qoderCnModelKey } from '../../../shared/agent-session/options/model-catalog/qoder-cn-model-key'
+import { qoderCnModelKey } from '#shared/agent-session/options/model-catalog/qoder-cn-model-key'
 import type { AcpDialect } from './acp-dialect'
 
 export const QODER_CN_ACP_DIALECT: AcpDialect = {
