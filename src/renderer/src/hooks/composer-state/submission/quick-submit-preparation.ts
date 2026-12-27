@@ -45,8 +45,12 @@ export function useQuickSubmitPreparation(
   const { branchIntent, branchNameOverridePreservesNameEdits, parentBranchPrefill, smartNameMode } =
     groups.workspaceIdentityState
   const { branchAutoNameRef, revealSetupChoice, setupDecision } = groups.asyncComposerState
-  const { checkedHooksContextKey, commitHookCheckIfCurrent, loadHookCheckForRepo } =
-    groups.setupHookCheck
+  const {
+    checkedHooksContextKey,
+    commitHookCheckIfCurrent,
+    hookCheckFailed,
+    loadHookCheckForRepo
+  } = groups.setupHookCheck
   const { resolvedSetupDecision, setupConfig, setupSupport, setupPolicy } =
     groups.derivedComposerState
   const { prepareQuickSubmitSource } = groups.quickSubmitSourcePreparation
@@ -105,16 +109,19 @@ export function useQuickSubmitPreparation(
         submitSetupSupported &&
         (setupSupport !== 'supported' || setupPolicy === 'ask') &&
         selectedRepoHookContextKey &&
-        (setupSupport !== 'supported' || checkedHooksContextKey !== selectedRepoHookContextKey)
+        (setupSupport !== 'supported' ||
+          checkedHooksContextKey !== selectedRepoHookContextKey ||
+          (hookCheckFailed && !setupDecision))
       ) {
         const outcome = await readWorkspaceSetupInspection(
           () => loadHookCheckForRepo(repoId),
           isSubmissionCancelled
         )
         const commit = getComposerSetupInspectionCommit(outcome, 'submit')
-        if (!commit || !commitHookCheckIfCurrent(selectedRepoHookContextKey, commit.hooks)) {
+        if (!commit) {
           return null
         }
+        commitHookCheckIfCurrent(selectedRepoHookContextKey, commit)
         const submitSetup = deriveWorkspaceSetupState(
           selectedRepo,
           getSetupConfig(selectedRepo, commit.hooks),
@@ -252,6 +259,7 @@ export function useQuickSubmitPreparation(
       checkedHooksContextKey,
       commitHookCheckIfCurrent,
       enableIssueAutomation,
+      hookCheckFailed,
       isSubmissionCancelled,
       loadHookCheckForRepo,
       name,

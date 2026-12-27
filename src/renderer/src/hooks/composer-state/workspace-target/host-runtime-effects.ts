@@ -79,7 +79,7 @@ export function useHostRuntimeEffects(
     ).then((outcome) => {
       const commit = getComposerSetupInspectionCommit(outcome, 'background')
       if (commit && !cancelled) {
-        commitHookCheckIfCurrent(selectedRepoHookContextKey, commit.hooks)
+        commitHookCheckIfCurrent(selectedRepoHookContextKey, commit)
       }
     })
 

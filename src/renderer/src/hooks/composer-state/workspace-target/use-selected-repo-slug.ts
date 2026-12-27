@@ -4,23 +4,29 @@ import type { RuntimeClientTarget } from '#shared/remote-runtime/host-catalog/ru
 import type { Repo } from '#shared/repository/repo-types'
 import { callRuntimeRpc } from '@/runtime/rpc/calls/runtime-rpc-call'
 
-/** The selected repo's GitHub identity. After a repo switch the old one stays until the new answer arrives. */
+/** The selected repo's GitHub identity, or null until its own host has answered. */
 export function useSelectedRepoSlug({
   repoId,
+  contextKey,
   selectedRepo,
   isGit,
   target
 }: {
   repoId: string
+  /** The host and repo a slug belongs to. */
+  contextKey: string | null
   selectedRepo: Repo | undefined
   isGit: boolean
   target: RuntimeClientTarget | null
 }): GitHubRepositoryIdentity | null {
-  const [slug, setSlug] = useState<GitHubRepositoryIdentity | null>(null)
+  const [answer, setAnswer] = useState<{
+    contextKey: string | null
+    slug: GitHubRepositoryIdentity | null
+  } | null>(null)
 
   useEffect(() => {
     if (!selectedRepo?.path || !isGit || !target) {
-      setSlug(null)
+      setAnswer(null)
       return
     }
     let cancelled = false
@@ -32,18 +38,18 @@ export function useSelectedRepoSlug({
     void slugRequest
       .then((result) => {
         if (!cancelled) {
-          setSlug(result)
+          setAnswer({ contextKey, slug: result })
         }
       })
       .catch(() => {
         if (!cancelled) {
-          setSlug(null)
+          setAnswer(null)
         }
       })
     return () => {
       cancelled = true
     }
-  }, [repoId, selectedRepo, isGit, target])
+  }, [repoId, contextKey, selectedRepo, isGit, target])
 
-  return slug
+  return answer?.contextKey === contextKey ? answer.slug : null
 }

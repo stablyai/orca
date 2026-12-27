@@ -36,21 +36,23 @@ export async function readWorkspaceSetupInspection(
   }
 }
 
+export type ComposerSetupInspection = { hooks: OrcaHooks | null; failed: boolean }
+
 /** Preserve the composer's background refusal and submit-time hook-free error fallback. */
 export function getComposerSetupInspectionCommit(
   outcome: SetupReadOutcome,
   phase: 'background' | 'submit'
-): { hooks: OrcaHooks | null } | null {
+): ComposerSetupInspection | null {
   if (outcome.status === 'cancelled') {
     return null
   }
   if (outcome.status === 'failed') {
-    return { hooks: null }
+    return { hooks: null, failed: true }
   }
   if (phase === 'background' && outcome.value.unavailable) {
     return null
   }
-  return { hooks: outcome.value.hooks }
+  return { hooks: outcome.value.hooks, failed: false }
 }
 
 export function deriveWorkspaceSetupState(

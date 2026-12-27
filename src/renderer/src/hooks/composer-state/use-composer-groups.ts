@@ -76,6 +76,7 @@ export function useComposerGroups(options: ComposerStateInput): ComposerGroups {
   })
   const selectedRepoSlug = useSelectedRepoSlug({
     repoId: runtimeTargetSelection.repoId,
+    contextKey: runtimeTargetSelection.selectedRepoHookContextKey,
     selectedRepo: runtimeTargetSelection.selectedRepo,
     isGit: runtimeTargetSelection.selectedRepoIsGit,
     target: runtimeTargetSelection.selectedRepoTarget
