@@ -5788,7 +5788,7 @@
           "picker": {
             "ebcf6ba29e": "Color hexadecimal no válido.",
             "faa855a582": "Hex",
-            "1cec618bcc": "{{value0}} selector"
+            "1cec618bcc": "Selector: {{value0}}"
           }
         },
         "dialog": {
@@ -7206,7 +7206,7 @@
           "0f03975d59": "turnos",
           "1afc25eb06": "Modelo",
           "c17bed0416": "Proyecto",
-          "01476891c7": "Último activo",
+          "01476891c7": "Última actividad",
           "abfc4a4943": "Tasa de reutilización de caché:",
           "7e76c84153": "Sesiones recientes",
           "f97435845c": "Proyecto principal:",
@@ -7258,7 +7258,7 @@
           "bd0822ca47": "Eventos",
           "c2478bcc3c": "Modelo",
           "1a65900aea": "Proyecto",
-          "0c36b100be": "Último activo",
+          "0c36b100be": "Última actividad",
           "0bd8655475": "Sesiones locales de Codex más recientes en este ámbito.",
           "0cb0983c07": "Sesiones recientes",
           "829ee743f2": "Proyecto principal:",
@@ -7299,7 +7299,7 @@
           "d416f5cf92": "Eventos",
           "08c78441b7": "Modelo",
           "a4738de041": "Proyecto",
-          "d97bdf6e27": "Último activo",
+          "d97bdf6e27": "Última actividad",
           "81817a641a": "Sesiones locales de OpenCode más recientes en este ámbito.",
           "4799177b1c": "Sesiones recientes",
           "048ffe4d65": "Proyecto principal:",
@@ -7368,7 +7368,7 @@
           "33f7b043d2": "Proveedores",
           "70f36452d4": "Porcentaje de caché",
           "327603fe8b": "Días activos",
-          "0eaf937335": "Est. costo",
+          "0eaf937335": "Costo est.",
           "3887b94ce5": "Tokens totales",
           "2d13e57f72": "Activar OpenCode",
           "2f1ee2878b": "Activar Codex",
@@ -7451,7 +7451,7 @@
               "3de9bf87fc": "Aún no hay modelo",
               "recentCombinedActivity": "Actividad combinada reciente de tokens de Claude, Codex, OpenCode y Muse.",
               "usageUnavailableForDay": "No hay datos de uso disponibles para el {{day}}.",
-              "statusScanning": "Exploración",
+              "statusScanning": "Escaneando",
               "statusEnabled": "Activado",
               "statusOff": "Apagado",
               "sessionsAndActivity": "{{sessions}} - {{activity}}",
@@ -18956,7 +18956,7 @@
           },
           "MobileEmulatorAgentSetupGuideSteps": {
             "21f5687c07": "Skill del CLI de Orca",
-            "64fb057667": "Enseña a los agentes los comandos orca del emulador para este worktree."
+            "64fb057667": "Enseña a los agentes los comandos orca emulator para este worktree."
           },
           "MobileEmulatorTabIntroCallout": {
             "1924982130": "Descartar",
@@ -24291,7 +24291,7 @@
         "paused": "En pausa",
         "replied": "{{actor}} respondió",
         "rowAccessibleName": "{{label}}: {{name}}. {{details}}",
-        "thenAt": "Se ejecuta una vez a las {{time}}",
+        "thenAt": "Se ejecuta una vez: {{time}}",
         "thenLine": "Después",
         "thenOnce": "Se ejecuta una vez, cuando ocurra",
         "thenOnceBy": "Se ejecuta una vez; si no llega nada, se ejecuta igualmente: {{time}}",
@@ -24462,7 +24462,7 @@
         "clear": "Borrar",
         "endedNoDetails": "No hay detalles del error.",
         "endedSavingNoChat": "Aún guardando. Reintenta pronto.",
-        "endedFinishedNoChat": "Ejecución fin; sin chat.",
+        "endedFinishedNoChat": "Ejecución terminada; sin chat.",
         "showMore": "Mostrar más",
         "showLess": "Mostrar menos",
         "stop": "Detener",
@@ -24727,7 +24727,7 @@
         "closeNoMessageBox": "No hay cuadro de mensaje.",
         "closeNoImages": "Este chat no admite imágenes.",
         "closeEditingQueued": "Termina la edición en cola.",
-        "closeGoal": "Un objetivo no usa imágenes.",
+        "closeGoal": "Los objetivos no admiten imágenes.",
         "closeCommand": "El mensaje tiene un comando.",
         "closeFailed": "No se pudo añadir la imagen.",
         "closeTooLarge": "Demasiado grande para notas.",
@@ -25167,7 +25167,7 @@
       "modeLatestStatus": "Último estado (recomendado)",
       "modeFullTranscript": "Transcripción completa",
       "modeFullCost": "Más lento y consume más de tu plan o créditos de API.",
-      "startSessionSentence": "Iniciar sesión"
+      "startSessionSentence": "Iniciar sesión nueva"
     },
     "terminalPane": {
       "TerminalContextMenu": {
@@ -34281,7 +34281,7 @@
         "why": "Slack dejó de aceptar el token guardado de este espacio de trabajo.",
         "submit": "Reconectar",
         "about": "Acerca de los tokens de Slack",
-        "kept": "Orca Cloud guarda el nuevo token cifrado, así que tus próximos bots aquí solo necesitan un clic.",
+        "kept": "Orca Cloud guarda el nuevo token cifrado para que tus próximos bots en este espacio de trabajo puedan reutilizarlo.",
         "mineMac": "El token de este Mac caducó. Pega uno nuevo.",
         "mine": "El token de este equipo caducó. Pega uno nuevo.",
         "paste": "Pega un token nuevo para reconectar.",
@@ -37003,8 +37003,8 @@
       "unavailableOnPage": "No disponible en esta página"
     },
     "usage": {
-      "blockedUntilReset": "Bloqueado hasta que el límite {{window}} se restablezca en {{duration}}",
-      "blockedUntilResetUnknown": "Bloqueado hasta que el límite {{window}} se restablezca",
+      "blockedUntilReset": "Bloqueado hasta que el límite ({{window}}) se restablezca en {{duration}}",
+      "blockedUntilResetUnknown": "Bloqueado hasta que el límite ({{window}}) se restablezca",
       "cursorModelsPool": "Modelos de Cursor"
     }
   },
