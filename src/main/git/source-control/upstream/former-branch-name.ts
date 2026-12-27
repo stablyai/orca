@@ -4,10 +4,13 @@ import {
 } from '#shared/git/remotes/git-configured-branch-target'
 import type { GitCommandRunner } from '#shared/git/remotes/git-effective-upstream'
 import { gitRefTargetsBranchOnRemote } from '#shared/git/remotes/git-remote-branch-name'
+import { escapeRegex } from '#shared/text/regex-escaping'
 
 const CREATION = 'branch: Created from '
 /** A creation source that does not name the branch it came from. */
 const COMMIT_START = /^(FETCH_HEAD|[0-9a-f]{4,64})$/i
+/** Keeps the ref arguments within the Windows command line limit. */
+const MAX_LISTED_TRACKING_BRANCHES = 50
 
 type BranchUpstream = { remoteName: string | null; branchName: string }
 
@@ -43,6 +46,26 @@ function mayPushBranch(refspec: string, branchRef: string): boolean {
   )
 }
 
+/** Refs of the branches configured to merge `upstreamBranch`, or all local branches if it cannot list them. */
+async function readTrackingBranchRefs(
+  runGit: GitCommandRunner,
+  upstreamBranch: string
+): Promise<string[]> {
+  const { stdout } = await runGit([
+    'config',
+    '--null',
+    '--name-only',
+    '--get-regexp',
+    '^branch\\..*\\.merge$',
+    // The fetch refspec or a `.` remote can put another prefix before the name.
+    `(^|/)${escapeRegex(upstreamBranch)}$`
+  ])
+  const keys = stdout.split('\0').filter(Boolean)
+  return keys.length > MAX_LISTED_TRACKING_BRANCHES
+    ? ['refs/heads/']
+    : keys.map((key) => `refs/heads/${key.slice('branch.'.length, -'.merge'.length)}`)
+}
+
 /**
  * The remote tip of the old name, or null if Git is configured to push the branch elsewhere, or another
  * local branch has the old name or tracks its upstream, as a backup of the branch does.
@@ -56,12 +79,17 @@ export async function readSoleFormerBranchTip(
   const formerRef = `refs/heads/${formerName}`
   const upstreamRef = `refs/remotes/origin/${formerName}`
   const [{ stdout }, pushRefspecs] = await Promise.all([
-    runGit([
-      'for-each-ref',
-      '--format=%(refname) %(upstream) %(push:remotename) %(push:remoteref) %(objectname)',
-      'refs/heads/',
-      upstreamRef
-    ]),
+    readTrackingBranchRefs(runGit, formerName)
+      .catch(() => ['refs/heads/'])
+      .then((trackingRefs) =>
+        runGit([
+          'for-each-ref',
+          '--format=%(refname) %(upstream) %(push:remotename) %(push:remoteref) %(objectname)',
+          ...trackingRefs,
+          formerRef,
+          upstreamRef
+        ])
+      ),
     readPushRefspecs(runGit)
   ])
   const rows = stdout.split(/\r?\n/).map((line) => line.split(' '))
