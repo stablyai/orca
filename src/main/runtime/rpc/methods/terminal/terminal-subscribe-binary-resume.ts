@@ -48,7 +48,7 @@ export function tryPublishResumedOutput(
     resumed: true
   })
   state.lastResizeCols = size?.cols
-  ledger.anchor(gap.seq, gap.before)
+  ledger.anchor(gap.seq, gap.before, gap.continuation)
   state.buffering = false
   // Output buffered during this subscribe goes out as it would live; only older queries were answered elsewhere.
   const bufferedOutput = state.pendingOutput.splice(0)
@@ -57,6 +57,15 @@ export function tryPublishResumedOutput(
     typeof firstBuffered?.meta?.seq === 'number'
       ? firstBuffered.meta.seq - (firstBuffered.meta.rawLength ?? firstBuffered.data.length)
       : Number.POSITIVE_INFINITY
+  if (gap.continuation) {
+    // These bytes were already filtered and counted through gap.seq on the previous stream.
+    state.outputBatcher.push(gap.continuation, {
+      seq: gap.seq,
+      rawLength: 0,
+      transformed: true,
+      filteredReplay: 'continuation'
+    })
+  }
   const missed = buildResumeGapChunk(
     gap.output.filter((chunk) => chunk.seq <= bufferedStartSeq),
     gap.before
@@ -76,7 +85,7 @@ export function tryPublishResumedOutput(
   console.log('[mobile-terminal-stream] resumed', {
     terminal: args.params.terminal,
     streamId: state.streamId,
-    missedUnits: missed?.data.length ?? 0,
+    missedUnits: (gap.continuation?.length ?? 0) + (missed?.data.length ?? 0),
     bufferedChunks: bufferedOutput.length
   })
   return true

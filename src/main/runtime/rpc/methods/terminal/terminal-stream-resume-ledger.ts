@@ -22,7 +22,13 @@ import type {
   TerminalPublishedOutputRing
 } from '../../../terminal/output/terminal-published-output-ring'
 
-export type TerminalResumeGap = { seq: number; before: string; output: PublishedTerminalOutput[] }
+export type TerminalResumeGap = {
+  seq: number
+  /** Unfinished escape immediately before output, after any continuation. */
+  before: string
+  output: PublishedTerminalOutput[]
+  continuation?: string
+}
 
 // Receipts in one unfinished escape share its fragments. Never copy a growing prefix per frame.
 type Pending = { previous?: Pending; text: string; length: number; state?: string }
@@ -97,7 +103,12 @@ function advance(pending: Pending | undefined, text: string, ascii: boolean): Pe
 // Points the ring no longer covers are dropped first; this only bounds a flood of tiny frames.
 const MAX_RESUME_POINTS = 4096
 
-type ResumePoint = PublishedOutputPoint & { units: number; pending?: Pending; partial?: string }
+type ResumePoint = PublishedOutputPoint & {
+  units: number
+  pending?: Pending
+  partial?: string
+  continuation?: string
+}
 
 /** Maps Output units sent on one stream to the PTY output seq the client's screen then shows. */
 export class TerminalStreamResumeLedger {
@@ -116,14 +127,18 @@ export class TerminalStreamResumeLedger {
     private readonly ring: TerminalPublishedOutputRing
   ) {}
 
-  /** The client's screen now shows output through `seq` (a snapshot or a resume point). */
-  anchor(seq: number | undefined, before = ''): void {
+  /** The screen plus any pending continuation accounts for output through `seq`. */
+  anchor(seq: number | undefined, before = '', continuation?: string): void {
     this.pending = before ? advance(undefined, before, false) : undefined
     this.shownSeq = seq ?? null
     this.epoch = this.ring.epoch
     if (typeof seq === 'number') {
       // A snapshot or resume reply is drawn for the grid the PTY has now.
-      this.addPoint({ seq, epoch: this.ring.epoch, size: this.ring.currentSize() })
+      this.addPoint(
+        { seq, epoch: this.ring.epoch, size: this.ring.currentSize() },
+        undefined,
+        continuation
+      )
     }
   }
 
@@ -142,6 +157,9 @@ export class TerminalStreamResumeLedger {
     // Output that doesn't continue the shown seq ends resume for this stream.
     if (startSeq !== this.shownSeq) {
       this.shownSeq = null
+    } else if (meta?.filteredReplay && typeof meta.seq === 'number') {
+      yield* this.filteredReplayFrames(data, meta, meta.seq)
+      return
     }
     // Most mobile writes fit one packet. Avoid allocating a second iterator for each of them.
     if (data && fitsTerminalOutputFrameByLength(data.length)) {
@@ -199,7 +217,32 @@ export class TerminalStreamResumeLedger {
       return null
     }
     const pending = point.partial ? advance(point.pending, point.partial, false) : point.pending
-    return { seq: point.seq, before: prefix(pending), output }
+    const gap: TerminalResumeGap = { seq: point.seq, before: prefix(pending), output }
+    if (point.continuation) {
+      gap.continuation = point.continuation
+    }
+    return gap
+  }
+
+  private *filteredReplayFrames(
+    data: string,
+    meta: TerminalOutputMeta,
+    seq: number
+  ): Generator<TerminalOutputFrameChunk> {
+    // Filtering has no inverse. Each receipt owes the exact suffix through this same final PTY seq.
+    this.shownSeq = seq
+    if (meta.filteredReplay === 'start') {
+      this.pending = advance(this.pending, data, false)
+    }
+    let offset = 0
+    for (const frame of iterateTerminalOutputFrameChunks(data, meta, 'text')) {
+      yield frame
+      this.units += frame.displayLength
+      offset += frame.displayLength
+      if (this.shownSeq !== null) {
+        this.addOutputPoint(seq, undefined, data.slice(offset))
+      }
+    }
   }
 
   private captureUnicode(
@@ -251,7 +294,7 @@ export class TerminalStreamResumeLedger {
     this.pending = advance(this.pending, data, simple)
   }
 
-  private addOutputPoint(seq: number, partial?: string): void {
+  private addOutputPoint(seq: number, partial?: string, continuation?: string): void {
     // Output after a reset lands on a screen that still shows text from before it, which no snapshot now matches.
     if (this.ring.epoch !== this.epoch) {
       this.shownSeq = null
@@ -260,11 +303,11 @@ export class TerminalStreamResumeLedger {
     }
     const point = this.ring.pointAt(seq)
     if (point) {
-      this.addPoint(point, partial)
+      this.addPoint(point, partial, continuation)
     }
   }
 
-  private addPoint(point: PublishedOutputPoint, partial?: string): void {
+  private addPoint(point: PublishedOutputPoint, partial?: string, continuation?: string): void {
     if (this.points.at(-1)?.units === this.units) {
       this.points.pop()
     }
@@ -284,6 +327,9 @@ export class TerminalStreamResumeLedger {
       if (partial) {
         next.partial = partial
       }
+    }
+    if (continuation) {
+      next.continuation = continuation
     }
     this.points.push(next)
     let head = this.head

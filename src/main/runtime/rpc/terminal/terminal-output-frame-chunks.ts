@@ -9,6 +9,7 @@ export type TerminalOutputMeta = {
   seq?: number
   rawLength?: number
   transformed?: boolean
+  filteredReplay?: 'start' | 'continuation'
   cwd?: string
 }
 

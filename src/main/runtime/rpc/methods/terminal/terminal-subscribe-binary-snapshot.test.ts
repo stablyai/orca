@@ -288,6 +288,23 @@ describe('phone terminal snapshot cut inside an escape', () => {
     expect(replies).toEqual([])
   })
 
+  it('keeps mounted history when a second disconnect cuts a filtered replay', () => {
+    const ring = new TerminalPublishedOutputRing(3, () => ({ cols: 30, rows: 4 }))
+    const ledger = new TerminalStreamResumeLedger('phone', ring)
+    ledger.anchor(3, '\x1b[6')
+    const data = `n${'x'.repeat(49_151)}x\x1b[5`
+    const chunk = { data, rawLength: data.length, seq: 49_159, transformed: false }
+    ring.append(chunk)
+    const missed = buildResumeGapChunk([chunk], '\x1b[6')!
+    const frames = [...ledger.outputFrames(missed.data, missed.meta)]
+    expect(frames.map((frame) => frame.displayLength)).toEqual([49_152, 4])
+    expect(ledger.readGap(49_152, 49_159)).toMatchObject({
+      before: '\x1b[5',
+      continuation: 'x\x1b[5',
+      output: []
+    })
+  })
+
   it('keeps the final palette set without repeating the report in an oversized OSC', async () => {
     const before = `\x1b]4;${'1;#aaa;'.repeat(1200)}1;#123456;1;?`
     const missed = receivedGap(before, '\x1b[6nHELLO')

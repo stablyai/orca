@@ -13,7 +13,10 @@ import {
   measureTerminalStreamByteLength,
   terminalStreamByteLength
 } from '../../terminal/terminal-stream-byte-length'
-import { TERMINAL_MULTIPLEX_PENDING_MAX_BYTES } from '../../../../../shared/terminal/stream/terminal-multiplex-flow-control'
+import {
+  TERMINAL_MULTIPLEX_PENDING_MAX_BYTES,
+  TERMINAL_STREAM_CHUNK_BYTES
+} from '#shared/terminal/stream/terminal-multiplex-flow-control'
 import type { TerminalMultiplexStream, TerminalOutputChunk } from './terminal-stream-types'
 
 export function appendPendingMultiplexOutput(
@@ -192,12 +195,14 @@ export function buildResumeGapChunk(
   data = removed ? data + joined.slice(offset) : raw
   const rawLength = output.reduce((total, chunk) => total + chunk.rawLength, 0)
   const cwd = output.findLast((chunk) => chunk.cwd !== undefined)?.cwd
+  const outputBytes = removed ? terminalStreamByteLength(data) : bytes
   return {
     data,
-    bytes: removed ? terminalStreamByteLength(data) : bytes,
+    bytes: outputBytes,
     meta: {
       seq: last.seq,
       rawLength,
+      ...(removed && outputBytes > TERMINAL_STREAM_CHUNK_BYTES ? { filteredReplay: 'start' } : {}),
       ...(removed || data.length !== rawLength || output.some((chunk) => chunk.transformed)
         ? { transformed: true }
         : {}),
