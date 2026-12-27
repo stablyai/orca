@@ -263,7 +263,7 @@ function withRustDoctestLine(
 // (`Error in g() (from a.R#12) : message`) and the browser (`debug at a.R#12: expr`). Why the extension check:
 // elsewhere `#12` after a path is an issue number or an anchor.
 const R_PATH_REGEX = /\.r$/i
-const R_SRCREF_LINE_SUFFIX_REGEX = /#(\d+)(?![\w#])/y
+const R_SRCREF_LINE_SUFFIX_REGEX = /#(\d+)(?![\p{L}\p{N}_#])/uy
 
 function withRSourceReferenceLine(
   link: ParsedTerminalFileLink,

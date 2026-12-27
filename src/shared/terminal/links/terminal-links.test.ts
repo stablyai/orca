@@ -31,6 +31,18 @@ describe('terminal path helpers', () => {
     ])
   })
 
+  it('reads the line R prints after `#`, but not when letters follow it', () => {
+    const locations = (text: string): string[] =>
+      extractTerminalFileLinks(text).map((link) => `${link.pathText}:${link.line}`)
+    expect(locations('2: check_rows(kept) at sales.R#72')).toEqual(['sales.R:72'])
+    expect(locations('Error in f() (from R/sales.R#72) : boom')).toEqual(['R/sales.R:72'])
+    expect(locations('see sales.R#4é')).toEqual([])
+    expect(locations('see R/sales.R#4é and R/sales.R#4abc')).toEqual([
+      'R/sales.R:null',
+      'R/sales.R:null'
+    ])
+  })
+
   it('offers both the escaped and the Windows folder reading of a Markdown destination', () => {
     expect(readingsAt(String.raw`[a](src\.config\#file.md)`, 6)).toEqual([
       { pathText: 'src.config', line: null, column: null },

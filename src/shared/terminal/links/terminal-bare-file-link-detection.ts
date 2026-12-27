@@ -19,7 +19,7 @@ const BARE_LINE_BEFORE_DOT_COLUMN = /^([^:]+):\d+(?=\.)/
 // pytest names a test by node id (`test_x.py::TestA::test_b`); the part before `::` is its file.
 const BARE_TEST_NODE_ID_FILE = /^([^:]+)::[A-Za-z_]/
 // R prints `file#line` (`traceback()`, `debug at a.R#12:`); the line suffix reader takes the line.
-const BARE_R_SOURCE_REFERENCE_FILE = /^([^:#]+\.[Rr])#\d+(?![\w#])/
+const BARE_R_SOURCE_REFERENCE_FILE = /^([^:#]+\.[Rr])#\d+(?![\p{L}\p{N}_#])/u
 const GNU_PROGRAM_BEFORE_LOCATION = /^[A-Za-z][\w-]+:(?=[^:]+:\d+(?::\d+)?$)/
 const LS_MARK_AFTER_FILENAME = /[\p{L}\p{N}\p{M}][*@]$/u
 const MAX_BARE_FILENAME_TOKEN_LENGTH = 120
