@@ -14,8 +14,8 @@ import {
   lastVerifiedRuntimeStatus,
   type RuntimeEnvironmentStatus
 } from '../../../shared/remote-runtime/host-status/runtime-host-status'
-import type { Bot } from '../../../shared/bot-types'
-import { BOTS_SHARE_CONNECTION_SET_CAPABILITY } from '../../../shared/bot-runtime-capabilities'
+import type { Bot } from '#shared/bot-types'
+import { BOTS_SHARE_CONNECTION_SET_CAPABILITY } from '#shared/bot-runtime-capabilities'
 import { normalizeMachineName } from '../../../shared/remote-runtime/host-metadata/machine-name'
 import type { RuntimeStatus } from '../../../shared/remote-runtime/session-graph/runtime-session-contracts'
 import { relayedWslHostOf } from '../../../shared/remote-runtime/relay/relayed-wsl-hosts'
