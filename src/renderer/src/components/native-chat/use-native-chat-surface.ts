@@ -21,6 +21,7 @@ import { useNativeChatLinkActions } from './links/actions/use-native-chat-link-a
 import { useNativeChatPasteBridge } from './paste/use-native-chat-paste-bridge'
 import { useNativeChatRootInputRouting } from './composer/focus/use-native-chat-root-input-routing'
 import { useNativeChatFind } from './viewport/find/use-native-chat-find'
+import { useNativeChatAssistantResponseShortcuts } from './viewport/navigation/use-native-chat-assistant-response-shortcuts'
 import { useNativeChatFontSize } from './appearance/use-native-chat-font-size'
 import { useNativeChatStoreAppearanceStyle } from './appearance/use-native-chat-store-appearance-style'
 import {
@@ -31,7 +32,10 @@ import type { NativeChatFileLinkContext } from './links/actions/native-chat-file
 
 export type NativeChatSurfaceTranscript = Pick<NativeChatMessageListHandle, 'revealFindMatch'> &
   Partial<
-    Pick<NativeChatMessageListHandle, 'messageCopyText' | 'messageReplyBot' | 'revealFindRow'>
+    Pick<
+      NativeChatMessageListHandle,
+      'messageCopyText' | 'messageReplyBot' | 'revealFindRow' | 'jumpAssistantResponse'
+    >
   >
 
 /** A screen's own context-menu rows; the surface supplies find, paste, and the transcript targets. */
@@ -98,6 +102,7 @@ export function useNativeChatSurface({
   const keybindings = useAppStoreKey('keybindings')
   const appearance = useNativeChatStoreAppearanceStyle(undefined, isVisible)
   useNativeChatFontSize(conversationShown && active, rootRef)
+  useNativeChatAssistantResponseShortcuts(conversationShown && active, rootRef, transcriptRef)
   const findKey = JSON.stringify([tabId, sessionId])
   const find = useNativeChatFind(active, rootRef, composerRef, transcriptRef, findKey)
   const { onLinkClick, openFile, linkActionRequest, requestLinkActions, closeLinkActions } =

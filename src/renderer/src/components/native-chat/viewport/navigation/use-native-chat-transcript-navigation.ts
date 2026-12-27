@@ -301,7 +301,11 @@ export function useNativeChatNavigation({
     scrollRef,
     isVisible,
     scrollMessageToTop,
-    onActivate: rail.onActivate,
+    onActivate: (id) => {
+      if (rail.items.some((item) => item.id === id)) {
+        rail.onActivate(id)
+      }
+    },
     onScroll: request.railJump?.fromLink ? readerLeavesEnd : undefined,
     release: issue
   })
@@ -311,6 +315,7 @@ export function useNativeChatNavigation({
     revealDiff,
     revealItem,
     jumpToLatest,
+    jumpToMessage,
     returnToLive,
     pendingRailId: historyJump.pending?.kind === 'rail' ? historyJump.pending.id : null
   }
