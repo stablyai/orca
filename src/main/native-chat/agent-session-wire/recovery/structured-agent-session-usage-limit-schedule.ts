@@ -1,8 +1,5 @@
 import { AUTOMATIC_ACCOUNT_SWITCH_PROVIDERS } from '#shared/agent-accounts/automatic-switch-providers'
-import {
-  switchProviderForAgent,
-  isAutomaticSwitchingOn
-} from '#shared/settings/automatic-account-switching'
+import { switchProviderForAgent } from '#shared/settings/automatic-account-switching'
 import type { HostUsageLimitCut } from './structured-agent-session-usage-limit-chain'
 import type { UsageLimitSweepDeps } from './structured-agent-session-host-background'
 import type { UsageLimitColdCuts } from './structured-agent-session-usage-limit-cold-cuts'
@@ -22,27 +19,26 @@ export function subscribeUsageLimitSettings(
   if (!auto) {
     return
   }
-  const read =
-    auto.limitSettings ??
-    (() => ({
-      automaticAccountSwitching: auto.isAutomaticAccountSwitchingOn?.(),
-      nativeChatAutoContinueAfterUsageLimit: auto.isEnabled(),
-      automaticAccountSwitchingByProvider: undefined
-    }))
+  const mode = (provider?: string) =>
+    auto.isAutomaticAccountSwitchingOn?.(provider)
+      ? 'switch'
+      : auto.isEnabled(provider)
+        ? 'reset'
+        : 'off'
+  const read = () => ({ main: mode(), providers: AUTOMATIC_ACCOUNT_SWITCH_PROVIDERS.map(mode) })
   let previous = read()
   return auto.subscribe(() => {
     const before = previous
     const next = read()
     previous = next
-    const switching = isAutomaticSwitchingOn(next)
-    const enabled = switching || next.nativeChatAutoContinueAfterUsageLimit === true
-    const wasEnabled =
-      isAutomaticSwitchingOn(before) || before.nativeChatAutoContinueAfterUsageLimit === true
-    if (enabled !== wasEnabled || switching !== isAutomaticSwitchingOn(before)) {
+    if (next.main !== before.main) {
+      const enabled = next.main !== 'off'
+      const wasEnabled = before.main !== 'off'
+      const switching = next.main === 'switch'
       if (enabled !== wasEnabled) {
         told.forEach((listener) => listener())
       }
-      if (!enabled || !switching) {
+      if (!switching) {
         void schedule.tick()
       }
       void publish().catch((error: unknown) =>
@@ -50,19 +46,8 @@ export function subscribeUsageLimitSettings(
       )
       return
     }
-    if (
-      !switching ||
-      (before.automaticAccountSwitchingByProvider === next.automaticAccountSwitchingByProvider &&
-        before.nativeChatAutoContinueAfterUsageLimit === next.nativeChatAutoContinueAfterUsageLimit)
-    ) {
-      return
-    }
     const changed = AUTOMATIC_ACCOUNT_SWITCH_PROVIDERS.filter(
-      (p) =>
-        isAutomaticSwitchingOn(before, p) !== isAutomaticSwitchingOn(next, p) ||
-        (!isAutomaticSwitchingOn(next, p) &&
-          before.nativeChatAutoContinueAfterUsageLimit !==
-            next.nativeChatAutoContinueAfterUsageLimit)
+      (_, index) => before.providers[index] !== next.providers[index]
     )
     if (changed.length) {
       for (const id of openUsageLimitChats(deps.host.store)) {

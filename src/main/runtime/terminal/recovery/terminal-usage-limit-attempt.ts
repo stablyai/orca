@@ -1,3 +1,7 @@
+import type { BoundedMap } from '#shared/collections/bounded-map'
+import { paneIdentityKey } from '#shared/workspace-layout/stable-pane-id'
+import type { AgentPaneChange } from '../../../agent-hooks/observations/agent-transition-detector'
+import { trackAutomaticAccountSwitchAttempt } from '../../../telemetry/automatic-account-switch-telemetry'
 import type { AgentStatusIpcPayload } from '#shared/agent-status/contracts/agent-status-ipc-payload'
 import type {
   AutomaticSwitchAdapter,
@@ -6,6 +10,7 @@ import type {
 } from '../../../providers/accounts/automatic-switch-adapter'
 import type { AutomaticSwitchLimitReachedDeduper } from '../../../telemetry/automatic-account-switch-limit-telemetry'
 import {
+  detectClaudeTerminalUsageLimit,
   terminalLimitKey,
   isTerminalPaneCurrent,
   type TerminalLimitSwitchOutcome,
@@ -131,4 +136,37 @@ export async function handleTerminalLimit(
     isCurrent,
     canContinue: current
   })
+}
+
+export function noteChildWorkActive(
+  childStops: BoundedMap<string, number>,
+  startedAt: number,
+  change: AgentPaneChange,
+  row: AgentStatusIpcPayload | null,
+  switchingEnabled: boolean
+): void {
+  const session = row?.providerSession?.id ?? row?.launchToken ?? paneIdentityKey(change.paneKey)
+  if (
+    switchingEnabled &&
+    change.workspace &&
+    !change.workspace.sshHostId &&
+    row?.agentType === 'claude' &&
+    row.state === 'working' &&
+    row.mainAgent?.state === 'done' &&
+    !row.claudeTaskWakeupPending &&
+    row.mainAgent.stateStartedAt >= startedAt &&
+    childStops.get(session) !== row.mainAgent.stateStartedAt &&
+    detectClaudeTerminalUsageLimit(row, change.at)
+  ) {
+    childStops.set(session, row.mainAgent.stateStartedAt)
+    trackAutomaticAccountSwitchAttempt({
+      provider: 'claude',
+      surface: 'terminal',
+      runtime: 'local',
+      outcome: 'skipped',
+      skip_reason: 'child_work_active',
+      hop: 0,
+      onward: false
+    })
+  }
 }

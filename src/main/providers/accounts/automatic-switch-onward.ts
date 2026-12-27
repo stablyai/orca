@@ -25,7 +25,11 @@ import * as codec from '../../../shared/agent-accounts/account-cooldown-codec'
 import { cutMarks, renewals } from './automatic-switch-adapter'
 import { hostSelectionId } from './host-account-mutation-queue'
 import type { AccountSwitchSettings } from './automatic-switch-reason'
-import type * as adapters from './automatic-switch-adapter'
+import type {
+  AutomaticSwitchAdapter,
+  AutomaticSwitchOnwardCause,
+  AutomaticSwitchProvider
+} from './automatic-switch-adapter'
 
 export { formatHandledSwitchWalkEntry, readHandledSwitchRoot }
 
@@ -91,7 +95,7 @@ export function isSignedOutContinueBlockedOnHost(
   signedOutAt: number,
   failedAccountId: string | undefined,
   cutId: string,
-  cause: adapters.AutomaticSwitchOnwardCause = 'signed-out'
+  cause: AutomaticSwitchOnwardCause = 'signed-out'
 ): boolean {
   if (selectedId === undefined) {
     return true
@@ -129,7 +133,7 @@ export function onwardAdapterMethods(
   provider: OrderedAccountProvider | 'antigravity',
   settings: () => AccountSwitchSettings,
   launchAccountId?: (record: AgentSessionRecord) => string | undefined
-): Partial<adapters.AutomaticSwitchAdapter> {
+): Partial<AutomaticSwitchAdapter> {
   const readSelected = (s: AccountSwitchSettings, record?: AgentSessionRecord) => {
     if (provider === 'antigravity') {
       const selectedId = record ? launchAccountId?.(record) : undefined
@@ -275,10 +279,7 @@ export function isSignedOutContinueAllowed(
   host: {
     store: { getRecord: (id: string) => AgentSessionRecord | null }
     usageLimitAutoContinue?: {
-      automaticSwitchAdapters?: ReadonlyMap<
-        adapters.AutomaticSwitchProvider,
-        adapters.AutomaticSwitchAdapter
-      >
+      automaticSwitchAdapters?: ReadonlyMap<AutomaticSwitchProvider, AutomaticSwitchAdapter>
       launchAccountId?: (record: AgentSessionRecord) => string | undefined
     }
   },
