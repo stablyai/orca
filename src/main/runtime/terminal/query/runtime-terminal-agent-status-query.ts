@@ -67,7 +67,6 @@ type Dependencies = {
     ptyId: string
   ): { status: AgentStatus | null; updatedAt: number } | null | undefined
   isRunning(handle: string, options?: RuntimeTerminalAgentStatusOptions): Promise<boolean>
-  shellProvenInFront(ptyId: string): Promise<boolean>
   getTitleDisplayClear(ptyId: string): TitleDisplayClear | null
   /** Stamps blocked text the PTY's throttled scan has not yet judged. */
   flushPendingBlockedStamp(ptyId: string): void
@@ -132,16 +131,12 @@ export class RuntimeTerminalAgentStatusQuery {
     if (terminal.titleStatus === 'permission' && terminal.titleStatusIsLive) {
       return { handle, isRunningAgent: true, status: 'permission' }
     }
-    // Why: a dialog an exited agent left in the tail is not a wait once the host proves the shell in front.
     if (
       blockedByWaitText &&
       (!liveTitleClearsBlockedText || lifecycle?.status === terminal.titleStatus) &&
       (blockedByWaitText === 'agent-approval-prompt' ||
         (newestPermissionAt >= 0 && newestPermissionAt >= newestClearAt))
     ) {
-      if (await this.shellProvenInFront(handle, ptyId)) {
-        return { handle, isRunningAgent: false, status: null }
-      }
       return { handle, isRunningAgent: true, status: 'permission' }
     }
     if (explicitStatus) {
@@ -313,12 +308,6 @@ export class RuntimeTerminalAgentStatusQuery {
     }
     const clearing = this.deps.readScreenClearingBlockedTail(ptyId, tail.readRecent())
     return clearing === null ? reason : detectTerminalWaitBlockedReason(clearing)
-  }
-
-  private async shellProvenInFront(handle: string, ptyId: string): Promise<boolean> {
-    const proven = await this.deps.shellProvenInFront(ptyId)
-    this.assertTerminalAgentStatusPtyBinding(handle, ptyId)
-    return proven
   }
 
   private async terminalHasShellForegroundProcess(handle: string, ptyId: string): Promise<boolean> {

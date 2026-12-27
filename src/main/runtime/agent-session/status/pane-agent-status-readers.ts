@@ -87,9 +87,6 @@ export function createPaneAgentStatusReaders(
     ptyHookRows
   )
 
-  const shellProvenInFront = async (ptyId: string) =>
-    (await launchedAgentForegrounds.readLaunchedAgentForeground(ptyId, null)) === 'shell'
-
   const terminalAgentPresence = new LazyRuntimeTerminalAgentPresence({
     isLiveStructuredAgent: (handle) =>
       Boolean(resolveStructuredWorkerAuthority(handle, orchestration.openedDb)),
@@ -101,7 +98,8 @@ export function createPaneAgentStatusReaders(
     getForegroundProcess: (ptyId) => ptyHost.ptyController?.getForegroundProcess(ptyId) ?? null,
     confirmForegroundProcess: (ptyId) =>
       ptyHost.ptyController?.confirmForegroundProcess?.(ptyId) ?? null,
-    shellProvenInFront,
+    shellProvenInFront: async (ptyId) =>
+      (await launchedAgentForegrounds.readLaunchedAgentForeground(ptyId, null)) === 'shell',
     getTitleDisplayClear
   })
 
@@ -114,7 +112,6 @@ export function createPaneAgentStatusReaders(
     getExplicitStatus: (handle, ptyId) => freshHookStatuses.ofHandle(handle, ptyId),
     getLifecycleStatus: (ptyId) => input().agentPromptLifecycles.get(ptyId),
     isRunning: isRunningAgent,
-    shellProvenInFront,
     getTitleDisplayClear,
     flushPendingBlockedStamp: (ptyId) => input().waitBlockedChecks.flushPending(ptyId),
     readScreenClearingBlockedTail: (ptyId, tail) =>

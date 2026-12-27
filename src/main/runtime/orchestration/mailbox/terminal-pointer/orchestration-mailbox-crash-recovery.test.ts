@@ -125,27 +125,22 @@ describe('orchestration mailbox crash recovery', () => {
     restartedDb.close()
   })
 
-  /** A bare shell whose tail still holds the real screen its exited agent left behind. */
-  async function bareShellAfter(capture: string) {
+  it('refuses to inject a brief into the bare shell an exited Codex left its screen in', async () => {
     const db = new OrchestrationDb(':memory:')
-    const harness = await createRuntime(db, {
+    const { runtime, write } = await createRuntime(db, {
       headless: true,
       foregroundProcess: 'bash',
       foregroundObservation: { foregroundKind: 'shell', processName: 'bash' }
     })
-    registerBoundPty(harness.runtime, SECOND_PTY_ID, WORKTREE_ID, null, {
+    registerBoundPty(runtime, SECOND_PTY_ID, WORKTREE_ID, null, {
       tabId: SECOND_TAB_ID,
       leafId: SECOND_LEAF_ID,
       incarnationId: 'second-pane-incarnation'
     })
-    harness.runtime.registerPreAllocatedHandleForPty(SECOND_PTY_ID, SECOND_TERMINAL_HANDLE)
-    const screen = readFileSync(join(__dirname, '../../../__fixtures__', `${capture}.txt`), 'utf8')
-    harness.runtime.parts.ingestion.onPtyData(SECOND_PTY_ID, `${screen}\r\nbash-prompt$ `, 1)
-    return { db, ...harness }
-  }
-
-  it('refuses to inject a brief into the bare shell an exited Codex left its screen in', async () => {
-    const { db, runtime, write } = await bareShellAfter('codex-0-150-1-turn')
+    runtime.registerPreAllocatedHandleForPty(SECOND_PTY_ID, SECOND_TERMINAL_HANDLE)
+    const capture = join(__dirname, '../../../__fixtures__/codex-0-150-1-turn.txt')
+    const screen = readFileSync(capture, 'utf8')
+    runtime.parts.ingestion.onPtyData(SECOND_PTY_ID, `${screen}\r\nbash-prompt$ `, 1)
     const run = createBoundRun(db, 'dispatch to a pane whose agent quit')
     const task = db.tasks.createTask({ spec: 'work', runId: run.id })
     const response = await new RpcDispatcher({ runtime, methods: ORCHESTRATION_METHODS }).dispatch({
@@ -162,15 +157,6 @@ describe('orchestration mailbox crash recovery', () => {
     })
     expect(response).toMatchObject({ ok: false, error: { code: 'inject_rejected' } })
     expect(write).not.toHaveBeenCalled()
-    db.close()
-  })
-
-  it('reports no permission wait on a bare shell whose trust dialog was quit', async () => {
-    const { db, runtime } = await bareShellAfter('antigravity-dialog-trust-workspace')
-    expect(await runtime.getTerminalAgentStatus(SECOND_TERMINAL_HANDLE)).toMatchObject({
-      isRunningAgent: false,
-      status: null
-    })
     db.close()
   })
 })

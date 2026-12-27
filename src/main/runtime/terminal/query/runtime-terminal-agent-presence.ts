@@ -220,14 +220,8 @@ export class RuntimeTerminalAgentPresence {
     options: RuntimeTerminalAgentPresenceOptions
   ): Promise<boolean> {
     const foreground = await this.readForegroundProcess(ptyId, options)
-    if (!foreground || !isShellProcess(foreground)) {
-      return false
-    }
-    if (options.foregroundProcess !== undefined) {
-      return true
-    }
-    // Why: the cached read lags a fresh launch, so only the host's own read of the foreground counts.
-    return await this.deps.shellProvenInFront(ptyId)
+    // Why: a shell name can be stale or unproven, so only the host's own read of the foreground counts.
+    return !!foreground && isShellProcess(foreground) && (await this.deps.shellProvenInFront(ptyId))
   }
 
   private async isRecognizedForegroundAgentProcess(
