@@ -20,7 +20,11 @@ import type { BotChatDependencies, BotChatHost } from '../chats/bot-chat-session
 import { botHomeRootOf, nameNewHome } from './bot-home-chat-name'
 import type { BotHomePlace, BotHomePlaceHost } from './bot-home-place'
 import { markChatClosingOnItsOwnTurn } from '../runs/bot-run-chat-own-close'
-import { writeInChatThrough } from '../chats/bot-chat-status-line'
+import {
+  writeInChatThrough,
+  writePreviousHomeLink,
+  type HomeRotation
+} from '../chats/bot-chat-status-line'
 import { agentSessionHostStatusBody } from '../../../shared/agent-session/view/agent-session-host-status-rows'
 import { CONTINUED_IN_NEW_HOME_ROW_PREFIX } from '../../../shared/agent-session/lifecycle/stopping/agent-session-stop-row-identity'
 
@@ -57,8 +61,6 @@ export type BotHomeHandover = BotHomePlaceHost & {
 export function botHomeLifecycle(
   deps: Pick<
     BotChatDependencies,
-    | 'replacementVisibility'
-    | 'replacementSource'
     | 'bots'
     | 'createChat'
     | 'showTab'
@@ -77,19 +79,15 @@ export function botHomeLifecycle(
     host: BotChatHost,
     bot: Bot,
     of: BotHomeOf,
-    requestedBy?: string,
-    place?: BotHomePlace
+    options: { requestedBy?: string; place?: BotHomePlace; rotation?: HomeRotation } = {}
   ): Promise<string> => {
+    const { requestedBy, place, rotation } = options
     // A removed or declined teammate never gets a chat made for them.
     if (!botHomeOpenable(bot, of)) {
       throw new Error('bot_not_shared')
     }
-    const replaced = deps.replacementSource?.() ?? botHome(bot, of)
-    const wasVisible = Boolean(
-      deps.replacementVisibility === 'preserve' &&
-      replaced &&
-      host.tabs.isSessionTabVisible(replaced)
-    )
+    const replaced = rotation?.sourceSessionId ?? botHome(bot, of)
+    const wasVisible = Boolean(rotation && replaced && host.tabs.isSessionTabVisible(replaced))
     const hadOld = Boolean(replaced && host.deps.store.getConversation(replaced))
     // Read before the close, which makes another tab its workspace's active one.
     const wasActive =
@@ -119,15 +117,11 @@ export function botHomeLifecycle(
         saved = await deps.bots.setHome(bot.id, of, {
           sessionId,
           agent: bot.agent,
+          ...(rotation ? { automaticRotation: true } : {}),
           followedMode: followedModeOf(host.deps.store.getConversation(sessionId)?.permissionMode)
         })
       } catch (error) {
-        if (
-          hadOld &&
-          replaced &&
-          of === 'owner' &&
-          (deps.replacementVisibility !== 'preserve' || wasVisible)
-        ) {
+        if (hadOld && replaced && of === 'owner' && (!rotation || wasVisible)) {
           const restore = wasActive && deps.activateTab ? deps.activateTab : deps.showTab
           await restore(bot, replaced).catch(() => undefined)
           await place?.show(bot, replaced).catch(() => undefined)
@@ -151,21 +145,17 @@ export function botHomeLifecycle(
       }
       // Before the handover, which can take a while; the caller shows it again if this fails.
       await place?.show(saved, sessionId).catch(() => undefined)
+      if (rotation) {
+        await writePreviousHomeLink(host, sessionId, rotation, saved.homeRotationCount)
+      }
       await deps.handOverRuns?.(saved, of, replaced, sessionId)
     } finally {
       releaseQuestions()
     }
     await carryQueuedMessages(host, replaced, sessionId, deps.moveRunChat)
     await deps.dropUnreadMail(bot, replaced)
-    await nameNewHome(
-      host,
-      saved,
-      of,
-      sessionId,
-      replaced,
-      deps.replacementVisibility === 'preserve'
-    )
-    if (deps.replacementVisibility === 'preserve' && wasVisible) {
+    await nameNewHome(host, saved, of, sessionId, replaced, !!rotation)
+    if (wasVisible) {
       await deps
         .showTab(saved, sessionId)
         .catch((error: unknown) => console.warn('[bots] new Home tab publication failed:', error))

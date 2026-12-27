@@ -1,3 +1,4 @@
+import { homeRotationReceiptLabels } from '../../../../../../src/shared/agent-session/journal/previous-home-note'
 import { MobileNativeChatGoalCheckNotice } from './MobileNativeChatGoalCheckNotice'
 import * as Fallback from '../../../../../../src/shared/native-chat/transcript/notices/claude-model-fallback'
 import * as CodexReroute from '../../../../../../src/shared/native-chat/transcript/notices/codex-model-reroute'
@@ -207,13 +208,26 @@ export function MobileNativeChatNoticeRow({
       return <MobileNativeChatHarnessSwitchedDivider look={look} fontScale={fontScale} />
     case 'automatic-switch':
       return <MobileNativeChatAutomaticSwitchDivider look={look} fontScale={fontScale} />
+    case 'previous-home':
     case 'forked-from': {
-      const { sourceName, sourceSessionId } = look
+      const { sourceSessionId } = look
+      const previous = look.kind === 'previous-home'
+      const receipt = previous && look.receipt ? homeRotationReceiptLabels(look.receipt, t) : null
+      const sourceName = previous
+        ? t('bots.homeRotation.previous', 'Previous Home Chat')
+        : look.sourceName
       const divider = (
         // No label on the row: it would replace the text and hide the source link from screen readers.
         <View style={mobileNativeChatDividerStyles.divider}>
-          <Text style={[mobileNativeChatDividerStyles.dividerLabel, dividerType(fontScale)]}>
-            {copy.forkedFrom}{' '}
+          <Text
+            style={[
+              mobileNativeChatDividerStyles.sub,
+              mobileNativeChatDividerStyles.shrink,
+              dividerType(fontScale)
+            ]}
+          >
+            {receipt && `${receipt.join(' · ')}\n`}
+            {!previous && `${copy.forkedFrom} `}
             {openForkSource ? (
               <Text
                 accessibilityRole="link"
@@ -228,7 +242,7 @@ export function MobileNativeChatNoticeRow({
           </Text>
         </View>
       )
-      return look.sourceKeepsSchedules ? (
+      return !previous && look.sourceKeepsSchedules ? (
         <View style={mobileNativeChatDividerStyles.boundary}>
           {divider}
           <Text style={[mobileNativeChatDividerStyles.sub, dividerType(fontScale)]}>

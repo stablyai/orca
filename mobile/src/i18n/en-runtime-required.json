@@ -525,6 +525,10 @@
       "workingCount_one": "{{count}} working",
       "workingCount_other": "{{count}} working"
     },
+    "homeRotation": {
+      "openItems_one": "{{count}} open task",
+      "openItems_other": "{{count}} open tasks"
+    },
     "import": {
       "folderItems_one": "{{count}} item",
       "folderItems_other": "{{count}} items"

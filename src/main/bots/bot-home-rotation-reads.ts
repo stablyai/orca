@@ -1,6 +1,7 @@
 import type { Bot } from '#shared/bot-types'
 import type { AgentJournalCursor } from '#shared/agent-session/journal/agent-session-journal-identity'
 import type { AgentSessionContextUsage } from '#shared/agent-session/conversation-context/agent-session-context-usage'
+import { selectStructuredAgentContextUsage } from '#shared/agent-session/conversation-context/structured-agent-session-context-usage'
 import { homeRotationReason } from '#shared/bots/bot-home-rotation'
 import type { AgentSessionJournalReads } from '../native-chat/agent-session-journal/journal-reads'
 import type { JournalSqlReads } from '../native-chat/agent-session-journal/journal-sql-reads-types'
@@ -20,6 +21,10 @@ export class HomeRotationReads {
   private failedSource:
     | { sessionId: string; cursor: AgentJournalCursor; retryAt: number }
     | undefined
+
+  get measuredCursor(): AgentJournalCursor | null {
+    return this.facts?.cursor ?? null
+  }
 
   async reason(
     sessionId: string,
@@ -57,6 +62,21 @@ export class HomeRotationReads {
     return (
       due ?? homeRotationReason(policy, createdAt, facts.turns ?? 0, facts.context ?? null, now)
     )
+  }
+
+  async contextPercent(
+    sessionId: string,
+    cursor: AgentJournalCursor,
+    reads: Pick<JournalSqlReads, 'contextUsage'>
+  ): Promise<number | undefined> {
+    const cached = this.facts
+    const measured =
+      cached?.sessionId === sessionId && sameJournalCursor(cached.cursor, cursor)
+        ? cached.context
+        : undefined
+    const context = measured ?? (await reads.contextUsage(128))
+    const usage = selectStructuredAgentContextUsage([], context)
+    return usage && Number.isFinite(usage.percentage) ? Math.round(usage.percentage) : undefined
   }
 
   async summarySource(

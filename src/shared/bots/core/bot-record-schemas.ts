@@ -250,6 +250,7 @@ export const BotSchema = lazyZodSchema(() =>
     // A malformed value reads as unset rather than losing the whole bot.
     lookAround: BotLookAroundSchema.optional().catch(undefined),
     homeRotation: BotHomeRotationSchema.optional().catch(undefined),
+    homeRotationCount: z.number().int().nonnegative().optional().catch(undefined),
     /** Nightly Tidy-up of its memory, once turned off (by its owner, or after it kept failing);
      *  absent is on. Older hosts drop it. */
     tidyUp: BotTidyUpSchema.optional().catch(undefined),

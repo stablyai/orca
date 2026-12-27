@@ -1,3 +1,6 @@
+import { agentJournalItemKey } from '#shared/agent-session/journal/agent-session-journal-item-key'
+import { structuredAgentSessionStatusBlock } from '#shared/agent-session/view/structured-agent-session-status-block'
+import { nativeChatNoticeLook } from '#shared/native-chat/transcript/notices/native-chat-notice'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { Bot } from '../../../shared/bot-types'
 import { makeTestBot } from '../core/bot.test-fixture'
@@ -62,7 +65,7 @@ describe('a Home Chat for each person', () => {
 
   /** `aliceHomeName`: what an older build saved on Alice's Home; null for none, as this one saves.
    *  `loaded`: whether the runtime's bots are readable yet when the record store first reads. */
-  async function setup(aliceHomeName: string | null = null, loaded = true, preserveTabs = false) {
+  async function setup(aliceHomeName: string | null = null, loaded = true) {
     let bot: Bot = makeTestBot({
       id: 'bot-1',
       agent: 'codex',
@@ -161,7 +164,6 @@ describe('a Home Chat for each person', () => {
       parts: withInMemorySessions({}).parts
     }
     const chats = botChatSessions({
-      ...(preserveTabs ? { replacementVisibility: 'preserve' as const } : {}),
       bots: {
         list: () => [bot],
         setHome: async (id, of, home, agent) => {
@@ -252,14 +254,35 @@ describe('a Home Chat for each person', () => {
   }
 
   it('keeps the prior tab identity when automatic Home rotation preserves offline drafts', async () => {
-    const { chats, host, bot } = await setup(null, true, true)
+    const { chats, host, bot } = await setup()
     const previous = bot().chatSessionId!
     await host.tabs.setSessionTabVisibility(previous, true)
-    const next = await chats.resetWhen(bot().id, previous, async () => true)
+    const next = await chats.resetWhen(bot().id, previous, async () => ({
+      sourceSessionId: previous,
+      contextPercent: 81,
+      openItems: 23
+    }))
     expect(next).not.toBe(previous)
     expect(bot().chatSessionId).toBe(next)
     expect(host.tabs.isSessionTabVisible(previous)).toBe(true)
     expect(host.deps.store.getConversation(previous)?.conversationName).not.toBe('Home')
+    const reads = await host.journalReads(next!)
+    const itemId = agentJournalItemKey({
+      provider: 'orca',
+      clientMessageId: `previous-home:${previous}`
+    })
+    const body = await reads.itemBody(itemId)
+    if (body?.kind !== 'status') {
+      throw new Error('Missing previous Home status')
+    }
+    expect(
+      nativeChatNoticeLook(structuredAgentSessionStatusBlock(body, undefined, itemId), itemId)
+    ).toEqual({
+      kind: 'previous-home',
+      sourceSessionId: previous,
+      receipt: { sequence: 1, contextPercent: 81, openItems: 23 }
+    })
+    expect(await reads.endedTurnCount()).toBe(0)
   })
 
   it('serializes automatic replacement against a manual reset and rechecks the Home pointer', async () => {
@@ -281,7 +304,12 @@ describe('a Home Chat for each person', () => {
     const next = await manual
     expect(next).not.toBe(expected)
     expect(bot().chatSessionId).toBe(next)
-    expect(await chats.resetWhen(bot().id, expected, async () => true)).toBeNull()
+    expect(
+      await chats.resetWhen(bot().id, expected, async () => ({
+        sourceSessionId: expected
+      }))
+    ).toBeNull()
+    expect(bot().homeRotationCount).toBeUndefined()
     expect(bot().chatSessionId).toBe(next)
   })
 

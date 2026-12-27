@@ -9,6 +9,7 @@ import { BOT_CREATE_OFFER_DESTINATION_FRAME_KIND } from '../../../../../shared/b
 import { CODEX_AUTO_REVIEW_COMPLETED_FRAME } from '../../../../../shared/agent-session/requests/approvals/codex-auto-review-denial'
 import { ANTIGRAVITY_PREDICTION_PERMISSION_DENIED_FRAME_KIND } from '../../../../../shared/agent-session/failures/agent-session-failure'
 import { isTaskListProviderFrame } from '../../../../../shared/native-chat/input/task-lists/native-chat-task-list-frames'
+import { HOME_ROTATION_FRAME_KIND } from '#shared/agent-session/journal/previous-home-note'
 import { AGENT_ACCOUNT_SWITCH_FRAME_KIND } from '../../../../../shared/native-chat/transcript/notices/agent-account-switch-notice'
 import { AGENT_PERMISSION_NEXT_MESSAGE_FRAME_KIND } from '../../../../../shared/native-chat/transcript/notices/agent-permission-next-message-notice'
 import { CLAUDE_MODEL_FALLBACK_FRAME_KIND } from '../../../../../shared/native-chat/transcript/notices/claude-model-fallback'
@@ -55,6 +56,7 @@ const SEMANTIC_PROVIDER_FRAMES = new Set([
   `claude:${CLAUDE_LOCAL_COMMAND_OUTPUT_FRAME_KIND}`,
   `codex:${CODEX_MODEL_REROUTE_FRAME_KIND}`,
   `codex:${CODEX_AUTO_REVIEW_COMPLETED_FRAME}`,
+  `orca:${HOME_ROTATION_FRAME_KIND}`,
   `orca:${AGENT_ACCOUNT_SWITCH_FRAME_KIND}`,
   `orca:${AGENT_PERMISSION_NEXT_MESSAGE_FRAME_KIND}`,
   `orca:${BOT_CREATE_OFFER_DESTINATION_FRAME_KIND}`,

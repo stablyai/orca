@@ -86,7 +86,7 @@ export async function saveBotHomeChange(
   store: BotStore,
   botId: string,
   of: BotHomeOf,
-  { followedMode, onlyIfSameHomeRoot, ...pointer }: BotHomeSave,
+  { followedMode, onlyIfSameHomeRoot, automaticRotation, ...pointer }: BotHomeSave,
   agentUpdate?: BotHomeAgentUpdate,
   expected?: Bot
 ): Promise<{ previous: Bot; next: Bot }> {
@@ -120,6 +120,9 @@ export async function saveBotHomeChange(
   const placed = { ...updatedBot, ...withBotHome(updatedBot, of, pointer, now) }
   const next: Bot = {
     ...placed,
+    ...(automaticRotation && of === 'owner' && previousHome && previousHome !== pointer.sessionId
+      ? { homeRotationCount: (bot.homeRotationCount ?? 0) + 1 }
+      : {}),
     homePermissionFollowed: homesFollowed(
       placed,
       placed.permissionMode || previousHome === pointer.sessionId
@@ -158,6 +161,7 @@ type BotHomeFollowEntry = NonNullable<Bot['homePermissionFollowed']>[string]
 
 /** A Home pointer to save, with the entry a Default bot's new Home starts with. */
 export type BotHomeSave = BotHomePointer & {
+  automaticRotation?: true
   followedMode?: BotHomeFollowEntry
   onlyIfSameHomeRoot?: (sessionId: string) => string
 }

@@ -13,7 +13,7 @@ import { botHomeRootOf, type BotHomeHost } from '../workspaces/bot-home-chat-nam
 import { botHome, botHomeKey, type BotHomeOf } from '#shared/bots/chats/bot-home-of'
 import { botHomeLifecycle, type BotHomeHandover } from '../workspaces/bot-home-lifecycle'
 import { botHomePlace } from '../workspaces/bot-home-place'
-import type { ChatStatusLineHost } from './bot-chat-status-line'
+import type { ChatStatusLineHost, HomeRotation } from './bot-chat-status-line'
 import { botStructuredHost } from '../hosts/bot-structured-host'
 export { requireStructuredHost } from '../hosts/bot-structured-host'
 import {
@@ -47,8 +47,6 @@ export type BotChatHost = StructuredAgentTurnHost &
   ChatStatusLineHost
 
 export type BotChatDependencies = BotHomeHandover & {
-  replacementVisibility?: 'preserve'
-  replacementSource?: () => string
   bots: Pick<BotController, 'list' | 'setHome'>
   /** Installs the native-chat host on first use. */
   host: () => Promise<BotChatHost>
@@ -140,7 +138,7 @@ export function botChatSessions(deps: BotChatDependencies) {
       const retiring = botHome(bot, of)
       const key = sessionLockKey(botId, retiring ? botHomeRootOf(host)(retiring) : '')
       const place = botHomePlace(deps, (saved, id) => shown(host, saved, of, id))
-      const replaceHome = () => replace(host, bot, of, requestedBy, place)
+      const replaceHome = () => replace(host, bot, of, { requestedBy, place })
       return place.show(bot, await runKeyedSerializedOperation(queues, key, replaceHome))
     })
 
@@ -159,16 +157,16 @@ export function botChatSessions(deps: BotChatDependencies) {
   const resetWhen = (
     botId: string,
     expected: string,
-    ready: (host: BotChatHost, bot: Bot) => Promise<boolean>
+    ready: (host: BotChatHost, bot: Bot) => Promise<HomeRotation | false>
   ): Promise<string | null> =>
     underLock(homeLockKey(botId, 'owner'), botId, (host, bot) =>
       runKeyedSerializedOperation(
         queues,
         sessionLockKey(botId, botHomeRootOf(host)(expected)),
-        async () =>
-          bot.chatSessionId === expected && (await ready(host, bot))
-            ? replace(host, bot, 'owner')
-            : null
+        async () => {
+          const rotation = bot.chatSessionId === expected && (await ready(host, bot))
+          return rotation ? replace(host, bot, 'owner', { rotation }) : null
+        }
       )
     )
 

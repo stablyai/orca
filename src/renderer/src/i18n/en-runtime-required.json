@@ -1979,6 +1979,11 @@
       "remoteUnknown": "Delivery unknown",
       "unavailableBot": "Unavailable bot"
     },
+    "homeRotation": {
+      "openItems_one": "{{count}} open task",
+      "openItems_other": "{{count}} open tasks",
+      "previous": "Previous Home Chat"
+    },
     "hover": {
       "itemsNeedYou_one": "{{count}} item it flagged for you",
       "itemsNeedYou_other": "{{count}} items it flagged for you",

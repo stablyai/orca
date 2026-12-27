@@ -19,8 +19,7 @@ export function runtimeBotChats(
   runtime: OrcaRuntimeService,
   automatic?: {
     admit: () => boolean
-    liveSessionId: () => string
-    summaryCursor?: () => AgentJournalCursor | null
+    rotationCursor: () => AgentJournalCursor | null
   }
 ) {
   let awaitedHost: Awaited<ReturnType<typeof requireStructuredHost>> | null = null
@@ -37,9 +36,6 @@ export function runtimeBotChats(
           }
         }
       : runtime.bots,
-    ...(automatic
-      ? { replacementVisibility: 'preserve' as const, replacementSource: automatic.liveSessionId }
-      : {}),
     moveRunChat: (run, from, to) => runtime.moveAutomationRunChat(run, from, to),
     host: async () => (awaitedHost = await requireStructuredHost(runtime)),
     createChat: async (bot, sessionId, of) => {
@@ -69,11 +65,10 @@ export function runtimeBotChats(
     syncVisibleTab: (host, bot, sessionId) =>
       syncBotSessionTabSnapshot(runtime, host, bot, sessionId),
     holdQuestions: (sessionId) => runtime.holdQuestionSession?.(sessionId) ?? (() => {}),
-    closeChat: async (sessionId) => {
+    closeChat: async (live) => {
       if (!automatic || !awaitedHost) {
-        return closeReplacedBotChat(runtime, sessionId)
+        return closeReplacedBotChat(runtime, live)
       }
-      const live = automatic.liveSessionId()
       let reason = 'unknown'
       try {
         await awaitedHost.close(live, 'evict', {
@@ -82,11 +77,11 @@ export function runtimeBotChats(
             const current = automatic.admit()
             const reading = (awaitedHost?.reads.subscriberCount(live) ?? 1) > 0
             reason = `${work.state}; same=${work.sessionId === live}; current=${current}; reading=${reading}`
-            const expected = automatic.summaryCursor?.()
-            const summarized =
+            const expected = automatic.rotationCursor()
+            const unchanged =
               !expected || (!!work.cursor && sameJournalCursor(expected, work.cursor))
             return (
-              work.sessionId === live && work.state === 'idle' && current && !reading && summarized
+              work.sessionId === live && work.state === 'idle' && current && !reading && unchanged
             )
           }
         })
@@ -96,7 +91,7 @@ export function runtimeBotChats(
       return { stopped: structuredSessionCloseSettled(live) }
     },
     handOverRuns: (bot, of, replaced, next) =>
-      handOverReplacedBotChatRuns(runtime, bot, automatic?.liveSessionId() ?? replaced, next, of),
+      handOverReplacedBotChatRuns(runtime, bot, replaced, next, of),
     dropUnreadMail: (bot, replaced) => dropReplacedChatMail(runtime, bot.id, replaced),
     isThreadLinked: (sessionId) => isBotSessionThreadLinked(runtime, sessionId),
     homeOfChat: (bot, sessionId) => botHomeOfChat(runtime, bot, sessionId)

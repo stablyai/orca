@@ -126,7 +126,7 @@ export function NativeChatNoticeRow({
     )
   }
   const look = nativeChatNoticeLook(block, messageId)
-  if (look.kind === 'forked-from') {
+  if (look.kind === 'forked-from' || look.kind === 'previous-home') {
     return <NativeChatForkedFromRow look={look} />
   }
   if (look.kind === 'harness-switched') {
