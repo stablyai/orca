@@ -19,9 +19,9 @@ import { parseLarkConversationExternalId } from './lark-message-text'
 import type { LarkRestClient } from './lark-rest-client'
 import type { LarkStateStore } from './lark-state-store'
 
-const FILE_TYPES: Readonly<Record<string, 'opus' | 'mp4' | 'pdf' | 'doc' | 'xls' | 'ppt'>> = {
-  '.opus': 'opus',
-  '.mp4': 'mp4',
+// .mp4/.opus stay unmapped (-> stream): their keys are media/audio resources
+// that Feishu rejects when sent as msg_type "file".
+const FILE_TYPES: Readonly<Record<string, 'pdf' | 'doc' | 'xls' | 'ppt'>> = {
   '.pdf': 'pdf',
   '.doc': 'doc',
   '.docx': 'doc',

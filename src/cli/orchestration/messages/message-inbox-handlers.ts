@@ -18,12 +18,13 @@ import { resolveOrchestrationTerminalHandle } from '../identity/terminal-identit
 import { withReceiptNext } from '../receipt-next-text'
 import { printOrchestrationResult } from '../agent-view'
 import { formatMessageViewText, toMessageView, type MessageView } from './message-agent-views'
+import { resolveRecipientReference } from '../../tab-reference/copied-tab-reference'
 
 export const ORCHESTRATION_INBOX_HANDLERS: Record<string, CommandHandler> = {
   'orchestration reply': async (ctx) => {
     const { flags, client, cwd, json } = ctx
     await requirePeerMailCarrier(ctx)
-    const from = await resolveOrchestrationTerminalHandle(flags, cwd, client, 'from')
+    const from = await resolveOrchestrationTerminalHandle(flags, client, 'from')
     const result = await callOrchestrationMutation<{
       message: { id: string }
       warnings?: { message: string }[]
@@ -61,13 +62,20 @@ export const ORCHESTRATION_INBOX_HANDLERS: Record<string, CommandHandler> = {
   'orchestration inbox': async ({ flags, client, json }) => {
     const full = flags.has('full')
     const run = getPresentStringFlag(flags, 'run')
+    const pendingQuestions = flags.has('pending-questions')
+    const terminalFlag = getPresentStringFlag(flags, 'terminal')
+    const terminal = terminalFlag
+      ? await resolveRecipientReference(client, terminalFlag, { flag: '--terminal' })
+      : undefined
     const result = await client.call<{
       messages: MessageSummary[]
       count: number
+      otherMailboxes?: string[]
     }>('orchestration.inbox', {
       limit: getOptionalPositiveIntegerValueFlag(flags, 'limit'),
-      terminal: getPresentStringFlag(flags, 'terminal'),
-      run
+      terminal,
+      run,
+      ...(pendingQuestions ? { pendingQuestions } : {})
     })
     // Why: a server older than v1.4.257 (reachable via --environment) drops `run` and returns every Run's mail.
     if (run && result.result.messages.some((message) => message.run_id !== run)) {
@@ -76,12 +84,22 @@ export const ORCHESTRATION_INBOX_HANDLERS: Record<string, CommandHandler> = {
         'This server ignores --run. Update Orca on it, or use --terminal run:<run_id>.'
       )
     }
+    if (
+      pendingQuestions &&
+      result.result.messages.some((message) => message.question_status !== 'pending')
+    ) {
+      throw new RuntimeClientError(
+        'incompatible_runtime',
+        'This server ignores --pending-questions. Update Orca on it.'
+      )
+    }
     if (!full) {
       printOrchestrationResult(result, json, {
-        fields: (value): { messages: MessageView[] } => ({
+        fields: (value): { messages: MessageView[]; otherMailboxes?: string[] } => ({
           messages: value.messages.map((message) =>
             inboxRowView(toMessageView(message, { recipient: true }))
-          )
+          ),
+          ...(value.otherMailboxes ? { otherMailboxes: value.otherMailboxes } : {})
         }),
         text: (fields) =>
           fields.messages.length === 0
@@ -96,7 +114,8 @@ export const ORCHESTRATION_INBOX_HANDLERS: Record<string, CommandHandler> = {
       }
       return value.messages
         .map((message) => {
-          const head = `${message.id}${formatMessageReadOnlyTag(message)} ${message.from_handle} -> ${message.to_handle ?? '?'}: "${message.subject}"`
+          const status = message.question_status ? ` [${message.question_status}]` : ''
+          const head = `${message.id}${formatMessageReadOnlyTag(message)}${status} ${message.from_handle} -> ${message.to_handle ?? '?'}: "${message.subject}"`
           if (!full) {
             return head
           }

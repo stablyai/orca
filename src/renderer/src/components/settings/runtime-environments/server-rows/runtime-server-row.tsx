@@ -55,6 +55,8 @@ type RuntimeServerRowProps = {
   environment: PublicKnownRuntimeEnvironment
   /** Other saved servers with this one's host key: the same machine paired twice. */
   duplicateOfNames?: readonly string[]
+  /** Another saved SSH-managed entry manages the same server, so Remove can drop this duplicate. */
+  hasManagedSshTwin?: boolean
   details: RuntimeHostDetails | undefined
   isActive: boolean
   remoteUpdate: RemoteServerUpdateEntry | undefined
@@ -89,6 +91,7 @@ type RuntimeServerRowProps = {
 export function RuntimeServerRow({
   environment,
   duplicateOfNames = NO_DUPLICATES,
+  hasManagedSshTwin = false,
   details,
   isActive,
   remoteUpdate,
@@ -127,6 +130,8 @@ export function RuntimeServerRow({
   const canConnect = !(row.accessRevoked && repairable)
   const updateActionable = remoteUpdate?.phase === 'available' || remoteUpdate?.phase === 'failed'
   const deployment = getOrcadSshDeployment(environment)
+  // The backend refuses to remove a solo SSH-managed server; Stop and Forget decommission it.
+  const canRemove = !deployment || hasManagedSshTwin
   const sshAccess = environment.sshAccess
   const pendingSshAccess = environment.pendingSshAccessOperation
 
@@ -277,7 +282,11 @@ export function RuntimeServerRow({
           />
         ) : null}
         {managed ? (
-          <ManagedServerConfirmations lifecycle={managed} forgettable={managedForgettable} />
+          <ManagedServerConfirmations
+            lifecycle={managed}
+            forgettable={managedForgettable}
+            environmentId={environment.id}
+          />
         ) : null}
         {expanded ? (
           <RuntimeServerRowDetails
@@ -361,7 +370,7 @@ export function RuntimeServerRow({
               setSshDialogOpen(true)
             }}
             onToggleDetails={() => setExpanded((v) => !v)}
-            onRemove={() => onRemove(environment)}
+            onRemove={canRemove ? () => onRemove(environment) : undefined}
           />
         }
         footer={footer}

@@ -9,16 +9,12 @@ import {
   SHARED_TOOL_PROCESS_SESSION_ID_PATTERN
 } from '../../shared/agent-session/lifecycle/launch/agent-session-caller-env'
 import { NATIVE_CHAT_SCRATCH_DIR_ENV } from '../native-chat/conversation-files/native-chat-scratch-env'
-import {
-  buildHermesSessionEnvPythonSnippet,
-  HERMES_VISUALS_PROMPT_SECTION_ID
-} from './hermes-managed-plugin-session-env'
-export { HERMES_VISUALS_PROMPT_SECTION_ID }
+import { buildHermesSessionEnvPythonSnippet } from './hermes-managed-plugin-session-env'
 
 export const HERMES_PLUGIN_NAME = 'orca-status'
 export const HERMES_PLUGIN_MARKER = 'Managed by Orca. Do not edit; changes may be overwritten.'
 
-export const HERMES_EVENTS = [
+const HERMES_EVENTS = [
   'on_session_start',
   'pre_llm_call',
   'post_llm_call',
@@ -204,6 +200,10 @@ def _endpoint_env(env: dict[str, str]) -> dict[str, str]:
     return env
 
 
+# urlopen would hand the post and its token to a proxy, which cannot reach Orca on this computer.
+_open_direct = urllib.request.build_opener(urllib.request.ProxyHandler({})).open
+
+
 def _post_to_orca(payload: dict[str, Any]) -> None:
     pane_env = _pane_env()
     if pane_env is None:
@@ -234,7 +234,7 @@ def _post_to_orca(payload: dict[str, Any]) -> None:
         },
     )
     try:
-        with urllib.request.urlopen(request, timeout=0.75):
+        with _open_direct(request, timeout=0.75):
             pass
     except (OSError, urllib.error.URLError):
         return

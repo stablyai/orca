@@ -12,6 +12,7 @@ import {
 } from '../../../codex/app-server/codex-structured-thread-facts'
 import { isCodexConnectionFailure, isCodexServerOverloaded } from './codex-retry-details'
 import { mapProviderRetryTurnActivity, parseRetryAttemptRatio } from './provider-retry-activity'
+import { asPlainRecord } from '#shared/validation/plain-record'
 
 export const MAX_PROVIDER_ACTIVITY_LENGTH = 160
 
@@ -27,12 +28,6 @@ function textActivity(text: ActivityText): ProviderFrameActivityUpdate {
     return text
   }
   return { text }
-}
-
-function record(value: unknown): Record<string, unknown> | null {
-  return typeof value === 'object' && value !== null && !Array.isArray(value)
-    ? (value as Record<string, unknown>)
-    : null
 }
 
 function stringField(source: Record<string, unknown> | null, key: string): string | null {
@@ -105,7 +100,7 @@ export function codexProviderFrameActivity(
   reasoningText?: string | null,
   observedAt?: number
 ): ProviderFrameActivityUpdate {
-  const source = record(payload)
+  const source = asPlainRecord(payload)
   if (method === 'error') {
     if (!readCodexErrorWillRetry(payload)) {
       return null
@@ -137,7 +132,7 @@ export function codexProviderFrameActivity(
   if (method === 'item/reasoning/summaryPartAdded') {
     return null
   }
-  const item = record(source?.item)
+  const item = asPlainRecord(source?.item)
   const itemType = stringField(item, 'type')
   if (itemType === 'sleep') {
     if (method === 'item/completed') {
@@ -180,7 +175,7 @@ export function claudeProviderFrameActivity(
   payload: unknown,
   observedAt?: number
 ): ProviderFrameActivityUpdate {
-  const source = record(payload)
+  const source = asPlainRecord(payload)
   if (kind === 'message:system:api_retry') {
     return mapProviderRetryTurnActivity({
       status: source?.error_status,
@@ -268,7 +263,7 @@ export function createCodexProviderActivityReader(): (
     ) {
       return settle(method, codexProviderFrameActivity(method, payload, undefined, observedAt))
     }
-    const source = record(payload)
+    const source = asPlainRecord(payload)
     if (!stringField(source, 'itemId')) {
       return settle(method, undefined)
     }

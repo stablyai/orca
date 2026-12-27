@@ -3,7 +3,10 @@ import type { HookRootEvidenceReader } from '../../../shared/agent-hook-listener
 import type { IncomingMessage, ServerResponse } from 'node:http'
 import { HOOK_REQUEST_SLOWLORIS_MS } from '../../../shared/agent-hook-listener/listener-limits'
 import { mergeAgentHookRequestHeaders } from '../../../shared/agent-hook-listener/hook-envelope'
-import { readRequestBody } from '../../../shared/agent-hook-listener/request-body'
+import {
+  isHookRequestPayloadTooLargeError,
+  readRequestBody
+} from '../../../shared/agent-hook-listener/request-body'
 import { resolveHookSource } from '../../../shared/agent-hook-listener/source-routing'
 import { isMatchingAgentHookToken } from '../../../shared/agent-hook-listener/transport/agent-hook-token-check'
 import type { createHookTransportInterferenceTracker } from '../../../shared/agent-hook-listener/transport/agent-hook-transport-interference'
@@ -22,6 +25,7 @@ import {
 import { CLAUDE_AGENT_VIEW_PATH } from '../../../shared/agent-hook-listener/providers/claude/view/claude-agent-view'
 import { withPrefetchedAntigravityTranscriptReads } from '../../../shared/agent-hook-listener/providers/antigravity/antigravity-transcript-prefetch-scope'
 import { withStopTranscriptReadsSkipped } from '../../../shared/agent-hook-listener/transcript-lines'
+import { errorMessage } from '../../../shared/errors/error-message'
 
 export async function handleRelayHookRequest(
   req: IncomingMessage,
@@ -177,14 +181,18 @@ export async function handleRelayHookRequest(
     res.writeHead(204)
     res.end()
   } catch (err) {
+    if (isHookRequestPayloadTooLargeError(err)) {
+      // Reset, not 413: POSIX hook scripts spool an event for replay only when curl fails (#15791).
+      process.stderr.write(`[relay-hook-server] refused ${req.url}: ${err.message}\n`)
+      req.destroy()
+      return
+    }
     // Count remote truncations too so a blocked relay names the cause rather than an anonymous request failure (#11217).
     if (isHookRequestTruncatedError(err) && !destroyedBySlowlorisCap) {
       options.transportInterference.record({ source: null, error: err })
     }
     // Fail open with 204 so hook errors cannot block agents, but log failures for diagnosis.
-    process.stderr.write(
-      `[relay-hook-server] hook request failed: ${err instanceof Error ? err.message : String(err)}\n`
-    )
+    process.stderr.write(`[relay-hook-server] hook request failed: ${errorMessage(err)}\n`)
     res.writeHead(204)
     res.end()
   }

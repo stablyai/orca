@@ -9,10 +9,6 @@ import type { StructuredAgentSessionHostSession } from '../host/structured-agent
 import { isRestartContinuationOf } from './structured-agent-session-restart-continuation-envelope'
 import type { StructuredAgentSessionLogger } from '../host/structured-agent-session-logger'
 
-export type StructuredAgentSessionRestartOfferWithdrawal = ReturnType<
-  typeof createStructuredAgentSessionRestartOfferWithdrawal
->
-
 export type StructuredAgentSessionRestartOfferSession = Pick<
   StructuredAgentSessionHostSession,
   'journal' | 'child' | 'lastEndedChild' | 'restartResume'

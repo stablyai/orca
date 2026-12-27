@@ -1,4 +1,4 @@
-// Join holder layout with PTY registry into mirror-shaped tab/leaf records (census U15).
+// Join holder layout with PTY registry into mirror-shaped tab/leaf records.
 // Write mutations to fact owners—PTY connection/output/tail or title/status tracker—then reproject.
 
 import type { PtyLivenessVerdict } from '../../../../shared/terminal/pty/lifecycle/pty-liveness-verdict'
@@ -11,14 +11,11 @@ import {
 import { collectLayoutLeafIdsInOrder } from '../../../../shared/workspace-layout/terminal-topology/terminal-pane-tree'
 import type { LoadedWorkspaceLayoutRead } from '../../../../shared/workspace-layout/persistence/workspace-layout-load-types'
 import {
-  paneKeyOf,
   tabsInOrder,
   type LayoutTerminalTab
 } from '../../../../shared/workspace-layout/workspace-layout-model'
 import type { PaneTerminalFact } from '../../../../shared/workspace-layout/commands/workspace-layout-pane-status'
 import { resolveWorkspaceSelection } from '../../../../shared/workspace-layout/client-views/workspace-layout-views'
-import { pickStoredFields } from '../../../../shared/workspace-layout/persistence/stored-record-fields'
-import { EMPTY_TAIL_LINE_RING, EMPTY_TRANSCRIPT_LINE_RING } from '../output/tail/terminal-line-ring'
 import type { RuntimeLeafRecord, RuntimePtyWorktreeRecord } from './runtime-terminal-state-records'
 import { getPtyTerminalState } from '../wait/terminal-wait-results'
 
@@ -53,27 +50,6 @@ export type RuntimeLeafPtyFacts = Pick<
   RuntimePtyWorktreeRecord,
   'connected' | (typeof RUNTIME_LEAF_PTY_FACT_FIELDS)[number]
 >
-
-/** A leaf with no registered terminal. */
-const NO_PTY_FACTS: Omit<RuntimeLeafPtyFacts, 'connected'> = {
-  lastOutputAt: null,
-  lastExitCode: null,
-  lastExitCause: null,
-  tailBuffer: EMPTY_TAIL_LINE_RING,
-  tailTranscriptBuffer: EMPTY_TRANSCRIPT_LINE_RING,
-  tailTranscriptChars: 0,
-  tailPartialLine: '',
-  tailPendingAnsi: '',
-  tailRedrawCursor: null,
-  tailTruncated: false,
-  tailLinesTotal: 0,
-  tailPreview: '',
-  waitBlockedAt: null,
-  lastAgentStatus: null,
-  lastAgentStatusObservedLive: false,
-  lastOscTitle: null,
-  lastOscTitleAt: null
-}
 
 /** The PTY registry: records by PTY id and the host's liveness verdicts. */
 export type RuntimePtyRegistryView = {
@@ -117,69 +93,6 @@ export function paneTerminalFact(
   }
   const state = getPtyTerminalState(pty)
   return state === 'running' ? 'live' : state === 'exited' ? 'exited' : 'unverifiable'
-}
-
-/** The newer of the PTY's OSC title and a neutral reset, as the window's pane title is today. */
-function latestPaneTitle(
-  pty: RuntimeLeafPtyFacts | undefined,
-  reset: PaneTitleReset | null
-): { title: string | null; at: number | null } {
-  const osc = { title: pty?.lastOscTitle ?? null, at: pty?.lastOscTitleAt ?? null }
-  return reset && (osc.at === null || reset.at > osc.at) ? reset : osc
-}
-
-function projectLeaf(
-  tab: LayoutTerminalTab,
-  base: {
-    worktreeId: string
-    leafId: string
-    ptyId: string | null
-    liveTitle: string
-    disambiguatedTitle?: PlainShellDisambiguatedLabel
-  },
-  input: RuntimeLeafProjectionInput
-): RuntimeLeafRecord {
-  const { ptyId, leafId } = base
-  const pty = ptyId === null ? undefined : input.ptysById.get(ptyId)
-  // Only proven exits disconnect; missing PTY records remain disconnected because the holder cannot reconstruct window transport facts.
-  const connected =
-    ptyId !== null && pty !== undefined && input.livenessOf(ptyId)?.status !== 'exited'
-  const previous = input.previous?.leaves.get(runtimeLeafKey(tab.entityId, leafId))
-  const paneTitle = latestPaneTitle(pty, input.paneTitleResets(paneKeyOf(tab.entityId, leafId)))
-  const paneLiveTitle = paneTitle.title ?? base.liveTitle
-  return {
-    tabId: tab.entityId,
-    worktreeId: base.worktreeId,
-    leafId,
-    // Holder leaves have no renderer pane; use the runtime-created sentinel -1.
-    paneRuntimeId: -1,
-    ptyId,
-    // Date title evidence itself, not the sync that relayed it.
-    paneTitle: paneTitle.title,
-    paneTitleUpdatedAt: paneTitle.at,
-    title: applyPlainShellDisambiguation(
-      {
-        ...tab,
-        title: paneLiveTitle,
-        defaultTitle: tab.terminal.defaultTitle,
-        launchAgent: tab.terminal.launchAgent,
-        startupCwd: tab.terminal.startupCwd,
-        worktreeId: base.worktreeId
-      },
-      input.generatedTitlesEnabled,
-      base.disambiguatedTitle,
-      paneLiveTitle
-    ),
-    ptyGeneration:
-      previous && previous.ptyId !== ptyId
-        ? previous.ptyGeneration + 1
-        : (previous?.ptyGeneration ?? 0),
-    ...NO_PTY_FACTS,
-    ...(pty ? pickStoredFields(pty, RUNTIME_LEAF_PTY_FACT_FIELDS) : {}),
-    connected,
-    // Holder graph is always ready; connected leaves are writable.
-    writable: connected
-  }
 }
 
 /** A pane of a terminal tab in the holder's model, before any PTY fact is joined. */
@@ -263,20 +176,4 @@ export function projectRuntimeSurfaces(
     }
   }
   return { tabs, panes }
-}
-
-export function projectRuntimeLeafRecords(
-  input: RuntimeLeafProjectionInput
-): RuntimeLeafProjection {
-  const { tabs, panes } = projectRuntimeSurfaces(input.partitions, input.generatedTitlesEnabled)
-  const leaves = new Map<string, Readonly<RuntimeLeafRecord>>()
-  const leavesByPtyId = new Map<string, Readonly<RuntimeLeafRecord>[]>()
-  for (const { tab, ...base } of panes) {
-    const leaf = projectLeaf(tab, base, input)
-    leaves.set(runtimeLeafKey(tab.entityId, base.leafId), leaf)
-    if (base.ptyId !== null) {
-      leavesByPtyId.set(base.ptyId, [...(leavesByPtyId.get(base.ptyId) ?? []), leaf])
-    }
-  }
-  return { tabs, leaves, leavesByPtyId }
 }

@@ -1,10 +1,9 @@
-import { getTerminalNoticeLifetime } from '../provider-notices/terminal-notice-lifetime'
+import { getTerminalNoticeLifetime } from '@/store/terminals/retirement/terminal-notice-lifetime'
 import { captureNotificationTransportOwner } from '@/attention/notification-subject-owner'
 import type { PaneManager } from '@/lib/pane-manager/pane-manager'
 import type { TerminalPaneLifecycleRefs } from './use-terminal-pane-lifecycle-refs'
 import type { UseTerminalPaneLifecycleDeps } from './terminal-pane-lifecycle-types'
 import { restoreExpandedLayoutFrom } from '../layout/expand/expanded-pane-layout'
-import '../parking/output-watchers/terminal-parked-tab-watchers'
 import { captureParkedTerminalPaneCandidates } from '../parking/output-watchers/terminal-parked-watcher-registry'
 import { shouldDetachPaneTransportOnUnmount } from './pane-transport-unmount'
 import { cancelQueuedTerminalPaneSplitRequests } from '../layout/split/terminal-pane-split-request-routing'
@@ -72,7 +71,6 @@ export function cleanupTerminalPaneMount(args: {
   disposeAll(refs.mouseHideDisposablesRef.current)
   disposeAll(refs.imeCompositionDisposablesRef.current)
   disposeAll(refs.imeNativeTextForwarderDisposablesRef.current)
-  refs.restoredViewportBlankingPanesRef.current.clear()
 
   captureParkedTerminalPaneCandidates(
     tabId,

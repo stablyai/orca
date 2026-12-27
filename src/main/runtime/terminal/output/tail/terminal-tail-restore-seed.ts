@@ -65,7 +65,8 @@ export function applyRestoredTerminalTailSeed(
   record.tailPendingAnsi = seed.pendingAnsi
   record.tailRedrawCursor = seed.redrawCursor
   record.tailTruncated = seed.truncated
-  record.tailLinesTotal = seed.linesTotal
+  // A terminal continuing a dormant pane's line cursors already counted these lines.
+  record.tailLinesTotal = Math.max(record.tailLinesTotal, seed.linesTotal)
   record.tailPreview = seed.preview
 }
 

@@ -70,21 +70,41 @@ export function discordNeedsHandle(
   )
 }
 
+/**
+ * `known` never attaches by itself. `offered` connected after the pending invite while setup was closed;
+ * the cloud does not say whose invite a server came from, so the user picks.
+ */
 export function discordInstallBaseline(
   bot: Pick<Bot, 'discordServers'>,
   guilds: readonly ConnectorDiscordGuild[],
   pending: { readonly baselineGuildIds: ReadonlySet<string> } | null,
   hostBots: readonly Pick<Bot, 'discordServers'>[]
-): ReadonlySet<string> {
-  return new Set([
+): { known: ReadonlySet<string>; offered: ReadonlySet<string> } {
+  const connected = guilds.filter((e) => e.installed && e.joined).map((e) => e.guildId)
+  const before = new Set([
     ...botDiscordServers(bot).map((e) => e.guildId),
     ...(pending
       ? [
           ...pending.baselineGuildIds,
           ...hostBots.flatMap((entry) => botDiscordServers(entry).map((e) => e.guildId))
         ]
-      : guilds.filter((e) => e.installed && e.joined).map((e) => e.guildId))
+      : connected)
   ])
+  return {
+    known: new Set([...before, ...connected]),
+    offered: new Set(connected.filter((guildId) => !before.has(guildId)))
+  }
+}
+
+export function offeredDiscordGuilds(
+  bot: Pick<Bot, 'discordServers'>,
+  guilds: readonly ConnectorDiscordGuild[],
+  offeredGuildIds: ReadonlySet<string>
+): ConnectorDiscordGuild[] {
+  const own = new Set(botDiscordServers(bot).map((e) => e.guildId))
+  return guilds.filter(
+    (e) => e.installed && e.joined && offeredGuildIds.has(e.guildId) && !own.has(e.guildId)
+  )
 }
 
 export function findNewlyConnectedDiscordGuild(

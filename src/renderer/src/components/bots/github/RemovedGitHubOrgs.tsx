@@ -4,7 +4,7 @@ import { useTranslate } from '@/i18n/use-translate'
 import { updateBot } from '@/lib/bot-catalog'
 import { useBotGitHub } from '@/lib/bot-github-state'
 import type { Bot } from '../../../../../shared/bot-types'
-import { botErrorMessage } from '../bot-presentation'
+import { botErrorMessage } from '../core/bot-presentation'
 import { BotAppRowButton } from '../apps/BotAppRow'
 
 /** Orgs taken off the bot that still have Orca installed: Add back puts the bot there again, no GitHub trip.

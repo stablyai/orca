@@ -19,7 +19,7 @@ export type OrderEmptyQueryResult = {
   switchableWorktreesForRows: Worktree[]
 }
 
-/** Order visited workspaces ahead of unvisited, then recency/activity and display label (cmd-j-empty-query-ordering.md); retain current in empty-state inputs only. */
+/** Order visited workspaces ahead of unvisited, then recency/activity and display label; retain current in empty-state inputs only. */
 export function orderEmptyQueryWorktrees(inputs: OrderEmptyQueryInputs): OrderEmptyQueryResult {
   const {
     visibleWorktrees,

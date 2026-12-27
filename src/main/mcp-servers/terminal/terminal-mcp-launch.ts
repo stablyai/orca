@@ -20,7 +20,7 @@ import {
   type OfferedTerminalMcpTools,
   type WslLaunch
 } from './terminal-mcp-servers'
-import { readBotToolsSnapshot } from '../../bots/bot-tools-file'
+import { readBotToolsSnapshot } from '../../bots/tools/bot-tools-file'
 import type { McpHostListRead } from '../mcp-host-list-launch'
 import { mcpHostListFolder } from '../mcp-host-list-folder'
 import { agentOwnMcpConfig } from '../agent-own-mcp-server-names'

@@ -58,7 +58,7 @@ type BaseSubscription = {
 }
 
 /**
- * Per-window layout subscription pool (D7): filters snapshots and frames to what each window draws
+ * Per-window layout subscription pool: filters snapshots and frames to what each window draws
  * (a whole workspace, or some of its groups), tracks drawn keys so ownership loss emits `removed`,
  * and maintains a gapless local sequence.
  */

@@ -50,6 +50,7 @@ import { resolveOpenCodeLoginCommand } from './opencode-account-login-command'
 import { listAgentAccounts, removeAgentAccount, selectAgentAccount } from './account-selection'
 import { readAntigravityAccountsForList } from './antigravity-account-commands'
 import type { AntigravityAccountState } from '../../shared/agent-accounts/antigravity/antigravity-account-types'
+import { errorMessage } from '../../shared/errors/error-message'
 
 type AccountsListSnapshot = {
   opencode?: ManagedDataAccountsState
@@ -115,9 +116,7 @@ async function runAgentLoginInTerminal(
       rejectPromise(
         new RuntimeClientError(
           'internal',
-          `Could not launch \`${command}\`. Is it installed and on PATH? (${
-            error instanceof Error ? error.message : String(error)
-          })`
+          `Could not launch \`${command}\`. Is it installed and on PATH? (${errorMessage(error)})`
         )
       )
     )

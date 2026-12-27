@@ -14,7 +14,9 @@ import type { CodexAppServerLaunch } from '../codex-app-server-connection'
 import type { CodexAppServerExit } from '../codex-app-server-connection-types'
 import { CodexAppServerExitError } from '../codex-app-server-exit-error'
 import { CodexAppServerTimeoutError } from '../codex-app-server-request-error'
+import { codexServerExitCause } from '../codex-server-exit-cause'
 import type {
+  CodexServerMode,
   CodexSharedServerProblemFacts,
   CodexSharedServerProblemStage
 } from '../codex-server-launch-telemetry'
@@ -93,6 +95,10 @@ type ProblemContext = {
   readerPaused?: boolean
   launch?: CodexAppServerLaunch
   codexVersion?: string | undefined
+  mode?: CodexServerMode
+  relayed?: boolean
+  startedAt?: number
+  reattached?: boolean
 }
 
 export function codexSharedServerProblemFacts(
@@ -106,8 +112,22 @@ export function codexSharedServerProblemFacts(
   const leases = server?.leases.size ?? 0
   const exit = context.exit
   const signal = exit?.signal
-  const kept = server?.physicalConnection?.relay?.reattached ?? Boolean(server?.relayed?.attach)
-  const startedAt = server?.keep.serverStartTimeMs ?? (kept ? undefined : server?.startedAt)
+  const mode = context.mode ?? (server ? 'shared' : undefined)
+  const kept =
+    context.reattached ??
+    server?.physicalConnection?.relay?.reattached ??
+    Boolean(server?.relayed?.attach)
+  const relayed = server
+    ? server.physicalConnection
+      ? Boolean(server.relay)
+      : undefined
+    : context.relayed
+  const startedAt = server
+    ? (server.keep.serverStartTimeMs ?? (kept ? undefined : server.startedAt))
+    : kept
+      ? undefined
+      : context.startedAt
+  const cause = codexServerExitCause(stage, exit)
   return {
     props: {
       stage,
@@ -128,7 +148,10 @@ export function codexSharedServerProblemFacts(
               : 'none'
       }),
       codex_version: version && CODEX_PROBLEM_VERSION_PATTERN.test(version) ? version : 'unknown',
-      ...(server?.physicalConnection && { relayed: Boolean(server.relay) }),
+      ...(relayed !== undefined && { relayed }),
+      ...(mode && { mode }),
+      ...(kept && { reattached: true }),
+      ...(cause && { exit_cause: cause }),
       ...(startedAt !== undefined && { server_age: serverAge(Date.now() - startedAt) }),
       ...(leases > 0 && {
         chats_on_server: leases === 1 ? '1' : leases === 2 ? '2' : leases <= 5 ? '3_5' : '6_plus'

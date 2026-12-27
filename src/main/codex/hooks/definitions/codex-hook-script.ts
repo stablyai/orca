@@ -8,24 +8,27 @@ import {
 } from '../../../agent-hooks/installation/scripts/hook-post-command'
 import { buildHookTmuxPaneCapture } from '../../../agent-hooks/installation/scripts/hook-process-capture'
 import {
-  WINDOWS_HOOK_ENDPOINT_LOAD_COMMAND,
   buildPosixHookPayloadCapture,
   buildPosixHookSpoolLines,
-  buildWindowsHookEnvironmentGuardLines,
+  buildWindowsCmdPaneEarlyExitLine,
   POSIX_HOOK_STDIN_EXEC
 } from '../../../agent-hooks/installation/scripts/hook-stdin-contract'
-import { buildWindowsAgentHookCurlPostCommand } from '../../../agent-hooks/installation/commands/windows-agent-hook-post-command'
+import { buildWindowsAgentHookPostCommand } from '../../../agent-hooks/installation/commands/windows-agent-hook-post-command'
+
+// Codex sets CODEX_THREAD_ID only for the commands it runs, so a hook that has it comes from a nested
+// Codex (e.g. `codex exec`) that inherited the pane key but is not the pane's agent (#70374).
+const WINDOWS_NESTED_CODEX_GUARD = 'if not "%CODEX_THREAD_ID%"=="" exit /b 0'
+const POSIX_NESTED_CODEX_GUARD = '[ -z "$CODEX_THREAD_ID" ] || exit 0'
 
 export function getManagedScript(target: 'local' | 'posix' = 'local'): string {
   if (target === 'local' && process.platform === 'win32') {
     return [
       '@echo off',
       'setlocal DisableDelayedExpansion',
-      // Reload the endpoint so surviving PTYs reach the current server after restart.
-      WINDOWS_HOOK_ENDPOINT_LOAD_COMMAND,
-      ...buildWindowsHookEnvironmentGuardLines(),
+      buildWindowsCmdPaneEarlyExitLine(),
       WINDOWS_CLAUDE_BACKGROUND_JOB_GUARD,
-      buildWindowsAgentHookCurlPostCommand('codex'),
+      WINDOWS_NESTED_CODEX_GUARD,
+      buildWindowsAgentHookPostCommand('codex'),
       'exit /b 0',
       ''
     ].join('\r\n')
@@ -33,11 +36,12 @@ export function getManagedScript(target: 'local' | 'posix' = 'local'): string {
 
   return [
     '#!/bin/sh',
-    // Same bytes as the default reader; the capture subshell execs cat instead of forking it.
-    ...buildPosixHookPayloadCapture('exit', POSIX_HOOK_STDIN_EXEC),
+    // Same bytes as the default reader; keep Codex stdin capture unchanged here (gated separately).
+    ...buildPosixHookPayloadCapture('exit', POSIX_HOOK_STDIN_EXEC, { guardPane: false }),
     ...buildHookTmuxPaneCapture(),
     ...buildPosixHookSpoolLines('codex'),
     ...buildPosixClaudeBackgroundJobGuardLines(),
+    POSIX_NESTED_CODEX_GUARD,
     ...buildPosixHookMetadataCacheLines(),
     // Reload endpoint state so surviving PTYs keep reporting after restart.
     'load_hook_endpoint() {',

@@ -27,6 +27,11 @@ export function setGuestHtmlFullscreenVisibility(
   }
 }
 
+/** Undefined unless the guest is in HTML fullscreen. */
+export function guestHtmlFullscreenExit(guest: WebContents): (() => void) | undefined {
+  return fullscreenGuestExits.get(guest)
+}
+
 function isPlainEscapeKeyDown(input: Input): boolean {
   return (
     input.type === 'keyDown' &&

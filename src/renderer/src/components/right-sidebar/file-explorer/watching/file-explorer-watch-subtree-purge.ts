@@ -8,7 +8,7 @@ import {
   type BatchPathFate,
   type BatchStructure
 } from './file-explorer-watcher-reconcile'
-import { resolveCachedDirPath } from './file-explorer-watch-path'
+import { resolveCachedDirPath } from '@/lib/files/explorer/file-explorer-watch-path'
 
 const EMPTY_PURGED_KEYS: ReadonlySet<string> = new Set()
 

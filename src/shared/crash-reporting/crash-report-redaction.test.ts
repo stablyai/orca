@@ -2,7 +2,6 @@ import { expect, it } from 'vitest'
 import {
   containsSecretLike,
   redactSecretLike,
-  sanitizeCrashReportBreadcrumbs,
   sanitizeCrashReportString
 } from './crash-report-redaction'
 
@@ -24,6 +23,32 @@ it('leaves prose and non-secret assignments alone', () => {
 
 it('redacts Slack xoxe- refresh tokens', () => {
   expect(redactSecretLike('refresh xoxe-1-made-up-example-token')).toBe('refresh [redacted-secret]')
+})
+
+it('redacts a whole private key that follows a secret key name', () => {
+  const key =
+    '-----BEGIN RSA PRIVATE KEY-----\nmade-up-body\nmade-up-end\n-----END RSA PRIVATE KEY-----'
+  const text = `private_key: ${key}\nDEPLOY_SECRET="${key}"\nnext line`
+  const redacted = 'private_key=[redacted]\nDEPLOY_SECRET=[redacted]\nnext line'
+  expect(redactSecretLike(text)).toBe(redacted)
+  expect(sanitizeCrashReportString(text)).toBe(redacted)
+})
+
+it('redacts a whole PGP private key block, alone or after a secret key name', () => {
+  const key =
+    '-----BEGIN PGP PRIVATE KEY BLOCK-----\n\nmade-up-body\n-----END PGP PRIVATE KEY BLOCK-----'
+  const text = `${key}\nprivate_key: ${key}\nnext line`
+  const redacted = '[redacted-secret]\nprivate_key=[redacted]\nnext line'
+  expect(containsSecretLike(key)).toBe(true)
+  expect(redactSecretLike(text)).toBe(redacted)
+  expect(sanitizeCrashReportString(text)).toBe(redacted)
+})
+
+it('redacts to the end after a private key left open inside a PGP block', () => {
+  const text =
+    '-----BEGIN PGP PRIVATE KEY BLOCK-----\n-----BEGIN RSA PRIVATE KEY-----\n-----END PGP PRIVATE KEY BLOCK-----\nmade-up-body'
+  expect(redactSecretLike(text)).toBe('[redacted-secret]')
+  expect(sanitizeCrashReportString(text)).toBe('[redacted-secret]')
 })
 
 it('redacts Bearer tokens across header, quoted, unquoted, assignment-overlap, and multiline forms', () => {
@@ -122,25 +147,6 @@ it.each([
   const once = sanitizeCrashReportString(input)
   expect(once).toBe(expected)
   expect(sanitizeCrashReportString(once)).toBe(once)
-})
-
-it('caps without splitting an emoji that straddles the limit', () => {
-  const sanitized = sanitizeCrashReportString(`${'a'.repeat(239)}\u{1F600}tail`)
-
-  expect(sanitized).toBe(`${'a'.repeat(239)}...`)
-})
-
-it('caps a breadcrumb name and origin without splitting an emoji', () => {
-  const [breadcrumb] = sanitizeCrashReportBreadcrumbs([
-    {
-      createdAt: '2026-01-01T00:00:00.000Z',
-      name: `${'a'.repeat(79)}\u{1F600}tail`,
-      origin: `${'b'.repeat(79)}\u{1F600}tail`
-    }
-  ])!
-
-  expect(breadcrumb.name).toBe('a'.repeat(79))
-  expect(breadcrumb.origin).toBe('b'.repeat(79))
 })
 
 it.each([

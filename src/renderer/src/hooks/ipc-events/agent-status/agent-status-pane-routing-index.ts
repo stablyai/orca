@@ -3,7 +3,6 @@ import {
   selectFolderWorkspaces,
   selectWorktreesByRepo
 } from '@/store/workspaces/catalog/workspace-record-fields'
-import '../../../components/terminal-pane/layout/terminal-layout-leaf-traversal'
 import { collectLayoutLeafIdsInOrder } from '../../../../../shared/workspace-layout/terminal-topology/terminal-pane-tree'
 import { getIndexedRepoMap } from '@/store/repos/repository-catalog-index'
 import { getIndexedWorktreeMap } from '@/store/slices/worktrees/listing/worktree-catalog-index'
@@ -52,14 +51,6 @@ export const agentStatusPaneRoutingIndexCounters = {
   tabVisits: 0,
   unifiedLabelIndexBuilds: 0,
   leafSetBuilds: 0
-}
-
-export function resetAgentStatusPaneRoutingIndexCounters(): void {
-  agentStatusPaneRoutingIndexCounters.indexBuilds = 0
-  agentStatusPaneRoutingIndexCounters.tabIndexBuilds = 0
-  agentStatusPaneRoutingIndexCounters.tabVisits = 0
-  agentStatusPaneRoutingIndexCounters.unifiedLabelIndexBuilds = 0
-  agentStatusPaneRoutingIndexCounters.leafSetBuilds = 0
 }
 
 // Immutable layout roots keep cached leaf membership valid without rewalking each commit.

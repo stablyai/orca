@@ -2,7 +2,7 @@ import { callRuntimeRpc } from '../rpc/calls/runtime-rpc-call'
 import type { IntegrationHostWritePin } from '../rpc/environment-revisions/runtime-environment-revision'
 import type { RuntimeClientTarget } from '../../../../shared/remote-runtime/host-catalog/runtime-client-target'
 import type { LinearConnectionStatus } from '../../../../shared/linear/workspace-types'
-import type { LinearConnectResult } from './runtime-linear-client'
+import type { LinearConnectResult } from '../../../../shared/rpc-contract/linear/linear-rpc-results'
 
 // Linear access on a host named by the caller (the Settings Host menu), never the focused default.
 
@@ -12,7 +12,7 @@ export async function linearStatusOfHost(
   leaving: AbortSignal
 ): Promise<LinearConnectionStatus> {
   return target.kind === 'environment'
-    ? callRuntimeRpc<LinearConnectionStatus>(target, 'linear.status', undefined, {
+    ? callRuntimeRpc(target, 'linear.status', undefined, {
         timeoutMs: 15_000,
         admissionSignal: leaving
       })
@@ -25,12 +25,7 @@ export async function linearConnectForTarget(
   pin?: IntegrationHostWritePin
 ): Promise<LinearConnectResult> {
   return target.kind === 'environment'
-    ? callRuntimeRpc<LinearConnectResult>(
-        target,
-        'linear.connect',
-        { apiKey },
-        { timeoutMs: 30_000, ...pin }
-      )
+    ? callRuntimeRpc(target, 'linear.connect', { apiKey }, { timeoutMs: 30_000, ...pin })
     : window.api.linear.connect({ apiKey })
 }
 
@@ -40,7 +35,7 @@ export async function linearTestConnectionForTarget(
   pin?: IntegrationHostWritePin
 ): Promise<LinearConnectResult> {
   return target.kind === 'environment'
-    ? callRuntimeRpc<LinearConnectResult>(
+    ? callRuntimeRpc(
         target,
         'linear.testConnection',
         { workspaceId },
@@ -55,7 +50,7 @@ export async function linearDisconnectForTarget(
   pin?: IntegrationHostWritePin
 ): Promise<void> {
   if (target.kind === 'environment') {
-    await callRuntimeRpc<{ ok: true }>(
+    await callRuntimeRpc(
       target,
       'linear.disconnect',
       { workspaceId },

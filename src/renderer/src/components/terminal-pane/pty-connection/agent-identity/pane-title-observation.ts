@@ -4,8 +4,29 @@ import { useAppStore } from '@/store'
 import { shouldSeedCacheTimerOnInitialTitle } from '../../titles/cache-timer-seeding'
 import { resolveExplicitTerminalTitleAgentType } from '../../../../../../shared/agent-status/title/terminal-title-agent-type'
 import type { ConnectPanePtySession } from '../connect-pane-pty-session'
+import type { PaneAgentTurn, PaneSessionBase } from '../pane-session-field-groups'
 
-export function installPaneTitleObservation(session: ConnectPanePtySession): void {
+export type PaneTitleObservation = {
+  hasConsideredInitialCacheTimerSeed: boolean
+  onTitleChange: (
+    title: string,
+    rawTitle: string,
+    meta?: { staleWorkingTitleClear?: boolean }
+  ) => void
+}
+
+type PaneTitleObservationSession = PaneSessionBase &
+  PaneAgentTurn &
+  PaneTitleObservation &
+  Pick<
+    ConnectPanePtySession,
+    | 'paneForegroundAgentTracker'
+    | 'getPaneScopedRendererOwner'
+    | 'manager'
+    | 'allowInitialIdleCacheSeed'
+  >
+
+export function installPaneTitleObservation(session: PaneTitleObservationSession): void {
   session.onTitleChange = (
     title: string,
     rawTitle: string,
@@ -34,7 +55,7 @@ export function installPaneTitleObservation(session: ConnectPanePtySession): voi
       rawTitle: decision.rawTitle
     })
     // Stale expiry updates display without feeding completion; silence mid-task is not observed idle.
-    if (!meta?.staleWorkingTitleClear && session.syncAgentTaskCompleteTrackingEnabled()) {
+    if (!meta?.staleWorkingTitleClear && session.bellCompletionArbitration.syncTrackingEnabled()) {
       const activeHookStatus = useAppStore.getState().agentStatusByPaneKey.get(session.cacheKey)
       if (!session.shouldSuppressTitleCompletionForFreshHook(decision.rawTitle, activeHookStatus)) {
         // Hooks retain active-turn authority while display titles change; stale idle frames cannot precede hook done.

@@ -31,7 +31,7 @@ const EZA_LONG_LISTING_HEADER_REGEX = new RegExp(
   'uy'
 )
 const LS_MODE_TOKEN_PATTERN = /^[-.dlbcpsD][r-][w-][xsStT-][r-][w-][xsStT-][r-][w-][xsStT-][.+@]?$/
-const LS_COLUMN_ENTRY_BODY = /^\.?[\p{L}\p{N}_$@][\p{L}\p{N}\p{M}._+$,~@-]*$/u
+const LS_COLUMN_ENTRY_BODY = /^\.*[\p{L}\p{N}_$@][\p{L}\p{N}\p{M}._+$,~@-]*$/u
 const LS_CLASSIFIER_MARKS = new Set(['/', '*', '@', '=', '|'])
 const TRAILING_FILENAME_CHAR = /[\p{L}\p{N}\p{M}]$/u
 
@@ -248,15 +248,17 @@ export function createLsListingMarkClassifier(
       ) {
         return range.startIndex === prefix.arrowIndex + 4 && atLineEnd ? allowedStatus : 'reject'
       }
-      if (prefix.nameStart === null || range.startIndex !== prefix.nameStart) {
+      if (prefix.nameStart !== null && range.startIndex !== prefix.nameStart) {
         return 'reject'
       }
+      // Unparsed headers still allow dotted/known marks at line end (or before ` -> `), never extensionless.
+      const status = prefix.nameStart === null ? 'allow-known' : allowedStatus
       if (prefix.fileType === 'l') {
         const atNameEnd =
           prefix.arrowIndex === -1 ? atLineEnd : range.endIndex === prefix.arrowIndex
-        return range.text.endsWith('@') && atNameEnd ? allowedStatus : 'reject'
+        return range.text.endsWith('@') && atNameEnd ? status : 'reject'
       }
-      return range.text.endsWith('*') && atLineEnd ? allowedStatus : 'reject'
+      return range.text.endsWith('*') && atLineEnd ? status : 'reject'
     }
     if (!allowExtensionless) {
       return 'allow-known'

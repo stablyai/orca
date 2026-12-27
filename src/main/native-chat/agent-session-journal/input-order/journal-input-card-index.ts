@@ -8,12 +8,10 @@ import {
   type QueuePauseContext
 } from '../queued-messages/queued-message-pause'
 import { journalManualStop } from '../queued-messages/queued-message-pause-marks'
-import type { JournalInputCardFacts } from '../journal-input-facts-storage'
-import type { JournalInputIndexStorage, JournalQueuedRowStorage } from '../journal-index-storage'
-import { memoryJournalInputIndexStorage } from '../journal-memory-input-index-storage'
+import type { JournalInputCardFacts } from './journal-input-facts-storage'
+import type { JournalInputIndexStorage, JournalQueuedRowStorage } from './journal-index-storage'
+import { memoryJournalInputIndexStorage } from '../in-memory/journal-memory-input-index-storage'
 import type { JournalInputOrderResolver } from './journal-input-order-registry'
-
-export { compareQueuedRows } from './journal-queued-row-index'
 
 /** Current rows are the entire runtime order; dispatched slots stay reserved until withdrawal. */
 export class JournalInputCardIndex {

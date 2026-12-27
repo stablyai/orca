@@ -2,7 +2,11 @@ import { quotePosixShellUnlessPlainNoAt } from '../../shell/launch/shell-argumen
 import { encodePowerShellCommand } from '../../shell/launch/powershell-command-encoding'
 import { getPosixCodexShellLaunchPreflight } from '../../shell/launch/agents/codex-shell-function'
 import { getPosixClaudeShellFunction } from '../../shell/launch/agents/claude-shell-function'
-import { getPowerShellAgentWrappers } from '../../shell/launch/agents/powershell-agent-wrappers'
+import type { TuiAgent } from '../catalog/tui-agent'
+import {
+  getPowerShellAgentWrappers,
+  POWERSHELL_AGENT_WRAPPER_NAMES
+} from '../../shell/launch/agents/powershell-agent-wrappers'
 import {
   nativeWindowsPathToPosixShellPath,
   resolveSetupRunnerCommand,
@@ -12,6 +16,7 @@ import {
 import { createNonSecureContextUuid } from '../../identifiers/non-secure-context-uuid'
 import { quotePowerShellLiteral } from '../../shell/launch/powershell-native-argument'
 import { setupCompletionMarkerPrefix } from './setup-completion-marker'
+import { escapeWindowsPowerShellPrompt } from './windows-powershell-prompt-quotes'
 
 export const SETUP_AGENT_WAIT_TIMEOUT_SECONDS = 2 * 60 * 60
 export const SETUP_WAIT_MESSAGE = 'Waiting for setup to finish before starting agent...'
@@ -44,6 +49,8 @@ export function createSetupAgentSequenceNonce(): string {
 export function createSequencedSetupAgentCommands(args: {
   runnerScriptPath: string
   startupCommand: string
+  /** Set when Orca built `startupCommand` to launch this agent. */
+  launchAgent?: TuiAgent
   platform: SetupRunnerCommandPlatform
   shell?: SetupRunnerShell
   nonce?: string
@@ -73,7 +80,12 @@ export function createSequencedSetupAgentCommands(args: {
       ),
       startupCommand: buildWindowsStartupCommand(markerPath, nonce, waitTimeoutSeconds),
       startupEnv: {
-        [SETUP_AGENT_SEQUENCE_STARTUP_COMMAND_ENV]: args.startupCommand,
+        // The gate always runs Windows PowerShell 5.1, whatever shell the pane uses.
+        [SETUP_AGENT_SEQUENCE_STARTUP_COMMAND_ENV]: escapeWindowsPowerShellPrompt(
+          args.startupCommand,
+          args.launchAgent,
+          POWERSHELL_AGENT_WRAPPER_NAMES
+        ),
         // Why env: inlined, the wrappers push the encoded gate past the pane's command-line budget.
         [SETUP_AGENT_SEQUENCE_STARTUP_SCRIPT_ENV]: getPowerShellAgentWrappers()
       }
