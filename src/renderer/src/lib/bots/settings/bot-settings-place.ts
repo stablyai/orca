@@ -10,6 +10,7 @@ export type BotSettingsPage =
   | 'computer'
   | 'look-around'
   | 'tidy-up'
+  | 'home-rotation'
   | 'soul'
   | 'memory'
   | 'connectors'
@@ -58,6 +59,8 @@ export function botSettingsPageTitle(page: BotSettingsPage): string {
       return translate('settings.bots.lookAround.title', 'Look around')
     case 'tidy-up':
       return translate('settings.bots.tidyUp.title', 'Memory upkeep')
+    case 'home-rotation':
+      return translate('bots.homeRotation.title', 'Home rotation')
     case 'soul':
       return translate('settings.bots.soul', 'Soul')
     case 'memory':

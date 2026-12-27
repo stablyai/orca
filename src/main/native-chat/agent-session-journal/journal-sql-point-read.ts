@@ -241,6 +241,7 @@ function read(
     case 'items-by-kind':
     case 'context-floor':
     case 'running-turn':
+    case 'context-usage':
     case 'options-context':
     case 'thread-goal-source':
     case 'claude-snapshot':

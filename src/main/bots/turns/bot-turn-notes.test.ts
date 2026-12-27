@@ -100,7 +100,7 @@ async function turnText(
       showAutomation: () => {
         throw new Error('none')
       },
-      lookAround: { botOfLook: () => null, botOfTidyUp: () => null }
+      lookAround: { botOfLook: () => null, botOfReplyOnly: () => null }
     }),
     agent: () => agent,
     recentChats: async (_botId, _sessionId, sessionAgent) =>
