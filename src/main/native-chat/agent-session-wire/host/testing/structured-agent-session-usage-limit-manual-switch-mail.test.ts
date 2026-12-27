@@ -82,8 +82,11 @@ async function completeTurn(
 async function manualPickChat({
   sessionId = SESSION,
   reset = NOW + 3_600_000,
-  switchingOn = false
+  switchingOn = false,
+  read = false
 }: {
+  /** The chat's own account has usage readings from the start. */
+  read?: boolean
   sessionId?: string
   reset?: number | null
   switchingOn?: boolean
@@ -94,7 +97,9 @@ async function manualPickChat({
   let autoSwitch = switchingOn
   let homePath = join(tmpdir(), 'orca-manual-pick-fixture', 'a')
   const nextHome = join(tmpdir(), 'orca-manual-pick-fixture', 'b')
-  let readingSource: { home: string; provenance: string } | null = null
+  let readingSource: { home: string; provenance: string } | null = read
+    ? { home: homePath, provenance: 'fixture' }
+    : null
   let settings = {}
   let limits: ProviderRateLimits | null = null
   const accountHome = () => ({ variable: 'CODEX_HOME' as const, path: homePath })
@@ -455,23 +460,24 @@ it.each([SESSION, 'bot-group-member-scout'])(
   async (sessionId) => {
     const { current, fence, journal, queueAgent, pass } = await manualPickChat({
       sessionId,
-      reset: null
+      reset: null,
+      read: true
     })
+    const at = (minutes: number) =>
+      pass(minutes * MINUTE, reading(0, NOW + minutes * MINUTE, NOW + 10_080 * MINUTE))
     const first = await queueAgent('first', mailNotice())
     const second = await queueAgent('second', mailNotice())
     const sent = async (card: string) => (await current.handoff(card))?.handedOverAt !== undefined
     const passes = async (from: number) => {
       for (const minutes of [0, 5, 9]) {
-        expect(await pass(from + minutes * MINUTE, null)).toEqual([])
+        expect(await at(from + minutes)).toEqual([])
       }
     }
 
     await passes(0)
     expect([await sent(first), await sent(second)]).toEqual([false, false])
-    // The clock moves on with each pass: after the wait the host allows two minutes for a reading.
-    let minute = 10
     await eventually(async () => {
-      await pass(++minute * MINUTE, null)
+      await at(11)
       expect(await sent(first)).toBe(true)
     })
     expect(await sent(second)).toBe(false)
@@ -482,14 +488,13 @@ it.each([SESSION, 'bot-group-member-scout'])(
       fence: fence(),
       resetsAt: null,
       name: 'still-out',
-      at: NOW + minute * MINUTE,
+      at: NOW + 11 * MINUTE,
       userItemId: agentJournalSubmissionKey(id)
     })
-    await passes(minute * MINUTE)
-    minute += 9
+    await passes(11)
     expect(await sent(second)).toBe(false)
     await eventually(async () => {
-      await pass(++minute * MINUTE, null)
+      await at(22)
       expect(await sent(second)).toBe(true)
     })
   }

@@ -28,7 +28,7 @@ export function heldChatSentNext(
   }
   const bot = record.toBotName
   if (record.group) {
-    const waits = `${bot} reached its usage limit in this group, so this is queued and has not started. It goes on by itself once ${bot} has quota again, so don't send it again.`
+    const waits = `${bot} reached its usage limit in this group, so this is queued and has not started. Orca tries it by itself later, so don't send it again; that try fails if ${bot} is still out of quota.`
     return record.purpose === 'status'
       ? `${waits} Nothing comes back.`
       : `${waits} Tell the asker in one line that it is waiting on that.`
