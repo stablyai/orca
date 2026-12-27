@@ -80,10 +80,13 @@ export function buildUsageTrendAccountLines(
   )
   return trend.accountOrder.map((acct, idx) => {
     const colorIndex = usageAccountColorIndex(acct.id, accountRowIds, idx)
-    const solidPoints: UsageTrendPoint[] = trend.samples.flatMap((sample, i) => {
-      const value = valuesBySample[i].get(acct.id)
-      return value === undefined ? [] : [{ tMs: sample.tMs, value }]
-    })
+    // Without history the account's line would be a lone dot stacked on Now.
+    const solidPoints: UsageTrendPoint[] = acct.hasHistory
+      ? trend.samples.flatMap((sample, i) => {
+          const value = valuesBySample[i].get(acct.id)
+          return value === undefined ? [] : [{ tMs: sample.tMs, value }]
+        })
+      : []
     return {
       id: acct.id,
       label: acct.label,
