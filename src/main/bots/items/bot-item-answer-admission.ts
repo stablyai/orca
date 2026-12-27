@@ -10,7 +10,7 @@ import {
   formatBotItemAnswerText,
   resolveBotItemRuntimeHostId
 } from './bot-item-answer-format'
-import { resolveBotItemAskPressActor } from '../bot-item-ask-press'
+import { resolveBotItemAskPressActor } from './bot-item-ask-press'
 import {
   runtimeBotItemQuestionOrigin,
   type BotItemOriginRuntimeDeps

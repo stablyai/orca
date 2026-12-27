@@ -44,10 +44,7 @@ import {
   type AgentSessionAttachmentCall
 } from './agent-session-attachment-environment-call'
 
-export type {
-  AgentSessionAttachmentCall,
-  AgentSessionAttachmentCallOptions
-} from './agent-session-attachment-environment-call'
+export type { AgentSessionAttachmentCall } from './agent-session-attachment-environment-call'
 export { resolveAttachmentEnvironmentId } from './agent-session-attachment-environment-call'
 
 const STREAM_FRAMES = {
@@ -180,7 +177,7 @@ export function uploadBufferWith(
   )
 }
 
-export const uploadBufferToAgentSessionAttachments = (
+const uploadBufferToAgentSessionAttachments = (
   context: UploadContext,
   name: string,
   buffer: Buffer
@@ -224,7 +221,7 @@ export async function uploadExternalPathsToAgentSessionAttachments(
       context.signal?.throwIfAborted()
       // Reject folders before staging walks and opens their contents.
       if (await isDirectory(sourcePath)) {
-        return () => result.skipped.push({ sourcePath, reason: 'unsupported', sourceIndex })
+        return () => result.skipped.push({ sourcePath, reason: 'folder', sourceIndex })
       }
       const staged = await stageOneSourceForRuntimeUpload(sourcePath, 0, {
         nameExtensionlessImages: true

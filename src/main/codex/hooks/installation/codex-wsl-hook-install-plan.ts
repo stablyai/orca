@@ -25,9 +25,9 @@ export type WslCanonicalPathSettlement =
   | { status: 'missing' }
   | { status: 'unavailable' }
 
-export type WslCanonicalPathSettled = (settlement: WslCanonicalPathSettlement) => void
+type WslCanonicalPathSettled = (settlement: WslCanonicalPathSettlement) => void
 
-export type CanonicalizeWslLinuxPath = (
+type CanonicalizeWslLinuxPath = (
   distro: string,
   linuxPath: string,
   windowsPath?: string,
@@ -48,7 +48,7 @@ function toDefaultWslLinuxPath(windowsPath: string): string {
 
 const WSL_CANONICALIZE_TIMEOUT_MS = 5000
 const WSL_PATH_MISSING_OUTPUT = '__ORCA_WSL_PATH_MISSING__'
-export const MAX_WSL_CANONICAL_PATH_CACHE_ENTRIES = 512
+const MAX_WSL_CANONICAL_PATH_CACHE_ENTRIES = 512
 
 // Canonicalize asynchronously and cache results so cold WSL startup cannot block the main thread.
 const canonicalWslPathCache = new Map<string, string>()
@@ -222,16 +222,5 @@ export function createCodexWslRuntimeHookInstallPlan(
     trustConfigPath: pathPosix.join(linuxRuntimeHome, 'hooks.json'),
     wslDistro: distro,
     linuxRuntimeHome
-  }
-}
-
-export const _internals = {
-  canonicalizeWslLinuxPath,
-  resetWslCanonicalPathCache(): void {
-    canonicalWslPathCache.clear()
-    inFlightWslCanonicalizations.clear()
-  },
-  getWslCanonicalPathCacheSizeForTests(): number {
-    return canonicalWslPathCache.size
   }
 }

@@ -61,21 +61,28 @@ export function findWslMovedHostWorkspace(
       }))
   ]
   const at = (path: string | null): (typeof workspaces)[number] | undefined =>
-    path === null ? undefined : workspaces.find((workspace) => workspace.path === path)
+    path === null
+      ? undefined
+      : (workspaces.find((workspace) => workspace.path === path) ??
+        // Windows drives ignore letter case, so the old folder's may differ from the host's.
+        (/^\/mnt\/[a-z]\//i.test(path)
+          ? workspaces.find((workspace) => workspace.path.toLowerCase() === path.toLowerCase())
+          : undefined))
   const ofProject = workspaces.find(({ projectId }) => projectId === project.id)
   const projectPath =
     wslMovedPathInDistro(project.path, project.distro) ??
     (project.kind === 'folder' ? ofProject?.path : hostRepos.get(project.id)?.path) ??
     null
-  const folderPath =
+  const oldFolderPath =
     wslMovedPathInDistro(oldRoot, project.distro) ??
     // Only this computer knows a mapped drive's letter, so go by the project's own folder.
     (projectPath === null ? null : rebasePathInsideRoot(oldRoot, project.path, projectPath)) ??
     windowsDrivePathToLinux(oldRoot)
-  const found = at(folderPath) ?? at(projectPath) ?? ofProject
+  const atOldFolder = at(oldFolderPath)
+  const found = atOldFolder ?? at(projectPath) ?? ofProject
   return {
     environmentId: environment.id,
     workspace: found ? { key: found.key, path: found.path } : null,
-    folderPath
+    folderPath: atOldFolder?.path ?? oldFolderPath
   }
 }

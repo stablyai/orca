@@ -1,6 +1,6 @@
 import { useEffect, useId, useState } from 'react'
 import { FolderOpen } from 'lucide-react'
-import { floatingWorkspaceUnavailableReason } from '@/components/floating-terminal/workspace/floating-workspace-availability'
+import { floatingWorkspaceUnavailableReason } from '@/store/workspaces/floating/floating-workspace-availability'
 import type { GlobalSettings } from '../../../../../shared/settings/global-settings-types'
 import type { FloatingTerminalTriggerLocation } from '../../../../../shared/ui-chrome/ui-chrome-types'
 import { Button } from '../../ui/button'

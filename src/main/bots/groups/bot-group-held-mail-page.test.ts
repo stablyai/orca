@@ -1,6 +1,6 @@
 import { afterEach, expect, it, vi } from 'vitest'
 import { BOT_ITEM_MAIL_SENDER } from '#shared/bots/items/bot-item-mail-sender'
-import type { BotGroup } from '#shared/bots/bot-group'
+import type { BotGroup } from '#shared/bots/groups/bot-group'
 import type { StructuredAgentSessionHost } from '../../native-chat/agent-session-wire/host/structured-agent-session-host'
 import { setStructuredAgentSessionHost } from '../../native-chat/agent-session-wire/host/structured-agent-session-registry'
 import { selectOwnedMail } from '../../runtime/orchestration/structured-mail-owner-narrowing'
@@ -18,8 +18,8 @@ afterEach(() => {
 function installSendAnswer(
   sendAnswer: (sessionId: string, operationId: string) => Promise<{ kind: string }>
 ) {
-  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: settleDeadGroupMailTurns calls only host.sendAnswer.
-  setStructuredAgentSessionHost({ sendAnswer } as unknown as StructuredAgentSessionHost)
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: settleDeadGroupMailTurns calls only host.reads.sendAnswer.
+  setStructuredAgentSessionHost({ reads: { sendAnswer } } as unknown as StructuredAgentSessionHost)
 }
 
 function appendMailLine(
@@ -50,7 +50,11 @@ function heldMail(heldCount: number) {
   store.bindWorker('ctx_bound', 'op-1')
   const mailboxHandle = 'run:release'
   const report = (dispatchId: string) =>
-    db.insertMessage({ from: `dispatch:${dispatchId}`, to: mailboxHandle, subject: 'Done' }).id
+    db.messages.insertMessage({
+      from: `dispatch:${dispatchId}`,
+      to: mailboxHandle,
+      subject: 'Done'
+    }).id
   const held = Array.from({ length: heldCount }, () => report('ctx_unbound'))
   const select = (ownerId = sessionId) =>
     selectOwnedMail(
@@ -83,7 +87,7 @@ it('settles stopped/retired mail turns while holding undelivered or actively ret
   const sessionId = group.members[0].sessionId
   const mailboxHandle = 'run:release'
   store.put(group)
-  const mailId = db.insertMessage({
+  const mailId = db.messages.insertMessage({
     from: BOT_ITEM_MAIL_SENDER,
     to: mailboxHandle,
     subject: 'Ship notes',
@@ -128,8 +132,8 @@ it('settles stopped/retired mail turns while holding undelivered or actively ret
     { db, sessionId, mailboxHandle, offerable: () => true, reservedTypes: undefined }
   )
   expect(offered).toEqual([])
-  expect(db.getMessageById(mailId)?.read).toBe(0)
-  expect(db.getMessageById(mailId)?.delivered_at).not.toBeNull()
+  expect(db.inbox.getMessageById(mailId)?.read).toBe(0)
+  expect(db.inbox.getMessageById(mailId)?.delivered_at).not.toBeNull()
 
   settleDeadGroupMailTurns(groups, [line], PAST_RECHECK)
   await vi.waitFor(() =>
@@ -145,13 +149,13 @@ it('handles mail retired via retireStructuredMailSend without read=1', async () 
   const sessionId = group.members[0].sessionId
   const mailboxHandle = 'run:release'
   store.put(group)
-  const mailWithdrawn = db.insertMessage({
+  const mailWithdrawn = db.messages.insertMessage({
     from: BOT_ITEM_MAIL_SENDER,
     to: mailboxHandle,
     subject: 'Withdrawn item',
     orcaAuthored: 'item-mail'
   }).id
-  const mailRejected = db.insertMessage({
+  const mailRejected = db.messages.insertMessage({
     from: BOT_ITEM_MAIL_SENDER,
     to: mailboxHandle,
     subject: 'Rejected item',

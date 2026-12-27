@@ -1,7 +1,10 @@
 // `bots.chats.search`: every chat and worker of a bot, matched on its host. Names come from one chats-tree
 // read; conversation text comes from the host's session search index when the owner turned it on.
-import type { BotChatTreeChat, BotChatTreeWorker } from '../../../shared/bots/bot-chat-tree'
-import { orderBotChats } from '../../../shared/bots/bot-chat-tree'
+import type {
+  BotChatTreeChat,
+  BotChatTreeWorker
+} from '../../../shared/bots/chat-tree/bot-chat-tree'
+import { orderBotChats } from '../../../shared/bots/chat-tree/bot-chat-tree'
 import {
   botChatTreeForViewer,
   viewerChatId,

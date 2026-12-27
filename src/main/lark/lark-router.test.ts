@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { makeTestBot } from '../bots/bot.test-fixture'
+import { makeTestBot } from '../bots/core/bot.test-fixture'
 import type { LarkAppCredential } from './lark-credential-store'
 import {
   DEFAULT_PAIRING_CODE_TTL_MS,
@@ -165,7 +165,7 @@ describe('LarkRouter', () => {
       {
         appId: APP_A,
         sender: 'ou_stranger',
-        text: 'Only the owner or invited people can ask Scout.'
+        text: 'Only the bot’s owner and people they added can ask Scout. Ask the owner to add you.'
       }
     ])
   })
@@ -317,7 +317,11 @@ describe('LarkRouter', () => {
       actionValue: { action: 'stop', externalId: larkConversationExternalId(APP_A, 'oc_1') }
     })
     expect(strangerStop).toEqual({
-      toast: { type: 'warning', content: 'Only authorized members can stop Scout.' }
+      toast: {
+        type: 'warning',
+        content:
+          'Only the bot’s owner and people they added can stop this. Ask the owner to add you.'
+      }
     })
     expect(stops).toHaveLength(0)
 
@@ -576,7 +580,7 @@ describe('LarkRouter', () => {
     expect(notices).toContainEqual({
       appId: APP_A,
       sender: 'ou_group_only_nora',
-      text: 'Only the owner or invited people can ask Scout.'
+      text: 'Only the bot’s owner and people they added can ask Scout. Ask the owner to add you.'
     })
 
     // 5) Approval and Stop card actions are refused for group-only members, allowed for owner/invited person.
@@ -621,7 +625,11 @@ describe('LarkRouter', () => {
       }
     })
     expect(groupStop).toEqual({
-      toast: { type: 'warning', content: 'Only authorized members can stop Scout.' }
+      toast: {
+        type: 'warning',
+        content:
+          'Only the bot’s owner and people they added can stop this. Ask the owner to add you.'
+      }
     })
     expect(stops).toHaveLength(0)
 
@@ -633,7 +641,10 @@ describe('LarkRouter', () => {
       actionValue: { action: 'answer', optionId: 'allow' }
     })
     expect(groupApprove).toEqual({
-      toast: { type: 'warning', content: 'Only authorized members can answer Scout.' }
+      toast: {
+        type: 'warning',
+        content: 'Only the bot’s owner and people they added can answer. Ask the owner to add you.'
+      }
     })
     expect(answers).toHaveLength(0)
 

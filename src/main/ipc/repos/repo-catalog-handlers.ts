@@ -14,10 +14,10 @@ import {
   scheduleRepoGitUsernameEnrichment
 } from '../../workspaces/catalog/lazy-repo-git-enrichment'
 import { onMainWindowFocused } from '../../window/visibility/main-window-visibility'
-import { invalidateAuthorizedRootsCache } from '../worktrees/removal/registered-worktree-roots-cache'
+import { invalidateAuthorizedRootsCache } from '../../workspaces/authorized-roots/registered-worktree-roots-cache'
 import { notifyReposChanged } from './repos-changed-notification'
 import { refreshProjectsWhenRetiredNoticeQueued } from './wsl-retired-notice-projects-refresh'
-import { scheduleCurrentWorktreeBaseDirectoryWatcherSync } from '../worktrees/creation/worktree-base-directory-watcher'
+import { scheduleCurrentWorktreeBaseDirectoryWatcherSync } from '../../workspaces/watchers/base-directory/worktree-base-directory-watcher'
 import { ProjectUpdateIpcArgs, parseProjectGroupIpcArgs } from './repo-ipc-arg-schemas'
 import {
   visibleProjectHostSetups,
@@ -37,6 +37,9 @@ import {
 } from '../../host-repo-catalog-snapshot/host-repo-catalog-snapshot-recorder'
 import { listEnvironments } from '../../../shared/remote-runtime/host-store/runtime-environment-store'
 import { isGatedOffWslHost } from '../../wsl/host-lifecycle/wsl-host-gate'
+import { forgetRemovedProjectWorkspaces } from '../../runtime/workspace-layout/remote-server-removed-project'
+import { notifyWatchedWorktreeCatalogChanged } from '../../workspaces/catalog/watched-worktree-catalog-notification'
+import { reposReadByOtherGit } from '../../workspaces/execution-host/project-runtime-change'
 import { trackProjectMembersUpdate } from '../../telemetry/multi-repo-project-telemetry'
 
 let stopRefreshingOnFocus: (() => void) | null = null
@@ -44,7 +47,10 @@ let stopRefreshingOnFocus: (() => void) | null = null
 export function registerRepoCatalogHandlers(
   mainWindow: BrowserWindow | null,
   store: Store,
-  runtime: Pick<OrcaRuntimeService, 'removeProject' | 'workspaceChatRecords'>,
+  runtime: Pick<
+    OrcaRuntimeService,
+    'removeProject' | 'workspaceChatRecords' | 'remoteServerLayouts'
+  >,
   ipc: IpcHandleRegistrar
 ): void {
   // Enrichment deduplicates by callback identity; per-call closures accumulate broadcasts during slow sweeps.
@@ -85,7 +91,7 @@ export function registerRepoCatalogHandlers(
   // Desktop-only reads (environment registry and saved state): never wakes a stopped distro.
   ipc.handle('repos:listHostCatalogSnapshots', async () =>
     listHostRepoCatalogSeeds(
-      store,
+      store.parts.hostRepoCatalogSnapshots,
       (await listEnvironments(getAppEnvironment().getPath('userData'))).filter(
         (environment) => !isGatedOffWslHost(environment)
       )
@@ -106,10 +112,14 @@ export function registerRepoCatalogHandlers(
     const project = store.getProjects().find((entry) => entry.id === args.projectId)
     assertWslMoveReposWritable(store, project?.sourceRepoIds ?? [])
     const finishMembersTelemetry = trackProjectMembersUpdate(project)
+    const runtimeBefore = project?.localWindowsRuntimePreference
     const updated = store.updateProject(args.projectId, args.updates)
     if (updated) {
       finishMembersTelemetry(updated)
       notifyReposChanged(mainWindow)
+      for (const repoId of reposReadByOtherGit(runtimeBefore, updated)) {
+        notifyWatchedWorktreeCatalogChanged(mainWindow, repoId)
+      }
     }
     return updated
   })
@@ -144,7 +154,7 @@ export function registerRepoCatalogHandlers(
         return { status: 'rejected' }
       }
       const ids = Array.isArray(args?.orderedIds) ? args.orderedIds : []
-      const applied = store.reorderReposForHost(ids, hostId)
+      const applied = store.parts.repos.reorderReposForHost(ids, hostId)
       if (applied) {
         notifyReposChanged(mainWindow)
         return { status: 'applied' }
@@ -174,7 +184,15 @@ export function registerRepoCatalogHandlers(
     }
     store.removeProjectForHost({ id: args.repoId, executionHostId: hostId })
     if (host?.kind === 'runtime') {
-      forgetHostRepoCatalogRepo(store, host.environmentId, args.repoId)
+      forgetHostRepoCatalogRepo(
+        store.parts.hostRepoCatalogSnapshots,
+        host.environmentId,
+        args.repoId
+      )
+      if (runtime.remoteServerLayouts) {
+        await runtime.remoteServerLayouts.partitions.ready()
+        forgetRemovedProjectWorkspaces(runtime.remoteServerLayouts, host.environmentId, args.repoId)
+      }
     }
     invalidateAuthorizedRootsCache()
     notifyReposChanged(mainWindow)

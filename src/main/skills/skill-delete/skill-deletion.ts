@@ -8,7 +8,10 @@ import type {
   SkillDeleteResult,
   SkillDeleteResultEntry
 } from '../../../shared/skills/deletion/skill-delete-contract'
-import { nativeSkillPathSemantics } from '../../../shared/skills/paths/skill-path-containment'
+import {
+  nativeSkillPathSemantics,
+  skillPathInside
+} from '../../../shared/skills/paths/skill-path-containment'
 import { buildSkillDeletePlan, type ResolvedSkillDeletePlan } from './skill-delete-plan'
 import {
   readSkillDeleteJournalOrSetAsideUnparsable,
@@ -161,6 +164,13 @@ async function runStagedDeletion(
   lockKeyPath: string
 ): Promise<SkillDeleteResultEntry> {
   const moves = planSkillDeleteMoves(entry.placements, resolved.toFilesystemPath)
+  const rootPaths = resolved.placementRootPaths.map(resolved.toFilesystemPath)
+  // Many repo roots can outgrow the journal limit; WSL replay is authorized from every placement root.
+  const allowedRoots = input.wslDistro
+    ? rootPaths
+    : rootPaths.filter((root) =>
+        moves.some((move) => skillPathInside(root, move.sourcePath, nativeSkillPathSemantics()))
+      )
   const receiptInstalledAt =
     (await readSkillInstallReceipt(input.stateDirectory, lockKeyPath))?.installedAt ?? null
   const journal = (
@@ -172,7 +182,7 @@ async function runStagedDeletion(
     phase,
     canonicalPath: lockKeyPath,
     wslDistro: input.wslDistro ?? null,
-    allowedRoots: resolved.rootPaths.map(resolved.toFilesystemPath),
+    allowedRoots,
     movedCount,
     moves,
     receiptInstalledAt

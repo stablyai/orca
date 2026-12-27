@@ -1,10 +1,10 @@
 import { botQueueFollowUps } from '../../../shared/bots/settings/bot-follow-up-behavior'
-import { botGroupTurnOperation } from '../../../shared/bots/bot-group-turn-operations'
+import { botGroupTurnOperation } from '../../../shared/bots/groups/bot-group-turn-operations'
 import {
   isBotGroupPersonPost,
   type BotGroupTakesOver
-} from '../../../shared/bots/bot-group-turn-takeovers'
-import type { BotGroupMessage } from '../../../shared/bots/bot-group-schema'
+} from '../../../shared/bots/groups/bot-group-turn-takeovers'
+import type { BotGroupMessage } from '../../../shared/bots/groups/bot-group-schema'
 import type { StructuredAgentSessionHost } from '../../native-chat/agent-session-wire/host/structured-agent-session-host'
 import type { BotGroupRuntime } from './bot-group-runtime'
 import { groupOperationTurn, isGroupTurnStopped } from './bot-group-stopped-turn'

@@ -4,7 +4,7 @@ import {
   botFailureText,
   readBotFailure,
   type BotFailure
-} from '../../../../src/shared/bots/bot-failure-copy'
+} from '../../../../src/shared/bots/core/bot-failure-copy'
 
 /** A bot failure the host sent by code, in the phone's language; null when it sent none. */
 export function botFailureMessage(error: unknown): string | null {

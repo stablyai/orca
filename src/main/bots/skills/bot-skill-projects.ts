@@ -1,9 +1,9 @@
 // The projects a bot links for skills: which skills each has, read on this host, and the bot's one
 // skill-only folder its chats load them from.
-import { lstat, mkdir, open, readdir, realpath, rm, symlink } from 'node:fs/promises'
-import { basename, dirname, join } from 'node:path'
+import { lstat, open, realpath } from 'node:fs/promises'
+import { basename, dirname, join, sep } from 'node:path'
 import type { Bot } from '../../../shared/bot-types'
-import type { BotSkillProjectView } from '../../../shared/bots/bot-skill-projects'
+import type { BotSkillProjectView } from '../../../shared/bots/skills/bot-skill-projects'
 import type { Repo } from '../../../shared/repository/repo-types'
 import {
   getRepoExecutionHostId,
@@ -17,9 +17,14 @@ import type {
   LinkedSkillListing,
   LinkedSkills
 } from '../../native-chat/native-chat-skill-roots'
+import { syncSkillLinks } from './bot-skill-links'
 import { getProfileUserDataPath } from '../../orca-profiles/profile-storage-paths'
 import { retireAtRestCommandContext } from '../../native-chat/agent-session-wire/options/at-rest-command-context'
 import { isDefinitiveAbsence } from '../../../shared/errors/definitive-filesystem-absence'
+import {
+  blockedWslDistroForPath,
+  type BlockedWslDistro
+} from '../../wsl/filesystem/wsl-path-blocked-distro'
 import { folderWorkspaceKey } from '../../../shared/workspace/identity/workspace-scope'
 
 /** Where a project keeps skills for every agent, then Claude's own folder. */
@@ -107,9 +112,15 @@ export async function scanSkillProject(
   repoPath: string,
   signal?: AbortSignal
 ): Promise<ScannedProject | null> {
+  // Why: Claude repeats each claude.ai account's skills in .claude/skills/synced/<account>/, so they'd
+  // link as pdf, pdf-2... Matched by real path, so every link into that folder is skipped too.
+  const synced = await realpath(join(repoPath, '.claude', 'skills', 'synced')).catch(() => null)
+  const syncedDir = synced && synced + sep
   for (const folder of SKILL_FOLDERS) {
     const skillsDir = join(repoPath, folder, 'skills')
-    const skills = await scanSkillsFolder(skillsDir, signal)
+    const skills = (await scanSkillsFolder(skillsDir, signal)).filter(
+      (skill) => !syncedDir || !skill.folder.startsWith(syncedDir)
+    )
     if (skills.length > 0) {
       return { skillsDir, skills }
     }
@@ -141,40 +152,6 @@ function skillLinks(skills: readonly ScannedSkill[]): Map<string, string> {
   return links
 }
 
-/** Makes one skills folder hold exactly these links, in place, so an agent watching it sees the
- *  change; anything there that isn't a link is left alone. */
-async function syncLinks(skillsDir: string, links: ReadonlyMap<string, string>): Promise<void> {
-  await mkdir(skillsDir, { recursive: true })
-  const present = new Set<string>()
-  for (const entry of await readdir(skillsDir, { withFileTypes: true })) {
-    if (!entry.isSymbolicLink()) {
-      continue
-    }
-    const path = join(skillsDir, entry.name)
-    const target = links.get(entry.name)
-    if (target !== undefined && (await realpath(path).catch(() => null)) === target) {
-      present.add(entry.name)
-    } else {
-      await rm(path, { force: true })
-    }
-  }
-  for (const [link, target] of links) {
-    if (present.has(link)) {
-      continue
-    }
-    const path = join(skillsDir, link)
-    await symlink(target, path, process.platform === 'win32' ? 'junction' : 'dir').catch(
-      async (error: NodeJS.ErrnoException) => {
-        // Taken counts only when it is this link (another Orca process made it); anything else
-        // there is left alone, and the sync fails so the chat gets the list instead.
-        if (error.code !== 'EEXIST' || (await realpath(path).catch(() => null)) !== target) {
-          throw error
-        }
-      }
-    )
-  }
-}
-
 const syncing = new Map<string, Promise<unknown>>()
 
 /** One scan-and-sync per folder at a time, in call order, so an older scan never lands over a
@@ -201,14 +178,30 @@ export function localSkillProjects(ids: readonly string[], repos: readonly Repo[
   })
 }
 
-/** These linked projects on this host that have skills, scanned in place. */
+/** Rejects while linked projects are unread because reading them would start their WSL distro. */
+export function assertLinkedSkillsRead(unread: readonly string[]): void {
+  if (unread.length > 0) {
+    throw new Error('linked project skills are unread while their WSL distro is not running')
+  }
+}
+
+/** These linked projects on this host that have skills, scanned in place; `unread` ones wait for
+ *  their distro. An offline bridge project never waits: it has no skills to load any more. */
 async function scanLinkedProjects(
   ids: readonly string[],
   repos: readonly Repo[],
   disabledSkills?: ReadonlySet<string>
-): Promise<{ repo: Repo; skills: ScannedSkill[] }[]> {
+): Promise<{ projects: { repo: Repo; skills: ScannedSkill[] }[]; unread: string[] }> {
+  const unread: string[] = []
   const scanned = await Promise.all(
     localSkillProjects(ids, repos).map(async (repo) => {
+      const blocked = await blockedWslDistroForPath(repo.path)
+      if (blocked) {
+        if (blocked.state !== 'offline') {
+          unread.push(repo.id)
+        }
+        return []
+      }
       const project = await scanSkillProject(repo.path)
       if (!project) {
         return []
@@ -220,16 +213,19 @@ async function scanLinkedProjects(
       return skills.length > 0 ? [{ repo, skills }] : []
     })
   )
-  return scanned.flat()
+  return { projects: scanned.flat(), unread }
 }
 
-/** These linked projects' skills, read in place for a running chat's list; no folder is touched. */
+/** These linked projects' skills, read in place for a running chat's list; no folder is touched.
+ *  Rejects while any is unread, so the chat keeps its last list and asks again next turn. */
 export async function linkedSkillListing(
   ids: readonly string[],
   repos: readonly Repo[],
   disabledSkills?: ReadonlySet<string>
 ): Promise<LinkedSkillListing[]> {
-  return (await scanLinkedProjects(ids, repos, disabledSkills)).map(({ repo, skills }) => ({
+  const { projects, unread } = await scanLinkedProjects(ids, repos, disabledSkills)
+  assertLinkedSkillsRead(unread)
+  return projects.map(({ repo, skills }) => ({
     name: repo.displayName,
     skills: skills.map(({ folder: _folder, ...skill }) => skill)
   }))
@@ -247,23 +243,29 @@ export async function linkedSkillProjects(
   repos: readonly Repo[],
   folder: string,
   disabledSkills?: ReadonlySet<string>
-): Promise<LinkedSkills> {
+): Promise<{ linked: LinkedSkills; unread: readonly string[] }> {
   // Rejects when the folder can't be brought up to date, so no caller takes a partial list.
   const scanned = await serialized(folder, async () => {
-    const projects = await scanLinkedProjects(bot.skillProjects ?? [], repos, disabledSkills)
-    const links = skillLinks(projects.flatMap((project) => project.skills))
-    await syncLinks(join(folder, 'skills'), links)
-    await syncLinks(join(folder, '.claude', 'skills'), links)
-    return projects
+    const read = await scanLinkedProjects(bot.skillProjects ?? [], repos, disabledSkills)
+    const links = skillLinks(read.projects.flatMap((project) => project.skills))
+    const unlinked = [
+      ...(await syncSkillLinks(join(folder, 'skills'), links)),
+      ...(await syncSkillLinks(join(folder, '.claude', 'skills'), links))
+    ]
+    if (unlinked.length > 0) {
+      throw new AggregateError(unlinked, 'Some linked project skills could not be linked')
+    }
+    return read
   })
-  return {
+  const linked: LinkedSkills = {
     root: { skillsRoot: join(folder, 'skills'), pluginDir: folder, linksOut: true },
-    projects: scanned.map(({ repo, skills }) => ({
+    projects: scanned.projects.map(({ repo, skills }) => ({
       name: repo.displayName,
       repoPath: repo.path,
       skills: skills.map(({ folder: _folder, ...skill }) => skill)
     }))
   }
+  return { linked, unread: scanned.unread }
 }
 
 /** The bot's links changed: its open chats load the skills before their next turn, and its resting
@@ -289,6 +291,11 @@ export function relinkBotSkills(
     })
 }
 
+const unreadView = ({ distro, state, drive }: BlockedWslDistro): BotSkillProjectView['unread'] => ({
+  distro,
+  why: state === 'offline' && drive ? 'offlineDrive' : state
+})
+
 /** Projects as Settings shows them, from the same scan a chat's launch uses. */
 export async function botSkillProjectViews(
   repoIds: readonly string[],
@@ -303,13 +310,15 @@ export async function botSkillProjectViews(
       if (!isLocalRepo(repo)) {
         return { repoId, name: repo.displayName, status: 'remote', skillsDir: null, skills: [] }
       }
-      const scanned = await scanSkillProject(repo.path)
+      const blocked = await blockedWslDistroForPath(repo.path)
+      const scanned = blocked ? null : await scanSkillProject(repo.path)
       return {
         repoId,
         name: repo.displayName,
         status: 'local',
         skillsDir: scanned?.skillsDir ?? null,
-        skills: (scanned?.skills ?? []).map(({ name, description }) => ({ name, description }))
+        skills: (scanned?.skills ?? []).map(({ name, description }) => ({ name, description })),
+        ...(blocked ? { unread: unreadView(blocked) } : {})
       }
     })
   )

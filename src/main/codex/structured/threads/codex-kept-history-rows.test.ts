@@ -1,4 +1,4 @@
-import { expect, it } from 'vitest'
+import { assert, expect, it } from 'vitest'
 import type { AgentJournalMessageItem } from '../../../../shared/agent-session/journal/agent-session-journal-types'
 import { agentSessionSendBodyFingerprint } from '../../../../shared/agent-session/requests/structured-agent-session-send-mutation'
 import { readTestJournalItems } from '../../../native-chat/agent-session-journal/chat-reads/journal-observation.test-support'
@@ -132,7 +132,7 @@ async function reopenKept(c: Chat, turns: unknown[]) {
         reattached: false,
         rebuilt: true,
         ownServer: false,
-        releaseOutput: () => {},
+        releaseOutput: async () => {},
         endedWork: () => undefined,
         openWork: () => undefined
       }
@@ -252,4 +252,51 @@ it('keeps a backfilled row to its own turn when Codex reuses a tool item id', as
     ['{"query":"second"}', 'running'],
     ['{"query":"third"}', 'completed']
   ])
+})
+
+it('restores the end of a long Codex page after a journal epoch change', async () => {
+  const c = await chat({ now: 1_700_000_000_000 })
+  await c.open([turn(0)])
+  await c.replaceEpoch('legacy_import', [])
+  const reasoning = (id: string) => ({ type: 'reasoning', id, summary: ['Thinking'] })
+  const heavy = (index: number) => ({
+    ...turn(index),
+    items: Array.from({ length: 520 }, (_, i) => reasoning(`${index}-${i}`))
+  })
+  await c.open([heavy(1), heavy(2), turn(3)])
+  const texts = await c.texts()
+  expect(texts.filter((text) => text === 'reasoning:Thinking')).toHaveLength(1040)
+  expect(texts.at(-1)).toBe('assistant:answer 3')
+})
+
+it('restores a large command output once, then picks up its late reply', async () => {
+  const c = await chat({ now: 1_700_000_000_000 })
+  const first = turn(0)
+  assert(Array.isArray(first.items))
+  const [user, reply] = first.items
+  const command = {
+    type: 'commandExecution',
+    id: 'cmd-1',
+    command: 'pnpm build',
+    cwd: '/w',
+    status: 'completed',
+    exitCode: 0,
+    aggregatedOutput: `${'a'.repeat(256 * 1024 - 1)}🌊${'b'.repeat(16 * 1024 * 1024)}end`
+  }
+  await c.open([{ ...first, status: 'inProgress', completedAt: null, items: [user, command] }], {
+    liveTurns: true
+  })
+  await c.reopen()
+  const tool = async () =>
+    (await readTestJournalItems(c.journal)).find(({ body }) => body.kind === 'tool-call')
+  const saved = await tool()
+  assert(saved?.body.kind === 'tool-call')
+  expect(saved.body.output).toMatchObject({
+    truncated: true,
+    byteLength: 17_039_366,
+    digest: '047b861892ce2bef672ed29507de8b25423c6ffd75ea54029a914f4ed420fa78'
+  })
+  await c.open([{ ...first, items: [user, command, reply] }])
+  expect((await c.texts()).at(-1)).toBe('assistant:answer 0')
+  expect(await tool()).toEqual(saved)
 })

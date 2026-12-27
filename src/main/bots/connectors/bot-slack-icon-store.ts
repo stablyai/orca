@@ -13,7 +13,7 @@ import {
   isBotSlackIconFile
 } from '../../../shared/bots/connectors/bot-slack-icon'
 import type { BotHomeFilesystem } from '../workspaces/bot-home'
-import { createBotLookupIndex } from '../../../shared/bots/bot-lookup-index'
+import { createBotLookupIndex } from '../../../shared/bots/core/bot-lookup-index'
 import { type BotSlackIconShown, BotSlackIconShownRecords } from './bot-slack-icon-shown'
 
 type LookedBot = Pick<Bot, 'id' | 'avatar' | 'avatarColor' | 'avatarOutfit'>

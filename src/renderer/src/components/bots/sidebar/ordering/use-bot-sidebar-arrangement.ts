@@ -55,7 +55,7 @@ import {
 } from '@/runtime/hosts/shared-bot-hosts/shared-bot-host-catalog'
 import type { BotSidebarEntry } from '../../../../../../shared/bots/sidebar/bot-sidebar-entries'
 import type { Bot } from '../../../../../../shared/bot-types'
-import type { BotGroup } from '../../../../../../shared/bots/bot-group'
+import type { BotGroup } from '../../../../../../shared/bots/groups/bot-group'
 import type { ExecutionHostId } from '../../../../../../shared/execution-host/execution-host'
 
 export type BotHomeWorkerInput = { home: FolderWorkspace; bot: BotRef | null }

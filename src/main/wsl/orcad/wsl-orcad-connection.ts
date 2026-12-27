@@ -221,6 +221,7 @@ export class WslOrcadConnectionManager {
         pastLiveTerminals: options.pastLiveTerminals,
         setAsideLeftovers: options.setAsideLeftovers,
         pairedOffer: options.freshPairing ? null : await this.enrolledOffer(key, environmentId),
+        recordedDistroId: await pairing.distroIdToHold(this.dependencies, options, environmentId),
         signal: options.signal,
         ...wslAddProgressReporter((pending) => {
           if (!quietProgress && !this.active.has(key) && stillCurrent()) {

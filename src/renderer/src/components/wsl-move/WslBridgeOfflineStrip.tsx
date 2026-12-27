@@ -1,0 +1,134 @@
+import React, { useState } from 'react'
+import { Ellipsis, Unplug } from 'lucide-react'
+import { Button } from '@/components/ui/button'
+import { useTranslate } from '@/i18n/use-translate'
+import { runWithFinally } from '@/lib/run-with-finally'
+import { openWslHostsSetting } from '@/runtime/hosts/wsl/use-wsl-hosts-enabled'
+import type { WslBridgeOfflineProject } from './OfflineWslProject'
+import { useWslBridgeOfflineStep } from './use-wsl-bridge-offline-step'
+import { useWslBridgeOfflineActions } from './wsl-bridge-offline-actions'
+import { WslBridgeOfflineMenu, wslBridgeOfflineTitle } from './WslBridgeOfflineIndicator'
+import { useNoteWslBridgeOfflineStrip } from './wsl-bridge-offline-strip-shown'
+
+function StripFrame({
+  title,
+  children,
+  actions
+}: {
+  title: string
+  children: React.ReactNode
+  actions: React.ReactNode
+}): React.JSX.Element {
+  return (
+    <div
+      role="status"
+      data-wsl-bridge-offline-strip=""
+      className="flex shrink-0 flex-wrap items-center gap-x-3 gap-y-1.5 border-t border-border px-3 py-1.5 text-xs text-muted-foreground"
+    >
+      <div className="flex min-w-0 flex-[1_1_16rem] items-start gap-2">
+        <Unplug className="mt-0.5 size-3.5 shrink-0" aria-hidden />
+        <div className="min-w-0 wrap-anywhere">
+          <p className="font-medium text-foreground">{title}</p>
+          {children}
+        </div>
+      </div>
+      <div className="flex min-w-0 flex-wrap items-center gap-1.5">{actions}</div>
+    </div>
+  )
+}
+
+/** Under an offline project's tabs, whichever is open: why nothing works here, and what fixes it. */
+export function WslBridgeOfflineStrip({
+  worktreeId,
+  project
+}: {
+  worktreeId: string
+  project: WslBridgeOfflineProject
+}): React.JSX.Element {
+  const t = useTranslate()
+  const { step, why, moveStatus } = useWslBridgeOfflineStep(project)
+  const actions = useWslBridgeOfflineActions(step, project)
+  const [busy, setBusy] = useState(false)
+  useNoteWslBridgeOfflineStrip(worktreeId, project.distro)
+  const title = wslBridgeOfflineTitle(project, t)
+  const run = (action: (typeof actions)[number]): void => {
+    setBusy(true)
+    void runWithFinally(
+      async () => action.run(),
+      () => setBusy(false)
+    )
+  }
+  return (
+    <StripFrame
+      title={title}
+      actions={
+        <>
+          {actions.map((action, index) => (
+            <Button
+              key={action.id}
+              type="button"
+              size="xs"
+              variant={index === 0 ? 'default' : 'outline'}
+              className="h-auto min-h-6 max-w-full whitespace-normal wrap-anywhere"
+              disabled={busy}
+              onClick={() => run(action)}
+            >
+              {busy && action.id === 'move'
+                ? t('auto.components.sidebar.AddWslHostFormPanel.adding', 'Setting up…')
+                : action.label}
+            </Button>
+          ))}
+          {step === 'none' || step === 'finishRemoval' ? (
+            <Button type="button" size="xs" onClick={openWslHostsSetting}>
+              {t('wslMove.offline.openSettings', 'Open WSL hosts settings')}
+            </Button>
+          ) : null}
+          {step === 'noDrivePath' ? (
+            <Button type="button" size="xs" variant="outline" onClick={project.onRemove}>
+              {t('wslMove.offline.remove', 'Remove from Orca…')}
+            </Button>
+          ) : null}
+          <WslBridgeOfflineMenu project={project} align="end">
+            <Button type="button" variant="ghost" size="icon-xs" aria-label={title}>
+              <Ellipsis className="size-3.5" aria-hidden />
+            </Button>
+          </WslBridgeOfflineMenu>
+        </>
+      }
+    >
+      <p>{why}</p>
+      {moveStatus ? <p>{moveStatus}</p> : null}
+    </StripFrame>
+  )
+}
+
+/** A Windows-drive project's workspace inside WSL, which no move takes. */
+export function WslBridgeOfflineDriveProjectStrip({
+  worktreeId,
+  distro,
+  onRemove
+}: {
+  worktreeId: string
+  distro: string
+  onRemove: () => void
+}): React.JSX.Element {
+  const t = useTranslate()
+  useNoteWslBridgeOfflineStrip(worktreeId, distro)
+  return (
+    <StripFrame
+      title={t('wslMove.offline.workspaceTitle', 'Offline: inside {{distro}}', { distro })}
+      actions={
+        <Button type="button" size="xs" variant="outline" onClick={onRemove}>
+          {t('wslMove.offline.remove', 'Remove from Orca…')}
+        </Button>
+      }
+    >
+      <p>
+        {t(
+          'wslMove.offline.workspaceWhy',
+          'Orca no longer opens folders inside WSL from Windows. Remove it from Orca (its files stay in WSL), or open it from a WSL terminal.'
+        )}
+      </p>
+    </StripFrame>
+  )
+}

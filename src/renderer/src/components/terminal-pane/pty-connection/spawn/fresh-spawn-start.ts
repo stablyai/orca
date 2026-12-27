@@ -6,7 +6,7 @@ import { useAppStore } from '@/store/index'
 import { hasPtySerializer } from '../../snapshots/pty-buffer-serializer'
 import { writeTerminalOutput } from '@/lib/pane-manager/terminal-output/pane-terminal-output-scheduler'
 
-import { settleSpawnThatLeftPaneUnbound } from './unbound-pane-spawn-recovery'
+import { isStartRetryable, settleSpawnThatLeftPaneUnbound } from './unbound-pane-spawn-recovery'
 import { STARTUP_CWD_FALLBACK_NOTICE } from '../../../../../../shared/shell/launch/startup-cwd-fallback'
 import { pendingSpawnByPaneKey, pendingSpawnGenerationByPaneKey } from './pending-pane-spawn'
 import { shouldWritePtyOutputForeground } from '../output/foreground-output-visibility'
@@ -22,10 +22,12 @@ import type { FreshSpawnStartSession } from './fresh-spawn-start-session'
 import { findTerminalTabForPane } from '../terminal-tab-id'
 import * as starts from './deferred-spawn-release'
 import { mainRunsPaneStart } from './main-starts-pane'
+import { preSignalPaneSerializer } from './pane-serializer-pre-signal'
 import { isClosedPaneRefusal } from '../../../../../../shared/workspace-layout/closed-pane-spawn-refusal'
 import { errorMessage } from '../../../../../../shared/errors/error-message'
 import * as codexRestart from '@/lib/agent-session/accounts/windows-codex-restart-refusal'
 import { settleKeptCodexRestartPty } from './kept-codex-restart-settle'
+import { retireSleepRecordInMain } from '@/lib/agent-session/resume/sleep-record-retirement'
 
 export function bindStartFreshSpawn(session: FreshSpawnStartSession): void {
   const startFreshSpawn = (
@@ -55,18 +57,7 @@ export function bindStartFreshSpawn(session: FreshSpawnStartSession): void {
       startupOverride && 'launchConfig' in startupOverride
         ? (startupOverride as ColdRestoreAgentResumeStartup)
         : null
-    // Declare before spawn to suppress daemon seeding; ordered Electron IPC needs no await, and the captured generation later settles/clears ownership.
-    const preSignalPromise = session.runtimeEnvironmentId
-      ? Promise.resolve(null)
-      : window.api.pty.declarePendingPaneSerializer(session.cacheKey).catch(() => null)
-    const clearPreSignaledSerializer = (): void => {
-      // Slow serializer declarations must not block successor spawns; finish disposed pre-bind cleanup independently.
-      void preSignalPromise.then((gen) =>
-        typeof gen === 'number'
-          ? window.api.pty.clearPendingPaneSerializer(session.cacheKey, gen).catch(() => {})
-          : undefined
-      )
-    }
+    const { preSignalPromise, clearPreSignaledSerializer } = preSignalPaneSerializer(session)
 
     session.transportConnectInFlightSince = Date.now()
     session.pendingSpawnDeferral = null
@@ -76,19 +67,19 @@ export function bindStartFreshSpawn(session: FreshSpawnStartSession): void {
     )
     let ownerRefused = false
     let paneClosed = false
+    let retryable = false
     let claimedReplacedPtyId: string | null = null
     let keptReplacedPtyId: string | null = null
     const activeStartup = coldRestoreOverride ?? effectiveStartup
+    const sweptRecord = startupOverride ? undefined : effectiveStartup?.resumeSource?.record
     const outputCallbacks = session.captureTransportOutputCallbacks(
       (message: string) => {
-        if (isClosedPaneRefusal(message)) {
-          paneClosed = true
-          return
-        }
-        if (options.onPassiveWslHold?.(message)) {
+        paneClosed ||= isClosedPaneRefusal(message)
+        if (isClosedPaneRefusal(message) || options.onPassiveWslHold?.(message)) {
           return
         }
         ownerRefused ||= isPaneOwnerRefusal(message)
+        retryable = isStartRetryable(session, message, activeStartup)
         paneClosed ||= codexRestart.handleWindowsCodexRestartError(
           message,
           claimedReplacedPtyId,
@@ -102,7 +93,7 @@ export function bindStartFreshSpawn(session: FreshSpawnStartSession): void {
     const cleanupUnbound = (): void => {
       starts.releaseDeferredCwdFence(session)
       clearPreSignaledSerializer()
-      session.finishReattachLiveDataDeferral(false, outputCallbacks.generation)
+      session.reattachDeferral.finish(false, outputCallbacks.generation)
       if (session.paneStartup?.launchConfig || coldRestoreOverride) {
         session.clearRegisteredStartupLaunchConfig(activeStartup)
       }
@@ -155,7 +146,7 @@ export function bindStartFreshSpawn(session: FreshSpawnStartSession): void {
           return restoreKept(keptReplacedPtyId)
         }
         if (outputCallbacks.generation !== session.transportStreamGeneration) {
-          session.finishReattachLiveDataDeferral(false, outputCallbacks.generation)
+          session.reattachDeferral.finish(false, outputCallbacks.generation)
           clearPreSignaledSerializer()
           return null
         }
@@ -174,7 +165,7 @@ export function bindStartFreshSpawn(session: FreshSpawnStartSession): void {
         if (deferral) {
           // Why before the launch-config cleanup below: a deferred launch is postponed, not dead.
           clearPreSignaledSerializer()
-          session.finishReattachLiveDataDeferral(false, outputCallbacks.generation)
+          session.reattachDeferral.finish(false, outputCallbacks.generation)
           session.enterSpawnDeferredSleep(deferral, startupOverride, options, visibleAtSpawn)
           return null
         }
@@ -198,7 +189,7 @@ export function bindStartFreshSpawn(session: FreshSpawnStartSession): void {
             outputCallbacks.generation,
             outputCallbacks.launchContext
           )
-          session.finishReattachLiveDataDeferral(accepted, outputCallbacks.generation)
+          session.reattachDeferral.finish(accepted, outputCallbacks.generation)
           const gen = await preSignalPromise
           if (accepted && resolvedPtyId && typeof gen === 'number') {
             void window.api.pty.settlePaneSerializer(session.cacheKey, gen).catch(() => {})
@@ -229,6 +220,10 @@ export function bindStartFreshSpawn(session: FreshSpawnStartSession): void {
         if (!resolvedPtyId) {
           cleanupUnbound()
           return null
+        }
+        // Not after a reattach above: it ran no launch command, so it proves no resume.
+        if (sweptRecord && connectResult?.agentResumeRefused !== 'unverifiable') {
+          retireSleepRecordInMain(sweptRecord)
         }
         if (connectResult?.startupCwdFallback?.kind === 'worktree') {
           writeTerminalOutput(session.pane.terminal, STARTUP_CWD_FALLBACK_NOTICE, {
@@ -268,7 +263,7 @@ export function bindStartFreshSpawn(session: FreshSpawnStartSession): void {
         if (typeof gen === 'number') {
           void window.api.pty.settlePaneSerializer(session.cacheKey, gen).catch(() => {})
         }
-        session.finishReattachLiveDataDeferral(true, outputCallbacks.generation)
+        session.reattachDeferral.finish(true, outputCallbacks.generation)
         return resolvedPtyId
       })
       .catch(async (error: unknown) => {
@@ -308,7 +303,7 @@ export function bindStartFreshSpawn(session: FreshSpawnStartSession): void {
         if (session.transport.getPtyId() || pendingSpawnByPaneKey.has(session.pendingSpawnKey)) {
           return
         }
-        settleSpawnThatLeftPaneUnbound(session, { ownerRefused, paneClosed }, () => {
+        settleSpawnThatLeftPaneUnbound(session, { ownerRefused, paneClosed, retryable }, () => {
           armPaneOwnerRetry(session, outputCallbacks.generation, retry, startupOverride)
         })
       })

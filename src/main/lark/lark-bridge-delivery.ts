@@ -219,7 +219,13 @@ export async function openLarkGroupThread(
     routed.app.appId,
     routed.event.chatId,
     quoteReply
-  )
+  ).catch((error: unknown) => {
+    // The message still starts; its saved answer goes out once the quota pause ends.
+    if (!isLarkQuotaExceededError(error)) {
+      throw error
+    }
+    return { messageId: '', threadId: undefined }
+  })
   const threadId = quoteReply
     ? routed.event.messageId
     : (routed.event.threadId ?? res.threadId ?? routed.event.messageId)

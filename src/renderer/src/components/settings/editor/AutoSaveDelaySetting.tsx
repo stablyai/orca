@@ -12,11 +12,6 @@ import {
 } from '../../../../../shared/editor/saving/editor-auto-save-delay'
 import { clampNumber } from '@/lib/terminal/appearance/terminal-theme'
 import { Input } from '../../ui/input'
-import {
-  createAutoSaveDelayDraftState,
-  resolveAutoSaveDelayDraftState,
-  updateAutoSaveDelayDraftState
-} from './auto-save-delay-draft'
 
 type AutoSaveDelaySettingProps = {
   settings: GlobalSettings
@@ -125,4 +120,37 @@ export function AutoSaveDelaySetting({
       </div>
     </SearchableSetting>
   )
+}
+
+type AutoSaveDelayDraftState = {
+  sourceDelayMs: number
+  draft: string
+}
+
+function createAutoSaveDelayDraftState(editorAutoSaveDelayMs: number): AutoSaveDelayDraftState {
+  return {
+    sourceDelayMs: editorAutoSaveDelayMs,
+    draft: String(editorAutoSaveDelayMs)
+  }
+}
+
+function resolveAutoSaveDelayDraftState(
+  state: AutoSaveDelayDraftState,
+  editorAutoSaveDelayMs: number
+): AutoSaveDelayDraftState {
+  return state.sourceDelayMs === editorAutoSaveDelayMs
+    ? state
+    : createAutoSaveDelayDraftState(editorAutoSaveDelayMs)
+}
+
+function updateAutoSaveDelayDraftState(
+  state: AutoSaveDelayDraftState,
+  editorAutoSaveDelayMs: number,
+  draft: string
+): AutoSaveDelayDraftState {
+  return {
+    // Keep committed drafts tied to their source until asynchronous persistence reloads.
+    ...resolveAutoSaveDelayDraftState(state, editorAutoSaveDelayMs),
+    draft
+  }
 }

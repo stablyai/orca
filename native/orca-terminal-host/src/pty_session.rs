@@ -27,6 +27,8 @@ use std::time::Instant;
 use std::os::unix::io::{AsRawFd, RawFd};
 
 const READ_BUF_SIZE: usize = 64 * 1024;
+#[cfg(unix)]
+const READ_BATCH_BYTES: usize = 16 * 1024;
 pub const MAX_SESSION_META_BYTES: usize = 16 * 1024;
 const MAX_PENDING_WRITE_BYTES: usize = 16 * 1024 * 1024;
 #[cfg(windows)]
@@ -1551,6 +1553,9 @@ impl PtySession {
     #[cfg(unix)]
     fn run_unix_reader(&self, mut reader_file: std::fs::File, emit_data: DataCallback) {
         let read_fd = reader_file.as_raw_fd();
+        // SAFETY: reader_file owns read_fd. Never hold prompt bytes across a blocking read.
+        let flags = unsafe { libc::fcntl(read_fd, libc::F_GETFL) };
+        let nonblocking = flags >= 0 && flags & libc::O_NONBLOCK != 0;
         let wakeup_fd = self.wakeup.read_fd;
         let mut buf = vec![0u8; READ_BUF_SIZE];
         let mut post_exit_deadline: Option<Instant> = None;
@@ -1613,12 +1618,14 @@ impl PtySession {
                 != 0
             {
                 let mut eof = false;
+                let mut pending = 0;
+                let mut pgid = 0;
                 loop {
                     if self.disposed.load(Ordering::Acquire) {
                         eof = true;
                         break;
                     }
-                    match reader_file.read(&mut buf) {
+                    match reader_file.read(&mut buf[pending..]) {
                         Ok(0) => {
                             eof = true;
                             break;
@@ -1626,10 +1633,16 @@ impl PtySession {
                         Ok(n) => {
                             let fg_pgid =
                                 process_inspect::foreground_pgrp(Some(read_fd)).unwrap_or(0);
+                            if pending > 0 && pgid != fg_pgid {
+                                emit_data(self.pty_id, pgid, &buf[..pending]);
+                                buf.copy_within(pending..pending + n, 0);
+                                pending = 0;
+                            }
                             if fg_pgid > 0 {
                                 self.last_fg_pgid.store(fg_pgid, Ordering::Release);
                             }
-                            emit_data(self.pty_id, fg_pgid, &buf[..n]);
+                            pending += n;
+                            pgid = fg_pgid;
                             if !self.is_alive.load(Ordering::Acquire) {
                                 let now = Instant::now();
                                 let hard = *post_exit_hard_deadline
@@ -1640,9 +1653,18 @@ impl PtySession {
                                 }
                                 post_exit_deadline = Some((now + POST_EXIT_DRAIN_GRACE).min(hard));
                             }
-                            if !self.wait_while_paused() {
-                                eof = true;
-                                break;
+                            // Combine only immediately available reads. Flush before waiting on flow control.
+                            if !nonblocking || pending >= READ_BATCH_BYTES || {
+                                let gate =
+                                    self.pause_gate.0.lock().unwrap_or_else(|e| e.into_inner());
+                                gate.paused || gate.closed
+                            } {
+                                emit_data(self.pty_id, pgid, &buf[..pending]);
+                                pending = 0;
+                                if !self.wait_while_paused() {
+                                    eof = true;
+                                    break;
+                                }
                             }
                         }
                         Err(ref err) if err.kind() == io::ErrorKind::Interrupted => continue,
@@ -1652,6 +1674,9 @@ impl PtySession {
                             break;
                         }
                     }
+                }
+                if pending != 0 {
+                    emit_data(self.pty_id, pgid, &buf[..pending]);
                 }
                 if eof {
                     break;
