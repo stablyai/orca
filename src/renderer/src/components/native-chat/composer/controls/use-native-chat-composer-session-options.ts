@@ -4,6 +4,7 @@ import type { NativeChatComposerProps } from '../native-chat-composer-types'
 import type { NativeChatSendHandle } from '../../session/terminal/send/native-chat-runtime-send'
 import type { NativeChatPtySessionOptionsSurface } from '../../../../../../shared/native-chat/input/session-options/native-chat-pty-session-options'
 import { nativeChatCommandOpensTerminal } from '../../../../../../shared/native-chat/input/commands/native-chat-agent-profiles'
+import { useLatestHandler } from '@/lib/use-latest-handler'
 import { useCallback } from 'react'
 import type {
   SessionOptionDescriptor,
@@ -65,22 +66,28 @@ export function useNativeChatComposerSessionOptions({
     onAgentPicker: onSwitchToTerminal,
     paneKey
   })
-  const surface = pty.surface
+  // Why: the outcome lands after the Enter delay, when the surface may have been rebuilt or the composer
+  // retargeted; record on the surface current then, and only for the terminal the command went to.
+  const recordSubmitted = useLatestHandler((sentTo: string | null, command: string) => {
+    onSlashCommand?.(command)
+    if (sentTo === targetPtyId) {
+      pty.surface?.recordOutgoingCommand(command)
+    }
+    if (onSwitchToTerminal && nativeChatCommandOpensTerminal(agent, command)) {
+      onSwitchToTerminal()
+    }
+  })
   const onCommandSent = useCallback(
     (command: string, delivery: NativeChatSendHandle) => {
+      const sentTo = targetPtyId
       // Why: leaving the chat cancels pending writes, and a cancelled /clear must not hide history the agent keeps.
       void delivery.outcome?.then((outcome) => {
-        if (outcome !== 'submitted') {
-          return
-        }
-        onSlashCommand?.(command)
-        surface?.recordOutgoingCommand(command)
-        if (onSwitchToTerminal && nativeChatCommandOpensTerminal(agent, command)) {
-          onSwitchToTerminal()
+        if (outcome === 'submitted') {
+          recordSubmitted(sentTo, command)
         }
       })
     },
-    [agent, onSlashCommand, onSwitchToTerminal, surface]
+    [recordSubmitted, targetPtyId]
   )
   return {
     ptyCommandRouting: {
