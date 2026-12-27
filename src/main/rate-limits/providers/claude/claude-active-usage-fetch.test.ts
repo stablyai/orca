@@ -79,11 +79,9 @@ it('fails closed without calling the app-wide route when the settings proxy is d
       proxySession: () => null
     })
     const first = await fetchActiveClaudeRateLimits({
-      includeResetGrants: false,
       authPreparation: { configDir, envPatch: {}, provenance: 'system' }
     })
     const second = await fetchActiveClaudeRateLimits({
-      includeResetGrants: false,
       authPreparation: { configDir, envPatch: {}, provenance: 'system' }
     })
     expect(first.status).toBe('error')
@@ -94,7 +92,6 @@ it('fails closed without calling the app-wide route when the settings proxy is d
 
     vi.advanceTimersByTime(61_000)
     const third = await fetchActiveClaudeRateLimits({
-      includeResetGrants: false,
       authPreparation: { configDir, envPatch: {}, provenance: 'system' }
     })
     expect(third.status).toBe('error')
@@ -104,7 +101,6 @@ it('fails closed without calling the app-wide route when the settings proxy is d
     // Headless hosts without fetchThroughProxy must also fail closed instead of bypassing the proxy.
     setMainHttpClient({ fetch: directFetch, proxySession: () => null })
     const headless = await fetchActiveClaudeRateLimits({
-      includeResetGrants: false,
       authPreparation: { configDir, envPatch: {}, provenance: 'system' }
     })
     expect(headless.status).toBe('error')
@@ -121,7 +117,6 @@ it('stops polling system-default stored credentials when CLAUDE_CODE_OAUTH_TOKEN
 
   vi.stubEnv('CLAUDE_CODE_OAUTH_TOKEN', 'sk-ant-oat-inference-only')
   const procToken = await fetchActiveClaudeRateLimits({
-    includeResetGrants: false,
     authPreparation: { configDir, envPatch: {}, provenance: 'system' }
   })
   expect(procToken.status).toBe('error')
@@ -130,11 +125,9 @@ it('stops polling system-default stored credentials when CLAUDE_CODE_OAUTH_TOKEN
 
   // Managed profiles and WSL drop/ignore host env tokens and continue polling.
   const managedResult = await fetchActiveClaudeRateLimits({
-    includeResetGrants: false,
     authPreparation: { configDir, envPatch: {}, provenance: 'profile:managed' }
   })
   const wslResult = await fetchActiveClaudeRateLimits({
-    includeResetGrants: false,
     authPreparation: { configDir, envPatch: {}, provenance: 'system', runtime: 'wsl' }
   })
   expect(managedResult.status).toBe('ok')
@@ -147,7 +140,6 @@ it('stops polling system-default stored credentials when CLAUDE_CODE_OAUTH_TOKEN
     CLAUDE_CODE_OAUTH_TOKEN: 'sk-ant-oat-settings'
   })
   const settingsToken = await fetchActiveClaudeRateLimits({
-    includeResetGrants: false,
     authPreparation: { configDir, envPatch: {}, provenance: 'system' }
   })
   expect(settingsToken.status).toBe('error')
@@ -169,14 +161,12 @@ it('classifies HTTP 403 insufficient_scope responses as missing-scope', async ()
     proxySession: () => null
   })
   const usage = await fetchActiveClaudeRateLimits({
-    includeResetGrants: false,
     authPreparation: { configDir, envPatch: {}, provenance: 'system' }
   })
   expect(usage.status).toBe('error')
   expect(usage.usageMetadata?.failureKind).toBe('missing-scope')
   // Cached hold replay must keep missing-scope instead of degrading to stale-token.
   const replayed = await fetchActiveClaudeRateLimits({
-    includeResetGrants: false,
     authPreparation: { configDir, envPatch: {}, provenance: 'system' }
   })
   expect(replayed.status).toBe('error')
@@ -194,7 +184,6 @@ it('returns aborted instead of missing-scope when cancelled during OAuth token e
   }
 
   const result = await fetchActiveClaudeRateLimits({
-    includeResetGrants: false,
     authPreparation: { configDir, envPatch: {}, provenance: 'system' },
     signal: controller.signal
   })
@@ -211,7 +200,6 @@ it('checks CLAUDE_CODE_OAUTH_TOKEN against launchEnv instead of unfiltered shell
   shell.read = async () => ({ CLAUDE_CODE_OAUTH_TOKEN: 'sk-ant-oat-shell-only' })
 
   const unfiltered = await fetchActiveClaudeRateLimits({
-    includeResetGrants: false,
     authPreparation: { configDir, envPatch: {}, provenance: 'system' }
   })
   expect(unfiltered.status).toBe('error')
@@ -220,7 +208,6 @@ it('checks CLAUDE_CODE_OAUTH_TOKEN against launchEnv instead of unfiltered shell
 
   // Matches nativeChatInheritShellEnvironment=false where the child env omits the shell-only token.
   const filtered = await fetchActiveClaudeRateLimits({
-    includeResetGrants: false,
     authPreparation: { configDir, envPatch: {}, provenance: 'system' },
     launchEnv: {}
   })
@@ -229,7 +216,6 @@ it('checks CLAUDE_CODE_OAUTH_TOKEN against launchEnv instead of unfiltered shell
 
   httpFetch.mockClear()
   const childToken = await fetchActiveClaudeRateLimits({
-    includeResetGrants: false,
     authPreparation: { configDir, envPatch: {}, provenance: 'system' },
     launchEnv: { CLAUDE_CODE_OAUTH_TOKEN: 'sk-ant-oat-child' }
   })

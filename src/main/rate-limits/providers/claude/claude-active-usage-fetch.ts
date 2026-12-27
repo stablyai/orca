@@ -168,7 +168,6 @@ async function readActiveClaudeRateLimits(
       : undefined
   const [at, onFreshDenial] = [options?.requestedAt, options?.onFreshDenial]
   const bRes = await A.admitClaudeRead({
-    ep: 'base',
     k: home,
     d: dig,
     exp,
