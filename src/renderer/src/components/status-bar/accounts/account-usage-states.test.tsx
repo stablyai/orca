@@ -317,33 +317,36 @@ it('keeps the organization in sight only for an address saved twice', async () =
   expect(screen.getByText('Alpha').className).toContain('sr-only')
 })
 
-it('names each model once, whatever limits it has, and keeps a limit without a model', () => {
+it('shows only Gemini limits for Antigravity, and names the model where there are none', () => {
   const pool = (group: string | undefined, windowMinutes: number, name: string) => ({
     ...limit(10, windowMinutes, 0),
     name,
     ...(group ? { group } : {})
   })
-  renderList({
-    provider: 'antigravity',
-    buckets: [
+  const others = [
+    pool('Claude and GPT models', 10_080, 'b'),
+    pool('Claude and GPT models', 300, 'c')
+  ]
+  const lines = (buckets: ProviderRateLimits['buckets']): (string | null | undefined)[][] => {
+    cleanup()
+    renderList({ provider: 'antigravity', buckets })
+    return [...document.querySelectorAll('[data-usage-limits] > [role=img]')].map((line) => [
+      line.textContent?.replace('–', ''),
+      line.getAttribute('aria-label')?.replace(/:.*/s, '')
+    ])
+  }
+  expect(
+    lines([
+      ...others,
       pool('Gemini models', 10_080, 'a'),
-      pool('Claude and GPT models', 10_080, 'b'),
-      pool('Gemini models', 300, 'c'),
-      pool('Gemini models', 1_440, 'd'),
-      { ...pool('Gemini models', 0, 'e'), windowName: 'Requests per rolling month' },
+      pool('Gemini models', 300, 'd'),
       pool(undefined, 0, 'Tab completion')
-    ]
-  })
-  const lines = [...document.querySelectorAll('[data-usage-limits] > [role=img]')]
-  expect(lines.map((line) => line.textContent?.replace('–', ''))).toEqual([
-    'Gemini5h',
-    '1d',
-    'wk',
-    'Requests per rolling month',
-    'Claude/GPTwk',
-    'Tab completion'
+    ])
+  ).toEqual([
+    ['5h', 'Gemini 5h'],
+    ['wk', 'Gemini Weekly']
   ])
-  expect(lines[2].getAttribute('aria-label')).toMatch(/Gemini/)
+  expect(lines(others).map(([text]) => text)).toEqual(['Claude/GPT 5h', 'Claude/GPT wk'])
 })
 
 it.each([

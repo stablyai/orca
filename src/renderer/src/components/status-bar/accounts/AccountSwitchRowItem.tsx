@@ -6,13 +6,11 @@ import { UsageListContext } from '../usage/UsageLimitLines'
 import { useUsageReadingSurface } from '../usage/UsageReadingTooltip'
 import { AccountStateMark } from '../../provider-accounts/AccountStateMark'
 
-// A line between two accounts; a heading between them is line enough.
-const USAGE_LIST_DIVIDER_CLASS =
-  'relative [[data-account-row]+&]:mt-[7px] [[data-account-row]+&]:before:absolute [[data-account-row]+&]:before:inset-x-2.5 [[data-account-row]+&]:before:-top-1 [[data-account-row]+&]:before:h-px [[data-account-row]+&]:before:bg-border'
-
 // Check, name, then usage. Limits take the list's columns; a note keeps its own width; the rest goes below.
 const USAGE_LIST_CELLS_CLASS =
-  'col-span-full grid w-full grid-cols-[16px_minmax(0,1fr)_auto] items-center gap-x-2 has-data-usage-limits:grid-cols-subgrid [&>*:nth-child(n+3)]:pointer-events-auto @max-[320px]:[&>*:nth-child(n+2)]:col-[2/-1] @max-[320px]:[&>span:nth-child(n+3)]:justify-start @max-[240px]:gap-x-1'
+  'col-span-full grid w-full grid-cols-[16px_minmax(0,1fr)_auto] items-center gap-x-2 has-data-usage-limits:grid-cols-subgrid [&>*:nth-child(n+3)]:pointer-events-auto @max-[440px]:[&>*:nth-child(n+2)]:col-[2/-1] @max-[440px]:[&>span:nth-child(n+3)]:justify-start @max-[240px]:gap-x-1'
+
+const ADDRESS = /^(\S+)(@\S+)$/
 
 export function AccountSwitchRowItem({
   label,
@@ -44,6 +42,8 @@ export function AccountSwitchRowItem({
 }): React.JSX.Element {
   const inSurface = useUsageReadingSurface()
   const inUsageList = useContext(UsageListContext) !== null
+  // An address runs onto a second line only at the @.
+  const address = inUsageList ? ADDRESS.exec(label) : null
   const shownDetail = inUsageList ? note : detail
   const fullName = detail ? `${label}\n${detail}` : label
   const [keyboardFocused, setKeyboardFocused] = useState(false)
@@ -53,10 +53,8 @@ export function AccountSwitchRowItem({
     <div
       data-current={active ? 'true' : undefined}
       data-paused={paused ? 'true' : undefined}
-      data-account-row={inUsageList ? '' : undefined}
       className={cn(
         'flex items-center rounded-[8px] data-[current=true]:bg-accent not-data-[current=true]:hover:has-[[role=menuitem]:not([data-disabled])]:bg-black/8 not-data-[current=true]:has-[[data-highlighted]]:bg-black/8 dark:not-data-[current=true]:hover:has-[[role=menuitem]:not([data-disabled])]:bg-white/14 dark:not-data-[current=true]:has-[[data-highlighted]]:bg-white/14',
-        inUsageList && USAGE_LIST_DIVIDER_CLASS,
         inUsageList &&
           'flex-wrap has-data-usage-limits:grid has-data-usage-limits:grid-cols-subgrid @max-[240px]:gap-x-1 data-[current=true]:has-[[data-current]:focus-visible]:inset-ring data-[current=true]:has-[[data-current]:focus-visible]:inset-ring-muted-foreground'
       )}
@@ -90,7 +88,7 @@ export function AccountSwitchRowItem({
           'min-w-0 flex-1',
           inUsageList && action && '@max-[240px]:basis-full',
           inUsageList &&
-            'col-span-full has-data-usage-limits:grid has-data-usage-limits:grid-cols-subgrid',
+            'col-span-full py-1.5 has-data-usage-limits:grid has-data-usage-limits:grid-cols-subgrid',
           className
         )}
       >
@@ -102,12 +100,24 @@ export function AccountSwitchRowItem({
             <span
               title={inSurface ? fullName : undefined}
               className={cn(
-                'min-w-0 truncate',
+                'min-w-0',
                 inSurface && 'pointer-events-auto',
-                inUsageList && '@max-[320px]:wrap-anywhere @max-[320px]:whitespace-normal'
+                inUsageList
+                  ? 'line-clamp-2 text-ellipsis wrap-anywhere @max-[440px]:line-clamp-none'
+                  : 'truncate',
+                address && 'whitespace-nowrap @max-[440px]:whitespace-normal'
               )}
             >
-              {label}
+              {address ? (
+                <>
+                  {address[1]}
+                  {/* Why inline: spoken-name code puts a space around an element whose display it cannot read. */}
+                  <wbr className="whitespace-normal" style={{ display: 'inline' }} />
+                  {address[2]}
+                </>
+              ) : (
+                label
+              )}
             </span>
             {shownDetail ? (
               <span
