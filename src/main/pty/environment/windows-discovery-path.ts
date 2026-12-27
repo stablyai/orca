@@ -1,4 +1,4 @@
-import { firstWindowsPathKey } from '../../../shared/shell/launch/windows-path-budget'
+import { firstWindowsPathKey } from '#shared/shell/launch/windows-path-budget'
 
 type DiscoveryPathRecord = {
   unbudgeted: Map<string, string>

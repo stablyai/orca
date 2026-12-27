@@ -1,6 +1,6 @@
-import { normalizeAgentStatusPayload } from '../../shared/agent-status/contracts/agent-status-types'
-import { agentWorksBehindQuestion } from '../../shared/agent-status/lifecycle/agent-works-behind-question'
-import { normalizeProgramStatusFacet } from '../../shared/program-status/facet'
+import { normalizeAgentStatusPayload } from '#shared/agent-status/contracts/agent-status-types'
+import { agentWorksBehindQuestion } from '#shared/agent-status/lifecycle/agent-works-behind-question'
+import { normalizeProgramStatusFacet } from '#shared/program-status/facet'
 import type { WslHostAwakeStatus } from './agent-awake-service'
 import { isRecord } from '#shared/validation/record'
 
