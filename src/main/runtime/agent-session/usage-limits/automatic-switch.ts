@@ -1,3 +1,5 @@
+import { clearDisabledTerminalSwitches } from '../../terminal/recovery/terminal-limit-availability'
+import { isAutomaticSwitchingOn } from '#shared/settings/automatic-account-switching'
 import { continuesAfterUsageLimit } from '#shared/native-chat/settings/native-chat-usage-limit-auto-continue'
 import type { AutomaticAccountSwitchProvider } from '#shared/settings/host-owned-settings'
 import type { AccountSwitchSettings } from '../../../providers/accounts/automatic-account-switch'
@@ -26,7 +28,7 @@ export type AutomaticSwitch = ReturnType<typeof createAutomaticSwitch>
 export function createAutomaticSwitch(
   deps: AgentUsageLimitsDeps,
   moves: AccountPaneMoves,
-  onDisabled: () => void
+  onDisabled: (provider?: AutomaticSwitchProvider) => void
 ) {
   const { host, chatHost, commands } = deps
   const settings = (): AccountSwitchSettings => host.requireStore().getSettings()
@@ -56,10 +58,10 @@ export function createAutomaticSwitch(
     ) {
       moves.claude.selectionEpoch += 1
     }
-    if ('automaticAccountSwitching' in updates && updates.automaticAccountSwitching !== true) {
-      onDisabled()
-      paneMover.clearHolderSnapshots()
-    }
+    clearDisabledTerminalSwitches(updates, (provider) => {
+      onDisabled(provider)
+      paneMover.clearHolderSnapshots(provider)
+    })
   })
   const adapters = createHostAutomaticSwitchAdapters({
     settings,
@@ -100,8 +102,8 @@ function createPaneMover(
     readTypedInputRevision: (ptyId) => records.terminalRunFacts.readTypedInputRevision(ptyId),
     paneRestartDispatchId: (paneKey) => recovery.paneRestartDispatchId(paneKey),
     capturePaneRestartWorker: (pane) => recovery.capturePaneRestartWorker(pane),
-    isSwitchingEnabled: () => settings().automaticAccountSwitching === true,
-    continuesAfterUsageLimit: () => continuesAfterUsageLimit(settings()),
+    isSwitchingEnabled: (provider) => isAutomaticSwitchingOn(settings(), provider),
+    continuesAfterUsageLimit: (provider) => continuesAfterUsageLimit(settings(), provider),
     phaseOf: (paneKey) => agents.agentTransitions.phaseOf(paneKey),
     restartRefusalBeforeStop: (pty) => restarts.paneRestartAdmission.refusalBeforeStop(pty),
     restartAgentPaneInPlace: (...restart) => restarts.restartAgentPaneInPlace(...restart)
