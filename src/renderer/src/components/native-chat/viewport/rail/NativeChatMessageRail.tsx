@@ -46,10 +46,7 @@ export const NativeChatMessageRail = memo(function NativeChatMessageRail({
   useUiLanguageRevision()
   const { items, focusId, onPreview, previewId } = rail
   const interactive = useNativeChatTranscriptInteractive()
-  const searchOnHover = useAppStoreKey(
-    'settings',
-    (settings) => settings?.nativeChatRailSearchOnHover === true
-  )
+  const searchOnHover = useAppStoreKey('settings', (s) => s?.nativeChatRailSearchOnHover === true)
   const enabled = rail.visible && listEnabled && interactive
   const railRef = useRef<HTMLDivElement | null>(null)
   const focusRequest = useRef<string | null>(null)
@@ -62,6 +59,7 @@ export const NativeChatMessageRail = memo(function NativeChatMessageRail({
     keyboard: boolean
     hovering: boolean
   } | null>(null)
+  const hoverSearch = search?.hovering === true
   const openerId = search?.openerId ?? null
   const query = search?.query.trim() ?? ''
   const matches = useMemo(
@@ -198,13 +196,11 @@ export const NativeChatMessageRail = memo(function NativeChatMessageRail({
     count: results.length,
     pageSize: ticks.length,
     move,
-    onHoverOpen: (item, slot) => {
-      if (searchOnHover && items.length > 3) {
-        startSearch(item.id, false, true)
-      } else {
-        show(item, slot, null)
-      }
-    }
+    onHoverSearchKey: hoverSearch ? searchKey : undefined,
+    onHoverOpen:
+      searchOnHover && items.length > 3
+        ? (item) => startSearch(item.id, false, true)
+        : (item, slot) => show(item, slot, null)
   })
 
   if (!rail.visible) {
@@ -217,7 +213,15 @@ export const NativeChatMessageRail = memo(function NativeChatMessageRail({
     setTarget(null)
     onPreview(null)
   }
-  const dismissPreview = search?.hovering ? endSearch : close
+  function searchKey(next: number | null): void {
+    if (next === null) {
+      endSearch()
+      return
+    }
+    setSearch((current) => current && { ...current, keyboard: true, hovering: false })
+    stepTo(next)
+  }
+  const dismissPreview = hoverSearch ? endSearch : close
   const returnToRail = (): void => {
     // Restore focus while the opener is still pinned in the sampled overview.
     railRef.current
@@ -226,12 +230,10 @@ export const NativeChatMessageRail = memo(function NativeChatMessageRail({
     endSearch()
   }
   const pick = (item: NativeChatRailItem): void => {
-    if (search?.hovering) {
-      endSearch()
-    } else if (search) {
+    if (search && !hoverSearch) {
       returnToRail()
     } else {
-      close()
+      dismissPreview()
     }
     onSelect(item)
   }
@@ -262,7 +264,7 @@ export const NativeChatMessageRail = memo(function NativeChatMessageRail({
           if (event.key === 'Escape') {
             cancelHover()
           }
-          if (event.key === 'Escape' && (open || search?.hovering)) {
+          if (event.key === 'Escape' && (open || hoverSearch)) {
             event.preventDefault()
             event.stopPropagation()
             dismissPreview()
@@ -279,7 +281,7 @@ export const NativeChatMessageRail = memo(function NativeChatMessageRail({
             stepTo(index + (event.key === 'ArrowDown' ? 1 : -1))
             return
           }
-          const next = search?.hovering
+          const next = hoverSearch
             ? railKeyStep(event.key, resultIndex, results.length)
             : railKeyStep(event.key, positions.get(tabId) ?? 0, items.length)
           if (next === null) {
@@ -287,10 +289,9 @@ export const NativeChatMessageRail = memo(function NativeChatMessageRail({
           }
           event.preventDefault()
           // A hover search leaves focus on the tick until the user navigates the results.
-          if (search?.hovering) {
+          if (hoverSearch) {
             event.stopPropagation()
-            setSearch({ ...search, keyboard: true, hovering: false })
-            stepTo(next)
+            searchKey(next)
             return
           }
           const item = items[next]
@@ -427,10 +428,7 @@ export const NativeChatMessageRail = memo(function NativeChatMessageRail({
                 setSearch({ ...search, query, selectedId: search.openerId })
               },
               onMove: stepTo,
-              onArrow: (next) => {
-                setSearch((current) => current && { ...current, keyboard: true })
-                stepTo(next)
-              },
+              onArrow: searchKey,
               onClose: returnToRail,
               onFocusLeave: endSearch
             }

@@ -33,6 +33,7 @@ export function useNativeChatRailInput({
   count,
   pageSize,
   move,
+  onHoverSearchKey,
   onHoverOpen
 }: {
   railRef: React.RefObject<HTMLDivElement | null>
@@ -46,6 +47,8 @@ export function useNativeChatRailInput({
   count: number
   pageSize: number
   move: (index: number) => void
+  /** A hover search leaves focus with the composer until an arrow. Null dismisses it. */
+  onHoverSearchKey?: (index: number | null) => void
   onHoverOpen: (item: NativeChatRailItem, slot: number) => void
 }): {
   browse: (event: React.WheelEvent) => void
@@ -131,7 +134,9 @@ export function useNativeChatRailInput({
     resetWheel()
     move(next)
   }
-  const onHoverArrow = useEffectEvent((event: KeyboardEvent) => {
+  const hoverKeysEnabled = open || !!onHoverSearchKey
+  const onHoverKey = useEffectEvent((event: KeyboardEvent) => {
+    const dismiss = event.key === 'Escape' && !!onHoverSearchKey
     if (
       index == null ||
       event.defaultPrevented ||
@@ -140,7 +145,7 @@ export function useNativeChatRailInput({
       event.ctrlKey ||
       event.metaKey ||
       event.shiftKey ||
-      (event.key !== 'ArrowUp' && event.key !== 'ArrowDown')
+      (!dismiss && event.key !== 'ArrowUp' && event.key !== 'ArrowDown')
     ) {
       return
     }
@@ -172,16 +177,21 @@ export function useNativeChatRailInput({
     }
     event.preventDefault()
     event.stopPropagation()
-    stepTo(index + (event.key === 'ArrowDown' ? 1 : -1))
+    const next = index + (event.key === 'ArrowDown' ? 1 : -1)
+    if (onHoverSearchKey) {
+      onHoverSearchKey(dismiss ? null : next)
+    } else {
+      stepTo(next)
+    }
   })
   useLayoutEffect(() => {
-    if (!open) {
+    if (!hoverKeysEnabled) {
       return
     }
-    const handleKeyDown = (event: KeyboardEvent): void => onHoverArrow(event)
+    const handleKeyDown = (event: KeyboardEvent): void => onHoverKey(event)
     addAppKeyListener('keydown', handleKeyDown)
     return () => removeAppKeyListener('keydown', handleKeyDown)
-  }, [open])
+  }, [hoverKeysEnabled])
 
   return { browse, resetWheel, stepTo, cancelHover, hoverTick }
 }
