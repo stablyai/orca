@@ -28576,6 +28576,7 @@
     },
     "automaticSwitchReason": {
       "noOtherAccount": "{{agent}} kullanım hakkı doldu. Kayıtlı yalnızca bir {{agent}} hesabınız var, bu yüzden geçiş yapılacak başka hesap yok.",
+      "noOtherCodexAccount": "{{agent}} kullanım hakkı doldu ve geçiş yapılacak başka kayıtlı {{agent}} hesabı yok. Otomatik geçiş yalnızca Orca'da kayıtlı hesaplara yapılır, “Sistem varsayılanı” seçeneğine yapılmaz.",
       "allCoolingDown": "Kayıtlı tüm {{agent}} hesaplarının kullanım hakkı doldu. Bu sohbet, hesaplardan biri sıfırlandığında devam edecek.",
       "allPaused": "{{agent}} kullanım hakkı doldu ve diğer hesaplarınız duraklatılmış. Geçiş yapmak için Ayarlar bölümünden birini sürdürün.",
       "notSignedIn": "{{agent}} kullanım hakkı doldu. Orca'nın geçiş yapabilmesi için diğer hesaplarınızda yeniden oturum açmanız gerekiyor.",
@@ -28589,7 +28590,8 @@
     },
     "automaticSwitch": {
       "saveFailed": "Otomatik hesap değiştirme kaydedilemedi",
-      "title": "Hesapları otomatik değiştir"
+      "title": "Hesapları otomatik değiştir",
+      "codexSystemDefaultNote": "Otomatik geçiş yalnızca Orca'da kayıtlı hesaplara yapılır."
     },
     "pause": {
       "pause": "Hesabı otomatik geçişten duraklat",
