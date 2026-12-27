@@ -1,5 +1,6 @@
 // Combine calls/thoughts after slot selection so every intervening visible row ends the run.
 
+import { isNativeChatThought } from '#shared/native-chat/transcript/row-content/native-chat-narration'
 import { agentJournalItemSubagentId } from '../../../../../../shared/agent-session/journal/agent-session-journal-producer'
 import {
   nativeChatWorkRunMember,
@@ -46,10 +47,12 @@ function workRunSlot(
     turnDiff,
     openedPullRequests,
     estimatedHeight: estimateNativeChatRowHeight(
-      nativeChatWorkRunContentMetrics(
-        nativeChatRowContentMetrics(head.message, typography),
-        headIsLead
-      ),
+      members.every(({ message }) => isNativeChatThought(message))
+        ? nativeChatRowContentMetrics(head.message, typography)
+        : nativeChatWorkRunContentMetrics(
+            nativeChatRowContentMetrics(head.message, typography),
+            headIsLead
+          ),
       {
         hasReceipt: false,
         hasStatus: head.status !== undefined,
@@ -67,7 +70,7 @@ export function nativeChatTranscriptWorkRuns(
   typography?: NativeChatRowTypography
 ): NativeChatTranscriptSlot[] {
   const rows = slots.map(workRunRow)
-  const spans = nativeChatWorkRunSpans(rows)
+  const spans = nativeChatWorkRunSpans(rows, true)
   if (spans.length === 0) {
     return [...slots]
   }
