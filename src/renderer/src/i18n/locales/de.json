@@ -1160,6 +1160,8 @@
     "refreshingDetails": "Check-Details werden aktualisiert…"
   },
   "settings": {
+    "sidebarNotificationSymbolsHint": "Ein Briefumschlag kennzeichnet ungelesene Antworten, ein Ausrufezeichen offene Anfragen.",
+    "sidebarNotificationSymbols": "Kontrastreiche Benachrichtigungssymbole",
     "sidebarSections": {
       "title": "Bereiche der Seitenleiste",
       "hide": "Diesen Bereich ausblenden",

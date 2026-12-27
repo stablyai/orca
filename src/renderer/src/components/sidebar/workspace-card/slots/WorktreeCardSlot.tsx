@@ -1,3 +1,7 @@
+import {
+  SidebarNotificationSymbol,
+  useSidebarNotificationSymbols
+} from '@/components/sidebar/SidebarNotificationSymbol'
 import React from 'react'
 import { CircleX } from 'lucide-react'
 import { AgentWorkingSpinner } from '@/components/agent/status/AgentWorkingSpinner'
@@ -87,6 +91,8 @@ type PillSignal = Extract<SlotSignal, { kind: 'needs' } | { kind: 'failed' }>
 
 /** The loud statuses get a labelled pill, so a card that needs you is hard to miss. */
 export function WorktreeCardStatusPill({ signal }: { signal: PillSignal }): React.JSX.Element {
+  const symbols = useSidebarNotificationSymbols()
+
   const t = useTranslate()
   return (
     <span
@@ -99,6 +105,9 @@ export function WorktreeCardStatusPill({ signal }: { signal: PillSignal }): Reac
           : 'bg-destructive/15 text-destructive'
       )}
     >
+      {symbols && signal.kind === 'needs' ? (
+        <SidebarNotificationSymbol kind="needs" decorative className="size-3" />
+      ) : null}
       {signal.kind === 'failed' ? (
         // A crossed circle, not a red dot, so failed never reads like the blue unread dot.
         <CircleX className="size-2.5 shrink-0" aria-hidden="true" />

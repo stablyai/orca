@@ -1153,6 +1153,8 @@
     "refreshingDetails": "Kontrol ayrıntıları yenileniyor…"
   },
   "settings": {
+    "sidebarNotificationSymbolsHint": "Okunmamış yanıtlarda zarf, işlem gerektiren isteklerde ünlem işareti göster.",
+    "sidebarNotificationSymbols": "Yüksek kontrastlı bildirim simgeleri",
     "pages": {
       "groups": {
         "agents": "Ajanlar",

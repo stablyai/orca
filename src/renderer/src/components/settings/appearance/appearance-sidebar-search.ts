@@ -102,6 +102,21 @@ export const getShowPinnedWorktreesInGroupsEntry = createLocalizedCatalog(
   })
 )
 
+export const getSidebarNotificationSymbolsEntry = createLocalizedCatalog(
+  (): SettingsSearchEntry => ({
+    title: translate('settings.sidebarNotificationSymbols', 'High-contrast notification symbols'),
+    description: translate(
+      'settings.sidebarNotificationSymbolsHint',
+      'Show an envelope for unread replies and an exclamation mark for requests that need you.'
+    ),
+    keywords: searchKeywords([
+      ['auto.components.settings.appearance.search.5bff6a2ef0', 'sidebar'],
+      ['sidebar.cardSlot.needsYou', 'Needs you'],
+      ['bots.chats.unread', 'Unread']
+    ])
+  })
+)
+
 export const getSidebarEntries = createLocalizedCatalog((): SettingsSearchEntry[] => [
   {
     title: translate('auto.components.settings.appearance.search.9bc701a4d1', 'Show Tasks button'),
@@ -158,5 +173,6 @@ export const getSidebarEntries = createLocalizedCatalog((): SettingsSearchEntry[
     ])
   },
   getSidebarSectionsEntry(),
-  getShowPinnedWorktreesInGroupsEntry()
+  getShowPinnedWorktreesInGroupsEntry(),
+  getSidebarNotificationSymbolsEntry()
 ])

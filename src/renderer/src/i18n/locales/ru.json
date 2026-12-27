@@ -1264,6 +1264,8 @@
     "refreshingDetails": "Обновление сведений о проверке…"
   },
   "settings": {
+    "sidebarNotificationSymbolsHint": "Конверт обозначает непрочитанные ответы, а восклицательный знак — запросы, требующие вашего внимания.",
+    "sidebarNotificationSymbols": "Контрастные значки уведомлений",
     "pages": {
       "groups": {
         "agents": "Агенты",

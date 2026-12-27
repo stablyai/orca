@@ -1,3 +1,7 @@
+import {
+  SidebarNotificationSymbol,
+  useSidebarNotificationSymbols
+} from '@/components/sidebar/SidebarNotificationSymbol'
 import React from 'react'
 import { Bell, GitBranch, Moon } from 'lucide-react'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
@@ -91,6 +95,16 @@ export function overlayNewCardUnreadStatus(
   )
 }
 
+function useNeedsYouSymbol(
+  hasVmState: boolean,
+  hasHeldBrowserPrompt: boolean,
+  showStatus: boolean,
+  status: WorktreeStatus
+): boolean {
+  const symbols = useSidebarNotificationSymbols()
+  return symbols && !hasVmState && (hasHeldBrowserPrompt || (showStatus && status === 'permission'))
+}
+
 export function WorktreeCardStatusSlot({
   worktreeId,
   status: statusOverride,
@@ -155,6 +169,7 @@ export function WorktreeCardStatusSlot({
     canShowReviewStatus && isSleeping
       ? `${reviewLabel} · ${getSleepingStatusLabel(t)}`
       : reviewLabel
+  const needsSymbol = useNeedsYouSymbol(Boolean(vmState), hasHeldBrowserPrompt, showStatus, status)
   const hasAlertDot = isUnread || hasHeldBrowserPrompt
   const pendingPromptLabel = t('browserTab.pendingPrompt', 'Page is waiting for a response')
   const statusWithUnread =
@@ -229,6 +244,21 @@ export function WorktreeCardStatusSlot({
     return null
   }
 
+  if (needsSymbol && !unreadActionEnabled) {
+    return (
+      <span
+        className={cn(
+          'inline-flex items-center justify-center',
+          passiveAlertSizeClassName,
+          className
+        )}
+      >
+        <SidebarNotificationSymbol kind="needs" />
+        <span className="sr-only">{passiveStatusAnnouncement}</span>
+      </span>
+    )
+  }
+
   // A VM that is not running cannot have live activity; its lifecycle is the row's status.
   // The classic card's unread toggle keeps its button and shows the VM state inside it.
   if (vmState && showStatus && !unreadActionEnabled) {
@@ -301,9 +331,15 @@ export function WorktreeCardStatusSlot({
               'focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring',
               className
             )}
-            aria-label={actionLabel}
+            aria-label={
+              needsSymbol
+                ? [t('sidebar.cardSlot.needsYou', 'Needs you'), actionLabel].join(' · ')
+                : actionLabel
+            }
           >
-            {newCardStyle ? (
+            {needsSymbol ? (
+              <SidebarNotificationSymbol kind="needs" decorative />
+            ) : newCardStyle ? (
               showStatus && canShowReviewStatus && prDisplay ? (
                 <span
                   {...reviewStaleProps}

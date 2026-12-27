@@ -40,6 +40,8 @@
     "refreshingDetails": "正在刷新检查详情…"
   },
   "settings": {
+    "sidebarNotificationSymbolsHint": "用信封表示未读回复，用感叹号表示需要你处理的请求。",
+    "sidebarNotificationSymbols": "高对比度通知符号",
     "pages": {
       "groups": {
         "agents": "智能体",

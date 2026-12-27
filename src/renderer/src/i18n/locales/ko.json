@@ -40,6 +40,8 @@
     "refreshingDetails": "체크 세부 정보 새로고침 중…"
   },
   "settings": {
+    "sidebarNotificationSymbolsHint": "읽지 않은 답변에는 봉투를, 조치가 필요한 요청에는 느낌표를 표시합니다.",
+    "sidebarNotificationSymbols": "고대비 알림 기호",
     "pages": {
       "groups": {
         "agents": "에이전트",

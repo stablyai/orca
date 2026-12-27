@@ -2177,6 +2177,8 @@
     }
   },
   "settings": {
+    "sidebarNotificationSymbolsHint": "Um envelope indica respostas não lidas e uma exclamação indica pedidos que exigem sua atenção.",
+    "sidebarNotificationSymbols": "Símbolos de notificação de alto contraste",
     "pages": {
       "groups": {
         "agents": "Agentes",

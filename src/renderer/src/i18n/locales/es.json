@@ -40,6 +40,8 @@
     "refreshingDetails": "Actualizando los detalles de la comprobación…"
   },
   "settings": {
+    "sidebarNotificationSymbolsHint": "Un sobre indica respuestas sin leer y un signo de exclamación indica solicitudes pendientes.",
+    "sidebarNotificationSymbols": "Símbolos de notificación de alto contraste",
     "sidebarSections": {
       "title": "Secciones de la barra lateral",
       "hide": "Ocultar esta sección",

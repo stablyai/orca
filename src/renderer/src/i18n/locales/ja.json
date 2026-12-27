@@ -40,6 +40,8 @@
     "refreshingDetails": "チェックの詳細を更新中…"
   },
   "settings": {
+    "sidebarNotificationSymbolsHint": "未読の返信には封筒を、対応が必要なリクエストには感嘆符を表示します。",
+    "sidebarNotificationSymbols": "高コントラストの通知記号",
     "sidebarSections": {
       "title": "サイドバーのセクション",
       "hide": "このセクションを非表示",

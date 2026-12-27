@@ -1160,6 +1160,8 @@
     "refreshingDetails": "正在重新整理檢查詳情…"
   },
   "settings": {
+    "sidebarNotificationSymbolsHint": "以信封表示未讀回覆，以驚嘆號表示需要你處理的請求。",
+    "sidebarNotificationSymbols": "高對比通知符號",
     "sidebarSections": {
       "title": "側邊欄區塊",
       "hide": "隱藏此區塊",

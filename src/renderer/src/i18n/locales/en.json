@@ -1174,6 +1174,8 @@
     "refreshingDetails": "Refreshing check details…"
   },
   "settings": {
+    "sidebarNotificationSymbolsHint": "Show an envelope for unread replies and an exclamation mark for requests that need you.",
+    "sidebarNotificationSymbols": "High-contrast notification symbols",
     "sidebarSections": {
       "title": "Sidebar sections",
       "hide": "Hide this section",

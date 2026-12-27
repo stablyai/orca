@@ -697,6 +697,8 @@
     "refreshingDetails": "Actualisation des détails de la vérification…"
   },
   "settings": {
+    "sidebarNotificationSymbolsHint": "Une enveloppe signale les réponses non lues et un point d’exclamation les demandes à traiter.",
+    "sidebarNotificationSymbols": "Symboles de notification à fort contraste",
     "sidebarSections": {
       "title": "Sections de la barre latérale",
       "hide": "Masquer cette section",
